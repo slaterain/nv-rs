@@ -20,6 +20,7 @@ use super::{
     FAMILY,
 };
 use crate::culling::layout::NiPoint3;
+use crate::{dispatch, game_update, scene};
 
 /// Callees.
 const REFERENCE_ARRAY_CTOR: u32 = 0x005e_04c0;
@@ -27,20 +28,14 @@ const REFERENCE_ARRAY_DTOR: u32 = 0x005e_04f0;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const LIST_REMOVE: u32 = 0x0090_5330;
 const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_IS_EMPTY: u32 = 0x004a_4460;
 const MAP_REMOVE: u32 = 0x0040_5430;
-const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
 const SET_DISABLE_NAVMESH: u32 = 0x0069_4500;
 const QUEUE_POP: u32 = 0x006c_6030;
 const OBSTACLE_LIST_CONTAINS: u32 = 0x006c_6400;
 const OBSTACLE_LIST_ADD: u32 = 0x0063_1540;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
-const GET_WORD_AT_8: u32 = 0x0062_0b80;
 const HAVOK_POSITION: u32 = 0x004b_4ec0;
-const HK_VECTOR_COPY: u32 = 0x004a_3c90;
 const HK_VECTOR_TO_POINT3: u32 = 0x0045_8620;
-const FLOAT_SETTING_VALUE_ADDRESS: u32 = 0x0040_3e20;
-const CLOCK_MILLISECONDS: u32 = 0x0082_5c00;
 
 /// Globals: the float setting of the refresh delay in seconds, the double `1000.0`, the clock
 /// object, and the moved distance squared (`25.0`).
@@ -105,9 +100,17 @@ fn moved_squared(
     obstacle: u32,
     [position, point, difference]: [u32; 3],
 ) -> f32 {
-    let havok_object = e.call(GET_WORD_AT_8, &args![rigid_body]).u32();
+    let havok_object = typed_call!(
+        dispatch::FAMILY,
+        0x0062_0b80,
+        dispatch::scene::word_8(e, rigid_body)
+    );
     let source = e.call(HAVOK_POSITION, &args![havok_object]).u32();
-    e.call(HK_VECTOR_COPY, &args![position, source]);
+    let _: Ptr = typed_call!(
+        dispatch::FAMILY,
+        0x004a_3c90,
+        dispatch::math::copy_16(e, Ptr::new(position), Ptr::new(source))
+    );
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, point));
     e.call(HK_VECTOR_TO_POINT3, &args![point, position]);
     let center = pointer_get(e, obstacle) + CENTER;
@@ -358,7 +361,11 @@ pub fn reregister_all(e: &mut Engine, this: Ptr) {
         let key = frame.addr() + 4;
         let array = frame.addr() + 8;
         let obstacle = frame.addr() + 12;
-        let first = e.call(MAP_FIRST_ITEM, &args![map]).u32();
+        let first = typed_call!(
+            scene::FAMILY,
+            0x004b_9ba0,
+            scene::maths::map_first(e, Ptr::new(map))
+        );
         e.mem.set_u32(position, first);
         while e.mem.u32(position) != 0 {
             pointer_init(e, array, 0);
@@ -400,18 +407,23 @@ pub fn reregister_all(e: &mut Engine, this: Ptr) {
 /// aligns this frame to 16 bytes; the locals keep the translation's places.
 pub fn reregister_moved(e: &mut Engine, this: Ptr) {
     let manager = this.addr();
-    let setting = e
-        .call(
-            FLOAT_SETTING_VALUE_ADDRESS,
-            &args![OBSTACLE_REFRESH_DELAY_SETTING],
-        )
-        .u32();
+    let setting = typed_call!(
+        game_update::FAMILY,
+        0x0040_3e20,
+        game_update::readers::setting_float(e, OBSTACLE_REFRESH_DELAY_SETTING)
+    );
     let seconds = f64::from(e.mem.f32(setting));
     let product = x87_mul(seconds, e.mem.f64(MILLISECONDS_PER_SECOND));
     let [b0, b1, b2, b3, ..] = fistp_chop64(product).to_le_bytes();
     let delay = u32::from_le_bytes([b0, b1, b2, b3]);
     let mut node = manager + OBSTACLES_UPDATE_LIST;
-    while node != 0 && !e.call(LIST_IS_EMPTY, &args![node]).bool() {
+    while node != 0
+        && !typed_call!(
+            scene::FAMILY,
+            0x004a_4460,
+            scene::frame::list_is_empty(e, Ptr::new(node))
+        )
+    {
         e.with_stack(0x40, |e, frame| {
             let top = frame.addr() + 0x40;
             let obstacle = top - 0x04;
@@ -423,7 +435,11 @@ pub fn reregister_moved(e: &mut Engine, this: Ptr) {
             let rigid_body = pointer_get(e, data + P_RIGID_BODY);
             let squared = moved_squared(e, rigid_body, obstacle, locals);
             if e.mem.f32(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
-                let now = e.call(CLOCK_MILLISECONDS, &args![CLOCK_OBJECT]).u32();
+                let now = typed_call!(
+                    scene::FAMILY,
+                    0x0082_5c00,
+                    scene::frame::word_at_14(e, Ptr::new(CLOCK_OBJECT))
+                );
                 let data = pointer_get(e, obstacle);
                 let last = e.mem.u32(data + I_LAST_UPDATE_TIME);
                 if now.wrapping_sub(last) >= delay {

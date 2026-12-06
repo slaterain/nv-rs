@@ -12,6 +12,7 @@ use super::obstacle_manager::{
     pointer_release,
 };
 use super::{obstacle_containers, point, FAMILY};
+use crate::{ai, animation, extra_data, game_update, scene};
 
 /// Callees: `NiPointer`'s `operator=(T *)` (`0066b0d0`) and assignment from another `NiPointer`
 /// (`006e5cc0`), the sized `operator new` (`00aa13e0`), the `NiNode` (`00a5ecb0`), alpha property
@@ -22,10 +23,7 @@ use super::{obstacle_containers, point, FAMILY};
 /// node's update with it (`00a59c60`), the map's first item (`004b9ba0`), the colour constructor
 /// (`00414430`), `MakeQuadBox` (`004b2eb0`, `cdecl`, ten arguments) and the placement of a shape
 /// (`00440460(shape, &center)`, `0043fa80(shape, &orientation)`).
-const NI_POINTER_SET: u32 = 0x0066_b0d0;
-const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
-const NODE_CONSTRUCT: u32 = 0x00a5_ecb0;
 const ALPHA_PROPERTY_CONSTRUCT: u32 = 0x0043_91c0;
 const ALPHA_PROPERTY_ENABLE: u32 = 0x0049_ed90;
 const MATERIAL_PROPERTY_CONSTRUCT: u32 = 0x00a7_5650;
@@ -33,13 +31,7 @@ const MATERIAL_SET_COLOR: u32 = 0x004b_c450;
 const MATERIAL_SET_ALPHA: u32 = 0x0068_c9f0;
 const ATTACH_PROPERTY: u32 = 0x0043_9410;
 const NODE_REMOVE_PROPERTIES: u32 = 0x004d_ef90;
-const UPDATE_PROPERTIES: u32 = 0x00a5_a040;
-const UPDATE_DATA_CONSTRUCT: u32 = 0x0043_d410;
-const NODE_UPDATE: u32 = 0x00a5_9c60;
-const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
-const COLOR_CONSTRUCT: u32 = 0x0041_4430;
 const MAKE_QUAD_BOX: u32 = 0x004b_2eb0;
-const SHAPE_SET_CENTER: u32 = 0x0044_0460;
 const SHAPE_SET_ORIENTATION: u32 = 0x0043_fa80;
 
 /// The sizes `operator new` is asked for: the node, the alpha and the material property.
@@ -99,14 +91,23 @@ fn attach_to_root(e: &mut Engine, this: Ptr, child_slot: u32) {
 fn update_root(e: &mut Engine, this: Ptr) {
     let root_slot = this.addr() + SP_OBSTACLE_ROOT_NODE;
     let root = pointer_get(e, root_slot);
-    e.call(UPDATE_PROPERTIES, &args![root]);
+    typed_call!(
+        scene::FAMILY,
+        0x00a5_a040,
+        scene::properties::update_properties(e, Ptr::new(root))
+    );
     e.with_stack(0x10, |e, update_data| {
-        e.call(
-            UPDATE_DATA_CONSTRUCT,
-            &args![update_data, 0.0f32, 0u32, 0u32],
+        let _: u32 = typed_call!(
+            game_update::FAMILY,
+            0x0043_d410,
+            game_update::frame::update_data_new(e, update_data.addr(), 0.0, 0, 0)
         );
         let root = pointer_get(e, root_slot);
-        e.call(NODE_UPDATE, &args![root, update_data]);
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_9c60,
+            scene::walk::update(e, Ptr::new(root), update_data.addr())
+        );
     });
 }
 
@@ -133,9 +134,18 @@ fn new_object(e: &mut Engine, size: u32, constructor: impl Fn(&mut Engine, u32) 
 fn make_obstacle_root(e: &mut Engine, this: Ptr) {
     let root_slot = this.addr() + SP_OBSTACLE_ROOT_NODE;
     let node = new_object(e, NODE_SIZE, |e, memory| {
-        e.call(NODE_CONSTRUCT, &args![memory, 0u32]).u32()
+        let node: Ptr = typed_call!(
+            scene::FAMILY,
+            0x00a5_ecb0,
+            scene::node::node_new(e, Ptr::new(memory), 0)
+        );
+        node.addr()
     });
-    e.call(NI_POINTER_SET, &args![root_slot, node]);
+    let _: Ptr = typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, Ptr::new(root_slot), Ptr::new(node))
+    );
     e.with_stack(0x30, |e, frame| {
         let alpha_slot = frame.addr();
         let material_slot = frame.addr() + 4;
@@ -169,12 +179,17 @@ fn make_obstacle_root(e: &mut Engine, this: Ptr) {
         let scene = scene_root(e);
         let root = pointer_get(e, root_slot);
         e.vcall(scene, NODE_ATTACH_CHILD_SLOT, &args![root, 1u32]);
-        e.call(
-            UPDATE_DATA_CONSTRUCT,
-            &args![update_data, 0.0f32, 0u32, 0u32],
+        let _: u32 = typed_call!(
+            game_update::FAMILY,
+            0x0043_d410,
+            game_update::frame::update_data_new(e, update_data, 0.0, 0, 0)
         );
         let scene = scene_root(e);
-        e.call(NODE_UPDATE, &args![scene, update_data]);
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_9c60,
+            scene::walk::update(e, Ptr::new(scene), update_data)
+        );
         pointer_release(e, material_slot);
         pointer_release(e, alpha_slot);
     });
@@ -212,7 +227,11 @@ pub fn draw_obstacles(e: &mut Engine, this: Ptr, draw: u8) {
         let array = frame.addr() + 8;
         let obstacle = frame.addr() + 12;
         let node = frame.addr() + 16;
-        let first = e.call(MAP_FIRST_ITEM, &args![form_id_map]).u32();
+        let first = typed_call!(
+            scene::FAMILY,
+            0x004b_9ba0,
+            scene::maths::map_first(e, Ptr::new(form_id_map))
+        );
         e.mem.set_u32(position, first);
         while e.mem.u32(position) != 0 {
             pointer_init(e, array, 0);
@@ -270,9 +289,10 @@ pub fn create_bounding_box_node(e: &mut Engine, _this: Ptr, obstacle: u32, node:
             point::subtract(e, Ptr::new(box_max), Ptr::new(at(0x58)), Ptr::new(box_min))
         );
         let half = e.mem.u32(DEBUG_BOX_COLOR_ALPHA);
-        e.call(
-            COLOR_CONSTRUCT,
-            &args![at(0x40), 1.0f32, 0.0f32, 1.0f32, half],
+        let _: u32 = typed_call!(
+            extra_data::FAMILY,
+            0x0041_4430,
+            extra_data::records::color_new(e, at(0x40), 1.0, 0.0, 1.0, f32::from_bits(half))
         );
         for (corner, [x, y, z]) in CORNERS {
             let [z, y, x] = [z, y, x].map(|offset| {
@@ -296,13 +316,25 @@ pub fn create_bounding_box_node(e: &mut Engine, _this: Ptr, obstacle: u32, node:
         pointer_init(e, shape_slot, shape);
         let center = pointer_get(e, obstacle) + CENTER;
         let shape = pointer_get(e, shape_slot);
-        e.call(SHAPE_SET_CENTER, &args![shape, center]);
+        typed_call!(
+            animation::FAMILY,
+            0x0044_0460,
+            animation::bone::set_translate(e, Ptr::new(shape), Ptr::new(center))
+        );
         let orientation = pointer_get(e, obstacle) + ORIENTATION;
         let shape = pointer_get(e, shape_slot);
         e.call(SHAPE_SET_ORIENTATION, &args![shape, orientation]);
         let data = pointer_get(e, obstacle);
-        e.call(NI_POINTER_ASSIGN, &args![data + SP_3D_NODE, shape_slot]);
-        e.call(NI_POINTER_ASSIGN, &args![node, shape_slot]);
+        let _: u32 = typed_call!(
+            ai::FAMILY,
+            0x006e_5cc0,
+            ai::movement::ni_pointer_assign(e, Ptr::new(data + SP_3D_NODE), Ptr::new(shape_slot))
+        );
+        let _: u32 = typed_call!(
+            ai::FAMILY,
+            0x006e_5cc0,
+            ai::movement::ni_pointer_assign(e, Ptr::new(node), Ptr::new(shape_slot))
+        );
         pointer_release(e, shape_slot);
     });
 }

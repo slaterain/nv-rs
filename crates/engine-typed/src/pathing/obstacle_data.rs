@@ -6,6 +6,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::FAMILY;
+use crate::dispatch;
 
 /// Callees and data.
 const REFERENCE_COUNTED_CTOR: u32 = 0x0049_68b0;
@@ -87,7 +88,11 @@ pub fn obstacle_data_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr
 /// the `Obstacles` array constructed (`006c6160`) and a zero `iFormID`. Returns `this`.
 pub fn reference_obstacle_array_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
-    e.call(REFERENCE_COUNTED_CTOR, &args![this]);
+    let _: Ptr<dispatch::layout::RefObject> = typed_call!(
+        dispatch::FAMILY,
+        0x0049_68b0,
+        dispatch::refs::ref_object_new(e, this.cast())
+    );
     e.mem.set_u32(base, REFERENCE_OBSTACLE_ARRAY_VTABLE);
     e.call(OBSTACLE_ARRAY_CTOR, &args![base + OBSTACLES]);
     e.mem.set_u32(base + I_FORM_ID, 0);
@@ -102,7 +107,11 @@ pub fn reference_obstacle_array_drop(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base, REFERENCE_OBSTACLE_ARRAY_VTABLE);
     e.mem.set_u32(base + I_FORM_ID, 0);
     e.call(OBSTACLE_ARRAY_DTOR, &args![base + OBSTACLES]);
-    e.call(REFERENCE_COUNTED_DTOR, &args![this]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0049_6910,
+        dispatch::refs::ref_object_drop(e, this.cast())
+    );
 }
 
 // Typed from 006c14f0

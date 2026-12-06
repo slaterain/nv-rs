@@ -9752,7 +9752,7 @@ const OVERLAP_NAVMESHES: u32 = 0x0300_2fdc;
 /// word at `count` says when asked (their infos at +0x104 are `0x777 + k`), the cell array's
 /// constructor and destructor, the holder of a navmesh (`00464f60`), the box test (true), the
 /// holder's drop, the add to the found array, which appends the navmesh, and the obstacle array's
-/// emptying (`006c6200`). All logged.
+/// emptying (`006c6200`, its size to 0). All logged.
 fn overlap_stand_ins(e: &mut Engine, count: u32) {
     obstacle_constants(e);
     let navmeshes = e.mem.alloc(0x10);
@@ -9818,13 +9818,15 @@ fn overlap_stand_ins(e: &mut Engine, count: u32) {
     });
     e.register(0x006c_6200, |e, a| {
         log(e, 0x006c_6200, a[0]);
+        e.mem.set_u32(a[0] + 8, 0);
         ret(0)
     });
 }
 
-/// The `typed_call!`s of the obstacle build into families the obstacle tests don't name: the
-/// dispatch, game update, multibound, extra data, C runtime, float helper and scene functions, each
-/// run directly by its own family's tests.
+/// The `typed_call!`s of the obstacle code into families the obstacle tests don't name: the
+/// dispatch, game update, multibound, extra data, C runtime, float helper, scene, AI, animation and
+/// forms functions, each run directly by its own family's tests (the container and
+/// `ReferenceObstacleArray` tests here name the AI, scene and dispatch families).
 const OBSTACLE_BY_ADDRESS: &[u32] = &[
     0x0084_54f0,
     0x0042_5fd0,
@@ -9844,6 +9846,29 @@ const OBSTACLE_BY_ADDRESS: &[u32] = &[
     0x0040_4010,
     0x004b_3ae0,
     0x0082_5c00,
+    0x0040_1970,
+    0x0040_f6e0,
+    0x006e_5cc0,
+    0x0066_b0d0,
+    0x0045_cec0,
+    0x0082_2510,
+    0x004a_4460,
+    0x0049_68b0,
+    0x0049_6910,
+    0x0048_39c0,
+    0x0040_4eb0,
+    0x0040_4ee0,
+    0x004b_9ba0,
+    0x0048_3710,
+    0x0042_fb00,
+    0x0040_3e20,
+    0x004a_3c90,
+    0x0041_4430,
+    0x0044_0460,
+    0x0043_d410,
+    0x00a5_ecb0,
+    0x00a5_a040,
+    0x00a5_9c60,
 ];
 
 /// A reference whose 3D node (virtual slot `0x1d0`) is null: form id `0x44` at `+0xc`, a base form
@@ -13665,9 +13690,8 @@ const VT_DETACH: u32 = 0x00ff_20e8;
 const DEBUG_SHAPE: u32 = 0xb500;
 
 /// Stands in for the list and map callees: the `NiPointer` operations (logged, each doing its
-/// store), the first-word test and the list's empty test (both as the exe's bodies answer), the
-/// node's item test (the node's item against the value at the argument), the node delete and the
-/// map allocator's free (logged).
+/// store), the first-word test and the list's empty test (both as the exe's bodies answer), and
+/// [`container_callee_stubs`]. For the translation runs of the branch test, which name no family.
 fn container_stubs(e: &mut Engine) {
     map_stand_in_stubs(e);
     e.register(0x0066_b0d0, |e, a| {
@@ -13683,6 +13707,30 @@ fn container_stubs(e: &mut Engine) {
     e.register(0x0082_2510, |e, a| ret(u32::from(e.mem.u32(a[0]) == a[1])));
     e.register(0x004a_4460, |e, a| {
         ret(u32::from(e.mem.u32(a[0] + 4) == 0 && e.mem.u32(a[0]) == 0))
+    });
+    container_callee_stubs(e);
+}
+
+/// The deleting destructor (vtable slot 1) of a [`ref_object`].
+const REF_OBJECT_DELETE: u32 = 0x7400_0010;
+
+/// An `NiRefObject` holding `count` references, whose deleting destructor is [`REF_OBJECT_DELETE`].
+fn ref_object(e: &mut Engine, count: u32) -> u32 {
+    let vt = e.mem.alloc(8);
+    e.mem.set_u32(vt + 4, REF_OBJECT_DELETE);
+    let object = e.mem.alloc(8);
+    e.mem.set_u32(object, vt);
+    e.mem.set_u32(object + 4, count);
+    object
+}
+
+/// The list and map callees outside the `NiPointer` operations' families: the node's item test (the
+/// node's item against the value at the argument), the node delete, the map allocator's free, the
+/// map's hash and [`REF_OBJECT_DELETE`] (logged).
+fn container_callee_stubs(e: &mut Engine) {
+    e.register(REF_OBJECT_DELETE, |e, a| {
+        log(e, REF_OBJECT_DELETE, a[0]);
+        ret(a[0])
     });
     e.register(0x0063_1820, |e, a| {
         log(e, 0x0063_1820, a[0]);
@@ -13708,8 +13756,8 @@ fn container_stubs(e: &mut Engine) {
 }
 
 /// A map of four buckets hashed by [`CONTAINER_HASH`]: bucket 0 chains the items of keys `0x10`
-/// and `0x20`, bucket 2 holds key `0x32`, buckets 1 and 3 are empty. Returns the map and its three
-/// items in that order.
+/// and `0x20`, bucket 2 holds key `0x32`, buckets 1 and 3 are empty; each value is a [`ref_object`]
+/// of one reference. Returns the map and its three items in that order.
 fn container_map(e: &mut Engine) -> (u32, [u32; 3]) {
     let vt = e.mem.alloc(0x10);
     e.mem.set_u32(vt + 4, CONTAINER_HASH);
@@ -13721,13 +13769,22 @@ fn container_map(e: &mut Engine) -> (u32, [u32; 3]) {
     let items = [0x10u32, 0x20, 0x32].map(|key| {
         let item = e.mem.alloc(0xc);
         e.mem.set_u32(item + 4, key);
-        e.mem.set_u32(item + 8, 0x0a00 + key);
+        let value = ref_object(e, 1);
+        e.mem.set_u32(item + 8, value);
         item
     });
     e.mem.set_u32(items[0], items[1]);
     e.mem.set_u32(table, items[0]);
     e.mem.set_u32(table + 8, items[2]);
     (map, items)
+}
+
+/// What a container test naming the `NiPointer` operations' families stands in for: the log, the
+/// interlocked imports and [`container_callee_stubs`].
+fn container_family_stubs(e: &mut Engine) {
+    e.map(LOG, 0x3000);
+    interlocked_imports(e);
+    container_callee_stubs(e);
 }
 
 #[test]
@@ -13737,20 +13794,23 @@ fn map_get_next() {
         obstacle_containers::map_get_next(Ptr, Ptr, Ptr, Ptr)
     ))
     .common()
+    .family(&engine_typed::ai::AI)
     .plain(0x0055_9120)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 3, 0xffff_ffff, 0x8000_0000]),
     ])
     .setup(|e, case| {
-        stand_ins(e);
-        container_stubs(e);
+        container_family_stubs(e);
         e.mem.set_u32(CONTAINER_HASH_ANSWER, case.word(1));
         let (map, items) = container_map(e);
         let position = e.mem.alloc(4);
         e.mem.set_u32(position, items[case.word(0) as usize]);
         let key = e.mem.alloc(4);
         let value = e.mem.alloc(4);
+        let held = ref_object(e, 1);
+        e.mem.set_u32(value, held);
         vec![map, position, key, value]
     })
     .run()
@@ -13780,17 +13840,30 @@ fn ni_pointer_list_remove() {
         obstacle_containers::ni_pointer_list_remove(Ptr, Ptr)
     ))
     .common()
+    .family(&engine_typed::scene::SCENE)
+    .family(&engine_typed::ai::AI)
     .plain(0x0063_1620)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
-        stand_ins(e);
-        container_stubs(e);
+        container_family_stubs(e);
         let head = simple_list(e, case.word(0));
+        let mut objects = vec![];
+        let mut node = head;
+        while case.word(0) != 0 && node != 0 {
+            let object = ref_object(e, 1);
+            e.mem.set_u32(node, object);
+            objects.push(object);
+            node = e.mem.u32(node + 4);
+        }
         // The item: that of node 0 (the head), 1 or 2, one no node holds, or null.
         let item = e.mem.alloc(4);
         let value = match case.word(1) {
             4 => 0,
-            which => 0x0c00 + which,
+            which => match objects.get(which as usize) {
+                Some(object) => *object,
+                None => ref_object(e, 1),
+            },
         };
         e.mem.set_u32(item, value);
         vec![head, item]
@@ -13806,13 +13879,19 @@ fn map_delete_item() {
         obstacle_containers::map_delete_item(Ptr, Ptr)
     ))
     .common()
+    .family(&engine_typed::scene::SCENE)
     .plain(0x0069_1a30)
-    .inputs(&[Input::Word])
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
-        stand_ins(e);
-        container_stubs(e);
+        container_family_stubs(e);
         let (map, items) = container_map(e);
-        e.mem.set_u32(items[1] + 8, case.word(0));
+        // The value: null, or an object of one reference (deleted) or two.
+        let value = match case.word(0) {
+            0 => 0,
+            count => ref_object(e, count),
+        };
+        e.mem.set_u32(items[1] + 8, value);
         vec![map, items[1]]
     })
     .run()
@@ -13826,21 +13905,38 @@ fn map_set_value() {
         obstacle_containers::map_set_value(Ptr, Ptr, u32, u32)
     ))
     .common()
+    .family(&engine_typed::ai::AI)
+    .family(&engine_typed::dispatch::DISPATCH)
     .plain(0x006a_63e0)
-    .inputs(&[Input::Word, Input::Word])
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
+    .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
-        stand_ins(e);
-        container_stubs(e);
+        container_family_stubs(e);
         let (map, items) = container_map(e);
-        vec![map, items[2], case.word(0), case.word(1)]
+        // The new value: null, an object of one reference or two, or the item's own value.
+        let value = match case.word(1) {
+            0 => 0,
+            3 => e.mem.u32(items[2] + 8),
+            count => ref_object(e, count),
+        };
+        vec![map, items[2], case.word(0), value]
     })
     .run()
     .assert_same();
 }
 
-/// [`obstacle_data_stubs`] with the `Obstacles` array's constructor and destructor, logged.
+/// The `Obstacles` array's constructor and destructor and the sized `operator delete`, logged, for
+/// a test naming the dispatch family: with the log, the interlocked imports and the count of live
+/// `NiRefObject`s (`011f4400`) mapped.
 fn reference_obstacle_array_stubs(e: &mut Engine) {
-    obstacle_data_stubs(e);
+    e.map(LOG, 0x3000);
+    e.map(0x011f_4000, 0x1000);
+    interlocked_imports(e);
+    e.register(0x00aa_1460, |e, a| {
+        log(e, 0x00aa_1460, a[0]);
+        log(e, 0x00aa_1460 + 1, a[1]);
+        ret(0)
+    });
     e.register(0x006c_6160, |e, a| {
         log(e, 0x006c_6160, a[0]);
         ret(0)
@@ -13858,10 +13954,11 @@ fn reference_obstacle_array_new() {
         obstacle_data::reference_obstacle_array_new(Ptr) -> Ptr
     ))
     .common()
+    .family(&engine_typed::dispatch::DISPATCH)
     .plain(0x006c_1480)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[Input::Word])
     .setup(|e, case| {
-        stand_ins(e);
         reference_obstacle_array_stubs(e);
         let o = e.mem.alloc(0x1c);
         for k in 0..7 {
@@ -13880,10 +13977,11 @@ fn reference_obstacle_array_drop() {
         obstacle_data::reference_obstacle_array_drop(Ptr)
     ))
     .common()
+    .family(&engine_typed::dispatch::DISPATCH)
     .plain(0x006c_1520)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[Input::Word])
     .setup(|e, case| {
-        stand_ins(e);
         reference_obstacle_array_stubs(e);
         let o = e.mem.alloc(0x1c);
         for k in 0..7 {
@@ -13902,10 +14000,11 @@ fn reference_obstacle_array_scalar_delete() {
         obstacle_data::reference_obstacle_array_scalar_delete(Ptr, u32) -> Ptr
     ))
     .common()
+    .family(&engine_typed::dispatch::DISPATCH)
     .plain(0x006c_14f0)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 0xffff_fffe])])
     .setup(|e, case| {
-        stand_ins(e);
         reference_obstacle_array_stubs(e);
         let o = e.mem.alloc(0x1c);
         e.mem.set_u32(o + 8, case.word(0));
@@ -14073,6 +14172,7 @@ fn create_bounding_box_node() {
             obstacle_debug::create_bounding_box_node(Ptr, u32, u32)
         ))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .by(base)
         .plain(0x006c_5840)
         .inputs(&inputs(&[&P3, &P3]))
@@ -14098,6 +14198,7 @@ fn add_bounding_box_node() {
         obstacle_debug::add_bounding_box_node(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_5b20)
     .inputs(&[Input::Of(&[0, 0xb400])])
     .setup(|e, case| {
@@ -14136,6 +14237,7 @@ fn draw_manager(e: &mut Engine, draw: u32, root: bool, entries: u32) -> u32 {
 fn draw_obstacles() {
     Diff::new(entry!(0x006c_5460, obstacle_debug::draw_obstacles(Ptr, u8)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_5460)
         .inputs(&[
             Input::Of(&[0, 1, 0x100]),
@@ -14824,7 +14926,8 @@ fn reference_with_node(e: &mut Engine, node: u32) -> u32 {
 }
 
 /// The reference obstacle tests' arguments: a reference with a node with children ([`ops_node`])
-/// unless the case's first word is 0, whose collision object is there when the second is set, and a
+/// unless the case's first word is 0, whose collision object is there when the second is set (its
+/// rigid body's motion type the third: 2 builds an obstacle, `006c2650` stopping early), and a
 /// prepared array ([`ops_prepared_array`]) in a pointer.
 fn reference_obstacles_args(e: &mut Engine, case: &Case) -> Vec<u32> {
     stand_ins(e);
@@ -14833,6 +14936,7 @@ fn reference_obstacles_args(e: &mut Engine, case: &Case) -> Vec<u32> {
     e.mem
         .set_u32(OP_COLLISION, if case.word(1) != 0 { 0x6000 } else { 0 });
     e.mem.set_u32(OP_RIGID, rigid);
+    e.mem.set_u32(OP_MOTION, case.word(2));
     e.mem.set_u32(OP_CHILD_COUNT, 0);
     let children = e.mem.alloc(0x10);
     e.mem.set_u32(OP_CHILDREN, children);
@@ -14857,7 +14961,7 @@ fn fill_reference_obstacles() {
     .common()
     .plain(0x006c_34f0)
     .goes_by_address(OBSTACLE_BY_ADDRESS)
-    .inputs(&[Input::Of(&[1, 0]), Input::Flag])
+    .inputs(&[Input::Of(&[1, 0]), Input::Flag, Input::Of(&[0, 2])])
     .setup(reference_obstacles_args)
     .run()
     .assert_same();
@@ -14872,7 +14976,7 @@ fn refill_reference_obstacles() {
     .common()
     .plain(0x006c_3520)
     .goes_by_address(OBSTACLE_BY_ADDRESS)
-    .inputs(&[Input::Of(&[1, 0]), Input::Flag])
+    .inputs(&[Input::Of(&[1, 0]), Input::Flag, Input::Of(&[0, 2])])
     .setup(reference_obstacles_args)
     .run()
     .assert_same();
@@ -15088,6 +15192,7 @@ fn entity_deactivated() {
         obstacle_listeners::entity_deactivated(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_0190)
     .inputs(&[Input::Of(&[0, 0x4321]), Input::Of(&[0, 1, 0xffff_fffe])])
     .setup(|e, case| {
@@ -15108,6 +15213,7 @@ fn entity_activated() {
         obstacle_listeners::entity_activated(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_01d0)
     .inputs(&[Input::Of(&[0, 0x4321]), Input::Of(&[0, 1, 0xffff_fffe])])
     .setup(|e, case| {
@@ -15128,6 +15234,7 @@ fn entity_removed() {
         obstacle_listeners::entity_removed(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_0280)
     .inputs(&[
         Input::Of(&[0, MAP_KEY]),
@@ -15164,6 +15271,7 @@ fn manager_new() {
         obstacle_manager_life::manager_new(Ptr) -> Ptr
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_02c0)
     .inputs(&[Input::Of(&[0, 0x3f40_0000, 0xc2c8_0000])])
     .setup(|e, case| {
@@ -15187,6 +15295,7 @@ fn manager_drop() {
         obstacle_manager_life::manager_drop(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_0510)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
     .setup(|e, case| {
@@ -15204,6 +15313,7 @@ fn manager_drop() {
 fn instance() {
     Diff::new(entry!(0x006c_0720, obstacle_manager_life::instance() -> Ptr))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_0720)
         .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe, 0xffff_ffff])])
         .setup(|e, case| {
@@ -15260,6 +15370,7 @@ fn group_check() {
 fn release() {
     Diff::new(entry!(0x006c_0900, obstacle_manager_life::release(Ptr)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_0900)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, case| {
@@ -15349,6 +15460,7 @@ fn clear_all_obstacles() {
         obstacle_manager_life::clear_all_obstacles(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_09f0)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
@@ -15450,6 +15562,7 @@ fn obstacle_lost_3d() {
         obstacle_ops::obstacle_lost_3d(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_1cb0)
     .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 2]), Input::Flag])
     .setup(|e, case| {
@@ -15474,9 +15587,9 @@ fn obstacle_lost_3d() {
 // ---- pathfinding-006 group Q: NavMeshObstacleManager queue steps ----
 
 /// The case's cells the queue-step stubs read: the pops made so far, the queue's count, the
-/// obstacle list's contains answer, the rigid body's slot `0x94` answer, whether the fill leaves
-/// two obstacles (from [`QS_FILLED`]) in its new array, the
-/// Havok object of a popped rigid body, the refresh delay in seconds and the clock.
+/// obstacle list's contains answer, the rigid body's slot `0x94` answer, whether the node the fill
+/// walks has a collision object (with a rigid body of motion type 2), the Havok object of a popped
+/// rigid body, the refresh delay in seconds and the clock.
 const QS_POPPED: u32 = 0x0300_2e80;
 const QS_COUNT: u32 = 0x0300_2e84;
 const QS_CONTAINS: u32 = 0x0300_2e88;
@@ -15485,8 +15598,8 @@ const QS_FILL: u32 = 0x0300_2e90;
 const QS_HAVOK: u32 = 0x0300_2e94;
 const QS_SECONDS: u32 = 0x0300_2e98;
 const QS_CLOCK: u32 = 0x0300_2e9c;
-/// The second obstacle the fill puts in a new array (the first is in [`OM_CELL_PREPARED`]'s array).
-const QS_FILLED: u32 = 0x0300_2ea0;
+/// The rigid body of the node's collision object ([`qs_node_tree_stubs`]).
+const QS_RIGID_BODY: u32 = 0x0300_2ea0;
 
 /// Virtual function stand-ins: a reference's 3D node (its word at +0x10), a rigid body's slot
 /// `0x94`, a queue's count and a node's children (none).
@@ -15516,9 +15629,8 @@ const QS_POSITIONS: [[u32; 3]; 5] = [
 /// Stands in for the queue steps' own callees, after the obstacle-manager or obstacle-ops stubs and
 /// with the obstacle build's ([`build_stand_ins`]):
 /// each logs its words; the list removal really unlinks (the door walk starts again at the head),
-/// the reference array's add really appends, the pops and queries read the case's cells. The real
-/// fill (`006c34f0`) runs: emptying its new array (`006c6200`) leaves the case's obstacles there,
-/// and the node tree it walks has no collision object (`0043b610`) and no children.
+/// the reference array's add really appends, the pops and queries read the case's cells; an
+/// obstacle array is made with room for eight (`006c6160`) and emptied by a zero size (`006c6200`).
 fn queue_step_stubs(e: &mut Engine) {
     build_stand_ins(e);
     e.map(0x0106_c000, 0x1000);
@@ -15585,20 +15697,7 @@ fn queue_step_stubs(e: &mut Engine) {
     e.register(0x006c_6200, |e, a| {
         log(e, 0x006c_6200, a[0]);
         log(e, 0x006c_6200 + 1, a[1]);
-        if e.mem.u32(QS_FILL) != 0 {
-            let data = e.mem.alloc(8);
-            e.mem.set_u32(data, e.mem.u32(QS_FILLED));
-            e.mem.set_u32(data + 4, e.mem.u32(QS_FILLED + 4));
-            let vt = vtable(e);
-            e.mem.set_u32(a[0], vt);
-            e.mem.set_u32(a[0] + 4, data);
-            e.mem.set_u32(a[0] + 8, 2);
-            e.mem.set_u32(a[0] + 0xc, 2);
-        }
-        ret(0)
-    });
-    e.register(0x0043_b610, |e, a| {
-        log(e, 0x0043_b610, a[0]);
+        e.mem.set_u32(a[0] + 8, 0);
         ret(0)
     });
     e.register(0x006c_6920, |e, a| {
@@ -15609,7 +15708,11 @@ fn queue_step_stubs(e: &mut Engine) {
     });
     e.register(0x006c_6160, |e, a| {
         log(e, 0x006c_6160, a[0]);
-        ret(0)
+        let data = e.mem.alloc(0x20);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 8);
+        ret(a[0])
     });
     e.register(0x0062_0b80, |e, a| {
         log(e, 0x0062_0b80, a[0]);
@@ -15714,6 +15817,45 @@ fn qs_queue(e: &mut Engine, queue: u32) {
     let vt = e.mem.alloc(0x14);
     e.mem.set_u32(vt + 0x10, QS_VT_COUNT);
     e.mem.set_u32(queue, vt);
+}
+
+/// The callees of the real fill's node-tree build (`006c2210`) and obstacle add (`006c61b0`): the
+/// node's collision object ([`QS_FILL`]), its rigid body (no Havok object, so `006c2650` stops
+/// early) and motion type 2, the free slot (the size, then one more) and the slot's preparation.
+/// All logged.
+fn qs_node_tree_stubs(e: &mut Engine) {
+    let rigid_body = e.mem.alloc(0x10);
+    e.mem.set_u32(QS_RIGID_BODY, rigid_body);
+    e.register(0x0043_b610, |e, a| {
+        log(e, 0x0043_b610, a[0]);
+        ret(if e.mem.u32(QS_FILL) != 0 { 0x6000 } else { 0 })
+    });
+    e.register(0x006f_a820, |e, a| {
+        log(e, 0x006f_a820, a[0]);
+        ret(e.mem.u32(QS_RIGID_BODY))
+    });
+    e.register(0x0043_b4f0, |e, a| {
+        log(e, 0x0043_b4f0, a[0]);
+        ret(0x7000)
+    });
+    e.register(0x0043_b4d0, |e, a| {
+        log(e, 0x0043_b4d0, a[0]);
+        ret(2)
+    });
+    e.register(0x0069_aee0, |e, a| {
+        log(e, 0x0069_aee0, a[0]);
+        ret(0)
+    });
+    e.register(0x0076_1540, |e, a| {
+        log(e, 0x0076_1540, a[0]);
+        let count = e.mem.u32(a[0] + 8);
+        e.mem.set_u32(a[0] + 8, count + 1);
+        ret(count)
+    });
+    e.register(0x0082_2780, |e, a| {
+        log(e, 0x0082_2780, a[1]);
+        ret(0)
+    });
 }
 
 /// A rigid body whose Havok object (`00620b80`, the word at +8) is an `hkVector4` at `position`.
@@ -16055,17 +16197,15 @@ fn close_queued_doors() {
         stand_ins(e);
         obstacle_manager_stubs(e);
         queue_step_stubs(e);
-        // Bit 0 gives the first reference a 3D node, bit 1 the second; the fill puts two
-        // obstacles in the new array or none; the overlap query finds 0 to 2 navmeshes.
+        // Bit 0 gives the first reference a 3D node, bit 1 the second; the real fill builds an
+        // obstacle from the node's collision object or finds none; the overlap query finds 0 to 2
+        // navmeshes.
         e.mem.set_u32(QS_FILL, case.word(2));
+        qs_node_tree_stubs(e);
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(3));
         let manager = obstacle_manager(e, 0);
         map_stand_in(e, manager + 0x100, MAP_HASH_OM, true);
         map_stand_in(e, manager + 0x110, MAP_HASH_OM, false);
-        for i in 0..2 {
-            let obstacle = obstacle_data_block(e, i, 1, 0);
-            e.mem.set_u32(QS_FILLED + 4 * i, obstacle);
-        }
         let nodes = case.word(1);
         let node = qs_object(e, 0x0c, QS_VT_CHILDREN);
         let first = qs_reference(e, MAP_KEY, if nodes & 1 != 0 { node } else { 0 });
@@ -16820,6 +16960,7 @@ fn obstacle_reconnect_portals() {
 fn obstacle_update() {
     Diff::new(entry!(0x006c_3640, obstacle_update::update(Ptr)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_3640)
         .by(round_reached)
         .inputs(&[
@@ -16871,6 +17012,7 @@ fn obstacle_update() {
 fn obstacle_flush() {
     Diff::new(entry!(0x006c_39c0, obstacle_update::flush(Ptr)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_39c0)
         .by(round_reached)
         .inputs(&[

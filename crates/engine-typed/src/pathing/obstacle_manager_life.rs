@@ -14,6 +14,7 @@ use super::{
     navmesh_records, obstacle_containers, obstacle_debug, obstacle_listener_ctors,
     obstacle_listeners, FAMILY,
 };
+use crate::{dispatch, extra_data, scene};
 
 /// Callees.
 const CRITICAL_SECTION_CTOR: u32 = 0x0044_fae0;
@@ -33,10 +34,7 @@ const QUEUE_DTOR: u32 = 0x006c_6680;
 const TASK_ARRAY_CTOR: u32 = 0x006c_6c10;
 const TASK_ARRAY_DTOR: u32 = 0x006c_6c40;
 const TASKLET_GROUP_CTOR: u32 = 0x0044_dee0;
-const TASKLET_GROUP_DTOR: u32 = 0x0048_3710;
 const PERFORMANCE_TIMER_REGISTER: u32 = 0x0045_d260;
-const SCOPE_GUARD_CTOR: u32 = 0x0040_4eb0;
-const SCOPE_GUARD_DTOR: u32 = 0x0040_4ee0;
 const ATEXIT: u32 = 0x00ec_658f;
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const TASKLET_MANAGER_INSTANCE: u32 = 0x00b0_0a00;
@@ -45,9 +43,6 @@ const TASKLET_GROUP_CHECK: u32 = 0x00b0_0ae0;
 const TASKLET_GROUP_FLUSH: u32 = 0x00b0_0bc0;
 const TASKLET_DESTROY_TASK_GROUP: u32 = 0x00b0_0c20;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
-const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
-const NAVMESH_HOLDER_CTOR: u32 = 0x0042_fb00;
-const NAVMESH_HOLDER_DTOR: u32 = 0x0042_fa40;
 const NAVMESH_UTIL_CALL: u32 = 0x0069_93c0;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const LIST_CLEAR: u32 = 0x0047_0470;
@@ -105,12 +100,17 @@ const LISTENER_SIZE: u32 = 4;
 /// `line`; `00404ee0` after).
 fn with_scope<R>(e: &mut Engine, line: u32, body: impl FnOnce(&mut Engine) -> R) -> R {
     e.with_stack(4, |e, guard| {
-        e.call(
-            SCOPE_GUARD_CTOR,
-            &args![guard, SCOPE_CATEGORY, 1u32, SOURCE_PATH, line],
+        let _: Ptr = typed_call!(
+            scene::FAMILY,
+            0x0040_4eb0,
+            scene::helpers::scope_enter(e, guard, SCOPE_CATEGORY, 1, SOURCE_PATH, line)
         );
         let result = body(e);
-        e.call(SCOPE_GUARD_DTOR, &args![guard]);
+        typed_call!(
+            scene::FAMILY,
+            0x0040_4ee0,
+            scene::helpers::scope_leave(e, guard)
+        );
         result
     })
 }
@@ -218,7 +218,11 @@ pub fn manager_drop(e: &mut Engine, this: Ptr) {
     e.call(TASK_ARRAY_DTOR, &args![base + PROCESSED_TASKS]);
     e.call(TASK_ARRAY_DTOR, &args![base + BACKGROUND_TASKS]);
     e.call(TASK_MAP_DTOR, &args![base + CURRENT_NAVMESH_TASK_MAP]);
-    e.call(TASKLET_GROUP_DTOR, &args![base + TASKLET_GROUP]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0048_3710,
+        dispatch::refs::nothing_1(e, base + TASKLET_GROUP)
+    );
     e.call(MAP_DTOR, &args![base + CLOSED_DOOR_MAP]);
     e.call(MAP_DTOR, &args![base + OPEN_DOOR_MAP]);
     e.call(REFS_LIST_DTOR, &args![base + QUEUED_DOORS_TO_REMOVE]);
@@ -346,7 +350,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
         let obstacle = frame.addr() + 0x0c;
         let holder = frame.addr() + 0x10;
         pointer_init(e, current, 0);
-        let first = e.call(MAP_FIRST_ITEM, &args![form_id_map]).u32();
+        let first = typed_call!(
+            scene::FAMILY,
+            0x004b_9ba0,
+            scene::maths::map_first(e, Ptr::new(form_id_map))
+        );
         e.mem.set_u32(cursor, first);
         while e.mem.u32(cursor) != 0 {
             typed_call!(
@@ -378,7 +386,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
                 }
                 let mut nav_index = 0;
                 while nav_index < navmesh_count(e, obstacle) {
-                    e.call(NAVMESH_HOLDER_CTOR, &args![holder]);
+                    let _: u32 = typed_call!(
+                        extra_data::FAMILY,
+                        0x0042_fb00,
+                        extra_data::arrays::navmesh_ptr_null(e, holder)
+                    );
                     let navmeshes = navmeshes_of(e, obstacle);
                     let element = array_at(e, navmeshes, nav_index);
                     let info = e.mem.u32(element);
@@ -390,7 +402,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
                         let navmesh = pointer_get(e, holder);
                         e.call(NAVMESH_UTIL_CALL, &args![navmesh]);
                     }
-                    e.call(NAVMESH_HOLDER_DTOR, &args![holder]);
+                    typed_call!(
+                        extra_data::FAMILY,
+                        0x0042_fa40,
+                        extra_data::arrays::navmesh_ptr_drop(e, holder)
+                    );
                     nav_index += 1;
                 }
                 pointer_release(e, obstacle);

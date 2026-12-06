@@ -4,18 +4,15 @@
 //! each works for any key and any pointed-to type.
 
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
+
+use crate::{ai, dispatch, scene};
 
 /// Callees: the `NiPointer` assignment from another `NiPointer` (`006e5cc0`, the argument is the
 /// address of the source), its `operator=(T *)` (`0066b0d0`) and release (`0045cec0`), the
 /// first-word test (`00822510`), the list's empty test (`004a4460`), the node's item test
 /// (`00631820`: the item differs from the value at the argument's address), the node's deleting
 /// destructor (`004ee360`) and the map allocator's item free (`00659080`).
-const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
-const NI_POINTER_SET: u32 = 0x0066_b0d0;
-const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
-const FIRST_WORD_EQUALS: u32 = 0x0082_2510;
-const LIST_IS_EMPTY: u32 = 0x004a_4460;
 const LIST_NODE_DIFFERS: u32 = 0x0063_1820;
 const LIST_NODE_DELETE: u32 = 0x004e_e360;
 const MAP_FREE_ITEM: u32 = 0x0065_9080;
@@ -44,9 +41,10 @@ pub fn map_get_next(e: &mut Engine, this: Ptr, position: Ptr, key_out: Ptr, valu
     let item = e.mem.u32(position.addr());
     let key = e.mem.u32(item.wrapping_add(ITEM_KEY));
     e.mem.set_u32(key_out.addr(), key);
-    e.call(
-        NI_POINTER_ASSIGN,
-        &args![value_out, item.wrapping_add(ITEM_VALUE)],
+    let _: u32 = typed_call!(
+        ai::FAMILY,
+        0x006e_5cc0,
+        ai::movement::ni_pointer_assign(e, value_out, Ptr::new(item.wrapping_add(ITEM_VALUE)))
     );
     let next = e.mem.u32(item.wrapping_add(ITEM_NEXT));
     if next != 0 {
@@ -78,10 +76,19 @@ pub fn map_get_next(e: &mut Engine, this: Ptr, position: Ptr, key_out: Ptr, valu
 /// second node's item (`006e5cc0`) and next node and the second node is unlinked and deleted
 /// (`004ee360`, flag 1). A later match is unlinked from its previous node and deleted.
 pub fn ni_pointer_list_remove(e: &mut Engine, this: Ptr, item: Ptr) {
-    if e.call(FIRST_WORD_EQUALS, &args![item, 0u32]).bool() {
+    if typed_call!(
+        scene::FAMILY,
+        0x0082_2510,
+        scene::frame::word_equals(e, item, 0)
+    ) != 0
+    {
         return;
     }
-    if e.call(LIST_IS_EMPTY, &args![this]).bool() {
+    if typed_call!(
+        scene::FAMILY,
+        0x004a_4460,
+        scene::frame::list_is_empty(e, this)
+    ) {
         return;
     }
     let head = this.addr();
@@ -103,12 +110,20 @@ pub fn ni_pointer_list_remove(e: &mut Engine, this: Ptr, item: Ptr) {
     }
     let second = e.mem.u32(head.wrapping_add(NODE_NEXT));
     if second == 0 {
-        e.call(NI_POINTER_SET, &args![head, 0u32]);
+        let _: Ptr = typed_call!(
+            scene::FAMILY,
+            0x0066_b0d0,
+            scene::helpers::pointer_assign(e, Ptr::new(head), Ptr::new(0))
+        );
         return;
     }
     let after = e.mem.u32(second.wrapping_add(NODE_NEXT));
     e.mem.set_u32(head.wrapping_add(NODE_NEXT), after);
-    e.call(NI_POINTER_ASSIGN, &args![head, second]);
+    let _: u32 = typed_call!(
+        ai::FAMILY,
+        0x006e_5cc0,
+        ai::movement::ni_pointer_assign(e, Ptr::new(head), Ptr::new(second))
+    );
     e.mem.set_u32(second.wrapping_add(NODE_NEXT), 0);
     e.call(LIST_NODE_DELETE, &args![second, 1u32]);
 }
@@ -117,9 +132,14 @@ pub fn ni_pointer_list_remove(e: &mut Engine, this: Ptr, item: Ptr) {
 /// `NiTMap::DeleteItem` (Xbox PDB): clears the item's `NiPointer` value (`0066b0d0`) and frees
 /// the item through the map's allocator at `+0x0c` (`00659080`).
 pub fn map_delete_item(e: &mut Engine, this: Ptr, item: Ptr) {
-    e.call(
-        NI_POINTER_SET,
-        &args![item.addr().wrapping_add(ITEM_VALUE), 0u32],
+    let _: Ptr = typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(
+            e,
+            Ptr::new(item.addr().wrapping_add(ITEM_VALUE)),
+            Ptr::new(0)
+        )
     );
     e.call(
         MAP_FREE_ITEM,
@@ -135,10 +155,19 @@ pub fn map_set_value(e: &mut Engine, _this: Ptr, item: Ptr, key: u32, value: u32
     e.mem.set_u32(item.addr().wrapping_add(ITEM_KEY), key);
     e.with_stack(4, |e, argument| {
         e.mem.set_u32(argument.addr(), value);
-        e.call(
-            NI_POINTER_ASSIGN,
-            &args![item.addr().wrapping_add(ITEM_VALUE), argument],
+        let _: u32 = typed_call!(
+            ai::FAMILY,
+            0x006e_5cc0,
+            ai::movement::ni_pointer_assign(
+                e,
+                Ptr::new(item.addr().wrapping_add(ITEM_VALUE)),
+                argument
+            )
         );
-        e.call(NI_POINTER_RELEASE, &args![argument]);
+        typed_call!(
+            dispatch::FAMILY,
+            0x0045_cec0,
+            dispatch::refs::release_held(e, argument)
+        );
     });
 }

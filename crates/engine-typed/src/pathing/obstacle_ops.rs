@@ -2,6 +2,7 @@
 //! (`006c0dc0`, `006c0f10`, `006c1060`), lost-3D handler (`006c1cb0`), the reference replacement
 //! (`006c1920`) and the node-tree obstacle builders (`006c2210`, `006c2550`).
 
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -40,7 +41,6 @@ const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
 const SETTING_VALUE_ADDRESS: u32 = 0x0040_8d60;
-const FORM_LOOKUP_BY_ID: u32 = 0x0048_39c0;
 
 /// The obstacle setting (`011d73e4`): the reference queues do nothing while its byte is zero.
 const OBSTACLES_SETTING: u32 = 0x011d_73e4;
@@ -540,7 +540,11 @@ pub fn obstacle_lost_3d(e: &mut Engine, this: Ptr, rigid_body: u32) {
             let data = pointer_get(e, obstacle);
             let parent = e.mem.u32(data + SP_PARENT_ARRAY);
             let form_id = e.mem.u32(parent + I_FORM_ID);
-            let form = e.call(FORM_LOOKUP_BY_ID, &args![form_id]).u32();
+            let form = typed_call!(
+                forms::FAMILY,
+                0x0048_39c0,
+                forms::tesform::form_by_id(e, form_id)
+            );
             if form != 0 {
                 typed_call!(
                     FAMILY,
