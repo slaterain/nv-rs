@@ -32418,6 +32418,17 @@ fn paths_location(e: &mut Engine, case: &Case, i: usize) -> u32 {
     l
 }
 
+fn crt_lock_fixture(e: &mut Engine) {
+    const LOCK_TABLE: u32 = 0x011c_28a8;
+    e.map(0x011c_2000, 0x1000);
+    for index in 0..0x24 {
+        let section = e.mem.alloc(0x18);
+        e.mem.set_u32(LOCK_TABLE + 8 * index, section);
+    }
+    e.register(0x00fd_f05c, |_, _| ret(0));
+    e.register(0x00fd_f100, |_, _| ret(0));
+}
+
 /// The no-op stand-ins every one of these functions' translated callees needs: the scope timer,
 /// the teleport search and path pieces that are not native, the array constructors/destructors
 /// (the ones that must leave a usable array header get their own below), and the request and
@@ -32432,8 +32443,7 @@ fn paths_stand_ins(e: &mut Engine) {
     e.register(0x00fd_f054, |_, _| ret(0));
     e.register(0x00fd_f124, |_, _| ret(1));
     e.register(0x00fd_f198, |_, _| ret(0));
-    e.register(0x00ed_df39, |_, _| ret(0));
-    e.register(0x00ed_df5f, |_, _| ret(0));
+    crt_lock_fixture(e);
     e.register(0x00ec_658f, |_, _| ret(0));
     e.register(0x00fd_f1bc, |e, a| {
         let old = e.mem.u32(a[0]);
@@ -54134,10 +54144,7 @@ fn pov29_stubs(e: &mut Engine, _found: &Cell<bool>) {
     e.register(0x00fd_f054, |_, _| ret(0));
     e.register(0x00fd_f124, |_, _| ret(1));
     e.register(0x00fd_f198, |_, _| ret(0));
-    // The CRT's `_lock`/`_unlock` (`00eddf39`/`00eddf5f`): the tasklet manager's atexit entry
-    // takes them, and with the locks table cold they would exit the process.
-    e.register(0x00ed_df39, |_, _| ret(0));
-    e.register(0x00ed_df5f, |_, _| ret(0));
+    crt_lock_fixture(e);
     // The CRT's `atexit` (`00ec658f`): the obstacle manager's entry would read the unmapped
     // onexit table at `01271a8c`.
     e.register(0x00ec_658f, |_, _| ret(0));
