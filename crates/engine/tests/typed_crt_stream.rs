@@ -317,6 +317,24 @@ impl Common for Diff {
     }
 }
 
+/// [`Common::common`], then [`by_address`]: the tests of the functions that call a `__finally`
+/// block run under both.
+fn modes() -> [fn(Diff) -> Diff; 2] {
+    [<Diff as Common>::common, by_address]
+}
+
+/// The C runtime's members sent by address on both sides, with no C runtime family named: each
+/// call a native makes into the family is compared with its translation's, so a `__finally` block
+/// run inline where the exe calls it shows (under [`Common::common`] only the calls below it are
+/// compared).
+fn by_address(d: Diff) -> Diff {
+    let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+    d.family(&leaf::LEAVES)
+        .goes_by_address(&members)
+        .max_calls(MAX_CALLS)
+        .max_cases(400)
+}
+
 /// A setup from a function of the case, after the world.
 fn with(
     f: impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static,
@@ -760,37 +778,38 @@ fn getstream() {
             .collect::<Vec<_>>()
             .into_boxed_slice(),
     );
-    Diff::new(entry!(0x00ed_8501, stream::getstream() -> Ptr))
-        .common()
-        .inputs(&[Input::Of(scenarios)])
-        .setup(with(|e, case| {
-            let s = &SEARCHES[case.word(0) as usize];
-            e.mem.set_u32(NSTREAM, s.count);
-            for (i, slot) in s.slots.iter().enumerate() {
-                let i = i as u32;
-                let at = STREAMS + 0x40 * i;
-                let flags = match slot {
-                    Empty => continue,
-                    Free | Busy => 0,
-                    FreeFlags => 0x7f7c,
-                    InUse => [1, 2, 0x80, 0x83][i as usize % 4],
-                    Locked => 0x8000,
-                };
-                set_stream(e, at, [0x11, 0x22, 0x33, flags, 3 + i, 0x44]);
-                e.mem.set_u32(PIOB_ARRAY + 4 * i, at);
-                if *slot == Busy {
-                    let lock = if i < 20 { section(0x10 + i) } else { at + 0x20 };
-                    e.mem.set_u32(BUSY_SECTION, lock);
-                    e.mem.set_u32(BUSY_STREAM, at);
+    for mode in modes() {
+        mode(Diff::new(entry!(0x00ed_8501, stream::getstream() -> Ptr)))
+            .inputs(&[Input::Of(scenarios)])
+            .setup(with(|e, case| {
+                let s = &SEARCHES[case.word(0) as usize];
+                e.mem.set_u32(NSTREAM, s.count);
+                for (i, slot) in s.slots.iter().enumerate() {
+                    let i = i as u32;
+                    let at = STREAMS + 0x40 * i;
+                    let flags = match slot {
+                        Empty => continue,
+                        Free | Busy => 0,
+                        FreeFlags => 0x7f7c,
+                        InUse => [1, 2, 0x80, 0x83][i as usize % 4],
+                        Locked => 0x8000,
+                    };
+                    set_stream(e, at, [0x11, 0x22, 0x33, flags, 3 + i, 0x44]);
+                    e.mem.set_u32(PIOB_ARRAY + 4 * i, at);
+                    if *slot == Busy {
+                        let lock = if i < 20 { section(0x10 + i) } else { at + 0x20 };
+                        e.mem.set_u32(BUSY_SECTION, lock);
+                        e.mem.set_u32(BUSY_STREAM, at);
+                    }
                 }
-            }
-            if s.missing_lock != 0 {
-                e.mem.set_u32(LOCK_TABLE + 8 * s.missing_lock, 0);
-            }
-            switches(e, s.switches & 0xf);
-            e.mem.set_u32(INIT_FAILS, s.switches & NO_SECTION);
-            vec![]
-        }))
-        .run()
-        .assert_same();
+                if s.missing_lock != 0 {
+                    e.mem.set_u32(LOCK_TABLE + 8 * s.missing_lock, 0);
+                }
+                switches(e, s.switches & 0xf);
+                e.mem.set_u32(INIT_FAILS, s.switches & NO_SECTION);
+                vec![]
+            }))
+            .run()
+            .assert_same();
+    }
 }

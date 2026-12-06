@@ -274,6 +274,23 @@ impl Common for Diff {
     }
 }
 
+/// [`Common::common`], then [`by_address`]: the tests of the functions that call a `__finally`
+/// block run under both.
+fn modes() -> [fn(Diff) -> Diff; 2] {
+    [<Diff as Common>::common, by_address]
+}
+
+/// The C runtime's members sent by address on both sides, with no C runtime family named: each
+/// call a native makes into the family is compared with its translation's, so a `__finally` block
+/// run inline where the exe calls it shows (under [`Common::common`] only the calls below it are
+/// compared).
+fn by_address(d: Diff) -> Diff {
+    let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+    d.goes_by_address(&members)
+        .max_calls(MAX_CALLS)
+        .max_cases(400)
+}
+
 /// A setup from a function of the case, on the world.
 fn with(
     f: impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static,
@@ -552,34 +569,35 @@ fn lseeki64_nolock() {
 /// the lock set up or failing, and the seek's own ways.
 #[test]
 fn lseeki64() {
-    Diff::new(entry!(
-        0x00ee_202c,
-        lowio::lseeki64(u32, u32, u32, u32) -> u64
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[3, 4, 0x40, 0xffff_fffe, 0x8000_0000]),
-        Input::Of(&[0, 1]),
-        Input::Of(&[0x40, NONE]),
-        Input::Of(&[0, 6]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-    ])
-    .setup(with(|e, case| {
-        let handle = case.word(0);
-        e.mem.set_u8(entry(4) + 4, 0);
-        e.mem.set_u32(entry(3) + 8, case.word(4));
-        script(e, S_INIT, &[case.word(5)]);
-        if case.word(1) != 0 {
-            race(e, entry(3) + 0xc, entry(3) + 4, 0x80, true);
-        }
-        script(e, S_SEEK, &[case.word(2)]);
-        script(e, S_SEEK_HIGH, &[2]);
-        script(e, S_ERROR, &[case.word(3)]);
-        vec![handle, 0x20, 0, 2]
-    }))
-    .run()
-    .assert_same();
+    for mode in modes() {
+        mode(Diff::new(entry!(
+            0x00ee_202c,
+            lowio::lseeki64(u32, u32, u32, u32) -> u64
+        )))
+        .inputs(&[
+            Input::Of(&[3, 4, 0x40, 0xffff_fffe, 0x8000_0000]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0x40, NONE]),
+            Input::Of(&[0, 6]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+        ])
+        .setup(with(|e, case| {
+            let handle = case.word(0);
+            e.mem.set_u8(entry(4) + 4, 0);
+            e.mem.set_u32(entry(3) + 8, case.word(4));
+            script(e, S_INIT, &[case.word(5)]);
+            if case.word(1) != 0 {
+                race(e, entry(3) + 0xc, entry(3) + 4, 0x80, true);
+            }
+            script(e, S_SEEK, &[case.word(2)]);
+            script(e, S_SEEK_HIGH, &[2]);
+            script(e, S_ERROR, &[case.word(3)]);
+            vec![handle, 0x20, 0, 2]
+        }))
+        .run()
+        .assert_same();
+    }
 }
 
 #[test]
@@ -639,31 +657,34 @@ fn close_nolock() {
 /// own ways.
 #[test]
 fn close() {
-    Diff::new(entry!(0x00ed_813a, lowio::close(u32) -> i32))
-        .common()
-        .inputs(&[
-            Input::Of(&[3, 4, 0x40, 0xffff_fffe, 0x8000_0000]),
-            Input::Of(&[0, 1]),
-            Input::Of(&[1, 0]),
-            Input::Of(&[0, 6]),
-        ])
-        .setup(with(|e, case| {
-            e.mem.set_u8(entry(4) + 4, 0);
-            if case.word(1) != 0 {
-                race(e, entry(3) + 0xc, entry(3) + 4, 0, true);
-            }
-            script(e, S_CLOSE, &[case.word(2)]);
-            script(e, S_ERROR, &[case.word(3)]);
-            vec![case.word(0)]
-        }))
-        .run()
-        .assert_same();
+    for mode in modes() {
+        mode(Diff::new(entry!(0x00ed_813a, lowio::close(u32) -> i32)))
+            .inputs(&[
+                Input::Of(&[3, 4, 0x40, 0xffff_fffe, 0x8000_0000]),
+                Input::Of(&[0, 1]),
+                Input::Of(&[1, 0]),
+                Input::Of(&[0, 6]),
+            ])
+            .setup(with(|e, case| {
+                e.mem.set_u8(entry(4) + 4, 0);
+                if case.word(1) != 0 {
+                    race(e, entry(3) + 0xc, entry(3) + 4, 0, true);
+                }
+                script(e, S_CLOSE, &[case.word(2)]);
+                script(e, S_ERROR, &[case.word(3)]);
+                vec![case.word(0)]
+            }))
+            .run()
+            .assert_same();
+    }
 }
 
 #[test]
 fn write() {
-    Diff::new(entry!(0x00ed_c743, lowio::write(u32, Ptr, u32) -> i32))
-        .common()
+    for mode in modes() {
+        mode(Diff::new(
+            entry!(0x00ed_c743, lowio::write(u32, Ptr, u32) -> i32),
+        ))
         .inputs(&[
             Input::Of(&[3, 4, 0x40, 0xffff_fffe, 0x8000_0000]),
             Input::Of(&[0, 1]),
@@ -680,6 +701,7 @@ fn write() {
         }))
         .run()
         .assert_same();
+    }
 }
 
 // ---- Opening ----
@@ -886,48 +908,49 @@ fn tsopen_nolock_marks() {
 /// (4) has another thread open the entry again meanwhile, for the clearing here to show.
 #[test]
 fn sopen_helper() {
-    Diff::new(entry!(
-        0x00ee_383c,
-        lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
-        Input::Of(&[0, 1, 2, 3, 4]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        let share = match case.word(4) {
-            1 | 4 => {
-                script(e, S_CREATE, &[NONE]);
-                script(e, S_ERROR, &[2]);
-                if case.word(4) == 4 {
-                    e.mem.set_u32(STICKY, entry(7) + 4);
+    for mode in modes() {
+        mode(Diff::new(entry!(
+            0x00ee_383c,
+            lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+        )))
+        .inputs(&[
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+        ])
+        .setup(with(|e, case| {
+            free_handle(e);
+            let share = match case.word(4) {
+                1 | 4 => {
+                    script(e, S_CREATE, &[NONE]);
+                    script(e, S_ERROR, &[2]);
+                    if case.word(4) == 4 {
+                        e.mem.set_u32(STICKY, entry(7) + 4);
+                    }
+                    0x40
                 }
-                0x40
-            }
-            2 => 0x50,
-            3 => {
-                e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
-                script(e, S_INIT, &[0]);
-                0x40
-            }
-            _ => 0x40,
-        };
-        vec![
-            PATH * case.word(1),
-            0x8000,
-            share,
-            case.word(3),
-            RESULT * case.word(0),
-            case.word(2),
-        ]
-    }))
-    .run()
-    .assert_same();
+                2 => 0x50,
+                3 => {
+                    e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
+                    script(e, S_INIT, &[0]);
+                    0x40
+                }
+                _ => 0x40,
+            };
+            vec![
+                PATH * case.word(1),
+                0x8000,
+                share,
+                case.word(3),
+                RESULT * case.word(0),
+                case.word(2),
+            ]
+        }))
+        .run()
+        .assert_same();
+    }
 }
 
 #[test]
