@@ -1821,6 +1821,8 @@ fn adjust_heap() {
         Input::Of(&[1, 2, 3, 6, 7, 8]),
         Input::Of(&[0, 1, 2, 3]),
         Input::F32,
+        // The hole: the root, or one further down (below the count).
+        Input::Of(&[0, 1, 2, 5]),
     ])
     .setup(|e, c| {
         world(e);
@@ -1828,7 +1830,8 @@ fn adjust_heap() {
         let first = branch_array(e, count, c.word(1), 0x3f80_0001);
         let value = heap(e, 0x38);
         e.mem.set_u32(value + 0x34, c.f32(2).to_bits());
-        vec![first, 0, count, value, 0]
+        let hole = c.word(3) % count;
+        vec![first, hole, count, value, 0]
     })
     .run()
     .assert_same();
