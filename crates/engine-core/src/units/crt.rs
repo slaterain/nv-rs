@@ -3271,7 +3271,7 @@ pub fn write_string(e: &mut Engine, count: Ptr, string: Ptr, stream: Ptr, length
     while remaining > 0 {
         eax = (eax & !0xff) | u32::from(e.mem.u8(at));
         remaining -= 1;
-        eax = write_char(e, eax, stream, count);
+        eax = e.call(0x00ed_2ec8, &args![eax, stream, count]).u32();
         at = at.wrapping_add(1);
         if e.mem.i32(count.addr()) != -1 {
             continue;
@@ -3281,7 +3281,7 @@ pub fn write_string(e: &mut Engine, count: Ptr, string: Ptr, stream: Ptr, length
             return;
         }
         eax = (eax & !0xff) | 0x3f;
-        eax = write_char(e, eax, stream, count);
+        eax = e.call(0x00ed_2ec8, &args![eax, stream, count]).u32();
     }
 }
 
@@ -3592,7 +3592,7 @@ pub fn write_multi_char(e: &mut Engine, character: u32, repeat: i32, stream: Ptr
     let mut left = repeat;
     while left > 0 {
         left -= 1;
-        write_char(e, character, stream, count);
+        e.call(0x00ed_2ec8, &args![character, stream, count]);
         if e.mem.i32(count.addr()) == -1 {
             break;
         }
@@ -3789,7 +3789,7 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
             } else {
                 0
             };
-            let entry = LOOKUP_STATES.wrapping_add(class * 8 + state);
+            let entry = LOOKUP_STATES.wrapping_add(class * 8).wrapping_add(state);
             state = (i32::from(e.mem.u8(entry) as i8) >> 4) as u32;
             let mut step = OutputStep::Next;
             match state {
@@ -4191,12 +4191,15 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
                     let length = e.mem.i32(text_length);
                     let padding = width.wrapping_sub(length).wrapping_sub(prefix_length);
                     if flags & (FL_LEFT | FL_LEADZERO) == 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
-                    let prefix = Ptr::new(at(OUTPUT_PREFIX));
-                    write_string(e, count, prefix, stream_ptr, prefix_length);
+                    let prefix: Ptr = Ptr::new(at(OUTPUT_PREFIX));
+                    e.call(
+                        0x00ed_4638,
+                        &args![count, prefix, stream_ptr, prefix_length],
+                    );
                     if flags & FL_LEADZERO != 0 && flags & FL_LEFT == 0 {
-                        write_multi_char(e, 0x30, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x30u32, padding, stream_ptr, count]);
                     }
                     let length = e.mem.i32(text_length);
                     if text_is_wide != 0 && length > 0 {
@@ -4216,16 +4219,16 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
                                 e.mem.set_u32(count.addr(), 0xffff_ffff);
                                 break;
                             }
-                            write_string(e, count, Ptr::new(multibyte), stream_ptr, size);
+                            e.call(0x00ed_4638, &args![count, multibyte, stream_ptr, size]);
                             if remaining == 0 {
                                 break;
                             }
                         }
                     } else {
-                        write_string(e, count, Ptr::new(text), stream_ptr, length);
+                        e.call(0x00ed_4638, &args![count, text, stream_ptr, length]);
                     }
                     if e.mem.i32(count.addr()) >= 0 && flags & FL_LEFT != 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
                 }
                 step = OutputStep::Release;
@@ -4267,14 +4270,14 @@ fn output_normal_character(
 ) -> bool {
     let mut character = ch;
     if e.call(ISLEADBYTE_L, &args![u32::from(ch), update]).u32() != 0 {
-        write_char(e, u32::from(ch), stream, count);
+        e.call(0x00ed_2ec8, &args![u32::from(ch), stream, count]);
         character = e.mem.u8(*cursor);
         *cursor = cursor.wrapping_add(1);
         if character == 0 {
             return true;
         }
     }
-    write_char(e, u32::from(character), stream, count);
+    e.call(0x00ed_2ec8, &args![u32::from(character), stream, count]);
     false
 }
 

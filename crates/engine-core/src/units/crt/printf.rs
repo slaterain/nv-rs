@@ -1089,12 +1089,15 @@ pub fn output_s_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u
                     let length = e.mem.i32(text_length);
                     let padding = width.wrapping_sub(length).wrapping_sub(prefix_length);
                     if flags & (FL_LEFT | FL_LEADZERO) == 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
-                    let prefix = Ptr::new(at(OUTPUT_S_PREFIX));
-                    write_string(e, count, prefix, stream_ptr, prefix_length);
+                    let prefix: Ptr = Ptr::new(at(OUTPUT_S_PREFIX));
+                    e.call(
+                        0x00ed_4638,
+                        &args![count, prefix, stream_ptr, prefix_length],
+                    );
                     if flags & FL_LEADZERO != 0 && flags & FL_LEFT == 0 {
-                        write_multi_char(e, 0x30, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x30u32, padding, stream_ptr, count]);
                     }
                     let length = e.mem.i32(text_length);
                     if text_is_wide != 0 && length > 0 {
@@ -1114,16 +1117,16 @@ pub fn output_s_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u
                                 e.mem.set_u32(count.addr(), 0xffff_ffff);
                                 break;
                             }
-                            write_string(e, count, Ptr::new(multibyte), stream_ptr, size);
+                            e.call(0x00ed_4638, &args![count, multibyte, stream_ptr, size]);
                             if remaining == 0 {
                                 break;
                             }
                         }
                     } else {
-                        write_string(e, count, Ptr::new(text), stream_ptr, length);
+                        e.call(0x00ed_4638, &args![count, text, stream_ptr, length]);
                     }
                     if e.mem.i32(count.addr()) >= 0 && flags & FL_LEFT != 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
                 }
                 step = OutputStep::Release;

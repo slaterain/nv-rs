@@ -26,6 +26,7 @@ use engine_core::{entry, AbiFn, Engine};
 
 pub mod math;
 pub mod mem;
+pub mod output;
 pub mod string;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -328,5 +329,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // core-002 output: the printf core and its writers.
+        entry!(
+            0x00ed_2ec8,
+            output::write_char(u32, engine_core::Ptr, engine_core::Ptr) -> u32
+        ),
+        entry!(
+            0x00ed_2efb,
+            output::write_multi_char(u32, i32, engine_core::Ptr, engine_core::Ptr)
+        ),
+        entry!(
+            0x00ed_4638,
+            output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        entry!(
+            0x00ed_2f21,
+            output::output_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
     ]
 }
