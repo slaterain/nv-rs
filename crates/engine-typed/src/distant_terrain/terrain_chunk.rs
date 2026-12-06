@@ -1,4 +1,4 @@
-use super::{assign, held, queue_texture, stream_object};
+use super::{assign, coordinate_from_word, held, queue_texture, stream_object};
 use engine_core::ptr::Field;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -290,8 +290,8 @@ pub fn chunk_new(
                     allocation.cast(),
                     this,
                     world,
-                    i32::from(x as i16) as u32,
-                    i32::from(y as i16) as u32,
+                    i32::from(coordinate_from_word(x)) as u32,
+                    i32::from(coordinate_from_word(y)) as u32,
                     level
                 )
             )

@@ -10,7 +10,7 @@
 
 use super::layout::{PathingLocation, VirtualPathingNode};
 use super::FAMILY;
-use crate::image;
+use crate::{distant_terrain, image};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -331,8 +331,8 @@ pub fn distant_block_new(
                     Ptr::new(allocated),
                     this.cast(),
                     node_value,
-                    x as i16 as i32 as u32,
-                    y as i16 as i32 as u32,
+                    i32::from(distant_terrain::coordinate_from_word(x)) as u32,
+                    i32::from(distant_terrain::coordinate_from_word(y)) as u32,
                     task_argument,
                     0,
                     u8::from(low_priority == 0),

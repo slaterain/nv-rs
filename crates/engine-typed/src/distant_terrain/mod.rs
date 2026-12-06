@@ -86,6 +86,11 @@ fn assign(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
     )
 }
 
+pub(crate) fn coordinate_from_word(word: u32) -> i16 {
+    let [low, high, _, _] = word.to_le_bytes();
+    i16::from_le_bytes([low, high])
+}
+
 fn stream_object(e: &mut Engine, stream: Ptr, index: u32) -> u32 {
     e.call(0x0043_b200, &args![stream, index]).u32()
 }

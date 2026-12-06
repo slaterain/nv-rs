@@ -1380,8 +1380,8 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
     {
         if typed_call!(FAMILY, 0x006f_ede0, intersects_loaded_grid(e, this)) {
             let level = e.get(this, BGSTerrainNode::level);
-            let x = e.get(this, BGSTerrainNode::base_x) as u16 as u32;
-            let y = e.get(this, BGSTerrainNode::base_y) as u16 as u32;
+            let x = e.get(this, BGSTerrainNode::base_x) as u16;
+            let y = e.get(this, BGSTerrainNode::base_y) as u16;
             let block = e.get(this, BGSTerrainNode::object_block);
             let objects = typed_call!(
                 FAMILY,
@@ -1391,9 +1391,7 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
             typed_call!(
                 FAMILY,
                 0x006f_5970,
-                object_block::update_stinger_visibility(
-                    e, block, objects, level, x as u16, y as u16
-                )
+                object_block::update_stinger_visibility(e, block, objects, level, x, y)
             );
         } else {
             let block = e.get(this, BGSTerrainNode::object_block);

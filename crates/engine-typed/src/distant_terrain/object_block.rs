@@ -1,4 +1,4 @@
-use super::{assign, held, queue_texture, stream_object};
+use super::{assign, coordinate_from_word, held, queue_texture, stream_object};
 use engine_core::extend::Hook;
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
@@ -547,7 +547,15 @@ pub fn reload(
     x: u32,
     y: u32,
 ) {
-    reload_block(e, this, world, level, x as i16, y as i16, false);
+    reload_block(
+        e,
+        this,
+        world,
+        level,
+        coordinate_from_word(x),
+        coordinate_from_word(y),
+        false,
+    );
 }
 
 // Typed from 006f6540
@@ -559,7 +567,15 @@ pub fn reload_high_priority(
     x: u32,
     y: u32,
 ) {
-    reload_block(e, this, world, level, x as i16, y as i16, true);
+    reload_block(
+        e,
+        this,
+        world,
+        level,
+        coordinate_from_word(x),
+        coordinate_from_word(y),
+        true,
+    );
 }
 
 // Typed from 006f6d10
