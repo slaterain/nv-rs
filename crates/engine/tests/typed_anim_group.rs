@@ -5,9 +5,10 @@
 //! the sections' names (a category's names empty from a row that depends on it), the movement and
 //! weapon names, the power armour prefix, the bone names, the priority scale 250 and the zero point
 //! (here 1, 2, 3, so the copy shows); groups with their id, times, notes and speed and sequences' items from the
-//! case. What stands in (on both sides): `operator new` (a fresh block), `operator delete` and the
-//! sized free, the invalid actions log, a sequence's bone priority, the reallocation (`0042f5d0`: a
-//! fresh block with the old words) and three imports (the interlocked count and `GetLastError`).
+//! case. What stands in (on both sides): `MemoryManager::Allocate` under the C runtime family's
+//! `operator new` (a fresh block), `operator delete` and the sized free, the invalid actions log, a
+//! sequence's bone priority, the reallocation (`0042f5d0`: a fresh block with the old words) and
+//! three imports (the interlocked count and `GetLastError`).
 //! Everything else runs: translated on one side, native on the other, but for `strlen` and the
 //! point's length, which run their translations on both sides.
 //!
@@ -34,7 +35,7 @@ const NOTE_PRIORITY_SCALE: u32 = 0x0104_84f0;
 const ZERO_POINT: u32 = 0x011f_426c;
 
 /// The stand-ins.
-const OPERATOR_NEW: u32 = 0x0040_1000;
+const ALLOCATE: u32 = 0x00aa_3e40;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const SIZED_DELETE: u32 = 0x00aa_1460;
 const LOG: u32 = 0x005b_5e40;
@@ -180,8 +181,8 @@ fn world(e: &mut Engine) {
     }
     e.mem.set_u64(NOTE_PRIORITY_SCALE, 250.0f64.to_bits());
     words(e, ZERO_POINT, &[ONE, TWO, THREE]);
-    e.register(OPERATOR_NEW, |e, a| {
-        let p = e.mem.alloc(a[0].clamp(4, 0x400));
+    e.register(ALLOCATE, |e, a| {
+        let p = e.mem.alloc(a[1].clamp(4, 0x400));
         e.mem.set_u32(p, 0x5a5a_5a5a);
         Ret {
             eax: p,
