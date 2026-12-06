@@ -12,7 +12,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::units::crt::fdiv as fdiv_core;
-use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, math, mem, string};
+use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -3794,6 +3794,812 @@ fn fdiv_fragments_of_st7() {
         .assert_same();
     Diff::new(entry!(0x00ed_6892, fdiv::form7_st7(fdiv::Registers) -> fdiv::Written<6>))
         .fragment(0x3f)
+        .run()
+        .assert_same();
+}
+
+// ---- The glue ----
+
+/// The words the glue's stand-ins answer, one each, set by a case.
+const ANSWERS: u32 = 0x0508_0000;
+/// The handle blocks `__sopen_helper`'s `__finally` block reaches.
+const BLOCKS: u32 = 0x050a_0000;
+/// Functions the glue calls through a pointer: two initializers, a copy constructor, a destructor,
+/// `CorExitProcess`.
+const INIT_A: u32 = 0x0510_0000;
+const INIT_B: u32 = 0x0510_0010;
+const CTOR: u32 = 0x0510_0020;
+const DTOR: u32 = 0x0510_0030;
+const COR: u32 = 0x0510_0040;
+/// The image base, and the pointers `__cinit` checks there: the floating-point initializer
+/// (`010f1f1c`) and the TLS callback (`01271a94`).
+const IMAGE: u32 = 0x0040_0000;
+const FPINIT_POINTER: u32 = 0x010f_1f1c;
+const TLS_CALLBACK: u32 = 0x0127_1a94;
+/// `__cinit`'s tables: the C initializers and the C++ ones.
+const C_INIT: (u32, u32) = (0x0101_13c4, 0x0101_13e8);
+const CPP_INIT: (u32, u32) = (0x00fd_f4a4, 0x0101_13c0);
+/// `__ptlocinfo` and `__globallocalestatus`.
+const PTLOCINFO: u32 = 0x011c_23f8;
+const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
+
+/// The answer the case set for stand-in `n`.
+fn answer(e: &Engine, n: u32) -> Ret {
+    ret(e.mem.u32(ANSWERS + 4 * n))
+}
+
+/// [`world`] and the pages the glue reaches past it: the stand-ins' answers, the exit table's and
+/// the TLS callback's page, the stream table's handle blocks; `_lock`, `_unlock`,
+/// `__unlock_file` and `_unlock_fhandle` stood in.
+fn glue_world(e: &mut Engine) {
+    world(e);
+    e.map(ANSWERS, 0x1000);
+    e.map(0x0127_1000, 0x1000);
+    e.map(BLOCKS, 0x2000);
+    for i in 0..0x800u32 {
+        e.mem.set_u32(BLOCKS + 4 * i, 0xffff_ffff - i);
+    }
+    e.register(0x00ed_df39, |e, a| {
+        log(e, 0xdf39, a[0]);
+        ret(0)
+    });
+    e.register(0x00ed_de5f, |e, a| {
+        log(e, 0xde5f, a[0]);
+        ret(0)
+    });
+    e.register(0x00ec_e08e, |e, a| {
+        log(e, 0xe08e, a[0]);
+        ret(0)
+    });
+    e.register(0x00ee_2f5c, |e, a| {
+        log(e, 0x2f5c, a[0]);
+        ret(0)
+    });
+}
+
+/// A PE image at `00400000`: `MZ`, the PE header at +0x80 and two sections, A (RVA `1000`, up to
+/// `cf3000`, holding the floating-point initializer pointer) and B (up to `ef3000`, holding the TLS
+/// callback pointer), read-only. Variants: 1 A writable, 2 B writable, 3 no `MZ`, 4 a PE32+
+/// magic, 5 another signature, 6 no sections, 7 a longer optional header (the table read 0x10
+/// bytes on).
+fn image(e: &mut Engine, variant: u32) {
+    const READ_ONLY: u32 = 0x4000_0040;
+    const WRITABLE: u32 = 0xc000_0040;
+    e.map(IMAGE, 0x1000);
+    e.mem
+        .set_u16(IMAGE, if variant == 3 { 0x5a4e } else { 0x5a4d });
+    e.mem.set_u32(IMAGE + 0x3c, 0x80);
+    let pe = IMAGE + 0x80;
+    e.mem
+        .set_u32(pe, if variant == 5 { 0x0001_4550 } else { 0x4550 });
+    e.mem.set_u16(pe + 6, if variant == 6 { 0 } else { 2 });
+    e.mem
+        .set_u16(pe + 0x14, if variant == 7 { 0xf0 } else { 0xe0 });
+    e.mem
+        .set_u16(pe + 0x18, if variant == 4 { 0x20b } else { 0x10b });
+    let sections = pe + 0x18 + 0xe0;
+    let table = [
+        (
+            0x1000,
+            0xcf_2000,
+            if variant == 1 { WRITABLE } else { READ_ONLY },
+        ),
+        (
+            0xcf_3000,
+            0x20_0000,
+            if variant == 2 { WRITABLE } else { READ_ONLY },
+        ),
+    ];
+    for (i, (rva, size, flags)) in table.iter().enumerate() {
+        let s = sections + 0x28 * i as u32;
+        e.mem.set_u32(s + 8, *size);
+        e.mem.set_u32(s + 0xc, *rva);
+        e.mem.set_u32(s + 0x24, *flags);
+    }
+}
+
+const IMAGE_VARIANTS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
+
+#[test]
+fn alloca_probe_16() {
+    Diff::new(entry!(0x00ec_5ec0, glue::alloca_probe_16(u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Word,
+            Input::Of(&[0x0019_fff0, 0x0019_fffc, 0x0019_fff3, 0, 0xffff_fffc, 8]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            e.register(0x00ec_8660, |_, a| ret(a[1].wrapping_sub(a[0])));
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn onexit_init() {
+    Diff::new(entry!(0x00ec_6522, glue::onexit_init() -> u32))
+        .common()
+        .inputs(&[Input::Of(&[0, OUT + 0x100])])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.set_u32(ANSWERS, case.word(0));
+            e.mem.set_u32(OUT + 0x100, 0x1234_5678);
+            e.register(0x00ed_0d24, |e, _| answer(e, 0));
+            e.register(0x00ed_0f17, |_, a| ret(a[0] ^ 0x55aa));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `__finally` blocks that give a stream back: `__unlock_file` of the stream.
+#[test]
+fn fprintf_finally() {
+    Diff::new(entry!(0x00ec_9886, glue::fprintf_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fsopen_finally() {
+    Diff::new(entry!(0x00ec_9a3d, glue::fsopen_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fwrite_finally() {
+    Diff::new(entry!(0x00ec_b0fe, glue::fwrite_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `__finally` blocks that give a handle back: `_unlock_fhandle` of the handle.
+#[test]
+fn close_finally() {
+    Diff::new(entry!(0x00ed_81fd, glue::close_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn write_finally() {
+    Diff::new(entry!(0x00ed_c815, glue::write_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn lseeki64_finally() {
+    Diff::new(entry!(0x00ee_213b, glue::lseeki64_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `__finally` blocks that give a lock back: `_unlock` of their lock.
+#[test]
+fn doexit_finally() {
+    Diff::new(entry!(0x00ec_ceb0, glue::doexit_finally(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn updatetlocinfo_finally() {
+    Diff::new(entry!(0x00ec_f7ac, glue::updatetlocinfo_finally(u32) -> u32))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn unlock_mbc_finally() {
+    Diff::new(entry!(0x00ed_1312, glue::unlock_mbc_finally()))
+        .common()
+        .setup(|e, _| {
+            glue_world(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn unlock_locale_finally() {
+    Diff::new(entry!(0x00ed_131e, glue::unlock_locale_finally()))
+        .common()
+        .setup(|e, _| {
+            glue_world(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn updatetmbcinfo_finally() {
+    Diff::new(entry!(0x00ed_3d7a, glue::updatetmbcinfo_finally()))
+        .common()
+        .setup(|e, _| {
+            glue_world(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn getstream_finally() {
+    Diff::new(entry!(0x00ed_8630, glue::getstream_finally()))
+        .common()
+        .setup(|e, _| {
+            glue_world(e);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `setlocale`'s last `__finally` block: bit 0x10 of the thread's `_ownlocale` cleared.
+#[test]
+fn setlocale_finally() {
+    Diff::new(entry!(0x00ed_04d9, glue::setlocale_finally(u32)))
+        .common()
+        .inputs(&[
+            Input::Of(&[0, 0x10, 0x12, 0xffff_ffff]),
+            Input::Of(&[PTD, OUT + 0x10]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.set_u32(case.word(1) + 0x70, case.word(0));
+            vec![case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `__sopen_helper`'s `__finally` block: no unlock, an unlock, and an unlock after an error that
+/// clears the handle's `FOPEN` bit, for handles in the first and second block, the last entry of
+/// one, and a negative one (the block before the table). Every handle starts open, so the clear
+/// shows.
+#[test]
+fn sopen_helper_finally() {
+    Diff::new(entry!(
+        0x00ee_38da,
+        glue::sopen_helper_finally(u32, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 0x8000_0000]),
+        Input::Of(&[0, 1, 0xffff_fff5]),
+        Input::Of(&[0, 3, 0x1f, 0x20, 0x23, 0x3f, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        glue_world(e);
+        e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
+        e.mem.set_u32(0x0127_0960, BLOCKS);
+        e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
+        for block in [BLOCKS, BLOCKS + 0x800, BLOCKS + 0x1000] {
+            for entry in 0..0x20 {
+                e.mem.set_u8(block + 0x40 * entry + 4, 0xff);
+            }
+        }
+        e.mem.set_u32(OUT + 0x200, case.word(2));
+        vec![case.word(0), case.word(1), OUT + 0x200]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The word cleared before a Watson report, whatever its caller pushes.
+#[test]
+fn clear_watson_word() {
+    Diff::new(entry!(0x00ed_5bae, glue::clear_watson_word(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.set_u32(0x0127_0a60, 0x89ab_cdef);
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// The copy constructor runs on each element pair in order (it copies the source's word, changed,
+/// to the destination), for no count, short counts, sizes from 0 and negative counts; the
+/// `__finally` block runs with the loop done.
+#[test]
+fn eh_vector_copy_constructor_iterator() {
+    Diff::new(entry!(
+        0x00ec_aebb,
+        glue::eh_vector_copy_constructor_iterator(u32, u32, u32, i32, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 4, 0xc]),
+        Input::Of(&[0, 1, 3, 0xffff_ffff, 0x8000_0000]),
+    ])
+    .setup(|e, case| {
+        glue_world(e);
+        e.register(CTOR, |e, a| {
+            let w = e.mem.u32(a[1]);
+            e.mem.set_u32(a[0], w ^ 0x0101_0101);
+            ret(a[0])
+        });
+        e.register(0x00ec_5f70, |e, a| {
+            for w in a {
+                log(e, 0x5f70, *w);
+            }
+            ret(0)
+        });
+        vec![
+            OUT + 0x100,
+            PAGE + 0x100,
+            case.word(0),
+            case.word(1),
+            CTOR,
+            DTOR,
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The iterator's `__finally` block: `__ArrayUnwind` of the elements made unless the loop was done.
+#[test]
+fn eh_vector_copy_constructor_finally() {
+    Diff::new(entry!(
+        0x00ec_af0c,
+        glue::eh_vector_copy_constructor_finally(u32, u32, u32, u32, u32)
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[OUT, 0]),
+        Input::Of(&[0, 4, 0xc]),
+        Input::Of(&[0, 1, 7]),
+    ])
+    .setup(|e, case| {
+        glue_world(e);
+        e.register(0x00ec_5f70, |e, a| {
+            for w in a {
+                log(e, 0x5f70, *w);
+            }
+            ret(0)
+        });
+        vec![case.word(0), case.word(1), case.word(2), case.word(3), DTOR]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn strupr_s() {
+    Diff::new(entry!(0x00ec_bc5b, glue::strupr_s(u32, u32) -> u32))
+        .common()
+        .inputs(&[Input::Word, Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            e.register(0x00ec_bc26, |_, a| ret(a[0] ^ a[1] ^ a[2] ^ 0x77));
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// `__crtCorExitProcess`: no module, no function, and the function called with the code.
+#[test]
+fn crt_cor_exit_process() {
+    Diff::new(entry!(0x00ec_cc7e, glue::crt_cor_exit_process(u32)))
+        .common()
+        .inputs(&[
+            Input::Of(&[0, 0x1000_0000]),
+            Input::Of(&[0, COR]),
+            Input::Of(&[0, 1, 0xc000_0005]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.set_u32(ANSWERS, case.word(0));
+            e.mem.set_u32(ANSWERS + 4, case.word(1));
+            e.register(0x00fd_f198, |e, _| answer(e, 0));
+            e.register(0x00fd_f0ac, |e, _| answer(e, 1));
+            e.register(COR, |e, a| {
+                log(e, COR, a[0]);
+                ret(0)
+            });
+            vec![case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A table of initializers in [`OUT`]: A, none, B, A, B; A logs and answers 0, B logs and answers
+/// the case's word. Its start and end from two slot numbers.
+fn init_table(e: &mut Engine, case: &Case) -> Vec<u32> {
+    glue_world(e);
+    let table = OUT + 0x300;
+    for (i, f) in [INIT_A, 0, INIT_B, INIT_A, INIT_B].iter().enumerate() {
+        e.mem.set_u32(table + 4 * i as u32, *f);
+    }
+    e.mem.set_u32(ANSWERS, case.word(2));
+    e.register(INIT_A, |e, _| {
+        log(e, INIT_A, 0);
+        ret(0)
+    });
+    e.register(INIT_B, |e, _| {
+        log(e, INIT_B, 0);
+        answer(e, 0)
+    });
+    vec![table + 4 * case.word(0), table + 4 * case.word(1)]
+}
+
+const INIT_SLOTS: &[u32] = &[0, 1, 2, 5];
+const INIT_ENDS: &[u32] = &[0, 2, 3, 5];
+
+#[test]
+fn initterm() {
+    Diff::new(entry!(0x00ec_ccd3, glue::initterm(u32, u32)))
+        .common()
+        .inputs(&[
+            Input::Of(INIT_SLOTS),
+            Input::Of(INIT_ENDS),
+            Input::Of(&[0, 0x18]),
+        ])
+        .setup(init_table)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn initterm_e() {
+    Diff::new(entry!(0x00ec_ccf0, glue::initterm_e(u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(INIT_SLOTS),
+            Input::Of(INIT_ENDS),
+            Input::Of(&[0, 0x18]),
+        ])
+        .setup(init_table)
+        .run()
+        .assert_same();
+}
+
+/// `__cinit` over the exe's table addresses, mapped: the floating-point initializer set or not, in
+/// a read-only section or not; a C initializer that fails or not; the C++ table with an initializer
+/// in it and at its end; the TLS callback set or not, read-only or not.
+#[test]
+fn cinit() {
+    Diff::new(entry!(0x00ec_cd14, glue::cinit(u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, INIT_A]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 0x18]),
+            Input::Of(&[0, INIT_A]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            image(e, case.word(2));
+            e.map(0x00fd_f000, 0x0101_2000 - 0x00fd_f000);
+            e.mem.set_u32(FPINIT_POINTER, case.word(1));
+            e.mem.set_u32(TLS_CALLBACK, case.word(4));
+            e.mem.set_u32(C_INIT.0, INIT_B);
+            e.mem.set_u32(C_INIT.0 + 8, INIT_A);
+            e.mem.set_u32(C_INIT.1 - 4, INIT_A);
+            e.mem.set_u32(CPP_INIT.0 + 0x100, INIT_A);
+            e.mem.set_u32(CPP_INIT.1 - 4, INIT_A);
+            e.mem.set_u32(ANSWERS, case.word(3));
+            e.register(INIT_A, |e, a| {
+                log(e, INIT_A, a.len() as u32);
+                ret(0)
+            });
+            e.register(INIT_B, |e, _| {
+                log(e, INIT_B, 0);
+                answer(e, 0)
+            });
+            e.register(0x00ed_248e, |e, _| {
+                log(e, 0x248e, 0);
+                ret(0)
+            });
+            e.register(0x00ec_658f, |e, a| {
+                log(e, 0x658f, a[0]);
+                ret(0)
+            });
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn exit() {
+    Diff::new(entry!(0x00ec_cec5, glue::exit(u32)))
+        .common()
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            glue_world(e);
+            e.register(0x00ec_cd99, |e, a| {
+                log(e, 0xcd99, a[0]);
+                ret(0)
+            });
+            case.words()
+        })
+        .run()
+        .assert_same();
+}
+
+/// The stdio terminator: `_fcloseall` only when the byte is set; the table freed, null or not.
+#[test]
+fn end_stdio() {
+    Diff::new(entry!(0x00ec_dffb, glue::end_stdio()))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 0x80]), Input::Of(&[0, OUT])])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.set_u8(0x0126_fde0, case.word(0) as u8);
+            e.mem.set_u32(0x0126_fde1, 0xffff_ffff);
+            e.mem.set_u32(0x0127_0a70, case.word(1));
+            e.register(0x00ec_dac3, |e, _| {
+                log(e, 0xdac3, 0);
+                ret(0)
+            });
+            e.register(0x00ed_f400, |e, _| {
+                log(e, 0xf400, 0);
+                ret(0)
+            });
+            e.register(0x00ec_d291, |e, a| {
+                log(e, 0xd291, a[0]);
+                ret(0)
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn run_cpp_terminators() {
+    Diff::new(entry!(0x00ed_db44, glue::run_cpp_terminators()))
+        .common()
+        .setup(|e, _| {
+            glue_world(e);
+            e.map(0x0113_e000, 0x1000);
+            e.mem.set_u32(0x0113_ec3c, INIT_A);
+            e.register(INIT_A, |e, _| {
+                log(e, INIT_A, 0);
+                ret(0)
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn validate_image_base() {
+    Diff::new(entry!(0x00ed_dc30, glue::validate_image_base(u32) -> u32))
+        .common()
+        .inputs(&[Input::Of(IMAGE_VARIANTS)])
+        .setup(|e, case| {
+            glue_world(e);
+            image(e, case.word(0));
+            vec![IMAGE]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn find_pe_section() {
+    Diff::new(entry!(0x00ed_dc70, glue::find_pe_section(u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(IMAGE_VARIANTS),
+            Input::Of(&[
+                0,
+                0x10,
+                0x1000,
+                0x1234,
+                0xcf_2fff,
+                0xcf_3000,
+                0xef_2fff,
+                0xef_3000,
+                0xffff_ffff,
+            ]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            image(e, case.word(0));
+            vec![IMAGE, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn is_nonwritable_in_current_image() {
+    Diff::new(entry!(
+        0x00ed_dcc0,
+        glue::is_nonwritable_in_current_image(u32) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(IMAGE_VARIANTS),
+        Input::Of(&[
+            IMAGE + 0x10,
+            IMAGE + 0x1000,
+            FPINIT_POINTER,
+            IMAGE + 0xcf_3000,
+            TLS_CALLBACK,
+            IMAGE + 0xef_3000,
+            0x0030_0000,
+            0xffff_ffff,
+        ]),
+    ])
+    .setup(|e, case| {
+        glue_world(e);
+        image(e, case.word(0));
+        vec![case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The thread's locale for the accessors: the global one, or another that the thread's
+/// `_ownlocale` or the global status keeps, or that `___updatetlocinfo` refreshes.
+fn thread_locales(e: &mut Engine, case: &Case) -> Vec<u32> {
+    glue_world(e);
+    let (global, own, refreshed) = (OUT + 0x400, OUT + 0x500, OUT + 0x600);
+    for (n, info) in [global, own, refreshed].iter().enumerate() {
+        e.mem.set_u32(info + 0xc8, 0x0c80_0000 + n as u32);
+    }
+    e.mem.set_u32(PTLOCINFO, global);
+    e.mem
+        .set_u32(PTD + 0x6c, if case.word(0) == 0 { global } else { own });
+    e.mem.set_u32(PTD + 0x70, case.word(1));
+    e.mem.set_u32(GLOBAL_LOCALE_STATUS, case.word(2));
+    e.mem.set_u32(ANSWERS, refreshed);
+    e.register(0x00ec_f742, |e, _| answer(e, 0));
+    vec![]
+}
+
+const LOCALE_INPUTS: &[Input] = &[
+    Input::Of(&[0, 1]),
+    Input::Of(&[0, 1, 2, 3]),
+    Input::Of(&[0, 1, 2]),
+];
+
+#[test]
+fn pctype_func() {
+    Diff::new(entry!(0x00ed_08c8, glue::pctype_func() -> u32))
+        .common()
+        .inputs(LOCALE_INPUTS)
+        .setup(thread_locales)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn lc_handle_func() {
+    Diff::new(entry!(0x00ed_0cb9, glue::lc_handle_func() -> u32))
+        .common()
+        .inputs(LOCALE_INPUTS)
+        .setup(thread_locales)
+        .run()
+        .assert_same();
+}
+
+/// `setlocale` over every branch: categories in range and past it, no text, `"C"` and another
+/// text, no new info, `__setlocale_nolock` failing or not, and the thread's `_ownlocale` and the
+/// global status keeping the global locale or not. `strcmp` and `memcpy` run in this family; the
+/// locale machinery is stood in (the slot setter stores the info it is given).
+#[test]
+fn setlocale() {
+    Diff::new(entry!(0x00ed_036e, glue::setlocale(u32, u32) -> u32))
+        .common()
+        .max_cases(512)
+        .inputs(&[
+            Input::Of(&[0, 2, 5, 6, 0xffff_ffff]),
+            Input::Of(&[0, OUT + 0x700, PAGE + 0x10]),
+            Input::Of(&[0, OUT + 0x800]),
+            Input::Of(&[0, 0x0700_0000]),
+            Input::Of(&[0, 2, 0x12]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            glue_world(e);
+            e.mem.write(0x011c_2318, b"C\0");
+            e.mem.write(OUT + 0x700, b"C\0");
+            for i in 0..0x40u32 {
+                e.mem.set_u32(OUT + 0x800 + 4 * i, 0x0800_0000 + i);
+                e.mem.set_u32(OUT + 0x900 + 4 * i, 0x0900_0000 + i);
+            }
+            e.mem.set_u32(PTLOCINFO, OUT + 0xa00);
+            e.mem.set_u32(PTD + 0x6c, OUT + 0x900);
+            e.mem.set_u32(PTD + 0x70, case.word(4));
+            e.mem.set_u32(GLOBAL_LOCALE_STATUS, case.word(5));
+            e.mem.set_u32(ANSWERS, case.word(2));
+            e.mem.set_u32(ANSWERS + 4, case.word(3));
+            e.register(0x00ec_f742, |e, _| {
+                log(e, 0xf742, 0);
+                ret(OUT + 0x900)
+            });
+            e.register(0x00ed_0d24, |e, _| answer(e, 0));
+            e.register(0x00ec_f6de, |e, a| {
+                let w = e.mem.u32(a[1] + 0xc);
+                e.mem.set_u32(a[0] + 0x10, w);
+                ret(0)
+            });
+            e.register(0x00ed_0153, |e, _| answer(e, 1));
+            e.register(0x00ec_f704, |e, a| {
+                e.mem.set_u32(a[0], a[1]);
+                ret(a[1])
+            });
+            e.register(0x00ec_f645, |e, a| {
+                log(e, 0xf645, a[0]);
+                ret(0)
+            });
+            e.register(0x00ec_f46d, |e, a| {
+                log(e, 0xf46d, a[0]);
+                ret(0)
+            });
+            e.register(0x00ec_f7b8, |e, _| {
+                log(e, 0xf7b8, 0);
+                ret(0)
+            });
+            vec![case.word(0), case.word(1)]
+        })
         .run()
         .assert_same();
 }
