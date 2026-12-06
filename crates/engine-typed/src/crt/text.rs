@@ -9,9 +9,10 @@
 //! at a time, as the exe does, and asks the locale as it does: through `_LocaleUpdate` and, for a
 //! multibyte locale, `__isctype_l`.
 
+use super::string::{length, may_hold_zero, word_copy};
 use super::{
-    chunk, fill, low_half, move_up, overlaps_above, runtime, signed, small, thread_data, unsigned,
-    FAMILY, SCAN,
+    chunk, fill, move_up, overlaps_above, runtime, signed, small, thread_data, unsigned, FAMILY,
+    SCAN,
 };
 use engine_core::x87::x87_load64;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
@@ -37,19 +38,6 @@ const SPACE: u32 = 8;
 const DIGIT: u32 = 4;
 const LETTER: u32 = 0x103;
 
-/// The bytes before the terminating zero at `text`.
-fn length(e: &Engine, text: u32) -> u32 {
-    let mut buf = [0u8; SCAN];
-    let mut at = text;
-    loop {
-        let run = chunk(e, at, u32::MAX, &mut buf);
-        if let Some(i) = run.iter().position(|&c| c == 0) {
-            return at.wrapping_add(small(i)).wrapping_sub(text);
-        }
-        at = at.wrapping_add(small(run.len()));
-    }
-}
-
 /// The bytes of `text` up to and with its terminating zero, at most `count`.
 fn counted_length(e: &Engine, text: u32, count: u32) -> u32 {
     let mut buf = [0u8; SCAN];
@@ -62,54 +50,6 @@ fn counted_length(e: &Engine, text: u32, count: u32) -> u32 {
         done += small(run.len());
     }
     count
-}
-
-/// Whether a dword may hold a zero byte: `((x + 0x7efefeff) ^ !x) & 0x81010100`, which never misses
-/// one and flags some dwords without one.
-#[inline(always)]
-fn may_hold_zero(x: u32) -> bool {
-    (x.wrapping_add(0x7efe_feff) ^ !x) & 0x8101_0100 != 0
-}
-
-/// `00ec63e5`'s steps: bytes until the source is 4-aligned (a zero is stored and ends it), then a
-/// dword at a time, stored whole unless [`may_hold_zero`] flags it; a flagged dword ends with its first
-/// zero (1, 2, 3 or 4 bytes stored) or, without one, is stored whole.
-fn word_copy(e: &Engine, dst: u32, src: u32) {
-    let (mut d, mut s) = (dst, src);
-    while s & 3 != 0 {
-        let b = e.mem.u8(s);
-        s = s.wrapping_add(1);
-        e.mem.set_u8(d, b);
-        if b == 0 {
-            return;
-        }
-        d = d.wrapping_add(1);
-    }
-    loop {
-        let x = e.mem.u32(s);
-        s = s.wrapping_add(4);
-        if may_hold_zero(x) {
-            if x & 0xff == 0 {
-                e.mem.set_u8(d, 0);
-                return;
-            }
-            if x & 0xff00 == 0 {
-                e.mem.set_u16(d, low_half(x));
-                return;
-            }
-            if x & 0xff_0000 == 0 {
-                e.mem.set_u16(d, low_half(x));
-                e.mem.set_u8(d.wrapping_add(2), 0);
-                return;
-            }
-            if x & 0xff00_0000 == 0 {
-                e.mem.set_u32(d, x);
-                return;
-            }
-        }
-        e.mem.set_u32(d, x);
-        d = d.wrapping_add(4);
-    }
 }
 
 // Typed from 00ec6380

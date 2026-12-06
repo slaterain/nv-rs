@@ -44,7 +44,7 @@ fn fold(c: u8) -> u8 {
 }
 
 /// The length of the zero-terminated bytes at `text`.
-fn length(e: &Engine, text: u32) -> u32 {
+pub(crate) fn length(e: &Engine, text: u32) -> u32 {
     let mut buf = [0u8; SCAN];
     let mut at = text;
     loop {
@@ -100,11 +100,17 @@ pub fn strcpy(e: &mut Engine, dst: u32, src: u32) -> u32 {
     dst
 }
 
+/// Whether a dword may hold a zero byte: `((x + 0x7efefeff) ^ !x) & 0x81010100`, which never misses
+/// one and flags some dwords without one.
+#[inline(always)]
+pub(crate) fn may_hold_zero(x: u32) -> bool {
+    (x.wrapping_add(0x7efe_feff) ^ !x) & 0x8101_0100 != 0
+}
+
 /// `00ec63e5`'s steps: bytes until the source is 4-aligned (a zero is stored and ends it), then a
-/// dword at a time, stored whole unless the zero-byte test (`((x + 0x7efefeff) ^ !x) & 0x81010100`)
-/// flags it; a flagged dword ends with its first zero (1, 2, 3 or 4 bytes stored) or, without one,
-/// is stored whole.
-fn word_copy(e: &Engine, dst: u32, src: u32) {
+/// dword at a time, stored whole unless [`may_hold_zero`] flags it; a flagged dword ends with its
+/// first zero (1, 2, 3 or 4 bytes stored) or, without one, is stored whole.
+pub(crate) fn word_copy(e: &Engine, dst: u32, src: u32) {
     let (mut d, mut s) = (dst, src);
     while s & 3 != 0 {
         let b = e.mem.u8(s);
@@ -118,7 +124,7 @@ fn word_copy(e: &Engine, dst: u32, src: u32) {
     loop {
         let x = e.mem.u32(s);
         s = s.wrapping_add(4);
-        if (x.wrapping_add(0x7efe_feff) ^ !x) & 0x8101_0100 != 0 {
+        if may_hold_zero(x) {
             if x & 0xff == 0 {
                 e.mem.set_u8(d, 0);
                 return;

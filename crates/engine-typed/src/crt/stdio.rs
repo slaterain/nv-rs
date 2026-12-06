@@ -10,11 +10,11 @@
 //! and nv-rs's direct file access, a row of the fixes preset, registers over it), and a
 //! registration over a member turns the whole family's direct calls off for the run. `free`
 //! (`00ecd291`, HeapReplacer's) is called by address. The structured exception frames of
-//! `fprintf`, `_fsopen` and `fwrite` are not modelled: their `__finally` unlock runs inline, as in the translation, and so
-//! does the one `_fsopen` reaches through `__local_unwind4` for an empty path. The low-level I/O
-//! (`_fileno`, `_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`, `_ftbuf`,
-//! `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`) and the Windows imports
-//! are called by address; the error routines are this family's (`runtime.rs`).
+//! `fprintf`, `_fsopen` and `fwrite` are not modelled: their `__finally` unlock runs inline, as in
+//! the translation, and so does the one `_fsopen` reaches through `__local_unwind4` for an empty
+//! path. The low-level I/O (`_fileno`, `_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`,
+//! `_stbuf`, `_ftbuf`, `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`) and
+//! the Windows imports are called by address; the error routines are this family's (`runtime.rs`).
 
 use super::{math, mem, runtime, signed, unsigned, FAMILY};
 use engine_core::abi::{Ret, RetVal};

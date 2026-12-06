@@ -445,8 +445,10 @@ fn gcvt() {
 
 // ---- ceil, _CIasin, __aulldvrm ----
 
-/// `ceil`'s constants as the exe has them, and the error reports' stand-ins: each logs its words
-/// and answers the double after the code.
+/// `ceil`'s constants as the exe has them, and the error reports' stand-ins: each of the x87 body's
+/// logs its words and answers the double after the code; `___libm_error_support`'s logs its code
+/// and where its second and third pointers lie from its first, and rewrites the double through the
+/// third, so all three must be the one slot `ceil` loads its answer from.
 fn ceil_world(e: &mut Engine) {
     e.mem.set_u64(0x010f_1ff0, 1.0f64.to_bits());
     e.mem.set_u64(0x010f_1ff8, 1.0f64.to_bits());
@@ -459,6 +461,14 @@ fn ceil_world(e: &mut Engine) {
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
     e.register(0x00ed_5837, |e, a| report_stand_in(e, 0x5837, a, 1));
     e.register(0x00ed_588c, |e, a| report_stand_in(e, 0x588c, a, 2));
+    e.register(0x00ed_429f, |e, a| {
+        log(e, 0x429f, a[3]);
+        log(e, 0x429f, a[1].wrapping_sub(a[0]));
+        log(e, 0x429f, a[2].wrapping_sub(a[0]));
+        let v = e.mem.u64(a[2]) ^ 1;
+        e.mem.set_u64(a[2], v);
+        ret(0)
+    });
 }
 
 /// An error report's stand-in: its words logged, and twice the double at word `at` answered.

@@ -520,6 +520,40 @@ fn fwrite_nolock() {
     .assert_same();
 }
 
+/// `_fwrite_nolock` at the edge of its refusal, for sizes that divide `0xffffffff` and sizes that
+/// don't: the largest count it takes (`0xffffffff / size`) and the next, refused. A taken count goes
+/// to an unbuffered stream with a buffer size of 0, so the whole `size * count` is one `_write`,
+/// which writes all, part or nothing.
+#[test]
+fn fwrite_nolock_count_edge() {
+    Diff::new(entry!(
+        0x00ec_af24,
+        stdio::fwrite_nolock(Ptr, u32, u32, Ptr) -> u32
+    ))
+    .common()
+    .translation_calls_plainly(&[ERRNO])
+    .inputs(&[
+        Input::Of(&[3, 7, 0x10, 0x18, 0xffff_ffff]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        e.register(WRITE, |e, a| {
+            for w in &a[..3] {
+                log(e, 0xc743, *w);
+            }
+            ret(written(e.mem.u32(WRITE_MODE), a[2]))
+        });
+        stream(e, STREAM, 0, 0, 0x4, OPEN, 0);
+        e.mem.set_u32(WRITE_MODE, case.word(2));
+        let size = case.word(0);
+        vec![DATA, size, u32::MAX / size + case.word(1), STREAM]
+    })
+    .run()
+    .assert_same();
+}
+
 /// `_fwrite_nolock` with a buffer whose bytes `_flush` can't write: the elements written answer.
 /// Its flush writes through the real `_write`, which its translation calls plainly, and every case
 /// stops there, before `_fwrite_nolock`'s own call of it.
