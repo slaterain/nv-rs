@@ -24,6 +24,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod locale;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -328,5 +329,26 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // core-002 locale: the multibyte, ctype and code-page helpers.
+        entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32),
+        entry!(0x00ed_419c, locale::isleadbyte_l(u32, u32) -> u32),
+        entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32),
+        entry!(
+            0x00ee_13a3,
+            locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00ee_11e9,
+            locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00ee_13e5, locale::ansicp(u32) -> u32),
+        entry!(
+            0x00ee_142e,
+            locale::convertcp(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00ee_2315,
+            locale::wctomb_s(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
     ]
 }
