@@ -2101,6 +2101,7 @@ fn loaded_child_waits_for_its_siblings_before_attaching() {
             let sibling = leaf_node(e, manager, min_level, 0, 0);
             let chunk = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
             cold_chunk(e, chunk);
+            e.set(chunk, BGSTerrainChunk::attached, 0);
             e.set(chunk, BGSTerrainChunk::done_loading, ready as u8);
             e.set(sibling, BGSTerrainNode::chunk, chunk);
             sibling
