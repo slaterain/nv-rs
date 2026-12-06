@@ -6,11 +6,11 @@
 //! `crt_a.rs`, `crt_b.rs` and `crt_d.rs`'s, called through `typed_call!`.
 //!
 //! Every call the exe makes is still made, in its order: the kernel's functions through their
-//! import slots, the thread block through `_getptd`, the locks, the frees and the pointer set-ups
-//! outside the family by address. The SEH frames of `_initptd` and `__updatetlocinfo` are not
-//! modelled (nothing in them can fault in the engine); their `__finally` blocks run where the exe
-//! runs them: `_initptd`'s as calls of their own functions, `__updatetlocinfo`'s (the unlock) in
-//! place, as that function's own code. No floats.
+//! import slots, the thread block through `_getptd`, the locks, the frees and `__init_pointers`'
+//! one set-up outside the family by address. The SEH frames of `_initptd` and `__updatetlocinfo`
+//! are not modelled (nothing in them can fault in the engine); their `__finally` blocks run where
+//! the exe runs them: `_initptd`'s as calls of their own functions, `__updatetlocinfo`'s (the
+//! unlock) in place, as that function's own code. No floats.
 
 use super::{runtime, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
@@ -41,16 +41,8 @@ const ENCODED_FLS_FREE: u32 = 0x0126_fe0c;
 /// The encoded exit routine `_amsg_exit` calls, and the one `__init_pointers` puts there (`__exit`).
 const ENCODED_EXIT: u32 = 0x011c_19c0;
 const EXIT_QUICK: u32 = 0x00ec_cedb;
-/// `__init_pointers`' set-ups outside the family (cdecl, one word each), in its order around the
-/// empty `00ec5eec`: six before it, `__initp_eh_hooks` after it.
-const POINTER_SET_UPS: [u32; 6] = [
-    0x00ed_e1fc,
-    0x00ed_e18d,
-    0x00ec_7af9,
-    0x00ed_2c6f,
-    0x00ed_e17e,
-    0x00ed_df6c,
-];
+/// `__init_pointers`' third set-up (`00ec7af9`, cdecl, one word), the one outside the family.
+const INITP_00EC7AF9: u32 = 0x00ec_7af9;
 
 /// The locale lock and the multibyte-info lock.
 const LOCALE_LOCK: u32 = 0xc;
@@ -180,9 +172,16 @@ pub fn crt_waiting_on_module_handle(e: &mut Engine, name: u32) -> u32 {
 /// the encoded `__exit` (`00eccedb`) at `011c19c0`, the exit routine `_amsg_exit` calls.
 pub fn init_pointers(e: &mut Engine) {
     let null: u32 = typed_call!(FAMILY, 0x00ed_0f89, super::crt_a::encoded_null(e));
-    for set_up in POINTER_SET_UPS {
-        e.call(set_up, &args![null]);
-    }
+    typed_call!(FAMILY, 0x00ed_e1fc, super::crt_b::initp_slot_072c(e, null));
+    typed_call!(FAMILY, 0x00ed_e18d, super::crt_b::initp_slot_0728(e, null));
+    e.call(INITP_00EC7AF9, &args![null]);
+    typed_call!(FAMILY, 0x00ed_2c6f, super::crt_b::initp_slot_0464(e, null));
+    typed_call!(FAMILY, 0x00ed_e17e, super::crt_b::initp_slot_0724(e, null));
+    typed_call!(
+        FAMILY,
+        0x00ed_df6c,
+        super::crt_c::initp_misc_winsig(e, null)
+    );
     typed_call!(FAMILY, 0x00ec_5eec, super::crt_a::fn_00ec5eec(e, null));
     typed_call!(FAMILY, 0x00ed_1538, super::crt_e::initp_eh_hooks(e, null));
     let exit: u32 = typed_call!(

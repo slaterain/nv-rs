@@ -17,7 +17,7 @@
 //!
 //! The rest of the runtime's own file in the translation (`units/crt.rs`) is in files of its own,
 //! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
-//! the locale info's updates (`thread_data.rs`), the start-up, exit, error and heap routines
+//! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
 //! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
 //! `_CIasin` and `__aulldvrm` (`arith.rs`).
 //!

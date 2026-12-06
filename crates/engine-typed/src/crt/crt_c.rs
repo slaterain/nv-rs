@@ -156,7 +156,7 @@ pub fn dosmaperr(e: &mut Engine, code: u32) {
         0x00ec_85a1,
         super::runtime::get_errno_from_oserr(e, code)
     );
-    let errno_slot: engine_core::Ptr<()> = e.call(0x00ec_85e3, &args![]).ptr();
+    let errno_slot: engine_core::Ptr<()> = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(errno_slot.addr(), mapped);
 }
 

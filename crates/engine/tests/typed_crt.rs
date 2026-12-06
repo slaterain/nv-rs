@@ -1773,7 +1773,7 @@ fn crte_initp_eh_hooks() {
 fn crte_fileno() {
     Diff::new(entry!(0x00ed_806c, crt_e::fileno(Ptr) -> u32))
         .common()
-        .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+        .translation_calls_plainly(&[0x00ec_85e3])
         .inputs(&[Input::Of(&[0, OUT, OUT + 0x10])])
         .setup(|e, case| {
             crte_world(e);
@@ -2012,7 +2012,6 @@ const CRTB_TLS_GET_VALUE: u32 = 0x00fd_f044;
 const CRTB_GET_MODULE_HANDLE_W: u32 = 0x00fd_f198;
 const CRTB_SLEEP: u32 = 0x00fd_f104;
 const CRTB_GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
-const CRTB_WAITING: u32 = 0x00ec_cc25;
 const CRTB_BLOCK: u32 = 0x0500_2000;
 const CRTB_GET_VALUE: u32 = 0x0500_1000;
 const CRTB_CACHED: u32 = 0x0500_3000;
@@ -2083,7 +2082,6 @@ fn crtb_encode_pointer() {
         .common()
         .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
         .setup(crtb_pointer_setup(0x1f8))
-        .translation_calls_plainly(&[CRTB_WAITING])
         .run()
         .assert_same();
 }
@@ -2094,7 +2092,6 @@ fn crtb_decode_pointer() {
         .common()
         .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
         .setup(crtb_pointer_setup(0x1fc))
-        .translation_calls_plainly(&[CRTB_WAITING])
         .run()
         .assert_same();
 }
@@ -2444,7 +2441,6 @@ const DOS_ERRORS: &[u32] = &[
 fn crtc_dosmaperr() {
     Diff::new(entry!(0x00ec_8609, crt_c::dosmaperr(u32)))
         .common()
-        .translation_calls_plainly(&[0x00ec_85f6, 0x00ec_85a1, 0x00ec_85e3])
         .inputs(&[Input::Of(DOS_ERRORS), Input::Of(&[0])])
         .setup(with(|e, case| {
             // The first three `errtable` pairs, so a code can match the table.
@@ -3949,6 +3945,8 @@ fn alloca_probe_16() {
                 0x7ffc,
                 0x8000,
                 0xffff_fff0,
+                0xffff_fffc,
+                0xffff_ffff,
             ]),
             Input::Of(&[
                 STACK + 0x7ff0,

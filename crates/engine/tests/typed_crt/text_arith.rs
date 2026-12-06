@@ -335,7 +335,7 @@ fn strtoxl() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_11de, 0x00ed_3cdf])
+    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(TEXT_INDEXES),
         Input::Of(&[10, 0, 16, 8, 2, 36]),
@@ -369,7 +369,7 @@ fn strtoxl_locales_and_bad_arguments() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_11de, 0x00ed_3cdf])
+    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(LOCALE_KINDS),
         Input::Of(&[2, 24, 10, 26, 0, 14, 18, 0xffff_ffff]),
@@ -397,7 +397,7 @@ fn strtol() {
     Diff::new(entry!(0x00ec_8d08, text::strtol(u32, u32, i32) -> i32))
         .family(&crt::CRT)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_11de, 0x00ed_3cdf])
+        .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
         .inputs(&[
             Input::Of(TEXT_INDEXES),
             Input::Of(&[10, 0, 16, 7]),
@@ -568,10 +568,13 @@ fn ceil_classes() {
         .assert_same();
 }
 
+/// With the SSE2 switch on, `_CIasin` goes to `asin_sse2_register` (a CRT native), whose
+/// translation reaches `00ed773e` plainly.
 #[test]
 fn ci_asin() {
     Diff::new(entry!(0x00ec_9650, arith::ci_asin(f64) -> f64))
         .common()
+        .translation_calls_plainly(&[0x00ed_773e])
         .inputs(&[Input::F64, Input::Of(&[0, 4, 1, 3])])
         .float_sweep(FLOAT_SWEEP)
         .setup(with(|e, case| {

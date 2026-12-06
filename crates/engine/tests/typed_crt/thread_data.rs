@@ -1,10 +1,9 @@
 //! The thread data, the encoded pointers and the locale info's references
 //! (`engine_typed::crt::thread_data`), each against its translation.
 //!
-//! This part has a world of its own ([`thread_world`]): the parent's stands in for `_getptd`,
-//! which the translations here reach plainly. Here `_getptd` runs translated on both sides (the
-//! tests that reach it list it as reached plainly), finding the block [`PTD`] through the TLS and
-//! FLS stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
+//! This part has a world of its own ([`thread_world`]): the parent's stands in for `_getptd`. Here
+//! `_getptd` runs translated on both sides, finding the block [`PTD`] through the TLS and FLS
+//! stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
 //! interlocked counts, the last error, the critical sections), the functions a slot or a decoded
 //! pointer names, and `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and
 //! `lc_time` frees each log their words; the locks, `free` and the other runtime routines run
@@ -467,20 +466,11 @@ fn encoded_null() {
         .assert_same();
 }
 
-/// The six set-ups the translation calls plainly (the seventh, `00ec5eec`, and the encoded null and
-/// exit routine go by address).
+/// The eight set-ups, the encoded null and the exit routine, all called by address on both sides.
 #[test]
 fn init_pointers() {
     Diff::new(entry!(0x00ec_cf0f, thread_data::init_pointers()))
         .part()
-        .translation_calls_plainly(&[
-            0x00ed_e1fc,
-            0x00ed_e18d,
-            0x00ed_2c6f,
-            0x00ed_e17e,
-            0x00ed_df6c,
-            0x00ed_1538,
-        ])
         .inputs(&POINTER_STATE)
         .setup(|e, case| {
             pointer_state(e, case);
@@ -543,7 +533,7 @@ fn mtterm() {
 fn initptd() {
     Diff::new(entry!(0x00ed_107e, thread_data::initptd(u32, u32)))
         .part()
-        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f, 0x00ed_115c])
+        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f])
         .inputs(&[
             Input::Of(&[0, 2, 100]),
             Input::Of(&[KERNEL32, 0]),
@@ -667,7 +657,6 @@ fn update_tlocinfo_ex_nolock() {
 fn update_tlocinfo() {
     Diff::new(entry!(0x00ec_f742, thread_data::update_tlocinfo() -> u32))
         .part()
-        .translation_calls_plainly(&[0x00ed_11de])
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[2, 0, 3]),
@@ -692,7 +681,7 @@ fn update_tlocinfo() {
 fn locale_update() {
     Diff::new(entry!(0x00ec_660e, thread_data::locale_update(u32, u32) -> u32))
         .part()
-        .translation_calls_plainly(&[0x00ed_11de, 0x00ed_3cdf])
+        .translation_calls_plainly(&[0x00ed_3cdf])
         .inputs(&[
             Input::Of(&[0, LOCALE_OBJECT]),
             Input::Of(&[0, 1, 2, 3]),

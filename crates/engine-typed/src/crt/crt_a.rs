@@ -8,8 +8,6 @@ use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{x87_fxam, X87Ext};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `__encode_pointer` (`00ed0f17`), called by `__encoded_null`.
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
 /// `InterlockedIncrement`, the step `___addlocaleref` applies to every locale count.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 /// The `MemoryManager` singleton (`011f6238`), the address `get_memory_manager` (`00401020`) answers.
@@ -31,7 +29,7 @@ pub fn fn_00ec5eec(_e: &mut Engine, _unused: u32) {}
 // Typed from 00ed0f89
 /// `__encoded_null`: `__encode_pointer(0)`.
 pub fn encoded_null(e: &mut Engine) -> u32 {
-    e.call(ENCODE_POINTER, &args![0u32]).u32()
+    typed_call!(FAMILY, 0x00ed_0f17, super::crt_b::encode_pointer(e, 0u32))
 }
 
 // Typed from 00ed1153

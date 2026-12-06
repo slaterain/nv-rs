@@ -1,4 +1,4 @@
-//! The C runtime's start-up and exit, errors and heap: `atexit` and the exit path (`doexit`,
+//! The C runtime's start-up and exit, and its errors: `atexit` and the exit path (`doexit`,
 //! `__exit`, `_amsg_exit`, `___crtExitProcess`), the invalid-parameter report, `_doserrno` and
 //! the Windows error table, the stack probe, the vector destructor iterator and `_time64` (LIBCMT's
 //! `crt0dat.c`, `onexit.c`, `invarg.c`, `dosmap.c`, `time64.c`). `_dosmaperr`, `operator new` and
@@ -292,7 +292,7 @@ pub fn crt_exit_process(e: &mut Engine, code: i32) {
     typed_call!(
         FAMILY,
         0x00ec_cc7e,
-        super::glue::crt_cor_exit_process(e, code as u32)
+        super::glue::crt_cor_exit_process(e, unsigned(code))
     );
     e.call(EXIT_PROCESS, &args![code]);
     panic!("00eccca9 ___crtExitProcess: ExitProcess({code}) ended the process");
