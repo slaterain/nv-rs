@@ -1379,3 +1379,33 @@ fn trees_direct_bodies_are_not_wrapped() {
         );
     }
 }
+
+/// The model map base's destructor: a map of no buckets with no table, and of four with a table
+/// of empty buckets that the translated `00438af0` walks; the free (`00aa10f0`) is logged by its
+/// words.
+#[test]
+fn trees_model_map_base_drop() {
+    Diff::new(entry!(0x0066_6020, trees::model_map_base_drop(Ptr<_>)))
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 4])])
+        .setup(|e, case| {
+            e.register(0x00aa_10f0, |_, _| Ret::default());
+            let map = e.mem.alloc(0x10);
+            e.mem.set_u32(map, 0x0106_6434);
+            e.mem.set_u32(map + 4, case.word(0));
+            e.mem.set_u32(map + 0xc, case.word(0));
+            let table = if case.word(0) == 0 {
+                0
+            } else {
+                let table = e.mem.alloc(0x10);
+                for k in 0..4 {
+                    e.mem.set_u32(table + 4 * k, 0);
+                }
+                table
+            };
+            e.mem.set_u32(map + 8, table);
+            vec![map]
+        })
+        .run()
+        .assert_same();
+}

@@ -32,7 +32,7 @@ const SCRAP_ARRAY_VTABLE_0106B8B4: u32 = 0x0106_b8b4;
 pub fn fn_006abde0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE_0106B8B4);
     e.call(ARRAY_RELEASE_008454F0, &args![this, 1u32]);
-    fn_006abdc0(e, this);
+    e.call(0x006a_bdc0, &args![this]);
 }
 
 /// This unit's translated functions, by exe address.

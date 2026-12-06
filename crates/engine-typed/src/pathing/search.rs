@@ -393,7 +393,7 @@ pub fn free_data(e: &mut Engine, this: Ptr<SimpleArray>) {
 /// `BSSimpleArray::BSSimpleArray(capacity, size)` (Xbox PDB): all three words zero; the capacity
 /// raised to the size; a buffer of the capacity from the vtable's allocate slot; `size` elements
 /// constructed in it.
-fn init_array(
+pub(crate) fn init_array(
     e: &mut Engine,
     this: Ptr<SimpleArray>,
     capacity: u32,
@@ -690,7 +690,13 @@ pub fn construct_12s(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
 }
 
 /// Construct each non-null placement, including when placement returns a different address.
-fn construct_elements(e: &mut Engine, elements: u32, count: u32, stride: u32, constructor: u32) {
+pub(crate) fn construct_elements(
+    e: &mut Engine,
+    elements: u32,
+    count: u32,
+    stride: u32,
+    constructor: u32,
+) {
     for index in 0..count {
         let at = elements.wrapping_add(index.wrapping_mul(stride));
         let placed = e.call(PLACEMENT_NEW, &args![stride, at]).u32();

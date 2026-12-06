@@ -59,16 +59,20 @@
 //!   type 9 data's constructor): the constructor and the package data's reset, `CreatePackage`,
 //!   `SetPackType`, the flag tests and the specific flags' setters, the location, second location
 //!   and target setters, the dialogue data's getters and setters, the acquire radius, the initial
-//!   target count, the use weapon data, the second and search locations, `InitItem`, `GetIsCreated`
-//!   and `SetIsCreated`, the script and never-to-run flags and `SetNeverRun`; and the unit's other
-//!   short ones: the flag 0x10000's setter, the type data getters, the escort follow distance, the
-//!   interrupt and reserve-target tests, `GetObjectTypeFromForm` and `FormMatchesPackageObjectType`.
+//!   target count, the use weapon data, the second and search locations, the idle collection's,
+//!   schedule's and conditions' setters, `Copy` and `Compare`, the linked reference test and the
+//!   specific flag 0x40's getter, `InitItem`, `GetIsCreated` and `SetIsCreated`, the script and
+//!   never-to-run flags and `SetNeverRun`; and the unit's other short ones: the flag 0x10000's
+//!   setter, the type data getters, the escort follow distance, the interrupt and reserve-target
+//!   tests, `GetObjectTypeFromForm` and `FormMatchesPackageObjectType`.
 //! - [`package_place`]: `TESPackage`'s place functions: the own, second and search locations' world
 //!   space, cell, position, radius and reference for an actor, `ComputeInitialTarget`, the two "is
 //!   the subject at the location" tests, `IsActorAtRefTarget`, `IsTargetAtLocation`,
 //!   `IsTargetAtSecondLocation`, the follow target's search and its callback, the two radius
 //!   functions, `IsTargetAnActor`, the missed packages' per-actor test and
 //!   `CalculateProcedureType`.
+//! - [`package_record`]: `TESPackage`'s record: its save (`PKDT` and its parts' chunks) and its
+//!   reader.
 //! - [`package_save`]: `TESPackage`'s save game functions: the save size, the old save and load,
 //!   the step after a load, the form flags' hooks, the buffered save, load and init-load.
 //! - [`package_target`]: `PackageTarget`'s unit: its getters and setters, constructor, assignment,
@@ -83,9 +87,9 @@
 //! translations that called one of them as a plain Rust function (in `tesform.rs`,
 //! `tesactorbasedata.rs`, `tesactorbase.rs`, `tesattributes.rs`, `run_004801e0.rs`, `tesaiform.rs`,
 //! `run_0047f940.rs`, `tesobject.rs`, `packagelist.rs`, `run_0067ad20.rs`, `run_0067c330.rs`,
-//! `run_0067ec40.rs`, `run_0067fcb0.rs`, `run_0044a880.rs`, `run_0044a170.rs`, `package.rs` and
-//! `run_0067a1b0.rs` themselves) call it by address now, so the game reaches the typed function
-//! from there too.
+//! `run_0067ec40.rs`, `run_0067fcb0.rs`, `run_0044a880.rs`, `run_0044a170.rs`, `package.rs`,
+//! `run_0067a1b0.rs`, `run_006730a0.rs` and `run_00673420.rs` themselves) call it by address now,
+//! so the game reaches the typed function from there too.
 //!
 //! Native: the one-line bodies the exe calls (the form type, its flag tests, the byte swaps, the
 //! files' and save buffers' fields, the components' accessors) are done in place, the leaves', the
@@ -140,6 +144,7 @@ pub mod package_data;
 pub mod package_flags;
 pub mod package_list;
 pub mod package_place;
+pub mod package_record;
 pub mod package_save;
 pub mod package_target;
 pub mod queued_maps;
@@ -572,6 +577,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0068_08b0, conditions::destruct(u32)),
         entry!(0x0068_0fe0, conditions::clear(u32)),
         entry!(0x0068_1050, conditions::compare_values(u32, f32, f32) -> bool),
+        entry!(0x0068_2320, conditions::parameter_takes_target(u32, u32) -> bool),
         entry!(0x0068_1110, conditions::swap_function_data(u32)),
         entry!(0x0067_07c0, package::construct(u32) -> u32),
         entry!(0x0067_09d0, package::reset(u32)),
@@ -608,6 +614,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0067_2dd0, package::second_location(u32) -> u32),
         entry!(0x0067_2f20, package::search_location(u32) -> u32),
         entry!(0x0067_2fc0, package::set_target(u32, u32)),
+        entry!(0x0067_30a0, package::set_idle_collection(u32, u32)),
+        entry!(0x0067_3180, package::set_schedule(u32, u32)),
+        entry!(0x0067_3200, package::set_conditions(u32, u32)),
+        entry!(0x0067_3290, package::copy(u32, u32)),
+        entry!(0x0067_3420, package::compare(u32, u32) -> bool),
+        entry!(0x0067_37a0, package::linked_reference_allows(u32, u32) -> bool),
+        entry!(0x0067_3890, package::specific_flag_40(u32) -> bool),
+        entry!(0x0067_38b0, package_record::save(u32)),
+        entry!(0x0067_3a40, package_record::load(u32, u32) -> bool),
         entry!(0x0067_4d20, package::specific_flag_2(u32) -> bool),
         entry!(0x0067_4d40, package::is_created(u32) -> bool),
         entry!(0x0067_4d70, package::set_is_created(u32, u8)),
