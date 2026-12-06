@@ -3927,7 +3927,14 @@ fn onexit_init() {
             e.mem.set_u32(ANSWERS, case.word(0));
             e.mem.set_u32(OUT + 0x100, 0x1234_5678);
             e.register(0x00ed_0d24, |e, _| answer(e, 0));
-            e.register(0x00ed_0f17, |_, a| ret(a[0] ^ 0x55aa));
+            // `__encode_pointer` (`00ed0f17`) is a CRT native: its imports answer no thread's slots,
+            // `KERNEL32` at 0x5000 and its `EncodePointer` at 0x6000, which flips bits so the stored
+            // words show the encoding.
+            e.register(0x00fd_f044, |_, _| ret(0));
+            e.register(0x00fd_f198, |_, _| ret(0x5000));
+            e.register(0x00fd_f0ac, |_, _| ret(0x6000));
+            e.register(0x00fd_f104, |_, _| ret(0));
+            e.register(0x6000, |_, a| ret(a[0] ^ 0x55aa));
             vec![]
         })
         .run()
@@ -4586,8 +4593,10 @@ fn setlocale() {
                 e.mem.set_u32(a[0], a[1]);
                 ret(a[1])
             });
-            e.register(0x00ec_f645, |e, a| {
-                log(e, 0xf645, a[0]);
+            // `___removelocaleref` (`00ecf645`) is a CRT native: it lowers each count through
+            // `InterlockedDecrement`, which logs the count's address.
+            e.register(0x00fd_f1c4, |e, a| {
+                log(e, 0xf1c4, a[0]);
                 ret(0)
             });
             e.register(0x00ec_f46d, |e, a| {

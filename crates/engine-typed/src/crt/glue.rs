@@ -31,12 +31,11 @@ const UNLOCK_FHANDLE: u32 = 0x00ee_2f5c;
 const PIOINFO: u32 = 0x0127_0960;
 /// `__alloca_probe` (`00ec8660`; `EAX` the size, then `ESP` at entry).
 const ALLOCA_PROBE: u32 = 0x00ec_8660;
-/// `__calloc_crt` (`00ed0d24`), `__encode_pointer` (`00ed0f17`), `free` (`00ecd291`), `flsall(1)`
-/// (`00ecdac3`), `_fcloseall` (`00edf400`), `_atexit` (`00ec658f`), `doexit` (`00eccd99`; code,
-/// quick, return-to-caller), `__initp_misc_cfltcvt_tab` (`00ed248e`), `__strupr_s_l` (`00ecbc26`)
-/// and `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
+/// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `flsall(1)` (`00ecdac3`), `_fcloseall`
+/// (`00edf400`), `_atexit` (`00ec658f`), `doexit` (`00eccd99`; code, quick, return-to-caller),
+/// `__initp_misc_cfltcvt_tab` (`00ed248e`), `__strupr_s_l` (`00ecbc26`) and `__ArrayUnwind`
+/// (`00ec5f70`, stdcall: array, element size, count, destructor).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
 const FREE: u32 = 0x00ec_d291;
 const FLUSHALL: u32 = 0x00ec_dac3;
 const FCLOSEALL: u32 = 0x00ed_f400;
@@ -75,12 +74,11 @@ const WATSON_WORD: u32 = 0x0127_0a60;
 /// `setlocale`'s calls: `__copytlocinfo_nolock` (`00ecf6de`; `EAX` the new info, `ECX` the
 /// thread's), `__setlocale_nolock` (`00ed0153`; `EDX` the new info, `ECX` the text, then the
 /// category), `__updatetlocinfoEx_nolock` (`00ecf704`; `EAX` the slot, `EDI` the info),
-/// `___removelocaleref` (`00ecf645`), `___freetlocinfo` (`00ecf46d`) and
-/// `sync_legacy_variables_lk` (`00ecf7b8`).
+/// `___freetlocinfo` (`00ecf46d`) and `sync_legacy_variables_lk` (`00ecf7b8`); `___removelocaleref`
+/// (`00ecf645`) is a CRT native, reached through `typed_call!`.
 const COPYTLOCINFO_NOLOCK: u32 = 0x00ec_f6de;
 const SETLOCALE_NOLOCK: u32 = 0x00ed_0153;
 const UPDATETLOCINFO_EX_NOLOCK: u32 = 0x00ec_f704;
-const REMOVELOCALEREF: u32 = 0x00ec_f645;
 const FREETLOCINFO: u32 = 0x00ec_f46d;
 const SYNC_LEGACY_VARIABLES: u32 = 0x00ec_f7b8;
 /// The C locale's name (`011c2318`, `"C"`), `__locale_changed` (`0126fdf4`) and the legacy copy of
@@ -107,7 +105,7 @@ pub fn alloca_probe_16(e: &mut Engine, size: u32, esp: u32) -> u32 {
 /// otherwise its first word is cleared and 0 answered.
 pub fn onexit_init(e: &mut Engine) -> u32 {
     let block = e.call(CALLOC_CRT, &args![0x20u32, 4u32]).u32();
-    let encoded = e.call(ENCODE_POINTER, &args![block]).u32();
+    let encoded: u32 = typed_call!(FAMILY, 0x00ed_0f17, super::crt_b::encode_pointer(e, block));
     e.mem.set_u32(ONEXIT_BEGIN, encoded);
     e.mem.set_u32(ONEXIT_END, encoded);
     if block == 0 {
@@ -517,7 +515,7 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
             .call(SETLOCALE_NOLOCK, &args![info, locale, category])
             .u32();
         if result == 0 {
-            e.call(REMOVELOCALEREF, &args![info]);
+            let _: u32 = typed_call!(FAMILY, 0x00ec_f645, super::crt_d::removelocaleref(e, info));
             e.call(FREETLOCINFO, &args![info]);
         } else {
             if locale != 0 {
@@ -533,7 +531,7 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
             e.call(LOCK, &args![0xcu32]);
             let slot = ptd.wrapping_add(0x6c);
             e.call(UPDATETLOCINFO_EX_NOLOCK, &args![slot, info]);
-            e.call(REMOVELOCALEREF, &args![info]);
+            let _: u32 = typed_call!(FAMILY, 0x00ec_f645, super::crt_d::removelocaleref(e, info));
             if e.mem.u8(own) & 2 == 0 && e.mem.u8(GLOBAL_LOCALE_STATUS) & 1 == 0 {
                 let thread_info = e.mem.u32(slot);
                 e.call(UPDATETLOCINFO_EX_NOLOCK, &args![PTLOCINFO, thread_info]);
