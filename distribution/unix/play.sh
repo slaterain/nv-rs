@@ -292,6 +292,21 @@ found=$("$program" --find) || fail "the program could not look for your game (ab
 field() { # KIND N: field N of the first record of KIND, still escaped
     printf '%s\n' "$found" | awk -F '\t' -v kind="$1" -v n="$2" '$1 == kind { print $n; exit }'
 }
+# Print the selected CrossOver bottle's AppData, even if it is empty. A game outside any
+# discovered bottle falls back to the first plugin list.
+bottle_appdata() {
+    bottles=$(printf '%s\n' "$found" | awk -F '\t' '$1 == "bottle" { print $2 "\t" $3 }')
+    while IFS="$tab" read -r bottle local_appdata; do
+        [ -n "$bottle" ] || continue
+        bottle=$(decode "$bottle" && printf x)
+        case "$game/" in
+        ("${bottle%x}/"*) decode "$local_appdata"; return 0 ;;
+        esac
+    done <<EOF
+$bottles
+EOF
+    return 1
+}
 own=$(decode "$(field own 2)")
 [ -n "$own" ] || fail "the program did not name nv-rs's own folder"
 case $own in
@@ -630,13 +645,14 @@ if starts_here; then
 fi
 # A mod manager's game (--mod-manager): the game's own Data folder as the manager deployed it
 # (Amethyst's links), and the plugin list the manager put in a prefix's local AppData (Amethyst:
-# the game's Proton prefix), the first the program found (--find's appdata records). The program
+# the game's Proton prefix), from the selected CrossOver bottle if there is one, otherwise the
+# first the program found (--find's appdata records). The program
 # answers the game's local AppData with it (NV_RS_MANAGER_APPDATA, engine-platform machine_table):
 # only read, every file the game writes stays in memory. Its Documents (INIs, saves) are the
 # manager profile's in nv-rs's own folder.
 if [ "$opt_manager" = 1 ]; then
-    appdata=$(decode "$(field appdata 2)")
-    [ -n "$appdata" ] || fail "your mod manager's plugin list was not found. nv-rs looks for FalloutNV/plugins.txt in the local AppData folder (drive_c/users/steamuser/AppData/Local) of Steam's Proton folder for the game and of the Wine prefixes it finds. Deploy your mods in the manager first, or play without --mod-manager"
+    appdata=$(bottle_appdata) || appdata=$(decode "$(field appdata 2)")
+    [ -n "$appdata" ] || fail "your mod manager's plugin list was not found. nv-rs looks for FalloutNV/plugins.txt in the local AppData folder (drive_c/users/<user>/AppData/Local) of the game's CrossOver bottle, Steam's Proton folder for the game, or the Wine prefixes it finds. Deploy your mods in the manager first, or play without --mod-manager"
     NV_RS_MANAGER_APPDATA=$appdata
     export NV_RS_MANAGER_APPDATA
     say "Playing your mod manager's game: its mods in $game, its plugin list $appdata/FalloutNV/plugins.txt (only read)"
