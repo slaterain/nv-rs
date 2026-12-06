@@ -344,7 +344,7 @@ pub fn unload_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 }
 
 fn texture_at(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32, index: u32) -> u32 {
-    let chunk = typed_call!(FAMILY, 0x006f_ceb0, chunk(e, this, key));
+    let chunk = typed_call!(FAMILY, 0x006f_ceb0, chunk_at(e, this, key));
     if chunk.is_null() {
         0
     } else {
@@ -363,7 +363,7 @@ pub fn normal_texture(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) ->
 }
 
 // Typed from 006fceb0
-pub fn chunk(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> Ptr<BGSTerrainChunk> {
+pub fn chunk_at(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> Ptr<BGSTerrainChunk> {
     let root = e.get(this, BGSTerrainManager::root);
     if root.is_null() {
         Ptr::NULL
@@ -455,7 +455,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(
             0x006f_ceb0,
-            chunk(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSTerrainChunk>
+            chunk_at(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSTerrainChunk>
         ),
         entry!(
             0x006f_cef0,

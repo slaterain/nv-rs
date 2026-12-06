@@ -1,5 +1,5 @@
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{layout::*, runs, terrain_chunk, DISTANT_TERRAIN};
 use engine_typed::{ai, animation, dispatch, pathing, scene};
 
@@ -101,78 +101,96 @@ fn write_format_words(e: &mut Engine, buffer: u32, words: &[u32]) -> Ret {
 
 #[test]
 fn formats_paths_with_the_second_name_first_and_signed_coordinates() {
-    for entry in [
-        entry!(
-            0x006f_aad0,
-            terrain_chunk::mesh_path(Ptr, Ptr, u32, u16, u16)
-        ),
-        entry!(
-            0x006f_ab20,
-            terrain_chunk::diffuse_path(Ptr, Ptr, u32, u16, u16)
-        ),
-        entry!(
-            0x006f_ab70,
-            terrain_chunk::normal_map_path(Ptr, Ptr, u32, u16, u16)
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .inputs(&[
-                Input::Of(&[0x7fff, 0x8000, 0xffff]),
-                Input::Of(&[0, 1, 0xfffc]),
-            ])
-            .setup(|e, case| {
-                let buffer = storage(e, 0x104);
-                let world = formatters(e);
-                vec![buffer, world.addr(), 8, case.word(0), case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let buffer = storage(e, 0x104);
+        let world = formatters(e);
+        vec![buffer, world.addr(), 8, case.word(0), case.word(1)]
+    };
+    Diff::new(entry!(
+        0x006f_aad0,
+        terrain_chunk::mesh_path(Ptr, Ptr, u32, u16, u16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[
+        Input::Of(&[0x7fff, 0x8000, 0xffff]),
+        Input::Of(&[0, 1, 0xfffc]),
+    ])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_ab20,
+        terrain_chunk::diffuse_path(Ptr, Ptr, u32, u16, u16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[
+        Input::Of(&[0x7fff, 0x8000, 0xffff]),
+        Input::Of(&[0, 1, 0xfffc]),
+    ])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_ab70,
+        terrain_chunk::normal_map_path(Ptr, Ptr, u32, u16, u16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[
+        Input::Of(&[0x7fff, 0x8000, 0xffff]),
+        Input::Of(&[0, 1, 0xfffc]),
+    ])
+    .setup(setup)
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn copies_loaded_reflected_water_and_scene_as_smart_pointers() {
-    for entry in [
-        entry!(
-            0x006f_aa50,
-            runs::copy_loaded_reflected_water(Ptr<BGSTerrainChunkLoadTask>, Ptr) -> Ptr
-        ),
-        entry!(
-            0x006f_aa70,
-            runs::copy_loaded_scene(Ptr<BGSTerrainChunkLoadTask>, Ptr) -> Ptr
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&ai::AI)
-            .family(&dispatch::DISPATCH)
-            .family(&leaf::LEAVES)
-            .inputs(&[Input::Of(&[0, 1, 2, 3])])
-            .setup(|e, case| {
-                let w = World::new(e);
-                let task = task(e, &w);
-                let out = storage(e, 4);
-                let water = e.get(task, BGSTerrainChunkLoadTask::reflected_water);
-                let scene = e.get(task, BGSTerrainChunkLoadTask::scene_node);
-                let old = match case.word(0) {
-                    0 => Ptr::NULL,
-                    1 => shape(e),
-                    2 => water,
-                    _ => scene,
-                };
-                e.mem.set_u32(out, old.addr());
-                if case.word(0) == 1 {
-                    e.set(task, BGSTerrainChunkLoadTask::reflected_water, Ptr::NULL);
-                }
-                if case.word(0) == 2 {
-                    e.set(task, BGSTerrainChunkLoadTask::scene_node, Ptr::NULL);
-                }
-                vec![task.addr(), out]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let w = World::new(e);
+        let task = task(e, &w);
+        let out = storage(e, 4);
+        let water = e.get(task, BGSTerrainChunkLoadTask::reflected_water);
+        let scene = e.get(task, BGSTerrainChunkLoadTask::scene_node);
+        let old = match case.word(0) {
+            0 => Ptr::NULL,
+            1 => shape(e),
+            2 => water,
+            _ => scene,
+        };
+        e.mem.set_u32(out, old.addr());
+        if case.word(0) == 1 {
+            e.set(task, BGSTerrainChunkLoadTask::reflected_water, Ptr::NULL);
+        }
+        if case.word(0) == 2 {
+            e.set(task, BGSTerrainChunkLoadTask::scene_node, Ptr::NULL);
+        }
+        vec![task.addr(), out]
+    };
+    Diff::new(entry!(
+        0x006f_aa50,
+        runs::copy_loaded_reflected_water(Ptr<BGSTerrainChunkLoadTask>, Ptr) -> Ptr
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_aa70,
+        runs::copy_loaded_scene(Ptr<BGSTerrainChunkLoadTask>, Ptr) -> Ptr
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(setup)
+    .run()
+    .assert_same();
 }
 
 #[test]

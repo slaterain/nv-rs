@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{layout::*, runs, DISTANT_TERRAIN};
 use engine_typed::{culling, dispatch, draw, game_update, multibound, scene};
 
@@ -265,64 +265,91 @@ fn ends_the_culling_pass_only_when_the_manager_has_a_root() {
 
 #[test]
 fn water_mode_switch_applies_to_present_chunks_before_storing_the_byte() {
-    for entry in [
-        entry!(0x006f_a920, runs::set_water_lod(u8)),
-        entry!(0x006f_d1f0, runs::update_water_lod(u8)),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&leaf::LEAVES)
-            .family(&multibound::MULTIBOUND)
-            .family(&dispatch::DISPATCH)
-            .family(&scene::SCENE)
-            .inputs(&[Input::Flag, Input::Of(&[0, 1, 0xff]), Input::Flag])
-            .setup(|e, case| {
-                let w = culling_world(e, case.word(0), 2);
-                for chunk in w.chunks {
-                    e.set(chunk, BGSTerrainChunk::water, Ptr::NULL);
-                    e.set(chunk, BGSTerrainChunk::reflected_water, Ptr::NULL);
-                }
-                e.set_global(WATER_LOD_SWITCH, case.word(2) as u8);
-                vec![case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let w = culling_world(e, case.word(0), 2);
+        for chunk in w.chunks {
+            e.set(chunk, BGSTerrainChunk::water, Ptr::NULL);
+            e.set(chunk, BGSTerrainChunk::reflected_water, Ptr::NULL);
+        }
+        e.set_global(WATER_LOD_SWITCH, case.word(2) as u8);
+        vec![case.word(1)]
+    };
+    Diff::new(entry!(0x006f_a920, runs::set_water_lod(u8)))
+        .family(&DISTANT_TERRAIN)
+        .family(&leaf::LEAVES)
+        .family(&multibound::MULTIBOUND)
+        .family(&dispatch::DISPATCH)
+        .family(&scene::SCENE)
+        .inputs(&[Input::Flag, Input::Of(&[0, 1, 0xff]), Input::Flag])
+        .setup(setup)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006f_d1f0, runs::update_water_lod(u8)))
+        .family(&DISTANT_TERRAIN)
+        .family(&leaf::LEAVES)
+        .family(&multibound::MULTIBOUND)
+        .family(&dispatch::DISPATCH)
+        .family(&scene::SCENE)
+        .inputs(&[Input::Flag, Input::Of(&[0, 1, 0xff]), Input::Flag])
+        .setup(setup)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn visibility_passes_walk_empty_and_populated_lists() {
-    for entry in [
-        entry!(0x006f_b5d0, super::terrain_chunk::show_persistent_chunks()),
-        entry!(
-            0x006f_b640,
-            super::terrain_chunk::restore_geometry_visibility()
-        ),
-        entry!(0x006f_d1a0, runs::select_persistent_chunks()),
-        entry!(0x006f_d1b0, runs::restore_chunk_visibility()),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
-            .inputs(&[Input::Of(&[0, 1, 2])])
-            .setup(|e, case| {
-                let w = World::new(e);
-                if case.word(0) == 0 {
-                    e.mem.set_u64(CHUNKS_LOADED, 0);
-                }
-                e.set(w.children[0], BGSTerrainNode::persistent, 0);
-                e.set(w.children[1], BGSTerrainNode::split, 1);
-                e.set(w.chunks[2], BGSTerrainChunk::node, w.root);
-                e.set(w.root, BGSTerrainNode::persistent, 1);
-                if case.word(0) == 2 {
-                    e.set(w.children[2], BGSTerrainNode::base_x, 41);
-                }
-                vec![]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let w = World::new(e);
+        if case.word(0) == 0 {
+            e.mem.set_u64(CHUNKS_LOADED, 0);
+        }
+        e.set(w.children[0], BGSTerrainNode::persistent, 0);
+        e.set(w.children[1], BGSTerrainNode::split, 1);
+        e.set(w.chunks[2], BGSTerrainChunk::node, w.root);
+        e.set(w.root, BGSTerrainNode::persistent, 1);
+        if case.word(0) == 2 {
+            e.set(w.children[2], BGSTerrainNode::base_x, 41);
+        }
+        vec![]
+    };
+    Diff::new(entry!(
+        0x006f_b5d0,
+        super::terrain_chunk::show_persistent_chunks()
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_b640,
+        super::terrain_chunk::restore_geometry_visibility()
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(0x006f_d1a0, runs::select_persistent_chunks()))
+        .family(&DISTANT_TERRAIN)
+        .family(&leaf::LEAVES)
+        .family(&scene::SCENE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(setup)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006f_d1b0, runs::restore_chunk_visibility()))
+        .family(&DISTANT_TERRAIN)
+        .family(&leaf::LEAVES)
+        .family(&scene::SCENE)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .setup(setup)
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -337,20 +364,21 @@ fn terrain_flag_setter_and_wrappers_write_only_one_byte() {
         })
         .run()
         .assert_same();
-    for entry in [
-        entry!(0x006f_d1c0, runs::enable_terrain_flag()),
-        entry!(0x006f_d1e0, runs::disable_terrain_flag()),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .setup(|e, _| {
-                e.map(0x011f_5b3c, 4);
-                e.mem.set_u32(0x011f_5b3c, 0x6b6b_6b6b);
-                vec![]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, _: &Case| {
+        e.map(0x011f_5b3c, 4);
+        e.mem.set_u32(0x011f_5b3c, 0x6b6b_6b6b);
+        vec![]
+    };
+    Diff::new(entry!(0x006f_d1c0, runs::enable_terrain_flag()))
+        .family(&DISTANT_TERRAIN)
+        .setup(setup)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006f_d1e0, runs::disable_terrain_flag()))
+        .family(&DISTANT_TERRAIN)
+        .setup(setup)
+        .run()
+        .assert_same();
 }
 
 #[test]

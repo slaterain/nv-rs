@@ -1,5 +1,5 @@
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{layout::*, runs, terrain_manager, DISTANT_TERRAIN};
 use engine_typed::{
     ai, animation, cell_refs, crt, dispatch, facegen, forms, game_update, pathing, scene,
@@ -42,23 +42,25 @@ fn settings_reader(e: &mut Engine, file: u32, mode: u32) {
 
 #[test]
 fn settings_reads_report_the_count_and_write_only_the_requested_width() {
-    for entry in [
-        entry!(0x006f_c920, terrain_manager::read_settings_short(Ptr, Ptr) -> Ptr),
-        entry!(0x006f_c950, terrain_manager::read_settings_word(Ptr, Ptr) -> Ptr),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .inputs(&[Input::Of(&[0, 3, 5, 6, 7])])
-            .setup(|e, case| {
-                let file = storage(e, 0x158);
-                let out = storage(e, 8);
-                settings_reader(e, file, 0);
-                e.mem.set_u32(file + 0x150, case.word(0));
-                vec![file, out]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let file = storage(e, 0x158);
+        let out = storage(e, 8);
+        settings_reader(e, file, 0);
+        e.mem.set_u32(file + 0x150, case.word(0));
+        vec![file, out]
+    };
+    Diff::new(entry!(0x006f_c920, terrain_manager::read_settings_short(Ptr, Ptr) -> Ptr))
+        .family(&DISTANT_TERRAIN)
+        .inputs(&[Input::Of(&[0, 3, 5, 6, 7])])
+        .setup(setup)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x006f_c950, terrain_manager::read_settings_word(Ptr, Ptr) -> Ptr))
+        .family(&DISTANT_TERRAIN)
+        .inputs(&[Input::Of(&[0, 3, 5, 6, 7])])
+        .setup(setup)
+        .run()
+        .assert_same();
 }
 
 fn install_array_services(e: &mut Engine) {
@@ -284,34 +286,40 @@ fn drops_roots_and_the_tree_queue_from_a_manager() {
 
 #[test]
 fn runs_root_operations_only_when_a_root_is_present() {
-    for entry in [
-        entry!(
-            0x006f_ca70,
-            terrain_manager::update_root_members(Ptr<BGSTerrainManager>)
-        ),
-        entry!(
-            0x006f_ce00,
-            terrain_manager::unload_root(Ptr<BGSTerrainManager>)
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&leaf::LEAVES)
-            .family(&scene::SCENE)
-            .family(&dispatch::DISPATCH)
-            .family(&pathing::PATHING)
-            .inputs(&[Input::Flag])
-            .setup(|e, case| {
-                let w = World::new(e);
-                leaf_root(e, &w);
-                if case.word(0) == 0 {
-                    e.set(w.manager, BGSTerrainManager::root, Ptr::NULL);
-                }
-                vec![w.manager.addr()]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let w = World::new(e);
+        leaf_root(e, &w);
+        if case.word(0) == 0 {
+            e.set(w.manager, BGSTerrainManager::root, Ptr::NULL);
+        }
+        vec![w.manager.addr()]
+    };
+    Diff::new(entry!(
+        0x006f_ca70,
+        terrain_manager::update_root_members(Ptr<BGSTerrainManager>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&pathing::PATHING)
+    .inputs(&[Input::Flag])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_ce00,
+        terrain_manager::unload_root(Ptr<BGSTerrainManager>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&pathing::PATHING)
+    .inputs(&[Input::Flag])
+    .setup(setup)
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -349,55 +357,63 @@ fn lookup_fixture(e: &mut Engine, mode: u32) -> (World, u32) {
 
 #[test]
 fn finds_chunks_and_trees_by_position_in_the_subtree() {
-    for entry in [
-        entry!(
-            0x006f_ceb0,
-            terrain_manager::chunk(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSTerrainChunk>
-        ),
-        entry!(
-            0x006f_cef0,
-            terrain_manager::tree_block(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSDistantTreeBlock>
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&leaf::LEAVES)
-            .inputs(&[Input::Of(&[0, 1, 2])])
-            .setup(|e, case| {
-                let (w, point) = lookup_fixture(e, case.word(0));
-                vec![w.manager.addr(), point]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let (w, point) = lookup_fixture(e, case.word(0));
+        vec![w.manager.addr(), point]
+    };
+    Diff::new(entry!(
+        0x006f_ceb0,
+        terrain_manager::chunk_at(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSTerrainChunk>
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_cef0,
+        terrain_manager::tree_block(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSDistantTreeBlock>
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn manager_texture_getters_select_the_correct_map_of_the_chunk() {
-    for entry in [
-        entry!(
-            0x006f_ce30,
-            terrain_manager::diffuse_texture(Ptr<BGSTerrainManager>, u32) -> u32
-        ),
-        entry!(
-            0x006f_ce70,
-            terrain_manager::normal_texture(Ptr<BGSTerrainManager>, u32) -> u32
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&DISTANT_TERRAIN)
-            .family(&leaf::LEAVES)
-            .family(&cell_refs::CELL_REFS)
-            .family(&pathing::PATHING)
-            .inputs(&[Input::Of(&[0, 1, 2])])
-            .setup(|e, case| {
-                let (w, point) = lookup_fixture(e, case.word(0));
-                put_lighting(e, w.chunks[3], 8);
-                vec![w.manager.addr(), point]
-            })
-            .run()
-            .assert_same();
-    }
+    let setup = |e: &mut Engine, case: &Case| {
+        let (w, point) = lookup_fixture(e, case.word(0));
+        put_lighting(e, w.chunks[3], 8);
+        vec![w.manager.addr(), point]
+    };
+    Diff::new(entry!(
+        0x006f_ce30,
+        terrain_manager::diffuse_texture(Ptr<BGSTerrainManager>, u32) -> u32
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&cell_refs::CELL_REFS)
+    .family(&pathing::PATHING)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_ce70,
+        terrain_manager::normal_texture(Ptr<BGSTerrainManager>, u32) -> u32
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&cell_refs::CELL_REFS)
+    .family(&pathing::PATHING)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(setup)
+    .run()
+    .assert_same();
 }
 
 fn tree_reference(e: &mut Engine, id: u32, position: u32) -> u32 {
