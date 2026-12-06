@@ -51,6 +51,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::types::{BSSimpleArray, BSSimpleList, NiTMap, NiTPointerMap};
+use engine_core::x87::{fistp_chop64, x87_mul};
 
 layout! {
     /// `NavMeshObstacleManager` (Xbox PDB), PC offsets. The real object is a
@@ -2871,20 +2872,20 @@ pub fn fn_006c3640(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         );
         match e.get(this, NavMeshObstacleManager::eState) {
             0 => {
-                fn_006c47e0(e, this);
-                fn_006c45e0(e, this);
-                fn_006c4fb0(e, this);
-                fn_006c5190(e, this);
-                fn_006c4970(e, this);
-                fn_006c4900(e, this);
+                e.call(0x006c_47e0, &args![this]);
+                e.call(0x006c_45e0, &args![this]);
+                e.call(0x006c_4fb0, &args![this]);
+                e.call(0x006c_5190, &args![this]);
+                e.call(0x006c_4970, &args![this]);
+                e.call(0x006c_4900, &args![this]);
                 if e.get(this, NavMeshObstacleManager::bUpdateAllObstacles) {
-                    fn_006c4c30(e, this);
+                    e.call(0x006c_4c30, &args![this]);
                     e.set(this, NavMeshObstacleManager::bUpdateAllObstacles, false);
                 } else {
-                    fn_006c4ad0(e, this);
-                    fn_006c49e0(e, this);
+                    e.call(0x006c_4ad0, &args![this]);
+                    e.call(0x006c_49e0, &args![this]);
                 }
-                fn_006c4d30(e, this);
+                e.call(0x006c_4d30, &args![this]);
                 let processed = fn_006c3920(e, this);
                 let background = fn_006c3970(e, this);
                 let queued_tasks = typed_call!(
@@ -3000,12 +3001,12 @@ pub fn fn_006c39c0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     nav_mesh_obstacle_manager_reconnect_portals(e, this);
     fn_006c44d0(e, this);
     fn_006c4540(e, this);
-    fn_006c47e0(e, this);
-    fn_006c45e0(e, this);
-    fn_006c4c30(e, this);
-    fn_006c4d30(e, this);
-    fn_006c4fb0(e, this);
-    fn_006c5190(e, this);
+    e.call(0x006c_47e0, &args![this]);
+    e.call(0x006c_45e0, &args![this]);
+    e.call(0x006c_4c30, &args![this]);
+    e.call(0x006c_4d30, &args![this]);
+    e.call(0x006c_4fb0, &args![this]);
+    e.call(0x006c_5190, &args![this]);
     fn_006c4ec0(e, this);
     wait_for_tasks(e, this);
     nav_mesh_obstacle_manager_reconnect_portals(e, this);
@@ -3747,24 +3748,10 @@ pub fn fn_006c4c30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     });
 }
 
-/// The low word of the 64-bit integer `FISTP` makes of `value` with the
-/// control word set to truncate (the "integer indefinite" `0x8000000000000000`
-/// for a value that does not fit).
-fn truncate_to_low_word(value: f64) -> u32 {
-    if value.is_nan()
-        || value >= 9_223_372_036_854_775_808.0
-        || value < -9_223_372_036_854_775_808.0
-    {
-        0
-    } else {
-        value.trunc() as i64 as u32
-    }
-}
-
 // Translated from 006c4d30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Re-registers the obstacles that moved (engine map: unnamed): the delay is
-/// the setting `011d71b0` (seconds) times `1000.0`, truncated to
-/// milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body is
+/// the setting `011d71b0` (seconds) times `1000.0` (one `FMUL` at the
+/// thread's precision), truncated to milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body is
 /// more than `5` units (squared `25.0`) from its `Center` and whose
 /// `iLastUpdateTime` is at least that delay before the clock (`00825c00` on
 /// `011f6394`, unsigned difference) is passed to `006c1760`. The compiler
@@ -3779,7 +3766,8 @@ pub fn fn_006c4d30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         .u32();
     let seconds = e.mem.f32(setting);
     let delay_in_milliseconds = e.global::<f64>(MILLISECONDS_PER_SECOND_DOUBLE);
-    let delay = truncate_to_low_word(seconds as f64 * delay_in_milliseconds);
+    let product = x87_mul(seconds as f64, delay_in_milliseconds);
+    let delay = fistp_chop64(product) as u32;
     let mut node = manager + NavMeshObstacleManager::ObstaclesUpdateList.off;
     while node != 0 && !e.call(LIST_IS_EMPTY, &args![node]).bool() {
         e.with_stack(0x40, |e, frame| {
@@ -3970,7 +3958,9 @@ pub fn fn_006c5190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) -> bool {
                     0
                 };
                 pointer_init(e, array, created);
-                if fn_006c34f0(e, reference, array) {
+                if e.call(FILL_REFERENCE_OBSTACLES, &args![reference, array])
+                    .bool()
+                {
                     let mut index = 0;
                     while index < obstacle_count(e, array) {
                         let obstacles = obstacles_of(e, array);
@@ -8265,6 +8255,43 @@ mod tests {
             e.mem.set_u32(vtable + 0x10, function);
             e.mem.set_u32(object, vtable);
         }
+        // The queue steps the update calls by address.
+        e.register(0x006c_45e0, |e, a| {
+            fn_006c45e0(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_47e0, |e, a| {
+            fn_006c47e0(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_49e0, |e, a| {
+            fn_006c49e0(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_4ad0, |e, a| {
+            fn_006c4ad0(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_4c30, |e, a| {
+            fn_006c4c30(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_4d30, |e, a| {
+            fn_006c4d30(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x006c_4900, |e, a| {
+            ret(fn_006c4900(e, Ptr::new(a[0])) as u32)
+        });
+        e.register(0x006c_4970, |e, a| {
+            ret(fn_006c4970(e, Ptr::new(a[0])) as u32)
+        });
+        e.register(0x006c_4fb0, |e, a| {
+            ret(fn_006c4fb0(e, Ptr::new(a[0])) as u32)
+        });
+        e.register(0x006c_5190, |e, a| {
+            ret(fn_006c5190(e, Ptr::new(a[0])) as u32)
+        });
         start_log(&mut e);
         UpdateScene {
             e,
@@ -9133,6 +9160,42 @@ mod tests {
     }
 
     #[test]
+    fn the_refresh_delay_is_multiplied_at_the_threads_precision() {
+        // 1.499 s is 1498.99995... ms: the main thread's 24-bit FMUL at
+        // 006c4d7c rounds it to 1499 before the chop, the other threads'
+        // 53 bits keep it under. An obstacle that waited 1498 ms is due on
+        // the other threads only.
+        for (word, refreshed) in [
+            (engine_core::typed::MAIN_THREAD, 0),
+            (engine_core::typed::OTHER_THREADS, 1),
+        ] {
+            let mut s = scene(false);
+            add_math(&mut s.e);
+            position_doubles(&mut s.e);
+            list_doubles(&mut s.e);
+            let base = s.this.addr();
+            s.e.register(LIST_IS_EMPTY, |e, a| {
+                ret((e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0) as u32)
+            });
+            let seconds = s.e.mem.alloc(4);
+            s.e.mem.set_u32(seconds, 0x3fbf_df3b);
+            stub_ret(&mut s.e, FLOAT_SETTING_VALUE_ADDRESS, seconds);
+            stub_ret(&mut s.e, CLOCK_MILLISECONDS, 10_000);
+            let moved = position_vector(&mut s.e, [6.0, 0.0, 0.0]);
+            let waited = obstacle(&mut s.e, moved, 0, false, &[]);
+            s.e.mem.set_u32(waited + 0x70, 10_000 - 1498);
+            list_chain(&mut s.e, base + 0x3c, &[waited]);
+            engine_core::units::crt::set_x87_control_word(&mut s.e, word);
+            fn_006c4d30(&mut s.e, s.this);
+            engine_core::units::crt::set_x87_control_word(
+                &mut s.e,
+                engine_core::typed::OTHER_THREADS,
+            );
+            assert_eq!(s.refresh.borrow().len(), refreshed);
+        }
+    }
+
+    #[test]
     fn collected_tasks_go_to_the_tasklets_or_to_the_background_list() {
         // Tasks are handed to `006c5ce0` when the setting is on ...
         let mut e = engine();
@@ -9257,6 +9320,9 @@ mod tests {
             Ret::default()
         });
         stub_ret(&mut s.e, COLLISION_OBJECT_OF_NODE, 0);
+        s.e.register(FILL_REFERENCE_OBSTACLES, |e, a| {
+            ret(fn_006c34f0(e, a[0], a[1]) as u32)
+        });
         assert!(fn_006c5190(&mut s.e, s.this));
         assert_eq!(*allocated.borrow(), vec![vec![0x1c]]);
         // The array knows its reference; operation 0x30 goes to the task of
