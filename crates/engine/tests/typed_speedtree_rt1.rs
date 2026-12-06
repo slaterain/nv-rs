@@ -51,6 +51,22 @@ fn float_ret(st0: f64) -> Ret {
     }
 }
 
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
+/// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
+}
+
 fn stub(e: &mut Engine, address: u32, result: u32) {
     e.register_double(address, move |_, _| ret(result));
 }
@@ -116,10 +132,8 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(ERROR + 0x18, 15);
     e.mem.set_u16(MATRIX_COUNT, 4);
     e.register_double(ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(1))));
-    stubs(
-        e,
-        &[DEALLOCATE, INVALID_PARAMETER, 0x00aa_7830, 0x00ed_1165],
-    );
+    stubs(e, &[DEALLOCATE, INVALID_PARAMETER, 0x00aa_7830]);
+    thread_data(e, 0);
     e.register_double(COPY_CHARS, |e, a| {
         let bytes = e.mem.bytes(a[2], a[3]);
         e.mem.write(a[0], &bytes);

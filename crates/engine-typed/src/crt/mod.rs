@@ -27,6 +27,7 @@ use engine_core::{entry, AbiFn, Engine};
 pub mod math;
 pub mod mem;
 pub mod string;
+pub mod threads;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -328,5 +329,30 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // core-002 threads: the thread data block, the start-up, the locks, the messages.
+        entry!(0x00ed_1165, threads::getptd_noexit() -> u32),
+        entry!(0x00ed_11de, threads::getptd() -> u32),
+        entry!(0x00ed_11f8, threads::freefls(u32)),
+        entry!(0x00ed_1327, threads::mtinit() -> u32),
+        entry!(0x00ed_1538, threads::initp_eh_hooks(u32)),
+        entry!(0x00ed_159c, threads::report_gsfailure()),
+        entry!(0x00ed_290c, threads::nmsg_write(u32)),
+        entry!(0x00ed_2ab7, threads::ff_msgbanner()),
+        entry!(0x00ed_2c6f, threads::fn_00ed2c6f(u32)),
+        entry!(0x00ed_ddbd, threads::mtinitlocks() -> u32),
+        entry!(0x00ed_de08, threads::mtdeletelocks()),
+        entry!(0x00ed_de5f, threads::unlock(u32)),
+        entry!(0x00ed_de76, threads::mtinitlocknum(u32) -> u32),
+        entry!(0x00ed_df30, threads::mtinitlocknum_unlock()),
+        entry!(0x00ed_df39, threads::lock(u32)),
+        entry!(0x00ed_df6c, threads::initp_misc_winsig(u32)),
+        entry!(0x00ed_e17e, threads::fn_00ede17e(u32)),
+        entry!(0x00ed_e18d, threads::fn_00ede18d(u32)),
+        entry!(
+            0x00ed_e19c,
+            threads::crt_init_crit_sec_and_spin_count(u32, u32) -> u32
+        ),
+        entry!(0x00ed_e1fc, threads::fn_00ede1fc(u32)),
+        entry!(0x00ed_115c, threads::initptd_unlock_locale()),
     ]
 }
