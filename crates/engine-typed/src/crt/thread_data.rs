@@ -6,11 +6,12 @@
 //! `crt_a.rs`, `crt_b.rs` and `crt_d.rs`'s, called through `typed_call!`.
 //!
 //! Every call the exe makes is still made, in its order: the kernel's functions through their
-//! import slots, the thread block through `_getptd`, the locks, the frees and `__init_pointers`'
-//! one set-up outside the family by address. The SEH frames of `_initptd` and `__updatetlocinfo`
-//! are not modelled (nothing in them can fault in the engine); their `__finally` blocks run where
-//! the exe runs them: `_initptd`'s as calls of their own functions, `__updatetlocinfo`'s (the
-//! unlock) in place, as that function's own code. No floats.
+//! import slots, the thread block through `_getptd`, the locks, the frees, `__updatetmbcinfo`,
+//! `__mtdeletelocks` and `__init_pointers`' one set-up outside the family by address. The SEH
+//! frames of `_initptd` and `__updatetlocinfo` are not modelled (nothing in them can fault in the
+//! engine); their `__finally` blocks run where the exe runs them: `_initptd`'s as calls of their
+//! own functions, `__updatetlocinfo`'s (the unlock) in place, as that function's own code. No
+//! floats.
 
 use super::{runtime, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
