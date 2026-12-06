@@ -298,9 +298,7 @@ const BS_STRISTR: u32 = 0x004b_75a0;
 const REFERENCE_SKIPPED: u32 = 0x0058_6210;
 const ADJUST_MAP_MARKER_COORD: u32 = 0x0058_8e40;
 const ADJUST_FOR_NORTH_ROTATION: u32 = 0x0055_5b10;
-const PATHING_LOCATION_AT: u32 = 0x006d_cea0;
 const PATHING_LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
-const PATHING_LOCATION_TEST: u32 = 0x006d_e250;
 const FORM_TEXT: u32 = 0x0058_6440;
 const TEXT_COMPARE_N: u32 = 0x0045_64f0;
 const QUEST_TARGET_GET_REFERENCE: u32 = 0x0061_01b0;
@@ -926,16 +924,23 @@ pub fn map_menu_calculate_player_marker_space(
             if !skip {
                 e.call(ADJUST_MAP_MARKER_COORD, &args![marker, point, 1u32]);
                 let made = e
-                    .call(PATHING_LOCATION_AT, &args![temporary, point, marker])
+                    .call(
+                        0x006d_cea0,
+                        &args![Ptr::<()>::new(temporary), point, marker],
+                    )
                     .u32();
                 typed_call!(
                     pathing::FAMILY,
                     0x006d_cce0,
-                    pathing::location::assign(e, Ptr::new(location), Ptr::new(made))
+                    pathing::location::assign(
+                        e,
+                        Ptr::new(location),
+                        Ptr::<pathing::layout::PathingLocation>::new(made)
+                    )
                 );
                 e.call(PATHING_LOCATION_DESTRUCT, &args![temporary]);
                 let root = field(e, at, ROOT_SPACE);
-                if e.call(PATHING_LOCATION_TEST, &args![location]).bool()
+                if e.call(0x006d_e250, &args![Ptr::<()>::new(location)]).bool()
                     && root != 0
                     && marker != 0
                     && texts_agree(e, at, marker)

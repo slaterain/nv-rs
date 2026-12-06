@@ -1,6 +1,6 @@
 //! Linked queue of two-word path messages. The tail points to the link that receives the next node.
 
-use super::{manager_result, FAMILY};
+use super::FAMILY;
 use crate::image;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -57,7 +57,7 @@ pub fn try_pop(e: &mut Engine, this: Ptr<Queue>, output: Ptr) -> bool {
         typed_call!(
             FAMILY,
             0x006e_aa00,
-            manager_result::completion_copy(e, output, source)
+            super::manager_result::completion_copy(e, output, source)
         );
         let next = e.mem.u32(head.wrapping_add(NEXT));
         e.set(this, Queue::head, next);

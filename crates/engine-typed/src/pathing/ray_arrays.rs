@@ -1,13 +1,17 @@
 //! Lifetime of the path manager's request and ray-cast result arrays.
 
-use super::{layout::SimpleArray, search, FAMILY};
+use super::{layout::SimpleArray, FAMILY};
 use crate::dispatch;
 use engine_core::{args, ptr::Ptr, typed_call, Engine};
 
 // Typed from 006ebe90
 pub fn ray_request_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, 0x0106_d650);
-    typed_call!(FAMILY, 0x006b_3eb0, search::init_vertices(e, this, 0, 0));
+    typed_call!(
+        FAMILY,
+        0x006b_3eb0,
+        super::search::init_vertices(e, this, 0, 0)
+    );
     this
 }
 
@@ -37,7 +41,11 @@ pub fn ray_request_array_delete(
 // Typed from 006ebee0
 pub fn ray_result_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, 0x0106_d664);
-    typed_call!(FAMILY, 0x006b_3eb0, search::init_vertices(e, this, 0, 0));
+    typed_call!(
+        FAMILY,
+        0x006b_3eb0,
+        super::search::init_vertices(e, this, 0, 0)
+    );
     this
 }
 

@@ -183,7 +183,7 @@ pub fn fn_006c8d00(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// request and solution and clears `bPathUpdate`. Returns `this`. `RET 8`.
 // Translation incomplete: 006c8d30 - FS:[0] exception frame (unwinding of the members) is not translated.
 pub fn fn_006c8d30(e: &mut Engine, this: Ptr, request: Ptr, solution: Ptr) -> Ptr {
-    fn_006c8dd0(e, this.byte_add(BUILDER_WATER_FILTER));
+    e.call(0x006c_8dd0, &args![this.byte_add(BUILDER_WATER_FILTER)]);
     e.call(
         INFOS_CONSTRUCT,
         &args![this.addr() + BUILDER_DETAILED_INFOS],
@@ -207,7 +207,7 @@ pub fn fn_006c8d30(e: &mut Engine, this: Ptr, request: Ptr, solution: Ptr) -> Pt
 /// constructor: the base constructor ([`fn_006c8df0`]), then its own
 /// vtable (`0106c92c`). Returns `this`.
 pub fn fn_006c8dd0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006c8df0(e, this);
+    e.call(0x006c_8df0, &args![this]);
     e.mem.set_u32(this.addr(), WATER_FILTER_VTABLE);
     this
 }
@@ -250,7 +250,7 @@ pub fn fn_006c8e10(e: &mut Engine, this: Ptr) -> bool {
             let to = destination(e, this);
             to_info = e.call(GET_BEST_NAV_MESH_INFO, &args![to]).u32();
         }
-        if !fn_006c8f50(e, this, from_info, to_info) {
+        if !e.call(0x006c_8f50, &args![this, from_info, to_info]).bool() {
             let solution = builder_word(e, this, BUILDER_SOLUTION);
             if e.call(SOLUTION_COUNT_005A4320, &args![solution]).u32() == 0 {
                 return false;
@@ -291,10 +291,10 @@ pub fn fn_006c8f50(e: &mut Engine, this: Ptr, from_info: u32, to_info: u32) -> b
     } else if from_info == to_info {
         let solution = Ptr::<PathingSolution>::new(builder_word(e, this, BUILDER_SOLUTION));
         let from = origin(e, this);
-        fn_006c90d0(e, solution, Ptr::new(from));
+        e.call(0x006c_90d0, &args![solution, from]);
         let solution = Ptr::<PathingSolution>::new(builder_word(e, this, BUILDER_SOLUTION));
         let to = destination(e, this);
-        fn_006c90d0(e, solution, Ptr::new(to));
+        e.call(0x006c_90d0, &args![solution, to]);
         built = true;
     } else if e
         .call(BUILD_NAV_MESH_INFO_PATH, &args![this, from_info, to_info])
@@ -375,7 +375,7 @@ pub fn fn_006c9170(e: &mut Engine, this: Ptr, index: u32, point: Ptr) -> i32 {
             if e.call(SOLUTION_COUNT_008B6800, &args![solution]).u32() == 0 {
                 return 0;
             }
-            fn_006c93a0(e, Ptr::new(solution));
+            e.call(0x006c_93a0, &args![Ptr::<PathingSolution>::new(solution)]);
             return 1;
         }
         if e.call(SOLUTION_COUNT_008B6800, &args![solution]).u32() == 0 {
@@ -404,7 +404,7 @@ pub fn fn_006c9170(e: &mut Engine, this: Ptr, index: u32, point: Ptr) -> i32 {
             e.call(VIRTUAL_NODE_SET_LOCATION, &args![node, location]);
             let count = e.call(SOLUTION_COUNT_008B6800, &args![solution]).u32();
             let last_old = count.wrapping_sub(1);
-            fn_006c9350(e, solution.cast());
+            e.call(0x006c_9350, &args![solution]);
             e.set(
                 solution,
                 PathingSolution::iLastLoadedVirtualNodeIndex,
@@ -419,7 +419,7 @@ pub fn fn_006c9170(e: &mut Engine, this: Ptr, index: u32, point: Ptr) -> i32 {
                 e.call(LOCATION_DESTROY, &args![location]);
                 return -1;
             }
-            fn_006c9380(e, solution.cast(), last_old);
+            e.call(0x006c_9380, &args![solution, last_old]);
             e.call(LOCATION_DESTROY, &args![location]);
             2
         })
@@ -464,7 +464,7 @@ pub fn fn_006c93a0(e: &mut Engine, this: Ptr) {
 /// ([`fn_006c93a0`]) and returns 1.
 pub fn fn_006c93d0(e: &mut Engine, this: Ptr) -> u32 {
     let solution = builder_word(e, this, BUILDER_SOLUTION);
-    fn_006c93a0(e, Ptr::new(solution));
+    e.call(0x006c_93a0, &args![Ptr::<PathingSolution>::new(solution)]);
     1
 }
 

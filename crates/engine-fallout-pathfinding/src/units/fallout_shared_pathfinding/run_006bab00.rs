@@ -182,14 +182,14 @@ pub fn fn_006bac20(e: &mut Engine, circle: Ptr, segment: Ptr, out: Ptr) -> bool 
         let first = out + 4;
         let second = out + 0x14;
         e.call(SEGMENT_CONSTRUCT, &args![start, segment]);
-        let center = e.call(CIRCLE_CENTER, &args![circle, l(0xdc)]).ptr();
-        fn_006bb510(e, Ptr::new(start), center);
+        let center: Ptr = e.call(CIRCLE_CENTER, &args![circle, l(0xdc)]).ptr();
+        e.call(0x006b_b510, &args![start, center]);
         e.mem.set_u32(one_point, 1.0f32.to_bits());
         let radius = pushed(e, circle + 0xc);
         e.call(POINT_DIVIDE, &args![start, radius]);
         let radius = pushed(e, circle + 0xc);
         e.call(POINT_DIVIDE, &args![l(0x2c), radius]);
-        fn_006bb540(e, Ptr::new(start), Ptr::new(l(0x20)));
+        e.call(0x006b_b540, &args![start, l(0x20)]);
         st(e, one_squared, x87_mul(ld(e, one_point), m32(e, one_point)));
 
         let dx = ld(e, dir_x);

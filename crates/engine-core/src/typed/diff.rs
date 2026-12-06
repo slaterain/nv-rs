@@ -1639,6 +1639,16 @@ pub fn memory_differences_beside_stack(a: &Engine, b: &Engine, limit: usize) -> 
     out
 }
 
+/// A page's hash: its number, then its bytes as they compare. The number is a step of its own, so a
+/// page that starts with its own address cannot cancel it, as it could when the number only seeded
+/// the hash before the first word was mixed in.
+fn hash_page(page: u32, bytes: &[u8]) -> u64 {
+    hash_bytes(
+        hash_bytes(0x9e37_79b9_7f4a_7c15, &u64::from(page).to_le_bytes()),
+        bytes,
+    )
+}
+
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
     memory_hash_cached(e, stack, nan_payloads, loose, &mut PageHashes::default())
 }
@@ -1677,7 +1687,7 @@ fn memory_hash_cached(
             Some(s) => s.hash,
             None => {
                 let bytes = comparable_page(page, &raw, stack, nan_payloads, loose);
-                let h = hash_bytes(u64::from(page), &bytes);
+                let h = hash_page(page, &bytes);
                 seen.truncate(PAGE_CONTENTS - 1);
                 seen.insert(
                     0,
@@ -2672,6 +2682,46 @@ mod tests {
 
         let report = run(crate::entry!(0x0040_2000, one_too_many(Ptr, u32)));
         assert_eq!(report.found, 2, "{report}");
+    }
+
+    #[test]
+    fn matching_writes_to_self_pointing_pages_are_visible_at_a_call() {
+        const PAGES: [u32; 2] = [0x0300_0000, 0x0300_1000];
+        fn call_only(e: &mut Engine) {
+            e.call(CALLEE, &[]);
+        }
+        fn temporary_writes(e: &mut Engine) {
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 1);
+            }
+            call_only(e);
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 0);
+            }
+        }
+        let report = Diff::new(crate::entry!(0x0040_2000, temporary_writes()))
+            .translation(crate::entry!(0x0040_2000, call_only()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                for page in PAGES {
+                    e.map(page, 0x1000);
+                    e.mem.set_u32(page, page);
+                }
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+        assert!(
+            report.first.iter().any(|d| matches!(
+                d.what,
+                Found::BeforeCall {
+                    addr: CALLEE,
+                    memory: true,
+                    ..
+                }
+            )),
+            "{report}"
+        );
     }
 
     /// Outgoing calls: the wrong word, the wrong order, one missing, one extra.

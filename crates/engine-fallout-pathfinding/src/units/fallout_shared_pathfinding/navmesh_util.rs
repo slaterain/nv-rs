@@ -669,7 +669,7 @@ pub fn fn_006959b0(e: &mut Engine, this: Ptr<NavMesh>) {
         let height_out = scratch.byte_add(84);
         let segment_slots = [96u32, 108, 120, 132].map(|offset| scratch.byte_add(offset));
 
-        fn_006957f0(e, this, bounds_min, bounds_max);
+        e.call(0x0069_57f0, &args![this, bounds_min, bounds_max]);
         e.call(
             GRID_SETUP,
             &args![grid, bounds_min, bounds_max, triangle_count],
@@ -714,7 +714,7 @@ pub fn fn_006959b0(e: &mut Engine, this: Ptr<NavMesh>) {
                 cell_max_y = cell_max_y.max(cell[1]);
             }
             if cell_min_x == cell_max_x && cell_min_y == cell_max_y {
-                fn_00696500(e, grid, triangle, cell_min_x, cell_min_y);
+                e.call(0x0069_6500, &args![grid, triangle, cell_min_x, cell_min_y]);
                 continue;
             }
             let mut cell_x = cell_min_x;
@@ -723,7 +723,7 @@ pub fn fn_006959b0(e: &mut Engine, this: Ptr<NavMesh>) {
                 while cell_y <= cell_max_y {
                     let vertex_cell = cells.iter().any(|c| c[0] == cell_x && c[1] == cell_y);
                     if vertex_cell {
-                        fn_00696500(e, grid, triangle, cell_x, cell_y);
+                        e.call(0x0069_6500, &args![grid, triangle, cell_x, cell_y]);
                         cell_y += 1;
                         continue;
                     }
@@ -757,27 +757,31 @@ pub fn fn_006959b0(e: &mut Engine, this: Ptr<NavMesh>) {
                     // but the third vertex's y for the low side.
                     let accepted = inside(v0, v0[1]) || inside(v1, v2[1]) || inside(v2, v2[1]);
                     if accepted {
-                        fn_00696500(e, grid, triangle, cell_x, cell_y);
+                        e.call(0x0069_6500, &args![grid, triangle, cell_x, cell_y]);
                         cell_y += 1;
                         continue;
                     }
                     let mut hit = false;
                     for slot in corner_slots {
-                        if fn_00697730(
-                            e,
-                            this,
-                            triangle as u16,
-                            slot,
-                            height_out,
-                            ray_limit,
-                            ray_height,
-                        ) {
+                        if e.call(
+                            0x0069_7730,
+                            &args![
+                                this,
+                                triangle as u16,
+                                slot,
+                                height_out,
+                                ray_limit,
+                                ray_height,
+                            ],
+                        )
+                        .bool()
+                        {
                             hit = true;
                             break;
                         }
                     }
                     if hit {
-                        fn_00696500(e, grid, triangle, cell_x, cell_y);
+                        e.call(0x0069_6500, &args![grid, triangle, cell_x, cell_y]);
                         cell_y += 1;
                         continue;
                     }
@@ -792,20 +796,24 @@ pub fn fn_006959b0(e: &mut Engine, this: Ptr<NavMesh>) {
                         for (edge_from, edge_to) in edges {
                             write_point(e, segment_slots[2].addr(), vertices[edge_from]);
                             write_point(e, segment_slots[3].addr(), vertices[edge_to]);
-                            if fn_00696540(
-                                e,
-                                segment_slots[0],
-                                segment_slots[1],
-                                segment_slots[2],
-                                segment_slots[3],
-                            ) {
+                            if e.call(
+                                0x0069_6540,
+                                &args![
+                                    segment_slots[0],
+                                    segment_slots[1],
+                                    segment_slots[2],
+                                    segment_slots[3],
+                                ],
+                            )
+                            .bool()
+                            {
                                 crossing = true;
                                 break 'sides;
                             }
                         }
                     }
                     if crossing {
-                        fn_00696500(e, grid, triangle, cell_x, cell_y);
+                        e.call(0x0069_6500, &args![grid, triangle, cell_x, cell_y]);
                     }
                     cell_y += 1;
                 }
@@ -1144,7 +1152,7 @@ pub fn fn_00696c30(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// bytes), then the eight words at +0x20 and the word at +0x40. Returns
 /// `this`.
 pub fn fn_00696c60(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    fn_00696ca0(e, this, other);
+    e.call(0x0069_6ca0, &args![this, other]);
     for word in 0..8 {
         let value = e.mem.u32(other.addr() + 0x20 + 4 * word);
         e.mem.set_u32(this.addr() + 0x20 + 4 * word, value);
@@ -1632,9 +1640,19 @@ pub fn fn_00697810(
 ) -> bool {
     let limit: f32 = e.global(FLOAT_MAX);
     if callback.is_null() {
-        return fn_00697730(e, this, triangle, point, height, limit, limit);
+        return e
+            .call(
+                0x0069_7730,
+                &args![this, triangle, point, height, limit, limit],
+            )
+            .bool();
     }
-    let hit = fn_00697730(e, this, triangle, point, height, limit, limit);
+    let hit = e
+        .call(
+            0x0069_7730,
+            &args![this, triangle, point, height, limit, limit],
+        )
+        .bool();
     if !hit {
         return false;
     }
@@ -1792,7 +1810,9 @@ pub fn fn_00697c10(
             e.mem.set_f32(offset.addr(), x);
             e.mem.set_f32(offset.addr() + 4, y);
             let candidate = e.call(POINT3_ADD, &args![offset, moved, point]).ptr::<()>();
-            found = fn_00697670(e, this, candidate, Ptr::NULL);
+            found = e
+                .call(0x0069_7670, &args![this, candidate, Ptr::<()>::NULL])
+                .bool();
             attempt += 1;
         }
         if !found {
@@ -1800,7 +1820,9 @@ pub fn fn_00697c10(
         }
         e.call(POINT3_ADD_ASSIGN, &args![offset, point]);
         let limit: f32 = e.global(HEIGHT_DOWN);
-        let adjusted = fn_00697d40(e, this, pushed, offset, limit);
+        let adjusted = e
+            .call(0x0069_7d40, &args![this, pushed, offset, limit])
+            .ptr::<()>();
         let value = read_point(e, adjusted.addr());
         write_point(e, result.addr(), value);
         true
@@ -2125,7 +2147,7 @@ pub fn fn_00698620(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
     e.with_stack(8, |e, product| {
         e.mem.set_f32(product.addr(), x);
         e.mem.set_f32(product.addr() + 4, y);
-        fn_006985f0(e, result, product);
+        e.call(0x0069_85f0, &args![result, product]);
     });
     result
 }
@@ -2220,7 +2242,7 @@ pub fn fn_00699000(e: &mut Engine, this: Ptr<NavMesh>, index: u32, context: Ptr)
             e.call(0x0069_9590, &args![this, index]);
             e.call(0x006b_bc50, &args![cutter]);
         });
-    } else if fn_00699690(e, this, record.cast()) == 0 {
+    } else if e.call(0x0069_9690, &args![this, record.cast::<()>()]).u32() == 0 {
         e.with_stack(0x4c, |e, cutter| {
             e.call(0x006b_bb80, &args![cutter]);
             if e.mem.u32(record.addr() + 8) == 1 {
@@ -2368,7 +2390,9 @@ pub fn fn_006997e0(e: &mut Engine, this: Ptr<NavMesh>, door: Ptr, bounds: Ptr) -
         while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, triangles)) {
             let element = e.call(0x005e_eda0, &args![triangles, index]).u32();
             let triangle_index = e.mem.u16(element);
-            let existing = nav_mesh_get_closed_door_info_for_triangle(e, this, triangle_index);
+            let existing = e
+                .call(0x0069_9af0, &args![this, triangle_index])
+                .ptr::<()>();
             if existing.is_null() || e.mem.u32(existing.addr()) != door.addr() {
                 let element = e.call(0x005e_eda0, &args![triangles, index]).u32();
                 let triangle_index = e.mem.u16(element);
@@ -2638,7 +2662,9 @@ pub fn fn_0069aa20(e: &mut Engine, this: Ptr<NavMesh>) -> bool {
                                 )
                                 .into_ret()
                                 .ptr::<NavMesh>();
-                                let target = fn_006976a0(e, other_mesh, other_index, chosen);
+                                let target = e
+                                    .call(0x0069_76a0, &args![other_mesh, other_index, chosen])
+                                    .ptr::<NavMesh>();
                                 let mesh_info = e.call(0x0068_efb0, &args![this]).u32();
                                 e.mem.set_u32(target.addr() + 4, mesh_info);
                                 e.mem.set_u16(target.addr() + 8, triangle_index as u16);
@@ -2754,13 +2780,13 @@ pub fn fn_0069aee0(e: &mut Engine, this: Ptr) -> Ptr {
 /// object, then destroys that object.
 pub fn fn_006993c0(e: &mut Engine, this: Ptr<NavMesh>) {
     e.with_stack(0x20, |e, context| {
-        fn_00699450(e, context);
+        e.call(0x0069_9450, &args![context]);
         let array = this.byte_add(0xd0);
         let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array));
         for index in (0..count).rev() {
-            fn_00699000(e, this, index, context);
+            e.call(0x0069_9000, &args![this, index, context]);
         }
-        fn_006994b0(e, context);
+        e.call(0x0069_94b0, &args![context]);
     });
 }
 
@@ -2800,11 +2826,13 @@ pub fn fn_00699510(e: &mut Engine, this: Ptr, operation: Ptr) -> u32 {
 /// index. Returns the native `0xffffff00` sentinel when the mesh has no
 /// matching record.
 pub fn fn_00698fc0(e: &mut Engine, this: Ptr<NavMesh>, key: Ptr, context: Ptr) -> u32 {
-    let found = e.with_stack(4, |e, out| fn_00699630(e, this, key, out));
+    let found = e.with_stack(4, |e, out| {
+        e.call(0x0069_9630, &args![this, key, out]).u32()
+    });
     if found == u32::MAX {
         0xffff_ff00
     } else {
-        fn_00699000(e, this, found, context)
+        e.call(0x0069_9000, &args![this, found, context]).u32()
     }
 }
 
@@ -2842,7 +2870,7 @@ pub fn fn_006995c0(e: &mut Engine, this: Ptr<NavMesh>, form: Ptr) -> u32 {
 /// Finds the obstacle record containing the mesh. On failure writes null
 /// to `out_record` and returns -1; on success writes the record pointer.
 pub fn fn_00699630(e: &mut Engine, this: Ptr<NavMesh>, key: Ptr, out_record: Ptr) -> u32 {
-    let index = fn_006995c0(e, this, key);
+    let index = e.call(0x0069_95c0, &args![this, key]).u32();
     if index == u32::MAX {
         e.mem.set_u32(out_record.addr(), 0);
         u32::MAX
@@ -3810,7 +3838,7 @@ pub fn fn_006987d0(
                                                 POINT3_SUBTRACT,
                                                 &args![first_vertex, first_diff, translation],
                                             );
-                                            let first_local = e
+                                            let first_local: Ptr = e
                                                 .call(
                                                     0x004b_3ae0,
                                                     &args![first_local, first_diff, transform],
@@ -3841,7 +3869,7 @@ pub fn fn_006987d0(
                                                 POINT3_SUBTRACT,
                                                 &args![second_vertex, second_diff, translation],
                                             );
-                                            let second_local = e
+                                            let second_local: Ptr = e
                                                 .call(
                                                     0x004b_3ae0,
                                                     &args![second_local, second_diff, transform],
@@ -3849,13 +3877,17 @@ pub fn fn_006987d0(
                                                 .ptr();
                                             for obstacle_edge in 0..4u32 {
                                                 let obstacle_next = (obstacle_edge + 1) % 4;
-                                                if fn_00696540(
-                                                    e,
-                                                    first_local,
-                                                    second_local,
-                                                    corners.byte_add(obstacle_edge * 12),
-                                                    corners.byte_add(obstacle_next * 12),
-                                                ) {
+                                                if e.call(
+                                                    0x0069_6540,
+                                                    &args![
+                                                        first_local,
+                                                        second_local,
+                                                        corners.byte_add(obstacle_edge * 12),
+                                                        corners.byte_add(obstacle_next * 12),
+                                                    ],
+                                                )
+                                                .bool()
+                                                {
                                                     intersects = true;
                                                     break;
                                                 }
@@ -3898,7 +3930,7 @@ pub fn fn_00699b60(e: &mut Engine, this: Ptr<NavMesh>) {
     e.call(0x0043_8af0, &args![edge_pairs]);
     e.call(0x0084_54f0, &args![preferred_vertices, 1u32]);
     e.with_stack(0x20, |e, vertex_map| {
-        fn_0069ad40(e, vertex_map, 0x25);
+        e.call(0x0069_ad40, &args![vertex_map, 0x25]);
         let triangle_count = e.call(TRIANGLE_COUNT, &args![this]).u32();
         for triangle_index in 0..triangle_count {
             let triangle = triangle_of(e, this, triangle_index);
@@ -4050,7 +4082,7 @@ pub fn fn_00699b60(e: &mut Engine, this: Ptr<NavMesh>) {
                 iterator = e.mem.u32(iterator_slot.addr());
                 let record = Ptr::<()>::new(e.mem.u32(record_slot.addr()));
                 if !record.is_null() {
-                    fn_0069a7a0(e, record, 1);
+                    e.call(0x0069_a7a0, &args![record, 1]);
                 }
             });
         }
@@ -4065,7 +4097,7 @@ pub fn fn_00699b60(e: &mut Engine, this: Ptr<NavMesh>) {
                 let iterator_slot = scratch.byte_add(48);
                 let candidate_key = scratch.byte_add(52);
                 let candidate_value = scratch.byte_add(60);
-                fn_00697290(e, this, center, triangle_index as u16);
+                e.call(0x0069_7290, &args![this, center, triangle_index as u16]);
                 let triangle = triangle_of(e, this, triangle_index);
                 let first_vertex = corner_vertex_index(e, triangle, 0);
                 let first_point = vertex_pointer(e, this, first_vertex);

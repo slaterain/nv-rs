@@ -1537,7 +1537,7 @@ pub fn path_location_is_valid_location(
     this: Ptr<PathingLocation>,
     radius: f32,
 ) -> bool {
-    path_location_resolve_nav_mesh_info(e, this, 0);
+    e.call(0x006d_d6f0, &args![this, 0u32]);
     if !fn_006dd6a0(e, this) {
         return false;
     }

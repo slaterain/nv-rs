@@ -119,14 +119,12 @@ pub fn fn_006b9790(e: &mut Engine, p1: Ptr, p2: Ptr, p3: Ptr, p4: Ptr, out: Ptr)
             let local = stack.addr() + 8 * slot as u32;
             locals[slot] = e.call(POINT2_SET, &args![local, x, y]).u32();
         }
-        fn_006b9820(
-            e,
-            Ptr::new(locals[0]),
-            Ptr::new(locals[1]),
-            Ptr::new(locals[2]),
-            Ptr::new(locals[3]),
-            out,
+        // 006b9820 is native now: the caller goes by address.
+        e.call(
+            0x006b9820,
+            &args![locals[0], locals[1], locals[2], locals[3], out],
         )
+        .bool()
     })
 }
 
