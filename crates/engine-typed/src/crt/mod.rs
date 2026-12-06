@@ -4,7 +4,9 @@
 //! has 24-bit precision and the precision exception masked, every `sqrt` reports an inexact result
 //! through `__math_exit`, `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is
 //! about ten calls deep. Typed, a root that is a number skips the chain, which changes nothing else
-//! there (`math.rs`); the domain errors and NaNs run it as Rust calls.
+//! there (`math.rs`); the domain errors and NaNs run it as Rust calls. The Pentium `FDIV`/`FPREM`
+//! workaround (`fdiv.rs`) works on the x87 register stack and calls within itself as Rust calls, as
+//! the exe's routines hand registers to each other.
 //!
 //! Stage 1: nothing here owns an object; the routines read and write guest memory where their
 //! callers point. Each function stays registered at its exe address; a call by address inside the
@@ -24,6 +26,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod fdiv;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -278,6 +281,119 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ec_adb8, math::rand() -> i32),
         entry!(0x00ec_ada6, math::srand(u32)),
+        // The Pentium FDIV/FPREM workaround.
+        entry!(
+            0x00ed_62f0,
+            fdiv::fdiv_routine(fdiv::Extended, fdiv::Extended, u32, u32) -> f64
+        ),
+        entry!(
+            0x00ed_6407,
+            fdiv::fdiv_registers(u32, fdiv::Registers) -> fdiv::Registers
+        ),
+        entry!(0x00ed_6414, fdiv::form0_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_641f, fdiv::form2_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_642a, fdiv::form4_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6430, fdiv::form5_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6436, fdiv::form6_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_643c, fdiv::form7_st0(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6442, fdiv::form0_st1(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6463, fdiv::form2_st1(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_647e, fdiv::form4_st1(fdiv::Registers) -> fdiv::Written<1>),
+        entry!(0x00ed_649a, fdiv::form5_st1(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_64aa, fdiv::form6_st1(fdiv::Registers) -> fdiv::Written<1>),
+        entry!(0x00ed_64be, fdiv::form7_st1(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_64ce, fdiv::form0_st2(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_64f3, fdiv::form2_st2(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6512, fdiv::form4_st2(fdiv::Registers) -> fdiv::Written<2>),
+        entry!(0x00ed_6532, fdiv::form5_st2(fdiv::Registers) -> fdiv::Written<1>),
+        entry!(0x00ed_6546, fdiv::form6_st2(fdiv::Registers) -> fdiv::Written<2>),
+        entry!(0x00ed_655e, fdiv::form7_st2(fdiv::Registers) -> fdiv::Written<1>),
+        entry!(0x00ed_6572, fdiv::form0_st3(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6597, fdiv::form2_st3(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_65b6, fdiv::form4_st3(fdiv::Registers) -> fdiv::Written<3>),
+        entry!(0x00ed_65d6, fdiv::form5_st3(fdiv::Registers) -> fdiv::Written<2>),
+        entry!(0x00ed_65ea, fdiv::form6_st3(fdiv::Registers) -> fdiv::Written<3>),
+        entry!(0x00ed_6602, fdiv::form7_st3(fdiv::Registers) -> fdiv::Written<2>),
+        entry!(0x00ed_6616, fdiv::form0_st4(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_663b, fdiv::form2_st4(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_665a, fdiv::form4_st4(fdiv::Registers) -> fdiv::Written<4>),
+        entry!(0x00ed_667a, fdiv::form5_st4(fdiv::Registers) -> fdiv::Written<3>),
+        entry!(0x00ed_668e, fdiv::form6_st4(fdiv::Registers) -> fdiv::Written<4>),
+        entry!(0x00ed_66a6, fdiv::form7_st4(fdiv::Registers) -> fdiv::Written<3>),
+        entry!(0x00ed_66ba, fdiv::form0_st5(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_66df, fdiv::form2_st5(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_66fe, fdiv::form4_st5(fdiv::Registers) -> fdiv::Written<5>),
+        entry!(0x00ed_671e, fdiv::form5_st5(fdiv::Registers) -> fdiv::Written<4>),
+        entry!(0x00ed_6732, fdiv::form6_st5(fdiv::Registers) -> fdiv::Written<5>),
+        entry!(0x00ed_674a, fdiv::form7_st5(fdiv::Registers) -> fdiv::Written<4>),
+        entry!(0x00ed_675e, fdiv::form0_st6(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6783, fdiv::form2_st6(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_67a2, fdiv::form4_st6(fdiv::Registers) -> fdiv::Written<6>),
+        entry!(0x00ed_67c2, fdiv::form5_st6(fdiv::Registers) -> fdiv::Written<5>),
+        entry!(0x00ed_67d6, fdiv::form6_st6(fdiv::Registers) -> fdiv::Written<6>),
+        entry!(0x00ed_67ee, fdiv::form7_st6(fdiv::Registers) -> fdiv::Written<5>),
+        entry!(0x00ed_6802, fdiv::form0_st7(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6827, fdiv::form2_st7(fdiv::Registers) -> fdiv::Written<0>),
+        entry!(0x00ed_6846, fdiv::form4_st7(fdiv::Registers) -> fdiv::Written<7>),
+        entry!(0x00ed_6866, fdiv::form5_st7(fdiv::Registers) -> fdiv::Written<6>),
+        entry!(0x00ed_687a, fdiv::form6_st7(fdiv::Registers) -> fdiv::Written<7>),
+        entry!(0x00ed_6892, fdiv::form7_st7(fdiv::Registers) -> fdiv::Written<6>),
+        entry!(
+            0x00ed_68a6,
+            fdiv::divide_st1_by_st0(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_68b9,
+            fdiv::divide_st0_by_st1(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6acc,
+            fdiv::divide_st1_by_st0_kept(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6ae1,
+            fdiv::divide_st0_by_st1_kept(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_68cc,
+            fdiv::fdiv_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6918,
+            fdiv::fdiv_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6964,
+            fdiv::fdiv_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6998,
+            fdiv::fdiv_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_69cc,
+            fdiv::fdivr_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a18,
+            fdiv::fdivr_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a64,
+            fdiv::fdivr_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a98,
+            fdiv::fdivr_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6af6,
+            fdiv::fprem_body(u32, fdiv::Extended, fdiv::Extended, fdiv::Extended) -> fdiv::Remainder
+        ),
+        entry!(
+            0x00ed_6cfc,
+            fdiv::fprem_adjusted(fdiv::Stack<2>) -> fdiv::Remainder
+        ),
         // Memory.
         entry!(0x00ec_44d0, mem::memcpy(u32, u32, u32) -> u32),
         entry!(0x00ec_7230, mem::memmove(u32, u32, u32) -> u32),
