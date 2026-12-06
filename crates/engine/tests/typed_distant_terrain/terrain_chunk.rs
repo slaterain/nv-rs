@@ -123,6 +123,7 @@ fn drops_tree_types_through_the_real_array_clear() {
     ))
     .family(&DISTANT_TERRAIN)
     .family(&pathing::PATHING)
+    .family(&engine_typed::dispatch::DISPATCH)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         World::new(e);
