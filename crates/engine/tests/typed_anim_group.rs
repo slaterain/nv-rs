@@ -5,9 +5,10 @@
 //! the sections' names (a category's names empty from a row that depends on it), the movement and
 //! weapon names, the power armour prefix, the bone names, the priority scale 250 and the zero point
 //! (here 1, 2, 3, so the copy shows); groups with their id, times, notes and speed and sequences' items from the
-//! case. What stands in (on both sides): `operator new` (a fresh block), `operator delete` and the
-//! sized free, the invalid actions log, a sequence's bone priority, the reallocation (`0042f5d0`: a
-//! fresh block with the old words) and three imports (the interlocked count and `GetLastError`).
+//! case. What stands in (on both sides): `MemoryManager::Allocate` under the C runtime family's
+//! `operator new` (a fresh block), `operator delete` and the sized free, the invalid actions log, a
+//! sequence's bone priority, the reallocation (`0042f5d0`: a fresh block with the old words) and
+//! three imports (the interlocked count and `GetLastError`).
 //! Everything else runs: translated on one side, native on the other, but for `strlen` and the
 //! point's length, which run their translations on both sides.
 //!

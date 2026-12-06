@@ -20,7 +20,7 @@
 //! What stands in: every callee the code calls by address. Each counts its calls, keeps its last
 //! two words and answers the next of eight seeded words. What runs as itself: the family's own
 //! functions, those of the families its typed calls reach (the leaves, the AI queries, the CRT's
-//! `memset`) and the translations of the callees the typed code does in place.
+//! `memset` and `operator new`) and the translations of the callees the typed code does in place.
 //! [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds take each deep
 //! branch.
 
@@ -1817,11 +1817,13 @@ impl World {
         }
         // `Actor::IsInFaction` (`008b8e90`, this family's) runs as itself: its base form's list test
         // (`0047ebf0`) takes its double, the answer the whole test had (no faction changes here).
+        // `operator new` (`00401000`, the CRT's) runs as itself too: `MemoryManager::Allocate`
+        // (`00aa3e40`) under it takes its double.
         for (k, (addr, answers)) in DOUBLES_6.iter().enumerate() {
-            let addr = &if *addr == 0x008b_8e90 {
-                0x0047_ebf0
-            } else {
-                *addr
+            let addr = &match *addr {
+                0x008b_8e90 => 0x0047_ebf0,
+                0x0040_1000 => 0x00aa_3e40,
+                addr => addr,
             };
             let block = block_6(k);
             for i in 0..8 {

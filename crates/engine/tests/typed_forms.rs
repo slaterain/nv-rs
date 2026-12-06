@@ -162,7 +162,7 @@ const SAVE_KIND_AT: u32 = 0x17;
 const HANDLER_NO_IDS: u32 = 0x620;
 
 /// Every callee answered by a word of its own.
-const ANSWERED: [u32; 88] = [
+const ANSWERED: [u32; 89] = [
     0x0047_0470, // the source file list's destructor
     0x0046_ffb0, // and its wrapper
     0x0048_6b80, // the form array's remove
@@ -216,7 +216,6 @@ const ANSWERED: [u32; 88] = [
     0x0041_21b0, // the actor base data's callee
     0x0046_23f0, // the actor base data's callee
     0x0048_1680, // the actor base data's callee
-    0x00ec_658f, // the actor base data's callee
     0x0086_2110, // the actor base data's callee
     0x0056_afc0, // the actor base data's callee
     0x0048_8350, // the actor base data's callee
@@ -246,7 +245,9 @@ const ANSWERED: [u32; 88] = [
     0x0048_9100, // the full name's setter
     0x0096_bbc0, // the iterator's walk
     0x00ec_782f, // the vector constructor iterator
-    0x00ec_5fce, // and destructor iterator
+    0x0047_a1a0, // the destructor iterator's elements: a message icon's,
+    0x0040_2c40, // an icon's
+    0x0048_a490, // and a texture swap model's
     0x0048_8f50, // TESModelRDT's base constructor
     0x0048_04d0, // TESBipedModelForm::InitializeDataComponent
     0x0048_0570, // and ClearDataComponent
@@ -2437,7 +2438,6 @@ fn actor_world(e: &mut Engine) {
         0x0041_21b0,
         0x0046_23f0,
         0x0048_1680,
-        0x00ec_658f,
         0x0086_2110,
         0x0056_afc0,
         0x0048_8350,
@@ -2454,6 +2454,9 @@ fn actor_world(e: &mut Engine) {
         0x0087_f9f0,
         0x0084_a6d0,
     );
+    // `__onexit` (`00ec6553`), under the C runtime's `atexit` (the crt family's, which runs): it
+    // takes the function and answers it, so `atexit` answers 0.
+    e.register(0x00ec_6553, |_, a| ret(a[0]));
     e.register(0x0040_eb10, |_, a| {
         let (x, y, tolerance) = (
             f32::from_bits(a[0]),
@@ -3856,7 +3859,9 @@ fn ab_world(e: &mut Engine) {
         0x0048_9100,
         0x0096_bbc0,
         0x00ec_782f,
-        0x00ec_5fce,
+        0x0047_a1a0,
+        0x0040_2c40,
+        0x0048_a490,
         0x0048_8f50,
         0x0048_04d0,
         0x0048_0570,

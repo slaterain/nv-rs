@@ -21,6 +21,11 @@ const DENSITY_VALUE: u32 = DENSITY_CALLS + 8;
 const CLOCK: u32 = DENSITY_CALLS + 12;
 /// The thread data `__getptd_noexit` and `_getptd` hand back.
 const THREAD_DATA: u32 = DENSITY_CALLS + 0x800;
+const ONEXIT: u32 = 0x00ec_6553;
+const GET_SYSTEM_TIME_AS_FILE_TIME_SLOT: u32 = 0x00fd_f184;
+const GET_SYSTEM_TIME_AS_FILE_TIME: u32 = 0x0301_0300;
+const FILE_TIME_TICKS_PER_SECOND: u64 = 10_000_000;
+const FILE_TIME_OF_1970: u64 = 116_444_736_000_000_000;
 
 const ROUNDING_BY_THREAD: [u32; 4] = [
     0x3eaa_aaab, // 1/3 rounded to a float.
@@ -83,6 +88,15 @@ fn allocate(e: &mut Engine, a: &[u32]) -> Ret {
     ret(e.mem.alloc(a[1].max(4)))
 }
 
+fn system_time_as_file_time(e: &mut Engine, a: &[u32]) -> Ret {
+    let seconds = u64::from(e.mem.u32(CLOCK));
+    e.mem.set_u64(
+        a[0],
+        seconds * FILE_TIME_TICKS_PER_SECOND + FILE_TIME_OF_1970,
+    );
+    Ret::default()
+}
+
 fn delete(e: &mut Engine, a: &[u32]) -> Ret {
     e.mem.free(a[0]);
     Ret::default()
@@ -115,6 +129,7 @@ fn random_world(e: &mut Engine) {
         0x011f_9000,
         0x0127_0000,
         0x0301_0000,
+        0x00fd_f000,
     ] {
         e.map(page, 0x1000);
     }
@@ -152,7 +167,11 @@ fn random_world(e: &mut Engine) {
     e.register(DENSITY_SLOT, density);
     e.register(0x00aa_3e40, allocate);
     e.register(0x0040_1030, delete);
-    e.register(0x00ec_adda, |e, _| ret(e.mem.u32(CLOCK)));
+    e.mem.set_u32(
+        GET_SYSTEM_TIME_AS_FILE_TIME_SLOT,
+        GET_SYSTEM_TIME_AS_FILE_TIME,
+    );
+    e.register(GET_SYSTEM_TIME_AS_FILE_TIME, system_time_as_file_time);
     e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
     // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
     e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
@@ -814,7 +833,7 @@ fn spline_world(e: &mut Engine) {
         Ret::default()
     });
     e.register(0x00aa_7830, |_, _| Ret::default());
-    e.register(0x00ec_658f, |_, _| Ret::default());
+    e.register(ONEXIT, |_, a| ret(a[0]));
     e.register(0x00ec_8965, |_, a| {
         ret(u32::from(matches!(a[0], 9..=13 | 32)))
     });
