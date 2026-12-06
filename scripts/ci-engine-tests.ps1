@@ -42,34 +42,34 @@ if (-not $Plan -or $Shards -lt 1) {
     throw "-Plan -Shards <engine tests jobs, 1 or more>, or -Suites '<names>'"
 }
 
-# Seconds each suite took in its shard on CI (run 47584605290 of 5omeOtherGuy/nv-rs, 2026-12-06: windows-latest,
-# the Diff harness reusing the hashes of unchanged pages). A suite not listed (a new one) counts as $Unknown
-# seconds.
+# Seconds each suite took in its shard on CI (run 47663586522 of slaterain/nv-rs, 2026-12-06: windows-latest,
+# main after #1412: float-tolerant Diffs on the page cache, engines cheaper to build). A suite not listed (a new
+# one) counts as $Unknown seconds.
 $Seconds = @{
-    typed_shader = 1305; typed_cell_refs = 1122; typed_animation = 832; typed_draw = 501; typed_hud_idle = 421
-    typed_culling = 396; typed_pathing = 395; typed_forms = 338; typed_game_update = 294; typed_hud = 285
-    typed_ai_low_process = 230; typed_ai_process = 218; typed_ai_move = 203; typed_dispatch = 201
-    typed_lights = 196; typed_geometry = 189; typed_interface = 189; typed_ai_process_lists = 176
-    typed_particles = 176; typed_anim_accum = 133; typed_havok = 100; typed_ai_movement = 99
-    typed_ai_actor_frame = 97; typed_ai_steps = 86; typed_ai_update = 83; typed_crt = 82; typed_facegen_coords = 81
-    menu_tiles = 72; typed_facegen_colours = 67; typed_facegen_matrix = 65; typed_ai_middle_low_process = 56
-    typed_anim_keys = 56; typed_anim_values = 55; typed_setup = 47; typed_ai_step = 42; typed_lockfree = 42
-    typed_anim_group = 41; typed_speedtree = 41; typed_process = 38; typed_scripts = 36; typed_multibound = 31
-    typed_script_run = 31; typed_facegen = 30; typed_script_lines = 30; jip_call_arity = 29; typed_save = 28
-    typed_ai_queries = 27; typed_facegen_head = 27; typed_facegen_pass = 26; typed_render = 26; typed_collision = 24
-    typed_speedtree_runs = 22; typed_fade = 19; typed_speedtree_spline = 19; typed_navmesh_edges = 18
-    typed_script_params = 18; typed_speedtree_rt1 = 17; typed_after_draw = 16; typed_speedtree_rt2 = 14
-    node_pool_publication = 10; save_maps = 9; typed_leaves = 9; typed_archives = 3; par_render = 2; par_manager = 1
-    par_tasks = 1; recursive_lock_publication = 1; scrap_heap_publication = 1; typed_facegen_sizes = 1
+    typed_pathing = 792; typed_interface = 316; typed_shader = 230; typed_animation = 226; typed_cell_refs = 225
+    typed_forms = 193; typed_ai_low_process = 118; typed_ai_process = 117; typed_anim_accum = 101
+    typed_game_update = 98; typed_lights = 96; typed_dispatch = 82; typed_culling = 63; typed_ai_process_lists = 55
+    typed_ai_move = 49; typed_geometry = 47; typed_draw = 39; typed_crt = 37; typed_ai_steps = 35; typed_havok = 32
+    typed_setup = 31; typed_particles = 30; typed_facegen_colours = 29; typed_ai_movement = 27
+    typed_ai_actor_frame = 26; typed_magic = 26; menu_tiles = 25; typed_ai_update = 25; typed_collision = 24
+    typed_anim_values = 23; typed_process = 22; jip_call_arity = 20; typed_ai_middle_low_process = 20
+    typed_save = 18; typed_ai_step = 16; typed_speedtree = 15; typed_anim_keys = 14; typed_hud_idle = 14
+    typed_render = 14; typed_script_lines = 14; typed_facegen_coords = 13; typed_facegen_pass = 13; typed_hud = 13
+    typed_facegen_matrix = 11; typed_lockfree = 11; typed_multibound = 11; typed_scripts = 10
+    typed_speedtree_spline = 10; node_pool_publication = 9; typed_anim_group = 9; typed_facegen = 8; typed_fade = 6
+    typed_script_params = 6; typed_script_run = 6; typed_speedtree_rt1 = 6; typed_speedtree_runs = 6
+    typed_leaves = 5; typed_after_draw = 4; typed_ai_queries = 4; typed_facegen_head = 4; save_maps = 3
+    typed_navmesh_edges = 3; typed_speedtree_00b23f10 = 3; typed_speedtree_rt2 = 3; par_render = 2
     capture_run_mode = 1; compact_culling = 1; havok_bodies = 1; jg_editor_ids_compile = 1; menu_mouse_move = 1
-    par_bones = 1; real_scda = 1; water_clip_plane = 1; xinput_pad = 1; xnvse_inline_arguments = 1
-    xnvse_line_reader = 1
+    par_bones = 1; par_manager = 1; par_tasks = 1; real_scda = 1; recursive_lock_publication = 1
+    scrap_heap_publication = 1; typed_archives = 1; typed_facegen_sizes = 1; water_clip_plane = 1; xinput_pad = 1
+    xnvse_inline_arguments = 1; xnvse_line_reader = 1
 }
 $Unknown = 300
 # Shard 0 is the workspace job's share: it builds and tests every other crate and runs the lints first, about
-# $WorkspaceOwn seconds more than an engine tests job spends before its first suite (run 47584605290: 36 minutes
-# against 5), so it starts that far behind.
-$WorkspaceOwn = 1870
+# $WorkspaceOwn seconds more than an engine tests job spends before its first suite (run 47663586522: 29 minutes
+# against 5.5), so it starts that far behind.
+$WorkspaceOwn = 1400
 
 # Cargo's own list of the workspace's test targets (tests/*.rs and any a Cargo.toml declares), by package.
 $meta = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
