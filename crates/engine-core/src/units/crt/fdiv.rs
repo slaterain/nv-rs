@@ -12,13 +12,19 @@
 //! word) and in their stack frames, which are memory here as in the exe (`Engine::with_stack`):
 //! the tests on an operand's words read the frame as the exe reads it. `FNSTCW`/`FLDCW` go
 //! through the thread's control word (`x87_control_word`, `set_x87_control_word`). The routines
-//! call each other directly with the register stack. Each is also registered in a uniform form
-//! (`EAX` or the operand words first, then `ST0`, `ST1`, ... as extended values, three words each:
-//! the significand's low and high words, then the sign and exponent in the low half; the result
-//! rounded to a double with the control word left: `ST0`, for a fragment the register it writes,
-//! and for `00ed6cfc` and `00ed6af6` the status word's condition codes in `EAX`). The extended
-//! registers reach what a double cannot hold (a denormal or unnormal divisor, a pseudo-denormal);
-//! the operand words first let a register entry take a full stack.
+//! call each other directly with the register stack. Each is also registered in a uniform form:
+//! `EAX`, then the registers it names (`ST0`, `ST1`, ... as doubles, two words each), then the
+//! stack words (a memory entry's operand), then the registers below (which the forms once left
+//! out); `00ed62f0`'s and `00ed6af6`'s are their frames' words, three to an extended value. The answer is `ST0`
+//! rounded to a double with the control word left (nothing once the stack is empty), for a
+//! fragment the register it writes, and for `00ed6cfc` and `00ed6af6` the status word's condition
+//! codes in `EAX`.
+//!
+//! A caller with an extended register stack (`exp`'s and `fmod`'s handlers) reaches `00ed6ae1`
+//! and `00ed6cfc` through [`call_divide_st0_by_st1_kept`] and [`call_fprem_adjusted`], which no
+//! uniform form serves (a double rounds a register, and only `ST0` comes back): they run the
+//! `crt` family's native versions ([`install`]) while that family goes direct, and these
+//! otherwise.
 //!
 //! The 16 fragments that only give the frame back and raise `INT 6` (the invalid-opcode
 //! exception, which the engine cannot dispatch) are panic-only: they stop the run through an
@@ -31,9 +37,11 @@
 use super::math::{ext_of_double, load_extended, Fpu};
 use super::{set_x87_control_word, x87_control_word};
 use crate::prelude::*;
+use crate::typed::FamilyId;
 use crate::x87::{
     x87_fabs, x87_fchs, x87_fcom, x87_fdiv, x87_fmul, x87_fprem, x87_fsub, X87_STATUS_C0,
 };
+use std::sync::OnceLock;
 
 /// The divisor test table (`011c2540`, 16 bytes, by bits 59 to 62 of the divisor's significand:
 /// a byte not 0 marks a divisor the routine scales first), the two scales (`011c2550`,
@@ -121,24 +129,32 @@ fn stack_top(fpu: &Fpu) -> u32 {
     (8u32.wrapping_sub(fpu.st.len() as u32) & 7) << 11
 }
 
-/// A uniform form's register words (`ST0`, `ST1`, ... as extended values, three words each: the
-/// significand's low and high words, then the sign and exponent in the low half of the third)
-/// on a register stack.
+/// A uniform form's register words (`ST0`, `ST1`, ... as doubles, two words each) on a
+/// register stack.
 fn registers(words: &[u32]) -> Fpu {
     let mut fpu = Fpu::default();
-    for value in words.chunks(3).rev() {
-        let significand = u64::from(value[0]) | u64::from(value[1]) << 32;
-        fpu.push(X87Ext::from_parts(value[2] as u16, significand));
+    for pair in words.chunks(2).rev() {
+        let bits = u64::from(pair[0]) | u64::from(pair[1]) << 32;
+        fpu.push(X87Ext::load64(f64::from_bits(bits)));
     }
     fpu
 }
 
-/// A uniform form's answer: `ST0` rounded to a double.
-fn st0_answer(fpu: &Fpu) -> Ret {
+/// A uniform form's answer: `ST(i)` rounded to a double; nothing when the stack is empty (a
+/// popping form on `ST0` alone).
+fn register_answer(fpu: &Fpu, i: usize) -> Ret {
+    if fpu.st.is_empty() {
+        return Ret::default();
+    }
     Ret {
-        st0: fpu.st(0).store64(),
+        st0: fpu.st(i).store64(),
         ..Ret::default()
     }
+}
+
+/// A uniform form's answer: `ST0` ([`register_answer`]).
+fn st0_answer(fpu: &Fpu) -> Ret {
+    register_answer(fpu, 0)
 }
 
 // ---- The division routine ----------------------------------------------------------------------
@@ -280,8 +296,9 @@ pub(super) fn fdiv_registers(e: &mut Engine, fpu: &mut Fpu, selector: u32) {
     })
 }
 
-/// The registered form of `00ed6407`: `EAX`, then the registers `ST0`, `ST1`, ... (as many as
-/// the words give); `ST0` afterwards, rounded to a double.
+/// The registered form of `00ed6407`: `EAX`, then the registers `ST0`, `ST1`, ... as doubles
+/// (as many as the words give); `ST0` afterwards, rounded to a double (nothing for a popping
+/// form on `ST0` alone).
 fn fdiv_registers_entry(e: &mut Engine, words: &[u32]) -> Ret {
     let mut fpu = registers(&words[1..]);
     fdiv_registers(e, &mut fpu, words[0]);
@@ -829,10 +846,10 @@ const FRAGMENTS: [(u32, Fragment); 64] = [
 ];
 
 /// The registered form of the fragment at the table's entry `SELECTOR`: the registers `ST0`,
-/// `ST1`, ... on a frame of the dispatcher's size (0x2c bytes) of its own; the register the
-/// fragment writes, rounded to a double: `ST(i)` for forms 4 and 6, `ST(i-1)` for forms 5 and 7
-/// (which pop), `ST0` for forms 0 and 2 and for register 0's (`ST0` after the pop for its forms 5
-/// and 7).
+/// `ST1`, ... as doubles, on a frame of the dispatcher's size (0x2c bytes) of its own; the
+/// register the fragment writes, rounded to a double: `ST(i)` for forms 4 and 6, `ST(i-1)` for
+/// forms 5 and 7 (which pop), `ST0` for forms 0 and 2 and for register 0's (`ST0` after the pop
+/// for its forms 5 and 7, nothing when that pop empties the stack).
 fn fragment_entry<const SELECTOR: usize>(e: &mut Engine, words: &[u32]) -> Ret {
     let mut fpu = registers(words);
     let fragment = FRAGMENTS[SELECTOR].1;
@@ -843,10 +860,7 @@ fn fragment_entry<const SELECTOR: usize>(e: &mut Engine, words: &[u32]) -> Ret {
         5 | 7 => i.saturating_sub(1),
         _ => 0,
     };
-    Ret {
-        st0: fpu.st(written).store64(),
-        ..Ret::default()
-    }
+    register_answer(&fpu, written)
 }
 
 // ---- The register and memory-operand entries ---------------------------------------------------
@@ -996,8 +1010,8 @@ pub(super) fn fdivr_m32i(e: &mut Engine, fpu: &mut Fpu, operand: u32) {
     memory_form(e, fpu, value, divide_st0_by_st1);
 }
 
-/// The registered forms of the register entries: `ST0`, `ST1`, ...; `ST0` afterwards (the
-/// quotient).
+/// The registered forms of the register entries: `ST0`, `ST1`, then the registers below them
+/// (which change nothing the entry answers); the quotient.
 fn register_entry(e: &mut Engine, words: &[u32], divide: fn(&mut Engine, &mut Fpu)) -> Ret {
     let mut fpu = registers(words);
     divide(e, &mut fpu);
@@ -1020,23 +1034,24 @@ fn divide_st0_by_st1_kept_entry(e: &mut Engine, words: &[u32]) -> Ret {
     register_entry(e, words, divide_st0_by_st1_kept)
 }
 
-/// The registered forms of the memory-operand entries with a one-word operand: the operand word,
-/// then `ST0`, `ST1`, ...; `ST0` afterwards (the quotient).
+/// The registered forms of the memory-operand entries with a one-word operand: `ST0`, then the
+/// operand word, then the registers below `ST0` (`ST1`, `ST2`, ..., none or up to a full stack);
+/// the quotient.
 fn word_operand_entry(e: &mut Engine, words: &[u32], entry: fn(&mut Engine, &mut Fpu, u32)) -> Ret {
-    let mut fpu = registers(&words[1..]);
-    entry(e, &mut fpu, words[0]);
+    let mut fpu = registers(&[&words[..2], &words[3..]].concat());
+    entry(e, &mut fpu, words[2]);
     st0_answer(&fpu)
 }
 
-/// The registered forms of the double entries: the double (low word first), then `ST0`, `ST1`,
-/// ...; `ST0` afterwards.
+/// The registered forms of the double entries: `ST0`, then the double (low word first), then the
+/// registers below `ST0`.
 fn double_operand_entry(
     e: &mut Engine,
     words: &[u32],
     entry: fn(&mut Engine, &mut Fpu, u64),
 ) -> Ret {
-    let mut fpu = registers(&words[2..]);
-    entry(e, &mut fpu, u64::from(words[0]) | u64::from(words[1]) << 32);
+    let mut fpu = registers(&[&words[..2], &words[4..]].concat());
+    entry(e, &mut fpu, u64::from(words[2]) | u64::from(words[3]) << 32);
     st0_answer(&fpu)
 }
 
@@ -1268,8 +1283,9 @@ fn fprem_body(e: &mut Engine, fpu: &mut Fpu, f: u32, edx: u32) -> u16 {
     status
 }
 
-/// The registered form of `00ed6cfc`: `ST0`, `ST1`, ...; the remainder, and the condition codes
-/// in `EAX` (the status word the caller's `FSTSW AX` reads; the routine's own `EAX` is not kept).
+/// The registered form of `00ed6cfc`: `ST0`, `ST1`, then the registers below them; the remainder,
+/// and the condition codes in `EAX` (the status word the caller's `FSTSW AX` reads; the routine's
+/// own `EAX` is not kept).
 fn fprem_adjusted_entry(e: &mut Engine, words: &[u32]) -> Ret {
     let mut fpu = registers(words);
     let status = fprem_adjusted(e, &mut fpu);
@@ -1297,6 +1313,67 @@ fn fprem_body_entry(e: &mut Engine, words: &[u32]) -> Ret {
         st0: fpu.st(0).store64(),
         ..Ret::default()
     }
+}
+
+// ---- Callers with an extended register stack ---------------------------------------------------
+
+/// The `crt` family's native `00ed6ae1` and `00ed6cfc` on a register stack (`ST0` last), for the
+/// callers [`call_divide_st0_by_st1_kept`] and [`call_fprem_adjusted`] serve.
+pub struct Native {
+    /// The family that holds them: its direct flag says whether they run
+    /// ([`Engine::typed_family_direct`]).
+    pub family: FamilyId,
+    pub divide_st0_by_st1_kept: fn(&mut Engine, &mut Vec<X87Ext>),
+    /// The condition codes it leaves.
+    pub fprem_adjusted: fn(&mut Engine, &mut Vec<X87Ext>) -> u16,
+}
+
+static NATIVE: OnceLock<&'static Native> = OnceLock::new();
+
+/// The native versions for every engine of the run (the first call wins): the `crt` family's
+/// crate installs them from its `units::funcs`, which [`Engine::new`] runs.
+pub fn install(native: &'static Native) {
+    let _ = NATIVE.set(native);
+}
+
+/// The native versions when they run now: installed, and their family direct on this engine (on,
+/// nothing registered over its members, no per-call diagnostic on).
+fn native(e: &Engine) -> Option<&'static Native> {
+    NATIVE
+        .get()
+        .copied()
+        .filter(|n| e.typed_family_direct(n.family))
+}
+
+/// `CALL 00ed6ae1` with the caller's register stack (`ST0` last), as `exp`'s handler makes it:
+/// `ST0 = ST0 / ST1` with both popped, every register at its full width. The native version while
+/// its family goes direct ([`native`]), else [`divide_st0_by_st1_kept`]; a plain call either way,
+/// as the translation always made it.
+pub fn call_divide_st0_by_st1_kept(e: &mut Engine, st: &mut Vec<X87Ext>) {
+    if let Some(n) = native(e) {
+        (n.divide_st0_by_st1_kept)(e, st);
+        return;
+    }
+    let mut fpu = Fpu {
+        st: std::mem::take(st),
+    };
+    divide_st0_by_st1_kept(e, &mut fpu);
+    *st = fpu.st;
+}
+
+/// `CALL 00ed6cfc` with the caller's register stack (`ST0` last), as `fmod`'s handler makes it:
+/// the partial remainder, and the condition codes it leaves; native or translated as
+/// [`call_divide_st0_by_st1_kept`] chooses.
+pub fn call_fprem_adjusted(e: &mut Engine, st: &mut Vec<X87Ext>) -> u16 {
+    if let Some(n) = native(e) {
+        return (n.fprem_adjusted)(e, st);
+    }
+    let mut fpu = Fpu {
+        st: std::mem::take(st),
+    };
+    let status = fprem_adjusted(e, &mut fpu);
+    *st = fpu.st;
+    status
 }
 
 /// This unit's translated functions, by exe address.
@@ -1409,11 +1486,6 @@ mod tests {
             u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
             u32::from(u16::from_le_bytes([b[8], b[9]])),
         ]
-    }
-
-    /// The words of a uniform form's registers, `ST0` first.
-    fn register_words(values: &[X87Ext]) -> Vec<u32> {
-        values.iter().flat_map(|x| words(*x)).collect()
     }
 
     /// The routine called by address with `dividend / divisor` in its frame.
@@ -1571,14 +1643,21 @@ mod tests {
             assert_eq!(read(&fpu), want, "register 0, form {form}");
         }
         // The registered form: EAX, then ST0, ST1, ...; the selector's upper bits ignored.
-        let mut w = vec![0xc0u32 + 8 * 2];
-        w.extend(register_words(&[ext(6.0), ext(1.0), ext(4.0)]));
-        assert_eq!(e.call(0x00ed_6407, &w).f64(), 1.5);
-        // A fragment's: the registers; the register it writes (ST2 for FDIV ST2, ST0).
-        let w = register_words(&[ext(6.0), ext(1.0), ext(4.0)]);
+        let got = e
+            .call(0x00ed_6407, &args![0xc0u32 + 8 * 2, 6.0f64, 1.0f64, 4.0f64])
+            .f64();
+        assert_eq!(got, 1.5);
+        // A fragment's: the registers; the register it writes (ST2 for FDIV ST2, ST0; ST1 after
+        // the pop for FDIVP ST2, ST0).
+        let w = args![6.0f64, 1.0f64, 4.0f64];
         assert_eq!(e.call(0x00ed_6512, &w).f64(), 4.0 / 6.0);
-        // FDIVP ST2, ST0: ST2 / ST0 in ST1 after the pop.
         assert_eq!(e.call(0x00ed_6532, &w).f64(), 4.0 / 6.0);
+        // FDIVP ST0, ST0 and FDIVRP ST0, ST0 on ST0 alone leave nothing to answer.
+        for (addr, selector) in [(0x00ed_6430u32, 5u32), (0x00ed_643c, 7)] {
+            assert_eq!(e.call(addr, &args![3.0f64]), Ret::default(), "{addr:08x}");
+            let got = e.call(0x00ed_6407, &args![selector, 3.0f64]);
+            assert_eq!(got, Ret::default(), "{selector}");
+        }
     }
 
     #[test]
@@ -1596,51 +1675,54 @@ mod tests {
         let q = |a: f64, b: f64| x87_fdiv(ext(a), ext(b)).store64().to_bits();
         // ST0 first: 00ed68a6 and 00ed6acc give ST1 / ST0, 00ed68b9 and 00ed6ae1 ST0 / ST1.
         for addr in [0x00ed_68a6u32, 0x00ed_6acc] {
-            let w = register_words(&[ext(4.0), ext(10.0)]);
-            let got = e.call(addr, &w).f64().to_bits();
+            let got = e.call(addr, &args![4.0f64, 10.0f64]).f64().to_bits();
             assert_eq!(got, q(10.0, 4.0), "{addr:08x}");
         }
         for addr in [0x00ed_68b9u32, 0x00ed_6ae1] {
-            let w = register_words(&[ext(1.0), ext(3.0)]);
-            let got = e.call(addr, &w).f64().to_bits();
+            let got = e.call(addr, &args![1.0f64, 3.0f64]).f64().to_bits();
             assert_eq!(got, q(1.0, 3.0), "{addr:08x}");
         }
-        // The operand words first, then the registers.
         let st0 = 7.0f64;
-        let with_st0 = |operand: &[u32]| {
-            let mut w = operand.to_vec();
-            w.extend(register_words(&[ext(st0)]));
-            w
-        };
         for (addr, operand, m) in [
-            (0x00ed_68ccu32, args![0.5f32], 0.5f64),
-            (0x00ed_6918, args![-3.0f64], -3.0),
-            (0x00ed_6964, args![0xabcd_fffdu32], -3.0),
-            (0x00ed_6998, args![-40i32], -40.0),
+            (0x00ed_68ccu32, args![st0, 0.5f32], 0.5f64),
+            (0x00ed_6918, args![st0, -3.0f64], -3.0),
+            (0x00ed_6964, args![st0, 0xabcd_fffdu32], -3.0),
+            (0x00ed_6998, args![st0, -40i32], -40.0),
         ] {
-            let got = e.call(addr, &with_st0(&operand)).f64().to_bits();
+            let got = e.call(addr, &operand).f64().to_bits();
             assert_eq!(got, q(st0, m), "{addr:08x}");
         }
         for (addr, operand, m) in [
-            (0x00ed_69ccu32, args![0.5f32], 0.5f64),
-            (0x00ed_6a18, args![-3.0f64], -3.0),
-            (0x00ed_6a64, args![0x0000_0009u32], 9.0),
-            (0x00ed_6a98, args![100_000i32], 100_000.0),
+            (0x00ed_69ccu32, args![st0, 0.5f32], 0.5f64),
+            (0x00ed_6a18, args![st0, -3.0f64], -3.0),
+            (0x00ed_6a64, args![st0, 0x0000_0009u32], 9.0),
+            (0x00ed_6a98, args![st0, 100_000i32], 100_000.0),
         ] {
-            let got = e.call(addr, &with_st0(&operand)).f64().to_bits();
+            let got = e.call(addr, &operand).f64().to_bits();
             assert_eq!(got, q(m, st0), "{addr:08x}");
         }
         // An operand with an exponent of all ones divides at once: a signalling NaN comes back
         // quiet with its payload, infinity gives zero.
         let snan = 0x7f80_0001u32;
-        let got = e.call(0x00ed_68cc, &with_st0(&args![snan])).f64().to_bits();
+        let got = e.call(0x00ed_68cc, &args![st0, snan]).f64().to_bits();
         assert_eq!(
             got,
             x87_fdiv(ext(st0), float_operand(snan)).store64().to_bits()
         );
         assert_eq!(got, 0x7ff8_0000_2000_0000);
-        let got = e.call(0x00ed_6a18, &with_st0(&args![f64::INFINITY])).f64();
+        let got = e.call(0x00ed_6a18, &args![st0, f64::INFINITY]).f64();
         assert_eq!(got, f64::INFINITY);
+        // The words after the operand are the registers below ST0: seven of them fill the stack,
+        // and the quotient is the same.
+        let below = [2.0f64; 7]
+            .map(f64::to_bits)
+            .map(|b| [b as u32, (b >> 32) as u32]);
+        let mut w = args![st0, -40i32];
+        w.extend(below.iter().flatten());
+        assert_eq!(e.call(0x00ed_6998, &w).f64().to_bits(), q(st0, -40.0));
+        let mut w = args![st0, -3.0f64];
+        w.extend(below.iter().flatten());
+        assert_eq!(e.call(0x00ed_6a18, &w).f64().to_bits(), q(-3.0, st0));
     }
 
     #[test]
@@ -1669,20 +1751,37 @@ mod tests {
             (1.0, 0.0),
         ] {
             let (r, status) = x87_fprem(ext(a), ext(b));
-            let got = e.call(0x00ed_6cfc, &register_words(&[ext(a), ext(b)]));
+            let got = e.call(0x00ed_6cfc, &args![a, b]);
             assert_eq!(got.st0.to_bits(), r.store64().to_bits(), "{a:e} rem {b:e}");
             assert_eq!(got.eax as u16, status & CONDITION_CODES, "{a:e} rem {b:e}");
         }
         // Incomplete for a large exponent difference (C2).
-        let got = e.call(0x00ed_6cfc, &register_words(&[ext(1e300), ext(3.0)]));
+        let got = e.call(0x00ed_6cfc, &args![1e300f64, 3.0f64]);
         assert_ne!(got.eax as u16 & X87_STATUS_C2, 0);
         // The body's registered form: EDX, the divisor, the kept divisor, the dividend.
         let mut w = vec![0u32];
-        w.extend(register_words(&[ext(4.0), ext(4.0), ext(-17.25)]));
+        for x in [4.0, 4.0, -17.25] {
+            w.extend(words(ext(x)));
+        }
         let (r, status) = x87_fprem(ext(-17.25), ext(4.0));
         let got = e.call(0x00ed_6af6, &w);
         assert_eq!(got.st0.to_bits(), r.store64().to_bits());
         assert_eq!(got.eax as u16, status & CONDITION_CODES);
+    }
+
+    #[test]
+    fn a_caller_with_a_register_stack_keeps_every_register() {
+        // No native version is installed here: the translation runs, on the caller's registers.
+        let mut e = engine();
+        let third = X87Ext::from_parts(0x3ffd, 0xaaaa_aaaa_aaaa_aaab);
+        let mut st = vec![ext(5.0), third, ext(1.0)];
+        call_divide_st0_by_st1_kept(&mut e, &mut st);
+        assert_eq!(st, vec![ext(5.0), x87_fdiv(ext(1.0), third)]);
+        let mut st = vec![ext(5.0), ext(4.0), ext(-17.25)];
+        let status = call_fprem_adjusted(&mut e, &mut st);
+        let (r, want) = x87_fprem(ext(-17.25), ext(4.0));
+        assert_eq!(st, vec![ext(5.0), ext(4.0), r]);
+        assert_eq!(status, want & CONDITION_CODES);
     }
 
     #[test]

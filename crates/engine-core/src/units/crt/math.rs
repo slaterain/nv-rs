@@ -4941,7 +4941,7 @@ fn exp_finite(e: &mut Engine, d: &mut Dispatch) {
     if d.status_ah & 0x01 != 0 {
         d.fpu.push(X87Ext::load64(1.0));
         if e.global::<u32>(FDIV_FLAWED) == 1 {
-            super::fdiv::divide_st0_by_st1_kept(e, &mut d.fpu);
+            super::fdiv::call_divide_st0_by_st1_kept(e, &mut d.fpu.st);
         } else {
             // FDIVRP: ST1 = ST0 / ST1, popped.
             let one = d.fpu.pop();
@@ -5783,7 +5783,7 @@ fn fmod_finite(e: &mut Engine, d: &mut Dispatch) {
     d.fpu.fxch(1);
     loop {
         let status = if e.global::<u32>(FDIV_FLAWED) == 1 {
-            super::fdiv::fprem_adjusted(e, &mut d.fpu)
+            super::fdiv::call_fprem_adjusted(e, &mut d.fpu.st)
         } else {
             let (r, status) = x87_fprem(d.fpu.st(0), d.fpu.st(1));
             d.fpu.set(0, r);

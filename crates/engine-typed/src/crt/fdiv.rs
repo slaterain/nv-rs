@@ -13,21 +13,22 @@
 //! with one register replaced by the quotient and, for the popping forms, `ST0` gone: that is what
 //! the fragments do here.
 //!
-//! **Forms.** Each is registered in the uniform form of its translation: `EAX`, the operand words or
-//! the frame's words first, then the registers `ST0`, `ST1`, ... as extended values (three words
-//! each, [`Extended`]); the answer a register rounded to a double (`ST0`, for a fragment the
-//! register it writes, [`Written`]), with the condition codes in `EAX` for the partial remainder
-//! ([`Remainder`]).
+//! **Forms.** Each is registered in the uniform form of its translation: `EAX`, then the registers
+//! `ST0`, `ST1`, ... as doubles ([`Registers`]; a memory entry's operand words after `ST0`, then the
+//! registers below it); the routine and the partial remainder's body take their frames' words, three
+//! to an extended value ([`Extended`]). The answer is a register rounded to a double (`ST0`, for a
+//! fragment the register it writes, [`Written`]; nothing once a pop empties the stack), with the
+//! condition codes in `EAX` for the partial remainder ([`Remainder`]).
 //!
 //! **Floats.** Both kinds of thread run these ([`super::CRT`]'s `Threads::Both`): every operation
 //! goes through [`engine_core::x87`]'s exact helpers on the extended values, under the thread's
 //! control word as the exe's `FNSTCW`/`FLDCW` leave it.
 //!
 //! **Callers.** `exp`'s and `fmod`'s math handlers (the translation's `units/crt/math.rs`) call
-//! `00ed6ae1` and `00ed6cfc` as Rust functions with their extended register stack, which no uniform
-//! form carries (a double would round it, and a result comes back as a double): they stay plain
-//! calls of the translation, so these run in place of their translations when something calls their
-//! addresses.
+//! `00ed6ae1` and `00ed6cfc` with their extended register stack, which no uniform form carries (a
+//! double would round it, and only `ST0` comes back): they reach these through
+//! `engine_core::units::crt::fdiv::call_divide_st0_by_st1_kept` and `call_fprem_adjusted`, which run
+//! [`NATIVE`] while the family goes direct, as Rust calls on the whole stack.
 //!
 //! Not modelled, as in the translation: the x87 status word. The stack-top field the memory-operand
 //! entries test is the register count's ([`full_stack`]); the condition codes the partial remainder
@@ -35,6 +36,7 @@
 
 use super::{low_half, low_word, signed, words};
 use engine_core::abi::{Arg, Ret, RetVal};
+use engine_core::units::crt::fdiv::Native;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{x87_fdiv, x87_fmul, x87_fprem, X87Ext};
 use engine_core::Engine;
@@ -58,8 +60,9 @@ const CONDITION_CODES: u16 = 0x4700;
 /// The exponent field of a sign-and-exponent word.
 const EXPONENT: u16 = 0x7fff;
 
-/// The x87 register stack of a routine, `ST0` last. As a uniform form's input: the words left, three
-/// to a register ([`Extended`]), `ST0` first; as its answer, `ST0` rounded to a double.
+/// The x87 register stack of a routine, `ST0` last. As a uniform form's input: the words left, two
+/// to a register (a double), `ST0` first; as its answer, `ST0` rounded to a double, nothing when the
+/// stack is empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Registers(pub Vec<X87Ext>);
 
@@ -98,24 +101,32 @@ impl Arg for Registers {
     fn take(words: &[u32], i: &mut usize) -> Self {
         let mut st = Vec::new();
         while *i < words.len() {
-            st.push(Extended::take(words, i).0);
+            st.push(X87Ext::load64(f64::take(words, i)));
         }
         st.reverse();
         Registers(st)
     }
     fn put(self, out: &mut Vec<u32>) {
         for value in self.0.into_iter().rev() {
-            Extended(value).put(out);
+            value.store64().put(out);
         }
+    }
+}
+
+/// `ST(at)` rounded to a double as a uniform form's answer; nothing when the stack is empty.
+fn register_answer(regs: &Registers, at: usize) -> Ret {
+    if regs.0.is_empty() {
+        return Ret::default();
+    }
+    Ret {
+        st0: regs.st(at).store64(),
+        ..Ret::default()
     }
 }
 
 impl RetVal for Registers {
     fn into_ret(self) -> Ret {
-        Ret {
-            st0: self.st(0).store64(),
-            ..Ret::default()
-        }
+        register_answer(&self, 0)
     }
     fn from_ret(r: Ret) -> Self {
         Registers(vec![X87Ext::load64(r.st0)])
@@ -141,16 +152,13 @@ impl Arg for Extended {
 }
 
 /// A fragment's registers afterwards; as its answer, `ST(AT)`, the register it writes, rounded to a
-/// double.
+/// double (nothing when its pop emptied the stack).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written<const AT: usize>(pub Registers);
 
 impl<const AT: usize> RetVal for Written<AT> {
     fn into_ret(self) -> Ret {
-        Ret {
-            st0: self.0.st(AT).store64(),
-            ..Ret::default()
-        }
+        register_answer(&self.0, AT)
     }
     fn from_ret(r: Ret) -> Self {
         Written(Registers(vec![X87Ext::load64(r.st0); AT + 1]))
@@ -796,6 +804,12 @@ pub fn divide_st0_by_st1_kept(e: &mut Engine, regs: Registers) -> Registers {
     divide_popped(e, regs, false)
 }
 
+/// The stack of a memory entry's uniform form: `ST0`, a double, over the registers below it.
+fn on_top(st0: f64, mut below: Registers) -> Registers {
+    below.push(X87Ext::load64(st0));
+    below
+}
+
 /// Whether the stack-top field is 0 (`FNSTSW AX; AND EAX, 0x3800` gives 0): the engine keeps no
 /// status word, so the model's field is the register count's, counted down from an empty stack's 0,
 /// and it is 0 with eight registers.
@@ -848,7 +862,8 @@ fn double_exponent_all_ones(operand: u64) -> bool {
 /// float whose exponent is all ones (an infinity or a NaN) divides at once (`FDIV dword ptr
 /// [ESP+8]`, `ST0 = ST0 / m`); otherwise `ST0 = ST0 / m` through `00ed68a6` ([`memory_form`], the
 /// float loaded with `FLD dword`).
-pub fn fdiv_m32(e: &mut Engine, operand: u32, mut regs: Registers) -> Registers {
+pub fn fdiv_m32(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    let mut regs = on_top(st0, below);
     if operand & 0x7f80_0000 == 0x7f80_0000 {
         let quotient = x87_fdiv(regs.st(0), float_operand(operand));
         regs.set(0, quotient);
@@ -861,7 +876,8 @@ pub fn fdiv_m32(e: &mut Engine, operand: u32, mut regs: Registers) -> Registers 
 /// The `FDIV qword` entry (no Ghidra name; stdcall, the double on the stack, `RET 8`; `EAX` kept): a
 /// double whose exponent is all ones divides at once (`FDIV qword ptr [ESP+8]`); otherwise `ST0 =
 /// ST0 / m` through `00ed68a6` (the double loaded with `FLD qword`).
-pub fn fdiv_m64(e: &mut Engine, operand: u64, mut regs: Registers) -> Registers {
+pub fn fdiv_m64(e: &mut Engine, st0: f64, operand: u64, below: Registers) -> Registers {
+    let mut regs = on_top(st0, below);
     if double_exponent_all_ones(operand) {
         let quotient = x87_fdiv(regs.st(0), double_operand(operand));
         regs.set(0, quotient);
@@ -878,22 +894,33 @@ pub fn fdiv_m64(e: &mut Engine, operand: u64, mut regs: Registers) -> Registers 
 // Typed from 00ed6964
 /// The `FIDIV word` entry (no Ghidra name; stdcall, one word whose low half is the integer, `RET 4`;
 /// `EAX` kept): `ST0 = ST0 / m` through `00ed68a6` (`FILD word`).
-pub fn fdiv_m16i(e: &mut Engine, operand: u32, regs: Registers) -> Registers {
-    memory_form(e, regs, word_integer(operand), divide_st1_by_st0)
+pub fn fdiv_m16i(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    memory_form(
+        e,
+        on_top(st0, below),
+        word_integer(operand),
+        divide_st1_by_st0,
+    )
 }
 
 // Typed from 00ed6998
 /// The `FIDIV dword` entry (no Ghidra name; stdcall, `RET 4`; `EAX` kept): `ST0 = ST0 / m` through
 /// `00ed68a6` (`FILD dword`).
-pub fn fdiv_m32i(e: &mut Engine, operand: u32, regs: Registers) -> Registers {
-    memory_form(e, regs, dword_integer(operand), divide_st1_by_st0)
+pub fn fdiv_m32i(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    memory_form(
+        e,
+        on_top(st0, below),
+        dword_integer(operand),
+        divide_st1_by_st0,
+    )
 }
 
 // Typed from 00ed69cc
 /// The `FDIVR dword` entry (no Ghidra name; stdcall, `RET 4`; `EAX` kept): a float whose exponent is
 /// all ones divides at once (`FDIVR dword ptr [ESP+8]`, `ST0 = m / ST0`); otherwise `ST0 = m / ST0`
 /// through `00ed68b9`.
-pub fn fdivr_m32(e: &mut Engine, operand: u32, mut regs: Registers) -> Registers {
+pub fn fdivr_m32(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    let mut regs = on_top(st0, below);
     if operand & 0x7f80_0000 == 0x7f80_0000 {
         let quotient = x87_fdiv(float_operand(operand), regs.st(0));
         regs.set(0, quotient);
@@ -906,7 +933,8 @@ pub fn fdivr_m32(e: &mut Engine, operand: u32, mut regs: Registers) -> Registers
 /// The `FDIVR qword` entry (no Ghidra name; stdcall, `RET 8`; `EAX` kept): a double whose exponent is
 /// all ones divides at once (`FDIVR qword ptr [ESP+8]`); otherwise `ST0 = m / ST0` through
 /// `00ed68b9`.
-pub fn fdivr_m64(e: &mut Engine, operand: u64, mut regs: Registers) -> Registers {
+pub fn fdivr_m64(e: &mut Engine, st0: f64, operand: u64, below: Registers) -> Registers {
+    let mut regs = on_top(st0, below);
     if double_exponent_all_ones(operand) {
         let quotient = x87_fdiv(double_operand(operand), regs.st(0));
         regs.set(0, quotient);
@@ -923,15 +951,25 @@ pub fn fdivr_m64(e: &mut Engine, operand: u64, mut regs: Registers) -> Registers
 // Typed from 00ed6a64
 /// The `FIDIVR word` entry (no Ghidra name; stdcall, `RET 4`; `EAX` kept): `ST0 = m / ST0` through
 /// `00ed68b9` (`FILD word`).
-pub fn fdivr_m16i(e: &mut Engine, operand: u32, regs: Registers) -> Registers {
-    memory_form(e, regs, word_integer(operand), divide_st0_by_st1)
+pub fn fdivr_m16i(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    memory_form(
+        e,
+        on_top(st0, below),
+        word_integer(operand),
+        divide_st0_by_st1,
+    )
 }
 
 // Typed from 00ed6a98
 /// The `FIDIVR dword` entry (no Ghidra name; stdcall, `RET 4`; `EAX` kept): `ST0 = m / ST0` through
 /// `00ed68b9` (`FILD dword`).
-pub fn fdivr_m32i(e: &mut Engine, operand: u32, regs: Registers) -> Registers {
-    memory_form(e, regs, dword_integer(operand), divide_st0_by_st1)
+pub fn fdivr_m32i(e: &mut Engine, st0: f64, operand: u32, below: Registers) -> Registers {
+    memory_form(
+        e,
+        on_top(st0, below),
+        dword_integer(operand),
+        divide_st0_by_st1,
+    )
 }
 
 // ---- The partial remainder ---------------------------------------------------------------------
@@ -1042,4 +1080,26 @@ pub fn fprem_adjusted(e: &mut Engine, mut regs: Registers) -> Remainder {
         regs,
         status: left.status,
     }
+}
+
+// ---- The translation's callers with a register stack ------------------------------------------
+
+/// `00ed6ae1` and `00ed6cfc` for `exp`'s and `fmod`'s handlers in the translation, on their whole
+/// register stack (`engine_core::units::crt::fdiv::install`, from this crate's `units::funcs`).
+pub static NATIVE: Native = Native {
+    family: super::FAMILY,
+    divide_st0_by_st1_kept: divide_st0_by_st1_kept_on,
+    fprem_adjusted: fprem_adjusted_on,
+};
+
+/// [`divide_st0_by_st1_kept`] on a caller's stack (`ST0` last).
+fn divide_st0_by_st1_kept_on(e: &mut Engine, st: &mut Vec<X87Ext>) {
+    *st = divide_st0_by_st1_kept(e, Registers(std::mem::take(st))).0;
+}
+
+/// [`fprem_adjusted`] on a caller's stack (`ST0` last): the condition codes it leaves.
+fn fprem_adjusted_on(e: &mut Engine, st: &mut Vec<X87Ext>) -> u16 {
+    let left = fprem_adjusted(e, Registers(std::mem::take(st)));
+    *st = left.regs.0;
+    left.status
 }
