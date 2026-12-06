@@ -5821,7 +5821,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         let stream = e.mem.u32(slot);
         if stream == 0 {
             let offset = (index as u32) << 2;
-            let block = malloc(e, 0x38).addr();
+            let block = e.call(MALLOC_CRT, &args![0x38u32]).u32();
             let piob = e.mem.u32(PIOB);
             e.mem.set_u32(piob.wrapping_add(offset), block);
             let piob = e.mem.u32(PIOB);
@@ -5833,7 +5833,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
                 {
                     let piob = e.mem.u32(PIOB);
                     let stream = e.mem.u32(piob.wrapping_add(offset));
-                    free(e, Ptr::new(stream));
+                    e.call(FREE_CRT, &args![stream]);
                     let piob = e.mem.u32(PIOB);
                     e.mem.set_u32(piob.wrapping_add(offset), 0);
                 } else {
@@ -5901,7 +5901,7 @@ pub fn freebuf(e: &mut Engine, stream: Ptr) {
     let flags = e.mem.u32(stream + 0xc);
     if flags & 0x83 != 0 && flags & 8 != 0 {
         let buffer = e.mem.u32(stream + 8);
-        free(e, Ptr::new(buffer));
+        e.call(FREE_CRT, &args![buffer]);
         let flags = e.mem.u32(stream + 0xc) & 0xffff_fbf7;
         e.mem.set_u32(stream + 0xc, flags);
         e.mem.set_u32(stream, 0);
@@ -5923,7 +5923,7 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
         let base = e.mem.u32(stream + 8);
         let held = e.mem.u32(stream).wrapping_sub(base);
         if (held as i32) > 0 {
-            let handle = fileno(e, Ptr::new(stream));
+            let handle = e.call(FILENO, &args![stream]).u32();
             let written = e.call(0x00ed_c743, &args![handle, base, held]).i32();
             if written as u32 == held {
                 let flags = e.mem.u32(stream + 0xc);
@@ -5951,7 +5951,7 @@ pub fn getbuf(e: &mut Engine, stream: Ptr) {
     let stream = stream.addr();
     let flushes = e.mem.u32(CFLUSH).wrapping_add(1);
     e.mem.set_u32(CFLUSH, flushes);
-    let buffer = malloc(e, 0x1000).addr();
+    let buffer = e.call(MALLOC_CRT, &args![0x1000u32]).u32();
     e.mem.set_u32(stream + 8, buffer);
     if buffer != 0 {
         let flags = e.mem.u32(stream + 0xc) | 8;
@@ -5980,7 +5980,7 @@ pub fn getbuf(e: &mut Engine, stream: Ptr) {
 /// is written alone. A short write sets `_IOERR` and answers -1; else the character (as a byte).
 pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     let stream = stream.addr();
-    let handle = fileno(e, Ptr::new(stream));
+    let handle = e.call(FILENO, &args![stream]).u32();
     let flags = e.mem.u32(stream + 0xc);
     let fail = |e: &mut Engine| -> i32 {
         let flags = e.mem.u32(stream + 0xc) | 0x20;
@@ -6013,7 +6013,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         let iob = iob_func(e).addr();
         let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
         if !standard || e.call(0x00ee_2145, &args![handle]).u32() == 0 {
-            getbuf(e, Ptr::new(stream));
+            e.call(0x00ed_ecf7, &args![stream]);
         }
     }
     let expected: i32;

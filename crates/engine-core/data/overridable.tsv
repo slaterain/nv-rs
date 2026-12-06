@@ -219,9 +219,9 @@
 00ec9907	1	ModLimitFix,nv-rs direct file access
 00eccf5d	0	HeapReplacer
 00ecd1c7	0	HeapReplacer
-00ecd291	19	HeapReplacer
+00ecd291	17	HeapReplacer
 00ecd31f	0	HeapReplacer
-00ed0cdf	3	HeapReplacer
+00ed0cdf	1	HeapReplacer
 00ed0d24	0	HeapReplacer
 00ed0d70	0	HeapReplacer
 00ed0dbe	0	HeapReplacer

@@ -28,6 +28,7 @@ pub mod locale;
 pub mod lowio;
 pub mod math;
 pub mod mem;
+pub mod stream;
 pub mod string;
 pub mod threads;
 
@@ -416,5 +417,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee_3908,
             lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
         ),
+        // core-002 stream: the FILE stream buffers and stream opening.
+        entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
+        entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
+        entry!(0x00ed_7de4, stream::ftbuf(u32, engine_core::Ptr)),
+        entry!(0x00ed_806c, stream::fileno(engine_core::Ptr) -> u32),
+        entry!(0x00ed_8207, stream::freebuf(engine_core::Ptr)),
+        entry!(
+            0x00ed_8238,
+            stream::openfile(engine_core::Ptr, engine_core::Ptr, u32, engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00ed_8501, stream::getstream() -> engine_core::Ptr),
+        entry!(0x00ed_ecf7, stream::getbuf(engine_core::Ptr)),
     ]
 }
