@@ -2,7 +2,8 @@
 //! `_freebuf`, `_fileno`, `_openfile` and `_getstream`. A stream is LIBCMT's 0x38-byte `FILE`:
 //! `_ptr` +0, `_cnt` +4, `_base` +8, `_flag` +0xc, `_file` +0x10, `_charbuf` +0x14, `_bufsiz` +0x18,
 //! `_tmpfname` +0x1c, and from `_getstream`'s streams on, a critical section at +0x20. Every call the
-//! exe makes is made, by address unless the callee is in this family.
+//! exe makes is made, by address unless the callee is in this family, except `_getstream`'s SEH
+//! frame and the `__finally` call around `_unlock(1)` (see there).
 
 use super::{low_byte, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
