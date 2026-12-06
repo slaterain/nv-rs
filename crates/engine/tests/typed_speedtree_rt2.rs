@@ -221,7 +221,6 @@ fn world_naming_crt(e: &mut Engine) {
             e.mem.set_cstr(a[0], b"error");
             answer(5)
         }),
-        (0x00b2_ceb0, |_, _| Ret::default()),
         (0x00ec_78e0, |e, a| {
             words(e, a[0], &[0, 0, 0]);
             answer(a[0])
@@ -386,6 +385,9 @@ fn lod_chunk() {
                 9009,
                 0x3f00_0100,
                 9005,
+                9007,
+                2,
+                9006,
                 9001,
             ],
             1 => &[9006],

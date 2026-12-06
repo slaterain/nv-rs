@@ -37,6 +37,9 @@
 //! - [`geometry`]: branch, frond, leaf and billboard geometry queries, LOD transitions and
 //!   projected-shadow coordinates.
 //! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
+//! - [`treeengine`]: tree parsing, geometry and LOD construction, and transient data.
+//! - [`leaf_reduction`]: leaf pairing and merging, and the pair and bit vectors they use.
+//! - [`checked_vectors`]: checked iterators and storage operations for pairs and bits.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -45,17 +48,20 @@ use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
 pub mod branch;
+pub mod checked_vectors;
 pub mod frond_leaf_geometry;
 pub mod frondengine;
 pub mod geometry;
 pub mod idv_random;
 pub mod indexedgeometry;
+pub mod leaf_reduction;
 pub mod random;
 pub mod run_00b0eca0;
 pub mod run_00b32410;
 pub mod speedtreert;
 pub mod spline;
 pub mod tree_file;
+pub mod treeengine;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -543,5 +549,63 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b2_a180, frond_leaf_geometry::dot(Ptr, Ptr) -> f32),
         entry!(0x00b2_7910, frond_leaf_geometry::expand_extents(Ptr<frond_leaf_geometry::CLeafGeometry>, Ptr)),
         entry!(0x00b2_9380, frond_leaf_geometry::build_lods(Ptr<frond_leaf_geometry::CLeafGeometry>, u16, u32)),
+        entry!(0x00b2_ae60, treeengine::delete_tree_engine(Ptr, u32) -> Ptr),
+        entry!(0x00b2_ae90, treeengine::destroy_tree_engine(Ptr)),
+        entry!(0x00b2_af80, treeengine::compute_tree(Ptr, f32)),
+        entry!(0x00b2_b490, treeengine::delete_leaf_lod_vectors(Ptr, u32) -> Ptr),
+        entry!(0x00b2_b550, treeengine::parse_tree(Ptr, Ptr) -> bool),
+        entry!(0x00b2_b8d0, treeengine::copy_string(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_b910, treeengine::assign_string(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_b940, treeengine::free_transient_data(Ptr)),
+        entry!(0x00b2_bc70, treeengine::set_wind_strength(Ptr, f32)),
+        entry!(0x00b2_bcf0, treeengine::get_size(Ptr, Ptr, Ptr)),
+        entry!(0x00b2_bd20, treeengine::set_size(Ptr, f32, f32)),
+        entry!(0x00b2_bdc0, treeengine::set_lod_distances(Ptr, f32, f32)),
+        entry!(0x00b2_bde0, treeengine::parse_tree_info(Ptr, Ptr)),
+        entry!(0x00b2_c0c0, treeengine::set_seed(Ptr, u32)),
+        entry!(0x00b2_c130, treeengine::reduce_branches(Ptr)),
+        entry!(0x00b2_c790, treeengine::parse_branch_infos(Ptr, Ptr)),
+        entry!(0x00b2_c890, treeengine::reduce_leaves(Ptr, f32)),
+        entry!(0x00b2_cb50, treeengine::destroy_pair_vector(Ptr)),
+        entry!(0x00b2_cbc0, treeengine::parse_leaf_clusters(Ptr, Ptr)),
+        entry!(0x00b2_ceb0, treeengine::parse_lod_info(Ptr, Ptr)),
+        entry!(0x00b2_d090, treeengine::parse_texture_controls(Ptr, Ptr)),
+        entry!(0x00b2_d2e0, treeengine::parse_flare_info(Ptr, Ptr)),
+        entry!(0x00b2_db10, treeengine::assign_leaf_textures(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_def0, treeengine::erase_word(Ptr, Ptr, u32, u32) -> Ptr),
+        entry!(0x00b2_e1b0, treeengine::tidy_pair_vector(Ptr)),
+        entry!(0x00b4_0a60, leaf_reduction::construct_tree_info(Ptr) -> Ptr),
+        entry!(0x00b4_0ad0, leaf_reduction::construct_leaf_reducer(Ptr, Ptr, f32, f32, f32) -> Ptr),
+        entry!(0x00b4_0b30, leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr),
+        entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_1110, leaf_reduction::find_leaf_pairs(Ptr, leaf_reduction::LeafVectorWords)),
+        entry!(0x00b4_16d0, leaf_reduction::construct_pair_vector(Ptr) -> Ptr),
+        entry!(0x00b4_17b0, leaf_reduction::push_leaf_pair(Ptr, Ptr)),
+        entry!(0x00b4_18b0, leaf_reduction::construct_bit_vector(Ptr, u32, u8) -> Ptr),
+        entry!(0x00b4_19c0, leaf_reduction::destroy_bit_vector(Ptr)),
+        entry!(0x00b4_1a50, leaf_reduction::bit_begin(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_1ae0, leaf_reduction::assign_bit(Ptr, u8) -> Ptr),
+        entry!(0x00b4_1b50, leaf_reduction::insert_leaf_pair(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b4_1c80, leaf_reduction::allocate_pair_storage(Ptr, u32) -> bool),
+        entry!(0x00b4_1d40, leaf_reduction::increment_pair_iterator(Ptr) -> Ptr),
+        entry!(0x00b4_1db0, leaf_reduction::set_bit_count(Ptr, u32) -> u32),
+        entry!(0x00b4_2030, leaf_reduction::construct_bit_words(Ptr, u32, u32) -> Ptr),
+        entry!(0x00b4_20a0, leaf_reduction::word_distance(Ptr, Ptr) -> i32),
+        entry!(0x00b4_20f0, leaf_reduction::bit_word(Ptr) -> u32),
+        entry!(0x00b4_2180, leaf_reduction::insert_leaf_pairs(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b4_2a60, checked_vectors::advance_bit_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b4_2be0, checked_vectors::copy_bit_iterator(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_2c60, checked_vectors::first_bit_word(Ptr) -> u32),
+        entry!(0x00b4_2ce0, checked_vectors::advance_pair_iterator(Ptr, u32) -> Ptr),
+        entry!(0x00b4_2da0, checked_vectors::move_pairs_backward(u32, u32, u32) -> u32),
+        entry!(0x00b4_2df0, checked_vectors::allocate_pairs(u32, u32) -> u32),
+        entry!(0x00b4_2e50, checked_vectors::move_words(u32, u32, u32) -> u32),
+        entry!(0x00b4_2ed0, checked_vectors::fill_bits(u32, u32, u32, u32, u32, u32, Ptr)),
+        entry!(0x00b4_2f40, checked_vectors::fill_pairs(u32, u32, Ptr, u32, u32, u32)),
+        entry!(0x00b4_3010, checked_vectors::copy_pair_tail(u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3090, checked_vectors::copy_pairs_backward(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3120, checked_vectors::increment_bit_iterator(Ptr)),
+        entry!(0x00b4_31e0, checked_vectors::copy_pair_range(u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3230, checked_vectors::copy_pairs(u32, u32, u32, u32, u32, u32) -> u32),
     ]
 }

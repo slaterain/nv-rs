@@ -1,7 +1,10 @@
 //! SpeedTreeRT's instance, loading, camera, wind, lighting and geometry functions under both x87
-//! control words. Stand-ins represent the tree's file and the engines that consume its data.
+//! control words. Fixtures build the tree’s guest state and supply its file bytes.
 
 use engine as _;
+
+#[path = "speedtree/parse_error.rs"]
+mod parse_error;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -13,6 +16,7 @@ const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
 const CXX_THROW: u32 = 0x00ec_7894;
 const THROW_INFO: u32 = 0x0116_f904;
+const TREE_THROW_INFO: u32 = 0x0117_0384;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const TREE_LIST: u32 = 0x011f_8bdc;
 const MATRIX_COUNT: u32 = 0x011f_8d84;
@@ -24,8 +28,8 @@ const VSPRINTF: u32 = 0x00ec_6cc4;
 const COPY_CHARS: u32 = 0x0044_ccd0;
 const FILE_FINDER: u32 = 0x00af_df20;
 const PARSE_HEADER: u32 = 0x00b2_b550;
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
+// Native Forms folds these string proxy and storage calls into its string operations.
+const STRING_IN_PLACE: &[u32] = &[0x0044_a7b0, 0x0044_a7d0, 0x0065_de30, 0x0068_15c0];
 const WIND_TIME: u32 = 0x011f_8d80;
 const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
 const LEAF_FREQUENCY_SCALE: u32 = 0x010a_5784;
@@ -323,12 +327,92 @@ fn make_instance() {
     .assert_same();
 }
 
+fn word_buffer(e: &mut Engine, address: u32, values: &[u32], spare: u32) {
+    let length = 4 * u32::try_from(values.len()).unwrap();
+    let data = block(e, (length + spare).max(4), values);
+    vector(e, address, data, length);
+    e.mem.set_u32(address + 0x14, data + length + spare);
+}
+
+fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
+    for page in [
+        0x0101_7000,
+        0x0101_b000,
+        0x0102_2000,
+        0x0102_e000,
+        0x0106_b000,
+        0x0107_d000,
+        0x011f_9000,
+    ] {
+        e.map(page, 0x1000);
+    }
+    for (address, value) in [
+        (0x0101_6410, 100.0),
+        (0x0101_6970, f32::MAX),
+        (0x0101_b268, 50.0),
+        (0x0107_d9a0, 1100.0),
+        (0x0107_dd24, 2147483648.0),
+        (0x010a_54a0, -180.0),
+        (0x0106_b158, 180.0),
+        (0x010a_57dc, 1.0 / 499.0),
+    ] {
+        e.mem.set_f32(address, value);
+    }
+    for (address, value) in [
+        (0x0102_29b8, 1.0 / 2147483648.0),
+        (0x0102_e430, 128.0),
+        (0x010a_57e0, 499.0),
+        (0x010a_5990, 2147483648.0),
+        (0x011f_9120, 1.0),
+    ] {
+        e.mem.set_f64(address, value);
+    }
+    e.mem.set_u8(0x011f_8eb8, 1);
+    e.mem.set_u32(0x011f_8e14, 1);
+    e.mem.set_u32(0x0127_0a6c, 1);
+    for index in 0..128 {
+        e.mem.set_f32(0x011f_8f20 + 4 * index, 0.378_192);
+    }
+    let thread_data = block(e, 0x40, &[]);
+    stub(e, 0x00ed_11de, thread_data);
+    stub(e, 0x00ec_adda, 1000);
+    e.register_double(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    stub(e, 0x0040_1030, 0);
+    e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+    e.register_double(0x00ec_7ce3, |e, a| {
+        let bytes = e.mem.bytes(a[2], a[3]);
+        e.mem.write(a[0], &bytes);
+        Ret::default()
+    });
+    word_buffer(e, 0x011f_8c50, &[], 8);
+    word_buffer(e, 0x011f_8c68, &[], 16);
+    word_buffer(e, 0x011f_8c18, &[], 16);
+    // The branch record produces one vertex and the spline provides all 500 sample rows.
+    let spline = block(e, 0x84, &[ONE, ONE]);
+    let samples = e.mem.alloc(500 * 0x18);
+    vector(e, spline + 0x54, samples, 500 * 0x18);
+    let info = block(e, 0x78, &[]);
+    words(e, info + 0x50, &[spline; 9]);
+    let engine = e.get(tree, Tree::m_pEngine).addr();
+    word_buffer(e, engine + 0x60, &[info], 0);
+    word_buffer(e, engine + 0x7c, &[], 8);
+    let geometry = e.get(tree, Tree::m_pBranchGeometry).addr();
+    let wind = e.get(tree, Tree::m_pWindEngine).addr();
+    e.call(0x00b2_e810, &args![geometry, wind, 0u32]);
+    e.mem.set_u32(engine + 0x5c, geometry);
+    e.mem.set_u32(engine + 0x78, 1);
+    words(e, engine + 0x48, &[44, 0x3f80_0001, HALF, 222]);
+    e.mem.set_u8(engine + 0xf0, 1);
+    e.mem.set_f32(engine + 0xf4, 0.125);
+    e.mem.set_f32(engine + 0xf8, 1.0);
+    e.mem.set_f32(engine + 0x100, 0.75);
+    e.mem.set_f32(engine + 0x104, 0.125);
+}
+
 fn compute_world(e: &mut Engine, extents: [u32; 6]) {
     stubs(
         e,
         &[
-            0x00b2_c0c0,
-            0x00b2_af80,
             0x00b3_cf40,
             0x00b3_1070,
             0x00b2_ed70,
@@ -376,6 +460,7 @@ fn compute() {
                     _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
                 },
             );
+            tree_engine_compute_state(e, tree);
             let frond = e.get(tree, Tree::m_pFrondEngine).addr();
             vector(e, frond + 8, 0, 0);
             let lod = e.mem.alloc(0x18);
@@ -472,7 +557,7 @@ fn compute() {
             }
             if mode >= 5 {
                 throw_world(e, c.word(1) != 0);
-                throwing(e, if mode == 5 { 0x00b2_c0c0 } else { 0x00b3_ea10 });
+                throwing(e, if mode == 5 { ALLOCATE } else { 0x00b3_ea10 });
             }
             vec![matrix, 0x731a, c.word(1)]
         },
@@ -601,7 +686,6 @@ fn delete_transient_data() {
         speedtreert::delete_transient_data(Ptr<Tree>)
     ))
     .object_case(&[Input::Flag], |e, tree, c| {
-        stub(e, 0x00b2_b940, 0);
         let engine = e.get(tree, Tree::m_pEngine).addr();
         e.mem.set_u8(engine + 0x21, c.word(0).to_le_bytes()[0]);
         e.mem.set_cstr(0x010a_49f4, b"transient");
@@ -614,7 +698,7 @@ fn delete_transient_data() {
 fn file_access(e: &mut Engine, declared_length: Option<u32>) {
     stub(e, 0x0065_7b50, 0);
     e.register_double(0x00b0_e200, move |e, a| {
-        let length = a[1].min(0x100);
+        let length = a[1].min(0x200);
         let data = e.mem.alloc(length.max(1));
         vector(e, a[0], data, declared_length.unwrap_or(length));
         Ret::default()
@@ -636,6 +720,8 @@ fn throw_world(e: &mut Engine, typed: bool) {
     };
     e.map(THROW_INFO, 0x10);
     write_throw_info(e, THROW_INFO, 0x00ec_79a1, &[chain]);
+    e.map(TREE_THROW_INFO, 0x10);
+    write_throw_info(e, TREE_THROW_INFO, 0x00ec_79a1, &[chain]);
     e.register_double(CXX_THROW, |e, a| throw(e, a[0], a[1]));
     let what = e.mem.alloc(16);
     e.mem.set_cstr(what, b"bad file");
@@ -643,6 +729,7 @@ fn throw_world(e: &mut Engine, typed: bool) {
     stub(e, 0x00ec_79a1, 0);
     stub(e, 0x00ec_db42, what);
     let vtable = block(e, 8, &[0, 0x0f20_0010]);
+    e.mem.set_u32(0x010a_51e4, 0x0f20_0010);
     e.register_double(0x00ec_78f1, move |e, a| {
         e.mem.set_u32(a[0], vtable);
         ret(a[0])
@@ -667,6 +754,29 @@ fn throwing(e: &mut Engine, address: u32) {
     });
 }
 
+fn append_words(bytes: &mut Vec<u8>, words: &[u32]) {
+    bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
+}
+
+fn tree_header() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    append_words(&mut bytes, &[1000, 3]);
+    bytes.extend_from_slice(b"spt");
+    append_words(&mut bytes, &[1002, 2001, HALF, 1003, 1001]);
+    bytes
+}
+
+fn tree_loader_state(e: &mut Engine, tree: Ptr<Tree>) {
+    parse_error::configure(e);
+    let header = block(e, 4, &[0x0074_7073]);
+    e.mem.set_u32(0x011a_d36c, header);
+    e.mem.set_cstr(0x010a_56b8, b"bad begin");
+    e.mem.set_cstr(0x010a_5678, b"bad tag");
+    let engine = e.get(tree, Tree::m_pEngine).addr();
+    e.mem.set_f32(engine + 0x18, -1.0);
+    e.mem.set_u32(engine + 0x3c, 15);
+}
+
 #[test]
 fn load_tree() {
     Diff::new(entry!(
@@ -675,20 +785,15 @@ fn load_tree() {
     ))
     .object_case(
         &[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag],
-        |e, _, c| {
+        |e, tree, c| {
             let mode = c.word(0);
             let name = block(e, 8, &[0x0065_6572]);
             throw_world(e, c.word(1) != 0);
             file_access(e, None);
-            if mode == 6 {
-                e.register_double(PARSE_HEADER, |e, a| {
-                    e.mem.set_u32(a[1], 4);
-                    ret(1)
-                });
-                stub(e, 0x00b3_7570, 0);
-            } else {
-                stub(e, PARSE_HEADER, 0);
-            }
+            tree_loader_state(e, tree);
+            stub(e, 0x00b3_7570, 0);
+            let bytes = if mode == 6 { tree_header() } else { vec![7; 4] };
+            let size = u32::try_from(bytes.len()).unwrap();
             let vtable = e.mem.alloc(0x2c);
             words(e, vtable, &[0x0f10_0000, 0, 0x0f10_0030]);
             e.mem.set_u32(vtable + 0x28, 0x0f10_0020);
@@ -700,15 +805,13 @@ fn load_tree() {
                 match mode {
                     2 => 0,
                     5 => u32::MAX,
-                    _ => 4,
+                    _ => size,
                 },
             );
             stub(e, 0x0f10_0000, 0);
             e.register_double(0x0f10_0010, move |e, a| {
                 assert_eq!(e.mem.u32(a[3]), 1);
-                for i in 0..a[2] {
-                    e.mem.set_u8(a[1] + i, 7);
-                }
+                e.mem.write(a[1], &bytes);
                 ret(if mode == 3 { 2 } else { a[2] })
             });
             vec![if mode == 0 { 0 } else { name }]
@@ -718,6 +821,7 @@ fn load_tree() {
     .local_at(FORMAT, 0, 0x1c)
     .local_at(CXX_THROW, 0, 0xc)
     .local_at(0x00ec_78f1, 0, 0xc)
+    .ignore_calls(STRING_IN_PLACE)
     .run()
     .assert_same();
 }
@@ -734,10 +838,7 @@ fn load_tree_from_memory() {
             let mode = c.word(0);
             file_access(e, None);
             throw_world(e, c.word(1) != 0);
-            stub(e, PARSE_HEADER, u32::from(mode != 0));
-            if mode == 4 {
-                throwing(e, PARSE_HEADER);
-            }
+            tree_loader_state(e, tree);
             if mode == 5 {
                 throwing(e, 0x0065_7b50);
             }
@@ -745,8 +846,6 @@ fn load_tree_from_memory() {
                 e,
                 &[
                     0x00b2_a940,
-                    0x00b2_d090,
-                    0x00b2_d2e0,
                     0x00b2_daf0,
                     0x00b3_7570,
                     0x00b0_e880,
@@ -755,77 +854,56 @@ fn load_tree_from_memory() {
             );
             e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
             e.register_double(0x00b3_e6c0, |_, a| ret(a[0]));
-            let mut tags = [
-                8000,
-                9000,
-                9002,
-                if c.word(1) == 1 { 2 } else { 1 },
-                9001,
-                10000,
-                10002,
-                0,
-                10001,
-                11000,
-                11002,
-                2,
-                11001,
-                12000,
-                12002,
-                12001,
-                13000,
-                13002,
-                5,
-                13001,
-                15000,
-                16000,
-                16013,
-                16014,
-                18000,
-                19000,
-                19099,
-                19001,
-                20000,
-                20005,
-                20001,
-                21000,
-                21001,
-                22000,
-                0,
-                8000,
-            ]
-            .into_iter();
-            let mut floats =
-                [0.125; 12]
-                    .into_iter()
-                    .chain([1.75, f64::from_bits(0x7ff8_2000_0000_0000), 0.125]);
-            e.register_double(PARSE_INT, move |e, a| {
-                let index = e.mem.u32(a[0]);
-                e.mem.set_u32(a[0], index + 1);
-                ret(tags.next().expect("tree fixture exhausted its tags"))
-            });
-            e.register_double(PARSE_FLOAT, move |e, a| {
-                let index = e.mem.u32(a[0]);
-                e.mem.set_u32(a[0], index + 1);
-                float_ret(floats.next().unwrap())
-            });
-            let data = e.mem.alloc(64);
-            // The boolean follows 34 integer and 15 float reads.
-            e.mem.set_u8(data + 49, 1);
-            e.set(
-                tree,
-                Tree::m_eLeafLodMethod,
-                if c.word(1) == 1 { 2 } else { 1 },
-            );
-            let size = match mode {
-                1 => 0,
-                2 => 20,
-                _ => 64,
-            };
+            let lod_method = if c.word(1) == 1 { 2 } else { 1 };
+            let mut bytes = tree_header();
+            match mode {
+                0 => bytes[0] = 0,
+                2 | 3 => {
+                    append_words(&mut bytes, &[8000, 9000, 9002, lod_method, 9001]);
+                }
+                4 => bytes[11] = 0,
+                _ => {}
+            }
+            if mode == 3 {
+                let info = block(e, 0x78, &[]);
+                let engine = e.get(tree, Tree::m_pEngine).addr();
+                word_buffer(e, engine + 0x60, &[info], 0);
+                append_words(
+                    &mut bytes,
+                    &[
+                        10000, 10002, 0, 10001, 11000, 11002, 2, 11001, 12000, 12002, TENTH, THIRD,
+                        HALF, ONE, 12001, 13000, 13002, 5, 13001, 15000, 0x3a9a,
+                    ],
+                );
+                bytes.push(1);
+                append_words(&mut bytes, &[0x3a9b, THIRD, 0x3a99, 16000]);
+                for tag in 0x3e82..=0x3e8c {
+                    append_words(&mut bytes, &[tag, if tag == 0x3e83 { 3 } else { TENTH }]);
+                }
+                append_words(
+                    &mut bytes,
+                    &[
+                        0x3e81, 16013, 16014, TENTH, 18000, 19000, 19099, 19001, 20000, 20005,
+                    ],
+                );
+                append_words(&mut bytes, &[THIRD; 8]);
+                append_words(
+                    &mut bytes,
+                    &[20001, 21000, 1.75f32.to_bits(), 21001, SIGNALING_NAN, 22000],
+                );
+                bytes.push(1);
+                append_words(&mut bytes, &[0, 8000]);
+            }
+            let size = u32::try_from(bytes.len()).unwrap();
+            let data = e.mem.alloc(size);
+            e.mem.write(data, &bytes);
+            e.set(tree, Tree::m_eLeafLodMethod, lod_method);
             vec![data, size]
         },
     )
     .local_at(PARSE_HEADER, 1, 0x1c)
     .local_at(FORMAT, 0, 0x1c)
+    .ignore_calls(STRING_IN_PLACE)
     .run()
     .assert_same();
 }
@@ -884,12 +962,9 @@ fn get_tree_size() {
         0x00b0_6260,
         speedtreert::get_tree_size(Ptr<Tree>, u32, u32)
     ))
-    .object_case(&[], |e, _, _| {
-        e.register_double(0x00b2_bcf0, |e, a| {
-            e.mem.set_u32(a[1], ONE);
-            e.mem.set_u32(a[2], HALF);
-            Ret::default()
-        });
+    .object_case(&[], |e, tree, _| {
+        let engine = e.get(tree, Tree::m_pEngine).addr();
+        words(e, engine + 0x4c, &[SIGNALING_NAN, THIRD]);
         vec![e.mem.alloc(4), e.mem.alloc(4)]
     })
     .run()
@@ -905,7 +980,6 @@ fn set_tree_size() {
     .object_case(&[Input::Flag, Input::F32, Input::F32], |e, t, c| {
         let engine = e.get(t, Tree::m_pEngine).addr();
         e.mem.set_u8(engine + 0x21, c.word(0).to_le_bytes()[0]);
-        stub(e, 0x00b2_bd20, 0);
         vec![c.f32(1).to_bits(), c.f32(2).to_bits()]
     })
     .max_cases(80)
@@ -1435,10 +1509,7 @@ fn set_lod_distances() {
         0x00b0_8500,
         speedtreert::set_lod_distances(Ptr<Tree>, f32, f32)
     ))
-    .object_case(&[Input::F32, Input::F32], |e, _, c| {
-        stub(e, 0x00b2_bdc0, 0);
-        c.words()
-    })
+    .object_case(&[Input::F32, Input::F32], |_, _, c| c.words())
     .max_cases(60)
     .run()
     .assert_same();

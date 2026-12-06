@@ -49,7 +49,7 @@ fn iterator_owner(e: &Engine, iterator: u32) -> u32 {
 /// (`00b42c60`).
 fn bit_position(e: &mut Engine, iterator: u32) -> u32 {
     let bit = e.mem.u32(iterator + ITERATOR_BIT);
-    let first = fn_00b42c60(e, Ptr::new(iterator));
+    let first = e.call(0x00b4_2c60, &args![iterator]).u32();
     let pointer = e.mem.u32(iterator + ITERATOR_POINTER);
     (((pointer.wrapping_sub(first)) as i32 >> 2) as u32)
         .wrapping_shl(5)
@@ -58,8 +58,8 @@ fn bit_position(e: &mut Engine, iterator: u32) -> u32 {
 
 /// Copies one 8-byte element.
 fn copy_pair(e: &mut Engine, dest: u32, source: u32) {
-    let high = e.mem.u32(source.wrapping_add(4));
     let low = e.mem.u32(source);
+    let high = e.mem.u32(source.wrapping_add(4));
     e.mem.set_u32(dest, low);
     e.mem.set_u32(dest.wrapping_add(4), high);
 }
@@ -169,7 +169,8 @@ pub fn fn_00b42ce0(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// `cdecl`) with three tag bytes, uninitialised stack bytes in the exe and zero here. Returns
 /// what it returns.
 pub fn fn_00b42da0(e: &mut Engine, first: u32, last: u32, dest_end: u32) -> u32 {
-    fn_00b43090(e, first, last, dest_end, 0, 0, 0)
+    e.call(0x00b4_3090, &args![first, last, dest_end, 0, 0, 0])
+        .u32()
 }
 
 // Translated from 00b42df0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -230,11 +231,11 @@ pub fn fn_00b42ed0(
             || e.mem.u32(first.addr() + ITERATOR_BIT) != last_bit
         {
             e.with_stack(0xC, |e, copy| {
-                fn_00b42be0(e, copy, first);
+                e.call(0x00b4_2be0, &args![copy, first]);
                 let byte = u32::from(e.mem.u8(value.addr()));
                 e.call(BIT_ASSIGN, &args![copy, byte]);
             });
-            fn_00b43120(e, first);
+            e.call(0x00b4_3120, &args![first]);
         }
     });
 }
@@ -261,7 +262,8 @@ pub fn fn_00b42f40(e: &mut Engine, dest: u32, count: u32, value: Ptr) {
 /// `cdecl`, `first`, `last`, `dest`, the allocator) with two tag bytes, uninitialised stack
 /// bytes in the exe and zero here. Returns its result.
 pub fn fn_00b43010(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b43230(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b4_3230, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b43090 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -323,7 +325,8 @@ pub fn fn_00b43120(e: &mut Engine, this: Ptr) {
 /// the same forwarder as `00b43010`, one layer of inlined helpers fewer; `cdecl`, `first`,
 /// `last`, `dest`, the allocator). Returns its result.
 pub fn fn_00b431e0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b43230(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b4_3230, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b43230 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -683,6 +686,26 @@ mod tests {
 
     fn pair_values(e: &Engine, at: u32, count: u32) -> Vec<u32> {
         (0..count).map(|i| e.mem.u32(at + 8 * i)).collect()
+    }
+
+    #[test]
+    #[should_panic(expected = "read of unmapped memory at 07000000")]
+    fn pair_fill_reads_low_word_first() {
+        let mut e = engine();
+        let dest = e.mem.alloc(8);
+        e.call(0x00b4_2f40, &args![dest, 1u32, 0x0700_0000u32]);
+    }
+
+    #[test]
+    #[should_panic(expected = "read of unmapped memory at 07000000")]
+    fn pair_copy_reads_low_word_first() {
+        let mut e = engine();
+        let dest = e.mem.alloc(8);
+        let source = 0x0700_0000u32;
+        e.call(
+            0x00b4_3230,
+            &args![source, source + 8, dest, 0u32, 0u32, 0u32],
+        );
     }
 
     #[test]
