@@ -85,10 +85,10 @@ use super::{apply_families, Family, Threads};
 use crate::abi::{AbiFn, Ret};
 use crate::cxx_exception::Thrown;
 use crate::x87;
-use crate::Engine;
+use crate::{AddrMap, Engine};
 use std::any::Any;
-use std::cell::RefCell;
-use std::collections::HashSet;
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
@@ -712,22 +712,30 @@ impl Diff {
     }
 
     /// What a setup can't replace: see `translation_calls_plainly` and `family`.
-    fn watched(&self) -> Vec<u32> {
-        let mut watched = self.plain_callees.clone();
+    fn watched(&self) -> Watched {
+        let mut addrs = self.plain_callees.clone();
         for family in &self.families {
-            watched.extend((family.funcs)().iter().map(|(addr, _)| *addr));
+            addrs.extend((family.funcs)().iter().map(|(addr, _)| *addr));
         }
-        watched
+        let mut first = AddrMap::default();
+        for (k, addr) in addrs.iter().enumerate() {
+            first.entry(*addr).or_insert(k);
+        }
+        Watched {
+            addrs,
+            first,
+            before: OnceCell::new(),
+        }
     }
 
-    fn run_case(&self, case: &Case, word: u16, watched: &[u32], report: &mut Report) {
+    fn run_case(&self, case: &Case, word: u16, watched: &Watched, report: &mut Report) {
         let translation = self.side(case, word, watched, Branch::Translation);
         let typed = self.side(case, word, watched, Branch::ByAddress);
         assert_eq!(
             translation.words, typed.words,
             "the setup gave the two engines different call words: it must do the same on both"
         );
-        same_registered(&translation, &typed);
+        same_registered(watched, &translation, &typed);
         let expected = self.stop_cases.as_ref().is_some_and(|on| on(case));
         match (&translation.stop, &typed.stop) {
             (Some(a), Some(b)) if a == b => {
@@ -782,7 +790,7 @@ impl Diff {
                 return;
             }
             let direct = self.side(case, word, watched, Branch::Direct);
-            same_registered(&translation, &direct);
+            same_registered(watched, &translation, &direct);
             report.direct_calls += direct.calls.iter().filter(|c| c.direct).count();
             for addr in direct.engine.typed.unnamed.take() {
                 if !self.by_address.contains(&addr) && !report.unnamed.contains(&addr) {
@@ -873,7 +881,7 @@ impl Diff {
     }
 
     /// One engine's run of the case; `watched` is [`Diff::watched`].
-    fn side(&self, case: &Case, word: u16, watched: &[u32], branch: Branch) -> Side {
+    fn side(&self, case: &Case, word: u16, watched: &Watched, branch: Branch) -> Side {
         let mut e = Engine::new_untyped_from_kept_table();
         // Made first on every side, so an engine's first local or TLS read doesn't move the heap
         // blocks after it: a typed version with native locals may never make them.
@@ -883,21 +891,40 @@ impl Diff {
         // and restores the word (the C runtime's `fabs`, `floor`, `sqrt`) restores; before the setup, so
         // a setup can still place another word there on purpose.
         crate::units::crt::set_x87_control_word(&mut e, word);
-        let before: Vec<_> = watched.iter().map(|a| e.registered_identity(*a)).collect();
+        let before = watched.before.get_or_init(|| {
+            let before: Vec<_> = watched
+                .addrs
+                .iter()
+                .map(|a| e.registered_identity(*a))
+                .collect();
+            assert!(
+                !before.iter().any(|b| b.is_some_and(|(_, double)| double)),
+                "a new engine holds a double at a watched address"
+            );
+            before
+        });
+        e.typed.setup_registered = Some(Vec::new());
         let words = match &self.setup {
             Some(setup) => setup(&mut e, case),
             None => case.words(),
         };
-        let mut registered = Vec::with_capacity(watched.len());
-        for (addr, before) in watched.iter().zip(before) {
-            let now = e.registered_identity(*addr);
-            if now.is_some_and(|(_, double)| double) || (before.is_some() && now != before) {
+        let mut registered = BTreeMap::new();
+        for addr in e.typed.setup_registered.take().unwrap_or_default() {
+            if let Some(&k) = watched.first.get(&addr) {
+                let now = e.registered_identity(addr);
+                if now != before[k] {
+                    registered.insert(k, now);
+                }
+            }
+        }
+        for (&k, &now) in &registered {
+            if now.is_some_and(|(_, double)| double) || before[k].is_some() {
                 panic!(
-                    "the setup replaced what is registered at {addr:08x}, a family's member or a \
-                     callee the translation reaches plainly: that double would run on one side only"
+                    "the setup replaced what is registered at {:08x}, a family's member or a \
+                     callee the translation reaches plainly: that double would run on one side only",
+                    watched.addrs[k]
                 );
             }
-            registered.push((*addr, now));
         }
         match branch {
             Branch::Translation => {
@@ -975,15 +1002,37 @@ impl Diff {
     }
 }
 
+/// What a setup can't replace ([`Diff::watched`]).
+struct Watched {
+    addrs: Vec<u32>,
+    /// Each address's first index in `addrs`, where a difference is reported.
+    first: AddrMap<u32, usize>,
+    /// What is registered at each before the setup: the same on every side, each starting from the
+    /// same table, so taken on the run's first.
+    before: OnceCell<Vec<Option<(usize, bool)>>>,
+}
+
 /// Stops the test when a setup left a different function at a watched address on two sides: one
 /// that was empty before it may get a function, but the same one on every side, or a double runs on
-/// one side only and the comparison can't see it.
-fn same_registered(a: &Side, b: &Side) {
-    for ((addr, on_a), (_, on_b)) in a.registered.iter().zip(&b.registered) {
+/// one side only and the comparison can't see it. An address neither setup changed holds what it
+/// held before on both.
+fn same_registered(watched: &Watched, a: &Side, b: &Side) {
+    let before = watched.before.get().expect("a side was run");
+    let mut changed: Vec<usize> = a
+        .registered
+        .keys()
+        .chain(b.registered.keys())
+        .copied()
+        .collect();
+    changed.sort_unstable();
+    changed.dedup();
+    for k in changed {
+        let on = |s: &Side| s.registered.get(&k).copied().unwrap_or(before[k]);
         assert!(
-            on_a == on_b,
-            "the setup registered different functions at {addr:08x} on the two sides, a family's \
-             member or a callee the translation reaches plainly: it must do the same on both"
+            on(a) == on(b),
+            "the setup registered different functions at {:08x} on the two sides, a family's \
+             member or a callee the translation reaches plainly: it must do the same on both",
+            watched.addrs[k]
         );
     }
 }
@@ -1853,8 +1902,9 @@ fn canonical_nans(words: &mut [u32]) {
 struct Side {
     engine: Engine,
     words: Vec<u32>,
-    /// What the setup left at each address it may not replace.
-    registered: Vec<(u32, Option<(usize, bool)>)>,
+    /// What the setup left at each address it may not replace and changed, by its index in
+    /// [`Watched::addrs`].
+    registered: BTreeMap<usize, Option<(usize, bool)>>,
     ret: Ret,
     stop: Option<String>,
     calls: Vec<Seen>,
@@ -3739,7 +3789,7 @@ mod tests {
         let side = |e: Engine| Side {
             engine: e,
             words: Vec::new(),
-            registered: Vec::new(),
+            registered: BTreeMap::new(),
             ret: Ret::default(),
             stop: None,
             calls: Vec::new(),

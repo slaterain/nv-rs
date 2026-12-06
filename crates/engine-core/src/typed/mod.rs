@@ -315,6 +315,10 @@ pub(crate) struct State {
     /// whose answer the direct run changes. A run that never asked is its own direct run.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) asked_direct: std::cell::Cell<bool>,
+    /// The differential test, through a case's setup: every address registered over, so only those
+    /// are checked against what the setup may not replace.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) setup_registered: Option<Vec<u32>>,
 }
 
 impl State {
@@ -354,6 +358,10 @@ impl State {
     /// of this engine's life, so what was registered is what runs.
     #[inline]
     pub(crate) fn replaced(&mut self, addr: u32) {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(log) = &mut self.setup_registered {
+            log.push(addr);
+        }
         if self.allowed != 0 {
             if let Some(&bit) = self.members.get(&addr) {
                 self.allowed &= !bit;
