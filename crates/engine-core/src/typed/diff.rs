@@ -1114,6 +1114,32 @@ struct Recording {
     harness_panicked: bool,
 }
 
+/// The page hashes [`memory_hash_cached`] took on this thread, by page address, lowest first (the
+/// order of [`Mem::mapped_pages`](crate::mem::Mem), so one pass walks both). Each page keeps its
+/// last [`PAGE_CONTENTS`] contents: both sides of a case, and the next cases, which build the same
+/// world, find most of their pages hashed.
+#[derive(Default)]
+struct PageHashes {
+    pages: Vec<(u32, Vec<SeenPage>)>,
+}
+
+/// A page's bytes and the stack range and switches they were hashed under (with the page's
+/// address, everything [`comparable_page`] reads), and the hash they gave.
+struct SeenPage {
+    key: (Option<(u32, u32)>, bool, bool),
+    bytes: Vec<u8>,
+    hash: u64,
+}
+
+/// The contents [`PageHashes`] keeps of a page, and the most pages it holds before it starts
+/// afresh.
+const PAGE_CONTENTS: usize = 4;
+const CACHED_PAGES: usize = 1 << 12;
+
+thread_local! {
+    static PAGE_HASHES: RefCell<PageHashes> = RefCell::new(PageHashes::default());
+}
+
 /// What stands for an `f32` word in a call's words, behind a stack word and in the memory hash under
 /// [`Diff::float_ulps`], its value compared apart within the tolerance. It reads as no float that
 /// the tolerance covers.
@@ -1389,7 +1415,9 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
         memory_floats(e, stack, loose, &mut recording.first)
     } else {
         (
-            memory_hash(e, stack, recording.nan_payloads, loose),
+            PAGE_HASHES.with(|c| {
+                memory_hash_cached(e, stack, recording.nan_payloads, loose, &mut c.borrow_mut())
+            }),
             Vec::new(),
         )
     };
@@ -1612,14 +1640,59 @@ pub fn memory_differences_beside_stack(a: &Engine, b: &Engine, limit: usize) -> 
 }
 
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
-    let mut hash = 0;
+    memory_hash_cached(e, stack, nan_payloads, loose, &mut PageHashes::default())
+}
+
+/// [`memory_hash`], each page's hash taken from `cache` when the page's bytes are those it holds
+/// (a byte compare, much cheaper than the hash in a test build), and kept there otherwise. The
+/// same value as without the cache: each page hashes alone and the pages' hashes are folded in
+/// address order.
+fn memory_hash_cached(
+    e: &Engine,
+    stack: Option<(u32, u32)>,
+    nan_payloads: bool,
+    loose: bool,
+    cache: &mut PageHashes,
+) -> u64 {
+    if cache.pages.len() > CACHED_PAGES {
+        cache.pages.clear();
+    }
+    let key = (stack, nan_payloads, loose);
+    let mut hash = 0u64;
     let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
+    let mut at = 0;
     for page in e.mem.mapped_pages() {
         if on_stack(page) && on_stack(page + 0xfff) {
             continue;
         }
-        let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
-        hash = hash_bytes(hash ^ u64::from(page), &bytes);
+        while at < cache.pages.len() && cache.pages[at].0 < page {
+            at += 1;
+        }
+        if at == cache.pages.len() || cache.pages[at].0 != page {
+            cache.pages.insert(at, (page, Vec::new()));
+        }
+        let seen = &mut cache.pages[at].1;
+        let raw = e.mem.page_bytes(page);
+        let page_hash = match seen.iter().find(|s| s.key == key && s.bytes == raw) {
+            Some(s) => s.hash,
+            None => {
+                let bytes = comparable_page(page, &raw, stack, nan_payloads, loose);
+                let h = hash_bytes(u64::from(page), &bytes);
+                seen.truncate(PAGE_CONTENTS - 1);
+                seen.insert(
+                    0,
+                    SeenPage {
+                        key,
+                        bytes: raw,
+                        hash: h,
+                    },
+                );
+                h
+            }
+        };
+        hash = (hash ^ page_hash)
+            .wrapping_mul(0x0100_0000_01b3)
+            .rotate_left(23);
     }
     hash
 }
@@ -3517,6 +3590,52 @@ mod tests {
             &[5],
         );
         assert!(!report.is_same(), "{report}");
+    }
+
+    /// The memory hash with its page cache is the hash without it under every stack range and
+    /// switch, and one changed byte, a page's last, changes it.
+    #[test]
+    fn the_page_cache_hashes_as_a_fresh_hash() {
+        let mut e = Engine::new();
+        e.map(0x0200_0000, 0x3000);
+        let stack = Some((0x0200_2800, 0x0200_3000));
+        // Words that each key below compares in its own way: a word on the stack, a NaN with a
+        // payload, and a stack address.
+        e.mem.set_u32(0x0200_2900, 5);
+        e.mem.set_u32(0x0200_1010, 0x7fc0_0001);
+        e.mem.set_u32(0x0200_1014, 0x0200_2810);
+        let keys = [
+            (None, false, false),
+            (stack, false, false),
+            (stack, true, false),
+            (stack, false, true),
+        ];
+        let mut cache = PageHashes::default();
+        let mut hashes = |e: &Engine| {
+            keys.map(|(stack, nans, loose)| {
+                let cached = memory_hash_cached(e, stack, nans, loose, &mut cache);
+                assert_eq!(
+                    cached,
+                    memory_hash(e, stack, nans, loose),
+                    "{stack:x?} {nans} {loose}"
+                );
+                cached
+            })
+        };
+        let differ = |a: [u64; 4], b: [u64; 4]| a.iter().zip(&b).all(|(a, b)| a != b);
+        let before = hashes(&e);
+        for (i, hash) in before.iter().enumerate() {
+            assert!(
+                !before[..i].contains(hash),
+                "keys {i} and earlier hash alike"
+            );
+        }
+        e.mem.set_u8(0x0200_1fff, 1);
+        assert!(differ(hashes(&e), before));
+        e.mem.set_u8(0x0200_1fff, 0);
+        assert_eq!(hashes(&e), before);
+        e.map(0x0300_0000, 0x1000);
+        assert!(differ(hashes(&e), before));
     }
 
     /// NaN payloads differ by default, and may be let through where the float rule accepts it:

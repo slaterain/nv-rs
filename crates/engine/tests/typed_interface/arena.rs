@@ -153,22 +153,13 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
     e.map(VTABLES, 0x400 * VTABLE_COUNT);
     e.map(LOG, LOG_SIZE);
     e.mem.set_u32(SEED, seed);
-    for k in 0..OBJECTS {
-        let base = object(k);
-        e.mem.set_u32(base, VTABLES + 0x400 * (k % VTABLE_COUNT));
-        for at in (base + 4..base + OBJECT).step_by(4) {
-            e.mem.set_u32(at, word(seed, at, k + 1));
-        }
-    }
-    for at in (VTABLES..VTABLES + 0x400 * VTABLE_COUNT).step_by(4) {
-        e.mem
-            .set_u32(at, CODE + 4 * ((at - VTABLES) / 4 % CODE_COUNT));
-    }
-    for (base, size) in DATA {
+    // The generated words depend on the seed alone: made once a seed per process, then copied in.
+    let [objects, vtables, data_0, data_1] = &*seeded_bytes(seed);
+    e.mem.write(ARENA, objects);
+    e.mem.write(VTABLES, vtables);
+    for ((base, size), bytes) in DATA.into_iter().zip([data_0, data_1]) {
         e.map(base, size);
-        for at in (base..base + size).step_by(4) {
-            e.mem.set_u32(at, word(seed, at, 0));
-        }
+        e.mem.write(base, bytes);
     }
     for k in 0..CODE_COUNT {
         stand_in(e, CODE + 4 * k);
@@ -185,6 +176,86 @@ pub fn world(e: &mut Engine, seed: u32, callees: &[u32], without: &[u32]) {
             CONTROLS_POLL => controls_poll(e),
             LIST_REMOVE_FIRST => list_remove_first(e),
             _ => stand_in(e, at),
+        }
+    }
+}
+
+/// [`seeded_bytes`]'s four blocks.
+type SeededBytes = std::sync::Arc<[Vec<u8>; 4]>;
+
+/// The bytes [`world`] writes for `seed`: the objects, the vtables and the two data blocks, each
+/// from its first address. Made once a seed per process.
+fn seeded_bytes(seed: u32) -> SeededBytes {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<HashMap<u32, SeededBytes>>> = OnceLock::new();
+    let made = MADE.get_or_init(Default::default);
+    if let Some(bytes) = made.lock().unwrap().get(&seed) {
+        return bytes.clone();
+    }
+    let words = |from: u32, size: u32, word_at: &dyn Fn(u32) -> u32| -> Vec<u8> {
+        (from..from + size)
+            .step_by(4)
+            .flat_map(|at| word_at(at).to_le_bytes())
+            .collect()
+    };
+    let objects = words(ARENA, OBJECTS * OBJECT, &|at| {
+        let k = (at - ARENA) / OBJECT;
+        if at == object(k) {
+            VTABLES + 0x400 * (k % VTABLE_COUNT)
+        } else {
+            word(seed, at, k + 1)
+        }
+    });
+    let vtables = words(VTABLES, 0x400 * VTABLE_COUNT, &|at| {
+        CODE + 4 * ((at - VTABLES) / 4 % CODE_COUNT)
+    });
+    let [data_0, data_1] = DATA.map(|(base, size)| words(base, size, &|at| word(seed, at, 0)));
+    let bytes = Arc::new([objects, vtables, data_0, data_1]);
+    made.lock().unwrap().insert(seed, bytes.clone());
+    bytes
+}
+
+/// [`world`]'s copied bytes are the words its loops wrote one by one before they were made once a
+/// seed.
+#[test]
+fn seeded_bytes_are_the_words_written_one_by_one() {
+    for &seed in SEEDS {
+        let mut written = Engine::new();
+        written.map(ARENA, OBJECTS * OBJECT);
+        written.map(VTABLES, 0x400 * VTABLE_COUNT);
+        for k in 0..OBJECTS {
+            let base = object(k);
+            written
+                .mem
+                .set_u32(base, VTABLES + 0x400 * (k % VTABLE_COUNT));
+            for at in (base + 4..base + OBJECT).step_by(4) {
+                written.mem.set_u32(at, word(seed, at, k + 1));
+            }
+        }
+        for at in (VTABLES..VTABLES + 0x400 * VTABLE_COUNT).step_by(4) {
+            written
+                .mem
+                .set_u32(at, CODE + 4 * ((at - VTABLES) / 4 % CODE_COUNT));
+        }
+        for (base, size) in DATA {
+            written.map(base, size);
+            for at in (base..base + size).step_by(4) {
+                written.mem.set_u32(at, word(seed, at, 0));
+            }
+        }
+        let copied = seeded_bytes(seed);
+        let regions = [
+            (ARENA, OBJECTS * OBJECT),
+            (VTABLES, 0x400 * VTABLE_COUNT),
+            DATA[0],
+            DATA[1],
+        ];
+        for ((base, size), bytes) in regions.into_iter().zip(copied.iter()) {
+            assert!(
+                written.mem.bytes(base, size) == *bytes,
+                "seed {seed} at {base:08x}"
+            );
         }
     }
 }

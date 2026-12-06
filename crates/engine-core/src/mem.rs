@@ -2372,9 +2372,16 @@ impl Mem {
             if stretch == [UNMAPPED; STRETCH] {
                 continue;
             }
-            for (i, state) in stretch.iter().enumerate() {
-                if *state == MAPPED || *state == TOUCH {
-                    out.push(((k * STRETCH + i) << PAGE_BITS) as u32);
+            // Again a compare per run of pages, then each page of a run that has one.
+            const RUN: usize = 64;
+            for (r, run) in stretch.chunks_exact(RUN).enumerate() {
+                if run == [UNMAPPED; RUN] {
+                    continue;
+                }
+                for (i, state) in run.iter().enumerate() {
+                    if *state == MAPPED || *state == TOUCH {
+                        out.push(((k * STRETCH + r * RUN + i) << PAGE_BITS) as u32);
+                    }
                 }
             }
         }
@@ -4708,6 +4715,22 @@ mod tests {
 
     /// One `map` across mapped, kept and unmapped pages keeps the mapped pages' bytes, zeroes
     /// the kept ones in place and commits each run of unmapped ones with one host call.
+    /// The mapped pages, lowest first, wherever they sit in a run of 64 pages or a stretch of
+    /// 4,096: in a run whose first page is unmapped, a run's last page, beside a kept page, and a
+    /// stretch's first page.
+    #[test]
+    fn mapped_pages_lists_every_mapped_page() {
+        let mut m = Mem::new();
+        let pages = [0x0104_5000, 0x0107_f000, 0x0108_1000, 0x0200_0000];
+        for page in pages {
+            m.map(page, 0x1000);
+        }
+        m.map(0x0108_0000, 0x1000);
+        m.unmap(0x0108_0000, 0x1000);
+        assert_eq!(m.kept, 1);
+        assert_eq!(m.mapped_pages(), pages);
+    }
+
     #[test]
     fn map_across_mapped_kept_and_unmapped_pages() {
         let mut m = Mem::new();
