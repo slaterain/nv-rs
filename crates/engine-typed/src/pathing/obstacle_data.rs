@@ -25,14 +25,14 @@ const REFERENCE_OBSTACLE_ARRAY_VTABLE: u32 = 0x0106_c484;
 const REFERENCE_OBSTACLE_ARRAY_SIZE: u32 = 0x1c;
 
 /// The `ObstacleData` field offsets.
-const P_RIGID_BODY: u32 = 0x0c;
-const CENTER: u32 = 0x10;
-const ORIENTATION: u32 = 0x1c;
-const BOX_MIN: u32 = 0x40;
-const BOX_MAX: u32 = 0x4c;
-const AABB_MIN: u32 = 0x58;
-const AABB_MAX: u32 = 0x64;
-const B_ACTIVE: u32 = 0x74;
+pub(super) const P_RIGID_BODY: u32 = 0x0c;
+pub(super) const CENTER: u32 = 0x10;
+pub(super) const ORIENTATION: u32 = 0x1c;
+pub(super) const BOX_MIN: u32 = 0x40;
+pub(super) const BOX_MAX: u32 = 0x4c;
+pub(super) const AABB_MIN: u32 = 0x58;
+pub(super) const AABB_MAX: u32 = 0x64;
+pub(super) const B_ACTIVE: u32 = 0x74;
 const NAVMESHES: u32 = 0x78;
 const SP_3D_NODE: u32 = 0x88;
 

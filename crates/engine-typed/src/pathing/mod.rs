@@ -65,6 +65,7 @@ pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod ni_pointer_map;
 pub mod obstacle;
+pub mod obstacle_build;
 pub mod obstacle_containers;
 pub mod obstacle_data;
 pub mod obstacle_debug;
@@ -732,5 +733,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006c_5460, obstacle_debug::draw_obstacles(Ptr, u8)),
         entry!(0x006c_5840, obstacle_debug::create_bounding_box_node(Ptr, u32, u32)),
         entry!(0x006c_5b20, obstacle_debug::add_bounding_box_node(Ptr, u32)),
+        // An obstacle's cells, overlapped navmeshes, build from its rigid body, activity, the reference's obstacle refill and the point test.
+        entry!(0x006c_1ea0, obstacle_build::cell_list_for_obstacle(u32, u32) -> bool),
+        entry!(0x006c_2050, obstacle_build::overlapping_navmeshes(u32, u32) -> bool),
+        entry!(0x006c_2650, obstacle_build::build_from_rigid_body(u32) -> bool),
+        entry!(0x006c_3440, obstacle_build::update_active(u32)),
+        entry!(0x006c_34f0, obstacle_build::fill_reference_obstacles(u32, u32) -> bool),
+        entry!(0x006c_3520, obstacle_build::refill_reference_obstacles(u32, u32) -> bool),
+        entry!(0x006c_3570, obstacle_build::contains_point(u32, u32, f32, f32) -> bool),
     ]
 }

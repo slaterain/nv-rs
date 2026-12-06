@@ -5,7 +5,9 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_containers, obstacle_data, obstacle_debug, obstacle_listeners, FAMILY};
+use super::{
+    obstacle_build, obstacle_containers, obstacle_data, obstacle_debug, obstacle_listeners, FAMILY,
+};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -22,9 +24,6 @@ const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const ADD_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c30;
 const REMOVE_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c80;
-const OBSTACLE_PREPARE: u32 = 0x006c_2650;
-const OBSTACLE_REFRESH: u32 = 0x006c_3440;
-const OBSTACLE_ARRAY_REFRESH: u32 = 0x006c_3520;
 const OBSTACLE_ARRAY_ADD: u32 = 0x006c_61b0;
 const REMOVE_BOUNDING_BOX_NODE: u32 = 0x006c_5c50;
 const FORM_TYPE: u32 = 0x0040_1170;
@@ -40,7 +39,6 @@ const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
-const OBSTACLE_OVERLAPPING_NAVMESHES: u32 = 0x006c_2050;
 
 /// The `NavMeshObstacleManager` field offsets.
 const QUEUED_REFS_TO_ADD: u32 = 0x2c;
@@ -173,9 +171,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
     e.with_stack(0x14, |e, found| {
         let found = found.addr();
         e.call(NAVMESH_ARRAY_CTOR, &args![found]);
-        if e.call(OBSTACLE_OVERLAPPING_NAVMESHES, &args![obstacle, found])
-            .bool()
-        {
+        if typed_call!(
+            FAMILY,
+            0x006c_2050,
+            obstacle_build::overlapping_navmeshes(e, obstacle, found)
+        ) {
             let mut index = 0;
             while index < array_size(e, found) {
                 let element = array_at(e, found, index);
@@ -357,13 +357,21 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
             pointer_release(e, obstacle);
             index += 1;
         }
-        e.call(OBSTACLE_ARRAY_REFRESH, &args![other, array]);
+        let _: bool = typed_call!(
+            FAMILY,
+            0x006c_3520,
+            obstacle_build::refill_reference_obstacles(e, other, array)
+        );
         let mut index = 0;
         while index < obstacle_count(e, array) {
             let obstacles = obstacles_of(e, array);
             let element = array_at(e, obstacles, index);
             pointer_copy(e, obstacle, element);
-            e.call(OBSTACLE_REFRESH, &args![obstacle]);
+            typed_call!(
+                FAMILY,
+                0x006c_3440,
+                obstacle_build::update_active(e, obstacle)
+            );
             if obstacle_is_active(e, obstacle) {
                 queue_overlapping_navmeshes(e, this, obstacle, 0x11);
             }
@@ -423,7 +431,11 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
                 let data = pointer_get(e, slot);
                 e.call(NI_POINTER_SET, &args![data + P_RIGID_BODY, rigid_body]);
                 let data = pointer_get(e, slot);
-                e.call(OBSTACLE_PREPARE, &args![data]);
+                let _: bool = typed_call!(
+                    FAMILY,
+                    0x006c_2650,
+                    obstacle_build::build_from_rigid_body(e, data)
+                );
                 let parent = pointer_get(e, array);
                 e.call(OBSTACLE_ARRAY_ADD, &args![parent + OBSTACLES, slot]);
                 pointer_release(e, slot);
@@ -461,7 +473,11 @@ pub fn fill_obstacle_from_node(e: &mut Engine, node: u32, data: u32) -> bool {
         {
             e.mem.set_u32(data + SP_PARENT_ARRAY, 0);
             e.call(NI_POINTER_SET, &args![data + P_RIGID_BODY, rigid_body]);
-            e.call(OBSTACLE_PREPARE, &args![data]);
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_2650,
+                obstacle_build::build_from_rigid_body(e, data)
+            );
             return true;
         }
     }
