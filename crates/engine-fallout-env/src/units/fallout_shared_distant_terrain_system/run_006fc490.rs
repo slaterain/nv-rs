@@ -550,6 +550,7 @@ mod tests {
             order,
             vec![
                 (0x006f_c980, vec![m]),
+                (0x006f_ca40, vec![0x6000, 1]),
                 (NODE_DESTRUCT, vec![0x6000]),
                 (FREE, vec![0x6000]),
                 (POINTER_SET, vec![m + 8, 0]),
