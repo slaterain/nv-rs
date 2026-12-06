@@ -24,6 +24,9 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-005, part c: the x87 dispatch, `pow`'s helpers and the SSE2 cores.
+#[path = "typed_crt/math_c.rs"]
+mod math_c;
 
 // Batch core-005: the x87 maths and their entries.
 #[path = "typed_crt/math_a.rs"]
@@ -1717,7 +1720,6 @@ fn crte_log10_sse2_register() {
 fn crte_atan2() {
     Diff::new(entry!(0x00ec_9760, crt_e::atan2(f64, f64) -> f64))
         .common()
-        .translation_calls_plainly(&[0x00ed_60eb])
         .inputs(&[Input::F64, Input::F64])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -1936,7 +1938,6 @@ fn crtd_fmod_descriptor(e: &mut Engine) {
 fn crtd_fmod() {
     Diff::new(entry!(0x00ec_9130, crt::crt_d::fmod(f64, f64) -> f64))
         .common()
-        .translation_calls_plainly(&[0x00ed_60eb])
         .inputs(&[Input::F64, Input::F64, Input::Of(GLOBALS)])
         .float_sweep(FLOAT_SWEEP)
         .setup(crtd_with(|e, case| {

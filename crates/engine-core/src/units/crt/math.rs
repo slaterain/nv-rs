@@ -4619,7 +4619,11 @@ const FDIV_FLAWED: u32 = 0x0126_fd94;
 /// `exp`'s entries' SSE2 bodies.
 const EXP_SSE2: u32 = 0x00ed_bd68;
 const EXP_SSE2_REGISTER: u32 = 0x00ed_bd50;
-/// `__cintrindisp2`, which `_CIatan2` jumps to.
+/// The dispatchers the entries jump to: `__ctrandisp1`, `__cintrindisp1`, `__ctrandisp2` and
+/// `__cintrindisp2`.
+const CTRANDISP1: u32 = 0x00ed_6281;
+const CINTRINDISP1: u32 = 0x00ed_60ae;
+const CTRANDISP2: u32 = 0x00ed_60eb;
 const CINTRINDISP2: u32 = 0x00ed_6070;
 
 /// The dispatch frame's state (`EBP` of the dispatcher): the saved control word
@@ -5200,6 +5204,132 @@ pub fn fn_00ed2709(_e: &mut Engine) -> u32 {
     };
     kind_one(&mut d);
     u32::from(d.kind)
+/// What the registered form of a dispatch handler or tail piece answers: a word of the frame in
+/// `EAX` (the error kind unless the form says otherwise) and `ST0` afterwards, rounded to a double.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HandlerAnswer {
+    pub eax: u32,
+    pub st0: f64,
+}
+
+impl RetVal for HandlerAnswer {
+    fn into_ret(self) -> Ret {
+        Ret {
+            eax: self.eax,
+            st0: self.st0,
+            ..Ret::default()
+        }
+    }
+    fn from_ret(r: Ret) -> Self {
+        HandlerAnswer {
+            eax: r.eax,
+            st0: r.st0,
+        }
+    }
+}
+
+/// A handler's frame for its registered form: `CL` and `CH` from `ECX`'s two low bytes (as the
+/// handlers test them, whole), the error kind 0 (as `__trandisp` leaves it), the stack `st` (`ST0`
+/// last, each taken exactly), no descriptor and no `_exception` block.
+fn handler_frame(e: &mut Engine, ecx: u32, st: &[f64]) -> Dispatch {
+    let mut d = Dispatch::new(e, 0, 0);
+    d.cl = ecx as u8;
+    d.ch = (ecx >> 8) as u8;
+    for value in st {
+        d.fpu.push(ext_of_double(value.to_bits()));
+    }
+    d
+}
+
+/// The error kind and `ST0` a handler left.
+fn handler_answer(d: &Dispatch) -> HandlerAnswer {
+    HandlerAnswer {
+        eax: u32::from(d.kind),
+        st0: d.fpu.st(0).store64(),
+    }
+}
+
+/// The registered form of `00ed7cbc`: `ECX` (`CL`, `CH`), `ST0` (`x`), `ST1` (`y`).
+pub fn fn_00ed7cbc(e: &mut Engine, ecx: u32, st0: f64, st1: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st1, st0]);
+    atan2_finite(&mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed7d15`: `ECX` (`CL`, `CH`), `ST0` (`x`), `ST1` (`y`).
+pub fn fn_00ed7d15(e: &mut Engine, ecx: u32, st0: f64, st1: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st1, st0]);
+    atan2_zero_y(&mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed7d38`: `ECX` (`CL`, `CH`), `ST0` (`x`), `ST1` (`y`).
+pub fn fn_00ed7d38(e: &mut Engine, ecx: u32, st0: f64, st1: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st1, st0]);
+    atan2_half_pi(e, &mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed9301`: `ECX` (`CL`, `CH`), `ST0`.
+pub fn fn_00ed9301(e: &mut Engine, ecx: u32, st0: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st0]);
+    exp_finite(e, &mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed9400`: `ECX` (`CL`, `CH`), `ST0`.
+pub fn fn_00ed9400(e: &mut Engine, ecx: u32, st0: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st0]);
+    exp_out_of_range(e, &mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed9441`: `ECX` (`CL`, `CH`), `ST0`.
+pub fn fn_00ed9441(e: &mut Engine, ecx: u32, st0: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st0]);
+    exp_infinite(e, &mut d);
+    handler_answer(&d)
+}
+
+/// The registered form of `00ed944e`: `ECX` (`CL`, `CH`), `ST0`; in `EAX` whether it answered
+/// (bit 0), the error kind (bits 8 to 15), the status byte it kept (`EBP-0x9f`, bits 16 to 23)
+/// and `DL` (bits 24 to 31); `ST0` afterwards.
+pub fn fn_00ed944e(e: &mut Engine, ecx: u32, st0: f64) -> HandlerAnswer {
+    let mut d = handler_frame(e, ecx, &[st0]);
+    let answered = exp_split(e, &mut d);
+    HandlerAnswer {
+        eax: u32::from(answered)
+            | u32::from(d.kind) << 8
+            | u32::from(d.status_ah) << 16
+            | u32::from(d.dl) << 24,
+        st0: d.fpu.st(0).store64(),
+    }
+}
+
+/// The frame of the tail's registered forms: the descriptor, and from `state` the error kind (bits 0
+/// to 7), the flags (bits 8 to 15) and the saved control word (bits 16 to 31); `ST0` taken exactly.
+fn tail_frame(d: &mut Dispatch, state: u32, st0: f64) {
+    d.kind = state as u8;
+    d.flags = (state >> 8) as u8;
+    d.saved = (state >> 16) as u16;
+    d.fpu.push(ext_of_double(st0.to_bits()));
+}
+
+/// The registered form of `00ed6133`: the descriptor, the frame's state (as [`tail_frame`]), `ST0`
+/// and the two arguments above the dispatcher's return address; `ST0` afterwards.
+pub fn fn_00ed6133(e: &mut Engine, descriptor: u32, state: u32, st0: f64, y: f64, x: f64) -> f64 {
+    with_dispatch(e, descriptor, |e, d| {
+        tail_frame(d, state, st0);
+        dispatch_tail_from_ctrandisp(e, d, &[y, x]).store64()
+    })
+}
+
+/// The registered form of `00ed613a`, as [`fn_00ed6133`]'s.
+pub fn fn_00ed613a(e: &mut Engine, descriptor: u32, state: u32, st0: f64, y: f64, x: f64) -> f64 {
+    with_dispatch(e, descriptor, |e, d| {
+        tail_frame(d, state, st0);
+        dispatch_tail(e, d, &[y, x]).store64()
+    })
 }
 
 // Translated from 00ed6133 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -5414,7 +5544,7 @@ pub fn exp(e: &mut Engine, x: f64) -> f64 {
     if super::sse2_math_available(e) {
         return e.call(EXP_SSE2, &args![x]).f64();
     }
-    ctrandisp1(e, EXP_DESCRIPTOR, 0, x)
+    e.call(CTRANDISP1, &args![EXP_DESCRIPTOR, 0u32, x]).f64()
 }
 
 // Translated from 00ecae6c (disassembled, FalloutNV.exe 1.4.0.525)
@@ -5425,7 +5555,7 @@ pub fn ci_exp(e: &mut Engine, st0: f64) -> f64 {
     if super::sse2_math_available(e) {
         return e.call(EXP_SSE2_REGISTER, &args![st0]).f64();
     }
-    cintrindisp1(e, EXP_DESCRIPTOR, st0)
+    e.call(CINTRINDISP1, &args![EXP_DESCRIPTOR, st0]).f64()
 }
 
 // Translated from 00ec9760 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -5437,7 +5567,8 @@ pub fn ci_exp(e: &mut Engine, st0: f64) -> f64 {
 /// a NaN, the two added (error type 7 for a quiet one, 1 for a signalling one); both
 /// infinite, the indefinite NaN with type 1.
 pub fn atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
-    ctrandisp2(e, ATAN2_DESCRIPTOR, 0, y, x)
+    e.call(CTRANDISP2, &args![ATAN2_DESCRIPTOR, 0u32, y, x])
+        .f64()
 }
 
 // Translated from 00ec976a (disassembled, FalloutNV.exe 1.4.0.525)
@@ -5880,7 +6011,8 @@ const FMOD_DESCRIPTOR: u32 = 0x011c_18e0;
 /// type 7 for a quiet one, 1 for a signalling one); `x` zero or infinite, or `y` infinite, the
 /// indefinite NaN with type 1.
 pub fn fmod(e: &mut Engine, y: f64, x: f64) -> f64 {
-    ctrandisp2(e, FMOD_DESCRIPTOR, 0, y, x)
+    e.call(CTRANDISP2, &args![FMOD_DESCRIPTOR, 0u32, y, x])
+        .f64()
 }
 
 // Translated from 00ec9144 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -6007,6 +6139,15 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         (0x00ed_26f6, fn_00ed26f6_entry as AbiFn),
         (0x00ed_26f8, fn_00ed26f8_entry as AbiFn),
         entry!(0x00ed_2709, fn_00ed2709() -> u32),
+        entry!(0x00ed_6133, fn_00ed6133(u32, u32, f64, f64, f64) -> f64),
+        entry!(0x00ed_613a, fn_00ed613a(u32, u32, f64, f64, f64) -> f64),
+        entry!(0x00ed_7cbc, fn_00ed7cbc(u32, f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_7d15, fn_00ed7d15(u32, f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_7d38, fn_00ed7d38(u32, f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_9301, fn_00ed9301(u32, f64) -> HandlerAnswer),
+        entry!(0x00ed_9400, fn_00ed9400(u32, f64) -> HandlerAnswer),
+        entry!(0x00ed_9441, fn_00ed9441(u32, f64) -> HandlerAnswer),
+        entry!(0x00ed_944e, fn_00ed944e(u32, f64) -> HandlerAnswer),
     ]
 }
 

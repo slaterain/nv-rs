@@ -45,6 +45,8 @@ pub mod glue;
 pub mod math;
 pub mod math_x87;
 pub mod math_b;
+pub mod math_c;
+pub mod math_c_sse2;
 pub mod mem;
 pub mod runtime;
 pub mod stdio;
@@ -563,5 +565,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(arith::funcs());
     all.extend(math_x87::funcs());
     all.extend(math_b::funcs());
+    all.extend(math_c::funcs());
+    all.extend(math_c_sse2::funcs());
     all
 }

@@ -344,7 +344,7 @@ fn cmpeqsd(dest: Xmm, src: u64) -> Xmm {
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f64 {
+pub(super) fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f64 {
     let m = |e: &Engine, a: u32| e.mem.u64(a);
     let mut x: [Xmm; 8] = [[0; 2]; 8];
     x[0] = xmm0;
@@ -493,26 +493,26 @@ fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f6
 /// zero the argument is compared with, the denormals' scale, the result of +infinity, the
 /// result of a zero, the polynomial pairs (three for `log`, four for `log10`), the two tables
 /// (the reciprocals and the logarithms), and the error codes (NaN, zero, negative).
-struct LogTables {
-    fraction_mask: u32,
-    exponent_bits: u32,
-    index_addend: u32,
-    high_mask: u32,
-    high_subtrahend: Option<u32>,
-    exponent_factor: u32,
-    exact_masks: u32,
-    zero: u32,
-    denormal_scale: u32,
-    infinity: u32,
-    minus_infinity: u32,
-    polynomial: [u32; 3],
-    last_pair: Option<u32>,
-    reciprocals: u32,
-    logarithms: u32,
-    codes: [u32; 3],
+pub(super) struct LogTables {
+    pub(super) fraction_mask: u32,
+    pub(super) exponent_bits: u32,
+    pub(super) index_addend: u32,
+    pub(super) high_mask: u32,
+    pub(super) high_subtrahend: Option<u32>,
+    pub(super) exponent_factor: u32,
+    pub(super) exact_masks: u32,
+    pub(super) zero: u32,
+    pub(super) denormal_scale: u32,
+    pub(super) infinity: u32,
+    pub(super) minus_infinity: u32,
+    pub(super) polynomial: [u32; 3],
+    pub(super) last_pair: Option<u32>,
+    pub(super) reciprocals: u32,
+    pub(super) logarithms: u32,
+    pub(super) codes: [u32; 3],
 }
 
-const LOG10_TABLES: LogTables = LogTables {
+pub(super) const LOG10_TABLES: LogTables = LogTables {
     fraction_mask: 0x010f_d380,
     exponent_bits: 0x010f_d3f0,
     index_addend: 0x010f_d3a0,
