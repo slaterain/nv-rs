@@ -532,9 +532,12 @@ const WIDE_SCENARIOS: &[u32] = &[
     1 | STW_FAIL,
 ];
 
-/// The lengths: a few bytes, to the terminator, past the stack block (a heap one), past what
-/// `_malloca` takes, and negative.
-const WIDE_LENGTHS: &[u32] = &[3, u32::MAX, 0x300, 0x7fff_fff8, 0x8000_0001];
+/// The lengths that read the 0x400-byte text at `PAGE + 0x100`.
+const LONG_LENGTHS: &[u32] = &[0x1fc, 0x1fd, 0x300];
+
+/// The lengths: a few bytes, to the terminator, the last that fits the stack block (0x400 bytes),
+/// the first past it and one further (heap blocks), past what `_malloca` takes, and negative.
+const WIDE_LENGTHS: &[u32] = &[3, u32::MAX, 0x1fc, 0x1fd, 0x300, 0x7fff_fff8, 0x8000_0001];
 
 #[test]
 fn crt_get_string_type_a_stat_wide() {
@@ -552,7 +555,7 @@ fn crt_get_string_type_a_stat_wide() {
     ])
     .setup(|e, case| {
         world(e, case.word(3), 0);
-        let text = if case.word(1) == 0x300 {
+        let text = if LONG_LENGTHS.contains(&case.word(1)) {
             PAGE + 0x100
         } else {
             PAGE + 0x20
@@ -645,9 +648,9 @@ const CONVERT_SCENARIOS: &[u32] = &[
     CALLOC_FAIL,
 ];
 
-/// The lengths: a few bytes, to the terminator, none, past the stack block, past what `_malloca`
-/// takes.
-const CONVERT_LENGTHS: &[u32] = &[5, u32::MAX, 0, 0x300, 0x7fff_fff8];
+/// The lengths: a few bytes, to the terminator, none, the last that fits the stack block, the
+/// first past it and one further, past what `_malloca` takes.
+const CONVERT_LENGTHS: &[u32] = &[5, u32::MAX, 0, 0x1fc, 0x1fd, 0x300, 0x7fff_fff8];
 
 #[test]
 fn convertcp() {
@@ -668,7 +671,11 @@ fn convertcp() {
     .setup(|e, case| {
         world(e, case.word(4), 0);
         let length = case.word(2);
-        let text = if length == 0x300 { PAGE + 0x100 } else { PAGE };
+        let text = if LONG_LENGTHS.contains(&length) {
+            PAGE + 0x100
+        } else {
+            PAGE
+        };
         e.mem.set_u32(OUT + 0x80, length);
         vec![
             case.word(0),
