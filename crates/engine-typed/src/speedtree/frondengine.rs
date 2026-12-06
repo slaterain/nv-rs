@@ -70,10 +70,7 @@ const DEFAULT_REACHED_MESSAGE: u32 = 0x010a_55f8;
 /// The destructor the linker shares between the empty classes (`CVec`, `CIdvRandom`): it does
 /// nothing (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
-/// The `std::vector<CVec>` helpers of `operator=` (`00b1d130`): clear (`00b1e750`), assign over
-/// a range (`00b236a0`), construct a range at the end (`00b25a90`) and reserve (`00b1f590`).
-/// The `std::vector<float>` helpers of `operator=` (`00b1d5d0`): clear (`0044a0a0`), copy a range
-/// (`0044d600`), construct a range at the end (`0060c320`) and reserve (`0044a240`).
+/// The float-vector copy and uninitialised copy helpers used by `00b1d5d0`.
 const FLOAT_COPY_RANGE: u32 = 0x0044_d600;
 const FLOAT_CONSTRUCT_RANGE: u32 = 0x0060_c320;
 /// The most elements the guide vector (`0xFFFFFFFF / 0x38`) and the texture vector

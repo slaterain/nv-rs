@@ -1,10 +1,7 @@
-//! Differential tests for all 83 native functions of the SpeedTree `run_00b0eca0` (24) and
-//! `run_00b32410` (59) modules against their translations.
+//! Differential tests for SpeedTree's checked iterators, vectors, wind routines and length errors.
 //!
-//! Every function is exercised across its branches, loops and error paths, with all intra-batch
-//! `typed_call!` sites running direct in debug builds. The three `CWindEngine` functions test both
-//! thread x87 control words (`MAIN_THREAD` 24-bit and `OTHER_THREADS` 53-bit) bit for bit,
-//! including fixed-input `ROUNDING_BY_THREAD` checks where 24-bit and 53-bit rounding diverge.
+//! `CWindEngine` cases compare both x87 thread control words, including inputs whose rounding
+//! differs between 24-bit and 53-bit precision.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -527,6 +524,11 @@ fn append_byte_keeps_spare_bytes_and_grows_a_full_vector() {
         }
         let (len, cap) = [(0, 0), (0, 3), (2, 3), (3, 3), (3, 3), (0, 1)][mode as usize];
         let (vector, data, _) = make_vector(e, 1, len, cap);
+        if mode == 0 {
+            e.map(0, 0x1000);
+            e.mem.set_u8(0, 0x6b);
+            e.mem.set_u32(vector + 0x14, 0x6b6b_6b6b);
+        }
         if cap != 0 {
             e.mem.write(data, &[0x35, 0x69, 0xa5][..cap as usize]);
         }

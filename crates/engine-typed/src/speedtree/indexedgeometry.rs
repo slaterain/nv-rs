@@ -49,11 +49,7 @@ const WIND_MATRIX_INDICES: u32 = 0x178;
 /// `CWindEngine`'s starting matrix and matrix span.
 const STARTING_MATRIX: u32 = 0x28;
 const MATRIX_SPAN: u32 = 0x2c;
-/// The `std::vector` instantiations of other units this one calls: the clears of the strip-length
-/// and strip vectors, the by-value resizes of those vectors (`RET 0x1c`: the row vector's six
-/// words after the count), the constructions of the row vectors, the growths of the int, short,
-/// float and byte vectors, the pushes of a float and a byte, the colour push's slow path and the
-/// word fill.
+/// The strip-row resizes take the six words of the fill row by value (`RET 0x1c`).
 const RESIZE_STRIP_LENGTHS: u32 = 0x00b3_2880;
 const RESIZE_STRIPS: u32 = 0x00b3_2de0;
 const CONSTRUCT_SHORT_VECTOR: u32 = 0x00b3_36a0;

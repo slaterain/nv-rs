@@ -21,10 +21,7 @@ fn copy_float(e: &mut Engine, to: u32, from: u32) {
 
 /// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-/// `CIdvRandom::CIdvRandom` (`00b3f100`), `GetUniform` (`00b3f130`: low, high; the result in `ST0`),
-/// the function-local static generator of `00b40c80` (`011f8f04`) and its guard word
-/// (`011f8f08`), and `_atexit` (`00ec658f`) with the destructor the static registers
-/// (`00fdc740`).
+/// State and exit callback for the static random generator in `00b40c80`.
 const RANDOM_STATIC: u32 = 0x011f_8f04;
 const RANDOM_GUARD: u32 = 0x011f_8f08;
 const RANDOM_DESTRUCTOR: u32 = 0x00fd_c740;

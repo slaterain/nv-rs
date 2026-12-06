@@ -27,13 +27,13 @@ const PARSE_THROW_INFO: u32 = 0x0117_0384;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// The pointer to the text the file's header string is compared with (`011ad36c`).
 const HEADER_TEXT_POINTER: u32 = 0x011a_d36c;
-/// The 32-bit element vector helpers (`run_00b169c0`): the default constructor and the tidy.
+/// The default constructor for a vector of 32-bit elements.
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 /// `00b33370`: the destructor of a 32-bit element vector (the array element destructor).
 const WORD_DESTRUCTOR: u32 = 0x00b3_3370;
 /// The shared empty destructor used by `CIdvRandom`.
 const RANDOM_DESTRUCT: u32 = 0x00aa_7830;
-/// CRT array construction and destruction, and `_time64`.
+/// The CRT array construction iterator.
 const EH_VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
 
 /// The float constants the code loads (addresses in the exe's data): `-1.0f` (`01012054`), `0.0`

@@ -87,10 +87,7 @@ const BILLBOARD_VECTOR_C: u32 = 0x011f_8ce0;
 const BILLBOARD_VECTOR_D: u32 = 0x011f_8cd4;
 const BILLBOARD_TABLE: u32 = 0x011f_8ca4;
 const BILLBOARD_RESULTS: u32 = 0x011f_8d08;
-/// The `SLodGeometry` constructor (`00b274a0`), destructor (`00b274d0`) and vector deleting
-/// destructor (`00b277b0`), this file's, and the CRT's `eh vector constructor iterator`
-/// (`00ec782f`: array, size, count, constructor, destructor) and `eh vector destructor
-/// iterator` (`00ec5fce`: array, size, count, destructor).
+/// The element callbacks for an array of `SLodGeometry` objects.
 const LOD_CONSTRUCTOR: u32 = 0x00b2_74a0;
 const LOD_DESTRUCTOR: u32 = 0x00b2_74d0;
 const EH_VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x00ec_782f;
