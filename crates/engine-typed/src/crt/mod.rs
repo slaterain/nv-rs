@@ -44,6 +44,7 @@ pub mod fdiv;
 pub mod glue;
 pub mod math;
 pub mod mem;
+pub mod misc2;
 pub mod runtime;
 pub mod stdio;
 pub mod string;
@@ -559,5 +560,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
+    all.extend(misc2::funcs());
     all
 }
