@@ -1568,15 +1568,17 @@ impl Engine {
         if traced {
             self.stack_frames.push((block, size));
         }
-        let r = if checked {
-            let outer = self.checked_stack_top.replace((thread, block, size));
-            let result =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self, Ptr::new(block))));
+        // With the block check on, this frame is the current checked frame for
+        // `recover_stl_argument_area` while `f` runs. `f` is called in one place only, as the
+        // closure is inlined at every call site. A stop that unwinds through `f` leaves the entry
+        // naming this ended frame until the frame around it returns. A by-value argument built
+        // in the meantime isn't recovered, and its words are copied, as they would be without
+        // the entry.
+        let outer = checked.then(|| self.checked_stack_top.replace((thread, block, size)));
+        let r = f(self, Ptr::new(block));
+        if let Some(outer) = outer {
             self.checked_stack_top = outer;
-            result.unwrap_or_else(|stop| std::panic::resume_unwind(stop))
-        } else {
-            f(self, Ptr::new(block))
-        };
+        }
         if traced {
             self.stack_frames.pop();
         }
