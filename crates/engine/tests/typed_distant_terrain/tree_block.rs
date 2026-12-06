@@ -917,7 +917,7 @@ fn construct_group_array_matches_translation() {
         0x006f_9870,
         tree_block::construct_group_array(Ptr<SimpleArray>) -> Ptr<SimpleArray>
     ))
-    .with_fixture(|diff| array_constructor_fixture(diff))
+    .with_fixture(array_constructor_fixture)
     .run()
     .assert_same();
 }
@@ -928,7 +928,7 @@ fn construct_instance_array_matches_translation() {
         0x006f_9740,
         tree_block::construct_instance_array(Ptr<SimpleArray>) -> Ptr<SimpleArray>
     ))
-    .with_fixture(|diff| array_constructor_fixture(diff))
+    .with_fixture(array_constructor_fixture)
     .run()
     .assert_same();
 }
@@ -1810,7 +1810,7 @@ fn billboards_fixture(diff: Diff, append: bool, seen: Rc<Cell<u32>>) -> Diff {
                 if case.word(1) == 0 {
                     109.137_51
                 } else {
-                    -31.447_269
+                    -31.447_27
                 },
             );
             e.mem.set_f32(this + TreeType::height.off, 173.825_01);
@@ -1917,7 +1917,7 @@ fn instance_words(i: u32) -> [u32; 8] {
         scale.to_bits(),
         0x957 + i * 7,
         0x459 + i,
-        0x6b6b_6b00 | i % 2,
+        0x6b6b_6b00 | (i % 2),
     ]
 }
 
