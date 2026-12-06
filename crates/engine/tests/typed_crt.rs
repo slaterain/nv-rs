@@ -1848,7 +1848,8 @@ fn setlocale_finally() {
 
 /// `__sopen_helper`'s `__finally` block: no unlock, an unlock, and an unlock after an error that
 /// clears the handle's `FOPEN` bit, for handles in the first and second block, the last entry of
-/// one, and a negative one (the block before the table).
+/// one, and a negative one (the block before the table). Every handle starts open, so the clear
+/// shows.
 #[test]
 fn sopen_helper_finally() {
     Diff::new(entry!(
@@ -1866,6 +1867,11 @@ fn sopen_helper_finally() {
         e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
         e.mem.set_u32(0x0127_0960, BLOCKS);
         e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
+        for block in [BLOCKS, BLOCKS + 0x800, BLOCKS + 0x1000] {
+            for entry in 0..0x20 {
+                e.mem.set_u8(block + 0x40 * entry + 4, 0xff);
+            }
+        }
         e.mem.set_u32(OUT + 0x200, case.word(2));
         vec![case.word(0), case.word(1), OUT + 0x200]
     })
