@@ -3,12 +3,15 @@ use std::{cell::Cell, rc::Rc};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{
-    layout::{BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED},
+    layout::{
+        BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, BGSTerrainManager, SimpleList,
+        BLOCKS_LOADED,
+    },
     object_block, DISTANT_TERRAIN,
 };
-use engine_typed::{ai, dispatch, multibound, scene};
+use engine_typed::{ai, cell_refs, dispatch, draw, multibound, scene};
 
-use super::world::{shape, storage, World};
+use super::world::{scene_object, shape, storage, World};
 
 #[test]
 fn selects_normal_or_stinger_node() {
@@ -352,4 +355,254 @@ fn resets_loaded_multibounds_with_optional_stinger() {
     .run();
     report.assert_same();
     assert_eq!(checked.get(), 3 * report.runs);
+}
+
+#[test]
+fn sets_subtree_visibility_from_the_low_byte() {
+    Diff::new(entry!(
+        0x006f_58e0,
+        object_block::set_subtree_visibility(u32, u8)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0x100, 0x101, 0xff]), Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        World::new(e);
+        if case.word(1) == 2 {
+            return vec![0, case.word(0)];
+        }
+        let root = if case.word(1) == 0 {
+            scene_object(e, &[])
+        } else {
+            let first = shape(e);
+            let second = shape(e);
+            e.mem.set_u32(second.addr() + 0x30, 0x6a);
+            scene_object(e, &[first, second])
+        };
+        vec![root.addr(), case.word(0)]
+    })
+    .expect_stops(|case| case.word(1) == 2)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn updates_stinger_visibility_for_loaded_cells_and_skips_empty_children() {
+    const POSITIONS: [[u32; 3]; 3] = [
+        [0x457f_ffff, 0xc481_0001, 0x8000_0000],
+        [0x4580_0000, 0x4681_0003, 0x3f80_0001],
+        [0x4580_0001, 0xc386_0007, 0x4878_0001],
+    ];
+    let visits = Rc::new(Cell::new([0; 3]));
+    let seen = visits.clone();
+    let report = Diff::new(entry!(
+        0x006f_5970,
+        object_block::update_stinger_visibility(Ptr<BGSDistantObjectBlock>, u32, u32, u16, u16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&multibound::MULTIBOUND)
+    .family(&draw::DRAW)
+    .family(&cell_refs::CELL_REFS)
+    .setup(move |e, _| {
+        let world = World::new(e);
+        let children = std::array::from_fn::<_, 3, _>(|_| shape(e));
+        let unused = shape(e);
+        let root = scene_object(e, &[children[0], unused, children[1], children[2]]);
+        let array = e.mem.u32(root.addr() + 0xa0);
+        e.mem.set_u32(array + 4, 0);
+        let cells = std::array::from_fn::<_, 3, _>(|i| {
+            for (j, bits) in POSITIONS[i].iter().enumerate() {
+                e.mem
+                    .set_u32(children[i].addr() + 0x8c + 4 * j as u32, *bits);
+            }
+            let cell = storage(e, 0xd4);
+            e.mem.set_u8(cell + 0x26, [4, 5, 6][i]);
+            e.mem.set_u8(cell + 0xd0, [1, 0, 1][i]);
+            if i < 2 {
+                e.mem.set_u32(children[i].addr() + 0x30, 0x30);
+            }
+            cell
+        });
+        let space = e.get(world.manager, BGSTerrainManager::world).addr();
+        let seen = seen.clone();
+        e.register_double(0x0058_7550, move |e, a| {
+            assert_eq!(a[0], space);
+            let point = std::array::from_fn(|i| e.mem.u32(a[1] + 4 * i as u32));
+            let i = POSITIONS.iter().position(|&bits| bits == point).unwrap();
+            let mut visits = seen.get();
+            visits[i] += 1;
+            seen.set(visits);
+            cells[i].into_ret()
+        });
+        vec![
+            world.blocks[0].addr(),
+            root.addr(),
+            0x1234_5678,
+            0xffff_ff95,
+            0x8965_6b37,
+        ]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(visits.get(), [3 * report.runs; 3]);
+}
+
+fn seed_loaded_list(e: &mut Engine, items: &[u32]) {
+    let mut node = Ptr::new(BLOCKS_LOADED);
+    for (i, &item) in items.iter().enumerate() {
+        let next = if i + 1 == items.len() {
+            Ptr::NULL
+        } else {
+            Ptr::new(storage(e, SimpleList::SIZE))
+        };
+        e.set(node, SimpleList::item, item);
+        e.set(node, SimpleList::next, next);
+        node = next;
+    }
+}
+
+#[test]
+fn appends_to_empty_or_populated_loaded_list() {
+    Diff::new(entry!(
+        0x006f_6090,
+        object_block::list_loaded_block(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        let world = World::new(e);
+        seed_loaded_list(
+            e,
+            &[if case.word(0) == 0 {
+                0
+            } else {
+                world.blocks[1].addr()
+            }],
+        );
+        vec![world.blocks[0].addr()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn recognizes_non_null_entries_in_the_loaded_list() {
+    Diff::new(entry!(
+        0x006f_6100,
+        object_block::is_block_listed(Ptr<BGSDistantObjectBlock>) -> bool
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let world = World::new(e);
+        let [first, second, missing, _] = world.blocks.map(Ptr::addr);
+        seed_loaded_list(e, &[first, 0, second]);
+        vec![[first, second, missing, 0][case.word(0) as usize]]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn removes_all_loaded_list_occurrences() {
+    Diff::new(entry!(
+        0x006f_60c0,
+        object_block::unlist_loaded_block(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1, 2])])
+    .setup(|e, case| {
+        let world = World::new(e);
+        let [target, other, last, _] = world.blocks.map(Ptr::addr);
+        match case.word(0) {
+            0 => seed_loaded_list(e, &[other, last]),
+            1 => seed_loaded_list(e, &[other, target, last]),
+            _ => seed_loaded_list(e, &[target, other, target, last]),
+        }
+        vec![target]
+    })
+    .max_calls(128)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn takes_or_discards_finished_regular_and_stinger_results() {
+    Diff::new(entry!(
+        0x006f_6150,
+        object_block::take_loaded_objects(Ptr<BGSDistantObjectBlock>, bool)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
+    .family(&dispatch::DISPATCH)
+    .inputs(&[Input::Of(&[0, 3, 4, 5]), Input::Of(&[0, 3, 4]), Input::Flag])
+    .setup(|e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
+        for (i, holder) in [
+            BGSDistantObjectBlock::load_task,
+            BGSDistantObjectBlock::stinger_task,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let task = e.get(world.blocks[i], BGSDistantObjectBlock::load_task);
+            let state = case.word(i);
+            e.mem.set_u32(task.addr() + 0xc, state);
+            e.set(block, holder, if state == 0 { Ptr::NULL } else { task });
+            let mesh = shape(e);
+            let node = scene_object(e, &[]);
+            e.set(task, BGSDistantObjectBlockLoadTask::mesh, mesh);
+            e.set(task, BGSDistantObjectBlockLoadTask::scene_node, node);
+        }
+        vec![block.addr(), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn reads_the_player_post_apocalypse_byte() {
+    Diff::new(entry!(0x006f_6520, object_block::player_post_apocalypse(Ptr) -> u8))
+        .family(&DISTANT_TERRAIN)
+        .inputs(&[Input::Of(&[0, 1, 0xff])])
+        .setup(|e, case| {
+            let player = storage(e, 0xdf4);
+            e.mem.set_u8(player + 0xdf2, case.word(0) as u8);
+            vec![player]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn marks_a_block_for_detach() {
+    Diff::new(entry!(
+        0x006f_73b0,
+        object_block::mark_for_detach(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(|e, case| {
+        let block = Ptr::new(storage(e, BGSDistantObjectBlock::SIZE));
+        e.set(
+            block,
+            BGSDistantObjectBlock::detach_flag,
+            case.word(0) as u8,
+        );
+        vec![block.addr()]
+    })
+    .run()
+    .assert_same();
 }

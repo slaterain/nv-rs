@@ -2,10 +2,10 @@ use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::{
-    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED,
+    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED, TES,
 };
-use super::FAMILY;
-use crate::{ai, dispatch, multibound, scene};
+use super::{runs, FAMILY};
+use crate::{ai, cell_refs, dispatch, draw, multibound, scene};
 
 const PRINT_FORMATTED: u32 = 0x0040_6d00;
 
@@ -203,6 +203,202 @@ pub fn copy_loaded_node(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>
     )
 }
 
+// Typed from 006f58e0
+pub fn set_subtree_visibility(e: &mut Engine, object: u32, visible: u8) {
+    if object != 0 {
+        typed_call!(
+            scene::FAMILY,
+            0x0045_0f90,
+            scene::trees::set_app_culled(e, Ptr::new(object), u8::from(visible == 0))
+        );
+    }
+    if e.vcall(object, 0x0c, &args![]).u32() == 0 {
+        return;
+    }
+    let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+    let mut index = 0;
+    while index
+        < typed_call!(
+            dispatch::FAMILY,
+            0x0045_3470,
+            dispatch::scene::esize_of_children(e, node)
+        )
+    {
+        let child = typed_call!(
+            multibound::FAMILY,
+            0x0045_bc00,
+            multibound::getters::node_child(e, node, index)
+        );
+        typed_call!(
+            FAMILY,
+            0x006f_58e0,
+            set_subtree_visibility(e, child, visible)
+        );
+        index += 1;
+    }
+}
+
+// Typed from 006f5970
+pub fn update_stinger_visibility(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlock>,
+    object: u32,
+    word: u32,
+    first: u16,
+    second: u16,
+) {
+    if e.vcall(object, 0x0c, &args![]).u32() != 0 {
+        let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+        let mut index = 0;
+        while index
+            < typed_call!(
+                dispatch::FAMILY,
+                0x0045_3470,
+                dispatch::scene::esize_of_children(e, node)
+            )
+        {
+            let child = typed_call!(
+                multibound::FAMILY,
+                0x0045_bc00,
+                multibound::getters::node_child(e, node, index)
+            );
+            if child != 0 {
+                typed_call!(
+                    FAMILY,
+                    0x006f_5970,
+                    update_stinger_visibility(e, this, child, word, first, second)
+                );
+            }
+            index += 1;
+        }
+        return;
+    }
+
+    let cell_ready = e.with_stack(0xc, |e, point| {
+        let position = typed_call!(
+            draw::FAMILY,
+            0x0045_bb80,
+            draw::packet::world_translate(e, object)
+        );
+        for offset in [0, 4, 8] {
+            e.mem
+                .set_u32(point.addr() + offset, e.mem.u32(position + offset));
+        }
+        let tes: u32 = e.global(TES);
+        let world = typed_call!(
+            multibound::FAMILY,
+            0x004f_d3e0,
+            multibound::getters::world_space(e, Ptr::new(tes))
+        );
+        let cell = e.call(0x0058_7550, &args![world, point]).u32();
+        let tes: u32 = e.global(TES);
+        typed_call!(
+            cell_refs::FAMILY,
+            0x0045_11e0,
+            cell_refs::attach::is_cell_loaded(e, tes, cell, 1)
+        ) && e.call(0x0055_7d30, &args![cell]).bool()
+    });
+    typed_call!(
+        FAMILY,
+        0x006f_58e0,
+        set_subtree_visibility(e, object, u8::from(!cell_ready))
+    );
+}
+
+// Typed from 006f6090
+pub fn list_loaded_block(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    e.with_stack(4, |e, item| {
+        e.mem.set_u32(item.addr(), this.addr());
+        e.call(0x0090_5820, &args![BLOCKS_LOADED, item]);
+    });
+}
+
+// Typed from 006f60c0
+pub fn unlist_loaded_block(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    e.with_stack(4, |e, item| {
+        while typed_call!(FAMILY, 0x006f_6100, is_block_listed(e, this)) {
+            e.mem.set_u32(item.addr(), this.addr());
+            e.call(0x0090_5330, &args![BLOCKS_LOADED, item]);
+        }
+    });
+}
+
+// Typed from 006f6100
+pub fn is_block_listed(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) -> bool {
+    let mut node = BLOCKS_LOADED;
+    while node != 0 {
+        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
+        let block = e.get(Ptr::new(item), SimpleList::item);
+        if block != 0 && block == this.addr() {
+            return true;
+        }
+        node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
+    }
+    false
+}
+
+fn pointer(e: &mut Engine, at: u32) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
+}
+
+fn assign_task(e: &mut Engine, holder: u32, task: u32) {
+    typed_call!(
+        cell_refs::FAMILY,
+        0x006f_74f0,
+        cell_refs::queue::task_pointer_assign(e, holder, task)
+    );
+}
+
+// Typed from 006f6150
+pub fn take_loaded_objects(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, take: bool) {
+    type Block = BGSDistantObjectBlock;
+    let base = this.addr();
+    let load_task = base + Block::load_task.off;
+    let stinger_task = base + Block::stinger_task.off;
+    for (holder, other, output) in [
+        (load_task, stinger_task, Block::scene_node),
+        (stinger_task, load_task, Block::stinger),
+    ] {
+        if pointer(e, holder) == 0 {
+            continue;
+        }
+        let task = pointer(e, holder);
+        if !e.call(0x0044_9110, &args![task]).bool() {
+            continue;
+        }
+        if take {
+            if holder == load_task {
+                let task = Ptr::new(pointer(e, holder));
+                typed_call!(
+                    FAMILY,
+                    0x006f_aa30,
+                    runs::copy_loaded_mesh(e, task, this.byte_add(Block::mesh.off).cast())
+                );
+            }
+            let task = Ptr::new(pointer(e, holder));
+            typed_call!(
+                FAMILY,
+                0x006f_6250,
+                copy_loaded_node(e, task, this.byte_add(output.off).cast())
+            );
+        }
+        assign_task(e, holder, 0);
+        if pointer(e, other) == 0 {
+            e.set(this, Block::done_loading, 1);
+        }
+    }
+}
+
+// Typed from 006f6520
+pub fn player_post_apocalypse(e: &mut Engine, player: Ptr) -> u8 {
+    e.mem.u8(player.addr() + 0xdf2)
+}
+
+// Typed from 006f73b0
+pub fn mark_for_detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    e.set(this, BGSDistantObjectBlock::detach_flag, 1);
+}
+
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x006f_55f0, block_path(u32, u32, u32, u16, u16)),
@@ -226,11 +422,28 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
             block_scene_node(Ptr<BGSDistantObjectBlock>, bool) -> u32
         ),
         entry!(0x006f_5840, reset_object_block_cull_results()),
+        entry!(0x006f_58e0, set_subtree_visibility(u32, u8)),
+        entry!(
+            0x006f_5970,
+            update_stinger_visibility(Ptr<BGSDistantObjectBlock>, u32, u32, u16, u16)
+        ),
         entry!(0x006f_5a70, show_subtree(Ptr<BGSDistantObjectBlock>, u32)),
         entry!(0x006f_6070, high_priority(Ptr<BGSDistantObjectBlock>) -> u8),
+        entry!(0x006f_6090, list_loaded_block(Ptr<BGSDistantObjectBlock>)),
+        entry!(0x006f_60c0, unlist_loaded_block(Ptr<BGSDistantObjectBlock>)),
+        entry!(
+            0x006f_6100,
+            is_block_listed(Ptr<BGSDistantObjectBlock>) -> bool
+        ),
+        entry!(
+            0x006f_6150,
+            take_loaded_objects(Ptr<BGSDistantObjectBlock>, bool)
+        ),
         entry!(
             0x006f_6250,
             copy_loaded_node(Ptr<BGSDistantObjectBlockLoadTask>, Ptr) -> u32
         ),
+        entry!(0x006f_6520, player_post_apocalypse(Ptr) -> u8),
+        entry!(0x006f_73b0, mark_for_detach(Ptr<BGSDistantObjectBlock>)),
     ]
 }
