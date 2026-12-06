@@ -141,10 +141,10 @@ nvse_not_built_in() {
         nv_nvse=$nv_data/$nv_nvse
         children "$nv_nvse" Plugins | while IFS= read -r nv_plugins; do
             nv_plugins=$nv_nvse/$nv_plugins
-            ls -1 -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
+            ls -1A -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
                 [ -f "$nv_plugins/$nv_name" ] || continue
                 case $(lower "$nv_name") in
-                (jip_nvse.dll | johnnyguitarnvse.dll | ui_organizer.dll) ;;
+                (.dll | jip_nvse.dll | johnnyguitarnvse.dll | ui_organizer.dll) ;;
                 (*.dll) printf '%s\n' "$nv_name" ;;
                 esac
             done
