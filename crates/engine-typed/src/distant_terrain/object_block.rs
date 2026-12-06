@@ -1,11 +1,13 @@
+use engine_core::extend::Hook;
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::{
-    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED, TES,
+    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED, MODEL_LOADER,
+    OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER, TES,
 };
-use super::{runs, FAMILY};
-use crate::{ai, cell_refs, dispatch, draw, multibound, scene};
+use super::{runs, with_heap_context, FAMILY};
+use crate::{ai, animation, cell_refs, crt, dispatch, draw, game_update, multibound, scene};
 
 const PRINT_FORMATTED: u32 = 0x0040_6d00;
 
@@ -399,6 +401,466 @@ pub fn mark_for_detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
     e.set(this, BGSDistantObjectBlock::detach_flag, 1);
 }
 
+const SOURCE_FILE: u32 = 0x0106_da18;
+const FILE_EXISTS: u32 = 0x0045_6a20;
+const TASK_SLOT_QUEUE: u32 = 0x20;
+
+fn copy_pointer(e: &mut Engine, to: Ptr, from: Ptr) {
+    typed_call!(
+        ai::FAMILY,
+        0x006e_5cc0,
+        ai::movement::ni_pointer_assign(e, to, from)
+    );
+}
+
+fn assign_pointer(e: &mut Engine, slot: Ptr, value: Ptr) {
+    typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, slot, value)
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn allocate_load_task(
+    e: &mut Engine,
+    block: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    level: u32,
+    x: i16,
+    y: i16,
+    flag: impl FnOnce(&mut Engine) -> u8,
+    priority: u8,
+) -> u32 {
+    let task = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, 0x58));
+    if task.is_null() {
+        return 0;
+    }
+    let flag = flag(e);
+    typed_call!(
+        FAMILY,
+        0x006f_6d10,
+        construct_load_task(
+            e,
+            task.cast(),
+            block,
+            world,
+            i32::from(x) as u32,
+            i32::from(y) as u32,
+            level,
+            flag,
+            priority,
+            0
+        )
+    )
+    .addr()
+}
+
+// Typed from 006f6270
+pub fn queue_high_priority_load(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    level: u32,
+    x: i16,
+    y: i16,
+) {
+    type Block = BGSDistantObjectBlock;
+    with_heap_context(e, 0x24, SOURCE_FILE, 0x240, |e| {
+        copy_pointer(
+            e,
+            this.byte_add(Block::old_mesh.off).cast(),
+            this.byte_add(Block::mesh.off).cast(),
+        );
+        let task = allocate_load_task(e, this, world, level, x, y, |_| 1, 1);
+        let holder = this.addr() + Block::load_task.off;
+        assign_task(e, holder, task);
+        let task = pointer(e, holder);
+        e.vcall(task, TASK_SLOT_QUEUE, &args![]);
+        e.set(this, Block::done_loading, 0);
+        e.set(this, Block::attached, 0);
+    });
+}
+
+fn reload_block(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    level: u32,
+    x: i16,
+    y: i16,
+    high_priority: bool,
+) {
+    type Block = BGSDistantObjectBlock;
+    let line = if high_priority { 0x272 } else { 0x250 };
+    with_heap_context(e, 0x24, SOURCE_FILE, line, |e| {
+        copy_pointer(
+            e,
+            this.byte_add(Block::old_mesh.off).cast(),
+            this.byte_add(Block::mesh.off).cast(),
+        );
+        copy_pointer(
+            e,
+            this.byte_add(Block::old_stinger.off).cast(),
+            this.byte_add(Block::stinger.off).cast(),
+        );
+        for field in [Block::load_task, Block::stinger_task] {
+            let holder = this.addr() + field.off;
+            if pointer(e, holder) != 0 {
+                let task = pointer(e, holder);
+                let manager: u32 = e.global(TASK_MANAGER);
+                e.call(0x0044_ac40, &args![manager, task, 0u32]);
+                assign_task(e, holder, 0);
+            }
+        }
+        let task = allocate_load_task(
+            e,
+            this,
+            world,
+            level,
+            x,
+            y,
+            |e| {
+                if high_priority {
+                    0
+                } else {
+                    let player: u32 = e.global(PLAYER);
+                    typed_call!(
+                        FAMILY,
+                        0x006f_6520,
+                        player_post_apocalypse(e, Ptr::new(player))
+                    )
+                }
+            },
+            u8::from(high_priority),
+        );
+        let holder = this.addr() + Block::load_task.off;
+        assign_task(e, holder, task);
+        e.set(this, Block::detach_count, 0);
+        let task = pointer(e, holder);
+        e.vcall(task, TASK_SLOT_QUEUE, &args![]);
+        e.set(this, Block::done_loading, 0);
+        e.set(this, Block::attached, 0);
+        e.set(this, Block::high_priority, u8::from(high_priority));
+        e.set(this, Block::prepared, 0);
+    });
+}
+
+// Typed from 006f6370
+pub fn reload(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    level: u32,
+    x: i16,
+    y: i16,
+) {
+    reload_block(e, this, world, level, x, y, false);
+}
+
+// Typed from 006f6540
+pub fn reload_high_priority(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    level: u32,
+    x: i16,
+    y: i16,
+) {
+    reload_block(e, this, world, level, x, y, true);
+}
+
+// Typed from 006f6d10
+#[allow(clippy::too_many_arguments)]
+pub fn construct_load_task(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlockLoadTask>,
+    block: Ptr<BGSDistantObjectBlock>,
+    world: u32,
+    x: u32,
+    y: u32,
+    level: u32,
+    flag: u8,
+    high_priority: u8,
+    stinger: u8,
+) -> Ptr<BGSDistantObjectBlockLoadTask> {
+    type Task = BGSDistantObjectBlockLoadTask;
+    e.call(0x00c3_ce60, &args![this, 3u32]);
+    e.set(this, Task::vtable, OBJECT_TASK_VTABLE);
+    e.set(this, Task::finished_queuing, 0);
+    e.set(this, Task::x, x);
+    e.set(this, Task::y, y);
+    e.set(this, Task::level, level);
+    e.set(this, Task::block, block);
+    e.set(this, Task::world, Ptr::new(world));
+    for field in [Task::mesh, Task::scene_node] {
+        typed_call!(
+            animation::FAMILY,
+            0x0063_3c90,
+            animation::queued::pointer_init(e, this.byte_add(field.off).cast(), Ptr::NULL)
+        );
+    }
+    e.set(this, Task::canceled, 0);
+    e.set(this, Task::stinger, stinger);
+    e.with_stack(0x104, |e, name| {
+        let name = name.addr();
+        let world_space = e.get(this, Task::world).addr();
+        let [x0, x1, ..] = x.to_le_bytes();
+        let [y0, y1, ..] = y.to_le_bytes();
+        let x16 = u16::from_le_bytes([x0, x1]);
+        let y16 = u16::from_le_bytes([y0, y1]);
+        let swapped = stinger == 0
+            && high_priority == 0
+            && e.hook_users(Hook::MakeObjLODPath) != 0
+            && e.site(0x006f_6df1, &[world_space, level, x, y, name])
+                .is_some();
+        if swapped {
+            if e.call(FILE_EXISTS, &args![name, 0u32, 0u32, u32::MAX])
+                .u32()
+                == 0
+            {
+                let world_space = e.get(this, Task::world).addr();
+                typed_call!(
+                    FAMILY,
+                    0x006f_55f0,
+                    block_path(e, name, world_space, level, x16, y16)
+                );
+            }
+        } else if stinger == 0 {
+            let post_apocalypse = flag != 0 || {
+                let player: u32 = e.global(PLAYER);
+                typed_call!(
+                    FAMILY,
+                    0x006f_6520,
+                    player_post_apocalypse(e, Ptr::new(player))
+                ) != 0
+            };
+            if high_priority != 0 {
+                typed_call!(
+                    FAMILY,
+                    0x006f_5640,
+                    high_priority_block_path(e, name, world_space, level, x16, y16)
+                );
+            } else if post_apocalypse {
+                typed_call!(
+                    FAMILY,
+                    0x006f_5690,
+                    post_apocalypse_block_path(e, name, world_space, level, x16, y16)
+                );
+                if e.call(FILE_EXISTS, &args![name, 0u32, 0u32, u32::MAX])
+                    .u32()
+                    == 0
+                {
+                    let world_space = e.get(this, Task::world).addr();
+                    typed_call!(
+                        FAMILY,
+                        0x006f_55f0,
+                        block_path(e, name, world_space, level, x16, y16)
+                    );
+                }
+            } else {
+                typed_call!(
+                    FAMILY,
+                    0x006f_55f0,
+                    block_path(e, name, world_space, level, x16, y16)
+                );
+            }
+        } else if high_priority != 0 {
+            typed_call!(
+                FAMILY,
+                0x006f_5730,
+                high_priority_stinger_path(e, name, world_space, level, x16, y16)
+            );
+        } else {
+            typed_call!(
+                FAMILY,
+                0x006f_56e0,
+                stinger_path(e, name, world_space, level, x16, y16)
+            );
+        }
+        e.call(0x00c3_cee0, &args![this, name + 5]);
+    });
+    e.call(0x00c3_cf60, &args![this, 0u32]);
+    this
+}
+
+// Typed from 006f6fb0
+pub fn delete_load_task(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlockLoadTask>,
+    flags: u32,
+) -> Ptr<BGSDistantObjectBlockLoadTask> {
+    typed_call!(FAMILY, 0x006f_6fe0, destroy_load_task(e, this));
+    if flags & 1 != 0 {
+        e.call(0x0040_1030, &args![this]);
+    }
+    this
+}
+
+// Typed from 006f6fe0
+pub fn destroy_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
+    type Task = BGSDistantObjectBlockLoadTask;
+    e.set(this, Task::vtable, OBJECT_TASK_VTABLE);
+    let mesh = this.byte_add(Task::mesh.off).cast();
+    let node = this.byte_add(Task::scene_node.off).cast();
+    assign_pointer(e, mesh, Ptr::NULL);
+    assign_pointer(e, node, Ptr::NULL);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0045_cec0,
+        dispatch::refs::release_held(e, node)
+    );
+    typed_call!(
+        dispatch::FAMILY,
+        0x0045_cec0,
+        dispatch::refs::release_held(e, mesh)
+    );
+    e.call(0x00c3_cea0, &args![this]);
+}
+
+fn queue_texture(e: &mut Engine, task: Ptr<BGSDistantObjectBlockLoadTask>, buffer: Ptr) {
+    let word = e.call(0x0043_cc60, &args![task]).u32();
+    let loader: u32 = e.global(MODEL_LOADER);
+    e.call(0x0044_36c0, &args![loader, buffer, word, task]);
+}
+
+// Typed from 006f7070
+pub fn queue_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
+    type Task = BGSDistantObjectBlockLoadTask;
+    if e.get(this, Task::stinger) == 0 {
+        e.with_stack(0x104, |e, diffuse| {
+            e.with_stack(0x104, |e, normal| {
+                let world = e.get(this, Task::world).addr();
+                typed_call!(
+                    FAMILY,
+                    0x006f_5780,
+                    diffuse_texture_path(e, diffuse.addr(), world)
+                );
+                queue_texture(e, this, diffuse);
+                let world = e.get(this, Task::world).addr();
+                typed_call!(
+                    FAMILY,
+                    0x006f_57c0,
+                    normal_texture_path(e, normal.addr(), world)
+                );
+                queue_texture(e, this, normal);
+            });
+        });
+    }
+    e.set(this, Task::finished_queuing, 1);
+    e.vcall(this.addr(), 0x28, &args![]);
+}
+
+// Typed from 006f71a0
+pub fn cancel_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>, a: u32, b: u32) {
+    if e.get(this, BGSDistantObjectBlockLoadTask::canceled) == 0 {
+        e.set(this, BGSDistantObjectBlockLoadTask::canceled, 1);
+        e.call(0x00c3_cb70, &args![this, a, b]);
+    }
+}
+
+fn task_name(e: &mut Engine, task: Ptr<BGSDistantObjectBlockLoadTask>) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, task))
+}
+
+fn stream_object(e: &mut Engine, stream: Ptr) -> u32 {
+    e.call(0x0043_b200, &args![stream, 0u32]).u32()
+}
+
+// Typed from 006f71e0
+pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
+    type Task = BGSDistantObjectBlockLoadTask;
+    with_heap_context(e, 0x24, SOURCE_FILE, 0x39a, |e| {
+        let file = e.call(0x00c3_cff0, &args![this, 0u32, 1u32]).u32();
+        let found = file != 0 || {
+            let name = task_name(e, this);
+            e.call(FILE_EXISTS, &args![name, 0u32, 6u32, 1u32]).u32() != 0
+        };
+        e.with_stack(0x5d4, |e, stream| {
+            e.call(0x0043_cfd0, &args![stream]);
+            let loaded = found && {
+                let name = task_name(e, this);
+                e.call(0x00c3_a8a0, &args![stream, name, file]).bool()
+            };
+            if loaded {
+                let object = stream_object(e, stream);
+                let mesh = if e.vcall(object, 0xc, &args![]).u32() != 0 {
+                    let object = stream_object(e, stream);
+                    let holder = this.byte_add(Task::scene_node.off).cast::<()>();
+                    assign_pointer(e, holder, Ptr::new(object));
+                    let node = Ptr::new(pointer(e, holder.addr()));
+                    typed_call!(
+                        multibound::FAMILY,
+                        0x0045_bc00,
+                        multibound::getters::node_child(e, node, 0)
+                    )
+                } else {
+                    stream_object(e, stream)
+                };
+                assign_pointer(e, this.byte_add(Task::mesh.off).cast(), Ptr::new(mesh));
+            } else {
+                let block = e.get(this, Task::block);
+                if typed_call!(FAMILY, 0x006f_6070, high_priority(e, block)) != 0 {
+                    let block = e.get(this, Task::block);
+                    typed_call!(FAMILY, 0x006f_73b0, mark_for_detach(e, block));
+                }
+            }
+            e.call(0x0043_d090, &args![stream]);
+        });
+    });
+}
+
+// Typed from 006f73d0
+pub fn finish_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
+    type Task = BGSDistantObjectBlockLoadTask;
+    let mesh_slot = this.byte_add(Task::mesh.off).cast::<()>();
+    if pointer(e, mesh_slot.addr()) != 0 {
+        if e.get(this, Task::canceled) == 0 {
+            let block = e.get(this, Task::block);
+            typed_call!(FAMILY, 0x006f_6150, take_loaded_objects(e, block, true));
+            let block = e.get(this, Task::block);
+            let terrain = pointer(e, block.addr());
+            let manager = pointer(e, terrain);
+            typed_call!(
+                game_update::FAMILY,
+                0x0092_9260,
+                game_update::cell_frame::terrain_set_flag(e, manager, 1)
+            );
+            let mesh = pointer(e, mesh_slot.addr());
+            if e.vcall(mesh, 0x28, &args![]).u32() == 0 {
+                let level = e.get(this, Task::level);
+                let x = e.get(this, Task::x);
+                let y = e.get(this, Task::y);
+                e.call(0x005b_5e40, &args![0x0106_dc70u32, level, x, y]);
+            }
+        } else {
+            assign_pointer(e, mesh_slot, Ptr::NULL);
+            assign_pointer(e, this.byte_add(Task::scene_node.off).cast(), Ptr::NULL);
+        }
+    } else if e.get(this, Task::canceled) == 0 && !e.get(this, Task::block).is_null() {
+        let block = e.get(this, Task::block);
+        typed_call!(FAMILY, 0x006f_6150, take_loaded_objects(e, block, false));
+    }
+}
+
+// Typed from 006f74b0
+pub fn load_task_description(
+    e: &mut Engine,
+    this: Ptr<BGSDistantObjectBlockLoadTask>,
+    buffer: u32,
+    size: u32,
+) -> bool {
+    type Task = BGSDistantObjectBlockLoadTask;
+    let x = e.get(this, Task::x);
+    let y = e.get(this, Task::y);
+    let level = e.get(this, Task::level);
+    e.call(
+        PRINT_FORMATTED,
+        &args![buffer, size, 0x0106_dcbcu32, x, y, level],
+    );
+    true
+}
+
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x006f_55f0, block_path(u32, u32, u32, u16, u16)),
@@ -443,7 +905,61 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
             0x006f_6250,
             copy_loaded_node(Ptr<BGSDistantObjectBlockLoadTask>, Ptr) -> u32
         ),
+        entry!(
+            0x006f_6270,
+            queue_high_priority_load(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        ),
+        entry!(
+            0x006f_6370,
+            reload(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        ),
         entry!(0x006f_6520, player_post_apocalypse(Ptr) -> u8),
+        entry!(
+            0x006f_6540,
+            reload_high_priority(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        ),
+        entry!(
+            0x006f_6d10,
+            construct_load_task(
+                Ptr<BGSDistantObjectBlockLoadTask>,
+                Ptr<BGSDistantObjectBlock>,
+                u32,
+                u32,
+                u32,
+                u32,
+                u8,
+                u8,
+                u8,
+            ) -> Ptr
+        ),
+        entry!(
+            0x006f_6fb0,
+            delete_load_task(Ptr<BGSDistantObjectBlockLoadTask>, u32) -> Ptr
+        ),
+        entry!(
+            0x006f_6fe0,
+            destroy_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+        ),
+        entry!(
+            0x006f_7070,
+            queue_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+        ),
+        entry!(
+            0x006f_71a0,
+            cancel_load_task(Ptr<BGSDistantObjectBlockLoadTask>, u32, u32)
+        ),
+        entry!(
+            0x006f_71e0,
+            run_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+        ),
         entry!(0x006f_73b0, mark_for_detach(Ptr<BGSDistantObjectBlock>)),
+        entry!(
+            0x006f_73d0,
+            finish_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+        ),
+        entry!(
+            0x006f_74b0,
+            load_task_description(Ptr<BGSDistantObjectBlockLoadTask>, u32, u32) -> bool
+        ),
     ]
 }

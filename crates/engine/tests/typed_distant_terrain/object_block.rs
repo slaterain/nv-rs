@@ -5,11 +5,11 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{
     layout::{
         BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, BGSTerrainManager, SimpleList,
-        BLOCKS_LOADED,
+        BLOCKS_LOADED, MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
     },
     object_block, DISTANT_TERRAIN,
 };
-use engine_typed::{ai, cell_refs, dispatch, draw, multibound, scene};
+use engine_typed::{ai, animation, cell_refs, crt, dispatch, draw, game_update, multibound, scene};
 
 use super::world::{scene_object, shape, storage, World};
 
@@ -605,4 +605,726 @@ fn marks_a_block_for_detach() {
     })
     .run()
     .assert_same();
+}
+
+const QUEUE_COMPLETE: u32 = 0x0302_0004;
+const HOOK_EXPECTED_WORDS: u32 = 0x0302_1000;
+const HOOK_MODE: u32 = HOOK_EXPECTED_WORDS + 16;
+const HOOK_CALLS: u32 = HOOK_MODE + 4;
+
+fn fixture_lod_path(e: &mut Engine, a: &[u32]) -> Option<u32> {
+    for (i, &word) in a[..4].iter().enumerate() {
+        assert_eq!(word, e.mem.u32(HOOK_EXPECTED_WORDS + 4 * i as u32));
+    }
+    e.mem.set_u32(HOOK_CALLS, e.mem.u32(HOOK_CALLS) + 1);
+    if e.mem.u32(HOOK_MODE) == 1 {
+        e.mem.set_cstr(a[4], b"Data\\Alternate\\-19.71.nif");
+        Some(1)
+    } else {
+        None
+    }
+}
+
+fn install_task_constructor_services(e: &mut Engine, player_flag: u8, exists: bool) {
+    let player = storage(e, 0xdf4);
+    e.set_global(PLAYER, player);
+    e.mem.set_u8(player + 0xdf2, player_flag);
+    e.register(0x00c3_ce60, |e, a| {
+        assert_eq!(a[1], 3);
+        e.mem.set_u32(a[0] + 8, 2);
+        e.mem.set_u32(a[0] + 0xc, 1);
+        e.mem.set_u32(a[0] + 0x28, 0);
+        a[0].into_ret()
+    });
+    e.register(0x00c3_cee0, |e, a| {
+        let name = e.mem.cstr(a[1]);
+        let copy = storage(e, name.len() as u32 + 1);
+        e.mem.set_cstr(copy, &name);
+        e.mem.set_u32(a[0] + 0x28, copy);
+        Ret::default()
+    });
+    e.register(0x00c3_cf60, |e, a| {
+        assert_eq!(a[1], 0);
+        e.mem.set_u32(a[0] + 0x24, a[1]);
+        Ret::default()
+    });
+    e.register_double(0x0045_6a20, move |e, a| {
+        assert_eq!(a[1..], [0, 0, u32::MAX]);
+        assert!(e.mem.cstr(a[0]).starts_with(b"Data\\"));
+        exists.into_ret()
+    });
+}
+
+#[test]
+fn constructs_load_tasks_with_and_without_the_path_hook() {
+    use engine_core::extend::{Hook, Owner, SiteSlot};
+    let checked = Rc::new(Cell::new([0; 11]));
+    let seen = checked.clone();
+    let report = Diff::new(entry!(
+        0x006f_6d10,
+        object_block::construct_load_task(
+            Ptr<BGSDistantObjectBlockLoadTask>,
+            Ptr<BGSDistantObjectBlock>,
+            u32,
+            u32,
+            u32,
+            u32,
+            u8,
+            u8,
+            u8,
+        ) -> Ptr
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&animation::ANIMATION)
+    .family(&dispatch::DISPATCH)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])])
+    .setup(move |e, case| {
+        World::new(e);
+        let seed = case.word(0) as usize;
+        let (flag, high, stinger, player, has_user, mode, exists, expected) = [
+            (
+                0,
+                0,
+                0,
+                0,
+                false,
+                1,
+                false,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.NIF",
+            ),
+            (
+                1,
+                0,
+                0,
+                0,
+                false,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.PostApocalypse.NIF",
+            ),
+            (
+                0,
+                0,
+                0,
+                3,
+                false,
+                1,
+                false,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.NIF",
+            ),
+            (0, 0, 0, 0, true, 1, true, "Alternate\\-19.71.nif"),
+            (
+                1,
+                0,
+                0,
+                0,
+                true,
+                1,
+                false,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.NIF",
+            ),
+            (
+                1,
+                0,
+                0,
+                0,
+                true,
+                2,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.PostApocalypse.NIF",
+            ),
+            (
+                0,
+                2,
+                0,
+                0,
+                true,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.High.X-19.Y71.NIF",
+            ),
+            (
+                1,
+                1,
+                0,
+                0,
+                false,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.High.X-19.Y71.NIF",
+            ),
+            (
+                1,
+                0,
+                2,
+                0,
+                true,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Stinger\\FileWS.Level8.X-19.Y71.NIF",
+            ),
+            (
+                1,
+                1,
+                1,
+                0,
+                true,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Stinger\\FileWS.Level8.High.X-19.Y71.NIF",
+            ),
+            (
+                0,
+                0,
+                0,
+                1,
+                false,
+                1,
+                true,
+                "Meshes\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Level8.X-19.Y71.PostApocalypse.NIF",
+            ),
+        ][seed];
+        install_task_constructor_services(e, player, exists);
+        let world = path_world(e);
+        let block = storage(e, BGSDistantObjectBlock::SIZE);
+        let task = storage(e, BGSDistantObjectBlockLoadTask::SIZE);
+        let x = 0x0321_ffed;
+        let y = 0xa127_0047;
+        e.map(HOOK_EXPECTED_WORDS, 24);
+        for (i, word) in [world, 8, x, y, mode, 0].into_iter().enumerate() {
+            e.mem.set_u32(HOOK_EXPECTED_WORDS + i as u32 * 4, word);
+        }
+        e.on_site(SiteSlot::new(Owner::Jip, 0x006f_6df1), fixture_lod_path);
+        if has_user {
+            e.add_hook_user(Hook::MakeObjLODPath, true);
+        }
+        let seen = seen.clone();
+        e.register_double(0x00c3_cf60, move |e, a| {
+            assert_eq!(a, &[task, 0]);
+            assert_eq!(
+                e.mem.u32(HOOK_CALLS),
+                u32::from(has_user && high == 0 && stinger == 0)
+            );
+            assert_eq!(e.mem.cstr(e.mem.u32(task + 0x28)), expected.as_bytes());
+            assert_eq!(e.mem.u32(task + 0x34), x);
+            assert_eq!(e.mem.u32(task + 0x38), y);
+            let mut cases = seen.get();
+            cases[seed] += 1;
+            seen.set(cases);
+            Ret::default()
+        });
+        vec![task, block, world, x, y, 8, flag, high, stinger]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(checked.get(), [3 * report.control_words.len(); 11]);
+}
+
+fn install_queue_services(e: &mut Engine) {
+    let loader = storage(e, 0x10);
+    e.set_global(MODEL_LOADER, loader);
+    e.mem.set_u32(OBJECT_TASK_VTABLE + 0x28, QUEUE_COMPLETE);
+    e.register(QUEUE_COMPLETE, |e, a| {
+        assert_eq!(e.mem.u8(a[0] + 0x30), 1);
+        Ret::default()
+    });
+    e.register(0x0043_cc60, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+    e.register_double(0x0044_36c0, move |e, a| {
+        assert_eq!(a[0], loader);
+        assert_eq!(a[2], e.mem.u32(a[3] + 0xc));
+        assert_eq!(e.mem.u8(a[3] + 0x30), 0);
+        let path = e.mem.cstr(a[1]);
+        let output = storage(e, path.len() as u32 + 1);
+        e.mem.set_cstr(output, &path);
+        e.mem.set_u32(loader, output);
+        Ret::default()
+    });
+}
+
+#[test]
+fn queues_regular_block_textures_and_marks_queue_complete() {
+    let counts = Rc::new(Cell::new([0; 2]));
+    let seen = counts.clone();
+    let report = Diff::new(entry!(
+        0x006f_7070,
+        object_block::queue_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[Input::Flag])
+    .setup(move |e, case| {
+        let world = World::new(e);
+        let task = e.get(world.blocks[0], BGSDistantObjectBlock::load_task);
+        install_queue_services(e);
+        let seed = case.word(0) as usize;
+        e.set(task, BGSDistantObjectBlockLoadTask::stinger, seed as u8);
+        e.set(task, BGSDistantObjectBlockLoadTask::finished_queuing, 0);
+        let space = path_world(e);
+        e.set(task, BGSDistantObjectBlockLoadTask::world, Ptr::new(space));
+        let seen = seen.clone();
+        e.register_double(QUEUE_COMPLETE, move |e, a| {
+            assert_eq!(a, &[task.addr()]);
+            assert_eq!(
+                e.get(task, BGSDistantObjectBlockLoadTask::finished_queuing),
+                1
+            );
+            let loader: u32 = e.global(MODEL_LOADER);
+            if seed == 0 {
+                assert_eq!(
+                    e.mem.cstr(e.mem.u32(loader)),
+                    b"Data\\Textures\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Buildings_n.dds"
+                );
+            } else {
+                assert_eq!(e.mem.u32(loader), 0x6b6b_6b6b);
+            }
+            let mut counts = seen.get();
+            counts[seed] += 1;
+            seen.set(counts);
+            Ret::default()
+        });
+        vec![task.addr()]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(
+        counts.get(),
+        [
+            3 * report.control_words.len(),
+            2 * report.control_words.len()
+        ]
+    );
+}
+
+fn reload_case(
+    e: &mut Engine,
+    case: &Case,
+    is_replacement: bool,
+    high: bool,
+    seen: &Rc<Cell<usize>>,
+) -> Vec<u32> {
+    let world = World::new(e);
+    let block = world.blocks[0];
+    let prior = e.get(block, BGSDistantObjectBlock::load_task);
+    let stinger = e.get(world.blocks[1], BGSDistantObjectBlock::load_task);
+    let had_tasks = case.word(0) != 0;
+    let player_flag = case.word(1) as u8;
+    if had_tasks {
+        e.set(block, BGSDistantObjectBlock::stinger_task, stinger);
+    } else {
+        e.set(block, BGSDistantObjectBlock::load_task, Ptr::NULL);
+    }
+    e.set(block, BGSDistantObjectBlock::detach_count, 0x6259);
+    let manager = storage(e, 0x20);
+    e.set_global(TASK_MANAGER, manager);
+    e.register_double(0x0044_ac40, move |e, a| {
+        assert!(is_replacement && had_tasks);
+        assert_eq!(a[0], manager);
+        assert_eq!(a[2], 0);
+        assert!(a[1] == prior.addr() || a[1] == stinger.addr());
+        e.mem.set_u32(manager, e.mem.u32(manager).wrapping_add(1));
+        Ret::default()
+    });
+    if case.word(2) != 0 {
+        e.register(0x00aa_3e40, |_, a| {
+            assert_eq!(a[1], 0x58);
+            0u32.into_ret()
+        });
+    }
+    install_task_constructor_services(e, player_flag, false);
+    install_queue_services(e);
+    let space = path_world(e);
+    let seen = seen.clone();
+    e.register_double(QUEUE_COMPLETE, move |e, a| {
+        let task = e.get(block, BGSDistantObjectBlock::load_task);
+        assert_eq!(a[0], task.addr());
+        assert_eq!(
+            e.get(task, BGSDistantObjectBlockLoadTask::x),
+            (-32761i32) as u32
+        );
+        assert_eq!(e.get(task, BGSDistantObjectBlockLoadTask::y), 817);
+        assert_eq!(e.get(task, BGSDistantObjectBlockLoadTask::stinger), 0);
+        assert_eq!(
+            e.get(block, BGSDistantObjectBlock::detach_count),
+            if is_replacement { 0 } else { 0x6259 }
+        );
+        assert_eq!(e.get(block, BGSDistantObjectBlock::done_loading), 1);
+        let suffix = if high {
+            b".High.X-32761.Y817.NIF".as_slice()
+        } else {
+            b".Level8.X-32761.Y817.NIF"
+        };
+        assert!(e.mem.cstr(e.mem.u32(task.addr() + 0x28)).ends_with(suffix));
+        assert_eq!(
+            e.mem.u32(manager),
+            0x6b6b_6b6b + 2 * u32::from(is_replacement && had_tasks)
+        );
+        seen.set(seen.get() + 1);
+        Ret::default()
+    });
+    vec![block.addr(), space, 8, 0x18007, 0xfe00_0331]
+}
+
+#[test]
+fn queues_a_high_priority_load_and_preserves_existing_stinger_task() {
+    let queued = Rc::new(Cell::new(0));
+    let seen = queued.clone();
+    let report = Diff::new(entry!(
+        0x006f_6270,
+        object_block::queue_high_priority_load(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&animation::ANIMATION)
+    .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
+    .family(&crt::CRT)
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(move |e, case| reload_case(e, case, false, true, &seen))
+    .expect_stops(|case| case.word(2) != 0)
+    .run();
+    report.assert_same();
+    assert_eq!(queued.get(), 3 * (report.runs - report.stopped));
+}
+
+#[test]
+fn reloads_a_regular_block_and_cancels_both_existing_tasks() {
+    let queued = Rc::new(Cell::new(0));
+    let seen = queued.clone();
+    let report = Diff::new(entry!(
+        0x006f_6370,
+        object_block::reload(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&animation::ANIMATION)
+    .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
+    .family(&crt::CRT)
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(move |e, case| reload_case(e, case, true, false, &seen))
+    .expect_stops(|case| case.word(2) != 0)
+    .run();
+    report.assert_same();
+    assert_eq!(queued.get(), 3 * (report.runs - report.stopped));
+}
+
+#[test]
+fn reloads_a_high_priority_block_and_cancels_both_existing_tasks() {
+    let queued = Rc::new(Cell::new(0));
+    let seen = queued.clone();
+    let report = Diff::new(entry!(
+        0x006f_6540,
+        object_block::reload_high_priority(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&animation::ANIMATION)
+    .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
+    .family(&crt::CRT)
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(move |e, case| reload_case(e, case, true, true, &seen))
+    .expect_stops(|case| case.word(2) != 0)
+    .run();
+    report.assert_same();
+    assert_eq!(queued.get(), 3 * (report.runs - report.stopped));
+}
+
+fn install_task_destructor_services(e: &mut Engine) {
+    e.register(0x00c3_cea0, |e, a| {
+        assert_eq!(e.mem.u32(a[0] + 0x48), 0);
+        assert_eq!(e.mem.u32(a[0] + 0x4c), 0);
+        e.mem.set_u32(a[0], 0x010b_f4a0);
+        Ret::default()
+    });
+    e.register(0x00aa_4060, |e, a| {
+        e.mem.free(a[1]);
+        Ret::default()
+    });
+}
+
+#[test]
+fn destroys_load_task_pointers_before_the_base() {
+    Diff::new(entry!(
+        0x006f_6fe0,
+        object_block::destroy_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let world = World::new(e);
+        install_task_destructor_services(e);
+        let task = e.get(world.blocks[0], BGSDistantObjectBlock::load_task);
+        e.set(task, BGSDistantObjectBlockLoadTask::vtable, 0x6b6b_6b6b);
+        if case.word(0) == 0 {
+            e.set(task, BGSDistantObjectBlockLoadTask::mesh, Ptr::NULL);
+        }
+        if case.word(1) == 0 {
+            e.set(task, BGSDistantObjectBlockLoadTask::scene_node, Ptr::NULL);
+        }
+        vec![task.addr()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn deletes_the_destroyed_task_only_for_flag_bit_zero() {
+    Diff::new(entry!(
+        0x006f_6fb0,
+        object_block::delete_load_task(Ptr<BGSDistantObjectBlockLoadTask>, u32) -> Ptr
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        let world = World::new(e);
+        install_task_destructor_services(e);
+        let task = e.get(world.blocks[0], BGSDistantObjectBlock::load_task);
+        vec![task.addr(), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cancels_the_load_task_once() {
+    let cancels = Rc::new(Cell::new(0));
+    let seen = cancels.clone();
+    let report = Diff::new(entry!(
+        0x006f_71a0,
+        object_block::cancel_load_task(Ptr<BGSDistantObjectBlockLoadTask>, u32, u32)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[Input::Of(&[0, 1, 0xff])])
+    .setup(move |e, case| {
+        let task = Ptr::new(storage(e, BGSDistantObjectBlockLoadTask::SIZE));
+        let previous = case.word(0) as u8;
+        e.set(task, BGSDistantObjectBlockLoadTask::canceled, previous);
+        let seen = seen.clone();
+        e.register_double(0x00c3_cb70, move |e, a| {
+            assert_eq!(previous, 0);
+            assert_eq!(a, &[task.addr(), 0x1234_5678, 0x8765_4321]);
+            assert_eq!(e.get(task, BGSDistantObjectBlockLoadTask::canceled), 1);
+            seen.set(seen.get() + 1);
+            Ret::default()
+        });
+        vec![task.addr(), 0x1234_5678, 0x8765_4321]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(cancels.get(), 2 * report.control_words.len());
+}
+
+#[test]
+fn describes_the_load_task_using_full_signed_words_and_the_buffer_size() {
+    Diff::new(entry!(
+        0x006f_74b0,
+        object_block::load_task_description(Ptr<BGSDistantObjectBlockLoadTask>, u32, u32) -> bool
+    ))
+    .family(&DISTANT_TERRAIN)
+    .inputs(&[Input::Of(&[24, 53, 54, 100])])
+    .setup(|e, case| {
+        let task = Ptr::new(storage(e, BGSDistantObjectBlockLoadTask::SIZE));
+        e.set(task, BGSDistantObjectBlockLoadTask::x, (-70_003i32) as u32);
+        e.set(task, BGSDistantObjectBlockLoadTask::y, 165_543);
+        e.set(task, BGSDistantObjectBlockLoadTask::level, 32);
+        e.map(0x0106_dcbc, 54);
+        e.mem.set_cstr(
+            0x0106_dcbc,
+            b"Object LOD Task for block ( %i, %i ) at level ( %i )",
+        );
+        e.register(0x0040_6d00, write_fixture_format);
+        vec![task.addr(), storage(e, 100), case.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+fn with_slot(e: &mut Engine, object: Ptr, slot: u32, target: u32) {
+    let source = e.mem.u32(object.addr());
+    let bytes = e.mem.bytes(source, 0x130);
+    let table = storage(e, 0x130);
+    e.mem.write(table, &bytes);
+    e.mem.set_u32(table + slot, target);
+    e.mem.set_u32(object.addr(), table);
+}
+
+#[test]
+fn runs_load_task_with_file_lookup_failures_and_both_root_object_types() {
+    let checked = Rc::new(Cell::new([0; 7]));
+    let seen = checked.clone();
+    let report = Diff::new(entry!(
+        0x006f_71e0,
+        object_block::run_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&multibound::MULTIBOUND)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .stack_bytes(0x5d8)
+    .setup(move |e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        let task = e.get(block, BGSDistantObjectBlock::load_task);
+        let seed = case.word(0) as usize;
+        let file = if [2, 3, 6].contains(&seed) {
+            storage(e, 12)
+        } else {
+            0
+        };
+        let exists = [1, 4, 5].contains(&seed);
+        let success = seed >= 3;
+        let high = seed != 0;
+        let name = storage(e, 24);
+        e.mem.set_cstr(name, b"Meshes\\block.nif");
+        e.mem.set_u32(task.addr() + 0x28, name);
+        e.set(block, BGSDistantObjectBlock::high_priority, u8::from(high));
+        e.set(block, BGSDistantObjectBlock::detach_flag, 0);
+        let prior_mesh = e.get(task, BGSDistantObjectBlockLoadTask::mesh);
+        let prior_node = e.get(task, BGSDistantObjectBlockLoadTask::scene_node);
+        let child = shape(e);
+        let (root, mesh, node) = if seed == 3 {
+            let root = scene_object(e, &[child]);
+            (root, child, root)
+        } else if seed == 6 {
+            let root = scene_object(e, &[]);
+            (root, Ptr::NULL, root)
+        } else {
+            (child, child, prior_node)
+        };
+        e.register_double(0x00c3_cff0, move |_, a| {
+            assert_eq!(a, &[task.addr(), 0, 1]);
+            file.into_ret()
+        });
+        e.register_double(0x0045_6a20, move |_, a| {
+            assert_eq!(file, 0);
+            assert_eq!(a, &[name, 0, 6, 1]);
+            exists.into_ret()
+        });
+        e.register(0x0043_cfd0, |e, a| {
+            e.mem.write(a[0], &[0x6b; 0x5d4]);
+            a[0].into_ret()
+        });
+        e.register_double(0x00c3_a8a0, move |e, a| {
+            assert!(file != 0 || exists);
+            assert_eq!(a[1..], [name, file]);
+            e.mem.set_u32(a[0] + 0x5d0, 0xd386_509c);
+            (if success { 0xa301u32 } else { 0x3300u32 }).into_ret()
+        });
+        e.register_double(0x0043_b200, move |e, a| {
+            assert!(success);
+            assert_eq!(e.mem.u32(a[0] + 0x5d0), 0xd386_509c);
+            assert_eq!(a[1], 0);
+            root.addr().into_ret()
+        });
+        let seen = seen.clone();
+        e.register_double(0x0043_d090, move |e, a| {
+            assert_eq!(
+                e.mem.u32(a[0] + 0x5d0),
+                if file != 0 || exists {
+                    0xd386_509c
+                } else {
+                    0x6b6b_6b6b
+                }
+            );
+            assert_eq!(
+                e.get(task, BGSDistantObjectBlockLoadTask::mesh),
+                if success { mesh } else { prior_mesh }
+            );
+            assert_eq!(
+                e.get(task, BGSDistantObjectBlockLoadTask::scene_node),
+                if success { node } else { prior_node }
+            );
+            assert_eq!(
+                e.get(block, BGSDistantObjectBlock::detach_flag),
+                u8::from(high && !success)
+            );
+            let mut counts = seen.get();
+            counts[seed] += 1;
+            seen.set(counts);
+            Ret::default()
+        });
+        vec![task.addr()]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(checked.get(), [3 * report.control_words.len(); 7]);
+}
+
+#[test]
+fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
+    let messages = Rc::new(Cell::new(0));
+    let seen = messages.clone();
+    let report = Diff::new(entry!(
+        0x006f_73d0,
+        object_block::finish_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
+    .family(&game_update::GAME_UPDATE)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .setup(move |e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        let task = e.get(block, BGSDistantObjectBlock::load_task);
+        let seed = case.word(0);
+        let mesh = shape(e);
+        e.set(
+            task,
+            BGSDistantObjectBlockLoadTask::mesh,
+            if seed < 3 { mesh } else { Ptr::NULL },
+        );
+        e.set(
+            task,
+            BGSDistantObjectBlockLoadTask::canceled,
+            u8::from(seed == 2 || seed == 4),
+        );
+        if seed == 5 {
+            e.set(task, BGSDistantObjectBlockLoadTask::block, Ptr::NULL);
+        }
+        e.set(task, BGSDistantObjectBlockLoadTask::level, 16);
+        e.set(task, BGSDistantObjectBlockLoadTask::x, (-31i32) as u32);
+        e.set(task, BGSDistantObjectBlockLoadTask::y, 83);
+        e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
+        e.set(
+            world.manager,
+            BGSTerrainManager::needs_immediate_update,
+            0x6b,
+        );
+        if seed == 1 {
+            with_slot(e, mesh, 0x28, 0x0302_0008);
+        }
+        e.register(0x0302_0008, |_, _| 0u32.into_ret());
+        let seen = seen.clone();
+        e.register_double(0x005b_5e40, move |e, a| {
+            assert_eq!(seed, 1);
+            assert_eq!(a, &[0x0106_dc70, 16, (-31i32) as u32, 83]);
+            assert_eq!(
+                e.get(world.manager, BGSTerrainManager::needs_immediate_update),
+                1
+            );
+            assert_eq!(e.get(block, BGSDistantObjectBlock::mesh), mesh);
+            seen.set(seen.get() + 1);
+            Ret::default()
+        });
+        vec![task.addr()]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(messages.get(), 3 * report.control_words.len());
 }
