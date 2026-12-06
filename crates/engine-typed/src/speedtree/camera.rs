@@ -26,6 +26,18 @@ pub fn destroy_camera(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), CAMERA_VTABLE);
 }
 
+// Typed from 00b3f0c0
+/// `CIdvCamera::operator=` (Xbox PDB). The position copies preserve the raw float bits.
+pub fn assign_camera_position(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
+    if this != other {
+        for offset in [4, 8, 0x0c] {
+            let word = e.mem.u32(other.addr().wrapping_add(offset));
+            e.mem.set_u32(this.addr().wrapping_add(offset), word);
+        }
+    }
+    this
+}
+
 // Typed from 00b40070
 /// `CBillboardLeaf` constructor identified by its vtable. Constructs the camera base, sets the
 /// leaf vtable and both input bytes, and initializes the index to -1. Zeros the three basis

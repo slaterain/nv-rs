@@ -449,11 +449,15 @@ pub fn int_vector_insert_n(
 /// The executable uses `00f200d0` to destroy its temporary std::string while unwinding. ADR-0013
 /// omits destructor-only unwind frames, so the temporary string leaks on the throw.
 pub fn throw_vector_too_long(e: &mut Engine) {
+    throw_speedtree_length_error(e, VECTOR_TOO_LONG_TEXT);
+}
+
+pub(super) fn throw_speedtree_length_error(e: &mut Engine, message: u32) {
     e.with_stack(0x1c, |e, text| {
         typed_call!(
             forms::FAMILY,
             0x0044_a4c0,
-            forms::debug_string::construct_from_text(e, text.addr(), VECTOR_TOO_LONG_TEXT)
+            forms::debug_string::construct_from_text(e, text.addr(), message)
         );
         e.with_stack(0x28, |e, error| {
             typed_call!(

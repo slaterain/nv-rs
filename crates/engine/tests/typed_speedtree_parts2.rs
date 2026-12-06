@@ -2,6 +2,9 @@
 
 use engine as _;
 
+#[path = "speedtree/crt_fixture.rs"]
+mod crt_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -687,6 +690,39 @@ fn camera_setup(e: &mut Engine, _: &Case) -> Vec<u32> {
 }
 
 #[test]
+fn camera_assignment_preserves_raw_position_words_and_vtable() {
+    Diff::new(entry!(0x00b3_f0c0, camera::assign_camera_position(Ptr, Ptr) -> Ptr))
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            let this = object(
+                e,
+                0x14,
+                &[
+                    0x010a_5890,
+                    0xa5a5_a5a5,
+                    0x6b6b_6b6b,
+                    0x1234_5678,
+                    0xd3c2_b1a0,
+                ],
+            );
+            let other = object(
+                e,
+                0x10,
+                &[0x010a_58fc, 0x7f80_1234, 0x8000_0000, 0x3f80_0001],
+            );
+            match case.word(0) {
+                0 => vec![this, other],
+                1 => vec![this, this],
+                2 => vec![this + 4, this],
+                _ => vec![this, this + 4],
+            }
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn camera_and_leaf_constructors() {
     Diff::new(entry!(0x00b3_f030, camera::construct_camera(Ptr) -> Ptr))
         .speedtree()
@@ -727,7 +763,7 @@ fn camera_and_leaf_constructors() {
             if c.word(0) == 1 {
                 e.mem.set_u32(0x0101_2054, 0x7f80_5678);
                 e.mem.set_u8(0x011f_8eb8, 0);
-                e.register(0x00ec_adda, |_, _| 1000u32.into_ret());
+                crt_fixture::install_clock(e, |_| 1000);
             }
             let this = object(e, 0x128, &[0xdead_beef; 74]);
             vec![this, 0x1234_0000]

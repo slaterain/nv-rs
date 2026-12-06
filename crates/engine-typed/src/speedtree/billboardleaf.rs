@@ -16,7 +16,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const COS: u32 = 0x00ec_9f30;
-const CAMERA_ASSIGN: u32 = 0x00b3_f0c0;
 
 const BYTE_RANGE: u32 = 0x0101_e568;
 const ONE: u32 = 0x0101_2070;
@@ -212,7 +211,11 @@ pub fn assign(
     other: Ptr<CBillboardLeaf>,
 ) -> Ptr<CBillboardLeaf> {
     if other != this {
-        e.call(CAMERA_ASSIGN, &args![this, other]);
+        typed_call!(
+            FAMILY,
+            0x00b3_f0c0,
+            super::camera::assign_camera_position(e, this.cast(), other.cast())
+        );
         let angle = e.get(other, CBillboardLeaf::m_ucAngleIndex);
         e.set(this, CBillboardLeaf::m_ucAngleIndex, angle);
         let color = e.get(other, CBillboardLeaf::m_lColor);

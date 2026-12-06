@@ -343,12 +343,13 @@ fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
     ret(THREAD_DATA)
 }
 
-/// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every
-/// run of [`Tree::tree`] (`sqrt` and `rand` stand-ins, the others the translations).
-const CRT_CALLS: [u32; 5] = [
+/// CRT calls by address in [`Tree::tree`]. Its fixture supplies `sqrt` and `rand`;
+/// `_atexit` reaches the same `__onexit` boundary as in [`Tree::tree_crt`].
+const CRT_CALLS: [u32; 6] = [
     0x0040_1000,
     0x00ec_6054,
     0x00ec_62c0,
+    0x00ec_658f,
     0x00ec_adb8,
     0x00ec_44d0,
 ];

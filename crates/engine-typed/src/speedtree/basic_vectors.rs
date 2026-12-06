@@ -15,6 +15,37 @@ const MEMORY_MANAGER: u32 = 0x011f_6238;
 const INT_MAX_COUNT: u32 = 0x3FFF_FFFF;
 const STRUCT_MAX_COUNT: u32 = 0x0924_9249;
 
+// Typed from 00b0dae0
+/// `std::vector<unsigned char>::push_back` (`thiscall`, `RET 4`).
+pub fn append_byte(e: &mut Engine, this: Ptr<StlVector>, value: Ptr) {
+    let first = e.get(this, StlVector::first);
+    let last = e.get(this, StlVector::last);
+    let size = last.wrapping_sub(first);
+    let capacity = if first == 0 {
+        0
+    } else {
+        e.get(this, StlVector::end).wrapping_sub(first)
+    };
+    if size < capacity {
+        typed_call!(
+            FAMILY,
+            0x00b1_0cf0,
+            run_00b0eca0::byte_fill_n(e, last, 1, value)
+        );
+        e.set(this, StlVector::last, last.wrapping_add(1));
+    } else {
+        let last = e.get(this, StlVector::last);
+        let proxy = checked_iterator(e, this.addr(), last);
+        e.with_stack(8, |e, result| {
+            typed_call!(
+                FAMILY,
+                0x00b0_e3e0,
+                insert_byte(e, this, result, proxy, last, value)
+            );
+        });
+    }
+}
+
 /// The element counts and sizes the single-element insert differs in: how elements are
 /// counted, its `_Insert_n` and its iterator advance.
 struct ElementKind {

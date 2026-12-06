@@ -18,6 +18,25 @@ fn clear_storage(e: &mut Engine, vector: u32) {
     }
 }
 
+// Typed from 00b1e970
+/// Tidies a vector of 0x38-byte vertices. The elements have trivial destructors and the proxy
+/// remains owned by the caller.
+pub fn tidy_frond_vertices(e: &mut Engine, this: Ptr) {
+    let vector = this.addr();
+    let first = e.mem.u32(vector.wrapping_add(FIRST));
+    if first != 0 {
+        let last = e.mem.u32(vector.wrapping_add(LAST));
+        let mut element = first;
+        while element != last {
+            element = element.wrapping_add(0x38);
+        }
+        let _capacity = (e.mem.u32(vector.wrapping_add(END)).wrapping_sub(first) as i32) / 0x38;
+        let storage = e.mem.u32(vector.wrapping_add(FIRST));
+        e.call(OPERATOR_DELETE, &args![storage]);
+    }
+    clear_storage(e, vector);
+}
+
 fn buy_storage(
     e: &mut Engine,
     this: Ptr,
@@ -285,7 +304,7 @@ pub fn buy_nested_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
 /// The exception frame is not translated.
 pub fn destroy_nested_range(e: &mut Engine, _this: Ptr, mut first: u32, last: u32) {
     while first != last {
-        e.call(0x00b1_e970, &args![first]);
+        typed_call!(FAMILY, 0x00b1_e970, tidy_frond_vertices(e, Ptr::new(first)));
         e.call(OPERATOR_DELETE, &args![e.mem.u32(first)]);
         first = first.wrapping_add(56);
     }

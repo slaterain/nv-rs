@@ -195,6 +195,23 @@ pub fn copy_guide(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
+// Typed from 00b1e750
+/// Clears the vector of six-word elements. The executable checks the end iterator first.
+pub fn clear_cvec_vector(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    let last = e.mem.u32(base.wrapping_add(0x10));
+    let end_proxy = checked_iterator(e, base, last);
+    let first = e.mem.u32(base.wrapping_add(0x0c));
+    let begin_proxy = checked_iterator(e, base, first);
+    e.with_stack(8, |e, result| {
+        typed_call!(
+            FAMILY,
+            0x00b1_ffd0,
+            erase_guide_vectors(e, this, result, begin_proxy, first, end_proxy, last)
+        );
+    });
+}
+
 // Typed from 00b1ffd0
 /// Erases a checked range of six-word elements by copying the tail down, destroying the remaining
 /// trailing elements and shortening the vector. Writes the first iterator to `out`, which it

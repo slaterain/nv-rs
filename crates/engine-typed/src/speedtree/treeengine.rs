@@ -35,8 +35,6 @@ const WORD_DESTRUCTOR: u32 = 0x00b3_3370;
 const RANDOM_DESTRUCT: u32 = 0x00aa_7830;
 /// CRT array construction and destruction, and `_time64`.
 const EH_VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
-const EH_VECTOR_DESTRUCT: u32 = 0x00ec_5fce;
-const TIME64: u32 = 0x00ec_adda;
 
 /// The float constants the code loads (addresses in the exe's data): `-1.0f` (`01012054`), `0.0`
 /// and `-1.0` as `double` (`01012060`, `0101a6b0`), the `float`
@@ -387,7 +385,8 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
             reduce_leaves(e, this, x87_quiet(lod_step))
         );
     }
-    let now = e.call(TIME64, &args![0u32]).u32();
+    let now = typed_call!(crt::FAMILY, 0x00ec_adda, crt::runtime::time64(e, Ptr::NULL));
+    let now = crt::low_word(now);
     typed_call!(crt::FAMILY, 0x00ec_ada6, crt::math::srand(e, now));
 }
 
@@ -399,9 +398,16 @@ pub fn delete_leaf_lod_vectors(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let v = this.addr();
     if flags & 2 != 0 {
         let count = e.mem.u32(v.wrapping_sub(4));
-        e.call(
-            EH_VECTOR_DESTRUCT,
-            &args![this, 0x18u32, count, WORD_DESTRUCTOR],
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_5fce,
+            crt::runtime::eh_vector_destructor_iterator(
+                e,
+                this,
+                0x18,
+                crt::signed(count),
+                WORD_DESTRUCTOR
+            )
         );
         if flags & 1 != 0 {
             e.call(OPERATOR_DELETE, &args![v.wrapping_sub(4)]);

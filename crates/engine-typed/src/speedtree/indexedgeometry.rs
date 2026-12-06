@@ -62,7 +62,6 @@ const GROW_INT_VECTOR: u32 = 0x00b3_33e0;
 const GROW_SHORT_VECTOR: u32 = 0x00b3_37f0;
 const GROW_FLOAT_VECTOR: u32 = 0x0060_b410;
 const PUSH_FLOAT: u32 = 0x0065_78e0;
-const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
@@ -424,9 +423,14 @@ pub fn add_wind(e: &mut Engine, this: Ptr, weight: f32, group: u8) {
         e.mem.set_u32(slots.addr(), weight);
         push_float(e, base.wrapping_add(WIND_WEIGHTS), slots.addr());
         e.mem.set_u8(slots.addr() + 4, group);
-        e.call(
-            PUSH_BYTE,
-            &args![base.wrapping_add(WIND_MATRIX_INDICES), slots.addr() + 4],
+        typed_call!(
+            FAMILY,
+            0x00b0_dae0,
+            super::basic_vectors::append_byte(
+                e,
+                Ptr::new(base.wrapping_add(WIND_MATRIX_INDICES)),
+                Ptr::new(slots.addr() + 4)
+            )
         );
     });
 }

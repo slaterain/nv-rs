@@ -126,6 +126,12 @@ pub static SPEEDTREE: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00b0_d5d0, speedtreert::tree_user_data_word(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_dae0, basic_vectors::append_byte(Ptr<StlVector>, Ptr)),
+        entry!(0x00b1_e750, frond_vectors::clear_cvec_vector(Ptr)),
+        entry!(0x00b1_e970, vector_storage::tidy_frond_vertices(Ptr)),
+        entry!(0x00b3_f0c0, camera::assign_camera_position(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_29d0, leaf_reduction::throw_bit_vector_too_long(Ptr)),
         entry!(0x00b1_7fd0, frondengine::construct(Ptr) -> Ptr),
         entry!(0x00b1_81b0, frondengine::destruct(Ptr)),
         entry!(0x00b1_8300, frondengine::level(Ptr) -> u32),

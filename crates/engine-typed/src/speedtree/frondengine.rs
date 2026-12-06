@@ -44,7 +44,6 @@ const FLOAT_VECTOR_PUSH: u32 = 0x0065_78e0;
 const FLOAT_VECTOR_AT: u32 = 0x0065_78b0;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const FLOAT_VECTOR_RELEASE: u32 = 0x0065_d6e0;
-const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
 /// The constants the file reads (all by address, as the exe does): `1.0` and `0.0` (`double`s),
 /// `0.5` (`float`), the `double` the length and radius are scaled by (`01011588`), `180.0`-style
 /// divisor base (`double`), the mirroring factor (`double`), the minimum normal length (`float`),
@@ -73,7 +72,6 @@ const DEFAULT_REACHED_MESSAGE: u32 = 0x010a_55f8;
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 /// The `std::vector<CVec>` helpers of `operator=` (`00b1d130`): clear (`00b1e750`), assign over
 /// a range (`00b236a0`), construct a range at the end (`00b25a90`) and reserve (`00b1f590`).
-const VECTOR_CLEAR: u32 = 0x00b1_e750;
 /// The `std::vector<float>` helpers of `operator=` (`00b1d5d0`): clear (`0044a0a0`), copy a range
 /// (`0044d600`), construct a range at the end (`0060c320`) and reserve (`0044a240`).
 const FLOAT_COPY_RANGE: u32 = 0x0044_d600;
@@ -909,7 +907,11 @@ pub fn begin_guide(e: &mut Engine, this: Ptr) {
             0x00b1_db40,
             push_guide(e, Ptr::new(this.addr() + 8), guide)
         );
-        e.call(VERTEX_VECTOR_TIDY, &args![guide]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e970,
+            super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(guide)))
+        );
         let proxy = e.mem.u32(guide.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -936,7 +938,11 @@ pub fn construct_guide(e: &mut Engine, this: Ptr) -> Ptr {
 /// `SFrondGuide`'s destructor (the engine map gives it no name): tidies the vertex vector
 /// (`00b1e970`) and frees its proxy.
 pub fn destroy_guide(e: &mut Engine, this: Ptr) {
-    e.call(VERTEX_VECTOR_TIDY, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b1_e970,
+        super::vector_storage::tidy_frond_vertices(e, this)
+    );
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -3214,7 +3220,11 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         return this;
     }
     if vector_len(e, o, 0x18) == 0 {
-        e.call(VECTOR_CLEAR, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e750,
+            super::frond_vectors::clear_cvec_vector(e, this)
+        );
         return this;
     }
     let source = vector_len(e, o, 0x18);
@@ -3874,7 +3884,11 @@ pub fn insert_guide_copies(
                 );
                 element = element.wrapping_add(0x38);
             }
-            e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e970,
+                super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+            );
             typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, Ptr::new(temp)));
         } else {
             let last = e.mem.u32(t + 0x10);
@@ -3900,7 +3914,11 @@ pub fn insert_guide_copies(
                 );
                 element = element.wrapping_add(0x38);
             }
-            e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e970,
+                super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+            );
             let proxy = e.mem.u32(temp);
             e.call(OPERATOR_DELETE, &args![proxy]);
         }

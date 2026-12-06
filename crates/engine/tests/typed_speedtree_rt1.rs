@@ -3,6 +3,9 @@
 
 use engine as _;
 
+#[path = "speedtree/crt_fixture.rs"]
+mod crt_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -393,7 +396,7 @@ fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     }
     let thread_data = block(e, 0x40, &[]);
     stub(e, 0x00ed_11de, thread_data);
-    stub(e, 0x00ec_adda, 1000);
+    crt_fixture::install_clock(e, |_| 1000);
     stub(e, 0x0040_1030, 0);
     e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     e.register_double(0x00ec_7ce3, |e, a| {
@@ -478,7 +481,7 @@ fn compute_world(e: &mut Engine) {
         e.map(page, 0x1000);
     }
     e.mem.set_u32(0x0127_0a6c, 1);
-    stub(e, 0x00ec_adda, 1000);
+    crt_fixture::install_clock(e, |_| 1000);
 }
 
 fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {

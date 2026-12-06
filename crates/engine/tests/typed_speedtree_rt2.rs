@@ -5,7 +5,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
-use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
+use engine_typed::speedtree::{geometry, speedtreert, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
 use std::{cell::RefCell, rc::Rc};
 
@@ -1694,4 +1694,22 @@ fn stored_products_round_at_the_running_threads_precision() {
     });
     set_control_word(original);
     assert_eq!(results, [[0x0040_0080; 2], [0x0040_007f; 2]]);
+}
+
+#[test]
+fn tree_user_data_reads_only_the_requested_word() {
+    Diff::new(entry!(
+        0x00b0_d5d0,
+        speedtreert::tree_user_data_word(Ptr<speedtreert::CSpeedTreeRT>) -> u32
+    ))
+    .family(&SPEEDTREE)
+    .inputs(&[Input::Of(&[0, 0x3f80_0001, 0xfedc_ba98])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x74);
+        e.mem.write(this, &[0xa5; 0x74]);
+        e.mem.set_u32(this + 0x68, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
 }

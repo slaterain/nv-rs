@@ -60,7 +60,6 @@ const MEMMOVE_S: u32 = 0x00ec_7ce3;
 /// `[010173f0]`: the `npos` the string assignment takes as its count, and the string
 /// `assign(source, offset, count)` (`0044a580`, `thiscall`).
 const STRING_NPOS: u32 = 0x0101_73f0;
-const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
 /// The guide vector's `operator=` (`00b24f40`, this file) and the float vector's helpers: its
 /// default constructor (`00449fd0`), tidy (`0065f240`), `operator=` (`00b1d5d0`, `RET 4`) and
 /// `push_back` (`006578e0`: this and the address of the value).
@@ -95,7 +94,6 @@ const BILLBOARD_RESULTS: u32 = 0x011f_8d08;
 const LOD_CONSTRUCTOR: u32 = 0x00b2_74a0;
 const LOD_DESTRUCTOR: u32 = 0x00b2_74d0;
 const EH_VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x00ec_782f;
-const VECTOR_DESTRUCTOR_ITERATOR: u32 = 0x00ec_5fce;
 
 image! {
     /// `CLeafGeometry::SLodGeometry` (Xbox PDB), 0x44 bytes (the PC offsets are the same): the
@@ -743,7 +741,14 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 let last = e.mem.u32(t + 0x10);
                 let mut element = e.mem.u32(t + 0x0C);
                 while element != last {
-                    e.call(VERTEX_VECTOR_TIDY, &args![element]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b1_e970,
+                        super::vector_storage::tidy_frond_vertices(
+                            e,
+                            Ptr::new(OneWord::one_word(element))
+                        )
+                    );
                     typed_call!(
                         FAMILY,
                         0x00b3_9460,
@@ -1445,7 +1450,11 @@ pub fn insertion_sort(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _un
                     assign_guide(e, Ptr::new(hole), Ptr::new(temp))
                 );
             }
-            e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e970,
+                super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+            );
             let proxy = e.mem.u32(temp);
             e.call(OPERATOR_DELETE, &args![proxy]);
         });
@@ -1596,7 +1605,11 @@ pub fn swap_guides(e: &mut Engine, first: Ptr, second: Ptr) {
         );
         typed_call!(FAMILY, 0x00b2_49d0, assign_guide(e, first, second));
         typed_call!(FAMILY, 0x00b2_49d0, assign_guide(e, second, copy.cast()));
-        e.call(VERTEX_VECTOR_TIDY, &args![copy]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e970,
+            super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(copy)))
+        );
         let proxy = e.mem.u32(copy.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -1606,7 +1619,11 @@ pub fn swap_guides(e: &mut Engine, first: Ptr, second: Ptr) {
 /// callee's own argument area (`[EBP+0x14]`), as both do at their end: its vertex vector tidied
 /// (`00b1e970`, `LEA ECX,[EBP+0x14]`) and its proxy (the word at `+0`) deleted.
 fn destroy_guide_argument(e: &mut Engine, value: Ptr) {
-    e.call(VERTEX_VECTOR_TIDY, &args![value]);
+    typed_call!(
+        FAMILY,
+        0x00b1_e970,
+        super::vector_storage::tidy_frond_vertices(e, value)
+    );
     let proxy = e.mem.u32(value.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1855,7 +1872,11 @@ pub fn pop_heap_unchecked(e: &mut Engine, first: u32, last: u32, comparison: u8,
                 )
             ); // 00b27014: the area itself
         });
-        e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e970,
+            super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+        );
         let proxy = e.mem.u32(temp);
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -2128,9 +2149,16 @@ pub fn delete_lods(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let t = this.addr();
     if flags & 2 != 0 {
         let count = e.mem.u32(t.wrapping_sub(4));
-        e.call(
-            VECTOR_DESTRUCTOR_ITERATOR,
-            &args![t, 0x44u32, count, LOD_DESTRUCTOR],
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_5fce,
+            crt::runtime::eh_vector_destructor_iterator(
+                e,
+                this,
+                0x44,
+                crt::signed(count),
+                LOD_DESTRUCTOR
+            )
         );
         if flags & 1 != 0 {
             e.call(OPERATOR_DELETE, &args![t.wrapping_sub(4)]);

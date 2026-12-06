@@ -14,8 +14,6 @@ use crate::{crt, forms};
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The CRT's invalid-parameter handler (`cdecl`, no arguments).
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
-/// `_atexit(function)` (`cdecl`).
-const ATEXIT: u32 = 0x00ec_658f;
 /// `isspace(int)` (`cdecl`).
 const ISSPACE: u32 = 0x00ec_8965;
 /// `sscanf(buffer, format, ...)` (`cdecl`).
@@ -53,8 +51,6 @@ const SPLINE_CACHE_HEAD: u32 = 0x011f_8e44;
 const VECTOR_FLOAT_TIDY: u32 = 0x0065_f240;
 /// `std::vector<float>::push_back(const float&)` (`thiscall`, `006578e0`).
 const VECTOR_FLOAT_PUSH_BACK: u32 = 0x0065_78e0;
-/// `std::vector<CVec>::clear()` (`thiscall`, `00b1e750`).
-const VECTOR_CVEC_CLEAR: u32 = 0x00b1_e750;
 /// The vector's capacity growth helper (`thiscall`, `00b0fb80`): the
 /// `length_error` throw for a too long vector.
 const VECTOR_LENGTH_ERROR: u32 = 0x00b0_fb80;
@@ -192,7 +188,11 @@ fn init_static_random(e: &mut Engine, (object, flag, destructor): (u32, u32, u32
             0x00b3_f100,
             super::idv_random::cidv_random_constructor(e, Ptr::new(object))
         );
-        e.call(ATEXIT, &args![destructor]);
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_658f,
+            crt::runtime::atexit(e, Ptr::new(destructor))
+        );
     }
 }
 
@@ -853,7 +853,11 @@ fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, fr
     }
 
     let samples = this.addr() + 0x54;
-    e.call(VECTOR_CVEC_CLEAR, &args![samples]);
+    typed_call!(
+        FAMILY,
+        0x00b1_e750,
+        super::frond_vectors::clear_cvec_vector(e, Ptr::new(samples))
+    );
     let second_blank = frame + 0xc4;
     typed_call!(
         FAMILY,

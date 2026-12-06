@@ -1926,6 +1926,12 @@ pub fn get_discrete_frond_lod_level(e: &mut Engine, this: Ptr<CSpeedTreeRT>, lev
     discrete
 }
 
+// Typed from 00b0d5d0
+/// Reads `m_pUserData` (Xbox PDB). The tree node searches this string for the `~CF` tag.
+pub fn tree_user_data_word(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> u32 {
+    e.get(this, CSpeedTreeRT::m_pUserData).addr()
+}
+
 // Typed from 00b08730
 /// `m_usNumFrondLodLevels` (Xbox PDB, `+0x64`) of the tree (unnamed in the engine map).
 pub fn frond_lod_count(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> u16 {

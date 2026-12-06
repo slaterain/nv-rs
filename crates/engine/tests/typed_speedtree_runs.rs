@@ -10,9 +10,10 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::speedtree::{
-    self,
+    self, basic_vectors, frond_vectors, leaf_reduction, parts_layout,
     run_00b0eca0::{self, CheckedIterator, StlVector},
     run_00b32410::{self, WindEngine, WindInfo},
+    vector_storage,
 };
 use engine_typed::{crt, forms};
 
@@ -502,39 +503,195 @@ fn int_vector_insert_n_capacity_overflow_matches() {
 }
 
 #[test]
+fn append_byte_keeps_spare_bytes_and_grows_a_full_vector() {
+    Diff::new(entry!(
+        0x00b0_dae0,
+        basic_vectors::append_byte(Ptr<parts_layout::StlVector>, Ptr)
+    ))
+    .speedtree()
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .setup(|e, case| {
+        init_world(e);
+        let mode = case.word(0);
+        e.register(CHAR_ALLOCATE, |e, a| {
+            let storage = e.mem.alloc(a[0]);
+            e.mem.write(storage, &vec![0xa5; a[0] as usize]);
+            ret(storage)
+        });
+        if mode == 6 {
+            e.map(0, 0x1000);
+            e.register(INVALID_PARAMETER, |_, _| {
+                panic!("byte append has no vector")
+            });
+            return vec![0, 0];
+        }
+        let (len, cap) = [(0, 0), (0, 3), (2, 3), (3, 3), (3, 3), (0, 1)][mode as usize];
+        let (vector, data, _) = make_vector(e, 1, len, cap);
+        if cap != 0 {
+            e.mem.write(data, &[0x35, 0x69, 0xa5][..cap as usize]);
+        }
+        let value = if mode == 4 {
+            data + 1
+        } else {
+            let value = e.mem.alloc(4);
+            e.mem.set_u32(value, 0x7f21_53d9);
+            value
+        };
+        if mode == 5 {
+            e.mem.set_u32(vector + 0x10, data - 1);
+            e.register(INVALID_PARAMETER, |_, _| {
+                panic!("byte append has a reversed range")
+            });
+        }
+        vec![vector, value]
+    })
+    .expect_stops(|case| case.word(0) >= 5)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn clear_cvec_vector_checks_end_then_erases_the_whole_range() {
+    Diff::new(entry!(0x00b1_e750, frond_vectors::clear_cvec_vector(Ptr)))
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+        .setup(|e, case| {
+            init_world(e);
+            let mode = case.word(0);
+            if mode == 5 {
+                e.map(0, 0x1000);
+                e.register(INVALID_PARAMETER, |_, _| panic!("CVec clear has no vector"));
+                return vec![0];
+            }
+            let (len, cap) = [(0, 0), (0, 2), (1, 3), (3, 3), (0, 1)][mode as usize];
+            let (vector, data, _) = make_vector(e, 0x18, len, cap);
+            if cap != 0 {
+                for word in 0..6 * cap {
+                    e.mem.set_u32(data + 4 * word, 0xa53d_0017 + word);
+                }
+            }
+            if mode == 4 {
+                e.mem.set_u32(vector + 0x10, data - 0x18);
+                e.register(INVALID_PARAMETER, |_, _| {
+                    panic!("CVec clear has a reversed range")
+                });
+            }
+            vec![vector]
+        })
+        .expect_stops(|case| case.word(0) >= 4)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn tidy_frond_vertices_releases_storage_but_keeps_the_proxy() {
+    Diff::new(entry!(
+        0x00b1_e970,
+        vector_storage::tidy_frond_vertices(Ptr)
+    ))
+    .speedtree()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        init_world(e);
+        let mode = case.word(0);
+        let (len, cap) = [(0, 0), (0, 2), (1, 2), (3, 4)][mode as usize];
+        let (vector, data, _) = make_vector(e, 0x38, len, cap);
+        if cap != 0 {
+            e.mem.write(data, &vec![0xa5; (0x38 * cap) as usize]);
+        } else {
+            e.mem.set_u32(vector + 0x10, 0x39a3_7411);
+            e.mem.set_u32(vector + 0x14, 0x2b09_3480);
+        }
+        vec![vector]
+    })
+    .run()
+    .assert_same();
+}
+
+// Forms implements these string helpers in place.
+const LENGTH_ERROR_IN_PLACE: &[u32] = &[
+    0x0068_15c0,
+    0x0044_a7b0,
+    0x0044_a7d0,
+    0x0082_5c00,
+    0x0044_a880,
+    0x0044_a8c0,
+    0x0044_a970,
+    0x0044_a9d0,
+    0x0044_ab90,
+    0x0065_f7f0,
+];
+
+fn length_error_callees(e: &mut Engine) {
+    e.mem.set_u32(0x0101_73f0, u32::MAX);
+    e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
+    e.register(0x0044_ccd0, |e, a| {
+        let bytes = e.mem.bytes(a[2], a[3]);
+        e.mem.write(a[0], &bytes);
+        ret(a[0])
+    });
+    e.register(0x00ec_78e0, |e, a| {
+        e.mem.set_u32(a[0] + 4, 0);
+        e.mem.set_u32(a[0] + 8, 0);
+        ret(a[0])
+    });
+}
+
+#[test]
+fn bit_vector_too_long_throws_the_length_error_payload() {
+    let reached = std::rc::Rc::new(std::cell::Cell::new(0));
+    let observed = reached.clone();
+    let report = Diff::new(entry!(
+        0x00b4_29d0,
+        leaf_reduction::throw_bit_vector_too_long(Ptr)
+    ))
+    .speedtree()
+    .family(&forms::FORMS)
+    .family(&crt::CRT)
+    .ignore_calls(LENGTH_ERROR_IN_PLACE)
+    .expect_stops(|_| true)
+    .inputs(&[Input::Flag])
+    .setup(move |e, case| {
+        e.map(0x0101_7000, 0x1000);
+        e.map(0x010a_5000, 0x1000);
+        e.mem.write(0x010a_5950, b"vector<bool> too long\0");
+        length_error_callees(e);
+        let observed = observed.clone();
+        e.register_double(CXX_THROW_EXCEPTION, move |e, a| {
+            assert_eq!(a[1], 0x0114_0cb0);
+            assert_eq!(e.mem.u32(a[0]), 0x0101_73dc);
+            let message = e.mem.u32(a[0] + 0x10);
+            assert_eq!(e.mem.cstr(message), b"vector<bool> too long");
+            observed.set(observed.get() + 1);
+            panic!("vector<bool> length_error");
+        });
+        let this = if case.word(0) == 0 {
+            0
+        } else {
+            e.mem.alloc(0x24)
+        };
+        vec![this]
+    })
+    .run();
+    report.assert_same();
+    assert_eq!(
+        reached.get(),
+        2 * report.runs + report.direct_runs - report.direct_skipped
+    );
+}
+
+#[test]
 fn throw_vector_too_long_matches() {
     Diff::new(entry!(0x00b0_fb80, run_00b0eca0::throw_vector_too_long()))
         .speedtree()
         .family(&forms::FORMS)
         .family(&crt::CRT)
-        .ignore_calls(&[
-            0x0068_15c0, // empty allocator constructor
-            0x0044_a7b0,
-            0x0044_a7d0, // empty string proxy constructors
-            0x0082_5c00, // string length
-            0x0044_a880,
-            0x0044_a8c0, // string length and terminator stores
-            0x0044_a970,
-            0x0044_a9d0,
-            0x0044_ab90, // data, max size, and overlap checks
-            0x0065_f7f0, // allocator max size
-        ])
+        .ignore_calls(LENGTH_ERROR_IN_PLACE)
         .expect_stops(|_| true)
         .setup(|e, _| {
             e.map(0x0101_7000, 0x1000);
             e.mem.write(VECTOR_TOO_LONG_TEXT, b"vector<T> too long\0");
-            e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
-            e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
-            e.register(0x0044_ccd0, |e, a| {
-                let bytes = e.mem.bytes(a[2], a[3]);
-                e.mem.write(a[0], &bytes);
-                ret(a[0])
-            });
-            e.register(0x00ec_78e0, |e, a| {
-                e.mem.set_u32(a[0] + 4, 0);
-                e.mem.set_u32(a[0] + 8, 0);
-                ret(a[0])
-            });
+            length_error_callees(e);
             e.register(CXX_THROW_EXCEPTION, |_, _| panic!("cxx throw"));
             vec![]
         })

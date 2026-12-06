@@ -2,6 +2,9 @@
 //! Each comparison uses both x87 control words with the same guest memory and callees.
 use engine as _;
 
+#[path = "speedtree/crt_fixture.rs"]
+mod crt_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -787,9 +790,9 @@ fn shuffle_table(e: &Engine, sample: f32) {
 fn leaf_reduction_world(e: &mut Engine) {
     allocators(e);
     float_constants(e);
-    e.register_double(0x00ec_658f, |_, a| {
+    e.register_double(0x00ec_6553, |_, a| {
         assert_eq!(a[0], 0x00fd_c740);
-        Ret::default()
+        ret(a[0])
     });
     shuffle_table(e, 0.75);
 }
@@ -1008,13 +1011,6 @@ fn vector_arrays(e: &mut Engine) {
         }
         Ret::default()
     });
-    e.register_double(0x00ec_5fce, |e, a| {
-        for row in (0..a[2]).rev() {
-            let at = a[0] + a[1] * row;
-            e.call(a[3], &[at]);
-        }
-        Ret::default()
-    });
 }
 
 fn tree(e: &mut Engine) -> u32 {
@@ -1064,6 +1060,7 @@ fn tree_delete_frees_the_object_only_for_the_deleting_flag() {
 fn leaf_vector_delete_handles_a_scalar_and_an_array() {
     Diff::new(entry!(0x00b2_b490, treeengine::delete_leaf_lod_vectors(Ptr, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .family(&crt::CRT)
         .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
@@ -1087,6 +1084,7 @@ fn leaf_vector_delete_handles_a_scalar_and_an_array() {
 fn free_transient_destroys_populated_and_null_entries_then_clears_the_flag() {
     Diff::new(entry!(0x00b2_b940, treeengine::free_transient_data(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .family(&crt::CRT)
         .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
@@ -1345,7 +1343,7 @@ fn assign_string_copies_the_whole_source() {
 fn seed_world(e: &mut Engine) {
     float_constants(e);
     shuffle_table(e, 0.378_192);
-    e.register_double(0x00ec_adda, |_, _| ret(1000));
+    crt_fixture::install_clock(e, |_| 1000);
 }
 
 #[test]

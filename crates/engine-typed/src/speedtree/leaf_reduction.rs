@@ -27,7 +27,6 @@ const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// (`00fdc740`).
 const RANDOM_STATIC: u32 = 0x011f_8f04;
 const RANDOM_GUARD: u32 = 0x011f_8f08;
-const ATEXIT: u32 = 0x00ec_658f;
 const RANDOM_DESTRUCTOR: u32 = 0x00fd_c740;
 /// Constants the code reads: the floats `[0107d9a0]`, `[01016410]` (100.0) and `[0101b268]` of the
 /// tree-info constructor, `[01016248]` (0.5), `[01016970]` (the largest float; the nearest-leaf
@@ -203,7 +202,11 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
             0x00b3_f100,
             idv_random::cidv_random_constructor(e, Ptr::new(RANDOM_STATIC))
         );
-        e.call(ATEXIT, &args![RANDOM_DESTRUCTOR]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_658f,
+            crate::crt::runtime::atexit(e, Ptr::new(RANDOM_DESTRUCTOR))
+        );
     }
     e.with_stack(0x18 + 8 + 8 + 8, |e, frame| {
         let local = frame.addr();
@@ -970,6 +973,13 @@ pub fn increment_pair_iterator(e: &mut Engine, this: Ptr) -> Ptr {
     let next = e.mem.u32(t + 4).wrapping_add(8);
     e.mem.set_u32(t + 4, next);
     this
+}
+
+// Typed from 00b429d0
+/// `std::vector<bool>::_Xlen` (Xbox PDB), with an unread `this`.
+/// The unwind action at `00f26b40` destroys the temporary string. ADR-0013 omits that cleanup.
+pub fn throw_bit_vector_too_long(e: &mut Engine, _this: Ptr) {
+    run_00b0eca0::throw_speedtree_length_error(e, 0x010a_5950);
 }
 
 // Typed from 00b41db0
