@@ -336,6 +336,9 @@ pub fn fn_00673a40(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
             }
             CHUNK_CNAM => {
                 let value = e.with_stack(4, |e, local| {
+                    // Zeroed first, as the executable does (006747ce): a read that fails
+                    // leaves it 0.
+                    e.mem.set_u32(local.addr(), 0);
                     e.call(GET_CHUNK_WORD, &args![file, local]);
                     e.mem.u32(local.addr())
                 });
