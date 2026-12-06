@@ -6,6 +6,12 @@
 //! about ten calls deep. Typed, a root that is a number skips the chain, which changes nothing else
 //! there (`math.rs`); the domain errors and NaNs run it as Rust calls.
 //!
+//! The rest of the runtime's own file in the translation (`units/crt.rs`) is in files of its own,
+//! each with its own list: the streams (`stdio.rs`), the thread data, the encoded pointers and the
+//! locale info's references (`thread_data.rs`), the start-up, exit, error and heap routines
+//! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
+//! `_CIasin` and `__aulldvrm` (`arith.rs`).
+//!
 //! Stage 1: nothing here owns an object; the routines read and write guest memory where their
 //! callers point. Each function stays registered at its exe address; a call by address inside the
 //! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
@@ -24,9 +30,14 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod arith;
 pub mod math;
 pub mod mem;
+pub mod runtime;
+pub mod stdio;
 pub mod string;
+pub mod text;
+pub mod thread_data;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -213,9 +224,9 @@ fn fill_in<const N: usize>(e: &Engine, at: u32, byte: u8, count: u32) {
     }
 }
 
-/// The family's functions, by exe address.
+/// The family's functions, by exe address: this file's list, then each file's.
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         // The square roots and the x87 error machinery.
         entry!(0x00ec_6040, math::ci_sqrt(f64) -> f64),
         entry!(0x00ec_6054, math::sqrt(f64) -> f64),
@@ -328,5 +339,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
-    ]
+    ];
+    all.extend(stdio::funcs());
+    all.extend(thread_data::funcs());
+    all.extend(runtime::funcs());
+    all.extend(text::funcs());
+    all.extend(arith::funcs());
+    all
 }

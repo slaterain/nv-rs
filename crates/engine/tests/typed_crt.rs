@@ -13,6 +13,16 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::crt::{self, math, mem, string};
 
+// Batch core-001: the rest of the runtime's own file, in four parts.
+#[path = "typed_crt/runtime.rs"]
+mod runtime;
+#[path = "typed_crt/stdio.rs"]
+mod stdio;
+#[path = "typed_crt/text_arith.rs"]
+mod text_arith;
+#[path = "typed_crt/thread_data.rs"]
+mod thread_data;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
@@ -1021,7 +1031,7 @@ fn memcpy_s() {
         mem::memcpy_s(Ptr, u32, Ptr, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+    .translation_calls_plainly(&[0x00ec_85e3])
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 4, 0x10, 0x200]),

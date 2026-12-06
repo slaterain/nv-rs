@@ -90,7 +90,7 @@ pub fn vscan_fn(
     if string == 0 || format == 0 {
         let slot = errno(e);
         e.mem.set_u32(slot.addr(), 0x16);
-        fn_00ec7c30(e, 0, 0, 0, 0, 0);
+        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
     }
     // The FILE at EBP-0x20: _ptr, _cnt, _base, _flag (the other fields are not set).
@@ -247,7 +247,7 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
     if stream == 0 {
         let slot = errno(e);
         e.mem.set_u32(slot.addr(), 0x16);
-        fn_00ec7c30(e, 0, 0, 0, 0, 0);
+        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
     }
     let flags = e.mem.u32(stream + 0xc);
@@ -341,7 +341,7 @@ pub fn ungetc_nolock(e: &mut Engine, c: u32, stream: Ptr) -> i32 {
         if bad {
             let slot = errno(e);
             e.mem.set_u32(slot.addr(), 0x16);
-            fn_00ec7c30(e, 0, 0, 0, 0, 0);
+            e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             return -1;
         }
     }
@@ -679,7 +679,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
         if format == 0 || stream == 0 {
             let slot = errno(e);
             e.mem.set_u32(slot.addr(), 0x16);
-            fn_00ec7c30(e, 0, 0, 0, 0, 0);
+            e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             return -1;
         }
         if e.mem.u8(stream + 0xc) & 0x40 == 0 {
@@ -701,7 +701,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
             if bad {
                 let slot = errno(e);
                 e.mem.set_u32(slot.addr(), 0x16);
-                fn_00ec7c30(e, 0, 0, 0, 0, 0);
+                e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
                 return -1;
             }
         }
@@ -1614,7 +1614,7 @@ fn strgtold12_body(
     if locale == 0 {
         let slot = errno(e);
         e.mem.set_u32(slot.addr(), 0x16);
-        fn_00ec7c30(e, 0, 0, 0, 0, 0);
+        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;
     }
     let mut saved = text; // EBP-0x54
