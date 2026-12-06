@@ -52,7 +52,7 @@
 //! - [`strip_vectors`]: LOD strip storage and texture-coordinate remapping.
 //! - [`texture_vectors`]: texture-record vector lifetimes and insertion.
 //! - [`bezier_defaults`]: default branch spline construction.
-//! - [`camera`]: camera virtual base and a billboard leaf constructor.
+//! - [`camera`]: camera base and billboard leaf construction.
 //! - [`cvec`]: fixed-storage spline vectors.
 //! - [`file_access`]: checked reads from tree files.
 //! - [`file_error`]: tree collector error strings.

@@ -1662,7 +1662,7 @@ fn rounding_remap_subnormal_product() {
                 rect,
                 &[0x0080_0000, 0x0080_0000, 0x0010_0001, 0, 0, 0x0010_0001],
             );
-            e.mem.set_u8(0x011f_8b79, (0) as u8);
+            e.mem.set_u8(0x011f_8b79, 0);
             vec![g, 5, rect]
         })
         .run()
@@ -1805,7 +1805,7 @@ fn remap_nan_operand_choice() {
         words(e, coords, &[source, source]);
         let rect = block(e, 24);
         words(e, rect, &[high, high, low, 0, 0, low]);
-        e.mem.set_u8(0x011f_8b79, (0) as u8);
+        e.mem.set_u8(0x011f_8b79, 0);
         vec![g, 5, rect]
     })
     .run()
