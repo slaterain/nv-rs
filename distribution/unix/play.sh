@@ -430,7 +430,7 @@ case $game in
 (*) game=./$game ;;
 esac
 # Keep line breaks in the folder name. Strip the sentinel and pwd's own final line break.
-game=$(CDPATH='' cd -- "$game" && pwd -P && printf x) || fail "could not enter the game's folder"
+game=$(CDPATH='' cd -P -- "$game" && pwd -P && printf x) || fail "could not enter the game's folder"
 game=${game%"
 x"}
 if [ "$remember" = 1 ] && [ -z "${NV_RS_GAME:-}" ]; then

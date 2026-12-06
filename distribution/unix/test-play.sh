@@ -234,6 +234,11 @@ check "8 empty explicit folder refused despite remembered game" '[ $st = 1 ] && 
 cp -R "$other" "$T/-"
 out=$(cd "$T" && OLDPWD="$other" run --game - --check </dev/null 2>&1); st=$?
 check "8 a dash selects the named game" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$T/-" ]'
+# Resolve a link before interpreting the parent component.
+mkdir "$other/child"
+ln -s "$other/child" "$T/redirect"
+out=$(run --game "$T/redirect/.." --check </dev/null 2>&1); st=$?
+check "8 a parent component follows the link target" '[ $st = 0 ] && [ "$(cat "$own/game-folder.txt")" = "$other" ]'
 # A trailing line break belongs to the folder name and must survive the round trip.
 linebreak="$other
 "
