@@ -46,13 +46,10 @@ const SIGN: u32 = 0x8000_0000;
 const LOWEST: u32 = 0xff7f_ffff;
 const NAN: u32 = 0x7fc0_0000;
 
-/// `_CIsqrt` (the C runtime family's, left out here: a stand-in on both sides) and `fabs`
-/// (`00408860`), which `00408840`'s translation calls as a function and the pathing family's by
-/// address.
+/// `_CIsqrt` (the C runtime family's, left out here: a stand-in on both sides).
 const SQRT: u32 = 0x00ec_6040;
 /// `_CIfmod` (the C runtime family's): a stand-in on both sides, `fmod` of its two doubles.
 const FMOD: u32 = 0x00ec_913a;
-const FABS: u32 = 0x0040_8860;
 /// The stand-ins: `FindCorrespondingMorphFrame`, `NiTSet::Realloc`, `Deactivate` (a sequence's slot
 /// +0x8c) and a note handler's slot +4.
 const MORPH_FRAME: u32 = 0x00a3_2010;
@@ -416,7 +413,6 @@ fn shared(d: Diff) -> Diff {
         .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
         .goes_by_address(&[SQRT, FMOD])
-        .translation_calls_plainly(&[FABS])
         .allow_nan_payloads()
         .max_calls(MAX_CALLS)
         .float_sweep(FLOAT_SWEEP)

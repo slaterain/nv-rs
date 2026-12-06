@@ -644,6 +644,39 @@ fn floor() {
 }
 
 #[test]
+fn fabs() {
+    // Every double: the NaNs and infinities take `__sptype`'s path, with `_matherr` asked or skipped
+    // by the globals.
+    Diff::new(entry!(0x00ec_6cde, math::fabs(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::Of(&[0, 2, 0x1f])])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(with(|e, case| {
+            e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+            words(case.f64(0)).to_vec()
+        }))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fabs_of_an_infinity_is_positive_infinity() {
+    for x in [f64::INFINITY, f64::NEG_INFINITY] {
+        for &bits in GLOBALS {
+            let mut e = Engine::new();
+            world(&mut e);
+            globals(&mut e, bits);
+            e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+            assert_eq!(
+                math::fabs(&mut e, x).to_bits(),
+                f64::INFINITY.to_bits(),
+                "fabs({x}) with globals {bits:#x}"
+            );
+        }
+    }
+}
+
+#[test]
 fn isnan() {
     Diff::new(entry!(0x00ec_75b1, math::isnan(u32, u32) -> u32))
         .common()

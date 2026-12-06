@@ -67,9 +67,6 @@ const PLAIN: [u32; 5] = [
 /// stand-in on both sides) and `NiQuaternion::operator-`, which the blend does in place.
 const SQRT: u32 = 0x00ec_6040;
 const QUATERNION_NEGATE: u32 = 0x00a6_dbd0;
-/// The C runtime's `fabs` (`00408860`), which the scale setter reaches: `00408840`'s translation calls
-/// it as a function, the pathing family's by address.
-const FABS: u32 = 0x0040_8860;
 
 // Whether the transforms the stand-in interpolators give have their translation set (a test may
 // unset it: `-FLT_MAX` in its `x`). Every set-up starts it set ([`stand_ins`]).
@@ -437,7 +434,6 @@ impl Common for Diff {
             .family(&pathing::PATHING)
             .family(&leaf::LEAVES)
             .translation_calls_plainly(&plain)
-            .translation_calls_plainly(&[FABS])
             .goes_by_address(&[SQRT])
             .ignore_calls(&[QUATERNION_NEGATE])
             .allow_nan_payloads()

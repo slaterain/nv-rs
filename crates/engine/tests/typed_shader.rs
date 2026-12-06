@@ -4191,15 +4191,9 @@ const SET_UP_DISPATCH: &[u32] = &[0x00c4_c2d0, 0x004a_0c10];
 
 /// What the translations of the dispatch and pathing callees the set-ups now reach for real call
 /// plainly (a Rust call, not logged), as typed_dispatch.rs lists them: the model matrix's (`00c4c2d0`)
-/// matrix row, columns and entry helpers (`00476930`, `00476980`, `004769c0`) and the square roots
-/// (`004019d0`, `00408860`) under the unitize (`004a0c10`) the light set-up calls.
-const SET_UP_PLAIN: &[u32] = &[
-    0x0047_6930,
-    0x0047_6980,
-    0x0047_69c0,
-    0x0040_19d0,
-    0x0040_8860,
-];
+/// matrix row, columns and entry helpers (`00476930`, `00476980`, `004769c0`) and the square root
+/// (`004019d0`) under the unitize (`004a0c10`) the light set-up calls.
+const SET_UP_PLAIN: &[u32] = &[0x0047_6930, 0x0047_6980, 0x0047_69c0, 0x0040_19d0];
 
 trait Geometry {
     /// The families a set-up's test names: the shader family and the leaves, and the dispatch, pathing

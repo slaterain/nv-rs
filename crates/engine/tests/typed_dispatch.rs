@@ -520,7 +520,7 @@ fn families(d: Diff, function: u32) -> Diff {
 
 /// [`families`] but this one.
 fn scene_families(d: Diff, function: u32) -> Diff {
-    let mut callees = vec![0x0040_19d0, 0x0040_8860];
+    let mut callees = vec![0x0040_19d0];
     if let Some((_, more)) = PLAIN.iter().find(|(f, _)| *f == function) {
         callees.extend_from_slice(more);
     }

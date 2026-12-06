@@ -455,7 +455,6 @@ fn families(d: Diff) -> Diff {
         // call plainly (its PLAIN list).
         .translation_calls_plainly(&[
             0x0040_19d0,
-            0x0040_8860,
             0x0047_6930,
             0x0047_6980,
             0x0047_69c0,
