@@ -30,9 +30,6 @@ fn move_bytes(e: &mut Engine, target: u32, source: u32, count: u32) {
     e.call(MEMMOVE_S, &args![target, count, source, count]);
 }
 
-/// The backward copy of three-word elements (first, last, destination end, three flags).
-const VEC3_RANGE_BACKWARD: u32 = 0x00b2_48c0;
-
 /// The most 32-bit elements a vector can hold (`0x3fffffff`, `max_size`).
 const WORD_LIMIT: u32 = 0x3fff_ffff;
 
@@ -73,11 +70,11 @@ fn swap_if_different(e: &mut Engine, x: u32, y: u32) {
 /// Forwards a three-word element range and destination end to the backward copy loop, with three
 /// unused flag words. Returns the destination start.
 pub fn copy_vec3s_backward(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
-    e.call(
-        VEC3_RANGE_BACKWARD,
-        &args![first, last, dest, 0u32, 0u32, 0u32],
+    typed_call!(
+        FAMILY,
+        0x00b2_48c0,
+        super::frond_leaf_geometry::copy_vectors_backward(e, first, last, dest, 0u32, 0u32, 0u32)
     )
-    .u32()
 }
 
 // Typed from 00b16a10

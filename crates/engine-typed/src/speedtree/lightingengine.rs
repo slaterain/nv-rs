@@ -8,6 +8,7 @@ use super::{
 use crate::forms::{self, debug_string};
 use crate::image;
 use crate::scene;
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits, x87_store32,
@@ -39,7 +40,16 @@ fn throw_parse_error(e: &mut Engine) -> ! {
             debug_string::construct_from_text(e, text.addr(), 0x010a_5630)
         );
         e.with_stack(0x28, |e, error| {
-            e.call(0x00b0_9480, &args![error, text, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                super::tree_file::construct_parse_error(
+                    e,
+                    Ptr::new(OneWord::one_word(error)),
+                    Ptr::new(OneWord::one_word(text)),
+                    0u32
+                )
+            );
             e.call(0x00ec_7894, &args![error, 0x0117_0384u32]);
         });
     });
@@ -76,19 +86,6 @@ image! {
 /// `+0x38` and `+0x3C`.
 const LIGHT_ENABLED: u32 = 0x011f_8d50;
 const LIGHT_TABLE: u32 = 0x011a_d168;
-/// The calls the static lighting makes: `CVec3::Normalize` (`00b12790`), the dot product
-/// (`00b2a180`), the difference `this - other` (`00b13040`: this, a result, other), the sum and
-/// the scaled product (`00b0cf90`, `00b0cff0`) and the distance
-/// (`00b04d40`), the vector iterator of the leaf lists (`00b42980` construct, `00b2ab50`
-/// dereference, `00b2abc0` advance, `00b2ac30` comparison) and the billboard leaf's
-/// `GetColor` (`00b40430`), `SetColor` (`00b404c0`) and `AdjustStaticLighting` (`00b40210`).
-const DOT_PRODUCT: u32 = 0x00b2_a180;
-const VEC3_SUM: u32 = 0x00b0_cf90;
-const VEC3_SCALED: u32 = 0x00b0_cff0;
-const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
-const LEAF_GET_COLOR: u32 = 0x00b4_0430;
-const LEAF_SET_COLOR: u32 = 0x00b4_04c0;
-const LEAF_ADJUST_STATIC_LIGHTING: u32 = 0x00b4_0210;
 
 // Typed from 00b2a1c0
 /// `CVec3::operator+=` (unnamed in the engine map): adds the three floats of `other` to `this`,
@@ -129,19 +126,8 @@ fn clamp_component(e: &mut Engine, address: u32) {
 }
 
 // Typed from 00b2a210
-/// `CLightingEngine::ComputeLeafStaticLighting` (Xbox PDB): with the leaf lighting method 1 and
-/// a static lighting style set, for each of `count` leaf levels (`lods`: 0x18-byte
-/// `std::vector`s of leaf pointers) and each leaf in it, sums over the enabled lights
-/// (`011f8d50`) the colour the light gives the leaf at its position: the light vector (the
-/// direction itself for a type-0 light, else the light minus the leaf position) is normalised and
-/// dotted with the leaf's normal (`+0x1C`); the largest dot keeps its raw light vector for the
-/// adjustment; a negative dot is zeroed and the dot is blended with the adjustment scalar (`+0x70`).
-/// With style bit 0 each light adds `(ambient + (leaf colour * (light colour * dot) + diffuse) *
-/// attenuation)` where the diffuse term is the leaf material (`+0x48`) times the light's diffuse
-/// colour and the attenuation `1 / (c0 + c1 d + c2 d d)` (1 when the type is 0 or the divisor
-/// zero); the sum is clamped to 0..1 and set as the leaf's colour (`00b404c0`); with style bit
-/// 1 the leaf's `AdjustStaticLighting` (`00b40210`: the centre, the best light vector, the
-/// scalar) runs.
+/// `CLightingEngine::ComputeLeafStaticLighting` (Xbox PDB). The two style bits control colour
+/// and adjustment. The first pointer is the centre of the tree bounds.
 pub fn compute_leaf_lighting(
     e: &mut Engine,
     this: Ptr<CLightingEngine>,
@@ -169,10 +155,28 @@ pub fn compute_leaf_lighting(
             let (term, scaled, accumulated, shifted) = (f + 0x70, f + 0x7C, f + 0x88, f + 0x94);
             let vector = lods.wrapping_add((level as u32).wrapping_mul(0x18));
             let first = e.mem.u32(vector + 0x0C);
-            e.call(ITERATOR_CONSTRUCT, &args![iterator, first, vector]);
+            typed_call!(
+                FAMILY,
+                0x00b4_2980,
+                super::frondengine::construct_guide_iterator(
+                    e,
+                    Ptr::new(OneWord::one_word(iterator)),
+                    first,
+                    Ptr::new(OneWord::one_word(vector))
+                )
+            );
             loop {
                 let last = e.mem.u32(vector + 0x10);
-                e.call(ITERATOR_CONSTRUCT, &args![end, last, vector]);
+                typed_call!(
+                    FAMILY,
+                    0x00b4_2980,
+                    super::frondengine::construct_guide_iterator(
+                        e,
+                        Ptr::new(OneWord::one_word(end)),
+                        last,
+                        Ptr::new(OneWord::one_word(vector))
+                    )
+                );
                 if typed_call!(
                     FAMILY,
                     0x00b2_ac30,
@@ -191,7 +195,15 @@ pub fn compute_leaf_lighting(
                 let normal = leaf_of(e) + 0x1C;
                 let position = leaf_of(e) + 4;
                 let leaf = leaf_of(e);
-                e.call(LEAF_GET_COLOR, &args![leaf, colour]);
+                typed_call!(
+                    FAMILY,
+                    0x00b4_0430,
+                    super::billboardleaf::get_color(
+                        e,
+                        Ptr::new(OneWord::one_word(leaf)),
+                        Ptr::new(OneWord::one_word(colour))
+                    )
+                );
                 for offset in [0u32, 4, 8] {
                     e.mem.set_f32(best + offset, 0.0);
                 }
@@ -230,7 +242,17 @@ pub fn compute_leaf_lighting(
                         0x00b1_2790,
                         branch::normalize(e, Ptr::new(direction))
                     );
-                    let mut dot = x87_store32(e.call(DOT_PRODUCT, &args![direction, normal]).f64());
+                    let mut dot = x87_store32(
+                        (typed_call!(
+                            FAMILY,
+                            0x00b2_a180,
+                            super::frond_leaf_geometry::dot(
+                                e,
+                                Ptr::new(OneWord::one_word(direction)),
+                                Ptr::new(OneWord::one_word(normal))
+                            )
+                        ) as f64),
+                    );
                     // `FCOMPP` of the best against the new dot: it takes over unless best > dot.
                     if x87_load32(best_dot) <= x87_load32(dot) {
                         best_dot = dot;
@@ -288,14 +310,39 @@ pub fn compute_leaf_lighting(
                     for (offset, bits) in [0, 4, 8].into_iter().zip(terms) {
                         e.mem.set_u32(term + offset, x87_quiet_bits(bits));
                     }
-                    let lit = e.call(VEC3_SUM, &args![diffuse, scaled, term]).u32();
-                    let faded = e
-                        .call(
-                            VEC3_SCALED,
-                            &args![lit, accumulated, x87_quiet_bits(attenuation)],
+                    let lit = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        super::geometry::add_vec3(
+                            e,
+                            Ptr::new(OneWord::one_word(diffuse)),
+                            Ptr::new(OneWord::one_word(scaled)),
+                            Ptr::new(OneWord::one_word(term))
                         )
-                        .u32();
-                    let total = e.call(VEC3_SUM, &args![ambient, shifted, faded]).u32();
+                    )
+                    .addr();
+                    let faded = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        super::geometry::scale_vec3(
+                            e,
+                            Ptr::new(OneWord::one_word(lit)),
+                            Ptr::new(OneWord::one_word(accumulated)),
+                            f32::from_bits(x87_quiet_bits(attenuation))
+                        )
+                    )
+                    .addr();
+                    let total = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        super::geometry::add_vec3(
+                            e,
+                            Ptr::new(OneWord::one_word(ambient)),
+                            Ptr::new(OneWord::one_word(shifted)),
+                            Ptr::new(OneWord::one_word(faded))
+                        )
+                    )
+                    .addr();
                     typed_call!(
                         FAMILY,
                         0x00b2_a1c0,
@@ -308,15 +355,31 @@ pub fn compute_leaf_lighting(
                 let style = e.get(this, CLightingEngine::m_eStaticLightingStyle);
                 if style & 1 != 0 {
                     let leaf = leaf_of(e);
-                    e.call(LEAF_SET_COLOR, &args![leaf, sum, 0u32]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b4_04c0,
+                        super::billboardleaf::set_color(
+                            e,
+                            Ptr::new(OneWord::one_word(leaf)),
+                            Ptr::new(OneWord::one_word(sum)),
+                            0u8
+                        )
+                    );
                 }
                 let style = e.get(this, CLightingEngine::m_eStaticLightingStyle);
                 if style & 2 != 0 {
                     let leaf = leaf_of(e);
                     let adjustment = pushed_float(e, base + 0x70);
-                    e.call(
-                        LEAF_ADJUST_STATIC_LIGHTING,
-                        &args![leaf, centre, best, adjustment],
+                    typed_call!(
+                        FAMILY,
+                        0x00b4_0210,
+                        super::billboardleaf::adjust_static_lighting(
+                            e,
+                            Ptr::new(OneWord::one_word(leaf)),
+                            Ptr::new(centre),
+                            Ptr::new(OneWord::one_word(best)),
+                            f32::from_bits(adjustment)
+                        )
                     );
                 }
                 typed_call!(

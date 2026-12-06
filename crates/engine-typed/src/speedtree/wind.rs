@@ -5,6 +5,7 @@ use super::{
     FAMILY,
 };
 use crate::forms::{self, debug_string};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -12,7 +13,6 @@ use engine_core::{args, typed_call, Engine};
 const HALF: u32 = 0x0101_6248;
 const MALFORMED_MESSAGE: u32 = 0x010a_5924;
 const THROW_INFO: u32 = 0x0117_0384;
-const EXCEPTION_CONSTRUCT: u32 = 0x00b0_9480;
 const CXX_THROW: u32 = 0x00ec_7894;
 const END_WIND: i32 = 0x3f4;
 
@@ -85,7 +85,16 @@ pub fn parse_info(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
                         0x0044_a4c0,
                         debug_string::construct_from_text(e, string, MALFORMED_MESSAGE)
                     );
-                    e.call(EXCEPTION_CONSTRUCT, &args![exception, string, 0u32]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b0_9480,
+                        super::tree_file::construct_parse_error(
+                            e,
+                            Ptr::new(OneWord::one_word(exception)),
+                            Ptr::new(string),
+                            0u32
+                        )
+                    );
                     e.call(CXX_THROW, &args![exception, THROW_INFO]);
                     return;
                 }

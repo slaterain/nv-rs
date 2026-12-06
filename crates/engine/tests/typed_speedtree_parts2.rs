@@ -16,7 +16,7 @@ use engine_typed::{crt, forms, scene};
 const INVALID: u32 = 0x00ec_7c56;
 const LOG: u32 = 0x0301_0000;
 const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
-const NEW: u32 = 0x0040_1000;
+const ALLOCATE: u32 = 0x00aa_3e40;
 const DELETE: u32 = 0x0040_1030;
 const FILE_TOKENS: &[u32] = &[0, 1, 2];
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
@@ -44,6 +44,7 @@ impl SpeedTreeDiff for Diff {
     fn speedtree(self) -> Self {
         self.family(&speedtree::SPEEDTREE)
             .family(&leaf::LEAVES)
+            .goes_by_address(&[0x0040_1000])
             .max_calls(6000)
     }
 
@@ -77,15 +78,22 @@ fn copy_words(e: &mut Engine, from: u32, to: u32, count: u32) {
 fn world(e: &mut Engine) {
     for page in [
         LOG,
+        0x0101_1000,
         0x0101_2000,
         0x0101_6000,
         0x0101_7000,
         0x0101_8000,
+        0x0101_a000,
+        0x0101_b000,
         0x0101_d000,
+        0x0101_e000,
+        0x0102_0000,
         0x0102_2000,
         0x0102_e000,
         0x0103_0000,
+        0x0107_d000,
         0x010a_5000,
+        0x010f_2000,
         0x011a_d000,
         0x011f_8000,
         0x011f_9000,
@@ -97,12 +105,16 @@ fn world(e: &mut Engine) {
     for (at, value) in [
         (0x0101_2054, -1.0),
         (0x0101_6248, 0.5),
+        (0x0101_6410, 100.0),
+        (0x0101_b268, 50.0),
         (0x0101_622c, 0.25),
+        (0x0101_6264, 0.5),
         (0x0101_7870, 0.3),
         (0x0101_81bc, 0.05),
         (0x0101_df44, 0.2),
         (0x0102_2958, 10_000.0),
         (0x0103_0ff0, 0.8),
+        (0x0107_d9a0, 1100.0),
         (0x010a_587c, 1.0),
         (0x0101_7b78, 10.0),
     ] {
@@ -110,11 +122,16 @@ fn world(e: &mut Engine) {
     }
     e.mem.set_u64(0x0101_2060, 0.0f64.to_bits());
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+    e.mem.set_f64(0x0101_1588, 0.5);
+    e.mem.set_f64(0x0101_a6b0, -1.0);
+    e.mem.set_f64(0x0101_e568, 255.0);
     e.mem.set_u32(0x0101_73f0, u32::MAX);
     e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
     e.mem.set_f64(0x0102_29b8, 1.0 / 2147483648.0);
     e.mem.set_f64(0x0102_e430, 128.0);
     e.mem.set_f64(0x010a_5990, 2147483648.0);
+    e.mem.set_f64(0x010f_2a90, 1.0);
+    e.mem.set_u16(0x010f_2a98, OTHER_THREADS);
     e.mem.set_u8(0x011f_8eb8, 1);
     e.mem.set_f64(0x011f_9120, 1.0);
     for i in 0..128 {
@@ -123,7 +140,7 @@ fn world(e: &mut Engine) {
     // Keep the CRT's nonfinite result without entering the host errno path.
     e.mem.set_u32(0x0126_fd90, 1);
     e.mem.set_u32(0x0127_0a6c, 1);
-    e.register(NEW, |e, a| e.mem.alloc(a[0].max(1)).into_ret());
+    e.register(ALLOCATE, |e, a| e.mem.alloc(a[1].max(1)).into_ret());
     e.register(DELETE, |e, a| {
         if a[0] != 0 {
             e.mem.free(a[0]);
@@ -427,18 +444,16 @@ fn checked_vector_ranges() {
         let (_, first) = vector(e, this, 84, c.word(0), c.word(0));
         if c.word(0) == 2 {
             e.mem.set_u32(this + 0x10, first - 84);
-            e.register(0x00b2_e250, |e, a| {
-                e.mem.set_u32(LOG + 4, a[5]);
-                a[1].into_ret()
-            });
+            e.register(INVALID, |_, _| panic!("reversed string-vector range"));
         }
         vec![this]
     })
+    .expect_stops(|c| c.word(0) == 2)
     .run()
     .assert_same();
 }
 
-fn insert_setup(e: &mut Engine, c: &Case, width: u32, insert: u32, advance: u32) -> Vec<u32> {
+fn insert_setup(e: &mut Engine, c: &Case, width: u32) -> Vec<u32> {
     world(e);
     let this = e.mem.alloc(0x18);
     let mode = c.word(0);
@@ -450,19 +465,12 @@ fn insert_setup(e: &mut Engine, c: &Case, width: u32, insert: u32, advance: u32)
         3 => object(e, 4, &[this]),
         _ => own,
     };
-    e.register_double(insert, move |e, a| {
-        let new = e.mem.alloc(width * 3);
-        e.mem.set_u32(a[0] + 0x0c, new);
-        e.mem.set_u32(a[0] + 0x10, new + width * 3);
-        copy_words(e, a[4], new, width / 4);
-        Ret::default()
-    });
-    e.register_double(advance, move |e, a| {
-        let position = e.mem.u32(a[0] + 4);
-        e.mem
-            .set_u32(a[0] + 4, position.wrapping_add(width.wrapping_mul(a[1])));
-        a[0].into_ret()
-    });
+    if width == 24 {
+        vector(e, value, 4, 0, 0);
+        for index in 0..count {
+            vector(e, first + width * index, 4, 0, 0);
+        }
+    }
     vec![
         this,
         e.mem.alloc(8),
@@ -477,13 +485,13 @@ fn vector_insert_offsets() {
     Diff::new(entry!(0x00b1_fab0, vector_storage::insert_triple(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
-        .setup(|e, c| insert_setup(e, c, 12, 0x00b2_1e00, 0x00b2_35e0))
+        .setup(|e, c| insert_setup(e, c, 12))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_fd50, vector_storage::insert_record(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
-        .setup(|e, c| insert_setup(e, c, 24, 0x00b2_2700, 0x00b1_6890))
+        .setup(|e, c| insert_setup(e, c, 24))
         .run()
         .assert_same();
 }
@@ -710,17 +718,11 @@ fn camera_and_leaf_constructors() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b2_ac80, tree_setup::construct(Ptr, u32) -> Ptr))
-        .speedtree()
+        .strings()
         .family(&crt::CRT)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
-            for address in [0x00b4_0a60, 0x00b1_7db0, 0x00b3_cd60, 0x00b2_bc70] {
-                e.register(address, |e, a| {
-                    e.mem.set_u32(a[0], a[0]);
-                    a[0].into_ret()
-                });
-            }
             if c.word(0) == 1 {
                 e.mem.set_u32(0x0101_2054, 0x7f80_5678);
                 e.mem.set_u8(0x011f_8eb8, 0);
@@ -936,9 +938,9 @@ fn shadow_chunk() {
     .setup(|e, c| {
         world(e);
         malformed(e);
-        e.register(0x00b1_8860, |e, a| {
-            words(e, a[0], &[0, 0x0064_6162, 0, 0, 0, 3, 15]);
-            a[0].into_ret()
+        e.register(0x00ec_6cc4, |e, a| {
+            e.mem.set_cstr(a[0], b"bad");
+            3u32.into_ret()
         });
         let mut bytes = Vec::new();
         if c.word(0) == 1 {
@@ -974,15 +976,13 @@ fn closest_point_on_shadow_axis() {
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::F32])
         .setup(|e, c| {
             world(e);
-            let a = [0x8000_0000, 0x3f80_0000, 0];
+            let mut a = [0x8000_0000, 0x3f80_0000, 0];
             let mut b = [0, a[1], a[2]];
+            let mut point = [0x3eaa_aaab, 0x3f57_354a, 0x3f00_c9f3];
             if c.word(0) == 4 {
-                b[0] = 1.0f32.to_bits();
-                e.register_double(0x00b2_a180, |_, _| {
-                    // The 24-bit dot product ties at the subnormal store midpoint.
-                    use engine_core::x87::{x87_load32, x87_mul};
-                    x87_mul(x87_load32(0x0082_9584), x87_load32(0x3f67_a661)).into_ret()
-                });
+                a = [0; 3];
+                b = [0x3f67_a661, 0x3ed9_f04c, 0];
+                point = [0x0082_9584, 0, 0];
             } else if c.word(0) != 0 {
                 b[usize::try_from(c.word(0) - 1).unwrap()] = c.f32(1).to_bits();
             }
@@ -991,7 +991,7 @@ fn closest_point_on_shadow_axis() {
                 e.mem.alloc(12),
                 object(e, 12, &a),
                 object(e, 12, &b),
-                object(e, 12, &[0x3eaa_aaab, 0x3f57_354a, 0x3f00_c9f3]),
+                object(e, 12, &point),
             ]
         })
         .run()
@@ -1106,6 +1106,8 @@ fn static_leaf_lighting() {
         let (_, entries) = vector(e, lods + 24, 4, active, 2);
         for (index, normal) in [0x3f80_0000, 0xbf80_0000].into_iter().enumerate() {
             let leaf = e.mem.alloc(0x4c);
+            e.mem.set_u32(leaf + 0x14, 0xff70_5030);
+            e.mem.set_u8(leaf + 0x18, 123);
             words(e, leaf + 4, &[0x3e80_0000, 0xbeaa_aaab, 0]);
             words(e, leaf + 0x1c, &[normal, 0, 0]);
             e.mem
@@ -1139,18 +1141,6 @@ fn static_leaf_lighting() {
             e.mem.set_u8(0x011f_8d50 + 2, 0);
             e.mem.set_u8(0x011f_8d50 + 7, 0);
         }
-        e.register(0x00b4_0430, |e, a| {
-            words(e, a[1], &[0x3f80_0000, 0x3f00_c9f3, 0x3f57_354a]);
-            a[1].into_ret()
-        });
-        e.register(0x00b4_04c0, |e, a| {
-            copy_words(e, a[1], a[0] + 0x28, 3);
-            Ret::default()
-        });
-        e.register(0x00b4_0210, |e, a| {
-            copy_words(e, a[2], a[0] + 0x34, 3);
-            Ret::default()
-        });
         vec![
             lighting,
             e.mem.alloc(12),
@@ -1212,12 +1202,12 @@ fn leaf_table_allocations() {
     ])
     .setup(|e, c| {
         world(e);
-        e.register(NEW, |e, a| {
-            if a[0] == u32::MAX {
+        e.register(ALLOCATE, |e, a| {
+            if a[1] == u32::MAX {
                 e.mem.set_u32(LOG + 8, e.mem.u32(LOG + 8) + 1);
                 return e.mem.alloc(4).into_ret();
             }
-            e.mem.alloc(a[0].max(1)).into_ret()
+            e.mem.alloc(a[1].max(1)).into_ret()
         });
         e.register(0x00aa_7830, |_, _| Ret::default());
         let this = e.mem.alloc(0x58);
@@ -1248,26 +1238,6 @@ fn leaf_texture_constructor() {
     .assert_same();
 }
 
-fn texture_vector_doubles(e: &mut Engine) {
-    e.register(0x00b3_dbd0, |e, a| {
-        let count = a[3] + (e.mem.u32(a[0] + 0x10) - e.mem.u32(a[0] + 0x0c)) / TEXTURE;
-        let new = e.mem.alloc(count * TEXTURE);
-        for i in 0..count {
-            copy_words(e, a[4], new + i * TEXTURE, 21);
-        }
-        words(
-            e,
-            a[0] + 0x0c,
-            &[new, new + count * TEXTURE, new + count * TEXTURE],
-        );
-        Ret::default()
-    });
-    e.register(0x00b2_e680, |e, a| {
-        copy_words(e, a[1], a[0], 21);
-        a[0].into_ret()
-    });
-}
-
 #[test]
 fn resize_leaf_textures() {
     Diff::new(entry!(
@@ -1278,7 +1248,6 @@ fn resize_leaf_textures() {
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
         world(e);
-        texture_vector_doubles(e);
         let this = e.mem.alloc(24);
         let (_, first) = vector(e, this, TEXTURE, c.word(0), c.word(0));
         for i in 0..c.word(0) {
@@ -1290,11 +1259,7 @@ fn resize_leaf_textures() {
         }
         if c.word(0) == 3 {
             e.mem.set_u32(this + 0x10, first - TEXTURE);
-            e.register(0x00b3_e390, |_, a| a[0].into_ret());
-            e.register(0x00b2_e250, |e, a| {
-                e.mem.set_u32(LOG + 4, a[5]);
-                a[1].into_ret()
-            });
+            e.register(INVALID, |_, _| panic!("reversed string-vector range"));
         }
         let mut args = vec![this, c.word(1)];
         let mut texture = [0; 21];
@@ -1303,6 +1268,7 @@ fn resize_leaf_textures() {
         args.extend(texture);
         args
     })
+    .expect_stops(|c| c.word(0) == 3)
     .run()
     .assert_same();
 }
@@ -1320,7 +1286,6 @@ fn leaf_chunks() {
     .setup(|e, c| {
         world(e);
         malformed(e);
-        texture_vector_doubles(e);
         let mode = c.word(0);
         let value = c.f32(1).to_bits();
         let mut bytes = Vec::new();

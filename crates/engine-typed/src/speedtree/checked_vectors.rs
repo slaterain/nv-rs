@@ -1,7 +1,7 @@
 //! MSVC bit-vector iterators and the contiguous word and pair operations that back the leaf
 //! LOD calculation. Bit iterators have a proxy, a word pointer and an offset within the word.
 
-use super::branch::{INVALID_PARAMETER, OPERATOR_NEW};
+use super::branch::INVALID_PARAMETER;
 use super::{leaf_reduction, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -193,7 +193,12 @@ pub fn allocate_pairs(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
         });
         unreachable!("_CxxThrowException does not return (00ec7894)")
     }
-    e.call(OPERATOR_NEW, &args![count.wrapping_shl(3)]).u32()
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, count.wrapping_shl(3))
+    )
+    .addr()
 }
 
 // Typed from 00b42e50

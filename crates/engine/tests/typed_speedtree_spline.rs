@@ -676,6 +676,12 @@ fn push_back_float(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
+fn put_string(e: &mut Engine, text: &str) -> u32 {
+    let string = e.mem.alloc(0x1c);
+    write_string(e, string, text);
+    string
+}
+
 fn write_string(e: &mut Engine, string: u32, text: &str) {
     e.mem.set_u32(string + 0x14, text.len() as u32);
     if text.len() < 0x10 {

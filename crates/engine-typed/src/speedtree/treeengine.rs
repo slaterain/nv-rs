@@ -4,11 +4,12 @@
 //! The x87 operations round under the running thread's control word and store at the exe's
 //! float stores.
 
-use super::branch::{vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW};
+use super::branch::{vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::{
     branch, checked_vectors, idv_random, indexedgeometry, leaf_reduction, run_00b32410, FAMILY,
 };
 use crate::{crt, forms};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
@@ -16,66 +17,22 @@ use engine_core::x87::{
 };
 use engine_core::{args, typed_call, Engine};
 
-/// `CTreeFileAccess::ParseInt` (Xbox PDB, `thiscall`, `int` in `EAX`), `ParseFloat` (`float` in
-/// `ST0`), `ParseString` (the string to fill) and the peek of the next tag (`00b3efe0`).
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
-const PARSE_STRING: u32 = 0x00b3_ee40;
-const PEEK_INT: u32 = 0x00b3_efe0;
 /// `00b06180`: reads a `bool` (one byte of the file's byte vector) from the tree file
 /// (`thiscall`, `AL`).
 /// `std::basic_string<char>::compare` (two string pointers).
 const STRING_COMPARE: u32 = 0x00ac_9da0;
 /// `std::string::npos` as the exe reads it (`010173f0`).
 const STRING_NPOS: u32 = 0x0101_73f0;
-/// `CIdvFilename::NoPath` (`00b09f90`, `thiscall`: the string to fill; answers it).
-const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
-/// The exception constructor the parsers throw with (`00b09480`: the text and a flag), the
-/// throw information of the parse exceptions and `_CxxThrowException`.
-const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 const PARSE_THROW_INFO: u32 = 0x0117_0384;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// The pointer to the text the file's header string is compared with (`011ad36c`).
 const HEADER_TEXT_POINTER: u32 = 0x011a_d36c;
 /// The 32-bit element vector helpers (`run_00b169c0`): the default constructor and the tidy.
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
-const WORD_TIDY: u32 = 0x00b1_7f50;
-/// Checked access to a branch-info pointer slot.
-const CHECKED_BRANCH_INFO_SLOT: u32 = 0x00b3_1230;
 /// `00b33370`: the destructor of a 32-bit element vector (the array element destructor).
 const WORD_DESTRUCTOR: u32 = 0x00b3_3370;
-/// `00b2e330`: advances an iterator of a 32-bit element vector (`thiscall`: the iterator, a
-/// count) and `00b42980`: constructs one (`thiscall`: the iterator, the position, the vector).
-const ADVANCE_ITERATOR: u32 = 0x00b2_e330;
-const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
-/// `00b156b0`: inserts one 32-bit element before an iterator (`thiscall`: the vector, `out`, the
-/// iterator's proxy and position, the address of the value).
-const WORD_INSERT_ONE: u32 = 0x00b1_56b0;
-/// Prepares a geometry detail level by releasing its old strips.
-const GEOMETRY_PREPARE_LEVEL: u32 = 0x00b3_0c80;
 /// The shared empty destructor used by `CIdvRandom`.
 const RANDOM_DESTRUCT: u32 = 0x00aa_7830;
-/// `CIdvCamera::~CIdvCamera` (`00b3f0a0`: stores its vtable) and `SIdvLeafInfo::~SIdvLeafInfo`
-/// (`00b3ce30`).
-const CAMERA_DESTRUCT: u32 = 0x00b3_f0a0;
-const LEAF_INFO_DESTRUCT: u32 = 0x00b3_ce30;
-/// `SIdvBranchInfo::~SIdvBranchInfo` (`00b3f620`), `SIdvBranchInfo::Parse` (`00b3f8e0`, `cdecl`),
-/// `SIdvLeafInfo::Parse` (`00b3d1b0`), `SIdvWindInfo::Parse` (`00b408b0`) and
-/// `CBillboardLeaf::Parse` (`00b405c0`, `cdecl`).
-const BRANCH_INFO_DESTRUCT: u32 = 0x00b3_f620;
-const BRANCH_INFO_PARSE: u32 = 0x00b3_f8e0;
-const LEAF_INFO_PARSE: u32 = 0x00b3_d1b0;
-const WIND_INFO_PARSE: u32 = 0x00b4_08b0;
-const BILLBOARD_LEAF_PARSE: u32 = 0x00b4_05c0;
-/// The leaf texture vector helpers (`thiscall`): the clear `00b2df90`, the destruction of a range
-/// `00b2e140`, the buy `00b2e080` (`bool`), and the `cdecl` range copies `00b2e500` and
-/// `00b2e3f0` (assigning) and `00b2e570` (constructing).
-const TEXTURES_CLEAR: u32 = 0x00b2_df90;
-const TEXTURES_DESTROY_RANGE: u32 = 0x00b2_e140;
-const TEXTURES_BUY: u32 = 0x00b2_e080;
-const TEXTURES_ASSIGN_CHECKED: u32 = 0x00b2_e500;
-const TEXTURES_ASSIGN_RANGE: u32 = 0x00b2_e3f0;
-const TEXTURES_CONSTRUCT_RANGE: u32 = 0x00b2_e570;
 /// CRT array construction and destruction, and `_time64`.
 const EH_VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
 const EH_VECTOR_DESTRUCT: u32 = 0x00ec_5fce;
@@ -130,7 +87,16 @@ fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
             forms::debug_string::construct_from_text(e, text.addr(), message)
         );
         e.with_stack(0x28, |e, exception| {
-            e.call(PARSE_ERROR_FROM_STRING, &args![exception, text, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                super::tree_file::construct_parse_error(
+                    e,
+                    Ptr::new(OneWord::one_word(exception)),
+                    Ptr::new(OneWord::one_word(text)),
+                    0u32
+                )
+            );
             e.call(CXX_THROW_EXCEPTION, &args![exception, PARSE_THROW_INFO]);
         });
     });
@@ -139,12 +105,22 @@ fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
 
 /// `ParseInt` of the tree file.
 fn parse_int(e: &mut Engine, file: Ptr) -> i32 {
-    e.call(PARSE_INT, &args![file]).i32()
+    typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    )
 }
 
 /// `ParseFloat` of the tree file (the value `ST0` holds, as the next `FSTP dword` stores it).
 fn parse_float(e: &mut Engine, file: Ptr) -> f32 {
-    f32::from_bits(x87_store32(e.call(PARSE_FLOAT, &args![file]).f64()))
+    f32::from_bits(x87_store32(
+        (typed_call!(
+            FAMILY,
+            0x00b3_ed20,
+            super::file_access::parse_float(e, file.cast())
+        ) as f64),
+    ))
 }
 
 /// The low half of the level number passed to a geometry call.
@@ -183,7 +159,12 @@ fn array_bytes(count: u32) -> u32 {
 /// the word before the first one, constructed with `__ehvec_ctor`) and answers the address of
 /// the first one, or zero when the allocation fails.
 fn construct_vector_array(e: &mut Engine, count: u32) -> u32 {
-    let block = e.call(OPERATOR_NEW, &args![array_bytes(count)]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, array_bytes(count))
+    )
+    .addr();
     if block != 0 {
         e.mem.set_u32(block, count);
         e.call(
@@ -220,11 +201,23 @@ pub fn delete_tree_engine(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `CIdvRandom` destructor (`00aa7830`) and the `CIdvCamera` base destructor (`00b3f0a0`).
 pub fn destroy_tree_engine(e: &mut Engine, this: Ptr) {
     let t = this.addr();
-    e.call(LEAF_INFO_DESTRUCT, &args![t + 0x94]);
-    e.call(WORD_TIDY, &args![t + 0x7C]);
+    typed_call!(
+        FAMILY,
+        0x00b3_ce30,
+        super::extents::destroy_owner(e, Ptr::new(t + 0x94))
+    );
+    typed_call!(
+        FAMILY,
+        0x00b1_7f50,
+        super::branch_sort::tidy_words(e, Ptr::new(t + 0x7C))
+    );
     let leaves_proxy = e.mem.u32(t + 0x7C);
     e.call(OPERATOR_DELETE, &args![leaves_proxy]);
-    e.call(WORD_TIDY, &args![t + 0x60]);
+    typed_call!(
+        FAMILY,
+        0x00b1_7f50,
+        super::branch_sort::tidy_words(e, Ptr::new(t + 0x60))
+    );
     let infos_proxy = e.mem.u32(t + 0x60);
     e.call(OPERATOR_DELETE, &args![infos_proxy]);
     typed_call!(
@@ -233,29 +226,26 @@ pub fn destroy_tree_engine(e: &mut Engine, this: Ptr) {
         forms::debug_string::tidy(e, t + 0x24, true, 0u32)
     );
     e.call(RANDOM_DESTRUCT, &args![t + 0x20]);
-    e.call(CAMERA_DESTRUCT, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f0a0,
+        super::camera::destroy_camera(e, this.cast())
+    );
 }
 
 // Typed from 00b2af80
-/// `CTreeEngine::Compute` (Xbox PDB; the one stack argument is the step the leaf lod scale grows
-/// by): sets the expand-last-level flag (`011ad148`, set when the leaf lods are not parsed),
-/// makes the root `CIdvBranch` (`00b10dc0`), unless the leaf lods were parsed makes the array of
-/// leaf lod vectors (`m_vLeafLods`, one per leaf lod level), sets the weight level marker
-/// (`011ad14c`), refills the static branch info list (`011f8c50`) from `m_vBranchInfo` and points
-/// the static leaf info (`011f8bf4`) at `m_sLeafInfo`. Then it seeds the random generator
-/// (`Reseed`), draws the tree size from `size - variance` to `size + variance`, seeds `srand`
-/// with the flare seed and, for a positive size, scales the size and the used size of every
-/// leaf texture (`+0x48`, `+0x4C` from `+0x3C`, `+0x40`). It reseeds again, sets the geometry's
-/// lod level count and strip counter, stores the seed in the static counter (`011f8bfc`),
-/// computes the branch tree (`CIdvBranch::Compute`, `00b11050`: the identity matrix, the
-/// direction (0, 0, 1) and the billboard leaf vector), reduces the branches and leaves
-/// (`00b2c130`) and, unless the leaf lods were parsed, builds the leaf lods (`00b2c890`).
-/// Finally `srand(time(0))`.
+/// `CTreeEngine::Compute` (Xbox PDB). Its argument is the leaf LOD step. The executable reloads
+/// the size after branch computation before deriving the LOD parameters.
 pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
     let t = this.addr();
     let expand = u8::from(e.mem.u8(t + 0xF0) == 0);
     e.mem.set_u8(EXPAND_LAST_FLAG, expand);
-    let block = e.call(OPERATOR_NEW, &args![0x50u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x50u32)
+    )
+    .addr();
     let branch = if block != 0 {
         typed_call!(
             FAMILY,
@@ -422,7 +412,11 @@ pub fn delete_leaf_lod_vectors(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         }
         Ptr::new(v.wrapping_sub(4))
     } else {
-        e.call(WORD_TIDY, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7f50,
+            super::branch_sort::tidy_words(e, this.cast())
+        );
         let proxy = e.mem.u32(v);
         e.call(OPERATOR_DELETE, &args![proxy]);
         if flags & 1 != 0 {
@@ -433,16 +427,8 @@ pub fn delete_leaf_lod_vectors(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 }
 
 // Typed from 00b2b550
-/// `CTreeEngine::Parse` (Xbox PDB): parses a tree file. The first tag must be `0x3E8` (else
-/// `"missing begin_file token"` is thrown); the file's header string (`ParseString`) must equal
-/// the text `011ad36c` points at (else `"not a valid SpeedTree SPT file"`). Then tags until
-/// `0x3E9`: `0x3EA` the tree info (`ParseTreeInfo`, `00b2bde0`), `0x3EC` the leaf info
-/// (`SIdvLeafInfo::Parse` on `m_sLeafInfo`), `0x3F3` the wind info (`SIdvWindInfo::Parse` on
-/// `m_sWindInfo`); any other tag throws `"malformed SpeedTree SPT file"`. When the file has more
-/// bytes and the next tag is `7000` (`0x1B58`) the leaf clusters are read (`ParseLeafCluster`).
-/// The branch texture file name is then reassigned through a copy (`00b2b8d0`, `00b2b910`), the
-/// leaf texture vector is assigned to itself (`00b2db10`) and, when the override tree size is
-/// above -1, the size is set with `SetSize`. Returns true.
+/// `CTreeEngine::Parse` (Xbox PDB). Requires the tree header and accepts the legacy leaf
+/// cluster section after the end marker.
 pub fn parse_tree(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
     let t = this.addr();
     let f = file.addr();
@@ -450,7 +436,11 @@ pub fn parse_tree(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
         if parse_int(e, file) != 0x3e8 {
             throw_parse_error(e, MESSAGE_MISSING_BEGIN);
         }
-        e.call(PARSE_STRING, &args![file, header]);
+        typed_call!(
+            FAMILY,
+            0x00b3_ee40,
+            super::file_access::parse_string(e, file.cast(), Ptr::new(OneWord::one_word(header)))
+        );
         let different = e.with_stack(0x1c, |e, expected| {
             let text = e.mem.u32(HEADER_TEXT_POINTER);
             typed_call!(
@@ -474,10 +464,18 @@ pub fn parse_tree(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
             match tag {
                 0x3ea => typed_call!(FAMILY, 0x00b2_bde0, parse_tree_info(e, this, file)),
                 0x3ec => {
-                    e.call(LEAF_INFO_PARSE, &args![t + 0x94, file]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_d1b0,
+                        super::leafinfo::parse(e, Ptr::new(t + 0x94), file.cast())
+                    );
                 }
                 0x3f3 => {
-                    e.call(WIND_INFO_PARSE, &args![t + 0x10C, file]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b4_08b0,
+                        super::wind::parse_info(e, Ptr::new(t + 0x10C), file.cast())
+                    );
                 }
                 _ => throw_parse_error(e, MESSAGE_MALFORMED_SPT),
             }
@@ -487,7 +485,13 @@ pub fn parse_tree(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
             }
         }
         let size = last_of(e, f + 4).wrapping_sub(first_of(e, f + 4));
-        if e.mem.u32(f) < size && e.call(PEEK_INT, &args![file]).i32() == 0x1b58 {
+        if e.mem.u32(f) < size
+            && typed_call!(
+                FAMILY,
+                0x00b3_efe0,
+                super::file_access::peek_int(e, file.cast())
+            ) == 0x1b58
+        {
             parse_int(e, file);
             typed_call!(FAMILY, 0x00b2_cbc0, parse_leaf_clusters(e, this, file));
         }
@@ -622,7 +626,11 @@ pub fn free_transient_data(e: &mut Engine, this: Ptr) {
         let slot = word_slot(e, t + 0x60, info_index);
         let info = e.mem.u32(slot);
         if info != 0 {
-            e.call(BRANCH_INFO_DESTRUCT, &args![info]);
+            typed_call!(
+                FAMILY,
+                0x00b3_f620,
+                super::branchinfo::destructor(e, Ptr::new(info))
+            );
             e.call(OPERATOR_DELETE, &args![info]);
         }
         let slot = word_slot(e, t + 0x60, info_index);
@@ -738,7 +746,15 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
             }
         } else if tag == 0x7d0 {
             e.with_stack(0x1c, |e, parsed| {
-                e.call(PARSE_STRING, &args![file, parsed]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_ee40,
+                    super::file_access::parse_string(
+                        e,
+                        file.cast(),
+                        Ptr::new(OneWord::one_word(parsed))
+                    )
+                );
                 e.with_stack(0x1c, |e, copy| {
                     typed_call!(
                         forms::FAMILY,
@@ -776,7 +792,16 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
                 });
             });
             e.with_stack(0x1c, |e, trimmed| {
-                let trimmed_name = e.call(FILENAME_NO_PATH, &args![t + 0x24, trimmed]).u32();
+                let trimmed_name = typed_call!(
+                    FAMILY,
+                    0x00b0_9f90,
+                    super::tree_file::filename_no_path(
+                        e,
+                        Ptr::new(t + 0x24),
+                        Ptr::new(OneWord::one_word(trimmed))
+                    )
+                )
+                .addr();
                 let npos = e.mem.u32(STRING_NPOS);
                 typed_call!(
                     forms::FAMILY,
@@ -832,19 +857,8 @@ pub fn set_seed(e: &mut Engine, this: Ptr, seed: u32) {
 }
 
 // Typed from 00b2c130
-/// The branch and leaf reduction of `CTreeEngine::Compute`.
-/// Collects the branches under the root (`00b13820`, when the geometry holds at least one
-/// triangle's worth of the 16-bit count `(last - first) / 3` of its `+0x88` vector) into a
-/// vector, sums their volumes (`+0x30`) and finds the largest. Then every branch whose volume
-/// is above `largest * (1 - m_fLargeBranchPercent)` is moved to a second vector (and erased
-/// from the first), while each other branch gets the reduction volume
-/// `max(0, (1 - r) * volume + r * largest)` (`+0x34`) for `r` a random draw below
-/// `m_fBranchReductionFuzziness`. The moved branches are put back at the front of the first
-/// vector. Finally for each branch lod level, the lod's share of the total volume
-/// (`m_fMaxBranchVolumePercent` down to `m_fMinBranchVolumePercent`, 1 for a single level) selects
-/// how many leading branches are placed in the level (`00b135a0`), after the geometry's strip
-/// counter is reset (`00b306d0`); an empty first level is filled with the empty level fill
-/// (`00b2fdc0`).
+/// Builds the branch and leaf levels of detail. Branches marked as large are retained
+/// independently of the size threshold.
 pub fn reduce_branches(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.with_stack(0x18, |e, branches| {
@@ -852,7 +866,14 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
             e.with_stack(8, |e, random| {
                 let a = branches.addr();
                 let b = moved.addr();
-                e.call(WORD_DEFAULT_CONSTRUCT, &args![branches]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7db0,
+                    super::branch_sort::construct_word_vector(
+                        e,
+                        Ptr::new(OneWord::one_word(branches))
+                    )
+                );
                 if e.mem.u32(t + 0x58) != 0 {
                     let geometry = e.mem.u32(t + 0x5C);
                     let triangles = (last_of(e, geometry + 0x88)
@@ -888,7 +909,14 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                     idv_random::cidv_random_constructor(e, random)
                 );
                 let fuzz_complement = x87_store32(x87_sub(1.0, x87_load32(e.mem.u32(t + 0x104))));
-                e.call(WORD_DEFAULT_CONSTRUCT, &args![moved]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7db0,
+                    super::branch_sort::construct_word_vector(
+                        e,
+                        Ptr::new(OneWord::one_word(moved))
+                    )
+                );
                 let mut index = 0u32;
                 while index < word_count(e, a) {
                     let slot = word_slot(e, a, index);
@@ -904,8 +932,25 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                         );
                         let begin = first_of(e, a);
                         let (proxy, position) = e.with_stack(8, |e, iterator| {
-                            e.call(ITERATOR_CONSTRUCT, &args![iterator, begin, branches]);
-                            e.call(ADVANCE_ITERATOR, &args![iterator, index]);
+                            typed_call!(
+                                FAMILY,
+                                0x00b4_2980,
+                                super::frondengine::construct_guide_iterator(
+                                    e,
+                                    Ptr::new(OneWord::one_word(iterator)),
+                                    begin,
+                                    Ptr::new(OneWord::one_word(branches))
+                                )
+                            );
+                            typed_call!(
+                                FAMILY,
+                                0x00b2_e330,
+                                super::geometry_storage::advance_words(
+                                    e,
+                                    Ptr::new(OneWord::one_word(iterator)),
+                                    index
+                                )
+                            );
                             (e.mem.u32(iterator.addr()), e.mem.u32(iterator.addr() + 4))
                         });
                         e.with_stack(8, |e, out| {
@@ -944,14 +989,31 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                 while pending < word_count(e, b) {
                     let begin = first_of(e, a);
                     let (proxy, position) = e.with_stack(8, |e, iterator| {
-                        e.call(ITERATOR_CONSTRUCT, &args![iterator, begin, branches]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b4_2980,
+                            super::frondengine::construct_guide_iterator(
+                                e,
+                                Ptr::new(OneWord::one_word(iterator)),
+                                begin,
+                                Ptr::new(OneWord::one_word(branches))
+                            )
+                        );
                         (e.mem.u32(iterator.addr()), e.mem.u32(iterator.addr() + 4))
                     });
                     let slot = word_slot(e, b, pending);
                     e.with_stack(8, |e, out| {
-                        e.call(
-                            WORD_INSERT_ONE,
-                            &args![branches, out, proxy, position, slot],
+                        typed_call!(
+                            FAMILY,
+                            0x00b1_56b0,
+                            super::flare_vectors::insert_word(
+                                e,
+                                Ptr::new(OneWord::one_word(branches)),
+                                Ptr::new(OneWord::one_word(out)),
+                                proxy,
+                                position,
+                                Ptr::new(OneWord::one_word(slot))
+                            )
                         );
                     });
                     pending += 1;
@@ -961,7 +1023,11 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                 while level < levels {
                     if level == 0 {
                         let geometry = e.mem.u32(t + 0x5C);
-                        e.call(GEOMETRY_PREPARE_LEVEL, &args![geometry, 0u32]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b3_0c80,
+                            super::geometry_access::release_lod_strips(e, Ptr::new(geometry), 0u16)
+                        );
                     }
                     let factor = if (levels as i32) < 2 {
                         1.0f32.to_bits()
@@ -1029,11 +1095,19 @@ pub fn reduce_branches(e: &mut Engine, this: Ptr) {
                     }
                     level += 1;
                 }
-                e.call(WORD_TIDY, &args![moved]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7f50,
+                    super::branch_sort::tidy_words(e, Ptr::new(OneWord::one_word(moved)))
+                );
                 let moved_proxy = e.mem.u32(b);
                 e.call(OPERATOR_DELETE, &args![moved_proxy]);
                 e.call(RANDOM_DESTRUCT, &args![random]);
-                e.call(WORD_TIDY, &args![branches]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7f50,
+                    super::branch_sort::tidy_words(e, Ptr::new(OneWord::one_word(branches)))
+                );
                 let branches_proxy = e.mem.u32(a);
                 e.call(OPERATOR_DELETE, &args![branches_proxy]);
             });
@@ -1056,7 +1130,12 @@ pub fn parse_branch_infos(e: &mut Engine, this: Ptr, file: Ptr) {
     let count = parse_int(e, file);
     let mut index = 0i32;
     while index < count {
-        let info = e.call(BRANCH_INFO_PARSE, &args![file]).u32();
+        let info = typed_call!(
+            FAMILY,
+            0x00b3_f8e0,
+            super::branchinfo::parse(e, file.cast())
+        )
+        .addr();
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), info);
             typed_call!(
@@ -1180,7 +1259,11 @@ pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
                             0x00b3_6330,
                             run_00b32410::word_vector_assign(e, Ptr::new(target), produced.cast())
                         );
-                        e.call(WORD_TIDY, &args![result]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b1_7f50,
+                            super::branch_sort::tidy_words(e, Ptr::new(OneWord::one_word(result)))
+                        );
                         let result_proxy = e.mem.u32(result.addr());
                         e.call(OPERATOR_DELETE, &args![result_proxy]);
                     });
@@ -1244,7 +1327,12 @@ pub fn parse_leaf_clusters(e: &mut Engine, this: Ptr, file: Ptr) {
             if tag != 0x1b5c {
                 throw_parse_error(e, MESSAGE_MALFORMED_LEAF_LOD);
             }
-            let leaf = e.call(BILLBOARD_LEAF_PARSE, &args![file]).u32();
+            let leaf = typed_call!(
+                FAMILY,
+                0x00b4_05c0,
+                super::billboardleaf::parse(e, file.cast())
+            )
+            .addr();
             let list = (level as u32)
                 .wrapping_mul(0x18)
                 .wrapping_add(e.mem.u32(t + 0xEC));
@@ -1409,9 +1497,11 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
         for (field, next_tag) in [(0x40u32, 0x3e8a), (0x44, 0x3e8b), (0x48, 0x3e8c)] {
             let value = parse_float(e, file);
             let stored = x87_store32(f64::from(value));
-            let slot = e
-                .call(CHECKED_BRANCH_INFO_SLOT, &args![t + 0x60, index])
-                .u32();
+            let slot = typed_call!(
+                FAMILY,
+                0x00b3_1230,
+                super::strip_vectors::word_element_at(e, Ptr::new(t + 0x60), index)
+            );
             let info = e.mem.u32(slot);
             e.mem.set_u32(info + field, x87_quiet_bits(stored));
             if parse_int(e, file) != next_tag {
@@ -1420,9 +1510,11 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
         }
         let value = parse_float(e, file);
         let stored = x87_store32(f64::from(value));
-        let slot = e
-            .call(CHECKED_BRANCH_INFO_SLOT, &args![t + 0x60, index])
-            .u32();
+        let slot = typed_call!(
+            FAMILY,
+            0x00b3_1230,
+            super::strip_vectors::word_element_at(e, Ptr::new(t + 0x60), index)
+        );
         let info = e.mem.u32(slot);
         e.mem.set_u32(info + 0x4C, x87_quiet_bits(stored));
         index += 1;
@@ -1446,7 +1538,11 @@ pub fn assign_leaf_textures(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     }
     let other_count = vector_len(e, o, 0x54);
     if other_count == 0 {
-        e.call(TEXTURES_CLEAR, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x00b2_df90,
+            super::vector_storage::clear_string_records(e, this.cast())
+        );
         return this;
     }
     if vector_len(e, v, 0x54) < other_count {
@@ -1460,45 +1556,74 @@ pub fn assign_leaf_textures(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 .wrapping_mul(0x54)
                 .wrapping_add(first_of(e, o));
             let (other_first, dest) = (first_of(e, o), first_of(e, v));
-            e.call(TEXTURES_ASSIGN_RANGE, &args![other_first, middle, dest]);
+            typed_call!(
+                FAMILY,
+                0x00b2_e3f0,
+                super::geometry_storage::assign_range(e, other_first, middle, dest)
+            );
             let (other_last, last) = (last_of(e, o), last_of(e, v));
-            let end = e
-                .call(
-                    TEXTURES_CONSTRUCT_RANGE,
-                    &args![middle, other_last, last, v + 8, 0u32, 0u32],
+            let end = typed_call!(
+                FAMILY,
+                0x00b2_e570,
+                super::geometry_storage::construct_range(
+                    e,
+                    middle,
+                    other_last,
+                    last,
+                    v + 8,
+                    0u32,
+                    0u32
                 )
-                .u32();
+            );
             e.mem.set_u32(v + 0x10, end);
         } else {
             if first_of(e, v) != 0 {
                 let (first, last) = (first_of(e, v), last_of(e, v));
-                e.call(TEXTURES_DESTROY_RANGE, &args![this, first, last]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_e140,
+                    super::vector_storage::destroy_string_range(e, this.cast(), first, last)
+                );
                 let block = first_of(e, v);
                 e.call(OPERATOR_DELETE, &args![block]);
             }
             let count = vector_len(e, o, 0x54);
-            if e.call(TEXTURES_BUY, &args![this, count]).bool() {
+            if typed_call!(
+                FAMILY,
+                0x00b2_e080,
+                super::vector_storage::buy_string_records(e, this.cast(), count)
+            ) {
                 let (other_first, other_last) = (first_of(e, o), last_of(e, o));
                 let dest = first_of(e, v);
-                let end = e
-                    .call(
-                        TEXTURES_CONSTRUCT_RANGE,
-                        &args![other_first, other_last, dest, v + 8, 0u32, 0u32],
+                let end = typed_call!(
+                    FAMILY,
+                    0x00b2_e570,
+                    super::geometry_storage::construct_range(
+                        e,
+                        other_first,
+                        other_last,
+                        dest,
+                        v + 8,
+                        0u32,
+                        0u32
                     )
-                    .u32();
+                );
                 e.mem.set_u32(v + 0x10, end);
             }
         }
     } else {
         let (other_first, other_last, dest) = (first_of(e, o), last_of(e, o), first_of(e, v));
-        let end = e
-            .call(
-                TEXTURES_ASSIGN_CHECKED,
-                &args![other_first, other_last, dest, 0u32, 0u32, 0u32],
-            )
-            .u32();
+        let end = typed_call!(
+            FAMILY,
+            0x00b2_e500,
+            super::geometry_storage::copy_elements(e, other_first, other_last, dest, 0, 0, 0)
+        );
         let last = last_of(e, v);
-        e.call(TEXTURES_DESTROY_RANGE, &args![this, end, last]);
+        typed_call!(
+            FAMILY,
+            0x00b2_e140,
+            super::vector_storage::destroy_string_range(e, this.cast(), end, last)
+        );
         let new_last = vector_len(e, o, 0x54)
             .wrapping_mul(0x54)
             .wrapping_add(first_of(e, v));

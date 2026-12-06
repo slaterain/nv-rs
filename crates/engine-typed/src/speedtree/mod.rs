@@ -40,9 +40,29 @@
 //! - [`treeengine`]: tree parsing, geometry and LOD construction, and transient data.
 //! - [`leaf_reduction`]: leaf pairing and merging, and the pair and bit vectors they use.
 //! - [`checked_vectors`]: checked iterators and storage operations for pairs and bits.
-
 //! - [`branch_sort`]: branch-pointer sorting and word/vector range operations.
 //! - [`frond_vectors`]: frond guide, vertex and texture vector operations.
+//! - [`basic_vectors`]: checked byte, word and record vectors.
+//! - [`billboardleaf`]: billboard leaf construction, parsing and colour.
+//! - [`branchinfo`]: branch parameters and their spline records.
+//! - [`extents`]: bounding boxes, matrices and leaf-info storage.
+//! - [`flare_vectors`]: flare and word vector insertion.
+//! - [`geometry_storage`]: indexed geometry construction, strips and extents.
+//! - [`parts_layout`]: guest layouts for indexed geometry and wind.
+//! - [`strip_vectors`]: LOD strip storage and texture-coordinate remapping.
+//! - [`texture_vectors`]: texture-record vector lifetimes and insertion.
+//! - [`bezier_defaults`]: default branch spline construction.
+//! - [`camera`]: camera virtual base and a billboard leaf constructor.
+//! - [`cvec`]: fixed-storage spline vectors.
+//! - [`file_access`]: checked reads from tree files.
+//! - [`file_error`]: tree collector error strings.
+//! - [`geometry_access`]: strip release, coordinates and texture flags.
+//! - [`leafinfo`]: leaf geometry tables and texture records.
+//! - [`lightingengine`]: branch, frond and leaf lighting settings.
+//! - [`projectedshadow`]: projected-shadow parsing and coordinates.
+//! - [`tree_setup`]: tree-engine construction and setup.
+//! - [`vector_storage`]: shared geometry vector storage.
+//! - [`wind`]: wind matrices and file settings.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -92,8 +112,7 @@ pub mod wind;
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
 
-/// `NV_TYPED=speedtree:off` turns it off. On by default, proved by its differential tests (each
-/// planted mutant caught) and review.
+/// Native SpeedTree registration. `NV_TYPED=speedtree:off` selects the translation.
 pub static SPEEDTREE: Family = Family {
     name: "speedtree",
     id: FAMILY,
@@ -796,7 +815,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b2_e330, geometry_storage::advance_words(Ptr, u32) -> Ptr),
         entry!(0x00b2_e3f0, geometry_storage::assign_range(u32, u32, u32) -> u32),
         entry!(0x00b2_e4a0, geometry_storage::allocate_elements(u32, u32) -> u32),
-        entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32) -> u32),
+        entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2_e570, geometry_storage::construct_range(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2_e680, geometry_storage::assign_element(Ptr, Ptr) -> Ptr),
         entry!(0x00b2_e740, geometry_storage::copy_element(Ptr, Ptr) -> Ptr),

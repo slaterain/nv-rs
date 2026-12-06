@@ -1,8 +1,9 @@
 //! Storage, single-element inserts and destruction for the PC SpeedTree containers.
 
 use super::branch::{checked_iterator, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::{run_00b0eca0, run_00b32410, FAMILY};
+use super::{flare_vectors, frond_vectors, geometry_storage, run_00b0eca0, run_00b32410, FAMILY};
 use crate::forms::{self, debug_string};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -17,7 +18,13 @@ fn clear_storage(e: &mut Engine, vector: u32) {
     }
 }
 
-fn buy_storage(e: &mut Engine, this: Ptr, count: u32, size: u32, allocate: u32) -> bool {
+fn buy_storage(
+    e: &mut Engine,
+    this: Ptr,
+    count: u32,
+    size: u32,
+    allocate: impl FnOnce(&mut Engine, u32) -> u32,
+) -> bool {
     let vector = this.addr();
     clear_storage(e, vector);
     if count == 0 {
@@ -26,7 +33,7 @@ fn buy_storage(e: &mut Engine, this: Ptr, count: u32, size: u32, allocate: u32) 
     if count > u32::MAX / size {
         typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
-        let storage = e.call(allocate, &args![count, 0u32]).u32();
+        let storage = allocate(e, count);
         e.mem.set_u32(vector.wrapping_add(FIRST), storage);
         e.mem.set_u32(vector.wrapping_add(LAST), storage);
         e.mem.set_u32(
@@ -50,7 +57,9 @@ fn insert_one(
     this: Ptr,
     out: Ptr,
     (proxy, position, value): (u32, u32, Ptr),
-    (size, insert, advance): (i32, u32, u32),
+    size: i32,
+    insert: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
+    advance: impl FnOnce(&mut Engine, Ptr, i32),
 ) -> Ptr {
     let vector = this.addr();
     let mut offset = 0;
@@ -62,13 +71,13 @@ fn insert_one(
         }
         offset = position.wrapping_sub(first) as i32 / size;
     }
-    e.call(insert, &args![this, proxy, position, 1u32, value]);
+    insert(e, this, proxy, position, value);
     let first = e.mem.u32(vector.wrapping_add(FIRST));
     let new_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, it| {
         e.mem.set_u32(it.addr(), new_proxy);
         e.mem.set_u32(it.addr() + 4, first);
-        e.call(advance, &args![it, offset]);
+        advance(e, it, offset);
         let proxy = e.mem.u32(it.addr());
         let position = e.mem.u32(it.addr() + 4);
         e.mem.set_u32(out.addr(), proxy);
@@ -87,7 +96,21 @@ pub fn insert_triple(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, v
         this,
         out,
         (proxy, at, value),
-        (12, 0x00b2_1e00, 0x00b2_35e0),
+        12,
+        |e, this, proxy, position, value| {
+            typed_call!(
+                FAMILY,
+                0x00b2_1e00,
+                frond_vectors::insert_vectors(e, this, proxy, position, 1, value)
+            );
+        },
+        |e, iterator, offset| {
+            typed_call!(
+                FAMILY,
+                0x00b2_35e0,
+                frond_vectors::advance_vector_iterator(e, iterator, offset)
+            );
+        },
     )
 }
 
@@ -96,7 +119,13 @@ pub fn insert_triple(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, v
 /// count, invokes the length-error path if the size would overflow, and otherwise sets up
 /// empty storage with room for `count` elements.
 pub fn buy_triples(e: &mut Engine, this: Ptr, count: u32) -> bool {
-    buy_storage(e, this, count, 12, 0x00b2_3bb0)
+    buy_storage(e, this, count, 12, |e, count| {
+        typed_call!(
+            FAMILY,
+            0x00b2_3bb0,
+            frond_vectors::allocate_vec3s(e, count, 0)
+        )
+    })
 }
 
 // Typed from 00b1fca0
@@ -121,7 +150,21 @@ pub fn insert_record(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, v
         this,
         out,
         (proxy, at, value),
-        (24, 0x00b2_2700, 0x00b1_6890),
+        24,
+        |e, this, proxy, position, value| {
+            typed_call!(
+                FAMILY,
+                0x00b2_2700,
+                frond_vectors::insert_float_vectors(e, this, proxy, position, 1, value)
+            );
+        },
+        |e, iterator, offset| {
+            typed_call!(
+                FAMILY,
+                0x00b1_6890,
+                flare_vectors::advance_flares(e, iterator, offset as u32)
+            );
+        },
     )
 }
 
@@ -133,7 +176,11 @@ pub fn tidy_records(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(vector.wrapping_add(FIRST));
     if first != 0 {
         let last = e.mem.u32(vector.wrapping_add(LAST));
-        e.call(0x00b2_2650, &args![this, first, last]);
+        typed_call!(
+            FAMILY,
+            0x00b2_2650,
+            super::frond_vectors::destroy_float_vectors(e, this.addr(), first, last)
+        );
         let storage = e.mem.u32(vector.wrapping_add(FIRST));
         e.call(OPERATOR_DELETE, &args![storage]);
     }
@@ -145,7 +192,13 @@ pub fn tidy_records(e: &mut Engine, this: Ptr) {
 /// count, invokes the length-error path if the size would overflow, and otherwise allocates
 /// capacity for `count` elements.
 pub fn buy_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
-    buy_storage(e, this, count, 24, 0x00b2_3aa0)
+    buy_storage(e, this, count, 24, |e, count| {
+        typed_call!(
+            FAMILY,
+            0x00b2_3aa0,
+            frond_vectors::allocate_vectors(e, count, 0)
+        )
+    })
 }
 
 // Typed from 00b1e3e0
@@ -174,9 +227,18 @@ pub fn push_triple(e: &mut Engine, this: Ptr, value: Ptr) {
         (bytes / 12) as u32
     };
     if size < capacity {
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00b2_44a0,
-            &args![last, 1u32, value, vector.wrapping_add(8), 0u32, 0u32],
+            super::frond_leaf_geometry::fill_vectors(
+                e,
+                last,
+                1u32,
+                value.addr(),
+                vector.wrapping_add(8),
+                0u32,
+                0u32
+            )
         );
         e.mem
             .set_u32(vector.wrapping_add(LAST), last.wrapping_add(12));
@@ -207,7 +269,13 @@ pub fn destroy_records(e: &mut Engine, this: Ptr) {
 /// count, invokes the length-error path if the size would overflow, and otherwise allocates
 /// empty storage.
 pub fn buy_nested_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
-    buy_storage(e, this, count, 56, 0x00b2_3980)
+    buy_storage(e, this, count, 56, |e, count| {
+        typed_call!(
+            FAMILY,
+            0x00b2_3980,
+            frond_vectors::allocate_vertices(e, count, 0)
+        )
+    })
 }
 
 // Typed from 00b1ebc0
@@ -252,9 +320,18 @@ pub fn clear_string_records(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(vector.wrapping_add(FIRST));
     let first_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, out| {
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00b2_e250,
-            &args![this, out, first_proxy, first, last_proxy, last],
+            super::geometry_storage::erase_elements(
+                e,
+                this.cast(),
+                Ptr::new(OneWord::one_word(out)),
+                first_proxy,
+                first,
+                last_proxy,
+                last
+            )
         );
     });
 }
@@ -264,7 +341,13 @@ pub fn clear_string_records(e: &mut Engine, this: Ptr) {
 /// count, invokes the length-error path if the size would overflow, and otherwise allocates
 /// capacity for `count` elements.
 pub fn buy_string_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
-    buy_storage(e, this, count, 84, 0x00b2_e4a0)
+    buy_storage(e, this, count, 84, |e, count| {
+        typed_call!(
+            FAMILY,
+            0x00b2_e4a0,
+            geometry_storage::allocate_elements(e, count, 0)
+        )
+    })
 }
 
 // Typed from 00b2e140
@@ -309,7 +392,11 @@ pub fn construct_string_records(e: &mut Engine, this: Ptr) -> Ptr {
 /// The exception frame is not translated.
 pub fn construct_words(e: &mut Engine, this: Ptr) -> Ptr {
     construct_proxy(e, this.addr());
-    e.call(0x00b0_e730, &args![this, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b0_e730,
+        super::basic_vectors::buy_ints(e, this.cast(), 0u32)
+    );
     this
 }
 
@@ -338,7 +425,18 @@ pub fn push_word(e: &mut Engine, this: Ptr, value: Ptr) {
     } else {
         let proxy = checked_iterator(e, vector, last);
         e.with_stack(8, |e, out| {
-            e.call(0x00b0_e600, &args![this, out, proxy, last, value]);
+            typed_call!(
+                FAMILY,
+                0x00b0_e600,
+                super::basic_vectors::insert_int(
+                    e,
+                    this.cast(),
+                    Ptr::new(OneWord::one_word(out)),
+                    proxy,
+                    last,
+                    value.cast()
+                )
+            );
         });
     }
 }
@@ -349,7 +447,11 @@ pub fn push_word(e: &mut Engine, this: Ptr, value: Ptr) {
 pub fn erase_word(e: &mut Engine, this: Ptr, out: Ptr, _proxy: u32, at: u32) -> Ptr {
     let vector = this.addr();
     let last = e.mem.u32(vector.wrapping_add(LAST));
-    e.call(0x00b4_2e50, &args![at.wrapping_add(4), last, at]);
+    typed_call!(
+        FAMILY,
+        0x00b4_2e50,
+        super::checked_vectors::move_words(e, at.wrapping_add(4), last, at)
+    );
     let last = e.mem.u32(vector.wrapping_add(LAST)).wrapping_sub(4);
     e.mem.set_u32(vector.wrapping_add(LAST), last);
     e.mem.set_u32(out.addr(), 0);

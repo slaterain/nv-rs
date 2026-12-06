@@ -1,15 +1,15 @@
 //! Bézier splines, their control vectors, and the cache of parsed splines.
 
 use crate::image;
+use engine_core::abi::OneWord;
 use engine_core::prelude::*;
+use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 
 use super::{frondengine, random::truncate, FAMILY};
 use crate::native::to_float;
 use crate::{crt, forms};
 
-/// `operator new(size)` (`cdecl`).
-const OPERATOR_NEW: u32 = 0x0040_1000;
 /// `operator delete(pointer)` (`cdecl`).
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The CRT's invalid-parameter handler (`cdecl`, no arguments).
@@ -49,30 +49,15 @@ const HALF: u32 = 0x0101_1588;
 const SPLINE_CACHE: u32 = 0x011f_8e2c;
 /// The map's `_Myhead` pointer slot (the cache object plus 0x18).
 const SPLINE_CACHE_HEAD: u32 = 0x011f_8e44;
-/// The iterator `operator!=` (`thiscall`, `AL` result; `00b16830`).
-const ITERATOR_NOT_EQUAL: u32 = 0x00b1_6830;
-/// The vector iterator's `operator+=` (`thiscall`: the iterator, the count).
-const ITERATOR_ADVANCE: u32 = 0x00b1_6890;
-/// `std::vector<CVec>::vector()` (`thiscall`, `00b31270`).
-const VECTOR_CVEC_CONSTRUCT: u32 = 0x00b3_1270;
 /// `std::vector<float>::_Tidy()` (`thiscall`, `0065f240`).
 const VECTOR_FLOAT_TIDY: u32 = 0x0065_f240;
 /// `std::vector<float>::push_back(const float&)` (`thiscall`, `006578e0`).
 const VECTOR_FLOAT_PUSH_BACK: u32 = 0x0065_78e0;
 /// `std::vector<CVec>::clear()` (`thiscall`, `00b1e750`).
 const VECTOR_CVEC_CLEAR: u32 = 0x00b1_e750;
-/// The vector's `erase(first, last)` of `CVec`s (`thiscall`, `00b1ffd0`).
-const VECTOR_CVEC_ERASE: u32 = 0x00b1_ffd0;
 /// The vector's capacity growth helper (`thiscall`, `00b0fb80`): the
 /// `length_error` throw for a too long vector.
 const VECTOR_LENGTH_ERROR: u32 = 0x00b0_fb80;
-/// `CVec::CVec()` (`thiscall`, `00b3c470`): zeros, size 3.
-const CVEC_DEFAULT: u32 = 0x00b3_c470;
-/// `CVec::CVec(int size)` (`thiscall`, `00b3c4b0`): zeros, the size clamped
-/// to 5.
-const CVEC_SIZED: u32 = 0x00b3_c4b0;
-/// `CVec::Length` (`thiscall`, `00b3c5a0`; `float` in ST0).
-const CVEC_LENGTH: u32 = 0x00b3_c5a0;
 /// `CVec`'s destructor (`thiscall`, `00aa7830`): does nothing; the linker
 /// shares it with other empty destructors.
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
@@ -214,15 +199,9 @@ fn init_static_random(e: &mut Engine, (object, flag, destructor): (u32, u32, u32
 /// `operator new`-style allocation of the container proxy
 /// (`thiscall`-free helper at `0044d670`: count, hint).
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
-/// The vector allocator's `allocate(count, hint)` (`cdecl`, `00b23aa0`).
-const VECTOR_ALLOCATE: u32 = 0x00b2_3aa0;
 /// `std::_Uninit_copy(first, last, dest, allocator, tag, tag)` (`cdecl`,
 /// `00b25a90`; unnamed in the engine map).
 const UNINIT_COPY: u32 = 0x00b2_5a90;
-/// `std::copy_backward(first, last, dest_last)` (`cdecl`, `00b16a10`).
-const COPY_BACKWARD: u32 = 0x00b1_6a10;
-/// The iterator `operator==` (`thiscall`, `AL` result; `00b2ac30`).
-const ITERATOR_EQUAL: u32 = 0x00b2_ac30;
 /// The `std::exception` base constructor (`thiscall`, `00ec78f1`) for the
 /// `bad_alloc` throw.
 const BAD_ALLOC_CONSTRUCTOR: u32 = EXCEPTION_FROM_MESSAGE;
@@ -264,13 +243,18 @@ pub fn cidv_bezier_spline_constructor(
     this: Ptr<CIdvBezierSpline>,
     name: Ptr,
 ) -> Ptr<CIdvBezierSpline> {
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, this.at(CIdvBezierSpline::m_vControlPoints).cast())
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPointTangents)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(
+            e,
+            this.at(CIdvBezierSpline::m_vControlPointTangents).cast()
+        )
     );
     typed_call!(
         forms::FAMILY,
@@ -281,13 +265,18 @@ pub fn cidv_bezier_spline_constructor(
                 .addr()
         )
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vEvenlySpacedPoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(
+            e,
+            this.at(CIdvBezierSpline::m_vEvenlySpacedPoints).cast()
+        )
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vSplinePoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, this.at(CIdvBezierSpline::m_vSplinePoints).cast())
     );
     let slot = typed_call!(
         FAMILY,
@@ -298,7 +287,12 @@ pub fn cidv_bezier_spline_constructor(
     if cached == 0 {
         typed_call!(FAMILY, 0x00b3_7cc0, cidv_bezier_spline_parse(e, this, name));
         typed_call!(FAMILY, 0x00b3_8430, fn_00b38430(e, this, 500u32));
-        let object = e.call(OPERATOR_NEW, &args![0x84u32]).u32();
+        let object = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, 0x84u32)
+        )
+        .addr();
         let copy = if object == 0 {
             0
         } else {
@@ -329,13 +323,18 @@ pub fn fn_00b377c0(
     this: Ptr<CIdvBezierSpline>,
     other: Ptr<CIdvBezierSpline>,
 ) -> Ptr<CIdvBezierSpline> {
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, this.at(CIdvBezierSpline::m_vControlPoints).cast())
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vControlPointTangents)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(
+            e,
+            this.at(CIdvBezierSpline::m_vControlPointTangents).cast()
+        )
     );
     typed_call!(
         forms::FAMILY,
@@ -346,13 +345,18 @@ pub fn fn_00b377c0(
                 .addr()
         )
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vEvenlySpacedPoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(
+            e,
+            this.at(CIdvBezierSpline::m_vEvenlySpacedPoints).cast()
+        )
     );
-    e.call(
-        VECTOR_CVEC_CONSTRUCT,
-        &args![this.at(CIdvBezierSpline::m_vSplinePoints)],
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, this.at(CIdvBezierSpline::m_vSplinePoints).cast())
     );
     typed_call!(
         FAMILY,
@@ -415,7 +419,15 @@ pub fn fn_00b37a00(e: &mut Engine) {
             let proxy = e.mem.u32(SPLINE_CACHE);
             e.mem.set_u32(end, proxy);
             e.mem.set_u32(end + 4, head);
-            if !e.call(ITERATOR_NOT_EQUAL, &args![iterator, end]).bool() {
+            if !typed_call!(
+                FAMILY,
+                0x00b1_6830,
+                super::flare_vectors::iterators_differ(
+                    e,
+                    Ptr::new(OneWord::one_word(iterator)),
+                    Ptr::new(OneWord::one_word(end))
+                )
+            ) {
                 break;
             }
             let pair = typed_call!(FAMILY, 0x00b3_b090, fn_00b3b090(e, Ptr::new(iterator)));
@@ -804,9 +816,17 @@ pub fn fn_00b38430(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32) {
 /// [`fn_00b38430`] in the exe's frame (`frame` is its lowest address).
 fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, frame: u32) {
     let local = frame + 0x170;
-    e.call(VECTOR_CVEC_CONSTRUCT, &args![local]);
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, Ptr::new(OneWord::one_word(local)))
+    );
     let blank = frame + 0x10c;
-    e.call(CVEC_DEFAULT, &args![blank]);
+    typed_call!(
+        FAMILY,
+        0x00b3_c470,
+        super::cvec::construct(e, Ptr::new(OneWord::one_word(blank)))
+    );
     let blank_value = cvec_words(e, blank);
     typed_call!(
         FAMILY,
@@ -835,7 +855,11 @@ fn resample_in_frame(e: &mut Engine, this: Ptr<CIdvBezierSpline>, count: u32, fr
     let samples = this.addr() + 0x54;
     e.call(VECTOR_CVEC_CLEAR, &args![samples]);
     let second_blank = frame + 0xc4;
-    e.call(CVEC_DEFAULT, &args![second_blank]);
+    typed_call!(
+        FAMILY,
+        0x00b3_c470,
+        super::cvec::construct(e, Ptr::new(OneWord::one_word(second_blank)))
+    );
     let blank_value = cvec_words(e, second_blank);
     typed_call!(
         FAMILY,
@@ -956,7 +980,11 @@ fn point_at_in_frame(
     frame: u32,
 ) -> Ptr {
     let result = frame + 0x90;
-    e.call(CVEC_SIZED, &args![result, 2u32]);
+    typed_call!(
+        FAMILY,
+        0x00b3_c4b0,
+        super::cvec::construct_sized(e, Ptr::new(OneWord::one_word(result)), 2i32)
+    );
     let controls = this.addr() + 0x0c;
     let count = element_count(e, controls, 0x18);
     if count > 1 {
@@ -1098,7 +1126,7 @@ pub fn cvec_from_five(
 /// 0 (a NaN length divides).
 // Typed from 00b3c600
 pub fn cvec_normalize(e: &mut Engine, this: Ptr<CVec>) {
-    let length = e.call(CVEC_LENGTH, &args![this]).f32();
+    let length = typed_call!(FAMILY, 0x00b3_c5a0, super::cvec::length(e, this.cast()));
     // FCOMP with 0.0, then `TEST AH, 0x44` / `JNP`: only an equal result
     // skips the loop.
     if length != 0.0 {
@@ -1150,7 +1178,11 @@ fn combine_into(
     local: u32,
     mut component: impl FnMut(&Engine, i32) -> f32,
 ) -> Ptr<CVec> {
-    e.call(CVEC_SIZED, &args![local, local_size]);
+    typed_call!(
+        FAMILY,
+        0x00b3_c4b0,
+        super::cvec::construct_sized(e, Ptr::new(local), OneWord::one_word(local_size) as i32)
+    );
     let mut i = 0i32;
     while i < e.get(this, CVec::m_nSize) {
         let value = component(e, i);
@@ -1350,7 +1382,11 @@ pub fn cvec_vector_insert_one(
         let iterator = frame.addr() + 0x10;
         e.mem.set_u32(iterator, e.mem.u32(vector));
         e.mem.set_u32(iterator + 4, first);
-        e.call(ITERATOR_ADVANCE, &args![iterator, offset]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6890,
+            super::flare_vectors::advance_flares(e, Ptr::new(iterator), offset as u32)
+        );
         let proxy = e.mem.u32(iterator);
         let position = e.mem.u32(iterator + 4);
         e.mem.set_u32(out.addr(), proxy);
@@ -1429,13 +1465,30 @@ fn resize_in_frame(
         let iterator = frame + 0x68;
         e.mem.set_u32(iterator, first_proxy);
         e.mem.set_u32(iterator + 4, first);
-        e.call(ITERATOR_ADVANCE, &args![iterator, new_size]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6890,
+            super::flare_vectors::advance_flares(
+                e,
+                Ptr::new(OneWord::one_word(iterator)),
+                new_size
+            )
+        );
         let erase_proxy = e.mem.u32(iterator);
         let erase_position = e.mem.u32(iterator + 4);
         let result = frame + 0x7c;
-        e.call(
-            VECTOR_CVEC_ERASE,
-            &args![this, result, erase_proxy, erase_position, last_proxy, last],
+        typed_call!(
+            FAMILY,
+            0x00b1_ffd0,
+            super::frond_vectors::erase_guide_vectors(
+                e,
+                this.cast(),
+                Ptr::new(OneWord::one_word(result)),
+                erase_proxy,
+                erase_position,
+                last_proxy,
+                last
+            )
         );
     }
     e.call(TRIVIAL_DESTRUCTOR, &args![copy]);
@@ -1488,7 +1541,11 @@ pub fn cvec_vector_insert_n(
         if new_capacity < needed {
             new_capacity = needed;
         }
-        let buffer = e.call(VECTOR_ALLOCATE, &args![new_capacity, 0u32]).u32();
+        let buffer = typed_call!(
+            FAMILY,
+            0x00b2_3aa0,
+            super::frond_vectors::allocate_vectors(e, new_capacity, 0u32)
+        );
         // The two byte arguments after the allocator of the helpers are
         // allocator tags that the callees do not read (the first is an
         // uninitialised stack byte in the exe).
@@ -1580,7 +1637,11 @@ pub fn cvec_vector_insert_n(
                 fn_00b3b6f0(e, moved_from, last, current_last, vector + 8)
             );
             e.mem.set_u32(vector + 0x10, new_last);
-            e.call(COPY_BACKWARD, &args![position, moved_from, last]);
+            typed_call!(
+                FAMILY,
+                0x00b1_6a10,
+                super::branch_sort::copy_six_words_backward(e, position, moved_from, last)
+            );
             let end = span.wrapping_add(position);
             let mut element = position;
             while element != end {
@@ -1922,7 +1983,12 @@ pub fn fn_00b3b540(e: &mut Engine, count: u32, _hint: u32) -> u32 {
         unreachable!("__CxxThrowException does not return (00ec7894)")
     }
     // For a count of 0 the code sets the count to 0 and allocates 0 bytes.
-    e.call(OPERATOR_NEW, &args![count.wrapping_mul(0x30)]).u32()
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, count.wrapping_mul(0x30))
+    )
+    .addr()
 }
 
 /// The tree's `_Buynode(left, parent, right, value, color)` (identified from
@@ -2353,7 +2419,15 @@ fn hint_insert_unique(
         0x00b3_b050,
         fn_00b3b050(e, Ptr::new(begin), first, this)
     );
-    if e.call(ITERATOR_EQUAL, &args![hint, begin]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b2_ac30,
+        super::tree_setup::iterators_equal(
+            e,
+            Ptr::new(OneWord::one_word(hint)),
+            Ptr::new(OneWord::one_word(begin))
+        )
+    ) {
         if key_less(e, pair, hint_node.wrapping_add(0xc)) {
             insert_node(e, this, out, 1, hint_node, pair);
             return true;
@@ -2367,7 +2441,15 @@ fn hint_insert_unique(
         0x00b3_b050,
         fn_00b3b050(e, Ptr::new(end), head, this)
     );
-    if e.call(ITERATOR_EQUAL, &args![hint, end]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b2_ac30,
+        super::tree_setup::iterators_equal(
+            e,
+            Ptr::new(OneWord::one_word(hint)),
+            Ptr::new(OneWord::one_word(end))
+        )
+    ) {
         let rightmost = node_right(e, map_head(e, this));
         if key_less(e, rightmost.wrapping_add(0xc), pair) {
             let rightmost = node_right(e, map_head(e, this));
@@ -2404,8 +2486,15 @@ fn hint_insert_unique(
         );
         typed_call!(FAMILY, 0x00b3_b100, fn_00b3b100(e, Ptr::new(next)));
         let next_node = e.mem.u32(next + 4);
-        if e.call(ITERATOR_EQUAL, &args![next, end]).bool()
-            || key_less(e, pair, next_node.wrapping_add(0xc))
+        if typed_call!(
+            FAMILY,
+            0x00b2_ac30,
+            super::tree_setup::iterators_equal(
+                e,
+                Ptr::new(OneWord::one_word(next)),
+                Ptr::new(OneWord::one_word(end))
+            )
+        ) || key_less(e, pair, next_node.wrapping_add(0xc))
         {
             if node_is_nil(e, node_right(e, hint_node)) {
                 insert_node(e, this, out, 0, hint_node, pair);

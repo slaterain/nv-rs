@@ -286,7 +286,14 @@ const STRING_IN_PLACE: &[u32] = &[
 /// The CRT functions SpeedTree's natives reach through `typed_call!` in the tests that stand in for
 /// `atan2` (`00ec9760`, a CRT member) and so name no CRT family: strlen, `_ftol2_sse`, `_errno` and
 /// memcpy go by address there. Every one of them has its own Diff in `typed_crt`.
-const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_44d0];
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_44d0,
+];
 
 trait StringFamilies {
     fn string_families(self) -> Diff;
@@ -1163,6 +1170,7 @@ fn billboard_records() {
 fn azimuth() {
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
         .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_9760])
         .inputs(&[Input::F32, Input::F32])
         .float_sweep(12)
         .setup(|e, c| {
@@ -1174,6 +1182,7 @@ fn azimuth() {
     // The subnormal product rounds to different words at 24 and 53 bits.
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
         .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_9760])
         .setup(|e, _| {
             world(e);
             vec![block(e, 12, &[1.0f32.to_bits(), 0x0001_0004, 0])]
@@ -1359,8 +1368,8 @@ fn delete_frond_geometry() {
             3 => e.mem.set_u32(tree + 0x34, tree),
             4 => e.mem.set_u32(tree + 0x30, 0),
             5 => e.mem.set_u32(e.mem.u32(tree + 0x30), 2),
-            6 => throw_from(e, 0x00b3_0da0, STD_EXCEPTION_NAME),
-            7 => throw_from(e, 0x00b3_0da0, OTHER_EXCEPTION_NAME),
+            6 => throw_from(e, 0x0040_1030, STD_EXCEPTION_NAME),
+            7 => throw_from(e, 0x0040_1030, OTHER_EXCEPTION_NAME),
             _ => {}
         }
         vec![tree]
@@ -1377,10 +1386,9 @@ fn projected_shadow() {
     ))
     .string_families()
     .family(&SPEEDTREE)
-    .string_families()
     .inputs(&[Input::Flag])
     .setup(|e, c| {
-        world(e);
+        world_naming_crt(e);
         let tree = tree(e, 4, 0.0);
         if c.word(0) == 0 {
             e.register(ALLOCATE, |_, _| answer(0));
@@ -1409,7 +1417,7 @@ fn self_shadow_coordinates() {
     .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
-        world(e);
+        world_naming_crt(e);
         let tree = tree(e, 4, 0.0);
         let shadow = e.mem.u32(tree + 0x50);
         words(e, shadow, &[0x3f80_0000, 0, 0, 0, 0x3f80_0000, 0]);

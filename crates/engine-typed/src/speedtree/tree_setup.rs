@@ -6,6 +6,7 @@ use super::{
     file_access::{self, FileAccess},
     idv_random, wind, FAMILY,
 };
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
@@ -16,10 +17,6 @@ const HALF: u32 = 0x0101_6248;
 const THREE_TENTHS: u32 = 0x0101_7870;
 const FIVE_HUNDREDTHS: u32 = 0x0101_81bc;
 const QUARTER: u32 = 0x0101_622c;
-const CONSTRUCT_TREE_INFO: u32 = 0x00b4_0a60;
-const CONSTRUCT_WORD_VECTOR: u32 = 0x00b1_7db0;
-const CONSTRUCT_LEAF_INFO: u32 = 0x00b3_cd60;
-const SET_WIND_STRENGTH: u32 = 0x00b2_bc70;
 
 fn check_position(e: &mut Engine, iterator: u32) {
     if e.mem.u32(iterator) == 0 {
@@ -82,13 +79,29 @@ pub fn construct(e: &mut Engine, this: Ptr, geometry: u32) -> Ptr {
         idv_random::cidv_random_constructor(e, Ptr::new(at(0x20)))
     );
     e.mem.set_u8(at(0x21), 1);
-    e.call(CONSTRUCT_TREE_INFO, &args![at(0x24)]);
+    typed_call!(
+        FAMILY,
+        0x00b4_0a60,
+        super::leaf_reduction::construct_tree_info(e, Ptr::new(OneWord::one_word(at(0x24))))
+    );
     e.mem.set_u32(at(0x58), 0);
     e.mem.set_u32(at(0x5c), 0);
-    e.call(CONSTRUCT_WORD_VECTOR, &args![at(0x60)]);
+    typed_call!(
+        FAMILY,
+        0x00b1_7db0,
+        super::branch_sort::construct_word_vector(e, Ptr::new(OneWord::one_word(at(0x60))))
+    );
     e.mem.set_u32(at(0x78), 6);
-    e.call(CONSTRUCT_WORD_VECTOR, &args![at(0x7c)]);
-    e.call(CONSTRUCT_LEAF_INFO, &args![at(0x94)]);
+    typed_call!(
+        FAMILY,
+        0x00b1_7db0,
+        super::branch_sort::construct_word_vector(e, Ptr::new(OneWord::one_word(at(0x7c))))
+    );
+    typed_call!(
+        FAMILY,
+        0x00b3_cd60,
+        super::extents::construct_owner(e, Ptr::new(OneWord::one_word(at(0x94))))
+    );
     e.mem.set_u32(at(0xec), 0);
     e.mem.set_u8(at(0xf0), 0);
     e.mem.set_u32(at(0xf4), x87_quiet_bits(e.mem.u32(HALF)));
@@ -105,9 +118,14 @@ pub fn construct(e: &mut Engine, this: Ptr, geometry: u32) -> Ptr {
         wind::construct_info(e, Ptr::new(at(0x10c)))
     );
     e.mem.set_u32(at(0x5c), geometry);
-    e.call(
-        SET_WIND_STRENGTH,
-        &args![this, x87_quiet_bits(e.mem.u32(QUARTER))],
+    typed_call!(
+        FAMILY,
+        0x00b2_bc70,
+        super::treeengine::set_wind_strength(
+            e,
+            this.cast(),
+            f32::from_bits(x87_quiet_bits(e.mem.u32(QUARTER)))
+        )
     );
     this
 }

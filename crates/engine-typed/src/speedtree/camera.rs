@@ -35,17 +35,23 @@ pub fn construct_billboard_leaf(
     e: &mut Engine,
     this: Ptr,
     position: Ptr,
-    first_flag: u8,
-    second_flag: u8,
+    first_flag: impl engine_core::abi::OneWord,
+    second_flag: impl engine_core::abi::OneWord,
     wind_weight: f32,
     wind_group: u32,
 ) -> Ptr {
     let base = this.addr();
     typed_call!(FAMILY, 0x00b3_f030, construct_camera(e, this));
     e.mem.set_u32(base, BILLBOARD_LEAF_VTABLE);
-    e.mem.set_u8(base.wrapping_add(0x10), second_flag);
+    e.mem.set_u8(
+        base.wrapping_add(0x10),
+        crate::crt::low_byte(second_flag.one_word()),
+    );
     e.mem.set_u32(base.wrapping_add(0x14), u32::MAX);
-    e.mem.set_u8(base.wrapping_add(0x18), first_flag);
+    e.mem.set_u8(
+        base.wrapping_add(0x18),
+        crate::crt::low_byte(first_flag.one_word()),
+    );
     for vector in [0x1c, 0x28, 0x34] {
         for component in [8, 4, 0] {
             e.mem.set_u32(base.wrapping_add(vector + component), 0);

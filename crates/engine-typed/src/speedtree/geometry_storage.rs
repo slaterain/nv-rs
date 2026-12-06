@@ -2,24 +2,23 @@
 
 use super::parts_layout::short;
 use super::FAMILY;
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::{args, Engine};
 
-use super::branch::{INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW};
+use super::branch::{INVALID_PARAMETER, OPERATOR_DELETE};
 use super::parts_layout::{CIndexedGeometry, CWindEngine, StlVector};
 
-use super::parts_layout::{advance_checked_iterator, copy_float};
+use super::branch::copy_float;
+use super::parts_layout::advance_checked_iterator;
 
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
 const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
 const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
 const STRING_NPOS: u32 = 0x0101_73f0;
-const DESTROY_ELEMENTS: u32 = 0x00b2_e140;
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
-const COORD_POINTER: u32 = 0x00b3_0f80;
-const RESET_COUNTERS: u32 = 0x00b3_0da0;
 const CONSTRUCT_POINTER_VECTOR: u32 = 0x00b1_7db0;
 const CONSTRUCT_STRIP_VECTOR: u32 = 0x00b3_1270;
 const CONSTRUCT_COLOR_VECTOR: u32 = 0x00ab_a4f0;
@@ -30,10 +29,6 @@ const TIDY_WORD_VECTOR: u32 = 0x0065_f240;
 const TIDY_STRIPS: u32 = 0x00b3_31c0;
 const TIDY_STRIP_LENGTHS: u32 = 0x00b3_2c60;
 const TIDY_POINTER_VECTOR: u32 = 0x00b1_7f50;
-const FREE_PROXY: u32 = 0x00b3_9460;
-const PUSH_SHORT: u32 = 0x00b3_2410;
-const CLEAR_SHORTS: u32 = 0x00b3_2540;
-const ASSIGN_COUNTS: u32 = 0x00b3_6330;
 
 const STRIP_LENGTHS_AT: u32 = 0x40;
 const STRIPS_AT: u32 = 0x58;
@@ -192,7 +187,11 @@ pub fn erase_elements(
             assign_range(e, last_position, last, first_position)
         );
         let last = e.mem.u32(vector + 0x10);
-        e.call(DESTROY_ELEMENTS, &args![this, new_last, last]);
+        typed_call!(
+            FAMILY,
+            0x00b2_e140,
+            super::vector_storage::destroy_string_range(e, this.cast(), new_last, last)
+        );
         e.mem.set_u32(vector + 0x10, new_last);
     }
     e.mem.set_u32(out.addr(), first_proxy);
@@ -215,6 +214,10 @@ pub fn advance_words(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// whole elements' size.
 // Typed from 00b2e3f0
 pub fn assign_range(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
+    assign_elements(e, first, last, dest)
+}
+
+fn assign_elements(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let end = elements_between(first, last)
         .wrapping_mul(0x54)
         .wrapping_add(dest);
@@ -249,29 +252,26 @@ pub fn allocate_elements(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
         });
         unreachable!("_CxxThrowException does not return (00ec7894)")
     }
-    e.call(OPERATOR_NEW, &args![count.wrapping_mul(0x54)]).u32()
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, count.wrapping_mul(0x54))
+    )
+    .addr()
 }
 
-/// The same assignment of 0x54-byte elements as `00b2e3f0` (identified from the code; another
-/// copy of the same template function): assigns `first..last` over the elements at `dest` and
-/// returns `dest` plus the whole elements' size.
+/// Assigns the texture range like [`assign_range`]. The caller passes three unused words.
 // Typed from 00b2e500
-pub fn copy_elements(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
-    let end = elements_between(first, last)
-        .wrapping_mul(0x54)
-        .wrapping_add(dest);
-    let mut destination = dest;
-    let mut source = first;
-    while source != last {
-        typed_call!(
-            FAMILY,
-            0x00b2_e680,
-            assign_element(e, Ptr::new(destination), Ptr::new(source))
-        );
-        destination = destination.wrapping_add(0x54);
-        source = source.wrapping_add(0x54);
-    }
-    end
+pub fn copy_elements(
+    e: &mut Engine,
+    first: u32,
+    last: u32,
+    dest: u32,
+    _allocator: u32,
+    _first_tag: u32,
+    _second_tag: u32,
+) -> u32 {
+    assign_elements(e, first, last, dest)
 }
 
 /// `std::_Uninit_copy` for the 0x54-byte element (identified from the code; `cdecl`, `first`,
@@ -382,7 +382,13 @@ pub fn construct(
         (CONSTRUCT_FLOAT_VECTOR, 0x160),
         (CONSTRUCT_BYTE_VECTOR, 0x178),
     ] {
-        if constructor == CONSTRUCT_STRIP_VECTOR {
+        if constructor == CONSTRUCT_POINTER_VECTOR {
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, Ptr::new(base + offset))
+            );
+        } else if constructor == CONSTRUCT_STRIP_VECTOR {
             typed_call!(
                 FAMILY,
                 0x00b3_1270,
@@ -414,7 +420,11 @@ pub fn destruct(e: &mut Engine, this: Ptr<CIndexedGeometry>) {
     let wind_computed = e.mem.u32(base + 0x0C);
     e.call(OPERATOR_DELETE, &args![wind_computed]);
     e.mem.set_u32(base + 0x0C, 0);
-    e.call(RESET_COUNTERS, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_0da0,
+        super::geometry_access::release_all_strips(e, this.cast())
+    );
     for (tidy, offset) in [
         (TIDY_BYTE_VECTOR, 0x178u32),
         (TIDY_WORD_VECTOR, 0x160),
@@ -430,30 +440,42 @@ pub fn destruct(e: &mut Engine, this: Ptr<CIndexedGeometry>) {
         (TIDY_WORD_VECTOR, 0x70),
         (TIDY_STRIPS, 0x58),
     ] {
-        e.call(tidy, &args![base + offset]);
+        if tidy == TIDY_STRIPS {
+            typed_call!(
+                FAMILY,
+                0x00b3_31c0,
+                super::run_00b32410::word_vectors_tidy(e, Ptr::new(base + offset))
+            );
+        } else {
+            e.call(tidy, &args![base + offset]);
+        }
         let proxy = e.mem.u32(base + offset);
         e.call(OPERATOR_DELETE, &args![proxy]);
     }
     for (tidy, offset) in [(TIDY_STRIP_LENGTHS, 0x40u32), (TIDY_POINTER_VECTOR, 0x28)] {
-        e.call(tidy, &args![base + offset]);
-        e.call(FREE_PROXY, &args![base + offset]);
+        if tidy == TIDY_POINTER_VECTOR {
+            typed_call!(
+                FAMILY,
+                0x00b1_7f50,
+                super::branch_sort::tidy_words(e, Ptr::new(base + offset))
+            );
+        } else {
+            typed_call!(
+                FAMILY,
+                0x00b3_2c60,
+                super::run_00b32410::short_vectors_tidy(e, Ptr::new(base + offset))
+            );
+        }
+        typed_call!(
+            FAMILY,
+            0x00b3_9460,
+            super::spline::fn_00b39460(e, Ptr::new(base + offset))
+        );
     }
 }
 
-/// Joins the strips of every detail level into one strip per level (identified from the code;
-/// the engine map gives it no name; the argument is a byte flag): nothing happens without
-/// vertices (`m_vCoords` floats / 3 truncated to 16 bits). Otherwise new strip-length, strip and
-/// triangle-count vectors are built for the `m_nNumLodLevels` levels and, per level, the sum of
-/// the strip lengths decides: a level without indices gets empty rows and a count of 0; with
-/// indices a block of `2 * (sum + joins)` bytes (`operator new`) is filled with the strips'
-/// indices one after the other, between two strips `joins` indices that repeat the last
-/// index of the first and the first index of the next (two, or with the flag set and a first
-/// strip of odd length three, repeating the last index twice), the new length is pushed to the
-/// level's row of lengths, the block to its row of strips and the new length minus two is
-/// stored as the level's count. At the end the vertex counters are reset (`00b30da0`) and the
-/// geometry's `m_vStripLengths`, `m_vStrips` and `m_vTriangleCounts` are assigned the new
-/// vectors; the working vectors are then destroyed.
-/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
+/// Joins strips per LOD. The byte flag controls winding parity at strip boundaries. The
+/// exception frame is not translated.
 // Typed from 00b2ed70
 pub fn join_strips(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8) {
     let base = this.addr();
@@ -494,7 +516,11 @@ pub fn join_strips(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8) {
                     flag,
                     (lengths.addr(), strips.addr(), counts.addr()),
                 );
-                e.call(RESET_COUNTERS, &args![this]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_0da0,
+                    super::geometry_access::release_all_strips(e, this.cast())
+                );
                 typed_call!(
                     FAMILY,
                     0x00b3_14f0,
@@ -513,14 +539,49 @@ pub fn join_strips(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8) {
                         strips.cast()
                     )
                 );
-                e.call(ASSIGN_COUNTS, &args![base + TRIANGLE_COUNTS_AT, counts]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_6330,
+                    super::run_00b32410::word_vector_assign(
+                        e,
+                        Ptr::new(base + TRIANGLE_COUNTS_AT),
+                        Ptr::new(OneWord::one_word(counts))
+                    )
+                );
                 // The destructors of the working vectors, last constructed first.
-                e.call(TIDY_POINTER_VECTOR, &args![counts]);
-                e.call(FREE_PROXY, &args![counts]);
-                e.call(TIDY_STRIPS, &args![strips]);
-                e.call(FREE_PROXY, &args![strips]);
-                e.call(TIDY_STRIP_LENGTHS, &args![lengths]);
-                e.call(FREE_PROXY, &args![lengths]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7f50,
+                    super::branch_sort::tidy_words(e, Ptr::new(OneWord::one_word(counts)))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b3_9460,
+                    super::spline::fn_00b39460(e, Ptr::new(OneWord::one_word(counts)))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b3_31c0,
+                    super::run_00b32410::word_vectors_tidy(e, Ptr::new(OneWord::one_word(strips)))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b3_9460,
+                    super::spline::fn_00b39460(e, Ptr::new(OneWord::one_word(strips)))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b3_2c60,
+                    super::run_00b32410::short_vectors_tidy(
+                        e,
+                        Ptr::new(OneWord::one_word(lengths))
+                    )
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b3_9460,
+                    super::spline::fn_00b39460(e, Ptr::new(OneWord::one_word(lengths)))
+                );
             });
         });
     });
@@ -547,7 +608,11 @@ fn join_levels(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8, working: (
                 0x00b3_19a0,
                 super::strip_vectors::row_at(e, Ptr::new(lengths), u32::from(level))
             );
-            e.call(CLEAR_SHORTS, &args![row]);
+            typed_call!(
+                FAMILY,
+                0x00b3_2540,
+                super::run_00b32410::short_vector_clear(e, Ptr::new(OneWord::one_word(row)))
+            );
             let row = typed_call!(
                 FAMILY,
                 0x00b3_19a0,
@@ -587,7 +652,12 @@ fn join_levels(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8, working: (
             } else {
                 crate::crt::low_word(bytes)
             };
-            let block = e.call(OPERATOR_NEW, &args![size]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x0040_1000,
+                crate::crt::crt_a::operator_new(e, size)
+            )
+            .addr();
             let mut cursor = block;
             let mut strip: u16 = 0;
             while u32::from(strip) < u32::from(strip_count(e, base, level)) {
@@ -613,7 +683,15 @@ fn join_levels(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8, working: (
             let row = row_of(e, lengths, u32::from(level));
             e.with_stack(4, |e, value| {
                 e.mem.set_u16(value.addr(), new_length);
-                e.call(PUSH_SHORT, &args![row, value]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_2410,
+                    super::run_00b32410::short_vector_push_back(
+                        e,
+                        Ptr::new(OneWord::one_word(row)),
+                        value.addr()
+                    )
+                );
             });
             let row = row_of(e, strips, u32::from(level));
             e.with_stack(4, |e, value| {
@@ -690,7 +768,11 @@ pub fn compute_extents(e: &mut Engine, this: Ptr<CIndexedGeometry>, extents: Ptr
     let count = u32::from(short(count));
     let mut vertex: i32 = 0;
     while vertex < count as i32 {
-        let point = e.call(COORD_POINTER, &args![this, vertex as u32]).u32();
+        let point = typed_call!(
+            FAMILY,
+            0x00b3_0f80,
+            super::geometry_access::coordinates(e, this.cast(), vertex as u32)
+        );
         e.with_stack(0xC, |e, local| {
             for axis in [0u32, 4, 8] {
                 copy_float(e, local.addr() + axis, point + axis);

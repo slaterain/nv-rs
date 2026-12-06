@@ -3,20 +3,18 @@
 use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
-use engine_core::x87::{x87_load32, x87_quiet_bits};
+use engine_core::x87::x87_load32;
 use engine_core::{args, Engine};
 
-use super::branch::OPERATOR_DELETE;
+use super::branch::{copy_float, OPERATOR_DELETE};
 
 const SCALAR_DELETING_VTABLE: u32 = 0x010a_31fc;
-const CVEC_CONSTRUCT: u32 = 0x00b3_c470;
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 const EXTENTS_INITIAL_MINIMUM: u32 = 0x0101_6970;
 const EXTENTS_INITIAL_MAXIMUM: u32 = 0x0101_5f5c;
 const DEFAULT_FIELD_28: u32 = 0x0101_6248;
 const DEFAULT_FIELD_2C: u32 = 0x0101_6264;
 const DEFAULT_FIELD_30: u32 = 0x0103_0ff0;
-const MEMBER_VECTOR_CONSTRUCT: u32 = 0x00b3_d830;
 
 /// Copies the twelve words of an extents box from `source` to `dest` (`REP MOVSD`).
 fn copy_extents(e: &mut Engine, dest: u32, source: u32) {
@@ -24,12 +22,6 @@ fn copy_extents(e: &mut Engine, dest: u32, source: u32) {
         let value = e.mem.u32(source.wrapping_add(4 * word));
         e.mem.set_u32(dest.wrapping_add(4 * word), value);
     }
-}
-
-/// `FLD dword [from]; FSTP dword [to]`.
-fn quiet_copy(e: &mut Engine, to: u32, from: u32) {
-    let bits = x87_quiet_bits(e.mem.u32(from));
-    e.mem.set_u32(to, bits);
 }
 
 /// Stores the `010a31fc` vtable at the start of the object (identified from the code;
@@ -45,8 +37,12 @@ pub fn construct_vtable(e: &mut Engine, this: Ptr) {
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b3c930
 pub fn construct_box(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(CVEC_CONSTRUCT, &args![this]);
-    e.call(CVEC_CONSTRUCT, &args![this.addr() + 0x18]);
+    typed_call!(FAMILY, 0x00b3_c470, super::cvec::construct(e, this.cast()));
+    typed_call!(
+        FAMILY,
+        0x00b3_c470,
+        super::cvec::construct(e, Ptr::new(this.addr() + 0x18))
+    );
     typed_call!(FAMILY, 0x00b3_cc30, reset_box(e, this));
     this
 }
@@ -66,12 +62,12 @@ pub fn union_boxes(e: &mut Engine, this: Ptr, out: Ptr, other: Ptr) -> Ptr {
             let other_minimum = x87_load32(e.mem.u32(other.addr() + 4 * axis));
             let own_minimum = x87_load32(e.mem.u32(this.addr() + 4 * axis));
             if own_minimum > other_minimum {
-                quiet_copy(e, local.addr() + 4 * axis, other.addr() + 4 * axis);
+                copy_float(e, local.addr() + 4 * axis, other.addr() + 4 * axis);
             }
             let other_maximum = x87_load32(e.mem.u32(other.addr() + 0x18 + 4 * axis));
             let own_maximum = x87_load32(e.mem.u32(this.addr() + 0x18 + 4 * axis));
             if own_maximum < other_maximum {
-                quiet_copy(
+                copy_float(
                     e,
                     local.addr() + 0x18 + 4 * axis,
                     other.addr() + 0x18 + 4 * axis,
@@ -99,14 +95,14 @@ pub fn include_point(e: &mut Engine, this: Ptr, out: Ptr, point: Ptr) -> Ptr {
             let value = x87_load32(e.mem.u32(point.addr() + 4 * axis));
             let minimum = x87_load32(e.mem.u32(local.addr() + 4 * axis));
             if minimum > value {
-                quiet_copy(e, local.addr() + 4 * axis, point.addr() + 4 * axis);
+                copy_float(e, local.addr() + 4 * axis, point.addr() + 4 * axis);
             }
         }
         for axis in 0..3u32 {
             let value = x87_load32(e.mem.u32(point.addr() + 4 * axis));
             let maximum = x87_load32(e.mem.u32(local.addr() + 0x18 + 4 * axis));
             if maximum < value {
-                quiet_copy(e, local.addr() + 0x18 + 4 * axis, point.addr() + 4 * axis);
+                copy_float(e, local.addr() + 0x18 + 4 * axis, point.addr() + 4 * axis);
             }
         }
         copy_extents(e, out.addr(), local.addr());
@@ -123,10 +119,10 @@ pub fn include_point(e: &mut Engine, this: Ptr, out: Ptr, point: Ptr) -> Ptr {
 // Typed from 00b3cc30
 pub fn reset_box(e: &mut Engine, this: Ptr) {
     for offset in [8u32, 4, 0] {
-        quiet_copy(e, this.addr() + offset, EXTENTS_INITIAL_MINIMUM);
+        copy_float(e, this.addr() + offset, EXTENTS_INITIAL_MINIMUM);
     }
     for offset in [8u32, 4, 0] {
-        quiet_copy(e, this.addr() + 0x18 + offset, EXTENTS_INITIAL_MAXIMUM);
+        copy_float(e, this.addr() + 0x18 + offset, EXTENTS_INITIAL_MAXIMUM);
     }
 }
 
@@ -159,10 +155,14 @@ pub fn construct_owner(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u8(base, 1);
     e.mem.set_f32(base + 4, 1.0);
     e.mem.set_u32(base + 0x0C, 2);
-    e.call(MEMBER_VECTOR_CONSTRUCT, &args![base + 0x10]);
-    quiet_copy(e, base + 0x28, DEFAULT_FIELD_28);
-    quiet_copy(e, base + 0x2C, DEFAULT_FIELD_2C);
-    quiet_copy(e, base + 0x30, DEFAULT_FIELD_30);
+    typed_call!(
+        FAMILY,
+        0x00b3_d830,
+        super::vector_storage::construct_string_records(e, Ptr::new(base + 0x10))
+    );
+    copy_float(e, base + 0x28, DEFAULT_FIELD_28);
+    copy_float(e, base + 0x2C, DEFAULT_FIELD_2C);
+    copy_float(e, base + 0x30, DEFAULT_FIELD_30);
     e.mem.set_u32(base + 0x34, 1);
     e.mem.set_u32(base + 0x40, 3);
     e.mem.set_u32(base + 0x44, 4);

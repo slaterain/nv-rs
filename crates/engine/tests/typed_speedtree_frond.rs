@@ -149,30 +149,7 @@ fn geometry(e: &mut Engine, weight: u32, levels: u16) -> u32 {
     g
 }
 
-fn next_int(e: &mut Engine, _: &[u32]) -> Ret {
-    let index = e.mem.u32(SCRIPT);
-    e.mem.set_u32(SCRIPT, index + 4);
-    answer(e.mem.u32(SCRIPT + 0x100 + index))
-}
-
-fn next_float(e: &mut Engine, _: &[u32]) -> Ret {
-    let index = e.mem.u32(SCRIPT + 4);
-    e.mem.set_u32(SCRIPT + 4, index + 4);
-    st0(x87_load32(e.mem.u32(SCRIPT + 0x200 + index)))
-}
-
 const PARSED_NAME: &[u8] = b"foliage/fr.dds";
-
-fn parsed_string(e: &mut Engine, args: &[u32]) -> Ret {
-    let out = args[1];
-    e.mem.set_cstr(out + 4, PARSED_NAME);
-    words(
-        e,
-        out + 0x14,
-        &[u32::try_from(PARSED_NAME.len()).unwrap(), 15],
-    );
-    answer(out)
-}
 
 fn formatted(e: &mut Engine, args: &[u32]) -> Ret {
     let count = e.mem.u32(SCRIPT + 8);
@@ -323,9 +300,6 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f100, |_, _| Ret::default());
     e.register(0x00ed_11de, |_, _| answer(SCRIPT + 0x800));
     e.register(0x00ec_6cc4, formatted);
-    e.register(0x00b3_ed80, next_int);
-    e.register(0x00b3_ed20, next_float);
-    e.register(0x00b3_ee40, parsed_string);
     e.mem.set_cstr(0x010a_51e8, b" [");
     e.map(0x0106_3000, 0x1000);
     e.mem.set_cstr(0x0106_3e18, b"]");
@@ -476,62 +450,60 @@ fn parse_settings_and_textures() {
             if c.word(0) <= 2 {
                 cache_profile(e, PARSED_NAME);
             }
-            let mut script = vec![
-                0x32ca,
-                5,
-                0x32cb,
-                1,
-                0x32cc,
-                3,
-                0x32cd,
-                0x32ce,
-                7,
-                0x32cf,
-                0x32d1,
-                6,
-                0x32d2,
-                0x32d3,
-                0x32d4,
-                0x32d5,
-                0x36b7,
-                9,
-                0x36b8,
-                2,
-                0x32d0,
-                c.word(0),
-            ];
-            for _ in 0..c.word(0) {
-                script.extend([0x36b0, 0x36b2, 0x36b3, 0x36b4, 0x36b5, 0x36b6, 0x36b1]);
+            let mode = c.word(0);
+            let mut bytes = Vec::new();
+            fn append(bytes: &mut Vec<u8>, values: &[u32]) {
+                bytes.extend(values.iter().flat_map(|word| word.to_le_bytes()));
             }
-            script.push(0x32c9);
-            match c.word(0) {
-                3 => script = vec![0x9999],
-                4 => script = vec![0x32d0, 1, 0x36b0, 0x9999],
-                _ => {}
+            fn name(bytes: &mut Vec<u8>) {
+                append(bytes, &[u32::try_from(PARSED_NAME.len()).unwrap()]);
+                bytes.extend_from_slice(PARSED_NAME);
+            }
+            match mode {
+                3 => append(&mut bytes, &[0x9999]),
+                4 => append(&mut bytes, &[0x32d0, 1, 0x36b0, 0x9999]),
+                _ => {
+                    append(&mut bytes, &[0x32ca, 5, 0x32cb, 1, 0x32cc, 3, 0x32cd]);
+                    name(&mut bytes);
+                    append(&mut bytes, &[0x32ce, 7, 0x32cf]);
+                    bytes.push(u8::from(mode != 1));
+                    append(
+                        &mut bytes,
+                        &[
+                            0x32d1,
+                            6,
+                            0x32d2,
+                            0x3e80_0001,
+                            0x32d3,
+                            HALF,
+                            0x32d4,
+                            0x3f40_0001,
+                            0x32d5,
+                            NAN,
+                            0x36b7,
+                            9,
+                            0x36b8,
+                            2,
+                            0x32d0,
+                            mode,
+                        ],
+                    );
+                    for _ in 0..mode {
+                        append(&mut bytes, &[0x36b0, 0x36b2]);
+                        name(&mut bytes);
+                        append(
+                            &mut bytes,
+                            &[0x36b3, ONE, 0x36b4, HALF, 0x36b5, 0, 0x36b6, ONE, 0x36b1],
+                        );
+                    }
+                    append(&mut bytes, &[0x32c9]);
+                }
             }
             e.mem.set_u32(SCRIPT + 8, 1);
-            words(e, SCRIPT + 0x100, &script);
-            words(
-                e,
-                SCRIPT + 0x200,
-                &[
-                    0x3e80_0001,
-                    HALF,
-                    0x3f40_0001,
-                    NAN,
-                    ONE,
-                    HALF,
-                    0,
-                    ONE,
-                    HALF,
-                    ONE,
-                    ONE,
-                    0,
-                ],
-            );
-            let file = block(e, 0x20, &[]);
-            let data = vector(e, file + 4, 1, 1, 1);
-            e.mem.set_u8(data, u8::from(c.word(0) != 1));
+            let file = block(e, 0x1c, &[]);
+            let length = u32::try_from(bytes.len()).unwrap();
+            let data = vector(e, file + 4, 1, length, length);
+            e.mem.write(data, &bytes);
             vec![at, file]
         })
         .run()

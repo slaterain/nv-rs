@@ -4,6 +4,7 @@
 //! loaders), including the wide exponent, double rounding at float stores and NaN payload choice.
 
 use super::{geometry, tree_file, FAMILY};
+use engine_core::abi::OneWord;
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed_call;
 use engine_core::x87::{
@@ -11,19 +12,11 @@ use engine_core::x87::{
 };
 use engine_core::{args, Engine};
 
-const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const COS: u32 = 0x00ec_9f30;
-const CAMERA_CONSTRUCTOR: u32 = 0x00b3_f030;
-const CAMERA_DESTRUCTOR: u32 = 0x00b3_f0a0;
 const CAMERA_ASSIGN: u32 = 0x00b3_f0c0;
-const VEC3_SCALE_IN_PLACE: u32 = 0x00b2_8440;
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_WORD: u32 = 0x00b3_ede0;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
-const PARSE_VECTOR3: u32 = 0x00b3_ef80;
 
 const BYTE_RANGE: u32 = 0x0101_e568;
 const ONE: u32 = 0x0101_2070;
@@ -89,7 +82,11 @@ pub fn scalar_deleting_destructor(
     this: Ptr<CBillboardLeaf>,
     flags: u32,
 ) -> Ptr<CBillboardLeaf> {
-    e.call(CAMERA_DESTRUCTOR, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f0a0,
+        super::camera::destroy_camera(e, this.cast())
+    );
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -102,7 +99,11 @@ pub fn scalar_deleting_destructor(
 /// the colour -1 (opaque white), the wind group 0. Returns `this`.
 // Typed from 00b40150
 pub fn construct(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardLeaf> {
-    e.call(CAMERA_CONSTRUCTOR, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_f030,
+        super::camera::construct_camera(e, this.cast())
+    );
     e.set(this, CBillboardLeaf::vtable, BILLBOARD_LEAF_VTABLE);
     e.set(this, CBillboardLeaf::m_ucAngleIndex, 0);
     e.set(this, CBillboardLeaf::m_lColor, 0xffff_ffff);
@@ -239,9 +240,12 @@ pub fn assign(
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b403a0
 pub fn clone_leaf(e: &mut Engine, this: Ptr<CBillboardLeaf>) -> Ptr<CBillboardLeaf> {
-    let memory = e
-        .call(OPERATOR_NEW, &args![0x4cu32])
-        .ptr::<CBillboardLeaf>();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x4cu32)
+    )
+    .cast::<CBillboardLeaf>();
     let copy = if memory.is_null() {
         Ptr::NULL
     } else {
@@ -300,7 +304,11 @@ fn set_color_in_frame(
     if scaled != 0 {
         let scale = e.get(this, CBillboardLeaf::m_ucColorScale);
         let factor = f32::from_bits(x87_store32(x87_div(f64::from(scale), range)));
-        e.call(VEC3_SCALE_IN_PLACE, &args![local, x87_quiet(factor)]);
+        typed_call!(
+            FAMILY,
+            0x00b2_8440,
+            super::frond_leaf_geometry::scale_vector(e, Ptr::new(local), x87_quiet(factor))
+        );
     }
     let one: f64 = e.global(ONE);
     let zero: f64 = e.global(ZERO);
@@ -340,19 +348,8 @@ fn set_color_in_frame(
     e.set(this, CBillboardLeaf::m_lColor, packed);
 }
 
-/// `CBillboardLeaf::Parse` (Xbox PDB, `cdecl`): reads a leaf from the tree
-/// file: a new leaf, then tagged fields until the end tag 0x1b5d:
-///
-/// * 0x1b5e the colour (a file word), 0x1b5f the angle index (a byte),
-///   0x1b60 the colour scale (a byte), 0x1b62 the normal (`ParseVector3`),
-///   0x1b63 the texture index (a byte), 0x1b64 the wind weight (a byte over
-///   255), 0x1b65 the wind group (`ParseInt`), 0x1b67 the position
-///   (`ParseVector3`), 0x1b68 a float that is read and dropped;
-/// * any other tag, the end tag included as a first tag, throws
-///   `"malformed billboard leaf"`.
-///
-/// Returns the leaf.
-/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
+/// `CBillboardLeaf::Parse` (Xbox PDB, cdecl). Consumes one leaf record and returns its
+/// allocated leaf. The exception frame is not translated.
 // Typed from 00b405c0
 pub fn parse(e: &mut Engine, file: Ptr<CTreeFileAccess>) -> Ptr<CBillboardLeaf> {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0x198`, the cookie): 0x1a8
@@ -364,21 +361,32 @@ pub fn parse(e: &mut Engine, file: Ptr<CTreeFileAccess>) -> Ptr<CBillboardLeaf> 
 
 /// [`parse`] in the exe's frame (`frame` is its lowest address).
 fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr<CBillboardLeaf> {
-    let memory = e
-        .call(OPERATOR_NEW, &args![0x4cu32])
-        .ptr::<CBillboardLeaf>();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x4cu32)
+    )
+    .cast::<CBillboardLeaf>();
     let leaf = if memory.is_null() {
         Ptr::NULL
     } else {
         typed_call!(FAMILY, 0x00b4_0150, construct(e, memory))
     };
-    let mut tag = e.call(PARSE_INT, &args![file]).u32();
+    let mut tag = (typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    ) as u32);
     loop {
         // The compiler's switch: `tag - 0x1b5e` indexes a table of 11
         // entries (`00b407d0`); 0x1b61 and 0x1b66 lead to the throw too.
         match tag.wrapping_sub(0x1b5e) {
             0 => {
-                let color = e.call(PARSE_WORD, &args![file]).u32();
+                let color = (typed_call!(
+                    FAMILY,
+                    0x00b3_ede0,
+                    super::file_access::parse_int_and_skip(e, file.cast())
+                ) as u32);
                 e.set(leaf, CBillboardLeaf::m_lColor, color);
             }
             1 => {
@@ -395,7 +403,16 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                 } else {
                     frame + 0x174
                 };
-                let parsed = e.call(PARSE_VECTOR3, &args![file, vector]).u32();
+                let parsed = typed_call!(
+                    FAMILY,
+                    0x00b3_ef80,
+                    super::file_access::parse_vector(
+                        e,
+                        file.cast(),
+                        Ptr::new(OneWord::one_word(vector))
+                    )
+                )
+                .addr();
                 let target = if tag == 0x1b62 { 0x1c } else { 4 };
                 copy_vec3(e, parsed, leaf.addr().wrapping_add(target));
             }
@@ -413,12 +430,20 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                 );
             }
             7 => {
-                let group = e.call(PARSE_INT, &args![file]).i32();
+                let group = typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                );
                 e.set(leaf, CBillboardLeaf::m_nWindGroup, group);
             }
             10 => {
                 // The float is read and dropped (`FSTP ST0`).
-                e.call(PARSE_FLOAT, &args![file]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, file.cast())
+                );
             }
             _ => {
                 let (text, exception) = (frame + 0x130, frame + 0x14c);
@@ -436,7 +461,11 @@ fn parse_in_frame(e: &mut Engine, file: Ptr<CTreeFileAccess>, frame: u32) -> Ptr
                 unreachable!("__CxxThrowException does not return (00ec7894)")
             }
         }
-        tag = e.call(PARSE_INT, &args![file]).u32();
+        tag = (typed_call!(
+            FAMILY,
+            0x00b3_ed80,
+            super::file_access::parse_int(e, file.cast())
+        ) as u32);
         if tag == 0x1b5d {
             return leaf;
         }

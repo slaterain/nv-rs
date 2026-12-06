@@ -10,6 +10,7 @@ use super::speedtreert::{
 };
 use super::{basic_vectors, frondengine, run_00b0eca0, texture_vectors, FAMILY};
 use crate::{crt, forms};
+use engine_core::abi::OneWord;
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
 
@@ -24,15 +25,14 @@ const EXCEPTION_COPY_CONSTRUCT: u32 = 0x00ac_a270;
 const PARSE_THROW_INFO: u32 = 0x0117_0384;
 /// The `std::string` npos word the assigns take as their count (`010173f0`).
 const STRING_NPOS: u32 = 0x0101_73f0;
-/// `CTreeFileAccess::ParseInt` (`00b3ed80`), `ParseFloat` (`00b3ed20`, the float in `ST0`) and
-/// `ParseString` (`00b3ee40`: the file access, the string to fill).
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
-const PARSE_STRING: u32 = 0x00b3_ee40;
 
 /// The next integer of the tree file.
 fn parse_int(e: &mut Engine, access: Ptr) -> i32 {
-    e.call(PARSE_INT, &args![access]).i32()
+    typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, access.cast())
+    )
 }
 
 /// Whether the tree file's index has reached the end of its byte vector (the vector's end
@@ -78,24 +78,48 @@ pub fn parse_lod_info(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     loop {
         match tag.wrapping_sub(0x232A) as u32 {
             0 => {
-                let method = e.call(PARSE_INT, &args![access]).u32();
+                let method = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, access.cast())
+                ) as u32);
                 e.set(this, CSpeedTreeRT::m_eLeafLodMethod, method);
             }
             1 => {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 fstp(e, this.addr() + 0x1C, value);
             }
             2 => {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 fstp(e, this.addr() + 0x20, value);
             }
             7 => {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 fstp(e, this.addr() + 0x24, value);
             }
             3 => {
                 let engine = e.get(this, CSpeedTreeRT::m_pEngine);
-                e.call(0x00b2_ceb0, &args![engine, access]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_ceb0,
+                    super::treeengine::parse_lod_info(
+                        e,
+                        Ptr::new(OneWord::one_word(engine)),
+                        access.cast()
+                    )
+                );
             }
             _ => throw_parse_error(e, 0x010a_51c8),
         }
@@ -248,7 +272,11 @@ pub fn parse_wind_info(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     let mut tag = parse_int(e, access);
     loop {
         if tag == 0x2AFA {
-            let level = e.call(PARSE_INT, &args![access]).u32();
+            let level = (typed_call!(
+                FAMILY,
+                0x00b3_ed80,
+                super::file_access::parse_int(e, access.cast())
+            ) as u32);
             let engine = e.get(this, CSpeedTreeRT::m_pEngine);
             e.mem.set_u32(engine.addr() + 0x108, level);
         } else {
@@ -275,7 +303,11 @@ fn parse_embedded_floats(
     negate_odd: bool,
 ) {
     let record = |e: &Engine| e.mem.u32(this.addr() + 0x4C);
-    let count = e.call(PARSE_INT, &args![access]).i32();
+    let count = typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, access.cast())
+    );
     let coords = record(e);
     e.mem.set_i32(coords + count_offset, count);
     if e.mem.i32(record(e) + count_offset) > 0 {
@@ -288,7 +320,11 @@ fn parse_embedded_floats(
         while row < e.mem.i32(record(e) + count_offset) {
             let mut column = 0i32;
             while column < 8 {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 let array = e.mem.u32(record(e) + count_offset + 4);
                 let slot =
                     array.wrapping_add((column.wrapping_add(row.wrapping_mul(8)) as u32) << 2);
@@ -342,7 +378,15 @@ pub fn parse_embedded_tex_coords(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access
                 e.with_stack(0x54, |e, frame| {
                     let (argument, name, reduced) =
                         (frame.addr(), frame.addr() + 0x1C, frame.addr() + 0x38);
-                    e.call(PARSE_STRING, &args![access, argument]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_ee40,
+                        super::file_access::parse_string(
+                            e,
+                            access.cast(),
+                            Ptr::new(OneWord::one_word(argument))
+                        )
+                    );
                     let words: [u32; 7] =
                         std::array::from_fn(|i| e.mem.u32(argument + 4 * crt::small(i)));
                     typed_call!(
@@ -656,7 +700,11 @@ pub fn parse_collision_objects(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: 
                 _ => throw_parse_error(e, 0x010a_535c),
             };
             for axis in 0..3 {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 fstp(e, temporaries + 4 * axis, value);
             }
             for axis in 0..3 {
@@ -670,7 +718,11 @@ pub fn parse_collision_objects(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: 
             };
             e.mem.set_u32(shape, kind);
             for axis in 0..dimensions {
-                let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, access.cast())
+                ) as f64);
                 fstp(e, shape + 0x10 + 4 * axis, value);
             }
             let objects = e.get(this, CSpeedTreeRT::m_pCollisionObjects);
@@ -826,7 +878,11 @@ pub fn parse_projected_shadow(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: P
     };
     e.set(this, CSpeedTreeRT::m_pProjectedShadow, Ptr::new(shadow));
     let shadow = e.get(this, CSpeedTreeRT::m_pProjectedShadow);
-    e.call(0x00b3_e750, &args![shadow, access]);
+    typed_call!(
+        FAMILY,
+        0x00b3_e750,
+        super::projectedshadow::parse(e, Ptr::new(OneWord::one_word(shadow)), access.cast())
+    );
 }
 
 // Typed from 00b0d040
@@ -913,7 +969,15 @@ pub fn parse_user_data(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr) {
     loop {
         if tag == 0x4A3A {
             e.with_stack(0x1C, |e, text| {
-                e.call(PARSE_STRING, &args![access, text]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_ee40,
+                    super::file_access::parse_string(
+                        e,
+                        access.cast(),
+                        Ptr::new(OneWord::one_word(text))
+                    )
+                );
                 let characters = string_text(e, text.addr());
                 let copy = typed_call!(FAMILY, 0x00b0_d7c0, copy_user_data(e, characters));
                 e.set(this, CSpeedTreeRT::m_pUserData, Ptr::new(copy));
@@ -993,7 +1057,15 @@ pub fn parse_composite_map(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr)
                 e.with_stack(0x54, |e, frame| {
                     let (argument, copy, reduced) =
                         (frame.addr(), frame.addr() + 0x1C, frame.addr() + 0x38);
-                    e.call(PARSE_STRING, &args![access, argument]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_ee40,
+                        super::file_access::parse_string(
+                            e,
+                            access.cast(),
+                            Ptr::new(OneWord::one_word(argument))
+                        )
+                    );
                     typed_call!(
                         forms::FAMILY,
                         0x0044_a500,
@@ -1038,7 +1110,11 @@ pub fn parse_composite_map(e: &mut Engine, this: Ptr<CSpeedTreeRT>, access: Ptr)
             }
             3 => {
                 for index in 0..8u32 {
-                    let value = e.call(PARSE_FLOAT, &args![access]).f64();
+                    let value = (typed_call!(
+                        FAMILY,
+                        0x00b3_ed20,
+                        super::file_access::parse_float(e, access.cast())
+                    ) as f64);
                     let embedded = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords).addr();
                     fstp(e, embedded + 0x34 + 4 * index, value);
                 }

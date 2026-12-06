@@ -7,6 +7,7 @@ use super::{
 };
 use crate::forms::{self, debug_string};
 use crate::scene;
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
@@ -18,27 +19,14 @@ const SELF_SHADOW_MAP: u32 = 0x24;
 
 /// Constructs a `CIdvFilename` from the 0x1C bytes of a string passed by value.
 const FILENAME_CONSTRUCT: u32 = 0x00b0_9ef0;
-/// `CIdvFilename::NoPath` writes the basename into its result string and returns it.
-const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
 /// `std::string::npos`, loaded when assigning the basename.
 const STRING_NPOS: u32 = 0x0101_73f0;
-/// `IdvFormatString` takes the result string, format and variadic arguments.
-const FORMAT_STRING: u32 = 0x00b1_8860;
 /// The format of the unknown-chunk error (`010a558c`), the parse-error exception constructor
 /// (`00b09480`: the message string and the errno flag), `_CxxThrowException` and the parse
 /// error's throw info (`01170384`).
 const UNKNOWN_CHUNK_FORMAT: u32 = 0x010a_558c;
-const PARSE_ERROR_CONSTRUCT: u32 = 0x00b0_9480;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const PARSE_THROW_INFO: u32 = 0x0117_0384;
-/// The `CVec3` helpers outside this unit: `a - b` as `this = a` (`00b13040`: a result slot and
-/// `b`), the sum (`00b0cf90`: a result slot and the other vector), the product with a float
-/// (`00b0cff0`: a result slot and the float), `Normalize` (`00b12790`), the dot product
-/// (`00b2a180`: the other vector, result in `ST0`) and `Distance` (`00b04d40`: the other point,
-/// result in `ST0`); all `thiscall` on the first vector.
-const VEC3_ADD: u32 = 0x00b0_cf90;
-const VEC3_SCALE: u32 = 0x00b0_cff0;
-const VEC3_DOT: u32 = 0x00b2_a180;
 
 /// The chunk ids of the projected shadow's tree-file section: the end marker, the three axes and
 /// the shadow map name.
@@ -70,11 +58,28 @@ fn parse_axis(e: &mut Engine, file: Ptr<FileAccess>, target: u32) {
 /// `_CxxThrowException` with the parse error's throw info.
 fn throw_unknown_chunk(e: &mut Engine, chunk: i32) -> ! {
     e.with_stack(0x1C, |e, text| {
-        let formatted = e
-            .call(FORMAT_STRING, &args![text, UNKNOWN_CHUNK_FORMAT, chunk])
-            .u32();
+        let formatted = typed_call!(
+            FAMILY,
+            0x00b1_8860,
+            super::frondengine::format_string(
+                e,
+                Ptr::new(OneWord::one_word(text)),
+                Ptr::new(UNKNOWN_CHUNK_FORMAT),
+                chunk as u32
+            )
+        )
+        .addr();
         e.with_stack(0x28, |e, error| {
-            e.call(PARSE_ERROR_CONSTRUCT, &args![error, formatted, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                super::tree_file::construct_parse_error(
+                    e,
+                    Ptr::new(OneWord::one_word(error)),
+                    Ptr::new(OneWord::one_word(formatted)),
+                    0u32
+                )
+            );
             e.call(CXX_THROW_EXCEPTION, &args![error, PARSE_THROW_INFO]);
         });
     });
@@ -82,17 +87,8 @@ fn throw_unknown_chunk(e: &mut Engine, chunk: i32) -> ! {
 }
 
 // Typed from 00b3e750
-/// `CProjectedShadow::Parse` (Xbox PDB; `thiscall`: the tree file access): reads chunk ids
-/// (`ParseInt`) until the end marker `0x4651`: `0x4652`, `0x4653` and `0x4654` read a vector into
-/// the right, up and out axes (each float copied through the x87 stack); `0x4655` reads a string
-/// (`ParseString`), makes a `CIdvFilename` from it (`00b09ef0`, the string's 0x1C bytes passed by
-/// value) and assigns `m_strSelfShadowMap` the filename without its path (`00b09f90`, assigned
-/// with `0044a580`), then tidies the two temporaries (`0044a730` with 1 and 0). Any other id
-/// (the first id is not checked against the end marker: it is read before the loop's test, so
-/// an end marker first is an unknown chunk too) throws a parse error built from the formatted
-/// message.
-///
-/// The exception frame is not translated.
+/// `CProjectedShadow::Parse` (Xbox PDB). Reads the projected axes and optional filename, using
+/// the filename without its directory.
 pub fn parse(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
     let base = this.addr();
     let mut chunk = typed_call!(FAMILY, 0x00b3_ed80, file_access::parse_int(e, file));
@@ -116,8 +112,16 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
                         }
                         e.call(FILENAME_CONSTRUCT, &words);
                         e.with_stack(0x1C, |e, no_path| {
-                            let shortened =
-                                e.call(FILENAME_NO_PATH, &args![filename, no_path]).u32();
+                            let shortened = typed_call!(
+                                FAMILY,
+                                0x00b0_9f90,
+                                super::tree_file::filename_no_path(
+                                    e,
+                                    Ptr::new(OneWord::one_word(filename)),
+                                    Ptr::new(OneWord::one_word(no_path))
+                                )
+                            )
+                            .addr();
                             let npos = e.global::<u32>(STRING_NPOS);
                             typed_call!(
                                 forms::FAMILY,
@@ -188,10 +192,37 @@ pub fn closest_point(e: &mut Engine, _this: Ptr, out: Ptr, a: Ptr, b: Ptr, p: Pt
         );
         typed_call!(FAMILY, 0x00b1_2790, branch::normalize(e, direction));
         typed_call!(FAMILY, 0x00b1_3040, branch::difference_of(e, p, offset, a));
-        let dot = e.call(VEC3_DOT, &args![offset, direction]).f64();
+        let dot = (typed_call!(
+            FAMILY,
+            0x00b2_a180,
+            super::frond_leaf_geometry::dot(
+                e,
+                Ptr::new(OneWord::one_word(offset)),
+                Ptr::new(OneWord::one_word(direction))
+            )
+        ) as f64);
         let along = x87_quiet_bits(x87_store32(dot));
-        let product = e.call(VEC3_SCALE, &args![direction, scaled, along]).u32();
-        e.call(VEC3_ADD, &args![a, out, product]);
+        let product = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            super::geometry::scale_vec3(
+                e,
+                Ptr::new(OneWord::one_word(direction)),
+                Ptr::new(OneWord::one_word(scaled)),
+                f32::from_bits(along)
+            )
+        )
+        .addr();
+        typed_call!(
+            FAMILY,
+            0x00b0_cf90,
+            super::geometry::add_vec3(
+                e,
+                a.cast(),
+                out.cast(),
+                Ptr::new(OneWord::one_word(product))
+            )
+        );
     });
     out
 }
@@ -241,9 +272,17 @@ pub fn compute_tex_coords(
         let (up_minus, up_plus) = (at(0x24), at(0x30));
         let right = this.addr();
         let up = this.addr() + 0x0C;
-        let scaled = e
-            .call(VEC3_SCALE, &args![right, at(0x3C), radius_bits])
-            .u32();
+        let scaled = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            super::geometry::scale_vec3(
+                e,
+                Ptr::new(right),
+                Ptr::new(OneWord::one_word(at(0x3C))),
+                f32::from_bits(radius_bits)
+            )
+        )
+        .addr();
         typed_call!(
             FAMILY,
             0x00b1_3040,
@@ -254,18 +293,64 @@ pub fn compute_tex_coords(
                 Ptr::new(scaled)
             )
         );
-        let scaled = e
-            .call(VEC3_SCALE, &args![right, at(0x48), radius_bits])
-            .u32();
-        e.call(VEC3_ADD, &args![centre_at, right_plus, scaled]);
-        let scaled = e.call(VEC3_SCALE, &args![up, at(0x54), radius_bits]).u32();
+        let scaled = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            super::geometry::scale_vec3(
+                e,
+                Ptr::new(right),
+                Ptr::new(OneWord::one_word(at(0x48))),
+                f32::from_bits(radius_bits)
+            )
+        )
+        .addr();
+        typed_call!(
+            FAMILY,
+            0x00b0_cf90,
+            super::geometry::add_vec3(
+                e,
+                Ptr::new(OneWord::one_word(centre_at)),
+                Ptr::new(OneWord::one_word(right_plus)),
+                Ptr::new(OneWord::one_word(scaled))
+            )
+        );
+        let scaled = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            super::geometry::scale_vec3(
+                e,
+                Ptr::new(up),
+                Ptr::new(OneWord::one_word(at(0x54))),
+                f32::from_bits(radius_bits)
+            )
+        )
+        .addr();
         typed_call!(
             FAMILY,
             0x00b1_3040,
             branch::difference_of(e, Ptr::new(centre_at), Ptr::new(up_minus), Ptr::new(scaled))
         );
-        let scaled = e.call(VEC3_SCALE, &args![up, at(0x60), radius_bits]).u32();
-        e.call(VEC3_ADD, &args![centre_at, up_plus, scaled]);
+        let scaled = typed_call!(
+            FAMILY,
+            0x00b0_cff0,
+            super::geometry::scale_vec3(
+                e,
+                Ptr::new(up),
+                Ptr::new(OneWord::one_word(at(0x60))),
+                f32::from_bits(radius_bits)
+            )
+        )
+        .addr();
+        typed_call!(
+            FAMILY,
+            0x00b0_cf90,
+            super::geometry::add_vec3(
+                e,
+                Ptr::new(OneWord::one_word(centre_at)),
+                Ptr::new(OneWord::one_word(up_plus)),
+                Ptr::new(OneWord::one_word(scaled))
+            )
+        );
         e.mem.set_u16(geometry.addr() + 0x22, 0);
         let mut vertex: u16 = 0;
         loop {

@@ -2,6 +2,7 @@
 //! accessors. Floats follow the executable's x87 operations and stores at the running thread's
 //! precision. The public catch-and-continue paths use the engine's C++ exception model.
 
+use engine_core::abi::OneWord;
 use std::cell::Cell;
 
 use super::branch::copy_float;
@@ -368,7 +369,15 @@ pub fn construct_instance(
         let list = e.get(this, CSpeedTreeRT::m_pInstanceList);
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), to);
-            e.call(0x00b0_ddc0, &args![list, slot]);
+            typed_call!(
+                FAMILY,
+                0x00b0_ddc0,
+                super::vector_storage::push_word(
+                    e,
+                    Ptr::new(OneWord::one_word(list)),
+                    Ptr::new(OneWord::one_word(slot))
+                )
+            );
         });
         typed_call!(
             crt::FAMILY,
@@ -423,10 +432,22 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
             e.set_global(CURRENT_FROND_ENGINE, frond_engine.addr());
             let engine = e.get(this, CSpeedTreeRT::m_pEngine);
-            e.call(0x00b2_c0c0, &args![engine, seed]);
+            typed_call!(
+                FAMILY,
+                0x00b2_c0c0,
+                super::treeengine::set_seed(e, Ptr::new(OneWord::one_word(engine)), seed)
+            );
             let engine = e.get(this, CSpeedTreeRT::m_pEngine);
             let leaf_float = pushed_float(e, this.addr() + 0x24);
-            e.call(0x00b2_af80, &args![engine, leaf_float]);
+            typed_call!(
+                FAMILY,
+                0x00b2_af80,
+                super::treeengine::compute_tree(
+                    e,
+                    Ptr::new(OneWord::one_word(engine)),
+                    f32::from_bits(leaf_float)
+                )
+            );
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             let frond_geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
             let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
@@ -446,7 +467,15 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                 .mem
                 .u32(entries + 0x10)
                 .wrapping_sub(e.mem.u32(entries + 0x0C)) as i32;
-            e.call(0x00b3_cf40, &args![engine + 0x94, bytes / 0x54]);
+            typed_call!(
+                FAMILY,
+                0x00b3_cf40,
+                super::leafinfo::init_tables(
+                    e,
+                    Ptr::new(engine + 0x94),
+                    OneWord::one_word(bytes / 0x54) as i32
+                )
+            );
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             // `CLightingEngine` +0x38 is `m_eLeafLightingMethod` (Xbox PDB).
             if e.mem.u32(lighting.addr() + 0x38) == 1 {
@@ -499,15 +528,17 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                     let flag_byte = e.global::<u8>(FROND_TEXTURE_FLAG);
                     let frond_geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                     let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
-                    e.call(
+                    typed_call!(
+                        FAMILY,
                         0x00b1_c6d0,
-                        &args![
-                            frond_engine,
-                            frond_geometry,
-                            index,
-                            entries.wrapping_add((index as u32) << 5),
-                            flag_byte
-                        ],
+                        super::frondengine::set_texture_coords(
+                            e,
+                            Ptr::new(OneWord::one_word(frond_engine)),
+                            Ptr::new(OneWord::one_word(frond_geometry)),
+                            crate::crt::low_byte(OneWord::one_word(index)),
+                            Ptr::new(entries.wrapping_add((index as u32) << 5)),
+                            crate::crt::low_byte(OneWord::one_word(flag_byte))
+                        )
                     );
                     index += 1;
                 }
@@ -874,7 +905,11 @@ pub fn make_instance(e: &mut Engine, this: Ptr<CSpeedTreeRT>) -> Ptr<CSpeedTreeR
 pub fn delete_transient_data(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
     let engine = e.get(this, CSpeedTreeRT::m_pEngine);
     if e.mem.u8(engine.addr() + ENGINE_TRANSIENT_DATA_INTACT) != 0 {
-        e.call(0x00b2_b940, &args![engine]);
+        typed_call!(
+            FAMILY,
+            0x00b2_b940,
+            super::treeengine::free_transient_data(e, Ptr::new(OneWord::one_word(engine)))
+        );
     } else {
         typed_call!(FAMILY, 0x00b0_9270, set_error(e, 0x010a_49f4));
     }
@@ -995,7 +1030,15 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                 );
                 access_alive.set(true);
                 let engine = e.get(this, CSpeedTreeRT::m_pEngine);
-                if e.call(0x00b2_b550, &args![engine, access]).bool() {
+                if typed_call!(
+                    FAMILY,
+                    0x00b2_b550,
+                    super::treeengine::parse_tree(
+                        e,
+                        Ptr::new(OneWord::one_word(engine)),
+                        Ptr::new(OneWord::one_word(access))
+                    )
+                ) {
                     let at_end = |e: &Engine| {
                         let vector = access.addr() + 4;
                         let length = e
@@ -1006,13 +1049,25 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                     };
                     if !at_end(e) {
                         let mut done = false;
-                        let mut tag = e.call(0x00b3_ed80, &args![access]).i32();
+                        let mut tag = typed_call!(
+                            FAMILY,
+                            0x00b3_ed80,
+                            super::file_access::parse_int(e, Ptr::new(OneWord::one_word(access)))
+                        );
                         while !done {
                             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
                             let engine = e.get(this, CSpeedTreeRT::m_pEngine);
                             match tag {
                                 8000 => {
-                                    e.call(0x00b2_a940, &args![lighting, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b2_a940,
+                                        super::lightingengine::parse(
+                                            e,
+                                            Ptr::new(OneWord::one_word(lighting)),
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                 }
                                 9000 => {
                                     typed_call!(
@@ -1051,16 +1106,47 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                     );
                                 }
                                 15000 => {
-                                    e.call(0x00b2_d090, &args![engine, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b2_d090,
+                                        super::treeengine::parse_texture_controls(
+                                            e,
+                                            Ptr::new(OneWord::one_word(engine)),
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                 }
                                 16000 => {
-                                    e.call(0x00b2_d2e0, &args![engine, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b2_d2e0,
+                                        super::treeengine::parse_flare_info(
+                                            e,
+                                            Ptr::new(OneWord::one_word(engine)),
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                 }
                                 16013 => {
-                                    e.call(0x00b2_daf0, &args![engine, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b2_daf0,
+                                        super::tree_setup::parse_tree_word(
+                                            e,
+                                            Ptr::new(OneWord::one_word(engine)),
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                 }
                                 16014 => {
-                                    let value = e.call(0x00b3_ed20, &args![access]).f32();
+                                    let value = typed_call!(
+                                        FAMILY,
+                                        0x00b3_ed20,
+                                        super::file_access::parse_float(
+                                            e,
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                     e.mem.set_u32(
                                         this.addr() + 0x28,
                                         x87_quiet_bits(value.to_bits()),
@@ -1088,7 +1174,14 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                     );
                                 }
                                 21000 => {
-                                    let value = e.call(0x00b3_ed20, &args![access]).f32();
+                                    let value = typed_call!(
+                                        FAMILY,
+                                        0x00b3_ed20,
+                                        super::file_access::parse_float(
+                                            e,
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                     let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
                                     e.mem.set_u32(
                                         wind.addr() + 0x3C,
@@ -1096,7 +1189,14 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                     );
                                 }
                                 21001 => {
-                                    let value = e.call(0x00b3_ed20, &args![access]).f32();
+                                    let value = typed_call!(
+                                        FAMILY,
+                                        0x00b3_ed20,
+                                        super::file_access::parse_float(
+                                            e,
+                                            Ptr::new(OneWord::one_word(access))
+                                        )
+                                    );
                                     let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
                                     e.mem.set_u32(
                                         wind.addr() + 0x40,
@@ -1113,7 +1213,14 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                             if at_end(e) {
                                 done = true;
                             } else {
-                                tag = e.call(0x00b3_ed80, &args![access]).i32();
+                                tag = typed_call!(
+                                    FAMILY,
+                                    0x00b3_ed80,
+                                    super::file_access::parse_int(
+                                        e,
+                                        Ptr::new(OneWord::one_word(access))
+                                    )
+                                );
                             }
                         }
                     }
@@ -1153,7 +1260,16 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                     }
                     let span = e.global::<u16>(WIND_MATRIX_SPAN);
                     let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
-                    e.call(0x00b3_7570, &args![wind, 0u32, span]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_7570,
+                        super::wind::set_local_matrices(
+                            e,
+                            Ptr::new(OneWord::one_word(wind)),
+                            0u32,
+                            u32::from(span)
+                        )
+                    );
                     loaded = 1;
                 }
                 access_alive.set(false);
@@ -1237,7 +1353,16 @@ pub fn destruct_file_access(e: &mut Engine, this: Ptr) {
 /// sets the same pair).
 pub fn get_tree_size(e: &mut Engine, this: Ptr<CSpeedTreeRT>, size: u32, variance: u32) {
     let engine = e.get(this, CSpeedTreeRT::m_pEngine);
-    e.call(0x00b2_bcf0, &args![engine, size, variance]);
+    typed_call!(
+        FAMILY,
+        0x00b2_bcf0,
+        super::treeengine::get_size(
+            e,
+            Ptr::new(OneWord::one_word(engine)),
+            Ptr::new(size),
+            Ptr::new(variance)
+        )
+    );
 }
 
 // Typed from 00b06280
@@ -1250,13 +1375,15 @@ pub fn set_tree_size(e: &mut Engine, this: Ptr<CSpeedTreeRT>, size: f32, varianc
         if e.mem.u8(engine.addr() + ENGINE_TRANSIENT_DATA_INTACT) != 0 {
             let zero: f64 = e.global(0x0101_2060);
             if x87_load32(size.to_bits()) > zero {
-                e.call(
+                typed_call!(
+                    FAMILY,
                     0x00b2_bd20,
-                    &args![
-                        engine,
-                        x87_quiet_bits(size.to_bits()),
-                        x87_quiet_bits(variance.to_bits())
-                    ],
+                    super::treeengine::set_size(
+                        e,
+                        Ptr::new(OneWord::one_word(engine)),
+                        f32::from_bits(x87_quiet_bits(size.to_bits())),
+                        f32::from_bits(x87_quiet_bits(variance.to_bits()))
+                    )
                 );
             } else {
                 typed_call!(FAMILY, 0x00b0_9270, set_error(e, 0x010a_4b68));
@@ -1730,7 +1857,16 @@ pub fn set_local_matrices(e: &mut Engine, this: Ptr<CSpeedTreeRT>, first: u32, c
             let limit = u32::from(e.global::<u16>(WIND_MATRIX_SPAN));
             if first.wrapping_add(count).wrapping_sub(1) < limit {
                 let wind = e.get(this, CSpeedTreeRT::m_pWindEngine);
-                e.call(0x00b3_7570, &args![wind, first, count]);
+                typed_call!(
+                    FAMILY,
+                    0x00b3_7570,
+                    super::wind::set_local_matrices(
+                        e,
+                        Ptr::new(OneWord::one_word(wind)),
+                        first,
+                        count
+                    )
+                );
             } else {
                 typed_call!(FAMILY, 0x00b0_9270, set_error(e, 0x010a_5034));
             }
@@ -1752,13 +1888,15 @@ pub fn set_discrete_leaf_lod(e: &mut Engine, value: u32) {
 /// map).
 pub fn set_lod_distances(e: &mut Engine, this: Ptr<CSpeedTreeRT>, first: f32, second: f32) {
     let engine = e.mem.u32(this.addr());
-    e.call(
+    typed_call!(
+        FAMILY,
         0x00b2_bdc0,
-        &args![
-            engine,
-            x87_quiet_bits(first.to_bits()),
-            x87_quiet_bits(second.to_bits())
-        ],
+        super::treeengine::set_lod_distances(
+            e,
+            Ptr::new(engine),
+            f32::from_bits(x87_quiet_bits(first.to_bits())),
+            f32::from_bits(x87_quiet_bits(second.to_bits()))
+        )
     );
 }
 
@@ -1949,7 +2087,17 @@ pub fn compute_leaf_static_lighting(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
                 scene::speedtree::leaf_lod_levels(e, this.cast())
             );
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
-            e.call(0x00b2_a210, &args![lighting, centre, large_percent, levels]);
+            typed_call!(
+                FAMILY,
+                0x00b2_a210,
+                super::lightingengine::compute_leaf_lighting(
+                    e,
+                    Ptr::new(OneWord::one_word(lighting)),
+                    centre,
+                    large_percent,
+                    OneWord::one_word(levels) as i32
+                )
+            );
         });
     });
 }

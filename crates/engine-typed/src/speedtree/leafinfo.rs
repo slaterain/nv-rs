@@ -1,11 +1,12 @@
 //! Leaf texture parsing, storage and construction of the leaf LOD tables.
 
-use super::branch::{checked_iterator, vector_at, vector_len, OPERATOR_NEW};
+use super::branch::{checked_iterator, vector_at, vector_len};
 use super::file_access::{self, FileAccess};
 use super::{idv_random, vector_storage, FAMILY};
 use crate::forms::{self, debug_string};
 use crate::image;
 use engine_core::abi::Arg;
+use engine_core::abi::OneWord;
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::x87::{x87_quiet, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
@@ -18,32 +19,12 @@ image! {
     }
 }
 
-/// The exception constructor `Parse` throws with (`thiscall`: the string
-/// and a `bool`; unnamed in the SpeedTree runtime).
-const PARSE_ERROR_FROM_STRING: u32 = 0x00b0_9480;
 /// `_CxxThrowException(object, throw_info)`.
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// `CIdvRandom::CIdvRandom` (`thiscall`, `00b3f100`).
 /// `CIdvRandom::GetUniform` (`thiscall`: `this`, from, to; `float` in ST0).
 /// The `CIdvRandom` destructor (`thiscall`, unnamed in the engine map).
 const RANDOM_DESTRUCTOR: u32 = 0x00aa_7830;
-/// `CTreeFileAccess::ParseBool` (`thiscall`; the byte in `AL`, 0 or 1;
-/// unnamed in the engine map).
-/// `CIdvFilename::NoPath` (Xbox PDB, `thiscall`: the filename, the result
-/// string; returns it).
-const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
-/// `SIdvLeafTexture` copy construction into raw memory (`thiscall`: the
-/// destination; the source; unnamed in the engine map).
-const TEXTURE_COPY: u32 = 0x00b2_e680;
-/// The vector's insert-n-copies (`thiscall`: iterator proxy, iterator
-/// position, count, the address of the value; unnamed in the engine map).
-const TEXTURE_VECTOR_INSERT: u32 = 0x00b3_dbd0;
-/// The vector iterator's `operator+=` (`thiscall`: the iterator, the count
-/// of elements; unnamed in the engine map).
-const TEXTURE_ITERATOR_ADVANCE: u32 = 0x00b3_e390;
-/// The vector's erase of a range (`thiscall`: the result iterator, first
-/// proxy and position, last proxy and position; unnamed in the engine map).
-const TEXTURE_VECTOR_ERASE: u32 = 0x00b2_e250;
 
 /// `10000.0f`: the end of the range the time offsets are drawn from.
 const TIME_OFFSET_RANGE: u32 = 0x0102_2958;
@@ -151,26 +132,18 @@ fn store_global_float(e: &mut Engine, global: u32, to: u32) {
 }
 
 // Typed from 00b3cf40
-/// `SIdvLeafInfo::InitTables` (identified from the Xbox PDB layout it
-/// fills; the engine map has no name): records the texture count and builds
-/// the leaf tables.
-///
-/// * the time offsets: one uniform draw in `[0, 10000)` per rocking group;
-/// * the texture coordinates: for each of `2 * count` quads, the 8 floats
-///   0, 1, 1, 1, 1, 0, 0, 0;
-/// * the leaf vertexes: one table per leaf LOD level of
-///   `2 * count * rocking groups * 16` floats, all zero.
-///
-/// Every allocation size is the element count times 4, or all ones when
-/// that overflows. A local `CIdvRandom` is made for the draws and destroyed
-/// at the end.
-///
-/// The exception frame is not translated.
+/// Initializes rocking offsets, texture coordinates and per-LOD vertex storage. An overflowing
+/// byte count is passed to the allocator as all ones. The exception frame is not translated.
 pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
     e.set(this, SIdvLeafInfo::m_nNumTextures, count);
     let rocking_groups = e.get(this, SIdvLeafInfo::m_nNumRockingGroups);
     let size = array_size(rocking_groups as u32, 4);
-    let time_offsets = e.call(OPERATOR_NEW, &args![size]).u32();
+    let time_offsets = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, size)
+    )
+    .addr();
     e.set(this, SIdvLeafInfo::m_pTimeOffsets, Ptr::new(time_offsets));
 
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0x30`, the cookie): 0x40 bytes,
@@ -199,7 +172,12 @@ pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
         }
 
         let size = array_size((count as u32) << 4, 4);
-        let tex_coords = e.call(OPERATOR_NEW, &args![size]).u32();
+        let tex_coords = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, size)
+        )
+        .addr();
         e.set(this, SIdvLeafInfo::m_pLeafTexCoords, Ptr::new(tex_coords));
         let mut cursor = tex_coords;
         let mut i: i32 = 0;
@@ -213,14 +191,24 @@ pub fn init_tables(e: &mut Engine, this: Ptr<SIdvLeafInfo>, count: i32) {
 
         let lod_levels = e.get(this, SIdvLeafInfo::m_nNumLeafLodLevels);
         let size = array_size(lod_levels as u32, 4);
-        let vertexes = e.call(OPERATOR_NEW, &args![size]).u32();
+        let vertexes = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, size)
+        )
+        .addr();
         e.set(this, SIdvLeafInfo::m_pLeafVertexes, Ptr::new(vertexes));
         let rocking_groups = e.get(this, SIdvLeafInfo::m_nNumRockingGroups);
         let floats = (count.wrapping_shl(1).wrapping_mul(rocking_groups)).wrapping_shl(4);
         let mut level: i32 = 0;
         while level < e.get(this, SIdvLeafInfo::m_nNumLeafLodLevels) {
             let size = array_size(floats as u32, 4);
-            let table = e.call(OPERATOR_NEW, &args![size]).u32();
+            let table = typed_call!(
+                crate::crt::FAMILY,
+                0x0040_1000,
+                crate::crt::crt_a::operator_new(e, size)
+            )
+            .addr();
             let tables = e.get(this, SIdvLeafInfo::m_pLeafVertexes).addr();
             e.mem
                 .set_u32(tables.wrapping_add((level as u32).wrapping_mul(4)), table);
@@ -304,9 +292,17 @@ fn resize_in_frame(e: &mut Engine, this: Ptr, new_size: u32, value: LeafTextureA
         let proxy = checked_iterator(e, vector, last);
         let missing = new_size.wrapping_sub(vector_len(e, vector, 0x54));
         let copy = frame + 0xe4;
-        e.call(
-            TEXTURE_VECTOR_INSERT,
-            &args![this, proxy, last, missing, copy],
+        typed_call!(
+            FAMILY,
+            0x00b3_dbd0,
+            super::texture_vectors::insert(
+                e,
+                this.cast(),
+                proxy,
+                last,
+                missing,
+                Ptr::new(OneWord::one_word(copy))
+            )
         );
     } else if new_size < vector_len(e, vector, 0x54) {
         let last = e.mem.u32(vector.wrapping_add(0x10));
@@ -316,13 +312,26 @@ fn resize_in_frame(e: &mut Engine, this: Ptr, new_size: u32, value: LeafTextureA
         let iterator = frame + 0x74;
         e.mem.set_u32(iterator, first_proxy);
         e.mem.set_u32(iterator + 4, first);
-        e.call(TEXTURE_ITERATOR_ADVANCE, &args![iterator, new_size]);
+        typed_call!(
+            FAMILY,
+            0x00b3_e390,
+            super::texture_vectors::advance(e, Ptr::new(OneWord::one_word(iterator)), new_size)
+        );
         let erase_proxy = e.mem.u32(iterator);
         let erase_position = e.mem.u32(iterator + 4);
         let result = frame + 0x88;
-        e.call(
-            TEXTURE_VECTOR_ERASE,
-            &args![this, result, erase_proxy, erase_position, last_proxy, last],
+        typed_call!(
+            FAMILY,
+            0x00b2_e250,
+            super::geometry_storage::erase_elements(
+                e,
+                this.cast(),
+                Ptr::new(OneWord::one_word(result)),
+                erase_proxy,
+                erase_position,
+                last_proxy,
+                last
+            )
         );
     }
     // b3db23..b3db36: the by-value texture's string (EBP+0x20) is tidied before the return.
@@ -342,7 +351,11 @@ fn throw_malformed(e: &mut Engine, message: u32, text: u32, exception: u32) -> !
         0x0044_a4c0,
         debug_string::construct_from_text(e, text, message)
     );
-    e.call(PARSE_ERROR_FROM_STRING, &args![exception, text, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b0_9480,
+        super::tree_file::construct_parse_error(e, Ptr::new(exception), Ptr::new(text), 0u32)
+    );
     e.call(CXX_THROW_EXCEPTION, &args![exception, PARSE_THROW_INFO]);
     unreachable!("__CxxThrowException does not return (00ec7894)")
 }
@@ -439,7 +452,16 @@ fn parse_texture(e: &mut Engine, file: Ptr<FileAccess>, texture: Ptr<SIdvLeafTex
                     debug_string::tidy(e, copy, true, 0)
                 );
                 let name = frame + parse_frame::NAME;
-                let reduced = e.call(FILENAME_NO_PATH, &args![filename, name]).u32();
+                let reduced = typed_call!(
+                    FAMILY,
+                    0x00b0_9f90,
+                    super::tree_file::filename_no_path(
+                        e,
+                        Ptr::new(filename),
+                        Ptr::new(OneWord::one_word(name))
+                    )
+                )
+                .addr();
                 let npos = e.mem.u32(STRING_NPOS);
                 typed_call!(
                     forms::FAMILY,
@@ -511,7 +533,15 @@ fn parse_textures(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>
         typed_call!(FAMILY, 0x00b3_d720, construct_texture(e, local));
         parse_texture(e, file, local, frame);
         let destination = vector_at(e, vector.addr(), i as u32, 0x54);
-        e.call(TEXTURE_COPY, &args![destination, local]);
+        typed_call!(
+            FAMILY,
+            0x00b2_e680,
+            super::geometry_storage::assign_element(
+                e,
+                Ptr::new(OneWord::one_word(destination)),
+                local.cast()
+            )
+        );
         typed_call!(
             forms::FAMILY,
             0x0044_a730,
@@ -523,21 +553,8 @@ fn parse_textures(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>
 }
 
 // Typed from 00b3d1b0
-/// `SIdvLeafInfo::Parse` (Xbox PDB, `thiscall` with the file as the one
-/// stack argument): reads the leaf block from the tree file into `this`.
-/// The first tag is processed before any end test; after each value the
-/// next tag is read and 0x3ed ends the block.
-///
-/// * 0xbb8 reads a float into the blossom distance; 0xbb9 an integer into the
-///   blossom level; 0xbba a float into the blossom weighting; 0xbbf a float
-///   into the spacing tolerance; 0xbc0 an integer into the collision type;
-///   0xbc1 a byte into the dimming flag; 0xbc2 a float into the dimming
-///   scalar;
-/// * 0xbbb and 0xbbe read a byte, 0xbbc and 0xbbd a float, and drop them;
-/// * 0x3f1 is the texture block ([`parse_textures`]);
-/// * any other tag throws `"malformed general leaf information"`.
-///
-/// The exception frame is not translated.
+/// Reads the general leaf information and texture sections from a `CTreeFileAccess`. The first
+/// token is processed before the end marker is checked. The exception frame is not translated.
 pub fn parse(e: &mut Engine, this: Ptr<SIdvLeafInfo>, file: Ptr<FileAccess>) {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0x374`, the cookie): 0x384 bytes,
     // with 0x58 bytes of outgoing arguments below it for the texture resize.

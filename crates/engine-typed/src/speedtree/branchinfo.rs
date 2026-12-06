@@ -1,16 +1,14 @@
 //! Branch-level parameters: default values, owned spline curves, setters and tagged file parsing.
 
 use super::{spline, tree_file, FAMILY};
+use engine_core::abi::OneWord;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed_call;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
 
-use super::branch::{OPERATOR_DELETE, OPERATOR_NEW};
+use super::branch::OPERATOR_DELETE;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
-const SPLINE_CONSTRUCTOR: u32 = 0x00b3_7590;
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
 const DEFAULT_THIRTY_PERCENT: u32 = 0x0101_7870;
 const DEFAULT_RADIAL_INFLUENCE: u32 = 0x0101_8f5c;
 const DEFAULT_RADIAL_INFLUENCE_VARIANCE: u32 = 0x0101_7b78;
@@ -122,11 +120,21 @@ pub fn construct(e: &mut Engine, this: Ptr<SIdvBranchInfo>) -> Ptr<SIdvBranchInf
         SIdvBranchInfo::m_pRadiusScale,
         SIdvBranchInfo::m_pLength,
     ] {
-        let memory = e.call(OPERATOR_NEW, &args![0x84u32]).ptr::<()>();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, 0x84u32)
+        )
+        .cast::<()>();
         let spline = if memory.is_null() {
             Ptr::NULL
         } else {
-            e.call(SPLINE_CONSTRUCTOR, &args![memory]).ptr::<()>()
+            typed_call!(
+                FAMILY,
+                0x00b3_7590,
+                super::bezier_defaults::construct_spline(e, Ptr::new(OneWord::one_word(memory)))
+            )
+            .cast::<()>()
         };
         e.set(this, field, spline);
     }
@@ -297,33 +305,34 @@ fn parse_flag(e: &mut Engine, file: Ptr) -> bool {
     e.mem.u8(element) != 0
 }
 
-/// `SIdvBranchInfo::Parse` (Xbox PDB, `cdecl`): reads one branch level from
-/// the tree file into a new `SIdvBranchInfo`. The data must start with the
-/// tag 0x3f8 (else `"malformed branch data"` is thrown) and run to the tag
-/// 0x3f9. Tags 0x1770..=0x1777 and 0x1781 read a curve
-/// (`ParseBranchParameter`) for the disturbance, gravity, flexibility,
-/// flexibility scale, length, radius, radius scale, start angle and angle
-/// profile; 0x1778 and 0x1779 read the two segment counts; 0x177a..=0x177e
-/// the five floats (first branch, last branch, frequency, S tile, T tile);
-/// 0x177f and 0x1780 the two tile flags (one byte each from the file's byte
-/// vector). Any other tag, an end tag as the first one included, throws
-/// `"malformed general branch information"`. Returns the new object.
-/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
+/// `SIdvBranchInfo::Parse` (Xbox PDB, cdecl). Reads one branch level from the tree file. An end
+/// marker as the first field is malformed. The exception frame is not translated.
 // Typed from 00b3f8e0
 pub fn parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> {
-    let memory = e
-        .call(OPERATOR_NEW, &args![0x74u32])
-        .ptr::<SIdvBranchInfo>();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x74u32)
+    )
+    .cast::<SIdvBranchInfo>();
     let info = if memory.is_null() {
         Ptr::NULL
     } else {
         typed_call!(FAMILY, 0x00b3_f310, construct(e, memory))
     };
-    let tag = e.call(PARSE_INT, &args![file]).u32();
+    let tag = (typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    ) as u32);
     if tag != 0x3f8 {
         throw_malformed(e, MESSAGE_MALFORMED_BRANCH);
     }
-    let mut tag = e.call(PARSE_INT, &args![file]).u32();
+    let mut tag = (typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    ) as u32);
     loop {
         // The compiler's switch: `tag - 0x1770` indexes a table of 18
         // entries (`00b3fc34`).
@@ -348,15 +357,27 @@ pub fn parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> {
                 }
             }
             8 => {
-                let value = e.call(PARSE_INT, &args![file]).i32();
+                let value = typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                );
                 e.set(info, SIdvBranchInfo::m_nCrossSectionSegments, value);
             }
             9 => {
-                let value = e.call(PARSE_INT, &args![file]).i32();
+                let value = typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                );
                 e.set(info, SIdvBranchInfo::m_nSegments, value);
             }
             index @ 10..=14 => {
-                let value = e.call(PARSE_FLOAT, &args![file]).f32();
+                let value = typed_call!(
+                    FAMILY,
+                    0x00b3_ed20,
+                    super::file_access::parse_float(e, file.cast())
+                );
                 let field = match index {
                     10 => SIdvBranchInfo::m_fFirstBranch,
                     11 => SIdvBranchInfo::m_fLastBranch,
@@ -376,7 +397,11 @@ pub fn parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> {
             }
             _ => throw_malformed(e, MESSAGE_MALFORMED_GENERAL),
         }
-        tag = e.call(PARSE_INT, &args![file]).u32();
+        tag = (typed_call!(
+            FAMILY,
+            0x00b3_ed80,
+            super::file_access::parse_int(e, file.cast())
+        ) as u32);
         if tag == 0x3f9 {
             return info;
         }

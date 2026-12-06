@@ -165,7 +165,14 @@ fn tree(e: &mut Engine) -> Ptr<Tree> {
 
 /// The CRT functions SpeedTree's natives reach through `typed_call!`. A test that doubles `atan2`
 /// (`00ec9760`), a CRT member, names no CRT family, and these go by address in it.
-const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_adb8];
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_adb8,
+];
 
 /// The families every tree test names after SpeedTree's (and the CRT's), and the calls it ignores.
 fn tree_families(d: Diff) -> Diff {
@@ -300,7 +307,7 @@ fn construct_instance() {
             throw_world(e, true);
             let list = e.get(source, Tree::m_pInstanceList).addr();
             e.mem.set_u32(list + 0x14, e.mem.u32(list + 0x10));
-            throwing(e, 0x00b0_e600);
+            throwing(e, ALLOCATE);
         }
         if mode == 3 {
             stub(e, ALLOCATE, 0);
@@ -429,6 +436,10 @@ fn lighting_state(e: &mut Engine, tree: Ptr<Tree>) {
     e.mem.set_u32(lighting + 0x70, TENTH);
     e.map(0x0101_e000, 0x1000);
     e.mem.set_f64(0x0101_e568, 255.0);
+    e.register_double(0x00ec_9f30, |_, a| {
+        let bits = u64::from(a[0]) | (u64::from(a[1]) << 32);
+        float_ret(f64::from_bits(bits).cos())
+    });
     e.mem.set_u8(0x011f_8d50, 1);
     words(
         e,
@@ -445,12 +456,6 @@ fn lighting_state(e: &mut Engine, tree: Ptr<Tree>) {
     vector(e, levels + 0x18, entries + 4, 0);
     e.mem.set_u32(engine + 0xd8, 2);
     e.mem.set_u32(engine + 0xec, levels);
-    // Record the centre handed to the unconverted billboard-leaf adjustment.
-    e.register_double(0x00b4_0210, |e, a| {
-        let centre = e.mem.bytes(a[1], 12);
-        e.mem.write(a[0] + 0x28, &centre);
-        Ret::default()
-    });
 }
 
 fn shadow_state(e: &mut Engine, tree: Ptr<Tree>) {
@@ -533,7 +538,7 @@ fn compute() {
                 ),
             ] {
                 let geometry = e.get(tree, field).addr();
-                if field == Tree::m_pFrondGeometry {
+                if levels == 2 {
                     let wind = e.get(tree, Tree::m_pWindEngine).addr();
                     e.call(0x00b2_e810, &args![geometry, wind, 1]);
                 }
@@ -555,7 +560,7 @@ fn compute() {
             }
             let levels = 7;
             e.mem.set_u16(engine + 0xd4, 2);
-            e.mem.set_u32(engine + 0xd8, 0x1234_0000 | levels);
+            e.mem.set_u32(engine + 0xd8, levels);
             let textures = e.mem.alloc(0x80);
             e.mem.set_u32(engine + 0xe4, textures);
             let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
@@ -572,7 +577,9 @@ fn compute() {
             }
             e.mem.set_u32(engine + 0xe0, vertex_table);
             e.mem.set_u32(engine + 0xec, lists);
-            e.mem.set_u16(frond_geometry + 0x20, 0x0203);
+            if c.word(1) == 0 {
+                e.mem.set_u16(frond_geometry + 0x20, 0x0203);
+            }
             let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
             words(
                 e,
@@ -597,7 +604,7 @@ fn compute() {
                 }
                 _ => 0,
             };
-            if mode >= 2 {
+            if (2..=3).contains(&mode) || mode == 6 {
                 let embedded = e.mem.alloc(0x54);
                 let leaves = e.mem.alloc(0x40);
                 let fronds = block(
@@ -611,6 +618,12 @@ fn compute() {
                 words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
                 let xyz = block(e, 0x18, &[ONE, HALF, THIRD, TENTH, ONE, HALF]);
                 vector(e, frond_geometry + 0x88, xyz, 0x18);
+                let texture_indices = block(e, 4, &[0x0100]);
+                vector(e, frond_geometry + 0x130, texture_indices, 2);
+                for offset in [0x100, 0x118] {
+                    let uv = block(e, 16, &[ONE, HALF, THIRD, TENTH]);
+                    vector(e, frond_geometry + offset, uv, 16);
+                }
                 e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
                 e.set(tree, Tree::m_bHorizontalBillboard, 1);
                 e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
@@ -630,6 +643,7 @@ fn compute() {
             vec![matrix, 0x731a, c.word(1)]
         },
     )
+    .max_calls(80_000)
     .stack_bytes(0x40)
     // Leaf extents use the Forms float-vector constructor and accessors.
     .ignore_calls(&[0x0068_15c0, 0x0065_de30, 0x0044_abf0])
@@ -771,14 +785,9 @@ fn file_access(e: &mut Engine) {
         words(e, a[0] + 0x0c, &[0; 3]);
         ret(a[0])
     });
-    e.register_double(0x00b0_ecf0, |e, a| {
-        let count = a[3];
-        if count > 0x200 {
-            panic!("byte fixture length exceeds 0x200");
-        }
-        let data = e.mem.alloc(count.max(1));
-        vector(e, a[0], data, count);
-        Ret::default()
+    e.register_double(0x0065_fa30, |e, a| {
+        assert!(a[0] <= 0x200, "byte fixture length exceeds 0x200");
+        ret(e.mem.alloc(a[0].max(1)))
     });
     e.register_double(0x0065_7f60, |e, a| {
         let first = e.mem.u32(a[0] + 0x0c);
@@ -826,7 +835,12 @@ fn throw_world(e: &mut Engine, typed: bool) {
 fn throwing(e: &mut Engine, address: u32) {
     let vtable = block(e, 8, &[0, 0x0f20_0010]);
     let object = block(e, 0xc, &[vtable]);
-    e.register_double(address, move |e, _| {
+    let mut fired = false;
+    e.register_double(address, move |e, a| {
+        if address == ALLOCATE && std::mem::replace(&mut fired, true) {
+            // The catch block can allocate its error message after the injected failure.
+            return ret(e.mem.alloc(a[1].max(1)));
+        }
         e.call(CXX_THROW, &args![object, THROW_INFO])
     });
 }
@@ -835,7 +849,10 @@ fn tree_header() -> Vec<u8> {
     let mut bytes = Vec::new();
     append_words(&mut bytes, &[1000, 3]);
     bytes.extend_from_slice(b"spt");
-    append_words(&mut bytes, &[1002, 2001, HALF, 1003, 1001]);
+    append_words(
+        &mut bytes,
+        &[1002, 2001, HALF, 1003, 1004, 0xbb9, 2, 1005, 1001],
+    );
     bytes
 }
 
@@ -949,7 +966,8 @@ fn load_tree_from_memory() {
                 append_words(
                     &mut bytes,
                     &[
-                        0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000, 19099, 19001, 20000, 20005,
+                        0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000,
+                        19099, 19001, 20000, 20005,
                     ],
                 );
                 append_words(&mut bytes, &[THIRD; 8]);

@@ -36,9 +36,6 @@ const VECTOR_TOO_LONG_THROW_INFO: u32 = 0x0114_0cb0;
 const CHAR_VECTOR_TOO_LONG: u32 = 0x0065_f640;
 const CHAR_ALLOCATE: u32 = 0x0065_fa30;
 /// Int-vector copy and fill helpers outside this batch.
-const INT_COPY: u32 = 0x00b1_77e0;
-const INT_COPY_BACKWARD: u32 = 0x00b1_6a60;
-const INT_FILL_TAIL: u32 = 0x00b1_67e0;
 /// Maximum element counts (`max_size`) for byte, 4-byte integer and 0x1C-byte struct vectors.
 const BYTE_MAX_COUNT: u32 = 0xffff_ffff;
 const INT_MAX_COUNT: u32 = 0x3fff_ffff;
@@ -86,7 +83,7 @@ fn check_same_container(
 }
 
 /// Validates and advances a checked iterator's element pointer by `bytes`.
-fn advance_checked_iterator(e: &mut Engine, iterator: Ptr<CheckedIterator>, bytes: u32) {
+pub(super) fn advance_checked_iterator(e: &mut Engine, iterator: Ptr<CheckedIterator>, bytes: u32) {
     if e.get(iterator, CheckedIterator::proxy) == 0 {
         e.call(INVALID_PARAMETER, &args![]);
     }
@@ -337,9 +334,11 @@ pub fn int_vector_insert_n(
         }
         let buffer = typed_call!(FAMILY, 0x00b1_0830, int_allocate(e, capacity, 0));
         let first = e.get(this, StlVector::first);
-        let mut end = e
-            .call(INT_COPY, &args![first, position, buffer, allocator])
-            .u32();
+        let mut end = typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(e, first, position, buffer, allocator)
+        );
         typed_call!(
             FAMILY,
             0x00b3_6b10,
@@ -347,7 +346,11 @@ pub fn int_vector_insert_n(
         );
         end = end.wrapping_add(count.wrapping_mul(4));
         let last = e.get(this, StlVector::last);
-        e.call(INT_COPY, &args![position, last, end, allocator]);
+        typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(e, position, last, end, allocator)
+        );
         let new_size = ((e
             .get(this, StlVector::last)
             .wrapping_sub(e.get(this, StlVector::first)) as i32
@@ -375,17 +378,31 @@ pub fn int_vector_insert_n(
     if tail < count {
         let fill = e.mem.u32(value.addr());
         let span = count.wrapping_mul(4);
-        e.call(
-            INT_COPY,
-            &args![position, last, position.wrapping_add(span), allocator],
+        typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(
+                e,
+                position,
+                last,
+                position.wrapping_add(span),
+                allocator
+            )
         );
         e.with_stack(4, |e, local| {
             e.mem.set_u32(local.addr(), fill);
             let last = e.get(this, StlVector::last);
             let tail = (last.wrapping_sub(position) as i32 >> 2) as u32;
-            e.call(
-                INT_FILL_TAIL,
-                &args![this, last, count.wrapping_sub(tail), local],
+            typed_call!(
+                FAMILY,
+                0x00b1_67e0,
+                super::flare_vectors::fill_words(
+                    e,
+                    this.cast(),
+                    last,
+                    count.wrapping_sub(tail),
+                    local
+                )
             );
         });
         let grown = e.get(this, StlVector::last).wrapping_add(span);
@@ -400,14 +417,23 @@ pub fn int_vector_insert_n(
         let fill = e.mem.u32(value.addr());
         let span = count.wrapping_mul(4);
         let moved_from = last.wrapping_sub(span);
-        let moved = e
-            .call(
-                INT_COPY,
-                &args![moved_from, last, e.get(this, StlVector::last), allocator],
+        let moved = typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(
+                e,
+                moved_from,
+                last,
+                e.get(this, StlVector::last),
+                allocator
             )
-            .u32();
+        );
         e.set(this, StlVector::last, moved);
-        e.call(INT_COPY_BACKWARD, &args![position, moved_from, last]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6a60,
+            super::branch_sort::copy_words_backward(e, position, moved_from, last)
+        );
         let end = position.wrapping_add(span);
         let mut at = position;
         while at != end {

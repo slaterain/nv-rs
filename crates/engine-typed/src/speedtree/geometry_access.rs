@@ -2,6 +2,7 @@
 
 use super::branch::{self, vector_at, vector_len, OPERATOR_DELETE};
 use super::FAMILY;
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -9,8 +10,6 @@ const STRIPS: u32 = 0x58;
 const COORDS: u32 = 0x88;
 const TEX_COORDS: u32 = 0x100;
 const TEXTURE_FLAG: u32 = 0x011f_8b79;
-const STRIP_COUNT: u32 = 0x00b0_a9a0;
-const CLEAR_STRIPS: u32 = 0x00b3_2120;
 
 fn release_strip(e: &mut Engine, strips: u32, level: u32, index: u32) {
     let level_strips = vector_at(e, strips, level, 0x18);
@@ -29,7 +28,17 @@ pub fn release_lod_strips(e: &mut Engine, this: Ptr, level: u16) {
     let strips = this.addr().wrapping_add(STRIPS);
     let level = u32::from(level);
     let mut index = 0;
-    while index < u32::from(e.call(STRIP_COUNT, &args![this, level]).u16()) {
+    while index
+        < u32::from(typed_call!(
+            FAMILY,
+            0x00b0_a9a0,
+            super::geometry::strip_count(
+                e,
+                this.cast(),
+                crate::crt::low_half(OneWord::one_word(level))
+            )
+        ))
+    {
         release_strip(e, strips, level, index);
         index += 1;
     }
@@ -59,7 +68,11 @@ pub fn release_all_strips(e: &mut Engine, this: Ptr) {
         );
         level = level.wrapping_add(1);
     }
-    e.call(CLEAR_STRIPS, &args![strips]);
+    typed_call!(
+        FAMILY,
+        0x00b3_2120,
+        super::strip_vectors::clear_strips(e, Ptr::new(strips))
+    );
 }
 
 // Typed from 00b30f80

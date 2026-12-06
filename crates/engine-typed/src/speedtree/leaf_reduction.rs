@@ -6,6 +6,7 @@
 use super::branch::{checked_iterator, vector_at, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::{branch, checked_vectors, idv_random, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{forms, scene};
+use engine_core::abi::OneWord;
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -20,24 +21,6 @@ fn copy_float(e: &mut Engine, to: u32, from: u32) {
 
 /// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-/// Tidy and advance operations of the bit vector's 32-bit words.
-const VECTOR_TIDY: u32 = 0x00b1_7f50;
-const WORDS_ITERATOR_ADVANCE: u32 = 0x00b2_e330;
-/// Builds a checked iterator at an element of the supplied vector.
-const ITERATOR_CONSTRUCT: u32 = 0x00b4_2980;
-/// The leaf-vector iterator helpers (`run_00b2ab50`): the element address (`00b2ab50`), the
-/// increment (`00b2abc0`) and the equality test (`00b2ac30`, `RET 4`, a flag in `AL`).
-const ITERATOR_ELEMENT: u32 = 0x00b2_ab50;
-const ITERATOR_INCREMENT: u32 = 0x00b2_abc0;
-const ITERATORS_EQUAL: u32 = 0x00b2_ac30;
-/// Default construction, copy construction and assignment of a leaf pointer vector.
-const LEAF_VECTOR_CONSTRUCT: u32 = 0x00b1_7db0;
-/// `CBillboardLeaf`: the copy of a leaf (`00b403a0`, `thiscall`, `this` only; returns the new
-/// leaf), `GetColor` (`00b40430`, `RET 4`: a result slot, three floats) and `SetColor`
-/// (`00b404c0`, `RET 8`: three floats and a flag).
-const LEAF_CLONE: u32 = 0x00b4_03a0;
-const LEAF_GET_COLOR: u32 = 0x00b4_0430;
-const LEAF_SET_COLOR: u32 = 0x00b4_04c0;
 /// `CIdvRandom::CIdvRandom` (`00b3f100`), `GetUniform` (`00b3f130`: low, high; the result in `ST0`),
 /// the function-local static generator of `00b40c80` (`011f8f04`) and its guard word
 /// (`011f8f08`), and `_atexit` (`00ec658f`) with the destructor the static registers
@@ -150,7 +133,11 @@ pub fn compute_leaf_reduction(
         }
         e.with_stack(0x18, |e, local| {
             let local = local.addr();
-            e.call(LEAF_VECTOR_CONSTRUCT, &args![local]);
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, Ptr::new(local))
+            );
             // 00b40b78: `SUB ESP,0x18; MOV ECX,ESP`: the copy is built in the outgoing argument
             // area, which stays in place as `00b41110`'s own `[EBP+8]` (its `RET 0x18` frees it).
             e.with_stack(0x18, |e, outgoing| {
@@ -178,7 +165,11 @@ pub fn compute_leaf_reduction(
                     0x00b3_6330,
                     run_00b32410::word_vector_assign(e, Ptr::new(local), Ptr::new(produced))
                 );
-                e.call(VECTOR_TIDY, &args![result]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_7f50,
+                    super::branch_sort::tidy_words(e, Ptr::new(result))
+                );
                 let proxy = e.mem.u32(result);
                 e.call(OPERATOR_DELETE, &args![proxy]);
             });
@@ -187,11 +178,19 @@ pub fn compute_leaf_reduction(
                 0x00b3_55d0,
                 run_00b32410::word_vector_copy_construct(e, returned.cast(), Ptr::new(local))
             );
-            e.call(VECTOR_TIDY, &args![local]);
+            typed_call!(
+                FAMILY,
+                0x00b1_7f50,
+                super::branch_sort::tidy_words(e, Ptr::new(local))
+            );
             let proxy = e.mem.u32(local);
             e.call(OPERATOR_DELETE, &args![proxy]);
         });
-        e.call(VECTOR_TIDY, &args![arg]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7f50,
+            super::branch_sort::tidy_words(e, Ptr::new(arg))
+        );
         let proxy = e.mem.u32(arg);
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -199,20 +198,8 @@ pub fn compute_leaf_reduction(
 }
 
 // Typed from 00b40c80
-/// Merges the engine's leaf pairs (`thiscall`, `RET 4`: the
-/// pointer to the returned `std::vector<CBillboardLeaf *>`): the first time, constructs the
-/// function-local `CIdvRandom` (`00b3f100` on `011f8f04`, guard bit 0 of `[011f8f08]`) and
-/// registers its destructor (`_atexit`). With an empty local result vector (`00b17db0`), for
-/// each pair of `m_vPairs` (the 8-byte `SLodEntry`s, iterated with the checked iterator helpers
-/// `00b42980`, `00b2ac30`, `00b2ab50`, `00b41d40`) where a uniform random number (`00b3f130`,
-/// 0 to 1) exceeds the reduction percentage (`+0x1C`): the leaf is copied (`00b403a0`), its
-/// position set to half the sum of the pair's two positions (`0.5 * (a + b)`, per axis) with `z`
-/// lifted by `(origin.y - 0.5) * (size factor * size.y * 0.5)` of the leaf's texture (the
-/// texture byte `/ 2` indexes the leaf info's texture vector; range-checked) — with the double
-/// at `[01011588]` as the 0.5 — and its colour set to half the sum of the pair's colours
-/// (`00b40430`, `00b404c0`); it is appended to the result (`00b15390`). The result is copied
-/// into the returned vector (`00b355d0`) and the local vector tidied and deleted. Returns the
-/// returned vector.
+/// Builds the reduced leaf vector through the caller’s result slot. The texture index selects a
+/// 0x54-byte leaf texture record.
 pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
     let t = this.addr();
     if e.mem.u32(RANDOM_GUARD) & 1 == 0 {
@@ -229,13 +216,43 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
         let it_a = local + 0x18;
         let it_b = it_a + 8;
         let new_leaf_slot = it_b + 8;
-        e.call(LEAF_VECTOR_CONSTRUCT, &args![local]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7db0,
+            super::branch_sort::construct_word_vector(e, Ptr::new(local))
+        );
         let first = e.mem.u32(t + 0x0C);
-        e.call(ITERATOR_CONSTRUCT, &args![it_a, first, this]);
+        typed_call!(
+            FAMILY,
+            0x00b4_2980,
+            super::frondengine::construct_guide_iterator(
+                e,
+                Ptr::new(OneWord::one_word(it_a)),
+                first,
+                this.cast()
+            )
+        );
         loop {
             let last = e.mem.u32(t + 0x10);
-            e.call(ITERATOR_CONSTRUCT, &args![it_b, last, this]);
-            if e.call(ITERATORS_EQUAL, &args![it_a, it_b]).bool() {
+            typed_call!(
+                FAMILY,
+                0x00b4_2980,
+                super::frondengine::construct_guide_iterator(
+                    e,
+                    Ptr::new(OneWord::one_word(it_b)),
+                    last,
+                    this.cast()
+                )
+            );
+            if typed_call!(
+                FAMILY,
+                0x00b2_ac30,
+                super::tree_setup::iterators_equal(
+                    e,
+                    Ptr::new(OneWord::one_word(it_a)),
+                    Ptr::new(OneWord::one_word(it_b))
+                )
+            ) {
                 break;
             }
             let random = f64::from(typed_call!(
@@ -257,7 +274,11 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
             0x00b3_55d0,
             run_00b32410::word_vector_copy_construct(e, returned.cast(), Ptr::new(local))
         );
-        e.call(VECTOR_TIDY, &args![local]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7f50,
+            super::branch_sort::tidy_words(e, Ptr::new(local))
+        );
         let proxy = e.mem.u32(local);
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -268,13 +289,30 @@ pub fn merge_leaf_pairs(e: &mut Engine, this: Ptr, returned: Ptr) -> Ptr {
 /// the slot `leaf_slot` and appends it to the vector at `result`.
 fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
     let t = this.addr();
-    let entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
+    let entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
     let leaf = e.mem.u32(entry);
-    let new_leaf = e.call(LEAF_CLONE, &args![leaf]).u32();
+    let new_leaf = typed_call!(
+        FAMILY,
+        0x00b4_03a0,
+        super::billboardleaf::clone_leaf(e, Ptr::new(leaf))
+    )
+    .addr();
     e.mem.set_u32(leaf_slot, new_leaf);
-    let entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
+    let entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
     let match_position = e.mem.u32(entry + 4).wrapping_add(4);
-    let entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
+    let entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
     let leaf_position = e.mem.u32(entry).wrapping_add(4);
     // `half * (a + b)` per axis, each sum and product stored as a float.
     let mut middle = [0u32; 3];
@@ -289,7 +327,11 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
         *slot = x87_store32(x87_mul(half, x87_m32(sum)));
     }
     let middle = middle.map(x87_quiet_bits);
-    let entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
+    let entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
     let texture = u32::from(e.mem.u8(e.mem.u32(entry) + 0x40));
     let index = texture / 2;
     let info = e.mem.u32(t + 0x20);
@@ -308,15 +350,37 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
     e.mem.set_u32(new_leaf + 4, middle[0]);
     e.mem.set_u32(new_leaf + 8, middle[1]);
     e.mem.set_u32(new_leaf + 12, lifted);
-    let first_entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
-    let second_entry = e.call(ITERATOR_ELEMENT, &args![it]).u32();
+    let first_entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
+    let second_entry = typed_call!(
+        FAMILY,
+        0x00b2_ab50,
+        super::tree_setup::iterator_deref(e, Ptr::new(it))
+    );
     let colors = e.with_stack(0x18, |e, slots| {
         let first_slot = slots.addr();
         let second_slot = first_slot + 0xC;
         let match_leaf = e.mem.u32(first_entry + 4);
-        let first_color = e.call(LEAF_GET_COLOR, &args![match_leaf, first_slot]).u32();
+        let first_color = typed_call!(
+            FAMILY,
+            0x00b4_0430,
+            super::billboardleaf::get_color(e, Ptr::new(match_leaf), Ptr::new(first_slot))
+        )
+        .addr();
         let leaf = e.mem.u32(second_entry);
-        let second_color = e.call(LEAF_GET_COLOR, &args![leaf, second_slot]).u32();
+        let second_color = typed_call!(
+            FAMILY,
+            0x00b4_0430,
+            super::billboardleaf::get_color(
+                e,
+                Ptr::new(leaf),
+                Ptr::new(OneWord::one_word(second_slot))
+            )
+        )
+        .addr();
         let mut sums = [0u32; 3];
         for (axis, slot) in (0u32..).zip(&mut sums) {
             let offset = 4 * axis;
@@ -337,7 +401,16 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
         for (axis, word) in (0u32..).zip(halves.iter()) {
             e.mem.set_u32(color.addr() + 4 * axis, *word);
         }
-        e.call(LEAF_SET_COLOR, &args![new_leaf, color, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x00b4_04c0,
+            super::billboardleaf::set_color(
+                e,
+                Ptr::new(OneWord::one_word(new_leaf)),
+                Ptr::new(OneWord::one_word(color)),
+                0u8
+            )
+        );
     });
     typed_call!(
         FAMILY,
@@ -347,22 +420,8 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
 }
 
 // Typed from 00b41110
-/// Finds the nearest unpaired later leaf for each leaf. The function takes six words by value
-/// (`thiscall`, `RET 0x18`) and destroys the `CBillboardLeaf *` vector they represent. It makes
-/// a `std::vector<bool>` with one bit per leaf (`00b418b0`) and clears it with `std::fill`
-/// (`00b42ed0`). For each leaf `a` (its own bit is not tested), it examines each later
-/// leaf `b` (its index counted with `00b420a0` and advanced with `00b2e330`): when `b`'s bit is
-/// set the search stops; otherwise the distance (`00b04d40`) between the two leaves' positions
-/// (`+4`) is kept if it is below the spacing tolerance (`+0x18`) and below the best so far (a
-/// float starting at `[01016970]`). When a match was found its bit is set (`00b41ae0` on a bit
-/// reference made with `00b42a60` and `00b42be0`) and the pair is appended to `m_vPairs`
-/// (`00b417b0`). The bit vector is destroyed (`00b419c0`) and the argument vector tidied
-/// (`00b17f50`) and its proxy deleted.
-///
-/// `leaves` contains the words of the by-value vector argument (the exe's
-/// `[EBP+8]`): the caller built the copy there (`00b40b78`..`00b40b84`), so its proxy names
-/// that area, and the checked iterators made on it (`00b42980` with `LEA ECX,[EBP+8]`) find
-/// their container through that proxy (`00b2ab50`, `00b2e330`).
+/// Finds the nearest unused leaf for each candidate. The input vector header occupies six
+/// argument words, and its incoming storage is consumed.
 pub fn find_leaf_pairs(e: &mut Engine, this: Ptr, leaves: LeafVectorWords) {
     // When the caller built the vector in its argument area, its proxy names that area.
     let proxy = leaves.0[0];
@@ -452,21 +511,60 @@ fn pair_leaves_in_place(e: &mut Engine, this: Ptr, vector: Ptr) {
                 )
             );
             let first = e.mem.u32(v + 0x0C);
-            e.call(ITERATOR_CONSTRUCT, &args![it_a, first, v]);
+            typed_call!(
+                FAMILY,
+                0x00b4_2980,
+                super::frondengine::construct_guide_iterator(
+                    e,
+                    Ptr::new(OneWord::one_word(it_a)),
+                    first,
+                    Ptr::new(v)
+                )
+            );
             loop {
                 let last = e.mem.u32(v + 0x10);
-                e.call(ITERATOR_CONSTRUCT, &args![it_end, last, v]);
-                if e.call(ITERATORS_EQUAL, &args![it_a, it_end]).bool() {
+                typed_call!(
+                    FAMILY,
+                    0x00b4_2980,
+                    super::frondengine::construct_guide_iterator(
+                        e,
+                        Ptr::new(OneWord::one_word(it_end)),
+                        last,
+                        Ptr::new(v)
+                    )
+                );
+                if typed_call!(
+                    FAMILY,
+                    0x00b2_ac30,
+                    super::tree_setup::iterators_equal(
+                        e,
+                        Ptr::new(OneWord::one_word(it_a)),
+                        Ptr::new(OneWord::one_word(it_end))
+                    )
+                ) {
                     break;
                 }
-                let entry = e.call(ITERATOR_ELEMENT, &args![it_a]).u32();
+                let entry = typed_call!(
+                    FAMILY,
+                    0x00b2_ab50,
+                    super::tree_setup::iterator_deref(e, Ptr::new(OneWord::one_word(it_a)))
+                );
                 let leaf_a = e.mem.u32(entry);
                 e.mem.set_u32(pair, leaf_a);
                 e.mem.set_u32(pair + 4, 0);
                 let mut best = x87_quiet_bits(e.mem.u32(LARGEST_FLOAT));
                 let mut best_index = -1i32;
                 let first = e.mem.u32(v + 0x0C);
-                e.call(ITERATOR_CONSTRUCT, &args![second, first, v]);
+                typed_call!(
+                    FAMILY,
+                    0x00b4_2980,
+                    super::frondengine::construct_guide_iterator(
+                        e,
+                        Ptr::new(OneWord::one_word(second)),
+                        first,
+                        Ptr::new(v)
+                    )
+                );
                 let mut index = typed_call!(
                     FAMILY,
                     0x00b4_20a0,
@@ -477,11 +575,36 @@ fn pair_leaves_in_place(e: &mut Engine, this: Ptr, vector: Ptr) {
                 let (proxy, position) = (e.mem.u32(it_a), e.mem.u32(it_a + 4));
                 e.mem.set_u32(it_b, proxy);
                 e.mem.set_u32(it_b + 4, position);
-                e.call(WORDS_ITERATOR_ADVANCE, &args![it_b, 1u32]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_e330,
+                    super::geometry_storage::advance_words(
+                        e,
+                        Ptr::new(OneWord::one_word(it_b)),
+                        1u32
+                    )
+                );
                 loop {
                     let last = e.mem.u32(v + 0x10);
-                    e.call(ITERATOR_CONSTRUCT, &args![it_end, last, v]);
-                    if e.call(ITERATORS_EQUAL, &args![it_b, it_end]).bool() {
+                    typed_call!(
+                        FAMILY,
+                        0x00b4_2980,
+                        super::frondengine::construct_guide_iterator(
+                            e,
+                            Ptr::new(OneWord::one_word(it_end)),
+                            last,
+                            Ptr::new(v)
+                        )
+                    );
+                    if typed_call!(
+                        FAMILY,
+                        0x00b2_ac30,
+                        super::tree_setup::iterators_equal(
+                            e,
+                            Ptr::new(OneWord::one_word(it_b)),
+                            Ptr::new(OneWord::one_word(it_end))
+                        )
+                    ) {
                         break;
                     }
                     // The bit of the candidate: stops the search when set.
@@ -490,9 +613,17 @@ fn pair_leaves_in_place(e: &mut Engine, this: Ptr, vector: Ptr) {
                     }
                     // The preceding read stops the loop if this unchanged bit is set.
                     if !bit_at(e, bits, advanced, reference, index as u32) {
-                        let candidate = e.call(ITERATOR_ELEMENT, &args![it_b]).u32();
+                        let candidate = typed_call!(
+                            FAMILY,
+                            0x00b2_ab50,
+                            super::tree_setup::iterator_deref(e, Ptr::new(OneWord::one_word(it_b)))
+                        );
                         let candidate_position = e.mem.u32(candidate).wrapping_add(4);
-                        let entry = e.call(ITERATOR_ELEMENT, &args![it_a]).u32();
+                        let entry = typed_call!(
+                            FAMILY,
+                            0x00b2_ab50,
+                            super::tree_setup::iterator_deref(e, Ptr::new(OneWord::one_word(it_a)))
+                        );
                         let leaf_position = e.mem.u32(entry).wrapping_add(4);
                         let distance = typed_call!(
                             scene::FAMILY,
@@ -509,24 +640,43 @@ fn pair_leaves_in_place(e: &mut Engine, this: Ptr, vector: Ptr) {
                             && x87_load32(distance) < x87_load32(best)
                         {
                             best = x87_quiet_bits(distance);
-                            let candidate = e.call(ITERATOR_ELEMENT, &args![it_b]).u32();
+                            let candidate = typed_call!(
+                                FAMILY,
+                                0x00b2_ab50,
+                                super::tree_setup::iterator_deref(
+                                    e,
+                                    Ptr::new(OneWord::one_word(it_b))
+                                )
+                            );
                             let matched = e.mem.u32(candidate);
                             e.mem.set_u32(pair + 4, matched);
                             best_index = index;
                         }
                     }
                     index = index.wrapping_add(1);
-                    e.call(ITERATOR_INCREMENT, &args![it_b]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_abc0,
+                        super::tree_setup::iterator_next(e, Ptr::new(OneWord::one_word(it_b)))
+                    );
                 }
                 if e.mem.u32(pair + 4) != 0 {
                     set_bit_at(e, bits, advanced, reference, best_index as u32);
                     typed_call!(FAMILY, 0x00b4_17b0, push_leaf_pair(e, this, Ptr::new(pair)));
                 }
-                e.call(ITERATOR_INCREMENT, &args![it_a]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_abc0,
+                    super::tree_setup::iterator_next(e, Ptr::new(OneWord::one_word(it_a)))
+                );
             }
             typed_call!(FAMILY, 0x00b4_19c0, destroy_bit_vector(e, Ptr::new(bits)));
         });
-        e.call(VECTOR_TIDY, &args![v]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7f50,
+            super::branch_sort::tidy_words(e, Ptr::new(v))
+        );
         let proxy = e.mem.u32(v);
         e.call(OPERATOR_DELETE, &args![proxy]);
     } // 00b416c9: `RET 0x18`, the argument area goes with the caller's frame
@@ -680,7 +830,11 @@ pub fn construct_bit_vector(e: &mut Engine, this: Ptr, n: u32, value: u8) -> Ptr
 pub fn destroy_bit_vector(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     e.mem.set_u32(t + 8, 0);
-    e.call(VECTOR_TIDY, &args![t + 0x0C]);
+    typed_call!(
+        FAMILY,
+        0x00b1_7f50,
+        super::branch_sort::tidy_words(e, Ptr::new(t + 0x0C))
+    );
     let words_proxy = e.mem.u32(t + 0x0C);
     e.call(OPERATOR_DELETE, &args![words_proxy]);
     let proxy = e.mem.u32(t);
@@ -857,7 +1011,15 @@ pub fn set_bit_count(e: &mut Engine, this: Ptr, n: u32) -> u32 {
         let (advanced_proxy, advanced) = e.with_stack(8, |e, iterator| {
             e.mem.set_u32(iterator.addr(), first_proxy);
             e.mem.set_u32(iterator.addr() + 4, first);
-            e.call(WORDS_ITERATOR_ADVANCE, &args![iterator, words]);
+            typed_call!(
+                FAMILY,
+                0x00b2_e330,
+                super::geometry_storage::advance_words(
+                    e,
+                    Ptr::new(OneWord::one_word(iterator)),
+                    words
+                )
+            );
             (e.mem.u32(iterator.addr()), e.mem.u32(iterator.addr() + 4))
         });
         e.with_stack(8, |e, out| {
@@ -993,17 +1155,8 @@ fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
 }
 
 // Typed from 00b42180
-/// `_Insert_n` of the pair vector (8-byte elements, two words;
-/// `thiscall`, four arguments, the first, a proxy, is not read): inserts `count` copies of the
-/// pair at `value` before `position`. A count of zero does nothing; a result above the maximum
-/// size (`0x1FFFFFFF` elements) raises the length error (`00b0fb80`). Without room the vector
-/// grows (`00b42df0`): the elements before the position are copied to the new storage
-/// (`00b431e0`), the copies of the value made (`00b42f40`) and the later elements copied after
-/// them, the old block freed. With room, the value is first copied to a local (two words);
-/// when fewer elements follow the position than are inserted the tail moves up (`00b431e0`),
-/// copies of the value are made past the old end and the range is overwritten with the value;
-/// otherwise the last `count` elements are copied past the end (`00b43010`), the others moved
-/// up (`00b42da0`) and the range overwritten. The exception frame is not translated.
+/// Checked insertion of 8-byte leaf pairs. The exception frame for partial construction is
+/// omitted under ADR-0013.
 pub fn insert_leaf_pairs(
     e: &mut Engine,
     this: Ptr,

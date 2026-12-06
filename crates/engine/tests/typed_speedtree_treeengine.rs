@@ -6,6 +6,7 @@ use engine as _;
 mod parse_error;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
+use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, checked_vectors, leaf_reduction, treeengine};
 use engine_typed::{crt, forms, scene};
 
@@ -29,7 +30,7 @@ fn block(e: &mut Engine, size: u32, values: &[u32]) -> u32 {
 }
 
 fn allocators(e: &mut Engine) {
-    e.register_double(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    e.register_double(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
     e.register_double(0x0040_1030, |e, a| {
         if a[0] != 0 {
             e.mem.free(a[0]);
@@ -87,6 +88,7 @@ fn bit_iterator(e: &mut Engine, proxy: u32, data: u32, index: u32) -> u32 {
 fn bit_iterator_advance_checks_both_ends_and_crosses_words() {
     Diff::new(entry!(0x00b4_2a60, checked_vectors::advance_bit_iterator(Ptr, i32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, c| {
             let (_, proxy, data) = bit_vector(e);
@@ -116,6 +118,7 @@ fn bit_iterator_advance_checks_both_ends_and_crosses_words() {
 fn bit_iterator_copy_uses_its_containers_proxy() {
     Diff::new(entry!(0x00b4_2be0, checked_vectors::copy_bit_iterator(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, c| {
             let (container, proxy, data) = bit_vector(e);
@@ -143,6 +146,7 @@ fn bit_iterator_copy_uses_its_containers_proxy() {
 fn bit_iterator_base_checks_the_word_range() {
     Diff::new(entry!(0x00b4_2c60, checked_vectors::first_bit_word(Ptr) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             let (container, proxy, data) = bit_vector(e);
@@ -184,6 +188,7 @@ fn pair_iterator(e: &mut Engine, case: &Case) -> Vec<u32> {
 fn pair_iterator_advance_checks_the_start_and_end() {
     Diff::new(entry!(0x00b4_2ce0, checked_vectors::advance_pair_iterator(Ptr, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(pair_iterator)
         .expect_stops(|c| c.word(0) >= 3)
@@ -198,6 +203,7 @@ fn bit_increment_crosses_the_boundary_and_rejects_the_end() {
         checked_vectors::increment_bit_iterator(Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 31, 69, 70, 71, 72])])
     .setup(|e, c| {
         let (_, proxy, data) = bit_vector(e);
@@ -220,6 +226,7 @@ fn fill_clears_and_sets_bits_across_a_word_boundary() {
         checked_vectors::fill_bits(u32, u32, u32, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
         let (_, proxy, data) = bit_vector(e);
@@ -243,6 +250,7 @@ fn fill_clears_and_sets_bits_across_a_word_boundary() {
 fn move_words_accepts_empty_and_reversed_ranges() {
     Diff::new(entry!(0x00b4_2e50, checked_vectors::move_words(u32, u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             allocators(e);
@@ -262,6 +270,7 @@ fn move_words_accepts_empty_and_reversed_ranges() {
 fn allocation_checks_the_pair_count_before_multiplying() {
     Diff::new(entry!(0x00b4_2df0, checked_vectors::allocate_pairs(u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 2, 0x2000_0000])])
         .setup(|e, c| {
             allocators(e);
@@ -290,6 +299,7 @@ fn backward_pair_copy_preserves_an_overlapping_source() {
         checked_vectors::copy_pairs_backward(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, c| {
         let (first, last, dest) = copy_pairs(e, c);
@@ -299,6 +309,7 @@ fn backward_pair_copy_preserves_an_overlapping_source() {
     .assert_same();
     Diff::new(entry!(0x00b4_2da0, checked_vectors::move_pairs_backward(u32, u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 3])])
         .setup(|e, c| {
             let (first, last, dest) = copy_pairs(e, c);
@@ -319,6 +330,7 @@ fn forward_pair_copy_skips_null_destinations() {
         entry!(0x00b4_3230, checked_vectors::copy_pairs(u32, u32, u32, u32, u32, u32) -> u32),
     )
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 3]), Input::Flag])
     .setup(|e, c| {
         if c.word(0) == 3 && c.word(1) == 0 {
@@ -332,12 +344,14 @@ fn forward_pair_copy_skips_null_destinations() {
     .assert_same();
     Diff::new(entry!(0x00b4_3010, checked_vectors::copy_pair_tail(u32, u32, u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 3]), Input::Of(&[1])])
         .setup(forward_pair_copy)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b4_31e0, checked_vectors::copy_pair_range(u32, u32, u32, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 3]), Input::Of(&[1])])
         .setup(forward_pair_copy)
         .run()
@@ -351,6 +365,7 @@ fn pair_fill_copies_the_whole_element() {
         checked_vectors::fill_pairs(u32, u32, Ptr, u32, u32, u32)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 1, 3, 4]), Input::Flag])
     .setup(|e, c| {
         e.map(0, 0x1000);
@@ -375,6 +390,7 @@ fn pair_fill_copies_the_whole_element() {
 fn pair_vector_constructor_initializes_storage_and_owner() {
     Diff::new(entry!(0x00b4_16d0, leaf_reduction::construct_pair_vector(Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             allocators(e);
@@ -391,6 +407,7 @@ fn pair_vector_constructor_initializes_storage_and_owner() {
 fn allocate_pair_storage_checks_empty_and_oversized_requests() {
     Diff::new(entry!(0x00b4_1c80, leaf_reduction::allocate_pair_storage(Ptr, u32) -> bool))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .family(&crt::CRT)
         .ignore_calls(STRING_IN_PLACE)
@@ -411,6 +428,7 @@ fn pair_insert_grows_or_shifts_the_tail() {
         leaf_reduction::insert_leaf_pairs(Ptr, u32, u32, u32, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&forms::FORMS)
     .family(&crt::CRT)
     .ignore_calls(STRING_IN_PLACE)
@@ -458,6 +476,7 @@ fn checked_pair_insert_honors_the_iterator_and_returns_its_new_location() {
         entry!(0x00b4_1b50, leaf_reduction::insert_leaf_pair(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
     )
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, c| {
         allocators(e);
@@ -488,6 +507,7 @@ fn push_pair_uses_free_capacity_or_checked_insert() {
         leaf_reduction::push_leaf_pair(Ptr, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         allocators(e);
@@ -504,6 +524,7 @@ fn push_pair_uses_free_capacity_or_checked_insert() {
 fn begin_is_the_first_word_and_the_proxy() {
     Diff::new(entry!(0x00b4_1a50, leaf_reduction::bit_begin(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let (this, _, data) = bit_vector(e);
@@ -542,6 +563,7 @@ fn reference_case(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn bit_reference_rejects_an_invalid_bit() {
     Diff::new(entry!(0x00b4_20f0, leaf_reduction::bit_word(Ptr) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 31, 32, 69, 70, 71, 72, 73])])
         .setup(|e, c| {
             if c.word(0) != 73 {
@@ -564,6 +586,7 @@ fn bit_reference_rejects_an_invalid_bit() {
 fn assignment_toggles_only_the_referenced_bit() {
     Diff::new(entry!(0x00b4_1ae0, leaf_reduction::assign_bit(Ptr, u8) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 31, 69]), Input::Of(&[0, 1, 255])])
         .setup(|e, c| {
             let mut args = reference_case(e, c);
@@ -582,6 +605,7 @@ fn assignment_toggles_only_the_referenced_bit() {
 fn pair_increment_refuses_missing_proxy_and_end_iterator() {
     Diff::new(entry!(0x00b4_1d40, leaf_reduction::increment_pair_iterator(Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             allocators(e);
@@ -604,6 +628,7 @@ fn pair_increment_refuses_missing_proxy_and_end_iterator() {
 fn word_distance_checks_container_identity() {
     Diff::new(entry!(0x00b4_20a0, leaf_reduction::word_distance(Ptr, Ptr) -> i32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             allocators(e);
@@ -630,6 +655,7 @@ fn word_distance_checks_container_identity() {
 fn bit_storage_fills_and_masks_the_last_word() {
     Diff::new(entry!(0x00b4_18b0, leaf_reduction::construct_bit_vector(Ptr, u32, u8) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .inputs(&[Input::Of(&[0, 31, 32, 40, 64]), Input::Flag, Input::Flag])
         .setup(|e, c| {
@@ -647,6 +673,7 @@ fn bit_storage_fills_and_masks_the_last_word() {
 fn bit_words_construct_with_or_without_storage() {
     Diff::new(entry!(0x00b4_2030, leaf_reduction::construct_bit_words(Ptr, u32, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 3])])
         .setup(|e, c| {
             allocators(e);
@@ -660,6 +687,7 @@ fn bit_words_construct_with_or_without_storage() {
 fn bit_count_erases_excess_words_and_retains_the_remaining_bits() {
     Diff::new(entry!(0x00b4_1db0, leaf_reduction::set_bit_count(Ptr, u32) -> u32))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 32, 40, 64, 70, 96, 127])])
         .setup(|e, c| {
             let (this, _, _) = bit_vector(e);
@@ -674,6 +702,7 @@ fn bit_count_erases_excess_words_and_retains_the_remaining_bits() {
 fn bit_vector_destructor_deletes_both_proxies() {
     Diff::new(entry!(0x00b4_19c0, leaf_reduction::destroy_bit_vector(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             let (this, _, _) = bit_vector(e);
@@ -733,6 +762,7 @@ fn float_constants(e: &mut Engine) {
     }
     for (address, value) in [
         (0x0101_1588, 0.5f64),
+        (0x0101_e568, 255.0),
         (0x0101_2060, 0.0),
         (0x0101_2070, 1.0),
         (0x0101_a6b0, -1.0),
@@ -762,22 +792,6 @@ fn leaf_reduction_world(e: &mut Engine) {
         Ret::default()
     });
     shuffle_table(e, 0.75);
-    e.register_double(0x00b4_03a0, |e, a| {
-        let data = e.mem.bytes(a[0], 0x44);
-        let fresh = e.mem.alloc(0x44);
-        e.mem.write(fresh, &data);
-        ret(fresh)
-    });
-    e.register_double(0x00b4_0430, |e, a| {
-        let data = e.mem.bytes(a[0] + 0x10, 12);
-        e.mem.write(a[1], &data);
-        ret(a[1])
-    });
-    e.register_double(0x00b4_04c0, |e, a| {
-        let color = e.mem.bytes(a[1], 12);
-        e.mem.write(a[0] + 0x10, &color);
-        Ret::default()
-    });
 }
 
 fn leaf_scene(e: &mut Engine, mode: u32) -> (u32, u32, Vec<u32>) {
@@ -810,7 +824,9 @@ fn leaf_scene(e: &mut Engine, mode: u32) -> (u32, u32, Vec<u32>) {
     let leaves = xs
         .iter()
         .map(|x| {
-            let leaf = block(e, 0x44, &[]);
+            let leaf = block(e, 0x4c, &[]);
+            e.mem.set_u32(leaf + 0x14, 0xff70_5030);
+            e.mem.set_u8(leaf + 0x18, 123);
             write_words(
                 e,
                 leaf + 4,
@@ -835,6 +851,7 @@ fn vector_words(e: &Engine, address: u32) -> Vec<u32> {
 fn tree_info_defaults_are_loaded_as_floats() {
     Diff::new(entry!(0x00b4_0a60, leaf_reduction::construct_tree_info(Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::F32])
@@ -853,6 +870,7 @@ fn reducer_constructor_quiets_all_float_arguments() {
         entry!(0x00b4_0ad0, leaf_reduction::construct_leaf_reducer(Ptr, Ptr, f32, f32, f32) -> Ptr),
     )
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[
         Input::F32,
         Input::F32Swept(0x7f80_0001),
@@ -876,6 +894,7 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
         leaf_reduction::find_leaf_pairs(Ptr, leaf_reduction::LeafVectorWords)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&forms::FORMS)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
@@ -907,6 +926,7 @@ fn pairing_keeps_the_nearest_later_leaf_and_skips_used_candidates() {
 fn merge_tests_the_draw_and_keeps_both_thread_precisions() {
     Diff::new(entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, c| {
@@ -950,6 +970,7 @@ fn reducer_uses_the_in_place_argument_then_builds_a_new_result() {
         leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&crt::CRT)
     .family(&forms::FORMS)
     .family(&scene::SCENE)
@@ -1010,15 +1031,7 @@ fn tree(e: &mut Engine) -> u32 {
 
 fn teardown_world(e: &mut Engine) -> u32 {
     let this = tree(e);
-    for address in [
-        0x00b3_ce30,
-        0x00aa_7830,
-        0x00b3_f0a0,
-        0x00b3_f620,
-        0x00b1_fca0,
-    ] {
-        e.register_double(address, run_noop);
-    }
+    e.register_double(0x00aa_7830, run_noop);
     this
 }
 
@@ -1026,6 +1039,7 @@ fn teardown_world(e: &mut Engine) -> u32 {
 fn tree_destructor_destroys_components() {
     Diff::new(entry!(0x00b2_ae90, treeengine::destroy_tree_engine(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .setup(|e, _| vec![teardown_world(e)])
@@ -1037,6 +1051,7 @@ fn tree_destructor_destroys_components() {
 fn tree_delete_frees_the_object_only_for_the_deleting_flag() {
     Diff::new(entry!(0x00b2_ae60, treeengine::delete_tree_engine(Ptr, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -1049,6 +1064,7 @@ fn tree_delete_frees_the_object_only_for_the_deleting_flag() {
 fn leaf_vector_delete_handles_a_scalar_and_an_array() {
     Diff::new(entry!(0x00b2_b490, treeengine::delete_leaf_lod_vectors(Ptr, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
             allocators(e);
@@ -1071,6 +1087,7 @@ fn leaf_vector_delete_handles_a_scalar_and_an_array() {
 fn free_transient_destroys_populated_and_null_entries_then_clears_the_flag() {
     Diff::new(entry!(0x00b2_b940, treeengine::free_transient_data(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, c| {
             let this = teardown_world(e);
@@ -1106,6 +1123,7 @@ fn free_transient_destroys_populated_and_null_entries_then_clears_the_flag() {
 fn tidy_pair_vector_handles_null_empty_and_nonempty_storage() {
     Diff::new(entry!(0x00b2_e1b0, treeengine::tidy_pair_vector(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             allocators(e);
@@ -1128,6 +1146,7 @@ fn tidy_pair_vector_handles_null_empty_and_nonempty_storage() {
 fn destroy_pair_vector_frees_proxy_after_storage() {
     Diff::new(entry!(0x00b2_cb50, treeengine::destroy_pair_vector(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             allocators(e);
@@ -1149,6 +1168,7 @@ fn destroy_pair_vector_frees_proxy_after_storage() {
 fn erase_word_moves_the_suffix_and_checks_the_resulting_iterator() {
     Diff::new(entry!(0x00b2_def0, treeengine::erase_word(Ptr, Ptr, u32, u32) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, c| {
             allocators(e);
@@ -1172,6 +1192,7 @@ fn erase_word_moves_the_suffix_and_checks_the_resulting_iterator() {
 fn size_getter_copies_each_field_through_the_float_stack() {
     Diff::new(entry!(0x00b2_bcf0, treeengine::get_size(Ptr, Ptr, Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::F32, Input::Flag])
         .setup(|e, c| {
             let this = block(e, 0x128, &[]);
@@ -1192,6 +1213,7 @@ fn size_getter_copies_each_field_through_the_float_stack() {
 fn size_setter_quiets_signalling_nans_and_preserves_signed_zero() {
     Diff::new(entry!(0x00b2_bd20, treeengine::set_size(Ptr, f32, f32)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[Input::F32, Input::F32Swept(0x7f80_0001)])
         .float_sweep(12)
         .setup(|e, c| {
@@ -1210,6 +1232,7 @@ fn lod_distances_go_to_their_distinct_fields() {
         treeengine::set_lod_distances(Ptr, f32, f32)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .inputs(&[Input::F32Swept(0xff80_0001), Input::F32])
     .float_sweep(12)
     .setup(|e, c| {
@@ -1225,6 +1248,7 @@ fn lod_distances_go_to_their_distinct_fields() {
 fn wind_strength_rounds_each_product_and_keeps_the_nan_payload() {
     Diff::new(entry!(0x00b2_bc70, treeengine::set_wind_strength(Ptr, f32)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .inputs(&[
             Input::F32,
             Input::Of(&[0, 1, 2]),
@@ -1290,6 +1314,7 @@ fn string_case(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn copy_string_constructs_the_destination_from_the_source() {
     Diff::new(entry!(0x00b2_b8d0, treeengine::copy_string(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::Flag])
@@ -1302,6 +1327,7 @@ fn copy_string_constructs_the_destination_from_the_source() {
 fn assign_string_copies_the_whole_source() {
     Diff::new(entry!(0x00b2_b910, treeengine::assign_string(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::Flag])
@@ -1326,6 +1352,7 @@ fn seed_world(e: &mut Engine) {
 fn seed_zero_draws_one_and_seed_one_preserves_the_old_word() {
     Diff::new(entry!(0x00b2_c0c0, treeengine::set_seed(Ptr, u32)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2, u32::MAX]), Input::Flag])
         .setup(|e, c| {
@@ -1383,10 +1410,11 @@ fn parse_world(e: &mut Engine) -> u32 {
         let right = e.mem.bytes(a[1] + 4, e.mem.u32(a[1] + 0x14));
         ret(u32::from(left != right))
     });
-    e.register_double(0x00b3_f8e0, |e, _| ret(e.mem.alloc(0x78)));
-    e.register_double(0x00b4_05c0, |e, _| ret(e.mem.alloc(0x44)));
-    e.register_double(0x00b3_d1b0, run_noop);
-    e.register_double(0x00b4_08b0, run_noop);
+    e.map(0x0101_8000, 0x1000);
+    e.mem.set_f32(0x0101_8f5c, 30.0);
+    e.map(0x0101_e000, 0x1000);
+    e.map(0x0103_0000, 0x1000);
+    e.mem.set_f64(0x0101_e568, 255.0);
     this
 }
 
@@ -1394,6 +1422,7 @@ fn parse_world(e: &mut Engine) -> u32 {
 fn tree_parser_checks_the_header_and_checks_for_a_leaf_section_after_the_end() {
     Diff::new(entry!(0x00b2_b550, treeengine::parse_tree(Ptr, Ptr) -> bool))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .family(&crt::CRT)
@@ -1405,9 +1434,23 @@ fn tree_parser_checks_the_header_and_checks_for_a_leaf_section_after_the_end() {
             data.extend(if mode == 1 { b"bad" } else { b"spt" });
             let fields: &[u32] = match mode {
                 2 => &[0x701],
-                3 => &[0x3ea, 0x7d1, 0x42c8_0000, 0x3eb, 0x3ec, 0x3f3, 0x3e9],
-                4 => &[0x3ec, 0x3e9, 0x1b58, 0, 0x1b59],
-                _ => &[0x3ec, 0x3e9, 0x1b57],
+                3 => &[
+                    0x3ea,
+                    0x7d1,
+                    0x42c8_0000,
+                    0x3eb,
+                    0x3ec,
+                    0xbb9,
+                    2,
+                    0x3ed,
+                    0x3f3,
+                    5005,
+                    HALF_BITS,
+                    0x3f4,
+                    0x3e9,
+                ],
+                4 => &[0x3ec, 0xbb9, 2, 0x3ed, 0x3e9, 0x1b58, 0, 0x1b59],
+                _ => &[0x3ec, 0xbb9, 2, 0x3ed, 0x3e9, 0x1b57],
             };
             data.extend(file_words(fields));
             if mode == 3 {
@@ -1424,7 +1467,9 @@ fn tree_parser_checks_the_header_and_checks_for_a_leaf_section_after_the_end() {
 fn tree_info_parser_accepts_each_defined_tag() {
     Diff::new(entry!(0x00b2_bde0, treeengine::parse_tree_info(Ptr, Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
+        .family(&leaf::LEAVES)
         .ignore_calls(STRING_IN_PLACE)
         .family(&crt::CRT)
         .inputs(&[Input::Of(&[0, 1, 2])])
@@ -1434,7 +1479,10 @@ fn tree_info_parser_accepts_each_defined_tag() {
                 0 => {
                     let mut data = file_words(&[0x7d0, 4]);
                     data.extend(b"tree");
-                    data.extend(file_words(&[0x3f6, 2, 0x3f7, 0x7d1, ONE_BITS, 0x7d2]));
+                    data.extend(file_words(&[
+                        0x3f6, 2, 0x3f8, 0x1778, 9, 0x3f9, 0x3f8, 0x1779, 7, 0x3f9, 0x3f7, 0x7d1,
+                        ONE_BITS, 0x7d2,
+                    ]));
                     data.push(1);
                     data.extend(file_words(&[
                         0x7d3,
@@ -1468,7 +1516,9 @@ fn branch_info_parser_replaces_the_old_range_and_requires_its_end() {
         treeengine::parse_branch_infos(Ptr, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&forms::FORMS)
+    .family(&leaf::LEAVES)
     .ignore_calls(STRING_IN_PLACE)
     .family(&crt::CRT)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -1477,11 +1527,13 @@ fn branch_info_parser_replaces_the_old_range_and_requires_its_end() {
         let old = block(e, 0x78, &[]);
         vector(e, this + 0x60, 4, &[old], 2);
         let words = match c.word(0) {
-            0 => [0, 0x3f7],
-            1 => [3, 0x3f7],
-            _ => [1, 0x3f6],
+            0 => &[0, 0x3f7][..],
+            1 => &[
+                3, 0x3f8, 0x1778, 3, 0x3f9, 0x3f8, 0x1779, 5, 0x3f9, 0x3f8, 0x1778, 7, 0x3f9, 0x3f7,
+            ],
+            _ => &[1, 0x3f8, 0x1778, 5, 0x3f9, 0x3f6],
         };
-        vec![this, file(e, &file_words(&words))]
+        vec![this, file(e, &file_words(words))]
     })
     .expect_stops(|c| c.word(0) == 2)
     .run()
@@ -1495,6 +1547,7 @@ fn leaf_cluster_parser_replaces_the_array_and_checks_every_delimiter() {
         treeengine::parse_leaf_clusters(Ptr, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&forms::FORMS)
     .ignore_calls(STRING_IN_PLACE)
     .family(&crt::CRT)
@@ -1508,15 +1561,18 @@ fn leaf_cluster_parser_replaces_the_array_and_checks_every_delimiter() {
         }
         let words: &[u32] = match mode {
             0 => &[0, 0x1b59],
-            1 => &[2, 0x1b5a, 0x1b5c, 0x1b5c, 0x1b5b, 0x1b5a, 0x1b5b, 0x1b59],
+            1 => &[
+                2, 0x1b5a, 0x1b5c, 0x1b65, 17, 0x1b5d, 0x1b5c, 0x1b65, 29, 0x1b5d, 0x1b5b, 0x1b5a,
+                0x1b5b, 0x1b59,
+            ],
             2 => &[0, 0x1b5a],
             3 => &[1, 0x1b5d],
             4 => &[1, 0x1b5a, 0x1b5d],
             _ => &[u32::MAX, 0x1b59],
         };
         if mode == 5 {
-            e.register_double(0x0040_1000, |_, a| {
-                assert_eq!(a[0], u32::MAX);
+            e.register_double(0x00aa_3e40, |_, a| {
+                assert_eq!(a[1], u32::MAX);
                 ret(0)
             });
         }
@@ -1531,6 +1587,7 @@ fn leaf_cluster_parser_replaces_the_array_and_checks_every_delimiter() {
 fn lod_info_parser_defaults_only_zero_reduction() {
     Diff::new(entry!(0x00b2_ceb0, treeengine::parse_lod_info(Ptr, Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .family(&crt::CRT)
@@ -1582,6 +1639,7 @@ fn texture_control_parser_checks_each_token_and_visits_each_branch() {
         treeengine::parse_texture_controls(Ptr, Ptr)
     ))
     .family(&speedtree::SPEEDTREE)
+    .goes_by_address(&[0x0040_1000])
     .family(&forms::FORMS)
     .ignore_calls(STRING_IN_PLACE)
     .family(&crt::CRT)
@@ -1611,6 +1669,7 @@ fn texture_control_parser_checks_each_token_and_visits_each_branch() {
 fn flare_parser_checks_every_tag_and_reads_integer_and_float_fields() {
     Diff::new(entry!(0x00b2_d2e0, treeengine::parse_flare_info(Ptr, Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .family(&crt::CRT)
@@ -1657,6 +1716,7 @@ fn texture_vector(e: &mut Engine, count: u32, capacity: u32) -> u32 {
 fn leaf_texture_assignment_reuses_or_reallocates_storage_as_needed() {
     Diff::new(entry!(0x00b2_db10, treeengine::assign_leaf_textures(Ptr, Ptr) -> Ptr))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .ignore_calls(STRING_IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -1722,6 +1782,7 @@ fn branch_reduction_world(e: &mut Engine) -> u32 {
 fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
     Diff::new(entry!(0x00b2_c130, treeengine::reduce_branches(Ptr)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&crt::CRT)
         .family(&engine_core::typed::leaf::LEAVES)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
@@ -1821,6 +1882,7 @@ fn branch_reduction_moves_large_branches_and_fills_each_detail_level() {
 fn leaf_lod_builder_reduces_the_previous_level_and_handles_empty_textures() {
     Diff::new(entry!(0x00b2_c890, treeengine::reduce_leaves(Ptr, f32)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .family(&scene::SCENE)
         .family(&crt::CRT)
@@ -1865,6 +1927,7 @@ fn leaf_lod_builder_reduces_the_previous_level_and_handles_empty_textures() {
 fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
     Diff::new(entry!(0x00b2_af80, treeengine::compute_tree(Ptr, f32)))
         .family(&speedtree::SPEEDTREE)
+        .goes_by_address(&[0x0040_1000])
         .family(&forms::FORMS)
         .family(&scene::SCENE)
         .family(&crt::CRT)
@@ -1932,11 +1995,11 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
                 e.mem.set_u32(this + 0x4c, 0);
             }
             if mode == 3 {
-                e.register_double(0x0040_1000, |e, a| {
-                    ret(if a[0] == 0x50 || a[0] == 28 {
+                e.register_double(0x00aa_3e40, |e, a| {
+                    ret(if a[1] == 0x50 || a[1] == 28 {
                         0
                     } else {
-                        e.mem.alloc(a[0].max(4))
+                        e.mem.alloc(a[1].max(4))
                     })
                 });
             }

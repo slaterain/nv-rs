@@ -142,16 +142,6 @@ fn dbl(a: &[u32], at: usize) -> f64 {
     f64::from_bits(u64::from(a[at]) | (u64::from(a[at + 1]) << 32))
 }
 
-fn log(e: &mut Engine, tag: u32, word: u32) {
-    let n = e.mem.u32(LOG);
-    if n >= 0x1f0 {
-        return;
-    }
-    e.mem.set_u32(LOG + 4 + 8 * n, tag);
-    e.mem.set_u32(LOG + 8 + 8 * n, word);
-    e.mem.set_u32(LOG, n + 1);
-}
-
 fn words(e: &mut Engine, at: u32, w: &[u32]) {
     for (i, v) in (0u32..).zip(w) {
         e.mem.set_u32(at + 4 * i, *v);
@@ -248,14 +238,6 @@ fn invalid_parameter(e: &mut Engine, _: &[u32]) -> Ret {
 }
 
 /// A stand-in that logs its words under its tag and answers zero.
-fn logged(e: &mut Engine, a: &[u32], tag: u32) -> Ret {
-    log(e, tag, a.len() as u32);
-    for w in a {
-        log(e, tag, *w);
-    }
-    ret(0)
-}
-
 /// The branch file's spline key, inline or on the heap.
 fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
     if on_heap {
@@ -362,7 +344,13 @@ fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
 
 /// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every
 /// run of [`Tree::tree`] (`sqrt` and `rand` stand-ins, the others the translations).
-const CRT_CALLS: [u32; 4] = [0x00ec_6054, 0x00ec_62c0, 0x00ec_adb8, 0x00ec_44d0];
+const CRT_CALLS: [u32; 5] = [
+    0x0040_1000,
+    0x00ec_6054,
+    0x00ec_62c0,
+    0x00ec_adb8,
+    0x00ec_44d0,
+];
 
 /// What every comparison adds: the family, the core's leaf family (the translations these reach call
 /// its leaves), the crt calls by address and the call budget.
@@ -1118,7 +1106,7 @@ fn speedtree_parse_branch_parameter() {
             world(e);
             let key_kind = c.word(0);
             if key_kind == 0 {
-                e.register(OPERATOR_NEW, |_, _| ret(0));
+                e.register(0x00aa_3e40, |_, _| ret(0));
             } else {
                 let on_heap = key_kind == 2;
                 e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos

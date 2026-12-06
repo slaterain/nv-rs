@@ -8,14 +8,6 @@ use engine_core::{args, Engine};
 use super::branch::{checked_iterator, INVALID_PARAMETER, OPERATOR_DELETE};
 use super::parts_layout::{advance_checked_iterator, StlVector};
 
-const ALLOCATE_WORDS: u32 = 0x00b1_6b00;
-const ALLOCATE_FLARES: u32 = 0x00b2_3aa0;
-const WORD_COPY: u32 = 0x00b1_77e0;
-const WORD_COPY_BACKWARD: u32 = 0x00b1_6a60;
-const FLARE_COPY: u32 = 0x00b1_7790;
-const FLARE_FILL: u32 = 0x00b1_6cd0;
-const FLARE_COPY_CONSTRUCT: u32 = 0x00b1_6e40;
-const FLARE_COPY_BACKWARD: u32 = 0x00b1_6a10;
 const WORD_MAX_COUNT: u32 = 0x3FFF_FFFF;
 const FLARE_MAX_COUNT: u32 = 0x0AAA_AAAA;
 
@@ -86,17 +78,8 @@ pub fn insert_word(
     out
 }
 
-/// `std::vector<T>::_Insert_n(where, count, value)` for the 0x18-byte flare element (identified
-/// from the code; the first argument is the iterator's proxy and is not read): nothing for a
-/// count of 0; a count above the room left reports a length error (`00b0fb80`). Without room for
-/// the new size a buffer of at least 1.5 times the capacity (`00b23aa0`) takes the head
-/// (`00b17790`), `count` copies of `*value` (`00b16cd0`) and the tail (`00b17790`); the old
-/// elements are walked (the destructor is empty) and the old buffer freed. With room, `value` is
-/// first copied to six locals; a tail shorter than `count` is copied up (`00b17790`), the gap
-/// beyond the old end filled with the local (`00b16cd0`) and `where..` overwritten with it;
-/// otherwise the last `count` elements are copy-constructed at the end (`00b16e40`), the rest
-/// moved up backwards (`00b16a10`) and `where..` overwritten.
-/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
+/// Checked insertion of 0x18-byte flare records. A source inside the vector may need a
+/// temporary copy. The exception frame is not translated.
 // Typed from 00b157e0
 pub fn insert_flares(
     e: &mut Engine,
@@ -132,19 +115,30 @@ pub fn insert_flares(
         if capacity < needed {
             capacity = needed;
         }
-        let buffer = e.call(ALLOCATE_FLARES, &args![capacity, 0u32]).u32();
+        let buffer = typed_call!(
+            FAMILY,
+            0x00b2_3aa0,
+            super::frond_vectors::allocate_vectors(e, capacity, 0u32)
+        );
         let first = e.mem.u32(vector + 0x0C);
-        let mut end = e
-            .call(FLARE_COPY, &args![first, position, buffer, vector + 8])
-            .u32();
+        let mut end = typed_call!(
+            FAMILY,
+            0x00b1_7790,
+            super::branch_sort::relocate_vectors(e, first, position, buffer, vector + 8)
+        );
         // The byte after the allocator is an uninitialised stack byte in the exe; zero here.
-        e.call(
-            FLARE_FILL,
-            &args![end, count, value, vector + 8, 0u32, 0u32],
+        typed_call!(
+            FAMILY,
+            0x00b1_6cd0,
+            super::branch_sort::fill_six_words(e, end, count, value.addr(), vector + 8, 0u32, 0u32)
         );
         end = count.wrapping_mul(0x18).wrapping_add(end);
         let last = e.mem.u32(vector + 0x10);
-        e.call(FLARE_COPY, &args![position, last, end, vector + 8]);
+        typed_call!(
+            FAMILY,
+            0x00b1_7790,
+            super::branch_sort::relocate_vectors(e, position, last, end, vector + 8)
+        );
         let new_size =
             flares_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10)).wrapping_add(count);
         if e.mem.u32(vector + 0x0C) != 0 {
@@ -172,22 +166,31 @@ pub fn insert_flares(
     e.with_stack(0x18, |e, local| {
         copy_flare(e, local.addr(), value.addr());
         if tail < count {
-            e.call(
-                FLARE_COPY,
-                &args![position, last, position.wrapping_add(span), vector + 8],
+            typed_call!(
+                FAMILY,
+                0x00b1_7790,
+                super::branch_sort::relocate_vectors(
+                    e,
+                    position,
+                    last,
+                    position.wrapping_add(span),
+                    vector + 8
+                )
             );
             let last = e.mem.u32(vector + 0x10);
             let tail = flares_between(position, last);
-            e.call(
-                FLARE_FILL,
-                &args![
+            typed_call!(
+                FAMILY,
+                0x00b1_6cd0,
+                super::branch_sort::fill_six_words(
+                    e,
                     last,
                     count.wrapping_sub(tail),
-                    local,
+                    local.addr(),
                     vector + 8,
                     0u32,
                     0u32
-                ],
+                )
             );
             let grown = e.mem.u32(vector + 0x10).wrapping_add(span);
             e.mem.set_u32(vector + 0x10, grown);
@@ -199,14 +202,23 @@ pub fn insert_flares(
             }
         } else {
             let moved_from = last.wrapping_sub(span);
-            let moved = e
-                .call(
-                    FLARE_COPY_CONSTRUCT,
-                    &args![moved_from, last, e.mem.u32(vector + 0x10), vector + 8],
+            let moved = typed_call!(
+                FAMILY,
+                0x00b1_6e40,
+                super::branch_sort::copy_vectors(
+                    e,
+                    moved_from,
+                    last,
+                    e.mem.u32(vector + 0x10),
+                    vector + 8
                 )
-                .u32();
+            );
             e.mem.set_u32(vector + 0x10, moved);
-            e.call(FLARE_COPY_BACKWARD, &args![position, moved_from, last]);
+            typed_call!(
+                FAMILY,
+                0x00b1_6a10,
+                super::branch_sort::copy_six_words_backward(e, position, moved_from, last)
+            );
             let end = position.wrapping_add(span);
             let mut at = position;
             while at != end {
@@ -259,11 +271,17 @@ pub fn insert_words(
         if capacity < needed {
             capacity = needed;
         }
-        let buffer = e.call(ALLOCATE_WORDS, &args![capacity, 0u32]).u32();
+        let buffer = typed_call!(
+            FAMILY,
+            0x00b1_6b00,
+            super::branch_sort::allocate_words(e, capacity, 0u32)
+        );
         let first = e.mem.u32(vector + 0x0C);
-        let mut end = e
-            .call(WORD_COPY, &args![first, position, buffer, vector + 8])
-            .u32();
+        let mut end = typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(e, first, position, buffer, vector + 8)
+        );
         typed_call!(
             FAMILY,
             0x00b3_6b10,
@@ -271,7 +289,11 @@ pub fn insert_words(
         );
         end = end.wrapping_add(count.wrapping_mul(4));
         let last = e.mem.u32(vector + 0x10);
-        e.call(WORD_COPY, &args![position, last, end, vector + 8]);
+        typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(e, position, last, end, vector + 8)
+        );
         let new_size =
             words_between(e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10)).wrapping_add(count);
         let old_first = e.mem.u32(vector + 0x0C);
@@ -290,9 +312,16 @@ pub fn insert_words(
     if tail < count {
         let fill = e.mem.u32(value.addr());
         let span = count.wrapping_mul(4);
-        e.call(
-            WORD_COPY,
-            &args![position, last, position.wrapping_add(span), vector + 8],
+        typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(
+                e,
+                position,
+                last,
+                position.wrapping_add(span),
+                vector + 8
+            )
         );
         e.with_stack(4, |e, local| {
             e.mem.set_u32(local.addr(), fill);
@@ -316,14 +345,23 @@ pub fn insert_words(
         let fill = e.mem.u32(value.addr());
         let span = count.wrapping_mul(4);
         let moved_from = last.wrapping_sub(span);
-        let moved = e
-            .call(
-                WORD_COPY,
-                &args![moved_from, last, e.mem.u32(vector + 0x10), vector + 8],
+        let moved = typed_call!(
+            FAMILY,
+            0x00b1_77e0,
+            super::branch_sort::uninit_words(
+                e,
+                moved_from,
+                last,
+                e.mem.u32(vector + 0x10),
+                vector + 8
             )
-            .u32();
+        );
         e.mem.set_u32(vector + 0x10, moved);
-        e.call(WORD_COPY_BACKWARD, &args![position, moved_from, last]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6a60,
+            super::branch_sort::copy_words_backward(e, position, moved_from, last)
+        );
         let end = position.wrapping_add(span);
         let mut at = position;
         while at != end {

@@ -4,6 +4,7 @@
 //! loaders), including the wide exponent, double rounding at float stores and NaN payload choice.
 
 use super::FAMILY;
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::x87::{
@@ -16,11 +17,6 @@ use super::parts_layout::CIndexedGeometry;
 use super::parts_layout::StlVector;
 
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
-const BUY_ELEMENTS: u32 = 0x00b1_f590;
-const PROXY_CONSTRUCT: u32 = 0x00b3_26e0;
-const CONSTRUCT_FILLED: u32 = 0x00b3_2600;
-const FREE_PROXY: u32 = 0x00b3_9460;
-const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 
 /// The callees of one vector-of-vectors instantiation, which differ only in the element type:
 /// the clear, the copy-assign and its erase of a tail, the copy to a range, the uninitialised
@@ -31,7 +27,7 @@ struct VectorOfVectors {
     erase_tail: u32,
     assign_into: u32,
     copy_construct: u32,
-    element_destructor: u32,
+    destroy_element: fn(&mut Engine, Ptr),
 }
 
 const STRIP_LENGTHS: VectorOfVectors = VectorOfVectors {
@@ -40,7 +36,9 @@ const STRIP_LENGTHS: VectorOfVectors = VectorOfVectors {
     erase_tail: 0x00b3_2bb0,
     assign_into: 0x00b3_5a90,
     copy_construct: 0x00b3_68d0,
-    element_destructor: 0x00b3_4d90,
+    destroy_element: |e, this| {
+        e.call(0x00b3_4d90, &args![this]);
+    },
 };
 
 const STRIPS: VectorOfVectors = VectorOfVectors {
@@ -49,7 +47,9 @@ const STRIPS: VectorOfVectors = VectorOfVectors {
     erase_tail: 0x00b3_3110,
     assign_into: 0x00b3_5b60,
     copy_construct: 0x00b3_69f0,
-    element_destructor: 0x00b1_7f50,
+    destroy_element: |e, this| {
+        typed_call!(FAMILY, 0x00b1_7f50, super::branch_sort::tidy_words(e, this))
+    },
 };
 
 /// The proxy construction every vector constructor of these units starts with: a one-element
@@ -72,9 +72,26 @@ fn construct_proxy(e: &mut Engine, vector: u32) {
 fn construct_sized(e: &mut Engine, this: Ptr, count: u32, (build, fill, destroy): (u32, u32, u32)) {
     construct_proxy(e, this.addr());
     e.with_stack(0x18, |e, local| {
-        let element = e.call(build, &args![local]).u32();
+        let element = if build == 0x00b1_7db0 {
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, local)
+            )
+            .addr()
+        } else {
+            e.call(build, &args![local]).u32()
+        };
         e.call(fill, &args![this, count, element]);
-        e.call(destroy, &args![local]);
+        if destroy == 0x00b1_7f50 {
+            typed_call!(
+                FAMILY,
+                0x00b1_7f50,
+                super::branch_sort::tidy_words(e, local)
+            );
+        } else {
+            e.call(destroy, &args![local]);
+        }
         let proxy = e.mem.u32(local.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -142,15 +159,23 @@ fn assign_vector(
                 let last = e.mem.u32(vector + 0x10);
                 let mut element = e.mem.u32(vector + 0x0C);
                 while element != last {
-                    e.call(callees.element_destructor, &args![element]);
-                    e.call(FREE_PROXY, &args![element]);
+                    (callees.destroy_element)(e, Ptr::new(element));
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_9460,
+                        super::spline::fn_00b39460(e, Ptr::new(OneWord::one_word(element)))
+                    );
                     element = element.wrapping_add(0x18);
                 }
                 let storage = e.mem.u32(vector + 0x0C);
                 e.call(OPERATOR_DELETE, &args![storage]);
             }
             let wanted = elements_between(e.mem.u32(source + 0x0C), e.mem.u32(source + 0x10));
-            if e.call(BUY_ELEMENTS, &args![this, wanted]).bool() {
+            if typed_call!(
+                FAMILY,
+                0x00b1_f590,
+                super::vector_storage::buy_records(e, this.cast(), wanted)
+            ) {
                 let end = e
                     .call(
                         callees.copy_construct,
@@ -276,7 +301,7 @@ pub fn remap_texture_coords(e: &mut Engine, this: Ptr<CIndexedGeometry>, texture
         .u32(coords + 0x0C)
         .wrapping_add(second_index.wrapping_mul(4));
     let mut v_bits = blend(e, second_source, rect.addr() + 4, rect.addr() + 0x14);
-    if e.call(FLIP_TEXTURE_V, &args![]).bool() {
+    if (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0) {
         // FLD, FCHS, FSTP: the load quiets a signalling NaN, the negation flips the sign.
         v_bits = x87_quiet_bits(v_bits) ^ 0x8000_0000;
     }
@@ -299,10 +324,18 @@ pub fn remap_texture_coords(e: &mut Engine, this: Ptr<CIndexedGeometry>, texture
 pub fn construct_counts(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     // `PUSH ECX` reserves the proxy constructor's by-value allocator word (`00b326e0` ends
     // with `RET 4`); the word the push leaves there is `ECX`, `this`.
-    e.call(PROXY_CONSTRUCT, &args![this, this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_26e0,
+        super::run_00b32410::vector_construct_proxy(e, this.cast(), this.addr())
+    );
     e.with_stack(4, |e, value| {
         e.mem.set_u32(value.addr(), 0);
-        e.call(CONSTRUCT_FILLED, &args![this, count, value]);
+        typed_call!(
+            FAMILY,
+            0x00b3_2600,
+            super::run_00b32410::word_vector_construct_fill(e, this.cast(), count, value.addr())
+        );
     });
     this
 }
@@ -332,7 +365,11 @@ pub fn word_element_at(e: &mut Engine, this: Ptr<StlVector>, index: u32) -> u32 
 // Typed from 00b31270
 pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
     construct_proxy(e, this.addr());
-    e.call(BUY_ELEMENTS, &args![this, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b1_f590,
+        super::vector_storage::buy_records(e, this.cast(), 0u32)
+    );
     this
 }
 
@@ -352,7 +389,11 @@ pub fn construct_lengths(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31480
 pub fn destroy_lengths(e: &mut Engine, this: Ptr<StlVector>) {
-    e.call(0x00b3_2c60, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_2c60,
+        super::run_00b32410::short_vectors_tidy(e, this.cast())
+    );
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -407,7 +448,11 @@ pub fn construct_strips(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31c00
 pub fn destroy_strips(e: &mut Engine, this: Ptr<StlVector>) {
-    e.call(0x00b3_31c0, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b3_31c0,
+        super::run_00b32410::word_vectors_tidy(e, this.cast())
+    );
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }

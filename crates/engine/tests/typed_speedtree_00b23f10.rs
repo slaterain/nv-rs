@@ -108,6 +108,7 @@ fn texture(e: &mut Engine, at: u32, tag: u32) {
 fn world(e: &mut Engine) {
     for page in [
         0x0101_2000,
+        0x0101_5000,
         0x0101_6000,
         0x0101_7000,
         0x0101_d000,
@@ -129,28 +130,9 @@ fn world(e: &mut Engine) {
         .set_f64(0x010a_4d90, f64::from_bits(0x404c_a5dc_2000_0000));
     e.register(0x00ec_9f30, |_, a| real(double(a, 0).cos()));
     e.register(0x00ec_a060, |_, a| real(double(a, 0).sin()));
-    e.register(0x00b0_d7a0, |e, _| ret(e.mem.u32(0x011f_8df0)));
+    e.mem.set_f32(0x0101_6970, 1.0e30);
+    e.mem.set_f32(0x0101_5f5c, -1.0e30);
     e.register(0x00ec_7c56, |_, _| Ret::default());
-    // Extents are represented here as twelve words: point expansion appends a copy of the
-    // supplied point to each of four triples; merge copies the expanded object to its slot.
-    e.register(0x00b3_c930, |e, a| {
-        words(e, a[0], &[0; 12]);
-        ret(a[0])
-    });
-    e.register(0x00b3_caa0, |e, a| {
-        let v = [e.mem.u32(a[2]), e.mem.u32(a[2] + 4), e.mem.u32(a[2] + 8)];
-        for i in 0..4 {
-            words(e, a[1] + 12 * i, &v);
-        }
-        ret(a[1])
-    });
-    e.register(0x00b3_c9a0, |e, a| {
-        for i in 0..12 {
-            let v = e.mem.u32(a[2] + 4 * i);
-            e.mem.set_u32(a[1] + 4 * i, v);
-        }
-        ret(a[1])
-    });
 }
 
 /// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here
@@ -164,6 +146,8 @@ fn atan2_stand_in(e: &mut Engine) {
 /// `_errno`, rand, memcpy and strcpy. They go by address in the tests that name no CRT family;
 /// every one of them has its own Diff in `typed_crt`.
 const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
     0x00ec_6130,
     0x00ec_62c0,
     0x00ec_85e3,
@@ -735,13 +719,13 @@ fn speedtree_assign_vertices() {
             let m = c.word(0);
             let args = assignment(e, if m == 8 { 4 } else { m }, false);
             if m == 8 {
-                e.register(0x00b1_eb00, |e, a| {
-                    words(e, a[0] + 0xc, &[0; 3]);
-                    ret(0)
+                e.register(0x00aa_3e40, |_, _| {
+                    panic!("nested vector allocation failed")
                 });
             }
             args
         })
+        .expect_stops(|c| c.word(0) == 8)
         .run()
         .assert_same();
 }
@@ -756,13 +740,13 @@ fn speedtree_assign_guides() {
             let m = c.word(0);
             let args = assignment(e, if m == 8 { 4 } else { m }, true);
             if m == 8 {
-                e.register(0x00b1_eb00, |e, a| {
-                    words(e, a[0] + 0xc, &[0; 3]);
-                    ret(0)
+                e.register(0x00aa_3e40, |_, _| {
+                    panic!("nested vector allocation failed")
                 });
             }
             args
         })
+        .expect_stops(|c| c.word(0) == 8)
         .run()
         .assert_same();
 }
@@ -1555,7 +1539,7 @@ fn speedtree_set_texture_coordinates() {
                 SPECIAL[(i as usize + m as usize) % SPECIAL.len()],
             );
         }
-        e.mem.set_u32(0x011f_8df0, m % 2);
+        e.mem.set_u32(0x011f_8b79, m % 2);
         if m == 2 {
             e.mem.set_u32(t + 0x14, 0);
         }
@@ -1883,7 +1867,7 @@ fn rounding_rotations_billboards_and_texture_coordinates() {
                         _ => {
                             let t = geometry(e);
                             // The sign is the executable's -1; copying and sign flips preserve subnormals.
-                            e.mem.set_u32(0x011f_8df0, 1);
+                            e.mem.set_u32(0x011f_8b79, 1);
                             e.mem.set_u32(a + 4, 0x0080_0001);
                             vec![t, 0, a]
                         }

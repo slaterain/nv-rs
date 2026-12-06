@@ -13,7 +13,7 @@
 //! (`+0x118`), texture indices (`+0x130`), second texture coordinates (`+0x148`), wind weights
 //! (`+0x160`) and wind matrix indices (`+0x178`).
 
-use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_NEW};
+use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER};
 use super::{geometry, speedtreert, FAMILY};
 use crate::crt;
 use engine_core::ptr::Ptr;
@@ -65,10 +65,6 @@ const PUSH_FLOAT: u32 = 0x0065_78e0;
 const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
-/// The coordinate triple's address (`00b30f80`) and the second texture coordinate's flip flag
-/// (`00b0d7a0`).
-const COORD_POINTER: u32 = 0x00b3_0f80;
-const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
 const WIND_MATRICES: u32 = 0x011f_8d88;
 const COLOR_SCALE: u32 = 0x0101_e568;
@@ -122,7 +118,15 @@ fn low8(value: u32) -> u8 {
 /// with the count to the resize `resize` of the vector of rows at `rows`.
 fn resize_rows(e: &mut Engine, rows: u32, count: u16, construct: u32, resize: u32) {
     e.with_stack(0x18, |e, row| {
-        e.call(construct, &args![row]);
+        if construct == CONSTRUCT_POINTER_VECTOR {
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, row)
+            );
+        } else {
+            e.call(construct, &args![row]);
+        }
         let words = [0u32, 4, 8, 12, 16, 20].map(|offset| e.mem.u32(row.addr() + offset));
         e.call(
             resize,
@@ -225,7 +229,11 @@ pub fn transform_coords(e: &mut Engine, this: Ptr, transform: Ptr) {
     let vertices = vertex_count(e, base);
     let mut vertex = 0i32;
     while vertex < i32::from(vertices) {
-        let point = e.call(COORD_POINTER, &args![this, vertex]).u32();
+        let point = typed_call!(
+            FAMILY,
+            0x00b3_0f80,
+            super::geometry_access::coordinates(e, this.cast(), vertex as u32)
+        );
         transform_triple(e, point, transform);
         if e.mem.u8(base.wrapping_add(VERTEX_WEIGHTING)) != 0
             && vector_len(e, base.wrapping_add(ORIGINAL_COORDS), 4) != 0
@@ -374,7 +382,7 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
     }
     let slot = vector_at(e, tex_coords, vertex_counter(e, base) << 1, 4);
     copy_float(e, slot, at);
-    let flip = e.call(FLIP_TEXTURE_V, &args![]).bool();
+    let flip = (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0);
     let second = x87_quiet_bits(e.mem.u32(at.wrapping_add(4)));
     let second = if flip { second ^ 0x8000_0000 } else { second };
     let index = vertex_counter(e, base).wrapping_mul(2).wrapping_add(1);
@@ -389,7 +397,7 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
 pub fn add_tex_coord1(e: &mut Engine, this: Ptr, coords: Ptr) {
     let vector = this.addr().wrapping_add(TEX_COORDS_1);
     push_float(e, vector, coords.addr());
-    if e.call(FLIP_TEXTURE_V, &args![]).bool() {
+    if (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0) {
         let negated = x87_quiet_bits(e.mem.u32(coords.addr().wrapping_add(4))) ^ 0x8000_0000;
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), negated);
@@ -477,7 +485,12 @@ pub fn compute_wind_effect(e: &mut Engine, this: Ptr, level: u16) -> bool {
     }
     let vertices = vertex_count(e, base);
     if e.mem.u32(base.wrapping_add(WIND_COMPUTED)) == 0 {
-        let memory = e.call(OPERATOR_NEW, &args![u32::from(vertices)]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, u32::from(vertices))
+        )
+        .addr();
         e.mem.set_u32(base.wrapping_add(WIND_COMPUTED), memory);
     }
     let flags = |e: &Engine| e.mem.u32(base.wrapping_add(WIND_COMPUTED));

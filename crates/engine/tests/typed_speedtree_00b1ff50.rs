@@ -2014,7 +2014,7 @@ fn allocation_boundary(diff: Diff, size: u32) {
         .expect_stops(|c| c.word(0) == 1)
         .setup(move |e, c| {
             world(e);
-            e.register(NEW, |_, _| ret(0));
+            e.register(0x00aa_3e40, |_, _| ret(0));
             vec![u32::MAX / size + c.word(0), 0]
         })
         .run()

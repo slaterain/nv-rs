@@ -109,7 +109,6 @@ fn world(e: &mut Engine) {
     for at in [0x010a_54cc, 0x010a_54a4, 0x010a_5904] {
         e.mem.write(at, b"bad\0");
     }
-    e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
     e.register(0x0040_1030, |e, a| {
         e.mem.free(a[0]);
         ret(0)
@@ -153,22 +152,10 @@ fn world(e: &mut Engine) {
             ret(a[0])
         });
     }
-    e.register(0x00b3_ee40, |e, a| {
-        words(e, a[1] + 4, &[0x006b_616f, 0, 0, 0, 3, 15]);
-        ret(a[1])
-    });
     e.register(0x00ec_9f30, |_, _| {
         real(f64::from(f32::from_bits(0x3f03_e176)))
     });
     e.register(0x00ec_a190, |_, _| real(0.5));
-    e.register(0x00b3_ed20, |_, _| {
-        real(f64::from(f32::from_bits(0x3eaa_aaab)))
-    });
-    e.register(0x00b3_ede0, |_, _| ret(0xff12_3456));
-    e.register(0x00b3_ef80, |e, a| {
-        words(e, a[1], &[0x3eaa_aaab, 0x3f80_0001, 0x8000_0001]);
-        ret(a[1])
-    });
 }
 
 fn element(e: &mut Engine, at: u32, stride: u32, tag: u32) {
@@ -218,14 +205,77 @@ fn file(e: &mut Engine) -> u32 {
     e.mem.write(data, &[0, 7, 128, 255, 1, 2, 3, 4]);
     at
 }
-fn tags(e: &mut Engine, sequence: Vec<u32>) {
-    let mut index = 0;
-    e.register_double(0x00b3_ed80, move |_, _| {
-        let tag = sequence[index];
-        index += 1;
-        ret(tag)
-    });
+fn file_bytes(e: &mut Engine, bytes: &[u8]) -> u32 {
+    let at = block(e, 0x20);
+    let len = u32::try_from(bytes.len()).unwrap();
+    let data = vector_at(e, at + 4, 1, len, len);
+    e.mem.write(data, bytes);
+    at
 }
+
+fn append_words(bytes: &mut Vec<u8>, values: &[u32]) {
+    bytes.extend(values.iter().flat_map(|word| word.to_le_bytes()));
+}
+
+fn branch_file(e: &mut Engine, mode: u32) -> u32 {
+    let mut bytes = Vec::new();
+    if mode == 10 {
+        append_words(&mut bytes, &[0x111]);
+    } else {
+        append_words(&mut bytes, &[0x3f8]);
+        if mode != 11 {
+            let tags: &[u32] = if mode == 0 {
+                &[0x1770]
+            } else {
+                &[
+                    0x1770, 0x1771, 0x1772, 0x1773, 0x1774, 0x1775, 0x1776, 0x1777, 0x1781,
+                ]
+            };
+            for &tag in tags {
+                append_words(&mut bytes, &[tag, 3]);
+                bytes.extend_from_slice(b"oak");
+            }
+            if mode != 0 {
+                append_words(&mut bytes, &[0x1778, 9, 0x1779, 8]);
+                for tag in 0x177a..=0x177e {
+                    append_words(&mut bytes, &[tag, 0x3eaa_aaab]);
+                }
+                append_words(&mut bytes, &[0x177f]);
+                bytes.push(128);
+                append_words(&mut bytes, &[0x1780]);
+                bytes.push(255);
+            }
+        }
+        append_words(&mut bytes, &[0x3f9]);
+    }
+    file_bytes(e, &bytes)
+}
+
+fn billboard_file(e: &mut Engine, mode: u32) -> u32 {
+    let mut bytes = Vec::new();
+    let vec3 = [0x3eaa_aaab, 0x3f80_0001, 0x8000_0001];
+    match mode {
+        11 => append_words(&mut bytes, &[0x1b5d]),
+        10 => append_words(&mut bytes, &[0x1b61]),
+        _ => {
+            append_words(&mut bytes, &[0x1b5e, 0xff12_3456, 0, 0x1b5f]);
+            bytes.push(7);
+            append_words(&mut bytes, &[0x1b60]);
+            bytes.push(128);
+            append_words(&mut bytes, &[0x1b62]);
+            append_words(&mut bytes, &vec3);
+            append_words(&mut bytes, &[0x1b63]);
+            bytes.push(255);
+            append_words(&mut bytes, &[0x1b64]);
+            bytes.push(1);
+            append_words(&mut bytes, &[0x1b65, 17, 0x1b67]);
+            append_words(&mut bytes, &vec3);
+            append_words(&mut bytes, &[0x1b68, 0x3eaa_aaab, 0x1b5d]);
+        }
+    }
+    file_bytes(e, &bytes)
+}
+
 fn geometry(e: &mut Engine, n: u32) -> u32 {
     let at = block(e, 0x190);
     e.call(0x00b2_e810, &args![at, 0u32, 1u32]);
@@ -284,7 +334,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
     if ([0x00b3_f8e0, 0x00b4_05c0].contains(&address) && n == 9)
         || (address == 0x00b4_03a0 && n == 11)
     {
-        e.register(0x0040_1000, |_, _| ret(0));
+        e.register(0x00aa_3e40, |_, _| ret(0));
     }
     match address {
         0x00b3_1070 => {
@@ -301,12 +351,12 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
                 rect,
                 &[0x3f80_0001, bits, 0x3eaa_aaab, 0, 0, 0x3e99_999a],
             );
-            e.register_double(0x00b0_d7a0, move |_, _| ret(n % 2));
+            e.mem.set_u8(0x011f_8b79, (n % 2) as u8);
             vec![g, if n == 0 { 2 } else { 5 }, rect]
         }
         0x00b3_11b0 | 0x00b3_1270 | 0x00b3_1350 | 0x00b3_1ad0 => {
             if n == 0 {
-                e.register(0x0040_1000, |_, _| ret(0));
+                e.register(0x00aa_3e40, |_, _| ret(0));
             }
             vec![block(e, 24), n % 4]
         }
@@ -427,7 +477,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
                     dest
                 },
             ];
-            if address == 0x00b2_e570 || address == 0x00b3_e520 {
+            if matches!(address, 0x00b2_e500 | 0x00b2_e570 | 0x00b3_e520) {
                 a.extend([0, 0, 0]);
             }
             if address == 0x00b3_e450 || address == 0x00b3_e4a0 {
@@ -481,7 +531,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
         0x00b3_f310 => {
             let at = block(e, 0x74);
             if n == 2 {
-                e.register(0x0040_1000, |_, _| ret(0));
+                e.register(0x00aa_3e40, |_, _| ret(0));
             }
             vec![at]
         }
@@ -515,19 +565,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             if n < 9 {
                 cache_spline(e);
             }
-            let f = file(e);
-            let seq = match n {
-                10 => vec![0x111],
-                11 => vec![0x3f8, 0x3f9],
-                0 => vec![0x3f8, 0x1770, 0x3f9],
-                _ => vec![
-                    0x3f8, 0x1770, 0x1771, 0x1772, 0x1773, 0x1774, 0x1775, 0x1776, 0x1777, 0x1781,
-                    0x1778, 9, 0x1779, 8, 0x177a, 0x177b, 0x177c, 0x177d, 0x177e, 0x177f, 0x1780,
-                    0x3f9,
-                ],
-            };
-            tags(e, seq);
-            vec![f]
+            vec![branch_file(e, n)]
         }
         0x00b0_e1a0 => {
             let at = block(e, 24);
@@ -687,19 +725,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             }
         }
         0x00b4_05c0 => {
-            let f = file(e);
-            let seq = if n == 11 {
-                vec![0x1b5d]
-            } else if n == 10 {
-                vec![0x1b61]
-            } else {
-                vec![
-                    0x1b5e, 0x1b5f, 0x1b60, 0x1b62, 0x1b63, 0x1b64, 0x1b65, 17, 0x1b67, 0x1b68,
-                    0x1b5d,
-                ]
-            };
-            tags(e, seq);
-            vec![f]
+            vec![billboard_file(e, n)]
         }
         0x00b4_0800 => {
             let f = file(e);
@@ -973,10 +999,12 @@ fn geometry_storage_allocate_elements() {
 
 #[test]
 fn geometry_storage_copy_elements() {
-    Diff::new(entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32) -> u32))
-        .parts(0x00b2_e500, false)
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32, u32, u32, u32) -> u32),
+    )
+    .parts(0x00b2_e500, false)
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1634,7 +1662,7 @@ fn rounding_remap_subnormal_product() {
                 rect,
                 &[0x0080_0000, 0x0080_0000, 0x0010_0001, 0, 0, 0x0010_0001],
             );
-            e.register(0x00b0_d7a0, |_, _| ret(0));
+            e.mem.set_u8(0x011f_8b79, (0) as u8);
             vec![g, 5, rect]
         })
         .run()
@@ -1777,7 +1805,7 @@ fn remap_nan_operand_choice() {
         words(e, coords, &[source, source]);
         let rect = block(e, 24);
         words(e, rect, &[high, high, low, 0, 0, low]);
-        e.register(0x00b0_d7a0, |_, _| ret(0));
+        e.mem.set_u8(0x011f_8b79, (0) as u8);
         vec![g, 5, rect]
     })
     .run()

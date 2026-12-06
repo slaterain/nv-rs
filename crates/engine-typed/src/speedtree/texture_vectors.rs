@@ -9,7 +9,6 @@ use super::branch::OPERATOR_DELETE;
 use super::parts_layout::advance_checked_iterator;
 use super::parts_layout::StlVector;
 
-const DESTROY_ELEMENTS: u32 = 0x00b2_e140;
 const MAX_COUNT: u32 = 0x030C_30C3;
 
 /// The number of 0x54-byte elements between two pointers (signed division).
@@ -35,7 +34,11 @@ pub fn tidy(e: &mut Engine, this: Ptr<StlVector>) {
     let vector = this.addr();
     if e.mem.u32(vector + 0x0C) != 0 {
         let (first, last) = (e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
-        e.call(DESTROY_ELEMENTS, &args![this, first, last]);
+        typed_call!(
+            FAMILY,
+            0x00b2_e140,
+            super::vector_storage::destroy_string_range(e, this.cast(), first, last)
+        );
         let storage = e.mem.u32(vector + 0x0C);
         e.call(OPERATOR_DELETE, &args![storage]);
     }
@@ -44,18 +47,8 @@ pub fn tidy(e: &mut Engine, this: Ptr<StlVector>) {
     e.mem.set_u32(vector + 0x14, 0);
 }
 
-/// `std::vector<T>::_Insert_n(where, count, value)` for the 0x54-byte element (identified from
-/// the code; the first argument is the iterator's proxy and is not read): nothing for a count
-/// of 0; a count above the room left reports a length error (`00b0fb80`). Without room for the
-/// new size a buffer of at least 1.5 times the capacity (`00b2e4a0`) takes the head
-/// (`00b3e450`), `count` copies of `*value` (`00b3e5b0`) and the tail (`00b3e4a0`); the old
-/// elements are destroyed (`00b2e140`) and the old buffer freed. With room, `value` is first
-/// copy-constructed to a local (`00b2e740`); a tail shorter than `count` is copied up
-/// (`00b3e450`), the gap beyond the old end filled with the local (`00b3e5b0`) and
-/// `where..` assigned the local (`00b2e680`); otherwise the last `count` elements are
-/// copy-constructed at the end (`00b3e4a0`), the rest assigned up backwards (`00b3e520`) and
-/// `where..` assigned the local. The local's string is tidied last.
-/// The exception frame is not translated (ADR-0013), including its catch-and-rethrow cleanup.
+/// `std::vector<SIdvLeafTexture>::_Insert_n` with 0x54-byte elements. The checked position has
+/// a proxy and an address. The exception frame is not translated.
 // Typed from 00b3dbd0
 pub fn insert(
     e: &mut Engine,
@@ -119,7 +112,11 @@ pub fn insert(
             .wrapping_add(count);
         if e.mem.u32(vector + 0x0C) != 0 {
             let (old_first, old_last) = (e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
-            e.call(DESTROY_ELEMENTS, &args![this, old_first, old_last]);
+            typed_call!(
+                FAMILY,
+                0x00b2_e140,
+                super::vector_storage::destroy_string_range(e, this.cast(), old_first, old_last)
+            );
             e.call(OPERATOR_DELETE, &args![old_first]);
         }
         e.mem.set_u32(

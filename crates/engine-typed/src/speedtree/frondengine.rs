@@ -11,6 +11,7 @@ use super::{
     spline, tree_file, FAMILY,
 };
 use crate::{crt, forms, image, scene};
+use engine_core::abi::OneWord;
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::x87::{
@@ -25,11 +26,6 @@ const SIN: u32 = 0x00ec_a060;
 
 /// `[010173f0]`: the `npos` the string assignments pass as their count.
 const STRING_NPOS: u32 = 0x0101_73f0;
-/// `CTreeFileAccess::ParseInt`, `ParseFloat` (the value in `ST0`), `ParseString` (into the
-/// string at its argument).
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
-const PARSE_STRING: u32 = 0x00b3_ee40;
 /// The exception object constructor (`00b09480`: this, message string, flag), the base
 /// exception constructor (`00ec78e0`) and `_CxxThrowException` (`00ec7894`; it does not return).
 const BASE_EXCEPTION_CONSTRUCT: u32 = 0x00ec_78e0;
@@ -44,33 +40,11 @@ const VSPRINTF: u32 = 0x00ec_6cc4;
 /// The proxy allocation of the checked-iterator `std::vector` constructor (`0044d670`, `cdecl`,
 /// `(1, 0)`).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-/// The texture vector's element allocator (`00b23b50`, `cdecl`, count then 0).
-const ALLOCATE_TEXTURES: u32 = 0x00b2_3b50;
-/// The `std::vector<CVec3>` helpers: constructor (`00b1e3e0`), `push_back` (`00b1e4c0`) and the
-/// tidy (`00b1fca0`); the `std::vector<float>` constructor (`00449fd0`), `push_back`
-/// (`006578e0`), `operator[]` (`006578b0`) and tidy (`0065f240`); the proxy release of those
-/// vectors (`0065d6e0`, `00b39460`: `operator delete` of the word at `this`).
-const CVEC3_VECTOR_CONSTRUCT: u32 = 0x00b1_e3e0;
-const CVEC3_VECTOR_PUSH: u32 = 0x00b1_e4c0;
-const CVEC3_VECTOR_TIDY: u32 = 0x00b1_fca0;
 const FLOAT_VECTOR_PUSH: u32 = 0x0065_78e0;
 const FLOAT_VECTOR_AT: u32 = 0x0065_78b0;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const FLOAT_VECTOR_RELEASE: u32 = 0x0065_d6e0;
-/// The vectors of float vectors: constructor (`00b31270`, also the guide-lod vector's) and
-/// tidy (`00b1fe80`). The guide vector's tidy (`00b1ec70`), the guide's own vertex-vector tidy
-/// (`00b1e970`), the `SFrondGuide` copy constructor (`00b1ff50`) and assignment (`00b249d0`).
-const VECTOR_VECTOR_CONSTRUCT: u32 = 0x00b3_1270;
-const FLOAT_VECTOR_VECTOR_TIDY: u32 = 0x00b1_fe80;
-const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
 const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
-const GUIDE_COPY_CONSTRUCT: u32 = 0x00b1_ff50;
-/// The pointers to a geometry vertex's coordinates and texture coordinates.
-const GEOMETRY_COORD_POINTER: u32 = 0x00b3_0f80;
-const GEOMETRY_TEX_COORD_POINTER: u32 = 0x00b3_0fd0;
-/// The texture-mapping update for one vertex: geometry, texture index, pointer to eight floats.
-const GEOMETRY_SET_TEX_COORDS: u32 = 0x00b3_1070;
-const VECTOR_OF_VECTORS_AT: u32 = 0x00b3_19a0;
 /// The constants the file reads (all by address, as the exe does): `1.0` and `0.0` (`double`s),
 /// `0.5` (`float`), the `double` the length and radius are scaled by (`01011588`), `180.0`-style
 /// divisor base (`double`), the mirroring factor (`double`), the minimum normal length (`float`),
@@ -97,35 +71,13 @@ const DEFAULT_REACHED_MESSAGE: u32 = 0x010a_55f8;
 /// The destructor the linker shares between the empty classes (`CVec`, `CIdvRandom`): it does
 /// nothing (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
-/// The checked-iterator helpers of the guide vectors: advance an iterator by a count
-/// (`00b23460`: the iterator, the count), whether two iterators differ (`00b16830`) and
-/// the sort of a range (`00b23cd0`: first, last, element count, an empty comparison object).
-const ITERATOR_ADVANCE: u32 = 0x00b2_3460;
-const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-const GUIDE_SORT: u32 = 0x00b2_3cd0;
 /// The `std::vector<CVec>` helpers of `operator=` (`00b1d130`): clear (`00b1e750`), assign over
 /// a range (`00b236a0`), construct a range at the end (`00b25a90`) and reserve (`00b1f590`).
 const VECTOR_CLEAR: u32 = 0x00b1_e750;
-const VECTOR_ASSIGN_RANGE: u32 = 0x00b2_36a0;
-const VECTOR_RESERVE: u32 = 0x00b1_f590;
 /// The `std::vector<float>` helpers of `operator=` (`00b1d5d0`): clear (`0044a0a0`), copy a range
 /// (`0044d600`), construct a range at the end (`0060c320`) and reserve (`0044a240`).
 const FLOAT_COPY_RANGE: u32 = 0x0044_d600;
 const FLOAT_CONSTRUCT_RANGE: u32 = 0x0060_c320;
-/// The guide-vector helpers: move a range down over an erased one (`00b23760`: the first
-/// element kept, the end, the destination), move one up (`00b238e0`: first, last, the end of the
-/// destination), destroy a range (`00b1ebc0`: this, first, last), the same for the guide-lod
-/// vector (`00b20c30`), allocate storage (`00b23980`: count, 0), copy a range to uninitialised
-/// storage (`00b26450` and `00b24030`: first, last, destination, the allocator), construct
-/// copies of a value (`00b24180`: destination, count, value, the allocator and two flag bytes)
-/// and assign one guide to another (`00b249d0`).
-const GUIDE_MOVE_DOWN: u32 = 0x00b2_3760;
-const GUIDE_MOVE_UP: u32 = 0x00b2_38e0;
-const GUIDE_DESTROY_RANGE: u32 = 0x00b1_ebc0;
-const GUIDE_LOD_DESTROY_RANGE: u32 = 0x00b2_0c30;
-const GUIDE_ALLOCATE: u32 = 0x00b2_3980;
-/// The texture vector's move-down helper (`00b23830`, like `GUIDE_MOVE_DOWN`).
-const TEXTURE_MOVE_DOWN: u32 = 0x00b2_3830;
 /// The most elements the guide vector (`0xFFFFFFFF / 0x38`) and the texture vector
 /// (`0xFFFFFFFF / 0x2C`) can hold.
 const GUIDE_LIMIT: u32 = 0x0492_4924;
@@ -367,7 +319,7 @@ fn insert_one(
     value: Ptr,
     size: i32,
     insert_n: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
-    advance: u32,
+    advance: impl FnOnce(&mut Engine, Ptr, i32),
 ) -> Ptr {
     let base = this.addr();
     let index = if vector_len(e, base, size) == 0 {
@@ -386,7 +338,7 @@ fn insert_one(
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), first_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        e.call(advance, &args![iterator, index as u32]);
+        advance(e, iterator, index);
         let proxy_out = e.mem.u32(iterator.addr());
         let position_out = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy_out);
@@ -497,7 +449,11 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
         0x00b1_d8a0,
         construct_guide_vector(e, Ptr::new(base + 8))
     );
-    e.call(VECTOR_VECTOR_CONSTRUCT, &args![base + 0x20]);
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, Ptr::new(base + 0x20))
+    );
     e.set(this.cast(), CFrondEngine::m_eFrondType, 1);
     e.set(this.cast(), CFrondEngine::m_nNumBlades, 2);
     e.set(this.cast(), CFrondEngine::m_nProfileSegments, 4);
@@ -576,7 +532,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     );
     let proxy = e.mem.u32(base + 0x20);
     e.call(OPERATOR_DELETE, &args![proxy]);
-    e.call(GUIDE_VECTOR_TIDY, &args![base + 8]);
+    typed_call!(
+        FAMILY,
+        0x00b1_ec70,
+        super::vector_storage::tidy_nested_records(e, Ptr::new(base + 8))
+    );
     let proxy = e.mem.u32(base + 8);
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -594,30 +554,38 @@ pub fn enabled(e: &mut Engine, this: Ptr) -> u8 {
 }
 
 // Typed from 00b18340
-/// `CFrondEngine::Parse` (Xbox PDB): reads tokens from the tree file until `0x32C9` and stores
-/// each setting: `0x32CA` level, `0x32CB` frond type, `0x32CC` number of blades, `0x32CD` the
-/// profile spline (`ParseBranchParameter`, then `SetProfile`), `0x32CE` profile segments,
-/// `0x32CF` the enabled flag, `0x32D0` the texture list (the list is cleared, then each texture
-/// is read as a run of tokens up to `0x36B1`: `0x36B2` the file name without its path,
-/// `0x36B3`..`0x36B6` the aspect ratio, size scale and the two angle offsets), `0x32D1` number of
-/// LOD levels, `0x32D2`..`0x32D5` the four surface-area floats, `0x36B7` and `0x36B8` the minimum
-/// length and cross-section segments. An unknown token throws an exception built from a
-/// formatted message ("malformed frond info (token %d)", "malformed frond texture information
-/// (token %d)"); the throw does not return in the exe.
+/// `CFrondEngine::Parse` (Xbox PDB). Reads the frond settings and texture list. Unrecognized
+/// tags go through the formatted parse error.
 pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
-    let mut token = e.call(PARSE_INT, &args![file]).i32();
+    let mut token = typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    );
     loop {
         match token {
             0x32ca => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nLevel, value);
             }
             0x32cb => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_eFrondType, value);
             }
             0x32cc => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nNumBlades, value);
             }
             0x32cd => {
@@ -626,7 +594,11 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
                 typed_call!(FAMILY, 0x00b1_8f60, set_profile(e, this, spline));
             }
             0x32ce => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nProfileSegments, value);
             }
             0x32cf => {
@@ -639,31 +611,67 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
                 }
             }
             0x32d1 => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nNumLodLevels, value);
             }
             0x32d2 => {
-                let value = narrow(e.call(PARSE_FLOAT, &args![file]).f64());
+                let value = narrow(
+                    (typed_call!(
+                        FAMILY,
+                        0x00b3_ed20,
+                        super::file_access::parse_float(e, file.cast())
+                    ) as f64),
+                );
                 e.set(this.cast(), CFrondEngine::m_fMaxSurfaceAreaPercent, value);
             }
             0x32d3 => {
-                let value = narrow(e.call(PARSE_FLOAT, &args![file]).f64());
+                let value = narrow(
+                    (typed_call!(
+                        FAMILY,
+                        0x00b3_ed20,
+                        super::file_access::parse_float(e, file.cast())
+                    ) as f64),
+                );
                 e.set(this.cast(), CFrondEngine::m_fMinSurfaceAreaPercent, value);
             }
             0x32d4 => {
-                let value = narrow(e.call(PARSE_FLOAT, &args![file]).f64());
+                let value = narrow(
+                    (typed_call!(
+                        FAMILY,
+                        0x00b3_ed20,
+                        super::file_access::parse_float(e, file.cast())
+                    ) as f64),
+                );
                 e.set(this.cast(), CFrondEngine::m_fReductionFuzziness, value);
             }
             0x32d5 => {
-                let value = narrow(e.call(PARSE_FLOAT, &args![file]).f64());
+                let value = narrow(
+                    (typed_call!(
+                        FAMILY,
+                        0x00b3_ed20,
+                        super::file_access::parse_float(e, file.cast())
+                    ) as f64),
+                );
                 e.set(this.cast(), CFrondEngine::m_fLargeRetentionPercent, value);
             }
             0x36b7 => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nMinLengthSegments, value);
             }
             0x36b8 => {
-                let value = e.call(PARSE_INT, &args![file]).u32();
+                let value = (typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                ) as u32);
                 e.set(this.cast(), CFrondEngine::m_nMinCrossSegments, value);
             }
             _ => {
@@ -671,7 +679,11 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
                 return;
             }
         }
-        token = e.call(PARSE_INT, &args![file]).i32();
+        token = typed_call!(
+            FAMILY,
+            0x00b3_ed80,
+            super::file_access::parse_int(e, file.cast())
+        );
         if token == 0x32c9 {
             return;
         }
@@ -684,7 +696,11 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr) {
 fn parse_textures(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
     let textures = Ptr::new(this.addr() + 0x50);
     typed_call!(FAMILY, 0x00b1_e2f0, clear_textures(e, textures));
-    let count = e.call(PARSE_INT, &args![file]).i32();
+    let count = typed_call!(
+        FAMILY,
+        0x00b3_ed80,
+        super::file_access::parse_int(e, file.cast())
+    );
     e.with_stack(0xA0, |e, frame| {
         let parsed = frame.addr();
         let copy = frame.addr() + 0x20;
@@ -698,12 +714,24 @@ fn parse_textures(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
             e.mem.set_f32(texture + 0x24, 0.0);
             e.mem.set_f32(texture + 0x28, 0.0);
             // The first token read is dropped, the second one decides.
-            e.call(PARSE_INT, &args![file]);
-            let mut token = e.call(PARSE_INT, &args![file]).i32();
+            typed_call!(
+                FAMILY,
+                0x00b3_ed80,
+                super::file_access::parse_int(e, file.cast())
+            );
+            let mut token = typed_call!(
+                FAMILY,
+                0x00b3_ed80,
+                super::file_access::parse_int(e, file.cast())
+            );
             loop {
                 match token {
                     0x36b2 => {
-                        e.call(PARSE_STRING, &args![file, parsed]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b3_ee40,
+                            super::file_access::parse_string(e, file.cast(), Ptr::new(parsed))
+                        );
                         typed_call!(
                             forms::FAMILY,
                             0x0044_a730,
@@ -750,7 +778,13 @@ fn parse_textures(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         );
                     }
                     0x36b3..=0x36b6 => {
-                        let value = narrow(e.call(PARSE_FLOAT, &args![file]).f64());
+                        let value = narrow(
+                            (typed_call!(
+                                FAMILY,
+                                0x00b3_ed20,
+                                super::file_access::parse_float(e, file.cast())
+                            ) as f64),
+                        );
                         e.mem
                             .set_f32(texture + 0x1C + 4 * (token as u32 - 0x36b3), value);
                     }
@@ -759,7 +793,11 @@ fn parse_textures(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         return false;
                     }
                 }
-                token = e.call(PARSE_INT, &args![file]).i32();
+                token = typed_call!(
+                    FAMILY,
+                    0x00b3_ed80,
+                    super::file_access::parse_int(e, file.cast())
+                );
                 if token == 0x36b1 {
                     break;
                 }
@@ -1233,7 +1271,11 @@ pub fn compute(e: &mut Engine, this: Ptr, geometry: Ptr, lighting: Ptr) {
                     e.mem.set_u32(guide + 0x34, per_vertex);
                     let lod = vector_at(e, lods, u32::from(level), 0x18);
                     let guide = vector_at(e, lod, guide_index, 0x38);
-                    let first_lod = e.call(VECTOR_OF_VECTORS_AT, &args![lods, 0u32]).u32();
+                    let first_lod = typed_call!(
+                        FAMILY,
+                        0x00b3_19a0,
+                        super::strip_vectors::row_at(e, Ptr::new(OneWord::one_word(lods)), 0u32)
+                    );
                     let first_guide = typed_call!(
                         FAMILY,
                         0x00b1_db00,
@@ -1351,17 +1393,8 @@ fn blade_vertex_tail(
 }
 
 // Typed from 00b19ad0
-/// Writes the blade geometry of one guide (frond type 0; the engine map gives it no name), for
-/// an engine that has a geometry and a lighting engine. The guide's start index (`+0x30`)
-/// becomes the geometry's vertex counter and its vertices per guide vertex (`+0x34`) 2. For
-/// each blade (the angle step is `180 / blades` degrees; the blade angle plus the guide's offset
-/// angle (`+0x24`) rotates a copy of the guide vertex's transform about X with `00b1ae00`) the
-/// Y axis times that transform is the blade's direction. Each guide vertex then gives two
-/// geometry vertices: its position plus and minus the radius (`+0x1C`) times the blade
-/// direction (averaged with the neighbouring ring for the middle vertices; the last vertex uses
-/// the direction of the previous one), with texture coordinates (1 or 0, the position along
-/// the guide) and the attributes of [`blade_vertex_tail`]. Finally the texture coordinates of
-/// each vertex pair are rewritten from the accumulated lengths of the two edges.
+/// Emits one guide as blade geometry. Two vertices per guide point use the local profile
+/// orientation.
 pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
     let g = guide.addr();
     if e.get(this.cast(), CFrondEngine::m_pGeometry).is_null()
@@ -1405,7 +1438,11 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
         while blade < e.get(this.cast(), CFrondEngine::m_nNumBlades) {
             let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
             let start = u32::from(e.mem.u16(geometry.addr().wrapping_add(0x22)));
-            e.call(CVEC3_VECTOR_CONSTRUCT, &args![points]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e3e0,
+                super::vector_storage::construct_triples(e, Ptr::new(OneWord::one_word(points)))
+            );
             for k in [8u32, 4, 0] {
                 e.mem.set_f32(binormal + k, 0.0);
             }
@@ -1439,7 +1476,15 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                         Ptr::new(rotation)
                     )
                 );
-                e.call(CVEC3_VECTOR_PUSH, &args![points, profile]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_e4c0,
+                    super::vector_storage::push_triple(
+                        e,
+                        Ptr::new(OneWord::one_word(points)),
+                        Ptr::new(OneWord::one_word(profile))
+                    )
+                );
                 for k in [8u32, 4, 0] {
                     e.mem.set_f32(direction + k, 0.0);
                 }
@@ -1829,16 +1874,24 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                 let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
                 let first = e.mem.u32(g + 0x30);
                 let pair = first.wrapping_add(k.wrapping_mul(2));
-                let near = e.call(GEOMETRY_COORD_POINTER, &args![geometry, pair]).u32();
-                let far = e
-                    .call(
-                        GEOMETRY_COORD_POINTER,
-                        &args![
-                            geometry,
-                            first.wrapping_add(k.wrapping_mul(2)).wrapping_add(2)
-                        ],
+                let near = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        pair
                     )
-                    .u32();
+                );
+                let far = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        first.wrapping_add(k.wrapping_mul(2)).wrapping_add(2)
+                    )
+                );
                 for axis_index in 0..3u32 {
                     copy_float(e, edge_a + 4 * axis_index, near + 4 * axis_index);
                 }
@@ -1861,24 +1914,24 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                 let total = x87_add(distance, m32(e, left_total));
                 st(e, left_total, total);
                 e.call(FLOAT_VECTOR_PUSH, &args![left_lengths, left_total]);
-                let near = e
-                    .call(
-                        GEOMETRY_COORD_POINTER,
-                        &args![
-                            geometry,
-                            first.wrapping_add(k.wrapping_mul(2)).wrapping_add(1)
-                        ],
+                let near = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        first.wrapping_add(k.wrapping_mul(2)).wrapping_add(1)
                     )
-                    .u32();
-                let far = e
-                    .call(
-                        GEOMETRY_COORD_POINTER,
-                        &args![
-                            geometry,
-                            first.wrapping_add(k.wrapping_mul(2)).wrapping_add(3)
-                        ],
+                );
+                let far = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        first.wrapping_add(k.wrapping_mul(2)).wrapping_add(3)
                     )
-                    .u32();
+                );
                 typed_call!(
                     FAMILY,
                     0x00b1_add0,
@@ -1920,12 +1973,15 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             while k < count.wrapping_sub(1) {
                 let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
                 let first = e.mem.u32(g + 0x30);
-                let pointer = e
-                    .call(
-                        GEOMETRY_TEX_COORD_POINTER,
-                        &args![geometry, first.wrapping_add(k.wrapping_mul(2))],
+                let pointer = typed_call!(
+                    FAMILY,
+                    0x00b3_0fd0,
+                    super::geometry_access::texture_coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        first.wrapping_add(k.wrapping_mul(2))
                     )
-                    .u32();
+                );
                 let u = x87_quiet_bits(e.mem.u32(pointer));
                 e.mem.set_u32(left_texture, u);
                 let length = e
@@ -1952,15 +2008,15 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                 e.mem
                     .set_u16(geometry.addr().wrapping_add(0x22), counter.wrapping_add(1));
                 let first = e.mem.u32(g + 0x30);
-                let pointer = e
-                    .call(
-                        GEOMETRY_TEX_COORD_POINTER,
-                        &args![
-                            geometry,
-                            first.wrapping_add(k.wrapping_mul(2)).wrapping_add(1)
-                        ],
+                let pointer = typed_call!(
+                    FAMILY,
+                    0x00b3_0fd0,
+                    super::geometry_access::texture_coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        first.wrapping_add(k.wrapping_mul(2)).wrapping_add(1)
                     )
-                    .u32();
+                );
                 let u = x87_quiet_bits(e.mem.u32(pointer));
                 e.mem.set_u32(right_texture, u);
                 let length = e
@@ -1998,7 +2054,11 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             e.call(FLOAT_VECTOR_RELEASE, &args![right_lengths]);
             e.call(FLOAT_VECTOR_TIDY, &args![left_lengths]);
             e.call(FLOAT_VECTOR_RELEASE, &args![left_lengths]);
-            e.call(CVEC3_VECTOR_TIDY, &args![points]);
+            typed_call!(
+                FAMILY,
+                0x00b1_fca0,
+                super::vector_storage::tidy_triples(e, Ptr::new(OneWord::one_word(points)))
+            );
             typed_call!(
                 FAMILY,
                 0x00b3_9460,
@@ -2106,19 +2166,8 @@ pub fn add_blade_strips(e: &mut Engine, this: Ptr, level: u16, offset: u32, vert
 }
 
 // Typed from 00b1b000
-/// Writes the cross-section geometry of one guide (frond type 1; the engine map gives it no
-/// name), for an engine that has a geometry and a lighting engine. The profile points and
-/// normals of the guide's radius are built (`00b1be50`); the guide's vertices per guide vertex
-/// (`+0x34`) is the number of profile points and its start index (`+0x30`) the geometry's
-/// vertex counter. For each guide vertex and profile point, the profile point times the vertex's
-/// transform and times the previous vertex's transform (both turned about X by the guide's
-/// offset angle, `00b1ae00`) are averaged and added to the vertex position; the texture
-/// coordinates are the positions of the point in the profile and of the vertex along the guide,
-/// the colour is white, the normal is the averaged transformed profile normal, the tangent the
-/// normalised sum of the two transformed profile points, and the binormal the normalised cross
-/// product of the two; the wind weight follows when the geometry has vertex weighting. The
-/// second pass rewrites the second texture coordinate of every vertex after the first ring as
-/// the accumulated length along its profile column over the column's total, times `010a54e8`.
+/// Emits a cross-section ring at every guide point. The current guide supplies the orientation
+/// and the frond profile supplies the ring.
 pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
     let g = guide.addr();
     if e.get(this.cast(), CFrondEngine::m_pGeometry).is_null()
@@ -2152,8 +2201,16 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
         let edge_b = f + 0x14C;
         let column_texture = f + 0x158;
         let scratch = |k: u32| f + 0x160 + 0x0C * k;
-        e.call(CVEC3_VECTOR_CONSTRUCT, &args![points]);
-        e.call(CVEC3_VECTOR_CONSTRUCT, &args![normals]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e3e0,
+            super::vector_storage::construct_triples(e, Ptr::new(OneWord::one_word(points)))
+        );
+        typed_call!(
+            FAMILY,
+            0x00b1_e3e0,
+            super::vector_storage::construct_triples(e, Ptr::new(OneWord::one_word(normals)))
+        );
         typed_call!(
             FAMILY,
             0x00b1_be50,
@@ -2375,7 +2432,11 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             0x0044_9fd0,
             forms::word_vector::word_vector_construct(e, column_totals)
         );
-        e.call(VECTOR_VECTOR_CONSTRUCT, &args![column_lengths]);
+        typed_call!(
+            FAMILY,
+            0x00b3_1270,
+            super::strip_vectors::construct_rows(e, Ptr::new(OneWord::one_word(column_lengths)))
+        );
         let mut c = 0u32;
         while c < e.mem.u32(g + 0x34) {
             e.mem.set_f32(accumulated, 0.0);
@@ -2397,12 +2458,24 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     .wrapping_add(r.wrapping_sub(1).wrapping_mul(per_vertex))
                     .wrapping_add(c);
                 let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
-                let pointer_a = e
-                    .call(GEOMETRY_COORD_POINTER, &args![geometry, index_a])
-                    .u32();
-                let pointer_b = e
-                    .call(GEOMETRY_COORD_POINTER, &args![geometry, index_b])
-                    .u32();
+                let pointer_a = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        index_a
+                    )
+                );
+                let pointer_b = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        index_b
+                    )
+                );
                 typed_call!(
                     FAMILY,
                     0x00b1_ada0,
@@ -2457,17 +2530,22 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                 let index = low_u16(index);
                 let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
                 e.mem.set_u16(geometry.addr().wrapping_add(0x22), index);
-                let pointer = e
-                    .call(
-                        GEOMETRY_TEX_COORD_POINTER,
-                        &args![geometry, u32::from(index)],
+                let pointer = typed_call!(
+                    FAMILY,
+                    0x00b3_0fd0,
+                    super::geometry_access::texture_coordinates(
+                        e,
+                        Ptr::new(OneWord::one_word(geometry)),
+                        u32::from(index)
                     )
-                    .u32();
+                );
                 let across = x87_quiet_bits(e.mem.u32(pointer));
                 e.mem.set_u32(column_texture, across);
-                let row = e
-                    .call(VECTOR_OF_VECTORS_AT, &args![column_lengths, c])
-                    .u32();
+                let row = typed_call!(
+                    FAMILY,
+                    0x00b3_19a0,
+                    super::strip_vectors::row_at(e, Ptr::new(OneWord::one_word(column_lengths)), c)
+                );
                 let length = e.call(FLOAT_VECTOR_AT, &args![row, r]).u32();
                 let total = e.call(FLOAT_VECTOR_AT, &args![column_totals, c]).u32();
                 let along = narrow(x87_mul(
@@ -2493,7 +2571,11 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
             }
             c += 1;
         }
-        e.call(FLOAT_VECTOR_VECTOR_TIDY, &args![column_lengths]);
+        typed_call!(
+            FAMILY,
+            0x00b1_fe80,
+            super::vector_storage::tidy_records(e, Ptr::new(OneWord::one_word(column_lengths)))
+        );
         typed_call!(
             FAMILY,
             0x00b3_9460,
@@ -2501,13 +2583,21 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
         );
         e.call(FLOAT_VECTOR_TIDY, &args![column_totals]);
         e.call(FLOAT_VECTOR_RELEASE, &args![column_totals]);
-        e.call(CVEC3_VECTOR_TIDY, &args![normals]);
+        typed_call!(
+            FAMILY,
+            0x00b1_fca0,
+            super::vector_storage::tidy_triples(e, Ptr::new(OneWord::one_word(normals)))
+        );
         typed_call!(
             FAMILY,
             0x00b3_9460,
             spline::fn_00b39460(e, Ptr::new(normals))
         );
-        e.call(CVEC3_VECTOR_TIDY, &args![points]);
+        typed_call!(
+            FAMILY,
+            0x00b1_fca0,
+            super::vector_storage::tidy_triples(e, Ptr::new(OneWord::one_word(points)))
+        );
         typed_call!(
             FAMILY,
             0x00b3_9460,
@@ -2534,18 +2624,8 @@ fn strip_column_index(
 }
 
 // Typed from 00b1b960
-/// Builds the triangle-strip indices of one guide for the cross-section frond (frond type 1;
-/// the engine map gives it no name) at detail level `level`, for an engine that has a geometry.
-/// The segment counts are scaled down with the level: the length segments are
-/// `s * (vertices - (minLength + 1)) + (minLength + 1)` and the cross segments
-/// `s * (verticesPerGuideVertex - (2 * minCross + 1)) + (2 * minCross + 1)` (truncated, by
-/// `_ftol2`), with `s = 1 - level / (levels - 1)` (1 for a single level). Each of the
-/// `length segments - 1` rows takes the guide vertices at `row * step` and `(row + 1) * step`
-/// (the last row, or a vertex index past the end, clamps to the final vertex) and gives, left to
-/// right on even rows and right to left on odd rows, the pair of indices of the two rings
-/// (`offset + ring * verticesPerGuideVertex + column`, the column `j * crossStep` clamped), then
-/// repeats the last index to join the rows. The list is registered as a strip of the level
-/// (`00b2fdc0`) and the geometry's strip counter incremented.
+/// Builds the strip indices for one cross-section guide. Odd rows run in reverse to preserve
+/// strip winding.
 pub fn add_cross_section_strip(e: &mut Engine, this: Ptr, level: u32, offset: u32, guide: Ptr) {
     let g = guide.addr();
     if e.get(this.cast(), CFrondEngine::m_pGeometry).is_null() {
@@ -2739,7 +2819,15 @@ pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals
             ));
             let z = narrow(x87_sub(x87_mul(value, m32(e, g + 0x1C)), mlocal(offset)));
             e.mem.set_f32(at + 8, z);
-            e.call(CVEC3_VECTOR_PUSH, &args![points, point]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e4c0,
+                super::vector_storage::push_triple(
+                    e,
+                    points.cast(),
+                    Ptr::new(OneWord::one_word(point))
+                )
+            );
         });
         i += 1;
     }
@@ -2752,7 +2840,15 @@ pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals
             copy_words(e, copy.addr(), element, 3);
             let mirrored = x87_mul(ld(e, copy.addr() + 4), e.global::<f64>(MIRROR_FACTOR));
             st(e, copy.addr() + 4, mirrored);
-            e.call(CVEC3_VECTOR_PUSH, &args![points, copy]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e4c0,
+                super::vector_storage::push_triple(
+                    e,
+                    points.cast(),
+                    Ptr::new(OneWord::one_word(copy))
+                )
+            );
         });
         k -= 1;
     }
@@ -2786,7 +2882,15 @@ pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals
             e.mem.set_f32(at + 4, cosine);
             e.mem.set_f32(at + 8, sine);
             typed_call!(FAMILY, 0x00b1_2790, branch::normalize(e, normal));
-            e.call(CVEC3_VECTOR_PUSH, &args![normals, normal]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e4c0,
+                super::vector_storage::push_triple(
+                    e,
+                    normals.cast(),
+                    Ptr::new(OneWord::one_word(normal))
+                )
+            );
         });
         i += 1;
     }
@@ -2832,9 +2936,15 @@ pub fn set_texture_coords(
             if vertex >= count {
                 break;
             }
-            e.call(
-                GEOMETRY_SET_TEX_COORDS,
-                &args![geometry, u32::from(texture_index), local],
+            typed_call!(
+                FAMILY,
+                0x00b3_1070,
+                super::strip_vectors::remap_texture_coords(
+                    e,
+                    geometry.cast(),
+                    texture_index,
+                    Ptr::new(OneWord::one_word(local))
+                )
             );
             let counter = e.mem.u16(geometry.addr().wrapping_add(0x22));
             e.mem
@@ -2884,18 +2994,8 @@ pub fn assign_spline(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 }
 
 // Typed from 00b1c850
-/// `CFrondEngine::BuildGuideLods` (Xbox PDB; `fastcall`, `this` in ECX): reduces the guide
-/// vector (`+8`) to the guide lists of every level of detail (`m_vGuideLods`, `+0x20`). It sums
-/// the guides' surface areas (`+0x28`) and finds the largest. A guide whose area is at most the
-/// largest times `1 - largeRetentionPercent` (`+0x78`) keeps a fuzzy area (`+0x2C`):
-/// `r * largest^2 + (1 - r) * area` with `r = GetUniform(0, fuzziness)` (`+0x74`); any other
-/// guide is copied to a local list and erased from the guide vector. Both lists are sorted
-/// (`00b23cd0`) and the removed guides inserted at the front of the guide vector one by one.
-/// For each lod level `l` (`+0x68` of them) the area budget is the total times
-/// `max% + (min% - max%) * l / (levels - 1)` (`max%` alone for a single level); the guides, in
-/// order, are copied to a list while the accumulated area is at most the budget before each
-/// copy. This includes the guide that crosses the budget. A budget at or below zero gives an
-/// empty list. The list is appended to the guide-lod vector.
+/// `CFrondEngine::BuildGuideLods` (Xbox PDB). A guide crossing the surface-area budget belongs
+/// to the current LOD.
 pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let guides = base + 8;
@@ -2952,7 +3052,15 @@ pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
                     let (proxy, position) = iterator_words(e, at);
                     e.mem.set_u32(at + 8, proxy);
                     e.mem.set_u32(at + 12, position);
-                    e.call(ITERATOR_ADVANCE, &args![at + 8, i]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_3460,
+                        super::frond_vectors::advance_vertex_iterator(
+                            e,
+                            Ptr::new(at + 8),
+                            OneWord::one_word(i) as i32
+                        )
+                    );
                     let (proxy, position) = iterator_words(e, at + 8);
                     typed_call!(
                         FAMILY,
@@ -3049,12 +3157,20 @@ pub fn build_guide_lods(e: &mut Engine, this: Ptr) {
                     0x00b1_df80,
                     push_lod(e, Ptr::new(base + 0x20), Ptr::new(list))
                 );
-                e.call(GUIDE_VECTOR_TIDY, &args![list]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_ec70,
+                    super::vector_storage::tidy_nested_records(e, Ptr::new(list))
+                );
                 typed_call!(FAMILY, 0x00b3_9460, spline::fn_00b39460(e, Ptr::new(list)));
             });
             level += 1;
         }
-        e.call(GUIDE_VECTOR_TIDY, &args![removed]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ec70,
+            super::vector_storage::tidy_nested_records(e, Ptr::new(removed))
+        );
         typed_call!(
             FAMILY,
             0x00b3_9460,
@@ -3090,9 +3206,16 @@ fn sort_guides(e: &mut Engine, vector: u32) {
         );
         let (_, last_position) = iterator_words(e, last_iterator);
         let (_, first_position) = iterator_words(e, first_iterator);
-        e.call(
-            GUIDE_SORT,
-            &args![first_position, last_position, count as u32, 0u32],
+        typed_call!(
+            FAMILY,
+            0x00b2_3cd0,
+            super::frond_vectors::sort_guides(
+                e,
+                first_position,
+                last_position,
+                OneWord::one_word(count as u32) as i32,
+                0u8
+            )
         );
     });
 }
@@ -3157,7 +3280,11 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             .wrapping_mul(0x18)
             .wrapping_add(e.mem.u32(o + 0x0C));
         let (first, target) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
-        e.call(VECTOR_ASSIGN_RANGE, &args![first, middle, target]);
+        typed_call!(
+            FAMILY,
+            0x00b2_36a0,
+            super::frond_vectors::copy_six_words(e, first, middle, target)
+        );
         let (end, last) = (e.mem.u32(t + 0x10), e.mem.u32(o + 0x10));
         let result = typed_call!(
             FAMILY,
@@ -3178,7 +3305,11 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         e.call(OPERATOR_DELETE, &args![first]);
     }
     let size = vector_len(e, o, 0x18);
-    if e.call(VECTOR_RESERVE, &args![this, size]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b1_f590,
+        super::vector_storage::buy_records(e, this.cast(), size)
+    ) {
         let target = e.mem.u32(t + 0x0C);
         let (first, last) = (e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10));
         let result = typed_call!(
@@ -3272,7 +3403,11 @@ pub fn assign_float_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// nothing (`00b1eb00`, 0). Returns `this`.
 pub fn construct_guide_vector(e: &mut Engine, this: Ptr) -> Ptr {
     construct_vector(e, this, |e, this| {
-        e.call(0x00b1_eb00, &args![this, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x00b1_eb00,
+            super::vector_storage::buy_nested_records(e, this.cast(), 0u32)
+        );
     })
 }
 
@@ -3307,7 +3442,11 @@ pub fn push_vertex(e: &mut Engine, this: Ptr, value: Ptr) {
 /// The destructor of the guide vector (the engine map gives it no name): tidies it (`00b1ec70`)
 /// and frees its proxy.
 pub fn destroy_guide_vector(e: &mut Engine, this: Ptr) {
-    e.call(GUIDE_VECTOR_TIDY, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b1_ec70,
+        super::vector_storage::tidy_nested_records(e, this.cast())
+    );
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -3374,7 +3513,13 @@ pub fn insert_guide(
                 insert_guide_copies(e, this, proxy, pos, 1, value)
             );
         },
-        0x00b2_3460,
+        |e, iterator, index| {
+            typed_call!(
+                FAMILY,
+                0x00b2_3460,
+                super::frond_vectors::advance_vertex_iterator(e, iterator, index)
+            );
+        },
     )
 }
 
@@ -3386,14 +3531,16 @@ pub fn insert_guide(
 pub fn erase_guide(e: &mut Engine, this: Ptr, out: Ptr, _unused_2: u32, position: u32) -> Ptr {
     let base = this.addr();
     let last = e.mem.u32(base + 0x10);
-    e.call(
-        GUIDE_MOVE_DOWN,
-        &args![position.wrapping_add(0x38), last, position],
+    typed_call!(
+        FAMILY,
+        0x00b2_3760,
+        super::frond_vectors::assign_guides(e, position.wrapping_add(0x38), last, position)
     );
     let last = e.mem.u32(base + 0x10);
-    e.call(
-        GUIDE_DESTROY_RANGE,
-        &args![this, last.wrapping_sub(0x38), last],
+    typed_call!(
+        FAMILY,
+        0x00b1_ebc0,
+        super::vector_storage::destroy_nested_range(e, this.cast(), last.wrapping_sub(0x38), last)
     );
     let last = e.mem.u32(base + 0x10).wrapping_sub(0x38);
     e.mem.set_u32(base + 0x10, last);
@@ -3537,7 +3684,18 @@ pub fn push_float_vector(e: &mut Engine, this: Ptr, value: Ptr) {
             );
         },
         |e, this, out, proxy, pos, value| {
-            e.call(0x00b1_fd50, &args![this, out, proxy, pos, value]);
+            typed_call!(
+                FAMILY,
+                0x00b1_fd50,
+                super::vector_storage::insert_record(
+                    e,
+                    this.cast(),
+                    Ptr::new(OneWord::one_word(out)),
+                    proxy,
+                    pos,
+                    value.cast()
+                )
+            );
         },
     );
 }
@@ -3563,9 +3721,26 @@ pub fn insert_vertex(
         value,
         0x38,
         |e, this, proxy, pos, value| {
-            e.call(0x00b2_0360, &args![this, proxy, pos, 1u32, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_0360,
+                super::frond_vectors::insert_vertices(
+                    e,
+                    this.cast(),
+                    proxy,
+                    pos,
+                    1u32,
+                    value.cast()
+                )
+            );
         },
-        0x00b2_3460,
+        |e, iterator, index| {
+            typed_call!(
+                FAMILY,
+                0x00b2_3460,
+                super::frond_vectors::advance_vertex_iterator(e, iterator, index)
+            );
+        },
     )
 }
 
@@ -3594,13 +3769,23 @@ pub fn erase_guides(
         e.mem.set_u32(first + 4, first_position);
         e.mem.set_u32(last, last_proxy);
         e.mem.set_u32(last + 4, last_position);
-        if e.call(ITERATORS_DIFFER, &args![first, last]).bool() {
+        if typed_call!(
+            FAMILY,
+            0x00b1_6830,
+            super::flare_vectors::iterators_differ(e, Ptr::new(first), Ptr::new(last))
+        ) {
             let end = e.mem.u32(base + 0x10);
-            let new_end = e
-                .call(GUIDE_MOVE_DOWN, &args![last_position, end, first_position])
-                .u32();
+            let new_end = typed_call!(
+                FAMILY,
+                0x00b2_3760,
+                super::frond_vectors::assign_guides(e, last_position, end, first_position)
+            );
             let end = e.mem.u32(base + 0x10);
-            e.call(GUIDE_DESTROY_RANGE, &args![this, new_end, end]);
+            typed_call!(
+                FAMILY,
+                0x00b1_ebc0,
+                super::vector_storage::destroy_nested_range(e, this.cast(), new_end, end)
+            );
             e.mem.set_u32(base + 0x10, new_end);
         }
         let (proxy, position) = iterator_words(e, first);
@@ -3611,20 +3796,8 @@ pub fn erase_guides(
 }
 
 // Typed from 00b1ecf0
-/// The insertion of `count` copies of the guide at `value` before the position `position` of
-/// the guide vector (`std::vector<SFrondGuide>::_Insert_n`; the engine map gives it no name;
-/// the first argument, a proxy, is not read). A count of zero does nothing; a result above the
-/// maximum size (`0x4924924` elements) raises the length error (`00b0fb80`). Without room the
-/// vector grows to one and a half times its capacity (at least the new size, `00b23980`): the
-/// elements before the position are copied to the new storage (`00b26450`), the copies of the
-/// value constructed (`00b24180`) and the later elements copied after them (`00b24030`), the old
-/// elements destroyed (`00b1ebc0`) and its storage freed. With room, a temporary copy of the
-/// value is made (`00b1ff50`); when fewer elements follow the position than are inserted the
-/// tail moves up (`00b26450`), copies of the value are constructed past the old end
-/// (`00b24180`) and the rest of the range assigned (`00b249d0`); otherwise the last `count`
-/// elements are constructed past the end (`00b24030`), the others moved up (`00b238e0`) and the
-/// range assigned. ADR-0013 leaves the catch-and-rethrow frame at `00b1ecf3`/`00b1ecfa`
-/// (armed at `00b1eeae`) untranslated.
+/// Checked insertion of 0x38-byte frond guide copies. The source can alias the vector; the
+/// exception frame is omitted under ADR-0013.
 pub fn insert_guide_copies(
     e: &mut Engine,
     this: Ptr,
@@ -3657,7 +3830,11 @@ pub fn insert_guide_copies(
         if capacity < required {
             capacity = required;
         }
-        let storage = e.call(GUIDE_ALLOCATE, &args![capacity, 0u32]).u32();
+        let storage = typed_call!(
+            FAMILY,
+            0x00b2_3980,
+            super::frond_vectors::allocate_vertices(e, capacity, 0u32)
+        );
         let first = e.mem.u32(t + 0x0C);
         let copied = typed_call!(
             FAMILY,
@@ -3680,7 +3857,11 @@ pub fn insert_guide_copies(
         if e.mem.u32(t + 0x0C) != 0 {
             let first = e.mem.u32(t + 0x0C);
             let last = e.mem.u32(t + 0x10);
-            e.call(GUIDE_DESTROY_RANGE, &args![this, first, last]);
+            typed_call!(
+                FAMILY,
+                0x00b1_ebc0,
+                super::vector_storage::destroy_nested_range(e, this.cast(), first, last)
+            );
             e.call(OPERATOR_DELETE, &args![first]);
         }
         e.mem
@@ -3693,7 +3874,11 @@ pub fn insert_guide_copies(
     let after = (e.mem.u32(t + 0x10).wrapping_sub(position) as i32 / 0x38) as u32;
     e.with_stack(0x38, |e, temporary| {
         let temp = temporary.addr();
-        e.call(GUIDE_COPY_CONSTRUCT, &args![temp, value]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ff50,
+            super::frond_vectors::copy_guide(e, Ptr::new(temp), value.cast())
+        );
         if after < count {
             // Fewer elements follow the position than are inserted.
             let last = e.mem.u32(t + 0x10);
@@ -3738,7 +3923,11 @@ pub fn insert_guide_copies(
                 frond_leaf_geometry::copy_guides(e, tail, last, last, t + 8)
             );
             e.mem.set_u32(t + 0x10, end);
-            e.call(GUIDE_MOVE_UP, &args![position, tail, last]);
+            typed_call!(
+                FAMILY,
+                0x00b2_38e0,
+                super::frond_vectors::move_guides_backward(e, position, tail, last)
+            );
             let stop = count.wrapping_mul(0x38).wrapping_add(position);
             let mut element = position;
             while element != stop {
@@ -3778,9 +3967,26 @@ pub fn insert_lod(
         value,
         0x18,
         |e, this, proxy, pos, value| {
-            e.call(0x00b2_0ce0, &args![this, proxy, pos, 1u32, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_0ce0,
+                super::frond_vectors::insert_guide_vectors(
+                    e,
+                    this.cast(),
+                    proxy,
+                    pos,
+                    1u32,
+                    value.cast()
+                )
+            );
         },
-        0x00b1_6890,
+        |e, iterator, index| {
+            typed_call!(
+                FAMILY,
+                0x00b1_6890,
+                super::flare_vectors::advance_flares(e, iterator, index as u32)
+            );
+        },
     )
 }
 
@@ -3793,7 +3999,11 @@ pub fn tidy_lod_vector(e: &mut Engine, this: Ptr) {
     if e.mem.u32(base + 0x0C) != 0 {
         let first = e.mem.u32(base + 0x0C);
         let last = e.mem.u32(base + 0x10);
-        e.call(GUIDE_LOD_DESTROY_RANGE, &args![this, first, last]);
+        typed_call!(
+            FAMILY,
+            0x00b2_0c30,
+            super::frond_vectors::destroy_guide_vectors(e, this.addr(), first, last)
+        );
         let storage = e.mem.u32(base + 0x0C);
         e.call(OPERATOR_DELETE, &args![storage]);
     }
@@ -3824,9 +4034,26 @@ pub fn insert_texture(
         value,
         0x2C,
         |e, this, proxy, pos, value| {
-            e.call(0x00b2_1560, &args![this, proxy, pos, 1u32, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_1560,
+                super::frond_vectors::insert_textures(
+                    e,
+                    this.cast(),
+                    proxy,
+                    pos,
+                    1u32,
+                    value.cast()
+                )
+            );
         },
-        0x00b2_3520,
+        |e, iterator, index| {
+            typed_call!(
+                FAMILY,
+                0x00b2_3520,
+                super::frond_vectors::advance_texture_iterator(e, iterator, index)
+            );
+        },
     )
 }
 
@@ -3855,14 +4082,17 @@ pub fn erase_textures(
         e.mem.set_u32(first + 4, first_position);
         e.mem.set_u32(last, last_proxy);
         e.mem.set_u32(last + 4, last_position);
-        if e.call(ITERATORS_DIFFER, &args![first, last]).bool() {
+        if typed_call!(
+            FAMILY,
+            0x00b1_6830,
+            super::flare_vectors::iterators_differ(e, Ptr::new(first), Ptr::new(last))
+        ) {
             let end = e.mem.u32(base + 0x10);
-            let new_end = e
-                .call(
-                    TEXTURE_MOVE_DOWN,
-                    &args![last_position, end, first_position],
-                )
-                .u32();
+            let new_end = typed_call!(
+                FAMILY,
+                0x00b2_3830,
+                super::frond_vectors::assign_textures(e, last_position, end, first_position)
+            );
             let old_end = e.mem.u32(base + 0x10);
             let mut element = new_end;
             while element != old_end {
@@ -3903,7 +4133,11 @@ pub fn reserve_textures(e: &mut Engine, this: Ptr, count: u32) -> bool {
         typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
         return true;
     }
-    let storage = e.call(ALLOCATE_TEXTURES, &args![count, 0u32]).u32();
+    let storage = typed_call!(
+        FAMILY,
+        0x00b2_3b50,
+        super::frond_vectors::allocate_textures(e, count, 0u32)
+    );
     e.mem.set_u32(base + 0x0C, storage);
     e.mem.set_u32(base + 0x10, storage);
     e.mem

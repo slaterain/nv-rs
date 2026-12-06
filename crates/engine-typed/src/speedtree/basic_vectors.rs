@@ -1,6 +1,8 @@
 //! Checked byte, integer and 0x1c-byte vectors: insertion, byte resizing and erasing, storage and tidy.
 
+use super::run_00b0eca0::CheckedIterator;
 use super::{run_00b0eca0, FAMILY};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
 use engine_core::{args, Engine};
@@ -10,16 +12,6 @@ use super::parts_layout::StlVector;
 
 const DEALLOCATE: u32 = 0x00aa_4060;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
-const INSERT_BYTES: u32 = 0x00b0_ecf0;
-const INSERT_INTS: u32 = 0x00b0_f410;
-const INSERT_STRUCTS: u32 = 0x00b0_fc00;
-const ADVANCE_BYTES: u32 = 0x00b1_0670;
-const ADVANCE_INTS: u32 = 0x00b1_05b0;
-const ADVANCE_STRUCTS: u32 = 0x00b1_04f0;
-const COPY_BYTES: u32 = 0x00b1_0730;
-const ITERATOR_NOT_EQUAL: u32 = 0x00b1_0490;
-const ALLOCATE_INTS: u32 = 0x00b1_0830;
-const ALLOCATE_STRUCTS: u32 = 0x00b1_08e0;
 const INT_MAX_COUNT: u32 = 0x3FFF_FFFF;
 const STRUCT_MAX_COUNT: u32 = 0x0924_9249;
 
@@ -27,8 +19,8 @@ const STRUCT_MAX_COUNT: u32 = 0x0924_9249;
 /// counted, its `_Insert_n` and its iterator advance.
 struct ElementKind {
     count_between: fn(first: u32, last: u32) -> u32,
-    insert: u32,
-    advance: u32,
+    insert: fn(&mut Engine, Ptr<StlVector>, u32, u32, Ptr),
+    advance: fn(&mut Engine, Ptr<CheckedIterator>, u32),
 }
 
 fn count_bytes(first: u32, last: u32) -> u32 {
@@ -45,18 +37,54 @@ fn count_structs(first: u32, last: u32) -> u32 {
 
 const BYTES: ElementKind = ElementKind {
     count_between: count_bytes,
-    insert: INSERT_BYTES,
-    advance: ADVANCE_BYTES,
+    insert: |e, this, proxy, position, value| {
+        typed_call!(
+            FAMILY,
+            0x00b0_ecf0,
+            run_00b0eca0::byte_vector_insert_n(e, this, proxy, position, 1, value)
+        );
+    },
+    advance: |e, iterator, offset| {
+        typed_call!(
+            FAMILY,
+            0x00b1_0670,
+            run_00b0eca0::checked_iterator_advance_byte(e, iterator, offset)
+        );
+    },
 };
 const INTS: ElementKind = ElementKind {
     count_between: count_ints,
-    insert: INSERT_INTS,
-    advance: ADVANCE_INTS,
+    insert: |e, this, proxy, position, value| {
+        typed_call!(
+            FAMILY,
+            0x00b0_f410,
+            run_00b0eca0::int_vector_insert_n(e, this, proxy, position, 1, value)
+        );
+    },
+    advance: |e, iterator, offset| {
+        typed_call!(
+            FAMILY,
+            0x00b1_05b0,
+            run_00b0eca0::checked_iterator_advance_int(e, iterator, offset)
+        );
+    },
 };
 const STRUCTS: ElementKind = ElementKind {
     count_between: count_structs,
-    insert: INSERT_STRUCTS,
-    advance: ADVANCE_STRUCTS,
+    insert: |e, this, proxy, position, value| {
+        typed_call!(
+            FAMILY,
+            0x00b0_fc00,
+            run_00b0eca0::struct_vector_insert_n(e, this, proxy, position, 1, value)
+        );
+    },
+    advance: |e, iterator, offset| {
+        typed_call!(
+            FAMILY,
+            0x00b1_04f0,
+            run_00b0eca0::checked_iterator_advance_struct(e, iterator, offset)
+        );
+    },
 };
 
 /// `vector::insert(where, value)` of one element: remembers the offset of `position` from the
@@ -83,13 +111,13 @@ fn insert_one(
         }
         (kind.count_between)(first, position)
     };
-    e.call(kind.insert, &args![this, proxy, position, 1u32, value]);
+    (kind.insert)(e, this, proxy, position, value);
     let first = e.mem.u32(vector + 0x0C);
     let new_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), new_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        e.call(kind.advance, &args![iterator, offset]);
+        (kind.advance)(e, iterator.cast(), offset);
         let advanced_proxy = e.mem.u32(iterator.addr());
         let advanced = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), advanced_proxy);
@@ -106,7 +134,8 @@ fn buy(
     e: &mut Engine,
     this: Ptr<StlVector>,
     count: u32,
-    (max, size, allocate): (u32, u32, u32),
+    (max, size): (u32, u32),
+    allocate: impl FnOnce(&mut Engine, u32) -> u32,
 ) -> bool {
     let vector = this.addr();
     e.mem.set_u32(vector + 0x0C, 0);
@@ -119,7 +148,7 @@ fn buy(
     if max < count {
         typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
-        let storage = e.call(allocate, &args![count, 0u32]).u32();
+        let storage = allocate(e, count);
         e.mem.set_u32(vector + 0x0C, storage);
         let first = e.mem.u32(vector + 0x0C);
         e.mem.set_u32(vector + 0x10, first);
@@ -162,7 +191,18 @@ pub fn resize_bytes(e: &mut Engine, this: Ptr<StlVector>, new_size: u32, value: 
                     .u32(vector + 0x10)
                     .wrapping_sub(e.mem.u32(vector + 0x0C)),
             );
-            e.call(INSERT_BYTES, &args![this, proxy, last, missing, slot]);
+            typed_call!(
+                FAMILY,
+                0x00b0_ecf0,
+                super::run_00b0eca0::byte_vector_insert_n(
+                    e,
+                    this.cast(),
+                    proxy,
+                    last,
+                    missing,
+                    Ptr::new(OneWord::one_word(slot))
+                )
+            );
         });
     } else if new_size
         < e.mem
@@ -176,7 +216,15 @@ pub fn resize_bytes(e: &mut Engine, this: Ptr<StlVector>, new_size: u32, value: 
         e.with_stack(8, |e, iterator| {
             e.mem.set_u32(iterator.addr(), first_proxy);
             e.mem.set_u32(iterator.addr() + 4, first);
-            e.call(ADVANCE_BYTES, &args![iterator, new_size]);
+            typed_call!(
+                FAMILY,
+                0x00b1_0670,
+                super::run_00b0eca0::checked_iterator_advance_byte(
+                    e,
+                    Ptr::new(OneWord::one_word(iterator)),
+                    new_size
+                )
+            );
             let proxy = e.mem.u32(iterator.addr());
             let position = e.mem.u32(iterator.addr() + 4);
             e.with_stack(8, |e, result| {
@@ -231,14 +279,23 @@ pub fn erase_bytes(
         e.mem.set_u32(iterators.addr() + 4, first_position);
         e.mem.set_u32(iterators.addr() + 8, last_proxy);
         e.mem.set_u32(iterators.addr() + 12, last_position);
-        e.call(ITERATOR_NOT_EQUAL, &args![iterators, iterators.byte_add(8)])
-            .bool()
+        typed_call!(
+            FAMILY,
+            0x00b1_0490,
+            super::run_00b0eca0::checked_iterator_ne(
+                e,
+                Ptr::new(OneWord::one_word(iterators)),
+                iterators.byte_add(8).cast()
+            )
+        )
     });
     if moved {
         let last = e.mem.u32(vector + 0x10);
-        let new_last = e
-            .call(COPY_BYTES, &args![last_position, last, first_position])
-            .u32();
+        let new_last = typed_call!(
+            FAMILY,
+            0x00b1_0730,
+            super::run_00b0eca0::byte_copy(e, last_position, last, first_position)
+        );
         e.mem.set_u32(vector + 0x10, new_last);
     }
     e.mem.set_u32(out.addr(), first_proxy);
@@ -266,7 +323,9 @@ pub fn insert_int(
 /// last to the block and the end `count * 4` bytes after it. Returns true.
 // Typed from 00b0e730
 pub fn buy_ints(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> bool {
-    buy(e, this, count, (INT_MAX_COUNT, 4, ALLOCATE_INTS))
+    buy(e, this, count, (INT_MAX_COUNT, 4), |e, count| {
+        typed_call!(FAMILY, 0x00b1_0830, run_00b0eca0::int_allocate(e, count, 0))
+    })
 }
 
 /// The tidy of the int vector (identified from the code; `fastcall`): frees the storage when
@@ -303,7 +362,13 @@ pub fn insert_struct(
 /// `00b108e0` and a `count * 0x1C` end. Returns true after a nonzero count.
 // Typed from 00b0e9c0
 pub fn buy_structs(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> bool {
-    buy(e, this, count, (STRUCT_MAX_COUNT, 0x1C, ALLOCATE_STRUCTS))
+    buy(e, this, count, (STRUCT_MAX_COUNT, 0x1C), |e, count| {
+        typed_call!(
+            FAMILY,
+            0x00b1_08e0,
+            run_00b0eca0::struct_allocate(e, count, 0)
+        )
+    })
 }
 
 /// The tidy of the 0x1C-byte element vector (identified from the code; `fastcall`): when there is

@@ -1,22 +1,10 @@
 //! Guest layouts and the inlined checked iterator steps of the geometry containers.
 
-use super::branch::INVALID_PARAMETER;
+pub use super::run_00b0eca0::StlVector;
+use super::run_00b0eca0::{self, StlVectorImage};
 use engine_core::ptr::{Inline, Ptr};
-use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, Engine};
+use engine_core::Engine;
 
-crate::image! {
-    /// The PC `std::vector` (VC9, checked iterators), 0x18 bytes: the proxy at `+0`, the first,
-    /// last and end pointers at `+0x0C`, `+0x10` and `+0x14`.
-    pub struct StlVector / StlVectorImage: 0x18 {
-        0x0 m_proxy: u32,
-        0x4 padding_4: [u8; 8],
-        0xc m_first: u32,
-        0x10 m_last: u32,
-        0x14 m_end: u32,
-    }
-
-}
 crate::image! {
     /// `CIndexedGeometry` (Xbox PDB), 0x190 bytes on the PC: each of its fifteen
     /// `std::vector`s is 8 bytes larger than on the Xbox (0x18 instead of 0x10), so the offsets
@@ -66,42 +54,8 @@ crate::image! {
     }
 }
 
-/// The container a checked iterator belongs to: the first word of its proxy (`*proxy`), or 0
-/// when the iterator has no proxy.
-fn iterator_owner(e: &Engine, iterator: u32) -> u32 {
-    let proxy = e.mem.u32(iterator);
-    if proxy == 0 {
-        0
-    } else {
-        e.mem.u32(proxy)
-    }
-}
-
-/// The checked `iterator += n` of the vector iterators, with `bytes` = `n * element size`:
-/// without a proxy, or with a target outside `[first, last]` of the container, the
-/// invalid-parameter path runs; the element pointer (`+4`) then advances.
-pub(crate) fn advance_checked_iterator(e: &mut Engine, iterator: u32, bytes: u32) {
-    if e.mem.u32(iterator) == 0 {
-        e.call(INVALID_PARAMETER, &args![]);
-    }
-    let target = e.mem.u32(iterator + 4).wrapping_add(bytes);
-    let mut inside = false;
-    let owner = iterator_owner(e, iterator);
-    if target <= e.mem.u32(owner.wrapping_add(0x10)) {
-        let owner = iterator_owner(e, iterator);
-        inside = e.mem.u32(owner.wrapping_add(0x0C)) <= target;
-    }
-    if !inside {
-        e.call(INVALID_PARAMETER, &args![]);
-    }
-    let target = e.mem.u32(iterator + 4).wrapping_add(bytes);
-    e.mem.set_u32(iterator + 4, target);
-}
-
-/// Copies a float through the x87, quieting a signalling NaN.
-pub(super) fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    let bits = x87_quiet_bits(e.mem.u32(from));
-    e.mem.set_u32(to, bits);
+pub(super) fn advance_checked_iterator(e: &mut Engine, iterator: u32, bytes: u32) {
+    run_00b0eca0::advance_checked_iterator(e, Ptr::new(iterator), bytes);
 }
 
 /// The low short of a guest word.
