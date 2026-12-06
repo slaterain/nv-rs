@@ -272,9 +272,9 @@ fn block(e: &mut Engine, size: u32, value: u32) -> u32 {
 /// A locale info on the heap with its parts, for `___freetlocinfo`. `parts`: bits 0 and 1 the
 /// `lconv` (none, the C locale's, or a block), bit 2 its count present and bit 3 that count 0, bits
 /// 4 to 7 the monetary and numeric counts (present, 0), bits 8 and 9 the ctype count (present, 0),
-/// bits 10 and 11 the `lc_time` (the C locale's, else a block, its count 0). `categories`: five
-/// bits each: the name is the C locale's, its count present, the counts 0, a wide name, its count
-/// present.
+/// bits 10 and 11 the `lc_time` (the C locale's, its count 0 as in the image, else a block, its
+/// count 0). `categories`: five bits each: the name is the C locale's, its count present, the
+/// counts 0, a wide name, its count present.
 fn heap_locale_info(e: &mut Engine, parts: u32, categories: u32) -> u32 {
     let bit = |word: u32, n: u32| word >> n & 1 != 0;
     let info = block(e, 0xd8, 0);
@@ -306,6 +306,7 @@ fn heap_locale_info(e: &mut Engine, parts: u32, categories: u32) -> u32 {
     let upper = block(e, 0x180, 0);
     e.mem.set_u32(info + 0xd0, upper + 0x80);
     let time = if bit(parts, 10) {
+        e.mem.set_u32(C_LC_TIME + 0xb4, 0);
         C_LC_TIME
     } else {
         let time = block(e, 0xb8, 0);
@@ -616,7 +617,8 @@ fn freetlocinfo() {
         .part()
         .inputs(&[
             Input::Of(&[
-                0xbfe, 0, 0xffe, 0x001, 0x007, 0x00a, 0x0de, 0x07e, 0x10e, 0x20e, 0x30e, 0x800,
+                0xbfe, 0, 0xffe, 0x001, 0x00d, 0xffd, 0x007, 0x00a, 0x0de, 0x07e, 0x10e, 0x20e,
+                0x30e, 0x800,
             ]),
             Input::Of(MASKS),
         ])
