@@ -1506,7 +1506,7 @@ pub fn fn_00694620(e: &mut Engine, this: Ptr<NavMesh>, value: u32) {
     if info.addr() != 0 {
         let flag = typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, mesh));
         let info = e.get(this, NavMesh::pNavMeshInfo);
-        fn_00693ef0(e, info, flag);
+        e.call(0x0069_3ef0, &args![info, flag]);
     }
 }
 

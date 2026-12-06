@@ -7767,13 +7767,13 @@ pub fn pathing_profile_pathing(
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
                     e.call(0x006dad40, &args![request, element]);
                     let results = f.at(-0xbc);
-                    fn_006dae60(e, Ptr::new(results));
+                    e.call(0x006dae60, &args![Ptr::<()>::new(results)]);
                     e.call(
                         0x006d62e0,
                         &args![Ptr::<()>::new(request), Ptr::<()>::new(results)],
                     );
-                    fn_006dae90(e, Ptr::new(results));
-                    fn_006dad70(e, Ptr::new(request));
+                    e.call(0x006dae90, &args![Ptr::<()>::new(results)]);
+                    e.call(0x006dad70, &args![Ptr::<()>::new(request)]);
                 }
                 2 => {
                     let worldspace = e.call(LOCATION_GET_WORLDSPACE, &args![location]).u32();

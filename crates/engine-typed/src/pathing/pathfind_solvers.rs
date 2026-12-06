@@ -36,6 +36,9 @@ const TIMER_SCOPE_CONSTRUCT: u32 = 0x0040_4eb0;
 const TIMER_SCOPE_DESTROY: u32 = 0x0040_4ee0;
 /// The timer kind every solver passes.
 const TIMER_SCOPE_KIND: u32 = 0x2d;
+/// `006d4570`, a point near a location (its native, `pathfind_points::fn_006d4570`, is not
+/// registered yet).
+const FIND_POINT_NEAR: u32 = 0x006d_4570;
 const PATHFIND_SOURCE_FILE_NAME: u32 = 0x0106_cb70;
 
 /// `cdecl (size)`: the allocator, returns the block.
@@ -488,16 +491,11 @@ pub fn fn_006d0be0(
             0x0069_ef80,
             super::search::request_radius(e, request.cast())
         ));
-        if typed_call!(
-            FAMILY,
-            0x006d_4570,
-            super::pathfind_points::fn_006d4570(
-                e,
-                Ptr::new(goal_location),
-                radius,
-                Ptr::new(found_point)
-            )
-        ) {
+        // By address: the native `fn_006d4570` stays unregistered until a test drives its flood,
+        // near-edge marking and border pick.
+        if e.call(FIND_POINT_NEAR, &args![goal_location, radius, found_point])
+            .bool()
+        {
             // Pull the goal to the request's radius from the found point.
             let offset = at(-0x4294);
             let found_position = found_point + 0xc;

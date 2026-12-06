@@ -32,6 +32,10 @@ use engine_core::{args, typed_call, Engine};
 /// `ECX` = location, stack (reference): `PathingLocation::PathingLocation_ov3` (Xbox PDB),
 /// returns `ECX`.
 const LOCATION_CONSTRUCT_AT_REFERENCE: u32 = 0x006d_cd70;
+/// `006d3b40`, the safe straight line search (its native, `fn_006d3b40`, is not registered yet).
+const SAFE_STRAIGHT_LINE_FIND: u32 = 0x006d_3b40;
+/// `006d4120`, the edges near a location (its native, `fn_006d4120`, is not registered yet).
+const FIND_EDGES: u32 = 0x006d_4120;
 /// `ECX` = location: its destructor.
 const LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
 /// `ECX` = reference: `TESObjectREFR::GetScale` (Xbox PDB), in `ST0`.
@@ -239,11 +243,11 @@ pub fn pathing_find_safe_straight_line_path_point(
             0x006e_5ee0,
             super::requests::opt_set_max(e, Ptr::new(request), maximum)
         );
-        let found = typed_call!(
-            FAMILY,
-            0x006d_3b40,
-            fn_006d3b40(e, Ptr::<PathingRequest>::new(request), out, 0)
-        );
+        // By address: the native `fn_006d3b40` stays unregistered until a test drives its search,
+        // solve, walk and close-point paths.
+        let found = e
+            .call(SAFE_STRAIGHT_LINE_FIND, &args![request, out, 0u32])
+            .bool();
         typed_call!(
             FAMILY,
             0x006d_3b20,
@@ -875,11 +879,9 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         ) {
             let found = at(-0x1c);
             e.call(PATH_POINT_ARRAY_CONSTRUCT, &args![found]);
-            typed_call!(
-                FAMILY,
-                0x006d_4120,
-                fn_006d4120(e, location, 1, Ptr::new(found))
-            );
+            // By address: the native `fn_006d4120` stays unregistered until a test drives its
+            // candidate recording.
+            e.call(FIND_EDGES, &args![location, 1u32, found]);
             let result = if e.call(ARRAY_IS_EMPTY, &args![found]).bool() {
                 false
             } else {

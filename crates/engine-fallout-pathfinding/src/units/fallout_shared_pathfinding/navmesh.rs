@@ -614,7 +614,7 @@ pub fn nav_mesh_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr<NavMesh> {
 /// then frees the 0x108-byte object when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn fn_0068ed30(e: &mut Engine, this: Ptr<NavMesh>, flags: u32) -> Ptr<NavMesh> {
-    fn_0068ed70(e, this);
+    e.call(0x0068_ed70, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_BLOCK, &args![this, NAV_MESH_SIZE]);
     }
@@ -1482,7 +1482,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
         cover_index += 1;
     }
 
-    fn_006908f0(e, this);
+    e.call(0x0069_08f0, &args![this]);
     let ok = !problems;
     e.call(STRING_DESTRUCT, &args![text]);
     e.mem.free(text.addr());
@@ -1840,7 +1840,11 @@ pub fn fn_006911c0(e: &mut Engine, this: Ptr<NavMesh>) -> u32 {
 /// Forwards `index` to `00691210` on the mesh's search grid; returns its
 /// result, the address of the cell.
 pub fn fn_006911f0(e: &mut Engine, this: Ptr<NavMesh>, index: u32) -> Ptr {
-    fn_00691210(e, this.byte_add(MESH_GRID_OFFSET).cast(), index)
+    e.call(
+        0x0069_1210,
+        &args![this.byte_add(MESH_GRID_OFFSET).cast(), index],
+    )
+    .ptr::<()>()
 }
 
 // Translated from 00691210 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1859,7 +1863,11 @@ pub fn fn_00691210(e: &mut Engine, this: Ptr<NavMeshGrid>, index: u32) -> Ptr {
 /// Forwards `point` to `00691260` on the mesh's search grid; returns its
 /// result, the cell number.
 pub fn fn_00691240(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr) -> u32 {
-    fn_00691260(e, this.byte_add(MESH_GRID_OFFSET).cast(), point)
+    e.call(
+        0x0069_1260,
+        &args![this.byte_add(MESH_GRID_OFFSET).cast(), point],
+    )
+    .u32()
 }
 
 // Translated from 00691260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1868,7 +1876,7 @@ pub fn fn_00691240(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr) -> u32 {
 pub fn fn_00691260(e: &mut Engine, this: Ptr<NavMeshGrid>, point: Ptr) -> u32 {
     let size = e.get(this, NavMeshGrid::iGridSize);
     e.with_stack(8, |e, cell| {
-        fn_006912a0(e, this, point, cell, cell.byte_add(4));
+        e.call(0x0069_12a0, &args![this, point, cell, cell.byte_add(4)]);
         let row = e.mem.u32(cell.addr());
         let column = e.mem.u32(cell.addr() + 4);
         row.wrapping_mul(size).wrapping_add(column)
@@ -1937,7 +1945,7 @@ pub fn fn_00691350(
         let vertex_index = triangle_vertex(e, tri, corner);
         let vertex = fn_0068f0a0(e, this, vertex_index);
         let (row, column) = e.with_stack(8, |e, cell| {
-            fn_006912a0(e, grid, vertex, cell, cell.byte_add(4));
+            e.call(0x0069_12a0, &args![grid, vertex, cell, cell.byte_add(4)]);
             (e.mem.u32(cell.addr()), e.mem.u32(cell.addr() + 4))
         });
         max_row = e.call(UNSIGNED_MAX, &args![max_row, row]).u32();
@@ -1949,7 +1957,9 @@ pub fn fn_00691350(
     while row < max_row.wrapping_add(1) {
         let mut column = min_column;
         while column < max_column.wrapping_add(1) {
-            if fn_006914e0(e, grid, triangle, column, row) {
+            if e.call(0x0069_14e0, &args![grid, triangle, column, row])
+                .bool()
+            {
                 let size = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, grid));
                 let cell_number = size.wrapping_mul(row).wrapping_add(column);
                 e.with_stack(4, |e, slot| {
@@ -1995,9 +2005,9 @@ pub fn fn_00691510(
     cost: f32,
 ) -> u32 {
     e.with_stack(0x28, |e, node| {
-        fn_00691590(e, node.cast(), point, triangle, radius, cost);
+        e.call(0x0069_1590, &args![node, point, triangle, radius, cost]);
         let tri = triangle_element(e, this, triangle as u32);
-        fn_00691570(e, tri, TRIANGLE_FLAG_HAS_AVOID_NODE);
+        e.call(0x0069_1570, &args![tri, TRIANGLE_FLAG_HAS_AVOID_NODE]);
         let nodes = this.at(NavMesh::StaticAvoidNodes);
         e.call(AVOID_NODE_ADD, &args![nodes, node]).u32()
     })
@@ -2022,7 +2032,7 @@ pub fn fn_00691590(
     radius: f32,
     cost: f32,
 ) -> Ptr<NavMeshStaticAvoidNode> {
-    fn_006915d0(e, this, point, radius, cost);
+    e.call(0x0069_15d0, &args![this, point, radius, cost]);
     e.set(this, NavMeshStaticAvoidNode::usTriangle, triangle);
     this
 }
@@ -2063,7 +2073,11 @@ pub fn fn_00691620(e: &mut Engine, this: Ptr<NavMesh>) -> u32 {
 /// Forwards `index` to `00691750` on the mesh's static avoid nodes; returns
 /// the address of that node.
 pub fn fn_00691640(e: &mut Engine, this: Ptr<NavMesh>, index: u32) -> Ptr {
-    fn_00691750(e, this.at(NavMesh::StaticAvoidNodes), index)
+    e.call(
+        0x0069_1750,
+        &args![this.at(NavMesh::StaticAvoidNodes), index],
+    )
+    .ptr::<()>()
 }
 
 // Translated from 00691660 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2079,9 +2093,9 @@ pub fn nav_mesh_get_static_avoid_nodes_for_tri(
     let nodes = this.at(NavMesh::StaticAvoidNodes);
     let count = array_size(e, nodes);
     for index in 0..count {
-        let node = fn_00691750(e, nodes, index);
+        let node = e.call(0x0069_1750, &args![nodes, index]).ptr::<()>();
         if e.call(AVOID_NODE_TRIANGLE, &args![node]).u16() == triangle {
-            let node = fn_00691750(e, nodes, index);
+            let node = e.call(0x0069_1750, &args![nodes, index]).ptr::<()>();
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), node.addr());
                 e.call(ARRAY_PUSH_WORD, &args![out, slot]);
