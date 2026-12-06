@@ -402,9 +402,12 @@ fn run_onexit(e: &mut Engine) {
 /// `doexit(code, quick, retcaller)`, the CRT's exit path. Unless an earlier call finished the exit,
 /// it sets the started word and the `retcaller` byte and, when `quick` is 0, runs the exit
 /// functions registered with `atexit` (last first, each cleared before it runs) and the
-/// pre-terminators; then always the terminators. With `retcaller` 0 it sets the finished word; the
-/// exe's `___crtExitProcess(code)` after that is left to the host, as in the translation, so the
-/// code goes unused here.
+/// pre-terminators; then always the terminators. With `retcaller` 0 it sets the finished word. As
+/// in the translation (its `Translation incomplete` marker), the exe's `_lock(8)` (`00eddf39`)
+/// before all this and its `_unlock(8)` (`00edde5f`: in the `__finally` with `retcaller` nonzero,
+/// after the finished word with 0) are left out, one thread running the exit, and so is its last
+/// step with `retcaller` 0, `___crtExitProcess(code)`, which the host decides on instead: nothing is
+/// called when every table is empty, and the code goes unused here.
 pub fn doexit(e: &mut Engine, _code: i32, quick: i32, retcaller: i32) {
     e.mem.map(EXIT_RETURNS, 0x10);
     if e.mem.u32(EXIT_DONE) != 1 {

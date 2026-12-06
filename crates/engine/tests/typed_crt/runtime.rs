@@ -126,7 +126,9 @@ const ONEXIT_SHAPES: &[(u32, u32)] = &[
 ];
 
 /// `_msize` answers [`CONTROL`]`+8`; `__realloc_crt` answers [`GROWN`] on its first call in mode 0,
-/// on its second in mode 1, never in mode 2.
+/// on its second in mode 1, never in mode 2, and when it answers it copies the old block there as
+/// `realloc` does: the smaller of the old size and the new, at most a page (the old blocks here sit
+/// in [`TABLE`]; the overlap of a large one with [`GROWN`] copies as `memmove` would).
 fn onexit_heap(e: &mut Engine, size: u32, mode: u32) {
     e.mem.set_u32(CONTROL, mode);
     e.mem.set_u32(CONTROL + 8, size);
@@ -141,12 +143,22 @@ fn onexit_heap(e: &mut Engine, size: u32, mode: u32) {
         e.mem.set_u32(CONTROL + 4, n + 1);
         let mode = e.mem.u32(CONTROL);
         let grown = (mode == 0 && n == 0) || (mode == 1 && n == 1);
-        ret(if grown { GROWN } else { 0 })
+        if !grown {
+            return ret(0);
+        }
+        let kept = e.mem.u32(CONTROL + 8).min(a[1]).min(0x1000);
+        if a[0] != 0 && kept != 0 {
+            let old = e.mem.bytes(a[0], kept);
+            e.mem.write(GROWN, &old);
+        }
+        ret(GROWN)
     });
 }
 
 /// Every shape against a block with room, one without (a grow by its size and one by 0x800, each
-/// way the grow goes), and sizes whose grow wraps once or twice.
+/// way the grow goes), and sizes whose grow wraps once or twice. A table in [`TABLE`] holds its
+/// handlers (distinct encoded words), so a grow shows them kept where the new one is appended: four
+/// in a block of 0x10 bytes grow to 0x20 with the fifth after them.
 #[test]
 fn onexit_nolock() {
     Diff::new(entry!(0x00ec_6468, runtime::onexit_nolock(u32) -> u32))
@@ -161,6 +173,11 @@ fn onexit_nolock() {
             runtime_world(e);
             e.map(TABLE, 0x2000);
             let (begin, end) = ONEXIT_SHAPES[case.word(0) as usize];
+            if begin == TABLE {
+                for at in (begin..end).step_by(4) {
+                    e.mem.set_u32(at, (HANDLER_A + (at - begin)) ^ KEY);
+                }
+            }
             e.mem.set_u32(ONEXIT_BEGIN, begin ^ KEY);
             e.mem.set_u32(ONEXIT_END, end ^ KEY);
             onexit_heap(e, case.word(1), case.word(2));
@@ -430,13 +447,28 @@ fn crt_exit_process() {
         .assert_same();
 }
 
+/// `_lock` and `_unlock` (`00eddf39`, `00edde5f`, cdecl, the lock's number), and
+/// `___crtExitProcess` (`00eccca9`, cdecl, the exit code).
+const LOCK: u32 = 0x00ed_df39;
+const UNLOCK: u32 = 0x00ed_de5f;
+const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
+
 /// The exit tables of a case: the exit functions (`table`: none, five with an encoded null, one
 /// never registered and one that stops, three whose middle one registers another, three whose
 /// middle one moves the start up a word and leaves the end, three whose middle one copies the table
-/// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a null, one never registered), the terminators (one), and
-/// whether an earlier exit finished.
-fn exit_world(e: &mut Engine, table: u32, done: u32) {
+/// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a
+/// null, one never registered), the terminators' one slot (`terminator`, 0 as in the exe), and
+/// whether an earlier exit finished. `_lock` and `_unlock` log their words.
+fn exit_world(e: &mut Engine, table: u32, terminator: u32, done: u32) {
     runtime_world(e);
+    e.register(LOCK, |e, a| {
+        log(e, 0xdf39, a[0]);
+        ret(0)
+    });
+    e.register(UNLOCK, |e, a| {
+        log(e, 0xde5f, a[0]);
+        ret(0)
+    });
     for handler in [HANDLER_A, HANDLER_B, HANDLER_C] {
         e.register(handler, |e, _| {
             let tag = e.mem.u32(CONTROL + 0x10);
@@ -491,12 +523,12 @@ fn exit_world(e: &mut Engine, table: u32, done: u32) {
     for (i, f) in [HANDLER_B, 0, HANDLER_OPEN].iter().enumerate() {
         e.mem.set_u32(0x0101_13f4 + 4 * i as u32, *f);
     }
-    e.mem.set_u32(0x0101_1404, HANDLER_C);
+    e.mem.set_u32(0x0101_1404, terminator);
     e.mem.set_u32(EXIT_DONE, done);
 }
 
-/// Every table, quick or not, returning to the caller or not (0x100: a nonzero word whose low byte,
-/// the one stored, is 0), after a finished exit or not.
+/// Every table, with a terminator or none, quick or not, returning to the caller or not (0x100: a
+/// nonzero word whose low byte, the one stored, is 0), after a finished exit or not.
 #[test]
 fn doexit() {
     Diff::new(entry!(0x00ec_cd99, runtime::doexit(i32, i32, i32)))
@@ -507,14 +539,53 @@ fn doexit() {
             Input::Of(&[0, 1, 0x100]),
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[HANDLER_C, 0]),
         ])
-        .max_cases(200)
+        .max_cases(300)
         .setup(|e, case| {
-            exit_world(e, case.word(4), case.word(3));
+            exit_world(e, case.word(4), case.word(5), case.word(3));
             vec![case.word(0), case.word(1), case.word(2)]
         })
         .run()
         .assert_same();
+}
+
+/// The exe's `doexit` takes `_lock(8)` and releases it, and with `retcaller` 0 ends in
+/// `___crtExitProcess(code)`. The translation leaves the three out (its `Translation incomplete`
+/// marker: one thread runs the exit, and the host decides how the process ends), and the typed
+/// version does the same: with every table empty, as `doexit(42, 1, 0)` finds the exe's
+/// terminators, neither calls `_lock`, `_unlock` or `___crtExitProcess`, and only the exit words
+/// change.
+#[test]
+fn doexit_leaves_the_lock_and_the_exit_to_the_host() {
+    for (quick, retcaller) in [(1u32, 0u32), (0, 0), (0, 1)] {
+        for typed in [false, true] {
+            let mut e = Engine::new_untyped_for_test();
+            exit_world(&mut e, 0, 0, 0);
+            e.call_log = Some(Vec::new());
+            if typed {
+                runtime::doexit(&mut e, 42, quick as i32, retcaller as i32);
+            } else {
+                e.call(0x00ec_cd99, &args![42u32, quick, retcaller]);
+            }
+            let reached: Vec<u32> = e
+                .call_log
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|c| c.0)
+                .filter(|a| [LOCK, UNLOCK, CRT_EXIT_PROCESS].contains(a))
+                .collect();
+            let locked = (0..e.mem.u32(LOG))
+                .map(|n| e.mem.u32(LOG + 4 + 8 * n))
+                .any(|tag| tag == 0xdf39 || tag == 0xde5f);
+            let case = format!("quick {quick}, retcaller {retcaller}, typed {typed}");
+            assert_eq!(reached, [], "{case}");
+            assert!(!locked, "{case}");
+            assert_eq!(e.mem.u32(0x0126_fde4), 1);
+            assert_eq!(e.mem.u32(EXIT_DONE), u32::from(retcaller == 0));
+        }
+    }
 }
 
 /// `doexit(code, 1, 0)`: the terminators only, once.
@@ -524,7 +595,7 @@ fn exit_quick() {
         .common()
         .inputs(&[Input::Of(&[0, 3, 0xffff_ffff]), Input::Of(&[0, 1])])
         .setup(|e, case| {
-            exit_world(e, 1, case.word(1));
+            exit_world(e, 1, HANDLER_C, case.word(1));
             vec![case.word(0)]
         })
         .run()
