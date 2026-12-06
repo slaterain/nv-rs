@@ -1815,6 +1815,9 @@ mod tests {
             e.typed.registered_log = Some(Vec::new());
             let (wide, f) = crate::entry!(0x0040_1080, translated_leaf(u32) -> u32);
             e.register(wide, f);
+            // Called once, so the call cache holds the translation: the member registered over it
+            // has to leave the cache, or the call below would still find the translation.
+            assert_eq!(e.call(wide, &[1]).u32(), 2);
             e.register_double(LAST_LEAF, |_, _| Ret::default());
             e.register(PLAIN, |_, _| Ret::default());
             e.register_double(DOUBLE, |_, _| Ret::default());
@@ -1865,6 +1868,44 @@ mod tests {
             assert_eq!(e.call(WIDE_LEAF, &[1]).u32(), 1001);
             assert_eq!(e.call(LAST_LEAF, &[1]).u32(), 1001);
             assert_eq!(e.call(LEAF, &[1]).u32(), 1001);
+        }
+    }
+
+    /// A setup that applied a family itself leaves nothing to work out over the kept table: the
+    /// differential test's families go on through [`apply_families`], the setup's members stay, and
+    /// the worked-out table is never made.
+    #[test]
+    fn families_after_a_setup_that_applied_one_go_on_through_apply_families() {
+        let families: [&'static Family; 1] = [&WIDE];
+        let applied = std::cell::OnceCell::new();
+        let engine = |worked_out: bool| {
+            let mut e = Engine::new_untyped_from_kept_table();
+            e.typed.registered_log = Some(Vec::new());
+            e.typed_apply_for_test(&[&STAND_IN], "stand_in");
+            let changed = e.typed.registered_log.take();
+            if worked_out {
+                e.typed_apply_with(&families, Some("wide_40"), &applied, changed.as_deref());
+            } else {
+                apply_families(&mut e, &families, Some("wide_40"));
+            }
+            e
+        };
+        let (mut a, mut b) = (engine(false), engine(true));
+        assert!(applied.get().is_none(), "the worked-out families were used");
+        let members = |e: &Engine| {
+            let mut members: Vec<_> = e.typed.members.iter().map(|(a, b)| (*a, *b)).collect();
+            members.sort_unstable();
+            members
+        };
+        assert_eq!(members(&a), members(&b));
+        assert_eq!(
+            members(&b),
+            [(LEAF, FAMILY.bit()), (WIDE_LEAF, WIDE_ID.bit())]
+        );
+        assert_eq!(a.typed.allowed, b.typed.allowed);
+        for e in [&mut a, &mut b] {
+            assert_eq!(e.call(LEAF, &[1]).u32(), 1001);
+            assert_eq!(e.call(WIDE_LEAF, &[1]).u32(), 1001);
         }
     }
 }

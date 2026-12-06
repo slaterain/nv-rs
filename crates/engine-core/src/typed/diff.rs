@@ -5038,6 +5038,58 @@ mod tests {
             .run();
     }
 
+    /// A setup that registers one function at a callee the translation reaches plainly on its
+    /// first side and another on the next: the two sides would run different callees.
+    #[test]
+    #[should_panic(expected = "the setup registered different functions at 00402100")]
+    fn different_functions_at_a_plain_callee_are_refused() {
+        fn f(_: &mut Engine) {}
+        let runs = std::cell::Cell::new(0u32);
+        let _ = Diff::new(crate::entry!(0x0040_2000, f()))
+            .translation(|_, _| Ret::default())
+            .translation_calls_plainly(&[CALLEE])
+            .control_words(&[OTHER_THREADS])
+            .setup(move |e, _| {
+                let run = runs.get();
+                runs.set(run + 1);
+                if run % 2 == 0 {
+                    e.register(CALLEE, |_, _| Ret {
+                        eax: 1,
+                        ..Ret::default()
+                    });
+                } else {
+                    e.register(CALLEE, |_, _| Ret {
+                        eax: 2,
+                        ..Ret::default()
+                    });
+                }
+                vec![]
+            })
+            .run();
+    }
+
+    /// A setup that registers a function at an empty callee the translation reaches plainly on
+    /// one side only.
+    #[test]
+    #[should_panic(expected = "the setup registered different functions at 00402100")]
+    fn a_function_at_a_plain_callee_on_one_side_only_is_refused() {
+        fn f(_: &mut Engine) {}
+        let runs = std::cell::Cell::new(0u32);
+        let _ = Diff::new(crate::entry!(0x0040_2000, f()))
+            .translation(|_, _| Ret::default())
+            .translation_calls_plainly(&[CALLEE])
+            .control_words(&[OTHER_THREADS])
+            .setup(move |e, _| {
+                let run = runs.get();
+                runs.set(run + 1);
+                if run % 2 == 1 {
+                    e.register(CALLEE, |_, _| Ret::default());
+                }
+                vec![]
+            })
+            .run();
+    }
+
     /// A double over a family's member: the typed runs would replace it.
     #[test]
     #[should_panic(expected = "the setup replaced what is registered at 00402200")]
