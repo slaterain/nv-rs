@@ -20,8 +20,9 @@ use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::{
-    GetRawInputData, RegisterRawInputDevices, HRAWINPUT, MOUSE_MOVE_ABSOLUTE, RAWINPUT,
-    RAWINPUTDEVICE, RAWINPUTDEVICE_FLAGS, RAWINPUTHEADER, RID_INPUT, RIM_TYPEMOUSE,
+    GetRawInputData, RegisterRawInputDevices, HRAWINPUT, MOUSE_MOVE_ABSOLUTE,
+    MOUSE_VIRTUAL_DESKTOP, RAWINPUT, RAWINPUTDEVICE, RAWINPUTDEVICE_FLAGS, RAWINPUTHEADER,
+    RID_INPUT, RIM_TYPEMOUSE,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -330,6 +331,44 @@ fn pointer_moved(window: HWND, lparam: LPARAM) {
     input::pointed(place, size);
 }
 
+/// The last absolute raw position (pixels), `i32::MIN` before the first: Remote Desktop and
+/// tablets report only absolute positions, so their motion is the step from this one.
+static ABSOLUTE_LAST: [std::sync::atomic::AtomicI32; 2] = [
+    std::sync::atomic::AtomicI32::new(i32::MIN),
+    std::sync::atomic::AtomicI32::new(i32::MIN),
+];
+
+/// An absolute raw position (0..=65535 over the primary monitor, or over the virtual desktop
+/// with `MOUSE_VIRTUAL_DESKTOP`) as the step in pixels from the previous one; none for the first.
+fn absolute_step(x: i32, y: i32, virtual_desktop: bool) -> Option<(i32, i32)> {
+    let size = unsafe {
+        if virtual_desktop {
+            (
+                GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN),
+            )
+        } else {
+            (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
+        }
+    };
+    step_from(&ABSOLUTE_LAST, absolute_pixels((x, y), size))
+}
+
+/// An absolute raw position (0..=65535 across and down) in pixels over an area `size` wide and high.
+fn absolute_pixels((x, y): (i32, i32), (width, height): (i32, i32)) -> (i32, i32) {
+    (
+        (x as i64 * width as i64 / 65535) as i32,
+        (y as i64 * height as i64 / 65535) as i32,
+    )
+}
+
+/// The step from the place kept in `last` to `now`, keeping `now`; none while `last` holds none.
+fn step_from(last: &[std::sync::atomic::AtomicI32; 2], now: (i32, i32)) -> Option<(i32, i32)> {
+    let last_x = last[0].swap(now.0, std::sync::atomic::Ordering::Relaxed);
+    let last_y = last[1].swap(now.1, std::sync::atomic::Ordering::Relaxed);
+    (last_x != i32::MIN).then(|| (now.0 - last_x, now.1 - last_y))
+}
+
 /// A raw input message: a mouse's relative motion is added to the frame's.
 fn raw_mouse(lparam: LPARAM) {
     let mut raw = RAWINPUT::default();
@@ -347,14 +386,24 @@ fn raw_mouse(lparam: LPARAM) {
         return;
     }
     let mouse = unsafe { raw.data.mouse };
-    if mouse.usFlags.0 & MOUSE_MOVE_ABSOLUTE.0 != 0 {
-        return;
-    }
+    let absolute = mouse.usFlags.0 & MOUSE_MOVE_ABSOLUTE.0 != 0;
+    let (dx, dy) = if absolute {
+        let virtual_desktop = mouse.usFlags.0 & MOUSE_VIRTUAL_DESKTOP.0 != 0;
+        match absolute_step(mouse.lLastX, mouse.lLastY, virtual_desktop) {
+            Some(step) => step,
+            None => return,
+        }
+    } else {
+        (mouse.lLastX, mouse.lLastY)
+    };
     if let Ok(mut i) = input().lock() {
-        i.motion[0] += mouse.lLastX;
-        i.motion[1] += mouse.lLastY;
+        i.motion[0] += dx;
+        i.motion[1] += dy;
     }
-    if cursor_held() {
+    // An absolute pointer is never put back: Remote Desktop moves the client's pointer with it,
+    // and the positions already on their way would each count again from the centre (the view
+    // spun, a playtest over Remote Desktop 2026-12-01). The step between positions is the motion.
+    if cursor_held() && !absolute {
         let x = CURSOR_CENTRE[0].load(std::sync::atomic::Ordering::Relaxed);
         let y = CURSOR_CENTRE[1].load(std::sync::atomic::Ordering::Relaxed);
         let _ = unsafe { SetCursorPos(x, y) };
@@ -1236,6 +1285,24 @@ mod tests {
         assert!(Refused::RegisterRawInputDevices
             .line("x")
             .contains("the mouse's movement does not reach the game"));
+    }
+
+    /// Remote Desktop sends only absolute positions (0..=65535 across the monitor): they become
+    /// pixel steps from the last one, the first one giving none (before this, every absolute
+    /// motion was dropped and the mouse did nothing over Remote Desktop).
+    #[test]
+    fn an_absolute_mouse_moves_by_the_step_between_positions() {
+        assert_eq!(absolute_pixels((0, 0), (1920, 1080)), (0, 0));
+        assert_eq!(absolute_pixels((65535, 65535), (1920, 1080)), (1920, 1080));
+        assert_eq!(absolute_pixels((32768, 16384), (1920, 1080)), (960, 270));
+
+        let last = [
+            std::sync::atomic::AtomicI32::new(i32::MIN),
+            std::sync::atomic::AtomicI32::new(i32::MIN),
+        ];
+        assert_eq!(step_from(&last, (960, 540)), None);
+        assert_eq!(step_from(&last, (970, 535)), Some((10, -5)));
+        assert_eq!(step_from(&last, (970, 535)), Some((0, 0)));
     }
 
     /// A key message's `lParam` with this scan code (extended or not).
