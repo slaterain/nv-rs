@@ -41,8 +41,9 @@ const ENCODED_FLS_FREE: u32 = 0x0126_fe0c;
 /// The encoded exit routine `_amsg_exit` calls, and the one `__init_pointers` puts there (`__exit`).
 const ENCODED_EXIT: u32 = 0x011c_19c0;
 const EXIT_QUICK: u32 = 0x00ec_cedb;
-/// `__init_pointers`' third set-up (`00ec7af9`, cdecl, one word), the one outside the family.
-const INITP_00EC7AF9: u32 = 0x00ec_7af9;
+/// `__init_pointers`' third set-up (`00ec7af9`, cdecl, one word), the one outside the family: it
+/// stores its word at `0126fd9c`.
+const INITP_SLOT_FD9C: u32 = 0x00ec_7af9;
 
 /// The locale lock and the multibyte-info lock.
 const LOCALE_LOCK: u32 = 0xc;
@@ -174,7 +175,7 @@ pub fn init_pointers(e: &mut Engine) {
     let null: u32 = typed_call!(FAMILY, 0x00ed_0f89, super::crt_a::encoded_null(e));
     typed_call!(FAMILY, 0x00ed_e1fc, super::crt_b::initp_slot_072c(e, null));
     typed_call!(FAMILY, 0x00ed_e18d, super::crt_b::initp_slot_0728(e, null));
-    e.call(INITP_00EC7AF9, &args![null]);
+    e.call(INITP_SLOT_FD9C, &args![null]);
     typed_call!(FAMILY, 0x00ed_2c6f, super::crt_b::initp_slot_0464(e, null));
     typed_call!(FAMILY, 0x00ed_e17e, super::crt_b::initp_slot_0724(e, null));
     typed_call!(
