@@ -2605,8 +2605,9 @@ type Parts = (u16, u64);
 /// 59 to 62 = 13, 1, 4 and 10), one it doesn't (3), one marked (7) with the exponent 0x7fff (a
 /// signalling NaN); a dividend with the exponent 1, and a marked divisor with it; denormals, one
 /// that the denormal scale turns into a marked divisor; zero, a pseudo-denormal, an unnormal,
-/// infinity, the indefinite NaN; a large number, a dividend exponent above 0x7fbe, and a negative
-/// denormal.
+/// infinity, the indefinite NaN; a large number, a dividend exponent above 0x7fbe, a negative
+/// denormal, and a marked divisor with the exponent 0 (a pseudo-denormal), which goes to the plain
+/// division.
 const FDIV_VALUES: &[Parts] = &[
     (0x3fff, 0xc000_0000_0000_0000),
     (0xc001, 0xe800_0000_0000_0000),
@@ -2631,11 +2632,12 @@ const FDIV_VALUES: &[Parts] = &[
     (0x4002, 0xa712_3456_789a_bcdf),
     (0xbffe, 0xd712_3456_789a_bcdd),
     (0x0001, 0xef00_0000_0000_0003),
+    (0x0000, 0x8f12_3456_789a_bcde),
 ];
 
 /// Every index into [`FDIV_VALUES`].
 const FDIV_ALL: &[u32] = &[
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ];
 
 /// Dividends and divisors (extended) whose quotient as a double under the control word 0x027f
