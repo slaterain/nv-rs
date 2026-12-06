@@ -11741,8 +11741,8 @@ const WORLD_K_OPERATION_QUEUE_DESTRUCT: u32 = 0x00cf_75f0;
 const WORLD_K_GET_ALLOCATED_SIZE: u32 = 0x00d0_6f80;
 const WORLD_K_ADD_NORMAL_CHUNK: u32 = 0x00d0_6fb0;
 
-/// The broad phase's pair query used by the filter updates (slot 0x48): logs its words and puts
-/// `KNOBS + 0x14` pairs, each with its collidable at `KNOBS + 0x18`, in the array.
+/// The broad phase's pair query used by the filter updates (slot 0x48): logs its words and returns
+/// the pair data and count prepared by the fixture.
 fn world_k_pair_query_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for w in a {
         log(e, 0xbf48, *w);
@@ -11752,11 +11752,6 @@ fn world_k_pair_query_slot(e: &mut Engine, a: &[u32]) -> Ret {
     let count = e.mem.u32(KNOBS + 0x14);
     e.mem.set_u32(pairs, data);
     e.mem.set_u32(pairs + 4, count);
-    let collidable = e.mem.u32(KNOBS + 0x18);
-    for index in 0..count {
-        e.mem.set_u32(data + 8 * index, 0);
-        e.mem.set_u32(data + 8 * index + 4, collidable);
-    }
     ret(0)
 }
 
@@ -11849,9 +11844,11 @@ fn world_k_filter_entity(
     let phantom = collidable + 0x40;
     let phantom_vt = vtable(e, &[]);
     e.mem.set_u32(phantom, phantom_vt);
-    e.mem.set_u32(KNOBS + 0x18, collidable);
+    // Removing the phantom must move both words of the surviving non-phantom pair.
+    let other = block(e, 0x40, &[0; 0x10]);
     e.mem.set_u32(pair_data + 4, collidable);
-    e.mem.set_u32(pair_data + 12, collidable);
+    e.mem.set_u32(pair_data + 8, 0xabcd);
+    e.mem.set_u32(pair_data + 12, other);
     let entity = object(e, 0x220, &[], &[0x3333_3333; 0x87]);
     e.mem.set_u8(entity + 0xe8, entity_type);
     e.mem.set_u32(entity + 0x10, collidable);
