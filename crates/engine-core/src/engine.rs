@@ -198,13 +198,21 @@ impl CacheSet {
     }
 }
 
-/// The call cache: [`CALL_CACHE_SETS`] empty sets.
+/// The call cache: [`CALL_CACHE_SETS`] empty sets. Allocated zeroed, which is [`CacheSet::empty`]
+/// of every set but 0: much cheaper than building each set in a build without optimisation.
 fn empty_call_cache() -> Box<[CacheSet; CALL_CACHE_SETS]> {
-    (0..CALL_CACHE_SETS)
-        .map(CacheSet::empty)
-        .collect::<Box<[CacheSet]>>()
-        .try_into()
-        .unwrap_or_else(|_| unreachable!("the call cache has CALL_CACHE_SETS sets"))
+    let layout = std::alloc::Layout::new::<[CacheSet; CALL_CACHE_SETS]>();
+    // SAFETY: the layout has a non-zero size; the all-zero bytes are a valid `[CacheSet; _]`
+    // (integers only), and `Box::from_raw` takes the allocation made with its layout.
+    let mut cache = unsafe {
+        let ptr = std::alloc::alloc_zeroed(layout).cast::<[CacheSet; CALL_CACHE_SETS]>();
+        if ptr.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+        Box::from_raw(ptr)
+    };
+    cache[0] = CacheSet::empty(0);
+    cache
 }
 
 /// A call hook ([`Engine::set_call_hook`]): the called address, and whether the call is returning.
@@ -403,7 +411,7 @@ impl Engine {
     /// itself ([`Engine::typed_apply_for_test`]): a family in each of its forms.
     #[cfg(any(test, feature = "test-support"))]
     pub fn new_untyped_for_test() -> Self {
-        Self::new_untyped()
+        Self::new_untyped_from_kept_table()
     }
 
     /// [`Engine::new`] with only the translations: the differential test's two engines
@@ -2301,6 +2309,17 @@ mod tests {
             "call shapes: {} functions by their counts: {spread:.2} ns a call",
             funcs.len()
         );
+    }
+
+    /// The call cache starts as [`CacheSet::empty`] in every set.
+    #[test]
+    fn empty_call_cache_is_every_set_empty() {
+        let cache = empty_call_cache();
+        for (set, s) in cache.iter().enumerate() {
+            for (c, want) in s.0.iter().zip(CacheSet::empty(set).0) {
+                assert_eq!((c.addr, c.rel), (want.addr, want.rel), "set {set}");
+            }
+        }
     }
 
     /// No address matches an empty entry of the call cache: each holds an address that maps to
