@@ -70,17 +70,14 @@ Calls a frame:
 - **[B]** street, profiling build of 2026-11-16 with every native family on: calls to and from the
   function that would become plain Rust calls if it were native, main and AI threads together.
 
-None of these functions had a native version on main `ceda8be8c` (2026-12-04).
+None of these functions had a native version on main `34df2b462` (2026-12-06, after #1408). Six batches
+this list named on 2026-12-04 are native now and are left out: pathfinding-003, -004, -006 and -013,
+unplaced-a-010 and magic-013.
 
 | Batch | Functions | File | Calls a frame | Runs on |
 | --- | --- | --- | ---: | --- |
-| pathfinding-006 | `006c3640` | `navmeshobstaclemanager.rs` | 20,849 [B] | AI threads |
-| unplaced-a-010 | `006c62d0` | `unplaced/run_006c62d0.rs` | 10,031 [B] | main and AI threads |
-| magic-013 | `00408860` | `effectsetting.rs` | 3,865 [B], 448 [A] | main and AI threads |
 | env-004 | `006fa860`, `006fa6d0`, `006fa820` | `run_006fa6a0.rs` (distant terrain) | 1,522, 1,233, 653 [B] | main |
 | cell-024 | `00455490` (overridable) | `tes.rs` | 1,996 [B], 1,004 [A] | main |
-| pathfinding-013 | `006d9480` | `pathfind.rs` | 1,389 [B] | AI threads |
-| pathfinding-003 | `00697810` | `navmesh_util.rs` | 1,155 [B] | main and AI threads |
 | unplaced-a-002 | `00406d90` | `unplaced/run_00406cc0.rs` | 861 [A] | main |
 | cell-041 | `0056d5b0` | `tesobjectrefr_p3.rs` | 649 [B] | main and AI threads |
 | misc-017 | `0087b990` | `taskqueueinterface.rs` | 639 [B] | main |
@@ -89,7 +86,6 @@ None of these functions had a native version on main `ceda8be8c` (2026-12-04).
 | forms-019 | `0047ebf0` | `run_0047ea30.rs` | 528 [B] | main and AI threads |
 | env-003 | `006fea70` | `bgsterrainnode.rs` | 524 [B] | main |
 | cell-043 | `005723b0` | `tesobjectrefr_p4.rs` | 522 [B] | main and AI threads |
-| pathfinding-004 | `006b7f20` | `navmeshinfomap.rs` | 496 [B] | main and AI threads |
 | ai-054 | `00967350` | `playercharacter_p3.rs` | 493 [B] | AI threads |
 | env-001 | `006f5840` | `bgsdistantobjectblock.rs` | 493 [B] | main |
 | cell-033 | `0054da20` | `tesobjectcell_p2.rs` | 485 [B] | main and AI threads |
