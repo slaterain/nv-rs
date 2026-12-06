@@ -8,7 +8,7 @@
 //! point helpers', the tests the callees'.
 
 use super::layout::NavMesh;
-use super::{navmesh, point, pov, FAMILY};
+use super::{navmesh, obstacle_build, point, pov, FAMILY};
 use crate::culling::layout::NiPoint3;
 use crate::dispatch;
 use engine_core::ptr::Ptr;
@@ -26,7 +26,6 @@ const FLOAT_180: u32 = 0x0106_b158;
 /// Callees.
 const RANGE_CALL: u32 = 0x0069_67f0;
 const LIST_ELEMENT: u32 = 0x005e_eda0;
-const POINT_TEST: u32 = 0x006c_3570;
 const SEGMENTS_CROSS: u32 = 0x006b_a010;
 const TRIANGLE_TEST: u32 = 0x0069_7730;
 
@@ -175,11 +174,12 @@ pub fn triangle_is_clear(e: &mut Engine, this: Ptr, a: Ptr, b: Ptr, c: Ptr) -> b
             index = index.wrapping_add(1);
         }
         let (above, below) = (constant(e, FLOAT_128), constant(e, FLOAT_180));
-        !e.call(
-            POINT_TEST,
-            &args![frame + 0x58, this.addr().wrapping_add(4), above, below],
+        let slot = this.addr().wrapping_add(4);
+        !typed_call!(
+            FAMILY,
+            0x006c_3570,
+            obstacle_build::contains_point(e, frame + 0x58, slot, above, below)
         )
-        .bool()
     })
 }
 

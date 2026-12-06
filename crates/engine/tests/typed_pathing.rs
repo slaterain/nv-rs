@@ -20,11 +20,11 @@ use engine_typed::pathing::{
     self, area_point_test, array_destructors, avoid_node, builder_accessors, builder_nodes,
     builder_run, cover_request, location, los, los_grid, los_map, los_request, manager_events,
     manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_arrays,
-    navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_data,
-    obstacle_geometry, obstacle_listener_ctors, obstacle_listeners, obstacle_manager, obstacle_ops,
-    path_arrays, path_holders, pathfind, pathfind_accessors, point, portal_edge_swap, pov,
-    pov_arrays, pov_search, pov_search_misc, request, scrap_records, search, search_variants,
-    smoother_arrays, smoother_pov, task_messages, triangle,
+    navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_build,
+    obstacle_data, obstacle_geometry, obstacle_listener_ctors, obstacle_listeners,
+    obstacle_manager, obstacle_ops, path_arrays, path_holders, pathfind, pathfind_accessors, point,
+    portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc, request, scrap_records, search,
+    search_variants, smoother_arrays, smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -723,8 +723,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_0dc0, &[0x006c_0c30]),
     (0x006c_1060, &[0x006c_0c80]),
     (0x006c_1920, &[0x0063_1620]),
-    (0x006c_2210, &[0x006c_2650]),
-    (0x006c_2550, &[0x006c_2650]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
@@ -9552,11 +9550,7 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         log(e, 0x005a_e3d0 + 1, e.mem.u32(a[1]));
         ret(0)
     });
-    e.register(0x007c_b2e0, |e, a| {
-        log(e, 0x007c_b2e0, a[0]);
-        log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
-        ret(0)
-    });
+    array_add_stand_in(e);
     map_stand_in_stubs(e);
     e.register(MAP_HASH_OM, |e, a| {
         map_hash(e, a[0], a[1], OM_CELL_PREPARED)
@@ -9577,22 +9571,9 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         let memory = e.mem.alloc(a[0]);
         ret(memory)
     });
-    e.register(0x006c_34f0, |e, a| {
-        log(e, 0x006c_34f0, a[0]);
-        log(e, 0x006c_34f0 + 1, a[1]);
-        ret(0)
-    });
     e.register(0x0056_09b0, |e, a| {
         log(e, 0x0056_09b0, a[0]);
         ret(e.mem.u32(OM_CELL_ACTIVE))
-    });
-    e.register(0x006c_3440, |e, a| {
-        log(e, 0x006c_3440, a[0]);
-        ret(0)
-    });
-    e.register(0x006c_2650, |e, a| {
-        log(e, 0x006c_2650, a[0]);
-        ret(0)
     });
     e.register(0x006c_5b20, |e, a| {
         log(e, 0x006c_5b20, a[0]);
@@ -9619,11 +9600,8 @@ fn obstacle_manager_stubs(e: &mut Engine) {
         log(e, 0x006c_6ce0, a[0]);
         ret(0)
     });
-    e.register(0x006c_2050, |e, a| {
-        log(e, 0x006c_2050, a[0]);
-        log(e, 0x006c_2050 + 1, a[1]);
-        overlapping_navmeshes(e, a[1], e.mem.u32(OM_CELL_OVERLAP))
-    });
+    overlap_stand_ins(e, OM_CELL_OVERLAP);
+    e.register(VT_NULL, |_, _| ret(0));
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
         log(e, 0x006c_5ef0 + 1, a[1]);
@@ -9675,16 +9653,22 @@ fn obstacle_manager(e: &mut Engine, draw: u8) -> u32 {
     m
 }
 
-/// An `ObstacleData` block: a rigid-body cell holding `0x5000 + index`, the active flag and
-/// `navmeshes` (0 to 2) recorded `NavMeshInfo`s (`0x6000 + 0x10 * index + k`). `Navmeshes` is the
-/// `BSSimpleArray<NavMeshInfo*>` embedded at +0x78 (vtable, data +0x7c, size +0x80, capacity
-/// +0x84), as both versions read it, so the loops over the record run.
+/// An `ObstacleData` block: a rigid body holding `0x5000 + index` and no Havok object (its word at
+/// +8 is 0, so `006c2650` stops at once), the active flag and world bounds that keep it (`006c3440`
+/// sets it again: 100 high when active, flat otherwise), and `navmeshes` (0 to 2) recorded
+/// `NavMeshInfo`s (`0x6000 + 0x10 * index + k`). `Navmeshes` is the `BSSimpleArray<NavMeshInfo*>`
+/// embedded at +0x78 (vtable, data +0x7c, size +0x80, capacity +0x84), as both versions read it, so
+/// the loops over the record run.
 fn obstacle_data_block(e: &mut Engine, index: u32, active: u8, navmeshes: u32) -> u32 {
+    obstacle_constants(e);
     let o = e.mem.alloc(0x8c);
-    let rb = e.mem.alloc(4);
+    let rb = e.mem.alloc(0x10);
     e.mem.set_u32(rb, 0x5000 + index);
     e.mem.set_u32(o + 0x0c, rb);
     e.mem.set_u8(o + 0x74, active);
+    if active != 0 {
+        e.mem.set_u32(o + 0x6c, 0x42c8_0000);
+    }
     let data = e.mem.alloc(8);
     for k in 0..navmeshes {
         e.mem.set_u32(data + 4 * k, 0x6000 + 0x10 * index + k);
@@ -9718,22 +9702,159 @@ fn reference_obstacle_array(e: &mut Engine, cell: u32, obstacles: [(u8, u32); 2]
     parr
 }
 
-/// The overlap query's (`006c2050`) answer: `count` navmeshes (their info at +0x104 is
-/// `0x777 + k`) put in the found array, true; none, false.
-fn overlapping_navmeshes(e: &mut Engine, found: u32, count: u32) -> Ret {
-    if count == 0 {
-        return ret(0);
+/// The exe's constants the obstacle build and tests read: the thresholds 48, 16 and 15
+/// (`0106c3a4`..`0106c3ac`), the doubles 4096 (`01017a10`) and 128 (`0102e430`), the float 4096
+/// (`01017a3c`), the up vector (`011a9484`) and the C runtime's SSE2 flag (`01270a6c`, set).
+fn obstacle_constants(e: &mut Engine) {
+    for page in [0x0106_c000, 0x0102_e000, 0x011a_9000, 0x0127_0000] {
+        e.map(page, 0x1000);
     }
-    let data = e.mem.alloc(4 * count);
-    for k in 0..count {
+    e.mem.set_u32(0x0127_0a6c, 1);
+    for (a, v) in [
+        (0x0106_c3a4, 0x4240_0000),
+        (0x0106_c3a8, 0x4180_0000),
+        (0x0106_c3ac, 0x4170_0000),
+        (0x0101_7a3c, 0x4580_0000),
+    ] {
+        e.mem.set_u32(a, v);
+    }
+    e.mem.set_u64(0x0101_7a10, 4096.0f64.to_bits());
+    e.mem.set_u64(0x0102_e430, 128.0f64.to_bits());
+    point_at(e, 0x011a_9484, [0, 0, ONE]);
+}
+
+/// `BSSimpleArray::Add` (`007cb2e0`): logged, and the word appended when the array has room.
+fn array_add_stand_in(e: &mut Engine) {
+    e.register(0x007c_b2e0, |e, a| {
+        log(e, 0x007c_b2e0, a[0]);
+        let value = e.mem.u32(a[1]);
+        log(e, 0x007c_b2e0 + 1, value);
+        let size = e.mem.u32(a[0] + 8);
+        if size < e.mem.u32(a[0] + 0xc) {
+            let data = e.mem.u32(a[0] + 4);
+            e.mem.set_u32(data + 4 * size, value);
+            e.mem.set_u32(a[0] + 8, size + 1);
+        }
+        ret(0)
+    });
+}
+
+/// The cell [`overlap_stand_ins`]' current cell answers (its interior cell unless a test puts
+/// another), the address of the word holding the navmesh count, and the navmesh array.
+const OVERLAP_CELL: u32 = 0x0300_2fd0;
+const OVERLAP_COUNT: u32 = 0x0300_2fd4;
+const OVERLAP_NAVMESHES: u32 = 0x0300_2fdc;
+
+/// The callees of the overlap query (`006c2050`) outside the families: the current cell
+/// (`00457070`), an interior cell whose navmesh array (`+0x64`) holds as many navmeshes as the
+/// word at `count` says when asked (their infos at +0x104 are `0x777 + k`), the cell array's
+/// constructor and destructor, the holder of a navmesh (`00464f60`), the box test (true), the
+/// holder's drop, the add to the found array, which appends the navmesh, and the obstacle array's
+/// emptying (`006c6200`). All logged.
+fn overlap_stand_ins(e: &mut Engine, count: u32) {
+    obstacle_constants(e);
+    let navmeshes = e.mem.alloc(0x10);
+    let list = e.mem.alloc(8);
+    for k in 0..2 {
         let navmesh = e.mem.alloc(0x108);
         e.mem.set_u32(navmesh + 0x104, 0x777 + k);
-        e.mem.set_u32(data + 4 * k, navmesh);
+        e.mem.set_u32(list + 4 * k, navmesh);
     }
-    e.mem.set_u32(found + 4, data);
-    e.mem.set_u32(found + 8, count);
-    e.mem.set_u32(found + 0xc, count);
-    ret(1)
+    e.mem.set_u32(navmeshes + 4, list);
+    let cell = e.mem.alloc(0x68);
+    e.mem.set_u32(cell + 0x24, 1);
+    e.mem.set_u32(cell + 0x64, navmeshes);
+    e.mem.set_u32(OVERLAP_CELL, cell);
+    e.mem.set_u32(OVERLAP_COUNT, count);
+    e.mem.set_u32(OVERLAP_NAVMESHES, navmeshes);
+    e.register(0x0045_7070, |e, a| {
+        log(e, 0x0045_7070, a[0]);
+        let n = e.mem.u32(e.mem.u32(OVERLAP_COUNT));
+        e.mem.set_u32(e.mem.u32(OVERLAP_NAVMESHES) + 8, n);
+        ret(e.mem.u32(OVERLAP_CELL))
+    });
+    e.register(0x006c_6d40, |e, a| {
+        log(e, 0x006c_6d40, a[1]);
+        let data = e.mem.alloc(0x80);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, 0);
+        e.mem.set_u32(a[0] + 0xc, 0x20);
+        ret(a[0])
+    });
+    e.register(0x006c_6e00, |e, a| {
+        log(e, 0x006c_6e00, e.mem.u32(a[0] + 8));
+        ret(0)
+    });
+    e.register(0x0046_4f60, |e, a| {
+        log(e, 0x0046_4f60, a[2]);
+        let navmesh = e.mem.u32(e.mem.u32(a[0] + 4) + 4 * a[2]);
+        e.mem.set_u32(a[1], navmesh);
+        ret(a[1])
+    });
+    e.register(0x006d_93d0, |e, a| {
+        log(e, 0x006d_93d0, e.mem.u32(a[1] + 8));
+        ret(1)
+    });
+    e.register(0x0042_fa40, |e, a| {
+        log(e, 0x0042_fa40, e.mem.u32(a[0]));
+        ret(0)
+    });
+    e.register(0x0042_f850, |e, a| {
+        let navmesh = e.mem.u32(a[1]);
+        log(e, 0x0042_f850, navmesh);
+        let n = e.mem.u32(a[0] + 8);
+        let data = e.mem.alloc(4 * (n + 1));
+        for k in 0..n {
+            let w = e.mem.u32(e.mem.u32(a[0] + 4) + 4 * k);
+            e.mem.set_u32(data + 4 * k, w);
+        }
+        e.mem.set_u32(data + 4 * n, navmesh);
+        e.mem.set_u32(a[0] + 4, data);
+        e.mem.set_u32(a[0] + 8, n + 1);
+        e.mem.set_u32(a[0] + 0xc, n + 1);
+        ret(0)
+    });
+    e.register(0x006c_6200, |e, a| {
+        log(e, 0x006c_6200, a[0]);
+        ret(0)
+    });
+}
+
+/// The `typed_call!`s of the obstacle build into families the obstacle tests don't name: the
+/// dispatch, game update, multibound, extra data, C runtime, float helper and scene functions, each
+/// run directly by its own family's tests.
+const OBSTACLE_BY_ADDRESS: &[u32] = &[
+    0x0084_54f0,
+    0x0042_5fd0,
+    0x0045_0ff0,
+    0x0070_ec90,
+    0x0062_0b80,
+    0x0042_fa40,
+    0x0042_f850,
+    0x00ec_62c0,
+    0x0040_1050,
+    0x0047_6a80,
+    0x0047_69c0,
+    0x0047_68c0,
+    0x0043_f8d0,
+    0x004b_4500,
+    0x0040_ebd0,
+    0x0040_4010,
+    0x004b_3ae0,
+    0x0082_5c00,
+];
+
+/// A reference whose 3D node (virtual slot `0x1d0`) is null: form id `0x44` at `+0xc`, a base form
+/// at `+0x20`.
+fn reference_without_3d(e: &mut Engine) -> u32 {
+    let reference = e.mem.alloc(0x24);
+    let vt = e.mem.alloc(0x1d4);
+    e.mem.set_u32(vt + 0x1d0, VT_NULL);
+    e.mem.set_u32(reference, vt);
+    e.mem.set_u32(reference + 0xc, 0x44);
+    let form = e.mem.alloc(8);
+    e.mem.set_u32(reference + 0x20, form);
+    reference
 }
 
 /// The `Navmeshes` clear (`BSSimpleArray::Clear`, the dispatch family's, which no obstacle test
@@ -9817,6 +9938,7 @@ fn add_reference_obstacles() {
         obstacle_manager::add_reference_obstacles(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_1190)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -9832,9 +9954,7 @@ fn add_reference_obstacles() {
         e.mem.set_u32(OM_CELL_OVERLAP, case.word(2));
         let manager = obstacle_manager(e, case.word(3) as u8);
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, 0), (0, 1)]);
-        let reference = e.mem.alloc(0x20);
-        e.mem.set_u32(reference + 0xc, 0x44);
-        vec![manager, reference]
+        vec![manager, reference_without_3d(e)]
     })
     .run()
     .assert_same();
@@ -9847,6 +9967,7 @@ fn remove_reference_obstacles() {
         obstacle_manager::remove_reference_obstacles(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_1590)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -9874,6 +9995,7 @@ fn reregister_obstacle() {
         obstacle_manager::reregister_obstacle(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_1760)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -10008,11 +10130,7 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         log(e, 0x005a_e3d0 + 1, e.mem.u32(a[1]));
         ret(0)
     });
-    e.register(0x007c_b2e0, |e, a| {
-        log(e, 0x007c_b2e0, a[0]);
-        log(e, 0x007c_b2e0 + 1, e.mem.u32(a[1]));
-        ret(0)
-    });
+    array_add_stand_in(e);
     e.register(0x0090_5330, |e, a| {
         log(e, 0x0090_5330, a[0]);
         log(e, 0x0090_5330 + 1, e.mem.u32(a[1]));
@@ -10046,10 +10164,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         log(e, 0x0056_09b0, a[0]);
         ret(e.mem.u32(OP_ACTIVE))
     });
-    e.register(0x006c_3440, |e, a| {
-        log(e, 0x006c_3440, a[0]);
-        ret(0)
-    });
     e.register(0x006c_5b20, |e, a| {
         log(e, 0x006c_5b20, a[0]);
         log(e, 0x006c_5b20 + 1, a[1]);
@@ -10058,11 +10172,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
     e.register(0x006c_5c50, |e, a| {
         log(e, 0x006c_5c50, a[0]);
         log(e, 0x006c_5c50 + 1, a[1]);
-        ret(0)
-    });
-    e.register(0x006c_3520, |e, a| {
-        log(e, 0x006c_3520, a[0]);
-        log(e, 0x006c_3520 + 1, a[1]);
         ret(0)
     });
     e.register(0x0076_1540, |e, a| {
@@ -10087,11 +10196,7 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         log(e, 0x006c_6ce0, a[0]);
         ret(0)
     });
-    e.register(0x006c_2050, |e, a| {
-        log(e, 0x006c_2050, a[0]);
-        log(e, 0x006c_2050 + 1, a[1]);
-        overlapping_navmeshes(e, a[1], e.mem.u32(OP_OVERLAP))
-    });
+    overlap_stand_ins(e, OP_OVERLAP);
     e.register(0x006c_5ef0, |e, a| {
         log(e, 0x006c_5ef0, a[0]);
         log(e, 0x006c_5ef0 + 1, a[1]);
@@ -10217,15 +10322,6 @@ fn ops_prepared_array(e: &mut Engine, navmeshes: u32) -> u32 {
     reference_obstacle_array(e, OP_PREPARED, [(1, navmeshes), (0, 1)])
 }
 
-/// A reference block: form id `0x44` at `+0xc`, a base form at `+0x20`.
-fn ops_reference(e: &mut Engine) -> u32 {
-    let reference = e.mem.alloc(0x24);
-    e.mem.set_u32(reference + 0xc, 0x44);
-    let form = e.mem.alloc(8);
-    e.mem.set_u32(reference + 0x20, form);
-    reference
-}
-
 /// Maps the obstacle setting's page and turns the setting on (the real `006c0c30`/`006c0c80`
 /// read it through `00408d60`).
 fn ops_obstacles_enabled(e: &mut Engine) {
@@ -10251,6 +10347,7 @@ fn ops_node(e: &mut Engine, children: bool) -> u32 {
 fn door_opened() {
     Diff::new(entry!(0x006c_0dc0, obstacle_ops::door_opened(Ptr, u32)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_0dc0)
         .inputs(&[
             Input::Of(&[0, 0x1c]),
@@ -10266,7 +10363,7 @@ fn door_opened() {
             e.mem.set_u32(OP_SLIDING, case.word(1));
             e.mem.set_u32(OP_CONTAINS, case.word(2));
             e.mem.set_u32(OP_MAP, case.word(3));
-            vec![ops_manager(e, 0), ops_reference(e)]
+            vec![ops_manager(e, 0), reference_without_3d(e)]
         })
         .run()
         .assert_same();
@@ -10276,6 +10373,7 @@ fn door_opened() {
 fn door_gone() {
     Diff::new(entry!(0x006c_1060, obstacle_ops::door_gone(Ptr, u32)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_1060)
         .inputs(&[
             Input::Of(&[0, 0x1c]),
@@ -10289,7 +10387,7 @@ fn door_gone() {
             e.mem.set_u32(OP_FORM_TYPE, case.word(0));
             e.mem.set_u32(OP_SLIDING, case.word(1));
             e.mem.set_u32(OP_CONTAINS, case.word(2));
-            vec![ops_manager(e, 0), ops_reference(e)]
+            vec![ops_manager(e, 0), reference_without_3d(e)]
         })
         .run()
         .assert_same();
@@ -10302,6 +10400,7 @@ fn replace_reference_obstacles() {
         obstacle_ops::replace_reference_obstacles(Ptr, u32, u32) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_1920)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -10316,7 +10415,7 @@ fn replace_reference_obstacles() {
         e.mem.set_u32(OP_OVERLAP, case.word(1));
         let manager = ops_manager(e, case.word(2) as u8);
         ops_prepared_array(e, case.word(3));
-        vec![manager, 0x44, 0xabcd]
+        vec![manager, 0x44, reference_without_3d(e)]
     })
     .run()
     .assert_same();
@@ -10329,6 +10428,7 @@ fn collect_node_obstacles() {
         obstacle_ops::collect_node_obstacles(u32, u32) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_2210)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -10372,6 +10472,7 @@ fn fill_obstacle_from_node() {
         obstacle_ops::fill_obstacle_from_node(u32, u32) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_2550)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -11340,9 +11441,10 @@ fn any_element_contains() {
     Diff::new(entry!(0x006b_f2d0, area_point_test::any_element_contains(Ptr, Ptr) -> bool))
         .common()
         .plain(0x006b_f2d0)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .inputs(&[
             Input::Of(&[0, 1, 3]),
-            Input::Of(&[0, 1, 2, 9]),
+            Input::Flag,
             Input::Of(&[0x4348_0000, 0x7fa0_0001]),
             Input::Of(&[0x4200_0000, 0x7f80_0001]),
         ])
@@ -11355,16 +11457,8 @@ fn any_element_contains() {
             let owner = e.mem.alloc(0x30);
             e.mem.set_u32(this + 8, owner);
             e.mem.set_u32(owner + 0x28, case.word(0));
-            e.mem.set_u32(this + 0x10, case.word(1));
-            e.register(0x006c_3570, |e, a| {
-                log(e, 0x3570, a[0]);
-                log(e, 0x3571, a[2]);
-                log(e, 0x3572, a[3]);
-                let n = e.mem.u32(a[1] + 8);
-                e.mem.set_u32(a[1] + 8, n + 1);
-                ret(u32::from(n == e.mem.u32(a[1] + 0xc)))
-            });
-            vec![this, 0x7000]
+            point_test_obstacle(e, this + 4, case.word(1));
+            vec![this, point(e, [ONE, TWO, HALF])]
         })
         .run()
         .assert_same();
@@ -12334,9 +12428,8 @@ fn av_object_queue_base_scalar_delete() {
 
 // ---- The navmesh's small arrays, NavMeshBounds and the obstacle cutter's geometry ----
 
-/// The flags the save stand-in and the point test answer.
+/// The flag the save stand-in answers.
 const SAVE_SWAPS: u32 = LOG + 0x2f00;
-const POINT_PASSES: u32 = LOG + 0x2f08;
 /// The bounds arrays' allocate slot: 16 bytes an element.
 const BOUNDS_ALLOCATE: u32 = VT_FN + 0x100;
 
@@ -12366,8 +12459,7 @@ fn bounds_array(e: &mut Engine, at: u32, data: u32, size: u32, capacity: u32) {
 
 /// The callees outside the family: logged element and array helpers, a copying `memcpy` and
 /// `memcpy_s`, byte swaps in place, the swap flags, an edge point that is the edge's start, a
-/// placement `new` that answers null at every other slot, the point and crossing tests and the
-/// list's element.
+/// placement `new` that answers null at every other slot and the list's element.
 fn bounds_stubs(e: &mut Engine) {
     stand_ins(e);
     e.map(0x0104_e000, 0x1000);
@@ -12450,10 +12542,6 @@ fn bounds_stubs(e: &mut Engine) {
     e.register(0x006e_6da0, |e, a| {
         log(e, 0x006e_6da0, a[1]);
         ret(if (a[1] / 0xc) % 2 == 1 { 0 } else { a[1] })
-    });
-    e.register(0x006c_3570, |e, a| {
-        log(e, 0x006c_3570, a[0]);
-        ret(e.mem.u32(POINT_PASSES))
     });
     e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
     interlocked_imports(e);
@@ -13150,6 +13238,17 @@ fn obstacle_hand_range() {
         .assert_same();
 }
 
+/// An `ObstacleData` for the point test (`006c3570`) put in the pointer at `slot`: a zero
+/// `Orientation`, so every finite point is the origin in its frame, and a box that holds the origin
+/// when `passes` is set (from x 1 otherwise).
+fn point_test_obstacle(e: &mut Engine, slot: u32, passes: u32) {
+    let o = e.mem.alloc(0x8c);
+    if passes == 0 {
+        e.mem.set_u32(o + 0x40, ONE);
+    }
+    e.mem.set_u32(slot, o);
+}
+
 /// An obstacle cutter and its vertex records.
 struct Cutter {
     this: u32,
@@ -13158,7 +13257,8 @@ struct Cutter {
 
 /// A cutter on a mesh of five vertices: a right triangle of side 10 (0, 1, 2), vertex 3 (`fourth`)
 /// and (20, 20, 0), the mesh's triangles (0, 1, 2) and (1, 4, 2); a vertex record for each (`flags` at +2, +3, +4 and +6 of record `flagged`),
-/// the edges (0, 1), (2, 3) and (1, 4), and the triangle list `listed`. The triangle test `00697730`
+/// the edges (0, 1), (2, 3) and (1, 4), the triangle list `listed` and an obstacle the point test
+/// fails for ([`point_test_obstacle`]). The triangle test `00697730`
 /// is its translation again over [`stand_ins`]' stand-in, and the crossing test `006ba010` the
 /// registered translation.
 fn cutter(
@@ -13218,6 +13318,7 @@ fn cutter(
     bounds_array(e, holder + 0x20, list, n, n);
     let this = e.mem.alloc(0x40);
     e.mem.set_u32(this, mesh);
+    point_test_obstacle(e, this + 4, 0);
     e.mem.set_u32(this + 8, holder);
     bounds_array(e, this + 0x1c, record_words, 5, 5);
     bounds_array(e, this + 0x30, edges, 3, 3);
@@ -13244,7 +13345,7 @@ const CUTTER_SWEEP: [Input; 8] = [
 fn swept_cutter(e: &mut Engine, case: &Case) -> Cutter {
     let fourth = [bits(case, 0), bits(case, 1), bits(case, 2)];
     let c = cutter(e, fourth, 0, [0; 4], LISTS[case.word(4) as usize]);
-    e.mem.set_u32(POINT_PASSES, case.word(3));
+    point_test_obstacle(e, c.this + 4, case.word(3));
     let vertices = e.mem.u32(e.mem.u32(c.this) + 0x2c);
     point_at(e, vertices, [bits(case, 5), bits(case, 6), 0]);
     e.mem.set_u32(vertices + 0x14, bits(case, 7));
@@ -13300,7 +13401,7 @@ fn obstacle_triangle_is_clear_fixed() {
         .setup(|e, case| {
             let fourth = CUTTER_FOURTHS[case.word(0) as usize];
             let c = cutter(e, fourth, 0, [0; 4], &[]);
-            e.mem.set_u32(POINT_PASSES, case.word(1));
+            point_test_obstacle(e, c.this + 4, case.word(1));
             let r = c.records;
             vec![c.this, r[0], r[1], r[2]]
         })
@@ -13524,7 +13625,7 @@ fn bounds_and_cutter_branches_are_reached() {
     let clear = |fourth: [u32; 3], passes: u32| {
         run(0x006b_ec40, |e| {
             let c = cutter(e, fourth, 0, [0; 4], &[]);
-            e.mem.set_u32(POINT_PASSES, passes);
+            point_test_obstacle(e, c.this + 4, passes);
             vec![c.this, c.records[0], c.records[1], c.records[2]]
         })
     };
@@ -13539,4 +13640,640 @@ fn bounds_and_cutter_branches_are_reached() {
         (0, 2),
         "none inside, the point test passes"
     );
+}
+
+// ---- pathfinding-006 group B: an obstacle's cells, navmeshes, build, activity and point test ----
+
+/// The words the group's stand-ins read: the reference's 3D node, the base of the exterior's nine
+/// cells ([`outside_cells`]), and the rigid body's rotation and translation (twelve floats) and
+/// local aabb (six) ([`build_stand_ins`]).
+const REFERENCE_NODE: u32 = 0x0300_2fcc;
+const OUTSIDE_CELLS: u32 = 0x0300_2fd8;
+const BUILD_TRANSFORM: u32 = 0x0300_2f80;
+const BUILD_AABB: u32 = 0x0300_2fb0;
+/// The virtual function answering [`REFERENCE_NODE`].
+const VT_REFERENCE_NODE: u32 = VT_FN + 0x1d0;
+
+/// An `ObstacleData` whose `Center` is `(x, y, 0)` and whose world bounds reach `spread` from it in
+/// x and y and `0` to `1` in z, held in a fresh pointer: the pointer's address.
+fn cell_obstacle(e: &mut Engine, x: f32, y: f32, spread: f32) -> u32 {
+    let o = e.mem.alloc(0x8c);
+    point_at(e, o + 0x10, [x.to_bits(), y.to_bits(), 0]);
+    point_at(
+        e,
+        o + 0x58,
+        [(x - spread).to_bits(), (y - spread).to_bits(), 0],
+    );
+    point_at(
+        e,
+        o + 0x64,
+        [(x + spread).to_bits(), (y + spread).to_bits(), ONE],
+    );
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, o);
+    slot
+}
+
+/// The box test (`006d93d0`): logs the box's six floats and answers whether it meets the bounds
+/// `min`..`max`, every axis by ordered comparisons (a NaN misses).
+fn box_overlap_stand_in(e: &mut Engine) {
+    e.register(0x006d_93d0, |e, a| {
+        for corner in [a[0], a[1]] {
+            for axis in 0..3 {
+                let w = e.mem.u32(corner + 4 * axis);
+                log(e, 0x006d_93d0, w);
+            }
+        }
+        let meets = (0..3).all(|axis| {
+            let f = |at: u32| e.mem.f32(at + 4 * axis);
+            f(a[0]) <= f(a[3]) && f(a[2]) <= f(a[1])
+        });
+        ret(u32::from(meets))
+    });
+}
+
+/// An exterior current cell (world space at +0x20, not interior) put in [`OVERLAP_CELL`], and its
+/// world space's cells: the lookup (`005875a0`, logged) answers none when both coordinates are odd
+/// and otherwise one of nine cells by `3x + y` (mod 9), each holding [`overlap_stand_ins`]' navmesh
+/// array; every fourth from the third is not loaded (`00450ff0`, its word at +0x68).
+fn outside_cells(e: &mut Engine) {
+    let cells = e.mem.alloc(9 * 0x70);
+    let navmeshes = e.mem.u32(OVERLAP_NAVMESHES);
+    for k in 0..9 {
+        let cell = cells + 0x70 * k;
+        e.mem.set_u32(cell + 0x64, navmeshes);
+        e.mem.set_u32(cell + 0x68, u32::from(k % 4 != 2));
+    }
+    e.mem.set_u32(OUTSIDE_CELLS, cells);
+    let current = e.mem.alloc(0x70);
+    let world_space = e.mem.alloc(8);
+    e.mem.set_u32(current + 0x20, world_space);
+    e.mem.set_u32(OVERLAP_CELL, current);
+    e.register(0x0058_75a0, |e, a| {
+        log(e, 0x0058_75a0, a[1]);
+        log(e, 0x0058_75a0 + 1, a[2]);
+        if a[1] & a[2] & 1 == 1 {
+            return ret(0);
+        }
+        let k = a[1].wrapping_mul(3).wrapping_add(a[2]) % 9;
+        ret(e.mem.u32(OUTSIDE_CELLS) + 0x70 * k)
+    });
+    e.register(0x0045_0ff0, |e, a| {
+        log(e, 0x0045_0ff0, a[0]);
+        ret(e.mem.u32(a[0] + 0x68))
+    });
+}
+
+/// The current cell of the case's kind: an interior (1), none (0) or an exterior cell (2).
+fn current_cell(e: &mut Engine, kind: u32) {
+    match kind {
+        0 => e.mem.set_u32(OVERLAP_CELL, 0),
+        2 => outside_cells(e),
+        _ => {}
+    }
+}
+
+/// Obstacle centres around the cell borders (4096 a side): inside a cell, a hair under a border,
+/// negative, on a border, NaN, beyond the integer range (`_ftol2_sse`'s 0x80000000), infinite, tiny
+/// and huge.
+const CELL_CENTERS: [[f32; 2]; 9] = [
+    [100.0, 200.0],
+    [4095.9, -0.5],
+    [-4096.5, 8191.0],
+    [-1.0, 4096.0],
+    [f32::NAN, 10.0],
+    [3.0e9, -3.0e9],
+    [f32::INFINITY, f32::NEG_INFINITY],
+    [-1.0e-30, 12288.0],
+    [2047.0, -2048.0],
+];
+
+#[test]
+fn cell_list_for_obstacle() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006c_1ea0,
+            obstacle_build::cell_list_for_obstacle(u32, u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_1ea0)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[2, 0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0x4120_0000, 0x459c_4000, 0x7fc0_0000]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            overlap_stand_ins(e, OM_CELL_OVERLAP);
+            navmeshes_clear_stand_in(e);
+            array_add_stand_in(e);
+            box_overlap_stand_in(e);
+            current_cell(e, case.word(0));
+            let [x, y] = CELL_CENTERS[case.word(1) as usize];
+            let slot = cell_obstacle(e, x, y, f32::from_bits(case.word(2)));
+            let data = e.mem.alloc(0x40);
+            vec![slot, array(e, data, 0, 0x10)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// Navmesh grid bounds (`min`, `max`) against [`cell_obstacle`]'s bounds about `(100, 200)`: met
+/// once the top is raised by 128, missed by 2 after it, missed in x, a NaN top, and a top that
+/// rounds when raised.
+const GRID_BOUNDS: [[[f32; 3]; 2]; 5] = [
+    [[0.0, 0.0, -200.0], [4096.0, 4096.0, -100.0]],
+    [[0.0, 0.0, -200.0], [4096.0, 4096.0, -130.0]],
+    [[200.0, 0.0, -200.0], [300.0, 4096.0, 50.0]],
+    [[0.0, 0.0, -200.0], [4096.0, 4096.0, f32::NAN]],
+    [[0.0, 0.0, -200.0], [4096.0, 4096.0, -127.99999]],
+];
+
+/// [`overlap_stand_ins`]' navmeshes with grid bounds from [`GRID_BOUNDS`] (navmesh `k` takes
+/// `first + k`) and `top` for the first one's top when given.
+fn grid_navmeshes(e: &mut Engine, first: u32, top: Option<u32>) {
+    let list = e.mem.u32(e.mem.u32(OVERLAP_NAVMESHES) + 4);
+    for k in 0..2 {
+        let navmesh = e.mem.u32(list + 4 * k);
+        let [min, max] = GRID_BOUNDS[((first + k) % 5) as usize];
+        point_at(e, navmesh + 0xb4, min.map(f32::to_bits));
+        point_at(e, navmesh + 0xc0, max.map(f32::to_bits));
+        if let (0, Some(top)) = (k, top) {
+            e.mem.set_u32(navmesh + 0xc8, top);
+        }
+    }
+}
+
+#[test]
+fn overlapping_navmeshes() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006c_2050,
+            obstacle_build::overlapping_navmeshes(u32, u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_2050)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[1, 0, 2]),
+            Input::Of(&[2, 0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0x4120_0000, 0x7fc0_0000]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            overlap_stand_ins(e, OM_CELL_OVERLAP);
+            navmeshes_clear_stand_in(e);
+            array_add_stand_in(e);
+            box_overlap_stand_in(e);
+            e.mem.set_u32(OM_CELL_OVERLAP, case.word(1));
+            current_cell(e, case.word(0));
+            grid_navmeshes(e, case.word(2), None);
+            let slot = cell_obstacle(e, 100.0, 200.0, f32::from_bits(case.word(3)));
+            vec![slot, array(e, 0, 0, 0)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn overlapping_navmeshes_swept() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006c_2050,
+            obstacle_build::overlapping_navmeshes(u32, u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_2050)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&[Input::F32, Input::F32Swept(0x42c8_0000)])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            overlap_stand_ins(e, OM_CELL_OVERLAP);
+            navmeshes_clear_stand_in(e);
+            array_add_stand_in(e);
+            box_overlap_stand_in(e);
+            e.mem.set_u32(OM_CELL_OVERLAP, 1);
+            grid_navmeshes(e, 0, Some(bits(case, 0)));
+            let slot = cell_obstacle(e, 100.0, 200.0, f32::from_bits(bits(case, 1)));
+            vec![slot, array(e, 0, 0, 0)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// An `ObstacleData` with world bounds `min`..`max` and `bActive` `active`, in a fresh pointer: the
+/// pointer's address.
+fn bounded_obstacle(e: &mut Engine, min: [u32; 3], max: [u32; 3], active: u8) -> u32 {
+    let o = e.mem.alloc(0x8c);
+    point_at(e, o + 0x58, min);
+    point_at(e, o + 0x64, max);
+    e.mem.set_u8(o + 0x74, active);
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, o);
+    slot
+}
+
+#[test]
+fn update_active() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(0x006c_3440, obstacle_build::update_active(u32)))
+            .common()
+            .by(base)
+            .plain(0x006c_3440)
+            .inputs(&[
+                Input::Of(&[
+                    0x4240_0000,
+                    0x423f_ffff,
+                    0x42c0_0000,
+                    0x42bf_ffff,
+                    0x7fc0_0000,
+                    0x8000_0000,
+                    0x7f80_0000,
+                ]),
+                Input::Of(&[0x4180_0000, 0x417f_ffff, 0x7fc0_0000]),
+                Input::Of(&[0x4180_0000, 0x417f_ffff, 0x7fc0_0000]),
+                Input::Flag,
+            ])
+            .setup(|e, case| {
+                stand_ins(e);
+                obstacle_constants(e);
+                let max = [case.word(1), case.word(2), case.word(0)];
+                vec![bounded_obstacle(e, [0; 3], max, case.word(3) as u8)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn update_active_swept() {
+    for base in BY_THREAD {
+        Diff::new(entry!(0x006c_3440, obstacle_build::update_active(u32)))
+            .common()
+            .by(base)
+            .plain(0x006c_3440)
+            .inputs(&inputs(&[&P3, &P3]))
+            .max_cases(128)
+            .float_sweep(FLOAT_SWEEP)
+            .setup(|e, case| {
+                stand_ins(e);
+                obstacle_constants(e);
+                let min = [bits(case, 0), bits(case, 1), bits(case, 2)];
+                let max = [bits(case, 3), bits(case, 4), bits(case, 5)];
+                vec![bounded_obstacle(e, min, max, 1)]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+/// Orientations (row-major): the identity, a quarter turn about z, a tilt about x and zero.
+const ORIENTATIONS: [[f32; 9]; 4] = [
+    [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+    [1.0, 0.0, 0.0, 0.0, 0.6, -0.8, 0.0, 0.8, 0.6],
+    [0.0; 9],
+];
+
+/// An `ObstacleData` for the point test centred on `(1, 2, 0.5)` with one of [`ORIENTATIONS`] and the
+/// box from `(-1, -2)` to `(1, 2)`, in a fresh pointer: the pointer's address.
+fn boxed_obstacle(e: &mut Engine, orientation: usize) -> u32 {
+    let o = e.mem.alloc(0x8c);
+    point_at(e, o + 0x10, [ONE, TWO, HALF]);
+    for (i, f) in (0..).zip(ORIENTATIONS[orientation]) {
+        e.mem.set_u32(o + 0x1c + 4 * i, f.to_bits());
+    }
+    point_at(e, o + 0x40, [MINUS_ONE, 0xc000_0000, 0]);
+    point_at(e, o + 0x4c, [ONE, TWO, 0]);
+    let slot = e.mem.alloc(4);
+    e.mem.set_u32(slot, o);
+    slot
+}
+
+/// Points about [`boxed_obstacle`]: its centre, on each edge of its box and a hair outside, at its
+/// height range's ends for a half below and above, a NaN and far above.
+const BOX_POINTS: [[f32; 3]; 9] = [
+    [1.0, 2.0, 0.5],
+    [0.0, 2.0, 0.5],
+    [2.0, 4.0, 0.5],
+    [-1.0e-7, 2.0, 0.5],
+    [1.0, -0.000_000_1, 0.5],
+    [1.0, 2.0, 0.0],
+    [1.0, 2.0, 1.0],
+    [f32::NAN, 2.0, 0.5],
+    [1.0, 2.0, 1.0e30],
+];
+
+#[test]
+fn contains_point() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006c_3570,
+            obstacle_build::contains_point(u32, u32, f32, f32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_3570)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[HALF, 0, 0x7fc0_0000]),
+            Input::Of(&[HALF, 0, 0x7fc0_0000]),
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            let p = point(e, BOX_POINTS[case.word(0) as usize].map(f32::to_bits));
+            let slot = boxed_obstacle(e, case.word(3) as usize);
+            vec![p, slot, case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn contains_point_swept() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006c_3570,
+            obstacle_build::contains_point(u32, u32, f32, f32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_3570)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&inputs(&[
+            &P3,
+            &[Input::F32Swept(TWO), Input::F32Swept(ONE)],
+            &[Input::Of(&[0, 1, 2, 3])],
+        ]))
+        .max_cases(256)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            let p = case_point(e, case, 0);
+            let slot = boxed_obstacle(e, case.word(5) as usize);
+            vec![p, slot, bits(case, 3), bits(case, 4)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// The rigid body's callees outside the families: the Havok transform's source (`004b4f00`) and
+/// build (`00632b40`), the transform read (`00624ad0`, the rotation and translation from
+/// [`BUILD_TRANSFORM`]), the aabb's constructor (`00437c10`) and local aabb (`00c8d390`, from
+/// [`BUILD_AABB`]), the Euler angles (`00a592c0`), the vector's copy to a point (`00458620`) and
+/// `fmodf` (`004b1500`, Rust's remainder, as the C runtime's exact one). All logged; the clock's
+/// time (`011f63a8`) is `0x1234`.
+fn build_stand_ins(e: &mut Engine) {
+    obstacle_constants(e);
+    e.mem.set_u32(0x011f_63a8, 0x1234);
+    e.register(0x004b_4f00, |e, a| {
+        log(e, 0x004b_4f00, a[0]);
+        ret(a[0] + 0x40)
+    });
+    e.register(0x0063_2b40, |e, a| {
+        log(e, 0x0063_2b40, a[1]);
+        ret(a[0])
+    });
+    e.register(0x0062_4ad0, |e, a| {
+        log(e, 0x0062_4ad0, a[1]);
+        for word in 0..12 {
+            let w = e.mem.u32(BUILD_TRANSFORM + 4 * word);
+            e.mem.set_u32(a[0] + 4 * word, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x0043_7c10, |e, a| {
+        log(e, 0x0043_7c10, 0);
+        ret(a[0])
+    });
+    e.register(0x00c8_d390, |e, a| {
+        log(e, 0x00c8_d390, a[0]);
+        for word in 0..3 {
+            let low = e.mem.u32(BUILD_AABB + 4 * word);
+            let high = e.mem.u32(BUILD_AABB + 0xc + 4 * word);
+            e.mem.set_u32(a[1] + 4 * word, low);
+            e.mem.set_u32(a[1] + 0x10 + 4 * word, high);
+        }
+        ret(0)
+    });
+    e.register(0x00a5_92c0, |e, _| {
+        log(e, 0x00a5_92c0, 0);
+        ret(1)
+    });
+    e.register(0x0045_8620, |e, a| {
+        for word in 0..3 {
+            let w = e.mem.u32(a[1] + 4 * word);
+            e.mem.set_u32(a[0] + 4 * word, w);
+        }
+        ret(a[0])
+    });
+    e.register(0x004b_1500, |e, a| {
+        log(e, 0x004b_1500, a[0]);
+        ret_f(f64::from(f32::from_bits(a[0]) % f32::from_bits(a[1])))
+    });
+}
+
+/// Rotations (row-major) whose bottom row picks each column for `u`: the identity (z), a quarter
+/// turn about x (y) and about y (x), a half turn about x (`u.z` below 0), ties of the first two and
+/// of the first and last, a NaN, a general rotation and a negative pick.
+const BUILD_ROTATIONS: [[f32; 9]; 9] = [
+    [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    [1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0],
+    [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0],
+    [0.6, 0.0, 0.8, 0.0, 1.0, 0.0, 0.7, 0.7, 0.1],
+    [0.6, 0.0, 0.8, 0.0, 1.0, 0.0, 0.7, 0.1, -0.7],
+    [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, f32::NAN, 0.5, 0.2],
+    [0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6],
+    [1.0, 0.0, 0.0, 0.0, 0.3, 0.9, 0.2, -0.9, 0.3],
+];
+
+/// Translations putting corners of [`BUILD_AABBS`]' first box at, inside and outside the 15 units
+/// from a cell border: well inside a cell, 15 and 13 past one in x, 15 and 11 under 0 in y, a
+/// negative border, a NaN and far out.
+const BUILD_TRANSLATIONS: [[f32; 3]; 6] = [
+    [100.0, 200.0, 0.0],
+    [4112.0, 300.0, 5.0],
+    [4110.0, -13.0, 0.0],
+    [-8180.5, 12290.25, -3.0],
+    [f32::NAN, 50.0, 0.0],
+    [1.0e9, -1.0e9, 5.0],
+];
+
+/// Local aabbs (`lower`, `upper`): a small box, a large one and a point.
+const BUILD_AABBS: [[f32; 6]; 3] = [
+    [-1.0, -2.0, -0.5, 1.0, 2.0, 0.5],
+    [-20.0, -20.0, 0.0, 20.0, 20.0, 100.0],
+    [0.0; 6],
+];
+
+/// An `ObstacleData` whose rigid body is there unless `kind` is 0 and has a Havok object unless it
+/// is 1.
+fn rigid_obstacle(e: &mut Engine, kind: u32) -> u32 {
+    let o = e.mem.alloc(0x8c);
+    if kind != 0 {
+        let rigid_body = e.mem.alloc(0x10);
+        if kind != 1 {
+            let havok = e.mem.alloc(0x80);
+            e.mem.set_u32(rigid_body + 8, havok);
+        }
+        e.mem.set_u32(o + 0x0c, rigid_body);
+    }
+    o
+}
+
+#[test]
+fn build_from_rigid_body() {
+    for base in ROUNDING_BY_THREAD {
+        Diff::new(entry!(
+            0x006c_2650,
+            obstacle_build::build_from_rigid_body(u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_2650)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[2, 0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            build_stand_ins(e);
+            let rotation = BUILD_ROTATIONS[case.word(1) as usize];
+            let translation = BUILD_TRANSLATIONS[case.word(2) as usize];
+            for (i, f) in (0..).zip(rotation.iter().chain(&translation)) {
+                e.mem.set_u32(BUILD_TRANSFORM + 4 * i, f.to_bits());
+            }
+            for (i, f) in (0..).zip(BUILD_AABBS[case.word(3) as usize]) {
+                e.mem.set_u32(BUILD_AABB + 4 * i, f.to_bits());
+            }
+            vec![rigid_obstacle(e, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+#[test]
+fn build_from_rigid_body_swept() {
+    for base in BY_THREAD {
+        Diff::new(entry!(
+            0x006c_2650,
+            obstacle_build::build_from_rigid_body(u32) -> bool
+        ))
+        .common()
+        .by(base)
+        .plain(0x006c_2650)
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
+        .inputs(&inputs(&[
+            &P3,
+            &[Input::Of(&[0, 1, 7, 8])],
+            &[Input::F32Swept(ONE), Input::F32Swept(MINUS_ONE)],
+        ]))
+        .max_cases(128)
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            stand_ins(e);
+            build_stand_ins(e);
+            let rotation = BUILD_ROTATIONS[case.word(3) as usize];
+            for (i, f) in (0..).zip(rotation) {
+                e.mem.set_u32(BUILD_TRANSFORM + 4 * i, f.to_bits());
+            }
+            for i in 0..3 {
+                e.mem
+                    .set_u32(BUILD_TRANSFORM + 0x24 + 4 * i, bits(case, i as usize));
+            }
+            let (low, high) = (bits(case, 4), bits(case, 5));
+            for (i, w) in (0..).zip([low, low, low, high, high, high]) {
+                e.mem.set_u32(BUILD_AABB + 4 * i, w);
+            }
+            vec![rigid_obstacle(e, 2)]
+        })
+        .run()
+        .assert_same();
+    }
+}
+
+/// A reference whose 3D node (virtual slot `0x1d0`) is `node` (the word at [`REFERENCE_NODE`]):
+/// form id `0x55` at `+0xc`.
+fn reference_with_node(e: &mut Engine, node: u32) -> u32 {
+    let reference = e.mem.alloc(0x24);
+    let vt = e.mem.alloc(0x1d4);
+    e.mem.set_u32(vt + 0x1d0, VT_REFERENCE_NODE);
+    e.mem.set_u32(reference, vt);
+    e.mem.set_u32(reference + 0xc, 0x55);
+    e.mem.set_u32(REFERENCE_NODE, node);
+    e.register(VT_REFERENCE_NODE, |e, _| ret(e.mem.u32(REFERENCE_NODE)));
+    reference
+}
+
+/// The reference obstacle tests' arguments: a reference with a node with children ([`ops_node`])
+/// unless the case's first word is 0, whose collision object is there when the second is set, and a
+/// prepared array ([`ops_prepared_array`]) in a pointer.
+fn reference_obstacles_args(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    obstacle_ops_stubs(e);
+    let rigid = e.mem.alloc(0x10);
+    e.mem
+        .set_u32(OP_COLLISION, if case.word(1) != 0 { 0x6000 } else { 0 });
+    e.mem.set_u32(OP_RIGID, rigid);
+    e.mem.set_u32(OP_CHILD_COUNT, 0);
+    let children = e.mem.alloc(0x10);
+    e.mem.set_u32(OP_CHILDREN, children);
+    let node = if case.word(0) != 0 {
+        ops_node(e, true)
+    } else {
+        0
+    };
+    let reference = reference_with_node(e, node);
+    let parr = ops_prepared_array(e, 1);
+    let array_slot = e.mem.alloc(4);
+    e.mem.set_u32(array_slot, parr);
+    vec![reference, array_slot]
+}
+
+#[test]
+fn fill_reference_obstacles() {
+    Diff::new(entry!(
+        0x006c_34f0,
+        obstacle_build::fill_reference_obstacles(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_34f0)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
+    .inputs(&[Input::Of(&[1, 0]), Input::Flag])
+    .setup(reference_obstacles_args)
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn refill_reference_obstacles() {
+    Diff::new(entry!(
+        0x006c_3520,
+        obstacle_build::refill_reference_obstacles(u32, u32) -> bool
+    ))
+    .common()
+    .plain(0x006c_3520)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
+    .inputs(&[Input::Of(&[1, 0]), Input::Flag])
+    .setup(reference_obstacles_args)
+    .run()
+    .assert_same();
 }

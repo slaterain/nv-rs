@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{navmesh, obstacle_listeners, FAMILY};
+use super::{navmesh, obstacle_build, obstacle_listeners, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -21,16 +21,12 @@ const MAP_SET: u32 = 0x006c_6920;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const REFERENCE_OBSTACLE_ARRAY_CTOR: u32 = 0x006c_1480;
-const FILL_REFERENCE_OBSTACLES: u32 = 0x006c_34f0;
 const LIST_REMOVE_OBSTACLE_DATA: u32 = 0x0063_1620;
 const RIGID_BODY_IS_ACTIVE: u32 = 0x0056_09b0;
-const OBSTACLE_PREPARE: u32 = 0x006c_2650;
-const OBSTACLE_REFRESH: u32 = 0x006c_3440;
 const ADD_BOUNDING_BOX_NODE: u32 = 0x006c_5b20;
 const REMOVE_BOUNDING_BOX_NODE: u32 = 0x006c_5c50;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
-const OBSTACLE_OVERLAPPING_NAVMESHES: u32 = 0x006c_2050;
 const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 
@@ -156,9 +152,11 @@ fn queue_overlapping_navmeshes(e: &mut Engine, this: Ptr, obstacle: u32, operati
     e.with_stack(0x14, |e, found| {
         let found = found.addr();
         e.call(NAVMESH_ARRAY_CTOR, &args![found]);
-        if e.call(OBSTACLE_OVERLAPPING_NAVMESHES, &args![obstacle, found])
-            .bool()
-        {
+        if typed_call!(
+            FAMILY,
+            0x006c_2050,
+            obstacle_build::overlapping_navmeshes(e, obstacle, found)
+        ) {
             let mut index = 0;
             while index < array_size(e, found) {
                 let element = array_at(e, found, index);
@@ -248,7 +246,11 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
                 0
             };
             e.call(NI_POINTER_SET, &args![array, created]);
-            e.call(FILL_REFERENCE_OBSTACLES, &args![reference, array]);
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_34f0,
+                obstacle_build::fill_reference_obstacles(e, reference, array)
+            );
             let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
             map_set_copy(e, form_id_map, form_id, array);
         }
@@ -274,7 +276,11 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
                     obstacle_listeners::queue_obstacle_add(e, this, rigid_body)
                 );
             }
-            e.call(OBSTACLE_REFRESH, &args![obstacle]);
+            typed_call!(
+                FAMILY,
+                0x006c_3440,
+                obstacle_build::update_active(e, obstacle)
+            );
             if e.mem.u8(base + B_DRAW_OBSTACLES) != 0 {
                 e.call(ADD_BOUNDING_BOX_NODE, &args![this, obstacle]);
             }
@@ -343,8 +349,16 @@ pub fn reregister_obstacle(e: &mut Engine, this: Ptr, obstacle: u32) {
         queue_recorded_navmeshes(e, this, obstacle, 0x21);
     }
     let data = pointer_get(e, obstacle);
-    e.call(OBSTACLE_PREPARE, &args![data]);
-    e.call(OBSTACLE_REFRESH, &args![obstacle]);
+    let _: bool = typed_call!(
+        FAMILY,
+        0x006c_2650,
+        obstacle_build::build_from_rigid_body(e, data)
+    );
+    typed_call!(
+        FAMILY,
+        0x006c_3440,
+        obstacle_build::update_active(e, obstacle)
+    );
     if e.mem.u8(this.addr() + B_DRAW_OBSTACLES) != 0 {
         e.call(ADD_BOUNDING_BOX_NODE, &args![this, obstacle]);
     }

@@ -3,11 +3,11 @@
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{typed_call, Engine};
 
-/// The point test (`006c3570`, `cdecl`, `(&point, area, low, high)`) and its two float constants,
-/// 200 and 32.
-const POINT_TEST: u32 = 0x006c_3570;
+use super::{obstacle_build, FAMILY};
+
+/// The point test's two float constants, 200 and 32.
 const FLOAT_200: u32 = 0x0102_226c;
 const FLOAT_32: u32 = 0x0101_e340;
 
@@ -21,11 +21,14 @@ pub fn any_element_contains(e: &mut Engine, this: Ptr, point: Ptr) -> bool {
         if index >= typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array)) {
             return false;
         }
-        let low = x87_quiet_bits(e.global::<u32>(FLOAT_200));
-        let high = x87_quiet_bits(e.global::<u32>(FLOAT_32));
-        if e.call(POINT_TEST, &args![point, this.addr() + 4, low, high])
-            .bool()
-        {
+        let low = f32::from_bits(x87_quiet_bits(e.global::<u32>(FLOAT_200)));
+        let high = f32::from_bits(x87_quiet_bits(e.global::<u32>(FLOAT_32)));
+        let slot = this.addr() + 4;
+        if typed_call!(
+            FAMILY,
+            0x006c_3570,
+            obstacle_build::contains_point(e, point.addr(), slot, low, high)
+        ) {
             return true;
         }
         index += 1;

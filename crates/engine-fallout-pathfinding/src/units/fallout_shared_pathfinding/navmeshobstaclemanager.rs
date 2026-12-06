@@ -2203,7 +2203,7 @@ pub fn fn_006c2050(e: &mut Engine, obstacle: u32, found: u32) -> bool {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, low));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, high));
         e.call(CELL_ARRAY_CTOR, &args![cells, 0x20u32, 0u32, 0u32]);
-        if nav_mesh_obstacle_manager_get_cell_list_for_obstacle(e, obstacle, cells) {
+        if e.call(0x006c_1ea0, &args![obstacle, cells]).bool() {
             let mut cell_index = 0;
             while cell_index < array_size(e, cells) {
                 let element = array_at(e, cells, cell_index);
@@ -2303,7 +2303,7 @@ pub fn fn_006c2210(e: &mut Engine, node: u32, array: u32) -> bool {
                     &args![data + ObstacleData::pRigidBody.off, rigid_body],
                 );
                 let data = pointer_get(e, slot);
-                fn_006c2650(e, data);
+                e.call(0x006c_2650, &args![data]);
                 let parent = pointer_get(e, array);
                 e.call(
                     OBSTACLE_ARRAY_ADD,
@@ -2406,7 +2406,7 @@ pub fn fn_006c2550(e: &mut Engine, node: u32, data: u32) -> bool {
                 NI_POINTER_SET,
                 &args![data + ObstacleData::pRigidBody.off, rigid_body],
             );
-            fn_006c2650(e, data);
+            e.call(0x006c_2650, &args![data]);
             return true;
         }
     }
@@ -2466,7 +2466,7 @@ pub fn fn_006c34f0(e: &mut Engine, reference: u32, array: u32) -> bool {
     let data = pointer_get(e, array);
     e.mem
         .set_u32(data + ReferenceObstacleArray::iFormID.off, form_id);
-    fn_006c3520(e, reference, array)
+    e.call(0x006c_3520, &args![reference, array]).bool()
 }
 
 // Translated from 006c3520 (decompiled, FalloutNV.exe 1.4.0.525)
