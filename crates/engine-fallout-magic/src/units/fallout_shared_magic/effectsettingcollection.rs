@@ -55,7 +55,7 @@ pub fn effect_setting_collection_get_usage_monitor_effect_setting(e: &mut Engine
 /// collection's destructor shape: `ClearData`, then the list destroyed
 /// (`0046ffb0`).
 pub fn fn_00408b60(e: &mut Engine, this: Ptr) {
-    effect_setting_collection_clear_data(e, this);
+    e.call(0x0040_8bc0, &args![this]);
     e.call(LIST_DESTRUCT, &args![this]);
 }
 
@@ -84,7 +84,7 @@ pub fn effect_setting_collection_clear_data(e: &mut Engine, this: Ptr) {
 /// `EffectSettingCollection::Reset` (Xbox PDB): `ClearData` on the list at
 /// `011c3400`.
 pub fn effect_setting_collection_reset(e: &mut Engine) {
-    effect_setting_collection_clear_data(e, Ptr::new(EFFECT_SETTINGS));
+    e.call(0x0040_8bc0, &args![EFFECT_SETTINGS]);
 }
 
 // Translated from 00408df0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -168,9 +168,12 @@ pub fn effect_setting_collection_create_default_effects(e: &mut Engine) {
     ];
     let mut last = 0;
     for (form_id, editor_id, name, sixth, seventh, eighth, ninth) in effects {
-        last = fn_00408e40(
-            e, form_id, editor_id, name, NONE, zero, sixth, seventh, eighth, ninth,
-        );
+        last = e
+            .call(
+                0x0040_8e40,
+                &args![form_id, editor_id, name, NONE, zero, sixth, seventh, eighth, ninth],
+            )
+            .u32();
     }
     e.mem.set_u32(USAGE_MONITOR_EFFECT, last);
 }

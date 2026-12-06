@@ -90,8 +90,9 @@ const LOOKUP_FORM: u32 = 0x0048_39c0;
 /// Form id getter of a form (`0084e3a0`, thiscall).
 #[cfg(test)]
 const GET_FORM_ID: u32 = 0x0084_e3a0;
-/// `TESForm` flag test `0058cba0(form, mask)` (bool).
-const TEST_FORM_FLAGS: u32 = 0x0058_cba0;
+/// Whether any bit of `mask` is set in `data.iFlags` (+0x58):
+/// `0058cba0(effect, mask)` (bool).
+const TEST_DATA_FLAGS: u32 = 0x0058_cba0;
 /// `TESForm` comparison of all base components `00485270(form, other)`.
 const COMPARE_ALL_COMPONENTS: u32 = 0x0048_5270;
 /// Called at the end of `InitItem` as `00484ab0(form, 1)`.
@@ -302,11 +303,11 @@ pub fn effect_setting_save(e: &mut Engine, this: Ptr<EffectSetting>) {
 
     let data = this.byte_add(DATA).cast::<EffectSettingData>();
     if e.call(SAVE_NEEDS_SWAP, &[]).bool() {
-        effect_setting_effect_setting_data_endian(e, data);
+        e.call(0x0040_78c0, &args![data]);
     }
     e.call(ADD_CHUNK_DATA, &args![SIG_DATA, data, 0x48u32]);
     if e.call(SAVE_NEEDS_SWAP, &[]).bool() {
-        effect_setting_effect_setting_data_endian(e, data);
+        e.call(0x0040_78c0, &args![data]);
     }
     for (value, field) in saved.into_iter().zip(fields) {
         e.set(this, field, value);
@@ -334,7 +335,7 @@ pub fn effect_setting_effect_setting_data_endian(e: &mut Engine, this: Ptr<Effec
     for offset in [0x00u32, 0x04, 0x44, 0x08, 0x0c, 0x10] {
         e.call(SWAP_U32, &args![this.byte_add(offset), false]);
     }
-    fn_00407a90(e, this.byte_add(0x14), 0);
+    e.call(0x0040_7a90, &args![this.byte_add(0x14), 0u32]);
     for offset in (0x18u32..=0x40).step_by(4) {
         e.call(SWAP_U32, &args![this.byte_add(offset), false]);
     }
@@ -384,9 +385,9 @@ pub fn effect_setting_load(e: &mut Engine, this: Ptr<EffectSetting>, file: Ptr) 
                 e.set(this, EffectSetting::fSpeed, 1.0);
                 e.call(GET_CHUNK_DATA_SIZED, &args![file, data, 0x48u32]);
                 if e.call(FILE_NEEDS_SWAP, &args![file]).bool() {
-                    effect_setting_effect_setting_data_endian(e, data.cast());
+                    e.call(0x0040_78c0, &args![data]);
                 }
-                fn_00407e00(e, this, 0x0020_0000, false);
+                e.call(0x0040_7e00, &args![this, 0x0020_0000u32, false]);
             }
             SIG_DESC => {
                 e.call(DESCRIPTION_LOAD, &args![component(this, DESCRIPTION), file]);
@@ -493,7 +494,7 @@ fn resolve_reference(
 // Translated from 00407e50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `EffectSetting::InitItem` (Xbox PDB): unless `004013e0` says so, turns
 /// the loaded form ids into pointers: the associated item (cleared unless
-/// `004064b0` holds and the form flags 0x180000 are clear; looked up
+/// `004064b0` holds and the data flags 0x180000 are clear; looked up
 /// without a cast), the light, the cast, bolt, hit and area sounds and the
 /// two effect shaders, each with a warning when it is not found; then
 /// `00484ab0(this, 1)`.
@@ -502,7 +503,7 @@ pub fn effect_setting_init_item(e: &mut Engine, this: Ptr<EffectSetting>) {
         return;
     }
     if !e.call(0x0040_64b0, &args![this]).bool()
-        || e.call(TEST_FORM_FLAGS, &args![this, 0x0018_0000u32]).bool()
+        || e.call(TEST_DATA_FLAGS, &args![this, 0x0018_0000u32]).bool()
     {
         e.set(this, EffectSetting::pAssociatedItem, 0);
     } else {
@@ -605,7 +606,10 @@ pub fn fn_004082f0(e: &mut Engine, this: Ptr<EffectSetting>, other: Ptr) -> bool
                 let theirs = e.call(addr, &args![effect]).f64();
                 mine == theirs
             }
-            Getter::Counters => fn_00408550(e, this) == fn_00408550(e, effect),
+            Getter::Counters => {
+                let mine = e.call(0x0040_8550, &args![this]).i32();
+                mine == e.call(0x0040_8550, &args![effect]).i32()
+            }
         };
         if !same {
             return true;
@@ -642,7 +646,7 @@ pub fn fn_00408550(e: &mut Engine, this: Ptr<EffectSetting>) -> i32 {
 pub fn fn_00408570(e: &mut Engine, this: Ptr<EffectSetting>, name: Ptr) {
     let differs = e.with_stack(8, |e, copy| {
         let returned = e.call(GET_FULL_NAME_COPY, &args![this, copy]).ptr::<()>();
-        let result = bs_string_t_char_str_cmp(e, returned, name, true);
+        let result = e.call(0x0040_8a80, &args![returned, name, true]).i32();
         e.call(STRING_DESTROY, &args![copy]);
         result
     });
@@ -789,14 +793,14 @@ pub fn fn_00408820(e: &mut Engine, value: f32) -> f32 {
 // Translated from 00408840 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The absolute value of a `float` (forwards to `00408860`).
 pub fn fn_00408840(e: &mut Engine, value: f32) -> f32 {
-    fn_00408860(e, quiet_f32(value))
+    e.call(0x0040_8860, &args![quiet_f32(value)]).f32()
 }
 
 // Translated from 00408860 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The absolute value of a `float`: `fabs` of it as a `double`, stored as
 /// a `float`.
 pub fn fn_00408860(e: &mut Engine, value: f32) -> f32 {
-    narrow(fabs(e, widen(value)))
+    narrow(e.call(0x00ec_6cde, &args![widen(value)]).f64())
 }
 
 // Translated from 00408880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -854,7 +858,7 @@ pub fn effect_setting_is_effect_queued(e: &mut Engine, this: Ptr<EffectSetting>)
 /// The name of the effect's archetype (`00810fd0`, then `00408a60`).
 pub fn fn_00408a40(e: &mut Engine, this: Ptr<EffectSetting>) -> Ptr {
     let archetype = e.call(GET_ARCHETYPE, &args![this]).u32();
-    fn_00408a60(e, archetype)
+    Ptr::new(e.call(0x0040_8a60, &args![archetype]).u32())
 }
 
 // Translated from 00408a60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1284,7 +1288,7 @@ mod tests {
         e.mem.set_u32(store + 4, 0x22); // cast sound
         e.register(0x0040_13e0, |_, _| ret(0));
         e.register(0x0040_64b0, |_, _| ret(1));
-        e.register(TEST_FORM_FLAGS, |_, _| ret(0));
+        e.register(TEST_DATA_FLAGS, |_, _| ret(0));
         e.register(GET_FILE, |_, _| ret(0x900));
         e.register(ADD_COMPILE_INDEX, |e, a| {
             let id = e.mem.u32(a[0]);
@@ -1327,7 +1331,7 @@ mod tests {
         assert_eq!(calls(&e, INIT_ITEM_DONE), vec![vec![this.addr(), 1]]);
 
         // Flag 0x180000 set: the associated item is cleared, not looked up.
-        e.register(TEST_FORM_FLAGS, |_, _| ret(1));
+        e.register(TEST_DATA_FLAGS, |_, _| ret(1));
         e.set(this, EffectSetting::pAssociatedItem, 0x42);
         e.mem.set_u32(store, 0);
         e.call_log = Some(vec![]);
@@ -1560,6 +1564,19 @@ mod tests {
         e.register(HANDLE_QNAN1, |_, a| f64::take(&a[1..], &mut 0).into_ret());
         let result = e.call(0x0040_8820, &args![f32::from_bits(0x7f80_0001)]);
         assert_eq!(narrow(result.st0).to_bits(), 0x7fc0_0001);
+    }
+
+    #[test]
+    fn float_absolute_value_reaches_00408860_by_address() {
+        let mut e = Engine::new();
+        let words: Records = Rc::default();
+        let w = words.clone();
+        e.register_double(0x0040_8860, move |_, a| {
+            w.borrow_mut().push(vec![a[0]]);
+            1.5f32.into_ret()
+        });
+        assert_eq!(e.call(0x0040_8840, &args![-2.5f32]).f32(), 1.5);
+        assert_eq!(*words.borrow(), vec![vec![(-2.5f32).to_bits()]]);
     }
 
     #[test]

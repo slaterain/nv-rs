@@ -218,7 +218,7 @@ impl Families for Diff {
             // The translated tile getters and setters (reached by address from the translated compass)
             // find and make the trait value and insert it by plain Rust calls; the typed ones by
             // `typed_call!` (as in `menu_tiles`).
-            .translation_calls_plainly(&[0x00a0_0f30, 0x00a0_1000, 0x00a0_cd50, 0x0040_8860])
+            .translation_calls_plainly(&[0x00a0_0f30, 0x00a0_1000, 0x00a0_cd50])
             .float_ulps(ULPS)
     }
 }

@@ -1001,7 +1001,6 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
 /// function under test: the typed side's calls to them are left out of its log.
 const PLAIN: &[(u32, &[u32])] = &[
     (0x0040_19b0, &[0x0040_19d0]),
-    (0x0040_8840, &[0x0040_8860]),
     (0x0045_7990, &[0x0040_19d0]),
     (0x0045_79e0, &[0x0040_19d0]),
     (0x0058_9850, &[0x0040_19d0]),
@@ -1067,9 +1066,7 @@ const PLAIN: &[(u32, &[u32])] = &[
         0x006a_1180,
         &[0x006a_05e0, 0x006a_04e0, 0x006a_0e90, 0x006a_0660],
     ),
-    (0x0069_0800, &[]),
-    (0x0069_6a50, &[0x0040_8860]),
-    (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
+    (0x0069_6cf0, &[0x0055_82d0, 0x0055_82f0]),
     (0x0069_d370, &[]),
     (0x006a_79c0, &[0x006a_6eb0]),
     (0x006a_7b10, &[0x006a_8380]),
@@ -1084,7 +1081,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     // `check_map`'s translation reaches the info map's lookup by two words plainly.
     (0x006b_6c60, &[0x006b_7850]),
     (0x006b_9b10, &[0x0040_19d0]),
-    (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
     (0x006d_6f40, &[0x006b_7850]),
     (0x006d_b4f0, &[0x006d_bbb0]),
@@ -1208,7 +1204,7 @@ impl Common for Diff {
     }
 
     fn plain(self, function: u32) -> Diff {
-        let mut callees = vec![0x0040_19d0, 0x0040_8860];
+        let mut callees = vec![0x0040_19d0];
         if let Some((_, more)) = PLAIN.iter().find(|(f, _)| *f == function) {
             callees.extend_from_slice(more);
         }
@@ -2183,7 +2179,7 @@ fn closest_triangle() {
         .ignore_calls(&[0x00ec_6054])
         .max_calls(MAX_CALLS)
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+        .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
             0x0040_8840,
             0x0043_9ef0,
@@ -4990,7 +4986,7 @@ fn location_new_in() {
         // `006d_cf20`'s translation reaches `006d_cfe0` plainly (the chosen-by-position setter
         // is a member of its own), but `00690830` by address, through `00690800`'s translation:
         // it is not filtered from the typed side's calls.
-        .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x006d_cfe0])
+        .translation_calls_plainly(&[0x0040_19d0, 0x006d_cfe0])
         .inputs(&inputs(&[&P3, &[Input::Flag]]))
         .setup(|e, case| {
             let w = world(e);
@@ -5427,7 +5423,7 @@ fn closest_triangle_by_centre() {
         .ignore_calls(&[0x00ec_6054])
         .max_calls(MAX_CALLS)
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+        .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
             0x0040_8840,
             0x0043_9ef0,
@@ -6303,7 +6299,7 @@ fn closest_triangle_game_size() {
         .ignore_calls(&[0x00ec_6054])
         .max_calls(MAX_CALLS)
         .by(base)
-        .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+        .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
             0x0040_8840,
             0x0043_9ef0,
@@ -36980,7 +36976,7 @@ fn pb26_build_detailed_path() {
     .common()
     // As `plain(0x006c_a0e0)` without its `006a1920` entry: the translation reaches the array
     // reserve by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Of(&[0, 1, 3])]) // the virtual node index
     .setup(|e, case| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -37006,7 +37002,7 @@ fn pb26_split_segments() {
     .common()
     // As `plain(0x006c_a500)` without its `006e8f40` entry: the translation reaches the
     // virtual-node slot by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, _) = pb26_builder(e, &[0, 0, 0], 0, 2);
@@ -37030,7 +37026,7 @@ fn pb26_build_segments() {
     .common()
     // As `plain(0x006c_a850)` without its `006a1920` entry: the translation reaches the array
     // reserve by address here, so the call shows on both sides.
-    .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+    .translation_calls_plainly(&[0x0040_19d0])
     .inputs(&[Input::Word])
     .setup(|e, _| {
         let (this, _, solution) = pb26_builder(e, &[0, 0, 0], 0, 2);

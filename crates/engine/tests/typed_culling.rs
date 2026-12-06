@@ -496,7 +496,7 @@ impl Common for Diff {
             .family(&leaf::LEAVES)
             .family(&dispatch::DISPATCH)
             .goes_by_address(PATHING_CALLED)
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+            .translation_calls_plainly(&[0x0040_19d0])
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
     }

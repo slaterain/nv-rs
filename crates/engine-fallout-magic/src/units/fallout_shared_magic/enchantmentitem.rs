@@ -69,8 +69,8 @@ const WORD_AT_34: u32 = 0x005f_36f0;
 /// Thiscall on an `EffectItemList` (mask), `RET 4`: `AL`, whether one of its
 /// effects has the flag (`effectitemlist.rs`).
 const LIST_HAS_EFFECT_FLAG: u32 = 0x0040_6140;
-/// Thiscall on a weapon: `AL`, bit 0 of the byte at +0xc0.
-const WEAPON_FLAG_00409700: u32 = 0x0040_9700;
+/// Thiscall on a book: `AL`, bit 0 of its `DATA` flags byte at +0xc0.
+const BOOK_FLAG_1_00409700: u32 = 0x0040_9700;
 /// Thiscall on a biped model form: `AL` (`tesactorbasedata.cpp`; the body
 /// returns 0).
 const BIPED_FLAG_0047C850: u32 = 0x0047_c850;
@@ -143,8 +143,8 @@ pub fn fn_00409210(e: &mut Engine, this: Ptr) {
 /// the `MagicItemForm` destructor body.
 pub fn fn_004092a0(e: &mut Engine, this: Ptr) {
     store_vtables(e, this, ENCHANTMENT_ITEM_VTABLES);
-    fn_00409340(e, this);
-    fn_00409210(e, this);
+    e.call(0x0040_9340, &args![this]);
+    e.call(0x0040_9210, &args![this]);
 }
 
 // Translated from 00409310 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -195,7 +195,7 @@ pub fn fn_004094f0(e: &mut Engine, this: Ptr, form: u32) -> bool {
                 && e.call(WORD_AT_34, &args![this]).u32() == 3
         }
         1 => {
-            e.call(WEAPON_FLAG_00409700, &args![object]).bool()
+            e.call(BOOK_FLAG_1_00409700, &args![object]).bool()
                 && e.call(WORD_AT_34, &args![this]).u32() == 0
         }
         2 => {
@@ -390,7 +390,7 @@ pub fn fn_00409400(e: &mut Engine, this: Ptr, other: u32) {
     let charge = e.call(WORD_AT_38, &args![other]).u32();
     e.call(SET_WORD_AT_38, &args![form, charge]);
     let cost = e.call(WORD_AT_3C, &args![other]).u32();
-    fn_00409480(e, Ptr::new(form), cost);
+    e.call(0x0040_9480, &args![form, cost]);
     let casting = e.call(WORD_AT_34, &args![other]).u32();
     e.call(SET_WORD_AT_34, &args![form, casting]);
     let flags = e.mem.u8(other + 0x40);
@@ -413,8 +413,8 @@ pub fn fn_004094a0(e: &mut Engine, this: Ptr, _unused_1: u32) -> f64 {
 }
 
 // Translated from 00409700 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Unnamed in the engine map (`thiscall` on a weapon): whether bit 0 of
-/// the byte at +0xc0 is set.
+/// Unnamed in the engine map (`thiscall` on a book): whether bit 0 of
+/// its `DATA` flags byte at +0xc0 is set.
 pub fn fn_00409700(e: &mut Engine, this: Ptr) -> bool {
     e.mem.u8(this.addr() + 0xc0) & 1 != 0
 }
@@ -655,12 +655,12 @@ mod enchantment_tests {
             (0x2b, OBJECT, 2, 0, 0, 0, true),
             (0x51, OBJECT, 9, 0, 0, 0, true),
         ];
-        for (kind, casts, casting, flag, weapon, biped, result) in cases {
+        for (kind, casts, casting, flag, book, biped, result) in cases {
             let mut e = Engine::new();
             type_doubles(&mut e, kind, casts);
             returns(&mut e, WORD_AT_34, casting);
             returns(&mut e, LIST_HAS_EFFECT_FLAG, flag);
-            returns(&mut e, WEAPON_FLAG_00409700, weapon);
+            returns(&mut e, BOOK_FLAG_1_00409700, book);
             returns(&mut e, BIPED_FLAG_0047C850, biped);
             assert_eq!(
                 e.call(0x0040_94f0, &args![0x5000u32, 0x7000u32]).bool(),
@@ -844,12 +844,12 @@ mod enchantment_copy_tests {
     }
 
     #[test]
-    fn weapon_flag_is_bit_zero_of_byte_c0() {
+    fn book_flag_1_is_bit_zero_of_byte_c0() {
         let mut e = Engine::new();
-        let weapon = e.mem.alloc(0xc4);
-        e.mem.set_u8(weapon + 0xc0, 0xfe);
-        assert!(!e.call(0x0040_9700, &args![weapon]).bool());
-        e.mem.set_u8(weapon + 0xc0, 0x01);
-        assert!(e.call(0x0040_9700, &args![weapon]).bool());
+        let book = e.mem.alloc(0xc4);
+        e.mem.set_u8(book + 0xc0, 0xfe);
+        assert!(!e.call(0x0040_9700, &args![book]).bool());
+        e.mem.set_u8(book + 0xc0, 0x01);
+        assert!(e.call(0x0040_9700, &args![book]).bool());
     }
 }

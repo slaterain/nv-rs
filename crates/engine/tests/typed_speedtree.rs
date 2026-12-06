@@ -299,8 +299,8 @@ fn world(e: &mut Engine) {
     world_with(e, false);
 }
 
-/// The world for the comparisons that name the crt family: no `sqrt` or `rand` stand-in (the crt
-/// family's functions run), `__getptd` answering a thread data block and SSE2 present.
+/// The world for the comparisons that name the crt family: no `sqrt`, `rand` or `fabs` stand-in
+/// (the crt family's functions run), `__getptd` answering a thread data block and SSE2 present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -357,7 +357,6 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         (SIN, sin_double),
         (ACOS, acos_double),
         (POW, pow_double),
-        (ABSOLUTE_VALUE, fabs_double),
         (INVALID_PARAMETER, invalid_parameter),
         (FROND_BEGIN_GUIDE, frond_begin),
         (FROND_ADD_POINT, frond_add),
@@ -374,6 +373,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     } else {
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
+        e.register(ABSOLUTE_VALUE, fabs_double);
     }
     seed_speedtree(e, 7);
 }

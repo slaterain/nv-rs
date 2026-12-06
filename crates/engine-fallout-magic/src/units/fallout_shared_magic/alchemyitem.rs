@@ -227,11 +227,11 @@ pub fn alchemy_item_save_magic_item_components(e: &mut Engine, this: Ptr) {
 pub fn fn_00402f90(e: &mut Engine, this: Ptr) {
     let object = Ptr::<AlchemyItem>::new(this.addr().wrapping_sub(0x30));
     let data = this.addr() + 0x88;
-    let addiction_item = fn_004030b0(e, object);
-    let addiction_id = if fn_004030b0(e, object).is_null() {
+    let addiction_item = e.call(0x0040_30b0, &args![object]).u32();
+    let addiction_id = if e.call(0x0040_30b0, &args![object]).u32() == 0 {
         0
     } else {
-        let item = fn_004030b0(e, object);
+        let item = e.call(0x0040_30b0, &args![object]).u32();
         typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, item))
     };
     e.call(SET_ADDICTION_ITEM, &args![object, addiction_id]);
@@ -242,7 +242,7 @@ pub fn fn_00402f90(e: &mut Engine, this: Ptr) {
         let sound = e.call(GET_CONSUMPTION_SOUND, &args![object]).u32();
         typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, sound))
     };
-    fn_004030d0(e, object, Ptr::new(sound_id));
+    e.call(0x0040_30d0, &args![object, sound_id]);
     if e.call(ENDIAN_SWAP_ON_SAVE, &[]).bool() {
         e.call(SWAP_DATA_ENDIAN, &args![data]);
     }
@@ -252,7 +252,7 @@ pub fn fn_00402f90(e: &mut Engine, this: Ptr) {
         e.call(SWAP_DATA_ENDIAN, &args![data]);
     }
     e.call(SET_ADDICTION_ITEM, &args![object, addiction_item]);
-    fn_004030d0(e, object, Ptr::new(consumption_sound));
+    e.call(0x0040_30d0, &args![object, consumption_sound]);
 }
 
 // Translated from 004030b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -289,7 +289,7 @@ fn resolve_reference(e: &mut Engine, this: Ptr<AlchemyItem>, id: Ptr, target: u3
 }
 
 /// Writes the log line `InitItem` gives for a reference that did not
-/// resolve: the format, the id, the object's type name (virtual slot 0x130)
+/// resolve: the format, the id, the object's editor id (virtual slot 0x130)
 /// and the object's form id.
 fn log_missing_reference(e: &mut Engine, this: Ptr<AlchemyItem>, format: u32, id: u32) {
     let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this));
@@ -316,18 +316,18 @@ pub fn alchemy_item_init_item(e: &mut Engine, this: Ptr<AlchemyItem>) {
     e.call(MODEL_TEXTURE_SWAP_INIT_ITEM, &args![base + 0x4c, this]);
     e.call(MAGIC_ITEM_OBJECT_INIT_ITEM, &args![this]);
     e.call(PICKUP_PUTDOWN_INIT_ITEM, &args![base + 0xac, this]);
-    let addiction = fn_004030b0(e, this);
+    let addiction: Ptr = e.call(0x0040_30b0, &args![this]).ptr();
     if !addiction.is_null() {
         let (id, cast) = resolve_reference(e, this, addiction, TYPE_SPELL_ITEM);
         e.call(SET_ADDICTION_ITEM, &args![this, cast]);
-        if fn_004030b0(e, this).is_null() {
+        if e.call(0x0040_30b0, &args![this]).u32() == 0 {
             log_missing_reference(e, this, MISSING_ADDICTION_ITEM, id);
         }
     }
     let sound = Ptr::new(e.call(GET_CONSUMPTION_SOUND, &args![this]).u32());
     if !sound.is_null() {
         let (id, cast) = resolve_reference(e, this, sound, TYPE_TES_SOUND);
-        fn_004030d0(e, this, cast);
+        e.call(0x0040_30d0, &args![this, cast]);
         if e.call(GET_CONSUMPTION_SOUND, &args![this]).u32() == 0 {
             log_missing_reference(e, this, MISSING_CONSUMPTION_SOUND, id);
         }
@@ -375,7 +375,7 @@ pub fn fn_00403280(e: &mut Engine, this: Ptr, file: Ptr<TESFile>, chunk: u32) {
             let size = e.call(FILE_CHUNK_SIZE, &args![file]).u32();
             e.with_stack(size.wrapping_add(15) & !15, |e, buffer| {
                 e.call(GET_CHUNK_DATA_SIZED, &args![file, buffer, size]);
-                let version = u32::from(fn_00403570(e, file));
+                let version = u32::from(e.call(0x0040_3570, &args![file]).u16());
                 e.call(
                     UNPACK_TEXTURE_SWAP,
                     &args![base + 0x1c, buffer, size, version],
@@ -476,7 +476,7 @@ pub fn fn_00403600(e: &mut Engine, this: Ptr, other: Ptr) {
 pub fn fn_00403660(e: &mut Engine, this: Ptr, _unused_1: u32) -> f64 {
     let object = Ptr::<AlchemyItem>::new(this.addr().wrapping_sub(0x3c));
     if e.call(HAS_FLAG, &args![object, 1u32]).bool() {
-        f64::from(fn_004036b0(e, object))
+        f64::from(e.call(0x0040_36b0, &args![object]).i32())
     } else {
         e.call(EFFECT_LIST_GET_COST, &args![this, 0u32]).f64()
     }
@@ -538,6 +538,13 @@ mod tests {
 
     /// A recorded call: the callee and its argument words.
     type Call = (u32, Vec<u32>);
+
+    /// This unit's accessors, which its functions call by address: the addiction item, the
+    /// consumption sound's store, the file's form version and the cost override.
+    const ADDICTION_ITEM: u32 = 0x0040_30b0;
+    const SET_CONSUMPTION_SOUND: u32 = 0x0040_30d0;
+    const FORM_VERSION: u32 = 0x0040_3570;
+    const COST_OVERRIDE: u32 = 0x0040_36b0;
 
     fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
         Ret::default()
@@ -672,17 +679,22 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (ADDICTION_ITEM, vec![object]),
+                (ADDICTION_ITEM, vec![object]),
+                (ADDICTION_ITEM, vec![object]),
                 (FORM_ID, vec![spell]),
                 (SET_ADDICTION_ITEM, vec![object, 0x0100_0aaa]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
                 (FORM_ID, vec![sound]),
+                (SET_CONSUMPTION_SOUND, vec![object, 0x0100_0bbb]),
                 (ENDIAN_SWAP_ON_SAVE, vec![]),
                 (0x0200_1000, vec![this]),
                 (ADD_CHUNK_DATA, vec![0x4d41_4c41, this + 0x88, 0x14]),
                 (ENDIAN_SWAP_ON_SAVE, vec![]),
                 (SET_ADDICTION_ITEM, vec![object, spell]),
+                (SET_CONSUMPTION_SOUND, vec![object, sound]),
             ]
         );
         // The chunk holds the ids where the pointers are.
@@ -707,9 +719,12 @@ mod tests {
         assert_eq!(
             recorded(&mut e),
             vec![
+                (ADDICTION_ITEM, vec![object]),
+                (ADDICTION_ITEM, vec![object]),
                 (SET_ADDICTION_ITEM, vec![object, 0]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
+                (SET_CONSUMPTION_SOUND, vec![object, 0]),
                 (ENDIAN_SWAP_ON_SAVE, vec![]),
                 (SWAP_DATA_ENDIAN, vec![this + 0x88]),
                 (0x0200_1000, vec![this]),
@@ -717,6 +732,7 @@ mod tests {
                 (ENDIAN_SWAP_ON_SAVE, vec![]),
                 (SWAP_DATA_ENDIAN, vec![this + 0x88]),
                 (SET_ADDICTION_ITEM, vec![object, 0]),
+                (SET_CONSUMPTION_SOUND, vec![object, 0]),
             ]
         );
         assert_eq!(e.mem.u32(object + 0xc0), 0);
@@ -739,7 +755,7 @@ mod tests {
     /// The doubles `InitItem` needs: the form flags come from the object, the
     /// file index is 0x5000, `AddCompileIndex` sets bit 25 of the id, the
     /// lookup flips bit 31 and the cast succeeds unless `fail_for` names its
-    /// target type. Returns the object, whose type name (slot 0x130) is 0x7777.
+    /// target type. Returns the object, whose editor id (slot 0x130) is 0x7777.
     fn init_item_setup(e: &mut Engine, fail_for: Rc<Cell<u32>>) -> u32 {
         let object = e.mem.alloc(0xd8);
         e.mem.set_u32(object + 0xc, 0x0100_0123);
@@ -819,6 +835,7 @@ mod tests {
                 (MODEL_TEXTURE_SWAP_INIT_ITEM, vec![object + 0x4c, object]),
                 (MAGIC_ITEM_OBJECT_INIT_ITEM, vec![object]),
                 (PICKUP_PUTDOWN_INIT_ITEM, vec![object + 0xac, object]),
+                (ADDICTION_ITEM, vec![object]),
                 (FORM_GET_FILE, vec![object, 0xffff_ffff]),
                 (ADD_COMPILE_INDEX, vec![0, 0x5000]),
                 (LOOKUP_FORM, vec![0x0300_0aaa]),
@@ -827,6 +844,7 @@ mod tests {
                     vec![0x8300_0aaa, 0, TYPE_TES_FORM, TYPE_SPELL_ITEM, 0]
                 ),
                 (SET_ADDICTION_ITEM, vec![object, 0x8300_0aaa]),
+                (ADDICTION_ITEM, vec![object]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
                 (FORM_GET_FILE, vec![object, 0xffff_ffff]),
                 (ADD_COMPILE_INDEX, vec![0, 0x5000]),
@@ -835,6 +853,7 @@ mod tests {
                     RT_DYNAMIC_CAST,
                     vec![0x8300_0bbb, 0, TYPE_TES_FORM, TYPE_TES_SOUND, 0]
                 ),
+                (SET_CONSUMPTION_SOUND, vec![object, 0x8300_0bbb]),
                 (GET_CONSUMPTION_SOUND, vec![object]),
             ]
         );
@@ -896,7 +915,11 @@ mod tests {
         record(&mut e);
         e.call(0x0040_30f0, &args![object]);
         let log = recorded(&mut e);
-        assert_eq!(log.len(), 7, "flag, five components, sound read: {log:x?}");
+        assert_eq!(
+            log.len(),
+            8,
+            "flag, five components, addiction item and sound read: {log:x?}"
+        );
         assert!(log
             .iter()
             .all(|c| c.0 != FORM_GET_FILE && c.0 != LOG_MESSAGE));
@@ -1077,11 +1100,12 @@ mod tests {
         assert_eq!(log[0], (FILE_CHUNK_SIZE, vec![file]));
         let buffer = log[1].1[1];
         assert_eq!(log[1], (GET_CHUNK_DATA_SIZED, vec![file, buffer, 0x21]));
+        assert_eq!(log[2], (FORM_VERSION, vec![file]));
         assert_eq!(
-            log[2],
+            log[3],
             (UNPACK_TEXTURE_SWAP, vec![this + 0x1c, buffer, 0x21, 4])
         );
-        assert_eq!(log.len(), 3);
+        assert_eq!(log.len(), 4);
         assert_eq!(*unpacked.borrow(), (1..=0x21).collect::<Vec<u8>>());
     }
 
@@ -1169,7 +1193,10 @@ mod tests {
         record(&mut e);
         let cost = e.call(0x0040_3660, &args![object + 0x3c, 99u32]).f64();
         assert_eq!(cost, -7.0);
-        assert_eq!(recorded(&mut e), vec![(HAS_FLAG, vec![object, 1])]);
+        assert_eq!(
+            recorded(&mut e),
+            vec![(HAS_FLAG, vec![object, 1]), (COST_OVERRIDE, vec![object])]
+        );
     }
 
     #[test]

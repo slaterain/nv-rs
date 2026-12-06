@@ -11620,7 +11620,7 @@ impl PlCases for Diff {
     fn pl(self) -> Diff {
         self.pf()
             .family(&PATHING)
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860])
+            .translation_calls_plainly(&[0x0040_19d0])
             .ignore_calls(&[0x00ec_6054])
             .ignore_calls(PL_IN_PLACE)
             .goes_by_address(PL_BY_ADDRESS)

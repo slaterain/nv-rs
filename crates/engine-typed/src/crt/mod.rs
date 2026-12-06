@@ -267,6 +267,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_62c0, math::ftol2_sse(f64) -> u64),
         entry!(0x00ec_62f6, math::ftol2_x87(f64) -> u64),
         entry!(0x00ec_6940, math::floor(f64) -> f64),
+        entry!(0x00ec_6cde, math::fabs(f64) -> f64),
         entry!(0x00ec_75b1, math::isnan(u32, u32) -> u32),
         entry!(0x00ec_7595, math::finite(u32, u32) -> u32),
         entry!(0x00ec_913a, math::ci_fmod(f64, f64) -> f64),

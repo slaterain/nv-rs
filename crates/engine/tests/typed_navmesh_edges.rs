@@ -578,10 +578,10 @@ impl Common for Diff {
                 0x0069_a660,
                 0x0069_a700,
             ])
-            // The pathing family's root, absolute value and edge vertices call these by address; their
+            // The pathing family's root and edge vertices call these by address; their
             // translations plainly. The vertex key hash `0069b640` too: the hash index `0069b620`
             // (now native) `typed_call!`s it where its translation calls it plainly.
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0, 0x0069_b640])
+            .translation_calls_plainly(&[0x0040_19d0, 0x0068_efd0, 0x0069_b640])
             // The vertex map base's `00403d30` memset typed_call (crt family) goes by address: this
             // file's `stand_ins` stands the runtime's square root in, so the crt family stays off.
             .goes_by_address(&[0x0040_3d30])
