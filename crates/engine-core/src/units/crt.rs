@@ -4758,7 +4758,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
     while block < 0x40 {
         let first = e.mem.u32(PIOINFO + 4 * block);
         if first == 0 {
-            let entries = calloc_crt(e, 0x20, 0x40).addr();
+            let entries = e.call(0x00ed_0d24, &args![0x20u32, 0x40u32]).u32();
             if entries != 0 {
                 e.mem.set_u32(PIOINFO + 4 * block, entries);
                 let handles = e.mem.u32(NHANDLE).wrapping_add(0x20);
@@ -4774,7 +4774,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
                 answer = block << 5;
                 let taken = ioinfo(e, answer);
                 e.mem.set_u8(taken + 4, 1);
-                if lock_fhandle(e, answer) == 0 {
+                if e.call(0x00ee_2ebc, &args![answer]).u32() == 0 {
                     answer = 0xffff_ffff;
                 }
             }
@@ -4825,7 +4825,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
 /// moves it; a failure (-1 with an error from `GetLastError`) goes through `_dosmaperr` and
 /// answers -1; success clears `FEOFLAG` (`osfile` 0x02) and answers the new position.
 pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u32 {
-    let os_handle = get_osfhandle(e, handle);
+    let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
     if os_handle == 0xffff_ffff {
         set_errno(e, 9);
         return 0xffff_ffff;
@@ -4857,7 +4857,7 @@ pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u3
 /// word passed to `SetFilePointer` through a stack word; -1 (both words) on failure, an error
 /// only when `GetLastError` reports one.
 pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -> u64 {
-    let os_handle = get_osfhandle(e, handle);
+    let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
     if os_handle == 0xffff_ffff {
         set_errno(e, 9);
         return u64::MAX;
@@ -4905,15 +4905,15 @@ pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -
         invalid_parameter_zeros(e);
         return u64::MAX;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let position = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
-        lseeki64_nolock(e, handle, low, high, origin)
+        e.call(0x00ee_1fa7, &args![handle, low, high, origin]).u64()
     } else {
         set_errno(e, 9);
         set_doserrno(e, 0);
         u64::MAX
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_2f5c, &args![handle]);
     position
 }
 
@@ -4941,22 +4941,22 @@ pub fn isatty(e: &mut Engine, handle: u32) -> u32 {
 /// `_free_osfhnd`, `osfile` cleared, and with an error `_dosmaperr` and -1, else 0.
 pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
     let mut error = 0u32;
-    if get_osfhandle(e, handle) != 0xffff_ffff {
+    if e.call(0x00ee_2e45, &args![handle]).u32() != 0xffff_ffff {
         let first = e.mem.u32(PIOINFO);
         let shared = (handle == 1 && e.mem.u8(first + 0x84) & 1 != 0)
             || (handle == 2 && e.mem.u8(first + 0x44) & 1 != 0);
         let skip = shared && {
-            let standard_error = get_osfhandle(e, 2);
-            get_osfhandle(e, 1) == standard_error
+            let standard_error = e.call(0x00ee_2e45, &args![2u32]).u32();
+            e.call(0x00ee_2e45, &args![1u32]).u32() == standard_error
         };
         if !skip {
-            let os_handle = get_osfhandle(e, handle);
+            let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
             if e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]).u32() == 0 {
                 error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             }
         }
     }
-    free_osfhnd(e, handle);
+    e.call(0x00ee_2dbf, &args![handle]);
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, 0);
     if error != 0 {
@@ -4985,14 +4985,14 @@ pub fn close(e: &mut Engine, handle: u32) -> i32 {
         invalid_parameter_zeros(e);
         return -1;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
-        close_nolock(e, handle)
+        e.call(0x00ed_809e, &args![handle]).i32()
     } else {
         set_errno(e, 9);
         -1
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_2f5c, &args![handle]);
     result
 }
 
@@ -5018,7 +5018,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         invalid_parameter_zeros(e);
         return -1;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
         e.call(WRITE_NOLOCK, &args![handle, buffer, count]).i32()
     } else {
@@ -5026,7 +5026,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         set_doserrno(e, 0);
         -1
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_2f5c, &args![handle]);
     result
 }
 
@@ -5066,12 +5066,16 @@ fn tsopen_write_mark(e: &mut Engine, handle: u32, encoding: u8) -> OpenStep {
         e.mem.set_u32(buffer, mark);
         let mut written = 0u32;
         loop {
-            let wrote = write(
-                e,
-                handle,
-                Ptr::new(buffer.wrapping_add(written)),
-                length.wrapping_sub(written),
-            );
+            let wrote = e
+                .call(
+                    0x00ed_c743,
+                    &args![
+                        handle,
+                        buffer.wrapping_add(written),
+                        length.wrapping_sub(written)
+                    ],
+                )
+                .i32();
             if wrote == -1 {
                 return OpenStep::Failed;
             }
@@ -5101,19 +5105,19 @@ fn tsopen_read_mark(e: &mut Engine, handle: u32, encoding: &mut u8) -> OpenStep 
         if read == 2 || read == 3 {
             let first = mark & 0xffff;
             if first == 0xfffe {
-                close_nolock(e, handle);
+                e.call(0x00ed_809e, &args![handle]);
                 set_errno(e, 0x16);
                 return OpenStep::Invalid;
             }
             if first == 0xfeff {
-                if lseek_nolock(e, handle, 2, 0) == 0xffff_ffff {
+                if e.call(0x00ed_d009, &args![handle, 2u32, 0u32]).u32() == 0xffff_ffff {
                     return OpenStep::Failed;
                 }
                 *encoding = 2;
                 return OpenStep::Done;
             }
         }
-        if lseek_nolock(e, handle, 0, 0) == 0xffff_ffff {
+        if e.call(0x00ed_d009, &args![handle, 0u32, 0u32]).u32() == 0xffff_ffff {
             OpenStep::Failed
         } else {
             OpenStep::Done
@@ -5142,11 +5146,11 @@ fn tsopen_mark(
         0 => OpenStep::Done,
         1 | 2 | 5 => tsopen_write_mark(e, handle, *encoding),
         3 | 4 => {
-            if lseeki64_nolock(e, handle, 0, 0, 2) == 0 {
+            if e.call(0x00ee_1fa7, &args![handle, 0u32, 0u32, 2u32]).u64() == 0 {
                 return tsopen_write_mark(e, handle, *encoding);
             }
             // `AND EAX,EDX` then `CMP EAX,-1`: both halves all ones.
-            if lseeki64_nolock(e, handle, 0, 0, 0) == u64::MAX {
+            if e.call(0x00ee_1fa7, &args![handle, 0u32, 0u32, 0u32]).u64() == u64::MAX {
                 return OpenStep::Failed;
             }
             if read_write {
@@ -5287,7 +5291,7 @@ fn tsopen_body(
     } else if flags & 0x10 != 0 {
         attributes |= 0x1000_0000;
     }
-    let handle = alloc_osfhnd(e);
+    let handle = e.call(0x00ee_2f83, &args![]).u32();
     e.mem.set_u32(handle_out, handle);
     if handle == 0xffff_ffff {
         set_doserrno(e, 0);
@@ -5335,7 +5339,7 @@ fn tsopen_body(
     } else if kind == 3 {
         osfile |= 8;
     }
-    set_osfhnd(e, handle, os_handle);
+    e.call(0x00ee_2d3e, &args![handle, os_handle]);
     osfile |= 1;
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, osfile);
@@ -5373,7 +5377,7 @@ fn tsopen_body(
     match step {
         OpenStep::Done => {}
         OpenStep::Failed => {
-            close_nolock(e, handle);
+            e.call(0x00ed_809e, &args![handle]);
             return errno_value(e);
         }
         OpenStep::Invalid => return 0x16,
@@ -5396,7 +5400,7 @@ fn tsopen_body(
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             dosmaperr(e, error);
             clear_open(e, handle);
-            free_osfhnd(e, handle);
+            e.call(0x00ee_2dbf, &args![handle]);
             return errno_value(e);
         }
         let entry = ioinfo(e, handle);
@@ -5410,7 +5414,9 @@ fn tsopen_body(
 /// `_doserrno` fails), read it, cut the file there when it is 0x1a (`_chsize_nolock` with the
 /// sign-extended position), seek back to 0.
 fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
-    let end = lseek_nolock(e, handle, 0xffff_ffff, 2);
+    let end = e
+        .call(0x00ed_d009, &args![handle, 0xffff_ffffu32, 2u32])
+        .u32();
     if end == 0xffff_ffff {
         if doserrno_value(e) == 0x83 {
             return OpenStep::Done;
@@ -5434,7 +5440,7 @@ fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
             return OpenStep::Failed;
         }
     }
-    if lseek_nolock(e, handle, 0, 0) == 0xffff_ffff {
+    if e.call(0x00ed_d009, &args![handle, 0u32, 0u32]).u32() == 0xffff_ffff {
         return OpenStep::Failed;
     }
     OpenStep::Done
@@ -5475,7 +5481,12 @@ pub fn sopen_helper(
     }
     let (result, unlock) = e.with_stack(4, |e, flag| {
         e.mem.set_u32(flag.addr(), 0);
-        let result = tsopen_nolock(e, handle_out, flag, path, flags, share, mode);
+        let result = e
+            .call(
+                0x00ee_311d,
+                &args![handle_out, flag, path, flags, share, mode],
+            )
+            .u32();
         (result, e.mem.u32(flag.addr()))
     });
     if unlock != 0 {
@@ -5485,7 +5496,7 @@ pub fn sopen_helper(
             let file = e.mem.u8(entry + 4) & 0xfe;
             e.mem.set_u8(entry + 4, file);
         }
-        unlock_fhandle(e, handle);
+        e.call(0x00ee_2f5c, &args![handle]);
     }
     if result != 0 {
         e.mem.set_u32(handle_out.addr(), 0xffff_ffff);
@@ -5504,7 +5515,11 @@ pub fn sopen_s(
     share: u32,
     mode: u32,
 ) -> u32 {
-    sopen_helper(e, path, flags, share, mode, handle_out, 1)
+    e.call(
+        0x00ee_383c,
+        &args![path, flags, share, mode, handle_out, 1u32],
+    )
+    .u32()
 }
 
 /// `_mbsnbcmp` (`00ecb849`) and `_mbsnbicmp` (`00ecba8e`) (LIBCMT, engine map; cdecl: two
@@ -5682,7 +5697,12 @@ pub fn openfile(e: &mut Engine, path: Ptr, mode: Ptr, share: u32, stream: Ptr) -
     }
     let (failed, handle) = e.with_stack(4, |e, handle| {
         e.mem.set_u32(handle.addr(), 0);
-        let failed = sopen_s(e, handle, path, open_flags, share, 0x180);
+        let failed = e
+            .call(
+                0x00ee_3908,
+                &args![handle, path, open_flags, share, 0x180u32],
+            )
+            .u32();
         (failed, e.mem.u32(handle.addr()))
     });
     if failed != 0 {
@@ -5856,7 +5876,7 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
         let held = e.mem.u32(stream).wrapping_sub(base);
         if (held as i32) > 0 {
             let handle = fileno(e, Ptr::new(stream));
-            let written = write(e, handle, Ptr::new(base), held);
+            let written = e.call(0x00ed_c743, &args![handle, base, held]).i32();
             if written as u32 == held {
                 let flags = e.mem.u32(stream + 0xc);
                 if flags & 0x80 != 0 {
@@ -5944,7 +5964,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     if flags & 0x10c == 0 {
         let iob = iob_func(e).addr();
         let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
-        if !standard || isatty(e, handle) == 0 {
+        if !standard || e.call(0x00ee_2145, &args![handle]).u32() == 0 {
             getbuf(e, Ptr::new(stream));
         }
     }
@@ -5957,14 +5977,16 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         e.mem.set_u32(stream + 4, room);
         expected = held;
         if held > 0 {
-            written = write(e, handle, Ptr::new(base), held as u32);
+            written = e.call(0x00ed_c743, &args![handle, base, held as u32]).i32();
         } else {
             let entry = if handle == 0xffff_ffff || handle == 0xffff_fffe {
                 BAD_IOINFO
             } else {
                 ioinfo(e, handle)
             };
-            if e.mem.u8(entry + 4) & 0x20 != 0 && lseeki64(e, handle, 0, 0, 2) == u64::MAX {
+            if e.mem.u8(entry + 4) & 0x20 != 0
+                && e.call(0x00ee_202c, &args![handle, 0u32, 0u32, 2u32]).u64() == u64::MAX
+            {
                 return fail(e);
             }
         }
@@ -5974,7 +5996,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         expected = 1;
         written = e.with_stack(4, |e, byte| {
             e.mem.set_u8(byte.addr(), character as u8);
-            write(e, handle, byte, 1)
+            e.call(0x00ed_c743, &args![handle, byte, 1u32]).i32()
         });
     }
     if written != expected {
