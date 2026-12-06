@@ -292,8 +292,8 @@ found=$("$program" --find) || fail "the program could not look for your game (ab
 field() { # KIND N: field N of the first record of KIND, still escaped
     printf '%s\n' "$found" | awk -F '\t' -v kind="$1" -v n="$2" '$1 == kind { print $n; exit }'
 }
-# Print the selected CrossOver bottle's AppData, even if it is empty. A game outside any
-# discovered bottle falls back to the first plugin list.
+# Print the selected CrossOver bottle's AppData (empty when that bottle has no plugin list); fail
+# for a game in no discovered bottle. Either way the caller falls back to the first plugin list.
 bottle_appdata() {
     bottles=$(printf '%s\n' "$found" | awk -F '\t' '$1 == "bottle" { print $2 "\t" $3 }')
     while IFS="$tab" read -r bottle local_appdata; do
