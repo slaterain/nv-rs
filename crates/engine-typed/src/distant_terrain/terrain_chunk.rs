@@ -891,7 +891,7 @@ pub fn load_task_new(
         typed_call!(
             FAMILY,
             0x006f_aad0,
-            mesh_path(e, buffer, world, level, x as u16, y as u16)
+            mesh_path(e, buffer, world, level, crt::low_half(x), crt::low_half(y))
         );
         e.call(0x00c3_cee0, &args![this, buffer.byte_add(5)]);
     });
@@ -952,8 +952,12 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
     e.with_stack(0x108 + 0x10c, |e, diffuse| {
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
         let level = e.get(this, BGSTerrainChunkLoadTask::level);
-        let x = e.get(this, BGSTerrainChunkLoadTask::x) as u16;
-        let y = e.get(this, BGSTerrainChunkLoadTask::y) as u16;
+        let x = e
+            .mem
+            .u16(this.byte_add(BGSTerrainChunkLoadTask::x.off).addr());
+        let y = e
+            .mem
+            .u16(this.byte_add(BGSTerrainChunkLoadTask::y.off).addr());
         typed_call!(
             FAMILY,
             0x006f_ab20,
@@ -964,8 +968,12 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
         let normal_map = diffuse.byte_add(0x108);
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
         let level = e.get(this, BGSTerrainChunkLoadTask::level);
-        let x = e.get(this, BGSTerrainChunkLoadTask::x) as u16;
-        let y = e.get(this, BGSTerrainChunkLoadTask::y) as u16;
+        let x = e
+            .mem
+            .u16(this.byte_add(BGSTerrainChunkLoadTask::x.off).addr());
+        let y = e
+            .mem
+            .u16(this.byte_add(BGSTerrainChunkLoadTask::y.off).addr());
         typed_call!(
             FAMILY,
             0x006f_ab70,
