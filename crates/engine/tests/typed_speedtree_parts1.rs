@@ -1027,7 +1027,7 @@ fn geometry_storage_assign_element() {
 
 #[test]
 fn geometry_storage_copy_element() {
-    Diff::new(entry!(0x00b2_e740, geometry_storage::copy_element(Ptr, Ptr) -> Ptr))
+    Diff::new(entry!(0x00b2_e740, geometry_storage::copy_leaf_texture(Ptr, Ptr) -> Ptr))
         .parts(0x00b2_e740, true)
         .run()
         .assert_same();
@@ -1723,7 +1723,7 @@ fn rounding_parts_float_stores() {
             ) -> Ptr<billboardleaf::CBillboardLeaf>
         ),
         entry!(0x00b2_e680,geometry_storage::assign_element(Ptr,Ptr)->Ptr),
-        entry!(0x00b2_e740,geometry_storage::copy_element(Ptr,Ptr)->Ptr),
+        entry!(0x00b2_e740,geometry_storage::copy_leaf_texture(Ptr,Ptr)->Ptr),
         entry!(
             0x00b2_fa30,
             geometry_storage::compute_extents(Ptr<parts_layout::CIndexedGeometry>, Ptr)

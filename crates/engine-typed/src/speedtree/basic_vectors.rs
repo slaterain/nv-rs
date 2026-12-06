@@ -128,14 +128,14 @@ fn insert_one(
 
 /// The storage set-up of a vector of ints or structs: first, last and end cleared, a count of 0
 /// gives false; a count above `max` reports a length error (`00b0fb80`); otherwise the storage
-/// (`allocate`, `cdecl` with the count and a hint) becomes first and last, `count * size` bytes
+/// (`allocate_backing_block`, `cdecl` with the count and a hint) becomes first and last, `count * size` bytes
 /// after it the end. Returns true after any nonzero count.
 fn buy(
     e: &mut Engine,
     this: Ptr<StlVector>,
     count: u32,
     (max, size): (u32, u32),
-    allocate: impl FnOnce(&mut Engine, u32) -> u32,
+    allocate_backing_block: impl FnOnce(&mut Engine, u32) -> u32,
 ) -> bool {
     let vector = this.addr();
     e.mem.set_u32(vector + 0x0C, 0);
@@ -148,7 +148,7 @@ fn buy(
     if max < count {
         typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
-        let storage = allocate(e, count);
+        let storage = allocate_backing_block(e, count);
         e.mem.set_u32(vector + 0x0C, storage);
         let first = e.mem.u32(vector + 0x0C);
         e.mem.set_u32(vector + 0x10, first);

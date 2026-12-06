@@ -137,7 +137,7 @@ pub fn insert(
         typed_call!(
             FAMILY,
             0x00b2_e740,
-            super::geometry_storage::copy_element(e, local.cast(), value.cast())
+            super::geometry_storage::copy_leaf_texture(e, local.cast(), value.cast())
         );
         if tail < count {
             typed_call!(
@@ -278,7 +278,7 @@ pub fn fill_texture_elements(
             typed_call!(
                 FAMILY,
                 0x00b2_e740,
-                super::geometry_storage::copy_element(e, Ptr::new(dest), value.cast())
+                super::geometry_storage::copy_leaf_texture(e, Ptr::new(dest), value.cast())
             );
         }
         count = count.wrapping_sub(1);

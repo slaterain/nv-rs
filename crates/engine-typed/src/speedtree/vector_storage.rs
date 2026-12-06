@@ -23,7 +23,7 @@ fn buy_storage(
     this: Ptr,
     count: u32,
     size: u32,
-    allocate: impl FnOnce(&mut Engine, u32) -> u32,
+    allocate_backing_block: impl FnOnce(&mut Engine, u32) -> u32,
 ) -> bool {
     let vector = this.addr();
     clear_storage(e, vector);
@@ -33,7 +33,7 @@ fn buy_storage(
     if count > u32::MAX / size {
         typed_call!(FAMILY, 0x00b0_fb80, run_00b0eca0::throw_vector_too_long(e));
     } else {
-        let storage = allocate(e, count);
+        let storage = allocate_backing_block(e, count);
         e.mem.set_u32(vector.wrapping_add(FIRST), storage);
         e.mem.set_u32(vector.wrapping_add(LAST), storage);
         e.mem.set_u32(
@@ -58,8 +58,8 @@ fn insert_one(
     out: Ptr,
     (proxy, position, value): (u32, u32, Ptr),
     size: i32,
-    insert: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
-    advance: impl FnOnce(&mut Engine, Ptr, i32),
+    insert_single_value: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
+    advance_result_iterator: impl FnOnce(&mut Engine, Ptr, i32),
 ) -> Ptr {
     let vector = this.addr();
     let mut offset = 0;
@@ -71,13 +71,13 @@ fn insert_one(
         }
         offset = position.wrapping_sub(first) as i32 / size;
     }
-    insert(e, this, proxy, position, value);
+    insert_single_value(e, this, proxy, position, value);
     let first = e.mem.u32(vector.wrapping_add(FIRST));
     let new_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, it| {
         e.mem.set_u32(it.addr(), new_proxy);
         e.mem.set_u32(it.addr() + 4, first);
-        advance(e, it, offset);
+        advance_result_iterator(e, it, offset);
         let proxy = e.mem.u32(it.addr());
         let position = e.mem.u32(it.addr() + 4);
         e.mem.set_u32(out.addr(), proxy);

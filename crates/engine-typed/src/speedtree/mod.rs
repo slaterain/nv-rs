@@ -818,7 +818,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2_e570, geometry_storage::construct_range(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2_e680, geometry_storage::assign_element(Ptr, Ptr) -> Ptr),
-        entry!(0x00b2_e740, geometry_storage::copy_element(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_e740, geometry_storage::copy_leaf_texture(Ptr, Ptr) -> Ptr),
         entry!(0x00b2_e810, geometry_storage::construct(Ptr<parts_layout::CIndexedGeometry>, Ptr<parts_layout::CWindEngine>, u8) -> Ptr<parts_layout::CIndexedGeometry>),
         entry!(0x00b2_e9c0, geometry_storage::destruct(Ptr<parts_layout::CIndexedGeometry>)),
         entry!(0x00b2_ed70, geometry_storage::join_strips(Ptr<parts_layout::CIndexedGeometry>, u8)),

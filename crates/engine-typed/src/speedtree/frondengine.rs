@@ -307,7 +307,7 @@ fn push_back_element(
 /// `std::vector` instantiations whose elements are `size` bytes: remembers the index of the
 /// position (0 for an empty vector, otherwise after checking that the iterator belongs to the
 /// vector), inserts with `insert_n` (`this`, proxy, position, 1, value), then writes to `out`
-/// the iterator (proxy, first element) advanced by that index (`advance`: the iterator, the
+/// the iterator (proxy, first element) advanced by that index (`advance_result_iterator`: the iterator, the
 /// count). Returns `out`.
 #[allow(clippy::too_many_arguments)]
 fn insert_one(
@@ -319,7 +319,7 @@ fn insert_one(
     value: Ptr,
     size: i32,
     insert_n: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
-    advance: impl FnOnce(&mut Engine, Ptr, i32),
+    advance_result_iterator: impl FnOnce(&mut Engine, Ptr, i32),
 ) -> Ptr {
     let base = this.addr();
     let index = if vector_len(e, base, size) == 0 {
@@ -338,7 +338,7 @@ fn insert_one(
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), first_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        advance(e, iterator, index);
+        advance_result_iterator(e, iterator, index);
         let proxy_out = e.mem.u32(iterator.addr());
         let position_out = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy_out);

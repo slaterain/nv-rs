@@ -296,7 +296,7 @@ pub fn construct_range(
             typed_call!(
                 FAMILY,
                 0x00b2_e740,
-                copy_element(e, Ptr::new(destination), Ptr::new(source))
+                copy_leaf_texture(e, Ptr::new(destination), Ptr::new(source))
             );
         }
         destination = destination.wrapping_add(0x54);
@@ -321,7 +321,7 @@ pub fn assign_element(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// assignment `00b2e680` with the string first set to the empty string (`0044a730` with 0 and
 /// 0) instead of being assumed constructed. Returns `this`.
 // Typed from 00b2e740
-pub fn copy_element(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
+pub fn copy_leaf_texture(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     copy_element_head(e, this.addr(), other.addr());
     typed_call!(
         crate::forms::FAMILY,
