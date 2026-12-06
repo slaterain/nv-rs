@@ -2086,9 +2086,9 @@ pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
 /// stack block (0xCCCC) is left alone.
 pub fn freea(e: &mut Engine, buffer: u32) {
     if buffer != 0 {
-        let block = buffer - 8;
+        let block = buffer.wrapping_sub(8);
         if e.mem.u32(block) == 0xdddd {
-            free(e, Ptr::new(block));
+            e.call(FREE_CRT, &args![block]);
         }
     }
 }
@@ -9077,6 +9077,18 @@ mod runtime_support_tests {
         e.call(0x00ec_8e14, &[0]);
         assert!(freed(&e, heap));
         assert!(!freed(&e, stack));
+    }
+
+    #[test]
+    fn freea_calls_free_by_address() {
+        let mut e = engine();
+        let heap = e.mem.alloc(0x20);
+        e.mem.set_u32(heap, 0xdddd);
+        e.register(FREE_CRT, |_, _| Ret::default());
+        e.call_log = Some(vec![]);
+        e.call(0x00ec_8e14, &[heap + 8]);
+        assert_eq!(calls_to(&e, FREE_CRT), vec![vec![heap]]);
+        assert!(!freed(&e, heap));
     }
 
     #[test]
