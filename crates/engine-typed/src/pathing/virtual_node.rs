@@ -6,7 +6,7 @@
 //! and the distant-object block's construction (with its load task started through slot +0x20) and
 //! teardown.
 //!
-//! No floats: each function moves words and makes the calls the translations make, by address.
+//! These routines do not use floating-point arithmetic.
 
 use super::layout::{PathingLocation, VirtualPathingNode};
 use super::FAMILY;
@@ -62,10 +62,8 @@ const SCOPE_END: u32 = 0x0040_4ee0;
 /// The `BGSDistantObjectBlock` source-file string the scope guard is pushed with (`0106da18`).
 const SOURCE_FILE: u32 = 0x0106_da18;
 const ALLOCATE: u32 = 0x0040_1000;
-const LOAD_TASK_CONSTRUCT: u32 = 0x006f_6d10;
 /// Vtable slot +0x20 of the load task, called with no arguments after the task is stored.
 const SLOT_TASK_QUEUE: u32 = 0x20;
-const BLOCK_DETACH: u32 = 0x006f_60c0;
 /// A counter the teardown decrements once per attached mesh pair.
 const ATTACHED_BLOCKS: u32 = 0x011d_8514;
 const NODE_OWNER: u32 = 0x004e_a9c0;
@@ -270,8 +268,8 @@ pub fn distant_block_new(
     this: Ptr,
     node: Ptr,
     task_argument: u32,
-    x: i16,
-    y: i16,
+    x: u32,
+    y: u32,
     low_priority: u8,
 ) -> Ptr {
     let block = this.cast::<DistantObjectBlock>();
@@ -325,21 +323,23 @@ pub fn distant_block_new(
         let task = if allocated == 0 {
             0
         } else {
-            e.call(
-                LOAD_TASK_CONSTRUCT,
-                &args![
-                    allocated,
-                    this,
+            typed_call!(
+                crate::distant_terrain::FAMILY,
+                0x006f_6d10,
+                crate::distant_terrain::object_block::construct_load_task(
+                    e,
+                    Ptr::new(allocated),
+                    this.cast(),
                     node_value,
-                    x as i32,
-                    y as i32,
+                    x as i16 as i32 as u32,
+                    y as i16 as i32 as u32,
                     task_argument,
-                    0u32,
-                    u32::from(low_priority == 0),
-                    0u32
-                ],
+                    0,
+                    u8::from(low_priority == 0),
+                    0
+                )
             )
-            .u32()
+            .addr()
         };
         e.call(
             TASK_POINTER_ASSIGN,
@@ -378,7 +378,11 @@ fn decrement_attached_blocks(e: &mut Engine) {
 /// destroys the pointers (`thiscall(this)`).
 pub fn distant_block_dtor(e: &mut Engine, this: Ptr) {
     let base = this.addr();
-    e.call(BLOCK_DETACH, &args![this]);
+    typed_call!(
+        crate::distant_terrain::FAMILY,
+        0x006f_60c0,
+        crate::distant_terrain::object_block::unlist_loaded_block(e, this.cast())
+    );
     let has_scene_node = e
         .call(
             FIRST_WORD,

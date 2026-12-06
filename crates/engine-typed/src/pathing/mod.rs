@@ -2129,7 +2129,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         // ---- batch 21: leftovers ----
         entry!(0x006e_6da0, placement_new::placement_new(u32, u32) -> u32),
         entry!(0x006f_5370, virtual_node::distant_block_dtor(Ptr)),
-        entry!(0x006f_5160, virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr),
+        entry!(0x006f_5160, virtual_node::distant_block_new(Ptr, Ptr, u32, u32, u32, u8) -> Ptr),
         entry!(0x006f_5100, virtual_node::load_game(Ptr<layout::VirtualPathingNode>, Ptr)),
         entry!(0x006f_50b0, virtual_node::save_game(Ptr<layout::VirtualPathingNode>, Ptr)),
         entry!(0x006f_5060, virtual_node::set_location(Ptr, u32)),
