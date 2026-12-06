@@ -6,8 +6,8 @@
 //! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA`,
 //! `GetLastError`, `_write_nolock`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`,
 //! `_output_l`, `_ftbuf`, `_flsbuf` and `_vsnprintf_l`, and `_write` where nothing calls it plainly.
-//! `_fileno`, `_write` (elsewhere), `_lock`, `_unlock`, `__doserrno`, `_dosmaperr` and the
-//! invalid-parameter report run translated.
+//! `_write` (elsewhere), `_lock` and `_unlock` run translated; `_fileno`, `__doserrno`, `_dosmaperr`
+//! and the invalid-parameter report are CRT natives on the typed side and translated on the other.
 
 use super::*;
 use engine_typed::crt::stdio;
@@ -328,9 +328,8 @@ fn flush() {
 }
 
 /// `_fclose_nolock` of a stream in use or not, whose close works or fails. A stream being written
-/// holds nothing, so its flush writes nothing (`_flush` writes through `_fileno` and `_write`,
-/// which its translation calls plainly and this function by address). The temporary name is in
-/// [`fclose_nolock_frees_the_name`].
+/// holds nothing, so its flush writes nothing (`_flush` writes through `_fileno` and `_write`; its
+/// translation calls `_write` plainly). The temporary name is in [`fclose_nolock_frees_the_name`].
 #[test]
 fn fclose_nolock() {
     Diff::new(entry!(0x00ec_9890, stdio::fclose_nolock(Ptr) -> i32))
