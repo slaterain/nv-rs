@@ -499,7 +499,18 @@ fn detaches_each_existing_water_reference_even_without_a_water_system() {
         e.set_global(WATER_LOD_SWITCH, case.word(3) as u8);
         let tes = e.global::<u32>(TES);
         e.mem.set_u32(tes + 0x64, case.word(5) * 0x5330);
-        vec![w.chunks[0].addr(), case.word(4)]
+        let chunk = w.chunks[0];
+        let reference = e.get(chunk, BGSTerrainChunk::water_reference);
+        let replacement = object(e, 0x80, &[(0x10, VIRTUAL + 0x28)]);
+        e.register_double(0x004e_5140, move |e, words| {
+            e.mem.set_u32(words[1] + 0x48, words[2]);
+            e.mem.set_u32(words[1] + 0x4c, words[3]);
+            if words[1] == reference.addr() {
+                e.set(chunk, BGSTerrainChunk::water_reference, replacement);
+            }
+            Ret::default()
+        });
+        vec![chunk.addr(), case.word(4)]
     })
     .run()
     .assert_same();

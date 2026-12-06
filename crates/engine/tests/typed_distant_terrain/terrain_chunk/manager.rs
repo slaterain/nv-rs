@@ -192,8 +192,15 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
                 .set_u32(a[0] + if first == 0x6b6b_6b6b { 0x80 } else { 0x84 }, a[1]);
             Ret::default()
         });
-        e.register(0x0054_6780, |e, a| {
+        let manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
+        let next_lod = scene_object(e, &[]);
+        let next_parent = scene_object(e, &[]);
+        e.mem.set_u32(next_lod.addr() + 0x18, next_parent.addr());
+        e.register_double(0x0054_6780, move |e, a| {
             e.mem.set_u32(a[0] + 0x78, a[1]);
+            if a[0] == parent.addr() {
+                e.set(manager, BGSTerrainManager::lod_root, next_lod);
+            }
             Ret::default()
         });
         e.register(0x00a5_c200, |e, a| {
@@ -206,7 +213,7 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
             e.mem.set_u16(a[0] + 0xe, a[2] as u16);
             a[0].into_ret()
         });
-        vec![storage(e, BGSTerrainManager::SIZE), world.addr()]
+        vec![manager.addr(), world.addr()]
     })
     .run()
     .assert_same();
@@ -632,6 +639,15 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
             .set_u8(UPDATE_TREES_SETTING + 4, u8::from(case.word(3) != 1));
         e.set_global(TREE_BLOCK_COUNT, u32::from(case.word(3) != 2));
         let position = w.root.addr() + BGSTerrainNode::center.off;
+        if case.word(0) == 4 {
+            let replacement = w.children[3];
+            e.set(replacement, BGSTerrainNode::level, 4);
+            e.register_double(0x0045_cac0, move |e, words| {
+                e.mem.set_u32(words[0] + 0x20, 1);
+                e.set(w.manager, BGSTerrainManager::root, replacement);
+                Ret::default()
+            });
+        }
         if case.word(0) >= 3 && case.word(3) >= 3 {
             let owned = tree_reference(e, TREE_ID, position);
             let far = storage(e, 12);
@@ -645,6 +661,17 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
                 vec![first, owned, second]
             };
             queue_items(e, w.manager, &refs);
+            if case.word(3) == 4 {
+                let replacement = tree_reference(e, TREE_ID + 3, far);
+                let queue = w.manager.at(BGSTerrainManager::trees_queued_to_hide);
+                e.register_double(VIRTUAL + 8, move |e, words| {
+                    if words[0] == first {
+                        let data = e.get(queue, SimpleArray::data);
+                        e.mem.set_u32(data, replacement);
+                    }
+                    e.mem.u32(words[0] + 0x18).into_ret()
+                });
+            }
         }
         vec![w.manager.addr(), position, case.word(2)]
     })

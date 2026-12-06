@@ -214,6 +214,17 @@ fn distance_case(_: &mut Engine, case: u32) -> Vec<u32> {
 
 fn square_distance_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     math_world(e);
+    if case == 8 {
+        return args![
+            0u32,
+            16_777_218.0f32,
+            0.0f32,
+            1.5f32,
+            16_777_220.0f32,
+            0.0f32
+        ]
+        .to_vec();
+    }
     let mut args = distance_case(e, case);
     if case == 4 {
         args[1] = 0;
@@ -224,7 +235,7 @@ fn square_distance_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn square_distance_rounds_the_sum_at_the_thread_precision() {
-    const CASES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
+    const CASES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8];
     Diff::new(entry!(
         0x006f_e830,
         terrain_node::distance_from_square(Ptr<BGSTerrainNode>, f32, f32, f32, f32, f32) -> f64
@@ -240,6 +251,10 @@ fn square_distance_rounds_the_sum_at_the_thread_precision() {
         let (e, _, result) = run_seed(0x006f_e830, 4, control, square_distance_seed);
         assert_eq!(result.f32(), expected);
         assert_eq!(calls(&e, 0x0040_19d0).len(), 1);
+    }
+    for (control, expected) in controls().into_iter().zip([0.0, 0.5]) {
+        let (_, _, result) = run_seed(0x006f_e830, 8, control, square_distance_seed);
+        assert_eq!(result.f32(), expected);
     }
 }
 
@@ -471,7 +486,7 @@ fn node_ready_checks_attached_loaded_and_children() {
         terrain_node::node_ready(Ptr<BGSTerrainNode>, bool) -> bool
     ))
     .with_node_families()
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         let world = World::new(e);
         let seed = case.word(0);
@@ -488,10 +503,21 @@ fn node_ready_checks_attached_loaded_and_children() {
         e.set(
             world.chunks[0],
             BGSTerrainChunk::done_loading,
-            u8::from(seed != 2),
+            u8::from(seed != 2 && seed != 5),
         );
         if seed == 4 {
             e.set(node, BGSTerrainNode::chunk, Ptr::NULL);
+        }
+        if seed == 5 {
+            let original = world.chunks[0];
+            let replacement = world.chunks[1];
+            e.set(replacement, BGSTerrainChunk::done_loading, 1);
+            e.register_double(0x0075_9d80, move |e, words| {
+                if words[0] == original.addr() {
+                    e.set(node, BGSTerrainNode::chunk, replacement);
+                }
+                e.mem.u8(words[0] + 0x29).into_ret()
+            });
         }
         args![node, seed & 1].to_vec()
     })
@@ -725,7 +751,12 @@ fn contains_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     let world = math_world(e);
     let thread = 0x0301_6000;
     e.map(thread, 0x214);
-    e.register(0x00ed_1165, |_, _| 0x0301_6000u32.into_ret());
+    e.map(0x011c_1000, 0x1000);
+    const FLS_GETTER: u32 = 0x0301_6010;
+    e.register(0x00fd_f094, |_, _| Ret::default());
+    e.register(0x00fd_f1dc, |_, _| Ret::default());
+    e.register(0x00fd_f044, |_, _| FLS_GETTER.into_ret());
+    e.register_double(FLS_GETTER, move |_, _| thread.into_ret());
     let node = world.children[0];
     set_center(e, node, 0.0, 0.0);
     let (x, y) = match case {
@@ -919,16 +950,16 @@ fn texture_fade_checks_geometry_and_ends_after_its_boundary() {
 
 fn start_morph_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     let world = World::new(e);
-    let node = world.children[1];
-    let chunk = world.chunks[1];
+    let node = world.children[0];
+    let chunk = world.chunks[0];
+    let parent = world.chunks[1];
     timer(e, 3451);
     texture_fixture(e, chunk);
-    e.set(world.root, BGSTerrainNode::chunk, world.chunks[0]);
+    e.set(world.root, BGSTerrainNode::chunk, parent);
     if case == 0 {
-        e.set(world.chunks[0], BGSTerrainChunk::mesh, Ptr::NULL);
+        e.set(parent, BGSTerrainChunk::mesh, Ptr::NULL);
         e.set(chunk, BGSTerrainChunk::lighting_property, Ptr::NULL);
     } else {
-        let parent = world.chunks[0];
         let mesh = e.get(parent, BGSTerrainChunk::mesh);
         let property = e.get(parent, BGSTerrainChunk::lighting_property);
         let list = e.mem.alloc(12);
@@ -942,6 +973,13 @@ fn start_morph_seed(e: &mut Engine, case: u32) -> Vec<u32> {
         e.put_vtable(vtable, &slots);
         e.mem.set_u32(property.addr(), vtable);
         e.register(property_kind, |_, _| 3u32.into_ret());
+        let replacement = world.chunks[2];
+        e.set(replacement, BGSTerrainChunk::mesh, mesh);
+        e.register_double(0x0054_0540, move |e, words| {
+            e.set(world.root, BGSTerrainNode::chunk, replacement);
+            let table = e.mem.u32(words[0] + 0xac);
+            e.mem.u32(table).into_ret()
+        });
         for offset in [0xac, 0xb0] {
             let texture = storage(e, 0x20);
             let table = e.mem.alloc(4);
@@ -967,6 +1005,8 @@ fn starts_texture_morph_only_for_a_chunk_with_lighting() {
         let textures = calls(&e, TEXTURE_SLOT);
         assert_eq!(textures.len(), (case * 2) as usize);
         if case == 1 {
+            let weights = calls(&e, 0x006f_b940);
+            assert_eq!(weights[0][1..], [0.5f32.to_bits(), 0, 0]);
             let diffuse = &textures[0];
             let normal = &textures[1];
             assert_eq!(diffuse[1..3], [0, 1]);
@@ -1575,7 +1615,7 @@ fn update_objects_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     let node = world.children[0];
     let block = world.blocks[0];
     grid(e, -300, -300);
-    let pos = transition_distance(e, node, case);
+    let pos = transition_distance(e, node, if case == 16 { 11 } else { case });
     e.set_global(
         BLOCK_LOAD_DISTANCE + 4,
         if case == 4 { F32_ABOVE_512_33 } else { 64.0 },
@@ -1593,12 +1633,29 @@ fn update_objects_seed(e: &mut Engine, case: u32) -> Vec<u32> {
         e.set(block, BGSDistantObjectBlock::detach_flag, 1);
         e.set(block, BGSDistantObjectBlock::high_priority, 0);
     }
-    if case == 10 {
+    if [10, 14, 15].contains(&case) {
         let shape = shape(e);
         segments(e, shape, &[3, 5, 0, 7]);
         e.set(block, BGSDistantObjectBlock::mesh, shape);
         e.set(block, BGSDistantObjectBlock::attached, 1);
+        e.set(
+            block,
+            BGSDistantObjectBlock::done_loading,
+            u8::from(case != 15),
+        );
         e.set(block, BGSDistantObjectBlock::high_priority, 0);
+    }
+    if case == 16 {
+        const SWAP_ON_QUEUE: u32 = 0x0301_6950;
+        let replacement = world.blocks[1];
+        e.set(block, BGSDistantObjectBlock::detach_flag, 1);
+        e.set(replacement, BGSDistantObjectBlock::detach_flag, 0);
+        e.mem.set_u32(OBJECT_TASK_VTABLE + 0x20, SWAP_ON_QUEUE);
+        e.register_double(SWAP_ON_QUEUE, move |e, words| {
+            let result = e.call(0x006f_7070, words);
+            e.set(node, BGSTerrainNode::object_block, replacement);
+            result
+        });
     }
     if case == 12 {
         e.set_global(BLOCK_LOAD_DISTANCE_LOW + 4, 8.0f32);
@@ -1624,19 +1681,38 @@ fn update_objects_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn update_objects_uses_both_distances_and_preserves_transition_order() {
+    let mesh_checks = Rc::new(Cell::new([0; 3]));
+    let seen = Rc::clone(&mesh_checks);
     Diff::new(entry!(
         0x006f_dfc0,
         terrain_node::update_object_blocks(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
     ))
     .with_node_cases(
-        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-        update_objects_seed,
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+        move |e, case| {
+            let args = update_objects_seed(e, case);
+            if let Some(index) = [10, 14, 15].iter().position(|&n| n == case) {
+                let seen = Rc::clone(&seen);
+                e.register_double(0x0052_9ea0, move |e, words| {
+                    let block = Ptr::new(words[0]);
+                    assert!(!e.get(block, BGSDistantObjectBlock::mesh).is_null());
+                    let loading = e.get(block, BGSDistantObjectBlock::done_loading);
+                    assert_eq!(loading, u8::from(case != 15));
+                    let mut checks = seen.get();
+                    checks[index] += 1;
+                    seen.set(checks);
+                    loading.into_ret()
+                });
+            }
+            args
+        },
     )
     .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
+    assert!(mesh_checks.get().into_iter().all(|count| count > 0));
     for control in controls() {
-        for case in 0..=13 {
+        for case in 0..=16 {
             let (e, args, _) = run_seed(0x006f_dfc0, case, control, update_objects_seed);
             assert_eq!(calls(&e, 0x006f_dfc0).len(), if case == 13 { 6 } else { 1 });
             assert_eq!(
@@ -1645,7 +1721,10 @@ fn update_objects_uses_both_distances_and_preserves_transition_order() {
             );
             assert_eq!(calls(&e, 0x006f_5160).len(), usize::from(case == 8));
             assert_eq!(calls(&e, 0x006f_5af0).len(), usize::from(case == 9));
-            assert_eq!(calls(&e, 0x006f_6370).len(), usize::from(case == 11));
+            assert_eq!(
+                calls(&e, 0x006f_6370).len(),
+                usize::from(case == 11 || case == 16)
+            );
             assert_eq!(calls(&e, 0x006f_6540).len(), usize::from(case == 12));
             if [5, 6, 7].contains(&case) {
                 let ret = e.get(Ptr::new(args[0]), BGSTerrainNode::object_block);
@@ -1653,6 +1732,10 @@ fn update_objects_uses_both_distances_and_preserves_transition_order() {
                     e.get(ret, BGSDistantObjectBlock::high_priority),
                     u8::from(case != 5)
                 );
+            }
+            if [10, 14, 15].contains(&case) {
+                assert_eq!(calls(&e, 0x006f_5ca0).len(), usize::from(case != 15));
+                assert_eq!(calls(&e, 0x006f_ee90).len(), usize::from(case == 10));
             }
             if case == 10 {
                 let log = e.call_log.as_ref().unwrap();
@@ -1994,6 +2077,121 @@ fn update_terrain_uses_the_chunk_installed_during_attach() {
     .run()
     .assert_same();
     assert!(attaches.get() >= 2);
+}
+
+#[test]
+fn loaded_child_waits_for_its_siblings_before_attaching() {
+    let visits = Rc::new(Cell::new([0, 0]));
+    let seen = Rc::clone(&visits);
+    Diff::new(entry!(
+        0x006f_daa0,
+        terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
+    ))
+    .with_node_families()
+    .inputs(&[Input::Flag])
+    .setup(move |e, case| {
+        let ready = case.word(0);
+        let args = terrain_seed(e, 14);
+        let node = Ptr::new(args[0]);
+        let manager = e.get(node, BGSTerrainNode::manager);
+        let level = e.get(node, BGSTerrainNode::level);
+        let min_level = e.get(manager, BGSTerrainManager::min_level);
+        let parent = leaf_node(e, manager, level + 1, -8, -16);
+        let siblings = std::array::from_fn::<_, 3, _>(|_| {
+            let sibling = leaf_node(e, manager, min_level, 0, 0);
+            let chunk = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
+            cold_chunk(e, chunk);
+            e.set(chunk, BGSTerrainChunk::done_loading, ready as u8);
+            e.set(sibling, BGSTerrainNode::chunk, chunk);
+            sibling
+        });
+        e.set(node, BGSTerrainNode::parent, parent);
+        set_children(e, parent, [node, siblings[0], siblings[1], siblings[2]]);
+        let seen = Rc::clone(&seen);
+        e.register_double(ATTACH_SCENE_CHILD, move |e, words| {
+            let mut visits = seen.get();
+            visits[ready as usize] += 1;
+            seen.set(visits);
+            attach_scene_child(e, words)
+        });
+        args
+    })
+    .run()
+    .assert_same();
+    assert_eq!(visits.get()[0], 0);
+    assert!(visits.get()[1] > 0);
+}
+
+#[test]
+fn above_max_splits_out_of_range_and_skips_children_without_loaded_chunks() {
+    let checked = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&checked);
+    Diff::new(entry!(
+        0x006f_daa0,
+        terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
+    ))
+    .with_node_families()
+    .ignore_calls(&[0x00ec_6054])
+    .setup(move |e, _| {
+        let args = terrain_seed(e, 1);
+        let node = Ptr::new(args[0]);
+        let manager = e.get(node, BGSTerrainNode::manager);
+        e.set(manager, BGSTerrainManager::max_level, 4);
+        e.set(node, BGSTerrainNode::base_x, 41);
+        e.set(node, BGSTerrainNode::split, 0);
+        let child = Ptr::new(e.mem.u32(node.addr() + BGSTerrainNode::children.off));
+        let waiting = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
+        cold_chunk(e, waiting);
+        e.set(waiting, BGSTerrainChunk::attached, 0);
+        e.set(waiting, BGSTerrainChunk::done_loading, 0);
+        e.set(child, BGSTerrainNode::chunk, waiting);
+        let parent_chunk = e.get(node, BGSTerrainNode::chunk);
+        let mesh = shape(e);
+        e.set(parent_chunk, BGSTerrainChunk::mesh, mesh);
+        let seen = Rc::clone(&seen);
+        e.register_double(0x0075_9d80, move |e, words| {
+            if words[0] == waiting.addr() && e.get(node, BGSTerrainNode::split) == 1 {
+                seen.set(seen.get() + 1);
+            }
+            e.mem.u8(words[0] + 0x29).into_ret()
+        });
+        args
+    })
+    .run()
+    .assert_same();
+    assert!(checked.get() > 0);
+}
+
+#[test]
+fn failed_chunk_allocation_leaves_the_node_without_a_chunk() {
+    let checked = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&checked);
+    Diff::new(entry!(
+        0x006f_daa0,
+        terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
+    ))
+    .with_node_families()
+    .ignore_calls(&[0x00ec_6054])
+    .setup(move |e, _| {
+        let args = terrain_seed(e, 1);
+        let node = Ptr::new(args[0]);
+        let manager = e.get(node, BGSTerrainNode::manager);
+        e.set(manager, BGSTerrainManager::max_level, 4);
+        e.set(node, BGSTerrainNode::chunk, Ptr::NULL);
+        let seen = Rc::clone(&seen);
+        e.register_double(0x00aa_3e40, move |e, words| {
+            if words[1] == BGSTerrainChunk::SIZE {
+                seen.set(seen.get() + 1);
+                0u32.into_ret()
+            } else {
+                storage(e, words[1]).into_ret()
+            }
+        });
+        args
+    })
+    .run()
+    .assert_same();
+    assert!(checked.get() > 0);
 }
 
 #[test]

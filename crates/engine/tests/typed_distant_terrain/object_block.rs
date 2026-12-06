@@ -6,7 +6,7 @@ use engine_typed::distant_terrain::{
     layout::{
         BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, BGSTerrainManager, BGSTerrainNode,
         SimpleList, BLOCKS_LOADED, HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT,
-        MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
+        MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER, TES,
     },
     object_block, DISTANT_TERRAIN,
 };
@@ -168,18 +168,21 @@ fn write_fixture_format(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 fn path_world(e: &mut Engine) -> u32 {
+    path_world_named(e, b"FileWS", b"DirWS", 0x0302_0000)
+}
+
+fn path_world_named(e: &mut Engine, file_name: &[u8], dir_name: &[u8], name_slot: u32) -> u32 {
     e.register(0x0040_6d00, write_fixture_format);
     for (address, format) in PATH_FORMATS {
         e.map(address, format.len() as u32 + 1);
         e.mem.set_cstr(address, format);
     }
-    let file = storage(e, 8);
-    let directory = storage(e, 10);
-    e.mem.set_cstr(file, b"FileWS");
-    e.mem.set_cstr(directory, b"DirWS");
+    let file = storage(e, file_name.len() as u32 + 1);
+    let directory = storage(e, dir_name.len() as u32 + 1);
+    e.mem.set_cstr(file, file_name);
+    e.mem.set_cstr(directory, dir_name);
     let world = storage(e, 4);
     let vtable = storage(e, 0x134);
-    let name_slot = 0x0302_0000;
     e.mem.set_u32(world, vtable);
     e.mem.set_u32(vtable + 0x130, name_slot);
     let mut first = true;
@@ -433,6 +436,9 @@ fn updates_stinger_visibility_for_loaded_cells_and_skips_empty_children() {
             cell
         });
         let space = e.get(world.manager, BGSTerrainManager::world).addr();
+        let tes = e.global::<u32>(TES);
+        let replacement = storage(e, 0xa0);
+        e.mem.set_u32(replacement + 0x88, space);
         let seen = seen.clone();
         e.register_double(0x0058_7550, move |e, a| {
             assert_eq!(a[0], space);
@@ -441,6 +447,7 @@ fn updates_stinger_visibility_for_loaded_cells_and_skips_empty_children() {
             let mut visits = seen.get();
             visits[i] += 1;
             seen.set(visits);
+            e.set_global(TES, if i == 1 { tes } else { replacement });
             cells[i].into_ret()
         });
         vec![
@@ -568,6 +575,16 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
             let node = scene_object(e, &[]);
             e.set(task, BGSDistantObjectBlockLoadTask::mesh, mesh);
             e.set(task, BGSDistantObjectBlockLoadTask::scene_node, node);
+        }
+        if case.words() == [5, 0, 1] {
+            let task = e.get(block, BGSDistantObjectBlock::load_task);
+            let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
+            e.register_double(0x0044_9110, move |e, words| {
+                if words[0] == task.addr() {
+                    e.set(block, BGSDistantObjectBlock::load_task, replacement);
+                }
+                (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
+            });
         }
         vec![block.addr(), case.word(2)]
     })
@@ -791,6 +808,22 @@ fn constructs_load_tasks_with_and_without_the_path_hook() {
         let world = path_world(e);
         let block = storage(e, BGSDistantObjectBlock::SIZE);
         let task = storage(e, BGSDistantObjectBlockLoadTask::SIZE);
+        let expected = if seed == 2 {
+            let replacement = path_world_named(e, b"NewWorld", b"NewDir", 0x0302_0060);
+            e.register_double(0x0045_6a20, move |e, words| {
+                assert_eq!(words[1..], [0, 0, u32::MAX]);
+                assert!(e.mem.cstr(words[0]).ends_with(b"PostApocalypse.NIF"));
+                e.set(
+                    Ptr::new(task),
+                    BGSDistantObjectBlockLoadTask::world,
+                    Ptr::new(replacement),
+                );
+                0u32.into_ret()
+            });
+            "Meshes\\Landscape\\LOD\\NewDir\\Blocks\\NewWorld.Level8.X-19.Y71.NIF"
+        } else {
+            expected
+        };
         let x = 0x0321_ffed;
         let y = 0xa127_0047;
         e.map(HOOK_EXPECTED_WORDS, 24);
@@ -823,7 +856,7 @@ fn constructs_load_tasks_with_and_without_the_path_hook() {
     assert_eq!(checked.get(), [3 * report.control_words.len(); 11]);
 }
 
-fn install_queue_services(e: &mut Engine) {
+fn install_queue_services(e: &mut Engine, replacement_world: Option<u32>) {
     let loader = storage(e, 0x10);
     e.set_global(MODEL_LOADER, loader);
     e.mem.set_u32(OBJECT_TASK_VTABLE + 0x28, QUEUE_COMPLETE);
@@ -836,6 +869,13 @@ fn install_queue_services(e: &mut Engine) {
         assert_eq!(a[0], loader);
         assert_eq!(a[2], e.mem.u32(a[3] + 0xc));
         assert_eq!(e.mem.u8(a[3] + 0x30), 0);
+        if let Some(world) = replacement_world {
+            e.set(
+                Ptr::new(a[3]),
+                BGSDistantObjectBlockLoadTask::world,
+                Ptr::new(world),
+            );
+        }
         let path = e.mem.cstr(a[1]);
         let output = storage(e, path.len() as u32 + 1);
         e.mem.set_cstr(output, &path);
@@ -857,7 +897,8 @@ fn queues_regular_block_textures_and_marks_queue_complete() {
     .setup(move |e, case| {
         let world = World::new(e);
         let task = e.get(world.blocks[0], BGSDistantObjectBlock::load_task);
-        install_queue_services(e);
+        let replacement = path_world_named(e, b"SecondWorld", b"SecondDir", 0x0302_0060);
+        install_queue_services(e, Some(replacement));
         let seed = case.word(0) as usize;
         e.set(task, BGSDistantObjectBlockLoadTask::stinger, seed as u8);
         e.set(task, BGSDistantObjectBlockLoadTask::finished_queuing, 0);
@@ -874,7 +915,7 @@ fn queues_regular_block_textures_and_marks_queue_complete() {
             if seed == 0 {
                 assert_eq!(
                     e.mem.cstr(e.mem.u32(loader)),
-                    b"Data\\Textures\\Landscape\\LOD\\DirWS\\Blocks\\FileWS.Buildings_n.dds"
+                    b"Data\\Textures\\Landscape\\LOD\\SecondDir\\Blocks\\SecondWorld.Buildings_n.dds"
                 );
             } else {
                 assert_eq!(e.mem.u32(loader), 0x6b6b_6b6b);
@@ -933,7 +974,7 @@ fn reload_case(
         });
     }
     install_task_constructor_services(e, player_flag, false);
-    install_queue_services(e);
+    install_queue_services(e, None);
     let space = path_world(e);
     let seen = seen.clone();
     e.register_double(QUEUE_COMPLETE, move |e, a| {
@@ -1309,6 +1350,19 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
             BGSTerrainManager::needs_immediate_update,
             0x6b,
         );
+        if seed == 0 {
+            let replacement = world.blocks[1];
+            let manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
+            let replacement_mesh = shape(e);
+            e.set(world.children[1], BGSTerrainNode::manager, manager);
+            e.register_double(0x0044_9110, move |e, words| {
+                if words[0] == task.addr() {
+                    e.set(task, BGSDistantObjectBlockLoadTask::block, replacement);
+                    e.set(task, BGSDistantObjectBlockLoadTask::mesh, replacement_mesh);
+                }
+                (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
+            });
+        }
         if seed == 1 {
             with_slot(e, mesh, 0x28, 0x0302_0008);
         }
@@ -1387,6 +1441,21 @@ fn detaches_normal_and_stinger_children_and_unlists_the_block() {
                 e.mem.set_u32(child.addr() + 0x18, parent.addr());
             }
         }
+        let replacement_node = world.children[1];
+        let replacement_manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
+        e.set(
+            replacement_node,
+            BGSTerrainNode::manager,
+            replacement_manager,
+        );
+        e.register_double(0x004e_a9c0, move |_, _| parent.into_ret());
+        e.register_double(DETACH_CHILD, move |e, words| {
+            if words[1] != 0 {
+                e.mem.set_u32(words[1] + 0x18, 0);
+            }
+            e.set(block, BGSDistantObjectBlock::node, replacement_node);
+            Ret::default()
+        });
         let old_mesh = shape(e);
         let old_stinger = shape(e);
         e.mem.set_u32(old_mesh.addr() + 0x18, parent.addr());

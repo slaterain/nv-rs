@@ -316,21 +316,29 @@ fn queue_load_submits_diffuse_and_normal_maps_before_checking_completion() {
         let w = World::new(e);
         let task = task(e, &w);
         let world = formatters(e);
+        let replacement = formatters(e);
+        e.mem.set_u32(replacement.addr() + 4, 17);
         finish_checks(e, task, case.word(0), case.word(1));
         e.set(task, BGSTerrainChunkLoadTask::world, world);
         e.set(task, BGSTerrainChunkLoadTask::finished_queuing, 0);
-        let loader = storage(e, 0x20);
+        let loader = storage(e, 0x2c);
         e.mem.set_u32(loader, 0);
         e.set_global(MODEL_LOADER, loader);
         e.register(0x0043_cc60, |_, _| 3u32.into_ret());
-        e.register(0x0044_36c0, |e, a| {
+        e.register_double(0x0044_36c0, move |e, a| {
             let n = e.mem.u32(a[0]);
             assert!(n < 2);
             assert_eq!(e.mem.u8(a[3] + 0x30), 0);
             assert_eq!(a[2], 3);
-            let format = e.mem.u32(a[1]);
-            e.mem.set_u32(a[0] + 4 + 4 * n, format);
+            let words = e.mem.bytes(a[1], 20);
+            e.mem.write(a[0] + 4 + 20 * n, &words);
             e.mem.set_u32(a[0], n + 1);
+            if n == 0 {
+                e.set(task, BGSTerrainChunkLoadTask::world, replacement);
+                e.set(task, BGSTerrainChunkLoadTask::level, 16);
+                e.set(task, BGSTerrainChunkLoadTask::x, 13);
+                e.set(task, BGSTerrainChunkLoadTask::y, -17i32 as u32);
+            }
             Ret::default()
         });
         vec![task.addr()]

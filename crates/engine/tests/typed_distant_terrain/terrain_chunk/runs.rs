@@ -168,6 +168,40 @@ fn culls_each_present_part_of_unsplit_chunks() {
 }
 
 #[test]
+fn culling_reads_the_water_node_after_culling_the_scene_node() {
+    let visited = Rc::new(RefCell::new(Vec::new()));
+    let recorded = Rc::clone(&visited);
+    Diff::new(entry!(0x006f_a6d0, runs::cull_loaded_chunks(u32, u32)))
+        .family(&DISTANT_TERRAIN)
+        .family(&leaf::LEAVES)
+        .family(&draw::DRAW)
+        .family(&multibound::MULTIBOUND)
+        .family(&culling::CULLING)
+        .setup(move |e, _| {
+            let w = culling_world(e, 1, 0);
+            let chunk = w.chunks[0];
+            let replacement = e.get(w.chunks[1], BGSTerrainChunk::water_node);
+            let recorded = Rc::clone(&recorded);
+            e.register_double(TEST_FRUSTUM, move |e, words| {
+                let part = e.mem.u32(words[0] + 0x10);
+                recorded.borrow_mut().push(part);
+                if part == 0 {
+                    e.set(chunk, BGSTerrainChunk::water_node, replacement);
+                }
+                (part % 2).into_ret()
+            });
+            let process = storage(e, 0x94);
+            e.mem.set_u32(process + 0x90, 0);
+            vec![camera(e), process]
+        })
+        .run()
+        .assert_same();
+    let visited = visited.borrow();
+    assert!(!visited.is_empty());
+    assert_eq!(*visited, [0, 4, 2, 10].repeat(visited.len() / 4));
+}
+
+#[test]
 fn resets_each_present_part_even_on_split_chunks() {
     Diff::new(entry!(0x006f_a860, runs::reset_loaded_chunk_culling()))
         .family(&DISTANT_TERRAIN)
@@ -307,8 +341,12 @@ fn visibility_passes_walk_empty_and_populated_lists() {
         e.set(w.children[1], BGSTerrainNode::split, 1);
         e.set(w.chunks[2], BGSTerrainChunk::node, w.root);
         e.set(w.root, BGSTerrainNode::persistent, 1);
+        e.set(w.root, BGSTerrainNode::split, 1);
+        let min_level = e.get(w.manager, BGSTerrainManager::min_level);
+        e.set(w.children[0], BGSTerrainNode::level, min_level);
+        e.set(w.children[0], BGSTerrainNode::chunk, Ptr::NULL);
         if case.word(0) == 2 {
-            e.set(w.children[2], BGSTerrainNode::base_x, 41);
+            e.set(w.root, BGSTerrainNode::base_x, 41);
         }
         vec![]
     };

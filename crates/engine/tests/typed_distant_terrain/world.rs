@@ -98,13 +98,13 @@ impl World {
             .zip(blocks.into_iter().zip(trees))
             .enumerate()
         {
-            let placement = [(-8, -16), (0, -16), (-8, -8), (0, -8)][index];
+            let placement = [(-8, -16), (-8, -8), (0, -16), (0, -8)][index];
             initialize_node(e, node, manager, root, placement, 8);
             e.mem.set_u32(
                 root.addr() + BGSTerrainNode::children.off + 4 * index as u32,
                 node.addr(),
             );
-            e.set(node, BGSTerrainNode::parent_position, index as u32 + 1);
+            e.set(node, BGSTerrainNode::parent_position, [1, 3, 2, 4][index]);
             e.set(node, BGSTerrainNode::chunk, chunk);
             e.set(node, BGSTerrainNode::object_block, block);
             e.set(node, BGSTerrainNode::tree_block, tree);
@@ -176,8 +176,6 @@ fn initialize_node(
     e.set(node, BGSTerrainNode::object_block, Ptr::NULL);
     e.set(node, BGSTerrainNode::tree_block, Ptr::NULL);
     e.mem.write(at + BGSTerrainNode::children.off, &[0; 16]);
-    let scene = scene_object(e, &[]);
-    e.set(node, BGSTerrainNode::scene_node, scene);
 }
 
 fn init_task_base(e: &mut Engine, at: u32, vtable: u32) {

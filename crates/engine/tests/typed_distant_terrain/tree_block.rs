@@ -1137,6 +1137,16 @@ fn instance_capacity_fixture(diff: Diff, direct_resize: bool) -> Diff {
             for word in 0..size * TreeInstance::SIZE / 4 {
                 e.mem.set_u32(buffer + word * 4, 0xbc00_0000 + word);
             }
+            if case.word(0) == 2 {
+                let stride = TreeInstance::SIZE;
+                let replacement = storage(e, stride * capacity);
+                e.mem
+                    .write(replacement, &vec![0x92; (stride * size) as usize]);
+                e.register_double(ARRAY_ALLOCATE, move |e, words| {
+                    e.set(this, SimpleArray::data, replacement);
+                    storage(e, stride * words[1]).into_ret()
+                });
+            }
             if direct_resize {
                 vec![this.addr(), new_capacity, size.min(new_capacity)]
             } else {
@@ -2077,6 +2087,8 @@ fn runs_tree_load_task_when_the_file_exists_and_task_is_live() {
         let world = World::new(e);
         let this = load_task(e, &world);
         unoccupied_block(e, world.trees[0]);
+        unoccupied_block(e, world.trees[1]);
+        e.set(this, BGSDistantTreeBlockLoadTask::file_exists, 0x6b);
         e.set(
             this,
             BGSDistantTreeBlockLoadTask::canceled,
@@ -2086,6 +2098,18 @@ fn runs_tree_load_task_when_the_file_exists_and_task_is_live() {
         e.register(MAX_TREE_INSTANCES, |_, _| 3u32.into_ret());
         install_free(e);
         let file = file_fixture(e, block_data(3), done.clone());
+        let replacement = world.trees[1];
+        e.register_double(CLOSE_FILE, move |e, words| {
+            assert_eq!(words, &[file, 1]);
+            assert_eq!(e.mem.u32(file + 4), e.mem.u32(file + 8));
+            e.mem.set_u8(file + 0xc, 1);
+            e.mem.set_u8(
+                file + 0xd,
+                e.get(this, BGSDistantTreeBlockLoadTask::file_exists),
+            );
+            e.set(this, BGSDistantTreeBlockLoadTask::block, replacement);
+            file.into_ret()
+        });
         let opened = if case.word(0) == 0 { 0 } else { file };
         e.register_double(0x00af_df20, move |_, a| {
             assert_eq!(a, &[0xc0ad_d340, 0, 0x800, 1]);
@@ -2681,7 +2705,6 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
         install_parent(e, Rc::new(Cell::new(0)));
         e.map(0x011f_4000, 0x2000);
         e.register(0x00fd_f1d0, |_, _| 7u32.into_ret());
-        install_free(e);
         e.register(MAX_TREE_INSTANCES, |_, _| 4u32.into_ret());
         e.register_double(0x00aa_13e0, move |e, a| {
             if (mode == 4 && a[0] == 0xd8) || (mode == 5 && a[0] == 0x68) {
