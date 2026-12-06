@@ -9744,8 +9744,19 @@ fn array_add_stand_in(e: &mut Engine) {
 /// A growing array's next slot (`00761540`) as the exe takes it, over the older stand-in of
 /// [`obstacle_ops_stubs`] that only counts: a full array (`00438b90`) without a capacity gets a
 /// first buffer of 4 from its allocator (vtable +4), a full one with a capacity grows (`009a3910`,
-/// `0042fc00`); then the count one more. Logged; answers the new slot's index.
+/// `0042fc00`, whose reallocation through vtable +0xc of a [`vtable`] keeps the old capacity's
+/// words, as the allocator's does); then the count one more. Logged; answers the new slot's index.
 fn array_add_slot_stand_in(e: &mut Engine) {
+    e.register(VT_FN + 0xc, |e, a| {
+        log(e, 0xc, a[1]);
+        let fresh = e.mem.alloc(a[2].max(1) * 4);
+        let kept = e.mem.u32(a[0] + 0xc).min(a[2]);
+        for k in 0..kept {
+            let word = e.mem.u32(a[1] + 4 * k);
+            e.mem.set_u32(fresh + 4 * k, word);
+        }
+        ret(fresh)
+    });
     e.register(0x0076_1540, |e, a| {
         log(e, 0x0076_1540, a[0]);
         let array = a[0];
@@ -14968,8 +14979,26 @@ fn refill_reference_obstacles() {
     .common()
     .plain(0x006c_3520)
     .goes_by_address(OBSTACLE_BY_ADDRESS)
-    .inputs(&[Input::Of(&[1, 0]), Input::Flag, Input::Of(&[0, 2])])
-    .setup(reference_obstacles_args)
+    .inputs(&[
+        Input::Of(&[1, 0]),
+        Input::Flag,
+        Input::Of(&[0, 2]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let args = reference_obstacles_args(e, case);
+        // Four children with collision objects besides the node's: five obstacles, the fifth
+        // growing the array past its first four.
+        if case.word(3) != 0 {
+            let first = ops_node(e, false);
+            let other = ops_node(e, false);
+            e.mem.set_u32(OP_CHILD0, first);
+            e.mem.set_u32(OP_CHILD1, other);
+            e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
+            e.mem.set_u32(OP_CHILD_COUNT, 4);
+        }
+        args
+    })
     .run()
     .assert_same();
 }
@@ -15623,8 +15652,9 @@ const QS_POSITIONS: [[u32; 3]; 5] = [
 /// each logs its words; the list removal really unlinks (the door walk starts again at the head),
 /// the pops and queries read the case's cells; an obstacle array is made with room for eight and a
 /// [`vtable`] (`006c6160`), and its next slot taken as the exe takes it
-/// ([`array_add_slot_stand_in`]). The arrays' adds and clears, and the Havok object and navmesh
-/// count reads (`00620b80`), are the fixtures' or the exe's own.
+/// ([`array_add_slot_stand_in`]); an add (`007cb2e0`) takes that slot, constructs it (`00726bf0`)
+/// and stores the item, as the exe's does. The arrays' clears, and the Havok object and navmesh
+/// count reads (`00620b80`), are the exe's own.
 fn queue_step_stubs(e: &mut Engine) {
     build_stand_ins(e);
     e.map(0x0106_c000, 0x1000);
@@ -15693,6 +15723,17 @@ fn queue_step_stubs(e: &mut Engine) {
         ret(a[0])
     });
     array_add_slot_stand_in(e);
+    e.register(0x007c_b2e0, |e, a| {
+        log(e, 0x007c_b2e0, a[0]);
+        let value = e.mem.u32(a[1]);
+        log(e, 0x007c_b2e0 + 1, value);
+        let index = e.call(0x0076_1540, &args![a[0]]).u32();
+        let slot = e.mem.u32(a[0] + 4) + 4 * index;
+        e.call(0x0072_6bf0, &args![a[0], slot, 1u32]);
+        let buffer = e.mem.u32(a[0] + 4);
+        e.mem.set_u32(buffer + 4 * index, value);
+        ret(index)
+    });
     e.register(0x004b_4ec0, |e, a| {
         log(e, 0x004b_4ec0, a[0]);
         ret(a[0])
@@ -15802,7 +15843,12 @@ fn qs_node_tree_stubs(e: &mut Engine) {
     });
     e.register(0x0069_aee0, |e, a| {
         log(e, 0x0069_aee0, a[0]);
-        ret(0)
+        let vt = vtable(e);
+        e.mem.set_u32(a[0], vt);
+        for word in 1..4 {
+            e.mem.set_u32(a[0] + 4 * word, 0);
+        }
+        ret(a[0])
     });
     e.register(0x0082_2780, |e, a| {
         log(e, 0x0082_2780, a[1]);
