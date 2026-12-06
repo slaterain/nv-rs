@@ -1,15 +1,19 @@
 //! The C runtime family (F6 of the migration plan): the maths, conversion, copy and string routines
-//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls. The hottest of them
-//! is the square root with the x87 error machinery it ends in: on the main thread, whose control word
+//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls; and the
+//! `BSSystemUtilities` singletons' getters and constructors, the save data utility's destructor body
+//! and the network utility's callback setter ([`platform`]). The hottest of the runtime routines is
+//! the square root with the x87 error machinery it ends in: on the main thread, whose control word
 //! has 24-bit precision and the precision exception masked, every `sqrt` reports an inexact result
 //! through `__math_exit`, `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is
 //! about ten calls deep. Typed, a root that is a number skips the chain, which changes nothing else
 //! there (`math.rs`); the domain errors and NaNs run it as Rust calls.
 //!
-//! Stage 1: nothing here owns an object; the routines read and write guest memory where their
-//! callers point. Each function stays registered at its exe address; a call by address inside the
-//! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
-//! for a number, so the call tree is otherwise the exe's.
+//! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
+//! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
+//! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
+//! Each function stays registered at its exe address; a call by address inside the family is a
+//! `typed_call!`, and every call the exe makes is still made but the square roots' chain for a
+//! number, so the call tree is otherwise the exe's.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: the x87 code uses
 //! the exact helpers ([`engine_core::x87`]), which round as the running thread's control word says.
@@ -329,7 +333,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
-        // core-002 platform: the BSSystemUtilities singletons.
+        // The BSSystemUtilities singletons ([`platform`]).
         entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
         entry!(
             0x00af_30a0,
