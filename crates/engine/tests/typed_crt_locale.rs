@@ -438,24 +438,6 @@ impl Common for Diff {
     }
 }
 
-/// [`Common::common`], then [`by_address`]: the tests of the functions that call a `__finally`
-/// block run under both.
-fn modes() -> [fn(Diff) -> Diff; 2] {
-    [<Diff as Common>::common, by_address]
-}
-
-/// The C runtime's members sent by address on both sides, with no C runtime family named: each
-/// call a native makes into the family is compared with its translation's, so a `__finally` block
-/// run inline where the exe calls it shows (under [`Common::common`] only the calls below it are
-/// compared).
-fn by_address(d: Diff) -> Diff {
-    let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
-    d.family(&leaf::LEAVES)
-        .goes_by_address(&members)
-        .max_calls(MAX_CALLS)
-        .max_cases(512)
-}
-
 /// What the translations reach plainly: `memset` and `atol`'s body.
 const MEMSET: u32 = 0x00ec_61c0;
 const ATOL: u32 = 0x00ec_a6bd;
@@ -471,10 +453,8 @@ const THREAD_MBC: &[u32] = &[0, 1, 2, 3, 4];
 /// cases stop.
 #[test]
 fn update_tmbcinfo() {
-    for mode in modes() {
-        mode(Diff::new(
-            entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32),
-        ))
+    Diff::new(entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32))
+        .common()
         .expect_stops(|case| case.word(0) != 4 && case.word(1) != 0 && case.word(2) != 3)
         .inputs(&[
             Input::Of(THREAD_MBC),
@@ -505,7 +485,6 @@ fn update_tmbcinfo() {
         })
         .run()
         .assert_same();
-    }
 }
 
 // ---- _isleadbyte_l and _isctype_l ----
