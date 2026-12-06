@@ -46,6 +46,7 @@ pub mod math;
 pub mod mem;
 pub mod misc2;
 pub mod misc4;
+pub mod misc5;
 pub mod runtime;
 pub mod stdio;
 pub mod string;
@@ -563,5 +564,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(arith::funcs());
     all.extend(misc2::funcs());
     all.extend(misc4::funcs());
+    all.extend(misc5::funcs());
     all
 }

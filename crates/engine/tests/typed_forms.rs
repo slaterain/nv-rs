@@ -9190,18 +9190,14 @@ fn ob_string_holds() {
         .assert_same();
 }
 
-/// The exceptions' base: `std::exception`'s constructor clears its two words, its destructor
-/// clears the vtable. Its copy (`00ec7944`, the C runtime family's) runs as it is.
+/// The exceptions' base: `std::exception`'s constructor clears its two words. Its copy
+/// (`00ec7944`) and destructor (`00ec79a1`), the C runtime family's, run as they are.
 fn ex_world(e: &mut Engine) {
     ob_world(e);
     e.register(0x00ec_78e0, |e, a| {
         e.mem.set_u32(a[0] + 4, 0);
         e.mem.set_u32(a[0] + 8, 0);
         ret(a[0])
-    });
-    e.register(0x00ec_79a1, |e, a| {
-        e.mem.set_u32(a[0], 0);
-        ret(0)
     });
 }
 

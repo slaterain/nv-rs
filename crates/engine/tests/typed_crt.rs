@@ -31,6 +31,9 @@ mod misc2_b;
 // Batch core-007: `units/crt/misc4.rs`.
 #[path = "typed_crt/misc4.rs"]
 mod misc4;
+// Batch core-008: `units/crt/misc5.rs`.
+#[path = "typed_crt/misc5.rs"]
+mod misc5;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
