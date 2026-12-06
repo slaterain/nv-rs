@@ -15,6 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_typed::distant_terrain::DISTANT_TERRAIN;
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
     builder_accessors, builder_arrays, builder_build, builder_detail, builder_nodes, builder_path,
@@ -13481,7 +13482,6 @@ const OP_ACTIVE: u32 = 0x0300_2fec;
 const OP_FORM_TYPE: u32 = 0x0300_2ff0;
 const OP_SLIDING: u32 = 0x0300_2ff4;
 const OP_MOTION: u32 = 0x0300_2ff8;
-const OP_RIGID: u32 = 0x0300_2ffc;
 const OP_COLLISION: u32 = 0x0300_2f10;
 const OP_CHILD_COUNT: u32 = 0x0300_2f14;
 const OP_CHILD0: u32 = 0x0300_2f18;
@@ -13597,10 +13597,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         } else {
             ret(e.mem.u32(OP_COLLISION))
         }
-    });
-    e.register(0x006f_a820, |e, a| {
-        log(e, 0x006f_a820, a[0]);
-        ret(e.mem.u32(OP_RIGID))
     });
     e.register(0x0043_b4f0, |e, a| {
         log(e, 0x0043_b4f0, a[0]);
@@ -13822,6 +13818,7 @@ fn collect_node_obstacles() {
     ))
     .common()
     .plain(0x006c_2210)
+    .family(&DISTANT_TERRAIN)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -13834,16 +13831,17 @@ fn collect_node_obstacles() {
         // A collision object whose rigid body has no Havok object (word at +8 is 0), so
         // `006c2650` stops early.
         let rigid = e.mem.alloc(0x10);
+        let collision = e.mem.alloc(0x14);
         e.mem
-            .set_u32(OP_COLLISION, if case.word(0) != 0 { 0x6000 } else { 0 });
+            .set_u32(collision + 0x10, if case.word(1) != 0 { rigid } else { 0 });
         e.mem
-            .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
+            .set_u32(OP_COLLISION, if case.word(0) != 0 { collision } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
         // No child, one, or two with the second null; the child has a collision object of its own.
         e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
-        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
+        e.mem.set_u32(OP_CHILD_COLLISION, collision);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
@@ -13865,6 +13863,7 @@ fn fill_obstacle_from_node() {
     ))
     .common()
     .plain(0x006c_2550)
+    .family(&DISTANT_TERRAIN)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -13875,16 +13874,17 @@ fn fill_obstacle_from_node() {
         stand_ins(e);
         obstacle_ops_stubs(e);
         let rigid = e.mem.alloc(0x10);
+        let collision = e.mem.alloc(0x14);
         e.mem
-            .set_u32(OP_COLLISION, if case.word(0) != 0 { 0x6000 } else { 0 });
+            .set_u32(collision + 0x10, if case.word(1) != 0 { rigid } else { 0 });
         e.mem
-            .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
+            .set_u32(OP_COLLISION, if case.word(0) != 0 { collision } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
         // No child, one, or two with the second null; the child has a collision object of its own.
         e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
-        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
+        e.mem.set_u32(OP_CHILD_COLLISION, collision);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
@@ -34161,7 +34161,6 @@ fn fill_reference_obstacles() {
         }
         // The child collision answers none, so `006c2210` finds no obstacle.
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         e.mem.set_u32(OP_CHILDREN, 0);
         let parr = e.mem.alloc(0x1c);
@@ -34199,7 +34198,6 @@ fn rebuild_reference_obstacles() {
             e.mem.set_u32(OP_CHILDREN, node);
         }
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         let parr = e.mem.alloc(0x1c);
         let vt = vtable(e);
@@ -34846,7 +34844,6 @@ fn handle_doors_to_add() {
             e.mem.set_u32(OP_CHILDREN, node);
         }
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         let manager = obstacle_manager(e, 0);
         if case.word(1) == 0 {
