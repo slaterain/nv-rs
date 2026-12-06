@@ -6050,8 +6050,9 @@ const OB_CLONE_VTABLE: u32 = 0x0320_1800;
 /// Where a test object keeps the scale (an `f64`) the scale getters answer for it.
 const OB_SCALE_AT: u32 = 0x40;
 
-/// The callees answered by a word of their own.
-const OB_ANSWERED: [u32; 47] = [
+/// The callees answered by a word of their own. `00693ef0`, which sets the reference's flag 0x10,
+/// is a pathing native and runs as it is.
+const OB_ANSWERED: [u32; 46] = [
     0x0064_df10, // the string's deallocate
     0x0047_26b0, // the file's current chunk type
     0x0051_0130, // the parent list's removal
@@ -6070,7 +6071,6 @@ const OB_ANSWERED: [u32; 47] = [
     0x0060_3bb0, // the type 0x2a form's call
     0x0044_4ed0, // the reference's 3D test
     0x0050_d4a0, // the form's test
-    0x0069_3ef0, // the reference's call
     0x004b_5bf0, // the deep copy test
     0x0045_bc00, // the node's child count test (multibound's: by address here)
     0x0043_b4a0, // the node's child (dispatch's: by address here)
@@ -6235,7 +6235,6 @@ fn ob_world(e: &mut Engine) {
         0x0060_3bb0,
         0x0044_4ed0,
         0x0050_d4a0,
-        0x0069_3ef0,
         0x004b_5bf0,
         0x0045_bc00,
         0x0043_b4a0,

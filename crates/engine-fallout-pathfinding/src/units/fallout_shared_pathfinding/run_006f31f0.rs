@@ -86,7 +86,8 @@ pub fn fn_006f3320(e: &mut Engine, this: Ptr, reserve: u32, size: u32) {
     }
     if size > 0 {
         let data = e.mem.u32(array + 4);
-        fn_006f3280(e, this, data, size);
+        // Called by address so a native version registered at `006f3280` runs.
+        e.call(0x006f_3280, &args![this, data, size]);
         e.mem.set_u32(array + 8, size);
     }
 }

@@ -1639,8 +1639,35 @@ pub fn memory_differences_beside_stack(a: &Engine, b: &Engine, limit: usize) -> 
     out
 }
 
+/// A page's hash: its number, then its bytes as they compare. The number is a step of its own, so a
+/// page that starts with its own address cannot cancel it, as it could when the number only seeded
+/// the hash before the first word was mixed in.
+fn hash_page(page: u32, bytes: &[u8]) -> u64 {
+    hash_bytes(
+        hash_bytes(0x9e37_79b9_7f4a_7c15, &u64::from(page).to_le_bytes()),
+        bytes,
+    )
+}
+
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
-    memory_hash_cached(e, stack, nan_payloads, loose, &mut PageHashes::default())
+    let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
+    let mut hash = 0u64;
+    for page in e.mem.mapped_pages() {
+        if on_stack(page) && on_stack(page + 0xfff) {
+            continue;
+        }
+        let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
+        hash = fold_page(hash, hash_page(page, &bytes));
+    }
+    hash
+}
+
+/// One page's hash folded into the hash of the pages below it. The fold is ordered, not an XOR, so
+/// two pages that hash alike do not cancel.
+fn fold_page(hash: u64, page_hash: u64) -> u64 {
+    (hash ^ page_hash)
+        .wrapping_mul(0x0100_0000_01b3)
+        .rotate_left(23)
 }
 
 /// [`memory_hash`], each page's hash taken from `cache` when the page's bytes are those it holds
@@ -1677,7 +1704,7 @@ fn memory_hash_cached(
             Some(s) => s.hash,
             None => {
                 let bytes = comparable_page(page, &raw, stack, nan_payloads, loose);
-                let h = hash_bytes(u64::from(page), &bytes);
+                let h = hash_page(page, &bytes);
                 seen.truncate(PAGE_CONTENTS - 1);
                 seen.insert(
                     0,
@@ -1690,9 +1717,7 @@ fn memory_hash_cached(
                 h
             }
         };
-        hash = (hash ^ page_hash)
-            .wrapping_mul(0x0100_0000_01b3)
-            .rotate_left(23);
+        hash = fold_page(hash, page_hash);
     }
     hash
 }
@@ -2674,6 +2699,46 @@ mod tests {
         assert_eq!(report.found, 2, "{report}");
     }
 
+    #[test]
+    fn matching_writes_to_self_pointing_pages_are_visible_at_a_call() {
+        const PAGES: [u32; 2] = [0x0300_0000, 0x0300_1000];
+        fn call_only(e: &mut Engine) {
+            e.call(CALLEE, &[]);
+        }
+        fn temporary_writes(e: &mut Engine) {
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 1);
+            }
+            call_only(e);
+            for page in PAGES {
+                e.mem.set_u32(page + 8, 0);
+            }
+        }
+        let report = Diff::new(crate::entry!(0x0040_2000, temporary_writes()))
+            .translation(crate::entry!(0x0040_2000, call_only()).1)
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                for page in PAGES {
+                    e.map(page, 0x1000);
+                    e.mem.set_u32(page, page);
+                }
+                e.register(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+        assert!(
+            report.first.iter().any(|d| matches!(
+                d.what,
+                Found::BeforeCall {
+                    addr: CALLEE,
+                    memory: true,
+                    ..
+                }
+            )),
+            "{report}"
+        );
+    }
+
     /// Outgoing calls: the wrong word, the wrong order, one missing, one extra.
     #[test]
     fn wrong_outgoing_calls_are_caught() {
@@ -3636,6 +3701,29 @@ mod tests {
         assert_eq!(hashes(&e), before);
         e.map(0x0300_0000, 0x1000);
         assert!(differ(hashes(&e), before));
+        // A page below the cached ones goes in at the front of the cache.
+        e.map(0x01ff_f000, 0x1000);
+        assert!(differ(hashes(&e), before));
+    }
+
+    /// A page's number is a step of its own in its hash: a page that starts with its own address
+    /// hashes apart from such a page at another address, with the cache and without. A hash that
+    /// only began from the number would cancel it against the first word.
+    #[test]
+    fn a_page_starting_with_its_own_address_keeps_its_number() {
+        let hashes = |page: u32| {
+            let mut e = Engine::new();
+            e.map(page, 0x1000);
+            e.mem.set_u32(page, page);
+            let mut cache = PageHashes::default();
+            (
+                memory_hash(&e, None, false, false),
+                memory_hash_cached(&e, None, false, false, &mut cache),
+            )
+        };
+        let (a, b) = (hashes(0x0300_0000), hashes(0x0310_0000));
+        assert_ne!(a.0, b.0);
+        assert_ne!(a.1, b.1);
     }
 
     /// NaN payloads differ by default, and may be let through where the float rule accepts it:

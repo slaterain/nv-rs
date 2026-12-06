@@ -8,9 +8,9 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 ## 1. Where the project stands
 
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
-translated into Rust, and 5,212 of them also have a native Rust rewrite (42,558 left, in 628
-batches, two of them finished; `cargo run -p nvinspect --bin native-batches -- summary` on main
-`a3dab6579`). Releases for Windows, Linux and macOS are on the
+translated into Rust, and 6,549 of them also have a native Rust rewrite (41,221 left, in 628
+batches, 17 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
+#1359's pathfinding and #1393's SpeedTree in). Releases for Windows, Linux and macOS are on the
 [Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by default (the
 "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
 or Metal) through a modelled Direct3D 9 device; native drawing, which skips that device, is built
@@ -118,17 +118,18 @@ memory (a missing one read as 0 turned every matrix into the identity and hid a 
 When a planted fault survives, find out why before calling the tests good, and never commit while
 a fault is planted.
 
-**Contributors' native pull requests** still open: pathfinding (#1271, #1306 to #1317, #1324,
-#1326, #1327, #1346, #1352, and #1359 gathering 18 of them, behind main), and Havok and the C
-runtime (#1361). #1361's second review found it not ready: making `operator new` (`00401000`)
+**Contributors' native pull requests.** Pathfinding is native. #1359, which gathers 18 earlier
+pull requests (#1271, #1306 to #1317, #1324, #1326, #1327, #1346 and #1352), went in on top of
+#1388 (95 unplaced functions, 78 of them in pathfinding). Thirteen of its natives wait for tests
+that reach their main paths (section 6). Havok and the C runtime (#1361) is still open. #1361's
+second review found it not ready: making `operator new` (`00401000`)
 native trips the one-side-only guard in suites that put their own stand-in there (three tests of
 `typed_ai_low_process` fail), seven callers still call converted functions directly, and its
 fixtures leave four of the game's paths uncompared (`updateCollisionFilterOnEntity`'s kept pair,
 `getClosestPoints`' broad-phase loop, which runs once, `addConstraint` adding an action not yet
 in a world, and the SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its
-first half in #1368, its second half (`speedtree-007`) in #1380. #1382 proposes a test speedup (a
-full CI run from 11.2 to 4.0 Windows runner-hours on its author's fork); its author is preparing
-the pull request.
+first half in #1368, its second half (`speedtree-007`) in #1380. #1391 made the tests cheaper to
+run: on its author's fork a full CI run went from 12.6 to 3.6 Windows runner-hours.
 
 ## 4. Renderer: taking Direct3D 9 out
 
@@ -313,6 +314,55 @@ small; none changes what a player sees.
 - #1371, engine-core `native_draw.rs` and engine-platform `d3d9resource.rs`: no picture comparison
   of native textures against the old way yet, and the off path costs a little more than the "one
   load" that `native_draw.rs`'s comments (`texture_call`'s among them) say.
+- #1388, `crates/engine/tests/typed_pathing.rs`: no navmesh bounds test puts a point exactly on a
+  bound, so `contains` and `offset` in `navmesh_bounds.rs` would pass with `<=` changed to `<`.
+- #1388, `crates/engine-typed/src/forms/package_record.rs`: swaps the duration word's bytes itself,
+  where `navmesh_bounds.rs` calls `00401080` by address for the same thing.
+- #1391, `crates/engine-core/src/typed/diff.rs`: the page-hash cache is bounded by pages, not
+  bytes. At worst it holds 4,096 pages with 4 contents each, 64 MiB per test thread.
+- #1391, `crates/engine/tests/typed_interface/arena.rs`:
+  `seeded_bytes_are_the_words_written_one_by_one` checks the four blocks' bytes but not where the
+  world writes them, so swapping the two 1 MB blocks would pass.
+- #1359, `crates/engine-typed/src/pathing/`: thirteen natives stay unregistered until tests reach
+  their main paths. Ten are the detailed path build (`006ca0e0`, `006ca500`, `006ca850`,
+  `006caa40`, `006cac90`, `006cb050`, `006cb950`, `006cc5e0`, `006cde50`, `006ce2d0`), which its
+  `pb26` tests don't reach; the others are `006d3b40`, `006d4120` and `006d4570`. Also unregistered:
+  13 natives in `obstacle.rs` and 26 in `location.rs` that no test reaches, and about 100 older
+  copies superseded when #1352's layout was kept. Give them tests or delete them.
+- #1359, `crates/engine/tests/typed_pathing.rs`: fixtures that leave paths uncompared.
+  `slos_is_goal_node` never runs the request-points loop or the closest-node update.
+  `mc_get_node_connections` runs only with a maximum distance of 0, `pov29_walk_arc_fits` only with
+  direction 0 (and only on the other threads' word), and `manager_update` with no tasks queued.
+- #1359, the same family: `smoother_pov.rs` calls seven natives by Rust path instead of through
+  `typed_call!`. Some float chains (`smoother_pov.rs`, `search_flee.rs`, `los.rs`) are worked out
+  in doubles and narrowed once. That equals the x87 on the pathing threads' 53-bit word, but on the
+  main thread a stored float can differ by one unit in the last place, and the tests allow that.
+- #1359, engine-fallout-pathfinding: about 310 translation sites in 17 files still call registered
+  natives by Rust path, so the callee's translation runs where its native should (the same
+  behaviour). About 290 of them are inside translations of registered natives, so they run only
+  with the family off (the most in `pathingsolution.rs`, `pathsmootherpov.rs`,
+  `teleportdoorsearch.rs`, `pathinglosgridmap.rs`, `navmeshpovsearch.rs` and `navmesh_util.rs`).
+  Most of the about 20 that run in play are in `navmeshsearch.rs`, inside the translations of
+  `006a6b70`, `006a6ef0` and `006a6fa0`, which have no native registered.
+  Two `navmesh_util.rs` callees, `0069b6d0` and `006967c0`, are listed as plain callees in the
+  tests instead. Others are `pathfind.rs` (`006d5320`) and `pathbuilder.rs` (`006cdb40`,
+  twice). `006cdb40` takes a location by value, so its call by address needs the 0x28-byte copy
+  on the stack. In `navmeshrender.rs`, two calls to `006a5ec0` name the translation directly.
+  `pathsmootherpov.rs` passes `fn_006b3180` and `fn_006b31a0` as values.
+- Three `typed_pathing` tests take about an hour or more each in a debug build: `pov29_run`,
+  `b28_draw_arc` and `b28_run_pov_search`. They pass. The time goes to the Diff harness: under a
+  float tolerance (`float_ulps`) it walks all mapped memory at every logged call, without the
+  page-hash cache the exact comparison uses. In `b28_run_pov_search` a run takes about 60 ms under
+  the other threads' word and about 8 s under the main thread's word, the half that has the
+  tolerance. CI doesn't run engine's integration tests. Caching that walk by page would make all
+  three quick.
+- `typed_pathing`'s `reregister_moved` never reaches `006c4d30`'s delay check: every position its
+  word input gives reads as a float too small to count as moved. Only
+  `reregister_moved_delay_at_thread_precision` compares the path where an obstacle is due.
+- In the `b28_` tests of `typed_pathing`, the vertex-handle lists (vtable `0106b460`) get their
+  buffer from the shared allocate stand-in, 4 bytes per element where an element is 8. Both sides
+  share the buffer, so it can't fail a test falsely, but a third handle would land past it. An
+  allocate slot of 8 bytes per element for that vtable would fix it.
 
 ## 7. How changes get reviewed and merged
 

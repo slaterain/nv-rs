@@ -352,7 +352,7 @@ pub fn fn_006e4570(e: &mut Engine, this: Ptr<PathingCoverLocation>) -> u32 {
             let triangle = e.mem.u16(triangle);
             let mesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, nav_mesh));
             let mesh_key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, mesh));
-            fn_006e4630(e, mesh_key, triangle, edge)
+            e.call(0x006e_4630, &args![mesh_key, triangle, edge]).u32()
         } else {
             0
         };

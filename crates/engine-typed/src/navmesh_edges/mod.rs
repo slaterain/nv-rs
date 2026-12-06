@@ -27,15 +27,15 @@
 //! does each triangle's search over that list in plain Rust: no call by address and no guest memory per
 //! pair. Nothing in pass 3 writes the pair map or the vertices (its only writes are the preferred-vertex
 //! array, a different block, and its own locals), so every triangle's walk sees what the first one saw.
-//! The calls pass 3 still makes are the exe's per triangle (its corners, the planar length `00589850`,
-//! the append `00691820`) and the absolute value `00408840` for each pair that comes nearer, as the
-//! exe calls it.
+//! The calls pass 3 still makes are the exe's per triangle (the circumcenter `00697290`, its corners,
+//! the planar length `00589850`, the append `00691820`) and the absolute value `00408840` for each
+//! pair that comes nearer, as the exe calls it.
 //!
 //! **Floats**, ADR-0014's rule as the pathing family has it ([`crate::pathing`]): a difference of two
 //! floats is plain `f32` (one operation: the same float at either precision); the squared length in x
 //! and y is `f32` at each step on the main thread (its 24-bit control word rounds every step to a
 //! float) and `f64` rounded once on the other threads, as `00595c80` computes there. The circumcenter
-//! keeps the translation's doubles (`00697290` is translated, not typed), and the comparisons are the
+//! is `00697290`'s own (a pathing member, at the thread's precision), and the comparisons are the
 //! exe's (`FCOM`, a NaN never nearer). Integers and the order of every guest write are exact.
 
 use crate::culling::layout::NiPoint3;
@@ -43,7 +43,8 @@ use crate::dispatch;
 use crate::native::{float_precision, to_float};
 use crate::pathing::layout::{MeshEdge, NavMesh, Point2, SimpleArray};
 use crate::pathing::{
-    self, double_global, float_global, mesh_util, navmesh, navmesh_misc, point, pov, search,
+    self, double_global, float_global, navmesh, navmesh_misc, navmesh_util_doors,
+    navmesh_util_maps, navmesh_util_query, point, pov, search, vertex_map,
 };
 use crate::slot_target;
 use engine_core::ptr::Ptr;
@@ -75,10 +76,7 @@ const EDGE_PAIRS: u32 = 0x88;
 /// The mesh's array of each triangle's preferred vertex (`BSSimpleArray<unsigned short>`).
 const PREFERRED: u32 = 0x98;
 
-/// The temporary vertex map's vtable and bucket count (`0069ad40` with `0x25`), and its base's vtable
-/// (`0069b730`, the destructor's second half).
-const VERTEX_MAP_VTABLE: u32 = 0x0106_b184;
-const VERTEX_MAP_BASE_VTABLE: u32 = 0x0106_b1f4;
+/// The temporary vertex map's bucket count (`0069ad40` with `0x25`).
 const VERTEX_MAP_BUCKETS: u32 = 0x25;
 /// A vertex record (`POVVertexData`, Xbox PDB, 0x28 bytes): its ordinary edges and its portal edges,
 /// each a `BSSimpleArray` of 12-byte edge handles.
@@ -102,13 +100,8 @@ const NONE: u16 = 0xffff;
 // The translated callees, by address.
 /// `NiTMapBase::RemoveAll` (empties a map, its items freed through its vtable).
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
-/// The vertex map's base constructor (`this`, bucket count): allocates and clears the bucket table.
-const VERTEX_MAP_BASE_NEW: u32 = 0x0069_b360;
-/// Frees a map's bucket table.
-const BUCKETS_FREE: u32 = 0x00aa_10f0;
-/// `operator new` and `operator delete`.
+/// `operator new`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
-const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The next free slot of a `BSSimpleArray` (grows it), and the construction of 12-byte edge handles in
 /// place (`this`, address, count).
 const ARRAY_NEXT_SLOT: u32 = 0x0097_8bc0;
@@ -566,8 +559,8 @@ fn pair_corners(e: &mut Engine, this: Ptr<NavMesh>, map: Ptr) {
     }
 }
 
-/// Pass 2's end: every record deleted (`0069a7a0` with 1: its destructor body, then `operator
-/// delete`).
+/// Pass 2's end: every record deleted (`0069a7a0` with 1, the call at `0069a433`: its destructor
+/// body, then `operator delete`).
 fn delete_records(e: &mut Engine, map: Ptr) {
     let mut position = first_item(e, map.addr());
     while position != 0 {
@@ -580,13 +573,11 @@ fn delete_records(e: &mut Engine, map: Ptr) {
             position = word(e, position_slot.addr());
             let record = word(e, record_slot.addr());
             if record != 0 {
-                let record_ptr = Ptr::new(record);
-                typed_call!(
+                let _: Ptr = typed_call!(
                     pathing::FAMILY,
-                    0x0069_a7d0,
-                    mesh_util::drop_embedded_lists(e, record_ptr)
+                    0x0069_a7a0,
+                    navmesh_util_doors::destruct_and_delete(e, Ptr::new(record), 1)
                 );
-                e.call(OPERATOR_DELETE, &args![record]);
             }
         });
     }
@@ -595,42 +586,6 @@ fn delete_records(e: &mut Engine, map: Ptr) {
 // ---------------------------------------------------------------------------
 // Pass 3: each triangle's preferred vertex
 // ---------------------------------------------------------------------------
-
-/// The circumcenter of triangle `index` in x and y with the highest z of its corners (`00697290`, the
-/// translation's doubles): each corner through the triangle (`005582f0`) and its vertex (`005582d0`).
-fn circumcenter(e: &mut Engine, this: Ptr<NavMesh>, index: u16) -> [f32; 3] {
-    let mut corners = [[0f32; 3]; 3];
-    for (k, corner) in (0u32..).zip(corners.iter_mut()) {
-        let t = typed_call!(
-            pathing::FAMILY,
-            0x0055_82f0,
-            navmesh::triangle(e, this, index)
-        );
-        let vertex = typed_call!(pathing::FAMILY, 0x0055_82d0, navmesh::vertex(e, t, k));
-        *corner = read_point(e, vertex_point(e, this, vertex));
-    }
-    let [v0, v1, v2] = corners.map(|c| c.map(f64::from));
-    let (ax, ay) = (to_float(v1[0] - v0[0]), to_float(v1[1] - v0[1]));
-    let (bx, by) = (to_float(v2[0] - v0[0]), to_float(v2[1] - v0[1]));
-    let [ax, ay, bx, by] = [ax, ay, bx, by].map(f64::from);
-    let a_squared = f64::from(to_float(ax * ax + ay * ay));
-    let b_squared = f64::from(to_float(bx * bx + by * by));
-    let determinant = f64::from(to_float(ax * by - bx * ay));
-    let reciprocal_half = f64::from(to_float(double_global(e, DOUBLE_HALF) / determinant));
-    let z = if v1[2] <= v0[2] && v2[2] <= v0[2] {
-        v0[2]
-    } else if v2[2] <= v1[2] {
-        v1[2]
-    } else {
-        v2[2]
-    };
-    let y = to_float((ax * b_squared - bx * a_squared) * reciprocal_half + v0[1]);
-    let x = to_float(v0[0] - (ay * b_squared - by * a_squared) * reciprocal_half);
-    [x, y, to_float(z)]
-}
-
-/// The double 0.5 the circumcenter's reciprocal divides.
-const DOUBLE_HALF: u32 = 0x0101_1588;
 
 /// Pass 3: for each triangle, the pair vertex nearest its circumcenter in x and y whose height is
 /// within 180, appended to the preferred-vertex array (`0xffff` when none is).
@@ -641,12 +596,19 @@ fn choose_preferred(e: &mut Engine, this: Ptr<NavMesh>, triangles: u32) {
     for index in 0..triangles {
         let index = low_16(index);
         // The translation's 80 bytes of locals for one triangle (the exe keeps them in its one
-        // 0x1d0-byte frame): the planar difference at +24 and the chosen vertex at +52 are the two
-        // locals the calls see, placed as the translation places them.
+        // 0x1d0-byte frame): the circumcenter at +0, the planar difference at +24 and the chosen
+        // vertex at +52 are the locals the calls see, placed as the translation places them.
         e.with_stack(80, |e, scratch| {
             let local_difference = scratch.byte_add(24);
             let local_key = scratch.byte_add(52);
-            let center = circumcenter(e, this, index);
+            // `00697290` (the call at `0069a494`): the circumcenter in x and y with the highest z of
+            // the corners, at the thread's precision, into the frame's first local.
+            let _: Ptr = typed_call!(
+                pathing::FAMILY,
+                0x0069_7290,
+                navmesh_util_query::fn_00697290(e, this, scratch, index)
+            );
+            let center = read_point(e, scratch.addr());
             let t = typed_call!(
                 pathing::FAMILY,
                 0x0055_82f0,
@@ -712,9 +674,12 @@ pub fn rebuild_edge_pairs(e: &mut Engine, this: Ptr<NavMesh>) {
         dispatch::refs::array_clear(e, Ptr::new(preferred), 1)
     );
     e.with_stack(0x20, |e, map| {
-        // `0069ad40`: the base with 0x25 buckets, then the map's vtable.
-        e.call(VERTEX_MAP_BASE_NEW, &args![map, VERTEX_MAP_BUCKETS]);
-        e.mem.set_u32(map.addr(), VERTEX_MAP_VTABLE);
+        // `0069ad40` (the call at `00699bb7`): the base with 0x25 buckets, then the map's vtable.
+        let _: Ptr = typed_call!(
+            pathing::FAMILY,
+            0x0069_ad40,
+            navmesh_util_maps::vertex_map_new(e, map, VERTEX_MAP_BUCKETS)
+        );
         let triangles = typed_call!(
             pathing::FAMILY,
             0x0055_8200,
@@ -724,12 +689,12 @@ pub fn rebuild_edge_pairs(e: &mut Engine, this: Ptr<NavMesh>) {
         pair_corners(e, this, map);
         delete_records(e, map);
         choose_preferred(e, this, triangles);
-        // `0069b6d0`: the map emptied, then its base (`0069b730`) emptied and its buckets freed.
-        e.mem.set_u32(map.addr(), VERTEX_MAP_VTABLE);
-        e.call(MAP_REMOVE_ALL, &args![map]);
-        e.mem.set_u32(map.addr(), VERTEX_MAP_BASE_VTABLE);
-        e.call(MAP_REMOVE_ALL, &args![map]);
-        let buckets = word(e, map.addr() + 8);
-        e.call(BUCKETS_FREE, &args![buckets]);
+        // `0069b6d0` (the call at `0069a640`): the map emptied, then its base (`0069b730`)
+        // emptied and its buckets freed.
+        typed_call!(
+            pathing::FAMILY,
+            0x0069_b6d0,
+            vertex_map::map_destroy(e, map)
+        );
     });
 }

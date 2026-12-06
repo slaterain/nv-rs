@@ -8,7 +8,6 @@ use engine_core::{args, typed_call, Engine};
 use super::FAMILY;
 
 /// Callees.
-const QUEUE_PUSH: u32 = 0x006c_5ff0;
 const RIGID_BODY_ENTITY: u32 = 0x004a_e750;
 const ENTITY_ADD_ENTITY_LISTENER: u32 = 0x00c9_c5b0;
 const ENTITY_ADD_ACTIVATION_LISTENER: u32 = 0x00c9_c700;
@@ -24,24 +23,28 @@ const LISTENER: u32 = 0x120;
 /// The manager's `pRemoveListener` offset.
 const REMOVE_LISTENER: u32 = 0x124;
 
-/// One queue operation: the value in a stack slot, then `operation(list, slot)`.
-fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
+/// One queue push: the value in a stack slot, then `006c5ff0(list, slot)`.
+fn queue_push(e: &mut Engine, list: u32, value: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), value);
-        e.call(operation, &args![list, slot.addr()]);
+        typed_call!(
+            FAMILY,
+            0x006c_5ff0,
+            super::lock_free_queue::push(e, Ptr::new(list), slot.addr())
+        );
     })
 }
 
 // Typed from 006c1c70
 /// Pushes a rigid body on `ObstaclesToAddToUpdateList` (+0x60).
 pub fn queue_obstacle_add(e: &mut Engine, this: Ptr, rigid_body: u32) {
-    list_operation(e, QUEUE_PUSH, this.addr() + QUEUE_ADD, rigid_body);
+    queue_push(e, this.addr() + QUEUE_ADD, rigid_body);
 }
 
 // Typed from 006c1c90
 /// Pushes a rigid body on `ObstaclesToRemoveFromUpdateList` (+0xa0).
 pub fn queue_obstacle_remove(e: &mut Engine, this: Ptr, rigid_body: u32) {
-    list_operation(e, QUEUE_PUSH, this.addr() + QUEUE_REMOVE, rigid_body);
+    queue_push(e, this.addr() + QUEUE_REMOVE, rigid_body);
 }
 
 // Typed from 006c1da0

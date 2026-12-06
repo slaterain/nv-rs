@@ -579,8 +579,12 @@ impl Common for Diff {
                 0x0069_a700,
             ])
             // The pathing family's root, absolute value and edge vertices call these by address; their
-            // translations plainly.
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0])
+            // translations plainly. The vertex key hash `0069b640` too: the hash index `0069b620`
+            // (now native) `typed_call!`s it where its translation calls it plainly.
+            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0, 0x0069_b640])
+            // The vertex map base's `00403d30` memset typed_call (crt family) goes by address: this
+            // file's `stand_ins` stands the runtime's square root in, so the crt family stays off.
+            .goes_by_address(&[0x0040_3d30])
             // Pass 3's two locals: the planar difference and the chosen vertex.
             .local_at(0x0058_9850, 0, 12)
             .local_at(0x0069_1820, 1, 2)
@@ -588,6 +592,16 @@ impl Common for Diff {
             .max_calls(200_000)
     }
 }
+
+/// The words a comparison against the translated circumcenter runs under. Pass 3 calls `00697290`
+/// for each triangle (the exe's call at `0069a494`). Its translation computes in plain `f64` under
+/// the main thread's word too, where the exe's code rounds each step to a float (typed_pathing's
+/// `MAIN_WORD_DIFFERS`), so it is compared under the other threads' word only. Under the main
+/// thread's word, [`generated_meshes_both_ways`] checks this family against the translated rebuild
+/// with the circumcenter native on both sides.
+const TRANSLATED_CENTER_WORDS: [u16; 1] = [OTHER_THREADS];
+/// Both threads' control words.
+const BOTH_WORDS: [u16; 2] = [OTHER_THREADS, MAIN_THREAD];
 
 #[test]
 fn rebuild_edge_pairs() {
@@ -597,6 +611,12 @@ fn rebuild_edge_pairs() {
         navmesh_edges::rebuild_edge_pairs(Ptr<_>)
     ))
     .common()
+    // The reallocate double in `stand_ins` sits on this extra_data member: by address.
+    .goes_by_address(&[0x0042_f5d0])
+    // The temporary map's destructor (the exe's call at `0069a640`): the translation calls it
+    // plainly, the native code by `typed_call!`.
+    .translation_calls_plainly(&[0x0069_b6d0])
+    .control_words(&TRANSLATED_CENTER_WORDS)
     .inputs(&[Input::Of(&MESHES)])
     .setup(|e, case: &Case| {
         stand_ins(e);
@@ -623,16 +643,17 @@ const CALLEES: [&Family; 3] = [&PATHING, &leaf::LEAVES, &DISPATCH];
 const ALL: [&Family; 4] = [&NAVMESH_EDGES, &PATHING, &leaf::LEAVES, &DISPATCH];
 
 /// One mesh run whole on two engines from the same state, with families `a` on one and `b` on the
-/// other, under both control words: the heap and every byte beside the stack for locals must match
-/// after the call. The pairs and preferred vertices found, or what differed.
+/// other, under each control word of `words`: the heap and every byte beside the stack for locals
+/// must match after the call. The pairs and preferred vertices found, or what differed.
 fn both_ways(
     vertices: &[[f32; 3]],
     triangles: &[([u16; 3], [u16; 3], u32)],
     a: &[&Family],
     b: &[&Family],
+    words: &[u16],
 ) -> Result<(u32, u32), String> {
     let mut result = (0, 0);
-    for word in [OTHER_THREADS, MAIN_THREAD] {
+    for &word in words {
         let mut sides = Vec::new();
         let mut after = Vec::new();
         for families in [a, b] {
@@ -685,16 +706,17 @@ fn both_ways(
 }
 
 /// The translations only against every family on (play), and the other families on against every
-/// family on (this one alone differs).
+/// family on (this one alone differs). The translations only run the translated circumcenter, so
+/// that pair compares under [`TRANSLATED_CENTER_WORDS`]; the other under both words.
 #[test]
 fn generated_meshes_both_ways() {
     for k in 0..MESH_COUNT {
         let (vertices, triangles) = mesh(k);
-        for (a, what) in [
-            (&[][..], "translations only"),
-            (&CALLEES[..], "the callees typed"),
+        for (a, what, words) in [
+            (&[][..], "translations only", &TRANSLATED_CENTER_WORDS[..]),
+            (&CALLEES[..], "the callees typed", &BOTH_WORDS[..]),
         ] {
-            if let Err(why) = both_ways(&vertices, &triangles, a, &ALL) {
+            if let Err(why) = both_ways(&vertices, &triangles, a, &ALL, words) {
                 panic!("mesh {k} against {what}: {why}");
             }
         }
@@ -781,9 +803,9 @@ fn real_navmeshes() {
             // alone against the other families on: if that matches, the difference is the other
             // families' native floats (their last bits on main), which the translated rebuild also
             // meets when it calls them; if not, it is this family's.
-            let (p, c) = match both_ways(v, t, &[], &ALL) {
+            let (p, c) = match both_ways(v, t, &[], &ALL, &BOTH_WORDS) {
                 Ok(found) => found,
-                Err(why) => match both_ways(v, t, &CALLEES, &ALL) {
+                Err(why) => match both_ways(v, t, &CALLEES, &ALL, &BOTH_WORDS) {
                     Ok(found) => {
                         eprintln!(
                             "{name} {id:08x}: play differs from the translations only ({why}); \
@@ -829,6 +851,8 @@ fn real_navmeshes() {
         navmesh_edges::rebuild_edge_pairs(Ptr<_>)
     ))
     .common()
+    .translation_calls_plainly(&[0x0069_b6d0])
+    .control_words(&TRANSLATED_CENTER_WORDS)
     .inputs(&[Input::Of(indices)])
     .max_cases(count)
     .setup(move |e, case: &Case| {

@@ -1,7 +1,8 @@
 //! The path manager's linked and static message queue constructors.
 
+use super::FAMILY;
 use crate::image;
-use engine_core::{args, ptr::Ptr, Engine};
+use engine_core::{ptr::Ptr, typed_call, Engine};
 
 image! {
     pub struct LinkedQueue / LinkedQueueImage: 0x8 {
@@ -17,7 +18,11 @@ image! {
 
 // Typed from 006ecb40
 pub fn linked_queue_new(e: &mut Engine, this: Ptr<LinkedQueue>) -> Ptr<LinkedQueue> {
-    e.call(0x006e_cc00, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x006e_cc00,
+        super::manager_lists::item_base_new(e, this.cast())
+    );
     e.set(this, LinkedQueue::vtable, 0x0106_d698);
     e.set(this, LinkedQueue::head, 0);
     this
@@ -25,7 +30,11 @@ pub fn linked_queue_new(e: &mut Engine, this: Ptr<LinkedQueue>) -> Ptr<LinkedQue
 
 // Typed from 006ecb70
 pub fn static_queue_new(e: &mut Engine, this: Ptr<StaticQueue>) -> Ptr<StaticQueue> {
-    e.call(0x006e_cc20, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x006e_cc20,
+        super::manager_lists::node_base_new(e, this.cast())
+    );
     e.set(this, StaticQueue::vtable, 0x0106_d6f0);
     e.set(this, StaticQueue::count, 0);
     this

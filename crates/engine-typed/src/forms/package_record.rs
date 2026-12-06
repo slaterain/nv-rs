@@ -489,6 +489,8 @@ fn load_chunk(e: &mut Engine, this: u32, file: u32, chunk: u32) {
         CHUNK_CNAM => {
             let value = e.with_stack(4, |e, local| {
                 let local = local.addr();
+                // Zeroed first, as the executable does: a read that fails leaves it 0.
+                e.mem.set_u32(local, 0);
                 e.call(FILE_READ_WORD, &args![file, local]);
                 e.mem.u32(local)
             });

@@ -614,7 +614,7 @@ pub fn nav_mesh_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr<NavMesh> {
 /// then frees the 0x108-byte object when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn fn_0068ed30(e: &mut Engine, this: Ptr<NavMesh>, flags: u32) -> Ptr<NavMesh> {
-    fn_0068ed70(e, this);
+    e.call(0x0068_ed70, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_BLOCK, &args![this, NAV_MESH_SIZE]);
     }
@@ -813,7 +813,8 @@ pub fn fn_0068f160(
     let tri = mesh_triangle(e, this, triangle);
     for (corner, out) in [(0, first), (1, second), (2, third)] {
         let index = triangle_vertex(e, tri, corner);
-        let vertex = fn_0068f0a0(e, this, index);
+        // `0068f0a0` is native: call it by address so every caller reaches the native version.
+        let vertex = e.call(0x0068_f0a0, &args![this, index]).ptr::<()>();
         e.mem.set_u32(out.addr(), vertex.addr());
     }
 }
@@ -870,7 +871,7 @@ pub fn fn_0068f2c0(e: &mut Engine, this: Ptr<NavMeshTriangle>, edge: i32) -> u16
 /// `result`, or null when the info is flagged (`0068f320`); returns whether
 /// the stored pointer is non-null.
 pub fn fn_0068f2e0(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
-    if fn_0068f320(e, this) {
+    if e.call(0x0068_f320, &args![this]).bool() {
         e.mem.set_u32(result.addr(), 0);
         false
     } else {
@@ -1163,8 +1164,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = triangle_element(e, this, t);
         for edge in 0..3i32 {
-            if !fn_0068f1d0(e, tri, edge as u32) && fn_0068f200(e, tri, edge) {
-                let neighbour = fn_0068f2c0(e, tri, edge);
+            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() && fn_0068f200(e, tri, edge) {
+                let neighbour = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 if neighbour as u32 >= array_size(e, triangles) {
                     report(e, this, text, FORMAT_BAD_TRIANGLE_INDEX, &[t, edge as u32]);
                     e.call(0x0069_07d0, &args![tri, edge as u32, 0xffffu16]);
@@ -1193,10 +1194,10 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = mesh_triangle(e, this, t as u16);
         for edge in 0..3i32 {
-            if !fn_0068f1d0(e, tri, edge as u32) {
+            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
                 continue;
             }
-            let slot = fn_0068f2c0(e, tri, edge);
+            let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
             let infos = this.at(NavMesh::ExtraEdgeInfo);
             if slot as u32 >= array_size(e, infos) {
                 report(
@@ -1212,13 +1213,13 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
             }
             let info = nav_mesh_get_edge_extra_info(e, this, t as u16, edge);
             if e.get(info, EdgeExtraInfo::pOtherMesh).is_null() {
-                let slot = fn_0068f2c0(e, tri, edge);
+                let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 e.call(0x0069_0e90, &args![this, slot]);
                 problems = true;
                 continue;
             }
             if e.get(info, EdgeExtraInfo::sTriangle) == NO_NEIGHBOUR {
-                let slot = fn_0068f2c0(e, tri, edge);
+                let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 e.call(0x0069_0e90, &args![this, slot]);
                 problems = true;
                 continue;
@@ -1242,7 +1243,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                         FORMAT_BAD_PORTAL_TRIANGLE,
                         &[t, edge as u32, other_id, other_triangle as u32],
                     );
-                    let slot = fn_0068f2c0(e, tri, edge);
+                    let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     e.call(0x0069_0e90, &args![this, slot]);
                     problems = true;
                     cleared = true;
@@ -1262,7 +1263,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                         FORMAT_PORTAL_OTHER_WORLD_SPACE,
                         &[t, edge as u32, portal_id],
                     );
-                    let slot = fn_0068f2c0(e, tri, edge);
+                    let slot = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     e.call(0x0069_0e90, &args![this, slot]);
                     problems = true;
                 }
@@ -1300,11 +1301,13 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
             (0, 2, FORMAT_SAME_NEIGHBOUR_02),
             (1, 2, FORMAT_SAME_NEIGHBOUR_12),
         ] {
-            if fn_0068f2c0(e, tri, a) == fn_0068f2c0(e, tri, b)
-                && fn_0068f2c0(e, tri, a) != NO_NEIGHBOUR
-                && fn_0068f1d0(e, tri, a as u32) == fn_0068f1d0(e, tri, b as u32)
+            if e.call(0x0068_f2c0, &args![tri, a]).u16()
+                == e.call(0x0068_f2c0, &args![tri, b]).u16()
+                && e.call(0x0068_f2c0, &args![tri, a]).u16() != NO_NEIGHBOUR
+                && e.call(0x0068_f1d0, &args![tri, a as u32]).bool()
+                    == e.call(0x0068_f1d0, &args![tri, b as u32]).bool()
             {
-                let shared = fn_0068f2c0(e, tri, a);
+                let shared = e.call(0x0068_f2c0, &args![tri, a]).u16();
                 report(e, this, text, format, &[t, shared as u32]);
                 problems = true;
             }
@@ -1338,9 +1341,10 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                 report(e, this, text, FORMAT_OPPOSITE_NORMALS, &[t, other]);
                                 problems = true;
                             }
-                            if !fn_0068f1d0(e, tri, edge as u32) {
-                                if fn_0068f2c0(e, tri, edge) != NO_NEIGHBOUR {
-                                    if fn_0068f1d0(e, other_tri, corner as u32) {
+                            if !e.call(0x0068_f1d0, &args![tri, edge as u32]).bool() {
+                                if e.call(0x0068_f2c0, &args![tri, edge]).u16() != NO_NEIGHBOUR {
+                                    if e.call(0x0068_f1d0, &args![other_tri, corner as u32]).bool()
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1350,7 +1354,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         );
                                         problems = true;
                                     }
-                                    if fn_0068f2c0(e, tri, edge) as u32 != other {
+                                    if e.call(0x0068_f2c0, &args![tri, edge]).u16() as u32 != other
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1360,7 +1365,9 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         );
                                         problems = true;
                                     }
-                                    if fn_0068f2c0(e, other_tri, corner) as u32 != t {
+                                    if e.call(0x0068_f2c0, &args![other_tri, corner]).u16() as u32
+                                        != t
+                                    {
                                         report(
                                             e,
                                             this,
@@ -1371,7 +1378,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                                         problems = true;
                                     }
                                 }
-                            } else if !fn_0068f1d0(e, other_tri, corner as u32) {
+                            } else if !e.call(0x0068_f1d0, &args![other_tri, corner as u32]).bool()
+                            {
                                 report(
                                     e,
                                     this,
@@ -1395,17 +1403,21 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
     while t < array_size(e, triangles) {
         let tri = mesh_triangle(e, this, t as u16);
         for edge in 0..3i32 {
-            if fn_0068f1d0(e, tri, edge as u32) || fn_0068f2c0(e, tri, edge) == NO_NEIGHBOUR {
+            if e.call(0x0068_f1d0, &args![tri, edge as u32]).bool()
+                || e.call(0x0068_f2c0, &args![tri, edge]).u16() == NO_NEIGHBOUR
+            {
                 continue;
             }
-            let neighbour = fn_0068f2c0(e, tri, edge);
+            let neighbour = e.call(0x0068_f2c0, &args![tri, edge]).u16();
             let neighbour_tri = mesh_triangle(e, this, neighbour);
             let mut found = false;
             let mut back = 0i32;
             while back < 3 {
-                if !fn_0068f1d0(e, neighbour_tri, back as u32)
-                    && fn_0068f2c0(e, neighbour_tri, back) != NO_NEIGHBOUR
-                    && fn_0068f2c0(e, neighbour_tri, back) as u32 == t
+                if !e
+                    .call(0x0068_f1d0, &args![neighbour_tri, back as u32])
+                    .bool()
+                    && e.call(0x0068_f2c0, &args![neighbour_tri, back]).u16() != NO_NEIGHBOUR
+                    && e.call(0x0068_f2c0, &args![neighbour_tri, back]).u16() as u32 == t
                 {
                     found = true;
                     break;
@@ -1413,8 +1425,8 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                 back += 1;
             }
             if !found {
-                let first = fn_0068f2c0(e, tri, edge);
-                let second = fn_0068f2c0(e, tri, edge);
+                let first = e.call(0x0068_f2c0, &args![tri, edge]).u16();
+                let second = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                 report(
                     e,
                     this,
@@ -1432,7 +1444,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
                     && triangle_vertex(e, tri, next_edge)
                         == triangle_vertex(e, neighbour_tri, back);
                 if !matching {
-                    let linked = fn_0068f2c0(e, tri, edge);
+                    let linked = e.call(0x0068_f2c0, &args![tri, edge]).u16();
                     report(e, this, text, FORMAT_VERTICES_MISMATCH, &[t, linked as u32]);
                     problems = true;
                 }
@@ -1470,7 +1482,7 @@ pub fn nav_mesh_check_nav_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u3
         cover_index += 1;
     }
 
-    fn_006908f0(e, this);
+    e.call(0x0069_08f0, &args![this]);
     let ok = !problems;
     e.call(STRING_DESTRUCT, &args![text]);
     e.mem.free(text.addr());
@@ -1511,7 +1523,7 @@ pub fn fn_006907d0(e: &mut Engine, this: Ptr<NavMeshTriangle>, edge: u32, value:
 /// `__RTDynamicCast` from `TESForm` to `TESWorldSpace`; null if it is not a
 /// worldspace.
 pub fn fn_00690800(e: &mut Engine, this: Ptr) -> Ptr {
-    let space = fn_00690830(e, this);
+    let space = e.call(0x0069_0830, &args![this]).u32();
     e.call(
         RT_DYNAMIC_CAST,
         &args![space, 0i32, TYPE_TES_FORM, TYPE_TES_WORLD_SPACE, 0i32],
@@ -1538,7 +1550,7 @@ pub fn fn_00690830(e: &mut Engine, this: Ptr) -> u32 {
 /// is non-null.
 pub fn fn_00690860(e: &mut Engine, this: Ptr, result: Ptr) -> bool {
     let mesh = e.mem.u32(this.addr() + INFO_NAV_MESH);
-    fn_00690890(e, result, Ptr::new(mesh));
+    e.call(0x0069_0890, &args![result, mesh]);
     e.mem.u32(this.addr() + INFO_NAV_MESH) != 0
 }
 
@@ -1707,14 +1719,14 @@ pub fn nav_mesh_delete_extra_edge_info(e: &mut Engine, this: Ptr<NavMesh>, index
             let mut edge = 0u32;
             while edge < 3 {
                 let tri = triangle_element(e, this, t);
-                if fn_0068f1d0(e, tri, edge) {
+                if e.call(0x0068_f1d0, &args![tri, edge]).bool() {
                     let tri = triangle_element(e, this, t);
-                    if fn_0068f2c0(e, tri, edge as i32) == index {
+                    if e.call(0x0068_f2c0, &args![tri, edge as i32]).u16() == index {
                         let tri = triangle_element(e, this, t);
                         e.call(0x0069_0790, &args![tri, edge]);
                     } else {
                         let tri = triangle_element(e, this, t);
-                        let slot = fn_0068f2c0(e, tri, edge as i32);
+                        let slot = e.call(0x0068_f2c0, &args![tri, edge as i32]).u16();
                         let size = array_size(e, infos);
                         if slot as u32 == size {
                             let tri = triangle_element(e, this, t);
@@ -1828,7 +1840,8 @@ pub fn fn_006911c0(e: &mut Engine, this: Ptr<NavMesh>) -> u32 {
 /// Forwards `index` to `00691210` on the mesh's search grid; returns its
 /// result, the address of the cell.
 pub fn fn_006911f0(e: &mut Engine, this: Ptr<NavMesh>, index: u32) -> Ptr {
-    fn_00691210(e, this.byte_add(MESH_GRID_OFFSET).cast(), index)
+    e.call(0x0069_1210, &args![this.byte_add(MESH_GRID_OFFSET), index])
+        .ptr::<()>()
 }
 
 // Translated from 00691210 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1847,7 +1860,8 @@ pub fn fn_00691210(e: &mut Engine, this: Ptr<NavMeshGrid>, index: u32) -> Ptr {
 /// Forwards `point` to `00691260` on the mesh's search grid; returns its
 /// result, the cell number.
 pub fn fn_00691240(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr) -> u32 {
-    fn_00691260(e, this.byte_add(MESH_GRID_OFFSET).cast(), point)
+    e.call(0x0069_1260, &args![this.byte_add(MESH_GRID_OFFSET), point])
+        .u32()
 }
 
 // Translated from 00691260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1856,7 +1870,7 @@ pub fn fn_00691240(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr) -> u32 {
 pub fn fn_00691260(e: &mut Engine, this: Ptr<NavMeshGrid>, point: Ptr) -> u32 {
     let size = e.get(this, NavMeshGrid::iGridSize);
     e.with_stack(8, |e, cell| {
-        fn_006912a0(e, this, point, cell, cell.byte_add(4));
+        e.call(0x0069_12a0, &args![this, point, cell, cell.byte_add(4)]);
         let row = e.mem.u32(cell.addr());
         let column = e.mem.u32(cell.addr() + 4);
         row.wrapping_mul(size).wrapping_add(column)
@@ -1925,7 +1939,7 @@ pub fn fn_00691350(
         let vertex_index = triangle_vertex(e, tri, corner);
         let vertex = fn_0068f0a0(e, this, vertex_index);
         let (row, column) = e.with_stack(8, |e, cell| {
-            fn_006912a0(e, grid, vertex, cell, cell.byte_add(4));
+            e.call(0x0069_12a0, &args![grid, vertex, cell, cell.byte_add(4)]);
             (e.mem.u32(cell.addr()), e.mem.u32(cell.addr() + 4))
         });
         max_row = e.call(UNSIGNED_MAX, &args![max_row, row]).u32();
@@ -1937,7 +1951,9 @@ pub fn fn_00691350(
     while row < max_row.wrapping_add(1) {
         let mut column = min_column;
         while column < max_column.wrapping_add(1) {
-            if fn_006914e0(e, grid, triangle, column, row) {
+            if e.call(0x0069_14e0, &args![grid, triangle, column, row])
+                .bool()
+            {
                 let size = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, grid));
                 let cell_number = size.wrapping_mul(row).wrapping_add(column);
                 e.with_stack(4, |e, slot| {
@@ -1983,9 +1999,9 @@ pub fn fn_00691510(
     cost: f32,
 ) -> u32 {
     e.with_stack(0x28, |e, node| {
-        fn_00691590(e, node.cast(), point, triangle, radius, cost);
+        e.call(0x0069_1590, &args![node, point, triangle, radius, cost]);
         let tri = triangle_element(e, this, triangle as u32);
-        fn_00691570(e, tri, TRIANGLE_FLAG_HAS_AVOID_NODE);
+        e.call(0x0069_1570, &args![tri, TRIANGLE_FLAG_HAS_AVOID_NODE]);
         let nodes = this.at(NavMesh::StaticAvoidNodes);
         e.call(AVOID_NODE_ADD, &args![nodes, node]).u32()
     })
@@ -2010,7 +2026,7 @@ pub fn fn_00691590(
     radius: f32,
     cost: f32,
 ) -> Ptr<NavMeshStaticAvoidNode> {
-    fn_006915d0(e, this, point, radius, cost);
+    e.call(0x0069_15d0, &args![this, point, radius, cost]);
     e.set(this, NavMeshStaticAvoidNode::usTriangle, triangle);
     this
 }
@@ -2051,7 +2067,11 @@ pub fn fn_00691620(e: &mut Engine, this: Ptr<NavMesh>) -> u32 {
 /// Forwards `index` to `00691750` on the mesh's static avoid nodes; returns
 /// the address of that node.
 pub fn fn_00691640(e: &mut Engine, this: Ptr<NavMesh>, index: u32) -> Ptr {
-    fn_00691750(e, this.at(NavMesh::StaticAvoidNodes), index)
+    e.call(
+        0x0069_1750,
+        &args![this.at(NavMesh::StaticAvoidNodes), index],
+    )
+    .ptr::<()>()
 }
 
 // Translated from 00691660 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2067,9 +2087,9 @@ pub fn nav_mesh_get_static_avoid_nodes_for_tri(
     let nodes = this.at(NavMesh::StaticAvoidNodes);
     let count = array_size(e, nodes);
     for index in 0..count {
-        let node = fn_00691750(e, nodes, index);
+        let node = e.call(0x0069_1750, &args![nodes, index]).ptr::<()>();
         if e.call(AVOID_NODE_TRIANGLE, &args![node]).u16() == triangle {
-            let node = fn_00691750(e, nodes, index);
+            let node = e.call(0x0069_1750, &args![nodes, index]).ptr::<()>();
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), node.addr());
                 e.call(ARRAY_PUSH_WORD, &args![out, slot]);
@@ -2084,7 +2104,7 @@ pub fn nav_mesh_get_static_avoid_nodes_for_tri(
 /// (its scalar deleting destructor is `00691770`): the base constructor
 /// `006918c0` with `buckets`, then the map's vtable. Returns `this`.
 pub fn fn_006916f0(e: &mut Engine, this: Ptr<NiTPointerMap>, buckets: u32) -> Ptr<NiTPointerMap> {
-    fn_006918c0(e, this, buckets);
+    e.call(0x006918c0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), OBSTACLE_MAP_VTABLE);
     this
 }
@@ -2426,7 +2446,7 @@ pub fn ni_t_map_base_pov_data_set_value(
 pub fn fn_00691ea0(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), POV_MAP_VTABLE);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00691f00(e, this);
+    e.call(0x00691f00, &args![this]);
 }
 
 // Translated from 00691f00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2472,7 +2492,7 @@ pub fn fn_00691f90(e: &mut Engine, this: Ptr<BSSimpleArray>) {
 /// initialises the array with `(0, 0)` (`00692740`). Returns `this`.
 pub fn fn_00691fb0(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArray> {
     e.mem.set_u32(this.addr(), AVOID_NODE_ARRAY_VTABLE);
-    fn_00692740(e, this, 0, 0);
+    e.call(0x00692740, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -2537,7 +2557,7 @@ pub fn bs_simple_array_vertex_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691a90(e, this);
+    e.call(0x00691a90, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2550,7 +2570,7 @@ pub fn bs_simple_array_triangle_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691b40(e, this);
+    e.call(0x00691b40, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2563,7 +2583,7 @@ pub fn bs_simple_array_edge_extra_info_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691bf0(e, this);
+    e.call(0x00691bf0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2576,7 +2596,7 @@ pub fn bs_simple_array_door_portal_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691d70(e, this);
+    e.call(0x00691d70, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2589,7 +2609,7 @@ pub fn bs_simple_array_closed_door_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691dc0(e, this);
+    e.call(0x00691dc0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2603,7 +2623,7 @@ pub fn ni_t_map_base_pov_data_scalar_deleting_destructor(
     this: Ptr<NiTPointerMap>,
     flags: u32,
 ) -> Ptr<NiTPointerMap> {
-    fn_00691f00(e, this);
+    e.call(0x00691f00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -2619,7 +2639,7 @@ pub fn bs_simple_array_obstacle_undo_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691f90(e, this);
+    e.call(0x00691f90, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 
@@ -2632,7 +2652,7 @@ pub fn bs_simple_array_static_avoid_node_scalar_deleting_destructor(
     this: Ptr<BSSimpleArray>,
     flags: u32,
 ) -> Ptr<BSSimpleArray> {
-    fn_00691fe0(e, this);
+    e.call(0x00691fe0, &args![this]);
     delete_if_flagged(e, this, flags)
 }
 

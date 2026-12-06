@@ -141,7 +141,7 @@ pub fn pathing_request_optimal_location_copy_to(
     let value = x87_quiet_bits(e.mem.u32(this.addr() + 0xb0));
     e.call(SET_B0, &args![other, value]);
     let value = f32::from_bits(x87_quiet_bits(e.mem.u32(this.addr() + 0xb4)));
-    fn_006e5ee0(e, other, value);
+    e.call(0x006e_5ee0, &args![other, value]);
     let value = x87_quiet_bits(e.mem.u32(this.addr() + 0xb8));
     e.call(SET_B8, &args![other, value]);
     let value = x87_quiet_bits(e.mem.u32(this.addr() + 0xbc));
@@ -331,6 +331,7 @@ mod n032_tests {
             vec![
                 (REQUEST_COPY_TO, vec![this, other]),
                 (SET_B0, vec![other, 1.0f32.to_bits()]),
+                (0x006e_5ee0, vec![other, 0x7fc0_0001]),
                 (SET_B8, vec![other, 3.0f32.to_bits()]),
                 (SET_BC, vec![other, 4.0f32.to_bits()]),
             ]

@@ -43,7 +43,7 @@ pub fn fn_006c0150(e: &mut Engine, this: Ptr) {
 /// destructor (`006c0170`), frees the object when bit 0 of `flags` is set,
 /// and returns `this`.
 pub fn fn_006c00d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c0170(e, this);
+    e.call(0x006c_0170, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -56,7 +56,7 @@ pub fn fn_006c00d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// object is freed (`00401030`) when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn fn_006c0120(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006c0150(e, this);
+    e.call(0x006c_0150, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

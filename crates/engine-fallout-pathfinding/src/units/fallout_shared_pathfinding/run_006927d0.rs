@@ -34,6 +34,7 @@ pub fn fn_006927d0(e: &mut Engine, _this: Ptr<BSSimpleArray>, elements: u32, cou
             .call(PLACEMENT_NEW, &args![SMALL_ELEMENT_SIZE, slot])
             .u32();
         if placed != 0 {
+            // Called by address so a native version registered at `00692870` runs.
             e.call(0x0069_2870, &args![placed]);
         }
     }

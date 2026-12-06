@@ -158,7 +158,7 @@ pub fn fn_006f4790(e: &mut Engine, this: Ptr, node: u32) -> u32 {
 /// after every node whose estimate (`006b9710`, kept as a `double`) is
 /// below the new node's.
 pub fn fn_006f4390(e: &mut Engine, this: Ptr, node: u32) {
-    let bucket = fn_006f4790(e, this, node);
+    let bucket = e.call(0x006f_4790, &args![this, node]).u32();
     let mut slot = this
         .addr()
         .wrapping_add(bucket.wrapping_mul(4))

@@ -1523,13 +1523,13 @@ pub fn fn_006d0900(
         scope_enter(e, timer, 0x6a);
         let kind = e.vcall(request.addr(), 0x10, &args![]).u32();
         let found = match kind {
-            0 => fn_006d0b10(e, request, solution),
-            3 => fn_006d0be0(e, request, solution),
-            4 => fn_006d1c60(e, request, solution),
-            5 => fn_006d1660(e, request, solution),
-            6 => fn_006d1f80(e, request, solution),
-            7 => fn_006d23d0(e, request, solution),
-            8 => fn_006d2c80(e, request, solution),
+            0 => e.call(0x006d0b10, &args![request, solution]).bool(),
+            3 => e.call(0x006d0be0, &args![request, solution]).bool(),
+            4 => e.call(0x006d1c60, &args![request, solution]).bool(),
+            5 => e.call(0x006d1660, &args![request, solution]).bool(),
+            6 => e.call(0x006d1f80, &args![request, solution]).bool(),
+            7 => e.call(0x006d23d0, &args![request, solution]).bool(),
+            8 => e.call(0x006d2c80, &args![request, solution]).bool(),
             _ => false,
         };
         scope_leave(e, timer);
@@ -1550,7 +1550,7 @@ pub fn fn_006d0b10(
         let solver = f.at(-0x40);
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
         let found = e.call(BASE_SOLVER_RUN, &args![solver]).bool();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d0b80, &args![Ptr::<()>::new(solver)]);
         found
     })
 }
@@ -1589,7 +1589,7 @@ pub fn fn_006d0be0(
         scope_enter(e, timer, 0xb3);
         let origin = e.call(REQUEST_ORIGIN, &args![request]).u32();
         if !e.call(LOCATION_RESOLVE_CLOSEST, &args![origin]).bool() {
-            let found = fn_006d12a0(e, request, solution);
+            let found = e.call(0x006d12a0, &args![request, solution]).bool();
             scope_leave(e, timer);
             return found;
         }
@@ -1603,7 +1603,7 @@ pub fn fn_006d0be0(
             )
             .bool()
         {
-            let found = fn_006d12a0(e, request, solution);
+            let found = e.call(0x006d12a0, &args![request, solution]).bool();
             e.call(NAV_HOLDER_RELEASE, &args![origin_holder]);
             scope_leave(e, timer);
             return found;
@@ -1617,7 +1617,7 @@ pub fn fn_006d0be0(
                 .call(LOCATION_RESOLVE_NAVMESH_INFO, &args![destination, 0u32])
                 .bool()
             {
-                let found = fn_006d12a0(e, request, solution);
+                let found = e.call(0x006d12a0, &args![request, solution]).bool();
                 e.call(NAV_HOLDER_RELEASE, &args![origin_holder]);
                 scope_leave(e, timer);
                 return found;
@@ -1634,7 +1634,7 @@ pub fn fn_006d0be0(
                 )
                 .bool()
             {
-                let found = fn_006d12a0(e, request, solution);
+                let found = e.call(0x006d12a0, &args![request, solution]).bool();
                 e.call(NAV_HOLDER_RELEASE, &args![destination_holder]);
                 e.call(NAV_HOLDER_RELEASE, &args![origin_holder]);
                 scope_leave(e, timer);
@@ -1891,8 +1891,14 @@ pub fn fn_006d12a0(
                 e.mem.set_f32(target + 8, height);
             }
         }
-        fn_006d1520(e, solution, Ptr::new(position), cell, worldspace);
-        fn_006d1520(e, solution, Ptr::new(target), cell, worldspace);
+        e.call(
+            0x006d1520,
+            &args![solution, Ptr::<()>::new(position), cell, worldspace],
+        );
+        e.call(
+            0x006d1520,
+            &args![solution, Ptr::<()>::new(target), cell, worldspace],
+        );
         e.set(solution, PathingSolution::iFirstLoadedVirtualNodeIndex, 0);
         e.set(solution, PathingSolution::iLastLoadedVirtualNodeIndex, 1);
         scope_leave(e, timer);
@@ -2093,7 +2099,9 @@ pub fn fn_006d1660(
                 &args![location, center, info, last_triangle],
             );
             e.call(0x006d_1bc0, &args![copy, location]);
-            let solved = fn_006d0900(e, Ptr::new(copy), solution);
+            let solved = e
+                .call(0x006d0900, &args![Ptr::<()>::new(copy), solution])
+                .bool();
             e.mem.set_u8(succeeded, solved as u8);
             e.call(LOCATION_DESTRUCT, &args![location]);
             e.call(REQUEST_COPY_DESTRUCT, &args![copy]);
@@ -2668,7 +2676,7 @@ pub fn fn_006d23d0(
                 .call(REQUEST_ABSOLUTE_MAXIMUM_DISTANCE, &args![request])
                 .f64();
             fallback_result = Some(if (length as f64) > bound {
-                fn_006d0b10(e, request, solution)
+                e.call(0x006d0b10, &args![request, solution]).bool()
             } else {
                 false
             });
@@ -2842,7 +2850,7 @@ pub fn fn_006d2c80(
     with_frame(e, 0x240, |e, f| {
         let timer = f.at(-0x1c);
         scope_enter(e, timer, 0x322);
-        if !fn_006d0b10(e, request, solution) {
+        if !e.call(0x006d0b10, &args![request, solution]).bool() {
             scope_leave(e, timer);
             return false;
         }
@@ -2853,22 +2861,30 @@ pub fn fn_006d2c80(
 
         let cover_block = e.call(MEMORY_ALLOCATE, &args![0x78u32]).u32();
         let cover_location = if cover_block != 0 {
-            fn_006d3150(e, Ptr::new(cover_block)).addr()
+            e.call(0x006d3150, &args![Ptr::<()>::new(cover_block)])
+                .u32()
         } else {
             0
         };
         let search_block = e.call(MEMORY_ALLOCATE, &args![0x3cu32]).u32();
         let search_info = if search_block != 0 {
-            fn_006d32e0(e, Ptr::new(search_block)).addr()
+            e.call(0x006d32e0, &args![Ptr::<()>::new(search_block)])
+                .u32()
         } else {
             0
         };
         let copy = f.at(-0x134);
         e.call(COVERED_MOVE_CONSTRUCT_COPY, &args![copy, request]);
-        fn_006d3100(e, Ptr::new(copy), cover_location);
-        fn_006d30e0(e, Ptr::new(copy), search_info);
-        fn_006d3100(e, request.cast(), cover_location);
-        fn_006d30e0(e, request.cast(), search_info);
+        e.call(0x006d3100, &args![Ptr::<()>::new(copy), cover_location]);
+        e.call(0x006d30e0, &args![Ptr::<()>::new(copy), search_info]);
+        e.call(
+            0x006d3100,
+            &args![request.cast::<PathingRequestCoveredMove>(), cover_location],
+        );
+        e.call(
+            0x006d30e0,
+            &args![request.cast::<PathingRequestCoveredMove>(), search_info],
+        );
 
         let mut index = 1u32;
         while e.call(SOLUTION_NODE_COUNT, &args![solution]).u32() > index {
@@ -2889,12 +2905,23 @@ pub fn fn_006d2c80(
                 e.call(0x006d_1bc0, &args![copy, cover_target]);
                 let result = f.at(-0x1d4);
                 e.call(SOLUTION_CONSTRUCT, &args![result]);
-                let solved = fn_006d0b10(e, Ptr::new(copy), Ptr::new(result));
+                let solved = e
+                    .call(
+                        0x006d0b10,
+                        &args![Ptr::<()>::new(copy), Ptr::<()>::new(result)],
+                    )
+                    .bool();
                 if solved {
                     let cover_point = e.call(COVERED_MOVE_COVER_POINT, &args![copy]).u32();
-                    fn_006d30b0(e, request.cast(), Ptr::new(cover_point));
+                    e.call(
+                        0x006d30b0,
+                        &args![
+                            request.cast::<PathingRequestCoveredMove>(),
+                            Ptr::<()>::new(cover_point)
+                        ],
+                    );
                     e.call(0x006d_1bc0, &args![request, cover_target]);
-                    fn_006d3120(e, Ptr::new(copy));
+                    e.call(0x006d3120, &args![Ptr::<()>::new(copy)]);
                     e.call(SOLUTION_COPY_TO, &args![result, solution]);
                     e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
                     e.call(SOLUTION_DESTRUCT, &args![result]);
@@ -2913,11 +2940,14 @@ pub fn fn_006d2c80(
             e.call(LOCATION_DESTRUCT, &args![next]);
         }
 
-        fn_006d3120(e, Ptr::new(copy));
+        e.call(0x006d3120, &args![Ptr::<()>::new(copy)]);
         if cover_location != 0 {
-            fn_006d3370(e, Ptr::new(cover_location), 1);
+            e.call(0x006d3370, &args![Ptr::<()>::new(cover_location), 1u32]);
         }
-        fn_006d3100(e, request.cast(), 0);
+        e.call(
+            0x006d3100,
+            &args![request.cast::<PathingRequestCoveredMove>(), 0u32],
+        );
         e.call(REQUEST_SET_FINISHED, &args![request, 1u32]);
         e.call(COVERED_MOVE_DESTRUCT, &args![copy]);
         e.call(LOCATION_DESTRUCT, &args![previous]);
@@ -2982,14 +3012,14 @@ pub fn fn_006d3150(e: &mut Engine, this: Ptr<CombatCoverLocation>) -> Ptr<Combat
     e.set(this, CombatCoverLocation::cCoverHeight, 0);
     e.set(this, CombatCoverLocation::iLocation, 0);
     copy_words(e, this.addr() + 8, ZERO_VECTOR, 3);
-    fn_006d3200(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x006d3200, &args![Ptr::<()>::new(this.addr() + 0x14u32)]);
     e.set(this, CombatCoverLocation::iCoverLocationKey, 0);
     e.set(
         this,
         CombatCoverLocation::iCoverLocationLastMovedTimeStamp,
         -1,
     );
-    fn_006d3280(e, Ptr::new(this.addr() + 0x70));
+    e.call(0x006d3280, &args![Ptr::<()>::new(this.addr() + 0x70u32)]);
     this
 }
 
@@ -3055,7 +3085,7 @@ pub fn fn_006d3370(
     this: Ptr<CombatCoverLocation>,
     flags: u32,
 ) -> Ptr<CombatCoverLocation> {
-    fn_006d33a0(e, this);
+    e.call(0x006d33a0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -3066,7 +3096,7 @@ pub fn fn_006d3370(
 /// Destructor of `CombatCoverLocation`: destroys the embedded
 /// `PathingCoverLocation` (+0x14).
 pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
-    fn_006d32c0(e, Ptr::new(this.addr() + 0x14));
+    e.call(0x006d32c0, &args![Ptr::<()>::new(this.addr() + 0x14u32)]);
 }
 
 // Translated from 006d33c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3078,7 +3108,7 @@ pub fn fn_006d33a0(e: &mut Engine, this: Ptr<CombatCoverLocation>) {
 /// random angle, and `out.z` replaced by the origin cell's land height when
 /// the cell has one.
 pub fn fn_006d33c0(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) {
-    if fn_006d34d0(e, request, out) {
+    if e.call(0x006d34d0, &args![request, out]).bool() {
         return;
     }
     let angle = e.call(RANDOM_ANGLE, &args![]).f32();
@@ -3244,7 +3274,10 @@ pub fn pathing_find_safe_straight_line_path_point(
                 &args![origin_location, from],
             )
             .u32();
-        fn_006d3ac0(e, Ptr::new(request), Ptr::new(result));
+        e.call(
+            0x006d3ac0,
+            &args![Ptr::<()>::new(request), Ptr::<()>::new(result)],
+        );
         e.call(LOCATION_DESTRUCT, &args![origin_location]);
         let destination_location = f.at(-0x148);
         let result = e
@@ -3262,7 +3295,7 @@ pub fn pathing_find_safe_straight_line_path_point(
         e.vcall(from.addr(), 0x1dc, &args![maximum_corner]);
         e.vcall(from.addr(), 0x1d8, &args![minimum_corner]);
         let origin_radius = reference_radius(e, from.addr(), f);
-        fn_006d3ae0(e, Ptr::new(request), origin_radius);
+        e.call(0x006d3ae0, &args![Ptr::<()>::new(request), origin_radius]);
 
         // The destination's extent.
         let bounds_a = f.at(-0x154);
@@ -3406,7 +3439,7 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
             .call(POINT_SEARCH_RUN, &args![search, request, start, goal])
             .bool();
         if found {
-            fn_006d3ff0(e, Ptr::new(search), out);
+            e.call(0x006d3ff0, &args![Ptr::<()>::new(search), out]);
             safe_line_release(e, list, search, goal_holder, start_holder);
             return true;
         }
@@ -3417,7 +3450,12 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
         let solution = f.at(-0x21ac);
         e.call(SOLUTION_CONSTRUCT, &args![solution]);
         let mut result = false;
-        if fn_006d0b10(e, Ptr::new(copy), Ptr::new(solution)) {
+        if e.call(
+            0x006d0b10,
+            &args![Ptr::<()>::new(copy), Ptr::<()>::new(solution)],
+        )
+        .bool()
+        {
             let minimum = e.call(0x006d_2c20, &args![request]).f32();
             let node_count = e.call(SOLUTION_NODE_COUNT, &args![solution]).u32();
             let last_index = node_count.wrapping_sub(1) as f32;
@@ -3437,12 +3475,17 @@ pub fn fn_006d3b40(e: &mut Engine, request: Ptr<PathingRequest>, out: Ptr) -> bo
             e.call(CLOSE_POINT_REQUEST_CONSTRUCT, &args![close]);
             e.call(REQUEST_COPY_TO, &args![request, close]);
             let destination = e.call(REQUEST_DESTINATION, &args![request]).u32();
-            fn_006d3ac0(e, Ptr::new(close), Ptr::new(destination));
+            e.call(
+                0x006d3ac0,
+                &args![Ptr::<()>::new(close), Ptr::<()>::new(destination)],
+            );
             let minimum = e.call(0x006d_2c20, &args![request]).f32();
             e.call(REQUEST_SET_MINIMUM_DISTANCE, &args![close, minimum]);
             let maximum = e.call(0x006d_2c40, &args![request]).f32();
             e.call(REQUEST_SET_MAXIMUM_DISTANCE, &args![close, maximum]);
-            result = fn_006d34d0(e, Ptr::new(close), out);
+            result = e
+                .call(0x006d34d0, &args![Ptr::<()>::new(close), out])
+                .bool();
             e.call(REQUEST_BASE_DESTRUCT, &args![close]);
         }
         e.call(SOLUTION_DESTRUCT, &args![solution]);
@@ -3586,7 +3629,7 @@ pub fn fn_006d4120(e: &mut Engine, location: Ptr, limit: u32, out: Ptr) -> u32 {
                         continue;
                     }
                     let candidate = f.at(-0x94);
-                    fn_006d4550(e, Ptr::new(candidate));
+                    e.call(0x006d4550, &args![Ptr::<()>::new(candidate)]);
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     e.mem.set_u32(candidate, navmesh);
@@ -3680,7 +3723,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
         if !e.call(LOCATION_HAS_NAVMESH_INFO, &args![location]).bool() {
             let found = f.at(-0x1c);
             e.call(PATH_POINT_ARRAY_CONSTRUCT, &args![found]);
-            fn_006d4120(e, location, 1, Ptr::new(found));
+            e.call(0x006d4120, &args![location, 1u32, Ptr::<()>::new(found)]);
             let result = if e.call(ARRAY_IS_EMPTY, &args![found]).bool() {
                 false
             } else {
@@ -3749,7 +3792,10 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
             }
             let current = f.at(-0x84);
             let element = e.call(ARRAY_ELEMENT_006A1440, &args![visited, index]).u32();
-            fn_006d4ce0(e, Ptr::new(current), Ptr::new(element));
+            e.call(
+                0x006d4ce0,
+                &args![Ptr::<()>::new(current), Ptr::<()>::new(element)],
+            );
             for edge in 0..3u32 {
                 if e.mem.u8(current + 8 + edge) == 0 {
                     continue;
@@ -3792,7 +3838,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                         break;
                     }
                     let element = e.call(ARRAY_ELEMENT_006A1440, &args![visited, probe]).u32();
-                    if fn_006d4ca0(e, Ptr::new(element), Ptr::new(other)) {
+                    if e.call(0x006d_4ca0, &args![element, other]).bool() {
                         seen = true;
                         break;
                     }
@@ -4049,16 +4095,21 @@ pub fn pathing_compute_teleport_door_path_length(
     with_frame(e, 0x50, |e, f| {
         let path = f.at(-0x44);
         e.call(TELEPORT_PATH_CONSTRUCT, &args![path]);
-        let result = if pathing_build_teleport_door_path(
-            e,
-            from,
-            to,
-            Ptr::new(path),
-            0,
-            distance,
-            argument_a,
-            argument_b,
-        ) {
+        let result = if e
+            .call(
+                0x006d4d20,
+                &args![
+                    from,
+                    to,
+                    Ptr::<()>::new(path),
+                    0u32,
+                    distance,
+                    argument_a,
+                    argument_b
+                ],
+            )
+            .bool()
+        {
             e.call(TELEPORT_PATH_COMPUTE_LENGTH, &args![path]).f32()
         } else {
             e.global::<f32>(FLOAT_LARGEST)
@@ -4259,7 +4310,7 @@ pub fn fn_006d5340(
                 &args![solver, argument_3, argument_4],
             )
             .u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -4277,7 +4328,7 @@ pub fn fn_006d53b0(
         let solver = f.at(-0x40);
         e.call(BASE_SOLVER_CONSTRUCT, &args![solver, request, solution]);
         let result = e.call(BASE_SOLVER_METHOD_006C93D0, &args![solver]).u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -4298,7 +4349,7 @@ pub fn fn_006d5420(
         let result = e
             .call(BASE_SOLVER_METHOD_006C93F0, &args![solver, argument_3])
             .u32();
-        fn_006d0b80(e, Ptr::new(solver));
+        e.call(0x006d0b80, &args![Ptr::<()>::new(solver)]);
         result
     })
 }
@@ -4472,7 +4523,10 @@ pub fn fn_006d5490(
         e.call(NODE_ARRAY_B_CONSTRUCT, &args![nodes, 0x20u32, 0u32, 0u32]);
         let request_copy = f.at(-0xd4);
         e.call(REQUEST_CONSTRUCT, &args![request_copy]);
-        fn_006d61e0(e, Ptr::new(request_copy), request.addr());
+        e.call(
+            0x006d61e0,
+            &args![Ptr::<()>::new(request_copy), request.addr()],
+        );
         let release_all = |e: &mut Engine| {
             e.call(REQUEST_COPY_DESTRUCT, &args![request_copy]);
             e.call(NODE_ARRAY_B_DESTRUCT, &args![nodes]);
@@ -4503,7 +4557,10 @@ pub fn fn_006d5490(
         let position = e
             .call(LOCATION_COPY_POSITION, &args![from, f.at(-0x23c4)])
             .u32();
-        fn_006d61b0(e, Ptr::new(first), Ptr::new(position));
+        e.call(
+            0x006d61b0,
+            &args![Ptr::<()>::new(first), Ptr::<()>::new(position)],
+        );
         if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, path)) > 1 {
             let count = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, path));
             let last = e
@@ -4513,7 +4570,10 @@ pub fn fn_006d5490(
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![to, f.at(-0x23d0)])
                 .u32();
-            fn_006d61b0(e, Ptr::new(last), Ptr::new(position));
+            e.call(
+                0x006d61b0,
+                &args![Ptr::<()>::new(last), Ptr::<()>::new(position)],
+            );
         }
         let debug = |e: &mut Engine| e.global::<u8>(PATH_DEBUG_FLAG) != 0;
         if debug(e) {
@@ -4689,9 +4749,15 @@ fn smooth_path(e: &mut Engine, f: Frame, path: u32, nodes: u32) {
         let left_distance = e.call(POINT3_LENGTH_SQUARED, &args![to_left]).f64();
         let right_distance = e.call(POINT3_LENGTH_SQUARED, &args![to_right]).f64();
         if right_distance > left_distance {
-            fn_006d61b0(e, Ptr::new(node), Ptr::new(left));
+            e.call(
+                0x006d61b0,
+                &args![Ptr::<()>::new(node), Ptr::<()>::new(left)],
+            );
         } else {
-            fn_006d61b0(e, Ptr::new(node), Ptr::new(right));
+            e.call(
+                0x006d61b0,
+                &args![Ptr::<()>::new(node), Ptr::<()>::new(right)],
+            );
         }
         i += 1;
     }
@@ -4738,7 +4804,12 @@ pub fn pathing_compute_low_path_distance(e: &mut Engine, from: Ptr, to: Ptr, out
     with_frame(e, 0x50, |e, f| {
         let path = f.at(-0x44);
         e.call(TELEPORT_PATH_CONSTRUCT, &args![path]);
-        let found = pathing_build_low_path(e, from, to, Ptr::new(path), 0, 1);
+        let found = e
+            .call(
+                0x006d4f70,
+                &args![from, to, Ptr::<()>::new(path), 0u32, 1u32],
+            )
+            .bool();
         let length = if found {
             e.call(TELEPORT_PATH_COMPUTE_LENGTH, &args![path]).f32()
         } else {
@@ -4754,7 +4825,17 @@ pub fn pathing_compute_low_path_distance(e: &mut Engine, from: Ptr, to: Ptr, out
 /// Calls `fn_006d5490` with the first three words and two null pointers
 /// (no length, no output path). Returns what it returned.
 pub fn fn_006d62c0(e: &mut Engine, from: Ptr, to: Ptr, request: Ptr) -> bool {
-    fn_006d5490(e, from, to, request, Ptr::new(0), Ptr::new(0))
+    e.call(
+        0x006d5490,
+        &args![
+            from,
+            to,
+            request,
+            Ptr::<()>::new(0u32),
+            Ptr::<()>::new(0u32)
+        ],
+    )
+    .bool()
 }
 
 // Translated from 006d62e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4812,7 +4893,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
 
         // The threat's planar position and the planar direction from it to
         // the actor location.
-        fn_006d6d60(e, request, Ptr::new(f.at(-0x84)));
+        e.call(0x006d6d60, &args![request, Ptr::<()>::new(f.at(-0x84))]);
         let threat_x = e.mem.f32(f.at(-0x84));
         let threat_y = e.mem.f32(f.at(-0x80));
         e.call(POINT2_CONSTRUCT, &args![f.at(-0xa0), threat_x, threat_y]);
@@ -4825,7 +4906,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
             &args![f.at(-0x78), direction_x, direction_y],
         );
 
-        let crouch_height = fn_006d6d90(e, request);
+        let crouch_height = e.call(0x006d6d90, &args![request]).f32();
         let crouch_class = e
             .call(HEIGHT_CLASS, &args![crouch_height, 0u32, 1u32])
             .u16();
@@ -4854,9 +4935,9 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
         }
         let holder = f.at(-0x68);
         e.call(NAV_HOLDER_CONSTRUCT, &args![holder]);
-        let crouch_flag = fn_006d6db0(e, request);
+        let crouch_flag = e.call(0x006d6db0, &args![request]).u8();
         e.mem.set_u8(f.at(-0xd5), crouch_flag);
-        let hide_flag = fn_006d6e30(e, request);
+        let hide_flag = e.call(0x006d6e30, &args![request]).u8();
         e.mem.set_u8(f.at(-0x4d), hide_flag);
 
         let finish = |e: &mut Engine, count: u32| {
@@ -4981,11 +5062,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 let direction_y = e.mem.f32(f.at(-0x74)) as f64;
                 let mut side = ((center_x - threat_x) * direction_x
                     + (center_y - threat_y) * direction_y) as f32;
-                if fn_006d6df0(e, request) != 0 {
+                if e.call(0x006d6df0, &args![request]).u8() != 0 {
                     side = -side;
                 }
                 let on_the_near_side = (side as f64) > e.global::<f64>(ZERO_DOUBLE);
-                if fn_006d6dd0(e, request) == 0 && !on_the_near_side {
+                if e.call(0x006d6dd0, &args![request]).u8() == 0 && !on_the_near_side {
                     continue;
                 }
 
@@ -5097,13 +5178,18 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     let navmesh =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                     let info = e.call(NAVMESH_GET_INFO, &args![navmesh]).u32();
-                    fn_006d6e50(e, Ptr::new(cover), f.at(-0xd4), info, triangle);
-                    fn_006d6ee0(
-                        e,
-                        Ptr::new(cover),
-                        Ptr::new(second_vertex),
-                        Ptr::new(first_vertex),
-                        Ptr::new(f.at(-0x64)),
+                    e.call(
+                        0x006d6e50,
+                        &args![Ptr::<()>::new(cover), f.at(-0xd4), info, triangle],
+                    );
+                    e.call(
+                        0x006d6ee0,
+                        &args![
+                            Ptr::<()>::new(cover),
+                            Ptr::<()>::new(second_vertex),
+                            Ptr::<()>::new(first_vertex),
+                            Ptr::<()>::new(f.at(-0x64))
+                        ],
                     );
                     let stand_class = e.mem.u16(f.at(-0xe8));
                     let crouch_class = e.mem.u16(f.at(-0x94));
@@ -5123,7 +5209,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     // Where the key goes among the keys found so far.
                     let mut position = 0u32;
                     while position < count {
-                        let farthest_first = fn_006d6e10(e, request) != 0;
+                        let farthest_first = e.call(0x006d6e10, &args![request]).u8() != 0;
                         let slot = typed_call!(
                             leaf::FAMILY,
                             0x0087_7a30,
@@ -5145,7 +5231,7 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                     e.call(COVER_RESULTS_INSERT, &args![results, position, cover]);
                     count += 1;
                     let limit = e.call(COVER_MAX_RESULTS, &args![request]).u32();
-                    fn_006d32c0(e, Ptr::new(cover));
+                    e.call(0x006d32c0, &args![Ptr::<()>::new(cover)]);
                     if count >= limit {
                         return finish(e, count);
                     }
@@ -5481,21 +5567,35 @@ pub fn pathing_check_line_of_sight(
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![to, f.at(-0x24)])
                 .u32();
-            fn_006d74c0(e, from, Ptr::new(position), 0, 0xffff, result, filter)
+            e.call(
+                0x006d74c0,
+                &args![
+                    from,
+                    Ptr::<()>::new(position),
+                    0u32,
+                    0xffffu32,
+                    result,
+                    filter
+                ],
+            )
+            .bool()
         } else {
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![to, f.at(-0x34)])
                 .u32();
-            fn_006d74c0(
-                e,
-                from,
-                Ptr::new(position),
-                navmesh,
-                e.mem.u16(triangle) as u32,
-                result,
-                filter,
+            e.call(
+                0x006d74c0,
+                &args![
+                    from,
+                    Ptr::<()>::new(position),
+                    navmesh,
+                    e.mem.u16(triangle) as u32,
+                    result,
+                    filter
+                ],
             )
+            .bool()
         };
         e.call(NAV_HOLDER_RELEASE, &args![holder]);
         found
@@ -5512,7 +5612,11 @@ pub fn pathing_check_line_of_sight_ov2(
     result: Ptr,
     filter: Ptr,
 ) -> bool {
-    fn_006d74c0(e, from, to, 0, 0xffff, result, filter)
+    e.call(
+        0x006d74c0,
+        &args![from, to, 0u32, 0xffffu32, result, filter],
+    )
+    .bool()
 }
 
 // Translated from 006d74c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5691,7 +5795,7 @@ pub fn fn_006d74c0(
                 e.call(NAV_HOLDER_RELEASE, &args![start_holder]);
                 return false;
             }
-            if fn_006d7a20(e, Ptr::new(next_holder), Ptr::new(holder)) {
+            if e.call(0x006d7a20, &args![next_holder, holder]).bool() {
                 let triangle = e.mem.u16(next_triangle) as u32;
                 let edge_value = e.mem.u32(next_edge);
                 let navmesh =
@@ -5900,7 +6004,7 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
     with_frame(e, 0x140, |e, f| {
         let slot = grid_map_slot.addr();
         let grid_map = held(e, slot);
-        if !fn_006d7f00(e, Ptr::new(grid_map)) {
+        if !e.call(0x006d7f00, &args![grid_map]).bool() {
             return false;
         }
         let memory = e.call(OBJECT_ALLOCATE, &args![0x50u32]).u32();
@@ -5942,13 +6046,9 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
             };
             let grid_map = held(e, slot);
             let sight_radius = e.call(FLOAT_AT_OFFSET_0X48, &args![grid_map]).f32();
-            fn_006d7f40(
-                e,
-                Ptr::new(location),
-                Ptr::new(holder),
-                true,
-                sight_radius,
-                heading,
+            e.call(
+                0x006d7f40,
+                &args![location, holder, true, sight_radius, heading],
             );
         }
         let (mut seen, mut unseen) = (0u32, 0u32);
@@ -5959,7 +6059,7 @@ pub fn fn_006d7ca0(e: &mut Engine, grid_map_slot: Ptr, locations: Ptr, headings:
                 break;
             }
             let los_map = held(e, holder);
-            let score = fn_006d7ee0(e, Ptr::new(los_map), triangle) as i8;
+            let score = e.call(0x006d7ee0, &args![los_map, triangle]).u8() as i8;
             if score != 0x7f {
                 if score > 0 {
                     seen += 1;
@@ -6033,7 +6133,7 @@ pub fn fn_006d7f40(
     with_frame(e, 0x140, |e, f| {
         let slot = los_map_slot.addr();
         let los_map = held(e, slot);
-        if fn_006d8990(e, Ptr::new(los_map)) == 0 {
+        if e.call(0x006d8990, &args![los_map]).u32() == 0 {
             return false;
         }
         if !e
@@ -6077,11 +6177,11 @@ pub fn fn_006d7f40(
         let mut navmesh_index = 0u32;
         loop {
             let los_map = held(e, slot);
-            if navmesh_index >= fn_006d8990(e, Ptr::new(los_map)) {
+            if navmesh_index >= e.call(0x006d8990, &args![los_map]).u32() {
                 break;
             }
             let los_map = held(e, slot);
-            let element = fn_006d89b0(e, Ptr::new(los_map), navmesh_index);
+            let element = e.call(0x006d89b0, &args![los_map, navmesh_index]).u32();
             let holder = f.at(-0x54);
             e.call(NAV_HOLDER_COPY_CONSTRUCT, &args![holder, element]);
             let offset = f.at(-0x50);
@@ -6107,7 +6207,7 @@ pub fn fn_006d7f40(
                 loop {
                     let index = triangle.wrapping_add(e.mem.u32(offset));
                     let los_map = held(e, slot);
-                    let score = fn_006d7ee0(e, Ptr::new(los_map), index) as i8;
+                    let score = e.call(0x006d7ee0, &args![los_map, index]).u8() as i8;
                     if score == 0x7f {
                         let navmesh = held(e, holder);
                         let record = e
@@ -6175,13 +6275,14 @@ pub fn fn_006d7f40(
                     if blocked {
                         let index = triangle.wrapping_add(e.mem.u32(offset));
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d7ee0, &args![los_map, index]).u8() as i8 == 0x7f {
                             let navmesh = held(e, holder);
-                            let edges = fn_006d8910(e, Ptr::new(navmesh), triangle as u16) as i8;
+                            let edges =
+                                e.call(0x006d8910, &args![navmesh, triangle as u16]).u8() as i8;
                             let value = (-(edges as i32)) as u32;
                             let index = triangle.wrapping_add(e.mem.u32(offset));
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(0x006d8970, &args![los_map, index, value as u8]);
                         }
                         triangle += 1;
                         continue 'triangles;
@@ -6215,9 +6316,11 @@ pub fn fn_006d7f40(
                     SCORE_ENTRY_ARRAY_CONSTRUCT,
                     &args![entries, 0x40u32, 0u32, 0u32],
                 );
-                let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                let edges = e
+                    .call(0x006d8910, &args![current_navmesh, current_triangle])
+                    .u8();
                 let index = (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                let entry = fn_006d89d0(e, Ptr::new(f.at(-0x118)), index, edges);
+                let entry = e.call(0x006d89d0, &args![f.at(-0x118), index, edges]).u32();
                 e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                 if current_triangle == e.mem.u16(start_triangle)
                     && current_navmesh == held(e, start_holder)
@@ -6309,10 +6412,12 @@ pub fn fn_006d7f40(
                         }
                         current_navmesh = next_navmesh;
                         current_triangle = e.mem.u16(next_triangle_slot);
-                        let edges = fn_006d8910(e, Ptr::new(current_navmesh), current_triangle);
+                        let edges = e
+                            .call(0x006d8910, &args![current_navmesh, current_triangle])
+                            .u8();
                         let index =
                             (current_triangle as u32).wrapping_add(e.mem.u32(current_offset));
-                        let entry = fn_006d89d0(e, Ptr::new(f.at(-0x128)), index, edges);
+                        let entry = e.call(0x006d89d0, &args![f.at(-0x128), index, edges]).u32();
                         e.call(SCORE_ENTRY_ARRAY_ADD, &args![entries, entry]);
                         let new_hit = f.at(-0xd4);
                         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, new_hit));
@@ -6350,7 +6455,7 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        fn_006d8970(e, Ptr::new(los_map), index, score);
+                        e.call(0x006d8970, &args![los_map, index, score]);
                         k += 1;
                     }
                     let mut k = 0u32;
@@ -6378,7 +6483,7 @@ pub fn fn_006d7f40(
                         let element = e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                         let index = e.mem.u32(element);
                         let los_map = held(e, slot);
-                        if fn_006d7ee0(e, Ptr::new(los_map), index) as i8 == 0x7f {
+                        if e.call(0x006d7ee0, &args![los_map, index]).u8() as i8 == 0x7f {
                             let element =
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let value = (-(e.mem.i8(element + 4) as i32)) as u32;
@@ -6386,7 +6491,7 @@ pub fn fn_006d7f40(
                                 e.call(SCORE_ENTRY_ARRAY_ELEMENT, &args![entries, k]).u32();
                             let index = e.mem.u32(element);
                             let los_map = held(e, slot);
-                            fn_006d8970(e, Ptr::new(los_map), index, value as u8);
+                            e.call(0x006d8970, &args![los_map, index, value as u8]);
                         }
                         k += 1;
                     }
@@ -6485,14 +6590,16 @@ pub fn fn_006d89d0(e: &mut Engine, this: Ptr, index: u32, score: u8) -> Ptr {
 /// `fn_006d8a40` with `single_navmesh` false: collects the navmeshes within
 /// `radius` of `location` in `list`.
 pub fn fn_006d8a00(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
-    fn_006d8a40(e, location, radius, list, false)
+    e.call(0x006d8a40, &args![location, radius, list, false])
+        .bool()
 }
 
 // Translated from 006d8a20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `fn_006d8a40` with `single_navmesh` true: collects only the navmesh of
 /// `location` in `list`.
 pub fn fn_006d8a20(e: &mut Engine, location: Ptr, radius: f32, list: Ptr) -> bool {
-    fn_006d8a40(e, location, radius, list, true)
+    e.call(0x006d8a40, &args![location, radius, list, true])
+        .bool()
 }
 
 // Translated from 006d8a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6571,13 +6678,12 @@ pub fn fn_006d8a40(
                             0x0041_6870,
                             leaf::point3_new(e, cell_high, high_x, high_y, highest)
                         );
-                        if fn_006d93d0(
-                            e,
-                            Ptr::new(cell_low),
-                            Ptr::new(cell_high),
-                            Ptr::new(search_minimum),
-                            Ptr::new(search_maximum),
-                        ) {
+                        if e.call(
+                            0x006d93d0,
+                            &args![cell_low, cell_high, search_minimum, search_maximum],
+                        )
+                        .bool()
+                        {
                             let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
                             let neighbour = e
                                 .call(
@@ -6727,13 +6833,16 @@ pub fn fn_006d8a40(
                                     let navmesh = held(e, found);
                                     if e.call(NAVMESH_GET_BOUNDS, &args![navmesh, minimum, maximum])
                                         .bool()
-                                        && fn_006d93d0(
-                                            e,
-                                            Ptr::new(minimum),
-                                            Ptr::new(maximum),
-                                            Ptr::new(search_minimum),
-                                            Ptr::new(search_maximum),
+                                        && e.call(
+                                            0x006d93d0,
+                                            &args![
+                                                minimum,
+                                                maximum,
+                                                search_minimum,
+                                                search_maximum
+                                            ],
                                         )
+                                        .bool()
                                     {
                                         e.call(NAV_HOLDER_LIST_ADD, &args![list, found]);
                                     }
@@ -6884,7 +6993,8 @@ pub fn fn_006d9480(e: &mut Engine, location: Ptr, radius: f32) -> bool {
         e.call(TRIANGLE_REFERENCE_ARRAY_CONSTRUCT, &args![triangles]);
         let navmeshes = f.at(-0x3c);
         e.call(NAVMESH_LIST_CONSTRUCT, &args![navmeshes]);
-        fn_006d8a20(e, location, radius, Ptr::new(navmeshes));
+        e.call(0x006d8a20, &args![location, radius, navmeshes])
+            .bool();
         let mut navmesh_index = 0u32;
         while navmesh_index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, navmeshes))
         {
@@ -7036,7 +7146,7 @@ pub fn pathing_get_nav_mesh_z_for_location(
             LOCATION_CONSTRUCT_FROM_PARTS,
             &args![location, position, cell, worldspace],
         );
-        let found = pathing_get_nav_mesh_z_for_location_ov2(e, Ptr::new(location), out);
+        let found = e.call(0x006d9830, &args![location, out]).bool();
         e.call(LOCATION_DESTRUCT, &args![location]);
         found
     })
@@ -7157,14 +7267,19 @@ pub fn fn_006d99a0(
         let hit = f.at(-0x234);
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
-        let zero = Ptr::new(0);
-        if !pathing_check_line_of_sight_ov2(
-            e,
-            Ptr::new(from_copy),
-            Ptr::new(end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        let zero = Ptr::<()>::new(0);
+        if !e
+            .call(
+                0x006d7490,
+                &args![
+                    Ptr::<()>::new(from_copy),
+                    Ptr::<()>::new(end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![hit, f.at(-0x29c)])
                 .u32();
@@ -7199,13 +7314,18 @@ pub fn fn_006d99a0(
             &args![first_end, end_side, from_copy],
         );
         locations.push(first_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(first_start),
-            Ptr::new(first_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(first_start),
+                    Ptr::<()>::new(first_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [first_start, hit],
@@ -7230,13 +7350,18 @@ pub fn fn_006d99a0(
             &args![second_end, end_side, from_copy],
         );
         locations.push(second_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(second_start),
-            Ptr::new(second_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(second_start),
+                    Ptr::<()>::new(second_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [second_start, hit],
@@ -7263,13 +7388,18 @@ pub fn fn_006d99a0(
         let target_hit = f.at(-0x188);
         e.call(LOCATION_CONSTRUCT, &args![target_hit]);
         locations.push(target_hit);
-        if !pathing_check_line_of_sight_ov2(
-            e,
-            Ptr::new(to_copy),
-            Ptr::new(end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7490,
+                &args![
+                    Ptr::<()>::new(to_copy),
+                    Ptr::<()>::new(end),
+                    Ptr::<()>::new(target_hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         // The same two side lines, now around the target.
@@ -7301,13 +7431,18 @@ pub fn fn_006d99a0(
             &args![low_end, end_low, to_copy],
         );
         locations.push(low_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(low_start),
-            Ptr::new(low_end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(low_start),
+                    Ptr::<()>::new(low_end),
+                    Ptr::<()>::new(target_hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         let target_high = e.call(POINT3_ADD, &args![target, f.at(-0x380), side]).u32();
@@ -7324,13 +7459,18 @@ pub fn fn_006d99a0(
             &args![high_end, end_high, to_copy],
         );
         locations.push(high_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(high_start),
-            Ptr::new(high_end),
-            Ptr::new(target_hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(high_start),
+                    Ptr::<()>::new(high_end),
+                    Ptr::<()>::new(target_hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             return finish_with_zero(e, &locations, out);
         }
         // The target must not lie behind the heading.
@@ -7385,8 +7525,19 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
         let hit = f.at(-0x10c);
         e.call(LOCATION_CONSTRUCT, &args![hit]);
         locations.push(hit);
-        let zero = Ptr::new(0);
-        if !pathing_check_line_of_sight_ov2(e, Ptr::new(copy), Ptr::new(end), Ptr::new(hit), zero) {
+        let zero = Ptr::<()>::new(0);
+        if !e
+            .call(
+                0x006d7490,
+                &args![
+                    Ptr::<()>::new(copy),
+                    Ptr::<()>::new(end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             let position = e
                 .call(LOCATION_COPY_POSITION, &args![hit, f.at(-0x174)])
                 .u32();
@@ -7420,13 +7571,18 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
             &args![first_end, end_side, copy],
         );
         locations.push(first_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(first_start),
-            Ptr::new(first_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(first_start),
+                    Ptr::<()>::new(first_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [first_start, hit],
@@ -7450,13 +7606,18 @@ pub fn fn_006da420(e: &mut Engine, out: Ptr, heading: f32, location: Ptr, distan
             &args![second_end, end_side, copy],
         );
         locations.push(second_end);
-        if !pathing_check_line_of_sight(
-            e,
-            Ptr::new(second_start),
-            Ptr::new(second_end),
-            Ptr::new(hit),
-            zero,
-        ) {
+        if !e
+            .call(
+                0x006d7350,
+                &args![
+                    Ptr::<()>::new(second_start),
+                    Ptr::<()>::new(second_end),
+                    Ptr::<()>::new(hit),
+                    zero
+                ],
+            )
+            .bool()
+        {
             pull_end_to_hit(
                 e,
                 [second_start, hit],
@@ -7533,14 +7694,19 @@ pub fn pathing_profile_pathing(
                 let out = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
                 let search_radius = e.global::<f32>(PROFILE_POINT_SEARCH_RADIUS);
                 let worldspace = e.call(LOCATION_GET_WORLDSPACE, &args![location]).u32();
-                if !pathing_find_point_on_nav_mesh(
-                    e,
-                    worldspace,
-                    0,
-                    position,
-                    search_radius,
-                    Ptr::new(out),
-                ) {
+                if !e
+                    .call(
+                        0x006d7110,
+                        &args![
+                            worldspace,
+                            0u32,
+                            position,
+                            search_radius,
+                            Ptr::<()>::new(out)
+                        ],
+                    )
+                    .bool()
+                {
                     index = index.wrapping_sub(1);
                 }
                 index = index.wrapping_add(1);
@@ -7594,14 +7760,20 @@ pub fn pathing_profile_pathing(
                 1 => {
                     let request = f.at(-0x1ac);
                     e.call(COVER_REQUEST_CONSTRUCT, &args![request]);
-                    fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
+                    e.call(
+                        0x006d3ac0,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(location)],
+                    );
                     let element = e.call(POINT_ARRAY_ELEMENT, &args![points, index]).u32();
-                    fn_006dad40(e, Ptr::new(request), Ptr::new(element));
+                    e.call(0x006dad40, &args![request, element]);
                     let results = f.at(-0xbc);
-                    fn_006dae60(e, Ptr::new(results));
-                    fn_006d62e0(e, Ptr::new(request), Ptr::new(results));
-                    fn_006dae90(e, Ptr::new(results));
-                    fn_006dad70(e, Ptr::new(request));
+                    e.call(0x006dae60, &args![Ptr::<()>::new(results)]);
+                    e.call(
+                        0x006d62e0,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(results)],
+                    );
+                    e.call(0x006dae90, &args![Ptr::<()>::new(results)]);
+                    e.call(0x006dad70, &args![Ptr::<()>::new(request)]);
                 }
                 2 => {
                     let worldspace = e.call(LOCATION_GET_WORLDSPACE, &args![location]).u32();
@@ -7613,11 +7785,17 @@ pub fn pathing_profile_pathing(
                     );
                     let request = f.at(-0x2cc);
                     e.call(REQUEST_CONSTRUCT, &args![request]);
-                    fn_006d3ac0(e, Ptr::new(request), Ptr::new(location));
+                    e.call(
+                        0x006d3ac0,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(location)],
+                    );
                     e.call(0x006d_1bc0, &args![request, target]);
                     let solution = f.at(-0x21c);
                     e.call(SOLUTION_CONSTRUCT, &args![solution]);
-                    fn_006d0b10(e, Ptr::new(request), Ptr::new(solution));
+                    e.call(
+                        0x006d0b10,
+                        &args![Ptr::<()>::new(request), Ptr::<()>::new(solution)],
+                    );
                     e.call(SOLUTION_DESTRUCT, &args![solution]);
                     e.call(REQUEST_COPY_DESTRUCT, &args![request]);
                     e.call(LOCATION_DESTRUCT, &args![target]);
@@ -7987,10 +8165,9 @@ pub fn fn_006db400(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0x20).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbb40(
-        e,
-        Ptr::new(index.wrapping_mul(0x20).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006dbb40,
+        &args![index.wrapping_mul(0x20).wrapping_add(buffer), item],
     );
     index
 }
@@ -8044,10 +8221,9 @@ pub fn fn_006db4f0(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
         &args![this, index.wrapping_mul(0xc).wrapping_add(buffer), 1u32],
     );
     let buffer = e.mem.u32(this.addr() + 4);
-    fn_006dbbb0(
-        e,
-        Ptr::new(index.wrapping_mul(0xc).wrapping_add(buffer)),
-        item,
+    e.call(
+        0x006dbbb0,
+        &args![index.wrapping_mul(0xc).wrapping_add(buffer), item],
     );
     index
 }
@@ -8193,7 +8369,7 @@ pub fn fn_006dba10(e: &mut Engine, this: Ptr) {
 /// (Xbox PDB): runs the destructor `fn_006dae90` and, when bit 0 of
 /// `flags` is set, frees the object (`00401030`). Returns `this`.
 pub fn fn_006dba80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dae90(e, this);
+    e.call(0x006dae90, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8217,7 +8393,7 @@ pub fn fn_006dbab0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db350` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db350(e, this);
+    e.call(0x006db350, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8230,7 +8406,7 @@ pub fn fn_006dbae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `fn_006db3e0` and, when bit 0 of `flags` is set, frees the object.
 /// Returns `this`.
 pub fn fn_006dbb10(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db3e0(e, this);
+    e.call(0x006db3e0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8255,7 +8431,7 @@ pub fn fn_006dbb40(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 /// PDB): runs the destructor `fn_006db4d0` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbb80(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db4d0(e, this);
+    e.call(0x006db4d0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8316,7 +8492,7 @@ pub fn fn_006dbc60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// PDB): runs the destructor `fn_006db950` and, when bit 0 of `flags` is
 /// set, frees the object. Returns `this`.
 pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006db950(e, this);
+    e.call(0x006db950, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -8328,7 +8504,7 @@ pub fn fn_006dbc90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// (Xbox PDB): runs the destructor `fn_006dba10` and, when bit 0 of `flags`
 /// is set, frees the object. Returns `this`.
 pub fn fn_006dbcc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006dba10(e, this);
+    e.call(0x006dba10, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -9452,9 +9628,10 @@ mod tests {
             assert_eq!(calls_to(&log, BASE_SOLVER_RUN), vec![vec![solver]]);
             // Destroyed after the run: the member at +0x24, then +0x14.
             let run = position_of(&log, BASE_SOLVER_RUN).unwrap();
-            assert_eq!(log[run + 1], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
+            assert_eq!(log[run + 1], (0x006d_0b80, vec![solver]));
+            assert_eq!(log[run + 2], (NAVMESH_LIST_DESTRUCT, vec![solver + 0x24]));
             assert_eq!(
-                log[run + 2],
+                log[run + 3],
                 (BASE_SOLVER_MEMBER_DESTRUCT, vec![solver + 0x14])
             );
         }
@@ -11429,7 +11606,10 @@ mod tests {
         let search = e.mem.alloc(0x2100);
         set_point(&mut e, search + 0x20cc, [4.0, 5.0, 6.0]);
         let out = e.mem.alloc(12);
-        fn_006d3ff0(&mut e, Ptr::new(search), Ptr::new(out));
+        e.call(
+            0x006d_3ff0,
+            &args![Ptr::<()>::new(search), Ptr::<()>::new(out)],
+        );
         assert_eq!(point(&e, out), [4.0, 5.0, 6.0]);
     }
 
@@ -12365,12 +12545,16 @@ mod tests {
         // Without a place for the distance it is not computed.
         e.mem.set_f32(length, 5.0);
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
 
         // Only the second resolves: failure.
@@ -12492,7 +12676,7 @@ mod tests {
             &mut e,
             Ptr::new(from),
             Ptr::new(to),
-            request.cast(),
+            request.cast::<()>(),
             Ptr::new(length),
             Ptr::new(path)
         ));
@@ -12722,7 +12906,10 @@ mod tests {
         let node = e.mem.alloc(0x14);
         let position = e.mem.alloc(12);
         set_point(&mut e, position, [1.0, 2.0, 3.0]);
-        fn_006d61b0(&mut e, Ptr::new(node), Ptr::new(position));
+        e.call(
+            0x006d_61b0,
+            &args![Ptr::<()>::new(node), Ptr::<()>::new(position)],
+        );
         assert_eq!(point(&e, node + 8), [1.0, 2.0, 3.0]);
     }
 
@@ -13199,7 +13386,11 @@ mod tests {
         let mut e = engine();
         let request = accessor_request(&mut e);
         let out = e.mem.alloc(12);
-        assert_eq!(fn_006d6d60(&mut e, request, Ptr::new(out)), Ptr::new(out));
+        assert_eq!(
+            e.call(0x006d_6d60, &args![request, Ptr::<()>::new(out)])
+                .u32(),
+            out
+        );
         assert_eq!(point(&e, out), [1.0, 2.0, 3.0]);
     }
 
@@ -13207,14 +13398,14 @@ mod tests {
     fn cover_request_crouch_height_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6d90(&mut e, request), 64.5);
+        assert_eq!(e.call(0x006d_6d90, &args![request]).f32(), 64.5);
     }
 
     #[test]
     fn cover_request_can_crouch_is_read() {
         let mut e = engine();
         let request = accessor_request(&mut e);
-        assert_eq!(fn_006d6db0(&mut e, request), 1);
+        assert_eq!(e.call(0x006d_6db0, &args![request]).u8(), 1);
     }
 
     #[test]
@@ -14030,23 +14221,31 @@ mod tests {
         // Neither location resolves: success, and no length is computed.
         e.register(LOCATION_RESOLVE_CLOSEST, |_, _| ret(0));
         e.call_log = Some(vec![]);
-        assert!(fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
         assert!(calls_to(&log_of(&mut e), POINT3_LENGTH).is_empty());
         // The second resolves alone: failure.
         e.register_double(LOCATION_RESOLVE_CLOSEST, move |_, a| {
             ret((a[0] == to) as u32)
         });
-        assert!(!fn_006d62c0(
-            &mut e,
-            Ptr::new(from),
-            Ptr::new(to),
-            Ptr::new(0)
-        ));
+        assert!(!e
+            .call(
+                0x006d_62c0,
+                &args![
+                    Ptr::<()>::new(from),
+                    Ptr::<()>::new(to),
+                    Ptr::<()>::new(0u32)
+                ]
+            )
+            .bool());
     }
 
     #[test]
@@ -14067,6 +14266,8 @@ mod tests {
         assert_eq!(
             log_of(&mut e),
             vec![
+                // The walk is reached by address (`006d74c0`).
+                (0x006d_74c0, vec![from, point_to, 0, 0xffff, result, 0]),
                 (LOCATION_ASSIGN, vec![result, from]),
                 (LOCATION_RESOLVE_NAVMESH_INFO, vec![from, 0])
             ]
@@ -15573,6 +15774,16 @@ mod tests {
     fn profiling_mode_one_runs_a_cover_search_from_every_point() {
         let mut e = engine();
         let (cell, position, points) = profile_scene(&mut e, 2);
+        // The profiler reaches the results' and the request's destructors by address: the
+        // translations run there, so their own calls show in the log.
+        e.register(0x006d_ae90, |e, a| {
+            fn_006dae90(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(REQUEST_BASE_DESTRUCT, |e, a| {
+            fn_006dad70(e, Ptr::new(a[0]));
+            Ret::default()
+        });
         e.call_log = Some(vec![]);
         pathing_profile_pathing(&mut e, Ptr::new(cell), Ptr::new(position), 1, 2);
         let log = log_of(&mut e);
@@ -16059,18 +16270,15 @@ mod tests {
         let cases: Vec<(Destructor, Calls)> = vec![
             (
                 fn_006dba80,
-                vec![(COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1])],
-            ),
-            (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
-            (
-                fn_006dbae0,
                 vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
+                    (0x006d_ae90, vec![0x3000]),
+                    (COVER_LOCATION_ARRAY_CLEAR, vec![0x3000, 1]),
                 ],
             ),
-            (fn_006dbb10, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
-            (fn_006dbb80, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (fn_006dbab0, vec![(SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000])]),
+            (fn_006dbae0, vec![(NODE_ARRAY_C_DESTRUCT, vec![0x3000])]),
+            (fn_006dbb10, vec![(CANDIDATE_ARRAY_DESTRUCT, vec![0x3000])]),
+            (fn_006dbb80, vec![(TRIANGLE_ARRAY_DESTRUCT, vec![0x3000])]),
             (
                 fn_006dbc00,
                 vec![(FLOAT_SIMPLE_ARRAY_DESTRUCT, vec![0x3000])],
@@ -16082,12 +16290,12 @@ mod tests {
             ),
             (
                 fn_006dbc90,
-                vec![
-                    (ARRAY_CLEAR, vec![0x3000, 1]),
-                    (CROSSED_TRIANGLE_SCRAP_ARRAY_BASE_DESTRUCT, vec![0x3000]),
-                ],
+                vec![(SCORE_ENTRY_ARRAY_DESTRUCT, vec![0x3000])],
             ),
-            (fn_006dbcc0, vec![(ARRAY_CLEAR, vec![0x3000, 1])]),
+            (
+                fn_006dbcc0,
+                vec![(TRIANGLE_REFERENCE_ARRAY_DESTRUCT, vec![0x3000])],
+            ),
         ];
         for (destructor, inner) in cases {
             let mut e = engine();
@@ -16125,6 +16333,7 @@ mod tests {
             vec![
                 (EDGE_PROXY_ARRAY_ADD_SLOT, vec![array]),
                 (EDGE_PROXY_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bb40, vec![entry, item]),
                 (PATH_POINT_ASSIGN, vec![entry, item])
             ]
         );
@@ -16187,6 +16396,7 @@ mod tests {
             vec![
                 (ARRAY_ADD_SLOT, vec![array]),
                 (TRI_FAN_ARRAY_CONSTRUCT, vec![array, entry, 1]),
+                (0x006d_bbb0, vec![entry, item]),
                 (TRIANGLE_REFERENCE_ASSIGN, vec![entry, item])
             ]
         );

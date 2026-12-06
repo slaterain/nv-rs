@@ -77,13 +77,7 @@ fn construct_elements(e: &mut Engine, array: u32, count: u32, size: u32, constru
 /// The body shared by [`fn_006dc1d0`] and [`fn_006dc440`]: clears the
 /// array, reserves `max(capacity, count)` elements through vtable slot +4
 /// and, when `count` is not zero, constructs the first `count` elements.
-fn initialize(
-    e: &mut Engine,
-    this: Ptr<BSSimpleArray>,
-    capacity: u32,
-    count: u32,
-    construct: fn(&mut Engine, Ptr, Ptr, u32),
-) {
+fn initialize(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, count: u32, construct: u32) {
     e.set(this, BSSimpleArray::pBuffer, 0);
     e.set(this, BSSimpleArray::iSize, 0);
     e.set(this, BSSimpleArray::iReservedSize, 0);
@@ -95,7 +89,7 @@ fn initialize(
     }
     if count != 0 {
         let buffer = e.get(this, BSSimpleArray::pBuffer);
-        construct(e, this.cast(), Ptr::new(buffer), count);
+        e.call(construct, &args![this, buffer, count]);
         e.set(this, BSSimpleArray::iSize, count);
     }
 }
@@ -180,7 +174,7 @@ pub fn fn_006dc130(e: &mut Engine, _this: Ptr, array: Ptr, count: u32) {
 /// `count` is not zero, constructs that many with [`fn_006dc130`] and sets
 /// `iSize` to it. `RET 8`.
 pub fn fn_006dc1d0(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, count: u32) {
-    initialize(e, this, capacity, count, fn_006dc130);
+    initialize(e, this, capacity, count, 0x006d_c130);
 }
 
 // Translated from 006dc260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -225,7 +219,7 @@ pub fn fn_006dc320(e: &mut Engine, this: Ptr<BSSimpleArray>, value: Ptr) -> u32 
 /// [`fn_006dc440`]`(this, 0, 0)`. Returns `this`.
 pub fn fn_006dc370(e: &mut Engine, this: Ptr<BSSimpleArray>) -> Ptr<BSSimpleArray> {
     e.mem.set_u32(this.addr(), CROSSED_TRIANGLE_ARRAY_VTABLE);
-    fn_006dc440(e, this, 0, 0);
+    e.call(0x006d_c440, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -244,7 +238,7 @@ pub fn fn_006dc3a0(e: &mut Engine, _this: Ptr, array: Ptr, count: u32) {
 /// `count` is not zero, constructs that many with [`fn_006dc3a0`] and sets
 /// `iSize` to it. `RET 8`.
 pub fn fn_006dc440(e: &mut Engine, this: Ptr<BSSimpleArray>, capacity: u32, count: u32) {
-    initialize(e, this, capacity, count, fn_006dc3a0);
+    initialize(e, this, capacity, count, 0x006d_c3a0);
 }
 
 // Translated from 006dc4d0 (decompiled, FalloutNV.exe 1.4.0.525)

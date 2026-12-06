@@ -464,7 +464,9 @@ pub fn fn_006a6b70(
             )
         {
             e.call(LOCAL_POINTER_CONSTRUCT, &args![pointer]);
-            let element = fn_006a7ad0(e, high_level_solution, index);
+            let element = e
+                .call(0x006a_7ad0, &args![high_level_solution, index])
+                .u32();
             let info = e.mem.u32(element);
             if e.call(INFO_TEST_69AD00, &args![info, pointer]).bool() {
                 let slot = typed_call!(

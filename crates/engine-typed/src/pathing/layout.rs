@@ -5,7 +5,7 @@
 
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
-use engine_core::ptr::{Field, Inline};
+use engine_core::ptr::{Field, Inline, Ptr};
 
 image! {
     /// A two-float point or direction (an angle's cosine and sine, an arc's ends).
@@ -67,17 +67,26 @@ image! {
         0x24 cells: u32,
     }
 
-    /// `NavMesh` (Xbox PDB), as far as this family reads it: the water it lies under, the vertices
-    /// (0xc bytes each), the triangles, the edges' extra information, the grid and its navmesh info.
+    /// `NavMesh` (Xbox PDB), as far as this family reads it: the parent cell (whose ground height
+    /// is the water the mesh lies under), the vertices (0xc bytes each), the triangles, the edges'
+    /// extra information, the door portals, closed doors, cover list, POV map, the grid, the
+    /// obstacle bookkeeping and its navmesh info.
     pub struct NavMesh / NavMeshImage: 0x108 {
         0x000 head: [u32; 9],
         0x024 water: u32,
         0x028 vertices: Inline<SimpleArray> = SimpleArrayImage,
         0x038 triangles: Inline<SimpleArray> = SimpleArrayImage,
         0x048 edge_infos: Inline<SimpleArray> = SimpleArrayImage,
-        0x058 middle: [u32; 20],
+        0x058 door_portals: Inline<SimpleArray> = SimpleArrayImage,
+        0x068 closed_doors: Inline<SimpleArray> = SimpleArrayImage,
+        0x078 cover: Inline<SimpleArray> = SimpleArrayImage,
+        0x088 povs: [u32; 4],
+        0x098 closest_povs: Inline<SimpleArray> = SimpleArrayImage,
         0x0a8 grid: Inline<NavMeshGrid> = NavMeshGridImage,
-        0x0d0 tail: [u32; 13],
+        0x0d0 obstacles: Inline<SimpleArray> = SimpleArrayImage,
+        0x0e0 obstacle_map: u32,
+        0x0e4 obstacle_povs: Inline<SimpleArray> = SimpleArrayImage,
+        0x0f4 avoid_nodes: Inline<SimpleArray> = SimpleArrayImage,
         0x104 info: u32,
     }
 
@@ -225,10 +234,27 @@ image! {
         0x0 value: f32,
     }
 
-    /// `PathingRequest` (Xbox PDB), as far as its radius.
-    pub struct PathingRequest / PathingRequestImage: 0x6c {
+    /// `PathingRequest` (Xbox PDB), as far as its radii.
+    pub struct PathingRequest / PathingRequestImage: 0x78 {
         0x00 head: [u32; 26],
         0x68 radius: f32,
+        0x6c head_6c: [u32; 2],
+        0x74 target_radius: f32,
+    }
+
+    /// `PathingLOSMap` (Xbox PDB), as far as this family reads it: the triangle scores and the
+    /// navmesh array.
+    pub struct PathingLOSMap / PathingLOSMapImage: 0x40 {
+        0x00 head: [u32; 6],
+        0x18 pTriangleScores: u32,
+        0x1c navmeshes: Inline<SimpleArray> = SimpleArrayImage,
+        0x2c tail: [u32; 5],
+    }
+
+    /// `PathingLOSGridMap` (Xbox PDB), as far as its radius.
+    pub struct PathingLOSGridMap / PathingLOSGridMapImage: 0x48 {
+        0x00 head: [u32; 0x11],
+        0x44 fRadius: f32,
     }
 
     /// `PathingRequestSafeStraightLine` (Xbox PDB), 0xBC bytes: a `PathingRequestClosePoint`
@@ -267,6 +293,69 @@ image! {
         0xd4 distance_projection_vector: Inline<NiPoint3> = NiPoint3Image,
     }
 
+    /// `PathingRequestFlee` (Xbox PDB), 0xB4 bytes: a `PathingRequest` (0xB0 bytes) and the flee
+    /// distance.
+    pub struct PathingRequestFlee / PathingRequestFleeImage: 0xB4 {
+        0x00 head: [u32; 44],
+        0xB0 fMinFleeDistance: f32,
+    }
+
+    /// `PathingRequestClosePoint` (Xbox PDB), 0xB8 bytes: a `PathingRequest` (0xB0 bytes) and the
+    /// minimum and maximum distance of the point searched.
+    pub struct PathingRequestClosePoint / PathingRequestClosePointImage: 0xB8 {
+        0x00 head: [u32; 44],
+        0xB0 fMinDistance: f32,
+        0xB4 fMaxDistance: f32,
+    }
+
+    /// `PathingRequestOptimalLocation` (Xbox PDB), 0xC0 bytes: a `PathingRequest` (0xB0 bytes) and
+    /// four distances.
+    pub struct PathingRequestOptimalLocation / PathingRequestOptimalLocationImage: 0xC0 {
+        0x00 head: [u32; 44],
+        0xB0 fMinDistance: f32,
+        0xB4 fMaxDistance: f32,
+        0xB8 fAbsoluteMinDistance: f32,
+        0xBC fAbsoluteMaxDistance: f32,
+    }
+
+    /// `PathingRequestHide` (Xbox PDB), 0xDC bytes: a `PathingRequest` (0xB0 bytes), the threat's
+    /// `PathingLocation` (+0xB0, 0x28 bytes) and the hide distance.
+    pub struct PathingRequestHide / PathingRequestHideImage: 0xDC {
+        0x00 head: [u32; 44],
+        0xB0 threat_location: [u32; 10],
+        0xD8 fMinHideDistance: f32,
+    }
+
+    /// `PathingRequestCoveredMove` (Xbox PDB), 0x10C bytes: a `PathingRequest` (0xB0 bytes), the
+    /// attacker fields, both locations, the flags, both arrays and the two pointers.
+    pub struct PathingRequestCoveredMove / PathingRequestCoveredMoveImage: 0x10C {
+        0x00 head: [u32; 44],
+        0xB0 attacker_radius: f32,
+        0xB4 attacker_speed: f32,
+        0xB8 attacker_height: f32,
+        0xBC attacker_sneak_height: f32,
+        0xC0 attacker_health: f32,
+        0xC4 location_index: u32,
+        0xC8 cover_location: Inline<NiPoint3> = NiPoint3Image,
+        0xD4 target_location: Inline<NiPoint3> = NiPoint3Image,
+        0xE0 has_target_location: u8,
+        0xE1 finished: u8,
+        0xE2 pad: [u8; 2],
+        0xE4 unreachable_cover_locations: Inline<SimpleArray> = SimpleArrayImage,
+        0xF4 target_locations: Inline<SimpleArray> = SimpleArrayImage,
+        0x104 combat_cover_location: Ptr,
+        0x108 combat_cover_search_info: Ptr,
+    }
+
+    /// `TeleportPath` (Xbox PDB), 0x38 bytes: the spaces and doors arrays and the start and
+    /// end points.
+    pub struct TeleportPath / TeleportPathImage: 0x38 {
+        0x00 spaces: Inline<SimpleArray> = SimpleArrayImage,
+        0x10 doors: Inline<SimpleArray> = SimpleArrayImage,
+        0x20 start: Inline<NiPoint3> = NiPoint3Image,
+        0x2c end: Inline<NiPoint3> = NiPoint3Image,
+    }
+
     /// A path smoother node, as far as its flag byte.
     pub struct SmootherNode / SmootherNodeImage: 0x44 {
         0x00 head: [u32; 16],
@@ -299,11 +388,76 @@ image! {
         0x20 kind: u32,
     }
 
+    /// `NavMeshStaticAvoidNode` (Xbox PDB), 0x28 bytes: a `PathingAvoidNode` and the triangle it
+    /// sits on.
+    pub struct StaticAvoidNode / StaticAvoidNodeImage: 0x28 {
+        0x00 base: Inline<PathingAvoidNode> = PathingAvoidNodeImage,
+        0x24 triangle: u16,
+        0x26 pad: u16,
+    }
+
     /// A virtual pathing node stores its location inline and may refer to a door.
     pub struct VirtualPathingNode / VirtualPathingNodeImage: 0x30 {
         0x00 flags: u32,
         0x04 location: Inline<PathingLocation> = PathingLocationImage,
         0x2c door: u32,
+    }
+
+    /// `PathingSolution` (Xbox PDB), 0x44 bytes: the `NiRefObject` base, the virtual node array,
+    /// the loaded node range, the current pathing node array and the incomplete-path flag.
+    pub struct PathingSolution / PathingSolutionImage: 0x44 {
+        0x00 head: [u32; 2],
+        0x08 virtual_nodes: Inline<SimpleArray> = SimpleArrayImage,
+        0x18 first_loaded_node: i32,
+        0x1c last_loaded_node: i32,
+        0x20 current_nodes: Inline<SimpleArray> = SimpleArrayImage,
+        0x30 unknown_30: [u32; 4],
+        0x40 incomplete: u8,
+        0x41 pad: [u8; 3],
+    }
+
+    /// `PathingCoverLocation` (Xbox PDB), 0x54 bytes: a `PathingLocation` followed by three
+    /// points.
+    pub struct PathingCoverLocation / PathingCoverLocationImage: 0x54 {
+        0x00 location: Inline<PathingLocation> = PathingLocationImage,
+        0x28 point_28: Inline<NiPoint3> = NiPoint3Image,
+        0x34 point_34: Inline<NiPoint3> = NiPoint3Image,
+        0x40 point_40: Inline<NiPoint3> = NiPoint3Image,
+        0x4c tail: [u32; 2],
+    }
+
+    /// `CoverReservationInfo` (Xbox PDB), six bytes of flags.
+    pub struct CoverReservationInfo / CoverReservationInfoImage: 0x06 {
+        0x00 flags: [u8; 6],
+    }
+
+    /// `CombatCoverLocation` (Xbox PDB), 0x78 bytes: the flags, the location key, the search
+    /// target, the cover location, the key and time stamp and the reservation info.
+    pub struct CombatCoverLocation / CombatCoverLocationImage: 0x78 {
+        0x00 dirty: u8,
+        0x01 reserved: u8,
+        0x02 cover_height: u8,
+        0x03 pad: u8,
+        0x04 location_key: i32,
+        0x08 search_target: Inline<NiPoint3> = NiPoint3Image,
+        0x14 cover_location: Inline<PathingCoverLocation> = PathingCoverLocationImage,
+        0x68 cover_location_key: i32,
+        0x6c last_moved_time_stamp: i32,
+        0x70 reservation_info: Inline<CoverReservationInfo> = CoverReservationInfoImage,
+    }
+
+    /// `CombatCoverSearchInfo` (Xbox PDB), 0x3C bytes: the target and center points, the radius,
+    /// the time stamp, the cover location array and the previous key, state and flag.
+    pub struct CombatCoverSearchInfo / CombatCoverSearchInfoImage: 0x3c {
+        0x00 target_location: Inline<NiPoint3> = NiPoint3Image,
+        0x0c center: Inline<NiPoint3> = NiPoint3Image,
+        0x18 radius: f32,
+        0x1c time_stamp: f32,
+        0x20 cover_locations: Inline<SimpleArray> = SimpleArrayImage,
+        0x30 previous_cover_location_key: i32,
+        0x34 previous_cover_state: i32,
+        0x38 used_last_seen_location: u8,
+        0x39 pad: [u8; 3],
     }
 }
 

@@ -195,7 +195,7 @@ pub fn fn_006b96c0(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_006b9420(e: &mut Engine, this: Ptr) -> u32 {
     let block = e.call(SCRAP_ALLOCATE, &args![0x24u32, this]).u32();
     if block != 0 {
-        fn_006b96c0(e, Ptr::new(block)).addr()
+        e.call(0x006b_96c0, &args![Ptr::<()>::new(block)]).u32()
     } else {
         0
     }
@@ -255,8 +255,10 @@ pub fn fn_006b94a0(e: &mut Engine, this: Ptr, node: Ptr) {
         .wrapping_add(index.wrapping_mul(4))
         .wrapping_add(4);
     while e.mem.u32(slot) != 0 {
-        let there = fn_006b9710(e, Ptr::new(e.mem.u32(slot)));
-        let fitness = fn_006b9710(e, node);
+        let there = e
+            .call(0x006b_9710, &args![Ptr::<()>::new(e.mem.u32(slot))])
+            .f64();
+        let fitness = e.call(0x006b_9710, &args![node]).f64();
         if fcom_status(fitness, there) & 0x41 != 0 {
             break;
         }
@@ -308,10 +310,12 @@ pub fn fn_006b8fe0(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> 
             }
             e.mem.set_u32(out.addr(), node);
             let found = e.mem.u32(out.addr());
-            fn_006b9540(
-                e,
-                Ptr::new(base.wrapping_add(SEARCH_QUEUE)),
-                Ptr::new(found),
+            e.call(
+                0x006b_9540,
+                &args![
+                    Ptr::<()>::new(base.wrapping_add(SEARCH_QUEUE)),
+                    Ptr::<()>::new(found)
+                ],
             );
             let found = e.mem.u32(out.addr());
             e.mem.set_u32(found, x87_quiet_bits(cost.to_bits()));
@@ -319,7 +323,12 @@ pub fn fn_006b8fe0(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> 
         }
         node = e.mem.u32(node.wrapping_add(NODE_NEXT_IN_BUCKET));
     }
-    let made = fn_006b9420(e, Ptr::new(base.wrapping_add(NODE_HEAP)));
+    let made = e
+        .call(
+            0x006b_9420,
+            &args![Ptr::<()>::new(base.wrapping_add(NODE_HEAP))],
+        )
+        .u32();
     e.mem.set_u32(out.addr(), made);
     let made = e.mem.u32(out.addr());
     e.mem.set_u32(made.wrapping_add(NODE_KEY), key);
@@ -338,7 +347,7 @@ pub fn fn_006b8fe0(e: &mut Engine, this: Ptr, key: u32, cost: f32, out: Ptr) -> 
 pub fn fn_006b8ec0(e: &mut Engine, this: Ptr, key: u32, data: Ptr, heuristic: f32) -> u32 {
     let base = this.addr();
     e.with_stack(4, |e, local| {
-        let result = fn_006b8fe0(e, this, key, 0.0, local);
+        let result = e.call(0x006b_8fe0, &args![this, key, 0.0f32, local]).u32();
         let node = e.mem.u32(local.addr());
         match result {
             0 => {
@@ -348,7 +357,13 @@ pub fn fn_006b8ec0(e: &mut Engine, this: Ptr, key: u32, data: Ptr, heuristic: f3
                 );
                 let value = e.mem.u32(data.addr());
                 e.mem.set_u32(node.wrapping_add(NODE_DATA), value);
-                fn_006b94a0(e, Ptr::new(base.wrapping_add(SEARCH_QUEUE)), Ptr::new(node));
+                e.call(
+                    0x006b_94a0,
+                    &args![
+                        Ptr::<()>::new(base.wrapping_add(SEARCH_QUEUE)),
+                        Ptr::<()>::new(node)
+                    ],
+                );
                 e.mem.set_u32(base.wrapping_add(START_NODE), node);
                 node
             }
@@ -374,7 +389,7 @@ pub fn fn_006b9760(e: &mut Engine, this: Ptr) -> Ptr {
 /// then `006b3eb0` with 0, 0. Answers `this`.
 // Translation incomplete: 006b9590 - the SEH frame (FS:[0], unwind of the base) is not translated.
 pub fn fn_006b9590(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_006b9760(e, this);
+    e.call(0x006b_9760, &args![this]);
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE);
     let holder = e.call(CURRENT_THREAD_HEAP_HOLDER, &args![]).u32();
     let heap = e.call(GET_THREAD_SCRAP_HEAP, &args![holder]).u32();
@@ -391,7 +406,7 @@ pub fn fn_006b9590(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_006b9660(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), SCRAP_ARRAY_VTABLE);
     e.call(ARRAY_RELEASE_008454F0, &args![this, 1u32]);
-    fn_006b9610(e, this);
+    e.call(0x006b_9610, &args![this]);
 }
 
 // Translated from 006b8d90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -403,9 +418,15 @@ pub fn fn_006b9660(e: &mut Engine, this: Ptr) {
 pub fn fn_006b8d90(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, A_STAR_SEARCH_VTABLE);
-    fn_006b9400(e, Ptr::new(base.wrapping_add(NODE_HEAP)));
+    e.call(
+        0x006b_9400,
+        &args![Ptr::<()>::new(base.wrapping_add(NODE_HEAP))],
+    );
     e.call(NODE_MAP_CONSTRUCT, &args![base.wrapping_add(NODE_MAP)]);
-    fn_006b9470(e, Ptr::new(base.wrapping_add(SEARCH_QUEUE)));
+    e.call(
+        0x006b_9470,
+        &args![Ptr::<()>::new(base.wrapping_add(SEARCH_QUEUE))],
+    );
     e.mem.set_u32(base.wrapping_add(BEST_NODE), 0);
     e.mem.set_u32(base.wrapping_add(LAST_SEARCHED_NODE), 0);
     e.mem.set_u32(base.wrapping_add(START_NODE), 0);
@@ -438,7 +459,7 @@ pub fn fn_006b8420(e: &mut Engine, this: Ptr) {
         DOOR_LOCK_DESTRUCT,
         &args![base.wrapping_add(TEMP_DOOR_LOCK)],
     );
-    fn_006b8e40(e, this);
+    e.call(0x006b_8e40, &args![this]);
 }
 
 // Translated from 006b9180 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -458,11 +479,11 @@ pub fn fn_006b8420(e: &mut Engine, this: Ptr) {
 // Translation incomplete: 006b9180 - the SEH frame (FS:[0], unwind of the stack BSScrapArray) is not translated.
 pub fn fn_006b9180(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
-    let queue = Ptr::new(base.wrapping_add(SEARCH_QUEUE));
+    let queue = Ptr::<()>::new(base.wrapping_add(SEARCH_QUEUE));
     e.with_stack(0x14, |e, connections| {
-        fn_006b9590(e, connections);
+        e.call(0x006b_9590, &args![connections]);
         let finish = |e: &mut Engine, result: u32| {
-            fn_006b9660(e, connections);
+            e.call(0x006b_9660, &args![connections]);
             result
         };
         let mut previous = e.mem.u32(base.wrapping_add(LAST_SEARCHED_NODE));
@@ -497,17 +518,17 @@ pub fn fn_006b9180(e: &mut Engine, this: Ptr) -> u32 {
                     leaf::array_element(e, connections, index)
                 );
                 let node = e.mem.u32(at);
-                fn_006b9540(e, queue, Ptr::new(node));
+                e.call(0x006b_9540, &args![queue, Ptr::<()>::new(node)]);
                 let current = e.mem.u32(base.wrapping_add(LAST_SEARCHED_NODE));
                 if e.mem.u32(current.wrapping_add(NODE_PARENT)) == node {
                     return finish(e, 0);
                 }
                 let current = e.mem.u32(base.wrapping_add(LAST_SEARCHED_NODE));
                 e.mem.set_u32(node.wrapping_add(NODE_PARENT), current);
-                fn_006b94a0(e, queue, Ptr::new(node));
-                let heuristic = fn_006b9130(e, Ptr::new(node));
-                let best = Ptr::new(e.mem.u32(base.wrapping_add(BEST_NODE)));
-                let best_heuristic = fn_006b9130(e, best);
+                e.call(0x006b_94a0, &args![queue, Ptr::<()>::new(node)]);
+                let heuristic = e.call(0x006b_9130, &args![Ptr::<()>::new(node)]).f64();
+                let best = Ptr::<()>::new(e.mem.u32(base.wrapping_add(BEST_NODE)));
+                let best_heuristic = e.call(0x006b_9130, &args![best]).f64();
                 if fcom_status(best_heuristic, heuristic) & 0x41 == 0 {
                     e.mem.set_u32(base.wrapping_add(BEST_NODE), node);
                 }
@@ -543,7 +564,7 @@ pub fn fn_006b8f40(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best:
     let thread = e.call(CURRENT_THREAD_ID, &args![]).u32();
     let running = e.vcall(manager, TASKLET_SLOT, &args![thread]).u8();
     e.mem.set_u8(base.wrapping_add(RUNNING_IN_TASKLET), running);
-    let found = fn_006b9180(e, this);
+    let found = e.call(0x006b_9180, &args![this]).u32();
     let (result, node) = if found != 0 {
         (true, found)
     } else if use_best != 0 {
@@ -621,15 +642,17 @@ pub fn fn_006b8c50(
     };
     e.with_stack(4, |e, mesh_slot| {
         e.mem.set_u32(mesh_slot.addr(), start_mesh);
-        fn_006b8ec0(
-            e,
-            this,
-            start_mesh,
-            mesh_slot,
-            f32::from_bits(x87_quiet_bits(heuristic)),
+        e.call(
+            0x006b_8ec0,
+            &args![
+                this,
+                start_mesh,
+                mesh_slot,
+                f32::from_bits(x87_quiet_bits(heuristic))
+            ],
         );
     });
-    fn_006b8f40(e, this, first, second, 1)
+    e.call(0x006b_8f40, &args![this, first, second, 1u8]).bool()
 }
 
 /// The point a mesh contributes: the search's own location for its start
@@ -705,13 +728,12 @@ fn add_mesh_connections(
                 x87_store32(x87_add(value, x87_m32(cost)))
             });
             e.with_stack(4, |e, local| {
-                let result = fn_006b8fe0(
-                    e,
-                    this,
-                    other,
-                    f32::from_bits(x87_quiet_bits(new_cost)),
-                    local,
-                );
+                let result = e
+                    .call(
+                        0x006b_8fe0,
+                        &args![this, other, f32::from_bits(x87_quiet_bits(new_cost)), local],
+                    )
+                    .u32();
                 if result == 0 {
                     let node = e.mem.u32(local.addr());
                     e.mem.set_u32(node.wrapping_add(NODE_DATA), other);
@@ -875,18 +897,17 @@ fn add_door_connection(
         return;
     };
     e.with_stack(4, |e, local| {
-        let result = fn_006b8fe0(
-            e,
-            this,
-            other,
-            f32::from_bits(x87_quiet_bits(new_cost)),
-            local,
-        );
+        let result = e
+            .call(
+                0x006b_8fe0,
+                &args![this, other, f32::from_bits(x87_quiet_bits(new_cost)), local],
+            )
+            .u32();
         if result == 0 {
             let made = e.mem.u32(local.addr());
             e.mem.set_u32(made.wrapping_add(NODE_DATA), other);
             let heuristic = if e.mem.u8(base.wrapping_add(SAME_SPACE)) != 0 {
-                let value = fn_006b9130(e, node);
+                let value = e.call(0x006b_9130, &args![node]).f64();
                 x87_store32(x87_add(value, value))
             } else {
                 x87_store32(1.0)
@@ -914,7 +935,7 @@ pub fn nav_mesh_info_search_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006b8420(e, this);
+    e.call(0x006b_8420, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -927,7 +948,7 @@ pub fn nav_mesh_info_search_scalar_deleting_destructor(
 /// `006b8e40`, then `00401030(this)` when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn a_star_search_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006b8e40(e, this);
+    e.call(0x006b_8e40, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -944,7 +965,7 @@ pub fn bs_simple_array_a_star_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006b9610(e, this);
+    e.call(0x006b_9610, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -961,7 +982,7 @@ pub fn bs_scrap_array_a_star_node_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006b9660(e, this);
+    e.call(0x006b_9660, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -1256,6 +1277,8 @@ mod b025_tests {
             order,
             vec![
                 (DOOR_LOCK_DESTRUCT, vec![s + 0x2084]),
+                // The AStarSearch destructor body is reached by address (`006b8e40`).
+                (0x006b_8e40, vec![s]),
                 (NODE_MAP_DESTRUCT, vec![s + 0x1ff4]),
                 (NODE_MAP_DESTRUCT, vec![s + 0x14]),
                 (NODE_HEAP_DESTRUCT, vec![s + 4]),

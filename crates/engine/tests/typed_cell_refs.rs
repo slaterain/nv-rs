@@ -4234,6 +4234,12 @@ const XD_NOTED: &[u32] = &[
 /// The family's stand-ins: `operator new`, the constructors (each giving its type), the callees
 /// of other units, the world vtable's slots.
 fn xd_stand_ins(e: &mut Engine) {
+    xd_stand_ins_with(e, true);
+}
+
+/// [`xd_stand_ins`], with the hash map's iterator step (`006b7f20`) standing in or (`map_step`
+/// false) not. A test that names the pathing family leaves the step to it: the family holds it.
+fn xd_stand_ins_with(e: &mut Engine, map_step: bool) {
     e.map(CONTROL, 0x1000);
     e.register(0x0040_1000, xd_new);
     for &addr in XD_NOTED {
@@ -4255,7 +4261,7 @@ fn xd_stand_ins(e: &mut Engine) {
     xe_stand_ins(e);
     xp_stand_ins(e);
     xq_stand_ins(e);
-    xt_stand_ins(e);
+    xt_stand_ins(e, map_step);
     xo_shared_stand_ins(e);
 }
 
@@ -4265,6 +4271,11 @@ fn xd_stand_ins(e: &mut Engine) {
 /// `operator new` failing for some seeds, the thread's word at +0x294 in four forms, JIP's patch
 /// word in three forms where it is on, and JIP's sites of the family with its head site.
 fn xd_world(e: &mut Engine, seed: u32) -> ExtraWorld {
+    xd_world_with(e, seed, true)
+}
+
+/// [`xd_world`], with the hash map's iterator step standing in or not ([`xd_stand_ins_with`]).
+fn xd_world_with(e: &mut Engine, seed: u32, map_step: bool) -> ExtraWorld {
     use engine_core::extend::jip_patches::{FIXES, INSTALLED};
     use engine_core::extend::{Owner, SiteSlot};
     let w = extra_world_with(e, seed, false);
@@ -4307,7 +4318,7 @@ fn xd_world(e: &mut Engine, seed: u32) -> ExtraWorld {
         tls + 0x294,
         [0, 4, 0xffff_fffb, u32::MAX][d.next(4) as usize],
     );
-    xd_stand_ins(e);
+    xd_stand_ins_with(e, map_step);
     if w.jip >= 2 {
         e.on_site(SiteSlot::new(Owner::Jip, 0x0041_1978), jip_copy_site);
         e.on_site(SiteSlot::new(Owner::Jip, 0x0041_2675), jip_hotkey_site);
@@ -6401,9 +6412,10 @@ fn xf_field(d: &mut Draw, pool: &[u32]) -> u32 {
 }
 
 /// The extra data world (`xd_world`) with the page past page 0 mapped (the world chain's payloads
-/// point there), the big-endian flag for some seeds, the stand-ins and the pool.
+/// point there), the big-endian flag for some seeds, the stand-ins and the pool. Its tests name the
+/// pathing family, so the hash map's iterator step is the family's, not a stand-in.
 fn xf_world(e: &mut Engine, seed: u32) -> (ExtraWorld, Vec<u32>) {
-    let w = xd_world(e, seed);
+    let w = xd_world_with(e, seed, false);
     e.map(0x1000, 0x1000);
     e.map(0x011c_5000, 0x1000);
     let mut d = Draw(seed.wrapping_mul(0x2c1b_3c6d) ^ 0x0041_2970);
@@ -13177,9 +13189,9 @@ const XT_EXE_VTABLES: [u32; 2] = [0x0101_59d4, 0x0101_5a08];
 
 /// The part 5 range's stand-ins (`xd_stand_ins` holds them): the counted callees, the other units'
 /// constructors (each giving its type), the simple list's count, the water zone map's update, key,
-/// lookup, the patrol reference's test, the map table's allocation, the array's add-a-slot and
-/// shrink tests, the memory manager's reallocation, and the world vtables' slots.
-fn xt_stand_ins(e: &mut Engine) {
+/// lookup (with `map_step`), the patrol reference's test, the map table's allocation, the array's
+/// add-a-slot and shrink tests, the memory manager's reallocation, and the world vtables' slots.
+fn xt_stand_ins(e: &mut Engine, map_step: bool) {
     for &addr in XT_NOTED {
         e.register(addr, noted);
     }
@@ -13194,7 +13206,9 @@ fn xt_stand_ins(e: &mut Engine) {
     e.register(0x005a_e380, |e, a| ret(e.mem.u32(a[0]) & 1));
     e.register(0x0043_7850, xt_water_update);
     e.register(0x004b_9ba0, |e, a| ret(e.mem.u32(a[0])));
-    e.register(0x006b_7f20, xt_water_lookup);
+    if map_step {
+        e.register(0x006b_7f20, xt_water_lookup);
+    }
     e.register(0x0043_7ab0, |e, a| ret((a[1] ^ e.mem.u32(a[0] + 0xc)) & 1));
     e.register(0x00aa_1070, |e, a| ret(junk(e, a[0].max(4))));
     e.register(0x0076_1540, xt_add_slot);
@@ -15146,7 +15160,6 @@ const XO_NOTED: &[u32] = &[
     0x004b_f150,
     0x0043_85a0,
     0x0043_8690,
-    0x0069_2710,
     0x0060_5fc0,
     0x0041_af70,
 ];
