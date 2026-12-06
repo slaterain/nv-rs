@@ -644,13 +644,21 @@ fn shape_vectors() {
                 vector(e, object, 0x1c, 0x1c);
             }
             3 => {
-                vector(e, object, 0, 0);
-                e.mem.set_u32(object, 0);
+                let first = vector(e, object, 0, 0);
+                e.mem.set_u32(object + 0xc, first + 0x1c);
+                e.register_double(INVALID_PARAMETER, move |e, _| {
+                    // The invalid range must be diagnosed before the insert uses the storage.
+                    e.mem.set_u32(object + 0xc, first);
+                    Ret::default()
+                });
                 e.register(0x0044_d670, |_, _| answer(0));
             }
             _ => {}
         }
         if address == 0x00b0_e090 {
+            if c.word(0) == 0 {
+                e.call(0x00b0_dfb0, &args![object]);
+            }
             let shape = block(e, 0x1c, &[2, 1, 2, 3, 4, 5, 6]);
             vec![object, shape]
         } else {
@@ -1282,7 +1290,14 @@ fn delete_frond_geometry() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .setup(|e, c| {
         world(e);
+        e.register(0x0040_1000, |e, a| answer(e.mem.alloc(a[0].max(4))));
+        e.register(0x0040_1030, |e, a| {
+            e.mem.free(a[0]);
+            Ret::default()
+        });
         let tree = tree(e, 4, 0.0);
+        let geometry = e.mem.u32(tree + 0x60);
+        e.call(0x00b2_e810, &args![geometry, 0, 1]);
         match c.word(0) {
             1 => e.mem.set_u8(tree + 0x45, 0),
             2 => e.mem.set_u32(tree + 0x60, 0),
@@ -1305,6 +1320,7 @@ fn projected_shadow() {
         0x00b0_cd40,
         tree_file::parse_projected_shadow(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Flag])
     .setup(|e, c| {

@@ -8,7 +8,7 @@ use super::speedtreert::{
     self, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
     DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
 };
-use super::FAMILY;
+use super::{geometry_storage, FAMILY};
 use crate::crt;
 use crate::scene::{self, speedtree as scene_tree};
 use engine_core::x87::{

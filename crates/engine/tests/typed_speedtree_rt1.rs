@@ -340,19 +340,29 @@ fn compute() {
         |e, tree, c| {
             let mode = c.word(0);
             compute_world(e);
-            for (field, points) in [
-                (Tree::m_pBranchGeometry, [ONE, HALF, 0, THIRD, TENTH, HALF]),
+            for (field, levels, points) in [
+                (
+                    Tree::m_pBranchGeometry,
+                    1u32,
+                    [ONE, HALF, 0, THIRD, TENTH, HALF],
+                ),
                 (
                     Tree::m_pFrondGeometry,
+                    2,
                     match mode {
-                        2 => [4.0f32.to_bits(), 5.0f32.to_bits(), HALF, ONE, HALF, ONE],
-                        3 => [SIGNALING_NAN, HALF, ONE, ONE, SIGNALING_NAN, 0],
-                        _ => [ONE, HALF, 0, ONE, ONE, HALF],
+                        2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
+                        3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
+                        _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
                     },
                 ),
             ] {
                 let geometry = e.get(tree, field).addr();
                 e.call(0x00b2_e810, &args![geometry, 0, 1]);
+                e.call(0x00b2_fb30, &args![geometry, levels]);
+                if c.word(1) != 0 {
+                    let strip = block(e, 8, &[0x0001_0000, 0x0001_0000]);
+                    e.call(0x00b2_fdc0, &args![geometry, 0, strip, 4]);
+                }
                 let coords = block(e, 0x18, &points);
                 vector(e, geometry + 0x88, coords, 0x18);
             }
@@ -360,8 +370,11 @@ fn compute() {
             words(e, engine + 0xb0, &[0x1000, 0x10a8]);
             e.mem.set_u32(engine + 0xd8, 0x1234_0007);
             e.mem.set_f32(engine + 0xec, 0.625);
-            let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
-            e.mem.set_u16(frond_geometry + 0x20, 0x0203);
+            if c.word(1) == 0 {
+                // The path that skips strip joining still copies both bytes of the frond LOD count.
+                let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
+                e.mem.set_u16(frond_geometry + 0x20, 0x0203);
+            }
             let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
             words(
                 e,

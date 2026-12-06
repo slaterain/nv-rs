@@ -131,7 +131,7 @@ fn world(e: &mut Engine) {
     e.map(0x0106_3000, 0x1000);
     e.mem.set_cstr(0x0106_3e18, b"]");
     for (address, rhs_is_string) in [(0x00ad_4210, false), (0x00ad_42e0, true)] {
-        e.register(address, move |e, a| {
+        e.register_double(address, move |e, a| {
             let string_text = |e: &Engine, string| {
                 if e.mem.u32(string + 0x18) < 16 {
                     string + 4
