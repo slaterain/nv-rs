@@ -20,7 +20,7 @@ pub fn memory_manager(_e: &mut Engine) -> Ptr {
 /// `operator delete` (`cdecl(block)`): the `MemoryManager`'s `Deallocate` with the block, null
 /// included (the deallocation decides what a null block does). The getter the exe calls first
 /// (`00401020`) does nothing but answer the singleton's address, so this uses that address without
-/// the call, as `operator new` does.
+/// the call, as the native `operator new` (`crt_a::operator_new`) does.
 pub fn operator_delete(e: &mut Engine, block: Ptr) {
     let manager = Ptr::<()>::new(MEMORY_MANAGER);
     e.call(DEALLOCATE, &args![manager, block]);

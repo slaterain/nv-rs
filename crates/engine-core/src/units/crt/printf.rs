@@ -635,7 +635,7 @@ pub fn output_s_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u
         let mut text_is_wide = 0u32;
         e.call(LOCALE_UPDATE, &args![update, locale]);
         let fail = |e: &mut Engine| {
-            let error = e.call(ERRNO, &[]).ptr::<()>();
+            let error = e.call(ERRNO_ADDR, &[]).ptr::<()>();
             e.mem.set_u32(error.addr(), 0x16);
             e.call(INVALID_PARAMETER_ADDR, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
