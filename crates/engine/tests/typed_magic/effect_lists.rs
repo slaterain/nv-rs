@@ -52,6 +52,9 @@ const LOOKED_UP_ID: u32 = 0x0100_0123;
 /// The plugin file's chunk tags.
 const CHUNK_CTDA: u32 = 0x4144_5443;
 const CHUNK_EFID: u32 = 0x4449_4645;
+/// The most nodes a list walk or bytes a string walk of the stand-ins takes: a list the code under
+/// test left circular, or a string it left unterminated, fails the test instead of hanging it.
+const WALK_LIMIT: u32 = 0x1000;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -79,15 +82,14 @@ fn block(e: &mut Engine, size: u32, words: &[u32]) -> u32 {
 /// The C string at `at`.
 fn c_string(e: &Engine, at: u32) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut k = at;
-    loop {
+    for k in at..at + WALK_LIMIT {
         let b = e.mem.u8(k);
         if b == 0 {
             return out;
         }
         out.push(b);
-        k += 1;
     }
+    panic!("the string at {at:08x} has no terminator in {WALK_LIMIT:#x} bytes");
 }
 
 /// `text` written at `at`, terminated.
@@ -106,9 +108,17 @@ fn append(e: &mut Engine, list: u32, item: u32) {
         return;
     }
     let mut node = list;
-    while e.mem.u32(node + 4) != 0 {
+    for _ in 0..WALK_LIMIT {
+        if e.mem.u32(node + 4) == 0 {
+            break;
+        }
         node = e.mem.u32(node + 4);
     }
+    assert_eq!(
+        e.mem.u32(node + 4),
+        0,
+        "the list at {list:08x} has no end in {WALK_LIMIT:#x} nodes"
+    );
     let added = block(e, 8, &[item, 0]);
     e.mem.set_u32(node + 4, added);
 }
@@ -157,13 +167,19 @@ fn world(e: &mut Engine) {
     e.register(0x005a_e380, |e, a| {
         let mut n = 0;
         let mut node = a[0];
-        while node != 0 {
+        for _ in 0..WALK_LIMIT {
+            if node == 0 {
+                return ret(n);
+            }
             if e.mem.u32(node) != 0 {
                 n += 1;
             }
             node = e.mem.u32(node + 4);
         }
-        ret(n)
+        panic!(
+            "the list at {:08x} has no end in {WALK_LIMIT:#x} nodes",
+            a[0]
+        );
     });
     // The allocator and `operator delete`.
     e.register(0x0040_1000, |e, a| {

@@ -27,7 +27,7 @@ const PTD: u32 = 0x0520_0000;
 
 /// The form-id table [`form_by_id`] reads: `(id, form)` pairs, ended by a zero id.
 const FORM_TABLE: u32 = PAGE + 0x800;
-/// The list stand-ins' item count.
+/// The list stand-ins' item count; the form-id table ends below it.
 const LIST_COUNT: u32 = PAGE + 0xf00;
 /// What `00485270` answers.
 const COMPONENTS_DIFFER: u32 = PAGE + 0xf04;
@@ -118,10 +118,46 @@ fn cast_type(target: u32) -> u8 {
     }
 }
 
+/// The most nodes [`list_items`] walks: a list left circular fails the test instead of hanging it.
+const WALK_LIMIT: usize = 0x1000;
+
+/// `BSSimpleList::AddHead` (`005ae3d0`, `thiscall(list, &item)`, here given the item): nothing for a
+/// null item; into the embedded node when it is empty; else the embedded node's item moves to a new
+/// node (`00470440`'s copy, its next cleared) linked after the embedded node, ahead of the rest, and
+/// the item takes the embedded node.
+fn add_head(e: &mut Engine, list: u32, item: u32) {
+    if item == 0 {
+        return;
+    }
+    if e.mem.u32(list) != 0 {
+        let node = e.mem.alloc(8);
+        e.mem.set_u32(node, e.mem.u32(list));
+        e.mem.set_u32(node + 4, e.mem.u32(list + 4));
+        e.mem.set_u32(list + 4, node);
+    }
+    e.mem.set_u32(list, item);
+}
+
+/// The items of the list at `head`, in order, its empty embedded node giving none.
+fn list_items(e: &Engine, head: u32) -> Vec<u32> {
+    let mut items = Vec::new();
+    let mut node = head;
+    for _ in 0..WALK_LIMIT {
+        if node == 0 {
+            return items;
+        }
+        let item = e.mem.u32(node);
+        if item != 0 {
+            items.push(item);
+        }
+        node = e.mem.u32(node + 4);
+    }
+    panic!("the list at {head:08x} has no end in {WALK_LIMIT:#x} nodes");
+}
+
 /// The form table's form for `id`, or 0.
 fn form_by_id(e: &mut Engine, id: u32) -> u32 {
-    let mut at = FORM_TABLE;
-    loop {
+    for at in (FORM_TABLE..LIST_COUNT).step_by(8) {
         let key = e.mem.u32(at);
         if key == 0 {
             return 0;
@@ -129,16 +165,16 @@ fn form_by_id(e: &mut Engine, id: u32) -> u32 {
         if key == id {
             return e.mem.u32(at + 4);
         }
-        at += 8;
     }
+    panic!("the form-id table at {FORM_TABLE:08x} has no zero id before {LIST_COUNT:08x}");
 }
 
 /// Adds `(id, form)` to the form table.
 fn add_form(e: &mut Engine, id: u32, form: u32) {
-    let mut at = FORM_TABLE;
-    while e.mem.u32(at) != 0 {
-        at += 8;
-    }
+    let at = (FORM_TABLE..LIST_COUNT - 8)
+        .step_by(8)
+        .find(|at| e.mem.u32(*at) == 0)
+        .expect("the form-id table is full");
     e.mem.set_u32(at, id);
     e.mem.set_u32(at + 4, form);
 }
@@ -267,6 +303,7 @@ fn world(e: &mut Engine) {
         log(e, 0xe3d0, a[0]);
         let item = e.mem.u32(a[1]);
         log(e, 0xe3d1, item);
+        add_head(e, a[0], item);
         let n = e.mem.u32(LIST_COUNT);
         e.mem.set_u32(LIST_COUNT, n + 1);
         ret(0)
@@ -875,6 +912,36 @@ fn magic_set_counter_effects() {
     })
     .run()
     .assert_same();
+}
+
+/// What the native `SetCounterEffects` leaves in the effect's list, run directly: each item of the
+/// given list up to the first null one, each added at the head (so last first), and their count.
+#[test]
+fn magic_set_counter_effects_fills_the_list() {
+    for (shape, expected) in [
+        (0, vec![]),
+        (1, vec![0]),
+        (2, vec![1, 0]),
+        (3, vec![0]),
+        (4, vec![2, 1, 0]),
+    ] {
+        let mut e = Engine::new();
+        world(&mut e);
+        let this = effect(&mut e, 1, 1);
+        e.mem.set_u16(this + 0x6c, 0x7fff);
+        list(&mut e, this + 0xa0, 2);
+        let head = e.mem.alloc(8);
+        list(&mut e, head, shape);
+        let given = list_items(&e, head);
+        setting::set_counter_effects(&mut e, Ptr::new(this), Ptr::new(head));
+        let added: Vec<u32> = expected.iter().map(|k| given[*k]).collect();
+        assert_eq!(list_items(&e, this + 0xa0), added, "shape {shape}");
+        assert_eq!(
+            usize::from(e.mem.u16(this + 0x6c)),
+            added.len(),
+            "shape {shape}"
+        );
+    }
 }
 
 #[test]
