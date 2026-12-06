@@ -30721,6 +30721,14 @@ fn pathfind_paths_compute_low_path_distance() {
     ]))
     .setup(|e, case| {
         paths_stand_ins(e);
+        // The real path builder appends 12-byte space records and 16-byte door records.
+        for (vtable, stride) in [(0x0106_d974, 12), (0x0106_d988, 16)] {
+            let allocate = VT_FN + 0x2200 + stride;
+            e.mem.set_u32(vtable + 4, allocate);
+            e.mem.set_u32(vtable + 8, VT_FN + 8);
+            e.mem.set_u32(vtable + 0xc, VT_FN + 0xc);
+            e.register_double(allocate, move |e, a| ret(e.mem.alloc(a[1] * stride)));
+        }
         put_args(e, case);
         e.mem.set_u32(ARGS + 24, 1);
         e.mem.set_u32(ARGS + 28, 1);
