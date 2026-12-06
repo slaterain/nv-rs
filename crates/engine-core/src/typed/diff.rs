@@ -1650,7 +1650,24 @@ fn hash_page(page: u32, bytes: &[u8]) -> u64 {
 }
 
 fn memory_hash(e: &Engine, stack: Option<(u32, u32)>, nan_payloads: bool, loose: bool) -> u64 {
-    memory_hash_cached(e, stack, nan_payloads, loose, &mut PageHashes::default())
+    let on_stack = |a: u32| stack.is_some_and(|(lo, hi)| (lo..hi).contains(&a));
+    let mut hash = 0u64;
+    for page in e.mem.mapped_pages() {
+        if on_stack(page) && on_stack(page + 0xfff) {
+            continue;
+        }
+        let bytes = comparable_page(page, &e.mem.page_bytes(page), stack, nan_payloads, loose);
+        hash = fold_page(hash, hash_page(page, &bytes));
+    }
+    hash
+}
+
+/// One page's hash folded into the hash of the pages below it. The fold is ordered, not an XOR, so
+/// two pages that hash alike do not cancel.
+fn fold_page(hash: u64, page_hash: u64) -> u64 {
+    (hash ^ page_hash)
+        .wrapping_mul(0x0100_0000_01b3)
+        .rotate_left(23)
 }
 
 /// [`memory_hash`], each page's hash taken from `cache` when the page's bytes are those it holds
@@ -1700,9 +1717,7 @@ fn memory_hash_cached(
                 h
             }
         };
-        hash = (hash ^ page_hash)
-            .wrapping_mul(0x0100_0000_01b3)
-            .rotate_left(23);
+        hash = fold_page(hash, page_hash);
     }
     hash
 }
@@ -3685,6 +3700,9 @@ mod tests {
         e.mem.set_u8(0x0200_1fff, 0);
         assert_eq!(hashes(&e), before);
         e.map(0x0300_0000, 0x1000);
+        assert!(differ(hashes(&e), before));
+        // A page below the cached ones goes in at the front of the cache.
+        e.map(0x01ff_f000, 0x1000);
         assert!(differ(hashes(&e), before));
     }
 
