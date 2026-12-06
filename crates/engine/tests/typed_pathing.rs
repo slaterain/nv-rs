@@ -57440,6 +57440,7 @@ fn scrap_float_array_new() {
     ))
     .common()
     .plain(0x006d_b680)
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[
         Input::Of(&[0, 2]),
         Input::Of(&[0, 1]),
