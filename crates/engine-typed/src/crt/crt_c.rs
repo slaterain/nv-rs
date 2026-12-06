@@ -4,52 +4,56 @@
 //! and the family's float rule applies: the x87 values are kept exact and each arithmetic result
 //! is rounded by the running control word's precision and rounding mode through
 //! [`engine_core::x87`], never by a Rust cast.
+//!
+//! The x87 register stack ([`Fpu`]) with its exact loads, the handler tails' work on it, and the
+//! SSE2 instructions `log10`'s body is made of serve the family's maths modules (`math_a`, `math_b`
+//! and `math_c`) too.
 
 // The SSE2 helpers split words into lanes, as the translation's do: no game code, and the
 // type-aware ban on truncating casts in `typed` is for what is.
 
-use super::FAMILY;
-use engine_core::x87::{x87_fchs, x87_frndint, x87_load64, X87Ext};
-use engine_core::{args, typed_call, Engine};
+use super::{low_byte, low_half, unsigned, FAMILY};
+use engine_core::x87::{x87_fchs, x87_fcom, x87_frndint, x87_load64, X87Ext};
+use engine_core::{typed_call, Engine, Ptr};
 
 /// The extended half pi (`011c1d0a`) `atan2`'s handler loads.
 const HALF_PI_EXTENDED: u32 = 0x011c_1d0a;
 
 /// The x87 register stack of one routine, `ST0` last.
 #[derive(Default)]
-struct Fpu {
-    st: Vec<X87Ext>,
+pub(super) struct Fpu {
+    pub(super) st: Vec<X87Ext>,
 }
 
 impl Fpu {
     /// The stack with `ST0` = `value`.
-    fn with(value: X87Ext) -> Self {
+    pub(super) fn with(value: X87Ext) -> Self {
         Fpu { st: vec![value] }
     }
 
     /// `FLD`.
-    fn push(&mut self, value: X87Ext) {
+    pub(super) fn push(&mut self, value: X87Ext) {
         self.st.push(value);
     }
 
     /// `FSTP ST0`: the value popped.
-    fn pop(&mut self) -> X87Ext {
+    pub(super) fn pop(&mut self) -> X87Ext {
         self.st.pop().expect("x87 stack underflow")
     }
 
     /// `ST(i)`.
-    fn st(&self, i: usize) -> X87Ext {
+    pub(super) fn st(&self, i: usize) -> X87Ext {
         self.st[self.st.len() - 1 - i]
     }
 
     /// `ST(i)` replaced.
-    fn set(&mut self, i: usize, value: X87Ext) {
+    pub(super) fn set(&mut self, i: usize, value: X87Ext) {
         let at = self.st.len() - 1 - i;
         self.st[at] = value;
     }
 
     /// `FXCH ST(i)`.
-    fn fxch(&mut self, i: usize) {
+    pub(super) fn fxch(&mut self, i: usize) {
         let top = self.st.len() - 1;
         self.st.swap(top, top - i);
     }
@@ -57,30 +61,56 @@ impl Fpu {
 
 /// The extended value of a double's bit pattern, exact, a signalling NaN still signalling: what
 /// `__fload_withFB` builds by hand for an exponent of all ones and what `FLD qword` loads for
-/// every other value.
-#[allow(clippy::cast_possible_truncation)]
-fn ext_of_double(bits: u64) -> X87Ext {
+/// every other value (and how an arithmetic instruction widens a double memory operand).
+pub(super) fn ext_of_double(bits: u64) -> X87Ext {
     if bits & 0x7ff0_0000_0000_0000 != 0x7ff0_0000_0000_0000 {
         return X87Ext::load64(f64::from_bits(bits));
     }
-    let (high, low) = ((bits >> 32) as u32, bits as u32);
-    let sign_exponent = ((high | 0x7fff_0000) >> 16) as u16;
+    let (low, high) = super::words(bits);
+    let sign_exponent = low_half((high | 0x7fff_0000) >> 16);
     let top = (high << 11) | (low >> 21);
     X87Ext::from_parts(sign_exponent, (u64::from(top) << 32) | u64::from(low << 11))
 }
 
 /// `FLD tbyte` of the extended constant at `at`.
-fn load_extended(e: &Engine, at: u32) -> X87Ext {
+pub(super) fn load_extended(e: &Engine, at: u32) -> X87Ext {
     let mut bytes = [0u8; 10];
     bytes.copy_from_slice(&e.mem.bytes(at, 10));
     X87Ext(bytes)
 }
 
+/// `FLD qword` of the double at `at`.
+pub(super) fn load_double(e: &Engine, at: u32) -> X87Ext {
+    X87Ext::load64(f64::from_bits(e.mem.u64(at)))
+}
+
+/// A double memory operand of an arithmetic instruction, widened exactly.
+pub(super) fn double_operand(e: &Engine, at: u32) -> X87Ext {
+    ext_of_double(e.mem.u64(at))
+}
+
+/// `FCOM`'s condition codes as `AH` holds them after `FNSTSW AX` (`C0` 0x01, `C2` 0x04, `C3`
+/// 0x40), for `ST0` = `a` and the operand `b`.
+pub(super) fn fcom_ah(a: X87Ext, b: X87Ext) -> u8 {
+    low_byte(u32::from(x87_fcom(a, b) >> 8)) & 0x45
+}
+
+/// A byte's bits as a signed byte, sign-extended to a word (`MOVSX`).
+pub(super) fn sign_extend(byte: u8) -> u32 {
+    unsigned(i32::from(i8::from_ne_bytes([byte])))
+}
+
 /// The stack of a registered form, `ST0` = `st0` on `ST1` = `st1`, each taken exactly.
-fn two_registers(st0: f64, st1: f64) -> Fpu {
+pub(super) fn two_registers(st0: f64, st1: f64) -> Fpu {
     let mut fpu = Fpu::with(ext_of_double(st1.to_bits()));
     fpu.push(ext_of_double(st0.to_bits()));
     fpu
+}
+
+/// `00ed2648` on a stack: `FXCH; FSTP ST0`.
+pub(super) fn drop_st1_in(fpu: &mut Fpu) {
+    fpu.fxch(1);
+    fpu.pop();
 }
 
 // Typed from 00ed2648
@@ -88,9 +118,20 @@ fn two_registers(st0: f64, st1: f64) -> Fpu {
 /// dropped.
 pub fn drop_st1(_e: &mut Engine, st0: f64, st1: f64) -> f64 {
     let mut fpu = two_registers(st0, st1);
-    fpu.fxch(1);
-    fpu.pop();
+    drop_st1_in(&mut fpu);
     fpu.st(0).store64()
+}
+
+/// `00ed2656` (no registered form; `exp`'s handlers jump to it): `FSTP ST0; FLDZ`.
+pub(super) fn pop_load_zero(fpu: &mut Fpu) {
+    fpu.pop();
+    fpu.push(X87Ext::load64(0.0));
+}
+
+/// `00ed2654` on a stack: `FSTP ST0`, then `00ed2656`.
+pub(super) fn pop_two_load_zero_in(fpu: &mut Fpu) {
+    fpu.pop();
+    pop_load_zero(fpu);
 }
 
 // Typed from 00ed2654
@@ -98,10 +139,14 @@ pub fn drop_st1(_e: &mut Engine, st0: f64, st1: f64) -> f64 {
 /// `00ed2656` (`FSTP ST0; FLDZ`), +0 in place of `ST0`.
 pub fn pop_two_load_zero(_e: &mut Engine, st0: f64, st1: f64) -> f64 {
     let mut fpu = two_registers(st0, st1);
-    fpu.pop();
-    fpu.pop();
-    fpu.push(X87Ext::load64(0.0));
+    pop_two_load_zero_in(&mut fpu);
     fpu.st(0).store64()
+}
+
+/// `00ed265d` on a stack: `FSTP ST0; FLD1`.
+pub(super) fn pop_load_one_in(fpu: &mut Fpu) {
+    fpu.pop();
+    fpu.push(X87Ext::load64(1.0));
 }
 
 // Typed from 00ed265d
@@ -109,21 +154,30 @@ pub fn pop_two_load_zero(_e: &mut Engine, st0: f64, st1: f64) -> f64 {
 /// `ST0`.
 pub fn pop_load_one(_e: &mut Engine, st0: f64) -> f64 {
     let mut fpu = Fpu::with(ext_of_double(st0.to_bits()));
-    fpu.pop();
-    fpu.push(X87Ext::load64(1.0));
+    pop_load_one_in(&mut fpu);
     fpu.st(0).store64()
+}
+
+/// `00ed2713` on a stack, `CL` = `sign`: `FCHS` unless it is 0.
+pub(super) fn negate_unless_zero_in(sign: u8, fpu: &mut Fpu) {
+    if sign != 0 {
+        let negated = x87_fchs(fpu.st(0));
+        fpu.set(0, negated);
+    }
 }
 
 // Typed from 00ed2713
 /// A handlers' tail (no Ghidra name; `CL` the sign, 0 for positive): `FCHS` unless `CL` is 0.
-#[allow(clippy::cast_possible_truncation)]
 pub fn negate_unless_zero(_e: &mut Engine, ecx: u32, st0: f64) -> f64 {
     let mut fpu = Fpu::with(ext_of_double(st0.to_bits()));
-    if ecx as u8 != 0 {
-        let negated = x87_fchs(fpu.st(0));
-        fpu.set(0, negated);
-    }
+    negate_unless_zero_in(low_byte(ecx), &mut fpu);
     fpu.st(0).store64()
+}
+
+/// `00ed7d0c` on a stack: `FSTP ST0; FLD tbyte [011c1d0a]`.
+pub(super) fn pop_half_pi_in(e: &Engine, fpu: &mut Fpu) {
+    fpu.pop();
+    fpu.push(load_extended(e, HALF_PI_EXTENDED));
 }
 
 // Typed from 00ed7d0c
@@ -131,8 +185,7 @@ pub fn negate_unless_zero(_e: &mut Engine, ecx: u32, st0: f64) -> f64 {
 /// in place of `ST0`.
 pub fn pop_half_pi(e: &Engine, st0: f64) -> f64 {
     let mut fpu = Fpu::with(ext_of_double(st0.to_bits()));
-    fpu.pop();
-    fpu.push(load_extended(e, HALF_PI_EXTENDED));
+    pop_half_pi_in(e, &mut fpu);
     fpu.st(0).store64()
 }
 
@@ -176,21 +229,19 @@ pub fn initp_misc_winsig(e: &mut Engine, value: u32) {
 // gives what the processor gives. The tables stay in the exe's memory (`010fd380` .. `010fd890`).
 
 /// An XMM register: two 64-bit lanes, low first.
-type Xmm = [u64; 2];
+pub(super) type Xmm = [u64; 2];
 
 /// A double's quiet bit.
-const QUIET_BIT: u64 = 1 << 51;
+pub(super) const QUIET_BIT: u64 = 1 << 51;
 /// The SSE default NaN ("QNaN floating-point indefinite").
-const SSE_DEFAULT_NAN: u64 = 0xfff8_0000_0000_0000;
-/// `___libm_error_support` (`00ed429f`), the exit an error takes.
-const LIBM_ERROR_SUPPORT: u32 = 0x00ed_429f;
+pub(super) const SSE_DEFAULT_NAN: u64 = 0xfff8_0000_0000_0000;
 
-fn nan_bits(bits: u64) -> bool {
+pub(super) fn nan_bits(bits: u64) -> bool {
     bits & 0x7ff0_0000_0000_0000 == 0x7ff0_0000_0000_0000 && bits & 0x000f_ffff_ffff_ffff != 0
 }
 
 /// One lane of an SSE2 double operation `dest op src`, with the instruction's NaN choice.
-fn sse_lane(dest: u64, src: u64, op: fn(f64, f64) -> f64) -> u64 {
+pub(super) fn sse_lane(dest: u64, src: u64, op: fn(f64, f64) -> f64) -> u64 {
     if nan_bits(dest) {
         return dest | QUIET_BIT;
     }
@@ -205,39 +256,39 @@ fn sse_lane(dest: u64, src: u64, op: fn(f64, f64) -> f64) -> u64 {
     }
 }
 
-fn op_add(a: f64, b: f64) -> f64 {
+pub(super) fn op_add(a: f64, b: f64) -> f64 {
     a + b
 }
 
-fn op_sub(a: f64, b: f64) -> f64 {
+pub(super) fn op_sub(a: f64, b: f64) -> f64 {
     a - b
 }
 
-fn op_mul(a: f64, b: f64) -> f64 {
+pub(super) fn op_mul(a: f64, b: f64) -> f64 {
     a * b
 }
 
-fn op_div(a: f64, b: f64) -> f64 {
+pub(super) fn op_div(a: f64, b: f64) -> f64 {
     a / b
 }
 
 /// `ADDSD dest, src`: the low lane.
-fn addsd(dest: Xmm, src: u64) -> Xmm {
+pub(super) fn addsd(dest: Xmm, src: u64) -> Xmm {
     [sse_lane(dest[0], src, op_add), dest[1]]
 }
 
 /// `MULSD dest, src`.
-fn mulsd(dest: Xmm, src: u64) -> Xmm {
+pub(super) fn mulsd(dest: Xmm, src: u64) -> Xmm {
     [sse_lane(dest[0], src, op_mul), dest[1]]
 }
 
 /// `DIVSD dest, src`.
-fn divsd(dest: Xmm, src: u64) -> Xmm {
+pub(super) fn divsd(dest: Xmm, src: u64) -> Xmm {
     [sse_lane(dest[0], src, op_div), dest[1]]
 }
 
 /// `ADDPD dest, src`: both lanes.
-fn addpd(dest: Xmm, src: Xmm) -> Xmm {
+pub(super) fn addpd(dest: Xmm, src: Xmm) -> Xmm {
     [
         sse_lane(dest[0], src[0], op_add),
         sse_lane(dest[1], src[1], op_add),
@@ -245,7 +296,7 @@ fn addpd(dest: Xmm, src: Xmm) -> Xmm {
 }
 
 /// `SUBPD dest, src`.
-fn subpd(dest: Xmm, src: Xmm) -> Xmm {
+pub(super) fn subpd(dest: Xmm, src: Xmm) -> Xmm {
     [
         sse_lane(dest[0], src[0], op_sub),
         sse_lane(dest[1], src[1], op_sub),
@@ -253,7 +304,7 @@ fn subpd(dest: Xmm, src: Xmm) -> Xmm {
 }
 
 /// `MULPD dest, src`.
-fn mulpd(dest: Xmm, src: Xmm) -> Xmm {
+pub(super) fn mulpd(dest: Xmm, src: Xmm) -> Xmm {
     [
         sse_lane(dest[0], src[0], op_mul),
         sse_lane(dest[1], src[1], op_mul),
@@ -261,22 +312,22 @@ fn mulpd(dest: Xmm, src: Xmm) -> Xmm {
 }
 
 /// `ANDPD`/`PAND`.
-fn andpd(a: Xmm, b: Xmm) -> Xmm {
+pub(super) fn andpd(a: Xmm, b: Xmm) -> Xmm {
     [a[0] & b[0], a[1] & b[1]]
 }
 
 /// `ORPD`/`POR`.
-fn orpd(a: Xmm, b: Xmm) -> Xmm {
+pub(super) fn orpd(a: Xmm, b: Xmm) -> Xmm {
     [a[0] | b[0], a[1] | b[1]]
 }
 
 /// `XORPD`/`PXOR`.
-fn xorpd(a: Xmm, b: Xmm) -> Xmm {
+pub(super) fn xorpd(a: Xmm, b: Xmm) -> Xmm {
     [a[0] ^ b[0], a[1] ^ b[1]]
 }
 
 /// `PSRLQ` by `count` (an immediate, or the source register's low lane): above 63 gives zero.
-fn psrlq(a: Xmm, count: u64) -> Xmm {
+pub(super) fn psrlq(a: Xmm, count: u64) -> Xmm {
     if count > 63 {
         [0, 0]
     } else {
@@ -286,7 +337,7 @@ fn psrlq(a: Xmm, count: u64) -> Xmm {
 
 /// The eight words of a register, low first.
 #[allow(clippy::cast_possible_truncation)]
-fn words(a: Xmm) -> [u16; 8] {
+pub(super) fn words(a: Xmm) -> [u16; 8] {
     let mut w = [0u16; 8];
     for (i, word) in w.iter_mut().enumerate() {
         *word = (a[i / 4] >> (16 * (i % 4))) as u16;
@@ -295,56 +346,60 @@ fn words(a: Xmm) -> [u16; 8] {
 }
 
 /// `PEXTRW r32, xmm, i`: the word, zero-extended.
-fn pextrw(a: Xmm, i: usize) -> u32 {
+pub(super) fn pextrw(a: Xmm, i: usize) -> u32 {
     u32::from(words(a)[i])
 }
 
 /// `UNPCKLPD dest, src`: the two low lanes.
-fn unpcklpd(dest: Xmm, src: Xmm) -> Xmm {
+pub(super) fn unpcklpd(dest: Xmm, src: Xmm) -> Xmm {
     [dest[0], src[0]]
 }
 
 /// `MOVLPD xmm, m64` (and `MOVSD xmm, xmm`): the low lane replaced.
-fn movlpd(dest: Xmm, value: u64) -> Xmm {
+pub(super) fn movlpd(dest: Xmm, value: u64) -> Xmm {
     [value, dest[1]]
 }
 
 /// A 16-byte memory operand (`MOVAPD`, a packed instruction's source).
-fn m128(e: &Engine, at: u32) -> Xmm {
+pub(super) fn m128(e: &Engine, at: u32) -> Xmm {
     [e.mem.u64(at), e.mem.u64(at + 8)]
 }
 
 /// A body's `___libm_error_support(&x, &x, &result, code)` with `XMM0`'s low lane in the result
 /// slot (`SUB ESP, 0x1c` and the pointers into it: the argument slot `[ESP+4]` twice), then the
 /// slot as the result (`MOVLPD` back, `FLD`).
-fn sse2_error_one(e: &mut Engine, argument: u32, xmm0: u64, code: u32) -> f64 {
+pub(super) fn sse2_error_one(e: &mut Engine, argument: u32, xmm0: u64, code: u32) -> f64 {
     e.with_stack(8, |e, slot| {
-        let result = slot.addr();
-        e.mem.set_u64(result, xmm0);
-        e.call(LIBM_ERROR_SUPPORT, &args![argument, argument, result, code]);
-        x87_load64(e.mem.u64(result))
+        e.mem.set_u64(slot.addr(), xmm0);
+        let argument = Ptr::new(argument);
+        typed_call!(
+            FAMILY,
+            0x00ed_429f,
+            super::math_b::libm_error_support(e, argument, argument, slot, code)
+        );
+        x87_load64(e.mem.u64(slot.addr()))
     })
 }
 
 /// `UNPCKHPD dest, src`: the two high lanes.
-fn unpckhpd(dest: Xmm, src: Xmm) -> Xmm {
+pub(super) fn unpckhpd(dest: Xmm, src: Xmm) -> Xmm {
     [dest[1], src[1]]
 }
 
 /// `CVTSI2SD dest, r32`: the signed integer, converted exactly, in the low lane.
 #[allow(clippy::cast_possible_truncation)]
-fn cvtsi2sd(dest: Xmm, value: u32) -> Xmm {
+pub(super) fn cvtsi2sd(dest: Xmm, value: u32) -> Xmm {
     [f64::from(value as i32).to_bits(), dest[1]]
 }
 
 /// `CMPEQSD dest, src`: the low lane all ones when the two are equal (ordered), else zero.
-fn cmpeqsd(dest: Xmm, src: u64) -> Xmm {
+pub(super) fn cmpeqsd(dest: Xmm, src: u64) -> Xmm {
     let equal = f64::from_bits(dest[0]) == f64::from_bits(src);
     [if equal { u64::MAX } else { 0 }, dest[1]]
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f64 {
+pub(super) fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f64 {
     let m = |e: &Engine, a: u32| e.mem.u64(a);
     let mut x: [Xmm; 8] = [[0; 2]; 8];
     x[0] = xmm0;
@@ -493,26 +548,26 @@ fn logarithm_sse2(e: &mut Engine, argument: u32, xmm0: Xmm, t: &LogTables) -> f6
 /// zero the argument is compared with, the denormals' scale, the result of +infinity, the
 /// result of a zero, the polynomial pairs (three for `log`, four for `log10`), the two tables
 /// (the reciprocals and the logarithms), and the error codes (NaN, zero, negative).
-struct LogTables {
-    fraction_mask: u32,
-    exponent_bits: u32,
-    index_addend: u32,
-    high_mask: u32,
-    high_subtrahend: Option<u32>,
-    exponent_factor: u32,
-    exact_masks: u32,
-    zero: u32,
-    denormal_scale: u32,
-    infinity: u32,
-    minus_infinity: u32,
-    polynomial: [u32; 3],
-    last_pair: Option<u32>,
-    reciprocals: u32,
-    logarithms: u32,
-    codes: [u32; 3],
+pub(super) struct LogTables {
+    pub(super) fraction_mask: u32,
+    pub(super) exponent_bits: u32,
+    pub(super) index_addend: u32,
+    pub(super) high_mask: u32,
+    pub(super) high_subtrahend: Option<u32>,
+    pub(super) exponent_factor: u32,
+    pub(super) exact_masks: u32,
+    pub(super) zero: u32,
+    pub(super) denormal_scale: u32,
+    pub(super) infinity: u32,
+    pub(super) minus_infinity: u32,
+    pub(super) polynomial: [u32; 3],
+    pub(super) last_pair: Option<u32>,
+    pub(super) reciprocals: u32,
+    pub(super) logarithms: u32,
+    pub(super) codes: [u32; 3],
 }
 
-const LOG10_TABLES: LogTables = LogTables {
+pub(super) const LOG10_TABLES: LogTables = LogTables {
     fraction_mask: 0x010f_d380,
     exponent_bits: 0x010f_d3f0,
     index_addend: 0x010f_d3a0,

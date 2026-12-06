@@ -109,6 +109,31 @@ fn density(e: &mut Engine, _: &[u32]) -> Ret {
     }
 }
 
+/// What the C runtime's `exp` (a CRT native) reads on its x87 path, `__use_sse2_mathfcns` being
+/// clear: the math-error switch, set so a NaN's error is not reported, the Pentium flag (0), the
+/// `FXAM` class table, `exp`'s descriptor with its handlers, its range bound and the extended
+/// +infinity, as the CRT's own test writes them.
+fn exp_world(e: &mut Engine) {
+    for page in [0x0126_f000, 0x011c_1000, 0x011c_2000] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u32(0x0126_fd90, 1);
+    e.mem.write(
+        0x011c_1d1c,
+        &[8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8],
+    );
+    e.mem.set_u64(0x011c_1d14, 1.0f64.to_bits());
+    e.mem.set_u64(0x011c_274e, 0xffff_0000_0000_0000);
+    e.mem.set_u16(0x011c_2756, 0x400d);
+    e.mem.set_u64(0x011c_2730, 0x8000_0000_0000_0000);
+    e.mem.set_u16(0x011c_2738, 0x7fff);
+    e.mem.write(0x011c_276a, b"\x03exp");
+    e.mem.write(0x011c_276a + 0xd, &[1, 0x14]);
+    for (k, target) in (0u32..).zip([0x00ed_9301u32, 0x00ed_265d, 0x00ed_2662, 0x00ed_9441]) {
+        e.mem.set_u32(0x011c_276a + 0x10 + 4 * k, target);
+    }
+}
+
 fn random_world(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -169,7 +194,7 @@ fn random_world(e: &mut Engine) {
         GET_SYSTEM_TIME_AS_FILE_TIME,
     );
     e.register(GET_SYSTEM_TIME_AS_FILE_TIME, system_time_as_file_time);
-    e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
+    exp_world(e);
     // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
     e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
     e.register(0x00ed_11de, |_, _| ret(THREAD_DATA));
