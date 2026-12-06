@@ -34353,12 +34353,7 @@ fn pb26_search(e: &mut Engine, found: u32) {
     e.mem.set_u32(0x0106_c234, VT_FN + 0x210c);
     e.register(VT_FN + 0x2108, |_, _| Ret::default());
     e.register_double(VT_FN + 0x210c, move |_, _| ret(found));
-    for addr in [
-        // INFO_SCRAP_ARRAY_DESTRUCT
-        0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
-    ] {
-        e.register(addr, |_, _| Ret::default());
-    }
+    e.register(0x006a_6b00, |_, _| Ret::default()); // NAVMESH_SEARCH_DESTRUCT
     e.register(0x006e_d100, |_, _| Ret::default()); // PATH_SMOOTHER_CONSTRUCT
     e.register_double(0x006e_d530, |_, _| ret(1)); // PATH_SMOOTHER_RUN
                                                    // POV_SMOOTHER_RUN
