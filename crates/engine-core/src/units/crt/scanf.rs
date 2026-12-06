@@ -261,14 +261,14 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
     let flags = flags | 1;
     e.mem.set_u32(stream + 0xc, flags);
     if flags & 0x10c == 0 {
-        getbuf(e, Ptr::new(stream));
+        e.call(0x00ed_ecf7, &[stream]);
     } else {
         let base = e.mem.u32(stream + 8);
         e.mem.set_u32(stream, base);
     }
     let size = e.mem.u32(stream + 0x18);
     let base = e.mem.u32(stream + 8);
-    let handle = fileno(e, Ptr::new(stream));
+    let handle = e.call(0x00ed_806c, &[stream]).u32();
     let count = e.call(SCAN_READ, &[handle, base, size]).u32();
     e.mem.set_u32(stream + 4, count);
     if count == 0 || count == u32::MAX {
@@ -280,12 +280,12 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
         return -1;
     }
     if e.mem.u32(stream + 0xc) & 0x82 == 0 {
-        let handle = fileno(e, Ptr::new(stream));
-        let info = if handle == u32::MAX || fileno(e, Ptr::new(stream)) == 0xffff_fffe {
+        let handle = e.call(0x00ed_806c, &[stream]).u32();
+        let info = if handle == u32::MAX || e.call(0x00ed_806c, &[stream]).u32() == 0xffff_fffe {
             BAD_IOINFO
         } else {
-            let block = fileno(e, Ptr::new(stream));
-            let low = fileno(e, Ptr::new(stream));
+            let block = e.call(0x00ed_806c, &[stream]).u32();
+            let low = e.call(0x00ed_806c, &[stream]).u32();
             e.mem
                 .u32(PIOINFO.wrapping_add((((block as i32) >> 5) as u32).wrapping_mul(4)))
                 .wrapping_add((low & 0x1f) << 6)
@@ -323,7 +323,7 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
 pub fn ungetc_nolock(e: &mut Engine, c: u32, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if e.mem.u8(stream + 0xc) & 0x40 == 0 {
-        let handle = fileno(e, Ptr::new(stream));
+        let handle = e.call(0x00ed_806c, &[stream]).u32();
         let entry = |e: &Engine| {
             if handle == u32::MAX || handle == 0xffff_fffe {
                 BAD_IOINFO
@@ -354,7 +354,7 @@ pub fn ungetc_nolock(e: &mut Engine, c: u32, stream: Ptr) -> i32 {
         return -1;
     }
     if e.mem.u32(stream + 8) == 0 {
-        getbuf(e, Ptr::new(stream));
+        e.call(0x00ed_ecf7, &[stream]);
     }
     let at = e.mem.u32(stream);
     if at == e.mem.u32(stream + 8) {
@@ -683,7 +683,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
             return -1;
         }
         if e.mem.u8(stream + 0xc) & 0x40 == 0 {
-            let handle = fileno(e, Ptr::new(stream));
+            let handle = e.call(0x00ed_806c, &[stream]).u32();
             let entry = |e: &Engine| {
                 if handle == u32::MAX || handle == 0xffff_fffe {
                     BAD_IOINFO

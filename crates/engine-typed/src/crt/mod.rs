@@ -26,6 +26,7 @@ use engine_core::{entry, AbiFn, Engine};
 
 pub mod math;
 pub mod mem;
+pub mod stream;
 pub mod string;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -328,5 +329,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // core-002 stream: the FILE stream buffers and stream opening.
+        entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
+        entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
+        entry!(0x00ed_7de4, stream::ftbuf(u32, engine_core::Ptr)),
+        entry!(0x00ed_806c, stream::fileno(engine_core::Ptr) -> u32),
+        entry!(0x00ed_8207, stream::freebuf(engine_core::Ptr)),
+        entry!(
+            0x00ed_8238,
+            stream::openfile(engine_core::Ptr, engine_core::Ptr, u32, engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00ed_8501, stream::getstream() -> engine_core::Ptr),
+        entry!(0x00ed_ecf7, stream::getbuf(engine_core::Ptr)),
     ]
 }
