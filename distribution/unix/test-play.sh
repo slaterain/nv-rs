@@ -511,6 +511,30 @@ out=$(env FAKE_FIND="$T/find29.txt" NV_RS_GAME="$game29" $SH "$pkg/play.sh" </de
 check "29 plain play as before: the game profile, no manager list" 'printf "%s" "$out" | grep -qx "NV_RS_PROFILE=game" && ! printf "%s" "$out" | grep -q "NV_RS_MANAGER_APPDATA" && ! printf "%s" "$out" | grep -q "kNVSE"'
 check "29 nothing written in the game's folder or the prefix, after all" '[ "$(outside29)" = "$before29" ]'
 
+# A selected CrossOver bottle's plugin list takes precedence over other bottles' lists.
+bottles="$T/CrossOver/Bottles"
+for bottle in "$bottles/A" "$bottles/A second bottle" "$bottles/Empty"; do
+    mkdir -p "$bottle/drive_c"
+    cp -R "$game29" "$bottle/drive_c/FNV"
+done
+local_a="$bottles/A/drive_c/users/crossover/AppData/Local"
+local_b="$bottles/A second bottle/drive_c/users/crossover/AppData/Local"
+mkdir -p "$local_a/FalloutNV" "$local_b/FalloutNV"
+printf 'Only A.esp\n' >"$local_a/FalloutNV/plugins.txt"
+printf 'Only B.esp\n' >"$local_b/FalloutNV/plugins.txt"
+{
+    printf 'own\t%s\n' "$own29"
+    printf 'appdata\t%s\n' "$local_a" "$local_b"
+    printf 'bottle\t%s\t%s\n' "$bottles/A" "$local_a" "$bottles/A second bottle" "$local_b" "$bottles/Empty" ''
+} >"$T/find-crossover.txt"
+ln -s "$bottles/A second bottle/drive_c/FNV" "$T/linked bottle game"
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$T/linked bottle game" --check </dev/null 2>&1); st=$?
+check "29 selected bottle supplies its own plugin list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_b"'
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$bottles/Empty/drive_c/FNV" --check </dev/null 2>&1); st=$?
+check "29 selected bottle without a list falls back to the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
+out=$(FAKE_FIND="$T/find-crossover.txt" run --mod-manager --game "$game29" --check </dev/null 2>&1); st=$?
+check "29 a game outside CrossOver still uses the first discovered list" '[ $st = 0 ] && printf "%s" "$out" | grep -qxF "NV_RS_MANAGER_APPDATA=$local_a"'
+
 # 24. CI's Linux job (NV_RS_REAL_PROGRAM: the built nv-viewer): the real program takes and refuses
 # the same game folders as the stand-in. Taken, it checks the game's FalloutNV.exe before its
 # expected stop (69: the game does not run on this system yet); these trees' exe is a made-up file,

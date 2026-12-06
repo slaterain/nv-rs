@@ -1300,8 +1300,9 @@ pub fn path_bytes(path: &Path) -> Vec<u8> {
 /// could not be read), `refused<TAB>TEXT` when nv-rs's own folder may not be written at all
 /// ([`own_folder_refusal`]: play.sh stops before its first write and shows TEXT), `game<TAB>STORE<TAB>FOLDER` for each game found, `saves<TAB>FROM<TAB>FOLDER`
 /// for each saves folder found, `appdata<TAB>FOLDER` for each local AppData folder a mod manager
-/// deployed the game's plugin list into ([`Scan::appdata`]; `play.sh --mod-manager` takes the
-/// first). Read by `play.sh`.
+/// deployed the game's plugin list into ([`Scan::appdata`]), and `bottle<TAB>FOLDER<TAB>APPDATA`
+/// for each CrossOver bottle, with its physical path and its first plugin list's local AppData
+/// folder (empty if it has no list). Read by `play.sh`.
 pub fn report(home: &Home) -> String {
     let scan = scan(home);
     let never = never_written_from(home, &scan);
@@ -1331,6 +1332,22 @@ pub fn report(home: &Home) -> String {
     }
     for local in &scan.appdata {
         out.push_str(&format!("appdata\t{}\n", escape(&path_bytes(local))));
+    }
+    if home.system == System::MacOs {
+        for prefix in &scan.prefixes {
+            let Ok(bottle) = prefix.canonicalize() else {
+                continue;
+            };
+            let local = scan
+                .appdata
+                .iter()
+                .find(|local| local.starts_with(prefix))
+                .map_or_else(String::new, |local| escape(&path_bytes(local)));
+            out.push_str(&format!(
+                "bottle\t{}\t{local}\n",
+                escape(&path_bytes(&bottle))
+            ));
+        }
     }
     out
 }
