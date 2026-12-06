@@ -1082,7 +1082,6 @@ fn memcpy_s() {
         mem::memcpy_s(Ptr, u32, Ptr, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x00ec_85e3])
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 4, 0x10, 0x200]),
@@ -1763,7 +1762,6 @@ fn crte_initp_eh_hooks() {
 fn crte_fileno() {
     Diff::new(entry!(0x00ed_806c, crt_e::fileno(Ptr) -> u32))
         .common()
-        .translation_calls_plainly(&[0x00ec_85e3])
         .inputs(&[Input::Of(&[0, OUT, OUT + 0x10])])
         .setup(|e, case| {
             crte_world(e);
@@ -2008,8 +2006,7 @@ const CRTB_CACHED: u32 = 0x0500_3000;
 const CRTB_PROC: u32 = 0x0500_4000;
 /// The words the doubled functions read, so each stand-in stays a plain function.
 const CRTB_CONFIG: u32 = 0x0500_5000;
-/// `_unlock` and the import it leaves the section through.
-const CRTB_UNLOCK: u32 = 0x00ed_de5f;
+/// The import `_unlock` leaves the section through.
 const CRTB_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 /// The lock table's entry for lock 0xA.
 const CRTB_LOCK_A: u32 = 0x011c_28a8 + 0xa * 8;
@@ -2136,7 +2133,6 @@ fn crtb_mtinitlocknum_finally() {
             e.register(CRTB_LEAVE_CRITICAL_SECTION, |_, _| ret(0));
             vec![]
         }))
-        .translation_calls_plainly(&[CRTB_UNLOCK])
         .run()
         .assert_same();
 }
@@ -2183,7 +2179,6 @@ fn crta_encoded_null() {
 fn crta_unlock_d() {
     Diff::new(entry!(0x00ed_1153, crt_a::fn_00ed1153()))
         .common()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);
@@ -2199,7 +2194,6 @@ fn crta_unlock_d() {
 fn crta_unlock_c() {
     Diff::new(entry!(0x00ed_115c, crt_a::fn_00ed115c()))
         .common()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);

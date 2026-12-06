@@ -4,9 +4,10 @@
 //! and nothing here computes a float.
 //!
 //! The singletons' storage and guard words sit at their `.data` addresses, filled with a pattern
-//! first so every byte a constructor leaves alone shows. What stands in: `_atexit`,
-//! `MemoryManager::Allocate` (the block or null the case asks for), `MemoryManager::Deallocate` and
-//! the network utility's callback, each writing its words to a log; `memset` runs.
+//! first so every byte a constructor leaves alone shows. What stands in: `__onexit` (under
+//! `_atexit`), `MemoryManager::Allocate` (the block or null the case asks for),
+//! `MemoryManager::Deallocate` and the network utility's callback, each writing its words to a
+//! log; `memset` runs.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -27,7 +28,8 @@ const ALLOCATED: u32 = 0x0300_0ff0;
 const HEAP: u32 = 0x0400_0000;
 const BLOCK: u32 = HEAP + 0x100;
 
-const ATEXIT: u32 = 0x00ec_658f;
+/// `__onexit`, which `_atexit` (this family's) hands its function to.
+const ONEXIT: u32 = 0x00ec_6553;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
 /// Where the network utility's callback stands.
@@ -66,9 +68,13 @@ fn world(e: &mut Engine, sse2: u32) {
         e.mem.set_u32(at, 0xdddd_dddd);
     }
     e.mem.set_u32(SSE2_AVAILABLE, sse2);
-    e.register(ATEXIT, |e, a| {
-        log(e, ATEXIT, &a[..1]);
-        Ret::default()
+    // It answers the function (stored), so `_atexit` answers 0.
+    e.register(ONEXIT, |e, a| {
+        log(e, ONEXIT, &a[..1]);
+        Ret {
+            eax: a[0],
+            ..Ret::default()
+        }
     });
     e.register(ALLOCATE, |e, a| {
         log(e, ALLOCATE, &a[..2]);

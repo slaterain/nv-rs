@@ -19,8 +19,10 @@ const DENSITY_CALLS: u32 = 0x0301_0000;
 const DENSITY_LIMIT: u32 = DENSITY_CALLS + 4;
 const DENSITY_VALUE: u32 = DENSITY_CALLS + 8;
 const CLOCK: u32 = DENSITY_CALLS + 12;
-/// The thread data `__getptd_noexit` and `_getptd` hand back.
+/// The thread data the FLS getter hands back.
 const THREAD_DATA: u32 = DENSITY_CALLS + 0x800;
+/// The FLS getter `TlsGetValue` answers.
+const FLS_GETTER: u32 = 0x0e7f_0000;
 const ONEXIT: u32 = 0x00ec_6553;
 const GET_SYSTEM_TIME_AS_FILE_TIME_SLOT: u32 = 0x00fd_f184;
 const GET_SYSTEM_TIME_AS_FILE_TIME: u32 = 0x0301_0300;
@@ -122,6 +124,7 @@ fn random_world(e: &mut Engine) {
         0x0102_e000,
         0x0107_d000,
         0x010a_5000,
+        0x011c_1000,
         0x011f_8000,
         0x011f_9000,
         0x0127_0000,
@@ -170,9 +173,13 @@ fn random_world(e: &mut Engine) {
     );
     e.register(GET_SYSTEM_TIME_AS_FILE_TIME, system_time_as_file_time);
     e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
-    // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
-    e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
-    e.register(0x00ed_11de, |_, _| ret(THREAD_DATA));
+    // The thread data the C runtime's `fabs` sets `errno` in on a NaN, as `__getptd_noexit` (the
+    // crt family's) finds it: the FLS getter in the TLS slot (`TlsGetValue`) hands it back, and
+    // `GetLastError` and `SetLastError` keep the last error.
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, |_, _| ret(THREAD_DATA));
     for (address, message) in [
         (0x010a_5968, "Random number generator not initialised"),
         (0x010a_5998, "Newran: illegal combination"),

@@ -4,10 +4,12 @@
 //! table (`__pioinfo`) has one block of entries ([`IOINFO`]); the lock table's sections are all set
 //! up, so `_lock` only enters them. What stands in, each logging its words and answering what the
 //! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA`,
-//! `GetLastError`, `_write_nolock`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`,
-//! `_output_l`, `_ftbuf`, `_flsbuf` and `_vsnprintf_l`, and `_write` where nothing calls it plainly.
-//! `_write` (elsewhere), `_lock` and `_unlock` run translated; `_fileno`, `__doserrno`, `_dosmaperr`
-//! and the invalid-parameter report are CRT natives on the typed side and translated on the other.
+//! `GetLastError`, `_write_nolock` and `_vsnprintf_l`, and `_write` where nothing calls it plainly;
+//! `_write` elsewhere runs translated. `_fileno`, `__doserrno`, `_dosmaperr`, the invalid-parameter
+//! report, `_lock` and `_unlock` are CRT natives on the typed side and translated on the other.
+//! The tests that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`,
+//! `_ftbuf` or `_flsbuf` (natives with suites of their own) stand those in and name no family of
+//! the C runtime ([`Io`]).
 
 use super::*;
 use engine_typed::crt::stdio;
@@ -40,12 +42,9 @@ const PIOINFO: u32 = 0x0127_0960;
 const NHANDLE: u32 = 0x0127_094c;
 const BAD_IOINFO: u32 = 0x011c_26f0;
 
-/// The callees the translations reach with a plain Rust call: `_errno`, `_lock`, `_unlock`,
-/// `memcpy` and `_write`.
-const ERRNO: u32 = 0x00ec_85e3;
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
+/// `memcpy`, which the translations reach with a plain Rust call.
 const MEMCPY: u32 = 0x00ec_44d0;
+/// `_write`, a native of this family that some tests stand in.
 const WRITE: u32 = 0x00ed_c743;
 
 /// The handles: open (3), open in a text mode (4), open for unicode (5), not open (6).
@@ -103,6 +102,36 @@ fn streams(e: &mut Engine) {
         }
         ret(written(e.mem.u32(WRITE_MODE), a[2]))
     });
+    e.register(0x00ec_dd3e, |e, a| {
+        for w in &a[..5] {
+            log(e, 0xdd3e, *w);
+        }
+        ret(0x2a)
+    });
+}
+
+/// `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf` and `_flsbuf`:
+/// natives of this family with suites of their own (`typed_crt_lowio`, `typed_crt_stream`,
+/// `typed_crt_output`). The tests that reach them name no
+/// family of the C runtime ([`Io::io`]), so they stand in here, each logging its words and answering
+/// what the case's control words say.
+fn io_stand_ins(e: &mut Engine) {
+    e.register(0x00ed_8238, |e, a| {
+        for w in &a[..4] {
+            log(e, 0x8238, *w);
+        }
+        ret(if e.mem.u8(a[0]) == b'H' { a[3] } else { 0 })
+    });
+    e.register(0x00ed_2f21, |e, a| {
+        for w in &a[..3] {
+            log(e, 0x2f21, *w);
+        }
+        for i in 0..3 {
+            let word = e.mem.u32(a[3] + 4 * i);
+            log(e, 0x2f22, word);
+        }
+        ret(0x11)
+    });
     e.register(0x00ed_813a, |e, a| {
         log(e, 0x813a, a[0]);
         ret(e.mem.u32(CLOSE_ANSWER))
@@ -115,25 +144,9 @@ fn streams(e: &mut Engine) {
         log(e, 0x8501, 0);
         ret(e.mem.u32(GETSTREAM_ANSWER))
     });
-    e.register(0x00ed_8238, |e, a| {
-        for w in &a[..4] {
-            log(e, 0x8238, *w);
-        }
-        ret(if e.mem.u8(a[0]) == b'H' { a[3] } else { 0 })
-    });
     e.register(0x00ed_7d48, |e, a| {
         log(e, 0x7d48, a[0]);
         ret(0x55)
-    });
-    e.register(0x00ed_2f21, |e, a| {
-        for w in &a[..3] {
-            log(e, 0x2f21, *w);
-        }
-        for i in 0..3 {
-            let word = e.mem.u32(a[3] + 4 * i);
-            log(e, 0x2f22, word);
-        }
-        ret(0x11)
     });
     e.register(0x00ed_7de4, |e, a| {
         log(e, 0x7de4, a[0]);
@@ -153,12 +166,23 @@ fn streams(e: &mut Engine) {
         e.mem.set_u32(a[1] + 0x18, size);
         ret(a[0] & 0xff)
     });
-    e.register(0x00ec_dd3e, |e, a| {
-        for w in &a[..5] {
-            log(e, 0xdd3e, *w);
-        }
-        ret(0x2a)
-    });
+}
+
+/// The tests that reach the stand-ins of [`io_stand_ins`]: [`Common::common`] without the C
+/// runtime's family, so every call into it goes by address on both sides, its words compared, and
+/// what each of its natives does is compared in its own test.
+trait Io {
+    fn io(self) -> Diff;
+}
+
+impl Io for Diff {
+    fn io(self) -> Diff {
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.family(&leaf::LEAVES)
+            .goes_by_address(&members)
+            .max_calls(MAX_CALLS)
+            .max_cases(160)
+    }
 }
 
 /// A stream at `at`: its pointer `held` bytes past its buffer, `room` left, the flags, the handle
@@ -238,7 +262,6 @@ const LOCKED_STREAMS: &[u32] = &[IOB, IOB_MIDDLE, IOB_LAST, IOB - 1, IOB_LAST + 
 fn lock_file() {
     Diff::new(entry!(0x00ec_e01b, stdio::lock_file(Ptr)))
         .common()
-        .translation_calls_plainly(&[LOCK])
         .inputs(&[
             Input::Of(LOCKED_STREAMS),
             Input::Of(&[0, 0x8000, 0x7fff_ffff, 0x48]),
@@ -256,7 +279,6 @@ fn lock_file() {
 fn unlock_file() {
     Diff::new(entry!(0x00ec_e08e, stdio::unlock_file(Ptr)))
         .common()
-        .translation_calls_plainly(&[UNLOCK])
         .inputs(&[
             Input::Of(LOCKED_STREAMS),
             Input::Of(&[0, 0x8000, 0xffff_ffff, 0x8048]),
@@ -277,7 +299,6 @@ const INDEXES: &[u32] = &[3, 0, 0x13, 0x14, 0x15, 0x100, 0xffff_ffff, 0xffff_fff
 fn lock_file2() {
     Diff::new(entry!(0x00ec_e05c, stdio::lock_file2(i32, Ptr)))
         .common()
-        .translation_calls_plainly(&[LOCK])
         .inputs(&[Input::Of(INDEXES), Input::Of(&[0, 0x8000, 0x7fff_7fff])])
         .setup(|e, case| {
             streams(e);
@@ -292,7 +313,6 @@ fn lock_file2() {
 fn unlock_file2() {
     Diff::new(entry!(0x00ec_e0ca, stdio::unlock_file2(i32, Ptr)))
         .common()
-        .translation_calls_plainly(&[UNLOCK])
         .inputs(&[Input::Of(INDEXES), Input::Of(&[0, 0x8000, 0xffff_ffff])])
         .setup(|e, case| {
             streams(e);
@@ -303,13 +323,12 @@ fn unlock_file2() {
         .assert_same();
 }
 
-/// `_flush` of every kind of stream, its bytes written by the real `_write` (called plainly by the
-/// translation) to a handle open, not open or -2, whose `_write_nolock` writes all, fewer or fails.
+/// `_flush` of every kind of stream, its bytes written by the real `_write` (a native of this family)
+/// to a handle open, not open or -2, whose `_write_nolock` writes all, fewer or fails.
 #[test]
 fn flush() {
     Diff::new(entry!(0x00ec_d8e6, stdio::flush(Ptr) -> i32))
         .common()
-        .translation_calls_plainly(&[ERRNO, WRITE])
         .max_cases(400)
         .inputs(&[
             Input::Of(&[0x0a, 0x102, 0x8a, 0x2, 0x9, 0xb, 0x88, 0x1a]),
@@ -328,13 +347,12 @@ fn flush() {
 }
 
 /// `_fclose_nolock` of a stream in use or not, whose close works or fails. A stream being written
-/// holds nothing, so its flush writes nothing (`_flush` writes through `_fileno` and `_write`; its
-/// translation calls `_write` plainly). The temporary name is in [`fclose_nolock_frees_the_name`].
+/// holds nothing, so its flush writes nothing (`_flush` writes through `_fileno` and `_write`). The
+/// temporary name is in [`fclose_nolock_frees_the_name`].
 #[test]
 fn fclose_nolock() {
     Diff::new(entry!(0x00ec_9890, stdio::fclose_nolock(Ptr) -> i32))
-        .common()
-        .translation_calls_plainly(&[ERRNO])
+        .io()
         .inputs(&[
             Input::Of(&[0x0a, 0x1, 0x2, 0x80, 0x83, 0x4, 0, 0x40, 0x8009]),
             Input::Of(&[0, 0xffff_ffff, 0x8000_0000, 1]),
@@ -342,6 +360,7 @@ fn fclose_nolock() {
         ])
         .setup(|e, case| {
             streams(e);
+            io_stand_ins(e);
             stream(e, STREAM, 0, 0x10, case.word(0), OPEN, 8);
             e.mem.set_u32(CLOSE_ANSWER, case.word(1));
             vec![case.word(2)]
@@ -360,6 +379,7 @@ fn fclose_nolock_frees_the_name() {
         let run = |typed: bool| {
             let mut e = Engine::new_untyped_for_test();
             streams(&mut e);
+            io_stand_ins(&mut e);
             stream(&mut e, STREAM, 0, 0x10, 0x1, OPEN, 8);
             e.mem.set_u32(CLOSE_ANSWER, close);
             let name = e.call(0x00ed_0cdf, &args![8u32]).u32();
@@ -414,8 +434,7 @@ const GOT: &[u32] = &[STREAM, IOB_MIDDLE, 0];
 #[test]
 fn fsopen() {
     Diff::new(entry!(0x00ec_9983, stdio::fsopen(Ptr, Ptr, u32) -> Ptr))
-        .common()
-        .translation_calls_plainly(&[ERRNO, UNLOCK])
+        .io()
         .inputs(&[
             Input::Of(NAMES),
             Input::Of(NAMES),
@@ -424,6 +443,7 @@ fn fsopen() {
         ])
         .setup(|e, case| {
             streams(e);
+            io_stand_ins(e);
             e.mem.set_u32(GETSTREAM_ANSWER, case.word(3));
             e.mem.set_u32(IOB_MIDDLE + 0xc, 0x8000);
             vec![case.word(0), case.word(1), case.word(2)]
@@ -435,11 +455,11 @@ fn fsopen() {
 #[test]
 fn fopen() {
     Diff::new(entry!(0x00ec_9a47, stdio::fopen(Ptr, Ptr) -> Ptr))
-        .common()
-        .translation_calls_plainly(&[ERRNO, UNLOCK])
+        .io()
         .inputs(&[Input::Of(NAMES), Input::Of(NAMES), Input::Of(GOT)])
         .setup(|e, case| {
             streams(e);
+            io_stand_ins(e);
             e.mem.set_u32(GETSTREAM_ANSWER, case.word(2));
             vec![case.word(0), case.word(1)]
         })
@@ -484,8 +504,8 @@ fn fwrite_nolock() {
         0x00ec_af24,
         stdio::fwrite_nolock(Ptr, u32, u32, Ptr) -> u32
     ))
-    .common()
-    .translation_calls_plainly(&[ERRNO, MEMCPY])
+    .io()
+    .translation_calls_plainly(&[MEMCPY])
     .max_cases(600)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
@@ -496,6 +516,7 @@ fn fwrite_nolock() {
     ])
     .setup(|e, case| {
         streams(e);
+        io_stand_ins(e);
         e.register(WRITE, |e, a| {
             for w in &a[..3] {
                 log(e, 0xc743, *w);
@@ -528,8 +549,7 @@ fn fwrite_nolock_count_edge() {
         0x00ec_af24,
         stdio::fwrite_nolock(Ptr, u32, u32, Ptr) -> u32
     ))
-    .common()
-    .translation_calls_plainly(&[ERRNO])
+    .io()
     .inputs(&[
         Input::Of(&[3, 7, 0x10, 0x18, 0xffff_ffff]),
         Input::Of(&[0, 1]),
@@ -537,6 +557,7 @@ fn fwrite_nolock_count_edge() {
     ])
     .setup(|e, case| {
         streams(e);
+        io_stand_ins(e);
         e.register(WRITE, |e, a| {
             for w in &a[..3] {
                 log(e, 0xc743, *w);
@@ -553,16 +574,16 @@ fn fwrite_nolock_count_edge() {
 }
 
 /// `_fwrite_nolock` with a buffer whose bytes `_flush` can't write: the elements written answer.
-/// Its flush writes through the real `_write`, which its translation calls plainly, and every case
-/// stops there, before `_fwrite_nolock`'s own call of it.
+/// Its flush writes through `_write` (translated on both sides here: [`Io`]), and every case stops
+/// there, before `_fwrite_nolock`'s own call of it.
 #[test]
 fn fwrite_nolock_flush_fails() {
     Diff::new(entry!(
         0x00ec_af24,
         stdio::fwrite_nolock(Ptr, u32, u32, Ptr) -> u32
     ))
-    .common()
-    .translation_calls_plainly(&[ERRNO, MEMCPY, WRITE])
+    .io()
+    .translation_calls_plainly(&[MEMCPY])
     .inputs(&[
         Input::Of(&[1, 2, 4]),
         Input::Of(&[0x20, 0x11]),
@@ -571,6 +592,7 @@ fn fwrite_nolock_flush_fails() {
     ])
     .setup(|e, case| {
         streams(e);
+        io_stand_ins(e);
         stream(e, STREAM, 6, case.word(2), 0x10a, OPEN, 8);
         e.mem.set_u32(WRITE_MODE, case.word(3));
         vec![DATA, case.word(0), case.word(1), STREAM]
@@ -587,8 +609,8 @@ fn fwrite() {
         0x00ec_b086,
         stdio::fwrite(Ptr, u32, u32, Ptr) -> u32
     ))
-    .common()
-    .translation_calls_plainly(&[ERRNO, MEMCPY, LOCK, UNLOCK])
+    .io()
+    .translation_calls_plainly(&[MEMCPY])
     .inputs(&[
         Input::Of(&[4, 0]),
         Input::Of(&[3, 0]),
@@ -598,6 +620,7 @@ fn fwrite() {
     ])
     .setup(|e, case| {
         streams(e);
+        io_stand_ins(e);
         e.register(WRITE, |e, a| {
             for w in &a[..3] {
                 log(e, 0xc743, *w);
@@ -621,8 +644,7 @@ fn fwrite() {
 #[test]
 fn fprintf() {
     Diff::new((0x00ec_9774, stdio::fprintf_entry as AbiFn))
-        .common()
-        .translation_calls_plainly(&[ERRNO, LOCK, UNLOCK])
+        .io()
         .max_cases(400)
         .inputs(&[
             Input::Of(&[STREAM, IOB_MIDDLE, 0]),
@@ -634,6 +656,7 @@ fn fprintf() {
         ])
         .setup(|e, case| {
             streams(e);
+            io_stand_ins(e);
             let at = case.word(0);
             if at != 0 {
                 stream(e, at, 0, 0, case.word(2), case.word(3), 0);

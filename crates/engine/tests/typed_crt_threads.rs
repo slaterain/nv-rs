@@ -11,10 +11,10 @@
 //! What stands in, each logging its words: the imports (the system's answers chosen per case from
 //! the control page), the KERNEL32 procedures `GetProcAddress` gives (the FLS functions, and
 //! `EncodePointer`/`DecodePointer` as an XOR), the runtime's heap (`__calloc_crt`, `_malloc`,
-//! `free`), `___set_flsgetvalue`, `__set_error_mode`, `strcpy_s`, `__invoke_watson`,
-//! `__crtMessageBoxA`, `__crtExitProcess`, `___addlocaleref` and the exit routine `_amsg_exit`
-//! decodes. Everything else (`__decode_pointer`, `__encode_pointer`, `_initptd`, `__mtterm`,
-//! `__init_pointers`, `_amsg_exit`, the locale references, the string routines) runs as it is.
+//! `free`), `__set_error_mode`, `strcpy_s`, `__invoke_watson`, `__crtMessageBoxA` and the exit
+//! routine `_amsg_exit` decodes. Everything else (`__decode_pointer`, `__encode_pointer`,
+//! `___set_flsgetvalue`, `_initptd`, `___addlocaleref`, `__mtterm`, `__init_pointers`,
+//! `_amsg_exit`, `__crtExitProcess`, the locale references, the string routines) runs as it is.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -67,6 +67,7 @@ const GET_LAST_ERROR: u32 = 0x00fd_f094;
 const GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
 const WRITE_FILE: u32 = 0x00fd_f0dc;
 const IS_DEBUGGER_PRESENT: u32 = 0x00fd_f0f0;
+const EXIT_PROCESS: u32 = 0x00fd_f0ec;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const SLEEP: u32 = 0x00fd_f104;
 const GET_CURRENT_PROCESS: u32 = 0x00fd_f110;
@@ -101,27 +102,10 @@ const POINTER_KEY: u32 = 0x5a5a_0f0f;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-const SET_FLSGETVALUE: u32 = 0x00ed_100d;
 const SET_ERROR_MODE: u32 = 0x00ee_1dac;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
-const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
-const ADD_LOCALE_REF: u32 = 0x00ec_f5b6;
-const CLEAR_01270A60: u32 = 0x00ed_5bae;
-/// What a call's translation reaches plainly: `__crt_waiting_on_module_handle`, `__mtterm`,
-/// `__init_pointers`, `__encode_pointer`, `__decode_pointer`, `_initptd`, `_amsg_exit`,
-/// `_errno`, `___removelocaleref` and `___freetlocinfo`.
-const WAITING_ON_MODULE_HANDLE: u32 = 0x00ec_cc25;
-const MTTERM: u32 = 0x00ed_1041;
-const INIT_POINTERS: u32 = 0x00ec_cf0f;
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
-const DECODE_POINTER: u32 = 0x00ed_0f92;
-const INIT_PTD: u32 = 0x00ed_107e;
-const AMSG_EXIT: u32 = 0x00ec_cc55;
-const ERRNO: u32 = 0x00ec_85e3;
-const REMOVE_LOCALE_REF: u32 = 0x00ec_f645;
-const FREE_TLOCINFO: u32 = 0x00ec_f46d;
 
 /// The runtime's data.
 const FLS_INDEX: u32 = 0x011c_1cbc;
@@ -381,7 +365,6 @@ fn world(e: &mut Engine) {
         }),
         (MALLOC, 0x0cdf, |e, a| heap_block(e, a[0])),
         (FREE, 0xd291, zero),
-        (SET_FLSGETVALUE, 0x100d, |_, _| FLS_GET_FN),
         (SET_ERROR_MODE, 0x1dac, |e, _| e.mem.u32(ERROR_MODE)),
         (STRCPY_S, 0x65a6, |e, a| {
             let mut i = 0;
@@ -397,9 +380,7 @@ fn world(e: &mut Engine) {
         }),
         (INVOKE_WATSON, 0x7b08, zero),
         (CRT_MESSAGE_BOX_A, 0x1c43, one),
-        (CRT_EXIT_PROCESS, 0xcca9, zero),
-        (ADD_LOCALE_REF, 0xf5b6, zero),
-        (CLEAR_01270A60, 0x5bae, zero),
+        (EXIT_PROCESS, 0x90ec, zero),
     ] {
         stand_in(e, addr, tag, answer);
     }
@@ -490,7 +471,6 @@ fn getptd() {
 fn freefls() {
     Diff::new(entry!(0x00ed_11f8, threads::freefls(u32)))
         .common()
-        .translation_calls_plainly(&[REMOVE_LOCALE_REF, FREE_TLOCINFO])
         .inputs(&[
             Input::Of(&[1, 0]),
             Input::Of(&[0x7f, 0, 0x55, 0x2a]),
@@ -564,14 +544,6 @@ fn freefls() {
 fn mtinit() {
     Diff::new(entry!(0x00ed_1327, threads::mtinit() -> u32))
         .common()
-        .translation_calls_plainly(&[
-            WAITING_ON_MODULE_HANDLE,
-            MTTERM,
-            INIT_POINTERS,
-            ENCODE_POINTER,
-            DECODE_POINTER,
-            INIT_PTD,
-        ])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])])
         .setup(with(|e, case| {
             for (number, _) in STATIC_LOCK_NUMBERS.iter().zip(0..) {
@@ -733,12 +705,13 @@ fn unlock() {
 fn mtinitlocknum() {
     Diff::new(entry!(0x00ed_de76, threads::mtinitlocknum(u32) -> u32))
         .common()
-        .translation_calls_plainly(&[ERRNO])
         .inputs(&[
             Input::Of(&[0x11, 0xd, 0x23]),
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[1, 0]),
         ])
+        // Before the heap is ready, `__crtExitProcess` (this family's) ends the process.
+        .expect_stops(|case| case.word(2) == 0)
         .setup(with(|e, case| {
             match case.word(1) {
                 1 => e.mem.set_u32(HEAP_FAILS, 1),
@@ -761,7 +734,6 @@ fn mtinitlocknum() {
 fn lock() {
     Diff::new(entry!(0x00ed_df39, threads::lock(u32)))
         .common()
-        .translation_calls_plainly(&[AMSG_EXIT, ERRNO])
         .inputs(&[Input::Of(&[0xd, 0x11, 0x23]), Input::Of(&[0, 1])])
         .setup(with(|e, case| {
             e.mem.set_u32(HEAP_FAILS, case.word(1));

@@ -17913,7 +17913,8 @@ fn sl_point_search_new() {
                 log(e, 0x54a0, a[2]);
                 ret(e.mem.alloc(a[1].max(4)))
             });
-            e.register(0x00ed_1165, |_, _| ret(0));
+            // The thread has no data: `__getptd_noexit` (the crt family's) finds no block and gets none.
+            thread_data(e, 0);
             // `006dcbb0` is `location::new` already, so it is not stood in.
             let this = e.mem.alloc(0x20f0);
             for i in 0..0x83c {

@@ -1,12 +1,13 @@
 //! The start-up, exit, error and heap routines (`engine_typed::crt::runtime`), each against its
 //! translation.
 //!
-//! What stands in, besides the family's [`world`]: `KERNEL32.DLL`'s `EncodePointer` and
-//! `DecodePointer`, which the family's `__encode_pointer` and `__decode_pointer` find (each XORs a
-//! key, so `__encoded_null` answers the key), `_msize`, `__realloc_crt`,
-//! `__onexit`, the message banner and writer, the exit routines, `GetSystemTimeAsFileTime` and the
-//! handlers the exit path runs, each answering what the case put in [`CONTROL`] and logging its
-//! words. The `errtable` is the test's own, with rows inside the ranges the code maps without it.
+//! What stands in, besides the family's [`world`]: `EncodePointer` and `DecodePointer` (the thread
+//! block's, and `KERNEL32.DLL`'s without one), which the family's `__encode_pointer` and
+//! `__decode_pointer` find (each XORs a key, so `__encoded_null` answers the key), `_msize`,
+//! `__realloc_crt`, `__onexit`, `GetStdHandle` (no handle for `_amsg_exit`'s message), the
+//! critical sections, the exit routines, `GetSystemTimeAsFileTime` and the handlers the exit path
+//! runs, each answering what the case put in [`CONTROL`] and logging its words. The `errtable` is
+//! the test's own, with rows inside the ranges the code maps without it.
 
 use super::*;
 use engine_typed::crt::runtime;
@@ -46,9 +47,12 @@ const ONEXIT_END: u32 = 0x0127_1a88;
 const EXIT_DONE: u32 = 0x0126_fde8;
 
 /// The encoded pointers: `__encode_pointer`, `__decode_pointer` and `__encoded_null` run as the
-/// family's, and with no thread block they find `KERNEL32.DLL`'s `EncodePointer` and
-/// `DecodePointer` ([`ENCODE`] and [`DECODE`], by the names' addresses).
+/// family's. The thread block caches [`ENCODE`] and [`DECODE`] as its `EncodePointer` and
+/// `DecodePointer` (+0x1F8, +0x1FC); with no block they find `KERNEL32.DLL`'s, the same two (by
+/// the names' addresses).
 fn pointers(e: &mut Engine) {
+    e.mem.set_u32(PTD + 0x1f8, ENCODE);
+    e.mem.set_u32(PTD + 0x1fc, DECODE);
     e.register(0x00fd_f0ac, |e, a| {
         log(e, 0xf0ac, a[1]);
         ret(match a[1] {
@@ -287,7 +291,7 @@ fn doserrno() {
         .setup(|e, case| {
             runtime_world(e);
             if case.word(0) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![]
         })
@@ -305,7 +309,7 @@ fn dosmaperr() {
             runtime_world(e);
             error_table(e);
             if case.word(1) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![case.word(0)]
         })
@@ -405,12 +409,12 @@ fn amsg_exit() {
         .inputs(&[Input::Of(&[0, 0x1e, 0xff])])
         .setup(|e, case| {
             runtime_world(e);
-            e.register(0x00ed_2ab7, |e, _| {
-                log(e, 0x2ab7, 0);
-                ret(0)
-            });
-            e.register(0x00ed_290c, |e, a| {
-                log(e, 0x290c, a[0]);
+            // The banner and the message run as the family's: a console program (`__app_type` 1)
+            // whose message table is empty, so only message 0 is found, and `GetStdHandle` gives no
+            // handle to write it to.
+            e.mem.set_u32(0x011c_19b0, 1);
+            e.register(0x00fd_f1e0, |e, a| {
+                log(e, 0xf1e0, a[0]);
                 ret(0)
             });
             e.register(EXIT_ROUTINE, |e, a| {
@@ -460,14 +464,18 @@ const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
 /// middle one moves the start up a word and leaves the end, three whose middle one copies the table
 /// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a
 /// null, one never registered), the terminators' one slot (`terminator`, 0 as in the exe), and
-/// whether an earlier exit finished. `_lock` and `_unlock` log their words.
+/// whether an earlier exit finished. Lock 8 has a section, and the critical sections `_lock` and
+/// `_unlock` would enter and leave log their words.
 pub(super) fn exit_world(e: &mut Engine, table: u32, terminator: u32, done: u32) {
     runtime_world(e);
-    e.register(LOCK, |e, a| {
+    // Lock 8's section, and the critical sections `_lock` and `_unlock` (the family's) would
+    // enter and leave.
+    e.mem.set_u32(0x011c_28a8 + 8 * 8, CONTROL + 0x100);
+    e.register(0x00fd_f05c, |e, a| {
         log(e, 0xdf39, a[0]);
         ret(0)
     });
-    e.register(UNLOCK, |e, a| {
+    e.register(0x00fd_f100, |e, a| {
         log(e, 0xde5f, a[0]);
         ret(0)
     });

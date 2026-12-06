@@ -70,7 +70,7 @@ pub fn byteswap_uint64(_e: &mut Engine, value: u64) -> u64 {
 // Translated from 00401000 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `operator new`: allocates through the `MemoryManager` singleton.
 pub fn operator_new(e: &mut Engine, size: u32) -> Ptr {
-    let mm: Ptr = e.call_as(0x0040_1020, &args![]);
+    let mm: Ptr = crate::units::platform::get_memory_manager(e);
     e.call_as(0x00aa_3e40, &args![mm, size])
 }
 
@@ -133,7 +133,7 @@ pub fn realloc(e: &mut Engine, block: Ptr, size: u32) -> Ptr {
     }
     if size > 0xffff_ffe0 {
         e.call(CALLNEWH, &[size]);
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0xc);
         return Ptr::new(0);
     }
@@ -158,7 +158,7 @@ pub fn realloc(e: &mut Engine, block: Ptr, size: u32) -> Ptr {
 /// not hand out is not provided.
 pub fn msize(e: &mut Engine, block: Ptr) -> u32 {
     if block.is_null() {
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(0x00ec_7c30, &[0, 0, 0, 0, 0]);
         return 0xffff_ffff;
@@ -268,7 +268,7 @@ pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flag
         }
         let invalid = text == 0 || (base != 0 && !(2..=0x24).contains(&base));
         if invalid {
-            let slot = errno(e);
+            let slot = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(slot.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
@@ -383,7 +383,7 @@ pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flag
                 value > 0x7fff_ffff
             };
             if overflow {
-                let slot = errno(e);
+                let slot = e.call(ERRNO, &[]).ptr::<()>();
                 e.mem.set_u32(slot.addr(), 0x22);
                 value = if flags & 1 != 0 {
                     u32::MAX
@@ -1079,7 +1079,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     }
     let section = e.call(MALLOC_CRT, &[0x18]).u32();
     if section == 0 {
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
@@ -1090,7 +1090,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
             == 0
         {
             e.call(FREE_CRT, &[section]);
-            let slot = errno(e);
+            let slot = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(slot.addr(), 0xc);
             result = 0;
         } else {
@@ -2079,7 +2079,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
 pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
     if size > 0xffff_ffe0 {
         e.call(CALL_NEW_HANDLER, &[size]);
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
@@ -2114,13 +2114,13 @@ pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
             return block;
         }
         if e.mem.u32(NEW_MODE) == 0 {
-            let slot = errno(e);
+            let slot = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(slot.addr(), 0xc);
         } else if e.call(CALL_NEW_HANDLER, &[size]).u32() != 0 {
             request = size;
             continue;
         }
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
@@ -3351,7 +3351,7 @@ pub fn write_string(e: &mut Engine, count: Ptr, string: Ptr, stream: Ptr, length
         if e.mem.i32(count.addr()) != -1 {
             continue;
         }
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         if e.mem.u32(slot.addr()) != 0x2a {
             return;
         }
@@ -3473,7 +3473,7 @@ pub fn fopen(e: &mut Engine, path: Ptr, mode: Ptr) -> Ptr {
 pub fn fclose(e: &mut Engine, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -3500,7 +3500,7 @@ pub fn fwrite(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream: Ptr) -
         return 0;
     }
     if stream.addr() == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;
@@ -3535,7 +3535,7 @@ const FTBUF: u32 = 0x00ed_7de4;
 pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, args: &[u32]) -> i32 {
     let stream = stream.addr();
     if stream == 0 || format.addr() == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -3554,7 +3554,7 @@ pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, args: &[u32]) -> i32 {
         let refused =
             e.mem.u8(entry(e) + 0x24) & 0x7f != 0 || e.mem.u8(entry(e) + 0x24) & 0x80 != 0;
         if refused {
-            let error = errno(e);
+            let error = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(error.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             result = -1;
@@ -3820,7 +3820,7 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
         let mut text_is_wide = 0u32;
         e.call(LOCALE_UPDATE, &args![update, locale]);
         let fail = |e: &mut Engine| {
-            let error = errno(e);
+            let error = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(error.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
@@ -4431,7 +4431,7 @@ const CLOSE: u32 = 0x00ed_813a;
 pub fn fclose_nolock(e: &mut Engine, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -4473,19 +4473,19 @@ pub fn fsopen(e: &mut Engine, path: Ptr, mode: Ptr, share: u32) -> Ptr {
     let path = path.addr();
     let mode = mode.addr();
     if path == 0 || mode == 0 || e.mem.u8(mode) == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return Ptr::new(0);
     }
     let stream = e.call(GETSTREAM, &args![]).u32();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x18);
         return Ptr::new(0);
     }
     if e.mem.u8(path) == 0 {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(UNLOCK_FILE, &args![stream]);
         return Ptr::new(0);
@@ -4517,7 +4517,7 @@ pub fn fwrite_nolock(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream:
     let stream = stream.addr();
     let buffer = buffer.addr();
     if stream == 0 || buffer == 0 || count > u32::MAX / size {
-        let error = errno(e);
+        let error = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;
@@ -4635,13 +4635,13 @@ fn handle_in_range(e: &Engine, handle: u32) -> bool {
 
 /// `errno` set to `code`.
 fn set_errno(e: &mut Engine, code: u32) {
-    let error = errno(e);
+    let error = e.call(ERRNO, &[]).ptr::<()>();
     e.mem.set_u32(error.addr(), code);
 }
 
 /// The current `errno`.
 fn errno_value(e: &mut Engine) -> u32 {
-    let slot = errno(e);
+    let slot = e.call(ERRNO, &[]).ptr::<()>();
     e.mem.u32(slot.addr())
 }
 
@@ -6065,8 +6065,9 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     e.mem.set_u32(stream + 4, 0);
     let mut written = 0i32;
     if flags & 0x10c == 0 {
-        let iob = e.call(IOB_FUNC, &args![]).u32();
-        let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
+        // `stdout` and `stderr`: `__iob_func() + 0x20`, then `+ 0x40`, each a call.
+        let standard = stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20)
+            || stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x40);
         if !standard || e.call(0x00ee_2145, &args![handle]).u32() == 0 {
             e.call(0x00ed_ecf7, &args![stream]);
         }

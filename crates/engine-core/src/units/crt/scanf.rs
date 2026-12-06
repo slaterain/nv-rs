@@ -88,7 +88,7 @@ pub fn vscan_fn(
 ) -> i32 {
     let length = e.call(STRLEN_ADDR, &[string]).u32();
     if string == 0 || format == 0 {
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -245,7 +245,7 @@ pub fn recalloc_crt(e: &mut Engine, block: u32, count: u32, size: u32) -> u32 {
 pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if stream == 0 {
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -341,7 +341,7 @@ pub fn ungetc_nolock(e: &mut Engine, c: u32, stream: Ptr) -> i32 {
             e.mem.u8(info + 0x24) & 0x80 != 0
         };
         if bad {
-            let slot = errno(e);
+            let slot = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(slot.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             return -1;
@@ -524,7 +524,7 @@ pub fn mbtowc_l(e: &mut Engine, out: u32, text: u32, size: u32, locale: u32) -> 
                 if converted || (size >= e.mem.u32(info + 0xac) && e.mem.u8(text + 1) != 0) {
                     e.mem.u32(info + 0xac) as i32
                 } else {
-                    let slot = errno(e);
+                    let slot = e.call(ERRNO, &[]).ptr::<()>();
                     e.mem.set_u32(slot.addr(), 0x2a);
                     -1
                 }
@@ -540,7 +540,7 @@ pub fn mbtowc_l(e: &mut Engine, out: u32, text: u32, size: u32, locale: u32) -> 
                 if n != 0 {
                     1
                 } else {
-                    let slot = errno(e);
+                    let slot = e.call(ERRNO, &[]).ptr::<()>();
                     e.mem.set_u32(slot.addr(), 0x2a);
                     -1
                 }
@@ -679,7 +679,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
         e.mem.set_u32(ebp - IN_FLOAT_ALLOCATED, 0);
         e.mem.set_u32(ebp - IN_WIDE, 0);
         if format == 0 || stream == 0 {
-            let slot = errno(e);
+            let slot = e.call(ERRNO, &[]).ptr::<()>();
             e.mem.set_u32(slot.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             return -1;
@@ -701,7 +701,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
                 e.mem.u8(info + 0x24) & 0x80 != 0
             };
             if bad {
-                let slot = errno(e);
+                let slot = e.call(ERRNO, &[]).ptr::<()>();
                 e.mem.set_u32(slot.addr(), 0x16);
                 e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
                 return -1;
@@ -1614,7 +1614,7 @@ fn strgtold12_body(
     let mut flags: u32 = 0; // EBP-0x6c
     let mut digit_at = ebp - ST_DIGITS; // EDI
     if locale == 0 {
-        let slot = errno(e);
+        let slot = e.call(ERRNO, &[]).ptr::<()>();
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;

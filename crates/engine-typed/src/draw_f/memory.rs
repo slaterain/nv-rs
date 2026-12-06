@@ -1,9 +1,8 @@
-//! `operator delete` and the getter of the `MemoryManager` singleton it frees through, which the typed
-//! families and the translations call by address for every block they free.
+//! `operator delete` and the getter of the `MemoryManager` singleton it frees through. The
+//! translations reach the getter with a plain call, so neither native calls it by address.
 
-use super::FAMILY;
 use engine_core::ptr::Ptr;
-use engine_core::{args, typed_call, Engine};
+use engine_core::{args, Engine};
 
 /// The `MemoryManager` singleton (`011f6238`).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
@@ -18,9 +17,11 @@ pub fn memory_manager(_e: &mut Engine) -> Ptr {
 }
 
 // Typed from 00401030
-/// `operator delete` (`cdecl(block)`): the manager from [`memory_manager`], then its `Deallocate` with
-/// the block, null included (the deallocation decides what a null block does).
+/// `operator delete` (`cdecl(block)`): the `MemoryManager`'s `Deallocate` with the block, null
+/// included (the deallocation decides what a null block does). The getter the exe calls first
+/// (`00401020`) does nothing but answer the singleton's address, so this uses that address without
+/// the call, as `operator new` does.
 pub fn operator_delete(e: &mut Engine, block: Ptr) {
-    let manager: Ptr = typed_call!(FAMILY, 0x0040_1020, memory_manager(e));
+    let manager = Ptr::<()>::new(MEMORY_MANAGER);
     e.call(DEALLOCATE, &args![manager, block]);
 }

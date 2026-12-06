@@ -335,7 +335,6 @@ fn strtoxl() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(TEXT_INDEXES),
         Input::Of(&[10, 0, 16, 8, 2, 36]),
@@ -369,7 +368,6 @@ fn strtoxl_locales_and_bad_arguments() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(LOCALE_KINDS),
         Input::Of(&[2, 24, 10, 26, 0, 14, 18, 0xffff_ffff]),
@@ -397,7 +395,6 @@ fn strtol() {
     Diff::new(entry!(0x00ec_8d08, text::strtol(u32, u32, i32) -> i32))
         .family(&crt::CRT)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
         .inputs(&[
             Input::Of(TEXT_INDEXES),
             Input::Of(&[10, 0, 16, 7]),

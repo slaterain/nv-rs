@@ -3,9 +3,10 @@
 //!
 //! The locale infos, their ctype tables (entries -1 to 255, lead bytes marked 0x8000), the thread
 //! data and the globals sit where the runtime has them; `_LocaleUpdate`, `_getptd` (down to the FLS
-//! read), `_lock`, `_unlock`, `__freea`, `free` and `memset` run translated. What stands in: the
+//! read), `_lock`, `_unlock`, `__freea`, `free` and `memset` run as they are, and so do `strtol`
+//! (over a C locale) and `_amsg_exit` (no message, then the exit routine). What stands in: the
 //! FLS getter, the kernel's string, code page and locale calls, `GetLastError`, the critical
-//! sections and interlocked counts, `strtol`, `_malloc`, `__calloc_crt`, `_amsg_exit` and
+//! sections and interlocked counts, `_malloc`, `__calloc_crt`, the exit routine and
 //! `_wctomb_s_l`, each driven by a scenario word whose bits make a call fail. The import table's
 //! words hold their slots' own addresses, as the engine's loader leaves them; a scenario bit puts
 //! other functions in the words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte`,
@@ -45,6 +46,11 @@ const MBC: u32 = LOC + 0x800;
 /// The locale objects `{info, multibyte info}`.
 const LOCALE: u32 = LOC + 0x900;
 const LOCALE2: u32 = LOC + 0x910;
+/// A C locale info and its ctype table (entries 0 to 255), for `strtol` (this family's), which
+/// reads the initial locale object `{info, multibyte info}` while `__locale_changed` is 0.
+const C_INFO: u32 = LOC + 0xa00;
+const C_TABLE: u32 = LOC + 0xb00;
+const INITIAL_LOCALE: u32 = 0x011c_2400;
 
 /// The runtime's globals.
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
@@ -87,6 +93,9 @@ const GET_CP_INFO: u32 = 0x00fd_f1d8;
 const OTHER_TO_WIDE: u32 = 0x050a_0000;
 const OTHER_TO_MULTI: u32 = 0x050a_0010;
 const OTHER_CP_INFO: u32 = 0x050a_0020;
+/// The exit routine `_amsg_exit` calls: its encoded word holds it (decoding changes nothing here).
+const EXIT_ROUTINE: u32 = 0x050a_0030;
+const ENCODED_EXIT: u32 = 0x011c_19c0;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -132,6 +141,7 @@ fn world(e: &mut Engine, scenario: u32, thread: u32) {
         0x0101_1000,
         0x011c_1000,
         0x011c_2000,
+        0x0126_f000,
         0x0127_0000,
         PAGE,
         OUT,
@@ -164,6 +174,26 @@ fn world(e: &mut Engine, scenario: u32, thread: u32) {
             );
         }
     }
+    // The C locale: digits, spaces and letters as the C runtime's table has them, one byte a
+    // character.
+    e.mem.set_u32(C_INFO + 0xac, 1);
+    e.mem.set_u32(C_INFO + 0xc8, C_TABLE);
+    for c in 0..=255u8 {
+        let kind: u16 = match c {
+            b'0'..=b'9' => 0x84,
+            b' ' => 0x48,
+            9..=13 => 0x08,
+            b'A'..=b'F' => 0x181,
+            b'G'..=b'Z' => 0x101,
+            b'a'..=b'f' => 0x182,
+            b'g'..=b'z' => 0x102,
+            _ => 0,
+        };
+        e.mem.set_u16(C_TABLE + u32::from(c) * 2, kind);
+    }
+    e.mem.set_u32(INITIAL_LOCALE, C_INFO);
+    e.mem.set_u32(INITIAL_LOCALE + 4, MBC);
+    e.mem.set_u32(ENCODED_EXIT, EXIT_ROUTINE);
     e.mem.set_u32(MBC, 3);
     e.mem.set_u32(LOCALE, INFO);
     e.mem.set_u32(LOCALE + 4, MBC);
@@ -298,8 +328,9 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[0], n);
         ret(n)
     });
-    // `_amsg_exit`: noted.
-    e.register(0x00ec_cc55, |e, a| {
+    // The exit routine `_amsg_exit` (this family's) decodes and calls after its message (none:
+    // the message table is empty): noted, and it returns.
+    e.register(EXIT_ROUTINE, |e, a| {
         e.mem.set_u32(CFG + 0x14, a[0]);
         ret(0)
     });
@@ -369,16 +400,6 @@ fn stand_ins(e: &mut Engine) {
         e.mem.write(a[2], &text[..n as usize]);
         ret(n)
     });
-    // strtol(text, end, base): the decimal digits.
-    e.register(0x00ec_8d08, |e, a| {
-        let mut value = 0u32;
-        let mut at = a[0];
-        while e.mem.u8(at).is_ascii_digit() {
-            value = value * 10 + u32::from(e.mem.u8(at) - b'0');
-            at += 1;
-        }
-        ret(value)
-    });
     // `_malloc`'s body and `__calloc_crt`.
     e.register(0x00ec_d1c7, |e, a| {
         if config(e) & MALLOC_FAIL != 0 {
@@ -417,9 +438,8 @@ impl Common for Diff {
     }
 }
 
-/// What the translations reach plainly: `memset`, `__freea` and `atol`'s body.
+/// What the translations reach plainly: `memset` and `atol`'s body.
 const MEMSET: u32 = 0x00ec_61c0;
-const FREEA: u32 = 0x00ec_8e14;
 const ATOL: u32 = 0x00ec_a6bd;
 
 // ---- __updatetmbcinfo ----
@@ -645,7 +665,7 @@ fn crt_get_string_type_a_stat_ansi() {
         locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, FREEA, ATOL])
+    .translation_calls_plainly(&[MEMSET, ATOL])
     .inputs(&[
         Input::Of(&[0, 1252, 932]),
         Input::Of(&[0, 0x409, 0x411]),
@@ -713,7 +733,7 @@ fn convertcp() {
         locale::convertcp(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, FREEA])
+    .translation_calls_plainly(&[MEMSET])
     .max_cases(1008)
     .inputs(&[
         Input::Of(&[1252, 932]),

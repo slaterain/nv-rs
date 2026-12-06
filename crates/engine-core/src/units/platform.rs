@@ -170,7 +170,7 @@ pub fn get_memory_manager(_e: &mut Engine) -> Ptr {
 // Translated from 00401030 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `operator delete`: frees through the `MemoryManager`.
 pub fn operator_delete(e: &mut Engine, block: Ptr) {
-    let mm: Ptr = e.call_as(0x0040_1020, &args![]);
+    let mm: Ptr = get_memory_manager(e);
     e.call(0x00aa_4060, &args![mm, block]);
 }
 

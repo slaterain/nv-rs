@@ -12,13 +12,14 @@
 //! helpers.
 //!
 //! What stands in: the thread block as `__getptd_noexit` finds it (the FLS getter
-//! `___set_flsgetvalue` answers, logged, and `SetLastError`), `__decode_pointer` (no
-//! invalid-parameter handler) and `__invoke_watson`, `_malloc_crt` (fails when the case says) and
-//! `free` (logged), `_write_nolock` (writes short when the case says), `_get_fmode`,
-//! `_mbsnbcmp` and `_mbsnbicmp`, and the Windows imports the runtime calls: the critical sections
-//! (initialising fails when the case says; entering one may mark a stream busy), `SetFilePointer`
-//! (fails when the case says), `GetLastError`, `CreateFileA`, `GetFileType`, `CloseHandle` and
-//! `SetStdHandle`. Each logs its words.
+//! `___set_flsgetvalue` answers, logged, and `SetLastError`), `__invoke_watson`, `_malloc_crt`
+//! (fails when the case says) and `free` (logged), `_write_nolock` (writes short when the case
+//! says), `_get_fmode`, `_mbsnbcmp` and `_mbsnbicmp`, and the Windows imports the runtime calls:
+//! the critical sections (initialising fails when the case says; entering one may mark a stream
+//! busy), `SetFilePointer` (fails when the case says), `GetLastError`, `CreateFileA`,
+//! `GetFileType`, `CloseHandle` and `SetStdHandle`. Each logs its words. `__decode_pointer` (this
+//! family's) runs: the block holds no `DecodePointer` and the handler's word is null, so there is
+//! no invalid-parameter handler.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -77,17 +78,6 @@ const NHANDLE: u32 = 0x0127_094c;
 const PIOINFO: u32 = 0x0127_0960;
 const PIOB: u32 = 0x0127_0a70;
 const NSTREAM: u32 = 0x0127_1a80;
-
-/// Callees the translations reach with a plain Rust call: `_errno`, the invalid-parameter report,
-/// `__doserrno` and `_dosmaperr` (from the low-level file handles' translations), `__iob_func`,
-/// `_lock_file2` and `_unlock_file2`.
-const ERRNO: u32 = 0x00ec_85e3;
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
-const DOSERRNO: u32 = 0x00ec_85f6;
-const DOSMAPERR: u32 = 0x00ec_8609;
-const IOB_FUNC: u32 = 0x00ec_df44;
-const LOCK_FILE2: u32 = 0x00ec_e05c;
-const UNLOCK_FILE2: u32 = 0x00ec_e0ca;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -221,10 +211,6 @@ fn world(e: &mut Engine) {
     });
     e.register(0x00fd_f1dc, |e, a| {
         log(e, 0xf1dc, a[0]);
-        ret(0)
-    });
-    e.register(0x00ed_0f92, |e, a| {
-        log(e, 0x0f92, a[0]);
         ret(0)
     });
     e.register(0x00ec_7b08, |e, a| {
@@ -457,7 +443,6 @@ fn flsbuf() {
     );
     Diff::new(entry!(0x00ed_2d64, stream::flsbuf(u32, Ptr) -> i32))
         .common()
-        .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, DOSERRNO, DOSMAPERR, IOB_FUNC])
         .inputs(&[Input::Of(&[0x41, 0x1ff, 0xffff_ff80]), Input::Of(scenarios)])
         .setup(with(|e, case| {
             let s = &FLUSHES[case.word(1) as usize];
@@ -515,7 +500,6 @@ fn stbuf() {
     );
     Diff::new(entry!(0x00ed_7d48, stream::stbuf(Ptr) -> u32))
         .common()
-        .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER])
         .inputs(&[Input::Of(scenarios)])
         .setup(with(|e, case| {
             let (at, handle, osfile, flags, preset, switch) = STBUFS[case.word(0) as usize];
@@ -670,7 +654,6 @@ fn openfile() {
         stream::openfile(Ptr, Ptr, u32, Ptr) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, DOSERRNO, DOSMAPERR])
     .max_cases(600)
     .inputs(&[
         Input::Of(modes),
@@ -779,7 +762,6 @@ fn getstream() {
     );
     Diff::new(entry!(0x00ed_8501, stream::getstream() -> Ptr))
         .common()
-        .translation_calls_plainly(&[ERRNO, LOCK_FILE2, UNLOCK_FILE2])
         .inputs(&[Input::Of(scenarios)])
         .setup(with(|e, case| {
             let s = &SEARCHES[case.word(0) as usize];

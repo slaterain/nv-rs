@@ -9,18 +9,17 @@
 //!
 //! What stands in: the thread block that holds `errno` and `_ownlocale`, as `__getptd_noexit` finds
 //! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError`),
-//! `_LocaleUpdate`, `__decode_pointer` (it answers what it is given), `_wctomb_s_l` (under the
+//! `_wctomb_s_l` (under the
 //! translated `wctomb_s`), `_malloc_crt`, `free`, the invalid-parameter handler and the three
 //! floating-point helpers, each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`,
-//! `wctomb_s` and `_get_printf_count_output` are not stood in.
+//! `wctomb_s` and `_get_printf_count_output` are not stood in; nor are `_LocaleUpdate` and
+//! `__decode_pointer`, main's natives, which find the thread's locale already the global one and no
+//! `DecodePointer` in its block.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::crt::{self, output};
-
-/// `_errno` and the invalid-parameter report: the translations call them as Rust functions.
-const PLAIN: &[u32] = &[0x00ec_85e3, 0x00ec_7c30];
 
 /// The page of formats, argument lists, strings, counters and streams.
 const DATA: u32 = 0x0500_0000;
@@ -66,6 +65,8 @@ const CROPZEROS: u32 = 0x011c_1cf4;
 const FORCDECPT: u32 = 0x011c_1cf8;
 const SECURITY_COOKIE: u32 = 0x011c_16bc;
 const BAD_IOINFO: u32 = 0x011c_26f0;
+/// `__ptlocinfo`, the global locale info `_LocaleUpdate` compares the thread's with.
+const GLOBAL_LOCALE_INFO: u32 = 0x011c_23f8;
 const INVALID_PARAMETER_HANDLER: u32 = 0x0126_fd9c;
 const PRINTF_COUNT_OUTPUT: u32 = 0x0126_fda8;
 const PIOINFO: u32 = 0x0127_0960;
@@ -209,27 +210,12 @@ fn world(e: &mut Engine, env: u32, odd: bool) {
     e.register_double(FLS_GETTER, |_, _| ret(PTD));
     e.register(0x00fd_f094, |_, _| ret(0));
     e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.register(0x00ed_0f92, |_, a| ret(a[0]));
     e.register(HANDLER, |_, _| Ret::default());
-    // `_LocaleUpdate`: a locale's infos, or the thread's, taking ownership when it had none.
-    e.register(0x00ec_660e, |e, a| {
-        let (object, locale) = (a[0], a[1]);
-        e.mem.set_u8(object + 0xc, 0);
-        if locale != 0 {
-            e.mem.set_u32(object, e.mem.u32(locale));
-            e.mem.set_u32(object + 4, e.mem.u32(locale + 4));
-        } else {
-            e.mem.set_u32(object, LOCINFO);
-            e.mem.set_u32(object + 4, 0);
-            e.mem.set_u32(object + 8, PTD);
-            let own = e.mem.u32(PTD + 0x70);
-            if own & 2 == 0 {
-                e.mem.set_u32(PTD + 0x70, own | 2);
-                e.mem.set_u8(object + 0xc, 1);
-            }
-        }
-        ret(object)
-    });
+    // `_LocaleUpdate` and `__decode_pointer` run as they are: the thread's locale info is the
+    // global one and its multibyte info is null like the global one, so neither is brought up to
+    // date; the thread block's `DecodePointer` (+0x1fc) is null, so pointers decode to themselves.
+    e.mem.set_u32(PTD + 0x6c, LOCINFO);
+    e.mem.set_u32(GLOBAL_LOCALE_INFO, LOCINFO);
     // `_wctomb_s_l`: 0xfffe fails (`EILSEQ`), 0xfffd converts to nothing, a character below 0x100
     // is its byte, any other two bytes.
     e.register(0x00ee_21a9, |e, a| {
@@ -488,7 +474,6 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&crt::CRT)
-            .translation_calls_plainly(PLAIN)
             .max_calls(20_000)
     }
 }

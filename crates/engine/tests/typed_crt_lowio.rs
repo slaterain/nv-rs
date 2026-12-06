@@ -4,15 +4,16 @@
 //! 0x40 bytes, `_nhandle` counting them, the locks' table with sections for locks 0xa and 0xb.
 //!
 //! What stands in: the thread's data block as `__getptd_noexit` finds it (the FLS getter
-//! `___set_flsgetvalue` answers, and `SetLastError`), `__decode_pointer` (no handler),
-//! `__invoke_watson`, `__calloc_crt`, `_write_nolock`, `_read_nolock`, `_chsize_nolock`,
-//! `_get_fmode` and the Windows imports. Each answers from a script in memory (a count and up to
-//! eight answers, the last repeated), so a call made out of turn changes the answers after it and
-//! the memory both sides end with. `EnterCriticalSection` can play another thread: on a set
-//! section it opens, closes or sets up an entry once, as a thread holding the lock would. The
-//! import table's words hold their slots' own addresses, as the engine's loader leaves them; a
-//! case can put another `CreateFileA` in its word, which `__tsopen_nolock` calls through for its
-//! open and retry: the slot's stand-in, counting its calls. Everything else runs translated.
+//! `___set_flsgetvalue` answers, and `SetLastError`), `__invoke_watson`, `__calloc_crt`,
+//! `_write_nolock`, `_read_nolock`, `_chsize_nolock`, `_get_fmode` and the Windows imports. Each
+//! answers from a script in memory (a count and up to eight answers, the last repeated), so a call
+//! made out of turn changes the answers after it and the memory both sides end with.
+//! `EnterCriticalSection` can play another thread: on a set section it opens, closes or sets up an
+//! entry once, as a thread holding the lock would. The import table's words hold their slots' own
+//! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word,
+//! which `__tsopen_nolock` calls through for its open and retry: the slot's stand-in, counting its
+//! calls. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
+//! block and a null handler word, so there is no handler.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -190,8 +191,9 @@ fn world(e: &mut Engine) {
     script(e, S_CALLOC, &[SPARE]);
     // The FLS getter in the TLS slot (`TlsGetValue`, read by the crt family's
     // `___set_flsgetvalue`), which `__getptd_noexit` (in the crt family) asks for the thread's
-    // data: also, while one is armed, an entry another thread keeps opening. `SetLastError`,
-    // `__decode_pointer` (no handler) and `__invoke_watson`.
+    // data: also, while one is armed, an entry another thread keeps opening. `SetLastError` and
+    // `__invoke_watson`. `__decode_pointer` (this family's) runs: the block holds no
+    // `DecodePointer` and the handler's word is null, so there is no handler.
     e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
     e.register_double(FLS_GETTER, |e, _| {
         let sticky = e.mem.u32(STICKY);
@@ -202,7 +204,6 @@ fn world(e: &mut Engine) {
         ret(PTD)
     });
     e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.register(0x00ed_0f92, |_, _| ret(0));
     e.register(0x00ec_7b08, |_, _| ret(0));
     // `InitializeCriticalSectionAndSpinCount`, `CloseHandle`, `GetFileType`, `GetLastError`,
     // `CreateFileA`, `SetStdHandle`, `LeaveCriticalSection`.
@@ -269,10 +270,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        // `errno`, `__doserrno`, `_dosmaperr` and the invalid-parameter report: the translations
-        // call them as Rust functions.
         self.family(&crt::CRT)
-            .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_85f6, 0x00ec_8609, 0x00ec_7c30])
             .max_calls(MAX_CALLS)
             .max_cases(400)
     }
