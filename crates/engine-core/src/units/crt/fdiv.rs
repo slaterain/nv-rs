@@ -12,10 +12,13 @@
 //! word) and in their stack frames, which are memory here as in the exe (`Engine::with_stack`):
 //! the tests on an operand's words read the frame as the exe reads it. `FNSTCW`/`FLDCW` go
 //! through the thread's control word (`x87_control_word`, `set_x87_control_word`). The routines
-//! call each other directly with the register stack; the ones with a uniform form are also
-//! registered (register inputs first: `EAX`, then `ST0`, `ST1`, ... as doubles, then the stack
-//! words; the result `ST0` rounded to a double with the control word left, and for `00ed6cfc`
-//! the status word's condition codes in `EAX`).
+//! call each other directly with the register stack. Each is also registered in a uniform form
+//! (`EAX` or the operand words first, then `ST0`, `ST1`, ... as extended values, three words each:
+//! the significand's low and high words, then the sign and exponent in the low half; the result
+//! rounded to a double with the control word left: `ST0`, for a fragment the register it writes,
+//! and for `00ed6cfc` and `00ed6af6` the status word's condition codes in `EAX`). The extended
+//! registers reach what a double cannot hold (a denormal or unnormal divisor, a pseudo-denormal);
+//! the operand words first let a register entry take a full stack.
 //!
 //! The 16 fragments that only give the frame back and raise `INT 6` (the invalid-opcode
 //! exception, which the engine cannot dispatch) are panic-only: they stop the run through an
@@ -118,13 +121,14 @@ fn stack_top(fpu: &Fpu) -> u32 {
     (8u32.wrapping_sub(fpu.st.len() as u32) & 7) << 11
 }
 
-/// A uniform form's register words (`ST0`, `ST1`, ... as doubles, two words each) on a
-/// register stack.
+/// A uniform form's register words (`ST0`, `ST1`, ... as extended values, three words each: the
+/// significand's low and high words, then the sign and exponent in the low half of the third)
+/// on a register stack.
 fn registers(words: &[u32]) -> Fpu {
     let mut fpu = Fpu::default();
-    for pair in words.chunks(2).rev() {
-        let bits = u64::from(pair[0]) | u64::from(pair[1]) << 32;
-        fpu.push(X87Ext::load64(f64::from_bits(bits)));
+    for value in words.chunks(3).rev() {
+        let significand = u64::from(value[0]) | u64::from(value[1]) << 32;
+        fpu.push(X87Ext::from_parts(value[2] as u16, significand));
     }
     fpu
 }
@@ -276,8 +280,8 @@ pub(super) fn fdiv_registers(e: &mut Engine, fpu: &mut Fpu, selector: u32) {
     })
 }
 
-/// The registered form of `00ed6407`: `EAX`, then the registers `ST0`, `ST1`, ... as doubles
-/// (as many as the words give); `ST0` afterwards, rounded to a double.
+/// The registered form of `00ed6407`: `EAX`, then the registers `ST0`, `ST1`, ... (as many as
+/// the words give); `ST0` afterwards, rounded to a double.
 fn fdiv_registers_entry(e: &mut Engine, words: &[u32]) -> Ret {
     let mut fpu = registers(&words[1..]);
     fdiv_registers(e, &mut fpu, words[0]);
@@ -824,6 +828,27 @@ const FRAGMENTS: [(u32, Fragment); 64] = [
     (0x00ed_6892, fdiv_r_6892),
 ];
 
+/// The registered form of the fragment at the table's entry `SELECTOR`: the registers `ST0`,
+/// `ST1`, ... on a frame of the dispatcher's size (0x2c bytes) of its own; the register the
+/// fragment writes, rounded to a double: `ST(i)` for forms 4 and 6, `ST(i-1)` for forms 5 and 7
+/// (which pop), `ST0` for forms 0 and 2 and for register 0's (`ST0` after the pop for its forms 5
+/// and 7).
+fn fragment_entry<const SELECTOR: usize>(e: &mut Engine, words: &[u32]) -> Ret {
+    let mut fpu = registers(words);
+    let fragment = FRAGMENTS[SELECTOR].1;
+    e.with_stack(0x2c, |e, frame| fragment(e, &mut fpu, frame.addr()));
+    let i = SELECTOR >> 3;
+    let written = match SELECTOR & 7 {
+        4 | 6 => i,
+        5 | 7 => i.saturating_sub(1),
+        _ => 0,
+    };
+    Ret {
+        st0: fpu.st(written).store64(),
+        ..Ret::default()
+    }
+}
+
 // ---- The register and memory-operand entries ---------------------------------------------------
 
 /// `SUB ESP, 0x2c`, the two registers into the frame (`first` the slot `ST0` goes to), `CALL
@@ -971,9 +996,10 @@ pub(super) fn fdivr_m32i(e: &mut Engine, fpu: &mut Fpu, operand: u32) {
     memory_form(e, fpu, value, divide_st0_by_st1);
 }
 
-/// The registered forms of the register entries: `ST0`, `ST1`; the quotient.
+/// The registered forms of the register entries: `ST0`, `ST1`, ...; `ST0` afterwards (the
+/// quotient).
 fn register_entry(e: &mut Engine, words: &[u32], divide: fn(&mut Engine, &mut Fpu)) -> Ret {
-    let mut fpu = registers(&words[..4]);
+    let mut fpu = registers(words);
     divide(e, &mut fpu);
     st0_answer(&fpu)
 }
@@ -994,22 +1020,23 @@ fn divide_st0_by_st1_kept_entry(e: &mut Engine, words: &[u32]) -> Ret {
     register_entry(e, words, divide_st0_by_st1_kept)
 }
 
-/// The registered forms of the memory-operand entries with a one-word operand: `ST0`, then the
-/// operand word; the quotient.
+/// The registered forms of the memory-operand entries with a one-word operand: the operand word,
+/// then `ST0`, `ST1`, ...; `ST0` afterwards (the quotient).
 fn word_operand_entry(e: &mut Engine, words: &[u32], entry: fn(&mut Engine, &mut Fpu, u32)) -> Ret {
-    let mut fpu = registers(&words[..2]);
-    entry(e, &mut fpu, words[2]);
+    let mut fpu = registers(&words[1..]);
+    entry(e, &mut fpu, words[0]);
     st0_answer(&fpu)
 }
 
-/// The registered forms of the double entries: `ST0`, then the double (low word first).
+/// The registered forms of the double entries: the double (low word first), then `ST0`, `ST1`,
+/// ...; `ST0` afterwards.
 fn double_operand_entry(
     e: &mut Engine,
     words: &[u32],
     entry: fn(&mut Engine, &mut Fpu, u64),
 ) -> Ret {
-    let mut fpu = registers(&words[..2]);
-    entry(e, &mut fpu, u64::from(words[2]) | u64::from(words[3]) << 32);
+    let mut fpu = registers(&words[2..]);
+    entry(e, &mut fpu, u64::from(words[0]) | u64::from(words[1]) << 32);
     st0_answer(&fpu)
 }
 
@@ -1241,11 +1268,30 @@ fn fprem_body(e: &mut Engine, fpu: &mut Fpu, f: u32, edx: u32) -> u16 {
     status
 }
 
-/// The registered form of `00ed6cfc`: `ST0`, `ST1`; the remainder, and the condition codes in
-/// `EAX` (the status word the caller's `FSTSW AX` reads; the routine's own `EAX` is not kept).
+/// The registered form of `00ed6cfc`: `ST0`, `ST1`, ...; the remainder, and the condition codes
+/// in `EAX` (the status word the caller's `FSTSW AX` reads; the routine's own `EAX` is not kept).
 fn fprem_adjusted_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut fpu = registers(&words[..4]);
+    let mut fpu = registers(words);
     let status = fprem_adjusted(e, &mut fpu);
+    Ret {
+        eax: u32::from(status),
+        st0: fpu.st(0).store64(),
+        ..Ret::default()
+    }
+}
+
+/// The registered form of `00ed6af6`: `EDX`, then the divisor's, the kept divisor's and the
+/// dividend's extended values (three words each) at +0, +0xc and +0x18 of a 0x30-byte frame of
+/// its own; the remainder rounded to a double, and the condition codes in `EAX`.
+fn fprem_body_entry(e: &mut Engine, words: &[u32]) -> Ret {
+    let mut fpu = Fpu::default();
+    let status = e.with_stack(0x30, |e, frame| {
+        let f = frame.addr();
+        for (i, word) in words[1..10].iter().enumerate() {
+            e.mem.set_u32(f + 4 * i as u32, *word);
+        }
+        fprem_body(e, &mut fpu, f, words[0])
+    });
     Ret {
         eax: u32::from(status),
         st0: fpu.st(0).store64(),
@@ -1258,6 +1304,54 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         (0x00ed_62f0, fdiv_routine_entry as AbiFn),
         (0x00ed_6407, fdiv_registers_entry as AbiFn),
+        (0x00ed_6414, fragment_entry::<0x00> as AbiFn),
+        (0x00ed_641f, fragment_entry::<0x02> as AbiFn),
+        (0x00ed_642a, fragment_entry::<0x04> as AbiFn),
+        (0x00ed_6430, fragment_entry::<0x05> as AbiFn),
+        (0x00ed_6436, fragment_entry::<0x06> as AbiFn),
+        (0x00ed_643c, fragment_entry::<0x07> as AbiFn),
+        (0x00ed_6442, fragment_entry::<0x08> as AbiFn),
+        (0x00ed_6463, fragment_entry::<0x0a> as AbiFn),
+        (0x00ed_647e, fragment_entry::<0x0c> as AbiFn),
+        (0x00ed_649a, fragment_entry::<0x0d> as AbiFn),
+        (0x00ed_64aa, fragment_entry::<0x0e> as AbiFn),
+        (0x00ed_64be, fragment_entry::<0x0f> as AbiFn),
+        (0x00ed_64ce, fragment_entry::<0x10> as AbiFn),
+        (0x00ed_64f3, fragment_entry::<0x12> as AbiFn),
+        (0x00ed_6512, fragment_entry::<0x14> as AbiFn),
+        (0x00ed_6532, fragment_entry::<0x15> as AbiFn),
+        (0x00ed_6546, fragment_entry::<0x16> as AbiFn),
+        (0x00ed_655e, fragment_entry::<0x17> as AbiFn),
+        (0x00ed_6572, fragment_entry::<0x18> as AbiFn),
+        (0x00ed_6597, fragment_entry::<0x1a> as AbiFn),
+        (0x00ed_65b6, fragment_entry::<0x1c> as AbiFn),
+        (0x00ed_65d6, fragment_entry::<0x1d> as AbiFn),
+        (0x00ed_65ea, fragment_entry::<0x1e> as AbiFn),
+        (0x00ed_6602, fragment_entry::<0x1f> as AbiFn),
+        (0x00ed_6616, fragment_entry::<0x20> as AbiFn),
+        (0x00ed_663b, fragment_entry::<0x22> as AbiFn),
+        (0x00ed_665a, fragment_entry::<0x24> as AbiFn),
+        (0x00ed_667a, fragment_entry::<0x25> as AbiFn),
+        (0x00ed_668e, fragment_entry::<0x26> as AbiFn),
+        (0x00ed_66a6, fragment_entry::<0x27> as AbiFn),
+        (0x00ed_66ba, fragment_entry::<0x28> as AbiFn),
+        (0x00ed_66df, fragment_entry::<0x2a> as AbiFn),
+        (0x00ed_66fe, fragment_entry::<0x2c> as AbiFn),
+        (0x00ed_671e, fragment_entry::<0x2d> as AbiFn),
+        (0x00ed_6732, fragment_entry::<0x2e> as AbiFn),
+        (0x00ed_674a, fragment_entry::<0x2f> as AbiFn),
+        (0x00ed_675e, fragment_entry::<0x30> as AbiFn),
+        (0x00ed_6783, fragment_entry::<0x32> as AbiFn),
+        (0x00ed_67a2, fragment_entry::<0x34> as AbiFn),
+        (0x00ed_67c2, fragment_entry::<0x35> as AbiFn),
+        (0x00ed_67d6, fragment_entry::<0x36> as AbiFn),
+        (0x00ed_67ee, fragment_entry::<0x37> as AbiFn),
+        (0x00ed_6802, fragment_entry::<0x38> as AbiFn),
+        (0x00ed_6827, fragment_entry::<0x3a> as AbiFn),
+        (0x00ed_6846, fragment_entry::<0x3c> as AbiFn),
+        (0x00ed_6866, fragment_entry::<0x3d> as AbiFn),
+        (0x00ed_687a, fragment_entry::<0x3e> as AbiFn),
+        (0x00ed_6892, fragment_entry::<0x3f> as AbiFn),
         (0x00ed_68a6, divide_st1_by_st0_entry as AbiFn),
         (0x00ed_68b9, divide_st0_by_st1_entry as AbiFn),
         (0x00ed_68cc, fdiv_m32_entry as AbiFn),
@@ -1270,6 +1364,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         (0x00ed_6a98, fdivr_m32i_entry as AbiFn),
         (0x00ed_6acc, divide_st1_by_st0_kept_entry as AbiFn),
         (0x00ed_6ae1, divide_st0_by_st1_kept_entry as AbiFn),
+        (0x00ed_6af6, fprem_body_entry as AbiFn),
         (0x00ed_6cfc, fprem_adjusted_entry as AbiFn),
     ]
 }
@@ -1314,6 +1409,11 @@ mod tests {
             u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
             u32::from(u16::from_le_bytes([b[8], b[9]])),
         ]
+    }
+
+    /// The words of a uniform form's registers, `ST0` first.
+    fn register_words(values: &[X87Ext]) -> Vec<u32> {
+        values.iter().flat_map(|x| words(*x)).collect()
     }
 
     /// The routine called by address with `dividend / divisor` in its frame.
@@ -1471,10 +1571,14 @@ mod tests {
             assert_eq!(read(&fpu), want, "register 0, form {form}");
         }
         // The registered form: EAX, then ST0, ST1, ...; the selector's upper bits ignored.
-        let got = e
-            .call(0x00ed_6407, &args![0xc0u32 + 8 * 2, 6.0f64, 1.0f64, 4.0f64])
-            .f64();
-        assert_eq!(got, 1.5);
+        let mut w = vec![0xc0u32 + 8 * 2];
+        w.extend(register_words(&[ext(6.0), ext(1.0), ext(4.0)]));
+        assert_eq!(e.call(0x00ed_6407, &w).f64(), 1.5);
+        // A fragment's: the registers; the register it writes (ST2 for FDIV ST2, ST0).
+        let w = register_words(&[ext(6.0), ext(1.0), ext(4.0)]);
+        assert_eq!(e.call(0x00ed_6512, &w).f64(), 4.0 / 6.0);
+        // FDIVP ST2, ST0: ST2 / ST0 in ST1 after the pop.
+        assert_eq!(e.call(0x00ed_6532, &w).f64(), 4.0 / 6.0);
     }
 
     #[test]
@@ -1492,42 +1596,50 @@ mod tests {
         let q = |a: f64, b: f64| x87_fdiv(ext(a), ext(b)).store64().to_bits();
         // ST0 first: 00ed68a6 and 00ed6acc give ST1 / ST0, 00ed68b9 and 00ed6ae1 ST0 / ST1.
         for addr in [0x00ed_68a6u32, 0x00ed_6acc] {
-            let got = e.call(addr, &args![4.0f64, 10.0f64]).f64().to_bits();
+            let w = register_words(&[ext(4.0), ext(10.0)]);
+            let got = e.call(addr, &w).f64().to_bits();
             assert_eq!(got, q(10.0, 4.0), "{addr:08x}");
         }
         for addr in [0x00ed_68b9u32, 0x00ed_6ae1] {
-            let got = e.call(addr, &args![1.0f64, 3.0f64]).f64().to_bits();
+            let w = register_words(&[ext(1.0), ext(3.0)]);
+            let got = e.call(addr, &w).f64().to_bits();
             assert_eq!(got, q(1.0, 3.0), "{addr:08x}");
         }
+        // The operand words first, then the registers.
         let st0 = 7.0f64;
+        let with_st0 = |operand: &[u32]| {
+            let mut w = operand.to_vec();
+            w.extend(register_words(&[ext(st0)]));
+            w
+        };
         for (addr, operand, m) in [
-            (0x00ed_68ccu32, args![st0, 0.5f32], 0.5f64),
-            (0x00ed_6918, args![st0, -3.0f64], -3.0),
-            (0x00ed_6964, args![st0, 0xabcd_fffdu32], -3.0),
-            (0x00ed_6998, args![st0, -40i32], -40.0),
+            (0x00ed_68ccu32, args![0.5f32], 0.5f64),
+            (0x00ed_6918, args![-3.0f64], -3.0),
+            (0x00ed_6964, args![0xabcd_fffdu32], -3.0),
+            (0x00ed_6998, args![-40i32], -40.0),
         ] {
-            let got = e.call(addr, &operand).f64().to_bits();
+            let got = e.call(addr, &with_st0(&operand)).f64().to_bits();
             assert_eq!(got, q(st0, m), "{addr:08x}");
         }
         for (addr, operand, m) in [
-            (0x00ed_69ccu32, args![st0, 0.5f32], 0.5f64),
-            (0x00ed_6a18, args![st0, -3.0f64], -3.0),
-            (0x00ed_6a64, args![st0, 0x0000_0009u32], 9.0),
-            (0x00ed_6a98, args![st0, 100_000i32], 100_000.0),
+            (0x00ed_69ccu32, args![0.5f32], 0.5f64),
+            (0x00ed_6a18, args![-3.0f64], -3.0),
+            (0x00ed_6a64, args![0x0000_0009u32], 9.0),
+            (0x00ed_6a98, args![100_000i32], 100_000.0),
         ] {
-            let got = e.call(addr, &operand).f64().to_bits();
+            let got = e.call(addr, &with_st0(&operand)).f64().to_bits();
             assert_eq!(got, q(m, st0), "{addr:08x}");
         }
         // An operand with an exponent of all ones divides at once: a signalling NaN comes back
         // quiet with its payload, infinity gives zero.
         let snan = 0x7f80_0001u32;
-        let got = e.call(0x00ed_68cc, &args![st0, snan]).f64().to_bits();
+        let got = e.call(0x00ed_68cc, &with_st0(&args![snan])).f64().to_bits();
         assert_eq!(
             got,
             x87_fdiv(ext(st0), float_operand(snan)).store64().to_bits()
         );
         assert_eq!(got, 0x7ff8_0000_2000_0000);
-        let got = e.call(0x00ed_6a18, &args![st0, f64::INFINITY]).f64();
+        let got = e.call(0x00ed_6a18, &with_st0(&args![f64::INFINITY])).f64();
         assert_eq!(got, f64::INFINITY);
     }
 
@@ -1557,13 +1669,20 @@ mod tests {
             (1.0, 0.0),
         ] {
             let (r, status) = x87_fprem(ext(a), ext(b));
-            let got = e.call(0x00ed_6cfc, &args![a, b]);
+            let got = e.call(0x00ed_6cfc, &register_words(&[ext(a), ext(b)]));
             assert_eq!(got.st0.to_bits(), r.store64().to_bits(), "{a:e} rem {b:e}");
             assert_eq!(got.eax as u16, status & CONDITION_CODES, "{a:e} rem {b:e}");
         }
         // Incomplete for a large exponent difference (C2).
-        let got = e.call(0x00ed_6cfc, &args![1e300f64, 3.0f64]);
+        let got = e.call(0x00ed_6cfc, &register_words(&[ext(1e300), ext(3.0)]));
         assert_ne!(got.eax as u16 & X87_STATUS_C2, 0);
+        // The body's registered form: EDX, the divisor, the kept divisor, the dividend.
+        let mut w = vec![0u32];
+        w.extend(register_words(&[ext(4.0), ext(4.0), ext(-17.25)]));
+        let (r, status) = x87_fprem(ext(-17.25), ext(4.0));
+        let got = e.call(0x00ed_6af6, &w);
+        assert_eq!(got.st0.to_bits(), r.store64().to_bits());
+        assert_eq!(got.eax as u16, status & CONDITION_CODES);
     }
 
     #[test]
