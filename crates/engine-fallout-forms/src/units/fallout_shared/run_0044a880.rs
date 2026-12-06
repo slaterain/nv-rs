@@ -34,8 +34,8 @@ const STRING_COPY: u32 = 0x0044_aa10;
 
 // Translated from 0044a880 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `basic_string::_Eos(newsize)`: stores the length and writes the
-/// terminating `'\0'` at `_Myptr() + newsize`.
-pub fn std_string_eos(e: &mut Engine, this: Ptr<DebugString>, new_size: u32) {
+/// terminating `'\0'` at `_Myptr() + newsize` and returns the assignment's EAX.
+pub fn std_string_eos(e: &mut Engine, this: Ptr<DebugString>, new_size: u32) -> u32 {
     e.set(this, DebugString::size, new_size);
     e.with_stack(4, |e, terminator| {
         e.mem.set_u8(terminator.addr(), 0);
@@ -43,15 +43,16 @@ pub fn std_string_eos(e: &mut Engine, this: Ptr<DebugString>, new_size: u32) {
             .call(STRING_MYPTR, &args![this])
             .u32()
             .wrapping_add(new_size);
-        e.call(CHAR_ASSIGN, &args![end, terminator]);
-    });
+        e.call(CHAR_ASSIGN, &args![end, terminator]).u32()
+    })
 }
 
 // Translated from 0044a8c0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `char_traits<char>::assign(left, right)` (cdecl): `*left = *right`.
-pub fn char_traits_assign(e: &mut Engine, left: Ptr, right: Ptr) {
+/// `char_traits<char>::assign(left, right)` (cdecl): copies the byte and leaves `left` in EAX.
+pub fn char_traits_assign(e: &mut Engine, left: Ptr, right: Ptr) -> u32 {
     let value = e.mem.u8(right.addr());
     e.mem.set_u8(left.addr(), value);
+    left.addr()
 }
 
 // Translated from 0044a8d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -106,7 +107,12 @@ pub fn std_string_max_size(e: &mut Engine, this: Ptr<DebugString>) -> u32 {
 /// `reserve + 1` bytes, copies the first `oldlen` characters, frees the old
 /// buffer (`_Tidy(true, 0)`) and installs the new one with length `oldlen`.
 // Translation incomplete: 0044aa10 - the try/catch around the allocation (FS:[0] frame; handler 0044aac8 retries with newsize + 1, else _Tidy(true, 0) and rethrows) is not translated
-pub fn std_string_copy(e: &mut Engine, this: Ptr<DebugString>, new_size: u32, old_length: u32) {
+pub fn std_string_copy(
+    e: &mut Engine,
+    this: Ptr<DebugString>,
+    new_size: u32,
+    old_length: u32,
+) -> u32 {
     let mut new_reserve = new_size | 0xf;
     if e.call(STRING_MAX_SIZE, &args![this]).u32() < new_reserve {
         new_reserve = new_size;
@@ -137,7 +143,7 @@ pub fn std_string_copy(e: &mut Engine, this: Ptr<DebugString>, new_size: u32, ol
     e.call(STRING_TIDY, &args![this, 1u32, 0u32]);
     e.set(this, DebugString::buffer_pointer, Ptr::new(buffer));
     e.set(this, DebugString::reserve, new_reserve);
-    e.call(STRING_EOS, &args![this, old_length]);
+    e.call(STRING_EOS, &args![this, old_length]).u32()
 }
 
 // Translated from 0044ab90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -201,15 +207,18 @@ pub fn fn_0044a9a0(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x0044_a9a0, fn_0044a9a0(Ptr, Ptr) -> Ptr),
-        entry!(0x0044a880, std_string_eos(Ptr<DebugString>, u32)),
-        entry!(0x0044a8c0, char_traits_assign(Ptr, Ptr)),
+        entry!(0x0044a880, std_string_eos(Ptr<DebugString>, u32) -> u32),
+        entry!(0x0044a8c0, char_traits_assign(Ptr, Ptr) -> u32),
         entry!(
             0x0044a8d0,
             std_string_grow(Ptr<DebugString>, u32, bool) -> bool
         ),
         entry!(0x0044a970, std_string_myptr(Ptr<DebugString>) -> Ptr),
         entry!(0x0044a9d0, std_string_max_size(Ptr<DebugString>) -> u32),
-        entry!(0x0044aa10, std_string_copy(Ptr<DebugString>, u32, u32)),
+        entry!(
+            0x0044aa10,
+            std_string_copy(Ptr<DebugString>, u32, u32) -> u32
+        ),
         entry!(0x0044ab90, std_string_inside(Ptr<DebugString>, Ptr) -> bool),
         entry!(0x0044abd0, fn_0044abd0(Ptr, u32) -> u32),
         entry!(0x0044abf0, fn_0044abf0(Ptr) -> u32),
@@ -248,7 +257,7 @@ mod tests {
         let mut e = engine();
         let s = string(&mut e, 0, 0xf);
         e.mem.set_u32(s.addr() + 4, 0x4141_4141);
-        e.call(0x0044_a880, &args![s, 2u32]);
+        assert_eq!(e.call(0x0044_a880, &args![s, 2u32]).u32(), s.addr() + 6);
         assert_eq!(e.get(s, DebugString::size), 2);
         assert_eq!(e.mem.u8(s.addr() + 6), 0);
         assert_eq!(e.mem.u8(s.addr() + 5), 0x41);
@@ -259,7 +268,7 @@ mod tests {
         let mut e = engine();
         let a = e.mem.alloc(2);
         e.mem.set_u8(a + 1, b'x');
-        e.call(0x0044_a8c0, &args![a, a + 1]);
+        assert_eq!(e.call(0x0044_a8c0, &args![a, a + 1]).u32(), a);
         assert_eq!(e.mem.u8(a), b'x');
     }
 

@@ -77,7 +77,8 @@ pub fn fn_00b169c0(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
 /// of 6-word elements) with `first`, `last`, `dest_end` and three words the exe leaves partly
 /// uninitialised (passed as zeros).
 pub fn fn_00b16a10(e: &mut Engine, first: u32, last: u32, dest_end: u32) -> u32 {
-    fn_00b16ec0(e, first, last, dest_end, 0, 0, 0)
+    e.call(0x00b1_6ec0, &args![first, last, dest_end, 0, 0, 0])
+        .u32()
 }
 
 // Translated from 00b16a60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -117,7 +118,7 @@ pub fn fn_00b16b60(e: &mut Engine, first: u32, last: u32, ideal: i32, pred: u8) 
     let mut count = last.wrapping_sub(first) as i32 >> 2;
     while count > 0x20 && ideal > 0 {
         let (middle_last, middle_first) = e.with_stack(8, |e, pair| {
-            fn_00b16f70(e, pair, first, last, pred);
+            e.call(0x00b1_6f70, &args![pair, first, last, pred]).u32();
             (e.mem.u32(pair.addr()), e.mem.u32(pair.addr() + 4))
         });
         let half = ideal / 2;
@@ -125,23 +126,23 @@ pub fn fn_00b16b60(e: &mut Engine, first: u32, last: u32, ideal: i32, pred: u8) 
         if (middle_last.wrapping_sub(first) as i32 >> 2)
             < (last.wrapping_sub(middle_first) as i32 >> 2)
         {
-            fn_00b16b60(e, first, middle_last, ideal, pred);
+            e.call(0x00b1_6b60, &args![first, middle_last, ideal, pred]);
             first = middle_first;
         } else {
-            fn_00b16b60(e, middle_first, last, ideal, pred);
+            e.call(0x00b1_6b60, &args![middle_first, last, ideal, pred]);
             last = middle_last;
         }
         count = last.wrapping_sub(first) as i32 >> 2;
     }
     if count > 0x20 {
-        fn_00b174c0(e, first, last, pred);
+        e.call(0x00b1_74c0, &args![first, last, pred]);
         let mut cursor = last;
         while (cursor.wrapping_sub(first) as i32 >> 2) > 1 {
-            fn_00b17a60(e, first, cursor, pred);
+            e.call(0x00b1_7a60, &args![first, cursor, pred]);
             cursor = cursor.wrapping_sub(4);
         }
     } else if count > 1 {
-        fn_00b17630(e, first, last, u32::from(pred), 0);
+        e.call(0x00b1_7630, &args![first, last, u32::from(pred), 0]);
     }
 }
 
@@ -179,7 +180,8 @@ pub fn fn_00b16cd0(
 /// copy of 3-word elements) with `first`, `last`, `dest`, the allocator word and two bytes the
 /// exe leaves partly uninitialised (passed as zeros). Answers what that function answers (the final destination).
 pub fn fn_00b16dc0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b17b40(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b1_7b40, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b16e40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -187,7 +189,8 @@ pub fn fn_00b16dc0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: 
 /// copy of 6-word elements) with `first`, `last`, `dest`, the allocator word and two bytes the
 /// exe leaves partly uninitialised (passed as zeros). Answers what that function answers (the final destination).
 pub fn fn_00b16e40(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b17c20(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b1_7c20, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b16ec0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -231,7 +234,10 @@ pub fn fn_00b16ec0(
 pub fn fn_00b16f70(e: &mut Engine, out: Ptr, first: u32, last: u32, pred: u8) -> Ptr {
     let count = last.wrapping_sub(first) as i32 >> 2;
     let middle = first.wrapping_add(((count / 2) as u32).wrapping_mul(4));
-    fn_00b17530(e, first, middle, last.wrapping_sub(4), pred);
+    e.call(
+        0x00b1_7530,
+        &args![first, middle, last.wrapping_sub(4), pred],
+    );
     let mut a = middle;
     let mut b = a.wrapping_add(4);
     while first < a && !precedes(e, a, a.wrapping_sub(4)) && !precedes(e, a.wrapping_sub(4), a) {
@@ -308,7 +314,7 @@ pub fn fn_00b174c0(e: &mut Engine, first: u32, last: u32, pred: u8) {
         while hole > 0 {
             hole -= 1;
             let value = e.mem.u32(first.wrapping_add((hole as u32).wrapping_mul(4)));
-            fn_00b17980(e, first, hole, bottom, value, pred);
+            e.call(0x00b1_7980, &args![first, hole, bottom, value, pred]);
         }
     }
 }
@@ -326,36 +332,44 @@ pub fn fn_00b17530(e: &mut Engine, first: u32, middle: u32, last: u32, pred: u8)
         let step = (next.wrapping_add((next >> 31) & 7) >> 3) as u32;
         let quarter = step.wrapping_mul(4);
         let eighth = step.wrapping_mul(8);
-        fn_00b17850(
-            e,
-            first,
-            first.wrapping_add(quarter),
-            first.wrapping_add(eighth),
-            u32::from(pred),
+        e.call(
+            0x00b1_7850,
+            &args![
+                first,
+                first.wrapping_add(quarter),
+                first.wrapping_add(eighth),
+                u32::from(pred),
+            ],
         );
-        fn_00b17850(
-            e,
-            middle.wrapping_sub(quarter),
-            middle,
-            middle.wrapping_add(quarter),
-            u32::from(pred),
+        e.call(
+            0x00b1_7850,
+            &args![
+                middle.wrapping_sub(quarter),
+                middle,
+                middle.wrapping_add(quarter),
+                u32::from(pred),
+            ],
         );
-        fn_00b17850(
-            e,
-            last.wrapping_sub(eighth),
-            last.wrapping_sub(quarter),
-            last,
-            u32::from(pred),
+        e.call(
+            0x00b1_7850,
+            &args![
+                last.wrapping_sub(eighth),
+                last.wrapping_sub(quarter),
+                last,
+                u32::from(pred),
+            ],
         );
-        fn_00b17850(
-            e,
-            first.wrapping_add(quarter),
-            middle,
-            last.wrapping_sub(quarter),
-            u32::from(pred),
+        e.call(
+            0x00b1_7850,
+            &args![
+                first.wrapping_add(quarter),
+                middle,
+                last.wrapping_sub(quarter),
+                u32::from(pred),
+            ],
         );
     } else {
-        fn_00b17850(e, first, middle, last, u32::from(pred));
+        e.call(0x00b1_7850, &args![first, middle, last, u32::from(pred)]);
     }
 }
 
@@ -379,7 +393,7 @@ pub fn fn_00b17630(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unuse
         let value = e.mem.u32(cursor);
         if key(e, first) < key_of_element(e, value) {
             hole = hole.wrapping_add(4);
-            fn_00b17ac0(e, first, cursor, hole);
+            e.call(0x00b1_7ac0, &args![first, cursor, hole]).u32();
             e.mem.set_u32(first, value);
         } else {
             let mut previous = hole;
@@ -403,7 +417,8 @@ pub fn fn_00b17630(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _unuse
 /// name): calls `00b17b40` with `first`, `last`, `dest`, the allocator word and two bytes the
 /// exe leaves partly uninitialised (passed as zeros).
 pub fn fn_00b17740(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b17b40(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b1_7b40, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b17790 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -411,7 +426,8 @@ pub fn fn_00b17740(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: 
 /// name): calls `00b17c20` with `first`, `last`, `dest`, the allocator word and two bytes the
 /// exe leaves partly uninitialised (passed as zeros).
 pub fn fn_00b17790(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    fn_00b17c20(e, first, last, dest, allocator, 0, 0)
+    e.call(0x00b1_7c20, &args![first, last, dest, allocator, 0, 0])
+        .u32()
 }
 
 // Translated from 00b177e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -470,7 +486,7 @@ pub fn fn_00b17980(e: &mut Engine, first: u32, hole: i32, bottom: i32, value: u3
         e.mem.set_u32(slot(hole), moved);
         hole = bottom.wrapping_sub(1);
     }
-    fn_00b17d10(e, first, hole, top, value, pred);
+    e.call(0x00b1_7d10, &args![first, hole, top, value, pred]);
 }
 
 // Translated from 00b17a60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -484,7 +500,7 @@ pub fn fn_00b17a60(e: &mut Engine, first: u32, last: u32, pred: u8) {
         let top = e.mem.u32(first);
         e.mem.set_u32(last.wrapping_sub(4), top);
         let bottom = last.wrapping_sub(4).wrapping_sub(first) as i32 >> 2;
-        fn_00b17980(e, first, 0, bottom, value, pred);
+        e.call(0x00b1_7980, &args![first, 0, bottom, value, pred]);
     }
 }
 
@@ -594,7 +610,7 @@ pub fn fn_00b17d10(e: &mut Engine, first: u32, hole: i32, top: i32, value: u32, 
 /// container proxy, then the buy of zero elements (`00b17e90`). Returns `this`.
 pub fn fn_00b17db0(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
     construct_proxy(e, this);
-    fn_00b17e90(e, this, 0);
+    e.call(0x00b1_7e90, &args![this, 0]).bool();
     this
 }
 
@@ -613,7 +629,7 @@ pub fn fn_00b17e90(e: &mut Engine, this: Ptr<StlVector>, count: u32) -> bool {
     if limit < count {
         e.call(LENGTH_ERROR, &args![]);
     } else {
-        let storage = fn_00b16b00(e, count, 0);
+        let storage = e.call(0x00b1_6b00, &args![count, 0]).u32();
         e.mem.set_u32(v + 0x0C, storage);
         e.mem.set_u32(v + 0x10, storage);
         e.mem

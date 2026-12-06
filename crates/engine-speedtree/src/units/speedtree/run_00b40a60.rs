@@ -138,6 +138,10 @@ layout! {
     }
 }
 
+fn leaf_vector_words(e: &Engine, area: Ptr) -> [u32; 6] {
+    core::array::from_fn(|i| e.mem.u32(area.addr() + 4 * i as u32))
+}
+
 // Translated from 00b40a60 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `SIdvTreeInfo::SIdvTreeInfo` (Xbox PDB layout; `fastcall`, `this` only): makes the texture
 /// file name string empty (`0044a730`, `(0, 0)`) and sets `m_fFar` to the float at `[0107d9a0]`,
@@ -170,7 +174,7 @@ pub fn fn_00b40ad0(
     size_increase_factor: f32,
 ) -> Ptr<CLeafLodEngine> {
     let t = this.addr();
-    fn_00b416d0(e, this.cast());
+    e.call(0x00b4_16d0, &args![this]);
     e.mem
         .set_u32(t + 0x18, x87_quiet_bits(spacing_tolerance.to_bits()));
     e.mem
@@ -211,11 +215,15 @@ pub fn fn_00b40b30(
             // area, which stays in place as `00b41110`'s own `[EBP+8]` (its `RET 0x18` frees it).
             e.with_stack(0x18, |e, outgoing| {
                 e.call(LEAF_VECTOR_COPY_CONSTRUCT, &args![outgoing, arg]); // 00b40b84
-                fn_00b41110(e, this, outgoing.cast()); // 00b40b95: the area itself, not a copy
+                let words = leaf_vector_words(e, outgoing);
+                e.call(
+                    0x00b4_1110,
+                    &args![this, words[0], words[1], words[2], words[3], words[4], words[5]],
+                );
             });
             e.with_stack(0x18, |e, result| {
                 let result = result.addr();
-                let produced = fn_00b40c80(e, this, Ptr::new(result)).addr();
+                let produced = e.call(0x00b4_0c80, &args![this, result]).u32();
                 e.call(LEAF_VECTOR_ASSIGN, &args![local, produced]);
                 e.call(VECTOR_TIDY, &args![result]);
                 let proxy = e.mem.u32(result);
@@ -406,9 +414,9 @@ pub fn fn_00b41110(e: &mut Engine, this: Ptr<CLeafLodEngine>, vector: Ptr<StlVec
             let it_b = it_a + 8;
             let it_end = it_b + 8;
             let flag = it_end + 8;
-            fn_00b418b0(e, Ptr::new(bits), count, 0);
+            e.call(0x00b4_18b0, &args![bits, count, 0u32]);
             e.mem.set_u8(flag, 0);
-            fn_00b41a50(e, Ptr::new(bits), Ptr::new(advanced));
+            e.call(0x00b4_1a50, &args![bits, advanced]);
             let size = e.mem.u32(bits + 8);
             if size != 0 {
                 e.call(BIT_ITERATOR_ADVANCE, &args![advanced, size]);
@@ -418,7 +426,7 @@ pub fn fn_00b41110(e: &mut Engine, this: Ptr<CLeafLodEngine>, vector: Ptr<StlVec
                 e.mem.u32(advanced + 4),
                 e.mem.u32(advanced + 8),
             ];
-            let first_iterator = fn_00b41a50(e, Ptr::new(bits), Ptr::new(fresh)).addr();
+            let first_iterator = e.call(0x00b4_1a50, &args![bits, fresh]).u32();
             let begin_words = [
                 e.mem.u32(first_iterator),
                 e.mem.u32(first_iterator + 4),
@@ -452,7 +460,10 @@ pub fn fn_00b41110(e: &mut Engine, this: Ptr<CLeafLodEngine>, vector: Ptr<StlVec
                 let mut best_index = -1i32;
                 let first = e.mem.u32(v + 0x0C);
                 e.call(ITERATOR_CONSTRUCT, &args![second, first, v]);
-                let mut index = fn_00b420a0(e, Ptr::new(it_a), Ptr::new(second)).wrapping_add(1);
+                let mut index = e
+                    .call(0x00b4_20a0, &args![it_a, second])
+                    .i32()
+                    .wrapping_add(1);
                 // The second iterator starts one past the first.
                 let (proxy, position) = (e.mem.u32(it_a), e.mem.u32(it_a + 4));
                 e.mem.set_u32(it_b, proxy);
@@ -493,11 +504,11 @@ pub fn fn_00b41110(e: &mut Engine, this: Ptr<CLeafLodEngine>, vector: Ptr<StlVec
                 }
                 if e.mem.u32(pair + 4) != 0 {
                     set_bit_at(e, bits, advanced, reference, best_index as u32);
-                    fn_00b417b0(e, this.cast(), Ptr::new(pair));
+                    e.call(0x00b4_17b0, &args![this, pair]);
                 }
                 e.call(ITERATOR_INCREMENT, &args![it_a]);
             }
-            fn_00b419c0(e, Ptr::new(bits));
+            e.call(0x00b4_19c0, &args![bits]);
         });
         e.call(VECTOR_TIDY, &args![v]);
         let proxy = e.mem.u32(v);
@@ -510,7 +521,7 @@ pub fn fn_00b41110(e: &mut Engine, this: Ptr<CLeafLodEngine>, vector: Ptr<StlVec
 /// reference constructor (`00b42be0`). `iterator` and `reference` are scratch objects of three
 /// words; returns the reference's bit offset word.
 fn bit_reference(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index: u32) -> u32 {
-    let begin = fn_00b41a50(e, Ptr::new(bits), Ptr::new(iterator)).addr();
+    let begin = e.call(0x00b4_1a50, &args![bits, iterator]).u32();
     let words = [e.mem.u32(begin), e.mem.u32(begin + 4), e.mem.u32(begin + 8)];
     for (i, word) in words.iter().enumerate() {
         e.mem.set_u32(iterator + 4 * i as u32, *word);
@@ -525,14 +536,14 @@ fn bit_reference(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index
 fn bit_at(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index: u32) -> bool {
     let offset = bit_reference(e, bits, iterator, reference, index);
     let mask = 1u32 << (offset & 31);
-    let word = fn_00b420f0(e, Ptr::new(reference));
+    let word = e.call(0x00b4_20f0, &args![reference]).u32();
     e.mem.u32(word) & mask != 0
 }
 
 /// Sets bit `index` (`00b41ae0` with `true` on its reference).
 fn set_bit_at(e: &mut Engine, bits: u32, iterator: u32, reference: u32, index: u32) {
     bit_reference(e, bits, iterator, reference, index);
-    fn_00b41ae0(e, Ptr::new(reference), 1);
+    e.call(0x00b4_1ae0, &args![reference, 1u32]);
 }
 
 // Translated from 00b416d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -550,7 +561,7 @@ pub fn fn_00b416d0(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
         proxy
     };
     e.mem.set_u32(this.addr(), stored);
-    fn_00b41c80(e, this, 0);
+    e.call(0x00b4_1c80, &args![this, 0u32]);
     this
 }
 
@@ -575,7 +586,7 @@ pub fn fn_00b417b0(e: &mut Engine, this: Ptr<StlVector>, value: Ptr) {
         let last = e.mem.u32(base + 0x10);
         let proxy = checked_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00b41b50(e, this, out, proxy, last, value);
+            e.call(0x00b4_1b50, &args![this, out, proxy, last, value]);
         });
     }
 }
@@ -616,14 +627,12 @@ pub fn fn_00b418b0(e: &mut Engine, this: Ptr, n: u32, value: u8) -> Ptr {
     let fill = if value != 0 { u32::MAX } else { 0 };
     e.with_stack(4, |e, word| {
         e.mem.set_u32(word.addr(), fill);
-        fn_00b42030(
-            e,
-            Ptr::new(t + 0x0C),
-            n.wrapping_add(0x1F) >> 5,
-            word.addr(),
+        e.call(
+            0x00b4_2030,
+            &args![t + 0x0C, n.wrapping_add(0x1F) >> 5, word.addr(),],
         );
     });
-    fn_00b41db0(e, this, n);
+    e.call(0x00b4_1db0, &args![this, n]);
     this
 }
 
@@ -670,7 +679,7 @@ pub fn fn_00b41a50(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 /// at `+8`): sets the bit (`1 << (offset & 31)`, ORed into the word that `00b420f0` finds) for
 /// a nonzero value, else clears it. Returns `this`.
 pub fn fn_00b41ae0(e: &mut Engine, this: Ptr, value: u8) -> Ptr {
-    let word = fn_00b420f0(e, this);
+    let word = e.call(0x00b4_20f0, &args![this]).u32();
     let mask = 1u32 << (e.mem.u32(this.addr() + 8) & 31);
     let current = e.mem.u32(word);
     if value != 0 {
@@ -708,7 +717,7 @@ pub fn fn_00b41b50(
         }
         (position.wrapping_sub(first) as i32 >> 3) as u32
     };
-    fn_00b42180(e, this, proxy, position, 1, value);
+    e.call(0x00b4_2180, &args![this, proxy, position, 1, value]);
     let first = e.mem.u32(t + 0x0C);
     let first_proxy = checked_iterator(e, t, first);
     e.with_stack(8, |e, iterator| {
@@ -1060,9 +1069,29 @@ fn entry_00b40b30(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// Through the uniform ABI the six words of `00b41110`'s by-value vector arrive as values: they
-/// are laid out in an area that stands for its argument area (`[EBP+8]`). The exe's one caller,
-/// `00b40b30` (`00b40b95`), calls `fn_00b41110` with the area it built the copy in.
+/// name the caller's argument area through the vector's proxy. Materialize a local argument
+/// area when the words have no matching object.
 fn entry_00b41110(e: &mut Engine, a: &[u32]) -> Ret {
+    let proxy = a[1];
+    if proxy != 0
+        && e.mem.is_mapped(proxy)
+        && proxy
+            .checked_add(3)
+            .is_some_and(|last| e.mem.is_mapped(last))
+    {
+        let area = Ptr::new(e.mem.u32(proxy));
+        if !area.is_null()
+            && e.mem.is_mapped(area.addr())
+            && area
+                .addr()
+                .checked_add(0x17)
+                .is_some_and(|last| e.mem.is_mapped(last))
+            && leaf_vector_words(e, area) == a[1..7]
+        {
+            fn_00b41110(e, Ptr::new(a[0]), area.cast());
+            return Ret::default();
+        }
+    }
     e.with_stack(0x18, |e, area| {
         for (i, word) in a[1..7].iter().enumerate() {
             e.mem.set_u32(area.addr() + 4 * i as u32, *word); // 00b41110's [EBP+8]..[EBP+0x1C]

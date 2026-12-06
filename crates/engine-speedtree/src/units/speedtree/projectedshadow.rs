@@ -301,13 +301,9 @@ pub fn c_projected_shadow_compute_tex_coords(
                 e.with_stack(0x20, |e, result| {
                     let (closest_u, closest_v, pair) =
                         (result.addr(), result.addr() + 0x0C, result.addr() + 0x18);
-                    c_projected_shadow_closest_point(
-                        e,
-                        this,
-                        Ptr::new(closest_u),
-                        Ptr::new(right_minus),
-                        Ptr::new(right_plus),
-                        Ptr::new(point),
+                    e.call(
+                        0x00b3_ec40,
+                        &args![this, closest_u, right_minus, right_plus, point],
                     );
                     let distance = e.call(VEC3_DISTANCE, &args![right_minus, closest_u]).f64();
                     let twice = x87_add(x87_load32(radius_bits), x87_load32(radius_bits));
@@ -317,13 +313,9 @@ pub fn c_projected_shadow_compute_tex_coords(
                         u_bits = blend(e, pair, rectangle.addr(), rectangle.addr() + 8);
                         e.mem.set_u32(pair, u_bits);
                     }
-                    c_projected_shadow_closest_point(
-                        e,
-                        this,
-                        Ptr::new(closest_v),
-                        Ptr::new(up_minus),
-                        Ptr::new(up_plus),
-                        Ptr::new(point),
+                    e.call(
+                        0x00b3_ec40,
+                        &args![this, closest_v, up_minus, up_plus, point],
                     );
                     let distance = e.call(VEC3_DISTANCE, &args![up_minus, closest_v]).f64();
                     let twice = x87_add(x87_load32(radius_bits), x87_load32(radius_bits));

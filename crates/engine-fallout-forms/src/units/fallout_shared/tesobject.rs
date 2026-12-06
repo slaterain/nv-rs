@@ -264,9 +264,9 @@ pub fn std_string_copy_construct(
 }
 
 // Translated from 0044a540 (decompiled, FalloutNV.exe 1.4.0.525)
-/// The destructor body of the debug-heap `std::string`: `_Tidy(true, 0)`.
-pub fn std_string_destruct(e: &mut Engine, this: Ptr<DebugString>) {
-    e.call(0x0044_a730, &args![this, 1u32, 0u32]);
+/// The debug-heap `std::string` destructor preserves `_Tidy`'s terminator address in EAX.
+pub fn std_string_destruct(e: &mut Engine, this: Ptr<DebugString>) -> u32 {
+    e.call(0x0044_a730, &args![this, 1u32, 0u32]).u32()
 }
 
 // Translated from 0044a560 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -381,8 +381,8 @@ pub fn std_string_erase(
 /// `basic_string::_Tidy(built, newsize)` of the debug-heap `std::string`:
 /// when `built` and the string uses a heap buffer, copies the first
 /// `newsize` characters back into the inline buffer and frees the heap
-/// block; then resets the reserve to 0xF and the length to `newsize`.
-pub fn std_string_tidy(e: &mut Engine, this: Ptr<DebugString>, built: bool, new_size: u32) {
+/// block; then resets the reserve to 0xF and returns the EAX left by the length setter.
+pub fn std_string_tidy(e: &mut Engine, this: Ptr<DebugString>, built: bool, new_size: u32) -> u32 {
     if built && e.get(this, DebugString::reserve) >= 0x10 {
         let heap = e.get(this, DebugString::buffer_pointer);
         if new_size > 0 {
@@ -393,7 +393,7 @@ pub fn std_string_tidy(e: &mut Engine, this: Ptr<DebugString>, built: bool, new_
         e.call(STRING_FREE, &args![this, heap, block_size]);
     }
     e.set(this, DebugString::reserve, 0xf);
-    e.call(STRING_SET_LENGTH, &args![this, new_size]);
+    e.call(STRING_SET_LENGTH, &args![this, new_size]).u32()
 }
 
 // Translated from 0044a7b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1395,7 +1395,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x0044a500,
             std_string_copy_construct(Ptr<DebugString>, Ptr<DebugString>) -> Ptr<DebugString>
         ),
-        entry!(0x0044a540, std_string_destruct(Ptr<DebugString>)),
+        entry!(0x0044a540, std_string_destruct(Ptr<DebugString>) -> u32),
         entry!(0x0044a560, std_string_c_str(Ptr<DebugString>) -> Ptr),
         entry!(
             0x0044a580,
@@ -1415,7 +1415,10 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x0044a690,
             std_string_erase(Ptr<DebugString>, u32, u32) -> Ptr<DebugString>
         ),
-        entry!(0x0044a730, std_string_tidy(Ptr<DebugString>, bool, u32)),
+        entry!(
+            0x0044a730,
+            std_string_tidy(Ptr<DebugString>, bool, u32) -> u32
+        ),
         entry!(
             0x0044a7b0,
             fn_0044a7b0(Ptr<DebugString>, u32) -> Ptr<DebugString>
@@ -1653,7 +1656,7 @@ mod tests {
             };
             e.mem.set_u32(a[0] + 0x14, a[1]);
             e.mem.set_u8(data + a[1], 0);
-            ret(0)
+            ret(data + a[1])
         });
         e.register(STRING_SIZE_GETTER, |e, a| ret(e.mem.u32(a[0] + 0x14)));
         e.register(STRING_GROW, |_, _| ret(1));
@@ -1854,7 +1857,7 @@ mod tests {
         e.mem.set_u32(string + 0x14, 18);
         e.mem.set_u32(string + 0x18, 0x20);
         start_log(&mut e);
-        e.call(0x0044a730, &[string, 1, 4]);
+        assert_eq!(e.call(0x0044a730, &[string, 1, 4]).u32(), string + 8);
         let log = calls(&mut e);
         assert_eq!(
             log,

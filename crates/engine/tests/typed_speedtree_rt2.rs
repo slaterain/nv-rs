@@ -5,7 +5,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
-use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
+use engine_typed::speedtree::{geometry, speedtreert, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
 use std::{cell::RefCell, rc::Rc};
 
@@ -233,11 +233,10 @@ fn world_naming_crt(e: &mut Engine) {
             Ret::default()
         }),
         (INVALID_PARAMETER, |_, _| Ret::default()),
-        (0x00b1_8860, |e, a| {
-            text(e, a[0], b"error");
-            answer(a[0])
+        (0x00ec_6cc4, |e, a| {
+            e.mem.set_cstr(a[0], b"error");
+            answer(5)
         }),
-        (0x00b2_ceb0, |_, _| Ret::default()),
         (0x00ec_78e0, |e, a| {
             words(e, a[0], &[0, 0, 0]);
             answer(a[0])
@@ -262,39 +261,7 @@ fn world_naming_crt(e: &mut Engine) {
         }),
         (0x00ec_db42, |_, _| answer(0x010a_51ec)),
         (0x00ec_7894, |_, _| panic!("tree file parse error")),
-        (0x00b3_e6c0, |_, a| answer(a[0])),
-        (0x00b3_e750, |e, a| {
-            e.mem.set_u32(a[0], a[1]);
-            Ret::default()
-        }),
-        (0x00b3_ea10, |e, a| {
-            words(e, a[1], &a[2..]);
-            Ret::default()
-        }),
-        (0x00b2_e9c0, |_, _| Ret::default()),
         (0x0044_d670, |e, _| answer(e.mem.alloc(8))),
-        (0x00b0_e510, |e, a| {
-            let first = e.mem.u32(a[0] + 0xc);
-            e.mem.set_u32(a[0] + 0x10, first);
-            words(e, a[1], &[a[2], a[3]]);
-            answer(a[1])
-        }),
-        (0x00b0_e880, |e, a| {
-            let first = e.mem.u32(a[0] + 0xc);
-            let count = e.mem.u32(a[0] + 0x10).wrapping_sub(first);
-            let old = if count == 0 {
-                Vec::new()
-            } else {
-                e.mem.bytes(first, count)
-            };
-            let next = vector(e, a[0], count + 0x1c, 0);
-            e.mem.write(next, &old);
-            let bits = e.mem.bytes(a[4], 0x1c);
-            e.mem.write(next + count, &bits);
-            let proxy = e.mem.u32(a[0]);
-            words(e, a[1], &[proxy, next + count]);
-            answer(a[1])
-        }),
     ] {
         e.register(addr, f);
     }
@@ -305,7 +272,9 @@ fn world_naming_crt(e: &mut Engine) {
 fn throw_from(e: &mut Engine, address: u32, kind: &[u8]) {
     const THROW_INFO: u32 = 0x010a_5000;
     engine_core::cxx_exception::write_throw_info(e, THROW_INFO, 0, &[kind]);
-    let vtable = block(e, 8, &[0, 0x00b3_e6c0]);
+    const EXCEPTION_WHAT: u32 = 0x0f20_0010;
+    e.register(EXCEPTION_WHAT, |_, _| answer(0x010a_51ec));
+    let vtable = block(e, 8, &[0, EXCEPTION_WHAT]);
     let object = block(e, 16, &[vtable]);
     e.register_double(address, move |e, _| {
         engine_core::cxx_exception::throw(e, object, THROW_INFO)
@@ -333,7 +302,14 @@ const STRING_IN_PLACE: &[u32] = &[
 /// The CRT functions SpeedTree's natives reach through `typed_call!` in the tests that stand in for
 /// `atan2` (`00ec9760`, a CRT member) and so name no CRT family: strlen, `_ftol2_sse`, `_errno` and
 /// memcpy go by address there. Every one of them has its own Diff in `typed_crt`.
-const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_44d0];
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_44d0,
+];
 
 trait StringFamilies {
     fn string_families(self) -> Diff;
@@ -402,6 +378,9 @@ fn lod_chunk() {
                 9009,
                 0x3f00_0100,
                 9005,
+                9007,
+                2,
+                9006,
                 9001,
             ],
             1 => &[9006],
@@ -728,14 +707,20 @@ fn shape_vectors() {
             }
             3 => {
                 let first = vector(e, object, 0, 0);
-                e.mem.set_u32(object + 0x10, first - 0x1c);
-                e.mem.set_u32(object + 0x14, first - 0x1c);
+                e.mem.set_u32(object + 0xc, first + 0x1c);
+                e.register_double(INVALID_PARAMETER, move |e, _| {
+                    // The invalid range must be diagnosed before the insert uses the storage.
+                    e.mem.set_u32(object + 0xc, first);
+                    Ret::default()
+                });
                 e.register(0x0044_d670, |_, _| answer(0));
-                e.register(0x00b0_e880, |_, a| answer(a[1]));
             }
             _ => {}
         }
         if address == 0x00b0_e090 {
+            if c.word(0) == 0 {
+                e.call(0x00b0_dfb0, &args![object]);
+            }
             let shape = block(e, 0x1c, &[2, 1, 2, 3, 4, 5, 6]);
             vec![object, shape]
         } else {
@@ -1201,6 +1186,7 @@ fn billboard_records() {
 fn azimuth() {
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
         .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_9760])
         .inputs(&[Input::F32, Input::F32])
         .float_sweep(12)
         .setup(|e, c| {
@@ -1212,6 +1198,7 @@ fn azimuth() {
     // The subnormal product rounds to different words at 24 and 53 bits.
     Diff::new(entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32))
         .family(&SPEEDTREE)
+        .goes_by_address(&[0x00ec_9760])
         .setup(|e, _| {
             world(e);
             vec![block(e, 12, &[1.0f32.to_bits(), 0x0001_0004, 0])]
@@ -1389,14 +1376,16 @@ fn delete_frond_geometry() {
     .setup(|e, c| {
         world_naming_crt(e);
         let tree = tree(e, 4, 0.0);
+        let geometry = e.mem.u32(tree + 0x60);
+        e.call(0x00b2_e810, &args![geometry, 0, 1]);
         match c.word(0) {
             1 => e.mem.set_u8(tree + 0x45, 0),
             2 => e.mem.set_u32(tree + 0x60, 0),
             3 => e.mem.set_u32(tree + 0x34, tree),
             4 => e.mem.set_u32(tree + 0x30, 0),
             5 => e.mem.set_u32(e.mem.u32(tree + 0x30), 2),
-            6 => throw_from(e, 0x00b2_e9c0, STD_EXCEPTION_NAME),
-            7 => throw_from(e, 0x00b2_e9c0, OTHER_EXCEPTION_NAME),
+            6 => throw_from(e, 0x0040_1030, STD_EXCEPTION_NAME),
+            7 => throw_from(e, 0x0040_1030, OTHER_EXCEPTION_NAME),
             _ => {}
         }
         vec![tree]
@@ -1411,18 +1400,23 @@ fn projected_shadow() {
         0x00b0_cd40,
         tree_file::parse_projected_shadow(Ptr<CSpeedTreeRT>, Ptr)
     ))
+    .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Flag])
     .setup(|e, c| {
-        world(e);
+        world_naming_crt(e);
         let tree = tree(e, 4, 0.0);
-        let file = file_words(e, &[18001]);
         if c.word(0) == 0 {
             e.register(ALLOCATE, |_, _| answer(0));
-            e.register(0x00b3_e750, |_, _| Ret::default());
         }
-        vec![tree, file]
+        let tags: &[u32] = if c.word(0) == 0 {
+            &[18001]
+        } else {
+            &[18002, 0x3f80_0000, 0, 0, 18003, 0, 0x3f80_0000, 0, 18001]
+        };
+        vec![tree, file_words(e, tags)]
     })
+    .expect_stops(|c| c.word(0) == 0)
     .run()
     .assert_same();
 }
@@ -1435,10 +1429,26 @@ fn self_shadow_coordinates() {
     ))
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
+    .family(&crt::CRT)
+    .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
-        world(e);
+        world_naming_crt(e);
         let tree = tree(e, 4, 0.0);
+        let shadow = e.mem.u32(tree + 0x50);
+        words(e, shadow, &[0x3f80_0000, 0, 0, 0, 0x3f80_0000, 0]);
+        for offset in [4, 0x60] {
+            let geometry = e.mem.u32(tree + offset);
+            let vertex = vector(e, geometry + 0x88, 12, 0);
+            words(e, vertex, &[0x3f00_0001, 0, 0]);
+            vector(e, geometry + 0x148, 0, 8);
+        }
+        let coords = e.mem.u32(tree + 0x4c);
+        words(
+            e,
+            coords + 0x34,
+            &[0, 0, 0x3f80_0000, 0, 0, 0x3f80_0000, 0, 0],
+        );
         match c.word(0) {
             1 => e.mem.set_u32(tree + 0x4c, 0),
             2 => e.mem.set_u32(tree + 4, 0),
@@ -1447,11 +1457,15 @@ fn self_shadow_coordinates() {
             5 => {
                 let branch = e.mem.u32(tree + 4);
                 let other = e.mem.alloc(0x54);
-                e.register_double(0x00b3_ea10, move |e, a| {
-                    if a[1] == branch {
+                words(e, other + 0x34, &[0x3f00_0000; 8]);
+                e.register_double(0x0065_78e0, move |e, a| {
+                    let end = e.mem.u32(a[0] + 0x10);
+                    assert!(end < e.mem.u32(a[0] + 0x14));
+                    e.mem.set_u32(end, e.mem.u32(a[1]));
+                    e.mem.set_u32(a[0] + 0x10, end + 4);
+                    if a[0] == branch + 0x148 {
                         e.mem.set_u32(tree + 0x4c, other);
                     }
-                    words(e, a[1], &a[2..]);
                     Ret::default()
                 });
             }
@@ -1696,4 +1710,22 @@ fn stored_products_round_at_the_running_threads_precision() {
     });
     set_control_word(original);
     assert_eq!(results, [[0x0040_0080; 2], [0x0040_007f; 2]]);
+}
+
+#[test]
+fn tree_user_data_reads_only_the_requested_word() {
+    Diff::new(entry!(
+        0x00b0_d5d0,
+        speedtreert::tree_user_data_word(Ptr<speedtreert::CSpeedTreeRT>) -> u32
+    ))
+    .family(&SPEEDTREE)
+    .inputs(&[Input::Of(&[0, 0x3f80_0001, 0xfedc_ba98])])
+    .setup(|e, case| {
+        let this = e.mem.alloc(0x74);
+        e.mem.write(this, &[0xa5; 0x74]);
+        e.mem.set_u32(this + 0x68, case.word(0));
+        vec![this]
+    })
+    .run()
+    .assert_same();
 }

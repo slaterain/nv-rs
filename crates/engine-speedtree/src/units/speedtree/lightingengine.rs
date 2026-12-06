@@ -7,9 +7,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
-use super::speedtreert::{
-    fld, fstp, operand, parse_int, pushed_float, throw_parse_error, PARSE_FLOAT,
-};
+use super::speedtreert::{fld, fstp, operand, parse_int, pushed_float, PARSE_FLOAT};
 
 layout! {
     /// `CLightingEngine` (Xbox PDB), 0xB0 bytes on the PC as on the Xbox (no `std::vector`
@@ -97,6 +95,18 @@ fn clamp_component(e: &mut Engine, address: u32) {
         let bits = pushed_float(e, address);
         e.mem.set_u32(address, bits);
     }
+}
+
+/// Throws the exception for a malformed lighting chunk.
+fn throw_lighting_error(e: &mut Engine) -> ! {
+    e.with_stack(0x1c, |e, text| {
+        e.call(0x0044_a4c0, &args![text, 0x010a_5630u32]);
+        e.with_stack(0x28, |e, error| {
+            e.call(0x00b0_9480, &args![error, text, 0u32]);
+            e.call(0x00ec_7894, &args![error, 0x0117_0384u32]);
+        });
+    });
+    unreachable!("_CxxThrowException does not return (00ec7894)")
 }
 
 // Translated from 00b2a210 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -245,7 +255,7 @@ pub fn c_lighting_engine_compute_leaf_static_lighting(
                         )
                         .u32();
                     let total = e.call(VEC3_SUM, &args![ambient, shifted, faded]).u32();
-                    fn_00b2a1c0(e, Ptr::new(sum), Ptr::new(total));
+                    e.call(0x00b2_a1c0, &args![sum, total]);
                 }
                 for offset in [0u32, 4, 8] {
                     clamp_component(e, sum + offset);
@@ -313,7 +323,7 @@ pub fn c_lighting_engine_parse(e: &mut Engine, this: Ptr<CLightingEngine>, acces
                 e.mem.set_i32(base + 0x78, method);
             }
             7 => materials(e, 0x7C),
-            _ => throw_parse_error(e, 0x010a_5630),
+            _ => throw_lighting_error(e),
         }
         tag = parse_int(e, access);
         if tag == 0x1F41 {

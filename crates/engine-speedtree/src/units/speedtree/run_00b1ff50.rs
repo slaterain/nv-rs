@@ -275,7 +275,7 @@ pub fn fn_00b1ff50(
     other: Ptr<SFrondGuide>,
 ) -> Ptr<SFrondGuide> {
     let (t, o) = (this.addr(), other.addr());
-    fn_00b200f0(e, this.cast(), other.cast());
+    e.call(0x00b2_00f0, &args![this.addr(), other.addr()]).u32();
     copy_float(e, t + 0x18, o + 0x18);
     copy_float(e, t + 0x1C, o + 0x1C);
     let index = e.mem.u8(o + 0x20);
@@ -319,7 +319,7 @@ pub fn fn_00b1ffd0(
         e.mem.set_u32(b + 4, last);
         if e.call(ITERATORS_DIFFER, &args![a, b]).bool() {
             let end = e.mem.u32(t + 0x10);
-            let new_end = fn_00b236a0(e, last, end, first);
+            let new_end = e.call(0x00b2_36a0, &args![last, end, first]).u32();
             let end = e.mem.u32(t + 0x10);
             let mut element = new_end;
             while element != end {
@@ -346,7 +346,7 @@ pub fn fn_00b1ffd0(
 /// elements to the new storage (`00b26db0`) and sets the end pointer after them. Returns `this`.
 pub fn fn_00b200f0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) -> Ptr<StlVector> {
     let (t, o) = (this.addr(), other.addr());
-    fn_00b20ba0(e, this, 0);
+    e.call(0x00b2_0ba0, &args![this, 0]).u32();
     let count = (e.mem.u32(o + 0x10).wrapping_sub(e.mem.u32(o + 0x0C)) as i32 / 0x38) as u32;
     if e.call(VERTEX_VECTOR_BUY, &args![this, count]).bool() {
         let last = e.mem.u32(o + 0x10);
@@ -394,7 +394,7 @@ pub fn fn_00b20360(
             e.call(LENGTH_ERROR, &args![]);
         }
         Room::Grow(capacity) => {
-            let storage = fn_00b23980(e, capacity, 0);
+            let storage = e.call(0x00b2_3980, &args![capacity, 0]).u32();
             let first = e.mem.u32(t + 0x0C);
             let copied = e
                 .call(VERTEX_RELOCATE, &args![first, position, storage, t + 8])
@@ -460,7 +460,7 @@ pub fn fn_00b20360(
                     .call(VERTEX_TAIL_COPY, &args![tail, old_last, this_last, t + 8])
                     .u32();
                 e.mem.set_u32(t + 0x10, end);
-                fn_00b23930(e, position, tail, old_last);
+                e.call(0x00b2_3930, &args![position, tail, old_last]).u32();
                 let stop = count.wrapping_mul(0x38).wrapping_add(position);
                 let mut element = position;
                 while element != stop {
@@ -542,7 +542,7 @@ pub fn fn_00b20ce0(
             e.call(LENGTH_ERROR, &args![]);
         }
         Room::Grow(capacity) => {
-            let storage = fn_00b23aa0(e, capacity, 0);
+            let storage = e.call(0x00b2_3aa0, &args![capacity, 0]).u32();
             let first = e.mem.u32(t + 0x0C);
             let copied = e
                 .call(
@@ -564,7 +564,7 @@ pub fn fn_00b20ce0(
             if e.mem.u32(t + 0x0C) != 0 {
                 let first = e.mem.u32(t + 0x0C);
                 let last = e.mem.u32(t + 0x10);
-                fn_00b20c30(e, 0, first, last);
+                e.call(0x00b2_0c30, &args![0, first, last]);
                 let block = e.mem.u32(t + 0x0C);
                 e.call(OPERATOR_DELETE, &args![block]);
             }
@@ -574,7 +574,8 @@ pub fn fn_00b20ce0(
             let after = (e.mem.u32(t + 0x10).wrapping_sub(position) as i32 / 0x18) as u32;
             e.with_stack(0x18, |e, temporary| {
                 let temp = temporary.addr();
-                fn_00b231f0(e, temporary.cast(), value.cast());
+                e.call(0x00b2_31f0, &args![temporary.addr(), value.addr()])
+                    .u32();
                 if after < count {
                     let last = e.mem.u32(t + 0x10);
                     e.call(
@@ -616,7 +617,7 @@ pub fn fn_00b20ce0(
                         )
                         .u32();
                     e.mem.set_u32(t + 0x10, end);
-                    fn_00b239e0(e, position, tail, old_last);
+                    e.call(0x00b2_39e0, &args![position, tail, old_last]).u32();
                     let stop = count.wrapping_mul(0x18).wrapping_add(position);
                     let mut element = position;
                     while element != stop {
@@ -663,7 +664,7 @@ pub fn fn_00b21560(
             e.call(LENGTH_ERROR, &args![]);
         }
         Room::Grow(capacity) => {
-            let storage = fn_00b23b50(e, capacity, 0);
+            let storage = e.call(0x00b2_3b50, &args![capacity, 0]).u32();
             let first = e.mem.u32(t + 0x0C);
             let copied = e
                 .call(TEXTURE_RELOCATE, &args![first, position, storage, t + 8])
@@ -695,7 +696,8 @@ pub fn fn_00b21560(
             let after = (e.mem.u32(t + 0x10).wrapping_sub(position) as i32 / 0x2C) as u32;
             e.with_stack(0x2C, |e, temporary| {
                 let temp = temporary.addr();
-                fn_00b22f80(e, temporary.cast(), value.cast());
+                e.call(0x00b2_2f80, &args![temporary.addr(), value.addr()])
+                    .u32();
                 if after < count {
                     let last = e.mem.u32(t + 0x10);
                     e.call(
@@ -727,7 +729,7 @@ pub fn fn_00b21560(
                         .call(TEXTURE_TAIL_COPY, &args![tail, old_last, this_last, t + 8])
                         .u32();
                     e.mem.set_u32(t + 0x10, end);
-                    fn_00b23b00(e, position, tail, old_last);
+                    e.call(0x00b2_3b00, &args![position, tail, old_last]).u32();
                     let stop = count.wrapping_mul(0x2C).wrapping_add(position);
                     let mut element = position;
                     while element != stop {
@@ -770,7 +772,7 @@ pub fn fn_00b21e00(
             e.call(LENGTH_ERROR, &args![]);
         }
         Room::Grow(capacity) => {
-            let storage = fn_00b23bb0(e, capacity, 0);
+            let storage = e.call(0x00b2_3bb0, &args![capacity, 0]).u32();
             let first = e.mem.u32(t + 0x0C);
             let copied = e
                 .call(CVEC_COPY_RANGE, &args![first, position, storage, t + 8])
@@ -900,7 +902,7 @@ pub fn fn_00b22700(
             e.call(LENGTH_ERROR, &args![]);
         }
         Room::Grow(capacity) => {
-            let storage = fn_00b23aa0(e, capacity, 0);
+            let storage = e.call(0x00b2_3aa0, &args![capacity, 0]).u32();
             let first = e.mem.u32(t + 0x0C);
             let copied = e
                 .call(
@@ -922,7 +924,7 @@ pub fn fn_00b22700(
             if e.mem.u32(t + 0x0C) != 0 {
                 let first = e.mem.u32(t + 0x0C);
                 let last = e.mem.u32(t + 0x10);
-                fn_00b22650(e, 0, first, last);
+                e.call(0x00b2_2650, &args![0, first, last]);
                 let block = e.mem.u32(t + 0x0C);
                 e.call(OPERATOR_DELETE, &args![block]);
             }
@@ -932,7 +934,8 @@ pub fn fn_00b22700(
             let after = (e.mem.u32(t + 0x10).wrapping_sub(position) as i32 / 0x18) as u32;
             e.with_stack(0x18, |e, temporary| {
                 let temp = temporary.addr();
-                fn_00b22ff0(e, temporary.cast(), value.cast());
+                e.call(0x00b2_2ff0, &args![temporary.addr(), value.addr()])
+                    .u32();
                 if after < count {
                     let last = e.mem.u32(t + 0x10);
                     e.call(
@@ -974,7 +977,7 @@ pub fn fn_00b22700(
                         )
                         .u32();
                     e.mem.set_u32(t + 0x10, end);
-                    fn_00b23c10(e, position, tail, old_last);
+                    e.call(0x00b2_3c10, &args![position, tail, old_last]).u32();
                     let stop = count.wrapping_mul(0x18).wrapping_add(position);
                     let mut element = position;
                     while element != stop {
@@ -1048,7 +1051,7 @@ pub fn fn_00b22ff0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) 
 /// guides to the new storage (`00b25fa0`) and sets the end pointer after them. Returns `this`.
 pub fn fn_00b231f0(e: &mut Engine, this: Ptr<StlVector>, other: Ptr<StlVector>) -> Ptr<StlVector> {
     let (t, o) = (this.addr(), other.addr());
-    fn_00b20ba0(e, this, 0);
+    e.call(0x00b2_0ba0, &args![this, 0]).u32();
     let count = (e.mem.u32(o + 0x10).wrapping_sub(e.mem.u32(o + 0x0C)) as i32 / 0x38) as u32;
     if e.call(VERTEX_VECTOR_BUY, &args![this, count]).bool() {
         let last = e.mem.u32(o + 0x10);
@@ -1275,10 +1278,10 @@ pub fn fn_00b23cd0(e: &mut Engine, first: u32, last: u32, ideal: i32, comparison
         let below = (middle_first.wrapping_sub(first) as i32) / 0x38;
         let above = (last.wrapping_sub(middle_last) as i32) / 0x38;
         if below < above {
-            fn_00b23cd0(e, first, middle_first, ideal, comparison);
+            e.call(0x00b2_3cd0, &args![first, middle_first, ideal, comparison]);
             first = middle_last;
         } else {
-            fn_00b23cd0(e, middle_last, last, ideal, comparison);
+            e.call(0x00b2_3cd0, &args![middle_last, last, ideal, comparison]);
             last = middle_first;
         }
         count = (last.wrapping_sub(first) as i32) / 0x38;

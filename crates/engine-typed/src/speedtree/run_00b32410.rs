@@ -22,21 +22,9 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-const ALLOCATE_VECTORS: u32 = 0x00b2_3aa0;
-const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-const ADVANCE_VECTOR_ITERATOR: u32 = 0x00b1_6890;
-const ADVANCE_WORD_ITERATOR: u32 = 0x00b2_e330;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
-const WORD_INSERT_N: u32 = 0x00b1_6070;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
-const WORD_COPY: u32 = 0x00b4_2e50;
 const WORD_UNINIT_COPY_CHECKED: u32 = 0x00b2_4960;
-const WORD_BUY: u32 = 0x00b1_7e90;
-const WORD_TIDY: u32 = 0x00b1_7f50;
-const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
-const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
-const VECTORS_BUY: u32 = 0x00b1_f590;
-const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 /// `std::bad_alloc` throw constants.
 const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
 const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
@@ -180,7 +168,11 @@ fn call_inner_tidy(e: &mut Engine, kind: InnerKind, vector: Ptr<StlVector>) {
     match kind {
         InnerKind::Short => typed_call!(FAMILY, 0x00b3_4d90, short_vector_tidy(e, vector)),
         InnerKind::Word => {
-            e.call(WORD_TIDY, &args![vector]);
+            typed_call!(
+                FAMILY,
+                0x00b1_7f50,
+                super::branch_sort::tidy_words(e, vector.cast())
+            );
         }
     }
 }
@@ -246,7 +238,11 @@ fn call_inner_default_construct(e: &mut Engine, kind: InnerKind, vector: Ptr<Stl
             );
         }
         InnerKind::Word => {
-            e.call(WORD_DEFAULT_CONSTRUCT, &args![vector]);
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, vector.cast())
+            );
         }
     }
 }
@@ -424,8 +420,11 @@ fn erase_range(
         e.mem.set_u32(first_pair.wrapping_add(4), first);
         e.mem.set_u32(last_pair, last_proxy);
         e.mem.set_u32(last_pair.wrapping_add(4), last);
-        e.call(ITERATORS_DIFFER, &args![first_pair, last_pair])
-            .bool()
+        typed_call!(
+            FAMILY,
+            0x00b1_6830,
+            super::flare_vectors::iterators_differ(e, Ptr::new(first_pair), Ptr::new(last_pair))
+        )
     });
     if differ {
         let end = e.get(this, StlVector::last);
@@ -433,7 +432,11 @@ fn erase_range(
             EraseKind::ShortElement => {
                 typed_call!(FAMILY, 0x00b3_5c30, short_copy(e, last, end, first))
             }
-            EraseKind::WordElement => e.call(WORD_COPY, &args![last, end, first]).u32(),
+            EraseKind::WordElement => typed_call!(
+                FAMILY,
+                0x00b4_2e50,
+                super::checked_vectors::move_words(e, last, end, first)
+            ),
             EraseKind::Nested(InnerKind::Short) => {
                 typed_call!(
                     FAMILY,
@@ -468,7 +471,11 @@ fn construct_vectors(
     value: u32,
     kind: InnerKind,
 ) {
-    if e.call(VECTORS_BUY, &args![this, count]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b1_f590,
+        super::vector_storage::buy_records(e, this.cast(), count)
+    ) {
         let first = e.get(this, StlVector::first);
         call_vectors_uninit_fill(e, kind, first, count, value, this.addr().wrapping_add(8));
         e.set(
@@ -507,7 +514,11 @@ fn resize_vectors(
             let advanced = e.with_stack(8, |e, pair| {
                 e.mem.set_u32(pair.addr(), first_proxy);
                 e.mem.set_u32(pair.addr().wrapping_add(4), first);
-                e.call(ADVANCE_VECTOR_ITERATOR, &args![pair, new_size]);
+                typed_call!(
+                    FAMILY,
+                    0x00b1_6890,
+                    super::flare_vectors::advance_flares(e, pair.cast(), new_size)
+                );
                 (
                     e.mem.u32(pair.addr()),
                     e.mem.u32(pair.addr().wrapping_add(4)),
@@ -575,7 +586,11 @@ fn insert_vectors(
         if capacity < needed {
             capacity = needed;
         }
-        let storage = e.call(ALLOCATE_VECTORS, &args![capacity, 0u32]).u32();
+        let storage = typed_call!(
+            FAMILY,
+            0x00b2_3aa0,
+            super::frond_vectors::allocate_vectors(e, capacity, 0u32)
+        );
         let first = e.get(this, StlVector::first);
         let moved = call_vectors_uninit_move(e, kind, first, position, storage, allocator);
         call_vectors_uninit_fill(e, kind, moved, count, value, allocator);
@@ -688,7 +703,18 @@ fn resize_scalar_vector(
                     );
                 }
                 InnerKind::Word => {
-                    e.call(WORD_INSERT_N, &args![this, proxy, last, count, slot]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b1_6070,
+                        super::flare_vectors::insert_words(
+                            e,
+                            this.cast(),
+                            proxy,
+                            last,
+                            count,
+                            slot.cast()
+                        )
+                    );
                 }
             }
         } else if new_size < len {
@@ -709,7 +735,11 @@ fn resize_scalar_vector(
                         );
                     }
                     InnerKind::Word => {
-                        e.call(ADVANCE_WORD_ITERATOR, &args![it, new_size]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b2_e330,
+                            super::geometry_storage::advance_words(e, it.cast(), new_size)
+                        );
                     }
                 }
                 (
@@ -751,7 +781,11 @@ fn copy_construct_scalar_vector(
     other: Ptr<StlVector>,
     kind: InnerKind,
 ) -> Ptr<StlVector> {
-    e.call(PROXY_CONSTRUCT, &args![this, this]);
+    typed_call!(
+        FAMILY,
+        0x00b2_0ba0,
+        super::frond_vectors::construct_proxy(e, this.cast(), this.addr())
+    );
     let shift = match kind {
         InnerKind::Short => 1u32,
         InnerKind::Word => 2u32,
@@ -762,7 +796,11 @@ fn copy_construct_scalar_vector(
         >> shift) as u32;
     let bought = match kind {
         InnerKind::Short => typed_call!(FAMILY, 0x00b3_4cd0, short_vector_buy(e, this, count)),
-        InnerKind::Word => e.call(WORD_BUY, &args![this, count]).bool(),
+        InnerKind::Word => typed_call!(
+            FAMILY,
+            0x00b1_7e90,
+            super::branch_sort::buy_words(e, this.cast(), count)
+        ),
     };
     if bought {
         let last = e.get(other, StlVector::last);
@@ -891,7 +929,11 @@ fn assign_scalar_vector(
                     InnerKind::Short => {
                         typed_call!(FAMILY, 0x00b3_4cd0, short_vector_buy(e, this, other_size))
                     }
-                    InnerKind::Word => e.call(WORD_BUY, &args![this, other_size]).bool(),
+                    InnerKind::Word => typed_call!(
+                        FAMILY,
+                        0x00b1_7e90,
+                        super::branch_sort::buy_words(e, this.cast(), other_size)
+                    ),
                 };
                 if bought {
                     let src_first = e.get(other, StlVector::first);
@@ -903,12 +945,13 @@ fn assign_scalar_vector(
                             0x00b3_6ef0,
                             short_uninit_copy(e, src_first, src_last, dst_first, allocator)
                         ),
-                        InnerKind::Word => e
-                            .call(
-                                WORD_UNINIT_COPY,
-                                &args![src_first, src_last, dst_first, allocator],
+                        InnerKind::Word => typed_call!(
+                            FAMILY,
+                            0x00b1_77e0,
+                            super::branch_sort::uninit_words(
+                                e, src_first, src_last, dst_first, allocator
                             )
-                            .u32(),
+                        ),
                     };
                     e.set(this, StlVector::last, end);
                 }
@@ -937,13 +980,18 @@ fn assign_scalar_vector(
                         e.set(this, StlVector::last, end);
                     }
                     InnerKind::Word => {
-                        e.call(WORD_COPY, &args![src_first, middle, dst_first]);
-                        let end = e
-                            .call(
-                                WORD_UNINIT_COPY,
-                                &args![middle, src_last, dst_last, allocator],
+                        typed_call!(
+                            FAMILY,
+                            0x00b4_2e50,
+                            super::checked_vectors::move_words(e, src_first, middle, dst_first)
+                        );
+                        let end = typed_call!(
+                            FAMILY,
+                            0x00b1_77e0,
+                            super::branch_sort::uninit_words(
+                                e, middle, src_last, dst_last, allocator
                             )
-                            .u32();
+                        );
                         e.set(this, StlVector::last, end);
                     }
                 }
@@ -961,7 +1009,11 @@ fn assign_scalar_vector(
                     );
                 }
                 InnerKind::Word => {
-                    e.call(WORD_COPY, &args![src_first, src_last, dst_first]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b4_2e50,
+                        super::checked_vectors::move_words(e, src_first, src_last, dst_first)
+                    );
                 }
             }
             let end = e
@@ -1088,7 +1140,11 @@ pub fn short_vector_clear(e: &mut Engine, this: Ptr<StlVector>) {
 // Typed from 00b32600
 /// Allocates a SpeedTree word vector and fills it with copies of the supplied 32-bit value.
 pub fn word_vector_construct_fill(e: &mut Engine, this: Ptr<StlVector>, count: u32, value: u32) {
-    if e.call(WORD_BUY, &args![this, count]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b1_7e90,
+        super::branch_sort::buy_words(e, this.cast(), count)
+    ) {
         let first = e.get(this, StlVector::first);
         typed_call!(
             FAMILY,
@@ -1282,7 +1338,11 @@ pub fn word_vector_insert_one(
 // Typed from 00b33370
 /// Releases a 32-bit geometry vector's storage and iterator proxy.
 pub fn word_vector_destroy(e: &mut Engine, this: Ptr<StlVector>) {
-    e.call(WORD_TIDY, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b1_7f50,
+        super::branch_sort::tidy_words(e, this.cast())
+    );
     let proxy = e.get(this, StlVector::proxy);
     e.call(OPERATOR_DELETE, &args![proxy]);
 }

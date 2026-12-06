@@ -65,7 +65,7 @@ pub fn fn_00b3c910(e: &mut Engine, this: Ptr) {
 pub fn fn_00b3c930(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(CVEC_CONSTRUCT, &args![this]);
     e.call(CVEC_CONSTRUCT, &args![this.addr() + 0x18]);
-    fn_00b3cc30(e, this);
+    e.call(0x00b3_cc30, &args![this]);
     this
 }
 
@@ -152,7 +152,7 @@ pub fn fn_00b3cc30(e: &mut Engine, this: Ptr) {
 /// The constructor of the 4x4 matrix (identified from the code; `fastcall`): makes it the identity
 /// (`00b3ccd0`). Returns `this`.
 pub fn fn_00b3ccb0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00b3ccd0(e, this);
+    e.call(0x00b3_ccd0, &args![this]);
     this
 }
 
