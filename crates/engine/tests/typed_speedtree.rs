@@ -7,7 +7,8 @@
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
 //! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
-//! the frond engine's guide (logging), `atexit` and `_invalid_parameter_noinfo` (a counter).
+//! the frond engine's guide (logging), `__onexit` (under `atexit`) and `_invalid_parameter_noinfo`
+//! (a counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
 //! use the game's translation.

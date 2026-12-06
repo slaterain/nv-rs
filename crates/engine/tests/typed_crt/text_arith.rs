@@ -503,7 +503,6 @@ fn ceil() {
         .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ed_5abb])
         .sets_control_word()
         .control_words(&CONTROL_WORDS.iter().map(|&w| w as u16).collect::<Vec<_>>())
         .inputs(&[Input::F64, Input::Of(&[0, 4])])
@@ -523,7 +522,6 @@ fn ceil_edges() {
         .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ed_5abb])
         .sets_control_word()
         .control_words(&[0x027f, 0x007f, 0x005f])
         .inputs(&[
@@ -553,7 +551,6 @@ fn ceil_classes() {
         .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ed_5abb])
         .sets_control_word()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 0xffff_ffff]),

@@ -2661,7 +2661,14 @@ fn ceil_out_of_range(e: &mut Engine, x: f64) -> f64 {
 /// The x87 body of `ceil` (`00ed969d`).
 fn ceil_x87(e: &mut Engine, x: f64) -> f64 {
     let new_control = e.mem.u32(CEIL_CONTROL_WORD);
-    let old_control = ctrlfp(e, new_control, 0xffff) as u32; // EBX
+    // EBX: the old word as `_ctrlfp` answers it (sign-extended).
+    let old_control = typed_call!(
+        leaf::FAMILY,
+        0x00ed_5abb,
+        leaf::ctrlfp(e, new_control, 0xffffu32)
+    )
+    .into_ret()
+    .u32();
     let bits = x.to_bits();
     // The exponent word of the double, at `[EBP + 0xe]` (the bytes above it are masked away).
     let exponent_word = ((bits >> 48) as u32) & 0x7ff0;
@@ -2675,7 +2682,11 @@ fn ceil_x87(e: &mut Engine, x: f64) -> f64 {
         if class > 0 {
             if class <= 2 {
                 // 00ed96fc
-                ctrlfp(e, old_control, 0xffff);
+                typed_call!(
+                    leaf::FAMILY,
+                    0x00ed_5abb,
+                    leaf::ctrlfp(e, old_control, 0xffffu32)
+                );
                 return fld64(bits);
             }
             if class == 3 {
@@ -2710,7 +2721,11 @@ fn ceil_x87(e: &mut Engine, x: f64) -> f64 {
     let (rounded_low, rounded_high) = (rounded.to_bits() as u32, (rounded.to_bits() >> 32) as u32);
     // FCOMP and the `TEST AH, 0x44` / `JP`: equal only when ordered and equal.
     if fld64(bits) == rounded || old_control & 0x20 != 0 {
-        ctrlfp(e, old_control, 0xffff);
+        typed_call!(
+            leaf::FAMILY,
+            0x00ed_5abb,
+            leaf::ctrlfp(e, old_control, 0xffffu32)
+        );
         return rounded;
     }
     e.call(
