@@ -1966,7 +1966,8 @@ fn compare_calls(
 }
 
 /// Reports the bytes that differ between the two engines' memories, a run of them at a time,
-/// outside the stack for locals, and the pages only one has.
+/// outside the stack for locals, and the pages only one has. A page wholly on the stack compares as
+/// zeros on both sides, so it is never read.
 fn compare_memory(
     a: &Side,
     b: &Side,
@@ -1981,6 +1982,10 @@ fn compare_memory(
     let (mut i, mut j) = (0, 0);
     while i < pages_a.len() || j < pages_b.len() {
         match (pages_a.get(i), pages_b.get(j)) {
+            (Some(&pa), Some(&pb)) if pa == pb && a.on_stack(pa) && a.on_stack(pa + 0xfff) => {
+                i += 1;
+                j += 1;
+            }
             (Some(&pa), Some(&pb)) if pa == pb => {
                 let (bytes_a, bytes_b) = (mem_a.page_bytes(pa), mem_b.page_bytes(pa));
                 if bytes_a != bytes_b {
@@ -3723,6 +3728,60 @@ mod tests {
             &[5],
         );
         assert!(!report.is_same(), "{report}");
+    }
+
+    /// The memory compare skips only the pages wholly on the stack: a byte off the stack in the
+    /// partial page at either end, or in the page past the stack's end, is still reported, and none
+    /// on the stack is.
+    #[test]
+    fn the_memory_compare_skips_only_pages_wholly_on_the_stack() {
+        let stack = Some((0x0200_1800, 0x0200_3800));
+        let side = |e: Engine| Side {
+            engine: e,
+            words: Vec::new(),
+            registered: Vec::new(),
+            ret: Ret::default(),
+            stop: None,
+            calls: Vec::new(),
+            first: Vec::new(),
+            stack,
+            control_word: 0,
+            clock: (0, 0),
+        };
+        let engine = |value: u8| {
+            let mut e = Engine::new();
+            e.map(0x0200_0000, 0x5000);
+            for addr in [
+                0x0200_17ff,
+                0x0200_1800,
+                0x0200_2000,
+                0x0200_37ff,
+                0x0200_3800,
+                0x0200_4000,
+            ] {
+                e.mem.set_u8(addr, value);
+            }
+            e
+        };
+        let (a, b) = (side(engine(1)), side(engine(2)));
+        for loose in [false, true] {
+            let mut differ = Vec::new();
+            compare_memory(
+                &a,
+                &b,
+                false,
+                loose,
+                None,
+                &mut Tally::default(),
+                &mut |f| {
+                    let Found::Memory { addr, .. } = f else {
+                        panic!("{f:?}");
+                    };
+                    differ.push(addr);
+                },
+            );
+            assert_eq!(differ, [0x0200_17ff, 0x0200_3800, 0x0200_4000], "{loose}");
+        }
     }
 
     /// The memory hash with its page cache is the hash without it under every stack range and
