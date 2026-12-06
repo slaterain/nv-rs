@@ -15471,16 +15471,16 @@ fn obstacle_lost_3d() {
 /// obstacle list's contains answer, the rigid body's slot `0x94` answer, whether the fill leaves
 /// two obstacles (from [`QS_FILLED`]) in its new array, the
 /// Havok object of a popped rigid body, the refresh delay in seconds and the clock.
-const QS_POPPED: u32 = 0x0300_2f80;
-const QS_COUNT: u32 = 0x0300_2f84;
-const QS_CONTAINS: u32 = 0x0300_2f88;
-const QS_SLOT_94: u32 = 0x0300_2f8c;
-const QS_FILL: u32 = 0x0300_2f90;
-const QS_HAVOK: u32 = 0x0300_2f94;
-const QS_SECONDS: u32 = 0x0300_2f98;
-const QS_CLOCK: u32 = 0x0300_2f9c;
+const QS_POPPED: u32 = 0x0300_2e80;
+const QS_COUNT: u32 = 0x0300_2e84;
+const QS_CONTAINS: u32 = 0x0300_2e88;
+const QS_SLOT_94: u32 = 0x0300_2e8c;
+const QS_FILL: u32 = 0x0300_2e90;
+const QS_HAVOK: u32 = 0x0300_2e94;
+const QS_SECONDS: u32 = 0x0300_2e98;
+const QS_CLOCK: u32 = 0x0300_2e9c;
 /// The second obstacle the fill puts in a new array (the first is in [`OM_CELL_PREPARED`]'s array).
-const QS_FILLED: u32 = 0x0300_2fa0;
+const QS_FILLED: u32 = 0x0300_2ea0;
 
 /// Virtual function stand-ins: a reference's 3D node (its word at +0x10), a rigid body's slot
 /// `0x94`, a queue's count and a node's children (none).
@@ -15507,12 +15507,14 @@ const QS_POSITIONS: [[u32; 3]; 5] = [
     [0x7fc0_0000, 0, 0],
 ];
 
-/// Stands in for the queue steps' own callees, after the obstacle-manager or obstacle-ops stubs:
+/// Stands in for the queue steps' own callees, after the obstacle-manager or obstacle-ops stubs and
+/// with the obstacle build's ([`build_stand_ins`]):
 /// each logs its words; the list removal really unlinks (the door walk starts again at the head),
 /// the reference array's add really appends, the pops and queries read the case's cells. The real
 /// fill (`006c34f0`) runs: emptying its new array (`006c6200`) leaves the case's obstacles there,
 /// and the node tree it walks has no collision object (`0043b610`) and no children.
 fn queue_step_stubs(e: &mut Engine) {
+    build_stand_ins(e);
     e.map(0x0106_c000, 0x1000);
     e.mem.set_f32(0x0106_c39c, 25.0);
     e.mem.set_u64(0x0101_7b70, 1000.0f64.to_bits());
@@ -15724,6 +15726,7 @@ fn add_queued_references() {
         pathing::obstacle_queues::add_queued_references(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_45e0)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -15767,6 +15770,7 @@ fn remove_queued_references() {
         pathing::obstacle_queues::remove_queued_references(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_47e0)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -15790,6 +15794,7 @@ fn enable_queued_navmeshes() {
         pathing::obstacle_queues::enable_queued_navmeshes(Ptr) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4900)
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
@@ -15814,6 +15819,7 @@ fn disable_queued_navmeshes() {
         pathing::obstacle_queues::disable_queued_navmeshes(Ptr) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4970)
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
@@ -15838,6 +15844,7 @@ fn drain_obstacles_to_add() {
         pathing::obstacle_queues::drain_obstacles_to_add(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_49e0)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
@@ -15868,6 +15875,7 @@ fn drain_obstacles_to_remove() {
         pathing::obstacle_queues::drain_obstacles_to_remove(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4ad0)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
@@ -15902,6 +15910,7 @@ fn reregister_all() {
         pathing::obstacle_queues::reregister_all(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4c30)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -15942,6 +15951,7 @@ fn reregister_moved() {
         pathing::obstacle_queues::reregister_moved(Ptr)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4d30)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5]),
@@ -15994,6 +16004,7 @@ fn open_queued_doors() {
         pathing::obstacle_queues::open_queued_doors(Ptr) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_4fb0)
     .inputs(&[
         Input::Of(&[0, 1, 3]),
@@ -16026,6 +16037,7 @@ fn close_queued_doors() {
         pathing::obstacle_queues::close_queued_doors(Ptr) -> bool
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_5190)
     .inputs(&[
         Input::Of(&[0, 1, 2]),
