@@ -41,12 +41,11 @@ const NHANDLE: u32 = 0x0127_094c;
 const BAD_IOINFO: u32 = 0x011c_26f0;
 
 /// The callees the translations reach with a plain Rust call: `_errno`, `_lock`, `_unlock`,
-/// `memcpy`, `_fileno` and `_write`.
+/// `memcpy` and `_write`.
 const ERRNO: u32 = 0x00ec_85e3;
 const LOCK: u32 = 0x00ed_df39;
 const UNLOCK: u32 = 0x00ed_de5f;
 const MEMCPY: u32 = 0x00ec_44d0;
-const FILENO: u32 = 0x00ed_806c;
 const WRITE: u32 = 0x00ed_c743;
 
 /// The handles: open (3), open in a text mode (4), open for unicode (5), not open (6).
@@ -310,7 +309,7 @@ fn unlock_file2() {
 fn flush() {
     Diff::new(entry!(0x00ec_d8e6, stdio::flush(Ptr) -> i32))
         .common()
-        .translation_calls_plainly(&[ERRNO, FILENO, WRITE])
+        .translation_calls_plainly(&[ERRNO, WRITE])
         .max_cases(400)
         .inputs(&[
             Input::Of(&[0x0a, 0x102, 0x8a, 0x2, 0x9, 0xb, 0x88, 0x1a]),
@@ -564,7 +563,7 @@ fn fwrite_nolock_flush_fails() {
         stdio::fwrite_nolock(Ptr, u32, u32, Ptr) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[ERRNO, MEMCPY, FILENO, WRITE])
+    .translation_calls_plainly(&[ERRNO, MEMCPY, WRITE])
     .inputs(&[
         Input::Of(&[1, 2, 4]),
         Input::Of(&[0x20, 0x11]),

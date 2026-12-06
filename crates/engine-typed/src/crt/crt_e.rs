@@ -2,8 +2,8 @@
 //! three start-up and I/O routines. Each SSE2 entry stores `ST0`, moves it into `XMM0` and jumps to
 //! the core body that follows; the core bodies are translations, so the native entry does the same
 //! store and calls the core at its exe address. `atan2` is `MOV EDX, descriptor; JMP __ctrandisp2`,
-//! and the three routines call the translations they reach (`__encode_pointer`, `_errno`, the
-//! invalid-parameter report, `free`).
+//! and the three routines reach `__encode_pointer`, `_errno` and the invalid-parameter report, the
+//! family's natives, through `typed_call!`, and `free` by address.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: `ST0` is loaded
 //! with [`x87_load64`], which rounds as the running thread's control word says.
@@ -21,8 +21,7 @@ const LOG10_SSE2: u32 = 0x00ed_d17e;
 /// `__ctrandisp2` and the descriptor `atan2` holds (`"atan2"`, `011c26a0`).
 const CTRANDISP2: u32 = 0x00ed_60eb;
 const ATAN2_DESCRIPTOR: u32 = 0x011c_26a0;
-/// `__encode_pointer` and the encoded exception-handling hook it stores (`0126fe10`).
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
+/// The exception-handling hook `__encode_pointer` encodes, and where it is stored (`0126fe10`).
 const EH_HOOK: u32 = 0x00ed_14b4;
 const EH_HOOK_SLOT: u32 = 0x0126_fe10;
 /// `free`.
@@ -80,7 +79,11 @@ pub fn atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
 // Typed from 00ed1538
 /// `__initp_eh_hooks`: stores the encoded `00ed14b4` in `0126fe10`.
 pub fn initp_eh_hooks(e: &mut Engine, _unused: u32) {
-    let encoded = e.call(ENCODE_POINTER, &args![EH_HOOK]).u32();
+    let encoded: u32 = typed_call!(
+        FAMILY,
+        0x00ed_0f17,
+        super::crt_b::encode_pointer(e, EH_HOOK)
+    );
     e.mem.set_u32(EH_HOOK_SLOT, encoded);
 }
 

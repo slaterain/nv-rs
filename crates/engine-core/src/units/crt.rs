@@ -438,6 +438,8 @@ const FLS_INDEX: u32 = 0x011c_1cbc;
 const ENCODED_FLS_SET_VALUE: u32 = 0x0126_fe08;
 /// `_initptd` (`00ed107e`, cdecl: block, locale info).
 const INIT_PTD: u32 = 0x00ed_107e;
+/// `_getptd` (`00ed11de`, no arguments): the calling thread's block.
+const GETPTD: u32 = 0x00ed_11de;
 /// `_amsg_exit` (`00eccc55`, cdecl: run-time error number).
 const AMSG_EXIT: u32 = 0x00ec_cc55;
 /// `_lock` (`00eddf39`, cdecl: lock number).
@@ -518,10 +520,10 @@ pub fn getptd(e: &mut Engine) -> u32 {
 /// program (`_amsg_exit(0x20)`).
 // Translation incomplete: 00ecf742 - the SEH frame (__SEH_prolog4/__SEH_epilog4, 00ed1714/00ed1759) is not translated.
 pub fn update_tlocinfo(e: &mut Engine) -> u32 {
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
     let info = if e.mem.u32(thread + 0x70) & status != 0 && e.mem.u32(thread + 0x6c) != 0 {
-        let thread = getptd(e);
+        let thread = e.call(GETPTD, &[]).u32();
         e.mem.u32(thread + 0x6c)
     } else {
         e.call(CRT_LOCK, &[0xc]);
@@ -549,7 +551,7 @@ pub fn update_tlocinfo(e: &mut Engine) -> u32 {
 /// the program (`_amsg_exit(0x20)`).
 // Translation incomplete: 00ed3cdf - the SEH frame (__SEH_prolog4/__SEH_epilog4, 00ed1714/00ed1759) is not translated.
 pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
     let info = if e.mem.u32(thread + 0x70) & status != 0 && e.mem.u32(thread + 0x6c) != 0 {
         e.mem.u32(thread + 0x68)
@@ -594,7 +596,7 @@ pub fn locale_update(e: &mut Engine, this: u32, locale: u32) -> u32 {
         e.mem.set_u32(this + 4, mbc);
         return this;
     }
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     e.mem.set_u32(this + 8, thread);
     let info = e.mem.u32(thread + 0x6c);
     e.mem.set_u32(this, info);
@@ -982,7 +984,7 @@ pub fn init_pointers(e: &mut Engine) {
     e.call(0x00ed_2c6f, &args![null]);
     e.call(0x00ed_e17e, &args![null]);
     e.call(0x00eddf6c, &args![null]);
-    e.call(0x00ec_5eec, &args![null]);
+    e.call(INITP_00EC5EEC, &args![null]);
     e.call(0x00ed_1538, &args![null]);
     let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
     e.mem.set_u32(ENCODED_EXIT, exit);

@@ -8,7 +8,8 @@
 //! `__encode_pointer` and `__decode_pointer` share `code_pointer`: the thread block's cached
 //! `EncodePointer`/`DecodePointer` (`ptd + 0x1f8`/`+ 0x1fc`) when the TLS and FLS slots give one,
 //! otherwise `KERNEL32.DLL`'s by name, and the value unchanged when neither exists. The calls the
-//! translation makes stay calls here, by address (`e.call`), so a test can double each one.
+//! translation makes stay calls here: `__crt_waiting_on_module_handle`, the family's native,
+//! through `typed_call!`, the rest by address (`e.call`), so a test can double each one.
 
 use super::FAMILY;
 use engine_core::{args, typed_call, Engine};
