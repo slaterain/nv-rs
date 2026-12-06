@@ -17,8 +17,6 @@ use engine_core::{args, typed_call, Engine};
 /// The offset of `m_strSelfShadowMap` (Xbox PDB), the shadow map's name.
 const SELF_SHADOW_MAP: u32 = 0x24;
 
-/// Constructs a `CIdvFilename` from the 0x1C bytes of a string passed by value.
-const FILENAME_CONSTRUCT: u32 = 0x00b0_9ef0;
 /// `std::string::npos`, loaded when assigning the basename.
 const STRING_NPOS: u32 = 0x0101_73f0;
 /// The format of the unknown-chunk error (`010a558c`), the parse-error exception constructor
@@ -106,11 +104,15 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
                         file_access::parse_string(e, file, name)
                     );
                     e.with_stack(0x1C, |e, filename| {
-                        let mut words = vec![filename.addr()];
-                        for word in 0..7u32 {
-                            words.push(e.mem.u32(name.addr() + 4 * word));
-                        }
-                        e.call(FILENAME_CONSTRUCT, &words);
+                        let [w0, w1, w2, w3, w4, w5, w6] =
+                            [0, 4, 8, 12, 16, 20, 24].map(|offset| e.mem.u32(name.addr() + offset));
+                        typed_call!(
+                            FAMILY,
+                            0x00b0_9ef0,
+                            super::tree_file::construct_filename(
+                                e, filename, w0, w1, w2, w3, w4, w5, w6
+                            )
+                        );
                         e.with_stack(0x1C, |e, no_path| {
                             let shortened = typed_call!(
                                 FAMILY,
@@ -225,7 +227,7 @@ pub fn closest_point(e: &mut Engine, _this: Ptr, out: Ptr, a: Ptr, b: Ptr, p: Pt
 /// `source * (high - low) + low` as the x87 sequence `FLD [source]; FLD [low]; FSUBR [high];
 /// FMULP; FADD [low]` (the memory operands `high` and `low` as floats); `low` was first copied
 /// through the x87 stack by the caller. Returns the float's bits.
-fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
+pub(super) fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
     let low_bits = x87_quiet_bits(e.mem.u32(low));
     let scale = x87_load32(e.mem.u32(source));
     let span = x87_sub(x87_m32(e.mem.u32(high)), x87_load32(low_bits));

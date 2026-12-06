@@ -6,6 +6,7 @@
 //! and the `vector<T> too long` throw path. No floating-point maths lives here.
 //! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
+use super::checked_vectors::iterator_owner;
 use super::run_00b32410::word_fill_n;
 use super::FAMILY;
 use crate::{forms, image};
@@ -60,16 +61,6 @@ image! {
     }
 }
 
-/// The container behind a checked iterator's proxy (`*proxy`), or 0 when the iterator has no proxy.
-fn iterator_owner(e: &Engine, iterator: Ptr<CheckedIterator>) -> u32 {
-    let proxy = e.get(iterator, CheckedIterator::proxy);
-    if proxy == 0 {
-        0
-    } else {
-        e.mem.u32(proxy)
-    }
-}
-
 /// Validates that two checked iterators share a nonzero proxy.
 fn check_same_container(
     e: &mut Engine,
@@ -91,9 +82,9 @@ pub(super) fn advance_checked_iterator(e: &mut Engine, iterator: Ptr<CheckedIter
         .get(iterator, CheckedIterator::position)
         .wrapping_add(bytes);
     let mut inside = false;
-    let owner = iterator_owner(e, iterator);
+    let owner = iterator_owner(e, iterator.addr());
     if target <= e.mem.u32(owner.wrapping_add(0x10)) {
-        let owner = iterator_owner(e, iterator);
+        let owner = iterator_owner(e, iterator.addr());
         inside = e.mem.u32(owner.wrapping_add(0x0c)) <= target;
     }
     if !inside {
@@ -106,7 +97,7 @@ pub(super) fn advance_checked_iterator(e: &mut Engine, iterator: Ptr<CheckedIter
 }
 
 /// Throws `std::bad_alloc` built from a null message pointer.
-fn throw_bad_alloc(e: &mut Engine) -> ! {
+pub(super) fn throw_bad_alloc(e: &mut Engine) -> ! {
     e.with_stack(4, |e, message| {
         e.mem.set_u32(message.addr(), 0);
         e.with_stack(0x0c, |e, exception| {

@@ -1821,6 +1821,7 @@ fn adjust_heap() {
         Input::Of(&[1, 2, 3, 6, 7, 8]),
         Input::Of(&[0, 1, 2, 3]),
         Input::F32,
+        Input::Flag,
     ])
     .setup(|e, c| {
         world(e);
@@ -1828,7 +1829,7 @@ fn adjust_heap() {
         let first = branch_array(e, count, c.word(1), 0x3f80_0001);
         let value = heap(e, 0x38);
         e.mem.set_u32(value + 0x34, c.f32(2).to_bits());
-        vec![first, 0, count, value, 0]
+        vec![first, (count / 2) * c.word(3), count, value, 0]
     })
     .run()
     .assert_same();
@@ -1851,6 +1852,7 @@ fn push_heap() {
         Input::Of(&[1, 2, 3, 6, 7, 8]),
         Input::Of(&[0, 1, 2, 3]),
         Input::F32,
+        Input::Flag,
     ])
     .setup(|e, c| {
         world(e);
@@ -1858,7 +1860,7 @@ fn push_heap() {
         let first = branch_array(e, count, c.word(1), 0x3f80_0001);
         let value = heap(e, 0x38);
         e.mem.set_u32(value + 0x34, c.f32(2).to_bits());
-        vec![first, count - 1, 0, value, 0]
+        vec![first, count - 1, (count / 2) * c.word(3), value, 0]
     })
     .run()
     .assert_same();
@@ -1880,7 +1882,7 @@ fn sort_guides() {
     .inputs(&[
         Input::Of(&[0, 1, 2, 32, 33, 63]),
         Input::Of(&[0, 1, 100]),
-        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3, 4]),
     ])
     .setup(|e, c| {
         world(e);
@@ -1892,7 +1894,8 @@ fn sort_guides() {
                 0 => ((i * 37) % 101) as f32,
                 1 => i as f32,
                 2 => (count - i) as f32,
-                _ => 1.0,
+                3 => 1.0,
+                _ => f32::from_bits([0x7fc0_1234, 0x8000_0000, 0, 0x3f80_0000][(i % 4) as usize]),
             };
             e.mem.set_f32(first + i * 0x38 + 0x2c, key);
         }
@@ -1943,6 +1946,7 @@ fn buy_words() {
         .setup(|e, c| {
             world(e);
             let at = heap(e, 0x18);
+            e.mem.write(at, &[0x6b; 0x18]);
             vec![at, c.word(0)]
         })
         .run()

@@ -3,95 +3,143 @@
 //! Arithmetic uses the x87 helpers at the running thread's precision (24 bits on main, 53 on
 //! loaders), including the wide exponent, double rounding at float stores and NaN payload choice.
 
+use super::frond_vectors::init_proxy;
+use super::projectedshadow::blend;
 use super::FAMILY;
 use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
-use engine_core::x87::{
-    x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
-};
+use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, Engine};
 
 use super::branch::{INVALID_PARAMETER, OPERATOR_DELETE};
 use super::parts_layout::CIndexedGeometry;
 use super::parts_layout::StlVector;
+use super::run_00b0eca0::CheckedIterator;
+use super::run_00b32410 as vectors;
 
-const PROXY_ALLOCATE: u32 = 0x0044_d670;
-
-/// The callees of one vector-of-vectors instantiation, which differ only in the element type:
-/// the clear, the copy-assign and its erase of a tail, the copy to a range, the uninitialised
-/// copy, and the element destructor.
+/// The element-specific operations shared by the strip vectors.
 struct VectorOfVectors {
     clear: fn(&mut Engine, Ptr<StlVector>),
-    assign_range: u32,
-    erase_tail: u32,
-    assign_into: u32,
-    copy_construct: u32,
+    construct_element: fn(&mut Engine, Ptr) -> Ptr,
+    fill: fn(&mut Engine, Ptr, u32, u32),
+    assign_range: fn(&mut Engine, u32, u32, u32) -> u32,
+    erase_tail: fn(&mut Engine, Ptr<StlVector>, u32, u32),
+    assign_into: fn(&mut Engine, u32, u32, u32),
+    copy_construct: fn(&mut Engine, u32, u32, u32, u32) -> u32,
     destroy_element: fn(&mut Engine, Ptr),
 }
 
 const STRIP_LENGTHS: VectorOfVectors = VectorOfVectors {
     clear: |e, this| typed_call!(FAMILY, 0x00b3_19e0, clear_lengths(e, this)),
-    assign_range: 0x00b3_5f60,
-    erase_tail: 0x00b3_2bb0,
-    assign_into: 0x00b3_5a90,
-    copy_construct: 0x00b3_68d0,
+    construct_element: |e, local| {
+        typed_call!(
+            FAMILY,
+            0x00b3_36a0,
+            vectors::short_vector_default_construct(e, local.cast())
+        )
+        .cast()
+    },
+    fill: |e, this, count, value| {
+        typed_call!(
+            FAMILY,
+            0x00b3_2780,
+            vectors::short_vectors_construct_fill(e, this.cast(), count, value)
+        );
+    },
+    assign_range: |e, first, last, dest| {
+        typed_call!(
+            FAMILY,
+            0x00b3_5f60,
+            vectors::short_vectors_assign_range_tagged(e, first, last, dest, 0u32, 0u32, 0u32)
+        )
+    },
+    erase_tail: |e, this, first, last| {
+        typed_call!(
+            FAMILY,
+            0x00b3_2bb0,
+            vectors::short_vectors_destroy_range(e, this.cast(), first, last)
+        );
+    },
+    assign_into: |e, first, last, dest| {
+        typed_call!(
+            FAMILY,
+            0x00b3_5a90,
+            vectors::short_vectors_assign_range(e, first, last, dest)
+        );
+    },
+    copy_construct: |e, first, last, dest, allocator| {
+        typed_call!(
+            FAMILY,
+            0x00b3_68d0,
+            vectors::short_vectors_uninit_copy(e, first, last, dest, allocator, 0u32, 0u32)
+        )
+    },
     destroy_element: |e, this| {
-        e.call(0x00b3_4d90, &args![this]);
+        typed_call!(
+            FAMILY,
+            0x00b3_4d90,
+            vectors::short_vector_tidy(e, this.cast())
+        );
     },
 };
 
 const STRIPS: VectorOfVectors = VectorOfVectors {
     clear: |e, this| typed_call!(FAMILY, 0x00b3_2120, clear_strips(e, this)),
-    assign_range: 0x00b3_6000,
-    erase_tail: 0x00b3_3110,
-    assign_into: 0x00b3_5b60,
-    copy_construct: 0x00b3_69f0,
+    construct_element: |e, local| {
+        typed_call!(
+            FAMILY,
+            0x00b1_7db0,
+            super::branch_sort::construct_word_vector(e, local)
+        )
+    },
+    fill: |e, this, count, value| {
+        typed_call!(
+            FAMILY,
+            0x00b3_2ce0,
+            vectors::word_vectors_construct_fill(e, this.cast(), count, value)
+        );
+    },
+    assign_range: |e, first, last, dest| {
+        typed_call!(
+            FAMILY,
+            0x00b3_6000,
+            vectors::word_vectors_assign_range_tagged(e, first, last, dest, 0u32, 0u32, 0u32)
+        )
+    },
+    erase_tail: |e, this, first, last| {
+        typed_call!(
+            FAMILY,
+            0x00b3_3110,
+            vectors::word_vectors_destroy_range(e, this.cast(), first, last)
+        );
+    },
+    assign_into: |e, first, last, dest| {
+        typed_call!(
+            FAMILY,
+            0x00b3_5b60,
+            vectors::word_vectors_assign_range(e, first, last, dest)
+        );
+    },
+    copy_construct: |e, first, last, dest, allocator| {
+        typed_call!(
+            FAMILY,
+            0x00b3_69f0,
+            vectors::word_vectors_uninit_copy(e, first, last, dest, allocator, 0u32, 0u32)
+        )
+    },
     destroy_element: |e, this| {
-        typed_call!(FAMILY, 0x00b1_7f50, super::branch_sort::tidy_words(e, this))
+        typed_call!(FAMILY, 0x00b1_7f50, super::branch_sort::tidy_words(e, this));
     },
 };
 
-/// The proxy construction every vector constructor of these units starts with: a one-element
-/// proxy block (`0044d670`) whose first word is the vector, stored at the vector's start (a null
-/// block stays null).
-fn construct_proxy(e: &mut Engine, vector: u32) {
-    let proxy = e.call(PROXY_ALLOCATE, &args![1u32, 0u32]).u32();
-    let stored = if proxy == 0 {
-        0
-    } else {
-        e.mem.set_u32(proxy, vector);
-        proxy
-    };
-    e.mem.set_u32(vector, stored);
-}
-
-/// `n` default elements: builds the vector's proxy, a default element at a local (`build`, a
-/// `fastcall` constructor taking the local), fills the vector with `count` copies of it
-/// (`fill`), destroys the local (`destroy`) and frees its proxy.
-fn construct_sized(e: &mut Engine, this: Ptr, count: u32, (build, fill, destroy): (u32, u32, u32)) {
-    construct_proxy(e, this.addr());
+/// The sized constructor works through a separately owned temporary element.
+fn construct_sized(e: &mut Engine, this: Ptr, count: u32, callees: &VectorOfVectors) {
+    init_proxy(e, this.addr());
     e.with_stack(0x18, |e, local| {
-        let element = if build == 0x00b1_7db0 {
-            typed_call!(
-                FAMILY,
-                0x00b1_7db0,
-                super::branch_sort::construct_word_vector(e, local)
-            )
-            .addr()
-        } else {
-            e.call(build, &args![local]).u32()
-        };
-        e.call(fill, &args![this, count, element]);
-        if destroy == 0x00b1_7f50 {
-            typed_call!(
-                FAMILY,
-                0x00b1_7f50,
-                super::branch_sort::tidy_words(e, local)
-            );
-        } else {
-            e.call(destroy, &args![local]);
-        }
+        let element = (callees.construct_element)(e, local);
+        (callees.fill)(e, this, count, element.addr());
+        (callees.destroy_element)(e, local);
         let proxy = e.mem.u32(local.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -105,7 +153,11 @@ fn elements_between(first: u32, last: u32) -> u32 {
 /// `vector::clear()` as the exe inlines it: the iterators for the first and the end element are
 /// checked (the vector exists and `first <= position <= last`) and `erase_range` is called with
 /// them, the vector and an iterator result slot.
-pub(crate) fn clear_with_erase(e: &mut Engine, this: Ptr<StlVector>, erase_range: u32) {
+fn clear_with_erase(
+    e: &mut Engine,
+    this: Ptr<StlVector>,
+    erase_range: impl FnOnce(&mut Engine, Ptr<CheckedIterator>, u32, u32, u32, u32),
+) {
     let vector = this.addr();
     let last = e.mem.u32(vector + 0x10);
     if vector == 0 || e.mem.u32(vector + 0x0C) > last || last > e.mem.u32(vector + 0x10) {
@@ -118,10 +170,7 @@ pub(crate) fn clear_with_erase(e: &mut Engine, this: Ptr<StlVector>, erase_range
     }
     let first_proxy = e.mem.u32(vector);
     e.with_stack(8, |e, out| {
-        e.call(
-            erase_range,
-            &args![this, out, first_proxy, first, last_proxy, last],
-        );
+        erase_range(e, out.cast(), first_proxy, first, last_proxy, last);
     });
 }
 
@@ -176,78 +225,48 @@ fn assign_vector(
                 0x00b1_f590,
                 super::vector_storage::buy_records(e, this.cast(), wanted)
             ) {
-                let end = e
-                    .call(
-                        callees.copy_construct,
-                        &args![
-                            e.mem.u32(source + 0x0C),
-                            e.mem.u32(source + 0x10),
-                            e.mem.u32(vector + 0x0C),
-                            vector + 8,
-                            0u32,
-                            0u32
-                        ],
-                    )
-                    .u32();
+                let end = (callees.copy_construct)(
+                    e,
+                    e.mem.u32(source + 0x0C),
+                    e.mem.u32(source + 0x10),
+                    e.mem.u32(vector + 0x0C),
+                    vector + 8,
+                );
                 e.mem.set_u32(vector + 0x10, end);
             }
         } else {
             let middle = count
                 .wrapping_mul(0x18)
                 .wrapping_add(e.mem.u32(source + 0x0C));
-            e.call(
-                callees.assign_into,
-                &args![e.mem.u32(source + 0x0C), middle, e.mem.u32(vector + 0x0C)],
+            (callees.assign_into)(
+                e,
+                e.mem.u32(source + 0x0C),
+                middle,
+                e.mem.u32(vector + 0x0C),
             );
-            let end = e
-                .call(
-                    callees.copy_construct,
-                    &args![
-                        middle,
-                        e.mem.u32(source + 0x10),
-                        e.mem.u32(vector + 0x10),
-                        vector + 8,
-                        0u32,
-                        0u32
-                    ],
-                )
-                .u32();
+            let end = (callees.copy_construct)(
+                e,
+                middle,
+                e.mem.u32(source + 0x10),
+                e.mem.u32(vector + 0x10),
+                vector + 8,
+            );
             e.mem.set_u32(vector + 0x10, end);
         }
     } else {
-        let end = e
-            .call(
-                callees.assign_range,
-                &args![
-                    e.mem.u32(source + 0x0C),
-                    e.mem.u32(source + 0x10),
-                    e.mem.u32(vector + 0x0C),
-                    0u32,
-                    0u32,
-                    0u32
-                ],
-            )
-            .u32();
-        e.call(
-            callees.erase_tail,
-            &args![this, end, e.mem.u32(vector + 0x10)],
+        let end = (callees.assign_range)(
+            e,
+            e.mem.u32(source + 0x0C),
+            e.mem.u32(source + 0x10),
+            e.mem.u32(vector + 0x0C),
         );
+        (callees.erase_tail)(e, this, end, e.mem.u32(vector + 0x10));
         let new_last = elements_between(e.mem.u32(source + 0x0C), e.mem.u32(source + 0x10))
             .wrapping_mul(0x18)
             .wrapping_add(e.mem.u32(vector + 0x0C));
         e.mem.set_u32(vector + 0x10, new_last);
     }
     this
-}
-
-/// `lerp`-style blend of the x87 sequence `FLD [source]; FLD [low]; FSUBR [high]; FMULP;
-/// FADD [low]`: `source * (high - low) + low`, with `low` first copied through the x87 stack
-/// (`FLD`, `FSTP`, which quiets a signalling NaN); returns the float's bits.
-fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
-    let low_bits = x87_quiet_bits(e.mem.u32(low));
-    let scale = x87_load32(e.mem.u32(source));
-    let span = x87_sub(x87_m32(e.mem.u32(high)), x87_load32(low_bits));
-    x87_store32(x87_add(x87_mul(scale, span), x87_m32(low_bits)))
 }
 
 /// A `CIndexedGeometry` method (identified from the code; the engine map gives it no name): when
@@ -364,7 +383,7 @@ pub fn word_element_at(e: &mut Engine, this: Ptr<StlVector>, index: u32) -> u32 
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31270
 pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
-    construct_proxy(e, this.addr());
+    init_proxy(e, this.addr());
     typed_call!(
         FAMILY,
         0x00b1_f590,
@@ -380,7 +399,7 @@ pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31350
 pub fn construct_lengths(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
-    construct_sized(e, this, count, (0x00b3_36a0, 0x00b3_2780, 0x00b3_4d90));
+    construct_sized(e, this, count, &STRIP_LENGTHS);
     this
 }
 
@@ -430,7 +449,13 @@ pub fn row_at(e: &mut Engine, this: Ptr<StlVector>, index: u32) -> u32 {
 /// whole range `begin()..end()` through `00b32ad0` after the iterator checks.
 // Typed from 00b319e0
 pub fn clear_lengths(e: &mut Engine, this: Ptr<StlVector>) {
-    clear_with_erase(e, this, 0x00b3_2ad0);
+    clear_with_erase(e, this, |e, out, first_proxy, first, last_proxy, last| {
+        typed_call!(
+            FAMILY,
+            0x00b3_2ad0,
+            vectors::short_vectors_erase(e, this.cast(), out, first_proxy, first, last_proxy, last)
+        );
+    });
 }
 
 /// The sized constructor of the strips vector (identified from the code; `this` and the element
@@ -439,7 +464,7 @@ pub fn clear_lengths(e: &mut Engine, this: Ptr<StlVector>) {
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31ad0
 pub fn construct_strips(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
-    construct_sized(e, this, count, (0x00b1_7db0, 0x00b3_2ce0, 0x00b1_7f50));
+    construct_sized(e, this, count, &STRIPS);
     this
 }
 
@@ -474,5 +499,11 @@ pub fn assign_strips(
 /// `00b319e0` with the erase `00b33030`.
 // Typed from 00b32120
 pub fn clear_strips(e: &mut Engine, this: Ptr<StlVector>) {
-    clear_with_erase(e, this, 0x00b3_3030);
+    clear_with_erase(e, this, |e, out, first_proxy, first, last_proxy, last| {
+        typed_call!(
+            FAMILY,
+            0x00b3_3030,
+            vectors::word_vectors_erase(e, this.cast(), out, first_proxy, first, last_proxy, last)
+        );
+    });
 }

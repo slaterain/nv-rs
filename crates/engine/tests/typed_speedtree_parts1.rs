@@ -1,6 +1,6 @@
 //! Differential checks of SpeedTree's container, geometry, branch-info, extents and leaf natives.
 //! Fixtures build checked proxies, live strings and nested vectors in guest memory. Parsers and
-//! spline construction outside this batch answer synthetic file fields; the converted functions,
+//! spline construction outside these modules answer synthetic file fields. The functions,
 //! the branch maths and the CRT/string natives run on both sides at both thread precisions.
 
 use engine as _;
@@ -55,6 +55,12 @@ fn words(e: &mut Engine, at: u32, values: &[u32]) {
         e.mem.set_u32(at + 4 * i as u32, *value);
     }
 }
+fn dirty_block(e: &mut Engine, size: u32) -> u32 {
+    let at = block(e, size);
+    e.mem.write(at, &vec![0x6b; size as usize]);
+    at
+}
+
 fn world(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -238,12 +244,15 @@ fn branch_file(e: &mut Engine, mode: u32) -> u32 {
             if mode != 0 {
                 append_words(&mut bytes, &[0x1778, 9, 0x1779, 8]);
                 for tag in 0x177a..=0x177e {
-                    append_words(&mut bytes, &[tag, 0x3eaa_aaab]);
+                    append_words(
+                        &mut bytes,
+                        &[tag, 0x3eaa_aaab + (tag - 0x177a) * 0x0010_0101],
+                    );
                 }
                 append_words(&mut bytes, &[0x177f]);
-                bytes.push(128);
+                bytes.push(u8::from(mode % 2 == 0));
                 append_words(&mut bytes, &[0x1780]);
-                bytes.push(255);
+                bytes.push(u8::from(mode % 2 != 0));
             }
         }
         append_words(&mut bytes, &[0x3f9]);
@@ -251,9 +260,9 @@ fn branch_file(e: &mut Engine, mode: u32) -> u32 {
     file_bytes(e, &bytes)
 }
 
-fn billboard_file(e: &mut Engine, mode: u32) -> u32 {
+fn billboard_file(e: &mut Engine, mode: u32, bits: u32) -> u32 {
     let mut bytes = Vec::new();
-    let vec3 = [0x3eaa_aaab, 0x3f80_0001, 0x8000_0001];
+    let vec3 = [bits, 0x3f80_0001, 0x8000_0001];
     match mode {
         11 => append_words(&mut bytes, &[0x1b5d]),
         10 => append_words(&mut bytes, &[0x1b61]),
@@ -269,7 +278,7 @@ fn billboard_file(e: &mut Engine, mode: u32) -> u32 {
             append_words(&mut bytes, &[0x1b64]);
             bytes.push(1);
             append_words(&mut bytes, &[0x1b65, 17, 0x1b67]);
-            append_words(&mut bytes, &vec3);
+            append_words(&mut bytes, &[0x3e7f_0003, bits ^ 0x8000_0000, 0x3f40_0157]);
             append_words(&mut bytes, &[0x1b68, 0x3eaa_aaab, 0x1b5d]);
         }
     }
@@ -358,7 +367,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             if n == 0 {
                 e.register(0x00aa_3e40, |_, _| ret(0));
             }
-            vec![block(e, 24), n % 4]
+            vec![dirty_block(e, 24), n % 4]
         }
         0x00b3_1230 | 0x00b3_19a0 => {
             let stride = if address == 0x00b3_1230 { 4 } else { 24 };
@@ -494,7 +503,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             e.mem.set_u32(b + 16, bits);
             vec![a, if n % 3 == 0 { a } else { b }]
         }
-        0x00b2_e810 => vec![block(e, 0x190), 0x1234_5678, n],
+        0x00b2_e810 => vec![dirty_block(e, 0x190), 0x1234_5678, n],
         0x00b2_e9c0 => {
             let g = geometry(e, n % 6);
             let wind = block(e, 8);
@@ -529,7 +538,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             vec![g, b]
         }
         0x00b3_f310 => {
-            let at = block(e, 0x74);
+            let at = dirty_block(e, 0x74);
             if n == 2 {
                 e.register(0x00aa_3e40, |_, _| ret(0));
             }
@@ -617,7 +626,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             vec![v]
         }
         0x00b3_c910 | 0x00b3_c930 | 0x00b3_cc30 | 0x00b3_ccb0 | 0x00b3_ccd0 | 0x00b3_cd60
-        | 0x00b3_e6c0 => vec![block(e, 0x80)],
+        | 0x00b3_e6c0 => vec![dirty_block(e, 0x80)],
         0x00b3_c9a0 | 0x00b3_caa0 => {
             let a = block(e, 48);
             let b = block(e, 48);
@@ -688,7 +697,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             vec![at]
         }
         0x00b3_f070 => vec![block(e, 0x4c), n % 4],
-        0x00b4_0150 => vec![block(e, 0x4c)],
+        0x00b4_0150 => vec![dirty_block(e, 0x4c)],
         0x00b4_02d0 | 0x00b4_03a0 => {
             let a = block(e, 0x4c);
             let b = block(e, 0x4c);
@@ -704,8 +713,9 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
         }
         0x00b4_0430 => {
             let a = block(e, 0x4c);
-            e.mem.set_u32(a + 0x14, 0xff00_0000 | (n * 0x14191d));
-            let out = block(e, 12);
+            e.mem
+                .set_u32(a + 0x14, 0xff00_0000 | (bits.rotate_left(n) & 0x00ff_ffff));
+            let out = dirty_block(e, 12);
             vec![a, if n == 2 { a + 0x14 } else { out }]
         }
         0x00b4_04c0 | 0x00b4_0210 => {
@@ -725,7 +735,7 @@ fn inputs(address: u32, e: &mut Engine, c: &Case) -> Vec<u32> {
             }
         }
         0x00b4_05c0 => {
-            vec![billboard_file(e, n)]
+            vec![billboard_file(e, n, bits)]
         }
         0x00b4_0800 => {
             let f = file(e);
@@ -1690,7 +1700,15 @@ fn rounding_billboard_lighting_factor() {
         .control_words(&[control])
         .float_sweep(0)
         .inputs(&[Input::Of(&[6, 11]), Input::Of(&[0xbfba_c8c5, 0xc04f_cc4f])])
-        .setup(|e, c| inputs(0x00b4_0210, e, c))
+        .setup(|e, c| {
+            let args = inputs(0x00b4_0210, e, c);
+            fn trig_arg(a: &[u32]) -> f64 {
+                f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
+            }
+            e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
+            e.register(0x00ec_a190, |_, a| real(trig_arg(a).acos()));
+            args
+        })
         .run()
         .assert_same();
     }

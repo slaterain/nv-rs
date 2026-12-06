@@ -1073,9 +1073,20 @@ fn entry_00b40b30(e: &mut Engine, a: &[u32]) -> Ret {
 /// area when the words have no matching object.
 fn entry_00b41110(e: &mut Engine, a: &[u32]) -> Ret {
     let proxy = a[1];
-    if proxy != 0 && e.mem.is_mapped(proxy) {
+    if proxy != 0
+        && e.mem.is_mapped(proxy)
+        && proxy
+            .checked_add(3)
+            .is_some_and(|last| e.mem.is_mapped(last))
+    {
         let area = Ptr::new(e.mem.u32(proxy));
-        if !area.is_null() && e.mem.is_mapped(area.addr()) && leaf_vector_words(e, area) == a[1..7]
+        if !area.is_null()
+            && e.mem.is_mapped(area.addr())
+            && area
+                .addr()
+                .checked_add(0x17)
+                .is_some_and(|last| e.mem.is_mapped(last))
+            && leaf_vector_words(e, area) == a[1..7]
         {
             fn_00b41110(e, Ptr::new(a[0]), area.cast());
             return Ret::default();

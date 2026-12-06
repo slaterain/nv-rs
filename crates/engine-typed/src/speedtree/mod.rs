@@ -55,7 +55,7 @@
 //! - [`camera`]: camera base and billboard leaf construction.
 //! - [`cvec`]: fixed-storage spline vectors.
 //! - [`file_access`]: checked reads from tree files.
-//! - [`file_error`]: tree collector error strings.
+//! - [`file_error`]: `std::out_of_range` for checked STL containers.
 //! - [`geometry_access`]: strip release, coordinates and texture flags.
 //! - [`leafinfo`]: leaf geometry tables and texture records.
 //! - [`lightingengine`]: branch, frond and leaf lighting settings.

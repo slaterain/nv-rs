@@ -940,7 +940,13 @@ fn wind_chunk() {
         let mut values = Vec::new();
         if c.word(0) == 0 {
             for tag in [5000, 5001, 5002, 5003, 5004] {
-                values.extend([tag, c.f32(1).to_bits(), 0x8000_0000, 0x0000_0001]);
+                let offset = tag - 5000;
+                values.extend([
+                    tag,
+                    c.f32(1).to_bits() ^ (offset << 12),
+                    0x8000_0001 + offset,
+                    0x3f00_0001 + offset,
+                ]);
             }
             values.extend([5005, c.f32(1).to_bits(), 5006]);
         } else {
@@ -982,7 +988,12 @@ fn shadow_chunk() {
         let mut bytes = Vec::new();
         if c.word(0) == 1 {
             for axis in 0x4652..=0x4654 {
-                for word in [axis, c.f32(1).to_bits(), 0x8000_0000, 0x0000_0001] {
+                for word in [
+                    axis,
+                    c.f32(1).to_bits() ^ ((axis - 0x4652) << 12),
+                    0x8000_0001 + axis,
+                    0x3f00_0001 + axis,
+                ] {
                     append_word(&mut bytes, word);
                 }
             }
@@ -992,6 +1003,7 @@ fn shadow_chunk() {
         }
         append_word(&mut bytes, 0x4651);
         let this = e.mem.alloc(0x40);
+        e.mem.write(this, &[0x6b; 0x24]);
         e.mem.set_u32(this + 0x3c, 15);
         vec![
             this,
@@ -1060,7 +1072,14 @@ fn shadow_texture_projection() {
         words(
             e,
             coords,
-            &[0x3eaa_aaab, 0x3f00_0001, 0, 0x3f40_1234, 0xbe80_0001, 0],
+            &[
+                0x3eaa_aaab,
+                0x3f00_0001,
+                0xbeaa_aab1,
+                0x3f40_1234,
+                0xbe80_0001,
+                0x3ecd_0017,
+            ],
         );
         e.mem.set_u16(geometry + 0x22, 99);
         e.mem.set_u8(0x011f_8b79, u8::from(mode == 3));
@@ -1073,7 +1092,18 @@ fn shadow_texture_projection() {
                 &[0x3f57_354a, 0x3ea8_cf32, 0xbec5_c3a1, 0, 0, 0x3eaa_aaab],
             )
         };
-        let axes = object(e, 0x40, &[0x3f80_0000, 0, 0, 0, 0x3f80_0000, 0]);
+        let axes = object(
+            e,
+            0x40,
+            &[
+                0x3f80_0000,
+                0x3ec0_0000,
+                0xbe80_0000,
+                0xbed0_0000,
+                0x3f80_0000,
+                0x3f00_0000,
+            ],
+        );
         vec![
             axes,
             geometry,
@@ -1211,11 +1241,13 @@ fn lighting_chunk() {
                 } else {
                     1
                 };
-                values.extend(std::iter::repeat(bits).take(count));
+                values.extend((0..count).map(|field| bits ^ ((tag - 8002) << 16) ^ field));
             }
         }
         values.push(8001);
-        vec![e.mem.alloc(0xb0), word_file(e, &values)]
+        let this = e.mem.alloc(0xb0);
+        e.mem.write(this, &[0x6b; 0xb0]);
+        vec![this, word_file(e, &values)]
     })
     .expect_stops(|c| c.word(0) == 0)
     .run()
@@ -1330,9 +1362,9 @@ fn leaf_chunks() {
             for tag in 0xbb8..=0xbc2 {
                 append_word(&mut bytes, tag);
                 if [0xbbb, 0xbbe, 0xbc1].contains(&tag) {
-                    bytes.push(1);
+                    bytes.push(u8::from(tag != 0xbbe));
                 } else {
-                    append_word(&mut bytes, value);
+                    append_word(&mut bytes, value ^ ((tag - 0xbb8) << 12));
                 }
             }
         }
@@ -1355,11 +1387,15 @@ fn leaf_chunks() {
                                 bytes.extend_from_slice(b"tree/oak");
                             }
                             0xfa1 | 0xfa4..=0xfa6 => {
-                                for word in [value, 0x8000_0000, 1] {
+                                for word in [
+                                    value ^ ((tag - 0xfa0) << 12),
+                                    0x8000_0001 + tag,
+                                    0x3f00_0001 + tag,
+                                ] {
                                     append_word(&mut bytes, word);
                                 }
                             }
-                            _ => append_word(&mut bytes, value),
+                            _ => append_word(&mut bytes, value ^ ((tag - 0xfa0) << 12)),
                         }
                     }
                 }
@@ -1369,6 +1405,7 @@ fn leaf_chunks() {
         }
         append_word(&mut bytes, 0x3ed);
         let this = e.mem.alloc(0x58);
+        e.mem.write(this, &[0x6b; 0x10]);
         vector(e, this + 0x10, TEXTURE, 0, 0);
         vec![
             this,

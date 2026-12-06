@@ -400,7 +400,7 @@ fn pair_vector_constructor_initializes_storage_and_owner() {
             if c.word(0) == 0 {
                 e.register_double(0x0044_d670, |_, _| ret(0));
             }
-            vec![block(e, 24, &[0; 6])]
+            vec![block(e, 24, &[0x6b6b_6b6b; 6])]
         })
         .run()
         .assert_same();
@@ -666,7 +666,7 @@ fn bit_storage_fills_and_masks_the_last_word() {
             if c.word(2) == 0 {
                 e.register_double(0x0044_d670, |_, _| ret(0));
             }
-            vec![block(e, 0x24, &[]), c.word(0), c.word(1)]
+            vec![block(e, 0x24, &[0x6b6b_6b6b; 9]), c.word(0), c.word(1)]
         })
         .run()
         .assert_same();
@@ -680,7 +680,11 @@ fn bit_words_construct_with_or_without_storage() {
         .inputs(&[Input::Of(&[0, 3])])
         .setup(|e, c| {
             allocators(e);
-            vec![block(e, 24, &[]), c.word(0), block(e, 4, &[0x1234_5678])]
+            vec![
+                block(e, 24, &[0x6b6b_6b6b; 6]),
+                c.word(0),
+                block(e, 4, &[0x1234_5678]),
+            ]
         })
         .run()
         .assert_same();
@@ -882,7 +886,7 @@ fn reducer_constructor_quiets_all_float_arguments() {
     .float_sweep(12)
     .setup(|e, c| {
         allocators(e);
-        let mut args = vec![block(e, 0x28, &[]), block(e, 0x58, &[])];
+        let mut args = vec![block(e, 0x28, &[0x6b6b_6b6b; 10]), block(e, 0x58, &[])];
         args.extend(c.words());
         args
     })
@@ -1612,7 +1616,7 @@ fn lod_info_parser_defaults_only_zero_reduction() {
                     0x2335,
                     0x0000_0001,
                     0x2336,
-                    HALF_BITS,
+                    0x3eaa_aaab,
                     0x232e,
                 ])
             };
@@ -1685,7 +1689,7 @@ fn flare_parser_checks_every_tag_and_reads_integer_and_float_fields() {
                     let value = if tag == 0x3e83 {
                         3
                     } else {
-                        ROUNDING_BY_THREAD[index as usize]
+                        ROUNDING_BY_THREAD[index as usize] ^ ((tag - 0x3e82) << 12)
                     };
                     data.extend(file_words(&[if tag == mode { 0 } else { tag }, value]));
                 }

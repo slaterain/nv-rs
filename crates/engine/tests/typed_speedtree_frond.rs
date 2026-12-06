@@ -394,7 +394,7 @@ fn construct_and_destruct() {
             } else {
                 cache_profile(e, b"default");
             }
-            vec![block(e, 0x84, &[])]
+            vec![block(e, 0x84, &[0x6b6b_6b6b; 33])]
         })
         .run()
         .assert_same();
@@ -493,7 +493,17 @@ fn parse_settings_and_textures() {
                         name(&mut bytes);
                         append(
                             &mut bytes,
-                            &[0x36b3, ONE, 0x36b4, HALF, 0x36b5, 0, 0x36b6, ONE, 0x36b1],
+                            &[
+                                0x36b3,
+                                ONE,
+                                0x36b4,
+                                HALF,
+                                0x36b5,
+                                0x3eaa_aaab,
+                                0x36b6,
+                                0x3f40_0001,
+                                0x36b1,
+                            ],
                         );
                     }
                     append(&mut bytes, &[0x32c9]);
@@ -887,8 +897,14 @@ fn texture_uv_assignment_optionally_flips_odd_words() {
         let coords = block(e, 0x20, &[0, NAN, ONE, HALF, HALF, ONE, 0, HALF]);
         vector(e, g + 0x88, 4, c.word(1) * 3, c.word(1) * 3);
         vector(e, g + 0x100, 4, c.word(1) * 2, c.word(1) * 2);
-        vector(e, g + 0x118, 4, c.word(1) * 2, c.word(1) * 2);
-        vector(e, g + 0x130, 2, c.word(1), c.word(1));
+        let original = vector(e, g + 0x118, 4, c.word(1) * 2, c.word(1) * 2);
+        let indices = vector(e, g + 0x130, 2, c.word(1), c.word(1));
+        if c.word(1) != 0 {
+            e.mem.write(indices, &[4, 2, 4]);
+            for i in 0..6 {
+                e.mem.set_u32(original + 4 * i, HALF + i);
+            }
+        }
         vec![0, g, 4, coords, c.word(0)]
     })
     .run()
@@ -1410,7 +1426,8 @@ fn copy_point_range_returns_new_end() {
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
         world(e);
-        let first = block(e, 0x48, &[0x7f80_1234; 18]);
+        let inputs = std::array::from_fn::<_, 18, _>(|i| 0x7f80_1234 + u32::try_from(i).unwrap());
+        let first = block(e, 0x48, &inputs);
         let dest = block(e, 0x48, &[0x1111_2222; 18]);
         vec![first, first + 0x18 * c.word(0), dest, 0, 0, 0]
     })

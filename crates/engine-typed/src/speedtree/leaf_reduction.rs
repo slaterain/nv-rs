@@ -3,7 +3,9 @@
 //! ADR-0013 omits the destructor-only frames at `00b40b30`, `00b40c80`, `00b41110`,
 //! `00b416d0`, `00b418b0`, `00b419c0` and `00b42030`.
 
+use super::branch::copy_float;
 use super::branch::{checked_iterator, vector_at, INVALID_PARAMETER, OPERATOR_DELETE};
+use super::frond_vectors::{room_for_insert, Room};
 use super::{branch, checked_vectors, idv_random, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{forms, scene};
 use engine_core::abi::OneWord;
@@ -13,11 +15,6 @@ use engine_core::x87::{
     x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
-
-/// A float copied via the x87 stack.
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    e.mem.set_u32(to, x87_quiet_bits(e.mem.u32(from)));
-}
 
 /// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
@@ -422,10 +419,19 @@ fn merge_pair(e: &mut Engine, this: Ptr, it: u32, leaf_slot: u32, result: u32) {
 pub fn find_leaf_pairs(e: &mut Engine, this: Ptr, leaves: LeafVectorWords) {
     // When the caller built the vector in its argument area, its proxy names that area.
     let proxy = leaves.0[0];
-    if proxy != 0 && e.mem.is_mapped(proxy) {
+    if proxy != 0
+        && e.mem.is_mapped(proxy)
+        && proxy
+            .checked_add(3)
+            .is_some_and(|last| e.mem.is_mapped(last))
+    {
         let area = Ptr::new(e.mem.u32(proxy));
         if !area.is_null()
             && e.mem.is_mapped(area.addr())
+            && area
+                .addr()
+                .checked_add(0x17)
+                .is_some_and(|last| e.mem.is_mapped(last))
             && leaf_vector_words(e, area).0 == leaves.0
         {
             pair_leaves_in_place(e, this, area);
@@ -741,11 +747,8 @@ pub fn construct_pair_vector(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b417b0
-/// `push_back` of the pair vector (`thiscall`, one argument,
-/// `RET 4`): with spare capacity (the sizes in 8-byte elements, shifted arithmetically) the
-/// element at `value` is constructed at the end (`00b42f40`) and the end advanced by 8.
-/// The call takes two unused bytes. The exe zeroes one and leaves the other uninitialised.
-/// With no spare room, it uses the checked insert `00b41b50` at the end.
+/// Appends an 8-byte pair (`thiscall`, `RET 4`). The spare-capacity path passes one zero and
+/// one uninitialised byte to the element constructor.
 pub fn push_leaf_pair(e: &mut Engine, this: Ptr, value: Ptr) {
     let base = this.addr();
     let size = (e.mem.u32(base + 0x10).wrapping_sub(e.mem.u32(base + 0x0C)) as i32 >> 3) as u32;
@@ -836,11 +839,7 @@ pub fn destroy_bit_vector(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b41a50
-/// `std::vector<bool>::begin` (`thiscall`, one argument,
-/// `RET 4`: where to write the iterator): the iterator at the first bit word (`+0x18`, the word
-/// vector's `_Myfirst`, with the range checks of the checked iterator on the vector at `+0xC`)
-/// is built, and `out` is set to (the container proxy, the first word's address, bit 0); a
-/// null `this` takes the invalid-parameter path (`00ec7c56`). Returns `out`.
+/// `std::vector<bool>::begin` (`thiscall`, `RET 4`). The word vector starts at `this + 0x0C`.
 pub fn bit_begin(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let t = this.addr();
     let words = t.wrapping_add(0x0C);
@@ -920,11 +919,7 @@ pub fn insert_leaf_pair(
 }
 
 // Typed from 00b41c80
-/// `_Buy(count)` of the pair vector (`thiscall`, one argument,
-/// `RET 4`; the result in `AL`): clears the first, last and end pointers; a count of zero
-/// buys nothing (false); above `0x1FFFFFFF` raises the length error (`00b0fb80`); otherwise
-/// allocates (`00b42df0`) room for `count` 8-byte pairs, sets last to first and end past the
-/// room. True when it did not buy zero.
+/// Reserves storage for up to `0x1fffffff` 8-byte pairs (`thiscall`, `RET 4`).
 pub fn allocate_pair_storage(e: &mut Engine, this: Ptr, count: u32) -> bool {
     let t = this.addr();
     e.mem.set_u32(t + 0x0C, 0);
@@ -1104,42 +1099,13 @@ pub fn bit_word(e: &mut Engine, this: Ptr) -> u32 {
 
 /// The `_Insert_n` prologue for the pair vector (8-byte elements): the same decisions as the
 /// other instances, in shifted sizes.
-enum Room {
-    Nothing,
-    TooLong,
-    Grow(u32),
-    Fits,
-}
-
 fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
-    // The exe tests `limit > 0` before using the limit (a constant, so the 1 is never used).
-    let limit = limit.max(1);
-    let capacity = entry_capacity(e, vector);
-    if count == 0 {
-        return Room::Nothing;
-    }
-    let len = (e
-        .mem
-        .u32(vector + 0x10)
-        .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
-        >> 3) as u32;
-    if limit.wrapping_sub(len) < count {
-        return Room::TooLong;
-    }
-    let required = len.wrapping_add(count);
-    if capacity >= required {
-        return Room::Fits;
-    }
-    // A valid signed byte span holds at most 0x0FFF_FFFF pairs, below the growth limit.
-    let mut grown = if limit.wrapping_sub(capacity >> 1) < capacity {
-        0
-    } else {
-        (capacity >> 1).wrapping_add(capacity)
-    };
-    if grown < required {
-        grown = required;
-    }
-    Room::Grow(grown)
+    room_for_insert(entry_capacity(e, vector), limit, count, || {
+        (e.mem
+            .u32(vector + 0x10)
+            .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
+            >> 3) as u32
+    })
 }
 
 // Typed from 00b42180

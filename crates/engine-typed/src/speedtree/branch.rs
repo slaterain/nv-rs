@@ -32,8 +32,6 @@ const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
 /// The static generator (`CIdvBranch::m_cRandom`, Xbox PDB).
 const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
-const CONSTRUCT_INT: u32 = 0x00b3_6b10;
-const ERASE_INTS: u32 = 0x00b3_35c0;
 /// The frond engine (`011f8c00`) and what the branch asks it: whether it builds a frond guide and
 /// from which level (a flag and a level getter), and the guide's begin, point and end.
 const FROND_ENGINE: u32 = 0x011f_8c00;
@@ -113,31 +111,31 @@ const END: u32 = 0x14;
 
 /// `FLD dword`: a float in memory as the x87 value.
 #[inline]
-fn ld(e: &Engine, at: u32) -> f64 {
+pub(super) fn ld(e: &Engine, at: u32) -> f64 {
     x87_load32(e.mem.u32(at))
 }
 
 /// A float in memory as the memory operand of an x87 arithmetic instruction.
 #[inline]
-fn m32(e: &Engine, at: u32) -> f64 {
+pub(super) fn m32(e: &Engine, at: u32) -> f64 {
     x87_m32(e.mem.u32(at))
 }
 
 /// `FSTP dword`: the x87 value stored as a float.
 #[inline]
-fn st(e: &mut Engine, at: u32, value: f64) {
+pub(super) fn st(e: &mut Engine, at: u32, value: f64) {
     e.mem.set_u32(at, x87_store32(value));
 }
 
 /// The float an `FSTP dword` leaves.
 #[inline]
-fn narrow(value: f64) -> f32 {
+pub(super) fn narrow(value: f64) -> f32 {
     f32::from_bits(x87_store32(value))
 }
 
 /// A float local as the x87 value it holds.
 #[inline]
-fn wide(value: f32) -> f64 {
+pub(super) fn wide(value: f32) -> f64 {
     f64::from(value)
 }
 
@@ -150,7 +148,7 @@ pub(super) fn copy_float(e: &mut Engine, to: u32, from: u32) {
 
 /// `MOV` and `MOVSD` word copies.
 #[inline]
-fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
+pub(super) fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
     for i in 0..count {
         let word = e.mem.u32(from.wrapping_add(4 * i));
         e.mem.set_u32(to.wrapping_add(4 * i), word);
@@ -239,7 +237,11 @@ fn push_word_element(e: &mut Engine, vector: u32, value: u32) {
     };
     let last = e.mem.u32(vector.wrapping_add(LAST));
     if size < capacity {
-        e.call(CONSTRUCT_INT, &args![last, 1u32, value]);
+        typed_call!(
+            FAMILY,
+            0x00b3_6b10,
+            super::run_00b32410::word_fill_n(e, last, 1u32, value)
+        );
         e.mem
             .set_u32(vector.wrapping_add(LAST), last.wrapping_add(4));
     } else {
@@ -277,13 +279,13 @@ pub(super) fn ftol(e: &mut Engine, value: f64) -> i32 {
 /// `FISTP qword` under the truncating rounding control, its low word: what `(unsigned)value`
 /// reads (the integer indefinite has a zero low word).
 #[inline]
-fn truncate_low(value: f64) -> u32 {
+pub(super) fn truncate_low(value: f64) -> u32 {
     crate::pathing::low_word(engine_core::x87::fistp_chop64(value))
 }
 
 /// `trig(angle / divisor)` as the rotations compute it: `FLD angle; FDIV qword divisor` stored as a
 /// float, passed as a double to `cos` or `sin`, the result stored as a float.
-fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
+pub(super) fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
     let divisor = double(e, ANGLE_DIVISOR);
     let argument = narrow(x87_div(x87_load32(angle.to_bits()), divisor));
     e.call(function, &args![wide(argument)]).f32()
@@ -2037,7 +2039,7 @@ pub fn clear_flares(e: &mut Engine, this: Ptr) {
 // Typed from 00b16950
 /// A checked range operation on an int vector (`cdecl`): the two iterators must share a nonzero
 /// proxy (else the invalid-parameter call), then `00b16b60` with the range, its element count and
-/// `flag`. Returns what that returns.
+/// `flag`.
 pub fn int_range(
     e: &mut Engine,
     first_proxy: u32,
@@ -2076,9 +2078,18 @@ pub fn clear_ints(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(base.wrapping_add(FIRST));
     let first_proxy = checked_iterator(e, base, first);
     e.with_stack(8, |e, out| {
-        e.call(
-            ERASE_INTS,
-            &args![this, out, first_proxy, first, last_proxy, last],
+        typed_call!(
+            FAMILY,
+            0x00b3_35c0,
+            super::run_00b32410::word_vector_erase(
+                e,
+                this.cast(),
+                out.cast(),
+                first_proxy,
+                first,
+                last_proxy,
+                last
+            )
         );
     });
 }

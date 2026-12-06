@@ -21,7 +21,7 @@ const ITERATOR_POINTER: u32 = 4;
 const ITERATOR_BIT: u32 = 8;
 
 /// The container an iterator belongs to: the first word of its proxy, or 0 without a proxy.
-fn iterator_owner(e: &Engine, iterator: u32) -> u32 {
+pub(super) fn iterator_owner(e: &Engine, iterator: u32) -> u32 {
     let proxy = e.mem.u32(iterator);
     if proxy == 0 {
         0

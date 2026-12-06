@@ -13,6 +13,7 @@
 //! (`+0x118`), texture indices (`+0x130`), second texture coordinates (`+0x148`), wind weights
 //! (`+0x160`) and wind matrix indices (`+0x178`).
 
+use super::branch::copy_float;
 use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER};
 use super::{geometry, speedtreert, FAMILY};
 use crate::crt;
@@ -54,15 +55,8 @@ const MATRIX_SPAN: u32 = 0x2c;
 /// words after the count), the constructions of the row vectors, the growths of the int, short,
 /// float and byte vectors, the pushes of a float and a byte, the colour push's slow path and the
 /// word fill.
-const RESIZE_STRIP_LENGTHS: u32 = 0x00b3_2880;
-const RESIZE_STRIPS: u32 = 0x00b3_2de0;
-const CONSTRUCT_SHORT_VECTOR: u32 = 0x00b3_36a0;
-const CONSTRUCT_POINTER_VECTOR: u32 = 0x00b1_7db0;
-const GROW_INT_VECTOR: u32 = 0x00b3_33e0;
-const GROW_SHORT_VECTOR: u32 = 0x00b3_37f0;
 const GROW_FLOAT_VECTOR: u32 = 0x0060_b410;
 const PUSH_FLOAT: u32 = 0x0065_78e0;
-const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
 const WIND_MATRICES: u32 = 0x011f_8d88;
@@ -72,13 +66,6 @@ const COLOR_SCALE: u32 = 0x0101_e568;
 #[inline]
 fn vertex_counter(e: &Engine, base: u32) -> u32 {
     u32::from(e.mem.u16(base.wrapping_add(VERTEX_COUNTER)))
-}
-
-/// `FLD dword; FSTP dword` from `from` to `to` (a signalling NaN quieted).
-#[inline]
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    let bits = x87_quiet_bits(e.mem.u32(from));
-    e.mem.set_u32(to, bits);
 }
 
 /// `push_back` of the float at `value` onto the float vector at `vector` (`006578e0`).
@@ -113,33 +100,39 @@ fn low8(value: u32) -> u8 {
     value as u8
 }
 
-/// A row vector built in a 0x18-byte local by `construct`, then handed by value (its six words)
-/// with the count to the resize `resize` of the vector of rows at `rows`.
-fn resize_rows(e: &mut Engine, rows: u32, count: u16, construct: u32, resize: u32) {
+/// The resize receives the six words of the row vector by value.
+fn resize_rows(e: &mut Engine, rows: u32, count: u16, strips: bool) {
     e.with_stack(0x18, |e, row| {
-        if construct == CONSTRUCT_POINTER_VECTOR {
+        if strips {
             typed_call!(
                 FAMILY,
                 0x00b1_7db0,
                 super::branch_sort::construct_word_vector(e, row)
             );
         } else {
-            e.call(construct, &args![row]);
+            typed_call!(
+                FAMILY,
+                0x00b3_36a0,
+                super::run_00b32410::short_vector_default_construct(e, row.cast())
+            );
         }
-        let words = [0u32, 4, 8, 12, 16, 20].map(|offset| e.mem.u32(row.addr() + offset));
-        e.call(
-            resize,
-            &args![
-                rows,
-                u32::from(count),
-                words[0],
-                words[1],
-                words[2],
-                words[3],
-                words[4],
-                words[5]
-            ],
-        );
+        let [w0, w1, w2, w3, w4, w5] =
+            [0, 4, 8, 12, 16, 20].map(|offset| e.mem.u32(row.addr() + offset));
+        let rows = Ptr::new(rows);
+        let count = u32::from(count);
+        if strips {
+            typed_call!(
+                FAMILY,
+                0x00b3_2de0,
+                super::run_00b32410::word_vectors_resize(e, rows, count, w0, w1, w2, w3, w4, w5)
+            );
+        } else {
+            typed_call!(
+                FAMILY,
+                0x00b3_2880,
+                super::run_00b32410::short_vectors_resize(e, rows, count, w0, w1, w2, w3, w4, w5)
+            );
+        }
     });
 }
 
@@ -166,23 +159,17 @@ pub fn set_num_lod_levels(e: &mut Engine, this: Ptr, count: u16) {
         super::branch::clear_ints(e, Ptr::new(base.wrapping_add(TRIANGLE_COUNTS)))
     );
     e.mem.set_u16(base.wrapping_add(LEVEL_COUNT), count);
-    resize_rows(
-        e,
-        base.wrapping_add(STRIP_LENGTHS),
-        count,
-        CONSTRUCT_SHORT_VECTOR,
-        RESIZE_STRIP_LENGTHS,
-    );
-    resize_rows(
-        e,
-        base.wrapping_add(STRIPS),
-        count,
-        CONSTRUCT_POINTER_VECTOR,
-        RESIZE_STRIPS,
-    );
-    e.call(
-        GROW_INT_VECTOR,
-        &args![base.wrapping_add(TRIANGLE_COUNTS), count, 0u32],
+    resize_rows(e, base.wrapping_add(STRIP_LENGTHS), count, false);
+    resize_rows(e, base.wrapping_add(STRIPS), count, true);
+    typed_call!(
+        FAMILY,
+        0x00b3_33e0,
+        super::run_00b32410::word_vector_resize(
+            e,
+            Ptr::new(base.wrapping_add(TRIANGLE_COUNTS)),
+            u32::from(count),
+            0u32
+        )
     );
     let mut level = 0u32;
     while (level as i32) < i32::from(count) {
@@ -255,13 +242,21 @@ pub fn add_strip(e: &mut Engine, this: Ptr, level: u16, address: u32, length: u1
     let strip = |e: &Engine| u32::from(e.mem.u16(base.wrapping_add(STRIP_COUNTER)));
     let row = vector_at(e, base.wrapping_add(STRIP_LENGTHS), level, 0x18);
     let size = strip(e) + 1;
-    e.call(GROW_SHORT_VECTOR, &args![row, size, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b3_37f0,
+        super::run_00b32410::short_vector_resize(e, Ptr::new(row), size, 0u32)
+    );
     let row = vector_at(e, base.wrapping_add(STRIP_LENGTHS), level, 0x18);
     let slot = vector_at(e, row, strip(e), 2);
     e.mem.set_u16(slot, length);
     let row = vector_at(e, base.wrapping_add(STRIPS), level, 0x18);
     let size = strip(e) + 1;
-    e.call(GROW_INT_VECTOR, &args![row, size, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00b3_33e0,
+        super::run_00b32410::word_vector_resize(e, Ptr::new(row), size, 0u32)
+    );
     let row = vector_at(e, base.wrapping_add(STRIPS), level, 0x18);
     let slot = vector_at(e, row, strip(e), 4);
     e.mem.set_u32(slot, address);
@@ -627,7 +622,18 @@ pub fn push_color(e: &mut Engine, this: Ptr, value: Ptr) {
     } else {
         let proxy = checked_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            e.call(PUSH_COLOR_SLOW, &args![this, out, proxy, last, value]);
+            typed_call!(
+                FAMILY,
+                0x00b3_3240,
+                super::run_00b32410::word_vector_insert_one(
+                    e,
+                    this.cast(),
+                    out.cast(),
+                    proxy,
+                    last,
+                    value.addr()
+                )
+            );
         });
     }
 }

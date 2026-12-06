@@ -5,7 +5,11 @@
 //! guest memory. The x87 steps and stores follow the precision of the running thread.
 //! ADR-0013 leaves the destructor-only frames unbuilt at 00b17fd0, 00b181b0, 00b18340, 00b188d0, 00b189f0, 00b18b70, 00b18fd0, 00b19ad0, 00b1b000, 00b1c850, 00b1d8a0, 00b1da90, 00b1df10, 00b1e090 and 00b1e170. Their guest objects leak on a throw.
 
+use super::branch::copy_words;
 use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
+use super::branch::{copy_float, ftol, ld, m32, narrow, st, truncate_low, wide};
+use super::frond_vectors::vector_capacity;
+use super::vector_storage::insert_one;
 use super::{
     branch, frond_leaf_geometry, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert,
     spline, tree_file, FAMILY,
@@ -15,8 +19,7 @@ use engine_core::abi::OneWord;
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::x87::{
-    fistp_chop64, x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet,
-    x87_quiet_bits, x87_store32, x87_sub,
+    x87_add, x87_div, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
@@ -81,22 +84,10 @@ const FLOAT_CONSTRUCT_RANGE: u32 = 0x0060_c320;
 const GUIDE_LIMIT: u32 = 0x0492_4924;
 const TEXTURE_LIMIT: u32 = 0x05d1_745d;
 
+pub use super::leafinfo::{CVec3, CVec3Image};
+pub use super::run_00b0eca0::{StlVector, StlVectorImage};
+
 image! {
-    /// Checked MSVC vector proxy, allocator and storage pointers.
-    pub struct StlVector / StlVectorImage: 0x18 {
-        0x00 proxy: Ptr,
-        0x04 _unknown: u32,
-        0x08 allocator: u32,
-        0x0C first: Ptr,
-        0x10 last: Ptr,
-        0x14 end: Ptr,
-    }
-
-    /// Three coordinates.
-    pub struct CVec3 / CVec3Image: 0x0C {
-        0x00 coordinates: [f32; 3],
-    }
-
     /// A 3 by 3 rotation.
     pub struct CRotTransform / CRotTransformImage: 0x24 {
         0x00 matrix: [f32; 9],
@@ -195,32 +186,6 @@ image! {
     }
 }
 
-/// `FISTP qword` with the truncating rounding control (the exe sets the control word's rounding
-/// bits to 11 around it), low dword: the "integer indefinite" `0x8000000000000000` of a NaN or
-/// an out-of-range value has a zero low word.
-fn truncate_low(value: f64) -> u32 {
-    crt::low_word(u64::from_ne_bytes(fistp_chop64(value).to_ne_bytes()))
-}
-
-/// `FLD dword` quiets a signalling NaN.
-fn ld(e: &Engine, address: u32) -> f64 {
-    x87_load32(e.mem.u32(address))
-}
-
-/// A memory operand of an x87 arithmetic instruction.
-fn m32(e: &Engine, address: u32) -> f64 {
-    x87_m32(e.mem.u32(address))
-}
-
-/// `FSTP dword` of an x87 value.
-fn st(e: &mut Engine, address: u32, value: f64) {
-    e.mem.set_u32(address, x87_store32(value));
-}
-
-fn narrow(value: f64) -> f32 {
-    f32::from_bits(x87_store32(value))
-}
-
 fn mlocal(value: f32) -> f64 {
     x87_m32(value.to_bits())
 }
@@ -230,47 +195,9 @@ fn low_u16(value: u32) -> u16 {
     value as u16
 }
 
-fn wide(value: f32) -> f64 {
-    x87_load32(value.to_bits())
-}
-
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    e.mem.set_u32(to, x87_quiet_bits(e.mem.u32(from)));
-}
-
-fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
-    for offset in (0..count).map(|i| 4 * i) {
-        e.mem.set_u32(
-            to.wrapping_add(offset),
-            e.mem.u32(from.wrapping_add(offset)),
-        );
-    }
-}
-
-fn ftol(e: &mut Engine, value: f64) -> i32 {
-    crt::low_word(typed_call!(
-        crt::FAMILY,
-        0x00ec_62c0,
-        crt::math::ftol2_sse(e, value)
-    )) as i32
-}
-
 fn scaled_trig(e: &mut Engine, callee: u32, angle: f32, divisor: f64) -> f32 {
     let argument = narrow(x87_div(wide(angle), divisor));
     narrow(e.call(callee, &args![wide(argument)]).f64())
-}
-
-/// The capacity of a `std::vector` whose elements are `size` bytes: zero without storage, else
-/// `(end - first) / size` as the compiler's signed `IDIV`.
-fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
-    if e.mem.u32(vector + 0x0C) == 0 {
-        0
-    } else {
-        (e.mem
-            .u32(vector + 0x14)
-            .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
-            / size) as u32
-    }
 }
 
 /// The `push_back` of the exe's `std::vector` instantiations whose elements are `size` bytes:
@@ -308,43 +235,6 @@ fn push_back_element(
 /// the iterator (proxy, first element) advanced by that index (`advance_result_iterator`: the iterator, the
 /// count). Returns `out`.
 #[allow(clippy::too_many_arguments)]
-fn insert_one(
-    e: &mut Engine,
-    this: Ptr,
-    out: Ptr,
-    proxy: u32,
-    position: u32,
-    value: Ptr,
-    size: i32,
-    insert_n: impl FnOnce(&mut Engine, Ptr, u32, u32, Ptr),
-    advance_result_iterator: impl FnOnce(&mut Engine, Ptr, i32),
-) -> Ptr {
-    let base = this.addr();
-    let index = if vector_len(e, base, size) == 0 {
-        0
-    } else {
-        let first = e.mem.u32(base + 0x0C);
-        let iterator_proxy = checked_iterator(e, base, first);
-        if proxy == 0 || proxy != iterator_proxy {
-            e.call(INVALID_PARAMETER, &args![]);
-        }
-        (position.wrapping_sub(first) as i32) / size
-    };
-    insert_n(e, this, proxy, position, value);
-    let first = e.mem.u32(base + 0x0C);
-    let first_proxy = checked_iterator(e, base, first);
-    e.with_stack(8, |e, iterator| {
-        e.mem.set_u32(iterator.addr(), first_proxy);
-        e.mem.set_u32(iterator.addr() + 4, first);
-        advance_result_iterator(e, iterator, index);
-        let proxy_out = e.mem.u32(iterator.addr());
-        let position_out = e.mem.u32(iterator.addr() + 4);
-        e.mem.set_u32(out.addr(), proxy_out);
-        e.mem.set_u32(out.addr() + 4, position_out);
-    });
-    out
-}
-
 /// The `clear` of the exe's `std::vector` instantiations: erases the whole range with `erase`
 /// (`this`, an out iterator, the iterators at the first and at the last element).
 fn erase_all(
@@ -948,11 +838,7 @@ pub fn destroy_guide(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b18a60
-/// `CFrondEngine::AddPoint` (name unconfirmed; the engine map gives it none): appends a vertex
-/// to the last guide of the guide vector (`+8`): builds an `SFrondVertex` on the stack from the
-/// position (three words), the nine matrix words, the cross-section weight (copied through the
-/// x87 stack) and the wind group, and pushes it onto the vertex vector of the last guide
-/// (`00b1d980`); an empty guide vector takes the invalid-parameter path.
+/// Appends a vertex to the current guide. The weight passes through the x87 stack.
 #[allow(clippy::too_many_arguments)]
 pub fn add_point(
     e: &mut Engine,
@@ -1010,11 +896,7 @@ pub fn construct_vertex(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 fn draw_uniform(e: &mut Engine, random: Ptr, low: u32, high: u32) -> f64 {
-    f64::from(typed_call!(
-        FAMILY,
-        0x00b3_f130,
-        idv_random::cidv_random_get_uniform(e, random, f32::from_bits(low), f32::from_bits(high))
-    ))
+    super::treeengine::draw_uniform(e, random, f32::from_bits(low), f32::from_bits(high))
 }
 
 // Typed from 00b18b70
@@ -2108,11 +1990,7 @@ pub fn rotate_x(e: &mut Engine, this: Ptr, angle: f32) {
 }
 
 // Typed from 00b1aed0
-/// For every blade (`+0x3C`) of an engine that has a geometry (the engine map gives it no
-/// name): builds the triangle-strip index list of one guide's vertex vector, `2 * vertices`
-/// indices of the form `(blade * 2) * vertices + offset + i`, in a new buffer (`operator new`
-/// of twice the 16-bit index count), and registers it as a strip of detail level `level` in the
-/// geometry (`00b2fdc0`), then increments the geometry's strip counter (`+0x26`).
+/// Registers one strip per blade. The strip stores 16-bit vertex indices.
 pub fn add_blade_strips(e: &mut Engine, this: Ptr, level: u16, offset: u32, vertices: Ptr) {
     if e.get(this.cast(), CFrondEngine::m_pGeometry).is_null() {
         return;
@@ -2876,11 +2754,7 @@ pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals
 }
 
 // Typed from 00b1c6d0
-/// Sets the texture coordinates of every vertex of `geometry` (the engine map gives it no
-/// name; `this` is not read): copies the eight floats at `coords`, negates the odd ones when
-/// `flip` is set (`FCHS`), resets the geometry's vertex counter (`+0x22`) and for each vertex
-/// (the coordinate vector's float count over three) calls `00b31070` with the texture index and
-/// the floats, counting the vertex counter up.
+/// Remaps the geometry’s texture rectangle. `flip` reverses its vertical coordinates.
 pub fn set_texture_coords(
     e: &mut Engine,
     _this: Ptr,
@@ -3474,9 +3348,7 @@ pub fn insert_guide(
         e,
         this,
         out,
-        proxy,
-        position,
-        value,
+        (proxy, position, value),
         0x38,
         |e, this, proxy, pos, value| {
             typed_call!(
@@ -3688,9 +3560,7 @@ pub fn insert_vertex(
         e,
         this,
         out,
-        proxy,
-        position,
-        value,
+        (proxy, position, value),
         0x38,
         |e, this, proxy, pos, value| {
             typed_call!(
@@ -3717,11 +3587,7 @@ pub fn insert_vertex(
 }
 
 // Typed from 00b1ea20
-/// The erase of the range [`first_position`, `last_position`) of the guide vector (the engine
-/// map gives it no name; the proxy arguments are not read): the iterators of both positions
-/// are built with the vector's own proxy and, when they differ (`00b16830`), the elements
-/// after the range are moved down (`00b23760`), the vacated tail destroyed (`00b1ebc0`) and the
-/// vector shortened. `out` receives the iterator at `first_position`. Returns `out`.
+/// Erases a guide range using the vector’s own iterator proxy.
 pub fn erase_guides(
     e: &mut Engine,
     this: Ptr,
@@ -3942,9 +3808,7 @@ pub fn insert_lod(
         e,
         this,
         out,
-        proxy,
-        position,
-        value,
+        (proxy, position, value),
         0x18,
         |e, this, proxy, pos, value| {
             typed_call!(
@@ -4009,9 +3873,7 @@ pub fn insert_texture(
         e,
         this,
         out,
-        proxy,
-        position,
-        value,
+        (proxy, position, value),
         0x2C,
         |e, this, proxy, pos, value| {
             typed_call!(
@@ -4038,11 +3900,7 @@ pub fn insert_texture(
 }
 
 // Typed from 00b1f800
-/// The erase of the range [`first_position`, `last_position`) of the texture vector (the engine
-/// map gives it no name; the proxy arguments are not read): the iterators of both positions
-/// are built with the vector's own proxy and, when they differ (`00b16830`), the elements after
-/// the range are moved down (`00b23830`), the vacated tail's strings destroyed (`_Tidy(1, 0)`)
-/// and the vector shortened. `out` receives the iterator at `first_position`. Returns `out`.
+/// Erases a texture range using the vector’s own iterator proxy.
 pub fn erase_textures(
     e: &mut Engine,
     this: Ptr,
@@ -4094,11 +3952,7 @@ pub fn erase_textures(
 }
 
 // Typed from 00b1f920
-/// The storage reservation of the texture vector (the engine map gives it no name; `_Buy`):
-/// clears the first, last and end pointers; a count of zero returns false; a count above the
-/// maximum (`0x5D1745D` elements) raises the length error (`00b0fb80`); otherwise it allocates
-/// `count` elements (`00b23b50`) and sets first, last and end (`count * 0x2C` further).
-/// Returns true unless the count was zero.
+/// Reserves storage for up to `0x05d1745d` texture records.
 pub fn reserve_textures(e: &mut Engine, this: Ptr, count: u32) -> bool {
     let base = this.addr();
     e.mem.set_u32(base + 0x0C, 0);

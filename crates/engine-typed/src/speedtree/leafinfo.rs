@@ -1,5 +1,6 @@
 //! Leaf texture parsing, storage and construction of the leaf LOD tables.
 
+use super::branch::copy_words;
 use super::branch::{checked_iterator, vector_at, vector_len};
 use super::file_access::{self, FileAccess};
 use super::{idv_random, vector_storage, FAMILY};
@@ -114,14 +115,6 @@ impl Arg for LeafTextureArg {
 /// overflows 32 bits (`MUL`, `SETO`, `NEG`, `OR`).
 fn array_size(count: u32, element: u32) -> u32 {
     count.saturating_mul(element)
-}
-
-/// Copies `words` 32-bit words from `from` to `to`.
-fn copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
-    for i in 0..words {
-        let word = e.mem.u32(from.wrapping_add(4 * i));
-        e.mem.set_u32(to.wrapping_add(4 * i), word);
-    }
 }
 
 /// Stores the float at `global` (`FLD`, `FSTP`: a signalling NaN comes back
@@ -263,13 +256,8 @@ pub fn construct_texture(e: &mut Engine, this: Ptr<SIdvLeafTexture>) -> Ptr<SIdv
 }
 
 // Typed from 00b3d910
-/// `std::vector<SIdvLeafTexture>::resize(new_size, value)` (`thiscall`, the
-/// value passed by value; unnamed in the engine map): grows with copies of
-/// `value` (the insert at the end) or erases the elements from `new_size`
-/// on. The sizes are compared as unsigned numbers, so a vector whose last
-/// pointer is before its first one takes the erase path.
-///
-/// The exception frame is not translated.
+/// `std::vector<SIdvLeafTexture>::resize` (`thiscall`, the fill record passed by value).
+/// The exception frame is outside ADR-0013.
 pub fn resize_textures(e: &mut Engine, this: Ptr, new_size: u32, value: LeafTextureArg) {
     // The exe's frame (`EBP` frame, exception record, `SUB ESP,0xc8`, the cookie): 0xd8 bytes
     // below `EBP`, then the saved `EBP`, the return address, `new_size` (+0xe0) and the texture
@@ -368,7 +356,7 @@ fn parse_vector3_into(e: &mut Engine, file: Ptr<FileAccess>, to: u32, buffer: u3
         file_access::parse_vector(e, file, Ptr::new(buffer))
     )
     .addr();
-    copy_words(e, parsed, to, 3);
+    copy_words(e, to, parsed, 3);
 }
 
 /// The offsets in `00b3d1b0`'s frame, which starts at `EBP-0x384` (see

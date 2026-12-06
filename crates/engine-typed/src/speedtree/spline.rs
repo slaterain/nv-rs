@@ -53,7 +53,6 @@ const VECTOR_FLOAT_TIDY: u32 = 0x0065_f240;
 const VECTOR_FLOAT_PUSH_BACK: u32 = 0x0065_78e0;
 /// The vector's capacity growth helper (`thiscall`, `00b0fb80`): the
 /// `length_error` throw for a too long vector.
-const VECTOR_LENGTH_ERROR: u32 = 0x00b0_fb80;
 /// `CVec`'s destructor (`thiscall`, `00aa7830`): does nothing; the linker
 /// shares it with other empty destructors.
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
@@ -201,7 +200,6 @@ fn init_static_random(e: &mut Engine, (object, flag, destructor): (u32, u32, u32
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
 /// `std::_Uninit_copy(first, last, dest, allocator, tag, tag)` (`cdecl`,
 /// `00b25a90`; unnamed in the engine map).
-const UNINIT_COPY: u32 = 0x00b2_5a90;
 /// The `std::exception` base constructor (`thiscall`, `00ec78f1`) for the
 /// `bad_alloc` throw.
 const BAD_ALLOC_CONSTRUCTOR: u32 = EXCEPTION_FROM_MESSAGE;
@@ -1531,7 +1529,11 @@ pub fn cvec_vector_insert_n(
     // `max > 0 ? max : 1` takes the maximum: the constant is never 0.
     let size = element_count(e, vector, 0x18) as u32;
     if CVEC_MAX_COUNT.wrapping_sub(size) < count {
-        e.call(VECTOR_LENGTH_ERROR, &args![]);
+        typed_call!(
+            FAMILY,
+            0x00b0_fb80,
+            super::run_00b0eca0::throw_vector_too_long(e)
+        );
         return;
     }
     let needed = size.wrapping_add(count);
@@ -1663,11 +1665,11 @@ pub fn cvec_vector_insert_n(
 /// here; the second 0). Returns what it returns, the end of the copy.
 // Typed from 00b3b5a0
 pub fn fn_00b3b5a0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    e.call(
-        UNINIT_COPY,
-        &args![first, last, dest, allocator, 0u32, 0u32],
+    typed_call!(
+        FAMILY,
+        0x00b2_5a90,
+        super::frond_leaf_geometry::copy_records(e, first, last, dest, allocator, 0u32, 0u32)
     )
-    .u32()
 }
 
 /// The same range copy-construct as `00b3b5a0`, built from a deeper chain of
@@ -1675,11 +1677,11 @@ pub fn fn_00b3b5a0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: 
 /// `dest` and the allocator to `_Uninit_copy` and returns its result.
 // Typed from 00b3b6f0
 pub fn fn_00b3b6f0(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: u32) -> u32 {
-    e.call(
-        UNINIT_COPY,
-        &args![first, last, dest, allocator, 0u32, 0u32],
+    typed_call!(
+        FAMILY,
+        0x00b2_5a90,
+        super::frond_leaf_geometry::copy_records(e, first, last, dest, allocator, 0u32, 0u32)
     )
-    .u32()
 }
 
 /// `std::_Uninit_fill_n` for `CVec` (identified from the code): copy-constructs

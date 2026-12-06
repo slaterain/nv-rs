@@ -1,4 +1,4 @@
-//! Construction and destruction of the exception used by the tree file reader.
+//! Construction and destruction of the checked STL containers’ `std::out_of_range`.
 
 use super::branch::OPERATOR_DELETE;
 use crate::forms::{self, debug_string, std_exceptions};

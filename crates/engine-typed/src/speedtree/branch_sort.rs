@@ -6,6 +6,7 @@
 
 use super::branch::OPERATOR_DELETE;
 use super::frond_vectors::allocate_elements;
+use super::run_00b32410::clear_pointers;
 use super::{run_00b0eca0, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
@@ -13,20 +14,13 @@ use engine_core::{args, typed_call, Engine};
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
-/// Clears the vector's first, last and end pointers.
-fn clear_pointers(e: &mut Engine, vector: u32) {
-    for offset in [0x0c, 0x10, 0x14] {
-        e.mem.set_u32(vector + offset, 0);
-    }
-}
-
 /// The first pointer of a word vector.
 fn first_of(e: &Engine, vector: u32) -> u32 {
     e.mem.u32(vector + 0x0c)
 }
 
 /// The checked byte move used by the word ranges.
-fn move_bytes(e: &mut Engine, target: u32, source: u32, count: u32) {
+pub(super) fn move_bytes(e: &mut Engine, target: u32, source: u32, count: u32) {
     e.call(MEMMOVE_S, &args![target, count, source, count]);
 }
 
@@ -640,7 +634,7 @@ pub fn construct_word_vector(e: &mut Engine, this: Ptr) -> Ptr {
 /// allocates the word storage, sets first/last/end and returns true.
 pub fn buy_words(e: &mut Engine, this: Ptr, count: u32) -> bool {
     let v = this.addr();
-    clear_pointers(e, v);
+    clear_pointers(e, Ptr::new(v));
     if count == 0 {
         return false;
     }
@@ -666,5 +660,5 @@ pub fn tidy_words(e: &mut Engine, this: Ptr) {
         let block = first_of(e, v);
         e.call(OPERATOR_DELETE, &args![block]);
     }
-    clear_pointers(e, v);
+    clear_pointers(e, Ptr::new(v));
 }

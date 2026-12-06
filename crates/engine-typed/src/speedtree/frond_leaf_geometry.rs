@@ -8,28 +8,23 @@
 //! follow ADR-0013 and are not modelled.
 
 use super::branch::{checked_iterator, copy_float};
+use super::branch::{copy_words, scaled_trig};
+use super::frond_vectors::vector_capacity;
 use super::{branch, frondengine, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
-    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
-    x87_store32, x87_sub,
+    x87_add, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits, x87_store32,
+    x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
+const ANGLE_DIVISOR: u32 = 0x010a_4d90;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const COS: u32 = 0x00ec_9f30;
 const SIN: u32 = 0x00ec_a060;
-const ANGLE_DIVISOR: u32 = 0x010a_4d90;
-
-fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
-    for i in 0..count {
-        let bits = e.mem.u32(from + 4 * i);
-        e.mem.set_u32(to + 4 * i, bits);
-    }
-}
 
 fn vector_at(e: &mut Engine, vector: u32, index: u32, size: u32) -> u32 {
     let bytes = e
@@ -47,12 +42,6 @@ fn vector_at(e: &mut Engine, vector: u32, index: u32, size: u32) -> u32 {
     e.mem
         .u32(vector + 0x0c)
         .wrapping_add(index.wrapping_mul(size))
-}
-
-fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
-    let divisor: f64 = e.global(ANGLE_DIVISOR);
-    let argument = f32::from_bits(x87_store32(x87_div(x87_load32(angle.to_bits()), divisor)));
-    e.call(function, &args![f64::from(argument)]).f32()
 }
 
 /// `memmove_s` (`00ec7ce3`, `cdecl`: destination, size, source, count).
@@ -171,19 +160,6 @@ image! {
         /// `m_pLods` (Xbox PDB): the `SLodGeometry` array.
         0x2A padding_lods: [u8; 2],
         0x2C m_pLods: Ptr,
-    }
-}
-
-/// The capacity, in elements, of the `std::vector` at `vector` whose elements are `size` bytes:
-/// zero without storage, else `(end - first) / size` as the compiler's signed `IDIV`.
-fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
-    if e.mem.u32(vector + 0x0C) == 0 {
-        0
-    } else {
-        (e.mem
-            .u32(vector + 0x14)
-            .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
-            / size) as u32
     }
 }
 

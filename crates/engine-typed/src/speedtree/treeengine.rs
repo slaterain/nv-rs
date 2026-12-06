@@ -5,6 +5,8 @@
 //! float stores.
 
 use super::branch::{vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
+use super::tree_file::parse_int;
+use super::tree_file::throw_parse_error;
 use super::{
     branch, checked_vectors, idv_random, indexedgeometry, leaf_reduction, run_00b32410, FAMILY,
 };
@@ -23,8 +25,6 @@ use engine_core::{args, typed_call, Engine};
 const STRING_COMPARE: u32 = 0x00ac_9da0;
 /// `std::string::npos` as the exe reads it (`010173f0`).
 const STRING_NPOS: u32 = 0x0101_73f0;
-const PARSE_THROW_INFO: u32 = 0x0117_0384;
-const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// The pointer to the text the file's header string is compared with (`011ad36c`).
 const HEADER_TEXT_POINTER: u32 = 0x011a_d36c;
 /// The 32-bit element vector helpers (`run_00b169c0`): the default constructor and the tidy.
@@ -74,41 +74,6 @@ const MESSAGE_MALFORMED_LEAF_LOD: u32 = 0x010a_56f8;
 const MESSAGE_MALFORMED_ENGINE_LOD: u32 = 0x010a_572c;
 const MESSAGE_MALFORMED_TEXTURES: u32 = 0x010a_5748;
 const MESSAGE_MALFORMED_FLARE: u32 = 0x010a_5764;
-
-/// Throws the parse exception for the text at `message`: the string, an exception built from it
-/// and a `false` flag, `_CxxThrowException`. Does not return.
-fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
-    e.with_stack(0x1c, |e, text| {
-        typed_call!(
-            forms::FAMILY,
-            0x0044_a4c0,
-            forms::debug_string::construct_from_text(e, text.addr(), message)
-        );
-        e.with_stack(0x28, |e, exception| {
-            typed_call!(
-                FAMILY,
-                0x00b0_9480,
-                super::tree_file::construct_parse_error(
-                    e,
-                    Ptr::new(OneWord::one_word(exception)),
-                    Ptr::new(OneWord::one_word(text)),
-                    0u32
-                )
-            );
-            e.call(CXX_THROW_EXCEPTION, &args![exception, PARSE_THROW_INFO]);
-        });
-    });
-    unreachable!("__CxxThrowException does not return (00ec7894)")
-}
-
-/// `ParseInt` of the tree file.
-fn parse_int(e: &mut Engine, file: Ptr) -> i32 {
-    typed_call!(
-        FAMILY,
-        0x00b3_ed80,
-        super::file_access::parse_int(e, file.cast())
-    )
-}
 
 /// `ParseFloat` of the tree file (the value `ST0` holds, as the next `FSTP dword` stores it).
 fn parse_float(e: &mut Engine, file: Ptr) -> f32 {
@@ -817,7 +782,7 @@ pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
     }
 }
 
-fn draw_uniform(e: &mut Engine, random: Ptr, low: f32, high: f32) -> f64 {
+pub(super) fn draw_uniform(e: &mut Engine, random: Ptr, low: f32, high: f32) -> f64 {
     f64::from(typed_call!(
         FAMILY,
         0x00b3_f130,
@@ -1598,11 +1563,7 @@ pub fn assign_leaf_textures(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 }
 
 // Typed from 00b2def0
-/// The checked erase of the one 32-bit element at the iterator position `position` (the engine
-/// map gives it no name; the iterator's proxy word, at word 2, is not read): moves the later
-/// elements down (`00b42e50`: from `position + 4` to the end, to `position`), shortens the
-/// vector by one element and writes the iterator at the same position to `out` (a position
-/// outside the shortened vector takes the invalid-parameter path). Returns `out`.
+/// Erases a 32-bit element. The incoming iterator’s proxy word is unused.
 pub fn erase_word(e: &mut Engine, this: Ptr, out: Ptr, _unused_2: u32, position: u32) -> Ptr {
     let v = this.addr();
     let end = last_of(e, v);

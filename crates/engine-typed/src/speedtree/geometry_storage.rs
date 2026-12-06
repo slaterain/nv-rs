@@ -36,7 +36,7 @@ const TRIANGLE_COUNTS_AT: u32 = 0x28;
 const COORDS_AT: u32 = 0x88;
 
 /// The number of 0x54-byte elements between two pointers (signed division).
-fn elements_between(first: u32, last: u32) -> u32 {
+pub(super) fn elements_between(first: u32, last: u32) -> u32 {
     ((last.wrapping_sub(first)) as i32 / 0x54) as u32
 }
 
@@ -488,6 +488,7 @@ pub fn join_strips(e: &mut Engine, this: Ptr<CIndexedGeometry>, flag: u8) {
             super::strip_vectors::construct_lengths(e, lengths.cast(), levels)
         );
         e.with_stack(0x18, |e, strips| {
+            let levels = u32::from(e.get(this, CIndexedGeometry::m_nNumLodLevels));
             typed_call!(
                 FAMILY,
                 0x00b3_1ad0,
