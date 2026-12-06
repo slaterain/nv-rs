@@ -81,14 +81,14 @@
 
 pub use super::{MAIN_THREAD, OTHER_THREADS};
 
-use super::{apply_families, Family, Threads};
+use super::{Applied, Family, Threads};
 use crate::abi::{AbiFn, Ret};
 use crate::cxx_exception::Thrown;
 use crate::x87;
-use crate::Engine;
+use crate::{AddrMap, Engine};
 use std::any::Any;
-use std::cell::RefCell;
-use std::collections::HashSet;
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
@@ -702,32 +702,48 @@ impl Diff {
         };
         let swept = swept_cases(&self.inputs, self.float_sweep, u64::from(self.addr));
         let watched = self.watched();
+        let applied = OnceCell::new();
         for case in cases(&self.inputs, self.max_cases).into_iter().chain(swept) {
             for word in report.control_words.clone() {
                 report.runs += 1;
-                self.run_case(&case, word, &watched, &mut report);
+                self.run_case(&case, word, &watched, &applied, &mut report);
             }
         }
         report
     }
 
     /// What a setup can't replace: see `translation_calls_plainly` and `family`.
-    fn watched(&self) -> Vec<u32> {
-        let mut watched = self.plain_callees.clone();
+    fn watched(&self) -> Watched {
+        let mut addrs = self.plain_callees.clone();
         for family in &self.families {
-            watched.extend((family.funcs)().iter().map(|(addr, _)| *addr));
+            addrs.extend((family.funcs)().iter().map(|(addr, _)| *addr));
         }
-        watched
+        let mut first = AddrMap::default();
+        for (k, addr) in addrs.iter().enumerate() {
+            first.entry(*addr).or_insert(k);
+        }
+        Watched {
+            addrs,
+            first,
+            before: OnceCell::new(),
+        }
     }
 
-    fn run_case(&self, case: &Case, word: u16, watched: &[u32], report: &mut Report) {
-        let translation = self.side(case, word, watched, Branch::Translation);
-        let typed = self.side(case, word, watched, Branch::ByAddress);
+    fn run_case(
+        &self,
+        case: &Case,
+        word: u16,
+        watched: &Watched,
+        applied: &OnceCell<Applied>,
+        report: &mut Report,
+    ) {
+        let translation = self.side(case, word, watched, applied, Branch::Translation);
+        let typed = self.side(case, word, watched, applied, Branch::ByAddress);
         assert_eq!(
             translation.words, typed.words,
             "the setup gave the two engines different call words: it must do the same on both"
         );
-        same_registered(&translation, &typed);
+        same_registered(watched, &translation, &typed);
         let expected = self.stop_cases.as_ref().is_some_and(|on| on(case));
         match (&translation.stop, &typed.stop) {
             (Some(a), Some(b)) if a == b => {
@@ -781,8 +797,8 @@ impl Diff {
                 report.direct_skipped += 1;
                 return;
             }
-            let direct = self.side(case, word, watched, Branch::Direct);
-            same_registered(&translation, &direct);
+            let direct = self.side(case, word, watched, applied, Branch::Direct);
+            same_registered(watched, &translation, &direct);
             report.direct_calls += direct.calls.iter().filter(|c| c.direct).count();
             for addr in direct.engine.typed.unnamed.take() {
                 if !self.by_address.contains(&addr) && !report.unnamed.contains(&addr) {
@@ -872,9 +888,18 @@ impl Diff {
         report.largest_abs = report.largest_abs.max(tally.largest_abs);
     }
 
-    /// One engine's run of the case; `watched` is [`Diff::watched`].
-    fn side(&self, case: &Case, word: u16, watched: &[u32], branch: Branch) -> Side {
+    /// One engine's run of the case; `watched` is [`Diff::watched`], and `applied` the families
+    /// worked out for every side of the run ([`Engine::typed_apply_with`]).
+    fn side(
+        &self,
+        case: &Case,
+        word: u16,
+        watched: &Watched,
+        applied: &OnceCell<Applied>,
+        branch: Branch,
+    ) -> Side {
         let mut e = Engine::new_untyped_from_kept_table();
+        e.typed.registered_log = Some(Vec::new());
         // Made first on every side, so an engine's first local or TLS read doesn't move the heap
         // blocks after it: a typed version with native locals may never make them.
         e.with_stack(8, |_, _| ());
@@ -883,21 +908,42 @@ impl Diff {
         // and restores the word (the C runtime's `fabs`, `floor`, `sqrt`) restores; before the setup, so
         // a setup can still place another word there on purpose.
         crate::units::crt::set_x87_control_word(&mut e, word);
-        let before: Vec<_> = watched.iter().map(|a| e.registered_identity(*a)).collect();
+        let before = watched.before.get_or_init(|| {
+            let before: Vec<_> = watched
+                .addrs
+                .iter()
+                .map(|a| e.registered_identity(*a))
+                .collect();
+            assert!(
+                !before.iter().any(|b| b.is_some_and(|(_, double)| double)),
+                "a new engine holds a double at a watched address"
+            );
+            before
+        });
         let words = match &self.setup {
             Some(setup) => setup(&mut e, case),
             None => case.words(),
         };
-        let mut registered = Vec::with_capacity(watched.len());
-        for (addr, before) in watched.iter().zip(before) {
-            let now = e.registered_identity(*addr);
-            if now.is_some_and(|(_, double)| double) || (before.is_some() && now != before) {
+        // A setup that put another engine in `e`'s place left no log: every watched address is
+        // looked at again.
+        let changed = e.typed.registered_log.take();
+        let mut registered = BTreeMap::new();
+        for addr in changed.as_deref().unwrap_or(&watched.addrs) {
+            if let Some(&k) = watched.first.get(addr) {
+                let now = e.registered_identity(*addr);
+                if now != before[k] {
+                    registered.insert(k, now);
+                }
+            }
+        }
+        for (&k, &now) in &registered {
+            if now.is_some_and(|(_, double)| double) || before[k].is_some() {
                 panic!(
-                    "the setup replaced what is registered at {addr:08x}, a family's member or a \
-                     callee the translation reaches plainly: that double would run on one side only"
+                    "the setup replaced what is registered at {:08x}, a family's member or a \
+                     callee the translation reaches plainly: that double would run on one side only",
+                    watched.addrs[k]
                 );
             }
-            registered.push((*addr, now));
         }
         match branch {
             Branch::Translation => {
@@ -916,7 +962,12 @@ impl Diff {
             Branch::ByAddress | Branch::Direct => {
                 if !self.families.is_empty() {
                     let names: Vec<&str> = self.families.iter().map(|f| f.name).collect();
-                    apply_families(&mut e, &self.families, Some(&names.join(",")));
+                    e.typed_apply_with(
+                        &self.families,
+                        Some(&names.join(",")),
+                        applied,
+                        changed.as_deref(),
+                    );
                 }
                 e.typed_register_under_test(self.addr, self.typed);
             }
@@ -975,15 +1026,37 @@ impl Diff {
     }
 }
 
+/// What a setup can't replace ([`Diff::watched`]).
+struct Watched {
+    addrs: Vec<u32>,
+    /// Each address's first index in `addrs`, where a difference is reported.
+    first: AddrMap<u32, usize>,
+    /// What is registered at each before the setup: the same on every side, each starting from the
+    /// same table, so taken on the run's first.
+    before: OnceCell<Vec<Option<(usize, bool)>>>,
+}
+
 /// Stops the test when a setup left a different function at a watched address on two sides: one
 /// that was empty before it may get a function, but the same one on every side, or a double runs on
-/// one side only and the comparison can't see it.
-fn same_registered(a: &Side, b: &Side) {
-    for ((addr, on_a), (_, on_b)) in a.registered.iter().zip(&b.registered) {
+/// one side only and the comparison can't see it. An address neither setup changed holds what it
+/// held before on both.
+fn same_registered(watched: &Watched, a: &Side, b: &Side) {
+    let before = watched.before.get().expect("a side was run");
+    let mut changed: Vec<usize> = a
+        .registered
+        .keys()
+        .chain(b.registered.keys())
+        .copied()
+        .collect();
+    changed.sort_unstable();
+    changed.dedup();
+    for k in changed {
+        let on = |s: &Side| s.registered.get(&k).copied().unwrap_or(before[k]);
         assert!(
-            on_a == on_b,
-            "the setup registered different functions at {addr:08x} on the two sides, a family's \
-             member or a callee the translation reaches plainly: it must do the same on both"
+            on(a) == on(b),
+            "the setup registered different functions at {:08x} on the two sides, a family's \
+             member or a callee the translation reaches plainly: it must do the same on both",
+            watched.addrs[k]
         );
     }
 }
@@ -1853,8 +1926,9 @@ fn canonical_nans(words: &mut [u32]) {
 struct Side {
     engine: Engine,
     words: Vec<u32>,
-    /// What the setup left at each address it may not replace.
-    registered: Vec<(u32, Option<(usize, bool)>)>,
+    /// What the setup left at each address it may not replace and changed, by its index in
+    /// [`Watched::addrs`].
+    registered: BTreeMap<usize, Option<(usize, bool)>>,
     ret: Ret,
     stop: Option<String>,
     calls: Vec<Seen>,
@@ -1966,7 +2040,8 @@ fn compare_calls(
 }
 
 /// Reports the bytes that differ between the two engines' memories, a run of them at a time,
-/// outside the stack for locals, and the pages only one has.
+/// outside the stack for locals, and the pages only one has. A page wholly on the stack compares as
+/// zeros on both sides, so it is never read.
 fn compare_memory(
     a: &Side,
     b: &Side,
@@ -1981,6 +2056,10 @@ fn compare_memory(
     let (mut i, mut j) = (0, 0);
     while i < pages_a.len() || j < pages_b.len() {
         match (pages_a.get(i), pages_b.get(j)) {
+            (Some(&pa), Some(&pb)) if pa == pb && a.on_stack(pa) && a.on_stack(pa + 0xfff) => {
+                i += 1;
+                j += 1;
+            }
             (Some(&pa), Some(&pb)) if pa == pb => {
                 let (bytes_a, bytes_b) = (mem_a.page_bytes(pa), mem_b.page_bytes(pa));
                 if bytes_a != bytes_b {
@@ -3725,6 +3804,60 @@ mod tests {
         assert!(!report.is_same(), "{report}");
     }
 
+    /// The memory compare skips only the pages wholly on the stack: a byte off the stack in the
+    /// partial page at either end, or in the page past the stack's end, is still reported, and none
+    /// on the stack is.
+    #[test]
+    fn the_memory_compare_skips_only_pages_wholly_on_the_stack() {
+        let stack = Some((0x0200_1800, 0x0200_3800));
+        let side = |e: Engine| Side {
+            engine: e,
+            words: Vec::new(),
+            registered: BTreeMap::new(),
+            ret: Ret::default(),
+            stop: None,
+            calls: Vec::new(),
+            first: Vec::new(),
+            stack,
+            control_word: 0,
+            clock: (0, 0),
+        };
+        let engine = |value: u8| {
+            let mut e = Engine::new();
+            e.map(0x0200_0000, 0x5000);
+            for addr in [
+                0x0200_17ff,
+                0x0200_1800,
+                0x0200_2000,
+                0x0200_37ff,
+                0x0200_3800,
+                0x0200_4000,
+            ] {
+                e.mem.set_u8(addr, value);
+            }
+            e
+        };
+        let (a, b) = (side(engine(1)), side(engine(2)));
+        for loose in [false, true] {
+            let mut differ = Vec::new();
+            compare_memory(
+                &a,
+                &b,
+                false,
+                loose,
+                None,
+                &mut Tally::default(),
+                &mut |f| {
+                    let Found::Memory { addr, .. } = f else {
+                        panic!("{f:?}");
+                    };
+                    differ.push(addr);
+                },
+            );
+            assert_eq!(differ, [0x0200_17ff, 0x0200_3800, 0x0200_4000], "{loose}");
+        }
+    }
+
     /// The memory hash with its page cache is the hash without it under every stack range and
     /// switch, and one changed byte, a page's last, changes it.
     #[test]
@@ -4882,6 +5015,23 @@ mod tests {
             .translation_calls_plainly(&[CALLEE])
             .control_words(&[OTHER_THREADS])
             .setup(|e, _| {
+                e.register_double(CALLEE, |_, _| Ret::default());
+                vec![]
+            })
+            .run();
+    }
+
+    /// The same double, in an engine the setup put in place of the one it was given.
+    #[test]
+    #[should_panic(expected = "the setup replaced what is registered at 00402100")]
+    fn a_double_in_an_engine_the_setup_made_is_refused() {
+        fn f(_: &mut Engine) {}
+        let _ = Diff::new(crate::entry!(0x0040_2000, f()))
+            .translation(|_, _| Ret::default())
+            .translation_calls_plainly(&[CALLEE])
+            .control_words(&[OTHER_THREADS])
+            .setup(|e, _| {
+                *e = Engine::new_untyped_for_test();
                 e.register_double(CALLEE, |_, _| Ret::default());
                 vec![]
             })
