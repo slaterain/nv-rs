@@ -15,7 +15,6 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
-use engine_fallout_pathfinding::units::fallout_shared_pathfinding::navmesh_util;
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
     builder_accessors, builder_arrays, builder_build, builder_detail, builder_nodes, builder_path,
@@ -1145,10 +1144,7 @@ const PLAIN: &[(u32, &[u32])] = &[
             0x0068_f2c0,
         ],
     ),
-    (
-        0x0068_f6d0,
-        &[0x0068_f200, 0x0068_f230, 0x0069_0800],
-    ),
+    (0x0068_f6d0, &[0x0068_f200, 0x0068_f230, 0x0069_0800]),
     (0x0069_10a0, &[0x0069_1140, 0x0069_1820]),
     (0x0069_1350, &[0x0068_f0a0]),
 ];
@@ -6921,7 +6917,9 @@ fn los_request(e: &mut Engine, data: u32, size: u32) -> u32 {
 }
 
 /// The LOS request's foreign callees, stubbed; `00979260` reads the search radius and
-/// `01013d84` holds the constructor's ignore radius (500.0).
+/// `01013d84` holds the constructor's ignore radius (500.0). The base request's members and the
+/// ignore array's reallocation (`006dc590`) are pathing members: these tests name only the leaf
+/// family, so the stand-ins run on both sides.
 fn los_request_stubs(e: &mut Engine) {
     for a in [
         0x006e_2420,
@@ -6930,12 +6928,15 @@ fn los_request_stubs(e: &mut Engine) {
         0x006e_2750,
         0x006e_3230,
         0x006e_34f0,
+        0x006d_c590,
     ] {
         e.register(a, |_, _| Ret::default());
     }
     los_request_external_stubs(e);
 }
 
+/// The LOS request's callees outside the pathing family, stubbed (the tests that name the pathing
+/// family run its members for real).
 fn los_request_external_stubs(e: &mut Engine) {
     for a in [
         0x0063_3c90,
@@ -6946,7 +6947,6 @@ fn los_request_external_stubs(e: &mut Engine) {
         0x0049_f1f0,
         0x0069_cfe0,
         0x0049_f8f0,
-        0x006d_c590,
         0x0072_ba80,
         0x0086_5e50,
         0x0086_5f60,
@@ -10178,13 +10178,7 @@ fn cover_array_stubs(e: &mut Engine) {
         log(e, 0x54f1, a[1]);
         ret(0)
     });
-    // 0069ba70: initialize the tri-fan array.
-    e.register(0x0069_ba70, |e, a| {
-        log(e, 0xba70, a[0]);
-        log(e, 0xba71, a[1]);
-        log(e, 0xba72, a[2]);
-        ret(0)
-    });
+    // 0069ba70 (the tri-fan array's set-up) is a pathing member: it runs for real.
 }
 
 #[test]
@@ -12125,9 +12119,8 @@ const MAP_HASH_OM: u32 = 0x7100_0004;
 const MAP_HASH_OP: u32 = 0x7200_0004;
 const MAP_EQUAL: u32 = 0x7300_0008;
 
-/// The key the obstacle code looks up, and one that hashes to its bucket.
+/// The key the obstacle code looks up.
 const MAP_KEY: u32 = 0x44;
-const MAP_COLLIDING_KEY: u32 = 0x48;
 
 /// The key compare (a hit answers AL 1, a miss AL 0 with the rest of EAX set, as a compare that
 /// writes only AL leaves it) and the `NiPointer` assignment of the maps `map_stand_in` makes.
@@ -12161,6 +12154,12 @@ fn map_hash(e: &mut Engine, this: u32, key: u32, prepared_cell: u32) -> Ret {
 /// A real `NiTMap` at `at` of four buckets: the bucket of [`MAP_KEY`] holds a colliding key first,
 /// then [`MAP_KEY`] itself when `hit`.
 fn map_stand_in(e: &mut Engine, at: u32, hash: u32, hit: bool) {
+    map_stand_in_keyed(e, at, hash, hit, MAP_KEY);
+}
+
+/// [`map_stand_in`] for another key: the bucket of `key` holds a colliding key (`key + 4`, the
+/// same bucket) first, then `key` itself when `hit`.
+fn map_stand_in_keyed(e: &mut Engine, at: u32, hash: u32, hit: bool, key: u32) {
     let vt = e.mem.alloc(0xc);
     e.mem.set_u32(vt + 4, hash);
     e.mem.set_u32(vt + 8, MAP_EQUAL);
@@ -12168,12 +12167,12 @@ fn map_stand_in(e: &mut Engine, at: u32, hash: u32, hit: bool) {
     let mut chain = 0;
     if hit {
         chain = e.mem.alloc(0xc);
-        e.mem.set_u32(chain + 4, MAP_KEY);
+        e.mem.set_u32(chain + 4, key);
     }
     let colliding = e.mem.alloc(0xc);
     e.mem.set_u32(colliding, chain);
-    e.mem.set_u32(colliding + 4, MAP_COLLIDING_KEY);
-    e.mem.set_u32(table + 4 * (MAP_KEY % 4), colliding);
+    e.mem.set_u32(colliding + 4, key.wrapping_add(4));
+    e.mem.set_u32(table + 4 * (key % 4), colliding);
     e.mem.set_u32(at, vt);
     e.mem.set_u32(at + 8, table);
 }
@@ -14432,12 +14431,15 @@ fn float_scrap_array_scalar_deleting_dtor() {
         pathfind_array_entries::float_scrap_array_scalar_deleting_dtor(Ptr, u32) -> Ptr
     ))
     .common()
+    // The destructor body `006db740` is a pathing member and runs for real: it ends with the
+    // float array's destructor body `006db720`, a scene member.
+    .family(&engine_typed::scene::SCENE)
     .plain(0x006d_bc30)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006d_b740, |e, a| {
-            log(e, 0x006d_b740, a[0]);
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x0084_54f0, a[0]);
             ret(0)
         });
         e.register(0x0040_1030, |e, a| {
@@ -14463,8 +14465,10 @@ fn crossed_triangle_array_scalar_deleting_dtor() {
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006d_b930, |e, a| {
-            log(e, 0x006d_b930, a[0]);
+        // The destructor body `006db930` is a pathing member: it runs for real over the logged
+        // array release.
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x0084_54f0, a[0]);
             ret(0)
         });
         e.register(0x0040_1030, |e, a| {
@@ -14490,12 +14494,9 @@ fn crossed_triangle_scrap_array_scalar_deleting_dtor() {
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
+        // The destructor body `006db930` is a pathing member: it runs for real.
         e.register(0x0084_54f0, |e, a| {
             log(e, 0x0084_54f0, a[0]);
-            ret(0)
-        });
-        e.register(0x006d_b930, |e, a| {
-            log(e, 0x006d_b930, a[0]);
             ret(0)
         });
         e.register(0x0040_1030, |e, a| {
@@ -15139,31 +15140,49 @@ fn any_element_contains() {
             e.mem.set_u32(this + 8, owner);
             e.mem.set_u32(owner + 0x28, case.word(0));
             e.mem.set_u32(this + 0x10, case.word(1));
-            e.register(0x006c_3570, |e, a| {
-                log(e, 0x3570, a[0]);
-                log(e, 0x3571, a[2]);
-                log(e, 0x3572, a[3]);
-                let n = e.mem.u32(a[1] + 8);
-                e.mem.set_u32(a[1] + 8, n + 1);
-                ret(u32::from(n == e.mem.u32(a[1] + 0xc)))
+            // The point test `006c3570` is a pathing member and runs for real, on an obstacle
+            // (`this + 4`) centred on the origin whose box holds x and y from -1 to 1 (its data
+            // keeps `this` at +0x7c for the stand-in). The point turned into the obstacle's frame
+            // (`004b3ae0`, a scene member, stands in) is the origin on the call the case's word 1
+            // counts to (`this + 0xc` counting the calls), else (5, 5, 0): the test passes on
+            // that call only.
+            let data = e.mem.alloc(0x80);
+            for (offset, word) in [
+                (0x40, MINUS_ONE),
+                (0x44, MINUS_ONE),
+                (0x4c, ONE),
+                (0x50, ONE),
+            ] {
+                e.mem.set_u32(data + offset, word);
+            }
+            e.mem.set_u32(data + 0x7c, this);
+            e.mem.set_u32(this + 4, data);
+            e.register(0x004b_3ae0, |e, a| {
+                let this = e.mem.u32(a[2] - 0x1c + 0x7c);
+                let n = e.mem.u32(this + 0xc);
+                e.mem.set_u32(this + 0xc, n + 1);
+                let at = if n == e.mem.u32(this + 0x10) {
+                    [0, 0, 0]
+                } else {
+                    [FIVE, FIVE, 0]
+                };
+                point_at(e, a[0], at);
+                log(e, 0x3ae0, n);
+                ret(a[0])
             });
-            vec![this, 0x7000]
+            vec![this, point(e, [ONE, TWO, HALF])]
         })
         .run()
         .assert_same();
 }
 
 /// The stand-ins of the scrap heap allocators: the block is the one the setup put at `heap + 8`
-/// and the placement step answers it.
+/// (placement `new`, `006e6da0`, is a pathing member and runs for real).
 fn scrap_record_stubs(e: &mut Engine) {
     e.register(0x00aa_54a0, |e, a| {
         log(e, 0x54a0, a[1]);
         log(e, 0x54a1, a[2]);
         ret(e.mem.u32(a[0] + 8))
-    });
-    e.register(0x006e_6da0, |e, a| {
-        log(e, 0x6da0, a[0]);
-        ret(a[1])
     });
     e.register(0x0063_3c90, |e, a| {
         log(e, 0x3c90, a[0]);
@@ -15310,22 +15329,26 @@ fn portal_edge_swap_append() {
     .inputs(&[Input::Of(&[0, 2, 0x4000_0001]), Input::Word])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006b_fd40, |e, a| {
-            log(e, 0xfd40, a[0]);
-            e.mem.set_u32(a[0] + 4, 0x8000);
-            ret(e.mem.u32(a[0] + 8))
+        // The next index `006bfd40`, the element construction `006bfdd0` and the pair copy
+        // `006bfc40` are pathing members and run for real: the array (no reserve, so the first
+        // index gets a buffer from the allocate slot, [`COPY_ALLOCATE`]) and a pair to copy from,
+        // its words from the case's word 1.
+        e.register(COPY_ALLOCATE, |e, a| {
+            log(e, COPY_ALLOCATE, a[1]);
+            ret(e.mem.alloc(a[1].max(1) * 0x28))
         });
-        e.register(0x006b_fdd0, |e, a| {
-            log(e, 0xfdd0, a[1]);
-            log(e, 0xfdd1, a[2]);
-            ret(0)
-        });
-        e.register(0x006b_fc40, |e, a| {
-            log(e, 0xfc40, a[0]);
-            log(e, 0xfc41, a[1]);
-            ret(a[0])
-        });
-        vec![array(e, 0x4000, case.word(0), 0), case.word(1)]
+        // The old buffer at 0x4000, written when the array (whose size passes its reserve of 0)
+        // is not full.
+        e.map(0x4000, 0x1000);
+        let a = array(e, 0x4000, case.word(0), 0);
+        let vt = e.mem.u32(a);
+        e.mem.set_u32(vt + 4, COPY_ALLOCATE);
+        let pair = e.mem.alloc(0x1c);
+        for i in 0..7 {
+            e.mem
+                .set_u32(pair + 4 * i, case.word(1).wrapping_mul(i + 1));
+        }
+        vec![a, pair]
     })
     .run()
     .assert_same();
@@ -15571,22 +15594,15 @@ fn object_with_word(e: &mut Engine, case: &Case) -> u32 {
     object
 }
 
-/// The copies' resize stand-in: logs its words and gives the destination header room for `count`
-/// elements, as the real resize does.
-fn resize_destination(e: &mut Engine, a: &[u32]) {
-    for (i, word) in a.iter().enumerate().take(3) {
-        log(e, 0x0600_0000 + i as u32, *word);
-    }
-    let data = e.mem.alloc(0x400);
-    e.mem.set_u32(a[0] + 4, data);
-    e.mem.set_u32(a[0] + 8, a[1]);
-    e.mem.set_u32(a[0] + 0xc, a[1]);
-}
+/// The allocate slot (`+4`) of the copies' destination (which the real resizes `006d01d0` and
+/// `006cff60` take for an empty destination) and of the portal pairs' append: logs the count and
+/// gives room for that many elements of up to 0x28 bytes.
+const COPY_ALLOCATE: u32 = VT_FN + 0x118;
 
 trait PathShapes {
     fn array_dtor(self, address: u32, stubs: fn(&mut Engine)) -> Diff;
     fn append(self, address: u32, words: u32) -> Diff;
-    fn copy(self, address: u32, resize: fn(&mut Engine), element_at: (u32, AbiFn)) -> Diff;
+    fn copy(self, address: u32) -> Diff;
     fn queue_dtor(self, address: u32) -> Diff;
     fn queue_delete(self, address: u32) -> Diff;
 }
@@ -15623,7 +15639,7 @@ impl PathShapes for Diff {
                 vec![array(e, data, case.word(0), 8), value]
             })
     }
-    fn copy(self, address: u32, resize: fn(&mut Engine), element_at: (u32, AbiFn)) -> Diff {
+    fn copy(self, address: u32) -> Diff {
         let function = self;
         function
             .common()
@@ -15631,9 +15647,13 @@ impl PathShapes for Diff {
             .inputs(&[Input::Of(&[0, 1, 3]), Input::Word])
             .setup(move |e, case| {
                 stand_ins(e);
-                resize(e);
+                e.register(COPY_ALLOCATE, |e, a| {
+                    log(e, COPY_ALLOCATE, a[1]);
+                    ret(e.mem.alloc(a[1].max(1) * 0x28))
+                });
                 let destination = array(e, 0, 0, 0);
-                e.register(element_at.0, element_at.1);
+                let vt = e.mem.u32(destination);
+                e.mem.set_u32(vt + 4, COPY_ALLOCATE);
                 let source = e.mem.alloc(0x100);
                 for i in 0..0x40 {
                     e.mem
@@ -15684,7 +15704,7 @@ fn scrap_bool_array_drop() {
         0x006c_f610,
         path_arrays::scrap_bool_array_drop(Ptr<_>)
     ))
-    .array_dtor(0x006c_f610, |e| logged_stubs!(e, [0x0069_b1d0]))
+    .array_dtor(0x006c_f610, |_| {})
     .run()
     .assert_same();
 }
@@ -15761,6 +15781,9 @@ fn scrap_float_array_new() {
     ))
     .common()
     .plain(0x006d_b680)
+    // The float array constructor `006dc2f0` (a pathing member, run for real) reaches the
+    // interface family's `00726bf0` by address.
+    .goes_by_address(&[0x0072_6bf0])
     .inputs(&[
         Input::Of(&[0, 2]),
         Input::Of(&[0, 1]),
@@ -15772,7 +15795,6 @@ fn scrap_float_array_new() {
         for slot in (0..0x20).step_by(4) {
             e.mem.set_u32(0x0106_cc50 + slot, VT_FN + slot);
         }
-        logged_stubs!(e, [0x006d_c2f0]);
         e.register(0x0040_1020, |e, _| {
             log(e, 0x0040_1020, 1);
             ret(0x0123_4560)
@@ -15808,7 +15830,6 @@ fn append_stubs(e: &mut Engine) {
         e.mem.set_u32(a[0] + 8, size + 1);
         ret(size)
     });
-    logged_stubs!(e, [0x006d_c3a0]);
 }
 
 #[test]
@@ -15922,8 +15943,9 @@ fn path_point_assign() {
         .assert_same();
 }
 
-/// A source array of `element`-byte elements with the case's count, and a destination whose
-/// element address stand-in `element_at` answers.
+/// A source array with the case's count and an empty destination: the resize and the element
+/// address (`006d01d0` and `006cee10`, `006cff60` and `00691750`) are pathing members and run for
+/// real, the resize allocating through [`COPY_ALLOCATE`].
 
 #[test]
 fn copy_path_points() {
@@ -15931,19 +15953,7 @@ fn copy_path_points() {
         0x006c_f8a0,
         path_arrays::copy_path_points(Ptr<_>, u32)
     ))
-    .copy(
-        0x006c_f8a0,
-        |e| {
-            e.register(0x006d_01d0, |e, a| {
-                resize_destination(e, a);
-                ret(0)
-            })
-        },
-        (0x006c_ee10, |e, a| {
-            log(e, 0x006c_ee10, a[1]);
-            ret(e.mem.u32(a[0] + 4) + a[1] * 0x18)
-        }),
-    )
+    .copy(0x006c_f8a0)
     .run()
     .assert_same();
 }
@@ -15954,19 +15964,7 @@ fn copy_locations() {
         0x006c_f940,
         path_arrays::copy_locations(Ptr<_>, u32)
     ))
-    .copy(
-        0x006c_f940,
-        |e| {
-            e.register(0x006c_ff60, |e, a| {
-                resize_destination(e, a);
-                ret(0)
-            })
-        },
-        (0x0069_1750, |e, a| {
-            log(e, 0x0069_1750, a[1]);
-            ret(e.mem.u32(a[0] + 4) + a[1] * 0x28)
-        }),
-    )
+    .copy(0x006c_f940)
     .run()
     .assert_same();
 }
@@ -16117,11 +16115,14 @@ fn av_object_queue_base_scalar_delete() {
 
 // ---- The navmesh's small arrays, NavMeshBounds and the obstacle cutter's geometry ----
 
-/// The flags the save stand-in and the point test answer.
+/// The flags the save stand-in answers.
 const SAVE_SWAPS: u32 = LOG + 0x2f00;
-const POINT_PASSES: u32 = LOG + 0x2f08;
 /// The bounds arrays' allocate slot: 16 bytes an element.
 const BOUNDS_ALLOCATE: u32 = VT_FN + 0x100;
+/// The bounds arrays' reallocate slot (`+0xc`, which the vertex array's reallocation `006dc590`
+/// takes when the count is the capacity): a new block of 16 bytes an element, the old capacity's
+/// elements copied.
+const BOUNDS_REALLOCATE: u32 = VT_FN + 0x108;
 
 const FIVE: u32 = 0x40a0_0000;
 
@@ -16142,15 +16143,18 @@ fn bounds_array(e: &mut Engine, at: u32, data: u32, size: u32, capacity: u32) {
     let vt = e.mem.alloc(0x10);
     e.mem.set_u32(vt + 4, BOUNDS_ALLOCATE);
     e.mem.set_u32(vt + 8, VT_FN + 8);
+    e.mem.set_u32(vt + 0xc, BOUNDS_REALLOCATE);
     for (offset, word) in [(0, vt), (4, data), (8, size), (0xc, capacity)] {
         e.mem.set_u32(at + offset, word);
     }
 }
 
 /// The callees outside the family: logged element and array helpers, a copying `memcpy` and
-/// `memcpy_s`, byte swaps in place, the swap flags, an edge point that is the edge's start, a
-/// placement `new` that answers null at every other slot, the point and crossing tests and the
-/// list's element.
+/// `memcpy_s`, byte swaps in place, the swap flags and the list's element. The edge point
+/// `006b9c20`, placement `new` (`006e6da0`), the obstacle point test `006c3570` (the cutter's
+/// [`cutter_point_passes`] box), the grid's range removal `006967f0`, the element array's set-up
+/// and construction (`0069d140`, `0069d0f0`), the bytes' construction `006e1280` and the vertex
+/// array's reallocation `006dc590` are pathing members: they run for real.
 fn bounds_stubs(e: &mut Engine) {
     stand_ins(e);
     e.map(0x0104_e000, 0x1000);
@@ -16174,23 +16178,25 @@ fn bounds_stubs(e: &mut Engine) {
         &[
             0x0049_f1c0,
             0x0049_f1f0,
-            0x0069_d140,
             0x005e_fc90,
-            0x0069_d0f0,
             0x0072_ba80,
-            0x006d_c590,
             0x0049_f8f0,
             0x0069_cfe0,
             0x0040_1030,
             0x0086_8790,
-            0x006e_1280,
             0x0062_40d0,
-            0x0069_67f0,
         ],
     );
     e.register(BOUNDS_ALLOCATE, |e, a| {
         log(e, BOUNDS_ALLOCATE, a[1]);
         ret(e.mem.alloc(a[1].max(1) * 16))
+    });
+    e.register(BOUNDS_REALLOCATE, |e, a| {
+        log(e, BOUNDS_REALLOCATE, a[2]);
+        let block = e.mem.alloc(a[2].max(1) * 16);
+        let old = e.mem.bytes(a[1], 16 * e.mem.u32(a[0] + 0xc));
+        e.mem.write(block, &old);
+        ret(block)
     });
     e.register(0x0040_1000, |e, a| {
         log(e, 0x0040_1000, a[0]);
@@ -16222,22 +16228,6 @@ fn bounds_stubs(e: &mut Engine) {
     });
     e.register(0x0040_1500, |e, _| ret(e.mem.u32(SAVE_SWAPS)));
     e.register(0x0040_1680, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x299))));
-    e.register(0x006b_9c20, |e, a| {
-        for i in 0..3 {
-            let w = e.mem.u32(a[2] + 4 * i);
-            e.mem.set_u32(a[0] + 4 * i, w);
-        }
-        log(e, 0x006b_9c20, a[1]);
-        ret(a[0])
-    });
-    e.register(0x006e_6da0, |e, a| {
-        log(e, 0x006e_6da0, a[1]);
-        ret(if (a[1] / 0xc) % 2 == 1 { 0 } else { a[1] })
-    });
-    e.register(0x006c_3570, |e, a| {
-        log(e, 0x006c_3570, a[0]);
-        ret(e.mem.u32(POINT_PASSES))
-    });
     e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
     interlocked_imports(e);
 }
@@ -16853,6 +16843,8 @@ fn bounds_vertex_array_set_size() {
     ))
     .common()
     .reached()
+    // The reallocation `006dc590` moves the old elements with the C runtime's `memmove`.
+    .goes_by_address(&[0x00ec_7230])
     .inputs(&SET_SIZE_INPUTS)
     .setup(set_size_args)
     .run()
@@ -16918,6 +16910,11 @@ fn obstacle_set_three() {
 fn obstacle_hand_range() {
     Diff::new(entry!(0x006b_ebd0, obstacle_geometry::hand_range(Ptr)))
         .common()
+        // The range goes to the grid's removal `006967f0` (a pathing member), which shifts words
+        // with `0042f5a0` (`min_word`), an extra-data member, and whose translation reaches the
+        // cell address `006967c0` as a plain Rust call.
+        .family(&EXTRA_DATA)
+        .translation_calls_plainly(&[0x0069_67c0])
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 0x0001_0005])])
         .setup(|e, case| {
             bounds_stubs(e);
@@ -16925,12 +16922,39 @@ fn obstacle_hand_range() {
             e.mem.set_u32(record + 0x18, case.word(1));
             e.mem.set_u32(record + 0x1c, case.word(0));
             let this = e.mem.alloc(0xc);
-            e.mem.set_u32(this, 0x0042_0000);
+            let mesh = hand_range_mesh(e);
+            e.mem.set_u32(this, mesh);
             e.mem.set_u32(this + 8, record);
             vec![this]
         })
         .run()
         .assert_same();
+}
+
+/// The mesh [`obstacle_hand_range`] hands its range to: [`VERTICES`] in eight triangles (the
+/// world's four twice), so every triangle the cases name (0 to 7) is there, and each grid cell
+/// lists all eight in its own buffer, so each removal finds its triangle.
+fn hand_range_mesh(e: &mut Engine) -> u32 {
+    let four = [
+        ([0, 1, 2], [0xffff; 3], 0),
+        ([1, 3, 2], [0xffff; 3], 0),
+        ([1, 4, 3], [0xffff; 3], 0),
+        ([4, 5, 3], [0xffff; 3], 0),
+    ];
+    let triangles: Vec<_> = four.iter().chain(four.iter()).copied().collect();
+    let info = e.mem.alloc(0x58);
+    let mesh = mesh(e, &VERTICES, &triangles, &[], info);
+    let cells = e.mem.u32(mesh + 0xa8 + 0x24);
+    for c in 0..4u32 {
+        let entries = e.mem.alloc(0x10);
+        for i in 0..8 {
+            e.mem.set_u16(entries + 2 * i, i as u16);
+        }
+        e.mem.set_u32(cells + 0x10 * c + 4, entries);
+        e.mem.set_u32(cells + 0x10 * c + 8, 8);
+        e.mem.set_u32(cells + 0x10 * c + 0xc, 8);
+    }
+    mesh
 }
 
 /// An obstacle cutter and its vertex records.
@@ -16942,8 +16966,7 @@ struct Cutter {
 /// A cutter on a mesh of five vertices: a right triangle of side 10 (0, 1, 2), vertex 3 (`fourth`)
 /// and (20, 20, 0), the mesh's triangles (0, 1, 2) and (1, 4, 2); a vertex record for each (`flags` at +2, +3, +4 and +6 of record `flagged`),
 /// the edges (0, 1), (2, 3) and (1, 4), and the triangle list `listed`. The triangle test `00697730`
-/// is its translation again over [`stand_ins`]' stand-in, and the crossing test `006ba010` the
-/// registered translation.
+/// (a pathing member) and the crossing test `006ba010` run as registered.
 fn cutter(
     e: &mut Engine,
     fourth: [u32; 3],
@@ -16952,11 +16975,6 @@ fn cutter(
     listed: &[u16],
 ) -> Cutter {
     bounds_stubs(e);
-    let (addr, triangle_test) = entry!(
-        0x0069_7730,
-        navmesh_util::fn_00697730(Ptr<_>, u16, Ptr, Ptr, f32, f32) -> bool
-    );
-    e.register(addr, triangle_test);
     let info = e.mem.alloc(0x58);
     let mesh = mesh(
         e,
@@ -17001,10 +17019,35 @@ fn cutter(
     bounds_array(e, holder + 0x20, list, n, n);
     let this = e.mem.alloc(0x40);
     e.mem.set_u32(this, mesh);
+    // The obstacle's data, which the point test `006c3570` reads through `this + 4`: centred on
+    // the origin, not turned (the identity at +0x1c), its box set by [`cutter_point_passes`].
+    let data = e.mem.alloc(0x80);
+    for (i, word) in [ONE, 0, 0, 0, ONE, 0, 0, 0, ONE].into_iter().enumerate() {
+        e.mem.set_u32(data + 0x1c + 4 * i as u32, word);
+    }
+    e.mem.set_u32(this + 4, data);
     e.mem.set_u32(this + 8, holder);
     bounds_array(e, this + 0x1c, record_words, 5, 5);
     bounds_array(e, this + 0x30, edges, 3, 3);
-    Cutter { this, records }
+    let c = Cutter { this, records };
+    cutter_point_passes(e, &c, 0);
+    c
+}
+
+/// The cutter obstacle's box (x and y, at +0x40 and +0x4c of its data): every point inside when
+/// `passes` is set, else none (a NaN coordinate passes either way, as the point test lets an
+/// unordered comparison through).
+fn cutter_point_passes(e: &mut Engine, c: &Cutter, passes: u32) {
+    let data = e.mem.u32(c.this + 4);
+    let (low, high) = if passes != 0 {
+        (0xff80_0000, 0x7f80_0000)
+    } else {
+        (0x7f80_0000, 0xff80_0000)
+    };
+    for i in 0..2 {
+        e.mem.set_u32(data + 0x40 + 4 * i, low);
+        e.mem.set_u32(data + 0x4c + 4 * i, high);
+    }
 }
 
 /// The triangle lists the cutter cases try: none, the second triangle, then the second and the
@@ -17027,7 +17070,7 @@ const CUTTER_SWEEP: [Input; 8] = [
 fn swept_cutter(e: &mut Engine, case: &Case) -> Cutter {
     let fourth = [bits(case, 0), bits(case, 1), bits(case, 2)];
     let c = cutter(e, fourth, 0, [0; 4], LISTS[case.word(4) as usize]);
-    e.mem.set_u32(POINT_PASSES, case.word(3));
+    cutter_point_passes(e, &c, case.word(3));
     let vertices = e.mem.u32(e.mem.u32(c.this) + 0x2c);
     point_at(e, vertices, [bits(case, 5), bits(case, 6), 0]);
     e.mem.set_u32(vertices + 0x14, bits(case, 7));
@@ -17083,7 +17126,7 @@ fn obstacle_triangle_is_clear_fixed() {
         .setup(|e, case| {
             let fourth = CUTTER_FOURTHS[case.word(0) as usize];
             let c = cutter(e, fourth, 0, [0; 4], &[]);
-            e.mem.set_u32(POINT_PASSES, case.word(1));
+            cutter_point_passes(e, &c, case.word(1));
             let r = c.records;
             vec![c.this, r[0], r[1], r[2]]
         })
@@ -17307,7 +17350,7 @@ fn bounds_and_cutter_branches_are_reached() {
     let clear = |fourth: [u32; 3], passes: u32| {
         run(0x006b_ec40, |e| {
             let c = cutter(e, fourth, 0, [0; 4], &[]);
-            e.mem.set_u32(POINT_PASSES, passes);
+            cutter_point_passes(e, &c, passes);
             vec![c.this, c.records[0], c.records[1], c.records[2]]
         })
     };
@@ -17339,7 +17382,8 @@ fn bounds_triangle_array_delete() {
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x0069_cd40, |_, _| Ret::default());
+        // The destructor body `0069cd40` is a pathing member: it runs for real (the array has no
+        // buffer, so its release returns at once).
         e.register(0x0040_1030, |_, _| Ret::default());
         vec![e.mem.alloc(0x10), case.word(1)]
     })
@@ -17994,8 +18038,9 @@ fn array_b_new() {
         .plain(0x006d_0420)
         .inputs(&[Input::Word])
         .setup(|e, _| {
+            // The set-up `0069b940` is a pathing member: it runs for real (no reserve, no
+            // elements).
             stand_ins(e);
-            e.register(0x0069_b940, |_, _| Ret::default());
             vec![e.mem.alloc(0x10)]
         })
         .run()
@@ -20142,17 +20187,16 @@ fn cm_load() {
         e.register(VT_FN, |_, _| ret(0)); // the buffer's version
         e.register(VT_FN + 4, |_, _| Ret::default()); // the locations' load vcall
         e.register(0x006f_2290, |_, _| Ret::default());
-        e.register(0x0069_cea0, |_, _| Ret::default());
         e.map(0x2000, 0x1000);
         e.map(0x3000, 0x1000);
         let this = e.mem.alloc(0x10c);
         let vt = vtable(e);
         e.mem.set_u32(this + 0xc, vt);
         e.mem.set_u32(this + 0x34, vt);
-        let unreachable = array(e, 0x2000, 0, 8);
-        e.mem.set_u32(this + 0xe4, unreachable);
-        let targets = array(e, 0x3000, 0, 4);
-        e.mem.set_u32(this + 0xf4, targets);
+        // The two arrays are embedded at +0xe4 and +0xf4 (the exe adds the offsets to `this`):
+        // the points' set-size `0069cea0`, a pathing member, runs for real within the reserve.
+        embed_array(e, this + 0xe4, 0x2000, 0, 8);
+        embed_array(e, this + 0xf4, 0x3000, 0, 4);
         let buffer = e.mem.alloc(0x40);
         let buffer_vt = vtable(e);
         e.mem.set_u32(buffer, buffer_vt);
@@ -20362,7 +20406,10 @@ fn sm_bool_new_2ca0() {
         stand_ins(e);
         e.register(0x0040_1020, |_, _| ret(0x4000));
         e.register(0x00aa_42e0, |_, _| ret(0x5000));
-        e.register(0x0069_b940, |_, _| Ret::default());
+        // The set-up `0069b940` is a pathing member and runs for real: it allocates through the
+        // vtable's slot 1, [`stand_ins`]' logged allocation.
+        e.map(0x0106_c000, 0x1000);
+        e.mem.set_u32(0x0106_c990 + 4, VT_FN + 4);
         vec![e.mem.alloc(0x14), case.word(1)]
     })
     .run()
@@ -23204,21 +23251,14 @@ fn ea_setup() {
 
 /// The doubles the load/save helpers of run_006b4850 call: a real `00401460` copy, the file's
 /// byte `00401680` and the save flag `00401500`, the word fix-up `00401080` (byte-swapping when
-/// `fix_swaps`), the allocation `00401000` (failing when `alloc_fails`), the extra object's
-/// constructor `0069bcf0`, load `0069c8f0`, size `0069c460` and save `0069c4c0`, the element's
-/// fill `00690860`, the local's constructor `0042fb00` and destructor `0042fa40`, and the compile
-/// index `00485d50`.
-/// The doubles the load/save helpers of run_006b4850 call: a real `00401460` copy, the file's
-/// byte `00401680` and the save flag `00401500`, the word fix-up `00401080` (byte-swapping when
-/// `fix_swaps`), the allocation `00401000` (failing when `alloc_fails`), the extra object's
-/// constructor `0069bcf0`, load `0069c8f0`, size `0069c460` and save `0069c4c0`, the element's
-/// fill `00690860`, the local's constructor `0042fb00` and destructor `0042fa40`, and the compile
-/// index `00485d50`.
+/// `fix_swaps`), the allocation `00401000` (failing when `alloc_fails`), the local's constructor
+/// `0042fb00` and destructor `0042fa40`, and the compile index `00485d50`. The extra object's
+/// constructor `0069bcf0`, load `0069c8f0`, size `0069c460` and save `0069c4c0` (the navmesh
+/// bounds) and the element's fill `00690860` are pathing members: they run for real.
 fn ls_doubles(
     e: &mut Engine,
     file_flag: bool,
     save_flag: bool,
-    extra_size: u32,
     alloc_fails: bool,
     fix_swaps: bool,
 ) {
@@ -23255,10 +23295,6 @@ fn ls_doubles(
             e.mem.alloc(a[0]).into_ret()
         }
     });
-    e.register(0x0069_bcf0, |_, a| a[0].into_ret());
-    e.register(0x0069_c8f0, |_, _| Ret::default());
-    e.register_double(0x0069_c460, move |_, _| extra_size.into_ret());
-    e.register(0x0069_c4c0, |_, _| Ret::default());
     // `00690860` (`info_get_mesh`) is a pathing member now: it runs for real, reading the info's
     // mesh word at +0x54 and holding it into the out word (the holder chain's callees are the
     // extra-data stand-ins below). The infos it is called on carry their mesh word there.
@@ -23270,8 +23306,19 @@ fn ls_doubles(
     e.register(0x0048_5d50, |_, _| Ret::default());
 }
 
-/// The scalar deleting destructor: the body `0069bda0` runs on `this`, `this` is freed with
-/// `00401030` when bit 0 of `flags` is set, and `this` comes back.
+/// The navmesh bounds the extra-object cases give (0x38 bytes): an empty box at the origin, no
+/// triangles and `vertices` vertices counted (no buffer: only the saved size reads the count).
+fn ls_bounds(e: &mut Engine, vertices: u32) -> u32 {
+    let bounds = e.mem.alloc(0x38);
+    let vt = vtable(e);
+    e.mem.set_u32(bounds + 0x18, vt);
+    e.mem.set_u32(bounds + 0x28, vt);
+    e.mem.set_u32(bounds + 0x28 + 8, vertices);
+    bounds
+}
+
+/// The scalar deleting destructor: the body `0069bda0` (a pathing member) runs on `this` for
+/// real, `this` is freed with `00401030` when bit 0 of `flags` is set, and `this` comes back.
 #[test]
 fn ls_delete() {
     Diff::new(entry!(0x006b_4850, loadsave::scalar_delete(Ptr, u32) -> Ptr))
@@ -23280,7 +23327,6 @@ fn ls_delete() {
         .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_ffff])])
         .setup(|e, case| {
             stand_ins(e);
-            e.register(0x0069_bda0, |_, _| Ret::default());
             e.register(0x0040_1030, |_, _| Ret::default());
             let this = e.mem.alloc(0x60);
             vec![this, case.word(0)]
@@ -23300,9 +23346,13 @@ fn ls_load() {
         loadsave::load_fixed_part(Ptr, u32, Ptr, i32)
     ))
     .common()
-    // The compile index `00485d50` (forms family) and the CRT copy go by address.
-    .goes_by_address(&[0x0048_5d50, 0x0040_1460])
+    // The compile index `00485d50` (forms family), the CRT copy and the bounds' emptiness test
+    // `0076b610` (the scene family's, which the bounds tests run) go by address.
+    .goes_by_address(&[0x0048_5d50, 0x0040_1460, 0x0076_b610])
     .plain(0x006b_4b50)
+    // With bit 0x20 and the allocation failing, the exe loads the bounds through the null it
+    // stored (006b4d7a..006b4d8f has no check): the real load `0069c8f0` faults on both sides.
+    .expect_stops(|case| case.word(1) & 0x20 != 0 && case.word(2) != 0)
     .inputs(&[
         Input::Of(&[0, 1]),                 // the file's byte
         Input::Of(&[0x1, 0x20, 0x21, 0x0]), // the flags word read to +8
@@ -23311,13 +23361,16 @@ fn ls_load() {
     ])
     .setup(|e, case| {
         stand_ins(e);
-        ls_doubles(e, case.word(0) != 0, false, 0x10, case.word(2) != 0, false);
+        ls_doubles(e, case.word(0) != 0, false, case.word(2) != 0, false);
         let this = e.mem.alloc(0x60);
         let data = e.mem.alloc(0x40);
         e.mem.set_u32(data, case.word(1));
         for i in 1..16u32 {
             e.mem.set_u32(data + 4 * i, 0x100 + i);
         }
+        // The saved bounds after the fixed fields (+0x1c): the box, then no vertices and no
+        // triangles (+0x34), so the real load reads 0x1c bytes.
+        e.mem.set_u32(data + 0x34, 0);
         let file = e.mem.alloc(0x300);
         vec![this, data, file, case.word(3)]
     })
@@ -23325,7 +23378,8 @@ fn ls_load() {
     .assert_same();
 }
 
-/// The fixed part's byte count: 0x1c plus 4, plus the extra object's size when there is one.
+/// The fixed part's byte count: 0x1c plus 4, plus the extra object's size when there is one (the
+/// bounds' real saved size `0069c460`: 0x1c and 12 bytes a vertex, wrapping for the last count).
 #[test]
 fn ls_fixed_size() {
     Diff::new(entry!(0x006b_4880, loadsave::fixed_part_size(Ptr) -> u32))
@@ -23333,15 +23387,14 @@ fn ls_fixed_size() {
         .plain(0x006b_4880)
         .inputs(&[
             Input::Of(&[0, 1]),                 // an object at +0x58
-            Input::Of(&[0, 0x10, 0xffff_ffff]), // its size
+            Input::Of(&[0, 0x10, 0xffff_ffff]), // its vertex count
         ])
         .setup(|e, case| {
             stand_ins(e);
-            let extra_size = case.word(1);
-            e.register_double(0x0069_c460, move |_, _| extra_size.into_ret());
             let this = e.mem.alloc(0x60);
             if case.word(0) != 0 {
-                e.mem.set_u32(this + 0x58, 0x5000);
+                let bounds = ls_bounds(e, case.word(1));
+                e.mem.set_u32(this + 0x58, bounds);
             }
             vec![this]
         })
@@ -23363,7 +23416,9 @@ fn ls_fixed_size() {
 fn ls_save() {
     Diff::new(entry!(0x006b_48f0, loadsave::save_fixed_part(Ptr, u32)))
         .common()
-        .goes_by_address(&[0x0040_1460])
+        // The CRT copy, and the bounds' emptiness test `0076b610` (the scene family's, which the
+        // bounds tests run), go by address.
+        .goes_by_address(&[0x0040_1460, 0x0076_b610])
         .plain(0x006b_48f0)
         .inputs(&[
             Input::Of(&[0, 1]), // the save flag
@@ -23374,7 +23429,7 @@ fn ls_save() {
         ])
         .setup(|e, case| {
             stand_ins(e);
-            ls_doubles(e, false, case.word(0) != 0, 0x10, false, true);
+            ls_doubles(e, false, case.word(0) != 0, false, true);
             let this = e.mem.alloc(0x60);
             for i in 0..8u32 {
                 e.mem.set_u32(this + 4 * i, 0x100 + i);
@@ -23390,7 +23445,8 @@ fn ls_save() {
             e.mem.set_u32(object + 0xc, 0x777);
             e.mem.set_u32(this + 0x1c, object);
             if case.word(3) != 0 {
-                e.mem.set_u32(this + 0x58, 0x6000);
+                let bounds = ls_bounds(e, 0);
+                e.mem.set_u32(this + 0x58, bounds);
             }
             let data = e.mem.alloc(0x40);
             vec![this, data]
@@ -23451,7 +23507,7 @@ fn ls_save_connections() {
         ])
         .setup(|e, case| {
             stand_ins(e);
-            ls_doubles(e, false, case.word(0) != 0, 0x10, false, true);
+            ls_doubles(e, false, case.word(0) != 0, false, true);
             let this = e.mem.alloc(0x50);
             // The elements: objects with an id at +0xc and their mesh word at +0x54 (the real
             // `00690860` reads it and holds it; when the fill is to answer false it stays 0).
@@ -23542,7 +23598,6 @@ fn slp_request_case(e: &mut Engine, case: &Case) -> (u32, u32) {
     e.register(0x00aa_42e0, |_, _| ret(0x4401));
     // The link scrap constructor's set-up allocates through its vtable's slot 1.
     e.mem.set_u32(0x0106_b8b4 + 4, VT_FN + 4);
-    e.register(0x006a_bde0, |_, _| Ret::default());
     let _outer = f64::from(f32::from_bits(case.word(5)));
     let _inner = f64::from(f32::from_bits(case.word(6)));
     let run = case.word(7);
@@ -29875,8 +29930,11 @@ fn mc_simple_link_array_scalar_dtor() {
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006a_bdc0, |e, a| {
-            log(e, 0xbdc0, a[0]);
+        // The destructor body `006abdc0` is a pathing member: it runs for real, and the array
+        // release it calls logs.
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x54f0, a[0]);
+            log(e, 0x54f1, a[1]);
             ret(0)
         });
         e.register(0x0040_1030, |e, a| {
@@ -29930,8 +29988,11 @@ fn mc_scrap_link_array_scalar_dtor() {
     .inputs(&[Input::Word, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006a_bde0, |e, a| {
-            log(e, 0xbde0, a[0]);
+        // The destructor body `006abde0` is a pathing member: it runs for real, and the array
+        // release it calls logs.
+        e.register(0x0084_54f0, |e, a| {
+            log(e, 0x54f0, a[0]);
+            log(e, 0x54f1, a[1]);
             ret(0)
         });
         e.register(0x0040_1030, |e, a| {
@@ -30041,7 +30102,6 @@ fn mc_search_point_case(e: &mut Engine, case: &Case) -> (u32, u32, u32, u32, u32
         log(e, 0x7d60, a[0]);
         ret(u32::from(e.mem.u32(LOG + 0x500) != 0))
     });
-    e.register(0x006a_bde0, |_, _| ret(0));
     e.register(0x009a_3d00, |_, _| ret(0));
     let this = mc_search(e);
     let out = e.mem.alloc(0xc);
@@ -30828,7 +30888,8 @@ fn fn_006d0b80() {
 /// The translated callees every solver reaches that stand in: the location destructor
 /// (`004ff7e0`), the allocator (`00401000`), the request copy constructor/destructor
 /// (`006e26a0`/`006e2620`, the copy keeps the source's vtable), the second/third scrap node
-/// arrays' construct/destruct (`006abde0`, `006db290`, `006db350`), the path builder's build and
+/// arrays' construct/destruct (`006db290`, `006db350`; the destructor `006abde0` is a pathing
+/// member and runs for real), the path builder's build and
 /// destructor (`006ad770`, `006ad690`), the smoother's construct and smooth (`006ed100`,
 /// `006ed530`), the location constructor from a point and a location (`006dd0d0`), the mesh-point
 /// constructor (`006dd010`), the LOS map's find (`006e1770`), the virtual node's set-location
@@ -30848,10 +30909,6 @@ fn solver_stubs(e: &mut Engine) {
         ret(0)
     });
     e.register_double(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
-    e.register_double(0x006a_bde0, |e, x| {
-        log(e, 0x6abde0, x[0]);
-        ret(0)
-    });
     e.register_double(0x006e_d100, |e, x| {
         log(e, 0x6ed100, x[0]);
         ret(0)
@@ -31503,7 +31560,6 @@ fn cover_stand_ins(e: &mut Engine, angle: f64, radius: f64) {
     e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
     e.register_double(0x006a_8a80, |_, _| ret(0));
     e.register_double(0x006a_8b40, |_, _| ret(0));
-    e.register_double(0x006a_bde0, |_, _| ret(0));
     e.register_double(0x0046_4ff0, |e, a| {
         e.map(0, 0x1000); // a null pointer's read at +4 lands here and both sides continue
         e.mem.set_u32(a[0], a[1]);
@@ -32144,11 +32200,10 @@ fn find_point_for_location() {
             e.mem.set_u32(location + 0x10, info);
             e.mem.set_u16(location + 0x24, 1);
         }
-        // Translated callees, stood in (see fn_006d4120's test): resolve, the path point
-        // array's construct/element/assign/destruct, the empty test, the triangle record and
-        // triangle array constructors, and the navmesh holder get.
+        // Translated callees, stood in (see fn_006d4120's test): resolve, the empty test, the
+        // triangle record constructor and the navmesh holder get (the path point assignment
+        // `006cf900` is a pathing member and runs for real).
         e.register_double(0x006d_d6f0, |_, _| ret(0));
-        e.register_double(0x006c_f900, |_, _| ret(0));
         e.register_double(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
         e.register_double(0x0062_40d0, |_, a| ret(a[0]));
         e.register_double(0x0045_8b50, |e, a| ret(e.mem.u32(a[0])));
@@ -32371,6 +32426,10 @@ fn paths_stand_ins(e: &mut Engine) {
         0x0106_cc3c,    // tri fan array
         0x0106_cc78,    // crossed triangle scrap array
         0x0106_cca0,    // tri handle array
+        0x0106_cc50,    // scrap float array
+        0x0106_cc64,    // float array
+        0x0106_b88c,    // search node scrap array
+        0x0106_b8b4,    // search link scrap array
     ] {
         e.mem.set_u32(vt + 4, VT_FN + 4);
         e.mem.set_u32(vt + 8, VT_FN + 8);
@@ -32400,7 +32459,9 @@ fn paths_stand_ins(e: &mut Engine) {
     // 0x006d91d0, 0x006abbb0, 0x006ad250, 0x006db0d0, 0x006db140, 0x006dadb0, 0x006daeb0,
     // 0x006daf20, 0x006db540, 0x006db7a0, 0x006c6ce0, 0x006d8a20, 0x00691040), the line test
     // (0x00696540), the request's construct/destruct (0x006e2420, 0x006e2620) and the cover
-    // location's setter (0x006e4500). 0x006b77b0 is registered by `stand_ins`.
+    // location's setter (0x006e4500), the path step append (0x006cf4c0), the node scrap array's
+    // destructor (0x006abde0) and the key scrap array's constructor and destructor (0x006db680,
+    // 0x006db740). 0x006b77b0 is registered by `stand_ins`.
     for a in [
         0x0040_4eb0, // TIMER_SCOPE_CONSTRUCT
         0x0040_4ee0, // TIMER_SCOPE_DESTROY
@@ -32409,12 +32470,10 @@ fn paths_stand_ins(e: &mut Engine) {
         0x005e_04f0, // REFERENCE_ARRAY_DESTRUCT
         0x0056_8e50, // REFERENCE_GET_POSITION_OWNER
         0x0071_7e50, // NODE_LOCATION
-        0x006c_f4c0, // PATH_STEP_ADD
         0x006d_dc00, // LOCATION_RESOLVE_CLOSEST
         0x0045_8b50, // NAV_HOLDER_GET
         0x006a_6b70, // NAVMESH_SEARCH_RUN
         0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
-        0x006a_bde0, // NODE_ARRAY_B_DESTRUCT
         0x0049_f3c0, // NODE_ARRAY_REMOVE
         0x0048_d150, // REQUEST_ORIGIN
         0x005c_3420, // LOCATION_COPY_POSITION
@@ -32423,8 +32482,6 @@ fn paths_stand_ins(e: &mut Engine) {
         0x004b_3800, // POINT3_CROSS
         0x004a_0c10, // POINT3_NORMALIZE
         0x009a_cce0, // COVER_MAX_RESULTS
-        0x006d_b680, // KEY_ARRAY_CONSTRUCT
-        0x006d_b740, // KEY_ARRAY_DESTRUCT
         0x009a_7c40, // COVER_ACTOR_HEIGHT
         0x0099_e040, // COVER_MAX_DISTANCE
         0x0064_4a50, // COVER_MAX_HEIGHT_CHANGE
@@ -32487,13 +32544,6 @@ fn paths_stand_ins(e: &mut Engine) {
             e.mem.set_u32(p + 4 * i, e.mem.u32(ARGS + 0x28 + 4 * i));
         }
         ret(p)
-    });
-    e.register_double(0x006c_f4c0, |e, a| {
-        log(e, 0xf4c0, a[0]);
-        for i in 0..3 {
-            log(e, 0xf4c0, e.mem.u32(a[1] + 4 * i));
-        }
-        ret(0)
     });
 }
 
@@ -32679,7 +32729,13 @@ fn pathfind_paths_build_low_path() {
         e.mem.set_u32(ARGS + 0x28, ONE);
         e.mem.set_u32(ARGS + 0x2c, TWO);
         e.mem.set_u32(ARGS + 0x30, TEN);
-        vec![from, to, e.mem.alloc(0x38), case.word(3), case.word(4)]
+        // The path as its constructor (`006f48b0`) leaves it: its step and door arrays empty, each
+        // with a vtable whose allocate slot the step append (`006cf4c0`, a pathing member run for
+        // real) reaches when the array grows.
+        let path = e.mem.alloc(0x38);
+        embed_array(e, path, 0, 0, 0);
+        embed_array(e, path + 0x10, 0, 0, 0);
+        vec![from, to, path, case.word(3), case.word(4)]
     })
     .run()
     .assert_same();
@@ -33015,6 +33071,9 @@ fn pathfind_paths_cover_search_62e0() {
     // inside it, while the typed version does that work in its own body.
     .ignore_calls(&[0x0042_fd70])
     .plain(0x006d_62e0)
+    // The scrap float array's destructor (`006db740`, run for real) reaches the scene family's
+    // `006db720` by address.
+    .goes_by_address(&[0x006d_b720])
     .inputs(&[
         Input::Word, // request flag byte bundle
         Input::Word, // iMaxResults / distances seed
@@ -33836,6 +33895,17 @@ fn callback_setup(e: &mut Engine, case: &Case, lost3d: bool) -> Vec<u32> {
         e.mem.set_u32(data + 8, parent);
         e.mem.set_u32(OM_CELL_PREPARED, data);
         e.mem.set_u32(OM_CONTAINS2, case.word(4));
+        // The instance's maps the lookups read: an initialized instance (guard bit set) has the
+        // form id map and `RigidBodyToObstacleMap`, which holds the entity's user data when the
+        // map cell is set; one the accessor constructs gets the reference and rigid body maps'
+        // exe vtables (`0106c5e0`, `0106c600`), whose hash and compare slots are the stand-ins.
+        let hit = case.word(2) != 0;
+        map_stand_in(e, 0x011d_71e0 + 0x1c, MAP_HASH_OM, hit);
+        map_stand_in_keyed(e, 0x011d_71e0 + 0xe0, MAP_HASH_OM, hit, user_data);
+        for vtable in [0x0106_c5e0u32, 0x0106_c600] {
+            e.mem.set_u32(vtable + 4, MAP_HASH_OM);
+            e.mem.set_u32(vtable + 8, MAP_EQUAL);
+        }
     }
     let listener = e.mem.alloc(4);
     let entity = e.mem.alloc(4);
@@ -33998,7 +34068,9 @@ fn on_door_close() {
         .inputs(&[
             Input::Of(&[0, 0x1c]),
             Input::Of(&[0, 1]),
-            Input::Of(&[0, 1]),
+            // The map cell: the form id map holds the door when it is set, `OpenDoorMap` with
+            // bit 1 and `ClosedDoorMap` with bit 0.
+            Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[0, 1]),
         ])
@@ -34010,7 +34082,10 @@ fn on_door_close() {
             e.mem.set_u32(OM_CELL_MAP, case.word(2));
             e.mem.set_u32(OM_CONTAINS2, case.word(3));
             reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(4)), (0, 1)]);
-            vec![obstacle_manager(e, 0), ops_reference(e)]
+            let manager = obstacle_manager(e, 0);
+            map_stand_in(e, manager + 0x100, MAP_HASH_OM, case.word(2) & 2 != 0);
+            map_stand_in(e, manager + 0x110, MAP_HASH_OM, case.word(2) & 1 != 0);
+            vec![manager, ops_reference(e)]
         })
         .run()
         .assert_same();
@@ -34045,7 +34120,10 @@ fn on_obstacle_lost3d() {
         e.mem.set_u32(OM_CELL_PREPARED, data);
         e.mem.set_u32(OM_CONTAINS2, case.word(2));
         reference_obstacle_array(e, OP_PREPARED, [(1, 0), (0, 1)]);
-        vec![obstacle_manager(e, 0), 0x5000]
+        let manager = obstacle_manager(e, 0);
+        // `RigidBodyToObstacleMap`, which holds the rigid body when the map cell is set.
+        map_stand_in_keyed(e, manager + 0xe0, MAP_HASH_OM, case.word(0) != 0, 0x5000);
+        vec![manager, 0x5000]
     })
     .run()
     .assert_same();
@@ -34452,6 +34530,9 @@ fn drain_add_queue() {
             e.mem.set_u32(slot, obstacle);
             e.mem.set_u32(OM_CELL_PREPARED, slot);
             let manager = obstacle_manager(e, 0);
+            // `RigidBodyToObstacleMap`, which holds the popped rigid body when the map cell is
+            // set.
+            map_stand_in_keyed(e, manager + 0xe0, MAP_HASH_OM, case.word(1) != 0, 0x5000);
             queue_values_at(e, manager + 0x60, case.word(0), e.mem.u32(OM_POP));
             vec![manager]
         })
@@ -34506,8 +34587,10 @@ fn drain_remove_queue() {
         e.mem.set_u32(OM_QUEUE_COUNT, case.word(0));
         e.mem.set_u32(OM_CELL_MAP, case.word(1));
         e.mem.set_u32(OM_CELL_OVERLAP, 1);
-        let (_rigid, _slot) = moved_setup(e, case.word(2));
+        let (rigid, _slot) = moved_setup(e, case.word(2));
         let manager = obstacle_manager(e, 0);
+        // `RigidBodyToObstacleMap`, which holds the popped rigid body when the map cell is set.
+        map_stand_in_keyed(e, manager + 0xe0, MAP_HASH_OM, case.word(1) != 0, rigid);
         queue_values_at(e, manager + 0xa0, case.word(0), e.mem.u32(OM_POP));
         vec![manager]
     })
@@ -35576,14 +35659,11 @@ fn task_map_base_new() {
     .assert_same();
 }
 
-/// A map block with a bucket table (for the destructors), and the `006c63b0` stand-in the
-/// reference map's destructor and deleting destructor call.
+/// A map block with a bucket table (for the destructors). The map destructor `006c63b0` the
+/// reference map's destructor and deleting destructor call is a pathing member: it runs for real
+/// over [`map_stubs`]' emptying and freeing.
 fn dtor_map(e: &mut Engine) -> u32 {
     map_stubs(e);
-    e.register(0x006c_63b0, |e, a| {
-        log(e, 0x63b0, a[0]);
-        ret(0)
-    });
     let this = e.mem.alloc(0x10);
     e.mem.set_u32(this, 0xdead_beef);
     e.mem.set_u32(this + 4, 0x25);
@@ -36540,12 +36620,8 @@ fn pb26_search(e: &mut Engine, found: u32) {
     e.mem.set_u32(0x0106_c234, VT_FN + 0x210c);
     e.register(VT_FN + 0x2108, |_, _| Ret::default());
     e.register_double(VT_FN + 0x210c, move |_, _| ret(found));
-    for addr in [
-        0x006c_f340, // INFO_SCRAP_ARRAY_DESTRUCT
-        0x006a_6b00, // NAVMESH_SEARCH_DESTRUCT
-    ] {
-        e.register(addr, |_, _| Ret::default());
-    }
+    // The info scrap array's destructor `006cf340` is a pathing member: it runs for real.
+    e.register(0x006a_6b00, |_, _| Ret::default()); // NAVMESH_SEARCH_DESTRUCT
     e.register(0x006e_d100, |_, _| Ret::default()); // PATH_SMOOTHER_CONSTRUCT
     e.register_double(0x006e_d530, |_, _| ret(1)); // PATH_SMOOTHER_RUN
                                                    // POV_SMOOTHER_RUN
@@ -36592,7 +36668,7 @@ fn pb26_search(e: &mut Engine, found: u32) {
     e.register(0x006d_d460, |_, _| Ret::default()); // set position
     e.register(0x004f_f7e0, |_, _| Ret::default()); // location destruct
     e.register(0x0071_9b20, |_, _| ret(u32::MAX)); // array find: none
-    e.register(0x006c_f700, |_, _| ret(u32::MAX)); // bool array find: none
+                                                   // The bool array find `006cf700` is a pathing member: it runs for real.
     e.register(0x0084_54f0, |_, _| Ret::default()); // array clear
     e.register(0x007c_b2e0, |e, a| {
         // Push the word at a[1], growing the buffer like the array's `Add` would (the stack
@@ -36617,15 +36693,15 @@ fn pb26_search(e: &mut Engine, found: u32) {
     }); // push word
         // edge array construct
         // edge array destruct
-    e.register(0x006c_f8a0, |_, _| Ret::default()); // edge array copy to
-                                                    // `006cf180` (the location array constructor) runs for real, listed in `PLAIN`.
-    e.register(0x006c_f940, |_, _| Ret::default()); // location array copy to
-                                                    // triangle array A construct
-    e.register(0x006a_bdc0, |_, _| Ret::default());
-    // triangle array C construct
-    // portal array construct
-    // info handle array construct
-    e.register(0x006d_ba30, |_, _| Ret::default());
+        // The edge and location arrays' copies (`006cf8a0`, `006cf940`) are pathing members: they
+        // run for real.
+        // `006cf180` (the location array constructor) runs for real, listed in `PLAIN`.
+        // triangle array A construct
+        // The link array's destructor `006abdc0` is a pathing member: it runs for real.
+        // triangle array C construct
+        // portal array construct
+        // info handle array construct
+        // The triangle handle append `006dba30` is a pathing member: it runs for real.
     e.register(0x005e_0510, |e, a| {
         let vt = vtable(e);
         e.mem.set_u32(a[0], vt);
@@ -36685,31 +36761,9 @@ fn pb26_search(e: &mut Engine, found: u32) {
                                                                         // pathing node range move
     e.register(0x0072_ba80, |_, _| Ret::default()); // space range destruct
     e.register(0x009f_6540, |_, _| Ret::default()); // link array reallocate
-    e.register(0x006c_f4c0, |e, a| {
-        // Append the 9-byte segment at a[1], growing the buffer like the array's `Add` would
-        // (the stack arrays start empty).
-        let size = e.mem.u32(a[0] + 8);
-        let capacity = e.mem.u32(a[0] + 0xc);
-        let mut buffer = e.mem.u32(a[0] + 4);
-        if buffer == 0 || size >= capacity {
-            let grown = (capacity * 2 + 4).max(size + 1);
-            let new_buffer = e.mem.alloc(9 * grown);
-            if buffer != 0 {
-                let bytes = e.mem.bytes(buffer, 9 * size);
-                e.mem.write(new_buffer, &bytes);
-            }
-            buffer = new_buffer;
-            e.mem.set_u32(a[0] + 4, buffer);
-            e.mem.set_u32(a[0] + 0xc, grown);
-        }
-        e.mem.set_i32(buffer + 9 * size, e.mem.i32(a[1]));
-        e.mem.set_i32(buffer + 9 * size + 4, e.mem.i32(a[1] + 4));
-        e.mem.set_u8(buffer + 9 * size + 8, e.mem.u8(a[1] + 8));
-        e.mem.set_u32(a[0] + 8, size + 1);
-        ret(a[0])
-    }); // segment array add
-        // bool scrap array add
-    e.register(0x006c_f610, |_, _| Ret::default());
+                                                    // The segment array's append `006cf4c0` is a pathing member: it runs for real.
+                                                    // bool scrap array add
+                                                    // The bool scrap array's destructor `006cf610` is a pathing member: it runs for real.
     e.register(0x0045_bb20, |e, a| {
         let p = [e.mem.f32(a[0]), e.mem.f32(a[0] + 4), e.mem.f32(a[0] + 8)];
         let s = f32::from_bits(a[2]);
@@ -40768,23 +40822,9 @@ fn find_closest_reachable_location() {
     }
 }
 
-/// The LOS-map scoring stand-ins: offset lookup, reset, score array add, the score min/max.
+/// The LOS-map scoring stand-ins: offset lookup, reset, the score min/max (the score array add
+/// `006db840` is a pathing member and runs for real).
 fn batch24b_los_stubs(e: &mut Engine) {
-    e.register(0x006d_b840, |e, a| {
-        let mut buffer = e.mem.u32(a[0] + 4);
-        if buffer == 0 {
-            buffer = e.mem.alloc(0x40);
-            e.mem.set_u32(a[0] + 4, buffer);
-            e.mem.set_u32(a[0] + 0xc, 0x10);
-        }
-        let size = e.mem.u32(a[0] + 8);
-        for i in 0..2u32 {
-            let w = e.mem.u32(a[1] + 4 * i);
-            e.mem.set_u32(buffer + 8 * size + 4 * i, w);
-        }
-        e.mem.set_u32(a[0] + 8, size + 1);
-        ret(size)
-    });
     e.register(0x007a_9280, |e, a| ret(e.mem.u8(a[0] + 0x38) as u32));
     e.register(0x0044_10d0, |e, a| {
         e.mem.set_u8(a[0] + 0x38, a[1] as u8);
@@ -41194,21 +41234,7 @@ fn no_open_edge_near() {
                 e.map(0x7000, 0x1000);
                 e.mem.set_u32(0x7000 + 0x40, cell);
                 e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
-                e.register(0x006d_ba30, |e, a| {
-                    let mut buffer = e.mem.u32(a[0] + 4);
-                    if buffer == 0 {
-                        buffer = e.mem.alloc(0x40);
-                        e.mem.set_u32(a[0] + 4, buffer);
-                        e.mem.set_u32(a[0] + 0xc, 0x10);
-                    }
-                    let size = e.mem.u32(a[0] + 8);
-                    for i in 0..2u32 {
-                        let word = e.mem.u32(a[1] + 4 * i);
-                        e.mem.set_u32(buffer + 8 * size + 4 * i, word);
-                    }
-                    e.mem.set_u32(a[0] + 8, size + 1);
-                    ret(size)
-                });
+                // The triangle append `006dba30` is a pathing member and runs for real.
                 let _ = case.word(0);
                 vec![w.location, case.f32(1).to_bits()]
             })
@@ -41559,16 +41585,9 @@ fn batch24b_array_stubs(e: &mut Engine, _case: &Case) {
         e.mem.set_u32(a[0] + 8, size + 1);
         ret(size)
     });
-    e.register(0x006c_f900, |e, a| {
-        let bytes = e.mem.bytes(a[1], 0x18);
-        e.mem.write(a[0], &bytes);
-        ret(a[0])
-    });
-    e.register(0x006d_b330, |_, _| Ret::default());
-    e.register(0x006d_b930, |_, _| Ret::default());
+    // The path point's assign `006cf900`, the path arrays' destructors `006db330`, `006db930` and
+    // `006db740` and the entry array's set-up `0069ba70` are pathing members: they run for real.
     e.register(0x006d_b720, |_, _| Ret::default());
-    e.register(0x006d_b740, |_, _| Ret::default());
-    e.register(0x0069_ba70, |_, _| Ret::default());
     e.register(0x0040_1030, |_, _| Ret::default());
     e.register(0x0040_1020, |_, _| ret(0x011f_6238));
     e.register(0x00aa_42e0, |_, _| ret(0x5000));
@@ -42429,20 +42448,8 @@ fn loc_stubs(e: &mut Engine) {
         log(e, 0x6286d0, a[0]);
         ret(e.mem.u32(a[0] + 0x58))
     });
-    // The bounds' tests: whether they contain the position, and the offset to it.
-    e.register(0x0069_bea0, |e, a| {
-        log(e, 0x69bea0, a[0]);
-        log(e, 0x69bea0 + 1, a[1]);
-        ret(e.mem.u32(CASE_BLK + 0x20))
-    });
-    e.register(0x0069_c070, |e, a| {
-        log(e, 0x69c070, a[0]);
-        for i in 0..3u32 {
-            e.mem
-                .set_u32(a[1] + 4 * i, e.mem.u32(CASE_BLK + 0x24 + 4 * i));
-        }
-        ret(0)
-    });
+    // The bounds' tests (whether they contain the position, `0069bea0`, and the offset to it,
+    // `0069c070`) are pathing members: they run for real on [`loc_bounds`].
     // The cell test the resolving functions ask for.
     e.register(0x0045_0ff0, |e, a| {
         log(e, 0x450ff0, a[0]);
@@ -42580,11 +42587,7 @@ fn loc_stubs(e: &mut Engine) {
         log(e, 0x5e0540, a[0]);
         ret(0)
     });
-    // The scrap-heap array's destructor.
-    e.register(0x006c_f340, |e, a| {
-        log(e, 0x6cf340, a[0]);
-        ret(0)
-    });
+    // The scrap-heap array's destructor `006cf340` is a pathing member: it runs for real.
     // The memory manager and the thread's scrap heap.
     e.register(0x0040_1020, |_, _| ret(CASE_BLK + 0xf0));
     e.register(0x00aa_42e0, |e, a| {
@@ -42764,6 +42767,25 @@ fn loc_info(e: &mut Engine, mesh: u32, disabled: bool, bounds: u32, adjacent: &[
     e.mem.set_u32(info + 0x24, adj);
     e.mem.set_u32(info + 0x34, 0);
     info
+}
+
+/// Bounds without vertices for the locations at (1, 2, 0.5): a box from -10 to 10 on each axis
+/// that holds them (`holds`), else one from 100 to 101 in x that lies 99 beside them (a squared
+/// distance of 9801, within 16384). The bounds' test `0069bea0` answers `holds`, and the offset
+/// `0069c070` is zero inside, (-99, 0, 0) beside. Both read the double 180 at `0104ed58` and the zero vector at `011f426c`.
+fn loc_bounds(e: &mut Engine, holds: bool) -> u32 {
+    e.map(0x0104_e000, 0x1000);
+    e.mem.set_u64(0x0104_ed58, 180.0f64.to_bits());
+    point_at(e, 0x011f_426c, [0, 0, 0]);
+    let (min, max) = if holds {
+        ([0xc120_0000; 3], [TEN; 3])
+    } else {
+        (
+            [0x42c8_0000, 0xc120_0000, 0xc120_0000],
+            [0x42ca_0000, TEN, TEN],
+        )
+    };
+    bounds_at(e, min, max, false)
 }
 
 /// A fresh cell's worldspace (the word at the cell's +0x20).
@@ -43314,6 +43336,8 @@ fn loc_resolve_info() {
         location::resolve_info(Ptr<_>, u32) -> bool
     ))
     .common()
+    // The bounds' emptiness test `0076b610` is the scene family's: the bounds tests run it.
+    .goes_by_address(&[0x0076_b610])
     .translation_calls_plainly(&[0x006d_d4f0, 0x006d_cfe0])
     .plain(0x006d_d6f0)
     .by(loc_mesh_branch)
@@ -43325,14 +43349,11 @@ fn loc_resolve_info() {
         loc_double_globals(e);
         let w = world(e);
         loc_map_inner(e);
-        // The bounds-contain answer and the cell-kind answer the cases drive.
-        e.mem.set_u32(CASE_BLK + 0x20, u32::from(case.word(0) == 5));
+        // The cell-kind answer the cases drive.
         e.mem.set_u32(CASE_BLK + 0x30, u32::from(case.word(0) == 4));
-        // The bounds offset writes zeros, so the closest distance is 0 (within 16384).
-        for i in 0..3u32 {
-            e.mem.set_u32(CASE_BLK + 0x24 + 4 * i, 0);
-        }
-        let bounds = e.mem.alloc(0x20);
+        // The bounds hold the position in case 5; otherwise they lie beside it, 99 away (a
+        // squared distance within 16384).
+        let bounds = loc_bounds(e, case.word(0) == 5);
         let info_mesh = loc_info(e, w.mesh, false, bounds, &[]);
         let info_nomesh = loc_info(e, 0, false, 0, &[]);
         let info_disabled = loc_info(e, w.mesh, true, 0, &[]);
@@ -43351,8 +43372,8 @@ fn loc_resolve_info() {
             4 => (0, list, c, 0, 0xffff),
             // No info, a list, no cell: the first candidate's bounds contain the position.
             5 => (0, list, 0, 0, 0xffff),
-            // No info, a list, no cell, bounds contain nothing: the closest bounds win (distance
-            // 0 < 16384).
+            // No info, a list, no cell, bounds contain nothing: the closest bounds win (squared
+            // distance 9801 < 16384).
             6 => (0, list, 0, 0, 0xffff),
             // No info and no list.
             _ => (0, 0, 0, 0, 0xffff),
@@ -43442,6 +43463,8 @@ fn loc_resolve_by_position() {
         location::resolve_by_position(Ptr<_>) -> bool
     ))
     .common()
+    // The bounds' emptiness test `0076b610` is the scene family's: the bounds tests run it.
+    .goes_by_address(&[0x0076_b610])
     .translation_calls_plainly(&[0x006d_cfe0])
     .plain(0x006d_e250)
     .by(loc_mesh_branch)
@@ -43453,8 +43476,7 @@ fn loc_resolve_by_position() {
         loc_double_globals(e);
         let w = world(e);
         loc_map_inner(e);
-        e.mem.set_u32(CASE_BLK + 0x20, u32::from(case.word(0) == 2));
-        let bounds = e.mem.alloc(0x20);
+        let bounds = loc_bounds(e, case.word(0) == 2);
         let with_bounds = loc_info(e, w.mesh, false, bounds, &[]);
         let no_bounds = loc_info(e, w.mesh, false, 0, &[]);
         let disabled = loc_info(e, w.mesh, true, 0, &[]);
@@ -47029,10 +47051,11 @@ fn add_obstacle() {
     // `00697b70`'s translation computes the triangle z as a plain Rust call; the typed one
     // `typed_call!`s it.
     .translation_calls_plainly(&[0x0069_7980])
-    // The typed side's vector-construct and matrix-rotate `typed_call!`s name dispatch members;
-    // `stand_ins` (through `world`) doubles another dispatch member, so that family can't be
-    // named here and these go by address (their own tests run them).
-    .goes_by_address(&[0x0040_1050, 0x004b_4500])
+    // The typed side's vector-construct and matrix-rotate `typed_call!`s, and the 2D point
+    // constructor and point-times-scalar of the geometry members it reaches, name dispatch
+    // members; `stand_ins` (through `world`) doubles another dispatch member, so that family
+    // can't be named here and these go by address (their own tests run them).
+    .goes_by_address(&[0x0040_1050, 0x004b_4500, 0x0045_2dc0, 0x0045_bb20])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e);
@@ -47921,10 +47944,31 @@ fn obstacle_map_copy() {
             e.mem.set_u32(a[0], 0x77);
             ret(a[0])
         });
-        // The operation's result: the undo array's size.
-        e.register(0x006c_61b0, |e, a| {
-            log(e, 0x61b0, a[0]);
-            ret(e.mem.u32(a[0] + 8))
+        // The add `006c61b0` is a pathing member and runs for real; its callees stand in: the
+        // free slot (`00761540`) is a new last slot (the buffer grown by one word, its index the
+        // old size), the slot preparation (`00822780`) logs and the `NiPointer` assignment
+        // (`006e5cc0`) stores the token.
+        e.register(0x0076_1540, |e, a| {
+            log(e, 0x1540, a[0]);
+            let size = e.mem.u32(a[0] + 8);
+            let old = e.mem.u32(a[0] + 4);
+            let data = e.mem.alloc(4 * (size + 1));
+            for i in 0..size {
+                let word = e.mem.u32(old + 4 * i);
+                e.mem.set_u32(data + 4 * i, word);
+            }
+            e.mem.set_u32(a[0] + 4, data);
+            e.mem.set_u32(a[0] + 8, size + 1);
+            ret(size)
+        });
+        e.register(0x0082_2780, |e, a| {
+            log(e, 0x2780, a[2]);
+            ret(0)
+        });
+        e.register(0x006e_5cc0, |e, a| {
+            log(e, 0x5cc0, a[1]);
+            e.mem.set_u32(a[0], a[1]);
+            ret(a[0])
         });
         e.register(0x0045_cec0, |e, a| {
             log(e, 0xcec0, a[0]);
@@ -48480,11 +48524,6 @@ fn sa_append_fast_edge() {
     .setup(|e, case| {
         stand_ins(e);
         e.register(0x0097_8bc0, |e, a| ret(e.mem.u32(a[0] + 8)));
-        e.register(0x0069_b9d0, |e, a| {
-            log(e, 0xb9d0, a[1]);
-            log(e, 0xb9d1, a[2]);
-            ret(0)
-        });
         let data = e.mem.alloc(0x40);
         let value = e.mem.alloc(0xc);
         for i in 0..3u32 {
@@ -48984,10 +49023,8 @@ fn oc_cutter_prepare() {
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006b_ebd0, |e, a| {
-            log(e, 0xebd0, a[0]);
-            ret(0)
-        });
+        // The operation reset `006bebd0` is a pathing member and runs for real: the undo record
+        // added no triangles (its count at +0x1c is 0), so it hands nothing on.
         let mesh = e.mem.alloc(0x108);
         let vertices = e.mem.alloc(0x40);
         let triangles = e.mem.alloc(0x40);
@@ -49019,27 +49056,11 @@ fn cutter_world(e: &mut Engine, case: &Case, points: &[[u32; 3]]) -> u32 {
     });
     // The mesh height `00697b70`: answers whether the case says so.
     let _height_found = case.word(10) & 1;
-    // The record constructor `006240d0`, the vertex array append `00691ab0`, the cutter's vertex
-    // `006bf3c0` and edge `006bf4d0` makers, and the array append `007cb2e0`.
+    // The record constructor `006240d0` and the array append `007cb2e0`. The cutter's vertex
+    // (`006bf3c0`) and edge (`006bf4d0`) makers are pathing members and run for real, from the
+    // scrap heap at the cutter's +0xc (`stand_ins` allocates); a vertex is settled when its point
+    // lies on a triangle the undo record lists, and it lists none.
     e.register(0x0062_40d0, |_, a| ret(a[0]));
-    // The cutter's vertex maker: a record whose word at +0 is the vertex record pointer the edge
-    // ends hold, with the vertex index at its +0.
-    let vertex_no = Cell::new(0u32);
-    e.register_double(0x006b_f3c0, move |e, _| {
-        let n = vertex_no.get();
-        vertex_no.set(n + 1);
-        let record = e.mem.alloc(4);
-        e.mem.set_u16(record, n as u16);
-        ret(record)
-    });
-    e.register(0x006b_f4d0, |e, a| {
-        log(e, 0xf4d0, a[1]);
-        log(e, 0xf4d1, a[2]);
-        let edge = e.mem.alloc(0x20);
-        e.mem.set_u32(edge, a[1]);
-        e.mem.set_u32(edge + 4, a[2]);
-        ret(edge)
-    });
     e.register(0x007c_b2e0, |e, a| {
         log(e, 0xb2e0, a[0]);
         log(e, 0xb2e1, e.mem.u32(a[1]));
@@ -49085,12 +49106,15 @@ fn cutter_world(e: &mut Engine, case: &Case, points: &[[u32; 3]]) -> u32 {
     for (i, w) in identity.iter().enumerate() {
         e.mem.set_u32(obstacle + 0x1c + 4 * i as u32, *w);
     }
-    // The cutter: the navmesh at +0, the obstacle pointer at +4, empty arrays at +0x1c and +0x30.
+    // The cutter: the navmesh at +0, the obstacle pointer at +4, the undo record at +8, empty
+    // arrays at +0x1c and +0x30.
     let cutter = e.mem.alloc(0x40);
     e.mem.set_u32(cutter, mesh);
     let obstacle_pointer = e.mem.alloc(4);
     e.mem.set_u32(obstacle_pointer, obstacle);
     e.mem.set_u32(cutter + 4, obstacle_pointer);
+    let undo = oc_undo(e);
+    e.mem.set_u32(cutter + 8, undo);
     let vertices_array = e.mem.alloc(0x10);
     e.mem.set_u32(cutter + 0x1c, vertices_array);
     let edges_array = e.mem.alloc(0x10);
@@ -49169,11 +49193,11 @@ fn oc_globals(e: &mut Engine) {
 }
 
 /// Doubles for the cutter's non-member array helpers, over the plain array layout (buffer at +4,
-/// count at +8): the 2-byte triangle-index entries (`005eeda0`), the 0x18-byte portal pairs
-/// (`006bf670`), the word append (`007cb2e0`) and the two word removers (`006bf8f0`, `009a4320`).
+/// count at +8): the 2-byte triangle-index entries (`005eeda0`), the word append (`007cb2e0`) and
+/// the two word removers (`006bf8f0`, `009a4320`). The portal pairs' element (`006bf670`, 0x1c
+/// bytes each) is a pathing member and runs for real.
 fn oc_array_doubles(e: &mut Engine) {
     e.register(0x005e_eda0, |e, a| ret(e.mem.u32(a[0] + 4) + 2 * a[1]));
-    e.register(0x006b_f670, |e, a| ret(e.mem.u32(a[0] + 4) + 0x18 * a[1]));
     e.register(0x007c_b2e0, |e, a| {
         let count = e.mem.u32(a[0] + 8);
         let buffer = e.mem.u32(a[0] + 4);
@@ -49251,6 +49275,55 @@ fn oc_cutter(e: &mut Engine, mesh: u32) -> (u32, u32) {
         e.mem.set_u32(this + offset, vt);
         e.mem.set_u32(this + offset + 4, buffer);
     }
+    (this, undo)
+}
+
+/// The cutter's obstacle test answering `inside`: `006bf2d0` and its box test `006c3570` are
+/// pathing members and run for real, over one element of the undo record's array at +0x20, on an
+/// obstacle at the cutter's +4 centred on the origin whose box holds x and y from -1 to 1 (the
+/// limits 200 and 32 below and above). The point turned into the obstacle's frame (`004b3ae0`, a
+/// scene member, stands in and logs) is the origin when `inside`, else (5, 5, 0).
+fn oc_point_test(e: &mut Engine, cutter: u32, inside: bool) {
+    let undo = e.mem.u32(cutter + 8);
+    e.mem.set_u32(undo + 0x28, 1);
+    let data = e.mem.alloc(0x80);
+    for (offset, word) in [
+        (0x40, MINUS_ONE),
+        (0x44, MINUS_ONE),
+        (0x4c, ONE),
+        (0x50, ONE),
+    ] {
+        e.mem.set_u32(data + offset, word);
+    }
+    e.mem.set_u32(cutter + 4, data);
+    e.map(0x0102_226c, 4);
+    e.mem.set_u32(0x0102_226c, 0x4348_0000);
+    e.mem.set_u32(0x0101_e340, 0x4200_0000);
+    let at = if inside { [0, 0, 0] } else { [FIVE, FIVE, 0] };
+    e.register_double(0x004b_3ae0, move |e, a| {
+        log(e, 0x3ae0, a[2]);
+        point_at(e, a[0], at);
+        ret(a[0])
+    });
+}
+
+/// A cutter mesh whose vertices 0 to 4 are at `points`, and whose triangle 0 (over vertices 5, 6
+/// and 7: (-100, -100, 0), (100, -100, 0) and (0, 100, 0)) holds the points near the origin; and
+/// its cutter, with triangle 0 listed in the undo record (+0x20), so the real `006bf220` finds a
+/// point inside it on a listed triangle. The half at `01016248` is for the edge test's midpoints.
+fn oc_listed_cutter(e: &mut Engine, points: [[u32; 3]; 5]) -> (u32, u32) {
+    const HUNDRED: u32 = 0x42c8_0000;
+    const MINUS_HUNDRED: u32 = 0xc2c8_0000;
+    let mut vertices = points.to_vec();
+    vertices.extend([
+        [MINUS_HUNDRED, MINUS_HUNDRED, 0],
+        [HUNDRED, MINUS_HUNDRED, 0],
+        [0, HUNDRED, 0],
+    ]);
+    let mesh = oc_mesh(e, &vertices, &[([5, 6, 7], [0xffff; 3], 0)]);
+    let (this, undo) = oc_cutter(e, mesh);
+    oc_set_indices(e, undo + 0x20, &[0]);
+    e.mem.set_u32(0x0101_6248, HALF);
     (this, undo)
 }
 
@@ -49450,7 +49523,6 @@ fn oc_vertex_scrap_array_dtor() {
     .setup(|e, _| {
         stand_ins(e);
         e.register(0x0084_54f0, |_, _| ret(0));
-        e.register(0x006b_f870, |_, _| ret(0));
         vec![e.mem.alloc(0x14)]
     })
     .run()
@@ -49471,7 +49543,6 @@ fn oc_edge_scrap_array_dtor() {
     .setup(|e, _| {
         stand_ins(e);
         e.register(0x0084_54f0, |_, _| ret(0));
-        e.register(0x006b_fab0, |_, _| ret(0));
         vec![e.mem.alloc(0x14)]
     })
     .run()
@@ -49547,14 +49618,9 @@ fn oc_cutter_dtor() {
             stand_ins(e);
             oc_vtables(e);
             oc_array_doubles(e);
-            // The scrap-array base destructors `006bf870`/`006bfab0` are not members: they stand in.
-            for address in [
-                0x0084_54f0u32,
-                0x006b_f870,
-                0x006b_fab0,
-                0x0098_2610,
-                0x0045_cec0,
-            ] {
+            // The scrap-array base destructors `006bf870`/`006bfab0` are pathing members: they run
+            // for real over the release `008454f0`, which stands in.
+            for address in [0x0084_54f0u32, 0x0098_2610, 0x0045_cec0] {
                 e.register(address, |_, _| ret(0));
             }
             e.register(0x0040_1970, |_, _| ret(0));
@@ -49659,8 +49725,7 @@ fn oc_vertex_inside_cut() {
         let mesh = oc_mesh(e, &[[0; 3]; 8], &[]);
         let (this, _) = oc_cutter(e, mesh);
         let v = oc_vertex(e, 7, [0; 5]);
-        let answer = case.word(0);
-        e.register_double(0x006b_f2d0, move |_, _| ret(answer));
+        oc_point_test(e, this, case.word(0) != 0);
         vec![this, v]
     })
     .run()
@@ -49890,12 +49955,16 @@ fn oc_join_flagged_vertices() {
         obstacle_cutter::join_flagged_vertices(Ptr)
     ))
     .common()
+    .reached()
     .plain(0x006b_de50)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
-        let mesh = oc_mesh(e, &[[0; 3]], &[]);
-        let (this, _) = oc_cutter(e, mesh);
+        // The edge test `006beea0` and the edge maker `006bf4d0` are pathing members and run
+        // for real: the source (vertex 1, at the origin) and the inner vertex (2, at (10, 0, 0))
+        // differ in byte +2, so their edge needs the midpoint on a listed triangle, which holds
+        // it.
+        let (this, _) = oc_listed_cutter(e, [[0; 3], [0; 3], [TEN, 0, 0], [0, TEN, 0], [TEN; 3]]);
         let source = oc_vertex(e, 1, [1, 0, 0, 0, 0]);
         let inner = oc_vertex(e, 2, [0, 1, 0, 0, 0]);
         let blocked = oc_vertex(e, 3, [0, 1, 0, 0, 1]);
@@ -49906,8 +49975,6 @@ fn oc_join_flagged_vertices() {
             vec![plain, blocked, inner, source]
         };
         oc_set_words(e, this + 0x1c, &words);
-        e.register(0x006b_eea0, |_, a| ret(u32::from(a[2] != a[1])));
-        e.register(0x006b_f4d0, |_, a| ret(a[1] ^ a[2]));
         vec![this]
     })
     .run()
@@ -49956,12 +50023,16 @@ fn oc_close_triangles() {
         obstacle_cutter::close_triangles_between_open_edges(Ptr)
     ))
     .common()
+    .reached()
     .plain(0x006b_df50)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
-        let mesh = oc_mesh(e, &[[0; 3]], &[]);
-        let (this, _) = oc_cutter(e, mesh);
+        // The open test `006be0c0`, the edge test `006beea0` and the edge maker `006bf4d0` are
+        // pathing members and run for real. a (0, 0), b (10, 0), c (0, 10) and d (10, 10, 10):
+        // a-b and c-b are open and share b, so a-c closes them (and is open itself, but b-c
+        // would cross the closed edge a-d and a-b is there already).
+        let (this, _) = oc_listed_cutter(e, [[0; 3], [0; 3], [TEN, 0, 0], [0, TEN, 0], [TEN; 3]]);
         let a = oc_vertex(e, 1, [0; 5]);
         let b = oc_vertex(e, 2, [0; 5]);
         let c = oc_vertex(e, 3, [0; 5]);
@@ -49969,25 +50040,15 @@ fn oc_close_triangles() {
         let first = oc_edge(e, a, b, 1);
         let second = oc_edge(e, c, b, 1);
         let unrelated = oc_edge(e, d, d, 1);
-        let closed = oc_edge(e, a, c, 1);
-        e.mem.set_u8(closed + 0x2f, 1);
+        // A kind-1 edge whose first slot (+8) is taken is closed.
+        let closed = oc_edge(e, a, d, 1);
+        e.mem.set_u16(closed + 8, 0);
         let edges = if case.word(0) == 1 {
             vec![first, second, unrelated, closed]
         } else {
             vec![closed, unrelated, second, first]
         };
         oc_set_words(e, this + 0x30, &edges);
-        e.register(0x006b_e0c0, |e, a| {
-            ret(u32::from(e.mem.u8(a[0] + 0x2f) == 0))
-        });
-        e.register(0x006b_eea0, |_, _| ret(1));
-        e.register(0x006b_f4d0, |e, a| {
-            let new = e.mem.alloc(0x30);
-            e.mem.set_u32(new, a[1]);
-            e.mem.set_u32(new + 4, a[2]);
-            e.mem.set_u8(new + 0x2f, 1);
-            ret(new)
-        });
         vec![this]
     })
     .run()
@@ -50056,9 +50117,10 @@ fn oc_build_border_edges() {
         stand_ins(e);
         // Triangle 1: side 0 border (flags bit 0), side 1 no link, side 2 links to 2 (not cut).
         // Triangle 2 links back to 1 on side 0.
+        // Vertices 0x21 to 0x23 (triangle 1's) exist in the vertex array.
         let mesh = oc_mesh(
             e,
-            &[[0; 3]; 4],
+            &[[0; 3]; 0x24],
             &[
                 ([0, 1, 2], [0xffff; 3], 0),
                 ([0x21, 0x22, 0x23], [0xffff, 0xffff, 2], 1),
@@ -50068,32 +50130,11 @@ fn oc_build_border_edges() {
         let (this, undo) = oc_cutter(e, mesh);
         oc_set_indices(e, undo + 0x20, &[1]);
         // The cut search never finds the neighbour.
-        // Vertex 0x21 exists at index 0 of the vertex array; the others are new.
+        // Vertex 0x21 exists at index 0 of the cutter's vertex array; the others are new. The
+        // vertex lookup `006bf170`, the vertex maker `006bf3c0` and the edge maker `006bf4d0`
+        // are pathing members and run for real (the makers from the cutter's scrap heap).
         let existing = oc_vertex(e, 0x21, [0; 5]);
         oc_set_words(e, this + 0x1c, &[existing]);
-        e.register(0x006b_f170, |e, a| {
-            let count = e.mem.u32(a[0] + 0x1c + 8);
-            let buffer = e.mem.u32(a[0] + 0x1c + 4);
-            let found = (0..count).find(|position| {
-                let vertex = e.mem.u32(buffer + 4 * position);
-                u32::from(e.mem.u16(vertex)) == a[1]
-            });
-            ret(found.unwrap_or(0xffff_ffff))
-        });
-        e.register(0x006b_f3c0, |e, a| {
-            let new = e.mem.alloc(0x10);
-            e.mem.set_u16(new, a[1] as u16);
-            e.mem.set_u8(new + 3, a[3] as u8);
-            e.mem.set_u8(new + 4, a[4] as u8);
-            ret(new)
-        });
-        e.register(0x006b_f4d0, |e, a| {
-            let new = e.mem.alloc(0x30);
-            e.mem.set_u32(new, a[1]);
-            e.mem.set_u32(new + 4, a[2]);
-            e.mem.set_u32(new + 0x10, a[3]);
-            ret(new)
-        });
         // `006997b0` (the obstacle map lookup) runs for real on the navmesh's +0xe0 map.
         let map = e.mem.alloc(0x10);
         let buckets = e.mem.alloc(0x10);
@@ -50156,7 +50197,10 @@ fn oc_collect_outer_portals() {
         });
         e.register(0x0043_8690, |_, _| ret(0));
         e.register(0x0062_40d0, |_, _| ret(0));
-        e.register(0x006b_f730, |_, _| ret(0));
+        // The pair append `006bf730` is a pathing member and runs for real, on the undo data's
+        // +0x50 array (room for eight 0x1c-byte pairs).
+        let undo = e.mem.u32(this + 8);
+        e.mem.set_u32(undo + 0x50 + 0xc, 8);
         // The first pair half is found in the list at index 4; anything else is not.
         let found_in_list = case.word(0) == 1;
         e.register_double(0x0049_f7d0, move |e, a| {
@@ -50267,6 +50311,7 @@ fn oc_fill_cut() {
             obstacle_cutter::fill_cut_with_triangles(Ptr) -> bool
         ))
         .common()
+        .goes_by_address(&[0x0045_bb20, 0x0045_2dc0])
         .by(base)
         .plain(0x006b_e120)
         .inputs(&[
@@ -50276,7 +50321,8 @@ fn oc_fill_cut() {
         .setup(|e, case| {
             stand_ins(e);
             oc_globals(e);
-            // a = vertex 1 (0,0,0), b = vertex 2 (10,0,0), c = vertex 3 (0,10,0).
+            // a = vertex 1 (0,0,0), b = vertex 2 (10,0,0), c = vertex 3 (0,10,0); triangle 0
+            // (over vertices 4, 5 and 6) holds them.
             let mesh = oc_mesh(
                 e,
                 &[
@@ -50284,12 +50330,29 @@ fn oc_fill_cut() {
                     [0, 0, 0],
                     [0x4120_0000, 0, 0],
                     [0, 0x4120_0000, 0],
+                    [0xc2c8_0000, 0xc2c8_0000, 0],
+                    [0x42c8_0000, 0xc2c8_0000, 0],
+                    [0, 0x42c8_0000, 0],
                 ],
-                &[([0, 1, 2], [0xffff; 3], 0); 4],
+                &[
+                    ([4, 5, 6], [0xffff; 3], 0),
+                    ([0, 1, 2], [0xffff; 3], 0),
+                    ([0, 1, 2], [0xffff; 3], 0),
+                    ([0, 1, 2], [0xffff; 3], 0),
+                ],
             );
             // Room to append triangles.
             e.mem.set_u32(mesh + 0x38 + 0xc, 8);
-            let (this, _) = oc_cutter(e, mesh);
+            let (this, undo) = oc_cutter(e, mesh);
+            // The centroids' thirds (`0106c2dc`, `0106c2e0`).
+            e.map(0x0106_c000, 0x1000);
+            e.mem.set_u32(0x0106_c2dc, 0x3eaa_aaab);
+            e.mem.set_u32(0x0106_c2e0, 0x3eaa_aaab);
+            // The open test `006be0c0`, the triangle tests `006bec40` and `006bede0` and the
+            // vertex setter `006be630` are pathing members and run for real: the undo record
+            // lists triangle 0, which holds the centroid, and the obstacle misses it.
+            oc_set_indices(e, undo + 0x20, &[0]);
+            oc_point_test(e, this, false);
             let a = oc_vertex(e, 1, [0; 5]);
             let b = oc_vertex(e, 2, [0; 5]);
             let c = oc_vertex(e, 3, [0; 5]);
@@ -50299,20 +50362,18 @@ fn oc_fill_cut() {
             e.mem.set_u16(third + 0x2c, 0x33);
             let mode = case.word(1);
             if mode == 1 {
-                // Both first and second on triangle 7: no pair.
-                e.mem.set_u16(first + 8, 7);
-                e.mem.set_u16(second + 8, 7);
+                // Both first and second on triangle 7 (still open, as kind 2 with their second
+                // slot free): no pair.
+                for edge in [first, second] {
+                    e.mem.set_u16(edge + 8, 7);
+                    e.mem.set_u32(edge + 0x10, 2);
+                }
             }
             if mode == 2 {
-                // The third edge is closed.
-                e.mem.set_u8(third + 0x2f, 1);
+                // The third edge is closed (its first slot taken).
+                e.mem.set_u16(third + 8, 0);
             }
             oc_set_words(e, this + 0x30, &[first, second, third]);
-            e.register(0x006b_e0c0, |e, a| {
-                ret(u32::from(e.mem.u8(a[0] + 0x2f) == 0))
-            });
-            e.register(0x006b_ec40, |_, _| ret(1));
-            e.register(0x006b_ede0, |_, _| ret(1));
             let z = case.word(0);
             e.register_double(0x004b_3800, move |e, a| {
                 e.mem.set_u32(a[1], 0);
@@ -50320,7 +50381,6 @@ fn oc_fill_cut() {
                 e.mem.set_u32(a[1] + 8, z);
                 ret(0)
             });
-            e.register(0x006b_e630, |_, _| ret(0));
             // `006ad2f0` (the side field pack) runs for real into the triangle block.
             vec![this]
         })
@@ -50379,18 +50439,8 @@ fn oc_split_edges() {
                 oc_set_words(e, this + 0x30, &[obstacle, border]);
                 e.register(0x0062_40d0, |_, _| ret(0));
                 e.register(0x006e_5cc0, |_, _| ret(0));
-                e.register(0x006b_f3c0, |e, a| {
-                    let new = e.mem.alloc(0x10);
-                    e.mem.set_u16(new, a[1] as u16);
-                    ret(new)
-                });
-                e.register(0x006b_f4d0, |e, a| {
-                    let new = e.mem.alloc(0x30);
-                    e.mem.set_u32(new, a[1]);
-                    e.mem.set_u32(new + 4, a[2]);
-                    e.mem.set_u32(new + 0x10, a[3]);
-                    ret(new)
-                });
+                // The vertex (`006bf3c0`) and edge (`006bf4d0`) makers are pathing members and
+                // run for real, from the cutter's scrap heap.
                 vec![this]
             })
             .run()
@@ -50475,6 +50525,17 @@ fn oc_split_nav_mesh() {
             e.mem.set_u32(portals + 4, portals_buffer);
             e.mem.set_u32(portals + 8, 0);
             e.mem.set_u32(portals + 0xc, 4);
+            // The obstacle test (`006bf2d0`, under the vertex test `006bf2a0`) and the triangle
+            // test `006bec40` run for real against the obstacle at the cutter's +4: it holds the
+            // points only in scenario 2, where no triangle is clear and the fill adds nothing.
+            oc_point_test(e, this, scenario == 2);
+            // The portal pairs' array (`0106c2fc`, the undo data's +0x50) allocates 0x1c-byte
+            // pairs through [`COPY_ALLOCATE`].
+            e.register(COPY_ALLOCATE, |e, a| {
+                log(e, COPY_ALLOCATE, a[1]);
+                ret(e.mem.alloc(a[1].max(1) * 0x28))
+            });
+            e.mem.set_u32(0x0106_c2fc + 4, COPY_ALLOCATE);
             // The undo data's vtable slot 0 (the delete) stands in.
             e.register(VT_FN, |_, _| ret(0));
             e.register_double(0x00aa_13e0, |e, _| {
@@ -50508,12 +50569,10 @@ fn oc_split_nav_mesh() {
             // `006997b0` (the obstacle map lookup) and `006ad2f0` (the side field pack) are pathing
             // members and run for real.
             for address in [
-                0x006b_f2d0,
                 0x0051_9270,
                 0x0043_8660,
                 0x0043_8690,
                 0x0062_40d0,
-                0x006b_f730,
                 0x0049_f7d0,
                 0x0071_9b20,
                 0x0072_9970,
@@ -50533,34 +50592,16 @@ fn oc_split_nav_mesh() {
                 e.mem.set_u32(a[0] + 8, a[1]);
                 ret(0)
             });
-            e.register(0x006b_e0c0, |e, a| {
-                ret(u32::from(e.mem.u8(a[0] + 0x2f) == 0))
-            });
-            e.register_double(0x006b_ec40, move |_, _| ret(u32::from(scenario != 2)));
-            e.register(0x006b_ede0, |_, _| ret(1));
-            e.register(0x006b_eea0, |_, _| ret(1));
-            e.register(0x006b_f170, |_, _| ret(0xffff_ffff));
-            e.register(0x006b_f3c0, |e, a| {
-                let new = e.mem.alloc(0x10);
-                e.mem.set_u16(new, a[1] as u16);
-                e.mem.set_u8(new + 3, a[3] as u8);
-                e.mem.set_u8(new + 4, a[4] as u8);
-                ret(new)
-            });
-            e.register(0x006b_f4d0, |e, a| {
-                let new = e.mem.alloc(0x30);
-                e.mem.set_u32(new, a[1]);
-                e.mem.set_u32(new + 4, a[2]);
-                e.mem.set_u32(new + 0x10, a[3]);
-                ret(new)
-            });
+            // The open test `006be0c0`, the triangle tests `006bec40`/`006bede0`, the edge test
+            // `006beea0`, the vertex lookup `006bf170`, the vertex and edge makers
+            // (`006bf3c0`/`006bf4d0`), the vertex setter `006be630` and the pair append
+            // `006bf730` are pathing members and run for real.
             e.register(0x004b_3800, |e, a| {
                 e.mem.set_u32(a[1], 0);
                 e.mem.set_u32(a[1] + 4, 0);
                 e.mem.set_u32(a[1] + 8, 0x4120_0000);
                 ret(0)
             });
-            e.register(0x006b_e630, |_, _| ret(0));
             vec![this, mesh, obstacle_slot, portals]
         })
         .run()
@@ -50744,7 +50785,7 @@ fn oc_vertex_simple_array_scalar_delete() {
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006b_f870, |_, _| ret(0));
+        e.register(0x0084_54f0, |_, _| ret(0));
         e.register(0x0040_1030, |_, _| ret(0));
         vec![e.mem.alloc(0x10), case.word(0)]
     })
@@ -50764,7 +50805,6 @@ fn oc_vertex_scrap_array_scalar_delete() {
     .setup(|e, case| {
         stand_ins(e);
         e.register(0x0084_54f0, |_, _| ret(0));
-        e.register(0x006b_f870, |_, _| ret(0));
         e.register(0x0040_1030, |_, _| ret(0));
         vec![e.mem.alloc(0x10), case.word(0)]
     })
@@ -50783,7 +50823,7 @@ fn oc_edge_simple_array_scalar_delete() {
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         stand_ins(e);
-        e.register(0x006b_fab0, |_, _| ret(0));
+        e.register(0x0084_54f0, |_, _| ret(0));
         e.register(0x0040_1030, |_, _| ret(0));
         vec![e.mem.alloc(0x10), case.word(0)]
     })
@@ -50803,7 +50843,6 @@ fn oc_edge_scrap_array_scalar_delete() {
     .setup(|e, case| {
         stand_ins(e);
         e.register(0x0084_54f0, |_, _| ret(0));
-        e.register(0x006b_fab0, |_, _| ret(0));
         e.register(0x0040_1030, |_, _| ret(0));
         vec![e.mem.alloc(0x10), case.word(0)]
     })
@@ -54069,35 +54108,7 @@ fn pov29_stubs(e: &mut Engine, _found: &Cell<bool>) {
         ret(0)
     });
     e.register(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));
-    // The 12-byte record append, growing the buffer the same way.
-    e.register(0x006c_f4c0, |e, a| {
-        let size = e.mem.u32(a[0] + 8);
-        let cap = e.mem.u32(a[0] + 0xc);
-        let mut buf = e.mem.u32(a[0] + 4);
-        if buf == 0 || size >= cap {
-            let new_cap = if cap == 0 { 4 } else { cap.wrapping_mul(2) };
-            let new_buf = e.mem.alloc(new_cap.wrapping_mul(12));
-            if buf != 0 {
-                for k in 0..size.wrapping_mul(12) {
-                    let w = e.mem.u32(buf.wrapping_add(k.wrapping_mul(4)));
-                    e.mem.set_u32(new_buf.wrapping_add(k.wrapping_mul(4)), w);
-                }
-            }
-            e.mem.set_u32(a[0] + 4, new_buf);
-            e.mem.set_u32(a[0] + 0xc, new_cap);
-            buf = new_buf;
-        }
-        for k in 0..3u32 {
-            e.mem.set_u32(
-                buf.wrapping_add(size.wrapping_mul(12))
-                    .wrapping_add(k.wrapping_mul(4)),
-                e.mem.u32(a[1] + 4 * k),
-            );
-        }
-        e.mem.set_u32(a[0] + 8, size.wrapping_add(1));
-        log(e, 0xf4c0, a[1]);
-        ret(0)
-    });
+    // The 12-byte record append `006cf4c0` is a pathing member: it runs for real.
     // The element getters, the A* steps and the record constructor run their real
     // translations on both sides: the translations reach them plainly or they are family
     // members, so the setup may not replace them (0x006b30e0, 0x006b3100, 0x006b3120,
@@ -55462,7 +55473,6 @@ fn nls_load_doubles(e: &mut Engine) {
         0x0072_ba80, // the element destructor
         0x009f_6540,
         0x005e_f6a0, // the reallocate calls
-        0x0069_b9d0,
         0x0064_4490,
         0x005e_f650, // the construct calls
         0x007c_b2e0,
@@ -56223,7 +56233,7 @@ fn nls_vertex_set_size() {
         Input::Of(&[0, 1]),
         Input::Of(&[0, 4, 8]),
     ])
-    .setup(|e, case| nls_set_size_setup(e, case, &[0x0069_b9d0, 0x0072_ba80], false))
+    .setup(|e, case| nls_set_size_setup(e, case, &[0x0072_ba80], false))
     .run()
     .assert_same();
 }
@@ -56550,7 +56560,6 @@ fn nls_copy_into_other() {
             0x0063_3c90, // the NiPointer construct
             0x0072_ba80,
             0x009f_6540,
-            0x0069_b9d0,
             0x0064_4490,
             0x005e_f650, // the constructs
             0x005e_f6a0,
@@ -57214,7 +57223,7 @@ fn nls_copy_vertices() {
     .goes_by_address(&[0x0084_54f0])
     .plain(0x0069_4e30)
     .inputs(&[Input::Of(&[0, 2, 5])]) // the element count
-    .setup(|e, case| nls_copy_setup(e, case, &[0x0069_b9d0, 0x0072_ba80]))
+    .setup(|e, case| nls_copy_setup(e, case, &[0x0072_ba80]))
     .run()
     .assert_same();
 }
@@ -58291,10 +58300,6 @@ fn pathfind_scrap_array_destruct() {
             log(e, 0x54f0, a[1]);
             Ret::default()
         });
-        e.register(0x006d_b330, |e, a| {
-            log(e, 0xb330, a[0]);
-            Ret::default()
-        });
         let this = e.mem.alloc(0x20);
         for i in 0..8 {
             e.mem.set_u32(this + 4 * i, case.word(0).wrapping_add(i));
@@ -58382,12 +58387,7 @@ fn pathfind_path_point_array_add() {
     .setup(|e, case| {
         stand_ins(e);
         let _index = case.word(0);
-        // Construct the entry, and on odd indices move the array's buffer: the second read sees it.
-        e.register(0x006c_f900, |e, a| {
-            log(e, 0xf900, a[0]);
-            log(e, 0xf901, a[1]);
-            ret(a[0])
-        });
+        // The entry's assignment `006cf900` is a pathing member and runs for real.
         let buffer = e.mem.alloc(0x40);
         for off in (0..0x40).step_by(4) {
             e.mem.set_u32(buffer + off, 0x1111_0000 ^ off);
