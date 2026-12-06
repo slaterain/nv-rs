@@ -395,6 +395,19 @@ fn prepares_a_mesh_once_with_its_lighting_property() {
         if case.word(0) == 1 {
             e.set(chunk, BGSTerrainChunk::mesh, Ptr::NULL);
         }
+        if case.word(0) == 2 {
+            let original = e.get(chunk, BGSTerrainChunk::mesh);
+            let replacement = e.get(w.chunks[1], BGSTerrainChunk::mesh);
+            let renderer = e.mem.u32(original.addr() + 0xc0);
+            let data = storage(e, 0x40);
+            e.mem.set_u32(replacement.addr() + 0x80, data);
+            e.mem.set_u32(replacement.addr() + 0xc0, renderer);
+            e.register_double(0x00b5_7e30, move |e, words| {
+                e.mem.set_u32(words[0] + 0x88, 1);
+                e.set(chunk, BGSTerrainChunk::mesh, replacement);
+                Ret::default()
+            });
+        }
         vec![chunk.addr()]
     })
     .run()
@@ -503,7 +516,19 @@ fn attaches_water_and_reflected_water_in_game_order() {
         e.set_global(WATER_LOD_SWITCH, case.word(3) as u8);
         let tes = e.global::<u32>(TES);
         e.mem.set_u32(tes + 0x64, 0x5330);
-        vec![w.chunks[0].addr(), case.word(4)]
+        let chunk = w.chunks[0];
+        let water = e.get(chunk, BGSTerrainChunk::water);
+        if !water.is_null() {
+            let replacement = object(e, 0x100, &[(0x28, VIRTUAL + 0x24)]);
+            e.mem.set_u32(replacement.addr() + 0x40, replacement.addr());
+            e.register_double(VIRTUAL + 0x24, move |e, words| {
+                if words[0] == water.addr() {
+                    e.set(chunk, BGSTerrainChunk::water, replacement);
+                }
+                e.mem.u32(words[0] + 0x40).into_ret()
+            });
+        }
+        vec![chunk.addr(), case.word(4)]
     })
     .run()
     .assert_same();
