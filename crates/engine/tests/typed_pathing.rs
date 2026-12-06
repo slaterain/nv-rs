@@ -34666,6 +34666,8 @@ fn reregister_moved_delay_at_thread_precision() {
     Diff::new(entry!(0x006c_4d30, obstacle_manager::reregister_moved(Ptr)))
         .common()
         .plain(0x006c_4d30)
+        // Both words stated here, not left to the family's default.
+        .control_words(&[OTHER_THREADS, MAIN_THREAD])
         // As in `reregister_obstacle`, which a due obstacle reaches: the task constructor's
         // translation calls the operations array's init plainly, and the navmesh holder
         // constructor is another family's member, doubled by the stubs.

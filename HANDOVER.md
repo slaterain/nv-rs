@@ -356,6 +356,9 @@ small; none changes what a player sees.
   the other threads' word and about 8 s under the main thread's word, the half that has the
   tolerance. CI doesn't run engine's integration tests. Caching that walk by page would make all
   three quick.
+- `typed_pathing`'s `reregister_moved` never reaches `006c4d30`'s delay check: every position its
+  word input gives reads as a float too small to count as moved. Only
+  `reregister_moved_delay_at_thread_precision` compares the path where an obstacle is due.
 - In the `b28_` tests of `typed_pathing`, the vertex-handle lists (vtable `0106b460`) get their
   buffer from the shared allocate stand-in, 4 bytes per element where an element is 8. Both sides
   share the buffer, so it can't fail a test falsely, but a third handle would land past it. An

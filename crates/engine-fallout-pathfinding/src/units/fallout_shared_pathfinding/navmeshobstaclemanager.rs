@@ -3765,11 +3765,12 @@ fn truncate_to_low_word(value: f64) -> u32 {
 // Translated from 006c4d30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Re-registers the obstacles that moved (engine map: unnamed): the delay is
 /// the setting `011d71b0` (seconds) times `1000.0` (one `FMUL` at the
-/// thread's precision, `006c4d7c`), truncated to milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body is
-/// more than `5` units (squared `25.0`) from its `Center` and whose
-/// `iLastUpdateTime` is at least that delay before the clock (`00825c00` on
-/// `011f6394`, unsigned difference) is passed to `006c1760`. The compiler
-/// aligned this function's stack; not translated.
+/// thread's precision, `006c4d7c`), truncated to milliseconds. Every obstacle
+/// of `ObstaclesUpdateList` whose rigid body is more than `5` units (squared
+/// `25.0`) from its `Center` and whose `iLastUpdateTime` is at least that
+/// delay before the clock (`00825c00` on `011f6394`, unsigned difference) is
+/// passed to `006c1760`. The compiler aligned this function's stack; not
+/// translated.
 pub fn fn_006c4d30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
     let manager = this.addr();
     let setting = e
