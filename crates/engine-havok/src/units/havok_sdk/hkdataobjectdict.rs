@@ -3128,7 +3128,7 @@ pub fn hk_data_object_dict_write_access(
     _unused_3: u32,
 ) -> u32 {
     let class = e.get(this, HkDataObjectDict::class);
-    let info = hk_data_class_dict_get_member_info_by_name(e, class, name);
+    let info = e.call(0x00dc_8e50, &args![class, name]).u32();
     if info == 0 {
         e.mem.set_u32(out, 0);
         e.mem.set_i32(out + 4, -1);
@@ -4927,7 +4927,7 @@ pub fn hk_data_object_dict_read_access(
     _unused_3: u32,
 ) -> u32 {
     let class = e.get(this, HkDataObjectDict::class);
-    let info = hk_data_class_dict_get_member_info_by_name(e, class, name);
+    let info = e.call(0x00dc_8e50, &args![class, name]).u32();
     if info == 0 {
         e.mem.set_u32(out, 0);
         e.mem.set_i32(out + 4, -1);

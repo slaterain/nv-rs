@@ -970,7 +970,7 @@ pub fn init_pointers(e: &mut Engine) {
     e.call(0x00ed_e17e, &args![null]);
     e.call(0x00eddf6c, &args![null]);
     e.call(0x00ec_5eec, &args![null]);
-    initp_eh_hooks(e, null);
+    e.call(0x00ed_1538, &args![null]);
     let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
     e.mem.set_u32(ENCODED_EXIT, exit);
 }
@@ -2005,7 +2005,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
             }
         }
     }
-    freea(e, wide);
+    e.call(0x00ec_8e14, &args![wide]);
     result
 }
 
@@ -2117,7 +2117,7 @@ pub fn freefls(e: &mut Engine, block: u32) {
     lock(e, 0xc);
     let info = e.mem.u32(block + 0x6c);
     if info != 0 {
-        removelocaleref(e, info);
+        e.call(0x00ec_f645, &args![info]);
         if info != e.mem.u32(GLOBAL_LOCALE_INFO)
             && info != INITIAL_LOCALE_INFO
             && e.mem.u32(info) == 0
@@ -5855,7 +5855,7 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
         let base = e.mem.u32(stream + 8);
         let held = e.mem.u32(stream).wrapping_sub(base);
         if (held as i32) > 0 {
-            let handle = fileno(e, Ptr::new(stream));
+            let handle = e.call(0x00ed_806c, &args![stream]).u32();
             let written = write(e, handle, Ptr::new(base), held);
             if written as u32 == held {
                 let flags = e.mem.u32(stream + 0xc);
@@ -5912,7 +5912,7 @@ pub fn getbuf(e: &mut Engine, stream: Ptr) {
 /// is written alone. A short write sets `_IOERR` and answers -1; else the character (as a byte).
 pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     let stream = stream.addr();
-    let handle = fileno(e, Ptr::new(stream));
+    let handle = e.call(0x00ed_806c, &args![stream]).u32();
     let flags = e.mem.u32(stream + 0xc);
     let fail = |e: &mut Engine| -> i32 {
         let flags = e.mem.u32(stream + 0xc) | 0x20;
