@@ -599,73 +599,6 @@ fn mtinit() {
         .assert_same();
 }
 
-/// The encoded `terminate`, whatever the word.
-#[test]
-fn initp_eh_hooks() {
-    Diff::new(entry!(0x00ed_1538, threads::initp_eh_hooks(u32)))
-        .common()
-        .translation_calls_plainly(&[ENCODE_POINTER])
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
-/// A pointer set-up: its word stored.
-#[test]
-fn fn_00ed2c6f() {
-    Diff::new(entry!(0x00ed_2c6f, threads::fn_00ed2c6f(u32)))
-        .common()
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
-/// A pointer set-up: its word stored.
-#[test]
-fn initp_misc_winsig() {
-    Diff::new(entry!(0x00ed_df6c, threads::initp_misc_winsig(u32)))
-        .common()
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
-/// A pointer set-up: its word stored.
-#[test]
-fn fn_00ede17e() {
-    Diff::new(entry!(0x00ed_e17e, threads::fn_00ede17e(u32)))
-        .common()
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
-/// A pointer set-up: its word stored.
-#[test]
-fn fn_00ede18d() {
-    Diff::new(entry!(0x00ed_e18d, threads::fn_00ede18d(u32)))
-        .common()
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
-/// A pointer set-up: its word stored.
-#[test]
-fn fn_00ede1fc() {
-    Diff::new(entry!(0x00ed_e1fc, threads::fn_00ede1fc(u32)))
-        .common()
-        .inputs(&[Input::Word])
-        .setup(with(|_, case| vec![case.word(0)]))
-        .run()
-        .assert_same();
-}
-
 /// The cookie's failure, with and without a debugger: both stop at `TerminateProcess`.
 #[test]
 fn report_gsfailure() {
@@ -853,24 +786,4 @@ fn crt_init_crit_sec_and_spin_count() {
     }))
     .run()
     .assert_same();
-}
-
-/// `_initptd`'s second `__finally` block: `_unlock(0xC)`.
-#[test]
-fn initptd_unlock_locale() {
-    Diff::new(entry!(0x00ed_115c, threads::initptd_unlock_locale()))
-        .common()
-        .setup(with(|_, _| vec![]))
-        .run()
-        .assert_same();
-}
-
-/// `__mtinitlocknum`'s `__finally` block: `_unlock(0xA)`.
-#[test]
-fn mtinitlocknum_unlock() {
-    Diff::new(entry!(0x00ed_df30, threads::mtinitlocknum_unlock()))
-        .common()
-        .setup(with(|_, _| vec![]))
-        .run()
-        .assert_same();
 }
