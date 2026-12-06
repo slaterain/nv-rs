@@ -438,6 +438,9 @@ const ENCODED_FLS_SET_VALUE: u32 = 0x0126_fe08;
 const INIT_PTD: u32 = 0x00ed_107e;
 /// `_amsg_exit` (`00eccc55`, cdecl: run-time error number).
 const AMSG_EXIT: u32 = 0x00ec_cc55;
+/// `_getptd` (`00ed11de`, cdecl) and `__calloc_crt` (`00ed0d24`, cdecl: count, size).
+const GETPTD: u32 = 0x00ed_11de;
+const CALLOC_CRT: u32 = 0x00ed_0d24;
 /// `_lock` (`00eddf39`, cdecl: lock number).
 const CRT_LOCK: u32 = 0x00ed_df39;
 /// `_unlock` (`00edde5f`, cdecl: lock number).
@@ -472,7 +475,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
     let get_value = e.call(SET_FLSGETVALUE, &[]).u32();
     let mut block = e.call(get_value, &[index]).u32();
     if block == 0 {
-        block = calloc_crt(e, 1, 0x214).addr();
+        block = e.call(CALLOC_CRT, &[1, 0x214]).u32();
         if block != 0 {
             let encoded = e.mem.u32(ENCODED_FLS_SET_VALUE);
             let index = e.mem.u32(FLS_INDEX);
@@ -483,7 +486,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
                 e.mem.set_u32(block + 4, u32::MAX);
                 e.mem.set_u32(block, thread);
             } else {
-                free(e, Ptr::new(block));
+                e.call(FREE_CRT, &[block]);
                 block = 0;
             }
         }
@@ -497,7 +500,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
 /// program through `_amsg_exit(0x10)` (`_RT_THREAD`) when there is no
 /// block.
 pub fn getptd(e: &mut Engine) -> u32 {
-    let block = getptd_noexit(e);
+    let block = e.call(GETPTD_NOEXIT, &[]).u32();
     if block == 0 {
         e.call(AMSG_EXIT, &[0x10]);
     }
@@ -514,10 +517,10 @@ pub fn getptd(e: &mut Engine) -> u32 {
 /// program (`_amsg_exit(0x20)`).
 // Translation incomplete: 00ecf742 - the SEH frame (__SEH_prolog4/__SEH_epilog4, 00ed1714/00ed1759) is not translated.
 pub fn update_tlocinfo(e: &mut Engine) -> u32 {
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
     let info = if e.mem.u32(thread + 0x70) & status != 0 && e.mem.u32(thread + 0x6c) != 0 {
-        let thread = getptd(e);
+        let thread = e.call(GETPTD, &[]).u32();
         e.mem.u32(thread + 0x6c)
     } else {
         e.call(CRT_LOCK, &[0xc]);
@@ -545,7 +548,7 @@ pub fn update_tlocinfo(e: &mut Engine) -> u32 {
 /// the program (`_amsg_exit(0x20)`).
 // Translation incomplete: 00ed3cdf - the SEH frame (__SEH_prolog4/__SEH_epilog4, 00ed1714/00ed1759) is not translated.
 pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
     let info = if e.mem.u32(thread + 0x70) & status != 0 && e.mem.u32(thread + 0x6c) != 0 {
         e.mem.u32(thread + 0x68)
@@ -590,7 +593,7 @@ pub fn locale_update(e: &mut Engine, this: u32, locale: u32) -> u32 {
         e.mem.set_u32(this + 4, mbc);
         return this;
     }
-    let thread = getptd(e);
+    let thread = e.call(GETPTD, &[]).u32();
     e.mem.set_u32(this + 8, thread);
     let info = e.mem.u32(thread + 0x6c);
     e.mem.set_u32(this, info);
@@ -767,6 +770,17 @@ const CRT_TLS_ALLOC: u32 = 0x00ed_1004;
 const FREE_FLS: u32 = 0x00ed_11f8;
 /// `__mtdeletelocks` (`00edde08`), where `__mtterm` ends.
 const MT_DELETE_LOCKS: u32 = 0x00ed_de08;
+/// `__mtinitlocks` (`00edddbd`, cdecl), `__mtinitlocknum` (`00edde76`, cdecl: lock number) and
+/// its `__finally` block (`00eddf30`), `__crtInitCritSecAndSpinCount` (`00ede19c`, cdecl:
+/// section, spin count), the second `__finally` block of `_initptd` (`00ed115c`) and the two of
+/// `_freefls` (`00ed1312`, `00ed131e`).
+const MT_INIT_LOCKS: u32 = 0x00ed_ddbd;
+const MT_INIT_LOCK_NUM: u32 = 0x00ed_de76;
+const MT_INIT_LOCK_NUM_FINALLY: u32 = 0x00ed_df30;
+const INIT_CRIT_SEC_AND_SPIN_COUNT: u32 = 0x00ed_e19c;
+const INITPTD_LOCALE_FINALLY: u32 = 0x00ed_115c;
+const FREEFLS_MBC_FINALLY: u32 = 0x00ed_1312;
+const FREEFLS_LOCALE_FINALLY: u32 = 0x00ed_131e;
 /// The lock table: 0x24 entries of (critical section, kind), kind 1 for
 /// the locks `__mtinitlocks` sets up from the static block at `012705c0`.
 const LOCK_TABLE: u32 = 0x011c_28a8;
@@ -956,6 +970,15 @@ pub fn initp_eh_hooks(e: &mut Engine, _unused_1: u32) {
 /// `00ec7af9`, the third of `__init_pointers`' set-ups
 /// (`units/unplaced/run_00ec7ad2.rs`).
 const INITP_00EC7AF9: u32 = 0x00ec_7af9;
+/// The other set-ups `__init_pointers` calls (cdecl, one word): `00ede1fc`, `00ede18d`,
+/// `00ed2c6f`, `00ede17e`, `__initp_misc_winsig` (`00eddf6c`) and `__initp_eh_hooks`
+/// (`00ed1538`).
+const INITP_00EDE1FC: u32 = 0x00ed_e1fc;
+const INITP_00EDE18D: u32 = 0x00ed_e18d;
+const INITP_00ED2C6F: u32 = 0x00ed_2c6f;
+const INITP_00EDE17E: u32 = 0x00ed_e17e;
+const INITP_MISC_WINSIG: u32 = 0x00ed_df6c;
+const INITP_EH_HOOKS: u32 = 0x00ed_1538;
 
 // Translated from 00eccf0f (decompiled, FalloutNV.exe 1.4.0.525)
 /// `__init_pointers` (engine map; cdecl): hands the encoded null to the
@@ -963,14 +986,14 @@ const INITP_00EC7AF9: u32 = 0x00ec_7af9;
 /// `011c19c0` (the exit routine `_amsg_exit` calls).
 pub fn init_pointers(e: &mut Engine) {
     let null = encoded_null(e);
-    fn_00ede1fc(e, null);
-    fn_00ede18d(e, null);
+    e.call(INITP_00EDE1FC, &[null]);
+    e.call(INITP_00EDE18D, &[null]);
     e.call(INITP_00EC7AF9, &[null]);
-    fn_00ed2c6f(e, null);
-    fn_00ede17e(e, null);
-    initp_misc_winsig(e, null);
+    e.call(INITP_00ED2C6F, &[null]);
+    e.call(INITP_00EDE17E, &[null]);
+    e.call(INITP_MISC_WINSIG, &[null]);
     fn_00ec5eec(e, null);
-    initp_eh_hooks(e, null);
+    e.call(INITP_EH_HOOKS, &[null]);
     let exit = encode_pointer(e, 0x00ec_cedb);
     e.mem.set_u32(ENCODED_EXIT, exit);
 }
@@ -997,7 +1020,10 @@ pub fn mtinitlocks(e: &mut Engine) -> u32 {
             e.mem.set_u32(entry, section);
             section += 0x18;
             let current = e.mem.u32(entry);
-            if crt_init_crit_sec_and_spin_count(e, current, 0xfa0) == 0 {
+            if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[current, 0xfa0])
+                .u32()
+                == 0
+            {
                 e.mem.set_u32(entry, 0);
                 return 0;
             }
@@ -1010,7 +1036,7 @@ pub fn mtinitlocks(e: &mut Engine) -> u32 {
 /// The `__finally` block of `__mtinitlocknum` (its own function; it uses
 /// no frame): `_unlock(0xA)`.
 pub fn fn_00eddf30(e: &mut Engine) {
-    unlock(e, 0xa);
+    e.call(CRT_UNLOCK, &[0xa]);
 }
 
 // Translated from 00edde76 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1034,16 +1060,19 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     if e.mem.u32(entry) != 0 {
         return 1;
     }
-    let section = malloc(e, 0x18).addr();
+    let section = e.call(MALLOC_CRT, &[0x18]).u32();
     if section == 0 {
         let slot = errno(e);
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
-    lock(e, 0xa);
+    e.call(CRT_LOCK, &[0xa]);
     if e.mem.u32(entry) == 0 {
-        if crt_init_crit_sec_and_spin_count(e, section, 0xfa0) == 0 {
-            free(e, Ptr::new(section));
+        if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[section, 0xfa0])
+            .u32()
+            == 0
+        {
+            e.call(FREE_CRT, &[section]);
             let slot = errno(e);
             e.mem.set_u32(slot.addr(), 0xc);
             result = 0;
@@ -1051,9 +1080,9 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
             e.mem.set_u32(entry, section);
         }
     } else {
-        free(e, Ptr::new(section));
+        e.call(FREE_CRT, &[section]);
     }
-    fn_00eddf30(e);
+    e.call(MT_INIT_LOCK_NUM_FINALLY, &[]);
     result
 }
 
@@ -1063,7 +1092,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
 /// enters it.
 pub fn lock(e: &mut Engine, number: u32) {
     let entry = LOCK_TABLE.wrapping_add(number.wrapping_mul(8));
-    if e.mem.u32(entry) == 0 && mtinitlocknum(e, number) == 0 {
+    if e.mem.u32(entry) == 0 && e.call(MT_INIT_LOCK_NUM, &[number]).u32() == 0 {
         amsg_exit(e, 0x11);
     }
     let section = e.mem.u32(entry);
@@ -1093,14 +1122,14 @@ pub fn amsg_exit(e: &mut Engine, number: u32) {
 /// The first `__finally` block of `_initptd` (its own function; it uses no
 /// frame): `_unlock(0xD)`.
 pub fn fn_00ed1153(e: &mut Engine) {
-    unlock(e, 0xd);
+    e.call(CRT_UNLOCK, &[0xd]);
 }
 
 // Translated from 00ed115c (decompiled, FalloutNV.exe 1.4.0.525)
 /// The second `__finally` block of `_initptd` (its own function; it uses
 /// no frame): `_unlock(0xC)`.
 pub fn fn_00ed115c(e: &mut Engine) {
-    unlock(e, 0xc);
+    e.call(CRT_UNLOCK, &[0xc]);
 }
 
 // Translated from 00ed107e (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1133,11 +1162,11 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     e.mem.set_u8(block + 0xc8, 0x43);
     e.mem.set_u8(block + 0x14b, 0x43);
     e.mem.set_u32(block + 0x68, INITIAL_MBC_INFO);
-    lock(e, 0xd);
+    e.call(CRT_LOCK, &[0xd]);
     let mbc = e.mem.u32(block + 0x68);
     e.call(IMPORT_INTERLOCKED_INCREMENT, &[mbc]);
     fn_00ed1153(e);
-    lock(e, 0xc);
+    e.call(CRT_LOCK, &[0xc]);
     e.mem.set_u32(block + 0x6c, locale);
     if locale == 0 {
         let global = e.mem.u32(GLOBAL_LOCALE_INFO);
@@ -1145,7 +1174,7 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     }
     let info = e.mem.u32(block + 0x6c);
     e.call(ADD_LOCALE_REF, &[info]);
-    fn_00ed115c(e);
+    e.call(INITPTD_LOCALE_FINALLY, &[]);
 }
 
 // Translated from 00ed1041 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1188,15 +1217,19 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         mtterm(e);
         return 0;
     }
+    // `GetProcAddress` and `TlsSetValue` as the code calls them: the words read from the import
+    // table.
+    let get_proc_address = e.mem.u32(IMPORT_GET_PROC_ADDRESS);
     for (slot, name) in [
         (FLS_ALLOC_POINTER, FLS_ALLOC_NAME),
         (FLS_GET_VALUE_POINTER, FLS_GET_VALUE_NAME),
         (FLS_SET_VALUE_POINTER, FLS_SET_VALUE_NAME),
         (FLS_FREE_POINTER, FLS_FREE_NAME),
     ] {
-        let function = e.call(IMPORT_GET_PROC_ADDRESS, &[module, name]).u32();
+        let function = e.call(get_proc_address, &[module, name]).u32();
         e.mem.set_u32(slot, function);
     }
+    let tls_set_value = e.mem.u32(IMPORT_TLS_SET_VALUE);
     let found = [
         FLS_ALLOC_POINTER,
         FLS_GET_VALUE_POINTER,
@@ -1211,8 +1244,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         e.mem.set_u32(FLS_GET_VALUE_POINTER, get_value);
         let free_slot = e.mem.u32(IMPORT_TLS_FREE);
         e.mem.set_u32(FLS_ALLOC_POINTER, CRT_TLS_ALLOC);
-        let set_value = e.mem.u32(IMPORT_TLS_SET_VALUE);
-        e.mem.set_u32(FLS_SET_VALUE_POINTER, set_value);
+        e.mem.set_u32(FLS_SET_VALUE_POINTER, tls_set_value);
         e.mem.set_u32(FLS_FREE_POINTER, free_slot);
     }
     let tls_index = e.call(IMPORT_TLS_ALLOC, &[]).u32();
@@ -1221,7 +1253,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let get_value = e.mem.u32(FLS_GET_VALUE_POINTER);
-    if e.call(IMPORT_TLS_SET_VALUE, &[tls_index, get_value]).u32() == 0 {
+    if e.call(tls_set_value, &[tls_index, get_value]).u32() == 0 {
         return 0;
     }
     init_pointers(e);
@@ -1235,7 +1267,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         let encoded = encode_pointer(e, plain);
         e.mem.set_u32(slot, encoded);
     }
-    if mtinitlocks(e) == 0 {
+    if e.call(MT_INIT_LOCKS, &[]).u32() == 0 {
         mtterm(e);
         return 0;
     }
@@ -1247,7 +1279,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         mtterm(e);
         return 0;
     }
-    let block = calloc_crt(e, 1, 0x214).addr();
+    let block = e.call(CALLOC_CRT, &[1, 0x214]).u32();
     if block == 0 {
         mtterm(e);
         return 0;
@@ -1576,12 +1608,14 @@ const CALL_NEW_HANDLER: u32 = 0x00ed_e20b;
 /// section that is set and not of kind 1 (clearing its entry), then deletes
 /// the kind-1 (static) sections.
 pub fn mtdeletelocks(e: &mut Engine) {
+    // `DeleteCriticalSection` as the code calls it: the word read from the import table.
+    let delete = e.mem.u32(IMPORT_DELETE_CRITICAL_SECTION);
     let mut entry = LOCK_TABLE;
     while entry < LOCK_TABLE_END {
         let section = e.mem.u32(entry);
         if section != 0 && e.mem.u32(entry + 4) != 1 {
-            e.call(IMPORT_DELETE_CRITICAL_SECTION, &[section]);
-            free(e, Ptr::new(section));
+            e.call(delete, &[section]);
+            e.call(FREE_CRT, &[section]);
             e.mem.set_u32(entry, 0);
         }
         entry += 8;
@@ -1590,7 +1624,7 @@ pub fn mtdeletelocks(e: &mut Engine) {
     while entry < LOCK_TABLE_END {
         let section = e.mem.u32(entry);
         if section != 0 && e.mem.u32(entry + 4) == 1 {
-            e.call(IMPORT_DELETE_CRITICAL_SECTION, &[section]);
+            e.call(delete, &[section]);
         }
         entry += 8;
     }
@@ -1604,8 +1638,8 @@ pub fn ff_msgbanner(e: &mut Engine) {
     let console = e.call(SET_ERROR_MODE, &[3]).u32() == 1
         || (e.call(SET_ERROR_MODE, &[3]).u32() == 0 && e.mem.u32(APP_TYPE) == 1);
     if console {
-        nmsg_write(e, 0xfc);
-        nmsg_write(e, 0xff);
+        e.call(NMSG_WRITE, &[0xfc]);
+        e.call(NMSG_WRITE, &[0xff]);
     }
 }
 
@@ -2027,8 +2061,8 @@ pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
     let mut request = size;
     loop {
         if e.mem.u32(LOCKS_READY) == 0 {
-            ff_msgbanner(e);
-            nmsg_write(e, 0x1e);
+            e.call(FF_MSGBANNER, &[]);
+            e.call(NMSG_WRITE, &[0x1e]);
             e.call(0x00ec_cca9, &[0xff]);
         }
         let mode = e.mem.u32(ACTIVE_HEAP);
@@ -2087,9 +2121,8 @@ pub fn freea(e: &mut Engine, buffer: u32) {
 /// +0x44, +0x48 when set, +0x5C unless the static table), releases its
 /// multibyte info under lock 0xD (freed at a zero count unless the static
 /// one) and its locale info under lock 0xC (freed when unreferenced unless
-/// it is the global or the static one; the `__finally` blocks at
-/// `00ed1312`/`00ed131e`, the unlocks, are this function's own code), then
-/// frees the block.
+/// it is the global or the static one), each lock left through its
+/// `__finally` block (`00ed1312`, `00ed131e`), then frees the block.
 // Translation incomplete: 00ed11f8 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated.
 pub fn freefls(e: &mut Engine, block: u32) {
     if block == 0 {
@@ -2098,23 +2131,23 @@ pub fn freefls(e: &mut Engine, block: u32) {
     for offset in [0x24, 0x2c, 0x34, 0x3c, 0x40, 0x44, 0x48] {
         let buffer = e.mem.u32(block + offset);
         if buffer != 0 {
-            free(e, Ptr::new(buffer));
+            e.call(FREE_CRT, &[buffer]);
         }
     }
     let table = e.mem.u32(block + 0x5c);
     if table != 0x010f_dca0 {
-        free(e, Ptr::new(table));
+        e.call(FREE_CRT, &[table]);
     }
-    lock(e, 0xd);
+    e.call(CRT_LOCK, &[0xd]);
     let mbc = e.mem.u32(block + 0x68);
     if mbc != 0
         && e.call(IMPORT_INTERLOCKED_DECREMENT, &[mbc]).u32() == 0
         && mbc != INITIAL_MBC_INFO
     {
-        free(e, Ptr::new(mbc));
+        e.call(FREE_CRT, &[mbc]);
     }
-    unlock(e, 0xd);
-    lock(e, 0xc);
+    e.call(FREEFLS_MBC_FINALLY, &[]);
+    e.call(CRT_LOCK, &[0xc]);
     let info = e.mem.u32(block + 0x6c);
     if info != 0 {
         removelocaleref(e, info);
@@ -2125,8 +2158,8 @@ pub fn freefls(e: &mut Engine, block: u32) {
             freetlocinfo(e, info);
         }
     }
-    unlock(e, 0xc);
-    free(e, Ptr::new(block));
+    e.call(FREEFLS_LOCALE_FINALLY, &[]);
+    e.call(FREE_CRT, &[block]);
 }
 
 // ---- Numbers --------------------------------------------------------------
@@ -4301,7 +4334,7 @@ pub fn lock_file(e: &mut Engine, stream: Ptr) {
     let stream = stream.addr();
     match iob_lock_number(stream) {
         Some(number) => {
-            lock(e, number);
+            e.call(CRT_LOCK, &[number]);
             let flags = e.mem.u32(stream + 0xc) | 0x8000;
             e.mem.set_u32(stream + 0xc, flags);
         }
@@ -4324,7 +4357,7 @@ pub fn unlock_file(e: &mut Engine, stream: Ptr) {
         Some(number) => {
             let flags = e.mem.u32(stream + 0xc) & 0xffff_7fff;
             e.mem.set_u32(stream + 0xc, flags);
-            unlock(e, number);
+            e.call(CRT_UNLOCK, &[number]);
         }
         None => {
             e.call(
@@ -4712,15 +4745,18 @@ pub fn lock_fhandle(e: &mut Engine, handle: u32) -> u32 {
     let entry = ioinfo(e, handle);
     let mut ready = 1u32;
     if e.mem.u32(entry + 8) == 0 {
-        lock(e, 0xa);
+        e.call(CRT_LOCK, &[0xa]);
         if e.mem.u32(entry + 8) == 0 {
-            if crt_init_crit_sec_and_spin_count(e, entry + 0xc, 0xfa0) == 0 {
+            if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[entry + 0xc, 0xfa0])
+                .u32()
+                == 0
+            {
                 ready = 0;
             }
             let flag = e.mem.u32(entry + 8).wrapping_add(1);
             e.mem.set_u32(entry + 8, flag);
         }
-        unlock(e, 0xa);
+        e.call(CRT_UNLOCK, &[0xa]);
     }
     if ready != 0 {
         let entry = ioinfo(e, handle);
@@ -4750,10 +4786,10 @@ pub fn unlock_fhandle(e: &mut Engine, handle: u32) {
 pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
     let mut answer = 0xffff_ffffu32;
     let mut failed = false;
-    if mtinitlocknum(e, 0xb) == 0 {
+    if e.call(MT_INIT_LOCK_NUM, &[0xb]).u32() == 0 {
         return 0xffff_ffff;
     }
-    lock(e, 0xb);
+    e.call(CRT_LOCK, &[0xb]);
     let mut block = 0u32;
     while block < 0x40 {
         let first = e.mem.u32(PIOINFO + 4 * block);
@@ -4784,16 +4820,19 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
         while entry < e.mem.u32(PIOINFO + 4 * block).wrapping_add(0x800) {
             if e.mem.u8(entry + 4) & 1 == 0 {
                 if e.mem.u32(entry + 8) == 0 {
-                    lock(e, 0xa);
+                    e.call(CRT_LOCK, &[0xa]);
                     if e.mem.u32(entry + 8) == 0 {
-                        if crt_init_crit_sec_and_spin_count(e, entry + 0xc, 0xfa0) == 0 {
+                        if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[entry + 0xc, 0xfa0])
+                            .u32()
+                            == 0
+                        {
                             failed = true;
                         } else {
                             let flag = e.mem.u32(entry + 8).wrapping_add(1);
                             e.mem.set_u32(entry + 8, flag);
                         }
                     }
-                    unlock(e, 0xa);
+                    e.call(CRT_UNLOCK, &[0xa]);
                 }
                 if !failed {
                     e.call(IMPORT_ENTER_CRITICAL_SECTION, &args![entry + 0xc]);
@@ -4815,7 +4854,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
         }
         block += 1;
     }
-    unlock(e, 0xb);
+    e.call(CRT_UNLOCK, &[0xb]);
     answer
 }
 
@@ -5710,7 +5749,7 @@ const NSTREAM: u32 = 0x0127_1a80;
 /// section at their +0x20.
 pub fn lock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     if index < 0x14 {
-        lock(e, (index as u32).wrapping_add(0x10));
+        e.call(CRT_LOCK, &[(index as u32).wrapping_add(0x10)]);
         let flags = e.mem.u32(stream.addr() + 0xc) | 0x8000;
         e.mem.set_u32(stream.addr() + 0xc, flags);
     } else {
@@ -5729,7 +5768,7 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     if index < 0x14 {
         let flags = e.mem.u32(stream.addr() + 0xc) & 0xffff_7fff;
         e.mem.set_u32(stream.addr() + 0xc, flags);
-        unlock(e, (index as u32).wrapping_add(0x10));
+        e.call(CRT_UNLOCK, &[(index as u32).wrapping_add(0x10)]);
     } else {
         e.call(
             IMPORT_LEAVE_CRITICAL_SECTION,
@@ -5751,7 +5790,7 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
 // Translation incomplete: 00ed8501 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
 pub fn getstream(e: &mut Engine) -> Ptr {
     let mut found = 0u32;
-    lock(e, 1);
+    e.call(CRT_LOCK, &[1]);
     let mut index = 0i32;
     while index < e.mem.u32(NSTREAM) as i32 {
         let slot = e.mem.u32(PIOB).wrapping_add((index as u32) * 4);
@@ -5764,7 +5803,10 @@ pub fn getstream(e: &mut Engine) -> Ptr {
             let piob = e.mem.u32(PIOB);
             let stream = e.mem.u32(piob.wrapping_add(offset));
             if stream != 0 {
-                if crt_init_crit_sec_and_spin_count(e, stream + 0x20, 0xfa0) == 0 {
+                if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[stream + 0x20, 0xfa0])
+                    .u32()
+                    == 0
+                {
                     let piob = e.mem.u32(PIOB);
                     let stream = e.mem.u32(piob.wrapping_add(offset));
                     free(e, Ptr::new(stream));
@@ -5784,7 +5826,9 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         let flags = e.mem.u32(stream + 0xc);
         if flags & 0x83 == 0 && flags & 0x8000 == 0 {
             if (index as u32).wrapping_sub(3) <= 0x10
-                && mtinitlocknum(e, (index as u32).wrapping_add(0x10)) == 0
+                && e.call(MT_INIT_LOCK_NUM, &[(index as u32).wrapping_add(0x10)])
+                    .u32()
+                    == 0
             {
                 break;
             }
@@ -5808,7 +5852,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         e.mem.set_u32(found + 0x1c, 0);
         e.mem.set_u32(found + 0x10, 0xffff_ffff);
     }
-    unlock(e, 1);
+    e.call(CRT_UNLOCK, &[1]);
     Ptr::new(found)
 }
 
@@ -8219,6 +8263,10 @@ mod thread_start_up_tests {
         ] {
             e.map(page, 0x1000);
         }
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let table = crate::units::platform::imports();
         for (slot, name) in [
             (IMPORT_GET_LAST_ERROR, "GetLastError"),
@@ -8360,10 +8408,14 @@ mod thread_start_up_tests {
         assert_eq!(e.mem.u32(FLS_GET_VALUE_POINTER), 0x0077_2044 ^ KEY);
         assert_eq!(e.mem.u32(FLS_SET_VALUE_POINTER), 0x0077_204c ^ KEY);
         assert_eq!(e.mem.u32(FLS_FREE_POINTER), 0x0077_2050 ^ KEY);
-        assert_eq!(tls.borrow()[&5], 0x0077_2044);
         // __crtTlsAlloc gave the FLS slot through TlsAlloc.
         assert_eq!(e.mem.u32(FLS_INDEX), 5);
-        assert_eq!(calls_to(&e, 0x0077_204c).len(), 1);
+        // `TlsSetValue` through the import table's word, never its slot: the TLS slot's
+        // `FlsGetValue`, then the first thread's block in the FLS slot.
+        let stores = calls_to(&e, 0x0077_204c);
+        assert_eq!(stores.len(), 2);
+        assert_eq!(stores[0], vec![5, 0x0077_2044]);
+        assert!(tls.borrow().is_empty());
 
         // TlsAlloc fails: 0 without __mtterm.
         let (mut e, _, _) = engine(true, true);
@@ -8624,6 +8676,10 @@ mod runtime_support_tests {
         ] {
             e.map(page, 0x1000);
         }
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let table = crate::units::platform::imports();
         for (slot, name) in [
             (IMPORT_INTERLOCKED_INCREMENT, "InterlockedIncrement"),
@@ -8650,12 +8706,17 @@ mod runtime_support_tests {
         e.mem.set_u32(LOCK_TABLE + 3 * 8, dynamic);
         e.mem.set_u32(LOCK_TABLE + 5 * 8, STATIC_LOCKS);
         e.mem.set_u32(LOCK_TABLE + 5 * 8 + 4, 1);
+        // `DeleteCriticalSection` through the import table's word, never its slot.
+        let delete = 0x0077_3058;
+        e.mem.set_u32(IMPORT_DELETE_CRITICAL_SECTION, delete);
+        e.register(delete, |_, _| 0u32.into_ret());
         e.call_log = Some(vec![]);
         e.call(0x00ed_de08, &[]);
         assert_eq!(
-            calls_to(&e, IMPORT_DELETE_CRITICAL_SECTION),
+            calls_to(&e, delete),
             vec![vec![dynamic], vec![STATIC_LOCKS]]
         );
+        assert!(calls_to(&e, IMPORT_DELETE_CRITICAL_SECTION).is_empty());
         assert!(freed(&e, dynamic));
         assert_eq!(e.mem.u32(LOCK_TABLE + 3 * 8), 0);
         assert_eq!(e.mem.u32(LOCK_TABLE + 5 * 8), STATIC_LOCKS);

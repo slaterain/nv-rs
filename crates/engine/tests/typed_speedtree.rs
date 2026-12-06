@@ -52,8 +52,7 @@ const SIN: u32 = 0x00ec_a060;
 const ACOS: u32 = 0x00ec_a190;
 const SQRT: u32 = 0x00ec_6054;
 const RAND: u32 = 0x00ec_adb8;
-/// `_getptd` and the C runtime's SSE2 switch (its page).
-const GETPTD: u32 = 0x00ed_11de;
+/// The C runtime's SSE2 switch (its page).
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
@@ -370,7 +369,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     e.map(SSE2_PAGE, 0x1000);
     e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {
-        e.register(GETPTD, getptd);
+        thread_data(e, THREAD_DATA);
     } else {
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
@@ -384,8 +383,20 @@ fn seed_speedtree(e: &mut Engine, seed: i32) {
 }
 
 /// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
-fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
-    ret(THREAD_DATA)
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
+/// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
 }
 
 /// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every

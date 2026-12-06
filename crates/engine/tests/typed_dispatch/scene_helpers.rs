@@ -43,7 +43,7 @@ pub(super) fn helpers_world(e: &mut Engine) {
     // `fabs`'s error path.
     e.mem.set_u32(0x0101_2054, MINUS_ONE);
     // The C runtime's thread data (the float routines' error path), as the dispatch file has it.
-    e.register(0x00ed_1165, |_, _| ret(0));
+    thread_data(e, 0);
     e.mem.set_u32(EMPTY_NAME, 0x0bad_0000);
     // `InterlockedIncrement`, `InterlockedDecrement`; `EnterCriticalSection`, `LeaveCriticalSection`.
     e.register(0x00fd_f1c0, |e, a| {
