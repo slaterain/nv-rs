@@ -6,10 +6,11 @@
 //! base (+8), the flags (+0xc), the handle (+0x10), the buffer size (+0x18), a temporary file's
 //! name (+0x1c) and, outside the static `_iob` table, its own critical section (+0x20).
 //!
-//! `fclose` (`00ec9907`) is overridable (`data/overridable.tsv`: ModLimitFix and nv-rs's direct
-//! file access replace it), so nothing here calls it, and `free` (`00ecd291`, HeapReplacer's) is
-//! called by address. The structured exception frames of `fprintf`, `fclose`, `_fsopen` and
-//! `fwrite` are not modelled: their `__finally` unlock runs inline, as in the translation, and so
+//! `fclose` (`00ec9907`) stays translated: it is overridable (`data/overridable.tsv`: ModLimitFix,
+//! and nv-rs's direct file access, a row of the fixes preset, registers over it), and a
+//! registration over a member turns the whole family's direct calls off for the run. `free`
+//! (`00ecd291`, HeapReplacer's) is called by address. The structured exception frames of
+//! `fprintf`, `_fsopen` and `fwrite` are not modelled: their `__finally` unlock runs inline, as in the translation, and so
 //! does the one `_fsopen` reaches through `__local_unwind4` for an empty path. The low-level I/O
 //! (`_fileno`, `_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`, `_ftbuf`,
 //! `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`), the error routines and
@@ -184,26 +185,6 @@ pub fn fclose_nolock(e: &mut Engine, stream: Ptr) -> i32 {
         }
     }
     e.mem.set_u32(stream + FLAGS, 0);
-    result
-}
-
-// Typed from 00ec9907
-/// `fclose` (LIBCMT/fclose.c), cdecl, the stream. A null stream is refused (`EINVAL`, the
-/// invalid-parameter report, -1); a string stream (flags & 0x40) has its flags cleared and answers
-/// -1. Otherwise `_fclose_nolock` answers, with the stream locked around it.
-pub fn fclose(e: &mut Engine, stream: Ptr) -> i32 {
-    let stream = stream.addr();
-    if stream == 0 {
-        refuse(e);
-        return -1;
-    }
-    if e.mem.u8(stream + FLAGS) & 0x40 != 0 {
-        e.mem.set_u32(stream + FLAGS, 0);
-        return -1;
-    }
-    typed_call!(FAMILY, 0x00ec_e01b, lock_file(e, Ptr::new(stream)));
-    let result = typed_call!(FAMILY, 0x00ec_9890, fclose_nolock(e, Ptr::new(stream)));
-    typed_call!(FAMILY, 0x00ec_e08e, unlock_file(e, Ptr::new(stream)));
     result
 }
 
@@ -507,7 +488,6 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         (0x00ec_9774, fprintf_entry as AbiFn),
         entry!(0x00ec_9890, fclose_nolock(Ptr) -> i32),
-        entry!(0x00ec_9907, fclose(Ptr) -> i32),
         entry!(0x00ec_9983, fsopen(Ptr, Ptr, u32) -> Ptr),
         entry!(0x00ec_9a47, fopen(Ptr, Ptr) -> Ptr),
         entry!(0x00ec_9df9, get_printf_count_output() -> u32),

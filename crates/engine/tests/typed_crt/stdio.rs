@@ -407,30 +407,6 @@ fn fclose_nolock_frees_the_name() {
     }
 }
 
-/// `fclose` of a string stream, a stream in use or not, of `_iob` or its own, and none.
-#[test]
-fn fclose() {
-    Diff::new(entry!(0x00ec_9907, stdio::fclose(Ptr) -> i32))
-        .common()
-        .translation_calls_plainly(&[ERRNO, LOCK, UNLOCK])
-        .inputs(&[
-            Input::Of(&[0x0a, 0x42, 0x40, 0x1, 0, 0x8002]),
-            Input::Of(&[STREAM, IOB_MIDDLE, 0]),
-            Input::Of(&[0, 0xffff_ffff]),
-        ])
-        .setup(|e, case| {
-            streams(e);
-            let at = case.word(1);
-            if at != 0 {
-                stream(e, at, 0, 0x10, case.word(0), OPEN, 8);
-            }
-            e.mem.set_u32(CLOSE_ANSWER, case.word(2));
-            vec![at]
-        })
-        .run()
-        .assert_same();
-}
-
 /// The paths and modes `_fsopen` tells apart: a name `_openfile` opens, one it can't, an empty
 /// one, none.
 const NAMES: &[u32] = &[PAGE + 0x10, PAGE + 0x20, PAGE, 0];
