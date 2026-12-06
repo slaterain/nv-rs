@@ -171,10 +171,10 @@ pub fn fn_006271b0(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: Ptr, grid: 
         let current = e.get(this, LoadedAreaBound::pCurrentCell);
         if cell != current && !cell.is_null() {
             e.call(AABB_CONSTRUCT, &args![bounds]);
-            if !fn_006281d0(e, this, cell, grid, Ptr::new(bounds)) {
+            if !e.call(0x0062_81d0, &args![this, cell, grid, bounds]).bool() {
                 return;
             }
-            fn_00627980(e, this, cell, Ptr::new(bounds));
+            e.call(0x0062_7980, &args![this, cell, bounds]);
             e.set(this, LoadedAreaBound::pCurrentCell, cell);
             e.call(0x0062_86f0, &args![this]);
         }
@@ -265,8 +265,11 @@ pub fn fn_006271b0(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: Ptr, grid: 
                     if seen == -1 {
                         let form = e.call(0x0046_0140, &args![reference]).u32();
                         let _collidable = e.call(0x0062_b4e0, &args![form]).u32();
+                        // 00627579, 0062758d, 006275a1: a call for each compare.
                         if reference != 0
-                            && !matches!(e.call(0x0051_7670, &args![reference]).i32(), 4 | 5 | 7)
+                            && [4, 5, 7]
+                                .into_iter()
+                                .all(|kind| e.call(0x0051_7670, &args![reference]).i32() != kind)
                         {
                             let body = e.call(0x004b_5a80, &args![reference]).u32();
                             if !warp_actors {
@@ -375,7 +378,7 @@ fn push_body_back(
         dampen as f64
     } as f32;
     e.call(0x005d_bf20, &args![scale, factor]);
-    fn_00627920(e, Ptr::new(velocity), Ptr::new(scale));
+    e.call(0x0062_7920, &args![velocity, scale]);
     let component = e.call(VECTOR_COMPONENT, &args![velocity, 2u32]).u32();
     let z = e.mem.f32(component);
     e.mem.set_f32(component, (z as f64 * minus_one) as f32);
@@ -613,13 +616,11 @@ pub fn fn_006281d0(
         e.call(VECTOR_SET_ALL, &args![min_total, min_start]);
 
         let widen = |e: &mut Engine| {
-            fn_00628640(
-                e,
-                Ptr::new(max_total),
-                Ptr::new(max_total),
-                Ptr::new(aabb + AABB_MAXIMUM),
+            e.call(
+                0x0062_8640,
+                &args![max_total, max_total, aabb + AABB_MAXIMUM],
             );
-            fn_006285e0(e, Ptr::new(min_total), Ptr::new(min_total), Ptr::new(aabb));
+            e.call(0x0062_85e0, &args![min_total, min_total, aabb]);
         };
 
         if e.call(IS_INTERIOR_CELL, &args![cell]).bool() {
@@ -705,7 +706,7 @@ pub fn fn_006281d0(
                                 let shape_owner = e.call(0x004a_e6a0, &args![node]).u32();
                                 let shape = e.call(0x0062_0b80, &args![shape_owner]).u32();
                                 let tolerance = e.global::<f32>(SHAPE_TOLERANCE);
-                                fn_006286a0(e, Ptr::new(shape), transform, tolerance, aabb);
+                                e.call(0x0062_86a0, &args![shape, transform, tolerance, aabb]);
                             }
                             widen(e);
                         }
@@ -1587,6 +1588,30 @@ mod tests {
         // holds it; the stale entry 0x77 is removed.
         assert_eq!(sim.maps[&map][&(0x7a1 + 0x10000)], 4);
         assert_eq!(sim.removed, vec![(map, 0x77)]);
+    }
+
+    /// 00627579, 0062758d, 006275a1: each compare (4, 5, 7) asks for the motion type again.
+    #[test]
+    fn the_motion_type_is_asked_for_each_compare() {
+        for (answers, pushed) in [
+            ([1u32, 1, 1], 1),
+            ([4, 1, 1], 0),
+            ([1, 5, 1], 0),
+            ([1, 1, 7], 0),
+        ] {
+            let (mut e, sim) = update_engine(false, 2);
+            let asked = Rc::new(RefCell::new(0));
+            let count = asked.clone();
+            e.register_double(0x0051_7670, move |_, _| {
+                let n = *count.borrow();
+                *count.borrow_mut() += 1;
+                ret(answers[n])
+            });
+            let this = e.new_object::<LoadedAreaBound>();
+            e.set(this, LoadedAreaBound::pCurrentCell, Ptr::new(0x4000));
+            fn_006271b0(&mut e, this, Ptr::new(0x4000), Ptr::NULL);
+            assert_eq!(sim.borrow().pushed_back.len(), pushed, "{answers:?}");
+        }
     }
 
     #[test]

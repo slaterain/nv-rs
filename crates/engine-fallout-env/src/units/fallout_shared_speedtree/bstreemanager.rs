@@ -278,7 +278,7 @@ pub fn bs_tree_manager_get_model_array(e: &mut Engine, this: Ptr<BSTreeManager>,
         if e.get(this, BSTreeManager::pModelMap).is_null() {
             let memory = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
             let map = if memory != 0 {
-                fn_00665c50(e, Ptr::new(memory), 0x25).addr()
+                e.call(0x0066_5c50, &args![memory, 0x25]).u32()
             } else {
                 0
             };
@@ -333,7 +333,7 @@ pub fn bs_tree_manager_get_model(
     e.with_stack(4, |e, found| {
         e.call(NI_POINTER_CONSTRUCT, &args![found, 0u32]);
         if form != 0 {
-            let array = bs_tree_manager_get_model_array(e, this, form);
+            let array = e.call(0x0066_49c0, &args![this, form]).u32();
             let mut empty_slot: i32 = -1;
             let mut matched = false;
             for slot in 0..1i32 {
@@ -355,7 +355,7 @@ pub fn bs_tree_manager_get_model(
                 } else {
                     let memory = e.call(NI_ALLOCATE, &args![0x50u32]).u32();
                     let model = if memory != 0 {
-                        fn_00666650(e, Ptr::new(memory)).addr()
+                        e.call(0x0066_6650, &args![memory]).u32()
                     } else {
                         0
                     };
@@ -533,7 +533,7 @@ fn build_tree_node(
         seed = e.call(REFERENCE_SEED, &args![reference]).u32();
     }
     let singleton = manager(e);
-    bs_tree_manager_get_model(e, singleton, form, seed, model_pointer);
+    e.call(0x0066_4b50, &args![singleton, form, seed, model_pointer]);
     if pointer_get(e, model_pointer) == 0 {
         return 0;
     }
@@ -541,7 +541,7 @@ fn build_tree_node(
     let model = if typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, shared)) > 2 {
         let memory = e.call(NI_ALLOCATE, &args![0x50u32]).u32();
         let instance = if memory != 0 {
-            fn_00666650(e, Ptr::new(memory)).addr()
+            e.call(0x0066_6650, &args![memory]).u32()
         } else {
             0
         };
@@ -579,7 +579,7 @@ fn build_tree_node(
             e.call(FIXED_STRING_DESTRUCT, &args![name]);
         });
     }
-    fn_006652c0(e, Ptr::new(model), 1);
+    e.call(0x0066_52c0, &args![model, 1]);
     node
 }
 
@@ -648,7 +648,7 @@ pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
         if skip_update == 0 {
             update_from_tes(e, colour);
             let singleton = manager(e);
-            fn_006658b0(e, singleton);
+            e.call(0x0066_58b0, &args![singleton]);
         }
         let distance_pointer = e
             .call(SETTING_VALUE_WORD, &args![TREE_DISTANCE_SETTING])
@@ -657,7 +657,7 @@ pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
         e.call(SET_TREE_DISTANCE, &args![distance]);
         let pointer = e.call(SETTING_VALUE, &args![SETTING_TO_CLAMP]).u32();
         let value = load_float(e, pointer);
-        fn_00665520(e, value);
+        e.call(0x0066_5520, &args![value]);
     });
 }
 
@@ -728,9 +728,11 @@ pub fn fn_00665520(e: &mut Engine, value: f32) {
 /// The float setting `006655a0` returns times the float setting at
 /// `011f9158` (result in `ST0`, rounded to `float`).
 pub fn fn_00665570(e: &mut Engine) -> f32 {
-    let first = fn_006655a0(e);
+    let first = e.call(0x0066_55a0, &args![]).f32();
     let second = setting_float(e, SETTING_MULTIPLIER);
-    (second as f64 * first as f64) as f32
+    // 0066558a, 006655da: `FMUL`, then `FSTP dword`.
+    let product = x87_mul(x87_load32(second.to_bits()), x87_m32(first.to_bits()));
+    f32::from_bits(x87_store32(product))
 }
 
 // Translated from 006655a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -743,9 +745,11 @@ pub fn fn_006655a0(e: &mut Engine) -> f32 {
 /// The float setting `006655f0` returns times the float setting at
 /// `011f9158` (result in `ST0`, rounded to `float`).
 pub fn fn_006655c0(e: &mut Engine) -> f32 {
-    let first = fn_006655f0(e);
+    let first = e.call(0x0066_55f0, &args![]).f32();
     let second = setting_float(e, SETTING_MULTIPLIER);
-    (second as f64 * first as f64) as f32
+    // 0066558a, 006655da: `FMUL`, then `FSTP dword`.
+    let product = x87_mul(x87_load32(second.to_bits()), x87_m32(first.to_bits()));
+    f32::from_bits(x87_store32(product))
 }
 
 // Translated from 006655f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -991,7 +995,7 @@ pub fn bs_tree_manager_remove_background_loaded_tree(
 /// NiPointer<BSTreeModel> *>`, RTTI of vtable `01066434`): builds the base
 /// with `hash_size` buckets (`00665f50`), then sets the map's vtable.
 pub fn fn_00665c50(e: &mut Engine, this: Ptr<NiTPointerMap>, hash_size: u32) -> Ptr<NiTPointerMap> {
-    fn_00665f50(e, this, hash_size);
+    e.call(0x0066_5f50, &args![this, hash_size]);
     e.mem.set_u32(this.addr(), MAP_VTABLE);
     this
 }
@@ -1005,7 +1009,7 @@ pub fn ni_t_pointer_map_scalar_deleting_destructor(
     this: Ptr<NiTPointerMap>,
     flags: u32,
 ) -> Ptr<NiTPointerMap> {
-    fn_00665fc0(e, this);
+    e.call(0x0066_5fc0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1824,6 +1828,26 @@ mod tests {
         assert_eq!(e.call(0x0066_55c0, &[]).f32(), 2.0);
         e.set_global(SETTING_A + 4, 0x7f80_0001u32);
         assert_eq!(e.call(0x0066_55a0, &[]).f32().to_bits(), 0x7fc0_0001);
+    }
+
+    /// 0066558a, 006655da: at 24 bits the product is rounded by the `FMUL` and again, into a
+    /// subnormal, by the `FSTP dword`. (2^23 - 1) 2^-149 times 1 - 2^-24 ties at the second.
+    #[test]
+    fn the_distances_round_twice_at_24_bits() {
+        let mut e = Engine::new();
+        e.map(SETTING_A & !0xfff, 0x1000);
+        e.map(SETTING_MULTIPLIER & !0xfff, 0x1000);
+        for base in [SETTING_A, SETTING_B] {
+            e.mem.set_u32(base + 4, 0x007f_ffff);
+        }
+        e.mem.set_u32(SETTING_MULTIPLIER + 4, 0x3f7f_ffff);
+        e.register(SETTING_VALUE, |_, a| ret(a[0] + 4));
+        for (word, want) in [(0x027f, 0x007f_ffff), (0x007f, 0x007f_fffe)] {
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            assert_eq!(fn_00665570(&mut e).to_bits(), want, "{word:04x}");
+            assert_eq!(fn_006655c0(&mut e).to_bits(), want, "{word:04x}");
+        }
+        crate::units::crt::set_x87_control_word(&mut e, 0x027f);
     }
 
     /// An engine with the canopy shadow doubles; `texture_image` is the

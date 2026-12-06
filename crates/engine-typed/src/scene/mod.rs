@@ -57,6 +57,9 @@
 //! SpeedTree's leaves as the leaf geometry asks for them: the discrete leaf level (`00b08610`), a
 //! level's record (`00b28e40`) and the vertex program table (`00b27870` through `00b08af0`).
 //!
+//! [`tree_model`]: `BSTreeModel`, the geometry, shaders and textures made from a SpeedTree.
+//! [`tree_manager`]: `BSTreeManager` and the settings the trees are made with.
+//!
 //! [`maths`]: the matrix inverse the skinned bound asks (`004b46a0` with `004b45b0`, `004b4600`), the
 //! row vector times a matrix (`004b3ae0`), the linear interpolation (`004b3ab0`), the distance
 //! against a radius (`004b5440`, `004b5470`) and a map's first item (`004b9ba0`). [`helpers`]: the
@@ -88,6 +91,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiNode};
+use tree_model::BSTreeModel;
 
 pub mod children;
 pub mod classes;
@@ -102,6 +106,8 @@ pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod speedtree;
+pub mod tree_manager;
+pub mod tree_model;
 pub mod trees;
 pub mod walk;
 
@@ -304,6 +310,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_0f90, trees::set_app_culled(Ptr, u8)),
         entry!(0x0043_b370, trees::set_flag(Ptr, u8, u32)),
         entry!(0x0066_6020, trees::model_map_base_drop(Ptr)),
+        // The tree model.
+        entry!(0x0066_6910, tree_model::delete_speed_tree(Ptr, u32) -> Ptr),
+        entry!(0x0066_6f00, tree_model::is_instance(Ptr<BSTreeModel>) -> bool),
+        entry!(0x0066_7120, tree_model::delete_pointer_array(Ptr, u32) -> Ptr),
+        entry!(0x0066_94e0, tree_model::construct_pointer(Ptr) -> Ptr),
+        entry!(0x0066_98f0, tree_model::create_alpha_property() -> Ptr),
+        entry!(0x0066_a630, tree_model::rigid_body(Ptr<BSTreeModel>) -> u32),
+        // The tree manager and its settings.
+        entry!(0x0066_5570, tree_manager::near_distance() -> f32),
+        entry!(0x0066_55a0, tree_manager::near_distance_base() -> f32),
+        entry!(0x0066_55c0, tree_manager::far_distance() -> f32),
+        entry!(0x0066_55f0, tree_manager::far_distance_base() -> f32),
+        entry!(0x0066_b0b0, tree_manager::tree_size_conversion() -> f32),
         // SpeedTree: the position, the level of detail, the level counts, the geometry record.
         entry!(0x00b0_65e0, speedtree::set_position(Ptr, f32, f32, f32)),
         entry!(0x00b0_8480, speedtree::set_lod_level(Ptr, f32)),

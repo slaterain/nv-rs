@@ -183,7 +183,7 @@ pub fn bs_tree_manager_bs_tree_manager(
         .call(SETTING_VALUE_WORD, &args![TREE_DISTANCE_SETTING])
         .u32();
     let distance = e.mem.u32(distance_pointer);
-    fn_00664720(e, distance);
+    e.call(0x0066_4720, &args![distance]);
 
     let map_memory = e.call(OPERATOR_NEW, &args![0x40u32]).u32();
     let map = if map_memory != 0 {
@@ -216,7 +216,7 @@ pub fn fn_00664720(e: &mut Engine, value: u32) {
 pub fn bs_tree_manager_destructor(e: &mut Engine, this: Ptr<BSTreeManager>) {
     let base = this.addr();
     e.call(CLEAR_TREES, &args![0u32]);
-    fn_00664820(e, 0);
+    e.call(0x0066_4820, &args![0]);
     e.call(0x0045_1570, &args![0u32]);
     e.call(0x0045_1520, &args![1u32]);
     e.call(0x004f_3310, &args![]);
@@ -262,11 +262,11 @@ pub fn fn_00664870(e: &mut Engine, replace: u8) {
                 e.call(GUARD_DESTRUCT, &args![guard]);
                 return;
             }
-            fn_00664940(e);
+            e.call(0x0066_4940, &args![]);
         }
         let memory = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
         let manager = if memory != 0 {
-            bs_tree_manager_bs_tree_manager(e, Ptr::new(memory)).addr()
+            e.call(0x0066_4440, &args![memory]).u32()
         } else {
             0
         };
@@ -282,7 +282,7 @@ pub fn fn_00664940(e: &mut Engine) {
     let manager = e.global::<u32>(INSTANCE);
     if manager != 0 {
         if manager != 0 {
-            fn_00664990(e, Ptr::new(manager), 1);
+            e.call(0x0066_4990, &args![manager, 1]);
         }
         e.set_global(INSTANCE, 0u32);
     }
@@ -292,7 +292,7 @@ pub fn fn_00664940(e: &mut Engine) {
 /// `BSTreeManager::__scalar_deleting_destructor_`: runs the destructor and,
 /// when bit 0 of `flags` is set, deletes the memory. Returns `this`.
 pub fn fn_00664990(e: &mut Engine, this: Ptr<BSTreeManager>, flags: u32) -> Ptr<BSTreeManager> {
-    bs_tree_manager_destructor(e, this);
+    e.call(0x0066_4740, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

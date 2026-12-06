@@ -1,0 +1,116 @@
+//! The differential tests of the tree nodes, tree models and tree manager
+//! (`engine_typed::scene::{tree_node, tree_model, tree_manager}`) and of the loaded area's walls
+//! (`engine_typed::havok::area_bound`) against their translations.
+//!
+//! Every stand-in writes its words to the log, which the comparison reads as memory, and the
+//! allocators fill their blocks with [`DIRTY`].
+
+use engine as _;
+use engine_core::prelude::*;
+use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::leaf;
+use engine_typed::{
+    animation, collision, crt, dispatch, extra_data, game_update, havok, multibound, scene,
+    speedtree,
+};
+
+#[path = "typed_trees/area_bound.rs"]
+mod area_bound;
+#[path = "typed_trees/manager.rs"]
+mod manager;
+#[path = "typed_trees/model.rs"]
+mod model;
+
+/// What the stand-ins were called with: a count, then (tag, word) pairs.
+const LOG: u32 = 0x0300_0000;
+const LOG_SIZE: u32 = 0x8000;
+/// The byte that fills a block the game has not written.
+const DIRTY: u8 = 0x6b;
+const MAX_CALLS: usize = 20_000;
+const FLOAT_SWEEP: usize = 64;
+
+fn log(e: &mut Engine, tag: u32, word: u32) {
+    let n = e.mem.u32(LOG);
+    assert!(8 * n + 12 <= LOG_SIZE, "the stand-ins' log is full");
+    e.mem.set_u32(LOG + 4 + 8 * n, tag);
+    e.mem.set_u32(LOG + 8 + 8 * n, word);
+    e.mem.set_u32(LOG, n + 1);
+}
+
+/// Registers a stand-in at `at` that logs its first `WORDS` words under its address, then does
+/// `answer`.
+fn stand_in(
+    e: &mut Engine,
+    at: u32,
+    words: usize,
+    answer: impl Fn(&mut Engine, &[u32]) -> Ret + Send + Sync + 'static,
+) {
+    e.register_double(at, move |e, a| {
+        for &word in &a[..words] {
+            log(e, at, word);
+        }
+        answer(e, a)
+    });
+}
+
+/// `size` bytes of [`DIRTY`].
+fn dirty(e: &mut Engine, size: u32) -> u32 {
+    let at = e.mem.alloc(size);
+    e.mem.write(at, &vec![DIRTY; size as usize]);
+    at
+}
+
+/// The log, the pages of globals and constants the trees use, the interlocked counters and the
+/// allocators.
+fn world(e: &mut Engine) {
+    e.map(LOG, LOG_SIZE);
+    for page in [0x011d_5000, 0x011f_9000, 0x0120_2000] {
+        e.map(page, 0x1000);
+    }
+    for (at, step) in [(0x00fd_f1c0, 1), (0x00fd_f1c4, u32::MAX)] {
+        stand_in(e, at, 1, move |e, a| {
+            let count = e.mem.u32(a[0]).wrapping_add(step);
+            e.mem.set_u32(a[0], count);
+            count.into_ret()
+        });
+    }
+    // `MemoryManager::Allocate` (`operator new` is native) and the Ni allocator.
+    stand_in(e, 0x00aa_3e40, 2, |e, a| dirty(e, a[1]).into_ret());
+    stand_in(e, 0x00aa_13e0, 1, |e, a| dirty(e, a[0]).into_ret());
+    stand_in(e, 0x0040_1030, 1, |_, _| Ret::default());
+    stand_in(e, 0x00aa_1460, 2, |_, _| Ret::default());
+}
+
+/// A counted object with `count` references whose `DeleteThis` (slot 1) logs it.
+fn counted(e: &mut Engine, count: u32) -> u32 {
+    const DELETE_THIS: u32 = 0x00ff_5000;
+    stand_in(e, DELETE_THIS, 1, |_, _| Ret::default());
+    let vtable = e.mem.alloc(8);
+    e.mem.set_u32(vtable + 4, DELETE_THIS);
+    let object = dirty(e, 0x10);
+    e.mem.set_u32(object, vtable);
+    e.mem.set_u32(object + 4, count);
+    object
+}
+
+trait Trees {
+    /// The families the trees' code reaches.
+    fn trees(self) -> Diff;
+}
+
+impl Trees for Diff {
+    fn trees(self) -> Diff {
+        self.family(&scene::SCENE)
+            .family(&speedtree::SPEEDTREE)
+            .family(&havok::HAVOK)
+            .family(&dispatch::DISPATCH)
+            .family(&animation::ANIMATION)
+            .family(&game_update::GAME_UPDATE)
+            .family(&collision::COLLISION)
+            .family(&multibound::MULTIBOUND)
+            .family(&extra_data::EXTRA_DATA)
+            .family(&crt::CRT)
+            .family(&leaf::LEAVES)
+            .max_calls(MAX_CALLS)
+    }
+}

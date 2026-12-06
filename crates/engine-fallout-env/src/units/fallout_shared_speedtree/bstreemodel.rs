@@ -230,11 +230,11 @@ fn setting_value(e: &mut Engine, setting: u32) -> f32 {
 pub fn bs_tree_model_destructor(e: &mut Engine, this: Ptr<BSTreeModel>) {
     let t = this.addr();
     e.mem.set_u32(t, BS_TREE_MODEL_VTABLE);
-    bs_tree_model_clear_model(e, this);
+    e.call(0x0066_6fc0, &args![this]);
     if e.get(this, BSTreeModel::pSpeedTree) != 0 {
         let tree = e.get(this, BSTreeModel::pSpeedTree);
         if tree != 0 {
-            fn_00666910(e, Ptr::new(tree), 1);
+            e.call(0x0066_6910, &args![tree, 1]);
         }
         e.set(this, BSTreeModel::pSpeedTree, 0);
     }
@@ -295,7 +295,7 @@ pub fn bs_tree_model_apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, t
         e.call(NI_POINTER_CONSTRUCT, &args![held, 0u32]);
         if tree.is_null()
             || e.get(this, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
         {
             e.call(NI_POINTER_DESTRUCT, &args![held]);
             return;
@@ -315,15 +315,15 @@ pub fn bs_tree_model_apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, t
                 e.call(setter, &args![speed_tree, x87_quiet_bits(value)]);
             }
         }
-        let mut curve = x87_store32(f64::from(fn_00666f20(e)));
+        let mut curve = x87_store32(f64::from(e.call(0x0066_6f20, &args![]).f32()));
         if x87_load32(curve) < zero {
             curve = tree_value(e, tree, TREE_SLOT_194);
         }
         if x87_load32(curve) >= zero {
             e.set(this, BSTreeModel::fCurveScalar, x87_quiet_bits(curve));
         }
-        let mut low = x87_store32(f64::from(fn_00666f80(e)));
-        let mut high = x87_store32(f64::from(fn_00666fa0(e)));
+        let mut low = x87_store32(f64::from(e.call(0x0066_6f80, &args![]).f32()));
+        let mut high = x87_store32(f64::from(e.call(0x0066_6fa0, &args![]).f32()));
         let (a, b) = (x87_load32(low), x87_load32(high));
         if a < zero || a > right || b < zero || b > right || b < a {
             low = tree_value(e, tree, TREE_SLOT_19C);
@@ -451,7 +451,7 @@ fn delete_pointer_array(e: &mut Engine, slot: u32) {
     if e.mem.u32(slot) != 0 {
         let array = e.mem.u32(slot);
         if array != 0 {
-            fn_00667120(e, Ptr::new(array), 3);
+            e.call(0x0066_7120, &args![array, 3]);
         }
         e.mem.set_u32(slot, 0);
     }
@@ -466,10 +466,10 @@ fn delete_pointer_array(e: &mut Engine, slot: u32) {
 pub fn bs_tree_model_clear_model(e: &mut Engine, this: Ptr<BSTreeModel>) {
     let t = this.addr();
     if e.get(this, BSTreeModel::pspBranchData) != 0 {
-        bs_tree_model_fn_00666f00(e, this);
+        e.call(0x0066_6f00, &args![this]);
         let array = e.get(this, BSTreeModel::pspBranchData);
         if array != 0 {
-            fn_00667120(e, Ptr::new(array), 3);
+            e.call(0x0066_7120, &args![array, 3]);
         }
         e.set(this, BSTreeModel::pspBranchData, 0);
     }
@@ -521,7 +521,7 @@ pub fn fn_00667120(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translation incomplete: 00667190 - the compiler's exception frame (FS:[0] chain) and the /GS stack cookie check (00ec408c) are not translated
 pub fn bs_tree_model_create_geometry(e: &mut Engine, this: Ptr<BSTreeModel>, tree: Ptr) {
     let t = this.addr();
-    if e.get(this, BSTreeModel::pSpeedTree) == 0 || bs_tree_model_fn_00666f00(e, this) {
+    if e.get(this, BSTreeModel::pSpeedTree) == 0 || e.call(0x0066_6f00, &args![this]).bool() {
         return;
     }
     e.call(0x0066_7470, &args![this]);
@@ -767,7 +767,7 @@ pub fn bs_tree_model_init_as_instance(
         );
         if base.is_null()
             || e.get(base, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, base)
+            || e.call(0x0066_6f00, &args![base]).bool()
             || e.get(this, BSTreeModel::eType) != 0
         {
             e.call(LOCK_LEAVE, &args![TREE_LOCK]);
@@ -940,7 +940,7 @@ pub fn bs_tree_model_init_from_base(
         };
         if !e.call(SPEED_TREE_LOAD_TREE, &args![tree, name]).bool() {
             if tree != 0 {
-                fn_00666910(e, Ptr::new(tree), 1);
+                e.call(0x0066_6910, &args![tree, 1]);
             }
             e.call(SCOPE_CLOSE, &args![scope]);
             return false;
@@ -1284,7 +1284,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
             > e.global::<f64>(MINIMUM_TRUNK_HEIGHT)
         {
             if x87_load32(scale_bits) == e.global::<f64>(ONE) {
-                let rigid = fn_0066a630(e, this);
+                let rigid = e.call(0x0066_a630, &args![this]).u32();
                 e.call(NI_POINTER_ASSIGN, &args![body, rigid]);
             } else {
                 let width = e.get(this, BSTreeModel::fTrunkWidth);
@@ -1332,7 +1332,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                         let data = pointer(e, slot);
                         e.call(TRI_STRIPS_CONSTRUCTOR, &args![block, data]).u32()
                     };
-                    let alpha = bs_tree_model_create_alpha_property(e).addr();
+                    let alpha = e.call(0x0066_98f0, &args![]).u32();
                     if alpha != 0 {
                         e.call(ALPHA_SET_004393C0, &args![alpha, 0u32]);
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
@@ -1350,14 +1350,14 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                             e.call(SHAPE_00539EF0, &args![shape, value]);
                         }
                     }
-                    if bs_tree_model_fn_00666f00(e, this) {
+                    if e.call(0x0066_6f00, &args![this]).bool() {
                         e.call(SET_SHADER, &args![shape, shader]);
                     }
                     e.vcall(node, NODE_SLOT_11C, &args![u32::from(index), shape]);
                 }
                 index = index.wrapping_add(1);
             }
-            if !bs_tree_model_fn_00666f00(e, this) {
+            if !e.call(0x0066_6f00, &args![this]).bool() {
                 let mut index: u16 = 0;
                 while u32::from(index) < u32::from(count) {
                     let i = u32::from(index) * 4;
@@ -1401,7 +1401,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                         let data = pointer(e, slot);
                         e.call(TRI_SHAPE_CONSTRUCTOR, &args![block, data]).u32()
                     };
-                    let alpha = bs_tree_model_create_alpha_property(e).addr();
+                    let alpha = e.call(0x0066_98f0, &args![]).u32();
                     if alpha != 0 {
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
                     }
@@ -1568,7 +1568,7 @@ pub fn bs_tree_model_fn_00667470(e: &mut Engine, this: Ptr<BSTreeModel>) {
         let value = record + 0x17c;
         let r = |offset: u32| record + offset;
         e.call(GEOMETRY_CONSTRUCTOR, &args![record]);
-        if e.get(this, BSTreeModel::pSpeedTree) == 0 || bs_tree_model_fn_00666f00(e, this) {
+        if e.get(this, BSTreeModel::pSpeedTree) == 0 || e.call(0x0066_6f00, &args![this]).bool() {
             e.call(GEOMETRY_DESTRUCTOR, &args![record]);
             return;
         }
@@ -1784,7 +1784,7 @@ pub fn bs_tree_model_fn_00667470(e: &mut Engine, this: Ptr<BSTreeModel>) {
             e.call(NI_POINTER_CONSTRUCT, &args![holder, made]);
             let count = e.call(INDEX_SET_SIZE, &args![set]).u32();
             let held = pointer(e, holder);
-            fn_006684d0(e, Ptr::new(held), colors, count as u16);
+            e.call(0x0066_84d0, &args![held, colors, count as u16]);
             let block = e.call(NI_NEW, &args![0x50u32]).u32();
             let strips = if block == 0 {
                 0
@@ -1925,7 +1925,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
         let tree = e.get(this, BSTreeModel::pSpeedTree);
         if tree == 0
             || e.call(SPEED_TREE_LEAF_FLOATS, &args![tree]).u32() == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
         {
             finish(e);
             return;
@@ -1992,7 +1992,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
             let word = e.call(SPEED_TREE_0044EDB0, &args![tree]).u32();
             let value = x87_store32(e.call(VALUE_00792760, &args![word]).f64());
             let shader_data = pointer(e, t + 0x20);
-            fn_006694c0(e, Ptr::new(shader_data), f32::from_bits(value));
+            e.call(0x0066_94c0, &args![shader_data, f32::from_bits(value)]);
             if !form.is_null() {
                 let value = x87_store32(e.vcall(form.addr(), TREE_SLOT_1C4, &args![]).f64());
                 let shader_data = pointer(e, t + 0x20);
@@ -2145,7 +2145,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
             };
             e.call(NI_POINTER_ASSIGN, &args![holder, made]);
             let held = pointer(e, holder);
-            fn_006684d0(e, Ptr::new(held), colors, corners);
+            e.call(0x0066_84d0, &args![held, colors, corners]);
             let block = e.call(NI_NEW, &args![0x90u32]).u32();
             let property = if block == 0 {
                 0
@@ -3538,7 +3538,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
         e.mem.set_u32(direction + 4, y);
         e.mem.set_u32(direction + 8, 0.0f32.to_bits());
         if e.get(this, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
             || tree == 0
         {
             e.call(SCOPE_END_00B02AC0, &args![scope]);
@@ -3571,7 +3571,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
             0
         };
         e.call(NI_POINTER_ASSIGN, &args![t + 0x1c, shape]);
-        let property = bs_tree_model_create_alpha_property(e).addr();
+        let property = e.call(0x0066_98f0, &args![]).u32();
         e.call(NI_POINTER_CONSTRUCT, &args![alpha, property]);
         if pointer(e, alpha) != 0 {
             let property = pointer(e, alpha);
@@ -3616,7 +3616,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
         };
         if kept != 0 {
             let renderer = e.call(RENDERER_0043C4B0, &[]).u32();
-            let word = fn_006698d0(e, Ptr::new(kept));
+            let word = e.call(0x0066_98d0, &args![kept]).u32();
             let shape = pointer(e, t + 0x1c);
             e.vcall(renderer, 0xec, &args![shape, 0u32, 0u32, word]);
             let renderer = e.call(RENDERER_0043C4B0, &[]).u32();
