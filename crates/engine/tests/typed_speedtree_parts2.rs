@@ -490,6 +490,7 @@ fn vector_insert_offsets() {
         .assert_same();
     Diff::new(entry!(0x00b1_fd50, vector_storage::insert_record(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
         .speedtree()
+        .family(&forms::FORMS)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| insert_setup(e, c, 24))
         .run()
