@@ -23,6 +23,9 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-006: `units/crt/misc2.rs`, in two parts.
+#[path = "typed_crt/misc2_a.rs"]
+mod misc2_a;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
