@@ -901,7 +901,6 @@ fn spline_world(e: &mut Engine) {
         e.mem.set_u32(INVALID_COUNT, e.mem.u32(INVALID_COUNT) + 1);
         Ret::default()
     });
-    e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.register(VECTOR_CVEC_CONSTRUCT, construct_vector);
     e.register(0x0065_d3a0, construct_vector);
     e.register(0x0065_f240, tidy_float_vector);

@@ -610,11 +610,8 @@ fn throw_world(e: &mut Engine, typed: bool) {
     stub(e, 0x0f20_0010, what);
     stub(e, 0x00ec_79a1, 0);
     stub(e, 0x00ec_db42, what);
-    let vtable = block(e, 8, &[0, 0x0f20_0010]);
-    e.register_double(0x00ec_78f1, move |e, a| {
-        e.mem.set_u32(a[0], vtable);
-        ret(a[0])
-    });
+    e.put_vtable(0x010f_1fa4, &[0, 0x0f20_0010]);
+    e.register(0x00ec_d1c7, |e, a| ret(e.mem.alloc(a[0])));
     stub(e, 0x0064_df10, 0);
     e.register_double(FORMAT, move |e, a| {
         let text = if typed {
