@@ -1,4 +1,5 @@
-//! The `ObstacleData` record: its constructor, destructor and scalar deleting destructor.
+//! The `ObstacleData` record and the `ReferenceObstacleArray` that holds a reference's records:
+//! their constructors, destructors and scalar deleting destructors.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -17,6 +18,11 @@ const OPERATOR_DELETE_SIZED: u32 = 0x00aa_1460;
 const OBSTACLE_DATA_VTABLE: u32 = 0x0106_c490;
 /// The record's size (`operator delete` frees `0x8c` bytes).
 const OBSTACLE_DATA_SIZE: u32 = 0x8c;
+const OBSTACLE_ARRAY_CTOR: u32 = 0x006c_6160;
+const OBSTACLE_ARRAY_DTOR: u32 = 0x006c_6190;
+const REFERENCE_OBSTACLE_ARRAY_VTABLE: u32 = 0x0106_c484;
+/// The array's size (`operator delete` frees `0x1c` bytes).
+const REFERENCE_OBSTACLE_ARRAY_SIZE: u32 = 0x1c;
 
 /// The `ObstacleData` field offsets.
 const P_RIGID_BODY: u32 = 0x0c;
@@ -29,6 +35,10 @@ const AABB_MAX: u32 = 0x64;
 const B_ACTIVE: u32 = 0x74;
 const NAVMESHES: u32 = 0x78;
 const SP_3D_NODE: u32 = 0x88;
+
+/// The `ReferenceObstacleArray` field offsets.
+const I_FORM_ID: u32 = 0x08;
+const OBSTACLES: u32 = 0x0c;
 
 // Typed from 006c23c0
 /// The `ObstacleData` constructor: the reference-counted base (`004968b0`), the vtable, null
@@ -68,6 +78,44 @@ pub fn obstacle_data_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr
     typed_call!(FAMILY, 0x006c_24d0, obstacle_data_drop(e, this));
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, OBSTACLE_DATA_SIZE]);
+    }
+    this
+}
+
+// Typed from 006c1480
+/// The `ReferenceObstacleArray` constructor: the reference-counted base (`004968b0`), the vtable,
+/// the `Obstacles` array constructed (`006c6160`) and a zero `iFormID`. Returns `this`.
+pub fn reference_obstacle_array_new(e: &mut Engine, this: Ptr) -> Ptr {
+    let base = this.addr();
+    e.call(REFERENCE_COUNTED_CTOR, &args![this]);
+    e.mem.set_u32(base, REFERENCE_OBSTACLE_ARRAY_VTABLE);
+    e.call(OBSTACLE_ARRAY_CTOR, &args![base + OBSTACLES]);
+    e.mem.set_u32(base + I_FORM_ID, 0);
+    this
+}
+
+// Typed from 006c1520
+/// The `ReferenceObstacleArray` destructor: the vtable, a zero `iFormID`, the `Obstacles` array
+/// destroyed (`006c6190`) and the reference-counted base destructor (`00496910`).
+pub fn reference_obstacle_array_drop(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.mem.set_u32(base, REFERENCE_OBSTACLE_ARRAY_VTABLE);
+    e.mem.set_u32(base + I_FORM_ID, 0);
+    e.call(OBSTACLE_ARRAY_DTOR, &args![base + OBSTACLES]);
+    e.call(REFERENCE_COUNTED_DTOR, &args![this]);
+}
+
+// Typed from 006c14f0
+/// The `ReferenceObstacleArray` scalar deleting destructor: the destructor
+/// ([`reference_obstacle_array_drop`]), then the sized `operator delete` (`0x1c` bytes) when bit 0
+/// of `flags` is set. Returns `this`.
+pub fn reference_obstacle_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    typed_call!(FAMILY, 0x006c_1520, reference_obstacle_array_drop(e, this));
+    if flags & 1 != 0 {
+        e.call(
+            OPERATOR_DELETE_SIZED,
+            &args![this, REFERENCE_OBSTACLE_ARRAY_SIZE],
+        );
     }
     this
 }

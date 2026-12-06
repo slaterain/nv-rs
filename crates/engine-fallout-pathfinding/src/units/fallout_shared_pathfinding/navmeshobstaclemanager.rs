@@ -1728,7 +1728,7 @@ pub fn fn_006c1190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, reference:
         if !map_get(e, form_id_map, form_id, array) {
             let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
             let created = if memory != 0 {
-                reference_obstacle_array_construct(e, Ptr::new(memory)).addr()
+                e.call(0x006c_1480, &args![memory]).u32()
             } else {
                 0
             };
@@ -1796,7 +1796,7 @@ pub fn reference_obstacle_array_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    reference_obstacle_array_destructor(e, this);
+    e.call(0x006c_1520, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE_SIZED, &args![this, 0x1cu32]);
     }
@@ -1857,10 +1857,12 @@ pub fn fn_006c1590(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, form_id: u
                     rigid_body
                 ],
             );
-            bs_simple_list_obstacle_data_remove(
-                e,
-                Ptr::new(base + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                Ptr::new(obstacle),
+            e.call(
+                0x0063_1620,
+                &args![
+                    base + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                    obstacle
+                ],
             );
             if e.get(this, NavMeshObstacleManager::bDrawObstacles) {
                 e.call(REMOVE_BOUNDING_BOX_NODE, &args![this, obstacle]);
@@ -1946,10 +1948,12 @@ pub fn fn_006c1920(e: &mut Engine, this: Ptr<NavMeshObstacleManager>, form_id: u
                     rigid_body
                 ],
             );
-            bs_simple_list_obstacle_data_remove(
-                e,
-                Ptr::new(base + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                Ptr::new(obstacle),
+            e.call(
+                0x0063_1620,
+                &args![
+                    base + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                    obstacle
+                ],
             );
             pointer_release(e, obstacle);
             index += 1;
@@ -4075,20 +4079,14 @@ pub fn nav_mesh_obstacle_manager_draw_obstacles(
         e.mem.set_u32(position, first);
         while word(e, position) != 0 {
             pointer_init(e, array, 0);
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(form_id_map),
-                Ptr::new(position),
-                Ptr::new(key),
-                Ptr::new(array),
-            );
+            e.call(0x0055_9120, &args![form_id_map, position, key, array]);
             let mut index = 0;
             while index < obstacle_count(e, array) {
                 let obstacles = obstacles_of(e, array);
                 let element = array_at(e, obstacles, index);
                 pointer_copy(e, obstacle, element);
                 pointer_init(e, node, 0);
-                nav_mesh_obstacle_manager_create_bounding_box3d_node(e, this, obstacle, node);
+                e.call(0x006c_5840, &args![this, obstacle, node]);
                 attach_to_root(e, this, node);
                 pointer_release(e, node);
                 pointer_release(e, obstacle);
@@ -4289,7 +4287,7 @@ pub fn nav_mesh_obstacle_manager_add_bounding_box3d_node(
     e.with_stack(4, |e, node| {
         let node = node.addr();
         pointer_init(e, node, 0);
-        nav_mesh_obstacle_manager_create_bounding_box3d_node(e, this, obstacle, node);
+        e.call(0x006c_5840, &args![this, obstacle, node]);
         attach_to_root(e, this, node);
         update_root(e, this);
         pointer_release(e, node);

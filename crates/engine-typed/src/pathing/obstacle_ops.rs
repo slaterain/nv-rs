@@ -5,7 +5,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-use super::{obstacle_data, obstacle_listeners, FAMILY};
+use super::{obstacle_containers, obstacle_data, obstacle_debug, obstacle_listeners, FAMILY};
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -22,12 +22,10 @@ const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const ADD_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c30;
 const REMOVE_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c80;
-const LIST_REMOVE_OBSTACLE_DATA: u32 = 0x0063_1620;
 const OBSTACLE_PREPARE: u32 = 0x006c_2650;
 const OBSTACLE_REFRESH: u32 = 0x006c_3440;
 const OBSTACLE_ARRAY_REFRESH: u32 = 0x006c_3520;
 const OBSTACLE_ARRAY_ADD: u32 = 0x006c_61b0;
-const ADD_BOUNDING_BOX_NODE: u32 = 0x006c_5b20;
 const REMOVE_BOUNDING_BOX_NODE: u32 = 0x006c_5c50;
 const FORM_TYPE: u32 = 0x0040_1170;
 const IS_SLIDING_DOOR: u32 = 0x0051_8080;
@@ -347,9 +345,14 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
                 MAP_REMOVE,
                 &args![base + RIGID_BODY_TO_OBSTACLE_MAP, rigid_body],
             );
-            e.call(
-                LIST_REMOVE_OBSTACLE_DATA,
-                &args![base + OBSTACLES_UPDATE_LIST, obstacle],
+            typed_call!(
+                FAMILY,
+                0x0063_1620,
+                obstacle_containers::list_remove(
+                    e,
+                    Ptr::new(base + OBSTACLES_UPDATE_LIST),
+                    Ptr::new(obstacle)
+                )
             );
             pointer_release(e, obstacle);
             index += 1;
@@ -365,7 +368,11 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
                 queue_overlapping_navmeshes(e, this, obstacle, 0x11);
             }
             if e.mem.u8(base + B_DRAW_OBSTACLES) != 0 {
-                e.call(ADD_BOUNDING_BOX_NODE, &args![this, obstacle]);
+                typed_call!(
+                    FAMILY,
+                    0x006c_5b20,
+                    obstacle_debug::add_bounding_box_node(e, this, obstacle)
+                );
             }
             let rigid_body = rigid_body_of(e, obstacle);
             typed_call!(
