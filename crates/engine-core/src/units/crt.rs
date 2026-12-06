@@ -1391,12 +1391,11 @@ pub fn crt_get_string_type_a_stat(
         } else {
             code_page
         };
+        // Both conversions go through the import table's word, read once.
+        let multi_byte_to_wide = e.mem.u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR);
         let flags = u32::from(error != 0) * 8 + 1;
         let count = e
-            .call(
-                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
-                &[code_page, flags, text, length, 0, 0],
-            )
+            .call(multi_byte_to_wide, &[code_page, flags, text, length, 0, 0])
             .u32();
         if count == 0 {
             return 0;
@@ -1418,6 +1417,7 @@ pub fn crt_get_string_type_a_stat(
                     code_page,
                     count,
                     result_slot,
+                    multi_byte_to_wide,
                 )
             })
         } else {
@@ -1442,13 +1442,15 @@ pub fn crt_get_string_type_a_stat(
                 code_page,
                 count,
                 result_slot,
+                multi_byte_to_wide,
             )
         }
     })
 }
 
-/// The wide path's tail: clears the buffer, converts into it and asks
-/// `GetStringTypeW`, then `__freea`.
+/// The wide path's tail: clears the buffer, converts into it (through the
+/// `MultiByteToWideChar` word given) and asks `GetStringTypeW`, then
+/// `__freea`.
 #[allow(clippy::too_many_arguments)]
 fn string_type_wide(
     e: &mut Engine,
@@ -1460,11 +1462,12 @@ fn string_type_wide(
     code_page: u32,
     count: u32,
     result_slot: u32,
+    multi_byte_to_wide: u32,
 ) -> u32 {
     mem::memset(e, buffer, 0, count.wrapping_mul(2));
     let converted = e
         .call(
-            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            multi_byte_to_wide,
             &[code_page, 1, text, length, buffer, count],
         )
         .u32();
@@ -1909,13 +1912,19 @@ pub fn convertcp(
     if from == to {
         return 0;
     }
-    // CPINFO at EBP-0x18 (MaxCharSize first).
-    let single_byte = e.with_stack(0x14, |e, info| {
+    // CPINFO at EBP-0x18 (MaxCharSize first). `GetCPInfo` and
+    // `MultiByteToWideChar` are called through the import table's words,
+    // read before the first `GetCPInfo` and after it.
+    let get_cp_info = e.mem.u32(IMPORT_GET_CP_INFO);
+    let (single_byte, multi_byte_to_wide) = e.with_stack(0x14, |e, info| {
         let info = info.addr();
-        e.call(IMPORT_GET_CP_INFO, &[from, info]).u32() != 0
+        let first = e.call(get_cp_info, &[from, info]).u32();
+        let multi_byte_to_wide = e.mem.u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR);
+        let single_byte = first != 0
             && e.mem.u32(info) == 1
-            && e.call(IMPORT_GET_CP_INFO, &[to, info]).u32() != 0
-            && e.mem.u32(info) == 1
+            && e.call(get_cp_info, &[to, info]).u32() != 0
+            && e.mem.u32(info) == 1;
+        (single_byte, multi_byte_to_wide)
     });
     let count = if single_byte {
         if length == u32::MAX {
@@ -1925,10 +1934,7 @@ pub fn convertcp(
         }
     } else {
         let count = e
-            .call(
-                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
-                &[from, 1, text, length, 0, 0],
-            )
+            .call(multi_byte_to_wide, &[from, 1, text, length, 0, 0])
             .u32();
         if count == 0 {
             return 0;
@@ -1951,6 +1957,7 @@ pub fn convertcp(
                 output_size,
                 count,
                 single_byte,
+                multi_byte_to_wide,
             },
         )
     };
@@ -1988,16 +1995,19 @@ struct ConvertArgs {
     output_size: u32,
     count: u32,
     single_byte: bool,
+    /// The `MultiByteToWideChar` word read from the import table.
+    multi_byte_to_wide: u32,
 }
 
 /// The second half of [`convertcp`]: into wide characters at `wide`, then
-/// out to the target code page; releases the wide buffer.
+/// out to the target code page; releases the wide buffer. Without an output
+/// buffer `WideCharToMultiByte` is called through its import table word.
 fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
     let mut result = 0;
     mem::memset(e, wide, 0, a.count.wrapping_mul(2));
     let converted = e
         .call(
-            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            a.multi_byte_to_wide,
             &[a.from, 1, a.text, a.length, wide, a.count],
         )
         .u32();
@@ -2013,14 +2023,12 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
                 result = a.output;
             }
         } else {
+            let wide_to_multi_byte = e.mem.u32(IMPORT_WIDE_CHAR_TO_MULTI_BYTE);
             let mut size = a.count;
             let mut sized = true;
             if !a.single_byte {
                 size = e
-                    .call(
-                        IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
-                        &[a.to, 0, wide, a.count, 0, 0, 0, 0],
-                    )
+                    .call(wide_to_multi_byte, &[a.to, 0, wide, a.count, 0, 0, 0, 0])
                     .u32();
                 sized = size != 0;
             }
@@ -2029,7 +2037,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
                 if result != 0 {
                     let written = e
                         .call(
-                            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+                            wide_to_multi_byte,
                             &[a.to, 0, wide, size, result, size, 0, 0],
                         )
                         .u32();
@@ -5345,18 +5353,21 @@ fn tsopen_body(
         set_errno(e, 0x18);
         return errno_value(e);
     }
+    // The open and its write-only retry call `CreateFileA` through the
+    // import table's word; the reopen further on calls the slot.
+    let create_file = e.mem.u32(IMPORT_CREATE_FILE_A);
     e.mem.set_u32(unlock_flag, 1);
-    let open = |e: &mut Engine, access: u32, creation: u32| -> u32 {
+    let open = |e: &mut Engine, function: u32, access: u32, creation: u32| -> u32 {
         e.call(
-            IMPORT_CREATE_FILE_A,
+            function,
             &args![path, access, share_mode, security, creation, attributes, 0u32],
         )
         .u32()
     };
-    let mut os_handle = open(e, access, creation);
+    let mut os_handle = open(e, create_file, access, creation);
     if os_handle == 0xffff_ffff && access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         access &= 0x7fff_ffff;
-        os_handle = open(e, access, creation);
+        os_handle = open(e, create_file, access, creation);
     }
     let clear_open = |e: &mut Engine, handle: u32| {
         let entry = ioinfo(e, handle);
@@ -5441,7 +5452,7 @@ fn tsopen_body(
     }
     if access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
-        let reopened = open(e, access & 0x7fff_ffff, 3);
+        let reopened = open(e, IMPORT_CREATE_FILE_A, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             dosmaperr(e, error);
@@ -8631,6 +8642,27 @@ mod thread_start_up_tests {
     }
 
     #[test]
+    fn string_types_convert_through_the_multi_byte_to_wide_char_word() {
+        let (mut e, _, _) = engine(true, true);
+        let locale = string_locale(&mut e);
+        e.register(IMPORT_GET_STRING_TYPE_W, |_, _| 1u32.into_ret());
+        e.register(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, |_, a| a[3].into_ret());
+        // Both conversions call the function in the import table's word, not the slot.
+        let to_wide = 0x0077_3128;
+        e.mem.set_u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, to_wide);
+        e.register(to_wide, |_, a| a[3].into_ret());
+        e.register(FREEA, |_, _| 0u32.into_ret());
+        let text = e.mem.alloc(4);
+        e.mem.write(text, b"hi");
+        let types = e.mem.alloc(4);
+        e.call_log = Some(vec![]);
+        let args = [locale, 1, text, 2, types, 0, 0, 0];
+        assert_eq!(e.call(0x00ee_11e9, &args).u32(), 1);
+        assert_eq!(calls_to(&e, to_wide).len(), 2);
+        assert!(calls_to(&e, IMPORT_MULTI_BYTE_TO_WIDE_CHAR).is_empty());
+    }
+
+    #[test]
     fn string_types_fall_back_to_the_ansi_api() {
         let (mut e, _, _) = engine(true, true);
         let locale = string_locale(&mut e);
@@ -8984,11 +9016,24 @@ mod runtime_support_tests {
     /// the others single-byte; conversions copy bytes to and from 16-bit
     /// characters and give their counts.
     fn code_pages(e: &mut Engine) {
-        e.register(IMPORT_GET_CP_INFO, |e, a| {
+        code_pages_at(
+            e,
+            [
+                IMPORT_GET_CP_INFO,
+                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+                IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+            ],
+        );
+    }
+
+    /// [`code_pages`]' doubles of `GetCPInfo`, `MultiByteToWideChar` and
+    /// `WideCharToMultiByte` at the given addresses.
+    fn code_pages_at(e: &mut Engine, [cp_info, to_wide, to_multi]: [u32; 3]) {
+        e.register(cp_info, |e, a| {
             e.mem.set_u32(a[1], if a[0] == 932 { 2 } else { 1 });
             1u32.into_ret()
         });
-        e.register(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, |e, a| {
+        e.register(to_wide, |e, a| {
             if a[4] != 0 {
                 for i in 0..a[3] {
                     let c = e.mem.u8(a[2] + i);
@@ -8997,7 +9042,7 @@ mod runtime_support_tests {
             }
             a[3].into_ret()
         });
-        e.register(IMPORT_WIDE_CHAR_TO_MULTI_BYTE, |e, a| {
+        e.register(to_multi, |e, a| {
             if a[4] != 0 {
                 for i in 0..a[3] {
                     let c = e.mem.u16(a[2] + i * 2);
@@ -9007,6 +9052,60 @@ mod runtime_support_tests {
             a[3].into_ret()
         });
         e.register(MALLOC_BODY, |e, a| e.mem.alloc(a[0]).into_ret());
+    }
+
+    #[test]
+    fn convertcp_calls_the_imports_it_keeps_through_their_words() {
+        let mut e = engine();
+        code_pages(&mut e);
+        // `GetCPInfo`, `MultiByteToWideChar` and the size query's
+        // `WideCharToMultiByte` are read from the import table: other
+        // functions there are called, their slots never.
+        let words = [0x0077_31d8, 0x0077_3128, 0x0077_3170];
+        code_pages_at(&mut e, words);
+        for (slot, word) in [
+            IMPORT_GET_CP_INFO,
+            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+        ]
+        .into_iter()
+        .zip(words)
+        {
+            e.mem.set_u32(slot, word);
+        }
+        let [cp_info, to_wide, to_multi] = words;
+        let text = e.mem.alloc(8);
+        e.mem.write(text, b"abc\0");
+        let length = e.mem.alloc(4);
+        e.mem.set_u32(length, 3);
+        e.call_log = Some(vec![]);
+        let out = e.call(0x00ee_142e, &[1252, 1250, text, length, 0, 0]).u32();
+        assert_eq!(e.mem.bytes(out, 3), b"bcd");
+        assert_eq!(calls_to(&e, cp_info).len(), 2);
+        assert_eq!(calls_to(&e, to_wide).len(), 1);
+        assert_eq!(calls_to(&e, to_multi).len(), 1);
+        e.call_log = Some(vec![]);
+        let out = e.call(0x00ee_142e, &[932, 1252, text, length, 0, 0]).u32();
+        assert_eq!(e.mem.bytes(out, 3), b"bcd");
+        assert_eq!(calls_to(&e, cp_info).len(), 1);
+        assert_eq!(calls_to(&e, to_wide).len(), 2);
+        assert_eq!(calls_to(&e, to_multi).len(), 2);
+        for slot in [
+            IMPORT_GET_CP_INFO,
+            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+        ] {
+            assert!(calls_to(&e, slot).is_empty());
+        }
+        // Into a given buffer, `WideCharToMultiByte` goes through its slot.
+        let buffer = e.mem.alloc(8);
+        e.call_log = Some(vec![]);
+        let result = e
+            .call(0x00ee_142e, &[932, 1252, text, length, buffer, 8])
+            .u32();
+        assert_eq!(result, buffer);
+        assert_eq!(calls_to(&e, IMPORT_WIDE_CHAR_TO_MULTI_BYTE).len(), 1);
+        assert!(calls_to(&e, to_multi).is_empty());
     }
 
     #[test]
@@ -9495,6 +9594,11 @@ mod file_layer_tests {
         let mut e = Engine::new();
         e.map(0x0126_f000, 0x2000);
         e.map(0x011c_1000, 0x2000);
+        e.map(0x00fd_f000, 0x1000);
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let block = e.mem.alloc(0x40);
         e.register_double(GETPTD_NOEXIT, move |_, _| block.into_ret());
         e.register(DECODE_POINTER, |_, _| HANDLER.into_ret());
@@ -9728,6 +9832,41 @@ mod file_layer_tests {
             0x16
         );
         assert_eq!(e.mem.u32(block + 8), 0x16);
+    }
+
+    #[test]
+    fn sopen_s_opens_through_the_create_file_word() {
+        let (mut e, _, _) = engine();
+        let path = e.mem.alloc(8);
+        let handle = e.mem.alloc(4);
+        // `CreateFileA` through the import table's word, never its slot.
+        let create = 0x0077_3088;
+        e.mem.set_u32(IMPORT_CREATE_FILE_A, create);
+        e.register(create, |_, _| 0x508u32.into_ret());
+        e.call_log = Some(vec![]);
+        assert_eq!(
+            e.call(
+                0x00ee_3908,
+                &args![handle, path, 0x8000u32, 0x40u32, 0x180u32]
+            )
+            .u32(),
+            0
+        );
+        assert_eq!(calls(&e, create).len(), 1);
+        assert!(calls(&e, IMPORT_CREATE_FILE_A).is_empty());
+        // The write-only retry of a failed read-write open goes through the same word.
+        e.register(create, |_, _| 0xffff_ffffu32.into_ret());
+        e.call_log = Some(vec![]);
+        // _O_WRONLY | _O_APPEND | _O_U8TEXT opens read-write to read the mark.
+        e.call(
+            0x00ee_3908,
+            &args![handle, path, 0x4_0009u32, 0x40u32, 0x180u32],
+        );
+        let tries = calls(&e, create);
+        assert_eq!(tries.len(), 2);
+        assert_eq!(tries[0][1], 0xc000_0000);
+        assert_eq!(tries[1][1], 0x4000_0000);
+        assert!(calls(&e, IMPORT_CREATE_FILE_A).is_empty());
     }
 
     #[test]

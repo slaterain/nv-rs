@@ -584,6 +584,23 @@ fn output_l_null_format() {
         .assert_same();
 }
 
+/// A format that ends in `%I` on the last bytes of its page: the exe reads the byte after the
+/// `I` and nothing past it, since that byte is neither `6` nor `3`.
+#[test]
+fn output_l_format_ends_at_a_page_end() {
+    Diff::new(entry!(0x00ed_2f21, output::output_l(Ptr, Ptr, u32, u32) -> i32))
+        .common()
+        .inputs(&[Input::Of(&[STRING_ROOMY, COUNT_ONLY])])
+        .setup(|e, case: &Case| {
+            world(e, 1, false);
+            let format = DATA + 0x1000 - 3;
+            e.mem.set_cstr(format, b"%I");
+            vec![stream(e, case.word(0)), format, 0, LIST]
+        })
+        .run()
+        .assert_same();
+}
+
 /// The altered table: a conversion character the switch doesn't know, a state above 7, a class
 /// past the table's rows and a conversion right after another.
 #[test]

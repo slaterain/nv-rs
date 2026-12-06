@@ -36,7 +36,9 @@ const READ_NOLOCK: u32 = 0x00ed_c94a;
 const CHSIZE_NOLOCK: u32 = 0x00ee_5fc4;
 const GET_FMODE: u32 = 0x00ee_6236;
 
-/// The Windows imports this layer calls (import slots).
+/// The Windows imports this layer calls (import slots). `__tsopen_nolock` reads `CreateFileA`'s
+/// word from the import table for its open and the retry (`MOV EDI, [slot]` then `CALL EDI`) and
+/// calls that; every other call, its reopen included, calls the slot.
 const IMPORT_GET_LAST_ERROR: u32 = 0x00fd_f094;
 const IMPORT_ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const IMPORT_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
@@ -558,10 +560,11 @@ impl Open {
         e.mem.u32(self.handle_out)
     }
 
-    /// `CreateFileA` with this open's path, share mode, security and attributes.
-    fn create(&self, e: &mut Engine, access: u32, creation: u32) -> u32 {
+    /// `CreateFileA` (`function`: the import table's word or its slot) with this open's path,
+    /// share mode, security and attributes.
+    fn create(&self, e: &mut Engine, function: u32, access: u32, creation: u32) -> u32 {
         e.call(
-            IMPORT_CREATE_FILE_A,
+            function,
             &args![
                 self.path,
                 access,
@@ -752,8 +755,8 @@ fn mark(e: &mut Engine, open: &Open, access: u32, creation: u32, encoding: &mut 
 /// (in a `SECURITY_ATTRIBUTES` local) and text mode from `_O_BINARY`/`_O_TEXT`/the Unicode modes
 /// or `_get_fmode`. Bad access bits or share flag: `_doserrno` 0, the result -1, `EINVAL` with the
 /// invalid-parameter report. A handle comes from `_alloc_osfhnd` (none: `EMFILE`); the unlock flag
-/// is set; the file is opened (a failed read-write open with `_O_WRONLY` is retried write-only;
-/// a failure clears `FOPEN` and maps `GetLastError`); `GetFileType` 0 closes it (`EACCES` when
+/// is set; the file is opened through the import table's `CreateFileA` word (a failed read-write
+/// open with `_O_WRONLY` is retried write-only; a failure clears `FOPEN` and maps `GetLastError`); `GetFileType` 0 closes it (`EACCES` when
 /// there is no error), a pipe sets `FPIPE`, a character device `FDEV`; the handle is stored
 /// (`_set_osfhnd`) with `FOPEN` and the flags. A text file opened read-write that is no device or
 /// pipe has a trailing Ctrl-Z cut off; a Unicode text file that is not a device gets its
@@ -878,6 +881,7 @@ fn tsopen_body(
         set_errno(e, EMFILE);
         return errno_value(e);
     }
+    let create_file = e.mem.u32(IMPORT_CREATE_FILE_A);
     e.mem.set_u32(unlock_flag, 1);
     let open = Open {
         handle_out,
@@ -886,10 +890,10 @@ fn tsopen_body(
         security,
         attributes,
     };
-    let mut os_handle = open.create(e, access, creation);
+    let mut os_handle = open.create(e, create_file, access, creation);
     if os_handle == NONE && access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         access &= 0x7fff_ffff;
-        os_handle = open.create(e, access, creation);
+        os_handle = open.create(e, create_file, access, creation);
     }
     if os_handle == NONE {
         clear_open(e, open.handle(e));
@@ -968,7 +972,7 @@ fn tsopen_body(
     }
     if access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
-        let reopened = open.create(e, access & 0x7fff_ffff, 3);
+        let reopened = open.create(e, IMPORT_CREATE_FILE_A, access & 0x7fff_ffff, 3);
         if reopened == NONE {
             let error = last_error(e);
             dosmaperr(e, error);

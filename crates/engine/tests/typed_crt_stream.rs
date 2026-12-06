@@ -5,13 +5,15 @@
 //! The world holds the runtime's own tables at the exe's addresses: the standard streams
 //! (`__iob_func`'s table), `__piob` and `_nstream`, `__pioinfo` with two blocks of `ioinfo` entries
 //! and `_nhandle`, the lock table with a critical section for each lock, `_stdbuf`, `_cflush` and
-//! `_commode`, and the `ccs=` mode strings. The runtime's translations run on them: `_isatty`,
-//! `_write`, `_lseeki64`, `_sopen_s` down to `_alloc_osfhnd`, `_lock` and the lock helpers.
+//! `_commode`, the `ccs=` mode strings and the import table's words (their slots' own addresses,
+//! as the engine's loader leaves them). The runtime's translations run on them: `_isatty`,
+//! `_flush`, `_write`, `_lseeki64`, `_sopen_s` down to `_alloc_osfhnd`, `_lock` and the lock
+//! helpers.
 //!
 //! What stands in: the thread block as `__getptd_noexit` finds it (the FLS getter
 //! `___set_flsgetvalue` answers, logged, and `SetLastError`), `__decode_pointer` (no
 //! invalid-parameter handler) and `__invoke_watson`, `_malloc_crt` (fails when the case says) and
-//! `free` (logged), `_flush`, `_write_nolock` (writes short when the case says), `_get_fmode`,
+//! `free` (logged), `_write_nolock` (writes short when the case says), `_get_fmode`,
 //! `_mbsnbcmp` and `_mbsnbicmp`, and the Windows imports the runtime calls: the critical sections
 //! (initialising fails when the case says; entering one may mark a stream busy), `SetFilePointer`
 //! (fails when the case says), `GetLastError`, `CreateFileA`, `GetFileType`, `CloseHandle` and
@@ -154,6 +156,7 @@ fn world(e: &mut Engine) {
     e.map(LOG, 0x4000);
     e.map(CTRL, 0x1000);
     for page in [
+        0x00fd_f000,
         0x010f_4000,
         0x011c_1000,
         0x011c_2000,
@@ -179,6 +182,9 @@ fn world(e: &mut Engine) {
     ] {
         e.mem.write(at, text);
         e.mem.set_u8(at + text.len() as u32, 0);
+    }
+    for slot in (0x00fd_f000..0x00fd_f400).step_by(4) {
+        e.mem.set_u32(slot, slot);
     }
     // Every lock has its section; the start-up is done.
     for lock in 0..0x24 {
@@ -233,13 +239,6 @@ fn world(e: &mut Engine) {
     });
     e.register(0x00ec_d291, |e, a| {
         log(e, 0xd291, a[0]);
-        ret(0)
-    });
-    // `_flush`: marks the stream so a store after it shows.
-    e.register(0x00ec_d8e6, |e, a| {
-        log(e, 0xd8e6, a[0]);
-        let flags = e.mem.u32(a[0] + 0xc) | 0x0001_0000;
-        e.mem.set_u32(a[0] + 0xc, flags);
         ret(0)
     });
     // `_write_nolock`: the handle, the count and the first byte.
@@ -535,16 +534,20 @@ fn stbuf() {
         .assert_same();
 }
 
+/// `_flush` runs translated: a stream writing with its temporary buffer has its four pending
+/// bytes written (all, or short) and its count cleared before the buffer goes.
 #[test]
 fn ftbuf() {
     Diff::new(entry!(0x00ed_7de4, stream::ftbuf(u32, Ptr)))
         .common()
         .inputs(&[
             Input::Of(&[1, 0, 0x100, 0x8000_0000]),
-            Input::Of(&[0x1102, 0, 0x1000, 0x110a, 0xefff, u32::MAX]),
+            Input::Of(&[0x1102, 0, 0x1000, 0x110a, 0x1182, 0xefff, u32::MAX]),
+            Input::Of(&[0, SHORT]),
         ])
         .setup(with(|e, case| {
             set_stream(e, STREAM, [BUFFER + 4, 3, BUFFER, case.word(1), 3, 0x1000]);
+            switches(e, case.word(2));
             vec![case.word(0), STREAM]
         }))
         .run()

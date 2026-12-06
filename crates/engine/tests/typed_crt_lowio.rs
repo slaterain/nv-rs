@@ -9,8 +9,10 @@
 //! `_get_fmode` and the Windows imports. Each answers from a script in memory (a count and up to
 //! eight answers, the last repeated), so a call made out of turn changes the answers after it and
 //! the memory both sides end with. `EnterCriticalSection` can play another thread: on a set
-//! section it opens, closes or sets up an entry once, as a thread holding the lock would.
-//! Everything else runs translated.
+//! section it opens, closes or sets up an entry once, as a thread holding the lock would. The
+//! import table's words hold their slots' own addresses, as the engine's loader leaves them; a
+//! case can put another `CreateFileA` in its word, which `__tsopen_nolock` calls through for its
+//! open and retry: the slot's stand-in, counting its calls. Everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -73,6 +75,13 @@ const S_FMODE_ANSWER: u32 = 11;
 const S_CREATE: u32 = 12;
 const S_CALLOC: u32 = 13;
 
+/// The import table's page, `CreateFileA`'s slot and the other `CreateFileA` a case can put in
+/// its word, which counts its calls at `OTHER_CREATE_CALLS`.
+const IMPORTS: u32 = 0x00fd_f000;
+const CREATE_FILE_A: u32 = 0x00fd_f088;
+const OTHER_CREATE_FILE_A: u32 = 0x0e7f_0010;
+const OTHER_CREATE_CALLS: u32 = CTRL + 0x820;
+
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
@@ -134,6 +143,7 @@ fn race(e: &Engine, section: u32, at: u32, value: u32, byte: bool) {
 /// The pages, the globals, one block of open handles, the default scripts and the stand-ins.
 fn world(e: &mut Engine) {
     for (page, size) in [
+        (IMPORTS, 0x1000),
         (0x011c_1000, 0x2000),
         (0x0126_f000, 0x2000),
         (CTRL, 0x1000),
@@ -144,6 +154,9 @@ fn world(e: &mut Engine) {
         (BLOCKS, 0x20000),
     ] {
         e.map(page, size);
+    }
+    for slot in (IMPORTS..IMPORTS + 0x1000).step_by(4) {
+        e.mem.set_u32(slot, slot);
     }
     e.mem.set_u32(LOCKS_READY, 1);
     e.mem.set_u32(LOCK_TABLE + 8 * 0xa, LOCK_A);
@@ -196,7 +209,12 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f07c, |e, _| ret(next(e, S_CLOSE)));
     e.register(0x00fd_f200, |e, _| ret(next(e, S_TYPE)));
     e.register(0x00fd_f094, |e, _| ret(next(e, S_ERROR)));
-    e.register(0x00fd_f088, |e, _| ret(next(e, S_CREATE)));
+    e.register(CREATE_FILE_A, |e, _| ret(next(e, S_CREATE)));
+    e.register(OTHER_CREATE_FILE_A, |e, _| {
+        let n = e.mem.u32(OTHER_CREATE_CALLS);
+        e.mem.set_u32(OTHER_CREATE_CALLS, n + 1);
+        ret(next(e, S_CREATE))
+    });
     e.register(0x00fd_f224, |_, _| ret(0));
     e.register(0x00fd_f100, |_, _| ret(0));
     // `SetFilePointer`: the new position, and the high word through the pointer when there is one.
@@ -709,8 +727,9 @@ fn tsopen_nolock_arguments() {
 
 /// The open's failures and file types, by scenario, over a few flags: no handle, `CreateFileA`
 /// failing (retried write-only where the flags allow) or failing once, `GetFileType` 0 with and
-/// without an error, a device, a pipe, `_get_fmode` failing or answering binary or UTF-8, and the
-/// reopen of a write-only file opened to read its mark failing or not.
+/// without an error, a device, a pipe, `_get_fmode` failing or answering binary or UTF-8, the
+/// reopen of a write-only file opened to read its mark failing or not, and another `CreateFileA` in
+/// the import table's word for an open, a retried open and an open then reopened.
 #[test]
 fn tsopen_nolock_failures() {
     Diff::new(entry!(
@@ -719,11 +738,14 @@ fn tsopen_nolock_failures() {
     ))
     .common()
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
         Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
     ])
     .setup(with(|e, case| {
         free_handle(e);
+        if case.word(0) >= 11 {
+            e.mem.set_u32(CREATE_FILE_A, OTHER_CREATE_FILE_A);
+        }
         match case.word(0) {
             0 => {
                 e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
@@ -751,6 +773,11 @@ fn tsopen_nolock_failures() {
             8 => script(e, S_FMODE, &[0x4_0000]),
             9 => {
                 script(e, S_CREATE, &[0x500, NONE]);
+                script(e, S_ERROR, &[5]);
+            }
+            11 => {}
+            12 => {
+                script(e, S_CREATE, &[NONE, 0x504]);
                 script(e, S_ERROR, &[5]);
             }
             _ => script(e, S_CREATE, &[0x500, 0x504]),

@@ -27,7 +27,10 @@ const WCTOMB_S_L: u32 = 0x00ee_21a9;
 
 /// Import slots: `InterlockedIncrement`, `InterlockedDecrement`, `GetLastError`,
 /// `GetStringTypeW`, `GetStringTypeA`, `MultiByteToWideChar`, `WideCharToMultiByte`, `GetCPInfo`
-/// and `GetLocaleInfoA`.
+/// and `GetLocaleInfoA`. The exe calls `MultiByteToWideChar` and `GetCPInfo` through the word it
+/// read from the import table first (`MOV ESI, [slot]` then `CALL ESI`), and
+/// `WideCharToMultiByte` too when `___convertcp` makes a new block: those read the word and call
+/// it, the others call the slot.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
@@ -283,12 +286,10 @@ pub fn crt_get_string_type_a_stat(
         } else {
             code_page
         };
+        let to_wide = e.mem.u32(MULTI_BYTE_TO_WIDE_CHAR);
         let flags = u32::from(error != 0) * 8 + 1;
         let count = e
-            .call(
-                MULTI_BYTE_TO_WIDE_CHAR,
-                &args![code_page, flags, text, length, 0u32, 0u32],
-            )
+            .call(to_wide, &args![code_page, flags, text, length, 0u32, 0u32])
             .u32();
         if count == 0 {
             return 0;
@@ -301,6 +302,7 @@ pub fn crt_get_string_type_a_stat(
             code_page,
             count,
             result_slot,
+            to_wide,
         };
         let size = count.wrapping_mul(2).wrapping_add(8);
         let fits = alloca_fits(count);
@@ -329,6 +331,8 @@ struct StringTypeWide {
     code_page: u32,
     count: u32,
     result_slot: u32,
+    /// The `MultiByteToWideChar` word read from the import table.
+    to_wide: u32,
 }
 
 /// The wide path's tail: clears the buffer, converts into it, asks `GetStringTypeW`, releases the
@@ -341,7 +345,7 @@ fn string_type_wide(e: &mut Engine, buffer: u32, a: &StringTypeWide) -> u32 {
     );
     let converted = e
         .call(
-            MULTI_BYTE_TO_WIDE_CHAR,
+            a.to_wide,
             &args![a.code_page, 1u32, a.text, a.length, buffer, a.count],
         )
         .u32();
@@ -452,12 +456,16 @@ pub fn convertcp(
     if from == to {
         return 0;
     }
-    let single_byte = e.with_stack(0x14, |e, info| {
+    let cp_info = e.mem.u32(GET_CP_INFO);
+    let (single_byte, to_wide) = e.with_stack(0x14, |e, info| {
         let info = info.addr();
-        e.call(GET_CP_INFO, &args![from, info]).u32() != 0
+        let first = e.call(cp_info, &args![from, info]).u32();
+        let to_wide = e.mem.u32(MULTI_BYTE_TO_WIDE_CHAR);
+        let single_byte = first != 0
             && e.mem.u32(info) == 1
-            && e.call(GET_CP_INFO, &args![to, info]).u32() != 0
-            && e.mem.u32(info) == 1
+            && e.call(cp_info, &args![to, info]).u32() != 0
+            && e.mem.u32(info) == 1;
+        (single_byte, to_wide)
     });
     let count = if single_byte {
         if length == u32::MAX {
@@ -468,10 +476,7 @@ pub fn convertcp(
         }
     } else {
         let count = e
-            .call(
-                MULTI_BYTE_TO_WIDE_CHAR,
-                &args![from, 1u32, text, length, 0u32, 0u32],
-            )
+            .call(to_wide, &args![from, 1u32, text, length, 0u32, 0u32])
             .u32();
         if count == 0 {
             return 0;
@@ -488,6 +493,7 @@ pub fn convertcp(
         output_size,
         count,
         single_byte,
+        to_wide,
     };
     let fits = alloca_fits(count);
     let size = count.wrapping_mul(2).wrapping_add(8);
@@ -517,6 +523,8 @@ struct Convert {
     output_size: u32,
     count: u32,
     single_byte: bool,
+    /// The `MultiByteToWideChar` word read from the import table.
+    to_wide: u32,
 }
 
 /// The second half of [`convertcp`]: into wide characters at `wide`, out to the target code page,
@@ -530,7 +538,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
     );
     let converted = e
         .call(
-            MULTI_BYTE_TO_WIDE_CHAR,
+            a.to_wide,
             &args![a.from, 1u32, a.text, a.length, wide, a.count],
         )
         .u32();
@@ -555,11 +563,12 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
                 result = a.output;
             }
         } else {
+            let to_multi = e.mem.u32(WIDE_CHAR_TO_MULTI_BYTE);
             let size = if a.single_byte {
                 a.count
             } else {
                 e.call(
-                    WIDE_CHAR_TO_MULTI_BYTE,
+                    to_multi,
                     &args![a.to, 0u32, wide, a.count, 0u32, 0u32, 0u32, 0u32],
                 )
                 .u32()
@@ -569,7 +578,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
                 if result != 0 {
                     let written = e
                         .call(
-                            WIDE_CHAR_TO_MULTI_BYTE,
+                            to_multi,
                             &args![a.to, 0u32, wide, size, result, size, 0u32, 0u32],
                         )
                         .u32();

@@ -6,7 +6,11 @@
 //! read), `_lock`, `_unlock`, `__freea`, `free` and `memset` run translated. What stands in: the
 //! FLS getter, the kernel's string, code page and locale calls, `GetLastError`, the critical
 //! sections and interlocked counts, `strtol`, `_malloc`, `__calloc_crt`, `_amsg_exit` and
-//! `_wctomb_s_l`, each driven by a scenario word whose bits make a call fail.
+//! `_wctomb_s_l`, each driven by a scenario word whose bits make a call fail. The import table's
+//! words hold their slots' own addresses, as the engine's loader leaves them; a scenario bit puts
+//! other functions in the words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte`,
+//! which the exe calls through a word it read first: each is its slot's stand-in, counting its
+//! calls.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -71,6 +75,18 @@ const GLI_FAIL: u32 = 0x1000;
 const CP_FAIL0: u32 = 0x2000;
 const CP_FAIL1: u32 = 0x4000;
 const CALLOC_FAIL: u32 = 0x8000;
+/// The import table's words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte` hold
+/// other functions: the same stand-ins, counting their calls at `CFG + 0x18`.
+const OTHER_IMPORTS: u32 = 0x1_0000;
+
+/// The import table's page, the slots the scenario bit changes and the functions it puts there.
+const IMPORTS: u32 = 0x00fd_f000;
+const MULTI_BYTE_TO_WIDE_CHAR: u32 = 0x00fd_f128;
+const WIDE_CHAR_TO_MULTI_BYTE: u32 = 0x00fd_f170;
+const GET_CP_INFO: u32 = 0x00fd_f1d8;
+const OTHER_TO_WIDE: u32 = 0x050a_0000;
+const OTHER_TO_MULTI: u32 = 0x050a_0010;
+const OTHER_CP_INFO: u32 = 0x050a_0020;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -112,6 +128,7 @@ fn entry(c: i32, salt: u32) -> u16 {
 /// bit of `__globallocalestatus` in its `_ownlocale`.
 fn world(e: &mut Engine, scenario: u32, thread: u32) {
     for page in [
+        IMPORTS,
         0x0101_1000,
         0x011c_1000,
         0x011c_2000,
@@ -170,9 +187,76 @@ fn world(e: &mut Engine, scenario: u32, thread: u32) {
         MBC
     };
     e.mem.set_u32(PTD + 0x68, other);
+    for slot in (IMPORTS..IMPORTS + 0x1000).step_by(4) {
+        e.mem.set_u32(slot, slot);
+    }
+    if scenario & OTHER_IMPORTS != 0 {
+        e.mem.set_u32(MULTI_BYTE_TO_WIDE_CHAR, OTHER_TO_WIDE);
+        e.mem.set_u32(WIDE_CHAR_TO_MULTI_BYTE, OTHER_TO_MULTI);
+        e.mem.set_u32(GET_CP_INFO, OTHER_CP_INFO);
+    }
     e.mem.set_u32(CFG, scenario);
     e.mem.set_u32(STRING_TYPE_MODE, scenario & MODE);
     stand_ins(e);
+}
+
+/// An other function in an import word: counted by `weight` at `CFG + 0x18`.
+fn other(e: &Engine, weight: u32) {
+    let n = e.mem.u32(CFG + 0x18);
+    e.mem.set_u32(CFG + 0x18, n.wrapping_add(weight));
+}
+
+/// `MultiByteToWideChar(code page, flags, text, length, wide, wide count)`: as Windows does, a
+/// wide buffer too small is filled as far as it goes and the call answers 0.
+fn multi_byte_to_wide_char(e: &mut Engine, a: &[u32]) -> Ret {
+    let (page, flags, text, length, wide, room) = (a[0], a[1], a[2], a[3], a[4], a[5]);
+    let call = next(e, 4);
+    if config(e) >> call & MB_FAIL0 != 0 {
+        return ret(0);
+    }
+    let n = if length == u32::MAX {
+        strlen(e, text) + 1
+    } else {
+        length
+    };
+    if wide == 0 {
+        return ret(n);
+    }
+    for i in 0..n.min(room) {
+        let c = u16::from(e.mem.u8(text + i)) | ((page ^ flags) as u16) << 8;
+        e.mem.set_u16(wide + 2 * i, c);
+    }
+    ret(if n > room { 0 } else { n })
+}
+
+/// `WideCharToMultiByte(code page, flags, wide, count, out, out size, 0, 0)`: a size query
+/// answers one more byte for a double-byte code page; as Windows does, an output buffer too small
+/// is filled as far as it goes and the call answers 0.
+fn wide_char_to_multi_byte(e: &mut Engine, a: &[u32]) -> Ret {
+    let (page, wide, count, out, room) = (a[0], a[2], a[3], a[4], a[5]);
+    let call = next(e, 8);
+    if config(e) >> call & WC_FAIL0 != 0 {
+        return ret(0);
+    }
+    if out == 0 {
+        return ret(count + u32::from(page == 932));
+    }
+    for i in 0..count.min(room) {
+        let c = e.mem.u16(wide + 2 * i);
+        e.mem.set_u8(out + i, (c as u8) ^ (page as u8));
+    }
+    ret(if count > room { 0 } else { count })
+}
+
+/// `GetCPInfo(code page, info)`: 932 has two-byte characters.
+fn get_cp_info(e: &mut Engine, a: &[u32]) -> Ret {
+    let call = next(e, 0xc);
+    if config(e) >> call & CP_FAIL0 != 0 {
+        return ret(0);
+    }
+    e.mem.set_u32(a[1], if a[0] == 932 { 2 } else { 1 });
+    e.mem.set_u32(a[1] + 4, 0x3f);
+    ret(1)
 }
 
 fn stand_ins(e: &mut Engine) {
@@ -253,55 +337,22 @@ fn stand_ins(e: &mut Engine) {
         }
         ret(1)
     });
-    // MultiByteToWideChar(code page, flags, text, length, wide, wide count).
-    e.register(0x00fd_f128, |e, a| {
-        let (page, flags, text, length, wide, room) = (a[0], a[1], a[2], a[3], a[4], a[5]);
-        let call = next(e, 4);
-        if config(e) >> call & MB_FAIL0 != 0 {
-            return ret(0);
-        }
-        let n = if length == u32::MAX {
-            strlen(e, text) + 1
-        } else {
-            length
-        };
-        if wide == 0 {
-            return ret(n);
-        }
-        let n = n.min(room);
-        for i in 0..n {
-            let c = u16::from(e.mem.u8(text + i)) | ((page ^ flags) as u16) << 8;
-            e.mem.set_u16(wide + 2 * i, c);
-        }
-        ret(n)
+    // The code-page calls, at their slots and as the other functions the scenario bit puts in
+    // their words.
+    e.register(MULTI_BYTE_TO_WIDE_CHAR, multi_byte_to_wide_char);
+    e.register(WIDE_CHAR_TO_MULTI_BYTE, wide_char_to_multi_byte);
+    e.register(GET_CP_INFO, get_cp_info);
+    e.register(OTHER_TO_WIDE, |e, a| {
+        other(e, 1);
+        multi_byte_to_wide_char(e, a)
     });
-    // WideCharToMultiByte(code page, flags, wide, count, out, out size, 0, 0): a size query
-    // answers one more byte for a double-byte code page.
-    e.register(0x00fd_f170, |e, a| {
-        let (page, wide, count, out, room) = (a[0], a[2], a[3], a[4], a[5]);
-        let call = next(e, 8);
-        if config(e) >> call & WC_FAIL0 != 0 {
-            return ret(0);
-        }
-        if out == 0 {
-            return ret(count + u32::from(page == 932));
-        }
-        let n = count.min(room);
-        for i in 0..n {
-            let c = e.mem.u16(wide + 2 * i);
-            e.mem.set_u8(out + i, (c as u8) ^ (page as u8));
-        }
-        ret(n)
+    e.register(OTHER_TO_MULTI, |e, a| {
+        other(e, 0x100);
+        wide_char_to_multi_byte(e, a)
     });
-    // GetCPInfo(code page, info): 932 has two-byte characters.
-    e.register(0x00fd_f1d8, |e, a| {
-        let call = next(e, 0xc);
-        if config(e) >> call & CP_FAIL0 != 0 {
-            return ret(0);
-        }
-        e.mem.set_u32(a[1], if a[0] == 932 { 2 } else { 1 });
-        e.mem.set_u32(a[1] + 4, 0x3f);
-        ret(1)
+    e.register(OTHER_CP_INFO, |e, a| {
+        other(e, 0x1_0000);
+        get_cp_info(e, a)
     });
     // GetLocaleInfoA(locale id, LOCALE_IDEFAULTANSICODEPAGE, buffer, size).
     e.register(0x00fd_f268, |e, a| {
@@ -525,6 +576,8 @@ const WIDE_SCENARIOS: &[u32] = &[
     1 | MB_FAIL1,
     1 | MALLOC_FAIL,
     1 | STW_FAIL,
+    1 | OTHER_IMPORTS,
+    1 | OTHER_IMPORTS | MB_FAIL1,
 ];
 
 /// The lengths that read the 0x400-byte text at `PAGE + 0x100`.
@@ -581,6 +634,7 @@ const ANSI_SCENARIOS: &[u32] = &[
     2 | MB_FAIL1,
     2 | WC_FAIL0,
     2 | STA_FAIL,
+    2 | OTHER_IMPORTS,
 ];
 
 #[test]
@@ -630,7 +684,8 @@ fn ansicp() {
         .assert_same();
 }
 
-/// The conversion's scenarios: everything works, then each call failing in turn.
+/// The conversion's scenarios: everything works, then each call failing in turn, and other
+/// functions in the import words, with and without a failure.
 const CONVERT_SCENARIOS: &[u32] = &[
     0,
     CP_FAIL0,
@@ -641,6 +696,9 @@ const CONVERT_SCENARIOS: &[u32] = &[
     WC_FAIL1,
     MALLOC_FAIL,
     CALLOC_FAIL,
+    OTHER_IMPORTS,
+    OTHER_IMPORTS | CP_FAIL0,
+    OTHER_IMPORTS | WC_FAIL1,
 ];
 
 /// The lengths: a few bytes, to the terminator, none, the last that fits the stack block, the
@@ -655,7 +713,7 @@ fn convertcp() {
     ))
     .common()
     .translation_calls_plainly(&[MEMSET, FREEA])
-    .max_cases(800)
+    .max_cases(1008)
     .inputs(&[
         Input::Of(&[1252, 932]),
         Input::Of(&[1250, 1252, 932]),

@@ -332,11 +332,10 @@ fn size_prefix(
     match ch {
         b'I' => {
             let next = e.mem.u8(*cursor);
-            let after = e.mem.u8(cursor.wrapping_add(1));
-            if next == b'6' && after == b'4' {
+            if next == b'6' && e.mem.u8(cursor.wrapping_add(1)) == b'4' {
                 *cursor = cursor.wrapping_add(2);
                 conv.flags |= FL_I64;
-            } else if next == b'3' && after == b'2' {
+            } else if next == b'3' && e.mem.u8(cursor.wrapping_add(1)) == b'2' {
                 *cursor = cursor.wrapping_add(2);
                 conv.flags &= !FL_I64;
             } else if !matches!(next, b'd' | b'i' | b'o' | b'u' | b'x' | b'X') {
