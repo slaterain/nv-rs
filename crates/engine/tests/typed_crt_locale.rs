@@ -365,10 +365,7 @@ impl Common for Diff {
     }
 }
 
-/// What the translations reach plainly: `_LocaleUpdate::_LocaleUpdate`, `_getptd`, `memset`,
-/// `__freea` and `atol`'s body.
-const LOCALE_UPDATE: u32 = 0x00ec_660e;
-const GETPTD: u32 = 0x00ed_11de;
+/// What the translations reach plainly: `memset`, `__freea` and `atol`'s body.
 const MEMSET: u32 = 0x00ec_61c0;
 const FREEA: u32 = 0x00ec_8e14;
 const ATOL: u32 = 0x00ec_a6bd;
@@ -386,7 +383,6 @@ const THREAD_MBC: &[u32] = &[0, 1, 2, 3, 4];
 fn update_tmbcinfo() {
     Diff::new(entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32))
         .common()
-        .translation_calls_plainly(&[GETPTD])
         .expect_stops(|case| case.word(0) != 4 && case.word(1) != 0 && case.word(2) != 3)
         .inputs(&[
             Input::Of(THREAD_MBC),
@@ -428,7 +424,6 @@ const THREADS: &[u32] = &[0, 1, 2, 3, 4, 6];
 fn isleadbyte_l() {
     Diff::new(entry!(0x00ed_419c, locale::isleadbyte_l(u32, u32) -> u32))
         .common()
-        .translation_calls_plainly(&[LOCALE_UPDATE, GETPTD])
         .inputs(&[
             Input::Of(&[0x41, 0x81, 0x181, 0xffff_ff9f, 0xe0, 0xfd, 0x100, 0xff]),
             Input::Of(&[LOCALE, LOCALE2, 0]),
@@ -460,7 +455,7 @@ const CTYPE_SCENARIOS: &[u32] = &[
 fn isctype_l() {
     Diff::new(entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32))
         .common()
-        .translation_calls_plainly(&[LOCALE_UPDATE, GETPTD, MEMSET, ATOL])
+        .translation_calls_plainly(&[MEMSET, ATOL])
         .max_cases(700)
         .inputs(&[
             Input::Of(&[
@@ -495,7 +490,7 @@ fn crt_get_string_type_a() {
         locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[LOCALE_UPDATE, GETPTD, MEMSET, ATOL])
+    .translation_calls_plainly(&[MEMSET, ATOL])
     .inputs(&[
         Input::Of(&[LOCALE, 0]),
         Input::Of(&[0, 1252]),

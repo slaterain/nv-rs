@@ -24,31 +24,21 @@ const BAD_IOINFO: u32 = 0x011c_26f0;
 /// `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`), which a heap replacer may override.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-/// `__iob_func` (`00ecdf44`), `_isatty` (`00ee2145`), `_flush` (`00ecd8e6`), `_write` (`00edc743`)
-/// and `_lseeki64` (`00ee202c`).
+/// `__iob_func` (`00ecdf44`) and `_flush` (`00ecd8e6`).
 const IOB_FUNC: u32 = 0x00ec_df44;
-const ISATTY: u32 = 0x00ee_2145;
 const FLUSH: u32 = 0x00ec_d8e6;
-const WRITE: u32 = 0x00ed_c743;
-const LSEEKI64: u32 = 0x00ee_202c;
 /// The invalid-parameter report (`00ec7c30`, five words).
 const INVALID_PARAMETER: u32 = 0x00ec_7c30;
-/// `_mbsnbcmp` (`00ecb849`), `_mbsnbicmp` (`00ecba8e`), `_sopen_s` (`00ee3908`) and the mode
-/// strings `"ccs"`, `"UTF-8"`, `"UTF-16LE"` and `"UNICODE"` (`010f4c10` .. `010f4c28`).
+/// `_mbsnbcmp` (`00ecb849`), `_mbsnbicmp` (`00ecba8e`) and the mode strings `"ccs"`, `"UTF-8"`,
+/// `"UTF-16LE"` and `"UNICODE"` (`010f4c10` .. `010f4c28`).
 const MBSNBCMP: u32 = 0x00ec_b849;
 const MBSNBICMP: u32 = 0x00ec_ba8e;
-const SOPEN_S: u32 = 0x00ee_3908;
 const CCS: u32 = 0x010f_4c10;
 const UTF8: u32 = 0x010f_4c14;
 const UTF16LE: u32 = 0x010f_4c1c;
 const UNICODE: u32 = 0x010f_4c28;
-/// `_lock` (`00eddf39`), `_unlock` (`00edde5f`), `__mtinitlocknum` (`00edde76`),
-/// `__crtInitCritSecAndSpinCount` (`00ede19c`), `EnterCriticalSection` (import slot `00fdf05c`),
-/// `_lock_file2` (`00ece05c`) and `_unlock_file2` (`00ece0ca`).
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-const MTINITLOCKNUM: u32 = 0x00ed_de76;
-const INIT_CRIT_SEC: u32 = 0x00ed_e19c;
+/// `EnterCriticalSection` (import slot `00fdf05c`), `_lock_file2` (`00ece05c`) and
+/// `_unlock_file2` (`00ece0ca`).
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LOCK_FILE2: u32 = 0x00ec_e05c;
 const UNLOCK_FILE2: u32 = 0x00ec_e0ca;
@@ -156,8 +146,8 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     e.mem.set_u32(stream + 0xc, flags);
     e.mem.set_u32(stream + 4, 0);
     if flags & BUFFERED == 0 {
-        let device =
-            standard_index(e, stream).is_some() && e.call(ISATTY, &args![handle]).u32() != 0;
+        let device = standard_index(e, stream).is_some()
+            && typed_call!(FAMILY, 0x00ee_2145, super::lowio::isatty(e, handle)) != 0;
         if !device {
             typed_call!(FAMILY, 0x00ed_ecf7, getbuf(e, Ptr::new(stream)));
         }
@@ -170,7 +160,11 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         e.mem.set_u32(stream + 4, room);
         let mut written = 0i32;
         if pending > 0 {
-            written = e.call(WRITE, &args![handle, base, unsigned(pending)]).i32();
+            written = typed_call!(
+                FAMILY,
+                0x00ed_c743,
+                super::lowio::write(e, handle, Ptr::new(base), unsigned(pending))
+            );
         } else {
             let entry = if handle == u32::MAX || handle == 0xffff_fffe {
                 BAD_IOINFO
@@ -181,8 +175,12 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
                     .wrapping_add((handle & 0x1f) << 6)
             };
             if e.mem.u8(entry.wrapping_add(4)) & 0x20 != 0 {
-                let position = e.call(LSEEKI64, &args![handle, 0u32, 0u32, 2u32]);
-                if position.eax & position.edx == u32::MAX {
+                let position: u64 = typed_call!(
+                    FAMILY,
+                    0x00ee_202c,
+                    super::lowio::lseeki64(e, handle, 0u32, 0u32, 2u32)
+                );
+                if position == u64::MAX {
                     set_flags(e, stream, IOERR);
                     return -1;
                 }
@@ -194,7 +192,11 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     } else {
         let written = e.with_stack(4, |e, byte| {
             e.mem.set_u8(byte.addr(), low_byte(character));
-            e.call(WRITE, &args![handle, byte, 1u32]).i32()
+            typed_call!(
+                FAMILY,
+                0x00ed_c743,
+                super::lowio::write(e, handle, byte, 1u32)
+            )
         });
         (written, 1)
     };
@@ -216,7 +218,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
 pub fn stbuf(e: &mut Engine, stream: Ptr) -> u32 {
     let stream = stream.addr();
     let handle: u32 = typed_call!(FAMILY, 0x00ed_806c, fileno(e, Ptr::new(stream)));
-    if e.call(ISATTY, &args![handle]).u32() == 0 {
+    if typed_call!(FAMILY, 0x00ee_2145, super::lowio::isatty(e, handle)) == 0 {
         return 0;
     }
     let Some(index) = standard_index(e, stream) else {
@@ -467,9 +469,11 @@ pub fn openfile(e: &mut Engine, path: Ptr, mode: Ptr, share: u32, stream: Ptr) -
     }
     let (failed, handle) = e.with_stack(4, |e, handle| {
         e.mem.set_u32(handle.addr(), 0);
-        let failed = e
-            .call(SOPEN_S, &args![handle, path, open, share, 0x180u32])
-            .u32();
+        let failed: u32 = typed_call!(
+            FAMILY,
+            0x00ee_3908,
+            super::lowio::sopen_s(e, handle, path, open, share, 0x180u32)
+        );
         (failed, e.mem.u32(handle.addr()))
     });
     if failed != 0 {
@@ -512,7 +516,7 @@ fn piob_stream(e: &Engine, offset: u32) -> u32 {
 /// block, so it isn't made here.
 pub fn getstream(e: &mut Engine) -> Ptr {
     let mut found = 0u32;
-    e.call(LOCK, &args![1u32]);
+    typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 1u32));
     let mut index = 0i32;
     while index < signed(e.mem.u32(NSTREAM)) {
         let slot = unsigned(index).wrapping_mul(4);
@@ -525,9 +529,15 @@ pub fn getstream(e: &mut Engine) -> Ptr {
             if stream == 0 {
                 break;
             }
-            let ready = e
-                .call(INIT_CRIT_SEC, &args![stream.wrapping_add(0x20), 0xfa0u32])
-                .u32();
+            let ready: u32 = typed_call!(
+                FAMILY,
+                0x00ed_e19c,
+                super::threads::crt_init_crit_sec_and_spin_count(
+                    e,
+                    stream.wrapping_add(0x20),
+                    0xfa0u32
+                )
+            );
             if ready == 0 {
                 let stream = piob_stream(e, slot);
                 e.call(FREE, &args![stream]);
@@ -544,9 +554,11 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         let flags = e.mem.u32(stream + 0xc);
         if flags & IN_USE == 0 && flags & IOLOCKED == 0 {
             if unsigned(index).wrapping_sub(3) <= 0x10
-                && e.call(MTINITLOCKNUM, &args![unsigned(index).wrapping_add(0x10)])
-                    .u32()
-                    == 0
+                && typed_call!(
+                    FAMILY,
+                    0x00ed_de76,
+                    super::threads::mtinitlocknum(e, unsigned(index).wrapping_add(0x10))
+                ) == 0
             {
                 break;
             }
@@ -570,7 +582,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         e.mem.set_u32(found + 0x1c, 0);
         e.mem.set_u32(found + 0x10, u32::MAX);
     }
-    e.call(UNLOCK, &args![1u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 1u32));
     Ptr::new(found)
 }
 

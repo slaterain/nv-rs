@@ -11,11 +11,7 @@
 use super::{low_byte, mem, signed, string, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_getptd` (`00ed11de`), `_lock` (`00eddf39`), `_unlock` (`00edde5f`) and `_amsg_exit`
-/// (`00eccc55`).
-const GETPTD: u32 = 0x00ed_11de;
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
+/// `_amsg_exit` (`00eccc55`).
 const AMSG_EXIT: u32 = 0x00ec_cc55;
 /// `free` (`00ecd291`), `_malloc`'s body (`00ecd1c7`), `__calloc_crt` (`00ed0d24`) and `__freea`
 /// (`00ec8e14`).
@@ -115,13 +111,13 @@ fn heap_block(e: &mut Engine, size: u32) -> u32 {
 /// zero unless it is the static initial one) and replaced by `__ptmbcinfo`, whose count goes up. A
 /// null result ends the program (`_amsg_exit(0x20)`).
 pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
-    let thread = e.call(GETPTD, &[]).u32();
+    let thread: u32 = typed_call!(FAMILY, 0x00ed_11de, super::threads::getptd(e));
     let status = e.mem.u32(GLOBAL_LOCALE_STATUS);
     let own = e.mem.u32(thread.wrapping_add(PTD_OWN_LOCALE));
     let info = if own & status != 0 && e.mem.u32(thread.wrapping_add(PTD_LOCALE_INFO)) != 0 {
         e.mem.u32(thread.wrapping_add(PTD_MBC_INFO))
     } else {
-        e.call(LOCK, &args![0xdu32]);
+        typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xd));
         let mut info = e.mem.u32(thread.wrapping_add(PTD_MBC_INFO));
         if info != e.mem.u32(GLOBAL_MBC_INFO) {
             if info != 0
@@ -135,7 +131,7 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
             info = e.mem.u32(GLOBAL_MBC_INFO);
             e.call(INTERLOCKED_INCREMENT, &args![info]);
         }
-        e.call(UNLOCK, &args![0xdu32]);
+        typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xd));
         info
     };
     if info == 0 {

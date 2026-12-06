@@ -342,7 +342,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
-        // core-002 threads: the thread data block, the start-up, the locks, the messages.
+        // The threads: their data blocks, the start-up, the locks and the run-time messages.
+        entry!(0x00ed_115c, threads::initptd_unlock_locale()),
         entry!(0x00ed_1165, threads::getptd_noexit() -> u32),
         entry!(0x00ed_11de, threads::getptd() -> u32),
         entry!(0x00ed_11f8, threads::freefls(u32)),
@@ -366,18 +367,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             threads::crt_init_crit_sec_and_spin_count(u32, u32) -> u32
         ),
         entry!(0x00ed_e1fc, threads::fn_00ede1fc(u32)),
-        entry!(0x00ed_115c, threads::initptd_unlock_locale()),
-        // core-002 locale: the multibyte, ctype and code-page helpers.
+        // The locale's multibyte, ctype and code-page helpers.
         entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32),
         entry!(0x00ed_419c, locale::isleadbyte_l(u32, u32) -> u32),
         entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32),
         entry!(
-            0x00ee_13a3,
-            locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
-        ),
-        entry!(
             0x00ee_11e9,
             locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00ee_13a3,
+            locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
         ),
         entry!(0x00ee_13e5, locale::ansicp(u32) -> u32),
         entry!(
@@ -388,13 +388,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee_2315,
             locale::wctomb_s(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
         ),
-        // core-002 lowio: the low-level file handles.
-        entry!(0x00ee_2e45, lowio::get_osfhandle(u32) -> u32),
-        entry!(0x00ee_2d3e, lowio::set_osfhnd(u32, u32) -> i32),
-        entry!(0x00ee_2dbf, lowio::free_osfhnd(u32) -> i32),
-        entry!(0x00ee_2ebc, lowio::lock_fhandle(u32) -> u32),
-        entry!(0x00ee_2f5c, lowio::unlock_fhandle(u32)),
-        entry!(0x00ee_2f83, lowio::alloc_osfhnd() -> u32),
+        // The low-level file handles.
+        entry!(0x00ed_809e, lowio::close_nolock(u32) -> i32),
+        entry!(0x00ed_813a, lowio::close(u32) -> i32),
+        entry!(
+            0x00ed_c743,
+            lowio::write(u32, engine_core::Ptr, u32) -> i32
+        ),
         entry!(0x00ed_d009, lowio::lseek_nolock(u32, u32, u32) -> u32),
         entry!(
             0x00ee_1fa7,
@@ -402,12 +402,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ee_202c, lowio::lseeki64(u32, u32, u32, u32) -> u64),
         entry!(0x00ee_2145, lowio::isatty(u32) -> u32),
-        entry!(0x00ed_809e, lowio::close_nolock(u32) -> i32),
-        entry!(0x00ed_813a, lowio::close(u32) -> i32),
-        entry!(
-            0x00ed_c743,
-            lowio::write(u32, engine_core::Ptr, u32) -> i32
-        ),
+        entry!(0x00ee_2d3e, lowio::set_osfhnd(u32, u32) -> i32),
+        entry!(0x00ee_2dbf, lowio::free_osfhnd(u32) -> i32),
+        entry!(0x00ee_2e45, lowio::get_osfhandle(u32) -> u32),
+        entry!(0x00ee_2ebc, lowio::lock_fhandle(u32) -> u32),
+        entry!(0x00ee_2f5c, lowio::unlock_fhandle(u32)),
+        entry!(0x00ee_2f83, lowio::alloc_osfhnd() -> u32),
         entry!(
             0x00ee_311d,
             lowio::tsopen_nolock(
@@ -427,7 +427,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee_3908,
             lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
         ),
-        // core-002 stream: the FILE stream buffers and stream opening.
+        // The `FILE` stream buffers and stream opening.
         entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
         entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
         entry!(0x00ed_7de4, stream::ftbuf(u32, engine_core::Ptr)),
@@ -439,7 +439,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ed_8501, stream::getstream() -> engine_core::Ptr),
         entry!(0x00ed_ecf7, stream::getbuf(engine_core::Ptr)),
-        // core-002 output: the printf core and its writers.
+        // The `printf` core and its writers.
         entry!(
             0x00ed_2ec8,
             output::write_char(u32, engine_core::Ptr, engine_core::Ptr) -> u32
@@ -449,18 +449,27 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             output::write_multi_char(u32, i32, engine_core::Ptr, engine_core::Ptr)
         ),
         entry!(
-            0x00ed_4638,
-            output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
-        ),
-        entry!(
             0x00ed_2f21,
             output::output_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
         ),
-        // The BSSystemUtilities singletons ([`platform`]).
-        entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
         entry!(
-            0x00af_30a0,
-            platform::construct_system_utility(engine_core::Ptr) -> engine_core::Ptr
+            0x00ed_4638,
+            output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        // The `BSSystemUtilities` singletons.
+        entry!(
+            0x0085_26c0,
+            platform::msg_dialog_utility_q_instance(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
+        entry!(0x00af_2c90, platform::network_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2d40,
+            platform::construct_network_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2d70,
+            platform::set_network_callback(engine_core::Ptr, u32)
         ),
         entry!(0x00af_2e50, platform::save_data_utility() -> engine_core::Ptr),
         entry!(
@@ -473,21 +482,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00af_3020, platform::msg_dialog_utility() -> engine_core::Ptr),
         entry!(
+            0x00af_30a0,
+            platform::construct_system_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
             0x00af_33f0,
             platform::construct_msg_dialog_utility(engine_core::Ptr) -> engine_core::Ptr
-        ),
-        entry!(
-            0x0085_26c0,
-            platform::msg_dialog_utility_q_instance(engine_core::Ptr) -> engine_core::Ptr
-        ),
-        entry!(0x00af_2c90, platform::network_utility() -> engine_core::Ptr),
-        entry!(
-            0x00af_2d40,
-            platform::construct_network_utility(engine_core::Ptr) -> engine_core::Ptr
-        ),
-        entry!(
-            0x00af_2d70,
-            platform::set_network_callback(engine_core::Ptr, u32)
         ),
     ]
 }

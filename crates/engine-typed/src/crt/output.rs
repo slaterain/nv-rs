@@ -13,16 +13,10 @@
 use super::{low_byte, low_half, low_word, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_flsbuf` (cdecl: the character, the stream).
-const FLSBUF: u32 = 0x00ed_2d64;
 /// `_LocaleUpdate::_LocaleUpdate` (thiscall: the object, the locale or null).
 const LOCALE_UPDATE: u32 = 0x00ec_660e;
 /// The invalid-parameter report (five words).
 const INVALID_PARAMETER: u32 = 0x00ec_7c30;
-/// `_fileno` (cdecl: the stream).
-const FILENO: u32 = 0x00ed_806c;
-/// `_isleadbyte_l` (cdecl: the character, the locale object).
-const ISLEADBYTE_L: u32 = 0x00ed_419c;
 /// `_malloc_crt` (cdecl: the size) and `free` (cdecl: the block).
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
@@ -30,8 +24,6 @@ const FREE: u32 = 0x00ec_d291;
 const DECODE_POINTER: u32 = 0x00ed_0f92;
 /// `_get_printf_count_output` (no arguments).
 const GET_PRINTF_COUNT_OUTPUT: u32 = 0x00ec_9df9;
-/// `wctomb_s` (cdecl: the size out, the target, its size, the wide character).
-const WCTOMB_S: u32 = 0x00ee_2315;
 
 /// The `ioinfo` blocks (`__pioinfo`, 0x20 entries of 0x40 bytes a block; `textmode` and `unicode`
 /// bits at +0x24) and the entry for handles -1 and -2 (`__badioinfo`).
@@ -119,8 +111,12 @@ pub fn write_char(e: &mut Engine, eax: u32, stream: Ptr, count: Ptr) -> u32 {
     let left = e.mem.i32(file.wrapping_add(4)).wrapping_sub(1);
     e.mem.set_i32(file.wrapping_add(4), left);
     let answer = if left < 0 {
-        e.call(FLSBUF, &args![sign_extend(low_byte(eax)), file])
-            .u32()
+        let answer: i32 = typed_call!(
+            FAMILY,
+            0x00ed_2d64,
+            super::stream::flsbuf(e, sign_extend(low_byte(eax)), Ptr::new(file))
+        );
+        unsigned(answer)
     } else {
         let at = e.mem.u32(file);
         e.mem.set_u8(at, low_byte(eax));
@@ -274,7 +270,11 @@ fn refused(e: &mut Engine, stream: u32) -> bool {
     if e.mem.u8(stream.wrapping_add(0xc)) & 0x40 != 0 {
         return false;
     }
-    let handle = e.call(FILENO, &args![stream]).u32();
+    let handle: u32 = typed_call!(
+        FAMILY,
+        0x00ed_806c,
+        super::stream::fileno(e, Ptr::new(stream))
+    );
     let entry = if handle == 0xffff_ffff || handle == 0xffff_fffe {
         BAD_IOINFO
     } else {
@@ -293,9 +293,11 @@ fn normal_character(e: &mut Engine, out: &Output, ch: u8, cursor: &mut u32) -> b
     let stream = Ptr::new(out.stream);
     let count = out.count();
     let mut character = ch;
-    let lead = e
-        .call(ISLEADBYTE_L, &args![u32::from(ch), out.update()])
-        .u32();
+    let lead: u32 = typed_call!(
+        FAMILY,
+        0x00ed_419c,
+        super::locale::isleadbyte_l(e, u32::from(ch), out.update())
+    );
     if lead != 0 {
         typed_call!(
             FAMILY,
@@ -443,12 +445,17 @@ fn character(e: &mut Engine, out: &mut Output, conv: &mut Conversion, ch: u8) {
     let buffer = out.at(BUFFER);
     if conv.flags & (FL_WIDECHAR | FL_LONG) != 0 {
         let wide = u32::from(e.mem.u16(slot));
-        let failed = e
-            .call(
-                WCTOMB_S,
-                &args![out.at(TEXT_LENGTH), buffer, BUFFER_SIZE, wide],
+        let failed: i32 = typed_call!(
+            FAMILY,
+            0x00ee_2315,
+            super::locale::wctomb_s(
+                e,
+                Ptr::new(out.at(TEXT_LENGTH)),
+                Ptr::new(buffer),
+                BUFFER_SIZE,
+                wide
             )
-            .u32();
+        );
         if failed != 0 {
             conv.no_output = true;
         }
@@ -730,9 +737,11 @@ fn emit(e: &mut Engine, out: &Output, conv: &mut Conversion) {
             let wide = u32::from(e.mem.u16(walk));
             left -= 1;
             walk = walk.wrapping_add(2);
-            let failed = e
-                .call(WCTOMB_S, &args![size_out, multibyte, 6u32, wide])
-                .u32();
+            let failed: i32 = typed_call!(
+                FAMILY,
+                0x00ee_2315,
+                super::locale::wctomb_s(e, Ptr::new(size_out), multibyte, 6u32, wide)
+            );
             let size = e.mem.i32(size_out);
             if failed != 0 || size == 0 {
                 e.mem.set_u32(count.addr(), u32::MAX);

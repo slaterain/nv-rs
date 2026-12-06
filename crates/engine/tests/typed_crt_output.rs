@@ -7,11 +7,12 @@
 //! apart: string streams with room, full or with no buffer, file streams that `_flsbuf` stores
 //! into or refuses, and streams `_output_l` refuses by their handle's `ioinfo` entry.
 //!
-//! What stands in: `__getptd_noexit` (the thread block that holds `errno` and `_ownlocale`),
+//! What stands in: the thread block that holds `errno` and `_ownlocale`, as `__getptd_noexit` finds
+//! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError`),
 //! `_LocaleUpdate`, `__decode_pointer` (it answers what it is given), `_wctomb_s_l` (under the
 //! translated `wctomb_s`), `_malloc_crt`, `free`, the invalid-parameter handler and the three
 //! floating-point helpers, each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`,
-//! `wctomb_s` and `_get_printf_count_output` run translated.
+//! `wctomb_s` and `_get_printf_count_output` are not stood in.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -47,8 +48,9 @@ const MALLOC_FAILS: u32 = DATA + 0x900;
 const OUT: u32 = 0x0501_0000;
 /// The `ioinfo` block of handles 0 to 0x1f.
 const IOINFO: u32 = 0x0502_0000;
-/// The thread block `__getptd_noexit` answers.
+/// The thread block `__getptd_noexit` answers, and the FLS getter that hands it out.
 const PTD: u32 = 0x0503_0000;
+const FLS_GETTER: u32 = 0x0e7f_0000;
 /// Two locale infos (their ctype tables at +0x100), and a locale argument naming the second.
 const LOCINFO: u32 = 0x0504_0000;
 const LOCINFO_ODD: u32 = 0x0504_0400;
@@ -203,7 +205,10 @@ fn world(e: &mut Engine, env: u32, odd: bool) {
     e.mem.set_u32(CFLTCVT, CONVERT);
     e.mem.set_u32(FORCDECPT, FORCE_POINT);
     e.mem.set_u32(CROPZEROS, CROP);
-    e.register(0x00ed_1165, |_, _| ret(PTD));
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, |_, _| ret(PTD));
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
     e.register(0x00ed_0f92, |_, a| ret(a[0]));
     e.register(HANDLER, |_, _| Ret::default());
     // `_LocaleUpdate`: a locale's infos, or the thread's, taking ownership when it had none.

@@ -26,12 +26,6 @@ const DOSERRNO: u32 = 0x00ec_85f6;
 const DOSMAPERR: u32 = 0x00ec_8609;
 const INVALID_PARAMETER: u32 = 0x00ec_7c30;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-/// `_lock` (`00eddf39`), `_unlock` (`00edde5f`), `__mtinitlocknum` (`00edde76`), all cdecl with
-/// the lock's number, and `__crtInitCritSecAndSpinCount` (`00ede19c`, cdecl: section, spin count).
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-const MTINITLOCKNUM: u32 = 0x00ed_de76;
-const INIT_CRIT_SEC_AND_SPIN_COUNT: u32 = 0x00ed_e19c;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 /// `_write_nolock` (`00edc010`), `_read_nolock` (`00edc94a`), both cdecl: handle, buffer, count;
@@ -229,19 +223,21 @@ pub fn free_osfhnd(e: &mut Engine, handle: u32) -> i32 {
 fn set_up_lock(e: &mut Engine, entry: u32, count_failure: bool) -> bool {
     let flag = entry.wrapping_add(8);
     let mut failed = false;
-    e.call(LOCK, &args![0xau32]);
+    typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xa));
     if e.mem.u32(flag) == 0 {
         let section = entry.wrapping_add(0xc);
-        failed = e
-            .call(INIT_CRIT_SEC_AND_SPIN_COUNT, &args![section, SPIN])
-            .u32()
-            == 0;
+        let done: u32 = typed_call!(
+            FAMILY,
+            0x00ed_e19c,
+            super::threads::crt_init_crit_sec_and_spin_count(e, section, SPIN)
+        );
+        failed = done == 0;
         if !failed || count_failure {
             let count = e.mem.u32(flag).wrapping_add(1);
             e.mem.set_u32(flag, count);
         }
     }
-    e.call(UNLOCK, &args![0xau32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xa));
     failed
 }
 
@@ -280,10 +276,10 @@ pub fn unlock_fhandle(e: &mut Engine, handle: u32) {
 /// each entry `osfile` 0, `osfhnd` -1, `pipech` 0xa, `lockinitflag` 0) and its first entry taken
 /// and locked (`__lock_fhandle`; -1 when that fails). Lock 0xb is left.
 pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
-    if e.call(MTINITLOCKNUM, &args![0xbu32]).u32() == 0 {
+    if typed_call!(FAMILY, 0x00ed_de76, super::threads::mtinitlocknum(e, 0xb)) == 0 {
         return NONE;
     }
-    e.call(LOCK, &args![0xbu32]);
+    typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xb));
     let mut answer = NONE;
     let mut failed = false;
     let mut block = 0u32;
@@ -337,7 +333,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
         }
         block += 1;
     }
-    e.call(UNLOCK, &args![0xbu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xb));
     answer
 }
 

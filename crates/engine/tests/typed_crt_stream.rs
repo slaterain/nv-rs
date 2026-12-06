@@ -8,7 +8,8 @@
 //! `_commode`, and the `ccs=` mode strings. The runtime's translations run on them: `_isatty`,
 //! `_write`, `_lseeki64`, `_sopen_s` down to `_alloc_osfhnd`, `_lock` and the lock helpers.
 //!
-//! What stands in: `__getptd_noexit` and `_getptd` (the thread block), `__decode_pointer` (no
+//! What stands in: the thread block as `__getptd_noexit` finds it (the FLS getter
+//! `___set_flsgetvalue` answers, logged, and `SetLastError`), `__decode_pointer` (no
 //! invalid-parameter handler) and `__invoke_watson`, `_malloc_crt` (fails when the case says) and
 //! `free` (logged), `_flush`, `_write_nolock` (writes short when the case says), `_get_fmode`,
 //! `_mbsnbcmp` and `_mbsnbicmp`, and the Windows imports the runtime calls: the critical sections
@@ -49,8 +50,9 @@ const BUFFER: u32 = 0x0501_0000;
 const SHARED_BUFFER: u32 = 0x0501_2000;
 /// The two blocks of `ioinfo` entries.
 const IOINFO: u32 = 0x0502_0000;
-/// The thread's CRT data block.
+/// The thread's CRT data block, and the FLS getter that hands it out.
 const PTD: u32 = 0x0504_0000;
+const FLS_GETTER: u32 = 0x0e7f_0000;
 /// The mode strings and paths.
 const TEXT: u32 = 0x0505_0000;
 /// `__piob`'s array.
@@ -74,23 +76,15 @@ const PIOB: u32 = 0x0127_0a70;
 const NSTREAM: u32 = 0x0127_1a80;
 
 /// Callees the translations reach with a plain Rust call: `_errno`, the invalid-parameter report,
-/// `__iob_func`, `_lock_file2` and `_unlock_file2`.
+/// `__doserrno` and `_dosmaperr` (from the low-level file handles' translations), `__iob_func`,
+/// `_lock_file2` and `_unlock_file2`.
 const ERRNO: u32 = 0x00ec_85e3;
 const INVALID_PARAMETER: u32 = 0x00ec_7c30;
+const DOSERRNO: u32 = 0x00ec_85f6;
+const DOSMAPERR: u32 = 0x00ec_8609;
 const IOB_FUNC: u32 = 0x00ec_df44;
 const LOCK_FILE2: u32 = 0x00ec_e05c;
 const UNLOCK_FILE2: u32 = 0x00ec_e0ca;
-/// Callees of other pieces of batch core-002 that these translations still reach plainly:
-/// `_isatty`, `_write`, `_lseeki64`, `_sopen_s`, `_lock`, `_unlock`, `__mtinitlocknum` and
-/// `__crtInitCritSecAndSpinCount`. Once a translation calls one by address, it leaves its list.
-const ISATTY: u32 = 0x00ee_2145;
-const WRITE: u32 = 0x00ed_c743;
-const LSEEKI64: u32 = 0x00ee_202c;
-const SOPEN_S: u32 = 0x00ee_3908;
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-const MTINITLOCKNUM: u32 = 0x00ed_de76;
-const INIT_CRIT_SEC: u32 = 0x00ed_e19c;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -210,13 +204,16 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(COMMODE, 0);
     e.mem.set_u32(CFLUSH, 7);
 
-    e.register(0x00ed_1165, |e, _| {
+    // The FLS getter `___set_flsgetvalue` answers, which `__getptd_noexit` (in the crt family)
+    // asks for the thread block, and `SetLastError`.
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, |e, _| {
         log(e, 0x1165, 0);
         ret(PTD)
     });
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
-        ret(PTD)
+    e.register(0x00fd_f1dc, |e, a| {
+        log(e, 0xf1dc, a[0]);
+        ret(0)
     });
     e.register(0x00ed_0f92, |e, a| {
         log(e, 0x0f92, a[0]);
@@ -459,7 +456,7 @@ fn flsbuf() {
     );
     Diff::new(entry!(0x00ed_2d64, stream::flsbuf(u32, Ptr) -> i32))
         .common()
-        .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, IOB_FUNC, ISATTY, WRITE, LSEEKI64])
+        .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, DOSERRNO, DOSMAPERR, IOB_FUNC])
         .inputs(&[Input::Of(&[0x41, 0x1ff, 0xffff_ff80]), Input::Of(scenarios)])
         .setup(with(|e, case| {
             let s = &FLUSHES[case.word(1) as usize];
@@ -682,7 +679,7 @@ fn openfile() {
         stream::openfile(Ptr, Ptr, u32, Ptr) -> Ptr
     ))
     .common()
-    .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, SOPEN_S])
+    .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER, DOSERRNO, DOSMAPERR])
     .max_cases(600)
     .inputs(&[
         Input::Of(modes),
@@ -791,15 +788,7 @@ fn getstream() {
     );
     Diff::new(entry!(0x00ed_8501, stream::getstream() -> Ptr))
         .common()
-        .translation_calls_plainly(&[
-            ERRNO,
-            LOCK_FILE2,
-            UNLOCK_FILE2,
-            LOCK,
-            UNLOCK,
-            MTINITLOCKNUM,
-            INIT_CRIT_SEC,
-        ])
+        .translation_calls_plainly(&[ERRNO, LOCK_FILE2, UNLOCK_FILE2])
         .inputs(&[Input::Of(scenarios)])
         .setup(with(|e, case| {
             let s = &SEARCHES[case.word(0) as usize];

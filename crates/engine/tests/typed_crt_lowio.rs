@@ -3,7 +3,8 @@
 //! The handle table is built as the exe keeps it: `__pioinfo` pointing at blocks of 32 entries of
 //! 0x40 bytes, `_nhandle` counting them, the locks' table with sections for locks 0xa and 0xb.
 //!
-//! What stands in: `__getptd_noexit` (the thread's data block), `__decode_pointer` (no handler),
+//! What stands in: the thread's data block as `__getptd_noexit` finds it (the FLS getter
+//! `___set_flsgetvalue` answers, and `SetLastError`), `__decode_pointer` (no handler),
 //! `__invoke_watson`, `__calloc_crt`, `_write_nolock`, `_read_nolock`, `_chsize_nolock`,
 //! `_get_fmode` and the Windows imports. Each answers from a script in memory (a count and up to
 //! eight answers, the last repeated), so a call made out of turn changes the answers after it and
@@ -29,8 +30,9 @@ const LOCKS_READY: u32 = 0x0127_05bc;
 const LOCK_TABLE: u32 = 0x011c_28a8;
 const ERROR_TABLE: u32 = 0x011c_1758;
 
-/// The thread data block (`errno` +8, `_doserrno` +0xc).
+/// The thread data block (`errno` +8, `_doserrno` +0xc), and the FLS getter that hands it out.
 const PTD: u32 = 0x0504_0000;
+const FLS_GETTER: u32 = 0x0e7f_0000;
 /// The stand-ins' scripts, one per 0x40 bytes, and the other thread's move.
 const CTRL: u32 = 0x0300_0000;
 const RACE: u32 = CTRL + 0x800;
@@ -173,9 +175,11 @@ fn world(e: &mut Engine) {
     script(e, S_FMODE_ANSWER, &[0]);
     script(e, S_CREATE, &[0x500]);
     script(e, S_CALLOC, &[SPARE]);
-    // `__getptd_noexit`, `__decode_pointer` (no handler) and `__invoke_watson`.
-    // `__getptd_noexit`: also, while one is armed, an entry another thread keeps opening.
-    e.register(0x00ed_1165, |e, _| {
+    // The FLS getter `___set_flsgetvalue` answers, which `__getptd_noexit` (in the crt family) asks
+    // for the thread's data: also, while one is armed, an entry another thread keeps opening.
+    // `SetLastError`, `__decode_pointer` (no handler) and `__invoke_watson`.
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, |e, _| {
         let sticky = e.mem.u32(STICKY);
         if sticky != 0 {
             let file = e.mem.u8(sticky) | 1;
@@ -183,6 +187,7 @@ fn world(e: &mut Engine) {
         }
         ret(PTD)
     });
+    e.register(0x00fd_f1dc, |_, _| ret(0));
     e.register(0x00ed_0f92, |_, _| ret(0));
     e.register(0x00ec_7b08, |_, _| ret(0));
     // `InitializeCriticalSectionAndSpinCount`, `CloseHandle`, `GetFileType`, `GetLastError`,
@@ -245,20 +250,10 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        // `errno`, `__doserrno`, `_dosmaperr`, the invalid-parameter report, `_lock`, `_unlock`,
-        // `__mtinitlocknum` and `__crtInitCritSecAndSpinCount`: the translations call them as Rust
-        // functions.
+        // `errno`, `__doserrno`, `_dosmaperr` and the invalid-parameter report: the translations
+        // call them as Rust functions.
         self.family(&crt::CRT)
-            .translation_calls_plainly(&[
-                0x00ec_85e3,
-                0x00ec_85f6,
-                0x00ec_8609,
-                0x00ec_7c30,
-                0x00ed_df39,
-                0x00ed_de5f,
-                0x00ed_de76,
-                0x00ed_e19c,
-            ])
+            .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_85f6, 0x00ec_8609, 0x00ec_7c30])
             .max_calls(MAX_CALLS)
             .max_cases(400)
     }

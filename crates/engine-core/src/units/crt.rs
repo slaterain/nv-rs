@@ -628,7 +628,7 @@ pub fn locale_update(e: &mut Engine, this: u32, locale: u32) -> u32 {
 pub fn isleadbyte_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
     e.with_stack(0x10, |e, update| {
         let update = update.addr();
-        locale_update(e, update, locale);
+        e.call(LOCALE_UPDATE, &args![update, locale]);
         let info = e.mem.u32(update);
         let table = e.mem.u32(info + 0xc8);
         let kind = u32::from(e.mem.u16(table + (c & 0xff) * 2)) & 0x8000;
@@ -655,7 +655,7 @@ pub fn crt_get_string_type_a(
 ) -> u32 {
     e.with_stack(0x10, |e, update| {
         let update = update.addr();
-        locale_update(e, update, locale);
+        e.call(LOCALE_UPDATE, &args![update, locale]);
         let result = e
             .call(
                 GET_STRING_TYPE_A_STAT,
@@ -682,7 +682,7 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
         let update = frame.addr();
         let text = update + 0x10;
         let kind_slot = update + 0x14;
-        locale_update(e, update, locale);
+        e.call(LOCALE_UPDATE, &args![update, locale]);
         let kind = if (c as u32).wrapping_add(1) <= 0x100 {
             let info = e.mem.u32(update);
             let table = e.mem.u32(info + 0xc8);
