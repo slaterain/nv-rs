@@ -199,7 +199,11 @@ pub fn fn_00b0e200(e: &mut Engine, this: Ptr<StlVector>, new_size: u32, value: u
             let proxy = e.mem.u32(iterator.addr());
             let position = e.mem.u32(iterator.addr() + 4);
             e.with_stack(8, |e, result| {
-                fn_00b0e510(e, this, result, proxy, position, last_proxy, last);
+                e.call(
+                    0x00b0_e510,
+                    &args![this, result, proxy, position, last_proxy, last],
+                )
+                .ptr::<()>();
             });
         });
     }

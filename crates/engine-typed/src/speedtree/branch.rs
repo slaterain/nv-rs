@@ -11,16 +11,15 @@
 //! running thread's precision (24 bits on main, 53 on the others) and stored as a float where the
 //! exe stores one. A float the exe copies through the x87 stack is quieted.
 
-use super::{geometry, idv_random, spline, FAMILY};
+use super::{frondengine, geometry, idv_random, spline, FAMILY};
 use crate::{crt, scene};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
 
-/// `operator new` (one byte count) and `operator delete`.
-pub(super) const OPERATOR_NEW: u32 = 0x0040_1000;
 pub(super) const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// `_invalid_parameter_noinfo`: where the checked `std::vector` code goes on a bad index.
 pub(super) const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -33,37 +32,11 @@ const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
 /// The static generator (`CIdvBranch::m_cRandom`, Xbox PDB).
 const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
-/// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
-/// family's (`0044a730`).
-const PARSE_STRING: u32 = 0x00b3_ee40;
-/// `CBillboardLeaf`'s constructor and `SetColor`.
-const BILLBOARD_LEAF_CONSTRUCT: u32 = 0x00b4_0070;
-const BILLBOARD_LEAF_SET_COLOR: u32 = 0x00b4_04c0;
-/// The children vector's construction, element teardown and `push_back`, the flare vector's
-/// construction, the element construction of the int and flare vectors, their checked inserts,
-/// the iterator advance and the int range operation.
-const CHILDREN_CONSTRUCT: u32 = 0x00b1_e3e0;
-const CHILDREN_TEARDOWN: u32 = 0x00b1_fca0;
-const CHILDREN_PUSH_BACK: u32 = 0x00b1_e4c0;
-const FLARES_CONSTRUCT: u32 = 0x00b3_1270;
 const CONSTRUCT_INT: u32 = 0x00b3_6b10;
-const CONSTRUCT_FLARE: u32 = 0x00b1_6cd0;
-const INSERT_INT: u32 = 0x00b1_56b0;
-const INSERT_FLARES: u32 = 0x00b1_57e0;
-const ADVANCE_ITERATOR: u32 = 0x00b1_6890;
-const INT_RANGE: u32 = 0x00b1_6b60;
 const ERASE_INTS: u32 = 0x00b3_35c0;
 /// The frond engine (`011f8c00`) and what the branch asks it: whether it builds a frond guide and
 /// from which level (a flag and a level getter), and the guide's begin, point and end.
 const FROND_ENGINE: u32 = 0x011f_8c00;
-const FROND_FLAG: u32 = 0x00b1_8320;
-const FROND_LEVEL: u32 = 0x00b1_8300;
-const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
-const FROND_ADD_POINT: u32 = 0x00b1_8a60;
-const FROND_END_GUIDE: u32 = 0x00b1_8b70;
-/// The coordinate triple's address in a geometry (`00b30f80`, the indexed geometry unit's, not in
-/// this family).
-const COORD_POINTER: u32 = 0x00b3_0f80;
 
 /// `CIdvBranch`'s statics (Xbox PDB names): `m_pLeafInfo`, the blossom and other leaf texture
 /// indices, `m_vBranchInfo`, `m_vLocalLeaves`, the bud axis, the angle period and the ring angle
@@ -253,7 +226,7 @@ pub(super) fn checked_iterator(e: &mut Engine, vector: u32, position: u32) -> u3
 /// `std::vector::push_back` for word elements: the element constructed at the end by `construct`
 /// and the end advanced, or the checked insert `insert` at the end when there is no spare room
 /// (its result iterator in an 8-byte local).
-fn push_word_element(e: &mut Engine, vector: u32, value: u32, construct: u32, insert: u32) {
+fn push_word_element(e: &mut Engine, vector: u32, value: u32) {
     let size = vector_len(e, vector, 4);
     let capacity = if e.mem.u32(vector.wrapping_add(FIRST)) == 0 {
         0
@@ -266,13 +239,24 @@ fn push_word_element(e: &mut Engine, vector: u32, value: u32, construct: u32, in
     };
     let last = e.mem.u32(vector.wrapping_add(LAST));
     if size < capacity {
-        e.call(construct, &args![last, 1u32, value]);
+        e.call(CONSTRUCT_INT, &args![last, 1u32, value]);
         e.mem
             .set_u32(vector.wrapping_add(LAST), last.wrapping_add(4));
     } else {
         let proxy = checked_iterator(e, vector, last);
         e.with_stack(8, |e, out| {
-            e.call(insert, &args![vector, out, proxy, last, value]);
+            typed_call!(
+                FAMILY,
+                0x00b1_56b0,
+                super::flare_vectors::insert_word(
+                    e,
+                    Ptr::new(vector),
+                    out,
+                    proxy,
+                    last,
+                    Ptr::new(value)
+                )
+            );
         });
     }
 }
@@ -338,14 +322,22 @@ pub fn construct(e: &mut Engine, this: Ptr, parent: Ptr) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base.wrapping_add(PARENT), parent.addr());
     e.mem.set_u32(base.wrapping_add(PERCENT_OF_PARENT), 0);
-    e.call(CHILDREN_CONSTRUCT, &args![base.wrapping_add(CHILDREN)]);
+    typed_call!(
+        FAMILY,
+        0x00b1_e3e0,
+        super::vector_storage::construct_triples(e, Ptr::new(base.wrapping_add(CHILDREN)))
+    );
     e.mem.set_u32(base.wrapping_add(VERTICES), 0);
     e.mem.set_u32(base.wrapping_add(VERTEX_COUNT), u32::MAX);
     e.mem.set_u16(base.wrapping_add(SEGMENTS), 0);
     e.mem.set_u32(base.wrapping_add(STARTING_OFFSET), u32::MAX);
     e.mem.set_u32(base.wrapping_add(VOLUME), 0);
     e.mem.set_u32(base.wrapping_add(FUZZY_VOLUME), 0);
-    e.call(FLARES_CONSTRUCT, &args![base.wrapping_add(FLARES)]);
+    typed_call!(
+        FAMILY,
+        0x00b3_1270,
+        super::strip_vectors::construct_rows(e, Ptr::new(base.wrapping_add(FLARES)))
+    );
     this
 }
 
@@ -375,7 +367,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x00b1_5600, clear_flares(e, Ptr::new(flares)));
     let flare_proxy = e.mem.u32(flares);
     e.call(OPERATOR_DELETE, &args![flare_proxy]);
-    e.call(CHILDREN_TEARDOWN, &args![children]);
+    typed_call!(
+        FAMILY,
+        0x00b1_fca0,
+        super::vector_storage::tidy_triples(e, Ptr::new(OneWord::one_word(children)))
+    );
     let children_proxy = e.mem.u32(children);
     e.call(OPERATOR_DELETE, &args![children_proxy]);
 }
@@ -865,7 +861,12 @@ pub fn build_strips(e: &mut Engine, this: Ptr, ring_length: u16, geometry: Ptr) 
         .wrapping_sub(1)
         .wrapping_mul(n.wrapping_mul(2).wrapping_add(4));
     let bytes = (count as u32).saturating_mul(2);
-    let buffer = e.call(OPERATOR_NEW, &args![bytes]).u32();
+    let buffer = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, bytes)
+    )
+    .addr();
     typed_call!(
         FAMILY,
         0x00b2_fdc0,
@@ -958,12 +959,22 @@ pub fn whole_int_range(e: &mut Engine, vector: Ptr) -> u32 {
 /// `CTreeFileAccess::ParseBranchParameter` (Xbox PDB): a 0x84-byte spline built from the file's
 /// next string (`00b3ee40`, `00b37660`), the string tidied after; null when the allocation failed.
 pub fn parse_branch_parameter(e: &mut Engine, this: Ptr) -> Ptr {
-    let memory = e.call(OPERATOR_NEW, &args![0x84u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x84u32)
+    )
+    .addr();
     if memory == 0 {
         return Ptr::NULL;
     }
     e.with_stack(0x1c, |e, text| {
-        let parsed = e.call(PARSE_STRING, &args![this, text]).u32();
+        let parsed = typed_call!(
+            FAMILY,
+            0x00b3_ee40,
+            super::file_access::parse_string(e, this.cast(), Ptr::new(OneWord::one_word(text)))
+        )
+        .addr();
         let spline = typed_call!(
             FAMILY,
             0x00b3_7660,
@@ -1186,7 +1197,12 @@ pub fn make_leaf(
     } else {
         1.0
     };
-    let memory = e.call(OPERATOR_NEW, &args![0x4cu32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x4cu32)
+    )
+    .addr();
     let leaf = if memory != 0 {
         let upper = f32::from_bits(x87_quiet_bits(e.mem.u32(TEXTURE_RANGE)));
         let random = wide(uniform(e, 0.0, upper));
@@ -1195,18 +1211,20 @@ pub fn make_leaf(
         let remainder = random_index % textures;
         let scaled = x87_mul(wide(scale), double(e, COLOR_SCALE));
         let colour_scale = low16(unsigned(ftol(e, scaled)));
-        e.call(
-            BILLBOARD_LEAF_CONSTRUCT,
-            &args![
-                memory,
-                position,
+        typed_call!(
+            FAMILY,
+            0x00b4_0070,
+            super::camera::construct_billboard_leaf(
+                e,
+                Ptr::new(OneWord::one_word(memory)),
+                position.cast(),
                 u32::from(colour_scale),
                 remainder,
                 x87_quiet(wind_weight),
-                wind_group
-            ],
+                wind_group as u32
+            )
         )
-        .u32()
+        .addr()
     } else {
         0
     };
@@ -1267,7 +1285,11 @@ pub fn make_leaf(
             let channel = x87_add(wide(jitter), m32(e, texture.wrapping_add(4 + 4 * k)));
             st(e, colour + 4 * k, channel);
         }
-        e.call(BILLBOARD_LEAF_SET_COLOR, &args![leaf, colour, 1u32]);
+        typed_call!(
+            FAMILY,
+            0x00b4_04c0,
+            super::billboardleaf::set_color(e, Ptr::new(leaf), Ptr::new(colour), 1)
+        );
     });
 }
 
@@ -1770,8 +1792,16 @@ pub fn emit_normals(e: &mut Engine, this: Ptr, geometry: Ptr, ring_length: u16) 
                 };
                 let previous = previous.wrapping_add(start(e));
                 let next = next.wrapping_add(start(e));
-                let from = e.call(COORD_POINTER, &args![geometry, previous]).u32();
-                let to = e.call(COORD_POINTER, &args![geometry, next]).u32();
+                let from = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(e, geometry.cast(), previous as u32)
+                );
+                let to = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(e, geometry.cast(), next as u32)
+                );
                 difference_into(e, around, from, to);
                 typed_call!(FAMILY, 0x00b1_2790, normalize(e, Ptr::new(around)));
                 let before = if ring == 0 {
@@ -1786,8 +1816,16 @@ pub fn emit_normals(e: &mut Engine, this: Ptr, geometry: Ptr, ring_length: u16) 
                 };
                 let before = before.wrapping_add(start(e));
                 let after = after.wrapping_add(start(e));
-                let from = e.call(COORD_POINTER, &args![geometry, before]).u32();
-                let to = e.call(COORD_POINTER, &args![geometry, after]).u32();
+                let from = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(e, geometry.cast(), before as u32)
+                );
+                let to = typed_call!(
+                    FAMILY,
+                    0x00b3_0f80,
+                    super::geometry_access::coordinates(e, geometry.cast(), after as u32)
+                );
                 difference_into(e, along, from, to);
                 typed_call!(FAMILY, 0x00b1_2790, normalize(e, Ptr::new(along)));
                 typed_call!(
@@ -1860,7 +1898,11 @@ pub fn byte_vector_at(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 // Typed from 00b151a0
 /// A `std::vector` destructor: the elements torn down (`00b1fca0`), then the proxy freed.
 pub fn destroy_vector(e: &mut Engine, this: Ptr) {
-    e.call(CHILDREN_TEARDOWN, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00b1_fca0,
+        super::vector_storage::tidy_triples(e, this.cast())
+    );
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1893,9 +1935,18 @@ pub fn push_flare(e: &mut Engine, this: Ptr, value: Ptr) {
     };
     let last = e.mem.u32(base.wrapping_add(LAST));
     if size < capacity {
-        e.call(
-            CONSTRUCT_FLARE,
-            &args![last, 1u32, value, base.wrapping_add(8), 0u32, 0u32],
+        typed_call!(
+            FAMILY,
+            0x00b1_6cd0,
+            super::branch_sort::fill_six_words(
+                e,
+                last,
+                1u32,
+                value.addr(),
+                base.wrapping_add(8),
+                0u32,
+                0u32
+            )
         );
         e.mem
             .set_u32(base.wrapping_add(LAST), last.wrapping_add(0x18));
@@ -1915,7 +1966,7 @@ pub fn push_flare(e: &mut Engine, this: Ptr, value: Ptr) {
 /// `std::vector<int>::push_back`: with spare room the int at `value` constructed at the end
 /// (`00b36b10`) and the end advanced; otherwise the checked insert (`00b156b0`) at the end.
 pub fn push_int(e: &mut Engine, this: Ptr, value: Ptr) {
-    push_word_element(e, this.addr(), value.addr(), CONSTRUCT_INT, INSERT_INT);
+    push_word_element(e, this.addr(), value.addr());
 }
 
 // Typed from 00b154d0
@@ -1941,13 +1992,21 @@ pub fn insert_flare(
         }
         (position.wrapping_sub(first) as i32) / 0x18
     };
-    e.call(INSERT_FLARES, &args![this, proxy, position, 1u32, value]);
+    typed_call!(
+        FAMILY,
+        0x00b1_57e0,
+        super::flare_vectors::insert_flares(e, this.cast(), proxy, position, 1, value)
+    );
     let first = e.mem.u32(base.wrapping_add(FIRST));
     let first_proxy = checked_iterator(e, base, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), first_proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        e.call(ADVANCE_ITERATOR, &args![iterator, offset]);
+        typed_call!(
+            FAMILY,
+            0x00b1_6890,
+            super::flare_vectors::advance_flares(e, iterator, unsigned(offset))
+        );
         let proxy_out = e.mem.u32(iterator.addr());
         let address_out = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy_out);
@@ -1978,7 +2037,7 @@ pub fn clear_flares(e: &mut Engine, this: Ptr) {
 // Typed from 00b16950
 /// A checked range operation on an int vector (`cdecl`): the two iterators must share a nonzero
 /// proxy (else the invalid-parameter call), then `00b16b60` with the range, its element count and
-/// `flag`. Returns what that returns.
+/// `flag`.
 pub fn int_range(
     e: &mut Engine,
     first_proxy: u32,
@@ -1991,8 +2050,20 @@ pub fn int_range(
         e.call(INVALID_PARAMETER, &args![]);
     }
     let count = (last.wrapping_sub(first) as i32) >> 2;
-    e.call(INT_RANGE, &args![first, last, count, u32::from(flag)])
-        .u32()
+    {
+        typed_call!(
+            FAMILY,
+            0x00b1_6b60,
+            super::branch_sort::sort_branches(
+                e,
+                first,
+                last,
+                OneWord::one_word(count) as i32,
+                flag
+            )
+        );
+        0
+    }
 }
 
 // Typed from 00b32350
@@ -2104,27 +2175,42 @@ fn aim(e: &mut Engine, vertex: u32, out: u32) {
 /// Hands one vertex to the frond engine (`00b18a60`): the position (three words), the transform
 /// (nine words), the wind weight and the wind group, all by value.
 fn frond_add_point(e: &mut Engine, vertex: u32, weight: f32, wind_group: i32) {
-    let frond = e.mem.u32(FROND_ENGINE);
-    let mut words = vec![frond];
-    for k in 0..3 {
-        words.push(e.mem.u32(vertex + POSITION + 4 * k));
-    }
-    for k in 0..9 {
-        words.push(e.mem.u32(vertex + TRANSFORM + 4 * k));
-    }
-    words.push(x87_quiet(weight).to_bits());
-    words.push(wind_group as u32);
-    e.call(FROND_ADD_POINT, &words);
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    let [x, y, z] = [0, 4, 8].map(|offset| e.mem.u32(vertex + POSITION + offset));
+    let [m0, m1, m2, m3, m4, m5, m6, m7, m8] =
+        [0, 4, 8, 12, 16, 20, 24, 28, 32].map(|offset| e.mem.u32(vertex + TRANSFORM + offset));
+    typed_call!(
+        FAMILY,
+        0x00b1_8a60,
+        frondengine::add_point(
+            e,
+            frond,
+            x,
+            y,
+            z,
+            m0,
+            m1,
+            m2,
+            m3,
+            m4,
+            m5,
+            m6,
+            m7,
+            m8,
+            x87_quiet(weight),
+            wind_group as u32
+        )
+    );
 }
 
 /// Whether the frond engine builds a frond guide at `level` (its flag, then its level).
 fn frond_guide_at(e: &mut Engine, level: i32) -> bool {
-    let frond = e.mem.u32(FROND_ENGINE);
-    if !e.call(FROND_FLAG, &args![frond]).bool() {
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    if typed_call!(FAMILY, 0x00b1_8320, frondengine::enabled(e, frond)) == 0 {
         return false;
     }
-    let frond = e.mem.u32(FROND_ENGINE);
-    level >= e.call(FROND_LEVEL, &args![frond]).i32()
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    level >= typed_call!(FAMILY, 0x00b1_8300, frondengine::level(e, frond)) as i32
 }
 
 /// The wind weight of a vertex: `wind_at_marker` (`00b14ae0`) at or below the marker level, the
@@ -2300,7 +2386,12 @@ pub fn compute(
             return;
         }
         let bytes = (vertex_count as u32).saturating_mul(VERTEX_SIZE);
-        let memory = e.call(OPERATOR_NEW, &args![bytes]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, bytes)
+        )
+        .addr();
         if memory != 0 {
             let mut cursor = memory;
             let mut remaining = vertex_count;
@@ -2386,8 +2477,8 @@ pub fn compute(
                 )
             );
         } else {
-            let frond = e.mem.u32(FROND_ENGINE);
-            e.call(FROND_BEGIN_GUIDE, &args![frond]);
+            let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+            typed_call!(FAMILY, 0x00b1_88d0, frondengine::begin_guide(e, frond));
             frond_add_point(e, first, weight, wind_group);
         }
         let mut running = 0.0f32;
@@ -2501,8 +2592,12 @@ pub fn compute(
             index += 1;
         }
         if is_frond {
-            let frond = e.mem.u32(FROND_ENGINE);
-            e.call(FROND_END_GUIDE, &args![frond, x87_quiet(first_radius)]);
+            let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+            typed_call!(
+                FAMILY,
+                0x00b1_8b70,
+                frondengine::end_guide(e, frond, x87_quiet(first_radius))
+            );
         } else {
             let offset = e.mem.u16(base.wrapping_add(STARTING_OFFSET));
             e.mem.set_u16(geometry_base.wrapping_add(0x22), offset);
@@ -2627,7 +2722,12 @@ fn add_ring_strips(e: &mut Engine, base: u32, info: u32, geometry: Ptr) {
             .wrapping_mul(ring_segments.wrapping_mul(2).wrapping_add(4)) as u32,
     );
     let index_bytes = u32::from(count16) * 2;
-    let buffer = e.call(OPERATOR_NEW, &args![index_bytes]).u32();
+    let buffer = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, index_bytes)
+    )
+    .addr();
     let start = i32::from(e.mem.u16(geometry_base.wrapping_add(0x22)));
     let mut written = 0u32;
     let mut put = |e: &mut Engine, value: i32| {
@@ -2761,7 +2861,12 @@ fn compute_child(
         ),
         wide(near_radius),
     ));
-    let memory = e.call(OPERATOR_NEW, &args![0x50u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, 0x50u32)
+    )
+    .addr();
     let child_branch = if memory == 0 {
         0
     } else {
@@ -2807,9 +2912,14 @@ fn compute_child(
         }
         e.mem.set_u32(child_entry + 8, 0);
     } else {
-        e.call(
-            CHILDREN_PUSH_BACK,
-            &args![base.wrapping_add(CHILDREN), child_entry],
+        typed_call!(
+            FAMILY,
+            0x00b1_e4c0,
+            super::vector_storage::push_triple(
+                e,
+                Ptr::new(base.wrapping_add(CHILDREN)),
+                Ptr::new(child_entry)
+            )
         );
     }
 }

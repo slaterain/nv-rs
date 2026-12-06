@@ -8,9 +8,10 @@ use super::speedtreert::{
     self, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
     DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
 };
-use super::{frond_leaf_geometry, FAMILY};
+use super::{frond_leaf_geometry, geometry_storage, FAMILY};
 use crate::crt;
 use crate::scene::{self, speedtree as scene_tree};
+use engine_core::abi::OneWord;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
     x87_store32, x87_sub,
@@ -45,7 +46,11 @@ pub fn delete_frond_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             if e.mem.u32(count.addr()) == 1 {
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                 if !geometry.is_null() {
-                    e.call(0x00b2_e9c0, &args![geometry]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_e9c0,
+                        geometry_storage::destruct(e, geometry.cast())
+                    );
                     e.call(DEALLOCATE, &args![MEMORY_MANAGER, geometry]);
                 }
                 e.set(this, CSpeedTreeRT::m_pFrondGeometry, Ptr::NULL);
@@ -495,10 +500,6 @@ pub fn get_frond_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, lod
     }
 }
 
-/// `atan2` (`00ec9760`, `cdecl`, y then x) and `asin` (`00ec9610`, one
-/// `double`), and the double the angles are scaled by
-/// (`010a4d90`).
-const ATAN2: u32 = 0x00ec_9760;
 const ASIN: u32 = 0x00ec_9610;
 const ANGLE_SCALE: u32 = 0x010a_4d90;
 
@@ -511,12 +512,11 @@ fn camera_angles(e: &mut Engine) -> (u32, u32) {
     let direction: [f32; 3] = std::array::from_fn(|i| {
         f32::from_bits(pushed_float(e, CAMERA_DIRECTION + 4 * crt::small(i)))
     });
-    let first = e
-        .call(
-            ATAN2,
-            &args![f64::from(direction[1]), f64::from(direction[0])],
-        )
-        .f64();
+    let first = typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_9760,
+        crate::crt::crt_e::atan2(e, f64::from(direction[1]), f64::from(direction[0]))
+    );
     let first = x87_quiet(f32::from_bits(x87_store32(first)));
     let azimuth = x87_store32(x87_mul(f64::from(first), scale));
     let second = e.call(ASIN, &args![f64::from(direction[2])]).f64();
@@ -790,7 +790,11 @@ pub fn get_leaf_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, leve
 pub fn azimuth(e: &mut Engine, vector: Ptr) -> f32 {
     let x = f32::from_bits(pushed_float(e, vector.addr()));
     let y = f32::from_bits(pushed_float(e, vector.addr() + 4));
-    let angle = e.call(ATAN2, &args![f64::from(y), f64::from(x)]).f64();
+    let angle = typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_9760,
+        crate::crt::crt_e::atan2(e, f64::from(y), f64::from(x))
+    );
     let angle = x87_quiet(f32::from_bits(x87_store32(angle)));
     let scale: f64 = e.global(ANGLE_SCALE);
     f32::from_bits(x87_quiet_bits(x87_store32(x87_mul(
@@ -1270,17 +1274,19 @@ pub fn compute_self_shadow_tex_coords(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
             let geometry = e.get(this, geometry);
             let centre_words: [u32; 3] =
                 std::array::from_fn(|i| e.mem.u32(centre + 4 * crt::small(i)));
-            e.call(
+            typed_call!(
+                FAMILY,
                 0x00b3_ea10,
-                &args![
-                    shadow,
-                    geometry,
+                super::projectedshadow::compute_tex_coords(
+                    e,
+                    Ptr::new(OneWord::one_word(shadow)),
+                    Ptr::new(OneWord::one_word(geometry)),
                     centre_words[0],
                     centre_words[1],
                     centre_words[2],
-                    radius,
-                    target
-                ],
+                    f32::from_bits(radius),
+                    Ptr::new(OneWord::one_word(target))
+                )
             );
         }
     });

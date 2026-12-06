@@ -240,12 +240,13 @@ const IN_PLACE: &[u32] = &[
 
 /// The other families' functions the trees call, by address to their translations on both sides
 /// (their own tests compare them; the dispatch file's stand-ins replace a member of the C runtime's
-/// and of the cell family, so neither is named here): `_ftol2`, `memcpy`, `memset`, `GetProperty`
-/// (`00a59d30`) and the node's model getter (`008d83e0`, the AI family's).
+/// and of the cell family, so neither is named here): `_ftol2`, `memcpy`, `memset`, `atan2`,
+/// `GetProperty` (`00a59d30`) and the node's model getter (`008d83e0`, the AI family's).
 const OTHERS_CALLED: &[u32] = &[
     0x00ec_62c0,
     0x00ec_44d0,
     0x00ec_61c0,
+    0x00ec_9760,
     0x00a5_9d30,
     0x008d_83e0,
 ];

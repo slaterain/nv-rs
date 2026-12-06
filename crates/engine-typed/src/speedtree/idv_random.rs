@@ -5,9 +5,6 @@ use engine_core::typed_call;
 
 use super::{random, FAMILY};
 
-/// `__time64(0)` (LIBCMT, `cdecl`; the code keeps the low word of the
-/// 64-bit result).
-const TIME64: u32 = 0x00ec_adda;
 /// `operator delete(pointer)` (`cdecl`).
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 
@@ -74,7 +71,12 @@ pub fn cidv_random_reseed(e: &mut Engine, this: Ptr, seed: i32) {
             );
             previous = i32::from_ne_bytes(random::truncate(e, f64::from(draw)).to_ne_bytes());
         }
-        let now = e.call(TIME64, &args![0u32]).i32();
+        let now = typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_adda,
+            crate::crt::runtime::time64(e, Ptr::NULL)
+        );
+        let now = crate::crt::signed(crate::crt::low_word(now));
         let numerator = f64::from(now.min(previous));
         let denominator = f64::from(now.max(previous));
         // FILD and FIDIV use the exact integers, even at 24-bit precision.

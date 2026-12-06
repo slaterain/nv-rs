@@ -13,7 +13,7 @@
 //! (`+0x118`), texture indices (`+0x130`), second texture coordinates (`+0x148`), wind weights
 //! (`+0x160`) and wind matrix indices (`+0x178`).
 
-use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_NEW};
+use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER};
 use super::{geometry, speedtreert, FAMILY};
 use crate::crt;
 use engine_core::ptr::Ptr;
@@ -49,13 +49,7 @@ const WIND_MATRIX_INDICES: u32 = 0x178;
 /// `CWindEngine`'s starting matrix and matrix span.
 const STARTING_MATRIX: u32 = 0x28;
 const MATRIX_SPAN: u32 = 0x2c;
-/// The `std::vector` instantiations of other units this one calls: the clears of the strip-length
-/// and strip vectors, the by-value resizes of those vectors (`RET 0x1c`: the row vector's six
-/// words after the count), the constructions of the row vectors, the growths of the int, short,
-/// float and byte vectors, the pushes of a float and a byte, the colour push's slow path and the
-/// word fill.
-const CLEAR_STRIP_LENGTHS: u32 = 0x00b3_19e0;
-const CLEAR_STRIPS: u32 = 0x00b3_2120;
+/// The strip-row resizes take the six words of the fill row by value (`RET 0x1c`).
 const RESIZE_STRIP_LENGTHS: u32 = 0x00b3_2880;
 const RESIZE_STRIPS: u32 = 0x00b3_2de0;
 const CONSTRUCT_SHORT_VECTOR: u32 = 0x00b3_36a0;
@@ -63,15 +57,9 @@ const CONSTRUCT_POINTER_VECTOR: u32 = 0x00b1_7db0;
 const GROW_INT_VECTOR: u32 = 0x00b3_33e0;
 const GROW_SHORT_VECTOR: u32 = 0x00b3_37f0;
 const GROW_FLOAT_VECTOR: u32 = 0x0060_b410;
-const GROW_BYTE_VECTOR: u32 = 0x00b0_e200;
 const PUSH_FLOAT: u32 = 0x0065_78e0;
-const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
-/// The coordinate triple's address (`00b30f80`) and the second texture coordinate's flip flag
-/// (`00b0d7a0`).
-const COORD_POINTER: u32 = 0x00b3_0f80;
-const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
 const WIND_MATRICES: u32 = 0x011f_8d88;
 const COLOR_SCALE: u32 = 0x0101_e568;
@@ -125,7 +113,15 @@ fn low8(value: u32) -> u8 {
 /// with the count to the resize `resize` of the vector of rows at `rows`.
 fn resize_rows(e: &mut Engine, rows: u32, count: u16, construct: u32, resize: u32) {
     e.with_stack(0x18, |e, row| {
-        e.call(construct, &args![row]);
+        if construct == CONSTRUCT_POINTER_VECTOR {
+            typed_call!(
+                FAMILY,
+                0x00b1_7db0,
+                super::branch_sort::construct_word_vector(e, row)
+            );
+        } else {
+            e.call(construct, &args![row]);
+        }
         let words = [0u32, 4, 8, 12, 16, 20].map(|offset| e.mem.u32(row.addr() + offset));
         e.call(
             resize,
@@ -150,11 +146,16 @@ fn resize_rows(e: &mut Engine, rows: u32, count: u16, construct: u32, resize: u3
 /// counts grown to `count` zeros, and each triangle count zeroed.
 pub fn set_num_lod_levels(e: &mut Engine, this: Ptr, count: u16) {
     let base = this.addr();
-    e.call(
-        CLEAR_STRIP_LENGTHS,
-        &args![base.wrapping_add(STRIP_LENGTHS)],
+    typed_call!(
+        FAMILY,
+        0x00b3_19e0,
+        super::strip_vectors::clear_lengths(e, Ptr::new(base.wrapping_add(STRIP_LENGTHS)))
     );
-    e.call(CLEAR_STRIPS, &args![base.wrapping_add(STRIPS)]);
+    typed_call!(
+        FAMILY,
+        0x00b3_2120,
+        super::strip_vectors::clear_strips(e, Ptr::new(base.wrapping_add(STRIPS)))
+    );
     typed_call!(
         FAMILY,
         0x00b3_2350,
@@ -223,7 +224,11 @@ pub fn transform_coords(e: &mut Engine, this: Ptr, transform: Ptr) {
     let vertices = vertex_count(e, base);
     let mut vertex = 0i32;
     while vertex < i32::from(vertices) {
-        let point = e.call(COORD_POINTER, &args![this, vertex]).u32();
+        let point = typed_call!(
+            FAMILY,
+            0x00b3_0f80,
+            super::geometry_access::coordinates(e, this.cast(), vertex as u32)
+        );
         transform_triple(e, point, transform);
         if e.mem.u8(base.wrapping_add(VERTEX_WEIGHTING)) != 0
             && vector_len(e, base.wrapping_add(ORIGINAL_COORDS), 4) != 0
@@ -351,7 +356,11 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
         e.call(GROW_FLOAT_VECTOR, &args![tex_coords, size, 0.0f32]);
         if retained(e) {
             let size = vector_len(e, indices, 1).wrapping_add(1);
-            e.call(GROW_BYTE_VECTOR, &args![indices, size, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b0_e200,
+                super::basic_vectors::resize_bytes(e, Ptr::new(indices), size, 0)
+            );
             let size = vector_len(e, originals, 4).wrapping_add(2);
             e.call(GROW_FLOAT_VECTOR, &args![originals, size, 0.0f32]);
         }
@@ -368,7 +377,7 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
     }
     let slot = vector_at(e, tex_coords, vertex_counter(e, base) << 1, 4);
     copy_float(e, slot, at);
-    let flip = e.call(FLIP_TEXTURE_V, &args![]).bool();
+    let flip = (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0);
     let second = x87_quiet_bits(e.mem.u32(at.wrapping_add(4)));
     let second = if flip { second ^ 0x8000_0000 } else { second };
     let index = vertex_counter(e, base).wrapping_mul(2).wrapping_add(1);
@@ -383,7 +392,7 @@ pub fn add_tex_coords(e: &mut Engine, this: Ptr, coords: Ptr, texture_index: i16
 pub fn add_tex_coord1(e: &mut Engine, this: Ptr, coords: Ptr) {
     let vector = this.addr().wrapping_add(TEX_COORDS_1);
     push_float(e, vector, coords.addr());
-    if e.call(FLIP_TEXTURE_V, &args![]).bool() {
+    if (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0) {
         let negated = x87_quiet_bits(e.mem.u32(coords.addr().wrapping_add(4))) ^ 0x8000_0000;
         e.with_stack(4, |e, slot| {
             e.mem.set_u32(slot.addr(), negated);
@@ -410,9 +419,14 @@ pub fn add_wind(e: &mut Engine, this: Ptr, weight: f32, group: u8) {
         e.mem.set_u32(slots.addr(), weight);
         push_float(e, base.wrapping_add(WIND_WEIGHTS), slots.addr());
         e.mem.set_u8(slots.addr() + 4, group);
-        e.call(
-            PUSH_BYTE,
-            &args![base.wrapping_add(WIND_MATRIX_INDICES), slots.addr() + 4],
+        typed_call!(
+            FAMILY,
+            0x00b0_dae0,
+            super::basic_vectors::append_byte(
+                e,
+                Ptr::new(base.wrapping_add(WIND_MATRIX_INDICES)),
+                Ptr::new(slots.addr() + 4)
+            )
         );
     });
 }
@@ -471,7 +485,12 @@ pub fn compute_wind_effect(e: &mut Engine, this: Ptr, level: u16) -> bool {
     }
     let vertices = vertex_count(e, base);
     if e.mem.u32(base.wrapping_add(WIND_COMPUTED)) == 0 {
-        let memory = e.call(OPERATOR_NEW, &args![u32::from(vertices)]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, u32::from(vertices))
+        )
+        .addr();
         e.mem.set_u32(base.wrapping_add(WIND_COMPUTED), memory);
     }
     let flags = |e: &Engine| e.mem.u32(base.wrapping_add(WIND_COMPUTED));

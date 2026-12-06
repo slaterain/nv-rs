@@ -375,7 +375,7 @@ pub fn sidv_branch_info_parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> 
     let info = if memory.is_null() {
         Ptr::NULL
     } else {
-        fn_00b3f310(e, memory)
+        e.call(0x00b3_f310, &args![memory]).ptr::<SIdvBranchInfo>()
     };
     let tag = e.call(PARSE_INT, &args![file]).u32();
     if tag != 0x3f8 {
@@ -389,15 +389,33 @@ pub fn sidv_branch_info_parse(e: &mut Engine, file: Ptr) -> Ptr<SIdvBranchInfo> 
             index @ (0..=7 | 17) => {
                 let spline = e.call(PARSE_BRANCH_PARAMETER, &args![file]).ptr::<()>();
                 match index {
-                    0 => sidv_branch_info_set_disturbance(e, info, spline),
-                    1 => sidv_branch_info_set_gravity(e, info, spline),
-                    2 => sidv_branch_info_set_flexibility(e, info, spline),
-                    3 => sidv_branch_info_set_flexibility_scale(e, info, spline),
-                    4 => sidv_branch_info_set_length(e, info, spline),
-                    5 => sidv_branch_info_set_radius(e, info, spline),
-                    6 => sidv_branch_info_set_radius_scale(e, info, spline),
-                    7 => sidv_branch_info_set_start_angle(e, info, spline),
-                    _ => sidv_branch_info_set_angle_profile(e, info, spline),
+                    0 => {
+                        e.call(0x00b3_fc80, &args![info, spline]);
+                    }
+                    1 => {
+                        e.call(0x00b3_fcf0, &args![info, spline]);
+                    }
+                    2 => {
+                        e.call(0x00b3_fd60, &args![info, spline]);
+                    }
+                    3 => {
+                        e.call(0x00b3_fdd0, &args![info, spline]);
+                    }
+                    4 => {
+                        e.call(0x00b3_fe40, &args![info, spline]);
+                    }
+                    5 => {
+                        e.call(0x00b3_feb0, &args![info, spline]);
+                    }
+                    6 => {
+                        e.call(0x00b3_ff20, &args![info, spline]);
+                    }
+                    7 => {
+                        e.call(0x00b3_ff90, &args![info, spline]);
+                    }
+                    _ => {
+                        e.call(0x00b4_0000, &args![info, spline]);
+                    }
                 }
             }
             8 => {

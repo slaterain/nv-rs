@@ -7,8 +7,10 @@
 //! word copies preserve their bits. Catch-and-rethrow and destructor-only exception frames
 //! follow ADR-0013 and are not modelled.
 
-use super::{branch, spline, FAMILY};
+use super::branch::{checked_iterator, copy_float};
+use super::{branch, frondengine, spline, FAMILY};
 use crate::{crt, forms, image, scene};
+use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_quiet_bits,
@@ -16,17 +18,11 @@ use engine_core::x87::{
 };
 use engine_core::{args, typed_call, Engine};
 
-const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const COS: u32 = 0x00ec_9f30;
 const SIN: u32 = 0x00ec_a060;
 const ANGLE_DIVISOR: u32 = 0x010a_4d90;
-
-fn copy_float(e: &mut Engine, to: u32, from: u32) {
-    let bits = x87_quiet_bits(e.mem.u32(from));
-    e.mem.set_u32(to, bits);
-}
 
 fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
     for i in 0..count {
@@ -53,65 +49,24 @@ fn vector_at(e: &mut Engine, vector: u32, index: u32, size: u32) -> u32 {
         .wrapping_add(index.wrapping_mul(size))
 }
 
-fn checked_iterator(e: &mut Engine, vector: u32, position: u32) -> u32 {
-    if vector == 0 || e.mem.u32(vector + 0x0c) > position || position > e.mem.u32(vector + 0x10) {
-        e.call(INVALID_PARAMETER, &args![]);
-    }
-    e.mem.u32(vector)
-}
-
 fn scaled_trig(e: &mut Engine, function: u32, angle: f32) -> f32 {
     let divisor: f64 = e.global(ANGLE_DIVISOR);
     let argument = f32::from_bits(x87_store32(x87_div(x87_load32(angle.to_bits()), divisor)));
     e.call(function, &args![f64::from(argument)]).f32()
 }
 
-/// The constructors, destructors and helpers of other units this file calls (all by address):
-/// the guide copy constructor (`00b1ff50`, `thiscall`, one argument), the guide-vector copy
-/// constructor (`00b231f0`), the texture copy constructor (`00b22f80`), the float-vector copy
-/// constructor (`00b22ff0`) and the guide-vector range assign (`00b23760`), all in
-/// `run_00b1ff50`.
-const GUIDE_COPY_CONSTRUCT: u32 = 0x00b1_ff50;
-const GUIDE_VECTOR_COPY_CONSTRUCT: u32 = 0x00b2_31f0;
-const TEXTURE_COPY_CONSTRUCT: u32 = 0x00b2_2f80;
-const FLOAT_VECTOR_COPY_CONSTRUCT: u32 = 0x00b2_2ff0;
-const GUIDE_ASSIGN_RANGE: u32 = 0x00b2_3760;
 /// `memmove_s` (`00ec7ce3`, `cdecl`: destination, size, source, count).
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 /// `[010173f0]`: the `npos` the string assignment takes as its count, and the string
 /// `assign(source, offset, count)` (`0044a580`, `thiscall`).
 const STRING_NPOS: u32 = 0x0101_73f0;
-/// `_Buy(this, count)` of the vertex vector (`00b1eb00`, `RET 4`, a flag in `AL`); the
-/// vertex vector's element tidy (`00b1e970`, the destructor of the guide's vertex vector,
-/// `thiscall`); `operator delete` of the word at `this` (`00b39460`).
-const VERTEX_VECTOR_BUY: u32 = 0x00b1_eb00;
-const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
-/// Whether two checked iterators differ (`00b16830`, `thiscall`: this and the other iterator,
-/// both addresses of a proxy and a position).
-const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-/// The guide vector's clear (`00b1de20`, `fastcall`), its range destroy (`00b1ebc0`, `thiscall`:
-/// this, first, last), its tidy (`00b1ec70`) and its default constructor (`00b1d8a0`).
-const GUIDE_VECTOR_ERASE_ALL: u32 = 0x00b1_de20;
-const GUIDE_DESTROY_RANGE: u32 = 0x00b1_ebc0;
-const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
-const GUIDE_VECTOR_DEFAULT_CONSTRUCT: u32 = 0x00b1_d8a0;
 /// The guide vector's `operator=` (`00b24f40`, this file) and the float vector's helpers: its
 /// default constructor (`00449fd0`), tidy (`0065f240`), `operator=` (`00b1d5d0`, `RET 4`) and
 /// `push_back` (`006578e0`: this and the address of the value).
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const FLOAT_VECTOR_PUSH: u32 = 0x0065_78e0;
-/// The CRT `atan2` (`00ec9760`; `cdecl`, two doubles, the result in `ST0`); `[010a4d90]` is
-/// the double the angles are scaled by (shared with `branch.rs`).
-const ATAN2: u32 = 0x00ec_9760;
 /// The destructor the linker shares between the empty classes: it does nothing (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
-/// `CRotTransform::CRotTransform` (the identity, `00b12af0`), the matrix product
-/// `this * other` (`00b12940`: this, a result slot, the other matrix) and the product of a
-/// vector with a rotation (`00b12890`: this, a result slot, the matrix; the slot comes back).
-/// The product of a vector with a wind matrix (`00b05000`: this, a result slot, the matrix; the
-/// slot comes back), and a byte flag that
-/// decides whether the second texture coordinate is negated (`00b0d7a0`).
-const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
 /// `[01012054]`: the float the texture coordinate is multiplied by when flipped; `[01016248]`
 /// (0.5) and `[0102295c]` (a float read like it) the exe loads when it builds the billboard
 /// vectors; the base pointer of the wind matrices (`[011f8d88]`); the two floats of the lighting
@@ -132,20 +87,10 @@ const BILLBOARD_VECTOR_C: u32 = 0x011f_8ce0;
 const BILLBOARD_VECTOR_D: u32 = 0x011f_8cd4;
 const BILLBOARD_TABLE: u32 = 0x011f_8ca4;
 const BILLBOARD_RESULTS: u32 = 0x011f_8d08;
-/// The `SLodGeometry` constructor (`00b274a0`), destructor (`00b274d0`) and vector deleting
-/// destructor (`00b277b0`), this file's, and the CRT's `eh vector constructor iterator`
-/// (`00ec782f`: array, size, count, constructor, destructor) and `eh vector destructor
-/// iterator` (`00ec5fce`: array, size, count, destructor).
+/// The element callbacks for an array of `SLodGeometry` objects.
 const LOD_CONSTRUCTOR: u32 = 0x00b2_74a0;
 const LOD_DESTRUCTOR: u32 = 0x00b2_74d0;
 const EH_VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x00ec_782f;
-const VECTOR_DESTRUCTOR_ITERATOR: u32 = 0x00ec_5fce;
-/// The extents object helpers of `run_00b3c910`: the constructor (`00b3c930`), the expansion by a
-/// point (`00b3caa0`: this, a result slot, the point; the slot comes back) and the merge
-/// (`00b3c9a0`: this, a result slot, the other extents; the slot comes back).
-const EXTENTS_CONSTRUCT: u32 = 0x00b3_c930;
-const EXTENTS_EXPAND: u32 = 0x00b3_caa0;
-const EXTENTS_MERGE: u32 = 0x00b3_c9a0;
 
 image! {
     /// `CLeafGeometry::SLodGeometry` (Xbox PDB), 0x44 bytes (the PC offsets are the same): the
@@ -354,7 +299,15 @@ pub fn fill_guides(
     let mut left = count;
     while left != 0 {
         if target != 0 {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![target, value]);
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(value)
+                )
+            );
         }
         target = target.wrapping_add(0x38);
         left = left.wrapping_sub(1);
@@ -379,7 +332,15 @@ pub fn fill_guide_vectors(
     let mut left = count;
     while left != 0 {
         if target != 0 {
-            e.call(GUIDE_VECTOR_COPY_CONSTRUCT, &args![target, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_31f0,
+                super::frond_vectors::copy_guide_vector(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(value)
+                )
+            );
         }
         target = target.wrapping_add(0x18);
         left = left.wrapping_sub(1);
@@ -404,7 +365,15 @@ pub fn fill_textures(
     let mut left = count;
     while left != 0 {
         if target != 0 {
-            e.call(TEXTURE_COPY_CONSTRUCT, &args![target, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_2f80,
+                super::frond_vectors::copy_texture(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(value)
+                )
+            );
         }
         target = target.wrapping_add(0x2C);
         left = left.wrapping_sub(1);
@@ -454,7 +423,15 @@ pub fn fill_float_vectors(
     let mut left = count;
     while left != 0 {
         if target != 0 {
-            e.call(FLOAT_VECTOR_COPY_CONSTRUCT, &args![target, value]);
+            typed_call!(
+                FAMILY,
+                0x00b2_2ff0,
+                super::frond_vectors::copy_float_vector(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(value)
+                )
+            );
         }
         target = target.wrapping_add(0x18);
         left = left.wrapping_sub(1);
@@ -712,7 +689,11 @@ pub fn assign_vertices(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         e.call(OPERATOR_DELETE, &args![block]);
     }
     let wanted = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
-    if e.call(VERTEX_VECTOR_BUY, &args![this, wanted]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x00b1_eb00,
+        super::vector_storage::buy_nested_records(e, this.cast(), wanted)
+    ) {
         let (first, last, storage) = (
             e.mem.u32(o + 0x0C),
             e.mem.u32(o + 0x10),
@@ -746,7 +727,7 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     }
     let source_count = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
     if source_count == 0 {
-        e.call(GUIDE_VECTOR_ERASE_ALL, &args![this]);
+        typed_call!(FAMILY, 0x00b1_de20, frondengine::clear_guides(e, this));
         return this;
     }
     let own_count = element_count(e.mem.u32(t + 0x0C), e.mem.u32(t + 0x10), 0x38);
@@ -757,7 +738,14 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 let last = e.mem.u32(t + 0x10);
                 let mut element = e.mem.u32(t + 0x0C);
                 while element != last {
-                    e.call(VERTEX_VECTOR_TIDY, &args![element]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b1_e970,
+                        super::vector_storage::tidy_frond_vertices(
+                            e,
+                            Ptr::new(OneWord::one_word(element))
+                        )
+                    );
                     typed_call!(
                         FAMILY,
                         0x00b3_9460,
@@ -770,7 +758,11 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 e.call(OPERATOR_DELETE, &args![block]);
             }
             let wanted = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
-            if e.call(VERTEX_VECTOR_BUY, &args![this, wanted]).bool() {
+            if typed_call!(
+                FAMILY,
+                0x00b1_eb00,
+                super::vector_storage::buy_nested_records(e, this.cast(), wanted)
+            ) {
                 let (first, last, storage) = (
                     e.mem.u32(o + 0x0C),
                     e.mem.u32(o + 0x10),
@@ -788,7 +780,11 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
                 .wrapping_mul(0x38)
                 .wrapping_add(e.mem.u32(o + 0x0C));
             let (first, storage) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
-            e.call(GUIDE_ASSIGN_RANGE, &args![first, middle, storage]);
+            typed_call!(
+                FAMILY,
+                0x00b2_3760,
+                super::frond_vectors::assign_guides(e, first, middle, storage)
+            );
             let (last, own_last) = (e.mem.u32(o + 0x10), e.mem.u32(t + 0x10));
             let end = typed_call!(
                 FAMILY,
@@ -809,7 +805,11 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             assign_guide_range(e, first, last, storage, 0, 0, 0)
         );
         let own_last = e.mem.u32(t + 0x10);
-        e.call(GUIDE_DESTROY_RANGE, &args![this, assigned, own_last]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ebc0,
+            super::vector_storage::destroy_nested_range(e, this.cast(), assigned, own_last)
+        );
         let new_end = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38)
             .wrapping_mul(0x38)
             .wrapping_add(e.mem.u32(t + 0x0C));
@@ -893,7 +893,11 @@ pub fn erase_vertices(
         e.mem.set_u32(a + 4, first);
         e.mem.set_u32(b, last_proxy);
         e.mem.set_u32(b + 4, last);
-        e.call(ITERATORS_DIFFER, &args![a, b]).bool()
+        typed_call!(
+            FAMILY,
+            0x00b1_6830,
+            super::flare_vectors::iterators_differ(e, Ptr::new(a), Ptr::new(OneWord::one_word(b)))
+        )
     });
     if differ {
         let end = e.mem.u32(t + 0x10);
@@ -1087,7 +1091,15 @@ pub fn construct_textures(
     let mut source = first;
     while source != last {
         if target != 0 {
-            e.call(TEXTURE_COPY_CONSTRUCT, &args![target, source]);
+            typed_call!(
+                FAMILY,
+                0x00b2_2f80,
+                super::frond_vectors::copy_texture(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(OneWord::one_word(source))
+                )
+            );
         }
         target = target.wrapping_add(0x2C);
         source = source.wrapping_add(0x2C);
@@ -1114,12 +1126,24 @@ pub fn move_guide_vectors(
 ) -> u32 {
     e.with_stack(0x18, |e, temporary| {
         let temp = temporary.addr();
-        e.call(GUIDE_VECTOR_DEFAULT_CONSTRUCT, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_d8a0,
+            frondengine::construct_guide_vector(e, temporary)
+        );
         let mut target = destination;
         let mut source = first;
         while source != last {
             if target != 0 {
-                e.call(GUIDE_VECTOR_COPY_CONSTRUCT, &args![target, temp]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_31f0,
+                    super::frond_vectors::copy_guide_vector(
+                        e,
+                        Ptr::new(OneWord::one_word(target)),
+                        Ptr::new(temp)
+                    )
+                );
             }
             typed_call!(
                 FAMILY,
@@ -1129,7 +1153,11 @@ pub fn move_guide_vectors(
             target = target.wrapping_add(0x18);
             source = source.wrapping_add(0x18);
         }
-        e.call(GUIDE_VECTOR_TIDY, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ec70,
+            super::vector_storage::tidy_nested_records(e, Ptr::new(temp))
+        );
         let proxy = e.mem.u32(temp);
         e.call(OPERATOR_DELETE, &args![proxy]);
         target
@@ -1164,7 +1192,15 @@ pub fn move_float_vectors(
         let mut source = first;
         while source != last {
             if target != 0 {
-                e.call(FLOAT_VECTOR_COPY_CONSTRUCT, &args![target, temp]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_2ff0,
+                    super::frond_vectors::copy_float_vector(
+                        e,
+                        Ptr::new(OneWord::one_word(target)),
+                        Ptr::new(temp)
+                    )
+                );
             }
             typed_call!(
                 FAMILY,
@@ -1199,7 +1235,15 @@ pub fn construct_guides(
     let mut source = first;
     while source != last {
         if target != 0 {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![target, source]);
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(OneWord::one_word(target)),
+                    Ptr::new(OneWord::one_word(source))
+                )
+            );
         }
         target = target.wrapping_add(0x38);
         source = source.wrapping_add(0x38);
@@ -1313,7 +1357,15 @@ pub fn make_heap(
         // area, which stays in place as `00b26b50`'s own `[EBP+0x14]` (its caller's
         // `ADD ESP,0x48` frees it).
         e.with_stack(0x38, |e, outgoing| {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, element]); // 00b262aa
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(OneWord::one_word(outgoing)),
+                    Ptr::new(OneWord::one_word(element))
+                )
+            ); // 00b262aa
             typed_call!(
                 FAMILY,
                 0x00b2_6b50,
@@ -1352,7 +1404,15 @@ pub fn insertion_sort(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _un
         let mut hole = current;
         e.with_stack(0x38, |e, copy| {
             let temp = copy.addr();
-            e.call(GUIDE_COPY_CONSTRUCT, &args![temp, current]);
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(temp),
+                    Ptr::new(OneWord::one_word(current))
+                )
+            );
             let temp_key = e.mem.f32(temp + 0x2C);
             if e.mem.f32(first.wrapping_add(0x2C)) < temp_key {
                 hole = hole.wrapping_add(0x38);
@@ -1387,7 +1447,11 @@ pub fn insertion_sort(e: &mut Engine, first: u32, last: u32, _unused_2: u32, _un
                     assign_guide(e, Ptr::new(hole), Ptr::new(temp))
                 );
             }
-            e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+            typed_call!(
+                FAMILY,
+                0x00b1_e970,
+                super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+            );
             let proxy = e.mem.u32(temp);
             e.call(OPERATOR_DELETE, &args![proxy]);
         });
@@ -1531,10 +1595,18 @@ pub fn swap_guides(e: &mut Engine, first: Ptr, second: Ptr) {
         return;
     }
     e.with_stack(0x38, |e, copy| {
-        e.call(GUIDE_COPY_CONSTRUCT, &args![copy, first]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ff50,
+            super::frond_vectors::copy_guide(e, Ptr::new(OneWord::one_word(copy)), first.cast())
+        );
         typed_call!(FAMILY, 0x00b2_49d0, assign_guide(e, first, second));
         typed_call!(FAMILY, 0x00b2_49d0, assign_guide(e, second, copy.cast()));
-        e.call(VERTEX_VECTOR_TIDY, &args![copy]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e970,
+            super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(copy)))
+        );
         let proxy = e.mem.u32(copy.addr());
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -1544,7 +1616,11 @@ pub fn swap_guides(e: &mut Engine, first: Ptr, second: Ptr) {
 /// callee's own argument area (`[EBP+0x14]`), as both do at their end: its vertex vector tidied
 /// (`00b1e970`, `LEA ECX,[EBP+0x14]`) and its proxy (the word at `+0`) deleted.
 fn destroy_guide_argument(e: &mut Engine, value: Ptr) {
-    e.call(VERTEX_VECTOR_TIDY, &args![value]);
+    typed_call!(
+        FAMILY,
+        0x00b1_e970,
+        super::vector_storage::tidy_frond_vertices(e, value)
+    );
     let proxy = e.mem.u32(value.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1606,7 +1682,15 @@ pub fn adjust_heap(
         // argument area, which stays in place as `00b26e80`'s own `[EBP+0x14]` (`ADD ESP,0x48`
         // at 00b26c5d frees it).
         e.with_stack(0x38, |e, outgoing| {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, value]); // 00b26c44: from [EBP+0x14]
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(OneWord::one_word(outgoing)),
+                    Ptr::new(OneWord::one_word(value))
+                )
+            ); // 00b26c44: from [EBP+0x14]
             typed_call!(
                 FAMILY,
                 0x00b2_6e80,
@@ -1744,7 +1828,15 @@ pub fn pop_heap_unchecked(e: &mut Engine, first: u32, last: u32, comparison: u8,
     let last_guide = last.wrapping_sub(0x38);
     e.with_stack(0x38, |e, temporary| {
         let temp = temporary.addr();
-        e.call(GUIDE_COPY_CONSTRUCT, &args![temp, last_guide]);
+        typed_call!(
+            FAMILY,
+            0x00b1_ff50,
+            super::frond_vectors::copy_guide(
+                e,
+                Ptr::new(temp),
+                Ptr::new(OneWord::one_word(last_guide))
+            )
+        );
         typed_call!(
             FAMILY,
             0x00b2_49d0,
@@ -1754,7 +1846,15 @@ pub fn pop_heap_unchecked(e: &mut Engine, first: u32, last: u32, comparison: u8,
         // area, which stays in place as `00b26b50`'s own `[EBP+0x14]` (`ADD ESP,0x48` at
         // 00b27019 frees it).
         e.with_stack(0x38, |e, outgoing| {
-            e.call(GUIDE_COPY_CONSTRUCT, &args![outgoing, temp]); // 00b26ff1
+            typed_call!(
+                FAMILY,
+                0x00b1_ff50,
+                super::frond_vectors::copy_guide(
+                    e,
+                    Ptr::new(OneWord::one_word(outgoing)),
+                    Ptr::new(temp)
+                )
+            ); // 00b26ff1
             let count = element_count(first, last_guide, 0x38) as i32;
             typed_call!(
                 FAMILY,
@@ -1769,7 +1869,11 @@ pub fn pop_heap_unchecked(e: &mut Engine, first: u32, last: u32, comparison: u8,
                 )
             ); // 00b27014: the area itself
         });
-        e.call(VERTEX_VECTOR_TIDY, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_e970,
+            super::vector_storage::tidy_frond_vertices(e, Ptr::new(OneWord::one_word(temp)))
+        );
         let proxy = e.mem.u32(temp);
         e.call(OPERATOR_DELETE, &args![proxy]);
     });
@@ -1801,7 +1905,11 @@ pub fn billboard_directions(e: &mut Engine, direction: Ptr) {
     // The direction's floats are copied through the x87 stack into locals (the third is not used).
     let x = x87_quiet(e.mem.f32(d));
     let y = x87_quiet(e.mem.f32(d + 4));
-    let angle = e.call(ATAN2, &args![f64::from(y), f64::from(x)]).f64();
+    let angle = typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_9760,
+        crate::crt::crt_e::atan2(e, f64::from(y), f64::from(x))
+    );
     let angle_float = x87_load32(x87_store32(angle));
     let angle_float = x87_load32(x87_store32(angle_float));
     let scale: f64 = e.global(ANGLE_DIVISOR);
@@ -2038,9 +2146,16 @@ pub fn delete_lods(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let t = this.addr();
     if flags & 2 != 0 {
         let count = e.mem.u32(t.wrapping_sub(4));
-        e.call(
-            VECTOR_DESTRUCTOR_ITERATOR,
-            &args![t, 0x44u32, count, LOD_DESTRUCTOR],
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_5fce,
+            crt::runtime::eh_vector_destructor_iterator(
+                e,
+                this,
+                0x44,
+                crt::signed(count),
+                LOD_DESTRUCTOR
+            )
         );
         if flags & 1 != 0 {
             e.call(OPERATOR_DELETE, &args![t.wrapping_sub(4)]);
@@ -2221,7 +2336,12 @@ pub fn set_leaf_data(
         << 2;
     let (bytes, overflow) = words.overflowing_mul(4);
     let size = if overflow { u32::MAX } else { bytes };
-    let table = e.call(OPERATOR_NEW, &args![size]).u32();
+    let table = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, size)
+    )
+    .addr();
     e.set(this, CLeafGeometry::m_pVertexProgramTable, Ptr::new(table));
     typed_call!(FAMILY, 0x00b2_9380, build_lods(e, this, lod_count, second));
 }
@@ -2232,7 +2352,12 @@ pub fn set_leaf_data(
 fn allocate_zeroed_vectors(e: &mut Engine, count: u32) -> u32 {
     let (bytes, overflow) = count.overflowing_mul(0xC);
     let size = if overflow { u32::MAX } else { bytes };
-    let block = e.call(OPERATOR_NEW, &args![size]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, size)
+    )
+    .addr();
     if block == 0 {
         return 0;
     }
@@ -2264,7 +2389,7 @@ pub fn set_texture_coordinates(e: &mut Engine, this: Ptr<CLeafGeometry>, index: 
     if e.mem.u32(this.addr() + 0x14) == 0 || source.is_null() {
         return;
     }
-    let flipped = e.call(FLIP_TEXTURE_V, &args![]).bool();
+    let flipped = (typed_call!(FAMILY, 0x00b0_d7a0, super::geometry_access::texture_flip(e)) != 0);
     let sign = if flipped {
         x87_quiet(e.mem.f32(FLIP_SIGN))
     } else {
@@ -2767,7 +2892,11 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
                     let working = frame.addr();
                     let slot = working + 0x30;
                     let point = slot + 0x30;
-                    e.call(EXTENTS_CONSTRUCT, &args![working]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b3_c930,
+                        super::extents::construct_box(e, Ptr::new(working))
+                    );
                     let center = e
                         .mem
                         .u32(lod + 0x18)
@@ -2796,12 +2925,32 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
                         for (axis, word) in coordinates.iter().enumerate() {
                             e.mem.set_u32(point + 4 * small(axis), *word);
                         }
-                        let result = e.call(EXTENTS_EXPAND, &args![working, slot, point]).u32();
+                        let result = typed_call!(
+                            FAMILY,
+                            0x00b3_caa0,
+                            super::extents::include_point(
+                                e,
+                                Ptr::new(working),
+                                Ptr::new(OneWord::one_word(slot)),
+                                Ptr::new(OneWord::one_word(point))
+                            )
+                        )
+                        .addr();
                         copy_words(e, working, result, 12);
                         e.call(TRIVIAL_DESTRUCTOR, &args![slot + 0x18]);
                         e.call(TRIVIAL_DESTRUCTOR, &args![slot]);
                     }
-                    let merged = e.call(EXTENTS_MERGE, &args![extents, slot, working]).u32();
+                    let merged = typed_call!(
+                        FAMILY,
+                        0x00b3_c9a0,
+                        super::extents::union_boxes(
+                            e,
+                            extents.cast(),
+                            Ptr::new(OneWord::one_word(slot)),
+                            Ptr::new(working)
+                        )
+                    )
+                    .addr();
                     copy_words(e, extents.addr(), merged, 12);
                     e.call(TRIVIAL_DESTRUCTOR, &args![slot + 0x18]);
                     e.call(TRIVIAL_DESTRUCTOR, &args![slot]);
@@ -2822,10 +2971,10 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
 /// Builds the LOD arrays from the leaf lists (the engine map gives it no name; `thiscall`, two
 /// arguments, `RET 8`: the LOD count and a pointer to that many `std::vector<CBillboardLeaf *>`,
 /// 0x18 bytes each): needs the leaves, the leaf vertex table (`+0x10`), the wind engine (`+4`)
-/// and the vertex program table (`+0x14`). The LOD count is stored (`+0x28`); a block of
-/// `4 + count * 0x44` bytes is allocated (`0xFFFFFFFF` on overflow) holding the count and the
-/// `SLodGeometry` elements, constructed with `00b274a0` (destructor `00b274d0`) by the CRT's
-/// `eh vector constructor iterator` (`00ec782f`), and its elements' address stored at `+0x2C`.
+/// and the leaf texture coordinate table (`m_pLeafTexCoords`, `+0x14`). Stores the LOD count at
+/// `+0x28` and allocates `4 + count * 0x44` bytes (`0xFFFFFFFF` on overflow) for the count and the
+/// `SLodGeometry` elements. The CRT's `eh vector constructor iterator` (`00ec782f`) constructs
+/// the elements with `00b274a0` (destructor `00b274d0`). Stores their address at `+0x2C`.
 /// For each LOD: the leaf count (`+0x0C`) is the vector's element count; the arrays are
 /// allocated (`operator new`, 4 bytes per leaf, 12 per vector, an overflowing size `0xFFFFFFFF`)
 /// and filled leaf by leaf, each with the vector's range check:
@@ -2834,8 +2983,8 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
 /// positions (`leaf + 4`, three floats), `+0x34` `1 - wind weight` and `+0x38` the wind matrix
 /// bytes `(wind group mod span) + starting matrix` (the wind engine's `+0x28` and `+0x2C`, as
 /// bytes; a zero span faults); then `+0x18` the positions, `+0x10` the texture bytes, `+0x14`
-/// `groups * texture + angle` bytes, `+0x1C` `[+0x14] + texture * 32`, `+0x24` the colour words
-/// and, without manual lighting (byte `+0`), `+0x28` the normals (`leaf + 0x1C`) and `+0x30`,
+/// `groups * texture + angle` bytes, `+0x1C` `m_pLeafTexCoords + texture * 32`, `+0x24` the colour
+/// words and, without manual lighting (byte `+0`), `+0x28` the normals (`leaf + 0x1C`) and `+0x30`,
 /// `+0x2C` the tangents (`leaf + 0x28`) and binormals (`leaf + 0x34`).
 /// The exception frame is not translated (ADR-0013).
 pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leaves: u32) {
@@ -2851,7 +3000,12 @@ pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leav
     let size = if overflow { u32::MAX } else { bytes };
     let (total, carry) = size.overflowing_add(4);
     let total = if carry { u32::MAX } else { total };
-    let block = e.call(OPERATOR_NEW, &args![total]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, total)
+    )
+    .addr();
     let lods = if block != 0 {
         e.mem.set_u32(block, count);
         e.call(
@@ -2912,7 +3066,12 @@ pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leav
                 i = i.wrapping_add(1);
             }
             let n = u32::from(e.mem.u16(lod + 0x0C));
-            let array = e.call(OPERATOR_NEW, &args![n]).u32();
+            let array = typed_call!(
+                crate::crt::FAMILY,
+                0x0040_1000,
+                crate::crt::crt_a::operator_new(e, n)
+            )
+            .addr();
             e.mem.set_u32(lod + 0x38, array);
             let mut i = 0i32;
             while i < i32::from(e.mem.u16(lod + 0x0C)) {
@@ -2934,7 +3093,12 @@ pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leav
         e.mem.set_u32(lod + 0x18, array);
         copy_leaf_floats(e, lod, list, 0x18, 0x04);
         let n = u32::from(e.mem.u16(lod + 0x0C));
-        let array = e.call(OPERATOR_NEW, &args![n]).u32();
+        let array = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, n)
+        )
+        .addr();
         e.mem.set_u32(lod + 0x10, array);
         let mut i = 0u32;
         while i < u32::from(e.mem.u16(lod + 0x0C)) {
@@ -2945,7 +3109,12 @@ pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leav
             i = i.wrapping_add(1);
         }
         let n = u32::from(e.mem.u16(lod + 0x0C));
-        let array = e.call(OPERATOR_NEW, &args![n]).u32();
+        let array = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1000,
+            crate::crt::crt_a::operator_new(e, n)
+        )
+        .addr();
         e.mem.set_u32(lod + 0x14, array);
         let mut i = 0u32;
         while i < u32::from(e.mem.u16(lod + 0x0C)) {
@@ -3026,7 +3195,12 @@ pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leav
 fn new_array(e: &mut Engine, count: u32, element: u32) -> u32 {
     let (bytes, overflow) = count.overflowing_mul(element);
     let size = if overflow { u32::MAX } else { bytes };
-    e.call(OPERATOR_NEW, &args![size]).u32()
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, size)
+    )
+    .addr()
 }
 
 /// Copies three floats from `from` to `to` through the x87 stack (`FLD`/`FSTP`, so a signalling

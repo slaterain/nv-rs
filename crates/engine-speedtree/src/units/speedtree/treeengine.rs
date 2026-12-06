@@ -317,7 +317,7 @@ pub fn c_tree_engine_scalar_deleting_destructor(
     this: Ptr<CTreeEngine>,
     flags: u32,
 ) -> Ptr<CTreeEngine> {
-    fn_00b2ae90(e, this);
+    e.call(0x00b2_ae90, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -476,9 +476,9 @@ pub fn c_tree_engine_compute(e: &mut Engine, this: Ptr<CTreeEngine>, lod_step: f
             );
         });
     });
-    fn_00b2c130(e, this);
+    e.call(0x00b2_c130, &args![this]);
     if e.mem.u8(t + 0xF0) == 0 {
-        fn_00b2c890(e, this, x87_quiet(lod_step));
+        e.call(0x00b2_c890, &args![this, x87_quiet(lod_step)]);
     }
     let now = e.call(TIME64, &args![0u32]).u32();
     e.call(SRAND, &args![now]);
@@ -554,7 +554,9 @@ pub fn c_tree_engine_parse(e: &mut Engine, this: Ptr<CTreeEngine>, file: Ptr) ->
         let mut tag = parse_int(e, file);
         loop {
             match tag {
-                0x3ea => c_tree_engine_parse_tree_info(e, this, file),
+                0x3ea => {
+                    e.call(0x00b2_bde0, &args![this, file]);
+                }
                 0x3ec => {
                     e.call(LEAF_INFO_PARSE, &args![t + 0x94, file]);
                 }
@@ -571,19 +573,19 @@ pub fn c_tree_engine_parse(e: &mut Engine, this: Ptr<CTreeEngine>, file: Ptr) ->
         let size = last_of(e, f + 4).wrapping_sub(first_of(e, f + 4));
         if e.mem.u32(f) < size && e.call(PEEK_INT, &args![file]).i32() == 0x1b58 {
             parse_int(e, file);
-            c_tree_engine_parse_leaf_cluster(e, this, file);
+            e.call(0x00b2_cbc0, &args![this, file]);
         }
         e.with_stack(0x1c, |e, copy| {
-            let copy = fn_00b2b8d0(e, Ptr::new(copy.addr()), Ptr::new(t + 0x24));
-            fn_00b2b910(e, Ptr::new(t + 0x24), copy);
+            let copy = e.call(0x00b2_b8d0, &args![copy, t + 0x24]).ptr::<()>();
+            e.call(0x00b2_b910, &args![t + 0x24, copy]);
             e.call(STRING_TIDY, &args![copy, 1u32, 0u32]);
         });
-        fn_00b2db10(e, Ptr::new(t + 0xA4), Ptr::new(t + 0xA4));
+        e.call(0x00b2_db10, &args![t + 0xA4, t + 0xA4]);
         let override_size = f64::from(f32::from_bits(e.mem.u32(t + 0x18)));
         if override_size > e.global::<f64>(MINUS_ONE_DOUBLE) {
             let size = x87_quiet(e.mem.f32(t + 0x18));
             let variance = x87_quiet(e.mem.f32(t + 0x1C));
-            c_tree_engine_set_size(e, this, size, variance);
+            e.call(0x00b2_bd20, &args![this, size, variance]);
         }
         e.call(STRING_TIDY, &args![header, 1u32, 0u32]);
     });
@@ -661,7 +663,7 @@ pub fn c_tree_engine_free_transient_data(e: &mut Engine, this: Ptr<CTreeEngine>)
     }
     let array = e.mem.u32(t + 0xEC);
     if array != 0 {
-        std_vector_c_billboard_leaf_p_vector_deleting_destructor(e, Ptr::new(array), 3);
+        e.call(0x00b2_b490, &args![array, 3]);
     }
     e.mem.set_u32(t + 0xEC, 0);
     let mut info_index = 0u32;
@@ -797,7 +799,7 @@ pub fn c_tree_engine_parse_tree_info(e: &mut Engine, this: Ptr<CTreeEngine>, fil
                 }
                 4 => {
                     let seed = parse_int(e, file);
-                    c_tree_engine_set_seed(e, this, seed as u32);
+                    e.call(0x00b2_c0c0, &args![this, seed as u32]);
                 }
                 5 => {
                     let value = parse_float(e, file);
@@ -829,7 +831,7 @@ pub fn c_tree_engine_parse_tree_info(e: &mut Engine, this: Ptr<CTreeEngine>, fil
                 e.call(STRING_TIDY, &args![trimmed, 1u32, 0u32]);
             });
         } else if tag == 0x3f6 {
-            fn_00b2c790(e, this, file);
+            e.call(0x00b2_c790, &args![this, file]);
         } else {
             throw_parse_error(e, MESSAGE_MALFORMED_TREE_INFO);
         }
@@ -926,7 +928,7 @@ pub fn fn_00b2c130(e: &mut Engine, this: Ptr<CTreeEngine>) {
                             (e.mem.u32(iterator.addr()), e.mem.u32(iterator.addr() + 4))
                         });
                         e.with_stack(8, |e, out| {
-                            fn_00b2def0(e, branches.cast(), out, proxy, position);
+                            e.call(0x00b2_def0, &args![branches, out, proxy, position]);
                         });
                         index = index.wrapping_sub(1);
                     } else {
@@ -1156,7 +1158,7 @@ pub fn fn_00b2c890(e: &mut Engine, this: Ptr<CTreeEngine>, lod_step: f32) {
                         e.call(OPERATOR_DELETE, &args![result_proxy]);
                     });
                 });
-                fn_00b2e1b0(e, reducer.cast());
+                e.call(0x00b2_e1b0, &args![reducer]);
                 let reducer_proxy = e.mem.u32(reducer.addr());
                 e.call(OPERATOR_DELETE, &args![reducer_proxy]);
             });
@@ -1170,7 +1172,7 @@ pub fn fn_00b2c890(e: &mut Engine, this: Ptr<CTreeEngine>, lod_step: f32) {
 /// The destructor of a vector of 8-byte elements (the engine map gives it no name): tidies it
 /// (`00b2e1b0`) and frees its proxy block.
 pub fn fn_00b2cb50(e: &mut Engine, this: Ptr<StlVector>) {
-    fn_00b2e1b0(e, this);
+    e.call(0x00b2_e1b0, &args![this]);
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1192,7 +1194,7 @@ pub fn c_tree_engine_parse_leaf_cluster(e: &mut Engine, this: Ptr<CTreeEngine>, 
     e.mem.set_i32(t + 0xD8, count);
     let old = e.mem.u32(t + 0xEC);
     if old != 0 {
-        std_vector_c_billboard_leaf_p_vector_deleting_destructor(e, Ptr::new(old), 3);
+        e.call(0x00b2_b490, &args![old, 3]);
     }
     let count = e.mem.u32(t + 0xD8);
     let array = construct_vector_array(e, count);
@@ -1377,7 +1379,7 @@ pub fn c_tree_engine_parse_flare_info(e: &mut Engine, this: Ptr<CTreeEngine>, fi
         for (field, next_tag) in [(0x40u32, 0x3e8a), (0x44, 0x3e8b), (0x48, 0x3e8c)] {
             let value = parse_float(e, file);
             let stored = x87_store32(f64::from(value));
-            let slot = word_slot(e, t + 0x60, index);
+            let slot = e.call(0x00b3_1230, &args![t + 0x60, index]).u32();
             let info = e.mem.u32(slot);
             e.mem.set_u32(info + field, x87_quiet_bits(stored));
             if parse_int(e, file) != next_tag {
@@ -1386,7 +1388,7 @@ pub fn c_tree_engine_parse_flare_info(e: &mut Engine, this: Ptr<CTreeEngine>, fi
         }
         let value = parse_float(e, file);
         let stored = x87_store32(f64::from(value));
-        let slot = word_slot(e, t + 0x60, index);
+        let slot = e.call(0x00b3_1230, &args![t + 0x60, index]).u32();
         let info = e.mem.u32(slot);
         e.mem.set_u32(info + 0x4C, x87_quiet_bits(stored));
         index += 1;
@@ -2819,6 +2821,28 @@ mod tests {
         ] {
             assert_eq!(e.mem.f32(info + field), value, "field {field:#x}");
         }
+    }
+
+    #[test]
+    fn flare_parser_checks_the_last_four_slots_by_address() {
+        let tags: Vec<i32> = (0x3e82..=0x3e8c)
+            .flat_map(|tag| {
+                if tag == 0x3e83 {
+                    vec![tag, 2]
+                } else {
+                    vec![tag]
+                }
+            })
+            .chain(std::iter::once(0x3e81))
+            .collect();
+        let (mut e, script) = setup(&tags, &[1.0; 10], &[]);
+        let t = tree(&mut e);
+        let info = e.mem.alloc(0x78);
+        word_vector(&mut e, t + 0x60, &[info]);
+        let f = file_object(&mut e, 0);
+        e.call(0x00b2_d2e0, &args![t, f]);
+        finished(&script);
+        assert_eq!(calls(&e, 0x00b3_1230), vec![vec![t + 0x60, 0]; 4]);
     }
 
     #[test]
