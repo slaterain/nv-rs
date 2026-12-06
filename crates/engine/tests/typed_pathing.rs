@@ -137,6 +137,22 @@ fn play(bits: u32) -> u32 {
     (bits & 0x807f_ffff) | ((115 + exponent % 24) << 23)
 }
 
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
+/// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
+}
+
 /// The exe's constants these functions read, and the stand-ins.
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x3000);
@@ -241,7 +257,7 @@ fn stand_ins(e: &mut Engine) {
         ret(e.mem.alloc(a[1].max(4)))
     });
     interlocked_imports(e);
-    e.register(0x00ed_1165, |_, _| ret(0));
+    thread_data(e, 0);
     // A vtable's slots: allocate (slot 1) and free (slot 2), logged.
     e.register(VT_FN + 4, |e, a| {
         log(e, 4, a[1]);

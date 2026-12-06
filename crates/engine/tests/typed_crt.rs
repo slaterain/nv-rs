@@ -4,9 +4,9 @@
 //! a page whose next page is unmapped, so a scan that read past the page of a byte the exe reads
 //! would stop where the translation doesn't.
 //!
-//! What stands in: `__getptd_noexit`, `_getptd`, `__raise_exc_ex`, `___libm_error_support`,
-//! `__cintrindisp2` and the locale-aware case routines, each logging its words; everything else runs
-//! translated.
+//! What stands in: the thread's data as `__getptd_noexit` finds it ([`thread_data`]),
+//! `__raise_exc_ex`, `___libm_error_support`, `__cintrindisp2` and the locale-aware case routines,
+//! each logging its words; everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -133,14 +133,7 @@ fn world(e: &mut Engine) {
     for i in 0..0x40u32 {
         e.mem.set_u8(OUT + i, 0x40 + i as u8);
     }
-    e.register(0x00ed_1165, |e, _| {
-        log(e, 0x1165, 0);
-        ret(PTD)
-    });
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
-        ret(PTD)
-    });
+    thread_data(e, PTD);
     e.register(0x00ed_5255, |e, a| {
         for w in a {
             log(e, 0x5255, *w);
@@ -178,6 +171,25 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_a6de, |e, a| locale_stand_in(e, 0xa6de, a));
     e.register(0x00ec_680f, |e, a| locale_stand_in(e, 0x680f, a));
     e.register(0x00ec_7dce, |e, a| locale_stand_in(e, 0x7dce, a));
+}
+
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
+/// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00ed_100d, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |e, _| {
+        log(e, 0x1165, 0);
+        ret(block)
+    });
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
 }
 
 /// The globals a case sets: the math-error switch, `_matherr`'s skip, the two SSE2 switches and
@@ -600,7 +612,7 @@ fn errno() {
         .setup(|e, case| {
             world(e);
             if case.word(0) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![]
         })
