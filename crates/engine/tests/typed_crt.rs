@@ -180,9 +180,9 @@ fn world(e: &mut Engine) {
     e.register(0x00ec_a6de, |e, a| locale_stand_in(e, 0xa6de, a));
     e.register(0x00ec_680f, |e, a| locale_stand_in(e, 0x680f, a));
     e.register(0x00ec_7dce, |e, a| locale_stand_in(e, 0x7dce, a));
-    // The pointer-encoding chain's imports: no TLS value, so `__encode_pointer` and
-    // `__decode_pointer` fall through to `KERNEL32.DLL`'s, answered as the identity.
-    e.register(0x00fd_f044, |_, _| ret(0));
+    // The pointer-encoding chain's imports: with a thread block (whose cached pointers are 0) the
+    // value passes unchanged; without one, `__encode_pointer` and `__decode_pointer` fall through
+    // to `KERNEL32.DLL`'s, answered as the identity.
     e.register(0x00fd_f198, |_, _| ret(0x5000));
     e.register(0x00fd_f0ac, |_, _| ret(0x6000));
     e.register(0x00fd_f104, |_, _| ret(0));
@@ -1601,8 +1601,8 @@ fn memset_high() {
 // ---- The SSE2 maths entries, atan2 and the start-up and I/O routines ----
 
 /// [`world`] with every page of the maths bodies' constants (`010e0000`..`01100000`) mapped, and
-/// the pointer-encoding chain's imports answered: no TLS value, `KERNEL32` at `0x5000`, its
-/// `EncodePointer` at `0x6000` (the value passed through).
+/// the pointer-encoding chain's imports answered: `KERNEL32` at `0x5000`, its `EncodePointer` at
+/// `0x6000` (the value passed through). The thread keeps [`world`]'s block, so `_errno` finds it.
 fn crte_world(e: &mut Engine) {
     world(e);
     e.map(0x010e_0000, 0x2_0000);
@@ -1610,7 +1610,6 @@ fn crte_world(e: &mut Engine) {
     // zero and stay a denormal for good.
     e.mem.set_u64(0x010f_c600, 0x4330_0000_0000_0000);
     e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
-    e.register(0x00fd_f044, |_, _| ret(0));
     e.register(0x00fd_f198, |_, _| ret(0x5000));
     e.register(0x00fd_f0ac, |_, _| ret(0x6000));
     e.register(0x00fd_f104, |_, _| ret(0));
