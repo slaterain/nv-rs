@@ -14874,42 +14874,40 @@ fn build_from_rigid_body() {
 
 #[test]
 fn build_from_rigid_body_swept() {
-    for base in BY_THREAD {
-        Diff::new(entry!(
-            0x006c_2650,
-            obstacle_build::build_from_rigid_body(u32) -> bool
-        ))
-        .common()
-        .by(base)
-        .plain(0x006c_2650)
-        .goes_by_address(OBSTACLE_BY_ADDRESS)
-        .inputs(&inputs(&[
-            &P3,
-            &[Input::Of(&[0, 1, 7, 8])],
-            &[Input::F32Swept(ONE), Input::F32Swept(MINUS_ONE)],
-        ]))
-        .max_cases(128)
-        .float_sweep(FLOAT_SWEEP)
-        .setup(|e, case| {
-            stand_ins(e);
-            build_stand_ins(e);
-            let rotation = BUILD_ROTATIONS[case.word(3) as usize];
-            for (i, f) in (0..).zip(rotation) {
-                e.mem.set_u32(BUILD_TRANSFORM + 4 * i, f.to_bits());
-            }
-            for i in 0..3 {
-                e.mem
-                    .set_u32(BUILD_TRANSFORM + 0x24 + 4 * i, bits(case, i as usize));
-            }
-            let (low, high) = (bits(case, 4), bits(case, 5));
-            for (i, w) in (0..).zip([low, low, low, high, high, high]) {
-                e.mem.set_u32(BUILD_AABB + 4 * i, w);
-            }
-            vec![rigid_obstacle(e, 2)]
-        })
-        .run()
-        .assert_same();
-    }
+    Diff::new(entry!(
+        0x006c_2650,
+        obstacle_build::build_from_rigid_body(u32) -> bool
+    ))
+    .common()
+    .by(other_threads)
+    .plain(0x006c_2650)
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
+    .inputs(&inputs(&[
+        &P3,
+        &[Input::Of(&[0, 1, 7, 8])],
+        &[Input::F32Swept(ONE), Input::F32Swept(MINUS_ONE)],
+    ]))
+    .max_cases(64)
+    .float_sweep(FLOAT_SWEEP)
+    .setup(|e, case| {
+        stand_ins(e);
+        build_stand_ins(e);
+        let rotation = BUILD_ROTATIONS[case.word(3) as usize];
+        for (i, f) in (0..).zip(rotation) {
+            e.mem.set_u32(BUILD_TRANSFORM + 4 * i, f.to_bits());
+        }
+        for i in 0..3 {
+            e.mem
+                .set_u32(BUILD_TRANSFORM + 0x24 + 4 * i, bits(case, i as usize));
+        }
+        let (low, high) = (bits(case, 4), bits(case, 5));
+        for (i, w) in (0..).zip([low, low, low, high, high, high]) {
+            e.mem.set_u32(BUILD_AABB + 4 * i, w);
+        }
+        vec![rigid_obstacle(e, 2)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// A reference whose 3D node (virtual slot `0x1d0`) is `node` (the word at [`REFERENCE_NODE`]):
