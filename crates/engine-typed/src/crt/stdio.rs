@@ -134,7 +134,7 @@ pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, arguments: &[u32]) -> i
             typed_call!(
                 FAMILY,
                 0x00ed_2f21,
-                super::output::output_l(e, Ptr::new(stream), Ptr::new(format), 0u32, list.addr())
+                super::output::output_l(e, Ptr::new(stream), format, 0u32, list.addr())
             )
         });
         typed_call!(
