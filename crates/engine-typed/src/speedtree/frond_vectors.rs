@@ -7,8 +7,6 @@
 //! catch-and-rethrow exception frames are omitted under ADR-0013.
 
 use super::branch::{checked_iterator, copy_float, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::checked_vectors::iterator_owner;
-use super::run_00b0eca0::throw_bad_alloc;
 use super::{run_00b0eca0, spline, FAMILY};
 use crate::forms;
 use engine_core::abi::OneWord;
@@ -27,6 +25,10 @@ const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
 const STRING_NPOS: u32 = 0x0101_73f0;
 /// The `std::exception` base constructor taking a message pointer (`00ec78f1`), `bad_alloc`'s
 /// vtable and throw information, and `_CxxThrowException` (`00ec7894`; it does not return).
+const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
+const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
+const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
+const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const FLOAT_VECTOR_RELEASE: u32 = 0x0065_d6e0;
 /// The float vector's own helpers used by its copy constructor: the proxy construction
@@ -36,7 +38,7 @@ const FLOAT_VECTOR_CONSTRUCT_PROXY: u32 = 0x0065_dc90;
 
 /// The capacity, in elements, of the `std::vector` at `vector` whose elements are `size` bytes:
 /// zero without storage, else `(end - first) / size` as the compiler's signed `IDIV`.
-pub(super) fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
+fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
     if e.mem.u32(vector + 0x0C) == 0 {
         0
     } else {
@@ -50,7 +52,7 @@ pub(super) fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
 /// What `_Insert_n` decides before it touches an element (every instance has the same
 /// prologue): nothing to insert, a request above the maximum size, storage to grow to
 /// (`Grow` holds the new capacity), or room for the elements.
-pub(super) enum Room {
+enum Room {
     Nothing,
     TooLong,
     Grow(u32),
@@ -61,21 +63,13 @@ pub(super) enum Room {
 /// `limit` of them: with `count` elements to insert, the capacity grows by half (at least to the
 /// new size) when the new size does not fit.
 fn insert_room(e: &Engine, vector: u32, size: i32, limit: u32, count: u32) -> Room {
-    let capacity = vector_capacity(e, vector, size);
-    room_for_insert(capacity, limit, count, || vector_len(e, vector, size))
-}
-
-pub(super) fn room_for_insert(
-    capacity: u32,
-    limit: u32,
-    count: u32,
-    len: impl FnOnce() -> u32,
-) -> Room {
+    // The exe tests `limit > 0` before using the limit (a constant, so the 1 is never used).
     let limit = limit.max(1);
+    let capacity = vector_capacity(e, vector, size);
     if count == 0 {
         return Room::Nothing;
     }
-    let len = len();
+    let len = vector_len(e, vector, size);
     if limit.wrapping_sub(len) < count {
         return Room::TooLong;
     }
@@ -115,6 +109,21 @@ fn finish_growth(
     e.mem.set_u32(vector + 0x0C, storage);
 }
 
+/// The `bad_alloc` throw of the element allocators (`_Allocate`): a count whose byte size
+/// overflows. `__CxxThrowException` does not return.
+fn throw_bad_alloc(e: &mut Engine) -> ! {
+    // The exception is built from a pointer to a null `const char *`.
+    e.with_stack(4, |e, message| {
+        e.mem.set_u32(message.addr(), 0);
+        e.with_stack(0xC, |e, exception| {
+            e.call(EXCEPTION_FROM_MESSAGE, &args![exception, message]);
+            e.mem.set_u32(exception.addr(), BAD_ALLOC_VTABLE);
+            e.call(CXX_THROW_EXCEPTION, &args![exception, BAD_ALLOC_THROW_INFO]);
+        });
+    });
+    unreachable!("__CxxThrowException does not return (00ec7894)")
+}
+
 /// The element allocators: a count of zero allocates nothing (the byte count is zero), a count
 /// whose byte size does not fit throws `std::bad_alloc`, else `operator new(count * size)`.
 pub(super) fn allocate_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
@@ -150,6 +159,16 @@ fn advance_iterator(e: &mut Engine, this: u32, count: i32, size: u32) -> u32 {
     }
     e.mem.set_u32(this + 4, moved);
     this
+}
+
+/// The vector a checked iterator belongs to: the word 0 of its proxy, zero without a proxy.
+fn iterator_owner(e: &Engine, iterator: u32) -> u32 {
+    let proxy = e.mem.u32(iterator);
+    if proxy == 0 {
+        0
+    } else {
+        e.mem.u32(proxy)
+    }
 }
 
 // Typed from 00b1ff50
@@ -408,19 +427,15 @@ pub fn insert_vertices(
 /// Allocates a checked-iterator proxy, stores its owner when non-null, and stores the proxy in
 /// the vector. The allocator word is unread. Returns `this`.
 pub fn construct_proxy(e: &mut Engine, this: Ptr, _unused_1: u32) -> Ptr {
-    init_proxy(e, this.addr());
-    this
-}
-
-pub(super) fn init_proxy(e: &mut Engine, vector: u32) {
     let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
     let stored = if proxy == 0 {
         0
     } else {
-        e.mem.set_u32(proxy, vector);
+        e.mem.set_u32(proxy, this.addr());
         proxy
     };
-    e.mem.set_u32(vector, stored);
+    e.mem.set_u32(this.addr(), stored);
+    this
 }
 
 // Typed from 00b20c30

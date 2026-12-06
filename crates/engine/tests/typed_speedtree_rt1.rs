@@ -924,13 +924,22 @@ fn append_words(bytes: &mut Vec<u8>, words: &[u32]) {
     bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
 }
 
+fn checked_load_tree_from_memory(e: &mut Engine, tree: Ptr<Tree>, data: u32, size: u32) -> u8 {
+    let must_load = e.mem.u8(0x011f_8c04) == 0x6b;
+    let result = speedtreert::load_tree_from_memory(e, tree, data, size);
+    if must_load {
+        assert_eq!(result, 1, "valid optional chunks must load successfully");
+    }
+    result
+}
+
 #[test]
 fn load_tree_from_memory() {
     let reached = std::rc::Rc::new(std::cell::Cell::new(0u32));
     let observed = reached.clone();
     Diff::new(entry!(
         0x00b0_59e0,
-        speedtreert::load_tree_from_memory(Ptr<Tree>, u32, u32) -> u8
+        checked_load_tree_from_memory(Ptr<Tree>, u32, u32) -> u8
     ))
     .object_case(
         &[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag],

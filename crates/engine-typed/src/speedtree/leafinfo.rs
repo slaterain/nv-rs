@@ -1,6 +1,5 @@
 //! Leaf texture parsing, storage and construction of the leaf LOD tables.
 
-use super::branch::copy_words;
 use super::branch::{checked_iterator, vector_at, vector_len};
 use super::file_access::{self, FileAccess};
 use super::{idv_random, vector_storage, FAMILY};
@@ -115,6 +114,14 @@ impl Arg for LeafTextureArg {
 /// overflows 32 bits (`MUL`, `SETO`, `NEG`, `OR`).
 fn array_size(count: u32, element: u32) -> u32 {
     count.saturating_mul(element)
+}
+
+/// Copies `words` 32-bit words from `from` to `to`.
+fn copy_words(e: &mut Engine, from: u32, to: u32, words: u32) {
+    for i in 0..words {
+        let word = e.mem.u32(from.wrapping_add(4 * i));
+        e.mem.set_u32(to.wrapping_add(4 * i), word);
+    }
 }
 
 /// Stores the float at `global` (`FLD`, `FSTP`: a signalling NaN comes back
@@ -356,7 +363,7 @@ fn parse_vector3_into(e: &mut Engine, file: Ptr<FileAccess>, to: u32, buffer: u3
         file_access::parse_vector(e, file, Ptr::new(buffer))
     )
     .addr();
-    copy_words(e, to, parsed, 3);
+    copy_words(e, parsed, to, 3);
 }
 
 /// The offsets in `00b3d1b0`'s frame, which starts at `EBP-0x384` (see

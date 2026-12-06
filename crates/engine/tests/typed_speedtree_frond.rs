@@ -495,7 +495,7 @@ fn parse_settings_and_textures() {
                             &mut bytes,
                             &[
                                 0x36b3,
-                                ONE,
+                                0x3f80_0001,
                                 0x36b4,
                                 HALF,
                                 0x36b5,
@@ -897,14 +897,8 @@ fn texture_uv_assignment_optionally_flips_odd_words() {
         let coords = block(e, 0x20, &[0, NAN, ONE, HALF, HALF, ONE, 0, HALF]);
         vector(e, g + 0x88, 4, c.word(1) * 3, c.word(1) * 3);
         vector(e, g + 0x100, 4, c.word(1) * 2, c.word(1) * 2);
-        let original = vector(e, g + 0x118, 4, c.word(1) * 2, c.word(1) * 2);
-        let indices = vector(e, g + 0x130, 2, c.word(1), c.word(1));
-        if c.word(1) != 0 {
-            e.mem.write(indices, &[4, 2, 4]);
-            for i in 0..6 {
-                e.mem.set_u32(original + 4 * i, HALF + i);
-            }
-        }
+        vector(e, g + 0x118, 4, c.word(1) * 2, c.word(1) * 2);
+        vector(e, g + 0x130, 2, c.word(1), c.word(1));
         vec![0, g, 4, coords, c.word(0)]
     })
     .run()

@@ -1072,14 +1072,7 @@ fn shadow_texture_projection() {
         words(
             e,
             coords,
-            &[
-                0x3eaa_aaab,
-                0x3f00_0001,
-                0xbeaa_aab1,
-                0x3f40_1234,
-                0xbe80_0001,
-                0x3ecd_0017,
-            ],
+            &[0x3eaa_aaab, 0x3f00_0001, 0, 0x3f40_1234, 0xbe80_0001, 0],
         );
         e.mem.set_u16(geometry + 0x22, 99);
         e.mem.set_u8(0x011f_8b79, u8::from(mode == 3));
@@ -1092,18 +1085,7 @@ fn shadow_texture_projection() {
                 &[0x3f57_354a, 0x3ea8_cf32, 0xbec5_c3a1, 0, 0, 0x3eaa_aaab],
             )
         };
-        let axes = object(
-            e,
-            0x40,
-            &[
-                0x3f80_0000,
-                0x3ec0_0000,
-                0xbe80_0000,
-                0xbed0_0000,
-                0x3f80_0000,
-                0x3f00_0000,
-            ],
-        );
+        let axes = object(e, 0x40, &[0x3f80_0000, 0, 0, 0, 0x3f80_0000, 0]);
         vec![
             axes,
             geometry,
@@ -1146,7 +1128,7 @@ fn static_leaf_lighting() {
     .ignore_calls(SQRT_IN_PLACE)
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         Input::Of(&[0x3eaa_aaab, 0x3f00_c9f3, 0x7f80_4321, 1]),
     ])
     .setup(|e, c| {
@@ -1193,6 +1175,10 @@ fn static_leaf_lighting() {
             ] {
                 let light = 0x011a_d168 + 64 * i;
                 e.mem.set_u8(0x011f_8d50 + i, 1);
+                let mut direction = direction;
+                if mode == 10 && i == 7 {
+                    direction[0] = 0x7f80_4321;
+                }
                 words(e, light, &direction);
                 words(e, light + 0x0c, &[0x3dcc_cccd, 0x3eaa_aaab, 0x3f57_354a]);
                 words(e, light + 0x18, &[0x3eaa_aaab, 0x3f00_c9f3, 0x3f57_354a]);

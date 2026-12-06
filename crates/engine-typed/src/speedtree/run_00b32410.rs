@@ -7,9 +7,6 @@
 //! thread control words (`MAIN_THREAD` 24-bit and `OTHER_THREADS` 53-bit) bit-for-bit.
 //! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
-use super::branch_sort::move_bytes;
-use super::frond_vectors::allocate_elements;
-use super::frond_vectors::init_proxy;
 use super::run_00b0eca0::{throw_vector_too_long, CheckedIterator, StlVector};
 use super::{branch, spline, FAMILY};
 use crate::image;
@@ -20,11 +17,19 @@ use engine_core::x87::{
 use engine_core::{args, typed_call, Engine};
 
 /// Global operator new/delete and CRT helpers outside this batch.
+const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
+const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
+const ALLOCATE_PROXY: u32 = 0x0044_d670;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
+const WORD_UNINIT_COPY_CHECKED: u32 = 0x00b2_4960;
 /// `std::bad_alloc` throw constants.
+const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
+const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
+const BAD_ALLOC_THROW_INFO: u32 = 0x0114_0ef8;
+const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// Maximum element counts (`max_size`).
 const SHORT_LIMIT: u32 = 0x7fff_ffff;
 const VECTORS_LIMIT: u32 = 0x0aaa_aaaa;
@@ -103,7 +108,7 @@ fn vector_capacity(e: &Engine, vector: Ptr<StlVector>, element_size: i32) -> u32
 }
 
 /// Zeroes a vector's `first`, `last` and `end` pointers.
-pub(super) fn clear_pointers(e: &mut Engine, vector: Ptr<StlVector>) {
+fn clear_pointers(e: &mut Engine, vector: Ptr<StlVector>) {
     e.set(vector, StlVector::first, 0);
     e.set(vector, StlVector::last, 0);
     e.set(vector, StlVector::end, 0);
@@ -118,6 +123,44 @@ fn checked_iterator_proxy(e: &mut Engine, vector: Ptr<StlVector>, position: u32)
         e.call(INVALID_PARAMETER, &args![]);
     }
     e.get(vector, StlVector::proxy)
+}
+
+/// Throws `std::bad_alloc` built from a null message pointer.
+fn throw_bad_alloc(e: &mut Engine) -> ! {
+    e.with_stack(4, |e, message| {
+        e.mem.set_u32(message.addr(), 0);
+        e.with_stack(0x0c, |e, exception| {
+            e.call(EXCEPTION_FROM_MESSAGE, &args![exception, message]);
+            e.mem.set_u32(exception.addr(), BAD_ALLOC_VTABLE);
+            e.call(CXX_THROW_EXCEPTION, &args![exception, BAD_ALLOC_THROW_INFO]);
+        });
+    });
+    unreachable!("_CxxThrowException does not return")
+}
+
+/// Allocates `count * size` bytes via `operator new`, throwing `std::bad_alloc` on overflow.
+fn allocate_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
+    if count != 0 && 0xffff_ffffu32 / count < size {
+        throw_bad_alloc(e);
+    }
+    e.call(OPERATOR_NEW, &args![count.wrapping_mul(size)]).u32()
+}
+
+/// Calls `memmove_s(destination, bytes, source, bytes)`.
+fn move_bytes(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
+    e.call(MEMMOVE_S, &args![destination, bytes, source, bytes]);
+}
+
+/// Allocates a container proxy block and links it back to `this`.
+fn construct_proxy(e: &mut Engine, this: Ptr<StlVector>) {
+    let block = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = if block != 0 {
+        e.mem.set_u32(block, this.addr());
+        block
+    } else {
+        0
+    };
+    e.set(this, StlVector::proxy, proxy);
 }
 
 /// Calls the inner vector's tidy helper.
@@ -780,19 +823,12 @@ fn copy_construct_scalar_vector(
                     allocator
                 )
             ),
-            InnerKind::Word => typed_call!(
-                FAMILY,
-                0x00b2_4960,
-                super::frond_leaf_geometry::move_words(
-                    e,
-                    first_proxy,
-                    first,
-                    last_proxy,
-                    last,
-                    destination,
-                    allocator
+            InnerKind::Word => e
+                .call(
+                    WORD_UNINIT_COPY_CHECKED,
+                    &args![first_proxy, first, last_proxy, last, destination, allocator],
                 )
-            ),
+                .u32(),
         };
         e.set(this, StlVector::last, end);
     }
@@ -1130,7 +1166,7 @@ pub fn vector_construct_proxy(
     this: Ptr<StlVector>,
     _allocator: u32,
 ) -> Ptr<StlVector> {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this);
     this
 }
 
@@ -1334,7 +1370,7 @@ pub fn word_vector_erase(
 // Typed from 00b336a0
 /// Creates an empty 16-bit geometry vector with a checked-iterator proxy.
 pub fn short_vector_default_construct(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this);
     typed_call!(FAMILY, 0x00b3_4cd0, short_vector_buy(e, this, 0));
     this
 }

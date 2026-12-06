@@ -158,10 +158,11 @@ fn world(e: &mut Engine) {
             ret(a[0])
         });
     }
-    e.register(0x00ec_9f30, |_, _| {
-        real(f64::from(f32::from_bits(0x3f03_e176)))
-    });
-    e.register(0x00ec_a190, |_, _| real(0.5));
+    fn trig_arg(a: &[u32]) -> f64 {
+        f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
+    }
+    e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
+    e.register(0x00ec_a190, |_, a| real(trig_arg(a).acos()));
 }
 
 fn element(e: &mut Engine, at: u32, stride: u32, tag: u32) {
@@ -1699,14 +1700,19 @@ fn rounding_billboard_lighting_factor() {
         .ignore_calls(IN_PLACE)
         .control_words(&[control])
         .float_sweep(0)
-        .inputs(&[Input::Of(&[6, 11]), Input::Of(&[0xbfba_c8c5, 0xc04f_cc4f])])
+        .inputs(&[
+            Input::Of(&[6, 11, 12]),
+            Input::Of(&[0xbfba_c8c5, 0xc04f_cc4f]),
+        ])
         .setup(|e, c| {
             let args = inputs(0x00b4_0210, e, c);
-            fn trig_arg(a: &[u32]) -> f64 {
-                f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
+            if c.word(0) == 12 {
+                // The two unit directions have a dot of 1/2. Rounding acos to f32
+                // puts cos just below 1/2 and makes the half-sum's float store visible.
+                words(e, args[0] + 4, &[0x3f80_0000, 0, 0]);
+                words(e, args[1], &[0; 3]);
+                words(e, args[2], &[0x3f00_0000, 0x3f5d_b3d7, 0]);
             }
-            e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
-            e.register(0x00ec_a190, |_, a| real(trig_arg(a).acos()));
             args
         })
         .run()

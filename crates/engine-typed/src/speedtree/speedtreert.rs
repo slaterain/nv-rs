@@ -2,7 +2,6 @@
 //! accessors. Floats follow the executable's x87 operations and stores at the running thread's
 //! precision. The public catch-and-continue paths use the engine's C++ exception model.
 
-use super::branch::copy_words;
 use engine_core::abi::OneWord;
 use std::cell::Cell;
 
@@ -150,6 +149,14 @@ image! {
         0x04 m_cPosition: f32 = [f32; 3],
         /// `m_fLodLevel` (Xbox PDB).
         0x10 m_fLodLevel: f32,
+    }
+}
+
+/// `MOV` and `MOVSD` word copies in increasing address order.
+fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
+    for word in 0..count {
+        let bits = e.mem.u32(from + 4 * word);
+        e.mem.set_u32(to + 4 * word, bits);
     }
 }
 

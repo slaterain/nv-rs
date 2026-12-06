@@ -1,7 +1,6 @@
 //! Storage, single-element inserts and destruction for the PC SpeedTree containers.
 
 use super::branch::{checked_iterator, vector_len, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::frond_vectors::init_proxy;
 use super::{flare_vectors, frond_vectors, geometry_storage, run_00b0eca0, run_00b32410, FAMILY};
 use crate::forms::{self, debug_string};
 use engine_core::abi::OneWord;
@@ -11,6 +10,7 @@ use engine_core::{args, typed_call, Engine};
 const FIRST: u32 = 0x0c;
 const LAST: u32 = 0x10;
 const END: u32 = 0x14;
+const ALLOCATE_PROXY: u32 = 0x0044_d670;
 
 fn clear_storage(e: &mut Engine, vector: u32) {
     for offset in [FIRST, LAST, END] {
@@ -63,7 +63,15 @@ fn buy_storage(
     true
 }
 
-pub(super) fn insert_one(
+fn construct_proxy(e: &mut Engine, vector: u32) {
+    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    if proxy != 0 {
+        e.mem.set_u32(proxy, vector);
+    }
+    e.mem.set_u32(vector, proxy);
+}
+
+fn insert_one(
     e: &mut Engine,
     this: Ptr,
     out: Ptr,
@@ -218,7 +226,7 @@ pub fn buy_records(e: &mut Engine, this: Ptr, count: u32) -> bool {
 ///
 /// The exception frame is not translated.
 pub fn construct_triples(e: &mut Engine, this: Ptr) -> Ptr {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this.addr());
     typed_call!(FAMILY, 0x00b1_fbe0, buy_triples(e, this, 0));
     this
 }
@@ -391,7 +399,7 @@ pub fn destroy_string_record(e: &mut Engine, this: Ptr) -> u32 {
 ///
 /// The exception frame is not translated.
 pub fn construct_string_records(e: &mut Engine, this: Ptr) -> Ptr {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this.addr());
     typed_call!(FAMILY, 0x00b2_e080, buy_string_records(e, this, 0));
     this
 }
@@ -402,7 +410,7 @@ pub fn construct_string_records(e: &mut Engine, this: Ptr) -> Ptr {
 ///
 /// The exception frame is not translated.
 pub fn construct_words(e: &mut Engine, this: Ptr) -> Ptr {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this.addr());
     typed_call!(
         FAMILY,
         0x00b0_e730,

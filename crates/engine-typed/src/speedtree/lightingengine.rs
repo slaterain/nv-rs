@@ -1,13 +1,11 @@
 //! Leaf lighting, including the tree file's lighting parameters.
 
-use super::branch::{ld as fld, m32 as operand, st as fstp};
-use super::speedtreert::pushed_float;
-use super::tree_file::throw_parse_error;
 use super::{
     branch,
     file_access::{self, FileAccess},
     tree_setup, FAMILY,
 };
+use crate::forms::{self, debug_string};
 use crate::image;
 use crate::scene;
 use engine_core::abi::OneWord;
@@ -16,7 +14,47 @@ use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet_bits, x87_store32,
     x87_sub,
 };
-use engine_core::{typed_call, Engine};
+use engine_core::{args, typed_call, Engine};
+
+fn fld(e: &Engine, at: u32) -> f64 {
+    x87_load32(e.mem.u32(at))
+}
+
+fn operand(e: &Engine, at: u32) -> f64 {
+    x87_m32(e.mem.u32(at))
+}
+
+fn fstp(e: &mut Engine, at: u32, value: f64) {
+    e.mem.set_u32(at, x87_store32(value));
+}
+
+fn pushed_float(e: &Engine, at: u32) -> u32 {
+    x87_quiet_bits(e.mem.u32(at))
+}
+
+fn throw_parse_error(e: &mut Engine) -> ! {
+    e.with_stack(0x1c, |e, text| {
+        typed_call!(
+            forms::FAMILY,
+            0x0044_a4c0,
+            debug_string::construct_from_text(e, text.addr(), 0x010a_5630)
+        );
+        e.with_stack(0x28, |e, error| {
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                super::tree_file::construct_parse_error(
+                    e,
+                    Ptr::new(OneWord::one_word(error)),
+                    Ptr::new(OneWord::one_word(text)),
+                    0u32
+                )
+            );
+            e.call(0x00ec_7894, &args![error, 0x0117_0384u32]);
+        });
+    });
+    unreachable!("_CxxThrowException does not return (00ec7894)")
+}
 
 image! {
     /// `CLightingEngine` (Xbox PDB), 0xB0 bytes on the PC as on the Xbox (no `std::vector`
@@ -392,7 +430,7 @@ pub fn parse(e: &mut Engine, this: Ptr<CLightingEngine>, access: Ptr<FileAccess>
                 e.mem.set_i32(base + 0x78, method);
             }
             7 => materials(e, 0x7C),
-            _ => throw_parse_error(e, 0x010a_5630),
+            _ => throw_parse_error(e),
         }
         tag = typed_call!(FAMILY, 0x00b3_ed80, file_access::parse_int(e, access));
         if tag == 0x1F41 {

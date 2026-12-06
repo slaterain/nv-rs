@@ -25,9 +25,14 @@ const BILLBOARD_LEAF_VTABLE: u32 = 0x010a_58fc;
 const MESSAGE_MALFORMED: u32 = 0x010a_5904;
 const MALFORMED_THROW_INFO: u32 = 0x0117_0384;
 
-pub use super::leafinfo::{CVec3, CVec3Image};
-
 crate::image! {
+    /// `CVec3` (Xbox PDB), three `float`s.
+    pub struct CVec3 / CVec3Image: 0xc {
+        0x0 x: f32,
+        0x4 y: f32,
+        0x8 z: f32,
+    }
+
     /// `CBillboardLeaf` (Xbox PDB), 0x4c bytes; a `CIdvCamera` base (vtable,
     /// `m_cPosition`) and the leaf's own fields.
     pub struct CBillboardLeaf / CBillboardLeafImage: 0x4c {

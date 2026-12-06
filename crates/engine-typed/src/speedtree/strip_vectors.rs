@@ -3,13 +3,13 @@
 //! Arithmetic uses the x87 helpers at the running thread's precision (24 bits on main, 53 on
 //! loaders), including the wide exponent, double rounding at float stores and NaN payload choice.
 
-use super::frond_vectors::init_proxy;
-use super::projectedshadow::blend;
 use super::FAMILY;
 use engine_core::abi::OneWord;
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
-use engine_core::x87::x87_quiet_bits;
+use engine_core::x87::{
+    x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+};
 use engine_core::{args, Engine};
 
 use super::branch::{INVALID_PARAMETER, OPERATOR_DELETE};
@@ -17,6 +17,8 @@ use super::parts_layout::CIndexedGeometry;
 use super::parts_layout::StlVector;
 use super::run_00b0eca0::CheckedIterator;
 use super::run_00b32410 as vectors;
+
+const PROXY_ALLOCATE: u32 = 0x0044_d670;
 
 /// The element-specific operations shared by the strip vectors.
 struct VectorOfVectors {
@@ -133,9 +135,23 @@ const STRIPS: VectorOfVectors = VectorOfVectors {
     },
 };
 
+/// The proxy construction every vector constructor of these units starts with: a one-element
+/// proxy block (`0044d670`) whose first word is the vector, stored at the vector's start (a null
+/// block stays null).
+fn construct_proxy(e: &mut Engine, vector: u32) {
+    let proxy = e.call(PROXY_ALLOCATE, &args![1u32, 0u32]).u32();
+    let stored = if proxy == 0 {
+        0
+    } else {
+        e.mem.set_u32(proxy, vector);
+        proxy
+    };
+    e.mem.set_u32(vector, stored);
+}
+
 /// The sized constructor works through a separately owned temporary element.
 fn construct_sized(e: &mut Engine, this: Ptr, count: u32, callees: &VectorOfVectors) {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this.addr());
     e.with_stack(0x18, |e, local| {
         let element = (callees.construct_element)(e, local);
         (callees.fill)(e, this, count, element.addr());
@@ -269,6 +285,16 @@ fn assign_vector(
     this
 }
 
+/// `lerp`-style blend of the x87 sequence `FLD [source]; FLD [low]; FSUBR [high]; FMULP;
+/// FADD [low]`: `source * (high - low) + low`, with `low` first copied through the x87 stack
+/// (`FLD`, `FSTP`, which quiets a signalling NaN); returns the float's bits.
+fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
+    let low_bits = x87_quiet_bits(e.mem.u32(low));
+    let scale = x87_load32(e.mem.u32(source));
+    let span = x87_sub(x87_m32(e.mem.u32(high)), x87_load32(low_bits));
+    x87_store32(x87_add(x87_mul(scale, span), x87_m32(low_bits)))
+}
+
 /// A `CIndexedGeometry` method (identified from the code; the engine map gives it no name): when
 /// the texture index stored for the current vertex (`m_vTexIndices0[m_nVertexCounter]`) equals
 /// `texture`, builds the vertex's texture coordinate pair from the original coordinates
@@ -383,7 +409,7 @@ pub fn word_element_at(e: &mut Engine, this: Ptr<StlVector>, index: u32) -> u32 
 /// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
 // Typed from 00b31270
 pub fn construct_rows(e: &mut Engine, this: Ptr<StlVector>) -> Ptr<StlVector> {
-    init_proxy(e, this.addr());
+    construct_proxy(e, this.addr());
     typed_call!(
         FAMILY,
         0x00b1_f590,

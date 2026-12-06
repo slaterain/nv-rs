@@ -27,7 +27,7 @@ const PARSE_THROW_INFO: u32 = 0x0117_0384;
 const STRING_NPOS: u32 = 0x0101_73f0;
 
 /// The next integer of the tree file.
-pub(super) fn parse_int(e: &mut Engine, access: Ptr) -> i32 {
+fn parse_int(e: &mut Engine, access: Ptr) -> i32 {
     typed_call!(
         FAMILY,
         0x00b3_ed80,
@@ -49,7 +49,7 @@ fn file_ended(e: &Engine, access: Ptr) -> bool {
 /// Throws the parse error `message` (a C string address): the text in a `std::string`, the
 /// error object (`00b09480`, errno not used) built from it, and `_CxxThrowException` with the
 /// parse-error throw info.
-pub(super) fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
+fn throw_parse_error(e: &mut Engine, message: u32) -> ! {
     e.with_stack(0x1C, |e, text| {
         typed_call!(
             forms::FAMILY,

@@ -3,9 +3,7 @@
 //! ADR-0013 omits the destructor-only frames at `00b40b30`, `00b40c80`, `00b41110`,
 //! `00b416d0`, `00b418b0`, `00b419c0` and `00b42030`.
 
-use super::branch::copy_float;
 use super::branch::{checked_iterator, vector_at, INVALID_PARAMETER, OPERATOR_DELETE};
-use super::frond_vectors::{room_for_insert, Room};
 use super::{branch, checked_vectors, idv_random, run_00b0eca0, run_00b32410, FAMILY};
 use crate::{forms, scene};
 use engine_core::abi::OneWord;
@@ -15,6 +13,11 @@ use engine_core::x87::{
     x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
 };
 use engine_core::{args, typed_call, Engine};
+
+/// A float copied via the x87 stack.
+fn copy_float(e: &mut Engine, to: u32, from: u32) {
+    e.mem.set_u32(to, x87_quiet_bits(e.mem.u32(from)));
+}
 
 /// Allocates the vector's checked-iterator proxy (`cdecl`, count and hint).
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
@@ -1099,13 +1102,42 @@ pub fn bit_word(e: &mut Engine, this: Ptr) -> u32 {
 
 /// The `_Insert_n` prologue for the pair vector (8-byte elements): the same decisions as the
 /// other instances, in shifted sizes.
+enum Room {
+    Nothing,
+    TooLong,
+    Grow(u32),
+    Fits,
+}
+
 fn insert_room(e: &Engine, vector: u32, limit: u32, count: u32) -> Room {
-    room_for_insert(entry_capacity(e, vector), limit, count, || {
-        (e.mem
-            .u32(vector + 0x10)
-            .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
-            >> 3) as u32
-    })
+    // The exe tests `limit > 0` before using the limit (a constant, so the 1 is never used).
+    let limit = limit.max(1);
+    let capacity = entry_capacity(e, vector);
+    if count == 0 {
+        return Room::Nothing;
+    }
+    let len = (e
+        .mem
+        .u32(vector + 0x10)
+        .wrapping_sub(e.mem.u32(vector + 0x0C)) as i32
+        >> 3) as u32;
+    if limit.wrapping_sub(len) < count {
+        return Room::TooLong;
+    }
+    let required = len.wrapping_add(count);
+    if capacity >= required {
+        return Room::Fits;
+    }
+    // A valid signed byte span holds at most 0x0FFF_FFFF pairs, below the growth limit.
+    let mut grown = if limit.wrapping_sub(capacity >> 1) < capacity {
+        0
+    } else {
+        (capacity >> 1).wrapping_add(capacity)
+    };
+    if grown < required {
+        grown = required;
+    }
+    Room::Grow(grown)
 }
 
 // Typed from 00b42180

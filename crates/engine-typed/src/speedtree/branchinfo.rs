@@ -1,7 +1,6 @@
 //! Branch-level parameters: default values, owned spline curves, setters and tagged file parsing.
 
-use super::tree_file::throw_parse_error as throw_malformed;
-use super::{spline, FAMILY};
+use super::{spline, tree_file, FAMILY};
 use engine_core::abi::OneWord;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed_call;
@@ -9,6 +8,7 @@ use engine_core::x87::x87_quiet;
 use engine_core::{args, Engine};
 
 use super::branch::OPERATOR_DELETE;
+const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const DEFAULT_THIRTY_PERCENT: u32 = 0x0101_7870;
 const DEFAULT_RADIAL_INFLUENCE: u32 = 0x0101_8f5c;
 const DEFAULT_RADIAL_INFLUENCE_VARIANCE: u32 = 0x0101_7b78;
@@ -18,6 +18,7 @@ const DEFAULT_TENTH: u32 = 0x0101_e2bc;
 
 const MESSAGE_MALFORMED_BRANCH: u32 = 0x010a_54cc;
 const MESSAGE_MALFORMED_GENERAL: u32 = 0x010a_54a4;
+const PARSE_THROW_INFO: u32 = 0x0117_0384;
 
 crate::image! {
     /// `SIdvBranchInfo` (Xbox PDB), 0x74 bytes; the PC layout is the same.
@@ -267,6 +268,27 @@ pub fn set_start_angle(e: &mut Engine, this: Ptr<SIdvBranchInfo>, spline: Ptr) {
 // Typed from 00b40000
 pub fn set_angle_profile(e: &mut Engine, this: Ptr<SIdvBranchInfo>, spline: Ptr) {
     set_spline(e, this, SIdvBranchInfo::m_pAngleProfile, spline);
+}
+
+/// Throws the parse exception for `message` (the string, an exception built
+/// from it and a `false` flag, `_CxxThrowException`). Does not return.
+fn throw_malformed(e: &mut Engine, message: u32) -> ! {
+    e.with_stack(0x1c, |e, text| {
+        typed_call!(
+            crate::forms::FAMILY,
+            0x0044_a4c0,
+            crate::forms::debug_string::construct_from_text(e, text.addr(), message)
+        );
+        e.with_stack(0x28, |e, exception| {
+            typed_call!(
+                FAMILY,
+                0x00b0_9480,
+                tree_file::construct_parse_error(e, exception, text, 0)
+            );
+            e.call(CXX_THROW_EXCEPTION, &args![exception, PARSE_THROW_INFO]);
+        });
+    });
+    unreachable!("__CxxThrowException does not return (00ec7894)")
 }
 
 /// A `bool` field read from the tree file's byte vector: the position is

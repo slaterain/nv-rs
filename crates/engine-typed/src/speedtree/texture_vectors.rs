@@ -1,6 +1,5 @@
 //! Checked vectors of 0x54-byte texture records with strings: tidy, insertion, fill and copying.
 
-use super::geometry_storage::elements_between;
 use super::{run_00b0eca0, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed_call;
@@ -11,6 +10,11 @@ use super::parts_layout::advance_checked_iterator;
 use super::parts_layout::StlVector;
 
 const MAX_COUNT: u32 = 0x030C_30C3;
+
+/// The number of 0x54-byte elements between two pointers (signed division).
+fn elements_between(first: u32, last: u32) -> u32 {
+    ((last.wrapping_sub(first)) as i32 / 0x54) as u32
+}
 
 /// The destruction of the copy-constructed local element: its string is tidied
 /// (`0044a730` with built = 1, new size 0).

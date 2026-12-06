@@ -227,7 +227,7 @@ pub fn closest_point(e: &mut Engine, _this: Ptr, out: Ptr, a: Ptr, b: Ptr, p: Pt
 /// `source * (high - low) + low` as the x87 sequence `FLD [source]; FLD [low]; FSUBR [high];
 /// FMULP; FADD [low]` (the memory operands `high` and `low` as floats); `low` was first copied
 /// through the x87 stack by the caller. Returns the float's bits.
-pub(super) fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
+fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
     let low_bits = x87_quiet_bits(e.mem.u32(low));
     let scale = x87_load32(e.mem.u32(source));
     let span = x87_sub(x87_m32(e.mem.u32(high)), x87_load32(low_bits));
