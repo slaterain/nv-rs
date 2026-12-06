@@ -28,8 +28,8 @@
 //! pair. Nothing in pass 3 writes the pair map or the vertices (its only writes are the preferred-vertex
 //! array, a different block, and its own locals), so every triangle's walk sees what the first one saw.
 //! The calls pass 3 still makes are the exe's per triangle (the circumcenter `00697290`, its corners,
-//! the planar length `00589850`, the append `00691820`) and the absolute value `00408840` for each pair that comes nearer, as the
-//! exe calls it.
+//! the planar length `00589850`, the append `00691820`) and the absolute value `00408840` for each
+//! pair that comes nearer, as the exe calls it.
 //!
 //! **Floats**, ADR-0014's rule as the pathing family has it ([`crate::pathing`]): a difference of two
 //! floats is plain `f32` (one operation: the same float at either precision); the squared length in x

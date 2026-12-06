@@ -337,13 +337,16 @@ small; none changes what a player sees.
   `typed_call!`. Some float chains (`smoother_pov.rs`, `search_flee.rs`, `los.rs`) are worked out
   in doubles and narrowed once. That equals the x87 on the pathing threads' 53-bit word, but on the
   main thread a stored float can differ by one unit in the last place, and the tests allow that.
-- #1359, engine-fallout-pathfinding: about 45 translation sites still call registered natives by
-  Rust path, so the callee's translation runs where its native should (the same behaviour). They
-  are in `navmesh.rs` (about 20), `navmesh_loadsave.rs` (12), `navmeshsearch.rs` (14),
-  `pathfind.rs` (`006d5320`) and `pathbuilder.rs` (`006cdb40`, twice). `006cdb40` takes a location
-  by value, so its call by address needs the 0x28-byte copy on the stack. In `navmeshrender.rs`,
-  two calls to `006a5ec0` name the translation directly. `pathsmootherpov.rs` passes
-  `fn_006b3180` and `fn_006b31a0` as values.
+- #1359, engine-fallout-pathfinding: about 310 translation sites in 17 files still call registered
+  natives by Rust path, so the callee's translation runs where its native should (the same
+  behaviour). About 290 of them are inside translations of registered natives, so they run only
+  with the family off (the most in `pathingsolution.rs`, `pathsmootherpov.rs`,
+  `teleportdoorsearch.rs`, `pathinglosgridmap.rs`, `navmeshpovsearch.rs` and `navmesh_util.rs`).
+  Two `navmesh_util.rs` callees, `0069b6d0` and `006967c0`, are listed as plain callees in the
+  tests instead. Others are `pathfind.rs` (`006d5320`) and `pathbuilder.rs` (`006cdb40`,
+  twice). `006cdb40` takes a location by value, so its call by address needs the 0x28-byte copy
+  on the stack. In `navmeshrender.rs`, two calls to `006a5ec0` name the translation directly.
+  `pathsmootherpov.rs` passes `fn_006b3180` and `fn_006b31a0` as values.
 
 ## 7. How changes get reviewed and merged
 
