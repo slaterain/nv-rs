@@ -12,9 +12,10 @@ translated into Rust, and 6,648 of them also have a native Rust rewrite (41,122 
 batches, 18 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
 #1359's pathfinding, #1393's SpeedTree and #1395's magic in). Releases for Windows, Linux and
 macOS are on the [Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by
-default (the "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
-or Metal) through a modelled Direct3D 9 device; native drawing, which skips that device, is built
-but off by default (section 4). xNVSE, JIP LN NVSE and UI Organizer are built in.
+default (the "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu
+(Vulkan, Direct3D 12 or Metal) through a modelled Direct3D 9 device; native drawing, which skips
+that device, is built but off by default (section 4). xNVSE, JIP LN NVSE and UI Organizer are
+built in.
 
 ## 2. Build, test and run
 
@@ -81,8 +82,6 @@ counts, not timings):
 
 - the distant terrain's per-frame walk `006fa6a0`, `006fa6d0`, `006fa820`, `006fa860` (env-004);
 - the task queue's push and run, `006c61b0` (unplaced-a-010) and `0087b990` (misc-017);
-- the map step `006b7f20` (pathfinding-004);
-- `00408860` (magic-013);
 - `00629ab0` (env-006), `00822780` (magic-009), `00561440` (cell-038), `0056d5b0` (cell-041);
 - the cell's world space getter `0054ddd0` (cell-033) and `005497a0` (cell-032), once the other
   families' test worlds stop standing in for them.
