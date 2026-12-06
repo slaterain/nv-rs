@@ -423,7 +423,7 @@ impl Engine {
     /// [`Engine::new`] with only the translations: the differential test's two engines
     /// ([`crate::typed`]), whatever the switch says.
     pub(crate) fn new_untyped() -> Self {
-        Self::untyped_with(Self::translations())
+        Self::untyped_with(Self::translations(), Mem::new)
     }
 
     /// [`Engine::new_untyped`] for the differential test ([`crate::typed::diff`]), which makes three
@@ -447,7 +447,7 @@ impl Engine {
                 .get_or_insert_with(Self::translations)
                 .clone()
         });
-        Self::untyped_with(funcs)
+        Self::untyped_with(funcs, Mem::new_reusing)
     }
 
     /// The function table of every translation: this crate's units' and those of the engine crates
@@ -468,8 +468,9 @@ impl Engine {
         funcs
     }
 
-    /// [`Engine::new_untyped`] with `funcs` as its function table ([`Engine::translations`]).
-    fn untyped_with(funcs: AddrMap<u32, Callable>) -> Self {
+    /// [`Engine::new_untyped`] with `funcs` as its function table ([`Engine::translations`]) and its
+    /// memory from `new_mem` ([`Mem::new_reusing`] for the differential test's engines).
+    fn untyped_with(funcs: AddrMap<u32, Callable>, new_mem: fn() -> Mem) -> Self {
         // A new main thread: its block's control word reads as the default
         // until set, and the FPU register the x87 helpers read starts there
         // too (a test that ran earlier on this host thread may have left
@@ -479,7 +480,7 @@ impl Engine {
         crate::profile::init_from_env();
         // `NV_CALL_COUNT=1` (not a diagnostic: typed direct calls stay direct): read once.
         crate::call_count::init_from_env();
-        let mut mem = Mem::new();
+        let mut mem = new_mem();
         // `NV_BLOCK_CHECK=free|store[,freed][,log]` (a diagnostic): guards after every heap block
         // and stack local, checked when the block is freed or at every store
         // ([`Mem::enable_block_check`]); `freed` also holds freed blocks back and reports stores
@@ -1296,7 +1297,7 @@ impl Engine {
             log.push((addr, args.to_vec()));
         }
         if let Some(f) = self.cached(addr) {
-            return self.run(addr, args, Callable::Abi(f));
+            return self.run(addr, args, Ok(f));
         }
         if crate::profile::on() {
             crate::profile::cache_miss();
@@ -1323,16 +1324,21 @@ impl Engine {
             }
             panic!("open function {addr:08x}: not translated yet (FalloutNV.exe 1.4.0.525)")
         };
-        if let Callable::Abi(plain) = f {
-            self.cache(addr, plain);
-        }
+        let f = match f {
+            Callable::Abi(plain) => {
+                self.cache(addr, plain);
+                Ok(plain)
+            }
+            Callable::Double => Err(Rc::clone(&self.doubles[&addr])),
+        };
         self.run(addr, args, f)
     }
 
     /// The rest of [`Engine::call`] once the callee is found: the budget, the profile, the
-    /// call stack, the call itself and the trace.
+    /// call stack, the call itself and the trace. A double is the one registered when the call
+    /// began: a hook that registers another at `addr` changes the next call, not this one.
     #[inline(always)]
-    fn run(&mut self, addr: u32, args: &[u32], f: Callable) -> Ret {
+    fn run(&mut self, addr: u32, args: &[u32], f: Result<AbiFn, Double>) -> Ret {
         if let Some(hook) = self.slice_hook {
             if self.slice_left == 0 {
                 hook(self, addr);
@@ -1384,12 +1390,8 @@ impl Engine {
         }
         self.call_stack.push(addr);
         let ret = match f {
-            Callable::Abi(f) => f(self, args),
-            Callable::Double => {
-                let d = Rc::clone(&self.doubles[&addr]);
-                let ret = (d.borrow_mut())(self, args);
-                ret
-            }
+            Ok(f) => f(self, args),
+            Err(d) => (d.borrow_mut())(self, args),
         };
         self.call_stack.pop();
         if profiled {
