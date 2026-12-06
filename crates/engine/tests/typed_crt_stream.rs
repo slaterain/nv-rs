@@ -1,6 +1,7 @@
 //! The differential test of the C runtime family's stream functions (`engine_typed::crt::stream`:
-//! `_flsbuf`, `_stbuf`, `_ftbuf`, `_fileno`, `_freebuf`, `_openfile`, `_getstream`, `_getbuf`)
-//! against their translations, under both control words (the family's row is `Threads::Both`).
+//! `_flsbuf`, `_stbuf`, `_ftbuf`, `_freebuf`, `_openfile`, `_getstream`, `_getbuf`; `_fileno` is
+//! `crt_e`'s, tested in `typed_crt`) against their translations, under both control words (the
+//! family's row is `Threads::Both`).
 //!
 //! The world holds the runtime's own tables at the exe's addresses: the standard streams
 //! (`__iob_func`'s table), `__piob` and `_nstream`, `__pioinfo` with two blocks of `ioinfo` entries
@@ -572,21 +573,7 @@ fn getbuf() {
         .assert_same();
 }
 
-// ---- _fileno, _freebuf ----
-
-#[test]
-fn fileno() {
-    Diff::new(entry!(0x00ed_806c, stream::fileno(Ptr) -> u32))
-        .common()
-        .translation_calls_plainly(&[ERRNO, INVALID_PARAMETER])
-        .inputs(&[Input::Of(&[1, 0]), Input::Of(&[3, u32::MAX, 0x8000_0000])])
-        .setup(with(|e, case| {
-            set_stream(e, STREAM, [0, 0, 0, 2, case.word(1), 0]);
-            vec![STREAM * case.word(0)]
-        }))
-        .run()
-        .assert_same();
-}
+// ---- _freebuf ----
 
 #[test]
 fn freebuf() {
