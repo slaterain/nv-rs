@@ -473,8 +473,9 @@ compile_error!("guest memory: no virtual memory calls for this host");
 /// `base + a`.
 /// (The table below the guest space rather than above it: its distance from `base` then fits
 /// in the instruction that loads from it, where 4 GB would take an instruction of its own on
-/// every access.) Released when dropped; in a test build on Linux and macOS first kept, all zero
-/// again, for the next ones made on the thread ([`SPARES`]).
+/// every access.) Released when dropped; one a differential test's engine took
+/// ([`Space::reusing`]) is first kept, all zero again, for the next ones made on the thread
+/// ([`SPARES`]) on Linux and macOS.
 struct Space {
     /// The host address of guest address 0.
     base: *mut u8,
@@ -488,6 +489,9 @@ struct Space {
     /// table). All set on a view, whose table the shared `Mem` writes.
     #[cfg(any(test, feature = "test-support"))]
     written: [u64; WRITTEN_WORDS],
+    /// Whether the block goes to the thread's [`SPARES`] when dropped ([`Space::reusing`]).
+    #[cfg(all(unix, any(test, feature = "test-support")))]
+    reuse: bool,
 }
 
 /// The pages of a stretch of the table of mapped pages ([`Space::written`]): one host page of
@@ -554,10 +558,6 @@ fn unlocked<T>(m: &mut Mutex<T>) -> &mut T {
 
 impl Space {
     fn new() -> Self {
-        #[cfg(all(unix, any(test, feature = "test-support")))]
-        if let Some(spare) = SPARES.with(|s| s.borrow_mut().pop()) {
-            return spare;
-        }
         let block = host::reserve(TABLE + SPACE);
         // SAFETY: the table lies inside the block just reserved.
         unsafe { host::commit(block, TABLE) };
@@ -566,7 +566,29 @@ impl Space {
             owned: true,
             #[cfg(any(test, feature = "test-support"))]
             written: [0; WRITTEN_WORDS],
+            #[cfg(all(unix, any(test, feature = "test-support")))]
+            reuse: false,
         }
+    }
+
+    /// [`Space::new`] for a differential test's engine ([`Mem::new_reusing`]): on Linux and macOS
+    /// a block an earlier one on the thread left ([`SPARES`]) when there is one, kept there again
+    /// when dropped. Nothing else takes or leaves blocks there, so whatever Cargo's features
+    /// unify, the game's own memory is reserved and released as without them.
+    #[cfg(any(test, feature = "test-support"))]
+    fn reusing() -> Self {
+        #[cfg(unix)]
+        {
+            let spare = SPARES
+                .try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.pop()))
+                .ok()
+                .flatten();
+            let mut space = spare.unwrap_or_else(Space::new);
+            space.reuse = true;
+            space
+        }
+        #[cfg(not(unix))]
+        Space::new()
     }
 
     /// Whether [`Space::written`] marks stretch `k` of the table.
@@ -620,6 +642,7 @@ impl Space {
             base: self.base,
             owned: true,
             written: [0; WRITTEN_WORDS],
+            reuse: false,
         };
         SPARES.with(|s| s.borrow_mut().push(kept));
         true
@@ -639,7 +662,7 @@ impl Drop for Space {
             return;
         }
         #[cfg(all(unix, any(test, feature = "test-support")))]
-        if self.keep_as_spare() {
+        if self.reuse && self.keep_as_spare() {
             return;
         }
         // SAFETY: the block (which starts with the table) is this `Space`'s own, and nothing uses
@@ -1434,8 +1457,19 @@ impl Drop for Mem {
 
 impl Mem {
     pub fn new() -> Self {
+        Self::with_space(Space::new())
+    }
+
+    /// [`Mem::new`] for a differential test's engine ([`crate::typed::diff`], which makes
+    /// thousands a test): its block one an earlier one on this thread left ([`Space::reusing`]).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn new_reusing() -> Self {
+        Self::with_space(Space::reusing())
+    }
+
+    fn with_space(space: Space) -> Self {
         Mem {
-            space: Space::new(),
+            space,
             kept: 0,
             keep_hand: 0,
             kept_groups: Box::new([0; KEEP_GROUP_WORDS]),
@@ -1478,6 +1512,8 @@ impl Mem {
                 owned: false,
                 #[cfg(any(test, feature = "test-support"))]
                 written: [!0; WRITTEN_WORDS],
+                #[cfg(all(unix, any(test, feature = "test-support")))]
+                reuse: false,
             },
             kept: 0,
             keep_hand: 0,
@@ -5399,15 +5435,20 @@ mod tests {
         }
     }
 
-    /// A block a dropped `Mem` left for the thread's next one ([`SPARES`]) reads as a new one: no
-    /// page mapped, and every byte the last one wrote zero again, a kept page's and those in
+    /// A block a dropped [`Mem::new_reusing`] left for the thread's next one ([`SPARES`]) reads as
+    /// a new one: no page mapped, and every byte the last one wrote zero again, a kept page's and those in
     /// another stretch of the table among them. The thread keeps [`SPARES_KEPT`] blocks and
-    /// releases the rest.
+    /// releases the rest; a plain [`Mem::new`]'s block is released.
     #[cfg(unix)]
     #[test]
     fn a_reused_block_holds_nothing_of_the_memory_before() {
         SPARES.with(|s| s.borrow_mut().clear());
-        let mut m = Mem::new();
+        drop(Mem::new());
+        assert!(
+            SPARES.with(|s| s.borrow().is_empty()),
+            "Mem::new keeps no block"
+        );
+        let mut m = Mem::new_reusing();
         let base = m.space.base;
         m.map(0x0100_0000, 0x3000);
         m.write(0x0100_0000, &[0xaa; 0x3000]);
@@ -5416,16 +5457,21 @@ mod tests {
         m.unmap(0x0100_1000, 0x1000);
         assert_eq!(m.kept, 1);
         drop(m);
-        let mut m = Mem::new();
+        let mut m = Mem::new_reusing();
         assert_eq!(m.space.base, base, "the block is reused");
         assert!(m.mapped_pages().is_empty());
+        for page in [0x0100_0000u32, 0x0100_1000, 0x0100_2000, 0x7000_0000] {
+            // SAFETY: the page's table byte lies in the block, which `m` owns.
+            let flag = unsafe { *m.space.flag((page >> PAGE_BITS) as usize) };
+            assert_eq!(flag, UNMAPPED, "{page:08x} reads as never mapped");
+        }
         m.check_pages();
         m.map(0x0100_0000, 0x3000);
         m.map(0x7000_0000, 0x1000);
         assert_eq!(m.bytes(0x0100_0000, 0x3000), [0; 0x3000]);
         assert_eq!(m.u32(0x7000_0ffc), 0);
         drop(m);
-        let many: Vec<Mem> = (0..SPARES_KEPT + 2).map(|_| Mem::new()).collect();
+        let many: Vec<Mem> = (0..SPARES_KEPT + 2).map(|_| Mem::new_reusing()).collect();
         drop(many);
         assert_eq!(SPARES.with(|s| s.borrow().len()), SPARES_KEPT);
     }
