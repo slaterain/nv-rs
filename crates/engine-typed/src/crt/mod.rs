@@ -9,7 +9,8 @@
 //! Stage 1: nothing here owns an object; the routines read and write guest memory where their
 //! callers point. Each function stays registered at its exe address; a call by address inside the
 //! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
-//! for a number, so the call tree is otherwise the exe's.
+//! for a number and what `_output_l` leaves out (its divisions and its stack cookie check, see
+//! [`output::output_l`]), so the call tree is otherwise the exe's.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: the x87 code uses
 //! the exact helpers ([`engine_core::x87`]), which round as the running thread's control word says.
@@ -28,6 +29,7 @@ pub mod locale;
 pub mod lowio;
 pub mod math;
 pub mod mem;
+pub mod output;
 pub mod stream;
 pub mod string;
 pub mod threads;
@@ -429,5 +431,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ed_8501, stream::getstream() -> engine_core::Ptr),
         entry!(0x00ed_ecf7, stream::getbuf(engine_core::Ptr)),
+        // core-002 output: the printf core and its writers.
+        entry!(
+            0x00ed_2ec8,
+            output::write_char(u32, engine_core::Ptr, engine_core::Ptr) -> u32
+        ),
+        entry!(
+            0x00ed_2efb,
+            output::write_multi_char(u32, i32, engine_core::Ptr, engine_core::Ptr)
+        ),
+        entry!(
+            0x00ed_4638,
+            output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        entry!(
+            0x00ed_2f21,
+            output::output_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
     ]
 }
