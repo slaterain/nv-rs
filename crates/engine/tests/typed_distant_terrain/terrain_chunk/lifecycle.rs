@@ -62,6 +62,8 @@ fn install_loaded_result(e: &mut Engine, w: &World, mask: u32) -> Ptr<BGSTerrain
 
 #[test]
 fn loaded_results_replace_all_four_pointers_and_notify_the_manager() {
+    let replaced = Rc::new(Cell::new([0; 3]));
+    let seen = Rc::clone(&replaced);
     Diff::new(entry!(
         0x006f_a990,
         terrain_chunk::take_loaded_chunk(Ptr<BGSTerrainChunk>)
@@ -73,13 +75,41 @@ fn loaded_results_replace_all_four_pointers_and_notify_the_manager() {
     .family(&dispatch::DISPATCH)
     .family(&game_update::GAME_UPDATE)
     .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 15, 16])])
-    .setup(|e, case| {
+    .setup(move |e, case| {
         let w = World::new(e);
         install_loaded_result(e, &w, case.word(0));
-        vec![w.chunks[0].addr()]
+        let chunk = w.chunks[0];
+        if case.word(0) == 15 {
+            let outgoing = [
+                BGSTerrainChunk::mesh,
+                BGSTerrainChunk::water,
+                BGSTerrainChunk::reflected_water,
+            ]
+            .map(|field| {
+                let old = object(e, 0x80, &[(4, VIRTUAL + 0x30)]);
+                e.mem.set_u32(old.addr() + 4, 1);
+                e.set(chunk, field, old);
+                old
+            });
+            let successors = [1, 2, 3].map(|index| task(e, w.chunks[index]));
+            let seen = Rc::clone(&seen);
+            e.register_double(VIRTUAL + 0x30, move |e, words| {
+                let index = outgoing
+                    .iter()
+                    .position(|old| old.addr() == words[0])
+                    .unwrap();
+                e.set(chunk, BGSTerrainChunk::load_task, successors[index]);
+                let mut counts = seen.get();
+                counts[index] += 1;
+                seen.set(counts);
+                Ret::default()
+            });
+        }
+        vec![chunk.addr()]
     })
     .run()
     .assert_same();
+    assert!(replaced.get().into_iter().all(|count| count > 0));
 }
 
 #[test]
