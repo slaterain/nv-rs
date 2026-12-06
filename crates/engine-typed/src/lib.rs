@@ -155,12 +155,14 @@ pub static FAMILIES: [&engine_core::typed::Family; 37] = [
 
 /// This crate's part in `Engine::new`, as the `engine` facade takes each engine crate's: it
 /// registers nothing at an address itself, and hands its families to the core's seam, which
-/// registers the ones `NV_TYPED` has on after every translation.
+/// registers the ones `NV_TYPED` has on after every translation, and the `crt` family's versions
+/// for the translation's callers with an x87 register stack to the core.
 pub mod units {
     pub fn funcs(_out: &mut Vec<(u32, engine_core::AbiFn)>) {
         for family in crate::FAMILIES {
             engine_core::typed::provide(family);
         }
+        engine_core::units::crt::fdiv::install(&crate::crt::fdiv::NATIVE);
         crate::render::stream::note_head_check();
     }
 }
