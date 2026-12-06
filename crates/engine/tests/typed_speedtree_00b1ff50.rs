@@ -1818,7 +1818,8 @@ fn adjust_heap() {
     .ignore_calls(FORMS_IN_PLACE)
     .max_calls(100_000)
     .inputs(&[
-        Input::Of(&[1, 2, 3, 6, 7, 8]),
+        // A count of 6 first, so the listed holes are not all cut to 0 by a count of 1.
+        Input::Of(&[6, 1, 2, 3, 7, 8]),
         Input::Of(&[0, 1, 2, 3]),
         Input::F32,
         // The hole: the root, or one further down (below the count).
