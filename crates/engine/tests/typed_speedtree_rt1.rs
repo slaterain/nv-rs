@@ -497,168 +497,198 @@ fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {
     vector_address
 }
 
-#[test]
-fn compute() {
-    Diff::new(entry!(
-        0x00b0_44a0,
-        speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
-    ))
-    .object_case(
-        &[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag],
-        |e, tree, c| {
-            let mode = c.word(0);
-            compute_world(e);
-            tree_engine_compute_state(e, tree);
-            let frond = e.get(tree, Tree::m_pFrondEngine).addr();
-            vector(e, frond + 8, 0, 0);
-            let lod = e.mem.alloc(0x18);
-            vector(e, frond + 0x20, lod, 0x18);
-            e.mem.set_u32(frond + 0x30, lod);
-            e.mem.set_u32(frond + 0x68, 1);
-            e.set(tree, Tree::m_usNumFrondLodLevels, 0x0203);
-            e.mem.set_u8(0x011f_8eb8, 1);
-            e.mem.set_f32(0x010a_587c, 1.0);
-            let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
-            for offset in [0x28, 0x40, 0x58] {
-                vector(e, frond_geometry + offset, 0, 0);
+fn compute_fixture(
+    diff: Diff,
+    modes: &'static [u32],
+    unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+) -> Diff {
+    diff.object_case(&[Input::Of(modes), Input::Flag], move |e, tree, c| {
+        let mode = c.word(0);
+        compute_world(e);
+        tree_engine_compute_state(e, tree);
+        let frond = e.get(tree, Tree::m_pFrondEngine).addr();
+        vector(e, frond + 8, 0, 0);
+        let lod = e.mem.alloc(0x18);
+        vector(e, frond + 0x20, lod, 0x18);
+        e.mem.set_u32(frond + 0x30, lod);
+        e.mem.set_u32(frond + 0x68, 1);
+        e.set(tree, Tree::m_usNumFrondLodLevels, 0x0203);
+        e.mem.set_u8(0x011f_8eb8, 1);
+        e.mem.set_f32(0x010a_587c, 1.0);
+        let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
+        for offset in [0x28, 0x40, 0x58] {
+            vector(e, frond_geometry + offset, 0, 0);
+        }
+        e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+        stub(e, 0x0040_1030, 0);
+        for (field, levels, points) in [
+            (
+                Tree::m_pBranchGeometry,
+                1u32,
+                [ONE, HALF, 0, THIRD, TENTH, HALF],
+            ),
+            (
+                Tree::m_pFrondGeometry,
+                2,
+                match mode {
+                    2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
+                    3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
+                    _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
+                },
+            ),
+        ] {
+            let geometry = e.get(tree, field).addr();
+            if levels == 2 {
+                let wind = e.get(tree, Tree::m_pWindEngine).addr();
+                e.call(0x00b2_e810, &args![geometry, wind, 1]);
             }
-            e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
-            stub(e, 0x0040_1030, 0);
-            for (field, levels, points) in [
-                (
-                    Tree::m_pBranchGeometry,
-                    1u32,
-                    [ONE, HALF, 0, THIRD, TENTH, HALF],
-                ),
-                (
-                    Tree::m_pFrondGeometry,
-                    2,
-                    match mode {
-                        2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
-                        3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
-                        _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
-                    },
-                ),
-            ] {
-                let geometry = e.get(tree, field).addr();
-                if levels == 2 {
-                    let wind = e.get(tree, Tree::m_pWindEngine).addr();
-                    e.call(0x00b2_e810, &args![geometry, wind, 1]);
+            e.call(0x00b2_fb30, &args![geometry, levels]);
+            if c.word(1) != 0 {
+                let strip = block(e, 8, &[0x0001_0000, 0x0001_0000]);
+                e.call(0x00b2_fdc0, &args![geometry, 0, strip, 4]);
+            }
+            let coords = block(e, 0x18, &points);
+            vector(e, geometry + 0x88, coords, 0x18);
+        }
+        let engine = e.get(tree, Tree::m_pEngine).addr();
+        let records = e.mem.alloc(2 * 0x54);
+        vector(e, engine + 0xa4, records, 2 * 0x54);
+        for index in 0..2 {
+            let record = records + index * 0x54;
+            words(e, record + 0x30, &[HALF, THIRD, TENTH]);
+            words(e, record + 0x48, &[ONE, HALF, THIRD]);
+        }
+        let levels = 7;
+        e.mem.set_u16(engine + 0xd4, 2);
+        e.mem.set_u32(engine + 0xd8, levels);
+        let textures = e.mem.alloc(0x80);
+        e.mem.set_u32(engine + 0xe4, textures);
+        let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
+        let wind = e.get(tree, Tree::m_pWindEngine).addr();
+        e.mem.set_u32(geometry + 4, wind);
+        let vertex_table = e.mem.alloc(levels * 4);
+        let lists = e.mem.alloc(levels * 0x18);
+        for index in 0..levels {
+            let vertices = e.mem.alloc(0x100);
+            e.mem.set_u32(vertex_table + index * 4, vertices);
+            let leaf = block(e, 0x58, &[0, ONE + index, HALF, THIRD]);
+            let items = block(e, 4, &[leaf]);
+            vector(e, lists + index * 0x18, items, 4);
+        }
+        e.mem.set_u32(engine + 0xe0, vertex_table);
+        e.mem.set_u32(engine + 0xec, lists);
+        if c.word(1) == 0 {
+            e.mem.set_u16(frond_geometry + 0x20, 0x0203);
+        }
+        let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
+        words(
+            e,
+            sizes,
+            &[THIRD, TENTH, HALF, ONE, 2.0f32.to_bits(), 3.0f32.to_bits()],
+        );
+        // The wind info `00b37510` reads: leaf factors at `+0x10c` and the strength at
+        // `+0x124`. The leaf throw, 180 * (1/3) * (1/3), rounds to 0x41a0_0000 at 24 bits
+        // and 0x41a0_0001 at 53.
+        words(e, engine + 0x10c, &[THIRD, TENTH]);
+        e.mem
+            .set_u32(engine + 0x124, if mode == 2 { HALF } else { THIRD });
+        e.mem.set_u32(tree.addr() + 0x24, SIGNALING_NAN);
+        set_computed(e, tree, u32::from(mode == 4));
+        let matrix = match mode {
+            1..=3 => {
+                let matrix = e.mem.alloc(0x40);
+                for i in 0..16u32 {
+                    e.mem.set_f32(matrix + i * 4, (i + 1) as f32 * 0.125);
                 }
-                e.call(0x00b2_fb30, &args![geometry, levels]);
-                if c.word(1) != 0 {
-                    let strip = block(e, 8, &[0x0001_0000, 0x0001_0000]);
-                    e.call(0x00b2_fdc0, &args![geometry, 0, strip, 4]);
-                }
-                let coords = block(e, 0x18, &points);
-                vector(e, geometry + 0x88, coords, 0x18);
+                matrix
             }
-            let engine = e.get(tree, Tree::m_pEngine).addr();
-            let records = e.mem.alloc(2 * 0x54);
-            vector(e, engine + 0xa4, records, 2 * 0x54);
-            for index in 0..2 {
-                let record = records + index * 0x54;
-                words(e, record + 0x30, &[HALF, THIRD, TENTH]);
-                words(e, record + 0x48, &[ONE, HALF, THIRD]);
-            }
-            let levels = 7;
-            e.mem.set_u16(engine + 0xd4, 2);
-            e.mem.set_u32(engine + 0xd8, levels);
-            let textures = e.mem.alloc(0x80);
-            e.mem.set_u32(engine + 0xe4, textures);
-            let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
-            let wind = e.get(tree, Tree::m_pWindEngine).addr();
-            e.mem.set_u32(geometry + 4, wind);
-            let vertex_table = e.mem.alloc(levels * 4);
-            let lists = e.mem.alloc(levels * 0x18);
-            for index in 0..levels {
-                let vertices = e.mem.alloc(0x100);
-                e.mem.set_u32(vertex_table + index * 4, vertices);
-                let leaf = block(e, 0x58, &[0, ONE + index, HALF, THIRD]);
-                let items = block(e, 4, &[leaf]);
-                vector(e, lists + index * 0x18, items, 4);
-            }
-            e.mem.set_u32(engine + 0xe0, vertex_table);
-            e.mem.set_u32(engine + 0xec, lists);
-            if c.word(1) == 0 {
-                e.mem.set_u16(frond_geometry + 0x20, 0x0203);
-            }
-            let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
-            words(
+            _ => 0,
+        };
+        if (2..=3).contains(&mode) || mode == 6 {
+            let embedded = e.mem.alloc(0x54);
+            let leaves = e.mem.alloc(0x40);
+            let fronds = block(
                 e,
-                sizes,
-                &[THIRD, TENTH, HALF, ONE, 2.0f32.to_bits(), 3.0f32.to_bits()],
+                0x40,
+                &[
+                    ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF, TENTH, THIRD, HALF, ONE, THIRD,
+                    0, ONE, TENTH,
+                ],
             );
-            // The wind info `00b37510` reads: leaf factors at `+0x10c` and the strength at
-            // `+0x124`. The leaf throw, 180 * (1/3) * (1/3), rounds to 0x41a0_0000 at 24 bits
-            // and 0x41a0_0001 at 53.
-            words(e, engine + 0x10c, &[THIRD, TENTH]);
-            e.mem
-                .set_u32(engine + 0x124, if mode == 2 { HALF } else { THIRD });
-            e.mem.set_u32(tree.addr() + 0x24, SIGNALING_NAN);
-            set_computed(e, tree, u32::from(mode == 4));
-            let matrix = match mode {
-                1..=3 => {
-                    let matrix = e.mem.alloc(0x40);
-                    for i in 0..16u32 {
-                        e.mem.set_f32(matrix + i * 4, (i + 1) as f32 * 0.125);
-                    }
-                    matrix
+            words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
+            let texture_indices = block(e, 4, &[0x0100]);
+            vector(e, frond_geometry + 0x130, texture_indices, 2);
+            for offset in [0x100, 0x118] {
+                let uv = block(e, 16, &[ONE, HALF, THIRD, TENTH]);
+                vector(e, frond_geometry + offset, uv, 16);
+            }
+            e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
+            e.set(tree, Tree::m_bHorizontalBillboard, 1);
+            e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
+            lighting_state(e, tree);
+        }
+        if mode == 3 {
+            let collision = shapes(e, &[0, 1, 2], [ONE, HALF, THIRD]);
+            e.set(tree, Tree::m_pCollisionObjects, Ptr::new(collision));
+        }
+        if matches!(mode, 3 | 6) {
+            shadow_state(e, tree);
+        }
+        if let Some(reached) = unordered_corner.clone() {
+            // The executable's approximate square root turns a NaN sum of squares into
+            // a finite distance. Isolate the comparison with an unordered return at
+            // the all-minimum corner. Every other call uses the actual distance body.
+            e.mem.set_u32(0x0101_6970, SIGNALING_NAN);
+            e.register_double(0x00b0_4d40, move |e, a| {
+                let minimum = SIGNALING_NAN | 0x0040_0000;
+                if e.mem.u32(a[1]) == minimum && e.mem.u32(a[1] + 4) == minimum {
+                    reached.set(true);
+                    return float_ret(f64::from(f32::from_bits(minimum)));
                 }
-                _ => 0,
-            };
-            if (2..=3).contains(&mode) || mode == 6 {
-                let embedded = e.mem.alloc(0x54);
-                let leaves = e.mem.alloc(0x40);
-                let fronds = block(
+                float_ret(f64::from(scene::speedtree::distance(
                     e,
-                    0x40,
-                    &[
-                        ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF, TENTH, THIRD, HALF, ONE,
-                        THIRD, 0, ONE, TENTH,
-                    ],
-                );
-                words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
-                let texture_indices = block(e, 4, &[0x0100]);
-                vector(e, frond_geometry + 0x130, texture_indices, 2);
-                for offset in [0x100, 0x118] {
-                    let uv = block(e, 16, &[ONE, HALF, THIRD, TENTH]);
-                    vector(e, frond_geometry + offset, uv, 16);
-                }
-                e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
-                e.set(tree, Tree::m_bHorizontalBillboard, 1);
-                e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
-                lighting_state(e, tree);
-            }
-            if mode == 3 {
-                // The extents comparisons ignore NaN points. Seed the minimum so a NaN
-                // reaches the corner-distance comparison while the maximum remains finite.
-                e.mem.set_u32(0x0101_6970, SIGNALING_NAN);
-                let collision = shapes(e, &[0, 1, 2], [ONE, HALF, THIRD]);
-                e.set(tree, Tree::m_pCollisionObjects, Ptr::new(collision));
-            }
-            if matches!(mode, 3 | 6) {
-                shadow_state(e, tree);
-            }
-            if mode >= 5 {
-                throw_world(e, c.word(1) != 0);
-                throwing(e, if mode == 5 { ALLOCATE } else { 0x0065_78e0 });
-            }
-            vec![matrix, 0x731a, c.word(1)]
-        },
-    )
+                    Ptr::new(a[0]),
+                    Ptr::new(a[1]),
+                )))
+            });
+        }
+        if mode >= 5 {
+            throw_world(e, c.word(1) != 0);
+            throwing(e, if mode == 5 { ALLOCATE } else { 0x0065_78e0 });
+        }
+        vec![matrix, 0x731a, c.word(1)]
+    })
     .max_calls(80_000)
     .stack_bytes(0x40)
     // Leaf extents use the Forms float-vector constructor and accessors.
     .ignore_calls(&[0x0068_15c0, 0x0065_de30, 0x0044_abf0])
-    .family(&scene::SCENE)
     // Geometry lays out its short-vector rows in a separate frame on the typed side.
     .local_at(0x00b3_36a0, 0, 0x18)
     .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
     .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
     .ignore_calls(SQRT_IN_PLACE)
-    .run()
-    .assert_same();
+}
+
+#[test]
+fn compute() {
+    let entry = entry!(
+        0x00b0_44a0,
+        speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
+    );
+    compute_fixture(Diff::new(entry), &[0, 1, 2, 3, 4, 5, 6], None)
+        .family(&scene::SCENE)
+        .run()
+        .assert_same();
+
+    let reached = std::rc::Rc::new(std::cell::Cell::new(false));
+    compute_fixture(Diff::new(entry), &[3], Some(reached.clone()))
+        .goes_by_address(&[0x00b0_4d40])
+        .run()
+        .assert_same();
+    assert!(
+        reached.get(),
+        "the all-minimum corner did not reach the distance boundary"
+    );
 }
 
 #[test]
