@@ -3775,8 +3775,9 @@ mod tests {
     }
 
     /// A page's number is a step of its own in its hash: a page that starts with its own address
-    /// hashes apart from such a page at another address, with the cache and without. A hash that
-    /// only began from the number would cancel it against the first word.
+    /// hashes apart from such a page at another address, with the cache and without, and under a
+    /// float tolerance (the address reads as no float, so it stays in the hash). A hash that only
+    /// began from the number would cancel it against the first word.
     #[test]
     fn a_page_starting_with_its_own_address_keeps_its_number() {
         let hashes = |page: u32| {
@@ -3787,11 +3788,13 @@ mod tests {
             (
                 memory_hash(&e, None, false, false),
                 memory_hash_cached(&e, None, false, false, &mut cache),
+                memory_floats(&e, None, false, &mut None, &mut cache).0,
             )
         };
         let (a, b) = (hashes(0x0300_0000), hashes(0x0310_0000));
         assert_ne!(a.0, b.0);
         assert_ne!(a.1, b.1);
+        assert_ne!(a.2, b.2);
     }
 
     /// Under a float tolerance the page cache gives what a fresh one gives, whichever side filled
