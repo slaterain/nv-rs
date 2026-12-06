@@ -75,10 +75,10 @@ fn setting_bool(e: &mut Engine, setting: u32) -> bool {
     e.mem.u8(value) != 0
 }
 
-/// The word stored in element `index` of a 4-byte array.
-fn word_element(e: &mut Engine, array: u32, index: u32) -> u32 {
-    let slot = e.call(WORD_ELEMENT, &args![array, index]).u32();
-    e.mem.u32(slot)
+/// The address of element `index` of a 4-byte array (`00877a30`): the navmesh holder itself, which
+/// the finds, the add and `00559450` take by address.
+fn element_slot(e: &mut Engine, array: u32, index: u32) -> u32 {
+    e.call(WORD_ELEMENT, &args![array, index]).u32()
 }
 
 /// The door step after a segment's nodes: a door virtual node `last` passes its door to the
@@ -236,30 +236,25 @@ pub fn build_segment(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u
         };
         e.call(EDGE_ARRAY_CONSTRUCT, &args![arrays.start_edges]);
         e.call(LOCATION_ARRAY_CTOR, &args![arrays.start_locations]);
-        let start_result = typed_call!(
-            FAMILY,
-            0x006c_aa40,
-            super::builder_segments::segment_start_location(
-                e,
-                this,
-                first as i32,
-                arrays.start_locations,
-                arrays.start_edges
+        let start_result = e
+            .call(
+                0x006c_aa40,
+                &args![
+                    this,
+                    first as i32,
+                    arrays.start_locations,
+                    arrays.start_edges
+                ],
             )
-        );
+            .i32();
         e.call(EDGE_ARRAY_CONSTRUCT, &args![arrays.end_edges]);
         e.call(LOCATION_ARRAY_CTOR, &args![arrays.end_locations]);
-        let end_result = typed_call!(
-            FAMILY,
-            0x006c_ac90,
-            super::builder_segments::segment_end_location(
-                e,
-                this,
-                last as i32,
-                arrays.end_locations,
-                arrays.end_edges
+        let end_result = e
+            .call(
+                0x006c_ac90,
+                &args![this, last as i32, arrays.end_locations, arrays.end_edges],
             )
-        );
+            .i32();
         if start_result == 0 || end_result == 0 {
             arrays.destroy(e);
             return false;
@@ -414,11 +409,13 @@ pub fn build_segment(e: &mut Engine, this: Ptr<PathBuilder>, first: u32, last: u
             0x006c_edd0,
             super::builder_arrays::last_location(e, arrays.start_locations)
         );
-        match typed_call!(
-            FAMILY,
-            0x006c_c5e0,
-            build_navmesh_part(e, this, start_location, end_location, first, last)
-        ) {
+        match e
+            .call(
+                0x006c_c5e0,
+                &args![this, start_location, end_location, first, last],
+            )
+            .i32()
+        {
             0 => {
                 if !e.call(ARRAY_IS_EMPTY, &args![arrays.end_locations]).bool() {
                     let mut index = (array_size(e, arrays.end_locations) as i32).wrapping_sub(1);
@@ -621,14 +618,14 @@ fn add_nearby_meshes(e: &mut Engine, this: Ptr<PathBuilder>, f: Frame) {
     e.call(NEARBY_NAVMESHES_FILL, &args![list]);
     let mut index = 0u32;
     while index < array_size(e, list) {
-        let item = word_element(e, list, index);
+        let item = element_slot(e, list, index);
         if e.call(ARRAY_FIND, &args![meshes, item, 0, HOLDER_EQUALS])
             .i32()
             == -1
         {
-            let item = word_element(e, list, index);
+            let item = element_slot(e, list, index);
             e.call(NAVMESH_HOLDER_ARRAY_ADD, &args![meshes, item]);
-            let item = word_element(e, list, index);
+            let item = element_slot(e, list, index);
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, item));
             let info = typed_call!(
                 FAMILY,

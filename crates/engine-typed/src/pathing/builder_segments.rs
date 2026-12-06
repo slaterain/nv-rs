@@ -158,7 +158,7 @@ pub fn build_detailed_path(
         e.set(solution_ptr, PathingSolution::first_loaded, first);
         let last = e.mem.i32(f.at(-0x14));
         e.set(solution_ptr, PathingSolution::last_loaded, last);
-        let built = typed_call!(FAMILY, 0x006c_a850, build_segments(e, this, segment_word));
+        let built = e.call(0x006c_a850, &args![this, segment_word]).bool();
         if !built && e.call(SOLUTION_CURRENT_NODE_COUNT, &args![sol]).u32() == 0 {
             return false;
         }
@@ -429,7 +429,7 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
         let segments = f.at(-0x24);
         let heap = scrap_heap(e, this);
         e.call(SEGMENT_SCRAP_ARRAY_CONSTRUCT, &args![segments, 0, 0, heap]);
-        if !typed_call!(FAMILY, 0x006c_a500, split_segments(e, this, segments)) {
+        if !e.call(0x006c_a500, &args![this, segments]).bool() {
             e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT, &args![segments]);
             return false;
         }
@@ -467,11 +467,7 @@ pub fn build_segments(e: &mut Engine, this: Ptr<PathBuilder>, _unused_1: u32) ->
                     }
                 }
                 let (first, last) = (e.mem.u32(segment), e.mem.u32(segment + 4));
-                built = typed_call!(
-                    FAMILY,
-                    0x006c_b950,
-                    super::builder_path::build_segment(e, this, first, last)
-                );
+                built = e.call(0x006c_b950, &args![this, first, last]).bool();
                 if !built && !lenient {
                     e.call(SEGMENT_SCRAP_ARRAY_DESTRUCT, &args![segments]);
                     return false;
@@ -525,11 +521,9 @@ fn add_resolved_location(
             e.call(APPEND_LOCATION, &args![out, location]);
             1
         }
-        2 => typed_call!(
-            FAMILY,
-            0x006c_b050,
-            build_path_to_valid_nav_mesh_triangle(e, this, location, out, flag, edges)
-        ),
+        2 => e
+            .call(0x006c_b050, &args![this, location, out, flag, edges])
+            .i32(),
         _ => 2,
     }
 }
@@ -571,11 +565,9 @@ pub fn segment_start_location(
                     0x006d_cbb0,
                     super::location::new(e, Ptr::new(location))
                 );
-                if typed_call!(
-                    FAMILY,
-                    0x006c_de50,
-                    super::builder_detail::entry_location(e, this, previous, node, location)
-                ) {
+                if e.call(0x006c_de50, &args![this, previous, node, location])
+                    .bool()
+                {
                     e.call(APPEND_LOCATION, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &args![location]);
                     return 1;
@@ -638,11 +630,9 @@ pub fn segment_end_location(
                     0x006d_cbb0,
                     super::location::new(e, Ptr::new(location))
                 );
-                if typed_call!(
-                    FAMILY,
-                    0x006c_e2d0,
-                    super::builder_detail::exit_location(e, this, node, next, location)
-                ) {
+                if e.call(0x006c_e2d0, &args![this, node, next, location])
+                    .bool()
+                {
                     let node_loc = node_location(e, node);
                     typed_call!(
                         FAMILY,
@@ -755,11 +745,8 @@ pub fn segment_end_location(
                     }
                     edge_index += 1;
                 }
-                typed_call!(
-                    FAMILY,
-                    0x006c_b050,
-                    build_path_to_valid_nav_mesh_triangle(e, this, location, out, false, edges)
-                )
+                e.call(0x006c_b050, &args![this, location, out, false, edges])
+                    .i32()
             }
             _ => 2,
         }

@@ -15774,6 +15774,16 @@ mod tests {
     fn profiling_mode_one_runs_a_cover_search_from_every_point() {
         let mut e = engine();
         let (cell, position, points) = profile_scene(&mut e, 2);
+        // The profiler reaches the results' and the request's destructors by address: the
+        // translations run there, so their own calls show in the log.
+        e.register(0x006d_ae90, |e, a| {
+            fn_006dae90(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(REQUEST_BASE_DESTRUCT, |e, a| {
+            fn_006dad70(e, Ptr::new(a[0]));
+            Ret::default()
+        });
         e.call_log = Some(vec![]);
         pathing_profile_pathing(&mut e, Ptr::new(cell), Ptr::new(position), 1, 2);
         let log = log_of(&mut e);
