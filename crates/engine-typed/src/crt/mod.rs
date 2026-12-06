@@ -43,6 +43,7 @@ pub mod crt_e;
 pub mod fdiv;
 pub mod glue;
 pub mod math;
+pub mod math_b;
 pub mod mem;
 pub mod runtime;
 pub mod stdio;
@@ -559,5 +560,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
+    all.extend(math_b::funcs());
     all
 }

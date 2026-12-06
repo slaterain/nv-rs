@@ -4,9 +4,8 @@
 //! a page whose next page is unmapped, so a scan that read past the page of a byte the exe reads
 //! would stop where the translation doesn't.
 //!
-//! What stands in: `__getptd_noexit`, `_getptd`, `__raise_exc_ex`, `___libm_error_support`,
-//! `__cintrindisp2` and the locale-aware case routines, each logging its words; everything else runs
-//! translated.
+//! What stands in: `__getptd_noexit`, `_getptd`, `__raise_exc_ex` and the locale-aware case
+//! routines, each logging its words; everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -15,6 +14,8 @@ use engine_core::units::crt::fdiv as fdiv_core;
 use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
 // Batch core-001: the rest of the runtime's own file, in four parts.
+#[path = "typed_crt/math_b.rs"]
+mod math_b;
 #[path = "typed_crt/runtime.rs"]
 mod runtime;
 #[path = "typed_crt/stdio.rs"]
@@ -165,21 +166,6 @@ fn world_without_getptd(e: &mut Engine) {
             log(e, 0x5255, *w);
         }
         ret(0)
-    });
-    e.register(0x00ed_429f, |e, a| {
-        log(e, 0x429f, a[3]);
-        let slot = a[0];
-        let v = e.mem.u64(slot) ^ 1;
-        e.mem.set_u64(slot, v);
-        ret(0)
-    });
-    e.register(0x00ed_6070, |e, a| {
-        log(e, 0x6070, a[0]);
-        Ret {
-            st0: f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32)
-                - f64::from_bits(u64::from(a[3]) | u64::from(a[4]) << 32),
-            ..Ret::default()
-        }
     });
     // `__invoke_watson`, which the invalid-parameter report ends in without a handler (it ends the
     // process): logged instead.
@@ -721,8 +707,10 @@ fn finite() {
 fn ci_fmod() {
     Diff::new(entry!(0x00ec_913a, math::ci_fmod(f64, f64) -> f64))
         .common()
+        .sets_control_word()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0])])
-        .setup(with(|_, case| {
+        .setup(with(|e, case| {
+            math_descriptors(e);
             let mut w = words(case.f64(0)).to_vec();
             w.extend(words(case.f64(1)));
             w
