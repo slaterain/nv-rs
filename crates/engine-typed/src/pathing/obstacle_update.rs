@@ -7,7 +7,9 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::obstacle_manager::{array_at, array_size, list_operation};
-use super::{double_global, float_global, obstacle_portals, pause_control, FAMILY};
+use super::{
+    double_global, float_global, obstacle_portals, obstacle_queues, pause_control, FAMILY,
+};
 use crate::native::Real;
 use crate::{dispatch, forms, game_update, scene, scripts};
 
@@ -24,19 +26,6 @@ const OBSTACLE_TASK_FINISH: u32 = 0x006c_85e0;
 const TASK_MAP_GET_NEXT: u32 = 0x006b_7f20;
 const QUEUE_TASK: u32 = 0x006c_5ce0;
 const MAP_CLEAR: u32 = 0x0043_8af0;
-/// The queue steps of the update, converted in another module: the references to remove and to
-/// add, all obstacles, the refreshed obstacles, the doors to open and to close, the navmeshes to
-/// enable and to disable, the moved obstacles and the update list.
-const REMOVE_QUEUED_REFERENCES: u32 = 0x006c_47e0;
-const ADD_QUEUED_REFERENCES: u32 = 0x006c_45e0;
-const UPDATE_ALL_OBSTACLES: u32 = 0x006c_4c30;
-const UPDATE_LIST_STEP: u32 = 0x006c_4d30;
-const OPEN_QUEUED_DOORS: u32 = 0x006c_4fb0;
-const CLOSE_QUEUED_DOORS: u32 = 0x006c_5190;
-const ENABLE_QUEUED_NAVMESHES: u32 = 0x006c_4970;
-const DISABLE_QUEUED_NAVMESHES: u32 = 0x006c_4900;
-const MOVED_OBSTACLES: u32 = 0x006c_4ad0;
-const QUEUED_OBSTACLES: u32 = 0x006c_49e0;
 
 /// The debug scope: its category, the source file's name and the update's line.
 const SCOPE_CATEGORY: u32 = 0x2e;
@@ -66,11 +55,6 @@ const PROCESSED_TASK_LOCK: u32 = 0x160;
 const E_STATE: u32 = 0x190;
 const F_TIME_TO_NEXT_SWAP: u32 = 0x194;
 const MAIN_THREAD_PERFORMANCE_TIMER: u32 = 0x1a0;
-
-/// A thiscall on the manager by address.
-fn step(e: &mut Engine, this: Ptr, function: u32) {
-    e.call(function, &args![this]);
-}
 
 /// `PathManager::QInstance` (Xbox PDB, `0047d0b0`).
 fn path_manager(e: &mut Engine) -> Ptr {
@@ -210,20 +194,60 @@ fn update_locked(e: &mut Engine, this: Ptr) {
     e.mem.set_f32(base + F_TIME_TO_NEXT_SWAP, remaining);
     match e.mem.u32(base + E_STATE) {
         0 => {
-            step(e, this, REMOVE_QUEUED_REFERENCES);
-            step(e, this, ADD_QUEUED_REFERENCES);
-            step(e, this, OPEN_QUEUED_DOORS);
-            step(e, this, CLOSE_QUEUED_DOORS);
-            step(e, this, ENABLE_QUEUED_NAVMESHES);
-            step(e, this, DISABLE_QUEUED_NAVMESHES);
+            typed_call!(
+                FAMILY,
+                0x006c_47e0,
+                obstacle_queues::remove_queued_references(e, this)
+            );
+            typed_call!(
+                FAMILY,
+                0x006c_45e0,
+                obstacle_queues::add_queued_references(e, this)
+            );
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_4fb0,
+                obstacle_queues::open_queued_doors(e, this)
+            );
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_5190,
+                obstacle_queues::close_queued_doors(e, this)
+            );
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_4970,
+                obstacle_queues::disable_queued_navmeshes(e, this)
+            );
+            let _: bool = typed_call!(
+                FAMILY,
+                0x006c_4900,
+                obstacle_queues::enable_queued_navmeshes(e, this)
+            );
             if e.mem.u8(base + B_UPDATE_ALL_OBSTACLES) != 0 {
-                step(e, this, UPDATE_ALL_OBSTACLES);
+                typed_call!(
+                    FAMILY,
+                    0x006c_4c30,
+                    obstacle_queues::reregister_all(e, this)
+                );
                 e.mem.set_u8(base + B_UPDATE_ALL_OBSTACLES, 0);
             } else {
-                step(e, this, MOVED_OBSTACLES);
-                step(e, this, QUEUED_OBSTACLES);
+                typed_call!(
+                    FAMILY,
+                    0x006c_4ad0,
+                    obstacle_queues::drain_obstacles_to_remove(e, this)
+                );
+                typed_call!(
+                    FAMILY,
+                    0x006c_49e0,
+                    obstacle_queues::drain_obstacles_to_add(e, this)
+                );
             }
-            step(e, this, UPDATE_LIST_STEP);
+            typed_call!(
+                FAMILY,
+                0x006c_4d30,
+                obstacle_queues::reregister_moved(e, this)
+            );
             let processed = typed_call!(FAMILY, 0x006c_3920, processed_task_count(e, this));
             let background = typed_call!(FAMILY, 0x006c_3970, background_task_count(e, this));
             let queued = typed_call!(
@@ -309,12 +333,36 @@ pub fn flush(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x006c_4ec0, start_queued_tasks(e, this));
     wait_for_tasks(e, this);
     finish_round(e, this);
-    step(e, this, REMOVE_QUEUED_REFERENCES);
-    step(e, this, ADD_QUEUED_REFERENCES);
-    step(e, this, UPDATE_ALL_OBSTACLES);
-    step(e, this, UPDATE_LIST_STEP);
-    step(e, this, OPEN_QUEUED_DOORS);
-    step(e, this, CLOSE_QUEUED_DOORS);
+    typed_call!(
+        FAMILY,
+        0x006c_47e0,
+        obstacle_queues::remove_queued_references(e, this)
+    );
+    typed_call!(
+        FAMILY,
+        0x006c_45e0,
+        obstacle_queues::add_queued_references(e, this)
+    );
+    typed_call!(
+        FAMILY,
+        0x006c_4c30,
+        obstacle_queues::reregister_all(e, this)
+    );
+    typed_call!(
+        FAMILY,
+        0x006c_4d30,
+        obstacle_queues::reregister_moved(e, this)
+    );
+    let _: bool = typed_call!(
+        FAMILY,
+        0x006c_4fb0,
+        obstacle_queues::open_queued_doors(e, this)
+    );
+    let _: bool = typed_call!(
+        FAMILY,
+        0x006c_5190,
+        obstacle_queues::close_queued_doors(e, this)
+    );
     typed_call!(FAMILY, 0x006c_4ec0, start_queued_tasks(e, this));
     wait_for_tasks(e, this);
     finish_round(e, this);
