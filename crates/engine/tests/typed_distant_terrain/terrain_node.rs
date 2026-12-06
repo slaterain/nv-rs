@@ -52,22 +52,43 @@ const TIMER: u32 = 0x011f_6394;
 const F32_BELOW_512_33: f32 = 512.329_47;
 const F32_ABOVE_512_33: f32 = 512.329_5;
 
-fn node_diff(entry: (u32, AbiFn)) -> Diff {
-    Diff::new(entry)
-        .family(&DISTANT_TERRAIN)
-        .family(&leaf::LEAVES)
-        .family(&scene::SCENE)
-        .family(&pathing::PATHING)
-        .family(&ai::AI)
-        .family(&ai_queries::AI_QUERIES)
-        .family(&dispatch::DISPATCH)
-        .family(&forms::FORMS)
-        .family(&game_update::GAME_UPDATE)
-        .family(&multibound::MULTIBOUND)
-        .family(&animation::ANIMATION)
-        .family(&cell_refs::CELL_REFS)
-        .family(&crt::CRT)
-        .family(&draw::DRAW)
+trait TerrainNodeDiff {
+    fn with_node_families(self) -> Diff;
+
+    fn with_node_cases(
+        self,
+        cases: &'static [u32],
+        setup: impl Fn(&mut Engine, u32) -> Vec<u32> + 'static,
+    ) -> Diff;
+}
+
+impl TerrainNodeDiff for Diff {
+    fn with_node_families(self) -> Diff {
+        self.family(&DISTANT_TERRAIN)
+            .family(&leaf::LEAVES)
+            .family(&scene::SCENE)
+            .family(&pathing::PATHING)
+            .family(&ai::AI)
+            .family(&ai_queries::AI_QUERIES)
+            .family(&dispatch::DISPATCH)
+            .family(&forms::FORMS)
+            .family(&game_update::GAME_UPDATE)
+            .family(&multibound::MULTIBOUND)
+            .family(&animation::ANIMATION)
+            .family(&cell_refs::CELL_REFS)
+            .family(&crt::CRT)
+            .family(&draw::DRAW)
+    }
+
+    fn with_node_cases(
+        self,
+        cases: &'static [u32],
+        setup: impl Fn(&mut Engine, u32) -> Vec<u32> + 'static,
+    ) -> Diff {
+        self.with_node_families()
+            .inputs(&[Input::Of(cases)])
+            .setup(move |e, case| setup(e, case.word(0)))
+    }
 }
 
 fn math_world(e: &mut Engine) -> World {
@@ -171,16 +192,6 @@ fn run_seed(
     (e, args, result)
 }
 
-fn seeded_diff(
-    entry: (u32, AbiFn),
-    cases: &'static [u32],
-    setup: fn(&mut Engine, u32) -> Vec<u32>,
-) -> Diff {
-    node_diff(entry)
-        .inputs(&[Input::Of(cases)])
-        .setup(move |e, case| setup(e, case.word(0)))
-}
-
 fn controls() -> [u16; 2] {
     [0x007f, 0x027f]
 }
@@ -212,14 +223,11 @@ fn square_distance_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 #[test]
 fn square_distance_rounds_the_sum_at_the_thread_precision() {
     const CASES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
-    seeded_diff(
-        entry!(
-            0x006f_e830,
-            terrain_node::distance_from_square(Ptr<BGSTerrainNode>, f32, f32, f32, f32, f32) -> f64
-        ),
-        CASES,
-        square_distance_seed,
-    )
+    Diff::new(entry!(
+        0x006f_e830,
+        terrain_node::distance_from_square(Ptr<BGSTerrainNode>, f32, f32, f32, f32, f32) -> f64
+    ))
+    .with_node_cases(CASES, square_distance_seed)
     .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
@@ -287,14 +295,14 @@ fn trees_distance_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn splits_on_a_strict_distance_or_the_loaded_grid() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_e550,
         terrain_node::should_split(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7], split_seed)
-        .ignore_calls(&[0x00ec_6054])
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], split_seed)
+    .ignore_calls(&[0x00ec_6054])
+    .run()
+    .assert_same();
     for control in controls() {
         let expected = [
             true,
@@ -307,7 +315,7 @@ fn splits_on_a_strict_distance_or_the_loaded_grid() {
             false,
         ];
         for (case, expected) in expected.into_iter().enumerate() {
-            let (e, _, got) = run_seed(entry.0, case as u32, control, split_seed);
+            let (e, _, got) = run_seed(0x006f_e550, case as u32, control, split_seed);
             assert_eq!(got.bool(), expected, "case {case}, control {control:04x}");
             assert_eq!(calls(&e, 0x006f_e830).len(), usize::from(case < 6));
         }
@@ -316,40 +324,44 @@ fn splits_on_a_strict_distance_or_the_loaded_grid() {
 
 #[test]
 fn object_and_tree_limits_use_strict_ordered_comparisons() {
-    let entries = [
+    Diff::new(entry!(
+        0x006f_e620,
+        terrain_node::within_object_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], objects_distance_seed)
+    .ignore_calls(&[0x00ec_6054])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_e6d0,
+        terrain_node::within_low_object_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], low_objects_distance_seed)
+    .ignore_calls(&[0x00ec_6054])
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_e780,
+        terrain_node::within_tree_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], trees_distance_seed)
+    .ignore_calls(&[0x00ec_6054])
+    .run()
+    .assert_same();
+    for (address, setup) in [
         (
-            entry!(
-                0x006f_e620,
-                terrain_node::within_object_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
-            ),
+            0x006f_e620,
             objects_distance_seed as fn(&mut Engine, u32) -> Vec<u32>,
         ),
-        (
-            entry!(
-                0x006f_e6d0,
-                terrain_node::within_low_object_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
-            ),
-            low_objects_distance_seed,
-        ),
-        (
-            entry!(
-                0x006f_e780,
-                terrain_node::within_tree_range(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
-            ),
-            trees_distance_seed,
-        ),
-    ];
-    for (entry, setup) in entries {
-        seeded_diff(entry, &[0, 1, 2, 3, 4, 5], setup)
-            .ignore_calls(&[0x00ec_6054])
-            .run()
-            .assert_same();
+        (0x006f_e6d0, low_objects_distance_seed),
+        (0x006f_e780, trees_distance_seed),
+    ] {
         for control in controls() {
             for (case, expected) in [true, false, false, false, control == 0x007f, false]
                 .into_iter()
                 .enumerate()
             {
-                let (e, _, got) = run_seed(entry.0, case as u32, control, setup);
+                let (e, _, got) = run_seed(address, case as u32, control, setup);
                 assert_eq!(got.bool(), expected, "case {case}, control {control:04x}");
                 assert_eq!(calls(&e, 0x006f_e830).len(), 1);
             }
@@ -376,18 +388,18 @@ fn grid_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn loaded_grid_includes_each_touching_edge() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ede0,
         terrain_node::intersects_loaded_grid(Ptr<BGSTerrainNode>) -> bool
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7], grid_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], grid_seed)
+    .run()
+    .assert_same();
     for (case, expected) in [false, true, true, false, false, true, true, false]
         .into_iter()
         .enumerate()
     {
-        let (_, _, got) = run_seed(entry.0, case as u32, 0x007f, grid_seed);
+        let (_, _, got) = run_seed(0x006f_ede0, case as u32, 0x007f, grid_seed);
         assert_eq!(got.bool(), expected, "case {case}");
     }
 }
@@ -426,18 +438,18 @@ fn ready_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn children_ready_checks_all_quarters_and_the_signed_hard_limits() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_e920,
         terrain_node::children_ready(Ptr<BGSTerrainNode>, bool) -> bool
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], ready_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], ready_seed)
+    .run()
+    .assert_same();
     let expected = [
         true, true, false, false, true, true, true, true, false, false, false, false,
     ];
     for (case, expected) in expected.into_iter().enumerate() {
-        let (e, _, got) = run_seed(entry.0, case as u32, 0x007f, ready_seed);
+        let (e, _, got) = run_seed(0x006f_e920, case as u32, 0x007f, ready_seed);
         assert_eq!(got.bool(), expected, "case {case}");
         assert_eq!(
             calls(&e, 0x006f_ea10).len(),
@@ -452,10 +464,11 @@ fn children_ready_checks_all_quarters_and_the_signed_hard_limits() {
 
 #[test]
 fn node_ready_checks_attached_loaded_and_children() {
-    node_diff(entry!(
+    Diff::new(entry!(
         0x006f_ea10,
         terrain_node::node_ready(Ptr<BGSTerrainNode>, bool) -> bool
     ))
+    .with_node_families()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
         let world = World::new(e);
@@ -486,13 +499,15 @@ fn node_ready_checks_attached_loaded_and_children() {
 
 #[test]
 fn tree_level_and_loaded_bytes() {
-    node_diff(entry!(0x006f_e510, terrain_node::tree_level() -> u32))
+    Diff::new(entry!(0x006f_e510, terrain_node::tree_level() -> u32))
+        .with_node_families()
         .run()
         .assert_same();
-    node_diff(entry!(
+    Diff::new(entry!(
         0x006f_e520,
         terrain_node::tree_loaded(Ptr<BGSDistantTreeBlock>) -> u8
     ))
+    .with_node_families()
     .inputs(&[Input::Of(&[0, 1, 0xe7])])
     .setup(|e, case| {
         let block = World::new(e).trees[0];
@@ -501,7 +516,8 @@ fn tree_level_and_loaded_bytes() {
     })
     .run()
     .assert_same();
-    node_diff(entry!(0x006f_e540, terrain_node::tree_static_data_loaded() -> u8))
+    Diff::new(entry!(0x006f_e540, terrain_node::tree_static_data_loaded() -> u8))
+        .with_node_families()
         .inputs(&[Input::Of(&[0, 1, 0xf2])])
         .setup(|e, case| {
             World::new(e);
@@ -514,10 +530,11 @@ fn tree_level_and_loaded_bytes() {
 
 #[test]
 fn selects_a_stored_or_empty_smart_pointer() {
-    node_diff(entry!(
+    Diff::new(entry!(
         0x006f_e280,
         terrain_node::block_mesh(Ptr<BGSDistantObjectBlock>, bool) -> u32
     ))
+    .with_node_families()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let block = World::new(e).blocks[0];
@@ -532,10 +549,11 @@ fn selects_a_stored_or_empty_smart_pointer() {
 
 #[test]
 fn texture_offsets_cover_all_quarters_and_out_of_range_values() {
-    node_diff(entry!(
+    Diff::new(entry!(
         0x006f_f210,
         terrain_node::parent_texture_offset(Ptr<BGSTerrainNode>, Ptr) -> Ptr
     ))
+    .with_node_families()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, u32::MAX])])
     .setup(|e, case| {
         let node = World::new(e).children[1];
@@ -587,7 +605,7 @@ fn constructor_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn constructor_builds_quarters_and_compares_morph_distances() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_d210,
         terrain_node::constructor(
             Ptr<BGSTerrainNode>,
@@ -598,14 +616,14 @@ fn constructor_builds_quarters_and_compares_morph_distances() {
             u32,
             bool,
         ) -> Ptr<BGSTerrainNode>
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7], constructor_seed)
-        .ignore_calls(&[0x0040_1020, 0x0040_19d0, 0x00ec_6054])
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], constructor_seed)
+    .ignore_calls(&[0x0040_1020, 0x0040_19d0, 0x00ec_6054])
+    .run()
+    .assert_same();
     for control in controls() {
         for case in 0..=7 {
-            let (e, args, got) = run_seed(entry.0, case, control, constructor_seed);
+            let (e, args, got) = run_seed(0x006f_d210, case, control, constructor_seed);
             assert_eq!(got.u32(), args[0]);
             let node = Ptr::new(got.u32());
             assert_eq!(calls(&e, 0x006f_d210).len(), if case < 2 { 21 } else { 1 });
@@ -677,30 +695,26 @@ fn morph_factor_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn morph_factor_holds_at_both_ends_and_interpolates_in_between() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_eb20,
         terrain_node::morph_factor(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> f32
-    );
-    seeded_diff(
-        entry,
-        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        morph_factor_seed,
-    )
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], morph_factor_seed)
     .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
     for (case, expected) in [(0, 1.0), (1, 1.0), (4, 0.0), (5, 0.0)] {
-        let (_, _, got) = run_seed(entry.0, case, 0x007f, morph_factor_seed);
+        let (_, _, got) = run_seed(0x006f_eb20, case, 0x007f, morph_factor_seed);
         assert_eq!(got.f32(), expected);
     }
     for case in [6, 7] {
-        let (_, _, got) = run_seed(entry.0, case, 0x007f, morph_factor_seed);
+        let (_, _, got) = run_seed(0x006f_eb20, case, 0x007f, morph_factor_seed);
         assert!(got.f32().is_nan());
     }
     for (control, bits) in controls().into_iter().zip([0x3f3d_4f98, 0x3f3d_4f99]) {
-        let (_, _, got) = run_seed(entry.0, 9, control, morph_factor_seed);
+        let (_, _, got) = run_seed(0x006f_eb20, 9, control, morph_factor_seed);
         assert_eq!(got.f32().to_bits(), bits);
-        let (_, _, got) = run_seed(entry.0, 10, control, morph_factor_seed);
+        let (_, _, got) = run_seed(0x006f_eb20, 10, control, morph_factor_seed);
         assert_eq!(got.f32(), 0.5);
     }
 }
@@ -726,18 +740,18 @@ fn contains_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn containment_includes_exact_edges_and_unordered_axes() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ec00,
         terrain_node::contains_position(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> bool
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5], contains_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], contains_seed)
+    .run()
+    .assert_same();
     for (case, expected) in [true, true, false, false, true, true]
         .into_iter()
         .enumerate()
     {
-        let (e, _, got) = run_seed(entry.0, case as u32, 0x007f, contains_seed);
+        let (e, _, got) = run_seed(0x006f_ec00, case as u32, 0x007f, contains_seed);
         assert_eq!(got.bool(), expected);
         assert_eq!(calls(&e, 0x0040_8840).len(), if case == 3 { 1 } else { 2 });
     }
@@ -774,13 +788,13 @@ fn lookup_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn chunk_lookup_walks_three_levels_and_stops_at_the_drawn_chunk() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ec90,
         terrain_node::find_chunk(Ptr<BGSTerrainNode>, Ptr<NiPoint3>) -> Ptr<BGSTerrainChunk>
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5], lookup_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], lookup_seed)
+    .run()
+    .assert_same();
     for (case, (count, found)) in [
         (9, true),
         (5, true),
@@ -792,27 +806,27 @@ fn chunk_lookup_walks_three_levels_and_stops_at_the_drawn_chunk() {
     .into_iter()
     .enumerate()
     {
-        let (e, _, got) = run_seed(entry.0, case as u32, 0x007f, lookup_seed);
-        assert_eq!(calls(&e, entry.0).len(), count);
+        let (e, _, got) = run_seed(0x006f_ec90, case as u32, 0x007f, lookup_seed);
+        assert_eq!(calls(&e, 0x006f_ec90).len(), count);
         assert_eq!(got.u32() != 0, found);
     }
 }
 
 #[test]
 fn tree_lookup_selects_the_tree_level_and_exits_outside_it() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ed30,
         terrain_node::find_tree_block(
             Ptr<BGSTerrainNode>,
             Ptr<NiPoint3>,
         ) -> Ptr<BGSDistantTreeBlock>
-    );
-    seeded_diff(entry, &[0, 3, 5], lookup_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 3, 5], lookup_seed)
+    .run()
+    .assert_same();
     for (case, count, found) in [(0, 5, true), (3, 5, false), (5, 1, false)] {
-        let (e, _, got) = run_seed(entry.0, case, 0x007f, lookup_seed);
-        assert_eq!(calls(&e, entry.0).len(), count);
+        let (e, _, got) = run_seed(0x006f_ed30, case, 0x007f, lookup_seed);
+        assert_eq!(calls(&e, 0x006f_ed30).len(), count);
         assert_eq!(got.u32() != 0, found);
     }
 }
@@ -873,13 +887,13 @@ fn fade_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn texture_fade_checks_geometry_and_ends_after_its_boundary() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_f3f0,
         terrain_node::advance_texture_morph(Ptr<BGSTerrainNode>)
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7], fade_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], fade_seed)
+    .run()
+    .assert_same();
     for (case, set, end) in [
         (0, 1, 0),
         (1, 1, 0),
@@ -889,12 +903,12 @@ fn texture_fade_checks_geometry_and_ends_after_its_boundary() {
         (5, 0, 0),
         (6, 0, 0),
     ] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, fade_seed);
+        let (e, _, _) = run_seed(0x006f_f3f0, case, 0x007f, fade_seed);
         assert_eq!(calls(&e, 0x006f_f210).len(), set);
         assert_eq!(calls(&e, 0x006f_f380).len(), end);
     }
     for (control, bits) in controls().into_iter().zip([0x3f00_0001, 0x3f00_0000]) {
-        let (e, _, _) = run_seed(entry.0, 7, control, fade_seed);
+        let (e, _, _) = run_seed(0x006f_f3f0, 7, control, fade_seed);
         let stores = calls(&e, 0x006f_b940);
         assert_eq!(stores.len(), 1);
         assert_eq!(stores[0][3], bits);
@@ -938,15 +952,15 @@ fn start_morph_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn starts_texture_morph_only_for_a_chunk_with_lighting() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_f2c0,
         terrain_node::start_texture_morph(Ptr<BGSTerrainNode>)
-    );
-    seeded_diff(entry, &[0, 1], start_morph_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1], start_morph_seed)
+    .run()
+    .assert_same();
     for case in [0, 1] {
-        let (e, args, _) = run_seed(entry.0, case, 0x007f, start_morph_seed);
+        let (e, args, _) = run_seed(0x006f_f2c0, case, 0x007f, start_morph_seed);
         assert_eq!(calls(&e, 0x006f_abc0).len(), 2);
         let textures = calls(&e, TEXTURE_SLOT);
         assert_eq!(textures.len(), (case * 2) as usize);
@@ -995,20 +1009,20 @@ fn morph_walk_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn morph_walk_covers_each_exit_and_visits_three_levels() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ea70,
         terrain_node::update_morphs(Ptr<BGSTerrainNode>, Ptr<NiPoint3>)
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4], morph_walk_seed)
-        .ignore_calls(&[0x00ec_6054])
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4], morph_walk_seed)
+    .ignore_calls(&[0x00ec_6054])
+    .run()
+    .assert_same();
     for (case, (visits, morphs, fades)) in [(1, 1, 0), (9, 5, 1), (9, 5, 0), (9, 4, 0), (9, 3, 0)]
         .into_iter()
         .enumerate()
     {
-        let (e, _, _) = run_seed(entry.0, case as u32, 0x007f, morph_walk_seed);
-        assert_eq!(calls(&e, entry.0).len(), visits, "case {case}");
+        let (e, _, _) = run_seed(0x006f_ea70, case as u32, 0x007f, morph_walk_seed);
+        assert_eq!(calls(&e, 0x006f_ea70).len(), visits, "case {case}");
         assert_eq!(calls(&e, 0x006f_aa90).len(), morphs, "case {case}");
         assert_eq!(calls(&e, 0x006f_f3f0).len(), fades, "case {case}");
     }
@@ -1045,7 +1059,8 @@ fn segment_seed(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 #[test]
 fn segment_test_reads_the_primitive_count_at_the_index() {
-    node_diff(entry!(0x006f_f0a0, terrain_node::segment_is_empty(Ptr, i32) -> bool))
+    Diff::new(entry!(0x006f_f0a0, terrain_node::segment_is_empty(Ptr, i32) -> bool))
+        .with_node_families()
         .inputs(&[Input::Of(&[u32::MAX, 0, 1, 2])])
         .setup(segment_seed)
         .run()
@@ -1118,13 +1133,13 @@ fn water_visibility_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn block_visibility_merges_segments_then_updates_stingers() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_ee90,
         terrain_node::update_block_visibility(Ptr<BGSTerrainNode>, u32)
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5], block_visibility_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5], block_visibility_seed)
+    .run()
+    .assert_same();
     for (case, disable, enable, all) in [
         (0, vec![0, 4], vec![1, 2, 3], 0),
         (1, vec![0, 4], vec![1, 2, 3], 0),
@@ -1133,7 +1148,7 @@ fn block_visibility_merges_segments_then_updates_stingers() {
         (4, vec![], vec![], 0),
         (5, vec![0, 4], vec![1, 2, 3], 0),
     ] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, block_visibility_seed);
+        let (e, _, _) = run_seed(0x006f_ee90, case, 0x007f, block_visibility_seed);
         assert_eq!(
             calls(&e, 0x00a8_7020)
                 .iter()
@@ -1171,20 +1186,20 @@ fn block_visibility_merges_segments_then_updates_stingers() {
 
 #[test]
 fn water_visibility_checks_grid_edges_and_applies_each_segment() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_f0d0,
         terrain_node::update_water_visibility(Ptr<BGSTerrainNode>, Ptr, u32)
-    );
-    seeded_diff(entry, &[0, 1, 2, 3], water_visibility_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3], water_visibility_seed)
+    .run()
+    .assert_same();
     for (case, disable, enable, all) in [
         (0, vec![0, 1, 4], vec![2, 3], 0),
         (1, vec![0, 1, 4], vec![2, 3], 0),
         (2, vec![], vec![], 0),
         (3, vec![], vec![], 1),
     ] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, water_visibility_seed);
+        let (e, _, _) = run_seed(0x006f_f0d0, case, 0x007f, water_visibility_seed);
         assert_eq!(
             calls(&e, 0x00a8_7020)
                 .iter()
@@ -1268,53 +1283,50 @@ fn lifecycle_world(e: &mut Engine) -> World {
     world
 }
 
+fn deleting_destructor_seed(member: usize) -> impl Fn(&mut Engine, u32) -> Vec<u32> {
+    move |e, flags| {
+        let world = lifecycle_world(e);
+        let block = [
+            world.chunks[0].addr(),
+            world.blocks[0].addr(),
+            world.trees[0].addr(),
+        ][member];
+        vec![block, flags]
+    }
+}
+
 #[test]
 fn deleting_destructors_run_the_body_before_the_flagged_free() {
-    for (entry, member) in [
-        (
-            entry!(
-                0x006f_d8f0,
-                terrain_node::delete_chunk(Ptr<BGSTerrainChunk>, u32) -> Ptr<BGSTerrainChunk>
-            ),
-            0,
-        ),
-        (
-            entry!(
-                0x006f_d920,
-                terrain_node::delete_object_block(
-                    Ptr<BGSDistantObjectBlock>,
-                    u32,
-                ) -> Ptr<BGSDistantObjectBlock>
-            ),
-            1,
-        ),
-        (
-            entry!(
-                0x006f_d950,
-                terrain_node::delete_tree_block(
-                    Ptr<BGSDistantTreeBlock>,
-                    u32,
-                ) -> Ptr<BGSDistantTreeBlock>
-            ),
-            2,
-        ),
-    ] {
-        let setup = move |e: &mut Engine, flags| {
-            let world = lifecycle_world(e);
-            let block = [
-                world.chunks[0].addr(),
-                world.blocks[0].addr(),
-                world.trees[0].addr(),
-            ][member];
-            vec![block, flags]
-        };
-        node_diff(entry)
-            .inputs(&[Input::Of(&[0, 1, 2, 3])])
-            .setup(move |e, case| setup(e, case.word(0)))
-            .run()
-            .assert_same();
+    Diff::new(entry!(
+        0x006f_d8f0,
+        terrain_node::delete_chunk(Ptr<BGSTerrainChunk>, u32) -> Ptr<BGSTerrainChunk>
+    ))
+    .with_node_cases(&[0, 1, 2, 3], deleting_destructor_seed(0))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_d920,
+        terrain_node::delete_object_block(
+            Ptr<BGSDistantObjectBlock>,
+            u32,
+        ) -> Ptr<BGSDistantObjectBlock>
+    ))
+    .with_node_cases(&[0, 1, 2, 3], deleting_destructor_seed(1))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x006f_d950,
+        terrain_node::delete_tree_block(Ptr<BGSDistantTreeBlock>, u32) -> Ptr<BGSDistantTreeBlock>
+    ))
+    .with_node_cases(&[0, 1, 2, 3], deleting_destructor_seed(2))
+    .run()
+    .assert_same();
+    for (member, address) in [0x006f_d8f0, 0x006f_d920, 0x006f_d950]
+        .into_iter()
+        .enumerate()
+    {
         for flags in 0..=3 {
-            let (e, args, got) = run_seed(entry.0, flags, 0x007f, setup);
+            let (e, args, got) = run_seed(address, flags, 0x007f, deleting_destructor_seed(member));
             assert_eq!(got.u32(), args[0]);
             let log = e.call_log.as_ref().unwrap();
             let body = [0x006f_a420, 0x006f_5370, 0x006f_76b0][member];
@@ -1357,12 +1369,15 @@ fn unload_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn unload_mask_and_active_persistence_control_three_resources() {
-    let entry = entry!(0x006f_d7b0, terrain_node::unload(Ptr<BGSTerrainNode>, u32));
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7], unload_seed)
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x006f_d7b0,
+        terrain_node::unload(Ptr<BGSTerrainNode>, u32)
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], unload_seed)
+    .run()
+    .assert_same();
     for case in 0..8 {
-        let (e, args, _) = run_seed(entry.0, case, 0x007f, unload_seed);
+        let (e, args, _) = run_seed(0x006f_d7b0, case, 0x007f, unload_seed);
         assert_eq!(calls(&e, 0x006f_b6e0).len(), usize::from(case == 0));
         assert_eq!(
             calls(&e, 0x006f_d8f0).len(),
@@ -1417,29 +1432,32 @@ fn unload_tree_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn destructor_deletes_children_through_the_real_node_deleter() {
-    let entry = entry!(0x006f_d750, terrain_node::destruct(Ptr<BGSTerrainNode>));
-    seeded_diff(entry, &[0, 1], destruct_seed)
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x006f_d750,
+        terrain_node::destruct(Ptr<BGSTerrainNode>)
+    ))
+    .with_node_cases(&[0, 1], destruct_seed)
+    .run()
+    .assert_same();
     for (case, nodes) in [(0, 7), (1, 3)] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, destruct_seed);
-        assert_eq!(calls(&e, entry.0).len(), nodes);
+        let (e, _, _) = run_seed(0x006f_d750, case, 0x007f, destruct_seed);
+        assert_eq!(calls(&e, 0x006f_d750).len(), nodes);
         assert_eq!(calls(&e, 0x006f_ca40).len(), nodes - 1);
     }
 }
 
 #[test]
 fn unloading_subtree_clears_children_and_releases_root_tree_data_last() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_d980,
         terrain_node::unload_subtree(Ptr<BGSTerrainNode>, u32)
-    );
-    seeded_diff(entry, &[0, 1, 2], unload_tree_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2], unload_tree_seed)
+    .run()
+    .assert_same();
     for (case, visited) in [(0, 7), (1, 3), (2, 7)] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, unload_tree_seed);
-        assert_eq!(calls(&e, entry.0).len(), visited);
+        let (e, _, _) = run_seed(0x006f_d980, case, 0x007f, unload_tree_seed);
+        assert_eq!(calls(&e, 0x006f_d980).len(), visited);
         assert_eq!(calls(&e, 0x006f_83f0).len(), usize::from(case == 0));
         if case == 0 {
             let log = e.call_log.as_ref().unwrap();
@@ -1458,16 +1476,16 @@ fn unloading_subtree_clears_children_and_releases_root_tree_data_last() {
 
 #[test]
 fn persistent_chunk_deletion_visits_the_full_subtree() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_da10,
         terrain_node::delete_persistent_chunks(Ptr<BGSTerrainNode>)
-    );
-    seeded_diff(entry, &[0, 1], destruct_seed)
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1], destruct_seed)
+    .run()
+    .assert_same();
     for (case, visited, deleted) in [(0, 7, 3), (1, 3, 1)] {
-        let (e, _, _) = run_seed(entry.0, case, 0x007f, destruct_seed);
-        assert_eq!(calls(&e, entry.0).len(), visited);
+        let (e, _, _) = run_seed(0x006f_da10, case, 0x007f, destruct_seed);
+        assert_eq!(calls(&e, 0x006f_da10).len(), visited);
         assert_eq!(calls(&e, 0x006f_d8f0).len(), deleted);
     }
 }
@@ -1604,12 +1622,11 @@ fn update_objects_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn update_objects_uses_both_distances_and_preserves_transition_order() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_dfc0,
         terrain_node::update_object_blocks(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
-    );
-    seeded_diff(
-        entry,
+    ))
+    .with_node_cases(
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
         update_objects_seed,
     )
@@ -1618,8 +1635,8 @@ fn update_objects_uses_both_distances_and_preserves_transition_order() {
     .assert_same();
     for control in controls() {
         for case in 0..=13 {
-            let (e, args, _) = run_seed(entry.0, case, control, update_objects_seed);
-            assert_eq!(calls(&e, entry.0).len(), if case == 13 { 6 } else { 1 });
+            let (e, args, _) = run_seed(0x006f_dfc0, case, control, update_objects_seed);
+            assert_eq!(calls(&e, 0x006f_dfc0).len(), if case == 13 { 6 } else { 1 });
             assert_eq!(
                 calls(&e, 0x006f_d920).len(),
                 usize::from([1, 2, 3].contains(&case) || case == 4 && control == 0x027f)
@@ -1705,18 +1722,18 @@ fn update_trees_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn update_trees_compares_distance_and_refreshes_in_order() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_e330,
         terrain_node::update_trees(Ptr<BGSTerrainNode>, Ptr<NiPoint3>)
-    );
-    seeded_diff(entry, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], update_trees_seed)
-        .ignore_calls(&[0x0040_1020, 0x00ec_6054])
-        .run()
-        .assert_same();
+    ))
+    .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], update_trees_seed)
+    .ignore_calls(&[0x0040_1020, 0x00ec_6054])
+    .run()
+    .assert_same();
     for control in controls() {
         for case in 0..=9 {
-            let (e, _, _) = run_seed(entry.0, case, control, update_trees_seed);
-            assert_eq!(calls(&e, entry.0).len(), if case == 8 { 6 } else { 1 });
+            let (e, _, _) = run_seed(0x006f_e330, case, control, update_trees_seed);
+            assert_eq!(calls(&e, 0x006f_e330).len(), if case == 8 { 6 } else { 1 });
             assert_eq!(
                 calls(&e, 0x006f_d950).len(),
                 usize::from([1, 2, 3].contains(&case) || case == 4 && control == 0x027f)
@@ -1907,12 +1924,11 @@ fn terrain_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 
 #[test]
 fn update_terrain_walks_three_levels_and_orders_both_handoffs() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x006f_daa0,
         terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
-    );
-    seeded_diff(
-        entry,
+    ))
+    .with_node_cases(
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
         terrain_seed,
     )
@@ -1921,7 +1937,7 @@ fn update_terrain_walks_three_levels_and_orders_both_handoffs() {
     .assert_same();
     for control in controls() {
         for case in 0..=14 {
-            let (e, args, _) = run_seed(entry.0, case, control, terrain_seed);
+            let (e, args, _) = run_seed(0x006f_daa0, case, control, terrain_seed);
             let split = [0, 7, 8, 9].contains(&case) || case == 4 && control == 0x007f;
             let visits = if case == 8 {
                 9
@@ -1931,7 +1947,7 @@ fn update_terrain_walks_three_levels_and_orders_both_handoffs() {
                 1
             };
             assert_eq!(
-                calls(&e, entry.0).len(),
+                calls(&e, 0x006f_daa0).len(),
                 visits,
                 "case {case}, control {control:04x}"
             );
