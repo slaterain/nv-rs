@@ -25,6 +25,22 @@ fn answer(eax: u32) -> Ret {
     }
 }
 
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `TlsGetValue` answers `___set_flsgetvalue` (`00ed100d`, in the crt family) hands it back,
+/// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| answer(0));
+    e.register(0x00fd_f1dc, |_, _| answer(0));
+    e.register(0x00fd_f044, |_, _| answer(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| answer(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| answer(0));
+    }
+}
+
 fn float(st0: f64) -> Ret {
     Ret {
         st0,
@@ -282,8 +298,8 @@ fn world_naming_crt(e: &mut Engine) {
     ] {
         e.register(addr, f);
     }
-    let thread_data = e.mem.alloc(0x40);
-    e.register_double(0x00ed_1165, move |_, _| answer(thread_data));
+    let block = e.mem.alloc(0x40);
+    thread_data(e, block);
 }
 
 fn throw_from(e: &mut Engine, address: u32, kind: &[u8]) {

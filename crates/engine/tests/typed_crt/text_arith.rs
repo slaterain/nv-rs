@@ -97,18 +97,6 @@ fn text_at(i: u32) -> u32 {
     TEXTS_AT + 0x20 * i
 }
 
-/// [`with`] over [`world_without_getptd`]: the `_getptd` `_LocaleUpdate` reaches runs translated on
-/// both sides and finds [`PTD`] through the stand-ins [`locales`] sets.
-fn with_getptd(
-    f: impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static,
-) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
-    move |e, case| {
-        world_without_getptd(e);
-        globals(e, case.word(case.0.len() - 1));
-        f(e, case)
-    }
-}
-
 /// How the locale is given: an object, a multibyte object, none with the thread's `_ownlocale` bit 1
 /// clear (so it is set and cleared again), none with it set.
 const LOCALE_KINDS: &[u32] = &[0, 1, 2, 3];
@@ -335,7 +323,6 @@ fn strtoxl() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(TEXT_INDEXES),
         Input::Of(&[10, 0, 16, 8, 2, 36]),
@@ -344,7 +331,7 @@ fn strtoxl() {
         Input::Of(&[0]),
     ])
     .max_cases(800)
-    .setup(with_getptd(|e, case| {
+    .setup(with(|e, case| {
         let locale = locales(e, 0);
         let end = if case.word(2) == 1 { END } else { 0 };
         vec![
@@ -369,7 +356,6 @@ fn strtoxl_locales_and_bad_arguments() {
     ))
     .family(&crt::CRT)
     .max_calls(MAX_CALLS)
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
     .inputs(&[
         Input::Of(LOCALE_KINDS),
         Input::Of(&[2, 24, 10, 26, 0, 14, 18, 0xffff_ffff]),
@@ -379,7 +365,7 @@ fn strtoxl_locales_and_bad_arguments() {
         Input::Of(&[0]),
     ])
     .max_cases(500)
-    .setup(with_getptd(|e, case| {
+    .setup(with(|e, case| {
         let locale = locales(e, case.word(0));
         let text = match case.word(1) {
             0xffff_ffff => 0,
@@ -397,7 +383,6 @@ fn strtol() {
     Diff::new(entry!(0x00ec_8d08, text::strtol(u32, u32, i32) -> i32))
         .family(&crt::CRT)
         .max_calls(MAX_CALLS)
-        .translation_calls_plainly(&[0x00ec_85e3, 0x00ed_3cdf])
         .inputs(&[
             Input::Of(TEXT_INDEXES),
             Input::Of(&[10, 0, 16, 7]),
@@ -405,7 +390,7 @@ fn strtol() {
             Input::Of(&[0, 0x10]),
         ])
         .max_cases(400)
-        .setup(with_getptd(|e, case| {
+        .setup(with(|e, case| {
             locales(e, 2);
             let end = if case.word(2) == 1 { END } else { 0 };
             vec![text_at(case.word(0)), end, case.word(1)]

@@ -616,6 +616,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0042_12e0,
     0x0067_a480, // the travel step's flag test and length (forms, pathing)
     0x0045_7990,
+    0x0040_1020, // the MemoryManager getter `operator new` calls (draw_f)
 ];
 
 /// The callees the translations call and the typed code does in place (one load, store or test

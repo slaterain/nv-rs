@@ -70,7 +70,7 @@ pub fn byteswap_uint64(_e: &mut Engine, value: u64) -> u64 {
 // Translated from 00401000 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `operator new`: allocates through the `MemoryManager` singleton.
 pub fn operator_new(e: &mut Engine, size: u32) -> Ptr {
-    let mm: Ptr = crate::units::platform::get_memory_manager(e);
+    let mm: Ptr = e.call_as(0x0040_1020, &args![]);
     e.call_as(0x00aa_3e40, &args![mm, size])
 }
 
@@ -133,7 +133,7 @@ pub fn realloc(e: &mut Engine, block: Ptr, size: u32) -> Ptr {
     }
     if size > 0xffff_ffe0 {
         e.call(CALLNEWH, &[size]);
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(slot.addr(), 0xc);
         return Ptr::new(0);
     }
@@ -158,7 +158,7 @@ pub fn realloc(e: &mut Engine, block: Ptr, size: u32) -> Ptr {
 /// not hand out is not provided.
 pub fn msize(e: &mut Engine, block: Ptr) -> u32 {
     if block.is_null() {
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(slot.addr(), 0x16);
         e.call(0x00ec_7c30, &[0, 0, 0, 0, 0]);
         return 0xffff_ffff;
@@ -268,7 +268,7 @@ pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flag
         }
         let invalid = text == 0 || (base != 0 && !(2..=0x24).contains(&base));
         if invalid {
-            let slot = errno(e);
+            let slot = e.call_as::<Ptr>(ERRNO, &[]);
             e.mem.set_u32(slot.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
@@ -383,7 +383,7 @@ pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flag
                 value > 0x7fff_ffff
             };
             if overflow {
-                let slot = errno(e);
+                let slot = e.call_as::<Ptr>(ERRNO, &[]);
                 e.mem.set_u32(slot.addr(), 0x22);
                 value = if flags & 1 != 0 {
                     u32::MAX
@@ -442,6 +442,8 @@ const INIT_PTD: u32 = 0x00ed_107e;
 const GETPTD: u32 = 0x00ed_11de;
 /// `_amsg_exit` (`00eccc55`, cdecl: run-time error number).
 const AMSG_EXIT: u32 = 0x00ec_cc55;
+/// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
+const CALLOC_CRT: u32 = 0x00ed_0d24;
 /// `_lock` (`00eddf39`, cdecl: lock number).
 const CRT_LOCK: u32 = 0x00ed_df39;
 /// `_unlock` (`00edde5f`, cdecl: lock number).
@@ -478,7 +480,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
     let get_value = e.call(SET_FLSGETVALUE, &[]).u32();
     let mut block = e.call(get_value, &[index]).u32();
     if block == 0 {
-        block = calloc_crt(e, 1, 0x214).addr();
+        block = e.call(CALLOC_CRT, &[1, 0x214]).u32();
         if block != 0 {
             let encoded = e.mem.u32(ENCODED_FLS_SET_VALUE);
             let index = e.mem.u32(FLS_INDEX);
@@ -489,7 +491,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
                 e.mem.set_u32(block + 4, u32::MAX);
                 e.mem.set_u32(block, thread);
             } else {
-                free(e, Ptr::new(block));
+                e.call(FREE_CRT, &[block]);
                 block = 0;
             }
         }
@@ -503,7 +505,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
 /// program through `_amsg_exit(0x10)` (`_RT_THREAD`) when there is no
 /// block.
 pub fn getptd(e: &mut Engine) -> u32 {
-    let block = getptd_noexit(e);
+    let block = e.call(GETPTD_NOEXIT, &[]).u32();
     if block == 0 {
         e.call(AMSG_EXIT, &[0x10]);
     }
@@ -563,14 +565,14 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
                 && e.call(IMPORT_INTERLOCKED_DECREMENT, &[info]).u32() == 0
                 && info != INITIAL_MBC_INFO
             {
-                free(e, Ptr::new(info));
+                e.call(FREE_CRT, &[info]);
             }
             let global = e.mem.u32(GLOBAL_MBC_INFO);
             e.mem.set_u32(thread + 0x68, global);
             info = e.mem.u32(GLOBAL_MBC_INFO);
             e.call(IMPORT_INTERLOCKED_INCREMENT, &[info]);
         }
-        e.call(CRT_UNLOCK, &[0xd]);
+        e.call(0x00ed_3d7a, &[]);
         info
     };
     if info == 0 {
@@ -611,7 +613,7 @@ pub fn locale_update(e: &mut Engine, this: u32, locale: u32) -> u32 {
     if e.mem.u32(this + 4) != e.mem.u32(GLOBAL_MBC_INFO) {
         let thread = e.mem.u32(this + 8);
         if e.mem.u32(thread + 0x70) & e.mem.u32(GLOBAL_LOCALE_STATUS) == 0 {
-            let mbc = update_tmbcinfo(e);
+            let mbc = e.call(0x00ed_3cdf, &[]).u32();
             e.mem.set_u32(this + 4, mbc);
         }
     }
@@ -692,7 +694,7 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
             u32::from(e.mem.u16(table.wrapping_add((c as u32).wrapping_mul(2))))
         } else {
             let high = c >> 8;
-            let length = if isleadbyte_l(e, (high as u32) & 0xff, update) != 0 {
+            let length = if e.call(ISLEADBYTE_L, &[(high as u32) & 0xff, update]).u32() != 0 {
                 e.mem.set_u8(text, high as u8);
                 e.mem.set_u8(text + 1, c as u8);
                 e.mem.set_u8(text + 2, 0);
@@ -705,8 +707,12 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
             let info = e.mem.u32(update);
             let code_page = e.mem.u32(info + 4);
             let lcid = e.mem.u32(info + 0x14);
-            let ok =
-                crt_get_string_type_a(e, update, 1, text, length, kind_slot, code_page, lcid, 1);
+            let ok = e
+                .call(
+                    0x00ee_13a3,
+                    &[update, 1, text, length, kind_slot, code_page, lcid, 1],
+                )
+                .u32();
             if ok == 0 {
                 locale_update_release(e, update);
                 return 0;
@@ -780,6 +786,14 @@ const CRT_WAITING_ON_MODULE_HANDLE: u32 = 0x00ec_cc25;
 const MTTERM: u32 = 0x00ed_1041;
 const INIT_POINTERS: u32 = 0x00ec_cf0f;
 const INITPTD_UNLOCK_MBC: u32 = 0x00ed_1153;
+/// `__mtinitlocks` (`00edddbd`, cdecl), `__mtinitlocknum` (`00edde76`, cdecl: lock number),
+/// `__crtInitCritSecAndSpinCount` (`00ede19c`, cdecl: section, spin count) and the two `__finally`
+/// blocks of `_freefls` (`00ed1312`, `00ed131e`).
+const MT_INIT_LOCKS: u32 = 0x00ed_ddbd;
+const MT_INIT_LOCK_NUM: u32 = 0x00ed_de76;
+const INIT_CRIT_SEC_AND_SPIN_COUNT: u32 = 0x00ed_e19c;
+const FREEFLS_MBC_FINALLY: u32 = 0x00ed_1312;
+const FREEFLS_LOCALE_FINALLY: u32 = 0x00ed_131e;
 /// The lock table: 0x24 entries of (critical section, kind), kind 1 for
 /// the locks `__mtinitlocks` sets up from the static block at `012705c0`.
 const LOCK_TABLE: u32 = 0x011c_28a8;
@@ -1012,7 +1026,10 @@ pub fn mtinitlocks(e: &mut Engine) -> u32 {
             e.mem.set_u32(entry, section);
             section += 0x18;
             let current = e.mem.u32(entry);
-            if crt_init_crit_sec_and_spin_count(e, current, 0xfa0) == 0 {
+            if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[current, 0xfa0])
+                .u32()
+                == 0
+            {
                 e.mem.set_u32(entry, 0);
                 return 0;
             }
@@ -1025,7 +1042,7 @@ pub fn mtinitlocks(e: &mut Engine) -> u32 {
 /// The `__finally` block of `__mtinitlocknum` (its own function; it uses
 /// no frame): `_unlock(0xA)`.
 pub fn fn_00eddf30(e: &mut Engine) {
-    unlock(e, 0xa);
+    e.call(CRT_UNLOCK, &[0xa]);
 }
 
 // Translated from 00edde76 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1049,24 +1066,27 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     if e.mem.u32(entry) != 0 {
         return 1;
     }
-    let section = malloc(e, 0x18).addr();
+    let section = e.call(MALLOC_CRT, &[0x18]).u32();
     if section == 0 {
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
-    lock(e, 0xa);
+    e.call(CRT_LOCK, &[0xa]);
     if e.mem.u32(entry) == 0 {
-        if crt_init_crit_sec_and_spin_count(e, section, 0xfa0) == 0 {
-            free(e, Ptr::new(section));
-            let slot = errno(e);
+        if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[section, 0xfa0])
+            .u32()
+            == 0
+        {
+            e.call(FREE_CRT, &[section]);
+            let slot = e.call_as::<Ptr>(ERRNO, &[]);
             e.mem.set_u32(slot.addr(), 0xc);
             result = 0;
         } else {
             e.mem.set_u32(entry, section);
         }
     } else {
-        free(e, Ptr::new(section));
+        e.call(FREE_CRT, &[section]);
     }
     e.call(0x00ed_df30, &args![]);
     result
@@ -1078,7 +1098,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
 /// enters it.
 pub fn lock(e: &mut Engine, number: u32) {
     let entry = LOCK_TABLE.wrapping_add(number.wrapping_mul(8));
-    if e.mem.u32(entry) == 0 && mtinitlocknum(e, number) == 0 {
+    if e.mem.u32(entry) == 0 && e.call(MT_INIT_LOCK_NUM, &[number]).u32() == 0 {
         e.call(AMSG_EXIT, &[0x11]);
     }
     let section = e.mem.u32(entry);
@@ -1108,14 +1128,14 @@ pub fn amsg_exit(e: &mut Engine, number: u32) {
 /// The first `__finally` block of `_initptd` (its own function; it uses no
 /// frame): `_unlock(0xD)`.
 pub fn fn_00ed1153(e: &mut Engine) {
-    unlock(e, 0xd);
+    e.call(CRT_UNLOCK, &[0xd]);
 }
 
 // Translated from 00ed115c (decompiled, FalloutNV.exe 1.4.0.525)
 /// The second `__finally` block of `_initptd` (its own function; it uses
 /// no frame): `_unlock(0xC)`.
 pub fn fn_00ed115c(e: &mut Engine) {
-    unlock(e, 0xc);
+    e.call(CRT_UNLOCK, &[0xc]);
 }
 
 // Translated from 00ed107e (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1148,11 +1168,11 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     e.mem.set_u8(block + 0xc8, 0x43);
     e.mem.set_u8(block + 0x14b, 0x43);
     e.mem.set_u32(block + 0x68, INITIAL_MBC_INFO);
-    lock(e, 0xd);
+    e.call(CRT_LOCK, &[0xd]);
     let mbc = e.mem.u32(block + 0x68);
     e.call(IMPORT_INTERLOCKED_INCREMENT, &[mbc]);
     e.call(INITPTD_UNLOCK_MBC, &args![]);
-    lock(e, 0xc);
+    e.call(CRT_LOCK, &[0xc]);
     e.mem.set_u32(block + 0x6c, locale);
     if locale == 0 {
         let global = e.mem.u32(GLOBAL_LOCALE_INFO);
@@ -1203,15 +1223,19 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         e.call(MTTERM, &[]);
         return 0;
     }
+    // `GetProcAddress` and `TlsSetValue` as the code calls them: the words read from the import
+    // table.
+    let get_proc_address = e.mem.u32(IMPORT_GET_PROC_ADDRESS);
     for (slot, name) in [
         (FLS_ALLOC_POINTER, FLS_ALLOC_NAME),
         (FLS_GET_VALUE_POINTER, FLS_GET_VALUE_NAME),
         (FLS_SET_VALUE_POINTER, FLS_SET_VALUE_NAME),
         (FLS_FREE_POINTER, FLS_FREE_NAME),
     ] {
-        let function = e.call(IMPORT_GET_PROC_ADDRESS, &[module, name]).u32();
+        let function = e.call(get_proc_address, &[module, name]).u32();
         e.mem.set_u32(slot, function);
     }
+    let tls_set_value = e.mem.u32(IMPORT_TLS_SET_VALUE);
     let found = [
         FLS_ALLOC_POINTER,
         FLS_GET_VALUE_POINTER,
@@ -1226,8 +1250,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         e.mem.set_u32(FLS_GET_VALUE_POINTER, get_value);
         let free_slot = e.mem.u32(IMPORT_TLS_FREE);
         e.mem.set_u32(FLS_ALLOC_POINTER, CRT_TLS_ALLOC);
-        let set_value = e.mem.u32(IMPORT_TLS_SET_VALUE);
-        e.mem.set_u32(FLS_SET_VALUE_POINTER, set_value);
+        e.mem.set_u32(FLS_SET_VALUE_POINTER, tls_set_value);
         e.mem.set_u32(FLS_FREE_POINTER, free_slot);
     }
     let tls_index = e.call(IMPORT_TLS_ALLOC, &[]).u32();
@@ -1236,7 +1259,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let get_value = e.mem.u32(FLS_GET_VALUE_POINTER);
-    if e.call(IMPORT_TLS_SET_VALUE, &[tls_index, get_value]).u32() == 0 {
+    if e.call(tls_set_value, &[tls_index, get_value]).u32() == 0 {
         return 0;
     }
     e.call(INIT_POINTERS, &[]);
@@ -1250,7 +1273,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         let encoded = e.call(ENCODE_POINTER, &args![plain]).u32();
         e.mem.set_u32(slot, encoded);
     }
-    if mtinitlocks(e) == 0 {
+    if e.call(MT_INIT_LOCKS, &[]).u32() == 0 {
         e.call(MTTERM, &[]);
         return 0;
     }
@@ -1262,7 +1285,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         e.call(MTTERM, &[]);
         return 0;
     }
-    let block = calloc_crt(e, 1, 0x214).addr();
+    let block = e.call(CALLOC_CRT, &[1, 0x214]).u32();
     if block == 0 {
         e.call(MTTERM, &[]);
         return 0;
@@ -1370,12 +1393,11 @@ pub fn crt_get_string_type_a_stat(
         } else {
             code_page
         };
+        // Both conversions go through the import table's word, read once.
+        let multi_byte_to_wide = e.mem.u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR);
         let flags = u32::from(error != 0) * 8 + 1;
         let count = e
-            .call(
-                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
-                &[code_page, flags, text, length, 0, 0],
-            )
+            .call(multi_byte_to_wide, &[code_page, flags, text, length, 0, 0])
             .u32();
         if count == 0 {
             return 0;
@@ -1397,6 +1419,7 @@ pub fn crt_get_string_type_a_stat(
                     code_page,
                     count,
                     result_slot,
+                    multi_byte_to_wide,
                 )
             })
         } else {
@@ -1421,13 +1444,15 @@ pub fn crt_get_string_type_a_stat(
                 code_page,
                 count,
                 result_slot,
+                multi_byte_to_wide,
             )
         }
     })
 }
 
-/// The wide path's tail: clears the buffer, converts into it and asks
-/// `GetStringTypeW`, then `__freea`.
+/// The wide path's tail: clears the buffer, converts into it (through the
+/// `MultiByteToWideChar` word given) and asks `GetStringTypeW`, then
+/// `__freea`.
 #[allow(clippy::too_many_arguments)]
 fn string_type_wide(
     e: &mut Engine,
@@ -1439,11 +1464,12 @@ fn string_type_wide(
     code_page: u32,
     count: u32,
     result_slot: u32,
+    multi_byte_to_wide: u32,
 ) -> u32 {
     mem::memset(e, buffer, 0, count.wrapping_mul(2));
     let converted = e
         .call(
-            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            multi_byte_to_wide,
             &[code_page, 1, text, length, buffer, count],
         )
         .u32();
@@ -1514,7 +1540,7 @@ fn string_type_ansi(
             )
             .u32();
         if converted != 0 {
-            free(e, Ptr::new(converted));
+            e.call(FREE_CRT, &[converted]);
         }
         result
     })
@@ -1591,12 +1617,14 @@ const CALL_NEW_HANDLER: u32 = 0x00ed_e20b;
 /// section that is set and not of kind 1 (clearing its entry), then deletes
 /// the kind-1 (static) sections.
 pub fn mtdeletelocks(e: &mut Engine) {
+    // `DeleteCriticalSection` as the code calls it: the word read from the import table.
+    let delete = e.mem.u32(IMPORT_DELETE_CRITICAL_SECTION);
     let mut entry = LOCK_TABLE;
     while entry < LOCK_TABLE_END {
         let section = e.mem.u32(entry);
         if section != 0 && e.mem.u32(entry + 4) != 1 {
-            e.call(IMPORT_DELETE_CRITICAL_SECTION, &[section]);
-            free(e, Ptr::new(section));
+            e.call(delete, &[section]);
+            e.call(FREE_CRT, &[section]);
             e.mem.set_u32(entry, 0);
         }
         entry += 8;
@@ -1605,7 +1633,7 @@ pub fn mtdeletelocks(e: &mut Engine) {
     while entry < LOCK_TABLE_END {
         let section = e.mem.u32(entry);
         if section != 0 && e.mem.u32(entry + 4) == 1 {
-            e.call(IMPORT_DELETE_CRITICAL_SECTION, &[section]);
+            e.call(delete, &[section]);
         }
         entry += 8;
     }
@@ -1619,8 +1647,8 @@ pub fn ff_msgbanner(e: &mut Engine) {
     let console = e.call(SET_ERROR_MODE, &[3]).u32() == 1
         || (e.call(SET_ERROR_MODE, &[3]).u32() == 0 && e.mem.u32(APP_TYPE) == 1);
     if console {
-        nmsg_write(e, 0xfc);
-        nmsg_write(e, 0xff);
+        e.call(NMSG_WRITE, &[0xfc]);
+        e.call(NMSG_WRITE, &[0xff]);
     }
 }
 
@@ -1886,13 +1914,19 @@ pub fn convertcp(
     if from == to {
         return 0;
     }
-    // CPINFO at EBP-0x18 (MaxCharSize first).
-    let single_byte = e.with_stack(0x14, |e, info| {
+    // CPINFO at EBP-0x18 (MaxCharSize first). `GetCPInfo` and
+    // `MultiByteToWideChar` are called through the import table's words,
+    // read before the first `GetCPInfo` and after it.
+    let get_cp_info = e.mem.u32(IMPORT_GET_CP_INFO);
+    let (single_byte, multi_byte_to_wide) = e.with_stack(0x14, |e, info| {
         let info = info.addr();
-        e.call(IMPORT_GET_CP_INFO, &[from, info]).u32() != 0
+        let first = e.call(get_cp_info, &[from, info]).u32();
+        let multi_byte_to_wide = e.mem.u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR);
+        let single_byte = first != 0
             && e.mem.u32(info) == 1
-            && e.call(IMPORT_GET_CP_INFO, &[to, info]).u32() != 0
-            && e.mem.u32(info) == 1
+            && e.call(get_cp_info, &[to, info]).u32() != 0
+            && e.mem.u32(info) == 1;
+        (single_byte, multi_byte_to_wide)
     });
     let count = if single_byte {
         if length == u32::MAX {
@@ -1902,10 +1936,7 @@ pub fn convertcp(
         }
     } else {
         let count = e
-            .call(
-                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
-                &[from, 1, text, length, 0, 0],
-            )
+            .call(multi_byte_to_wide, &[from, 1, text, length, 0, 0])
             .u32();
         if count == 0 {
             return 0;
@@ -1928,6 +1959,7 @@ pub fn convertcp(
                 output_size,
                 count,
                 single_byte,
+                multi_byte_to_wide,
             },
         )
     };
@@ -1965,16 +1997,19 @@ struct ConvertArgs {
     output_size: u32,
     count: u32,
     single_byte: bool,
+    /// The `MultiByteToWideChar` word read from the import table.
+    multi_byte_to_wide: u32,
 }
 
 /// The second half of [`convertcp`]: into wide characters at `wide`, then
-/// out to the target code page; releases the wide buffer.
+/// out to the target code page; releases the wide buffer. Without an output
+/// buffer `WideCharToMultiByte` is called through its import table word.
 fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
     let mut result = 0;
     mem::memset(e, wide, 0, a.count.wrapping_mul(2));
     let converted = e
         .call(
-            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            a.multi_byte_to_wide,
             &[a.from, 1, a.text, a.length, wide, a.count],
         )
         .u32();
@@ -1990,28 +2025,26 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
                 result = a.output;
             }
         } else {
+            let wide_to_multi_byte = e.mem.u32(IMPORT_WIDE_CHAR_TO_MULTI_BYTE);
             let mut size = a.count;
             let mut sized = true;
             if !a.single_byte {
                 size = e
-                    .call(
-                        IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
-                        &[a.to, 0, wide, a.count, 0, 0, 0, 0],
-                    )
+                    .call(wide_to_multi_byte, &[a.to, 0, wide, a.count, 0, 0, 0, 0])
                     .u32();
                 sized = size != 0;
             }
             if sized {
-                result = calloc_crt(e, 1, size).addr();
+                result = e.call(0x00ed_0d24, &[1, size]).u32();
                 if result != 0 {
                     let written = e
                         .call(
-                            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+                            wide_to_multi_byte,
                             &[a.to, 0, wide, size, result, size, 0, 0],
                         )
                         .u32();
                     if written == 0 {
-                        free(e, Ptr::new(result));
+                        e.call(FREE_CRT, &[result]);
                         result = 0;
                     } else if a.length != u32::MAX {
                         e.mem.set_u32(a.length_slot, written);
@@ -2035,15 +2068,15 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
 pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
     if size > 0xffff_ffe0 {
         e.call(CALL_NEW_HANDLER, &[size]);
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
     let mut request = size;
     loop {
         if e.mem.u32(LOCKS_READY) == 0 {
-            ff_msgbanner(e);
-            nmsg_write(e, 0x1e);
+            e.call(FF_MSGBANNER, &[]);
+            e.call(NMSG_WRITE, &[0x1e]);
             e.call(0x00ec_cca9, &[0xff]);
         }
         let mode = e.mem.u32(ACTIVE_HEAP);
@@ -2070,13 +2103,13 @@ pub fn malloc_body(e: &mut Engine, size: u32) -> u32 {
             return block;
         }
         if e.mem.u32(NEW_MODE) == 0 {
-            let slot = errno(e);
+            let slot = e.call_as::<Ptr>(ERRNO, &[]);
             e.mem.set_u32(slot.addr(), 0xc);
         } else if e.call(CALL_NEW_HANDLER, &[size]).u32() != 0 {
             request = size;
             continue;
         }
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(slot.addr(), 0xc);
         return 0;
     }
@@ -2102,9 +2135,8 @@ pub fn freea(e: &mut Engine, buffer: u32) {
 /// +0x44, +0x48 when set, +0x5C unless the static table), releases its
 /// multibyte info under lock 0xD (freed at a zero count unless the static
 /// one) and its locale info under lock 0xC (freed when unreferenced unless
-/// it is the global or the static one; the `__finally` blocks at
-/// `00ed1312`/`00ed131e`, the unlocks, are this function's own code), then
-/// frees the block.
+/// it is the global or the static one), each lock left through its
+/// `__finally` block (`00ed1312`, `00ed131e`), then frees the block.
 // Translation incomplete: 00ed11f8 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated.
 pub fn freefls(e: &mut Engine, block: u32) {
     if block == 0 {
@@ -2113,23 +2145,23 @@ pub fn freefls(e: &mut Engine, block: u32) {
     for offset in [0x24, 0x2c, 0x34, 0x3c, 0x40, 0x44, 0x48] {
         let buffer = e.mem.u32(block + offset);
         if buffer != 0 {
-            free(e, Ptr::new(buffer));
+            e.call(FREE_CRT, &[buffer]);
         }
     }
     let table = e.mem.u32(block + 0x5c);
     if table != 0x010f_dca0 {
-        free(e, Ptr::new(table));
+        e.call(FREE_CRT, &[table]);
     }
-    lock(e, 0xd);
+    e.call(CRT_LOCK, &[0xd]);
     let mbc = e.mem.u32(block + 0x68);
     if mbc != 0
         && e.call(IMPORT_INTERLOCKED_DECREMENT, &[mbc]).u32() == 0
         && mbc != INITIAL_MBC_INFO
     {
-        free(e, Ptr::new(mbc));
+        e.call(FREE_CRT, &[mbc]);
     }
-    unlock(e, 0xd);
-    lock(e, 0xc);
+    e.call(FREEFLS_MBC_FINALLY, &[]);
+    e.call(CRT_LOCK, &[0xc]);
     let info = e.mem.u32(block + 0x6c);
     if info != 0 {
         e.call(REMOVE_LOCALE_REF, &args![info]);
@@ -2140,8 +2172,8 @@ pub fn freefls(e: &mut Engine, block: u32) {
             e.call(FREE_TLOCINFO, &[info]);
         }
     }
-    unlock(e, 0xc);
-    free(e, Ptr::new(block));
+    e.call(FREEFLS_LOCALE_FINALLY, &[]);
+    e.call(FREE_CRT, &[block]);
 }
 
 // ---- Numbers --------------------------------------------------------------
@@ -3303,17 +3335,17 @@ pub fn write_string(e: &mut Engine, count: Ptr, string: Ptr, stream: Ptr, length
     while remaining > 0 {
         eax = (eax & !0xff) | u32::from(e.mem.u8(at));
         remaining -= 1;
-        eax = write_char(e, eax, stream, count);
+        eax = e.call(0x00ed_2ec8, &args![eax, stream, count]).u32();
         at = at.wrapping_add(1);
         if e.mem.i32(count.addr()) != -1 {
             continue;
         }
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(ERRNO, &[]);
         if e.mem.u32(slot.addr()) != 0x2a {
             return;
         }
         eax = (eax & !0xff) | 0x3f;
-        eax = write_char(e, eax, stream, count);
+        eax = e.call(0x00ed_2ec8, &args![eax, stream, count]).u32();
     }
 }
 
@@ -3430,7 +3462,7 @@ pub fn fopen(e: &mut Engine, path: Ptr, mode: Ptr) -> Ptr {
 pub fn fclose(e: &mut Engine, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -3457,7 +3489,7 @@ pub fn fwrite(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream: Ptr) -
         return 0;
     }
     if stream.addr() == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;
@@ -3492,7 +3524,7 @@ const FTBUF: u32 = 0x00ed_7de4;
 pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, args: &[u32]) -> i32 {
     let stream = stream.addr();
     if stream == 0 || format.addr() == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -3511,7 +3543,7 @@ pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, args: &[u32]) -> i32 {
         let refused =
             e.mem.u8(entry(e) + 0x24) & 0x7f != 0 || e.mem.u8(entry(e) + 0x24) & 0x80 != 0;
         if refused {
-            let error = errno(e);
+            let error = e.call_as::<Ptr>(ERRNO, &[]);
             e.mem.set_u32(error.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             result = -1;
@@ -3624,7 +3656,7 @@ pub fn write_multi_char(e: &mut Engine, character: u32, repeat: i32, stream: Ptr
     let mut left = repeat;
     while left > 0 {
         left -= 1;
-        write_char(e, character, stream, count);
+        e.call(0x00ed_2ec8, &args![character, stream, count]);
         if e.mem.i32(count.addr()) == -1 {
             break;
         }
@@ -3777,7 +3809,7 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
         let mut text_is_wide = 0u32;
         e.call(LOCALE_UPDATE, &args![update, locale]);
         let fail = |e: &mut Engine| {
-            let error = errno(e);
+            let error = e.call_as::<Ptr>(ERRNO, &[]);
             e.mem.set_u32(error.addr(), 0x16);
             e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
@@ -3821,7 +3853,7 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
             } else {
                 0
             };
-            let entry = LOOKUP_STATES.wrapping_add(class * 8 + state);
+            let entry = LOOKUP_STATES.wrapping_add(class * 8).wrapping_add(state);
             state = (i32::from(e.mem.u8(entry) as i8) >> 4) as u32;
             let mut step = OutputStep::Next;
             match state {
@@ -4223,12 +4255,15 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
                     let length = e.mem.i32(text_length);
                     let padding = width.wrapping_sub(length).wrapping_sub(prefix_length);
                     if flags & (FL_LEFT | FL_LEADZERO) == 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
-                    let prefix = Ptr::new(at(OUTPUT_PREFIX));
-                    write_string(e, count, prefix, stream_ptr, prefix_length);
+                    let prefix: Ptr = Ptr::new(at(OUTPUT_PREFIX));
+                    e.call(
+                        0x00ed_4638,
+                        &args![count, prefix, stream_ptr, prefix_length],
+                    );
                     if flags & FL_LEADZERO != 0 && flags & FL_LEFT == 0 {
-                        write_multi_char(e, 0x30, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x30u32, padding, stream_ptr, count]);
                     }
                     let length = e.mem.i32(text_length);
                     if text_is_wide != 0 && length > 0 {
@@ -4248,16 +4283,16 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
                                 e.mem.set_u32(count.addr(), 0xffff_ffff);
                                 break;
                             }
-                            write_string(e, count, Ptr::new(multibyte), stream_ptr, size);
+                            e.call(0x00ed_4638, &args![count, multibyte, stream_ptr, size]);
                             if remaining == 0 {
                                 break;
                             }
                         }
                     } else {
-                        write_string(e, count, Ptr::new(text), stream_ptr, length);
+                        e.call(0x00ed_4638, &args![count, text, stream_ptr, length]);
                     }
                     if e.mem.i32(count.addr()) >= 0 && flags & FL_LEFT != 0 {
-                        write_multi_char(e, 0x20, padding, stream_ptr, count);
+                        e.call(0x00ed_2efb, &args![0x20u32, padding, stream_ptr, count]);
                     }
                 }
                 step = OutputStep::Release;
@@ -4299,14 +4334,14 @@ fn output_normal_character(
 ) -> bool {
     let mut character = ch;
     if e.call(ISLEADBYTE_L, &args![u32::from(ch), update]).u32() != 0 {
-        write_char(e, u32::from(ch), stream, count);
+        e.call(0x00ed_2ec8, &args![u32::from(ch), stream, count]);
         character = e.mem.u8(*cursor);
         *cursor = cursor.wrapping_add(1);
         if character == 0 {
             return true;
         }
     }
-    write_char(e, u32::from(character), stream, count);
+    e.call(0x00ed_2ec8, &args![u32::from(character), stream, count]);
     false
 }
 
@@ -4333,7 +4368,7 @@ pub fn lock_file(e: &mut Engine, stream: Ptr) {
     let stream = stream.addr();
     match iob_lock_number(stream) {
         Some(number) => {
-            lock(e, number);
+            e.call(CRT_LOCK, &[number]);
             let flags = e.mem.u32(stream + 0xc) | 0x8000;
             e.mem.set_u32(stream + 0xc, flags);
         }
@@ -4356,7 +4391,7 @@ pub fn unlock_file(e: &mut Engine, stream: Ptr) {
         Some(number) => {
             let flags = e.mem.u32(stream + 0xc) & 0xffff_7fff;
             e.mem.set_u32(stream + 0xc, flags);
-            unlock(e, number);
+            e.call(CRT_UNLOCK, &[number]);
         }
         None => {
             e.call(
@@ -4385,7 +4420,7 @@ const CLOSE: u32 = 0x00ed_813a;
 pub fn fclose_nolock(e: &mut Engine, stream: Ptr) -> i32 {
     let stream = stream.addr();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return -1;
@@ -4427,19 +4462,19 @@ pub fn fsopen(e: &mut Engine, path: Ptr, mode: Ptr, share: u32) -> Ptr {
     let path = path.addr();
     let mode = mode.addr();
     if path == 0 || mode == 0 || e.mem.u8(mode) == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return Ptr::new(0);
     }
     let stream = e.call(GETSTREAM, &args![]).u32();
     if stream == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x18);
         return Ptr::new(0);
     }
     if e.mem.u8(path) == 0 {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(UNLOCK_FILE, &args![stream]);
         return Ptr::new(0);
@@ -4471,7 +4506,7 @@ pub fn fwrite_nolock(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream:
     let stream = stream.addr();
     let buffer = buffer.addr();
     if stream == 0 || buffer == 0 || count > u32::MAX / size {
-        let error = errno(e);
+        let error = e.call_as::<Ptr>(ERRNO, &[]);
         e.mem.set_u32(error.addr(), 0x16);
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0;
@@ -4589,13 +4624,13 @@ fn handle_in_range(e: &Engine, handle: u32) -> bool {
 
 /// `errno` set to `code`.
 fn set_errno(e: &mut Engine, code: u32) {
-    let error = errno(e);
+    let error = e.call_as::<Ptr>(ERRNO, &[]);
     e.mem.set_u32(error.addr(), code);
 }
 
 /// The current `errno`.
 fn errno_value(e: &mut Engine) -> u32 {
-    let slot = errno(e);
+    let slot = e.call_as::<Ptr>(ERRNO, &[]);
     e.mem.u32(slot.addr())
 }
 
@@ -4751,15 +4786,18 @@ pub fn lock_fhandle(e: &mut Engine, handle: u32) -> u32 {
     let entry = ioinfo(e, handle);
     let mut ready = 1u32;
     if e.mem.u32(entry + 8) == 0 {
-        lock(e, 0xa);
+        e.call(CRT_LOCK, &[0xa]);
         if e.mem.u32(entry + 8) == 0 {
-            if crt_init_crit_sec_and_spin_count(e, entry + 0xc, 0xfa0) == 0 {
+            if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[entry + 0xc, 0xfa0])
+                .u32()
+                == 0
+            {
                 ready = 0;
             }
             let flag = e.mem.u32(entry + 8).wrapping_add(1);
             e.mem.set_u32(entry + 8, flag);
         }
-        unlock(e, 0xa);
+        e.call(CRT_UNLOCK, &[0xa]);
     }
     if ready != 0 {
         let entry = ioinfo(e, handle);
@@ -4789,15 +4827,15 @@ pub fn unlock_fhandle(e: &mut Engine, handle: u32) {
 pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
     let mut answer = 0xffff_ffffu32;
     let mut failed = false;
-    if mtinitlocknum(e, 0xb) == 0 {
+    if e.call(MT_INIT_LOCK_NUM, &[0xb]).u32() == 0 {
         return 0xffff_ffff;
     }
-    lock(e, 0xb);
+    e.call(CRT_LOCK, &[0xb]);
     let mut block = 0u32;
     while block < 0x40 {
         let first = e.mem.u32(PIOINFO + 4 * block);
         if first == 0 {
-            let entries = calloc_crt(e, 0x20, 0x40).addr();
+            let entries = e.call(0x00ed_0d24, &args![0x20u32, 0x40u32]).u32();
             if entries != 0 {
                 e.mem.set_u32(PIOINFO + 4 * block, entries);
                 let handles = e.mem.u32(NHANDLE).wrapping_add(0x20);
@@ -4813,7 +4851,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
                 answer = block << 5;
                 let taken = ioinfo(e, answer);
                 e.mem.set_u8(taken + 4, 1);
-                if lock_fhandle(e, answer) == 0 {
+                if e.call(0x00ee_2ebc, &args![answer]).u32() == 0 {
                     answer = 0xffff_ffff;
                 }
             }
@@ -4823,16 +4861,19 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
         while entry < e.mem.u32(PIOINFO + 4 * block).wrapping_add(0x800) {
             if e.mem.u8(entry + 4) & 1 == 0 {
                 if e.mem.u32(entry + 8) == 0 {
-                    lock(e, 0xa);
+                    e.call(CRT_LOCK, &[0xa]);
                     if e.mem.u32(entry + 8) == 0 {
-                        if crt_init_crit_sec_and_spin_count(e, entry + 0xc, 0xfa0) == 0 {
+                        if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[entry + 0xc, 0xfa0])
+                            .u32()
+                            == 0
+                        {
                             failed = true;
                         } else {
                             let flag = e.mem.u32(entry + 8).wrapping_add(1);
                             e.mem.set_u32(entry + 8, flag);
                         }
                     }
-                    unlock(e, 0xa);
+                    e.call(CRT_UNLOCK, &[0xa]);
                 }
                 if !failed {
                     e.call(IMPORT_ENTER_CRITICAL_SECTION, &args![entry + 0xc]);
@@ -4854,7 +4895,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
         }
         block += 1;
     }
-    unlock(e, 0xb);
+    e.call(CRT_UNLOCK, &[0xb]);
     answer
 }
 
@@ -4864,7 +4905,7 @@ pub fn alloc_osfhnd(e: &mut Engine) -> u32 {
 /// moves it; a failure (-1 with an error from `GetLastError`) goes through `_dosmaperr` and
 /// answers -1; success clears `FEOFLAG` (`osfile` 0x02) and answers the new position.
 pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u32 {
-    let os_handle = get_osfhandle(e, handle);
+    let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
     if os_handle == 0xffff_ffff {
         set_errno(e, 9);
         return 0xffff_ffff;
@@ -4896,7 +4937,7 @@ pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u3
 /// word passed to `SetFilePointer` through a stack word; -1 (both words) on failure, an error
 /// only when `GetLastError` reports one.
 pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -> u64 {
-    let os_handle = get_osfhandle(e, handle);
+    let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
     if os_handle == 0xffff_ffff {
         set_errno(e, 9);
         return u64::MAX;
@@ -4931,7 +4972,7 @@ pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin:
 /// same with the invalid-parameter handler. Otherwise, with the handle locked
 /// (`__lock_fhandle`), `_lseeki64_nolock` answers when it is still open (else `EBADF`,
 /// `_doserrno` 0, -1), and the handle is unlocked (the `__finally` block at `00ee213b`).
-// Translation incomplete: 00ee202c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ee202c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ee213b).
 pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -> u64 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -4944,15 +4985,15 @@ pub fn lseeki64(e: &mut Engine, handle: u32, low: u32, high: u32, origin: u32) -
         invalid_parameter_zeros(e);
         return u64::MAX;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let position = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
-        lseeki64_nolock(e, handle, low, high, origin)
+        e.call(0x00ee_1fa7, &args![handle, low, high, origin]).u64()
     } else {
         set_errno(e, 9);
         set_doserrno(e, 0);
         u64::MAX
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_213b, &args![handle]);
     position
 }
 
@@ -4980,22 +5021,22 @@ pub fn isatty(e: &mut Engine, handle: u32) -> u32 {
 /// `_free_osfhnd`, `osfile` cleared, and with an error `_dosmaperr` and -1, else 0.
 pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
     let mut error = 0u32;
-    if get_osfhandle(e, handle) != 0xffff_ffff {
+    if e.call(0x00ee_2e45, &args![handle]).u32() != 0xffff_ffff {
         let first = e.mem.u32(PIOINFO);
         let shared = (handle == 1 && e.mem.u8(first + 0x84) & 1 != 0)
             || (handle == 2 && e.mem.u8(first + 0x44) & 1 != 0);
         let skip = shared && {
-            let standard_error = get_osfhandle(e, 2);
-            get_osfhandle(e, 1) == standard_error
+            let standard_error = e.call(0x00ee_2e45, &args![2u32]).u32();
+            e.call(0x00ee_2e45, &args![1u32]).u32() == standard_error
         };
         if !skip {
-            let os_handle = get_osfhandle(e, handle);
+            let os_handle = e.call(0x00ee_2e45, &args![handle]).u32();
             if e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]).u32() == 0 {
                 error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             }
         }
     }
-    free_osfhnd(e, handle);
+    e.call(0x00ee_2dbf, &args![handle]);
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, 0);
     if error != 0 {
@@ -5011,7 +5052,7 @@ pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
 /// and -1; a handle out of range or not open the same with the invalid-parameter handler.
 /// Otherwise, with the handle locked, `_close_nolock` answers when it is still open (else
 /// `EBADF` and -1), and the handle is unlocked (the `__finally` block at `00ed81fd`).
-// Translation incomplete: 00ed813a - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ed813a - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ed81fd).
 pub fn close(e: &mut Engine, handle: u32) -> i32 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -5024,14 +5065,14 @@ pub fn close(e: &mut Engine, handle: u32) -> i32 {
         invalid_parameter_zeros(e);
         return -1;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
-        close_nolock(e, handle)
+        e.call(0x00ed_809e, &args![handle]).i32()
     } else {
         set_errno(e, 9);
         -1
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ed_81fd, &args![handle]);
     result
 }
 
@@ -5044,7 +5085,7 @@ const WRITE_NOLOCK: u32 = 0x00ed_c010;
 /// handler. Otherwise, with the handle locked, `_write_nolock` answers when it is still open
 /// (else `EBADF`, `_doserrno` 0, -1), and the handle is unlocked (the `__finally` block at
 /// `00edc815`).
-// Translation incomplete: 00edc743 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00edc743 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00edc815).
 pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
     if handle == 0xffff_fffe {
         set_doserrno(e, 0);
@@ -5057,7 +5098,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         invalid_parameter_zeros(e);
         return -1;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
         e.call(WRITE_NOLOCK, &args![handle, buffer, count]).i32()
     } else {
@@ -5065,7 +5106,7 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         set_doserrno(e, 0);
         -1
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ed_c815, &args![handle]);
     result
 }
 
@@ -5105,12 +5146,16 @@ fn tsopen_write_mark(e: &mut Engine, handle: u32, encoding: u8) -> OpenStep {
         e.mem.set_u32(buffer, mark);
         let mut written = 0u32;
         loop {
-            let wrote = write(
-                e,
-                handle,
-                Ptr::new(buffer.wrapping_add(written)),
-                length.wrapping_sub(written),
-            );
+            let wrote = e
+                .call(
+                    0x00ed_c743,
+                    &args![
+                        handle,
+                        buffer.wrapping_add(written),
+                        length.wrapping_sub(written)
+                    ],
+                )
+                .i32();
             if wrote == -1 {
                 return OpenStep::Failed;
             }
@@ -5140,19 +5185,19 @@ fn tsopen_read_mark(e: &mut Engine, handle: u32, encoding: &mut u8) -> OpenStep 
         if read == 2 || read == 3 {
             let first = mark & 0xffff;
             if first == 0xfffe {
-                close_nolock(e, handle);
+                e.call(0x00ed_809e, &args![handle]);
                 set_errno(e, 0x16);
                 return OpenStep::Invalid;
             }
             if first == 0xfeff {
-                if lseek_nolock(e, handle, 2, 0) == 0xffff_ffff {
+                if e.call(0x00ed_d009, &args![handle, 2u32, 0u32]).u32() == 0xffff_ffff {
                     return OpenStep::Failed;
                 }
                 *encoding = 2;
                 return OpenStep::Done;
             }
         }
-        if lseek_nolock(e, handle, 0, 0) == 0xffff_ffff {
+        if e.call(0x00ed_d009, &args![handle, 0u32, 0u32]).u32() == 0xffff_ffff {
             OpenStep::Failed
         } else {
             OpenStep::Done
@@ -5181,11 +5226,11 @@ fn tsopen_mark(
         0 => OpenStep::Done,
         1 | 2 | 5 => tsopen_write_mark(e, handle, *encoding),
         3 | 4 => {
-            if lseeki64_nolock(e, handle, 0, 0, 2) == 0 {
+            if e.call(0x00ee_1fa7, &args![handle, 0u32, 0u32, 2u32]).u64() == 0 {
                 return tsopen_write_mark(e, handle, *encoding);
             }
             // `AND EAX,EDX` then `CMP EAX,-1`: both halves all ones.
-            if lseeki64_nolock(e, handle, 0, 0, 0) == u64::MAX {
+            if e.call(0x00ee_1fa7, &args![handle, 0u32, 0u32, 0u32]).u64() == u64::MAX {
                 return OpenStep::Failed;
             }
             if read_write {
@@ -5326,7 +5371,7 @@ fn tsopen_body(
     } else if flags & 0x10 != 0 {
         attributes |= 0x1000_0000;
     }
-    let handle = alloc_osfhnd(e);
+    let handle = e.call(0x00ee_2f83, &args![]).u32();
     e.mem.set_u32(handle_out, handle);
     if handle == 0xffff_ffff {
         set_doserrno(e, 0);
@@ -5334,18 +5379,21 @@ fn tsopen_body(
         set_errno(e, 0x18);
         return errno_value(e);
     }
+    // The open and its write-only retry call `CreateFileA` through the
+    // import table's word; the reopen further on calls the slot.
+    let create_file = e.mem.u32(IMPORT_CREATE_FILE_A);
     e.mem.set_u32(unlock_flag, 1);
-    let open = |e: &mut Engine, access: u32, creation: u32| -> u32 {
+    let open = |e: &mut Engine, function: u32, access: u32, creation: u32| -> u32 {
         e.call(
-            IMPORT_CREATE_FILE_A,
+            function,
             &args![path, access, share_mode, security, creation, attributes, 0u32],
         )
         .u32()
     };
-    let mut os_handle = open(e, access, creation);
+    let mut os_handle = open(e, create_file, access, creation);
     if os_handle == 0xffff_ffff && access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         access &= 0x7fff_ffff;
-        os_handle = open(e, access, creation);
+        os_handle = open(e, create_file, access, creation);
     }
     let clear_open = |e: &mut Engine, handle: u32| {
         let entry = ioinfo(e, handle);
@@ -5374,7 +5422,7 @@ fn tsopen_body(
     } else if kind == 3 {
         osfile |= 8;
     }
-    set_osfhnd(e, handle, os_handle);
+    e.call(0x00ee_2d3e, &args![handle, os_handle]);
     osfile |= 1;
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, osfile);
@@ -5412,7 +5460,7 @@ fn tsopen_body(
     match step {
         OpenStep::Done => {}
         OpenStep::Failed => {
-            close_nolock(e, handle);
+            e.call(0x00ed_809e, &args![handle]);
             return errno_value(e);
         }
         OpenStep::Invalid => return 0x16,
@@ -5430,12 +5478,12 @@ fn tsopen_body(
     }
     if access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
-        let reopened = open(e, access & 0x7fff_ffff, 3);
+        let reopened = open(e, IMPORT_CREATE_FILE_A, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             e.call(DOSMAPERR, &args![error]);
             clear_open(e, handle);
-            free_osfhnd(e, handle);
+            e.call(0x00ee_2dbf, &args![handle]);
             return errno_value(e);
         }
         let entry = ioinfo(e, handle);
@@ -5449,7 +5497,9 @@ fn tsopen_body(
 /// `_doserrno` fails), read it, cut the file there when it is 0x1a (`_chsize_nolock` with the
 /// sign-extended position), seek back to 0.
 fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
-    let end = lseek_nolock(e, handle, 0xffff_ffff, 2);
+    let end = e
+        .call(0x00ed_d009, &args![handle, 0xffff_ffffu32, 2u32])
+        .u32();
     if end == 0xffff_ffff {
         if doserrno_value(e) == 0x83 {
             return OpenStep::Done;
@@ -5473,7 +5523,7 @@ fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
             return OpenStep::Failed;
         }
     }
-    if lseek_nolock(e, handle, 0, 0) == 0xffff_ffff {
+    if e.call(0x00ed_d009, &args![handle, 0u32, 0u32]).u32() == 0xffff_ffff {
         return OpenStep::Failed;
     }
     OpenStep::Done
@@ -5487,7 +5537,7 @@ fn tsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
 /// (the result pointer in `EAX`, an unlock flag on the stack) answers; when the flag was set
 /// the handle is unlocked afterwards, its `FOPEN` cleared first when the open failed (the
 /// `__finally` block at `00ee38da`), and a failed open leaves -1 in the result.
-// Translation incomplete: 00ee383c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ee383c - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ee38da).
 pub fn sopen_helper(
     e: &mut Engine,
     path: Ptr,
@@ -5514,18 +5564,15 @@ pub fn sopen_helper(
     }
     let (result, unlock) = e.with_stack(4, |e, flag| {
         e.mem.set_u32(flag.addr(), 0);
-        let result = tsopen_nolock(e, handle_out, flag, path, flags, share, mode);
+        let result = e
+            .call(
+                0x00ee_311d,
+                &args![handle_out, flag, path, flags, share, mode],
+            )
+            .u32();
         (result, e.mem.u32(flag.addr()))
     });
-    if unlock != 0 {
-        let handle = e.mem.u32(handle_out.addr());
-        if result != 0 {
-            let entry = ioinfo(e, handle);
-            let file = e.mem.u8(entry + 4) & 0xfe;
-            e.mem.set_u8(entry + 4, file);
-        }
-        unlock_fhandle(e, handle);
-    }
+    e.call(0x00ee_38da, &args![unlock, result, handle_out]);
     if result != 0 {
         e.mem.set_u32(handle_out.addr(), 0xffff_ffff);
     }
@@ -5543,7 +5590,11 @@ pub fn sopen_s(
     share: u32,
     mode: u32,
 ) -> u32 {
-    sopen_helper(e, path, flags, share, mode, handle_out, 1)
+    e.call(
+        0x00ee_383c,
+        &args![path, flags, share, mode, handle_out, 1u32],
+    )
+    .u32()
 }
 
 /// `_mbsnbcmp` (`00ecb849`) and `_mbsnbicmp` (`00ecba8e`) (LIBCMT, engine map; cdecl: two
@@ -5721,7 +5772,12 @@ pub fn openfile(e: &mut Engine, path: Ptr, mode: Ptr, share: u32, stream: Ptr) -
     }
     let (failed, handle) = e.with_stack(4, |e, handle| {
         e.mem.set_u32(handle.addr(), 0);
-        let failed = sopen_s(e, handle, path, open_flags, share, 0x180);
+        let failed = e
+            .call(
+                0x00ee_3908,
+                &args![handle, path, open_flags, share, 0x180u32],
+            )
+            .u32();
         (failed, e.mem.u32(handle.addr()))
     });
     if failed != 0 {
@@ -5753,7 +5809,7 @@ const UNLOCK_FILE2: u32 = 0x00ec_e0ca;
 /// section at their +0x20.
 pub fn lock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     if index < 0x14 {
-        lock(e, (index as u32).wrapping_add(0x10));
+        e.call(CRT_LOCK, &[(index as u32).wrapping_add(0x10)]);
         let flags = e.mem.u32(stream.addr() + 0xc) | 0x8000;
         e.mem.set_u32(stream.addr() + 0xc, flags);
     } else {
@@ -5772,7 +5828,7 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     if index < 0x14 {
         let flags = e.mem.u32(stream.addr() + 0xc) & 0xffff_7fff;
         e.mem.set_u32(stream.addr() + 0xc, flags);
-        unlock(e, (index as u32).wrapping_add(0x10));
+        e.call(CRT_UNLOCK, &[(index as u32).wrapping_add(0x10)]);
     } else {
         e.call(
             IMPORT_LEAVE_CRITICAL_SECTION,
@@ -5791,26 +5847,29 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
 /// to 19; a failure ends the search) and taken when still not in use, else unlocked. The stream
 /// taken keeps only `_IOLOCKED` and gets a cleared count, base, pointer and temporary name and
 /// the handle -1. Lock 1 is left (the `__finally` block at `00ed8630`).
-// Translation incomplete: 00ed8501 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; its __finally block runs inline.
+// Translation incomplete: 00ed8501 - the SEH frame (__SEH_prolog4/__SEH_epilog4) is not translated; the normal path calls its __finally block (00ed8630).
 pub fn getstream(e: &mut Engine) -> Ptr {
     let mut found = 0u32;
-    lock(e, 1);
+    e.call(CRT_LOCK, &[1]);
     let mut index = 0i32;
     while index < e.mem.u32(NSTREAM) as i32 {
         let slot = e.mem.u32(PIOB).wrapping_add((index as u32) * 4);
         let stream = e.mem.u32(slot);
         if stream == 0 {
             let offset = (index as u32) << 2;
-            let block = malloc(e, 0x38).addr();
+            let block = e.call(MALLOC_CRT, &args![0x38u32]).u32();
             let piob = e.mem.u32(PIOB);
             e.mem.set_u32(piob.wrapping_add(offset), block);
             let piob = e.mem.u32(PIOB);
             let stream = e.mem.u32(piob.wrapping_add(offset));
             if stream != 0 {
-                if crt_init_crit_sec_and_spin_count(e, stream + 0x20, 0xfa0) == 0 {
+                if e.call(INIT_CRIT_SEC_AND_SPIN_COUNT, &[stream + 0x20, 0xfa0])
+                    .u32()
+                    == 0
+                {
                     let piob = e.mem.u32(PIOB);
                     let stream = e.mem.u32(piob.wrapping_add(offset));
-                    free(e, Ptr::new(stream));
+                    e.call(FREE_CRT, &args![stream]);
                     let piob = e.mem.u32(PIOB);
                     e.mem.set_u32(piob.wrapping_add(offset), 0);
                 } else {
@@ -5827,7 +5886,9 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         let flags = e.mem.u32(stream + 0xc);
         if flags & 0x83 == 0 && flags & 0x8000 == 0 {
             if (index as u32).wrapping_sub(3) <= 0x10
-                && mtinitlocknum(e, (index as u32).wrapping_add(0x10)) == 0
+                && e.call(MT_INIT_LOCK_NUM, &[(index as u32).wrapping_add(0x10)])
+                    .u32()
+                    == 0
             {
                 break;
             }
@@ -5851,7 +5912,7 @@ pub fn getstream(e: &mut Engine) -> Ptr {
         e.mem.set_u32(found + 0x1c, 0);
         e.mem.set_u32(found + 0x10, 0xffff_ffff);
     }
-    unlock(e, 1);
+    e.call(0x00ed_8630, &[]);
     Ptr::new(found)
 }
 
@@ -5876,7 +5937,7 @@ pub fn freebuf(e: &mut Engine, stream: Ptr) {
     let flags = e.mem.u32(stream + 0xc);
     if flags & 0x83 != 0 && flags & 8 != 0 {
         let buffer = e.mem.u32(stream + 8);
-        free(e, Ptr::new(buffer));
+        e.call(FREE_CRT, &args![buffer]);
         let flags = e.mem.u32(stream + 0xc) & 0xffff_fbf7;
         e.mem.set_u32(stream + 0xc, flags);
         e.mem.set_u32(stream, 0);
@@ -5899,7 +5960,7 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
         let held = e.mem.u32(stream).wrapping_sub(base);
         if (held as i32) > 0 {
             let handle = e.call(0x00ed_806c, &args![stream]).u32();
-            let written = write(e, handle, Ptr::new(base), held);
+            let written = e.call(0x00ed_c743, &args![handle, base, held]).i32();
             if written as u32 == held {
                 let flags = e.mem.u32(stream + 0xc);
                 if flags & 0x80 != 0 {
@@ -5926,7 +5987,7 @@ pub fn getbuf(e: &mut Engine, stream: Ptr) {
     let stream = stream.addr();
     let flushes = e.mem.u32(CFLUSH).wrapping_add(1);
     e.mem.set_u32(CFLUSH, flushes);
-    let buffer = malloc(e, 0x1000).addr();
+    let buffer = e.call(MALLOC_CRT, &args![0x1000u32]).u32();
     e.mem.set_u32(stream + 8, buffer);
     if buffer != 0 {
         let flags = e.mem.u32(stream + 0xc) | 8;
@@ -5985,10 +6046,10 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     e.mem.set_u32(stream + 4, 0);
     let mut written = 0i32;
     if flags & 0x10c == 0 {
-        let iob = e.call(IOB_FUNC, &args![]).u32();
-        let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
-        if !standard || isatty(e, handle) == 0 {
-            getbuf(e, Ptr::new(stream));
+        let standard = stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20)
+            || stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x40);
+        if !standard || e.call(0x00ee_2145, &args![handle]).u32() == 0 {
+            e.call(0x00ed_ecf7, &args![stream]);
         }
     }
     let expected: i32;
@@ -6000,14 +6061,16 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         e.mem.set_u32(stream + 4, room);
         expected = held;
         if held > 0 {
-            written = write(e, handle, Ptr::new(base), held as u32);
+            written = e.call(0x00ed_c743, &args![handle, base, held as u32]).i32();
         } else {
             let entry = if handle == 0xffff_ffff || handle == 0xffff_fffe {
                 BAD_IOINFO
             } else {
                 ioinfo(e, handle)
             };
-            if e.mem.u8(entry + 4) & 0x20 != 0 && lseeki64(e, handle, 0, 0, 2) == u64::MAX {
+            if e.mem.u8(entry + 4) & 0x20 != 0
+                && e.call(0x00ee_202c, &args![handle, 0u32, 0u32, 2u32]).u64() == u64::MAX
+            {
                 return fail(e);
             }
         }
@@ -6017,7 +6080,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
         expected = 1;
         written = e.with_stack(4, |e, byte| {
             e.mem.set_u8(byte.addr(), character as u8);
-            write(e, handle, byte, 1)
+            e.call(0x00ed_c743, &args![handle, byte, 1u32]).i32()
         });
     }
     if written != expected {
@@ -8262,6 +8325,10 @@ mod thread_start_up_tests {
         ] {
             e.map(page, 0x1000);
         }
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let table = crate::units::platform::imports();
         for (slot, name) in [
             (IMPORT_GET_LAST_ERROR, "GetLastError"),
@@ -8403,10 +8470,14 @@ mod thread_start_up_tests {
         assert_eq!(e.mem.u32(FLS_GET_VALUE_POINTER), 0x0077_2044 ^ KEY);
         assert_eq!(e.mem.u32(FLS_SET_VALUE_POINTER), 0x0077_204c ^ KEY);
         assert_eq!(e.mem.u32(FLS_FREE_POINTER), 0x0077_2050 ^ KEY);
-        assert_eq!(tls.borrow()[&5], 0x0077_2044);
         // __crtTlsAlloc gave the FLS slot through TlsAlloc.
         assert_eq!(e.mem.u32(FLS_INDEX), 5);
-        assert_eq!(calls_to(&e, 0x0077_204c).len(), 1);
+        // `TlsSetValue` through the import table's word, never its slot: the TLS slot's
+        // `FlsGetValue`, then the first thread's block in the FLS slot.
+        let stores = calls_to(&e, 0x0077_204c);
+        assert_eq!(stores.len(), 2);
+        assert_eq!(stores[0], vec![5, 0x0077_2044]);
+        assert!(tls.borrow().is_empty());
 
         // TlsAlloc fails: 0 without __mtterm.
         let (mut e, _, _) = engine(true, true);
@@ -8593,6 +8664,27 @@ mod thread_start_up_tests {
     }
 
     #[test]
+    fn string_types_convert_through_the_multi_byte_to_wide_char_word() {
+        let (mut e, _, _) = engine(true, true);
+        let locale = string_locale(&mut e);
+        e.register(IMPORT_GET_STRING_TYPE_W, |_, _| 1u32.into_ret());
+        e.register(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, |_, a| a[3].into_ret());
+        // Both conversions call the function in the import table's word, not the slot.
+        let to_wide = 0x0077_3128;
+        e.mem.set_u32(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, to_wide);
+        e.register(to_wide, |_, a| a[3].into_ret());
+        e.register(FREEA, |_, _| 0u32.into_ret());
+        let text = e.mem.alloc(4);
+        e.mem.write(text, b"hi");
+        let types = e.mem.alloc(4);
+        e.call_log = Some(vec![]);
+        let args = [locale, 1, text, 2, types, 0, 0, 0];
+        assert_eq!(e.call(0x00ee_11e9, &args).u32(), 1);
+        assert_eq!(calls_to(&e, to_wide).len(), 2);
+        assert!(calls_to(&e, IMPORT_MULTI_BYTE_TO_WIDE_CHAR).is_empty());
+    }
+
+    #[test]
     fn string_types_fall_back_to_the_ansi_api() {
         let (mut e, _, _) = engine(true, true);
         let locale = string_locale(&mut e);
@@ -8667,6 +8759,10 @@ mod runtime_support_tests {
         ] {
             e.map(page, 0x1000);
         }
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let table = crate::units::platform::imports();
         for (slot, name) in [
             (IMPORT_INTERLOCKED_INCREMENT, "InterlockedIncrement"),
@@ -8693,12 +8789,17 @@ mod runtime_support_tests {
         e.mem.set_u32(LOCK_TABLE + 3 * 8, dynamic);
         e.mem.set_u32(LOCK_TABLE + 5 * 8, STATIC_LOCKS);
         e.mem.set_u32(LOCK_TABLE + 5 * 8 + 4, 1);
+        // `DeleteCriticalSection` through the import table's word, never its slot.
+        let delete = 0x0077_3058;
+        e.mem.set_u32(IMPORT_DELETE_CRITICAL_SECTION, delete);
+        e.register(delete, |_, _| 0u32.into_ret());
         e.call_log = Some(vec![]);
         e.call(0x00ed_de08, &[]);
         assert_eq!(
-            calls_to(&e, IMPORT_DELETE_CRITICAL_SECTION),
+            calls_to(&e, delete),
             vec![vec![dynamic], vec![STATIC_LOCKS]]
         );
+        assert!(calls_to(&e, IMPORT_DELETE_CRITICAL_SECTION).is_empty());
         assert!(freed(&e, dynamic));
         assert_eq!(e.mem.u32(LOCK_TABLE + 3 * 8), 0);
         assert_eq!(e.mem.u32(LOCK_TABLE + 5 * 8), STATIC_LOCKS);
@@ -8947,11 +9048,24 @@ mod runtime_support_tests {
     /// the others single-byte; conversions copy bytes to and from 16-bit
     /// characters and give their counts.
     fn code_pages(e: &mut Engine) {
-        e.register(IMPORT_GET_CP_INFO, |e, a| {
+        code_pages_at(
+            e,
+            [
+                IMPORT_GET_CP_INFO,
+                IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+                IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+            ],
+        );
+    }
+
+    /// [`code_pages`]' doubles of `GetCPInfo`, `MultiByteToWideChar` and
+    /// `WideCharToMultiByte` at the given addresses.
+    fn code_pages_at(e: &mut Engine, [cp_info, to_wide, to_multi]: [u32; 3]) {
+        e.register(cp_info, |e, a| {
             e.mem.set_u32(a[1], if a[0] == 932 { 2 } else { 1 });
             1u32.into_ret()
         });
-        e.register(IMPORT_MULTI_BYTE_TO_WIDE_CHAR, |e, a| {
+        e.register(to_wide, |e, a| {
             if a[4] != 0 {
                 for i in 0..a[3] {
                     let c = e.mem.u8(a[2] + i);
@@ -8960,7 +9074,7 @@ mod runtime_support_tests {
             }
             a[3].into_ret()
         });
-        e.register(IMPORT_WIDE_CHAR_TO_MULTI_BYTE, |e, a| {
+        e.register(to_multi, |e, a| {
             if a[4] != 0 {
                 for i in 0..a[3] {
                     let c = e.mem.u16(a[2] + i * 2);
@@ -8970,6 +9084,60 @@ mod runtime_support_tests {
             a[3].into_ret()
         });
         e.register(MALLOC_BODY, |e, a| e.mem.alloc(a[0]).into_ret());
+    }
+
+    #[test]
+    fn convertcp_calls_the_imports_it_keeps_through_their_words() {
+        let mut e = engine();
+        code_pages(&mut e);
+        // `GetCPInfo`, `MultiByteToWideChar` and the size query's
+        // `WideCharToMultiByte` are read from the import table: other
+        // functions there are called, their slots never.
+        let words = [0x0077_31d8, 0x0077_3128, 0x0077_3170];
+        code_pages_at(&mut e, words);
+        for (slot, word) in [
+            IMPORT_GET_CP_INFO,
+            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+        ]
+        .into_iter()
+        .zip(words)
+        {
+            e.mem.set_u32(slot, word);
+        }
+        let [cp_info, to_wide, to_multi] = words;
+        let text = e.mem.alloc(8);
+        e.mem.write(text, b"abc\0");
+        let length = e.mem.alloc(4);
+        e.mem.set_u32(length, 3);
+        e.call_log = Some(vec![]);
+        let out = e.call(0x00ee_142e, &[1252, 1250, text, length, 0, 0]).u32();
+        assert_eq!(e.mem.bytes(out, 3), b"bcd");
+        assert_eq!(calls_to(&e, cp_info).len(), 2);
+        assert_eq!(calls_to(&e, to_wide).len(), 1);
+        assert_eq!(calls_to(&e, to_multi).len(), 1);
+        e.call_log = Some(vec![]);
+        let out = e.call(0x00ee_142e, &[932, 1252, text, length, 0, 0]).u32();
+        assert_eq!(e.mem.bytes(out, 3), b"bcd");
+        assert_eq!(calls_to(&e, cp_info).len(), 1);
+        assert_eq!(calls_to(&e, to_wide).len(), 2);
+        assert_eq!(calls_to(&e, to_multi).len(), 2);
+        for slot in [
+            IMPORT_GET_CP_INFO,
+            IMPORT_MULTI_BYTE_TO_WIDE_CHAR,
+            IMPORT_WIDE_CHAR_TO_MULTI_BYTE,
+        ] {
+            assert!(calls_to(&e, slot).is_empty());
+        }
+        // Into a given buffer, `WideCharToMultiByte` goes through its slot.
+        let buffer = e.mem.alloc(8);
+        e.call_log = Some(vec![]);
+        let result = e
+            .call(0x00ee_142e, &[932, 1252, text, length, buffer, 8])
+            .u32();
+        assert_eq!(result, buffer);
+        assert_eq!(calls_to(&e, IMPORT_WIDE_CHAR_TO_MULTI_BYTE).len(), 1);
+        assert!(calls_to(&e, to_multi).is_empty());
     }
 
     #[test]
@@ -9470,6 +9638,11 @@ mod file_layer_tests {
         let mut e = Engine::new();
         e.map(0x0126_f000, 0x2000);
         e.map(0x011c_1000, 0x2000);
+        e.map(0x00fd_f000, 0x1000);
+        // The import table's words as the loader leaves them: each slot's own address.
+        for slot in (0x00fd_f000..0x00fd_f200).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
         let block = e.mem.alloc(0x40);
         e.register_double(GETPTD_NOEXIT, move |_, _| block.into_ret());
         e.register(DECODE_POINTER, |_, _| HANDLER.into_ret());
@@ -9703,6 +9876,41 @@ mod file_layer_tests {
             0x16
         );
         assert_eq!(e.mem.u32(block + 8), 0x16);
+    }
+
+    #[test]
+    fn sopen_s_opens_through_the_create_file_word() {
+        let (mut e, _, _) = engine();
+        let path = e.mem.alloc(8);
+        let handle = e.mem.alloc(4);
+        // `CreateFileA` through the import table's word, never its slot.
+        let create = 0x0077_3088;
+        e.mem.set_u32(IMPORT_CREATE_FILE_A, create);
+        e.register(create, |_, _| 0x508u32.into_ret());
+        e.call_log = Some(vec![]);
+        assert_eq!(
+            e.call(
+                0x00ee_3908,
+                &args![handle, path, 0x8000u32, 0x40u32, 0x180u32]
+            )
+            .u32(),
+            0
+        );
+        assert_eq!(calls(&e, create).len(), 1);
+        assert!(calls(&e, IMPORT_CREATE_FILE_A).is_empty());
+        // The write-only retry of a failed read-write open goes through the same word.
+        e.register(create, |_, _| 0xffff_ffffu32.into_ret());
+        e.call_log = Some(vec![]);
+        // _O_WRONLY | _O_APPEND | _O_U8TEXT opens read-write to read the mark.
+        e.call(
+            0x00ee_3908,
+            &args![handle, path, 0x4_0009u32, 0x40u32, 0x180u32],
+        );
+        let tries = calls(&e, create);
+        assert_eq!(tries.len(), 2);
+        assert_eq!(tries[0][1], 0xc000_0000);
+        assert_eq!(tries[1][1], 0x4000_0000);
+        assert!(calls(&e, IMPORT_CREATE_FILE_A).is_empty());
     }
 
     #[test]

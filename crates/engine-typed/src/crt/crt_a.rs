@@ -8,12 +8,8 @@ use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{x87_fxam, X87Ext};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_unlock` (`00edde5f`), the two `_initptd` finally blocks' callee.
-const UNLOCK: u32 = 0x00ed_de5f;
 /// `InterlockedIncrement`, the step `___addlocaleref` applies to every locale count.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
-/// The `MemoryManager` singleton (`011f6238`), the address `get_memory_manager` (`00401020`) answers.
-const MEMORY_MANAGER: u32 = 0x011f_6238;
 /// `MemoryManager::allocate` (`00aa3e40`), which `operator new` calls.
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 /// The C locale's names (`011c2318`), which `locale_counts` does not count.
@@ -37,21 +33,24 @@ pub fn encoded_null(e: &mut Engine) -> u32 {
 // Typed from 00ed1153
 /// The first `__finally` block of `_initptd`: `_unlock(0xD)`.
 pub fn fn_00ed1153(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xdu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xdu32));
 }
 
 // Typed from 00ed115c
 /// The second `__finally` block of `_initptd`: `_unlock(0xC)`.
 pub fn fn_00ed115c(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
 }
 
 // Typed from 00401000
-/// `operator new`: allocates through the `MemoryManager` singleton. The getter the exe calls first
-/// (`00401020`) does nothing but answer the singleton's address, so the native uses that address
-/// without the call.
+/// `operator new`: allocates through the `MemoryManager` singleton, which it gets from the getter
+/// (`00401020`, in the `draw_f` family) as the exe does.
 pub fn operator_new(e: &mut Engine, size: u32) -> Ptr {
-    let manager = Ptr::<()>::new(MEMORY_MANAGER);
+    let manager: Ptr = typed_call!(
+        crate::draw_f::FAMILY,
+        0x0040_1020,
+        crate::draw_f::memory::memory_manager(e)
+    );
     e.call(MEMORY_MANAGER_ALLOCATE, &args![manager, size]).ptr()
 }
 

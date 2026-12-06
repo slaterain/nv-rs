@@ -1438,7 +1438,7 @@ mod mbstok_tests {
     }
 
     fn errno_now(e: &mut Engine) -> u32 {
-        let slot = errno(e);
+        let slot = e.call_as::<Ptr>(0x00ec_85e3, &[]);
         e.mem.u32(slot.addr())
     }
 

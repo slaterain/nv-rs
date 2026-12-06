@@ -364,8 +364,19 @@ fn world(e: &mut Engine) {
     e.register(0x0040_9060, |e, a| logged(e, 0x9060, a));
     e.register(0x0046_ffb0, |e, a| logged(e, 0xffb0, a));
     // The C runtime's thread data.
-    e.register(0x00ed_1165, |_, _| ret(PTD));
-    e.register(0x00ed_11de, |_, _| ret(PTD));
+    thread_data(e, PTD);
+}
+
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `TlsGetValue` answers `___set_flsgetvalue` (`00ed100d`, in the crt family) hands it back,
+/// and `GetLastError` and `SetLastError` keep the last error.
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
 }
 
 /// A form of `kind` with form id `id` (+0xc).

@@ -414,8 +414,9 @@ impl Common for Diff {
             .family(&crt::CRT)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
-            // The command record lookup is the game update family's (typed_game_update.rs).
-            .goes_by_address(&[0x005b_1120])
+            // The command record lookup is the game update family's (typed_game_update.rs), and
+            // `operator new`'s MemoryManager getter is draw_f's.
+            .goes_by_address(&[0x005b_1120, 0x0040_1020])
     }
 }
 

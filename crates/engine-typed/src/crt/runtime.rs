@@ -34,17 +34,12 @@ const ONEXIT_END: u32 = 0x0127_1a88;
 const INVALID_PARAMETER_HANDLER: u32 = 0x0126_fd9c;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 
-/// `__getptd_noexit` (`00ed1165`, no arguments), the static `_doserrno` for a thread without a
-/// CRT data block, and the `errtable` of (Windows error, `errno`) pairs (45 of them).
-const GETPTD_NOEXIT: u32 = 0x00ed_1165;
+/// The static `_doserrno` for a thread without a CRT data block, and the `errtable` of (Windows error, `errno`) pairs (45 of them).
 const DOSERRNO_FALLBACK: u32 = 0x011c_18c4;
 const ERROR_TABLE: u32 = 0x011c_1758;
 const ERROR_TABLE_ROWS: u32 = 0x2d;
 
-/// `_FF_MSGBANNER` (`00ed2ab7`), `_NMSG_WRITE` (`00ed290c`, the message number) and the encoded
-/// exit routine `_amsg_exit` ends in (`011c19c0`).
-const FF_MSGBANNER: u32 = 0x00ed_2ab7;
-const NMSG_WRITE: u32 = 0x00ed_290c;
+/// The encoded exit routine `_amsg_exit` ends in (`011c19c0`).
 const ENCODED_EXIT: u32 = 0x011c_19c0;
 
 /// `ExitProcess`'s import (`00fdf0ec`).
@@ -219,7 +214,7 @@ pub fn get_errno_from_oserr(e: &mut Engine, code: u32) -> u32 {
 /// `__doserrno`, cdecl: the address of the thread's `_doserrno` (+0xc of its CRT data block,
 /// `__getptd_noexit`), or the static one without a block.
 pub fn doserrno(e: &mut Engine) -> Ptr {
-    let block = e.call(GETPTD_NOEXIT, &args![]).u32();
+    let block = typed_call!(FAMILY, 0x00ed_1165, super::threads::getptd_noexit(e));
     if block == 0 {
         Ptr::new(DOSERRNO_FALLBACK)
     } else {
@@ -277,8 +272,8 @@ pub fn time64(e: &mut Engine, out: Ptr) -> u64 {
 /// `_amsg_exit`, cdecl: run-time error number: the banner and the message, then the decoded exit
 /// routine with 0xFF.
 pub fn amsg_exit(e: &mut Engine, number: u32) {
-    e.call(FF_MSGBANNER, &args![]);
-    e.call(NMSG_WRITE, &args![number]);
+    typed_call!(FAMILY, 0x00ed_2ab7, super::threads::ff_msgbanner(e));
+    typed_call!(FAMILY, 0x00ed_290c, super::threads::nmsg_write(e, number));
     let encoded = e.mem.u32(ENCODED_EXIT);
     let exit = typed_call!(
         FAMILY,

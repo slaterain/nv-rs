@@ -1,13 +1,12 @@
 //! The thread data, the encoded pointers and the locale info's references
 //! (`engine_typed::crt::thread_data`), each against its translation.
 //!
-//! This part has a world of its own ([`thread_world`]): the parent's stands in for `_getptd`. Here
-//! `_getptd` runs translated on both sides, finding the block [`PTD`] through the TLS and FLS
-//! stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
+//! This part has a world of its own ([`thread_world`]): `_getptd` runs on both sides, finding the
+//! block [`PTD`] through the TLS and FLS stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
 //! interlocked counts, the last error, the critical sections), the functions a slot or a decoded
-//! pointer names, and `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and
-//! `lc_time` frees each log their words; the locks, `free` and the other runtime routines run
-//! translated.
+//! pointer names, `__set_error_mode` (a console, so `_FF_MSGBANNER` writes its two messages, which
+//! like every other the empty message table leaves unwritten) and the `lconv` and `lc_time` frees
+//! each log their words; the locks, `free` and the other runtime routines run translated.
 
 use super::*;
 use engine_typed::crt::thread_data;
@@ -37,14 +36,13 @@ const DECODE_KEY: u32 = 0x100;
 const EXIT: u32 = 0x0408_0040;
 const FLS_FREE: u32 = 0x0408_0050;
 
-/// The exe's words these functions read: the slots, the encoded pointers, the lock table, the
-/// globals of the locale and multibyte info, and the static infos.
+/// The exe's words these functions read: the slots, the encoded pointers, the globals of the locale
+/// and multibyte info, and the static infos.
 const FLS_INDEX: u32 = 0x011c_1cbc;
 const TLS_INDEX: u32 = 0x011c_1cc0;
 const ENCODED_FLS_GET_VALUE: u32 = 0x0126_fe04;
 const ENCODED_FLS_FREE: u32 = 0x0126_fe0c;
 const ENCODED_EXIT: u32 = 0x011c_19c0;
-const LOCK_TABLE: u32 = 0x011c_28a8;
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
 const GLOBAL_LOCALE_INFO: u32 = 0x011c_23f8;
 const GLOBAL_MBC_INFO: u32 = 0x011c_2218;
@@ -207,10 +205,8 @@ fn thread_world(e: &mut Engine) {
     e.register(EXIT ^ DECODE_KEY, logs_first!(0x8040, 0));
     e.register(FLS_FREE, logs_first!(0x0050, 1));
     e.register(FLS_FREE ^ DECODE_KEY, logs_first!(0x8050, 1));
-    // `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and `lc_time` frees.
-    e.register(0x00ed_2ab7, logs_first!(0x2ab7, 0));
-    e.register(0x00ed_290c, logs_first!(0x290c, 0));
-    e.register(0x00ed_de08, logs_first!(0xde08, 0));
+    // `__set_error_mode` and the `lconv` and `lc_time` frees.
+    e.register(0x00ee_1dac, logs_first!(0x1dac, 1));
     e.register(0x00ee_06e6, logs_first!(0x06e6, 0));
     e.register(0x00ee_04d7, logs_first!(0x04d7, 0));
     e.register(0x00ee_02c9, logs_first!(0x02c9, 0));
@@ -510,7 +506,8 @@ fn set_flsgetvalue() {
 }
 
 /// Each slot allocated or not; `FlsFree` decoded through the thread's block, `KERNEL32.DLL`'s, or not
-/// at all.
+/// at all. `__mtdeletelocks` runs: it deletes the two locks' sections through the word of
+/// `DeleteCriticalSection`'s slot (the slot itself, a stand-in) and frees them (`free` logs).
 #[test]
 fn mtterm() {
     let mut inputs = POINTER_STATE.to_vec();
@@ -521,6 +518,10 @@ fn mtterm() {
         .setup(|e, case| {
             pointer_state(e, case);
             e.mem.set_u32(TLS_INDEX, case.word(7));
+            e.map(0x00fd_f000, 0x1000);
+            e.mem.set_u32(0x00fd_f058, 0x00fd_f058);
+            e.register(0x00fd_f058, logs_first!(0xf058, 0));
+            e.register(0x00ec_d291, logs_first!(0xd291, 0));
             vec![]
         })
         .run()
@@ -533,7 +534,6 @@ fn mtterm() {
 fn initptd() {
     Diff::new(entry!(0x00ed_107e, thread_data::initptd(u32, u32)))
         .part()
-        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f])
         .inputs(&[
             Input::Of(&[0, 2, 100]),
             Input::Of(&[KERNEL32, 0]),
@@ -560,7 +560,6 @@ fn initptd() {
 fn initptd_unlock() {
     Diff::new(entry!(0x00ed_1153, crt_a::fn_00ed1153()))
         .part()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .setup(|e, _| {
             thread_world(e);
             vec![]
@@ -681,7 +680,6 @@ fn update_tlocinfo() {
 fn locale_update() {
     Diff::new(entry!(0x00ec_660e, thread_data::locale_update(u32, u32) -> u32))
         .part()
-        .translation_calls_plainly(&[0x00ed_3cdf])
         .inputs(&[
             Input::Of(&[0, LOCALE_OBJECT]),
             Input::Of(&[0, 1, 2, 3]),

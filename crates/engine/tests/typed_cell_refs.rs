@@ -593,8 +593,8 @@ fn queue_doubles(e: &mut Engine) {
     e.register(0x0044_1920, constructor::<3>);
     e.register(0x0043_fd40, constructor::<4>);
     // The memory manager's allocation: a block, or none when the world says so. `operator new`
-    // (`00401000`) is native in the CRT family, so its allocation stands in (its getter runs as
-    // itself on both sides).
+    // (`00401000`) is native in the CRT family, so its allocation stands in (its getter,
+    // `00401020`, is draw_f's and goes by address).
     e.register(0x00aa_3e40, |e, a| {
         let size = a[1];
         if e.mem.u32(Q_ALLOC_FAILS) != 0 {
@@ -3294,6 +3294,7 @@ impl ExtraListCase for Diff {
             .family(&engine_typed::dispatch::DISPATCH)
             .family(&leaf::LEAVES)
             .family(&engine_typed::crt::CRT)
+            .goes_by_address(&[0x0040_1020])
     }
 }
 
@@ -3350,6 +3351,7 @@ impl ExtraConstructor for Diff {
     fn on_junk(self) -> Diff {
         self.family(&CELL_REFS)
             .family(&engine_typed::crt::CRT)
+            .goes_by_address(&[0x0040_1020])
             .setup(|e, _| vec![junk(e, 0x20)])
     }
 }

@@ -4,9 +4,9 @@
 //! a page whose next page is unmapped, so a scan that read past the page of a byte the exe reads
 //! would stop where the translation doesn't.
 //!
-//! What stands in: `__getptd_noexit`, `_getptd`, `__raise_exc_ex`, `___libm_error_support`,
-//! `__cintrindisp2` and the locale-aware case routines, each logging its words; everything else runs
-//! translated.
+//! What stands in: the thread's data as `__getptd_noexit` finds it ([`thread_data`]),
+//! `__raise_exc_ex`, `___libm_error_support`, `__cintrindisp2` and the locale-aware case routines,
+//! each logging its words; everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -107,18 +107,9 @@ const CONTROL_WORDS: &[u32] = &[
     0x027f, 0x007f, 0x037f, 0x0c7f, 0x087f, 0x047f, 0x005f, 0x0040,
 ];
 
-/// The exe's constants these routines read, the pages they live on, and the stand-ins.
+/// The exe's constants these routines read, the pages they live on, and the stand-ins: `_getptd`
+/// (`00ed11de`, in the crt family) runs on both sides and finds [`PTD`] ([`thread_data`]).
 fn world(e: &mut Engine) {
-    world_without_getptd(e);
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
-        ret(PTD)
-    });
-}
-
-/// [`world`] without its `_getptd` stand-in, for a test that runs the translated `_getptd` on both
-/// sides.
-fn world_without_getptd(e: &mut Engine) {
     e.map(LOG, 0x2000);
     for page in [
         0x0101_2000,
@@ -156,10 +147,7 @@ fn world_without_getptd(e: &mut Engine) {
     for i in 0..0x40u32 {
         e.mem.set_u8(OUT + i, 0x40 + i as u8);
     }
-    e.register(0x00ed_1165, |e, _| {
-        log(e, 0x1165, 0);
-        ret(PTD)
-    });
+    thread_data(e, PTD);
     e.register(0x00ed_5255, |e, a| {
         for w in a {
             log(e, 0x5255, *w);
@@ -192,13 +180,34 @@ fn world_without_getptd(e: &mut Engine) {
     e.register(0x00ec_a6de, |e, a| locale_stand_in(e, 0xa6de, a));
     e.register(0x00ec_680f, |e, a| locale_stand_in(e, 0x680f, a));
     e.register(0x00ec_7dce, |e, a| locale_stand_in(e, 0x7dce, a));
-    // The pointer-encoding chain's imports: no TLS value, so `__encode_pointer` and
-    // `__decode_pointer` fall through to `KERNEL32.DLL`'s, answered as the identity.
-    e.register(0x00fd_f044, |_, _| ret(0));
+    // The pointer-encoding chain's imports: no FLS index (`thread_data`), so `__encode_pointer`
+    // and `__decode_pointer` fall through to `KERNEL32.DLL`'s, answered as the identity.
     e.register(0x00fd_f198, |_, _| ret(0x5000));
     e.register(0x00fd_f0ac, |_, _| ret(0x6000));
     e.register(0x00fd_f104, |_, _| ret(0));
     e.register(0x6000, |_, a| ret(a[0]));
+}
+
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `___set_flsgetvalue` (`00ed100d`, in the crt family too) finds in the TLS slot
+/// (`TlsGetValue` answers it) hands it back, and `GetLastError` and `SetLastError` keep the last
+/// error. The FLS index (`011c1cbc`) is -1, so the pointer-encoding chain never asks the thread's
+/// block for its functions. Without a block, `__calloc_crt` (`00ed0d24`) has no memory for a new
+/// one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.mem.set_u32(0x011c_1cbc, u32::MAX);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |e, _| {
+        log(e, 0x1165, 0);
+        ret(block)
+    });
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
 }
 
 /// The globals a case sets: the math-error switch, `_matherr`'s skip, the two SSE2 switches and
@@ -621,7 +630,7 @@ fn errno() {
         .setup(|e, case| {
             world(e);
             if case.word(0) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![]
         })
@@ -1075,7 +1084,6 @@ fn memcpy_s() {
         mem::memcpy_s(Ptr, u32, Ptr, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x00ec_85e3])
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 4, 0x10, 0x200]),
@@ -1593,9 +1601,7 @@ fn memset_high() {
 
 // ---- The SSE2 maths entries, atan2 and the start-up and I/O routines ----
 
-/// [`world`] with every page of the maths bodies' constants (`010e0000`..`01100000`) mapped, and
-/// the pointer-encoding chain's imports answered: no TLS value, `KERNEL32` at `0x5000`, its
-/// `EncodePointer` at `0x6000` (the value passed through).
+/// [`world`] with every page of the maths bodies' constants (`010e0000`..`01100000`) mapped.
 fn crte_world(e: &mut Engine) {
     world(e);
     e.map(0x010e_0000, 0x2_0000);
@@ -1603,11 +1609,6 @@ fn crte_world(e: &mut Engine) {
     // zero and stay a denormal for good.
     e.mem.set_u64(0x010f_c600, 0x4330_0000_0000_0000);
     e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
-    e.register(0x00fd_f044, |_, _| ret(0));
-    e.register(0x00fd_f198, |_, _| ret(0x5000));
-    e.register(0x00fd_f0ac, |_, _| ret(0x6000));
-    e.register(0x00fd_f104, |_, _| ret(0));
-    e.register(0x6000, |_, a| ret(a[0]));
 }
 
 /// `atan2`'s descriptor (`011c26a0`) and handler table, and the `FXAM` class table, as the exe has
@@ -1766,7 +1767,6 @@ fn crte_initp_eh_hooks() {
 fn crte_fileno() {
     Diff::new(entry!(0x00ed_806c, crt_e::fileno(Ptr) -> u32))
         .common()
-        .translation_calls_plainly(&[0x00ec_85e3])
         .inputs(&[Input::Of(&[0, OUT, OUT + 0x10])])
         .setup(|e, case| {
             crte_world(e);
@@ -2011,8 +2011,7 @@ const CRTB_CACHED: u32 = 0x0500_3000;
 const CRTB_PROC: u32 = 0x0500_4000;
 /// The words the doubled functions read, so each stand-in stays a plain function.
 const CRTB_CONFIG: u32 = 0x0500_5000;
-/// `_unlock` and the import it leaves the section through.
-const CRTB_UNLOCK: u32 = 0x00ed_de5f;
+/// The import `_unlock` leaves the section through.
 const CRTB_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 /// The lock table's entry for lock 0xA.
 const CRTB_LOCK_A: u32 = 0x011c_28a8 + 0xa * 8;
@@ -2139,7 +2138,6 @@ fn crtb_mtinitlocknum_finally() {
             e.register(CRTB_LEAVE_CRITICAL_SECTION, |_, _| ret(0));
             vec![]
         }))
-        .translation_calls_plainly(&[CRTB_UNLOCK])
         .run()
         .assert_same();
 }
@@ -2147,7 +2145,6 @@ fn crtb_mtinitlocknum_finally() {
 
 /// The stand-ins `crt_a`'s routines reach: the kernel imports, the lock's leave and the allocator.
 fn crta_stand_ins(e: &mut Engine) {
-    e.register(0x00fd_f044, |_, _| ret(0)); // TlsGetValue: no thread's slots
     e.register(0x00fd_f198, |_, _| ret(1)); // GetModuleHandleW
     e.register(0x00fd_f0ac, |_, _| ret(0)); // GetProcAddress
     e.register(0x00fd_f100, |_, _| ret(0)); // LeaveCriticalSection
@@ -2192,7 +2189,6 @@ fn crta_encoded_null() {
 fn crta_unlock_d() {
     Diff::new(entry!(0x00ed_1153, crt_a::fn_00ed1153()))
         .common()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);
@@ -2208,7 +2204,6 @@ fn crta_unlock_d() {
 fn crta_unlock_c() {
     Diff::new(entry!(0x00ed_115c, crt_a::fn_00ed115c()))
         .common()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);
@@ -2224,6 +2219,7 @@ fn crta_unlock_c() {
 fn crta_operator_new() {
     Diff::new(entry!(0x0040_1000, crt_a::operator_new(u32) -> Ptr))
         .common()
+        .family(&engine_typed::draw_f::DRAW_F)
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);
@@ -3838,16 +3834,38 @@ const CPP_INIT: (u32, u32) = (0x00fd_f4a4, 0x0101_13c0);
 /// `__ptlocinfo` and `__globallocalestatus`.
 const PTLOCINFO: u32 = 0x011c_23f8;
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
+/// The runtime's lock table (`011c28a8`, 0x24 entries of section and kind), and the sections
+/// [`locks`] gives its locks, 0x18 bytes apart (never touched: the section calls stand in).
+const LOCK_TABLE: u32 = 0x011c_28a8;
+const LOCK_SECTIONS: u32 = 0x0e80_0000;
 
 /// The answer the case set for stand-in `n`.
 fn answer(e: &Engine, n: u32) -> Ret {
     ret(e.mem.u32(ANSWERS + 4 * n))
 }
 
+/// Every runtime lock with its own section ([`LOCK_SECTIONS`]), so `_lock` and `_unlock` run on
+/// both sides; `EnterCriticalSection` and `LeaveCriticalSection` log the section.
+fn locks(e: &mut Engine) {
+    for number in 0..0x24u32 {
+        e.mem
+            .set_u32(LOCK_TABLE + 8 * number, LOCK_SECTIONS + 0x18 * number);
+    }
+    e.register(0x00fd_f05c, |e, a| {
+        log(e, 0xf05c, a[0]);
+        ret(0)
+    });
+    e.register(0x00fd_f100, |e, a| {
+        log(e, 0xf100, a[0]);
+        ret(0)
+    });
+}
+
 /// [`world`] and the pages the glue reaches past it: the stand-ins' answers, the exit table's and
-/// the TLS callback's page, the stream table's handle blocks; `_lock`, `_unlock` and
-/// `_unlock_fhandle` stood in, and `LeaveCriticalSection`, which `__unlock_file` (a CRT native)
-/// reaches for a stream outside `_iob`.
+/// the TLS callback's page, the stream table's handle blocks. `_lock`, `_unlock` and
+/// `_unlock_fhandle` run on both sides: the [`locks`] are set up, and `__pioinfo` holds the handle
+/// blocks (the block before the table too, for a negative handle), so `_unlock_fhandle` leaves an
+/// entry's section, as `__unlock_file` leaves a stream's outside `_iob`.
 fn glue_world(e: &mut Engine) {
     world(e);
     e.map(ANSWERS, 0x1000);
@@ -3856,22 +3874,10 @@ fn glue_world(e: &mut Engine) {
     for i in 0..0x800u32 {
         e.mem.set_u32(BLOCKS + 4 * i, 0xffff_ffff - i);
     }
-    e.register(0x00ed_df39, |e, a| {
-        log(e, 0xdf39, a[0]);
-        ret(0)
-    });
-    e.register(0x00ed_de5f, |e, a| {
-        log(e, 0xde5f, a[0]);
-        ret(0)
-    });
-    e.register(0x00fd_f100, |e, a| {
-        log(e, 0xf100, a[0]);
-        ret(0)
-    });
-    e.register(0x00ee_2f5c, |e, a| {
-        log(e, 0x2f5c, a[0]);
-        ret(0)
-    });
+    locks(e);
+    e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
+    e.mem.set_u32(0x0127_0960, BLOCKS);
+    e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
 }
 
 /// A PE image at `00400000`: `MZ`, the PE header at +0x80 and two sections, A (RVA `1000`, up to
@@ -4026,12 +4032,17 @@ fn fwrite_finally() {
         .assert_same();
 }
 
-/// The `__finally` blocks that give a handle back: `_unlock_fhandle` of the handle.
+/// Handles in the first and second block of [`glue_world`]'s table, the last entry of one, and a
+/// negative one (the block before the table).
+const HANDLES: &[u32] = &[0, 3, 0x1f, 0x20, 0x23, 0x3f, 0xffff_ffff];
+
+/// The `__finally` blocks that give a handle back: `_unlock_fhandle` of the handle, which leaves the
+/// section of its `ioinfo` entry.
 #[test]
 fn close_finally() {
     Diff::new(entry!(0x00ed_81fd, glue::close_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -4044,7 +4055,7 @@ fn close_finally() {
 fn write_finally() {
     Diff::new(entry!(0x00ed_c815, glue::write_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -4057,7 +4068,7 @@ fn write_finally() {
 fn lseeki64_finally() {
     Diff::new(entry!(0x00ee_213b, glue::lseeki64_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -4160,8 +4171,7 @@ fn setlocale_finally() {
 }
 
 /// `__sopen_helper`'s `__finally` block: no unlock, an unlock, and an unlock after an error that
-/// clears the handle's `FOPEN` bit, for handles in the first and second block, the last entry of
-/// one, and a negative one (the block before the table). Every handle starts open, so the clear
+/// clears the handle's `FOPEN` bit, for each of [`HANDLES`]. Every handle starts open, so the clear
 /// shows.
 #[test]
 fn sopen_helper_finally() {
@@ -4173,13 +4183,10 @@ fn sopen_helper_finally() {
     .inputs(&[
         Input::Of(&[0, 1, 0x8000_0000]),
         Input::Of(&[0, 1, 0xffff_fff5]),
-        Input::Of(&[0, 3, 0x1f, 0x20, 0x23, 0x3f, 0xffff_ffff]),
+        Input::Of(HANDLES),
     ])
     .setup(|e, case| {
         glue_world(e);
-        e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
-        e.mem.set_u32(0x0127_0960, BLOCKS);
-        e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
         for block in [BLOCKS, BLOCKS + 0x800, BLOCKS + 0x1000] {
             for entry in 0..0x20 {
                 e.mem.set_u8(block + 0x40 * entry + 4, 0xff);

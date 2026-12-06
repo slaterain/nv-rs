@@ -661,7 +661,8 @@ fn forms_cases(d: Diff) -> Diff {
     d.family(&FORMS)
         .family(&leaf::LEAVES)
         .family(&CRT)
-        .goes_by_address(&[0x0085_3130, 0x0084_4700])
+        // `operator new`'s MemoryManager getter is draw_f's.
+        .goes_by_address(&[0x0085_3130, 0x0084_4700, 0x0040_1020])
         .ignore_calls(IN_PLACE)
 }
 

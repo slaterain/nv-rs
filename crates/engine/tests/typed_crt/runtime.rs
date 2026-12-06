@@ -4,9 +4,9 @@
 //! What stands in, besides the family's [`world`]: `KERNEL32.DLL`'s `EncodePointer` and
 //! `DecodePointer`, which the family's `__encode_pointer` and `__decode_pointer` find (each XORs a
 //! key, so `__encoded_null` answers the key), `_msize`, `__realloc_crt`,
-//! `__onexit`, the message banner and writer, the exit routines, `GetSystemTimeAsFileTime` and the
-//! handlers the exit path runs, each answering what the case put in [`CONTROL`] and logging its
-//! words. The `errtable` is the test's own, with rows inside the ranges the code maps without it.
+//! `__onexit`, beneath the message banner and writer `__set_error_mode`, `GetStdHandle` and
+//! `WriteFile`, the exit routines, `GetSystemTimeAsFileTime` and the handlers the exit path runs,
+//! each answering what the case put in [`CONTROL`] and logging its words. The `errtable` is the test's own, with rows inside the ranges the code maps without it.
 
 use super::*;
 use engine_typed::crt::runtime;
@@ -81,6 +81,7 @@ fn runtime_world(e: &mut Engine) {
 fn operator_new() {
     Diff::new(entry!(0x0040_1000, crt_a::operator_new(u32) -> Ptr))
         .common()
+        .family(&engine_typed::draw_f::DRAW_F)
         .inputs(&[Input::Of(&[0, 1, 0x10, 0x1000])])
         .setup(|e, case| {
             runtime_world(e);
@@ -287,7 +288,7 @@ fn doserrno() {
         .setup(|e, case| {
             runtime_world(e);
             if case.word(0) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![]
         })
@@ -305,7 +306,7 @@ fn dosmaperr() {
             runtime_world(e);
             error_table(e);
             if case.word(1) == 0 {
-                e.register(0x00ed_1165, |_, _| ret(0));
+                thread_data(e, 0);
             }
             vec![case.word(0)]
         })
@@ -397,7 +398,41 @@ fn time64() {
         .assert_same();
 }
 
-/// The banner, the message and the decoded exit routine with 0xFF.
+/// The exe's run-time message numbers, in its table's order.
+const MESSAGE_NUMBERS: &[u32] = &[
+    0x02, 0x08, 0x09, 0x0a, 0x10, 0x11, 0x12, 0x13, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1e, 0x1f, 0x20,
+    0x21, 0x22, 0x78, 0x79, 0x7a, 0xfc, 0xff,
+];
+
+/// The run-time message table (`011c1d30`, pairs of number and text) with a short text for each
+/// number in [`TABLE`], for a console program: `__set_error_mode` answers mode 1, `GetStdHandle`
+/// the handle 0x44, and `WriteFile` logs the text it is handed and its length.
+fn console_messages(e: &mut Engine) {
+    for (number, i) in MESSAGE_NUMBERS.iter().zip(0u32..) {
+        let text = TABLE + 0x20 * i;
+        let body = format!("R60{number:02x}\r\n");
+        e.mem.write(text, body.as_bytes());
+        e.mem.set_u8(text + body.len() as u32, 0);
+        e.mem.set_u32(0x011c_1d30 + 8 * i, *number);
+        e.mem.set_u32(0x011c_1d34 + 8 * i, text);
+    }
+    e.register(0x00ee_1dac, |e, a| {
+        log(e, 0x1dac, a[0]);
+        ret(1)
+    });
+    e.register(0x00fd_f1e0, |e, a| {
+        log(e, 0xf1e0, a[0]);
+        ret(0x44)
+    });
+    e.register(0x00fd_f0dc, |e, a| {
+        log(e, 0xf0dc, a[1]);
+        log(e, 0xf0dc, a[2]);
+        ret(1)
+    });
+}
+
+/// The banner, the message (one not in the table, two that are) and the decoded exit routine with
+/// 0xFF; `_FF_MSGBANNER` and `_NMSG_WRITE` run, writing to the console.
 #[test]
 fn amsg_exit() {
     Diff::new(entry!(0x00ec_cc55, runtime::amsg_exit(u32)))
@@ -405,14 +440,7 @@ fn amsg_exit() {
         .inputs(&[Input::Of(&[0, 0x1e, 0xff])])
         .setup(|e, case| {
             runtime_world(e);
-            e.register(0x00ed_2ab7, |e, _| {
-                log(e, 0x2ab7, 0);
-                ret(0)
-            });
-            e.register(0x00ed_290c, |e, a| {
-                log(e, 0x290c, a[0]);
-                ret(0)
-            });
+            console_messages(e);
             e.register(EXIT_ROUTINE, |e, a| {
                 log(e, 0xe417, a[0]);
                 ret(0)
@@ -450,7 +478,7 @@ fn crt_exit_process() {
 }
 
 /// `_lock` and `_unlock` (`00eddf39`, `00edde5f`, cdecl, the lock's number), and
-/// `___crtExitProcess` (`00eccca9`, cdecl, the exit code).
+/// `___crtExitProcess` (`00eccca9`, cdecl, the exit code), which the exe's `doexit` reaches.
 const LOCK: u32 = 0x00ed_df39;
 const UNLOCK: u32 = 0x00ed_de5f;
 const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
@@ -460,17 +488,10 @@ const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
 /// middle one moves the start up a word and leaves the end, three whose middle one copies the table
 /// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a
 /// null, one never registered), the terminators' one slot (`terminator`, 0 as in the exe), and
-/// whether an earlier exit finished. `_lock` and `_unlock` log their words.
+/// whether an earlier exit finished. `_lock` and `_unlock` would run over the [`locks`].
 pub(super) fn exit_world(e: &mut Engine, table: u32, terminator: u32, done: u32) {
     runtime_world(e);
-    e.register(LOCK, |e, a| {
-        log(e, 0xdf39, a[0]);
-        ret(0)
-    });
-    e.register(UNLOCK, |e, a| {
-        log(e, 0xde5f, a[0]);
-        ret(0)
-    });
+    locks(e);
     for handler in [HANDLER_A, HANDLER_B, HANDLER_C] {
         e.register(handler, |e, _| {
             let tag = e.mem.u32(CONTROL + 0x10);
@@ -580,7 +601,7 @@ fn doexit_leaves_the_lock_and_the_exit_to_the_host() {
                 .collect();
             let locked = (0..e.mem.u32(LOG))
                 .map(|n| e.mem.u32(LOG + 4 + 8 * n))
-                .any(|tag| tag == 0xdf39 || tag == 0xde5f);
+                .any(|tag| tag == 0xf05c || tag == 0xf100);
             let case = format!("quick {quick}, retcaller {retcaller}, typed {typed}");
             assert_eq!(reached, [], "{case}");
             assert!(!locked, "{case}");

@@ -48,6 +48,9 @@ impl SpeedtreeCases for Diff {
             .family(&CRT)
             .family(&FORMS)
             .family(&leaf::LEAVES)
+            // `operator new` gets the `MemoryManager` from `00401020` (draw_f, whose
+            // `operator delete` these tests stand in for); typed_crt runs it directly.
+            .goes_by_address(&[0x0040_1020])
             // The Forms natives inline these string and allocator members.
             .ignore_calls(&[
                 0x0044_a7b0,
@@ -63,6 +66,18 @@ impl SpeedtreeCases for Diff {
                 0x0082_5c00,
             ])
     }
+}
+
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `TlsGetValue` answers `___set_flsgetvalue` (`00ed100d`, in the crt family) hands it back,
+/// and `GetLastError` and `SetLastError` keep the last error.
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
 }
 
 fn ret(eax: u32) -> Ret {
@@ -170,9 +185,8 @@ fn random_world(e: &mut Engine) {
     );
     e.register(GET_SYSTEM_TIME_AS_FILE_TIME, system_time_as_file_time);
     e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
-    // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
-    e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
-    e.register(0x00ed_11de, |_, _| ret(THREAD_DATA));
+    // The thread data the C runtime's `fabs` sets `errno` in on a NaN.
+    thread_data(e, THREAD_DATA);
     for (address, message) in [
         (0x010a_5968, "Random number generator not initialised"),
         (0x010a_5998, "Newran: illegal combination"),

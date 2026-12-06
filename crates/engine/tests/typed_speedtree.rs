@@ -17,7 +17,8 @@
 //! call them by address (`sqrt` a stand-in, since its translation stops on a NaN at an import, and
 //! `rand` a stand-in, since its translation needs the thread's C runtime data); the comparisons with
 //! [`Tree::tree_crt`] name the crt family, so the native versions call its functions directly as
-//! the game does (with `__getptd` standing in for the thread data `rand` reads).
+//! the game does (`rand` finds its thread data through the FLS getter that `___set_flsgetvalue`
+//! answers).
 //!
 //! The family runs on main and on the loading threads ([`speedtree::SPEEDTREE`] is
 //! `Threads::Both`), so every comparison runs under both control words, bit for bit: the x87 steps
@@ -53,8 +54,7 @@ const SIN: u32 = 0x00ec_a060;
 const ACOS: u32 = 0x00ec_a190;
 const SQRT: u32 = 0x00ec_6054;
 const RAND: u32 = 0x00ec_adb8;
-/// `_getptd` and the C runtime's SSE2 switch (its page).
-const GETPTD: u32 = 0x00ed_11de;
+/// The C runtime's SSE2 switch (its page).
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
@@ -304,7 +304,7 @@ fn world(e: &mut Engine) {
 }
 
 /// The world for the comparisons that name the crt family: no `sqrt`, `rand` or `fabs` stand-in
-/// (the crt family's functions run), `__getptd` answering a thread data block and SSE2 present.
+/// (the crt family's functions run), a thread data block in the FLS slot and SSE2 present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -373,7 +373,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     e.map(SSE2_PAGE, 0x1000);
     e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {
-        e.register(GETPTD, getptd);
+        thread_data(e, THREAD_DATA);
     } else {
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
@@ -387,9 +387,20 @@ fn seed_speedtree(e: &mut Engine, seed: i32) {
     e.mem.set_u8(SPEEDTREE_SEEDED, 1);
 }
 
-/// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
-fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
-    ret(THREAD_DATA)
+/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
+/// that `TlsGetValue` answers `___set_flsgetvalue` (`00ed100d`, in the crt family) hands it back,
+/// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
+/// for a new one, so the thread has no data (0).
+fn thread_data(e: &mut Engine, block: u32) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    if block == 0 {
+        e.register(0x00ed_0d24, |_, _| ret(0));
+    }
 }
 
 /// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every
@@ -422,6 +433,8 @@ impl Tree for Diff {
         self.family(&speedtree::SPEEDTREE)
             .family(&leaf::LEAVES)
             .family(&crt::CRT)
+            // `operator new`'s MemoryManager getter is draw_f's.
+            .goes_by_address(&[0x0040_1020])
             .ignore_calls(&CRT_IN_PLACE)
             .max_calls(20_000)
     }

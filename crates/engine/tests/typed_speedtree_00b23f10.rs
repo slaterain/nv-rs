@@ -200,7 +200,8 @@ fn frond_families(d: Diff, name_crt: bool) -> Diff {
         .family(&forms::FORMS)
         .family(&scene::SCENE);
     let d = if name_crt {
-        d.family(&crt::CRT)
+        // `operator new`'s MemoryManager getter is draw_f's.
+        d.family(&crt::CRT).goes_by_address(&[0x0040_1020])
     } else {
         d.goes_by_address(CRT_BY_ADDRESS)
     };

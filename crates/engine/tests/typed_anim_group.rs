@@ -252,7 +252,8 @@ impl Common for Diff {
             .family(&crt::CRT)
             .family(&dispatch::DISPATCH)
             .family(&leaf::LEAVES)
-            .goes_by_address(&[STRLEN, LENGTH, REALLOCATE])
+            // `operator new`'s MemoryManager getter is draw_f's.
+            .goes_by_address(&[STRLEN, LENGTH, REALLOCATE, 0x0040_1020])
             .ignore_calls(&in_place)
     }
 }
