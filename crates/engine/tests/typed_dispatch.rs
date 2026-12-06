@@ -92,7 +92,6 @@ fn block(e: &mut Engine, size: u32, w: &[u32]) -> u32 {
     a
 }
 
-/// The exe's data these functions read, and the stand-ins.
 /// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
 /// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
 /// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
@@ -109,6 +108,7 @@ fn thread_data(e: &mut Engine, block: u32) {
     }
 }
 
+/// The exe's data these functions read, and the stand-ins.
 fn stand_ins(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [

@@ -386,8 +386,8 @@ pub fn report_gsfailure(e: &mut Engine) {
 /// A console program writes its text to the standard error handle (`WriteFile`, when the handle
 /// is neither 0 nor -1). Otherwise, except for the new line (0xFC), builds `Runtime
 /// Error!\n\nProgram: <name>\n\n<text>` in the message buffer (the name from
-/// `GetModuleFileNameA`, `<program name unknown>` without one, and its last 0x3B bytes behind
-/// "..." when it is longer) and shows it with `__crtMessageBoxA` (type 0x12010); a string call
+/// `GetModuleFileNameA`, `<program name unknown>` without one; a name longer than 0x3B bytes is
+/// cut in place to its first length - 0x3B bytes followed by "...") and shows it with `__crtMessageBoxA` (type 0x12010); a string call
 /// that fails ends in `__invoke_watson`.
 pub fn nmsg_write(e: &mut Engine, number: u32) {
     let mut index = 0u32;

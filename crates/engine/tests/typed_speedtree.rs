@@ -16,7 +16,8 @@
 //! call them by address (`sqrt` a stand-in, since its translation stops on a NaN at an import, and
 //! `rand` a stand-in, since its translation needs the thread's C runtime data); the comparisons with
 //! [`Tree::tree_crt`] name the crt family, so the native versions call its functions directly as
-//! the game does (with `__getptd` standing in for the thread data `rand` reads).
+//! the game does (`rand` finds its thread data through the FLS getter that `___set_flsgetvalue`
+//! answers).
 //!
 //! The family runs on main and on the loading threads ([`speedtree::SPEEDTREE`] is
 //! `Threads::Both`), so every comparison runs under both control words, bit for bit: the x87 steps
@@ -299,7 +300,7 @@ fn world(e: &mut Engine) {
 }
 
 /// The world for the comparisons that name the crt family: no `sqrt` or `rand` stand-in (the crt
-/// family's functions run), `__getptd` answering a thread data block and SSE2 present.
+/// family's functions run), a thread data block in the FLS slot and SSE2 present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -382,7 +383,6 @@ fn seed_speedtree(e: &mut Engine, seed: i32) {
     e.mem.set_u8(SPEEDTREE_SEEDED, 1);
 }
 
-/// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
 /// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter
 /// that `___set_flsgetvalue` (`00ed100d`) answers hands it back, and `GetLastError` and
 /// `SetLastError` keep the last error. Without a block, `__calloc_crt` (`00ed0d24`) has no memory
