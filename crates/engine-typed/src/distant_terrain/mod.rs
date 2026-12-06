@@ -1,8 +1,8 @@
 //! Distant terrain, object and tree LOD, and the tasks that load them.
 //!
 //! The main thread updates the terrain and IO task threads run the load tasks ([`Threads::Both`]).
-//! Floating-point math follows the running thread's x87 precision through [`crate::native::Real`],
-//! with rounding to `f32` at the original stores.
+//! Floating-point math follows the original x87 operations and stores, using the running
+//! thread's precision.
 
 use crate::scene;
 use engine_core::typed::{leaf, Family, FamilyId, Threads};
@@ -87,8 +87,7 @@ fn assign_scene_pointer(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
 }
 
 pub(crate) fn coordinate_from_word(word: u32) -> i16 {
-    let [low, high, _, _] = word.to_le_bytes();
-    i16::from_le_bytes([low, high])
+    crate::crt::low_half(word) as i16
 }
 
 fn stream_object(e: &mut Engine, stream: Ptr, index: u32) -> u32 {

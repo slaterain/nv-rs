@@ -38,7 +38,7 @@ image! {
         0x10 chunk: Ptr<BGSTerrainChunk> = u32,
         0x14 object_block: Ptr<BGSDistantObjectBlock> = u32,
         0x18 tree_block: Ptr<BGSDistantTreeBlock> = u32,
-        0x1c scene_node: Ptr = u32,
+        0x1c _unknown: [u8; 4],
         0x20 children: [u32; 4],
         0x30 parent: Ptr<BGSTerrainNode> = u32,
         0x34 center: Inline<NiPoint3> = NiPoint3Image,

@@ -231,8 +231,7 @@ pub fn constructor(
         );
         if level > min_level {
             let half_level = level >> 1;
-            let [low, high, _, _] = half_level.to_le_bytes();
-            let cell_offset = u16::from_le_bytes([low, high]);
+            let cell_offset = crt::low_half(half_level);
             let mid_x = x.wrapping_add(cell_offset);
             let mid_y = y.wrapping_add(cell_offset);
             let mut child_flag = false;
@@ -480,7 +479,6 @@ pub fn delete_persistent_chunks(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
 
 // Typed from 006fdaa0
 /// BGSTerrainNode::UpdateTerrain (Xbox PDB).
-///
 pub fn update_terrain(
     e: &mut Engine,
     this: Ptr<BGSTerrainNode>,

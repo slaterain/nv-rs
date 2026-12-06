@@ -46,7 +46,7 @@ fn clear_array(e: &mut Engine, array: Ptr<SimpleArray>) {
     );
 }
 
-fn node_pointer(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) -> u32 {
+fn manager_for_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) -> u32 {
     let member = typed_call!(
         ai::FAMILY,
         0x0080_41a0,
@@ -639,8 +639,8 @@ pub fn clear_groups(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
         clear_array(e, group.at(TreeGroup::instances));
         let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
         if held(e, group.byte_add(TreeGroup::geometry.off)) != 0 {
-            let node = node_pointer(e, this);
-            let parent = e.call(0x004e_a9e0, &args![node]).u32();
+            let manager = manager_for_tree_block(e, this);
+            let parent = e.call(0x004e_a9e0, &args![manager]).u32();
             let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
             let geometry = held(e, group.byte_add(TreeGroup::geometry.off));
             e.vcall(parent, 0xe8, &args![geometry]);
@@ -1470,8 +1470,8 @@ pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
                     let geometry = held(e, slot);
                     e.call(0x0043_9410, &args![geometry, property]);
                 }
-                let node = node_pointer(e, this);
-                let parent = e.call(0x004e_a9e0, &args![node]).u32();
+                let manager = manager_for_tree_block(e, this);
+                let parent = e.call(0x004e_a9e0, &args![manager]).u32();
                 let geometry = held(e, slot);
                 e.vcall(parent, 0xdc, &args![geometry, 1u32]);
                 let geometry = held(e, slot);
@@ -1484,11 +1484,11 @@ pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
                 let geometry = held(e, slot);
                 update_object(e, geometry, update_geometry);
                 init_update_data(e, update_node);
-                let node = node_pointer(e, this);
+                let manager = manager_for_tree_block(e, this);
                 let node = typed_call!(
                     scene::FAMILY,
                     0x0055_85e0,
-                    scene::frame::held_at_8(e, Ptr::new(node))
+                    scene::frame::held_at_8(e, Ptr::new(manager))
                 );
                 update_object(e, node, update_node);
                 let geometry = held(e, slot);

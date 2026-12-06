@@ -588,13 +588,13 @@ pub fn texture(e: &mut Engine, this: Ptr<BGSTerrainChunk>, index: u32) -> u32 {
         return e.call(getter, &args![property, 0u32]).u32();
     }
     let node = e.get(this, BGSTerrainChunk::node);
-    let x = typed_call!(
+    let y = typed_call!(
         forms::FAMILY,
         0x0047_d3f0,
         forms::actor_base_data::bartergold(e, node.addr())
     );
     let node = e.get(this, BGSTerrainChunk::node);
-    let y = typed_call!(
+    let x = typed_call!(
         forms::FAMILY,
         0x004a_8ae0,
         forms::actor_base_data::fatigue(e, node.addr())
@@ -603,7 +603,7 @@ pub fn texture(e: &mut Engine, this: Ptr<BGSTerrainChunk>, index: u32) -> u32 {
     let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node.addr()));
     e.call(
         0x005b_5e40,
-        &args![0x0106_e180u32, level, y as i16, x as i16],
+        &args![0x0106_e180u32, level, x as i16, y as i16],
     );
     0
 }

@@ -613,10 +613,8 @@ pub fn construct_load_task(
     e.with_stack(0x104, |e, name| {
         let name = name.addr();
         let world_space = e.get(this, Task::world).addr();
-        let [x0, x1, ..] = x.to_le_bytes();
-        let [y0, y1, ..] = y.to_le_bytes();
-        let x16 = u16::from_le_bytes([x0, x1]);
-        let y16 = u16::from_le_bytes([y0, y1]);
+        let x16 = crt::low_half(x);
+        let y16 = crt::low_half(y);
         let swapped = stinger == 0
             && high_priority == 0
             && e.hook_users(Hook::MakeObjLODPath) != 0
