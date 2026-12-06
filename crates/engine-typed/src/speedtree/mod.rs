@@ -47,21 +47,33 @@ use engine_core::{entry, AbiFn};
 use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
+pub mod bezier_defaults;
 pub mod branch;
+pub mod camera;
 pub mod checked_vectors;
+pub mod cvec;
+pub mod file_access;
+pub mod file_error;
 pub mod frond_leaf_geometry;
 pub mod frondengine;
 pub mod geometry;
+pub mod geometry_access;
 pub mod idv_random;
 pub mod indexedgeometry;
 pub mod leaf_reduction;
+pub mod leafinfo;
+pub mod lightingengine;
+pub mod projectedshadow;
 pub mod random;
 pub mod run_00b0eca0;
 pub mod run_00b32410;
 pub mod speedtreert;
 pub mod spline;
 pub mod tree_file;
+pub mod tree_setup;
 pub mod treeengine;
+pub mod vector_storage;
+pub mod wind;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -476,9 +488,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_d490, tree_file::frond_texture_name(Ptr, u32) -> u32),
         entry!(0x00b0_d500, tree_file::parse_user_data(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
         entry!(0x00b0_d5f0, tree_file::set_horizontal_billboard_corners(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_d7a0, geometry_access::texture_flip() -> u8),
+        entry!(0x00b0_d7b0, geometry_access::set_texture_flip(u8)),
         entry!(0x00b0_d7c0, tree_file::copy_user_data(u32) -> u32),
         entry!(0x00b0_d810, tree_file::parse_composite_map(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
         entry!(0x00b0_dc10, tree_file::clear_byte_vector(Ptr)),
+        entry!(0x00b0_dce0, vector_storage::construct_words(Ptr) -> Ptr),
+        entry!(0x00b0_ddc0, vector_storage::push_word(Ptr, Ptr)),
+        entry!(0x00b0_df00, vector_storage::erase_word(Ptr, Ptr, u32, u32) -> Ptr),
         entry!(0x00b0_dfb0, tree_file::construct_collision_shapes(Ptr) -> Ptr),
         entry!(0x00b0_e090, tree_file::push_collision_shape(Ptr, Ptr)),
         entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr),
@@ -607,5 +624,60 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b4_3120, checked_vectors::increment_bit_iterator(Ptr)),
         entry!(0x00b4_31e0, checked_vectors::copy_pair_range(u32, u32, u32, u32) -> u32),
         entry!(0x00b4_3230, checked_vectors::copy_pairs(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_e3e0, vector_storage::construct_triples(Ptr) -> Ptr),
+        entry!(0x00b1_e4c0, vector_storage::push_triple(Ptr, Ptr)),
+        entry!(0x00b1_e5d0, vector_storage::destroy_records(Ptr)),
+        entry!(0x00b1_eb00, vector_storage::buy_nested_records(Ptr, u32) -> bool),
+        entry!(0x00b1_ebc0, vector_storage::destroy_nested_range(Ptr, u32, u32)),
+        entry!(0x00b1_ec70, vector_storage::tidy_nested_records(Ptr)),
+        entry!(0x00b1_f590, vector_storage::buy_records(Ptr, u32) -> bool),
+        entry!(0x00b1_fab0, vector_storage::insert_triple(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_fbe0, vector_storage::buy_triples(Ptr, u32) -> bool),
+        entry!(0x00b1_fca0, vector_storage::tidy_triples(Ptr)),
+        entry!(0x00b1_fd50, vector_storage::insert_record(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_fe80, vector_storage::tidy_records(Ptr)),
+        entry!(0x00b2_a1c0, lightingengine::add_vector(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_a210, lightingengine::compute_leaf_lighting(Ptr<lightingengine::CLightingEngine>, u32, u32, i32)),
+        entry!(0x00b2_a940, lightingengine::parse(Ptr<lightingengine::CLightingEngine>, Ptr<file_access::FileAccess>)),
+        entry!(0x00b2_ab50, tree_setup::iterator_deref(Ptr) -> u32),
+        entry!(0x00b2_abc0, tree_setup::iterator_next(Ptr) -> Ptr),
+        entry!(0x00b2_ac30, tree_setup::iterators_equal(Ptr, Ptr) -> bool),
+        entry!(0x00b2_ac80, tree_setup::construct(Ptr, u32) -> Ptr),
+        entry!(0x00b2_daf0, tree_setup::parse_tree_word(Ptr, Ptr<file_access::FileAccess>)),
+        entry!(0x00b2_df90, vector_storage::clear_string_records(Ptr)),
+        entry!(0x00b2_e080, vector_storage::buy_string_records(Ptr, u32) -> bool),
+        entry!(0x00b2_e140, vector_storage::destroy_string_range(Ptr, u32, u32)),
+        entry!(0x00b3_0c80, geometry_access::release_lod_strips(Ptr, u16)),
+        entry!(0x00b3_0da0, geometry_access::release_all_strips(Ptr)),
+        entry!(0x00b3_0f80, geometry_access::coordinates(Ptr, u32) -> u32),
+        entry!(0x00b3_0fd0, geometry_access::texture_coordinates(Ptr, u32) -> u32),
+        entry!(0x00b3_7570, wind::set_local_matrices(Ptr, u32, u32)),
+        entry!(0x00b3_7590, bezier_defaults::construct_spline(Ptr) -> Ptr),
+        entry!(0x00b3_c3b0, file_error::destruct(Ptr)),
+        entry!(0x00b3_c3f0, file_error::deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00b3_c440, file_error::copy_construct(Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_c470, cvec::construct(Ptr) -> Ptr),
+        entry!(0x00b3_c4b0, cvec::construct_sized(Ptr, i32) -> Ptr),
+        entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32),
+        entry!(0x00b3_cf40, leafinfo::init_tables(Ptr<leafinfo::SIdvLeafInfo>, i32)),
+        entry!(0x00b3_d1b0, leafinfo::parse(Ptr<leafinfo::SIdvLeafInfo>, Ptr<file_access::FileAccess>)),
+        entry!(0x00b3_d720, leafinfo::construct_texture(Ptr<leafinfo::SIdvLeafTexture>) -> Ptr<leafinfo::SIdvLeafTexture>),
+        entry!(0x00b3_d800, vector_storage::destroy_string_record(Ptr) -> u32),
+        entry!(0x00b3_d830, vector_storage::construct_string_records(Ptr) -> Ptr),
+        entry!(0x00b3_d910, leafinfo::resize_textures(Ptr, u32, leafinfo::LeafTextureArg)),
+        entry!(0x00b3_e750, projectedshadow::parse(Ptr, Ptr<file_access::FileAccess>)),
+        entry!(0x00b3_ea10, projectedshadow::compute_tex_coords(Ptr, Ptr, u32, u32, u32, f32, Ptr)),
+        entry!(0x00b3_ec40, projectedshadow::closest_point(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_ed20, file_access::parse_float(Ptr<file_access::FileAccess>) -> f32),
+        entry!(0x00b3_ed80, file_access::parse_int(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_ede0, file_access::parse_int_and_skip(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_ee40, file_access::parse_string(Ptr<file_access::FileAccess>, Ptr) -> Ptr),
+        entry!(0x00b3_ef80, file_access::parse_vector(Ptr<file_access::FileAccess>, Ptr) -> Ptr),
+        entry!(0x00b3_efe0, file_access::peek_int(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_f030, camera::construct_camera(Ptr) -> Ptr),
+        entry!(0x00b3_f0a0, camera::destroy_camera(Ptr)),
+        entry!(0x00b4_0070, camera::construct_billboard_leaf(Ptr, Ptr, u8, u8, f32, u32) -> Ptr),
+        entry!(0x00b4_0850, wind::construct_info(Ptr) -> Ptr),
+        entry!(0x00b4_08b0, wind::parse_info(Ptr, Ptr<file_access::FileAccess>)),
     ]
 }

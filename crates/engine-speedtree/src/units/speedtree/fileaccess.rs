@@ -23,7 +23,7 @@ const STRING_ASSIGN: u32 = 0x0044_a580;
 const STRING_APPEND_CHARS: u32 = 0x00aa_deb0;
 const STRING_NPOS: u32 = 0x0101_73f0;
 
-/// The checked read position of a word: the index, advanced by 4, must be below the file's byte
+/// The checked read position of a word: the index must be below the file's byte
 /// count (`last - first`), else the invalid-parameter path runs; returns the address of the
 /// word at the old index.
 fn next_word(e: &mut Engine, this: Ptr<CTreeFileAccess>) -> u32 {
@@ -36,8 +36,8 @@ fn next_word(e: &mut Engine, this: Ptr<CTreeFileAccess>) -> u32 {
         e.call(INVALID_PARAMETER, &args![]);
     }
     let first = e.get(this, CTreeFileAccess::m_vMemoryFirst).addr();
-    let index = e.get(this, CTreeFileAccess::m_nIndex);
-    e.set(this, CTreeFileAccess::m_nIndex, index.wrapping_add(4));
+    let cursor = e.get(this, CTreeFileAccess::m_nIndex);
+    e.set(this, CTreeFileAccess::m_nIndex, cursor.wrapping_add(4));
     first.wrapping_add(index)
 }
 
@@ -90,7 +90,7 @@ pub fn c_tree_file_access_parse_string(
 ) -> Ptr {
     e.with_stack(0x1C, |e, local| {
         e.call(STRING_TIDY, &args![local, 0u32, 0u32]);
-        let count = c_tree_file_access_parse_int(e, this);
+        let count = e.call(0x00b3_ed80, &args![this]).i32();
         let mut at: i32 = 0;
         while at < count {
             let index = e.get(this, CTreeFileAccess::m_nIndex);
@@ -128,7 +128,7 @@ pub fn c_tree_file_access_parse_vector3(
 ) -> Ptr {
     let mut local = [0u32; 3];
     for slot in local.iter_mut() {
-        *slot = parse_float_bits(e, this);
+        *slot = x87_store32(e.call(0x00b3_ed20, &args![this]).f64());
     }
     for (i, bits) in local.iter().enumerate() {
         e.mem.set_u32(out.addr() + 4 * i as u32, *bits);
@@ -237,6 +237,38 @@ mod tests {
         assert!(panics(|| {
             fn_00b3ede0(&mut e, f);
         }));
+    }
+
+    #[test]
+    fn returning_invalid_parameter_handler_keeps_the_saved_read_index() {
+        for (reader, advanced, returns_float) in [
+            (0x00b3_ed20, 12, true),
+            (0x00b3_ed80, 12, false),
+            (0x00b3_ede0, 16, false),
+            (0x00b3_efe0, 8, false),
+        ] {
+            let mut e = engine();
+            let f = file(&mut e, &words(&[0, 0x3f80_0000, 0x4000_0000]), 4);
+            let first = e.get(f, CTreeFileAccess::m_vMemoryFirst);
+            e.set(
+                f,
+                CTreeFileAccess::m_vMemoryLast,
+                Ptr::new(first.addr() + 4),
+            );
+            let cursor = f.addr();
+            e.register_double(INVALID_PARAMETER, move |e, _| {
+                e.mem.set_u32(cursor, 8);
+                Ret::default()
+            });
+            let result = e.call(reader, &args![f]);
+            let bits = if returns_float {
+                result.f32().to_bits()
+            } else {
+                result.u32()
+            };
+            assert_eq!(bits, 0x3f80_0000, "reader {reader:08x}");
+            assert_eq!(e.get(f, CTreeFileAccess::m_nIndex), advanced);
+        }
     }
 
     #[test]

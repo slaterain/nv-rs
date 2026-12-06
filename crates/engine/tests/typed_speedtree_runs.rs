@@ -40,7 +40,6 @@ const WORD_BUY: u32 = 0x00b1_7e90;
 const WORD_TIDY: u32 = 0x00b1_7f50;
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
 const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
-const VECTORS_BUY: u32 = 0x00b1_f590;
 const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 const INT_COPY_BACKWARD: u32 = 0x00b1_6a60;
 const INT_FILL_TAIL: u32 = 0x00b1_67e0;
@@ -168,19 +167,6 @@ fn init_world(e: &mut Engine) {
         e.mem.set_u32(proxy, a[0]);
         e.mem.set_u32(a[0], proxy);
         ret(a[0])
-    });
-    e.register(VECTORS_BUY, |e, a| {
-        e.mem.set_u32(a[0] + 0x0c, 0);
-        e.mem.set_u32(a[0] + 0x10, 0);
-        e.mem.set_u32(a[0] + 0x14, 0);
-        if a[1] == 0 {
-            return ret(0);
-        }
-        let storage = e.mem.alloc(a[1] * VECTOR_SIZE);
-        e.mem.set_u32(a[0] + 0x0c, storage);
-        e.mem.set_u32(a[0] + 0x10, storage);
-        e.mem.set_u32(a[0] + 0x14, storage + a[1] * VECTOR_SIZE);
-        ret(1)
     });
     e.register(WORD_BUY, |e, a| {
         e.mem.set_u32(a[0] + 0x0c, 0);

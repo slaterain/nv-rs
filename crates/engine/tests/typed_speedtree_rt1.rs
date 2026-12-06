@@ -37,6 +37,7 @@ const LEAF_THROW_SCALE: u32 = 0x010a_5788;
 
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 const SIGNALING_NAN: u32 = 0x7f91_2345;
+const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
 const THIRD: u32 = 0x3eaa_aaab;
@@ -146,7 +147,7 @@ fn tree(e: &mut Engine) -> Ptr<Tree> {
         (Tree::m_pFrondGeometry, 0x200),
         (Tree::m_pTreeSizes, 0x1c),
         (Tree::m_pInstanceRefCount, 4),
-        (Tree::m_pInstanceList, 0x10),
+        (Tree::m_pInstanceList, 0x18),
     ] {
         let part = Ptr::new(e.mem.alloc(size));
         e.set(tree, field, part);
@@ -236,7 +237,10 @@ fn vector(e: &mut Engine, base: u32, data: u32, bytes: u32) {
 }
 
 fn instance_world(e: &mut Engine, source: Ptr<Tree>, had_instance: bool) {
-    stub(e, 0x00b0_ddc0, 0);
+    let list = e.get(source, Tree::m_pInstanceList).addr();
+    let entries = block(e, 8, &[source.addr()]);
+    vector(e, list, entries, 4);
+    e.mem.set_u32(list + 0x14, entries + 8);
     e.mem.set_u32(0x011f_8b7c, u32::MAX);
     e.mem
         .set_u32(e.get(source, Tree::m_pInstanceRefCount).addr(), 1);
@@ -283,6 +287,7 @@ fn construct_instance() {
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .local_at(0x00b0_ddc0, 1, 4)
+    .local_at(0x00b3_6b10, 2, 4)
     .setup(|e, case| {
         world(e);
         let source = tree(e);
@@ -290,7 +295,9 @@ fn construct_instance() {
         instance_world(e, source, mode == 1);
         if mode == 2 {
             throw_world(e, true);
-            throwing(e, 0x00b0_ddc0);
+            let list = e.get(source, Tree::m_pInstanceList).addr();
+            e.mem.set_u32(list + 0x14, e.mem.u32(list + 0x10));
+            throwing(e, 0x00b0_e600);
         }
         if mode == 3 {
             stub(e, ALLOCATE, 0);
@@ -322,6 +329,7 @@ fn make_instance() {
         vec![]
     })
     .local_at(0x00b0_ddc0, 1, 4)
+    .local_at(0x00b3_6b10, 2, 4)
     .family(&scene::SCENE)
     .run()
     .assert_same();
@@ -376,7 +384,6 @@ fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     let thread_data = block(e, 0x40, &[]);
     stub(e, 0x00ed_11de, thread_data);
     stub(e, 0x00ec_adda, 1000);
-    e.register_double(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
     stub(e, 0x0040_1030, 0);
     e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     e.register_double(0x00ec_7ce3, |e, a| {
@@ -409,17 +416,68 @@ fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     e.mem.set_f32(engine + 0x104, 0.125);
 }
 
+fn lighting_state(e: &mut Engine, tree: Ptr<Tree>) {
+    let engine = e.get(tree, Tree::m_pEngine).addr();
+    let lighting = e.get(tree, Tree::m_pLightingEngine).addr();
+    e.mem.set_u32(lighting + 0x38, 1);
+    e.mem.set_u32(lighting + 0x74, 3);
+    words(e, lighting + 0x48, &[THIRD, HALF, TENTH]);
+    words(e, lighting + 0x60, &[TENTH, HALF, THIRD]);
+    e.mem.set_u32(lighting + 0x70, TENTH);
+    e.map(0x0101_e000, 0x1000);
+    e.mem.set_f64(0x0101_e568, 255.0);
+    e.mem.set_u8(0x011f_8d50, 1);
+    words(
+        e,
+        0x011a_d168,
+        &[ONE, 0, 0, ONE, THIRD, TENTH, HALF, TENTH, THIRD],
+    );
+    let levels = e.mem.alloc(0x30);
+    let leaf = e.mem.alloc(0x4c);
+    words(e, leaf + 4, &[THIRD, TENTH, HALF]);
+    words(e, leaf + 0x1c, &[ONE, 0, 0]);
+    e.mem.set_u32(leaf + 0x14, 0xff70_5030);
+    let entries = block(e, 4, &[leaf]);
+    vector(e, levels, entries, 4);
+    vector(e, levels + 0x18, entries + 4, 0);
+    e.mem.set_u32(engine + 0xd8, 2);
+    e.mem.set_u32(engine + 0xec, levels);
+    // Record the centre handed to the unconverted billboard-leaf adjustment.
+    e.register_double(0x00b4_0210, |e, a| {
+        let centre = e.mem.bytes(a[1], 12);
+        e.mem.write(a[0] + 0x28, &centre);
+        Ret::default()
+    });
+}
+
+fn shadow_state(e: &mut Engine, tree: Ptr<Tree>) {
+    let shadow = block(e, 0x40, &[ONE, 0, 0, 0, ONE, 0]);
+    e.set(tree, Tree::m_pProjectedShadow, Ptr::new(shadow));
+    let embedded = e.get(tree, Tree::m_pEmbeddedTexCoords).addr();
+    words(e, embedded + 0x34, &[0, 0, ONE, 0, 0, ONE, ONE, ONE]);
+    for field in [Tree::m_pBranchGeometry, Tree::m_pFrondGeometry] {
+        let geometry = e.get(tree, field).addr();
+        let coords = block(e, 12, &[THIRD, HALF, TENTH]);
+        vector(e, geometry + 0x88, coords, 12);
+        let texture = e.mem.alloc(8);
+        vector(e, geometry + 0x148, texture, 0);
+        e.mem.set_u32(geometry + 0x15c, texture + 8);
+    }
+}
+
 fn compute_world(e: &mut Engine, extents: [u32; 6]) {
+    for page in [0x0102_2000, 0x0102_e000, 0x011f_9000] {
+        e.map(page, 0x1000);
+    }
+    e.mem.set_u32(0x0127_0a6c, 1);
+    stub(e, 0x00ec_adda, 1000);
     stubs(
         e,
         &[
-            0x00b3_cf40,
             0x00b3_1070,
             0x00b2_ed70,
             0x00b3_ccb0,
             0x00b3_c930,
-            0x00b2_a210,
-            0x00b3_ea10,
         ],
     );
     e.register_double(0x00b2_fa30, move |e, a| {
@@ -469,6 +527,7 @@ fn compute() {
             e.mem.set_u32(frond + 0x68, 1);
             e.set(tree, Tree::m_usNumFrondLodLevels, 0x0203);
             e.mem.set_u8(0x011f_8eb8, 1);
+            e.mem.set_f32(0x010a_587c, 1.0);
             let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
             for offset in [0x28, 0x40, 0x58] {
                 vector(e, frond_geometry + offset, 0, 0);
@@ -544,20 +603,18 @@ fn compute() {
                 e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
                 e.set(tree, Tree::m_bHorizontalBillboard, 1);
                 e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
-                let lighting = e.get(tree, Tree::m_pLightingEngine).addr();
-                e.mem.set_u32(lighting + 0x38, 1);
+                lighting_state(e, tree);
             }
             if mode == 3 {
                 let collision = shapes(e, &[0, 1, 2], [ONE, HALF, THIRD]);
                 e.set(tree, Tree::m_pCollisionObjects, Ptr::new(collision));
             }
             if matches!(mode, 3 | 6) {
-                let shadow = e.mem.alloc(4);
-                e.set(tree, Tree::m_pProjectedShadow, Ptr::new(shadow));
+                shadow_state(e, tree);
             }
             if mode >= 5 {
                 throw_world(e, c.word(1) != 0);
-                throwing(e, if mode == 5 { ALLOCATE } else { 0x00b3_ea10 });
+                throwing(e, if mode == 5 { ALLOCATE } else { 0x0065_78e0 });
             }
             vec![matrix, 0x731a, c.word(1)]
         },
@@ -570,6 +627,7 @@ fn compute() {
     .local_at(0x00b3_36a0, 0, 0x18)
     .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
     .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
+    .ignore_calls(SQRT_IN_PLACE)
     .run()
     .assert_same();
 }
@@ -791,7 +849,6 @@ fn load_tree() {
             throw_world(e, c.word(1) != 0);
             file_access(e, None);
             tree_loader_state(e, tree);
-            stub(e, 0x00b3_7570, 0);
             let bytes = if mode == 6 { tree_header() } else { vec![7; 4] };
             let size = u32::try_from(bytes.len()).unwrap();
             let vtable = e.mem.alloc(0x2c);
@@ -826,6 +883,10 @@ fn load_tree() {
     .assert_same();
 }
 
+fn append_words(bytes: &mut Vec<u8>, words: &[u32]) {
+    bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
+}
+
 #[test]
 fn load_tree_from_memory() {
     Diff::new(entry!(
@@ -845,11 +906,7 @@ fn load_tree_from_memory() {
             stubs(
                 e,
                 &[
-                    0x00b2_a940,
-                    0x00b2_daf0,
-                    0x00b3_7570,
                     0x00b0_e880,
-                    0x00b3_e750,
                 ],
             );
             e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
@@ -883,7 +940,7 @@ fn load_tree_from_memory() {
                 append_words(
                     &mut bytes,
                     &[
-                        0x3e81, 16013, 16014, TENTH, 18000, 19000, 19099, 19001, 20000, 20005,
+                        0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000, 19099, 19001, 20000, 20005,
                     ],
                 );
                 append_words(&mut bytes, &[THIRD; 8]);
@@ -895,7 +952,7 @@ fn load_tree_from_memory() {
                 append_words(&mut bytes, &[0, 8000]);
             }
             let size = u32::try_from(bytes.len()).unwrap();
-            let data = e.mem.alloc(size);
+            let data = e.mem.alloc(size.max(1));
             e.mem.write(data, &bytes);
             e.set(tree, Tree::m_eLeafLodMethod, lod_method);
             vec![data, size]
@@ -1480,7 +1537,6 @@ fn set_local_matrices() {
             Input::Of(&[0, 1, 2, 4]),
         ],
         |e, t, c| {
-            stub(e, 0x00b3_7570, 0);
             set_computed(e, t, c.word(0));
             vec![c.word(1), c.word(2)]
         },
@@ -1736,14 +1792,14 @@ fn compute_leaf_static_lighting() {
                 e.get(t, Tree::m_pTreeSizes).addr(),
                 &[curve, bound, 0x0080_0001, bound, curve, 2],
             );
+            lighting_state(e, t);
             let engine = e.get(t, Tree::m_pEngine).addr();
-            e.mem.set_u32(engine + 0xd8, 0x1234_0304);
-            e.mem.set_u32(engine + 0xec, 0x3f80_1234);
-            stub(e, 0x00b2_a210, 0);
+            e.mem.set_u32(engine + 0xd8, 0x1234_0002);
             vec![]
         })
         .control_words(&[control_word])
         .family(&scene::SCENE)
+        .ignore_calls(SQRT_IN_PLACE)
         .max_cases(56)
         .local_at(0x00b2_a210, 1, 12)
         .run()
