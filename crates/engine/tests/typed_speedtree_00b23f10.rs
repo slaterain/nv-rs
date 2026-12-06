@@ -10,7 +10,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frond_leaf_geometry as native};
-use engine_typed::{forms, scene};
+use engine_typed::{crt, forms, scene};
 
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
@@ -129,7 +129,6 @@ fn world(e: &mut Engine) {
         .set_f64(0x010a_4d90, f64::from_bits(0x404c_a5dc_2000_0000));
     e.register(0x00ec_9f30, |_, a| real(double(a, 0).cos()));
     e.register(0x00ec_a060, |_, a| real(double(a, 0).sin()));
-    e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
     e.register(0x00b0_d7a0, |e, _| ret(e.mem.u32(0x011f_8df0)));
     e.register(0x00ec_7c56, |_, _| Ret::default());
     // Extents are represented here as twelve words: point expansion appends a copy of the
@@ -154,46 +153,76 @@ fn world(e: &mut Engine) {
     });
 }
 
-/// The CRT functions SpeedTree's natives reach through `typed_call!`. [`world`] doubles `atan2`
-/// (`00ec9760`), a CRT member, so these tests name no CRT family and these go by address.
-const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_adb8];
+/// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here that
+/// reach it. `atan2` is a CRT member, so those tests name no CRT family ([`FrondDiff::frond_doubling_atan2`]).
+fn atan2_stand_in(e: &mut Engine) {
+    e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
+}
+
+/// The CRT functions the natives here (SpeedTree's and the Forms') reach through `typed_call!`:
+/// strlen, `_ftol2_sse`, `_errno`, rand, memcpy and strcpy. They go by address in the tests that
+/// name no CRT family; every one of them has its own Diff in `typed_crt`.
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_adb8,
+    0x00ec_44d0,
+    0x00ec_6370,
+];
 
 trait FrondDiff {
     fn frond(self) -> Diff;
+
+    /// [`FrondDiff::frond`] without the CRT family, for a test that stands in for `atan2`.
+    fn frond_doubling_atan2(self) -> Diff;
 }
 
 impl FrondDiff for Diff {
     fn frond(self) -> Diff {
-        self.family(&speedtree::SPEEDTREE)
-            .family(&forms::FORMS)
-            .family(&scene::SCENE)
-            .goes_by_address(CRT_BY_ADDRESS)
-            .family(&leaf::LEAVES)
-            // The Forms string/vector implementations fold these empty constructors and accessors;
-            // their stores and callees still compare (the same exclusions as typed_forms).
-            .ignore_calls(&[
-                0x0068_15c0,
-                0x0065_de30,
-                0x0082_5c00,
-                0x0065_f7f0,
-                0x0044_a880,
-                0x0044_a8c0,
-                0x0044_a970,
-                0x0044_a9d0,
-                0x0044_ab90,
-                0x0044_a2c0,
-                0x0044_abf0,
-            ])
-            // A by-value guide may live in the outgoing area or the uniform entry's own area.
-            .local_at(0x00b1_ff50, 0, 0x38)
-            .local_at(0x00b1_ff50, 1, 0x38)
-            .local_at(0x00b2_49d0, 0, 0x38)
-            .local_at(0x00b2_49d0, 1, 0x38)
-            .local_at(0x00b1_e970, 0, 0x18)
-            .goes_by_address(&[0x00ec_6054, 0x00ec_adb8])
-            .max_calls(100_000)
-            .max_cases(80)
+        frond_families(self, true)
     }
+
+    fn frond_doubling_atan2(self) -> Diff {
+        frond_families(self, false)
+    }
+}
+
+fn frond_families(d: Diff, name_crt: bool) -> Diff {
+    let d = d
+        .family(&speedtree::SPEEDTREE)
+        .family(&forms::FORMS)
+        .family(&scene::SCENE);
+    let d = if name_crt {
+        d.family(&crt::CRT)
+    } else {
+        d.goes_by_address(CRT_BY_ADDRESS)
+    };
+    d.family(&leaf::LEAVES)
+        // The Forms string/vector implementations fold these empty constructors and accessors;
+        // their stores and callees still compare (the same exclusions as typed_forms).
+        .ignore_calls(&[
+            0x0068_15c0,
+            0x0065_de30,
+            0x0082_5c00,
+            0x0065_f7f0,
+            0x0044_a880,
+            0x0044_a8c0,
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90,
+            0x0044_a2c0,
+            0x0044_abf0,
+        ])
+        // A by-value guide may live in the outgoing area or the uniform entry's own area.
+        .local_at(0x00b1_ff50, 0, 0x38)
+        .local_at(0x00b1_ff50, 1, 0x38)
+        .local_at(0x00b2_49d0, 0, 0x38)
+        .local_at(0x00b2_49d0, 1, 0x38)
+        .local_at(0x00b1_e970, 0, 0x18)
+        .goes_by_address(&[0x00ec_6054, 0x00ec_adb8])
+        .max_calls(100_000)
+        .max_cases(80)
 }
 
 /// Count 0/1/3, and a skipped null destination; initialized destination ranges allow overlap.
@@ -1270,10 +1299,11 @@ fn speedtree_invalidate_billboard() {
 #[test]
 fn speedtree_billboard_directions() {
     Diff::new(entry!(0x00b2_7080, native::billboard_directions(Ptr)))
-        .frond()
+        .frond_doubling_atan2()
         .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 16, 31])])
         .setup(|e, c| {
             world(e);
+            atan2_stand_in(e);
             let m = c.word(0);
             let d = block(e, 12);
             words(e, d, &[0x3f80_0001, 0x3eaa_aaab, ONE]);
@@ -1823,13 +1853,22 @@ fn rounding_rotations_billboards_and_texture_coordinates() {
             ),
         ] {
             let address = entry.0;
-            Diff::new(entry)
-                .frond()
-                .control_words(&[word])
+            // The billboard directions reach `atan2`: their Diff stands in for it and names no CRT
+            // family.
+            let billboards = address == 0x00b2_7080;
+            let diff = if billboards {
+                Diff::new(entry).frond_doubling_atan2()
+            } else {
+                Diff::new(entry).frond()
+            };
+            diff.control_words(&[word])
                 .float_sweep(0)
                 .inputs(&[Input::Flag])
                 .setup(move |e, _| {
                     world(e);
+                    if billboards {
+                        atan2_stand_in(e);
+                    }
                     let a = block(e, 36);
                     words(
                         e,

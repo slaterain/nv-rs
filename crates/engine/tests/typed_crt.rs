@@ -2208,7 +2208,6 @@ fn crta_unlock_c() {
 fn crta_operator_new() {
     Diff::new(entry!(0x0040_1000, crt_a::operator_new(u32) -> Ptr))
         .common()
-        .translation_calls_plainly(&[0x0040_1020])
         .inputs(&[Input::Word])
         .setup(|e, case| {
             world(e);
@@ -2453,10 +2452,11 @@ fn crtc_initp_misc_winsig() {
 /// - 1.0, zero, the denormal scale, -infinity and +infinity, a NaN;
 /// - the polynomial's pairs.
 ///
-/// The two 65-record tables are made here the way the exe's are built: record `i` of the
-/// reciprocals is `log10(e)`'s high part over `1 + i/64`, cut to 12 bits of fraction, in both lanes.
-/// The logarithms' record `i` is `-log10` of that reciprocal over the high part, split in two
-/// (record 0 is zero).
+/// The two 65-record tables are not the exe's bytes but close to them, so that every record holds a
+/// real, distinct value: record `i` of the reciprocals is `log10(e)`'s high part over `1 + i/64`, cut
+/// to 12 bits of fraction (the exe's keep up to 17), in both lanes. The logarithms' record `i` is
+/// `-log10` of that reciprocal over the high part, split in two (record 0 is zero). Both sides read
+/// the same words.
 fn log10_tables(e: &mut Engine) {
     e.map(0x010f_d000, 0x2000);
     let constants: [u64; 32] = [

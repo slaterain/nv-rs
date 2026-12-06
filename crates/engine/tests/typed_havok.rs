@@ -11613,8 +11613,10 @@ fn tree_query_slot(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// The broad phase's pair query (slot 0x44): logs its words and puts its pairs in the array, as
-/// many as the count at `KNOBS + 0x14` (at least one). Both handles of the first pair are the value
-/// at `KNOBS + 0x18`; those of pair `k` after it, the value at `KNOBS + 0x40 + 4 * (k - 1)`.
+/// many as the count at `KNOBS + 0x14` (at least one). The second handle of the first pair, the one
+/// the game reads (`00c97c4a`), is the value at `KNOBS + 0x18`; that of pair `k` after it, the value
+/// at `KNOBS + 0x40 + 4 * (k - 1)`. Every first handle is a decoy, the value at `KNOBS + 0x48`, so
+/// reading the wrong word differs.
 fn broad_phase_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for w in a {
         log(e, 0xbf44, *w);
@@ -11622,6 +11624,7 @@ fn broad_phase_slot(e: &mut Engine, a: &[u32]) -> Ret {
     let pairs = a[2];
     let data = e.mem.u32(KNOBS + 0x10);
     let count = e.mem.u32(KNOBS + 0x14);
+    let decoy = e.mem.u32(KNOBS + 0x48);
     e.mem.set_u32(pairs, data);
     e.mem.set_u32(pairs + 4, count);
     for k in 0..count.max(1) {
@@ -11629,7 +11632,7 @@ fn broad_phase_slot(e: &mut Engine, a: &[u32]) -> Ret {
             0 => e.mem.u32(KNOBS + 0x18),
             _ => e.mem.u32(KNOBS + 0x40 + 4 * (k - 1)),
         };
-        e.mem.set_u32(data + 8 * k, handle);
+        e.mem.set_u32(data + 8 * k, decoy);
         e.mem.set_u32(data + 8 * k + 4, handle);
     }
     ret(0)
@@ -11714,6 +11717,10 @@ fn havok_world_get_closest_points() {
         e.mem
             .set_u32(KNOBS + 0x14, if c.word(0) == 1 { 1 } else { 3 });
         e.mem.set_u32(KNOBS + 0x18, second);
+        // A collidable of its own in every pair's first word, which the game doesn't read.
+        let decoy_shape = block(e, 0x10, &[0; 4]);
+        let decoy = block(e, 0x10, &[decoy_shape, 0, 0xdec0, 0]);
+        e.mem.set_u32(KNOBS + 0x48, decoy);
         for (k, tag) in [0x9abc, 0xdef0].into_iter().enumerate() {
             let shape = block(e, 0x10, &[0; 4]);
             let more = block(e, 0x10, &[shape, 0, tag, 0]);
