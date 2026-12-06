@@ -3856,9 +3856,9 @@ fn answer(e: &Engine, n: u32) -> Ret {
 }
 
 /// [`world`] and the pages the glue reaches past it: the stand-ins' answers, the exit table's and
-/// the TLS callback's page, the stream table's handle blocks; `_lock`, `_unlock` and
-/// `_unlock_fhandle` stood in, and `LeaveCriticalSection`, which `__unlock_file` (a CRT native)
-/// reaches for a stream outside `_iob`.
+/// the TLS callback's page, the handle table's blocks (blocks -1, 0 and 1). `_lock`, `_unlock`,
+/// `_unlock_fhandle` and `__unlock_file` are CRT natives: every lock has a section, and
+/// `EnterCriticalSection` and `LeaveCriticalSection` log the section they are given.
 fn glue_world(e: &mut Engine) {
     world(e);
     e.map(ANSWERS, 0x1000);
@@ -3867,23 +3867,24 @@ fn glue_world(e: &mut Engine) {
     for i in 0..0x800u32 {
         e.mem.set_u32(BLOCKS + 4 * i, 0xffff_ffff - i);
     }
-    e.register(0x00ed_df39, |e, a| {
-        log(e, 0xdf39, a[0]);
-        ret(0)
-    });
-    e.register(0x00ed_de5f, |e, a| {
-        log(e, 0xde5f, a[0]);
+    e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
+    e.mem.set_u32(0x0127_0960, BLOCKS);
+    e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
+    for n in 0..0x24u32 {
+        e.mem.set_u32(0x011c_28a8 + 8 * n, 0x0e00_0000 + 0x20 * n);
+    }
+    e.register(0x00fd_f05c, |e, a| {
+        log(e, 0xf05c, a[0]);
         ret(0)
     });
     e.register(0x00fd_f100, |e, a| {
         log(e, 0xf100, a[0]);
         ret(0)
     });
-    e.register(0x00ee_2f5c, |e, a| {
-        log(e, 0x2f5c, a[0]);
-        ret(0)
-    });
 }
+
+/// Handles in blocks 0 and 1 and in block -1 (a negative handle).
+const HANDLES: &[u32] = &[0, 1, 0x1f, 0x20, 0x3f, 0xffff_ffe0, 0xffff_ffff];
 
 /// A PE image at `00400000`: `MZ`, the PE header at +0x80 and two sections, A (RVA `1000`, up to
 /// `cf3000`, holding the floating-point initializer pointer) and B (up to `ef3000`, holding the TLS
@@ -4040,7 +4041,7 @@ fn fwrite_finally() {
 fn close_finally() {
     Diff::new(entry!(0x00ed_81fd, glue::close_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -4053,7 +4054,7 @@ fn close_finally() {
 fn write_finally() {
     Diff::new(entry!(0x00ed_c815, glue::write_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -4066,7 +4067,7 @@ fn write_finally() {
 fn lseeki64_finally() {
     Diff::new(entry!(0x00ee_213b, glue::lseeki64_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
