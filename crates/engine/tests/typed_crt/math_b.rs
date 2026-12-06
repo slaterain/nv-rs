@@ -381,11 +381,12 @@ fn mathb_pop_two_indefinite() {
     .common()
     .inputs(&[Input::Of(KINDS), Input::F64, Input::F64])
     .float_sweep(FLOAT_SWEEP)
-    .setup(mathb_with(|_, case| {
+    .setup(|e, case| {
+        mathb_world(e);
         let mut w = vec![case.word(0)];
         w.extend(doubles(&[case.f64(1), case.f64(2)]));
         w
-    }))
+    })
     .run()
     .assert_same();
 }
@@ -398,11 +399,12 @@ fn mathb_pop_indefinite() {
     ))
     .common()
     .inputs(&[Input::Of(KINDS), Input::F64])
-    .setup(mathb_with(|_, case| {
+    .setup(|e, case| {
+        mathb_world(e);
         let mut w = vec![case.word(0)];
         w.extend(doubles(&[case.f64(1)]));
         w
-    }))
+    })
     .run()
     .assert_same();
 }
@@ -430,7 +432,10 @@ fn mathb_two_to_st0() {
         .control_words(&saved_words())
         .inputs(&[Input::F64])
         .float_sweep(FLOAT_SWEEP)
-        .setup(mathb_with(|_, case| doubles(&[case.f64(0)])))
+        .setup(|e, case| {
+            mathb_world(e);
+            doubles(&[case.f64(0)])
+        })
         .run()
         .assert_same();
 }
@@ -742,7 +747,8 @@ fn mathb_libm_error_support() {
     ])
     .max_cases(300)
     .float_sweep(FLOAT_SWEEP)
-    .setup(mathb_with(|e, case| {
+    .setup(|e, case| {
+        mathb_world(e);
         let user = case.word(1);
         e.mem.set_u32(0x0127_04a4, u32::from(user != 0));
         e.mem.set_u32(OUT + 0x1f0, user & 1);
@@ -755,7 +761,7 @@ fn mathb_libm_error_support() {
         e.mem.set_u64(OUT + 0x108, (-case.f64(4)).to_bits());
         e.mem.set_u64(OUT + 0x110, case.f64(4).to_bits());
         vec![slots[0], slots[1], slots[2], case.word(0)]
-    }))
+    })
     .run()
     .assert_same();
 }
