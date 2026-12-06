@@ -682,7 +682,7 @@ fn compute() {
 
     let reached = std::rc::Rc::new(std::cell::Cell::new(false));
     compute_fixture(Diff::new(entry), &[3], Some(reached.clone()))
-        .goes_by_address(&[0x00b0_4d40])
+        .goes_by_address(&[0x00b0_4d40, 0x00b0_8710, 0x00b0_2c90])
         .run()
         .assert_same();
     assert!(
