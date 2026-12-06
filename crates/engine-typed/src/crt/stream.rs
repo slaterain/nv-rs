@@ -24,11 +24,6 @@ const BAD_IOINFO: u32 = 0x011c_26f0;
 /// `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`), which a heap replacer may override.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-/// `__iob_func` (`00ecdf44`) and `_flush` (`00ecd8e6`).
-const IOB_FUNC: u32 = 0x00ec_df44;
-const FLUSH: u32 = 0x00ec_d8e6;
-/// The invalid-parameter report (`00ec7c30`, five words).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
 /// `_mbsnbcmp` (`00ecb849`), `_mbsnbicmp` (`00ecba8e`) and the mode strings `"ccs"`, `"UTF-8"`,
 /// `"UTF-16LE"` and `"UNICODE"` (`010f4c10` .. `010f4c28`).
 const MBSNBCMP: u32 = 0x00ec_b849;
@@ -37,11 +32,8 @@ const CCS: u32 = 0x010f_4c10;
 const UTF8: u32 = 0x010f_4c14;
 const UTF16LE: u32 = 0x010f_4c1c;
 const UNICODE: u32 = 0x010f_4c28;
-/// `EnterCriticalSection` (import slot `00fdf05c`), `_lock_file2` (`00ece05c`) and
-/// `_unlock_file2` (`00ece0ca`).
+/// `EnterCriticalSection` (import slot `00fdf05c`).
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
-const LOCK_FILE2: u32 = 0x00ec_e05c;
-const UNLOCK_FILE2: u32 = 0x00ec_e0ca;
 
 /// `EBADF`, `EINVAL` and `ERANGE`.
 const EBADF: u32 = 9;
@@ -77,7 +69,11 @@ fn set_errno(e: &mut Engine, code: u32) {
 /// `*_errno() = EINVAL`, then the invalid-parameter report with five zeros.
 fn report_einval(e: &mut Engine) {
     set_errno(e, EINVAL);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
 }
 
 /// `_cflush` counted up.
@@ -95,10 +91,12 @@ fn set_flags(e: &Engine, stream: u32, bits: u32) {
 /// Whether the stream is `stdout` or `stderr` (`__iob_func() + 0x20`, then `+ 0x40`, each a call).
 /// `Some(0)` for `stdout`, `Some(1)` for `stderr`.
 fn standard_index(e: &mut Engine, stream: u32) -> Option<u32> {
-    if stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20) {
+    let iob: Ptr = typed_call!(FAMILY, 0x00ec_df44, super::crt_a::iob_func(e));
+    if stream == iob.addr().wrapping_add(0x20) {
         return Some(0);
     }
-    if stream == e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x40) {
+    let iob: Ptr = typed_call!(FAMILY, 0x00ec_df44, super::crt_a::iob_func(e));
+    if stream == iob.addr().wrapping_add(0x40) {
         return Some(1);
     }
     None
@@ -120,7 +118,11 @@ fn standard_index(e: &mut Engine, stream: u32) -> Option<u32> {
 /// the character's low byte.
 pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     let stream = stream.addr();
-    let handle: u32 = typed_call!(FAMILY, 0x00ed_806c, super::crt_e::fileno(e, Ptr::new(stream)));
+    let handle: u32 = typed_call!(
+        FAMILY,
+        0x00ed_806c,
+        super::crt_e::fileno(e, Ptr::new(stream))
+    );
     let flags = e.mem.u32(stream + 0xc);
     if flags & (IOWRT | IORW) == 0 {
         set_errno(e, EBADF);
@@ -217,7 +219,11 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
 /// size and count 2. The stream gets `_IOWRT|_IOYOURBUF|0x1000` and 1 is answered.
 pub fn stbuf(e: &mut Engine, stream: Ptr) -> u32 {
     let stream = stream.addr();
-    let handle: u32 = typed_call!(FAMILY, 0x00ed_806c, super::crt_e::fileno(e, Ptr::new(stream)));
+    let handle: u32 = typed_call!(
+        FAMILY,
+        0x00ed_806c,
+        super::crt_e::fileno(e, Ptr::new(stream))
+    );
     if typed_call!(FAMILY, 0x00ee_2145, super::lowio::isatty(e, handle)) == 0 {
         return 0;
     }
@@ -260,7 +266,11 @@ pub fn ftbuf(e: &mut Engine, flag: u32, stream: Ptr) {
     if e.mem.u32(stream + 0xc) & IOFLRTN == 0 {
         return;
     }
-    e.call(FLUSH, &args![stream]);
+    let _: i32 = typed_call!(
+        FAMILY,
+        0x00ec_d8e6,
+        super::stdio::flush(e, Ptr::new(stream))
+    );
     let flags = e.mem.u32(stream + 0xc) & !(IOFLRTN | IOYOURBUF);
     e.mem.set_u32(stream + 0xc, flags);
     e.mem.set_u32(stream + 0x18, 0);
@@ -552,13 +562,21 @@ pub fn getstream(e: &mut Engine) -> Ptr {
                 break;
             }
             let stream = piob_stream(e, slot);
-            e.call(LOCK_FILE2, &args![index, stream]);
+            typed_call!(
+                FAMILY,
+                0x00ec_e05c,
+                super::stdio::lock_file2(e, index, Ptr::new(stream))
+            );
             let stream = piob_stream(e, slot);
             if e.mem.u8(stream + 0xc) & low_byte(IN_USE) == 0 {
                 found = stream;
                 break;
             }
-            e.call(UNLOCK_FILE2, &args![index, stream]);
+            typed_call!(
+                FAMILY,
+                0x00ec_e0ca,
+                super::stdio::unlock_file2(e, index, Ptr::new(stream))
+            );
         }
         index += 1;
     }

@@ -8,9 +8,9 @@
 //! Every call is made by address, as the exe makes it, so a test can double each one.
 
 use super::{
-    doserrno_value, errno_value, invalid_parameter_zeros, ioinfo, set_doserrno, set_errno, tsopen_mark,
-    OpenStep, CHSIZE_NOLOCK, DOSMAPERR, GET_FMODE, IMPORT_CLOSE_HANDLE, IMPORT_GET_FILE_TYPE,
-    IMPORT_GET_LAST_ERROR, INVOKE_WATSON_ADDR, READ_NOLOCK, UMASK,
+    doserrno_value, errno_value, invalid_parameter_zeros, ioinfo, set_doserrno, set_errno,
+    tsopen_mark, OpenStep, CHSIZE_NOLOCK, DOSMAPERR, GET_FMODE, IMPORT_CLOSE_HANDLE,
+    IMPORT_GET_FILE_TYPE, IMPORT_GET_LAST_ERROR, INVOKE_WATSON_ADDR, READ_NOLOCK, UMASK,
 };
 use crate::prelude::*;
 

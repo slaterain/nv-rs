@@ -107,18 +107,9 @@ const CONTROL_WORDS: &[u32] = &[
     0x027f, 0x007f, 0x037f, 0x0c7f, 0x087f, 0x047f, 0x005f, 0x0040,
 ];
 
-/// The exe's constants these routines read, the pages they live on, and the stand-ins.
+/// The exe's constants these routines read, the pages they live on, and the stand-ins. `_getptd`
+/// (`00ed11de`) is a CRT native: it finds [`PTD`] through [`thread_data`].
 fn world(e: &mut Engine) {
-    world_without_getptd(e);
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
-        ret(PTD)
-    });
-}
-
-/// [`world`] without its `_getptd` stand-in, for a test whose translation reaches `_getptd`
-/// plainly: there it runs translated on both sides.
-fn world_without_getptd(e: &mut Engine) {
     e.map(LOG, 0x2000);
     for page in [
         0x0101_2000,

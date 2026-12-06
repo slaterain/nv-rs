@@ -32,9 +32,6 @@ const KERNEL32_NAME: u32 = 0x010f_29e8;
 const ENCODE_POINTER_NAME: u32 = 0x010f_29d8;
 const DECODE_POINTER_NAME: u32 = 0x010f_2a04;
 
-/// `_unlock` (`00edde5f`), the lock the `__finally` block leaves.
-const UNLOCK: u32 = 0x00ed_de5f;
-
 /// The four words `__init_pointers`' set-ups store.
 const INITP_SLOT_0464: u32 = 0x0127_0464;
 const INITP_SLOT_0724: u32 = 0x0127_0724;
@@ -128,5 +125,5 @@ pub fn initp_slot_072c(e: &mut Engine, value: u32) {
 // Typed from 00eddf30
 /// The `__finally` block of `__mtinitlocknum` (its own function; it uses no frame): `_unlock(0xA)`.
 pub fn mtinitlocknum_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xau32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xau32));
 }

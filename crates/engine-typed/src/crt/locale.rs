@@ -11,16 +11,10 @@
 use super::{low_byte, mem, signed, string, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_amsg_exit` (`00eccc55`).
-const AMSG_EXIT: u32 = 0x00ec_cc55;
-/// `free` (`00ecd291`), `_malloc`'s body (`00ecd1c7`), `__calloc_crt` (`00ed0d24`) and `__freea`
-/// (`00ec8e14`).
+/// `free` (`00ecd291`), `_malloc`'s body (`00ecd1c7`) and `__calloc_crt` (`00ed0d24`).
 const FREE: u32 = 0x00ec_d291;
 const MALLOC: u32 = 0x00ec_d1c7;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-const FREEA: u32 = 0x00ec_8e14;
-/// `_LocaleUpdate::_LocaleUpdate` (`00ec660e`, thiscall: object, locale).
-const LOCALE_UPDATE: u32 = 0x00ec_660e;
 /// `atol`'s body (`00eca6bd`) and `_wctomb_s_l` (`00ee21a9`).
 const ATOL: u32 = 0x00ec_a6bd;
 const WCTOMB_S_L: u32 = 0x00ee_21a9;
@@ -138,7 +132,7 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
         info
     };
     if info == 0 {
-        e.call(AMSG_EXIT, &args![0x20u32]);
+        typed_call!(FAMILY, 0x00ec_cc55, super::runtime::amsg_exit(e, 0x20u32));
     }
     info
 }
@@ -149,7 +143,11 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
 pub fn isleadbyte_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
     e.with_stack(0x10, |e, update| {
         let update = update.addr();
-        e.call(LOCALE_UPDATE, &args![update, locale]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_660e,
+            super::thread_data::locale_update(e, update, locale)
+        );
         let kind = ctype(e, update, c & 0xff) & 0x8000;
         release(e, update);
         kind
@@ -166,7 +164,11 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
         let update = frame.addr();
         let text = update + 0x10;
         let kind_slot = update + 0x14;
-        e.call(LOCALE_UPDATE, &args![update, locale]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_660e,
+            super::thread_data::locale_update(e, update, locale)
+        );
         let word = unsigned(c);
         let kind = if word.wrapping_add(1) <= 0x100 {
             ctype(e, update, word)
@@ -216,7 +218,11 @@ pub fn crt_get_string_type_a(
 ) -> u32 {
     e.with_stack(0x10, |e, update| {
         let update = update.addr();
-        e.call(LOCALE_UPDATE, &args![update, locale]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_660e,
+            super::thread_data::locale_update(e, update, locale)
+        );
         let result: u32 = typed_call!(
             FAMILY,
             0x00ee_11e9,
@@ -358,7 +364,7 @@ fn string_type_wide(e: &mut Engine, buffer: u32, a: &StringTypeWide) -> u32 {
             .u32();
         e.mem.set_u32(a.result_slot, result);
     }
-    e.call(FREEA, &args![buffer]);
+    typed_call!(FAMILY, 0x00ec_8e14, super::crt_e::freea(e, buffer));
     e.mem.u32(a.result_slot)
 }
 
@@ -592,7 +598,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
             }
         }
     }
-    e.call(FREEA, &args![wide]);
+    typed_call!(FAMILY, 0x00ec_8e14, super::crt_e::freea(e, wide));
     result
 }
 

@@ -3,14 +3,13 @@
 //! dispatch and two of its handlers. Each follows its translation in `engine-core`; the calls it
 //! makes stay calls by address unless the callee is native in this family.
 
+use super::FAMILY;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{x87_fxam, X87Ext};
-use engine_core::{args, Engine, Ptr};
+use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `__encode_pointer` (`00ed0f17`), called by `__encoded_null`.
 const ENCODE_POINTER: u32 = 0x00ed_0f17;
-/// `_unlock` (`00edde5f`), the two `_initptd` finally blocks' callee.
-const UNLOCK: u32 = 0x00ed_de5f;
 /// `InterlockedIncrement`, the step `___addlocaleref` applies to every locale count.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 /// The `MemoryManager` singleton (`011f6238`), the address `get_memory_manager` (`00401020`) answers.
@@ -38,13 +37,13 @@ pub fn encoded_null(e: &mut Engine) -> u32 {
 // Typed from 00ed1153
 /// The first `__finally` block of `_initptd`: `_unlock(0xD)`.
 pub fn fn_00ed1153(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xdu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xdu32));
 }
 
 // Typed from 00ed115c
 /// The second `__finally` block of `_initptd`: `_unlock(0xC)`.
 pub fn fn_00ed115c(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
 }
 
 // Typed from 00401000

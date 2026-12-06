@@ -10,8 +10,6 @@
 use super::FAMILY;
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// The C runtime's `_atexit` (`cdecl(function)`).
-const ATEXIT: u32 = 0x00ec_658f;
 /// `MemoryManager::Allocate` (`00aa3e40`, `thiscall`, the size; Xbox PDB) on the manager at
 /// `011f6238`: the platform layer's heap in its place, and overridable (the heap replacer).
 const ALLOCATE: u32 = 0x00aa_3e40;
@@ -64,7 +62,11 @@ pub fn system_utility(e: &mut Engine) -> Ptr {
             0x00af_30a0,
             construct_system_utility(e, Ptr::new(SYSTEM_UTILITY))
         );
-        e.call(ATEXIT, &args![SYSTEM_UTILITY_ATEXIT]);
+        let _: i32 = typed_call!(
+            FAMILY,
+            0x00ec_658f,
+            super::runtime::atexit(e, Ptr::new(SYSTEM_UTILITY_ATEXIT))
+        );
     }
     Ptr::new(SYSTEM_UTILITY)
 }
@@ -100,7 +102,11 @@ pub fn save_data_utility(e: &mut Engine) -> Ptr {
             0x00af_2ed0,
             construct_save_data_utility(e, Ptr::new(SAVE_DATA_UTILITY))
         );
-        e.call(ATEXIT, &args![SAVE_DATA_UTILITY_ATEXIT]);
+        let _: i32 = typed_call!(
+            FAMILY,
+            0x00ec_658f,
+            super::runtime::atexit(e, Ptr::new(SAVE_DATA_UTILITY_ATEXIT))
+        );
     }
     Ptr::new(SAVE_DATA_UTILITY)
 }
@@ -136,7 +142,11 @@ pub fn msg_dialog_utility(e: &mut Engine) -> Ptr {
             0x00af_33f0,
             construct_msg_dialog_utility(e, Ptr::new(MSG_DIALOG_UTILITY))
         );
-        e.call(ATEXIT, &args![MSG_DIALOG_UTILITY_ATEXIT]);
+        let _: i32 = typed_call!(
+            FAMILY,
+            0x00ec_658f,
+            super::runtime::atexit(e, Ptr::new(MSG_DIALOG_UTILITY_ATEXIT))
+        );
     }
     Ptr::new(MSG_DIALOG_UTILITY)
 }

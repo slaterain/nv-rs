@@ -13,17 +13,9 @@
 use super::{low_byte, low_half, low_word, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_LocaleUpdate::_LocaleUpdate` (thiscall: the object, the locale or null).
-const LOCALE_UPDATE: u32 = 0x00ec_660e;
-/// The invalid-parameter report (five words).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
 /// `_malloc_crt` (cdecl: the size) and `free` (cdecl: the block).
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-/// `__decode_pointer` (cdecl: the encoded pointer).
-const DECODE_POINTER: u32 = 0x00ed_0f92;
-/// `_get_printf_count_output` (no arguments).
-const GET_PRINTF_COUNT_OUTPUT: u32 = 0x00ec_9df9;
 
 /// The `ioinfo` blocks (`__pioinfo`, 0x20 entries of 0x40 bytes a block; `textmode` and `unicode`
 /// bits at +0x24) and the entry for handles -1 and -2 (`__badioinfo`).
@@ -259,7 +251,11 @@ fn release_locale(e: &Engine, update: u32) {
 fn invalid(e: &mut Engine, update: u32) -> i32 {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(slot.addr(), EINVAL);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
     release_locale(e, update);
     -1
 }
@@ -403,7 +399,11 @@ fn float(e: &mut Engine, out: &mut Output, conv: &mut Conversion, ch: u8) {
     e.mem.set_u32(value, low);
     e.mem.set_u32(value + 4, high);
     let update = out.update();
-    let convert = e.call(DECODE_POINTER, &args![e.mem.u32(CFLTCVT)]).u32();
+    let convert = typed_call!(
+        FAMILY,
+        0x00ed_0f92,
+        super::crt_b::decode_pointer(e, e.mem.u32(CFLTCVT))
+    );
     e.call(
         convert,
         &args![
@@ -418,11 +418,19 @@ fn float(e: &mut Engine, out: &mut Output, conv: &mut Conversion, ch: u8) {
     );
     let alternate = conv.flags & FL_ALTERNATE;
     if alternate != 0 && conv.precision == 0 {
-        let force = e.call(DECODE_POINTER, &args![e.mem.u32(FORCDECPT)]).u32();
+        let force = typed_call!(
+            FAMILY,
+            0x00ed_0f92,
+            super::crt_b::decode_pointer(e, e.mem.u32(FORCDECPT))
+        );
         e.call(force, &args![buffer, update]);
     }
     if ch == b'g' && alternate == 0 {
-        let crop = e.call(DECODE_POINTER, &args![e.mem.u32(CROPZEROS)]).u32();
+        let crop = typed_call!(
+            FAMILY,
+            0x00ed_0f92,
+            super::crt_b::decode_pointer(e, e.mem.u32(CROPZEROS))
+        );
         e.call(crop, &args![buffer, update]);
     }
     if e.mem.u8(buffer) == b'-' {
@@ -556,7 +564,12 @@ fn conversion(e: &mut Engine, out: &mut Output, conv: &mut Conversion, ch: u8) -
         }
         b'n' => {
             let target = out.word(e);
-            if e.call(GET_PRINTF_COUNT_OUTPUT, &args![]).u32() == 0 {
+            if typed_call!(
+                FAMILY,
+                0x00ec_9df9,
+                super::stdio::get_printf_count_output(e)
+            ) == 0
+            {
                 return None;
             }
             let written = e.mem.u32(out.at(COUNT));
@@ -794,7 +807,11 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
             argument: args,
         };
         let update = out.update();
-        e.call(LOCALE_UPDATE, &args![update, locale]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_660e,
+            super::thread_data::locale_update(e, update, locale)
+        );
         if out.stream == 0 || refused(e, out.stream) || format.addr() == 0 {
             return invalid(e, update);
         }

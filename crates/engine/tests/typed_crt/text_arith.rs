@@ -97,13 +97,13 @@ fn text_at(i: u32) -> u32 {
     TEXTS_AT + 0x20 * i
 }
 
-/// [`with`] over [`world_without_getptd`]: `_LocaleUpdate`'s translation reaches `_getptd` plainly,
-/// so it runs translated on both sides and finds [`PTD`] through the stand-ins [`locales`] sets.
+/// [`with`] for `_LocaleUpdate`'s callers: `_getptd` finds [`PTD`] through the stand-ins
+/// [`locales`] sets.
 fn with_getptd(
     f: impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static,
 ) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
     move |e, case| {
-        world_without_getptd(e);
+        world(e);
         globals(e, case.word(case.0.len() - 1));
         f(e, case)
     }

@@ -43,35 +43,16 @@ const DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const TLS_FREE: u32 = 0x00fd_f050;
 
-/// Callees outside the family, cdecl: `__calloc_crt` (count, size), `_malloc` (size) and `free`
-/// (overridable); `___set_flsgetvalue` (none), `__decode_pointer` and `__encode_pointer` (pointer),
-/// `_initptd` (block, locale info), `_amsg_exit` (error number), `__crtExitProcess` (code),
-/// `__removelocaleref` and `__freetlocinfo` (locale info), `__crt_waiting_on_module_handle`
-/// (name), `__mtterm`, `__init_pointers`, `__invoke_watson` (five words), `strcpy_s` (buffer,
-/// size, text), `__crtMessageBoxA` (text, caption, type), `__set_error_mode` (mode) and the
-/// debugger hook `00ed5bae` (one word; it clears `01270a60`); and `_freefls`' two `__finally`
-/// blocks, which unlock 0xD and 0xC.
+/// Callees outside the family, cdecl: `__calloc_crt` (count, size), `_malloc` (size), `free`
+/// (overridable), `__invoke_watson` (five words), `strcpy_s` (buffer, size, text),
+/// `__crtMessageBoxA` (text, caption, type) and `__set_error_mode` (mode).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-const SET_FLSGETVALUE: u32 = 0x00ed_100d;
-const DECODE_POINTER: u32 = 0x00ed_0f92;
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
-const INIT_PTD: u32 = 0x00ed_107e;
-const AMSG_EXIT: u32 = 0x00ec_cc55;
-const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
-const REMOVE_LOCALE_REF: u32 = 0x00ec_f645;
-const FREE_TLOCINFO: u32 = 0x00ec_f46d;
-const WAITING_ON_MODULE_HANDLE: u32 = 0x00ec_cc25;
-const MTTERM: u32 = 0x00ed_1041;
-const INIT_POINTERS: u32 = 0x00ec_cf0f;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
 const SET_ERROR_MODE: u32 = 0x00ee_1dac;
-const DEBUGGER_HOOK: u32 = 0x00ed_5bae;
-const FREEFLS_MBC_FINALLY: u32 = 0x00ed_1312;
-const FREEFLS_LOCALE_FINALLY: u32 = 0x00ed_131e;
 
 /// The FLS index (`011c1cbc`), the TLS index (`011c1cc0`), the four FLS function pointers
 /// (`0126fe00`.., encoded once set up) and `__crtTlsAlloc` (`00ed1004`), the stand-in for
@@ -172,16 +153,24 @@ fn watson_unless_zero(e: &mut Engine, result: u32) {
 pub fn getptd_noexit(e: &mut Engine) -> u32 {
     let last_error = e.call(GET_LAST_ERROR, &[]).u32();
     let index = e.mem.u32(FLS_INDEX);
-    let get_value = e.call(SET_FLSGETVALUE, &[]).u32();
+    let get_value = typed_call!(FAMILY, 0x00ed_100d, super::thread_data::set_flsgetvalue(e));
     let mut block = e.call(get_value, &[index]).u32();
     if block == 0 {
         block = e.call(CALLOC_CRT, &[1, PTD_SIZE]).u32();
         if block != 0 {
             let index = e.mem.u32(FLS_INDEX);
             let encoded = e.mem.u32(FLS_SET_VALUE_POINTER);
-            let set_value = e.call(DECODE_POINTER, &[encoded]).u32();
+            let set_value = typed_call!(
+                FAMILY,
+                0x00ed_0f92,
+                super::crt_b::decode_pointer(e, encoded)
+            );
             if e.call(set_value, &[index, block]).u32() != 0 {
-                e.call(INIT_PTD, &[block, 0]);
+                typed_call!(
+                    FAMILY,
+                    0x00ed_107e,
+                    super::thread_data::initptd(e, block, 0)
+                );
                 let thread = e.call(GET_CURRENT_THREAD_ID, &[]).u32();
                 e.mem.set_u32(block.wrapping_add(4), u32::MAX);
                 e.mem.set_u32(block, thread);
@@ -201,7 +190,7 @@ pub fn getptd_noexit(e: &mut Engine) -> u32 {
 pub fn getptd(e: &mut Engine) -> u32 {
     let block = typed_call!(FAMILY, 0x00ed_1165, getptd_noexit(e));
     if block == 0 {
-        e.call(AMSG_EXIT, &[0x10]);
+        typed_call!(FAMILY, 0x00ec_cc55, super::runtime::amsg_exit(e, 0x10));
     }
     block
 }
@@ -231,25 +220,29 @@ pub fn freefls(e: &mut Engine, block: u32) {
     if mbc != 0 && e.call(INTERLOCKED_DECREMENT, &[mbc]).u32() == 0 && mbc != INITIAL_MBC_INFO {
         e.call(FREE, &[mbc]);
     }
-    e.call(FREEFLS_MBC_FINALLY, &[]);
+    typed_call!(FAMILY, 0x00ed_1312, super::glue::unlock_mbc_finally(e));
     typed_call!(FAMILY, 0x00ed_df39, lock(e, 0xc));
     let info = e.mem.u32(block.wrapping_add(0x6c));
     if info != 0 {
-        e.call(REMOVE_LOCALE_REF, &[info]);
+        let _: u32 = typed_call!(FAMILY, 0x00ec_f645, super::crt_d::removelocaleref(e, info));
         if info != e.mem.u32(GLOBAL_LOCALE_INFO)
             && info != INITIAL_LOCALE_INFO
             && e.mem.u32(info) == 0
         {
-            e.call(FREE_TLOCINFO, &[info]);
+            typed_call!(
+                FAMILY,
+                0x00ec_f46d,
+                super::thread_data::freetlocinfo(e, info)
+            );
         }
     }
-    e.call(FREEFLS_LOCALE_FINALLY, &[]);
+    typed_call!(FAMILY, 0x00ed_131e, super::glue::unlock_locale_finally(e));
     e.call(FREE, &[block]);
 }
 
 /// `__mtterm` and 0: how `__mtinit` fails once the TLS slot is set.
 fn mtinit_fails(e: &mut Engine) -> u32 {
-    e.call(MTTERM, &[]);
+    typed_call!(FAMILY, 0x00ed_1041, super::thread_data::mtterm(e));
     0
 }
 
@@ -265,7 +258,11 @@ fn mtinit_fails(e: &mut Engine) -> u32 {
 pub fn mtinit(e: &mut Engine) -> u32 {
     let mut module = e.call(GET_MODULE_HANDLE_W, &[KERNEL32_NAME]).u32();
     if module == 0 {
-        module = e.call(WAITING_ON_MODULE_HANDLE, &[KERNEL32_NAME]).u32();
+        module = typed_call!(
+            FAMILY,
+            0x00ec_cc25,
+            super::thread_data::crt_waiting_on_module_handle(e, KERNEL32_NAME)
+        );
     }
     if module == 0 {
         return mtinit_fails(e);
@@ -302,7 +299,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
     if e.call(tls_set_value, &[tls_index, get_value]).u32() == 0 {
         return 0;
     }
-    e.call(INIT_POINTERS, &[]);
+    typed_call!(FAMILY, 0x00ec_cf0f, super::thread_data::init_pointers(e));
     for slot in [
         FLS_ALLOC_POINTER,
         FLS_GET_VALUE_POINTER,
@@ -310,14 +307,18 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         FLS_FREE_POINTER,
     ] {
         let plain = e.mem.u32(slot);
-        let encoded = e.call(ENCODE_POINTER, &[plain]).u32();
+        let encoded = typed_call!(FAMILY, 0x00ed_0f17, super::crt_b::encode_pointer(e, plain));
         e.mem.set_u32(slot, encoded);
     }
     if typed_call!(FAMILY, 0x00ed_ddbd, mtinitlocks(e)) == 0 {
         return mtinit_fails(e);
     }
     let encoded = e.mem.u32(FLS_ALLOC_POINTER);
-    let fls_alloc = e.call(DECODE_POINTER, &[encoded]).u32();
+    let fls_alloc = typed_call!(
+        FAMILY,
+        0x00ed_0f92,
+        super::crt_b::decode_pointer(e, encoded)
+    );
     let fls_index = e.call(fls_alloc, &[0x00ed_11f8]).u32();
     e.mem.set_u32(FLS_INDEX, fls_index);
     if fls_index == u32::MAX {
@@ -329,11 +330,19 @@ pub fn mtinit(e: &mut Engine) -> u32 {
     }
     let fls_index = e.mem.u32(FLS_INDEX);
     let encoded = e.mem.u32(FLS_SET_VALUE_POINTER);
-    let fls_set = e.call(DECODE_POINTER, &[encoded]).u32();
+    let fls_set = typed_call!(
+        FAMILY,
+        0x00ed_0f92,
+        super::crt_b::decode_pointer(e, encoded)
+    );
     if e.call(fls_set, &[fls_index, block]).u32() == 0 {
         return mtinit_fails(e);
     }
-    e.call(INIT_PTD, &[block, 0]);
+    typed_call!(
+        FAMILY,
+        0x00ed_107e,
+        super::thread_data::initptd(e, block, 0)
+    );
     let thread = e.call(GET_CURRENT_THREAD_ID, &[]).u32();
     e.mem.set_u32(block.wrapping_add(4), u32::MAX);
     e.mem.set_u32(block, thread);
@@ -356,11 +365,11 @@ pub fn report_gsfailure(e: &mut Engine) {
     e.mem.set_u32(GS_EXCEPTION_FLAGS, 1);
     let debugger = e.call(IS_DEBUGGER_PRESENT, &[]).u32();
     e.mem.set_u32(GS_DEBUGGER_PRESENT, debugger);
-    e.call(DEBUGGER_HOOK, &[1]);
+    typed_call!(FAMILY, 0x00ed_5bae, super::glue::clear_watson_word(e, 1));
     e.call(SET_UNHANDLED_EXCEPTION_FILTER, &[0]);
     e.call(UNHANDLED_EXCEPTION_FILTER, &[GS_EXCEPTION_POINTERS]);
     if e.mem.u32(GS_DEBUGGER_PRESENT) == 0 {
-        e.call(DEBUGGER_HOOK, &[1]);
+        typed_call!(FAMILY, 0x00ed_5bae, super::glue::clear_watson_word(e, 1));
     }
     let process = e.call(GET_CURRENT_PROCESS, &[]).u32();
     e.call(TERMINATE_PROCESS, &[process, STACK_BUFFER_OVERRUN]);
@@ -535,7 +544,11 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     if e.mem.u32(LOCKS_READY) == 0 {
         typed_call!(FAMILY, 0x00ed_2ab7, ff_msgbanner(e));
         typed_call!(FAMILY, 0x00ed_290c, nmsg_write(e, 0x1e));
-        e.call(CRT_EXIT_PROCESS, &[0xff]);
+        typed_call!(
+            FAMILY,
+            0x00ec_cca9,
+            super::runtime::crt_exit_process(e, 0xffi32)
+        );
     }
     let entry = lock_entry(number);
     if e.mem.u32(entry) != 0 {
@@ -575,7 +588,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
 pub fn lock(e: &mut Engine, number: u32) {
     let entry = lock_entry(number);
     if e.mem.u32(entry) == 0 && typed_call!(FAMILY, 0x00ed_de76, mtinitlocknum(e, number)) == 0 {
-        e.call(AMSG_EXIT, &[0x11]);
+        typed_call!(FAMILY, 0x00ec_cc55, super::runtime::amsg_exit(e, 0x11));
     }
     let section = e.mem.u32(entry);
     e.call(ENTER_CRITICAL_SECTION, &[section]);
@@ -588,4 +601,3 @@ pub fn lock(e: &mut Engine, number: u32) {
 pub fn crt_init_crit_sec_and_spin_count(e: &mut Engine, section: u32, spin: u32) -> u32 {
     e.call(INIT_CRITICAL_SECTION_SPIN, &[section, spin]).u32()
 }
-

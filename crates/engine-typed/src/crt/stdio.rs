@@ -21,9 +21,6 @@ use super::{math, mem, runtime, signed, unsigned, FAMILY};
 use engine_core::abi::{Ret, RetVal};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `_lock` (`00eddf39`) and `_unlock` (`00edde5f`), cdecl: the lock number.
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
 /// `EnterCriticalSection` and `LeaveCriticalSection` (KERNEL32 import slots).
 const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
@@ -31,22 +28,8 @@ const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const GET_FILE_ATTRIBUTES: u32 = 0x00fd_f160;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
 /// `_write` (`00edc743`: handle, buffer, count), `_close` (`00ed813a`),
-/// `_freebuf` (`00ed8207`) and `free` (`00ecd291`, overridable).
-const WRITE: u32 = 0x00ed_c743;
-const CLOSE: u32 = 0x00ed_813a;
-const FREEBUF: u32 = 0x00ed_8207;
+/// `free` (`00ecd291`, overridable).
 const FREE: u32 = 0x00ec_d291;
-/// `_getstream` (`00ed8501`: a free stream, locked, or 0) and `_openfile` (`00ed8238`: path,
-/// mode, share flag, stream).
-const GETSTREAM: u32 = 0x00ed_8501;
-const OPENFILE: u32 = 0x00ed_8238;
-/// `_stbuf` (`00ed7d48`: the stream, answers a flag), `_output_l` (`00ed2f21`: stream, format,
-/// locale, argument list), `_ftbuf` (`00ed7de4`: the flag, the stream) and `_flsbuf`
-/// (`00ed2d64`: the character, the stream).
-const STBUF: u32 = 0x00ed_7d48;
-const OUTPUT_L: u32 = 0x00ed_2f21;
-const FTBUF: u32 = 0x00ed_7de4;
-const FLSBUF: u32 = 0x00ed_2d64;
 /// `_vsnprintf_l` (`00ecdd3e`: destination, count, format, locale, argument list).
 const VSNPRINTF_L: u32 = 0x00ec_dd3e;
 
@@ -136,7 +119,11 @@ pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, arguments: &[u32]) -> i
         }
     }
     if result == 0 {
-        let flag = e.call(STBUF, &args![stream]).u32();
+        let flag: u32 = typed_call!(
+            FAMILY,
+            0x00ed_7d48,
+            super::stream::stbuf(e, Ptr::new(stream))
+        );
         let size = 4 * u32::try_from(arguments.len().max(1)).expect("fprintf: too many words");
         result = e.with_stack(size, |e, list| {
             let mut at = list.addr();
@@ -144,9 +131,17 @@ pub fn fprintf(e: &mut Engine, stream: Ptr, format: Ptr, arguments: &[u32]) -> i
                 e.mem.set_u32(at, *word);
                 at += 4;
             }
-            e.call(OUTPUT_L, &args![stream, format, 0u32, list]).i32()
+            typed_call!(
+                FAMILY,
+                0x00ed_2f21,
+                super::output::output_l(e, Ptr::new(stream), Ptr::new(format), 0u32, list)
+            )
         });
-        e.call(FTBUF, &args![flag, stream]);
+        typed_call!(
+            FAMILY,
+            0x00ed_7de4,
+            super::stream::ftbuf(e, flag, Ptr::new(stream))
+        );
     }
     typed_call!(FAMILY, 0x00ec_e08e, unlock_file(e, Ptr::new(stream)));
     result
@@ -175,13 +170,18 @@ pub fn fclose_nolock(e: &mut Engine, stream: Ptr) -> i32 {
     let mut result = -1;
     if e.mem.u8(stream + FLAGS) & 0x83 != 0 {
         result = typed_call!(FAMILY, 0x00ec_d8e6, flush(e, Ptr::new(stream)));
-        e.call(FREEBUF, &args![stream]);
+        typed_call!(
+            FAMILY,
+            0x00ed_8207,
+            super::stream::freebuf(e, Ptr::new(stream))
+        );
         let handle: u32 = typed_call!(
             FAMILY,
             0x00ed_806c,
             super::crt_e::fileno(e, Ptr::new(stream))
         );
-        if e.call(CLOSE, &args![handle]).i32() < 0 {
+        let closed: i32 = typed_call!(FAMILY, 0x00ed_813a, super::lowio::close(e, handle));
+        if closed < 0 {
             result = -1;
         } else {
             let name = e.mem.u32(stream + 0x1c);
@@ -206,7 +206,8 @@ pub fn fsopen(e: &mut Engine, path: Ptr, mode: Ptr, share: u32) -> Ptr {
         refuse(e);
         return Ptr::new(0);
     }
-    let stream = e.call(GETSTREAM, &args![]).u32();
+    let stream: Ptr = typed_call!(FAMILY, 0x00ed_8501, super::stream::getstream(e));
+    let stream = stream.addr();
     if stream == 0 {
         set_errno(e, EMFILE);
         return Ptr::new(0);
@@ -215,7 +216,12 @@ pub fn fsopen(e: &mut Engine, path: Ptr, mode: Ptr, share: u32) -> Ptr {
         set_errno(e, EINVAL);
         0
     } else {
-        e.call(OPENFILE, &args![path, mode, share, stream]).u32()
+        let opened: Ptr = typed_call!(
+            FAMILY,
+            0x00ed_8238,
+            super::stream::openfile(e, Ptr::new(path), Ptr::new(mode), share, Ptr::new(stream))
+        );
+        opened.addr()
     };
     typed_call!(FAMILY, 0x00ec_e08e, unlock_file(e, Ptr::new(stream)));
     Ptr::new(opened)
@@ -294,7 +300,12 @@ pub fn fwrite_nolock(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream:
                 0x00ed_806c,
                 super::crt_e::fileno(e, Ptr::new(stream))
             );
-            let written = e.call(WRITE, &args![handle, data, chunk]).u32();
+            let written: i32 = typed_call!(
+                FAMILY,
+                0x00ed_c743,
+                super::lowio::write(e, handle, Ptr::new(data), chunk)
+            );
+            let written = unsigned(written);
             if written == 0xffff_ffff {
                 set_flags(e, stream, 0x20);
                 return elements(left);
@@ -308,7 +319,12 @@ pub fn fwrite_nolock(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream:
             }
         } else {
             let character = unsigned(i32::from(e.mem.i8(data)));
-            if e.call(FLSBUF, &args![character, stream]).i32() == -1 {
+            let flushed: i32 = typed_call!(
+                FAMILY,
+                0x00ed_2d64,
+                super::stream::flsbuf(e, character, Ptr::new(stream))
+            );
+            if flushed == -1 {
                 return elements(left);
             }
             data = data.wrapping_add(1);
@@ -403,7 +419,12 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
                 0x00ed_806c,
                 super::crt_e::fileno(e, Ptr::new(stream))
             );
-            if e.call(WRITE, &args![handle, base, held]).u32() == held {
+            let written: i32 = typed_call!(
+                FAMILY,
+                0x00ed_c743,
+                super::lowio::write(e, handle, Ptr::new(base), held)
+            );
+            if unsigned(written) == held {
                 let flags = e.mem.u32(stream + FLAGS);
                 if flags & 0x80 != 0 {
                     e.mem.set_u32(stream + FLAGS, flags & !2);
@@ -436,7 +457,7 @@ pub fn lock_file(e: &mut Engine, stream: Ptr) {
     let stream = stream.addr();
     match iob_lock(stream) {
         Some(number) => {
-            e.call(LOCK, &args![number]);
+            typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, number));
             set_flags(e, stream, 0x8000);
         }
         None => {
@@ -452,7 +473,11 @@ pub fn lock_file(e: &mut Engine, stream: Ptr) {
 pub fn lock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     let stream = stream.addr();
     if index < 0x14 {
-        e.call(LOCK, &args![unsigned(index).wrapping_add(0x10)]);
+        typed_call!(
+            FAMILY,
+            0x00ed_df39,
+            super::threads::lock(e, unsigned(index).wrapping_add(0x10))
+        );
         set_flags(e, stream, 0x8000);
     } else {
         e.call(ENTER_CRITICAL_SECTION, &args![stream.wrapping_add(0x20)]);
@@ -468,7 +493,7 @@ pub fn unlock_file(e: &mut Engine, stream: Ptr) {
         Some(number) => {
             let flags = e.mem.u32(stream + FLAGS) & !0x8000;
             e.mem.set_u32(stream + FLAGS, flags);
-            e.call(UNLOCK, &args![number]);
+            typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, number));
         }
         None => {
             e.call(LEAVE_CRITICAL_SECTION, &args![stream.wrapping_add(0x20)]);
@@ -485,7 +510,11 @@ pub fn unlock_file2(e: &mut Engine, index: i32, stream: Ptr) {
     if index < 0x14 {
         let flags = e.mem.u32(stream + FLAGS) & !0x8000;
         e.mem.set_u32(stream + FLAGS, flags);
-        e.call(UNLOCK, &args![unsigned(index).wrapping_add(0x10)]);
+        typed_call!(
+            FAMILY,
+            0x00ed_de5f,
+            super::threads::unlock(e, unsigned(index).wrapping_add(0x10))
+        );
     } else {
         e.call(LEAVE_CRITICAL_SECTION, &args![stream.wrapping_add(0x20)]);
     }

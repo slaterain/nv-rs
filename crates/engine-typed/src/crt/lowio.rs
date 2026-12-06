@@ -19,12 +19,7 @@ const NHANDLE: u32 = 0x0127_094c;
 const APP_TYPE: u32 = 0x011c_19b0;
 const UMASK: u32 = 0x0126_fdb8;
 
-/// `__doserrno` (`00ec85f6`, cdecl: the slot's address), `_dosmaperr` (`00ec8609`, cdecl: a
-/// Windows error), the invalid-parameter report (`00ec7c30`, five words) and `__invoke_watson`
-/// (`00ec7b08`, five words).
-const DOSERRNO: u32 = 0x00ec_85f6;
-const DOSMAPERR: u32 = 0x00ec_8609;
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
+/// `__invoke_watson` (`00ec7b08`, five words).
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
@@ -110,7 +105,8 @@ fn errno_value(e: &mut Engine) -> u32 {
 
 /// `_doserrno`'s slot.
 fn doserrno_slot(e: &mut Engine) -> u32 {
-    e.call(DOSERRNO, &args![]).u32()
+    let slot: Ptr = typed_call!(FAMILY, 0x00ec_85f6, super::runtime::doserrno(e));
+    slot.addr()
 }
 
 /// `_doserrno` set to `code`.
@@ -121,12 +117,16 @@ fn set_doserrno(e: &mut Engine, code: u32) {
 
 /// The invalid-parameter report with five zeros.
 fn invalid_parameter(e: &mut Engine) {
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
 }
 
 /// `_dosmaperr(code)`.
 fn dosmaperr(e: &mut Engine, code: u32) {
-    e.call(DOSMAPERR, &args![code]);
+    typed_call!(FAMILY, 0x00ec_8609, super::crt_c::dosmaperr(e, code));
 }
 
 /// `GetLastError()`.
