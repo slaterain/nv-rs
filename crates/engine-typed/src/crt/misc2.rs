@@ -1,6 +1,6 @@
 //! The smaller C runtime pieces of the translation's `units/crt/misc2.rs`: the null-locale wrappers
 //! (`_mbsnbcpy`, `_wcstombs`, `_wcstombs_s`, `_mbsnbcmp`, `_mbsnbicmp`, the game's own copies of
-//! the two compares, and `00ecdf2d`), `std::exception`'s destructor, the flushing family
+//! the two compares, and `strtod`), `std::exception`'s destructor, the flushing family
 //! (`_fflush_nolock`, `flsall`, `fflush`, `_flushall`), `wcslen`, the error texts
 //! (`_get_sys_err_msg`, `strerror`, `__sys_nerr`, `__sys_errlist`), `_commit`, `___get_sigabrt`,
 //! `__statfp` and `__clrfp`, and the `__finally` blocks that give a lock or a handle back.
@@ -9,7 +9,7 @@
 //! as the translations take them. The exe's structured exception frames (`__SEH_prolog4`) are not
 //! modelled, as in the translations: `flsall`, `fflush` and `_commit` run their `__finally` blocks
 //! on the way out by calling them. The x87 status word is not modelled either: `__statfp` and
-//! `__clrfp` answer 0, as their translations do. No floats are computed here; `00ecdf2d` hands back
+//! `__clrfp` answer 0, as their translations do. No floats are computed here; `strtod` hands back
 //! the double its callee leaves. `free` (`00ecd291`, overridable), `_lock`, `_unlock`, the handle
 //! locks and the locale-taking routines the wrappers pass on to are called by address; the stream
 //! locks, `_flush`, `_fileno` and `__iob_func` are this family's (`stdio.rs`, `crt_e.rs`,
@@ -36,14 +36,14 @@ const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// The routines the null-locale wrappers pass on to, the locale last: `_mbsnbcpy_l`
 /// (`00eca820`), `__wcstombs_l_helper` (`00ecaa70`), `__wcstombs_s_l` (`00ecaccc`),
-/// `__mbsnbcmp_l` (`00ecb6df`), `__mbsnbicmp_l` (`00ecb863`) and `00ecde0e` (two words and a
-/// locale, a double in `ST0`).
+/// `__mbsnbcmp_l` (`00ecb6df`), `__mbsnbicmp_l` (`00ecb863`) and `_strtod_l` (`00ecde0e`: two
+/// words and a locale, a double in `ST0`).
 const MBSNBCPY_L: u32 = 0x00ec_a820;
 const WCSTOMBS_L_HELPER: u32 = 0x00ec_aa70;
 const WCSTOMBS_S_L: u32 = 0x00ec_accc;
 const MBSNBCMP_L: u32 = 0x00ec_b6df;
 const MBSNBICMP_L: u32 = 0x00ec_b863;
-const FN_00ECDE0E: u32 = 0x00ec_de0e;
+const STRTOD_L: u32 = 0x00ec_de0e;
 /// The import slots of KERNEL32 `FlushFileBuffers` and `GetLastError`.
 const FLUSH_FILE_BUFFERS: u32 = 0x00fd_f138;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
@@ -341,10 +341,10 @@ pub fn strerror(e: &mut Engine, number: u32) -> u32 {
 }
 
 // Typed from 00ecdf2d
-/// The null-locale form of `00ecde0e`, cdecl: its two words and a null locale; the double it
-/// leaves in `ST0`.
-pub fn fn_00ecdf2d(e: &mut Engine, a: u32, b: u32) -> f64 {
-    e.call(FN_00ECDE0E, &args![a, b, 0u32]).f64()
+/// `strtod`, cdecl: text and end pointer; `_strtod_l` with no locale, the double it leaves in
+/// `ST0`.
+pub fn strtod(e: &mut Engine, a: u32, b: u32) -> f64 {
+    e.call(STRTOD_L, &args![a, b, 0u32]).f64()
 }
 
 // Typed from 00ed049c
@@ -546,7 +546,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_db00, wcslen(u32) -> u32),
         entry!(0x00ec_db1a, get_sys_err_msg(u32) -> u32),
         entry!(0x00ec_db42, strerror(u32) -> u32),
-        entry!(0x00ec_df2d, fn_00ecdf2d(u32, u32) -> f64),
+        entry!(0x00ec_df2d, strtod(u32, u32) -> f64),
         entry!(0x00ed_049c, setlocale_copy_finally()),
         entry!(0x00ed_04a8, setlocale_publish_finally()),
         entry!(0x00ed_5a9a, statfp() -> u32),

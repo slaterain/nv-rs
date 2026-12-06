@@ -6,7 +6,7 @@
 //! `mbstowcs_s`; `_c_exit`, `_fptrap`, `__RTDynamicCast`'s exception filter and five `__finally`
 //! blocks that give the heap lock or the handle lock back (LIBCMT's `_ctype.c`, `fputc.c`,
 //! `ungetc.c`, `fgetc.c`, `fgetpos.c`, `fsetpos.c`, `setvbuf.c`, `vprintf.c`, `mbstowcs.c`,
-//! `crt0dat.c`, `crt0fp.c`, `rtti.cpp`, `typinfo.cpp`, `stdexcpt.cpp`).
+//! `crt0dat.c`, `crt0fp.c`, and the C++ runtime's RTTI, `type_info` and exception sources).
 //!
 //! `isalnum` (`00ec89e9`) stays translated: it is overridable (`data/overridable.tsv`:
 //! ImprovedConsole), and a family on by default may not hold an overridable address.
@@ -178,7 +178,7 @@ pub fn type_info_deleting_destructor(e: &mut Engine, this: u32, flags: u32) -> u
 // Typed from 00ec44a1
 /// `__RTDynamicCast`'s `__except` filter, its frame's `EXCEPTION_POINTERS` the argument: 1 for an
 /// access violation (0xC0000005), else 0.
-pub fn rt_dynamic_cast_filter(e: &mut Engine, pointers: u32) -> u32 {
+pub fn access_violation_filter(e: &mut Engine, pointers: u32) -> u32 {
     let record = e.mem.u32(pointers);
     u32::from(e.mem.u32(record) == 0xc000_0005)
 }
@@ -524,7 +524,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_3685, locimp_deleting_destructor(u32, u32) -> u32),
         entry!(0x00ec_409b, type_info_destructor(u32)),
         entry!(0x00ec_40ab, type_info_deleting_destructor(u32, u32) -> u32),
-        entry!(0x00ec_44a1, rt_dynamic_cast_filter(u32) -> u32),
+        entry!(0x00ec_44a1, access_violation_filter(u32) -> u32),
         entry!(0x00ec_79e2, bad_cast_copy(u32, u32) -> u32),
         entry!(0x00ec_79ff, bad_cast_destructor(u32) -> u32),
         entry!(0x00ec_7a45, non_rtti_object_from_text(u32, u32) -> u32),

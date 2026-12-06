@@ -287,8 +287,8 @@ fn bad_exception_destructor() {
 
 /// Each exception code: an access violation, a division by zero, none, a breakpoint.
 #[test]
-fn rt_dynamic_cast_filter() {
-    Diff::new(entry!(0x00ec_44a1, misc5::rt_dynamic_cast_filter(u32) -> u32))
+fn access_violation_filter() {
+    Diff::new(entry!(0x00ec_44a1, misc5::access_violation_filter(u32) -> u32))
         .common()
         .inputs(&[Input::Of(&[0xc000_0005, 0xc000_0094, 0, 0x8000_0003])])
         .setup(|e, case| {
@@ -419,13 +419,25 @@ fn locimp_deleting_destructor() {
 
 // ---- Forwarders ----
 
+/// The lock table's sections, all set up, so `_lock` and `_unlock` only enter and leave them.
+const LOCK_TABLE: u32 = 0x011c_28a8;
+
+/// `vprintf` on `stdout`, whose lock is the lock table's: [`world`] with `_lock` and `_unlock`
+/// running as they are (the translations of `_lock_file` and `_unlock_file` call them plainly), the
+/// critical-section imports, `_output_l`, `_stbuf` and `_ftbuf` standing in.
 #[test]
 fn vprintf() {
     Diff::new(entry!(0x00ec_be60, misc5::vprintf(u32, u32) -> u32))
         .common()
+        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f])
         .inputs(&[Input::Of(&[PAGE + 0x10, 0]), Input::Of(&[OUT, 0])])
         .setup(|e, case| {
-            misc_world(e);
+            world(e);
+            for n in 0..0x24u32 {
+                e.mem.set_u32(LOCK_TABLE + 8 * n, 0x0e00_0000 + 0x20 * n);
+            }
+            stand_in!(e, 0x00fd_f05c, |_, _| 0);
+            stand_in!(e, 0x00fd_f100, |_, _| 0);
             stand_in!(e, 0x00ed_2f21, |e, a| {
                 for w in &a[1..4] {
                     log(e, 0x2f22, *w);

@@ -171,53 +171,91 @@ fn passed_on(e: &mut Engine, tag: u32, words: &[u32]) -> Ret {
 const TEXTS: &[u32] = &[PAGE + 0x10, PAGE + 0x20, 0];
 const COUNTS: &[u32] = &[5, 0, 0xffff_ffff];
 
-/// A wrapper of three words.
-fn three_words(entry: (u32, AbiFn)) {
-    Diff::new(entry)
-        .common()
-        .inputs(&[Input::Of(TEXTS), Input::Of(TEXTS), Input::Of(COUNTS)])
-        .setup(|e, case| {
-            files(e);
-            case.words()
-        })
+/// The cases this file's wrappers and `__finally` blocks share.
+trait Misc2Cases {
+    /// A wrapper of three words.
+    fn three_words(self) -> Diff;
+    /// A `__finally` block that unlocks the stream it is given.
+    fn unlocks_its_stream(self) -> Diff;
+}
+
+impl Misc2Cases for Diff {
+    fn three_words(self) -> Diff {
+        self.common()
+            .inputs(&[Input::Of(TEXTS), Input::Of(TEXTS), Input::Of(COUNTS)])
+            .setup(|e, case| {
+                files(e);
+                case.words()
+            })
+    }
+
+    fn unlocks_its_stream(self) -> Diff {
+        self.common()
+            .translation_calls_plainly(&[UNLOCK])
+            .inputs(&[
+                Input::Of(UNLOCKED_STREAMS),
+                Input::Of(&[0x8002, 0, 0xffff_ffff]),
+            ])
+            .setup(|e, case| {
+                files(e);
+                e.mem.set_u32(case.word(0) + 0xc, case.word(1));
+                vec![case.word(0)]
+            })
+    }
+}
+
+#[test]
+fn game_mbsnbcmp() {
+    Diff::new(entry!(
+        0x0071_cfd0,
+        misc2::game_mbsnbcmp(u32, u32, u32) -> u32
+    ))
+    .three_words()
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_mbsnicmp() {
+    Diff::new(entry!(
+        0x0071_cff0,
+        misc2::game_mbsnicmp(u32, u32, u32) -> u32
+    ))
+    .three_words()
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn mbsnbcpy() {
+    Diff::new(entry!(0x00ec_a903, misc2::mbsnbcpy(u32, u32, u32) -> u32))
+        .three_words()
         .run()
         .assert_same();
 }
 
 #[test]
-fn game_mbsnbcmp() {
-    three_words(entry!(
-        0x0071_cfd0,
-        misc2::game_mbsnbcmp(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn game_mbsnicmp() {
-    three_words(entry!(
-        0x0071_cff0,
-        misc2::game_mbsnicmp(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn mbsnbcpy() {
-    three_words(entry!(0x00ec_a903, misc2::mbsnbcpy(u32, u32, u32) -> u32));
-}
-
-#[test]
 fn wcstombs() {
-    three_words(entry!(0x00ec_acb2, misc2::wcstombs(u32, u32, u32) -> u32));
+    Diff::new(entry!(0x00ec_acb2, misc2::wcstombs(u32, u32, u32) -> u32))
+        .three_words()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn mbsnbcmp() {
-    three_words(entry!(0x00ec_b849, misc2::mbsnbcmp(u32, u32, u32) -> u32));
+    Diff::new(entry!(0x00ec_b849, misc2::mbsnbcmp(u32, u32, u32) -> u32))
+        .three_words()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn mbsnbicmp() {
-    three_words(entry!(0x00ec_ba8e, misc2::mbsnbicmp(u32, u32, u32) -> u32));
+    Diff::new(entry!(0x00ec_ba8e, misc2::mbsnbicmp(u32, u32, u32) -> u32))
+        .three_words()
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -283,42 +321,36 @@ fn printf_finally() {
 /// it, and one of the test's own.
 const UNLOCKED_STREAMS: &[u32] = &[IOB, IOB_MIDDLE, IOB_LAST, IOB - 1, IOB_LAST + 1, A];
 
-/// A `__finally` block that unlocks the stream it is given.
-fn unlocks_its_stream(entry: (u32, AbiFn)) {
-    Diff::new(entry)
-        .common()
-        .translation_calls_plainly(&[UNLOCK])
-        .inputs(&[
-            Input::Of(UNLOCKED_STREAMS),
-            Input::Of(&[0x8002, 0, 0xffff_ffff]),
-        ])
-        .setup(|e, case| {
-            files(e);
-            e.mem.set_u32(case.word(0) + 0xc, case.word(1));
-            vec![case.word(0)]
-        })
+#[test]
+fn fread_s_finally() {
+    Diff::new(entry!(0x00ec_b39e, misc2::fread_s_finally(u32)))
+        .unlocks_its_stream()
         .run()
         .assert_same();
 }
 
 #[test]
-fn fread_s_finally() {
-    unlocks_its_stream(entry!(0x00ec_b39e, misc2::fread_s_finally(u32)));
-}
-
-#[test]
 fn ftell_finally() {
-    unlocks_its_stream(entry!(0x00ec_b5c6, misc2::ftell_finally(u32)));
+    Diff::new(entry!(0x00ec_b5c6, misc2::ftell_finally(u32)))
+        .unlocks_its_stream()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn fseek_finally() {
-    unlocks_its_stream(entry!(0x00ec_b6d5, misc2::fseek_finally(u32)));
+    Diff::new(entry!(0x00ec_b6d5, misc2::fseek_finally(u32)))
+        .unlocks_its_stream()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn fflush_finally() {
-    unlocks_its_stream(entry!(0x00ec_dab9, misc2::fflush_finally(u32)));
+    Diff::new(entry!(0x00ec_dab9, misc2::fflush_finally(u32)))
+        .unlocks_its_stream()
+        .run()
+        .assert_same();
 }
 
 #[test]

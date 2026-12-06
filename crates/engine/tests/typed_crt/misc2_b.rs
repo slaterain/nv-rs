@@ -1,10 +1,10 @@
-//! The error texts, `_commit`, `___get_sigabrt`, `__statfp`, `__clrfp`, `00ecdf2d` and the
+//! The error texts, `_commit`, `___get_sigabrt`, `__statfp`, `__clrfp`, `strtod` and the
 //! `__finally` blocks of `engine_typed::crt::misc2` (`00ecdb1a` to `00ee3056`), each against its
 //! translation.
 //!
 //! What stands in, besides the glue's world: `__calloc_crt` (answering [`ANSWERS`]`+4`), and for
 //! `_commit` `___lock_fhandle` (closing the handle when the case says), `__get_osfhandle`,
-//! `FlushFileBuffers` and `GetLastError`; `00ecde0e` answers a double made of its words. The error
+//! `FlushFileBuffers` and `GetLastError`; `_strtod_l` answers a double made of its words. The error
 //! table is the test's own: a short text, a null entry (`strcpy_s` refuses it), a text longer than
 //! `strerror`'s buffer, and the "unknown" entry, with a word before the table for a negative
 //! count.
@@ -89,10 +89,10 @@ fn strerror() {
         .assert_same();
 }
 
-/// The words `00ecde0e` is handed, through the double it answers.
+/// The words `_strtod_l` is handed, through the double it answers.
 #[test]
-fn fn_00ecdf2d() {
-    Diff::new(entry!(0x00ec_df2d, misc2::fn_00ecdf2d(u32, u32) -> f64))
+fn strtod() {
+    Diff::new(entry!(0x00ec_df2d, misc2::strtod(u32, u32) -> f64))
         .common()
         .inputs(&[
             Input::Of(&[0, PAGE + 0x10, 0xffff_ffff]),

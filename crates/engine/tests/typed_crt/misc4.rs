@@ -224,35 +224,67 @@ fn exception_what() {
         .assert_same();
 }
 
-/// The derived constructors from a text: the exception constructor gets the address of a stack
-/// word holding it.
-fn derived_from_text(d: Diff) -> Diff {
-    d.common()
-        .local_at(0x00ec_78f1, 1, 4)
-        .inputs(&[Input::Of(TEXTS), Input::Flag])
-        .setup(|e, case| {
-            misc4_world(e);
-            e.mem.set_u32(MALLOC_FAILS, case.word(1));
-            vec![THIS, case.word(0)]
-        })
+/// The cases this file's constructors, destructors and `__finally` blocks share.
+trait Misc4Cases {
+    /// The derived constructors from a text: the exception constructor gets the address of a stack
+    /// word holding it.
+    fn derived_from_text(self) -> Diff;
+    /// The scalar deleting destructors: an exception owning its text or not, under each flag word
+    /// (bit 0 deletes).
+    fn deleting_destructor(self) -> Diff;
+    /// The `__finally` blocks that give a stream back, on each stream.
+    fn stream_finally(self) -> Diff;
+}
+
+impl Misc4Cases for Diff {
+    fn derived_from_text(self) -> Diff {
+        self.common()
+            .local_at(0x00ec_78f1, 1, 4)
+            .inputs(&[Input::Of(TEXTS), Input::Flag])
+            .setup(|e, case| {
+                misc4_world(e);
+                e.mem.set_u32(MALLOC_FAILS, case.word(1));
+                vec![THIS, case.word(0)]
+            })
+    }
+
+    fn deleting_destructor(self) -> Diff {
+        self.common()
+            .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
+            .setup(|e, case| {
+                misc4_world(e);
+                other_exception(e, PAGE + 0x10, case.word(0));
+                e.mem.set_u32(OTHER, 0x5100_1234);
+                vec![OTHER, case.word(1)]
+            })
+    }
+
+    fn stream_finally(self) -> Diff {
+        self.common()
+            .translation_calls_plainly(&[UNLOCK])
+            .inputs(&[Input::Of(STREAMS), Input::Of(STREAM_FLAGS)])
+            .setup(|e, case| stream_case(e, case.word(0), case.word(1)))
+    }
 }
 
 #[test]
 fn bad_typeid_from_text() {
-    derived_from_text(Diff::new(entry!(
+    Diff::new(entry!(
         0x00ec_7a0a,
         misc4::bad_typeid_from_text(u32, u32) -> u32
-    )))
+    ))
+    .derived_from_text()
     .run()
     .assert_same();
 }
 
 #[test]
 fn bad_exception_from_text() {
-    derived_from_text(Diff::new(entry!(
+    Diff::new(entry!(
         0x00ec_e2d2,
         misc4::bad_exception_from_text(u32, u32) -> u32
-    )))
+    ))
+    .derived_from_text()
     .run()
     .assert_same();
 }
@@ -272,45 +304,35 @@ fn bad_typeid_copy() {
         .assert_same();
 }
 
-/// The scalar deleting destructors: an exception owning its text or not, under each flag word
-/// (bit 0 deletes).
-fn deleting_destructor(d: Diff) -> Diff {
-    d.common()
-        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
-        .setup(|e, case| {
-            misc4_world(e);
-            other_exception(e, PAGE + 0x10, case.word(0));
-            e.mem.set_u32(OTHER, 0x5100_1234);
-            vec![OTHER, case.word(1)]
-        })
-}
-
 #[test]
 fn exception_deleting_destructor() {
-    deleting_destructor(Diff::new(entry!(
+    Diff::new(entry!(
         0x00ec_7a8a,
         misc4::exception_deleting_destructor(u32, u32) -> u32
-    )))
+    ))
+    .deleting_destructor()
     .run()
     .assert_same();
 }
 
 #[test]
 fn bad_cast_deleting_destructor() {
-    deleting_destructor(Diff::new(entry!(
+    Diff::new(entry!(
         0x00ec_7aab,
         misc4::bad_cast_deleting_destructor(u32, u32) -> u32
-    )))
+    ))
+    .deleting_destructor()
     .run()
     .assert_same();
 }
 
 #[test]
 fn bad_exception_deleting_destructor() {
-    deleting_destructor(Diff::new(entry!(
+    Diff::new(entry!(
         0x00ec_e2fb,
         misc4::bad_exception_deleting_destructor(u32, u32) -> u32
-    )))
+    ))
+    .deleting_destructor()
     .run()
     .assert_same();
 }
@@ -341,72 +363,66 @@ fn vprintf_helper() {
     .assert_same();
 }
 
-/// The `__finally` blocks that give a stream back, on each stream.
-fn stream_finally(d: Diff) -> Diff {
-    d.common()
-        .translation_calls_plainly(&[UNLOCK])
-        .inputs(&[Input::Of(STREAMS), Input::Of(STREAM_FLAGS)])
-        .setup(|e, case| stream_case(e, case.word(0), case.word(1)))
-}
-
 #[test]
 fn vprintf_helper_finally() {
-    stream_finally(Diff::new(entry!(
-        0x00ec_be58,
-        misc4::vprintf_helper_finally(u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00ec_be58, misc4::vprintf_helper_finally(u32)))
+        .stream_finally()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn fputc_finally() {
-    stream_finally(Diff::new(entry!(0x00ec_d4c6, misc4::fputc_finally(u32))))
+    Diff::new(entry!(0x00ec_d4c6, misc4::fputc_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }
 
 #[test]
 fn ungetc_finally() {
-    stream_finally(Diff::new(entry!(0x00ec_d627, misc4::ungetc_finally(u32))))
+    Diff::new(entry!(0x00ec_d627, misc4::ungetc_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }
 
 #[test]
 fn fgetc_finally() {
-    stream_finally(Diff::new(entry!(0x00ec_d72d, misc4::fgetc_finally(u32))))
+    Diff::new(entry!(0x00ec_d72d, misc4::fgetc_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }
 
 #[test]
 fn setvbuf_finally() {
-    stream_finally(Diff::new(entry!(0x00ec_d8dc, misc4::setvbuf_finally(u32))))
+    Diff::new(entry!(0x00ec_d8dc, misc4::setvbuf_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }
 
 #[test]
 fn tmpfile_helper_finally() {
-    stream_finally(Diff::new(entry!(
-        0x00ec_f05a,
-        misc4::tmpfile_helper_finally(u32)
-    )))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x00ec_f05a, misc4::tmpfile_helper_finally(u32)))
+        .stream_finally()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn ftelli64_finally() {
-    stream_finally(Diff::new(entry!(0x00ed_f0cc, misc4::ftelli64_finally(u32))))
+    Diff::new(entry!(0x00ed_f0cc, misc4::ftelli64_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }
 
 #[test]
 fn fseeki64_finally() {
-    stream_finally(Diff::new(entry!(0x00ed_f1b7, misc4::fseeki64_finally(u32))))
+    Diff::new(entry!(0x00ed_f1b7, misc4::fseeki64_finally(u32)))
+        .stream_finally()
         .run()
         .assert_same();
 }

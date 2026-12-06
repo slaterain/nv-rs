@@ -608,10 +608,15 @@ fn throw_world(e: &mut Engine, typed: bool) {
     let what = e.mem.alloc(16);
     e.mem.set_cstr(what, b"bad file");
     stub(e, 0x0f20_0010, what);
-    stub(e, 0x00ec_79a1, 0);
-    stub(e, 0x00ec_db42, what);
+    stub(e, 0x00ed_1165, 0);
     e.put_vtable(0x010f_1fa4, &[0, 0x0f20_0010]);
     e.register(0x00ec_d1c7, |e, a| ret(e.mem.alloc(a[0])));
+    e.register(0x00ec_d291, |e, a| {
+        if a[0] != 0 {
+            e.mem.free(a[0]);
+        }
+        Ret::default()
+    });
     stub(e, 0x0064_df10, 0);
     e.register_double(FORMAT, move |e, a| {
         let text = if typed {

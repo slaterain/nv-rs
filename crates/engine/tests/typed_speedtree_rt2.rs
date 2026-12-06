@@ -226,7 +226,6 @@ fn world_naming_crt(e: &mut Engine) {
             words(e, a[0], &[0, 0, 0]);
             answer(a[0])
         }),
-        (0x00ec_79a1, |_, _| Ret::default()),
         (0x00ac_a270, |e, a| {
             let b = e.mem.bytes(a[1], 0x28);
             e.mem.write(a[0], &b);
@@ -244,7 +243,6 @@ fn world_naming_crt(e: &mut Engine) {
             text(e, a[0], &s);
             answer(a[0])
         }),
-        (0x00ec_db42, |_, _| answer(0x010a_51ec)),
         (0x00ec_7894, |_, _| panic!("tree file parse error")),
         (0x00b3_e6c0, |_, a| answer(a[0])),
         (0x00b3_e750, |e, a| {
@@ -284,6 +282,13 @@ fn world_naming_crt(e: &mut Engine) {
     }
     let thread_data = e.mem.alloc(0x40);
     e.register_double(0x00ed_1165, move |_, _| answer(thread_data));
+    // `strerror` runs as it is: the thread's buffer is there, and the error table (`_sys_nerr`,
+    // `_sys_errlist`) has one text.
+    let buffer = e.mem.alloc(0x86);
+    e.mem.set_u32(thread_data + 0x24, buffer);
+    e.map(0x011c_2000, 0x1000);
+    e.mem.set_u32(0x011c_2a78, 1);
+    e.mem.set_u32(0x011c_29c8, 0x010a_51ec);
 }
 
 fn throw_from(e: &mut Engine, address: u32, kind: &[u8]) {
