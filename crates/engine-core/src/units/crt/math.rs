@@ -1158,7 +1158,7 @@ pub fn fn_00ed2795(e: &mut Engine, slot: u32) {
 fn enter_body(e: &mut Engine) -> u16 {
     let saved = x87_control_word(e);
     if saved != 0x027f {
-        fn_00ed2795(e, u32::from(saved));
+        e.call(0x00ed_2795, &args![u32::from(saved)]);
     }
     saved
 }
@@ -1218,9 +1218,9 @@ pub fn fn_00ed281e(e: &mut Engine, st0: f64, saved: u32) -> f64 {
 /// `ST0` rounded to a double (`FST`): an exponent of zero (a zero or a denormal result) is scaled
 /// by `FSCALE` with `010f2abc` and, unless its magnitude reaches `010f2aac`, multiplied by
 /// `010f2acc` (`FMUL`), and reported as error type 4 (underflow); an exponent of all ones is
-/// scaled with `010f2ab4` and, when its magnitude is above `010f2aa4` (or unordered), multiplied
-/// by `010f2ac4`, and reported as type 3 (overflow). Any other result: `0x027f` returns it as it
-/// is; with the precision exception masked in the saved word (bit 5), or unmasked but no flag
+/// scaled with `010f2ab4` and, when its magnitude is above `010f2aa4` (not when unordered),
+/// multiplied by `010f2ac4`, and reported as type 3 (overflow). Any other result: `0x027f` returns
+/// it as it is; with the precision exception masked in the saved word (bit 5), or unmasked but no flag
 /// raised, the word is loaded back and it is returned; unmasked and raised, it is reported as
 /// type 8. The report is `00ed2720` (two arguments) for the operation 0x1d, else
 /// `__startOneArgErrorHandling` (`00ed2737`, `trig.rs`).
@@ -3192,7 +3192,7 @@ fn stack_x87(
 }
 
 /// The end of the bodies' result paths: the fast exit with the math-error switch set, else
-/// `__math_exit` (`trig.rs`) with the operation and the name.
+/// `__math_exit` (`00ed282b`, by address) with the operation and the name.
 fn inverse_exit(
     e: &mut Engine,
     result: X87Ext,
@@ -3207,12 +3207,17 @@ fn inverse_exit(
         return result;
     }
     let st0 = result.store64();
-    let r = super::trig::math_exit(e, operation, name, st0, u32::from(saved), 0, low, high);
+    let r = e
+        .call(
+            0x00ed_282b,
+            &args![operation, name, st0, u32::from(saved), 0u32, low, high],
+        )
+        .f64();
     X87Ext::load64(r)
 }
 
 /// The end of the bodies' error paths, with the error type in `EAX`: the fast exit with the
-/// switch set, else `__startOneArgErrorHandling` (`trig.rs`).
+/// switch set, else `__startOneArgErrorHandling` (`00ed2737`, by address).
 #[allow(clippy::too_many_arguments)]
 fn inverse_error(
     e: &mut Engine,
@@ -3229,17 +3234,21 @@ fn inverse_error(
         return result;
     }
     let st0 = result.store64();
-    let r = super::trig::start_one_arg_error_handling(
-        e,
-        kind,
-        name,
-        operation,
-        st0,
-        u32::from(saved),
-        0,
-        low,
-        high,
-    );
+    let r = e
+        .call(
+            0x00ed_2737,
+            &args![
+                kind,
+                name,
+                operation,
+                st0,
+                u32::from(saved),
+                0u32,
+                low,
+                high
+            ],
+        )
+        .f64();
     X87Ext::load64(r)
 }
 
@@ -3304,7 +3313,7 @@ fn acos_x87(e: &mut Engine, zf: bool, eax: u32, x: X87Ext, low: u32, high: u32) 
         }
     } else {
         if saved != 0x027f {
-            fn_00ed2795(e, u32::from(saved));
+            e.call(0x00ed_2795, &args![u32::from(saved)]);
         }
         if eax < 0x3ff0_0000 {
             let one = X87Ext::load64(1.0);
@@ -3362,7 +3371,7 @@ fn asin_x87(e: &mut Engine, zf: bool, eax: u32, x: X87Ext, low: u32, high: u32) 
         }
     } else {
         if saved != 0x027f {
-            fn_00ed2795(e, u32::from(saved));
+            e.call(0x00ed_2795, &args![u32::from(saved)]);
         }
         if eax < 0x3ff0_0000 {
             let one = X87Ext::load64(1.0);
@@ -4727,7 +4736,7 @@ fn run_handler(e: &mut Engine, d: &mut Dispatch, target: u32) {
         0x00ed_26b7 => nan_sum_both(d),
         0x00ed_26f6 => pop_two_indefinite(e, d),
         // fmod
-        0x00ec_9144 => fmod_finite(e, d),
+        0x00ec_9144 => fmod_finite(e, &mut d.fpu),
         0x00ed_2654 => pop_two_load_zero(&mut d.fpu),
         _ => panic!("{target:08x}: a dispatch handler not translated"),
     }
@@ -5336,7 +5345,7 @@ pub fn atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
 /// `_CIatan2` (the register form of `atan2`; no label in the map), `y` in `ST1`, `x` in `ST0`
 /// (registered `y` first): the descriptor and `__cintrindisp2`.
 pub fn ci_atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
-    cintrindisp2(e, ATAN2_DESCRIPTOR, y, x)
+    e.call(0x00ed_6070, &args![ATAN2_DESCRIPTOR, y, x]).f64()
 }
 
 // ---- log and log10 ------------------------------------------------------------------------------
@@ -5780,22 +5789,29 @@ pub fn fmod(e: &mut Engine, y: f64, x: f64) -> f64 {
 /// `FSTSW AX; SAHF; JP` finds C2 set, `FPREM` or, with the Pentium flaw flag at 1 (read each
 /// round), the partial remainder `00ed6cfc` (`fdiv.rs`, the condition codes it leaves); `FSTP
 /// ST1` leaves the remainder.
-fn fmod_finite(e: &mut Engine, d: &mut Dispatch) {
-    d.fpu.fxch(1);
+fn fmod_finite(e: &mut Engine, fpu: &mut Fpu) {
+    fpu.fxch(1);
     loop {
         let status = if e.global::<u32>(FDIV_FLAWED) == 1 {
-            super::fdiv::call_fprem_adjusted(e, &mut d.fpu.st)
+            super::fdiv::call_fprem_adjusted(e, &mut fpu.st)
         } else {
-            let (r, status) = x87_fprem(d.fpu.st(0), d.fpu.st(1));
-            d.fpu.set(0, r);
+            let (r, status) = x87_fprem(fpu.st(0), fpu.st(1));
+            fpu.set(0, r);
             status
         };
         if status & X87_STATUS_C2 == 0 {
             break;
         }
     }
-    let r = d.fpu.pop();
-    d.fpu.set(0, r);
+    let r = fpu.pop();
+    fpu.set(0, r);
+}
+
+/// The registered form of `00ec9144`: `ST0` (`x`), `ST1` (`y`); the remainder in `ST0`.
+pub fn fn_00ec9144(e: &mut Engine, st0: f64, st1: f64) -> f64 {
+    let mut fpu = two_registers(st0, st1);
+    fmod_finite(e, &mut fpu);
+    fpu.st(0).store64()
 }
 
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -5824,6 +5840,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_9b00, ci_pow(f64, f64) -> f64),
         entry!(0x00ec_9b5d, fn_00ec9b5d(u32, f64, u32, f64, f64) -> f64),
         entry!(0x00ec_9d22, fn_00ec9d22(f64) -> u32),
+        entry!(0x00ec_9144, fn_00ec9144(f64, f64) -> f64),
         entry!(0x00ed_955d, fn_00ed955d(f64, f64, Ptr) -> u32),
         entry!(0x00ed_94f7, d_inttype(f64) -> u32),
         entry!(0x00ec_75e5, fpclass(f64) -> u32),

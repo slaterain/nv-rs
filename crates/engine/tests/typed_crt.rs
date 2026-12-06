@@ -24,6 +24,10 @@ mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
 
+// Batch core-005: the x87 maths and their entries.
+#[path = "typed_crt/math_a.rs"]
+mod math_a;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
