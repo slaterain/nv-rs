@@ -808,38 +808,6 @@ fn set_samples(e: &mut Engine, spline: u32, count: u32, f: impl Fn(u32) -> f32) 
     e.mem.set_u32(table + 0x14, buffer + 0x18 * count);
 }
 
-fn assign_spline(e: &mut Engine, a: &[u32]) -> Ret {
-    let (to, from) = (a[0], a[1]);
-    for offset in [0, 4, 8] {
-        let word = e.mem.u32(from + offset);
-        e.mem.set_u32(to + offset, word);
-    }
-    for (offset, stride) in [
-        (0x0c, 0x18),
-        (0x24, 0x18),
-        (0x3c, 4),
-        (0x54, 0x18),
-        (0x6c, 0x18),
-    ] {
-        let first = e.mem.u32(from + offset + 0x0c);
-        let bytes = e.mem.u32(from + offset + 0x10) - first;
-        let old = e.mem.u32(to + offset + 0x0c);
-        e.mem.free(old);
-        let (copy, end) = if first == 0 {
-            (0, 0)
-        } else {
-            let copy = e.mem.alloc(bytes.max(stride));
-            let data = e.mem.bytes(first, bytes);
-            e.mem.write(copy, &data);
-            (copy, copy + bytes)
-        };
-        e.mem.set_u32(to + offset + 0x0c, copy);
-        e.mem.set_u32(to + offset + 0x10, end);
-        e.mem.set_u32(to + offset + 0x14, end);
-    }
-    Ret::default()
-}
-
 const CACHE: u32 = 0x011f_8e2c;
 const ALLOCATE_FAIL_SIZE: u32 = CLOCK + 4;
 const INVALID_COUNT: u32 = CLOCK + 8;
@@ -904,7 +872,6 @@ fn spline_world(e: &mut Engine) {
     e.register(0x00aa_7830, |_, _| Ret::default());
     e.register(0x00b2_3aa0, |e, a| ret(e.mem.alloc(0x18 * a[0])));
     e.register(0x00b1_6a10, copy_backward);
-    e.register(0x00b1_c7a0, assign_spline);
     e.register(0x00ec_658f, |_, _| Ret::default());
     e.register(0x00ec_8965, |_, a| {
         ret(u32::from(matches!(a[0], 9..=13 | 32)))
@@ -1142,6 +1109,8 @@ fn prepare_cache(e: &mut Engine) {
 
 #[test]
 fn spline_cache_constructs_copies_and_drops_objects() {
+    // The native spline assignment reaches Forms' inline word-vector capacity checks.
+    const WORD_VECTOR_CAPACITY_CHECKS: &[u32] = &[0x0044_a2c0, 0x0044_abf0];
     Diff::new(entry!(
         0x00b3_7660,
         spline::cidv_bezier_spline_constructor(
@@ -1150,6 +1119,7 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
+    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         spline_world(e);
@@ -1178,6 +1148,7 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
+    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .setup(|e, _| {
         spline_world(e);
         let from = new_spline(e);

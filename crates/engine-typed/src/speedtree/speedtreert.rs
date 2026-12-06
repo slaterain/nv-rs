@@ -6,7 +6,8 @@ use std::cell::Cell;
 
 use super::branch::copy_float;
 use super::{
-    frond_leaf_geometry, geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY,
+    frond_leaf_geometry, frondengine, geometry, indexedgeometry, run_00b0eca0, run_00b32410,
+    tree_file, FAMILY,
 };
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
@@ -38,7 +39,6 @@ pub(super) const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
 const TREE_FILE_FLAG: u32 = 0x011f_8c04;
 const WIND_TIME: u32 = 0x011f_8d80;
 const WIND_MATRIX_SPAN: u32 = 0x011f_8d84;
-pub(super) const FORMAT_STRING: u32 = 0x00b1_8860;
 const EXCEPTION_CONSTRUCT: u32 = 0x00ec_78f1;
 const STRERROR: u32 = 0x00ec_db42;
 const EXCEPTION_THROW_INFO: u32 = 0x0116_f904;
@@ -184,11 +184,18 @@ fn scale_dimension(e: &mut Engine, dimension: u32, factor: u32) {
     e.mem.set_u32(dimension, bits);
 }
 
-fn throw_formatted(e: &mut Engine, format: &[u32]) -> ! {
+fn throw_formatted<const N: usize>(e: &mut Engine, format: u32, arguments: [u32; N]) -> ! {
     e.with_stack(0x1C, |e, text| {
-        let mut words = vec![text.addr()];
-        words.extend_from_slice(format);
-        e.call(FORMAT_STRING, &words);
+        typed_call!(
+            FAMILY,
+            0x00b1_8860,
+            frondengine::format_string(
+                e,
+                text,
+                Ptr::new(format),
+                frondengine::FormatCall(arguments)
+            )
+        );
         let reserve = e.mem.u32(text.addr() + 0x18);
         let characters = if reserve >= 0x10 {
             e.mem.u32(text.addr() + 4)
@@ -215,11 +222,22 @@ fn throw_formatted(e: &mut Engine, format: &[u32]) -> ! {
     unreachable!("_CxxThrowException does not return (00ec7894)")
 }
 
-pub(super) fn set_error_formatted(e: &mut Engine, format: &[u32]) {
+pub(super) fn set_error_formatted<const N: usize>(
+    e: &mut Engine,
+    format: u32,
+    arguments: [u32; N],
+) {
     e.with_stack(0x1C, |e, text| {
-        let mut words = vec![text.addr()];
-        words.extend_from_slice(format);
-        e.call(FORMAT_STRING, &words);
+        typed_call!(
+            FAMILY,
+            0x00b1_8860,
+            frondengine::format_string(
+                e,
+                text,
+                Ptr::new(format),
+                frondengine::FormatCall(arguments)
+            )
+        );
         let characters = if e.mem.u32(text.addr() + 0x18) >= 0x10 {
             e.mem.u32(text.addr() + 4)
         } else {
@@ -238,9 +256,9 @@ fn report_caught(e: &mut Engine, thrown: Thrown, name: u32) {
     match caught_as(e, thrown, STD_EXCEPTION_NAME) {
         Some(object) => {
             let what = e.vcall(object, 4, &args![]).u32();
-            set_error_formatted(e, &[CAUGHT_FAILED_FORMAT, name, what]);
+            set_error_formatted(e, CAUGHT_FAILED_FORMAT, [name, what]);
         }
-        None => set_error_formatted(e, &[CAUGHT_UNKNOWN_FORMAT, name]),
+        None => set_error_formatted(e, CAUGHT_UNKNOWN_FORMAT, [name]),
     }
 }
 
@@ -412,7 +430,11 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             let lighting = e.get(this, CSpeedTreeRT::m_pLightingEngine);
             let frond_geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
             let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
-            e.call(0x00b1_8fd0, &args![frond_engine, frond_geometry, lighting]);
+            typed_call!(
+                FAMILY,
+                0x00b1_8fd0,
+                frondengine::compute(e, frond_engine, frond_geometry, lighting)
+            );
             let frond_geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
             let levels = e.mem.u16(frond_geometry.addr() + 0x20);
             e.set(this, CSpeedTreeRT::m_usNumFrondLodLevels, levels);
@@ -895,17 +917,17 @@ pub fn load_tree(e: &mut Engine, this: Ptr<CSpeedTreeRT>, filename: u32) -> u8 {
                             e.call(DEALLOCATE, &args![MEMORY_MANAGER, buffer]);
                         } else {
                             let reason = last_error_text(e);
-                            throw_formatted(e, &[0x010a_4acc, read, size as u32, filename, reason]);
+                            throw_formatted(e, 0x010a_4acc, [read, size as u32, filename, reason]);
                         }
                     } else {
                         let reason = last_error_text(e);
-                        throw_formatted(e, &[0x010a_4aac, filename, reason]);
+                        throw_formatted(e, 0x010a_4aac, [filename, reason]);
                     }
                     e.vcall(file, 0, &args![1u32]);
                     open_file.set(0);
                 } else {
                     let reason = last_error_text(e);
-                    throw_formatted(e, &[0x010a_4a8c, filename, reason]);
+                    throw_formatted(e, 0x010a_4a8c, [filename, reason]);
                 }
             }
         },
@@ -917,9 +939,9 @@ pub fn load_tree(e: &mut Engine, this: Ptr<CSpeedTreeRT>, filename: u32) -> u8 {
             match caught_as(e, thrown, STD_EXCEPTION_NAME) {
                 Some(object) => {
                     let what = e.vcall(object, 4, &args![]).u32();
-                    set_error_formatted(e, &[LOAD_TREE_FAILED_FORMAT, what]);
+                    set_error_formatted(e, LOAD_TREE_FAILED_FORMAT, [what]);
                 }
-                None => set_error_formatted(e, &[LOAD_TREE_UNKNOWN_MESSAGE]),
+                None => set_error_formatted(e, LOAD_TREE_UNKNOWN_MESSAGE, []),
             }
         },
     );
@@ -1006,7 +1028,11 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                                 }
                                 13000 => {
                                     let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
-                                    e.call(0x00b1_8340, &args![frond_engine, access]);
+                                    typed_call!(
+                                        FAMILY,
+                                        0x00b1_8340,
+                                        frondengine::parse(e, frond_engine, access)
+                                    );
                                 }
                                 15000 => {
                                     e.call(0x00b2_d090, &args![engine, access]);
@@ -1100,7 +1126,9 @@ pub fn load_tree_from_memory(e: &mut Engine, this: Ptr<CSpeedTreeRT>, data: u32,
                     let level = e.mem.i32(engine.addr() + 0x108);
                     e.set(this, CSpeedTreeRT::m_nBranchWindLevel, level);
                     let frond_engine = e.get(this, CSpeedTreeRT::m_pFrondEngine);
-                    let frond_level = e.call(0x00b1_8300, &args![frond_engine]).i32();
+                    let frond_level =
+                        typed_call!(FAMILY, 0x00b1_8300, frondengine::level(e, frond_engine))
+                            as i32;
                     e.set(this, CSpeedTreeRT::m_nFrondLevel, frond_level);
                     if e.get(this, CSpeedTreeRT::m_eLeafLodMethod) == 2 {
                         e.set(this, CSpeedTreeRT::m_eLeafLodMethod, 1);

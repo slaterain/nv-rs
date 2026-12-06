@@ -6,9 +6,9 @@
 use super::branch::{checked_iterator, copy_float, vector_at, vector_len, INVALID_PARAMETER};
 use super::speedtreert::{
     self, fld, fstp, last_error_text, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE,
-    CXX_THROW_EXCEPTION, DEALLOCATE, FORMAT_STRING, FROND_TEXTURE_FLAG, MEMORY_MANAGER,
+    CXX_THROW_EXCEPTION, DEALLOCATE, FROND_TEXTURE_FLAG, MEMORY_MANAGER,
 };
-use super::{run_00b0eca0, FAMILY};
+use super::{frondengine, run_00b0eca0, FAMILY};
 use crate::{crt, forms};
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -586,7 +586,16 @@ pub fn get_collision_object(
     if index >= vector_len(e, shapes(e), 0x1C) {
         let count = vector_len(e, shapes(e), 0x1C);
         e.with_stack(0x1C, |e, text| {
-            e.call(FORMAT_STRING, &args![text, 0x010a_52c8u32, index, count]);
+            typed_call!(
+                FAMILY,
+                0x00b1_8860,
+                frondengine::format_string(
+                    e,
+                    text,
+                    Ptr::new(0x010a_52c8),
+                    frondengine::FormatCall([index, count])
+                )
+            );
             let characters = string_text(e, text.addr());
             typed_call!(FAMILY, 0x00b0_9270, speedtreert::set_error(e, characters));
             typed_call!(

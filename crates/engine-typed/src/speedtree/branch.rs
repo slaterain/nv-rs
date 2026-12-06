@@ -11,7 +11,7 @@
 //! running thread's precision (24 bits on main, 53 on the others) and stored as a float where the
 //! exe stores one. A float the exe copies through the x87 stack is quieted.
 
-use super::{geometry, idv_random, spline, FAMILY};
+use super::{frondengine, geometry, idv_random, spline, FAMILY};
 use crate::{crt, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -56,11 +56,6 @@ const ERASE_INTS: u32 = 0x00b3_35c0;
 /// The frond engine (`011f8c00`) and what the branch asks it: whether it builds a frond guide and
 /// from which level (a flag and a level getter), and the guide's begin, point and end.
 const FROND_ENGINE: u32 = 0x011f_8c00;
-const FROND_FLAG: u32 = 0x00b1_8320;
-const FROND_LEVEL: u32 = 0x00b1_8300;
-const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
-const FROND_ADD_POINT: u32 = 0x00b1_8a60;
-const FROND_END_GUIDE: u32 = 0x00b1_8b70;
 /// The coordinate triple's address in a geometry (`00b30f80`, the indexed geometry unit's, not in
 /// this family).
 const COORD_POINTER: u32 = 0x00b3_0f80;
@@ -2104,27 +2099,42 @@ fn aim(e: &mut Engine, vertex: u32, out: u32) {
 /// Hands one vertex to the frond engine (`00b18a60`): the position (three words), the transform
 /// (nine words), the wind weight and the wind group, all by value.
 fn frond_add_point(e: &mut Engine, vertex: u32, weight: f32, wind_group: i32) {
-    let frond = e.mem.u32(FROND_ENGINE);
-    let mut words = vec![frond];
-    for k in 0..3 {
-        words.push(e.mem.u32(vertex + POSITION + 4 * k));
-    }
-    for k in 0..9 {
-        words.push(e.mem.u32(vertex + TRANSFORM + 4 * k));
-    }
-    words.push(x87_quiet(weight).to_bits());
-    words.push(wind_group as u32);
-    e.call(FROND_ADD_POINT, &words);
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    let [x, y, z] = [0, 4, 8].map(|offset| e.mem.u32(vertex + POSITION + offset));
+    let [m0, m1, m2, m3, m4, m5, m6, m7, m8] =
+        [0, 4, 8, 12, 16, 20, 24, 28, 32].map(|offset| e.mem.u32(vertex + TRANSFORM + offset));
+    typed_call!(
+        FAMILY,
+        0x00b1_8a60,
+        frondengine::add_point(
+            e,
+            frond,
+            x,
+            y,
+            z,
+            m0,
+            m1,
+            m2,
+            m3,
+            m4,
+            m5,
+            m6,
+            m7,
+            m8,
+            x87_quiet(weight),
+            wind_group as u32
+        )
+    );
 }
 
 /// Whether the frond engine builds a frond guide at `level` (its flag, then its level).
 fn frond_guide_at(e: &mut Engine, level: i32) -> bool {
-    let frond = e.mem.u32(FROND_ENGINE);
-    if !e.call(FROND_FLAG, &args![frond]).bool() {
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    if typed_call!(FAMILY, 0x00b1_8320, frondengine::enabled(e, frond)) == 0 {
         return false;
     }
-    let frond = e.mem.u32(FROND_ENGINE);
-    level >= e.call(FROND_LEVEL, &args![frond]).i32()
+    let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+    level >= typed_call!(FAMILY, 0x00b1_8300, frondengine::level(e, frond)) as i32
 }
 
 /// The wind weight of a vertex: `wind_at_marker` (`00b14ae0`) at or below the marker level, the
@@ -2386,8 +2396,8 @@ pub fn compute(
                 )
             );
         } else {
-            let frond = e.mem.u32(FROND_ENGINE);
-            e.call(FROND_BEGIN_GUIDE, &args![frond]);
+            let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+            typed_call!(FAMILY, 0x00b1_88d0, frondengine::begin_guide(e, frond));
             frond_add_point(e, first, weight, wind_group);
         }
         let mut running = 0.0f32;
@@ -2501,8 +2511,12 @@ pub fn compute(
             index += 1;
         }
         if is_frond {
-            let frond = e.mem.u32(FROND_ENGINE);
-            e.call(FROND_END_GUIDE, &args![frond, x87_quiet(first_radius)]);
+            let frond = Ptr::new(e.mem.u32(FROND_ENGINE));
+            typed_call!(
+                FAMILY,
+                0x00b1_8b70,
+                frondengine::end_guide(e, frond, x87_quiet(first_radius))
+            );
         } else {
             let offset = e.mem.u16(base.wrapping_add(STARTING_OFFSET));
             e.mem.set_u16(geometry_base.wrapping_add(0x22), offset);

@@ -7,7 +7,7 @@
 //! word copies preserve their bits. Catch-and-rethrow and destructor-only exception frames
 //! follow ADR-0013 and are not modelled.
 
-use super::{branch, spline, FAMILY};
+use super::{branch, frondengine, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -89,12 +89,10 @@ const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
 /// Whether two checked iterators differ (`00b16830`, `thiscall`: this and the other iterator,
 /// both addresses of a proxy and a position).
 const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-/// The guide vector's clear (`00b1de20`, `fastcall`), its range destroy (`00b1ebc0`, `thiscall`:
-/// this, first, last), its tidy (`00b1ec70`) and its default constructor (`00b1d8a0`).
-const GUIDE_VECTOR_ERASE_ALL: u32 = 0x00b1_de20;
+/// The guide vector's range destroy (`00b1ebc0`, `thiscall`: this, first, last) and tidy
+/// (`00b1ec70`).
 const GUIDE_DESTROY_RANGE: u32 = 0x00b1_ebc0;
 const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
-const GUIDE_VECTOR_DEFAULT_CONSTRUCT: u32 = 0x00b1_d8a0;
 /// The guide vector's `operator=` (`00b24f40`, this file) and the float vector's helpers: its
 /// default constructor (`00449fd0`), tidy (`0065f240`), `operator=` (`00b1d5d0`, `RET 4`) and
 /// `push_back` (`006578e0`: this and the address of the value).
@@ -746,7 +744,7 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     }
     let source_count = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
     if source_count == 0 {
-        e.call(GUIDE_VECTOR_ERASE_ALL, &args![this]);
+        typed_call!(FAMILY, 0x00b1_de20, frondengine::clear_guides(e, this));
         return this;
     }
     let own_count = element_count(e.mem.u32(t + 0x0C), e.mem.u32(t + 0x10), 0x38);
@@ -1114,7 +1112,11 @@ pub fn move_guide_vectors(
 ) -> u32 {
     e.with_stack(0x18, |e, temporary| {
         let temp = temporary.addr();
-        e.call(GUIDE_VECTOR_DEFAULT_CONSTRUCT, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_d8a0,
+            frondengine::construct_guide_vector(e, temporary)
+        );
         let mut target = destination;
         let mut source = first;
         while source != last {
@@ -2822,10 +2824,10 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
 /// Builds the LOD arrays from the leaf lists (the engine map gives it no name; `thiscall`, two
 /// arguments, `RET 8`: the LOD count and a pointer to that many `std::vector<CBillboardLeaf *>`,
 /// 0x18 bytes each): needs the leaves, the leaf vertex table (`+0x10`), the wind engine (`+4`)
-/// and the vertex program table (`+0x14`). The LOD count is stored (`+0x28`); a block of
-/// `4 + count * 0x44` bytes is allocated (`0xFFFFFFFF` on overflow) holding the count and the
-/// `SLodGeometry` elements, constructed with `00b274a0` (destructor `00b274d0`) by the CRT's
-/// `eh vector constructor iterator` (`00ec782f`), and its elements' address stored at `+0x2C`.
+/// and the leaf texture coordinate table (`m_pLeafTexCoords`, `+0x14`). Stores the LOD count at
+/// `+0x28` and allocates `4 + count * 0x44` bytes (`0xFFFFFFFF` on overflow) for the count and the
+/// `SLodGeometry` elements. The CRT's `eh vector constructor iterator` (`00ec782f`) constructs
+/// the elements with `00b274a0` (destructor `00b274d0`). Stores their address at `+0x2C`.
 /// For each LOD: the leaf count (`+0x0C`) is the vector's element count; the arrays are
 /// allocated (`operator new`, 4 bytes per leaf, 12 per vector, an overflowing size `0xFFFFFFFF`)
 /// and filled leaf by leaf, each with the vector's range check:
@@ -2834,8 +2836,8 @@ pub fn expand_extents(e: &mut Engine, this: Ptr<CLeafGeometry>, extents: Ptr) {
 /// positions (`leaf + 4`, three floats), `+0x34` `1 - wind weight` and `+0x38` the wind matrix
 /// bytes `(wind group mod span) + starting matrix` (the wind engine's `+0x28` and `+0x2C`, as
 /// bytes; a zero span faults); then `+0x18` the positions, `+0x10` the texture bytes, `+0x14`
-/// `groups * texture + angle` bytes, `+0x1C` `[+0x14] + texture * 32`, `+0x24` the colour words
-/// and, without manual lighting (byte `+0`), `+0x28` the normals (`leaf + 0x1C`) and `+0x30`,
+/// `groups * texture + angle` bytes, `+0x1C` `m_pLeafTexCoords + texture * 32`, `+0x24` the colour
+/// words and, without manual lighting (byte `+0`), `+0x28` the normals (`leaf + 0x1C`) and `+0x30`,
 /// `+0x2C` the tangents (`leaf + 0x28`) and binormals (`leaf + 0x34`).
 /// The exception frame is not translated (ADR-0013).
 pub fn build_lods(e: &mut Engine, this: Ptr<CLeafGeometry>, lod_count: u16, leaves: u32) {

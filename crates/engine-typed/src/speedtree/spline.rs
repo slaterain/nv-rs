@@ -4,7 +4,7 @@ use crate::image;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 
-use super::{random::truncate, FAMILY};
+use super::{frondengine, random::truncate, FAMILY};
 use crate::native::to_float;
 use crate::{crt, forms};
 
@@ -44,9 +44,6 @@ const SAMPLE_SPACING: u32 = 0x010a_57dc;
 /// `0.5` (`double`).
 const HALF: u32 = 0x0101_1588;
 
-/// The spline's field-wise assignment (`thiscall`: `this`, the source;
-/// unnamed in the engine map).
-const SPLINE_ASSIGN: u32 = 0x00b1_c7a0;
 /// The cache of splines by name (`std::map<std::string, CIdvBezierSpline*>`,
 /// a global; unnamed in the engine map).
 const SPLINE_CACHE: u32 = 0x011f_8e2c;
@@ -314,7 +311,11 @@ pub fn cidv_bezier_spline_constructor(
         );
         e.mem.set_u32(slot, copy);
     } else {
-        e.call(SPLINE_ASSIGN, &args![this, cached]);
+        typed_call!(
+            FAMILY,
+            0x00b1_c7a0,
+            frondengine::assign_spline(e, this.cast(), Ptr::new(cached))
+        );
     }
     this
 }
@@ -353,7 +354,11 @@ pub fn fn_00b377c0(
         VECTOR_CVEC_CONSTRUCT,
         &args![this.at(CIdvBezierSpline::m_vSplinePoints)],
     );
-    e.call(SPLINE_ASSIGN, &args![this, other]);
+    typed_call!(
+        FAMILY,
+        0x00b1_c7a0,
+        frondengine::assign_spline(e, this.cast(), other.cast())
+    );
     this
 }
 
