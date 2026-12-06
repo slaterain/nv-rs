@@ -81,7 +81,7 @@
 
 pub use super::{MAIN_THREAD, OTHER_THREADS};
 
-use super::{apply_families, Family, Threads};
+use super::{Applied, Family, Threads};
 use crate::abi::{AbiFn, Ret};
 use crate::cxx_exception::Thrown;
 use crate::x87;
@@ -702,10 +702,11 @@ impl Diff {
         };
         let swept = swept_cases(&self.inputs, self.float_sweep, u64::from(self.addr));
         let watched = self.watched();
+        let applied = OnceCell::new();
         for case in cases(&self.inputs, self.max_cases).into_iter().chain(swept) {
             for word in report.control_words.clone() {
                 report.runs += 1;
-                self.run_case(&case, word, &watched, &mut report);
+                self.run_case(&case, word, &watched, &applied, &mut report);
             }
         }
         report
@@ -728,9 +729,16 @@ impl Diff {
         }
     }
 
-    fn run_case(&self, case: &Case, word: u16, watched: &Watched, report: &mut Report) {
-        let translation = self.side(case, word, watched, Branch::Translation);
-        let typed = self.side(case, word, watched, Branch::ByAddress);
+    fn run_case(
+        &self,
+        case: &Case,
+        word: u16,
+        watched: &Watched,
+        applied: &OnceCell<Applied>,
+        report: &mut Report,
+    ) {
+        let translation = self.side(case, word, watched, applied, Branch::Translation);
+        let typed = self.side(case, word, watched, applied, Branch::ByAddress);
         assert_eq!(
             translation.words, typed.words,
             "the setup gave the two engines different call words: it must do the same on both"
@@ -789,7 +797,7 @@ impl Diff {
                 report.direct_skipped += 1;
                 return;
             }
-            let direct = self.side(case, word, watched, Branch::Direct);
+            let direct = self.side(case, word, watched, applied, Branch::Direct);
             same_registered(watched, &translation, &direct);
             report.direct_calls += direct.calls.iter().filter(|c| c.direct).count();
             for addr in direct.engine.typed.unnamed.take() {
@@ -880,9 +888,18 @@ impl Diff {
         report.largest_abs = report.largest_abs.max(tally.largest_abs);
     }
 
-    /// One engine's run of the case; `watched` is [`Diff::watched`].
-    fn side(&self, case: &Case, word: u16, watched: &Watched, branch: Branch) -> Side {
+    /// One engine's run of the case; `watched` is [`Diff::watched`], and `applied` the families
+    /// worked out for every side of the run ([`Engine::typed_apply_with`]).
+    fn side(
+        &self,
+        case: &Case,
+        word: u16,
+        watched: &Watched,
+        applied: &OnceCell<Applied>,
+        branch: Branch,
+    ) -> Side {
         let mut e = Engine::new_untyped_from_kept_table();
+        e.typed.registered_log = Some(Vec::new());
         // Made first on every side, so an engine's first local or TLS read doesn't move the heap
         // blocks after it: a typed version with native locals may never make them.
         e.with_stack(8, |_, _| ());
@@ -903,15 +920,14 @@ impl Diff {
             );
             before
         });
-        e.typed.setup_registered = Some(Vec::new());
         let words = match &self.setup {
             Some(setup) => setup(&mut e, case),
             None => case.words(),
         };
         let mut registered = BTreeMap::new();
-        for addr in e.typed.setup_registered.take().unwrap_or_default() {
-            if let Some(&k) = watched.first.get(&addr) {
-                let now = e.registered_identity(addr);
+        for addr in e.typed.registered_log.as_deref().unwrap_or_default() {
+            if let Some(&k) = watched.first.get(addr) {
+                let now = e.registered_identity(*addr);
                 if now != before[k] {
                     registered.insert(k, now);
                 }
@@ -926,6 +942,7 @@ impl Diff {
                 );
             }
         }
+        let changed = e.typed.registered_log.take();
         match branch {
             Branch::Translation => {
                 if let Some(f) = self.translation {
@@ -943,7 +960,12 @@ impl Diff {
             Branch::ByAddress | Branch::Direct => {
                 if !self.families.is_empty() {
                     let names: Vec<&str> = self.families.iter().map(|f| f.name).collect();
-                    apply_families(&mut e, &self.families, Some(&names.join(",")));
+                    e.typed_apply_with(
+                        &self.families,
+                        Some(&names.join(",")),
+                        applied,
+                        changed.as_deref(),
+                    );
                 }
                 e.typed_register_under_test(self.addr, self.typed);
             }

@@ -315,10 +315,11 @@ pub(crate) struct State {
     /// whose answer the direct run changes. A run that never asked is its own direct run.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) asked_direct: std::cell::Cell<bool>,
-    /// The differential test, through a case's setup: every address registered over, so only those
-    /// are checked against what the setup may not replace.
+    /// The differential test, from the engine's making to its families' registration: every address
+    /// registered over. Only these are checked against what the setup may not replace, and only
+    /// these differ from the kept table ([`Engine::typed_apply_with`]).
     #[cfg(any(test, feature = "test-support"))]
-    pub(crate) setup_registered: Option<Vec<u32>>,
+    pub(crate) registered_log: Option<Vec<u32>>,
 }
 
 impl State {
@@ -359,7 +360,7 @@ impl State {
     #[inline]
     pub(crate) fn replaced(&mut self, addr: u32) {
         #[cfg(any(test, feature = "test-support"))]
-        if let Some(log) = &mut self.setup_registered {
+        if let Some(log) = &mut self.registered_log {
             log.push(addr);
         }
         if self.allowed != 0 {
@@ -641,24 +642,44 @@ pub fn dual_line(e: &Engine) -> Option<String> {
 
 /// [`apply`] with the table and the switch given.
 pub(crate) fn apply_families(e: &mut Engine, families: &[&Family], spec: Option<&str>) {
-    check_table(families).unwrap_or_else(|why| panic!("{why}"));
-    let modes = parse_switch(spec, families).unwrap_or_else(|why| panic!("NV_TYPED: {why}"));
-    let (mut allowed, mut dual, mut moved, mut freed) = (0, 0, 0, 0);
-    for (family, mode) in families.iter().zip(modes) {
-        if mode == Mode::Off {
-            continue;
-        }
-        let bit = family.id.bit();
+    let on = families_on(families, spec);
+    for (family, _) in &on {
         for (addr, f) in (family.funcs)() {
-            // One implementation per address (the extender notes' R1).
-            if e.typed.members.insert(addr, bit).is_some() {
-                panic!(
-                    "{addr:08x} is in typed family {} and another family that is on",
-                    family.name
-                );
-            }
+            add_member(&mut e.typed.members, addr, family);
             e.register(addr, f);
         }
+    }
+    switch_on(e, &on);
+}
+
+/// The families of `families` that the switch `spec` has on, each with its mode, in order.
+fn families_on<'a>(families: &[&'a Family], spec: Option<&str>) -> Vec<(&'a Family, Mode)> {
+    check_table(families).unwrap_or_else(|why| panic!("{why}"));
+    let modes = parse_switch(spec, families).unwrap_or_else(|why| panic!("NV_TYPED: {why}"));
+    families
+        .iter()
+        .zip(modes)
+        .filter(|(_, mode)| *mode != Mode::Off)
+        .map(|(family, mode)| (*family, mode))
+        .collect()
+}
+
+/// Notes `addr` as a member of `family`.
+fn add_member(members: &mut AddrMap<u32, FamilyBits>, addr: u32, family: &Family) {
+    // One implementation per address (the extender notes' R1).
+    if members.insert(addr, family.id.bit()).is_some() {
+        panic!(
+            "{addr:08x} is in typed family {} and another family that is on",
+            family.name
+        );
+    }
+}
+
+/// Sets `e`'s flags for the families `on`, their members registered.
+fn switch_on(e: &mut Engine, on: &[(&Family, Mode)]) {
+    let (mut allowed, mut dual, mut moved, mut freed) = (0, 0, 0, 0);
+    for (family, mode) in on {
+        let bit = family.id.bit();
         allowed |= bit;
         match mode {
             Mode::Dual => dual |= bit,
@@ -676,6 +697,64 @@ pub(crate) fn apply_families(e: &mut Engine, families: &[&Family], spec: Option<
         e.typed.space = Some(moved::Moved::leak());
     }
     e.typed_sync();
+}
+
+/// [`apply_families`] worked out once for the differential test's engines ([`diff`]), which apply
+/// the same families and switch to thousands of engines made from the kept table: the families on,
+/// their members, and the kept table with the members registered over it.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) struct Applied {
+    on: Vec<(&'static Family, Mode)>,
+    members: AddrMap<u32, FamilyBits>,
+    table: crate::engine::KeptTable,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Applied {
+    fn new(families: &[&'static Family], spec: Option<&str>) -> Self {
+        let on = families_on(families, spec);
+        let (mut members, mut funcs) = (AddrMap::default(), Vec::new());
+        for (family, _) in &on {
+            for (addr, f) in (family.funcs)() {
+                add_member(&mut members, addr, family);
+                funcs.push((addr, f));
+            }
+        }
+        Applied {
+            on,
+            members,
+            table: crate::engine::KeptTable::with(&funcs),
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Engine {
+    /// [`apply_families`] on one of the differential test's engines, with `applied` (made on the
+    /// first engine that can use it, for the same families and switch on every engine) where the
+    /// engine is as it was made but at the addresses `changed` lists: no family applied, no real
+    /// threads. The same table, members and flags either way.
+    pub(crate) fn typed_apply_with(
+        &mut self,
+        families: &[&'static Family],
+        spec: Option<&str>,
+        applied: &std::cell::OnceCell<Applied>,
+        changed: Option<&[u32]>,
+    ) {
+        match changed {
+            Some(changed)
+                if self.typed.members.is_empty()
+                    && self.typed.allowed == 0
+                    && self.real.is_none() =>
+            {
+                let applied = applied.get_or_init(|| Applied::new(families, spec));
+                self.register_over_kept_table(&applied.table, &applied.members, changed);
+                self.typed.members = applied.members.clone();
+                switch_on(self, &applied.on);
+            }
+            _ => apply_families(self, families, spec),
+        }
+    }
 }
 
 /// A call between typed functions: `typed_call!(FAMILY, ADDR, path::f(e, a, b))`, where `e` is the
@@ -1717,5 +1796,74 @@ mod tests {
             e.call(HIGH_ADDR, &[1]).u32(),
             e.typed_direct(HIGH.id, HIGH_ADDR)
         );
+    }
+
+    /// The differential test's families, applied from a table worked out once, leave the table,
+    /// members and flags that [`apply_families`] leaves, after a setup that registered at a member
+    /// where nothing was, put a double over a member and registered a function and a double at
+    /// addresses no family holds.
+    #[test]
+    fn families_applied_over_the_kept_table_are_those_apply_families_leaves() {
+        let families: [&'static Family; 3] = [&STAND_IN, &WIDE, &LAST];
+        let spec = Some("stand_in,wide_40:dual,last_63");
+        const PLAIN: u32 = 0x0040_1100;
+        const DOUBLE: u32 = 0x0040_1110;
+        let applied = std::cell::OnceCell::new();
+        let engine = |worked_out: bool| {
+            let mut e = Engine::new_untyped_from_kept_table();
+            e.typed.registered_log = Some(Vec::new());
+            let (wide, f) = crate::entry!(0x0040_1080, translated_leaf(u32) -> u32);
+            e.register(wide, f);
+            e.register_double(LAST_LEAF, |_, _| Ret::default());
+            e.register(PLAIN, |_, _| Ret::default());
+            e.register_double(DOUBLE, |_, _| Ret::default());
+            let changed = e.typed.registered_log.take();
+            if worked_out {
+                e.typed_apply_with(&families, spec, &applied, changed.as_deref());
+            } else {
+                apply_families(&mut e, &families, spec);
+            }
+            e
+        };
+        let (mut a, mut b) = (engine(false), engine(true));
+        assert!(applied.get().is_some(), "the worked-out families were used");
+        let table = |e: &Engine| {
+            let mut addrs = e.registered_addrs();
+            addrs.sort_unstable();
+            let fns: Vec<_> = addrs
+                .iter()
+                .map(|addr| e.registered_fn(*addr).map(|f| f as usize))
+                .collect();
+            (e.translated_count(), addrs, fns)
+        };
+        assert!(table(&a) == table(&b), "the tables differ");
+        for e in [&a, &b] {
+            assert!(matches!(e.callable_at(DOUBLE), Some(Err(()))));
+            assert!(matches!(e.callable_at(LAST_LEAF), Some(Ok(_))));
+        }
+        let members = |e: &Engine| {
+            let mut members: Vec<_> = e.typed.members.iter().map(|(a, b)| (*a, *b)).collect();
+            members.sort_unstable();
+            members
+        };
+        assert_eq!(members(&a), members(&b));
+        let flags = |e: &Engine| {
+            let t = &e.typed;
+            (
+                t.allowed,
+                t.direct,
+                t.dual,
+                t.moved,
+                t.freed,
+                t.space.is_some(),
+            )
+        };
+        assert_eq!(flags(&a), flags(&b));
+        assert_eq!(flags(&a).2, WIDE_ID.bit());
+        for e in [&mut a, &mut b] {
+            assert_eq!(e.call(WIDE_LEAF, &[1]).u32(), 1001);
+            assert_eq!(e.call(LAST_LEAF, &[1]).u32(), 1001);
+            assert_eq!(e.call(LEAF, &[1]).u32(), 1001);
+        }
     }
 }
