@@ -24,6 +24,10 @@ mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
 
+// Batch core-007: the translation's `units/crt/misc4.rs`.
+#[path = "typed_crt/misc4.rs"]
+mod misc4;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
