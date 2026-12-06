@@ -1,3 +1,5 @@
+use std::{cell::Cell, rc::Rc};
+
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::culling::layout::NiPoint3;
@@ -618,7 +620,7 @@ fn constructor_builds_quarters_and_compares_morph_distances() {
         ) -> Ptr<BGSTerrainNode>
     ))
     .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7], constructor_seed)
-    .ignore_calls(&[0x0040_1020, 0x0040_19d0, 0x00ec_6054])
+    .ignore_calls(&[0x0040_19d0, 0x00ec_6054])
     .run()
     .assert_same();
     for control in controls() {
@@ -1630,7 +1632,7 @@ fn update_objects_uses_both_distances_and_preserves_transition_order() {
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
         update_objects_seed,
     )
-    .ignore_calls(&[0x0040_1020, 0x00ec_6054])
+    .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
     for control in controls() {
@@ -1727,7 +1729,7 @@ fn update_trees_compares_distance_and_refreshes_in_order() {
         terrain_node::update_trees(Ptr<BGSTerrainNode>, Ptr<NiPoint3>)
     ))
     .with_node_cases(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], update_trees_seed)
-    .ignore_calls(&[0x0040_1020, 0x00ec_6054])
+    .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
     for control in controls() {
@@ -1764,6 +1766,49 @@ fn update_trees_compares_distance_and_refreshes_in_order() {
     }
 }
 
+#[test]
+fn update_trees_uses_the_block_installed_during_attach() {
+    let attaches = Rc::new(Cell::new(0));
+    let count = Rc::clone(&attaches);
+    Diff::new(entry!(
+        0x006f_e330,
+        terrain_node::update_trees(Ptr<BGSTerrainNode>, Ptr<NiPoint3>)
+    ))
+    .with_node_families()
+    .ignore_calls(&[0x00ec_6054])
+    .setup(move |e, _| {
+        let args = update_trees_seed(e, 0);
+        let node = Ptr::new(args[0]);
+        let old = e.get(node, BGSTerrainNode::tree_block);
+        e.set(old, BGSDistantTreeBlock::loaded, 1);
+        e.set(old, BGSDistantTreeBlock::attached, 1);
+        let replacement = Ptr::new(storage(e, BGSDistantTreeBlock::SIZE));
+        cold_trees(e, replacement);
+        let count = Rc::clone(&count);
+        e.register_double(0x006f_7780, move |e, words| {
+            assert_eq!(words, &[old.addr()]);
+            e.set(node, BGSTerrainNode::tree_block, replacement);
+            count.set(count.get() + 1);
+            Ret::default()
+        });
+        args
+    })
+    .run()
+    .assert_same();
+    assert!(attaches.get() >= 2);
+}
+
+const ATTACH_SCENE_CHILD: u32 = 0x0301_6900;
+
+fn attach_scene_child(e: &mut Engine, a: &[u32]) -> Ret {
+    let children = e.mem.u32(a[0] + 0xa0);
+    e.mem.set_u32(children, a[1]);
+    e.mem.set_u16(a[0] + 0xa6, 1);
+    e.mem.set_u16(a[0] + 0xa8, 1);
+    e.mem.set_u32(a[1] + 0x18, a[0]);
+    Ret::default()
+}
+
 fn attachable_chunk(e: &mut Engine, world: &World) {
     let chunk = world.chunks[0];
     let mesh = shape(e);
@@ -1780,10 +1825,9 @@ fn attachable_chunk(e: &mut Engine, world: &World) {
     e.map(0x011f_4000, 0x2000);
 
     let scene_vtable = 0x0301_6800;
-    let attach = 0x0301_6900;
     let update = 0x0301_6904;
     let mut slots = [0; 0x40];
-    slots[0xdc / 4] = attach;
+    slots[0xdc / 4] = ATTACH_SCENE_CHILD;
     slots[0xa4 / 4] = update;
     slots[0xbc / 4] = update;
     slots[0xfc / 4] = update;
@@ -1794,14 +1838,7 @@ fn attachable_chunk(e: &mut Engine, world: &World) {
         e.mem.set_u32(object.addr() + 0x24, 0);
         e.mem.set_u32(object.addr() + 0x2c, 0);
     }
-    e.register(attach, |e, a| {
-        let children = e.mem.u32(a[0] + 0xa0);
-        e.mem.set_u32(children, a[1]);
-        e.mem.set_u16(a[0] + 0xa6, 1);
-        e.mem.set_u16(a[0] + 0xa8, 1);
-        e.mem.set_u32(a[1] + 0x18, a[0]);
-        Ret::default()
-    });
+    e.register(ATTACH_SCENE_CHILD, attach_scene_child);
     e.register(update, |_, _| Ret::default());
 }
 
@@ -1923,6 +1960,43 @@ fn terrain_seed(e: &mut Engine, case: u32) -> Vec<u32> {
 }
 
 #[test]
+fn update_terrain_uses_the_chunk_installed_during_attach() {
+    let attaches = Rc::new(Cell::new(0));
+    let count = Rc::clone(&attaches);
+    Diff::new(entry!(
+        0x006f_daa0,
+        terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
+    ))
+    .with_node_families()
+    .setup(move |e, _| {
+        let args = terrain_seed(e, 14);
+        let node = Ptr::new(args[0]);
+        let old = e.get(node, BGSTerrainNode::chunk);
+        let mesh = e.get(old, BGSTerrainChunk::mesh);
+        let replacement = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
+        cold_chunk(e, replacement);
+        e.set(replacement, BGSTerrainChunk::done_loading, 1);
+        e.set(replacement, BGSTerrainChunk::attached, 1);
+        let property = Ptr::new(storage(e, 0x100));
+        e.set(replacement, BGSTerrainChunk::lighting_property, property);
+        e.set(replacement, BGSTerrainChunk::node, node);
+        let count = Rc::clone(&count);
+        e.register_double(ATTACH_SCENE_CHILD, move |e, words| {
+            let result = attach_scene_child(e, words);
+            if words[1] == mesh.addr() {
+                e.set(node, BGSTerrainNode::chunk, replacement);
+                count.set(count.get() + 1);
+            }
+            result
+        });
+        args
+    })
+    .run()
+    .assert_same();
+    assert!(attaches.get() >= 2);
+}
+
+#[test]
 fn update_terrain_walks_three_levels_and_orders_both_handoffs() {
     Diff::new(entry!(
         0x006f_daa0,
@@ -1932,7 +2006,7 @@ fn update_terrain_walks_three_levels_and_orders_both_handoffs() {
         &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
         terrain_seed,
     )
-    .ignore_calls(&[0x0040_1020, 0x00ec_6054])
+    .ignore_calls(&[0x00ec_6054])
     .run()
     .assert_same();
     for control in controls() {

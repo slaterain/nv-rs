@@ -150,6 +150,8 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
         terrain_manager::manager_new(Ptr<BGSTerrainManager>, Ptr) -> Ptr<BGSTerrainManager>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&game_update::GAME_UPDATE)
+    .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
     .family(&ai::AI)
     .family(&animation::ANIMATION)
@@ -157,7 +159,8 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
     .family(&dispatch::DISPATCH)
     .family(&facegen::FACEGEN)
     .family(&scene::SCENE)
-    .ignore_calls(&[0x00ed_27c5, 0x00ec_605d])
+    .translation_calls_plainly(&[0x0040_19d0])
+    .ignore_calls(&[0x00ec_6054])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = World::new(e);
@@ -366,6 +369,8 @@ fn finds_chunks_and_trees_by_position_in_the_subtree() {
         terrain_manager::chunk_at(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSTerrainChunk>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(setup)
@@ -376,6 +381,8 @@ fn finds_chunks_and_trees_by_position_in_the_subtree() {
         terrain_manager::tree_block(Ptr<BGSTerrainManager>, u32) -> Ptr<BGSDistantTreeBlock>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(setup)
@@ -395,6 +402,7 @@ fn manager_texture_getters_select_the_correct_map_of_the_chunk() {
         terrain_manager::diffuse_texture(Ptr<BGSTerrainManager>, u32) -> u32
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
     .family(&leaf::LEAVES)
     .family(&cell_refs::CELL_REFS)
     .family(&pathing::PATHING)
@@ -407,6 +415,7 @@ fn manager_texture_getters_select_the_correct_map_of_the_chunk() {
         terrain_manager::normal_texture(Ptr<BGSTerrainManager>, u32) -> u32
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
     .family(&leaf::LEAVES)
     .family(&cell_refs::CELL_REFS)
     .family(&pathing::PATHING)
@@ -520,9 +529,13 @@ fn updates_morph_parameters_only_with_terrain_enabled_and_a_root() {
         terrain_manager::update_morph_parameters(Ptr<BGSTerrainManager>, u32)
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&dispatch::DISPATCH)
+    .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
     .family(&scene::SCENE)
     .family(&game_update::GAME_UPDATE)
+    .ignore_calls(&[0x00ec_6054])
     .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, case| {
         let w = World::new(e);
@@ -592,6 +605,7 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
         terrain_manager::update(Ptr<BGSTerrainManager>, Ptr, u32)
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
     .family(&leaf::LEAVES)
     .family(&dispatch::DISPATCH)
     .family(&forms::FORMS)

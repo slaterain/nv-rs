@@ -4,7 +4,7 @@ use std::rc::Rc;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{layout::*, runs, DISTANT_TERRAIN};
-use engine_typed::{culling, dispatch, draw, game_update, multibound, scene};
+use engine_typed::{ai, culling, dispatch, draw, forms, game_update, multibound, pathing, scene};
 
 use super::{storage, World};
 
@@ -328,6 +328,9 @@ fn visibility_passes_walk_empty_and_populated_lists() {
         super::terrain_chunk::restore_geometry_visibility()
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&ai::AI)
+    .family(&forms::FORMS)
+    .family(&pathing::PATHING)
     .family(&leaf::LEAVES)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2])])
@@ -336,6 +339,9 @@ fn visibility_passes_walk_empty_and_populated_lists() {
     .assert_same();
     Diff::new(entry!(0x006f_d1a0, runs::select_persistent_chunks()))
         .family(&DISTANT_TERRAIN)
+        .family(&ai::AI)
+        .family(&forms::FORMS)
+        .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
         .family(&scene::SCENE)
         .inputs(&[Input::Of(&[0, 1, 2])])
@@ -344,6 +350,9 @@ fn visibility_passes_walk_empty_and_populated_lists() {
         .assert_same();
     Diff::new(entry!(0x006f_d1b0, runs::restore_chunk_visibility()))
         .family(&DISTANT_TERRAIN)
+        .family(&ai::AI)
+        .family(&forms::FORMS)
+        .family(&pathing::PATHING)
         .family(&leaf::LEAVES)
         .family(&scene::SCENE)
         .inputs(&[Input::Of(&[0, 1, 2])])
