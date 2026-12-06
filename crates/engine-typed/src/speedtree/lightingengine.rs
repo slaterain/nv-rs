@@ -394,13 +394,8 @@ pub fn compute_leaf_lighting(
 }
 
 // Typed from 00b2a940
-/// `CLightingEngine::Parse` (Xbox PDB): reads tagged entries of the lighting chunk until the tag
-/// 8001: 8002 the branch lighting method (`+0`), 8003 its 13 material floats (`+4`), 8004 the
-/// leaf method (`+0x38`), 8005 its materials (`+0x3C`), 8006 the leaf adjustment scalar
-/// (`+0x70`, a float), 8007 the static lighting style (`+0x74`), 8008 the frond method (`+0x78`)
-/// and 8009 its materials (`+0x7C`); any other tag throws "malformed lighting information".
-///
-/// The exception frame is not translated.
+/// `CLightingEngine::Parse` (Xbox PDB). It reads three material sets for
+/// branches, leaves and fronds. The exception frame is outside ADR-0013.
 pub fn parse(e: &mut Engine, this: Ptr<CLightingEngine>, access: Ptr<FileAccess>) {
     let base = this.addr();
     let materials = |e: &mut Engine, offset: u32| {

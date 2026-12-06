@@ -392,13 +392,9 @@ pub fn compute_tree(e: &mut Engine, this: Ptr, lod_step: f32) {
 }
 
 // Typed from 00b2b490
-/// `std::vector<CBillboardLeaf *>::_vector_deleting_destructor_` (Xbox PDB name; the body is
-/// the vector deleting destructor of the 0x18-byte `std::vector` of 32-bit elements): with bit
-/// 1 of `flags` set `this` is the first of an array whose count is the word before it, so each
-/// element is destroyed (`__ehvec_dtor`, 0x18 bytes each, with `00b33370`) and, with bit 0
-/// also set, the block (the array start, 4 bytes before) is freed; the answer is the array
-/// start. Without bit 1 the one vector is tidied (`00b17f50`), its proxy freed and, with bit 0,
-/// the vector itself. Returns the (adjusted) pointer.
+/// `std::vector<CBillboardLeaf *>` vector-deleting destructor (Xbox PDB). Bit 1
+/// of the flag identifies an array with its count at `this - 4`. Bit 0 requests
+/// deallocation. The return points to the counted block when deleting an array.
 pub fn delete_leaf_lod_vectors(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let v = this.addr();
     if flags & 2 != 0 {
@@ -564,13 +560,8 @@ pub fn assign_string(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 }
 
 // Typed from 00b2b940
-/// `CTreeEngine::FreeTransientData` (Xbox PDB): when the transient data is intact
-/// (`m_bTransientDataIntact`), destroys and frees the root branch (`00b10e90`) and clears the
-/// pointer; for each leaf lod level (when the leaf lod array exists) deletes every billboard
-/// leaf through its virtual destructor (slot 0 with flag 1), nulls the entries and clears the
-/// vector (`00b32350`); then deletes the leaf lod array (`00b2b490` with flags 3) and clears
-/// its pointer, destroys and frees every branch info (`00b3f620`), nulls the entries, clears
-/// `m_vBranchInfo` and clears the flag.
+/// `CTreeEngine::FreeTransientData` (Xbox PDB). `m_bTransientDataIntact` guards
+/// cleanup of the root branch, the leaf LODs and `m_vBranchInfo`.
 pub fn free_transient_data(e: &mut Engine, this: Ptr) {
     let t = this.addr();
     if e.mem.u8(t + 0x21) == 0 {
@@ -702,14 +693,8 @@ pub fn set_lod_distances(e: &mut Engine, this: Ptr, near: f32, far: f32) {
 }
 
 // Typed from 00b2bde0
-/// `CTreeEngine::ParseTreeInfo` (Xbox PDB): reads the tree info section tag by tag until
-/// `0x3EB`. `2000` (`0x7D0`) the branch texture file name (a string, copied through two
-/// temporaries, then reduced with `CIdvFilename::NoPath` `00b09f90` and assigned to
-/// `m_strBranchTextureFilename`); `0x3F6` the branch infos (`00b2c790`); `0x7D1` a float into
-/// the far distance (`+0x40`); `0x7D2` a skipped `bool`; `0x7D3` a float into the near distance
-/// (`+0x44`); `0x7D4` a skipped int; `0x7D5` the seed (`SetSeed`); `0x7D6`, `0x7D7` floats into
-/// the size (`+0x4C`) and its variance (`+0x50`); any other tag throws `"malformed general tree
-/// information"`.
+/// `CTreeEngine::ParseTreeInfo` (Xbox PDB). Tags `0x7d2` and `0x7d4` are
+/// consumed without storing their values.
 pub fn parse_tree_info(e: &mut Engine, this: Ptr, file: Ptr) {
     let t = this.addr();
     let mut tag = parse_int(e, file);
@@ -1152,14 +1137,9 @@ pub fn parse_branch_infos(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 00b2c890
-/// Builds the leaf LODs for `CTreeEngine::Compute`. For each texture it multiplies the
-/// larger used dimension (`+0x48` or `+0x4C`) by the spacing tolerance (`+0xBC`).
-/// The largest result defaults to 10 when no result exceeds the initial -1.
-/// When the LOD array exists, copies the billboard leaves into level zero. For each later
-/// level, constructs the reducer (`00b40ad0`) with the leaf info, the largest result scaled
-/// by `[01020758]`, the reduction percentage (`+0xFC`), and `1 + level * lod_step`, in that
-/// order. The reducer consumes a by-value copy of the previous level's vector and the
-/// builder assigns its result to the current level.
+/// Builds the leaf LODs for `CTreeEngine::Compute`. The distance scale uses the
+/// largest texture dimension after applying the spacing tolerance. Each level
+/// reduces the preceding level's leaves.
 pub fn reduce_leaves(e: &mut Engine, this: Ptr, lod_step: f32) {
     let t = this.addr();
     let mut largest = x87_quiet_bits(e.mem.u32(MINUS_ONE_FLOAT));
@@ -1287,13 +1267,9 @@ pub fn destroy_pair_vector(e: &mut Engine, this: Ptr) {
 }
 
 // Typed from 00b2cbc0
-/// `CTreeEngine::ParseLeafCluster` (Xbox PDB): reads the number of leaf lod levels into
-/// `m_sLeafInfo.m_nNumLeafLodLevels` (`+0xD8`), deletes the old leaf lod array (`00b2b490`, flags
-/// 3) and makes a new one (an array of that many empty vectors). Then tags until `0x1B59`:
-/// `0x1B5A` starts a level (more levels than announced throw `"too many leaf lod levels"`),
-/// `0x1B5C` is a leaf (`CBillboardLeaf::Parse`, appended to the level's vector) until `0x1B5B`
-/// ends the level; anything else throws `"malformed leaf lod data"`. The end sets
-/// `m_bParsedLeafLods` (`+0xF0`).
+/// `CTreeEngine::ParseLeafCluster` (Xbox PDB). The announced level count is
+/// `m_sLeafInfo.m_nNumLeafLodLevels` at `+0xd8`. A successful parse sets
+/// `m_bParsedLeafLods` at `+0xf0`.
 pub fn parse_leaf_clusters(e: &mut Engine, this: Ptr, file: Ptr) {
     let t = this.addr();
     let mut level = 0i32;
@@ -1352,13 +1328,8 @@ pub fn parse_leaf_clusters(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 00b2ceb0
-/// `CTreeEngine::ParseLodInfo` (Xbox PDB; the engine map's stack argument is the tree file):
-/// reads tags until `0x232E`: `0x232F` `m_nNumBranchLodLevels` (`+0x78`), `0x2330`
-/// `m_fMinBranchVolumePercent` (`+0xF4`), `0x2332` `m_fLeafReductionPercentage` (`+0xFC`; a
-/// value of zero becomes the default at `0101e2bc`), `0x2333` the leaf lod level count
-/// (`+0xD8`), `0x2334` `m_fMaxBranchVolumePercent` (`+0xF8`), `0x2335`
-/// `m_fBranchReductionFuzziness` (`+0x100`), `0x2336` `m_fLargeBranchPercent` (`+0x104`); any
-/// other tag (`0x2331` included) throws `"malformed engine lod data"`.
+/// `CTreeEngine::ParseLodInfo` (Xbox PDB). Zero leaf reduction uses the default
+/// at `0101e2bc`. The executable rejects tag `0x2331`.
 pub fn parse_lod_info(e: &mut Engine, this: Ptr, file: Ptr) {
     let t = this.addr();
     let mut tag = parse_int(e, file);
@@ -1443,14 +1414,9 @@ pub fn parse_texture_controls(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 00b2d2e0
-/// `CTreeEngine::ParseFlareInfo` (Xbox PDB; the stack argument is the tree file): for each
-/// branch info the tags `0x3E82` (a float into `+0x24`, `m_fSegmentPackingExponent`), `0x3E83`
-/// (an int into `+0x28`, `m_nNumFlares`), `0x3E84` (`+0x2C`), `0x3E85` (`+0x30`), `0x3E86`
-/// (`+0x34`), `0x3E87` (`+0x38`), `0x3E88` (`+0x3C`), `0x3E89` (`+0x40`), `0x3E8A` (`+0x44`),
-/// `0x3E8B` (`+0x48`) and `0x3E8C` (`+0x4C`), each followed by a float (the first seven stored
-/// through the element slot taken before the read, the last four through the checked access
-/// `00b31230` taken after it); then the end tag `0x3E81`. Any other tag throws `"malformed
-/// flare info"`.
+/// `CTreeEngine::ParseFlareInfo` (Xbox PDB). The first seven fields resolve their
+/// destination before the read. The final four resolve it through the checked
+/// `00b31230` access after the read.
 pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
     let t = this.addr();
     let mut index = 0u32;
@@ -1522,14 +1488,7 @@ pub fn parse_flare_info(e: &mut Engine, this: Ptr, file: Ptr) {
 }
 
 // Typed from 00b2db10
-/// The assignment of the leaf texture vector (`std::vector<SIdvLeafTexture>::operator=`; the
-/// elements are 0x54 bytes): nothing for itself; an empty
-/// source clears (`00b2df90`); a source with more elements than the destination either fits the
-/// capacity (the first part is assigned over the existing elements, `00b2e3f0`, the rest
-/// constructed after them, `00b2e570`) or needs new storage (the old elements destroyed,
-/// `00b2e140`, and freed, the buy `00b2e080` and the construction `00b2e570`); a source no
-/// larger is assigned over the start (`00b2e500`), the surplus destroyed (`00b2e140`) and the
-/// end set. Returns `this`.
+/// `std::vector<SIdvLeafTexture>::operator=` for 84-byte elements.
 pub fn assign_leaf_textures(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let v = this.addr();
     let o = other.addr();

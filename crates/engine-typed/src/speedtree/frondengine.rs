@@ -433,13 +433,8 @@ fn throw_default_reached(e: &mut Engine) {
 }
 
 // Typed from 00b17fd0
-/// `CFrondEngine::CFrondEngine` (Xbox PDB): clears the geometry and lighting-engine pointers,
-/// constructs the guide vector (`00b1d8a0`), the guide-lod vector (`00b31270`) and the texture
-/// vector (`00b1e090`), and sets the defaults: frond type 1, 2 blades, 4 profile segments,
-/// level 1, disabled, 4 LOD levels, a maximum surface-area percent of 1, minimum percent and
-/// fuzziness 0, a large-retention percent copied from `010181bc`, 2 minimum length segments and
-/// 1 minimum cross-section segment. The profile is a new 0x84-byte spline constructed from the
-/// string at `010a54f0` (none when the allocation fails). Returns `this`.
+/// `CFrondEngine::CFrondEngine` (Xbox PDB). Its default profile comes from the
+/// spline string at `010a54f0`.
 pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     e.set(this.cast(), CFrondEngine::m_pGeometry, Ptr::NULL);
@@ -1017,16 +1012,9 @@ fn draw_uniform(e: &mut Engine, random: Ptr, low: u32, high: u32) -> f64 {
 }
 
 // Typed from 00b18b70
-/// `CFrondEngine::EndGuide` (Xbox PDB): finishes the last guide of the guide vector. Its
-/// length (`+0x18`) is the sum of the distances between consecutive vertices (`Distance`,
-/// `00b04d40`, each rounded to a float when added). Without frond textures the map index
-/// (`+0x20`) of the element of the guide vector at the loop's final index (the exe indexes the
-/// guide vector, not the guide's vertices, with it) is cleared, the radius (`+0x1C`) is half the
-/// length and the offset angle (`+0x24`) is zero. With textures a random texture is chosen
-/// (`GetUniform(0, 100000.0)` truncated, modulo the texture count, stored as the map index),
-/// the radius is half the length times the texture's aspect ratio and size scale, and the offset
-/// angle is a random value between the texture's two angle offsets, mirrored for odd guide
-/// counts. The surface area (`+0x28`) is the length times `area_scale`.
+/// `CFrondEngine::EndGuide` (Xbox PDB). Each accumulated guide length rounds to
+/// float. With no textures, the executable indexes the guide vector at the final
+/// vertex index when clearing `m_chFrondMapIndex`.
 pub fn end_guide(e: &mut Engine, this: Ptr, area_scale: f32) {
     let base = this.addr();
     let guides = base + 8;
@@ -1116,16 +1104,8 @@ pub fn set_profile(e: &mut Engine, this: Ptr, spline: Ptr) {
 }
 
 // Typed from 00b18fd0
-/// `CFrondEngine::Compute` (Xbox PDB): stores the geometry and the lighting engine, builds the
-/// guide lods (`BuildGuideLods`), then counts the vertices the geometry will receive: for each
-/// guide of the first lod, twice its vertex count times the blade count (frond type 0) or its
-/// vertex count times `2 * profile segments - 1` (type 1); any other type throws "default
-/// reached in CFrondEngine::Compute()", a count above 0xFFFF throws "frond vertices exceed %d".
-/// It sets the geometry's lod level count and writes every guide of the first lod
-/// (`00b19ad0` for type 0, `00b1b000` for type 1), then for each lod level resets the strip
-/// counter (`00b306d0`) and registers the strips of its guides: `00b1aed0` for type 0; for type
-/// 1 the first lod's vertices-per-guide-vertex are copied to the lod's guides and `00b1b960`
-/// builds the strips. The throws do not return in the exe.
+/// `CFrondEngine::Compute` (Xbox PDB). The geometry uses 16-bit vertex indices,
+/// so a vertex count above `0xffff` throws.
 pub fn compute(e: &mut Engine, this: Ptr, geometry: Ptr, lighting: Ptr) {
     let base = this.addr();
     let lods = base + 0x20;
@@ -2776,15 +2756,8 @@ fn profile_slope(e: &mut Engine, points: u32, from: u32, to: u32) -> f32 {
 }
 
 // Typed from 00b1be50
-/// Builds the profile of a cross-section frond for the guide `guide` (the engine map gives it no
-/// name): `points` receives, for each of the profile's segments (`+0x44`) with `t = 1 - i /
-/// (segments - 1)`, the point `(0, -t * radius, spline(t) * radius - spline(0) * radius)`
-/// (`CVec3` pushes, `00b1e4c0`), then the same points mirrored (the second component times the
-/// mirror factor) from the second to last back to the first. `normals` receives one normal per
-/// point: `(0, cos(a), sin(a))` normalised, where `a` is the direction of the profile at the
-/// point (`atan2` of the differences of the neighbouring points, the mean of the two for a
-/// middle point, a fixed angle for the point at `segments - 1`) plus the angle offset at
-/// `011f8c9c`.
+/// Builds the mirrored cross-section of a frond. The seam normal uses a fixed
+/// angle. The other normals use the profile slope and the angle at `011f8c9c`.
 pub fn build_profile(e: &mut Engine, this: Ptr, guide: Ptr, points: Ptr, normals: Ptr) {
     let g = guide.addr();
     let p = points.addr();
@@ -3233,13 +3206,8 @@ pub fn construct_texture(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b1d130
-/// `std::vector<CVec>::operator=` (the engine map gives it no name; 0x18-byte elements whose
-/// destructor `00aa7830` does nothing). Nothing happens for a self-assignment; an empty source
-/// clears the target (`00b1e750`); a source no longer than the target is copied over it
-/// (`00b23e80`), the surplus elements destroyed and the end set after the copy; a source that
-/// fits in the capacity is assigned over the existing elements (`00b236a0`) and the rest
-/// constructed at the end (`00b25a90`); otherwise the old storage is destroyed and freed, the
-/// source's size reserved (`00b1f590`) and the whole source constructed in it. Returns `this`.
+/// `std::vector<CVec>::operator=` for 24-byte elements. Their destructor at
+/// `00aa7830` is empty.
 pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let (t, o) = (this.addr(), other.addr());
     if t == o {
@@ -3323,13 +3291,7 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 }
 
 // Typed from 00b1d5d0
-/// `std::vector<float>::operator=` (the engine map gives it no name; 4-byte elements): nothing
-/// happens for a self-assignment; an empty source clears the target (`0044a0a0`); a source no
-/// longer than the target is copied over it (`0044d600`: first, last, destination) and the end
-/// set after the copy; a source that fits in the capacity is copied over the existing elements
-/// and the rest constructed at the end (`0060c320`: first, last, destination, the allocator at
-/// `+8`); otherwise the old storage is freed, the new size reserved (`0044a240`) and the whole
-/// source constructed in it. Returns `this`.
+/// `std::vector<float>::operator=`.
 pub fn assign_float_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let (t, o) = (this.addr(), other.addr());
     if t == o {

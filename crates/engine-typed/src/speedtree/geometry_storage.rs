@@ -333,14 +333,9 @@ pub fn copy_element(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     this
 }
 
-/// `CIndexedGeometry::CIndexedGeometry(wind engine, retain texture coordinates)` (identified
-/// from the code and the Xbox PDB layout): stores the flag (`+0`) and the wind engine (`+4`),
-/// clears the weighting and lighting flags, the wind-computed pointer, the vertex size, sets
-/// `m_bValid` to 1 and the wind method to 2, clears the level and vertex counters and
-/// constructs the vector members (`+0x28` the triangle counts, `+0x40` and `+0x58` the strip
-/// vectors, `+0x70` the colours, `+0x88`..`+0x118` the float vectors, `+0x130` and `+0x178`
-/// the byte vectors, `+0x148` and `+0x160` float vectors). Returns `this`.
-/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
+/// `CIndexedGeometry::CIndexedGeometry` (Xbox PDB layout). The wind engine and
+/// the texture-coordinate retention flag come from the caller.
+/// The destructor-only exception frame is outside ADR-0013.
 // Typed from 00b2e810
 pub fn construct(
     e: &mut Engine,
@@ -407,13 +402,8 @@ pub fn construct(
     this
 }
 
-/// `CIndexedGeometry::~CIndexedGeometry` (identified from the code; `fastcall`): frees the
-/// wind-computed array (`+0xC`, set to null), resets the counters (`00b30da0`), tidies each
-/// vector member from the last to the first (the byte vectors with `00657f60`, the
-/// word vectors with `0065f240`, the strips with `00b331c0`) and frees its container proxy, and
-/// tidies and frees the proxies of the two strip-length and triangle-count vectors
-/// (`00b32c60`, `00b17f50` then `00b39460`).
-/// The exception frame is not translated (ADR-0013); it only runs destructors on unwind.
+/// `CIndexedGeometry::~CIndexedGeometry` (`fastcall`). The destructor-only
+/// exception frame is outside ADR-0013.
 // Typed from 00b2e9c0
 pub fn destruct(e: &mut Engine, this: Ptr<CIndexedGeometry>) {
     let base = this.addr();

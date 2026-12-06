@@ -111,15 +111,9 @@ pub fn construct_leaf_reducer(
 }
 
 // Typed from 00b40b30
-/// `CLeafLodEngine::Compute` (`thiscall`, `RET 0x1C`: the
-/// pointer to the returned `std::vector<CBillboardLeaf *>` and the vector of the leaves passed
-/// by value, six words): makes a local leaf vector (`00b17db0`), copy constructs the argument
-/// (`00b355d0`) in place in the argument area of `00b41110` (`00b40b78`..`00b40b84`: its proxy
-/// names that area) for `00b41110` (which consumes it) to pair up close leaves, runs `00b40c80`
-/// to merge the pairs into new leaves and assigns its result to the local vector
-/// (`00b36330`); the temporary result is tidied (`00b17f50`) and its proxy deleted; the local
-/// vector is copied into the returned vector (`00b355d0`) and tidied and deleted too, as is
-/// the by-value argument. Returns the returned vector.
+/// `CLeafLodEngine::Compute` (`thiscall`, `RET 0x1c`). The six-word input vector
+/// is passed by value. At `00b40b78` through `00b40b84` the executable builds
+/// the copy directly in the argument area for `00b41110`.
 pub fn compute_leaf_reduction(
     e: &mut Engine,
     this: Ptr,
@@ -788,12 +782,9 @@ fn entry_capacity(e: &Engine, vector: u32) -> u32 {
 }
 
 // Typed from 00b418b0
-/// `std::vector<bool>::vector(size_type n, bool value)` (`thiscall`, `RET 8`, byte value):
-/// allocates the container proxy
-/// (`0044abd0` on `this + 4`, argument 1), stores `this` in its first word when it was allocated
-/// and the proxy (or zero) in the vector's first word, clears the bit count (`+8`), builds the
-/// bit words (`+0x0C`, `(n + 31) >> 5` words, all ones for `true`; `00b42030`) and sets the size
-/// (`00b41db0`). Returns `this`.
+/// `std::vector<bool>::vector(size_type, bool)` (`thiscall`, `RET 8`). The
+/// proxy describes the packed-bit container, with bit count at `+8` and the
+/// word vector at `+0xc`.
 pub fn construct_bit_vector(e: &mut Engine, this: Ptr, n: u32, value: u8) -> Ptr {
     let t = this.addr();
     let proxy = typed_call!(
@@ -881,12 +872,8 @@ pub fn assign_bit(e: &mut Engine, this: Ptr, value: u8) -> Ptr {
 }
 
 // Typed from 00b41b50
-/// Inserts one pair before an iterator (`thiscall`, `RET 0x10`): takes the result slot, the
-/// iterator's proxy and position, and the pair to insert. With elements present, the first iterator
-/// is checked and the position must belong to this vector (its proxy nonzero and equal to the
-/// vector's); the offset of the position in 8-byte elements is kept (0 for an empty vector).
-/// `00b42180` inserts one copy; then the iterator at the new first element is advanced by the
-/// offset (`00b42ce0`) and written to `out` (proxy, position). Returns `out`.
+/// Inserts an 8-byte pair before its checked iterator (`thiscall`, `RET 0x10`).
+/// The result names the same element index after any reallocation.
 pub fn insert_leaf_pair(
     e: &mut Engine,
     this: Ptr,
@@ -986,14 +973,9 @@ pub fn increment_pair_iterator(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 00b41db0
-/// Sets the bit-vector size and trims unused bits (`thiscall`, `RET 4`). The largest size
-/// is `0x3FFFFFFF` words of 32 bits
-/// (`>= 0x7FFFFFF` makes it `0xFFFFFFFF`); a larger request calls the bit vector's length error
-/// (`00b429d0`; never reached). When the word vector (`+0xC`) holds more than `(n + 31) >> 5`
-/// words, the surplus is erased (`00b335c0` from the iterator advanced by that many words, with the
-/// range checks); the bit count (`+8`) is set; and with `n % 32` bits in the last word, the
-/// bits above them are masked off. Returns `n / 32` when `n % 32` is zero, else the address
-/// of the word that was masked.
+/// Sets the size of the packed bit vector (`thiscall`, `RET 4`). Its limit is
+/// `0xffffffff` bits. The executable returns the word index for a whole number
+/// of words and the address of the masked word otherwise.
 pub fn set_bit_count(e: &mut Engine, this: Ptr, n: u32) -> u32 {
     let t = this.addr();
     let words = n.wrapping_add(0x1F) >> 5;
@@ -1084,12 +1066,8 @@ pub fn word_distance(e: &mut Engine, this: Ptr, other: Ptr) -> i32 {
 }
 
 // Typed from 00b420f0
-/// The word of a bit reference (`fastcall`, `this` only; the
-/// reference is a proxy, a word address and a bit offset at `+8`): the proxy and the address must
-/// be nonzero (else the invalid-parameter path, `00ec7c56`); the bit position is the offset plus
-/// 32 bits for each word between the address and the base word of the reference (`00b42c60`),
-/// and it must be below the bit count (`+8`) of the vector the proxy belongs to (else the same
-/// path). Returns the word address.
+/// Gets the word of a checked bit reference (`fastcall`). The bit offset at
+/// `+8` is relative to the reference's word, and the proxy supplies the range.
 pub fn bit_word(e: &mut Engine, this: Ptr) -> u32 {
     let t = this.addr();
     if e.mem.u32(t) == 0 || e.mem.u32(t + 4) == 0 {

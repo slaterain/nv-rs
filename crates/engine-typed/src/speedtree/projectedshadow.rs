@@ -158,14 +158,9 @@ pub fn parse(e: &mut Engine, this: Ptr, file: Ptr<FileAccess>) {
 }
 
 // Typed from 00b3ec40
-/// `CProjectedShadow::ClosestPoint` (Xbox PDB; `thiscall`, `this` unused: a result vector, the
-/// line's two points and the point): when the two points are equal (all three coordinates
-/// ordered-equal: an `FUCOMPP` flag test, so a NaN is unequal) the result is the first point
-/// (copied word by word); otherwise the direction `b - a` (`00b13040`) is normalized
-/// (`00b12790`), the distance along it of `p - a` is its dot product with the direction
-/// (`00b2a180`, stored as a float), and the result is `a + direction * distance` (`00b0cff0`,
-/// `00b0cf90`): the closest point on the whole line through the two points. Returns the result
-/// vector.
+/// `CProjectedShadow::ClosestPoint` (Xbox PDB, `thiscall`). The projection is
+/// on the infinite line. The executable's ordered comparison treats a NaN as
+/// unequal when checking whether the two points coincide.
 pub fn closest_point(e: &mut Engine, _this: Ptr, out: Ptr, a: Ptr, b: Ptr, p: Ptr) -> Ptr {
     let mut equal = true;
     for axis in [0u32, 4, 8] {
@@ -238,16 +233,9 @@ fn blend(e: &Engine, source: u32, high: u32, low: u32) -> u32 {
 }
 
 // Typed from 00b3ea10
-/// `CProjectedShadow::ComputeTexCoords` (Xbox PDB; `thiscall`: the geometry, the centre (a `CVec3`
-/// passed by value, three words), the radius and an optional rectangle of six floats): builds
-/// the end points of the right axis and of the up axis around the centre (`centre - axis *
-/// radius` and `centre + axis * radius`, through `00b0cff0`, `00b13040` and `00b0cf90`), resets
-/// the geometry's vertex counter (`+0x22`) and, for each vertex (`m_vCoords` floats / 3,
-/// truncated to 16 bits), finds the closest point of each axis line (`ClosestPoint`), takes its
-/// distance (`00b04d40`) from the line's first end point, divides by twice the radius, maps
-/// the first through the rectangle (`u = x * (rect[0] - rect[2]) + rect[2]`) and the second
-/// (`v = y * (rect[1] - rect[5]) + rect[5]`) when a rectangle is given, and adds the pair as
-/// the vertex's second texture coordinates (`AddVertexTexCoord1`, `00b304f0`).
+/// `CProjectedShadow::ComputeTexCoords` (Xbox PDB, `thiscall`). The centre is
+/// a three-word value. The optional six-float rectangle remaps the second
+/// texture coordinate set, and the vertex count is truncated to 16 bits.
 #[allow(clippy::too_many_arguments)]
 pub fn compute_tex_coords(
     e: &mut Engine,
