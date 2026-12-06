@@ -140,17 +140,13 @@ fn world(e: &mut Engine) {
     e.mem.set_f32(0x0107_3608, 180.0);
     // SSE2 present: the typed `_ftol2_sse` truncates.
     e.mem.set_u32(0x0127_0a6c, 1);
-    // The tiles: critical section, atexit, memory manager, trait arrays.
+    // The tiles: critical section, memory manager, trait arrays.
     // ... and `GetLastError` (`00fdf094`), which the C runtime's `fabs` reaches on a NaN.
-    for stub in [
-        0x00fd_f05c,
-        0x00fd_f100,
-        0x00ec_658f,
-        0x00aa_4060,
-        0x00fd_f094,
-    ] {
+    for stub in [0x00fd_f05c, 0x00fd_f100, 0x00aa_4060, 0x00fd_f094] {
         e.register_double(stub, |_, _| Ret::default());
     }
+    // `atexit` runs (crt family); its `__onexit` (`00ec6553`) answers the function it is handed.
+    e.register_double(0x00ec_6553, |_, a| ret(a[0]));
     e.register_double(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
     e.register_double(0x00fd_0104, |e, a| ret(e.mem.alloc(a[1].max(1) * 4)));
     e.register_double(0x00fd_0108, |_, _| Ret::default());
