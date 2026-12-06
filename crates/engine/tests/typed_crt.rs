@@ -4549,10 +4549,11 @@ fn lc_handle_func() {
         .assert_same();
 }
 
-/// `setlocale` over every branch: categories in range and past it, no text, `"C"` and another
-/// text, no new info, `__setlocale_nolock` failing or not, and the thread's `_ownlocale` and the
-/// global status keeping the global locale or not. `strcmp` and `memcpy` run in this family; the
-/// locale machinery is stood in (the slot setter stores the info it is given).
+/// `setlocale` over every branch: categories in range and past it, no text, `"C"` and another text,
+/// no new info, `__setlocale_nolock` failing or not, and the thread's `_ownlocale` and the global
+/// status keeping the global locale or not. `strcmp`, `memcpy` and `___removelocaleref` run in this
+/// family (the import `InterlockedDecrement` under the last stands in); the rest of the locale
+/// machinery is stood in (the slot setter stores the info it is given).
 #[test]
 fn setlocale() {
     Diff::new(entry!(0x00ed_036e, glue::setlocale(u32, u32) -> u32))
