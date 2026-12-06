@@ -37,6 +37,8 @@ const ALLOCATE: u32 = 0x00aa_1070;
 const MEMSET: u32 = 0x0040_3d30;
 /// The bucket count `00852810` and `00852a70` pass on.
 const BUCKET_COUNT: u32 = 0x25;
+/// `00853130` (`thiscall`, `RET 8`: key, value out): the maps' lookup.
+const MAP_LOOKUP: u32 = 0x0085_3130;
 
 /// Shared body of `00853270` and `00853370`: stores `vtable`, the bucket
 /// count at +4 and 0 at +0xc, allocates `4 * count` bytes for the table
@@ -287,7 +289,7 @@ pub fn bgs_save_load_references_map_load_references_for_cell(
             let key = e.call(0x0058_7410, &args![x, y]).u32();
             let world = e.call(0x0054_ddd0, &args![cell]).u32();
             let world_key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, world));
-            lookup(e, this.byte_add(0x20).cast(), world_key, Ptr::new(map_slot));
+            e.call(MAP_LOOKUP, &args![this.byte_add(0x20), world_key, map_slot]);
             key
         };
         let map = e.mem.u32(map_slot);
@@ -295,7 +297,7 @@ pub fn bgs_save_load_references_map_load_references_for_cell(
             return;
         }
         e.mem.set_u32(list_slot, 0);
-        if lookup(e, Ptr::new(map), key, Ptr::new(list_slot)) == 0 {
+        if !e.call(MAP_LOOKUP, &args![map, key, list_slot]).bool() {
             return;
         }
         let mut index = 0u32;
@@ -333,7 +335,8 @@ const ARRAY_COMPARE: u32 = 0x009a_3830;
 /// `BSSimpleArray::_MoveItems` (`009a4320`, `thiscall`, `RET 8`: index,
 /// count): removes `count` items at `index`.
 const ARRAY_MOVE_ITEMS: u32 = 0x009a_4320;
-/// `TESWorldSpace::GetKeyForWorldCoord` (`00587440`, cdecl, one word).
+/// `TESWorldSpace::GetKeyForWorldCoord` (`00587440`, cdecl: the address of
+/// a position, three floats).
 const KEY_FOR_WORLD_COORD: u32 = 0x0058_7440;
 /// `00844700` (`thiscall`, `RET 8`: key, value): the map's `SetAt`.
 const MAP_SET_AT: u32 = 0x0084_4700;
@@ -457,7 +460,7 @@ pub fn bgs_cell_numeric_id_array_map_remove_reference(
         let reference_slot = array_slot + 4;
         e.mem.set_u32(array_slot, 0);
         e.mem.set_u32(reference_slot, reference);
-        if lookup(e, this, key, Ptr::new(array_slot)) == 0 {
+        if !e.call(MAP_LOOKUP, &args![this, key, array_slot]).bool() {
             return;
         }
         let array = e.mem.u32(array_slot);
@@ -476,17 +479,17 @@ pub fn bgs_cell_numeric_id_array_map_remove_reference(
 
 // Translated from 00852c00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`thiscall`, `RET 0xc`: key, reference,
-/// coordinate word): the cell array map under `key` in the map at +0x20
+/// address of a position): the cell array map under `key` in the map at +0x20
 /// (`00853130`), or a new one (0x10 bytes, `00401000`, `00852810`; null
 /// when the allocation fails) set there (`00844700`); the reference is
-/// added to it (`00852950`) under the key of the coordinate word
+/// added to it (`00852950`) under the key of the cell at the position
 /// (`TESWorldSpace::GetKeyForWorldCoord`).
 // Translation incomplete: 00852c00 - the C++ exception frame (FS:[0] chain, unwind state 0 that frees the new map) and the /GS cookie word are not translated.
-pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, coordinate: u32) {
+pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, position: u32) {
     let worlds = this.addr().wrapping_add(0x20);
     let map = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        if lookup(e, Ptr::new(worlds), key, slot.cast()) == 0 {
+        if !e.call(MAP_LOOKUP, &args![worlds, key, slot]).bool() {
             let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
             let made = if block == 0 {
                 0
@@ -498,30 +501,30 @@ pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, coordina
         }
         e.mem.u32(slot.addr())
     });
-    let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![coordinate]).u32();
+    let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![position]).u32();
     e.call(ARRAY_MAP_ADD, &args![map, cell_key, reference]);
 }
 
 // Translated from 00852cd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BGSSaveLoadReferencesMap::RemoveReference` (Xbox PDB; `thiscall`,
-/// `RET 0xc`: key, reference, coordinate word): when the map at +0x20
+/// `RET 0xc`: key, reference, address of a position): when the map at +0x20
 /// holds a cell array map under `key`, removes the reference from it
-/// (`00852a10`) under the key of the coordinate word.
+/// (`00852a10`) under the key of the cell at the position.
 pub fn bgs_save_load_references_map_remove_reference(
     e: &mut Engine,
     this: Ptr,
     key: u32,
     reference: u32,
-    coordinate: u32,
+    position: u32,
 ) {
     let worlds = this.addr().wrapping_add(0x20);
     let map = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        let found = lookup(e, Ptr::new(worlds), key, slot.cast());
-        (found != 0).then(|| e.mem.u32(slot.addr()))
+        let found = e.call(MAP_LOOKUP, &args![worlds, key, slot]).bool();
+        found.then(|| e.mem.u32(slot.addr()))
     });
     if let Some(map) = map {
-        let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![coordinate]).u32();
+        let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![position]).u32();
         e.call(
             0x0085_2a10,
             &args![Ptr::<()>::new(map), cell_key, reference],

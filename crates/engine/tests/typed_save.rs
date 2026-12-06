@@ -629,813 +629,674 @@ fn save_then_load_gives_the_same_ids_with_the_family_on_and_off() {
 
 // ---- The reference maps ----
 
-/// The bucket-table initializers and the wrappers `BGSSaveLoadReferencesMap`'s constructor builds,
-/// and the item delete. Every function is straight-line integer and pointer work: one case per
-/// function reaches everywhere; the bucket count is swept over none, one, two and the game's 0x25.
+/// The references map (`references_map`): the game's maps as the exe lays them out, with its vtables,
+/// so the hash, the compare, the walk, the removal and the arrays' own functions all run as they are.
+/// What stands in: the two heaps, and the save/load functions `LoadChangedReference` hands a
+/// reference to, which answer from the words they are given.
 mod references_map_tests {
     use super::*;
 
-    const ALLOCATE: u32 = 0x00aa_1070;
-    const MEMSET: u32 = 0x0040_3d30;
-    const ITEM_DELETE: u32 = 0x006b_8310;
-    const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
-    const FREE: u32 = 0x00aa_10f0;
-    const OPERATOR_DELETE: u32 = 0x0040_1030;
+    /// The maps' vtables: the scalar deleting destructor, the hash, the compare, `SetValue`,
+    /// `ClearValue`, the new item and the delete (pure calls in the three bases).
+    const MAP_VTABLES: [(u32, [u32; 7]); 7] = [
+        (CELL_MAP, map_slots(0x0085_2840, 0x0084_4a70, 0x0085_3240)),
+        (
+            0x0108_0028,
+            map_slots(0x0085_3030, 0x0084_4a70, 0x0085_3240),
+        ),
+        (WORD_MAP, map_slots(0x0085_3060, 0x0048_6a90, 0x0066_6050)),
+        (WORLD_MAP, map_slots(0x0085_3090, 0x0048_6a90, 0x0066_6050)),
+        (
+            0x0108_0088,
+            map_slots(0x0085_3470, 0x00ec_60fa, 0x00ec_60fa),
+        ),
+        (
+            0x0108_00a8,
+            map_slots(0x0085_34a0, 0x00ec_60fa, 0x00ec_60fa),
+        ),
+        (
+            0x0108_00c8,
+            map_slots(0x0085_34d0, 0x00ec_60fa, 0x00ec_60fa),
+        ),
+    ];
+    /// The vtables of the three maps of a references map.
+    const WORD_MAP: u32 = 0x0108_0048;
+    const CELL_MAP: u32 = 0x0107_fef4;
+    const WORLD_MAP: u32 = 0x0108_0068;
+    /// `BSSimpleArray<unsigned int,1024>`'s vtable: the scalar deleting destructor, the allocation,
+    /// the free and the reallocation.
+    const ARRAY: u32 = 0x0101_6024;
+    const ARRAY_SLOTS: [u32; 4] = [0x0043_89d0, 0x0082_25d0, 0x006d_b090, 0x0084_b630];
 
-    /// The allocator and `memset` the bucket tables call, the item's release and the destructors'
-    /// map-empty, free and `operator delete`.
-    fn doubles(e: &mut Engine) {
-        e.register(ALLOCATE, |e, a| Ret {
-            eax: e.mem.alloc(a[0]),
-            ..Ret::default()
-        });
-        e.register(MEMSET, |e, a| {
-            for i in 0..a[2] {
-                e.mem.set_u8(a[0] + i, (a[1] & 0xff) as u8);
-            }
-            Ret::default()
-        });
-        e.register(ITEM_DELETE, |_, _| Ret::default());
-        e.register(MAP_REMOVE_ALL, |_, _| Ret::default());
-        e.register(FREE, |_, _| Ret::default());
-        e.register(OPERATOR_DELETE, |_, _| Ret::default());
+    /// What uninitialised memory holds.
+    const DIRTY: u32 = 0x6b6b_6b6b;
+    /// Which allocation from the game's heap fails: 1 the next one, 0 none.
+    const FAILS: u32 = LOG + 0x3ff0;
+
+    const fn map_slots(delete: u32, new_item: u32, delete_item: u32) -> [u32; 7] {
+        [
+            delete,
+            0x006c_6a60,
+            0x006b_81d0,
+            0x0086_3840,
+            0x0045_34f0,
+            new_item,
+            delete_item,
+        ]
     }
 
-    /// A 0x40-byte object whose word at +0xc starts as `pre`.
-    fn object(e: &mut Engine, pre: u32) -> u32 {
-        doubles(e);
-        let this = e.mem.alloc(0x40);
-        e.mem.set_u32(this + 0xc, pre);
+    fn dirty(e: &mut Engine, size: u32) -> u32 {
+        let a = e.mem.alloc(size.max(4));
+        for at in (0..size.max(4)).step_by(4) {
+            e.mem.set_u32(a + at, DIRTY);
+        }
+        a
+    }
+
+    /// The pages, the vtables, the two heaps (`00aa1070` and `00aa10f0`, the bucket tables';
+    /// `00aa3e40` and `00aa4060`, the memory manager's, behind `operator new` and `delete`) and the
+    /// pool the items of the word map and the world spaces' map come from.
+    fn world(e: &mut Engine) {
+        stand_ins(e);
+        for page in [0x0101_6000, 0x0107_f000, 0x0108_0000, 0x011c_5000] {
+            e.map(page, 0x1000);
+        }
+        for (vtable, slots) in MAP_VTABLES {
+            words(e, vtable, &slots);
+        }
+        words(e, ARRAY, &ARRAY_SLOTS);
+        e.register(0x00aa_1070, |e, a| ret(dirty(e, a[0])));
+        e.register(0x00aa_10f0, |_, _| ret(0));
+        e.register(0x00aa_3e40, |e, a| {
+            let fails = e.mem.u32(FAILS);
+            e.mem.set_u32(FAILS, fails.saturating_sub(1));
+            ret(if fails == 1 { 0 } else { dirty(e, a[1]) })
+        });
+        e.register(0x00aa_4060, |_, _| ret(0));
+        // The manager's reallocation, which the arrays ask for twice their size.
+        e.register(0x00aa_4150, |e, a| {
+            let old = e.mem.bytes(a[1], a[2] / 2);
+            let block = dirty(e, a[2]);
+            e.mem.write(block, &old);
+            ret(block)
+        });
+        // `GetCurrentThreadId` and `InterlockedCompareExchange`, for the lock of the items' pool.
+        e.register(0x00fd_f1d0, |_, _| ret(0x11));
+        e.register(0x00fd_f1bc, |e, a| {
+            let old = e.mem.u32(a[0]);
+            if old == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+            }
+            ret(old)
+        });
+        // The pool's free items (`011c5f58`), each the next one's address and two dirty words.
+        let mut free = 0;
+        for _ in 0..4 {
+            free = block(e, 0xc, &[free, DIRTY, DIRTY]);
+        }
+        e.mem.set_u32(0x011c_5f58, free);
+    }
+
+    /// An array holding `items`, with room for `capacity`.
+    fn array(e: &mut Engine, items: &[u32], capacity: u32) -> u32 {
+        let buffer = if capacity == 0 {
+            0
+        } else {
+            let buffer = dirty(e, 4 * capacity);
+            words(e, buffer, items);
+            buffer
+        };
+        block(e, 0x10, &[ARRAY, buffer, items.len() as u32, capacity])
+    }
+
+    /// `n` keys with an array each, the second one null.
+    fn arrays(e: &mut Engine, n: u32) -> Vec<(u32, u32)> {
+        (0..n)
+            .map(|i| {
+                let value = if i == 1 {
+                    0
+                } else {
+                    array(e, &[0x100 + i, 0x200 + i], 4)
+                };
+                (KEYS[i as usize], value)
+            })
+            .collect()
+    }
+
+    /// A cell map of `buckets` buckets over [`arrays`].
+    fn cell_map(e: &mut Engine, buckets: u32, n: u32) -> u32 {
+        let map = dirty(e, 0x10);
+        let values = arrays(e, n);
+        fill_map(e, map, CELL_MAP, buckets, &values);
+        map
+    }
+
+    /// What the natives below these functions do in place: the memory manager's getter, a cell's
+    /// exterior data, the placement `new`, `memmove` and the word compare.
+    const IN_PLACE: [u32; 5] = [
+        0x0040_1020,
+        0x0054_45d0,
+        0x006e_6da0,
+        0x00ec_7230,
+        0x009a_3830,
+    ];
+
+    trait MapFamilies {
+        fn map_families(self) -> Diff;
+    }
+
+    impl MapFamilies for Diff {
+        fn map_families(self) -> Diff {
+            self.families()
+                .family(&engine_typed::ai::AI)
+                .family(&engine_typed::crt::CRT)
+                .family(&engine_typed::draw_f::DRAW_F)
+                .family(&engine_typed::extra_data::EXTRA_DATA)
+                .family(&engine_typed::game_update::GAME_UPDATE)
+                .family(&engine_typed::interface::INTERFACE)
+                .family(&engine_typed::scene::SCENE)
+                .ignore_calls(&IN_PLACE)
+        }
+    }
+
+    fn same(f: (u32, AbiFn), inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) {
+        Diff::new(f)
+            .map_families()
+            .inputs(inputs)
+            .setup(setup)
+            .run()
+            .assert_same();
+    }
+
+    // ---- Constructors ----
+
+    /// The six that take a bucket count: none, one, the game's, and a count whose size in bytes
+    /// wraps to 4.
+    #[test]
+    fn constructors_with_a_bucket_count() {
+        for f in [
+            entry!(
+                0x0085_30c0,
+                references_map::new_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_3270,
+                references_map::new_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_3370,
+                references_map::new_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_2fa0,
+                references_map::new_map_28(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_2fd0,
+                references_map::new_map_48(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_3000,
+                references_map::new_map_68(Ptr<_>, u32) -> Ptr<_>
+            ),
+        ] {
+            same(f, &[Input::Of(&[0, 1, 0x25, 0x4000_0001])], |e, case| {
+                world(e);
+                vec![dirty(e, 0x20), case.word(0)]
+            });
+        }
+    }
+
+    #[test]
+    fn constructors() {
+        for f in [
+            entry!(
+                0x0085_2810,
+                references_map::new_cell_numeric_id_array_map(Ptr<_>) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_2a70,
+                references_map::new_references_map(Ptr<_>) -> Ptr<_>
+            ),
+        ] {
+            same(f, &[], |e, _| {
+                world(e);
+                vec![dirty(e, 0x40)]
+            });
+        }
+    }
+
+    // ---- Destructors ----
+
+    /// A map with a wrong vtable and a wrong count: the destructor puts its own vtable in before it
+    /// empties the map.
+    fn dying_map(e: &mut Engine, buckets: u32, values: &[(u32, u32)]) -> u32 {
+        let map = dirty(e, 0x10);
+        fill_map(e, map, DIRTY, buckets, values);
+        e.mem.set_u32(map + 0xc, 0x77);
+        map
+    }
+
+    /// The flags of the scalar deleting destructors: bit 0 frees, the others do nothing.
+    const FLAGS: Input = Input::Of(&[0, 1, 2, 3, 0xffff_fffe]);
+    const BUCKETS: Input = Input::Of(&[1, 5, 37]);
+    const COUNTS: Input = Input::Of(&[0, 1, 4, 7]);
+
+    /// The bases' destructors: their delete slot is a pure call, so the map is empty by then.
+    #[test]
+    fn base_destructors() {
+        for f in [
+            entry!(0x0085_3210, references_map::destroy_bucket_table_88(Ptr<_>)),
+            entry!(0x0085_3340, references_map::destroy_bucket_table_a8(Ptr<_>)),
+            entry!(0x0085_3440, references_map::destroy_bucket_table_c8(Ptr<_>)),
+        ] {
+            same(f, &[BUCKETS], |e, case| {
+                world(e);
+                vec![dying_map(e, case.word(0), &[])]
+            });
+        }
+        for f in [
+            entry!(
+                0x0085_3470,
+                references_map::delete_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_34a0,
+                references_map::delete_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_34d0,
+                references_map::delete_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+            ),
+        ] {
+            same(f, &[BUCKETS, FLAGS], |e, case| {
+                world(e);
+                vec![dying_map(e, case.word(0), &[]), case.word(1)]
+            });
+        }
+    }
+
+    /// The maps' destructors over chains of every length; the cell map's deletes its arrays too.
+    #[test]
+    fn map_destructors() {
+        for f in [
+            entry!(0x0085_31b0, references_map::destroy_map_28(Ptr<_>)),
+            entry!(0x0085_32e0, references_map::destroy_map_48(Ptr<_>)),
+            entry!(0x0085_33e0, references_map::destroy_map_68(Ptr<_>)),
+            entry!(
+                0x0085_2870,
+                references_map::destroy_cell_numeric_id_array_map(Ptr<_>)
+            ),
+        ] {
+            same(f, &[BUCKETS, COUNTS], |e, case| {
+                world(e);
+                let values = arrays(e, case.word(1));
+                vec![dying_map(e, case.word(0), &values)]
+            });
+        }
+        for f in [
+            entry!(
+                0x0085_3030,
+                references_map::delete_map_28(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_3060,
+                references_map::delete_map_48(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_3090,
+                references_map::delete_map_68(Ptr<_>, u32) -> Ptr<_>
+            ),
+            entry!(
+                0x0085_2840,
+                references_map::delete_cell_numeric_id_array_map(Ptr<_>, u32) -> Ptr<_>
+            ),
+        ] {
+            same(f, &[BUCKETS, COUNTS, FLAGS], |e, case| {
+                world(e);
+                let values = arrays(e, case.word(1));
+                vec![dying_map(e, case.word(0), &values), case.word(2)]
+            });
+        }
+    }
+
+    #[test]
+    fn delete_item() {
+        same(
+            entry!(0x0085_3240, references_map::delete_item(Ptr<_>, Ptr<_>)),
+            &[Input::Word],
+            |e, case| {
+                world(e);
+                let map = cell_map(e, 5, 0);
+                vec![map, block(e, 0x10, &[1, 2, case.word(0), 3])]
+            },
+        );
+    }
+
+    /// A references map with words, arrays and cell maps in its three maps; the second cell map is
+    /// null.
+    fn references_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        world(e);
+        let this = dirty(e, 0x40);
+        let buckets = case.word(0);
+        fill_map(e, this, WORD_MAP, buckets, &entries(case.word(1)));
+        let cells = arrays(e, case.word(2));
+        fill_map(e, this + 0x10, CELL_MAP, buckets, &cells);
+        let worlds: Vec<(u32, u32)> = (0..case.word(3))
+            .map(|i| {
+                let value = if i == 1 { 0 } else { cell_map(e, 5, i + 1) };
+                (KEYS[i as usize], value)
+            })
+            .collect();
+        fill_map(e, this + 0x20, WORLD_MAP, buckets, &worlds);
+        vec![this]
+    }
+
+    #[test]
+    fn clear_and_destroy_references_map() {
+        for f in [
+            entry!(0x0085_2b60, references_map::clear_references_map(Ptr<_>)),
+            entry!(0x0085_2ae0, references_map::destroy_references_map(Ptr<_>)),
+        ] {
+            same(f, &[BUCKETS, COUNTS, COUNTS, COUNTS], references_words);
+        }
+    }
+
+    // ---- One reference added or removed ----
+
+    /// The world space's id and another's in the same bucket, and the references of a cell.
+    const WORLD: u32 = 0x3c;
+    const OTHER_WORLD: u32 = WORLD + 37;
+    const REFERENCES: [u32; 4] = [0x55, 0x66, 0x77, 0x88];
+
+    /// The cell (-2, 3): the key of every point from (-8192, 12288) up to (-4096, 16384).
+    const CELL_KEY: u32 = 0xfffe_0003;
+
+    /// The points: two in the cell, one across each of its sides, and one that has no cell (a NaN),
+    /// whose key is 0x7fff7fff.
+    const POINTS: [[f32; 3]; 5] = [
+        [-8192.0, 12288.0, 1.0],
+        [-5000.0, 16000.0, -70.5],
+        [-9000.0, 13000.0, 0.0],
+        [-5000.0, 17000.0, 0.0],
+        [f32::NAN, 13000.0, 0.0],
+    ];
+
+    fn point(e: &mut Engine, index: u32) -> u32 {
+        let at = dirty(e, 0xc);
+        words(e, at, &POINTS[index as usize].map(f32::to_bits));
+        at
+    }
+
+    /// A cell map in which [`CELL_KEY`] has the first `n` references, with room for four, and the
+    /// next key in its bucket and the key of no cell have arrays of their own.
+    fn filled_cell_map(e: &mut Engine, n: u32) -> u32 {
+        let map = dirty(e, 0x10);
+        let cell = array(e, &REFERENCES[..n as usize], 4);
+        let beside = array(e, &[0x66, 0x55], 4);
+        let nowhere = array(e, &[0x55], 4);
+        let values = [
+            (CELL_KEY, cell),
+            (CELL_KEY + 37, beside),
+            (0x7fff_7fff, nowhere),
+        ];
+        fill_map(e, map, CELL_MAP, 37, &values);
+        map
+    }
+
+    /// A references map whose world spaces' map holds `WORLD`'s cell map when `held`, and always
+    /// another world space's.
+    fn references_map_of(e: &mut Engine, held: bool, map: u32) -> u32 {
+        let this = dirty(e, 0x40);
+        let other = filled_cell_map(e, 2);
+        let mut worlds = vec![(OTHER_WORLD, other)];
+        if held {
+            worlds.insert(0, (WORLD, map));
+        }
+        fill_map(e, this + 0x20, WORLD_MAP, 37, &worlds);
         this
     }
 
-    /// (the object, the bucket count).
-    fn bucket_table_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        let this = object(e, case.word(1));
-        vec![this, case.word(0)]
-    }
-
-    /// (the object).
-    fn single_word(e: &mut Engine, case: &Case) -> Vec<u32> {
-        vec![object(e, case.word(0))]
-    }
-
-    /// (the object, the item): the item's word at +8 starts as the case's.
-    fn delete_item_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        doubles(e);
-        let this = e.mem.alloc(0x10);
-        e.mem.set_u32(this + 0xc, case.word(1));
-        let item = e.mem.alloc(0x10);
-        e.mem.set_u32(item + 8, case.word(0));
-        vec![this, item]
-    }
-
-    const BUCKETS: &[u32] = &[0, 1, 2, 0x25];
-    const PRES: &[u32] = &[0, 5, 0xffff_ffff];
-
+    /// The reference is first, inside, last or absent; the array is empty or the key is absent.
     #[test]
-    fn delete_item_clears_and_releases() {
+    fn remove_reference_from_cell_array_map() {
         Diff::new(entry!(
-            0x0085_3240,
-            references_map::delete_item(Ptr<_>, Ptr<_>)
+            0x0085_2a10,
+            references_map::remove_reference_from_cell_array_map(Ptr<_>, u32, u32)
         ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(&[0, 1, 0xffff_ffff]), Input::Of(&[0, 7])])
-        .setup(delete_item_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_bucket_table_88() {
-        Diff::new(entry!(
-            0x0085_30c0,
-            references_map::new_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_bucket_table_a8() {
-        Diff::new(entry!(
-            0x0085_3270,
-            references_map::new_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_bucket_table_c8() {
-        Diff::new(entry!(
-            0x0085_3370,
-            references_map::new_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_map_28() {
-        Diff::new(entry!(
-            0x0085_2fa0,
-            references_map::new_map_28(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_map_48() {
-        Diff::new(entry!(
-            0x0085_2fd0,
-            references_map::new_map_48(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_map_68() {
-        Diff::new(entry!(
-            0x0085_3000,
-            references_map::new_map_68(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(BUCKETS), Input::Of(PRES)])
-        .setup(bucket_table_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_cell_numeric_id_array_map() {
-        Diff::new(entry!(
-            0x0085_2810,
-            references_map::new_cell_numeric_id_array_map(Ptr<_>) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(PRES)])
-        .setup(single_word)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn new_references_map() {
-        Diff::new(entry!(
-            0x0085_2a70,
-            references_map::new_references_map(Ptr<_>) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(PRES)])
-        .setup(single_word)
-        .run()
-        .assert_same();
-    }
-
-    /// A 0x10-byte object whose bucket-table word at +8 starts as the case's.
-    fn destroy_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        doubles(e);
-        let this = e.mem.alloc(0x10);
-        e.mem.set_u32(this + 8, case.word(0));
-        vec![this]
-    }
-
-    const TABLES: &[u32] = &[0, 0x7700, 0xffff_ffff];
-
-    #[test]
-    fn destroy_bucket_table_88() {
-        Diff::new(entry!(
-            0x0085_3210,
-            references_map::destroy_bucket_table_88(Ptr<_>)
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES)])
-        .setup(destroy_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn destroy_bucket_table_a8() {
-        Diff::new(entry!(
-            0x0085_3340,
-            references_map::destroy_bucket_table_a8(Ptr<_>)
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES)])
-        .setup(destroy_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn destroy_bucket_table_c8() {
-        Diff::new(entry!(
-            0x0085_3440,
-            references_map::destroy_bucket_table_c8(Ptr<_>)
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES)])
-        .setup(destroy_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn destroy_map_28() {
-        Diff::new(entry!(0x0085_31b0, references_map::destroy_map_28(Ptr<_>)))
-            .family(&save::SAVE)
-            .inputs(&[Input::Of(TABLES)])
-            .setup(destroy_words)
-            .run()
-            .assert_same();
-    }
-
-    #[test]
-    fn destroy_map_48() {
-        Diff::new(entry!(0x0085_32e0, references_map::destroy_map_48(Ptr<_>)))
-            .family(&save::SAVE)
-            .inputs(&[Input::Of(TABLES)])
-            .setup(destroy_words)
-            .run()
-            .assert_same();
-    }
-
-    #[test]
-    fn destroy_map_68() {
-        Diff::new(entry!(0x0085_33e0, references_map::destroy_map_68(Ptr<_>)))
-            .family(&save::SAVE)
-            .inputs(&[Input::Of(TABLES)])
-            .setup(destroy_words)
-            .run()
-            .assert_same();
-    }
-
-    /// (the object, the flags): the object's bucket-table word at +8 starts as the case's; bit 0 of
-    /// the flags makes the scalar deleting destructor delete it, the other bits don't.
-    fn scalar_delete_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        doubles(e);
-        let this = e.mem.alloc(0x10);
-        e.mem.set_u32(this + 8, case.word(0));
-        vec![this, case.word(1)]
-    }
-
-    /// The flags: none, bit 0, another bit, and bit 0 with another set.
-    const FLAGS: &[u32] = &[0, 1, 2, 3];
-
-    #[test]
-    fn delete_cell_numeric_id_array_map() {
-        Diff::new(entry!(
-            0x0085_2840,
-            references_map::delete_cell_numeric_id_array_map(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_map_28() {
-        Diff::new(entry!(
-            0x0085_3030,
-            references_map::delete_map_28(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_map_48() {
-        Diff::new(entry!(
-            0x0085_3060,
-            references_map::delete_map_48(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_map_68() {
-        Diff::new(entry!(
-            0x0085_3090,
-            references_map::delete_map_68(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_bucket_table_88() {
-        Diff::new(entry!(
-            0x0085_3470,
-            references_map::delete_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_bucket_table_a8() {
-        Diff::new(entry!(
-            0x0085_34a0,
-            references_map::delete_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn delete_bucket_table_c8() {
-        Diff::new(entry!(
-            0x0085_34d0,
-            references_map::delete_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(FLAGS)])
-        .setup(scalar_delete_words)
-        .run()
-        .assert_same();
-    }
-
-    // ---- The references map's own destructors and the cell load ----
-
-    const CELL_ARRAY_MAP_REMOVE_ALL: u32 = 0x0085_28d0;
-    const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
-    const CELL_DATA_X: u32 = 0x0054_4c30;
-    const CELL_DATA_Y: u32 = 0x0054_4c60;
-    const KEY_FOR_WORLD_COORD: u32 = 0x0058_7410;
-    const CELL_WORLD: u32 = 0x0054_ddd0;
-    const MAP_VALUE: u32 = 0x009a_4250;
-    const MAP_REMOVE_KEY: u32 = 0x0040_5430;
-    const MAP_FIRST_POSITION: u32 = 0x004b_9ba0;
-    const MAP_NEXT_ENTRY: u32 = 0x006b_7f20;
-
-    /// The three bucket tables of `BGSSaveLoadReferencesMap`, at +8, +0x18 and +0x28; the third
-    /// map's walk is empty so the destructors stop after the first position.
-    fn references_map_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        doubles(e);
-        e.register(CELL_ARRAY_MAP_REMOVE_ALL, |_, _| Ret::default());
-        e.register(MAP_FIRST_POSITION, |_, _| ret(0));
-        e.register(MAP_NEXT_ENTRY, |_, _| ret(0));
-        let this = e.mem.alloc(0x40);
-        e.mem.set_u32(this + 8, case.word(0));
-        e.mem.set_u32(this + 0x18, case.word(1));
-        e.mem.set_u32(this + 0x28, case.word(2));
-        vec![this]
-    }
-
-    /// One cell array map: only its bucket table at +8 matters to its destructor.
-    fn cell_array_map_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        doubles(e);
-        e.register(CELL_ARRAY_MAP_REMOVE_ALL, |_, _| Ret::default());
-        let this = e.mem.alloc(0x10);
-        e.mem.set_u32(this + 8, case.word(0));
-        vec![this]
-    }
-
-    #[test]
-    fn destroy_cell_numeric_id_array_map() {
-        Diff::new(entry!(
-            0x0085_2870,
-            references_map::destroy_cell_numeric_id_array_map(Ptr<_>)
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES)])
-        .setup(cell_array_map_words)
-        .run()
-        .assert_same();
-    }
-
-    #[test]
-    fn clear_references_map() {
-        Diff::new(entry!(
-            0x0085_2b60,
-            references_map::clear_references_map(Ptr<_>)
-        ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(&[0, 1])])
+        .map_families()
+        .inputs(&[
+            Input::Of(&[CELL_KEY, CELL_KEY + 37, CELL_KEY + 74, 5]),
+            Input::Of(&[0x55, 0x66, 0x77, 0x88, 0x99]),
+            Input::Of(&[0, 1, 3, 4]),
+        ])
         .setup(|e, case| {
-            doubles(e);
-            e.register(CELL_ARRAY_MAP_REMOVE_ALL, |_, _| Ret::default());
-            let first = case.word(0);
-            // A value object whose vtable slot 0 is the test's deleting destructor.
-            let value = e.mem.alloc(0x10);
-            let value_vtable = e.mem.alloc(4);
-            e.mem.set_u32(value_vtable, VT_FN);
-            e.mem.set_u32(value, value_vtable);
-            e.register(VT_FN, |_, _| ret(0));
-            e.register_double(MAP_FIRST_POSITION, move |_, _| ret(first));
-            e.register_double(MAP_NEXT_ENTRY, move |e, a| {
-                let position = e.mem.u32(a[1]);
-                let value = if position == 1 { value } else { 0 };
-                e.mem.set_u32(a[3], value);
-                e.mem.set_u32(a[1], if position == 1 { 2 } else { 0 });
-                ret(0)
-            });
-            vec![e.mem.alloc(0x30)]
+            world(e);
+            let map = filled_cell_map(e, case.word(2));
+            vec![map, case.word(0), case.word(1)]
         })
         .run()
         .assert_same();
     }
 
     #[test]
-    fn destroy_references_map() {
+    fn remove_reference_from_world_cell_array_map() {
         Diff::new(entry!(
-            0x0085_2ae0,
-            references_map::destroy_references_map(Ptr<_>)
+            0x0085_2cd0,
+            references_map::remove_reference_from_world_cell_array_map(Ptr<_>, u32, u32, Ptr<_>)
         ))
-        .family(&save::SAVE)
-        .inputs(&[Input::Of(TABLES), Input::Of(TABLES), Input::Of(TABLES)])
-        .setup(references_map_words)
+        .map_families()
+        .inputs(&[
+            Input::Of(&[WORLD, OTHER_WORLD, 1]),
+            Input::Of(&[0x55, 0x66, 0x77]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            world(e);
+            let map = filled_cell_map(e, 3);
+            let this = references_map_of(e, case.word(3) != 0, map);
+            vec![this, case.word(0), case.word(1), point(e, case.word(2))]
+        })
         .run()
         .assert_same();
     }
 
-    /// A map at `at` (vtable `vt`, a table at +8 and a node for each `entries` pair) as
-    /// `NiTMapBase` lays one out. The compare reads `at + 0x40`.
-    fn put_map(e: &mut Engine, at: u32, vt: u32, entries: &[(u32, u32)]) {
-        e.mem.set_u32(at, vt);
-        let table = e.mem.alloc(4);
-        e.mem.set_u32(at + 8, table);
-        let mut next = 0;
-        for &(key, value) in entries {
-            let node = e.mem.alloc(0xc);
-            e.mem.set_u32(node, next);
-            e.mem.set_u32(node + 4, key);
-            e.mem.set_u32(node + 8, value);
-            next = node;
-        }
-        e.mem.set_u32(table, next);
+    /// The world space and the cell each held or not, the cell's array with room or full (it grows).
+    /// The last input fails the allocation of the new cell map: the exe then stores null and adds to
+    /// the map at address 0, so an empty one is there.
+    #[test]
+    fn add_reference_to_world_cell_array_map() {
+        same(
+            entry!(
+                0x0085_2c00,
+                references_map::add_reference_to_world_cell_array_map(Ptr<_>, u32, u32, Ptr<_>)
+            ),
+            &[
+                Input::Of(&[WORLD, OTHER_WORLD, 1]),
+                Input::Of(&[0x55, 0xdead]),
+                Input::Of(&[0, 1, 2, 3, 4]),
+                Input::Flag,
+                Input::Of(&[0, 3, 4]),
+                Input::Flag,
+            ],
+            |e, case| {
+                world(e);
+                let map = filled_cell_map(e, case.word(4));
+                let this = references_map_of(e, case.word(3) != 0, map);
+                let held =
+                    case.word(0) == OTHER_WORLD || case.word(0) == WORLD && case.word(3) != 0;
+                if case.word(5) == 0 && !held {
+                    e.map(0, 0x1000);
+                    fill_map(e, 0, CELL_MAP, 37, &[]);
+                    e.mem.set_u32(FAILS, 1);
+                }
+                vec![this, case.word(0), case.word(1), point(e, case.word(2))]
+            },
+        );
     }
 
-    /// A cell entry list: its vtable's slot 0 the deleting destructor `VT_FN`, the element base at
-    /// +4 (what `00877a30` adds `4 * index` to) and the count at +8 (what `0044ddc0` reads).
-    fn put_list(e: &mut Engine, entries: &[u32]) -> u32 {
-        let list = e.mem.alloc(0x10);
-        let vtable = e.mem.alloc(4);
-        e.mem.set_u32(vtable, VT_FN);
-        e.mem.set_u32(list, vtable);
-        let data = e.mem.alloc(4 * entries.len() as u32 + 4);
-        for (i, value) in entries.iter().enumerate() {
-            e.mem.set_u32(data + 4 * i as u32, *value);
-        }
-        e.mem.set_u32(list + 4, data);
-        e.mem.set_u32(list + 8, entries.len() as u32);
-        list
-    }
+    // ---- The load of a cell's references ----
 
-    /// The world a cell load sees: the case picks interior or exterior, whether the cell's key is
-    /// found in the map, the list and its size, and whether the world's map holds the cell's map.
-    fn load_references_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        stand_ins(e);
-        e.register(VT_FN, |_, _| ret(0));
-        let vt = other_vtable(e);
-        e.register(CELL_IS_INTERIOR, |e, a| {
-            (e.mem.u32(a[0] + 0x10) != 0).into_ret()
+    /// The reference ids' places in the changes map, by what becomes of them.
+    const ID_BASE: u32 = 0x0012_3400;
+    /// For each id from [`ID_BASE`] on: the kind, whether the form's buffer is there, and the answer
+    /// (kind 5: whether the reference is created; kind 6: not found, cell and world, world only,
+    /// neither).
+    const CHANGES: [(u32, bool, u32); 10] = [
+        (5, true, 1),
+        (6, true, 1),
+        (6, true, 2),
+        (5, true, 0),
+        (6, true, 0),
+        (6, true, 3),
+        (4, true, 1),
+        (7, true, 1),
+        (5, false, 1),
+        (6, false, 1),
+    ];
+
+    /// The save/load game with a changes map over [`CHANGES`] (an entry: the word the kind comes
+    /// from, then the buffer), and the functions a changed reference goes through.
+    fn changes(e: &mut Engine) {
+        let values: Vec<(u32, u32)> = (0u32..)
+            .zip(CHANGES)
+            .map(|(i, (kind, buffer, answer))| {
+                let buffer = if buffer {
+                    block(e, 0x10, &[0x0080_0000 + (answer << 8) + i])
+                } else {
+                    0
+                };
+                (ID_BASE + i, block(e, 8, &[0x4000 + kind, buffer]))
+            })
+            .collect();
+        let map = dirty(e, 0x10);
+        fill_map(e, map, WORD_MAP, 5, &values);
+        let game = block(e, 0x10, &[map]);
+        e.mem.set_u32(SAVE_LOAD_GAME, game);
+        // The kind (id, form type, the entry's first word).
+        e.register(0x0084_e730, |_, a| ret(a[2] - 0x4000));
+        // `SaveGameWarning`.
+        e.register(0x0084_5cc0, |_, _| ret(0));
+        // The initial data's constructor.
+        e.register(0x0084_9280, |e, a| {
+            words(e, a[0], &[DIRTY; 12]);
+            ret(a[0])
         });
-        e.register(CELL_DATA_Y, |e, a| e.mem.u32(a[0] + 0x18).into_ret());
-        e.register(CELL_DATA_X, |e, a| e.mem.u32(a[0] + 0x14).into_ret());
-        e.register(KEY_FOR_WORLD_COORD, |_, a| (a[0] ^ (a[1] << 8)).into_ret());
-        e.register(CELL_WORLD, |e, a| e.mem.u32(a[0] + 0x1c).into_ret());
-        e.register(MAP_VALUE, |_, _| ret(0));
-        e.register(MAP_REMOVE_KEY, |_, _| ret(0));
-        // A zero list's count (`0044ddc0` on null) reads the word at 8.
-        e.map(0, 0x1000);
-        e.mem.set_u32(8, 0);
-        let this = e.mem.alloc(0x100);
-        let cell = e.mem.alloc(0x20);
-        let world = e.mem.alloc(0x10);
-        e.mem.set_u32(cell + 0xc, case.word(4));
-        e.mem.set_u32(cell + 0x14, case.word(5));
-        e.mem.set_u32(cell + 0x18, case.word(6));
-        e.mem.set_u32(world + 0xc, case.word(7));
-        e.mem.set_u32(cell + 0x1c, world);
-        let interior = case.word(0) == 0;
-        e.mem.set_u32(cell + 0x10, u32::from(interior));
-        let list = if case.word(2) == 0 {
+        // `GetAdvancedBuffer`: the buffer's first word.
+        e.register(0x0086_6390, |e, a| {
+            let buffer = e.mem.u32(a[0]);
+            ret(e.mem.u32(buffer))
+        });
+        // `LoadInitialDataStruct` (the advanced buffer, the kind, the data): the answer at +0, the
+        // location at +8 and the position from +0xc.
+        e.register(0x0084_e930, |e, a| {
+            e.mem.set_u32(a[2], (a[0] >> 8) & 0xff);
+            words(e, a[2] + 8, &[a[0] + 1, a[0] + 2, a[0] + 3, a[0] + 4]);
+            ret(0)
+        });
+        // `CreateReference` (id, data, 0).
+        e.register(0x0084_f8e0, |e, a| {
+            ret(if e.mem.u32(a[1]) != 0 { a[0] ^ 0xff } else { 0 })
+        });
+        // `LoadForm`.
+        e.register(0x0084_95d0, |_, _| ret(0));
+        // `GetOriginalLocationCellAndWorld` (data, cell out, world out), a `bool` in `AL`.
+        e.register(0x0084_e6a0, |e, a| {
+            let answer = e.mem.u32(a[0]);
+            if answer == 1 {
+                e.mem.set_u32(a[1], 0x3300);
+            }
+            if answer == 1 || answer == 2 {
+                e.mem.set_u32(a[2], 0x4400);
+            }
+            ret(DIRTY << 8 | u32::from(answer != 0))
+        });
+        // The two `AddReference`s.
+        e.register(0x0084_3750, |_, _| ret(0));
+        e.register(0x0084_38b0, |_, _| ret(0));
+    }
+
+    /// Every entry of [`CHANGES`], and an id that has none.
+    #[test]
+    fn load_changed_reference() {
+        const IDS: [u32; 11] = {
+            let mut ids = [ID_BASE; 11];
+            let mut i = 0;
+            while i < 11 {
+                ids[i] += i as u32;
+                i += 1;
+            }
+            ids
+        };
+        same(
+            entry!(
+                0x0085_2e40,
+                references_map::load_changed_reference(Ptr<_>, u32, u32)
+            ),
+            &[Input::Of(&IDS), Input::Of(&[0x3000, 0])],
+            |e, case| {
+                world(e);
+                changes(e);
+                vec![dirty(e, 0x40), case.word(0), case.word(1)]
+            },
+        );
+    }
+
+    const NO_LIST: u32 = u32::MAX;
+
+    /// An interior and an exterior cell (its grid (-2, 3)), whose key or world space the maps hold or
+    /// not, with an array of the first 0, 1, 3 or 10 ids of [`CHANGES`], or a null one ([`NO_LIST`];
+    /// the exe reads its size at address 8).
+    fn load_references_words(e: &mut Engine, case: &Case) -> Vec<u32> {
+        world(e);
+        changes(e);
+        let interior = case.word(0) != 0;
+        let grid = block(e, 8, &[(-2i32) as u32, 3]);
+        let world_space = dirty(e, 0x10);
+        e.mem.set_u32(world_space + 0xc, WORLD);
+        let cell = dirty(e, 0xe0);
+        e.mem.set_u32(cell + 0xc, 0x1111);
+        // Bit 0 of the flags and nothing else says interior.
+        e.mem
+            .set_u32(cell + 0x24, if interior { 0x01 } else { 0xfe });
+        e.mem.set_u32(cell + 0x48, grid);
+        e.mem.set_u32(cell + 0xc0, world_space);
+        let list = if case.word(1) == NO_LIST {
+            e.map(0, 0x1000);
             0
         } else {
-            put_list(
-                e,
-                &(0..case.word(1)).map(|i| 0x1000 + i).collect::<Vec<_>>(),
-            )
+            let ids: Vec<u32> = (0..case.word(1)).map(|i| ID_BASE + i).collect();
+            array(e, &ids, 12)
         };
-        if interior {
-            put_map(e, this + 0x10, vt, &[(case.word(4), list)]);
-            e.mem.set_u32(this + 0x50, case.word(3));
-        } else {
-            let cells = e.mem.alloc(0x44);
-            put_map(e, cells, vt, &[(case.word(4), list)]);
-            e.mem.set_u32(cells + 0x40, case.word(3));
-            put_map(e, this + 0x20, vt, &[(case.word(7), cells)]);
-            e.mem.set_u32(this + 0x60, case.word(8));
+        let key = if interior { 0x1111 } else { CELL_KEY };
+        let other = array(e, &[ID_BASE], 4);
+        let mut held = vec![(key + 37, other)];
+        if case.word(2) != 0 {
+            held.insert(0, (key, list));
         }
-        vec![this, cell, case.word(9)]
+        let cells = dirty(e, 0x10);
+        fill_map(e, cells, CELL_MAP, 37, &held);
+        let this = references_map_of(e, case.word(3) != 0, cells);
+        fill_map(e, this + 0x10, CELL_MAP, 37, &held);
+        vec![this, cell, case.word(4)]
     }
 
     #[test]
     fn load_references_for_cell() {
-        Diff::new(entry!(
-            0x0085_2d20,
-            references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
-        ))
-        .families()
-        .translation_calls_plainly(&[0x0085_3130])
-        .inputs(&[
-            Input::Of(&[0, 1]),
-            Input::Of(&[0, 1, 3]),
-            Input::Flag,
-            Input::Flag,
-            Input::Of(&[0x55, 0xaa]),
-            Input::Of(&[0x12]),
-            Input::Of(&[0x34]),
-            Input::Of(&[0x77]),
-            Input::Flag,
-            Input::Of(&[0x99, 0x1122_3344]),
-        ])
-        .setup(load_references_words)
-        .run()
-        .assert_same();
-    }
-
-    // ---- The cell array map: remove, add and load one reference ----
-
-    const OPERATOR_NEW: u32 = 0x0040_1000;
-    const ARRAY_MOVE_ITEMS: u32 = 0x009a_4320;
-    const COORDINATE_KEY: u32 = 0x0058_7440;
-    const ARRAY_MAP_ADD: u32 = 0x0085_2950;
-
-    const WORLD_KEYS: &[u32] = &[7, 8, 0xffff_ffff];
-    const WORLD_REFERENCES: &[u32] = &[0x55, 0x66];
-
-    /// A one-bucket map at `this` (vtable `vt`) holding one node (the key's value an array) when
-    /// `found` is set, its compare (`other_vtable`'s, at `this + 0x40`) answering `found`; the
-    /// reference's cell-array map, which holds the reference when `holds` is set.
-    fn cell_array_words(e: &mut Engine, case: &Case) -> (u32, u32) {
-        stand_ins(e);
-        let vt = other_vtable(e);
-        let array = e.mem.alloc(0x10);
-        let buffer = e.mem.alloc(8);
-        e.mem.set_u32(array + 4, buffer);
-        e.mem.set_u32(array + 8, case.word(3));
-        e.mem.set_u32(buffer, case.word(1));
-        let map = e.mem.alloc(0x44);
-        let entries: Vec<(u32, u32)> = if case.word(4) != 0 {
-            vec![(case.word(0), array)]
-        } else {
-            Vec::new()
-        };
-        put_map(e, map, vt, &entries);
-        e.mem.set_u32(map + 0x40, case.word(2));
-        (map, array)
-    }
-
-    fn remove_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        let (map, _array) = cell_array_words(e, case);
-        e.register(ARRAY_MOVE_ITEMS, |_, _| Ret::default());
-        vec![map, case.word(0), case.word(1)]
-    }
-
-    /// `00852a10`: the map's compare finds a node (or not) and its array holds the reference (or
-    /// is empty), so the lookup's failure, the array's miss and the `_MoveItems` move all run.
-    #[test]
-    fn native_00852a10_remove_reference_from_cell_array_map() {
-        Diff::new(entry!(
-            0x0085_2a10,
-            references_map::remove_reference_from_cell_array_map(Ptr<_>, u32, u32)
-        ))
-        .families()
-        .translation_calls_plainly(&[0x0085_3130])
-        .ignore_calls(&[0x009a_3830])
-        .inputs(&[
-            Input::Of(WORLD_KEYS),
-            Input::Of(WORLD_REFERENCES),
-            Input::Flag,
-            Input::Of(&[0, 1, 3]),
-            Input::Flag,
-        ])
-        .setup(remove_reference_words)
-        .run()
-        .assert_same();
-    }
-
-    fn add_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        stand_ins(e);
-        e.register(ALLOCATE, |e, a| Ret {
-            eax: e.mem.alloc(a[0]),
-            ..Ret::default()
-        });
-        e.register(MEMSET, |e, a| {
-            for i in 0..a[2] {
-                e.mem.set_u8(a[0] + i, (a[1] & 0xff) as u8);
-            }
-            Ret::default()
-        });
-        let vt = other_vtable(e);
-        let this = e.mem.alloc(0x80);
-        let entries: Vec<(u32, u32)> = if case.word(3) != 0 {
-            vec![(case.word(0), 0x4400)]
-        } else {
-            Vec::new()
-        };
-        put_map(e, this + 0x20, vt, &entries);
-        e.mem.set_u32(this + 0x60, case.word(3));
-        let fails = case.word(4) == 0;
-        e.register_double(OPERATOR_NEW, move |e, a| {
-            if fails {
-                0u32.into_ret()
-            } else {
-                e.mem.alloc(a[0]).into_ret()
-            }
-        });
-        e.register(COORDINATE_KEY, |_, a| (a[0] + 1).into_ret());
-        e.register(ARRAY_MAP_ADD, |_, _| Ret::default());
-        vec![this, case.word(0), case.word(1), case.word(2)]
-    }
-
-    /// `00852c00`: the map at +0x20 has the key (an existing cell map) or not; a new map is built
-    /// and set (or, when `00401000` answers 0, null is set); the coordinate key's add always runs.
-    #[test]
-    fn native_00852c00_add_reference_to_world_cell_array_map() {
-        Diff::new(entry!(
-            0x0085_2c00,
-            references_map::add_reference_to_world_cell_array_map(Ptr<_>, u32, u32, u32)
-        ))
-        .families()
-        .translation_calls_plainly(&[0x0085_3130])
-        .inputs(&[
-            Input::Of(WORLD_KEYS),
-            Input::Of(WORLD_REFERENCES),
-            Input::Of(&[0x30, 0x40]),
-            Input::Of(&[0, 1]),
-            Input::Of(&[0, 1]),
-        ])
-        .setup(add_reference_words)
-        .run()
-        .assert_same();
-    }
-
-    fn remove_reference_exterior_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        stand_ins(e);
-        let vt = other_vtable(e);
-        let array = e.mem.alloc(0x10);
-        let buffer = e.mem.alloc(8);
-        e.mem.set_u32(array + 4, buffer);
-        e.mem.set_u32(array + 8, 1);
-        e.mem.set_u32(buffer, case.word(1));
-        let inner = e.mem.alloc(0x44);
-        put_map(e, inner, vt, &[(0x31, array)]);
-        e.mem.set_u32(inner + 0x40, case.word(4));
-        let this = e.mem.alloc(0x80);
-        let entries: Vec<(u32, u32)> = if case.word(3) != 0 {
-            vec![(case.word(0), inner)]
-        } else {
-            Vec::new()
-        };
-        put_map(e, this + 0x20, vt, &entries);
-        e.mem.set_u32(this + 0x60, case.word(3));
-        e.register(COORDINATE_KEY, |_, a| (a[0] + 1).into_ret());
-        e.register(ARRAY_MOVE_ITEMS, |_, _| Ret::default());
-        vec![this, case.word(0), case.word(1), case.word(2)]
-    }
-
-    /// `00852cd0`: the world map has the key and the cell map has the cell's key (so the reference
-    /// is found and moved) or not (nothing to remove).
-    #[test]
-    fn native_00852cd0_remove_reference_from_world_cell_array_map() {
-        Diff::new(entry!(
-            0x0085_2cd0,
-            references_map::remove_reference_from_world_cell_array_map(Ptr<_>, u32, u32, u32)
-        ))
-        .families()
-        .translation_calls_plainly(&[0x0085_3130])
-        .ignore_calls(&[0x009a_3830])
-        .inputs(&[
-            Input::Of(WORLD_KEYS),
-            Input::Of(WORLD_REFERENCES),
-            Input::Of(&[0x30, 0x40]),
-            Input::Flag,
-            Input::Flag,
-        ])
-        .setup(remove_reference_exterior_words)
-        .run()
-        .assert_same();
-    }
-
-    const CHANGE_KIND: u32 = 0x0084_e730;
-    const INITIAL_DATA_CONSTRUCT: u32 = 0x0084_9280;
-    const ADVANCED_BUFFER: u32 = 0x0086_6390;
-    const LOAD_INITIAL_DATA: u32 = 0x0084_e930;
-    const CREATE_REFERENCE: u32 = 0x0084_f8e0;
-    const LOAD_FORM: u32 = 0x0084_95d0;
-    const ORIGINAL_CELL_AND_WORLD: u32 = 0x0084_e6a0;
-    const RECONSTRUCT_ADD_REFERENCE: u32 = 0x0084_3750;
-    const RECONSTRUCT_ADD_REFERENCE_IN_WORLD: u32 = 0x0084_38b0;
-
-    /// The changes map's entry for the id: the word `first`, then the buffer word (0 or a mapped
-    /// buffer). The case picks whether the entry is there, its kind, whether the buffer is, whether
-    /// creation succeeds and whether the original location is found with a cell.
-    fn load_changed_reference_words(e: &mut Engine, case: &Case) -> Vec<u32> {
-        stand_ins(e);
-        e.map(0x6000, 0x10);
-        e.mem.set_u32(SAVE_LOAD_GAME, 0x6000);
-        e.mem.set_u32(0x6000, 0x7000);
-        let buffer = e.mem.alloc(0x10);
-        e.mem.set_u32(buffer, 0x1234);
-        let entry = e.mem.alloc(8);
-        e.mem.set_u32(entry, 0x1234);
-        e.mem
-            .set_u32(entry + 4, if case.word(3) != 0 { buffer } else { 0 });
-        let present = case.word(1) != 0;
-        e.register_double(MAP_VALUE, move |_, _| {
-            (if present { entry } else { 0 }).into_ret()
-        });
-        let kind = case.word(2);
-        e.register_double(CHANGE_KIND, move |_, _| kind.into_ret());
-        e.register(0x0084_5cc0, |_, _| Ret::default());
-        e.register(INITIAL_DATA_CONSTRUCT, |e, a| {
-            e.mem.set_u32(a[0] + 8, 0xaa);
-            e.mem.set_u32(a[0] + 0xc, 0xbb);
-            e.mem.set_u32(a[0] + 0x10, 0xcc);
-            Ret::default()
-        });
-        e.register(ADVANCED_BUFFER, |_, _| 0x8800u32.into_ret());
-        e.register(LOAD_INITIAL_DATA, |_, _| Ret::default());
-        let created = case.word(4) != 0;
-        e.register_double(CREATE_REFERENCE, move |_, _| {
-            (if created { 0x4321 } else { 0 }).into_ret()
-        });
-        e.register(LOAD_FORM, |_, _| Ret::default());
-        let found = case.word(5) != 0;
-        let cell = case.word(6) != 0;
-        e.register_double(ORIGINAL_CELL_AND_WORLD, move |e, a| {
-            if found {
-                e.mem.set_u32(a[1], if cell { 0x3300 } else { 0 });
-                e.mem.set_u32(a[2], 0x4400);
-            }
-            u32::from(found).into_ret()
-        });
-        e.register(RECONSTRUCT_ADD_REFERENCE, |_, _| Ret::default());
-        e.register(RECONSTRUCT_ADD_REFERENCE_IN_WORLD, |_, _| Ret::default());
-        vec![0u32, case.word(0), 0x3000u32]
-    }
-
-    /// `00852e40`: no entry, a kind that is neither 5 nor 6, no unloaded buffer, a created
-    /// reference (with and without `LoadForm`), and a moved one (found or not, with and without a
-    /// cell).
-    #[test]
-    fn native_00852e40_load_changed_reference() {
-        Diff::new(entry!(
-            0x0085_2e40,
-            references_map::load_changed_reference(Ptr<_>, u32, u32)
-        ))
-        .families()
-        .inputs(&[
-            Input::Of(&[0x500]),
-            Input::Flag,
-            Input::Of(&[4, 5, 6]),
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-            Input::Flag,
-        ])
-        .setup(load_changed_reference_words)
-        .run()
-        .assert_same();
+        same(
+            entry!(
+                0x0085_2d20,
+                references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
+            ),
+            &[
+                Input::Flag,
+                Input::Of(&[0, 1, 3, 10, NO_LIST]),
+                Input::Flag,
+                Input::Flag,
+                Input::Of(&[0x3000, 0]),
+            ],
+            load_references_words,
+        );
     }
 }

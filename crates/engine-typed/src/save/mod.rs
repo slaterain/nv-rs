@@ -8,6 +8,8 @@
 //!   their vtable holds; the three-byte index (`BGSNumericIDIndex`: `0084eaf0`, `00853500`,
 //!   `00853570`) and the save buffer's two `SaveFormID`s (`00865db0`, `00865df0`), which every form
 //!   reference a save writes goes through. The map's lookup (`00853130`) is the dispatch family's.
+//! - [`references_map`]: the references of a save that wait for their cell to load
+//!   (`BGSSaveLoadReferencesMap`), with its maps' constructors and destructors.
 //!
 //! What stays by address: the save buffer's append (`00865570`), the allocator (`00401000`), and
 //! any map whose vtable holds other functions than the word map's (called through the vtable, as
@@ -75,8 +77,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_2ae0, references_map::destroy_references_map(Ptr)),
         entry!(0x0085_2d20, references_map::load_references_for_cell(Ptr, Ptr, u32)),
         entry!(0x0085_2a10, references_map::remove_reference_from_cell_array_map(Ptr, u32, u32)),
-        entry!(0x0085_2c00, references_map::add_reference_to_world_cell_array_map(Ptr, u32, u32, u32)),
-        entry!(0x0085_2cd0, references_map::remove_reference_from_world_cell_array_map(Ptr, u32, u32, u32)),
+        entry!(0x0085_2c00, references_map::add_reference_to_world_cell_array_map(Ptr, u32, u32, Ptr)),
+        entry!(0x0085_2cd0, references_map::remove_reference_from_world_cell_array_map(Ptr, u32, u32, Ptr)),
         entry!(0x0085_2e40, references_map::load_changed_reference(Ptr, u32, u32)),
         entry!(0x0085_2840, references_map::delete_cell_numeric_id_array_map(Ptr, u32) -> Ptr),
         entry!(0x0085_3030, references_map::delete_map_28(Ptr, u32) -> Ptr),
