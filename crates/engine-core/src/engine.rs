@@ -58,6 +58,22 @@ enum Callable {
     Double,
 }
 
+/// This host thread's kept function table ([`Engine::new_untyped_from_kept_table`]) with functions
+/// registered over it ([`Engine::register_over_kept_table`]).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) struct KeptTable(AddrMap<u32, Callable>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl KeptTable {
+    pub(crate) fn with(funcs: &[(u32, AbiFn)]) -> Self {
+        let mut table = Engine::kept_translations();
+        for &(addr, f) in funcs {
+            table.insert(addr, Callable::Abi(f));
+        }
+        KeptTable(table)
+    }
+}
+
 /// The hasher of the function table and the call profile: their keys are exe addresses (and
 /// caller/address pairs), so a multiply whose high half is folded back into the low one
 /// spreads them well, at a fraction of SipHash's cost ([`Engine::call`] runs millions of
@@ -457,6 +473,40 @@ impl Engine {
                 .get_or_insert_with(Self::translations)
                 .clone()
         })
+    }
+
+    /// [`Engine::register`] of every address in `members` as `table` has it, on an engine made by
+    /// [`Engine::new_untyped_from_kept_table`] on this host thread, with no real threads, whose table
+    /// has changed since only at the addresses `changed` lists: the table becomes a copy of `table`
+    /// with what was registered at those addresses kept, rather than an insert for each member.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn register_over_kept_table(
+        &mut self,
+        table: &KeptTable,
+        members: &AddrMap<u32, crate::typed::FamilyBits>,
+        changed: &[u32],
+    ) {
+        assert!(
+            self.real.is_none(),
+            "real threads would each need the members"
+        );
+        let before = std::mem::replace(&mut self.funcs, table.0.clone());
+        for addr in changed {
+            if !members.contains_key(addr) {
+                self.funcs.insert(*addr, before[addr]);
+            }
+        }
+        if !self.doubles.is_empty() {
+            self.doubles.retain(|addr, _| !members.contains_key(addr));
+        }
+        if !self.extend.chains.is_empty() {
+            self.extend
+                .chains
+                .retain(|addr, _| !members.contains_key(addr));
+        }
+        for addr in members.keys() {
+            self.uncache(*addr);
+        }
     }
 
     /// The function table of every translation: this crate's units' and those of the engine crates

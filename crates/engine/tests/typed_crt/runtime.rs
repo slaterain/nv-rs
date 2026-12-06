@@ -461,7 +461,7 @@ const CRT_EXIT_PROCESS: u32 = 0x00ec_cca9;
 /// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a
 /// null, one never registered), the terminators' one slot (`terminator`, 0 as in the exe), and
 /// whether an earlier exit finished. `_lock` and `_unlock` log their words.
-fn exit_world(e: &mut Engine, table: u32, terminator: u32, done: u32) {
+pub(super) fn exit_world(e: &mut Engine, table: u32, terminator: u32, done: u32) {
     runtime_world(e);
     e.register(LOCK, |e, a| {
         log(e, 0xdf39, a[0]);

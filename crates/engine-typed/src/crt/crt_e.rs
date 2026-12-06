@@ -25,8 +25,7 @@ const ATAN2_DESCRIPTOR: u32 = 0x011c_26a0;
 const ENCODE_POINTER: u32 = 0x00ed_0f17;
 const EH_HOOK: u32 = 0x00ed_14b4;
 const EH_HOOK_SLOT: u32 = 0x0126_fe10;
-/// The invalid-parameter report (`00ec7c30`, five words) and `free`.
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
+/// `free`.
 const FREE: u32 = 0x00ecd291;
 /// `EINVAL`.
 const EINVAL: u32 = 0x16;
@@ -92,7 +91,11 @@ pub fn fileno(e: &mut Engine, stream: Ptr) -> u32 {
     if stream.addr() == 0 {
         let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
         e.mem.set_u32(slot.addr(), EINVAL);
-        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x00ec_7c30,
+            super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+        );
         return 0xffff_ffff;
     }
     e.mem.u32(stream.addr() + 0x10)
