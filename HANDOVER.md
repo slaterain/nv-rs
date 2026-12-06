@@ -342,11 +342,24 @@ small; none changes what a player sees.
   behaviour). About 290 of them are inside translations of registered natives, so they run only
   with the family off (the most in `pathingsolution.rs`, `pathsmootherpov.rs`,
   `teleportdoorsearch.rs`, `pathinglosgridmap.rs`, `navmeshpovsearch.rs` and `navmesh_util.rs`).
+  Most of the about 20 that run in play are in `navmeshsearch.rs`, inside the translations of
+  `006a6b70`, `006a6ef0` and `006a6fa0`, which have no native registered.
   Two `navmesh_util.rs` callees, `0069b6d0` and `006967c0`, are listed as plain callees in the
   tests instead. Others are `pathfind.rs` (`006d5320`) and `pathbuilder.rs` (`006cdb40`,
   twice). `006cdb40` takes a location by value, so its call by address needs the 0x28-byte copy
   on the stack. In `navmeshrender.rs`, two calls to `006a5ec0` name the translation directly.
   `pathsmootherpov.rs` passes `fn_006b3180` and `fn_006b31a0` as values.
+- Three `typed_pathing` tests take about an hour or more each in a debug build: `pov29_run`,
+  `b28_draw_arc` and `b28_run_pov_search`. They pass. The time goes to the Diff harness: under a
+  float tolerance (`float_ulps`) it walks all mapped memory at every logged call, without the
+  page-hash cache the exact comparison uses. In `b28_run_pov_search` a run takes about 60 ms under
+  the other threads' word and about 8 s under the main thread's word, the half that has the
+  tolerance. CI doesn't run engine's integration tests. Caching that walk by page would make all
+  three quick.
+- In the `b28_` tests of `typed_pathing`, the vertex-handle lists (vtable `0106b460`) get their
+  buffer from the shared allocate stand-in, 4 bytes per element where an element is 8. Both sides
+  share the buffer, so it can't fail a test falsely, but a third handle would land past it. An
+  allocate slot of 8 bytes per element for that vtable would fix it.
 
 ## 7. How changes get reviewed and merged
 

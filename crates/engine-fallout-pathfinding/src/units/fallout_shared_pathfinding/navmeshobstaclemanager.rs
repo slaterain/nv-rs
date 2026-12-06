@@ -51,6 +51,7 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::types::{BSSimpleArray, BSSimpleList, NiTMap, NiTPointerMap};
+use engine_core::x87::x87_mul;
 
 layout! {
     /// `NavMeshObstacleManager` (Xbox PDB), PC offsets. The real object is a
@@ -3763,8 +3764,8 @@ fn truncate_to_low_word(value: f64) -> u32 {
 
 // Translated from 006c4d30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Re-registers the obstacles that moved (engine map: unnamed): the delay is
-/// the setting `011d71b0` (seconds) times `1000.0`, truncated to
-/// milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body is
+/// the setting `011d71b0` (seconds) times `1000.0` (one `FMUL` at the
+/// thread's precision, `006c4d7c`), truncated to milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body is
 /// more than `5` units (squared `25.0`) from its `Center` and whose
 /// `iLastUpdateTime` is at least that delay before the clock (`00825c00` on
 /// `011f6394`, unsigned difference) is passed to `006c1760`. The compiler
@@ -3779,7 +3780,7 @@ pub fn fn_006c4d30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         .u32();
     let seconds = e.mem.f32(setting);
     let delay_in_milliseconds = e.global::<f64>(MILLISECONDS_PER_SECOND_DOUBLE);
-    let delay = truncate_to_low_word(seconds as f64 * delay_in_milliseconds);
+    let delay = truncate_to_low_word(x87_mul(seconds as f64, delay_in_milliseconds));
     let mut node = manager + NavMeshObstacleManager::ObstaclesUpdateList.off;
     while node != 0 && !e.call(LIST_IS_EMPTY, &args![node]).bool() {
         e.with_stack(0x40, |e, frame| {
@@ -9130,6 +9131,41 @@ mod tests {
         // Only the first one moved and has waited long enough.
         assert_eq!(s.refresh.borrow().len(), 1);
         assert_eq!(s.refresh.borrow()[0][1], first);
+    }
+
+    #[test]
+    fn the_refresh_delay_is_multiplied_at_the_threads_precision() {
+        // 1.499 s is 1498.99995... ms: the main thread's 24-bit `FMUL` at 006c4d7c rounds it
+        // to 1499 before the chop, the other threads' 53 bits keep it under. An obstacle that
+        // waited 1498 ms is due on the other threads only.
+        for (word, refreshed) in [
+            (engine_core::typed::MAIN_THREAD, 0),
+            (engine_core::typed::OTHER_THREADS, 1),
+        ] {
+            let mut s = scene(false);
+            add_math(&mut s.e);
+            position_doubles(&mut s.e);
+            list_doubles(&mut s.e);
+            let base = s.this.addr();
+            s.e.register(LIST_IS_EMPTY, |e, a| {
+                ret((e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0) as u32)
+            });
+            let seconds = s.e.mem.alloc(4);
+            s.e.mem.set_u32(seconds, 0x3fbf_df3b);
+            stub_ret(&mut s.e, FLOAT_SETTING_VALUE_ADDRESS, seconds);
+            stub_ret(&mut s.e, CLOCK_MILLISECONDS, 10_000);
+            let moved = position_vector(&mut s.e, [6.0, 0.0, 0.0]);
+            let waited = obstacle(&mut s.e, moved, 0, false, &[]);
+            s.e.mem.set_u32(waited + 0x70, 10_000 - 1498);
+            list_chain(&mut s.e, base + 0x3c, &[waited]);
+            engine_core::units::crt::set_x87_control_word(&mut s.e, word);
+            fn_006c4d30(&mut s.e, s.this);
+            engine_core::units::crt::set_x87_control_word(
+                &mut s.e,
+                engine_core::typed::OTHER_THREADS,
+            );
+            assert_eq!(s.refresh.borrow().len(), refreshed);
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::fistp_chop64;
+use engine_core::x87::{fistp_chop64, x87_mul};
 use engine_core::{args, typed_call, Engine};
 
 use super::{low_word, FAMILY};
@@ -1097,7 +1097,7 @@ pub fn reregister_all(e: &mut Engine, this: Ptr) {
 
 // Typed from 006c4d30
 /// Re-registers the obstacles that moved: the delay is the setting `011d71b0` (seconds) times
-/// `1000.0`, truncated to milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body
+/// `1000.0` (one `FMUL` at the thread's precision, `006c4d7c`), truncated to milliseconds. Every obstacle of `ObstaclesUpdateList` whose rigid body
 /// is more than `5` units (squared `25.0`) from its `Center` and whose `iLastUpdateTime` is at
 /// least that delay before the clock (`00825c00` on `011f6394`, unsigned difference) is passed to
 /// `006c1760`.
@@ -1111,7 +1111,10 @@ pub fn reregister_moved(e: &mut Engine, this: Ptr) {
         .u32();
     let seconds = e.mem.f32(setting);
     let delay_in_milliseconds = e.global::<f64>(MILLISECONDS_PER_SECOND_DOUBLE);
-    let delay = low_word(fistp_chop64(f64::from(seconds) * delay_in_milliseconds));
+    let delay = low_word(fistp_chop64(x87_mul(
+        f64::from(seconds),
+        delay_in_milliseconds,
+    )));
     let mut node = manager + OBSTACLES_UPDATE_LIST;
     while node != 0 && !e.call(LIST_IS_EMPTY_ADDR, &args![node]).bool() {
         e.with_stack(0x40, |e, frame| {

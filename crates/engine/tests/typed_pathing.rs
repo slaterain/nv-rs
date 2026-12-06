@@ -1115,11 +1115,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_a0e0, &[0x006a_1920]),
     (0x006c_a500, &[0x006e_8f40]),
     (0x006c_a850, &[0x006a_1920]),
-    (0x006c_ac90, &[]),
-    (0x006c_b050, &[]),
     (0x006c_b4c0, &[0x006e_8f40]),
-    (0x006c_b6a0, &[]),
-    (0x006c_b950, &[]),
     (0x006c_c5e0, &[0x006e_8f40]),
     (0x006c_d8a0, &[0x006b_3eb0]),
     (0x006c_db40, &[0x006e_8f40]),
@@ -34655,6 +34651,40 @@ fn reregister_moved() {
                 e.mem.set_u32(manager + 0x3c, data);
                 e.mem.set_u32(data + 0x70, case.word(3));
             }
+            vec![manager]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `006c4d30`'s delay where the thread's precision decides it: 1.499 s is 1498.99995... ms, which
+/// the main thread's 24-bit `FMUL` (`006c4d7c`) rounds to 1499 and the other threads' 53 bits keep
+/// under, so an obstacle that waited 1498 ms is due on the other threads only. Run under both
+/// control words.
+#[test]
+fn reregister_moved_delay_at_thread_precision() {
+    Diff::new(entry!(0x006c_4d30, obstacle_manager::reregister_moved(Ptr)))
+        .common()
+        .plain(0x006c_4d30)
+        // As in `reregister_obstacle`, which a due obstacle reaches: the task constructor's
+        // translation calls the operations array's init plainly, and the navmesh holder
+        // constructor is another family's member, doubled by the stubs.
+        .translation_calls_plainly(&[0x006c_8c70])
+        .goes_by_address(&[0x0042_fb00])
+        .inputs(&[Input::Of(&[1497, 1498, 1499, 1500])])
+        .setup(|e, case| {
+            batch24c_stubs(e);
+            e.register(0x004a_4460, |e, a| {
+                log(e, 0x004a_4460, a[0]);
+                ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
+            });
+            e.mem.set_u32(0x011d_71b4, 0x3fbf_df3b);
+            e.mem.set_u32(OM_CELL_OVERLAP, 1);
+            e.mem.set_u32(OM_CLOCK, 10_000);
+            let (_rigid, data) = moved_setup(e, 6.0f32.to_bits());
+            let manager = obstacle_manager(e, 0);
+            e.mem.set_u32(manager + 0x3c, data);
+            e.mem.set_u32(data + 0x70, 10_000 - case.word(0));
             vec![manager]
         })
         .run()
