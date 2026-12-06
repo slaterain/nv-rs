@@ -866,7 +866,7 @@ fn cvtdq2pd(src: Xmm) -> Xmm {
 /// 0x80000000 for a NaN or a value out of range: the same conversion as `FISTP` under the
 /// default control word (`engine_core::x87::fistp`).
 fn cvtsd2si(src: u64) -> u32 {
-    engine_core::x87::fistp(f64::from_bits(src)) as u32
+    super::unsigned(engine_core::x87::fistp(f64::from_bits(src)))
 }
 
 /// `ANDNPD dest, src`: `!dest & src`.
