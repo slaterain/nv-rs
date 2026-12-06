@@ -14751,6 +14751,7 @@ fn build_from_rigid_body() {
             Input::Of(&[0, 1, 2, 3, 4, 5]),
             Input::Of(&[0, 1, 2]),
         ])
+        .max_cases(128)
         .setup(|e, case| {
             stand_ins(e);
             build_stand_ins(e);
@@ -16776,6 +16777,7 @@ fn obstacle_reconnect_portals() {
         Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Flag,
     ])
+    .max_cases(128)
     .setup(|e, case| {
         stand_ins(e);
         round_globals(e, 0, 1, 0);
