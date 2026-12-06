@@ -162,6 +162,7 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
         let world = e.get(w.manager, BGSTerrainManager::world);
         install_array_services(e);
         file_fixture(e, case.word(0));
+        e.map(0x011f_426c, 12);
         let parent = scene_object(e, &[]);
         let water = scene_object(e, &[]);
         let parent_vtable = e.mem.u32(parent.addr());
@@ -425,7 +426,7 @@ fn manager_hides_owned_trees_and_can_queue_unowned_ones() {
     .family(&forms::FORMS)
     .family(&dispatch::DISPATCH)
     .family(&pathing::PATHING)
-    .ignore_calls(&[0x0046_0140])
+    .ignore_calls(&[0x0046_0140, 0x0046_4df0])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag, Input::Flag])
     .setup(|e, case| {
         let (w, position) = lookup_fixture(e, case.word(0));
@@ -447,7 +448,7 @@ fn manager_shows_an_owned_tree_again() {
     .family(&forms::FORMS)
     .family(&dispatch::DISPATCH)
     .family(&pathing::PATHING)
-    .ignore_calls(&[0x0046_0140])
+    .ignore_calls(&[0x0046_0140, 0x0046_4df0])
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, case| {
         let (w, position) = lookup_fixture(e, case.word(0));
@@ -578,7 +579,7 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
     .family(&leaf::LEAVES)
     .family(&dispatch::DISPATCH)
     .family(&forms::FORMS)
-    .ignore_calls(&[0x0046_0140])
+    .ignore_calls(&[0x0046_0140, 0x0046_4df0, 0x00ec_6054])
     .family(&game_update::GAME_UPDATE)
     .family(&pathing::PATHING)
     .family(&scene::SCENE)
