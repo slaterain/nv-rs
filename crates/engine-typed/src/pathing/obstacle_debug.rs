@@ -116,11 +116,11 @@ fn scene_root(e: &mut Engine) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, tes))
 }
 
-/// `operator new(size)`, then `construct` on the memory when there is some; null otherwise.
-fn new_object(e: &mut Engine, size: u32, construct: impl Fn(&mut Engine, u32) -> u32) -> u32 {
+/// `operator new(size)`, then `constructor` on the memory when there is some; null otherwise.
+fn new_object(e: &mut Engine, size: u32, constructor: impl Fn(&mut Engine, u32) -> u32) -> u32 {
     let memory = e.call(OPERATOR_NEW_SIZED, &args![size]).u32();
     if memory != 0 {
-        construct(e, memory)
+        constructor(e, memory)
     } else {
         0
     }

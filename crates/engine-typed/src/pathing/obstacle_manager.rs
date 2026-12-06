@@ -343,7 +343,7 @@ pub fn remove_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32) {
             typed_call!(
                 FAMILY,
                 0x0063_1620,
-                obstacle_containers::list_remove(
+                obstacle_containers::ni_pointer_list_remove(
                     e,
                     Ptr::new(base + OBSTACLES_UPDATE_LIST),
                     Ptr::new(obstacle)

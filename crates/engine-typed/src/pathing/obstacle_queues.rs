@@ -213,7 +213,7 @@ pub fn remove_queued_references(e: &mut Engine, this: Ptr) {
                     typed_call!(
                         FAMILY,
                         0x0063_1620,
-                        obstacle_containers::list_remove(
+                        obstacle_containers::ni_pointer_list_remove(
                             e,
                             Ptr::new(manager + OBSTACLES_UPDATE_LIST),
                             Ptr::new(element)
@@ -335,7 +335,7 @@ pub fn drain_obstacles_to_remove(e: &mut Engine, this: Ptr) {
                 typed_call!(
                     FAMILY,
                     0x0063_1620,
-                    obstacle_containers::list_remove(
+                    obstacle_containers::ni_pointer_list_remove(
                         e,
                         Ptr::new(manager + OBSTACLES_UPDATE_LIST),
                         Ptr::new(obstacle)

@@ -13774,10 +13774,10 @@ fn simple_list(e: &mut Engine, len: u32) -> u32 {
 }
 
 #[test]
-fn list_remove() {
+fn ni_pointer_list_remove() {
     Diff::new(entry!(
         0x0063_1620,
-        obstacle_containers::list_remove(Ptr, Ptr)
+        obstacle_containers::ni_pointer_list_remove(Ptr, Ptr)
     ))
     .common()
     .plain(0x0063_1620)

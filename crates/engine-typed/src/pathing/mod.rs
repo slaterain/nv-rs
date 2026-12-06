@@ -745,7 +745,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
         // The shared map and list bodies, the ReferenceObstacleArray and the obstacles' debug boxes.
         entry!(0x0055_9120, obstacle_containers::map_get_next(Ptr, Ptr, Ptr, Ptr)),
-        entry!(0x0063_1620, obstacle_containers::list_remove(Ptr, Ptr)),
+        entry!(0x0063_1620, obstacle_containers::ni_pointer_list_remove(Ptr, Ptr)),
         entry!(0x0069_1a30, obstacle_containers::map_delete_item(Ptr, Ptr)),
         entry!(0x006a_63e0, obstacle_containers::map_set_value(Ptr, Ptr, u32, u32)),
         entry!(0x006c_1480, obstacle_data::reference_obstacle_array_new(Ptr) -> Ptr),

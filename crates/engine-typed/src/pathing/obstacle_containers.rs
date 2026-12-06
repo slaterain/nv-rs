@@ -77,7 +77,7 @@ pub fn map_get_next(e: &mut Engine, this: Ptr, position: Ptr, key_out: Ptr, valu
 /// stays: when it matches, a lone head has its item cleared (`0066b0d0`), otherwise it takes the
 /// second node's item (`006e5cc0`) and next node and the second node is unlinked and deleted
 /// (`004ee360`, flag 1). A later match is unlinked from its previous node and deleted.
-pub fn list_remove(e: &mut Engine, this: Ptr, item: Ptr) {
+pub fn ni_pointer_list_remove(e: &mut Engine, this: Ptr, item: Ptr) {
     if e.call(FIRST_WORD_EQUALS, &args![item, 0u32]).bool() {
         return;
     }

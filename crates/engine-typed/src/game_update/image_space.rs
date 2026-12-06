@@ -254,7 +254,11 @@ pub fn update_image_space(e: &mut Engine, _this: u32, running: u8) {
                     typed_call!(
                         pathing::FAMILY,
                         0x0063_1620,
-                        pathing::obstacle_containers::list_remove(e, Ptr::new(node), pointer)
+                        pathing::obstacle_containers::ni_pointer_list_remove(
+                            e,
+                            Ptr::new(node),
+                            pointer
+                        )
                     );
                     typed_call!(
                         dispatch::FAMILY,
