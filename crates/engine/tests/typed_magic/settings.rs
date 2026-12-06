@@ -345,13 +345,14 @@ fn world(e: &mut Engine) {
         let r = compare_strings(e, a[0], a[1], false);
         ret(r as u32)
     });
-    // The allocator (or its failure), the constructor and the list's add and destructor.
-    e.register(0x0040_1000, |e, a| {
-        log(e, 0x1000, a[0]);
+    // The memory manager's allocation behind `operator new` (or its failure), the constructor and
+    // the list's add and destructor.
+    e.register(0x00aa_3e40, |e, a| {
+        log(e, 0x1000, a[1]);
         if e.mem.u32(ALLOCATION_FAILS) != 0 {
             ret(0)
         } else {
-            ret(e.mem.alloc(a[0]))
+            ret(e.mem.alloc(a[1]))
         }
     });
     e.register(0x0040_7020, |e, a| {

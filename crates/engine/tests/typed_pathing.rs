@@ -24284,16 +24284,17 @@ fn sol_stand_ins(e: &mut Engine) {
 }
 
 /// Stand-ins for the callees outside the family the solution's code makes: the array clears and
-/// the door-ids destructor log their words, `operator new` and the placement new allocate, the
-/// element and member destructors and the reallocation primitive do their part.
+/// the door-ids destructor log their words, the memory manager's allocation (`operator new`'s,
+/// whose own code is native in the CRT family) and the placement new allocate, the element and
+/// member destructors and the reallocation primitive do their part.
 fn sol_stubs(e: &mut Engine) {
     e.register(0x0043_8690, |e, a| {
         log(e, 0x438690, a[0]);
         ret(0)
     });
-    e.register(0x0040_1000, |e, a| {
-        log(e, 0x401000, a[0]);
-        ret(e.mem.alloc(a[0].max(4)))
+    e.register(0x00aa_3e40, |e, a| {
+        log(e, 0x401000, a[1]);
+        ret(e.mem.alloc(a[1].max(4)))
     });
     e.register(0x0040_1030, |e, a| {
         log(e, 0x401030, a[0]);

@@ -13,8 +13,9 @@ const ENCODE_POINTER: u32 = 0x00ed_0f17;
 const UNLOCK: u32 = 0x00ed_de5f;
 /// `InterlockedIncrement`, the step `___addlocaleref` applies to every locale count.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
-/// `get_memory_manager` (`00401020`) and `MemoryManager::allocate` (`00aa3e40`), `operator new`.
-const GET_MEMORY_MANAGER: u32 = 0x0040_1020;
+/// The `MemoryManager` singleton (`011f6238`), the address `get_memory_manager` (`00401020`) answers.
+const MEMORY_MANAGER: u32 = 0x011f_6238;
+/// `MemoryManager::allocate` (`00aa3e40`), which `operator new` calls.
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 /// The C locale's names (`011c2318`), which `locale_counts` does not count.
 const C_LOCALE_NAMES: u32 = 0x011c_2318;
@@ -47,9 +48,11 @@ pub fn fn_00ed115c(e: &mut Engine) {
 }
 
 // Typed from 00401000
-/// `operator new`: allocates through the `MemoryManager` singleton.
+/// `operator new`: allocates through the `MemoryManager` singleton. The getter the exe calls first
+/// (`00401020`) does nothing but answer the singleton's address, so the native uses that address
+/// without the call.
 pub fn operator_new(e: &mut Engine, size: u32) -> Ptr {
-    let manager: Ptr = e.call(GET_MEMORY_MANAGER, &args![]).ptr();
+    let manager = Ptr::<()>::new(MEMORY_MANAGER);
     e.call(MEMORY_MANAGER_ALLOCATE, &args![manager, size]).ptr()
 }
 

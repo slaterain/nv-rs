@@ -6,7 +6,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
 use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
-use engine_typed::{crt, forms, scene};
+use engine_typed::{forms, scene};
 use std::{cell::RefCell, rc::Rc};
 
 const SCENARIOS: &[u32] = &[0, 1, 2, 3];
@@ -301,6 +301,10 @@ const STRING_IN_PLACE: &[u32] = &[
     0x0068_15c0,
 ];
 
+/// The CRT functions SpeedTree's natives reach through `typed_call!`. [`world`] doubles `atan2`
+/// (`00ec9760`), a CRT member, so these tests name no CRT family and these go by address.
+const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_adb8];
+
 trait StringFamilies {
     fn string_families(self) -> Diff;
 }
@@ -308,7 +312,7 @@ trait StringFamilies {
 impl StringFamilies for Diff {
     fn string_families(self) -> Diff {
         self.family(&forms::FORMS)
-            .family(&crt::CRT)
+            .goes_by_address(CRT_BY_ADDRESS)
             .family(&leaf::LEAVES)
             .ignore_calls(STRING_IN_PLACE)
     }
@@ -1203,7 +1207,7 @@ fn transition_values() {
         geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
     ))
     .family(&SPEEDTREE)
-    .family(&crt::CRT)
+    .goes_by_address(CRT_BY_ADDRESS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
@@ -1528,7 +1532,7 @@ fn user_data() {
     .assert_same();
     Diff::new(entry!(0x00b0_d7c0, tree_file::copy_user_data(u32) -> u32))
         .family(&SPEEDTREE)
-        .family(&crt::CRT)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);

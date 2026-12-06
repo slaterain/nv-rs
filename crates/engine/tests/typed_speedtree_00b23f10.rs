@@ -10,7 +10,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frond_leaf_geometry as native};
-use engine_typed::{crt, forms, scene};
+use engine_typed::{forms, scene};
 
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
@@ -153,6 +153,11 @@ fn world(e: &mut Engine) {
         ret(a[1])
     });
 }
+
+/// The CRT functions SpeedTree's natives reach through `typed_call!`. [`world`] doubles `atan2`
+/// (`00ec9760`), a CRT member, so these tests name no CRT family and these go by address.
+const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_adb8];
+
 trait FrondDiff {
     fn frond(self) -> Diff;
 }
@@ -162,7 +167,7 @@ impl FrondDiff for Diff {
         self.family(&speedtree::SPEEDTREE)
             .family(&forms::FORMS)
             .family(&scene::SCENE)
-            .family(&crt::CRT)
+            .goes_by_address(CRT_BY_ADDRESS)
             .family(&leaf::LEAVES)
             // The Forms string/vector implementations fold these empty constructors and accessors;
             // their stores and callees still compare (the same exclusions as typed_forms).

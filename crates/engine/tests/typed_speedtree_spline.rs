@@ -74,8 +74,10 @@ fn ret_f(st0: f64) -> Ret {
     }
 }
 
+/// `MemoryManager::allocate` (`00aa3e40`), which `operator new` calls: `operator new` itself is
+/// native in the CRT family. The size is its second word, after the manager.
 fn allocate(e: &mut Engine, a: &[u32]) -> Ret {
-    ret(e.mem.alloc(a[0].max(4)))
+    ret(e.mem.alloc(a[1].max(4)))
 }
 
 fn delete(e: &mut Engine, a: &[u32]) -> Ret {
@@ -145,7 +147,7 @@ fn random_world(e: &mut Engine) {
     e.put_vtable(DENSITY_VTABLE, &[0, 0, 0, DENSITY_SLOT]);
     e.put_vtable(NORMAL_VTABLE, &[0, 0, 0, DENSITY_SLOT]);
     e.register(DENSITY_SLOT, density);
-    e.register(0x0040_1000, allocate);
+    e.register(0x00aa_3e40, allocate);
     e.register(0x0040_1030, delete);
     e.register(0x00ec_adda, |e, _| ret(e.mem.u32(CLOCK)));
     e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
@@ -862,8 +864,8 @@ fn spline_world(e: &mut Engine) {
     e.mem.set_cstr(0x010a_57e8, b"BezierSpline");
     e.mem.set_cstr(0x0101_9f08, b"%s");
     e.mem.set_cstr(0x0101_73c4, b"vector length error");
-    e.register(0x0040_1000, |e, a| {
-        if a[0] != 0 && a[0] == e.mem.u32(ALLOCATE_FAIL_SIZE) {
+    e.register(0x00aa_3e40, |e, a| {
+        if a[1] != 0 && a[1] == e.mem.u32(ALLOCATE_FAIL_SIZE) {
             ret(0)
         } else {
             allocate(e, a)

@@ -181,12 +181,13 @@ fn world(e: &mut Engine) {
             a[0]
         );
     });
-    // The allocator and `operator delete`.
-    e.register(0x0040_1000, |e, a| {
+    // The memory manager's allocation (`operator new`'s, native in the CRT family) and
+    // `operator delete`.
+    e.register(0x00aa_3e40, |e, a| {
         if e.mem.u32(ALLOCATION_FAILS) != 0 {
             ret(0)
         } else {
-            ret(e.mem.alloc(a[0]))
+            ret(e.mem.alloc(a[1]))
         }
     });
     e.register(0x0040_1030, |_, _| ret(0));
