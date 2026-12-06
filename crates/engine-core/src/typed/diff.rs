@@ -5038,8 +5038,9 @@ mod tests {
             .run();
     }
 
-    /// A setup that registers one function at a callee the translation reaches plainly on its
-    /// first side and another on the next: the two sides would run different callees.
+    /// A setup that registers one function at a callee the translation reaches plainly on the
+    /// translation's side (its first run) and another on the by-address side (its second): the two
+    /// sides would run different callees.
     #[test]
     #[should_panic(expected = "the setup registered different functions at 00402100")]
     fn different_functions_at_a_plain_callee_are_refused() {
@@ -5068,11 +5069,11 @@ mod tests {
             .run();
     }
 
-    /// A setup that registers a function at an empty callee the translation reaches plainly on
-    /// one side only.
+    /// A setup that registers a function at an empty callee the translation reaches plainly on the
+    /// by-address side only (its second run).
     #[test]
     #[should_panic(expected = "the setup registered different functions at 00402100")]
-    fn a_function_at_a_plain_callee_on_one_side_only_is_refused() {
+    fn a_function_at_a_plain_callee_on_the_typed_side_only_is_refused() {
         fn f(_: &mut Engine) {}
         let runs = std::cell::Cell::new(0u32);
         let _ = Diff::new(crate::entry!(0x0040_2000, f()))
@@ -5083,6 +5084,27 @@ mod tests {
                 let run = runs.get();
                 runs.set(run + 1);
                 if run % 2 == 1 {
+                    e.register(CALLEE, |_, _| Ret::default());
+                }
+                vec![]
+            })
+            .run();
+    }
+
+    /// The same on the translation's side only (its first run).
+    #[test]
+    #[should_panic(expected = "the setup registered different functions at 00402100")]
+    fn a_function_at_a_plain_callee_on_the_translation_side_only_is_refused() {
+        fn f(_: &mut Engine) {}
+        let runs = std::cell::Cell::new(0u32);
+        let _ = Diff::new(crate::entry!(0x0040_2000, f()))
+            .translation(|_, _| Ret::default())
+            .translation_calls_plainly(&[CALLEE])
+            .control_words(&[OTHER_THREADS])
+            .setup(move |e, _| {
+                let run = runs.get();
+                runs.set(run + 1);
+                if run == 0 {
                     e.register(CALLEE, |_, _| Ret::default());
                 }
                 vec![]

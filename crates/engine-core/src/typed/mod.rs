@@ -1815,8 +1815,9 @@ mod tests {
             e.typed.registered_log = Some(Vec::new());
             let (wide, f) = crate::entry!(0x0040_1080, translated_leaf(u32) -> u32);
             e.register(wide, f);
-            // Called once, so the call cache holds the translation: the member registered over it
-            // has to leave the cache, or the call below would still find the translation.
+            // Called once, so the call cache holds the translation at this member's address: the
+            // worked-out path has to clear that entry, or the calls at the end of the test would
+            // still find the translation.
             assert_eq!(e.call(wide, &[1]).u32(), 2);
             e.register_double(LAST_LEAF, |_, _| Ret::default());
             e.register(PLAIN, |_, _| Ret::default());
@@ -1871,41 +1872,63 @@ mod tests {
         }
     }
 
-    /// A setup that applied a family itself leaves nothing to work out over the kept table: the
-    /// differential test's families go on through [`apply_families`], the setup's members stay, and
-    /// the worked-out table is never made.
+    /// A setup that applied a family itself leaves the engine other than as it was made, so the
+    /// differential test's families go on through [`apply_families`] and the worked-out table is
+    /// never made. Three setups: one whose family is on and has a member (both of the guard's
+    /// checks send it there), the same with its member registered over, which sends that family by
+    /// address (only the members check does), and one whose family is on with no member (only the
+    /// check of the families on does). The setup's members stay.
     #[test]
     fn families_after_a_setup_that_applied_one_go_on_through_apply_families() {
         let families: [&'static Family; 1] = [&WIDE];
-        let applied = std::cell::OnceCell::new();
-        let engine = |worked_out: bool| {
-            let mut e = Engine::new_untyped_from_kept_table();
-            e.typed.registered_log = Some(Vec::new());
-            e.typed_apply_for_test(&[&STAND_IN], "stand_in");
-            let changed = e.typed.registered_log.take();
-            if worked_out {
-                e.typed_apply_with(&families, Some("wide_40"), &applied, changed.as_deref());
-            } else {
-                apply_families(&mut e, &families, Some("wide_40"));
-            }
-            e
-        };
-        let (mut a, mut b) = (engine(false), engine(true));
-        assert!(applied.get().is_none(), "the worked-out families were used");
         let members = |e: &Engine| {
             let mut members: Vec<_> = e.typed.members.iter().map(|(a, b)| (*a, *b)).collect();
             members.sort_unstable();
             members
         };
-        assert_eq!(members(&a), members(&b));
-        assert_eq!(
-            members(&b),
-            [(LEAF, FAMILY.bit()), (WIDE_LEAF, WIDE_ID.bit())]
-        );
-        assert_eq!(a.typed.allowed, b.typed.allowed);
-        for e in [&mut a, &mut b] {
-            assert_eq!(e.call(LEAF, &[1]).u32(), 1001);
-            assert_eq!(e.call(WIDE_LEAF, &[1]).u32(), 1001);
+        for setup in 0..3 {
+            let applied = std::cell::OnceCell::new();
+            let engine = |worked_out: bool| {
+                let mut e = Engine::new_untyped_from_kept_table();
+                e.typed.registered_log = Some(Vec::new());
+                if setup == 2 {
+                    e.typed_apply_for_test(&[&PAST_GATE], "past_gate");
+                } else {
+                    e.typed_apply_for_test(&[&STAND_IN], "stand_in");
+                }
+                if setup == 1 {
+                    let (leaf, f) = crate::entry!(0x0040_1000, translated_leaf(u32) -> u32);
+                    e.register(leaf, f);
+                    assert_eq!(e.typed.allowed, 0);
+                }
+                let changed = e.typed.registered_log.take();
+                if worked_out {
+                    e.typed_apply_with(&families, Some("wide_40"), &applied, changed.as_deref());
+                } else {
+                    apply_families(&mut e, &families, Some("wide_40"));
+                }
+                e
+            };
+            let (mut a, mut b) = (engine(false), engine(true));
+            assert!(
+                applied.get().is_none(),
+                "setup {setup}: the worked-out families were used"
+            );
+            assert_eq!(members(&a), members(&b), "setup {setup}");
+            let expected: &[(u32, FamilyBits)] = if setup == 2 {
+                &[(WIDE_LEAF, WIDE_ID.bit())]
+            } else {
+                &[(LEAF, FAMILY.bit()), (WIDE_LEAF, WIDE_ID.bit())]
+            };
+            assert_eq!(members(&b), expected, "setup {setup}");
+            assert_eq!(a.typed.allowed, b.typed.allowed, "setup {setup}");
+            for e in [&mut a, &mut b] {
+                if setup != 2 {
+                    let leaf = if setup == 0 { 1001 } else { 2 };
+                    assert_eq!(e.call(LEAF, &[1]).u32(), leaf, "setup {setup}");
+                }
+                assert_eq!(e.call(WIDE_LEAF, &[1]).u32(), 1001, "setup {setup}");
+            }
         }
     }
 }
