@@ -25,6 +25,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
 pub mod locale;
+pub mod lowio;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -375,6 +376,45 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x00ee_2315,
             locale::wctomb_s(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
+        // core-002 lowio: the low-level file handles.
+        entry!(0x00ee_2e45, lowio::get_osfhandle(u32) -> u32),
+        entry!(0x00ee_2d3e, lowio::set_osfhnd(u32, u32) -> i32),
+        entry!(0x00ee_2dbf, lowio::free_osfhnd(u32) -> i32),
+        entry!(0x00ee_2ebc, lowio::lock_fhandle(u32) -> u32),
+        entry!(0x00ee_2f5c, lowio::unlock_fhandle(u32)),
+        entry!(0x00ee_2f83, lowio::alloc_osfhnd() -> u32),
+        entry!(0x00ed_d009, lowio::lseek_nolock(u32, u32, u32) -> u32),
+        entry!(
+            0x00ee_1fa7,
+            lowio::lseeki64_nolock(u32, u32, u32, u32) -> u64
+        ),
+        entry!(0x00ee_202c, lowio::lseeki64(u32, u32, u32, u32) -> u64),
+        entry!(0x00ee_2145, lowio::isatty(u32) -> u32),
+        entry!(0x00ed_809e, lowio::close_nolock(u32) -> i32),
+        entry!(0x00ed_813a, lowio::close(u32) -> i32),
+        entry!(
+            0x00ed_c743,
+            lowio::write(u32, engine_core::Ptr, u32) -> i32
+        ),
+        entry!(
+            0x00ee_311d,
+            lowio::tsopen_nolock(
+                engine_core::Ptr,
+                engine_core::Ptr,
+                engine_core::Ptr,
+                u32,
+                u32,
+                u32
+            ) -> u32
+        ),
+        entry!(
+            0x00ee_383c,
+            lowio::sopen_helper(engine_core::Ptr, u32, u32, u32, engine_core::Ptr, u32) -> u32
+        ),
+        entry!(
+            0x00ee_3908,
+            lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
         ),
     ]
 }
