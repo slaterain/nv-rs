@@ -614,7 +614,7 @@ pub fn hkp_world_reenable_collision_between_entity_pair(
             e.mem.set_u8(operation.addr(), 0x13);
             e.mem.set_u32(operation.addr() + 4, entity_a.addr());
             e.mem.set_u32(operation.addr() + 8, entity_b.addr());
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return;
     }
@@ -667,7 +667,7 @@ pub fn fn_00c91470(e: &mut Engine, this: Ptr<HkpWorld>, first: u32, second: u32,
             e.mem.set_u32(operation.addr() + 4, first);
             e.mem.set_u16(operation.addr() + 8, second as u16);
             e.mem.set_u8(operation.addr() + 0xa, third as u8);
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return;
     }
@@ -683,12 +683,12 @@ fn leave_critical_section(e: &mut Engine, this: Ptr<HkpWorld>) {
         return;
     }
     if e.get(this, HkpWorld::m_pendingOperationsCount) != 0 {
-        fn_00c91120(e, this);
+        e.call(0x00c9_1120, &args![this]);
     }
     if e.get(this, HkpWorld::m_pendingOperationQueueCount) == 1
         && e.get(this, HkpWorld::m_pendingBodyOperationsCount) != 0
     {
-        fn_00c91140(e, this);
+        e.call(0x00c9_1140, &args![this]);
     }
 }
 
@@ -713,7 +713,7 @@ pub fn hkp_world_add_entity(
             e.mem.set_u8(operation.addr(), 1);
             e.mem.set_u32(operation.addr() + 4, entity.addr());
             e.mem.set_u32(operation.addr() + 8, second);
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         return Ptr::NULL;
     }
@@ -739,12 +739,14 @@ pub fn hkp_world_add_entity(
     let byte_305 = e.mem.u8(world + DYNAMICS_BYTES_305) as u32;
     let byte_306 = e.mem.u8(world + DYNAMICS_BYTES_305 + 1) as u32;
     let byte_307 = e.mem.u8(world + DYNAMICS_BYTES_305 + 2) as i32;
-    fn_00c90ed0(
-        e,
-        Ptr::new(entity.addr() + ENTITY_MOTION),
-        byte_305,
-        byte_306,
-        byte_307,
+    e.call(
+        0x00c9_0ed0,
+        &args![
+            Ptr::<()>::new(entity.addr() + ENTITY_MOTION),
+            byte_305,
+            byte_306,
+            byte_307
+        ],
     );
     let lock = e.get(this, HkpWorld::m_criticalOperationsLockCount);
     e.set(
@@ -786,7 +788,7 @@ pub fn hkp_world_remove_entity(
         e.with_stack(0x10, |e, operation| {
             e.mem.set_u8(operation.addr(), 2);
             e.mem.set_u32(operation.addr() + 4, entity.addr());
-            fn_00c91160(e, this, operation);
+            e.call(0x00c9_1160, &args![this, operation]);
         });
         e.mem.set_u8(result.addr(), 0);
         return result;
@@ -906,7 +908,7 @@ pub fn fn_00c91a70(e: &mut Engine, this: Ptr<HkpWorld>, listener: u32) {
 /// else `00c91250`), then the world unlocks (`00c91190`). Returns the simulation's result.
 pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time: f32) -> u32 {
     engine_core::hitch::one(engine_core::hitch::Count::HavokSteps);
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     e.call(WATCH_HEAP_MEMORY, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e
@@ -914,12 +916,12 @@ pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time
         .u32();
     if !e.get(this, HkpWorld::m_kdTreeManager).is_null() {
         if e.get(this, HkpWorld::m_autoUpdateTree) {
-            fn_00c91270(e, this, 0, 0);
+            e.call(0x00c9_1270, &args![this, 0u32, 0u32]);
         } else {
-            fn_00c91250(e, this);
+            e.call(0x00c9_1250, &args![this]);
         }
     }
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -927,12 +929,12 @@ pub fn hkp_world_step_delta_time(e: &mut Engine, this: Ptr<HkpWorld>, delta_time
 /// Unnamed. Locks the world, calls the simulation's vtable slot +0x10 with a `float` (through
 /// `FLD`/`FSTP`), unlocks and returns the result.
 pub fn fn_00c91b70(e: &mut Engine, this: Ptr<HkpWorld>, time: f32) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e
         .vcall(simulation.addr(), 0x10, &args![x87_quiet(time)])
         .u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -940,20 +942,20 @@ pub fn fn_00c91b70(e: &mut Engine, this: Ptr<HkpWorld>, time: f32) -> u32 {
 /// Unnamed. Locks the world, calls the simulation's vtable slot +0x14, unlocks and returns
 /// the result.
 pub fn fn_00c91ba0(e: &mut Engine, this: Ptr<HkpWorld>) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e.vcall(simulation.addr(), 0x14, &args![]).u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
 // Translated from 00c91bd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed. As `00c91ba0` with the simulation's vtable slot +0x18.
 pub fn fn_00c91bd0(e: &mut Engine, this: Ptr<HkpWorld>) -> u32 {
-    fn_00c91180(e, this);
+    e.call(0x00c9_1180, &args![this]);
     let simulation = e.get(this, HkpWorld::m_simulation);
     let result = e.vcall(simulation.addr(), 0x18, &args![]).u32();
-    fn_00c91190(e, this);
+    e.call(0x00c9_1190, &args![this]);
     result
 }
 
@@ -977,9 +979,9 @@ pub fn hkp_world_finish_mt_step(
     }
     if !e.get(this, HkpWorld::m_kdTreeManager).is_null() {
         if e.get(this, HkpWorld::m_autoUpdateTree) {
-            fn_00c91270(e, this, first, second);
+            e.call(0x00c9_1270, &args![this, first, second]);
         } else {
-            fn_00c91250(e, this);
+            e.call(0x00c9_1250, &args![this]);
         }
     }
     0
@@ -1518,8 +1520,8 @@ pub fn fn_00c92760(e: &mut Engine, out: Ptr, world: Ptr<HkpWorld>, system: Ptr) 
 /// +0x40 of the physics system.
 pub fn fn_00c927c0(e: &mut Engine, system: Ptr, world: Ptr<HkpWorld>) {
     e.with_stack(8, |e, flag| {
-        fn_00c926a0(e, flag, world, system);
-        let flag = fn_00c92760(e, flag, world, system);
+        e.call(0x00c9_26a0, &args![flag, world, system]);
+        let flag = e.call(0x00c9_2760, &args![flag, world, system]).ptr::<()>();
         let value = e.mem.u8(flag.addr());
         e.mem.set_u8(system.addr() + 0x40, value);
     });
@@ -1570,7 +1572,7 @@ pub fn fn_00c92860(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
             break;
         }
         let island = e.mem.u32(cursor);
-        fn_00c927f0(e, Ptr::new(island), system);
+        e.call(0x00c9_27f0, &args![island, system]);
         cursor = cursor.wrapping_add(4);
     }
     let mut cursor = e.get(world, HkpWorld::m_inactiveSimulationIslands).addr();
@@ -1581,7 +1583,7 @@ pub fn fn_00c92860(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
             break;
         }
         let island = e.mem.u32(cursor);
-        fn_00c927f0(e, Ptr::new(island), system);
+        e.call(0x00c9_27f0, &args![island, system]);
         cursor = cursor.wrapping_add(4);
     }
 }
@@ -1633,7 +1635,7 @@ pub fn fn_00c928c0(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
 /// (`00d064f0`), skipping those equal to one of the six words at +0x18..+0x2c of the broad
 /// phase border (+0x1bc) when the world has one.
 pub fn fn_00c92950(e: &mut Engine, world: Ptr<HkpWorld>, system: Ptr) {
-    let border = fn_00c91110(e, world).addr();
+    let border = e.call(0x00c9_1110, &args![world]).u32();
     let mut index = 0i32;
     while index < e.get(world, HkpWorld::m_phantomsSize) {
         let data = e.get(world, HkpWorld::m_phantoms).addr();
@@ -1659,7 +1661,7 @@ pub fn fn_00c929e0(e: &mut Engine, this: Ptr<HkpWorld>) -> Ptr {
     fn_00c927c0(e, system, this);
     fn_00c92950(e, this, system);
     fn_00c92860(e, this, system);
-    fn_00c928c0(e, this, system);
+    e.call(0x00c9_28c0, &args![this, system]);
     system
 }
 
@@ -1767,7 +1769,7 @@ fn queue_operation(
     e.with_stack(0x20, |e, operation| {
         e.mem.set_u8(operation.addr(), kind);
         fill(e, operation.addr());
-        fn_00c91160(e, this, operation);
+        e.call(0x00c9_1160, &args![this, operation]);
     });
 }
 
@@ -2367,7 +2369,10 @@ pub fn hkp_world_add_entity_batch(
             let first = e.mem.u8(world + DYNAMICS_BYTES_305) as u32;
             let second = e.mem.u8(world + DYNAMICS_BYTES_305 + 1) as u32;
             let third = e.mem.u8(world + DYNAMICS_BYTES_305 + 2) as i32;
-            fn_00c90ed0(e, Ptr::new(entity + ENTITY_MOTION), first, second, third);
+            e.call(
+                0x00c9_0ed0,
+                &args![Ptr::<()>::new(entity + ENTITY_MOTION), first, second, third],
+            );
             if e.mem.u8(entity + 0xe8) == 5 {
                 let fixed = e.mem.u32(world + 0x20);
                 e.call(ISLAND_ADD_ENTITY, &args![fixed, entity]);
@@ -3169,7 +3174,7 @@ pub fn hkp_world_hkp_world(
         e.mem.set_u32(w + 0x1e0, x87_store32(1.0));
         let tau = f32::from_bits(x87_quiet_bits(e.mem.u32(c + 0x78)));
         let damping = f32::from_bits(x87_quiet_bits(e.mem.u32(c + 0x7c)));
-        fn_00c90e60(e, Ptr::new(w + 0x1e0), tau, damping);
+        e.call(0x00c9_0e60, &args![Ptr::<()>::new(w + 0x1e0), tau, damping]);
         // m_contactRestingVelocity, m_numSteps and m_invNumSteps (FILD, FDIVRP).
         copy_float(e, c + 0x24, w + DYNAMICS_FLOAT_240);
         copy_word(e, c + 0x80, w + DYNAMICS_WORD_2F4);
@@ -3486,7 +3491,7 @@ pub fn hkp_world_hkp_world(
         e.mem.set_u16(block + 4, 0x220);
         let body = e.call(CTOR_RIGID_BODY, &args![block, body_cinfo]).u32();
         e.mem.set_u32(w + 0x24, body);
-        hkp_world_add_entity(e, this, Ptr::new(body), 1);
+        e.call(0x00c9_14d0, &args![this, body, 1u32]);
         let body = e.mem.u32(w + 0x24);
         e.call(REMOVE_REFERENCE, &args![body]);
         // m_dynamicsStepInfo.m_stepInfo (+0x1d0): start 0, end 1/60 (float), delta =
@@ -3614,7 +3619,7 @@ pub fn hkp_world_update_collision_filter_on_world(
                     let entity = e
                         .mem
                         .u32(bodies.wrapping_add((body_index as u32).wrapping_mul(4)));
-                    hkp_world_update_collision_filter_on_entity(e, this, entity, 0, flag);
+                    e.call(0x00c9_46e0, &args![this, entity, 0i32, flag]);
                     body_index += 1;
                 }
                 island_index += 1;
@@ -3626,7 +3631,7 @@ pub fn hkp_world_update_collision_filter_on_world(
             let phantom = e
                 .mem
                 .u32(phantoms.wrapping_add((index as u32).wrapping_mul(4)));
-            hkp_world_update_collision_filter_on_phantom(e, this, phantom, flag);
+            e.call(0x00c9_44a0, &args![this, phantom, flag]);
             index += 1;
         }
     } else {
@@ -3898,7 +3903,7 @@ pub fn hkp_world_add_constraint(e: &mut Engine, this: Ptr<HkpWorld>, constraint:
     if e.vcall(constraint, 0x18, &args![]).u32() == 1 {
         let action = e.mem.u32(constraint + 0x44);
         if e.mem.u32(action + 8) == 0 {
-            hkp_world_add_action(e, this, action);
+            e.call(0x00c9_7370, &args![this, action]);
         }
         let data = e.mem.u32(constraint + 0xc);
         e.vcall(data, 0x40, &args![]);
@@ -3906,7 +3911,7 @@ pub fn hkp_world_add_constraint(e: &mut Engine, this: Ptr<HkpWorld>, constraint:
     let unlocked = !operations_locked(e, this);
     e.set(this, HkpWorld::m_blockExecutingPendingOperations, false);
     if unlocked && e.mem.u32(world + 0x8c) != 0 {
-        fn_00c91120(e, this);
+        e.call(0x00c9_1120, &args![this]);
     }
     result
 }
@@ -3938,7 +3943,7 @@ pub fn hkp_world_remove_constraint(
     if e.vcall(constraint, 0x18, &args![]).u32() == 1 {
         let action = e.mem.u32(constraint + 0x44);
         if e.mem.u32(action + 8) == this.addr() {
-            hkp_world_remove_action_immediately(e, this, action);
+            e.call(0x00c9_7510, &args![this, action]);
         }
     }
     e.call(ADD_REFERENCE, &args![constraint]);
@@ -3960,7 +3965,7 @@ pub fn hkp_world_remove_action(e: &mut Engine, this: Ptr<HkpWorld>, action: u32)
         });
         return;
     }
-    hkp_world_remove_action_immediately(e, this, action);
+    e.call(0x00c9_7510, &args![this, action]);
 }
 
 // Translated from 00c98310 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4175,7 +4180,7 @@ pub fn fn_00c92b00(e: &mut Engine, this: Ptr<HkpWorld>) {
         let data = e.get(this, HkpWorld::m_activeSimulationIslands).addr();
         let island = array_entry(e, data, index);
         let (first, second) = (e.mem.u32(island + 0x48), e.mem.u32(island + 0x4c));
-        fn_00c92a80(e, this, first, second);
+        e.call(0x00c9_2a80, &args![this, first, second]);
         index = index.wrapping_add(1);
     }
     index = 0;
@@ -4183,7 +4188,7 @@ pub fn fn_00c92b00(e: &mut Engine, this: Ptr<HkpWorld>) {
         let data = e.get(this, HkpWorld::m_inactiveSimulationIslands).addr();
         let island = array_entry(e, data, index);
         let (first, second) = (e.mem.u32(island + 0x48), e.mem.u32(island + 0x4c));
-        fn_00c92a80(e, this, first, second);
+        e.call(0x00c9_2a80, &args![this, first, second]);
         index = index.wrapping_add(1);
     }
 }
@@ -4264,9 +4269,9 @@ pub fn fn_00c92bd0(e: &mut Engine, this: Ptr<HkpWorld>, action: u32, entity: u32
 /// Then it tail-calls the simulation's (+8) `stepBeginSt` (`00d022b0`) and returns its `EAX`.
 pub fn hkp_world_init_mt_step(e: &mut Engine, this: Ptr<HkpWorld>, queue: u32, time: f32) -> u32 {
     if !e.get(this, HkpWorld::m_memoryWatchDog).is_null() {
-        fn_00c91180(e, this);
+        e.call(0x00c9_1180, &args![this]);
         e.call(WATCH_HEAP_MEMORY, &args![this]);
-        fn_00c91190(e, this);
+        e.call(0x00c9_1190, &args![this]);
     }
     let time = x87_quiet(time);
     let simulation = e.get(this, HkpWorld::m_simulation);
@@ -4599,14 +4604,16 @@ pub fn hkp_world_step_multithreaded(
     time: f32,
 ) -> u32 {
     engine_core::hitch::one(engine_core::hitch::Count::HavokSteps);
-    let started = hkp_world_init_mt_step(e, this, queue, x87_quiet(time));
+    let started = e
+        .call(0x00c9_2d70, &args![this, queue, x87_quiet(time)])
+        .u32();
     if started != 0 {
         return started;
     }
     e.vcall(listener, 0xc, &args![queue, 0xbu32]);
     e.call(PROCESS_ALL_JOBS, &args![queue]);
     e.vcall(listener, 0x10, &args![]);
-    hkp_world_finish_mt_step(e, this, queue, listener)
+    e.call(0x00c9_1c00, &args![this, queue, listener]).u32()
 }
 
 // Translated from 00c93b30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4620,7 +4627,7 @@ pub fn hkp_world_step_multithreaded(
 pub fn fn_00c93b30(e: &mut Engine, this: Ptr<HkpWorld>, systems: u32) {
     let mut system = new_physics_system(e);
     let had_bodies = e.with_stack(4, |e, flag| {
-        let flag = fn_00c926a0(e, flag, this, Ptr::new(system));
+        let flag = e.call(0x00c9_26a0, &args![flag, this, system]).ptr::<()>();
         e.mem.u8(flag.addr()) != 0
     });
     if had_bodies {
@@ -4632,11 +4639,11 @@ pub fn fn_00c93b30(e: &mut Engine, this: Ptr<HkpWorld>, systems: u32) {
     }
     array_push_word(e, systems, system);
     e.with_stack(4, |e, flag| {
-        fn_00c92760(e, flag, this, Ptr::new(system));
+        e.call(0x00c9_2760, &args![flag, this, Ptr::<()>::new(system)]);
     });
     fn_00c92950(e, this, Ptr::new(system));
     fn_00c92860(e, this, Ptr::new(system));
-    fn_00c928c0(e, this, Ptr::new(system));
+    e.call(0x00c9_28c0, &args![this, Ptr::<()>::new(system)]);
 }
 
 /// Allocates and constructs one physics system: 0x44 bytes from the memory router with the
@@ -7397,6 +7404,8 @@ mod tests {
         let system = Ptr::new(e.mem.alloc(0x50));
         fn_00c927c0(&mut e, system, world);
         assert_eq!(e.mem.u8(system.addr() + 0x40), 1);
+        let helpers = [0x00c9_26a0, 0x00c9_2760];
+        assert_eq!(order_of(&e, &helpers), helpers);
         set_islands(&mut e, world, &[], &[]);
         fn_00c927c0(&mut e, system, world);
         assert_eq!(e.mem.u8(system.addr() + 0x40), 0);

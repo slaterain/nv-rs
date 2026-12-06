@@ -24,6 +24,11 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod crt_a;
+pub mod crt_b;
+pub mod crt_c;
+pub mod crt_d;
+pub mod crt_e;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -263,6 +268,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(0x00ed_5955, math::set_exp(f64, i32) -> f64),
         entry!(0x00ec_85e3, math::errno() -> engine_core::Ptr),
+        // The dispatch handlers' tails, `__frnd`, `_dosmaperr` and a start-up set-up.
+        entry!(0x00ed_2648, crt_c::drop_st1(f64, f64) -> f64),
+        entry!(0x00ed_2654, crt_c::pop_two_load_zero(f64, f64) -> f64),
+        entry!(0x00ed_265d, crt_c::pop_load_one(f64) -> f64),
+        entry!(0x00ed_2713, crt_c::negate_unless_zero(u32, f64) -> f64),
+        entry!(0x00ed_7d0c, crt_c::pop_half_pi(f64) -> f64),
+        entry!(0x00ee_23bc, crt_c::frnd(f64) -> f64),
+        entry!(0x00ed_d178, crt_c::fn_00edd178(f64) -> f64),
+        entry!(0x00ec_8609, crt_c::dosmaperr(u32)),
+        entry!(0x00eddf6c, crt_c::initp_misc_winsig(u32)),
         // Conversions and integer arithmetic.
         entry!(0x00ec_62c0, math::ftol2_sse(f64) -> u64),
         entry!(0x00ec_62f6, math::ftol2_x87(f64) -> u64),
@@ -301,6 +316,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ec_7c66,
             mem::memcpy_s(engine_core::Ptr, u32, engine_core::Ptr, u32) -> u32
         ),
+        // Pointer encoding and the start-up set-ups.
+        entry!(0x00ed_0f17, crt_b::encode_pointer(u32) -> u32),
+        entry!(0x00ed_0f92, crt_b::decode_pointer(u32) -> u32),
+        entry!(0x00ed_2c6f, crt_b::initp_slot_0464(u32)),
+        entry!(0x00ede17e, crt_b::initp_slot_0724(u32)),
+        entry!(0x00ede18d, crt_b::initp_slot_0728(u32)),
+        entry!(0x00ede1fc, crt_b::initp_slot_072c(u32)),
+        entry!(0x00eddf30, crt_b::mtinitlocknum_finally()),
         // Strings.
         entry!(0x00ec_6130, string::strlen(u32) -> u32),
         entry!(0x00ec_6da0, string::strcmp(u32, u32) -> i32),
@@ -329,5 +352,36 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // The SSE2 maths entries, `atan2`, and three start-up and I/O routines.
+        entry!(0x00ec_8e14, crt_e::freea(u32)),
+        entry!(0x00ec_9760, crt_e::atan2(f64, f64) -> f64),
+        entry!(0x00ed_1538, crt_e::initp_eh_hooks(u32)),
+        entry!(0x00ed_5d80, crt_e::atan_sse2_register(f64) -> f64),
+        entry!(0x00ed_806c, crt_e::fileno(engine_core::Ptr) -> u32),
+        entry!(0x00ed_9b00, crt_e::acos_sse2_register(f64) -> f64),
+        entry!(0x00ed_bae0, crt_e::log_sse2_register(f64) -> f64),
+        entry!(0x00ed_bd50, crt_e::exp_sse2_register(f64) -> f64),
+        entry!(0x00ed_d160, crt_e::log10_sse2_register(f64) -> f64),
+        // The SSE2 maths entry points and the small control-word and locale routines.
+        entry!(0x00ed_5d98, crt_d::atan_sse2_stack(f64) -> f64),
+        entry!(0x00ed_7738, crt_d::asin_sse2_stack(f64) -> f64),
+        entry!(0x00ed_7720, crt_d::asin_sse2_register(f64) -> f64),
+        entry!(0x00ed_9b18, crt_d::acos_sse2_stack(f64) -> f64),
+        entry!(0x00ed_baf8, crt_d::log_sse2_stack(f64) -> f64),
+        entry!(0x00ed_bd68, crt_d::exp_sse2_stack(f64) -> f64),
+        entry!(0x00ec_9130, crt_d::fmod(f64, f64) -> f64),
+        entry!(0x00ec_f645, crt_d::removelocaleref(u32) -> u32),
+        // The smaller routines: the pointer helpers, the `_initptd` finally blocks, `operator
+        // new`, `__iob_func`, `___addlocaleref` and the one-operand dispatch.
+        entry!(0x00ec_5eec, crt_a::fn_00ec5eec(u32)),
+        entry!(0x00ed_0f89, crt_a::encoded_null() -> u32),
+        entry!(0x00ed_1153, crt_a::fn_00ed1153()),
+        entry!(0x00ed_115c, crt_a::fn_00ed115c()),
+        entry!(0x0040_1000, crt_a::operator_new(u32) -> engine_core::Ptr),
+        entry!(0x00ec_df44, crt_a::iob_func() -> engine_core::Ptr),
+        entry!(0x00ec_f5b6, crt_a::addlocaleref(u32)),
+        entry!(0x00ed_2656, crt_a::fn_00ed2656(f64) -> f64),
+        entry!(0x00ed_265b, crt_a::fn_00ed265b(f64, f64) -> f64),
+        entry!(0x00ed_2550, crt_a::trandisp1(u32, f64) -> f64),
     ]
 }
