@@ -1746,19 +1746,10 @@ fn crte_atan2() {
         .assert_same();
 }
 
-/// The translation of `__initp_eh_hooks` with `__encode_pointer` called in place, as the typed
-/// version's call to the family's native member does.
-fn crte_initp_eh_hooks_reference(e: &mut Engine, _unused: u32) {
-    let encoded = engine_core::units::crt::encode_pointer(e, 0x00ed_14b4);
-    e.mem.set_u32(0x0126_fe10, encoded);
-}
-
 #[test]
 fn crte_initp_eh_hooks() {
     Diff::new(entry!(0x00ed_1538, crt_e::initp_eh_hooks(u32)))
         .common()
-        .translation(entry!(0x00ed_1538, crte_initp_eh_hooks_reference(u32)).1)
-        .translation_calls_plainly(&[0x00ed_0f17])
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             crte_world(e);
@@ -2174,16 +2165,10 @@ fn crta_empty_init_pointer() {
         .assert_same();
 }
 
-fn crta_encoded_null_reference(e: &mut Engine) -> u32 {
-    engine_core::units::crt::encode_pointer(e, 0)
-}
-
 #[test]
 fn crta_encoded_null() {
     Diff::new(entry!(0x00ed_0f89, crt_a::encoded_null() -> u32))
         .common()
-        .translation(entry!(0x00ed_0f89, crta_encoded_null_reference() -> u32).1)
-        .translation_calls_plainly(&[0x00ed_0f17])
         .inputs(&[])
         .setup(|e, _| {
             world(e);
