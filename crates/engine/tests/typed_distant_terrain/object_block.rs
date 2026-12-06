@@ -4,12 +4,15 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::distant_terrain::{
     layout::{
-        BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, BGSTerrainManager, SimpleList,
-        BLOCKS_LOADED, MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
+        BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, BGSTerrainManager, BGSTerrainNode,
+        SimpleList, BLOCKS_LOADED, HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT,
+        MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
     },
     object_block, DISTANT_TERRAIN,
 };
-use engine_typed::{ai, animation, cell_refs, crt, dispatch, draw, game_update, multibound, scene};
+use engine_typed::{
+    ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
+};
 
 use super::world::{scene_object, shape, storage, World};
 
@@ -1327,4 +1330,400 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
     .run();
     report.assert_same();
     assert_eq!(messages.get(), 3 * report.control_words.len());
+}
+
+const ATTACH_CHILD: u32 = 0x0302_000c;
+const DETACH_CHILD: u32 = 0x0302_0010;
+
+fn install_parent_node(e: &mut Engine) -> Ptr {
+    let parent = scene_object(e, &[]);
+    with_slot(e, parent, 0xdc, ATTACH_CHILD);
+    with_slot(e, parent, 0xe8, DETACH_CHILD);
+    e.set_global(0x011d_8690, parent.addr());
+    e.register(ATTACH_CHILD, |e, a| {
+        assert_eq!(a[2], 1);
+        if a[1] != 0 {
+            e.mem.set_u32(a[1] + 0x18, a[0]);
+        }
+        Ret::default()
+    });
+    e.register(DETACH_CHILD, |e, a| {
+        if a[1] != 0 {
+            e.mem.set_u32(a[1] + 0x18, 0);
+        }
+        Ret::default()
+    });
+    parent
+}
+
+#[test]
+fn detaches_normal_and_stinger_children_and_unlists_the_block() {
+    Diff::new(entry!(
+        0x006f_5af0,
+        object_block::detach(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&cell_refs::CELL_REFS)
+    .inputs(&[Input::Flag, Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        let parent = install_parent_node(e);
+        for (i, field) in [
+            BGSDistantObjectBlock::mesh,
+            BGSDistantObjectBlock::scene_node,
+            BGSDistantObjectBlock::stinger,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if case.word(i) == 0 {
+                e.set(block, field, Ptr::NULL);
+            } else {
+                let child = e.get(block, field);
+                e.mem.set_u32(child.addr() + 0x18, parent.addr());
+            }
+        }
+        let old_mesh = shape(e);
+        let old_stinger = shape(e);
+        e.mem.set_u32(old_mesh.addr() + 0x18, parent.addr());
+        e.set(block, BGSDistantObjectBlock::old_mesh, old_mesh);
+        e.set(block, BGSDistantObjectBlock::old_stinger, old_stinger);
+        let task = e.get(world.blocks[1], BGSDistantObjectBlock::load_task);
+        e.set(block, BGSDistantObjectBlock::stinger_task, task);
+        e.set(block, BGSDistantObjectBlock::detach_flag, 0x6b);
+        e.set_global(LOW_PRIORITY_BLOCK_COUNT, 17u32);
+        seed_loaded_list(e, &[block.addr(), world.blocks[1].addr(), block.addr()]);
+        vec![block.addr()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn attaches_replacements_and_moves_priority_counts() {
+    Diff::new(entry!(
+        0x006f_5ca0,
+        object_block::attach(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&ai::AI)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), Input::Flag])
+    .setup(|e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        install_parent_node(e);
+        let seed = case.word(0);
+        let mesh = e.get(block, BGSDistantObjectBlock::mesh);
+        let stinger = e.get(block, BGSDistantObjectBlock::stinger);
+        let old_mesh = if [1, 2].contains(&seed) {
+            shape(e)
+        } else {
+            Ptr::NULL
+        };
+        let old_stinger = if [1, 4].contains(&seed) {
+            shape(e)
+        } else {
+            Ptr::NULL
+        };
+        if !old_mesh.is_null() {
+            let target = shape(e);
+            e.mem.set_u32(old_mesh.addr() + 0x18, target.addr());
+        }
+        e.set(block, BGSDistantObjectBlock::old_mesh, old_mesh);
+        e.set(block, BGSDistantObjectBlock::old_stinger, old_stinger);
+        if [0, 5, 8].contains(&seed) {
+            e.set(block, BGSDistantObjectBlock::mesh, Ptr::NULL);
+        }
+        if [2, 3, 5, 7, 8].contains(&seed) {
+            e.set(block, BGSDistantObjectBlock::scene_node, Ptr::NULL);
+        }
+        if [0, 2, 3, 4, 8].contains(&seed) {
+            e.set(block, BGSDistantObjectBlock::stinger, Ptr::NULL);
+        }
+        e.set(block, BGSDistantObjectBlock::attached, u8::from(seed == 6));
+        e.set(
+            block,
+            BGSDistantObjectBlock::high_priority,
+            case.word(1) as u8,
+        );
+        e.set_global(HIGH_PRIORITY_BLOCK_COUNT, 33u32);
+        e.set_global(LOW_PRIORITY_BLOCK_COUNT, 17u32);
+        e.register_double(0x0063_1820, move |e, a| {
+            assert!(e.mem.u32(a[0]) == mesh.addr() || e.mem.u32(a[0]) == stinger.addr());
+            0u32.into_ret()
+        });
+        seed_loaded_list(
+            e,
+            &[world.blocks[1].addr(), block.addr(), world.blocks[2].addr()],
+        );
+        vec![block.addr()]
+    })
+    .run()
+    .assert_same();
+}
+
+const PROPERTY_KIND: u32 = 0x0302_0014;
+const CLONE_PROPERTY: u32 = 0x0302_0018;
+const APPLY_PROPERTIES: u32 = 0x0302_001c;
+const UPDATE_GEOMETRY: u32 = 0x0302_0020;
+const RENDER_MESH: u32 = 0x0302_0024;
+const SHADER_OWNER_DATA: u32 = 0x0302_0028;
+
+fn object_with_slots(e: &mut Engine, size: u32, slots: &[(u32, u32)]) -> Ptr {
+    let object = storage(e, size);
+    let table = storage(e, 0x130);
+    e.mem.set_u32(object, table);
+    for &(slot, target) in slots {
+        e.mem.set_u32(table + slot, target);
+    }
+    Ptr::new(object)
+}
+
+fn fixture_property(e: &mut Engine, kind: u32) -> Ptr {
+    let property = object_with_slots(e, 0x64, &[(0x8c, PROPERTY_KIND), (0xb0, CLONE_PROPERTY)]);
+    e.mem.set_u32(property.addr() + 0x10, kind);
+    property
+}
+
+fn fixture_geometry(e: &mut Engine, clone: bool) -> Ptr {
+    let geom = shape(e);
+    let property = fixture_property(e, 3);
+    let cloned = if clone {
+        fixture_property(e, 3)
+    } else {
+        Ptr::NULL
+    };
+    e.mem.set_u32(property.addr() + 0x5c, cloned.addr());
+    e.mem.set_u32(property.addr() + 0x58, 0x21);
+    if clone {
+        e.mem.set_u32(cloned.addr() + 0x58, 0x36);
+    }
+    let item = storage(e, 0xc);
+    e.mem.set_u32(item, 0);
+    e.mem.set_u32(item + 8, property.addr());
+    e.mem.set_u32(geom.addr() + 0x24, item);
+    e.mem.set_u32(geom.addr() + 0x2c, 1);
+    let data = storage(e, 0x50);
+    e.mem.set_u32(data + 0x30, 0);
+    e.mem.set_u32(geom.addr() + 0xb8, data);
+    with_slot(e, geom, 0xb0, APPLY_PROPERTIES);
+    with_slot(e, geom, 0xa4, UPDATE_GEOMETRY);
+    geom
+}
+
+fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
+    let renderer = object_with_slots(e, 0x20, &[(0xec, RENDER_MESH)]);
+    let owner = object_with_slots(e, 0x20, &[(0x118, SHADER_OWNER_DATA)]);
+    e.map(0x011f_4000, 0x2000);
+    e.set_global(0x011f_4748, renderer.addr());
+    e.register(0x00fd_f1d0, |_, _| 19u32.into_ret());
+    e.register(0x00aa_4060, |e, a| {
+        if a[1] != 0 {
+            e.mem.free(a[1]);
+        }
+        Ret::default()
+    });
+    e.register(PROPERTY_KIND, |e, a| e.mem.u32(a[0] + 0x10).into_ret());
+    e.register(CLONE_PROPERTY, |e, a| {
+        assert_eq!(a[2..], [0, 1]);
+        e.mem.u32(a[0] + 0x5c).into_ret()
+    });
+    e.register(0x0043_91c0, |e, a| {
+        let vtable = storage(e, 0x90);
+        e.mem.set_u32(vtable + 0x8c, PROPERTY_KIND);
+        e.mem.set_u32(a[0], vtable);
+        e.mem.set_u32(a[0] + 0x10, 0);
+        e.mem.set_u16(a[0] + 0x18, 0);
+        a[0].into_ret()
+    });
+    e.register(0x0043_9410, |e, a| {
+        let item = storage(e, 0xc);
+        let head = e.mem.u32(a[0] + 0x24);
+        e.mem.set_u32(item, head);
+        e.mem.set_u32(item + 8, a[1]);
+        e.mem.set_u32(a[0] + 0x24, item);
+        e.mem.set_u32(a[0] + 0x2c, e.mem.u32(a[0] + 0x2c) + 1);
+        Ret::default()
+    });
+    e.register(0x00a5_b230, |e, a| {
+        let mut link = a[0] + 0x24;
+        while e.mem.u32(link) != 0 {
+            let item = e.mem.u32(link);
+            let property = e.mem.u32(item + 8);
+            if e.mem.u32(property + 0x10) == a[1] {
+                e.mem.set_u32(link, e.mem.u32(item));
+                e.mem.set_u32(a[0] + 0x2c, e.mem.u32(a[0] + 0x2c) - 1);
+                e.mem.free(item);
+                break;
+            }
+            link = item;
+        }
+        Ret::default()
+    });
+    e.register_double(0x00b5_5560, move |e, a| {
+        assert!(a[0] == 0x21 || a[0] == 0x36);
+        e.mem.set_u32(owner.addr() + 8, a[0]);
+        owner.addr().into_ret()
+    });
+    e.register(APPLY_PROPERTIES, |e, a| {
+        e.mem.set_u32(a[0] + 0xf0, e.mem.u32(a[0] + 0x2c));
+        Ret::default()
+    });
+    e.register(UPDATE_GEOMETRY, |e, a| {
+        assert_eq!(a[2], 0);
+        assert_eq!(e.mem.bytes(a[1], 9), [0; 9]);
+        e.mem.set_u32(a[0] + 0xf4, 0x2257);
+        Ret::default()
+    });
+    e.register(SHADER_OWNER_DATA, |e, a| {
+        assert_eq!(e.mem.u32(a[0] + 8), e.mem.u32(a[2] + 0x58));
+        (a[2] ^ 0x755a).into_ret()
+    });
+    e.register_double(RENDER_MESH, move |e, a| {
+        assert_eq!(a[0], renderer.addr());
+        assert_eq!(a[2..4], [0, 0]);
+        assert_eq!(e.mem.u32(a[1] + 0xf4), 0x2257);
+        let data = e.mem.u32(a[1] + 0xb8);
+        assert_eq!(e.mem.bytes(data + 0x38, 2), [0, 1]);
+        assert_eq!(e.mem.u16(data + 0xe), 0x4b6b);
+        e.mem.set_u32(renderer.addr() + 8, a[4]);
+        rendered.set(rendered.get() + 1);
+        Ret::default()
+    });
+    e.register(0x00e7_4120, |e, a| {
+        e.mem
+            .set_u32(a[0] + 0xc, e.mem.u32(a[0] + 0xc).wrapping_add(1));
+        Ret::default()
+    });
+}
+
+#[test]
+fn prepares_regular_and_stinger_geometry_when_needed() {
+    let rendered = Rc::new(Cell::new(0));
+    let seen = rendered.clone();
+    let report = Diff::new(entry!(
+        0x006f_66e0,
+        object_block::prepare(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&cell_refs::CELL_REFS)
+    .family(&dispatch::DISPATCH)
+    .family(&game_update::GAME_UPDATE)
+    .family(&magic::MAGIC)
+    .family(&multibound::MULTIBOUND)
+    .family(&scene::SCENE)
+    .family(&setup::SETUP)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+    .setup(move |e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        let node = e.get(block, BGSDistantObjectBlock::node);
+        e.set(node, BGSTerrainNode::object_block, Ptr::NULL);
+        install_prepare_services(e, seen.clone());
+        let seed = case.word(0);
+        if seed == 6 {
+            e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+        }
+        let mesh = if seed == 1 {
+            Ptr::NULL
+        } else {
+            fixture_geometry(e, seed == 2)
+        };
+        let stinger = if seed == 2 {
+            Ptr::NULL
+        } else {
+            fixture_geometry(e, seed == 1)
+        };
+        let old = shape(e);
+        e.set(block, BGSDistantObjectBlock::mesh, mesh);
+        e.set(block, BGSDistantObjectBlock::stinger, stinger);
+        e.set(
+            block,
+            BGSDistantObjectBlock::prepared,
+            u8::from((3..=5).contains(&seed)),
+        );
+        e.set(
+            block,
+            BGSDistantObjectBlock::old_mesh,
+            match seed {
+                3 => mesh,
+                4 => old,
+                _ => Ptr::NULL,
+            },
+        );
+        e.set(
+            block,
+            BGSDistantObjectBlock::old_stinger,
+            match seed {
+                3 => stinger,
+                4 => old,
+                _ => Ptr::NULL,
+            },
+        );
+        vec![block.addr()]
+    })
+    .expect_stops(|case| case.word(0) == 6)
+    .run();
+    report.assert_same();
+    assert_eq!(rendered.get(), 18 * report.control_words.len());
+}
+
+#[test]
+fn prepares_stinger_leaf_geometry_and_skips_empty_children() {
+    let rendered = Rc::new(Cell::new(0));
+    let seen = rendered.clone();
+    let report = Diff::new(entry!(
+        0x006f_6a90,
+        object_block::prepare_stinger_subtree(Ptr<BGSDistantObjectBlock>, u32)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&cell_refs::CELL_REFS)
+    .family(&dispatch::DISPATCH)
+    .family(&game_update::GAME_UPDATE)
+    .family(&magic::MAGIC)
+    .family(&multibound::MULTIBOUND)
+    .family(&scene::SCENE)
+    .family(&setup::SETUP)
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+    .setup(move |e, case| {
+        let world = World::new(e);
+        let block = world.blocks[0];
+        let node = e.get(block, BGSDistantObjectBlock::node);
+        e.set(node, BGSTerrainNode::object_block, Ptr::NULL);
+        install_prepare_services(e, seen.clone());
+        let seed = case.word(0);
+        if seed == 4 {
+            e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+        }
+        let object = match seed {
+            0 => Ptr::NULL,
+            1 => scene_object(e, &[]),
+            2 | 4 => fixture_geometry(e, true),
+            _ => {
+                let first = fixture_geometry(e, false);
+                let second = fixture_geometry(e, true);
+                let spare = shape(e);
+                let root = scene_object(e, &[first, spare, second]);
+                let children = e.mem.u32(root.addr() + 0xa0);
+                e.mem.set_u32(children + 4, 0);
+                e.mem.set_u32(first.addr() + 0x18, 0);
+                e.mem.set_u32(second.addr() + 0x18, 0);
+                root
+            }
+        };
+        vec![block.addr(), object.addr()]
+    })
+    .expect_stops(|case| case.word(0) == 4)
+    .run();
+    report.assert_same();
+    assert_eq!(rendered.get(), 9 * report.control_words.len());
 }

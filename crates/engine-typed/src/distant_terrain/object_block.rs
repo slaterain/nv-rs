@@ -3,11 +3,14 @@ use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::{
-    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED, MODEL_LOADER,
-    OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER, TES,
+    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED,
+    HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT, MODEL_LOADER, OBJECT_TASK_VTABLE, PLAYER,
+    TASK_MANAGER, TES,
 };
 use super::{runs, with_heap_context, FAMILY};
-use crate::{ai, animation, cell_refs, crt, dispatch, draw, game_update, multibound, scene};
+use crate::{
+    ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
+};
 
 const PRINT_FORMATTED: u32 = 0x0040_6d00;
 
@@ -861,6 +864,325 @@ pub fn load_task_description(
     true
 }
 
+const DETACH_CHILD_SLOT: u32 = 0xe8;
+const ATTACH_CHILD_SLOT: u32 = 0xdc;
+const RENDERER: u32 = 0x0043_c4b0;
+const UPDATE_BLOCK_VISIBILITY: u32 = 0x006f_ee90;
+
+fn parent_node(e: &mut Engine, terrain: u32) -> u32 {
+    let manager = pointer(e, terrain);
+    e.call(0x004e_a9c0, &args![manager]).u32()
+}
+
+fn attach_child(e: &mut Engine, block: u32, member: u32) {
+    let terrain = pointer(e, block);
+    let parent = parent_node(e, terrain);
+    let child = pointer(e, member);
+    e.vcall(parent, ATTACH_CHILD_SLOT, &args![child, 1u32]);
+}
+
+fn replace_child(e: &mut Engine, block: u32, old_slot: u32, new_slot: u32) {
+    let terrain = pointer(e, block);
+    let parent = parent_node(e, terrain);
+    let old = pointer(e, old_slot);
+    e.vcall(parent, DETACH_CHILD_SLOT, &args![old]);
+    attach_child(e, block, new_slot);
+}
+
+// Typed from 006f5af0
+pub fn detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    type Block = BGSDistantObjectBlock;
+    let base = this.addr();
+    let node = base + Block::scene_node.off;
+    let mesh = base + Block::mesh.off;
+    let stinger = base + Block::stinger.off;
+    typed_call!(FAMILY, 0x006f_60c0, unlist_loaded_block(e, this));
+    if pointer(e, node) != 0 || pointer(e, mesh) != 0 || pointer(e, stinger) != 0 {
+        let count: u32 = e.global(LOW_PRIORITY_BLOCK_COUNT);
+        e.set_global(LOW_PRIORITY_BLOCK_COUNT, count.wrapping_sub(1));
+    }
+    if pointer(e, node) != 0 || pointer(e, mesh) != 0 {
+        let slots = [node, mesh, base + Block::old_mesh.off];
+        for member in slots {
+            let terrain = e.get(this, Block::node).addr();
+            let parent = parent_node(e, terrain);
+            let child = pointer(e, member);
+            e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
+        }
+        for member in slots {
+            assign_pointer(e, Ptr::new(member), Ptr::NULL);
+        }
+        assign_task(e, base + Block::load_task.off, 0);
+    }
+    if pointer(e, stinger) != 0 {
+        let terrain = e.get(this, Block::node).addr();
+        let parent = parent_node(e, terrain);
+        let child = pointer(e, stinger);
+        e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
+        assign_pointer(e, Ptr::new(stinger), Ptr::NULL);
+        assign_pointer(e, this.byte_add(Block::old_stinger.off).cast(), Ptr::NULL);
+        assign_task(e, base + Block::stinger_task.off, 0);
+    }
+    e.set(this, Block::detach_flag, 0);
+}
+
+// Typed from 006f5ca0
+pub fn attach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    type Block = BGSDistantObjectBlock;
+    let base = this.addr();
+    let node = base + Block::scene_node.off;
+    let mesh = base + Block::mesh.off;
+    let stinger = base + Block::stinger.off;
+    let old_mesh = base + Block::old_mesh.off;
+    let old_stinger = base + Block::old_stinger.off;
+
+    if pointer(e, mesh) == 0 && pointer(e, stinger) == 0 {
+        return;
+    }
+    if e.get(this, Block::attached) != 0 {
+        return;
+    }
+    typed_call!(FAMILY, 0x006f_60c0, unlist_loaded_block(e, this));
+    if pointer(e, old_mesh) != 0 {
+        if pointer(e, node) != 0 {
+            let terrain = pointer(e, base);
+            let parent = parent_node(e, terrain);
+            let old = Ptr::new(pointer(e, old_mesh));
+            let target = typed_call!(ai::FAMILY, 0x0096_11e0, ai::actor_frame::word_at_18(e, old));
+            e.vcall(parent, DETACH_CHILD_SLOT, &args![target]);
+            attach_child(e, base, node);
+        } else {
+            replace_child(e, base, old_mesh, mesh);
+        }
+    } else if pointer(e, node) != 0 {
+        attach_child(e, base, node);
+    } else if pointer(e, mesh) != 0 {
+        attach_child(e, base, mesh);
+    }
+    if pointer(e, old_stinger) != 0 {
+        if pointer(e, stinger) != 0 {
+            replace_child(e, base, old_stinger, stinger);
+        }
+    } else if pointer(e, stinger) != 0 {
+        attach_child(e, base, stinger);
+    }
+
+    let high = typed_call!(FAMILY, 0x006f_6070, high_priority(e, this)) != 0;
+    let (old_count, new_count) = if high {
+        (LOW_PRIORITY_BLOCK_COUNT, HIGH_PRIORITY_BLOCK_COUNT)
+    } else {
+        (HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT)
+    };
+    if pointer(e, old_mesh) != 0 || pointer(e, old_stinger) != 0 {
+        let count: u32 = e.global(old_count);
+        e.set_global(old_count, count.wrapping_sub(1));
+    }
+    if pointer(e, mesh) != 0 || pointer(e, stinger) != 0 {
+        let count: u32 = e.global(new_count);
+        e.set_global(new_count, count.wrapping_add(1));
+    }
+    typed_call!(FAMILY, 0x006f_66e0, prepare(e, this));
+    if (pointer(e, mesh) != 0 || pointer(e, stinger) != 0)
+        && !typed_call!(FAMILY, 0x006f_6100, is_block_listed(e, this))
+    {
+        typed_call!(FAMILY, 0x006f_6090, list_loaded_block(e, this));
+    }
+    assign_pointer(e, Ptr::new(old_mesh), Ptr::NULL);
+    assign_pointer(e, Ptr::new(old_stinger), Ptr::NULL);
+    e.set(this, Block::attached, 1);
+}
+
+fn needs_prepare(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, current: u32, old: u32) -> bool {
+    if e.get(this, BGSDistantObjectBlock::prepared) == 0 {
+        return true;
+    }
+    pointer(e, current) != 0
+        && pointer(e, old) != 0
+        && e.call(0x0063_1820, &args![current, old]).bool()
+}
+
+// Typed from 006f66e0
+pub fn prepare(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
+    type Block = BGSDistantObjectBlock;
+    let mesh = this.addr() + Block::mesh.off;
+    let stinger = this.addr() + Block::stinger.off;
+    let prepare_mesh = needs_prepare(e, this, mesh, this.addr() + Block::old_mesh.off);
+    let prepare_stinger = needs_prepare(e, this, stinger, this.addr() + Block::old_stinger.off);
+
+    if prepare_mesh && pointer(e, mesh) != 0 {
+        prepare_regular_geometry(e, this, mesh);
+        flush_renderer(e);
+        e.set(this, Block::prepared, 1);
+    }
+    if prepare_stinger && pointer(e, stinger) != 0 {
+        let node = pointer(e, stinger);
+        typed_call!(FAMILY, 0x006f_6a90, prepare_stinger_subtree(e, this, node));
+        flush_renderer(e);
+        e.set(this, Block::prepared, 1);
+    }
+}
+
+fn flush_renderer(e: &mut Engine) {
+    let renderer = e.call(RENDERER, &args![]).u32();
+    e.call(0x00e7_4120, &args![renderer]);
+}
+
+fn create_lod_property(e: &mut Engine) -> u32 {
+    let allocation = e.call(0x00aa_13e0, &args![0x1cu32]).u32();
+    let property = if allocation == 0 {
+        0
+    } else {
+        e.call(0x0043_91c0, &args![allocation]).u32()
+    };
+    e.call(0x0043_93c0, &args![property, 1u32]);
+    e.call(0x0049_ed90, &args![property, 0u32]);
+    e.call(0x0094_db80, &args![property, 0x80u32]);
+    e.call(0x0043_93e0, &args![property, 4u32]);
+    property
+}
+
+fn prepare_regular_geometry(e: &mut Engine, block: Ptr<BGSDistantObjectBlock>, mesh: u32) {
+    let kind = e.call(0x0040_df90, &args![]).u32();
+    let target = pointer(e, mesh);
+    e.call(0x00a5_b230, &args![target, kind]);
+    let property = create_lod_property(e);
+    let target = pointer(e, mesh);
+    e.call(0x0043_9410, &args![target, property]);
+    let kind = e.call(0x0043_8220, &args![]).i32();
+    let target = pointer(e, mesh);
+    let shader_property = typed_call!(
+        cell_refs::FAMILY,
+        0x00a5_9d30,
+        cell_refs::scenegraph::get_property(e, target, kind)
+    );
+    e.call(0x0044_1130, &args![shader_property, 0x22u32, 1u32]);
+    e.call(0x0044_1130, &args![shader_property, 0x21u32, 0u32]);
+    e.call(0x0044_1130, &args![shader_property, 0u32, 0u32]);
+    let target = |e: &mut Engine| pointer(e, mesh);
+    let shader_property = clone_shader_property(e, &target, shader_property);
+    prepare_geometry_for_renderer(e, block, target, shader_property);
+}
+
+// Typed from 006f6a90
+pub fn prepare_stinger_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, object: u32) {
+    if object == 0 {
+        return;
+    }
+    if e.vcall(object, 0x0c, &args![]).u32() != 0 {
+        let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+        let mut index = 0;
+        while index
+            < typed_call!(
+                dispatch::FAMILY,
+                0x0045_3470,
+                dispatch::scene::esize_of_children(e, node)
+            )
+        {
+            let child = typed_call!(
+                multibound::FAMILY,
+                0x0045_bc00,
+                multibound::getters::node_child(e, node, index)
+            );
+            typed_call!(FAMILY, 0x006f_6a90, prepare_stinger_subtree(e, this, child));
+            index += 1;
+        }
+        return;
+    }
+    let geometry = e.vcall(object, 0x18, &args![]).u32();
+    let kind = e.call(0x0043_8220, &args![]).i32();
+    typed_call!(
+        cell_refs::FAMILY,
+        0x00a5_9d30,
+        cell_refs::scenegraph::get_property(e, geometry, kind)
+    );
+    let kind = e.call(0x0043_8220, &args![]).i32();
+    let shader_property = typed_call!(
+        cell_refs::FAMILY,
+        0x00a5_9d30,
+        cell_refs::scenegraph::get_property(e, geometry, kind)
+    );
+    let kind = e.call(0x0040_df90, &args![]).u32();
+    e.call(0x00a5_b230, &args![geometry, kind]);
+    let property = create_lod_property(e);
+    e.call(0x0043_9410, &args![geometry, property]);
+    e.call(0x0044_1130, &args![shader_property, 0x22u32, 1u32]);
+    e.call(0x0044_1130, &args![shader_property, 0x37u32, 1u32]);
+    let target = |_: &mut Engine| geometry;
+    let shader_property = clone_shader_property(e, &target, shader_property);
+    prepare_geometry_for_renderer(e, this, target, shader_property);
+}
+
+fn clone_shader_property(
+    e: &mut Engine,
+    geometry: &impl Fn(&mut Engine) -> u32,
+    property: u32,
+) -> u32 {
+    let target = geometry(e);
+    let clone = e.vcall(property, 0xb0, &args![target, 0u32, 1u32]).u32();
+    if clone != 0 {
+        let target = geometry(e);
+        e.call(0x00a5_b230, &args![target, 3u32]);
+        let target = geometry(e);
+        e.call(0x0043_9410, &args![target, clone]);
+        clone
+    } else {
+        property
+    }
+}
+
+fn prepare_geometry_for_renderer(
+    e: &mut Engine,
+    block: Ptr<BGSDistantObjectBlock>,
+    geometry: impl Fn(&mut Engine) -> u32,
+    property: u32,
+) {
+    let shader_id = e.call(0x0062_86d0, &args![property]).u32();
+    let shader = e.call(0x00b5_5560, &args![shader_id]).u32();
+    let target = Ptr::new(geometry(e));
+    typed_call!(
+        setup::FAMILY,
+        0x0087_4460,
+        setup::pass::set_operations(e, target, shader)
+    );
+    e.with_stack(0xc, |e, update| {
+        typed_call!(
+            game_update::FAMILY,
+            0x0043_d410,
+            game_update::frame::update_data_new(e, update.addr(), 0.0, 0, 0)
+        );
+        let target = Ptr::new(geometry(e));
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_a040,
+            scene::properties::update_properties(e, target)
+        );
+        let target = Ptr::new(geometry(e));
+        typed_call!(
+            scene::FAMILY,
+            0x00a5_9c60,
+            scene::walk::update(e, target, update.addr())
+        );
+    });
+    let terrain = e.get(block, BGSDistantObjectBlock::node);
+    e.call(UPDATE_BLOCK_VISIBILITY, &args![terrain, 0u32]);
+    for (setter, value) in [(0x0044_10d0, 0u32), (0x00a6_7050, 0x4000), (0x0044_10f0, 1)] {
+        let target = geometry(e);
+        let data = e.call(0x0054_95f0, &args![target]).u32();
+        e.call(setter, &args![data, value]);
+    }
+    let target = Ptr::new(geometry(e));
+    let owner = typed_call!(
+        magic::FAMILY,
+        0x0040_30b0,
+        magic::alchemy_item::addiction_item(e, target)
+    );
+    let renderer = e.call(RENDERER, &args![]).u32();
+    let target = geometry(e);
+    let value = e.vcall(owner, 0x118, &args![target, property]).u32();
+    let target = geometry(e);
+    e.vcall(renderer, 0xec, &args![target, 0u32, 0u32, value]);
+}
+
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x006f_55f0, block_path(u32, u32, u32, u16, u16)),
@@ -890,6 +1212,8 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
             update_stinger_visibility(Ptr<BGSDistantObjectBlock>, u32, u32, u16, u16)
         ),
         entry!(0x006f_5a70, show_subtree(Ptr<BGSDistantObjectBlock>, u32)),
+        entry!(0x006f_5af0, detach(Ptr<BGSDistantObjectBlock>)),
+        entry!(0x006f_5ca0, attach(Ptr<BGSDistantObjectBlock>)),
         entry!(0x006f_6070, high_priority(Ptr<BGSDistantObjectBlock>) -> u8),
         entry!(0x006f_6090, list_loaded_block(Ptr<BGSDistantObjectBlock>)),
         entry!(0x006f_60c0, unlist_loaded_block(Ptr<BGSDistantObjectBlock>)),
@@ -917,6 +1241,11 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x006f_6540,
             reload_high_priority(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        ),
+        entry!(0x006f_66e0, prepare(Ptr<BGSDistantObjectBlock>)),
+        entry!(
+            0x006f_6a90,
+            prepare_stinger_subtree(Ptr<BGSDistantObjectBlock>, u32)
         ),
         entry!(
             0x006f_6d10,
