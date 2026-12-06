@@ -1,3 +1,4 @@
+use super::{assign, held, queue_texture, stream_object};
 use engine_core::ptr::Field;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -5,8 +6,7 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::{
     BGSTerrainChunk, BGSTerrainChunkLoadTask, BGSTerrainManager, BGSTerrainNode, CHUNKS_LOADED,
-    CHUNK_COUNT, CHUNK_TASK_VTABLE, MODEL_LOADER, TASK_MANAGER, TES, WATER_LOD_SETTING,
-    WATER_LOD_SWITCH,
+    CHUNK_COUNT, CHUNK_TASK_VTABLE, TASK_MANAGER, TES, WATER_LOD_SETTING, WATER_LOD_SWITCH,
 };
 use super::{object_block, runs, with_heap_context, FAMILY};
 use crate::{
@@ -57,10 +57,6 @@ pub fn take_loaded_chunk(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         0x0092_9260,
         game_update::cell_frame::terrain_set_flag(e, manager.addr(), 1)
     );
-}
-
-fn stream_object(e: &mut Engine, stream: Ptr, index: u32) -> u32 {
-    e.call(0x0043_b200, &args![stream, index]).u32()
 }
 
 fn water_enabled(e: &mut Engine) -> bool {
@@ -246,26 +242,14 @@ pub fn chunk_file_index(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) -> u
     1
 }
 
-pub(super) fn held(e: &mut Engine, slot: Ptr) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot.addr()))
-}
-
-pub(super) fn assign(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
-    typed_call!(
-        scene::FAMILY,
-        0x0066_b0d0,
-        scene::helpers::pointer_assign(e, slot, Ptr::new(object))
-    )
-}
-
 // Typed from 006fa210
 pub fn chunk_new(
     e: &mut Engine,
     this: Ptr<BGSTerrainChunk>,
     node: Ptr<BGSTerrainNode>,
     level: u32,
-    x: i16,
-    y: i16,
+    x: u32,
+    y: u32,
 ) -> Ptr<BGSTerrainChunk> {
     let task_slot = this.byte_add(BGSTerrainChunk::load_task.off);
     for field in [
@@ -306,8 +290,8 @@ pub fn chunk_new(
                     allocation.cast(),
                     this,
                     world,
-                    i32::from(x) as u32,
-                    i32::from(y) as u32,
+                    i32::from(x as i16) as u32,
+                    i32::from(y as i16) as u32,
                     level
                 )
             )
@@ -941,12 +925,6 @@ pub fn load_task_drop(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
     e.call(0x00c3_cea0, &args![this]);
 }
 
-fn queue_texture(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, buffer: Ptr) {
-    let priority = e.call(0x0043_cc60, &args![this]).u32();
-    let loader = e.global::<u32>(MODEL_LOADER);
-    e.call(0x0044_36c0, &args![loader, buffer, priority, this]);
-}
-
 // Typed from 006fbbd0
 pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
     e.with_stack(0x108 + 0x10c, |e, diffuse| {
@@ -963,7 +941,7 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
             0x006f_ab20,
             diffuse_path(e, diffuse, world, level, x, y)
         );
-        queue_texture(e, this, diffuse);
+        queue_texture(e, this.cast(), diffuse);
 
         let normal_map = diffuse.byte_add(0x108);
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
@@ -979,7 +957,7 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
             0x006f_ab70,
             normal_map_path(e, normal_map, world, level, x, y)
         );
-        queue_texture(e, this, normal_map);
+        queue_texture(e, this.cast(), normal_map);
     });
     e.set(this, BGSTerrainChunkLoadTask::finished_queuing, 1);
     e.vcall(this.addr(), 0x28, &[]);
@@ -1051,7 +1029,11 @@ pub fn restore_geometry_visibility(e: &mut Engine) {
         };
         if split && {
             let node = e.get(chunk, BGSTerrainChunk::node);
-            e.call(0x006f_e920, &args![node, 0u32]).bool()
+            typed_call!(
+                FAMILY,
+                0x006f_e920,
+                super::terrain_node::children_ready(e, node, false)
+            )
         } {
             typed_call!(FAMILY, 0x006f_b6e0, hide_geometry(e, chunk));
         } else {
@@ -1118,8 +1100,8 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
                 Ptr<BGSTerrainChunk>,
                 Ptr<BGSTerrainNode>,
                 u32,
-                i16,
-                i16,
+                u32,
+                u32,
             ) -> Ptr<BGSTerrainChunk>
         ),
         entry!(0x006f_a420, chunk_drop(Ptr<BGSTerrainChunk>)),

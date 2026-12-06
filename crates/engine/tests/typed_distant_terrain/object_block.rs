@@ -996,7 +996,7 @@ fn reloads_a_regular_block_and_cancels_both_existing_tasks() {
     let seen = queued.clone();
     let report = Diff::new(entry!(
         0x006f_6370,
-        object_block::reload(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        object_block::reload(Ptr<BGSDistantObjectBlock>, u32, u32, u32, u32)
     ))
     .family(&DISTANT_TERRAIN)
     .family(&animation::ANIMATION)
@@ -1020,7 +1020,7 @@ fn reloads_a_high_priority_block_and_cancels_both_existing_tasks() {
     let seen = queued.clone();
     let report = Diff::new(entry!(
         0x006f_6540,
-        object_block::reload_high_priority(Ptr<BGSDistantObjectBlock>, u32, u32, i16, i16)
+        object_block::reload_high_priority(Ptr<BGSDistantObjectBlock>, u32, u32, u32, u32)
     ))
     .family(&DISTANT_TERRAIN)
     .family(&animation::ANIMATION)

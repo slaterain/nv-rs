@@ -262,7 +262,11 @@ pub fn begin_culling_pass(e: &mut Engine, this: Ptr<BGSTerrainManager>, camera: 
                 0x006f_a6d0,
                 cull_loaded_chunks(e, camera, process.addr())
             );
-            e.call(0x006f_5840, &args![]);
+            typed_call!(
+                FAMILY,
+                0x006f_5840,
+                super::object_block::reset_object_block_cull_results(e)
+            );
         }
         typed_call!(
             scene::FAMILY,
@@ -276,7 +280,11 @@ pub fn begin_culling_pass(e: &mut Engine, this: Ptr<BGSTerrainManager>, camera: 
 pub fn end_culling_pass(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     if e.get(this, BGSTerrainManager::root) != Ptr::NULL {
         typed_call!(FAMILY, 0x006f_a860, reset_loaded_chunk_culling(e));
-        e.call(0x006f_5840, &args![]);
+        typed_call!(
+            FAMILY,
+            0x006f_5840,
+            super::object_block::reset_object_block_cull_results(e)
+        );
     }
 }
 

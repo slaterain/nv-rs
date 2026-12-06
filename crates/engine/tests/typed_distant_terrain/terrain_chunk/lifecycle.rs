@@ -513,8 +513,8 @@ fn chunk_constructor_queues_a_load_with_sign_extended_cell_coordinates() {
             Ptr<BGSTerrainChunk>,
             Ptr<BGSTerrainNode>,
             u32,
-            i16,
-            i16,
+            u32,
+            u32,
         ) -> Ptr<BGSTerrainChunk>
     ))
     .family(&DISTANT_TERRAIN)

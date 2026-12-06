@@ -137,8 +137,11 @@ fn new_chunk(e: &mut Engine, this: Ptr<BGSTerrainNode>) -> Ptr<BGSTerrainChunk> 
     let level = e.get(this, BGSTerrainNode::level);
     let x = e.get(this, BGSTerrainNode::base_x) as u16 as u32;
     let y = e.get(this, BGSTerrainNode::base_y) as u16 as u32;
-    e.call(0x006f_a210, &args![storage, this, level, x, y])
-        .ptr()
+    typed_call!(
+        FAMILY,
+        0x006f_a210,
+        terrain_chunk::chunk_new(e, Ptr::new(storage), this, level, x, y)
+    )
 }
 
 // Typed from 006fd210
@@ -339,7 +342,11 @@ pub fn destruct(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     for index in 0..4 {
         let node = child(e, this, index);
         if !node.is_null() {
-            e.call(0x006f_ca40, &args![node, 1u32]);
+            typed_call!(
+                FAMILY,
+                0x006f_ca40,
+                super::terrain_manager::delete_root(e, node, 1)
+            );
         }
     }
 }
@@ -394,7 +401,7 @@ pub fn delete_chunk(
     this: Ptr<BGSTerrainChunk>,
     flags: u32,
 ) -> Ptr<BGSTerrainChunk> {
-    e.call(0x006f_a420, &args![this]);
+    typed_call!(FAMILY, 0x006f_a420, terrain_chunk::chunk_drop(e, this));
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -499,7 +506,7 @@ pub fn update_terrain(
             let chunk = e.get(this, BGSTerrainNode::chunk);
             if !chunk.is_null() && !e.call(BYTE_AT_29, &args![chunk]).bool() {
                 let chunk = e.get(this, BGSTerrainNode::chunk);
-                e.call(0x006f_acb0, &args![chunk]);
+                typed_call!(FAMILY, 0x006f_acb0, terrain_chunk::attach(e, chunk));
             }
         }
         if above_max || in_split_range {
@@ -665,7 +672,7 @@ fn refresh_chunk(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         return;
     }
     let chunk = e.get(this, BGSTerrainNode::chunk);
-    e.call(0x006f_acb0, &args![chunk]);
+    typed_call!(FAMILY, 0x006f_acb0, terrain_chunk::attach(e, chunk));
     let level = e.get(this, BGSTerrainNode::level) as f64;
     let level_quarter = x87_div(level, e.global::<f64>(FOUR));
     let scale = setting_float(e, DETAIL_TEXTURE_SCALE);
@@ -720,14 +727,26 @@ pub fn update_object_blocks(
                         let level = e.get(this, BGSTerrainNode::level);
                         let x = e.get(this, BGSTerrainNode::base_x) as u16 as u32;
                         let y = e.get(this, BGSTerrainNode::base_y) as u16 as u32;
-                        e.call(0x006f_5160, &args![storage, this, level, x, y, low])
-                            .ptr()
+                        typed_call!(
+                            pathing::FAMILY,
+                            0x006f_5160,
+                            pathing::virtual_node::distant_block_new(
+                                e,
+                                Ptr::new(storage),
+                                this.cast(),
+                                level,
+                                x,
+                                y,
+                                u8::from(low)
+                            )
+                        )
+                        .cast()
                     };
                     e.set(this, BGSTerrainNode::object_block, block);
                 } else if typed_call!(FAMILY, 0x006f_e280, block_mesh(e, block, false)) != 0 {
                     let block = e.get(this, BGSTerrainNode::object_block);
                     if e.call(BYTE_AT_20, &args![block]).bool() {
-                        e.call(0x006f_5ca0, &args![block]);
+                        typed_call!(FAMILY, 0x006f_5ca0, object_block::attach(e, block));
                     }
                     if update_blocks {
                         typed_call!(FAMILY, 0x006f_ee90, update_block_visibility(e, this, 0));
@@ -743,7 +762,11 @@ pub fn update_object_blocks(
                         && low
                     {
                         let world = manager_world(e, this);
-                        e.call(0x006f_6370, &args![block, world, level, x, y]);
+                        typed_call!(
+                            FAMILY,
+                            0x006f_6370,
+                            object_block::reload(e, block, world, level, x, y)
+                        );
                     } else if typed_call!(
                         FAMILY,
                         0x006f_6070,
@@ -752,12 +775,16 @@ pub fn update_object_blocks(
                         && !low
                     {
                         let world = manager_world(e, this);
-                        e.call(0x006f_6540, &args![block, world, level, x, y]);
+                        typed_call!(
+                            FAMILY,
+                            0x006f_6540,
+                            object_block::reload_high_priority(e, block, world, level, x, y)
+                        );
                     }
                 }
                 let block = e.get(this, BGSTerrainNode::object_block);
                 if e.call(BYTE_AT_24, &args![block]).bool() {
-                    e.call(0x006f_5af0, &args![block]);
+                    typed_call!(FAMILY, 0x006f_5af0, object_block::detach(e, block));
                 }
             } else {
                 let block = e.get(this, BGSTerrainNode::object_block);
@@ -820,7 +847,11 @@ pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiP
         if level == typed_call!(FAMILY, 0x006f_e510, tree_level(e)) {
             if typed_call!(FAMILY, 0x006f_e540, tree_static_data_loaded(e)) == 0 {
                 let world = manager_world(e, this);
-                e.call(0x006f_77a0, &args![world]);
+                typed_call!(
+                    FAMILY,
+                    0x006f_77a0,
+                    tree_block::allocate_static_data(e, world)
+                );
             }
             if typed_call!(FAMILY, 0x006f_e780, within_tree_range(e, this, position)) {
                 let trees = e.get(this, BGSTerrainNode::tree_block);
@@ -842,9 +873,13 @@ pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiP
                     };
                     e.set(this, BGSTerrainNode::tree_block, trees);
                 } else if typed_call!(FAMILY, 0x006f_e520, tree_loaded(e, trees)) != 0 {
-                    e.call(0x006f_8c40, &args![trees]);
+                    typed_call!(FAMILY, 0x006f_8c40, tree_block::attach_tree_block(e, trees));
                     let trees = e.get(this, BGSTerrainNode::tree_block);
-                    e.call(0x006f_91a0, &args![trees]);
+                    typed_call!(
+                        FAMILY,
+                        0x006f_91a0,
+                        tree_block::update_shader_properties(e, trees)
+                    );
                 }
             } else {
                 let trees = e.get(this, BGSTerrainNode::tree_block);
@@ -1353,7 +1388,13 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
                 0x006f_5800,
                 object_block::block_scene_node(e, block, true)
             );
-            e.call(0x006f_5970, &args![block, objects, level, x, y]);
+            typed_call!(
+                FAMILY,
+                0x006f_5970,
+                object_block::update_stinger_visibility(
+                    e, block, objects, level, x as u16, y as u16
+                )
+            );
         } else {
             let block = e.get(this, BGSTerrainNode::object_block);
             let objects = typed_call!(
@@ -1425,10 +1466,18 @@ pub fn parent_texture_offset(e: &mut Engine, this: Ptr<BGSTerrainNode>, out: Ptr
 pub fn start_texture_morph(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     let parent = e.get(this, BGSTerrainNode::parent);
     let parent_chunk = e.get(parent, BGSTerrainNode::chunk);
-    let first = e.call(0x006f_abc0, &args![parent_chunk, 0u32]).u32();
+    let first = typed_call!(
+        FAMILY,
+        0x006f_abc0,
+        terrain_chunk::texture(e, parent_chunk, 0)
+    );
     let parent = e.get(this, BGSTerrainNode::parent);
     let parent_chunk = e.get(parent, BGSTerrainNode::chunk);
-    let second = e.call(0x006f_abc0, &args![parent_chunk, 1u32]).u32();
+    let second = typed_call!(
+        FAMILY,
+        0x006f_abc0,
+        terrain_chunk::texture(e, parent_chunk, 1)
+    );
     let chunk = e.get(this, BGSTerrainNode::chunk);
     let geometry = typed_call!(
         scene::FAMILY,

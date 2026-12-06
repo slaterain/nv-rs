@@ -5,8 +5,10 @@
 //! with rounding to `f32` at the original stores.
 
 use crate::scene;
-use engine_core::typed::{Family, FamilyId, Threads};
-use engine_core::{typed_call, AbiFn, Engine};
+use engine_core::typed::{leaf, Family, FamilyId, Threads};
+use engine_core::{args, typed_call, AbiFn, Engine, Ptr};
+
+use self::layout::{SimpleArray, MODEL_LOADER};
 
 pub mod layout;
 pub mod object_block;
@@ -46,17 +48,62 @@ pub fn with_heap_context<R>(
     body: impl FnOnce(&mut Engine) -> R,
 ) -> R {
     e.with_stack(4, |e, guard| {
-        typed_call!(
-            scene::FAMILY,
-            0x0040_4eb0,
-            scene::helpers::scope_enter(e, guard, context, 1, source_file, line)
-        );
-        let value = body(e);
-        typed_call!(
-            scene::FAMILY,
-            0x0040_4ee0,
-            scene::helpers::scope_leave(e, guard)
-        );
-        value
+        with_heap_context_at(e, guard, context, source_file, line, body)
     })
+}
+
+fn with_heap_context_at<R>(
+    e: &mut Engine,
+    guard: Ptr,
+    context: u32,
+    source_file: u32,
+    line: u32,
+    body: impl FnOnce(&mut Engine) -> R,
+) -> R {
+    typed_call!(
+        scene::FAMILY,
+        0x0040_4eb0,
+        scene::helpers::scope_enter(e, guard, context, 1, source_file, line)
+    );
+    let value = body(e);
+    typed_call!(
+        scene::FAMILY,
+        0x0040_4ee0,
+        scene::helpers::scope_leave(e, guard)
+    );
+    value
+}
+
+fn held(e: &mut Engine, slot: Ptr) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
+}
+
+fn assign(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
+    typed_call!(
+        scene::FAMILY,
+        0x0066_b0d0,
+        scene::helpers::pointer_assign(e, slot, Ptr::new(object))
+    )
+}
+
+fn stream_object(e: &mut Engine, stream: Ptr, index: u32) -> u32 {
+    e.call(0x0043_b200, &args![stream, index]).u32()
+}
+
+fn queue_texture(e: &mut Engine, task: Ptr, buffer: Ptr) {
+    let priority = e.call(0x0043_cc60, &args![task]).u32();
+    let loader: u32 = e.global(MODEL_LOADER);
+    e.call(0x0044_36c0, &args![loader, buffer, priority, task]);
+}
+
+fn array_len(e: &mut Engine, array: Ptr<SimpleArray>) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array))
+}
+
+fn array_slot(e: &mut Engine, array: Ptr<SimpleArray>, index: u32) -> u32 {
+    typed_call!(
+        leaf::FAMILY,
+        0x0087_7a30,
+        leaf::array_element(e, array, index)
+    )
 }

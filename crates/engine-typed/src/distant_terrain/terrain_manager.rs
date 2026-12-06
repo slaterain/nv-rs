@@ -1,9 +1,8 @@
-use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::*;
-use super::terrain_chunk::{assign, held};
-use super::{terrain_chunk, tree_block as trees, with_heap_context, FAMILY};
+use super::{array_len, array_slot, assign, held};
+use super::{terrain_chunk, terrain_node, tree_block as trees, with_heap_context, FAMILY};
 use crate::{ai, animation, crt, dispatch, facegen, forms, game_update, pathing, scene};
 
 const SOURCE_FILE: u32 = 0x0106_e338;
@@ -73,8 +72,11 @@ fn make_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) -> Ptr<BGSTerrainNode
     let level = e.get(this, BGSTerrainManager::root_level);
     let x = e.get(this, BGSTerrainManager::min_x) as u16;
     let y = e.get(this, BGSTerrainManager::min_y) as u16;
-    e.call(0x006f_d210, &args![storage, this, 0u32, x, y, level, 0u32])
-        .ptr()
+    typed_call!(
+        FAMILY,
+        0x006f_d210,
+        terrain_node::constructor(e, storage.cast(), this, Ptr::NULL, x, y, level, false)
+    )
 }
 
 fn attach_lod_node(e: &mut Engine, parent: Ptr, slot: Ptr) {
@@ -182,7 +184,7 @@ pub fn manager_drop(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 
 // Typed from 006fca40
 pub fn delete_root(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) -> Ptr<BGSTerrainNode> {
-    e.call(0x006f_d750, &args![this]);
+    typed_call!(FAMILY, 0x006f_d750, terrain_node::destruct(e, this));
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -193,7 +195,11 @@ pub fn delete_root(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) -> Ptr
 pub fn update_root_members(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let root = e.get(this, BGSTerrainManager::root);
     if !root.is_null() {
-        e.call(0x006f_da10, &args![root]);
+        typed_call!(
+            FAMILY,
+            0x006f_da10,
+            terrain_node::delete_persistent_chunks(e, root)
+        );
     }
 }
 
@@ -228,18 +234,6 @@ fn activate(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     e.set_global(ACTIVE_MANAGER, this.addr());
 }
 
-fn array_len(e: &mut Engine, array: Ptr<SimpleArray>) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, array.addr()))
-}
-
-fn array_element(e: &mut Engine, array: Ptr<SimpleArray>, index: u32) -> u32 {
-    typed_call!(
-        leaf::FAMILY,
-        0x0087_7a30,
-        leaf::array_element(e, array.addr(), index)
-    )
-}
-
 fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let queue = this.at(BGSTerrainManager::trees_queued_to_hide);
     e.with_stack(0x10, |e, local| {
@@ -247,19 +241,19 @@ fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
         e.call(0x005e_04c0, &args![kept]);
         let count = array_len(e, queue);
         for index in 0..count {
-            let slot = array_element(e, queue, index);
+            let slot = array_slot(e, queue, index);
             let tree = e.mem.u32(slot);
             let id = typed_call!(
                 forms::FAMILY,
                 0x0048_5b60,
                 forms::tesform::packed_id(e, tree)
             );
-            let slot = array_element(e, queue, index);
+            let slot = array_slot(e, queue, index);
             let tree = e.mem.u32(slot);
             let key = e.vcall(tree, 0x1f4, &[]).u32();
             let block = typed_call!(FAMILY, 0x006f_cef0, tree_block(e, this, key));
             if block.is_null() {
-                let slot = array_element(e, queue, index);
+                let slot = array_slot(e, queue, index);
                 e.call(0x007c_b2e0, &args![kept, slot]);
             } else {
                 typed_call!(FAMILY, 0x006f_9230, trees::hide_instance(e, block, id, 1));
@@ -298,16 +292,28 @@ pub fn update(e: &mut Engine, this: Ptr<BGSTerrainManager>, position: Ptr, flags
                     e.mem.set_u32(local.addr().wrapping_add(offset), word);
                 }
                 let root = e.get(this, BGSTerrainManager::root);
-                e.call(0x006f_daa0, &args![root, local, u32::from(flags & 4 != 0)]);
+                typed_call!(
+                    FAMILY,
+                    0x006f_daa0,
+                    terrain_node::update_terrain(e, root, local.cast(), flags & 4 != 0)
+                );
                 let tes = e.global::<u32>(TES);
                 e.call(0x0045_cac0, &args![tes]);
                 if setting_enabled(e, UPDATE_OBJECTS_SETTING) {
                     let root = e.get(this, BGSTerrainManager::root);
-                    e.call(0x006f_dfc0, &args![root, local, u32::from(flags & 2 != 0)]);
+                    typed_call!(
+                        FAMILY,
+                        0x006f_dfc0,
+                        terrain_node::update_object_blocks(e, root, local.cast(), flags & 2 != 0)
+                    );
                 }
                 if flags & 8 != 0 && setting_enabled(e, UPDATE_TREES_SETTING) {
                     let root = e.get(this, BGSTerrainManager::root);
-                    e.call(0x006f_e330, &args![root, local]);
+                    typed_call!(
+                        FAMILY,
+                        0x006f_e330,
+                        terrain_node::update_trees(e, root, local.cast())
+                    );
                     if typed_call!(FAMILY, 0x006f_cda0, loaded_tree_block_count(e)) != 0
                         && array_len(e, this.at(BGSTerrainManager::trees_queued_to_hide)) != 0
                     {
@@ -330,7 +336,11 @@ pub fn update_morph_parameters(e: &mut Engine, this: Ptr<BGSTerrainManager>, val
     if e.global::<u8>(TERRAIN_UPDATE_ENABLED) != 0 && setting_enabled(e, UPDATE_TERRAIN_SETTING) {
         let root = e.get(this, BGSTerrainManager::root);
         if !root.is_null() {
-            e.call(0x006f_ea70, &args![root, value]);
+            typed_call!(
+                FAMILY,
+                0x006f_ea70,
+                terrain_node::update_morphs(e, root, Ptr::new(value))
+            );
         }
     }
 }
@@ -339,7 +349,11 @@ pub fn update_morph_parameters(e: &mut Engine, this: Ptr<BGSTerrainManager>, val
 pub fn unload_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let root = e.get(this, BGSTerrainManager::root);
     if !root.is_null() {
-        e.call(0x006f_d980, &args![root, 7u32]);
+        typed_call!(
+            FAMILY,
+            0x006f_d980,
+            terrain_node::unload_subtree(e, root, 7)
+        );
     }
 }
 
@@ -368,7 +382,11 @@ pub fn chunk_at(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> Ptr<B
     if root.is_null() {
         Ptr::NULL
     } else {
-        e.call(0x006f_ec90, &args![root, key]).ptr()
+        typed_call!(
+            FAMILY,
+            0x006f_ec90,
+            terrain_node::find_chunk(e, root, Ptr::new(key))
+        )
     }
 }
 
@@ -382,7 +400,11 @@ pub fn tree_block(
     if root.is_null() {
         Ptr::NULL
     } else {
-        e.call(0x006f_ed30, &args![root, key]).ptr()
+        typed_call!(
+            FAMILY,
+            0x006f_ed30,
+            terrain_node::find_tree_block(e, root, Ptr::new(key))
+        )
     }
 }
 
@@ -392,7 +414,7 @@ pub fn release_tree(e: &mut Engine, this: Ptr<BGSTerrainManager>, tree: u32) {
     let mut count = array_len(e, queue);
     let mut index = 0;
     while index < count {
-        let slot = array_element(e, queue, index);
+        let slot = array_slot(e, queue, index);
         if e.mem.u32(slot) == tree {
             e.call(0x006b_f8f0, &args![queue, index, 1u32]);
             count -= 1;
