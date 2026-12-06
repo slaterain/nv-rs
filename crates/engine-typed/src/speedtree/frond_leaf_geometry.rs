@@ -2255,9 +2255,8 @@ fn allocate_zeroed_vectors(e: &mut Engine, count: u32) -> u32 {
 /// Stores the texture coordinates of one leaf into its two blocks of the leaf texture coordinate
 /// table (`m_pLeafTexCoords`, `+0x14`; the engine map gives the function no name; `thiscall`, two
 /// arguments, `RET 8`: the index and a pointer to eight floats): with a table and a source, the
-/// sign is `1.0`,
-/// or the float at `[01012054]` when `00b0d7a0` says to flip. The block at `index * 0x40`
-/// bytes gets `s0, sign*t0, s1, sign*t1, s2, sign*t2, s3, sign*t3` (the floats at
+/// sign is `1.0`, or the float at `[01012054]` when `00b0d7a0` says to flip. The block at
+/// `index * 0x40` bytes gets `s0, sign*t0, s1, sign*t1, s2, sign*t2, s3, sign*t3` (the floats at
 /// `source + 0, 4, ..., 0x1C`: even ones copied, odd ones multiplied by the sign), the block 32
 /// bytes after it the same with the pairs swapped as `s1, sign*t0, s0, sign*t1, s3, sign*t2,
 /// s2, sign*t3` (source words 2, 1, 0, 3, 6, 5, 4, 7).

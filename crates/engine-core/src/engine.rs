@@ -1571,9 +1571,10 @@ impl Engine {
         // With the block check on, this frame is the current checked frame for
         // `recover_stl_argument_area` while `f` runs. `f` is called in one place only, as the
         // closure is inlined at every call site. A stop that unwinds through `f` leaves the entry
-        // naming this ended frame until the frame around it returns. A by-value argument built
-        // in the meantime isn't recovered, and its words are copied, as they would be without
-        // the entry.
+        // naming this ended frame. Its block is never freed, so no later argument can match it.
+        // A frame opened later sets its own entry. Until an enclosing frame returns, an argument
+        // in that frame's own local isn't recovered, and its words are copied, as they would be
+        // without the entry.
         let outer = checked.then(|| self.checked_stack_top.replace((thread, block, size)));
         let r = f(self, Ptr::new(block));
         if let Some(outer) = outer {
