@@ -6,6 +6,7 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
 use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
+use std::{cell::RefCell, rc::Rc};
 
 const SCENARIOS: &[u32] = &[0, 1, 2, 3];
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -449,6 +450,8 @@ fn wind_chunk() {
 
 #[test]
 fn embedded_texture_chunk() {
+    let allocations = Rc::new(RefCell::new(Vec::new()));
+    let recorded_allocations = Rc::clone(&allocations);
     Diff::new(entry!(
         0x00b0_9960,
         tree_file::parse_embedded_tex_coords(Ptr<CSpeedTreeRT>, Ptr)
@@ -456,7 +459,7 @@ fn embedded_texture_chunk() {
     .string_families()
     .family(&SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
-    .setup(|e, c| {
+    .setup(move |e, c| {
         world(e);
         let tree = tree(e, 0, 0.5);
         let scenario = c.word(0);
@@ -489,11 +492,13 @@ fn embedded_texture_chunk() {
                 file(e, &data)
             }
             _ => {
-                e.register(ALLOCATE, |e, a| {
-                    if a[1] == 0x54 {
-                        return answer(e.mem.alloc(a[1]));
+                let allocations = Rc::clone(&recorded_allocations);
+                let mut first = true;
+                e.register_double(ALLOCATE, move |e, a| {
+                    allocations.borrow_mut().push(a[1]);
+                    if std::mem::take(&mut first) {
+                        return answer(e.mem.alloc(0x54));
                     }
-                    assert_eq!(a[1], u32::MAX);
                     panic!("oversized embedded texture array");
                 });
                 file_words(e, &[10002, 0x0800_0000])
@@ -504,6 +509,18 @@ fn embedded_texture_chunk() {
     .expect_stops(|c| matches!(c.word(0), 4 | 5 | 7))
     .run()
     .assert_same();
+    let allocations = allocations.borrow();
+    assert!(
+        !allocations.is_empty(),
+        "the overflow allocation must be reached"
+    );
+    for requests in allocations.chunks(2) {
+        assert_eq!(
+            requests,
+            [0x54, u32::MAX],
+            "embedded texture allocation sizes"
+        );
+    }
 }
 
 #[test]
@@ -1425,10 +1442,21 @@ fn texture_names() {
             0,
         );
         let frond_textures = vector(e, fronds + 0x50, 0x2c * 2 * u32::from(c.word(0) != 0), 0);
-        text(e, leaf_textures + 0x14, b"leaf.dds");
+        let leaf_storage = e.mem.block_size(leaf_textures).unwrap();
+        let leaf_name = |e: &mut Engine, index: u32, name: &[u8]| {
+            let offset = index * 0x54 + 0x14;
+            assert!(
+                offset + 0x1c <= leaf_storage,
+                "leaf texture {index} exceeds its fixture allocation"
+            );
+            text(e, leaf_textures + offset, name);
+        };
+        leaf_name(e, 0, b"leaf.dds");
         text(e, frond_textures, b"leafless_frond_atlas.dds");
+        if !matches!(c.word(0), 0 | 6) {
+            leaf_name(e, 1, b"secondary_leaf_atlas.dds");
+        }
         if c.word(0) != 0 {
-            text(e, leaf_textures + 0x54 + 0x14, b"secondary_leaf_atlas.dds");
             text(e, frond_textures + 0x2c, b"frond.dds");
         }
         if c.word(0) == 6 {

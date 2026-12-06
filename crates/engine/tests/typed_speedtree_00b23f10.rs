@@ -2174,3 +2174,54 @@ fn guide_word_arguments_with_invalid_proxies() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn guide_arguments_destroy_only_outgoing_storage() {
+    for (address, native) in [
+        entry!(
+            0x00b2_6b50,
+            native::adjust_heap(u32, i32, i32, native::GuideArgument, u8)
+        ),
+        entry!(
+            0x00b2_6e80,
+            native::push_heap(u32, i32, i32, native::GuideArgument, u8)
+        ),
+    ] {
+        for typed in [false, true] {
+            for checked in [false, true] {
+                let mut e = Engine::new_untyped_for_test();
+                if checked {
+                    e.mem.enable_block_check(false, true);
+                }
+                world(&mut e);
+                e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+                if typed {
+                    e.register(address, native);
+                }
+
+                let first = block(&mut e, 0x38);
+                guide(&mut e, first, 0, 0, ONE);
+                let run = |e: &mut Engine, argument: Ptr, outgoing: bool| {
+                    let argument = argument.addr();
+                    guide(e, argument, ONE, 1, ONE);
+                    let storage = e.mem.u32(argument + 0xc);
+                    let proxy = e.mem.u32(argument);
+                    let mut arguments = vec![first, 0, 0];
+                    arguments.extend((0..14).map(|i| e.mem.u32(argument + 4 * i)));
+                    arguments.push(0);
+                    e.call(address, &arguments);
+                    assert_eq!(
+                        e.mem.u32(argument + 0xc),
+                        if outgoing { 0 } else { storage },
+                        "{address:08x}, typed={typed}, checked={checked}, outgoing={outgoing}"
+                    );
+                    assert_eq!(e.mem.block_size(storage), None);
+                    assert_eq!(e.mem.block_size(proxy), None);
+                };
+                let source = Ptr::new(block(&mut e, 0x38));
+                run(&mut e, source, false);
+                e.with_stack(0x38, |e, outgoing| run(e, outgoing, true));
+            }
+        }
+    }
+}
