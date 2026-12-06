@@ -5,7 +5,9 @@
 use std::cell::Cell;
 
 use super::branch::copy_float;
-use super::{geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY};
+use super::{
+    frond_leaf_geometry, geometry, indexedgeometry, run_00b0eca0, run_00b32410, tree_file, FAMILY,
+};
 use crate::{crt, forms, image, scene};
 use engine_core::cxx_exception::{caught_as, try_catch, Thrown, STD_EXCEPTION_NAME};
 use engine_core::ptr::{Field, Ptr};
@@ -440,9 +442,16 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
             let large_percent = e.mem.u32(engine + 0xEC);
             let leaf_count = crt::low_half(e.mem.u32(engine + 0xD8));
             let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
-            e.call(
+            typed_call!(
+                FAMILY,
                 0x00b2_8480,
-                &args![leaf_geometry, leaf_count, large_percent, leaf_info],
+                frond_leaf_geometry::set_leaf_data(
+                    e,
+                    leaf_geometry.cast(),
+                    leaf_count,
+                    large_percent,
+                    Ptr::new(leaf_info)
+                )
             );
             let embedded = e.get(this, CSpeedTreeRT::m_pEmbeddedTexCoords);
             if !embedded.is_null() {
@@ -450,13 +459,15 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                 while index < e.mem.i32(embedded.addr()) {
                     let entries = e.mem.u32(embedded.addr() + 4);
                     let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
-                    e.call(
+                    typed_call!(
+                        FAMILY,
                         0x00b2_8720,
-                        &args![
-                            leaf_geometry,
-                            index,
-                            entries.wrapping_add((index as u32) << 5)
-                        ],
+                        frond_leaf_geometry::set_texture_coordinates(
+                            e,
+                            leaf_geometry.cast(),
+                            index as u32,
+                            Ptr::new(entries.wrapping_add((index as u32) << 5))
+                        )
                     );
                     index += 1;
                 }
@@ -500,7 +511,11 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                         indexedgeometry::transform_coords(e, geometry, local)
                     );
                     let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
-                    e.call(0x00b2_8280, &args![leaf_geometry, local]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_8280,
+                        frond_leaf_geometry::transform(e, leaf_geometry.cast(), local)
+                    );
                     let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                     typed_call!(
                         FAMILY,
@@ -523,7 +538,11 @@ pub fn compute(e: &mut Engine, this: Ptr<CSpeedTreeRT>, matrix: Ptr, seed: u32, 
                 let geometry = e.get(this, CSpeedTreeRT::m_pBranchGeometry);
                 e.call(0x00b2_fa30, &args![geometry, extents]);
                 let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
-                e.call(0x00b2_7910, &args![leaf_geometry, extents]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_7910,
+                    frond_leaf_geometry::expand_extents(e, leaf_geometry.cast(), extents)
+                );
                 let geometry = e.get(this, CSpeedTreeRT::m_pFrondGeometry);
                 e.call(0x00b2_fa30, &args![geometry, extents]);
                 let sizes = e.get(this, CSpeedTreeRT::m_pTreeSizes);
@@ -1332,7 +1351,11 @@ pub fn set_camera(e: &mut Engine, position: u32, direction: u32) {
                     copy_words(e, CAMERA_POSITION, new_position, 3);
                     copy_words(e, CAMERA_DIRECTION, new_direction, 3);
                     typed_call!(FAMILY, 0x00b0_8ec0, notify_trees(e, 1));
-                    e.call(0x00b2_7080, &args![new_direction]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_7080,
+                        frond_leaf_geometry::billboard_directions(e, Ptr::new(new_direction))
+                    );
                     typed_call!(FAMILY, 0x00b0_8ec0, notify_trees(e, 1));
                     copy_float(e, scratch, new_direction);
                     copy_float(e, scratch + 4, new_direction + 4);
@@ -1590,7 +1613,11 @@ pub fn set_wind_strength(
                 e.mem.u8(wind.addr() + 0x14) != 0
             } {
                 let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
-                e.call(0x00b2_7820, &args![leaf_geometry]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_7820,
+                    frond_leaf_geometry::invalidate(e, leaf_geometry.cast())
+                );
             }
         } else {
             typed_call!(FAMILY, 0x00b0_9270, set_error(e, 0x010a_4f74));
@@ -1785,7 +1812,11 @@ pub fn delete_transient_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
 pub fn delete_leaf_geometry_data(e: &mut Engine, this: Ptr<CSpeedTreeRT>) {
     let geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
     if !geometry.is_null() {
-        e.call(0x00b2_8ed0, &args![geometry]);
+        typed_call!(
+            FAMILY,
+            0x00b2_8ed0,
+            frond_leaf_geometry::free_lod_arrays(e, geometry.cast())
+        );
     }
 }
 
@@ -1949,7 +1980,11 @@ pub fn notify_trees(e: &mut Engine, mode: i32) {
                         );
                         let tree = e.mem.u32(slot);
                         let leaf_geometry = e.mem.u32(tree + 8);
-                        e.call(0x00b2_7820, &args![leaf_geometry]);
+                        typed_call!(
+                            FAMILY,
+                            0x00b2_7820,
+                            frond_leaf_geometry::invalidate(e, Ptr::new(leaf_geometry))
+                        );
                     }
                 } else if mode == 1 {
                     let slot = typed_call!(
@@ -1959,7 +1994,11 @@ pub fn notify_trees(e: &mut Engine, mode: i32) {
                     );
                     let tree = e.mem.u32(slot);
                     let leaf_geometry = e.mem.u32(tree + 8);
-                    e.call(0x00b2_7820, &args![leaf_geometry]);
+                    typed_call!(
+                        FAMILY,
+                        0x00b2_7820,
+                        frond_leaf_geometry::invalidate(e, Ptr::new(leaf_geometry))
+                    );
                     let slot = typed_call!(
                         FAMILY,
                         0x00b0_ebb0,

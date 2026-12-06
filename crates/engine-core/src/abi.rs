@@ -14,6 +14,35 @@ use crate::ptr::Ptr;
 use crate::Engine;
 use std::mem::MaybeUninit;
 
+/// Recovers a caller-constructed by-value STL object from its first word's proxy backlink.
+/// For example, the SpeedTree guide in FalloutNV.exe 1.4.0.525 initializes its proxy owner
+/// in `00b20ba0`. Callers build copies at outgoing ESP (`00b2629f`, `00b26c38`, `00b26fe5`),
+/// and `00b26b50`/`00b26e80` destroy the object at `[EBP+0x14]`. Word-based dispatch must
+/// preserve that object's address.
+/// Only the current stack top, including a guarded `with_stack` local under block checking,
+/// can qualify, and every word must match. Raw words without that local are materialized by
+/// the entry.
+pub fn recover_stl_argument_area(e: &Engine, words: &[u32]) -> Option<Ptr> {
+    let proxy = *words.first()?;
+    let proxy_last = proxy.checked_add(3)?;
+    if proxy == 0 || !e.mem.is_mapped(proxy) || !e.mem.is_mapped(proxy_last) {
+        return None;
+    }
+    let bytes = u32::try_from(words.len()).ok()?.checked_mul(4)?;
+    let area = e.mem.u32(proxy);
+    let last = area.checked_add(bytes.checked_sub(1)?)?;
+    let stack_argument = area == e.locals_below().1 && e.in_locals(area) && e.in_locals(last);
+    let checked_argument = e.is_top_checked_local(area, bytes);
+    if !(stack_argument || checked_argument) || !e.mem.is_mapped(area) || !e.mem.is_mapped(last) {
+        return None;
+    }
+    words
+        .iter()
+        .zip(0u32..)
+        .all(|(&word, i)| e.mem.u32(area + 4 * i) == word)
+        .then_some(Ptr::new(area))
+}
+
 /// Result of a call in the uniform form.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Ret {
@@ -650,6 +679,49 @@ macro_rules! entry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stl_argument_recovery_requires_matching_words_and_a_live_area() {
+        for checked in [false, true] {
+            let mut e = Engine::new_untyped_for_test();
+            if checked {
+                e.mem.enable_freed_check(false);
+            }
+            let proxy = e.mem.alloc(8);
+            e.with_stack(0x38, |e, area| {
+                e.mem.set_u32(proxy, area.addr());
+                let mut words = [0; 14];
+                words[0] = proxy;
+                words[7] = 0x1122_3344;
+                for (&word, i) in words.iter().zip(0u32..) {
+                    e.mem.set_u32(area.addr() + 4 * i, word);
+                }
+                assert_eq!(recover_stl_argument_area(e, &words), Some(area));
+                // The proxy still names the live area, but it contains a different object.
+                words[7] ^= 1;
+                assert_eq!(recover_stl_argument_area(e, &words), None);
+            });
+        }
+
+        let mut e = Engine::new_untyped_for_test();
+        e.map(0x0080_0000, 0x1000);
+        assert!(e.mem.is_mapped(0x0080_0fff));
+        assert!(!e.mem.is_mapped(0x0080_1002));
+        assert_eq!(recover_stl_argument_area(&e, &[0x0080_0fff; 14]), None);
+
+        e.mem.enable_freed_check(false);
+        let proxy = e.mem.alloc(8);
+        let area = e.mem.alloc(0x80);
+        e.mem.set_u32(proxy, area);
+        let mut words = [0; 14];
+        words[0] = proxy;
+        for (&word, i) in words.iter().zip(0u32..) {
+            e.mem.set_u32(area + 4 * i, word);
+        }
+        // Matching bytes and a valid backlink do not make a larger live block an argument.
+        assert_ne!(e.mem.block_size(area), Some(crate::mem::block_bytes(0x38)));
+        assert_eq!(recover_stl_argument_area(&e, &words), None);
+    }
 
     #[test]
     fn words_round_trip() {
