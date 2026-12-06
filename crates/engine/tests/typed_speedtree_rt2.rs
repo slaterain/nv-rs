@@ -130,12 +130,17 @@ fn tree(e: &mut Engine, levels: u32, lod: f32) -> u32 {
 /// The stand-ins every tree test needs, with `atan2` (`00ec9760`): see [`world_naming_crt`].
 fn world(e: &mut Engine) {
     world_naming_crt(e);
+    atan2_stand_in(e);
+}
+
+/// A stand-in for `atan2`, a CRT member: a test that has it names no CRT family.
+fn atan2_stand_in(e: &mut Engine) {
     e.register(0x00ec_9760, |_, a| float(double(a).atan2(double(&a[2..]))));
 }
 
 /// [`world`] without its `atan2` stand-in, for tests that name the CRT family: `atan2` is a member
-/// there and runs as itself. A test that reaches `atan2` (through the camera angles) keeps
-/// [`world`] and names no CRT family.
+/// there and runs as itself. A test that reaches `atan2` (the azimuth, and the leaf geometry and
+/// billboards through the camera angles) adds [`atan2_stand_in`] and names no CRT family.
 fn world_naming_crt(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -309,18 +314,10 @@ const STRING_IN_PLACE: &[u32] = &[
     0x0068_15c0,
 ];
 
-/// The CRT functions the geometry tests' natives (SpeedTree's and the Forms') reach through
-/// `typed_call!`: strlen, `_ftol2_sse`, `_errno`, rand, memcpy and strcpy. Those tests reach
-/// `atan2` (`00ec9760`, a CRT member) and keep [`world`]'s stand-in for it, so they name no CRT
-/// family and these go by address there. Every one of them has its own Diff in `typed_crt`.
-const CRT_BY_ADDRESS: &[u32] = &[
-    0x00ec_6130,
-    0x00ec_62c0,
-    0x00ec_85e3,
-    0x00ec_adb8,
-    0x00ec_44d0,
-    0x00ec_6370,
-];
+/// The CRT functions SpeedTree's natives reach through `typed_call!` in the tests that stand in for
+/// `atan2` (`00ec9760`, a CRT member) and so name no CRT family: strlen, `_ftol2_sse`, `_errno` and
+/// memcpy go by address there. Every one of them has its own Diff in `typed_crt`.
+const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_44d0];
 
 trait StringFamilies {
     fn string_families(self) -> Diff;
@@ -934,7 +931,7 @@ fn strip_queries() {
 }
 
 fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
-    world(e);
+    world_naming_crt(e);
     let case = c.word(0);
     let lod = match case % 5 {
         0 => 0.5,
@@ -1015,7 +1012,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b1d0,
         geometry::get_branch_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families_doubling_atan2()
+    .string_families()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1026,7 +1023,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b920,
         geometry::get_frond_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families_doubling_atan2()
+    .string_families()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1047,6 +1044,7 @@ fn leaf_geometry_queries() {
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
+        atan2_stand_in(e);
         let lod: f32 = match c.word(0) {
             1 => 0.0,
             2 | 12 => 0.2,
@@ -1071,6 +1069,7 @@ fn leaf_geometry_queries() {
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
+        atan2_stand_in(e);
         if c.word(0) == 12 {
             // Method 1 with four leaf levels blends levels 3 and 4 when billboards are on.
             e.mem.set_f32(e.mem.u32(tree) + 0x14, 0.2);
@@ -1093,6 +1092,7 @@ fn geometry_flags() {
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
+        atan2_stand_in(e);
         e.mem.set_u8(tree + 0x6c, u8::from(c.word(0) >= 2));
         let case = c.word(0);
         match case {
@@ -1112,6 +1112,12 @@ fn geometry_flags() {
 fn billboard_records() {
     let setup = |e: &mut Engine, c: &Case, address: u32| {
         let (tree, out) = geometry_fixture(e, c);
+        // The 360-degree billboards reach `atan2` through the camera angles; the billboard geometry
+        // doesn't, and names the CRT family.
+        let reaches_atan2 = address == 0x00b0_c050;
+        if reaches_atan2 {
+            atan2_stand_in(e);
+        }
         let current = e.mem.u32(tree) + 0x14;
         if c.word(0) >= 5 {
             e.mem.set_f32(current, 0.0);
@@ -1137,7 +1143,9 @@ fn billboard_records() {
         if c.word(0) == 15 {
             // An azimuth beyond one turn makes the reversed level wrap more than once.
             e.mem.set_u16(tree + 0x54, 2);
-            e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
+            if reaches_atan2 {
+                e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
+            }
         }
         if address == 0x00b0_c050 {
             vec![tree, out, if c.word(0) >= 8 { 0x20 } else { 0 }]
@@ -1162,7 +1170,7 @@ fn billboard_records() {
         0x00b0_c4f0,
         geometry::get_billboard_geometry(Ptr<CSpeedTreeRT>, u32)
     ))
-    .string_families_doubling_atan2()
+    .string_families()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[

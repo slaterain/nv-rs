@@ -160,9 +160,9 @@ fn atan2_stand_in(e: &mut Engine) {
     e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
 }
 
-/// The CRT functions the natives here (SpeedTree's and the Forms') reach through `typed_call!`:
-/// strlen, `_ftol2_sse`, `_errno`, rand, memcpy and strcpy. They go by address in the tests that
-/// name no CRT family; every one of them has its own Diff in `typed_crt`.
+/// The CRT functions SpeedTree's natives reach through `typed_call!`: strlen, `_ftol2_sse`, `_errno`,
+/// rand, memcpy and strcpy. They go by address in the tests that name no CRT family; every one of
+/// them has its own Diff in `typed_crt`.
 const CRT_BY_ADDRESS: &[u32] = &[
     0x00ec_6130,
     0x00ec_62c0,
