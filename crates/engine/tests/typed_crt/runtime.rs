@@ -23,7 +23,7 @@ const STACK: u32 = 0x0510_0000;
 
 /// Stand-ins called by address: a destructor, the exit routine `_amsg_exit` decodes,
 /// `GetSystemTimeAsFileTime`, and the exit handlers (one never registered, one that stops, one that
-/// registers another).
+/// registers another, one that moves the table's start up a word, one that moves the table).
 const DESTRUCTOR: u32 = 0x0400_0000;
 const EXIT_ROUTINE: u32 = 0x0400_0004;
 const SYSTEM_TIME: u32 = 0x0400_0008;
@@ -33,6 +33,8 @@ const HANDLER_C: u32 = 0x0400_0030;
 const HANDLER_OPEN: u32 = 0x0400_0040;
 const HANDLER_STOP: u32 = 0x0400_0050;
 const HANDLER_GROW: u32 = 0x0400_0060;
+const HANDLER_SHIFT: u32 = 0x0400_0070;
+const HANDLER_MOVE: u32 = 0x0400_0080;
 
 /// The exit table's encoded start and end, and the exit path's words.
 const ONEXIT_BEGIN: u32 = 0x0127_1a8c;
@@ -421,8 +423,9 @@ fn crt_exit_process() {
 }
 
 /// The exit tables of a case: the exit functions (`table`: none, five with an encoded null, one
-/// never registered and one that stops, three whose middle one registers another, or an empty
-/// table), the pre-terminators (one, a null, one never registered), the terminators (one), and
+/// never registered and one that stops, three whose middle one registers another, three whose
+/// middle one moves the start up a word and leaves the end, three whose middle one copies the table
+/// to [`GROWN`] with the end at the same offset, or an empty table), the pre-terminators (one, a null, one never registered), the terminators (one), and
 /// whether an earlier exit finished.
 fn exit_world(e: &mut Engine, table: u32, done: u32) {
     runtime_world(e);
@@ -445,9 +448,29 @@ fn exit_world(e: &mut Engine, table: u32, done: u32) {
         e.mem.set_u32(ONEXIT_END, (end + 4) ^ KEY);
         ret(0)
     });
+    e.register(HANDLER_SHIFT, |e, _| {
+        log(e, 0xe3, 0);
+        let begin = e.mem.u32(ONEXIT_BEGIN) ^ KEY;
+        e.mem.set_u32(ONEXIT_BEGIN, (begin + 4) ^ KEY);
+        ret(0)
+    });
+    e.register(HANDLER_MOVE, |e, _| {
+        log(e, 0xe4, 0);
+        let begin = e.mem.u32(ONEXIT_BEGIN) ^ KEY;
+        let end = e.mem.u32(ONEXIT_END) ^ KEY;
+        for at in (begin..end).step_by(4) {
+            let word = e.mem.u32(at);
+            e.mem.set_u32(GROWN + (at - begin), word);
+        }
+        e.mem.set_u32(ONEXIT_BEGIN, GROWN ^ KEY);
+        e.mem.set_u32(ONEXIT_END, (GROWN + (end - begin)) ^ KEY);
+        ret(0)
+    });
     let functions: &[u32] = match table {
         1 => &[HANDLER_A, 0, HANDLER_OPEN, HANDLER_STOP, HANDLER_B],
         2 => &[HANDLER_A, HANDLER_GROW, HANDLER_B],
+        3 => &[HANDLER_A, HANDLER_SHIFT, HANDLER_B],
+        4 => &[HANDLER_A, HANDLER_MOVE, HANDLER_B],
         _ => &[],
     };
     for (i, f) in functions.iter().enumerate() {
@@ -475,7 +498,7 @@ fn doexit() {
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1, 0x100]),
             Input::Of(&[0, 1]),
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
         ])
         .max_cases(200)
         .setup(|e, case| {
