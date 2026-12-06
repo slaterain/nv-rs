@@ -100,6 +100,7 @@ pub mod rtti;
 pub mod sequence;
 pub mod sequence_update;
 pub mod transform;
+pub mod tread;
 pub mod weights;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -340,6 +341,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a4_2f80, tread::destruct(Ptr)),
+        entry!(0x00a4_2f90, tread::create() -> Ptr),
+        entry!(0x00a4_2ff0, tread::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a3_9100, tread::supports_transform(Ptr, Ptr) -> bool),
         entry!(0x00a4_4830, notes::destruct(Ptr)),
         entry!(0x00a4_4910, notes::collection_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_4840, notes::return_self(Ptr, u32) -> Ptr),
