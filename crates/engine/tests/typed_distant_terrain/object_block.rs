@@ -1715,6 +1715,29 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
         let old = shape(e);
         e.set(block, BGSDistantObjectBlock::mesh, mesh);
         e.set(block, BGSDistantObjectBlock::stinger, stinger);
+        if seed == 0 {
+            let [without_property, with_lod_property, with_shader] =
+                std::array::from_fn(|_| fixture_geometry(e, false));
+            let field = BGSDistantObjectBlock::mesh;
+            e.register_double(0x0040_df90, move |e, _| {
+                if e.get(block, field) == mesh {
+                    e.set(block, field, without_property);
+                }
+                0u32.into_ret()
+            });
+            e.register_double(0x00aa_13e0, move |e, words| {
+                if words[0] == 0x1c && e.get(block, field) == without_property {
+                    e.set(block, field, with_lod_property);
+                }
+                storage(e, words[0]).into_ret()
+            });
+            e.register_double(0x0043_8220, move |e, _| {
+                if e.get(block, field) == with_lod_property {
+                    e.set(block, field, with_shader);
+                }
+                3u32.into_ret()
+            });
+        }
         e.set(
             block,
             BGSDistantObjectBlock::prepared,
