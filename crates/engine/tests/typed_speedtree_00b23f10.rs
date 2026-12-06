@@ -1510,10 +1510,24 @@ fn speedtree_set_leaf_data() {
         let source = block(e, 0x58);
         let data = vector(e, source + 0x10, 0x54, m, m);
         for i in 0..m {
-            words(e, data + i * 0x54 + 0x30, &[HALF, ONE, 0]);
-            words(e, data + i * 0x54 + 0x48, &[ONE, HALF, ONE]);
+            let item = data + i * 0x54;
+            words(e, item + 0x30, &[HALF + i, ONE + i, 0x3eaa_aaab + i]);
+            words(
+                e,
+                item + 0x48,
+                &[0x4000_0000 + i, 0x4040_0000 + i, 0x4080_0000 + i],
+            );
         }
         e.mem.set_u16(source + 0x40, 3);
+        let tables = [0x10, 0x14, 0xc].map(|offset| e.mem.u32(t + offset));
+        words(e, source + 0x4c, &tables);
+        e.mem.write(t + 0xc, &[0xa5; 12]);
+        e.register(0x00aa_3e40, |e, a| {
+            let size = a[1].max(1);
+            let block = e.mem.alloc(size);
+            e.mem.write(block, &vec![0xa5; size as usize]);
+            ret(block)
+        });
         vec![t, 0, 0, source]
     })
     .run()
@@ -1532,6 +1546,8 @@ fn speedtree_set_texture_coordinates() {
         world(e);
         let m = c.word(0);
         let t = geometry(e);
+        let table = e.mem.u32(t + 0x14);
+        e.mem.write(table, &[0xa5; 128]);
         let s = block(e, 32);
         for i in 0..8 {
             e.mem.set_u32(
@@ -1562,6 +1578,7 @@ fn speedtree_build_corners() {
         let m = c.word(0);
         let t = geometry(e);
         let out = block(e, 60);
+        e.mem.write(out, &[0xa5; 60]);
         let lod = if m == 1 { 2 } else { m % 2 };
         if (2..=6).contains(&m) {
             e.mem
@@ -1647,6 +1664,7 @@ fn speedtree_construct_lighting() {
             world(e);
             let m = c.word(0);
             let t = block(e, 0xb0);
+            e.mem.write(t, &[0xa5; 0xb0]);
             e.mem.set_u32(0x0103_0ff0, SPECIAL[m as usize]);
             vec![t]
         })
