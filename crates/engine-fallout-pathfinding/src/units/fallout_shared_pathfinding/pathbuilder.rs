@@ -1371,7 +1371,7 @@ pub fn fn_006caa40(
                 if e.call(0x006cde50, &args![this, previous, node, location])
                     .bool()
                 {
-                    fn_006cf1b0(e, out, location);
+                    e.call(0x006c_f1b0, &args![out, location]);
                     e.call(LOCATION_DESTRUCT, &[location]);
                     return 1;
                 }

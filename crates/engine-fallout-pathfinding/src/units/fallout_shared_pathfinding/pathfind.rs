@@ -3838,7 +3838,7 @@ pub fn fn_006d4570(e: &mut Engine, location: Ptr, radius: f32, out: Ptr) -> bool
                         break;
                     }
                     let element = e.call(ARRAY_ELEMENT_006A1440, &args![visited, probe]).u32();
-                    if fn_006d4ca0(e, Ptr::new(element), Ptr::new(other)) {
+                    if e.call(0x006d_4ca0, &args![element, other]).bool() {
                         seen = true;
                         break;
                     }

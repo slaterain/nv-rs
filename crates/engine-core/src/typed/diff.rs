@@ -3706,6 +3706,26 @@ mod tests {
         assert!(differ(hashes(&e), before));
     }
 
+    /// A page's number is a step of its own in its hash: a page that starts with its own address
+    /// hashes apart from such a page at another address, with the cache and without. A hash that
+    /// only began from the number would cancel it against the first word.
+    #[test]
+    fn a_page_starting_with_its_own_address_keeps_its_number() {
+        let hashes = |page: u32| {
+            let mut e = Engine::new();
+            e.map(page, 0x1000);
+            e.mem.set_u32(page, page);
+            let mut cache = PageHashes::default();
+            (
+                memory_hash(&e, None, false, false),
+                memory_hash_cached(&e, None, false, false, &mut cache),
+            )
+        };
+        let (a, b) = (hashes(0x0300_0000), hashes(0x0310_0000));
+        assert_ne!(a.0, b.0);
+        assert_ne!(a.1, b.1);
+    }
+
     /// NaN payloads differ by default, and may be let through where the float rule accepts it:
     /// in the return, in memory and in a call's words. A NaN against a number never is.
     #[test]

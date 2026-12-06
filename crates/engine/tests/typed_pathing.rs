@@ -1045,15 +1045,6 @@ const PLAIN: &[(u32, &[u32])] = &[
             0x0068_f2c0,
         ],
     ),
-    // The thunk's translation reaches `0068ed30` by address, whose translation reaches
-    // `0068ed70` plainly.
-    (0x0069_2940, &[0x0068_ed70]),
-    // The mark-set operations reach the native `006911f0` by address, whose translation reaches
-    // `00691210` plainly.
-    (0x006d_f230, &[0x0069_1210]),
-    (0x006d_f440, &[0x0069_1210]),
-    (0x006d_f5f0, &[0x0069_1210]),
-    (0x006d_f780, &[0x0069_1210]),
     // The `NavMeshSearchSLPoint` constructor's translation reaches the node heap `006a8380`
     // plainly (through the `NavMeshSearch` base).
     (0x006a_c0e0, &[0x006a_8380]),
@@ -1125,12 +1116,11 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006c_a0e0, &[0x006a_1920]),
     (0x006c_a500, &[0x006e_8f40]),
     (0x006c_a850, &[0x006a_1920]),
-    (0x006c_aa40, &[0x006c_f1b0]),
     (0x006c_ac90, &[0x006c_f1b0]),
     (0x006c_b050, &[0x006c_f1b0]),
     (0x006c_b4c0, &[0x006e_8f40]),
     (0x006c_b6a0, &[0x006c_f1b0]),
-    (0x006c_b950, &[0x006c_f1b0, 0x006c_f180]),
+    (0x006c_b950, &[0x006c_f1b0]),
     (0x006c_c5e0, &[0x006e_8f40]),
     (0x006c_d8a0, &[0x006b_3eb0]),
     (0x006c_db40, &[0x006e_8f40]),
@@ -1142,7 +1132,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_b8b0, &[]),
     // Batch 27a: the navmesh unit's translations reach these callees plainly; the typed ones
     // `typed_call!` (or `e.call`, for the not-yet-native `006918c0`) them.
-    (0x0068_ed30, &[0x0068_ed70]),
     // The constructor's translation reaches the holder set-up `006918c0` plainly; the typed one
     // `e.call`s it (not yet native).
     (
@@ -1158,17 +1147,10 @@ const PLAIN: &[(u32, &[u32])] = &[
     ),
     (
         0x0068_f6d0,
-        &[0x0068_f200, 0x0068_f230, 0x0069_0800, 0x0069_08f0],
+        &[0x0068_f200, 0x0068_f230, 0x0069_0800],
     ),
     (0x0069_10a0, &[0x0069_1140, 0x0069_1820]),
-    (0x0069_11f0, &[0x0069_1210]),
-    (0x0069_1240, &[0x0069_1260, 0x0069_12a0]),
-    (0x0069_1260, &[0x0069_12a0]),
-    (0x0069_1350, &[0x0068_f0a0, 0x0069_12a0, 0x0069_14e0]),
-    (0x0069_1510, &[0x0069_1590, 0x0069_1570, 0x0069_15d0]),
-    (0x0069_1590, &[0x0069_15d0]),
-    (0x0069_1640, &[0x0069_1750]),
-    (0x0069_1660, &[0x0069_1750]),
+    (0x0069_1350, &[0x0068_f0a0]),
 ];
 
 trait Common {
@@ -28127,9 +28109,6 @@ fn losg_cell_test_location() {
     ))
     .common()
     .los22_holder_locals()
-    // The grid cell number's translation reaches `00691260`/`006912a0` with plain Rust calls,
-    // where the typed one calls them by address.
-    .translation_calls_plainly(&[0x0069_1260, 0x0069_12a0])
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         los22_stubs(e);
@@ -28204,9 +28183,9 @@ fn losg_update_location() {
     .los22_holder_locals()
     // The cell update's local `typed_call!`s (extra-data family) go by address.
     .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
-    // `00691350`'s translation reaches the vertex position, the grid cell and the cell's
-    // triangle test with plain Rust calls, where the typed one calls them by address.
-    .translation_calls_plainly(&[0x0068_f0a0, 0x0069_12a0, 0x0069_14e0])
+    // `00691350`'s translation reaches the vertex position with a plain Rust call, where the
+    // typed one calls it by address.
+    .translation_calls_plainly(&[0x0068_f0a0])
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         los22_stubs(e);
@@ -28768,9 +28747,8 @@ fn losg_location_test() {
     ))
     .common()
     .los22_holder_locals()
-    // `006dfdc0`'s translation reaches `00691240`'s helpers `00691260` and `006912a0` plainly;
-    // the typed ones `typed_call!` them.
-    .translation_calls_plainly(&[0x006d_fdc0, 0x0069_1260, 0x0069_12a0])
+    // The translation reaches `006dfdc0` plainly; the typed one `typed_call!`s it.
+    .translation_calls_plainly(&[0x006d_fdc0])
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         let args = losg_location_setup(e, case);
@@ -28790,15 +28768,9 @@ fn losg_location_update() {
     .los22_holder_locals()
     // The cell update's local `typed_call!`s (extra-data family) go by address.
     .goes_by_address(&[0x0042_fb00, 0x0042_fa40, 0x0042_f5a0, 0x0084_54f0])
-    // `00691350`'s translation reaches `0068f0a0`, `006912a0` and `006914e0` plainly; the typed
-    // ones `typed_call!` them.
-    .translation_calls_plainly(&[
-        0x006d_fe90,
-        0x0069_1210,
-        0x0068_f0a0,
-        0x0069_12a0,
-        0x0069_14e0,
-    ])
+    // The translation reaches `006dfe90` plainly, and `00691350`'s reaches `0068f0a0`; the
+    // typed ones `typed_call!` them.
+    .translation_calls_plainly(&[0x006d_fe90, 0x0068_f0a0])
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         let args = losg_location_setup(e, case);
@@ -53133,10 +53105,9 @@ fn pov29_avoid_node_povs() {
     Diff::new(entry!(0x006a_f2b0, smoother_pov::avoid_node_povs(Ptr)))
         .common()
         .plain(0x006a_f2b0)
-        // The array constructor and the avoid-node getter reach `006b3eb0` and `00691750`
-        // plainly in the translation (PLAIN's `006b_3800`/`0069_1640` entries) while the typed
-        // ones `typed_call!` them.
-        .translation_calls_plainly(&[0x006b_3eb0, 0x0069_1750])
+        // The array constructor reaches `006b3eb0` plainly in the translation (PLAIN's
+        // `006b_3800` entry) while the typed one `typed_call!`s it.
+        .translation_calls_plainly(&[0x006b_3eb0])
         .inputs(&inputs(&[
             &[Input::F32],
             &[Input::F32],
@@ -53168,9 +53139,8 @@ fn pov29_build_povs() {
         ])
         // `006b3800`'s translation constructs the array with `006b3eb0` as a plain Rust call
         // (the same site the PLAIN table lists for `006b_3800`), while the typed constructor
-        // `typed_call!`s it. `00691640` likewise reaches `00691750` plainly (PLAIN's entry
-        // for `0069_1640`) where the typed getter `typed_call!`s it.
-        .translation_calls_plainly(&[0x006b_3eb0, 0x0069_1750])
+        // `typed_call!`s it.
+        .translation_calls_plainly(&[0x006b_3eb0])
         // `side_povs` reaches the navmesh arrays' constructor and destructor
         // (`0042f800`/`0042f830`) with `typed_call!`s.
         .family(&engine_typed::extra_data::EXTRA_DATA)
@@ -55732,7 +55702,6 @@ fn nls_mesh_set_altered() {
     ))
     .common()
     .plain(0x0069_4620)
-    .translation_calls_plainly(&[0x0069_3ef0])
     .inputs(&[
         Input::Of(&[0, 1]),              // an info at +0x104
         Input::Of(&[0, 0x800, 0x1234]),  // the form flags at +8
