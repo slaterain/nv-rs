@@ -187,24 +187,75 @@ fn strcat() {
         .assert_same();
 }
 
-/// `strcat` onto a string the source is part of: the destination's end above the source inside it,
-/// where the exe's dword steps read what they have written (pairs that end), and below it.
+/// Where the overlapping `strcat`s lay out their strings, in the writable page.
+const OVERLAP_AT: u32 = OUT + 0x200;
+
+/// 0x80 nonzero bytes at [`OVERLAP_AT`] for the strings to go over: letters (kind 0), or 0x80s,
+/// which make every dword the exe's steps read there flagged without a zero (kind 1).
+fn overlap_filler(e: &Engine, kind: u32) {
+    for at in OVERLAP_AT..OVERLAP_AT + 0x80 {
+        let byte = if kind == 0 {
+            b'k' + (at % 16) as u8
+        } else {
+            0x80
+        };
+        e.mem.set_u8(at, byte);
+    }
+}
+
+/// `strcat` onto a string whose last 1, 2 or 3 bytes are the source (at each alignment), so the
+/// destination's end is above the source inside it and the exe's dword steps read what they have
+/// written. Each dword they read holds that many written bytes and then bytes from past the
+/// string, which are nonzero up to one more zero: one of the dword's bytes 1 to 3 in the first,
+/// second or third dword, so the steps end there, after dwords flagged without a zero for the 0x80
+/// filler. The nonzero bytes after it show each zero the steps store.
 #[test]
 fn strcat_overlapping() {
     Diff::new(entry!(0x00ec_6380, text::strcat(u32, u32) -> u32))
         .family(&crt::CRT)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Of(&[0])])
-        .setup(with(|_, case| {
-            let pairs = [
-                (PAGE + 0x10, PAGE + 0x13),
-                (PAGE + 0x10, PAGE + 0x14),
-                (PAGE + 0x10, PAGE + 0x15),
-                (PAGE + 0x30, PAGE + 0x3a),
-                (PAGE + 0x70, PAGE + 0x72),
-                (PAGE + 0x70, PAGE + 0x73),
-                (PAGE + 0x20, PAGE + 0x10),
-            ];
-            let (destination, source) = pairs[case.word(0) as usize];
+        .inputs(&[
+            Input::Of(&[1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0]),
+        ])
+        .max_cases(240)
+        .setup(with(|e, case| {
+            let (shared, source) = (case.word(0), OVERLAP_AT + 0x10 + case.word(1));
+            let (destination, end) = (source - 3, source + shared);
+            overlap_filler(e, case.word(3));
+            e.mem.write(destination, b"pqr");
+            e.mem.write(source, &b"ABC"[..shared as usize]);
+            e.mem.set_u8(end, 0);
+            let (dword, byte) = (case.word(2) / 3, case.word(2) % 3);
+            let first_read = ((source + 3) & !3) + shared;
+            e.mem
+                .set_u8(first_read + 4 * dword + byte % (4 - shared), 0);
+            vec![destination, source]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// `strcat` onto a string that ends 1 to 3 bytes below the source (at each alignment), so the copy
+/// overwrites the source from below, with nonzero bytes past both strings.
+#[test]
+fn strcat_overlapping_below() {
+    Diff::new(entry!(0x00ec_6380, text::strcat(u32, u32) -> u32))
+        .family(&crt::CRT)
+        .inputs(&[
+            Input::Of(&[1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0]),
+        ])
+        .setup(with(|e, case| {
+            let destination = OVERLAP_AT + 0x10 + case.word(1);
+            let source = destination + 2 + case.word(0);
+            overlap_filler(e, case.word(2));
+            e.mem.write(destination, b"pq\0");
+            e.mem.write(source, b"ABCDEFGHIJ\0");
             vec![destination, source]
         }))
         .run()
