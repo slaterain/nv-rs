@@ -393,7 +393,10 @@ pub fn fn_006f9360(
     e.mem.set_u32(base + 0x40, level);
     e.mem.set_u8(base + 0x44, 0);
     e.with_stack(0x108, |e, buffer| {
-        fn_006f8890(e, buffer.addr(), world, level, x & 0xffff, y & 0xffff);
+        e.call(
+            0x006f_8890,
+            &args![buffer, world, level, x & 0xffff, y & 0xffff],
+        );
         e.call(0x00c3_cee0, &args![base, buffer.addr() + 5]);
     });
     e.call(0x00c3_cf60, &args![base, 0u32]);
@@ -413,7 +416,7 @@ pub fn bgs_distant_tree_block_load_task_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006f94a0(e, this);
+    e.call(0x006f_94a0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -501,7 +504,7 @@ const VTABLE_GROUP_ARRAY_0106DF8C: u32 = 0x0106_df8c;
 /// Unnamed: the `BSMap<unsigned int, InstanceData*>` constructor (by its vtable; thiscall, one
 /// word: the bucket count; `RET 4`): the base [`fn_006f98c0`], then the vtable `0106df38`.
 pub fn fn_006f9680(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
-    fn_006f98c0(e, this, buckets);
+    e.call(0x006f_98c0, &args![this, buckets]);
     e.mem.set_u32(this.addr(), VTABLE_INSTANCE_MAP_0106DF38);
     this
 }
@@ -510,7 +513,7 @@ pub fn fn_006f9680(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
 /// Unnamed: the `BSMap<unsigned int, TreeGroup*>` constructor (by its vtable; thiscall, one
 /// word: the bucket count; `RET 4`): the base [`fn_006f9a00`], then the vtable `0106df58`.
 pub fn fn_006f96b0(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
-    fn_006f9a00(e, this, buckets);
+    e.call(0x006f_9a00, &args![this, buckets]);
     e.mem.set_u32(this.addr(), VTABLE_GROUP_MAP_0106DF58);
     this
 }
@@ -533,7 +536,7 @@ pub fn fn_006f9790(e: &mut Engine, this: Ptr, count: u32) {
         e.mem.set_u32(base + 8, count);
     }
     let size = e.mem.u32(base + 8);
-    fn_006f9eb0(e, this, count, size);
+    e.call(0x006f_9eb0, &args![this, count, size]);
     e.mem.set_u32(base + 0xc, count);
 }
 
@@ -587,7 +590,7 @@ pub fn fn_006f98c0(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
 pub fn fn_006f9940(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), VTABLE_INSTANCE_MAP_0106DF38);
     e.call(0x0043_8af0, &args![this]);
-    fn_006f99a0(e, this);
+    e.call(0x006f_99a0, &args![this]);
 }
 
 // Translated from 006f99a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -651,7 +654,7 @@ pub fn bs_map_base_set_at(e: &mut Engine, this: Ptr, key: u32, value: u32) {
 pub fn fn_006f9b80(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), VTABLE_GROUP_MAP_0106DF58);
     e.call(0x0043_8af0, &args![this]);
-    fn_006f9be0(e, this);
+    e.call(0x006f_9be0, &args![this]);
 }
 
 // Translated from 006f9be0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -850,7 +853,6 @@ pub fn bgs_distant_tree_block_allocate_static_data_for_tree_type(e: &mut Engine,
         let two = float_bits(e, TWO_010162C0);
         let _unused_result = e.call(0x0045_79e0, &args![two]).f64();
         let neg_half = half ^ 0x8000_0000;
-        let normal_x = float_bits(e, NORMAL_X_01012054);
         let one = 1.0f32.to_bits();
         // (x, y, z, u, v) of the eight vertices.
         let corners = [
@@ -874,6 +876,7 @@ pub fn bgs_distant_tree_block_allocate_static_data_for_tree_type(e: &mut Engine,
                 let uv = uvs.wrapping_add(vertex.wrapping_mul(8)).wrapping_add(k * 8);
                 e.mem.set_u32(uv, u);
                 e.mem.set_u32(uv.wrapping_add(4), v);
+                let normal_x = float_bits(e, NORMAL_X_01012054);
                 e.mem.set_u32(normal, normal_x);
                 e.mem.set_u32(normal.wrapping_add(4), one);
                 e.mem.set_u32(normal.wrapping_add(8), one);
@@ -1010,7 +1013,7 @@ pub fn bgs_distant_tree_block_add_tree(e: &mut Engine, this: Ptr, tree_type: u32
             }
             let block = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
             let group = if block != 0 {
-                fn_006f8650(e, Ptr::new(block)).addr()
+                e.call(0x006f_8650, &args![block]).u32()
             } else {
                 0
             };
@@ -1025,19 +1028,19 @@ pub fn bgs_distant_tree_block_add_tree(e: &mut Engine, this: Ptr, tree_type: u32
             e.mem.set_u32(group, entry);
             e.call(0x007c_b2e0, &args![base + 4, group_slot]);
             let group = e.mem.u32(group_slot);
-            bs_map_base_set_at(e, Ptr::new(base + 0x24), tree_type, group);
+            e.call(0x006f_9a80, &args![base + 0x24, tree_type, group]);
             let index = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, base + 4))
                 .wrapping_sub(1);
             let group = e.mem.u32(group_slot);
             e.mem.set_u32(group.wrapping_add(0x18), index);
             let max = e.call(GET_MAX_INSTANCES_00BB6030, &args![]).u32();
             let group = e.mem.u32(group_slot);
-            fn_006f9790(e, Ptr::new(group.wrapping_add(8)), max);
+            e.call(0x006f_9790, &args![group.wrapping_add(8), max]);
             let group = e.mem.u32(group_slot);
             e.mem.set_u8(group.wrapping_add(0x1c), 0);
         }
         let instances = e.mem.u32(group_slot).wrapping_add(8);
-        fn_006f9800(e, Ptr::new(instances), instance);
+        e.call(0x006f_9800, &args![instances, instance]);
         let instances = e.mem.u32(group_slot).wrapping_add(8);
         let last =
             typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, instances)).wrapping_sub(1);
@@ -1048,7 +1051,7 @@ pub fn bgs_distant_tree_block_add_tree(e: &mut Engine, this: Ptr, tree_type: u32
         e.mem.set_u32(added.wrapping_add(0x18), group_index);
         e.mem.set_u8(added.wrapping_add(0x1c), 0);
         let id = e.mem.u32(added.wrapping_add(0x14));
-        bs_map_base_set_at(e, Ptr::new(base + 0x14), id, added);
+        e.call(0x006f_9a80, &args![base + 0x14, id, added]);
         e.call(SCOPE_GUARD_LEAVE_00404EE0, &args![guard]);
     });
 }
@@ -1059,7 +1062,7 @@ pub fn bgs_distant_tree_block_add_tree(e: &mut Engine, this: Ptr, tree_type: u32
 /// (`00633c90(0)`), `Instances` (`+8`) constructed ([`fn_006f9740`]). Returns `this`.
 pub fn fn_006f8650(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(POINTER_CONSTRUCT_00633C90, &args![this.addr() + 4, 0u32]);
-    fn_006f9740(e, Ptr::new(this.addr() + 8));
+    e.call(0x006f_9740, &args![this.byte_add(8u32)]);
     this
 }
 
@@ -1068,16 +1071,16 @@ pub fn fn_006f8650(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`011d85d0`, [`fn_006f9c20`]) and builds the static data of the last entry (`006b3140`, then
 /// [`bgs_distant_tree_block_allocate_static_data_for_tree_type`]).
 pub fn fn_006f86b0(e: &mut Engine, tree_type: u32) {
-    fn_006f9c20(e, Ptr::new(STATIC_ARRAY_011D85D0), tree_type);
+    e.call(0x006f_9c20, &args![STATIC_ARRAY_011D85D0, tree_type]);
     let last = e.call(0x006b_3140, &args![STATIC_ARRAY_011D85D0]).u32();
-    bgs_distant_tree_block_allocate_static_data_for_tree_type(e, last);
+    e.call(0x006f_7a80, &args![last]);
 }
 
 // Translated from 006f8800 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: the `TreeGroup` scalar deleting destructor (thiscall, one word, `RET 4`): the
 /// destructor [`fn_006f8830`], then with flag bit 0 `operator delete`. Returns `this`.
 pub fn fn_006f8800(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006f8830(e, this);
+    e.call(0x006f_8830, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1089,7 +1092,7 @@ pub fn fn_006f8800(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// Unnamed: the `TreeGroup` destructor (thiscall): `Instances` (`+8`, [`fn_006f9770`]), then the
 /// smart pointer at `+4` (`0045cec0`).
 pub fn fn_006f8830(e: &mut Engine, this: Ptr) {
-    fn_006f9770(e, Ptr::new(this.addr() + 8));
+    e.call(0x006f_9770, &args![this.byte_add(8u32)]);
     e.call(POINTER_DESTROY_0045CEC0, &args![this.addr() + 4]);
 }
 
@@ -1193,7 +1196,7 @@ pub fn bgs_distant_tree_block_read(e: &mut Engine, this: Ptr, file: u32) {
             SCOPE_GUARD_ENTER_00404EB0,
             &args![guard, 0x25u32, 1u32, SOURCE_FILE_0106DD30, 0x204u32],
         );
-        fn_006f86e0(e, this);
+        e.call(0x006f_86e0, &args![this]);
         e.call(FILE_READ_00462D80, &args![file, type_count, 4u32]);
         let mut type_index = 0u32;
         while type_index < e.mem.u32(type_count) {
@@ -1204,7 +1207,7 @@ pub fn bgs_distant_tree_block_read(e: &mut Engine, this: Ptr, file: u32) {
                 e.call(0x0062_40d0, &args![instance]);
                 e.call(FILE_READ_00462D80, &args![file, instance, 0x20u32]);
                 let id = e.mem.u32(tree_type);
-                bgs_distant_tree_block_add_tree(e, this, id, instance);
+                e.call(0x006f_8470, &args![this, id, instance]);
                 instance_index = instance_index.wrapping_add(1);
             }
             type_index = type_index.wrapping_add(1);
@@ -1280,7 +1283,7 @@ pub fn fn_006f8c40(e: &mut Engine, this: Ptr) {
                 } else {
                     0
                 };
-                bgs_distant_tree_block_setup_shader_property(e, this, property, group);
+                e.call(0x006f_90a0, &args![this, property, group]);
                 let held = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, held_at));
                 e.call(ATTACH_PROPERTY_00439410, &args![held, property]);
                 let held = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, held_at));
@@ -1306,7 +1309,7 @@ pub fn fn_006f8c40(e: &mut Engine, this: Ptr) {
                 let object = e.call(0x0055_85e0, &args![node]).u32();
                 e.call(SET_TRANSLATE_00A59C60, &args![object, translation_b]);
                 let held = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, held_at));
-                let computed = fn_006f8910(e, this, bound, group);
+                let computed = e.call(0x006f_8910, &args![this, bound, group]).u32();
                 let words: Vec<u32> = (0..4)
                     .map(|k| e.mem.u32(computed.wrapping_add(k * 4)))
                     .collect();
@@ -1318,7 +1321,7 @@ pub fn fn_006f8c40(e: &mut Engine, this: Ptr) {
             }
             e.mem.set_u8(base + 0x49, 1);
         } else if e.mem.u8(base + 0x48) != 0 && e.mem.u8(base + 0x49) != 0 {
-            bgs_distant_tree_block_hide_queued_trees(e, this);
+            e.call(0x006f_9300, &args![this]);
         }
         e.call(SCOPE_GUARD_LEAVE_00404EE0, &args![guard]);
     });
@@ -1345,11 +1348,11 @@ pub fn bgs_distant_tree_block_read_types(e: &mut Engine, file: u32) {
         e.call(FILE_READ_00462D80, &args![file, count, 4u32]);
         let mut index = 0u32;
         while index < e.mem.u32(count) {
-            fn_006f9060(e, Ptr::new(tree_type));
+            e.call(0x006f_9060, &args![tree_type]);
             e.call(FILE_READ_00462D80, &args![file, tree_type, 0x20u32]);
             e.call(POINTER_SET_0066B0D0, &args![tree_type + 0x1c, 0u32]);
-            fn_006f86b0(e, tree_type);
-            fn_006f9080(e, Ptr::new(tree_type));
+            e.call(0x006f_86b0, &args![tree_type]);
+            e.call(0x006f_9080, &args![tree_type]);
             index = index.wrapping_add(1);
         }
         e.call(SCOPE_GUARD_LEAVE_00404EE0, &args![guard]);
@@ -1437,7 +1440,7 @@ pub fn bgs_distant_tree_block_update_shader_properties(e: &mut Engine, this: Ptr
             );
             let property = e.call(0x00a5_9d30, &args![geometry, kind]).u32();
             if property != 0 {
-                bgs_distant_tree_block_setup_shader_property(e, this, property, group);
+                e.call(0x006f_90a0, &args![this, property, group]);
             }
         }
         index = index.wrapping_add(1);
@@ -1503,14 +1506,18 @@ pub fn bs_map_instance_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f9940)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_9940, &args![this]);
+    })
 }
 
 // Translated from 006f9710 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSMap<unsigned int, BGSDistantTreeBlock::TreeGroup*>`'s scalar deleting destructor (the map's
 /// name): [`fn_006f9b80`], see [`scalar_deleting`].
 pub fn bs_map_tree_group_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f9b80)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_9b80, &args![this]);
+    })
 }
 
 // Translated from 006f9740 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1518,7 +1525,7 @@ pub fn bs_map_tree_group_scalar_deleting_destructor(e: &mut Engine, this: Ptr, f
 /// thiscall): the vtable, then [`fn_006f9f60`] with 0 and 0. Returns `this`.
 pub fn fn_006f9740(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), VTABLE_INSTANCE_ARRAY_0106DF78);
-    fn_006f9f60(e, this, 0, 0);
+    e.call(0x006f_9f60, &args![this, 0u32, 0u32]);
     this
 }
 
@@ -1538,7 +1545,7 @@ pub fn fn_006f9800(e: &mut Engine, this: Ptr, item: u32) -> u32 {
     let base = this.addr();
     let index = e.call(0x006b_4060, &args![base]).u32();
     let slot = (index << 5).wrapping_add(e.mem.u32(base + 4));
-    fn_006f9e10(e, this, slot, 1);
+    e.call(0x006f_9e10, &args![this, slot, 1u32]);
     let slot = (index << 5).wrapping_add(e.mem.u32(base + 4));
     for word in 0..8u32 {
         let value = e.mem.u32(item.wrapping_add(word * 4));
@@ -1564,9 +1571,9 @@ pub fn fn_006f9c20(e: &mut Engine, this: Ptr, item: u32) -> u32 {
     let base = this.addr();
     let index = e.call(0x006b_4060, &args![base]).u32();
     let slot = (index << 5).wrapping_add(e.mem.u32(base + 4));
-    fn_006f9ff0(e, this, slot, 1);
+    e.call(0x006f_9ff0, &args![this, slot, 1u32]);
     let slot = (index << 5).wrapping_add(e.mem.u32(base + 4));
-    fn_006f9d90(e, Ptr::new(slot), item);
+    e.call(0x006f_9d90, &args![slot, item]);
     index
 }
 
@@ -1578,7 +1585,9 @@ pub fn bs_simple_array_instance_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f9770)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_9770, &args![this]);
+    })
 }
 
 // Translated from 006f9d00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1589,7 +1598,9 @@ pub fn bs_simple_array_tree_group_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f98a0)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_98a0, &args![this]);
+    })
 }
 
 // Translated from 006f9d30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1600,7 +1611,9 @@ pub fn bs_map_base_instance_data_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f99a0)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_99a0, &args![this]);
+    })
 }
 
 // Translated from 006f9d60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1611,7 +1624,9 @@ pub fn bs_map_base_tree_group_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f9be0)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_9be0, &args![this]);
+    })
 }
 
 // Translated from 006f9d90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1676,7 +1691,7 @@ pub fn fn_006f9f60(e: &mut Engine, this: Ptr, capacity: u32, size: u32) {
     }
     if size > 0 {
         let buffer = e.mem.u32(base + 4);
-        fn_006f9e10(e, this, buffer, size);
+        e.call(0x006f_9e10, &args![this, buffer, size]);
         e.mem.set_u32(base + 8, size);
     }
 }
@@ -1687,7 +1702,7 @@ pub fn fn_006f9f60(e: &mut Engine, this: Ptr, capacity: u32, size: u32) {
 /// `RET 8`; `this` is not read): see [`construct_elements`], the constructor [`fn_006f9060`].
 pub fn fn_006f9ff0(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) {
     construct_elements(e, buffer, count, |e, place| {
-        fn_006f9060(e, Ptr::new(place));
+        e.call(0x006f_9060, &args![place]);
     });
 }
 
@@ -1697,7 +1712,8 @@ pub fn fn_006f9ff0(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) {
 pub fn fn_006fa090(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) {
     let mut index = 0u32;
     while index < count {
-        fn_006fa0d0(e, Ptr::new((index << 5).wrapping_add(buffer)), 0);
+        let element = (index << 5).wrapping_add(buffer);
+        e.call(0x006f_a0d0, &args![element, 0u32]);
         index = index.wrapping_add(1);
     }
 }
@@ -1706,7 +1722,9 @@ pub fn fn_006fa090(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) {
 /// Unnamed: the `TreeType` scalar deleting destructor (thiscall, one word: the flags; `RET 4`):
 /// [`fn_006f9080`], see [`scalar_deleting`].
 pub fn fn_006fa0d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_deleting(e, this, flags, fn_006f9080)
+    scalar_deleting(e, this, flags, |e, this| {
+        e.call(0x006f_9080, &args![this]);
+    })
 }
 
 // Translated from 006fa130 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2753,6 +2771,28 @@ mod n089_tests {
         assert!(calls_to(&e, 0x0053_7bf0).is_empty());
         assert_eq!(calls_to(&e, 0x00a7_2ca0), vec![vec![0, 1]]);
         assert_eq!(calls_to(&e, POINTER_CONSTRUCT_00633C90)[0][1], 0);
+    }
+
+    #[test]
+    fn static_tree_geometry_reads_normal_x_before_each_normalization() {
+        let mut e = Engine::new();
+        static_data_doubles(&mut e, 2);
+        let tree = e.mem.alloc(0x20);
+        e.register_double(0x004a_0c10, {
+            let mut observed = Vec::new();
+            move |e, a| {
+                observed.push(e.mem.u32(a[0]));
+                let next = (-1.0f32).to_bits() + observed.len() as u32;
+                e.mem.set_u32(NORMAL_X_01012054, next);
+                if observed.len() == 16 {
+                    let original = (-1.0f32).to_bits();
+                    assert_eq!(observed, (original..original + 16).collect::<Vec<_>>());
+                }
+                Ret::default()
+            }
+        });
+        e.call(0x006f_7a80, &args![tree]);
+        assert_eq!(e.mem.u32(NORMAL_X_01012054), (-1.0f32).to_bits() + 16);
     }
 
     /// A map object (vtable slots 4 hash 0, 8 compare, 0xc set, 0x10 clear, 0x14 new item) with
