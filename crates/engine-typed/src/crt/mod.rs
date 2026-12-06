@@ -1,15 +1,22 @@
-//! The C runtime family (F6 of the migration plan): the maths, conversion, copy and string routines
-//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls. The hottest of them
-//! is the square root with the x87 error machinery it ends in: on the main thread, whose control word
+//! The C runtime family (F6 of the migration plan): the statically linked MSVC 2008 runtime
+//! (LIBCMT) that every thread calls. Its maths, conversion, copy and string routines (`math.rs`,
+//! `mem.rs`, `string.rs`); the threads' data blocks, start-up and locks ([`threads`]); the locale's
+//! multibyte and ctype helpers ([`locale`]); the low-level file handles ([`lowio`]); the `FILE`
+//! stream buffers ([`stream`]) and the `printf` core ([`output`]). With them, the
+//! `BSSystemUtilities` singletons' getters and constructors, the save data utility's destructor body
+//! and the network utility's callback setter ([`platform`]). The hottest of the runtime routines is
+//! the square root with the x87 error machinery it ends in: on the main thread, whose control word
 //! has 24-bit precision and the precision exception masked, every `sqrt` reports an inexact result
 //! through `__math_exit`, `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is
 //! about ten calls deep. Typed, a root that is a number skips the chain, which changes nothing else
 //! there (`math.rs`); the domain errors and NaNs run it as Rust calls.
 //!
-//! Stage 1: nothing here owns an object; the routines read and write guest memory where their
-//! callers point. Each function stays registered at its exe address; a call by address inside the
-//! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
-//! for a number and what `_output_l` leaves out (its divisions and its stack cookie check, see
+//! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
+//! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
+//! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
+//! Each function stays registered at its exe address; a call by address inside the family is a
+//! `typed_call!`, and every call the exe makes is still made but the square roots' chain for a
+//! number and what `_output_l` leaves out (its divisions and its stack cookie check, see
 //! [`output::output_l`]), so the call tree is otherwise the exe's.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: the x87 code uses
@@ -30,6 +37,7 @@ pub mod lowio;
 pub mod math;
 pub mod mem;
 pub mod output;
+pub mod platform;
 pub mod stream;
 pub mod string;
 pub mod threads;
@@ -447,6 +455,39 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x00ed_2f21,
             output::output_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
+        // The BSSystemUtilities singletons ([`platform`]).
+        entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_30a0,
+            platform::construct_system_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2e50, platform::save_data_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2ed0,
+            platform::construct_save_data_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2f20,
+            platform::destruct_save_data_utility(engine_core::Ptr)
+        ),
+        entry!(0x00af_3020, platform::msg_dialog_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_33f0,
+            platform::construct_msg_dialog_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x0085_26c0,
+            platform::msg_dialog_utility_q_instance(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2c90, platform::network_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2d40,
+            platform::construct_network_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2d70,
+            platform::set_network_callback(engine_core::Ptr, u32)
         ),
     ]
 }
