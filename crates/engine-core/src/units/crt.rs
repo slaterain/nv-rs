@@ -560,7 +560,7 @@ pub fn update_tmbcinfo(e: &mut Engine) -> u32 {
                 && e.call(IMPORT_INTERLOCKED_DECREMENT, &[info]).u32() == 0
                 && info != INITIAL_MBC_INFO
             {
-                free(e, Ptr::new(info));
+                e.call(FREE_CRT, &[info]);
             }
             let global = e.mem.u32(GLOBAL_MBC_INFO);
             e.mem.set_u32(thread + 0x68, global);
@@ -608,7 +608,7 @@ pub fn locale_update(e: &mut Engine, this: u32, locale: u32) -> u32 {
     if e.mem.u32(this + 4) != e.mem.u32(GLOBAL_MBC_INFO) {
         let thread = e.mem.u32(this + 8);
         if e.mem.u32(thread + 0x70) & e.mem.u32(GLOBAL_LOCALE_STATUS) == 0 {
-            let mbc = update_tmbcinfo(e);
+            let mbc = e.call(0x00ed_3cdf, &[]).u32();
             e.mem.set_u32(this + 4, mbc);
         }
     }
@@ -689,7 +689,7 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
             u32::from(e.mem.u16(table.wrapping_add((c as u32).wrapping_mul(2))))
         } else {
             let high = c >> 8;
-            let length = if isleadbyte_l(e, (high as u32) & 0xff, update) != 0 {
+            let length = if e.call(ISLEADBYTE_L, &[(high as u32) & 0xff, update]).u32() != 0 {
                 e.mem.set_u8(text, high as u8);
                 e.mem.set_u8(text + 1, c as u8);
                 e.mem.set_u8(text + 2, 0);
@@ -702,8 +702,12 @@ pub fn isctype_l(e: &mut Engine, c: i32, mask: u32, locale: u32) -> u32 {
             let info = e.mem.u32(update);
             let code_page = e.mem.u32(info + 4);
             let lcid = e.mem.u32(info + 0x14);
-            let ok =
-                crt_get_string_type_a(e, update, 1, text, length, kind_slot, code_page, lcid, 1);
+            let ok = e
+                .call(
+                    0x00ee_13a3,
+                    &[update, 1, text, length, kind_slot, code_page, lcid, 1],
+                )
+                .u32();
             if ok == 0 {
                 locale_update_release(e, update);
                 return 0;
@@ -1531,7 +1535,7 @@ fn string_type_ansi(
             )
             .u32();
         if converted != 0 {
-            free(e, Ptr::new(converted));
+            e.call(FREE_CRT, &[converted]);
         }
         result
     })
@@ -2021,7 +2025,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
                 sized = size != 0;
             }
             if sized {
-                result = calloc_crt(e, 1, size).addr();
+                result = e.call(0x00ed_0d24, &[1, size]).u32();
                 if result != 0 {
                     let written = e
                         .call(
@@ -2030,7 +2034,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
                         )
                         .u32();
                     if written == 0 {
-                        free(e, Ptr::new(result));
+                        e.call(FREE_CRT, &[result]);
                         result = 0;
                     } else if a.length != u32::MAX {
                         e.mem.set_u32(a.length_slot, written);
