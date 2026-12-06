@@ -427,7 +427,7 @@ const CONTROL_6: u32 = CONTROL + 0x6000;
 /// the words each may answer (drawn from the sixth stream; registered only in the sixth part's
 /// worlds, which are the fifth part's with the sixth made over them).
 const DOUBLES_6: &[(u32, &[u32])] = &[
-    (0x0040_1000, &[0, BLOCK_6, BLOCK_6_B, BLOCK_6_B]), // the allocation
+    (0x00aa_3e40, &[0, BLOCK_6, BLOCK_6_B, BLOCK_6_B]), // the allocation
     (0x0096_a2d0, &[LIST_6, LIST_6, LIST_6_EMPTY]),     // the list's constructor
     (0x0047_02f0, UNREAD),                              // the list's deleting destructor
     (0x0088_1510, &[0, PACKAGE, PACKAGE_B]),            // Actor::GetPackageSetAsPcurrent
@@ -1714,7 +1714,7 @@ impl World {
     /// reference [`FORM`] (no flag 0x20 or 0x800, no actor, never the player, in a cell); neither
     /// package skips as the current one (no flags, no script package).
     fn seed_missed_placement(&mut self, e: &mut Engine) {
-        self.set_answers_6(e, 0x0040_1000, &[BLOCK_6]);
+        self.set_answers_6(e, 0x00aa_3e40, &[BLOCK_6]);
         self.set_answers_6(e, 0x0096_a2d0, &[LIST_6]);
         self.set_answers_6(e, 0x0067_4dd0, &[0]);
         self.set_answers_6(e, 0x0068_0c30, &[1]);
@@ -4432,9 +4432,9 @@ fn the_sixth_part_reaches_every_branch() {
             "an item record with its extra list",
         ],
         |e, _| {
-            let entry = last_answer_6(e, 0x0040_1000);
+            let entry = last_answer_6(e, 0x00aa_3e40);
             vec![
-                calls_6(e, 0x0040_1000) > 0,
+                calls_6(e, 0x00aa_3e40) > 0,
                 calls_6(e, 0x008b_8e90) > 0,
                 calls_6(e, 0x0073_b460) > 0,
                 calls_6(e, 0x0056_8ad0) > 0,

@@ -877,7 +877,7 @@ pub fn decode_pointer(e: &mut Engine, value: u32) -> u32 {
 // Translated from 00ed0f89 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `__encoded_null` (engine map): `__encode_pointer(0)`.
 pub fn encoded_null(e: &mut Engine) -> u32 {
-    encode_pointer(e, 0)
+    e.call(ENCODE_POINTER, &args![0u32]).u32()
 }
 
 // Translated from 00ed100d (decompiled, FalloutNV.exe 1.4.0.525)
@@ -889,7 +889,7 @@ pub fn set_flsgetvalue(e: &mut Engine) -> u32 {
     let mut value = e.call(IMPORT_TLS_GET_VALUE, &[index]).u32();
     if value == 0 {
         let encoded = e.mem.u32(FLS_GET_VALUE_POINTER);
-        value = decode_pointer(e, encoded);
+        value = e.call(DECODE_POINTER, &args![encoded]).u32();
         let index = e.mem.u32(TLS_INDEX);
         e.call(IMPORT_TLS_SET_VALUE, &[index, value]);
     }
@@ -949,7 +949,7 @@ pub fn fn_00ec5eec(_e: &mut Engine, _unused_1: u32) {}
 /// `__initp_eh_hooks` (engine map; its word is not read): stores the
 /// encoded `00ed14b4` in `0126fe10`.
 pub fn initp_eh_hooks(e: &mut Engine, _unused_1: u32) {
-    let encoded = encode_pointer(e, 0x00ed_14b4);
+    let encoded = e.call(ENCODE_POINTER, &args![0x00ed_14b4u32]).u32();
     e.mem.set_u32(0x0126_fe10, encoded);
 }
 
@@ -962,16 +962,16 @@ const INITP_00EC7AF9: u32 = 0x00ec_7af9;
 /// CRT's eight pointer set-ups and keeps the encoded `00eccedb` at
 /// `011c19c0` (the exit routine `_amsg_exit` calls).
 pub fn init_pointers(e: &mut Engine) {
-    let null = encoded_null(e);
-    fn_00ede1fc(e, null);
-    fn_00ede18d(e, null);
+    let null = e.call(0x00ed_0f89, &args![]).u32();
+    e.call(0x00ed_e1fc, &args![null]);
+    e.call(0x00ed_e18d, &args![null]);
     e.call(INITP_00EC7AF9, &[null]);
-    fn_00ed2c6f(e, null);
-    fn_00ede17e(e, null);
-    initp_misc_winsig(e, null);
-    fn_00ec5eec(e, null);
-    initp_eh_hooks(e, null);
-    let exit = encode_pointer(e, 0x00ec_cedb);
+    e.call(0x00ed_2c6f, &args![null]);
+    e.call(0x00ed_e17e, &args![null]);
+    e.call(0x00eddf6c, &args![null]);
+    e.call(0x00ec_5eec, &args![null]);
+    e.call(0x00ed_1538, &args![null]);
+    let exit = e.call(ENCODE_POINTER, &args![0x00ec_cedbu32]).u32();
     e.mem.set_u32(ENCODED_EXIT, exit);
 }
 
@@ -1053,7 +1053,7 @@ pub fn mtinitlocknum(e: &mut Engine, number: u32) -> u32 {
     } else {
         free(e, Ptr::new(section));
     }
-    fn_00eddf30(e);
+    e.call(0x00ed_df30, &args![]);
     result
 }
 
@@ -1085,7 +1085,7 @@ pub fn amsg_exit(e: &mut Engine, number: u32) {
     e.call(FF_MSGBANNER, &[]);
     e.call(NMSG_WRITE, &[number]);
     let encoded = e.mem.u32(ENCODED_EXIT);
-    let exit = decode_pointer(e, encoded);
+    let exit = e.call(DECODE_POINTER, &args![encoded]).u32();
     e.call(exit, &[0xff]);
 }
 
@@ -1136,7 +1136,7 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     lock(e, 0xd);
     let mbc = e.mem.u32(block + 0x68);
     e.call(IMPORT_INTERLOCKED_INCREMENT, &[mbc]);
-    fn_00ed1153(e);
+    e.call(0x00ed_1153, &args![]);
     lock(e, 0xc);
     e.mem.set_u32(block + 0x6c, locale);
     if locale == 0 {
@@ -1145,7 +1145,7 @@ pub fn initptd(e: &mut Engine, block: u32, locale: u32) {
     }
     let info = e.mem.u32(block + 0x6c);
     e.call(ADD_LOCALE_REF, &[info]);
-    fn_00ed115c(e);
+    e.call(0x00ed_115c, &args![]);
 }
 
 // Translated from 00ed1041 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1156,7 +1156,7 @@ pub fn mtterm(e: &mut Engine) {
     let fls_index = e.mem.u32(FLS_INDEX);
     if fls_index != u32::MAX {
         let encoded = e.mem.u32(FLS_FREE_POINTER);
-        let fls_free = decode_pointer(e, encoded);
+        let fls_free = e.call(DECODE_POINTER, &args![encoded]).u32();
         e.call(fls_free, &[fls_index]);
         e.mem.set_u32(FLS_INDEX, u32::MAX);
     }
@@ -1232,7 +1232,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         FLS_FREE_POINTER,
     ] {
         let plain = e.mem.u32(slot);
-        let encoded = encode_pointer(e, plain);
+        let encoded = e.call(ENCODE_POINTER, &args![plain]).u32();
         e.mem.set_u32(slot, encoded);
     }
     if mtinitlocks(e) == 0 {
@@ -1240,7 +1240,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let encoded = e.mem.u32(FLS_ALLOC_POINTER);
-    let fls_alloc = decode_pointer(e, encoded);
+    let fls_alloc = e.call(DECODE_POINTER, &args![encoded]).u32();
     let fls_index = e.call(fls_alloc, &[FREE_FLS]).u32();
     e.mem.set_u32(FLS_INDEX, fls_index);
     if fls_index == u32::MAX {
@@ -1253,7 +1253,7 @@ pub fn mtinit(e: &mut Engine) -> u32 {
         return 0;
     }
     let encoded = e.mem.u32(FLS_SET_VALUE_POINTER);
-    let fls_set = decode_pointer(e, encoded);
+    let fls_set = e.call(DECODE_POINTER, &args![encoded]).u32();
     let fls_index = e.mem.u32(FLS_INDEX);
     if e.call(fls_set, &[fls_index, block]).u32() == 0 {
         mtterm(e);
@@ -2005,7 +2005,7 @@ fn convert_wide(e: &mut Engine, wide: u32, a: ConvertArgs) -> u32 {
             }
         }
     }
-    freea(e, wide);
+    e.call(0x00ec_8e14, &args![wide]);
     result
 }
 
@@ -2075,7 +2075,7 @@ pub fn freea(e: &mut Engine, buffer: u32) {
     if buffer != 0 {
         let block = buffer - 8;
         if e.mem.u32(block) == 0xdddd {
-            free(e, Ptr::new(block));
+            e.call(FREE_CRT, &args![Ptr::<()>::new(block)]);
         }
     }
 }
@@ -2117,7 +2117,7 @@ pub fn freefls(e: &mut Engine, block: u32) {
     lock(e, 0xc);
     let info = e.mem.u32(block + 0x6c);
     if info != 0 {
-        removelocaleref(e, info);
+        e.call(0x00ec_f645, &args![info]);
         if info != e.mem.u32(GLOBAL_LOCALE_INFO)
             && info != INITIAL_LOCALE_INFO
             && e.mem.u32(info) == 0
@@ -4842,7 +4842,7 @@ pub fn lseek_nolock(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u3
         0
     };
     if error != 0 {
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return 0xffff_ffff;
     }
     let entry = ioinfo(e, handle);
@@ -4876,7 +4876,7 @@ pub fn lseeki64_nolock(e: &mut Engine, handle: u32, low: u32, high: u32, origin:
     if position == 0xffff_ffff {
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
         if error != 0 {
-            dosmaperr(e, error);
+            e.call(0x00ec_8609, &args![error]);
             return u64::MAX;
         }
     }
@@ -4960,7 +4960,7 @@ pub fn close_nolock(e: &mut Engine, handle: u32) -> i32 {
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, 0);
     if error != 0 {
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         -1
     } else {
         0
@@ -5316,14 +5316,14 @@ fn tsopen_body(
     if os_handle == 0xffff_ffff {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         return errno_value(e);
     }
     let kind = e.call(IMPORT_GET_FILE_TYPE, &args![os_handle]).u32();
     if kind == 0 {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        dosmaperr(e, error);
+        e.call(0x00ec_8609, &args![error]);
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
         if error == 0 {
             set_errno(e, 0xd);
@@ -5394,7 +5394,7 @@ fn tsopen_body(
         let reopened = open(e, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-            dosmaperr(e, error);
+            e.call(0x00ec_8609, &args![error]);
             clear_open(e, handle);
             free_osfhnd(e, handle);
             return errno_value(e);
@@ -5855,7 +5855,7 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
         let base = e.mem.u32(stream + 8);
         let held = e.mem.u32(stream).wrapping_sub(base);
         if (held as i32) > 0 {
-            let handle = fileno(e, Ptr::new(stream));
+            let handle = e.call(0x00ed_806c, &args![stream]).u32();
             let written = write(e, handle, Ptr::new(base), held);
             if written as u32 == held {
                 let flags = e.mem.u32(stream + 0xc);
@@ -5912,7 +5912,7 @@ pub fn getbuf(e: &mut Engine, stream: Ptr) {
 /// is written alone. A short write sets `_IOERR` and answers -1; else the character (as a byte).
 pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     let stream = stream.addr();
-    let handle = fileno(e, Ptr::new(stream));
+    let handle = e.call(0x00ed_806c, &args![stream]).u32();
     let flags = e.mem.u32(stream + 0xc);
     let fail = |e: &mut Engine| -> i32 {
         let flags = e.mem.u32(stream + 0xc) | 0x20;
@@ -5942,7 +5942,7 @@ pub fn flsbuf(e: &mut Engine, character: u32, stream: Ptr) -> i32 {
     e.mem.set_u32(stream + 4, 0);
     let mut written = 0i32;
     if flags & 0x10c == 0 {
-        let iob = iob_func(e).addr();
+        let iob = e.call(0x00ec_df44, &args![]).u32();
         let standard = stream == iob.wrapping_add(0x20) || stream == iob.wrapping_add(0x40);
         if !standard || isatty(e, handle) == 0 {
             getbuf(e, Ptr::new(stream));

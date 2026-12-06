@@ -169,6 +169,86 @@ pub fn reserve_more(e: &mut Engine, allocator: Ptr, array: Ptr, element: i32) {
     );
 }
 
+/// Allocate a block through the calling thread's Havok heap allocator.
+pub(super) fn router_alloc(e: &mut Engine, size: u32) -> u32 {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let allocator = e.mem.u32(router.wrapping_add(0x10));
+    e.vcall(allocator, 4, &args![size]).u32()
+}
+
+/// Return a block and its allocation size to the calling thread's Havok heap allocator.
+pub(super) fn router_free(e: &mut Engine, block: u32, size: u32) {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let allocator = e.mem.u32(router.wrapping_add(0x10));
+    e.vcall(allocator, 8, &args![block, size]);
+}
+
+/// Clear the array's length and free its buffer through the selected router allocator
+/// when the capacity flags say the array owns the buffer.
+pub(super) fn array_release(e: &mut Engine, array: u32, element_size: u32, allocator_offset: u32) {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let allocator = e.mem.u32(router.wrapping_add(allocator_offset));
+    let data = e.mem.u32(array);
+    let capacity = e.mem.u32(array.wrapping_add(8));
+    e.mem.set_u32(array.wrapping_add(4), 0);
+    if (capacity as i32) >= 0 {
+        let bytes = (capacity & 0x3fff_ffff).wrapping_mul(element_size);
+        e.vcall(allocator, 0x10, &args![data, bytes]);
+    }
+}
+
+/// Reserves `bytes` (rounded up to 0x80) from the router's bump cursor and returns the cursor
+/// before the allocation.
+fn bump_allocate(e: &mut Engine, bytes: u32) -> u32 {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let saved = e.mem.u32(router);
+    e.mem
+        .set_u32(router, saved.wrapping_add(bytes.wrapping_add(0x7f) & !0x7f));
+    saved
+}
+
+/// Starts an `hkArray` on the bump cursor: `capacity` elements of `element_size` bytes, the
+/// storage flagged as not owned. Returns the saved cursor.
+pub(super) fn bump_array(e: &mut Engine, array: u32, capacity: u32, element_size: u32) -> u32 {
+    e.mem.set_u32(array, 0);
+    e.mem.set_u32(array.wrapping_add(4), 0);
+    e.mem.set_u32(array.wrapping_add(8), 0x8000_0000);
+    let saved = bump_allocate(e, capacity.wrapping_mul(element_size));
+    e.mem.set_u32(array, saved);
+    e.mem.set_u32(array.wrapping_add(8), capacity | 0x8000_0000);
+    saved
+}
+
+/// Gives a bump-allocated array back: an array still on its storage is emptied, the cursor goes
+/// back to `saved`, then the array is released like any other.
+pub(super) fn bump_array_release(e: &mut Engine, array: u32, saved: u32, element_size: u32) {
+    if e.mem.u32(array) == saved {
+        e.mem.set_u32(array.wrapping_add(4), 0);
+    }
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    e.mem.set_u32(router, saved);
+    array_release(e, array, element_size, 0x10);
+}
+
+/// Append one 4-byte element to a world array, growing it through the thread's allocator.
+pub(super) fn array_push_word(e: &mut Engine, array: u32, value: u32) {
+    let router = typed_call!(FAMILY, 0x00c8_5750, agents::memory_router(e));
+    let capacity = e.mem.u32(array.wrapping_add(8)) & 0x3fff_ffff;
+    if e.mem.u32(array.wrapping_add(4)) == capacity {
+        let allocator = e.mem.u32(router.wrapping_add(0x10));
+        typed_call!(
+            FAMILY,
+            0x00c9_0940,
+            reserve_more(e, Ptr::new(allocator), Ptr::new(array), 4)
+        );
+    }
+    let data = e.mem.u32(array);
+    let size = e.mem.u32(array.wrapping_add(4));
+    e.mem
+        .set_u32(data.wrapping_add(size.wrapping_mul(4)), value);
+    e.mem.set_u32(array.wrapping_add(4), size.wrapping_add(1));
+}
+
 // Typed from 00cb2450
 /// `hkQuaternion::setAxisAngle` (Xbox PDB; `thiscall(this, &axis, angle)`): `sin(angle / 2) *
 /// axis` (the C runtime's sine, stored as a float) in the first three lanes and the fourth, then the

@@ -103,7 +103,8 @@ fn world(e: &mut Engine) {
     e.mem.set_f32(0x0101_6248, 0.75);
     e.mem.set_f32(0x0102_295c, -0.5);
     e.mem.set_f32(0x0102_3cd8, 0.8);
-    e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    // `operator new` (`00401000`) is native in the CRT family: it allocates through the double at
+    // `ALLOCATE` below, as the trees' own allocations do.
     e.register(0x0040_1030, |e, a| {
         e.mem.free(a[0]);
         Ret::default()
@@ -153,8 +154,30 @@ fn tree(e: &mut Engine) -> Ptr<Tree> {
     tree
 }
 
+/// The CRT functions SpeedTree's natives reach through `typed_call!`. A test that doubles `atan2`
+/// (`00ec9760`), a CRT member, names no CRT family, and these go by address in it.
+const CRT_BY_ADDRESS: &[u32] = &[0x00ec_6130, 0x00ec_62c0, 0x00ec_85e3, 0x00ec_adb8];
+
+/// The families every tree test names after SpeedTree's (and the CRT's), and the calls it ignores.
+fn tree_families(d: Diff) -> Diff {
+    d.family(&forms::FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&[
+            0x0044_a880,
+            0x0044_a8c0,
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90,
+            0x0065_f7f0,
+            0x0082_5c00,
+        ])
+}
+
 trait TreeDiff {
     fn speedtree(self) -> Diff;
+
+    /// [`TreeDiff::speedtree`] without the CRT family, for a test that doubles `atan2`.
+    fn speedtree_doubling_atan2(self) -> Diff;
 
     fn object_case(
         self,
@@ -165,19 +188,11 @@ trait TreeDiff {
 
 impl TreeDiff for Diff {
     fn speedtree(self) -> Diff {
-        self.family(&SPEEDTREE)
-            .family(&crt::CRT)
-            .family(&forms::FORMS)
-            .family(&leaf::LEAVES)
-            .ignore_calls(&[
-                0x0044_a880,
-                0x0044_a8c0,
-                0x0044_a970,
-                0x0044_a9d0,
-                0x0044_ab90,
-                0x0065_f7f0,
-                0x0082_5c00,
-            ])
+        tree_families(self.family(&SPEEDTREE).family(&crt::CRT))
+    }
+
+    fn speedtree_doubling_atan2(self) -> Diff {
+        tree_families(self.family(&SPEEDTREE)).goes_by_address(CRT_BY_ADDRESS)
     }
 
     fn object_case(
@@ -954,7 +969,7 @@ fn tree_list(e: &mut Engine, trees: &[Ptr<Tree>]) {
 fn set_camera() {
     for control_word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b0_6c10, speedtreert::set_camera(u32, u32)))
-            .speedtree()
+            .speedtree_doubling_atan2()
             .control_words(&[control_word])
             .inputs(&[Input::Of(&[8, 9, 0, 1, 2, 3, 4, 5, 6, 7]), Input::F32])
             .max_cases(80)

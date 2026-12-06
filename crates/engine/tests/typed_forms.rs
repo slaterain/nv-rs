@@ -87,8 +87,9 @@ const FORM_ENUM_TABLE: u32 = 0x0118_7000;
 const GROUP_TAG: u32 = 0x0118_7020;
 const GROUP_TAG_VALUE: u32 = 0x5055_5247;
 
-// Callees with a double of their own.
-const OPERATOR_NEW: u32 = 0x0040_1000;
+// Callees with a double of their own. `MemoryManager::allocate` stands in for the allocation
+// `operator new` makes (`operator new` itself is native in the CRT family).
+const ALLOCATE: u32 = 0x00aa_3e40;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const BUFFER_REALLOC: u32 = 0x0042_f5d0;
 const MAP_LOOKUP: u32 = 0x0085_3130;
@@ -424,11 +425,11 @@ fn world(e: &mut Engine) {
         0x0048_6d60,
         0x0048_6ca0,
     );
-    e.register(OPERATOR_NEW, |e, a| {
+    e.register(ALLOCATE, |e, a| {
         if e.mem.u32(NEW_FAILS) != 0 {
             ret(0)
         } else {
-            ret(heap_block(e, a[0]))
+            ret(heap_block(e, a[1]))
         }
     });
     e.register(OPERATOR_DELETE, |_, _| ret(0));
