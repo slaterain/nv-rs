@@ -1,11 +1,11 @@
 //! The navmesh obstacle manager's update queues and Havok listeners: pushing rigid bodies on the
-//! add/remove update lists, and adding/removing the entity and activation listeners on a rigid
-//! body's Havok entity.
+//! add/remove update lists, adding/removing the entity and activation listeners on a rigid body's
+//! Havok entity, and the listeners' callbacks (`006c0190`, `006c01d0`, `006c0280`).
 
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-use super::FAMILY;
+use super::{obstacle_manager_life, obstacle_ops, FAMILY};
 
 /// Callees.
 const QUEUE_PUSH: u32 = 0x006c_5ff0;
@@ -14,6 +14,7 @@ const ENTITY_ADD_ENTITY_LISTENER: u32 = 0x00c9_c5b0;
 const ENTITY_ADD_ACTIVATION_LISTENER: u32 = 0x00c9_c700;
 const ENTITY_REMOVE_ENTITY_LISTENER: u32 = 0x00c9_c670;
 const ENTITY_REMOVE_ACTIVATION_LISTENER: u32 = 0x00c9_c0f0;
+const ENTITY_USER_DATA: u32 = 0x004b_5a80;
 
 /// The manager's `ObstaclesToAddToUpdateList` offset.
 const QUEUE_ADD: u32 = 0x60;
@@ -30,6 +31,62 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
         e.mem.set_u32(slot.addr(), value);
         e.call(operation, &args![list, slot.addr()]);
     })
+}
+
+/// A Havok callback's entity's user data (`004b5a80`, `cdecl`: the word at `+0x0c`, null for
+/// null), the rigid body the manager registered.
+fn entity_user_data(e: &mut Engine, entity: u32) -> u32 {
+    e.call(ENTITY_USER_DATA, &args![entity]).u32()
+}
+
+/// The manager instance ([`obstacle_manager_life::instance`]).
+fn manager(e: &mut Engine) -> Ptr {
+    typed_call!(FAMILY, 0x006c_0720, obstacle_manager_life::instance(e))
+}
+
+// Typed from 006c0190
+/// `bhkObstacleDeactivationListener::entityDeactivatedCallback` (Xbox PDB): for an entity with
+/// user data, [`queue_obstacle_remove`] on the manager with that data.
+pub fn entity_deactivated(e: &mut Engine, _this: Ptr, entity: u32) {
+    let user_data = entity_user_data(e, entity);
+    if user_data != 0 {
+        let manager = manager(e);
+        typed_call!(
+            FAMILY,
+            0x006c_1c90,
+            queue_obstacle_remove(e, manager, user_data)
+        );
+    }
+}
+
+// Typed from 006c01d0
+/// `bhkObstacleDeactivationListener::entityActivatedCallback` (Xbox PDB): for an entity with
+/// user data, [`queue_obstacle_add`] on the manager with that data.
+pub fn entity_activated(e: &mut Engine, _this: Ptr, entity: u32) {
+    let user_data = entity_user_data(e, entity);
+    if user_data != 0 {
+        let manager = manager(e);
+        typed_call!(
+            FAMILY,
+            0x006c_1c70,
+            queue_obstacle_add(e, manager, user_data)
+        );
+    }
+}
+
+// Typed from 006c0280
+/// `bhkObstacleRemovalListener::entityRemovedCallback` (Xbox PDB): for an entity with user data,
+/// `OnObstacleLost3D` ([`obstacle_ops::obstacle_lost_3d`]) on the manager with that data.
+pub fn entity_removed(e: &mut Engine, _this: Ptr, entity: u32) {
+    let user_data = entity_user_data(e, entity);
+    if user_data != 0 {
+        let manager = manager(e);
+        typed_call!(
+            FAMILY,
+            0x006c_1cb0,
+            obstacle_ops::obstacle_lost_3d(e, manager, user_data)
+        );
+    }
 }
 
 // Typed from 006c1c70

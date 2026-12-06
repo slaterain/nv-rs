@@ -1,12 +1,14 @@
-//! The `NavMeshObstacleManager`'s door handlers (`006c0dc0`, `006c1060`), the reference
-//! replacement (`006c1920`) and the node-tree obstacle builders (`006c2210`, `006c2550`).
+//! The `NavMeshObstacleManager`'s reference queues (`006c0c30`, `006c0c80`), door handlers
+//! (`006c0dc0`, `006c0f10`, `006c1060`), lost-3D handler (`006c1cb0`), the reference replacement
+//! (`006c1920`) and the node-tree obstacle builders (`006c2210`, `006c2550`).
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::{
-    obstacle_build, obstacle_containers, obstacle_data, obstacle_debug, obstacle_listeners, FAMILY,
+    ni_pointer_map, obstacle_build, obstacle_containers, obstacle_data, obstacle_debug,
+    obstacle_listeners, FAMILY,
 };
 
 /// Callees.
@@ -15,15 +17,13 @@ const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 const NI_POINTER_COPY: u32 = 0x0055_9a40;
 const NI_POINTER_SET: u32 = 0x0066_b0d0;
 const LIST_ADD_HEAD: u32 = 0x005a_e3d0;
+const LIST_ADD_TAIL: u32 = 0x0090_5820;
 const LIST_REMOVE: u32 = 0x0090_5330;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
-const MAP_GET: u32 = 0x006c_62d0;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
-const ADD_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c30;
-const REMOVE_OBSTACLE_FOR_REFERENCE: u32 = 0x006c_0c80;
 const OBSTACLE_ARRAY_ADD: u32 = 0x006c_61b0;
 const REMOVE_BOUNDING_BOX_NODE: u32 = 0x006c_5c50;
 const FORM_TYPE: u32 = 0x0040_1170;
@@ -39,9 +39,15 @@ const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
+const SETTING_VALUE_ADDRESS: u32 = 0x0040_8d60;
+const FORM_LOOKUP_BY_ID: u32 = 0x0048_39c0;
+
+/// The obstacle setting (`011d73e4`): the reference queues do nothing while its byte is zero.
+const OBSTACLES_SETTING: u32 = 0x011d_73e4;
 
 /// The `NavMeshObstacleManager` field offsets.
 const QUEUED_REFS_TO_ADD: u32 = 0x2c;
+const QUEUED_REFS_TO_REMOVE: u32 = 0x34;
 const FORM_ID_MAP: u32 = 0x1c;
 const OBSTACLES_UPDATE_LIST: u32 = 0x3c;
 const RIGID_BODY_TO_OBSTACLE_MAP: u32 = 0xe0;
@@ -53,6 +59,7 @@ const B_DRAW_OBSTACLES: u32 = 0x198;
 
 /// The `ReferenceObstacleArray` and `ObstacleData` field offsets.
 const OBSTACLES: u32 = 0x0c;
+const I_FORM_ID: u32 = 0x08;
 const SP_PARENT_ARRAY: u32 = 0x08;
 const P_RIGID_BODY: u32 = 0x0c;
 const B_ACTIVE: u32 = 0x74;
@@ -66,20 +73,20 @@ const DOOR_FORM_TYPE: u32 = 0x1c;
 const OBSTACLE_DATA_SIZE: u32 = 0x8c;
 
 /// `NiPointer::operator->`: the pointer held in the slot.
-fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
-fn pointer_init(e: &mut Engine, slot: u32, value: u32) {
+pub(super) fn pointer_init(e: &mut Engine, slot: u32, value: u32) {
     e.call(NI_POINTER_INIT, &args![slot, value]);
 }
 
-fn pointer_release(e: &mut Engine, slot: u32) {
+pub(super) fn pointer_release(e: &mut Engine, slot: u32) {
     e.call(NI_POINTER_RELEASE, &args![slot]);
 }
 
 /// `NiPointer(const NiPointer &)` into a fresh slot.
-fn pointer_copy(e: &mut Engine, slot: u32, source: u32) {
+pub(super) fn pointer_copy(e: &mut Engine, slot: u32, source: u32) {
     e.call(NI_POINTER_COPY, &args![slot, source]);
 }
 
@@ -89,7 +96,7 @@ fn array_size(e: &mut Engine, array: u32) -> u32 {
 }
 
 /// `BSSimpleArray::operator[]`: the address of element `index`.
-fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
+pub(super) fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
     typed_call!(
         leaf::FAMILY,
         0x0087_7a30,
@@ -98,29 +105,29 @@ fn array_at(e: &mut Engine, array: u32, index: u32) -> u32 {
 }
 
 /// The `Obstacles` array of the `ReferenceObstacleArray` held by `slot`.
-fn obstacles_of(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn obstacles_of(e: &mut Engine, slot: u32) -> u32 {
     pointer_get(e, slot) + OBSTACLES
 }
 
 /// The `Navmeshes` array of the `ObstacleData` held by `slot`.
-fn navmeshes_of(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn navmeshes_of(e: &mut Engine, slot: u32) -> u32 {
     pointer_get(e, slot) + NAVMESHES
 }
 
 /// Number of obstacles in the `ReferenceObstacleArray` held by `slot`.
-fn obstacle_count(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn obstacle_count(e: &mut Engine, slot: u32) -> u32 {
     let obstacles = obstacles_of(e, slot);
     array_size(e, obstacles)
 }
 
 /// Number of navmeshes recorded by the `ObstacleData` held by `slot`.
-fn navmesh_count(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn navmesh_count(e: &mut Engine, slot: u32) -> u32 {
     let navmeshes = navmeshes_of(e, slot);
     array_size(e, navmeshes)
 }
 
 /// The rigid body of the `ObstacleData` held by `slot`.
-fn rigid_body_of(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn rigid_body_of(e: &mut Engine, slot: u32) -> u32 {
     let obstacle = pointer_get(e, slot);
     pointer_get(e, obstacle + P_RIGID_BODY)
 }
@@ -150,7 +157,24 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
 /// `map.GetAt(key, &out)`: true when the key is present; the value is put in the `NiPointer` at
 /// `out`.
 fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
-    e.call(MAP_GET, &args![map, key, out]).bool()
+    typed_call!(
+        FAMILY,
+        0x006c_62d0,
+        ni_pointer_map::map_get(e, Ptr::new(map), key, Ptr::new(out))
+    )
+}
+
+/// The value of the obstacle setting (`00408d60` on `011d73e4`: the address of its byte).
+fn obstacles_enabled(e: &mut Engine) -> bool {
+    let value = e
+        .call(SETTING_VALUE_ADDRESS, &args![OBSTACLES_SETTING])
+        .u32();
+    e.mem.u8(value) != 0
+}
+
+/// `TESForm::GetFormID` of a reference.
+fn form_id_of(e: &mut Engine, reference: u32) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference))
 }
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
@@ -239,10 +263,65 @@ fn rigid_body_has_motion_type(e: &mut Engine, rigid_body: u32, types: &[u32]) ->
     })
 }
 
+// Typed from 006c0c30
+/// `NavMeshObstacleManager::AddObstacleForReference` (Xbox PDB): when the obstacle setting
+/// (`011d73e4`) is on and the reference is not in `QueuedListOfRefsToAdd` yet, adds it at the
+/// head.
+pub fn add_obstacle_for_reference(e: &mut Engine, this: Ptr, reference: u32) {
+    if !obstacles_enabled(e) {
+        return;
+    }
+    let queue = this.addr() + QUEUED_REFS_TO_ADD;
+    if !list_contains(e, queue, reference) {
+        list_operation(e, LIST_ADD_HEAD, queue, reference);
+    }
+}
+
+// Typed from 006c0c80
+/// `NavMeshObstacleManager::RemoveObstacleForReference` (Xbox PDB): when the obstacle setting is
+/// on, takes the reference out of `QueuedListOfRefsToAdd`; unless its form id is already in
+/// `QueuedListOfRefsToRemove`, and when `FormIDMap` has an entry for it, unregisters the Havok
+/// listeners (`006c1e00`) of the rigid body of each of its obstacles and queues the form id in
+/// `QueuedListOfRefsToRemove` (`AddTail`).
+pub fn remove_obstacle_for_reference(e: &mut Engine, this: Ptr, reference: u32) {
+    if !obstacles_enabled(e) {
+        return;
+    }
+    let base = this.addr();
+    list_operation(e, LIST_REMOVE, base + QUEUED_REFS_TO_ADD, reference);
+    let queued_to_remove = base + QUEUED_REFS_TO_REMOVE;
+    let form_id = form_id_of(e, reference);
+    if list_contains(e, queued_to_remove, form_id) {
+        return;
+    }
+    e.with_stack(4, |e, array| {
+        let array = array.addr();
+        pointer_init(e, array, 0);
+        let form_id = form_id_of(e, reference);
+        if map_get(e, base + FORM_ID_MAP, form_id, array) {
+            let mut index = 0;
+            while index < obstacle_count(e, array) {
+                let obstacles = obstacles_of(e, array);
+                let element = array_at(e, obstacles, index);
+                let rigid_body = rigid_body_of(e, element);
+                typed_call!(
+                    FAMILY,
+                    0x006c_1e00,
+                    obstacle_listeners::unregister_listeners(e, this, rigid_body)
+                );
+                index += 1;
+            }
+            let form_id = form_id_of(e, reference);
+            list_operation(e, LIST_ADD_TAIL, queued_to_remove, form_id);
+        }
+        pointer_release(e, array);
+    });
+}
+
 // Typed from 006c0dc0
 /// Door handler (between `RemoveObstacleForReference` and `OnDoorClose`; whether this is the
 /// "door opened" handler is inferred, not confirmed): for a non-sliding door reference calls
-/// `AddObstacleForReference` (`006c0c30`); then, unless the reference is in `ClosedDoorMap`,
+/// [`add_obstacle_for_reference`]; then, unless the reference is in `ClosedDoorMap`,
 /// takes it out of `QueuedListOfDoorsToAdd` when it is there; then, unless it is in
 /// `OpenDoorMap`, queues its form id in `QueuedListOfDoorsToRemove` (`AddHead`) when not
 /// queued yet.
@@ -252,7 +331,11 @@ pub fn door_opened(e: &mut Engine, this: Ptr, reference: u32) {
         return;
     };
     if ordinary {
-        e.call(ADD_OBSTACLE_FOR_REFERENCE, &args![this, reference]);
+        typed_call!(
+            FAMILY,
+            0x006c_0c30,
+            add_obstacle_for_reference(e, this, reference)
+        );
     }
     e.with_stack(4, |e, array| {
         let array = array.addr();
@@ -277,9 +360,49 @@ pub fn door_opened(e: &mut Engine, this: Ptr, reference: u32) {
     });
 }
 
+// Typed from 006c0f10
+/// `NavMeshObstacleManager::OnDoorClose` (Xbox PDB): for a non-sliding door reference calls
+/// [`remove_obstacle_for_reference`]; then, unless the reference is in `OpenDoorMap`, takes its
+/// form id out of `QueuedListOfDoorsToRemove` when it is there; then, unless it is in
+/// `ClosedDoorMap`, queues the reference in `QueuedListOfDoorsToAdd` (`AddHead`) when it is not
+/// there.
+pub fn door_closed(e: &mut Engine, this: Ptr, reference: u32) {
+    let base = this.addr();
+    let Some(ordinary) = is_ordinary_door(e, reference) else {
+        return;
+    };
+    if ordinary {
+        typed_call!(
+            FAMILY,
+            0x006c_0c80,
+            remove_obstacle_for_reference(e, this, reference)
+        );
+    }
+    e.with_stack(4, |e, array| {
+        let array = array.addr();
+        pointer_init(e, array, 0);
+        let form_id = form_id_of(e, reference);
+        if !map_get(e, base + OPEN_DOOR_MAP, form_id, array) {
+            let queued = base + QUEUED_DOORS_TO_REMOVE;
+            let form_id = form_id_of(e, reference);
+            if list_contains(e, queued, form_id) {
+                let form_id = form_id_of(e, reference);
+                list_operation(e, LIST_REMOVE, queued, form_id);
+            }
+        }
+        let form_id = form_id_of(e, reference);
+        if !map_get(e, base + CLOSED_DOOR_MAP, form_id, array) {
+            let queued = base + QUEUED_DOORS_TO_ADD;
+            if !list_contains(e, queued, reference) {
+                list_operation(e, LIST_ADD_HEAD, queued, reference);
+            }
+        }
+        pointer_release(e, array);
+    });
+}
+
 // Typed from 006c1060
-/// Door-gone handler: for a non-sliding door reference calls `RemoveObstacleForReference`
-/// (`006c0c80`); then takes the reference out of `QueuedListOfRefsToAdd`; when it is in
+/// Door-gone handler: for a non-sliding door reference calls [`remove_obstacle_for_reference`]; then takes the reference out of `QueuedListOfRefsToAdd`; when it is in
 /// `QueuedListOfDoorsToAdd` takes it out of there, else queues its form id in
 /// `QueuedListOfDoorsToRemove` (`AddHead`) unless already queued.
 pub fn door_gone(e: &mut Engine, this: Ptr, reference: u32) {
@@ -288,7 +411,11 @@ pub fn door_gone(e: &mut Engine, this: Ptr, reference: u32) {
         return;
     };
     if ordinary {
-        e.call(REMOVE_OBSTACLE_FOR_REFERENCE, &args![this, reference]);
+        typed_call!(
+            FAMILY,
+            0x006c_0c80,
+            remove_obstacle_for_reference(e, this, reference)
+        );
     }
     list_operation(e, LIST_REMOVE, base + QUEUED_REFS_TO_ADD, reference);
     let doors_to_add = base + QUEUED_DOORS_TO_ADD;
@@ -392,6 +519,37 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
             index += 1;
         }
         pointer_release(e, array);
+    });
+}
+
+// Typed from 006c1cb0
+/// `NavMeshObstacleManager::OnObstacleLost3D` (Xbox PDB): looks the rigid body up in
+/// `RigidBodyToObstacleMap`; for an obstacle found, looks up (`004839c0`) the form whose id its
+/// parent `ReferenceObstacleArray` holds and, when there is one, calls
+/// [`remove_obstacle_for_reference`] with it.
+pub fn obstacle_lost_3d(e: &mut Engine, this: Ptr, rigid_body: u32) {
+    e.with_stack(4, |e, obstacle| {
+        let obstacle = obstacle.addr();
+        pointer_init(e, obstacle, 0);
+        if map_get(
+            e,
+            this.addr() + RIGID_BODY_TO_OBSTACLE_MAP,
+            rigid_body,
+            obstacle,
+        ) {
+            let data = pointer_get(e, obstacle);
+            let parent = e.mem.u32(data + SP_PARENT_ARRAY);
+            let form_id = e.mem.u32(parent + I_FORM_ID);
+            let form = e.call(FORM_LOOKUP_BY_ID, &args![form_id]).u32();
+            if form != 0 {
+                typed_call!(
+                    FAMILY,
+                    0x006c_0c80,
+                    remove_obstacle_for_reference(e, this, form)
+                );
+            }
+        }
+        pointer_release(e, obstacle);
     });
 }
 

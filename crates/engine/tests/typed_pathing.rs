@@ -22,10 +22,10 @@ use engine_typed::pathing::{
     manager_messages, manager_result, manager_state, max_cost, mesh_util, navmesh, navmesh_arrays,
     navmesh_bounds, navmesh_misc, navmesh_records, ni_pointer_map, obstacle, obstacle_build,
     obstacle_containers, obstacle_data, obstacle_debug, obstacle_geometry, obstacle_listener_ctors,
-    obstacle_listeners, obstacle_manager, obstacle_ops, path_arrays, path_holders, pathfind,
-    pathfind_accessors, point, portal_edge_swap, pov, pov_arrays, pov_search, pov_search_misc,
-    request, scrap_records, search, search_variants, smoother_arrays, smoother_pov, task_messages,
-    triangle,
+    obstacle_listeners, obstacle_manager, obstacle_manager_life, obstacle_ops, path_arrays,
+    path_holders, pathfind, pathfind_accessors, point, portal_edge_swap, pov, pov_arrays,
+    pov_search, pov_search_misc, request, scrap_records, search, search_variants, smoother_arrays,
+    smoother_pov, task_messages, triangle,
 };
 use std::cell::Cell;
 
@@ -524,6 +524,7 @@ type LocalAt = (u32, usize, u32);
 const LOCALS: &[(u32, &[LocalAt])] = &[
     (0x0069_0860, &HOLDER),
     (0x0069_0890, &HOLDER),
+    (0x006c_09f0, &HOLDER),
     (0x0069_ad00, &HOLDER),
     (0x006d_d610, &HOLDER),
     (0x006d_d640, &HOLDER),
@@ -719,8 +720,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_0dc0, &[0x006c_0c30]),
-    (0x006c_1060, &[0x006c_0c80]),
+    (0x006c_09f0, &[0x0055_9120, 0x0069_0890]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
@@ -3217,7 +3217,7 @@ fn task_group_initialize() {
             let start = case.word(1);
             e.register(0x00b0_0a00, |_, _| ret(0x1234));
             e.register_double(0x00b0_0a80, move |_, _| ret(create));
-            e.register_double(0x006c_08e0, move |_, _| ret(start));
+            e.register_double(0x00b0_0ae0, move |_, _| ret(start));
             vec![task]
         })
         .run()
@@ -3229,7 +3229,7 @@ fn task_group_destroy() {
     Diff::new(entry!(0x006e_ac40, pathing::task_group::destroy(Ptr)))
         .family(&pathing::PATHING)
         .setup(|e, _| {
-            e.register(0x006c_09d0, |_, _| ret(0));
+            e.register(0x00b0_0bc0, |_, _| ret(0));
             e.register(0x00b0_0a00, |_, _| ret(0x2345));
             e.register(0x00b0_0c20, |_, _| ret(0));
             vec![0x4567]
@@ -10318,6 +10318,15 @@ fn ops_prepared_array(e: &mut Engine, navmeshes: u32) -> u32 {
     reference_obstacle_array(e, OP_PREPARED, [(1, navmeshes), (0, 1)])
 }
 
+/// A reference block: form id `0x44` at `+0xc`, a base form at `+0x20`.
+fn ops_reference(e: &mut Engine) -> u32 {
+    let reference = e.mem.alloc(0x24);
+    e.mem.set_u32(reference + 0xc, 0x44);
+    let form = e.mem.alloc(8);
+    e.mem.set_u32(reference + 0x20, form);
+    reference
+}
+
 /// Maps the obstacle setting's page and turns the setting on (the real `006c0c30`/`006c0c80`
 /// read it through `00408d60`).
 fn ops_obstacles_enabled(e: &mut Engine) {
@@ -14859,6 +14868,599 @@ fn refill_reference_obstacles() {
     .goes_by_address(OBSTACLE_BY_ADDRESS)
     .inputs(&[Input::Of(&[1, 0]), Input::Flag])
     .setup(reference_obstacles_args)
+    .run()
+    .assert_same();
+}
+
+// ---- pathfinding-006 group L: the obstacle manager's life, Havok callbacks, reference queues ----
+
+/// The case's cells the manager-life stubs read.
+const L_CREATE: u32 = 0x0300_2f60;
+const L_CHECK: u32 = 0x0300_2f64;
+const L_NEW: u32 = 0x0300_2f68;
+const L_USER: u32 = 0x0300_2f6c;
+const L_FORM: u32 = 0x0300_2f70;
+const L_RB_HIT: u32 = 0x0300_2f74;
+const L_RB_PREPARED: u32 = 0x0300_2f78;
+const L_NEW_COUNT: u32 = 0x0300_2f7c;
+/// The rigid-body map's hash (reading [`L_RB_PREPARED`]) and a plain key-modulo-4 hash.
+const L_HASH_RB: u32 = 0x7400_0004;
+const L_HASH_KEY: u32 = 0x7500_0004;
+/// The manager instance, the word whose bit 0 says it is built, and `fTimeToNextSwap`'s first value.
+const L_INSTANCE: u32 = 0x011d_71e0;
+const L_INSTANCE_GUARD: u32 = 0x011d_73a0;
+const L_TIME_TO_NEXT_SWAP: u32 = 0x0106_c398;
+
+/// The maps a manager at `base` holds: `FormIDMap` and the door maps as [`ops_manager`] makes
+/// them (from `OP_MAP`), the rigid body map hitting [`MAP_KEY`] when [`L_RB_HIT`] is set.
+fn life_map_at(e: &mut Engine, at: u32, base: u32) {
+    let cell = e.mem.u32(OP_MAP);
+    match at.wrapping_sub(base) {
+        0xe0 => {
+            let hit = e.mem.u32(L_RB_HIT) != 0;
+            map_stand_in(e, at, L_HASH_RB, hit);
+        }
+        0x1c => map_stand_in(e, at, MAP_HASH_OP, cell != 0),
+        0x100 => map_stand_in(e, at, MAP_HASH_OP, cell & 2 != 0),
+        0x110 => map_stand_in(e, at, MAP_HASH_OP, cell & 1 != 0),
+        _ => map_stand_in(e, at, MAP_HASH_OP, false),
+    }
+}
+
+/// Stands in for the manager-life callees on top of [`obstacle_ops_stubs`]: each logs its words;
+/// the map constructors build [`life_map_at`]'s maps (for the instance), the tasklet group's
+/// creation and check, the allocations, the entity's user data and the form lookup read the case's
+/// cells.
+fn life_stubs(e: &mut Engine) {
+    obstacle_ops_stubs(e);
+    ops_obstacles_enabled(e);
+    e.map(0x0106_c000, 0x1000);
+    e.mem.set_u32(L_TIME_TO_NEXT_SWAP, 0x3f40_0000);
+    e.register(L_HASH_RB, |e, a| map_hash(e, a[0], a[1], L_RB_PREPARED));
+    e.register(L_HASH_KEY, |_, a| ret(a[1] % 4));
+    logged(
+        e,
+        &[
+            0x0044_fae0,
+            0x0096_a2d0,
+            0x004e_e810,
+            0x006c_6450,
+            0x0044_dee0,
+            0x006c_60a0,
+            0x006c_6c10,
+            0x0045_d260,
+            0x0046_ffb0,
+            0x006c_6c40,
+            0x006c_6b80,
+            0x0048_3710,
+            0x006c_6350,
+            0x006c_6a80,
+            0x006c_6680,
+            0x004e_e840,
+            0x0044_fb00,
+            0x0040_4eb0,
+            0x0040_4ee0,
+            0x00ec_658f,
+            0x00b0_0bc0,
+            0x00b0_0c20,
+            0x006c_0100,
+            0x0061_f580,
+            0x0043_8af0,
+            0x0047_0470,
+            0x004e_e920,
+            0x006c_6700,
+            0x0042_fa40,
+            0x0069_93c0,
+            0x004d_ef90,
+        ],
+    );
+    e.register(0x006c_5fc0, |e, a| {
+        log(e, 0x006c_5fc0, a[0]);
+        log(e, 0x006c_5fc1, a[1]);
+        life_map_at(e, a[0], L_INSTANCE);
+        ret(a[0])
+    });
+    e.register(0x006c_6070, |e, a| {
+        log(e, 0x006c_6070, a[0]);
+        log(e, 0x006c_6071, a[1]);
+        life_map_at(e, a[0], L_INSTANCE);
+        ret(a[0])
+    });
+    e.register(0x00b0_0a00, |_, _| ret(0x5150));
+    e.register(0x00b0_0a80, |e, a| {
+        log(e, 0x00b0_0a80, a[0]);
+        log(e, 0x00b0_0a81, a[1]);
+        ret(0xab00 | e.mem.u32(L_CREATE))
+    });
+    e.register(0x00b0_0ae0, |e, a| {
+        log(e, 0x00b0_0ae0, a[0]);
+        log(e, 0x00b0_0ae1, a[1]);
+        ret(0xab00 | e.mem.u32(L_CHECK))
+    });
+    // `operator new`: the case's bit for the nth allocation says whether it fails.
+    e.register(0x0040_1000, |e, a| {
+        log(e, 0x0040_1000, a[0]);
+        let n = e.mem.u32(L_NEW_COUNT);
+        e.mem.set_u32(L_NEW_COUNT, n + 1);
+        if e.mem.u32(L_NEW) >> n & 1 != 0 {
+            ret(0)
+        } else {
+            ret(e.mem.alloc(a[0]))
+        }
+    });
+    // A listener's deleting destructor (virtual slot 0).
+    e.register(VT_FN, |e, a| {
+        log(e, VT_FN, a[0]);
+        log(e, VT_FN + 1, a[1]);
+        ret(a[0])
+    });
+    e.register(0x004b_5a80, |e, a| {
+        log(e, 0x004b_5a80, a[0]);
+        ret(e.mem.u32(L_USER))
+    });
+    e.register(0x0048_39c0, |e, a| {
+        log(e, 0x0048_39c0, a[0]);
+        ret(e.mem.u32(L_FORM))
+    });
+    e.register(0x0090_5820, |e, a| {
+        log(e, 0x0090_5820, a[0]);
+        log(e, 0x0090_5821, e.mem.u32(a[1]));
+        ret(0)
+    });
+    // The navmesh holder: made empty, filled by the temporary of `00690890`, assigned.
+    e.register(0x0042_fb00, |e, a| {
+        log(e, 0x0042_fb00, a[0]);
+        e.mem.set_u32(a[0], 0);
+        ret(a[0])
+    });
+    e.register(0x0046_4ff0, |e, a| {
+        log(e, 0x0046_4ff0, a[1]);
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0042_f4c0, |e, a| {
+        let value = e.mem.u32(a[1]);
+        log(e, 0x0042_f4c0, value);
+        e.mem.set_u32(a[0], value);
+        ret(a[0])
+    });
+}
+
+/// A manager block of `0x1c0` bytes at `base` (`0x6b` bytes) with [`life_map_at`]'s maps, the case's
+/// draw flag, and listeners (objects with a vtable, or null).
+fn life_manager_at(e: &mut Engine, base: u32, draw: u32, listeners: u32) {
+    for i in 0..0x70 {
+        e.mem.set_u32(base + 4 * i, 0x6b6b_6b6b);
+    }
+    for map in [0x1c, 0x100, 0x110, 0xe0] {
+        life_map_at(e, base + map, base);
+    }
+    e.mem.set_u8(base + 0x198, draw as u8);
+    e.mem.set_u32(base + 0x19c, 0);
+    for (i, field) in [0x120u32, 0x124].into_iter().enumerate() {
+        let listener = if listeners >> i & 1 != 0 {
+            let l = e.mem.alloc(4);
+            let vt = vtable(e);
+            e.mem.set_u32(l, vt);
+            l
+        } else {
+            0
+        };
+        e.mem.set_u32(base + field, listener);
+    }
+}
+
+/// A fresh manager block ([`life_manager_at`]).
+fn life_manager(e: &mut Engine, draw: u32, listeners: u32) -> u32 {
+    let base = e.mem.alloc(0x1c0);
+    life_manager_at(e, base, draw, listeners);
+    base
+}
+
+/// The instance's guard word: bit 0 set means built, so [`life_manager_at`] lays it out; clear, the
+/// constructor runs on it (with [`life_stubs`]' member constructors).
+fn life_instance(e: &mut Engine, guard: u32) {
+    e.mem.set_u32(L_INSTANCE_GUARD, guard);
+    if guard & 1 != 0 {
+        life_manager_at(e, L_INSTANCE, 0, 3);
+    }
+}
+
+/// The obstacle the rigid body map finds: its parent array is the prepared `ReferenceObstacleArray`
+/// (form id `0x44`).
+fn life_lost_obstacle(e: &mut Engine) {
+    let parr = ops_prepared_array(e, 1);
+    let o = e.mem.alloc(0x8c);
+    e.mem.set_u32(o + 8, parr);
+    e.mem.set_u32(L_RB_PREPARED, o);
+}
+
+#[test]
+fn entity_deactivated() {
+    Diff::new(entry!(
+        0x006c_0190,
+        obstacle_listeners::entity_deactivated(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0190)
+    .inputs(&[Input::Of(&[0, 0x4321]), Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_USER, case.word(0));
+        life_instance(e, case.word(1));
+        vec![0x8000, 0x99]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entity_activated() {
+    Diff::new(entry!(
+        0x006c_01d0,
+        obstacle_listeners::entity_activated(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_01d0)
+    .inputs(&[Input::Of(&[0, 0x4321]), Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_USER, case.word(0));
+        life_instance(e, case.word(1));
+        vec![0x8000, 0x99]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn entity_removed() {
+    Diff::new(entry!(
+        0x006c_0280,
+        obstacle_listeners::entity_removed(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0280)
+    .inputs(&[
+        Input::Of(&[0, MAP_KEY]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 2]),
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_USER, case.word(0));
+        e.mem.set_u32(L_RB_HIT, case.word(2));
+        let form = if case.word(3) != 0 {
+            ops_reference(e)
+        } else {
+            0
+        };
+        e.mem.set_u32(L_FORM, form);
+        e.mem.set_u32(OP_CONTAINS, case.word(4));
+        e.mem.set_u32(OP_MAP, 1);
+        life_lost_obstacle(e);
+        life_instance(e, case.word(1));
+        vec![0x8000, 0x99]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn manager_new() {
+    Diff::new(entry!(
+        0x006c_02c0,
+        obstacle_manager_life::manager_new(Ptr) -> Ptr
+    ))
+    .common()
+    .plain(0x006c_02c0)
+    .inputs(&[Input::Of(&[0, 0x3f40_0000, 0xc2c8_0000])])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_TIME_TO_NEXT_SWAP, case.word(0));
+        let m = e.mem.alloc(0x1c0);
+        for i in 0..0x70 {
+            e.mem.set_u32(m + 4 * i, 0x6b6b_6b6b);
+        }
+        vec![m]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn manager_drop() {
+    Diff::new(entry!(
+        0x006c_0510,
+        obstacle_manager_life::manager_drop(Ptr)
+    ))
+    .common()
+    .plain(0x006c_0510)
+    .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        let m = life_manager(e, case.word(1), case.word(0));
+        life_form_map(e, m + 0x1c, 0);
+        vec![m]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn instance() {
+    Diff::new(entry!(0x006c_0720, obstacle_manager_life::instance() -> Ptr))
+        .common()
+        .plain(0x006c_0720)
+        .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe, 0xffff_ffff])])
+        .setup(|e, case| {
+            stand_ins(e);
+            life_stubs(e);
+            life_instance(e, case.word(0));
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn initialize() {
+    Diff::new(entry!(
+        0x006c_07d0,
+        obstacle_manager_life::initialize(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_07d0)
+    .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_CREATE, case.word(0));
+        e.mem.set_u32(L_CHECK, case.word(1));
+        e.mem.set_u32(L_NEW, case.word(2));
+        vec![life_manager(e, 0, 3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn group_check() {
+    Diff::new(entry!(
+        0x006c_08e0,
+        obstacle_manager_life::group_check(Ptr) -> bool
+    ))
+    .common()
+    .plain(0x006c_08e0)
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_CHECK, case.word(0));
+        vec![e.mem.alloc(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn release() {
+    Diff::new(entry!(0x006c_0900, obstacle_manager_life::release(Ptr)))
+        .common()
+        .plain(0x006c_0900)
+        .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
+        .setup(|e, case| {
+            stand_ins(e);
+            life_stubs(e);
+            let m = life_manager(e, case.word(1), case.word(0));
+            life_form_map(e, m + 0x1c, 0);
+            vec![m]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn group_flush() {
+    Diff::new(entry!(0x006c_09d0, obstacle_manager_life::group_flush(Ptr)))
+        .common()
+        .plain(0x006c_09d0)
+        .inputs(&[Input::Flag])
+        .setup(|e, _| {
+            stand_ins(e);
+            life_stubs(e);
+            vec![e.mem.alloc(4)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A `NavMeshInfo` whose navmesh (`+0x54`) is a fresh block, or null.
+fn life_info(e: &mut Engine, with_mesh: bool) -> u32 {
+    let info = e.mem.alloc(0x60);
+    if with_mesh {
+        let mesh = e.mem.alloc(0x108);
+        e.mem.set_u32(info + 0x54, mesh);
+    }
+    info
+}
+
+/// A `ReferenceObstacleArray` of two obstacles ([`obstacle_data_block`]) whose recorded navmeshes
+/// are real infos: the first two (one with a navmesh, one without), the second one (with).
+fn life_reference_array(e: &mut Engine) -> u32 {
+    let parr = reference_obstacle_array(e, L_RB_PREPARED, [(1, 2), (0, 1)]);
+    let data = e.mem.u32(parr + 0x10);
+    for (i, meshes) in [[true, false], [true, true]].into_iter().enumerate() {
+        let o = e.mem.u32(data + 4 * i as u32);
+        let infos = e.mem.u32(o + 0x7c);
+        let count = e.mem.u32(o + 0x80);
+        for k in 0..count {
+            let info = life_info(e, meshes[k as usize]);
+            e.mem.set_u32(infos + 4 * k, info);
+        }
+    }
+    parr
+}
+
+/// `FormIDMap` as `GetNext` walks it: four buckets (the key modulo 4), `entries` (0 to 3) items:
+/// bucket 0 holds `0x44` then `0x48`, bucket 2 holds `0x4a`; each item's value one of two arrays.
+fn life_form_map(e: &mut Engine, at: u32, entries: u32) {
+    let vt = e.mem.alloc(0xc);
+    e.mem.set_u32(vt + 4, L_HASH_KEY);
+    e.mem.set_u32(vt + 8, MAP_EQUAL);
+    let table = e.mem.alloc(0x10);
+    let first = life_reference_array(e);
+    let second = life_reference_array(e);
+    let items = [(0u32, 0x44u32, first), (0, 0x48, second), (2, 0x4a, first)];
+    let mut tails = [0u32; 4];
+    for &(bucket, key, value) in items.iter().take(entries as usize) {
+        let item = e.mem.alloc(0xc);
+        e.mem.set_u32(item + 4, key);
+        e.mem.set_u32(item + 8, value);
+        if tails[bucket as usize] == 0 {
+            e.mem.set_u32(table + 4 * bucket, item);
+        } else {
+            e.mem.set_u32(tails[bucket as usize], item);
+        }
+        tails[bucket as usize] = item;
+    }
+    e.mem.set_u32(at, vt);
+    e.mem.set_u32(at + 4, 4);
+    e.mem.set_u32(at + 8, table);
+}
+
+#[test]
+fn clear_all_obstacles() {
+    Diff::new(entry!(
+        0x006c_09f0,
+        obstacle_manager_life::clear_all_obstacles(Ptr)
+    ))
+    .common()
+    .plain(0x006c_09f0)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(OP_CONTAINS, case.word(1));
+        let m = life_manager(e, case.word(2), 3);
+        life_form_map(e, m + 0x1c, case.word(0));
+        if case.word(3) != 0 {
+            let root = e.mem.alloc(0x20);
+            e.mem.set_u32(m + 0x19c, root);
+        }
+        vec![m]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn add_obstacle_for_reference() {
+    Diff::new(entry!(
+        0x006c_0c30,
+        obstacle_ops::add_obstacle_for_reference(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0c30)
+    .inputs(&[Input::Of(&[0, 1, 0x100]), Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(0x011d_73e8, case.word(0));
+        e.mem.set_u32(OP_CONTAINS, case.word(1));
+        vec![life_manager(e, 0, 3), ops_reference(e)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn remove_obstacle_for_reference() {
+    Diff::new(entry!(
+        0x006c_0c80,
+        obstacle_ops::remove_obstacle_for_reference(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_0c80)
+    .inputs(&[
+        Input::Of(&[0, 1, 0x100]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(0x011d_73e8, case.word(0));
+        e.mem.set_u32(OP_CONTAINS, case.word(1));
+        e.mem.set_u32(OP_MAP, case.word(2));
+        ops_prepared_array(e, 1);
+        vec![life_manager(e, 0, 3), ops_reference(e)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn door_closed() {
+    Diff::new(entry!(0x006c_0f10, obstacle_ops::door_closed(Ptr, u32)))
+        .common()
+        .plain(0x006c_0f10)
+        .inputs(&[
+            Input::Of(&[0, 0x1c]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3]),
+        ])
+        .setup(|e, case| {
+            stand_ins(e);
+            life_stubs(e);
+            e.mem.set_u32(OP_FORM_TYPE, case.word(0));
+            e.mem.set_u32(OP_SLIDING, case.word(1));
+            e.mem.set_u32(OP_CONTAINS, case.word(2));
+            e.mem.set_u32(OP_MAP, case.word(3));
+            ops_prepared_array(e, 1);
+            vec![life_manager(e, 0, 3), ops_reference(e)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn obstacle_lost_3d() {
+    Diff::new(entry!(
+        0x006c_1cb0,
+        obstacle_ops::obstacle_lost_3d(Ptr, u32)
+    ))
+    .common()
+    .plain(0x006c_1cb0)
+    .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 2]), Input::Flag])
+    .setup(|e, case| {
+        stand_ins(e);
+        life_stubs(e);
+        e.mem.set_u32(L_RB_HIT, case.word(0));
+        let form = if case.word(1) != 0 {
+            ops_reference(e)
+        } else {
+            0
+        };
+        e.mem.set_u32(L_FORM, form);
+        e.mem.set_u32(OP_CONTAINS, case.word(2));
+        e.mem.set_u32(OP_MAP, case.word(3));
+        life_lost_obstacle(e);
+        vec![life_manager(e, 0, 3), MAP_KEY]
+    })
     .run()
     .assert_same();
 }
