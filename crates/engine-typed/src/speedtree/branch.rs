@@ -36,8 +36,6 @@ const RANDOM_GENERATOR: Ptr = Ptr::new(0x011f_8c05);
 /// `CTreeFileAccess::ParseString` (`this`, the string to fill); the string's tidy is the forms
 /// family's (`0044a730`).
 const PARSE_STRING: u32 = 0x00b3_ee40;
-/// The dot product, a `CVec3` helper of another unit.
-const VEC3_DOT: u32 = 0x00b2_a180;
 /// `CBillboardLeaf`'s constructor and `SetColor`.
 const BILLBOARD_LEAF_CONSTRUCT: u32 = 0x00b4_0070;
 const BILLBOARD_LEAF_SET_COLOR: u32 = 0x00b4_04c0;
@@ -387,7 +385,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
 /// `other`, clamped to [-1, 1] first (a NaN is not clamped; the low bound is the float at
 /// `01012054`).
 pub fn angle_between(e: &mut Engine, this: Ptr, other: Ptr) -> f32 {
-    let mut cosine = e.call(VEC3_DOT, &args![this, other]).f32();
+    let mut cosine = typed_call!(
+        FAMILY,
+        0x00b2_a180,
+        super::frond_leaf_geometry::dot(e, this, other)
+    );
     if wide(cosine) < double(e, MINUS_ONE) {
         cosine = f32::from_bits(x87_quiet_bits(e.mem.u32(MINUS_ONE_FLOAT)));
     }

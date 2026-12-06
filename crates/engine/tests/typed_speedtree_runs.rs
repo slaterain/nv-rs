@@ -37,7 +37,6 @@ const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
 const WORD_INSERT_N: u32 = 0x00b1_6070;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
 const WORD_COPY: u32 = 0x00b4_2e50;
-const WORD_UNINIT_COPY_CHECKED: u32 = 0x00b2_4960;
 const WORD_BUY: u32 = 0x00b1_7e90;
 const WORD_TIDY: u32 = 0x00b1_7f50;
 const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
@@ -231,14 +230,6 @@ fn init_world(e: &mut Engine) {
             e.mem.write(a[2], &data);
         }
         ret(a[2].wrapping_add(len))
-    });
-    e.register(WORD_UNINIT_COPY_CHECKED, |e, a| {
-        let len = a[3].wrapping_sub(a[1]);
-        if len != 0 {
-            let data = e.mem.bytes(a[1], len);
-            e.mem.write(a[4], &data);
-        }
-        ret(a[4].wrapping_add(len))
     });
     e.register(WORD_INSERT_N, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);

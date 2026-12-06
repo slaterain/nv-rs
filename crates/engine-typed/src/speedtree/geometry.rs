@@ -8,7 +8,7 @@ use super::speedtreert::{
     self, fld, pushed_float, speedtree_try, CSpeedTreeRT, ALLOCATE, DEALLOCATE,
     DISCRETE_LEAF_LOD_FLAG, MEMORY_MANAGER,
 };
-use super::FAMILY;
+use super::{frond_leaf_geometry, FAMILY};
 use crate::crt;
 use crate::scene::{self, speedtree as scene_tree};
 use engine_core::x87::{
@@ -695,16 +695,18 @@ pub fn get_leaf_geometry(e: &mut Engine, this: Ptr<CSpeedTreeRT>, out: u32, leve
     {
         let leaf_geometry = e.get(this, CSpeedTreeRT::m_pLeafGeometry);
         let extra = pushed_float(e, this.addr() + 0x24);
-        e.call(
+        typed_call!(
+            FAMILY,
             0x00b2_88f0,
-            &args![
-                leaf_geometry,
-                out + 0x78,
+            frond_leaf_geometry::build_corners(
+                e,
+                leaf_geometry.cast(),
+                Ptr::new(out + 0x78),
                 index,
                 x87_quiet_bits(angles.0),
                 x87_quiet_bits(angles.1),
-                extra
-            ],
+                f32::from_bits(extra)
+            )
         );
         index = index.wrapping_add(1);
     }
