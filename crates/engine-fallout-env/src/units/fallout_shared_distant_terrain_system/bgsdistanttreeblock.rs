@@ -146,7 +146,7 @@ pub fn bgs_distant_tree_block_allocate_static_data(e: &mut Engine, world: u32) {
         0x0055_9450,
         leaf::word_at_0(e, STATIC_TEXTURE_011D85E0)
     );
-    fn_006f7a60(e, texture);
+    e.call(0x006f_7a60, &args![texture]);
     e.mem.set_u8(STATIC_LOADED_011D85A0, 1);
     let block = e.call(0x00aa_13e0, &args![0x24u32]).u32();
     let object = if block != 0 {
@@ -222,7 +222,7 @@ pub fn fn_006f83f0(e: &mut Engine) {
     e.call(POINTER_SET_0066B0D0, &args![STATIC_POINTER_011D85BC, 0u32]);
     e.call(POINTER_SET_0066B0D0, &args![STATIC_POINTER_011D85C4, 0u32]);
     e.call(POINTER_SET_0066B0D0, &args![STATIC_TEXTURE_011D85E0, 0u32]);
-    fn_006f7a60(e, 0);
+    e.call(0x006f_7a60, &args![0u32]);
     e.mem.set_u8(STATIC_LOADED_011D85A0, 0);
 }
 
@@ -309,6 +309,11 @@ pub fn fn_006f8890(e: &mut Engine, buffer: u32, world: u32, level: u32, x: u32, 
     );
 }
 
+fn find_tree_instance(e: &mut Engine, map: u32, id: u32, result: Ptr) -> bool {
+    e.mem.set_u32(result.addr(), 0);
+    e.call(0x0085_3130, &args![map, id, result]).u8() != 0
+}
+
 /// The shape of [`fn_006f9230`] and [`fn_006f92a0`]: looks the id up in `InstanceMap` (`+0x14`;
 /// `00853130`, thiscall, two words: the id and the address of a result local set to 0); when
 /// found sets `bHidden` (`+0x1c`) of the instance to `hidden` and clears
@@ -317,8 +322,7 @@ pub fn fn_006f8890(e: &mut Engine, buffer: u32, world: u32, level: u32, x: u32, 
 fn set_instance_hidden(e: &mut Engine, this: Ptr, id: u32, hidden: u8) -> bool {
     let base = this.addr();
     e.with_stack(4, |e, result| {
-        let found = e.call(0x0085_3130, &args![base + 0x14, id, result]).u32() as u8;
-        if found == 0 {
+        if !find_tree_instance(e, base + 0x14, id, result) {
             return false;
         }
         let instance = e.mem.u32(result.addr());
@@ -1336,7 +1340,7 @@ pub fn bgs_distant_tree_block_read_types(e: &mut Engine, file: u32) {
             SCOPE_GUARD_ENTER_00404EB0,
             &args![guard, 0x25u32, 1u32, SOURCE_FILE_0106DD30, 0x27eu32],
         );
-        fn_006f9c70(e, Ptr::new(STATIC_ARRAY_011D85D0), 1);
+        e.call(0x006f_9c70, &args![STATIC_ARRAY_011D85D0, 1u32]);
         e.mem.set_u32(count, 0);
         e.call(FILE_READ_00462D80, &args![file, count, 4u32]);
         let mut index = 0u32;
@@ -1454,7 +1458,7 @@ pub fn bgs_distant_tree_block_hide_queued_trees(e: &mut Engine, this: Ptr) {
             leaf::array_element(e, queue, index)
         );
         let id = e.mem.u32(at);
-        fn_006f9230(e, this, id, 0);
+        e.call(0x006f_9230, &args![this, id, 0u32]);
         index = index.wrapping_add(1);
     }
     e.call(0x006f_7780, &args![this]);
@@ -2196,6 +2200,7 @@ mod b046_tests {
         let entries = e.mem.alloc(0x10);
         e.mem.set_u32(entries + 8, group);
         e.register_double(0x0085_3130, move |e, a| {
+            assert_eq!(e.mem.u32(a[2]), 0);
             if found {
                 e.mem.set_u32(a[2], instance);
             }
@@ -2209,6 +2214,16 @@ mod b046_tests {
             Ret::default()
         });
         (e.mem.alloc(0x4c), instance, group)
+    }
+
+    #[test]
+    fn tree_instance_lookup_initializes_its_output() {
+        let mut e = Engine::new();
+        let (block, _, _) = block_world(&mut e, false);
+        let result = Ptr::new(e.mem.alloc(4));
+        e.mem.set_u32(result.addr(), 0x6b6b_6b6b);
+        assert!(!find_tree_instance(&mut e, block + 0x14, 0x55, result));
+        assert_eq!(e.mem.u32(result.addr()), 0);
     }
 
     #[test]

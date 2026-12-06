@@ -418,10 +418,10 @@ pub fn fn_006facb0(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     fn_006fa670(e, this);
     e.set(this, BGSTerrainChunk::bAttached, 1);
     let node = e.get(this, BGSTerrainChunk::pNode);
-    if fn_006fb150(e, Ptr::new(node)) != 0 {
+    if e.call(0x006f_b150, &args![node]).u8() != 0 {
         let node = e.get(this, BGSTerrainChunk::pNode);
         if e.call(0x006f_a840, &args![node]).bool() {
-            fn_006fb6e0(e, this);
+            e.call(0x006f_b6e0, &args![this]);
         }
     }
 }
@@ -606,7 +606,7 @@ pub fn bgs_terrain_chunk_prepare(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     let mesh = deref(e, mesh_field);
     let property = e.call(0x00a5_9d30, &args![mesh, kind]).u32();
     e.call(0x0044_1130, &args![property, 0x21u32, 1u32]);
-    fn_006fb940(e, Ptr::new(property), 0.0, 0.0, 1.0);
+    e.call(0x006f_b940, &args![property, 0.0f32, 0.0f32, 1.0f32]);
     let mesh = deref(e, mesh_field);
     e.call(0x00b5_7e30, &args![mesh, 0u32, 0u32]);
     e.call(
@@ -808,7 +808,7 @@ pub fn bgs_terrain_chunk_load_task_run(e: &mut Engine, this: Ptr<BGSTerrainChunk
                     if e.vcall(water, 0x28, &args![]).u32() != 0 {
                         let water = deref(e, t + 0x4c);
                         let segmented = e.vcall(water, 0x28, &args![]).u32();
-                        if bs_segmented_tri_shape_get_num_segments(e, Ptr::new(segmented)) == 3 {
+                        if e.call(0x006f_bfe0, &args![segmented]).u32() == 3 {
                             e.call(POINTER_ASSIGN, &args![t + 0x4c, 0u32]);
                         }
                     }
@@ -966,10 +966,10 @@ fn each_listed_chunk(e: &mut Engine, visit: fn(&mut Engine, u32)) {
 pub fn fn_006fb5d0(e: &mut Engine) {
     each_listed_chunk(e, |e, chunk| {
         let node = deref(e, chunk);
-        if fn_006fb150(e, Ptr::new(node)) != 0 {
-            fn_006fb760(e, Ptr::new(chunk));
+        if e.call(0x006f_b150, &args![node]).u8() != 0 {
+            e.call(0x006f_b760, &args![chunk]);
         } else {
-            fn_006fb6e0(e, Ptr::new(chunk));
+            e.call(0x006f_b6e0, &args![chunk]);
         }
     });
 }
@@ -981,7 +981,7 @@ pub fn fn_006fb5d0(e: &mut Engine) {
 pub fn fn_006fb640(e: &mut Engine) {
     each_listed_chunk(e, |e, chunk| {
         let node = deref(e, chunk);
-        let mut shown = fn_006fb150(e, Ptr::new(node)) != 0;
+        let mut shown = e.call(0x006f_b150, &args![node]).u8() != 0;
         if shown {
             let node = deref(e, chunk);
             shown = e.call(0x006f_a840, &args![node]).u8() != 0;
@@ -991,9 +991,9 @@ pub fn fn_006fb640(e: &mut Engine) {
             shown = e.call(0x006f_e920, &args![first, 0u32]).u8() != 0;
         }
         if shown {
-            fn_006fb6e0(e, Ptr::new(chunk));
+            e.call(0x006f_b6e0, &args![chunk]);
         } else {
-            fn_006fb760(e, Ptr::new(chunk));
+            e.call(0x006f_b760, &args![chunk]);
         }
     });
 }

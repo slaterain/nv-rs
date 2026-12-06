@@ -546,7 +546,7 @@ pub fn fn_006fd7b0(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
         && flags & 1 != 0
     {
         let keep = e.get(this, BGSTerrainNode::bPersistentNode)
-            && e.get(this, BGSTerrainNode::pManager).addr() == fn_006fd8e0(e)
+            && e.get(this, BGSTerrainNode::pManager).addr() == e.call(0x006f_d8e0, &args![]).u32()
             && flags != 7;
         if keep {
             let chunk = e.get(this, BGSTerrainNode::pChunk);

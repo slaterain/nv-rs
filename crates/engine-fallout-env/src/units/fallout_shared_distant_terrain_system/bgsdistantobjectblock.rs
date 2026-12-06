@@ -380,7 +380,7 @@ pub fn fn_006f5840(e: &mut Engine) {
         let block = e.mem.u32(at);
         if block != 0 && !e.call(BLOCK_SKIP_CHECK, &args![block]).bool() {
             for stinger in [false, true] {
-                let scene_node = fn_006f5800(e, Ptr::new(block), stinger);
+                let scene_node = e.call(0x006f_5800, &args![block, stinger]).u32();
                 if scene_node != 0 {
                     let data = e.call(NODE_DATA_6629F0, &args![scene_node]).u32();
                     let root = e.call(MODEL_ROOT, &args![data]).u32();
@@ -500,7 +500,7 @@ pub fn fn_006f5ca0(e: &mut Engine, this: Ptr) {
     } else if pointer(e, base + BLOCK_STINGER) != 0 {
         attach_child(e, base, BLOCK_STINGER);
     }
-    let high_priority = fn_006f6070(e, this) != 0;
+    let high_priority = e.call(0x006f_6070, &args![this]).u8() != 0;
     let (old_counter, new_counter) = if high_priority {
         (COUNTER_011D8510, COUNTER_011D8514)
     } else {
@@ -582,7 +582,7 @@ pub fn fn_006f6150(e: &mut Engine, this: Ptr, take: bool) {
             let task = pointer(e, base + BLOCK_LOAD_TASK);
             e.call(TASK_COPY_MESH, &args![task, base + BLOCK_MESH]);
             let task = pointer(e, base + BLOCK_LOAD_TASK);
-            fn_006f6250(e, Ptr::new(task), base + BLOCK_SCENE_NODE);
+            e.call(0x006f_6250, &args![task, base + BLOCK_SCENE_NODE]);
         }
         e.call(TASK_POINTER_ASSIGN, &args![base + BLOCK_LOAD_TASK, 0u32]);
         if pointer(e, base + BLOCK_LOAD_TASK_STINGER) == 0 {
@@ -595,7 +595,7 @@ pub fn fn_006f6150(e: &mut Engine, this: Ptr, take: bool) {
     } {
         if take {
             let task = pointer(e, base + BLOCK_LOAD_TASK_STINGER);
-            fn_006f6250(e, Ptr::new(task), base + BLOCK_STINGER);
+            e.call(0x006f_6250, &args![task, base + BLOCK_STINGER]);
         }
         e.call(
             TASK_POINTER_ASSIGN,
@@ -1095,7 +1095,7 @@ pub fn bgs_distant_object_block_load_task_run(e: &mut Engine, this: Ptr) {
                 }
             } else {
                 let block = e.mem.u32(base + TASK_BLOCK);
-                if fn_006f6070(e, Ptr::new(block)) != 0 {
+                if e.call(0x006f_6070, &args![block]).u8() != 0 {
                     let block = e.mem.u32(base + TASK_BLOCK);
                     fn_006f73b0(e, Ptr::new(block));
                 }
@@ -1318,7 +1318,7 @@ pub fn fn_006f5a70(e: &mut Engine, this: Ptr, object: u32) {
     let mut index: u32 = 0;
     while index < e.call(CHILD_COUNT_00453470, &args![node]).u32() {
         let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();
-        fn_006f5a70(e, this, child);
+        e.call(0x006f_5a70, &args![this, child]);
         index += 1;
     }
 }
