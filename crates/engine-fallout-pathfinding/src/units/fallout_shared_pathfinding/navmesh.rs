@@ -1842,7 +1842,7 @@ pub fn fn_006911c0(e: &mut Engine, this: Ptr<NavMesh>) -> u32 {
 pub fn fn_006911f0(e: &mut Engine, this: Ptr<NavMesh>, index: u32) -> Ptr {
     e.call(
         0x0069_1210,
-        &args![this.byte_add(MESH_GRID_OFFSET).cast(), index],
+        &args![this.byte_add(MESH_GRID_OFFSET), index],
     )
     .ptr::<()>()
 }
@@ -1865,7 +1865,7 @@ pub fn fn_00691210(e: &mut Engine, this: Ptr<NavMeshGrid>, index: u32) -> Ptr {
 pub fn fn_00691240(e: &mut Engine, this: Ptr<NavMesh>, point: Ptr) -> u32 {
     e.call(
         0x0069_1260,
-        &args![this.byte_add(MESH_GRID_OFFSET).cast(), point],
+        &args![this.byte_add(MESH_GRID_OFFSET), point],
     )
     .u32()
 }
