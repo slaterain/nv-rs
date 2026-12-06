@@ -204,6 +204,12 @@ trait TreeDiff {
     /// [`TreeDiff::speedtree`] without the CRT family, for a test that doubles `atan2`.
     fn speedtree_doubling_atan2(self) -> Diff;
 
+    fn compute_cases(
+        self,
+        modes: &'static [u32],
+        unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+    ) -> Diff;
+
     fn object_case(
         self,
         inputs: &[Input],
@@ -212,6 +218,14 @@ trait TreeDiff {
 }
 
 impl TreeDiff for Diff {
+    fn compute_cases(
+        self,
+        modes: &'static [u32],
+        unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+    ) -> Diff {
+        compute_fixture(self, modes, unordered_corner)
+    }
+
     fn speedtree(self) -> Diff {
         tree_families(self.family(&SPEEDTREE).family(&crt::CRT))
     }
@@ -671,20 +685,24 @@ fn compute_fixture(
 
 #[test]
 fn compute() {
-    let entry = entry!(
+    Diff::new(entry!(
         0x00b0_44a0,
         speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
-    );
-    compute_fixture(Diff::new(entry), &[0, 1, 2, 3, 4, 5, 6], None)
-        .family(&scene::SCENE)
-        .run()
-        .assert_same();
+    ))
+    .compute_cases(&[0, 1, 2, 3, 4, 5, 6], None)
+    .family(&scene::SCENE)
+    .run()
+    .assert_same();
 
     let reached = std::rc::Rc::new(std::cell::Cell::new(false));
-    compute_fixture(Diff::new(entry), &[3], Some(reached.clone()))
-        .goes_by_address(&[0x00b0_4d40, 0x00b0_8710, 0x00b0_2c90])
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b0_44a0,
+        speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
+    ))
+    .compute_cases(&[3], Some(reached.clone()))
+    .goes_by_address(&[0x00b0_4d40, 0x00b0_8710, 0x00b0_2c90])
+    .run()
+    .assert_same();
     assert!(
         reached.get(),
         "the all-minimum corner did not reach the distance boundary"
@@ -954,13 +972,86 @@ fn append_words(bytes: &mut Vec<u8>, words: &[u32]) {
     bytes.extend(words.iter().flat_map(|word| word.to_le_bytes()));
 }
 
-fn checked_load_tree_from_memory(e: &mut Engine, tree: Ptr<Tree>, data: u32, size: u32) -> u8 {
-    let must_load = e.mem.u8(0x011f_8c04) == 0x6b;
-    let result = speedtreert::load_tree_from_memory(e, tree, data, size);
-    if must_load {
-        assert_eq!(result, 1, "valid optional chunks must load successfully");
+fn tree_from_memory_case(
+    e: &mut Engine,
+    tree: Ptr<Tree>,
+    mode: u32,
+    alternate: bool,
+    reached: std::rc::Rc<std::cell::Cell<u32>>,
+) -> [u32; 2] {
+    file_access(e);
+    throw_world(e, alternate);
+    tree_loader_state(e, tree);
+    if mode == 5 {
+        throwing(e, 0x0065_7b50);
     }
-    result
+    e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+    let lod_method = if alternate { 2 } else { 1 };
+    let mut bytes = tree_header();
+    match mode {
+        0 => bytes[0] = 0,
+        2 | 3 => {
+            append_words(
+                &mut bytes,
+                &[8000, 8002, 0, 8001, 9000, 9002, lod_method, 9001],
+            );
+        }
+        4 => bytes[11] = 0,
+        _ => {}
+    }
+    if mode == 3 {
+        let info = block(e, 0x78, &[]);
+        let engine = e.get(tree, Tree::m_pEngine).addr();
+        word_buffer(e, engine + 0x60, &[info], 0);
+        append_words(
+            &mut bytes,
+            &[
+                10000, 10002, 0, 10001, 11000, 11002, 2, 11001, 12000, 12002, TENTH, THIRD, HALF,
+                ONE, 12001, 13000, 13002, 5, 13001, 15000, 0x3a9a,
+            ],
+        );
+        bytes.push(1);
+        append_words(&mut bytes, &[0x3a9b, THIRD, 0x3a99, 16000]);
+        for tag in 0x3e82..=0x3e8c {
+            append_words(&mut bytes, &[tag, if tag == 0x3e83 { 3 } else { TENTH }]);
+        }
+        append_words(
+            &mut bytes,
+            &[
+                0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000, 19099,
+                19001, 20000, 20005,
+            ],
+        );
+        append_words(&mut bytes, &[THIRD; 8]);
+        append_words(
+            &mut bytes,
+            &[20001, 21000, 1.75f32.to_bits(), 21001, SIGNALING_NAN, 22000],
+        );
+        bytes.push(1);
+        append_words(&mut bytes, &[0, 8000, 8002, 0x7f, 8001]);
+    }
+    let size = u32::try_from(bytes.len()).unwrap();
+    if matches!(mode, 2 | 3) {
+        e.mem.set_u8(0x011f_8c04, 0x6b);
+        e.register_double(CXX_THROW, |_, a| panic!("valid tree threw {:#x}", a[1]));
+        let observed = reached;
+        e.register_double(0x0065_7f60, move |e, a| {
+            let vector = a[0];
+            let first = e.mem.u32(vector + 0x0c);
+            if e.mem.u32(vector + 0x10).wrapping_sub(first) == size {
+                let expected = if mode == 2 { size } else { size - 12 };
+                assert_eq!(e.mem.u32(vector - 4), expected);
+                assert_eq!(e.mem.u8(0x011f_8c04), if mode == 2 { 0x6b } else { 1 });
+                observed.set(observed.get() | (1 << mode));
+            }
+            e.mem.set_u32(vector + 0x10, first);
+            Ret::default()
+        });
+    }
+    let data = e.mem.alloc(size.max(1));
+    e.mem.write(data, &bytes);
+    e.set(tree, Tree::m_eLeafLodMethod, lod_method);
+    [data, size]
 }
 
 #[test]
@@ -969,85 +1060,12 @@ fn load_tree_from_memory() {
     let observed = reached.clone();
     Diff::new(entry!(
         0x00b0_59e0,
-        checked_load_tree_from_memory(Ptr<Tree>, u32, u32) -> u8
+        speedtreert::load_tree_from_memory(Ptr<Tree>, u32, u32) -> u8
     ))
     .object_case(
         &[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag],
         move |e, tree, c| {
-            let mode = c.word(0);
-            file_access(e);
-            throw_world(e, c.word(1) != 0);
-            tree_loader_state(e, tree);
-            if mode == 5 {
-                throwing(e, 0x0065_7b50);
-            }
-            e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
-            let lod_method = if c.word(1) == 1 { 2 } else { 1 };
-            let mut bytes = tree_header();
-            match mode {
-                0 => bytes[0] = 0,
-                2 | 3 => {
-                    append_words(
-                        &mut bytes,
-                        &[8000, 8002, 0, 8001, 9000, 9002, lod_method, 9001],
-                    );
-                }
-                4 => bytes[11] = 0,
-                _ => {}
-            }
-            if mode == 3 {
-                let info = block(e, 0x78, &[]);
-                let engine = e.get(tree, Tree::m_pEngine).addr();
-                word_buffer(e, engine + 0x60, &[info], 0);
-                append_words(
-                    &mut bytes,
-                    &[
-                        10000, 10002, 0, 10001, 11000, 11002, 2, 11001, 12000, 12002, TENTH, THIRD,
-                        HALF, ONE, 12001, 13000, 13002, 5, 13001, 15000, 0x3a9a,
-                    ],
-                );
-                bytes.push(1);
-                append_words(&mut bytes, &[0x3a9b, THIRD, 0x3a99, 16000]);
-                for tag in 0x3e82..=0x3e8c {
-                    append_words(&mut bytes, &[tag, if tag == 0x3e83 { 3 } else { TENTH }]);
-                }
-                append_words(
-                    &mut bytes,
-                    &[
-                        0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000,
-                        19099, 19001, 20000, 20005,
-                    ],
-                );
-                append_words(&mut bytes, &[THIRD; 8]);
-                append_words(
-                    &mut bytes,
-                    &[20001, 21000, 1.75f32.to_bits(), 21001, SIGNALING_NAN, 22000],
-                );
-                bytes.push(1);
-                append_words(&mut bytes, &[0, 8000, 8002, 0x7f, 8001]);
-            }
-            let size = u32::try_from(bytes.len()).unwrap();
-            if matches!(mode, 2 | 3) {
-                e.mem.set_u8(0x011f_8c04, 0x6b);
-                e.register_double(CXX_THROW, |_, a| panic!("valid tree threw {:#x}", a[1]));
-                let observed = observed.clone();
-                e.register_double(0x0065_7f60, move |e, a| {
-                    let vector = a[0];
-                    let first = e.mem.u32(vector + 0x0c);
-                    if e.mem.u32(vector + 0x10).wrapping_sub(first) == size {
-                        let expected = if mode == 2 { size } else { size - 12 };
-                        assert_eq!(e.mem.u32(vector - 4), expected);
-                        assert_eq!(e.mem.u8(0x011f_8c04), if mode == 2 { 0x6b } else { 1 });
-                        observed.set(observed.get() | (1 << mode));
-                    }
-                    e.mem.set_u32(vector + 0x10, first);
-                    Ret::default()
-                });
-            }
-            let data = e.mem.alloc(size.max(1));
-            e.mem.write(data, &bytes);
-            e.set(tree, Tree::m_eLeafLodMethod, lod_method);
-            vec![data, size]
+            tree_from_memory_case(e, tree, c.word(0), c.word(1) != 0, observed.clone()).to_vec()
         },
     )
     .local_at(PARSE_HEADER, 1, 0x1c)
@@ -1057,6 +1075,14 @@ fn load_tree_from_memory() {
     .run()
     .assert_same();
     assert_eq!(reached.get(), (1 << 2) | (1 << 3));
+
+    for mode in [2, 3] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let tree = tree(&mut e);
+        let [data, size] = tree_from_memory_case(&mut e, tree, mode, false, reached.clone());
+        assert_eq!(e.call(0x00b0_59e0, &args![tree, data, size]).u32(), 1);
+    }
 }
 
 #[test]
