@@ -1996,13 +1996,14 @@ fn fdiv_registers_invalid() {
     .assert_same();
 }
 
-/// A register entry's setup: `ST0` and `ST1` from the case's first two words, then as many
-/// registers more as its third says.
+/// Words past a fixed form's, which it does not read: none, one, or three.
+const FDIV_EXTRA_WORDS: &[u32] = &[0, 1, 3];
+
+/// A register entry's setup: `ST0` and `ST1` from the case's first two words, then as many words
+/// past the form as its third says.
 fn two_registers(case: &Case) -> Vec<u32> {
     let mut out = register_words(2, case.word(0), 1, case.word(1));
-    for value in &FDIV_AROUND[..case.word(2) as usize] {
-        out.extend(words(*value));
-    }
+    out.extend((0..case.word(2)).map(|k| 0x7b + k));
     out
 }
 
@@ -2011,25 +2012,31 @@ fn fdiv_register_entries() {
     let inputs = [
         Input::Of(FDIV_REGISTERS_ALL),
         Input::Of(FDIV_REGISTERS_ALL),
-        Input::Of(&[0, 1, 6]),
+        Input::Of(FDIV_EXTRA_WORDS),
     ];
-    Diff::new(entry!(0x00ed_68a6, fdiv::divide_st1_by_st0(fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&inputs)
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| two_registers(case)))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_68b9, fdiv::divide_st0_by_st1(fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&inputs)
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| two_registers(case)))
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00ed_68a6,
+        fdiv::divide_st1_by_st0(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_68b9,
+        fdiv::divide_st0_by_st1(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x00ed_6acc,
-        fdiv::divide_st1_by_st0_kept(fdiv::Registers) -> fdiv::Registers
+        fdiv::divide_st1_by_st0_kept(fdiv::Stack<2>) -> fdiv::Registers
     ))
     .common()
     .inputs(&inputs)
@@ -2039,7 +2046,7 @@ fn fdiv_register_entries() {
     .assert_same();
     Diff::new(entry!(
         0x00ed_6ae1,
-        fdiv::divide_st0_by_st1_kept(fdiv::Registers) -> fdiv::Registers
+        fdiv::divide_st0_by_st1_kept(fdiv::Stack<2>) -> fdiv::Registers
     ))
     .common()
     .inputs(&inputs)
@@ -2116,23 +2123,91 @@ const FDIV_INTEGERS: &[u32] = &[
     0xabcd_00ef,
 ];
 
-/// A memory-operand entry's inputs: the operand, `ST0`, and how many registers in all (eight: a
-/// full stack).
+/// A memory-operand entry's inputs: the operand, `ST0`, and how many words past the form.
 fn memory_inputs(operands: &'static [u32]) -> [Input; 3] {
     [
         Input::Of(operands),
         Input::Of(FDIV_REGISTERS_ALL),
-        Input::Of(&[1, 2, 7, 8]),
+        Input::Of(FDIV_EXTRA_WORDS),
     ]
 }
 
-/// A memory-operand entry's words: `ST0`, the operand's, then the registers below.
+/// A memory-operand entry's words: `ST0`, the operand's, then the words past the form.
 fn memory_words(operand: &[u32], case: &Case) -> Vec<u32> {
-    let registers = register_words(case.word(2) as usize, case.word(1), 8, 0);
-    let mut words = registers[..2].to_vec();
+    let mut words = register_value(case.word(1)).to_vec();
     words.extend(operand);
-    words.extend(&registers[2..]);
+    words.extend((0..case.word(2)).map(|k| 0x7b + k));
     words
+}
+
+/// The register and memory entries on deeper stacks than their uniform forms carry, called
+/// directly: `ST0` comes out as on `ST0` alone (or `ST0` and `ST1`), and every register below as
+/// it was, up to a full stack (where a memory entry keeps `ST1` aside, `00ed68dd`).
+#[test]
+fn fdiv_entries_on_deeper_stacks() {
+    type Entry = fn(&mut Engine, fdiv::Registers) -> fdiv::Registers;
+    let memory: [(&str, Entry); 8] = [
+        ("fdiv_m32", |e, r| {
+            fdiv::fdiv_m32(e, fdiv::Stack(r), 0x3fef_1234)
+        }),
+        ("fdiv_m64", |e, r| {
+            fdiv::fdiv_m64(e, fdiv::Stack(r), 0x4147_ffff_8000_0000)
+        }),
+        ("fdiv_m16i", |e, r| {
+            fdiv::fdiv_m16i(e, fdiv::Stack(r), 0xabcd_00ef)
+        }),
+        ("fdiv_m32i", |e, r| fdiv::fdiv_m32i(e, fdiv::Stack(r), 191)),
+        ("fdivr_m32", |e, r| {
+            fdiv::fdivr_m32(e, fdiv::Stack(r), 0x40a7_0000)
+        }),
+        ("fdivr_m64", |e, r| {
+            fdiv::fdivr_m64(e, fdiv::Stack(r), 0x3ffd_e123_4567_89ab)
+        }),
+        ("fdivr_m16i", |e, r| {
+            fdiv::fdivr_m16i(e, fdiv::Stack(r), 0xffff_fffd)
+        }),
+        ("fdivr_m32i", |e, r| {
+            fdiv::fdivr_m32i(e, fdiv::Stack(r), 3_145_727)
+        }),
+    ];
+    let register: [(&str, Entry); 4] = [
+        ("divide_st1_by_st0", |e, r| {
+            fdiv::divide_st1_by_st0(e, fdiv::Stack(r))
+        }),
+        ("divide_st0_by_st1", |e, r| {
+            fdiv::divide_st0_by_st1(e, fdiv::Stack(r))
+        }),
+        ("divide_st1_by_st0_kept", |e, r| {
+            fdiv::divide_st1_by_st0_kept(e, fdiv::Stack(r))
+        }),
+        ("divide_st0_by_st1_kept", |e, r| {
+            fdiv::divide_st0_by_st1_kept(e, fdiv::Stack(r))
+        }),
+    ];
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    fdiv_data(&mut e);
+    let around: Vec<X87Ext> = FDIV_AROUND.iter().map(|&x| X87Ext::load64(x)).collect();
+    for (taken, entries) in [(1, &memory[..]), (2, &register[..])] {
+        for &(name, entry) in entries {
+            for &top in FDIV_REGISTER_VALUES {
+                let top = X87Ext::load64(f64::from_bits(top));
+                let alone = entry(
+                    &mut e,
+                    fdiv::Registers(vec![around[7], top][2 - taken..].to_vec()),
+                );
+                for depth in taken + 1..=8 {
+                    let below = &around[..depth - taken];
+                    let mut regs = below.to_vec();
+                    regs.extend(&[around[7], top][2 - taken..]);
+                    let got = entry(&mut e, fdiv::Registers(regs));
+                    let mut want = below.to_vec();
+                    want.extend(&alone.0);
+                    assert_eq!(got.0, want, "{name} on {depth} registers, ST0 {top:x?}");
+                }
+            }
+        }
+    }
 }
 
 /// The indexes of [`FDIV_DOUBLES`].
@@ -2145,89 +2220,116 @@ fn double_words(index: u32) -> [u32; 2] {
 
 #[test]
 fn fdiv_memory_entries() {
-    Diff::new(entry!(0x00ed_68cc, fdiv::fdiv_m32(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_FLOATS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6918, fdiv::fdiv_m64(f64, u64, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| {
-            memory_words(&double_words(case.word(0)), case)
-        }))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6964, fdiv::fdiv_m16i(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_INTEGERS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6998, fdiv::fdiv_m32i(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_INTEGERS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00ed_68cc,
+        fdiv::fdiv_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_FLOATS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6918,
+        fdiv::fdiv_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| {
+        memory_words(&double_words(case.word(0)), case)
+    }))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6964,
+        fdiv::fdiv_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6998,
+        fdiv::fdiv_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn fdivr_memory_entries() {
-    Diff::new(entry!(0x00ed_69cc, fdiv::fdivr_m32(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_FLOATS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6a18, fdiv::fdivr_m64(f64, u64, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| {
-            memory_words(&double_words(case.word(0)), case)
-        }))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6a64, fdiv::fdivr_m16i(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_INTEGERS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ed_6a98, fdiv::fdivr_m32i(f64, u32, fdiv::Registers) -> fdiv::Registers))
-        .common()
-        .inputs(&memory_inputs(FDIV_INTEGERS))
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00ed_69cc,
+        fdiv::fdivr_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_FLOATS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a18,
+        fdiv::fdivr_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| {
+        memory_words(&double_words(case.word(0)), case)
+    }))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a64,
+        fdiv::fdivr_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a98,
+        fdiv::fdivr_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
 }
 
 /// The partial remainder by address: every dividend against every divisor, with a register below
 /// them or none, under every saved word.
 #[test]
 fn fprem_adjusted() {
-    Diff::new(entry!(0x00ed_6cfc, fdiv::fprem_adjusted(fdiv::Registers) -> fdiv::Remainder))
-        .common()
-        .sets_control_word()
-        .control_words(&saved_words())
-        .inputs(&[
-            Input::Of(FDIV_REGISTERS_ALL),
-            Input::Of(FDIV_REGISTERS_ALL),
-            Input::Of(&[0, 1]),
-        ])
-        .max_cases(400)
-        .setup(fdiv_with(|_, case| two_registers(case)))
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00ed_6cfc,
+        fdiv::fprem_adjusted(fdiv::Stack<2>) -> fdiv::Remainder
+    ))
+    .common()
+    .sets_control_word()
+    .control_words(&saved_words())
+    .inputs(&[
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
 }
 
 /// What the uniform answer leaves out: the partial remainder leaves the divisor in `ST1` as it was
@@ -2241,7 +2343,7 @@ fn fprem_adjusted_leaves_the_divisor() {
     for dividend in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
         for divisor in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
             let regs = fdiv::Registers(vec![below, divisor, dividend]);
-            let left = fdiv::fprem_adjusted(&mut e, regs);
+            let left = fdiv::fprem_adjusted(&mut e, fdiv::Stack(regs));
             assert_eq!(
                 left.regs.0[..2],
                 [below, divisor],
@@ -2287,17 +2389,41 @@ fn flawed_engine(crt_on: bool) -> Engine {
     if crt_on {
         e.typed_apply_for_test(&[&crt::CRT, &leaf::LEAVES], "");
     }
-    assert_eq!(e.typed_family_direct(crt::FAMILY), crt_on);
     world(&mut e);
     fdiv_data(&mut e);
     e.mem.set_u32(0x0126_fd94, 1);
+    assert_eq!(e.typed_family_direct(crt::FAMILY), crt_on);
+    e.next_stack_local(4);
     e
 }
 
-/// `exp`'s and `fmod`'s handlers hand `00ed6ae1` and `00ed6cfc` their whole register stack, the
-/// native versions with the family on: every register at full width, the condition codes and the
-/// control word as the translation leaves them, under every saved word. Three registers: below,
-/// the divisor and the dividend.
+/// The mark [`locals_after`] fills the stack for locals with.
+const LOCALS_MARK: u8 = 0xa5;
+
+/// Runs `call` with the `size` bytes of the stack for locals just below its top filled with
+/// [`LOCALS_MARK`], and answers those bytes afterwards. The translation's routines keep the exe's
+/// frames there (`Engine::with_stack`); the native ones keep none: what a call leaves shows which
+/// ran.
+fn locals_after(e: &mut Engine, size: u32, call: impl FnOnce(&mut Engine)) -> Vec<u8> {
+    let (_, top) = e.locals_below();
+    e.mem.write(top - size, &vec![LOCALS_MARK; size as usize]);
+    call(e);
+    e.mem.bytes(top - size, size)
+}
+
+/// Whether `call` left the 0x200 bytes below the stack for locals' top as they were: no frame of
+/// the translation's.
+fn no_frame_below(e: &mut Engine, call: impl FnOnce(&mut Engine)) -> bool {
+    locals_after(e, 0x200, call)
+        .iter()
+        .all(|&b| b == LOCALS_MARK)
+}
+
+/// `exp`'s and `fmod`'s handlers hand `00ed6ae1` and `00ed6cfc` their whole register stack: the
+/// native versions run with the family on (no frame in the stack for locals) and the translation
+/// with it off (its frames there), and they leave every register at full width, the condition codes
+/// and the control word alike, under every saved word. Three registers: below, the divisor and the
+/// dividend.
 #[test]
 fn fdiv_callers_with_a_register_stack() {
     let mut off = flawed_engine(false);
@@ -2308,14 +2434,21 @@ fn fdiv_callers_with_a_register_stack() {
             for divisor in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
                 let what = format!("{dividend:x?} by {divisor:x?} under {word:04x}");
                 let mut stacks = Vec::new();
-                for e in [&mut off, &mut on] {
+                for (e, native) in [(&mut off, false), (&mut on, true)] {
                     engine_core::units::crt::set_x87_control_word(e, word);
                     let mut quotient = vec![below, divisor, dividend];
-                    fdiv_core::call_divide_st0_by_st1_kept(e, &mut quotient);
+                    let ran = no_frame_below(e, |e| {
+                        fdiv_core::call_divide_st0_by_st1_kept(e, &mut quotient)
+                    });
+                    assert_eq!(ran, native, "00ed6ae1 native: {what}");
                     let after_divide = engine_core::units::crt::x87_control_word(e);
                     engine_core::units::crt::set_x87_control_word(e, word);
                     let mut remainder = vec![below, divisor, dividend];
-                    let status = fdiv_core::call_fprem_adjusted(e, &mut remainder);
+                    let mut status = 0;
+                    let ran = no_frame_below(e, |e| {
+                        status = fdiv_core::call_fprem_adjusted(e, &mut remainder)
+                    });
+                    assert_eq!(ran, native, "00ed6cfc native: {what}");
                     let after_remainder = engine_core::units::crt::x87_control_word(e);
                     stacks.push((quotient, after_divide, remainder, status, after_remainder));
                 }
@@ -2379,24 +2512,60 @@ fn math_descriptors(e: &mut Engine) {
 }
 
 /// `exp` and `fmod` by address with the Pentium flag at 1 give, with the family on and off, what
-/// they give with the flag at 0.
+/// they give with the flag at 0. Where the flag sends them through `00ed6ae1` or `00ed6cfc` (`exp`
+/// with a negative fraction, `fmod` always), it adds the translation's frame to the stack for
+/// locals with the family off, and none with it on (the native routines ran).
 #[test]
 fn exp_and_fmod_with_the_pentium_flag() {
-    let mut plain = flawed_engine(false);
-    plain.mem.set_u32(0x0126_fd94, 0);
     let mut off = flawed_engine(false);
     let mut on = flawed_engine(true);
-    for e in [&mut plain, &mut off, &mut on] {
+    for e in [&mut off, &mut on] {
         math_descriptors(e);
     }
-    for x in [-2.75f64, -0.3, -100.125, 0.4] {
-        let got: Vec<u64> = [&mut plain, &mut off, &mut on]
-            .into_iter()
-            .map(|e| e.call(0x00ec_ae30, &args![x]).f64().to_bits())
-            .collect();
-        assert_eq!(got, [got[0]; 3], "exp({x:e})");
-        let near = (f64::from_bits(got[0]) / x.exp() - 1.0).abs();
-        assert!(near < 1e-12, "exp({x:e}): {:e}", f64::from_bits(got[0]));
+    let runs = |e: &mut Engine, call: &dyn Fn(&mut Engine) -> u64| {
+        [0, 1].map(|flag| {
+            e.mem.set_u32(0x0126_fd94, flag);
+            let mut got = 0;
+            let locals = locals_after(e, 0x200, |e| got = call(e));
+            (got, locals)
+        })
+    };
+    let check = |what: &str,
+                 reached: bool,
+                 call: &dyn Fn(&mut Engine) -> u64,
+                 off: &mut Engine,
+                 on: &mut Engine| {
+        let [(off_plain, off_plain_locals), (off_flawed, off_flawed_locals)] = runs(off, call);
+        let [(on_plain, on_plain_locals), (on_flawed, on_flawed_locals)] = runs(on, call);
+        assert_eq!([off_flawed, on_plain, on_flawed], [off_plain; 3], "{what}");
+        assert_eq!(
+            off_flawed_locals != off_plain_locals,
+            reached,
+            "{what}: the translation's frame with the family off"
+        );
+        assert_eq!(
+            on_flawed_locals, on_plain_locals,
+            "{what}: a frame with the family on"
+        );
+        off_plain
+    };
+    for (x, reached) in [
+        (-2.75f64, false),
+        (-0.3, true),
+        (-100.125, true),
+        (0.4, true),
+        (0.3, false),
+    ] {
+        let what = format!("exp({x:e})");
+        let got = check(
+            &what,
+            reached,
+            &|e| e.call(0x00ec_ae30, &args![x]).f64().to_bits(),
+            &mut off,
+            &mut on,
+        );
+        let near = (f64::from_bits(got) / x.exp() - 1.0).abs();
+        assert!(near < 1e-12, "{what}: {:e}", f64::from_bits(got));
     }
     for (y, x) in [
         (9.0f64, 4.0f64),
@@ -2405,12 +2574,15 @@ fn exp_and_fmod_with_the_pentium_flag() {
         (2.5e-300, 7e-310),
         (4_195_835.0, 3_145_727.0),
     ] {
-        let got: Vec<u64> = [&mut plain, &mut off, &mut on]
-            .into_iter()
-            .map(|e| e.call(0x00ec_9130, &args![y, x]).f64().to_bits())
-            .collect();
-        assert_eq!(got, [got[0]; 3], "fmod({y:e}, {x:e})");
-        assert_eq!(got[0], (y % x).to_bits(), "fmod({y:e}, {x:e})");
+        let what = format!("fmod({y:e}, {x:e})");
+        let got = check(
+            &what,
+            true,
+            &|e| e.call(0x00ec_9130, &args![y, x]).f64().to_bits(),
+            &mut off,
+            &mut on,
+        );
+        assert_eq!(got, (y % x).to_bits(), "{what}");
     }
 }
 

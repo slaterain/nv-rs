@@ -13,9 +13,11 @@
 //! the tests on an operand's words read the frame as the exe reads it. `FNSTCW`/`FLDCW` go
 //! through the thread's control word (`x87_control_word`, `set_x87_control_word`). The routines
 //! call each other directly with the register stack. Each is also registered in a uniform form:
-//! `EAX`, then the registers it names (`ST0`, `ST1`, ... as doubles, two words each), then the
-//! stack words (a memory entry's operand), then the registers below (which the forms once left
-//! out); `00ed62f0`'s and `00ed6af6`'s are their frames' words, three to an extended value. The answer is `ST0`
+//! `EAX`, then the registers it names (`ST0`, `ST1`, ... as doubles, two words each; as many as
+//! the words give for `00ed6407` and the fragments, `ST0` and `ST1` for the register entries and
+//! `00ed6cfc`, `ST0` for a memory entry), then the stack words (a memory entry's operand); words
+//! past those are not read. `00ed62f0`'s and `00ed6af6`'s are their frames' words, three to an
+//! extended value. The answer is `ST0`
 //! rounded to a double with the control word left (nothing once the stack is empty), for a
 //! fragment the register it writes, and for `00ed6cfc` and `00ed6af6` the status word's condition
 //! codes in `EAX`.
@@ -1010,10 +1012,9 @@ pub(super) fn fdivr_m32i(e: &mut Engine, fpu: &mut Fpu, operand: u32) {
     memory_form(e, fpu, value, divide_st0_by_st1);
 }
 
-/// The registered forms of the register entries: `ST0`, `ST1`, then the registers below them
-/// (which change nothing the entry answers); the quotient.
+/// The registered forms of the register entries: `ST0`, `ST1`; the quotient.
 fn register_entry(e: &mut Engine, words: &[u32], divide: fn(&mut Engine, &mut Fpu)) -> Ret {
-    let mut fpu = registers(words);
+    let mut fpu = registers(&words[..4]);
     divide(e, &mut fpu);
     st0_answer(&fpu)
 }
@@ -1035,22 +1036,20 @@ fn divide_st0_by_st1_kept_entry(e: &mut Engine, words: &[u32]) -> Ret {
 }
 
 /// The registered forms of the memory-operand entries with a one-word operand: `ST0`, then the
-/// operand word, then the registers below `ST0` (`ST1`, `ST2`, ..., none or up to a full stack);
-/// the quotient.
+/// operand word; the quotient.
 fn word_operand_entry(e: &mut Engine, words: &[u32], entry: fn(&mut Engine, &mut Fpu, u32)) -> Ret {
-    let mut fpu = registers(&[&words[..2], &words[3..]].concat());
+    let mut fpu = registers(&words[..2]);
     entry(e, &mut fpu, words[2]);
     st0_answer(&fpu)
 }
 
-/// The registered forms of the double entries: `ST0`, then the double (low word first), then the
-/// registers below `ST0`.
+/// The registered forms of the double entries: `ST0`, then the double (low word first).
 fn double_operand_entry(
     e: &mut Engine,
     words: &[u32],
     entry: fn(&mut Engine, &mut Fpu, u64),
 ) -> Ret {
-    let mut fpu = registers(&[&words[..2], &words[4..]].concat());
+    let mut fpu = registers(&words[..2]);
     entry(e, &mut fpu, u64::from(words[2]) | u64::from(words[3]) << 32);
     st0_answer(&fpu)
 }
@@ -1283,11 +1282,10 @@ fn fprem_body(e: &mut Engine, fpu: &mut Fpu, f: u32, edx: u32) -> u16 {
     status
 }
 
-/// The registered form of `00ed6cfc`: `ST0`, `ST1`, then the registers below them; the remainder,
-/// and the condition codes in `EAX` (the status word the caller's `FSTSW AX` reads; the routine's
-/// own `EAX` is not kept).
+/// The registered form of `00ed6cfc`: `ST0`, `ST1`; the remainder, and the condition codes in
+/// `EAX` (the status word the caller's `FSTSW AX` reads; the routine's own `EAX` is not kept).
 fn fprem_adjusted_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut fpu = registers(words);
+    let mut fpu = registers(&words[..4]);
     let status = fprem_adjusted(e, &mut fpu);
     Ret {
         eax: u32::from(status),
@@ -1712,17 +1710,15 @@ mod tests {
         assert_eq!(got, 0x7ff8_0000_2000_0000);
         let got = e.call(0x00ed_6a18, &args![st0, f64::INFINITY]).f64();
         assert_eq!(got, f64::INFINITY);
-        // The words after the operand are the registers below ST0: seven of them fill the stack,
-        // and the quotient is the same.
-        let below = [2.0f64; 7]
-            .map(f64::to_bits)
-            .map(|b| [b as u32, (b >> 32) as u32]);
-        let mut w = args![st0, -40i32];
-        w.extend(below.iter().flatten());
-        assert_eq!(e.call(0x00ed_6998, &w).f64().to_bits(), q(st0, -40.0));
-        let mut w = args![st0, -3.0f64];
-        w.extend(below.iter().flatten());
-        assert_eq!(e.call(0x00ed_6a18, &w).f64().to_bits(), q(-3.0, st0));
+        // Words past the form's are not read.
+        let got = e.call(0x00ed_68a6, &args![4.0f64, 10.0f64, 123u32]);
+        assert_eq!(got.f64().to_bits(), q(10.0, 4.0));
+        let got = e.call(0x00ed_6998, &args![st0, -40i32, 123u32]);
+        assert_eq!(got.f64().to_bits(), q(st0, -40.0));
+        let got = e.call(0x00ed_6a18, &args![st0, -3.0f64, 123u32]);
+        assert_eq!(got.f64().to_bits(), q(-3.0, st0));
+        let got = e.call(0x00ed_6cfc, &args![9.5f64, 2.0f64, 123u32]);
+        assert_eq!(got.f64(), 1.5);
     }
 
     #[test]

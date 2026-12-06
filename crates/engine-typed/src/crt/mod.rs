@@ -338,23 +338,62 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_6866, fdiv::form5_st7(fdiv::Registers) -> fdiv::Written<6>),
         entry!(0x00ed_687a, fdiv::form6_st7(fdiv::Registers) -> fdiv::Written<7>),
         entry!(0x00ed_6892, fdiv::form7_st7(fdiv::Registers) -> fdiv::Written<6>),
-        entry!(0x00ed_68a6, fdiv::divide_st1_by_st0(fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_68b9, fdiv::divide_st0_by_st1(fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6acc, fdiv::divide_st1_by_st0_kept(fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6ae1, fdiv::divide_st0_by_st1_kept(fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_68cc, fdiv::fdiv_m32(f64, u32, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6918, fdiv::fdiv_m64(f64, u64, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6964, fdiv::fdiv_m16i(f64, u32, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6998, fdiv::fdiv_m32i(f64, u32, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_69cc, fdiv::fdivr_m32(f64, u32, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6a18, fdiv::fdivr_m64(f64, u64, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6a64, fdiv::fdivr_m16i(f64, u32, fdiv::Registers) -> fdiv::Registers),
-        entry!(0x00ed_6a98, fdiv::fdivr_m32i(f64, u32, fdiv::Registers) -> fdiv::Registers),
+        entry!(
+            0x00ed_68a6,
+            fdiv::divide_st1_by_st0(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_68b9,
+            fdiv::divide_st0_by_st1(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6acc,
+            fdiv::divide_st1_by_st0_kept(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6ae1,
+            fdiv::divide_st0_by_st1_kept(fdiv::Stack<2>) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_68cc,
+            fdiv::fdiv_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6918,
+            fdiv::fdiv_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6964,
+            fdiv::fdiv_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6998,
+            fdiv::fdiv_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_69cc,
+            fdiv::fdivr_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a18,
+            fdiv::fdivr_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a64,
+            fdiv::fdivr_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
+        entry!(
+            0x00ed_6a98,
+            fdiv::fdivr_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+        ),
         entry!(
             0x00ed_6af6,
             fdiv::fprem_body(u32, fdiv::Extended, fdiv::Extended, fdiv::Extended) -> fdiv::Remainder
         ),
-        entry!(0x00ed_6cfc, fdiv::fprem_adjusted(fdiv::Registers) -> fdiv::Remainder),
+        entry!(
+            0x00ed_6cfc,
+            fdiv::fprem_adjusted(fdiv::Stack<2>) -> fdiv::Remainder
+        ),
         // Memory.
         entry!(0x00ec_44d0, mem::memcpy(u32, u32, u32) -> u32),
         entry!(0x00ec_7230, mem::memmove(u32, u32, u32) -> u32),
