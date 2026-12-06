@@ -10554,16 +10554,16 @@ fn pf_once_per_day() {
         .assert_same();
 }
 
-/// The new types `SetPackType` is given: each table's arms, 0x11 (counted as 0) and one past them.
+/// The new types `SetPackType` is given: every type its tables name, 0x11 (counted as 0) and one past them.
 const PF_NEW_TYPES: &[u32] = &[
-    0, 1, 2, 3, 4, 7, 8, 9, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x1c, 0x20,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11, 0x1c, 0x20,
 ];
 
 #[test]
 fn pf_set_pack_type() {
     Diff::new(entry!(0x0067_0fc0, package::set_pack_type(u32, i32)))
         .pf_caller()
-        .max_cases(2048)
+        .max_cases(2560)
         .inputs(&[
             Input::Of(PF_TYPES),
             Input::Of(PF_SEEDS),
