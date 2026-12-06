@@ -26,6 +26,7 @@ use engine_core::{entry, AbiFn, Engine};
 
 pub mod math;
 pub mod mem;
+pub mod platform;
 pub mod string;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -328,5 +329,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // core-002 platform: the BSSystemUtilities singletons.
+        entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_30a0,
+            platform::construct_system_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2e50, platform::save_data_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2ed0,
+            platform::construct_save_data_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2f20,
+            platform::destruct_save_data_utility(engine_core::Ptr)
+        ),
+        entry!(0x00af_3020, platform::msg_dialog_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_33f0,
+            platform::construct_msg_dialog_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x0085_26c0,
+            platform::msg_dialog_utility_q_instance(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2c90, platform::network_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2d40,
+            platform::construct_network_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2d70,
+            platform::set_network_callback(engine_core::Ptr, u32)
+        ),
     ]
 }

@@ -70,7 +70,7 @@ pub fn byteswap_uint64(_e: &mut Engine, value: u64) -> u64 {
 // Translated from 00401000 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `operator new`: allocates through the `MemoryManager` singleton.
 pub fn operator_new(e: &mut Engine, size: u32) -> Ptr {
-    let mm: Ptr = crate::units::platform::get_memory_manager(e);
+    let mm: Ptr = e.call_as(0x0040_1020, &args![]);
     e.call_as(0x00aa_3e40, &args![mm, size])
 }
 
