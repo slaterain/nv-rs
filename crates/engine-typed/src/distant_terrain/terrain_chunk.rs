@@ -8,7 +8,7 @@ use super::layout::{
     BGSTerrainChunk, BGSTerrainChunkLoadTask, BGSTerrainManager, BGSTerrainNode, CHUNKS_LOADED,
     CHUNK_COUNT, CHUNK_TASK_VTABLE, TASK_MANAGER, TES, WATER_LOD_SETTING, WATER_LOD_SWITCH,
 };
-use super::{object_block, runs, with_heap_context, FAMILY};
+use super::{object_block, operator_delete, runs, with_heap_context, FAMILY};
 use crate::{
     ai, ai_queries, animation, archives, cell_refs, crt, dispatch, forms, game_update, magic,
     multibound, pathing, scene, scripts,
@@ -892,7 +892,7 @@ pub fn load_task_delete(
 ) -> Ptr<BGSTerrainChunkLoadTask> {
     typed_call!(FAMILY, 0x006f_bb10, load_task_drop(e, this));
     if flags & 1 != 0 {
-        e.call(0x0040_1030, &args![this]);
+        operator_delete(e, this);
     }
     this
 }

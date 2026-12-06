@@ -1126,6 +1126,7 @@ fn deletes_the_destroyed_task_only_for_flag_bit_zero() {
         object_block::delete_load_task(Ptr<BGSDistantObjectBlockLoadTask>, u32) -> Ptr
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&engine_typed::draw_f::DRAW_F)
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])

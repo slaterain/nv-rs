@@ -5,7 +5,9 @@ use engine_core::x87::{
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::*;
-use super::{object_block, runs, terrain_chunk, tree_block, with_heap_context, FAMILY};
+use super::{
+    object_block, operator_delete, runs, terrain_chunk, tree_block, with_heap_context, FAMILY,
+};
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use crate::{
@@ -13,7 +15,6 @@ use crate::{
     pathing, scene,
 };
 
-const DEALLOCATE: u32 = 0x0040_1030;
 const SOURCE_FILE: u32 = 0x0106_e4e0;
 const MORPH_DISTANCE_WARNING: u32 = 0x0106_e440;
 const PRINT_WARNING: u32 = 0x005b_5e40;
@@ -402,7 +403,7 @@ pub fn delete_chunk(
 ) -> Ptr<BGSTerrainChunk> {
     typed_call!(FAMILY, 0x006f_a420, terrain_chunk::chunk_drop(e, this));
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this]);
+        operator_delete(e, this);
     }
     this
 }
@@ -420,7 +421,7 @@ pub fn delete_object_block(
         pathing::virtual_node::distant_block_dtor(e, this.cast())
     );
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this]);
+        operator_delete(e, this);
     }
     this
 }
@@ -434,7 +435,7 @@ pub fn delete_tree_block(
 ) -> Ptr<BGSDistantTreeBlock> {
     e.call(0x006f_76b0, &args![this]);
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this]);
+        operator_delete(e, this);
     }
     this
 }

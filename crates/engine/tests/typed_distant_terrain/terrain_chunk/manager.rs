@@ -240,13 +240,14 @@ fn deletes_the_terrain_subtree_and_respects_the_delete_flag() {
         terrain_manager::delete_root(Ptr<BGSTerrainNode>, u32) -> Ptr<BGSTerrainNode>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&engine_typed::draw_f::DRAW_F)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
     .setup(|e, case| {
         let w = World::new(e);
         let root = leaf_root(e, &w);
-        e.register(0x0040_1030, |e, a| {
-            e.mem.free(a[0]);
+        e.register(0x00aa_4060, |e, a| {
+            e.mem.free(a[1]);
             Ret::default()
         });
         if case.word(1) != 0 {
@@ -270,6 +271,7 @@ fn drops_roots_and_the_tree_queue_from_a_manager() {
         terrain_manager::manager_drop(Ptr<BGSTerrainManager>)
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&engine_typed::draw_f::DRAW_F)
     .family(&leaf::LEAVES)
     .family(&dispatch::DISPATCH)
     .family(&scene::SCENE)
@@ -278,8 +280,8 @@ fn drops_roots_and_the_tree_queue_from_a_manager() {
         let w = World::new(e);
         leaf_root(e, &w);
         install_array_services(e);
-        e.register(0x0040_1030, |e, a| {
-            e.mem.free(a[0]);
+        e.register(0x00aa_4060, |e, a| {
+            e.mem.free(a[1]);
             Ret::default()
         });
         if case.word(0) == 0 {
@@ -612,6 +614,7 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
         terrain_manager::update(Ptr<BGSTerrainManager>, Ptr, u32)
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&engine_typed::draw_f::DRAW_F)
     .family(&ai::AI)
     .family(&leaf::LEAVES)
     .family(&dispatch::DISPATCH)

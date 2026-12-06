@@ -262,8 +262,8 @@ fn drop_fixture(e: &mut Engine, mask: u32) -> Ptr<BGSTerrainChunkLoadTask> {
         e.mem.set_u32(a[0], 0x0107_8840);
         Ret::default()
     });
-    e.register(0x0040_1030, |e, a| {
-        e.mem.free(a[0]);
+    e.register(0x00aa_4060, |e, a| {
+        e.mem.free(a[1]);
         Ret::default()
     });
     task
@@ -294,6 +294,7 @@ fn deleting_load_task_destructor_frees_it_only_with_the_low_bit() {
         ) -> Ptr<BGSTerrainChunkLoadTask>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&engine_typed::draw_f::DRAW_F)
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 0x8000_0000])])

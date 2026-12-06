@@ -67,6 +67,7 @@ trait TerrainNodeDiff {
 impl TerrainNodeDiff for Diff {
     fn with_node_families(self) -> Diff {
         self.family(&DISTANT_TERRAIN)
+            .family(&engine_typed::draw_f::DRAW_F)
             .family(&leaf::LEAVES)
             .family(&scene::SCENE)
             .family(&pathing::PATHING)

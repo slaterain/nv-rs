@@ -1,5 +1,6 @@
 use super::{
-    array_len, array_slot, assign_scene_pointer, held, with_heap_context, with_heap_context_at,
+    array_len, array_slot, assign_scene_pointer, held, operator_delete, with_heap_context,
+    with_heap_context_at,
 };
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
@@ -259,7 +260,7 @@ pub fn construct_tree_types(e: &mut Engine, _this: Ptr<SimpleArray>, buffer: u32
 
 fn delete_if_requested<T>(e: &mut Engine, this: Ptr<T>, flags: u32) -> Ptr<T> {
     if flags & 1 != 0 {
-        e.call(0x0040_1030, &args![this]);
+        operator_delete(e, this);
     }
     this
 }
@@ -353,7 +354,7 @@ fn destroy_map(e: &mut Engine, this: Ptr<TreeMap>, vtable: u32) {
     e.set(this, TreeMap::vtable, vtable);
     let buckets = e.get(this, TreeMap::buckets);
     if !buckets.is_null() {
-        e.call(0x0040_1030, &args![buckets]);
+        operator_delete(e, buckets);
     }
 }
 
@@ -1088,7 +1089,7 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                 0x00a7_26a0,
                 &args![additional, 0u32, 0u32, 0u32, 1u32, vertex_count, 4u32, 4u32],
             );
-            e.call(0x0040_1030, &args![tree_indices]);
+            operator_delete(e, Ptr::<()>::new(tree_indices));
 
             let block = e.call(0x00aa_13e0, &args![0x58u32]).u32();
             let shape = if block == 0 {

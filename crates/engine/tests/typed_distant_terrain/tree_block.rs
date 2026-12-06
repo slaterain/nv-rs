@@ -378,6 +378,7 @@ fn deleting_tree_type_releases_geometry_before_free() {
         tree_block::delete_tree_type(Ptr<TreeType>, u32) -> Ptr<TreeType>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&draw_f::DRAW_F)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(move |e, case| {
@@ -386,9 +387,9 @@ fn deleting_tree_type_releases_geometry_before_free() {
         let geometry = e.mem.u32(this + TreeType::geometry.off);
         let seen = seen.clone();
         let flags = case.word(0);
-        e.register_double(0x0040_1030, move |e, a| {
+        e.register_double(0x00aa_4060, move |e, a| {
             assert_ne!(flags & 1, 0);
-            assert_eq!(a[0], this);
+            assert_eq!(a[1], this);
             assert_eq!(e.mem.u32(geometry + 4), 7);
             seen.set(seen.get() + 1);
             e.mem.free(this);
@@ -440,6 +441,7 @@ fn deleting_tree_type_array_releases_types_and_buffer_before_free() {
         tree_block::delete_tree_type_array(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>
     ))
     .family(&DISTANT_TERRAIN)
+    .family(&draw_f::DRAW_F)
     .family(&pathing::PATHING)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 3])])
@@ -458,21 +460,21 @@ fn deleting_tree_type_array_releases_types_and_buffer_before_free() {
         e.set(this, SimpleArray::data, buffer);
         let seen = seen.clone();
         let flags = case.word(0);
-        e.register_double(0x0040_1030, move |e, a| {
-            if a[0] == this.addr() {
+        e.register_double(0x00aa_4060, move |e, a| {
+            if a[1] == this.addr() {
                 assert_ne!(flags & 1, 0);
                 assert_eq!(e.get(this, SimpleArray::data), 0);
                 assert_eq!(e.get(this, SimpleArray::size), 0);
                 seen.set(seen.get() + 1);
             } else {
                 assert_ne!(count, 0);
-                assert_eq!(a[0], buffer);
+                assert_eq!(a[1], buffer);
                 for index in 0..count {
                     let at = buffer + TreeType::SIZE * index + TreeType::geometry.off;
                     assert_eq!(e.mem.u32(e.mem.u32(at) + 4), 7);
                 }
             }
-            e.mem.free(a[0]);
+            e.mem.free(a[1]);
             Ret::default()
         });
         vec![this.addr(), flags]
@@ -648,6 +650,7 @@ fn map_destructor_fixture(
     seen: Rc<Cell<[u32; 3]>>,
 ) -> Diff {
     diff.family(&DISTANT_TERRAIN)
+        .family(&draw_f::DRAW_F)
         .family(&dispatch::DISPATCH)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2, 3])])
         .setup(move |e, case| {
@@ -663,30 +666,30 @@ fn map_destructor_fixture(
             e.set(this, TreeMap::vtable, 0x6b6b_6b6b);
             let next = Cell::new(0);
             let seen = seen.clone();
-            e.register_double(0x0040_1030, move |e, a| {
+            e.register_double(0x00aa_4060, move |e, a| {
                 let index = next.get();
-                if a[0] == this.addr() {
+                if a[1] == this.addr() {
                     assert!(deleting && flags & 1 != 0);
                     assert_eq!(
                         index,
                         if derived { items.len() } else { 0 } + usize::from(state != 0)
                     );
                     assert_eq!(e.get(this, TreeMap::vtable), base_vtable);
-                } else if a[0] == buckets {
+                } else if a[1] == buckets {
                     assert_ne!(state, 0);
                     assert_eq!(index, if derived { items.len() } else { 0 });
                     assert_eq!(e.get(this, TreeMap::vtable), base_vtable);
                 } else {
                     assert!(derived);
-                    assert_eq!(a[0], items[index]);
+                    assert_eq!(a[1], items[index]);
                     assert_eq!(e.get(this, TreeMap::vtable), vtable);
-                    assert_eq!(e.mem.u32(a[0] + TreeMapItem::value.off), 0);
+                    assert_eq!(e.mem.u32(a[1] + TreeMapItem::value.off), 0);
                 }
                 let mut counts = seen.get();
                 counts[state as usize] += 1;
                 seen.set(counts);
                 next.set(index + 1);
-                e.mem.free(a[0]);
+                e.mem.free(a[1]);
                 Ret::default()
             });
             if deleting {
@@ -941,6 +944,7 @@ fn array_destructor_fixture(
     seen: Rc<Cell<u32>>,
 ) -> Diff {
     diff.family(&DISTANT_TERRAIN)
+        .family(&draw_f::DRAW_F)
         .family(&dispatch::DISPATCH)
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 4]), Input::Of(&[0, 1, 2, 3])])
@@ -954,18 +958,18 @@ fn array_destructor_fixture(
                 e.mem.set_u32(buffer + i * stride, 100 + i);
             }
             let seen = seen.clone();
-            e.register_double(0x0040_1030, move |e, a| {
+            e.register_double(0x00aa_4060, move |e, a| {
                 assert_eq!(e.get(this, SimpleArray::vtable), vtable);
-                if a[0] == this.addr() {
+                if a[1] == this.addr() {
                     assert!(deleting && flags & 1 != 0);
                     assert_eq!(e.get(this, SimpleArray::data), 0);
                     assert_eq!(e.get(this, SimpleArray::size), 0);
                     seen.set(seen.get() + 1);
                 } else {
-                    assert_eq!(a[0], buffer);
+                    assert_eq!(a[1], buffer);
                     assert_eq!(e.get(this, SimpleArray::size), size);
                 }
-                e.mem.free(a[0]);
+                e.mem.free(a[1]);
                 Ret::default()
             });
             if deleting {
@@ -1397,6 +1401,7 @@ fn constructs_load_task_and_passes_the_relative_file_path_to_base() {
 
 fn task_destructor_fixture(diff: Diff, deleting: bool, reached: Rc<Cell<[u32; 2]>>) -> Diff {
     diff.family(&DISTANT_TERRAIN)
+        .family(&draw_f::DRAW_F)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(move |e, case| {
             let this = storage(e, BGSDistantTreeBlockLoadTask::SIZE);
@@ -1412,9 +1417,9 @@ fn task_destructor_fixture(diff: Diff, deleting: bool, reached: Rc<Cell<[u32; 2]
                 Ret::default()
             });
             let free = reached.clone();
-            e.register_double(0x0040_1030, move |e, a| {
+            e.register_double(0x00aa_4060, move |e, a| {
                 assert!(deleting && flags & 1 != 0);
-                assert_eq!(a[0], this);
+                assert_eq!(a[1], this);
                 assert_eq!(e.mem.u32(this + 8), 0);
                 let mut counts = free.get();
                 counts[1] += 1;
@@ -1671,12 +1676,6 @@ const PROPERTIES_DOWNWARD: u32 = 0x0302_0b18;
 const PROPERTY_KIND: u32 = 0x0302_0b1c;
 
 fn install_free(e: &mut Engine) {
-    e.register(0x0040_1030, |e, a| {
-        if a[0] != 0 {
-            e.mem.free(a[0]);
-        }
-        Ret::default()
-    });
     e.register(0x00aa_4060, |e, a| {
         if a[1] != 0 {
             e.mem.free(a[1]);
@@ -1775,6 +1774,7 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
 
 fn tree_io_diff(diff: Diff) -> Diff {
     diff.family(&DISTANT_TERRAIN)
+        .family(&draw_f::DRAW_F)
         .family(&leaf::LEAVES)
         .family(&ai::AI)
         .family(&animation::ANIMATION)
@@ -2307,6 +2307,7 @@ fn constructs_group_with_empty_geometry_and_instances() {
 
 fn group_destructor_fixture(diff: Diff, deleting: bool, seen: Rc<Cell<[u32; 2]>>) -> Diff {
     diff.family(&DISTANT_TERRAIN)
+        .family(&draw_f::DRAW_F)
         .family(&dispatch::DISPATCH)
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 4])])
@@ -2321,20 +2322,20 @@ fn group_destructor_fixture(diff: Diff, deleting: bool, seen: Rc<Cell<[u32; 2]>>
             let array = group.at(TreeGroup::instances);
             let buffer = e.get(array, SimpleArray::data);
             let seen = seen.clone();
-            e.register_double(0x0040_1030, move |e, a| {
+            e.register_double(0x00aa_4060, move |e, a| {
                 let mut counts = seen.get();
-                if a[0] == group.addr() {
+                if a[1] == group.addr() {
                     assert!(deleting && flags & 1 != 0);
                     assert_eq!(e.get(array, SimpleArray::data), 0);
                     assert_eq!(e.mem.u32(geometry.addr() + 4), 7);
                     counts[1] += 1;
                 } else {
-                    assert_eq!(a[0], buffer);
+                    assert_eq!(a[1], buffer);
                     assert_eq!(e.mem.u32(geometry.addr() + 4), 8);
                     counts[0] += 1;
                 }
                 seen.set(counts);
-                e.mem.free(a[0]);
+                e.mem.free(a[1]);
                 Ret::default()
             });
             if deleting {
@@ -2467,7 +2468,6 @@ fn shader_property(e: &mut Engine, this: u32, count: u32) {
 fn bound_diff(diff: Diff) -> Diff {
     tree_io_diff(diff)
         .family(&culling::CULLING)
-        .family(&draw_f::DRAW_F)
         .family(&scripts::SCRIPTS)
         .translation_calls_plainly(&[0x0040_19d0])
         .ignore_calls(&[0x00ec_6054])
