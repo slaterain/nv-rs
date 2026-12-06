@@ -51,7 +51,7 @@ pub type OpenHandler = Rc<RefCell<dyn FnMut(&mut Engine, u32, &[u32]) -> Option<
 
 /// What the function table holds at an address: a plain function, or a test double (kept in
 /// [`Engine::doubles`]). Plain data, so a table is copied whole rather than entry by entry
-/// ([`Engine::new_untyped_from_kept_table`]).
+/// ([`Engine::kept_translations`]).
 #[derive(Clone, Copy)]
 enum Callable {
     Abi(AbiFn),
@@ -414,10 +414,13 @@ impl Engine {
     }
 
     /// [`Engine::new`] with only the translations, for a test outside the core that applies the switch
-    /// itself ([`Engine::typed_apply_for_test`]): a family in each of its forms.
+    /// itself ([`Engine::typed_apply_for_test`]): a family in each of its forms. Its function table is
+    /// the kept clone (`kept_translations`); its memory is reserved and released as
+    /// [`Engine::new`]'s, block reuse (`Mem::new_reusing`) being for the differential test's
+    /// engines alone.
     #[cfg(any(test, feature = "test-support"))]
     pub fn new_untyped_for_test() -> Self {
-        Self::new_untyped_from_kept_table()
+        Self::untyped_with(Self::kept_translations(), Mem::new)
     }
 
     /// [`Engine::new`] with only the translations: the differential test's two engines
@@ -427,27 +430,33 @@ impl Engine {
     }
 
     /// [`Engine::new_untyped`] for the differential test ([`crate::typed::diff`]), which makes three
-    /// engines a case and thousands a test: the same engine, with a clone of the function table this
-    /// host thread built for its first one in place of a table built again. Building it (a hash
-    /// insert for each of the about 48,000 functions) was most of making an engine in the test build:
-    /// 6.7 ms on CI's Windows runner, 2.0 ms with the clone (2026-11-30; `typed_crt`'s suite 285 s,
-    /// then 114 s). The clone copies the table whole, its entries being plain data ([`Callable`],
-    /// the doubles kept apart): cloned entry by entry it took 1.8 ms of an engine's 2.7 ms in the
-    /// test build, copied 0.03 ms (theater-pc, 2026-12-06). The table is the same each time: every
-    /// crate's `units::funcs` lists the functions its code names, and what it does besides (a typed
-    /// family provided, the platform layer installed) holds for the whole process once done. The check for an address registered twice
-    /// runs when the table is built.
+    /// engines a case and thousands a test: the kept function table ([`Engine::kept_translations`])
+    /// and memory from [`Mem::new_reusing`].
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn new_untyped_from_kept_table() -> Self {
+        Self::untyped_with(Self::kept_translations(), Mem::new_reusing)
+    }
+
+    /// A clone of the function table this host thread built for its first engine, in place of a
+    /// table built again. Building it (a hash insert for each of the about 48,000 functions) was most
+    /// of making an engine in the test build: 6.7 ms on CI's Windows runner, 2.0 ms with the clone
+    /// (2026-11-30; `typed_crt`'s suite 285 s, then 114 s). The clone copies the table whole, its
+    /// entries being plain data ([`Callable`], the doubles kept apart): cloned entry by entry it took
+    /// 1.8 ms of an engine's 2.7 ms in the test build, copied 0.03 ms (theater-pc, 2026-12-06). The
+    /// table is the same each time: every crate's `units::funcs` lists the functions its code names,
+    /// and what it does besides (a typed family provided, the platform layer installed) holds for the
+    /// whole process once done. The check for an address registered twice runs when the table is
+    /// built.
+    #[cfg(any(test, feature = "test-support"))]
+    fn kept_translations() -> AddrMap<u32, Callable> {
         thread_local! {
             static TABLE: RefCell<Option<AddrMap<u32, Callable>>> = const { RefCell::new(None) };
         }
-        let funcs = TABLE.with(|t| {
+        TABLE.with(|t| {
             t.borrow_mut()
                 .get_or_insert_with(Self::translations)
                 .clone()
-        });
-        Self::untyped_with(funcs, Mem::new_reusing)
+        })
     }
 
     /// The function table of every translation: this crate's units' and those of the engine crates
