@@ -1,6 +1,6 @@
-//! Batch core-005's third part: the x87 descriptor dispatch with its tail and handlers, `pow`'s
-//! x87 helpers (`engine_typed::crt::math_c`) and the SSE2 cores of `asin`, `acos`, `exp`, `log`,
-//! `log10` and `pow` (`engine_typed::crt::math_c_sse2`), each against its translation.
+//! Batch core-005's third part (`engine_typed::crt::math_c`): the x87 descriptor dispatch with its
+//! tail and handlers, `pow`'s x87 helpers and the SSE2 cores of `asin`, `acos`, `exp`, `log`,
+//! `log10` and `pow`, each against its translation.
 //!
 //! The dispatch's data sit where the exe has them: `exp`'s, `atan2`'s and `fmod`'s descriptors, the
 //! `FXAM` class table, `exp`'s bound, the tail's scaling and the extended constants, with the values
@@ -10,7 +10,7 @@
 //! every path runs on real numbers; both sides read the same words.
 
 use super::*;
-use engine_typed::crt::{math_c, math_c_sse2};
+use engine_typed::crt::math_c;
 
 /// `exp`'s, `atan2`'s and `fmod`'s descriptors.
 const EXP_DESCRIPTOR: u32 = 0x011c_276a;
@@ -497,7 +497,7 @@ fn core_case(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 #[test]
 fn mathc_asin_sse2_core() {
-    Diff::new(entry!(0x00ed_773e, math_c_sse2::fn_00ed773e(f64) -> f64))
+    Diff::new(entry!(0x00ed_773e, math_c::fn_00ed773e(f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
@@ -508,7 +508,7 @@ fn mathc_asin_sse2_core() {
 
 #[test]
 fn mathc_acos_sse2_core() {
-    Diff::new(entry!(0x00ed_9b1e, math_c_sse2::fn_00ed9b1e(f64) -> f64))
+    Diff::new(entry!(0x00ed_9b1e, math_c::fn_00ed9b1e(f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
@@ -519,7 +519,7 @@ fn mathc_acos_sse2_core() {
 
 #[test]
 fn mathc_exp_sse2_core() {
-    Diff::new(entry!(0x00ed_bd6e, math_c_sse2::fn_00edbd6e(f64) -> f64))
+    Diff::new(entry!(0x00ed_bd6e, math_c::fn_00edbd6e(f64) -> f64))
         .common()
         .control_words(&saved_words())
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
@@ -531,7 +531,7 @@ fn mathc_exp_sse2_core() {
 
 #[test]
 fn mathc_log_sse2_core() {
-    Diff::new(entry!(0x00ed_bafe, math_c_sse2::fn_00edbafe(f64) -> f64))
+    Diff::new(entry!(0x00ed_bafe, math_c::fn_00edbafe(f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
@@ -542,7 +542,7 @@ fn mathc_log_sse2_core() {
 
 #[test]
 fn mathc_log10_sse2_core() {
-    Diff::new(entry!(0x00ed_d17e, math_c_sse2::fn_00edd17e(f64) -> f64))
+    Diff::new(entry!(0x00ed_d17e, math_c::fn_00edd17e(f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
@@ -565,7 +565,7 @@ fn pow_case(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 #[test]
 fn mathc_pow_sse2_body() {
-    Diff::new(entry!(0x00ed_87a9, math_c_sse2::fn_00ed87a9(f64, f64) -> f64))
+    Diff::new(entry!(0x00ed_87a9, math_c::fn_00ed87a9(f64, f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
@@ -577,7 +577,7 @@ fn mathc_pow_sse2_body() {
 
 #[test]
 fn mathc_pow_sse2_registers() {
-    Diff::new(entry!(0x00ed_8790, math_c_sse2::fn_00ed8790(f64, f64) -> f64))
+    Diff::new(entry!(0x00ed_8790, math_c::fn_00ed8790(f64, f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)

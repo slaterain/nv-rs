@@ -445,10 +445,7 @@ fn gcvt() {
 
 // ---- ceil, _CIasin, __aulldvrm ----
 
-/// `ceil`'s constants as the exe has them, and the error reports' stand-ins: each of the x87 body's
-/// logs its words and answers the double after the code; `___libm_error_support`'s logs its code
-/// and where its second and third pointers lie from its first, and rewrites the double through the
-/// third, so all three must be the one slot `ceil` loads its answer from.
+/// `ceil`'s constants as the exe has them; the error reports it reaches run as they are.
 fn ceil_world(e: &mut Engine) {
     e.mem.set_u64(0x010f_1ff0, 1.0f64.to_bits());
     e.mem.set_u64(0x010f_1ff8, 1.0f64.to_bits());
@@ -459,6 +456,13 @@ fn ceil_world(e: &mut Engine) {
     e.mem.set_u64(0x010f_2030, (-0.0f64).to_bits());
     e.mem.set_u32(0x011c_278c, 0x1b3f);
     e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+}
+
+/// The error reports' stand-ins: each of the x87 body's logs its words and answers the double after
+/// the code; `___libm_error_support`'s logs its code and where its second and third pointers lie
+/// from its first, and rewrites the double through the third, so all three must be the one slot
+/// `ceil` loads its answer from.
+fn ceil_report_stand_ins(e: &mut Engine) {
     e.register(0x00ed_5837, |e, a| report_stand_in(e, 0x5837, a, 1));
     e.register(0x00ed_588c, |e, a| report_stand_in(e, 0x588c, a, 2));
     e.register(0x00ed_429f, |e, a| {
@@ -500,7 +504,7 @@ const CEIL_VALUES: &[u64] = &[
 #[test]
 fn ceil() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .goes_by_address(&[0x00ee_23bc])
+        .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
@@ -519,7 +523,7 @@ fn ceil() {
 #[test]
 fn ceil_edges() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .goes_by_address(&[0x00ee_23bc])
+        .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
@@ -545,10 +549,17 @@ fn sptype_stand_in(e: &mut Engine, a: &[u32]) -> Ret {
 
 /// `ceil`'s x87 body for an infinity or NaN, whatever class `__sptype` answers: the real one only
 /// answers 1 to 3 for the quiet copy it is given, so the error report of operation 8 needs another.
+/// The reports are stand-ins, so the family's natives go by address here.
 #[test]
 fn ceil_classes() {
     Diff::new(entry!(0x00ec_9e10, arith::ceil(f64) -> f64))
-        .goes_by_address(&[0x00ee_23bc])
+        .goes_by_address(&[
+            0x00ee_23bc,
+            0x00ed_5981,
+            0x00ed_5837,
+            0x00ed_588c,
+            0x00ed_429f,
+        ])
         .family(&leaf::LEAVES)
         .max_calls(MAX_CALLS)
         .sets_control_word()
@@ -559,6 +570,7 @@ fn ceil_classes() {
         ])
         .setup(with(|e, case| {
             ceil_world(e);
+            ceil_report_stand_ins(e);
             e.register(0x00ed_5981, sptype_stand_in);
             e.mem.set_u32(OUT, case.word(0));
             let x = CEIL_VALUES[case.word(1) as usize];

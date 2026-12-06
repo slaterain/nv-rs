@@ -13,40 +13,36 @@
 //! `0x1f80` rounds them. The x87 status word is not kept (as in the translation): its precision
 //! flag, which the exits read, is taken as set.
 //!
-//! **The dispatch.** `__cintrindisp2` keeps the dispatcher's frame ([`Frame`]: the saved control
-//! word, the descriptor, the error kind, the operands' signs and the register stack) and the
-//! `_exception` its tail reports through `__87except`. `__trandisp2` classifies the two operands
-//! through the `FXAM` table at `011c1d1c` and runs the handler the descriptor's table holds. The
-//! exe has two descriptors of two operands, `fmod`'s (`011c18e0`) and `atan2`'s (`011c26a0`), and
-//! their tables hold nine handlers ([`run_handler`]); the one-operand handlers of `exp`'s table
-//! are never reached with two. The handlers and `__trandisp2` run in the dispatcher's frame and
-//! have no uniform form in the exe: each is registered with a frame of its own (the error kind in
-//! `EAX`), as the translation registers them.
+//! **The dispatch.** `__cintrindisp2` and `__trandisp2` run on the dispatcher's frame
+//! ([`Dispatch`]), with the classification, the handlers and the tail of [`super::math_c`]. This
+//! part's handlers run there too ([`nan_plus_one_in`] and the others); they have no uniform form in
+//! the exe, so each is also registered with a frame of its own (the error kind in `EAX`), as the
+//! translation registers them.
 //!
 //! Every call the exe makes is still made, by `typed_call!` where the callee is the family's.
 
-use super::math::EaxSt0;
+use super::crt_c::{
+    double_operand, ext_of_double, fcom_ah, load_double, load_extended, m128, op_add, op_div,
+    op_mul, op_sub, sse_lane, Fpu, Xmm,
+};
+use super::math::{restore_control_word, EaxSt0};
+use super::math_c::{
+    dispatch_tail_in, handler_answer, handler_frame, trandisp, with_dispatch, Dispatch,
+};
 use super::{low_byte, low_half, low_word, signed, unsigned, words, FAMILY, SSE2_AVAILABLE};
 use engine_core::typed::leaf;
-use engine_core::units::crt::fdiv::call_fprem_adjusted;
-use engine_core::units::crt::{set_x87_control_word, x87_control_word};
+use engine_core::units::crt::set_x87_control_word;
 use engine_core::x87::{
-    x87_add, x87_f2xm1, x87_fabs, x87_fadd, x87_fchs, x87_fcom, x87_fld_constant, x87_fmul,
-    x87_fpatan, x87_fprem, x87_frndint, x87_fscale, x87_fsub, x87_fxam, x87_load64, x87_mul,
-    X87Constant, X87Ext, X87_STATUS_C2,
+    x87_add, x87_f2xm1, x87_fabs, x87_fadd, x87_fchs, x87_fmul, x87_frndint, x87_fscale, x87_fsub,
+    x87_load64, x87_mul, X87Ext,
 };
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// The control word every x87 exit compares with.
 const PLAIN_CONTROL_WORD: u16 = 0x027f;
-/// The math-error switch (`0126fd90`): nonzero leaves through the fast exit with no report.
-const MATH_ERROR_SWITCH: u32 = 0x0126_fd90;
 /// The global `__handle_qnan1`, `__except1` and `__cintrindisp2` test (`011c2b60`): nonzero skips
 /// `_umatherr` (and the dispatcher's early store of its arguments).
 const MATHERR_SKIP: u32 = 0x011c_2b60;
-/// The Pentium `FDIV` test's answer (`0126fd94`): at 1 `fmod`'s handler takes the partial
-/// remainder through `00ed6cfc`.
-const FDIV_FLAWED: u32 = 0x0126_fd94;
 /// `__use_sse2_mathfcns` (`01270a64`).
 const USE_SSE2_MATHFCNS: u32 = 0x0127_0a64;
 /// `EDOM` and `ERANGE`.
@@ -76,23 +72,10 @@ const USER_MATHERR: u32 = 0x0127_0a68;
 const DECODE_POINTER: u32 = 0x00ed_0f92;
 const DEFAULT_MATHERR: u32 = 0x00ee_0a3a;
 
-/// The dispatch's tables and constants: the `FXAM` classes (`011c1d1c`), the double `00ed2662`
-/// adds to a signalling NaN (`011c1d14`), the extended indefinite NaN (`011c1d00`) and half pi
-/// (`011c1d0a`), and the tail's scalings of an underflow and an overflow.
-const FXAM_CLASSES: u32 = 0x011c_1d1c;
+/// The double `00ed2662` adds to a signalling NaN (`011c1d14`) and the extended indefinite NaN
+/// (`011c1d00`).
 const DISPATCH_NAN_ADDEND: u32 = 0x011c_1d14;
 const INDEFINITE: u32 = 0x011c_1d00;
-const HALF_PI_EXTENDED: u32 = 0x011c_1d0a;
-const TAIL_UNDERFLOW: Scaling = Scaling {
-    scale: 0x010f_33f8,
-    bound: 0x010f_33e8,
-    factor: 0x010f_3408,
-};
-const TAIL_OVERFLOW: Scaling = Scaling {
-    scale: 0x010f_33f0,
-    bound: 0x010f_33e0,
-    factor: 0x010f_3400,
-};
 /// `00ed2869`'s scalings, and the operation its reports take the two-argument form for (`pow`).
 const RANGE_UNDERFLOW: Scaling = Scaling {
     scale: 0x010f_2abc,
@@ -108,96 +91,16 @@ const POW_OPERATION: u32 = 0x1d;
 
 /// A scaling of an underflowed or overflowed result: `FSCALE` by the double at `scale`, then a
 /// multiplication by the double at `factor` when the magnitude is beyond the double at `bound`.
-struct Scaling {
-    scale: u32,
-    bound: u32,
-    factor: u32,
-}
-
-/// The x87 register stack of one routine, `ST0` last.
-#[derive(Default)]
-struct Fpu {
-    st: Vec<X87Ext>,
-}
-
-impl Fpu {
-    /// The stack with `ST0` = `value`.
-    fn with(value: X87Ext) -> Self {
-        Fpu { st: vec![value] }
-    }
-
-    /// `FLD`.
-    fn push(&mut self, value: X87Ext) {
-        self.st.push(value);
-    }
-
-    /// `FSTP ST0`: the value popped.
-    fn pop(&mut self) -> X87Ext {
-        self.st.pop().expect("x87 stack underflow")
-    }
-
-    /// `ST(i)`.
-    fn st(&self, i: usize) -> X87Ext {
-        self.st[self.st.len() - 1 - i]
-    }
-
-    /// `ST(i)` replaced.
-    fn set(&mut self, i: usize, value: X87Ext) {
-        let at = self.st.len() - 1 - i;
-        self.st[at] = value;
-    }
-
-    /// `FXCH ST(i)`.
-    fn fxch(&mut self, i: usize) {
-        let top = self.st.len() - 1;
-        self.st.swap(top, top - i);
-    }
-}
-
-/// The extended value of a double's bit pattern, exact, a signalling NaN still signalling: what
-/// `__fload_withFB` builds by hand for an exponent of all ones and what `FLD qword` loads for
-/// every other value.
-fn ext_of_double(bits: u64) -> X87Ext {
-    if bits & 0x7ff0_0000_0000_0000 != 0x7ff0_0000_0000_0000 {
-        return X87Ext::load64(f64::from_bits(bits));
-    }
-    let (low, high) = words(bits);
-    let sign_exponent = low_half((high | 0x7fff_0000) >> 16);
-    let top = (high << 11) | (low >> 21);
-    X87Ext::from_parts(sign_exponent, (u64::from(top) << 32) | u64::from(low << 11))
-}
-
-/// `FLD tbyte` of the extended constant at `at`.
-fn load_extended(e: &Engine, at: u32) -> X87Ext {
-    let mut bytes = [0u8; 10];
-    bytes.copy_from_slice(&e.mem.bytes(at, 10));
-    X87Ext(bytes)
-}
-
-/// `FLD qword` of the double at `at`.
-fn load_double(e: &Engine, at: u32) -> X87Ext {
-    X87Ext::load64(f64::from_bits(e.mem.u64(at)))
-}
-
-/// A double memory operand of an arithmetic instruction, widened exactly.
-fn double_operand(e: &Engine, at: u32) -> X87Ext {
-    ext_of_double(e.mem.u64(at))
-}
-
-/// `FCOM`'s condition codes as `AH` holds them (`C0` 0x01, `C2` 0x04, `C3` 0x40).
-fn fcom_ah(a: X87Ext, b: X87Ext) -> u8 {
-    low_byte(u32::from(x87_fcom(a, b)) >> 8) & 0x45
-}
-
-/// A byte's bits as a signed byte, widened with its sign (`MOVSX`).
-fn sign_extend(byte: u8) -> u32 {
-    unsigned(i32::from(i8::from_ne_bytes([byte])))
+pub(super) struct Scaling {
+    pub(super) scale: u32,
+    pub(super) bound: u32,
+    pub(super) factor: u32,
 }
 
 /// `ST0` scaled as `scaling` says (`FLD scale; FXCH; FSCALE; FSTP ST1`, then `FLD ST0; FABS;
 /// FCOMP bound`): an underflow multiplied when below the bound (`JAE` skips), an overflow when
 /// above it and ordered (`JBE` skips).
-fn scale_result(e: &Engine, fpu: &mut Fpu, scaling: &Scaling, underflow: bool) {
+pub(super) fn scale_result(e: &Engine, fpu: &mut Fpu, scaling: &Scaling, underflow: bool) {
     let scaled = x87_fscale(fpu.st(0), load_double(e, scaling.scale));
     fpu.set(0, scaled);
     let ah = fcom_ah(x87_fabs(scaled), double_operand(e, scaling.bound));
@@ -296,310 +199,22 @@ pub fn init_use_sse2_mathfcns(e: &mut Engine) -> u32 {
 
 // ---- The descriptor dispatch, two operands ----
 
-/// The dispatcher's frame: the saved control word (`EBP-0xa4`), the descriptor (`EBP-0x94`), the
-/// error kind byte (`EBP-0x90`: 0 none, 0xfe check the result's range, 0xff check for an
-/// overflow, any other the error type), `CL`/`CH` (the operands' signs, 4 when negative) and the
-/// register stack.
-struct Frame {
-    saved: u16,
-    descriptor: u32,
-    kind: u8,
-    cl: u8,
-    ch: u8,
-    fpu: Fpu,
-}
-
-impl Frame {
-    fn new(saved: u16, descriptor: u32, kind: u8) -> Self {
-        Frame {
-            saved,
-            descriptor,
-            kind,
-            cl: 0,
-            ch: 0,
-            fpu: Fpu::default(),
-        }
-    }
-
-    /// A frame of a handler's own registered form: the error kind and `ST0` on `ST1`, each taken
-    /// exactly.
-    fn of_handler(kind: u8, st0: f64, st1: Option<f64>) -> Self {
-        let mut frame = Frame::new(0, 0, kind);
-        if let Some(st1) = st1 {
-            frame.fpu.push(ext_of_double(st1.to_bits()));
-        }
-        frame.fpu.push(ext_of_double(st0.to_bits()));
-        frame
-    }
-
-    /// The registered forms' answer: the error kind in `EAX`, `ST0` rounded to a double.
-    fn answer(&self) -> EaxSt0 {
-        EaxSt0 {
-            eax: u32::from(self.kind),
-            st0: self.fpu.st(0).store64(),
-        }
-    }
-}
-
-/// `FXAM` of a register through `__trandisp`'s bit shuffle (`SHL; SAR; ROL` of `AH`, `AND AL,
-/// 0xf`, `XLAT` on `011c1d1c`): the class's table offset (sign-extended) and the shuffled byte
-/// (bit 2 the sign).
-fn dispatch_class(e: &Engine, x: X87Ext) -> (u32, u8) {
-    let ah = low_byte(u32::from(x87_fxam(x)) >> 8);
-    let halved = i8::from_ne_bytes([ah.wrapping_shl(1)]) >> 1;
-    let shuffled = u8::from_ne_bytes(halved.to_ne_bytes()).rotate_left(1);
-    let class = e.mem.u8(FXAM_CLASSES + u32::from(shuffled & 0xf));
-    (sign_extend(class), shuffled)
-}
-
-/// `__trandisp2`'s work on a frame: the dispatch control word (for the operation 5 the saved word
-/// with 53-bit precision and every exception masked, otherwise `0x133f`), the error kind cleared,
-/// both operands' classes (`ST0`'s plus `ST1`'s shifted by 2) and the handler the descriptor's
-/// table holds at `0x10 + offset`.
-fn dispatch_two(e: &mut Engine, f: &mut Frame) {
-    let operation = e.mem.u8(f.descriptor.wrapping_add(0xe));
-    let word = if operation == 5 {
-        let high = (low_byte(u32::from(f.saved) >> 8) | 2) & 0xfe;
-        (u16::from(high) << 8) | 0x3f
-    } else {
-        0x133f
-    };
-    set_x87_control_word(e, word);
-    f.kind = 0;
-    let (first, cl) = dispatch_class(e, f.fpu.st(0));
-    let (second, ch) = dispatch_class(e, f.fpu.st(1));
-    let offset = sign_extend(low_byte(first) | low_byte(second).wrapping_shl(2));
-    f.cl = cl & 0x04;
-    f.ch = ch & 0x04;
-    let target = e
-        .mem
-        .u32(f.descriptor.wrapping_add(offset).wrapping_add(0x10));
-    run_handler(e, f, target);
-}
-
-/// The handlers `fmod`'s and `atan2`'s descriptors hold, by address.
-fn run_handler(e: &mut Engine, f: &mut Frame, target: u32) {
-    match target {
-        0x00ec_9144 => fmod_finite(e, f),
-        0x00ed_2654 => {
-            f.fpu.pop();
-            f.fpu.pop();
-            f.fpu.push(X87Ext::load64(0.0));
-        }
-        0x00ed_268d => frame_nan_sum_swapped(f),
-        0x00ed_268f => frame_nan_sum(f),
-        0x00ed_26b7 => frame_nan_sum_both(f),
-        0x00ed_26f6 => frame_pop_two_indefinite(e, f),
-        0x00ed_7cbc => atan2_finite(f),
-        0x00ed_7d15 => atan2_zero_y(f),
-        0x00ed_7d38 => atan2_half_pi(e, f),
-        _ => panic!("{target:08x}: no two-operand descriptor of the exe holds this handler"),
-    }
-}
-
-/// `FCHS` unless `cl` is 0 (`00ed2713`).
-fn negate_unless_zero(cl: u8, fpu: &mut Fpu) {
-    if cl != 0 {
-        let negated = x87_fchs(fpu.st(0));
-        fpu.set(0, negated);
-    }
-}
-
-/// `fmod`'s handler for two finite operands (`00ec9144`, `ST1` = `y`, `ST0` = `x`): `FXCH`, then
-/// `FPREM` (or, with the Pentium flaw flag at 1, `00ed6cfc`) until `C2` is clear; `FSTP ST1`.
-fn fmod_finite(e: &mut Engine, f: &mut Frame) {
-    f.fpu.fxch(1);
-    loop {
-        let status = if e.global::<u32>(FDIV_FLAWED) == 1 {
-            call_fprem_adjusted(e, &mut f.fpu.st)
-        } else {
-            let (remainder, status) = x87_fprem(f.fpu.st(0), f.fpu.st(1));
-            f.fpu.set(0, remainder);
-            status
-        };
-        if status & X87_STATUS_C2 == 0 {
-            break;
-        }
-    }
-    let remainder = f.fpu.pop();
-    f.fpu.set(0, remainder);
-}
-
-/// `atan2`'s handler for two normal operands (`00ed7cbc`): the error kind 0xfe; `FPATAN` of the
-/// magnitudes; `pi - it` for a negative `x` (`CL`), `FCHS` for a negative `y` (`CH`).
-fn atan2_finite(f: &mut Frame) {
-    f.kind = 0xfe;
-    let x = x87_fabs(f.fpu.st(0));
-    f.fpu.set(0, x);
-    f.fpu.fxch(1);
-    let y = x87_fabs(f.fpu.st(0));
-    f.fpu.set(0, y);
-    f.fpu.fxch(1);
-    let x = f.fpu.pop();
-    let angle = x87_fpatan(f.fpu.st(0), x);
-    f.fpu.set(0, angle);
-    if f.cl != 0 {
-        let angle = x87_fsub(x87_fld_constant(X87Constant::Pi), f.fpu.st(0));
-        f.fpu.set(0, angle);
-    }
-    negate_unless_zero(f.ch, &mut f.fpu);
-}
-
-/// `atan2`'s handler for a zero `y` with `x` not a NaN (`00ed7d15`): both popped, pi for a
-/// negative `x` (`CL`) else +0, `FCHS` for a negative `y` (`CH`).
-fn atan2_zero_y(f: &mut Frame) {
-    f.fpu.pop();
-    f.fpu.pop();
-    if f.cl != 0 {
-        f.fpu.push(x87_fld_constant(X87Constant::Pi));
-    } else {
-        f.fpu.push(X87Ext::load64(0.0));
-    }
-    negate_unless_zero(f.ch, &mut f.fpu);
-}
-
-/// `atan2`'s handler for a zero or infinite `x` with a normal `y` (`00ed7d38`): `FSTP ST0`, `MOV
-/// CL, CH`, the extended half pi in place of `ST0` (`00ed7d0c`), `FCHS` for a negative `y`.
-fn atan2_half_pi(e: &mut Engine, f: &mut Frame) {
-    f.fpu.pop();
-    f.cl = f.ch;
-    f.fpu.pop();
-    f.fpu.push(load_extended(e, HALF_PI_EXTENDED));
-    negate_unless_zero(f.cl, &mut f.fpu);
-}
-
-/// Whether an extended NaN is quiet (`TEST byte ptr [EBP-0x97], 0x40` after `FSTP tbyte`:
-/// significand bit 62).
-fn quiet(x: X87Ext) -> bool {
-    x.significand() & (1 << 62) != 0
-}
-
-/// `00ed2662` on a frame: a quiet NaN sets the error kind 7 and is left; a signalling one sets 1
-/// and gets the double at `011c1d14` added (`FADD qword`, which quiets it).
-fn frame_nan_plus_one(e: &Engine, f: &mut Frame) {
-    if quiet(f.fpu.st(0)) {
-        f.kind = 7;
-    } else {
-        f.kind = 1;
-        let sum = x87_fadd(f.fpu.st(0), double_operand(e, DISPATCH_NAN_ADDEND));
-        f.fpu.set(0, sum);
-    }
-}
-
-/// `FADDP ST1, ST0`: `ST1 + ST0`, popped.
-fn add_pop(fpu: &mut Fpu) {
-    let top = fpu.pop();
-    let sum = x87_fadd(fpu.st(0), top);
-    fpu.set(0, sum);
-}
-
-/// `00ed268d` on a frame: `FXCH`, then `00ed268f`.
-fn frame_nan_sum_swapped(f: &mut Frame) {
-    f.fpu.fxch(1);
-    frame_nan_sum(f);
-}
-
-/// `00ed268f` on a frame: the error kind 7 for a quiet `ST0`, 1 for a signalling one; `FADDP`.
-fn frame_nan_sum(f: &mut Frame) {
-    f.kind = if quiet(f.fpu.st(0)) { 7 } else { 1 };
-    add_pop(&mut f.fpu);
-}
-
-/// `00ed26b7` on a frame: a quiet `ST0` has `FXCH` and the other tested too; the error kind 7
-/// only when both are quiet, else 1; `FADDP`.
-fn frame_nan_sum_both(f: &mut Frame) {
-    f.kind = 1;
-    if quiet(f.fpu.st(0)) {
-        f.fpu.fxch(1);
-        if quiet(f.fpu.st(0)) {
-            f.kind = 7;
-        }
-    }
-    add_pop(&mut f.fpu);
-}
-
-/// `00ed26f6` on a frame: `FSTP ST0`, then `00ed26f8`.
-fn frame_pop_two_indefinite(e: &Engine, f: &mut Frame) {
-    f.fpu.pop();
-    frame_pop_indefinite(e, f);
-}
-
-/// `00ed26f8` on a frame: the indefinite NaN in place of `ST0`; an error kind above 0 (signed) is
-/// kept, otherwise `00ed2709` sets it to 1.
-fn frame_pop_indefinite(e: &Engine, f: &mut Frame) {
-    f.fpu.pop();
-    f.fpu.push(load_extended(e, INDEFINITE));
-    if i8::from_ne_bytes([f.kind]) <= 0 {
-        f.kind = 1;
-    }
-}
-
-/// The dispatch tail (`00ed613a`) as `__cintrindisp2` reaches it, the arguments already in the
-/// `_exception` at `exception` (flag bit 0 set): with the math-error switch set the saved word
-/// back and `ST0`. Otherwise the error kind decides on the result stored as a double: 0 reports
-/// the precision exception unmasked in the saved word (type 8); 0xfe an underflow (exponent 0,
-/// type 4) or an overflow (all ones, type 3), each scaled, else as 0; 0xff the overflow only; any
-/// other value is the type. A report fills the `_exception` (type, the descriptor's name at +1,
-/// the result) and calls `__87except(operation, &exception, &saved)`; its result comes back. The
-/// saved word is loaded at the end.
-fn dispatch_tail(e: &mut Engine, f: &mut Frame, exception: u32) -> X87Ext {
-    if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
-        set_x87_control_word(e, f.saved);
-        return f.fpu.pop();
-    }
-    let exponent = low_half(low_word(f.fpu.st(0).store64().to_bits() >> 48)) & 0x7ff0;
-    let kind = match f.kind {
-        0xfe if exponent == 0 => {
-            scale_result(e, &mut f.fpu, &TAIL_UNDERFLOW, true);
-            4
-        }
-        0xfe | 0xff if exponent == 0x7ff0 => {
-            scale_result(e, &mut f.fpu, &TAIL_OVERFLOW, false);
-            3
-        }
-        0 | 0xfe | 0xff => {
-            if f.saved & 0x20 != 0 {
-                set_x87_control_word(e, f.saved);
-                return f.fpu.pop();
-            }
-            8
-        }
-        other => sign_extend(other),
-    };
-    e.mem.set_u32(exception, kind);
-    e.mem.set_u32(exception + 4, f.descriptor.wrapping_add(1));
-    let result = f.fpu.pop().store64();
-    e.mem.set_u64(exception + 0x18, result.to_bits());
-    let slot = exception + 0x20;
-    e.mem.set_u16(slot, f.saved);
-    let operation = sign_extend(e.mem.u8(f.descriptor.wrapping_add(0xe)));
-    typed_call!(
-        FAMILY,
-        0x00ee_1b04,
-        super::math::except_87(e, operation, Ptr::new(exception), Ptr::new(slot))
-    );
-    let back = load_double(e, exception + 0x18);
-    set_x87_control_word(e, f.saved);
-    back
-}
-
 // Typed from 00ed6070
 /// `__cintrindisp2`, `EDX` the descriptor, the arguments in `ST1` (the first) and `ST0`: the
 /// control word saved; unless the global at `011c2b60` is set both are stored into the
 /// `_exception` (`FXCH; FST; FXCH; FST`); `__trandisp2`; flag bits 0 and 1 set; the tail.
 pub fn cintrindisp2(e: &mut Engine, descriptor: u32, st1: f64, st0: f64) -> f64 {
-    e.with_stack(0x24, |e, block| {
-        let exception = block.addr();
-        let mut f = Frame::new(x87_control_word(e), descriptor, 0);
+    with_dispatch(e, descriptor, |e, d| {
         let (y, x) = (X87Ext::load64(st1), X87Ext::load64(st0));
         if e.global::<u32>(MATHERR_SKIP) == 0 {
-            e.mem.set_u64(exception + 8, y.store64().to_bits());
-            e.mem.set_u64(exception + 0x10, x.store64().to_bits());
+            e.mem.set_u64(d.exception + 8, y.store64().to_bits());
+            e.mem.set_u64(d.exception + 0x10, x.store64().to_bits());
         }
-        f.fpu.push(y);
-        f.fpu.push(x);
-        dispatch_two(e, &mut f);
-        dispatch_tail(e, &mut f, exception).store64()
+        d.fpu.push(y);
+        d.fpu.push(x);
+        trandisp(e, d, true);
+        d.flags |= 3;
+        dispatch_tail_in(e, d, &[st1, st0]).store64()
     })
 }
 
@@ -609,68 +224,133 @@ pub fn cintrindisp2(e: &mut Engine, descriptor: u32, st1: f64, st0: f64) -> f64 
 /// leaves them) and answers `ST0`; it has no tail, so the error kind a handler sets is not
 /// reported, and the saved word is loaded back as the tail does when nothing is.
 pub fn trandisp2(e: &mut Engine, descriptor: u32, st1: f64, st0: f64) -> f64 {
-    let saved = x87_control_word(e);
-    let mut f = Frame::new(saved, descriptor, 0);
-    f.fpu.push(X87Ext::load64(st1));
-    f.fpu.push(X87Ext::load64(st0));
-    dispatch_two(e, &mut f);
-    set_x87_control_word(e, saved);
-    f.fpu.pop().store64()
+    let mut d = Dispatch::new(e, descriptor, 0);
+    d.fpu.push(X87Ext::load64(st1));
+    d.fpu.push(X87Ext::load64(st0));
+    trandisp(e, &mut d, true);
+    set_x87_control_word(e, d.saved);
+    d.fpu.pop().store64()
+}
+
+/// A handler's registered form: its frame with the error kind `kind` (the low byte) and the stack
+/// `st` (`ST0` last, each taken exactly); the error kind in `EAX` and `ST0` afterwards.
+fn handler_form(
+    e: &mut Engine,
+    kind: u32,
+    st: &[f64],
+    handler: impl FnOnce(&Engine, &mut Dispatch),
+) -> EaxSt0 {
+    let mut d = handler_frame(e, 0, st);
+    d.kind = low_byte(kind);
+    handler(e, &mut d);
+    handler_answer(&d)
+}
+
+/// Whether an extended NaN is quiet (`TEST byte ptr [EBP-0x97], 0x40` after `FSTP tbyte`:
+/// significand bit 62).
+fn quiet(x: X87Ext) -> bool {
+    x.significand() & (1 << 62) != 0
+}
+
+/// `FADDP ST1, ST0`: `ST1 + ST0`, popped.
+fn add_pop(fpu: &mut Fpu) {
+    let top = fpu.pop();
+    let sum = x87_fadd(fpu.st(0), top);
+    fpu.set(0, sum);
+}
+
+/// `00ed2662` on the dispatcher's frame ([`nan_plus_one`]).
+pub(super) fn nan_plus_one_in(e: &Engine, d: &mut Dispatch) {
+    if quiet(d.fpu.st(0)) {
+        d.kind = 7;
+    } else {
+        d.kind = 1;
+        let sum = x87_fadd(d.fpu.st(0), double_operand(e, DISPATCH_NAN_ADDEND));
+        d.fpu.set(0, sum);
+    }
 }
 
 // Typed from 00ed2662
 /// A handler (`exp`'s for a NaN): a quiet NaN sets the error kind 7 and is left; a signalling one
-/// sets it to 1 and gets the double at `011c1d14` added. Registered with `ST0`; the error kind in
-/// `EAX`.
+/// sets it to 1 and gets the double at `011c1d14` added (`FADD qword`, which quiets it). Registered
+/// with `ST0`; the error kind in `EAX`.
 pub fn nan_plus_one(e: &mut Engine, st0: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(0, st0, None);
-    frame_nan_plus_one(e, &mut f);
-    f.answer()
+    handler_form(e, 0, &[st0], nan_plus_one_in)
+}
+
+/// `00ed268d` on the dispatcher's frame ([`nan_sum_swapped`]).
+pub(super) fn nan_sum_swapped_in(d: &mut Dispatch) {
+    d.fpu.fxch(1);
+    nan_sum_in(d);
 }
 
 // Typed from 00ed268d
 /// A handler (`atan2`'s and `fmod`'s for a NaN `y`): `FXCH`, then `00ed268f`. Registered with
 /// `ST0` and `ST1`; the error kind in `EAX`.
-pub fn nan_sum_swapped(_e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(0, st0, Some(st1));
-    frame_nan_sum_swapped(&mut f);
-    f.answer()
+pub fn nan_sum_swapped(e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
+    handler_form(e, 0, &[st1, st0], |_, d| nan_sum_swapped_in(d))
+}
+
+/// `00ed268f` on the dispatcher's frame ([`nan_sum`]).
+pub(super) fn nan_sum_in(d: &mut Dispatch) {
+    d.kind = if quiet(d.fpu.st(0)) { 7 } else { 1 };
+    add_pop(&mut d.fpu);
 }
 
 // Typed from 00ed268f
 /// A handler (for a NaN `x`): the error kind 7 for a quiet NaN in `ST0` and 1 for a signalling
 /// one, then `FADDP` (the NaN the x87 picks). Registered as [`nan_sum_swapped`].
-pub fn nan_sum(_e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(0, st0, Some(st1));
-    frame_nan_sum(&mut f);
-    f.answer()
+pub fn nan_sum(e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
+    handler_form(e, 0, &[st1, st0], |_, d| nan_sum_in(d))
+}
+
+/// `00ed26b7` on the dispatcher's frame ([`nan_sum_both`]).
+pub(super) fn nan_sum_both_in(d: &mut Dispatch) {
+    d.kind = 1;
+    if quiet(d.fpu.st(0)) {
+        d.fpu.fxch(1);
+        if quiet(d.fpu.st(0)) {
+            d.kind = 7;
+        }
+    }
+    add_pop(&mut d.fpu);
 }
 
 // Typed from 00ed26b7
-/// A handler (for two NaNs): the error kind 7 only when both are quiet, else 1, then `FADDP`.
-/// Registered as [`nan_sum_swapped`].
-pub fn nan_sum_both(_e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(0, st0, Some(st1));
-    frame_nan_sum_both(&mut f);
-    f.answer()
+/// A handler (for two NaNs): a quiet `ST0` has `FXCH` and the other tested too; the error kind 7
+/// only when both are quiet, else 1, then `FADDP`. Registered as [`nan_sum_swapped`].
+pub fn nan_sum_both(e: &mut Engine, st0: f64, st1: f64) -> EaxSt0 {
+    handler_form(e, 0, &[st1, st0], |_, d| nan_sum_both_in(d))
+}
+
+/// `00ed26f6` on the dispatcher's frame ([`pop_two_indefinite`]).
+pub(super) fn pop_two_indefinite_in(e: &Engine, d: &mut Dispatch) {
+    d.fpu.pop();
+    pop_indefinite_in(e, d);
 }
 
 // Typed from 00ed26f6
 /// A handler (for two infinities): `FSTP ST0`, then `00ed26f8`. Registered with the error kind
 /// before (its low byte), `ST0` and `ST1`; the error kind in `EAX`.
 pub fn pop_two_indefinite(e: &mut Engine, kind: u32, st0: f64, st1: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(low_byte(kind), st0, Some(st1));
-    frame_pop_two_indefinite(e, &mut f);
-    f.answer()
+    handler_form(e, kind, &[st1, st0], pop_two_indefinite_in)
+}
+
+/// `00ed26f8` on the dispatcher's frame ([`pop_indefinite`]).
+fn pop_indefinite_in(e: &Engine, d: &mut Dispatch) {
+    d.fpu.pop();
+    d.fpu.push(load_extended(e, INDEFINITE));
+    if i8::from_ne_bytes([d.kind]) <= 0 {
+        d.kind = 1;
+    }
 }
 
 // Typed from 00ed26f8
 /// A handlers' tail: the indefinite NaN (`011c1d00`) in place of `ST0`; an error kind above 0
-/// (signed) is kept, otherwise it becomes 1. Registered with the error kind before, `ST0`.
+/// (signed) is kept, otherwise `00ed2709` sets it to 1. Registered with the error kind before,
+/// `ST0`.
 pub fn pop_indefinite(e: &mut Engine, kind: u32, st0: f64) -> EaxSt0 {
-    let mut f = Frame::of_handler(low_byte(kind), st0, None);
-    frame_pop_indefinite(e, &mut f);
-    f.answer()
+    handler_form(e, kind, &[st0], pop_indefinite_in)
 }
 
 // Typed from 00ed2709
@@ -682,51 +362,42 @@ pub fn kind_one(_e: &mut Engine) -> u32 {
 
 // ---- The x87 bodies' helpers and exits ----
 
-// Typed from 00ed2780
-/// `2^ST0`, register in and out: `n = FRNDINT(x)` (the control word's rounding), `F2XM1` of
-/// `-(n - x)` plus 1, scaled by `n`. Registered with `ST0` taken exactly, `ST0` rounded to a
-/// double.
-pub fn two_to_st0(_e: &mut Engine, st0: f64) -> f64 {
-    let x = ext_of_double(st0.to_bits());
+/// `2^x` as `00ed2780` computes it on the register: `n = FRNDINT(x)` (the control word's
+/// rounding), `F2XM1` of `-(n - x)` plus 1, scaled by `n`.
+pub(super) fn two_to(x: X87Ext) -> X87Ext {
     let n = x87_frndint(x);
     let fraction = x87_fchs(x87_fsub(n, x));
     let power = x87_fadd(x87_f2xm1(fraction), X87Ext::load64(1.0));
-    x87_fscale(power, n).store64()
+    x87_fscale(power, n)
+}
+
+// Typed from 00ed2780
+/// `2^ST0`, register in and out ([`two_to`]). Registered with `ST0` taken exactly, `ST0` rounded
+/// to a double.
+pub fn two_to_st0(_e: &mut Engine, st0: f64) -> f64 {
+    two_to(ext_of_double(st0.to_bits())).store64()
 }
 
 // Typed from 00ed281e
 /// The bodies' fast exit, the saved control word on the stack: loaded back unless it is
 /// `0x027f`; `ST0` returned.
 pub fn fast_exit(e: &mut Engine, st0: f64, saved: u32) -> f64 {
-    let saved = low_half(saved);
-    if saved != PLAIN_CONTROL_WORD {
-        set_x87_control_word(e, saved);
-    }
+    restore_control_word(e, low_half(saved));
     st0
 }
 
-// Typed from 00ed2869
-/// The exit that checks the result's range, `ECX` the name, `EDX` the operation, `ST0` the
-/// result, then the saved control word, the body caller's return address and the argument
-/// doubles. The result stored as a double: an exponent of zero is scaled (`010f2abc`, below
-/// `010f2aac` times `010f2acc`) and reported as type 4; all ones scaled (`010f2ab4`, above
-/// `010f2aa4` times `010f2ac4`) and reported as type 3. Any other: `0x027f` returns it; the
-/// precision exception masked in the saved word loads the word back and returns it; unmasked (the
-/// flag taken as set) it is reported as type 8. A report goes to `00ed2720` for `pow`'s operation
-/// 0x1d, else to `__startOneArgErrorHandling` with the first argument.
-#[allow(clippy::too_many_arguments)]
-pub fn range_exit(
+/// `00ed2869` on the register `result` as the FPU holds it ([`range_exit`]); the register it
+/// leaves.
+pub(super) fn range_exit_in(
     e: &mut Engine,
     name: u32,
     operation: u32,
-    st0: f64,
-    saved: u32,
-    _return_address: u32,
+    result: X87Ext,
+    saved: u16,
     first: f64,
     second: f64,
-) -> f64 {
-    let saved = low_half(saved);
-    let mut fpu = Fpu::with(ext_of_double(st0.to_bits()));
+) -> X87Ext {
+    let mut fpu = Fpu::with(result);
     let exponent = low_word(fpu.st(0).store64().to_bits() >> 32) & 0x7ff0_0000;
     let kind = if exponent == 0 {
         scale_result(e, &mut fpu, &RANGE_UNDERFLOW, true);
@@ -736,11 +407,11 @@ pub fn range_exit(
         3
     } else {
         if saved == PLAIN_CONTROL_WORD {
-            return fpu.pop().store64();
+            return fpu.pop();
         }
         if saved & 0x20 != 0 {
             set_x87_control_word(e, saved);
-            return fpu.pop().store64();
+            return fpu.pop();
         }
         8
     };
@@ -779,7 +450,31 @@ pub fn range_exit(
             )
         )
     };
-    X87Ext::load64(reported).store64()
+    X87Ext::load64(reported)
+}
+
+// Typed from 00ed2869
+/// The exit that checks the result's range, `ECX` the name, `EDX` the operation, `ST0` the
+/// result, then the saved control word, the body caller's return address and the argument
+/// doubles. The result stored as a double: an exponent of zero is scaled (`010f2abc`, below
+/// `010f2aac` times `010f2acc`) and reported as type 4; all ones scaled (`010f2ab4`, above
+/// `010f2aa4` times `010f2ac4`) and reported as type 3. Any other: `0x027f` returns it; the
+/// precision exception masked in the saved word loads the word back and returns it; unmasked (the
+/// flag taken as set) it is reported as type 8. A report goes to `00ed2720` for `pow`'s operation
+/// 0x1d, else to `__startOneArgErrorHandling` with the first argument.
+#[allow(clippy::too_many_arguments)]
+pub fn range_exit(
+    e: &mut Engine,
+    name: u32,
+    operation: u32,
+    st0: f64,
+    saved: u32,
+    _return_address: u32,
+    first: f64,
+    second: f64,
+) -> f64 {
+    let result = ext_of_double(st0.to_bits());
+    range_exit_in(e, name, operation, result, low_half(saved), first, second).store64()
 }
 
 // Typed from 00ed2720
@@ -817,9 +512,7 @@ pub fn start_two_arg_error_handling(
         );
         let back = x87_load64(e.mem.u64(exception + 0x18));
         let word = e.mem.u16(slot);
-        if word != PLAIN_CONTROL_WORD {
-            set_x87_control_word(e, word);
-        }
+        restore_control_word(e, word);
         back
     })
 }
@@ -1139,13 +832,6 @@ pub fn libm_error_support(e: &mut Engine, argument1: Ptr, argument2: Ptr, result
 
 // ---- atan's SSE2 core ----
 
-/// An `XMM` register, low lane first.
-type Xmm = [u64; 2];
-
-/// A double's quiet bit and the SSE default NaN.
-const QUIET_BIT: u64 = 1 << 51;
-const SSE_DEFAULT_NAN: u64 = 0xfff8_0000_0000_0000;
-
 /// `atan`'s constants (see the translation): the magnitude mask, the thresholds, the reduction's
 /// constants, zero, the tiny argument's operand, the infinity mask, +-pi/2 by the sign, the table
 /// (three doubles a row) and the two polynomials' pairs, the highest first.
@@ -1179,42 +865,6 @@ const ATAN_LONG: [u32; 8] = [
 /// `atan`'s error code for `___libm_error_support`.
 const ATAN_ERROR: u32 = 0x3eb;
 
-fn nan_bits(bits: u64) -> bool {
-    bits & 0x7ff0_0000_0000_0000 == 0x7ff0_0000_0000_0000 && bits & 0x000f_ffff_ffff_ffff != 0
-}
-
-/// One lane of an SSE2 double operation `dest op src`, with the instruction's NaN choice.
-fn sse_lane(dest: u64, src: u64, op: fn(f64, f64) -> f64) -> u64 {
-    if nan_bits(dest) {
-        return dest | QUIET_BIT;
-    }
-    if nan_bits(src) {
-        return src | QUIET_BIT;
-    }
-    let r = op(f64::from_bits(dest), f64::from_bits(src));
-    if r.is_nan() {
-        SSE_DEFAULT_NAN
-    } else {
-        r.to_bits()
-    }
-}
-
-fn op_add(a: f64, b: f64) -> f64 {
-    a + b
-}
-
-fn op_sub(a: f64, b: f64) -> f64 {
-    a - b
-}
-
-fn op_mul(a: f64, b: f64) -> f64 {
-    a * b
-}
-
-fn op_div(a: f64, b: f64) -> f64 {
-    a / b
-}
-
 /// `ADDSD`, `SUBSD`, `MULSD`, `DIVSD`: the low lane.
 fn scalar(dest: Xmm, src: u64, op: fn(f64, f64) -> f64) -> Xmm {
     [sse_lane(dest[0], src, op), dest[1]]
@@ -1223,11 +873,6 @@ fn scalar(dest: Xmm, src: u64, op: fn(f64, f64) -> f64) -> Xmm {
 /// `ADDPD`, `MULPD`: both lanes.
 fn packed(dest: Xmm, src: Xmm, op: fn(f64, f64) -> f64) -> Xmm {
     [sse_lane(dest[0], src[0], op), sse_lane(dest[1], src[1], op)]
-}
-
-/// A 16-byte memory operand.
-fn m128(e: &Engine, at: u32) -> Xmm {
-    [e.mem.u64(at), e.mem.u64(at + 8)]
 }
 
 /// `COMISD`'s `ZF`, `PF`, `CF`: all set when unordered.

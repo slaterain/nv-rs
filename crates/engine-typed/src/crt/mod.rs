@@ -14,7 +14,9 @@
 //! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
 //! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
 //! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
-//! `_CIasin` and `__aulldvrm` (`arith.rs`).
+//! `_CIasin` and `__aulldvrm` (`arith.rs`). The x87 maths with their entries, the descriptor
+//! dispatch with its handlers and tail, the error reports and the SSE2 cores are in three parts
+//! (`math_a.rs`, `math_b.rs`, `math_c.rs`), which share `crt_c.rs`'s x87 stack and SSE2 helpers.
 //!
 //! Stage 1: nothing here owns an object; the routines read and write guest memory where their
 //! callers point. Each function stays registered at its exe address; a call by address inside the
@@ -43,10 +45,9 @@ pub mod crt_e;
 pub mod fdiv;
 pub mod glue;
 pub mod math;
-pub mod math_x87;
+pub mod math_a;
 pub mod math_b;
 pub mod math_c;
-pub mod math_c_sse2;
 pub mod mem;
 pub mod runtime;
 pub mod stdio;
@@ -563,9 +564,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
-    all.extend(math_x87::funcs());
+    all.extend(math_a::funcs());
     all.extend(math_b::funcs());
     all.extend(math_c::funcs());
-    all.extend(math_c_sse2::funcs());
     all
 }

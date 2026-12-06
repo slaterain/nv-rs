@@ -1,6 +1,6 @@
 //! `__fpclass`, `atan`, `asin`, `acos`, `log`, `log10`, `pow` and `exp` with their register
 //! entries and x87 bodies, `_CIatan2`, `pow`'s integer test and `fmod`'s handler for two normal
-//! operands (`engine_typed::crt::math_x87`), each against its translation.
+//! operands (`engine_typed::crt::math_a`), each against its translation.
 //!
 //! The world is [`crte_world`]'s (the SSE2 bodies' pages mapped) with `log10`'s tables, the x87
 //! dispatchers' descriptors ([`math_descriptors`]) and the constants the x87 bodies read
@@ -10,7 +10,7 @@
 
 use super::*;
 use engine_core::units::crt::set_x87_control_word;
-use engine_typed::crt::math_x87;
+use engine_typed::crt::math_a;
 
 /// The x87 bodies' constants: the word `atan`'s and the logarithms' bodies load, `pow`'s range
 /// exit's scales, bounds and factors, pi/2, `pow`'s 0.5 and +infinity, the logarithms' -infinity, and
@@ -270,7 +270,7 @@ fn body_words(x: f64) -> Vec<u32> {
 
 #[test]
 fn fpclass() {
-    Diff::new(entry!(0x00ec_75e5, math_x87::fpclass(f64) -> u32))
+    Diff::new(entry!(0x00ec_75e5, math_a::fpclass(f64) -> u32))
         .common()
         .inputs(&[Input::F64, Input::Of(&[0])])
         .float_sweep(FLOAT_SWEEP)
@@ -281,11 +281,11 @@ fn fpclass() {
 
 #[test]
 fn atan() {
-    Diff::new(entry!(0x00ec_9010, math_x87::atan(f64) -> f64))
+    Diff::new(entry!(0x00ec_9010, math_a::atan(f64) -> f64))
         .entry_doubles(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9010, math_x87::atan(f64) -> f64))
+    Diff::new(entry!(0x00ec_9010, math_a::atan(f64) -> f64))
         .entry_arguments(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
@@ -293,11 +293,11 @@ fn atan() {
 
 #[test]
 fn ci_atan() {
-    Diff::new(entry!(0x00ec_9050, math_x87::ci_atan(f64) -> f64))
+    Diff::new(entry!(0x00ec_9050, math_a::ci_atan(f64) -> f64))
         .entry_doubles(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9050, math_x87::ci_atan(f64) -> f64))
+    Diff::new(entry!(0x00ec_9050, math_a::ci_atan(f64) -> f64))
         .entry_arguments(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
@@ -305,11 +305,11 @@ fn ci_atan() {
 
 #[test]
 fn atan_body() {
-    Diff::new(entry!(0x00ec_90a8, math_x87::atan_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_90a8, math_a::atan_body(bool, u32, f64, u32, u32) -> f64))
         .body_arguments()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_90a8, math_x87::atan_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_90a8, math_a::atan_body(bool, u32, f64, u32, u32) -> f64))
         .body_doubles()
         .run()
         .assert_same();
@@ -329,7 +329,7 @@ fn normal(x: f64) -> f64 {
 /// the register stack on both sides).
 #[test]
 fn fmod_finite() {
-    Diff::new(entry!(0x00ec_9144, math_x87::fmod_finite(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_9144, math_a::fmod_finite(f64, f64) -> f64))
         .common()
         .control_words(&saved_words())
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
@@ -348,11 +348,11 @@ fn fmod_finite() {
 
 #[test]
 fn asin() {
-    Diff::new(entry!(0x00ec_9610, math_x87::asin(f64) -> f64))
+    Diff::new(entry!(0x00ec_9610, math_a::asin(f64) -> f64))
         .entry_doubles(&[0x00ec_96a8, 0x00ed_773e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9610, math_x87::asin(f64) -> f64))
+    Diff::new(entry!(0x00ec_9610, math_a::asin(f64) -> f64))
         .entry_arguments(&[0x00ec_96a8, 0x00ed_773e])
         .run()
         .assert_same();
@@ -360,11 +360,11 @@ fn asin() {
 
 #[test]
 fn asin_body() {
-    Diff::new(entry!(0x00ec_96a8, math_x87::asin_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_96a8, math_a::asin_body(bool, u32, f64, u32, u32) -> f64))
         .body_arguments()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_96a8, math_x87::asin_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_96a8, math_a::asin_body(bool, u32, f64, u32, u32) -> f64))
         .body_doubles()
         .run()
         .assert_same();
@@ -373,7 +373,7 @@ fn asin_body() {
 /// `_CIatan2` hands its two registers to `__cintrindisp2`, whose stand-in logs the descriptor.
 #[test]
 fn ci_atan2() {
-    Diff::new(entry!(0x00ec_976a, math_x87::ci_atan2(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_976a, math_a::ci_atan2(f64, f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0])])
         .setup(maths(|_, case| {
@@ -387,11 +387,11 @@ fn ci_atan2() {
 
 #[test]
 fn pow() {
-    Diff::new(entry!(0x00ec_9ac0, math_x87::pow(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_9ac0, math_a::pow(f64, f64) -> f64))
         .pow_table()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9ac0, math_x87::pow(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_9ac0, math_a::pow(f64, f64) -> f64))
         .pow_doubles()
         .run()
         .assert_same();
@@ -399,11 +399,11 @@ fn pow() {
 
 #[test]
 fn ci_pow() {
-    Diff::new(entry!(0x00ec_9b00, math_x87::ci_pow(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_9b00, math_a::ci_pow(f64, f64) -> f64))
         .pow_table()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9b00, math_x87::ci_pow(f64, f64) -> f64))
+    Diff::new(entry!(0x00ec_9b00, math_a::ci_pow(f64, f64) -> f64))
         .pow_doubles()
         .run()
         .assert_same();
@@ -415,7 +415,7 @@ fn ci_pow() {
 fn pow_body() {
     Diff::new(entry!(
         0x00ec_9b5d,
-        math_x87::pow_body(u32, f64, u32, f64, f64) -> f64
+        math_a::pow_body(u32, f64, u32, f64, f64) -> f64
     ))
     .common()
     .translation_calls_plainly(&[0x00ec_9d22, 0x00ed_2720])
@@ -441,7 +441,7 @@ fn pow_body() {
 /// [`Input::F64`] and the sweep.
 #[test]
 fn integer_kind() {
-    Diff::new(entry!(0x00ec_9d22, math_x87::integer_kind(f64) -> u32))
+    Diff::new(entry!(0x00ec_9d22, math_a::integer_kind(f64) -> u32))
         .common()
         .control_words(&saved_words())
         .inputs(&[Input::Of(POW_EXPONENT_INDEXES), Input::Of(&[0])])
@@ -450,7 +450,7 @@ fn integer_kind() {
         }))
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_9d22, math_x87::integer_kind(f64) -> u32))
+    Diff::new(entry!(0x00ec_9d22, math_a::integer_kind(f64) -> u32))
         .common()
         .control_words(&saved_words())
         .inputs(&[Input::F64, Input::Of(&[0])])
@@ -462,11 +462,11 @@ fn integer_kind() {
 
 #[test]
 fn acos() {
-    Diff::new(entry!(0x00ec_a190, math_x87::acos(f64) -> f64))
+    Diff::new(entry!(0x00ec_a190, math_a::acos(f64) -> f64))
         .entry_doubles(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a190, math_x87::acos(f64) -> f64))
+    Diff::new(entry!(0x00ec_a190, math_a::acos(f64) -> f64))
         .entry_arguments(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
@@ -474,11 +474,11 @@ fn acos() {
 
 #[test]
 fn ci_acos() {
-    Diff::new(entry!(0x00ec_a1d0, math_x87::ci_acos(f64) -> f64))
+    Diff::new(entry!(0x00ec_a1d0, math_a::ci_acos(f64) -> f64))
         .entry_doubles(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a1d0, math_x87::ci_acos(f64) -> f64))
+    Diff::new(entry!(0x00ec_a1d0, math_a::ci_acos(f64) -> f64))
         .entry_arguments(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
@@ -486,11 +486,11 @@ fn ci_acos() {
 
 #[test]
 fn acos_body() {
-    Diff::new(entry!(0x00ec_a228, math_x87::acos_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_a228, math_a::acos_body(bool, u32, f64, u32, u32) -> f64))
         .body_arguments()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a228, math_x87::acos_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_a228, math_a::acos_body(bool, u32, f64, u32, u32) -> f64))
         .body_doubles()
         .run()
         .assert_same();
@@ -498,11 +498,11 @@ fn acos_body() {
 
 #[test]
 fn log() {
-    Diff::new(entry!(0x00ec_a920, math_x87::log(f64) -> f64))
+    Diff::new(entry!(0x00ec_a920, math_a::log(f64) -> f64))
         .entry_doubles(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a920, math_x87::log(f64) -> f64))
+    Diff::new(entry!(0x00ec_a920, math_a::log(f64) -> f64))
         .entry_arguments(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
@@ -510,11 +510,11 @@ fn log() {
 
 #[test]
 fn ci_log() {
-    Diff::new(entry!(0x00ec_a960, math_x87::ci_log(f64) -> f64))
+    Diff::new(entry!(0x00ec_a960, math_a::ci_log(f64) -> f64))
         .entry_doubles(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a960, math_x87::ci_log(f64) -> f64))
+    Diff::new(entry!(0x00ec_a960, math_a::ci_log(f64) -> f64))
         .entry_arguments(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
@@ -522,11 +522,11 @@ fn ci_log() {
 
 #[test]
 fn log_body() {
-    Diff::new(entry!(0x00ec_a9b8, math_x87::log_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_a9b8, math_a::log_body(bool, u32, f64, u32, u32) -> f64))
         .body_arguments()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_a9b8, math_x87::log_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_a9b8, math_a::log_body(bool, u32, f64, u32, u32) -> f64))
         .body_doubles()
         .run()
         .assert_same();
@@ -535,11 +535,11 @@ fn log_body() {
 /// `exp` goes to `__ctrandisp1`, which the translation calls as a function.
 #[test]
 fn exp() {
-    Diff::new(entry!(0x00ec_ae30, math_x87::exp(f64) -> f64))
+    Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
         .entry_doubles(&[0x00ed_6281, 0x00ed_bd6e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_ae30, math_x87::exp(f64) -> f64))
+    Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
         .entry_arguments(&[0x00ed_6281, 0x00ed_bd6e])
         .run()
         .assert_same();
@@ -548,11 +548,11 @@ fn exp() {
 /// `_CIexp` goes to `__cintrindisp1`, which the translation calls as a function.
 #[test]
 fn ci_exp() {
-    Diff::new(entry!(0x00ec_ae6c, math_x87::ci_exp(f64) -> f64))
+    Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
         .entry_doubles(&[0x00ed_60ae, 0x00ed_bd6e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_ae6c, math_x87::ci_exp(f64) -> f64))
+    Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
         .entry_arguments(&[0x00ed_60ae, 0x00ed_bd6e])
         .run()
         .assert_same();
@@ -560,11 +560,11 @@ fn ci_exp() {
 
 #[test]
 fn log10() {
-    Diff::new(entry!(0x00ec_bc80, math_x87::log10(f64) -> f64))
+    Diff::new(entry!(0x00ec_bc80, math_a::log10(f64) -> f64))
         .entry_doubles(&[0x00ec_bd18])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_bc80, math_x87::log10(f64) -> f64))
+    Diff::new(entry!(0x00ec_bc80, math_a::log10(f64) -> f64))
         .entry_arguments(&[0x00ec_bd18])
         .run()
         .assert_same();
@@ -572,11 +572,11 @@ fn log10() {
 
 #[test]
 fn ci_log10() {
-    Diff::new(entry!(0x00ec_bcc0, math_x87::ci_log10(f64) -> f64))
+    Diff::new(entry!(0x00ec_bcc0, math_a::ci_log10(f64) -> f64))
         .entry_doubles(&[0x00ec_bd18, 0x00ed_d17e])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_bcc0, math_x87::ci_log10(f64) -> f64))
+    Diff::new(entry!(0x00ec_bcc0, math_a::ci_log10(f64) -> f64))
         .entry_arguments(&[0x00ec_bd18, 0x00ed_d17e])
         .run()
         .assert_same();
@@ -584,11 +584,11 @@ fn ci_log10() {
 
 #[test]
 fn log10_body() {
-    Diff::new(entry!(0x00ec_bd18, math_x87::log10_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_bd18, math_a::log10_body(bool, u32, f64, u32, u32) -> f64))
         .body_arguments()
         .run()
         .assert_same();
-    Diff::new(entry!(0x00ec_bd18, math_x87::log10_body(bool, u32, f64, u32, u32) -> f64))
+    Diff::new(entry!(0x00ec_bd18, math_a::log10_body(bool, u32, f64, u32, u32) -> f64))
         .body_doubles()
         .run()
         .assert_same();

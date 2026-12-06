@@ -5109,101 +5109,59 @@ pub fn fn_00ed9491(e: &mut Engine, st0: f64) -> u32 {
     integer_parity(e, &Fpu::with(ext_of_double(st0.to_bits())))
 }
 
-/// A frame handler run on a frame of its own: the error kind `kind` (the byte at `EBP-0x90`) and
-/// the register stack `ST0` = `st0` on `ST1` = `st1` (none without it), each taken exactly; `EAX`
-/// the error kind afterwards and `ST0` the register afterwards.
+/// A frame handler's registered form: its frame ([`handler_frame`]) with the error kind `kind`
+/// (the low byte) and the stack `st` (`ST0` last), the handler run, and what it leaves.
 fn frame_handler_form(
     e: &mut Engine,
-    kind: u8,
-    st0: f64,
-    st1: Option<f64>,
+    kind: u32,
+    st: &[f64],
     handler: impl FnOnce(&mut Engine, &mut Dispatch),
-) -> Ret {
-    let mut d = Dispatch {
-        saved: 0,
-        descriptor: 0,
-        kind,
-        flags: 0,
-        cl: 0,
-        ch: 0,
-        dl: 0,
-        status_ah: 0,
-        fpu: Fpu::default(),
-        exception: 0,
-    };
-    if let Some(st1) = st1 {
-        d.fpu.push(ext_of_double(st1.to_bits()));
-    }
-    d.fpu.push(ext_of_double(st0.to_bits()));
+) -> HandlerAnswer {
+    let mut d = handler_frame(e, 0, st);
+    d.kind = kind as u8;
     handler(e, &mut d);
-    Ret {
-        eax: u32::from(d.kind),
-        st0: d.fpu.st(0).store64(),
-        ..Ret::default()
-    }
+    handler_answer(&d)
 }
 
 /// The registered form of `00ed2662`: `ST0`; the error kind in `EAX`, `ST0` afterwards.
-fn fn_00ed2662_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let st0 = f64::take(words, &mut 0);
-    frame_handler_form(e, 0, st0, None, nan_plus_one)
+pub fn fn_00ed2662(e: &mut Engine, st0: f64) -> HandlerAnswer {
+    frame_handler_form(e, 0, &[st0], nan_plus_one)
 }
 
 /// The registered form of `00ed268d`: `ST0`, `ST1`; the error kind in `EAX`, `ST0` afterwards.
-fn fn_00ed268d_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut i = 0;
-    let (st0, st1) = (f64::take(words, &mut i), f64::take(words, &mut i));
-    frame_handler_form(e, 0, st0, Some(st1), |_, d| nan_sum_swapped(d))
+pub fn fn_00ed268d(e: &mut Engine, st0: f64, st1: f64) -> HandlerAnswer {
+    frame_handler_form(e, 0, &[st1, st0], |_, d| nan_sum_swapped(d))
 }
 
-/// The registered form of `00ed268f`, as [`fn_00ed268d_entry`].
-fn fn_00ed268f_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut i = 0;
-    let (st0, st1) = (f64::take(words, &mut i), f64::take(words, &mut i));
-    frame_handler_form(e, 0, st0, Some(st1), |_, d| nan_sum(d))
+/// The registered form of `00ed268f`, as [`fn_00ed268d`].
+pub fn fn_00ed268f(e: &mut Engine, st0: f64, st1: f64) -> HandlerAnswer {
+    frame_handler_form(e, 0, &[st1, st0], |_, d| nan_sum(d))
 }
 
-/// The registered form of `00ed26b7`, as [`fn_00ed268d_entry`].
-fn fn_00ed26b7_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut i = 0;
-    let (st0, st1) = (f64::take(words, &mut i), f64::take(words, &mut i));
-    frame_handler_form(e, 0, st0, Some(st1), |_, d| nan_sum_both(d))
+/// The registered form of `00ed26b7`, as [`fn_00ed268d`].
+pub fn fn_00ed26b7(e: &mut Engine, st0: f64, st1: f64) -> HandlerAnswer {
+    frame_handler_form(e, 0, &[st1, st0], |_, d| nan_sum_both(d))
 }
 
 /// The registered form of `00ed26f6`: the error kind before (its low byte), `ST0`, `ST1`; the
 /// error kind in `EAX`, `ST0` afterwards.
-fn fn_00ed26f6_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut i = 0;
-    let kind = u32::take(words, &mut i) as u8;
-    let (st0, st1) = (f64::take(words, &mut i), f64::take(words, &mut i));
-    frame_handler_form(e, kind, st0, Some(st1), pop_two_indefinite)
+pub fn fn_00ed26f6(e: &mut Engine, kind: u32, st0: f64, st1: f64) -> HandlerAnswer {
+    frame_handler_form(e, kind, &[st1, st0], pop_two_indefinite)
 }
 
 /// The registered form of `00ed26f8`: the error kind before (its low byte), `ST0`; the error
 /// kind in `EAX`, `ST0` afterwards.
-fn fn_00ed26f8_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let mut i = 0;
-    let kind = u32::take(words, &mut i) as u8;
-    let st0 = f64::take(words, &mut i);
-    frame_handler_form(e, kind, st0, None, pop_indefinite)
+pub fn fn_00ed26f8(e: &mut Engine, kind: u32, st0: f64) -> HandlerAnswer {
+    frame_handler_form(e, kind, &[st0], pop_indefinite)
 }
 
 /// The registered form of `00ed2709`: the error kind afterwards in `EAX`.
-pub fn fn_00ed2709(_e: &mut Engine) -> u32 {
-    let mut d = Dispatch {
-        saved: 0,
-        descriptor: 0,
-        kind: 0,
-        flags: 0,
-        cl: 0,
-        ch: 0,
-        dl: 0,
-        status_ah: 0,
-        fpu: Fpu::default(),
-        exception: 0,
-    };
+pub fn fn_00ed2709(e: &mut Engine) -> u32 {
+    let mut d = handler_frame(e, 0, &[]);
     kind_one(&mut d);
     u32::from(d.kind)
+}
+
 /// What the registered form of a dispatch handler or tail piece answers: a word of the frame in
 /// `EAX` (the error kind unless the form says otherwise) and `ST0` afterwards, rounded to a double.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -6132,12 +6090,12 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_2713, fn_00ed2713(u32, f64) -> f64),
         entry!(0x00ed_7d0c, fn_00ed7d0c(f64) -> f64),
         entry!(0x00ed_9491, fn_00ed9491(f64) -> u32),
-        (0x00ed_2662, fn_00ed2662_entry as AbiFn),
-        (0x00ed_268d, fn_00ed268d_entry as AbiFn),
-        (0x00ed_268f, fn_00ed268f_entry as AbiFn),
-        (0x00ed_26b7, fn_00ed26b7_entry as AbiFn),
-        (0x00ed_26f6, fn_00ed26f6_entry as AbiFn),
-        (0x00ed_26f8, fn_00ed26f8_entry as AbiFn),
+        entry!(0x00ed_2662, fn_00ed2662(f64) -> HandlerAnswer),
+        entry!(0x00ed_268d, fn_00ed268d(f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_268f, fn_00ed268f(f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_26b7, fn_00ed26b7(f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_26f6, fn_00ed26f6(u32, f64, f64) -> HandlerAnswer),
+        entry!(0x00ed_26f8, fn_00ed26f8(u32, f64) -> HandlerAnswer),
         entry!(0x00ed_2709, fn_00ed2709() -> u32),
         entry!(0x00ed_6133, fn_00ed6133(u32, u32, f64, f64, f64) -> f64),
         entry!(0x00ed_613a, fn_00ed613a(u32, u32, f64, f64, f64) -> f64),

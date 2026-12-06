@@ -14,8 +14,6 @@ use engine_core::units::crt::fdiv as fdiv_core;
 use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
 // Batch core-001: the rest of the runtime's own file, in four parts.
-#[path = "typed_crt/math_b.rs"]
-mod math_b;
 #[path = "typed_crt/runtime.rs"]
 mod runtime;
 #[path = "typed_crt/stdio.rs"]
@@ -24,13 +22,15 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
-// Batch core-005, part c: the x87 dispatch, `pow`'s helpers and the SSE2 cores.
-#[path = "typed_crt/math_c.rs"]
-mod math_c;
 
-// Batch core-005: the x87 maths and their entries.
+// Batch core-005: the x87 maths and their entries (a), the dispatch's two-operand half, the exits
+// and the error reports (b), and the dispatchers, their tail and the SSE2 cores (c).
 #[path = "typed_crt/math_a.rs"]
 mod math_a;
+#[path = "typed_crt/math_b.rs"]
+mod math_b;
+#[path = "typed_crt/math_c.rs"]
+mod math_c;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;

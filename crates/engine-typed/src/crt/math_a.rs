@@ -4,37 +4,38 @@
 //! operands.
 //!
 //! **Entries.** Each tests `__use_sse2_mathfcns`, `MXCSR` and the x87 control word as the exe does
-//! and hands the argument to the SSE2 body (the family's natives, `pow`'s by address); otherwise a
-//! stack entry loads its double with `__fload_withFB` and a register entry stores `ST0` and takes its
-//! exponent (`00ed2808`), and both call the x87 body at its address. `exp`, `_CIexp` and `_CIatan2`
-//! load their descriptor and go to the x87 dispatchers, which are translations, by address.
+//! and hands the argument to the SSE2 body; otherwise a stack entry loads its double with
+//! `__fload_withFB` and a register entry stores `ST0` and takes its exponent (`00ed2808`), and both
+//! call the x87 body. `exp`, `_CIexp` and `_CIatan2` load their descriptor and go to the x87
+//! dispatchers ([`super::math_c`], [`super::math_b`]).
 //!
 //! **Bodies.** The argument is the register the entry leaves: an extended value that is exactly a
-//! double, a signalling NaN kept ([`register`]). The body saves the control word, loads its own
+//! double, a signalling NaN kept ([`ext_of_double`]). The body saves the control word, loads its own
 //! (`00ed2795`'s, or the one at `010f2a98`), computes on the extended values with the exact x87
 //! helpers, and leaves through the fast exit (the math-error switch set) or `__math_exit`, an error
 //! through `__startOneArgErrorHandling` (`pow`: its range exit and `00ed2720`). The result leaves as
 //! the caller's `FSTP` stores it, under the word the exit leaves. `pow`'s `2^x` (`00ed2780`), its
 //! range exit (`00ed2869`) and the fast exit (`00ed281e`) take the register as the FPU holds it, which
-//! no uniform form carries, so they are written out where `pow` reaches them; `00ed2720` takes the
-//! result rounded to a double and is called by address.
+//! no uniform form carries, so `pow` runs their work on the register: [`two_to`] and
+//! [`range_exit_in`] of [`super::math_b`], and [`restore_control_word`].
 //!
 //! **Floats.** Every thread runs these ([`super::CRT`]'s `Threads::Both`): every operation goes
 //! through [`engine_core::x87`]'s exact helpers on the extended values, under the control word the
 //! exe's `FLDCW`s leave. The x87 status word is not kept: `pow`'s range exit takes its precision
 //! flag as set, as `__math_exit` does.
 
-use super::math::{self, EaxSt0};
-use super::{crt_c, crt_d, crt_e, low_byte, low_half, words, FAMILY};
+use super::crt_c::{ext_of_double, fcom_ah, load_extended, two_registers, Fpu};
+use super::math::{self, restore_control_word, sse2_math_available, EaxSt0};
+use super::math_b::{self, range_exit_in, two_to};
+use super::{crt_c, crt_d, crt_e, math_c, words, FAMILY};
 use engine_core::typed::leaf;
 use engine_core::units::crt::fdiv::call_fprem_adjusted;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{
-    x87_f2xm1, x87_fabs, x87_fadd, x87_fchs, x87_fcom, x87_fld_constant, x87_fmul, x87_fpatan,
-    x87_fprem, x87_frndint, x87_fscale, x87_fsqrt, x87_fsub, x87_fyl2x, x87_load64, X87Constant,
-    X87Ext, X87_STATUS_C2,
+    x87_fadd, x87_fchs, x87_fld_constant, x87_fmul, x87_fpatan, x87_fprem, x87_frndint, x87_fsqrt,
+    x87_fsub, x87_fyl2x, x87_load64, X87Constant, X87Ext, X87_STATUS_C2,
 };
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
 /// The control word the bodies compare with (`CMP word ptr [ESP], 0x27f`): with it they load no word
 /// and the exits load none back.
@@ -43,10 +44,6 @@ const PLAIN_CONTROL_WORD: u16 = 0x027f;
 const FNINIT_CONTROL_WORD: u16 = 0x037f;
 /// The math-error switch (`0126fd90`): nonzero leaves through the fast exit with no error handling.
 const MATH_ERROR_SWITCH: u32 = 0x0126_fd90;
-/// `__use_sse2_mathfcns` (`01270a64`).
-const USE_SSE2_MATHFCNS: u32 = 0x0127_0a64;
-/// `MXCSR` as the game runs with it: every exception masked.
-const MXCSR: u32 = 0x1f80;
 /// The Pentium flaw flag (`0126fd94`): at 1 `fmod`'s handler takes the remainder through `00ed6cfc`.
 const FDIV_FLAWED: u32 = 0x0126_fd94;
 /// The extended constants: the indefinite NaN (`011c1d00`), pi/2 (`011c1d0a`), `pow`'s +infinity
@@ -59,36 +56,16 @@ const MINUS_INFINITY: u32 = 0x011c_273a;
 const BODY_CONTROL_WORD: u32 = 0x010f_2a98;
 /// The 0.5 `pow`'s integer test multiplies by (`011c1940`).
 const POW_HALF: u32 = 0x011c_1940;
-/// `pow`'s range exit: the scale, bound and factor of an underflowed result (`010f2abc`, `010f2aac`,
-/// `010f2acc`) and of an overflowed one (`010f2ab4`, `010f2aa4`, `010f2ac4`).
-const UNDERFLOW_SCALE: u32 = 0x010f_2abc;
-const UNDERFLOW_BOUND: u32 = 0x010f_2aac;
-const UNDERFLOW_FACTOR: u32 = 0x010f_2acc;
-const OVERFLOW_SCALE: u32 = 0x010f_2ab4;
-const OVERFLOW_BOUND: u32 = 0x010f_2aa4;
-const OVERFLOW_FACTOR: u32 = 0x010f_2ac4;
 /// The descriptors of `exp` (`011c276a`) and `atan2` (`011c26a0`).
 const EXP_DESCRIPTOR: u32 = 0x011c_276a;
 const ATAN2_DESCRIPTOR: u32 = 0x011c_26a0;
-/// Callees outside the family's natives: `__sptype`, `pow`'s SSE2 bodies (stack, registers), its
-/// special-value helper and two-argument error handler, and the dispatchers `__ctrandisp1`,
-/// `__cintrindisp1` and `__cintrindisp2`.
-const SPTYPE: u32 = 0x00ed_5981;
-const POW_SSE2: u32 = 0x00ed_87a9;
-const POW_SSE2_REGISTERS: u32 = 0x00ed_8790;
-const POW_SPECIAL: u32 = 0x00ed_955d;
-const START_TWO_ARG_ERROR_HANDLING: u32 = 0x00ed_2720;
-const CTRANDISP1: u32 = 0x00ed_6281;
-const CINTRINDISP1: u32 = 0x00ed_60ae;
-const CINTRINDISP2: u32 = 0x00ed_6070;
 /// A double's sign and the quiet bit of its high word.
 const SIGN: u32 = 0x8000_0000;
 const QUIET: u32 = 0x0008_0000;
 /// The exponent bits of a double's high word, and its fraction bits.
 const EXPONENT: u32 = 0x7ff0_0000;
 const FRACTION: u32 = 0x000f_ffff;
-/// `C0` and `C3` of the status word as `AH` holds them.
-const C0: u8 = 0x01;
+/// `C3` of the status word as `AH` holds it.
 const C3: u8 = 0x40;
 
 /// An error report's operation code and name.
@@ -123,43 +100,9 @@ const POW: Operation = Operation {
     name: 0x011c_1948,
 };
 
-/// The register a double is in, exact, a signalling NaN still signalling: `FLD qword`, or for an
-/// exponent of all ones what `__fload_withFB` builds by hand (the significand shifted up by 11 under
-/// the integer bit, which is the lowest exponent bit), as a double memory operand is widened too.
-fn register(bits: u64) -> X87Ext {
-    let (low, high) = words(bits);
-    if high & EXPONENT != EXPONENT {
-        return X87Ext::load64(f64::from_bits(bits));
-    }
-    let sign_exponent = (high | 0x7fff_0000) >> 16;
-    let top = (high << 11) | (low >> 21);
-    X87Ext::from_parts(
-        low_half(sign_exponent),
-        (u64::from(top) << 32) | u64::from(low << 11),
-    )
-}
-
-/// `FLD tbyte` of the extended constant at `at`.
-fn extended(e: &Engine, at: u32) -> X87Ext {
-    X87Ext::from_parts(e.mem.u16(at + 8), e.mem.u64(at))
-}
-
-/// `FCOM`'s condition codes as `AH` holds them (`C0` 0x01, `C2` 0x04, `C3` 0x40).
-fn fcom_ah(a: X87Ext, b: X87Ext) -> u8 {
-    low_byte(u32::from(x87_fcom(a, b) >> 8)) & 0x45
-}
-
 /// Whether an exponent field is all ones (`ZF` after `00ed2808` and `__fload_withFB`).
 fn all_ones(high: u32) -> bool {
     high & EXPONENT == EXPONENT
-}
-
-/// Whether the SSE2 math bodies run: `__use_sse2_mathfcns` set, `MXCSR` and the x87 control word
-/// with every exception masked (the entries' three tests, in order).
-fn sse2_math_available(e: &mut Engine) -> bool {
-    e.global::<u32>(USE_SSE2_MATHFCNS) != 0
-        && MXCSR & 0x1f80 == 0x1f80
-        && x87_control_word(e) & 0x7f == 0x7f
 }
 
 /// The stack entries' x87 path: `LEA EDX, [ESP+4]; CALL 00ed27c5`, the double's register and `EAX`.
@@ -181,13 +124,6 @@ fn store_argument(e: &mut Engine, st0: f64) -> (f64, u32) {
         leaf::double_exponent(e, low, high)
     );
     (stored, eax)
-}
-
-/// The fast exit (`00ed281e`): the saved word loaded back unless it is `0x027f`.
-fn fast_exit(e: &mut Engine, saved: u16) {
-    if saved != PLAIN_CONTROL_WORD {
-        set_x87_control_word(e, saved);
-    }
 }
 
 /// `00ed2795` with the saved word, unless it is `0x027f`: the caller's precision, every exception
@@ -220,7 +156,7 @@ fn body_exit(
     high: u32,
 ) -> X87Ext {
     if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
-        fast_exit(e, saved);
+        restore_control_word(e, saved);
         return result;
     }
     let st0 = result.store64();
@@ -253,7 +189,7 @@ fn body_error(
     high: u32,
 ) -> X87Ext {
     if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
-        fast_exit(e, saved);
+        restore_control_word(e, saved);
         return result;
     }
     let st0 = result.store64();
@@ -283,7 +219,7 @@ fn nan_type(e: &mut Engine, eax: u32, x: X87Ext, low: u32) -> Option<(u32, X87Ex
     }
     let st0 = x.store64();
     let nan: EaxSt0 = typed_call!(FAMILY, 0x00ed_27ac, math::nan_error_type(e, eax, st0));
-    Some((nan.eax, register(nan.st0.to_bits())))
+    Some((nan.eax, ext_of_double(nan.st0.to_bits())))
 }
 
 // Typed from 00ec75e5
@@ -295,8 +231,8 @@ pub fn fpclass(e: &mut Engine, x: f64) -> u32 {
     let bits = x.to_bits();
     let (low, high) = words(bits);
     if all_ones(high) {
-        let copy = x87_load64(bits);
-        return match e.call(SPTYPE, &args![copy]).i32() {
+        let (copy_low, copy_high) = words(x87_load64(bits).to_bits());
+        return match typed_call!(FAMILY, 0x00ed_5981, math_b::sptype(e, copy_low, copy_high)) {
             1 => 0x200,
             2 => 4,
             3 => 2,
@@ -353,13 +289,13 @@ pub fn ci_atan(e: &mut Engine, st0: f64) -> f64 {
 /// leave through `__math_exit` (0xf, `"atan"`). A NaN takes its type from `00ed27ac` to
 /// `__startOneArgErrorHandling`.
 pub fn atan_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u32) -> f64 {
-    let x = register(st0.to_bits());
+    let x = ext_of_double(st0.to_bits());
     let saved = x87_control_word(e);
     let result = if zf {
         if let Some((kind, nan)) = nan_type(e, eax, x, low) {
             return body_error(e, kind, nan, saved, ATAN, low, high).store64();
         }
-        let half_pi = extended(e, HALF_PI);
+        let half_pi = load_extended(e, HALF_PI);
         if eax & SIGN != 0 {
             x87_fchs(half_pi)
         } else {
@@ -372,25 +308,34 @@ pub fn atan_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u
     body_exit(e, result, saved, ATAN, low, high).store64()
 }
 
+/// `00ec9144` on the dispatcher's register stack ([`fmod_finite`]).
+pub(super) fn fmod_finite_in(e: &mut Engine, fpu: &mut Fpu) {
+    fpu.fxch(1);
+    loop {
+        let status = if e.global::<u32>(FDIV_FLAWED) == 1 {
+            call_fprem_adjusted(e, &mut fpu.st)
+        } else {
+            let (partial, status) = x87_fprem(fpu.st(0), fpu.st(1));
+            fpu.set(0, partial);
+            status
+        };
+        if status & X87_STATUS_C2 == 0 {
+            break;
+        }
+    }
+    let remainder = fpu.pop();
+    fpu.set(0, remainder);
+}
+
 // Typed from 00ec9144
 /// `fmod`'s handler for two normal operands, `ST0` (`x`) on `ST1` (`y`): `FXCH`, then `FPREM` of `y`
 /// by `x` (or, with the Pentium flaw flag at 1, read each round, the partial remainder `00ed6cfc` on
 /// the whole register stack, through `call_fprem_adjusted` as the translation reaches it) until `C2`
 /// is clear; `FSTP ST1` leaves the remainder.
 pub fn fmod_finite(e: &mut Engine, st0: f64, st1: f64) -> f64 {
-    let mut stack = vec![register(st0.to_bits()), register(st1.to_bits())];
-    loop {
-        let status = if e.global::<u32>(FDIV_FLAWED) == 1 {
-            call_fprem_adjusted(e, &mut stack)
-        } else {
-            let (partial, status) = x87_fprem(stack[1], stack[0]);
-            stack[1] = partial;
-            status
-        };
-        if status & X87_STATUS_C2 == 0 {
-            return stack.last().expect("the remainder in ST0").store64();
-        }
-    }
+    let mut fpu = two_registers(st0, st1);
+    fmod_finite_in(e, &mut fpu);
+    fpu.st(0).store64()
 }
 
 // Typed from 00ec9610
@@ -416,12 +361,12 @@ pub fn asin(e: &mut Engine, x: f64) -> f64 {
 /// an infinity is a domain error (the indefinite NaN, type 1), a NaN takes its type from `00ed27ac`,
 /// both to `__startOneArgErrorHandling`.
 pub fn asin_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u32) -> f64 {
-    let x = register(st0.to_bits());
+    let x = ext_of_double(st0.to_bits());
     let saved = x87_control_word(e);
     let (kind, result) = if zf {
         match nan_type(e, eax, x, low) {
             Some(nan) => nan,
-            None => (1, extended(e, INDEFINITE)),
+            None => (1, load_extended(e, INDEFINITE)),
         }
     } else {
         load_body_control_word(e, saved);
@@ -430,7 +375,7 @@ pub fn asin_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u
             return body_exit(e, result, saved, ASIN, low, high).store64();
         }
         if eax == 0x3ff0_0000 && (high & FRACTION) | low == 0 {
-            let half_pi = extended(e, HALF_PI);
+            let half_pi = load_extended(e, HALF_PI);
             let result = if high & SIGN != 0 {
                 x87_fchs(half_pi)
             } else {
@@ -438,7 +383,7 @@ pub fn asin_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u
             };
             return body_exit(e, result, saved, ASIN, low, high).store64();
         }
-        (1, extended(e, INDEFINITE))
+        (1, load_extended(e, INDEFINITE))
     };
     body_error(e, kind, result, saved, ASIN, low, high).store64()
 }
@@ -454,7 +399,11 @@ fn root_of_one_minus_square(x: X87Ext) -> X87Ext {
 /// `_CIatan2`, `y` in `ST1`, `x` in `ST0` (`y` first): `atan2`'s descriptor (`011c26a0`) and
 /// `__cintrindisp2`.
 pub fn ci_atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
-    e.call(CINTRINDISP2, &args![ATAN2_DESCRIPTOR, y, x]).f64()
+    typed_call!(
+        FAMILY,
+        0x00ed_6070,
+        math_b::cintrindisp2(e, ATAN2_DESCRIPTOR, y, x)
+    )
 }
 
 // Typed from 00ec9ac0
@@ -463,7 +412,7 @@ pub fn ci_atan2(e: &mut Engine, y: f64, x: f64) -> f64 {
 /// body (`00ec9b5d`) with its `EAX`.
 pub fn pow(e: &mut Engine, x: f64, y: f64) -> f64 {
     if sse2_math_available(e) {
-        return e.call(POW_SSE2, &args![x, y]).f64();
+        return typed_call!(FAMILY, 0x00ed_87a9, math_c::fn_00ed87a9(e, x, y));
     }
     let loaded: EaxSt0 = e.with_stack(0x10, |e, slot| {
         let at = slot.addr();
@@ -488,7 +437,7 @@ pub fn pow(e: &mut Engine, x: f64, y: f64) -> f64 {
 /// quiet) and the x87 body (`00ec9b5d`) with the exponent's high word in `EAX`.
 pub fn ci_pow(e: &mut Engine, x: f64, y: f64) -> f64 {
     if sse2_math_available(e) {
-        return e.call(POW_SSE2_REGISTERS, &args![x, y]).f64();
+        return typed_call!(FAMILY, 0x00ed_8790, math_c::fn_00ed8790(e, x, y));
     }
     let base = x87_load64(x.to_bits());
     let exponent = x87_load64(y.to_bits());
@@ -538,7 +487,7 @@ impl Power {
         let (y_low, y_high) = words(self.y.to_bits());
         let saved = x87_control_word(e);
         load_body_control_word(e, saved);
-        let exponent = register(self.st0.to_bits());
+        let exponent = ext_of_double(self.st0.to_bits());
         if all_ones(eax) {
             let base = self.load_base(e).1;
             if (eax & FRACTION) | y_low != 0 {
@@ -563,7 +512,7 @@ impl Power {
         let kind: u32 = typed_call!(FAMILY, 0x00ec_9d22, integer_kind(e, self.st0));
         let magnitude = x87_fchs(base);
         if kind == 0 {
-            return self.error(e, saved, 1, extended(e, INDEFINITE));
+            return self.error(e, saved, 1, load_extended(e, INDEFINITE));
         }
         self.logarithm(e, saved, exponent, magnitude, kind == 1)
     }
@@ -572,7 +521,7 @@ impl Power {
     fn load_base(&self, e: &mut Engine) -> (EaxSt0, X87Ext) {
         let slot = self.slot;
         let loaded: EaxSt0 = typed_call!(FAMILY, 0x00ed_27c5, math::fload_with_fb(e, 0u32, slot));
-        (loaded, register(loaded.st0.to_bits()))
+        (loaded, ext_of_double(loaded.st0.to_bits()))
     }
 
     /// `00ec9baa`: `FYL2X` (the exponent times the base's logarithm), `2^x` (`00ed2780`), negated for
@@ -588,10 +537,10 @@ impl Power {
         let power = two_to(x87_fyl2x(exponent, base));
         let power = if negate { x87_fchs(power) } else { power };
         if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
-            fast_exit(e, saved);
+            restore_control_word(e, saved);
             return power;
         }
-        self.range_exit(e, saved, power)
+        range_exit_in(e, POW.name, POW.code, power, saved, self.x, self.y)
     }
 
     /// `00ec9c93` for a zero base: 1.0 for a zero exponent; else the exponent's kind (`00ec9d22`) and
@@ -600,13 +549,13 @@ impl Power {
     fn zero_base(&self, e: &mut Engine, saved: u16) -> X87Ext {
         let (y_low, y_high) = words(self.y.to_bits());
         if (y_high & 0x7fff_ffff) | y_low == 0 {
-            fast_exit(e, saved);
+            restore_control_word(e, saved);
             return X87Ext::load64(1.0);
         }
         let kind: u32 = typed_call!(FAMILY, 0x00ec_9d22, integer_kind(e, self.st0));
         let odd_power_of_minus_zero = (words(self.x.to_bits()).1 >> 31) & kind != 0;
         if y_high & SIGN != 0 {
-            let pole = extended(e, POW_POLE);
+            let pole = load_extended(e, POW_POLE);
             let pole = if odd_power_of_minus_zero {
                 x87_fchs(pole)
             } else {
@@ -615,7 +564,7 @@ impl Power {
             return self.error(e, saved, 2, pole);
         }
         let zero = X87Ext::load64(0.0);
-        fast_exit(e, saved);
+        restore_control_word(e, saved);
         if odd_power_of_minus_zero {
             x87_fchs(zero)
         } else {
@@ -647,13 +596,17 @@ impl Power {
         let (answer, result) = e.with_stack(8, |e, result| {
             let control = x87_control_word(e);
             set_x87_control_word(e, FNINIT_CONTROL_WORD);
-            let answer = e.call(POW_SPECIAL, &args![base, exponent, result]).u32();
+            let answer: u32 = typed_call!(
+                FAMILY,
+                0x00ed_955d,
+                math_c::fn_00ed955d(e, base, exponent, result)
+            );
             set_x87_control_word(e, control);
             (answer, e.mem.u64(result.addr()))
         });
         let result = X87Ext::load64(f64::from_bits(result));
         if answer == 0 {
-            fast_exit(e, saved);
+            restore_control_word(e, saved);
             return result;
         }
         self.error(e, saved, 1, result)
@@ -663,7 +616,7 @@ impl Power {
     /// the result stored, operation 0x1d and `"pow"`.
     fn error(&self, e: &mut Engine, saved: u16, kind: u32, result: X87Ext) -> X87Ext {
         if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
-            fast_exit(e, saved);
+            restore_control_word(e, saved);
             return result;
         }
         self.report(e, saved, kind, result)
@@ -672,81 +625,23 @@ impl Power {
     /// `00ed2720` with the result stored as a double, its answer loaded.
     fn report(&self, e: &mut Engine, saved: u16, kind: u32, result: X87Ext) -> X87Ext {
         let st0 = result.store64();
-        let back = e
-            .call(
-                START_TWO_ARG_ERROR_HANDLING,
-                &args![
-                    kind,
-                    POW.name,
-                    POW.code,
-                    st0,
-                    u32::from(saved),
-                    0u32,
-                    self.x,
-                    self.y
-                ],
+        let back: f64 = typed_call!(
+            FAMILY,
+            0x00ed_2720,
+            math_b::start_two_arg_error_handling(
+                e,
+                kind,
+                POW.name,
+                POW.code,
+                st0,
+                u32::from(saved),
+                0u32,
+                self.x,
+                self.y
             )
-            .f64();
+        );
         X87Ext::load64(back)
     }
-
-    /// The range exit (`00ed2869`): the result's exponent as a double (`FST`). Zero (an underflow):
-    /// `FSCALE` by `010f2abc` and, below `010f2aac`, multiplied by `010f2acc`, type 4. All ones (an
-    /// overflow): `FSCALE` by `010f2ab4` and, above `010f2aa4` (not unordered), multiplied by `010f2ac4`,
-    /// type 3. Otherwise the result itself: as it is for `0x027f`, the saved word loaded back when its
-    /// precision exception is masked; else (the precision flag taken as set) type 8. Each type goes to
-    /// `00ed2720`.
-    fn range_exit(&self, e: &mut Engine, saved: u16, power: X87Ext) -> X87Ext {
-        let (_, high) = words(power.store64().to_bits());
-        let (kind, result) = match high & EXPONENT {
-            0 => {
-                let scaled = x87_fscale(power, load_double(e, UNDERFLOW_SCALE));
-                let below = fcom_ah(x87_fabs(scaled), register(e.mem.u64(UNDERFLOW_BOUND))) & C0;
-                let result = if below != 0 {
-                    x87_fmul(scaled, register(e.mem.u64(UNDERFLOW_FACTOR)))
-                } else {
-                    scaled
-                };
-                (4, result)
-            }
-            EXPONENT => {
-                let scaled = x87_fscale(power, load_double(e, OVERFLOW_SCALE));
-                let at_most =
-                    fcom_ah(x87_fabs(scaled), register(e.mem.u64(OVERFLOW_BOUND))) & (C0 | C3);
-                let result = if at_most == 0 {
-                    x87_fmul(scaled, register(e.mem.u64(OVERFLOW_FACTOR)))
-                } else {
-                    scaled
-                };
-                (3, result)
-            }
-            _ => {
-                if saved == PLAIN_CONTROL_WORD {
-                    return power;
-                }
-                if saved & 0x20 != 0 {
-                    set_x87_control_word(e, saved);
-                    return power;
-                }
-                (8, power)
-            }
-        };
-        self.report(e, saved, kind, result)
-    }
-}
-
-/// `FLD qword` of a scale (`010f2abc`, `010f2ab4`).
-fn load_double(e: &Engine, at: u32) -> X87Ext {
-    X87Ext::load64(f64::from_bits(e.mem.u64(at)))
-}
-
-/// `2^x` as `00ed2780` computes it: `n` by `FRNDINT` (the word's rounding), `F2XM1` of `-(n - x)`
-/// plus 1, scaled by `n`.
-fn two_to(x: X87Ext) -> X87Ext {
-    let n = x87_frndint(x);
-    let fraction = x87_fchs(x87_fsub(n, x));
-    let power = x87_fadd(x87_f2xm1(fraction), X87Ext::load64(1.0));
-    x87_fscale(power, n)
 }
 
 // Typed from 00ec9d22
@@ -754,11 +649,11 @@ fn two_to(x: X87Ext) -> X87Ext {
 /// 0 unless equal (`ZF`, which an unordered compare sets too); then half of it (`FMUL` by
 /// `011c1940`) against its `FRNDINT`: 2 when equal (even), else 1 (odd).
 pub fn integer_kind(e: &mut Engine, st0: f64) -> u32 {
-    let value = register(st0.to_bits());
+    let value = ext_of_double(st0.to_bits());
     if fcom_ah(x87_frndint(value), value) & C3 == 0 {
         return 0;
     }
-    let half = x87_fmul(value, register(e.mem.u64(POW_HALF)));
+    let half = x87_fmul(value, ext_of_double(e.mem.u64(POW_HALF)));
     if fcom_ah(x87_frndint(half), half) & C3 != 0 {
         2
     } else {
@@ -802,12 +697,12 @@ pub fn ci_acos(e: &mut Engine, st0: f64) -> f64 {
 /// `acos`'s x87 body, as `asin`'s ([`asin_body`]) with `FPATAN` of `sqrt((1 + x)(1 - x))` over `x`,
 /// and 0 (`FLDZ`) for 1 and pi (`FLDPI`) for -1, through `__math_exit` (0xd, `"acos"`).
 pub fn acos_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u32) -> f64 {
-    let x = register(st0.to_bits());
+    let x = ext_of_double(st0.to_bits());
     let saved = x87_control_word(e);
     let (kind, result) = if zf {
         match nan_type(e, eax, x, low) {
             Some(nan) => nan,
-            None => (1, extended(e, INDEFINITE)),
+            None => (1, load_extended(e, INDEFINITE)),
         }
     } else {
         load_body_control_word(e, saved);
@@ -823,7 +718,7 @@ pub fn acos_body(e: &mut Engine, zf: bool, eax: u32, st0: f64, low: u32, high: u
             };
             return body_exit(e, result, saved, ACOS, low, high).store64();
         }
-        (1, extended(e, INDEFINITE))
+        (1, load_extended(e, INDEFINITE))
     };
     body_error(e, kind, result, saved, ACOS, low, high).store64()
 }
@@ -874,7 +769,11 @@ pub fn exp(e: &mut Engine, x: f64) -> f64 {
     if sse2_math_available(e) {
         return typed_call!(FAMILY, 0x00ed_bd68, crt_d::exp_sse2_stack(e, x));
     }
-    e.call(CTRANDISP1, &args![EXP_DESCRIPTOR, 0u32, x]).f64()
+    typed_call!(
+        FAMILY,
+        0x00ed_6281,
+        math_c::ctrandisp1(e, EXP_DESCRIPTOR, 0u32, x)
+    )
 }
 
 // Typed from 00ecae6c
@@ -884,7 +783,11 @@ pub fn ci_exp(e: &mut Engine, st0: f64) -> f64 {
     if sse2_math_available(e) {
         return typed_call!(FAMILY, 0x00ed_bd50, crt_e::exp_sse2_register(e, st0));
     }
-    e.call(CINTRINDISP1, &args![EXP_DESCRIPTOR, st0]).f64()
+    typed_call!(
+        FAMILY,
+        0x00ed_60ae,
+        math_c::cintrindisp1(e, EXP_DESCRIPTOR, st0)
+    )
 }
 
 // Typed from 00ecbc80
@@ -939,7 +842,7 @@ fn logarithm_body(
     high: u32,
     operation: Operation,
 ) -> f64 {
-    let x = register(st0.to_bits());
+    let x = ext_of_double(st0.to_bits());
     let saved = x87_control_word(e);
     let (kind, result) = if zf {
         if let Some(nan) = nan_type(e, eax, x, low) {
@@ -947,14 +850,14 @@ fn logarithm_body(
         } else if eax & SIGN == 0 {
             return body_exit(e, x, saved, operation, low, high).store64();
         } else {
-            (1, extended(e, INDEFINITE))
+            (1, load_extended(e, INDEFINITE))
         }
     } else {
         load_fixed_control_word(e, saved);
         if high & EXPONENT == 0 && (high & FRACTION) | low == 0 {
-            (2, extended(e, MINUS_INFINITY))
+            (2, load_extended(e, MINUS_INFINITY))
         } else if high & SIGN != 0 {
-            (1, extended(e, INDEFINITE))
+            (1, load_extended(e, INDEFINITE))
         } else {
             let constant = if operation.code == LOG.code {
                 X87Constant::LnTwo
