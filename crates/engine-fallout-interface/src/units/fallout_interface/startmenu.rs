@@ -19,6 +19,8 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+mod pause_backdrop;
+
 /// `Tile::GetValue(id)` (unnamed in the engine map, Ghidra labels it with the
 /// `Tile` methods around it): the value of trait `id`, `float` in ST0.
 /// `RET 4`.
@@ -688,6 +690,55 @@ pub fn start_menu_create(e: &mut Engine, flag_a: u8, flag_b: u8) -> bool {
         e.call(SCOPE_GUARD_DESTROY, &args![guard]);
         result
     })
+}
+
+/// `Interface::GetScreenWidth` / `GetScreenHeight` (`00715d40` / `00715da0`).
+const INTERFACE_SCREEN_WIDTH: u32 = 0x0071_5d40;
+const INTERFACE_SCREEN_HEIGHT: u32 = 0x0071_5da0;
+
+/// [`start_menu_create`], then extend the pause backdrop horizontally on ultrawide displays.
+/// The backdrop's height, the blur and the menu layout are unchanged.
+///
+/// A fix of the `fixes` preset (`bPauseBackdropCovers`,
+/// `crates/host/src/pause_backdrop_covers.rs`): **not 1:1 with FalloutNV.exe**, and neither are
+/// `pause_backdrop_covers_screen` and the `pause_backdrop` module; in the `vanilla` preset nothing
+/// here runs.
+pub fn start_menu_create_covering(e: &mut Engine, flag_a: u8, flag_b: u8) -> bool {
+    let made = start_menu_create(e, flag_a, flag_b);
+    if made {
+        pause_backdrop_covers_screen(e);
+    }
+    made
+}
+
+/// The `pause_background` tile of the start menu owns the backdrop mesh.
+fn pause_backdrop_covers_screen(e: &mut Engine) {
+    let menu = e.mem.u32(START_MENU);
+    if menu == 0 {
+        return;
+    }
+    let root = e.get(
+        Ptr::<engine_bs::units::bsmenu::menu::Menu>::new(menu),
+        engine_bs::units::bsmenu::menu::Menu::pMenu,
+    );
+    if root.is_null() {
+        return;
+    }
+    let width = e.call(INTERFACE_SCREEN_WIDTH, &args![]).f32();
+    let height = e.call(INTERFACE_SCREEN_HEIGHT, &args![]).f32();
+    // The game's `Tile::GetChildByName` takes a NUL-terminated guest string.
+    e.with_stack(0x20, |e, frame| {
+        let name = frame.addr();
+        e.mem.set_cstr(name, b"pause_background");
+        let tile = engine_bs::units::bsmenu::tile::tile_get_child_by_name(e, root, Ptr::new(name));
+        if tile.is_null() {
+            return;
+        }
+        let model = e.get(tile, engine_bs::units::bsmenu::tile::Tile::spModel);
+        if !model.is_null() {
+            pause_backdrop::extend_layers(e, model, width, height);
+        }
+    });
 }
 
 fn start_menu_create_body(e: &mut Engine, frame: u32, flag_a: u8, flag_b: u8) -> bool {

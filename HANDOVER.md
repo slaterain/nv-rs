@@ -8,9 +8,9 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 ## 1. Where the project stands
 
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
-translated into Rust, and 5,106 of them also have a native Rust rewrite (42,664 left, in 628
-batches, none finished yet; `cargo run -p nvinspect --bin native-batches -- summary` on main
-`ceda8be8c`). Releases for Windows, Linux and macOS are on the
+translated into Rust, and 5,212 of them also have a native Rust rewrite (42,558 left, in 628
+batches, two of them finished; `cargo run -p nvinspect --bin native-batches -- summary` on main
+`a3dab6579`). Releases for Windows, Linux and macOS are on the
 [Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by default (the
 "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu (Vulkan, Direct3D 12
 or Metal) through a modelled Direct3D 9 device; native drawing, which skips that device, is built
@@ -106,9 +106,7 @@ its test failed when the pair joined the family. Next, by calls a frame estimate
   the entry rows of `scene/mod.rs`. They behave the same, since the calls are routed to the scene
   code; switch them to direct calls when you touch those files;
 - `UpdateBSTreeNode` `0066c160` (env-016);
-- the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012);
-- `GetTransitionValues` `00b0c8d0` and the leaf geometry `00b0ad00` (speedtree-007). Issue #1328
-  claims that file: ask there first.
+- the angle helpers `004b13c0`, `004b1480`, `004b15e0` (forms-012).
 
 **What the batches taught.** Take every call address from the executable's CALL at that site, and
 check it is a function start. A test world needs the executable's real shapes: a stand-in for a
@@ -120,10 +118,17 @@ memory (a missing one read as 0 turned every matrix into the identity and hid a 
 When a planted fault survives, find out why before calling the tests good, and never commit while
 a fault is planted.
 
-**Contributors' native pull requests** waiting for review: pathfinding (#1271, #1306 to #1317,
-#1324, #1326, #1327, #1346, #1352, and the draft #1359 gathering 18 of them), Havok and the C
-runtime (#1361). SpeedTreeRT's first half is in (#1368); its second half, `speedtree-007`, is
-claimed in #1328.
+**Contributors' native pull requests** still open: pathfinding (#1271, #1306 to #1317, #1324,
+#1326, #1327, #1346, #1352, and #1359 gathering 18 of them, behind main), and Havok and the C
+runtime (#1361). #1361's second review found it not ready: making `operator new` (`00401000`)
+native trips the one-side-only guard in suites that put their own stand-in there (three tests of
+`typed_ai_low_process` fail), seven callers still call converted functions directly, and its
+fixtures leave four of the game's paths uncompared (`updateCollisionFilterOnEntity`'s kept pair,
+`getClosestPoints`' broad-phase loop, which runs once, `addConstraint` adding an action not yet
+in a world, and the SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its
+first half in #1368, its second half (`speedtree-007`) in #1380. #1382 proposes a test speedup (a
+full CI run from 11.2 to 4.0 Windows runner-hours on its author's fork); its author is preparing
+the pull request.
 
 ## 4. Renderer: taking Direct3D 9 out
 
@@ -273,11 +278,20 @@ small; none changes what a player sees.
 - #1369, `crates/engine-core/src/typed/diff.rs`: under `allow_nan_payloads`, words such as
   0x7fffffff (`i32::MAX`) still read as NaNs and hide the word below, in memory and call arguments
   as well as behind a stack word.
-- #1375, the same file: no test pins the 0xffff0000 boundary, and the doc of
-  `allow_nan_payloads` still says an integer that looks like a NaN is let through, which no longer
-  holds from 0xffff0000 up.
-- #1368, `crates/engine/tests/typed_speedtree_rt1.rs`: the `construct_instance` and `compute`
-  tests leave some copied or read fields zero, so those fields are not pinned.
+- #1385, the same file: under `allow_nan_payloads`, words from 0xffb70000 up that differ only in
+  bits 19 and 22 compare alike, so -1 reads like 0xffbfffff, 0xfff7ffff and 0xffb7ffff. The
+  option's doc says small negative integers are kept, and the tests show the merge only as a NaN
+  quieted into one (0xffbf1234 against 0xffff1234), not as an integer meeting a NaN-like word;
+  `canonical_nans`' note that it follows `reads_as_float` no longer holds for those words.
+- #1380, `crates/engine/tests/typed_speedtree_rt1.rs`: the `construct_instance` fixture gives only
+  +0x1C a signalling NaN, so a plain word copy of +0x20 to +0x28 would pass.
+  `typed_dispatch/scene_trees.rs` lost its leaf and billboard alpha rows that cross a byte.
+- #1384, `startmenu/pause_backdrop.rs`: the tests cover only the size arithmetic. Nothing runs the
+  mesh rebuild, checks that the original arrays stay untouched or that a second opening changes
+  nothing, and there is no row on and off test as `fader_cover.rs` has. The code sits in the
+  StartMenu translation unit (marked as a fixes-preset row) instead of `crates/host`.
+- #1381, `crates/engine-platform/src/dinput.rs`: a buffered mouse gets button events but no motion
+  events. The game buffers only the keyboard, so nothing reads them today.
 - #1039, `crates/host/src/crash_fixes/mod.rs`: says each part is reached "on every path", but four
   direct calls remain, on paths that don't need their part.
 - #1039, `crates/nv-launcher/src/settings.rs`: `pending_line`'s comment says a row with no line

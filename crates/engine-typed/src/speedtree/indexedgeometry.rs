@@ -14,7 +14,7 @@
 //! (`+0x160`) and wind matrix indices (`+0x178`).
 
 use super::branch::{checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_NEW};
-use super::{speedtreert, FAMILY};
+use super::{geometry, speedtreert, FAMILY};
 use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_load32, x87_mul, x87_quiet_bits, x87_store32, x87_sub};
@@ -68,11 +68,10 @@ const PUSH_FLOAT: u32 = 0x0065_78e0;
 const PUSH_BYTE: u32 = 0x00b0_dae0;
 const PUSH_COLOR_SLOW: u32 = 0x00b3_3240;
 const FILL_WORDS: u32 = 0x00ac_3450;
-/// The coordinate triple's address (`00b30f80`), the second texture coordinate's flip flag
-/// (`00b0d7a0`) and the strip count of a level (`00b0a9a0`, in `AX`).
+/// The coordinate triple's address (`00b30f80`) and the second texture coordinate's flip flag
+/// (`00b0d7a0`).
 const COORD_POINTER: u32 = 0x00b3_0f80;
 const FLIP_TEXTURE_V: u32 = 0x00b0_d7a0;
-const STRIP_COUNT: u32 = 0x00b0_a9a0;
 /// `[011f8d88]`: the table of 0x40-byte wind matrices; `0101e568`: the colour scale (a double).
 const WIND_MATRICES: u32 = 0x011f_8d88;
 const COLOR_SCALE: u32 = 0x0101_e568;
@@ -482,22 +481,27 @@ pub fn compute_wind_effect(e: &mut Engine, this: Ptr, level: u16) -> bool {
         e.mem.set_u8(at, 0);
         vertex += 1;
     }
-    let level = u32::from(level);
     // The rotated point (0x00), the callee's result slot (0x0c) and the blended point (0x18).
     e.with_stack(0x24, |e, frame| {
         let point = frame.addr();
         let slot = frame.addr() + 0x0c;
         let blended = frame.addr() + 0x18;
         let mut strip = 0i32;
-        while strip < i32::from(e.call(STRIP_COUNT, &args![this, level]).u16()) {
+        while strip
+            < i32::from(typed_call!(
+                FAMILY,
+                0x00b0_a9a0,
+                geometry::strip_count(e, this, level)
+            ))
+        {
             let mut index = 0i32;
             loop {
-                let row = vector_at(e, base.wrapping_add(STRIP_LENGTHS), level, 0x18);
+                let row = vector_at(e, base.wrapping_add(STRIP_LENGTHS), u32::from(level), 0x18);
                 let length_slot = vector_at(e, row, strip as u32, 2);
                 if index >= i32::from(e.mem.u16(length_slot)) {
                     break;
                 }
-                let row = vector_at(e, base.wrapping_add(STRIPS), level, 0x18);
+                let row = vector_at(e, base.wrapping_add(STRIPS), u32::from(level), 0x18);
                 let strip_slot = vector_at(e, row, strip as u32, 4);
                 let indices = e.mem.u32(strip_slot);
                 let vertex = u32::from(e.mem.u16(indices.wrapping_add(index as u32 * 2)));

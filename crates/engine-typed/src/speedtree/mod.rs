@@ -29,6 +29,9 @@
 //!   wind-strength and wind-info setters.
 //! - [`speedtreert`]: the public tree interface and its helpers for instances, geometry,
 //!   file loading, camera, lighting and wind.
+//! - [`geometry`]: branch, frond, leaf and billboard geometry queries, LOD transitions and
+//!   projected-shadow coordinates.
+//! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -37,6 +40,7 @@ use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
 pub mod branch;
+pub mod geometry;
 pub mod idv_random;
 pub mod indexedgeometry;
 pub mod random;
@@ -44,6 +48,7 @@ pub mod run_00b0eca0;
 pub mod run_00b32410;
 pub mod speedtreert;
 pub mod spline;
+pub mod tree_file;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
@@ -358,5 +363,58 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_8cc0, speedtreert::compute_leaf_static_lighting(Ptr<speedtreert::CSpeedTreeRT>)),
         entry!(0x00b0_8ec0, speedtreert::notify_trees(i32)),
         entry!(0x00b0_9270, speedtreert::set_error(u32)),
+        entry!(0x00b0_92a0, tree_file::parse_lod_info(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_9480, tree_file::construct_parse_error(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x00b0_96a0, tree_file::construct_parse_error_base(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_9730, tree_file::delete_parse_error_base(Ptr, u32) -> Ptr),
+        entry!(0x00b0_9780, tree_file::destroy_parse_error_base(Ptr)),
+        entry!(0x00b0_97b0, tree_file::copy_parse_error(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_97e0, tree_file::parse_wind_info(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_9960, tree_file::parse_embedded_tex_coords(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_9ef0, tree_file::construct_filename(Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b0_9f70, tree_file::destroy_filename(Ptr)),
+        entry!(0x00b0_9f90, tree_file::filename_no_path(Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_a260, tree_file::collision_object_count(Ptr<speedtreert::CSpeedTreeRT>) -> i32),
+        entry!(0x00b0_a2a0, tree_file::get_collision_object(Ptr<speedtreert::CSpeedTreeRT>, u32, u32, u32, u32)),
+        entry!(0x00b0_a490, tree_file::parse_collision_objects(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_a7a0, geometry::delete_frond_geometry(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_a9a0, geometry::strip_count(Ptr, u16) -> u16),
+        entry!(0x00b0_aa20, geometry::first_strip_length(Ptr, u16) -> u32),
+        entry!(0x00b0_ab20, geometry::get_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u32, u16, u16, u16)),
+        entry!(0x00b0_ad00, geometry::get_leaf_geometry_at_lod(Ptr<speedtreert::CSpeedTreeRT>, u32, f32)),
+        entry!(0x00b0_b1d0, geometry::get_branch_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u16)),
+        entry!(0x00b0_b4b0, geometry::first_color(Ptr) -> u32),
+        entry!(0x00b0_b530, geometry::first_coord(Ptr) -> u32),
+        entry!(0x00b0_b5b0, geometry::first_normal(Ptr) -> u32),
+        entry!(0x00b0_b630, geometry::first_binormal(Ptr) -> u32),
+        entry!(0x00b0_b6b0, geometry::first_tangent(Ptr) -> u32),
+        entry!(0x00b0_b730, geometry::first_tex_coord(Ptr) -> u32),
+        entry!(0x00b0_b7b0, geometry::first_second_tex_coord(Ptr) -> u32),
+        entry!(0x00b0_b830, geometry::first_wind_weight(Ptr) -> u32),
+        entry!(0x00b0_b8b0, geometry::first_wind_matrix_index(Ptr) -> u32),
+        entry!(0x00b0_b920, geometry::get_frond_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u16)),
+        entry!(0x00b0_bc00, geometry::get_leaf_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u16)),
+        entry!(0x00b0_c050, geometry::get_billboards_360(Ptr<speedtreert::CSpeedTreeRT>, u32, u32)),
+        entry!(0x00b0_c470, geometry::azimuth(Ptr) -> f32),
+        entry!(0x00b0_c4f0, geometry::get_billboard_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_c780, geometry::billboard_vertices(Ptr, f32, f32) -> Ptr),
+        entry!(0x00b0_c8d0, geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)),
+        entry!(0x00b0_cb10, geometry::get_leaf_lod_size_adjustments(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_cd40, tree_file::parse_projected_shadow(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_cdd0, geometry::compute_self_shadow_tex_coords(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_cf90, geometry::add_vec3(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b0_cff0, geometry::scale_vec3(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x00b0_d040, tree_file::get_textures(Ptr<speedtreert::CSpeedTreeRT>, u32)),
+        entry!(0x00b0_d490, tree_file::frond_texture_name(Ptr, u32) -> u32),
+        entry!(0x00b0_d500, tree_file::parse_user_data(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_d5f0, tree_file::set_horizontal_billboard_corners(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_d7c0, tree_file::copy_user_data(u32) -> u32),
+        entry!(0x00b0_d810, tree_file::parse_composite_map(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
+        entry!(0x00b0_dc10, tree_file::clear_byte_vector(Ptr)),
+        entry!(0x00b0_dfb0, tree_file::construct_collision_shapes(Ptr) -> Ptr),
+        entry!(0x00b0_e090, tree_file::push_collision_shape(Ptr, Ptr)),
+        entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr),
+        entry!(0x00b0_ebb0, tree_file::dereference_iterator(Ptr) -> u32),
+        entry!(0x00b0_ec20, tree_file::advance_word_iterator(Ptr) -> Ptr),
     ]
 }

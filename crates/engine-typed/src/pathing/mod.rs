@@ -54,6 +54,10 @@ use smoother_pov::{walk_arc_entry, walk_arc_fits_entry};
 
 pub mod activation_listener;
 pub mod arrays;
+use navmesh_bounds::NavMeshBounds;
+
+pub mod area_point_test;
+pub mod array_destructors;
 pub mod avoid_node;
 pub mod builder_accessors;
 pub mod builder_arrays;
@@ -88,11 +92,14 @@ pub mod max_cost;
 pub mod mesh_util;
 pub mod message_queue;
 pub mod navmesh;
+pub mod navmesh_arrays;
+pub mod navmesh_bounds;
 pub mod navmesh_members;
 pub mod navmesh_misc;
 pub mod navmesh_records;
 pub mod navmeshmath;
 pub mod navsearch;
+pub mod ni_pointer_map;
 pub mod obstacle;
 pub mod obstacle_callbacks;
 pub mod obstacle_containers;
@@ -106,6 +113,8 @@ pub mod obstacle_manager;
 pub mod obstacle_maps;
 pub mod obstacle_ops;
 pub mod obstacle_update;
+pub mod path_arrays;
+pub mod path_holders;
 pub mod pathbuilder;
 pub mod pathfind;
 pub mod pathfind_accessors;
@@ -118,6 +127,7 @@ pub mod pathfind_solvers;
 pub mod pause_control;
 pub mod placement_new;
 pub mod point;
+pub mod portal_edge_swap;
 pub mod pov;
 pub mod pov_arrays;
 pub mod pov_search;
@@ -132,6 +142,7 @@ pub mod request;
 pub mod request_scan;
 pub mod requests;
 pub mod routing;
+pub mod scrap_records;
 pub mod search;
 pub mod search_flee;
 pub mod search_variants;
@@ -2343,6 +2354,90 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006e_9c90, manager_events::task_data_scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x006e_a9d0, manager_result::completion_init(Ptr) -> Ptr),
         entry!(0x006e_aa00, manager_result::completion_copy(Ptr, Ptr) -> Ptr),
+        // The search link, obstacle and portal edge swap arrays, the obstacle records and the debug geometry map.
+        entry!(0x006a_bdc0, array_destructors::search_link_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006a_bde0, array_destructors::search_link_scrap_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_f870, array_destructors::obstacle_vertex_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_fab0, array_destructors::obstacle_edge_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006b_f2d0, area_point_test::any_element_contains(Ptr, Ptr) -> bool),
+        entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr),
+        entry!(0x006b_f480, scrap_records::vertex_new(Ptr, u16, u8, u8, u8) -> Ptr),
+        entry!(0x006b_f4d0, scrap_records::edge_alloc(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_f570, scrap_records::edge_new(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x006b_f670, portal_edge_swap::element_at(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006b_f730, portal_edge_swap::append(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006b_f780, portal_edge_swap::allocate(Ptr, u32) -> u32),
+        entry!(0x006b_f7b0, portal_edge_swap::reallocate(Ptr, u32, u32) -> u32),
+        entry!(0x006b_fb30, portal_edge_swap::compare_words(u32, u32) -> i32),
+        entry!(0x006b_fb70, portal_edge_swap::handles_equal_callback(u32, u32) -> u8),
+        entry!(0x006b_fb90, portal_edge_swap::handles_equal(Ptr, Ptr) -> u8),
+        entry!(0x006c_61b0, ni_pointer_map::array_add(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006c_62d0, ni_pointer_map::map_get(Ptr, u32, Ptr) -> bool),
+        entry!(0x006c_63b0, ni_pointer_map::map_drop(Ptr)),
+        entry!(0x006c_63e0, ni_pointer_map::member_allocate_record(Ptr) -> Ptr),
+        // The path arrays: destructors, the scrap float array, appends, the byte search and copies.
+        entry!(0x006c_f340, path_arrays::array_drop_with_base(Ptr<SimpleArray>)),
+        entry!(0x006c_f610, path_arrays::scrap_bool_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_f820, path_arrays::virtual_node_segment_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_faa0, path_arrays::tri_handle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b330, path_arrays::pathing_node_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b930, path_arrays::crossed_triangle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006d_b680, path_arrays::scrap_float_array_new(Ptr<SimpleArray>, u32, u32, u32) -> Ptr<SimpleArray>),
+        entry!(0x006d_b740, path_arrays::scrap_float_array_drop(Ptr<SimpleArray>)),
+        entry!(0x006c_f4c0, path_arrays::append_12(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x006d_b840, path_arrays::append_8(Ptr<SimpleArray>, Ptr) -> u32),
+        entry!(0x006d_ba30, path_arrays::append_triangle_ref(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x006c_f700, path_arrays::byte_array_find(Ptr<SimpleArray>, u32, u32, u32) -> u32),
+        entry!(0x006c_f760, path_arrays::bytes_equal(Ptr, Ptr) -> bool),
+        entry!(0x006c_f900, path_arrays::path_point_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x006c_f8a0, path_arrays::copy_path_points(Ptr<SimpleArray>, u32)),
+        entry!(0x006c_f940, path_arrays::copy_locations(Ptr<SimpleArray>, u32)),
+        // The path object holder and the message queue destructors.
+        entry!(0x006e_bf60, path_holders::holder_new(Ptr, u32) -> Ptr),
+        entry!(0x006e_bf30, path_holders::holder_copy(Ptr, Ptr) -> Ptr),
+        entry!(0x006e_bf90, path_holders::holder_drop(Ptr)),
+        entry!(0x006e_c1c0, path_holders::pathing_message_queue_drop(Ptr)),
+        entry!(0x006e_c1e0, path_holders::pathing_message_queue_base_drop(Ptr)),
+        entry!(0x006e_c200, path_holders::pathing_message_queue_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_c410, path_holders::av_object_queue_drop(Ptr)),
+        entry!(0x006e_c430, path_holders::av_object_queue_base_drop(Ptr)),
+        entry!(0x006e_c450, path_holders::av_object_queue_scalar_delete(Ptr, u32) -> Ptr),
+        entry!(0x006e_c480, path_holders::av_object_queue_base_scalar_delete(Ptr, u32) -> Ptr),
+        // The navmesh's small arrays: door entries, bytes, edge entries and the cell's navmesh pointers.
+        entry!(0x0069_b920, navmesh_arrays::door_entry_new(Ptr) -> Ptr),
+        entry!(0x0069_b940, navmesh_arrays::byte_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x0069_b9d0, navmesh_arrays::construct_entries(Ptr, u32, u32)),
+        entry!(0x0069_ba70, navmesh_arrays::entry_array_init(Ptr<SimpleArray>, u32, u32)),
+        entry!(0x0069_bb00, navmesh_arrays::remove(Ptr<SimpleArray>, u32)),
+        entry!(0x0069_bb90, navmesh_arrays::find(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x0069_bc50, navmesh_arrays::remove_at(Ptr<SimpleArray>, u32)),
+        entry!(0x0069_bca0, navmesh_arrays::clear(Ptr<SimpleArray>)),
+        // NavMeshBounds and its arrays.
+        entry!(0x0069_bcf0, navmesh_bounds::new(Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds>),
+        entry!(0x0069_bda0, navmesh_bounds::destroy(Ptr<NavMeshBounds>)),
+        entry!(0x0069_be00, navmesh_bounds::reset(Ptr<NavMeshBounds>)),
+        entry!(0x0069_bea0, navmesh_bounds::contains(Ptr<NavMeshBounds>, Ptr<NiPoint3>) -> bool),
+        entry!(0x0069_c070, navmesh_bounds::offset(Ptr<NavMeshBounds>, Ptr<NiPoint3>, Ptr<NiPoint3>) -> Ptr<NiPoint3>),
+        entry!(0x0069_c460, navmesh_bounds::save_size(Ptr<NavMeshBounds>) -> u32),
+        entry!(0x0069_c4c0, navmesh_bounds::save(Ptr<NavMeshBounds>, u32)),
+        entry!(0x0069_c8f0, navmesh_bounds::load(Ptr<NavMeshBounds>, u32, Ptr, u32)),
+        entry!(0x0069_cc80, navmesh_bounds::copy(Ptr<NavMeshBounds>, Ptr<NavMeshBounds>)),
+        entry!(0x0069_ccf0, navmesh_bounds::triangle_at(Ptr<SimpleArray>, u32) -> u32),
+        entry!(0x0069_cd10, navmesh_bounds::triangle_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x0069_cd40, navmesh_bounds::triangle_array_drop(Ptr<SimpleArray>)),
+        entry!(0x0069_cd60, navmesh_bounds::triangle_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x0069_cea0, navmesh_bounds::vertex_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x0069_d050, navmesh_bounds::triangle_array_copy(Ptr<SimpleArray>, Ptr<SimpleArray>)),
+        // The obstacle cutter's vertex and edge geometry.
+        entry!(0x006b_e0c0, obstacle_geometry::edge_has_room(Ptr) -> bool),
+        entry!(0x006b_e630, obstacle_geometry::set_three(Ptr, u16, u16, u16)),
+        entry!(0x006b_ebd0, obstacle_geometry::hand_range(Ptr)),
+        entry!(0x006b_ec40, obstacle_geometry::triangle_is_clear(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_ede0, obstacle_geometry::centroid_on_mesh(Ptr, Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_eea0, obstacle_geometry::edge_is_clear(Ptr, Ptr, Ptr) -> bool),
+        entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32),
+        entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool),
+        entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
     ]
 }
 

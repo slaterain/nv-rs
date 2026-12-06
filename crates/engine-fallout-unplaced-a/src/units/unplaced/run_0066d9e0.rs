@@ -17,8 +17,8 @@ const CONSTRUCT_ELEMENTS: u32 = 0x0066_db30;
 /// 16-byte element to the Havok-style array at `this` (data `+0`, size `+4`): when the size
 /// equals the capacity (`0062a100`) it grows the array first (`00c90940(allocator, this,
 /// 0x10)`), then constructs the element at `data + size * 16` from `value`
-/// (`0066db30(element, 1, value, 0)`) and increments the size.
-pub fn fn_0066d9e0(e: &mut Engine, this: Ptr, allocator: u32, value: u32) {
+/// (`0066db30(element, 1, value, 0)`) and increments the size. `this` is left in `EAX`.
+pub fn fn_0066d9e0(e: &mut Engine, this: Ptr, allocator: u32, value: u32) -> Ptr {
     let base = this.addr();
     let capacity = e.call(ARRAY_CAPACITY, &args![this]).u32();
     if e.mem.u32(base + 4) == capacity {
@@ -28,11 +28,12 @@ pub fn fn_0066d9e0(e: &mut Engine, this: Ptr, allocator: u32, value: u32) {
     e.call(CONSTRUCT_ELEMENTS, &args![element, 1u32, value, 0u32]);
     let size = e.mem.u32(base + 4);
     e.mem.set_u32(base + 4, size.wrapping_add(1));
+    this
 }
 
 /// This unit's translated functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![entry!(0x0066_d9e0, fn_0066d9e0(Ptr, u32, u32))]
+    vec![entry!(0x0066_d9e0, fn_0066d9e0(Ptr, u32, u32) -> Ptr)]
 }
 
 #[cfg(test)]
@@ -60,7 +61,10 @@ mod tests {
         e.mem.set_u32(array + 4, 2);
         e.mem.set_u32(array + 8, 0x8000_0003);
         e.call_log = Some(vec![]);
-        e.call(0x0066_d9e0, &args![array, 0x77u32, 0x99u32]);
+        assert_eq!(
+            e.call(0x0066_d9e0, &args![array, 0x77u32, 0x99u32]).u32(),
+            array
+        );
         assert!(calls_to(&e, ARRAY_RESERVE_MORE).is_empty());
         assert_eq!(
             calls_to(&e, CONSTRUCT_ELEMENTS),

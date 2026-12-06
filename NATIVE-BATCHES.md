@@ -34,7 +34,7 @@ when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
   the batch and the file: change that batch's files here to where its functions are now, then run
   it again.
 
-At the last refresh: 47,770 translated functions, 5,106 of them native, 42,664 left, in 628 batches (0 done).
+At the last refresh: 47,770 translated functions, 5,212 of them native, 42,558 left, in 628 batches (2 done).
 
 | Crate | Translated | Native | Left | Batches | Done |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -54,8 +54,8 @@ At the last refresh: 47,770 translated functions, 5,106 of them native, 42,664 l
 | [`engine-fallout-unplaced-b`](#engine-fallout-unplaced-b) | 2,269 | 56 | 2,213 | 34 | 0 |
 | [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 356 | 4,793 | 64 | 0 |
 | [`engine-havok`](#engine-havok) | 9,022 | 122 | 8,900 | 116 | 0 |
-| [`engine-speedtree`](#engine-speedtree) | 732 | 247 | 485 | 8 | 0 |
-| All | 47,770 | 5,106 | 42,664 | 628 | 0 |
+| [`engine-speedtree`](#engine-speedtree) | 732 | 353 | 379 | 8 | 2 |
+| All | 47,770 | 5,212 | 42,558 | 628 | 2 |
 
 ## Start here
 
@@ -448,7 +448,7 @@ Files are under `crates/engine-fallout-interface/src/`.
 | interface-007 | `units/fallout_interface/computersmenu.rs` | 53 / 53 | 0 |  |
 | interface-008 | `units/fallout_interface/containermenu.rs` | 37 / 37 | 2 |  |
 | interface-009 | `units/fallout_interface/dialogmenu.rs` | 41 / 41 | 0 |  |
-| interface-010 | `units/fallout_interface/animatingtext.rs`, `bgsmenupacker.rs`, `bookmenu.rs`, `chargenmenu.rs`, `creditsmenu.rs`, `fadermanager.rs`, `fohudeffectmanager.rs` | 85 / 85 | 0 |  |
+| interface-010 | `units/fallout_interface/animatingtext.rs`, `bgsmenupacker.rs`, `bookmenu.rs`, `chargenmenu.rs`, `creditsmenu.rs`, `fadermanager.rs`, `fohudeffectmanager.rs` | 85 / 85 | 1 |  |
 | interface-011 | `units/fallout_interface/hackingmenu.rs` | 57 / 57 | 0 |  |
 | interface-012 | `units/fallout_interface/fopipboymanager.rs`, `forenderedmenu.rs`, `forenderedmenuracesex.rs`, `forenderedterminal.rs`, `fovatseffectmanager.rs` | 92 / 92 | 0 |  |
 | interface-013 | `units/fallout_interface/hudmainmenu.rs` | 89 / 89 | 2 |  |
@@ -465,7 +465,7 @@ Files are under `crates/engine-fallout-interface/src/`.
 | interface-024 | `units/fallout_interface/hotkeyswheel.rs`, `interface.rs`, `itemmodmenu.rs`, `lockpickmenu.rs`, `mapmenu.rs`, `menuconsole.rs`, `playernameentrymenu.rs`, `quantitymenu.rs`, `repairmenu.rs` | 98 / 98 | 2 |  |
 | interface-025 | `units/fallout_interface/repairservicesmenu.rs`, `roulettemenu.rs`, `run_007001f0.rs`, `run_00700480.rs`, `run_00701500.rs`, `run_007021b0.rs`, `run_00704370.rs`, `run_007043c0.rs`, `run_00705fc0.rs`, `run_00706060.rs`, `run_00709f00.rs`, `run_0072ce90.rs`, `run_007315e0.rs`, `run_0073ac90.rs`, `run_0073b6e0.rs`, `run_00753230.rs`, `run_00754b40.rs`, `run_00759eb0.rs`, `run_0075f070.rs`, `run_00761630.rs`, `run_007617a0.rs`, `run_007653f0.rs`, `run_007832a0.rs`, `run_00784a40.rs`, `run_00788390.rs`, `run_00788440.rs`, `run_0078d900.rs`, `run_007a8790.rs`, `run_007a8a10.rs`, `run_007ab670.rs` | 99 / 99 | 0 |  |
 | interface-026 | `units/fallout_interface/specialbookmenu.rs` | 32 / 32 | 0 |  |
-| interface-027 | `units/fallout_interface/startmenu.rs` 00723030-007d0bd0 | 60 / 60 | 0 |  |
+| interface-027 | `units/fallout_interface/startmenu.rs` 00723030-007d0bd0 | 60 / 60 | 1 |  |
 | interface-028 | `units/fallout_interface/startmenu.rs` 007d0bf0-007d3a30 | 60 / 60 | 0 |  |
 | interface-029 | `units/fallout_interface/startmenu_p2.rs` 007d3aa0-007d6d70 | 54 / 55 | 0 |  |
 | interface-030 | `units/fallout_interface/startmenu_p2.rs` 007d6eb0-007da040 | 54 / 54 | 0 |  |
@@ -849,6 +849,6 @@ Files are under `crates/engine-speedtree/src/`.
 | speedtree-003 | `units/speedtree/run_00b1ff50.rs` | 30 / 30 | 0 | #1331 |
 | speedtree-004 | `units/speedtree/run_00b23f10.rs` | 65 / 65 | 0 | #1329 |
 | speedtree-005 | `units/speedtree/run_00b1fab0.rs`, `run_00b2ab50.rs`, `run_00b2daf0.rs`, `run_00b2df90.rs`, `run_00b2e250.rs`, `run_00b30c80.rs`, `run_00b31070.rs`, `run_00b37590.rs`, `run_00b3c3b0.rs`, `run_00b3c5a0.rs`, `run_00b3c910.rs`, `run_00b3d800.rs`, `run_00b3db50.rs`, `run_00b3efe0.rs`, `run_00b3f0a0.rs`, `run_00b40070.rs`, `run_00b40850.rs`, `run_00b40a60.rs` | 92 / 92 | 0 | #1334, #1333, #1332 |
-| speedtree-006 | `units/speedtree/speedtreert.rs` 00b036d0-00b09270 | 53 / 53 | 0 | #1328 |
-| speedtree-007 | `units/speedtree/speedtreert.rs` 00b092a0-00b0ec20 | 53 / 53 | 0 | #1328 |
+| speedtree-006 | `units/speedtree/speedtreert.rs` 00b036d0-00b09270 | done (0 / 53) | 0 | #1328 |
+| speedtree-007 | `units/speedtree/speedtreert.rs` 00b092a0-00b0ec20 | done (0 / 53) | 0 | #1328 |
 | speedtree-008 | `units/speedtree/run_00b42a60.rs`, `treeengine.rs`, `windengine.rs`, `windinfo.rs` | 41 / 41 | 0 | #1332, #1334 |

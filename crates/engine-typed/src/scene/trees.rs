@@ -14,9 +14,9 @@
 //!
 //! The SpeedTree side is [`super::speedtree`]. A node's virtual slots are answered in place when
 //! they hold `BSTreeNode`'s own bodies; any other goes through the vtable. `UpdateBSTreeNode` (slot
-//! +0x144, the falling leaves) and the leaf geometry (`00b0ad00`) stay calls by address; the leaf
-//! angle table (`00b08af0`) and the heap context scope the passes open (`00404eb0`, `00404ee0`) are
-//! this family's, called directly.
+//! +0x144, the falling leaves) stays a call by address. The leaf geometry (`00b0ad00`) uses a
+//! typed call into the SpeedTree family. The leaf angle table (`00b08af0`) and the heap context
+//! scope (`00404eb0`, `00404ee0`) use typed calls in the scene family.
 //!
 //! **Floats.** The timer is x87 arithmetic between stores, done through engine-core's x87 steps (each
 //! rounded to the running control word's precision); the alphas are chopped from the record's floats
@@ -96,9 +96,6 @@ const TIMER_COUNTER: u32 = 0x011d_5e3c;
 const SOURCE_FILE: u32 = 0x0106_6a30;
 const LINE_DOWNWARD: u32 = 0x20d;
 const LINE_SELECTED: u32 = 0x223;
-/// The leaf geometry for a level (`00b0ad00`: `thiscall(tree, record, lod)`; the leaf angle table
-/// `00b08af0` is [`speedtree::leaf_billboard_table`]).
-const LEAF_GEOMETRY: u32 = 0x00b0_ad00;
 /// The geometry record's bytes the update reads: the billboard shown (+0xf0) with its alpha (+0xfc),
 /// the branch alpha (+0x38), the two leaf levels (shown +0x78 / +0xb4, alpha +0x7c / +0xb8, level
 /// +0x80 / +0xbc).
@@ -553,7 +550,16 @@ fn update_parts(e: &mut Engine, t: u32, n: u32, record: u32, count_at: u32) {
         let lod = typed_call!(FAMILY, 0x00b0_8440, speedtree::get_lod_level(e, tree));
         x87_quiet_bits(lod.to_bits())
     };
-    e.call(LEAF_GEOMETRY, &args![tree, record, level]);
+    typed_call!(
+        crate::speedtree::FAMILY,
+        0x00b0_ad00,
+        crate::speedtree::geometry::get_leaf_geometry_at_lod(
+            e,
+            tree.cast(),
+            record,
+            f32::from_bits(level)
+        )
+    );
     let mut shown = 0;
     if e.mem.u8(record.wrapping_add(RECORD_BILLBOARD)) != 0 {
         shown = 1;
@@ -745,4 +751,15 @@ pub fn update_downward(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32)
 /// `BSTreeNode::UpdateSelectedDownwardPass` (`thiscall(this, data, flags)`, `RET 8`).
 pub fn update_selected(e: &mut Engine, this: Ptr<NiNode>, data: Ptr, flags: u32) {
     update_pass(e, this, data, flags, true);
+}
+
+// Typed from 00666020
+/// The destructor body of the tree manager's model map base (`NiTMapBase`, `thiscall`): its vtable
+/// (`010664c4`), the map emptied (`00438af0`), the table at +8 freed (`00aa10f0`). The model-map
+/// destructors (`00666008`, `0066627a`) call it.
+pub fn model_map_base_drop(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), 0x0106_64c4);
+    e.call(0x0043_8af0, &args![this]);
+    let table = e.mem.u32(this.addr().wrapping_add(8));
+    e.call(0x00aa_10f0, &args![table]);
 }

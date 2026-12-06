@@ -24,6 +24,7 @@ nv-rs Fixes	bUncap	NV_UNCAP	1	Uncapped frame rate: the game's frame step without
 nv-rs Fixes	bHighFrameRateLanding	NV_HF_LANDING	1	High-frame-rate landing: the player landing standing still falls as far as at 60 frames a second.
 nv-rs Fixes	bHighFrameRateSlowMotion	NV_HF_SLOWMO	1	High-frame-rate slow motion: the game's time multiplier moves to its target by the time passed, not by the frame.
 nv-rs Fixes	bMenuCap	NV_MENU_CAP	1	Menu frame limit: menus at most iMenuFrameLimit frames a second, loading screens unlimited (only with bUncap).
+nv-rs Fixes	bPauseBackdropCovers	NV_PAUSE_BACKDROP_COVERS_SCREEN	1	The pause backdrop covers the screen: the pause menu's darkened backdrop is the 16:9-authored mesh Interface\PauseScreen\PauseScreen01.NIF, so on a display wider than 16:9 it stops short of the edges; the backdrop is extended horizontally without changing its height or moving the menus.
 nv-rs Fixes	bGrabPush	NV_GRAB_PUSH	1	Dragged bodies by time: a held body's pull is scaled by the frame's time, as at 60 frames a second.
 nv-rs Fixes	bPhysicsBlend	NV_PHYS_BLEND	1	Smooth physics drawing: dropped and thrown items, ragdolls and debris are drawn between the physics steps, not frozen on frames without one.
 nv-rs Fixes	bModFitWorn	NV_MOD_WORN	1	Mod fit worn question: fitting a weapon mod asks whether the mod is worn before removing it, not after.

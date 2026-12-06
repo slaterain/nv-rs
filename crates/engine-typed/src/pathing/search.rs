@@ -746,7 +746,13 @@ pub fn construct_12s(e: &mut Engine, _this: Ptr, elements: u32, count: u32) {
 }
 
 /// Construct each non-null placement, including when placement returns a different address.
-fn construct_elements(e: &mut Engine, elements: u32, count: u32, stride: u32, constructor: u32) {
+pub(crate) fn construct_elements(
+    e: &mut Engine,
+    elements: u32,
+    count: u32,
+    stride: u32,
+    constructor: u32,
+) {
     for index in 0..count {
         let at = elements.wrapping_add(index.wrapping_mul(stride));
         let placed = e.call(PLACEMENT_NEW, &args![stride, at]).u32();
