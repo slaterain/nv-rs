@@ -10,7 +10,8 @@
 //! otherwise `KERNEL32.DLL`'s by name, and the value unchanged when neither exists. The calls the
 //! translation makes stay calls here, by address (`e.call`), so a test can double each one.
 
-use engine_core::{args, Engine};
+use super::FAMILY;
+use engine_core::{args, typed_call, Engine};
 
 /// `__encode_pointer`'s and `__decode_pointer`'s cached slots in the thread block.
 const ENCODE_SLOT: u32 = 0x1f8;
@@ -25,9 +26,6 @@ const FLS_INDEX: u32 = 0x011c_1cbc;
 const IMPORT_TLS_GET_VALUE: u32 = 0x00fd_f044;
 const IMPORT_GET_MODULE_HANDLE_W: u32 = 0x00fd_f198;
 const IMPORT_GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
-
-/// `__crt_waiting_on_module_handle` (`00eccc25`), the CRT's own wait for a module.
-const WAITING_ON_MODULE_HANDLE: u32 = 0x00ec_cc25;
 
 /// `KERNEL32.DLL`'s name and the two function names looked up in it.
 const KERNEL32_NAME: u32 = 0x010f_29e8;
@@ -50,9 +48,11 @@ fn kernel32_function(e: &mut Engine, name: u32) -> u32 {
         .call(IMPORT_GET_MODULE_HANDLE_W, &args![KERNEL32_NAME])
         .u32();
     if module == 0 {
-        module = e
-            .call(WAITING_ON_MODULE_HANDLE, &args![KERNEL32_NAME])
-            .u32();
+        module = typed_call!(
+            FAMILY,
+            0x00ec_cc25,
+            super::thread_data::crt_waiting_on_module_handle(e, KERNEL32_NAME)
+        );
         if module == 0 {
             return 0;
         }
