@@ -2453,10 +2453,10 @@ fn crtc_initp_misc_winsig() {
 /// - the polynomial's pairs.
 ///
 /// The two 65-record tables are not the exe's bytes but close to them, so that every record holds a
-/// real, distinct value: record `i` of the reciprocals is `log10(e)`'s high part over `1 + i/64`, cut
-/// to 12 bits of fraction (the exe's keep up to 17), in both lanes. The logarithms' record `i` is
-/// `-log10` of that reciprocal over the high part, split in two (record 0 is zero). Both sides read
-/// the same words.
+/// real, distinct value: record `i` of the reciprocals is `log10(e)`'s high part over `1 + i/64`,
+/// cut to 12 bits of fraction (the exe's keep up to 17), in both lanes. The logarithms' record `i`
+/// is `-log10` of that reciprocal over the high part, split in two (record 0 is zero). Both sides
+/// read the same words.
 fn log10_tables(e: &mut Engine) {
     e.map(0x010f_d000, 0x2000);
     let constants: [u64; 32] = [

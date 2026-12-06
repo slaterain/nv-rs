@@ -11614,9 +11614,9 @@ fn tree_query_slot(e: &mut Engine, a: &[u32]) -> Ret {
 
 /// The broad phase's pair query (slot 0x44): logs its words and puts its pairs in the array, as
 /// many as the count at `KNOBS + 0x14` (at least one). The second handle of the first pair, the one
-/// the game reads (`00c97c4a`), is the value at `KNOBS + 0x18`; that of pair `k` after it, the value
-/// at `KNOBS + 0x40 + 4 * (k - 1)`. Every first handle is a decoy, the value at `KNOBS + 0x48`, so
-/// reading the wrong word differs.
+/// the game reads (`00c97c4a`), is the value at `KNOBS + 0x18`; that of pair `k` after it, the
+/// value at `KNOBS + 0x40 + 4 * (k - 1)`. Every first handle is a decoy, the value at `KNOBS +
+/// 0x48`, so reading the wrong word differs.
 fn broad_phase_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for w in a {
         log(e, 0xbf44, *w);

@@ -134,8 +134,8 @@ fn world(e: &mut Engine) {
 }
 
 /// [`world`] without its `atan2` stand-in, for tests that name the CRT family: `atan2` is a member
-/// there and runs as itself. A test that reaches `atan2` (through the camera angles) keeps [`world`]
-/// and names no CRT family.
+/// there and runs as itself. A test that reaches `atan2` (through the camera angles) keeps
+/// [`world`] and names no CRT family.
 fn world_naming_crt(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -310,9 +310,9 @@ const STRING_IN_PLACE: &[u32] = &[
 ];
 
 /// The CRT functions the geometry tests' natives (SpeedTree's and the Forms') reach through
-/// `typed_call!`: strlen, `_ftol2_sse`, `_errno`, rand, memcpy and strcpy. Those tests reach `atan2`
-/// (`00ec9760`, a CRT member) and keep [`world`]'s stand-in for it, so they name no CRT family and
-/// these go by address there. Every one of them has its own Diff in `typed_crt`.
+/// `typed_call!`: strlen, `_ftol2_sse`, `_errno`, rand, memcpy and strcpy. Those tests reach
+/// `atan2` (`00ec9760`, a CRT member) and keep [`world`]'s stand-in for it, so they name no CRT
+/// family and these go by address there. Every one of them has its own Diff in `typed_crt`.
 const CRT_BY_ADDRESS: &[u32] = &[
     0x00ec_6130,
     0x00ec_62c0,

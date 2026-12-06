@@ -153,8 +153,9 @@ fn world(e: &mut Engine) {
     });
 }
 
-/// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here that
-/// reach it. `atan2` is a CRT member, so those tests name no CRT family ([`FrondDiff::frond_doubling_atan2`]).
+/// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here
+/// that reach it. `atan2` is a CRT member, so those tests name no CRT family
+/// ([`FrondDiff::frond_doubling_atan2`]).
 fn atan2_stand_in(e: &mut Engine) {
     e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
 }
@@ -1732,7 +1733,8 @@ fn speedtree_build_lods() {
             e.mem.set_u8(t + 1, 0);
         }
         if m == 8 {
-            e.register(0x0040_1000, |_, _| ret(0));
+            // `operator new` is native in the CRT family: its allocation fails.
+            e.register(0x00aa_3e40, |_, _| ret(0));
         }
         vec![
             t,
@@ -2180,13 +2182,14 @@ fn leaf_allocation_null_and_table_overflow() {
         let source = block(e, 0x58);
         vector(e, source + 0x10, 0x54, count, count);
         e.mem.set_u16(source + 0x40, u16::MAX);
-        // An empty vector can accept a null zero-size allocation. The table multiplication
-        // for 513 textures and 65535 groups overflows; observe its sentinel without allocating it.
-        e.register(0x0040_1000, |e, a| {
-            ret(if a[0] == 0 || a[0] == u32::MAX {
+        // An empty vector can accept a null zero-size allocation. The table multiplication for 513
+        // textures and 65535 groups overflows; observe its sentinel without allocating it. The
+        // allocation stands in behind `operator new`, which is native in the CRT family.
+        e.register(0x00aa_3e40, |e, a| {
+            ret(if a[1] == 0 || a[1] == u32::MAX {
                 0
             } else {
-                e.mem.alloc(a[0])
+                e.mem.alloc(a[1])
             })
         });
         vec![t, 0, 0, source]
