@@ -1,4 +1,8 @@
 //! Widens the pause backdrop's three meshes without changing their height.
+//!
+//! A fix of the `fixes` preset (`bPauseBackdropCovers`,
+//! `crates/host/src/pause_backdrop_covers.rs`): **not 1:1 with FalloutNV.exe**; in the `vanilla`
+//! preset nothing here runs.
 
 use crate::prelude::*;
 
@@ -131,8 +135,10 @@ fn replace_data(e: &mut Engine, geometry: u32, source: [u32; 6], layer: &Layer, 
     let [vertices, normals, colors, uv, lengths, indices] = arrays;
     widen_vertices(e, vertices, layer.x, x);
 
-    // Keep the copied data private: the loaded model data may be shared with
-    // cached NIFs. The constructor takes ownership and computes the new bound.
+    // The arrays are copied so other clones keep the original data. The strips
+    // object itself may be the model cache's, so the widened mesh is kept for the
+    // session; the vertex check refuses a second pass. The constructor takes
+    // ownership and computes the new bound.
     let data = e
         .call(
             STRIPS_DATA_CONSTRUCT,
