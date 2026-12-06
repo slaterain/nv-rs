@@ -580,7 +580,7 @@ impl Common for Diff {
             ])
             // The pathing family's root, absolute value and edge vertices call these by address; their
             // translations plainly.
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x0068_efd0])
+            .translation_calls_plainly(&[0x0040_19d0, 0x0068_efd0])
             // Pass 3's two locals: the planar difference and the chosen vertex.
             .local_at(0x0058_9850, 0, 12)
             .local_at(0x0069_1820, 1, 2)

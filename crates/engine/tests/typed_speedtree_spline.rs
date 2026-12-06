@@ -3,6 +3,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
+use engine_core::typed::leaf;
 use engine_core::x87;
 use engine_typed::speedtree::{idv_random, random, spline, SPEEDTREE};
 use engine_typed::{crt::CRT, forms::FORMS};
@@ -18,6 +19,8 @@ const DENSITY_CALLS: u32 = 0x0301_0000;
 const DENSITY_LIMIT: u32 = DENSITY_CALLS + 4;
 const DENSITY_VALUE: u32 = DENSITY_CALLS + 8;
 const CLOCK: u32 = DENSITY_CALLS + 12;
+/// The thread data `__getptd_noexit` and `_getptd` hand back.
+const THREAD_DATA: u32 = DENSITY_CALLS + 0x800;
 
 const ROUNDING_BY_THREAD: [u32; 4] = [
     0x3eaa_aaab, // 1/3 rounded to a float.
@@ -39,6 +42,7 @@ impl SpeedtreeCases for Diff {
         self.family(&SPEEDTREE)
             .family(&CRT)
             .family(&FORMS)
+            .family(&leaf::LEAVES)
             // The Forms natives inline these string and allocator members.
             .ignore_calls(&[
                 0x0044_a7b0,
@@ -144,8 +148,10 @@ fn random_world(e: &mut Engine) {
     e.register(0x0040_1000, allocate);
     e.register(0x0040_1030, delete);
     e.register(0x00ec_adda, |e, _| ret(e.mem.u32(CLOCK)));
-    e.register(0x00ec_6cde, |_, a| ret_f(f64::take(a, &mut 0).abs()));
     e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
+    // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
+    e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
+    e.register(0x00ed_11de, |_, _| ret(THREAD_DATA));
     for (address, message) in [
         (0x010a_5968, "Random number generator not initialised"),
         (0x010a_5998, "Newran: illegal combination"),

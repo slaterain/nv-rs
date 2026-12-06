@@ -3,6 +3,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
+use engine_core::typed::leaf;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
 use engine_typed::speedtree::{geometry, tree_file, SPEEDTREE};
 use engine_typed::{crt, forms, scene};
@@ -181,10 +182,9 @@ fn world(e: &mut Engine) {
     text(e, 0x011f_8ba4, b"");
     for (addr, f) in [
         (
-            0x00ec_6cde,
-            (|_, a: &[u32]| float(double(a).abs())) as AbiFn,
+            0x00ec_9ac0,
+            (|_, a: &[u32]| float(double(a).powf(double(&a[2..])))) as AbiFn,
         ),
-        (0x00ec_9ac0, |_, a| float(double(a).powf(double(&a[2..])))),
         (0x00ec_9760, |_, a| float(double(a).atan2(double(&a[2..])))),
         (0x00ec_9610, |_, a| float(double(a).asin())),
         (0x0065_f7a0, |e, a| answer(e.mem.alloc(a[1]))),
@@ -309,6 +309,7 @@ impl StringFamilies for Diff {
     fn string_families(self) -> Diff {
         self.family(&forms::FORMS)
             .family(&crt::CRT)
+            .family(&leaf::LEAVES)
             .ignore_calls(STRING_IN_PLACE)
     }
 }
@@ -1178,6 +1179,7 @@ fn transition_values() {
     ))
     .family(&SPEEDTREE)
     .family(&crt::CRT)
+    .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ])])

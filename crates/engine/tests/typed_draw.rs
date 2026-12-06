@@ -1376,13 +1376,7 @@ fn play(bits: u32) -> u32 {
 
 /// What the transform inverse's and product's translations call plainly (the dispatch family's tests
 /// list the same).
-const BONE_PLAIN: &[u32] = &[
-    0x0040_19d0,
-    0x0040_8860,
-    0x0047_6930,
-    0x0047_6980,
-    0x0047_69c0,
-];
+const BONE_PLAIN: &[u32] = &[0x0040_19d0, 0x0047_6930, 0x0047_6980, 0x0047_69c0];
 
 /// `bone_matrices` (`00e6fe30`), [`BONE_MATRICES_INPUTS`]. The four-register layout's matrix is the
 /// shader family's `make_matrix`, whose maths is native `f64` (it also runs on another game thread):
@@ -1434,13 +1428,7 @@ fn bone_setup() {
         skin::bone_setup(Ptr<_>, u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[
-        0x0040_19d0,
-        0x0040_8860,
-        0x0047_6930,
-        0x0047_6980,
-        0x0047_69c0,
-    ])
+    .translation_calls_plainly(&[0x0040_19d0, 0x0047_6930, 0x0047_6980, 0x0047_69c0])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(TWO_WAYS),

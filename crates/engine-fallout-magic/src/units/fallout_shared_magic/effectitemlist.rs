@@ -306,7 +306,7 @@ pub fn effect_item_list_load(e: &mut Engine, this: Ptr<EffectItemList>, file: u3
         e.call(WORD_AT_9C, &args![setting]);
     }
     if e.call(ITEM_LOAD, &args![item, file, name]).bool() {
-        effect_item_list_add_effect(e, this, item);
+        e.call(0x0040_5d20, &args![this, item]);
     } else {
         let effect_name = name_or_unknown(name);
         e.with_stack(8, |e, text| {
@@ -319,7 +319,7 @@ pub fn effect_item_list_load(e: &mut Engine, this: Ptr<EffectItemList>, file: u3
             e.call(STRING_DESTRUCT, &args![text]);
         });
         if item != 0 {
-            fn_004059d0(e, Ptr::new(item), 1);
+            e.call(0x0040_59d0, &args![item, 1u32]);
         }
         item = 0;
     }
@@ -332,7 +332,7 @@ pub fn effect_item_list_load(e: &mut Engine, this: Ptr<EffectItemList>, file: u3
 /// address of the argument) and counts it hostile when it is.
 pub fn effect_item_list_add_effect(e: &mut Engine, this: Ptr<EffectItemList>, item: u32) {
     if e.call(ITEM_IS_USAGE_MONITOR, &args![item]).bool()
-        && effect_item_list_get_usage_monitor_effect(e, this) != 0
+        && e.call(0x0040_6200, &args![this]).u32() != 0
     {
         return;
     }
@@ -368,7 +368,7 @@ pub fn effect_item_list_can_be_poison(e: &mut Engine, this: Ptr<EffectItemList>)
     while cursor != 0 {
         let item = cursor_item(e, cursor);
         if item != 0
-            && !fn_00405e40(e, Ptr::new(item))
+            && !e.call(0x0040_5e40, &args![item]).bool()
             && !e.call(ITEM_IS_HOSTILE, &args![item]).bool()
         {
             return false;
@@ -383,7 +383,7 @@ pub fn effect_item_list_can_be_poison(e: &mut Engine, this: Ptr<EffectItemList>)
 /// its effect setting (+0x14); the result passes through `EAX`.
 pub fn fn_00405e40(e: &mut Engine, this: Ptr) -> bool {
     let setting = e.mem.u32(this.addr() + 0x14);
-    fn_00405e60(e, Ptr::new(setting))
+    e.call(0x0040_5e60, &args![setting]).bool()
 }
 
 // Translated from 00405e60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -410,7 +410,7 @@ fn has_effect_of_range(e: &mut Engine, this: Ptr<EffectItemList>, range: u32) ->
         let item = cursor_item(e, cursor);
         if item != 0
             && typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, item)) == range
-            && !fn_00405e40(e, Ptr::new(item))
+            && !e.call(0x0040_5e40, &args![item]).bool()
         {
             found = true;
         }
@@ -450,7 +450,7 @@ pub fn fn_00406140(e: &mut Engine, this: Ptr<EffectItemList>, mask: u32) -> bool
         if item != 0 {
             let setting = e.call(ITEM_EFFECT_SETTING, &args![item]).u32();
             if e.call(SETTING_HAS_FLAG, &args![setting, mask]).bool()
-                && !fn_00405e40(e, Ptr::new(item))
+                && !e.call(0x0040_5e40, &args![item]).bool()
             {
                 found = true;
             }
@@ -496,7 +496,7 @@ pub fn fn_00406340(e: &mut Engine, this: Ptr<EffectItemList>) {
         if item != 0 {
             // The code tests the item for null again before the delete.
             if item != 0 {
-                fn_004059d0(e, Ptr::new(item), 1);
+                e.call(0x0040_59d0, &args![item, 1u32]);
             }
             e.call(LIST_REMOVE_FIRST, &args![cursor + 4]);
         } else {
@@ -522,7 +522,7 @@ pub fn effect_item_list_get_cost(e: &mut Engine, this: Ptr<EffectItemList>, acto
     let mut total = 0.0f32.to_bits();
     while cursor != 0 {
         let item = cursor_item(e, cursor);
-        if !fn_00405e40(e, Ptr::new(item)) {
+        if !e.call(0x0040_5e40, &args![item]).bool() {
             let cost = e.call(ITEM_GET_COST, &args![item, actor]).f64();
             total = x87_store32(x87_add(cost, x87_m32(total)));
         }
@@ -577,7 +577,7 @@ pub fn effect_item_list_get_costliest_effect(
         let item = cursor_item(e, cursor);
         let cost = e.call(ITEM_GET_COST, &args![item, 0u32]).f64();
         let cost = e.call(FTOL2, &args![cost]).i32();
-        if !fn_00405e40(e, Ptr::new(item)) && cost > best {
+        if !e.call(0x0040_5e40, &args![item]).bool() && cost > best {
             let area_ok = need_area == 0 || e.call(ITEM_GET_AREA, &args![item]).i32() > 0;
             if area_ok
                 && (range == 3
@@ -599,7 +599,7 @@ pub fn effect_item_list_get_costliest_effect(
 /// the costliest effect of any range (`GetCostliestEffect(3, 0)`), -1
 /// without one.
 pub fn effect_item_list_get_associated_skill(e: &mut Engine, this: Ptr<EffectItemList>) -> u32 {
-    let costliest = effect_item_list_get_costliest_effect(e, this, 3, 0);
+    let costliest = e.call(0x0040_64d0, &args![this, 3u32, 0u32]).u32();
     if costliest == 0 {
         return 0xffff_ffff;
     }
@@ -993,7 +993,7 @@ pub fn fn_00405a00(e: &mut Engine, this: Ptr<EffectItemList>, other: u32) -> boo
 /// allocates 0x24 bytes, copies the item into them (`00403ca0`; 0 when the
 /// allocation failed) and adds that (`AddEffect`).
 pub fn fn_00405b10(e: &mut Engine, this: Ptr<EffectItemList>, source: u32) {
-    fn_00406340(e, this);
+    e.call(0x0040_6340, &args![this]);
     let mut cursor = source;
     while cursor != 0 {
         let item = cursor_item(e, cursor);
@@ -1005,7 +1005,7 @@ pub fn fn_00405b10(e: &mut Engine, this: Ptr<EffectItemList>, source: u32) {
                 e.call(EFFECT_ITEM_COPY_00403CA0, &args![memory, item])
                     .u32()
             };
-            effect_item_list_add_effect(e, this, copy);
+            e.call(0x0040_5d20, &args![this, copy]);
         }
         cursor = next_cursor(e, cursor);
     }
@@ -1077,7 +1077,7 @@ pub fn effect_item_list_has_script(e: &mut Engine, this: Ptr<EffectItemList>, sc
         let item = cursor_item(e, cursor);
         if item != 0
             && e.call(ITEM_MEMBER_004045E0, &args![item]).u32() == script
-            && !fn_00405e40(e, Ptr::new(item))
+            && !e.call(0x0040_5e40, &args![item]).bool()
         {
             found = true;
         }
@@ -1109,7 +1109,7 @@ pub fn fn_004062a0(e: &mut Engine, this: Ptr<EffectItemList>) -> bool {
     }
     while cursor != 0 && !found {
         let item = cursor_item(e, cursor);
-        if item != 0 && fn_00405e40(e, Ptr::new(item)) {
+        if item != 0 && e.call(0x0040_5e40, &args![item]).bool() {
             found = true;
         }
         cursor = next_cursor(e, cursor);
