@@ -473,13 +473,52 @@ compile_error!("guest memory: no virtual memory calls for this host");
 /// `base + a`.
 /// (The table below the guest space rather than above it: its distance from `base` then fits
 /// in the instruction that loads from it, where 4 GB would take an instruction of its own on
-/// every access.) Released when dropped.
+/// every access.) Released when dropped; one a differential test's engine took
+/// ([`Space::reusing`]) is first kept, all zero again, for the next ones made on the thread
+/// ([`SPARES`]) on Linux and macOS.
 struct Space {
     /// The host address of guest address 0.
     base: *mut u8,
     /// Whether this `Space` releases the block when dropped: false for a real thread's view of
     /// the shared memory ([`Mem::view`]), whose block the shared `Mem` owns.
     owned: bool,
+    /// A bit for each stretch of [`TABLE_STRETCH`] pages whose bytes of the table of mapped pages
+    /// [`Mem::set_state`] has written: [`Mem::mapped_pages`] reads only those, and a block kept
+    /// for the thread's next `Space` is zeroed only there ([`Space::clear`]). The others read
+    /// zero, and reading them would fault a host page of the table in each (256 for the whole
+    /// table). All set on a view, whose table the shared `Mem` writes.
+    #[cfg(any(test, feature = "test-support"))]
+    written: [u64; WRITTEN_WORDS],
+    /// Whether the block goes to the thread's [`SPARES`] when dropped ([`Space::reusing`]).
+    #[cfg(all(unix, any(test, feature = "test-support")))]
+    reuse: bool,
+}
+
+/// The pages of a stretch of the table of mapped pages ([`Space::written`]): one host page of
+/// the table.
+#[cfg(any(test, feature = "test-support"))]
+const TABLE_STRETCH: usize = 1 << 12;
+
+/// The words of [`Space::written`].
+#[cfg(any(test, feature = "test-support"))]
+const WRITTEN_WORDS: usize = PAGES / TABLE_STRETCH / 64;
+
+/// How many blocks [`SPARES`] keeps: each engine of a differential test's case, which live
+/// together.
+#[cfg(all(unix, any(test, feature = "test-support")))]
+const SPARES_KEPT: usize = 4;
+
+#[cfg(all(unix, any(test, feature = "test-support")))]
+thread_local! {
+    /// Blocks the `Space`s dropped on this thread left, all zero again, for the next `Space`s made
+    /// here. The differential test (`typed::diff`) makes and drops thousands of engines a test,
+    /// each test on its own thread: reserving and releasing 4 GB of address space for each was
+    /// most of what its engines cost the system, and with a suite's tests running side by side
+    /// the system serialised those calls (a process changes its address space one call at a
+    /// time) and interrupted every other running thread of the process at each release. Measured
+    /// 2026-12-06 on theater-pc (16 threads), a block reserved, 24 of its pages written and
+    /// released: 0.08 ms on one thread, 3.3 ms with 16 at once.
+    static SPARES: std::cell::RefCell<Vec<Space>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 // SAFETY: a `Space` owns its block alone, as a `Box` owns its allocation: no other value holds
@@ -525,7 +564,88 @@ impl Space {
         Space {
             base: block.wrapping_add(TABLE),
             owned: true,
+            #[cfg(any(test, feature = "test-support"))]
+            written: [0; WRITTEN_WORDS],
+            #[cfg(all(unix, any(test, feature = "test-support")))]
+            reuse: false,
         }
+    }
+
+    /// [`Space::new`] for a differential test's engine ([`Mem::new_reusing`]): on Linux and macOS
+    /// a block an earlier one on the thread left ([`SPARES`]) when there is one, kept there again
+    /// when dropped. Nothing else takes or leaves blocks there, so whatever Cargo's features
+    /// unify, the game's own memory is reserved and released as without them.
+    #[cfg(any(test, feature = "test-support"))]
+    fn reusing() -> Self {
+        #[cfg(unix)]
+        {
+            let spare = SPARES
+                .try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.pop()))
+                .ok()
+                .flatten();
+            let mut space = spare.unwrap_or_else(Space::new);
+            space.reuse = true;
+            space
+        }
+        #[cfg(not(unix))]
+        Space::new()
+    }
+
+    /// Whether [`Space::written`] marks stretch `k` of the table.
+    #[cfg(any(test, feature = "test-support"))]
+    fn stretch_written(&self, k: usize) -> bool {
+        self.written[k / 64] >> (k % 64) & 1 != 0
+    }
+
+    /// Makes the block read as a new one does: every page the table marks other than
+    /// [`UNMAPPED`] zeroed where it holds anything, then the table. A page marked so holds zero
+    /// already: never written, or handed back ([`host::decommit`]), which zeroes it. Only the
+    /// pages that hold something are written (a differential test's engine maps about 300 pages
+    /// and writes 10 to 25 of them), so the rest stay unbacked.
+    #[cfg(all(unix, any(test, feature = "test-support")))]
+    fn clear(&mut self) {
+        static ZERO: [u8; PAGE] = [0; PAGE];
+        for k in 0..PAGES / TABLE_STRETCH {
+            if !self.stretch_written(k) {
+                continue;
+            }
+            let pages = k * TABLE_STRETCH..(k + 1) * TABLE_STRETCH;
+            for p in pages.clone() {
+                // SAFETY: page `p`'s table byte and its bytes lie in the block, which this `Space`
+                // owns alone (`&mut self`).
+                unsafe {
+                    let page = self.base.wrapping_add(p << PAGE_BITS);
+                    if *self.flag(p) != UNMAPPED && std::slice::from_raw_parts(page, PAGE) != ZERO {
+                        std::ptr::write_bytes(page, 0, PAGE);
+                    }
+                }
+            }
+            // SAFETY: the stretch's bytes lie in the table.
+            unsafe { std::ptr::write_bytes(self.flag(pages.start), UNMAPPED, TABLE_STRETCH) };
+        }
+        self.written = [0; WRITTEN_WORDS];
+    }
+
+    /// Zeroes the block ([`Space::clear`]) and keeps it in the thread's [`SPARES`], if they have
+    /// room and the thread is not ending; whether it did.
+    #[cfg(all(unix, any(test, feature = "test-support")))]
+    fn keep_as_spare(&mut self) -> bool {
+        let room = SPARES
+            .try_with(|s| s.try_borrow().is_ok_and(|s| s.len() < SPARES_KEPT))
+            .unwrap_or(false);
+        if !room {
+            return false;
+        }
+        self.clear();
+        self.owned = false;
+        let kept = Space {
+            base: self.base,
+            owned: true,
+            written: [0; WRITTEN_WORDS],
+            reuse: false,
+        };
+        SPARES.with(|s| s.borrow_mut().push(kept));
+        true
     }
 
     /// Where page `p`'s byte of the table of mapped pages is (`p` at most [`PAGES`]). Worked
@@ -539,6 +659,10 @@ impl Space {
 impl Drop for Space {
     fn drop(&mut self) {
         if !self.owned {
+            return;
+        }
+        #[cfg(all(unix, any(test, feature = "test-support")))]
+        if self.reuse && self.keep_as_spare() {
             return;
         }
         // SAFETY: the block (which starts with the table) is this `Space`'s own, and nothing uses
@@ -694,6 +818,11 @@ pub struct Mem {
     /// hand-back (what the tests count).
     #[cfg(test)]
     host_calls: u32,
+    /// The table of mapped pages as it stands, by a number no other table of any `Mem` in the
+    /// process has had ([`next_mapping`]): [`Mem::set_state`] draws a new one on every change.
+    /// [`Mem::mapped_pages`] keeps its answers by it.
+    #[cfg(any(test, feature = "test-support"))]
+    mapping: u64,
     /// The heap's live blocks (start -> size, rounded and with any guard, with [`ODD_POOL`] set
     /// for a block of a pool whose size is 4 above a multiple of 8; a table per region of the
     /// heap, [`heap::Regions`], so that no allocation rehashes every live block) and its free
@@ -754,6 +883,26 @@ pub struct Mem {
     view_frame: (u32, u32),
     view_path: Vec<u32>,
     view_thread: u32,
+}
+
+/// A number for a table of mapped pages ([`Mem::mapping`]) that no other has had in the process,
+/// so a page list kept by it ([`MAPPED_PAGES`]) can't be another `Mem`'s; never 0.
+#[cfg(any(test, feature = "test-support"))]
+fn next_mapping() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How many [`Mem::mapped_pages`] answers a thread keeps: each engine of a differential test's
+/// case.
+#[cfg(any(test, feature = "test-support"))]
+const MAPPED_PAGES_KEPT: usize = 4;
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    /// The last [`Mem::mapped_pages`] answers on this thread, by [`Mem::mapping`], latest first.
+    static MAPPED_PAGES: std::cell::RefCell<Vec<(u64, Vec<u32>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A live heap block as the heap census sees it ([`Mem::for_each_census_block`]).
@@ -1308,13 +1457,26 @@ impl Drop for Mem {
 
 impl Mem {
     pub fn new() -> Self {
+        Self::with_space(Space::new())
+    }
+
+    /// [`Mem::new`] for a differential test's engine ([`crate::typed::diff`], which makes
+    /// thousands a test): its block one an earlier one on this thread left ([`Space::reusing`]).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn new_reusing() -> Self {
+        Self::with_space(Space::reusing())
+    }
+
+    fn with_space(space: Space) -> Self {
         Mem {
-            space: Space::new(),
+            space,
             kept: 0,
             keep_hand: 0,
             kept_groups: Box::new([0; KEEP_GROUP_WORDS]),
             #[cfg(test)]
             host_calls: 0,
+            #[cfg(any(test, feature = "test-support"))]
+            mapping: next_mapping(),
             live: Default::default(),
             heap: heap::Heap::new(),
             watch: None,
@@ -1345,12 +1507,21 @@ impl Mem {
     /// of its own, no diagnostics.
     fn view_at(base: *mut u8, shared: Shared) -> Self {
         Mem {
-            space: Space { base, owned: false },
+            space: Space {
+                base,
+                owned: false,
+                #[cfg(any(test, feature = "test-support"))]
+                written: [!0; WRITTEN_WORDS],
+                #[cfg(all(unix, any(test, feature = "test-support")))]
+                reuse: false,
+            },
             kept: 0,
             keep_hand: 0,
             kept_groups: Box::new([0; KEEP_GROUP_WORDS]),
             #[cfg(test)]
             host_calls: 0,
+            #[cfg(any(test, feature = "test-support"))]
+            mapping: next_mapping(),
             live: Default::default(),
             heap: heap::Heap::new(),
             watch: None,
@@ -2358,30 +2529,49 @@ impl Mem {
     }
 
     /// The addresses of the mapped pages, lowest first (the differential test, `typed::diff`,
-    /// compares whole memories).
+    /// compares whole memories). Kept by [`Mem::mapping`] for the next call while the table stays
+    /// as it is: the differential test asks at every call the function under test makes. Not on a
+    /// view, whose table the shared `Mem` changes.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn mapped_pages(&self) -> Vec<u32> {
-        const STRETCH: usize = 1 << 12;
+        if self.shared.is_some() {
+            return self.mapped_pages_in_table();
+        }
+        MAPPED_PAGES.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            if let Some((_, pages)) = kept.iter().find(|(m, _)| *m == self.mapping) {
+                return pages.clone();
+            }
+            let pages = self.mapped_pages_in_table();
+            kept.truncate(MAPPED_PAGES_KEPT - 1);
+            kept.insert(0, (self.mapping, pages.clone()));
+            pages
+        })
+    }
+
+    /// [`Mem::mapped_pages`], read from the table.
+    #[cfg(any(test, feature = "test-support"))]
+    fn mapped_pages_in_table(&self) -> Vec<u32> {
         // SAFETY: the table holds a byte for each of the `PAGES` pages and stays committed while
         // the block lives; it changes only through `&mut self` (module documentation), and
         // nothing changes it while the slice lives.
         let table = unsafe { std::slice::from_raw_parts(self.space.flag(0).cast_const(), PAGES) };
         let mut out = Vec::new();
         // A compare per stretch: nearly all of the table is zero, and this also runs in test builds.
-        for (k, stretch) in table.chunks_exact(STRETCH).enumerate() {
-            if stretch == [UNMAPPED; STRETCH] {
+        for (k, stretch) in table.chunks_exact(TABLE_STRETCH).enumerate() {
+            if !self.space.stretch_written(k) || stretch == [UNMAPPED; TABLE_STRETCH] {
                 continue;
             }
             // Again a compare per run of pages, then each page of a run that has one.
             const RUN: usize = 64;
-            const _: () = assert!(STRETCH % RUN == 0, "a run never crosses a stretch");
+            const _: () = assert!(TABLE_STRETCH % RUN == 0, "a run never crosses a stretch");
             for (r, run) in stretch.chunks_exact(RUN).enumerate() {
                 if run == [UNMAPPED; RUN] {
                     continue;
                 }
                 for (i, state) in run.iter().enumerate() {
                     if *state == MAPPED || *state == TOUCH {
-                        out.push(((k * STRETCH + r * RUN + i) << PAGE_BITS) as u32);
+                        out.push(((k * TABLE_STRETCH + r * RUN + i) << PAGE_BITS) as u32);
                     }
                 }
             }
@@ -2427,6 +2617,13 @@ impl Mem {
         assert!(from <= to && to <= PAGES);
         // SAFETY: the bytes of pages `from..to` lie in the table, written under `&mut self`.
         unsafe { std::ptr::write_bytes(self.space.flag(from), state, to - from) };
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            self.mapping = next_mapping();
+            for k in from / TABLE_STRETCH..to.div_ceil(TABLE_STRETCH) {
+                self.space.written[k / 64] |= 1 << (k % 64);
+            }
+        }
         if from == to {
             return;
         }
@@ -4716,10 +4913,12 @@ mod tests {
 
     /// The mapped pages, lowest first, wherever they sit in a run of 64 pages or a stretch of
     /// 4,096: in a run whose first page is unmapped, a run's last page, beside a kept page, a
-    /// stretch's last page and a stretch's first page.
+    /// stretch's last page and a stretch's first page. Asked after each change, and of another
+    /// memory in between, it gives the table as it stands.
     #[test]
     fn mapped_pages_lists_every_mapped_page() {
         let mut m = Mem::new();
+        let other = Mem::new();
         let pages = [
             0x0104_5000,
             0x0107_f000,
@@ -4727,10 +4926,13 @@ mod tests {
             0x01ff_f000,
             0x0200_0000,
         ];
-        for page in pages {
+        for (i, page) in pages.into_iter().enumerate() {
             m.map(page, 0x1000);
+            assert_eq!(m.mapped_pages(), pages[..=i]);
+            assert!(other.mapped_pages().is_empty());
         }
         m.map(0x0108_0000, 0x1000);
+        assert_eq!(m.mapped_pages().len(), pages.len() + 1);
         m.unmap(0x0108_0000, 0x1000);
         assert_eq!(m.kept, 1);
         assert_eq!(m.mapped_pages(), pages);
@@ -5231,6 +5433,47 @@ mod tests {
             m.set_u32(0x1000, i);
             assert_eq!(m.u32(0x1000), i);
         }
+    }
+
+    /// A block a dropped [`Mem::new_reusing`] left for the thread's next one ([`SPARES`]) reads as
+    /// a new one: no page mapped, and every byte the last one wrote zero again, a kept page's and those in
+    /// another stretch of the table among them. The thread keeps [`SPARES_KEPT`] blocks and
+    /// releases the rest; a plain [`Mem::new`]'s block is released.
+    #[cfg(unix)]
+    #[test]
+    fn a_reused_block_holds_nothing_of_the_memory_before() {
+        SPARES.with(|s| s.borrow_mut().clear());
+        drop(Mem::new());
+        assert!(
+            SPARES.with(|s| s.borrow().is_empty()),
+            "Mem::new keeps no block"
+        );
+        let mut m = Mem::new_reusing();
+        let base = m.space.base;
+        m.map(0x0100_0000, 0x3000);
+        m.write(0x0100_0000, &[0xaa; 0x3000]);
+        m.map(0x7000_0000, 0x1000);
+        m.set_u32(0x7000_0ffc, 0xdead_beef);
+        m.unmap(0x0100_1000, 0x1000);
+        assert_eq!(m.kept, 1);
+        drop(m);
+        let mut m = Mem::new_reusing();
+        assert_eq!(m.space.base, base, "the block is reused");
+        assert!(m.mapped_pages().is_empty());
+        for page in [0x0100_0000u32, 0x0100_1000, 0x0100_2000, 0x7000_0000] {
+            // SAFETY: the page's table byte lies in the block, which `m` owns.
+            let flag = unsafe { *m.space.flag((page >> PAGE_BITS) as usize) };
+            assert_eq!(flag, UNMAPPED, "{page:08x} reads as never mapped");
+        }
+        m.check_pages();
+        m.map(0x0100_0000, 0x3000);
+        m.map(0x7000_0000, 0x1000);
+        assert_eq!(m.bytes(0x0100_0000, 0x3000), [0; 0x3000]);
+        assert_eq!(m.u32(0x7000_0ffc), 0);
+        drop(m);
+        let many: Vec<Mem> = (0..SPARES_KEPT + 2).map(|_| Mem::new_reusing()).collect();
+        drop(many);
+        assert_eq!(SPARES.with(|s| s.borrow().len()), SPARES_KEPT);
     }
 
     /// `Mem` stays `Send`, as it was with boxed pages (the thread host moves the engine between OS
