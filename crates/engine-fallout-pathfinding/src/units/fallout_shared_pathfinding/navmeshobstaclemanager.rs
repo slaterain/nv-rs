@@ -1393,13 +1393,7 @@ pub fn nav_mesh_obstacle_manager_clear_all_obstacles(
         let first = e.call(MAP_FIRST_ITEM, &args![form_id_map]).u32();
         e.mem.set_u32(cursor, first);
         while word(e, cursor) != 0 {
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(form_id_map),
-                Ptr::new(cursor),
-                Ptr::new(key),
-                Ptr::new(current),
-            );
+            e.call(0x0055_9120, &args![form_id_map, cursor, key, current]);
             let mut index = 0;
             while index < obstacle_count(e, current) {
                 let obstacles = obstacles_of(e, current);
@@ -3574,10 +3568,12 @@ pub fn fn_006c47e0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 while index < obstacle_count(e, array_slot) {
                     let obstacles = obstacles_of(e, array_slot);
                     let element = array_at(e, obstacles, index);
-                    bs_simple_list_obstacle_data_remove(
-                        e,
-                        Ptr::new(manager + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                        Ptr::new(element),
+                    e.call(
+                        0x0063_1620,
+                        &args![
+                            manager + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                            element
+                        ],
                     );
                     index += 1;
                 }
@@ -3700,10 +3696,12 @@ pub fn fn_006c4ad0(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
                 if e.global::<f32>(OBSTACLE_MOVED_SQUARED_DISTANCE) < squared {
                     e.call(0x006c_1760, &args![this, obstacle]);
                 }
-                bs_simple_list_obstacle_data_remove(
-                    e,
-                    Ptr::new(manager + NavMeshObstacleManager::ObstaclesUpdateList.off),
-                    Ptr::new(obstacle),
+                e.call(
+                    0x0063_1620,
+                    &args![
+                        manager + NavMeshObstacleManager::ObstaclesUpdateList.off,
+                        obstacle
+                    ],
                 );
             }
             pointer_release(e, obstacle);
@@ -3727,13 +3725,7 @@ pub fn fn_006c4c30(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) {
         e.mem.set_u32(position, first);
         while word(e, position) != 0 {
             pointer_init(e, array, 0);
-            ni_tmap_base_reference_obstacle_array_get_next(
-                e,
-                Ptr::new(map),
-                Ptr::new(position),
-                Ptr::new(key),
-                Ptr::new(array),
-            );
+            e.call(0x0055_9120, &args![map, position, key, array]);
             let mut index = 0;
             while index < obstacle_count(e, array) {
                 let obstacles = obstacles_of(e, array);
@@ -3953,7 +3945,7 @@ pub fn fn_006c5190(e: &mut Engine, this: Ptr<NavMeshObstacleManager>) -> bool {
             if e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32() != 0 {
                 let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
                 let created = if memory != 0 {
-                    reference_obstacle_array_construct(e, Ptr::new(memory)).addr()
+                    e.call(0x006c_1480, &args![memory]).u32()
                 } else {
                     0
                 };

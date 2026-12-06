@@ -14,7 +14,7 @@
 
 use super::FAMILY;
 use crate::native::{float_precision, Real};
-use crate::{animation, crt, dispatch, extra_data};
+use crate::{animation, crt, dispatch, extra_data, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -78,7 +78,6 @@ const MANAGER_DRB_WITH_TARGET: u32 = 0x00b8_b7d0;
 /// The removal of an instance that ran out: its `NiPointer`'s construction, the list's removal and
 /// xNVSE's `OnRemoveIMOD` seam at that call (`0086fe75`).
 const POINTER_NEW: u32 = 0x0063_3c90;
-const LIST_REMOVE: u32 = 0x0063_1620;
 const SEAM_REMOVE_IMOD: u32 = 0x0086_fe75;
 
 /// The interpolators' value slots: a float's (0x9c, `NiFloatInterpolator::Update` `00a3c6d0`, the
@@ -252,7 +251,11 @@ pub fn update_image_space(e: &mut Engine, _this: u32, running: u8) {
                 e.with_stack(4, |e, pointer| {
                     e.call(POINTER_NEW, &args![pointer, item]);
                     e.site(SEAM_REMOVE_IMOD, &[item]);
-                    e.call(LIST_REMOVE, &args![node, pointer]);
+                    typed_call!(
+                        pathing::FAMILY,
+                        0x0063_1620,
+                        pathing::obstacle_containers::list_remove(e, Ptr::new(node), pointer)
+                    );
                     typed_call!(
                         dispatch::FAMILY,
                         0x0045_cec0,

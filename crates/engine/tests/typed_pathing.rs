@@ -720,7 +720,7 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_0e90, &[0x0068_f1d0, 0x0068_f2c0]),
     (0x0069_f920, &[0x006a_1920]),
     (0x006c_b480, &[0x006c_f180]),
-    (0x006c_09f0, &[0x0055_9120, 0x0069_0890]),
+    (0x006c_09f0, &[0x0069_0890]),
     (0x006c_9920, &[0x006c_ef10]),
     (0x006c_99c0, &[0x006c_ef10]),
     (0x006c_9a70, &[0x006c_ef10]),
@@ -15725,7 +15725,6 @@ fn add_queued_references() {
     ))
     .common()
     .plain(0x006c_45e0)
-    .translation_calls_plainly(&[0x0063_1620, 0x006c_1480, 0x006c_2650])
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -15769,7 +15768,6 @@ fn remove_queued_references() {
     ))
     .common()
     .plain(0x006c_47e0)
-    .translation_calls_plainly(&[0x0063_1620])
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         stand_ins(e);
@@ -15871,7 +15869,6 @@ fn drain_obstacles_to_remove() {
     ))
     .common()
     .plain(0x006c_4ad0)
-    .translation_calls_plainly(&[0x0063_1620])
     .inputs(&[
         Input::Of(&[0, 1, 3]),
         Input::Of(&[0, 1]),
@@ -15906,7 +15903,6 @@ fn reregister_all() {
     ))
     .common()
     .plain(0x006c_4c30)
-    .translation_calls_plainly(&[0x0055_9120])
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         stand_ins(e);
@@ -16031,7 +16027,6 @@ fn close_queued_doors() {
     ))
     .common()
     .plain(0x006c_5190)
-    .translation_calls_plainly(&[0x006c_1480])
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 1, 2, 3]),

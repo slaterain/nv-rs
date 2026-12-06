@@ -10,7 +10,10 @@ use super::obstacle_ops::{
     array_at, navmesh_count, navmeshes_of, obstacle_count, obstacles_of, pointer_copy, pointer_get,
     pointer_init, pointer_release, rigid_body_of,
 };
-use super::{navmesh_records, obstacle_listener_ctors, obstacle_listeners, FAMILY};
+use super::{
+    navmesh_records, obstacle_containers, obstacle_debug, obstacle_listener_ctors,
+    obstacle_listeners, FAMILY,
+};
 
 /// Callees.
 const CRITICAL_SECTION_CTOR: u32 = 0x0044_fae0;
@@ -43,7 +46,6 @@ const TASKLET_GROUP_FLUSH: u32 = 0x00b0_0bc0;
 const TASKLET_DESTROY_TASK_GROUP: u32 = 0x00b0_0c20;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
-const MAP_GET_NEXT: u32 = 0x0055_9120;
 const NAVMESH_HOLDER_CTOR: u32 = 0x0042_fb00;
 const NAVMESH_HOLDER_DTOR: u32 = 0x0042_fa40;
 const NAVMESH_UTIL_CALL: u32 = 0x0069_93c0;
@@ -51,7 +53,6 @@ const MAP_CLEAR: u32 = 0x0043_8af0;
 const LIST_CLEAR: u32 = 0x0047_0470;
 const UPDATE_LIST_CLEAR: u32 = 0x004e_e920;
 const QUEUE_CLEAR: u32 = 0x006c_6700;
-const DRAW_OBSTACLES: u32 = 0x006c_5460;
 
 /// Data: the instance (a `0x1c0`-byte static) and the word whose bit 0 says it is built, the
 /// destructor `atexit` gets, the source file and category of the debug scopes, the performance
@@ -348,7 +349,17 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
         let first = e.call(MAP_FIRST_ITEM, &args![form_id_map]).u32();
         e.mem.set_u32(cursor, first);
         while e.mem.u32(cursor) != 0 {
-            e.call(MAP_GET_NEXT, &args![form_id_map, cursor, key, current]);
+            typed_call!(
+                FAMILY,
+                0x0055_9120,
+                obstacle_containers::map_get_next(
+                    e,
+                    Ptr::new(form_id_map),
+                    Ptr::new(cursor),
+                    Ptr::new(key),
+                    Ptr::new(current)
+                )
+            );
             let mut index = 0;
             while index < obstacle_count(e, current) {
                 let obstacles = obstacles_of(e, current);
@@ -406,7 +417,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
         e.call(QUEUE_CLEAR, &args![base + OBSTACLES_TO_ADD, 0u32]);
         e.call(QUEUE_CLEAR, &args![base + OBSTACLES_TO_REMOVE, 0u32]);
         if e.mem.u8(base + B_DRAW_OBSTACLES) != 0 {
-            e.call(DRAW_OBSTACLES, &args![this, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x006c_5460,
+                obstacle_debug::draw_obstacles(e, this, 0)
+            );
         }
         pointer_release(e, current);
     });

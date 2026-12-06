@@ -15,7 +15,10 @@ use super::obstacle_manager::{
     obstacles_of, pointer_copy, pointer_get, pointer_init, pointer_release, queue_operation,
     queue_overlapping_navmeshes,
 };
-use super::{obstacle_data, obstacle_manager, obstacle_ops, point, FAMILY};
+use super::{
+    obstacle_build, obstacle_containers, obstacle_data, obstacle_manager, obstacle_ops, point,
+    FAMILY,
+};
 use crate::culling::layout::NiPoint3;
 
 /// Callees.
@@ -25,17 +28,13 @@ const ARRAY_ADD: u32 = 0x007c_b2e0;
 const LIST_REMOVE: u32 = 0x0090_5330;
 const LIST_CLEAR: u32 = 0x0047_0470;
 const LIST_IS_EMPTY: u32 = 0x004a_4460;
-const LIST_REMOVE_OBSTACLE_DATA: u32 = 0x0063_1620;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
-const MAP_GET_NEXT: u32 = 0x0055_9120;
 const SET_DISABLE_NAVMESH: u32 = 0x0069_4500;
 const QUEUE_POP: u32 = 0x006c_6030;
 const OBSTACLE_LIST_CONTAINS: u32 = 0x006c_6400;
 const OBSTACLE_LIST_ADD: u32 = 0x0063_1540;
 const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
-const REFERENCE_OBSTACLE_ARRAY_CTOR: u32 = 0x006c_1480;
-const FILL_REFERENCE_OBSTACLES: u32 = 0x006c_34f0;
 const GET_WORD_AT_8: u32 = 0x0062_0b80;
 const HAVOK_POSITION: u32 = 0x004b_4ec0;
 const HK_VECTOR_COPY: u32 = 0x004a_3c90;
@@ -211,9 +210,14 @@ pub fn remove_queued_references(e: &mut Engine, this: Ptr) {
                 while index < obstacle_count(e, array_slot) {
                     let obstacles = obstacles_of(e, array_slot);
                     let element = array_at(e, obstacles, index);
-                    e.call(
-                        LIST_REMOVE_OBSTACLE_DATA,
-                        &args![manager + OBSTACLES_UPDATE_LIST, element],
+                    typed_call!(
+                        FAMILY,
+                        0x0063_1620,
+                        obstacle_containers::list_remove(
+                            e,
+                            Ptr::new(manager + OBSTACLES_UPDATE_LIST),
+                            Ptr::new(element)
+                        )
                     );
                     index += 1;
                 }
@@ -328,9 +332,14 @@ pub fn drain_obstacles_to_remove(e: &mut Engine, this: Ptr) {
                         obstacle_manager::reregister_obstacle(e, this, obstacle)
                     );
                 }
-                e.call(
-                    LIST_REMOVE_OBSTACLE_DATA,
-                    &args![manager + OBSTACLES_UPDATE_LIST, obstacle],
+                typed_call!(
+                    FAMILY,
+                    0x0063_1620,
+                    obstacle_containers::list_remove(
+                        e,
+                        Ptr::new(manager + OBSTACLES_UPDATE_LIST),
+                        Ptr::new(obstacle)
+                    )
                 );
             }
             pointer_release(e, obstacle);
@@ -353,7 +362,17 @@ pub fn reregister_all(e: &mut Engine, this: Ptr) {
         e.mem.set_u32(position, first);
         while e.mem.u32(position) != 0 {
             pointer_init(e, array, 0);
-            e.call(MAP_GET_NEXT, &args![map, position, key, array]);
+            typed_call!(
+                FAMILY,
+                0x0055_9120,
+                obstacle_containers::map_get_next(
+                    e,
+                    Ptr::new(map),
+                    Ptr::new(position),
+                    Ptr::new(key),
+                    Ptr::new(array)
+                )
+            );
             let mut index = 0;
             while index < obstacle_count(e, array) {
                 let obstacles = obstacles_of(e, array);
@@ -500,14 +519,21 @@ pub fn close_queued_doors(e: &mut Engine, this: Ptr) -> bool {
             }
             let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
             let created = if memory != 0 {
-                e.call(REFERENCE_OBSTACLE_ARRAY_CTOR, &args![memory]).u32()
+                let created: Ptr = typed_call!(
+                    FAMILY,
+                    0x006c_1480,
+                    obstacle_data::reference_obstacle_array_new(e, Ptr::new(memory))
+                );
+                created.addr()
             } else {
                 0
             };
             pointer_init(e, array, created);
-            if e.call(FILL_REFERENCE_OBSTACLES, &args![reference, array])
-                .bool()
-            {
+            if typed_call!(
+                FAMILY,
+                0x006c_34f0,
+                obstacle_build::fill_reference_obstacles(e, reference, array)
+            ) {
                 let mut index = 0;
                 while index < obstacle_count(e, array) {
                     let obstacles = obstacles_of(e, array);

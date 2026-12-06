@@ -1399,6 +1399,7 @@ const STEP_IN_PLACE: &[u32] = &[
 
 /// The other families' functions the steps call: by address here.
 const STEP_OTHER: &[u32] = &[
+    0x0063_1620,
     0x0070_9bc0,
     0x00b4_f5c0,
     0x006a_7ad0,
