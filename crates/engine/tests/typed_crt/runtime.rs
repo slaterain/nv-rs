@@ -553,9 +553,9 @@ fn doexit() {
 /// The exe's `doexit` takes `_lock(8)` and releases it, and with `retcaller` 0 ends in
 /// `___crtExitProcess(code)`. The translation leaves the three out (its `Translation incomplete`
 /// marker: one thread runs the exit, and the host decides how the process ends), and the typed
-/// version does the same: with every table empty, as `doexit(42, 1, 0)` finds the exe's
-/// terminators, neither calls `_lock`, `_unlock` or `___crtExitProcess`, and only the exit words
-/// change.
+/// version does the same: with the `atexit` table empty and no terminator in its slot (as the exe
+/// has it), neither calls `_lock`, `_unlock` or `___crtExitProcess` whatever `quick` and
+/// `retcaller` say; the started word is set, and the finished word only when `retcaller` is 0.
 #[test]
 fn doexit_leaves_the_lock_and_the_exit_to_the_host() {
     for (quick, retcaller) in [(1u32, 0u32), (0, 0), (0, 1)] {
