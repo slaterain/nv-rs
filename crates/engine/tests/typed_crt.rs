@@ -660,6 +660,23 @@ fn fabs() {
 }
 
 #[test]
+fn fabs_of_an_infinity_is_positive_infinity() {
+    for x in [f64::INFINITY, f64::NEG_INFINITY] {
+        for &bits in GLOBALS {
+            let mut e = Engine::new();
+            world(&mut e);
+            globals(&mut e, bits);
+            e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+            assert_eq!(
+                math::fabs(&mut e, x).to_bits(),
+                f64::INFINITY.to_bits(),
+                "fabs({x}) with globals {bits:#x}"
+            );
+        }
+    }
+}
+
+#[test]
 fn isnan() {
     Diff::new(entry!(0x00ec_75b1, math::isnan(u32, u32) -> u32))
         .common()
