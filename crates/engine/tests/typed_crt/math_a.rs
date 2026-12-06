@@ -370,13 +370,14 @@ fn asin_body() {
         .assert_same();
 }
 
-/// `_CIatan2` hands its two registers to `__cintrindisp2`, whose stand-in logs the descriptor.
+/// `_CIatan2` hands its two registers to `__cintrindisp2` with `atan2`'s descriptor.
 #[test]
 fn ci_atan2() {
     Diff::new(entry!(0x00ec_976a, math_a::ci_atan2(f64, f64) -> f64))
         .common()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0])])
-        .setup(maths(|_, case| {
+        .setup(maths(|e, case| {
+            crte_atan2_descriptor(e);
             let mut out = words(case.f64(0)).to_vec();
             out.extend(words(case.f64(1)));
             out
@@ -532,28 +533,28 @@ fn log_body() {
         .assert_same();
 }
 
-/// `exp` goes to `__ctrandisp1`, which the translation calls as a function.
+/// `exp` goes to `__ctrandisp1`.
 #[test]
 fn exp() {
     Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
-        .entry_doubles(&[0x00ed_6281, 0x00ed_bd6e])
+        .entry_doubles(&[0x00ed_bd6e])
         .run()
         .assert_same();
     Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
-        .entry_arguments(&[0x00ed_6281, 0x00ed_bd6e])
+        .entry_arguments(&[0x00ed_bd6e])
         .run()
         .assert_same();
 }
 
-/// `_CIexp` goes to `__cintrindisp1`, which the translation calls as a function.
+/// `_CIexp` goes to `__cintrindisp1`.
 #[test]
 fn ci_exp() {
     Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
-        .entry_doubles(&[0x00ed_60ae, 0x00ed_bd6e])
+        .entry_doubles(&[0x00ed_bd6e])
         .run()
         .assert_same();
     Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
-        .entry_arguments(&[0x00ed_60ae, 0x00ed_bd6e])
+        .entry_arguments(&[0x00ed_bd6e])
         .run()
         .assert_same();
 }
