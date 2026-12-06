@@ -29,19 +29,12 @@ const LOGIC_ERROR_CONSTRUCT: u32 = 0x0044_a310;
 const CHAR_VECTOR_TOO_LONG: u32 = 0x0065_f640;
 const CHAR_ALLOCATE: u32 = 0x0065_fa30;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
-const ALLOCATE_VECTORS: u32 = 0x00b2_3aa0;
 const ITERATORS_DIFFER: u32 = 0x00b1_6830;
 const ADVANCE_VECTOR_ITERATOR: u32 = 0x00b1_6890;
 const ADVANCE_WORD_ITERATOR: u32 = 0x00b2_e330;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
 const WORD_INSERT_N: u32 = 0x00b1_6070;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
-const WORD_BUY: u32 = 0x00b1_7e90;
-const WORD_TIDY: u32 = 0x00b1_7f50;
-const WORD_DEFAULT_CONSTRUCT: u32 = 0x00b1_7db0;
-const WORD_UNINIT_COPY: u32 = 0x00b1_77e0;
-const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
-const INT_COPY_BACKWARD: u32 = 0x00b1_6a60;
 const INT_FILL_TAIL: u32 = 0x00b1_67e0;
 
 const DEFAULT_WIND_STRENGTH: u32 = 0x0101_622c;
@@ -136,9 +129,6 @@ fn init_world(e: &mut Engine) {
     e.register(ALLOCATE_PROXY, |e, a| {
         ret(e.mem.alloc(4 * a[0].clamp(1, 0x100)))
     });
-    e.register(ALLOCATE_VECTORS, |e, a| {
-        ret(e.mem.alloc(a[0].clamp(1, 0x100) * VECTOR_SIZE))
-    });
     e.register(ITERATORS_DIFFER, |e, a| {
         let differ =
             e.mem.u32(a[0]) != e.mem.u32(a[1]) || e.mem.u32(a[0] + 4) != e.mem.u32(a[1] + 4);
@@ -162,52 +152,6 @@ fn init_world(e: &mut Engine) {
         e.mem.set_u32(a[0] + 4, pos);
         ret(a[0])
     });
-    e.register(PROXY_CONSTRUCT, |e, a| {
-        let proxy = e.mem.alloc(4);
-        e.mem.set_u32(proxy, a[0]);
-        e.mem.set_u32(a[0], proxy);
-        ret(a[0])
-    });
-    e.register(WORD_BUY, |e, a| {
-        e.mem.set_u32(a[0] + 0x0c, 0);
-        e.mem.set_u32(a[0] + 0x10, 0);
-        e.mem.set_u32(a[0] + 0x14, 0);
-        if a[1] == 0 {
-            return ret(0);
-        }
-        let storage = e.mem.alloc(a[1] * 4);
-        e.mem.set_u32(a[0] + 0x0c, storage);
-        e.mem.set_u32(a[0] + 0x10, storage);
-        e.mem.set_u32(a[0] + 0x14, storage + a[1] * 4);
-        ret(1)
-    });
-    e.register(WORD_TIDY, |e, a| {
-        let block = e.mem.u32(a[0] + 0x0c);
-        if block != 0 {
-            e.mem.free(block);
-        }
-        e.mem.set_u32(a[0] + 0x0c, 0);
-        e.mem.set_u32(a[0] + 0x10, 0);
-        e.mem.set_u32(a[0] + 0x14, 0);
-        Ret::default()
-    });
-    e.register(WORD_DEFAULT_CONSTRUCT, |e, a| {
-        let proxy = e.mem.alloc(4);
-        e.mem.set_u32(proxy, a[0]);
-        e.mem.set_u32(a[0], proxy);
-        e.mem.set_u32(a[0] + 0x0c, 0);
-        e.mem.set_u32(a[0] + 0x10, 0);
-        e.mem.set_u32(a[0] + 0x14, 0);
-        ret(a[0])
-    });
-    e.register(WORD_UNINIT_COPY, |e, a| {
-        let len = a[1].wrapping_sub(a[0]);
-        if len != 0 {
-            let data = e.mem.bytes(a[0], len);
-            e.mem.write(a[2], &data);
-        }
-        ret(a[2].wrapping_add(len))
-    });
     e.register(WORD_INSERT_N, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);
         Ret::default()
@@ -215,15 +159,6 @@ fn init_world(e: &mut Engine) {
     e.register(WORD_INSERT_N_ONE, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);
         Ret::default()
-    });
-    e.register(INT_COPY_BACKWARD, |e, a| {
-        let len = a[1].wrapping_sub(a[0]);
-        let dst = a[2].wrapping_sub(len);
-        if len != 0 {
-            let data = e.mem.bytes(a[0], len);
-            e.mem.write(dst, &data);
-        }
-        ret(dst)
     });
     e.register(INT_FILL_TAIL, |e, a| {
         let val = e.mem.u32(a[3]);
@@ -501,24 +436,25 @@ fn byte_uninit_fill_n_matches() {
 }
 
 /// A synthetic full vector whose byte span is negative when read as a signed distance.
-/// The unsigned count reaches the growth overflow arm. Stop at the allocation boundary
-/// before either implementation can touch the synthetic range.
-fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32, allocate: u32) {
+/// The unsigned count reaches the growth overflow arm. The real allocator throws before
+/// touching the synthetic range, and the trace compares the count it receives.
+fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32) {
     const BYTE_SPAN: i32 = -0x5400_0000;
-    let needed = (BYTE_SPAN / element_size as i32) as u32 + 1;
     Diff::new(entry)
-        .goes_by_address(&[allocate])
-        .expect_stops(|_| true)
-        .setup(move |e, _| {
+        .family(&speedtree::SPEEDTREE)
+        .inputs(&[Input::Flag])
+        .expect_stops(|c| c.word(0) == 1)
+        .setup(move |e, c| {
+            init_world(e);
             let (vector, first, proxy) = make_vector(e, element_size, 1, 1);
             let end = first.wrapping_add_signed(BYTE_SPAN);
             e.mem.set_u32(vector + 0x10, end);
             e.mem.set_u32(vector + 0x14, end);
-            e.register_double(allocate, move |_, args| {
-                assert_eq!(args, [needed, 0]);
-                panic!("stop at vector allocation");
+            e.register(CXX_THROW_EXCEPTION, |_, a| {
+                assert_eq!(a[1], 0x0114_0ef8);
+                panic!("oversized vector allocation");
             });
-            vec![vector, proxy, first, 1, first]
+            vec![vector, proxy, first, c.word(0), first]
         })
         .run()
         .assert_same();
@@ -592,7 +528,6 @@ fn int_vector_insert_n_capacity_overflow_matches() {
             run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
         ),
         4,
-        0x00b1_0830,
     );
 }
 
@@ -722,7 +657,6 @@ fn struct_vector_insert_n_capacity_overflow_matches() {
             run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
         ),
         STRUCT_SIZE,
-        0x00b1_08e0,
     );
 }
 
@@ -1807,7 +1741,6 @@ fn short_vectors_insert_n_capacity_overflow_matches() {
             run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         VECTOR_SIZE,
-        ALLOCATE_VECTORS,
     );
 }
 
@@ -1889,7 +1822,6 @@ fn word_vectors_insert_n_capacity_overflow_matches() {
             run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         VECTOR_SIZE,
-        ALLOCATE_VECTORS,
     );
 }
 
@@ -1995,7 +1927,6 @@ fn short_vector_insert_n_capacity_overflow_matches() {
             run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         2,
-        0x00b3_5f00,
     );
 }
 
