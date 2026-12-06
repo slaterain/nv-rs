@@ -644,6 +644,22 @@ fn floor() {
 }
 
 #[test]
+fn fabs() {
+    // Every double: the NaNs and infinities take `__sptype`'s path, with `_matherr` asked or skipped
+    // by the globals.
+    Diff::new(entry!(0x00ec_6cde, math::fabs(f64) -> f64))
+        .common()
+        .inputs(&[Input::F64, Input::Of(&[0, 2, 0x1f])])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(with(|e, case| {
+            e.mem.set_u64(0x0101_2070, 1.0f64.to_bits());
+            words(case.f64(0)).to_vec()
+        }))
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn isnan() {
     Diff::new(entry!(0x00ec_75b1, math::isnan(u32, u32) -> u32))
         .common()

@@ -643,7 +643,6 @@ const LOCALS: &[(u32, &[LocalAt])] = &[
 /// function under test: the typed side's calls to them are left out of its log.
 const PLAIN: &[(u32, &[u32])] = &[
     (0x0040_19b0, &[0x0040_19d0]),
-    (0x0040_8840, &[0x0040_8860]),
     (0x0045_7990, &[0x0040_19d0]),
     (0x0045_79e0, &[0x0040_19d0]),
     (0x0055_8220, &[0x0055_82d0, 0x0055_82f0]),
@@ -684,8 +683,7 @@ const PLAIN: &[(u32, &[u32])] = &[
         ],
     ),
     (0x0069_0800, &[0x0069_0830]),
-    (0x0069_6a50, &[0x0040_8860]),
-    (0x0069_6cf0, &[0x0040_8860, 0x0055_82d0, 0x0055_82f0]),
+    (0x0069_6cf0, &[0x0055_82d0, 0x0055_82f0]),
     (0x0069_8620, &[0x0069_85f0]),
     (0x0069_d370, &[]),
     (0x006a_0660, &[0x0069_85f0, 0x006a_06f0]),
@@ -698,7 +696,6 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x006b_40f0, &[0x006a_eb70]),
     (0x006b_77e0, &[0x006b_7850, 0x006b_78b0]),
     (0x006b_9b10, &[0x0040_19d0]),
-    (0x006b_9e90, &[0x0040_8860]),
     (0x006b_b570, &[0x0040_19d0]),
     (0x006d_6f40, &[0x006b_7850, 0x006b_78b0]),
     (0x006d_b4f0, &[0x006d_bbb0]),
@@ -793,7 +790,7 @@ impl Common for Diff {
     }
 
     fn plain(self, function: u32) -> Diff {
-        let mut callees = vec![0x0040_19d0, 0x0040_8860];
+        let mut callees = vec![0x0040_19d0];
         if let Some((_, more)) = PLAIN.iter().find(|(f, _)| *f == function) {
             callees.extend_from_slice(more);
         }

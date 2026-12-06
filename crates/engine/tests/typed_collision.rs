@@ -326,7 +326,7 @@ impl Common for Diff {
             .ignore_calls(&[0x00ec_6040])
             // What the dispatch family's translations call plainly (its PLAIN list): the Havok position's
             // helper and the body vector's part.
-            .translation_calls_plainly(&[0x0040_19d0, 0x0040_8860, 0x004a_3e90, 0x0056_0e50])
+            .translation_calls_plainly(&[0x0040_19d0, 0x004a_3e90, 0x0056_0e50])
             .max_calls(MAX_CALLS)
             .float_sweep(FLOAT_SWEEP)
             // The family copies plain the floats the exe only moves through the x87 (the body's
