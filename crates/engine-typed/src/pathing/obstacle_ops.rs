@@ -2,7 +2,7 @@
 //! (`006c0dc0`, `006c0f10`, `006c1060`), lost-3D handler (`006c1cb0`), the reference replacement
 //! (`006c1920`) and the node-tree obstacle builders (`006c2210`, `006c2550`).
 
-use crate::forms;
+use crate::{forms, game_update};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -40,7 +40,6 @@ const OBSTACLE_TASK_FOR_NAVMESH: u32 = 0x006c_5ef0;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const NAVMESH_ARRAY_DTOR: u32 = 0x006c_6ce0;
-const SETTING_VALUE_ADDRESS: u32 = 0x0040_8d60;
 
 /// The obstacle setting (`011d73e4`): the reference queues do nothing while its byte is zero.
 const OBSTACLES_SETTING: u32 = 0x011d_73e4;
@@ -166,9 +165,11 @@ fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
 
 /// The value of the obstacle setting (`00408d60` on `011d73e4`: the address of its byte).
 fn obstacles_enabled(e: &mut Engine) -> bool {
-    let value = e
-        .call(SETTING_VALUE_ADDRESS, &args![OBSTACLES_SETTING])
-        .u32();
+    let value = typed_call!(
+        game_update::FAMILY,
+        0x0040_8d60,
+        game_update::readers::setting_byte(e, OBSTACLES_SETTING)
+    );
     e.mem.u8(value) != 0
 }
 

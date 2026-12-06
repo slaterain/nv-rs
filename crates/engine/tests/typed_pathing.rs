@@ -9741,6 +9741,32 @@ fn array_add_stand_in(e: &mut Engine) {
     });
 }
 
+/// A growing array's next slot (`00761540`) as the exe takes it, over the older stand-in of
+/// [`obstacle_ops_stubs`] that only counts: a full array (`00438b90`) without a capacity gets a
+/// first buffer of 4 from its allocator (vtable +4), a full one with a capacity grows (`009a3910`,
+/// `0042fc00`); then the count one more. Logged; answers the new slot's index.
+fn array_add_slot_stand_in(e: &mut Engine) {
+    e.register(0x0076_1540, |e, a| {
+        log(e, 0x0076_1540, a[0]);
+        let array = a[0];
+        if e.call(0x0043_8b90, &args![array]).u32() & 0xff != 0 {
+            if e.mem.u32(array + 0xc) == 0 {
+                let buffer = e.vcall(array, 4, &args![4u32]).u32();
+                e.mem.set_u32(array + 4, buffer);
+                e.mem.set_u32(array + 0xc, 4);
+            } else {
+                let capacity = e.call(0x009a_3910, &args![array]).u32();
+                let count = e.mem.u32(array + 8);
+                e.call(0x0042_fc00, &args![array, capacity, count]);
+                e.mem.set_u32(array + 0xc, capacity);
+            }
+        }
+        let count = e.mem.u32(array + 8);
+        e.mem.set_u32(array + 8, count + 1);
+        ret(count)
+    });
+}
+
 /// The cell [`overlap_stand_ins`]' current cell answers (its interior cell unless a test puts
 /// another), the address of the word holding the navmesh count, and the navmesh array.
 const OVERLAP_CELL: u32 = 0x0300_2fd0;
@@ -9751,8 +9777,7 @@ const OVERLAP_NAVMESHES: u32 = 0x0300_2fdc;
 /// (`00457070`), an interior cell whose navmesh array (`+0x64`) holds as many navmeshes as the
 /// word at `count` says when asked (their infos at +0x104 are `0x777 + k`), the cell array's
 /// constructor and destructor, the holder of a navmesh (`00464f60`), the box test (true), the
-/// holder's drop, the add to the found array, which appends the navmesh, and the obstacle array's
-/// emptying (`006c6200`, its size to 0). All logged.
+/// holder's drop and the add to the found array, which appends the navmesh. All logged.
 fn overlap_stand_ins(e: &mut Engine, count: u32) {
     obstacle_constants(e);
     let navmeshes = e.mem.alloc(0x10);
@@ -9816,11 +9841,6 @@ fn overlap_stand_ins(e: &mut Engine, count: u32) {
         e.mem.set_u32(a[0] + 0xc, n + 1);
         ret(0)
     });
-    e.register(0x006c_6200, |e, a| {
-        log(e, 0x006c_6200, a[0]);
-        e.mem.set_u32(a[0] + 8, 0);
-        ret(0)
-    });
 }
 
 /// The `typed_call!`s of the obstacle code into families the obstacle tests don't name: the
@@ -9848,6 +9868,7 @@ const OBSTACLE_BY_ADDRESS: &[u32] = &[
     0x0082_5c00,
     0x0040_1970,
     0x0040_f6e0,
+    0x0040_8d60,
     0x006e_5cc0,
     0x0066_b0d0,
     0x0045_cec0,
@@ -13686,8 +13707,6 @@ const CONTAINER_HASH_ANSWER: u32 = 0x0300_2f80;
 /// The debug nodes' vtable slots: the child attach (`0xdc`) and detach (`0xe8`).
 const VT_ATTACH: u32 = 0x00ff_20dc;
 const VT_DETACH: u32 = 0x00ff_20e8;
-/// The shape `MakeQuadBox`'s stand-in answers.
-const DEBUG_SHAPE: u32 = 0xb500;
 
 /// Stands in for the list and map callees: the `NiPointer` operations (logged, each doing its
 /// store), the first-word test and the list's empty test (both as the exe's bodies answer), and
@@ -14032,8 +14051,8 @@ fn debug_node(e: &mut Engine) -> u32 {
 
 /// Stands in for the debug drawing's callees outside the family: each logs its words (a colour,
 /// a point or an update record by its words), the constructors answer their memory (a node gets
-/// a [`debug_vtable`]), the colour constructor stores its four floats, `MakeQuadBox` answers
-/// [`DEBUG_SHAPE`], and the map's first item is the first item of its table. Puts a
+/// a [`debug_vtable`]), and `MakeQuadBox` answers a shape of its own (`0x100` bytes). The colour,
+/// the shape's translation, the update record and the map's first item are the exe's own. Puts a
 /// [`debug_node`] as the scene root (`+0x0c` of the object at `011dea10`, which [`stand_ins`]
 /// made) and the exe's alpha constants in place. After [`stand_ins`].
 fn debug_box_stubs(e: &mut Engine) {
@@ -14083,11 +14102,6 @@ fn debug_box_stubs(e: &mut Engine) {
         log(e, 0x0043_9410 + 1, a[1]);
         ret(0)
     });
-    e.register(0x0044_0460, |e, a| {
-        log(e, 0x0044_0460, a[0]);
-        log(e, 0x0044_0460 + 1, a[1]);
-        ret(0)
-    });
     e.register(0x0043_fa80, |e, a| {
         log(e, 0x0043_fa80, a[0]);
         log(e, 0x0043_fa80 + 1, a[1]);
@@ -14108,24 +14122,12 @@ fn debug_box_stubs(e: &mut Engine) {
         }
         ret(0)
     });
-    e.register(0x0043_d410, |e, a| {
-        for k in 0..3 {
-            e.mem.set_u32(a[0] + 4 * k, a[1 + k as usize]);
-        }
-        ret(a[0])
-    });
     e.register(0x00a5_9c60, |e, a| {
         log(e, 0x00a5_9c60, a[0]);
         for k in 0..3 {
             log(e, 0x00a5_9c61, e.mem.u32(a[1] + 4 * k));
         }
         ret(0)
-    });
-    e.register(0x0041_4430, |e, a| {
-        for k in 0..4 {
-            e.mem.set_u32(a[0] + 4 * k, a[1 + k as usize]);
-        }
-        ret(a[0])
     });
     e.register(0x004b_2eb0, |e, a| {
         for corner in a.iter().take(8) {
@@ -14137,16 +14139,7 @@ fn debug_box_stubs(e: &mut Engine) {
             log(e, 0x004b_2eb1, e.mem.u32(a[8] + 4 * k));
         }
         log(e, 0x004b_2eb2, a[9]);
-        ret(DEBUG_SHAPE)
-    });
-    e.register(0x004b_9ba0, |e, a| {
-        log(e, 0x004b_9ba0, a[0]);
-        let table = e.mem.u32(a[0] + 8);
-        let first = (0..4)
-            .map(|bucket| e.mem.u32(table + 4 * bucket))
-            .find(|item| *item != 0)
-            .unwrap_or(0);
-        ret(first)
+        ret(e.mem.alloc(0x100))
     });
 }
 
@@ -14930,6 +14923,7 @@ fn reference_with_node(e: &mut Engine, node: u32) -> u32 {
 fn reference_obstacles_args(e: &mut Engine, case: &Case) -> Vec<u32> {
     stand_ins(e);
     obstacle_ops_stubs(e);
+    array_add_slot_stand_in(e);
     let rigid = e.mem.alloc(0x10);
     e.mem
         .set_u32(OP_COLLISION, if case.word(1) != 0 { 0x6000 } else { 0 });
@@ -15040,7 +15034,6 @@ fn life_stubs(e: &mut Engine) {
             0x0046_ffb0,
             0x006c_6c40,
             0x006c_6b80,
-            0x0048_3710,
             0x006c_6350,
             0x006c_6a80,
             0x006c_6680,
@@ -15489,6 +15482,7 @@ fn add_obstacle_for_reference() {
         obstacle_ops::add_obstacle_for_reference(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_0c30)
     .inputs(&[Input::Of(&[0, 1, 0x100]), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -15509,6 +15503,7 @@ fn remove_obstacle_for_reference() {
         obstacle_ops::remove_obstacle_for_reference(Ptr, u32)
     ))
     .common()
+    .goes_by_address(OBSTACLE_BY_ADDRESS)
     .plain(0x006c_0c80)
     .inputs(&[
         Input::Of(&[0, 1, 0x100]),
@@ -15532,6 +15527,7 @@ fn remove_obstacle_for_reference() {
 fn door_closed() {
     Diff::new(entry!(0x006c_0f10, obstacle_ops::door_closed(Ptr, u32)))
         .common()
+        .goes_by_address(OBSTACLE_BY_ADDRESS)
         .plain(0x006c_0f10)
         .inputs(&[
             Input::Of(&[0, 0x1c]),
@@ -15586,16 +15582,18 @@ fn obstacle_lost_3d() {
 
 /// The case's cells the queue-step stubs read: the pops made so far, the queue's count, the
 /// obstacle list's contains answer, the rigid body's slot `0x94` answer, whether the node the fill
-/// walks has a collision object (with a rigid body of motion type 2), the Havok object of a popped
-/// rigid body, the refresh delay in seconds and the clock.
+/// walks has a collision object (with a rigid body of motion type 2) and the Havok object of a
+/// popped map key.
 const QS_POPPED: u32 = 0x0300_2e80;
 const QS_COUNT: u32 = 0x0300_2e84;
 const QS_CONTAINS: u32 = 0x0300_2e88;
 const QS_SLOT_94: u32 = 0x0300_2e8c;
 const QS_FILL: u32 = 0x0300_2e90;
 const QS_HAVOK: u32 = 0x0300_2e94;
-const QS_SECONDS: u32 = 0x0300_2e98;
-const QS_CLOCK: u32 = 0x0300_2e9c;
+/// The refresh delay in seconds (the float of the setting at `011d71b0`) and the clock's
+/// milliseconds (`+0x14` of the clock at `011f6394`), where the exe reads them.
+const QS_SECONDS: u32 = 0x011d_71b4;
+const QS_CLOCK: u32 = 0x011f_63a8;
 /// The rigid body of the node's collision object ([`qs_node_tree_stubs`]).
 const QS_RIGID_BODY: u32 = 0x0300_2ea0;
 
@@ -15610,10 +15608,6 @@ const QS_VT_CHILDREN: u32 = 0x00ff_240c;
 /// that collides with the first (always held).
 const QS_POPS: [u32; 3] = [MAP_KEY, 0x41, MAP_COLLIDING_KEY];
 
-/// A marker in the vtable word of the reference array `005e04c0` builds, so the array add appends
-/// only there.
-const QS_REFERENCE_ARRAY: u32 = 0x005e_04c0;
-
 /// Rigid-body positions as float bits (each obstacle's `Center` is the origin): none, exactly `5`
 /// away (not moved: `25.0 <` fails), just over `5`, `6` back, and a NaN (not moved).
 const QS_POSITIONS: [[u32; 3]; 5] = [
@@ -15627,17 +15621,19 @@ const QS_POSITIONS: [[u32; 3]; 5] = [
 /// Stands in for the queue steps' own callees, after the obstacle-manager or obstacle-ops stubs and
 /// with the obstacle build's ([`build_stand_ins`]):
 /// each logs its words; the list removal really unlinks (the door walk starts again at the head),
-/// the reference array's add really appends, the pops and queries read the case's cells; an
-/// obstacle array is made with room for eight (`006c6160`) and emptied by a zero size (`006c6200`).
+/// the pops and queries read the case's cells; an obstacle array is made with room for eight and a
+/// [`vtable`] (`006c6160`), and its next slot taken as the exe takes it
+/// ([`array_add_slot_stand_in`]). The arrays' adds and clears, and the Havok object and navmesh
+/// count reads (`00620b80`), are the fixtures' or the exe's own.
 fn queue_step_stubs(e: &mut Engine) {
     build_stand_ins(e);
     e.map(0x0106_c000, 0x1000);
+    e.map(0x011d_7000, 0x1000);
     e.mem.set_f32(0x0106_c39c, 25.0);
     e.mem.set_u64(0x0101_7b70, 1000.0f64.to_bits());
     e.register(0x005e_04c0, |e, a| {
         log(e, 0x005e_04c0, a[0]);
         let data = e.mem.alloc(0x20);
-        e.mem.set_u32(a[0], QS_REFERENCE_ARRAY);
         e.mem.set_u32(a[0] + 4, data);
         e.mem.set_u32(a[0] + 8, 0);
         e.mem.set_u32(a[0] + 0xc, 8);
@@ -15645,18 +15641,6 @@ fn queue_step_stubs(e: &mut Engine) {
     });
     e.register(0x005e_04f0, |e, a| {
         log(e, 0x005e_04f0, a[0]);
-        ret(0)
-    });
-    e.register(0x007c_b2e0, |e, a| {
-        log(e, 0x007c_b2e0, a[0]);
-        let value = e.mem.u32(a[1]);
-        log(e, 0x007c_b2e0 + 1, value);
-        if e.mem.u32(a[0]) == QS_REFERENCE_ARRAY {
-            let size = e.mem.u32(a[0] + 8);
-            let data = e.mem.u32(a[0] + 4);
-            e.mem.set_u32(data + 4 * size, value);
-            e.mem.set_u32(a[0] + 8, size + 1);
-        }
         ret(0)
     });
     e.register(0x0090_5330, |e, a| {
@@ -15692,12 +15676,6 @@ fn queue_step_stubs(e: &mut Engine) {
         log(e, 0x0063_1540 + 1, e.mem.u32(a[1]));
         ret(0)
     });
-    e.register(0x006c_6200, |e, a| {
-        log(e, 0x006c_6200, a[0]);
-        log(e, 0x006c_6200 + 1, a[1]);
-        e.mem.set_u32(a[0] + 8, 0);
-        ret(0)
-    });
     e.register(0x006c_6920, |e, a| {
         log(e, 0x006c_6920, a[0]);
         log(e, 0x006c_6920 + 1, a[1]);
@@ -15706,27 +15684,17 @@ fn queue_step_stubs(e: &mut Engine) {
     });
     e.register(0x006c_6160, |e, a| {
         log(e, 0x006c_6160, a[0]);
+        let vt = vtable(e);
         let data = e.mem.alloc(0x20);
+        e.mem.set_u32(a[0], vt);
         e.mem.set_u32(a[0] + 4, data);
         e.mem.set_u32(a[0] + 8, 0);
         e.mem.set_u32(a[0] + 0xc, 8);
         ret(a[0])
     });
-    e.register(0x0062_0b80, |e, a| {
-        log(e, 0x0062_0b80, a[0]);
-        ret(e.mem.u32(QS_HAVOK))
-    });
+    array_add_slot_stand_in(e);
     e.register(0x004b_4ec0, |e, a| {
         log(e, 0x004b_4ec0, a[0]);
-        ret(a[0])
-    });
-    e.register(0x004a_3c90, |e, a| {
-        log(e, 0x004a_3c90, a[0]);
-        log(e, 0x004a_3c90 + 1, a[1]);
-        for word in 0..4 {
-            let value = e.mem.u32(a[1] + 4 * word);
-            e.mem.set_u32(a[0] + 4 * word, value);
-        }
         ret(a[0])
     });
     e.register(0x0045_8620, |e, a| {
@@ -15737,14 +15705,6 @@ fn queue_step_stubs(e: &mut Engine) {
             e.mem.set_u32(a[0] + 4 * word, value);
         }
         ret(a[0])
-    });
-    e.register(0x0040_3e20, |e, a| {
-        log(e, 0x0040_3e20, a[0]);
-        ret(QS_SECONDS)
-    });
-    e.register(0x0082_5c00, |e, a| {
-        log(e, 0x0082_5c00, a[0]);
-        ret(e.mem.u32(QS_CLOCK))
     });
     e.register(QS_VT_NODE, |e, a| ret(e.mem.u32(a[0] + 0x10)));
     e.register(QS_VT_94, |e, _| ret(e.mem.u32(QS_SLOT_94)));
@@ -15843,12 +15803,6 @@ fn qs_node_tree_stubs(e: &mut Engine) {
     e.register(0x0069_aee0, |e, a| {
         log(e, 0x0069_aee0, a[0]);
         ret(0)
-    });
-    e.register(0x0076_1540, |e, a| {
-        log(e, 0x0076_1540, a[0]);
-        let count = e.mem.u32(a[0] + 8);
-        e.mem.set_u32(a[0] + 8, count + 1);
-        ret(count)
     });
     e.register(0x0082_2780, |e, a| {
         log(e, 0x0082_2780, a[1]);
@@ -16041,6 +15995,14 @@ fn drain_obstacles_to_remove() {
         let vector = e.mem.alloc(0x10);
         point_at(e, vector, QS_POSITIONS[case.word(2) as usize]);
         e.mem.set_u32(QS_HAVOK, vector);
+        // The popped rigid bodies are the maps' keys, not objects: their Havok object is the case's.
+        e.register(0x0062_0b80, |e, a| {
+            log(e, 0x0062_0b80, a[0]);
+            match a[0] {
+                MAP_KEY | MAP_COLLIDING_KEY => ret(e.mem.u32(QS_HAVOK)),
+                object => ret(e.mem.u32(object + 8)),
+            }
+        });
         let obstacle = obstacle_data_block(e, 0, 1, 1);
         e.mem.set_u32(OM_CELL_PREPARED, obstacle);
         vec![manager]
@@ -16111,10 +16073,6 @@ fn reregister_moved() {
         e.register(0x004a_4460, |e, a| {
             log(e, 0x004a_4460, a[0]);
             ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
-        });
-        e.register(0x0062_0b80, |e, a| {
-            log(e, 0x0062_0b80, a[0]);
-            ret(e.mem.u32(a[0] + 8))
         });
         e.mem.set_u32(QS_SECONDS, SECONDS[case.word(0) as usize]);
         e.mem.set_u32(QS_CLOCK, 10_000);
@@ -16338,8 +16296,7 @@ fn round_manager(e: &mut Engine, processed: &[u32], background: &[u32], queued: 
 
 /// The callees the real queue steps reach on the round's manager, whose queues and lists are
 /// empty ([`round_manager`]): the reference array's constructor (empty) and destructor, the list
-/// clear and emptiness test, the refresh delay's setting ([`QS_SECONDS`]) and the lock-free queues'
-/// count ([`QS_COUNT`]), each logged.
+/// clear and the lock-free queues' count ([`QS_COUNT`]), each logged.
 fn round_queue_step_stubs(e: &mut Engine) {
     e.register(0x005e_04c0, |e, a| {
         log(e, 0x005e_04c0, a[0]);
@@ -16355,14 +16312,6 @@ fn round_queue_step_stubs(e: &mut Engine) {
     e.register(0x0047_0470, |e, a| {
         log(e, 0x0047_0470, a[0]);
         ret(0)
-    });
-    e.register(0x004a_4460, |e, a| {
-        log(e, 0x004a_4460, a[0]);
-        ret(u32::from(e.mem.u32(a[0]) == 0 && e.mem.u32(a[0] + 4) == 0))
-    });
-    e.register(0x0040_3e20, |e, a| {
-        log(e, 0x0040_3e20, a[0]);
-        ret(QS_SECONDS)
     });
     e.register(QS_VT_COUNT, |e, _| ret(e.mem.u32(QS_COUNT)));
 }
@@ -16563,14 +16512,16 @@ const ROUND_CROSS: [u32; 10] = [
     0x004b_9ba0,
 ];
 
-/// The round's calls into other families go by address, to [`cross_family_stubs`].
+/// The round's calls into other families go by address: to [`cross_family_stubs`], or to the exe's
+/// own byte setting (`00408d60`), tasklet group destructor (`00483710`) and map's first item
+/// (`004b9ba0`).
 fn round_reached(d: Diff) -> Diff {
     d.goes_by_address(&ROUND_CROSS)
 }
 
-/// Stands in for the other families' functions the round reaches: the debug scope, a byte
-/// setting's address (+4), the frame clock's float, the path manager's owner, the timer step, the
-/// spin lock, the array clear ([`navmeshes_clear_stand_in`]) and a map's first item, each logged.
+/// Stands in for the other families' functions the round reaches: the debug scope, the frame
+/// clock's float, the path manager's owner, the timer step, the spin lock and the array clear
+/// ([`navmeshes_clear_stand_in`]), each logged.
 fn cross_family_stubs(e: &mut Engine) {
     e.register(0x0040_4eb0, |e, a| {
         log(e, 0x0040_4eb0, a[4]);
@@ -16580,13 +16531,8 @@ fn cross_family_stubs(e: &mut Engine) {
         log(e, 0x0040_4ee0, a[0]);
         ret(0)
     });
-    e.register(0x0040_8d60, |_, a| ret(a[0] + 4));
     e.register(0x0084_d030, |e, a| ret_f(f64::from(e.mem.f32(a[0] + 0xc))));
     e.register(0x0047_d0b0, |_, _| ret(PATH_MANAGER_OWNER));
-    e.register(0x0048_3710, |e, a| {
-        log(e, 0x0048_3710, a[0]);
-        ret(0)
-    });
     e.register(0x0040_fbf0, |e, a| {
         log(e, 0x0040_fbf0, a[1]);
         ret(0)
@@ -16596,15 +16542,6 @@ fn cross_family_stubs(e: &mut Engine) {
         ret(0)
     });
     navmeshes_clear_stand_in(e);
-    e.register(0x004b_9ba0, |e, a| {
-        let count = e.mem.u32(a[0] + 4);
-        let buckets = e.mem.u32(a[0] + 8);
-        let first = (0..count)
-            .map(|i| e.mem.u32(buckets + 4 * i))
-            .find(|head| *head != 0)
-            .unwrap_or(0);
-        ret(first)
-    });
 }
 
 /// Two tasks the counts and the round use: neither has a new navmesh, so the reconnection only
