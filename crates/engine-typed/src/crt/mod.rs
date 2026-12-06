@@ -1,5 +1,7 @@
 //! The C runtime family (F6 of the migration plan): the maths, conversion, copy and string routines
-//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls. The hottest of them
+//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls, and its glue: the
+//! start-up and exit code, the image checks, `setlocale` and the locale accessors, and the
+//! `__finally` blocks that give a lock back (`glue.rs`). The hottest of them
 //! is the square root with the x87 error machinery it ends in: on the main thread, whose control word
 //! has 24-bit precision and the precision exception masked, every `sqrt` reports an inexact result
 //! through `__math_exit`, `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is
@@ -24,6 +26,7 @@
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
+pub mod glue;
 pub mod math;
 pub mod mem;
 pub mod string;
@@ -328,5 +331,45 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_40cc, string::type_info_equal(u32, u32) -> u32),
         entry!(0x00ec_40ec, string::find_complete_object(u32) -> u32),
         entry!(0x00ec_4179, string::pmd_to_offset(u32, u32) -> u32),
+        // The glue: start-up and exit, the image checks, the locale, the `__finally` blocks.
+        entry!(0x00ec_5ec0, glue::alloca_probe_16(u32, u32) -> u32),
+        entry!(0x00ec_6522, glue::onexit_init() -> u32),
+        entry!(0x00ec_9886, glue::fprintf_finally(u32)),
+        entry!(0x00ec_9a3d, glue::fsopen_finally(u32)),
+        entry!(
+            0x00ec_aebb,
+            glue::eh_vector_copy_constructor_iterator(u32, u32, u32, i32, u32, u32)
+        ),
+        entry!(
+            0x00ec_af0c,
+            glue::eh_vector_copy_constructor_finally(u32, u32, u32, u32, u32)
+        ),
+        entry!(0x00ec_b0fe, glue::fwrite_finally(u32)),
+        entry!(0x00ec_bc5b, glue::strupr_s(u32, u32) -> u32),
+        entry!(0x00ec_cc7e, glue::crt_cor_exit_process(u32)),
+        entry!(0x00ec_ccd3, glue::initterm(u32, u32)),
+        entry!(0x00ec_ccf0, glue::initterm_e(u32, u32) -> u32),
+        entry!(0x00ec_cd14, glue::cinit(u32) -> u32),
+        entry!(0x00ec_ceb0, glue::doexit_finally(u32)),
+        entry!(0x00ec_cec5, glue::exit(u32)),
+        entry!(0x00ec_dffb, glue::end_stdio()),
+        entry!(0x00ec_f7ac, glue::updatetlocinfo_finally(u32) -> u32),
+        entry!(0x00ed_036e, glue::setlocale(u32, u32) -> u32),
+        entry!(0x00ed_04d9, glue::setlocale_finally(u32)),
+        entry!(0x00ed_08c8, glue::pctype_func() -> u32),
+        entry!(0x00ed_0cb9, glue::lc_handle_func() -> u32),
+        entry!(0x00ed_1312, glue::unlock_mbc_finally()),
+        entry!(0x00ed_131e, glue::unlock_locale_finally()),
+        entry!(0x00ed_3d7a, glue::updatetmbcinfo_finally()),
+        entry!(0x00ed_5bae, glue::clear_watson_word(u32)),
+        entry!(0x00ed_81fd, glue::close_finally(u32)),
+        entry!(0x00ed_8630, glue::getstream_finally()),
+        entry!(0x00ed_c815, glue::write_finally(u32)),
+        entry!(0x00ed_db44, glue::run_cpp_terminators()),
+        entry!(0x00ed_dc30, glue::validate_image_base(u32) -> u32),
+        entry!(0x00ed_dc70, glue::find_pe_section(u32, u32) -> u32),
+        entry!(0x00ed_dcc0, glue::is_nonwritable_in_current_image(u32) -> u32),
+        entry!(0x00ee_213b, glue::lseeki64_finally(u32)),
+        entry!(0x00ee_38da, glue::sopen_helper_finally(u32, u32, u32)),
     ]
 }
