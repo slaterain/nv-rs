@@ -88,7 +88,8 @@ const GROUP_TAG: u32 = 0x0118_7020;
 const GROUP_TAG_VALUE: u32 = 0x5055_5247;
 
 // Callees with a double of their own.
-const OPERATOR_NEW: u32 = 0x0040_1000;
+/// `MemoryManager::Allocate` (manager, size), what the runtime's `operator new` calls.
+const ALLOCATE: u32 = 0x00aa_3e40;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const BUFFER_REALLOC: u32 = 0x0042_f5d0;
 const MAP_LOOKUP: u32 = 0x0085_3130;
@@ -161,7 +162,7 @@ const SAVE_KIND_AT: u32 = 0x17;
 const HANDLER_NO_IDS: u32 = 0x620;
 
 /// Every callee answered by a word of its own.
-const ANSWERED: [u32; 88] = [
+const ANSWERED: [u32; 90] = [
     0x0047_0470, // the source file list's destructor
     0x0046_ffb0, // and its wrapper
     0x0048_6b80, // the form array's remove
@@ -215,7 +216,7 @@ const ANSWERED: [u32; 88] = [
     0x0041_21b0, // the actor base data's callee
     0x0046_23f0, // the actor base data's callee
     0x0048_1680, // the actor base data's callee
-    0x00ec_658f, // the actor base data's callee
+    0x00ec_6553, // `__onexit`, which `_atexit` calls
     0x0086_2110, // the actor base data's callee
     0x0056_afc0, // the actor base data's callee
     0x0048_8350, // the actor base data's callee
@@ -245,7 +246,9 @@ const ANSWERED: [u32; 88] = [
     0x0048_9100, // the full name's setter
     0x0096_bbc0, // the iterator's walk
     0x00ec_782f, // the vector constructor iterator
-    0x00ec_5fce, // and destructor iterator
+    0x0047_a1a0, // the destructor iterator's elements: a message icon's,
+    0x0040_2c40, // an icon's
+    0x0048_a490, // and a texture swap model's
     0x0048_8f50, // TESModelRDT's base constructor
     0x0048_04d0, // TESBipedModelForm::InitializeDataComponent
     0x0048_0570, // and ClearDataComponent
@@ -424,11 +427,11 @@ fn world(e: &mut Engine) {
         0x0048_6d60,
         0x0048_6ca0,
     );
-    e.register(OPERATOR_NEW, |e, a| {
+    e.register(ALLOCATE, |e, a| {
         if e.mem.u32(NEW_FAILS) != 0 {
             ret(0)
         } else {
-            ret(heap_block(e, a[0]))
+            ret(heap_block(e, a[1]))
         }
     });
     e.register(OPERATOR_DELETE, |_, _| ret(0));
@@ -2436,7 +2439,7 @@ fn actor_world(e: &mut Engine) {
         0x0041_21b0,
         0x0046_23f0,
         0x0048_1680,
-        0x00ec_658f,
+        0x00ec_6553,
         0x0086_2110,
         0x0056_afc0,
         0x0048_8350,
@@ -3855,7 +3858,9 @@ fn ab_world(e: &mut Engine) {
         0x0048_9100,
         0x0096_bbc0,
         0x00ec_782f,
-        0x00ec_5fce,
+        0x0047_a1a0,
+        0x0040_2c40,
+        0x0048_a490,
         0x0048_8f50,
         0x0048_04d0,
         0x0048_0570,
