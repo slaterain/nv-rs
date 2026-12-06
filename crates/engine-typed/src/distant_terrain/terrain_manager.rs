@@ -1,7 +1,7 @@
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::*;
-use super::{array_len, array_slot, assign, held};
+use super::{array_len, array_slot, assign_scene_pointer, held};
 use super::{terrain_chunk, terrain_node, tree_block as trees, with_heap_context, FAMILY};
 use crate::{ai, animation, crt, dispatch, facegen, forms, game_update, pathing, scene};
 
@@ -90,7 +90,7 @@ fn attach_lod_node(e: &mut Engine, parent: Ptr, slot: Ptr) {
             scene::node::node_new(e, storage, 0)
         )
     };
-    assign(e, slot, node.addr());
+    assign_scene_pointer(e, slot, node.addr());
     let parent = held(e, parent);
     let child = held(e, slot);
     e.vcall(parent, 0xdc, &args![child, 1u32]);
@@ -133,11 +133,11 @@ pub fn manager_new(
             0x0044_edb0,
             facegen::keyframe::word_at_10(e, tes)
         );
-        assign(e, lod, root);
+        assign_scene_pointer(e, lod, root);
         if held(e, lod) != 0 {
             let tes = Ptr::new(e.global(TES));
             let root = typed_call!(scene::FAMILY, 0x0082_5c00, scene::frame::word_at_14(e, tes));
-            assign(e, water, root);
+            assign_scene_pointer(e, water, root);
             let scene = held(e, lod);
             e.call(0x0054_6780, &args![scene, 1u32]);
             let scene = Ptr::new(held(e, lod));
@@ -167,8 +167,8 @@ pub fn manager_drop(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     }
     let lod = this.byte_add(BGSTerrainManager::lod_root.off);
     let water = this.byte_add(BGSTerrainManager::water_root.off);
-    assign(e, lod, 0);
-    assign(e, water, 0);
+    assign_scene_pointer(e, lod, 0);
+    assign_scene_pointer(e, water, 0);
     e.call(
         0x005e_04f0,
         &args![this.at(BGSTerrainManager::trees_queued_to_hide)],

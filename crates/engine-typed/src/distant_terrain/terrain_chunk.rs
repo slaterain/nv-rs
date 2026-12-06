@@ -1,4 +1,4 @@
-use super::{assign, coordinate_from_word, held, queue_texture, stream_object};
+use super::{assign_scene_pointer, coordinate_from_word, held, queue_texture, stream_object};
 use engine_core::ptr::Field;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -74,24 +74,24 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
     let water_slot = this.byte_add(BGSTerrainChunkLoadTask::water.off);
     if e.vcall(first, 0xc, &[]).u32() == 0 {
         let mesh = stream_object(e, stream, 0);
-        assign(e, mesh_slot, mesh);
+        assign_scene_pointer(e, mesh_slot, mesh);
         if e.call(0x0043_b1e0, &args![stream]).u32() > 1 {
             let water = stream_object(e, stream, 1);
-            assign(e, water_slot, water);
+            assign_scene_pointer(e, water_slot, water);
         }
         return;
     }
 
     let scene_slot = this.byte_add(BGSTerrainChunkLoadTask::scene_node.off);
     let node = stream_object(e, stream, 0);
-    assign(e, scene_slot, node);
+    assign_scene_pointer(e, scene_slot, node);
     let node = Ptr::new(held(e, scene_slot));
     let mesh = typed_call!(
         dispatch::FAMILY,
         0x0043_b4a0,
         dispatch::scene::child(e, node, 0)
     );
-    assign(e, mesh_slot, mesh.addr());
+    assign_scene_pointer(e, mesh_slot, mesh.addr());
 
     let node = Ptr::new(held(e, scene_slot));
     let count = typed_call!(
@@ -107,13 +107,13 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
             dispatch::scene::child(e, node, 1)
         );
         let water = e.vcall(child.addr(), 0x18, &[]).u32();
-        assign(e, water_slot, water);
+        assign_scene_pointer(e, water_slot, water);
         let water = held(e, water_slot);
         if e.vcall(water, 0x28, &[]).u32() != 0 {
             let water = held(e, water_slot);
             let segmented = e.vcall(water, 0x28, &[]).ptr();
             if typed_call!(FAMILY, 0x006f_bfe0, num_segments(e, segmented)) == 3 {
-                assign(e, water_slot, 0);
+                assign_scene_pointer(e, water_slot, 0);
             }
         }
     }
@@ -132,7 +132,7 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
             dispatch::scene::child(e, node, 2)
         );
         let water = e.vcall(child.addr(), 0x18, &[]).u32();
-        assign(
+        assign_scene_pointer(
             e,
             this.byte_add(BGSTerrainChunkLoadTask::reflected_water.off),
             water,
@@ -178,7 +178,7 @@ pub fn finish_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
                 BGSTerrainChunkLoadTask::water,
                 BGSTerrainChunkLoadTask::reflected_water,
             ] {
-                assign(e, this.byte_add(field.off), 0);
+                assign_scene_pointer(e, this.byte_add(field.off), 0);
             }
         }
         return;
@@ -306,7 +306,8 @@ pub fn chunk_new(
         e.set(this, BGSTerrainChunk::done_loading, 0);
         e.set(this, BGSTerrainChunk::attached, 0);
         e.set(this, BGSTerrainChunk::prepared, 0);
-        let reflected_water = assign(e, this.byte_add(BGSTerrainChunk::reflected_water.off), 0);
+        let reflected_water =
+            assign_scene_pointer(e, this.byte_add(BGSTerrainChunk::reflected_water.off), 0);
         let water = typed_call!(
             ai::FAMILY,
             0x006e_5cc0,
@@ -325,8 +326,8 @@ pub fn chunk_new(
                 Ptr::new(water)
             )
         );
-        assign(e, this.byte_add(BGSTerrainChunk::scene_node.off), 0);
-        let reflected_node = assign(
+        assign_scene_pointer(e, this.byte_add(BGSTerrainChunk::scene_node.off), 0);
+        let reflected_node = assign_scene_pointer(
             e,
             this.byte_add(BGSTerrainChunk::reflected_water_node.off),
             0,
@@ -340,7 +341,7 @@ pub fn chunk_new(
                 reflected_node
             )
         );
-        assign(e, lighting, 0);
+        assign_scene_pointer(e, lighting, 0);
         e.set(this, BGSTerrainChunk::water_reference, Ptr::NULL);
         e.set(this, BGSTerrainChunk::reflected_water_reference, Ptr::NULL);
     });
@@ -403,7 +404,7 @@ pub fn chunk_drop(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         BGSTerrainChunk::reflected_water_node,
         BGSTerrainChunk::lighting_property,
     ] {
-        assign(e, this.byte_add(field.off), 0);
+        assign_scene_pointer(e, this.byte_add(field.off), 0);
     }
     let purge_source = e.global::<u32>(0x011d_ea0c);
     if e.call(0x005b_b4d0, &args![purge_source]).u8() != 0 {
@@ -495,7 +496,7 @@ pub fn attach_water(e: &mut Engine, this: Ptr<BGSTerrainChunk>, force: u8) {
             )
             .ptr();
         e.set(this, part.reference, reference);
-        assign(e, node_slot, 0);
+        assign_scene_pointer(e, node_slot, 0);
 
         let reference = e.get(this, part.reference);
         if !reference.is_null() {
@@ -507,7 +508,7 @@ pub fn attach_water(e: &mut Engine, this: Ptr<BGSTerrainChunk>, force: u8) {
                 dispatch::scene::child(e, object, 0)
             );
             let water = e.vcall(child.addr(), 0x14, &[]).u32();
-            assign(e, node_slot, water);
+            assign_scene_pointer(e, node_slot, water);
         }
 
         let shape = held(e, shape_slot);
@@ -622,7 +623,7 @@ pub fn prepare(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     );
     let mesh = held(e, mesh_slot);
     e.call(0x00b5_7e30, &args![mesh, 0u32, 0u32]);
-    assign(
+    assign_scene_pointer(
         e,
         this.byte_add(BGSTerrainChunk::lighting_property.off),
         property,
@@ -707,7 +708,7 @@ fn make_water_bounds(e: &mut Engine, this: Ptr<BGSTerrainChunk>, center: Ptr, ex
         e.call(0x0043_9680, &args![shape, extent]);
         let node = new_object(e, 0xb4, 0x00c4_6970);
         let slot = this.byte_add(part.node.off);
-        assign(e, slot, node);
+        assign_scene_pointer(e, slot, node);
         let bound = new_object(e, 0x10, 0x00c3_5e00);
         e.call(0x004a_ddc0, &args![bound, shape]);
         let node = held(e, slot);

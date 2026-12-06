@@ -78,7 +78,7 @@ fn held(e: &mut Engine, slot: Ptr) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
-fn assign(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
+fn assign_scene_pointer(e: &mut Engine, slot: Ptr, object: u32) -> Ptr {
     typed_call!(
         scene::FAMILY,
         0x0066_b0d0,

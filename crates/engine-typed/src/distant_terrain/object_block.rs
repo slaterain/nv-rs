@@ -1,4 +1,4 @@
-use super::{assign, coordinate_from_word, held, queue_texture, stream_object};
+use super::{assign_scene_pointer, coordinate_from_word, held, queue_texture, stream_object};
 use engine_core::extend::Hook;
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
@@ -711,8 +711,8 @@ pub fn destroy_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask
     e.set(this, Task::vtable, OBJECT_TASK_VTABLE);
     let mesh = this.byte_add(Task::mesh.off).cast();
     let node = this.byte_add(Task::scene_node.off).cast();
-    assign(e, mesh, 0);
-    assign(e, node, 0);
+    assign_scene_pointer(e, mesh, 0);
+    assign_scene_pointer(e, node, 0);
     typed_call!(
         dispatch::FAMILY,
         0x0045_cec0,
@@ -785,7 +785,7 @@ pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
                 let mesh = if e.vcall(object, 0xc, &args![]).u32() != 0 {
                     let object = stream_object(e, stream, 0);
                     let holder = this.byte_add(Task::scene_node.off).cast::<()>();
-                    assign(e, holder, object);
+                    assign_scene_pointer(e, holder, object);
                     let node = Ptr::new(held(e, holder));
                     typed_call!(
                         multibound::FAMILY,
@@ -795,7 +795,7 @@ pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
                 } else {
                     stream_object(e, stream, 0)
                 };
-                assign(e, this.byte_add(Task::mesh.off).cast(), mesh);
+                assign_scene_pointer(e, this.byte_add(Task::mesh.off).cast(), mesh);
             } else {
                 let block = e.get(this, Task::block);
                 if typed_call!(FAMILY, 0x006f_6070, high_priority(e, block)) != 0 {
@@ -832,8 +832,8 @@ pub fn finish_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>
                 e.call(0x005b_5e40, &args![0x0106_dc70u32, level, x, y]);
             }
         } else {
-            assign(e, mesh_slot, 0);
-            assign(e, this.byte_add(Task::scene_node.off).cast(), 0);
+            assign_scene_pointer(e, mesh_slot, 0);
+            assign_scene_pointer(e, this.byte_add(Task::scene_node.off).cast(), 0);
         }
     } else if e.get(this, Task::canceled) == 0 && !e.get(this, Task::block).is_null() {
         let block = e.get(this, Task::block);
@@ -907,7 +907,7 @@ pub fn detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
             e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
         }
         for member in slots {
-            assign(e, Ptr::new(member), 0);
+            assign_scene_pointer(e, Ptr::new(member), 0);
         }
         assign_task(e, base + Block::load_task.off, 0);
     }
@@ -916,8 +916,8 @@ pub fn detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
         let parent = parent_node(e, terrain);
         let child = held(e, Ptr::new(stinger));
         e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
-        assign(e, Ptr::new(stinger), 0);
-        assign(e, this.byte_add(Block::old_stinger.off).cast(), 0);
+        assign_scene_pointer(e, Ptr::new(stinger), 0);
+        assign_scene_pointer(e, this.byte_add(Block::old_stinger.off).cast(), 0);
         assign_task(e, base + Block::stinger_task.off, 0);
     }
     e.set(this, Block::detach_flag, 0);
@@ -984,8 +984,8 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
     {
         typed_call!(FAMILY, 0x006f_6090, list_loaded_block(e, this));
     }
-    assign(e, Ptr::new(old_mesh), 0);
-    assign(e, Ptr::new(old_stinger), 0);
+    assign_scene_pointer(e, Ptr::new(old_mesh), 0);
+    assign_scene_pointer(e, Ptr::new(old_stinger), 0);
     e.set(this, Block::attached, 1);
 }
 

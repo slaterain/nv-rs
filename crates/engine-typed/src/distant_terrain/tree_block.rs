@@ -1,4 +1,6 @@
-use super::{array_len, array_slot, assign, held, with_heap_context, with_heap_context_at};
+use super::{
+    array_len, array_slot, assign_scene_pointer, held, with_heap_context, with_heap_context_at,
+};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
@@ -643,7 +645,7 @@ pub fn clear_groups(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
             let geometry = held(e, group.byte_add(TreeGroup::geometry.off));
             e.vcall(parent, 0xe8, &args![geometry]);
             let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
-            assign(e, group.byte_add(TreeGroup::geometry.off), 0);
+            assign_scene_pointer(e, group.byte_add(TreeGroup::geometry.off), 0);
         }
         let group = Ptr::new(array_word(e, groups, index));
         if !group.is_null() {
@@ -956,7 +958,7 @@ pub fn read_tree_types(e: &mut Engine, file: u32) {
             while index < e.mem.u32(count) {
                 typed_call!(FAMILY, 0x006f_9060, construct_tree_type(e, tree_type));
                 e.call(0x0046_2d80, &args![file, tree_type, TreeType::SIZE]);
-                assign(e, tree_type.byte_add(TreeType::geometry.off), 0);
+                assign_scene_pointer(e, tree_type.byte_add(TreeType::geometry.off), 0);
                 typed_call!(
                     FAMILY,
                     0x006f_86b0,
@@ -1125,7 +1127,7 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                     shape_pointer
                 )
             );
-            assign(e, shape_pointer, 0);
+            assign_scene_pointer(e, shape_pointer, 0);
             typed_call!(
                 dispatch::FAMILY,
                 0x0045_cec0,
@@ -1199,7 +1201,7 @@ pub fn allocate_static_data(e: &mut Engine, world: u32) {
     } else {
         0
     };
-    assign(e, stencil, object);
+    assign_scene_pointer(e, stencil, object);
     let object = held(e, stencil);
     e.call(0x0049_ee30, &args![object, 3u32]);
     let alpha = Ptr::new(TREE_SHARED_ALPHA);
@@ -1209,7 +1211,7 @@ pub fn allocate_static_data(e: &mut Engine, world: u32) {
     } else {
         0
     };
-    assign(e, alpha, object);
+    assign_scene_pointer(e, alpha, object);
     for (callee, value) in [
         (0x0043_93c0, 1u32),
         (0x0049_ed90, 0),
@@ -1440,7 +1442,7 @@ pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
                 } else {
                     0
                 };
-                assign(e, slot, geometry);
+                assign_scene_pointer(e, slot, geometry);
                 let active = array_len(e, group.at(TreeGroup::instances)) << 2;
                 let geometry = held(e, slot);
                 typed_call!(
