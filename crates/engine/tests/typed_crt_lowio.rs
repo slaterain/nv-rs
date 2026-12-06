@@ -270,9 +270,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&crt::CRT)
-            .max_calls(MAX_CALLS)
-            .max_cases(400)
+        self.family(&crt::CRT).max_calls(MAX_CALLS).max_cases(400)
     }
 }
 
