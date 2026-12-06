@@ -9,8 +9,8 @@ use super::branch::{
     checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
 };
 use super::{
-    branch, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert, spline, tree_file,
-    FAMILY,
+    branch, frond_leaf_geometry, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert,
+    spline, tree_file, FAMILY,
 };
 use crate::{crt, forms, image, scene};
 use engine_core::abi::{Arg, Words};
@@ -32,7 +32,6 @@ const STRING_NPOS: u32 = 0x0101_73f0;
 const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_FLOAT: u32 = 0x00b3_ed20;
 const PARSE_STRING: u32 = 0x00b3_ee40;
-/// `CIdvFilename::NoPath(this, result)` (`00b09f90`).
 /// The exception object constructor (`00b09480`: this, message string, flag), the base
 /// exception constructor (`00ec78e0`) and `_CxxThrowException` (`00ec7894`; it does not return).
 const BASE_EXCEPTION_CONSTRUCT: u32 = 0x00ec_78e0;
@@ -49,7 +48,6 @@ const VSPRINTF: u32 = 0x00ec_6cc4;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// The texture vector's element allocator (`00b23b50`, `cdecl`, count then 0).
 const ALLOCATE_TEXTURES: u32 = 0x00b2_3b50;
-/// The `CVec3` sum and scalar product.
 /// The `std::vector<CVec3>` helpers: constructor (`00b1e3e0`), `push_back` (`00b1e4c0`) and the
 /// tidy (`00b1fca0`); the `std::vector<float>` constructor (`00449fd0`), `push_back`
 /// (`006578e0`), `operator[]` (`006578b0`) and tidy (`0065f240`); the proxy release of those
@@ -69,7 +67,6 @@ const FLOAT_VECTOR_VECTOR_TIDY: u32 = 0x00b1_fe80;
 const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
 const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
 const GUIDE_COPY_CONSTRUCT: u32 = 0x00b1_ff50;
-const GUIDE_ASSIGN: u32 = 0x00b2_49d0;
 /// The pointers to a geometry vertex's coordinates and texture coordinates.
 const GEOMETRY_COORD_POINTER: u32 = 0x00b3_0f80;
 const GEOMETRY_TEX_COORD_POINTER: u32 = 0x00b3_0fd0;
@@ -114,7 +111,6 @@ const GUIDE_SORT: u32 = 0x00b2_3cd0;
 /// a range (`00b236a0`), construct a range at the end (`00b25a90`) and reserve (`00b1f590`).
 const VECTOR_CLEAR: u32 = 0x00b1_e750;
 const VECTOR_ASSIGN_RANGE: u32 = 0x00b2_36a0;
-const VECTOR_CONSTRUCT_RANGE: u32 = 0x00b2_5a90;
 const VECTOR_RESERVE: u32 = 0x00b1_f590;
 /// The `std::vector<float>` helpers of `operator=` (`00b1d5d0`): clear (`0044a0a0`), copy a range
 /// (`0044d600`), construct a range at the end (`0060c320`) and reserve (`0044a240`).
@@ -132,9 +128,6 @@ const GUIDE_MOVE_UP: u32 = 0x00b2_38e0;
 const GUIDE_DESTROY_RANGE: u32 = 0x00b1_ebc0;
 const GUIDE_LOD_DESTROY_RANGE: u32 = 0x00b2_0c30;
 const GUIDE_ALLOCATE: u32 = 0x00b2_3980;
-const GUIDE_RELOCATE_COPY: u32 = 0x00b2_6450;
-const GUIDE_TAIL_COPY: u32 = 0x00b2_4030;
-const GUIDE_FILL: u32 = 0x00b2_4180;
 /// The texture vector's move-down helper (`00b23830`, like `GUIDE_MOVE_DOWN`).
 const TEXTURE_MOVE_DOWN: u32 = 0x00b2_3830;
 /// The most elements the guide vector (`0xFFFFFFFF / 0x38`) and the texture vector
@@ -336,15 +329,14 @@ fn vector_capacity(e: &Engine, vector: u32, size: i32) -> u32 {
 
 /// The `push_back` of the exe's `std::vector` instantiations whose elements are `size` bytes:
 /// with spare capacity the element at `value` is constructed at the end by `construct`
-/// (`cdecl`: destination, 1, value, the allocator at `this + 8`, two flag bytes the exe leaves
-/// uninitialised and zero, passed here as zeros) and the end advanced by `size`; otherwise the
+/// (destination, value, allocator at `this + 8`) and the end advanced by `size`; otherwise the
 /// checked insert `insert` (`this`, an out iterator, the iterator at the end, the value) is used.
 fn push_back_element(
     e: &mut Engine,
     this: Ptr,
     value: Ptr,
     size: i32,
-    construct: u32,
+    construct: impl FnOnce(&mut Engine, u32, u32, u32),
     insert_at_end: impl FnOnce(&mut Engine, Ptr, Ptr, u32, u32, Ptr),
 ) {
     let base = this.addr();
@@ -352,7 +344,7 @@ fn push_back_element(
     let capacity = vector_capacity(e, base, size);
     if count < capacity {
         let last = e.mem.u32(base + 0x10);
-        e.call(construct, &args![last, 1u32, value, base + 8, 0u32, 0u32]);
+        construct(e, last, value.addr(), base + 8);
         e.mem.set_u32(base + 0x10, last.wrapping_add(size as u32));
     } else {
         let last = e.mem.u32(base + 0x10);
@@ -3166,12 +3158,11 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         let (first, target) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
         e.call(VECTOR_ASSIGN_RANGE, &args![first, middle, target]);
         let (end, last) = (e.mem.u32(t + 0x10), e.mem.u32(o + 0x10));
-        let result = e
-            .call(
-                VECTOR_CONSTRUCT_RANGE,
-                &args![middle, last, end, t + 8, 0u32, 0u32],
-            )
-            .u32();
+        let result = typed_call!(
+            FAMILY,
+            0x00b2_5a90,
+            frond_leaf_geometry::copy_records(e, middle, last, end, t + 8, 0, 0)
+        );
         e.mem.set_u32(t + 0x10, result);
         return this;
     }
@@ -3189,12 +3180,11 @@ pub fn assign_point_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     if e.call(VECTOR_RESERVE, &args![this, size]).bool() {
         let target = e.mem.u32(t + 0x0C);
         let (first, last) = (e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10));
-        let result = e
-            .call(
-                VECTOR_CONSTRUCT_RANGE,
-                &args![first, last, target, t + 8, 0u32, 0u32],
-            )
-            .u32();
+        let result = typed_call!(
+            FAMILY,
+            0x00b2_5a90,
+            frond_leaf_geometry::copy_records(e, first, last, target, t + 8, 0, 0)
+        );
         e.mem.set_u32(t + 0x10, result);
     }
     this
@@ -3295,7 +3285,13 @@ pub fn push_vertex(e: &mut Engine, this: Ptr, value: Ptr) {
         this,
         value,
         0x38,
-        0x00b2_3f60,
+        |e, last, value, allocator| {
+            typed_call!(
+                FAMILY,
+                0x00b2_3f60,
+                frond_leaf_geometry::fill_vertices(e, last, 1, value, allocator, 0, 0)
+            );
+        },
         |e, this, out, proxy, pos, value| {
             typed_call!(
                 FAMILY,
@@ -3333,7 +3329,13 @@ pub fn push_guide(e: &mut Engine, this: Ptr, value: Ptr) {
         this,
         value,
         0x38,
-        0x00b2_4180,
+        |e, last, value, allocator| {
+            typed_call!(
+                FAMILY,
+                0x00b2_4180,
+                frond_leaf_geometry::fill_guides(e, last, 1, value, allocator, 0, 0)
+            );
+        },
         |e, this, out, proxy, pos, value| {
             typed_call!(
                 FAMILY,
@@ -3437,7 +3439,13 @@ pub fn push_lod(e: &mut Engine, this: Ptr, value: Ptr) {
         this,
         value,
         0x18,
-        0x00b2_4290,
+        |e, last, value, allocator| {
+            typed_call!(
+                FAMILY,
+                0x00b2_4290,
+                frond_leaf_geometry::fill_guide_vectors(e, last, 1, value, allocator, 0, 0)
+            );
+        },
         |e, this, out, proxy, pos, value| {
             typed_call!(
                 FAMILY,
@@ -3477,7 +3485,13 @@ pub fn push_texture(e: &mut Engine, this: Ptr, value: Ptr) {
         this,
         value,
         0x2C,
-        0x00b2_43a0,
+        |e, last, value, allocator| {
+            typed_call!(
+                FAMILY,
+                0x00b2_43a0,
+                frond_leaf_geometry::fill_textures(e, last, 1, value, allocator, 0, 0)
+            );
+        },
         |e, this, out, proxy, pos, value| {
             typed_call!(
                 FAMILY,
@@ -3514,7 +3528,13 @@ pub fn push_float_vector(e: &mut Engine, this: Ptr, value: Ptr) {
         this,
         value,
         0x18,
-        0x00b2_4580,
+        |e, last, value, allocator| {
+            typed_call!(
+                FAMILY,
+                0x00b2_4580,
+                frond_leaf_geometry::fill_float_vectors(e, last, 1, value, allocator, 0, 0)
+            );
+        },
         |e, this, out, proxy, pos, value| {
             e.call(0x00b1_fd50, &args![this, out, proxy, pos, value]);
         },
@@ -3638,13 +3658,23 @@ pub fn insert_guide_copies(
         }
         let storage = e.call(GUIDE_ALLOCATE, &args![capacity, 0u32]).u32();
         let first = e.mem.u32(t + 0x0C);
-        let copied = e
-            .call(GUIDE_RELOCATE_COPY, &args![first, position, storage, t + 8])
-            .u32();
-        e.call(GUIDE_FILL, &args![copied, count, value, t + 8, 0u32, 0u32]);
+        let copied = typed_call!(
+            FAMILY,
+            0x00b2_6450,
+            frond_leaf_geometry::copy_guide_range(e, first, position, storage, t + 8)
+        );
+        typed_call!(
+            FAMILY,
+            0x00b2_4180,
+            frond_leaf_geometry::fill_guides(e, copied, count, value.addr(), t + 8, 0, 0)
+        );
         let filled = count.wrapping_mul(0x38).wrapping_add(copied);
         let last = e.mem.u32(t + 0x10);
-        e.call(GUIDE_TAIL_COPY, &args![position, last, filled, t + 8]);
+        typed_call!(
+            FAMILY,
+            0x00b2_4030,
+            frond_leaf_geometry::copy_guides(e, position, last, filled, t + 8)
+        );
         let new_size = vector_len(e, t, 0x38).wrapping_add(count);
         if e.mem.u32(t + 0x0C) != 0 {
             let first = e.mem.u32(t + 0x0C);
@@ -3666,24 +3696,34 @@ pub fn insert_guide_copies(
         if after < count {
             // Fewer elements follow the position than are inserted.
             let last = e.mem.u32(t + 0x10);
-            e.call(
-                GUIDE_RELOCATE_COPY,
-                &args![
+            typed_call!(
+                FAMILY,
+                0x00b2_6450,
+                frond_leaf_geometry::copy_guide_range(
+                    e,
                     position,
                     last,
                     count.wrapping_mul(0x38).wrapping_add(position),
                     t + 8
-                ],
+                )
             );
             let last = e.mem.u32(t + 0x10);
             let surplus = count.wrapping_sub((last.wrapping_sub(position) as i32 / 0x38) as u32);
-            e.call(GUIDE_FILL, &args![last, surplus, temp, t + 8, 0u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00b2_4180,
+                frond_leaf_geometry::fill_guides(e, last, surplus, temp, t + 8, 0, 0)
+            );
             let end = count.wrapping_mul(0x38).wrapping_add(e.mem.u32(t + 0x10));
             e.mem.set_u32(t + 0x10, end);
             let stop = e.mem.u32(t + 0x10).wrapping_sub(count.wrapping_mul(0x38));
             let mut element = position;
             while element != stop {
-                e.call(GUIDE_ASSIGN, &args![element, temp]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_49d0,
+                    frond_leaf_geometry::assign_guide(e, Ptr::new(element), temporary)
+                );
                 element = element.wrapping_add(0x38);
             }
             e.call(VERTEX_VECTOR_TIDY, &args![temp]);
@@ -3691,15 +3731,21 @@ pub fn insert_guide_copies(
         } else {
             let last = e.mem.u32(t + 0x10);
             let tail = last.wrapping_sub(count.wrapping_mul(0x38));
-            let end = e
-                .call(GUIDE_TAIL_COPY, &args![tail, last, last, t + 8])
-                .u32();
+            let end = typed_call!(
+                FAMILY,
+                0x00b2_4030,
+                frond_leaf_geometry::copy_guides(e, tail, last, last, t + 8)
+            );
             e.mem.set_u32(t + 0x10, end);
             e.call(GUIDE_MOVE_UP, &args![position, tail, last]);
             let stop = count.wrapping_mul(0x38).wrapping_add(position);
             let mut element = position;
             while element != stop {
-                e.call(GUIDE_ASSIGN, &args![element, temp]);
+                typed_call!(
+                    FAMILY,
+                    0x00b2_49d0,
+                    frond_leaf_geometry::assign_guide(e, Ptr::new(element), temporary)
+                );
                 element = element.wrapping_add(0x38);
             }
             e.call(VERTEX_VECTOR_TIDY, &args![temp]);

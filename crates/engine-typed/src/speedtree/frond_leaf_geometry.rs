@@ -7,7 +7,7 @@
 //! word copies preserve their bits. Catch-and-rethrow and destructor-only exception frames
 //! follow ADR-0013 and are not modelled.
 
-use super::{branch, spline, FAMILY};
+use super::{branch, frondengine, spline, FAMILY};
 use crate::{crt, forms, image, scene};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{
@@ -89,12 +89,10 @@ const VERTEX_VECTOR_TIDY: u32 = 0x00b1_e970;
 /// Whether two checked iterators differ (`00b16830`, `thiscall`: this and the other iterator,
 /// both addresses of a proxy and a position).
 const ITERATORS_DIFFER: u32 = 0x00b1_6830;
-/// The guide vector's clear (`00b1de20`, `fastcall`), its range destroy (`00b1ebc0`, `thiscall`:
-/// this, first, last), its tidy (`00b1ec70`) and its default constructor (`00b1d8a0`).
-const GUIDE_VECTOR_ERASE_ALL: u32 = 0x00b1_de20;
+/// The guide vector's range destroy (`00b1ebc0`, `thiscall`: this, first, last) and tidy
+/// (`00b1ec70`).
 const GUIDE_DESTROY_RANGE: u32 = 0x00b1_ebc0;
 const GUIDE_VECTOR_TIDY: u32 = 0x00b1_ec70;
-const GUIDE_VECTOR_DEFAULT_CONSTRUCT: u32 = 0x00b1_d8a0;
 /// The guide vector's `operator=` (`00b24f40`, this file) and the float vector's helpers: its
 /// default constructor (`00449fd0`), tidy (`0065f240`), `operator=` (`00b1d5d0`, `RET 4`) and
 /// `push_back` (`006578e0`: this and the address of the value).
@@ -746,7 +744,7 @@ pub fn assign_guides(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     }
     let source_count = element_count(e.mem.u32(o + 0x0C), e.mem.u32(o + 0x10), 0x38);
     if source_count == 0 {
-        e.call(GUIDE_VECTOR_ERASE_ALL, &args![this]);
+        typed_call!(FAMILY, 0x00b1_de20, frondengine::clear_guides(e, this));
         return this;
     }
     let own_count = element_count(e.mem.u32(t + 0x0C), e.mem.u32(t + 0x10), 0x38);
@@ -1114,7 +1112,11 @@ pub fn move_guide_vectors(
 ) -> u32 {
     e.with_stack(0x18, |e, temporary| {
         let temp = temporary.addr();
-        e.call(GUIDE_VECTOR_DEFAULT_CONSTRUCT, &args![temp]);
+        typed_call!(
+            FAMILY,
+            0x00b1_d8a0,
+            frondengine::construct_guide_vector(e, temporary)
+        );
         let mut target = destination;
         let mut source = first;
         while source != last {
