@@ -152,14 +152,6 @@ fn component(e: &mut Engine, vector: u32, index: u32) -> u32 {
     .addr()
 }
 
-fn held(e: &mut Engine, at: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
-}
-
-fn same(e: &mut Engine, at: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, at))
-}
-
 /// An `hkArray`'s size.
 fn size(e: &mut Engine, array: u32) -> i32 {
     typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, array)) as i32
@@ -213,56 +205,82 @@ fn map_first(e: &mut Engine, map: u32) -> u32 {
     )
 }
 
+/// `006271b0`'s locals that callees get by address, as offsets into its frame.
+mod local {
+    /// The loaded box, an `hkAabb`.
+    pub const BOUNDS: u32 = 0x00;
+    /// The walls every body touches now, a map like `LoadedAreaBound::HitMap`.
+    pub const HITS: u32 = 0x20;
+    /// `hkArray`s: the phantoms and the bodies a wall overlaps, the bodies moved so far and those
+    /// moved together.
+    pub const PHANTOMS: u32 = 0x30;
+    pub const BODIES: u32 = 0x3c;
+    pub const MOVED: u32 = 0x48;
+    pub const GROUP: u32 = 0x54;
+    /// The words appended to the first two, and the body looked for in the third.
+    pub const OVERLAPPED_BODY: u32 = 0x60;
+    pub const OVERLAPPED_PHANTOM: u32 = 0x64;
+    pub const BODY: u32 = 0x68;
+    /// Whether a wall overlaps nothing (an `hkBool`), and a collidable's filter word.
+    pub const EMPTY: u32 = 0x6c;
+    pub const FILTER: u32 = 0x70;
+    /// A body's walls at the last update and now.
+    pub const WALLS_BEFORE: u32 = 0x74;
+    pub const WALLS_NOW: u32 = 0x78;
+    /// The maps' iterator, key and value.
+    pub const ITERATOR: u32 = 0x7c;
+    pub const KEY: u32 = 0x80;
+    pub const VALUE: u32 = 0x84;
+    /// The velocity a body is turned back with and what scales it.
+    pub const VELOCITY: u32 = 0x90;
+    pub const SCALE: u32 = 0xa0;
+    /// The bodies that touch no wall any more, a `BSSimpleArray`.
+    pub const GONE: u32 = 0xb0;
+    pub const SIZE: u32 = 0xc0;
+}
+
 // Typed from 006271b0
 /// The area's update for the player's cell (`thiscall(this, cell, grid)`, `RET 8`; `grid` is the
 /// exterior's cells). A new cell gets new walls. Each wall then goes through the bodies it overlaps:
 /// the side walls and the ceiling of an exterior turn them back once per contact, the floor and an
 /// interior's walls move them to where they can stay.
 pub fn update(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, grid: Ptr<GridCellArray>) {
-    if cell != e.get(this, LoadedAreaBound::pCurrentCell) && cell != 0 {
-        let found = e.with_stack(0x20, |e, bounds| {
+    e.with_stack(local::SIZE, |e, frame| {
+        let frame = frame.addr();
+        if cell != e.get(this, LoadedAreaBound::pCurrentCell) && cell != 0 {
+            let bounds = Ptr::new(frame + local::BOUNDS);
             e.call(AABB_CONSTRUCT, &args![bounds]);
-            let found = typed_call!(
+            if !typed_call!(
                 FAMILY,
                 0x0062_81d0,
                 loaded_bounds(e, this, cell, grid, bounds)
-            );
-            if found {
-                typed_call!(FAMILY, 0x0062_7980, build_walls(e, this, cell, bounds));
+            ) {
+                return;
             }
-            found
-        });
-        if !found {
+            typed_call!(FAMILY, 0x0062_7980, build_walls(e, this, cell, bounds));
+            e.set(this, LoadedAreaBound::pCurrentCell, cell);
+            e.call(AREA_ADD_WALLS, &args![this]);
+        }
+        if cell == 0 {
+            e.set(this, LoadedAreaBound::pCurrentCell, 0);
+            e.call(AREA_REMOVE_WALLS, &args![this]);
             return;
         }
-        e.set(this, LoadedAreaBound::pCurrentCell, cell);
-        e.call(AREA_ADD_WALLS, &args![this]);
-    }
-    if cell == 0 {
-        e.set(this, LoadedAreaBound::pCurrentCell, 0);
-        e.call(AREA_REMOVE_WALLS, &args![this]);
-        return;
-    }
 
-    e.with_stack(0x10, |e, hits| {
-        let hits = hits.addr();
-        e.call(MAP_CONSTRUCT, &args![hits, 0x25u32]);
+        e.call(MAP_CONSTRUCT, &args![frame + local::HITS, 0x25u32]);
         for wall in 0..WALLS {
             let current = e.get(this, LoadedAreaBound::pCurrentCell);
             let moves = is_interior(e, current) || wall == FLOOR;
-            let phantom = held(e, wall_pointer(this, wall));
+            let phantom = e.mem.u32(wall_pointer(this, wall));
             let phantom = wrapped(e, phantom);
             let overlaps = e.call(PHANTOM_OVERLAPS, &args![phantom]).u32();
-            let empty = e.with_stack(1, |e, out| {
-                let empty = e.call(ARRAY_IS_EMPTY, &args![overlaps, out]).u32();
-                e.call(BOOL_VALUE, &args![empty]).bool()
-            });
-            if !empty {
-                touch_wall(e, this, wall, moves, overlaps, hits);
+            let empty = e.call(ARRAY_IS_EMPTY, &args![overlaps, frame + local::EMPTY]);
+            if !e.call(BOOL_VALUE, &args![empty.u32()]).bool() {
+                touch_wall(e, this, wall, moves, overlaps, frame);
             }
         }
-        keep_hits(e, this, hits);
-        e.call(MAP_DESTRUCT, &args![hits]);
+        keep_hits(e, this, frame);
+        e.call(MAP_DESTRUCT, &args![frame + local::HITS]);
     });
 }
 
@@ -273,81 +291,81 @@ fn touch_wall(
     wall: u32,
     moves: bool,
     overlaps: u32,
-    hits: u32,
+    frame: u32,
 ) {
-    // Three `hkArray`s, and a word each array's append reads.
-    e.with_stack(0x28, |e, frame| {
-        let phantoms = frame.addr();
-        let bodies = phantoms + 0xc;
-        let moved = phantoms + 0x18;
-        let word = phantoms + 0x24;
+    let phantoms = frame + local::PHANTOMS;
+    let bodies = frame + local::BODIES;
+    let moved = frame + local::MOVED;
 
-        let count = size(e, overlaps);
-        e.call(ARRAY_CONSTRUCT, &args![phantoms]);
-        e.call(ARRAY_CONSTRUCT, &args![bodies]);
-        let reserve = size(e, overlaps);
-        e.call(ARRAY_RESERVE, &args![bodies, reserve]);
-        for index in 0..count {
-            let overlapped = element(e, overlaps, index);
-            let body = e.call(COLLIDABLE_BODY, &args![overlapped]).u32();
-            if body != 0 {
-                e.mem.set_u32(word, body);
-                e.call(ARRAY_PUSH_BACK, &args![bodies, word]);
-                continue;
-            }
-            let overlapped = element(e, overlaps, index);
-            let phantom = e.call(COLLIDABLE_PHANTOM, &args![overlapped]).u32();
-            if phantom != 0 {
-                e.mem.set_u32(word, phantom);
-                e.call(ARRAY_PUSH_BACK, &args![phantoms, word]);
-            }
+    let count = size(e, overlaps);
+    e.call(ARRAY_CONSTRUCT, &args![phantoms]);
+    e.call(ARRAY_CONSTRUCT, &args![bodies]);
+    let reserve = size(e, overlaps);
+    e.call(ARRAY_RESERVE, &args![bodies, reserve]);
+    for index in 0..count {
+        let overlapped = element(e, overlaps, index);
+        let body = e.call(COLLIDABLE_BODY, &args![overlapped]).u32();
+        let at = frame + local::OVERLAPPED_BODY;
+        e.mem.set_u32(at, body);
+        if body != 0 {
+            e.call(ARRAY_PUSH_BACK, &args![bodies, at]);
+            continue;
         }
+        let overlapped = element(e, overlaps, index);
+        let phantom = e.call(COLLIDABLE_PHANTOM, &args![overlapped]).u32();
+        let at = frame + local::OVERLAPPED_PHANTOM;
+        e.mem.set_u32(at, phantom);
+        if phantom != 0 {
+            e.call(ARRAY_PUSH_BACK, &args![phantoms, at]);
+        }
+    }
 
-        let mut index = 0;
-        while index < size(e, phantoms) {
-            if moves {
-                warp_character(e, this, phantoms, index);
-            }
-            index += 1;
+    let mut index = 0;
+    while index < size(e, phantoms) {
+        if moves {
+            warp_character(e, this, index, frame);
         }
+        index += 1;
+    }
 
-        e.call(ARRAY_CONSTRUCT, &args![moved]);
-        let mut index = 0;
-        while index < size(e, bodies) {
-            let body = element(e, bodies, index);
-            e.mem.set_u32(word, body);
-            index += 1;
-            let seen = e.call(ARRAY_INDEX_OF, &args![moved, word, 0u32, -1i32]);
-            if seen.i32() != -1 {
-                continue;
-            }
-            let body = e.mem.u32(word);
-            // The reference is found and not used.
-            let of = collidable(e, body);
-            e.call(FIND_COLLIDABLE_REF, &args![of]);
-            let body = e.mem.u32(word);
-            if body == 0
-                || MOTIONS_LEFT_ALONE
-                    .into_iter()
-                    .any(|motion| e.call(MOTION_TYPE, &args![body]).u32() == motion)
-            {
-                continue;
-            }
-            let body = e.call(BODY_WRAPPER, &args![body]).u32();
-            if moves {
-                move_body(e, this, body, moved);
-            } else {
-                turn_back(e, this, wall, body, hits);
-            }
+    e.call(ARRAY_CONSTRUCT, &args![moved]);
+    let at = frame + local::BODY;
+    let mut index = 0;
+    while index < size(e, bodies) {
+        let body = element(e, bodies, index);
+        e.mem.set_u32(at, body);
+        index += 1;
+        let seen = e.call(ARRAY_INDEX_OF, &args![moved, at, 0u32, -1i32]);
+        if seen.i32() != -1 {
+            continue;
         }
-        e.call(ARRAY_DESTRUCT, &args![moved]);
-        e.call(ARRAY_DESTRUCT, &args![bodies]);
-        e.call(ARRAY_DESTRUCT, &args![phantoms]);
-    });
+        let body = e.mem.u32(at);
+        // The reference is found and not used.
+        let of = collidable(e, body);
+        e.call(FIND_COLLIDABLE_REF, &args![of]);
+        if body == 0
+            || MOTIONS_LEFT_ALONE
+                .into_iter()
+                .any(|motion| e.call(MOTION_TYPE, &args![body]).u32() == motion)
+        {
+            continue;
+        }
+        let body = e.call(BODY_WRAPPER, &args![body]).u32();
+        if moves {
+            move_body(e, this, body, frame);
+        } else {
+            turn_back(e, this, wall, body, frame);
+        }
+    }
+    e.call(ARRAY_DESTRUCT, &args![moved]);
+    e.call(ARRAY_DESTRUCT, &args![bodies]);
+    e.call(ARRAY_DESTRUCT, &args![phantoms]);
 }
 
-/// Warps the actor whose character controller is element `index` of `phantoms`.
-fn warp_character(e: &mut Engine, this: Ptr<LoadedAreaBound>, phantoms: u32, index: i32) {
+/// Warps the actor whose character controller is the phantom at `index`.
+fn warp_character(e: &mut Engine, this: Ptr<LoadedAreaBound>, index: i32, frame: u32) {
+    let phantoms = frame + local::PHANTOMS;
+    let filter_word = Ptr::new(frame + local::FILTER);
     let phantom = element(e, phantoms, index);
     let of = collidable(e, phantom);
     let word = typed_call!(
@@ -355,52 +373,42 @@ fn warp_character(e: &mut Engine, this: Ptr<LoadedAreaBound>, phantoms: u32, ind
         0x0043_b540,
         dispatch::scene::handle_3d(e, of)
     );
-    e.with_stack(4, |e, filter_word| {
-        typed_call!(
-            dispatch::FAMILY,
-            0x008c_71b0,
-            dispatch::refs::store_word(e, filter_word, word)
-        );
-        let phantom = element(e, phantoms, index);
-        let of = collidable(e, phantom);
-        let actor = e.call(FIND_COLLIDABLE_REF, &args![of]).u32();
-        let layer = typed_call!(FAMILY, 0x0043_b4d0, filter::layer_of(e, filter_word));
-        if layer == LAYER_CHARACTER && actor != 0 && e.vcall(actor, SLOT_IS_ACTOR, &args![]).bool()
-        {
-            e.call(WARP_ACTOR, &args![this, actor]);
-        }
-    });
+    typed_call!(
+        dispatch::FAMILY,
+        0x008c_71b0,
+        dispatch::refs::store_word(e, filter_word, word)
+    );
+    let phantom = element(e, phantoms, index);
+    let of = collidable(e, phantom);
+    let actor = e.call(FIND_COLLIDABLE_REF, &args![of]).u32();
+    let layer = typed_call!(FAMILY, 0x0043_b4d0, filter::layer_of(e, filter_word));
+    if layer == LAYER_CHARACTER && actor != 0 && e.vcall(actor, SLOT_IS_ACTOR, &args![]).bool() {
+        e.call(WARP_ACTOR, &args![this, actor]);
+    }
 }
 
-/// Moves `body` and what it is attached to, and adds those bodies to `moved`.
-fn move_body(e: &mut Engine, this: Ptr<LoadedAreaBound>, body: u32, moved: u32) {
-    e.with_stack(0xc, |e, group| {
-        e.call(ARRAY_CONSTRUCT, &args![group]);
-        e.call(AREA_MOVE_BODY, &args![this, body, group]);
-        let mut index = 0;
-        while index < size(e, group.addr()) {
-            let item = e.call(ARRAY_ELEMENT, &args![group, index]).u32();
-            e.call(ARRAY_PUSH_BACK, &args![moved, item]);
-            index += 1;
-        }
-        e.call(ARRAY_DESTRUCT, &args![group]);
-    });
+/// Moves `body` and what it is attached to.
+fn move_body(e: &mut Engine, this: Ptr<LoadedAreaBound>, body: u32, frame: u32) {
+    let group = frame + local::GROUP;
+    e.call(ARRAY_CONSTRUCT, &args![group]);
+    e.call(AREA_MOVE_BODY, &args![this, body, group]);
+    let mut index = 0;
+    while index < size(e, group) {
+        let item = e.call(ARRAY_ELEMENT, &args![group, index]).u32();
+        e.call(ARRAY_PUSH_BACK, &args![frame + local::MOVED, item]);
+        index += 1;
+    }
+    e.call(ARRAY_DESTRUCT, &args![group]);
 }
 
-/// Turns `body` back unless it touched the wall at the last update already, and marks the wall in
-/// `hits`.
-fn turn_back(e: &mut Engine, this: Ptr<LoadedAreaBound>, wall: u32, body: u32, hits: u32) {
+/// Turns `body` back unless it touched the wall at the last update already, and marks the wall.
+fn turn_back(e: &mut Engine, this: Ptr<LoadedAreaBound>, wall: u32, body: u32, frame: u32) {
     let mask = 1u16 << wall;
-    e.with_stack(0x20, |e, frame| {
-        let velocity = frame.addr();
-        let scale = velocity + 0x10;
-        let touched = e.with_stack(2, |e, before| {
-            e.call(MAP_GET, &args![hit_map(this), body, before]).bool()
-                && e.mem.u16(before.addr()) & mask != 0
-        });
-        if touched {
-            return;
-        }
+    let before = frame + local::WALLS_BEFORE;
+    let known = e.call(MAP_GET, &args![hit_map(this), body, before]);
+    if !(known.bool() && e.mem.u16(before) & mask != 0) {
+        let velocity = Ptr::new(frame + local::VELOCITY);
+        let scale = Ptr::new(frame + local::SCALE);
         let from = typed_call!(
             collision::FAMILY,
             0x0056_0d80,
@@ -409,7 +417,7 @@ fn turn_back(e: &mut Engine, this: Ptr<LoadedAreaBound>, wall: u32, body: u32, h
         typed_call!(
             dispatch::FAMILY,
             0x004a_3c90,
-            dispatch::math::copy_16(e, Ptr::new(velocity), from)
+            dispatch::math::copy_16(e, velocity, from)
         );
         let dampen = x87_load32(e.get(this, LoadedAreaBound::fVelocityDampen).to_bits());
         let factor = if wall == CEILING {
@@ -418,72 +426,66 @@ fn turn_back(e: &mut Engine, this: Ptr<LoadedAreaBound>, wall: u32, body: u32, h
             x87_mul(dampen, e.global::<f64>(MINUS_ONE))
         };
         e.call(SIMD_REAL_CONSTRUCT, &args![scale, x87_store32(factor)]);
-        typed_call!(
-            FAMILY,
-            0x0062_7920,
-            scale_by(e, Ptr::new(velocity), Ptr::new(scale))
-        );
-        let z = component(e, velocity, 2);
+        typed_call!(FAMILY, 0x0062_7920, scale_by(e, velocity, scale));
+        let z = component(e, velocity.addr(), 2);
         let turned = x87_mul(x87_load32(e.mem.u32(z)), e.global::<f64>(MINUS_ONE));
         e.mem.set_u32(z, x87_store32(turned));
         typed_call!(
             FAMILY,
             0x0056_1690,
-            keyframe::object_set_linear_velocity(e, Ptr::new(body), Ptr::new(velocity))
+            keyframe::object_set_linear_velocity(e, Ptr::new(body), velocity)
         );
-    });
-    e.with_stack(2, |e, walls| {
-        e.mem.set_u16(walls.addr(), mask);
-        if e.call(MAP_GET, &args![hits, body, walls]).bool() {
-            let all = e.mem.u16(walls.addr()) | mask;
-            e.mem.set_u16(walls.addr(), all);
-        }
-        let all = u32::from(e.mem.u16(walls.addr()));
-        e.call(MAP_SET, &args![hits, body, all]);
-    });
+    }
+    let hits = frame + local::HITS;
+    let now = frame + local::WALLS_NOW;
+    e.mem.set_u16(now, mask);
+    if e.call(MAP_GET, &args![hits, body, now]).bool() {
+        let walls = e.mem.u16(now) | mask;
+        e.mem.set_u16(now, walls);
+    }
+    let walls = u32::from(e.mem.u16(now));
+    e.call(MAP_SET, &args![hits, body, walls]);
 }
 
-/// Writes `hits` into the area's map and takes out the bodies that touch no wall any more.
-fn keep_hits(e: &mut Engine, this: Ptr<LoadedAreaBound>, hits: u32) {
+/// Writes the walls touched now into the area's map and takes out the bodies that touch none.
+fn keep_hits(e: &mut Engine, this: Ptr<LoadedAreaBound>, frame: u32) {
     let map = hit_map(this);
-    // A `BSSimpleArray`, the map iterator, the key and the value.
-    e.with_stack(0x1c, |e, frame| {
-        let gone = frame.addr();
-        let iterator = gone + 0x10;
-        let body = gone + 0x14;
-        let walls = gone + 0x18;
+    let hits = frame + local::HITS;
+    let gone = frame + local::GONE;
+    let iterator = frame + local::ITERATOR;
+    let body = frame + local::KEY;
+    let walls = frame + local::VALUE;
 
-        let first = map_first(e, hits);
-        e.mem.set_u32(iterator, first);
-        while e.mem.u32(iterator) != 0 {
-            e.call(MAP_NEXT, &args![hits, iterator, body, walls]);
-            let (key, value) = (e.mem.u32(body), u32::from(e.mem.u16(walls)));
-            e.call(MAP_SET, &args![map, key, value]);
-        }
+    let first = map_first(e, hits);
+    e.mem.set_u32(iterator, first);
+    while e.mem.u32(iterator) != 0 {
+        e.call(MAP_NEXT, &args![hits, iterator, body, walls]);
+        let (key, value) = (e.mem.u32(body), u32::from(e.mem.u16(walls)));
+        e.call(MAP_SET, &args![map, key, value]);
+    }
 
-        e.call(SIMPLE_ARRAY_CONSTRUCT, &args![gone]);
-        let first = map_first(e, map);
-        e.mem.set_u32(iterator, first);
-        while e.mem.u32(iterator) != 0 {
-            e.call(MAP_NEXT, &args![map, iterator, body, walls]);
-            let key = e.mem.u32(body);
-            if !e.call(MAP_GET, &args![hits, key, walls]).bool() {
-                e.call(SIMPLE_ARRAY_ADD, &args![gone, body]);
-            }
+    e.call(SIMPLE_ARRAY_CONSTRUCT, &args![gone]);
+    let first = map_first(e, map);
+    e.mem.set_u32(iterator, first);
+    while e.mem.u32(iterator) != 0 {
+        e.call(MAP_NEXT, &args![map, iterator, body, walls]);
+        let key = e.mem.u32(body);
+        if !e.call(MAP_GET, &args![hits, key, walls]).bool() {
+            e.call(SIMPLE_ARRAY_ADD, &args![gone, body]);
         }
-        let mut index = 0;
-        while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, gone)) {
-            let at = typed_call!(
-                leaf::FAMILY,
-                0x0087_7a30,
-                leaf::array_element(e, gone, index)
-            );
-            let key = e.mem.u32(at);
-            e.call(MAP_REMOVE, &args![map, key]);
-            index += 1;
-        }
-        e.call(SIMPLE_ARRAY_DESTRUCT, &args![gone]);
-    });
+    }
+    let mut index = 0;
+    while index < typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, gone)) {
+        let at = typed_call!(
+            leaf::FAMILY,
+            0x0087_7a30,
+            leaf::array_element(e, gone, index)
+        );
+        let key = e.mem.u32(at);
+        e.call(MAP_REMOVE, &args![map, key]);
+        index += 1;
+    }
+    e.call(SIMPLE_ARRAY_DESTRUCT, &args![gone]);
 }
 
 // Typed from 00627920
@@ -583,19 +585,17 @@ fn coordinate(
 /// `RET 8`).
 pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds: Ptr) {
     let world = cell_world(e, cell);
-    // The construction info (its box at `+0x20`), a box and two corners.
-    e.with_stack(0x80, |e, frame| {
+    // The construction info (its box at `+0x20`), a box, two corners and a filter word.
+    e.with_stack(0x90, |e, frame| {
         let info = frame.addr();
         let aabb = info + 0x40;
         let corners = [info + 0x60, info + 0x70];
+        let filter_word = info + 0x80;
         for (wall, edges) in (0u32..).zip(CORNERS) {
             let pointer = wall_pointer(this, wall);
             assign(e, pointer, 0);
             e.call(INFO_CONSTRUCT, &args![info]);
             e.call(AABB_CONSTRUCT, &args![aabb]);
-            for corner in corners {
-                same(e, corner);
-            }
             let height = if is_interior(e, cell) {
                 0
             } else {
@@ -618,11 +618,9 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
                 copy_box(e, Ptr::new(info + 0x20), Ptr::new(aabb))
             );
             let group = e.call(NEXT_SYSTEM_GROUP, &args![]).u32();
-            let filter_word = e.with_stack(4, |e, out| {
-                let word = e.call(FILTER_CONSTRUCT, &args![out, 0u32, group, 0u32]);
-                held(e, word.u32())
-            });
-            e.mem.set_u32(info, filter_word);
+            let word = e.call(FILTER_CONSTRUCT, &args![filter_word, 0u32, group, 0u32]);
+            let word = e.mem.u32(word.u32());
+            e.mem.set_u32(info, word);
             let memory = e.call(NI_ALLOCATE, &args![PHANTOM_SIZE]).u32();
             let phantom = if memory == 0 {
                 0
@@ -630,7 +628,7 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
                 e.call(PHANTOM_CONSTRUCT, &args![memory, info]).u32()
             };
             assign(e, pointer, phantom);
-            let phantom = held(e, pointer);
+            let phantom = e.mem.u32(pointer);
             e.call(WORLD_ADD, &args![world, phantom]);
             e.call(INFO_DESTRUCT, &args![info]);
         }
@@ -660,6 +658,16 @@ pub fn copy_box(e: &mut Engine, this: Ptr, from: Ptr) -> Ptr {
     this
 }
 
+/// `006281d0`'s locals: an object's `hkAabb`, the minimum and the maximum of all of them, and the
+/// transform an object's shape is measured with.
+#[derive(Clone, Copy)]
+struct Boxes {
+    object: u32,
+    minimum: u32,
+    maximum: u32,
+    transform: u32,
+}
+
 // Typed from 006281d0
 /// The box around what is loaded, into the `hkAabb` at `out` (`thiscall(this, cell, grid, out)`,
 /// `RET 0xc`): the fixed island's bodies of an interior's world, or the bodies of the `CellMopp` of
@@ -678,14 +686,15 @@ pub fn loaded_bounds(
     if world == 0 {
         return false;
     }
-    // A box, then the minimum and the maximum of all of them.
-    e.with_stack(0x40, |e, frame| {
-        let aabb = frame.addr();
-        let minimum = aabb + 0x20;
-        let maximum = aabb + 0x30;
-        e.call(AABB_CONSTRUCT, &args![aabb]);
-        same(e, minimum);
-        same(e, maximum);
+    e.with_stack(0x80, |e, frame| {
+        let boxes = Boxes {
+            object: frame.addr(),
+            minimum: frame.addr() + 0x20,
+            maximum: frame.addr() + 0x30,
+            transform: frame.addr() + 0x40,
+        };
+        let (minimum, maximum) = (boxes.minimum, boxes.maximum);
+        e.call(AABB_CONSTRUCT, &args![boxes.object]);
         let start = x87_quiet_bits(e.mem.u32(MAXIMUM_START));
         e.call(VECTOR_SET_ALL, &args![maximum, start]);
         let start = x87_quiet_bits(e.mem.u32(MINIMUM_START));
@@ -698,9 +707,9 @@ pub fn loaded_bounds(
             while index < size(e, bodies) {
                 let body = element(e, bodies, index);
                 let of = collidable(e, body);
-                if held(e, of.addr()) != 0 {
-                    collidable_box(e, world, of, aabb);
-                    include(e, aabb, minimum, maximum);
+                if e.mem.u32(of.addr()) != 0 {
+                    collidable_box(e, world, of, boxes);
+                    include(e, boxes);
                 }
                 index += 1;
             }
@@ -715,7 +724,7 @@ pub fn loaded_bounds(
                     );
                     if e.mem.u32(slot) != 0 {
                         let loaded = e.mem.u32(slot);
-                        mopp_boxes(e, world, loaded, aabb, minimum, maximum);
+                        mopp_boxes(e, world, loaded, boxes);
                     }
                 }
             }
@@ -734,7 +743,7 @@ pub fn loaded_bounds(
 }
 
 /// The boxes of the bodies of a grid cell's `CellMopp`.
-fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, aabb: u32, minimum: u32, maximum: u32) {
+fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, boxes: Boxes) {
     let mopp = e.call(CELL_MOPP, &args![cell]).u32();
     let bodies = typed_call!(
         extra_data::FAMILY,
@@ -747,7 +756,7 @@ fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, aabb: u32, minimum: u32, ma
             0x0087_7a30,
             leaf::array_element(e, bodies, index)
         );
-        held(e, at)
+        e.mem.u32(at)
     };
     let mut index = 0;
     while index
@@ -763,77 +772,71 @@ fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, aabb: u32, minimum: u32, ma
             0x0043_b560,
             dispatch::scene::loaded_handle(e, Ptr::new(wrapper))
         );
-        if held(e, of) != 0 {
+        if e.mem.u32(of) != 0 {
             let wrapper = body(e, index);
             if e.vcall(wrapper, SLOT_HAVOK_WORLD, &args![]).u32() != 0 {
-                collidable_box(e, world, Ptr::new(of), aabb);
+                collidable_box(e, world, Ptr::new(of), boxes);
             } else {
-                e.with_stack(0x40, |e, transform| {
-                    e.call(TRANSFORM_CONSTRUCT, &args![transform]);
-                    let wrapper = body(e, index);
-                    e.vcall(wrapper, SLOT_TRANSFORM, &args![transform]);
-                    let wrapper = body(e, index);
-                    let shape = e.call(BODY_SHAPE, &args![wrapper]).u32();
-                    let shape = wrapped(e, shape);
-                    let tolerance = x87_quiet(e.global::<f32>(SHAPE_TOLERANCE));
-                    typed_call!(
-                        FAMILY,
-                        0x0062_86a0,
-                        shape_box(e, Ptr::new(shape), transform.addr(), tolerance, aabb)
-                    );
-                });
+                e.call(TRANSFORM_CONSTRUCT, &args![boxes.transform]);
+                let wrapper = body(e, index);
+                e.vcall(wrapper, SLOT_TRANSFORM, &args![boxes.transform]);
+                let wrapper = body(e, index);
+                let shape = e.call(BODY_SHAPE, &args![wrapper]).u32();
+                let shape = Ptr::new(wrapped(e, shape));
+                let tolerance = x87_quiet(e.global::<f32>(SHAPE_TOLERANCE));
+                typed_call!(
+                    FAMILY,
+                    0x0062_86a0,
+                    shape_box(e, shape, boxes.transform, tolerance, boxes.object)
+                );
             }
-            include(e, aabb, minimum, maximum);
+            include(e, boxes);
         }
         index += 1;
     }
 }
 
 /// The box the world's broad phase has for a collidable.
-fn collidable_box(e: &mut Engine, world: u32, collidable: Ptr, aabb: u32) {
+fn collidable_box(e: &mut Engine, world: u32, collidable: Ptr, boxes: Boxes) {
     let broad_phase = e.call(WORLD_BROAD_PHASE, &args![world]).u32();
     let handle = typed_call!(
         scene::FAMILY,
         0x007d_6bb0,
         scene::frame::member_at_14(e, collidable)
     );
-    e.vcall(broad_phase, SLOT_BROAD_PHASE_AABB, &args![handle, aabb]);
+    e.vcall(
+        broad_phase,
+        SLOT_BROAD_PHASE_AABB,
+        &args![handle, boxes.object],
+    );
 }
 
-fn include(e: &mut Engine, aabb: u32, minimum: u32, maximum: u32) {
-    let (low, high) = (Ptr::new(minimum), Ptr::new(maximum));
+fn include(e: &mut Engine, boxes: Boxes) {
+    let (low, high) = (Ptr::new(boxes.minimum), Ptr::new(boxes.maximum));
     typed_call!(
         FAMILY,
         0x0062_8640,
-        set_maximum(e, high, high, Ptr::new(aabb + AABB_MAXIMUM))
+        set_maximum(e, high, high, Ptr::new(boxes.object + AABB_MAXIMUM))
     );
     typed_call!(
         FAMILY,
         0x0062_85e0,
-        set_minimum(e, low, low, Ptr::new(aabb))
+        set_minimum(e, low, low, Ptr::new(boxes.object))
     );
-}
-
-/// The two operands of `006285e0` and `00628640`, the second read first.
-fn operands(e: &mut Engine, first: Ptr, second: Ptr) -> ([f32; 4], [f32; 4]) {
-    let second = same(e, second.addr());
-    let second = vector(e, second);
-    let first = same(e, first.addr());
-    (vector(e, first), second)
 }
 
 // Typed from 006285e0
 /// `hkVector4::setMin4` (`thiscall(this, first, second)`, `RET 8`).
 pub fn set_minimum(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
-    let (first, second) = operands(e, first, second);
-    set_vector(e, this.addr(), minps(first, second));
+    let result = minps(vector(e, first.addr()), vector(e, second.addr()));
+    set_vector(e, this.addr(), result);
 }
 
 // Typed from 00628640
 /// `hkVector4::setMax4` (`thiscall(this, first, second)`, `RET 8`).
 pub fn set_maximum(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
-    let (first, second) = operands(e, first, second);
-    set_vector(e, this.addr(), maxps(first, second));
+    let result = maxps(vector(e, first.addr()), vector(e, second.addr()));
+    set_vector(e, this.addr(), result);
 }
 
 // Typed from 006286a0

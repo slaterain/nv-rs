@@ -158,7 +158,8 @@ pub fn fn_006271b0(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: Ptr, grid: 
         let removed = f + 0x80;
         let handle = f + 0x90;
         let flag_byte = f + 0x94;
-        let out_value = f + 0x98;
+        let hits_before = f + 0x98;
+        let hits_now = f + 0x9c;
         let id_cell = f + 0xa0;
         let key_out = f + 0xc0;
         let value_out = f + 0xc4;
@@ -274,18 +275,18 @@ pub fn fn_006271b0(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: Ptr, grid: 
                             let body = e.call(0x004b_5a80, &args![reference]).u32();
                             if !warp_actors {
                                 let found_hit = e
-                                    .call(MAP_GET, &args![base + HIT_MAP, body, out_value])
+                                    .call(MAP_GET, &args![base + HIT_MAP, body, hits_before])
                                     .bool();
-                                let hit_before = e.mem.u16(out_value);
+                                let hit_before = e.mem.u16(hits_before);
                                 if !(found_hit && hit_before & mask != 0) {
                                     push_body_back(e, this, wall, body, vector_a, vector_b);
                                 }
-                                e.mem.set_u16(out_value, mask);
-                                if e.call(MAP_GET, &args![new_hits, body, out_value]).bool() {
-                                    let hits = e.mem.u16(out_value) | mask;
-                                    e.mem.set_u16(out_value, hits);
+                                e.mem.set_u16(hits_now, mask);
+                                if e.call(MAP_GET, &args![new_hits, body, hits_now]).bool() {
+                                    let hits = e.mem.u16(hits_now) | mask;
+                                    e.mem.set_u16(hits_now, hits);
                                 }
-                                let hits = e.mem.u16(out_value);
+                                let hits = e.mem.u16(hits_now);
                                 e.call(MAP_SET, &args![new_hits, body, hits as u32]);
                             } else {
                                 e.call(ARRAY_CONSTRUCT, &args![found]);
