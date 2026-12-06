@@ -1788,56 +1788,56 @@ pub fn freetlocinfo(e: &mut Engine, info: u32) {
         if count != 0 && e.mem.u32(count) == 0 {
             let monetary = e.mem.u32(info + 0xb8);
             if monetary != 0 && e.mem.u32(monetary) == 0 {
-                free(e, Ptr::new(monetary));
+                e.call(FREE_CRT, &[monetary]);
                 let lconv = e.mem.u32(info + 0xbc);
                 e.call(FREE_LCONV_MONETARY, &[lconv]);
             }
             let numeric = e.mem.u32(info + 0xb4);
             if numeric != 0 && e.mem.u32(numeric) == 0 {
-                free(e, Ptr::new(numeric));
+                e.call(FREE_CRT, &[numeric]);
                 let lconv = e.mem.u32(info + 0xbc);
                 e.call(FREE_LCONV_NUMERIC, &[lconv]);
             }
             let count = e.mem.u32(info + 0xb0);
-            free(e, Ptr::new(count));
+            e.call(FREE_CRT, &[count]);
             let lconv = e.mem.u32(info + 0xbc);
-            free(e, Ptr::new(lconv));
+            e.call(FREE_CRT, &[lconv]);
         }
     }
     let ctype = e.mem.u32(info + 0xc0);
     if ctype != 0 && e.mem.u32(ctype) == 0 {
         let table = e.mem.u32(info + 0xc4).wrapping_sub(0xfe);
-        free(e, Ptr::new(table));
+        e.call(FREE_CRT, &[table]);
         let lower = e.mem.u32(info + 0xcc).wrapping_sub(0x80);
-        free(e, Ptr::new(lower));
+        e.call(FREE_CRT, &[lower]);
         let upper = e.mem.u32(info + 0xd0).wrapping_sub(0x80);
-        free(e, Ptr::new(upper));
+        e.call(FREE_CRT, &[upper]);
         let ctype = e.mem.u32(info + 0xc0);
-        free(e, Ptr::new(ctype));
+        e.call(FREE_CRT, &[ctype]);
     }
     let time = e.mem.u32(info + 0xd4);
     if time != C_LC_TIME && e.mem.u32(time + 0xb4) == 0 {
         e.call(FREE_LC_TIME, &[time]);
         let time = e.mem.u32(info + 0xd4);
-        free(e, Ptr::new(time));
+        e.call(FREE_CRT, &[time]);
     }
     let mut category = info + 0x50;
     for _ in 0..6 {
         if e.mem.u32(category - 8) != C_LOCALE_NAMES {
             let name = e.mem.u32(category);
             if name != 0 && e.mem.u32(name) == 0 {
-                free(e, Ptr::new(name));
+                e.call(FREE_CRT, &[name]);
             }
         }
         if e.mem.u32(category - 4) != 0 {
             let wide = e.mem.u32(category + 4);
             if wide != 0 && e.mem.u32(wide) == 0 {
-                free(e, Ptr::new(wide));
+                e.call(FREE_CRT, &[wide]);
             }
         }
         category += 0x10;
     }
-    free(e, Ptr::new(info));
+    e.call(FREE_CRT, &[info]);
 }
 
 // Translated from 00ee13e5 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -8878,6 +8878,15 @@ mod runtime_support_tests {
         }
         assert!(!freed(&e, c_names));
         assert!(!freed(&e, no_wide));
+        // Each free goes by address (an overridable one), in the exe's order.
+        let mut order = vec![
+            counts[2], counts[3], counts[1], lconv, tables[0], tables[1], tables[2], counts[4],
+            time,
+        ];
+        order.extend_from_slice(&counts[5..counts.len() - 1]);
+        order.push(info);
+        let frees: Vec<u32> = calls_to(&e, FREE_CRT).into_iter().map(|w| w[0]).collect();
+        assert_eq!(frees, order);
     }
 
     #[test]
@@ -8891,7 +8900,8 @@ mod runtime_support_tests {
         e.call(0x00ec_f46d, &[info]);
         assert!(!freed(&e, ctype));
         assert!(freed(&e, info));
-        assert!(e.call_log.as_ref().unwrap().len() == 1);
+        assert_eq!(e.call_log.as_ref().unwrap().len(), 2);
+        assert_eq!(calls_to(&e, FREE_CRT), vec![vec![info]]);
     }
 
     #[test]
