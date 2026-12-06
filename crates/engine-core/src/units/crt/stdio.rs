@@ -219,7 +219,7 @@ pub fn read(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         invalid_parameter_zeros(e);
         return -1;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
         e.call(READ_NOLOCK, &args![handle, buffer, count]).i32()
     } else {
@@ -227,7 +227,7 @@ pub fn read(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
         set_doserrno(e, 0);
         -1
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_2f5c, &args![handle]);
     result
 }
 
@@ -349,7 +349,7 @@ pub fn read_nolock(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 
                 set_doserrno(e, 8);
                 return -1;
             }
-            let position = lseeki64_nolock(e, handle, 0, 0, 1);
+            let position = e.call(0x00ee_1fa7, &args![handle, 0u32, 0u32, 1u32]).u64();
             let entry = ioinfo(e, handle);
             e.mem.set_u32(entry + 0x28, position as u32);
             e.mem.set_u32(entry + 0x2c, (position >> 32) as u32);
@@ -520,7 +520,10 @@ fn read_into(
             e.mem.set_u8(to, 0xa);
             to = to.wrapping_add(1);
         } else {
-            lseeki64_nolock(e, handle, 0xffff_ffff, 0xffff_ffff, 1);
+            e.call(
+                0x00ee_1fa7,
+                &args![handle, 0xffff_ffffu32, 0xffff_ffffu32, 1u32],
+            );
             if peek != 0xa {
                 e.mem.set_u8(to, 0xd);
                 to = to.wrapping_add(1);
@@ -575,7 +578,10 @@ fn read_into(
         } else {
             // NEG EAX; CDQ: the distance back as a signed 64-bit value.
             let back = (length as u32).wrapping_neg();
-            lseeki64_nolock(e, handle, back, ((back as i32) >> 31) as u32, 1);
+            e.call(
+                0x00ee_1fa7,
+                &args![handle, back, ((back as i32) >> 31) as u32, 1u32],
+            );
             last
         }
     };
@@ -662,7 +668,10 @@ fn read_text_utf16(
             e.mem.set_u16(to, 0xa);
             to = to.wrapping_add(2);
         } else {
-            lseeki64_nolock(e, handle, 0xffff_fffe, 0xffff_ffff, 1);
+            e.call(
+                0x00ee_1fa7,
+                &args![handle, 0xffff_fffeu32, 0xffff_ffffu32, 1u32],
+            );
             if peek != 0xa {
                 e.mem.set_u16(to, 0xd);
                 to = to.wrapping_add(2);
@@ -737,7 +746,7 @@ pub fn lseek(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u32 {
         invalid_parameter_zeros(e);
         return 0xffff_ffff;
     }
-    lock_fhandle(e, handle);
+    e.call(0x00ee_2ebc, &args![handle]);
     let result = if e.mem.u8(ioinfo(e, handle) + 4) & 1 != 0 {
         e.call(LSEEK_NOLOCK, &args![handle, offset, origin]).u32()
     } else {
@@ -745,7 +754,7 @@ pub fn lseek(e: &mut Engine, handle: u32, offset: u32, origin: u32) -> u32 {
         set_doserrno(e, 0);
         0xffff_ffff
     };
-    unlock_fhandle(e, handle);
+    e.call(0x00ee_2f5c, &args![handle]);
     result
 }
 

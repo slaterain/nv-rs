@@ -8,9 +8,8 @@
 //! Every call is made by address, as the exe makes it, so a test can double each one.
 
 use super::{
-    alloc_osfhnd, close_nolock, doserrno_value, errno_value, free_osfhnd, invalid_parameter_zeros,
-    ioinfo, lseek_nolock, set_doserrno, set_errno, set_osfhnd, tsopen_mark, OpenStep,
-    CHSIZE_NOLOCK, DOSMAPERR, GET_FMODE, IMPORT_CLOSE_HANDLE, IMPORT_GET_FILE_TYPE,
+    doserrno_value, errno_value, invalid_parameter_zeros, ioinfo, set_doserrno, set_errno, tsopen_mark,
+    OpenStep, CHSIZE_NOLOCK, DOSMAPERR, GET_FMODE, IMPORT_CLOSE_HANDLE, IMPORT_GET_FILE_TYPE,
     IMPORT_GET_LAST_ERROR, INVOKE_WATSON_ADDR, READ_NOLOCK, UMASK,
 };
 use crate::prelude::*;
@@ -481,7 +480,7 @@ fn wtsopen_body(
     } else if flags & 0x10 != 0 {
         attributes |= 0x1000_0000;
     }
-    let handle = alloc_osfhnd(e);
+    let handle = e.call(0x00ee_2f83, &args![]).u32();
     e.mem.set_u32(handle_out, handle);
     if handle == 0xffff_ffff {
         set_doserrno(e, 0);
@@ -529,7 +528,7 @@ fn wtsopen_body(
     } else if kind == 3 {
         osfile |= 8;
     }
-    set_osfhnd(e, handle, os_handle);
+    e.call(0x00ee_2d3e, &args![handle, os_handle]);
     osfile |= 1;
     let entry = ioinfo(e, handle);
     e.mem.set_u8(entry + 4, osfile);
@@ -567,7 +566,7 @@ fn wtsopen_body(
     match step {
         OpenStep::Done => {}
         OpenStep::Failed => {
-            close_nolock(e, handle);
+            e.call(0x00ed_809e, &args![handle]);
             return errno_value(e);
         }
         OpenStep::Invalid => return 0x16,
@@ -590,7 +589,7 @@ fn wtsopen_body(
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             e.call(DOSMAPERR, &args![error]);
             clear_open(e, handle);
-            free_osfhnd(e, handle);
+            e.call(0x00ee_2dbf, &args![handle]);
             return errno_value(e);
         }
         let entry = ioinfo(e, handle);
@@ -604,7 +603,9 @@ fn wtsopen_body(
 /// `_doserrno` fails), read it (one byte into a zeroed word, which is compared as a 16-bit word), cut the file there when it is 0x1a (`_chsize_nolock` with the
 /// sign-extended position), seek back to 0.
 fn wtsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
-    let end = lseek_nolock(e, handle, 0xffff_ffff, 2);
+    let end = e
+        .call(0x00ed_d009, &args![handle, 0xffff_ffffu32, 2u32])
+        .u32();
     if end == 0xffff_ffff {
         if doserrno_value(e) == 0x83 {
             return OpenStep::Done;
@@ -628,7 +629,7 @@ fn wtsopen_cut_ctrl_z(e: &mut Engine, handle: u32) -> OpenStep {
             return OpenStep::Failed;
         }
     }
-    if lseek_nolock(e, handle, 0, 0) == 0xffff_ffff {
+    if e.call(0x00ed_d009, &args![handle, 0u32, 0u32]).u32() == 0xffff_ffff {
         return OpenStep::Failed;
     }
     OpenStep::Done

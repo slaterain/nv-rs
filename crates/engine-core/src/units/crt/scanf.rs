@@ -261,7 +261,7 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
     let flags = flags | 1;
     e.mem.set_u32(stream + 0xc, flags);
     if flags & 0x10c == 0 {
-        getbuf(e, Ptr::new(stream));
+        e.call(0x00ed_ecf7, &[stream]);
     } else {
         let base = e.mem.u32(stream + 8);
         e.mem.set_u32(stream, base);
@@ -356,7 +356,7 @@ pub fn ungetc_nolock(e: &mut Engine, c: u32, stream: Ptr) -> i32 {
         return -1;
     }
     if e.mem.u32(stream + 8) == 0 {
-        getbuf(e, Ptr::new(stream));
+        e.call(0x00ed_ecf7, &[stream]);
     }
     let at = e.mem.u32(stream);
     if at == e.mem.u32(stream + 8) {

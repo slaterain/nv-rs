@@ -20,9 +20,10 @@ const HANDLER: u32 = 0x0e30_0000;
 /// +0xc), the locks 1, 0xa and 0xb set up, one `ioinfo` block of 32 closed entries, three
 /// busy streams and a free `__piob` slot, `_get_fmode` (in another crate) doubled to the
 /// text default, and the platform's own file, error and critical-section calls at their
-/// import slots. Answers the engine and the thread block.
+/// import slots, whose words the loader sets. Answers the engine and the thread block.
 fn engine() -> (Engine, u32) {
     let mut e = Engine::new();
+    e.map(0x00fd_f000, 0x1000);
     e.map(0x0126_f000, 0x2000);
     e.map(0x011c_1000, 0x2000);
     e.map(0x0127_0000, 0x2000);
