@@ -1,7 +1,7 @@
 //! `LoadedAreaBound` (`fallout shared/havok/loadedareabound.cpp`): six phantoms, the walls of a box
 //! around the loaded cells. A body that touches one is pushed back in or moved to where it can stay.
 
-use super::{filter, keyframe, FAMILY};
+use super::{filter, keyframe, maths, FAMILY};
 use crate::multibound::GridCellArray;
 use crate::{collision, dispatch, extra_data, game_update, image, multibound, scene};
 use engine_core::ptr::Ptr;
@@ -128,18 +128,6 @@ fn wall_pointer(this: Ptr<LoadedAreaBound>, wall: u32) -> u32 {
 
 fn hit_map(this: Ptr<LoadedAreaBound>) -> u32 {
     this.addr().wrapping_add(LoadedAreaBound::HitMap.off)
-}
-
-/// A `MOVAPS` load.
-fn vector(e: &Engine, at: u32) -> [f32; 4] {
-    std::array::from_fn(|lane| e.mem.f32(at.wrapping_add(4 * lane as u32)))
-}
-
-/// A `MOVAPS` store.
-fn set_vector(e: &mut Engine, at: u32, value: [f32; 4]) {
-    for (lane, value) in (0u32..).zip(value) {
-        e.mem.set_f32(at.wrapping_add(4 * lane), value);
-    }
 }
 
 /// The address of a vector's component.
@@ -491,11 +479,11 @@ fn keep_hits(e: &mut Engine, this: Ptr<LoadedAreaBound>, frame: u32) {
 // Typed from 00627920
 /// `hkVector4::mul4` by an `hkSimdReal` (`thiscall(this, factor)`, `RET 4`).
 pub fn scale_by(e: &mut Engine, this: Ptr, factor: Ptr) {
-    let value = vector(e, this.addr());
+    let value = maths::load(e, this.addr());
     e.with_stack(0x10, |e, lanes| {
         let lanes = e.call(SPLAT, &args![factor, lanes]).u32();
-        let product = mulps(vector(e, lanes), value);
-        set_vector(e, this.addr(), product);
+        let product = mulps(maths::load(e, lanes), value);
+        maths::store(e, this.addr(), product);
     });
 }
 
@@ -828,15 +816,15 @@ fn include(e: &mut Engine, boxes: Boxes) {
 // Typed from 006285e0
 /// `hkVector4::setMin4` (`thiscall(this, first, second)`, `RET 8`).
 pub fn set_minimum(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
-    let result = minps(vector(e, first.addr()), vector(e, second.addr()));
-    set_vector(e, this.addr(), result);
+    let result = minps(maths::load(e, first.addr()), maths::load(e, second.addr()));
+    maths::store(e, this.addr(), result);
 }
 
 // Typed from 00628640
 /// `hkVector4::setMax4` (`thiscall(this, first, second)`, `RET 8`).
 pub fn set_maximum(e: &mut Engine, this: Ptr, first: Ptr, second: Ptr) {
-    let result = maxps(vector(e, first.addr()), vector(e, second.addr()));
-    set_vector(e, this.addr(), result);
+    let result = maxps(maths::load(e, first.addr()), maths::load(e, second.addr()));
+    maths::store(e, this.addr(), result);
 }
 
 // Typed from 006286a0
