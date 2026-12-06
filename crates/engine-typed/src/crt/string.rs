@@ -11,9 +11,8 @@ use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
-/// The invalid-parameter report (`00ec7c30`), `__tolower_l` (`00ec6695`), `__toupper_l`
-/// (`00eca6de`), `__stricmp_l` (`00ec680f`) and `__strnicmp_l` (`00ec7dce`).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
+/// `__tolower_l` (`00ec6695`), `__toupper_l` (`00eca6de`), `__stricmp_l` (`00ec680f`) and
+/// `__strnicmp_l` (`00ec7dce`).
 const TOLOWER_L: u32 = 0x00ec_6695;
 const TOUPPER_L: u32 = 0x00ec_a6de;
 const STRICMP_L: u32 = 0x00ec_680f;
@@ -27,7 +26,11 @@ const STRUNCATE: u32 = 0x50;
 fn report(e: &mut Engine, code: u32) {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(slot.addr(), code);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
 }
 
 /// `A` to `Z` folded to lower case (`c - 0x41 <= 0x19` unsigned, plus 0x20).

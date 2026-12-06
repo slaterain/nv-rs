@@ -10,17 +10,15 @@
 //! multibyte locale, `__isctype_l`.
 
 use super::{
-    chunk, fill, low_half, move_up, overlaps_above, signed, small, unsigned, FAMILY, SCAN,
+    chunk, fill, low_half, move_up, overlaps_above, runtime, signed, small, thread_data, unsigned,
+    FAMILY, SCAN,
 };
 use engine_core::x87::x87_load64;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `_LocaleUpdate::_LocaleUpdate` (`00ec660e`, thiscall: the object, the locale or null),
-/// `__isctype_l` (`00ed41e7`, cdecl: character, mask, locale object), the invalid-parameter report
-/// (`00ec7c30`) and `__gcvt_s` (`00ecdbf6`, cdecl: buffer, size, the double, digits).
-const LOCALE_UPDATE: u32 = 0x00ec_660e;
+/// `__isctype_l` (`00ed41e7`, cdecl: character, mask, locale object) and `__gcvt_s` (`00ecdbf6`,
+/// cdecl: buffer, size, the double, digits).
 const ISCTYPE_L: u32 = 0x00ed_41e7;
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
 const GCVT_S: u32 = 0x00ec_dbf6;
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
@@ -243,14 +241,22 @@ fn ctype(e: &Engine, table: u32, c: u8) -> u32 {
 pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flags: u32) -> u32 {
     e.with_stack(0x14, |e, frame| {
         let update = frame.addr();
-        e.call(LOCALE_UPDATE, &args![update, locale]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_660e,
+            thread_data::locale_update(e, update, locale)
+        );
         if end != 0 {
             e.mem.set_u32(end, text);
         }
         if text == 0 || (base != 0 && !(2..=0x24).contains(&base)) {
             let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
             e.mem.set_u32(slot.addr(), EINVAL);
-            e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+            typed_call!(
+                FAMILY,
+                0x00ec_7c30,
+                runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+            );
             locale_update_release(e, update);
             return 0;
         }

@@ -13,18 +13,13 @@
 //! `fprintf`, `_fsopen` and `fwrite` are not modelled: their `__finally` unlock runs inline, as in the translation, and so
 //! does the one `_fsopen` reaches through `__local_unwind4` for an empty path. The low-level I/O
 //! (`_fileno`, `_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`, `_ftbuf`,
-//! `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`), the error routines and
-//! the Windows imports are called by address.
+//! `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`) and the Windows imports
+//! are called by address; the error routines are this family's (`runtime.rs`).
 
-use super::{math, mem, signed, unsigned, FAMILY};
+use super::{math, mem, runtime, signed, unsigned, FAMILY};
 use engine_core::abi::{Ret, RetVal};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// The invalid-parameter report (`00ec7c30`, cdecl, five words), `__doserrno` (`00ec85f6`) and
-/// `_dosmaperr` (`00ec8609`, cdecl: the Windows error).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
-const DOSERRNO: u32 = 0x00ec_85f6;
-const DOSMAPERR: u32 = 0x00ec_8609;
 /// `_lock` (`00eddf39`) and `_unlock` (`00edde5f`), cdecl: the lock number.
 const LOCK: u32 = 0x00ed_df39;
 const UNLOCK: u32 = 0x00ed_de5f;
@@ -81,7 +76,11 @@ fn set_errno(e: &mut Engine, code: u32) {
 /// `errno` set to `EINVAL` and the invalid-parameter report with five zeros, as each refusal does.
 fn refuse(e: &mut Engine) {
     set_errno(e, EINVAL);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
 }
 
 /// The stream's flags with `bits` set.
@@ -342,18 +341,18 @@ pub fn fwrite(e: &mut Engine, buffer: Ptr, size: u32, count: u32, stream: Ptr) -
 /// anything else answers 0.
 pub fn access_s(e: &mut Engine, path: Ptr, mode: u32) -> u32 {
     if path.addr() == 0 || mode & 0xffff_fff9 != 0 {
-        let dos = e.call(DOSERRNO, &args![]).u32();
-        e.mem.set_u32(dos, 0);
+        let dos: Ptr = typed_call!(FAMILY, 0x00ec_85f6, runtime::doserrno(e));
+        e.mem.set_u32(dos.addr(), 0);
         refuse(e);
         return EINVAL;
     }
     let attributes = e.call(GET_FILE_ATTRIBUTES, &args![path]).u32();
     if attributes == 0xffff_ffff {
         let code = e.call(GET_LAST_ERROR, &args![]).u32();
-        e.call(DOSMAPERR, &args![code]);
+        typed_call!(FAMILY, 0x00ec_8609, runtime::dosmaperr(e, code));
     } else if attributes & 0x10 == 0 && attributes & 1 != 0 && mode & 2 != 0 {
-        let dos = e.call(DOSERRNO, &args![]).u32();
-        e.mem.set_u32(dos, 5);
+        let dos: Ptr = typed_call!(FAMILY, 0x00ec_85f6, runtime::doserrno(e));
+        e.mem.set_u32(dos.addr(), 5);
         set_errno(e, EACCES);
     } else {
         return 0;

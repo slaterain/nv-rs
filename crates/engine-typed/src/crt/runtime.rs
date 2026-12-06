@@ -17,7 +17,7 @@
 //! translation is skipped, and one that stops part-way ends there while the exit goes on, as the
 //! translation's run of the handlers does.
 
-use super::{low_byte, low_word, math, signed, unsigned, FAMILY};
+use super::{low_byte, low_word, math, signed, thread_data, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// The `MemoryManager` singleton (`00401020` answers its address) and its `Allocate`
@@ -29,11 +29,6 @@ const ALLOCATE: u32 = 0x00aa_3e40;
 const ONEXIT: u32 = 0x00ec_6553;
 const MSIZE: u32 = 0x00ec_d31f;
 const REALLOC_CRT: u32 = 0x00ed_0d70;
-/// `__encode_pointer` (`00ed0f17`), `__decode_pointer` (`00ed0f92`), one word each, and
-/// `__encoded_null` (`00ed0f89`), none.
-const ENCODE_POINTER: u32 = 0x00ed_0f17;
-const DECODE_POINTER: u32 = 0x00ed_0f92;
-const ENCODED_NULL: u32 = 0x00ed_0f89;
 /// The start and the end (one past the last word) of the table of exit functions, both kept
 /// encoded.
 const ONEXIT_BEGIN: u32 = 0x0127_1a8c;
@@ -126,9 +121,9 @@ pub fn eh_vector_destructor_iterator(
 /// stored encoded, the end moved one word on (encoded) and the function answered.
 pub fn onexit_nolock(e: &mut Engine, function: u32) -> u32 {
     let encoded = e.mem.u32(ONEXIT_BEGIN);
-    let begin = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let begin = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     let encoded = e.mem.u32(ONEXIT_END);
-    let end = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let end = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     if end < begin {
         return 0;
     }
@@ -157,13 +152,17 @@ pub fn onexit_nolock(e: &mut Engine, function: u32) -> u32 {
             }
         }
         slot = block.wrapping_add(unsigned(signed(used) >> 2).wrapping_mul(4));
-        let encoded = e.call(ENCODE_POINTER, &args![block]).u32();
+        let encoded = typed_call!(FAMILY, 0x00ed_0f17, thread_data::encode_pointer(e, block));
         e.mem.set_u32(ONEXIT_BEGIN, encoded);
     }
-    let encoded = e.call(ENCODE_POINTER, &args![function]).u32();
+    let encoded = typed_call!(
+        FAMILY,
+        0x00ed_0f17,
+        thread_data::encode_pointer(e, function)
+    );
     e.mem.set_u32(slot, encoded);
     let next = slot.wrapping_add(4);
-    let encoded = e.call(ENCODE_POINTER, &args![next]).u32();
+    let encoded = typed_call!(FAMILY, 0x00ed_0f17, thread_data::encode_pointer(e, next));
     e.mem.set_u32(ONEXIT_END, encoded);
     function
 }
@@ -193,7 +192,7 @@ pub fn fn_00ec7c30(
     reserved: u32,
 ) {
     let encoded = e.mem.u32(INVALID_PARAMETER_HANDLER);
-    let handler = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let handler = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     if handler != 0 {
         e.call(handler, &args![expression, function, file, line, reserved]);
         return;
@@ -313,7 +312,7 @@ pub fn amsg_exit(e: &mut Engine, number: u32) {
     e.call(FF_MSGBANNER, &args![]);
     e.call(NMSG_WRITE, &args![number]);
     let encoded = e.mem.u32(ENCODED_EXIT);
-    let exit = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let exit = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     e.call(exit, &args![0xffu32]);
 }
 
@@ -364,12 +363,12 @@ fn run_exit_table(e: &mut Engine, (start, end): (u32, u32)) {
 fn run_onexit(e: &mut Engine) {
     e.mem.map(ONEXIT_END, 8);
     let encoded = e.mem.u32(ONEXIT_BEGIN);
-    let mut low = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let mut low = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     if low == 0 {
         return;
     }
     let encoded = e.mem.u32(ONEXIT_END);
-    let end = e.call(DECODE_POINTER, &args![encoded]).u32();
+    let end = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
     let (mut seen_begin, mut seen_end) = (low, end);
     let mut at = end;
     loop {
@@ -377,7 +376,7 @@ fn run_onexit(e: &mut Engine) {
         if at < low {
             break;
         }
-        let null = e.call(ENCODED_NULL, &args![]).u32();
+        let null = typed_call!(FAMILY, 0x00ed_0f89, thread_data::encoded_null(e));
         if e.mem.u32(at) == null {
             continue;
         }
@@ -385,14 +384,14 @@ fn run_onexit(e: &mut Engine) {
             break;
         }
         let word = e.mem.u32(at);
-        let f = e.call(DECODE_POINTER, &args![word]).u32();
-        let null = e.call(ENCODED_NULL, &args![]).u32();
+        let f = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, word));
+        let null = typed_call!(FAMILY, 0x00ed_0f89, thread_data::encoded_null(e));
         e.mem.set_u32(at, null);
         exit_handler(e, f);
         let encoded = e.mem.u32(ONEXIT_BEGIN);
-        let begin = e.call(DECODE_POINTER, &args![encoded]).u32();
+        let begin = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
         let encoded = e.mem.u32(ONEXIT_END);
-        let end = e.call(DECODE_POINTER, &args![encoded]).u32();
+        let end = typed_call!(FAMILY, 0x00ed_0f92, thread_data::decode_pointer(e, encoded));
         if seen_begin != begin || seen_end != end {
             (seen_begin, low, seen_end, at) = (begin, begin, end, end);
         }

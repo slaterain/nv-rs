@@ -12,7 +12,7 @@
 //! runs them: `_initptd`'s as calls of their own functions, `__updatetlocinfo`'s (the unlock) in
 //! place, as that function's own code. No floats.
 
-use super::FAMILY;
+use super::{runtime, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// `TlsAlloc`, `TlsGetValue`, `TlsSetValue` and `TlsFree` (import slots).
@@ -64,8 +64,7 @@ const LOCALE_LOCK: u32 = 0xc;
 const MBC_LOCK: u32 = 0xd;
 /// `_initptd`'s second `__finally` block (`00ed115c`, no arguments): `_unlock(0xC)`.
 const INITPTD_UNLOCK_LOCALE: u32 = 0x00ed_115c;
-/// `_amsg_exit` (`00eccc55`, cdecl: run-time error number) and `_RT_LOCALE`.
-const AMSG_EXIT: u32 = 0x00ec_cc55;
+/// `_RT_LOCALE`, the run-time error number `_amsg_exit` (`00eccc55`) is given.
 const RT_LOCALE: u32 = 0x20;
 /// `__updatetmbcinfo` (`00ed3cdf`, no arguments).
 const UPDATE_TMBCINFO: u32 = 0x00ed_3cdf;
@@ -384,7 +383,7 @@ pub fn update_tlocinfo(e: &mut Engine) -> u32 {
         info
     };
     if info == 0 {
-        e.call(AMSG_EXIT, &args![RT_LOCALE]);
+        typed_call!(FAMILY, 0x00ec_cc55, runtime::amsg_exit(e, RT_LOCALE));
     }
     info
 }
