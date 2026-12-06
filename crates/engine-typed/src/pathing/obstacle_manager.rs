@@ -112,7 +112,7 @@ fn obstacle_is_active(e: &mut Engine, slot: u32) -> bool {
 }
 
 /// A list or queue operation that takes the address of a word value.
-fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
+pub(super) fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), value);
         e.call(operation, &args![list, slot]);
