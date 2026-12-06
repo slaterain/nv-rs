@@ -8,8 +8,9 @@
 // The SSE2 helpers split words into lanes, as the translation's do: no game code, and the
 // type-aware ban on truncating casts in `typed` is for what is.
 
+use super::FAMILY;
 use engine_core::x87::{x87_fchs, x87_frndint, x87_load64, X87Ext};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The extended half pi (`011c1d0a`) `atan2`'s handler loads.
 const HALF_PI_EXTENDED: u32 = 0x011c_1d0a;
@@ -147,10 +148,15 @@ pub fn frnd(_e: &mut Engine, x: f64) -> f64 {
 /// `_dosmaperr` (LIBCMT/dosmap.c, engine map), cdecl: stores the Windows error in `_doserrno`
 /// and its `errno` (`_get_errno_from_oserr`) in `errno`.
 pub fn dosmaperr(e: &mut Engine, code: u32) {
-    let doserrno_slot: engine_core::Ptr<()> = e.call(0x00ec_85f6, &args![]).ptr();
+    let doserrno_slot: engine_core::Ptr<()> =
+        typed_call!(FAMILY, 0x00ec_85f6, super::runtime::doserrno(e));
     e.mem.set_u32(doserrno_slot.addr(), code);
-    let mapped = e.call(0x00ec_85a1, &args![code]).u32();
-    let errno_slot: engine_core::Ptr<()> = e.call(0x00ec_85e3, &args![]).ptr();
+    let mapped: u32 = typed_call!(
+        FAMILY,
+        0x00ec_85a1,
+        super::runtime::get_errno_from_oserr(e, code)
+    );
+    let errno_slot: engine_core::Ptr<()> = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(errno_slot.addr(), mapped);
 }
 

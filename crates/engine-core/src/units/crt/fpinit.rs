@@ -104,7 +104,7 @@ pub fn controlfp_s(e: &mut Engine, current: u32, new: u32, mask: u32) -> u32 {
         }
         let slot = errno(e);
         e.mem.set_u32(slot.addr(), 0x16);
-        fn_00ec7c30(e, 0, 0, 0, 0, 0);
+        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0x16;
     }
     let state = control87(e, new, mask);

@@ -637,7 +637,7 @@ pub fn output_s_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u
         let fail = |e: &mut Engine| {
             let error = errno(e);
             e.mem.set_u32(error.addr(), 0x16);
-            fn_00ec7c30(e, 0, 0, 0, 0, 0);
+            e.call(INVALID_PARAMETER_ADDR, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             locale_update_release(e, update);
             -1
         };

@@ -14,6 +14,16 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::units::crt::fdiv as fdiv_core;
 use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
+// Batch core-001: the rest of the runtime's own file, in four parts.
+#[path = "typed_crt/runtime.rs"]
+mod runtime;
+#[path = "typed_crt/stdio.rs"]
+mod stdio;
+#[path = "typed_crt/text_arith.rs"]
+mod text_arith;
+#[path = "typed_crt/thread_data.rs"]
+mod thread_data;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
@@ -28,6 +38,8 @@ const OUT: u32 = 0x0502_0000;
 
 /// The thread data block `__getptd_noexit` and `_getptd` hand back.
 const PTD: u32 = 0x0504_0000;
+/// The module handle `GetModuleHandleW` answers for `KERNEL32.DLL`.
+const KERNEL32: u32 = 0x7c80_0000;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -97,6 +109,16 @@ const CONTROL_WORDS: &[u32] = &[
 
 /// The exe's constants these routines read, the pages they live on, and the stand-ins.
 fn world(e: &mut Engine) {
+    world_without_getptd(e);
+    e.register(0x00ed_11de, |e, _| {
+        log(e, 0x11de, 0);
+        ret(PTD)
+    });
+}
+
+/// [`world`] without its `_getptd` stand-in, for a test that runs the translated `_getptd` on both
+/// sides.
+fn world_without_getptd(e: &mut Engine) {
     e.map(LOG, 0x2000);
     for page in [
         0x0101_2000,
@@ -136,10 +158,6 @@ fn world(e: &mut Engine) {
     }
     e.register(0x00ed_1165, |e, _| {
         log(e, 0x1165, 0);
-        ret(PTD)
-    });
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
         ret(PTD)
     });
     e.register(0x00ed_5255, |e, a| {
@@ -1057,7 +1075,7 @@ fn memcpy_s() {
         mem::memcpy_s(Ptr, u32, Ptr, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+    .translation_calls_plainly(&[0x00ec_85e3])
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 4, 0x10, 0x200]),
@@ -1748,7 +1766,7 @@ fn crte_initp_eh_hooks() {
 fn crte_fileno() {
     Diff::new(entry!(0x00ed_806c, crt_e::fileno(Ptr) -> u32))
         .common()
-        .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+        .translation_calls_plainly(&[0x00ec_85e3])
         .inputs(&[Input::Of(&[0, OUT, OUT + 0x10])])
         .setup(|e, case| {
             crte_world(e);
@@ -1987,7 +2005,6 @@ const CRTB_TLS_GET_VALUE: u32 = 0x00fd_f044;
 const CRTB_GET_MODULE_HANDLE_W: u32 = 0x00fd_f198;
 const CRTB_SLEEP: u32 = 0x00fd_f104;
 const CRTB_GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
-const CRTB_WAITING: u32 = 0x00ec_cc25;
 const CRTB_BLOCK: u32 = 0x0500_2000;
 const CRTB_GET_VALUE: u32 = 0x0500_1000;
 const CRTB_CACHED: u32 = 0x0500_3000;
@@ -2058,7 +2075,6 @@ fn crtb_encode_pointer() {
         .common()
         .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
         .setup(crtb_pointer_setup(0x1f8))
-        .translation_calls_plainly(&[CRTB_WAITING])
         .run()
         .assert_same();
 }
@@ -2069,7 +2085,6 @@ fn crtb_decode_pointer() {
         .common()
         .inputs(&[Input::Of(&[0x1234_5678, 0]), Input::Of(CRTB_BITS)])
         .setup(crtb_pointer_setup(0x1fc))
-        .translation_calls_plainly(&[CRTB_WAITING])
         .run()
         .assert_same();
 }
@@ -2419,7 +2434,6 @@ const DOS_ERRORS: &[u32] = &[
 fn crtc_dosmaperr() {
     Diff::new(entry!(0x00ec_8609, crt_c::dosmaperr(u32)))
         .common()
-        .translation_calls_plainly(&[0x00ec_85f6, 0x00ec_85a1, 0x00ec_85e3])
         .inputs(&[Input::Of(DOS_ERRORS), Input::Of(&[0])])
         .setup(with(|e, case| {
             // The first three `errtable` pairs, so a code can match the table.
@@ -3831,8 +3845,9 @@ fn answer(e: &Engine, n: u32) -> Ret {
 }
 
 /// [`world`] and the pages the glue reaches past it: the stand-ins' answers, the exit table's and
-/// the TLS callback's page, the stream table's handle blocks; `_lock`, `_unlock`,
-/// `__unlock_file` and `_unlock_fhandle` stood in.
+/// the TLS callback's page, the stream table's handle blocks; `_lock`, `_unlock` and
+/// `_unlock_fhandle` stood in, and `LeaveCriticalSection`, which `__unlock_file` (a CRT native)
+/// reaches for a stream outside `_iob`.
 fn glue_world(e: &mut Engine) {
     world(e);
     e.map(ANSWERS, 0x1000);
@@ -3849,8 +3864,8 @@ fn glue_world(e: &mut Engine) {
         log(e, 0xde5f, a[0]);
         ret(0)
     });
-    e.register(0x00ec_e08e, |e, a| {
-        log(e, 0xe08e, a[0]);
+    e.register(0x00fd_f100, |e, a| {
+        log(e, 0xf100, a[0]);
         ret(0)
     });
     e.register(0x00ee_2f5c, |e, a| {
@@ -3902,17 +3917,45 @@ fn image(e: &mut Engine, variant: u32) {
 
 const IMAGE_VARIANTS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
 
+/// Sizes that leave `esp + 4 - size` aligned or not (the size grows by its low bits, all ones when
+/// that carries), within the mapped stack and past it. `__alloca_probe` (`00ec8660`) is a CRT
+/// native and runs: past the stack its read of the page below stops, as the exe's would fault.
 #[test]
 fn alloca_probe_16() {
+    const STACK: u32 = 0x0510_0000;
     Diff::new(entry!(0x00ec_5ec0, glue::alloca_probe_16(u32, u32) -> u32))
         .common()
         .inputs(&[
-            Input::Word,
-            Input::Of(&[0x0019_fff0, 0x0019_fffc, 0x0019_fff3, 0, 0xffff_fffc, 8]),
+            Input::Of(&[
+                0,
+                4,
+                0x13,
+                0xfec,
+                0x1000,
+                0x2404,
+                0x6ff0,
+                0x7ffc,
+                0x8000,
+                0xffff_fff0,
+                0xffff_fffc,
+                0xffff_ffff,
+            ]),
+            Input::Of(&[
+                STACK + 0x7ff0,
+                STACK + 0x7ffc,
+                STACK + 0x7ff3,
+                STACK + 0x4008,
+            ]),
         ])
+        .expect_stops(|case| {
+            let (size, esp) = (case.word(0), case.word(1));
+            let size = size.saturating_add(esp.wrapping_add(4).wrapping_sub(size) & 0xf);
+            esp.saturating_sub(size) < STACK
+        })
         .setup(|e, case| {
             glue_world(e);
-            e.register(0x00ec_8660, |_, a| ret(a[1].wrapping_sub(a[0])));
+            e.map(STACK, 0x8000);
+            e.mem.set_u32(case.word(1), 0x00ab_cdef);
             case.words()
         })
         .run()
@@ -4361,9 +4404,11 @@ fn cinit() {
                 log(e, 0x248e, 0);
                 ret(0)
             });
-            e.register(0x00ec_658f, |e, a| {
-                log(e, 0x658f, a[0]);
-                ret(0)
+            // `_atexit` (`00ec658f`) is a CRT native: `__onexit` logs the function it is handed
+            // and answers it (stored).
+            e.register(0x00ec_6553, |e, a| {
+                log(e, 0x6553, a[0]);
+                ret(a[0])
             });
             vec![case.word(0)]
         })
@@ -4371,18 +4416,20 @@ fn cinit() {
         .assert_same();
 }
 
+/// `doexit(code, 0, 0)`. `doexit` (`00eccd99`) is a CRT native and runs over its own tests' exit
+/// tables ([`runtime::exit_world`]): every table, after a finished exit or not.
 #[test]
 fn exit() {
     Diff::new(entry!(0x00ec_cec5, glue::exit(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[
+            Input::Of(&[0, 3, 0xffff_ffff]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0, 1]),
+        ])
         .setup(|e, case| {
-            glue_world(e);
-            e.register(0x00ec_cd99, |e, a| {
-                log(e, 0xcd99, a[0]);
-                ret(0)
-            });
-            case.words()
+            runtime::exit_world(e, case.word(1), 0, case.word(2));
+            vec![case.word(0)]
         })
         .run()
         .assert_same();
@@ -4506,11 +4553,15 @@ fn is_nonwritable_in_current_image() {
 }
 
 /// The thread's locale for the accessors: the global one, or another that the thread's
-/// `_ownlocale` or the global status keeps, or that `___updatetlocinfo` refreshes.
+/// `_ownlocale` or the global status keeps, or that `___updatetlocinfo` refreshes. That is a CRT
+/// native and runs: under `_lock(0xC)` it puts the global info in the thread's slot, raising its
+/// counts and lowering the old info's (`InterlockedIncrement` and `InterlockedDecrement` log the
+/// count's address); the old info keeps a count, so nothing is freed.
 fn thread_locales(e: &mut Engine, case: &Case) -> Vec<u32> {
     glue_world(e);
-    let (global, own, refreshed) = (OUT + 0x400, OUT + 0x500, OUT + 0x600);
-    for (n, info) in [global, own, refreshed].iter().enumerate() {
+    let (global, own) = (OUT + 0x400, OUT + 0x500);
+    for (n, info) in [global, own].iter().enumerate() {
+        e.mem.set_u32(*info, 2);
         e.mem.set_u32(info + 0xc8, 0x0c80_0000 + n as u32);
     }
     e.mem.set_u32(PTLOCINFO, global);
@@ -4518,9 +4569,21 @@ fn thread_locales(e: &mut Engine, case: &Case) -> Vec<u32> {
         .set_u32(PTD + 0x6c, if case.word(0) == 0 { global } else { own });
     e.mem.set_u32(PTD + 0x70, case.word(1));
     e.mem.set_u32(GLOBAL_LOCALE_STATUS, case.word(2));
-    e.mem.set_u32(ANSWERS, refreshed);
-    e.register(0x00ec_f742, |e, _| answer(e, 0));
+    interlocked_counts(e);
     vec![]
+}
+
+/// `InterlockedIncrement` and `InterlockedDecrement`, which the CRT's locale reference walks reach:
+/// they log the count's address and leave it.
+fn interlocked_counts(e: &mut Engine) {
+    e.register(0x00fd_f1c0, |e, a| {
+        log(e, 0xf1c0, a[0]);
+        ret(0)
+    });
+    e.register(0x00fd_f1c4, |e, a| {
+        log(e, 0xf1c4, a[0]);
+        ret(0)
+    });
 }
 
 const LOCALE_INPUTS: &[Input] = &[
@@ -4551,9 +4614,10 @@ fn lc_handle_func() {
 
 /// `setlocale` over every branch: categories in range and past it, no text, `"C"` and another text,
 /// no new info, `__setlocale_nolock` failing or not, and the thread's `_ownlocale` and the global
-/// status keeping the global locale or not. `strcmp`, `memcpy` and `___removelocaleref` run in this
-/// family (the import `InterlockedDecrement` under the last stands in); the rest of the locale
-/// machinery is stood in (the slot setter stores the info it is given).
+/// status keeping the global locale or not. `strcmp`, `memcpy`, `___updatetlocinfo`,
+/// `__updatetlocinfoEx_nolock`, the reference walks (`___addlocaleref`, `___removelocaleref`) and
+/// `___freetlocinfo` run in this family, with `InterlockedIncrement`, `InterlockedDecrement` and
+/// `free` logging what they are given; the rest of the locale machinery is stood in.
 #[test]
 fn setlocale() {
     Diff::new(entry!(0x00ed_036e, glue::setlocale(u32, u32) -> u32))
@@ -4575,16 +4639,24 @@ fn setlocale() {
                 e.mem.set_u32(OUT + 0x800 + 4 * i, 0x0800_0000 + i);
                 e.mem.set_u32(OUT + 0x900 + 4 * i, 0x0900_0000 + i);
             }
+            // The new info as `___freetlocinfo` frees it when `__setlocale_nolock` fails: no
+            // `lconv` or ctype tables, the C locale's `lc_time` and category names and no wide
+            // names, so only the info itself goes to `free`. The global info keeps a count, so
+            // swapping it out frees nothing.
+            e.mem.set_u32(OUT + 0x8bc, 0);
+            e.mem.set_u32(OUT + 0x8c0, 0);
+            e.mem.set_u32(OUT + 0x8d4, 0x011c_2a98);
+            for i in 0..6 {
+                e.mem.set_u32(OUT + 0x848 + 0x10 * i, 0x011c_2318);
+                e.mem.set_u32(OUT + 0x84c + 0x10 * i, 0);
+            }
+            e.mem.set_u32(OUT + 0xa00, 1);
             e.mem.set_u32(PTLOCINFO, OUT + 0xa00);
             e.mem.set_u32(PTD + 0x6c, OUT + 0x900);
             e.mem.set_u32(PTD + 0x70, case.word(4));
             e.mem.set_u32(GLOBAL_LOCALE_STATUS, case.word(5));
             e.mem.set_u32(ANSWERS, case.word(2));
             e.mem.set_u32(ANSWERS + 4, case.word(3));
-            e.register(0x00ec_f742, |e, _| {
-                log(e, 0xf742, 0);
-                ret(OUT + 0x900)
-            });
             e.register(0x00ed_0d24, |e, _| answer(e, 0));
             e.register(0x00ec_f6de, |e, a| {
                 let w = e.mem.u32(a[1] + 0xc);
@@ -4592,18 +4664,9 @@ fn setlocale() {
                 ret(0)
             });
             e.register(0x00ed_0153, |e, _| answer(e, 1));
-            e.register(0x00ec_f704, |e, a| {
-                e.mem.set_u32(a[0], a[1]);
-                ret(a[1])
-            });
-            // `___removelocaleref` (`00ecf645`) is a CRT native: it lowers each count through
-            // `InterlockedDecrement`, which logs the count's address.
-            e.register(0x00fd_f1c4, |e, a| {
-                log(e, 0xf1c4, a[0]);
-                ret(0)
-            });
-            e.register(0x00ec_f46d, |e, a| {
-                log(e, 0xf46d, a[0]);
+            interlocked_counts(e);
+            e.register(0x00ec_d291, |e, a| {
+                log(e, 0xd291, a[0]);
                 ret(0)
             });
             e.register(0x00ec_f7b8, |e, _| {

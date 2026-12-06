@@ -10,8 +10,8 @@
 use super::{
     alloc_osfhnd, close_nolock, doserrno_value, errno_value, free_osfhnd, invalid_parameter_zeros,
     ioinfo, lseek_nolock, set_doserrno, set_errno, set_osfhnd, tsopen_mark, OpenStep,
-    CHSIZE_NOLOCK, GET_FMODE, IMPORT_CLOSE_HANDLE, IMPORT_GET_FILE_TYPE, IMPORT_GET_LAST_ERROR,
-    INVOKE_WATSON_ADDR, READ_NOLOCK, UMASK,
+    CHSIZE_NOLOCK, DOSMAPERR, GET_FMODE, IMPORT_CLOSE_HANDLE, IMPORT_GET_FILE_TYPE,
+    IMPORT_GET_LAST_ERROR, INVOKE_WATSON_ADDR, READ_NOLOCK, UMASK,
 };
 use crate::prelude::*;
 
@@ -510,14 +510,14 @@ fn wtsopen_body(
     if os_handle == 0xffff_ffff {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        e.call(0x00ec_8609, &args![error]);
+        e.call(DOSMAPERR, &args![error]);
         return errno_value(e);
     }
     let kind = e.call(IMPORT_GET_FILE_TYPE, &args![os_handle]).u32();
     if kind == 0 {
         clear_open(e, handle);
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        e.call(0x00ec_8609, &args![error]);
+        e.call(DOSMAPERR, &args![error]);
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
         if error == 0 {
             set_errno(e, 0xd);
@@ -588,7 +588,7 @@ fn wtsopen_body(
         let reopened = open(e, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-            e.call(0x00ec_8609, &args![error]);
+            e.call(DOSMAPERR, &args![error]);
             clear_open(e, handle);
             free_osfhnd(e, handle);
             return errno_value(e);

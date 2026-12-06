@@ -87,7 +87,7 @@ pub fn fgets(e: &mut Engine, buffer: Ptr, count: i32, stream: Ptr) -> Ptr {
     if count == 0 {
         return Ptr::new(0);
     }
-    lock_file(e, Ptr::new(stream));
+    e.call(LOCK_FILE, &args![stream]);
     if e.mem.u8(stream + 0xc) & 0x40 == 0 {
         let handle = e.call(FILENO, &args![stream]).u32();
         let refused = e.mem.u8(stream_ioinfo(e, handle) + 0x24) & 0x7f != 0
@@ -132,7 +132,7 @@ pub fn fgets(e: &mut Engine, buffer: Ptr, count: i32, stream: Ptr) -> Ptr {
             e.mem.set_u8(at, 0);
         }
     }
-    unlock_file(e, Ptr::new(stream));
+    e.call(UNLOCK_FILE, &args![stream]);
     Ptr::new(result)
 }
 
@@ -440,7 +440,7 @@ fn read_into(
         if error == 0x6d {
             return (total, 0);
         }
-        e.call(0x00ec_8609, &args![error]);
+        e.call(DOSMAPERR, &args![error]);
         return (total, -1);
     }
     total = total.wrapping_add(got);
@@ -588,7 +588,7 @@ fn read_into(
         .u32();
     if characters == 0 {
         let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
-        e.call(0x00ec_8609, &args![error]);
+        e.call(DOSMAPERR, &args![error]);
         return (kept, -1);
     }
     let entry = ioinfo(e, handle);
@@ -855,9 +855,9 @@ pub fn ftell(e: &mut Engine, stream: Ptr) -> u32 {
         invalid_parameter_zeros(e);
         return 0xffff_ffff;
     }
-    lock_file(e, stream);
+    e.call(LOCK_FILE, &args![stream]);
     let result = ftell_nolock(e, stream);
-    unlock_file(e, stream);
+    e.call(UNLOCK_FILE, &args![stream]);
     result
 }
 
@@ -906,9 +906,9 @@ pub fn fseek(e: &mut Engine, stream: Ptr, offset: u32, origin: u32) -> u32 {
         invalid_parameter_zeros(e);
         return 0xffff_ffff;
     }
-    lock_file(e, stream);
+    e.call(LOCK_FILE, &args![stream]);
     let result = fseek_nolock(e, stream, offset, origin);
-    unlock_file(e, stream);
+    e.call(UNLOCK_FILE, &args![stream]);
     result
 }
 
@@ -1072,14 +1072,14 @@ pub fn fread_s(
         invalid_parameter_zeros(e);
         return 0;
     }
-    lock_file(e, stream);
+    e.call(LOCK_FILE, &args![stream]);
     let result = e
         .call(
             FREAD_NOLOCK_S,
             &args![destination, size, element, count, stream],
         )
         .u32();
-    unlock_file(e, stream);
+    e.call(UNLOCK_FILE, &args![stream]);
     result
 }
 
@@ -1105,7 +1105,7 @@ pub fn printf(e: &mut Engine, format: Ptr, args: &[u32]) -> i32 {
         return -1;
     }
     let stdout = e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20);
-    lock_file2(e, 1, Ptr::new(stdout));
+    e.call(LOCK_FILE2, &args![1u32, stdout]);
     let stream = e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20);
     let flag = e.call(STBUF, &args![stream]).u32();
     let size = 4 * (args.len() as u32).max(1);
@@ -1119,7 +1119,7 @@ pub fn printf(e: &mut Engine, format: Ptr, args: &[u32]) -> i32 {
     let stream = e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20);
     e.call(FTBUF, &args![flag, stream]);
     let stream = e.call(IOB_FUNC, &args![]).u32().wrapping_add(0x20);
-    unlock_file2(e, 1, Ptr::new(stream));
+    e.call(UNLOCK_FILE2, &args![1u32, stream]);
     result
 }
 
