@@ -7,7 +7,8 @@
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
 //! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
-//! the frond engine's guide (logging), `atexit` and `_invalid_parameter_noinfo` (a counter).
+//! the frond engine's guide (logging), `__onexit` (under `atexit`) and `_invalid_parameter_noinfo`
+//! (a counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
 //! use the game's translation.
@@ -58,6 +59,9 @@ const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
+/// `__onexit`, under `atexit` (a crt member): its stand-in takes the function without a table and
+/// answers it, so `atexit` answers 0 whichever side runs it.
+const ONEXIT: u32 = 0x00ec_6553;
 const PARSE_STRING: u32 = 0x00b3_ee40;
 const FROND_BEGIN_GUIDE: u32 = 0x00b1_88d0;
 const FROND_ADD_POINT: u32 = 0x00b1_8a60;
@@ -366,7 +370,7 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     ] {
         e.register(addr, double);
     }
-    e.register(0x00ec_658f, |_, _| Ret::default());
+    e.register(ONEXIT, |_, a| ret(a[0]));
     e.map(SSE2_PAGE, 0x1000);
     e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {

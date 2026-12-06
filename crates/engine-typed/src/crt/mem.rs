@@ -6,10 +6,8 @@ use super::{
     chunk, fill, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
     FAMILY, SCAN, SSE2_AVAILABLE,
 };
-use engine_core::{args, typed_call, Engine, Ptr};
+use engine_core::{typed_call, Engine, Ptr};
 
-/// `errno` (`_errno`, in this family) and the invalid-parameter report (`00ec7c30`, five words).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
 /// `EINVAL` and `ERANGE`.
 const EINVAL: u32 = 0x16;
 const ERANGE: u32 = 0x22;
@@ -272,7 +270,11 @@ pub fn memset_wrapper(e: &mut Engine, dst: Ptr, c: i32, n: u32) -> Ptr {
 fn invalid(e: &mut Engine, code: u32) -> u32 {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(slot.addr(), code);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
     code
 }
 

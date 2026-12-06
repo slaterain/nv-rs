@@ -11,9 +11,8 @@ use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
-/// The invalid-parameter report (`00ec7c30`), `__tolower_l` (`00ec6695`), `__toupper_l`
-/// (`00eca6de`), `__stricmp_l` (`00ec680f`) and `__strnicmp_l` (`00ec7dce`).
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
+/// `__tolower_l` (`00ec6695`), `__toupper_l` (`00eca6de`), `__stricmp_l` (`00ec680f`) and
+/// `__strnicmp_l` (`00ec7dce`).
 const TOLOWER_L: u32 = 0x00ec_6695;
 const TOUPPER_L: u32 = 0x00ec_a6de;
 const STRICMP_L: u32 = 0x00ec_680f;
@@ -27,7 +26,11 @@ const STRUNCATE: u32 = 0x50;
 fn report(e: &mut Engine, code: u32) {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(slot.addr(), code);
-    e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        super::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+    );
 }
 
 /// `A` to `Z` folded to lower case (`c - 0x41 <= 0x19` unsigned, plus 0x20).
@@ -41,7 +44,7 @@ fn fold(c: u8) -> u8 {
 }
 
 /// The length of the zero-terminated bytes at `text`.
-fn length(e: &Engine, text: u32) -> u32 {
+pub(crate) fn length(e: &Engine, text: u32) -> u32 {
     let mut buf = [0u8; SCAN];
     let mut at = text;
     loop {
@@ -97,11 +100,17 @@ pub fn strcpy(e: &mut Engine, dst: u32, src: u32) -> u32 {
     dst
 }
 
+/// Whether a dword may hold a zero byte: `((x + 0x7efefeff) ^ !x) & 0x81010100`, which never misses
+/// one and flags some dwords without one.
+#[inline(always)]
+pub(crate) fn may_hold_zero(x: u32) -> bool {
+    (x.wrapping_add(0x7efe_feff) ^ !x) & 0x8101_0100 != 0
+}
+
 /// `00ec63e5`'s steps: bytes until the source is 4-aligned (a zero is stored and ends it), then a
-/// dword at a time, stored whole unless the zero-byte test (`((x + 0x7efefeff) ^ !x) & 0x81010100`)
-/// flags it; a flagged dword ends with its first zero (1, 2, 3 or 4 bytes stored) or, without one,
-/// is stored whole.
-fn word_copy(e: &Engine, dst: u32, src: u32) {
+/// dword at a time, stored whole unless [`may_hold_zero`] flags it; a flagged dword ends with its
+/// first zero (1, 2, 3 or 4 bytes stored) or, without one, is stored whole.
+pub(crate) fn word_copy(e: &Engine, dst: u32, src: u32) {
     let (mut d, mut s) = (dst, src);
     while s & 3 != 0 {
         let b = e.mem.u8(s);
@@ -115,7 +124,7 @@ fn word_copy(e: &Engine, dst: u32, src: u32) {
     loop {
         let x = e.mem.u32(s);
         s = s.wrapping_add(4);
-        if (x.wrapping_add(0x7efe_feff) ^ !x) & 0x8101_0100 != 0 {
+        if may_hold_zero(x) {
             if x & 0xff == 0 {
                 e.mem.set_u8(d, 0);
                 return;

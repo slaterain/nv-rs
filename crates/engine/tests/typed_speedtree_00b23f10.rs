@@ -2,6 +2,8 @@
 //! Every fixture is built in memory. Container allocation, copies, checked iterators and cleanup
 //! run the game's translations; trigonometry and the vector/matrix and extents helpers outside
 //! this batch have deterministic stand-ins, with their argument bytes and effects compared.
+//! Where a case needs an allocation to fail, `MemoryManager::Allocate` stands in under the C
+//! runtime's `operator new`, which runs as itself on both sides.
 //! Both thread precisions are checked; ROUNDING_BY_THREAD isolates cancellation and subnormal
 //! cases that distinguish the running control word.
 
@@ -30,6 +32,9 @@ const SPECIAL: &[u32] = &[
     0x7fa0_0002,
 ];
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
+/// `MemoryManager::Allocate` (thiscall: the size is its second word), under the C runtime
+/// family's `operator new`, which runs as itself: the allocation-failure cases stand in here.
+const ALLOCATE: u32 = 0x00aa_3e40;
 
 fn ret(value: u32) -> Ret {
     Ret {
@@ -1697,7 +1702,7 @@ fn speedtree_build_lods() {
             e.mem.set_u8(t + 1, 0);
         }
         if m == 8 {
-            e.register(0x0040_1000, |_, _| ret(0));
+            e.register(ALLOCATE, |_, _| ret(0));
         }
         vec![
             t,
@@ -2138,11 +2143,11 @@ fn leaf_allocation_null_and_table_overflow() {
         e.mem.set_u16(source + 0x40, u16::MAX);
         // An empty vector can accept a null zero-size allocation. The table multiplication
         // for 513 textures and 65535 groups overflows; observe its sentinel without allocating it.
-        e.register(0x0040_1000, |e, a| {
-            ret(if a[0] == 0 || a[0] == u32::MAX {
+        e.register(ALLOCATE, |e, a| {
+            ret(if a[1] == 0 || a[1] == u32::MAX {
                 0
             } else {
-                e.mem.alloc(a[0])
+                e.mem.alloc(a[1])
             })
         });
         vec![t, 0, 0, source]

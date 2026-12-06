@@ -592,13 +592,14 @@ fn queue_doubles(e: &mut Engine) {
     e.register(0x0044_1440, constructor::<2>);
     e.register(0x0044_1920, constructor::<3>);
     e.register(0x0043_fd40, constructor::<4>);
-    // The memory manager: a block, or none when the world says so.
-    e.register(0x0040_1000, |e, a| {
+    // The memory manager's `Allocate` (`operator new` runs as itself, the C runtime's): a block,
+    // or none when the world says so.
+    e.register(0x00aa_3e40, |e, a| {
         if e.mem.u32(Q_ALLOC_FAILS) != 0 {
             return ret(0);
         }
-        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + a[0]);
-        ret(e.mem.alloc(a[0]))
+        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + a[1]);
+        ret(e.mem.alloc(a[1]))
     });
     // The memory contexts: their depth kept, each scope given the context it entered.
     e.register(0x0040_4eb0, |e, a| {
@@ -4231,11 +4232,12 @@ const XD_NOTED: &[u32] = &[
     XD_SLOT_3_FN,
 ];
 
-/// The family's stand-ins: `operator new`, the constructors (each giving its type), the callees
-/// of other units, the world vtable's slots.
+/// The family's stand-ins: the memory manager's `Allocate` under `operator new` (the C runtime's,
+/// which runs as itself), the constructors (each giving its type), the callees of other units, the
+/// world vtable's slots.
 fn xd_stand_ins(e: &mut Engine) {
     e.map(CONTROL, 0x1000);
-    e.register(0x0040_1000, xd_new);
+    e.register(0x00aa_3e40, |e, a| xd_new(e, &a[1..]));
     for &addr in XD_NOTED {
         e.register(addr, noted);
     }

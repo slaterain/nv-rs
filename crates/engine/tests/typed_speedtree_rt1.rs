@@ -103,7 +103,6 @@ fn world(e: &mut Engine) {
     e.mem.set_f32(0x0101_6248, 0.75);
     e.mem.set_f32(0x0102_295c, -0.5);
     e.mem.set_f32(0x0102_3cd8, 0.8);
-    e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(4))));
     e.register(0x0040_1030, |e, a| {
         e.mem.free(a[0]);
         Ret::default()

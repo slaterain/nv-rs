@@ -5,13 +5,23 @@
 //! would stop where the translation doesn't.
 //!
 //! What stands in: `__getptd_noexit`, `_getptd`, `__raise_exc_ex`, `___libm_error_support`,
-//! `__cintrindisp2` and the locale-aware case routines, each logging its words; everything else runs
-//! translated.
+//! `__cintrindisp2`, the locale-aware case routines and the kernel's `TlsGetValue`,
+//! `GetModuleHandleW` and `GetProcAddress`, each logging its words; everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::crt::{self, math, mem, string};
+
+// Batch core-001: the rest of the runtime's own file, in four parts.
+#[path = "typed_crt/runtime.rs"]
+mod runtime;
+#[path = "typed_crt/stdio.rs"]
+mod stdio;
+#[path = "typed_crt/text_arith.rs"]
+mod text_arith;
+#[path = "typed_crt/thread_data.rs"]
+mod thread_data;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -27,6 +37,8 @@ const OUT: u32 = 0x0502_0000;
 
 /// The thread data block `__getptd_noexit` and `_getptd` hand back.
 const PTD: u32 = 0x0504_0000;
+/// The module handle `GetModuleHandleW` answers for `KERNEL32.DLL`.
+const KERNEL32: u32 = 0x7c80_0000;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -96,6 +108,16 @@ const CONTROL_WORDS: &[u32] = &[
 
 /// The exe's constants these routines read, the pages they live on, and the stand-ins.
 fn world(e: &mut Engine) {
+    world_without_getptd(e);
+    e.register(0x00ed_11de, |e, _| {
+        log(e, 0x11de, 0);
+        ret(PTD)
+    });
+}
+
+/// [`world`] without its `_getptd` stand-in, for a test whose translation reaches `_getptd`
+/// plainly: there it runs translated on both sides.
+fn world_without_getptd(e: &mut Engine) {
     e.map(LOG, 0x2000);
     for page in [
         0x0101_2000,
@@ -137,10 +159,6 @@ fn world(e: &mut Engine) {
         log(e, 0x1165, 0);
         ret(PTD)
     });
-    e.register(0x00ed_11de, |e, _| {
-        log(e, 0x11de, 0);
-        ret(PTD)
-    });
     e.register(0x00ed_5255, |e, a| {
         for w in a {
             log(e, 0x5255, *w);
@@ -162,11 +180,21 @@ fn world(e: &mut Engine) {
             ..Ret::default()
         }
     });
-    // `__decode_pointer` (it reads the thread's slots through the kernel): no handler. And
-    // `__invoke_watson`, which the invalid-parameter report ends in without a handler (it ends the
-    // process): logged instead.
-    e.register(0x00ed_0f92, |e, a| {
-        log(e, 0x0f92, a[0]);
+    // `__decode_pointer` runs as the family's: no thread block (`TlsGetValue` answers 0) and no
+    // `DecodePointer` in `KERNEL32.DLL` (`GetModuleHandleW` finds it, `GetProcAddress` answers 0),
+    // so a pointer comes back as it is, and the invalid-parameter report finds no handler. And
+    // `__invoke_watson`, which that report ends in without a handler (it ends the process): logged
+    // instead.
+    e.register(0x00fd_f044, |e, a| {
+        log(e, 0xf044, a[0]);
+        ret(0)
+    });
+    e.register(0x00fd_f198, |e, a| {
+        log(e, 0xf198, a[0]);
+        ret(KERNEL32)
+    });
+    e.register(0x00fd_f0ac, |e, a| {
+        log(e, 0xf0ac, a[1]);
         ret(0)
     });
     e.register(0x00ec_7b08, |e, a| {
@@ -1021,7 +1049,7 @@ fn memcpy_s() {
         mem::memcpy_s(Ptr, u32, Ptr, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[0x00ec_85e3, 0x00ec_7c30])
+    .translation_calls_plainly(&[0x00ec_85e3])
     .inputs(&[
         Input::Of(&[1, 0]),
         Input::Of(&[0, 4, 0x10, 0x200]),
