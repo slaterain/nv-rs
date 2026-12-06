@@ -11,7 +11,8 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, math, mem, string};
+use engine_core::units::crt::fdiv as fdiv_core;
+use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, math, mem, string};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -2521,6 +2522,1278 @@ fn crtc_log10_sse2() {
             log10_tables(e);
             words(case.f64(0)).to_vec()
         }))
+        .run()
+        .assert_same();
+}
+
+// ---- The Pentium FDIV/FPREM workaround ----
+
+/// The register-form dispatcher's table (`011c259e`): the fragment of each selector, the exe's order.
+const FDIV_FRAGMENTS: [u32; 64] = [
+    0x00ed_6414,
+    0x00ed_641a,
+    0x00ed_641f,
+    0x00ed_6425,
+    0x00ed_642a,
+    0x00ed_6430,
+    0x00ed_6436,
+    0x00ed_643c,
+    0x00ed_6442,
+    0x00ed_645e,
+    0x00ed_6463,
+    0x00ed_6479,
+    0x00ed_647e,
+    0x00ed_649a,
+    0x00ed_64aa,
+    0x00ed_64be,
+    0x00ed_64ce,
+    0x00ed_64ee,
+    0x00ed_64f3,
+    0x00ed_650d,
+    0x00ed_6512,
+    0x00ed_6532,
+    0x00ed_6546,
+    0x00ed_655e,
+    0x00ed_6572,
+    0x00ed_6592,
+    0x00ed_6597,
+    0x00ed_65b1,
+    0x00ed_65b6,
+    0x00ed_65d6,
+    0x00ed_65ea,
+    0x00ed_6602,
+    0x00ed_6616,
+    0x00ed_6636,
+    0x00ed_663b,
+    0x00ed_6655,
+    0x00ed_665a,
+    0x00ed_667a,
+    0x00ed_668e,
+    0x00ed_66a6,
+    0x00ed_66ba,
+    0x00ed_66da,
+    0x00ed_66df,
+    0x00ed_66f9,
+    0x00ed_66fe,
+    0x00ed_671e,
+    0x00ed_6732,
+    0x00ed_674a,
+    0x00ed_675e,
+    0x00ed_677e,
+    0x00ed_6783,
+    0x00ed_679d,
+    0x00ed_67a2,
+    0x00ed_67c2,
+    0x00ed_67d6,
+    0x00ed_67ee,
+    0x00ed_6802,
+    0x00ed_6822,
+    0x00ed_6827,
+    0x00ed_6841,
+    0x00ed_6846,
+    0x00ed_6866,
+    0x00ed_687a,
+    0x00ed_6892,
+];
+
+/// An extended value's parts: its sign and exponent, its significand.
+type Parts = (u16, u64);
+
+/// The extended values the routine's and the partial remainder's frame slots, and the register
+/// stacks of the translation's callers, are taken from, by index: (sign and exponent,
+/// significand). Plain numbers; divisors the exe's table marks (significand bits 56 to 58 set, bits
+/// 59 to 62 = 13, 1, 4 and 10), one it doesn't (3), one marked (7) with the exponent 0x7fff (a
+/// signalling NaN); a dividend with the exponent 1, and a marked divisor with it; denormals, one
+/// that the denormal scale turns into a marked divisor; zero, a pseudo-denormal, an unnormal,
+/// infinity, the indefinite NaN; a large number, a dividend exponent above 0x7fbe, and a negative
+/// denormal.
+const FDIV_VALUES: &[Parts] = &[
+    (0x3fff, 0xc000_0000_0000_0000),
+    (0xc001, 0xe800_0000_0000_0000),
+    (0x3fff, 0x9f12_3456_789a_bcde),
+    (0x4005, 0xef12_3456_789a_bcde),
+    (0x3fff, 0x8f12_3456_789a_bcde),
+    (0x7fff, 0xbf12_3456_789a_bcde),
+    (0x0001, 0xc000_0000_0000_0001),
+    (0x0000, 0x0000_0001_0000_0000),
+    (0x0000, 0x0ef1_2345_6789_abcd),
+    (0x0000, 0x0000_0000_0000_0000),
+    (0x0000, 0x8000_0000_0000_0001),
+    (0x0005, 0x4000_0000_0000_0000),
+    (0x7fff, 0x8000_0000_0000_0000),
+    (0xffff, 0xc000_0000_0000_0000),
+    (0x43e1, 0xbf3f_4cd0_8d2b_9c00),
+    (0x7fc0, 0x8000_0000_0000_0000),
+    (0x0000, 0x0000_0003_0000_0007),
+    (0x0005, 0x8000_0000_0000_0001),
+    (0x8000, 0x0000_0000_dead_beef),
+    (0x3ffd, 0xaaaa_aaaa_aaaa_aaab),
+    (0x4002, 0xa712_3456_789a_bcdf),
+    (0xbffe, 0xd712_3456_789a_bcdd),
+    (0x0001, 0xef00_0000_0000_0003),
+];
+
+/// Every index into [`FDIV_VALUES`].
+const FDIV_ALL: &[u32] = &[
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+];
+
+/// Dividends and divisors (extended) whose quotient as a double under the control word 0x027f
+/// differs from the unscaled one only through the scaling: a marked divisor of each of the table's
+/// five bytes (1, 4, 7, 10, 13) with the scale 0.9375, and one with a dividend exponent of 1 (the
+/// scale 1.0625).
+const FDIV_SCALED: &[(Parts, Parts)] = &[
+    (
+        (0x3fff, 0x8fd6_ae32_fa3a_8a42),
+        (0x3fff, 0x8fbf_69e5_4a22_964a),
+    ),
+    (
+        (0x4001, 0xb53d_c011_a04c_5084),
+        (0x3fff, 0xa79a_c918_20b9_bc71),
+    ),
+    (
+        (0x4000, 0x9e45_9267_e7ad_479f),
+        (0x3fff, 0xbf72_8993_3f39_5667),
+    ),
+    (
+        (0x3ffe, 0xbd20_e3ae_0480_e966),
+        (0x3fff, 0xd733_d71d_a1d6_56c2),
+    ),
+    (
+        (0x4001, 0xb35e_ff53_6168_513e),
+        (0x3fff, 0xefa7_8450_12ac_df14),
+    ),
+    (
+        (0x0001, 0xd4b2_794e_f61f_2edc),
+        (0x0001, 0xefdc_543c_8f99_cf89),
+    ),
+];
+
+/// The doubles the registers are taken from, by index: plain numbers; divisors the exe's table
+/// marks (bits 59 to 62 of the extended significand = 3, unmarked, then 1, 4, 7 (3145727, the
+/// flaw's known divisor, after its dividend 4195835), 10 and 13); denormals, one marked once
+/// normalised; zeros, infinity, NaNs (a signalling one), the largest double and a third.
+const FDIV_REGISTER_VALUES: &[u64] = &[
+    0x3ff8_0000_0000_0000,
+    0xc01d_0000_0000_0000,
+    0x3ff3_e000_0000_0000,
+    0x3ff1_e123_4567_89ab,
+    0x4014_e000_0000_0000,
+    0x4150_017e_c000_0000,
+    0x4147_ffff_8000_0000,
+    0xbffa_e000_0000_0001,
+    0x3ffd_e555_5555_5555,
+    0x0000_0000_0000_0001,
+    0x000e_f000_0000_0000,
+    0x0000_0000_0000_0000,
+    0x8000_0000_0000_0000,
+    0x7ff0_0000_0000_0000,
+    0x7ff8_0000_0000_0000,
+    0x7ff4_0000_0000_0001,
+    0x7fef_ffff_ffff_ffff,
+    0x3fd5_5555_5555_5555,
+];
+
+/// Every index into [`FDIV_REGISTER_VALUES`].
+const FDIV_REGISTERS_ALL: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+
+/// The register values that stand around the ones a case varies: plain, distinct numbers.
+const FDIV_AROUND: [f64; 8] = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+
+/// An extended value's three words.
+fn ext_words((sign_exponent, significand): Parts) -> [u32; 3] {
+    [
+        significand as u32,
+        (significand >> 32) as u32,
+        u32::from(sign_exponent),
+    ]
+}
+
+/// The value at an index of [`FDIV_VALUES`], as three words.
+fn fdiv_value(index: u32) -> [u32; 3] {
+    ext_words(FDIV_VALUES[index as usize])
+}
+
+/// The value at an index of [`FDIV_VALUES`].
+fn fdiv_ext(index: u32) -> X87Ext {
+    let (sign_exponent, significand) = FDIV_VALUES[index as usize];
+    X87Ext::from_parts(sign_exponent, significand)
+}
+
+/// The double at an index of [`FDIV_REGISTER_VALUES`], as two words.
+fn register_value(index: u32) -> [u32; 2] {
+    words(f64::from_bits(FDIV_REGISTER_VALUES[index as usize]))
+}
+
+/// `count` registers as doubles, `ST0` first: [`FDIV_AROUND`]'s, with `ST0` and `ST(i)` from the
+/// case's indexes.
+fn register_words(count: usize, st0: u32, i: usize, sti: u32) -> Vec<u32> {
+    (0..count)
+        .flat_map(|k| match k {
+            0 => register_value(st0),
+            _ if k == i => register_value(sti),
+            _ => words(FDIV_AROUND[k]),
+        })
+        .collect()
+}
+
+/// The workaround's data as the exe has it: the two divisor test tables (`011c2540`, `011c255c`)
+/// marking bits 59 to 62 = 1, 4, 7, 10 and 13; the scales 0.9375 and 1.0625 and a denormal
+/// divisor's 2^63 (floats); the partial remainder's 2^64 and 2^-64, its halving 0.5 (doubles) and
+/// the extended operand of its last `FPREM` (0x7ffe, 0xffff000000000000); and the dispatcher's
+/// table.
+fn fdiv_data(e: &mut Engine) {
+    for table in [0x011c_2540, 0x011c_255c] {
+        for marked in [1, 4, 7, 10, 13] {
+            e.mem.set_u8(table + marked, marked as u8);
+        }
+    }
+    e.mem.set_u32(0x011c_2550, 0.9375f32.to_bits());
+    e.mem.set_u32(0x011c_2554, 1.0625f32.to_bits());
+    e.mem.set_u32(0x011c_2558, 2f32.powi(63).to_bits());
+    e.mem.set_u64(0x011c_2574, 2f64.powi(64).to_bits());
+    e.mem.set_u64(0x011c_257c, 2f64.powi(-64).to_bits());
+    e.mem.set_u64(0x011c_258c, 0.5f64.to_bits());
+    e.mem.set_u64(0x011c_2594, 0xffff_0000_0000_0000);
+    e.mem.set_u16(0x011c_259c, 0x7ffe);
+    for (k, fragment) in (0u32..).zip(FDIV_FRAGMENTS) {
+        e.mem.set_u32(0x011c_259e + 4 * k, fragment);
+    }
+}
+
+/// A setup from a function of the case: the world, the workaround's data, the words.
+fn fdiv_with(
+    f: impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static,
+) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        world(e);
+        fdiv_data(e);
+        f(e, case)
+    }
+}
+
+/// A fragment's test: `ST0` and the register it names varied over every value, on eight registers
+/// or on as few as it needs.
+trait Fragment {
+    fn fragment(self, selector: usize) -> Diff;
+}
+
+impl Fragment for Diff {
+    fn fragment(self, selector: usize) -> Diff {
+        let i = selector >> 3;
+        self.common()
+            .inputs(&[
+                Input::Of(FDIV_REGISTERS_ALL),
+                Input::Of(FDIV_REGISTERS_ALL),
+                Input::Of(&[0, 1]),
+            ])
+            .max_cases(160)
+            .setup(fdiv_with(move |_, case| {
+                let count = if case.word(2) == 0 { 8 } else { i + 1 };
+                register_words(count, case.word(0), i, case.word(1))
+            }))
+    }
+}
+
+/// The routine by address: every divisor against every dividend, under every saved word; the
+/// control-word slots hold leftovers.
+#[test]
+fn fdiv_routine() {
+    Diff::new(entry!(
+        0x00ed_62f0,
+        fdiv::fdiv_routine(fdiv::Extended, fdiv::Extended, u32, u32) -> f64
+    ))
+    .common()
+    .control_words(&saved_words())
+    .inputs(&[Input::Of(FDIV_ALL), Input::Of(FDIV_ALL)])
+    .max_cases(FDIV_VALUES.len() * FDIV_VALUES.len())
+    .setup(fdiv_with(|_, case| {
+        let mut words = fdiv_value(case.word(0)).to_vec();
+        words.extend(fdiv_value(case.word(1)));
+        words.extend([0xdead_0000, 0xbeef_ffff]);
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// The routine on the operands whose quotient shows the scaling, each of the table's bytes.
+#[test]
+fn fdiv_routine_scales() {
+    Diff::new(entry!(
+        0x00ed_62f0,
+        fdiv::fdiv_routine(fdiv::Extended, fdiv::Extended, u32, u32) -> f64
+    ))
+    .common()
+    .control_words(&saved_words())
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .setup(fdiv_with(|_, case| {
+        let (dividend, divisor) = FDIV_SCALED[case.word(0) as usize];
+        let mut words = ext_words(divisor).to_vec();
+        words.extend(ext_words(dividend));
+        words.extend([0, 0]);
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// The selectors with a fragment that divides, with leftovers in `EAX`'s upper bits now and then.
+const FDIV_SELECTORS: &[u32] = &[
+    0x00,
+    0x02,
+    0x04,
+    0x05,
+    0x06,
+    0x07,
+    0x08,
+    0x0a,
+    0x0c,
+    0x0d,
+    0x0e,
+    0x0f,
+    0x10,
+    0x12,
+    0x14,
+    0x15,
+    0x16,
+    0x17,
+    0x18,
+    0x1a,
+    0x1c,
+    0x1d,
+    0x1e,
+    0x1f,
+    0x20,
+    0x22,
+    0x24,
+    0x25,
+    0x26,
+    0x27,
+    0x28,
+    0x2a,
+    0x2c,
+    0x2d,
+    0x2e,
+    0x2f,
+    0x30,
+    0x32,
+    0x34,
+    0x35,
+    0x36,
+    0x37,
+    0x38,
+    0x3a,
+    0x3c,
+    0x3d,
+    0x3e,
+    0x3f,
+    0xc5,
+    0x1234_5638,
+    0xffff_ffd2,
+];
+
+/// The selectors whose fragment raises `INT 6`.
+const FDIV_INVALID_SELECTORS: &[u32] = &[
+    0x01,
+    0x03,
+    0x09,
+    0x0b,
+    0x11,
+    0x13,
+    0x19,
+    0x1b,
+    0x21,
+    0x23,
+    0x29,
+    0x2b,
+    0x31,
+    0x33,
+    0x39,
+    0x3b,
+    0xffff_ff01,
+];
+
+/// The dispatcher by address: every selector, `ST0` and the register it names varied, on eight
+/// registers or on as few as the selector needs (`ST0` alone for register 0's, whose popping forms
+/// then leave the stack empty).
+#[test]
+fn fdiv_registers_dispatch() {
+    Diff::new(entry!(
+        0x00ed_6407,
+        fdiv::fdiv_registers(u32, fdiv::Registers) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(FDIV_SELECTORS),
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(&[0, 2, 5, 6, 8, 10]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(600)
+    .setup(fdiv_with(|_, case| {
+        let selector = case.word(0);
+        let i = (selector >> 3 & 7) as usize;
+        let count = if case.word(3) == 0 { 8 } else { i + 1 };
+        let mut words = vec![selector];
+        words.extend(register_words(count, case.word(1), i, case.word(2)));
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// Register 0's forms on `ST0` alone: `FDIVP ST0, ST0` and `FDIVRP ST0, ST0` (selectors 5 and 7)
+/// leave the stack empty.
+#[test]
+fn fdiv_registers_on_st0_alone() {
+    Diff::new(entry!(
+        0x00ed_6407,
+        fdiv::fdiv_registers(u32, fdiv::Registers) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0x00, 0x02, 0x04, 0x05, 0x06, 0x07, 0xc5]),
+        Input::Of(FDIV_REGISTERS_ALL),
+    ])
+    .setup(fdiv_with(|_, case| {
+        let mut words = vec![case.word(0)];
+        words.extend(register_value(case.word(1)));
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// The invalid selectors stop both sides at their `INT 6`.
+#[test]
+fn fdiv_registers_invalid() {
+    Diff::new(entry!(
+        0x00ed_6407,
+        fdiv::fdiv_registers(u32, fdiv::Registers) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&[Input::Of(FDIV_INVALID_SELECTORS)])
+    .expect_stops(|_| true)
+    .setup(fdiv_with(|_, case| {
+        let mut words = vec![case.word(0)];
+        words.extend(register_words(8, 0, 1, 2));
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// Words past a fixed form's, which it does not read: none, one, or three.
+const FDIV_EXTRA_WORDS: &[u32] = &[0, 1, 3];
+
+/// A register entry's setup: `ST0` and `ST1` from the case's first two words, then as many words
+/// past the form as its third says.
+fn two_registers(case: &Case) -> Vec<u32> {
+    let mut out = register_words(2, case.word(0), 1, case.word(1));
+    out.extend((0..case.word(2)).map(|k| 0x7b + k));
+    out
+}
+
+#[test]
+fn fdiv_register_entries() {
+    let inputs = [
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(FDIV_EXTRA_WORDS),
+    ];
+    Diff::new(entry!(
+        0x00ed_68a6,
+        fdiv::divide_st1_by_st0(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_68b9,
+        fdiv::divide_st0_by_st1(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6acc,
+        fdiv::divide_st1_by_st0_kept(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6ae1,
+        fdiv::divide_st0_by_st1_kept(fdiv::Stack<2>) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&inputs)
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+}
+
+/// The float operands: plain ones, one the exe's table doesn't mark (bits 59 to 62 = 3), one for
+/// each byte it marks (1, 4, 7, 10, 13), a denormal, zeros, infinities and NaNs (a signalling one
+/// with a payload).
+const FDIV_FLOATS: &[u32] = &[
+    0x3f80_0000,
+    0xc0e8_0000,
+    0x3f9f_0000,
+    0x3f8f_0000,
+    0x40a7_0000,
+    0xbfbf_0000,
+    0x3fd7_0000,
+    0x3fef_1234,
+    0x0000_0001,
+    0x0000_0000,
+    0x8000_0000,
+    0x7f80_0000,
+    0xff80_0000,
+    0x7fc0_0000,
+    0x7f80_0001,
+    0xffa1_2345,
+];
+
+/// The double operands, by index: as [`FDIV_FLOATS`], 3145727 among the marked ones, a denormal
+/// and the largest double.
+const FDIV_DOUBLES: &[u64] = &[
+    0x3ff0_0000_0000_0000,
+    0xc01d_0000_0000_0000,
+    0x3ff3_e000_0000_0000,
+    0x3ff1_e000_0000_0000,
+    0x3ff4_e000_0000_0000,
+    0x4147_ffff_8000_0000,
+    0x3ffa_e000_0000_0000,
+    0x3ffd_e123_4567_89ab,
+    0x0000_0000_0000_0001,
+    0x0000_0000_0000_0000,
+    0x8000_0000_0000_0000,
+    0x7ff0_0000_0000_0000,
+    0xfff0_0000_0000_0000,
+    0x7ff8_0000_0000_0000,
+    0x7ff0_0000_0000_0001,
+    0xfff4_5678_9abc_def0,
+    0x7fef_ffff_ffff_ffff,
+];
+
+/// The integer operands: plain ones, one the exe's table doesn't mark (159), one for each byte it
+/// marks (143, 167, 191, 215, 239, -239, and 3145727), zero, the extremes, and words whose low
+/// halves are -3 and 239.
+const FDIV_INTEGERS: &[u32] = &[
+    1,
+    0xffff_ffd8,
+    159,
+    143,
+    167,
+    191,
+    215,
+    239,
+    0xffff_ff11,
+    3_145_727,
+    0,
+    0x7fff,
+    0x8000,
+    0x7fff_ffff,
+    0x8000_0000,
+    0xabcd_fffd,
+    0xabcd_00ef,
+];
+
+/// A memory-operand entry's inputs: the operand, `ST0`, and how many words past the form.
+fn memory_inputs(operands: &'static [u32]) -> [Input; 3] {
+    [
+        Input::Of(operands),
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(FDIV_EXTRA_WORDS),
+    ]
+}
+
+/// A memory-operand entry's words: `ST0`, the operand's, then the words past the form.
+fn memory_words(operand: &[u32], case: &Case) -> Vec<u32> {
+    let mut words = register_value(case.word(1)).to_vec();
+    words.extend(operand);
+    words.extend((0..case.word(2)).map(|k| 0x7b + k));
+    words
+}
+
+/// The register and memory entries on deeper stacks than their uniform forms carry, called
+/// directly: `ST0` comes out as on `ST0` alone (or `ST0` and `ST1`), and every register below as
+/// it was, up to a full stack (where a memory entry keeps `ST1` aside, `00ed68dd`).
+#[test]
+fn fdiv_entries_on_deeper_stacks() {
+    type Entry = fn(&mut Engine, fdiv::Registers) -> fdiv::Registers;
+    let memory: [(&str, Entry); 8] = [
+        ("fdiv_m32", |e, r| {
+            fdiv::fdiv_m32(e, fdiv::Stack(r), 0x3fef_1234)
+        }),
+        ("fdiv_m64", |e, r| {
+            fdiv::fdiv_m64(e, fdiv::Stack(r), 0x4147_ffff_8000_0000)
+        }),
+        ("fdiv_m16i", |e, r| {
+            fdiv::fdiv_m16i(e, fdiv::Stack(r), 0xabcd_00ef)
+        }),
+        ("fdiv_m32i", |e, r| fdiv::fdiv_m32i(e, fdiv::Stack(r), 191)),
+        ("fdivr_m32", |e, r| {
+            fdiv::fdivr_m32(e, fdiv::Stack(r), 0x40a7_0000)
+        }),
+        ("fdivr_m64", |e, r| {
+            fdiv::fdivr_m64(e, fdiv::Stack(r), 0x3ffd_e123_4567_89ab)
+        }),
+        ("fdivr_m16i", |e, r| {
+            fdiv::fdivr_m16i(e, fdiv::Stack(r), 0xffff_fffd)
+        }),
+        ("fdivr_m32i", |e, r| {
+            fdiv::fdivr_m32i(e, fdiv::Stack(r), 3_145_727)
+        }),
+    ];
+    let register: [(&str, Entry); 4] = [
+        ("divide_st1_by_st0", |e, r| {
+            fdiv::divide_st1_by_st0(e, fdiv::Stack(r))
+        }),
+        ("divide_st0_by_st1", |e, r| {
+            fdiv::divide_st0_by_st1(e, fdiv::Stack(r))
+        }),
+        ("divide_st1_by_st0_kept", |e, r| {
+            fdiv::divide_st1_by_st0_kept(e, fdiv::Stack(r))
+        }),
+        ("divide_st0_by_st1_kept", |e, r| {
+            fdiv::divide_st0_by_st1_kept(e, fdiv::Stack(r))
+        }),
+    ];
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    fdiv_data(&mut e);
+    let around: Vec<X87Ext> = FDIV_AROUND.iter().map(|&x| X87Ext::load64(x)).collect();
+    for (taken, entries) in [(1, &memory[..]), (2, &register[..])] {
+        for &(name, entry) in entries {
+            for &top in FDIV_REGISTER_VALUES {
+                let top = X87Ext::load64(f64::from_bits(top));
+                let alone = entry(
+                    &mut e,
+                    fdiv::Registers(vec![around[7], top][2 - taken..].to_vec()),
+                );
+                for depth in taken + 1..=8 {
+                    let below = &around[..depth - taken];
+                    let mut regs = below.to_vec();
+                    regs.extend(&[around[7], top][2 - taken..]);
+                    let got = entry(&mut e, fdiv::Registers(regs));
+                    let mut want = below.to_vec();
+                    want.extend(&alone.0);
+                    assert_eq!(got.0, want, "{name} on {depth} registers, ST0 {top:x?}");
+                }
+            }
+        }
+    }
+}
+
+/// The indexes of [`FDIV_DOUBLES`].
+const FDIV_DOUBLE_INDEXES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
+/// A double operand's words, by its index.
+fn double_words(index: u32) -> [u32; 2] {
+    words(f64::from_bits(FDIV_DOUBLES[index as usize]))
+}
+
+#[test]
+fn fdiv_memory_entries() {
+    Diff::new(entry!(
+        0x00ed_68cc,
+        fdiv::fdiv_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_FLOATS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6918,
+        fdiv::fdiv_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| {
+        memory_words(&double_words(case.word(0)), case)
+    }))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6964,
+        fdiv::fdiv_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6998,
+        fdiv::fdiv_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fdivr_memory_entries() {
+    Diff::new(entry!(
+        0x00ed_69cc,
+        fdiv::fdivr_m32(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_FLOATS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a18,
+        fdiv::fdivr_m64(fdiv::Stack<1>, u64) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_DOUBLE_INDEXES))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| {
+        memory_words(&double_words(case.word(0)), case)
+    }))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a64,
+        fdiv::fdivr_m16i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_6a98,
+        fdiv::fdivr_m32i(fdiv::Stack<1>, u32) -> fdiv::Registers
+    ))
+    .common()
+    .inputs(&memory_inputs(FDIV_INTEGERS))
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| memory_words(&[case.word(0)], case)))
+    .run()
+    .assert_same();
+}
+
+/// The partial remainder by address: every dividend against every divisor, with a register below
+/// them or none, under every saved word.
+#[test]
+fn fprem_adjusted() {
+    Diff::new(entry!(
+        0x00ed_6cfc,
+        fdiv::fprem_adjusted(fdiv::Stack<2>) -> fdiv::Remainder
+    ))
+    .common()
+    .sets_control_word()
+    .control_words(&saved_words())
+    .inputs(&[
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(FDIV_REGISTERS_ALL),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| two_registers(case)))
+    .run()
+    .assert_same();
+}
+
+/// What the uniform answer leaves out: the partial remainder leaves the divisor in `ST1` as it was
+/// (a denormal one kept and put back, not the scaled one) and the registers below as they were.
+#[test]
+fn fprem_adjusted_leaves_the_divisor() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e);
+    fdiv_data(&mut e);
+    let below = X87Ext::load64(FDIV_AROUND[0]);
+    for dividend in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
+        for divisor in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
+            let regs = fdiv::Registers(vec![below, divisor, dividend]);
+            let left = fdiv::fprem_adjusted(&mut e, fdiv::Stack(regs));
+            assert_eq!(
+                left.regs.0[..2],
+                [below, divisor],
+                "{dividend:x?} rem {divisor:x?}"
+            );
+            assert_eq!(left.regs.0.len(), 3, "{dividend:x?} rem {divisor:x?}");
+            engine_core::units::crt::set_x87_control_word(&mut e, 0x027f);
+        }
+    }
+}
+
+/// The body by address: each `EDX` with every divisor, kept divisor and dividend.
+#[test]
+fn fprem_body() {
+    Diff::new(entry!(
+        0x00ed_6af6,
+        fdiv::fprem_body(u32, fdiv::Extended, fdiv::Extended, fdiv::Extended) -> fdiv::Remainder
+    ))
+    .common()
+    .control_words(&saved_words())
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(FDIV_ALL),
+        Input::Of(FDIV_ALL),
+        Input::Of(FDIV_ALL),
+    ])
+    .max_cases(400)
+    .setup(fdiv_with(|_, case| {
+        let mut words = vec![case.word(0)];
+        for k in 1..4 {
+            words.extend(fdiv_value(case.word(k)));
+        }
+        words
+    }))
+    .run()
+    .assert_same();
+}
+
+/// An engine with the workaround's data and the Pentium flag at 1, with only the translation or
+/// with the `crt` family on.
+fn flawed_engine(crt_on: bool) -> Engine {
+    let mut e = Engine::new_untyped_for_test();
+    if crt_on {
+        e.typed_apply_for_test(&[&crt::CRT, &leaf::LEAVES], "");
+    }
+    world(&mut e);
+    fdiv_data(&mut e);
+    e.mem.set_u32(0x0126_fd94, 1);
+    assert_eq!(e.typed_family_direct(crt::FAMILY), crt_on);
+    e.next_stack_local(4);
+    e
+}
+
+/// The mark [`locals_after`] fills the stack for locals with.
+const LOCALS_MARK: u8 = 0xa5;
+
+/// Runs `call` with the `size` bytes of the stack for locals just below its top filled with
+/// [`LOCALS_MARK`], and answers those bytes afterwards. The translation's routines keep the exe's
+/// frames there (`Engine::with_stack`); the native ones keep none: what a call leaves shows which
+/// ran.
+fn locals_after(e: &mut Engine, size: u32, call: impl FnOnce(&mut Engine)) -> Vec<u8> {
+    let (_, top) = e.locals_below();
+    e.mem.write(top - size, &vec![LOCALS_MARK; size as usize]);
+    call(e);
+    e.mem.bytes(top - size, size)
+}
+
+/// Whether `call` left the 0x200 bytes below the stack for locals' top as they were: no frame of
+/// the translation's.
+fn no_frame_below(e: &mut Engine, call: impl FnOnce(&mut Engine)) -> bool {
+    locals_after(e, 0x200, call)
+        .iter()
+        .all(|&b| b == LOCALS_MARK)
+}
+
+/// `exp`'s and `fmod`'s handlers hand `00ed6ae1` and `00ed6cfc` their whole register stack: the
+/// native versions run with the family on (no frame in the stack for locals) and the translation
+/// with it off (its frames there), and they leave every register at full width, the condition codes
+/// and the control word alike, under every saved word. Three registers: below, the divisor and the
+/// dividend.
+#[test]
+fn fdiv_callers_with_a_register_stack() {
+    let mut off = flawed_engine(false);
+    let mut on = flawed_engine(true);
+    let below = X87Ext::load64(FDIV_AROUND[0]);
+    for &word in &saved_words() {
+        for dividend in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
+            for divisor in FDIV_ALL.iter().map(|&k| fdiv_ext(k)) {
+                let what = format!("{dividend:x?} by {divisor:x?} under {word:04x}");
+                let mut stacks = Vec::new();
+                for (e, native) in [(&mut off, false), (&mut on, true)] {
+                    engine_core::units::crt::set_x87_control_word(e, word);
+                    let mut quotient = vec![below, divisor, dividend];
+                    let ran = no_frame_below(e, |e| {
+                        fdiv_core::call_divide_st0_by_st1_kept(e, &mut quotient)
+                    });
+                    assert_eq!(ran, native, "00ed6ae1 native: {what}");
+                    let after_divide = engine_core::units::crt::x87_control_word(e);
+                    engine_core::units::crt::set_x87_control_word(e, word);
+                    let mut remainder = vec![below, divisor, dividend];
+                    let mut status = 0;
+                    let ran = no_frame_below(e, |e| {
+                        status = fdiv_core::call_fprem_adjusted(e, &mut remainder)
+                    });
+                    assert_eq!(ran, native, "00ed6cfc native: {what}");
+                    let after_remainder = engine_core::units::crt::x87_control_word(e);
+                    stacks.push((quotient, after_divide, remainder, status, after_remainder));
+                }
+                assert_eq!(stacks[0], stacks[1], "{what}");
+            }
+        }
+    }
+}
+
+/// What `exp` and `fmod` read through the x87 dispatcher, as the exe has it: `FXAM`'s classes
+/// (`011c1d1c`), the double a NaN is added to (`011c1d14`, 1.0), `exp`'s bound (`011c274e`, an
+/// extended value), the tail's scales, bounds and factors (`010f33e0` to `010f3408`), and the exp and
+/// fmod descriptors (`011c276a`, `011c18e0`: the name, the argument count and flags, and the handler
+/// of each argument class).
+fn math_descriptors(e: &mut Engine) {
+    e.mem.write(
+        0x011c_1d1c,
+        &[8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8],
+    );
+    e.mem.set_u64(0x011c_1d14, 1.0f64.to_bits());
+    e.mem.set_u64(0x011c_274e, 0xffff_0000_0000_0000);
+    e.mem.set_u16(0x011c_2756, 0x400d);
+    e.map(0x010f_3000, 0x1000);
+    for (at, value) in [
+        (0x010f_33e0, f64::MAX),
+        (0x010f_33e8, f64::MIN_POSITIVE),
+        (0x010f_33f0, -1536.0),
+        (0x010f_33f8, 1536.0),
+        (0x010f_3400, f64::INFINITY),
+        (0x010f_3408, 0.0),
+    ] {
+        e.mem.set_u64(at, value.to_bits());
+    }
+    e.mem.write(0x011c_276a, b"\x03exp");
+    e.mem.write(0x011c_276a + 0xd, &[1, 0x14]);
+    for (k, target) in (0u32..).zip([0x00ed_9301u32, 0x00ed_265d, 0x00ed_2662, 0x00ed_9441]) {
+        e.mem.set_u32(0x011c_276a + 0x10 + 4 * k, target);
+    }
+    e.mem.write(0x011c_18e0, b"\x04fmod");
+    e.mem.write(0x011c_18e0 + 0xd, &[2, 0x16]);
+    for (k, target) in (0u32..).zip([
+        0x00ec_9144u32,
+        0x00ed_26f6,
+        0x00ed_268f,
+        0x00ed_26f6,
+        0x00ed_2654,
+        0x00ed_26f6,
+        0x00ed_268f,
+        0x00ed_26f6,
+        0x00ed_268d,
+        0x00ed_268d,
+        0x00ed_26b7,
+        0x00ed_268d,
+        0x00ed_26f6,
+        0x00ed_26f6,
+        0x00ed_268f,
+        0x00ed_26f6,
+    ]) {
+        e.mem.set_u32(0x011c_18e0 + 0x10 + 4 * k, target);
+    }
+}
+
+/// `exp` and `fmod` by address with the Pentium flag at 1 give, with the family on and off, what
+/// they give with the flag at 0. Where the flag sends them through `00ed6ae1` or `00ed6cfc` (`exp`
+/// with a negative fraction, `fmod` always), it adds the translation's frame to the stack for
+/// locals with the family off, and none with it on (the native routines ran).
+#[test]
+fn exp_and_fmod_with_the_pentium_flag() {
+    let mut off = flawed_engine(false);
+    let mut on = flawed_engine(true);
+    for e in [&mut off, &mut on] {
+        math_descriptors(e);
+    }
+    let runs = |e: &mut Engine, call: &dyn Fn(&mut Engine) -> u64| {
+        [0, 1].map(|flag| {
+            e.mem.set_u32(0x0126_fd94, flag);
+            let mut got = 0;
+            let locals = locals_after(e, 0x200, |e| got = call(e));
+            (got, locals)
+        })
+    };
+    let check = |what: &str,
+                 reached: bool,
+                 call: &dyn Fn(&mut Engine) -> u64,
+                 off: &mut Engine,
+                 on: &mut Engine| {
+        let [(off_plain, off_plain_locals), (off_flawed, off_flawed_locals)] = runs(off, call);
+        let [(on_plain, on_plain_locals), (on_flawed, on_flawed_locals)] = runs(on, call);
+        assert_eq!([off_flawed, on_plain, on_flawed], [off_plain; 3], "{what}");
+        assert_eq!(
+            off_flawed_locals != off_plain_locals,
+            reached,
+            "{what}: the translation's frame with the family off"
+        );
+        assert_eq!(
+            on_flawed_locals, on_plain_locals,
+            "{what}: a frame with the family on"
+        );
+        off_plain
+    };
+    for (x, reached) in [
+        (-2.75f64, false),
+        (-0.3, true),
+        (-100.125, true),
+        (0.4, true),
+        (0.3, false),
+    ] {
+        let what = format!("exp({x:e})");
+        let got = check(
+            &what,
+            reached,
+            &|e| e.call(0x00ec_ae30, &args![x]).f64().to_bits(),
+            &mut off,
+            &mut on,
+        );
+        let near = (f64::from_bits(got) / x.exp() - 1.0).abs();
+        assert!(near < 1e-12, "{what}: {:e}", f64::from_bits(got));
+    }
+    for (y, x) in [
+        (9.0f64, 4.0f64),
+        (-17.5, 0.75),
+        (1e300, 3.0),
+        (2.5e-300, 7e-310),
+        (4_195_835.0, 3_145_727.0),
+    ] {
+        let what = format!("fmod({y:e}, {x:e})");
+        let got = check(
+            &what,
+            true,
+            &|e| e.call(0x00ec_9130, &args![y, x]).f64().to_bits(),
+            &mut off,
+            &mut on,
+        );
+        assert_eq!(got, (y % x).to_bits(), "{what}");
+    }
+}
+
+#[test]
+fn fdiv_fragments_of_st0() {
+    Diff::new(entry!(0x00ed_6414, fdiv::form0_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x00)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_641f, fdiv::form2_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x02)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_642a, fdiv::form4_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x04)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6430, fdiv::form5_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x05)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6436, fdiv::form6_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x06)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_643c, fdiv::form7_st0(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x07)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st1() {
+    Diff::new(entry!(0x00ed_6442, fdiv::form0_st1(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x08)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6463, fdiv::form2_st1(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x0a)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_647e, fdiv::form4_st1(fdiv::Registers) -> fdiv::Written<1>))
+        .fragment(0x0c)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_649a, fdiv::form5_st1(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x0d)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_64aa, fdiv::form6_st1(fdiv::Registers) -> fdiv::Written<1>))
+        .fragment(0x0e)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_64be, fdiv::form7_st1(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x0f)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st2() {
+    Diff::new(entry!(0x00ed_64ce, fdiv::form0_st2(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x10)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_64f3, fdiv::form2_st2(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x12)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6512, fdiv::form4_st2(fdiv::Registers) -> fdiv::Written<2>))
+        .fragment(0x14)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6532, fdiv::form5_st2(fdiv::Registers) -> fdiv::Written<1>))
+        .fragment(0x15)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6546, fdiv::form6_st2(fdiv::Registers) -> fdiv::Written<2>))
+        .fragment(0x16)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_655e, fdiv::form7_st2(fdiv::Registers) -> fdiv::Written<1>))
+        .fragment(0x17)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st3() {
+    Diff::new(entry!(0x00ed_6572, fdiv::form0_st3(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x18)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6597, fdiv::form2_st3(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x1a)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_65b6, fdiv::form4_st3(fdiv::Registers) -> fdiv::Written<3>))
+        .fragment(0x1c)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_65d6, fdiv::form5_st3(fdiv::Registers) -> fdiv::Written<2>))
+        .fragment(0x1d)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_65ea, fdiv::form6_st3(fdiv::Registers) -> fdiv::Written<3>))
+        .fragment(0x1e)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6602, fdiv::form7_st3(fdiv::Registers) -> fdiv::Written<2>))
+        .fragment(0x1f)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st4() {
+    Diff::new(entry!(0x00ed_6616, fdiv::form0_st4(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x20)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_663b, fdiv::form2_st4(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x22)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_665a, fdiv::form4_st4(fdiv::Registers) -> fdiv::Written<4>))
+        .fragment(0x24)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_667a, fdiv::form5_st4(fdiv::Registers) -> fdiv::Written<3>))
+        .fragment(0x25)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_668e, fdiv::form6_st4(fdiv::Registers) -> fdiv::Written<4>))
+        .fragment(0x26)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_66a6, fdiv::form7_st4(fdiv::Registers) -> fdiv::Written<3>))
+        .fragment(0x27)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st5() {
+    Diff::new(entry!(0x00ed_66ba, fdiv::form0_st5(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x28)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_66df, fdiv::form2_st5(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x2a)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_66fe, fdiv::form4_st5(fdiv::Registers) -> fdiv::Written<5>))
+        .fragment(0x2c)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_671e, fdiv::form5_st5(fdiv::Registers) -> fdiv::Written<4>))
+        .fragment(0x2d)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6732, fdiv::form6_st5(fdiv::Registers) -> fdiv::Written<5>))
+        .fragment(0x2e)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_674a, fdiv::form7_st5(fdiv::Registers) -> fdiv::Written<4>))
+        .fragment(0x2f)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st6() {
+    Diff::new(entry!(0x00ed_675e, fdiv::form0_st6(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x30)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6783, fdiv::form2_st6(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x32)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_67a2, fdiv::form4_st6(fdiv::Registers) -> fdiv::Written<6>))
+        .fragment(0x34)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_67c2, fdiv::form5_st6(fdiv::Registers) -> fdiv::Written<5>))
+        .fragment(0x35)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_67d6, fdiv::form6_st6(fdiv::Registers) -> fdiv::Written<6>))
+        .fragment(0x36)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_67ee, fdiv::form7_st6(fdiv::Registers) -> fdiv::Written<5>))
+        .fragment(0x37)
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fdiv_fragments_of_st7() {
+    Diff::new(entry!(0x00ed_6802, fdiv::form0_st7(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x38)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6827, fdiv::form2_st7(fdiv::Registers) -> fdiv::Written<0>))
+        .fragment(0x3a)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6846, fdiv::form4_st7(fdiv::Registers) -> fdiv::Written<7>))
+        .fragment(0x3c)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6866, fdiv::form5_st7(fdiv::Registers) -> fdiv::Written<6>))
+        .fragment(0x3d)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_687a, fdiv::form6_st7(fdiv::Registers) -> fdiv::Written<7>))
+        .fragment(0x3e)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_6892, fdiv::form7_st7(fdiv::Registers) -> fdiv::Written<6>))
+        .fragment(0x3f)
         .run()
         .assert_same();
 }
