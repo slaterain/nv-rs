@@ -1695,6 +1695,7 @@ fn crte_log10_sse2_register() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             crte_world(e);
+            log10_tables(e);
             words(case.f64(0)).to_vec()
         })
         .run()
@@ -2441,6 +2442,75 @@ fn crtc_initp_misc_winsig() {
         .assert_same();
 }
 
+/// `log10`'s SSE2 tables (`010fd380`..`010fdca0`), so that every finite argument takes the
+/// polynomial with real numbers. The constants are the exe's, each lane pair as (low, high):
+/// - the fraction mask;
+/// - `log10(e)`'s high part;
+/// - the index addend;
+/// - the high-part mask;
+/// - `log10(2)` split in two;
+/// - the exact-power masks;
+/// - 1.0, zero, the denormal scale, -infinity and +infinity, a NaN;
+/// - the polynomial's pairs.
+///
+/// The two 65-record tables are made here the way the exe's are built: record `i` of the
+/// reciprocals is `log10(e)`'s high part over `1 + i/64`, cut to 12 bits of fraction, in both lanes.
+/// The logarithms' record `i` is `-log10` of that reciprocal over the high part, split in two
+/// (record 0 is zero).
+fn log10_tables(e: &mut Engine) {
+    e.map(0x010f_d000, 0x2000);
+    let constants: [u64; 32] = [
+        0x000f_ffff_ffff_ffff,
+        0x000f_ffff_ffff_ffff,
+        0x3fdb_c000_0000_0000,
+        0x3fdb_c000_0000_0000,
+        0x428f_ffff_ffff_f810,
+        0x428f_ffff_ffff_f810,
+        0x7fff_ffff_8000_0000,
+        0x7fff_ffff_8000_0000,
+        0x3fd3_4413_509f_7800,
+        0x3d1f_ef31_1f12_b358,
+        0,
+        u64::MAX,
+        u64::MAX,
+        0,
+        0x3ff0_0000_0000_0000,
+        0x3ff0_0000_0000_0000,
+        0,
+        0,
+        0x4330_0000_0000_0000,
+        0x4330_0000_0000_0000,
+        0xfff0_0000_0000_0000,
+        0x7ff0_0000_0000_0000,
+        0x7ff0_0000_0000_0001,
+        0x7ff0_0000_0000_0001,
+        0x4035_8914_c697_cef9,
+        0xc008_9309_6429_813d,
+        0xc025_c980_6a35_8455,
+        0x3ffc_6a02_dc96_35d2,
+        0x4016_ab9f_7e18_99f7,
+        0xbff2_7af2_dc77_b135,
+        0x3f5a_7a6c_bf2e_4108,
+        0,
+    ];
+    for (i, word) in (0u32..).zip(constants) {
+        e.mem.set_u64(0x010f_d380 + 8 * i, word);
+    }
+    let high = f64::from_bits(0x3fdb_c000_0000_0000);
+    for i in 0u32..=64 {
+        let reciprocal =
+            f64::from_bits((high / (1.0 + f64::from(i) / 64.0)).to_bits() & !0xff_ffff_ffff);
+        let logarithm = -(reciprocal / high).log10();
+        let logarithm_high = f64::from_bits(logarithm.to_bits() & !0xfff_ffff);
+        let at = 0x10 * i;
+        e.mem.set_u64(0x010f_d890 + at, reciprocal.to_bits());
+        e.mem.set_u64(0x010f_d898 + at, reciprocal.to_bits());
+        e.mem.set_u64(0x010f_d480 + at, logarithm_high.to_bits());
+        e.mem
+            .set_u64(0x010f_d488 + at, (logarithm - logarithm_high).to_bits());
+    }
+}
+
 #[test]
 fn crtc_log10_sse2() {
     Diff::new(entry!(0x00ed_d178, crt_c::fn_00edd178(f64) -> f64))
@@ -2448,11 +2518,7 @@ fn crtc_log10_sse2() {
         .inputs(&[Input::F64, Input::Of(&[0])])
         .float_sweep(FLOAT_SWEEP)
         .setup(with(|e, case| {
-            // The `log10` tables (mostly zero here; both sides read the same words), including
-            // the reciprocal table's second page. The denormal scale is a power of two, or a
-            // denormal argument would scale to zero and stay a denormal for good.
-            e.map(0x010f_d000, 0x2000);
-            e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
+            log10_tables(e);
             words(case.f64(0)).to_vec()
         }))
         .run()

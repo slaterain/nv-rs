@@ -10769,7 +10769,11 @@ fn havok_hkpworld_init_mt_step() {
             e.register(0x00fd_f100, |_, _| ret(0));
             e.register(0x00fd_f04c, |_, _| ret(0));
             e.register(0x00d0_1d20, words_slot);
-            e.register(0x00d0_22b0, words_slot);
+            // The step's beginning answers a word of its own, which `initMtStep` returns.
+            e.register(0x00d0_22b0, |e, a| {
+                let _ = words_slot(e, a);
+                ret(0x22b0_0001)
+            });
             let world_block = e.mem.alloc(0x350);
             let simulation = e.mem.alloc(0x100);
             e.mem.set_u32(simulation + 0xc, world_block);
@@ -10795,14 +10799,17 @@ fn owner_slot(e: &mut Engine, a: &[u32]) -> Ret {
 #[test]
 fn havok_hkpworld_add_constraint() {
     // Locked (queued) or not; the data's type (0xC or another); its +0x1C word set or not; the
-    // constraint's kind.
+    // constraint's kind; its action already in the world or not (then `addAction` runs, with one
+    // entity in a real island).
     Diff::new(entry!(0x00c9_7d30, hkpworld_h::add_constraint(Ptr, u32) -> u32))
         .hk()
+        .local_at(HW_ENTITIES_SLOT, 1, 0x20)
         .inputs(&[
             Input::Of(&[0, 1]),
             Input::Of(&[0xc, 0xd]),
             Input::Of(&[0, 1]),
             Input::Of(&[0, 1]),
+            Input::Of(&[1, 0]),
         ])
         .max_cases(40)
         .setup(|e, c| {
@@ -10821,7 +10828,26 @@ fn havok_hkpworld_add_constraint() {
             e.register(0x00fd_f04c, |_, _| ret(0));
             e.register(0x00ff_2108, owner_slot);
             e.register(0x00cf_3e60, words_slot);
-            e.register(0x00cb_3ca0, words_slot);
+            // Adding to the islands answers a word of its own, which `addConstraint` returns.
+            e.register(0x00cb_3ca0, |e, a| {
+                let _ = words_slot(e, a);
+                ret(0x3ca0_0001)
+            });
+            e.map(HW_ENTITIES, 0x1000);
+            e.register(HW_ENTITIES_SLOT, hw_entities_slot);
+            let island = hw_island(e, true, 0);
+            let entity = hw_entity(e, island, &[0x1111_1111], 1, 4);
+            e.mem.set_u32(HW_ENTITIES, entity);
+            e.mem.set_i32(HW_ENTITY_COUNT, 1);
+            for addr in [
+                0x00c9_0510,
+                0x00d0_6cb0,
+                0x00d0_7470,
+                0x00cb_5570,
+                0x00d0_03c0,
+            ] {
+                e.register(addr, hw_slot);
+            }
 
             let world_block = e.mem.alloc(0x350);
             e.mem.set_u32(world_block + 0x94, c.word(0));
@@ -10848,8 +10874,10 @@ fn havok_hkpworld_add_constraint() {
             e.mem.set_u32(constraint + 0xc, data);
             let atoms = e.mem.alloc(0x20);
             e.mem.set_u32(constraint + 0x10, atoms);
-            let action = e.mem.alloc(0x20);
-            e.mem.set_u32(action + 8, world_block);
+            let action = object(e, 0x20, &[(0x10, HW_ENTITIES_SLOT)], &[]);
+            if c.word(4) == 1 {
+                e.mem.set_u32(action + 8, world_block);
+            }
             e.mem.set_u32(constraint + 0x44, action);
             vec![world_block, constraint]
         })
@@ -11584,18 +11612,26 @@ fn tree_query_slot(e: &mut Engine, a: &[u32]) -> Ret {
     ret(0)
 }
 
-/// The broad phase's pair query (slot 0x44): logs its words and puts one pair in the array.
+/// The broad phase's pair query (slot 0x44): logs its words and puts its pairs in the array, as
+/// many as the count at `KNOBS + 0x14` (at least one). Both handles of the first pair are the value
+/// at `KNOBS + 0x18`; those of pair `k` after it, the value at `KNOBS + 0x40 + 4 * (k - 1)`.
 fn broad_phase_slot(e: &mut Engine, a: &[u32]) -> Ret {
     for w in a {
         log(e, 0xbf44, *w);
     }
     let pairs = a[2];
     let data = e.mem.u32(KNOBS + 0x10);
+    let count = e.mem.u32(KNOBS + 0x14);
     e.mem.set_u32(pairs, data);
-    e.mem.set_u32(pairs + 4, e.mem.u32(KNOBS + 0x14));
-    let second = e.mem.u32(KNOBS + 0x18);
-    e.mem.set_u32(data, second);
-    e.mem.set_u32(data + 4, second);
+    e.mem.set_u32(pairs + 4, count);
+    for k in 0..count.max(1) {
+        let handle = match k {
+            0 => e.mem.u32(KNOBS + 0x18),
+            _ => e.mem.u32(KNOBS + 0x40 + 4 * (k - 1)),
+        };
+        e.mem.set_u32(data + 8 * k, handle);
+        e.mem.set_u32(data + 8 * k + 4, handle);
+    }
     ret(0)
 }
 
@@ -11671,10 +11707,18 @@ fn havok_world_get_closest_points() {
         e.mem.set_u32(table + 0x9a8, 0x00ff_4000);
         let query = block(e, 0x10, &[table, 0, 0x4000_0000, 0]);
         e.register(0x00ff_4000, pair_slot);
-        let query_data = block(e, 0x10, &[0; 4]);
+        let query_data = block(e, 0x18, &[0; 6]);
         e.mem.set_u32(KNOBS + 0x10, query_data);
-        e.mem.set_u32(KNOBS + 0x14, 1);
+        // The broad phase answers three pairs, each with its own collidable, so that its loop's
+        // 8-byte stride is compared; the trees answer one entry.
+        e.mem
+            .set_u32(KNOBS + 0x14, if c.word(0) == 1 { 1 } else { 3 });
         e.mem.set_u32(KNOBS + 0x18, second);
+        for (k, tag) in [0x9abc, 0xdef0].into_iter().enumerate() {
+            let shape = block(e, 0x10, &[0; 4]);
+            let more = block(e, 0x10, &[shape, 0, tag, 0]);
+            e.mem.set_u32(KNOBS + 0x40 + 4 * k as u32, more);
+        }
         e.register(0x00d1_d4a0, tree_query_slot);
         e.register(0x00d1_b850, tree_query_slot);
         let broad_phase = object(e, 0x10, &[(0x44, 0x00ff_4100)], &[0]);
