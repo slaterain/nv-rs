@@ -125,14 +125,14 @@ pub fn fn_006fc490(
             e.set(this, BGSTerrainManager::pRootNode, Ptr::NULL);
         } else {
             let file = Ptr::<()>::new(file);
-            let file = fn_006fc950(e, file, Ptr::new(base + 0x1c));
-            let file = fn_006fc950(e, file, Ptr::new(base + 0x18));
-            let file = fn_006fc950(e, file, Ptr::new(base + 0x20));
-            let file = fn_006fc920(e, file, Ptr::new(base + 0x10));
-            let file = fn_006fc920(e, file, Ptr::new(base + 0x12));
-            let file = fn_006fc920(e, file, Ptr::new(base + 0x14));
-            let file = fn_006fc920(e, file, Ptr::new(base + 0x16));
-            let file = fn_006fc950(e, file, Ptr::new(base + 0x24));
+            let file = e.call(0x006f_c950, &args![file, base + 0x1c]).ptr::<()>();
+            let file = e.call(0x006f_c950, &args![file, base + 0x18]).ptr::<()>();
+            let file = e.call(0x006f_c950, &args![file, base + 0x20]).ptr::<()>();
+            let file = e.call(0x006f_c920, &args![file, base + 0x10]).ptr::<()>();
+            let file = e.call(0x006f_c920, &args![file, base + 0x12]).ptr::<()>();
+            let file = e.call(0x006f_c920, &args![file, base + 0x14]).ptr::<()>();
+            let file = e.call(0x006f_c920, &args![file, base + 0x16]).ptr::<()>();
+            let file = e.call(0x006f_c950, &args![file, base + 0x24]).ptr::<()>();
             // The file object goes away through its virtual destructor.
             e.vcall(file.addr(), 0, &args![1u32]);
             let storage = e.call(ALLOCATE, &args![0x60u32]).u32();
@@ -224,7 +224,7 @@ pub fn fn_006fc950(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 pub fn fn_006fc980(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let root = e.get(this, BGSTerrainManager::pRootNode);
     if !root.is_null() {
-        fn_006fca40(e, root, 1);
+        e.call(0x006f_ca40, &args![root, 1u32]);
     }
     let base = this.addr();
     e.call(POINTER_SET, &args![base + 8, 0u32]);

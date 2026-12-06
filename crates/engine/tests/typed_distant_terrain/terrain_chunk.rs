@@ -256,3 +256,15 @@ fn manager_hides_a_tree_in_the_fourth_child() {
         .iter()
         .any(|&(address, _)| address == super::world::APPEND_WORD));
 }
+
+#[path = "terrain_chunk/runs.rs"]
+mod runs_tests;
+
+#[path = "terrain_chunk/loading.rs"]
+mod loading;
+
+#[path = "terrain_chunk/lifecycle.rs"]
+mod lifecycle;
+
+#[path = "terrain_chunk/manager.rs"]
+mod manager;

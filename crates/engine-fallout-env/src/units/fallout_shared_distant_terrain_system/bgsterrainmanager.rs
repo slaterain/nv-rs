@@ -172,7 +172,7 @@ pub fn bgs_terrain_manager_update(
         let active = e.global::<u32>(ACTIVE_MANAGER);
         if active != 0 && active != this.addr() {
             e.set_global(ACTIVE_MANAGER, this.addr());
-            fn_006fce00(e, Ptr::new(active));
+            e.call(0x006f_ce00, &args![active]);
             if typed_call!(
                 leaf::FAMILY,
                 0x0055_9450,
@@ -218,7 +218,7 @@ fn update_root_node(e: &mut Engine, this: Ptr<BGSTerrainManager>, local: Ptr, fl
     if flags & 8 != 0 && value_byte(e, VALUE_OBJECT_011D8680) != 0 {
         let root = e.get(this, BGSTerrainManager::pRootNode);
         e.call(NODE_UPDATE_TREES, &args![root, local]);
-        if fn_006fcda0(e) != 0
+        if e.call(0x006f_cda0, &args![]).u32() != 0
             && typed_call!(
                 leaf::FAMILY,
                 0x0044_ddc0,
@@ -253,7 +253,7 @@ fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
             );
             let tree = e.mem.u32(slot);
             let block_key = e.vcall(tree, 0x1f4, &[]).u32();
-            let block = fn_006fcef0(e, this, block_key);
+            let block = e.call(0x006f_cef0, &args![this, block_key]).u32();
             if block != 0 {
                 e.call(TREE_BLOCK_CALL_006F9230, &args![block, tree_key, 1u32]);
             } else {
@@ -315,7 +315,7 @@ pub fn fn_006fce00(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 /// The chunk `006fceb0(key)` finds, asked for its texture 0
 /// (`BGSTerrainChunk::GetTexture`); 0 when there is none.
 pub fn fn_006fce30(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> u32 {
-    let chunk = fn_006fceb0(e, this, key);
+    let chunk = e.call(0x006f_ceb0, &args![this, key]).u32();
     if chunk != 0 {
         e.call(CHUNK_GET_TEXTURE, &args![chunk, 0u32]).u32()
     } else {
@@ -327,7 +327,7 @@ pub fn fn_006fce30(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> u3
 /// The chunk `006fceb0(key)` finds, asked for its texture 1
 /// (`BGSTerrainChunk::GetTexture`); 0 when there is none.
 pub fn fn_006fce70(e: &mut Engine, this: Ptr<BGSTerrainManager>, key: u32) -> u32 {
-    let chunk = fn_006fceb0(e, this, key);
+    let chunk = e.call(0x006f_ceb0, &args![this, key]).u32();
     if chunk != 0 {
         e.call(CHUNK_GET_TEXTURE, &args![chunk, 1u32]).u32()
     } else {
@@ -394,7 +394,7 @@ pub fn bgs_terrain_manager_hide_tree(
 ) {
     let tree_key = e.call(REFERENCE_FORM_KEY, &args![tree]).u32();
     let block_key = e.vcall(tree, 0x1f4, &[]).u32();
-    let block = fn_006fcef0(e, this, block_key);
+    let block = e.call(0x006f_cef0, &args![this, block_key]).u32();
     if block != 0 {
         e.call(TREE_BLOCK_CALL_006F9230, &args![block, tree_key, 1u32]);
     } else if queue_if_missing != 0 {

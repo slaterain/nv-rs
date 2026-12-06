@@ -113,7 +113,7 @@ pub fn fn_006fd150(e: &mut Engine) -> bool {
 // Translated from 006fd1c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed (no arguments): `006fd1d0(1)`.
 pub fn fn_006fd1c0(e: &mut Engine) {
-    fn_006fd1d0(e, 1);
+    e.call(0x006f_d1d0, &args![1u32]);
 }
 
 // Translated from 006fd1d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -125,7 +125,7 @@ pub fn fn_006fd1d0(e: &mut Engine, value: u8) {
 // Translated from 006fd1e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed (no arguments): `006fd1d0(0)`.
 pub fn fn_006fd1e0(e: &mut Engine) {
-    fn_006fd1d0(e, 0);
+    e.call(0x006f_d1d0, &args![0u32]);
 }
 
 // Translated from 006fd1f0 (decompiled, FalloutNV.exe 1.4.0.525)

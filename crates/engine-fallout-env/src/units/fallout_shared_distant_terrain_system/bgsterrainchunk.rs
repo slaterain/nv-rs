@@ -120,9 +120,6 @@ const REFLECTED_WATER_NAME: u32 = 0x0106_e20c;
 const SPRINTF_S: u32 = 0x0040_6d00;
 const SPRINTF: u32 = 0x00ec_623a;
 
-/// The path formatters' Rust form (buffer, world space, level, x, y).
-type PathFormatter = fn(&mut Engine, u32, u32, u32, i16, i16);
-
 /// `00559450` on `p`.
 fn deref(e: &mut Engine, p: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, p))
@@ -340,7 +337,7 @@ pub fn bgs_terrain_chunk_get_texture(
 /// with a zeroed update data (`0043d410(0.0, 0, 0)`, `00a59c60`), the
 /// water is set up (`006fb170(0)`), the chunk is prepared (`006fb7e0`) and
 /// registered (`006fa670`) and marked attached; when the terrain node's
-/// byte (`006fb150`) and `006fa840` say so, the chunk's geometry is shown
+/// byte (`006fb150`) and `006fa840` say so, the chunk's geometry is hidden
 /// (`006fb6e0`).
 pub fn fn_006facb0(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     let t = this.addr();
@@ -404,7 +401,7 @@ pub fn fn_006facb0(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         e.call(0x0043_d410, &args![update, 0.0f32.to_bits(), 0u32, 0u32]);
         let mesh = deref(e, t + BGSTerrainChunk::spMesh.off);
         e.call(0x00a5_9c60, &args![mesh, update]);
-        fn_006fb170(e, this, 0);
+        e.call(0x006f_b170, &args![this, 0u32]);
         e.call(
             0x0043_d410,
             &args![parent_update, 0.0f32.to_bits(), 0u32, 0u32],
@@ -414,8 +411,8 @@ pub fn fn_006facb0(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         let parent = e.call(0x004e_a9a0, &args![manager]).u32();
         e.call(0x00a5_9c60, &args![parent, parent_update]);
     });
-    bgs_terrain_chunk_prepare(e, this);
-    fn_006fa670(e, this);
+    e.call(0x006f_b7e0, &args![this]);
+    e.call(0x006f_a670, &args![this]);
     e.set(this, BGSTerrainChunk::bAttached, 1);
     let node = e.get(this, BGSTerrainChunk::pNode);
     if e.call(0x006f_b150, &args![node]).u8() != 0 {
@@ -683,13 +680,9 @@ pub fn fn_006fb980(
     e.set(this, BGSTerrainChunkLoadTask::bCanceled, 0);
     e.with_stack(0x104, |e, buffer| {
         let world_space = e.get(this, BGSTerrainChunkLoadTask::pWorldSpace);
-        fn_006faad0(
-            e,
-            buffer.addr(),
-            world_space,
-            level,
-            x as u16 as i16,
-            y as u16 as i16,
+        e.call(
+            0x006f_aad0,
+            &args![buffer, world_space, level, x as u16, y as u16],
         );
         e.call(0x00c3_cee0, &args![this, buffer.addr() + 5]);
     });
@@ -706,7 +699,7 @@ pub fn bgs_terrain_chunk_load_task_scalar_deleting_destructor(
     this: Ptr<BGSTerrainChunkLoadTask>,
     flags: u32,
 ) -> Ptr<BGSTerrainChunkLoadTask> {
-    fn_006fbb10(e, this);
+    e.call(0x006f_bb10, &args![this]);
     if flags & 1 != 0 {
         e.call(0x0040_1030, &args![this]);
     }
@@ -745,15 +738,15 @@ pub fn fn_006fbb10(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
 pub fn bgs_terrain_chunk_load_task_queue_me(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
     // The two paths have their own stack buffers (0x108 bytes for the
     // diffuse one, then the normal map's).
-    let formats: [(PathFormatter, u32); 2] = [(fn_006fab20, 0), (fn_006fab70, 0x108)];
+    let formats = [(0x006f_ab20, 0), (0x006f_ab70, 0x108)];
     e.with_stack(0x108 + 0x10c, |e, frame| {
         for (format, offset) in formats {
             let buffer = frame.addr() + offset;
             let world_space = e.get(this, BGSTerrainChunkLoadTask::pWorldSpace);
             let level = e.get(this, BGSTerrainChunkLoadTask::iLevel);
-            let x = e.get(this, BGSTerrainChunkLoadTask::iX) as u16 as i16;
-            let y = e.get(this, BGSTerrainChunkLoadTask::iY) as u16 as i16;
-            format(e, buffer, world_space, level, x, y);
+            let x = e.get(this, BGSTerrainChunkLoadTask::iX) as u16;
+            let y = e.get(this, BGSTerrainChunkLoadTask::iY) as u16;
+            e.call(format, &args![buffer, world_space, level, x, y]);
             let priority = e.call(0x0043_cc60, &args![this]).u32();
             let loader = e.global::<u32>(MODEL_LOADER);
             e.call(QUEUE_TEXTURE, &args![loader, buffer, priority, this]);
@@ -909,7 +902,7 @@ pub fn bgs_terrain_chunk_load_task_finish(e: &mut Engine, this: Ptr<BGSTerrainCh
         }
     });
     let chunk = e.get(this, BGSTerrainChunkLoadTask::pChunk);
-    fn_006fa990(e, Ptr::new(chunk));
+    e.call(0x006f_a990, &args![chunk]);
 }
 
 // Translated from 006fc440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1353,7 +1346,7 @@ mod tests {
         assert_eq!(updates.len(), 2);
         assert_eq!(updates[0][1..], [0, 0, 0]);
         assert_eq!(log_of(&e, 0x0090_5820).len(), 1);
-        // Shown: 00450f90 with 1 on the mesh.
+        // A cull flag of 1 hides the mesh.
         assert_eq!(log_of(&e, 0x0045_0f90), vec![vec![0x5100, 1]]);
         // Already attached: nothing more.
         e.call_log = Some(vec![]);
