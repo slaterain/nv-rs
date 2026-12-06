@@ -601,9 +601,9 @@ fn conversion(e: &mut Engine, out: &mut Output, conv: &mut Conversion, ch: u8) -
 /// sign-extended when signed), negated with the negative flag when signed and below zero, kept to 32
 /// bits without `I64`/`ll`; the precision defaults to 1 (else `0` loses the leading-zero flag and
 /// the precision is clamped to 0x200); a zero value has no `0x` prefix; the digits are built down
-/// from the buffer's end in the radix the text length holds (`__aulldvrm`), at least the
-/// precision's, letters offset by the hex add; `#o` puts a `0` before a text that does not start
-/// with one.
+/// from the buffer's end in the radix the text length holds, at least the precision's, letters
+/// offset by the hex add; `#o` puts a `0` before a text that does not start with one. The digits
+/// are divided inline where the exe calls `__aulldvrm` (00ecc4f0), a leaf that only divides.
 fn integer(e: &mut Engine, out: &mut Output, conv: &mut Conversion) {
     let flags = conv.flags;
     let mut value: u64 = if flags & FL_I64 != 0 || flags & FL_LONGLONG != 0 {
@@ -776,6 +776,8 @@ fn emit(e: &mut Engine, out: &Output, conv: &mut Conversion) {
 /// argument, a negative one is none), size prefixes (6) and the conversion (7), whose text is
 /// output and whose heap buffer is freed. The loop ends at the format's end or once the count is
 /// negative, and the locale is released.
+///
+/// Not made: the calls to `__aulldvrm` (see [`integer`]) and the stack cookie check (00ec408c).
 pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32) -> i32 {
     e.with_stack(FRAME, |e, frame| {
         let mut out = Output {

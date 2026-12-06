@@ -9,7 +9,8 @@
 //! Stage 1: nothing here owns an object; the routines read and write guest memory where their
 //! callers point. Each function stays registered at its exe address; a call by address inside the
 //! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
-//! for a number, so the call tree is otherwise the exe's.
+//! for a number and what `_output_l` leaves out (its divisions and its stack cookie check, see
+//! [`output::output_l`]), so the call tree is otherwise the exe's.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: the x87 code uses
 //! the exact helpers ([`engine_core::x87`]), which round as the running thread's control word says.
