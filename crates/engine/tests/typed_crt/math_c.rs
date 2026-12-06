@@ -245,6 +245,7 @@ fn mathc_dispatch_tail() {
         math_c::dispatch_tail(u32, u32, f64, f64, f64) -> f64
     ))
     .common()
+    .sets_control_word()
     .inputs(&[
         Input::Of(&[EXP_DESCRIPTOR, ATAN2_DESCRIPTOR]),
         Input::Of(TAIL_STATES),
@@ -265,6 +266,7 @@ fn mathc_dispatch_tail_from_ctrandisp() {
         math_c::dispatch_tail_from_ctrandisp(u32, u32, f64, f64, f64) -> f64
     ))
     .common()
+    .sets_control_word()
     .inputs(&[
         Input::Of(&[EXP_DESCRIPTOR, ATAN2_DESCRIPTOR]),
         Input::Of(TAIL_STATES),
