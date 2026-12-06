@@ -674,10 +674,9 @@ fn write_mark(e: &mut Engine, open: &Open, encoding: u8) -> Step {
 /// The byte-order mark read (`_read_nolock`, 3 bytes, into a zeroed local; -1 fails): `EF BB BF`
 /// sets mode 1; two or three bytes starting `FE FF` close the file with `EINVAL`, starting `FF FE`
 /// seek past the mark (a failure fails) and set mode 2; anything else seeks back to 0. That last
-/// seek fails the open when it answers -1. The exe tests `EAX & EDX` against -1 there (`00ee369d`),
-/// with whatever `EDX` `_lseek_nolock` leaves: on its -1 ways that is set inside the system calls
-/// it makes, not by the game's code, so it can't be followed; the translation tests the answer
-/// alone, and so does this.
+/// seek fails the open when `_lseek_nolock` answers -1: the exe jumps (`00ee3702`) to the compare
+/// at `00ee369d`, past the `AND EAX,EDX` at `00ee369b` that only the 64-bit seek's way runs, so it
+/// tests the answer alone.
 fn read_mark(e: &mut Engine, open: &Open, encoding: &mut u8) -> Step {
     e.with_stack(4, |e, buffer| {
         e.mem.set_u32(buffer.addr(), 0);

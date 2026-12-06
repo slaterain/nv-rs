@@ -404,7 +404,7 @@ fn alloc_osfhnd() {
     Diff::new(entry!(0x00ee_2f83, lowio::alloc_osfhnd() -> u32))
         .common()
         .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
             Input::Of(&[0, 5, 0x1f]),
         ])
         .setup(with(|e, case| {
@@ -464,10 +464,19 @@ fn alloc_osfhnd() {
                 // A new block whose lock can't be set up.
                 12 => script(e, S_INIT, &[0]),
                 // A free entry in a third block after a gap is never reached: the gap is filled.
-                _ => {
+                13 => {
                     table(e, 3);
                     e.mem.set_u32(PIOINFO + 4, 0);
                     e.mem.set_u8(entry(0x40 + free) + 4, 0);
+                }
+                // The set-up fails in the first block: the free entry of the second, its lock set
+                // up, is skipped too; a new third block.
+                _ => {
+                    table(e, 2);
+                    e.mem.set_u8(at + 4, 0);
+                    e.mem.set_u32(at + 8, 0);
+                    e.mem.set_u8(entry(0x20 + free) + 4, 0);
+                    script(e, S_INIT, &[0, 1]);
                 }
             }
             vec![]
