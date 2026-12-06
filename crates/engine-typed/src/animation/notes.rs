@@ -127,3 +127,94 @@ pub fn link_collection(e: &mut Engine, this: Ptr, stream: Ptr) {
 pub fn register_note(e: &mut Engine, this: Ptr, stream: Ptr) -> bool {
     e.call(0x00a5_d2f0, &args![this, stream]).bool()
 }
+
+// Typed from 00a44a30
+pub fn load_note(e: &mut Engine, this: Ptr, stream: Ptr) {
+    e.call(0x00a5_d610, &args![this, stream]);
+    for offset in [8, TIME] {
+        crate::geometry::lifecycle::read(e, stream.cast(), this.addr().wrapping_add(offset), 4, 4);
+    }
+}
+
+// Typed from 00a44a90
+pub fn save_note(e: &mut Engine, this: Ptr, stream: Ptr) {
+    typed_call!(
+        scene::FAMILY,
+        0x00a8_9af0,
+        scene::helpers::nothing(e, this, stream.addr())
+    );
+    for offset in [8, TIME] {
+        crate::geometry::lifecycle::write(e, stream.cast(), this.addr().wrapping_add(offset), 4, 4);
+    }
+}
+
+// Typed from 00a44af0
+pub fn load_collection(e: &mut Engine, this: Ptr, stream: Ptr) {
+    e.call(0x00a5_d610, &args![this, stream]);
+    let count_at = this.addr().wrapping_add(12);
+    crate::geometry::lifecycle::read(e, stream.cast(), count_at, 2, 2);
+    let count = u32::from(e.mem.u16(count_at));
+    if count != 0 {
+        let array = e.call(0x00aa_3e40, &args![0x011f_6238u32, 4 * count]).u32();
+        e.mem.set_u32(this.addr().wrapping_add(8), array);
+    }
+    let mut index = 0;
+    while index < u32::from(e.mem.u16(count_at)) {
+        e.call(0x00a6_45b0, &args![stream]);
+        index += 1;
+    }
+}
+
+// Typed from 00a44b80
+pub fn save_collection(e: &mut Engine, this: Ptr, stream: Ptr) {
+    typed_call!(
+        scene::FAMILY,
+        0x00a8_9af0,
+        scene::helpers::nothing(e, this, stream.addr())
+    );
+    let count_at = this.addr().wrapping_add(12);
+    crate::geometry::lifecycle::write(e, stream.cast(), count_at, 2, 2);
+    let mut index = 0;
+    while index < u32::from(e.mem.u16(count_at)) {
+        let array = e.mem.u32(this.addr().wrapping_add(8));
+        let note = e.mem.u32(array.wrapping_add(4 * index));
+        e.vcall(stream.addr(), 0x30, &args![note]);
+        index += 1;
+    }
+}
+
+fn append_string(e: &mut Engine, strings: Ptr, slot: Ptr, value: u32) {
+    let base = strings.addr();
+    let index = u32::from(e.mem.u16(base.wrapping_add(10)));
+    e.mem.set_u32(slot.addr(), value);
+    if index >= u32::from(e.mem.u16(base.wrapping_add(8))) {
+        let grow_by = u32::from(e.mem.u16(base.wrapping_add(14)));
+        e.call(0x0096_ad30, &args![strings, index + grow_by]);
+    }
+    typed_call!(
+        crate::process::FAMILY,
+        0x0096_ae90,
+        crate::process::array::set_element(e, strings, index, slot)
+    );
+}
+
+// Typed from 00a44bf0
+pub fn note_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
+    const TYPE_LABEL: u32 = 0x0109_7e6c;
+    e.call(0x00a5_d6e0, &args![this, strings]);
+    e.with_stack(4, |e, slot| {
+        let time = x87_quiet_bits(e.mem.u32(this.addr().wrapping_add(TIME)));
+        let text = e.call(0x00a7_d550, &args![0x0109_7e74u32, time]).u32();
+        append_string(e, strings, slot, text);
+        if e.mem.u32(this.addr().wrapping_add(8)) == 1 {
+            let grab = e
+                .call(0x00a7_d5e0, &args![TYPE_LABEL, 0x0109_7dc4u32])
+                .u32();
+            append_string(e, strings, slot, grab);
+        }
+        let name = e
+            .call(0x00a7_d5e0, &args![TYPE_LABEL, 0x0109_7e60u32])
+            .u32();
+        append_string(e, strings, slot, name);
+    });
+}

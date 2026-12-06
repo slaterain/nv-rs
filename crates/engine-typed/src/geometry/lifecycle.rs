@@ -76,13 +76,13 @@ fn transfer(e: &mut Engine, binary: u32, slot: u32, buffer: u32, bytes: u32, siz
 }
 
 /// Reads `bytes` into `buffer` from the stream being loaded (`m_pkIstr`).
-fn read(e: &mut Engine, stream: Ptr<Stream>, buffer: u32, bytes: u32, size: u32) {
+pub(crate) fn read(e: &mut Engine, stream: Ptr<Stream>, buffer: u32, bytes: u32, size: u32) {
     let binary = e.get(stream, Stream::m_pkIstr);
     transfer(e, binary, 8, buffer, bytes, size);
 }
 
 /// Writes `bytes` from `buffer` to the stream being saved (`m_pkOstr`).
-fn write(e: &mut Engine, stream: Ptr<Stream>, buffer: u32, bytes: u32, size: u32) {
+pub(crate) fn write(e: &mut Engine, stream: Ptr<Stream>, buffer: u32, bytes: u32, size: u32) {
     let binary = e.get(stream, Stream::m_pkOstr);
     transfer(e, binary, 0xc, buffer, bytes, size);
 }

@@ -277,3 +277,148 @@ fn register_note_uses_base_low_byte() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn note_binary_fields() {
+    for (entry, loading) in [
+        (entry!(0x00a4_4a30, notes::load_note(Ptr, Ptr)), true),
+        (entry!(0x00a4_4a90, notes::save_note(Ptr, Ptr)), false),
+    ] {
+        Diff::new(entry)
+            .family(&ANIMATION)
+            .family(&engine_typed::scene::SCENE)
+            .inputs(&[Input::Of(&[0, 2, 4])])
+            .setup(move |e, c| {
+                let note = e.mem.alloc(16);
+                let stream = e.mem.alloc(0x254);
+                let binary = e.mem.alloc(24);
+                e.mem.set_u32(note + 8, 0x1234);
+                e.mem.set_u32(note + 12, 0x7f80_1234);
+                e.mem
+                    .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
+                e.mem
+                    .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
+                e.mem.set_u32(binary + 4, u32::MAX - 2);
+                e.mem.set_u32(binary + 16, c.word(0));
+                e.register(0x00a5_d610, |_, _| 0u32.into_ret());
+                if loading {
+                    e.register(0x0270_0030, |e, a| {
+                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
+                        let position = e.mem.u32(a[0] + 4);
+                        let count = e.mem.u32(a[0] + 16);
+                        for i in 0..count {
+                            e.mem.set_u8(a[1] + i, position.wrapping_add(i) as u8);
+                        }
+                        count.into_ret()
+                    });
+                } else {
+                    e.register(0x0270_0030, |e, a| {
+                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
+                        let digest = e.mem.u32(a[0] + 20).rotate_left(7) ^ e.mem.u32(a[1]);
+                        e.mem.set_u32(a[0] + 20, digest);
+                        e.mem.u32(a[0] + 16).into_ret()
+                    });
+                }
+                vec![note, stream]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn collection_binary_links() {
+    for (entry, loading) in [
+        (entry!(0x00a4_4af0, notes::load_collection(Ptr, Ptr)), true),
+        (entry!(0x00a4_4b80, notes::save_collection(Ptr, Ptr)), false),
+    ] {
+        Diff::new(entry)
+            .family(&ANIMATION)
+            .family(&engine_typed::scene::SCENE)
+            .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
+            .setup(move |e, c| {
+                let owner = e.mem.alloc(16);
+                let array = e.mem.alloc(12);
+                let stream = e.mem.alloc(0x254);
+                let binary = e.mem.alloc(20);
+                let vtable = e.mem.alloc(0x34);
+                e.mem.set_u32(stream, vtable);
+                e.mem.set_u32(vtable + 0x30, 0x0270_0034);
+                e.mem.set_u32(stream + 4, owner);
+                e.mem.set_u32(stream + 8, c.word(1));
+                e.mem.set_u32(owner + 8, array);
+                e.mem
+                    .set_u16(owner + 12, if loading { 7 } else { c.word(0) as u16 });
+                for i in 0..3 {
+                    e.mem.set_u32(array + 4 * i, 0x1234 + i);
+                }
+                e.mem
+                    .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
+                e.mem
+                    .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
+                e.mem.set_u32(binary + 16, c.word(0));
+                if loading {
+                    e.register(0x0270_0030, |e, a| {
+                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
+                        let count = e.mem.u32(a[0] + 16);
+                        e.mem.set_u16(a[1], count as u16);
+                        2u32.into_ret()
+                    });
+                } else {
+                    e.register(0x0270_0030, |e, a| {
+                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
+                        let count = e.mem.u16(a[1]);
+                        e.mem.set_u16(a[0] + 16, count);
+                        2u32.into_ret()
+                    });
+                }
+                e.register(0x00a5_d610, |_, _| 0u32.into_ret());
+                e.register(0x00aa_3e40, |e, a| e.mem.alloc(a[1]).into_ret());
+                for addr in [0x00a6_45b0, 0x0270_0034] {
+                    e.register(addr, |e, a| {
+                        if e.mem.u32(a[0] + 8) != 0 {
+                            let owner = e.mem.u32(a[0] + 4);
+                            e.mem.set_u16(owner + 12, 1);
+                        }
+                        0u32.into_ret()
+                    });
+                }
+                vec![owner, stream]
+            })
+            .run()
+            .assert_same();
+    }
+}
+
+#[test]
+fn note_viewer_strings() {
+    Diff::new(entry!(0x00a4_4bf0, notes::note_viewer_strings(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::process::PROCESS)
+        .inputs(&[
+            Input::Flag,
+            Input::Of(&[0, 2, 4]),
+            Input::Of(&[0, 0x7f80_1234, 0x8000_0000]),
+        ])
+        .setup(|e, c| {
+            let note = e.mem.alloc(16);
+            let strings = e.mem.alloc(16);
+            let storage = e.mem.alloc(16);
+            e.mem.set_u32(note + 8, c.word(0));
+            e.mem.set_u32(note + 12, c.word(2));
+            e.mem.set_u32(strings + 4, storage);
+            e.mem.set_u16(strings + 8, c.word(1) as u16);
+            e.mem.set_u16(strings + 14, 2);
+            e.register(0x00a5_d6e0, |_, _| 0u32.into_ret());
+            for maker in [0x00a7_d550, 0x00a7_d5e0] {
+                e.register(maker, |_, a| (a[0] ^ a[1]).into_ret());
+            }
+            e.register(0x0096_ad30, |e, a| {
+                e.mem.set_u16(a[0] + 8, a[1] as u16);
+                0u32.into_ret()
+            });
+            vec![note, strings]
+        })
+        .run()
+        .assert_same();
+}
