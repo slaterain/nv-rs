@@ -238,6 +238,14 @@ impl Common for Diff {
 
 /// The pages, the vtables and every stand-in.
 fn world(e: &mut Engine) {
+    world_but_pathing(e);
+    // The sounds' form.
+    e.register(0x0044_1110, |e, a| ret(e.mem.u32(a[0] + R_SOUND_FORM)));
+}
+
+/// [`world`] without its stand-in at a pathing member (`00441110`), for a test naming the pathing
+/// family.
+fn world_but_pathing(e: &mut Engine) {
     for page in PAGES {
         e.map(*page, 0x1000);
     }
@@ -375,7 +383,6 @@ fn world(e: &mut Engine) {
         ret(0)
     });
     // The sounds.
-    e.register(0x0044_1110, |e, a| ret(e.mem.u32(a[0] + R_SOUND_FORM)));
     e.register(0x004d_ff00, |e, a| {
         fold(e, HASH, 0xff00, &[a[0]]);
         ret(u32::from(f32::from_bits(a[0]) >= 0.25))
@@ -1399,7 +1406,6 @@ const STEP_IN_PLACE: &[u32] = &[
 
 /// The other families' functions the steps call: by address here.
 const STEP_OTHER: &[u32] = &[
-    0x0063_1620,
     0x0070_9bc0,
     0x00b4_f5c0,
     0x006a_7ad0,
@@ -1507,7 +1513,28 @@ fn vtable(e: &mut Engine, at: u32, slots: &[(u32, u32)]) {
 
 /// Batch 1's world and the steps': their pages, the constants, the vtables and every stand-in.
 fn step_world(e: &mut Engine) {
-    world(e);
+    step_world_but_pathing(e);
+    e.register(0x0044_1110, |e, a| ret(e.mem.u32(a[0] + R_SOUND_FORM)));
+    e.register(0x006a_7ad0, |e, a| ret(e.mem.u32(a[0]) + 4 * a[1]));
+    // The held pointer's removal: the node's item removed, the next item taking its node.
+    e.register(0x0063_1620, |e, a| {
+        fold(e, HASH, 0x1620, &[a[0], e.mem.u32(a[1])]);
+        let next = e.mem.u32(a[0] + 4);
+        let (item, after) = if next != 0 {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        } else {
+            (0, 0)
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + 4, after);
+        ret(0)
+    });
+}
+
+/// [`step_world`] without its stand-ins at pathing members (`00441110`, `006a7ad0`, `00631620`), for
+/// a test naming the pathing family.
+fn step_world_but_pathing(e: &mut Engine) {
+    world_but_pathing(e);
     for page in STEP_PAGES {
         e.map(*page, 0x1000);
     }
@@ -1598,25 +1625,11 @@ fn step_world(e: &mut Engine) {
         fold(e, HASH, 0x0610, &[a[0], record[0], record[1], record[2]]);
         ret(0)
     });
-    e.register(0x006a_7ad0, |e, a| ret(e.mem.u32(a[0]) + 4 * a[1]));
-    // The held pointer of a removal: made, the node's item removed (the next item takes its node),
-    // released.
+    // The held pointer of a removal: made, and released.
     e.register(0x0063_3c90, |e, a| {
         fold(e, HASH, 0x3c90, &[a[0], a[1]]);
         e.mem.set_u32(a[0], a[1]);
         ret(a[0])
-    });
-    e.register(0x0063_1620, |e, a| {
-        fold(e, HASH, 0x1620, &[a[0], e.mem.u32(a[1])]);
-        let next = e.mem.u32(a[0] + 4);
-        let (item, after) = if next != 0 {
-            (e.mem.u32(next), e.mem.u32(next + 4))
-        } else {
-            (0, 0)
-        };
-        e.mem.set_u32(a[0], item);
-        e.mem.set_u32(a[0] + 4, after);
-        ret(0)
     });
     e.register(0x0045_cec0, |e, a| {
         fold(e, HASH, 0xcec0, &[a[0], e.mem.u32(a[0])]);
@@ -1853,6 +1866,34 @@ impl Steps for Diff {
     }
 }
 
+/// The scene and AI functions the pathing family's `NiPointer` list removal (`00631620`) calls: by
+/// address here.
+const LIST_REMOVE_OTHER: &[u32] = &[0x0082_2510, 0x004a_4460, 0x0066_b0d0, 0x006e_5cc0];
+
+/// The list removal's own callees: the node's item test (the node's item against the value at the
+/// argument), the node's deleting destructor (folded) and the interlocked increment and decrement
+/// the items' reference counts take.
+fn list_remove_stubs(e: &mut Engine) {
+    e.register(0x00fd_f1c0, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_add(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x00fd_f1c4, |e, a| {
+        let n = e.mem.u32(a[0]).wrapping_sub(1);
+        e.mem.set_u32(a[0], n);
+        ret(n)
+    });
+    e.register(0x0063_1820, |e, a| {
+        fold(e, HASH, 0x1820, &[a[0], e.mem.u32(a[0])]);
+        ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+    });
+    e.register(0x004e_e360, |e, a| {
+        fold(e, HASH, 0xe360, &[a[0], a[1]]);
+        ret(a[0])
+    });
+}
+
 #[test]
 fn game_update_image_space_frame() {
     Diff::new(entry!(
@@ -1860,6 +1901,8 @@ fn game_update_image_space_frame() {
         image_space::update_image_space(u32, u8)
     ))
     .steps()
+    .family(&engine_typed::pathing::PATHING)
+    .goes_by_address(LIST_REMOVE_OTHER)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Flag,
@@ -1867,7 +1910,8 @@ fn game_update_image_space_frame() {
         Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
-        step_world(e);
+        step_world_but_pathing(e);
+        list_remove_stubs(e);
         manager(e, case.word(3));
         e.mem.set_u8(APPLY_SWITCH, case.word(2) as u8);
         let items = match case.word(0) {
