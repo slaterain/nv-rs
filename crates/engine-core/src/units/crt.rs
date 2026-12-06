@@ -438,8 +438,6 @@ const FLS_INDEX: u32 = 0x011c_1cbc;
 const ENCODED_FLS_SET_VALUE: u32 = 0x0126_fe08;
 /// `_initptd` (`00ed107e`, cdecl: block, locale info).
 const INIT_PTD: u32 = 0x00ed_107e;
-/// `_getptd` (`00ed11de`, no arguments): the calling thread's block.
-const GETPTD: u32 = 0x00ed_11de;
 /// `_amsg_exit` (`00eccc55`, cdecl: run-time error number).
 const AMSG_EXIT: u32 = 0x00ec_cc55;
 /// `_getptd` (`00ed11de`, cdecl) and `__calloc_crt` (`00ed0d24`, cdecl: count, size).
