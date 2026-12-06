@@ -34,12 +34,12 @@ when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
   the batch and the file: change that batch's files here to where its functions are now, then run
   it again.
 
-At the last refresh: 47,770 translated functions, 6,648 of them native, 41,122 left, in 628 batches (18 done).
+At the last refresh: 47,770 translated functions, 7,513 of them native, 40,257 left, in 628 batches (26 done).
 
 | Crate | Translated | Native | Left | Batches | Done |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [`engine-bs`](#engine-bs) | 4,274 | 499 | 3,775 | 55 | 0 |
-| [`engine-core`](#engine-core) | 840 | 62 | 778 | 13 | 0 |
+| [`engine-core`](#engine-core) | 840 | 308 | 532 | 13 | 2 |
 | [`engine-fallout-ai`](#engine-fallout-ai) | 4,856 | 504 | 4,352 | 67 | 0 |
 | [`engine-fallout-cell`](#engine-fallout-cell) | 4,173 | 1,099 | 3,074 | 50 | 0 |
 | [`engine-fallout-env`](#engine-fallout-env) | 1,134 | 36 | 1,098 | 17 | 0 |
@@ -53,9 +53,9 @@ At the last refresh: 47,770 translated functions, 6,648 of them native, 41,122 l
 | [`engine-fallout-unplaced-a`](#engine-fallout-unplaced-a) | 1,070 | 166 | 904 | 12 | 1 |
 | [`engine-fallout-unplaced-b`](#engine-fallout-unplaced-b) | 2,269 | 56 | 2,213 | 34 | 0 |
 | [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 356 | 4,793 | 64 | 0 |
-| [`engine-havok`](#engine-havok) | 9,022 | 122 | 8,900 | 116 | 0 |
-| [`engine-speedtree`](#engine-speedtree) | 732 | 418 | 314 | 8 | 3 |
-| All | 47,770 | 6,648 | 41,122 | 628 | 18 |
+| [`engine-havok`](#engine-havok) | 9,022 | 427 | 8,595 | 116 | 1 |
+| [`engine-speedtree`](#engine-speedtree) | 732 | 732 | 0 | 8 | 8 |
+| All | 47,770 | 7,513 | 40,257 | 628 | 26 |
 
 ## Start here
 
@@ -170,11 +170,11 @@ Files are under `crates/engine-core/src/`.
 
 | Batch | Files | Left / at creation | Overridable | Earlier claim |
 | --- | --- | --- | ---: | --- |
-| core-001 | `units/crt.rs` 00401000-00ed1153 | 58 / 58 | 2 |  |
-| core-002 | `units/crt.rs` 00ed115c-00ee3908, `platform.rs` | 70 / 70 | 0 |  |
-| core-003 | `units/crt/fdiv.rs` | 64 / 64 | 0 |  |
-| core-004 | `units/crt/glue.rs` | 34 / 34 | 1 |  |
-| core-005 | `units/crt/math.rs` | 93 / 93 | 0 |  |
+| core-001 | `units/crt.rs` 00401000-00ed1153 | 2 / 58 | 2 |  |
+| core-002 | `units/crt.rs` 00ed115c-00ee3908, `platform.rs` | done (0 / 70) | 0 |  |
+| core-003 | `units/crt/fdiv.rs` | done (0 / 64) | 0 |  |
+| core-004 | `units/crt/glue.rs` | 1 / 34 | 1 |  |
+| core-005 | `units/crt/math.rs` | 70 / 93 | 0 |  |
 | core-006 | `units/crt/misc2.rs` | 42 / 42 | 0 |  |
 | core-007 | `units/crt/misc4.rs` | 30 / 30 | 0 |  |
 | core-008 | `units/crt/misc5.rs` | 31 / 31 | 1 |  |
@@ -745,9 +745,9 @@ Files are under `crates/engine-havok/src/`.
 | havok-026 | `units/havok_sdk/hkbasesystem.rs`, `hkbasetypes.rs`, `hkbinarypackfilewriter.rs`, `hkbinarytagfilereader.rs`, `hkbinarytagfilewriter.rs`, `hkbsdsocket.rs` | 88 / 88 | 0 |  |
 | havok-027 | `units/havok_sdk/hkclass.rs` | 33 / 33 | 0 |  |
 | havok-028 | `units/havok_sdk/hkbufferedstreamreader.rs`, `hkbufferedstreamwriter.rs`, `hkbuiltintyperegistry.rs`, `hkclassenum.rs`, `hkclassmember.rs`, `hkclassmemberaccessor.rs`, `hkclassupdate.rs` | 99 / 99 | 0 |  |
-| havok-029 | `units/havok_sdk/hkdataobject.rs` | 67 / 67 | 0 |  |
-| havok-030 | `units/havok_sdk/hkdataobjectdict.rs` 00dc6fc0-00dc9d70 | 99 / 99 | 0 |  |
-| havok-031 | `units/havok_sdk/hkdataobjectdict.rs` 00dc9db0-00dcc100 | 98 / 98 | 0 |  |
+| havok-029 | `units/havok_sdk/hkdataobject.rs` | done (0 / 67) | 0 |  |
+| havok-030 | `units/havok_sdk/hkdataobjectdict.rs` 00dc6fc0-00dc9d70 | 31 / 99 | 0 |  |
+| havok-031 | `units/havok_sdk/hkdataobjectdict.rs` 00dc9db0-00dcc100 | 33 / 98 | 0 |  |
 | havok-032 | `units/havok_sdk/hkdataobjectnative.rs` | 57 / 57 | 0 |  |
 | havok-033 | `units/havok_sdk/hkdataobjectutil.rs` | 37 / 37 | 0 |  |
 | havok-034 | `units/havok_sdk/hkdebugdisplay.rs` | 35 / 35 | 0 |  |
@@ -795,8 +795,8 @@ Files are under `crates/engine-havok/src/`.
 | havok-076 | `units/havok_sdk/hkptransformagent.rs`, `hkptransformcollapseutil.rs`, `hkptransformshape.rs`, `hkptriangleshape.rs`, `hkptriangleutil.rs`, `hkptrisampledheightfieldbvtreeshape.rs`, `hkptrisampledheightfieldcollection.rs`, `hkptypedbroadphasedispatcher.rs`, `hkptyremarksinfo.rs`, `hkptyremarksinfoclass.rs`, `hkpunaryaction.rs`, `hkpvehiclecastbatchingmanager.rs`, `hkpvehicledata.rs`, `hkpvehicledataclass.rs`, `hkpvehicledefaultaerodynamics.rs` | 96 / 96 | 0 |  |
 | havok-077 | `units/havok_sdk/hkpvehicleinstance.rs` | 39 / 39 | 0 |  |
 | havok-078 | `units/havok_sdk/hkpvehicledefaultanalogdriverinput.rs`, `hkpvehicledefaultbrake.rs`, `hkpvehicledefaultbrakeclass.rs`, `hkpvehicledefaultengine.rs`, `hkpvehicledefaultsteering.rs`, `hkpvehicledefaultsteeringclass.rs`, `hkpvehicledefaultsuspension.rs`, `hkpvehicledefaultsuspensionclass.rs`, `hkpvehicledefaulttransmission.rs`, `hkpvehicledefaulttransmissionclass.rs`, `hkpvehicledefaultvelocitydamper.rs`, `hkpvehiclefrictionsolver.rs`, `hkpvehicleinstanceclass.rs`, `hkpvehiclelinearcastbatchingmanager.rs`, `hkpvehiclelinearcastwheelcollide.rs`, `hkpvehiclelinearcastwheelcollideclass.rs`, `hkpvehiclemanager.rs`, `hkpvehicleraycastbatchingmanager.rs`, `hkpvehicleraycastbatchingmanagerclass.rs`, `hkpvehicleraycastwheelcollide.rs`, `hkpvehicleraycastwheelcollideclass.rs`, `hkpvehicleviewer.rs`, `hkpvelocityconstraintmotor.rs`, `hkpweldingviewer.rs` | 94 / 94 | 0 |  |
-| havok-079 | `units/havok_sdk/hkpworld.rs` 00c90e40-00c92950 | 58 / 58 | 0 |  |
-| havok-080 | `units/havok_sdk/hkpworld.rs` 00c929e0-00c983b0 | 58 / 58 | 0 |  |
+| havok-079 | `units/havok_sdk/hkpworld.rs` 00c90e40-00c92950 | 5 / 58 | 0 |  |
+| havok-080 | `units/havok_sdk/hkpworld.rs` 00c929e0-00c983b0 | 6 / 58 | 0 |  |
 | havok-081 | `units/havok_sdk/hkpworldcallbackutil.rs` | 33 / 33 | 0 |  |
 | havok-082 | `units/havok_sdk/hkpworldoperationutil.rs` | 39 / 39 | 0 |  |
 | havok-083 | `units/havok_sdk/hkresourcehandle.rs` | 33 / 33 | 0 |  |
@@ -840,11 +840,11 @@ Files are under `crates/engine-speedtree/src/`.
 
 | Batch | Files | Left / at creation | Overridable | Earlier claim |
 | --- | --- | --- | ---: | --- |
-| speedtree-001 | `units/speedtree/frondengine.rs` | 55 / 55 | 0 | #1330 |
-| speedtree-002 | `units/speedtree/billboardleaf.rs`, `branchinfo.rs`, `camera.rs`, `fileaccess.rs`, `leafinfo.rs`, `leaflod.rs`, `lightingengine.rs`, `projectedshadow.rs`, `run_00b0d5d0.rs`, `run_00b0d7a0.rs`, `run_00b0dae0.rs`, `run_00b0dce0.rs`, `run_00b0e1a0.rs`, `run_00b156b0.rs`, `run_00b169c0.rs`, `run_00b1e3e0.rs`, `run_00b1e750.rs`, `run_00b1e970.rs`, `run_00b1eb00.rs`, `run_00b1f590.rs` | 96 / 96 | 0 | #1333, #1334, #1331 |
-| speedtree-003 | `units/speedtree/run_00b1ff50.rs` | 30 / 30 | 0 | #1331 |
+| speedtree-001 | `units/speedtree/frondengine.rs` | done (0 / 55) | 0 | #1330 |
+| speedtree-002 | `units/speedtree/billboardleaf.rs`, `branchinfo.rs`, `camera.rs`, `fileaccess.rs`, `leafinfo.rs`, `leaflod.rs`, `lightingengine.rs`, `projectedshadow.rs`, `run_00b0d5d0.rs`, `run_00b0d7a0.rs`, `run_00b0dae0.rs`, `run_00b0dce0.rs`, `run_00b0e1a0.rs`, `run_00b156b0.rs`, `run_00b169c0.rs`, `run_00b1e3e0.rs`, `run_00b1e750.rs`, `run_00b1e970.rs`, `run_00b1eb00.rs`, `run_00b1f590.rs` | done (0 / 96) | 0 | #1333, #1334, #1331 |
+| speedtree-003 | `units/speedtree/run_00b1ff50.rs` | done (0 / 30) | 0 | #1331 |
 | speedtree-004 | `units/speedtree/run_00b23f10.rs` | done (0 / 65) | 0 | #1329 |
-| speedtree-005 | `units/speedtree/run_00b1fab0.rs`, `run_00b2ab50.rs`, `run_00b2daf0.rs`, `run_00b2df90.rs`, `run_00b2e250.rs`, `run_00b30c80.rs`, `run_00b31070.rs`, `run_00b37590.rs`, `run_00b3c3b0.rs`, `run_00b3c5a0.rs`, `run_00b3c910.rs`, `run_00b3d800.rs`, `run_00b3db50.rs`, `run_00b3efe0.rs`, `run_00b3f0a0.rs`, `run_00b40070.rs`, `run_00b40850.rs`, `run_00b40a60.rs` | 92 / 92 | 0 | #1334, #1333, #1332 |
+| speedtree-005 | `units/speedtree/run_00b1fab0.rs`, `run_00b2ab50.rs`, `run_00b2daf0.rs`, `run_00b2df90.rs`, `run_00b2e250.rs`, `run_00b30c80.rs`, `run_00b31070.rs`, `run_00b37590.rs`, `run_00b3c3b0.rs`, `run_00b3c5a0.rs`, `run_00b3c910.rs`, `run_00b3d800.rs`, `run_00b3db50.rs`, `run_00b3efe0.rs`, `run_00b3f0a0.rs`, `run_00b40070.rs`, `run_00b40850.rs`, `run_00b40a60.rs` | done (0 / 92) | 0 | #1334, #1333, #1332 |
 | speedtree-006 | `units/speedtree/speedtreert.rs` 00b036d0-00b09270 | done (0 / 53) | 0 | #1328 |
 | speedtree-007 | `units/speedtree/speedtreert.rs` 00b092a0-00b0ec20 | done (0 / 53) | 0 | #1328 |
-| speedtree-008 | `units/speedtree/run_00b42a60.rs`, `treeengine.rs`, `windengine.rs`, `windinfo.rs` | 41 / 41 | 0 | #1332, #1334 |
+| speedtree-008 | `units/speedtree/run_00b42a60.rs`, `treeengine.rs`, `windengine.rs`, `windinfo.rs` | done (0 / 41) | 0 | #1332, #1334 |
