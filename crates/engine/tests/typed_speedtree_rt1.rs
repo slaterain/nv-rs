@@ -382,6 +382,7 @@ fn compute() {
             vector(e, frond + 0x20, lod, 0x18);
             e.mem.set_u32(frond + 0x30, lod);
             e.mem.set_u32(frond + 0x68, 1);
+            e.set(tree, Tree::m_usNumFrondLodLevels, 0x0203);
             e.mem.set_u8(0x011f_8eb8, 1);
             let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
             for offset in [0x28, 0x40, 0x58] {
@@ -448,8 +449,10 @@ fn compute() {
                 let fronds = block(
                     e,
                     0x40,
-                    &[ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF,
-                      TENTH, THIRD, HALF, ONE, THIRD, 0, ONE, TENTH],
+                    &[
+                        ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF, TENTH, THIRD, HALF, ONE,
+                        THIRD, 0, ONE, TENTH,
+                    ],
                 );
                 words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
                 let xyz = block(e, 0x18, &[ONE, HALF, THIRD, TENTH, ONE, HALF]);
@@ -483,7 +486,6 @@ fn compute() {
     .local_at(0x00b3_36a0, 0, 0x18)
     .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
     .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
-    .translation_calls_plainly(&[0x00b0_ebb0, 0x00b0_eb30])
     .run()
     .assert_same();
 }

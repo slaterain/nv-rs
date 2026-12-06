@@ -217,9 +217,9 @@ fn world_naming_crt(e: &mut Engine) {
             Ret::default()
         }),
         (INVALID_PARAMETER, |_, _| Ret::default()),
-        (0x00b1_8860, |e, a| {
-            text(e, a[0], b"error");
-            answer(a[0])
+        (0x00ec_6cc4, |e, a| {
+            e.mem.set_cstr(a[0], b"error");
+            answer(5)
         }),
         (0x00b2_ceb0, |_, _| Ret::default()),
         (0x00ec_78e0, |e, a| {

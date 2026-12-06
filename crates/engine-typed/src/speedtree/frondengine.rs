@@ -8,7 +8,10 @@
 use super::branch::{
     checked_iterator, vector_at, vector_len, INVALID_PARAMETER, OPERATOR_DELETE, OPERATOR_NEW,
 };
-use super::{branch, idv_random, indexedgeometry, run_00b0eca0, speedtreert, spline, FAMILY};
+use super::{
+    branch, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert, spline, tree_file,
+    FAMILY,
+};
 use crate::{crt, forms, image, scene};
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
@@ -30,10 +33,8 @@ const PARSE_INT: u32 = 0x00b3_ed80;
 const PARSE_FLOAT: u32 = 0x00b3_ed20;
 const PARSE_STRING: u32 = 0x00b3_ee40;
 /// `CIdvFilename::NoPath(this, result)` (`00b09f90`).
-const FILENAME_NO_PATH: u32 = 0x00b0_9f90;
 /// The exception object constructor (`00b09480`: this, message string, flag), the base
 /// exception constructor (`00ec78e0`) and `_CxxThrowException` (`00ec7894`; it does not return).
-const EXCEPTION_CONSTRUCT: u32 = 0x00b0_9480;
 const BASE_EXCEPTION_CONSTRUCT: u32 = 0x00ec_78e0;
 const THROW: u32 = 0x00ec_7894;
 /// The throw information of the file's `throw` statements (`01170384`) and of the "frond
@@ -49,8 +50,6 @@ const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// The texture vector's element allocator (`00b23b50`, `cdecl`, count then 0).
 const ALLOCATE_TEXTURES: u32 = 0x00b2_3b50;
 /// The `CVec3` sum and scalar product.
-const VEC3_ADD: u32 = 0x00b0_cf90;
-const VEC3_SCALE: u32 = 0x00b0_cff0;
 /// The `std::vector<CVec3>` helpers: constructor (`00b1e3e0`), `push_back` (`00b1e4c0`) and the
 /// tidy (`00b1fca0`); the `std::vector<float>` constructor (`00449fd0`), `push_back`
 /// (`006578e0`), `operator[]` (`006578b0`) and tidy (`0065f240`); the proxy release of those
@@ -461,7 +460,11 @@ fn throw_formatted(e: &mut Engine, format: u32, value: u32) {
             0x00b1_8860,
             format_string(e, message, Ptr::new(format), value)
         );
-        e.call(EXCEPTION_CONSTRUCT, &args![object, text, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x00b0_9480,
+            tree_file::construct_parse_error(e, object, text, 0)
+        );
         e.call(THROW, &args![object, THROW_INFO]);
     });
 }
@@ -480,7 +483,11 @@ fn throw_default_reached(e: &mut Engine) {
             0x0044_a4c0,
             forms::debug_string::construct_from_text(e, message.addr(), DEFAULT_REACHED_MESSAGE)
         );
-        e.call(EXCEPTION_CONSTRUCT, &args![object, message, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x00b0_9480,
+            tree_file::construct_parse_error(e, object, message, 0)
+        );
         e.call(THROW, &args![object, THROW_INFO]);
     });
 }
@@ -736,7 +743,12 @@ fn parse_textures(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                             0x0044_a730,
                             forms::debug_string::tidy(e, copy, true, 0u32)
                         );
-                        let stripped = e.call(FILENAME_NO_PATH, &args![texture, no_path]).u32();
+                        let stripped = typed_call!(
+                            FAMILY,
+                            0x00b0_9f90,
+                            tree_file::filename_no_path(e, Ptr::new(texture), Ptr::new(no_path))
+                        )
+                        .addr();
                         let npos: u32 = e.global(STRING_NPOS);
                         typed_call!(
                             forms::FAMILY,
@@ -803,6 +815,32 @@ pub trait FormatWords {
 }
 
 impl FormatWords for FormatArguments {
+    fn words(&self) -> &[u32] {
+        &self.0
+    }
+}
+
+/// The variadic words a native call supplies after the format string.
+#[derive(Clone, Copy)]
+pub(super) struct FormatCall<const N: usize>(pub(super) [u32; N]);
+
+impl<const N: usize> Arg for FormatCall<N> {
+    const WORDS: usize = N;
+
+    fn take(words: &[u32], index: &mut usize) -> Self {
+        Self(core::array::from_fn(|_| u32::take(words, index)))
+    }
+
+    fn put(self, out: &mut Vec<u32>) {
+        out.extend_from_slice(&self.0);
+    }
+
+    fn put_words(self, out: &mut Words) {
+        out.extend_from_slice(&self.0);
+    }
+}
+
+impl<const N: usize> FormatWords for FormatCall<N> {
     fn words(&self) -> &[u32] {
         &self.0
     }
@@ -1466,12 +1504,42 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     // The last vertex: the previous vertex's direction.
                     let toward = vector_at(e, points, i.wrapping_sub(1), 0x0C);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e.call(VEC3_SCALE, &args![toward, scratch(1), radius]).u32();
-                    let sum = e.call(VEC3_ADD, &args![vertex, scratch(2), scaled]).u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(toward),
+                            Ptr::new(scratch(1)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
+                    let sum = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(vertex),
+                            Ptr::new(scratch(2)),
+                            Ptr::new(scaled)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_a, sum, 3);
                     let toward = vector_at(e, points, i.wrapping_sub(1), 0x0C);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e.call(VEC3_SCALE, &args![toward, scratch(3), radius]).u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(toward),
+                            Ptr::new(scratch(3)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
                     let difference = typed_call!(
                         FAMILY,
                         0x00b1_3040,
@@ -1491,23 +1559,89 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     }
                     let toward = vector_at(e, points, i.wrapping_sub(1), 0x0C);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e.call(VEC3_SCALE, &args![toward, scratch(5), radius]).u32();
-                    let sum = e.call(VEC3_ADD, &args![vertex, scratch(6), scaled]).u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(toward),
+                            Ptr::new(scratch(5)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
+                    let sum = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(vertex),
+                            Ptr::new(scratch(6)),
+                            Ptr::new(scaled)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_c, sum, 3);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e
-                        .call(VEC3_SCALE, &args![profile, scratch(7), radius])
-                        .u32();
-                    let sum = e.call(VEC3_ADD, &args![vertex, scratch(8), scaled]).u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(profile),
+                            Ptr::new(scratch(7)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
+                    let sum = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(vertex),
+                            Ptr::new(scratch(8)),
+                            Ptr::new(scaled)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_a, sum, 3);
-                    let total = e.call(VEC3_ADD, &args![point_a, scratch(9), point_c]).u32();
-                    let average = e.call(VEC3_SCALE, &args![total, scratch(10), half]).u32();
+                    let total = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(point_a),
+                            Ptr::new(scratch(9)),
+                            Ptr::new(point_c)
+                        )
+                    )
+                    .addr();
+                    let average = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(total),
+                            Ptr::new(scratch(10)),
+                            f32::from_bits(half)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_a, average, 3);
                     let toward = vector_at(e, points, i.wrapping_sub(1), 0x0C);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e
-                        .call(VEC3_SCALE, &args![toward, scratch(11), radius])
-                        .u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(toward),
+                            Ptr::new(scratch(11)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
                     let difference = typed_call!(
                         FAMILY,
                         0x00b1_3040,
@@ -1521,9 +1655,17 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     .addr();
                     copy_words(e, point_c, difference, 3);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e
-                        .call(VEC3_SCALE, &args![profile, scratch(13), radius])
-                        .u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(profile),
+                            Ptr::new(scratch(13)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
                     let difference = typed_call!(
                         FAMILY,
                         0x00b1_3040,
@@ -1536,23 +1678,67 @@ pub fn build_blade_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     )
                     .addr();
                     copy_words(e, point_b, difference, 3);
-                    let total = e
-                        .call(VEC3_ADD, &args![point_b, scratch(15), point_c])
-                        .u32();
-                    let average = e.call(VEC3_SCALE, &args![total, scratch(16), half]).u32();
+                    let total = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(point_b),
+                            Ptr::new(scratch(15)),
+                            Ptr::new(point_c)
+                        )
+                    )
+                    .addr();
+                    let average = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(total),
+                            Ptr::new(scratch(16)),
+                            f32::from_bits(half)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_b, average, 3);
                 } else {
                     // The first vertex.
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e
-                        .call(VEC3_SCALE, &args![profile, scratch(5), radius])
-                        .u32();
-                    let sum = e.call(VEC3_ADD, &args![vertex, scratch(6), scaled]).u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(profile),
+                            Ptr::new(scratch(5)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
+                    let sum = typed_call!(
+                        FAMILY,
+                        0x00b0_cf90,
+                        geometry::add_vec3(
+                            e,
+                            Ptr::new(vertex),
+                            Ptr::new(scratch(6)),
+                            Ptr::new(scaled)
+                        )
+                    )
+                    .addr();
                     copy_words(e, point_a, sum, 3);
                     let vertex = vector_at(e, g, i, 0x38);
-                    let scaled = e
-                        .call(VEC3_SCALE, &args![profile, scratch(7), radius])
-                        .u32();
+                    let scaled = typed_call!(
+                        FAMILY,
+                        0x00b0_cff0,
+                        geometry::scale_vec3(
+                            e,
+                            Ptr::new(profile),
+                            Ptr::new(scratch(7)),
+                            f32::from_bits(radius)
+                        )
+                    )
+                    .addr();
                     let difference = typed_call!(
                         FAMILY,
                         0x00b1_3040,
@@ -2046,12 +2232,43 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                 );
                 let vertex = vector_at(e, g, i, 0x38);
                 let half = x87_quiet_bits(e.global::<u32>(HALF_FLOAT));
-                let sum = e
-                    .call(VEC3_ADD, &args![first_point, scratch(0), second_point])
-                    .u32();
-                let average = e.call(VEC3_SCALE, &args![sum, scratch(1), half]).u32();
-                e.call(VEC3_ADD, &args![vertex, position, average]);
-                e.call(VEC3_ADD, &args![first_point, tangent, second_point]);
+                let sum = typed_call!(
+                    FAMILY,
+                    0x00b0_cf90,
+                    geometry::add_vec3(
+                        e,
+                        Ptr::new(first_point),
+                        Ptr::new(scratch(0)),
+                        Ptr::new(second_point)
+                    )
+                )
+                .addr();
+                let average = typed_call!(
+                    FAMILY,
+                    0x00b0_cff0,
+                    geometry::scale_vec3(
+                        e,
+                        Ptr::new(sum),
+                        Ptr::new(scratch(1)),
+                        f32::from_bits(half)
+                    )
+                )
+                .addr();
+                typed_call!(
+                    FAMILY,
+                    0x00b0_cf90,
+                    geometry::add_vec3(e, Ptr::new(vertex), Ptr::new(position), Ptr::new(average))
+                );
+                typed_call!(
+                    FAMILY,
+                    0x00b0_cf90,
+                    geometry::add_vec3(
+                        e,
+                        Ptr::new(first_point),
+                        Ptr::new(tangent),
+                        Ptr::new(second_point)
+                    )
+                );
                 typed_call!(FAMILY, 0x00b1_2790, branch::normalize(e, Ptr::new(tangent)));
                 let geometry = e.get(this.cast(), CFrondEngine::m_pGeometry);
                 typed_call!(
@@ -2095,10 +2312,22 @@ pub fn build_cross_section_geometry(e: &mut Engine, this: Ptr, guide: Ptr) {
                     )
                 );
                 let half = x87_quiet_bits(e.global::<u32>(HALF_FLOAT));
-                let sum = e
-                    .call(VEC3_ADD, &args![first_normal, scratch(2), second_normal])
-                    .u32();
-                e.call(VEC3_SCALE, &args![sum, normal, half]);
+                let sum = typed_call!(
+                    FAMILY,
+                    0x00b0_cf90,
+                    geometry::add_vec3(
+                        e,
+                        Ptr::new(first_normal),
+                        Ptr::new(scratch(2)),
+                        Ptr::new(second_normal)
+                    )
+                )
+                .addr();
+                typed_call!(
+                    FAMILY,
+                    0x00b0_cff0,
+                    geometry::scale_vec3(e, Ptr::new(sum), Ptr::new(normal), f32::from_bits(half))
+                );
                 typed_call!(FAMILY, 0x00b1_2790, branch::normalize(e, Ptr::new(normal)));
                 for k in 0..4u32 {
                     e.mem.set_f32(color + 4 * k, 1.0);

@@ -160,9 +160,16 @@ fn next_float(e: &mut Engine, _: &[u32]) -> Ret {
     st0(x87_load32(e.mem.u32(SCRIPT + 0x200 + index)))
 }
 
+const PARSED_NAME: &[u8] = b"foliage/fr.dds";
+
 fn parsed_string(e: &mut Engine, args: &[u32]) -> Ret {
     let out = args[1];
-    words(e, out + 4, &[0x0000_6162, 0, 0, 0, 2, 0xf]);
+    e.mem.set_cstr(out + 4, PARSED_NAME);
+    words(
+        e,
+        out + 0x14,
+        &[u32::try_from(PARSED_NAME.len()).unwrap(), 15],
+    );
     answer(out)
 }
 
@@ -279,7 +286,32 @@ fn world(e: &mut Engine) {
     e.register(0x00b3_ed80, next_int);
     e.register(0x00b3_ed20, next_float);
     e.register(0x00b3_ee40, parsed_string);
-    e.register(0x00b0_9480, |_, a| answer(a[0]));
+    e.mem.set_cstr(0x010a_51e8, b" [");
+    e.map(0x0106_3000, 0x1000);
+    e.mem.set_cstr(0x0106_3e18, b"]");
+    for (address, rhs_is_string) in [(0x00ad_4210, false), (0x00ad_42e0, true)] {
+        e.register_double(address, move |e, a| {
+            let string_text = |e: &Engine, string| {
+                if e.mem.u32(string + 0x18) < 16 {
+                    string + 4
+                } else {
+                    e.mem.u32(string + 4)
+                }
+            };
+            let mut bytes = e.mem.cstr(string_text(e, a[1]));
+            let rhs = if rhs_is_string {
+                string_text(e, a[2])
+            } else {
+                a[2]
+            };
+            bytes.extend(e.mem.cstr(rhs));
+            let len = u32::try_from(bytes.len()).unwrap();
+            assert!(len < 16);
+            e.mem.set_cstr(a[0] + 4, &bytes);
+            words(e, a[0] + 0x14, &[len, 15]);
+            answer(a[0])
+        });
+    }
     e.register(0x00ec_78e0, |_, a| answer(a[0]));
     e.register(0x00ec_7894, |e, a| {
         e.mem.set_u32(SCRIPT + 0x18, a[1]);
@@ -403,7 +435,7 @@ fn parse_settings_and_textures() {
             world(e);
             let at = frond(e, 0, 0, c.word(0).min(2));
             if c.word(0) <= 2 {
-                cache_profile(e, b"ba");
+                cache_profile(e, PARSED_NAME);
             }
             let mut script = vec![
                 0x32ca,
