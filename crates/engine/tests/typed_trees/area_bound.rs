@@ -511,10 +511,11 @@ fn area_bound_walls_round_by_thread() {
 }
 
 /// What [`boxes`] sets up: the cell (an interior 1; an exterior with a grid of two 2, of none 0, or
-/// without one 3); what is missing (the `hkpWorld` 1, the `bhkWorld` 2); the bodies with a Havok
-/// world, a bit each; the one whose transform puts another in its place; and what the boxes leave
-/// as it starts (all 1, the maximum's x 2, the minimum's 3).
-const BOXES: [[u32; 5]; 20] = [
+/// without one 3); what is missing (the `hkpWorld` 1, the `bhkWorld` 2, the first body's object 3,
+/// with JIP LN NVSE's game patches in); the bodies with a Havok world, a bit each; the one whose
+/// transform puts another in its place; and what the boxes leave as it starts (all 1, the maximum's
+/// x 2, the minimum's 3).
+const BOXES: [[u32; 5]; 21] = [
     [2, 0, 5, 0, 0],
     [1, 0, 0, 0, 0],
     [1, 0, 7, 0, 1],
@@ -535,11 +536,12 @@ const BOXES: [[u32; 5]; 20] = [
     [2, 2, 5, 0, 0],
     [0, 0, 5, 0, 0],
     [3, 0, 5, 0, 0],
+    [2, 3, 5, 0, 0],
 ];
 
 const BOX_INPUTS: &[Input] = &[
     Input::Of(&[
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
     ]),
     Input::F32,
     Input::F32,
@@ -619,6 +621,12 @@ fn boxes(e: &mut Engine, case: &Case) -> Vec<u32> {
     let grid = dirty(e, 0x14);
     e.mem.set_u32(grid + 0xc, if kind == 2 { 2 } else { 0 });
     e.mem.set_u32(grid + 0x10, slots);
+    if missing == 3 {
+        // The first body's wrapper holds no object: `0043b560` answers 0, whose word `00559450` reads
+        // as 0 with JIP's null check, so the body is passed over.
+        e.set_jip_patches(engine_core::extend::jip_patches::FIXES);
+        e.mem.set_u32(bodies[0] + 8, 0);
+    }
     let grid = if kind == 3 { 0 } else { grid };
     let area = dirty(e, 0x44);
     vec![area, cell, grid, dirty(e, 0x20)]
@@ -700,6 +708,7 @@ fn area_bound_loaded_bounds_reaches() {
         (0, 0, false),
         (0, 0, false),
         (0, 0, false),
+        (0, 2, true),
     ];
     assert_eq!(seen, wanted);
     // The shape asked is the one of the body the transform put in the array.

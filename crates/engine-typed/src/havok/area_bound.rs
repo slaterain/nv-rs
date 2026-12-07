@@ -760,7 +760,14 @@ fn mopp_boxes(e: &mut Engine, world: u32, cell: u32, boxes: Boxes) {
             0x0043_b560,
             dispatch::scene::loaded_handle(e, Ptr::new(wrapper))
         );
-        if e.mem.u32(of) != 0 {
+        // The exe reads `[of]` through `00559450`, so a null `of` (no object in the wrapper) takes its
+        // null answer: 0 with JIP LN NVSE's game patches in, else the game's read of address 0.
+        let first = if of == 0 {
+            leaf::word_at_0_of_null(e)
+        } else {
+            e.mem.u32(of)
+        };
+        if first != 0 {
             let wrapper = body(e, index);
             if e.vcall(wrapper, SLOT_HAVOK_WORLD, &args![]).u32() != 0 {
                 collidable_box(e, world, Ptr::new(of), boxes);
