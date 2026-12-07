@@ -17,7 +17,8 @@
 //! `_freebuf`, `doexit`, `_amsg_exit`, this file's own callees and `misc4.rs`'s (`std::exception`'s
 //! copy, `bad_typeid`'s constructors, `vprintf_helper`, `_ftelli64`, `_fseeki64` and the
 //! `__finally` blocks) are this family's, called through `typed_call!`. `std::exception`'s
-//! destructor is called by address: the destructors that jump to it hand back its `EAX`. Everything
+//! destructor is called by address, as the exe's destructors jump to it; they answer what it
+//! answers, and its registered forms answer nothing, so 0. Everything
 //! else is called by address too: `free` (`00ecd291`) and `_malloc_crt` (`00ed0cdf`) are
 //! overridable. Every thread may run these; no floats.
 
@@ -29,8 +30,8 @@ const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 const PCTYPE: u32 = 0x011c_23e8;
 /// `operator delete` (`00401030`, cdecl).
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-/// `std::exception`'s destructor (`00ec79a1`, thiscall), whose `EAX` the destructors that jump to
-/// it hand back.
+/// `std::exception`'s destructor (`00ec79a1`, thiscall). The destructors that jump to it answer
+/// what it answers: its registered forms answer nothing, so 0.
 const EXCEPTION_DTOR: u32 = 0x00ec_79a1;
 /// The vtables of `std::bad_cast`, `std::bad_typeid`, `std::__non_rtti_object`,
 /// `std::bad_exception`, `type_info`, `std::locale::_Locimp` and `std::locale::facet`.

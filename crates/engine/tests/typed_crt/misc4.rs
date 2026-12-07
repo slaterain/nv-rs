@@ -436,8 +436,8 @@ fn fseeki64_finally() {
         .assert_same();
 }
 
-/// The `__finally` blocks that give a lock back: `_unlock` of theirs, called by address on both
-/// sides.
+/// The `__finally` blocks that give a lock back: `_unlock` of theirs, called by address, and direct
+/// on the direct run.
 #[test]
 fn type_info_dtor_finally() {
     Diff::new(entry!(0x00ed_1709, misc4::type_info_dtor_finally()))

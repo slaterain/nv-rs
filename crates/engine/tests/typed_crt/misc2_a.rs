@@ -8,8 +8,8 @@
 //! two open handles and a closed one. What stands in, each logging its words: the critical-section
 //! imports (entering stream A's section can change A or its slot, as the case says),
 //! `FlushFileBuffers` and `GetLastError` (answering the case's words), `_write_nolock`, `free` and
-//! the routines the null-locale wrappers pass on to. `_commit` runs translated; `_lock`, `_unlock`,
-//! `_write` and the handle locks are the family's and run as they are.
+//! the routines the null-locale wrappers pass on to. `_commit`, `_lock`, `_unlock`, `_write` and
+//! the handle locks are the family's and run as they are.
 
 use super::*;
 use engine_typed::crt::misc2;
