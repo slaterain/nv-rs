@@ -230,11 +230,11 @@ fn setting_value(e: &mut Engine, setting: u32) -> f32 {
 pub fn bs_tree_model_destructor(e: &mut Engine, this: Ptr<BSTreeModel>) {
     let t = this.addr();
     e.mem.set_u32(t, BS_TREE_MODEL_VTABLE);
-    bs_tree_model_clear_model(e, this);
+    e.call(0x0066_6fc0, &args![this]);
     if e.get(this, BSTreeModel::pSpeedTree) != 0 {
         let tree = e.get(this, BSTreeModel::pSpeedTree);
         if tree != 0 {
-            fn_00666910(e, Ptr::new(tree), 1);
+            e.call(0x0066_6910, &args![tree, 1]);
         }
         e.set(this, BSTreeModel::pSpeedTree, 0);
     }
@@ -295,7 +295,7 @@ pub fn bs_tree_model_apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, t
         e.call(NI_POINTER_CONSTRUCT, &args![held, 0u32]);
         if tree.is_null()
             || e.get(this, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
         {
             e.call(NI_POINTER_DESTRUCT, &args![held]);
             return;
@@ -315,15 +315,15 @@ pub fn bs_tree_model_apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, t
                 e.call(setter, &args![speed_tree, x87_quiet_bits(value)]);
             }
         }
-        let mut curve = x87_store32(f64::from(fn_00666f20(e)));
+        let mut curve = x87_store32(f64::from(e.call(0x0066_6f20, &args![]).f32()));
         if x87_load32(curve) < zero {
             curve = tree_value(e, tree, TREE_SLOT_194);
         }
         if x87_load32(curve) >= zero {
             e.set(this, BSTreeModel::fCurveScalar, x87_quiet_bits(curve));
         }
-        let mut low = x87_store32(f64::from(fn_00666f80(e)));
-        let mut high = x87_store32(f64::from(fn_00666fa0(e)));
+        let mut low = x87_store32(f64::from(e.call(0x0066_6f80, &args![]).f32()));
+        let mut high = x87_store32(f64::from(e.call(0x0066_6fa0, &args![]).f32()));
         let (a, b) = (x87_load32(low), x87_load32(high));
         if a < zero || a > right || b < zero || b > right || b < a {
             low = tree_value(e, tree, TREE_SLOT_19C);
@@ -451,7 +451,7 @@ fn delete_pointer_array(e: &mut Engine, slot: u32) {
     if e.mem.u32(slot) != 0 {
         let array = e.mem.u32(slot);
         if array != 0 {
-            fn_00667120(e, Ptr::new(array), 3);
+            e.call(0x0066_7120, &args![array, 3]);
         }
         e.mem.set_u32(slot, 0);
     }
@@ -466,10 +466,10 @@ fn delete_pointer_array(e: &mut Engine, slot: u32) {
 pub fn bs_tree_model_clear_model(e: &mut Engine, this: Ptr<BSTreeModel>) {
     let t = this.addr();
     if e.get(this, BSTreeModel::pspBranchData) != 0 {
-        bs_tree_model_fn_00666f00(e, this);
+        e.call(0x0066_6f00, &args![this]);
         let array = e.get(this, BSTreeModel::pspBranchData);
         if array != 0 {
-            fn_00667120(e, Ptr::new(array), 3);
+            e.call(0x0066_7120, &args![array, 3]);
         }
         e.set(this, BSTreeModel::pspBranchData, 0);
     }
@@ -521,7 +521,7 @@ pub fn fn_00667120(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translation incomplete: 00667190 - the compiler's exception frame (FS:[0] chain) and the /GS stack cookie check (00ec408c) are not translated
 pub fn bs_tree_model_create_geometry(e: &mut Engine, this: Ptr<BSTreeModel>, tree: Ptr) {
     let t = this.addr();
-    if e.get(this, BSTreeModel::pSpeedTree) == 0 || bs_tree_model_fn_00666f00(e, this) {
+    if e.get(this, BSTreeModel::pSpeedTree) == 0 || e.call(0x0066_6f00, &args![this]).bool() {
         return;
     }
     e.call(0x0066_7470, &args![this]);
@@ -767,7 +767,7 @@ pub fn bs_tree_model_init_as_instance(
         );
         if base.is_null()
             || e.get(base, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, base)
+            || e.call(0x0066_6f00, &args![base]).bool()
             || e.get(this, BSTreeModel::eType) != 0
         {
             e.call(LOCK_LEAVE, &args![TREE_LOCK]);
@@ -940,7 +940,7 @@ pub fn bs_tree_model_init_from_base(
         };
         if !e.call(SPEED_TREE_LOAD_TREE, &args![tree, name]).bool() {
             if tree != 0 {
-                fn_00666910(e, Ptr::new(tree), 1);
+                e.call(0x0066_6910, &args![tree, 1]);
             }
             e.call(SCOPE_CLOSE, &args![scope]);
             return false;
@@ -1204,8 +1204,8 @@ pub fn bs_tree_model_update(e: &mut Engine, this: Ptr<BSTreeModel>, node: Ptr) {
 /// shader property's slot `+0xD4` (with the shape) into `00539ef0`, the
 /// shader into the shape (`00874460`), `BSShaderPPLightingProperty::
 /// LoadTextureSet` (`00b66ad0`), `BSShaderManager::PrepareObject`
-/// (`00b57e30`, cdecl), the model loader (`0043c4b0`) and its slot
-/// `+0xEC`, `NiAVObject::UpdateProperties` (`00a5a040`), the update
+/// (`00b57e30`, cdecl), the renderer (`0043c4b0`) and its slot
+/// `+0xEC` (`PrecacheGeometry`), `NiAVObject::UpdateProperties` (`00a5a040`), the update
 /// record (`0043d410`: 0.0, 0, 0) and update (`00a59c90`), and
 /// `BSTreeNode::MakeHavokLeaves` (`0066cb40`) (Xbox PDB names where
 /// named).
@@ -1223,8 +1223,8 @@ const SHAPE_00539EF0: u32 = 0x0053_9ef0;
 const SET_SHADER: u32 = 0x0087_4460;
 const LOAD_TEXTURE_SET: u32 = 0x00b6_6ad0;
 const PREPARE_OBJECT: u32 = 0x00b5_7e30;
-const MODEL_LOADER: u32 = 0x0043_c4b0;
-const MODEL_LOADER_SLOT_EC: u32 = 0xec;
+const RENDERER: u32 = 0x0043_c4b0;
+const RENDERER_PRECACHE_GEOMETRY: u32 = 0xec;
 const UPDATE_PROPERTIES: u32 = 0x00a5_a040;
 const UPDATE_RECORD_CONSTRUCTOR: u32 = 0x0043_d410;
 const NODE_UPDATE: u32 = 0x00a5_9c90;
@@ -1241,14 +1241,26 @@ const NODE_SLOT_11C: u32 = 0x11c;
 const NODE_SLOT_120: u32 = 0x120;
 const NODE_SLOT_124: u32 = 0x124;
 
-/// Queues `shape` with the model loader (its slot `+0xEC`: shape, 0, 0, 0).
-fn queue_shape(e: &mut Engine, shape: u32) {
-    let loader = e.call(MODEL_LOADER, &args![]).u32();
+/// `NiRenderer::PrecacheGeometry` of `shape` (shape, 0, 0, 0).
+fn precache_shape(e: &mut Engine, shape: u32) {
+    let renderer = e.call(RENDERER, &args![]).u32();
     e.vcall(
-        loader,
-        MODEL_LOADER_SLOT_EC,
+        renderer,
+        RENDERER_PRECACHE_GEOMETRY,
         &args![shape, 0u32, 0u32, 0u32],
     );
+}
+
+/// What the pointer of `level` holds in the model's array at `array`, which the exe reads again for
+/// each use.
+fn level_pointer(
+    e: &mut Engine,
+    this: Ptr<BSTreeModel>,
+    array: Field<BSTreeModel, u32>,
+    level: u16,
+) -> u32 {
+    let array = e.get(this, array);
+    pointer(e, array + u32::from(level) * 4)
 }
 
 // Translated from 00669fd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1258,8 +1270,8 @@ fn queue_shape(e: &mut Engine, shape: u32) {
 /// scales, none for a trunk of 64 or lower. Each branch level with data
 /// gets a strips shape with a new alpha property (its `004393c0` 0) and
 /// the level's shader property; each leaf level with data a shape with a
-/// new alpha property, its shader property, shader 6 and the model
-/// loader's queue. Then the billboard, the properties' update, an update
+/// new alpha property, its shader property and shader 6, and is
+/// precached. Then the billboard, the properties' update, an update
 /// and the Havok leaves.
 // Translation incomplete: 00669fd0 - the compiler's exception frame (FS:[0] chain) is not translated
 pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f32) -> Ptr {
@@ -1284,7 +1296,7 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
             > e.global::<f64>(MINIMUM_TRUNK_HEIGHT)
         {
             if x87_load32(scale_bits) == e.global::<f64>(ONE) {
-                let rigid = fn_0066a630(e, this);
+                let rigid = e.call(0x0066_a630, &args![this]).u32();
                 e.call(NI_POINTER_ASSIGN, &args![body, rigid]);
             } else {
                 let width = e.get(this, BSTreeModel::fTrunkWidth);
@@ -1332,51 +1344,50 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                         let data = pointer(e, slot);
                         e.call(TRI_STRIPS_CONSTRUCTOR, &args![block, data]).u32()
                     };
-                    let alpha = bs_tree_model_create_alpha_property(e).addr();
+                    let alpha = e.call(0x0066_98f0, &args![]).u32();
                     if alpha != 0 {
                         e.call(ALPHA_SET_004393C0, &args![alpha, 0u32]);
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
                     }
-                    let properties = e.get(this, BSTreeModel::pspBranchShaderProperties);
-                    if pointer(e, properties + i) != 0 {
-                        let property = pointer(e, properties + i);
+                    let properties = BSTreeModel::pspBranchShaderProperties;
+                    if level_pointer(e, this, properties, index) != 0 {
+                        let property = level_pointer(e, this, properties, index);
                         e.call(FREE_RENDER_PASSES, &args![property]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         e.call(ATTACH_PROPERTY, &args![shape, property]);
                         let answer = e.call(SHAPE_005495F0, &args![shape]).u32();
                         if e.call(TEST_004A8A90, &args![answer]).u32() == 0 {
-                            let property = pointer(e, properties + i);
+                            let property = level_pointer(e, this, properties, index);
                             let value = e.vcall(property, PROPERTY_SLOT_D4, &args![shape]).u32();
                             e.call(SHAPE_00539EF0, &args![shape, value]);
                         }
                     }
-                    if bs_tree_model_fn_00666f00(e, this) {
+                    if e.call(0x0066_6f00, &args![this]).bool() {
                         e.call(SET_SHADER, &args![shape, shader]);
                     }
                     e.vcall(node, NODE_SLOT_11C, &args![u32::from(index), shape]);
                 }
                 index = index.wrapping_add(1);
             }
-            if !bs_tree_model_fn_00666f00(e, this) {
+            if !e.call(0x0066_6f00, &args![this]).bool() {
                 let mut index: u16 = 0;
                 while u32::from(index) < u32::from(count) {
-                    let i = u32::from(index) * 4;
                     let shape = e.vcall(node, NODE_SLOT_110, &args![u32::from(index)]).u32();
                     if shape != 0 {
                         let textures = pointer(e, t + 0x2c);
-                        let properties = e.get(this, BSTreeModel::pspBranchShaderProperties);
-                        let property = pointer(e, properties + i);
+                        let properties = BSTreeModel::pspBranchShaderProperties;
+                        let property = level_pointer(e, this, properties, index);
                         e.call(
                             LOAD_TEXTURE_SET,
                             &args![property, BRANCH_TEXTURE_NAME, textures],
                         );
                         e.call(PREPARE_OBJECT, &args![shape, 0u32, 0u32]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         let value = e.vcall(property, PROPERTY_SLOT_D4, &args![shape]).u32();
                         e.call(SHAPE_00539EF0, &args![shape, value]);
                         let answer = e.call(SHAPE_005495F0, &args![shape]).u32();
                         if e.call(TEST_005F36F0, &args![answer]).u32() == 0 {
-                            queue_shape(e, shape);
+                            precache_shape(e, shape);
                         }
                     }
                     index = index.wrapping_add(1);
@@ -1401,20 +1412,20 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                         let data = pointer(e, slot);
                         e.call(TRI_SHAPE_CONSTRUCTOR, &args![block, data]).u32()
                     };
-                    let alpha = bs_tree_model_create_alpha_property(e).addr();
+                    let alpha = e.call(0x0066_98f0, &args![]).u32();
                     if alpha != 0 {
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
                     }
-                    let properties = e.get(this, BSTreeModel::pspLeafShaderProperties);
-                    if pointer(e, properties + i) != 0 {
-                        let property = pointer(e, properties + i);
+                    let properties = BSTreeModel::pspLeafShaderProperties;
+                    if level_pointer(e, this, properties, index) != 0 {
+                        let property = level_pointer(e, this, properties, index);
                         e.call(FREE_RENDER_PASSES, &args![property]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         e.call(ATTACH_PROPERTY, &args![shape, property]);
                     }
                     e.vcall(node, NODE_SLOT_120, &args![u32::from(index), shape]);
                     e.call(SET_SHADER, &args![shape, shader]);
-                    queue_shape(e, shape);
+                    precache_shape(e, shape);
                 }
                 index = index.wrapping_add(1);
             }
@@ -1568,7 +1579,7 @@ pub fn bs_tree_model_fn_00667470(e: &mut Engine, this: Ptr<BSTreeModel>) {
         let value = record + 0x17c;
         let r = |offset: u32| record + offset;
         e.call(GEOMETRY_CONSTRUCTOR, &args![record]);
-        if e.get(this, BSTreeModel::pSpeedTree) == 0 || bs_tree_model_fn_00666f00(e, this) {
+        if e.get(this, BSTreeModel::pSpeedTree) == 0 || e.call(0x0066_6f00, &args![this]).bool() {
             e.call(GEOMETRY_DESTRUCTOR, &args![record]);
             return;
         }
@@ -1784,7 +1795,7 @@ pub fn bs_tree_model_fn_00667470(e: &mut Engine, this: Ptr<BSTreeModel>) {
             e.call(NI_POINTER_CONSTRUCT, &args![holder, made]);
             let count = e.call(INDEX_SET_SIZE, &args![set]).u32();
             let held = pointer(e, holder);
-            fn_006684d0(e, Ptr::new(held), colors, count as u16);
+            e.call(0x0066_84d0, &args![held, colors, count as u16]);
             let block = e.call(NI_NEW, &args![0x50u32]).u32();
             let strips = if block == 0 {
                 0
@@ -1925,7 +1936,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
         let tree = e.get(this, BSTreeModel::pSpeedTree);
         if tree == 0
             || e.call(SPEED_TREE_LEAF_FLOATS, &args![tree]).u32() == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
         {
             finish(e);
             return;
@@ -1992,7 +2003,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
             let word = e.call(SPEED_TREE_0044EDB0, &args![tree]).u32();
             let value = x87_store32(e.call(VALUE_00792760, &args![word]).f64());
             let shader_data = pointer(e, t + 0x20);
-            fn_006694c0(e, Ptr::new(shader_data), f32::from_bits(value));
+            e.call(0x0066_94c0, &args![shader_data, f32::from_bits(value)]);
             if !form.is_null() {
                 let value = x87_store32(e.vcall(form.addr(), TREE_SLOT_1C4, &args![]).f64());
                 let shader_data = pointer(e, t + 0x20);
@@ -2145,7 +2156,7 @@ pub fn bs_tree_model_fn_00668500(e: &mut Engine, this: Ptr<BSTreeModel>, form: P
             };
             e.call(NI_POINTER_ASSIGN, &args![holder, made]);
             let held = pointer(e, holder);
-            fn_006684d0(e, Ptr::new(held), colors, corners);
+            e.call(0x0066_84d0, &args![held, colors, corners]);
             let block = e.call(NI_NEW, &args![0x90u32]).u32();
             let property = if block == 0 {
                 0
@@ -3216,8 +3227,8 @@ mod tree_model_tests {
         answer(&mut e, SHAPE_005495F0, 0x8c00);
         answer(&mut e, TEST_004A8A90, 0);
         answer(&mut e, TEST_005F36F0, 0);
-        let loader = object(&mut e, 0x10);
-        answer(&mut e, MODEL_LOADER, loader);
+        let renderer = object(&mut e, 0x10);
+        answer(&mut e, RENDERER, renderer);
         quiet(
             &mut e,
             &[
@@ -3225,7 +3236,7 @@ mod tree_model_tests {
                 slot(NODE_SLOT_10C),
                 slot(NODE_SLOT_11C),
                 slot(NODE_SLOT_124),
-                slot(MODEL_LOADER_SLOT_EC),
+                slot(RENDERER_PRECACHE_GEOMETRY),
                 ALPHA_SET_0049ED90,
                 ALPHA_SET_004393C0,
                 ALPHA_SET_004393E0,
@@ -3274,8 +3285,8 @@ mod tree_model_tests {
             vec![vec![property, BRANCH_TEXTURE_NAME, 0x8a00]]
         );
         assert_eq!(
-            calls_to(&e, slot(MODEL_LOADER_SLOT_EC)),
-            vec![vec![loader, 0x8b00, 0, 0, 0]]
+            calls_to(&e, slot(RENDERER_PRECACHE_GEOMETRY)),
+            vec![vec![renderer, 0x8b00, 0, 0, 0]]
         );
         assert_eq!(calls_to(&e, slot(NODE_SLOT_124)), vec![vec![node, 0x8900]]);
         assert_eq!(
@@ -3283,6 +3294,87 @@ mod tree_model_tests {
             vec![vec![node, TREE, bits(2.0)]]
         );
         assert_eq!(calls_to(&e, ATTACH_PROPERTY).len(), 2);
+    }
+
+    /// Every use reads the property array's address in the model again (`0066a242`, `0066a25b`,
+    /// `0066a289`, `0066a38b` for the branches, `0066a4f0`, `0066a509` for the leaves): after
+    /// `FreeRenderPasses` gave the model another array, its property is used.
+    #[test]
+    fn create_art_reads_the_property_arrays_again_after_each_call() {
+        let mut e = engine();
+        answer(&mut e, GET_SHADER, 0x44);
+        answer(&mut e, slot(NODE_SLOT_110), 0x8b00);
+        answer(&mut e, slot(PROPERTY_SLOT_D4), 0x77);
+        answer(&mut e, SHAPE_005495F0, 0x8c00);
+        answer(&mut e, TEST_004A8A90, 0);
+        answer(&mut e, TEST_005F36F0, 1);
+        let renderer = object(&mut e, 0x10);
+        answer(&mut e, RENDERER, renderer);
+        quiet(
+            &mut e,
+            &[
+                slot(NODE_SLOT_104),
+                slot(NODE_SLOT_10C),
+                slot(NODE_SLOT_11C),
+                slot(NODE_SLOT_120),
+                slot(NODE_SLOT_124),
+                slot(RENDERER_PRECACHE_GEOMETRY),
+                ALPHA_SET_0049ED90,
+                ALPHA_SET_004393C0,
+                ALPHA_SET_004393E0,
+                ALPHA_SET_0094DB80,
+                ATTACH_PROPERTY,
+                SET_SHADER,
+                SHAPE_00539EF0,
+                LOAD_TEXTURE_SET,
+                UPDATE_PROPERTIES,
+                UPDATE_RECORD_CONSTRUCTOR,
+                NODE_UPDATE,
+                MAKE_HAVOK_LEAVES,
+            ],
+        );
+        answer(&mut e, SPEED_TREE_BRANCH_LODS, 1);
+        answer(&mut e, SPEED_TREE_LEAF_LODS, 1);
+        let this = model(&mut e);
+        e.set(this, BSTreeModel::fTrunkHeight, bits(10.0));
+        let [old, new, newest, old_leaf, new_leaf] = [(); 5].map(|()| object(&mut e, 0x10));
+        for (array, pointers) in [
+            (BSTreeModel::pspBranchData, 0x8000),
+            (BSTreeModel::pspBranchShaderProperties, old),
+            (BSTreeModel::pspLeafData, 0x8010),
+            (BSTreeModel::pspLeafShaderProperties, old_leaf),
+        ] {
+            let pointers = pointer_array(&mut e, &[pointers]);
+            e.set(this, array, pointers);
+        }
+        let second = pointer_array(&mut e, &[new]);
+        let third = pointer_array(&mut e, &[newest]);
+        let second_leaf = pointer_array(&mut e, &[new_leaf]);
+        e.register_double(FREE_RENDER_PASSES, move |e, a| {
+            if a[0] == old {
+                e.set(this, BSTreeModel::pspBranchShaderProperties, second);
+            } else {
+                e.set(this, BSTreeModel::pspLeafShaderProperties, second_leaf);
+            }
+            Ret::default()
+        });
+        e.register_double(PREPARE_OBJECT, move |e, _| {
+            e.set(this, BSTreeModel::pspBranchShaderProperties, third);
+            Ret::default()
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x0066_9fd0, &args![this, 2.0f32]);
+        let attached: Vec<u32> = calls_to(&e, ATTACH_PROPERTY)
+            .into_iter()
+            .map(|words| words[1])
+            .collect();
+        assert_eq!([attached[1], attached[3]], [new, new_leaf]);
+        let packed: Vec<u32> = calls_to(&e, slot(PROPERTY_SLOT_D4))
+            .into_iter()
+            .map(|words| words[0])
+            .collect();
+        assert_eq!(packed, [new, newest]);
+        assert_eq!(calls_to(&e, LOAD_TEXTURE_SET)[0][0], new);
     }
 
     #[test]
@@ -3538,7 +3630,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
         e.mem.set_u32(direction + 4, y);
         e.mem.set_u32(direction + 8, 0.0f32.to_bits());
         if e.get(this, BSTreeModel::pSpeedTree) == 0
-            || bs_tree_model_fn_00666f00(e, this)
+            || e.call(0x0066_6f00, &args![this]).bool()
             || tree == 0
         {
             e.call(SCOPE_END_00B02AC0, &args![scope]);
@@ -3571,7 +3663,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
             0
         };
         e.call(NI_POINTER_ASSIGN, &args![t + 0x1c, shape]);
-        let property = bs_tree_model_create_alpha_property(e).addr();
+        let property = e.call(0x0066_98f0, &args![]).u32();
         e.call(NI_POINTER_CONSTRUCT, &args![alpha, property]);
         if pointer(e, alpha) != 0 {
             let property = pointer(e, alpha);
@@ -3616,7 +3708,7 @@ pub fn fn_00669500(e: &mut Engine, this: Ptr<BSTreeModel>, tree: u32) {
         };
         if kept != 0 {
             let renderer = e.call(RENDERER_0043C4B0, &[]).u32();
-            let word = fn_006698d0(e, Ptr::new(kept));
+            let word = e.call(0x0066_98d0, &args![kept]).u32();
             let shape = pointer(e, t + 0x1c);
             e.vcall(renderer, 0xec, &args![shape, 0u32, 0u32, word]);
             let renderer = e.call(RENDERER_0043C4B0, &[]).u32();

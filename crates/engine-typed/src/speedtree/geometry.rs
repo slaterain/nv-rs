@@ -124,30 +124,30 @@ pub fn get_geometry(
     this: Ptr<CSpeedTreeRT>,
     out: u32,
     flags: u32,
-    branch_lod: u16,
-    frond_lod: u16,
-    leaf_lod: u16,
+    branch_lod: i16,
+    frond_lod: i16,
+    leaf_lod: i16,
 ) {
     speedtree_try(e, NAME_GET_GEOMETRY, |e| {
         if flags & 1 != 0 {
             typed_call!(
                 FAMILY,
                 0x00b0_b1d0,
-                get_branch_geometry(e, this, out, branch_lod)
+                get_branch_geometry(e, this, out, branch_lod as u16)
             );
         }
         if flags & 2 != 0 {
             typed_call!(
                 FAMILY,
                 0x00b0_b920,
-                get_frond_geometry(e, this, out, frond_lod)
+                get_frond_geometry(e, this, out, frond_lod as u16)
             );
         }
         if flags & 4 != 0 {
             typed_call!(
                 FAMILY,
                 0x00b0_bc00,
-                get_leaf_geometry(e, this, out, leaf_lod)
+                get_leaf_geometry(e, this, out, leaf_lod as u16)
             );
         }
         if flags & 8 != 0 {

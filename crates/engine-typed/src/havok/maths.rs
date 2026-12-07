@@ -17,13 +17,13 @@ const SIGN_LANES_1_TO_3: u32 = 0x010c_8780;
 const SIGN_LANES_0_2_3: u32 = 0x010c_8770;
 const UNIT_FIRST_LANE: u32 = 0x010c_7180;
 
-pub(super) type Vec4 = [f32; 4];
+pub(crate) type Vec4 = [f32; 4];
 
-pub(super) fn load(e: &Engine, at: u32) -> Vec4 {
+pub(crate) fn load(e: &Engine, at: u32) -> Vec4 {
     [0u32, 4, 8, 12].map(|lane| e.mem.f32(at.wrapping_add(lane)))
 }
 
-pub(super) fn store(e: &mut Engine, at: u32, v: Vec4) {
+pub(crate) fn store(e: &mut Engine, at: u32, v: Vec4) {
     for (lane, value) in (0u32..).zip(v) {
         e.mem.set_f32(at.wrapping_add(4 * lane), value);
     }

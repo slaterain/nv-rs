@@ -112,8 +112,8 @@ pub fn fn_006fa6d0(e: &mut Engine, source: u32, flag: u32) {
         let chunk = node_item(e, node);
         if chunk != 0 {
             let chunk_node = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, chunk));
-            if fn_006fa840(e, Ptr::new(chunk_node)) == 0 {
-                let sp_node = fn_006fa820(e, Ptr::new(chunk));
+            if e.call(0x006f_a840, &args![chunk_node]).u8() == 0 {
+                let sp_node = e.call(0x006f_a820, &args![chunk]).u32();
                 if sp_node != 0 {
                     update_node_at(e, sp_node, position, flag);
                 }
@@ -149,7 +149,7 @@ pub fn fn_006fa860(e: &mut Engine) {
     while node != 0 {
         let chunk = node_item(e, node);
         if chunk != 0 {
-            let sp_node = fn_006fa820(e, Ptr::new(chunk));
+            let sp_node = e.call(0x006f_a820, &args![chunk]).u32();
             if sp_node != 0 {
                 clear_through_chain(e, sp_node);
             }

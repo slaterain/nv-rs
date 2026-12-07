@@ -6,6 +6,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::FAMILY;
+use crate::distant_terrain;
 
 /// Callees.
 const NI_POINTER_INIT: u32 = 0x0063_3c90;
@@ -30,7 +31,6 @@ const SETTING_VALUE_ADDRESS: u32 = 0x0040_8d60;
 /// The obstacle setting at `011d73e4` (a byte); the queues do nothing while it is zero.
 const OBSTACLES_SETTING: u32 = 0x011d_73e4;
 const COLLISION_OBJECT_OF_NODE: u32 = 0x0043_b610;
-const COLLISION_OBJECT_RIGID_BODY: u32 = 0x006f_a820;
 const RIGID_BODY_MOTION_INFO: u32 = 0x0043_b4f0;
 const MOTION_INFO_TYPE: u32 = 0x0043_b4d0;
 const CHILDREN_COUNT: u32 = 0x0043_b480;
@@ -426,9 +426,11 @@ pub fn replace_reference_obstacles(e: &mut Engine, this: Ptr, form_id: u32, othe
 pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
     let collision_object = e.call(COLLISION_OBJECT_OF_NODE, &args![node]).u32();
     if collision_object != 0 {
-        let rigid_body = e
-            .call(COLLISION_OBJECT_RIGID_BODY, &args![collision_object])
-            .u32();
+        let rigid_body = typed_call!(
+            distant_terrain::FAMILY,
+            0x006f_a820,
+            distant_terrain::runs::held_at_10(e, Ptr::new(collision_object))
+        );
         if rigid_body != 0 && rigid_body_has_motion_type(e, rigid_body, &[2, 4, 0x0a, 0x14, 0x1c]) {
             let memory = e.call(OPERATOR_NEW_SIZED, &args![OBSTACLE_DATA_SIZE]).u32();
             let created = if memory != 0 {
@@ -485,9 +487,11 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
 pub fn fill_obstacle_from_node(e: &mut Engine, node: u32, data: u32) -> bool {
     let collision_object = e.call(COLLISION_OBJECT_OF_NODE, &args![node]).u32();
     if collision_object != 0 {
-        let rigid_body = e
-            .call(COLLISION_OBJECT_RIGID_BODY, &args![collision_object])
-            .u32();
+        let rigid_body = typed_call!(
+            distant_terrain::FAMILY,
+            0x006f_a820,
+            distant_terrain::runs::held_at_10(e, Ptr::new(collision_object))
+        );
         if rigid_body != 0
             && rigid_body_has_motion_type(e, rigid_body, &[2, 1, 4, 0x0a, 0x14, 0x1c])
         {

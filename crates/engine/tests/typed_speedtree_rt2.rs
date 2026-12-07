@@ -1094,7 +1094,7 @@ fn leaf_geometry_queries() {
 fn geometry_flags() {
     Diff::new(entry!(
         0x00b0_ab20,
-        geometry::get_geometry(Ptr<CSpeedTreeRT>, u32, u32, u16, u16, u16)
+        geometry::get_geometry(Ptr<CSpeedTreeRT>, u32, u32, i16, i16, i16)
     ))
     .string_families_by_address()
     .family(&SPEEDTREE)

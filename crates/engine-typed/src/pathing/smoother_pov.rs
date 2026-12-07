@@ -458,7 +458,6 @@ const ARRAY_FIND: u32 = 0x0071_9b20;
 const FIND_COMPARE: u32 = 0x009a_3830;
 const SOLUTION_ADD: u32 = 0x0069_f920;
 const ARRAY_SET_RESERVED: u32 = 0x0084_b5c0;
-const EDGE_VERT_ARRAY_RESERVE: u32 = 0x006f_9790;
 const NAVMESH_ARRAY_NEW: u32 = 0x006b_3800;
 const NAVMESH_ARRAY_DROP: u32 = 0x006b_3830;
 const HOLDER_NEW: u32 = 0x006b_37b0;
@@ -1291,9 +1290,25 @@ pub fn run(
         let n = array_size(e, edges.addr());
         e.call(ARRAY_SET_RESERVED, &args![s + RIGHT_POVS, n]);
         let n = array_size(e, edges.addr());
-        e.call(EDGE_VERT_ARRAY_RESERVE, &args![s + LEFT_VERTS, n]);
+        typed_call!(
+            crate::distant_terrain::FAMILY,
+            0x006f_9790,
+            crate::distant_terrain::tree_block::set_instance_capacity(
+                e,
+                Ptr::new(s + LEFT_VERTS),
+                n
+            )
+        );
         let n = array_size(e, edges.addr());
-        e.call(EDGE_VERT_ARRAY_RESERVE, &args![s + RIGHT_VERTS, n]);
+        typed_call!(
+            crate::distant_terrain::FAMILY,
+            0x006f_9790,
+            crate::distant_terrain::tree_block::set_instance_capacity(
+                e,
+                Ptr::new(s + RIGHT_VERTS),
+                n
+            )
+        );
         let request_word = e.mem.u32(s + REQUEST);
         let reserve = if e.call(REQUEST_OBSTACLES, &args![request_word]).u32() != 0 {
             let request_word = e.mem.u32(s + REQUEST);

@@ -7,6 +7,7 @@ use crate::culling::layout::{BSMultiBoundAABB, NiMatrix3, NiPoint3, NiTransform}
 use crate::pathing;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::x87_mul_store32;
 use engine_core::{args, typed_call, Engine};
 
 /// `NiMatrix3::NiMatrix3` (`006815c0`), which returns `this` and does nothing else.
@@ -423,7 +424,8 @@ pub fn havok_vector(e: &mut Engine, out: Ptr, point: Ptr<NiPoint3>) -> Ptr {
 /// `value` in Havok's units (`cdecl(value)`): the scale at `011c582c` times the argument, stored as
 /// a float and loaded back.
 pub fn havok_scale(e: &mut Engine, value: f32) -> f32 {
-    e.global::<f32>(HAVOK_SCALE) * value
+    let scale = e.mem.u32(HAVOK_SCALE);
+    f32::from_bits(x87_mul_store32(scale, value.to_bits()))
 }
 
 // Typed from 00560d30

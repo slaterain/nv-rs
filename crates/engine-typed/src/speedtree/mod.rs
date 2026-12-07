@@ -499,7 +499,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_a7a0, geometry::delete_frond_geometry(Ptr<speedtreert::CSpeedTreeRT>)),
         entry!(0x00b0_a9a0, geometry::strip_count(Ptr, u16) -> u16),
         entry!(0x00b0_aa20, geometry::first_strip_length(Ptr, u16) -> u32),
-        entry!(0x00b0_ab20, geometry::get_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u32, u16, u16, u16)),
+        entry!(0x00b0_ab20, geometry::get_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u32, i16, i16, i16)),
         entry!(0x00b0_ad00, geometry::get_leaf_geometry_at_lod(Ptr<speedtreert::CSpeedTreeRT>, u32, f32)),
         entry!(0x00b0_b1d0, geometry::get_branch_geometry(Ptr<speedtreert::CSpeedTreeRT>, u32, u16)),
         entry!(0x00b0_b4b0, geometry::first_color(Ptr) -> u32),

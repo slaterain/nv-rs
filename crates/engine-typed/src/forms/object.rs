@@ -898,18 +898,22 @@ pub fn bound_tree_object_destruct(e: &mut Engine, this: u32) {
 }
 
 // Typed from 0050f810
-/// For a form of type 0x25: the object manager's (`00664840` with 1) result for (`argument`, the
-/// form) given to the form's slot 0x180; when that result's slot 0x100 answers and `argument` is
-/// there, its `008d6f30` passed to `00569350` on `argument`. Answers the result (0 for another
-/// type); the second word is not read.
+/// For a form of type 0x25: the tree the tree manager makes for (`argument`, the form) given to the
+/// form's slot 0x180; when that result's slot 0x100 answers and `argument` is there, its `008d6f30`
+/// passed to `00569350` on `argument`. Answers the result (0 for another type); the second word is
+/// not read.
 pub fn type_25_result(e: &mut Engine, this: u32, argument: u32, _unused: u32) -> u32 {
     if form_type(e, this) != 0x25 {
         return 0;
     }
     let mut result = 0;
-    if e.call(0x0066_4840, &args![1u32]).u32() != 0 {
-        let manager = e.call(0x0066_4840, &args![1u32]).u32();
-        result = e.call(0x0066_4f50, &args![manager, argument, this]).u32();
+    if !typed_call!(scene::FAMILY, 0x0066_4840, scene::trees::tree_manager(e, 1)).is_null() {
+        let manager = typed_call!(scene::FAMILY, 0x0066_4840, scene::trees::tree_manager(e, 1));
+        result = typed_call!(
+            scene::FAMILY,
+            0x0066_4f50,
+            scene::tree_manager::create_tree(e, manager.cast(), argument, this)
+        );
     }
     e.vcall(this, SLOT_TAKE_RESULT, &args![result]);
     if result != 0 && e.vcall(result, 0x100, &[]).u32() != 0 && argument != 0 {

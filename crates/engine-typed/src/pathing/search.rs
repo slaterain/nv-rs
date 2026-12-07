@@ -497,7 +497,15 @@ pub(crate) fn next_of(e: &mut Engine, this: Ptr<SimpleArray>, grow: u32) -> u32 
         } else {
             let n = e.call(GROWN_SIZE, &args![this]).u32();
             let count = e.get(this, SimpleArray::size);
-            e.call(grow, &args![this, n, count]);
+            if grow == MOVE_SLOTS {
+                typed_call!(
+                    crate::distant_terrain::FAMILY,
+                    0x006f_9eb0,
+                    crate::distant_terrain::tree_block::resize_instance_buffer(e, this, n, count)
+                );
+            } else {
+                e.call(grow, &args![this, n, count]);
+            }
             e.set(this, SimpleArray::capacity, n);
         }
     }

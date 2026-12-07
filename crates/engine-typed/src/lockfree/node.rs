@@ -16,6 +16,13 @@ const LINK_CONSTRUCT: u32 = 0x0044_dee0;
 /// The map's virtual release of a node's key (`thiscall(map, key)`).
 const RELEASE_KEY_SLOT: u32 = 0x28;
 
+// Typed from 006665a0
+/// Clears a marked pointer (`thiscall(this)`). Also the body that clears a save's unloaded form buffer
+/// and drops a door's teleport data, so it writes guest memory and not the maps' store.
+pub fn clear_marked_pointer(e: &mut Engine, this: Ptr) {
+    e.mem.set_u32(this.addr(), 0);
+}
+
 // Typed from 0044df40
 /// A node of a map of counted values (`thiscall(key, value holder)`, answers `this`): its holder
 /// made empty (`00528cb0` with null), its link cleared (`0044dee0`), the key stored, and the value

@@ -350,7 +350,11 @@ fn distance_to_square(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<N
         let size = node_size(e, this);
         let (center_x, center_y) = (e.mem.f32(center), e.mem.f32(center + 4));
         let (point_x, point_y) = (e.mem.f32(point), e.mem.f32(point + 4));
-        fn_006fe830(e, this, center_x, center_y, size, point_x, point_y) as f32
+        e.call(
+            0x006f_e830,
+            &args![this, center_x, center_y, size, point_x, point_y],
+        )
+        .f64() as f32
     })
 }
 
@@ -466,16 +470,11 @@ pub fn bgs_terrain_node_constructor(
                 let node = if storage == 0 {
                     Ptr::NULL
                 } else {
-                    bgs_terrain_node_constructor(
-                        e,
-                        Ptr::new(storage),
-                        manager,
-                        this,
-                        child_x as i16,
-                        child_y as i16,
-                        half_level,
-                        child_flag,
+                    e.call(
+                        0x006f_d210,
+                        &args![storage, manager, this, child_x, child_y, half_level, child_flag],
                     )
+                    .ptr()
                 };
                 set_child(e, this, index as u32, node);
             }
@@ -485,7 +484,7 @@ pub fn bgs_terrain_node_constructor(
             }
             let multiplier = setting_float(e, SPLIT_DISTANCE_MULT);
             let radius = e.get(this, BGSTerrainNode::fCornerRadius);
-            let split = (radius as f64 * multiplier as f64) as f32;
+            let split = f32::from_bits(x87_mul_store32(radius.to_bits(), multiplier.to_bits()));
             e.set(this, BGSTerrainNode::fSplitDistance, split);
         } else {
             e.call(MEMSET, &args![this.addr() + 0x20, 0u32, 0x10u32]);
@@ -501,11 +500,17 @@ pub fn bgs_terrain_node_constructor(
         } else {
             let multiplier = setting_float(e, MORPH_START_DISTANCE_MULT);
             let parent_radius = e.get(parent, BGSTerrainNode::fCornerRadius);
-            let start = (parent_radius as f64 * multiplier as f64) as f32;
+            let start = f32::from_bits(x87_mul_store32(
+                parent_radius.to_bits(),
+                multiplier.to_bits(),
+            ));
             e.set(this, BGSTerrainNode::fStartMorphDistance, start);
             let multiplier = setting_float(e, MORPH_END_DISTANCE_MULT);
             let parent_radius = e.get(parent, BGSTerrainNode::fCornerRadius);
-            let end = (parent_radius as f64 * multiplier as f64) as f32;
+            let end = f32::from_bits(x87_mul_store32(
+                parent_radius.to_bits(),
+                multiplier.to_bits(),
+            ));
             e.set(this, BGSTerrainNode::fEndMorphDistance, end);
             // `FCOMPP` of start against end, `TEST AH,5` / `JP`: the warning
             // only when start < end (not when unordered).
@@ -525,7 +530,7 @@ pub fn bgs_terrain_node_constructor(
 /// `006fca40` calls): unloads everything ([`fn_006fd7b0`] with 7) and
 /// deletes each child through `006fca40(child, 1)`.
 pub fn fn_006fd750(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
-    fn_006fd7b0(e, this, 7);
+    e.call(0x006f_d7b0, &args![this, 7u32]);
     for index in 0..4 {
         let node = child(e, this, index);
         if !node.is_null() {
@@ -546,7 +551,7 @@ pub fn fn_006fd7b0(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
         && flags & 1 != 0
     {
         let keep = e.get(this, BGSTerrainNode::bPersistentNode)
-            && e.get(this, BGSTerrainNode::pManager).addr() == fn_006fd8e0(e)
+            && e.get(this, BGSTerrainNode::pManager).addr() == e.call(0x006f_d8e0, &args![]).u32()
             && flags != 7;
         if keep {
             let chunk = e.get(this, BGSTerrainNode::pChunk);
@@ -554,19 +559,19 @@ pub fn fn_006fd7b0(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
         } else {
             let chunk = e.get(this, BGSTerrainNode::pChunk);
             if !chunk.is_null() {
-                fn_006fd8f0(e, chunk, 1);
+                e.call(0x006f_d8f0, &args![chunk, 1u32]);
             }
             e.set(this, BGSTerrainNode::pChunk, Ptr::NULL);
         }
     }
     let block = e.get(this, BGSTerrainNode::pBlock);
     if !block.is_null() && flags & 2 != 0 {
-        fn_006fd920(e, block, 1);
+        e.call(0x006f_d920, &args![block, 1u32]);
         e.set(this, BGSTerrainNode::pBlock, Ptr::NULL);
     }
     let trees = e.get(this, BGSTerrainNode::pTrees);
     if !trees.is_null() && flags & 4 != 0 {
-        fn_006fd950(e, trees, 1);
+        e.call(0x006f_d950, &args![trees, 1u32]);
         e.set(this, BGSTerrainNode::pTrees, Ptr::NULL);
     }
     let parent = e.get(this, BGSTerrainNode::pParent);
@@ -625,12 +630,12 @@ pub fn fn_006fd980(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
     if !e.get(this, BGSTerrainNode::pChunk).is_null()
         || !e.get(this, BGSTerrainNode::pBlock).is_null()
     {
-        fn_006fd7b0(e, this, flags);
+        e.call(0x006f_d7b0, &args![this, flags]);
     }
     for index in 0..4 {
         let node = child(e, this, index);
         if !node.is_null() {
-            fn_006fd980(e, node, flags);
+            e.call(0x006f_d980, &args![node, flags]);
         }
     }
     e.set(this, BGSTerrainNode::bChildrenLoaded, false);
@@ -648,13 +653,13 @@ pub fn fn_006fd980(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
 pub fn fn_006fda10(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     let chunk = e.get(this, BGSTerrainNode::pChunk);
     if !chunk.is_null() && e.get(this, BGSTerrainNode::bPersistentNode) {
-        fn_006fd8f0(e, chunk, 1);
+        e.call(0x006f_d8f0, &args![chunk, 1u32]);
         e.set(this, BGSTerrainNode::pChunk, Ptr::NULL);
     }
     for index in 0..4 {
         let node = child(e, this, index);
         if !node.is_null() {
-            fn_006fda10(e, node);
+            e.call(0x006f_da10, &args![node]);
         }
     }
 }
@@ -681,7 +686,7 @@ pub fn bgs_terrain_node_update_terrain(
         let manager = e.get(this, BGSTerrainNode::pManager);
         let max_level = e.call(WORD_AT_18, &args![manager]).u32();
         let above_max = max_level < e.get(this, BGSTerrainNode::iLevel);
-        let in_split_range = fn_006fe550(e, this, position);
+        let in_split_range = e.call(0x006f_e550, &args![this, position]).bool();
         if in_split_range && e.call(BYTE_AT_5C, &args![this]).bool() {
             let chunk = e.get(this, BGSTerrainNode::pChunk);
             if !chunk.is_null() && !e.call(BYTE_AT_29, &args![chunk]).bool() {
@@ -700,21 +705,23 @@ pub fn bgs_terrain_node_update_terrain(
             for index in 0..4 {
                 let node = child(e, this, index);
                 if !node.is_null() {
-                    bgs_terrain_node_update_terrain(e, node, position, update_water);
+                    e.call(0x006f_daa0, &args![node, position, update_water]);
                 }
             }
-            if !e.get(this, BGSTerrainNode::pChunk).is_null() && fn_006fe920(e, this, true) {
+            if !e.get(this, BGSTerrainNode::pChunk).is_null()
+                && e.call(0x006f_e920, &args![this, true]).bool()
+            {
                 for index in 0..4 {
                     let node = child(e, this, index);
                     let chunk = e.get(node, BGSTerrainNode::pChunk);
                     if !chunk.is_null() && e.call(BYTE_AT_28, &args![chunk]).bool() {
                         let node = child(e, this, index);
-                        bgs_terrain_node_start_texture_morph(e, node);
+                        e.call(0x006f_f2c0, &args![node]);
                     }
                 }
-                fn_006fd7b0(e, this, 1);
+                e.call(0x006f_d7b0, &args![this, 1u32]);
             }
-            if fn_006fe920(e, this, true) {
+            if e.call(0x006f_e920, &args![this, true]).bool() {
                 e.set(this, BGSTerrainNode::bChildrenLoaded, true);
             }
         } else if e.get(this, BGSTerrainNode::bHasGeometry) {
@@ -738,7 +745,7 @@ pub fn bgs_terrain_node_update_terrain(
                 for index in 0..4 {
                     let node = child(e, this, index);
                     if !node.is_null() {
-                        fn_006fd980(e, node, 1);
+                        e.call(0x006f_d980, &args![node, 1u32]);
                     }
                 }
                 e.set(this, BGSTerrainNode::bChildrenLoaded, false);
@@ -751,7 +758,7 @@ pub fn bgs_terrain_node_update_terrain(
                     let current = e.call(TES_GET_WORLD_SPACE, &args![tes]).u32();
                     if e.call(WORLD_TEST, &args![current, 1u32]).bool()
                         && !e.call(WORLD_TEST, &args![current, 0u32]).bool()
-                        && bgs_terrain_node_check_intersects_loaded_range(e, this)
+                        && e.call(0x006f_ede0, &args![this]).bool()
                     {
                         e.call(PENDING_OBJECT_CALL, &args![pending, 1u32]);
                     }
@@ -764,8 +771,8 @@ pub fn bgs_terrain_node_update_terrain(
                 let second = e.call(POINTER_AT_C, &args![chunk]).u32();
                 for object in [first, second] {
                     if object != 0 {
-                        let shape = e.vcall(object, 0x28, &args![]).ptr();
-                        bgs_terrain_node_update_water_visibility(e, this, shape, 0);
+                        let shape = e.vcall(object, 0x28, &args![]).u32();
+                        e.call(0x006f_f0d0, &args![this, shape, 0u32]);
                     }
                 }
             }
@@ -781,20 +788,24 @@ fn refresh_chunk(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         && e.call(BYTE_AT_29, &args![chunk]).bool()
         && e.call(BYTE_AT_5C, &args![this]).bool()
     {
+        let chunk = e.get(this, BGSTerrainNode::pChunk);
         e.call(CHUNK_CALL_006FB760, &args![chunk]);
     }
+    let chunk = e.get(this, BGSTerrainNode::pChunk);
     if !e.call(BYTE_AT_28, &args![chunk]).bool() || e.call(BYTE_AT_29, &args![chunk]).bool() {
         return;
     }
     let parent = e.get(this, BGSTerrainNode::pParent);
-    if !parent.is_null() && !fn_006fe920(e, parent, true) {
+    if !parent.is_null() && !e.call(0x006f_e920, &args![parent, true]).bool() {
         return;
     }
+    let chunk = e.get(this, BGSTerrainNode::pChunk);
     e.call(CHUNK_CALL_006FACB0, &args![chunk]);
     let level = e.get(this, BGSTerrainNode::iLevel) as u64 as f64;
-    let level_quarter = level / e.global::<f64>(FOUR);
+    let level_quarter = x87_div(level, e.global::<f64>(FOUR));
     let scale = setting_float(e, DETAIL_TEXTURE_SCALE);
-    let value = (scale as f64 * level_quarter) as f32;
+    let value = x87_mul(x87_load32(scale.to_bits()), level_quarter) as f32;
+    let chunk = e.get(this, BGSTerrainNode::pChunk);
     let geometry = e.call(POINTER_AT_2C, &args![chunk]).u32();
     e.call(GEOMETRY_SET_SCALE, &args![geometry, x87_quiet(value)]);
     let manager = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, this));
@@ -824,8 +835,8 @@ pub fn fn_006fdfc0(
         let manager = e.get(this, BGSTerrainNode::pManager);
         let block_level = e.call(WORD_AT_24, &args![manager]).u32();
         if level == block_level {
-            if fn_006fe620(e, this, position) {
-                let low = fn_006fe6d0(e, this, position);
+            if e.call(0x006f_e620, &args![this, position]).bool() {
+                let low = e.call(0x006f_e6d0, &args![this, position]).bool();
                 let block = e.get(this, BGSTerrainNode::pBlock);
                 if block.is_null() {
                     let storage = e.call(ALLOCATE, &args![0x2cu32]).u32();
@@ -842,13 +853,13 @@ pub fn fn_006fdfc0(
                         .ptr()
                     };
                     e.set(this, BGSTerrainNode::pBlock, block);
-                } else if fn_006fe280(e, block, false) != 0 {
+                } else if e.call(0x006f_e280, &args![block, false]).u32() != 0 {
                     let block = e.get(this, BGSTerrainNode::pBlock);
                     if e.call(BYTE_AT_20, &args![block]).bool() {
                         e.call(BLOCK_CALL_006F5CA0, &args![block]);
                     }
                     if update_blocks {
-                        bgs_terrain_node_update_block_visibility(e, this, 0);
+                        e.call(0x006f_ee90, &args![this, 0u32]);
                     }
                 }
                 let block = e.get(this, BGSTerrainNode::pBlock);
@@ -871,7 +882,7 @@ pub fn fn_006fdfc0(
             } else {
                 let block = e.get(this, BGSTerrainNode::pBlock);
                 if !block.is_null() {
-                    fn_006fd920(e, block, 1);
+                    e.call(0x006f_d920, &args![block, 1u32]);
                     e.set(this, BGSTerrainNode::pBlock, Ptr::NULL);
                 }
             }
@@ -882,7 +893,7 @@ pub fn fn_006fdfc0(
                 for index in 0..4 {
                     let node = child(e, this, index);
                     if !node.is_null() {
-                        fn_006fdfc0(e, node, position, update_blocks);
+                        e.call(0x006f_dfc0, &args![node, position, update_blocks]);
                     }
                 }
             }
@@ -926,12 +937,12 @@ pub fn bgs_terrain_node_update_trees(
 ) {
     with_scope_guard(e, 0x25, 0x1ed, |e| {
         let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
-        if level == fn_006fe510(e) {
-            if fn_006fe540(e) == 0 {
+        if level == e.call(0x006f_e510, &args![]).u32() {
+            if e.call(0x006f_e540, &args![]).u8() == 0 {
                 let world = manager_world(e, this);
                 e.call(TREES_ALLOCATE_STATIC_DATA, &args![world]);
             }
-            if fn_006fe780(e, this, position) {
+            if e.call(0x006f_e780, &args![this, position]).bool() {
                 let trees = e.get(this, BGSTerrainNode::pTrees);
                 if trees.is_null() {
                     let storage = e.call(ALLOCATE, &args![0x4cu32]).u32();
@@ -945,24 +956,25 @@ pub fn bgs_terrain_node_update_trees(
                             .ptr()
                     };
                     e.set(this, BGSTerrainNode::pTrees, trees);
-                } else if fn_006fe520(e, trees) != 0 {
+                } else if e.call(0x006f_e520, &args![trees]).u8() != 0 {
                     e.call(TREES_CALL_006F8C40, &args![trees]);
+                    let trees = e.get(this, BGSTerrainNode::pTrees);
                     e.call(TREES_UPDATE_SHADER_PROPERTIES, &args![trees]);
                 }
             } else {
                 let trees = e.get(this, BGSTerrainNode::pTrees);
                 if !trees.is_null() {
-                    fn_006fd950(e, trees, 1);
+                    e.call(0x006f_d950, &args![trees, 1u32]);
                     e.set(this, BGSTerrainNode::pTrees, Ptr::NULL);
                 }
             }
         } else {
             let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
-            if level > fn_006fe510(e) {
+            if level > e.call(0x006f_e510, &args![]).u32() {
                 for index in 0..4 {
                     let node = child(e, this, index);
                     if !node.is_null() {
-                        bgs_terrain_node_update_trees(e, node, position);
+                        e.call(0x006f_e330, &args![node, position]);
                     }
                 }
             }
@@ -1000,7 +1012,7 @@ pub fn fn_006fe550(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
     if e.get(this, BGSTerrainNode::iLevel) == min_level {
         return false;
     }
-    if bgs_terrain_node_check_intersects_loaded_range(e, this) {
+    if e.call(0x006f_ede0, &args![this]).bool() {
         return true;
     }
     let distance = distance_to_square(e, this, position);
@@ -1076,15 +1088,15 @@ pub fn fn_006fe830(
         (e.mem.f32(corner), e.mem.f32(corner + 4))
     });
     let along = |corner: f32, point: f32| -> f32 {
-        let (corner, point) = (x87_quiet(corner) as f64, x87_quiet(point) as f64);
+        let (corner, point) = (x87_load32(corner.to_bits()), x87_m32(point.to_bits()));
         // `TEST AH,5` / `JP`: corner >= point, or unordered.
         if corner.partial_cmp(&point) != Some(std::cmp::Ordering::Less) {
-            (corner - point) as f32
+            x87_sub(corner, point) as f32
         } else {
-            let far = corner + size as f64;
+            let far = x87_add(corner, f64::from(size));
             // `TEST AH,41h`: only when the point is strictly beyond.
             if point > far {
-                (point - far) as f32
+                x87_sub(point, far) as f32
             } else {
                 0.0
             }
@@ -1092,7 +1104,9 @@ pub fn fn_006fe830(
     };
     let dx = along(corner_x, point_x);
     let dy = along(corner_y, point_y);
-    let sum = (dx as f64 * dx as f64 + dy as f64 * dy as f64) as f32;
+    let dx = x87_load32(dx.to_bits());
+    let dy = x87_load32(dy.to_bits());
+    let sum = x87_add(x87_mul(dx, dx), x87_mul(dy, dy)) as f32;
     e.call(SQUARE_ROOT, &args![x87_quiet(sum)]).f64()
 }
 
@@ -1110,7 +1124,7 @@ pub fn fn_006fe920(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> boo
     let mut ready = true;
     for index in 0..4 {
         let node = child(e, this, index);
-        if !fn_006fea10(e, node, flag) {
+        if !e.call(0x006f_ea10, &args![node, flag]).bool() {
             ready = false;
             break;
         }
@@ -1146,7 +1160,7 @@ pub fn fn_006fea10(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> boo
     if !chunk.is_null() && e.call(BYTE_AT_28, &args![chunk]).bool() {
         return true;
     }
-    fn_006fe920(e, this, flag)
+    e.call(0x006f_e920, &args![this, flag]).bool()
 }
 
 // Translated from 006fea70 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1156,11 +1170,11 @@ pub fn fn_006fea10(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> boo
 pub fn fn_006fea70(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPoint3>) {
     let chunk = e.get(this, BGSTerrainNode::pChunk);
     if !chunk.is_null() && e.call(BYTE_AT_28, &args![chunk]).bool() {
-        let factor = fn_006feb20(e, this, position);
+        let factor = e.call(0x006f_eb20, &args![this, position]).f32();
         let chunk = e.get(this, BGSTerrainNode::pChunk);
         e.call(CHUNK_SET_MORPH, &args![chunk, factor]);
         if e.get(this, BGSTerrainNode::bTexFading) {
-            fn_006ff3f0(e, this);
+            e.call(0x006f_f3f0, &args![this]);
         }
         if !e.call(BYTE_AT_5C, &args![this]).bool() && e.get(this, BGSTerrainNode::bSplitNode) {
             return;
@@ -1169,7 +1183,7 @@ pub fn fn_006fea70(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
     if !child(e, this, 0).is_null() {
         for index in 0..4 {
             let node = child(e, this, index);
-            fn_006fea70(e, node, position);
+            e.call(0x006f_ea70, &args![node, position]);
         }
     }
 }
@@ -1190,7 +1204,9 @@ pub fn fn_006feb20(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
     if start < distance {
         return 0.0;
     }
-    (1.0 - (distance - end) / (start - end)) as f32
+    let offset = x87_sub(distance, end);
+    let span = x87_sub(start, end);
+    x87_sub(1.0, x87_div(offset, span)) as f32
 }
 
 // Translated from 006fec00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1220,7 +1236,7 @@ pub fn fn_006fec00(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
 /// not split; null when none.
 pub fn fn_006fec90(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPoint3>) -> Ptr {
     let mut found = Ptr::NULL;
-    if fn_006fec00(e, this, position) {
+    if e.call(0x006f_ec00, &args![this, position]).bool() {
         let chunk = e.get(this, BGSTerrainNode::pChunk);
         if !chunk.is_null()
             && e.call(BYTE_AT_28, &args![chunk]).bool()
@@ -1230,7 +1246,7 @@ pub fn fn_006fec90(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
         } else if !child(e, this, 0).is_null() {
             for index in 0..4 {
                 let node = child(e, this, index);
-                found = fn_006fec90(e, node, position);
+                found = e.call(0x006f_ec90, &args![node, position]).ptr();
                 if !found.is_null() {
                     break;
                 }
@@ -1245,16 +1261,18 @@ pub fn fn_006fec90(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPo
 /// the subtree containing it; null when none.
 pub fn fn_006fed30(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPoint3>) -> Ptr {
     let mut found = Ptr::NULL;
-    if fn_006fec00(e, this, position) {
+    if e.call(0x006f_ec00, &args![this, position]).bool() {
         let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
-        if level == fn_006fe510(e) && !e.get(this, BGSTerrainNode::pTrees).is_null() {
+        if level == e.call(0x006f_e510, &args![]).u32()
+            && !e.get(this, BGSTerrainNode::pTrees).is_null()
+        {
             found = e.get(this, BGSTerrainNode::pTrees);
         } else {
             let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
-            if level > fn_006fe510(e) && !child(e, this, 0).is_null() {
+            if level > e.call(0x006f_e510, &args![]).u32() && !child(e, this, 0).is_null() {
                 for index in 0..4 {
                     let node = child(e, this, index);
-                    found = fn_006fed30(e, node, position);
+                    found = e.call(0x006f_ed30, &args![node, position]).ptr();
                     if !found.is_null() {
                         break;
                     }
@@ -1305,7 +1323,7 @@ fn update_segments(
     this: Ptr<BGSTerrainNode>,
     shape: Ptr,
     world: u32,
-    fading_check: bool,
+    fading_check: Option<u32>,
 ) {
     let mut row = 0u32;
     while row < e.get(this, BGSTerrainNode::iLevel) {
@@ -1319,12 +1337,12 @@ fn update_segments(
                 let y =
                     (e.get(this, BGSTerrainNode::sBaseCellY) as i32).wrapping_add(column as i32);
                 let cell = e.call(WORLD_GET_CELL, &args![world, x, y]).u32();
-                let disable = if fn_006ff0a0(e, shape, index as i32) {
+                let disable = if e.call(0x006f_f0a0, &args![shape, index as i32]).bool() {
                     false
                 } else {
                     let tes = e.global::<u32>(TES_POINTER);
                     e.call(TES_IS_CELL_LOADED, &args![tes, cell, 1u32]).bool()
-                        && (!fading_check || e.call(CELL_ALL_3D_FADING_IN, &args![cell]).bool())
+                        && fading_check.map_or(true, |check| e.call(check, &args![cell]).bool())
                 };
                 if disable {
                     e.call(SHAPE_DISABLE_SEGMENT, &args![shape, index]);
@@ -1354,13 +1372,13 @@ pub fn bgs_terrain_node_update_block_visibility(
     let tes = e.global::<u32>(TES_POINTER);
     let world = e.call(TES_GET_WORLD_SPACE, &args![tes]).u32();
     let block = e.get(this, BGSTerrainNode::pBlock);
-    if !block.is_null() && fn_006fe280(e, block, false) != 0 {
+    if !block.is_null() && e.call(0x006f_e280, &args![block, false]).u32() != 0 {
         let block = e.get(this, BGSTerrainNode::pBlock);
-        let object = fn_006fe280(e, block, false);
+        let object = e.call(0x006f_e280, &args![block, false]).u32();
         let shape: Ptr = e.vcall(object, 0x28, &args![]).ptr();
-        if bgs_terrain_node_check_intersects_loaded_range(e, this) {
+        if e.call(0x006f_ede0, &args![this]).bool() {
             if !shape.is_null() {
-                update_segments(e, this, shape, world, true);
+                update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
             }
         } else if !shape.is_null() {
             e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
@@ -1368,7 +1386,7 @@ pub fn bgs_terrain_node_update_block_visibility(
     }
     let block = e.get(this, BGSTerrainNode::pBlock);
     if !block.is_null() && e.call(BLOCK_OBJECTS, &args![block, 1u32]).u32() != 0 {
-        if bgs_terrain_node_check_intersects_loaded_range(e, this) {
+        if e.call(0x006f_ede0, &args![this]).bool() {
             let level = e.get(this, BGSTerrainNode::iLevel);
             let x = e.get(this, BGSTerrainNode::sBaseCellX) as u16 as u32;
             let y = e.get(this, BGSTerrainNode::sBaseCellY) as u16 as u32;
@@ -1410,8 +1428,8 @@ pub fn bgs_terrain_node_update_water_visibility(
     if shape.is_null() {
         return;
     }
-    if bgs_terrain_node_check_intersects_loaded_range(e, this) {
-        update_segments(e, this, shape, world, false);
+    if e.call(0x006f_ede0, &args![this]).bool() {
+        update_segments(e, this, shape, world, None);
     } else {
         e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
     }
@@ -1457,7 +1475,7 @@ pub fn bgs_terrain_node_start_texture_morph(e: &mut Engine, this: Ptr<BGSTerrain
     e.vcall(geometry, 0xf0, &args![0u32, 1u32, first]);
     e.vcall(geometry, 0xf0, &args![1u32, 1u32, second]);
     e.with_stack(8, |e, offset| {
-        fn_006ff210(e, this, offset);
+        e.call(0x006f_f210, &args![this, offset]);
         let now = e.call(WORD_AT_14, &args![TIMER_OBJECT]).u32();
         e.set(this, BGSTerrainNode::uiFadeStartTime, now);
         let x = x87_quiet(e.mem.f32(offset.addr()));
@@ -1484,9 +1502,9 @@ pub fn fn_006ff3f0(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         return;
     }
     let fade_time = setting_unsigned(e, TEXTURE_FADE_TIME);
-    let fraction = (elapsed as f64 / fade_time as f64) as f32;
+    let fraction = x87_div(f64::from(elapsed), f64::from(fade_time)) as f32;
     e.with_stack(8, |e, offset| {
-        fn_006ff210(e, this, offset);
+        e.call(0x006f_f210, &args![this, offset]);
         let x = x87_quiet(e.mem.f32(offset.addr()));
         let y = x87_quiet(e.mem.f32(offset.addr() + 4));
         let chunk = e.get(this, BGSTerrainNode::pChunk);
@@ -1661,6 +1679,9 @@ mod tests {
     /// current cell is far away.
     fn world() -> World {
         let mut e = Engine::new();
+        for (addr, f) in funcs() {
+            e.register(addr, f);
+        }
         e.register(WORD_AT_0, word_at::<0>);
         e.register(WORD_AT_4, word_at::<4>);
         e.register(WORD_AT_14, word_at::<0x14>);
@@ -2368,6 +2389,177 @@ mod tests {
         // A NaN point: the near side test is unordered and its difference
         // is taken.
         assert!(call(&mut w.e, f32::NAN, 100.0).is_nan());
+    }
+
+    #[test]
+    fn square_distance_rounds_each_x87_product_before_the_sum() {
+        let mut w = world();
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [
+            (0x007f, 262_481.5f32),
+            (0x027f, f32::from_bits(0x4880_2a31)),
+        ] {
+            w.e.call_log.as_mut().unwrap().clear();
+            engine_core::x87::set_control_word(control);
+            w.e.call(
+                0x006f_e830,
+                &args![0u32, 0.0f32, 0.0f32, 0.0f32, 418.125f32, 296.0625f32],
+            );
+            engine_core::x87::set_control_word(held);
+            assert_eq!(w.calls(SQUARE_ROOT), vec![vec![expected.to_bits()]]);
+        }
+    }
+
+    #[test]
+    fn square_distance_rounds_the_far_edge_at_the_thread_precision() {
+        let mut w = world();
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [(0x007f, 0.0), (0x027f, 0.5)] {
+            engine_core::x87::set_control_word(control);
+            let result = w.e.call(
+                0x006f_e830,
+                &args![
+                    0u32,
+                    16_777_218.0f32,
+                    0.0f32,
+                    1.5f32,
+                    16_777_220.0f32,
+                    0.0f32
+                ],
+            );
+            engine_core::x87::set_control_word(held);
+            assert_eq!(result.f32(), expected);
+        }
+    }
+
+    #[test]
+    fn morph_factor_rounds_each_operation_on_the_main_thread() {
+        let mut w = world();
+        let node = w.node(0, 0, 0);
+        let point = w.point(40.0, 0.0);
+        w.e.set(node, BGSTerrainNode::fStartMorphDistance, 128.0);
+        w.e.set(node, BGSTerrainNode::fEndMorphDistance, 9.0);
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [(0x007f, 0x3f3d_4f98), (0x027f, 0x3f3d_4f99)] {
+            engine_core::x87::set_control_word(control);
+            let result = w.e.call(0x006f_eb20, &args![node, point]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(result.f32().to_bits(), expected);
+        }
+    }
+
+    #[test]
+    fn terrain_refresh_rounds_scale_and_reads_the_current_chunk() {
+        let mut w = world();
+        let level = 0x0100_0001;
+        w.e.mem.set_u32(w.manager.addr() + 0x1c, level);
+        w.e.mem.set_u32(w.manager.addr() + 0x18, level);
+        w.e.set_global(DETAIL_TEXTURE_SCALE + 4, 1.5f32);
+        let root = w.object(0x10);
+        w.e.mem.set_u32(w.manager.addr() + 8, root.addr());
+        w.vtable(root.addr(), 0xbc, 0x0400_00bc);
+        w.e.register(0x0400_00bc, nothing);
+        let node = w.node(level, 0, 0);
+        w.e.set(node, BGSTerrainNode::bHasGeometry, true);
+        let original = w.object(0x30);
+        let replacement = w.object(0x30);
+        let property = w.object(0x10);
+        w.e.mem.set_u8(original.addr() + 0x28, 1);
+        w.e.mem.set_u32(replacement.addr() + 0x2c, property.addr());
+        w.e.register_double(SETTING_FLOAT, move |e, words| {
+            if words[0] == DETAIL_TEXTURE_SCALE {
+                e.set(node, BGSTerrainNode::pChunk, replacement);
+            }
+            ret(words[0] + 4)
+        });
+        let position = w.point(0.0, 0.0);
+        let held = engine_core::x87::control_word();
+        for (control, scale) in [(0x007f, 6_291_456.0f32), (0x027f, 6_291_456.5)] {
+            w.e.set(node, BGSTerrainNode::pChunk, original);
+            w.e.call_log.as_mut().unwrap().clear();
+            engine_core::x87::set_control_word(control);
+            w.e.call(0x006f_daa0, &args![node, position, false]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(w.calls(CHUNK_CALL_006FACB0), vec![vec![original.addr()]]);
+            assert_eq!(
+                w.calls(GEOMETRY_SET_SCALE),
+                vec![vec![property.addr(), scale.to_bits()]]
+            );
+        }
+    }
+
+    #[test]
+    fn tree_update_refreshes_the_block_selected_during_attachment() {
+        let mut w = world();
+        for (address, body) in super::super::bgsdistanttreeblock::funcs() {
+            w.e.register(address, body);
+        }
+        let node = w.node(8, 1, 2);
+        let position = w.point(0.0, 0.0);
+        let original = w.object(0x4c);
+        let replacement = w.object(0x4c);
+        w.e.set_global(TREE_LOAD_DISTANCE + 4, 1.0e9f32);
+        w.e.set_global(TREE_STATIC_DATA_FLAG, 1u8);
+        w.e.set(node, BGSTerrainNode::pTrees, original);
+        w.e.mem.set_u8(original.addr() + 0x48, 1);
+        w.e.mem.set_u8(original.addr() + 0x49, 1);
+        w.e.register_double(0x006f_7780, move |e, words| {
+            assert_eq!(words, &[original.addr()]);
+            e.set(node, BGSTerrainNode::pTrees, replacement);
+            Ret::default()
+        });
+        w.e.call(0x006f_e330, &args![node, position]);
+        assert_eq!(
+            w.calls(TREES_UPDATE_SHADER_PROPERTIES),
+            vec![vec![replacement.addr()]]
+        );
+    }
+
+    #[test]
+    fn texture_fade_divides_at_the_thread_precision() {
+        let mut w = world();
+        let node = w.node(1, 0, 0);
+        let chunk = w.object(0x30);
+        let property = w.object(0x10);
+        w.e.set(node, BGSTerrainNode::pChunk, chunk);
+        w.e.mem.set_u32(chunk.addr() + 0x2c, property.addr());
+        w.e.set_global(TIMER_OBJECT + 0x14, 2_139_095_167u32);
+        w.e.set_global(TEXTURE_FADE_TIME + 4, 4_278_190_079u32);
+        let held = engine_core::x87::control_word();
+        for (control, fraction) in [(0x007f, 0x3f00_0001), (0x027f, 0x3f00_0000)] {
+            w.e.call_log.as_mut().unwrap().clear();
+            engine_core::x87::set_control_word(control);
+            w.e.call(0x006f_f3f0, &args![node]);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(
+                w.calls(GEOMETRY_SET_MORPH),
+                vec![vec![property.addr(), 0, 0, fraction]]
+            );
+        }
+    }
+
+    #[test]
+    fn constructor_stores_morph_distance_after_rounding_the_product() {
+        let mut w = world();
+        let parent = w.node(2, -313, 72);
+        w.e.set(
+            parent,
+            BGSTerrainNode::fCornerRadius,
+            f32::from_bits(0x00c2_6506),
+        );
+        w.e.set_global(MORPH_START_DISTANCE_MULT + 4, f32::from_bits(0x3f1a_0071));
+        w.e.set_global(MORPH_END_DISTANCE_MULT + 4, 0.25f32);
+        let held = engine_core::x87::control_word();
+        for (control, expected) in [(0x007f, 0x0074_f11c), (0x027f, 0x0074_f11b)] {
+            let this = w.node(1, -313, 72);
+            engine_core::x87::set_control_word(control);
+            w.construct(this, parent, -313, 72, 1, false);
+            engine_core::x87::set_control_word(held);
+            assert_eq!(
+                w.e.get(this, BGSTerrainNode::fStartMorphDistance).to_bits(),
+                expected,
+            );
+        }
     }
 
     #[test]
