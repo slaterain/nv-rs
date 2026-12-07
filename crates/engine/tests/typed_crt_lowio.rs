@@ -5,17 +5,18 @@
 //!
 //! What stands in: the thread's data block as `__getptd_noexit` finds it (the FLS getter
 //! `___set_flsgetvalue` answers, and `SetLastError`), `__invoke_watson`, `__calloc_crt`,
-//! `_write_nolock`, `_read_nolock`, `_get_fmode` and the Windows imports. Each
-//! answers from a script in memory (a count and up to eight answers, the last repeated), so a call
-//! made out of turn changes the answers after it and the memory both sides end with.
+//! `_write_nolock`, `_get_fmode` and the Windows imports (`ReadFile` under the family's
+//! `_read_nolock`). Each answers from a script in memory (a count and up to eight answers, the last
+//! repeated), so a call made out of turn changes the answers after it and the memory both sides end
+//! with.
 //! `EnterCriticalSection` can play another thread: on a set section it opens, closes or sets up an
 //! entry once, as a thread holding the lock would. The import table's words hold their slots' own
 //! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word
 //! (or `CreateFileW`'s), which `__tsopen_nolock` (or `__wtsopen_nolock`) calls through for its open
 //! and retry: the slot's stand-in, counting its calls. Each open test runs on both builds, the wide
 //! one with a wide path; `CreateFileW`'s stand-in counts its own calls, so an open through the
-//! other import shows. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
-//! block and a null handler word, so there is no handler.
+//! other import shows. Everything else runs: `__decode_pointer` (this family's) finds no
+//! `DecodePointer` in the block and a null handler word, so there is no handler.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -259,17 +260,18 @@ fn world(e: &mut Engine) {
         }
         ret(0)
     });
-    // `_write_nolock`, `_read_nolock` (the script's bytes into the buffer), `_get_fmode` and
-    // `__calloc_crt`.
+    // `_write_nolock`, `ReadFile` (the script's bytes into the buffer, the script's count through
+    // the pointer; -1 fails), `_get_fmode` and `__calloc_crt`.
     e.register(0x00ed_c010, |e, a| {
         let wrote = next(e, S_WRITE);
         ret(if wrote == WHOLE { a[2] } else { wrote })
     });
-    e.register(0x00ed_c94a, |e, a| {
+    e.register(0x00fd_f080, |e, a| {
         let read = next(e, S_READ);
         let bytes = next(e, S_READ_BYTES).to_le_bytes();
         e.mem.write(a[1], &bytes[..a[2].min(4) as usize]);
-        ret(read)
+        e.mem.set_u32(a[3], if read == NONE { 0 } else { read });
+        ret(u32::from(read != NONE))
     });
     e.register(0x00ee_6236, |e, a| {
         let mode = next(e, S_FMODE);

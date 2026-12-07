@@ -403,6 +403,12 @@ fn extenders(e: &mut Engine, on: bool) {
     }
 }
 
+/// The C runtime's members: `atol` and `atof` stand in ([`world`]), so no test names the family and
+/// each of its members goes by address on both sides.
+fn crt_members() -> Vec<u32> {
+    (crt::CRT.funcs)().iter().map(|f| f.0).collect()
+}
+
 trait Common {
     fn common(self) -> Diff;
 }
@@ -411,7 +417,7 @@ impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&script_lines::SCRIPT_LINES)
             .family(&scripts::SCRIPTS)
-            .family(&crt::CRT)
+            .goes_by_address(&crt_members())
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
             // The command record lookup is the game update family's (typed_game_update.rs).

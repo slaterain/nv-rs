@@ -15,8 +15,7 @@ use engine_core::{args, typed_call, Engine, Ptr};
 const FREE: u32 = 0x00ec_d291;
 const MALLOC: u32 = 0x00ec_d1c7;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `atol`'s body (`00eca6bd`) and `_wctomb_s_l` (`00ee21a9`).
-const ATOL: u32 = 0x00ec_a6bd;
+/// `_wctomb_s_l` (`00ee21a9`).
 const WCTOMB_S_L: u32 = 0x00ee_21a9;
 
 /// Import slots: `InterlockedIncrement`, `InterlockedDecrement`, `GetLastError`,
@@ -438,7 +437,12 @@ pub fn ansicp(e: &mut Engine, lcid: u32) -> u32 {
         if found == 0 {
             u32::MAX
         } else {
-            unsigned(e.call(ATOL, &args![buffer]).i32())
+            let value: i32 = typed_call!(
+                FAMILY,
+                0x00ec_a6bd,
+                super::str2::atol_body(e, Ptr::new(buffer))
+            );
+            unsigned(value)
         }
     })
 }

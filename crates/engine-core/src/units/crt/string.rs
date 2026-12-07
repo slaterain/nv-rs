@@ -20,6 +20,8 @@ const CRT_LC_MAP_STRING_A: u32 = 0x00ed_0883;
 const MALLOC_ADDR: u32 = 0x00ec_d1c7;
 const FREEA_ADDR: u32 = 0x00ec_8e14;
 const STRCPY_S: u32 = 0x00ec_65a6;
+/// `strnlen` (`00ed5d55`, cdecl: string, most).
+const STRNLEN: u32 = 0x00ed_5d55;
 /// `LCMAP_LOWERCASE`, the mapping `_strlwr_s_l_stat` asks for.
 const LCMAP_LOWERCASE: u32 = 0x100;
 /// `EINVAL`, `ERANGE`, `EILSEQ` and `ENOMEM`.
@@ -73,7 +75,7 @@ pub fn strlwr_s_l_stat(e: &mut Engine, string: Ptr, size: u32, locale: u32) -> i
     if text == 0 {
         return invalid(e, EINVAL);
     }
-    if strnlen(e, string, size) >= size {
+    if e.call(STRNLEN, &args![string, size]).u32() >= size {
         e.mem.set_u8(text, 0);
         return invalid(e, EINVAL);
     }

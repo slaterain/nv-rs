@@ -10,7 +10,7 @@
 //! engine runs under them raises one. No floats.
 
 use super::{math, string, FAMILY};
-use engine_core::{typed_call, Engine};
+use engine_core::{typed_call, Engine, Ptr};
 
 /// Import slots called as `CALL [slot]`: `GetLastError`, `SetLastError`, `GetCurrentThreadId`,
 /// `InterlockedDecrement`, `GetModuleHandleW`, `TlsAlloc`, `EnterCriticalSection`,
@@ -44,13 +44,11 @@ const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const TLS_FREE: u32 = 0x00fd_f050;
 
 /// Callees outside the family, cdecl: `__calloc_crt` (count, size), `_malloc` (size), `free`
-/// (overridable), `__invoke_watson` (five words), `strcpy_s` (buffer, size, text)
-/// and `__crtMessageBoxA` (text, caption, type).
+/// (overridable), `__invoke_watson` (five words) and `__crtMessageBoxA` (text, caption, type).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const STRCPY_S: u32 = 0x00ec_65a6;
 const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
 
 /// The FLS index (`011c1cbc`), the TLS index (`011c1cc0`), the four FLS function pointers
@@ -137,6 +135,16 @@ fn console_messages(e: &mut Engine) -> bool {
         let mode: u32 = typed_call!(FAMILY, 0x00ee_1dac, super::misc3::set_error_mode(e, 3u32));
         mode == 0 && e.mem.u32(APP_TYPE) == 1
     }
+}
+
+/// `strcpy_s(buffer, size, text)`'s answer as a word.
+fn copy_message(e: &mut Engine, buffer: u32, size: u32, text: u32) -> u32 {
+    let r: i32 = typed_call!(
+        FAMILY,
+        0x00ec_65a6,
+        super::string_b::strcpy_s(e, Ptr::new(buffer), size, Ptr::new(text))
+    );
+    super::unsigned(r)
 }
 
 /// `__invoke_watson(0, 0, 0, 0, 0)` after a string call that failed.
@@ -416,24 +424,14 @@ pub fn nmsg_write(e: &mut Engine, number: u32) {
     if number == NEW_LINE_MESSAGE {
         return;
     }
-    let r = e
-        .call(
-            STRCPY_S,
-            &[MESSAGE_BUFFER, MESSAGE_BUFFER_SIZE, MESSAGE_HEADER],
-        )
-        .u32();
+    let r = copy_message(e, MESSAGE_BUFFER, MESSAGE_BUFFER_SIZE, MESSAGE_HEADER);
     watson_unless_zero(e, r);
     e.mem.set_u8(MESSAGE_PROGRAM_NAME_END, 0);
     let named = e
         .call(GET_MODULE_FILE_NAME_A, &[0, MESSAGE_PROGRAM_NAME, 0x104])
         .u32();
     if named == 0 {
-        let r = e
-            .call(
-                STRCPY_S,
-                &[MESSAGE_PROGRAM_NAME, 0x2fb, MESSAGE_UNKNOWN_PROGRAM],
-            )
-            .u32();
+        let r = copy_message(e, MESSAGE_PROGRAM_NAME, 0x2fb, MESSAGE_UNKNOWN_PROGRAM);
         watson_unless_zero(e, r);
     }
     let length = typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, MESSAGE_PROGRAM_NAME));

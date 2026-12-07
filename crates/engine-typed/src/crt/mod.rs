@@ -41,6 +41,9 @@
 //! blocks ([`exit_heap`]), the small-block heap ([`sbh`]), `qsort` ([`sort`]) and the heap, handle
 //! and stream tables' start-up ([`startup`]).
 //!
+//! Batch core-013 brought the translation's `crt/stat.rs`, `crt/stdio.rs`, `crt/str2.rs` and
+//! `crt/string.rs`, in [`stat`], [`stdio_b`], [`str2`] and [`string_b`].
+//!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
 //! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
@@ -101,9 +104,13 @@ pub mod scanf;
 pub mod seh;
 pub mod sort;
 pub mod startup;
+pub mod stat;
 pub mod stdio;
+pub mod stdio_b;
+pub mod str2;
 pub mod stream;
 pub mod string;
+pub mod string_b;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
@@ -776,6 +783,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
     ];
     all.extend(stdio::funcs());
+    all.extend(stat::funcs());
+    all.extend(stdio_b::funcs());
+    all.extend(str2::funcs());
+    all.extend(string_b::funcs());
     all.extend(thread_data::funcs());
     all.extend(runtime::funcs());
     all.extend(text::funcs());

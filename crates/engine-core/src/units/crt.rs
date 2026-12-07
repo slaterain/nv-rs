@@ -1896,7 +1896,7 @@ pub fn ansicp(e: &mut Engine, lcid: u32) -> u32 {
         {
             u32::MAX
         } else {
-            str2::atol_body(e, buffer) as u32
+            e.call(0x00ec_a6bd, &args![buffer]).u32()
         }
     })
 }

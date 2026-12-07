@@ -5,8 +5,9 @@
 //! would stop where the translation doesn't.
 //!
 //! What stands in: the thread's data as `__getptd_noexit` finds it ([`thread_data`]),
-//! `RaiseException` (its import), `___libm_error_support`, `__cintrindisp2` and the locale-aware case
-//! routines, each logging its words; everything else runs translated.
+//! `RaiseException` (its import), `___libm_error_support`, `__cintrindisp2` and `__strnicmp_l`,
+//! each logging its words; everything else runs translated. The case routines of a changed locale
+//! find the thread's ([`c_locale`]).
 
 use engine as _;
 use engine_core::prelude::*;
@@ -14,9 +15,12 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::units::crt::fdiv as fdiv_core;
 use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
-// Batch core-001: the rest of the runtime's own file, in four parts.
+// Batch core-001: the rest of the runtime's own file, in four parts; batch core-013: the case and
+// multibyte routines with `_stat64i32` (stat.rs) and the reading side of the streams (in stdio.rs).
 #[path = "typed_crt/runtime.rs"]
 mod runtime;
+#[path = "typed_crt/stat.rs"]
+mod stat;
 #[path = "typed_crt/stdio.rs"]
 mod stdio;
 #[path = "typed_crt/text_arith.rs"]
@@ -243,10 +247,7 @@ fn world(e: &mut Engine) {
         log(e, 0x7b08, a[0]);
         ret(0)
     });
-    // The locale-aware case routines: each logs its first word and answers a mix of two.
-    e.register(0x00ec_6695, |e, a| locale_stand_in(e, 0x6695, a));
-    e.register(0x00ec_a6de, |e, a| locale_stand_in(e, 0xa6de, a));
-    e.register(0x00ec_680f, |e, a| locale_stand_in(e, 0x680f, a));
+    // `__strnicmp_l`: logs its first word and answers a mix of two.
     e.register(0x00ec_7dce, |e, a| locale_stand_in(e, 0x7dce, a));
     // The pointer-encoding chain's imports: with a thread block (whose cached pointers are 0) the
     // value passes unchanged; without one, `__encode_pointer` and `__decode_pointer` fall through
@@ -255,6 +256,48 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f0ac, |_, _| ret(0x6000));
     e.register(0x00fd_f104, |_, _| ret(0));
     e.register(0x6000, |_, a| ret(a[0]));
+}
+
+/// The thread's locale, which `_LocaleUpdate` finds when no locale is given, at the end of the
+/// thread's data page: a locale info (`mb_cur_max` 1, no `LC_CTYPE` handle) with a ctype table, a
+/// lower-case and an upper-case map (ASCII and Latin-1 letters), and an empty multibyte info, both
+/// the global ones. `__crtLCMapStringA_stat` answers 0 (its mode word 3), so a character above 0xff
+/// stays.
+fn c_locale(e: &mut Engine) {
+    const INFO: u32 = PTD + 0x800;
+    const MBC: u32 = PTD + 0x900;
+    const CTYPE: u32 = PTD + 0xc00;
+    const LOWER: u32 = PTD + 0xe00;
+    const UPPER: u32 = PTD + 0xf00;
+    e.mem.set_u32(INFO + 0xac, 1);
+    e.mem.set_u32(INFO + 0xc8, CTYPE);
+    e.mem.set_u32(INFO + 0xcc, LOWER);
+    e.mem.set_u32(INFO + 0xd0, UPPER);
+    for c in 0..=0xffu32 {
+        let upper = c.wrapping_sub(0x41) <= 0x19 || ((0xc0..=0xde).contains(&c) && c != 0xd7);
+        let lower = c.wrapping_sub(0x61) <= 0x19 || ((0xe0..=0xfe).contains(&c) && c != 0xf7);
+        let kind = if upper {
+            0x101
+        } else if lower {
+            0x102
+        } else if (0x30..=0x39).contains(&c) {
+            0x84
+        } else if c == 0x20 || (9..=0xd).contains(&c) {
+            0x48
+        } else {
+            0
+        };
+        e.mem.set_u16(CTYPE + 2 * c, kind);
+        e.mem
+            .set_u8(LOWER + c, (if upper { c + 0x20 } else { c }) as u8);
+        e.mem
+            .set_u8(UPPER + c, (if lower { c - 0x20 } else { c }) as u8);
+    }
+    e.mem.set_u32(PTD + 0x68, MBC);
+    e.mem.set_u32(PTD + 0x6c, INFO);
+    e.mem.set_u32(0x011c_2218, MBC);
+    e.mem.set_u32(0x011c_23f8, INFO);
+    e.mem.set_u32(0x0126_fdf8, 3);
 }
 
 /// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
@@ -1314,7 +1357,10 @@ fn tolower() {
     Diff::new(entry!(0x00ec_67aa, string::tolower(u32) -> u32))
         .common()
         .inputs(&[Input::Of(CHARACTERS), Input::Of(&[0, 0x10])])
-        .setup(with(|_, case| vec![case.word(0)]))
+        .setup(with(|e, case| {
+            c_locale(e);
+            vec![case.word(0)]
+        }))
         .run()
         .assert_same();
 }
@@ -1324,7 +1370,10 @@ fn toupper() {
     Diff::new(entry!(0x00ec_a7f4, string::toupper(u32) -> u32))
         .common()
         .inputs(&[Input::Of(CHARACTERS), Input::Of(&[0, 0x10])])
-        .setup(with(|_, case| vec![case.word(0)]))
+        .setup(with(|e, case| {
+            c_locale(e);
+            vec![case.word(0)]
+        }))
         .run()
         .assert_same();
 }
@@ -1354,7 +1403,10 @@ fn stricmp() {
             Input::Of(&[0, 0x10]),
         ])
         .max_cases(200)
-        .setup(with(|_, case| vec![case.word(0), case.word(1)]))
+        .setup(with(|e, case| {
+            c_locale(e);
+            vec![case.word(0), case.word(1)]
+        }))
         .run()
         .assert_same();
 }

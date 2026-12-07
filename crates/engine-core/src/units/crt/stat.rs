@@ -51,6 +51,8 @@ const STRPBRK: u32 = 0x00ec_bf20;
 const STRRCHR: u32 = 0x00ec_6e30;
 const MBSICMP: u32 = 0x00ec_858a;
 const CRT_LC_MAP_STRING_A: u32 = 0x00ed_0883;
+/// `__tolower_l` (`00ec6695`, cdecl: character, locale), which `__stricmp_l` calls by address.
+const TOLOWER_L: u32 = 0x00ec_6695;
 /// `"?*"`, `"./\"` and the four extensions `__dtoxmode` marks executable (`.exe`, `.cmd`,
 /// `.bat`, `.com`), in `.rdata`.
 const TEXT_WILDCARDS: u32 = 0x010f_1fe8;
@@ -713,9 +715,13 @@ pub fn stricmp_l(e: &mut Engine, first: Ptr, second: Ptr, locale: u32) -> i32 {
         } else {
             let (mut a, mut b) = (first.addr(), second.addr());
             loop {
-                let x = tolower_l(e, u32::from(e.mem.u8(a)), update);
+                let x = e
+                    .call(TOLOWER_L, &args![u32::from(e.mem.u8(a)), update])
+                    .u32();
                 a = a.wrapping_add(1);
-                let y = tolower_l(e, u32::from(e.mem.u8(b)), update);
+                let y = e
+                    .call(TOLOWER_L, &args![u32::from(e.mem.u8(b)), update])
+                    .u32();
                 b = b.wrapping_add(1);
                 if x == 0 || x != y {
                     break x.wrapping_sub(y) as i32;

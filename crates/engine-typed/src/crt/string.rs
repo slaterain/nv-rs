@@ -11,11 +11,7 @@ use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
-/// `__tolower_l` (`00ec6695`), `__toupper_l` (`00eca6de`), `__stricmp_l` (`00ec680f`) and
 /// `__strnicmp_l` (`00ec7dce`).
-const TOLOWER_L: u32 = 0x00ec_6695;
-const TOUPPER_L: u32 = 0x00ec_a6de;
-const STRICMP_L: u32 = 0x00ec_680f;
 const STRNICMP_L: u32 = 0x00ec_7dce;
 /// `EINVAL`, `ERANGE` and `STRUNCATE`.
 const EINVAL: u32 = 0x16;
@@ -194,7 +190,7 @@ pub fn strncmp(e: &mut Engine, a: u32, b: u32, count: u32) -> i32 {
 /// `tolower`, cdecl: in the C locale `A` to `Z` get 0x20 added; otherwise `__tolower_l(c, NULL)`.
 pub fn tolower(e: &mut Engine, c: u32) -> u32 {
     if e.mem.u32(LOCALE_CHANGED) != 0 {
-        return e.call(TOLOWER_L, &args![c, 0u32]).u32();
+        return typed_call!(FAMILY, 0x00ec_6695, super::stat::tolower_l(e, c, 0u32));
     }
     if c.wrapping_sub(0x41) <= 0x19 {
         c.wrapping_add(0x20)
@@ -207,7 +203,7 @@ pub fn tolower(e: &mut Engine, c: u32) -> u32 {
 /// `toupper`, cdecl: in the C locale `a` to `z` lose 0x20; otherwise `__toupper_l(c, NULL)`.
 pub fn toupper(e: &mut Engine, c: u32) -> u32 {
     if e.mem.u32(LOCALE_CHANGED) != 0 {
-        return e.call(TOUPPER_L, &args![c, 0u32]).u32();
+        return typed_call!(FAMILY, 0x00ec_a6de, super::str2::toupper_l(e, c, 0u32));
     }
     if c.wrapping_sub(0x61) <= 0x19 {
         c.wrapping_sub(0x20)
@@ -221,7 +217,11 @@ pub fn toupper(e: &mut Engine, c: u32) -> u32 {
 /// with the report and `0x7fffffff`; otherwise `___ascii_stricmp` (a jump: its answer).
 pub fn stricmp(e: &mut Engine, a: u32, b: u32) -> i32 {
     if e.mem.u32(LOCALE_CHANGED) != 0 {
-        return e.call(STRICMP_L, &args![a, b, 0u32]).i32();
+        return typed_call!(
+            FAMILY,
+            0x00ec_680f,
+            super::stat::stricmp_l(e, Ptr::new(a), Ptr::new(b), 0u32)
+        );
     }
     if a == 0 || b == 0 {
         report(e, EINVAL);
