@@ -7,16 +7,16 @@
 //! The x87 control word is the engine's (`x87_control_word` for `FSTCW`, `set_x87_control_word`
 //! for `FLDCW`). `MXCSR` is not tracked by the engine: every game thread runs with `0x1f80`
 //! (measured), which `STMXCSR` reads here ([`MXCSR`]); a load of any other value stops the run, as
-//! in the translation. The `FNCLEX` of `_fpmath` has nothing to clear: the engine keeps no x87
-//! exception flags. `___set_fpsr_sse2`'s SEH frame (the retry without the denormals-are-zero bit
-//! after a fault) is not modelled, as in the translation.
+//! in the translation. The `FNCLEX` of `_fpmath` (`00ec5f6c`) clears, of the x87 exception
+//! flags, the precision flag, the only one the engine keeps. `___set_fpsr_sse2`'s SEH frame (the
+//! retry without the denormals-are-zero bit after a fault) is not modelled, as in the translation.
 //!
 //! **Floats.** Only the `FDIV` test computes one: `x - (x / y) * y` on the x87 helpers, at the
 //! running thread's precision, as the exe does.
 
 use super::{low_half, math, runtime, FAMILY};
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
-use engine_core::x87::{x87_div, x87_load64, x87_mul, x87_sub};
+use engine_core::x87::{x87_div, x87_load64, x87_mul, x87_set_precision_flag, x87_sub};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `__invoke_watson` (`00ec7b08`, five words).
@@ -43,8 +43,9 @@ const EINVAL: u32 = 0x16;
 
 // Typed from 00ec5f4d
 /// `_fpmath` (cdecl: whether to set the default precision): fills `_cfltcvt_tab`
-/// (`__cfltcvt_init`), keeps the `FDIV` test's answer at `0126fd94`, and sets the default precision
-/// when asked (`__setdefaultprecision`).
+/// (`__cfltcvt_init`), keeps the `FDIV` test's answer at `0126fd94`, sets the default precision
+/// when asked (`__setdefaultprecision`) and clears the x87 exception flags (`FNCLEX` at
+/// `00ec5f6c`; of them the engine keeps the precision flag).
 pub fn fpmath(e: &mut Engine, init_precision: u32) {
     typed_call!(FAMILY, 0x00ec_5eed, super::scanf::cfltcvt_init(e));
     let fdiv = typed_call!(FAMILY, 0x00ed_2518, ms_p5_mp_test_fdiv(e));
@@ -52,6 +53,7 @@ pub fn fpmath(e: &mut Engine, init_precision: u32) {
     if init_precision != 0 {
         typed_call!(FAMILY, 0x00ed_24af, setdefaultprecision(e));
     }
+    x87_set_precision_flag(false);
 }
 
 // Typed from 00ed2518

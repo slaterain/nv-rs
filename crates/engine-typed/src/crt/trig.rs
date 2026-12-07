@@ -12,10 +12,11 @@
 //! are Rust calls of a helper here, as the translation makes them plain calls.
 //!
 //! **x87.** `FSIN`, `FCOS`, `FPTAN` and `FPREM1` run through [`engine_core::x87`]'s exact helpers;
-//! the result is `ST0` as `FSTP qword` rounds it under the control word of that moment
-//! ([`X87Ext::store64`]), and the instructions' C2 (operand out of range, `|x| >= 2^63`) is decided
-//! from the operand ([`out_of_range`]). The exits are the family's `__math_exit` and
-//! `__startOneArgErrorHandling`.
+//! the result is `ST0` as `FSTP qword` would round it under the control word of that moment, read
+//! without the store's precision flag ([`X87Ext::unstored64`]): the exe hands `ST0` to
+//! `__math_exit` unstored, and that exit tests the flag. The instructions' C2 (operand out of
+//! range, `|x| >= 2^63`) is decided from the operand ([`out_of_range`]). The exits are the
+//! family's `__math_exit` and `__startOneArgErrorHandling`.
 //!
 //! **SSE2.** The double-precision instructions are written out with their rules ([`sd_op`]): a NaN
 //! in the destination wins, quieted, else one in the source, quieted; an invalid operation on
@@ -303,7 +304,7 @@ fn x87_body(e: &mut Engine, trig: Trig, zf: bool, eax: u32, st0: f64, low: u32, 
         } else {
             trig.run(x)
         };
-        let st0 = result.store64();
+        let st0 = result.unstored64();
         if e.global::<u32>(MATH_ERROR_SWITCH) != 0 {
             restore_control_word(e, saved);
             return st0;
