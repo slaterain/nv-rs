@@ -425,22 +425,56 @@ fn havok_collision_object_delete() {
     .assert_same();
 }
 
-/// The constant answers, against their translations.
-#[test]
-fn havok_constant_answers() {
-    for entry in [
-        entry!(0x0056_d480, havok_members::world_object_rtti(Ptr) -> u32),
-        entry!(0x0056_d4f0, havok_members::entity_rtti(Ptr) -> u32),
-        entry!(0x0056_d530, havok_members::rigid_body_rtti(Ptr) -> u32),
-        entry!(0x0056_d540, havok_members::rigid_body_cinfo_size(Ptr) -> u32),
-        entry!(0x0056_d5b0, havok_members::collision_object_rtti(Ptr) -> u32),
-    ] {
-        Diff::new(entry)
-            .family(&CELL_REFS)
+/// A constant answer, against its translation.
+trait ConstantCase {
+    fn constant_case(self) -> Diff;
+}
+
+impl ConstantCase for Diff {
+    fn constant_case(self) -> Diff {
+        self.family(&CELL_REFS)
             .setup(|e, _| vec![patterned(e, 0x14)])
-            .run()
-            .assert_same();
     }
+}
+
+#[test]
+fn havok_world_object_rtti() {
+    Diff::new(entry!(0x0056_d480, havok_members::world_object_rtti(Ptr) -> u32))
+        .constant_case()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_entity_rtti() {
+    Diff::new(entry!(0x0056_d4f0, havok_members::entity_rtti(Ptr) -> u32))
+        .constant_case()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_rtti() {
+    Diff::new(entry!(0x0056_d530, havok_members::rigid_body_rtti(Ptr) -> u32))
+        .constant_case()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_rigid_body_cinfo_size() {
+    Diff::new(entry!(0x0056_d540, havok_members::rigid_body_cinfo_size(Ptr) -> u32))
+        .constant_case()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_collision_object_rtti() {
+    Diff::new(entry!(0x0056_d5b0, havok_members::collision_object_rtti(Ptr) -> u32))
+        .constant_case()
+        .run()
+        .assert_same();
 }
 
 /// The `NiRTTI` records and the creation info's size as the exe's `MOV EAX, imm32` has them

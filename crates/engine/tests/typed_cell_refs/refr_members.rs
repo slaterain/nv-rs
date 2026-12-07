@@ -575,6 +575,8 @@ trait MembersCase {
     fn members_case(self) -> Diff;
     /// The member on the world's reference, over the seeds.
     fn on_reference(self) -> Diff;
+    /// A setter of the reference with another of the pool, or none.
+    fn with_other(self) -> Diff;
 }
 
 impl MembersCase for Diff {
@@ -589,6 +591,16 @@ impl MembersCase for Diff {
         self.members_case()
             .inputs(&[Input::Of(SEEDS)])
             .setup(|e, case| vec![world(e, case.word(0)).r()])
+    }
+
+    fn with_other(self) -> Diff {
+        self.members_case()
+            .inputs(&[Input::Of(SEEDS), Input::Of(PICKS)])
+            .max_cases(SEEDS.len() * PICKS.len())
+            .setup(|e, case| {
+                let w = world(e, case.word(0));
+                vec![w.r(), w.pick(case.word(1))]
+            })
     }
 }
 
@@ -639,23 +651,13 @@ fn merchant_container() {
         .assert_same();
 }
 
-/// A setter of the reference with another of the pool, or none.
-fn with_other(d: Diff) -> Diff {
-    d.members_case()
-        .inputs(&[Input::Of(SEEDS), Input::Of(PICKS)])
-        .max_cases(SEEDS.len() * PICKS.len())
-        .setup(|e, case| {
-            let w = world(e, case.word(0));
-            vec![w.r(), w.pick(case.word(1))]
-        })
-}
-
 #[test]
 fn set_merchant_container() {
-    with_other(Diff::new(entry!(
+    Diff::new(entry!(
         0x0056_a9b0,
         refr_members::set_merchant_container(u32, u32)
-    )))
+    ))
+    .with_other()
     .run()
     .assert_same();
 }
@@ -670,10 +672,11 @@ fn enable_state_parent() {
 
 #[test]
 fn set_enable_state_parent() {
-    with_other(Diff::new(entry!(
+    Diff::new(entry!(
         0x0056_aa10,
         refr_members::set_enable_state_parent(u32, u32)
-    )))
+    ))
+    .with_other()
     .run()
     .assert_same();
 }

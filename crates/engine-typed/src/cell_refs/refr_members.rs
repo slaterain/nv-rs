@@ -1,4 +1,4 @@
-//! The reference's small members (`fallout shared/tesobjectrefr.cpp`, `0056a860` to `0056c8b0`): its
+//! The reference's small members (`0056a860` to `0056c8b0`): its
 //! enable state parent and children (`CheckEnableParentLoop`, `UpdateEnableStateChildrenFlags`),
 //! the merchant container, the dropped item link, the package start location, the respawn test of
 //! the base form, the leveled creature's original base, the radio data's words, the large object

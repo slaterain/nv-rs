@@ -9,7 +9,7 @@
 //! quieting a signalling NaN), and the object health is compared with the double at `01012060` as
 //! the float it is.
 //!
-//! **Calls.** Every call the exe makes stays, in its order. The functions of `tesobjectrefr.cpp` it
+//! **Calls.** Every call the exe makes stays, in its order. The reference unit's functions it
 //! calls (`0056c760` to `0056c880`) are [`super::refr_members`]'s typed calls. The 3D root lives in
 //! a `NiPointer` in the exe's frame, and every local the exe hands a callee is at its frame offset,
 //! so the callees see the same stack slots as in the exe.

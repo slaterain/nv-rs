@@ -494,28 +494,31 @@ fn water_world(e: &mut Engine, w: Water, height: u64) -> u32 {
     r
 }
 
-fn init_havok_diff() -> Diff {
-    Diff::new(entry!(
-        0x0056_c8f0,
-        placeable_water::init_havok_for_placeable_water(u32)
-    ))
-    .family(&CELL_REFS)
-    .family(&leaf::LEAVES)
-    .family(&ai_queries::AI_QUERIES)
-    .family(&dispatch::DISPATCH)
-    .family(&distant_terrain::DISTANT_TERRAIN)
-    .family(&havok::HAVOK)
-    .family(&facegen::FACEGEN)
-    // The extra data lookup (the scene family's) and the quaternion (the collision family's,
-    // tested with its node below) stand in.
-    .goes_by_address(&[NODE_GET_EXTRA_DATA, QUATERNION_FROM_ROTATION])
-    // The cell's Havok world and grid (the game update family's) as their translations: the
-    // typed world reads the exterior world in place where the translation reads it through
-    // `00559450`, which this function also calls itself, so the read can't be ignored here.
-    .goes_by_address(&[0x0045_43c0, 0x0054_4c30, 0x0054_4c60])
-    // What the dispatch family's translations call plainly: the Havok scale (`004a3e00`'s) and the
-    // holder's lock, unlock and lock address (`0043b560`'s).
-    .translation_calls_plainly(&[0x004a_3e90, 0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0])
+/// What every Diff of `0056c8f0` names and leaves to stand-ins.
+trait InitHavokCase {
+    fn init_havok_case(self) -> Diff;
+}
+
+impl InitHavokCase for Diff {
+    fn init_havok_case(self) -> Diff {
+        self.family(&CELL_REFS)
+            .family(&leaf::LEAVES)
+            .family(&ai_queries::AI_QUERIES)
+            .family(&dispatch::DISPATCH)
+            .family(&distant_terrain::DISTANT_TERRAIN)
+            .family(&havok::HAVOK)
+            .family(&facegen::FACEGEN)
+            // The extra data lookup (the scene family's) and the quaternion (the collision family's,
+            // tested with its node below) stand in.
+            .goes_by_address(&[NODE_GET_EXTRA_DATA, QUATERNION_FROM_ROTATION])
+            // The cell's Havok world and grid (the game update family's) as their translations: the
+            // typed world reads the exterior world in place where the translation reads it through
+            // `00559450`, which this function also calls itself, so the read can't be ignored here.
+            .goes_by_address(&[0x0045_43c0, 0x0054_4c30, 0x0054_4c60])
+            // What the dispatch family's translations call plainly: the Havok scale (`004a3e00`'s) and the
+            // holder's lock, unlock and lock address (`0043b560`'s).
+            .translation_calls_plainly(&[0x004a_3e90, 0x0043_b5b0, 0x0043_b5f0, 0x0043_b5d0])
+    }
 }
 
 /// The function against its translation over the seeds' worlds and every water height, under both
@@ -523,14 +526,18 @@ fn init_havok_diff() -> Diff {
 #[test]
 fn init_havok_for_placeable_water() {
     let indices: &'static [u32] = &[0, 1, 2, 3];
-    init_havok_diff()
-        .inputs(&[Input::Of(SEEDS), Input::Of(indices)])
-        .setup(|e, case| {
-            let w = Water::draw(case.word(0));
-            vec![water_world(e, w, HEIGHTS[case.word(1) as usize])]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x0056_c8f0,
+        placeable_water::init_havok_for_placeable_water(u32)
+    ))
+    .init_havok_case()
+    .inputs(&[Input::Of(SEEDS), Input::Of(indices)])
+    .setup(|e, case| {
+        let w = Water::draw(case.word(0));
+        vec![water_world(e, w, HEIGHTS[case.word(1) as usize])]
+    })
+    .run()
+    .assert_same();
 }
 
 /// The steps each seed's world reaches, on the translation.
@@ -613,12 +620,16 @@ fn init_havok_box_depth_rounds_by_thread() {
     };
     let tie: &'static [u32] = &[TIE_HEIGHT];
     for control in [MAIN_THREAD, OTHER_THREADS] {
-        init_havok_diff()
-            .control_words(&[control])
-            .inputs(&[Input::Of(tie)])
-            .setup(move |e, case| vec![water_world(e, w, HEIGHTS[case.word(0) as usize])])
-            .run()
-            .assert_same();
+        Diff::new(entry!(
+            0x0056_c8f0,
+            placeable_water::init_havok_for_placeable_water(u32)
+        ))
+        .init_havok_case()
+        .control_words(&[control])
+        .inputs(&[Input::Of(tie)])
+        .setup(move |e, case| vec![water_world(e, w, HEIGHTS[case.word(0) as usize])])
+        .run()
+        .assert_same();
     }
     let [main, other] = [MAIN_THREAD, OTHER_THREADS].map(|control| {
         let mut e = Engine::new_untyped_for_test();
