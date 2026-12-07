@@ -189,7 +189,8 @@ fn tree_families(d: Diff) -> Diff {
         .family(&magic::MAGIC)
         .family(&draw_f::DRAW_F)
         .family(&leaf::LEAVES)
-        // `atan2`'s dispatcher and the cast inside `NiDynamicCast`.
-        .translation_calls_plainly(&[0x00ed_60eb, 0x0065_3290])
+        // The cast inside `NiDynamicCast`. (`atan2`'s translation calls its dispatcher, `00ed60eb`, by
+        // address, so it needs no listing.)
+        .translation_calls_plainly(&[0x0065_3290])
         .max_calls(MAX_CALLS)
 }
