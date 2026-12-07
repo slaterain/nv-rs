@@ -639,19 +639,30 @@ fn trees_update_passes() {
     // Trees on or off; the time (positive, zero, negative, a NaN, a signalling NaN); the frustum
     // test's camera none, the bound inside or outside; the update data's flags; no children, or one
     // child that is a tree node with the tree's own passes in its slots (+0xa4, +0xa8) and the selected
-    // bit, so the NiNode passes reach the scene walk's tree arms for it (its +0x144 the logging
-    // stand-in).
+    // bit, so the NiNode passes reach the scene walk's tree arms for it; both trees' +0x144 the
+    // logging stand-in, or `UpdateBSTreeNode`, which sets the timer and finds no leaf node.
     let check = |d: Diff| {
         d.translation_calls_plainly(&[0x004b_5ff0, 0x004b_6100, 0x004f_0000])
+            // `UpdateBSTreeNode` reads its counted pointers in place.
+            .ignore_calls(&[0x0055_9450])
             .inputs(&[
                 Input::Of(&[0x0101_0101, 0]),
                 Input::Of(&[ONE, 0, MINUS_ONE, 0x7fc0_0000, 0x7f80_0001]),
                 Input::Of(&[1, 0, 2]),
                 Input::Of(&[0, 0x101]),
                 Input::Of(&[0, 1]),
+                Input::Flag,
             ])
             .setup(|e, case| {
+                let slots = |e: &mut Engine, n: u32| {
+                    tree_slots(e, n, false);
+                    if case.word(5) == 1 {
+                        set_slot(e, n, 0x144, 0x0066_c160);
+                    }
+                };
                 tree_world(e);
+                e.mem.set_u32(TIMER_INTERVAL, 0x3fc0_0000);
+                e.mem.set_u32(TIMER_SLOTS, 3);
                 manager(e, true, case.word(0));
                 let camera = match case.word(2) {
                     0 => 0,
@@ -660,12 +671,12 @@ fn trees_update_passes() {
                 };
                 e.mem.set_u32(UPDATE_CAMERA, camera);
                 let n = tree_node(e, 0, 0, 0, TWO);
-                tree_slots(e, n, false);
+                slots(e, n);
                 if case.word(4) == 1 {
                     let child = tree_node(e, 0, 0, 0, TWO);
                     // Selected (bit 1) and not rigid (bit 4): the selected pass takes its +0xa8.
                     e.mem.set_u32(child + 0x30, 2);
-                    tree_slots(e, child, false);
+                    slots(e, child);
                     set_slot(e, child, 0xa4, 0x0066_bf80);
                     set_slot(e, child, 0xa8, 0x0066_c070);
                     e.mem.set_u16(child + 0xa6, 0);
@@ -1298,9 +1309,14 @@ fn speedtree_leaf_angles() {
 /// families' or translated bodies the trees answer in place (the model getter, the world
 /// translation, the alpha byte, the update camera, the settings' readers, the point leaf, an
 /// instance's tree).
-const TREE_BODIES: [(u32, u32); 52] = [
+const TREE_BODIES: [(u32, u32); 57] = [
     (0x0066_c070, 0xe7),
     (0x0066_bf80, 0xe7),
+    (0x0066_c160, 0x7c7),
+    (0x0066_c930, 0x8a),
+    (0x0066_c9c0, 0x3a),
+    (0x0066_ca00, 0x45),
+    (0x0066_d7c0, 0xb3),
     (0x0066_bf50, 0x25),
     (0x0066_9a10, 0x599),
     (0x008d_83e0, 0x19),

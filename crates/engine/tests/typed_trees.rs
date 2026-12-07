@@ -1,6 +1,7 @@
 //! The differential tests of the tree nodes, tree models and tree manager
-//! (`engine_typed::scene::{tree_node, tree_model, tree_geometry, tree_manager}`) and of the loaded area's walls
-//! (`engine_typed::havok::area_bound`) against their translations.
+//! (`engine_typed::scene::{tree_node, tree_collision, tree_contacts, tree_art, tree_model,
+//! tree_geometry, tree_manager}`) and of the loaded area's walls (`engine_typed::havok::area_bound`)
+//! against their translations.
 //!
 //! Every stand-in writes its words to the log, which the comparison reads as memory, and the
 //! allocators fill their blocks with [`DIRTY`].
@@ -16,12 +17,20 @@ use engine_typed::{
 
 #[path = "typed_trees/area_bound.rs"]
 mod area_bound;
+#[path = "typed_trees/art.rs"]
+mod art;
+#[path = "typed_trees/contacts.rs"]
+mod contacts;
 #[path = "typed_trees/geometry.rs"]
 mod geometry;
+#[path = "typed_trees/leaves.rs"]
+mod leaves;
 #[path = "typed_trees/manager.rs"]
 mod manager;
 #[path = "typed_trees/model.rs"]
 mod model;
+#[path = "typed_trees/node.rs"]
+mod node;
 #[path = "typed_trees/speed_tree.rs"]
 mod speed_tree;
 
