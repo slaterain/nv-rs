@@ -319,9 +319,8 @@ fn trigger_screen_splatter_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let mults = [read.float(1, 0.0), read.float(2, 0.0), read.float(3, 0.0)];
     let no_fade = read.int(7, 0);
     let tes = e.mem.u32(TES);
-    let rooms = paths
-        .each_ref()
-        .map(|path| 4 + (path.len() as u32 + 1).next_multiple_of(4));
+    let rooms: [u32; 3] =
+        std::array::from_fn(|i| 4 + (paths[i].len() as u32 + 1).next_multiple_of(4));
     let textures = e.with_stack(rooms.iter().sum(), |e, block| {
         let mut textures = [0u32; 3];
         let mut out = block.addr();
