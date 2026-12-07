@@ -2,16 +2,17 @@
 //! full paths, and `__strupr_s_l` (`engine_typed::crt::misc3`), each against its translation.
 //!
 //! On the parent's world: the control page [`CTRL`] says what the stand-ins answer. Standing in,
-//! each logging its words: `GetDriveTypeA`, `_getdrive`, `GetFullPathNameA` (the current directory
-//! `C:\Games\` before the path), `GetLastError`, `_calloc`, `malloc`, `free`, the critical sections
-//! `_lock` enters and leaves, and `___crtLCMapStringA` (upper case). The thin wrappers (`strtoul`,
-//! `__getcwd`, `__strupr_s_l`, `abort`, `raise`) are compared with their callees standing in, so the
-//! family goes by address there ([`super::ByAddress`]).
+//! each logging its words: `GetDriveTypeA`, `GetCurrentDirectoryA` (under the family's `_getdrive`),
+//! `GetFullPathNameA` (the current directory `C:\Games\` before the path), `GetLastError`, `_calloc`,
+//! `malloc`, `free` and the critical sections `_lock` enters and leaves. The thin wrappers
+//! (`strtoul`, `__getcwd`, `__strupr_s_l`, `abort`, `raise`) are compared with their callees
+//! standing in, and `_strupr_s_l_stat` with `___crtLCMapStringA` (upper case) standing in, so the
+//! family goes by address there ([`super::Common::by_address`]).
 
 use super::*;
 use engine_typed::crt::misc3;
 
-/// The control page: `GetDriveTypeA`'s answer, `_getdrive`'s, the calls of `GetFullPathNameA` that
+/// The control page: `GetDriveTypeA`'s answer, the current drive, the calls of `GetFullPathNameA` that
 /// fail (bit n: call n), whether `_calloc` and `malloc` fail, `GetLastError`'s answer, the calls of
 /// `___crtLCMapStringA` that answer 0, and the stand-ins' call counters.
 const CTRL: u32 = HANDLER + 0x100;
@@ -99,9 +100,21 @@ fn misc_world(e: &mut Engine) {
         log(e, 0xf0e8, e.mem.u32(a[0]));
         ret(e.mem.u32(DRIVE_TYPE))
     });
-    e.register(0x00ed_74ad, |e, _| {
-        log(e, 0x74ad, 0);
-        ret(e.mem.u32(DRIVE))
+    // `GetCurrentDirectoryA(size, buffer)`: the root of drive [`DRIVE`], or a share for none.
+    e.register(0x00fd_f0c0, |e, a| {
+        log(e, 0xf0c0, a[0]);
+        let drive = e.mem.u32(DRIVE);
+        let mut text = if drive == 0 {
+            b"\\\\srv\\".to_vec()
+        } else {
+            vec![b'@' + drive as u8, b':', b'\\']
+        };
+        let length = text.len() as u32;
+        if a[0] > length {
+            text.push(0);
+            e.mem.write(a[1], &text);
+        }
+        ret(length)
     });
     e.register(0x00fd_f194, full_path_name);
     e.register(0x00ed_dd7d, |e, a| {
@@ -123,7 +136,11 @@ fn misc_world(e: &mut Engine) {
         log(e, 0xd291, a[0]);
         ret(0)
     });
-    // `___crtLCMapStringA(update, lcid, flags, text, length, target, size, code page, fail)`.
+}
+
+/// `___crtLCMapStringA(update, lcid, flags, text, length, target, size, code page, fail)`, a member
+/// of the family: upper case, the calls [`MAP_FAILS`] names answering 0.
+fn map_stand_in(e: &mut Engine) {
     e.register(0x00ed_0883, |e, a| {
         for w in a {
             log(e, 0x0883, *w);
@@ -389,7 +406,7 @@ fn misc3_strupr_s_l_stat() {
         0x00ec_baa8,
         misc3::strupr_s_l_stat(u32, u32, u32) -> u32
     ))
-    .misc()
+    .by_address()
     .max_cases(400)
     .inputs(&[
         Input::Of(&[SHORT, 0, LONG]),
@@ -400,6 +417,7 @@ fn misc3_strupr_s_l_stat() {
     ])
     .setup(|e, case| {
         misc_world(e);
+        map_stand_in(e);
         e.mem.set_u32(INFO + 0x14, case.word(2));
         e.mem.set_u32(MAP_FAILS, case.word(3));
         e.mem.set_u32(HEAP_FAILS, case.word(4));

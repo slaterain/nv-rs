@@ -4,12 +4,13 @@
 //! The heap a case starts from is built by the translations themselves in the setup (which runs
 //! before the family goes over them): blocks allocated and freed, regions and groups added, a group
 //! kept for decommitting, the scan start moved or the masks emptied ([`history`]).
-//! `__sbh_alloc_new_group` and `__sbh_find_block` run translated. What stands in, besides the
+//! `__sbh_alloc_new_group` and `__sbh_find_block` are the family's. What stands in, besides the
 //! family's [`world`], each logging its words: `HeapReAlloc` (the header list at [`HEADERS`]),
 //! `HeapAlloc` (the regions' data from [`DATA`] in turn), `VirtualAlloc` (regions reserved from
 //! [`BASE`] in turn, groups committed where asked), `VirtualFree` and `HeapFree`, and for
-//! `_tmpfile_helper` `_wopenfile`, its `__finally` block and the critical-section imports the
-//! family's `_lock` and `_unlock` reach (the lock table's sections all set up).
+//! `_tmpfile_helper` (by address, since `_wopenfile` is the family's) `_wopenfile`, its `__finally`
+//! block and the critical-section imports the family's `_lock` and `_unlock` reach (the lock
+//! table's sections all set up).
 
 use super::*;
 use engine_typed::crt::sbh;
@@ -324,7 +325,7 @@ const STREAM: u32 = OWN + 0x80;
 #[test]
 fn tmpfile_helper() {
     Diff::new(entry!(0x00ec_ef9e, sbh::tmpfile_helper(u32, u32, u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[
             Input::Of(&[NAME, 0, EMPTY]),
             Input::Of(&[MODE, 0, EMPTY]),

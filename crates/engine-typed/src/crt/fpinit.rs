@@ -19,8 +19,7 @@ use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{x87_div, x87_load64, x87_mul, x87_sub};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__cfltcvt_init` (`00ec5eed`, no arguments) and `__invoke_watson` (`00ec7b08`, five words).
-const CFLTCVT_INIT: u32 = 0x00ec_5eed;
+/// `__invoke_watson` (`00ec7b08`, five words).
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// Where `_fpmath` keeps the `FDIV` test's answer (`_adjust_fdiv`, `0126fd94`).
 const FDIV_RESULT: u32 = 0x0126_fd94;
@@ -47,7 +46,7 @@ const EINVAL: u32 = 0x16;
 /// (`__cfltcvt_init`), keeps the `FDIV` test's answer at `0126fd94`, and sets the default precision
 /// when asked (`__setdefaultprecision`).
 pub fn fpmath(e: &mut Engine, init_precision: u32) {
-    e.call(CFLTCVT_INIT, &args![]);
+    typed_call!(FAMILY, 0x00ec_5eed, super::scanf::cfltcvt_init(e));
     let fdiv = typed_call!(FAMILY, 0x00ed_2518, ms_p5_mp_test_fdiv(e));
     e.mem.set_u32(FDIV_RESULT, fdiv);
     if init_precision != 0 {

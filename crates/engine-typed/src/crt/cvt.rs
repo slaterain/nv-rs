@@ -14,8 +14,8 @@
 //!
 //! Every call the exe makes is made: the conversions of this file call each other with
 //! `typed_call!`, the family's `errno`, invalid-parameter report, `_LocaleUpdate`, `strlen`,
-//! `memmove`, `memset` and `__isctype_l` likewise; `strcpy_s`, `__invoke_watson` and `_fltin2` go
-//! by address. The frames whose addresses reach a callee (the `_strflt`, its digit buffer, the
+//! `memmove`, `memset`, `__isctype_l`, `strcpy_s` and `_fltin2` likewise; `__invoke_watson` goes by
+//! address. The frames whose addresses reach a callee (the `_strflt`, its digit buffer, the
 //! `_LocaleUpdate` objects, the double `__gcvt_s` hands on) are made on the guest stack at the
 //! exe's sizes and offsets. Not modelled, as in the translations: the `/GS` cookie checks.
 //!
@@ -26,12 +26,8 @@ use super::{locale, low_byte, low_half, mem, signed, string, text, thread_data, 
 use engine_core::x87::x87_load64;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `strcpy_s` (`00ec65a6`, cdecl: destination, size, source), `__invoke_watson` (`00ec7b08`, five
-/// words; it ends the process) and `_fltin2` (`00edb0db`, cdecl: the `_flt` to fill, string,
-/// length, 0, 0, `_LocaleUpdate`; answers the `_flt`, its double at +0x10).
-const STRCPY_S: u32 = 0x00ec_65a6;
+/// `__invoke_watson` (`00ec7b08`, five words; it ends the process).
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const FLTIN2: u32 = 0x00ed_b0db;
 
 /// The power-of-ten tables `$I10_OUTPUT` walks (12-byte numbers, seven to a group): the positive
 /// powers from `011c2cb0` and the negative ones from `011c2e10`. The walk starts 0x60 bytes before
@@ -265,9 +261,12 @@ pub fn fltout2(e: &mut Engine, low: u32, high: u32, flt: Ptr, result: Ptr, size:
         e.mem.set_u32(to.wrapping_add(FLT_SIGN), unsigned(sign));
         let decpt = i32::from(e.mem.i16(fos));
         e.mem.set_u32(to.wrapping_add(FLT_DECPT), unsigned(decpt));
-        let copied = e
-            .call(STRCPY_S, &args![result.addr(), size, fos.wrapping_add(4)])
-            .u32();
+        let copied: i32 = typed_call!(
+            FAMILY,
+            0x00ec_65a6,
+            super::string_b::strcpy_s(e, result, size, Ptr::new(fos.wrapping_add(4)))
+        );
+        let copied = unsigned(copied);
         watson_unless_zero(e, copied);
         e.mem.set_u32(to.wrapping_add(FLT_MANTISSA), result.addr());
         flt
@@ -616,9 +615,12 @@ pub fn i10_output(
         } else {
             (TEXT_QNAN, 6)
         };
-        let copied = e
-            .call(STRCPY_S, &args![fos.wrapping_add(4), 0x16u32, text])
-            .u32();
+        let copied: i32 = typed_call!(
+            FAMILY,
+            0x00ec_65a6,
+            super::string_b::strcpy_s(e, Ptr::new(fos.wrapping_add(4)), 0x16u32, Ptr::new(text))
+        );
+        let copied = unsigned(copied);
         watson_unless_zero(e, copied);
         e.mem.set_u8(fos.wrapping_add(3), length);
         return 0;
@@ -1076,7 +1078,12 @@ pub fn cftoe2_l(
         } else {
             buffer.wrapping_sub(at).wrapping_add(size)
         };
-        let copied = e.call(STRCPY_S, &args![at, room, EXPONENT_TEMPLATE]).u32();
+        let copied: i32 = typed_call!(
+            FAMILY,
+            0x00ec_65a6,
+            super::string_b::strcpy_s(e, Ptr::new(at), room, Ptr::new(EXPONENT_TEMPLATE))
+        );
+        let copied = unsigned(copied);
         watson_unless_zero(e, copied);
         let exponent_digits = at.wrapping_add(2);
         if capitals != 0 {
@@ -1171,9 +1178,11 @@ pub fn atof_l(e: &mut Engine, string: Ptr, locale: u32) -> f64 {
                 at = at.wrapping_add(1);
             }
             let length = typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, at));
-            let result = e
-                .call(FLTIN2, &args![flt, at, length, 0u32, 0u32, update])
-                .u32();
+            let result: u32 = typed_call!(
+                FAMILY,
+                0x00ed_b0db,
+                super::mbs::fltin2(e, flt, at, length, 0u32, 0u32, update)
+            );
             x87_load64(e.mem.u64(result.wrapping_add(0x10)))
         };
         text::locale_update_release(e, update);

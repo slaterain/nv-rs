@@ -7,13 +7,14 @@
 //! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA` and
 //! `GetLastError`. In the tests that name the C runtime's family, its members (`_write`, `_fileno`,
 //! `__doserrno`, `_dosmaperr`, the invalid-parameter report, `_lock`, `_unlock`) run as natives on
-//! the typed side and translated on the other; the translations call them all by address.
-//! The tests that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`,
-//! `_ftbuf`, `_flsbuf`, `_write_nolock` or `_vsnprintf_l` (natives with tests of their own) stand
-//! those in and name no family of the C runtime ([`Io`]). There every member runs translated on
-//! both sides, so the typed callers' direct calls into the members are compared in the other tests
-//! and suites, not in these. The reading side's tests stand in `ReadFile`, `SetFilePointer`,
-//! `MultiByteToWideChar`, `MoveFileA`, `_filbuf`, `__malloc_crt` and `free` too ([`readers`]).
+//! the typed side and translated on the other; the translations call them all by address. The tests
+//! that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf`,
+//! `_flsbuf`, `_write_nolock` or `_vsnprintf_l` (natives with tests of their own) stand those in
+//! and name no family of the C runtime ([`Io`]). There every member runs translated on both sides,
+//! so the typed callers' direct calls into the members are compared in the other tests and suites,
+//! not in these. The reading side's tests stand in `ReadFile`, `SetFilePointer`,
+//! `MultiByteToWideChar`, `MoveFileA`, `__malloc_crt` and `free` too ([`readers`]); those that read
+//! through `_filbuf` (the family's) stand it in as well and go by address.
 
 use super::*;
 use engine_typed::crt::{stdio, stdio_b};
@@ -765,8 +766,8 @@ const SOURCES: &[&[u8]] = &[
 ];
 
 /// The stand-ins of the reading side: `ReadFile`, `SetFilePointer`, `MultiByteToWideChar`,
-/// `MoveFileA`, `_filbuf`, `__malloc_crt` and `free`, each logging its words but the stack's, and
-/// the UTF-8 trail-byte table. The file's bytes are [`SOURCES`]' `source`, `_filbuf`'s the first
+/// `MoveFileA`, `__malloc_crt` and `free`, each logging its words but the stack's, and the UTF-8
+/// trail-byte table. The file's bytes are [`SOURCES`]' `source`, [`filbuf_stand_in`]'s the first
 /// `fill` of "xy\nz" and more.
 fn readers(e: &mut Engine, source: u32, fill: u32) {
     let bytes = SOURCES[source as usize];
@@ -844,15 +845,6 @@ fn readers(e: &mut Engine, source: u32, fill: u32) {
         log(e, 0xf188, 0);
         ret(e.mem.u32(MOVE_ANSWER))
     });
-    e.register(0x00ed_c81f, |e, a| {
-        log(e, 0xc81f, a[0]);
-        let at = e.mem.u32(FILL_AT);
-        if at >= e.mem.u32(FILL_LENGTH) {
-            return ret(u32::MAX);
-        }
-        e.mem.set_u32(FILL_AT, at + 1);
-        ret(u32::from(e.mem.u8(FILL + at)))
-    });
     e.register(0x00ed_0cdf, |e, a| {
         log(e, 0x0cdf, a[0]);
         if e.mem.u32(MALLOC_FAILS) != 0 {
@@ -864,6 +856,20 @@ fn readers(e: &mut Engine, source: u32, fill: u32) {
     e.register(0x00ec_d291, |e, _| {
         log(e, 0xd291, 0);
         ret(0)
+    });
+}
+
+/// `_filbuf` standing in, a byte of [`readers`]' fill at a time and -1 past it. It is the family's,
+/// so the tests that stand it in go by address.
+fn filbuf_stand_in(e: &mut Engine) {
+    e.register(0x00ed_c81f, |e, a| {
+        log(e, 0xc81f, a[0]);
+        let at = e.mem.u32(FILL_AT);
+        if at >= e.mem.u32(FILL_LENGTH) {
+            return ret(u32::MAX);
+        }
+        e.mem.set_u32(FILL_AT, at + 1);
+        ret(u32::from(e.mem.u8(FILL + at)))
     });
 }
 
@@ -957,7 +963,7 @@ fn fclose_finally() {
 #[test]
 fn fgets() {
     Diff::new(entry!(0x00ec_c104, stdio_b::fgets(Ptr, i32, Ptr) -> Ptr))
-        .common()
+        .by_address()
         .max_cases(500)
         .inputs(&[
             Input::Of(&[OUT + 0x100, 0]),
@@ -971,6 +977,7 @@ fn fgets() {
         .setup(|e, case| {
             streams(e);
             readers(e, 0, case.word(6));
+            filbuf_stand_in(e);
             e.mem.write(BUFFER, b"pq\nrstuv");
             stream(e, STREAM, 0, case.word(5), case.word(3), case.word(4), 8);
             vec![case.word(0), case.word(1), case.word(2)]
@@ -1354,7 +1361,7 @@ fn fread_nolock_s() {
         0x00ec_b108,
         stdio_b::fread_nolock_s(Ptr, u32, u32, u32, Ptr) -> u32
     ))
-    .common()
+    .by_address()
     .max_cases(800)
     .inputs(&[
         Input::Of(&[DESTINATION, 0]),
@@ -1368,6 +1375,7 @@ fn fread_nolock_s() {
     .setup(|e, case| {
         streams(e);
         readers(e, case.word(5), 6);
+        filbuf_stand_in(e);
         handle_state(e, 0x01, 0, 0);
         e.mem.set_u32(READ_FAILS, case.word(6));
         e.mem.set_u32(LAST_ERROR, 6);
@@ -1391,7 +1399,7 @@ fn fread_s() {
         0x00ec_b312,
         stdio_b::fread_s(Ptr, u32, u32, u32, Ptr) -> u32
     ))
-    .common()
+    .by_address()
     .inputs(&[
         Input::Of(DESTINATION_SIZES),
         Input::Of(&[1, 0, 2]),
@@ -1401,6 +1409,7 @@ fn fread_s() {
     .setup(|e, case| {
         streams(e);
         readers(e, 0, 6);
+        filbuf_stand_in(e);
         handle_state(e, 0x01, 0, 0);
         e.mem.write(BUFFER, b"0123456789");
         stream(e, STREAM, 0, 6, 0x109, OPEN, 8);
@@ -1422,7 +1431,7 @@ fn fread() {
         0x00ec_b3a8,
         stdio_b::fread(Ptr, u32, u32, Ptr) -> u32
     ))
-    .common()
+    .by_address()
     .inputs(&[
         Input::Of(&[1, 0, 2]),
         Input::Of(&[4, 0, 0x10]),
@@ -1431,6 +1440,7 @@ fn fread() {
     .setup(|e, case| {
         streams(e);
         readers(e, 1, 6);
+        filbuf_stand_in(e);
         handle_state(e, 0x01, 0, 0);
         e.mem.write(BUFFER, b"0123456789");
         stream(e, STREAM, 0, 6, 0x109, OPEN, 8);

@@ -3,20 +3,19 @@
 //! MSVC 2008).
 //!
 //! Every call the exe makes is made: `_lock`, `errno`, `_doserrno`, `_lseeki64_nolock`,
-//! `_get_osfhandle` and the pointer encoding are this family's (`typed_call!`); `fclose` and `free`
-//! (overridable), `_write_nolock`, `__fcloseall`'s `__finally` block and the Windows imports go by
-//! address. `__fcloseall`'s SEH frame is not modelled, as in the translation: its `__finally` block
-//! runs on the way out by a call.
+//! `_get_osfhandle`, `_write_nolock` and the pointer encoding are this family's (`typed_call!`);
+//! `fclose` and `free` (overridable), `__fcloseall`'s `__finally` block and the Windows imports go
+//! by address. `__fcloseall`'s SEH frame is not modelled, as in the translation: its `__finally`
+//! block runs on the way out by a call.
 
-use super::{crt_a, crt_b, lowio, math, runtime, signed, threads, words, FAMILY};
+use super::{crt_a, crt_b, lowio, math, runtime, signed, threads, unsigned, words, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__fcloseall`'s `__finally` block (`00edf496`), `fclose` (`00ec9907`, overridable), `free`
-/// (`00ecd291`, overridable) and `_write_nolock` (`00edc010`: handle, buffer, count).
+/// `__fcloseall`'s `__finally` block (`00edf496`), `fclose` (`00ec9907`, overridable) and `free`
+/// (`00ecd291`, overridable).
 const FCLOSEALL_FINALLY: u32 = 0x00ed_f496;
 const FCLOSE: u32 = 0x00ec_9907;
 const FREE: u32 = 0x00ec_d291;
-const WRITE_NOLOCK: u32 = 0x00ed_c010;
 /// The import slots of KERNEL32 `DeleteCriticalSection`, `GetProcessHeap`, `HeapAlloc`,
 /// `HeapFree`, `SetEndOfFile`, `GetLastError`, `LoadLibraryA` and `GetProcAddress`.
 const DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
@@ -206,7 +205,12 @@ pub fn chsize_nolock(e: &mut Engine, handle: u32, size_low: u32, size_high: u32)
             } else {
                 words(extend as u64).0
             };
-            let written = e.call(WRITE_NOLOCK, &args![handle, block, count]).u32();
+            let written: i32 = typed_call!(
+                FAMILY,
+                0x00ed_c010,
+                super::write::write_nolock(e, handle, Ptr::new(block), count)
+            );
+            let written = unsigned(written);
             if written == 0xffff_ffff {
                 let slot = doserrno_slot(e);
                 if e.mem.u32(slot) == ERROR_ACCESS_DENIED {

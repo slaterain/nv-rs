@@ -22,10 +22,11 @@
 //!   stack it leaves.
 //!
 //! Calls within this file, to `_ValidateImageBase`, `_FindPESection`,
-//! `_IsNonwritableInCurrentImage` (`glue.rs`), `__alloca_probe` and `__exit` (`runtime.rs`) are
-//! `typed_call!`s; every other call is made by address, as the exe makes it. Where the exe never
-//! comes back (a jump into an `__except` block, `terminate`, `_CxxThrowException`), the run stops
-//! with the translation's message if the callee returns.
+//! `_IsNonwritableInCurrentImage` (`glue.rs`), `__alloca_probe` and `__exit` (`runtime.rs`) and
+//! `_CallDestructExceptionObject` (`cxxframe.rs`) are `typed_call!`s; every other call is made by
+//! address, as the exe makes it. Where the exe never comes back (a jump into an `__except` block,
+//! `terminate`, `_CxxThrowException`), the run stops with the translation's message if the callee
+//! returns.
 //!
 //! **Floats.** None: `___set_fpsr_sse2`'s block loads `MXCSR`, and only the one value the engine
 //! models (`crt.rs`) passes.
@@ -48,9 +49,7 @@ const GLOBAL_UNWIND2_TARGET: u32 = 0x00ed_f4f0;
 const EH4_GLOBAL_UNWIND_TARGET: u32 = 0x00ed_8773;
 /// The non-local-goto block (`011c2a88`: `+4` the address, `+8` the code, `+0xc` the frame).
 const NLG_DATA: u32 = 0x011c_2a88;
-/// `_CallDestructExceptionObject` (`00edf49f`, cdecl: record, throw flag) and the pointer to
-/// `__DestructExceptionObject` `__except_handler4` calls through (`010f20a0`).
-const CALL_DESTRUCT_EXCEPTION_OBJECT: u32 = 0x00ed_f49f;
+/// The pointer to `__DestructExceptionObject` `__except_handler4` calls through (`010f20a0`).
 const DESTRUCT_POINTER: u32 = 0x010f_20a0;
 /// The import slots of `VirtualQuery` (`00fdf260`, stdcall: address, buffer, size) and
 /// `SetLastError` (`00fdf1dc`, stdcall, one word).
@@ -684,7 +683,11 @@ pub fn except_handler3(
                     return 0;
                 }
                 if verdict > 0 {
-                    e.call(CALL_DESTRUCT_EXCEPTION_OBJECT, &args![record, 1u32]);
+                    typed_call!(
+                        FAMILY,
+                        0x00ed_f49f,
+                        super::cxxframe::call_destruct_exception_object(e, record, 1u32)
+                    );
                     table = e.mem.u32(node.wrapping_add(8));
                     typed_call!(FAMILY, 0x00ed_f4d8, global_unwind2(e, node));
                     typed_call!(FAMILY, 0x00ed_f53d, local_unwind2(e, frame, node, level));

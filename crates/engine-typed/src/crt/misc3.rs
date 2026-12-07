@@ -14,24 +14,18 @@
 
 use super::{
     crt_a, crt_b, crt_c, crt_e, lcmap, low_byte, math, runtime, signed, text, thread_data, threads,
-    FAMILY,
+    unsigned, FAMILY,
 };
 use engine_core::x87::{x87_load32, x87_load64, x87_store32};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `__getcwd`'s and `raise`'s `__finally` blocks (`00eccc1c`; `00ede142`, the lock flag),
-/// `___get_sigabrt` (`00eddfc1`), `__statfp` (`00ed5a9a`), `__clrfp` (`00ed5aaa`), `_getdrive`
-/// (`00ed74ad`), `_strnlen` (`00ed5d55`), `___crtLCMapStringA` (`00ed0883`, nine words) and
-/// `strcpy_s` (`00ec65a6`), all cdecl.
+/// `___get_sigabrt` (`00eddfc1`), `__statfp` (`00ed5a9a`) and `__clrfp` (`00ed5aaa`), all cdecl.
 const GETCWD_FINALLY: u32 = 0x00ec_cc1c;
 const RAISE_FINALLY: u32 = 0x00ed_e142;
 const GET_SIGABRT: u32 = 0x00ed_dfc1;
 const STATFP: u32 = 0x00ed_5a9a;
 const CLRFP: u32 = 0x00ed_5aaa;
-const GETDRIVE: u32 = 0x00ed_74ad;
-const STRNLEN: u32 = 0x00ed_5d55;
-const LC_MAP_STRING_A: u32 = 0x00ed_0883;
-const STRCPY_S: u32 = 0x00ec_65a6;
 /// `calloc` (`00eddd7d`: count, size) and `free` (`00ecd291`), which a heap replacer may override.
 const CALLOC: u32 = 0x00ed_dd7d;
 const FREE: u32 = 0x00ec_d291;
@@ -518,7 +512,7 @@ pub fn getdcwd_nolock(e: &mut Engine, drive: u32, target: u32, size: u32) -> u32
         }
         drive
     } else {
-        e.call(GETDRIVE, &args![]).u32()
+        typed_call!(FAMILY, 0x00ed_74ad, super::stat::getdrive(e))
     };
     let room = if target != 0 {
         if signed(size) <= 0 {
@@ -669,7 +663,12 @@ pub fn strupr_s_l_stat(e: &mut Engine, text: u32, size: u32, update: u32) -> u32
     if text == 0 {
         return refuse(e, EINVAL);
     }
-    if e.call(STRNLEN, &args![text, size]).u32() >= size {
+    let length: u32 = typed_call!(
+        FAMILY,
+        0x00ed_5d55,
+        super::string_b::strnlen(e, Ptr::new(text), size)
+    );
+    if length >= size {
         e.mem.set_u8(text, 0);
         return refuse(e, EINVAL);
     }
@@ -687,22 +686,22 @@ pub fn strupr_s_l_stat(e: &mut Engine, text: u32, size: u32, update: u32) -> u32
         return 0;
     }
     let code_page = e.mem.u32(info.wrapping_add(4));
-    let needed = e
-        .call(
-            LC_MAP_STRING_A,
-            &args![
-                update,
-                lcid,
-                0x200u32,
-                text,
-                u32::MAX,
-                0u32,
-                0u32,
-                code_page,
-                1u32
-            ],
+    let needed: u32 = typed_call!(
+        FAMILY,
+        0x00ed_0883,
+        super::stat::crt_lc_map_string_a(
+            e,
+            update,
+            lcid,
+            0x200u32,
+            text,
+            u32::MAX,
+            0u32,
+            0u32,
+            code_page,
+            1u32
         )
-        .u32();
+    );
     if needed == 0 {
         set_errno(e, EILSEQ);
         return errno_value(e);
@@ -716,24 +715,29 @@ pub fn strupr_s_l_stat(e: &mut Engine, text: u32, size: u32, update: u32) -> u32
             let info = e.mem.u32(update);
             let lcid = e.mem.u32(info.wrapping_add(0x14));
             let code_page = e.mem.u32(info.wrapping_add(4));
-            let mapped = e
-                .call(
-                    LC_MAP_STRING_A,
-                    &args![
-                        update,
-                        lcid,
-                        0x200u32,
-                        text,
-                        u32::MAX,
-                        buffer,
-                        needed,
-                        code_page,
-                        1u32
-                    ],
+            let mapped: u32 = typed_call!(
+                FAMILY,
+                0x00ed_0883,
+                super::stat::crt_lc_map_string_a(
+                    e,
+                    update,
+                    lcid,
+                    0x200u32,
+                    text,
+                    u32::MAX,
+                    buffer,
+                    needed,
+                    code_page,
+                    1u32
                 )
-                .u32();
+            );
             let result = if mapped != 0 {
-                e.call(STRCPY_S, &args![text, size, buffer]).u32()
+                let copied: i32 = typed_call!(
+                    FAMILY,
+                    0x00ec_65a6,
+                    super::string_b::strcpy_s(e, Ptr::new(text), size, Ptr::new(buffer))
+                );
+                unsigned(copied)
             } else {
                 set_errno(e, EILSEQ);
                 EILSEQ

@@ -18,21 +18,16 @@
 use super::{
     crt_a, crt_d, locale, locale3, mem, signed, string, thread_data, threads, unsigned, FAMILY,
 };
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ret};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr, Ret};
 
 /// `_malloc_crt` (`00ed0cdf`), `__calloc_crt` (`00ed0d24`: count, size) and `free` (`00ecd291`),
 /// which a heap replacer may override.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
-/// `__invoke_watson` (`00ec7b08`, five words), `strcpy_s` (`00ec65a6`), `strpbrk` (`00ecbf20`),
-/// `___get_qualified_locale` (`00ee0ff8`) and `__get_lc_time` (`00edfeae`: the locale information,
-/// the block), all cdecl.
+/// `__invoke_watson` (`00ec7b08`, five words) and `strpbrk` (`00ecbf20`), cdecl.
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const STRCPY_S: u32 = 0x00ec_65a6;
 const STRPBRK: u32 = 0x00ec_bf20;
-const GET_QUALIFIED_LOCALE: u32 = 0x00ee_0ff8;
-const GET_LC_TIME: u32 = 0x00ed_feae;
 /// `__strcats` (`00ecf8cd`), whose variable list only a call by address can carry.
 const STRCATS: u32 = 0x00ec_f8cd;
 /// The import slot of `InterlockedDecrement`.
@@ -86,7 +81,12 @@ fn interlocked_decrement(e: &mut Engine, word: u32) -> u32 {
 
 /// `strcpy_s(target, size, text)`, a failure reported with `__invoke_watson`.
 fn copy_or_watson(e: &mut Engine, target: u32, size: u32, text: u32) {
-    if e.call(STRCPY_S, &args![target, size, text]).u32() != 0 {
+    let copied: i32 = typed_call!(
+        FAMILY,
+        0x00ec_65a6,
+        super::string_b::strcpy_s(e, Ptr::new(target), size, Ptr::new(text))
+    );
+    if copied != 0 {
         watson(e);
     }
 }
@@ -409,7 +409,12 @@ pub fn expandlocale(
             if split != 0 {
                 return false;
             }
-            if e.call(GET_QUALIFIED_LOCALE, &args![names, id, names]).u32() == 0 {
+            let qualified: u32 = typed_call!(
+                FAMILY,
+                0x00ee_0ff8,
+                super::qualified::get_qualified_locale(e, names, id, names)
+            );
+            if qualified == 0 {
                 return false;
             }
             let wide = u32::from(e.mem.u16(id.wrapping_add(4)));
@@ -763,7 +768,12 @@ pub fn init_time(e: &mut Engine, info: u32) -> u32 {
         if block == 0 {
             return 1;
         }
-        if e.call(GET_LC_TIME, &args![info, block]).u32() != 0 {
+        let failed: i32 = typed_call!(
+            FAMILY,
+            0x00ed_feae,
+            super::misc7::get_lc_time(e, info, block)
+        );
+        if failed != 0 {
             typed_call!(FAMILY, 0x00ee_02c9, locale3::free_lc_time(e, block));
             e.call(FREE, &args![block]);
             return 1;

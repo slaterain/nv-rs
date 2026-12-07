@@ -8,9 +8,9 @@
 //! `__strgtold12_l`, `__mtold12`, `_ld12tod` and `_ld12tof` (LIBCMT of MSVC 2008).
 //!
 //! `__recalloc_crt` (`00ed0dbe`) of the same file stays translated: it is overridable
-//! (HeapReplacer), and is called by address, as are `__calloc_crt`, `free`, `_read`, the
+//! (HeapReplacer), and is called by address, as are `__calloc_crt`, `free`, the
 //! `MultiByteToWideChar` import, the input routine `_vscan_fn` is handed and the decoded
-//! `_cfltcvt_tab` slot. `_allmul`, `memcpy`, `memset`, `strlen`, `_fileno`, `_getbuf`,
+//! `_cfltcvt_tab` slot. `_allmul`, `memcpy`, `memset`, `strlen`, `_fileno`, `_getbuf`, `_read`,
 //! `_LocaleUpdate`, `_isleadbyte_l`, `_isctype_l`, the pointer codings and the error routines are
 //! this family's.
 //!
@@ -35,12 +35,11 @@ use super::{
 use engine_core::abi::{Ret, RetVal};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `_input_l` (`sscanf`'s input routine), `__calloc_crt`, `__recalloc_crt` (overridable),
-/// `_read` and `free` (overridable).
+/// `_input_l` (`sscanf`'s input routine), `__calloc_crt`, `__recalloc_crt` (overridable) and
+/// `free` (overridable).
 const INPUT_L: u32 = 0x00ed_a11e;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const RECALLOC_CRT: u32 = 0x00ed_0dbe;
-const READ: u32 = 0x00ed_cf0c;
 const FREE: u32 = 0x00ec_d291;
 /// The `MultiByteToWideChar` import slot.
 const MULTI_BYTE_TO_WIDE_CHAR: u32 = 0x00fd_f128;
@@ -340,7 +339,12 @@ pub fn filbuf(e: &mut Engine, stream: Ptr) -> i32 {
     let size = e.mem.u32(stream + 0x18);
     let base = e.mem.u32(stream + 8);
     let handle = fileno(e, stream);
-    let count = e.call(READ, &args![handle, base, size]).u32();
+    let count: i32 = typed_call!(
+        FAMILY,
+        0x00ed_cf0c,
+        super::stdio_b::read(e, handle, Ptr::new(base), size)
+    );
+    let count = unsigned(count);
     e.mem.set_u32(stream + 4, count);
     if count == 0 || count == EOF {
         let bits = if count != 0 { 0x20 } else { 0x10 };

@@ -13,13 +13,8 @@
 //! negated after a `-`, `FCHS`); nothing is rounded.
 
 use super::{locale, math, mem, runtime, signed, string, text, thread_data, FAMILY};
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__wcstombs_l_helper` (`00ecaa70`), `___strgtold12_l` (`00edb182`) and `__ld12tod`
-/// (`00ee3a59`), cdecl.
-const WCSTOMBS_L_HELPER: u32 = 0x00ec_aa70;
-const STRGTOLD12_L: u32 = 0x00ed_b182;
-const LD12TOD: u32 = 0x00ee_3a59;
 /// The overflow answer `_strtod_l` loads (a double: +infinity in the image).
 const HUGE_VALUE: u32 = 0x011c_2a80;
 
@@ -306,9 +301,11 @@ pub fn wcstombs_s_l(
         report(e, 0x16);
         return 0x16;
     }
-    let converted = e
-        .call(WCSTOMBS_L_HELPER, &args![target, wide, limit, locale])
-        .u32();
+    let converted: u32 = typed_call!(
+        FAMILY,
+        0x00ec_aa70,
+        super::wide::wcstombs_l_helper(e, target, wide, limit, locale)
+    );
     if converted == u32::MAX {
         if target != 0 {
             e.mem.set_u8(target, 0);
@@ -435,18 +432,18 @@ pub fn fltin2(
         let end = frame.addr();
         let double = end + 8;
         let ld12 = end + 0x14;
-        let read = e
-            .call(
-                STRGTOLD12_L,
-                &args![ld12, end, text, 0u32, 0u32, 0u32, 0u32, locale],
-            )
-            .u32();
+        let read: u32 = typed_call!(
+            FAMILY,
+            0x00ed_b182,
+            super::scanf::strgtold12_l(e, ld12, end, text, 0u32, 0i32, 0i32, 0u32, locale)
+        );
         let mut flags = 0u32;
         if read & 4 != 0 {
             flags = 0x200;
             e.mem.set_u64(double, 0);
         } else {
-            let converted = e.call(LD12TOD, &args![ld12, double]).u32();
+            let converted: u32 =
+                typed_call!(FAMILY, 0x00ee_3a59, super::scanf::ld12tod(e, ld12, double));
             if read & 2 != 0 || converted == 1 {
                 flags = 0x80;
             }

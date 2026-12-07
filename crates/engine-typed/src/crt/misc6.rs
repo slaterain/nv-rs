@@ -25,8 +25,6 @@ const EINVAL: u32 = 0x16;
 const ENOMEM: u32 = 0xc;
 /// `__locale_changed` (`0126fdf4`).
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
-/// `_towlower_l` (`00edd3f0`, cdecl: character, locale object).
-const TOWLOWER_L: u32 = 0x00ed_d3f0;
 /// `_inconsistency` (`00ed1500`), `terminate` (`00ed14b4`) and `_CallMemberFunction0`
 /// (`00ec3cd8`, cdecl here: object, member function).
 const INCONSISTENCY: u32 = 0x00ed_1500;
@@ -34,11 +32,8 @@ const TERMINATE: u32 = 0x00ed_14b4;
 const CALL_MEMBER_FUNCTION: u32 = 0x00ec_3cd8;
 /// The MSVC C++ exception code (`'msc' | 0xE0000000`).
 const CXX_EXCEPTION: u32 = 0xe06d_7363;
-/// `__sbh_alloc_block` (`00edea12`, one word), `_callnewh` (`00ede20b`, one word) and the heap
-/// lock's `__finally` block of `_calloc_impl` (`00ee16de`, no arguments), cdecl; the `HeapAlloc`
-/// import slot (`00fdf1a0`, stdcall: heap, flags, size).
-const SBH_ALLOC_BLOCK: u32 = 0x00ed_ea12;
-const CALLNEWH: u32 = 0x00ed_e20b;
+/// The heap lock's `__finally` block of `_calloc_impl` (`00ee16de`, no arguments), cdecl; the
+/// `HeapAlloc` import slot (`00fdf1a0`, stdcall: heap, flags, size).
 const CALLOC_IMPL_FINALLY: u32 = 0x00ee_16de;
 const HEAP_ALLOC: u32 = 0x00fd_f1a0;
 /// `__active_heap` (`01270948`, 3 for the small-block heap), `__sbh_threshold` (`01270938`),
@@ -49,23 +44,19 @@ const CRT_HEAP: u32 = 0x0127_05bc;
 const NEW_MODE: u32 = 0x0127_0730;
 /// The largest size the heap gives.
 const HEAP_MAX: u32 = 0xffff_ffe0;
-/// `__mbctype_initialized` (`01271a90`), `___initmbctable` (`00ed417e`, no arguments),
-/// `_ismbblead` (`00ed5c8d`, cdecl, one word), `_acmdln` (`01271a98`) and the empty text
-/// `_wincmdln` falls back to (`01011584`).
+/// `__mbctype_initialized` (`01271a90`), `___initmbctable` (`00ed417e`, no arguments), `_acmdln`
+/// (`01271a98`) and the empty text `_wincmdln` falls back to (`01011584`).
 const MBCTYPE_INITIALIZED: u32 = 0x0127_1a90;
 const INITMBCTABLE: u32 = 0x00ed_417e;
-const ISMBBLEAD: u32 = 0x00ed_5c8d;
 const ACMDLN: u32 = 0x0127_1a98;
 const EMPTY_TEXT: u32 = 0x0101_1584;
 /// `_aenvptr` (`0126fdac`), `_environ` (`0126fdc8`), `__env_initialized` (`01271a84`);
-/// `_calloc_crt` (`00ed0d24`, overridable: count, size), `strcpy_s` (`00ec65a6`: destination,
-/// size, source), `__invoke_watson` (`00ec7b08`, five words) and `free` (`00ecd291`, overridable),
-/// cdecl.
+/// `_calloc_crt` (`00ed0d24`, overridable: count, size), `__invoke_watson` (`00ec7b08`, five words)
+/// and `free` (`00ecd291`, overridable), cdecl.
 const AENVPTR: u32 = 0x0126_fdac;
 const ENVIRON: u32 = 0x0126_fdc8;
 const ENV_INITIALIZED: u32 = 0x0127_1a84;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 const FREE: u32 = 0x00ec_d291;
 
@@ -169,7 +160,12 @@ pub fn wcsnicmp_l(e: &mut Engine, first: u32, second: u32, count: u32, locale: u
             walk_lowered(e, first, second, count, |_, c| ascii_lower(c))
         } else {
             walk_lowered(e, first, second, count, |e, c| {
-                low_half(e.call(TOWLOWER_L, &args![u32::from(c), update]).u32())
+                let lowered: u32 = typed_call!(
+                    FAMILY,
+                    0x00ed_d3f0,
+                    super::locale3::towlower_l(e, u32::from(c), update)
+                );
+                low_half(lowered)
             })
         };
         if e.mem.u8(update + 0xc) != 0 {
@@ -402,7 +398,7 @@ pub fn calloc_impl(e: &mut Engine, count: u32, size: u32, error: u32) -> u32 {
                 bytes = bytes.wrapping_add(0xf) & 0xffff_fff0;
                 if total <= e.mem.u32(SBH_THRESHOLD) {
                     typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 4u32));
-                    block = e.call(SBH_ALLOC_BLOCK, &args![total]).u32();
+                    block = typed_call!(FAMILY, 0x00ed_ea12, super::sbh::sbh_alloc_block(e, total));
                     e.call(CALLOC_IMPL_FINALLY, &args![]);
                     if block != 0 {
                         typed_call!(
@@ -421,8 +417,12 @@ pub fn calloc_impl(e: &mut Engine, count: u32, size: u32, error: u32) -> u32 {
         if block != 0 {
             return block;
         }
-        if e.mem.u32(NEW_MODE) != 0 && e.call(CALLNEWH, &args![bytes]).u32() != 0 {
-            continue;
+        if e.mem.u32(NEW_MODE) != 0 {
+            let handled: u32 =
+                typed_call!(FAMILY, 0x00ed_e20b, super::exit_heap::callnewh(e, bytes));
+            if handled != 0 {
+                continue;
+            }
         }
         out_of_memory(e, error);
         return 0;
@@ -445,7 +445,8 @@ fn init_mbctable(e: &mut Engine) {
 
 /// `_ismbblead` of a word.
 fn is_lead(e: &mut Engine, c: u32) -> bool {
-    e.call(ISMBBLEAD, &args![c]).u32() != 0
+    let lead: u32 = typed_call!(FAMILY, 0x00ed_5c8d, super::stat::ismbblead(e, c));
+    lead != 0
 }
 
 // Typed from 00edd655
@@ -686,7 +687,12 @@ pub fn setenvp(e: &mut Engine) -> i32 {
                 e.mem.set_u32(ENVIRON, 0);
                 return -1;
             }
-            if e.call(STRCPY_S, &args![copy, size, p]).u32() != 0 {
+            let copied: i32 = typed_call!(
+                FAMILY,
+                0x00ec_65a6,
+                super::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(p))
+            );
+            if copied != 0 {
                 e.call(INVOKE_WATSON, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
             }
             slot = slot.wrapping_add(4);

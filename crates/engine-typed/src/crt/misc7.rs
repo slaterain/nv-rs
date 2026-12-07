@@ -4,12 +4,12 @@
 //! 2008). The wide opens of the same file (`_wsopen_s`, `_wsopen_helper` and its `__finally` block)
 //! are [`super::lowio`]'s, beside the narrow ones they share their code with.
 //!
-//! `__getlocaleinfo`, `__free_lconv_mon`, the heap's `_malloc_crt`, `_calloc_crt` and `free`
-//! (overridable) and the imports are called by address.
+//! The heap's `_malloc_crt`, `_calloc_crt` and `free` (overridable) and the imports are called by
+//! address; `__getlocaleinfo` and `__free_lconv_mon` are this family's.
 //!
 //! No floats.
 
-use super::{signed, FAMILY};
+use super::{signed, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `EINVAL`.
@@ -29,16 +29,13 @@ const CCS_TEXT: u32 = 0x010f_e050;
 const UTF8_TEXT: u32 = 0x010f_e058;
 const UTF16LE_TEXT: u32 = 0x010f_e064;
 const UNICODE_TEXT: u32 = 0x010f_e078;
-/// `__getlocaleinfo` (`00ed2af0`, cdecl: locale object, kind, LCID, LCTYPE, destination).
-const GETLOCALEINFO: u32 = 0x00ed_2af0;
 /// `__lconv_c` (`011c19d4`, the C locale's `lconv`, 0x30 bytes); `_calloc_crt` (`00ed0d24`:
-/// count, size), `_malloc_crt` (`00ed0cdf`), `free` (`00ecd291`), all three overridable, and
-/// `__free_lconv_mon` (`00ee06e6`), cdecl; the `InterlockedDecrement` import slot (`00fdf1c4`).
+/// count, size), `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`), all three overridable, cdecl;
+/// the `InterlockedDecrement` import slot (`00fdf1c4`).
 const LCONV_C: u32 = 0x011c_19d4;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-const FREE_LCONV_MON: u32 = 0x00ee_06e6;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 
 // Typed from 00ede233
@@ -398,19 +395,33 @@ pub fn get_lc_time(e: &mut Engine, info: u32, time: u32) -> i32 {
         let mut result = 0u32;
         for (offset, lctype, time_side) in LC_TIME_FIELDS {
             let lcid = if time_side { time_lcid } else { ctype_lcid };
-            result |= e
-                .call(
-                    GETLOCALEINFO,
-                    &args![local, 1u32, lcid, lctype, time.wrapping_add(offset)],
+            let failed: i32 = typed_call!(
+                FAMILY,
+                0x00ed_2af0,
+                super::locale3::getlocaleinfo(
+                    e,
+                    local,
+                    1u32,
+                    lcid,
+                    lctype,
+                    time.wrapping_add(offset)
                 )
-                .u32();
+            );
+            result |= unsigned(failed);
         }
-        result |= e
-            .call(
-                GETLOCALEINFO,
-                &args![local, 0u32, time_lcid, 0x1009u32, time.wrapping_add(0xb0)],
+        let failed: i32 = typed_call!(
+            FAMILY,
+            0x00ed_2af0,
+            super::locale3::getlocaleinfo(
+                e,
+                local,
+                0u32,
+                time_lcid,
+                0x1009u32,
+                time.wrapping_add(0xb0)
             )
-            .u32();
+        );
+        result |= unsigned(failed);
         e.mem.set_u32(time.wrapping_add(0xac), time_lcid);
         signed(result)
     })
@@ -495,17 +506,28 @@ fn new_lconv(e: &mut Engine, info: u32) -> Option<(u32, u32, u32)> {
             e.mem.set_u32(local + 4, 0);
             let mut result = 0u32;
             for (offset, lctype, kind) in MONETARY_FIELDS {
-                result |= e
-                    .call(
-                        GETLOCALEINFO,
-                        &args![local, kind, lcid, lctype, lconv.wrapping_add(offset)],
+                let failed: i32 = typed_call!(
+                    FAMILY,
+                    0x00ed_2af0,
+                    super::locale3::getlocaleinfo(
+                        e,
+                        local,
+                        kind,
+                        lcid,
+                        lctype,
+                        lconv.wrapping_add(offset)
                     )
-                    .u32();
+                );
+                result |= unsigned(failed);
             }
             result
         });
         if failed != 0 {
-            e.call(FREE_LCONV_MON, &args![lconv]);
+            typed_call!(
+                FAMILY,
+                0x00ee_06e6,
+                super::locale3::free_lconv_mon(e, lconv)
+            );
             e.call(FREE, &args![lconv]);
             e.call(FREE, &args![numeric_count]);
             e.call(FREE, &args![monetary_count]);

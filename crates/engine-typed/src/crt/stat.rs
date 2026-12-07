@@ -8,9 +8,9 @@
 //! the frame offset the translation gives it, and its inlined destructor clears bit 1 of the
 //! thread's `_ownlocale` when the constructor set it ([`super::locale::release`]). The `/GS` cookie
 //! checks of `_stat64i32` and `__getdrive` are left out, as in the translations. `free`
-//! (`00ecd291`) and `_mbsicmp`, `strpbrk`, `strrchr`, `__calloc_crt`, `__fullpath_helper`,
-//! `__loctotime64_t`, `__crtLCMapStringA_stat` and the kernel's functions are called by address.
-//! No floats.
+//! (`00ecd291`) and `_mbsicmp`, `strpbrk`, `strrchr`, `__calloc_crt` and the kernel's functions are
+//! called by address; `__fullpath_helper`, `__loctotime64_t` and `__crtLCMapStringA_stat` are this
+//! family's. No floats.
 
 use super::{low_byte, low_half, runtime, signed, string, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
@@ -25,17 +25,12 @@ const FILE_TIME_TO_SYSTEM_TIME: u32 = 0x00fd_f098;
 const GET_CURRENT_DIRECTORY_A: u32 = 0x00fd_f0c0;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
 /// `strpbrk` (`00ecbf20`), `strrchr` (`00ec6e30`), `_mbsicmp` (`00ec858a`), `__calloc_crt`
-/// (`00ed0d24`), `free` (`00ecd291`, overridable), `__fullpath_helper` (`00ec91dc`),
-/// `__loctotime64_t` (`00ed7242`) and `__crtLCMapStringA_stat` (`00ed04de`; its locale object in
-/// `ECX`, the first word here), cdecl.
+/// (`00ed0d24`) and `free` (`00ecd291`, overridable), cdecl.
 const STRPBRK: u32 = 0x00ec_bf20;
 const STRRCHR: u32 = 0x00ec_6e30;
 const MBSICMP: u32 = 0x00ec_858a;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
-const FULLPATH_HELPER: u32 = 0x00ec_91dc;
-const LOCTOTIME64: u32 = 0x00ed_7242;
-const CRT_LC_MAP_STRING_A_STAT: u32 = 0x00ed_04de;
 /// `"?*"`, `"./\"` and the four extensions `__dtoxmode` marks executable (`.exe`, `.cmd`, `.bat`,
 /// `.com`), in `.rdata`.
 const TEXT_WILDCARDS: u32 = 0x010f_1fe8;
@@ -523,11 +518,20 @@ fn system_time_to_time64(e: &mut Engine, system: u32) -> u64 {
     let word = |e: &Engine, offset: u32| u32::from(e.mem.u16(system + offset));
     let (year, month, day) = (word(e, 0), word(e, 2), word(e, 6));
     let (hour, minute, second) = (word(e, 8), word(e, 0xa), word(e, 0xc));
-    e.call(
-        LOCTOTIME64,
-        &args![year, month, day, hour, minute, second, 0xffff_ffffu32],
+    typed_call!(
+        FAMILY,
+        0x00ed_7242,
+        super::time::loctotime64(
+            e,
+            signed(year),
+            signed(month),
+            signed(day),
+            hour,
+            minute,
+            second,
+            -1i32
+        )
     )
-    .u64()
 }
 
 /// A 64-bit time stored at `at`.
@@ -631,9 +635,11 @@ pub fn stat64i32(e: &mut Engine, path: Ptr, out: Ptr) -> i32 {
             if marks.addr() == 0 {
                 return not_found(e);
             }
-            let name = e
-                .call(FULLPATH_HELPER, &args![full, path, 0x104u32, handle_slot])
-                .u32();
+            let name: u32 = typed_call!(
+                FAMILY,
+                0x00ec_91dc,
+                super::misc3::fullpath_helper(e, full, path, 0x104u32, handle_slot)
+            );
             let root = name != 0
                 && (typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, name)) == 3
                     || typed_call!(FAMILY, 0x00ec_9162, is_root_unc_name(e, Ptr::new(name))) != 0)
@@ -649,12 +655,11 @@ pub fn stat64i32(e: &mut Engine, path: Ptr, out: Ptr) -> i32 {
             e.mem.set_u32(data + 0x1c, 0);
             e.mem.set_u32(data + 0x20, 0);
             e.mem.set_u8(data + 0x2c, 0);
-            let time = e
-                .call(
-                    LOCTOTIME64,
-                    &args![0x7bcu32, 1u32, 1u32, 0u32, 0u32, 0u32, 0xffff_ffffu32],
-                )
-                .u64();
+            let time: u64 = typed_call!(
+                FAMILY,
+                0x00ed_7242,
+                super::time::loctotime64(e, 0x7bci32, 1i32, 1i32, 0u32, 0u32, 0u32, -1i32)
+            );
             set_time(e, out.wrapping_add(0x20), time);
             set_time(e, out.wrapping_add(0x18), time);
             set_time(e, out.wrapping_add(0x28), time);
@@ -824,22 +829,22 @@ pub fn crt_lc_map_string_a(
     e.with_stack(0x10, |e, frame| {
         let update = frame.addr();
         locale_update(e, update, locale);
-        let result = e
-            .call(
-                CRT_LC_MAP_STRING_A_STAT,
-                &args![
-                    update,
-                    lcid,
-                    flags,
-                    source,
-                    source_count,
-                    dest,
-                    dest_count,
-                    code_page,
-                    error
-                ],
+        let result: u32 = typed_call!(
+            FAMILY,
+            0x00ed_04de,
+            super::lcmap::crt_lc_map_string_a_stat(
+                e,
+                update,
+                lcid,
+                flags,
+                source,
+                source_count,
+                dest,
+                dest_count,
+                code_page,
+                error
             )
-            .u32();
+        );
         release(e, update);
         result
     })

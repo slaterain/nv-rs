@@ -4454,22 +4454,6 @@ fn eh_vector_copy_constructor_finally() {
     .assert_same();
 }
 
-/// The C runtime's family not named: its members go by address on both sides, so a setup may stand in
-/// for one. What each member does is compared in its own test.
-trait ByAddress {
-    fn by_address(self) -> Diff;
-}
-
-impl ByAddress for Diff {
-    fn by_address(self) -> Diff {
-        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
-        self.family(&leaf::LEAVES)
-            .goes_by_address(&members)
-            .max_calls(MAX_CALLS)
-            .max_cases(160)
-    }
-}
-
 /// `__strupr_s`, with `__strupr_s_l` (a member, compared in `misc3`) standing in.
 #[test]
 fn strupr_s() {

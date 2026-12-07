@@ -12,18 +12,15 @@
 //! A `__finally` block runs on its function's frame; the frame words it reads are its arguments
 //! here. The structured exception frame around `_V6_HeapAlloc` is not modelled, as in the
 //! translation: it runs its `__finally` block on the way out by calling it. `_lock`, `_unlock`,
-//! `__decode_pointer` and `___sbh_alloc_block` are this family's; `__ArrayUnwind` is called by
-//! address.
+//! `__decode_pointer`, `___sbh_alloc_block` and `__ArrayUnwind` are this family's.
 
-use super::{crt_b, sbh, threads, FAMILY};
+use super::{crt_b, sbh, signed, threads, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// The small-block threshold `_V6_HeapAlloc` compares a size with (`01270938`).
 const SBH_THRESHOLD: u32 = 0x0127_0938;
 /// The encoded new handler `__callnewh` decodes (`0127072c`).
 const NEW_HANDLER: u32 = 0x0127_072c;
-/// `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
-const ARRAY_UNWIND: u32 = 0x00ec_5f70;
 /// The heap lock (`_HEAP_LOCK`, 4) and the exit lock (`_EXIT_LOCK1`, 8).
 const HEAP_LOCK: u32 = 4;
 const EXIT_LOCK: u32 = 8;
@@ -89,7 +86,11 @@ pub fn eh_vector_destructor_finally(
     destructor: u32,
 ) {
     if done == 0 {
-        e.call(ARRAY_UNWIND, &args![array, size, count, destructor]);
+        typed_call!(
+            FAMILY,
+            0x00ec_5f70,
+            super::cxxframe::array_unwind(e, array, size, signed(count), destructor)
+        );
     }
 }
 

@@ -15,8 +15,8 @@
 //! documents, then the stack words. The callbacks keep their exe addresses as the values
 //! `EnumSystemLocalesA` is given, so the system calls them by address. The `/GS` stack cookie check
 //! of the callbacks, `ProcessCodePage` and `TestDefaultLanguage` is left out, as in the
-//! translations: nothing here writes past a buffer. The KERNEL32 imports, `atol`'s body, `strcpy_s`
-//! and `__invoke_watson` are called by address; `_getptd`, `errno`, the invalid-parameter report
+//! translations: nothing here writes past a buffer. The KERNEL32 imports and `__invoke_watson` are
+//! called by address; `_getptd`, `errno`, the invalid-parameter report, `atol`'s body, `strcpy_s`
 //! and the string routines are this family's.
 
 use super::{low_byte, low_half, math, runtime, signed, string, threads, unsigned, FAMILY};
@@ -31,9 +31,7 @@ const ENUM_SYSTEM_LOCALES_A: u32 = 0x00fd_f25c;
 const GET_USER_DEFAULT_LCID: u32 = 0x00fd_f264;
 const IS_VALID_CODE_PAGE: u32 = 0x00fd_f1f0;
 const IS_VALID_LOCALE: u32 = 0x00fd_f238;
-/// `atol`'s body (`00eca6bd`), `strcpy_s` (`00ec65a6`) and `__invoke_watson` (`00ec7b08`), cdecl.
-const ATOL: u32 = 0x00ec_a6bd;
-const STRCPY_S: u32 = 0x00ec_65a6;
+/// `__invoke_watson` (`00ec7b08`), cdecl.
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// The callbacks, as `EnumSystemLocalesA` is given them.
 const COUNTRY_ENUM_PROC: u32 = 0x00ee_0bb6;
@@ -231,7 +229,12 @@ pub fn process_code_page(e: &mut Engine, text: u32, state: u32) -> u32 {
         } else {
             text
         };
-        e.call(ATOL, &args![number]).u32()
+        let value: i32 = typed_call!(
+            FAMILY,
+            0x00ec_a6bd,
+            super::str2::atol_body(e, Ptr::new(number))
+        );
+        unsigned(value)
     })
 }
 
@@ -664,10 +667,12 @@ pub fn get_qualified_locale(e: &mut Engine, input: u32, id_out: u32, output: u32
         return 1;
     }
     if e.mem.u16(id_out) == 0x814 {
-        if e.call(STRCPY_S, &args![output, 0x40u32, NYNORSK_TEXT])
-            .u32()
-            != 0
-        {
+        let copied: i32 = typed_call!(
+            FAMILY,
+            0x00ec_65a6,
+            super::string_b::strcpy_s(e, Ptr::new(output), 0x40u32, Ptr::new(NYNORSK_TEXT))
+        );
+        if copied != 0 {
             e.call(INVOKE_WATSON, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         }
     } else {

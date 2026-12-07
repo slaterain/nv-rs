@@ -3,12 +3,12 @@
 //!
 //! On the parent's world, with a handle table: `__pioinfo` pointing at one block of 32 entries,
 //! handle [`HANDLE`]'s `osfile` and text mode from the case. `_isatty`, `_lseeki64_nolock`,
-//! `_getptd`, `_dosmaperr` and the error words run as they are. Standing in, each logging its
-//! words and answering what the control page [`CTRL`] says: `WriteFile` (all, one byte short, or
-//! failing from a given call on), `GetLastError`, `SetFilePointer`, the console calls
-//! (`GetConsoleMode`, `GetConsoleCP`, `GetConsoleOutputCP`, `WriteConsoleW`, `WriteConsoleA`),
-//! `WideCharToMultiByte`, `__initconout`, `_isleadbyte` (0x81 to 0x9F) and `_mbtowc_l` (a lead byte
-//! joins the next, 0xFF fails).
+//! `_getptd`, `_dosmaperr` and the error words run translated on both sides ([`Writes`]). Standing
+//! in, each logging its words and answering what the control page [`CTRL`] says: `WriteFile` (all,
+//! one byte short, or failing from a given call on), `GetLastError`, `SetFilePointer`, the console
+//! calls (`GetConsoleMode`, `GetConsoleCP`, `GetConsoleOutputCP`, `WriteConsoleW`,
+//! `WriteConsoleA`), `WideCharToMultiByte`, `__initconout`, `_isleadbyte` (0x81 to 0x9F) and
+//! `_mbtowc_l` (a lead byte joins the next, 0xFF fails).
 
 use super::*;
 use engine_typed::crt::write;
@@ -196,15 +196,16 @@ fn write_world(e: &mut Engine) {
     });
 }
 
-/// The C runtime's family named: the setups stand in for no member. The console path makes a few
-/// calls a character, so a buffer past the text loops' takes tens of thousands.
+/// The C runtime's family by address: the setups stand in `_isleadbyte` and `_mbtowc_l`, its
+/// members. The console path makes a few calls a character, so a buffer past the text loops' takes
+/// tens of thousands.
 trait Writes {
     fn writes(self) -> Diff;
 }
 
 impl Writes for Diff {
     fn writes(self) -> Diff {
-        self.family(&crt::CRT).max_calls(80_000).max_cases(600)
+        self.by_address().max_calls(80_000).max_cases(600)
     }
 }
 

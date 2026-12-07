@@ -3,14 +3,12 @@
 //!
 //! `__toupper_l` keeps the `_LocaleUpdate` object in the stack block the exe gives it, with the two
 //! byte buffers `___crtLCMapStringA` reads and fills after it, and gives it back as
-//! [`super::stat::tolower_l`] does. `_atof_l` is called by address. `atof` answers its double, which
-//! it only passes on.
+//! [`super::stat::tolower_l`] does. `_atof_l` is this family's. `atof` answers its double, which it
+//! only passes on.
 
 use super::{low_byte, signed, unsigned, FAMILY};
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `_atof_l` (`00eca4c8`, cdecl: text, locale; the double in `ST0`).
-const ATOF_L: u32 = 0x00ec_a4c8;
 /// The locale info's code page (+4), `LC_CTYPE` handle (+0x14), `mb_cur_max` (+0xAC), ctype table
 /// (+0xC8) and upper-case map (+0xD0).
 const INFO_CODE_PAGE: u32 = 4;
@@ -24,7 +22,7 @@ const EILSEQ: u32 = 0x2a;
 // Typed from 00eca573
 /// `atof`, cdecl: `_atof_l(text, NULL)`, the double in `ST0`.
 pub fn atof(e: &mut Engine, text: Ptr) -> f64 {
-    e.call(ATOF_L, &args![text, 0u32]).f64()
+    typed_call!(FAMILY, 0x00ec_a4c8, super::cvt::atof_l(e, text, 0u32))
 }
 
 // Typed from 00eca6bd

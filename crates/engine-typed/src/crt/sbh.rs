@@ -17,8 +17,8 @@
 //!
 //! The list words are read and written one at a time, in the exe's order: a block that is its
 //! list's only one has both links on the list's head, and the reads after each write see it.
-//! `__sbh_alloc_new_group`, `_wopenfile` and `_tmpfile_helper`'s `__finally` block are called by
-//! address, as are the KERNEL32 imports; `memmove`, `_errno`, the invalid-parameter report and
+//! `_tmpfile_helper`'s `__finally` block is called by address, as are the KERNEL32 imports;
+//! `__sbh_alloc_new_group`, `_wopenfile`, `memmove`, `_errno`, the invalid-parameter report and
 //! `_getstream` are this family's. The structured exception frame of `_tmpfile_helper` is not
 //! modelled, as in the translation: its `__finally` block is called on both ways out, as the exe's
 //! frame and its local unwind run it.
@@ -45,10 +45,7 @@ const VIRTUAL_ALLOC: u32 = 0x00fd_f114;
 const HEAP_REALLOC: u32 = 0x00fd_f19c;
 const HEAP_ALLOC: u32 = 0x00fd_f1a0;
 const HEAP_FREE: u32 = 0x00fd_f1a4;
-/// `__sbh_alloc_new_group` (`00ede629`, cdecl: the header), `_wopenfile` (`00edfbfa`, cdecl: name,
-/// mode, share flag, stream) and `_tmpfile_helper`'s `__finally` block (`00ecf05a`: the stream).
-const SBH_ALLOC_NEW_GROUP: u32 = 0x00ed_e629;
-const WOPENFILE: u32 = 0x00ed_fbfa;
+/// `_tmpfile_helper`'s `__finally` block (`00ecf05a`: the stream).
 const TMPFILE_HELPER_FINALLY: u32 = 0x00ec_f05a;
 /// A region header's size, a group's data's size and a group's reach.
 const HEADER: u32 = 0x14;
@@ -474,7 +471,12 @@ fn find_header(e: &mut Engine, masks: (u32, u32)) -> u32 {
             }
         }
     }
-    let index = e.call(SBH_ALLOC_NEW_GROUP, &args![header]).u32();
+    let index: i32 = typed_call!(
+        FAMILY,
+        0x00ed_e629,
+        super::misc7::sbh_alloc_new_group(e, header)
+    );
+    let index = unsigned(index);
     let data = e.mem.u32(header.wrapping_add(0x10));
     e.mem.set_u32(data, index);
     if e.mem.u32(e.mem.u32(header.wrapping_add(0x10))) == u32::MAX {
@@ -595,7 +597,11 @@ pub fn tmpfile_helper(e: &mut Engine, name: u32, mode: u32, share: u32) -> u32 {
         e.call(TMPFILE_HELPER_FINALLY, &args![stream]);
         return 0;
     }
-    let opened = e.call(WOPENFILE, &args![name, mode, share, stream]).u32();
+    let opened: u32 = typed_call!(
+        FAMILY,
+        0x00ed_fbfa,
+        super::misc7::wopenfile(e, name, mode, share, stream)
+    );
     e.call(TMPFILE_HELPER_FINALLY, &args![stream]);
     opened
 }

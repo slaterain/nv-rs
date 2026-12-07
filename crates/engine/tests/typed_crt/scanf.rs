@@ -10,13 +10,14 @@
 //! entries are the powers' top 64 bits rounded to nearest, then the next 16 bits rounded.
 //!
 //! What stands in, each logging its words and answering what the case's environment word ([`env`])
-//! says: `__calloc_crt`, `__recalloc_crt` (overridable, so translated), `free`, `_malloc_crt`,
-//! `_read` (which hands the stream's text over once, or nothing, or an error), the
+//! says: `__calloc_crt`, `__recalloc_crt` (overridable, so translated), `free`, `_malloc_crt`, the
 //! `MultiByteToWideChar` import (a first byte 0xfe or the lead byte 0x9f fails), and the input
-//! routine `_vscan_fn` is handed in its own test. Every member of the C runtime family the code
-//! reaches (`_LocaleUpdate`, `_isleadbyte_l`, `_isctype_l`, `strlen`, `memcpy`, `memset`,
-//! `_allmul`, `_fileno`, `_getbuf`, the pointer codings, `errno` and the invalid-parameter report)
-//! runs native on the typed side.
+//! routine `_vscan_fn` is handed in its own test. The tests that read a file stream stand in
+//! `_read` too (which hands the stream's text over once, or nothing, or an error) and so go by
+//! address ([`read_stand_in`]). Every member of the C runtime family the code reaches
+//! (`_LocaleUpdate`, `_isleadbyte_l`, `_isctype_l`, `strlen`, `memcpy`, `memset`, `_allmul`,
+//! `_fileno`, `_getbuf`, the pointer codings, `errno` and the invalid-parameter report) runs native
+//! on the typed side in the others.
 
 use super::*;
 use engine_typed::crt::scanf;
@@ -311,23 +312,6 @@ fn stand_ins(e: &mut Engine) {
         }
         ret(e.mem.alloc(a[0]))
     });
-    // `_read(handle, buffer, count)`: the text at [`TEXT`] the first time, then nothing.
-    e.register(0x00ed_cf0c, |e, a| {
-        log(e, 0xcf0c, a[0]);
-        log(e, 0xcf0c, a[2]);
-        if fails(e, READ_ERROR) {
-            return ret(0xffff_ffff);
-        }
-        let reads = e.mem.u32(READS);
-        e.mem.set_u32(READS, reads + 1);
-        if fails(e, READ_NOTHING) || reads != 0 {
-            return ret(0);
-        }
-        let text = e.mem.cstr(TEXT);
-        let n = (text.len() as u32).min(a[2]);
-        e.mem.write(a[1], &text[..n as usize]);
-        ret(n)
-    });
     // `MultiByteToWideChar(page, flags, text, count, out, size)`.
     e.register(0x00fd_f128, |e, a| {
         log(e, 0xf128, a[0]);
@@ -346,6 +330,27 @@ fn stand_ins(e: &mut Engine) {
             e.mem.set_u16(a[4], wide);
         }
         ret(1)
+    });
+}
+
+/// `_read(handle, buffer, count)` standing in: the text at [`TEXT`] the first time, then nothing.
+/// It is the family's, so the tests that read a file stream stand it in and go by address.
+fn read_stand_in(e: &mut Engine) {
+    e.register(0x00ed_cf0c, |e, a| {
+        log(e, 0xcf0c, a[0]);
+        log(e, 0xcf0c, a[2]);
+        if fails(e, READ_ERROR) {
+            return ret(0xffff_ffff);
+        }
+        let reads = e.mem.u32(READS);
+        e.mem.set_u32(READS, reads + 1);
+        if fails(e, READ_NOTHING) || reads != 0 {
+            return ret(0);
+        }
+        let text = e.mem.cstr(TEXT);
+        let n = (text.len() as u32).min(a[2]);
+        e.mem.write(a[1], &text[..n as usize]);
+        ret(n)
     });
 }
 
@@ -537,7 +542,7 @@ fn scanf_sscanf() {
 #[test]
 fn scanf_input_l() {
     Diff::new(entry!(0x00ed_a11e, scanf::input_l(u32, u32, u32, u32) -> i32))
-        .common()
+        .by_address()
         .max_cases(400)
         .inputs(&[
             Input::Of(&IDX[..SCANS.len()]),
@@ -547,6 +552,7 @@ fn scanf_input_l() {
             Input::Of(&[0, OWN_LOCALE, THREAD_MB, READ_ERROR]),
         ])
         .setup(scan(|e, case| {
+            read_stand_in(e);
             scan_case(e, case.word(0));
             let stream = match case.word(1) {
                 0xffff => 0,
@@ -774,12 +780,13 @@ fn scanf_mbtowc_l() {
 #[test]
 fn scanf_inc_and_un_inc() {
     Diff::new(entry!(0x00ed_a0cb, scanf::inc(u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[
             Input::Of(&[0, 1, 2, 5, 8]),
             Input::Of(&[0, READ_NOTHING, MALLOC_FAILS]),
         ])
         .setup(scan(|e, case| {
+            read_stand_in(e);
             cstr(e, TEXT, b"xyz");
             vec![stream(e, case.word(0))]
         }))
@@ -858,13 +865,14 @@ fn scanf_check_float_string() {
 #[test]
 fn scanf_filbuf() {
     Diff::new(entry!(0x00ed_c81f, scanf::filbuf(Ptr) -> i32))
-        .common()
+        .by_address()
         .max_cases(200)
         .inputs(&[
             Input::Of(&[2, 0, 0xffff, 3, 4, 5, 6, 7, 8, 9, 11]),
             Input::Of(&[0, READ_NOTHING, READ_ERROR, MALLOC_FAILS]),
         ])
         .setup(scan(|e, case| {
+            read_stand_in(e);
             cstr(e, TEXT, b"read me");
             let at = match case.word(0) {
                 0xffff => 0,

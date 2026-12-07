@@ -8,9 +8,9 @@
 //! exe finds it ([`super::lowio::ioinfo`]). The structured exception frames of `fgets`, `ftell`,
 //! `fseek`, `fread_s`, `printf`, `_read` and `_lseek` are not modelled: their `__finally` unlock
 //! runs inline, as in the translations. The `/GS` cookie check of `strtok_s` is left out.
-//! `_filbuf`, `__malloc_crt`, `free` (overridable) and the kernel's functions are called by
-//! address; the stream locks, `_fileno`, `_flush`, `_fsopen`, the handle locks and seeks, the copies
-//! and `_output_l` with its buffer routines are this family's.
+//! `__malloc_crt`, `free` (overridable) and the kernel's functions are called by address;
+//! `_filbuf`, the stream locks, `_fileno`, `_flush`, `_fsopen`, the handle locks and seeks, the
+//! copies and `_output_l` with its buffer routines are this family's.
 //!
 //! `_read_nolock` reads a text handle's bytes in place: CR-LF becomes LF, Ctrl-Z ends a file, a CR
 //! at the end of the data reads one character more (kept as look-ahead on a pipe or device, read
@@ -27,9 +27,7 @@ const READ_FILE: u32 = 0x00fd_f080;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
 const MULTI_BYTE_TO_WIDE_CHAR: u32 = 0x00fd_f128;
 const MOVE_FILE_A: u32 = 0x00fd_f188;
-/// `_filbuf` (`00edc81f`, cdecl: the stream), `__malloc_crt` (`00ed0cdf`, cdecl: size) and `free`
-/// (`00ecd291`, overridable).
-const FILBUF: u32 = 0x00ed_c81f;
+/// `__malloc_crt` (`00ed0cdf`, cdecl: size) and `free` (`00ecd291`, overridable).
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
 /// The UTF-8 trail-byte counts by lead byte (`011c2790`, 256 bytes).
@@ -233,7 +231,12 @@ pub fn fgets(e: &mut Engine, buffer: Ptr, count: i32, stream: Ptr) -> Ptr {
             let available = e.mem.u32(stream + COUNT).wrapping_sub(1);
             e.mem.set_u32(stream + COUNT, available);
             let character = if signed(available) < 0 {
-                e.call(FILBUF, &args![stream]).u32()
+                let c: i32 = typed_call!(
+                    FAMILY,
+                    0x00ed_c81f,
+                    super::scanf::filbuf(e, Ptr::new(stream))
+                );
+                unsigned(c)
             } else {
                 let from = e.mem.u32(stream);
                 let c = u32::from(e.mem.u8(from));
@@ -1069,7 +1072,9 @@ pub fn fread_nolock_s(
             left = left.wrapping_sub(got);
             room = room.wrapping_sub(got);
         } else {
-            let character = e.call(FILBUF, &args![s]).u32();
+            let character: i32 =
+                typed_call!(FAMILY, 0x00ed_c81f, super::scanf::filbuf(e, Ptr::new(s)));
+            let character = unsigned(character);
             if character == NONE {
                 return partial(left);
             }

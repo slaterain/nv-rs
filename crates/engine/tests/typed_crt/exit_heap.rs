@@ -3,7 +3,8 @@
 //!
 //! What stands in, besides the family's [`world`]: the critical-section imports the family's
 //! `_lock` and `_unlock` reach (the lock table's sections all set up), the small-block heap's
-//! stand-ins ([`sbh::heap_world`]), the new handler and `__ArrayUnwind`, each logging its words.
+//! stand-ins ([`sbh::heap_world`]), the new handler and the vector's destructor, each logging its
+//! words; the destructor runs under the family's `__ArrayUnwind`.
 
 use super::sbh::{heap_world, lock_world};
 use super::*;
@@ -123,10 +124,8 @@ fn eh_vector_destructor_finally() {
     ])
     .setup(|e, case| {
         world(e);
-        e.register(0x00ec_5f70, |e, a| {
-            for w in a {
-                log(e, 0x5f70, *w);
-            }
+        e.register(0x0400_0410, |e, a| {
+            log(e, 0x0410, a[0]);
             ret(0)
         });
         case.words()

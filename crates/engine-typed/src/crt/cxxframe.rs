@@ -15,11 +15,13 @@
 //! In play the game's C++ exceptions are handled by behaviour (`cxx_exception.rs`), so this code
 //! runs only where something calls it by address. As in the translation, the structured-exception
 //! chain at `FS:[0]`, its dispatch and the jumps that reset `ESP` and `EBP` are not modelled; after
-//! `terminate` and `_inconsistency` the code after the call follows, and where a call the exe
-//! never comes back from would fall into other code the run stops with the translation's message.
-//! Every call the exe makes is made: `_getptd`, `memmove`, `__EncodedNull`,
-//! `type_info::operator==`, `_IsNonwritableInCurrentImage` and this file's own functions are this
-//! family's (`typed_call!`); the rest go by address.
+//! `terminate` and `_inconsistency` the code after the call follows, and where a call the exe never
+//! comes back from would fall into other code the run stops with the translation's message. Every
+//! call the exe makes is made: `_getptd`, `memmove`, `__EncodedNull`, `type_info::operator==`,
+//! `_IsNonwritableInCurrentImage`, `_CallSettingFrame`, `___FrameUnwindToState`'s `__finally`
+//! block, `___TypeMatch`, `___AdjustPointer`, `IsInExceptionSpec`, `_ValidateRead`,
+//! `__DestructExceptionObject` and this file's own functions are this family's (`typed_call!`); the
+//! rest go by address.
 
 use super::{crt_a, glue, low_byte, mem, signed, string, threads, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
@@ -30,32 +32,21 @@ const TERMINATE: u32 = 0x00ed_14b4;
 const UNEXPECTED: u32 = 0x00ed_14ed;
 const INCONSISTENCY: u32 = 0x00ed_1500;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
-/// `_CallSettingFrame@12` (`00ed1550`), the `__finally` block of `___FrameUnwindToState`
-/// (`00ece490`), `__CreateFrameInfo` (`00ec3f87`), `__FindAndUnlinkFrame` (`00ec3fda`),
-/// `__IsExceptionObjectToBeDestroyed` (`00ec3fb3`), `__DestructExceptionObject` (`00ece4f0`) and
-/// `_CallCatchBlock2` (`00ec402c`).
-const CALL_SETTING_FRAME: u32 = 0x00ed_1550;
-const FRAME_UNWIND_TO_STATE_FINALLY: u32 = 0x00ec_e490;
+/// `__CreateFrameInfo` (`00ec3f87`), `__FindAndUnlinkFrame` (`00ec3fda`),
+/// `__IsExceptionObjectToBeDestroyed` (`00ec3fb3`) and `_CallCatchBlock2` (`00ec402c`).
 const CREATE_FRAME_INFO: u32 = 0x00ec_3f87;
 const FIND_AND_UNLINK_FRAME: u32 = 0x00ec_3fda;
 const IS_EXCEPTION_OBJECT_TO_BE_DESTROYED: u32 = 0x00ec_3fb3;
-const DESTRUCT_EXCEPTION_OBJECT: u32 = 0x00ec_e4f0;
 const CALL_CATCH_BLOCK2: u32 = 0x00ec_402c;
-/// `_ValidateRead` (`00edfbe8`), `___AdjustPointer` (`00ece545`) and `_CallMemberFunction1` / `2`
-/// (`00ec3cd8`).
-const VALIDATE_READ: u32 = 0x00ed_fbe8;
-const ADJUST_POINTER: u32 = 0x00ec_e545;
+/// `_CallMemberFunction1` / `2` (`00ec3cd8`).
 const CALL_MEMBER_FUNCTION: u32 = 0x00ec_3cd8;
 /// `_UnwindNestedFrames` (`00ec3cdf`), `_JumpToContinuation` (`00ec3ca6`), `_CallSETranslator`
-/// (`00ec3d9c`), `_GetRangeOfTrysToCheck` (`00ec3f12`), `___TypeMatch` (`00ece322`),
-/// `IsInExceptionSpec` (`00ece581`) and `std::bad_exception::bad_exception(const char *)`
-/// (`00ece2d2`).
+/// (`00ec3d9c`), `_GetRangeOfTrysToCheck` (`00ec3f12`) and
+/// `std::bad_exception::bad_exception(const char *)` (`00ece2d2`).
 const UNWIND_NESTED_FRAMES: u32 = 0x00ec_3cdf;
 const JUMP_TO_CONTINUATION: u32 = 0x00ec_3ca6;
 const CALL_SE_TRANSLATOR: u32 = 0x00ec_3d9c;
 const GET_RANGE_OF_TRYS_TO_CHECK: u32 = 0x00ec_3f12;
-const TYPE_MATCH: u32 = 0x00ec_e322;
-const IS_IN_EXCEPTION_SPEC: u32 = 0x00ec_e581;
 const BAD_EXCEPTION_FROM_TEXT: u32 = 0x00ec_e2d2;
 /// Where `CallCatchBlock`'s `__except` block calls `__SEH_epilog4` from: the address its `CALL`
 /// pushes.
@@ -189,11 +180,19 @@ pub fn frame_unwind_to_state(e: &mut Engine, node: u32, _dispatcher: u32, info: 
             e.mem.set_u32(node.wrapping_add(8), unsigned(next));
             let map = e.mem.u32(info.wrapping_add(8));
             let action = e.mem.u32(map.wrapping_add(offset).wrapping_add(4));
-            e.call(CALL_SETTING_FRAME, &args![action, node, 0x103u32]);
+            let _: u32 = typed_call!(
+                FAMILY,
+                0x00ed_1550,
+                super::seh::call_setting_frame(e, action, node, 0x103u32)
+            );
         }
         state = next;
     }
-    e.call(FRAME_UNWIND_TO_STATE_FINALLY, &args![]);
+    typed_call!(
+        FAMILY,
+        0x00ec_e490,
+        super::misc8::frame_unwind_to_state_finally(e)
+    );
     if state != target {
         e.call(INCONSISTENCY, &args![]);
     }
@@ -398,19 +397,31 @@ pub fn call_catch_block_finally(
         .u32()
         != 0
     {
-        e.call(DESTRUCT_EXCEPTION_OBJECT, &args![record, abnormal]);
+        typed_call!(
+            FAMILY,
+            0x00ec_e4f0,
+            super::misc6::destruct_exception_object(e, record, abnormal)
+        );
     }
 }
 
 /// `_ValidateRead(address, 1)` answering.
 fn valid(e: &mut Engine, address: u32) -> bool {
-    e.call(VALIDATE_READ, &args![address, 1u32]).u32() != 0
+    let valid: u32 = typed_call!(
+        FAMILY,
+        0x00ed_fbe8,
+        super::misc7::validate_read(e, address, 1u32)
+    );
+    valid != 0
 }
 
 /// `___AdjustPointer(pointer, catchable + 8)`.
 fn adjust(e: &mut Engine, pointer: u32, catchable: u32) -> u32 {
-    e.call(ADJUST_POINTER, &args![pointer, catchable.wrapping_add(8)])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_e545,
+        super::misc6::adjust_pointer(e, pointer, catchable.wrapping_add(8))
+    )
 }
 
 // Typed from 00ece7e1
@@ -685,7 +696,12 @@ fn names_bad_exception(e: &mut Engine, spec: u32) -> bool {
 
 /// Whether `IsInExceptionSpec(spec, record)` answers (its low byte).
 fn in_exception_spec(e: &mut Engine, spec: u32, record: u32) -> bool {
-    e.call(IS_IN_EXCEPTION_SPEC, &args![spec, record]).u8() != 0
+    let found: u8 = typed_call!(
+        FAMILY,
+        0x00ec_e581,
+        super::misc6::is_in_exception_spec(e, spec, record)
+    );
+    found != 0
 }
 
 // Typed from 00eceb54
@@ -786,10 +802,12 @@ pub fn find_handler(
                             while left > 0 {
                                 let catchable = e.mem.u32(slot);
                                 let throw_info = e.mem.u32(record.wrapping_add(0x1c));
-                                if e.call(TYPE_MATCH, &args![handler, catchable, throw_info])
-                                    .u32()
-                                    != 0
-                                {
+                                let matched: u32 = typed_call!(
+                                    FAMILY,
+                                    0x00ec_e322,
+                                    super::misc6::type_match(e, handler, catchable, throw_info)
+                                );
+                                if matched != 0 {
                                     found = true;
                                     typed_call!(
                                         FAMILY,
@@ -814,7 +832,11 @@ pub fn find_handler(
                 }
             }
             if recursive {
-                e.call(DESTRUCT_EXCEPTION_OBJECT, &args![record, 1u32]);
+                typed_call!(
+                    FAMILY,
+                    0x00ec_e4f0,
+                    super::misc6::destruct_exception_object(e, record, 1u32)
+                );
             }
             if !found && e.mem.u32(info) & 0x1fff_ffff >= MAGIC_2 {
                 let spec = e.mem.u32(info.wrapping_add(0x1c));
@@ -861,7 +883,11 @@ pub fn find_handler(
 /// `"bad exception"` in the frame and `_CxxThrowException` of it, which does not return (the run
 /// stops if it does).
 fn throw_bad_exception(e: &mut Engine, record: u32, exception: u32) {
-    e.call(DESTRUCT_EXCEPTION_OBJECT, &args![record, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x00ec_e4f0,
+        super::misc6::destruct_exception_object(e, record, 1u32)
+    );
     e.call(
         BAD_EXCEPTION_FROM_TEXT,
         &args![exception, BAD_EXCEPTION_TEXT],

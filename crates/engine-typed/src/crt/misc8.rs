@@ -5,23 +5,20 @@
 //! MSVC 2008).
 //!
 //! `__init_ctype`'s stack cookie check is left out, as in its translation. The heap's
-//! `_malloc_crt`, `_calloc_crt` and `free` (overridable), `__crtLCMapStringA`, `__getlocaleinfo`,
-//! `std::exception`'s copy constructor, `__tmainCRTStartup` (translated: its seam), the imports and
-//! the signal handlers are called by address.
+//! `_malloc_crt`, `_calloc_crt` and `free` (overridable), `std::exception`'s copy constructor,
+//! `__tmainCRTStartup` (translated: its seam), the imports and the signal handlers are called by
+//! address; `__crtLCMapStringA` and `__getlocaleinfo` are this family's.
 //!
 //! No floats.
 
 use super::{low_byte, signed, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
-/// `__getlocaleinfo` (`00ed2af0`, cdecl: locale object, kind, LCID, LCTYPE, destination),
-/// `_malloc_crt` (`00ed0cdf`, one word), `_calloc_crt` (`00ed0d24`: count, size), `free`
-/// (`00ecd291`) and `__crtLCMapStringA` (`00ed0883`, nine words), cdecl.
-const GETLOCALEINFO: u32 = 0x00ed_2af0;
+/// `_malloc_crt` (`00ed0cdf`, one word), `_calloc_crt` (`00ed0d24`: count, size) and `free`
+/// (`00ecd291`), cdecl.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
-const LC_MAP_STRING_A: u32 = 0x00ed_0883;
 /// `__tmainCRTStartup` (`00ecc35d`, no arguments).
 const TMAIN_CRT_STARTUP: u32 = 0x00ec_c35d;
 /// The `GetCPInfo` (`00fdf1d8`, stdcall: code page, `CPINFO`) and `InterlockedDecrement`
@@ -90,13 +87,12 @@ fn build_ctype(e: &mut Engine, info: u32, local: u32, tables: &mut Tables) -> bo
     let codepage_at = info.wrapping_add(4);
     if e.mem.u32(codepage_at) == 0 {
         let lcid = u32::from(e.mem.u16(info.wrapping_add(0x30)));
-        if e.call(
-            GETLOCALEINFO,
-            &args![local, 0u32, lcid, 0x1004u32, codepage_at],
-        )
-        .u32()
-            != 0
-        {
+        let failed: i32 = typed_call!(
+            FAMILY,
+            0x00ed_2af0,
+            super::locale3::getlocaleinfo(e, local, 0u32, lcid, 0x1004u32, codepage_at)
+        );
+        if failed != 0 {
             return false;
         }
     }
@@ -152,9 +148,11 @@ fn build_ctype(e: &mut Engine, info: u32, local: u32, tables: &mut Tables) -> bo
     for (map, kind) in [(lower, 0x100u32), (upper, 0x200)] {
         let handle = e.mem.u32(info.wrapping_add(0x14));
         let codepage = e.mem.u32(codepage_at);
-        if e.call(
-            LC_MAP_STRING_A,
-            &args![
+        let mapped: u32 = typed_call!(
+            FAMILY,
+            0x00ed_0883,
+            super::stat::crt_lc_map_string_a(
+                e,
                 0u32,
                 handle,
                 kind,
@@ -164,11 +162,9 @@ fn build_ctype(e: &mut Engine, info: u32, local: u32, tables: &mut Tables) -> bo
                 0xffu32,
                 codepage,
                 0u32
-            ],
-        )
-        .u32()
-            == 0
-        {
+            )
+        );
+        if mapped == 0 {
             return false;
         }
     }

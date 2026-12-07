@@ -13,9 +13,8 @@ use super::{
 };
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `strrchr` (`00ec6e30`) and `_cftoe` (`00ed1d87`).
+/// `strrchr` (`00ec6e30`).
 const STRRCHR: u32 = 0x00ec_6e30;
-const CFTOE: u32 = 0x00ed_1d87;
 /// The import slots of KERNEL32 `WideCharToMultiByte` and `GetLastError`.
 const WIDE_CHAR_TO_MULTI_BYTE: u32 = 0x00fd_f170;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
@@ -283,12 +282,19 @@ pub fn cftoa_l(
                 size.wrapping_sub(2)
             };
             let inner = target.wrapping_add(2);
-            let result = e
-                .call(
-                    CFTOE,
-                    &args![value, inner, inner_size, unsigned(precision), 0u32],
+            let result: i32 = typed_call!(
+                FAMILY,
+                0x00ed_1d87,
+                super::cvt::cftoe(
+                    e,
+                    Ptr::new(value),
+                    Ptr::new(inner),
+                    inner_size,
+                    precision,
+                    0u32
                 )
-                .u32();
+            );
+            let result = unsigned(result);
             if result != 0 {
                 e.mem.set_u8(target, 0);
                 locale::release(e, update);

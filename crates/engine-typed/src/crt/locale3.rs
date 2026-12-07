@@ -19,17 +19,9 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 const FREE: u32 = 0x00ec_d291;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `__invoke_watson` (`00ec7b08`, five words), `isdigit` (`00ec8860`), `___crtLCMapStringA`
-/// (`00ed0883`, nine words), `__crtLCMapStringW` (`00ee4774`, eight words), the
-/// `_LocaleUpdate`-taking `__crtGetLocaleInfoA` worker (`00ee1e2b`, six words), `_iswctype_l`
-/// (`00ee2332`: character, mask, `_LocaleUpdate` object) and `__setmbcp`'s `__finally` block
-/// (`00ed4145`), all cdecl.
+/// `__invoke_watson` (`00ec7b08`, five words) and `__setmbcp`'s `__finally` block (`00ed4145`),
+/// cdecl.
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const ISDIGIT: u32 = 0x00ec_8860;
-const LC_MAP_STRING_A: u32 = 0x00ed_0883;
-const LC_MAP_STRING_W: u32 = 0x00ee_4774;
-const GET_LOCALE_INFO_A_WORKER: u32 = 0x00ee_1e2b;
-const ISWCTYPE_L: u32 = 0x00ee_2332;
 const SETMBCP_FINALLY: u32 = 0x00ed_4145;
 /// Import slots: `GetCPInfo`, `IsValidCodePage`, `GetOEMCP`, `GetACP`, `GetLocaleInfoW`,
 /// `GetLastError`, `InterlockedDecrement` and `InterlockedIncrement`.
@@ -167,13 +159,19 @@ pub fn set_sb_up_low(e: &mut Engine, info: u32) {
                 e, 0u32, 1u32, bytes, 0x100u32, types, code_page, lcid, 0u32
             )
         );
-        e.call(
-            LC_MAP_STRING_A,
-            &args![0u32, lcid, 0x100u32, bytes, 0x100u32, lower, 0x100u32, code_page, 0u32],
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ed_0883,
+            super::stat::crt_lc_map_string_a(
+                e, 0u32, lcid, 0x100u32, bytes, 0x100u32, lower, 0x100u32, code_page, 0u32
+            )
         );
-        e.call(
-            LC_MAP_STRING_A,
-            &args![0u32, lcid, 0x200u32, bytes, 0x100u32, upper, 0x100u32, code_page, 0u32],
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ed_0883,
+            super::stat::crt_lc_map_string_a(
+                e, 0u32, lcid, 0x200u32, bytes, 0x100u32, upper, 0x100u32, code_page, 0u32
+            )
         );
         for i in 0..0x100u32 {
             let kind = e.mem.u16(types + i * 2);
@@ -448,7 +446,8 @@ pub fn getlocaleinfo(
     e.mem.set_u8(out, 0);
     for i in 0..4u32 {
         let c = e.mem.u8(INT_FIELD_BUFFER + i * 2);
-        if e.call(ISDIGIT, &args![u32::from(c)]).u32() == 0 {
+        let digit: u32 = typed_call!(FAMILY, 0x00ec_8860, super::scanf::isdigit(e, u32::from(c)));
+        if digit == 0 {
             break;
         }
         let value = e
@@ -558,11 +557,11 @@ pub fn crt_get_locale_info_a(
     code_page: u32,
 ) -> u32 {
     with_locale_update(e, locale, |e, update| {
-        e.call(
-            GET_LOCALE_INFO_A_WORKER,
-            &args![update, lcid, field, buffer, size, code_page],
+        typed_call!(
+            FAMILY,
+            0x00ee_1e2b,
+            super::io2::crt_get_locale_info_a_stat(e, update, lcid, field, buffer, size, code_page)
         )
-        .u32()
     })
 }
 
@@ -644,7 +643,12 @@ pub fn towlower_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
                 u32::from(wide)
             }
         } else if wide < 0x100 {
-            if e.call(ISWCTYPE_L, &args![c, 1u32, update]).u32() != 0 {
+            let upper: u32 = typed_call!(
+                FAMILY,
+                0x00ee_2332,
+                super::io2::iswctype_l(e, c, 1u32, update)
+            );
+            if upper != 0 {
                 let map = e.mem.u32(info.wrapping_add(0xcc));
                 u32::from(e.mem.u8(map.wrapping_add(u32::from(wide))))
             } else {
@@ -653,12 +657,13 @@ pub fn towlower_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
         } else {
             e.mem.set_u32(slot, c);
             let code_page = e.mem.u32(info.wrapping_add(4));
-            let mapped = e
-                .call(
-                    LC_MAP_STRING_W,
-                    &args![update, handle, 0x100u32, slot, 1u32, lowered, 1u32, code_page],
+            let mapped: u32 = typed_call!(
+                FAMILY,
+                0x00ee_4774,
+                super::io2::crt_lcmap_string_w(
+                    e, update, handle, 0x100u32, slot, 1u32, lowered, 1u32, code_page
                 )
-                .u32();
+            );
             if mapped != 0 {
                 u32::from(e.mem.u16(lowered))
             } else {

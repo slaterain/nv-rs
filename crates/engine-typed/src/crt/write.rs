@@ -10,9 +10,7 @@
 use super::{crt_c, low_half, lowio, math, runtime, signed, threads, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `_isleadbyte` (`00ed41d4`), `_mbtowc_l` (`00ee3928`) and `__initconout` (`00ee626f`), cdecl.
-const ISLEADBYTE: u32 = 0x00ed_41d4;
-const MBTOWC_L: u32 = 0x00ee_3928;
+/// `__initconout` (`00ee626f`), cdecl.
 const INITCONOUT: u32 = 0x00ee_626f;
 /// Import slots: `WriteFile`, `GetLastError`, `WideCharToMultiByte`, `GetConsoleCP`,
 /// `GetConsoleMode`, `WriteConsoleW`, `GetConsoleOutputCP` and `WriteConsoleA`.
@@ -184,6 +182,16 @@ fn to_wide(e: &mut Engine, wide: u32, from: u32, size: u32) -> i32 {
     typed_call!(FAMILY, 0x00ee_3a3f, mbtowc(e, wide, from, size))
 }
 
+/// `_isleadbyte` of the byte the console write is at, sign-extended as the exe passes it.
+fn lead_byte(e: &mut Engine, c: u8) -> bool {
+    let lead: u32 = typed_call!(
+        FAMILY,
+        0x00ed_41d4,
+        super::scanf::isleadbyte(e, unsigned(i32::from(i8::from_ne_bytes([c]))))
+    );
+    lead != 0
+}
+
 /// `_write_nolock`'s console path (`00edc157`..`00edc3a0`). ANSI characters become a wide character
 /// (`_mbtowc`; a lead byte takes the next byte too, and a lead byte at the very end is kept in
 /// `ioinfo` +0x34 with +0x38 set, to go before the next write's first byte), are converted to the
@@ -218,14 +226,7 @@ fn write_console(
                 e.mem.set_u8(character + 1, c);
                 e.mem.set_u32(entry + 0x38, 0);
                 to_wide(e, wide, character, 2)
-            } else if e
-                .call(
-                    ISLEADBYTE,
-                    &args![unsigned(i32::from(i8::from_ne_bytes([c])))],
-                )
-                .u32()
-                != 0
-            {
+            } else if lead_byte(e, c) {
                 let left = start.wrapping_sub(at).wrapping_add(count);
                 if left <= 1 {
                     counts.characters = counts.characters.wrapping_add(1);
@@ -473,7 +474,11 @@ fn write_utf8(e: &mut Engine, handle: u32, start: u32, count: u32, ebp: u32, cou
 // Typed from 00ee3a3f
 /// `_mbtowc`, cdecl: wide out, text, size: `_mbtowc_l(out, text, size, NULL)`, the current locale.
 pub fn mbtowc(e: &mut Engine, out: u32, text: u32, size: u32) -> i32 {
-    e.call(MBTOWC_L, &args![out, text, size, 0u32]).i32()
+    typed_call!(
+        FAMILY,
+        0x00ee_3928,
+        super::scanf::mbtowc_l(e, out, text, size, 0u32)
+    )
 }
 
 // Typed from 00ee46af

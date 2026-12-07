@@ -2,13 +2,14 @@
 //! its translation.
 //!
 //! The locales are the test's own ([`LOCALES`]), answered by a `GetLocaleInfoA` that fails for the
-//! `LCTYPE` the case names; `EnumSystemLocalesA` calls the callback it is given by address with each
-//! of [`ENUMERATED`] (one an unknown `LCID`) until it answers 0. The name tables, the default
-//! countries and the texts the search compares with are written where the exe has them. What
-//! stands in, besides the family's [`world`], each logging its words: those two, `GetACP`,
-//! `GetUserDefaultLCID`, `IsValidCodePage` (all but 437), `IsValidLocale` (all but Spanish),
-//! `atol`'s body (decimal digits) and `strcpy_s`. `_getptd`, `errno`, the invalid-parameter report and
-//! the string routines run as the family's; the search state is the world's thread block's.
+//! `LCTYPE` the case names; `EnumSystemLocalesA` calls the callback it is given by address with
+//! each of [`ENUMERATED`] (one an unknown `LCID`) until it answers 0. The name tables, the default
+//! countries and the texts the search compares with are written where the exe has them. What stands
+//! in, besides the family's [`world`], each logging its words: those two, `GetACP`,
+//! `GetUserDefaultLCID`, `IsValidCodePage` (all but 437) and `IsValidLocale` (all but Spanish);
+//! where the code page's number or the copy is reached, `atol` and `strcpy_s` too, by address
+//! ([`number_and_copy`]). `_getptd`, `errno`, the invalid-parameter report and the string routines
+//! run as the family's; the search state is the world's thread block's.
 
 use super::*;
 use engine_typed::crt::qualified;
@@ -193,6 +194,11 @@ fn locale_world(e: &mut Engine) {
         log(e, 0xf238, a[1]);
         ret(u32::from(a[0] != 0x0c0a))
     });
+}
+
+/// `atol` (decimal digits) and `strcpy_s` (answering [`COPY_ANSWER`]) standing in. They are the
+/// family's, so the tests that stand them in go by address.
+fn number_and_copy(e: &mut Engine) {
     e.register(0x00ec_a6bd, |e, a| {
         log(e, 0xa6bd, a[0]);
         let mut value = 0u32;
@@ -345,7 +351,7 @@ fn translate_name() {
 #[test]
 fn process_code_page() {
     Diff::new(entry!(0x00ee_0a9f, qualified::process_code_page(u32, u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0x0409, 0x0814, 0x1234]),
@@ -353,6 +359,7 @@ fn process_code_page() {
         ])
         .setup(|e, case| {
             locale_world(e);
+            number_and_copy(e);
             e.mem.set_u32(FAIL_KIND, case.word(2));
             e.mem.set_u32(STATE + 0x1c, case.word(1));
             let code_page = match case.word(0) {
@@ -563,7 +570,7 @@ fn get_qualified_locale() {
         0x00ee_0ff8,
         qualified::get_qualified_locale(u32, u32, u32) -> u32
     ))
-    .common()
+    .by_address()
     .max_cases(700)
     .inputs(&[
         Input::Of(&[1, 0]),
@@ -576,6 +583,7 @@ fn get_qualified_locale() {
     ])
     .setup(|e, case| {
         locale_world(e);
+        number_and_copy(e);
         e.mem.set_u32(FAIL_KIND, case.word(6));
         let languages = [
             "",

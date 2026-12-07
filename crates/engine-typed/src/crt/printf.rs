@@ -13,8 +13,8 @@
 //!
 //! The conversions `__cfltcvt_l` picks between (`__cftoe_l`, `__cftof_l`, `__cftoa_l`) and
 //! `__cftog_l`'s helpers (`__fltout2`, `__fptostr`, `__cftof2_l`, `__cftoe2_l`), `__fassign_l` and
-//! `isdigit` are not this family's: they are called by address. `__cftog_l`'s stack cookie check
-//! (`00ec408c`) is not made, as in its translation.
+//! `isdigit` are this family's too (`typed_call!`). `__cftog_l`'s stack cookie check (`00ec408c`)
+//! is not made, as in its translation.
 //!
 //! **Floats.** Only `__positive` reads one: `FLDZ; FCOMP qword` and the status word's C0 and C3,
 //! which no precision or rounding changes.
@@ -28,19 +28,6 @@ const EINVAL: u32 = 0x16;
 const ERANGE: u32 = 0x22;
 /// `_output_s_l` (`00ed4685`), the output function `_vsprintf_s_l` hands `_vsnprintf_helper`.
 const OUTPUT_S_L: u32 = 0x00ed_4685;
-/// The conversions `__cfltcvt_l` picks between: `__cftoe_l` (`00ed1cb7`), `__cftof_l`
-/// (`00ed2211`), `__cftoa_l` (`00ed1da7`); `__cftog_l`'s helpers `__fltout2` (`00edf36b`),
-/// `__fptostr` (`00ee18cb`), `__cftof2_l` (`00ed211a`) and `__cftoe2_l` (`00ed1b48`); `__fassign_l`
-/// (`00ed1aa7`) and `isdigit` (`00ec8860`), cdecl.
-const CFTOE_L: u32 = 0x00ed_1cb7;
-const CFTOF_L: u32 = 0x00ed_2211;
-const CFTOA_L: u32 = 0x00ed_1da7;
-const FLTOUT2: u32 = 0x00ed_f36b;
-const FPTOSTR: u32 = 0x00ee_18cb;
-const CFTOF2_L: u32 = 0x00ed_211a;
-const CFTOE2_L: u32 = 0x00ed_1b48;
-const FASSIGN_L: u32 = 0x00ed_1aa7;
-const ISDIGIT: u32 = 0x00ec_8860;
 
 /// The frame's string stream (0x20 bytes): `_ptr` +0, `_cnt` +4, `_base` +8, `_flag` +0xc.
 const FILE_SIZE: u32 = 0x20;
@@ -331,21 +318,39 @@ pub fn cfltcvt_l(
     locale: u32,
 ) -> i32 {
     match format {
-        0x65 | 0x45 => e
-            .call(
-                CFTOE_L,
-                &args![value, buffer, size, precision, capitals, locale],
+        0x65 | 0x45 => typed_call!(
+            FAMILY,
+            0x00ed_1cb7,
+            super::cvt::cftoe_l(
+                e,
+                Ptr::new(value),
+                Ptr::new(buffer),
+                size,
+                signed(precision),
+                capitals,
+                locale
             )
-            .i32(),
-        0x66 => e
-            .call(CFTOF_L, &args![value, buffer, size, precision, locale])
-            .i32(),
-        0x61 | 0x41 => e
-            .call(
-                CFTOA_L,
-                &args![value, buffer, size, precision, capitals, locale],
+        ),
+        0x66 => typed_call!(
+            FAMILY,
+            0x00ed_2211,
+            super::cvt::cftof_l(
+                e,
+                Ptr::new(value),
+                Ptr::new(buffer),
+                size,
+                signed(precision),
+                locale
             )
-            .i32(),
+        ),
+        0x61 | 0x41 => {
+            let result: u32 = typed_call!(
+                FAMILY,
+                0x00ed_1da7,
+                super::wide::cftoa_l(e, value, buffer, size, signed(precision), capitals, locale)
+            );
+            signed(result)
+        }
         _ => typed_call!(
             FAMILY,
             0x00ed_22e9,
@@ -403,7 +408,11 @@ pub fn cftog_l(
         let digits = flt + CFTOG_DIGITS;
         let low = e.mem.u32(value);
         let high = e.mem.u32(value.wrapping_add(4));
-        e.call(FLTOUT2, &args![low, high, flt, digits, 0x16u32]);
+        let _: Ptr = typed_call!(
+            FAMILY,
+            0x00ed_f36b,
+            super::cvt::fltout2(e, low, high, Ptr::new(flt), Ptr::new(digits), 0x16u32)
+        );
         if buffer == 0 || size == 0 {
             report(e, EINVAL);
             return signed(EINVAL);
@@ -417,9 +426,12 @@ pub fn cftog_l(
         } else {
             size.wrapping_sub(sign_place)
         };
-        let error = e
-            .call(FPTOSTR, &args![at, room, unsigned(precision), flt])
-            .u32();
+        let error: i32 = typed_call!(
+            FAMILY,
+            0x00ee_18cb,
+            super::cvt::fptostr(e, Ptr::new(at), room, precision, Ptr::new(flt))
+        );
+        let error = unsigned(error);
         if error != 0 {
             e.mem.set_u8(buffer, 0);
             return signed(error);
@@ -427,20 +439,11 @@ pub fn cftog_l(
         let magnitude = signed(e.mem.u32(flt + 4).wrapping_sub(1));
         let raised = signed(e.mem.u32(before_at)) < magnitude;
         if magnitude < -4 || magnitude >= precision {
-            return e
-                .call(
-                    CFTOE2_L,
-                    &args![
-                        buffer,
-                        size,
-                        unsigned(precision),
-                        capitals,
-                        flt,
-                        1u32,
-                        locale
-                    ],
-                )
-                .i32();
+            return typed_call!(
+                FAMILY,
+                0x00ed_1b48,
+                super::cvt::cftoe2_l(e, buffer, size, precision, capitals, flt, 1u32, locale)
+            );
         }
         if raised {
             loop {
@@ -452,11 +455,11 @@ pub fn cftog_l(
             }
             e.mem.set_u8(at.wrapping_sub(2), 0);
         }
-        e.call(
-            CFTOF2_L,
-            &args![flt, buffer, size, unsigned(precision), 1u32, locale],
+        typed_call!(
+            FAMILY,
+            0x00ed_211a,
+            super::cvt::cftof2_l(e, flt, buffer, size, precision, 1u32, locale)
         )
-        .i32()
     })
 }
 
@@ -501,7 +504,8 @@ pub fn forcdecpt_l(e: &mut Engine, buffer: u32, locale: u32) {
             loop {
                 at = at.wrapping_add(1);
                 let byte = u32::from(e.mem.u8(at));
-                if e.call(ISDIGIT, &args![byte]).u32() == 0 {
+                let digit: u32 = typed_call!(FAMILY, 0x00ec_8860, super::scanf::isdigit(e, byte));
+                if digit == 0 {
                     break;
                 }
             }
@@ -598,7 +602,11 @@ pub fn positive(e: &mut Engine, value: u32) -> u32 {
 // Typed from 00ed1ae9
 /// `__fassign`, cdecl: flag, destination, text: `__fassign_l` with a null locale.
 pub fn fassign(e: &mut Engine, flag: u32, destination: u32, text: u32) {
-    e.call(FASSIGN_L, &args![flag, destination, text, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00ed_1aa7,
+        super::scanf::fassign_l(e, flag, destination, text, 0u32)
+    );
 }
 
 // Typed from 00ed1b22

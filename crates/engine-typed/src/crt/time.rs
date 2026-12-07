@@ -43,12 +43,10 @@ const TEXT_TZ: u32 = 0x0110_0850;
 /// KERNEL32 import slots: `GetTimeZoneInformation` and `WideCharToMultiByte`.
 const GET_TIME_ZONE_INFORMATION: u32 = 0x00fd_f228;
 const WIDE_CHAR_TO_MULTI_BYTE: u32 = 0x00fd_f170;
-/// `free` and `__malloc_crt` (overridable: by address), `strcpy_s`, `atol`'s body,
-/// `__mbtow_environ` and the environment's name compare.
+/// `free` and `__malloc_crt` (overridable: by address), `__mbtow_environ` and the environment's
+/// name compare.
 const FREE: u32 = 0x00ec_d291;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
-const STRCPY_S: u32 = 0x00ec_65a6;
-const ATOL: u32 = 0x00ec_a6bd;
 const MBTOW_ENVIRON: u32 = 0x00ee_63c3;
 const ENV_NAME_COMPARE: u32 = 0x00ee_63a9;
 /// `__ptlocinfo` and `__globallocalestatus`.
@@ -384,7 +382,7 @@ fn digits_end(e: &Engine, mut at: u32, plus: bool) -> u32 {
 
 /// `atol`'s body on the text at `at`, as a signed word.
 fn atol(e: &mut Engine, at: u32) -> i32 {
-    signed(e.call(ATOL, &args![at]).u32())
+    typed_call!(FAMILY, 0x00ec_a6bd, super::str2::atol_body(e, Ptr::new(at)))
 }
 
 /// `strncpy_s(to, 0x40, from, 3)`, `_invoke_watson` when it fails.
@@ -496,7 +494,12 @@ pub fn tzset_nolock(e: &mut Engine) {
                     let size =
                         typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, value)).wrapping_add(1);
                     let copy = e.mem.u32(LAST_TZ);
-                    if e.call(STRCPY_S, &args![copy, size, value]).u32() != 0 {
+                    let copied: i32 = typed_call!(
+                        FAMILY,
+                        0x00ec_65a6,
+                        super::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(value))
+                    );
+                    if copied != 0 {
                         watson(e);
                     }
                 }

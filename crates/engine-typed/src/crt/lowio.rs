@@ -25,9 +25,7 @@ const UMASK: u32 = 0x0126_fdb8;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `_chsize_nolock` (`00ee5fc4`, cdecl: handle, 64-bit size) and `_get_fmode` (`00ee6236`, cdecl:
-/// the address of a word).
-const CHSIZE_NOLOCK: u32 = 0x00ee_5fc4;
+/// `_get_fmode` (`00ee6236`, cdecl: the address of a word).
 const GET_FMODE: u32 = 0x00ee_6236;
 
 /// The Windows imports this layer calls (import slots). `__tsopen_nolock` reads `CreateFileA`'s
@@ -658,7 +656,12 @@ fn cut_ctrl_z(e: &mut Engine, open: &Open) -> Step {
     if read == 0 && last == 0x1a {
         let high = if signed(end) < 0 { NONE } else { 0 };
         let handle = open.handle(e);
-        if e.call(CHSIZE_NOLOCK, &args![handle, end, high]).u32() == NONE {
+        let cut: u32 = typed_call!(
+            FAMILY,
+            0x00ee_5fc4,
+            super::files::chsize_nolock(e, handle, end, high)
+        );
+        if cut == NONE {
             return Step::Failed;
         }
     }

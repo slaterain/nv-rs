@@ -8,8 +8,10 @@
 //! gives one of the objects, or none with the thread's locale (multibyte, or single-byte with the
 //! thread's `_ownlocale` bit 1 already set). What stands in, each logging its words:
 //! `__crtLCMapStringA_stat` (an ASCII case map, failing or answering more than it wrote as the case
-//! says), `_mbsicmp`, `_atof_l`, `__fullpath_helper`, `__loctotime64_t`, `__calloc_crt`, `free`
-//! and the kernel's functions.
+//! says), `_mbsicmp`, `_atof_l`, `__fullpath_helper`, `__loctotime64_t`, `__calloc_crt`, `free` and
+//! the kernel's functions. `__crtLCMapStringA_stat` ([`map_stand_in`]), `_atof_l`,
+//! `__fullpath_helper` and `__loctotime64_t` are the family's, so the tests that stand them in go
+//! by address.
 
 use super::*;
 use engine_typed::crt::{stat, str2, string_b};
@@ -194,9 +196,34 @@ fn locales(e: &mut Engine, kind: u32) -> u32 {
 
 /// The stand-ins every case has.
 fn stand_ins(e: &mut Engine) {
-    // `__crtLCMapStringA_stat`: the source (to its zero for a length of -1) with ASCII letters
-    // lowered (0x100) or raised (0x200). Mode 0 fails; with no target it answers the size, which
-    // mode 2 makes 0x10 more and mode 3 0x500 more; with one it writes what fits and answers that.
+    // `_mbsicmp`: 0 when the two texts are the same but for ASCII case, else 1.
+    e.register(MBSICMP, |e, a| {
+        let first = e.mem.cstr(a[0]);
+        let second = e.mem.cstr(a[1]);
+        log(e, 0x858a, first.len() as u32);
+        ret(u32::from(!first.eq_ignore_ascii_case(&second)))
+    });
+    // `__calloc_crt`: a block, or none when the case says so.
+    e.register(CALLOC_CRT, |e, a| {
+        log(e, 0x0d24, a[0]);
+        log(e, 0x0d24, a[1]);
+        if e.mem.u32(CALLOC_MODE) != 0 {
+            return ret(0);
+        }
+        let block = e.mem.alloc(a[0].wrapping_mul(a[1]).max(4));
+        ret(block)
+    });
+    e.register(FREE, |e, _| {
+        log(e, 0xd291, 0);
+        ret(0)
+    });
+}
+
+/// `__crtLCMapStringA_stat`: the source (to its zero for a length of -1) with ASCII letters
+/// lowered (0x100) or raised (0x200). Mode 0 fails; with no target it answers the size, which
+/// mode 2 makes 0x10 more and mode 3 0x500 more; with one it writes what fits and answers that.
+/// It is the family's, so the tests that reach it stand it in and go by address.
+fn map_stand_in(e: &mut Engine) {
     e.register(LC_MAP_STAT, |e, a| {
         for w in [a[1], a[2], a[4], a[6], a[7], a[8]] {
             log(e, 0x04de, w);
@@ -231,27 +258,6 @@ fn stand_ins(e: &mut Engine) {
         e.mem.write(a[5], &bytes[..n as usize]);
         ret(n)
     });
-    // `_mbsicmp`: 0 when the two texts are the same but for ASCII case, else 1.
-    e.register(MBSICMP, |e, a| {
-        let first = e.mem.cstr(a[0]);
-        let second = e.mem.cstr(a[1]);
-        log(e, 0x858a, first.len() as u32);
-        ret(u32::from(!first.eq_ignore_ascii_case(&second)))
-    });
-    // `__calloc_crt`: a block, or none when the case says so.
-    e.register(CALLOC_CRT, |e, a| {
-        log(e, 0x0d24, a[0]);
-        log(e, 0x0d24, a[1]);
-        if e.mem.u32(CALLOC_MODE) != 0 {
-            return ret(0);
-        }
-        let block = e.mem.alloc(a[0].wrapping_mul(a[1]).max(4));
-        ret(block)
-    });
-    e.register(FREE, |e, _| {
-        log(e, 0xd291, 0);
-        ret(0)
-    });
 }
 
 /// The case map's mode: as it is, failing, answering 0x10 more, answering 0x500 more.
@@ -279,7 +285,7 @@ const CHARACTERS: &[u32] = &[
 #[test]
 fn tolower_l() {
     Diff::new(entry!(0x00ec_6695, stat::tolower_l(u32, u32) -> u32))
-        .common()
+        .by_address()
         .max_cases(300)
         .inputs(&[
             Input::Of(CHARACTERS),
@@ -288,6 +294,7 @@ fn tolower_l() {
         ])
         .setup(|e, case| {
             let locale = locales(e, case.word(1));
+            map_stand_in(e);
             e.mem.set_u32(MAP_MODE, case.word(2));
             vec![case.word(0), locale]
         })
@@ -298,7 +305,7 @@ fn tolower_l() {
 #[test]
 fn toupper_l() {
     Diff::new(entry!(0x00ec_a6de, str2::toupper_l(u32, u32) -> u32))
-        .common()
+        .by_address()
         .max_cases(300)
         .inputs(&[
             Input::Of(CHARACTERS),
@@ -307,6 +314,7 @@ fn toupper_l() {
         ])
         .setup(|e, case| {
             let locale = locales(e, case.word(1));
+            map_stand_in(e);
             e.mem.set_u32(MAP_MODE, case.word(2));
             vec![case.word(0), locale]
         })
@@ -321,7 +329,7 @@ fn stricmp_l() {
         0x00ec_680f,
         stat::stricmp_l(Ptr, Ptr, u32) -> i32
     ))
-    .common()
+    .by_address()
     .max_cases(400)
     .inputs(&[
         Input::Of(&[1, 9, 4, 0, 0xff, 0x100]),
@@ -330,6 +338,7 @@ fn stricmp_l() {
     ])
     .setup(|e, case| {
         let locale = locales(e, case.word(2));
+        map_stand_in(e);
         e.mem.write(OUT, b"hello.world\0");
         let at = |w: u32| match w {
             0x100 => 0,
@@ -353,7 +362,7 @@ fn strlwr_s_l() {
         0x00ec_8fb7,
         stat::strlwr_s_l(Ptr, u32, u32) -> u32
     ))
-    .common()
+    .by_address()
     .max_cases(500)
     .inputs(&[
         Input::Of(&[1, 9, 0, 0xff, 0x100]),
@@ -363,6 +372,7 @@ fn strlwr_s_l() {
     ])
     .setup(|e, case| {
         let locale = locales(e, case.word(2));
+        map_stand_in(e);
         e.mem.set_u32(MAP_MODE, case.word(3));
         let string = if case.word(0) == 0x100 {
             0
@@ -378,7 +388,7 @@ fn strlwr_s_l() {
 #[test]
 fn strlwr_s() {
     Diff::new(entry!(0x00ec_8feb, stat::strlwr_s(Ptr, u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[
             Input::Of(&[1, 9, 0x100]),
             Input::Of(SIZES),
@@ -387,6 +397,7 @@ fn strlwr_s() {
         ])
         .setup(|e, case| {
             locales(e, case.word(2));
+            map_stand_in(e);
             e.mem.set_u32(MAP_MODE, case.word(3));
             let string = if case.word(0) == 0x100 {
                 0
@@ -406,7 +417,7 @@ fn strlwr_s_l_stat() {
         0x00ec_8e34,
         string_b::strlwr_s_l_stat(Ptr, u32, u32) -> i32
     ))
-    .common()
+    .by_address()
     .max_cases(300)
     .inputs(&[
         Input::Of(&[1, 9, 2, 0x100]),
@@ -416,6 +427,7 @@ fn strlwr_s_l_stat() {
     ])
     .setup(|e, case| {
         let locale = locales(e, case.word(2));
+        map_stand_in(e);
         e.mem.set_u32(MAP_MODE, case.word(3));
         let string = if case.word(0) == 0x100 {
             0
@@ -434,7 +446,7 @@ fn crt_lc_map_string_a() {
         0x00ed_0883,
         stat::crt_lc_map_string_a(u32, u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .common()
+    .by_address()
     .inputs(&[
         Input::Of(KINDS),
         Input::Of(&[0x100, 0x200]),
@@ -444,6 +456,7 @@ fn crt_lc_map_string_a() {
     ])
     .setup(|e, case| {
         let locale = locales(e, case.word(0));
+        map_stand_in(e);
         e.mem.set_u32(MAP_MODE, case.word(4));
         let target = if case.word(3) == 0 { 0 } else { OUT + 0x80 };
         vec![
@@ -518,11 +531,12 @@ fn ismbblead() {
 #[test]
 fn mbctolower_l() {
     Diff::new(entry!(0x00ed_7576, stat::mbctolower_l(u32, u32) -> u32))
-        .common()
+        .by_address()
         .max_cases(300)
         .inputs(&[Input::Of(CHARACTERS), Input::Of(KINDS), Input::Of(&[1, 0])])
         .setup(|e, case| {
             let locale = locales(e, case.word(1));
+            map_stand_in(e);
             e.mem.set_u32(MAP_MODE, case.word(2));
             vec![case.word(0), locale]
         })
@@ -533,10 +547,11 @@ fn mbctolower_l() {
 #[test]
 fn mbctolower() {
     Diff::new(entry!(0x00ed_761c, stat::mbctolower(u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[Input::Of(CHARACTERS), Input::Of(&[3, 4])])
         .setup(|e, case| {
             locales(e, case.word(1));
+            map_stand_in(e);
             vec![case.word(0)]
         })
         .run()
@@ -1031,7 +1046,7 @@ fn stat64i32() {
     let paths: Vec<u32> = (0..=STAT_PATHS.len() as u32).collect();
     let paths: &'static [u32] = paths.leak();
     Diff::new(entry!(0x00ec_923c, stat::stat64i32(Ptr, Ptr) -> i32))
-        .common()
+        .by_address()
         .max_cases(600)
         .inputs(&[
             Input::Of(paths),
@@ -1067,7 +1082,7 @@ fn stat64i32() {
 #[test]
 fn atof() {
     Diff::new(entry!(0x00ec_a573, str2::atof(Ptr) -> f64))
-        .common()
+        .by_address()
         .inputs(&[Input::Of(&[1, 0, 9])])
         .setup(|e, case| {
             locales(e, 4);
