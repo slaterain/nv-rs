@@ -15,8 +15,9 @@
 //! - Functions that open a `BSCriticalSection` scope guard
 //!   (`00404eb0`/`00404ee0`) are translated with it as a block: the guard is
 //!   destroyed on every exit, after the `NiPointer` locals.
-//! - x87: float arithmetic is computed in `f64` and rounded to `f32` at each
-//!   `float` store; copies through `FLD`/`FSTP` quieten signalling NaNs.
+//! - x87: each arithmetic instruction is one step of `crate::x87`, rounded to
+//!   the control word's precision, and to `f32` at each `float` store; copies
+//!   through `FLD`/`FSTP` quieten signalling NaNs.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -155,11 +156,12 @@ const SETTING_A: u32 = 0x011d_5d64;
 const SETTING_B: u32 = 0x011d_5d74;
 const SETTING_MULTIPLIER: u32 = 0x011f_9158;
 const SETTING_TO_CLAMP: u32 = 0x011d_5d4c;
-const TREE_DISTANCE_SETTING: u32 = 0x011d_5d98;
+/// `iCanopyShadowScale:SpeedTree`.
+const CANOPY_SHADOW_SCALE_SETTING: u32 = 0x011d_5d98;
 /// Accessor of an integer setting's value pointer (`0043d4d0`).
 const SETTING_VALUE_WORD: u32 = 0x0043_d4d0;
-/// The setter of the tree distance float static (`00664720`).
-const SET_TREE_DISTANCE: u32 = 0x0066_4720;
+/// The setter of the canopy shadow scale's float static (`00664720`).
+const SET_CANOPY_SHADOW_SCALE: u32 = 0x0066_4720;
 /// `0084d030`: a float read from the object in `ECX` (returned in `ST0`).
 const FRAME_TIME: u32 = 0x0084_d030;
 /// Wind update helpers: `CSpeedTreeRT::SetCamera` (`00b06c10`, Xbox PDB name:
@@ -604,7 +606,7 @@ pub fn fn_006652c0(e: &mut Engine, this: Ptr, value: u8) {
 /// the manager has a billboard material (`spBillboardMatProp`) and the
 /// object's `00450570` is set, the three colour setters are called with the
 /// colour `00891170` gives. Then the manager's `006658b0` runs. In both
-/// cases the tree distance static (`00664720`, from the setting at
+/// cases the canopy shadow scale static (`00664720`, from the setting at
 /// `011d5d98`) and the clamped static (`00665520`, from `011d5d4c`) are set.
 pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
     e.with_stack(0x48, |e, block| {
@@ -616,9 +618,10 @@ pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
         let colour = block.addr() + 0x3c;
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
         if skip_update == 0 {
-            let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f32();
-            let total = (frame_time as f64 + e.global::<f32>(TIME_ACCUMULATOR) as f64) as f32;
-            e.set_global(TIME_ACCUMULATOR, total);
+            let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f64();
+            // 00665300: `FADD dword`, then `FSTP dword`.
+            let total = x87_add(frame_time, x87_m32(e.global(TIME_ACCUMULATOR)));
+            e.set_global(TIME_ACCUMULATOR, x87_store32(total));
             let accumulated = load_float(e, TIME_ACCUMULATOR);
             e.call(SPEEDTREE_SET_TIME, &args![accumulated]);
         }
@@ -650,32 +653,36 @@ pub fn fn_006652e0(e: &mut Engine, camera: u32, skip_update: u8) {
             let singleton = manager(e);
             e.call(0x0066_58b0, &args![singleton]);
         }
-        let distance_pointer = e
-            .call(SETTING_VALUE_WORD, &args![TREE_DISTANCE_SETTING])
+        let scale_pointer = e
+            .call(SETTING_VALUE_WORD, &args![CANOPY_SHADOW_SCALE_SETTING])
             .u32();
-        let distance = e.mem.u32(distance_pointer);
-        e.call(SET_TREE_DISTANCE, &args![distance]);
+        let scale = e.mem.u32(scale_pointer);
+        e.call(SET_CANOPY_SHADOW_SCALE, &args![scale]);
         let pointer = e.call(SETTING_VALUE, &args![SETTING_TO_CLAMP]).u32();
         let value = load_float(e, pointer);
         e.call(0x0066_5520, &args![value]);
     });
 }
 
+/// The `TES` singleton's `+0x68` word (`008d8520`); the singleton is loaded
+/// again at every use (006653bc, 006653ef, 00665430, 0066544a).
+fn tes_field_68(e: &mut Engine) -> u32 {
+    let tes = e.global::<u32>(TES_SINGLETON);
+    typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes))
+}
+
 /// The `TES`-dependent part of `006652e0`: the wind speed and the billboard
 /// material colours. `colour` is the local the colour is copied to.
 fn update_from_tes(e: &mut Engine, colour: u32) {
+    if e.global::<u32>(TES_SINGLETON) == 0 || tes_field_68(e) == 0 {
+        return;
+    }
     let tes = e.global::<u32>(TES_SINGLETON);
-    if tes == 0 {
-        return;
-    }
-    if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes)) == 0 {
-        return;
-    }
     if e.call(TES_INTERIOR_CELL, &args![tes]).u32() != 0 {
         let this = manager(e);
         e.set(this, BSTreeManager::fWindSpeed, 0.0);
     } else {
-        let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes));
+        let object = tes_field_68(e);
         let speed = e.call(FLOAT_OF_OBJECT, &args![object]).f32();
         let this = manager(e);
         e.set(this, BSTreeManager::fWindSpeed, speed);
@@ -685,11 +692,11 @@ fn update_from_tes(e: &mut Engine, colour: u32) {
     if pointer_get(e, material_slot) == 0 {
         return;
     }
-    let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes));
+    let object = tes_field_68(e);
     if e.call(OBJECT_OF_OBJECT, &args![object]).u32() == 0 {
         return;
     }
-    let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, tes));
+    let object = tes_field_68(e);
     let inner = e.call(OBJECT_OF_OBJECT, &args![object]).u32();
     let source = e.call(COLOR_POINTER, &args![inner]).u32();
     for lane in 0..3u32 {
@@ -773,9 +780,10 @@ pub fn bs_tree_manager_get_canopy_shadow(e: &mut Engine) -> u32 {
     with_guard(e, 0x275, |e| {
         let this = manager(e);
         if pointer_get(e, this.addr() + BSTreeManager::spCanopyShadow.off) == 0 {
-            let tes = e.global::<u32>(TES_SINGLETON);
-            if tes != 0 {
+            if e.global::<u32>(TES_SINGLETON) != 0 {
                 let this = manager(e);
+                // 0066568a: loaded again after the singleton call.
+                let tes = e.global::<u32>(TES_SINGLETON);
                 e.call(
                     CREATE_TEXTURE_IMAGE,
                     &args![
@@ -878,72 +886,78 @@ pub fn bs_tree_manager_clear_canopy_shadow(e: &mut Engine) {
 /// frame-time products of two more settings to `00bb1390`; the previous
 /// wind speed is then stored.
 pub fn fn_006658b0(e: &mut Engine, this: Ptr<BSTreeManager>) {
-    let wind_bits = e.mem.u32(this.addr() + BSTreeManager::fWindSpeed.off);
+    // Loaded from the manager again at each use.
+    let wind = this.addr() + BSTreeManager::fWindSpeed.off;
+    let load = |e: &Engine, address: u32| x87_load32(e.mem.u32(address));
+    let operand = |e: &Engine, address: u32| x87_m32(e.mem.u32(address));
     if e.global::<u32>(LAST_WIND_SPEED_READY) & 1 == 0 {
         let flags = e.global::<u32>(LAST_WIND_SPEED_READY);
         e.set_global(LAST_WIND_SPEED_READY, flags | 1);
-        e.set_global(LAST_WIND_SPEED, x87_quiet_bits(wind_bits));
+        e.set_global(LAST_WIND_SPEED, x87_quiet_bits(e.mem.u32(wind)));
     }
-    let wind = load_float(e, this.addr() + BSTreeManager::fWindSpeed.off);
-    let zero = e.global::<f64>(DOUBLE_ZERO);
-    let scale = (wind as f64 * e.global::<f64>(DOUBLE_WIND_SCALE)) as f32;
-    let mut sum = 0.0f32;
+    let scale = x87_store32(x87_mul(load(e, wind), e.global::<f64>(DOUBLE_WIND_SCALE)));
+    let mut sum = 0.0f32.to_bits();
     for phase in 0..4u32 {
-        let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f32();
+        let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f64();
         let phase_address = PHASES + phase * 4;
-        let advanced = (frame_time as f64 + e.global::<f32>(phase_address) as f64) as f32;
+        let advanced = x87_store32(x87_add(frame_time, operand(e, phase_address)));
         e.set_global(phase_address, advanced);
-        if wind as f64 != zero {
-            let current = e.global::<f32>(phase_address) as f64;
-            let last = e.global::<f32>(LAST_WIND_SPEED) as f64;
-            e.set_global(phase_address, (current * last / wind as f64) as f32);
+        // 00665941: skipped only for an ordered equal.
+        if load(e, wind) != e.global::<f64>(DOUBLE_ZERO) {
+            let product = x87_mul(load(e, phase_address), operand(e, LAST_WIND_SPEED));
+            let rescaled = x87_store32(x87_div(product, operand(e, wind)));
+            e.set_global(phase_address, rescaled);
         }
-        let amplitude = (wind as f64 * e.global::<f64>(DOUBLE_TWENTY)) as f32;
-        let first_product = ((amplitude as f64 * e.global::<f32>(SWAY_TABLE + phase * 8) as f64)
-            * e.global::<f32>(phase_address) as f64) as f32;
-        let first = e.call(SWAY_FIRST, &args![first_product]).f32();
-        let second_product = ((amplitude as f64
-            * e.global::<f32>(SWAY_TABLE + phase * 8 + 4) as f64)
-            * e.global::<f32>(phase_address) as f64) as f32;
-        let second = e.call(SWAY_SECOND, &args![second_product]).f32();
+        let amplitude = x87_store32(x87_mul(load(e, wind), e.global::<f64>(DOUBLE_TWENTY)));
+        let sway = |e: &mut Engine, function: u32, factor: u32| {
+            let product = x87_mul(x87_load32(amplitude), operand(e, factor));
+            let angle = x87_store32(x87_mul(product, operand(e, phase_address)));
+            x87_store32(e.call(function, &args![angle]).f64())
+        };
+        let first = sway(e, SWAY_FIRST, SWAY_TABLE + phase * 8);
+        let second = sway(e, SWAY_SECOND, SWAY_TABLE + phase * 8 + 4);
         if phase == 2 {
-            let term = e.call(SWAY_TERM, &args![first]).f32();
-            sum = (term as f64 + sum as f64) as f32;
-            let term = e.call(SWAY_TERM, &args![second]).f32();
-            sum = (term as f64 + sum as f64) as f32;
+            for value in [first, second] {
+                let term = e.call(SWAY_TERM, &args![value]).f64();
+                sum = x87_store32(x87_add(term, x87_m32(sum)));
+            }
         }
-        let scaled_second = (scale as f64 * second as f64) as f32;
-        let scaled_first = (scale as f64 * first as f64) as f32;
+        let scaled_second = x87_store32(x87_mul(x87_load32(scale), x87_m32(second)));
+        let scaled_first = x87_store32(x87_mul(x87_load32(scale), x87_m32(first)));
         e.call(
             SPEEDTREE_SET_WIND_DIRECTION,
             &args![phase, scaled_first, scaled_second],
         );
     }
-    let two = e.global::<f64>(DOUBLE_TWO);
-    let mut lighting = [0.0f32; 4];
+    let mut lighting = [0u32; 4];
     for (value, setting) in
         lighting
             .iter_mut()
             .zip([0x011d_5dc4u32, 0x011d_5d3c, 0x011d_5c68, 0x011d_5c74])
     {
+        // 00665a38 to 00665a59: `1 - s` kept as a `double`, then `s * sum / 2` added to it.
         let first_read = setting_float(e, setting);
-        let one_minus = 1.0f64 - first_read as f64;
+        let one_minus = x87_sub(1.0, x87_load32(first_read.to_bits()));
         let second_read = setting_float(e, setting);
-        *value = ((second_read as f64 * sum as f64) / two + one_minus) as f32;
+        let product = x87_mul(x87_load32(second_read.to_bits()), x87_m32(sum));
+        let half = x87_div(product, e.global::<f64>(DOUBLE_TWO));
+        *value = x87_store32(x87_add(half, one_minus));
     }
-    let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f32() as f64;
-    let factor = setting_float(e, 0x011d_5c5c);
-    let first_light = ((factor as f64 * frame_time) * lighting[3] as f64) as f32;
-    let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f32() as f64;
-    let factor = setting_float(e, 0x011d_5cdc);
-    let second_light = ((factor as f64 * frame_time) * lighting[2] as f64) as f32;
-    let third = (wind as f64 * lighting[1] as f64) as f32;
-    let fourth = (wind as f64 * lighting[0] as f64) as f32;
+    let scaled_time = |e: &mut Engine, setting: u32, factor: u32| {
+        let frame_time = e.call(FRAME_TIME, &args![FRAME_TIME_SOURCE]).f64();
+        let scale = setting_float(e, setting);
+        let product = x87_mul(x87_load32(scale.to_bits()), frame_time);
+        x87_store32(x87_mul(product, x87_m32(factor)))
+    };
+    let first_light = scaled_time(e, 0x011d_5c5c, lighting[3]);
+    let second_light = scaled_time(e, 0x011d_5cdc, lighting[2]);
+    let third = x87_store32(x87_mul(load(e, wind), x87_m32(lighting[1])));
+    let fourth = x87_store32(x87_mul(load(e, wind), x87_m32(lighting[0])));
     e.call(
         SPEEDTREE_SET_LIGHTING,
         &args![fourth, third, second_light, first_light],
     );
-    let bits = x87_quiet_bits(e.mem.u32(this.addr() + BSTreeManager::fWindSpeed.off));
+    let bits = x87_quiet_bits(e.mem.u32(wind));
     e.set_global(LAST_WIND_SPEED, bits);
 }
 
@@ -1941,6 +1955,21 @@ mod tests {
         );
     }
 
+    /// 0066568a: the `TES` singleton is loaded again after the manager's accessor, which can
+    /// change it.
+    #[test]
+    fn the_canopy_shadow_loads_the_tes_after_the_manager() {
+        let (mut e, log, this, _) = canopy_env(0x5555);
+        e.set_global(TES_SINGLETON, 0x100u32);
+        e.register_double(SINGLETON, move |e, _| {
+            let tes = e.global::<u32>(TES_SINGLETON);
+            e.set_global(TES_SINGLETON, tes + 1);
+            ret(this.addr())
+        });
+        e.call(0x0066_5610, &[]);
+        assert_eq!(calls_to(&log, CREATE_TEXTURE_IMAGE)[0][0], 0x102);
+    }
+
     #[test]
     fn a_loaded_canopy_shadow_is_returned_as_it_is() {
         let (mut e, log, this, _) = canopy_env(0);
@@ -2071,6 +2100,107 @@ mod tests {
         assert!(e.global::<f32>(PHASES).is_nan());
     }
 
+    /// 00665949 to 0066595f, 00665975 to 0066598c, 00665a38 to 00665a59 and 00665afd to
+    /// 00665b05: at 24 bits every instruction rounds, not only the stores. A step between normal
+    /// floats is then the `f32` operation.
+    #[test]
+    fn the_wind_rounds_every_step_at_24_bits() {
+        let (wind, last, start, time) = (1.1f32, 0.7f32, 1.41f32, 0.1f32);
+        let frequencies = [0.15f32, 0.17];
+        let influences = [
+            (0x011d_5dc4u32, 0.002f32),
+            (0x011d_5d3c, 0.007),
+            (0x011d_5c68, 0.011),
+            (0x011d_5c74, 0.02),
+        ];
+        let (rustle_scale, rock_scale) = (0.1f32, 0.2f32);
+        let (mut e, log) = wind_env();
+        logged(&mut e, &log, FRAME_TIME, |_, _| {
+            float_ret(f64::from(0.1f32))
+        });
+        for (setting, value) in influences {
+            e.set_global(setting + 4, value);
+        }
+        e.set_global(0x011d_5c5c + 4, rustle_scale);
+        e.set_global(0x011d_5cdc + 4, rock_scale);
+        e.set_global(SWAY_TABLE, frequencies[0]);
+        e.set_global(SWAY_TABLE + 4, frequencies[1]);
+        e.set_global(PHASES, start);
+        e.set_global(LAST_WIND_SPEED_READY, 1u32);
+        e.set_global(LAST_WIND_SPEED, last);
+        let this = wind_manager(&mut e, wind);
+        crate::units::crt::set_x87_control_word(&mut e, 0x007f);
+        fn_006658b0(&mut e, this);
+        crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+
+        let advanced = time + start;
+        let phase = advanced * last / wind;
+        let one_rounding = f64::from(advanced) * f64::from(last) / f64::from(wind);
+        assert_ne!(phase, one_rounding as f32);
+        assert_eq!(e.global::<f32>(PHASES), phase);
+
+        let amplitude = wind * 20.0;
+        for (sway, frequency) in [SWAY_FIRST, SWAY_SECOND].into_iter().zip(frequencies) {
+            let angle = amplitude * frequency * phase;
+            let one_rounding = f64::from(amplitude) * f64::from(frequency) * f64::from(phase);
+            assert_ne!(angle, one_rounding as f32);
+            assert_eq!(calls_to(&log, sway)[0], vec![angle.to_bits()]);
+        }
+
+        // The sway is 7.5.
+        let [rock, rustle, rock_speed, rustle_speed] = influences.map(|(_, s)| {
+            let value = s * 7.5 / 2.0 + (1.0 - s);
+            let s = f64::from(s);
+            assert_ne!(value, (s * 7.5 / 2.0 + (1.0 - s)) as f32);
+            value
+        });
+        let scaled = |scale: f32, speed: f32| {
+            let one_rounding = f64::from(scale) * f64::from(time) * f64::from(speed);
+            assert_ne!(scale * time * speed, one_rounding as f32);
+            (scale * time * speed).to_bits()
+        };
+        assert_eq!(
+            calls_to(&log, SPEEDTREE_SET_LIGHTING),
+            vec![vec![
+                (wind * rock).to_bits(),
+                (wind * rustle).to_bits(),
+                scaled(rock_scale, rock_speed),
+                scaled(rustle_scale, rustle_speed),
+            ]]
+        );
+    }
+
+    /// 00665936, 00665969, 00665b3b, 00665b4e: the wind speed is loaded from the manager again at
+    /// each use, after the calls between them.
+    #[test]
+    fn the_wind_speed_is_read_again_after_every_call() {
+        let (mut e, log) = wind_env();
+        let this = wind_manager(&mut e, 2.0);
+        logged_with(&mut e, &log, SPEEDTREE_SET_WIND_DIRECTION, move |e, a| {
+            e.set(this, BSTreeManager::fWindSpeed, 3.0 + a[0] as f32);
+            Ret::default()
+        });
+        for setting in [0x011d_5dc4u32, 0x011d_5d3c] {
+            e.set_global(setting + 4, 0.0f32);
+        }
+        e.call(0x0066_58b0, &args![this]);
+        // `20 * wind * 1.0 * phase`, the phase `0.25 * 2 / wind`.
+        let angle = |wind: f32| (20.0 * wind * (0.25 * 2.0 / wind)).to_bits();
+        let angles = calls_to(&log, SWAY_FIRST);
+        assert_eq!(
+            angles,
+            vec![
+                vec![angle(2.0)],
+                vec![angle(3.0)],
+                vec![angle(4.0)],
+                vec![angle(5.0)]
+            ]
+        );
+        assert_eq!(e.global::<f32>(PHASES + 12), 0.25 * 2.0 / 5.0);
+        let lighting = calls_to(&log, SPEEDTREE_SET_LIGHTING);
+        assert_eq!(lighting[0][..2], [6.0f32.to_bits(); 2]);
+    }
+
     /// Everything `006652e0` calls, recording; the camera position is
     /// `(1, 2, signalling NaN)`.
     struct Update {
@@ -2089,7 +2219,7 @@ mod tests {
         logged(&mut e, &log, VECTOR_CONSTRUCT, |_, _| Ret::default());
         logged(&mut e, &log, FRAME_TIME, |_, _| float_ret(0.5));
         logged(&mut e, &log, SPEEDTREE_SET_TIME, |_, _| Ret::default());
-        logged(&mut e, &log, SET_TREE_DISTANCE, |_, _| Ret::default());
+        logged(&mut e, &log, SET_CANOPY_SHADOW_SCALE, |_, _| Ret::default());
         e.register(SETTING_VALUE_WORD, |_, a| ret(a[0] + 4));
         for addr in [
             SPEEDTREE_SET_WIND_DIRECTION,
@@ -2133,8 +2263,8 @@ mod tests {
             *seen.borrow_mut() = words;
             Ret::default()
         });
-        // The tail: the tree distance setting word and the clamped setting.
-        e.set_global(TREE_DISTANCE_SETTING + 4, 100u32);
+        // The tail: the canopy shadow scale setting and the clamped setting.
+        e.set_global(CANOPY_SHADOW_SCALE_SETTING + 4, 100u32);
         e.set_global(SETTING_TO_CLAMP + 4, 0.5f32);
         Update {
             e,
@@ -2149,7 +2279,7 @@ mod tests {
     fn the_update_without_the_byte_work_only_sets_the_statics() {
         let mut u = update_env();
         u.e.call(0x0066_52e0, &args![0u32, 1u32]);
-        assert_eq!(calls_to(&u.log, SET_TREE_DISTANCE), vec![vec![100]]);
+        assert_eq!(calls_to(&u.log, SET_CANOPY_SHADOW_SCALE), vec![vec![100]]);
         assert_eq!(u.e.global::<f32>(CLAMPED_STATIC), 0.5);
         assert!(calls_to(&u.log, SPEEDTREE_SET_TIME).is_empty());
         assert!(u.camera_call.borrow().is_empty());
@@ -2189,7 +2319,61 @@ mod tests {
         );
         // The manager's wind update ran.
         assert_eq!(calls_to(&u.log, SPEEDTREE_SET_LIGHTING).len(), 1);
-        assert_eq!(calls_to(&u.log, SET_TREE_DISTANCE), vec![vec![100]]);
+        assert_eq!(calls_to(&u.log, SET_CANOPY_SHADOW_SCALE), vec![vec![100]]);
+    }
+
+    /// 00665300: `FADD` keeps the NaN with the larger significand.
+    #[test]
+    fn the_time_takes_the_larger_of_two_nans() {
+        let mut u = update_env();
+        logged(&mut u.e, &u.log, FRAME_TIME, |_, _| {
+            float_ret(f64::from(f32::from_bits(0x7fc0_0001)))
+        });
+        u.e.set_global(TIME_ACCUMULATOR, 0x7fc0_0002u32);
+        u.e.call(0x0066_52e0, &args![0u32, 0u32]);
+        assert_eq!(u.e.global::<u32>(TIME_ACCUMULATOR), 0x7fc0_0002);
+    }
+
+    /// 006653cf, 006653ef, 00665430, 0066544a: the `TES` singleton is loaded again before each use.
+    #[test]
+    fn the_update_loads_the_tes_again_after_every_call() {
+        let mut u = update_env();
+        u.e.set_global(TES_SINGLETON, 0x100u32);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        for (reader, answer) in [
+            (TES_FIELD_68, 0x4000u32),
+            (TES_INTERIOR_CELL, 0),
+            (FLOAT_OF_OBJECT, 0),
+            (OBJECT_OF_OBJECT, 0x4200),
+        ] {
+            let seen = seen.clone();
+            u.e.register_double(reader, move |e, a| {
+                seen.borrow_mut().push((reader, a[0]));
+                let tes = e.global::<u32>(TES_SINGLETON);
+                e.set_global(TES_SINGLETON, tes + 1);
+                ret(answer)
+            });
+        }
+        let colour = u.e.mem.alloc(12);
+        u.e.register_double(COLOR_POINTER, move |_, _| ret(colour));
+        for setter in [COLOR_SETTER_NOOP, COLOR_SETTER] {
+            u.e.register(setter, |_, _| Ret::default());
+        }
+        u.e.set(u.this, BSTreeManager::spBillboardMatProp, Ptr::new(0x5000));
+        u.e.call(0x0066_52e0, &args![0u32, 0u32]);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                (TES_FIELD_68, 0x100),
+                (TES_INTERIOR_CELL, 0x101),
+                (TES_FIELD_68, 0x102),
+                (FLOAT_OF_OBJECT, 0x4000),
+                (TES_FIELD_68, 0x104),
+                (OBJECT_OF_OBJECT, 0x4000),
+                (TES_FIELD_68, 0x106),
+                (OBJECT_OF_OBJECT, 0x4000),
+            ]
+        );
     }
 
     #[test]

@@ -68,10 +68,10 @@ const OPERATOR_NEW: u32 = 0x0040_1000;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The INI setting `bForceFullLOD` (`011d5d00`) and its value accessor
-/// (`00408d60`); the setting holding the tree distance (`011d5d98`) and its
+/// (`00408d60`); the INI setting `iCanopyShadowScale` (`011d5d98`) and its
 /// accessor (`0043d4d0`).
 const FORCE_FULL_LOD_SETTING: u32 = 0x011d_5d00;
-const TREE_DISTANCE_SETTING: u32 = 0x011d_5d98;
+const CANOPY_SHADOW_SCALE_SETTING: u32 = 0x011d_5d98;
 const SETTING_VALUE_BYTE: u32 = 0x0040_8d60;
 const SETTING_VALUE_WORD: u32 = 0x0043_d4d0;
 /// `NiColor::NiColor(r, g, b)` (`00416870`, thiscall, `RET 0xc`).
@@ -179,11 +179,11 @@ pub fn bs_tree_manager_bs_tree_manager(
     e.call(0x00b0_7db0, &args![4u32]);
     e.call(0x00b0_84f0, &args![1u32]);
     e.call(0x00b0_d7b0, &args![1u32]);
-    let distance_pointer = e
-        .call(SETTING_VALUE_WORD, &args![TREE_DISTANCE_SETTING])
+    let scale_pointer = e
+        .call(SETTING_VALUE_WORD, &args![CANOPY_SHADOW_SCALE_SETTING])
         .u32();
-    let distance = e.mem.u32(distance_pointer);
-    e.call(0x0066_4720, &args![distance]);
+    let scale = e.mem.u32(scale_pointer);
+    e.call(0x0066_4720, &args![scale]);
 
     let map_memory = e.call(OPERATOR_NEW, &args![0x40u32]).u32();
     let map = if map_memory != 0 {
@@ -385,7 +385,7 @@ mod tests {
                 COLOR_SETTER,
             ],
         );
-        // The settings: a full-LOD byte of 2, the tree distance word 100.
+        // The settings: a full-LOD byte of 2, the canopy shadow scale 100.
         let setting_byte = e.mem.alloc(8);
         e.mem.set_u8(setting_byte, 2);
         let setting_word = e.mem.alloc(8);
