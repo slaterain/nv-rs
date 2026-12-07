@@ -7,6 +7,7 @@
 //! the free, the effect item's destructor and cost, the `MagicItem` destructor and the "can not
 //! wear" test are logging stand-ins.
 
+use super::{link, ret};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::enchantment_item::{self as ench, EnchantmentItem};
@@ -38,13 +39,6 @@ const TYPE_ENCHANTMENT_ITEM: u32 = 0x0118_3594;
 /// The effect setting flags the code asks about.
 const FLAG_20000: u32 = 0x0002_0000;
 const FLAG_400000: u32 = 0x0040_0000;
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
 
 /// What the forms family's `TESForm` constructor and destructor do in place where their
 /// translations call: the base component's constructor, the empty list's constructor and the
@@ -156,16 +150,9 @@ fn enchantment(e: &mut Engine, effects: &[u32], data: [u32; 3], flags: u8) -> u3
     e.mem.set_u32(this + 0xc, 0x0100_0abc);
     e.mem.set_u32(this + 0x18, 0x0101_2e5c);
     e.mem.set_u32(this + 0x24, 0x0101_2e44);
-    let mut next = 0;
-    for &item in effects.iter().skip(1).rev() {
-        let node = e.mem.alloc(8);
-        e.mem.set_u32(node, item);
-        e.mem.set_u32(node + 4, next);
-        next = node;
-    }
-    e.mem
-        .set_u32(this + 0x28, effects.first().copied().unwrap_or(0));
-    e.mem.set_u32(this + 0x2c, next);
+    e.mem.set_u32(this + 0x28, 0);
+    e.mem.set_u32(this + 0x2c, 0);
+    link(e, this + 0x28, effects, false);
     e.mem.set_u32(this + 0x34, data[0]);
     e.mem.set_u32(this + 0x38, data[1]);
     e.mem.set_u32(this + 0x3c, data[2]);

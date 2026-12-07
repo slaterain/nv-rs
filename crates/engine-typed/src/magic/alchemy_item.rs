@@ -56,8 +56,8 @@ image! {
 
 /// Where the `MagicItem` subobject and its effect list sit in the object, and the data block in
 /// the subobject (object + 0xb8).
-const MAGIC_ITEM: u32 = 0x30;
-const EFFECT_LIST: u32 = 0x3c;
+pub(super) const MAGIC_ITEM: u32 = 0x30;
+pub(super) const EFFECT_LIST: u32 = 0x3c;
 const DATA_IN_MAGIC_ITEM: u32 = 0x88;
 /// The data block's size.
 const DATA_SIZE: u32 = 0x14;
@@ -122,7 +122,7 @@ const TYPE_FORM: u32 = 0x0118_3028;
 const TYPE_SPELL_ITEM: u32 = 0x0118_3060;
 const TYPE_SOUND: u32 = 0x0118_32fc;
 const TYPE_MAGIC_ITEM: u32 = 0x0118_3140;
-const TYPE_ALCHEMY_ITEM: u32 = 0x0118_30cc;
+pub(super) const TYPE_ALCHEMY_ITEM: u32 = 0x0118_30cc;
 /// The log line (cdecl, `printf`-style; an `overridable.tsv` row) and its two formats, for an
 /// addiction item and a consumption sound that do not resolve.
 const LOG: u32 = 0x005b_5e40;
@@ -166,7 +166,7 @@ fn object_of(this: u32) -> Ptr<AlchemyItem> {
 }
 
 /// The addiction item ([`addiction_item`]).
-fn addiction(e: &mut Engine, object: Ptr<AlchemyItem>) -> u32 {
+pub(super) fn addiction(e: &mut Engine, object: Ptr<AlchemyItem>) -> u32 {
     typed_call!(FAMILY, 0x0040_30b0, addiction_item(e, object))
 }
 

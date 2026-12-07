@@ -3,6 +3,45 @@
 //! family's row is `Threads::Both`, so each comparison runs under both control words.
 
 use engine as _;
+use engine_core::{Engine, Ret};
+
+/// What a stand-in that answers in `EAX` returns.
+fn ret(eax: u32) -> Ret {
+    Ret {
+        eax,
+        ..Ret::default()
+    }
+}
+
+/// What a stand-in that answers in `ST0` returns.
+fn st0(value: f64) -> Ret {
+    Ret {
+        st0: value,
+        ..Ret::default()
+    }
+}
+
+/// A block that starts with `words`, the rest zero.
+fn block(e: &mut Engine, size: u32, words: &[u32]) -> u32 {
+    let at = e.mem.alloc(size);
+    for k in 0..size / 4 {
+        let word = words.get(k as usize).copied().unwrap_or(0);
+        e.mem.set_u32(at + 4 * k, word);
+    }
+    at
+}
+
+/// Links `items` into the list that starts at `node`, with an empty node after them when `tail`.
+fn link(e: &mut Engine, mut node: u32, items: &[u32], tail: bool) {
+    for (k, &item) in items.iter().enumerate() {
+        e.mem.set_u32(node, item);
+        if tail || k + 1 < items.len() {
+            let next = block(e, 8, &[]);
+            e.mem.set_u32(node + 4, next);
+            node = next;
+        }
+    }
+}
 
 // The RTTI records the crt family's `__RTDynamicCast` reads.
 #[path = "rtti/records.rs"]
@@ -20,3 +59,6 @@ mod settings;
 // The enchantment items.
 #[path = "typed_magic/enchantments.rs"]
 mod enchantments;
+// The magic targets' active effects.
+#[path = "typed_magic/magic_target.rs"]
+mod magic_target;
