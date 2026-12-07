@@ -26,10 +26,24 @@
 //!
 //! It is a fixes row ("JohnnyGuitar's editor ids", `NV_JG_EDITOR_IDS`, on in the fixes preset,
 //! off in vanilla). Off, nothing here is installed and every site runs the exe's path.
-//! JohnnyGuitar is not listed as installed (its 408 commands are not built): a mod that checks
-//! for it is told it is absent.
+//!
+//! JohnnyGuitar answers "installed" only with the host's row `NV_JG_INSTALLED` (off in every
+//! preset, [`set_answers_installed`]): then it is in xNVSE's list of plugins (version 5.28), its 375
+//! command slots are in the table at their real opcodes ([`table`], [`slots`]) with the built
+//! commands answering ([`commands`]), WorldToScreen's camera copy is taken ([`world_to_screen`]),
+//! and its editor ids are on. Otherwise a mod that checks for it is told it is absent, and its
+//! opcodes stay empty, as without the DLL.
 
+pub mod commands;
+#[rustfmt::skip]
+pub mod slots;
+pub mod systems;
+pub mod table;
 pub mod vtables;
+pub mod world_to_screen;
+
+#[cfg(test)]
+mod test_support;
 
 // The unit tests' own program: no other crate's functions are linked in.
 #[cfg(test)]
@@ -43,7 +57,8 @@ use engine_core::extend::{Owner, SiteSlot, WrapSlot, ROUTINE_BASE};
 use engine_core::prelude::*;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// `PluginInfo::name`, its version and opcode base (`JohnnyPluginData`), and the DLL's file name.
+/// `PluginInfo::name` and its version (5.28's `NVSEPlugin_Query`, `JG_VERSION`), its opcode base
+/// (`NVSEPlugin_Load`'s `SetOpcodeBase(0x3100)`), and the DLL's file name.
 pub const NAME: &str = "JohnnyGuitarNVSE";
 pub const VERSION: u32 = 528;
 pub const OPCODE_BASE: u32 = 0x3100;
@@ -111,6 +126,9 @@ pub const SKIPPED_SITES: [SiteSlot; 9] = [
 ];
 /// `SetTemporary`'s call of `RemoveFromDataStructures` (the seam right after it).
 pub const TEMPORARY_SITE: SiteSlot = SiteSlot::new(Owner::JohnnyGuitar, 0x0048_449a);
+/// The end of `BSSceneGraph::SetCameraFOV` (`WorldToScreen::Install`'s jump at `0xC5244A`): the camera copy
+/// `WorldToScreen` projects with ([`world_to_screen`]), installed while JohnnyGuitar answers "installed".
+pub const CAMERA_SITE: SiteSlot = SiteSlot::new(Owner::JohnnyGuitar, 0x00c5_244a);
 /// `GetFormEditorIDLength` and `GetFormByEditorID`, replaced.
 pub const NAME_LENGTH: WrapSlot = WrapSlot::new(Owner::JohnnyGuitar, 0x0047_4cb0);
 pub const FORM_BY_NAME: WrapSlot = WrapSlot::new(Owner::JohnnyGuitar, 0x0048_3a00);
@@ -127,6 +145,12 @@ pub struct JohnnyGuitar {
     pub on: bool,
     /// [`install`] ran with the row on.
     pub installed: bool,
+    /// The host's row `NV_JG_INSTALLED` asked for "installed" ([`set_answers_installed`]).
+    pub row_installed: bool,
+    /// JohnnyGuitar answers "installed": what [`install`] found in [`JohnnyGuitar::row_installed`].
+    pub answers_installed: bool,
+    /// The parameter lists written for its records.
+    pub table: table::State,
 }
 
 /// The nine storing classes' own setters, as their slots held them: fixed at the install (before
@@ -147,21 +171,33 @@ pub fn set_on(e: &mut Engine, on: bool) {
     editor_ids::store(e).set_on(on);
 }
 
+/// The host's row `NV_JG_INSTALLED` (off in every preset): JohnnyGuitar answers "installed" in this
+/// run: in xNVSE's list of plugins, its built commands named and answering in the table, its version
+/// line at the start. The real plugin always restores the editor ids, so "installed" turns them on
+/// too. Before [`install`].
+pub fn set_answers_installed(e: &mut Engine, on: bool) {
+    e.ext::<JohnnyGuitar>().row_installed = on;
+    if on {
+        set_on(e, true);
+    }
+}
+
 /// Whether the editor ids are installed.
 pub fn on(e: &Engine) -> bool {
     e.ext_get::<JohnnyGuitar>().is_some_and(|j| j.installed)
 }
 
-/// xNVSE's record of JohnnyGuitar: not listed (its commands are not built), its listener for the
-/// deferred start.
-fn plugin() -> nvse::plugins::BuiltIn {
+/// xNVSE's record of JohnnyGuitar: listed only while it answers "installed", with its listener
+/// ([`installed_listener`]); otherwise the editor ids' alone ([`listener`]), which looks at nothing
+/// but the deferred start.
+fn plugin(listed: bool) -> nvse::plugins::BuiltIn {
     nvse::plugins::BuiltIn {
         file: FILE,
         name: NAME,
         version: VERSION,
         opcode_base: OPCODE_BASE,
-        listed: false,
-        listener: Some(listener),
+        listed,
+        listener: Some(if listed { installed_listener } else { listener }),
         save: None,
         load: None,
         pre_load: None,
@@ -176,10 +212,24 @@ fn plugin() -> nvse::plugins::BuiltIn {
 /// record in xNVSE's list (not listed). Off: nothing (the exe's path everywhere).
 pub fn install(e: &mut Engine) {
     // Made before the threads start, row on or off, so every thread's engine shares them (xNVSE's
-    // removal and JIP's two readers ask the store whether it is on from any thread).
+    // removal and JIP's two readers ask the store whether it is on from any thread; a script on
+    // any thread reads the camera copy and the time played's start).
     editor_ids::store(e);
     e.ext_free::<editor_ids::ConflictLog>();
     e.ext_free::<StoringSetters>();
+    e.ext_free::<world_to_screen::CameraData>();
+    e.ext_free::<commands::fn_utility::StartTicks>();
+    let answers = e.ext::<JohnnyGuitar>().row_installed;
+    e.ext::<JohnnyGuitar>().answers_installed = answers;
+    if answers {
+        // No records at all while not installed: the opcodes stay xNVSE's empty padding, as
+        // without the DLL.
+        table::install(e);
+        commands::install(e);
+        systems::install(e);
+        // JohnnyPatches::Init installs it whenever JohnnyGuitar is loaded.
+        e.on_site(CAMERA_SITE, world_to_screen::camera_site);
+    }
     if !e.ext::<JohnnyGuitar>().on {
         return;
     }
@@ -224,7 +274,7 @@ pub fn install(e: &mut Engine) {
     e.wrap(NAME_LENGTH, name_length);
     e.wrap(FORM_BY_NAME, form_by_name);
     e.ext::<JohnnyGuitar>().installed = true;
-    nvse::plugins::register(e, plugin());
+    nvse::plugins::register(e, plugin(answers));
     // The game's state, not one engine's: real threads' engines share it.
     e.share_ext::<JohnnyGuitar>();
 }
@@ -344,28 +394,52 @@ fn temporary_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
 
 // ---- the deferred start ----
 
+/// JohnnyGuitar's listener while it answers "not installed" (the editor ids alone): at the
+/// deferred start, [`print_errors`]; every other message (the main loop's each frame) returns at
+/// once.
+fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
+    if m.kind == nvse::plugins::msg::DEFERRED_INIT {
+        print_errors(e);
+    }
+}
+
+/// JohnnyGuitar's listener while it answers "installed": every message to its systems and events;
+/// at the deferred start the time played's start, its version line and the editor ids' lines
+/// ([`listener`]), in that order.
+fn installed_listener(e: &mut Engine, m: &nvse::plugins::Message) {
+    systems::on_message(e, m.kind);
+    commands::fn_event::events::message(e, m);
+    if m.kind != nvse::plugins::msg::DEFERRED_INIT {
+        return;
+    }
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
+    // kMessage_DeferredInit: the time played's start (`g_initialTickCount`), then
+    // `Console_Print("JohnnyGuitar version: %.2f", ((float)JG_VERSION / 100))`, then
+    // `EDIDRestoration::PrintErrors`.
+    commands::fn_utility::deferred_init(e);
+    let version = args![f64::from(VERSION as f32 / 100.0)];
+    nvse::commands::console_print(e, "JohnnyGuitar version: %.2f", &version);
+    print_errors(e);
+}
+
 // Translated from JohnnyGuitar NVSE 5.28 (c87905e), internal/JG/EditorIDRestoration.cpp:
 // PrintErrors.
 /// At the deferred start: the store's counts in the start-up log (what the load named and what it
 /// takes in memory), and, after conflicts, JG's console line ("mod", or "slop" one time in a
 /// thousand, by the game's random number).
-fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
-    if m.kind != nvse::plugins::msg::DEFERRED_INIT {
-        return;
-    }
+fn print_errors(e: &mut Engine) {
     eprintln!("{}", load_line(e));
-    if editor_ids::store(e).counts().conflicts == 0 {
-        return;
+    if editor_ids::store(e).counts().conflicts != 0 {
+        write_log(e);
+        let random = e.call(RANDOM_01, &args![]).f32();
+        let who = if random < 0.001 { "slop" } else { "mod" };
+        let who = nvse::table::guest_str(e, who.as_bytes());
+        nvse::commands::console_print(
+            e,
+            "Some EDIDs are conflicting! Check JohnnyGuitarNVSE.log for details. (Ignore this message if you are not a %s author.)",
+            &[who],
+        );
     }
-    write_log(e);
-    let random = e.call(RANDOM_01, &args![]).f32();
-    let who = if random < 0.001 { "slop" } else { "mod" };
-    let who = nvse::table::guest_str(e, who.as_bytes());
-    nvse::commands::console_print(
-        e,
-        "Some EDIDs are conflicting! Check JohnnyGuitarNVSE.log for details. (Ignore this message if you are not a %s author.)",
-        &[who],
-    );
 }
 
 /// JohnnyGuitar's log, which its console line names.

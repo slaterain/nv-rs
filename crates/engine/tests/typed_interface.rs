@@ -6399,8 +6399,8 @@ fn no_slot_answer_or_in_place_callee_is_wrapped_or_patched() {
         (
             0x0093_e860,
             "`PlayerCharacter::Update`, a game update member answered in `game_update/frame.rs`; its \
-             typed body keeps `e.site` at JIP LN's three sites in it (00940998, 00943279, 009438f6), \
-             the only extender sites in 0093e860..0094421d",
+             typed body keeps `e.site` at JIP LN's three sites in it (00940998, 00943279, 009438f6) \
+             and JohnnyGuitar's (00943748), the only extender sites in 0093e860..0094421d",
         ),
     ];
     // Compared, not answered: `process/bones.rs` sorts the interpolators by it for the off-by-default
@@ -6652,12 +6652,14 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0040_f9d7, "cell_refs"),
         (0x0045_234e, "cell_refs"),
         (0x00c6_5b5b, "collision"),
+        (0x00c5_244a, "culling"),
         (0x00a0_968c, "dispatch"),
         (0x006f_6df1, "distant_terrain"),
         (0x0055_18a5, "game_update"),
         (0x0086_fe75, "game_update"),
         (0x0094_0998, "game_update"),
         (0x0094_3279, "game_update"),
+        (0x0094_3748, "game_update"),
         (0x0094_38f6, "game_update"),
         (0x0096_4675, "game_update"),
         (0x0041_1978, "extra_data"),
@@ -6680,6 +6682,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_14da, "hud"),
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
+        (0x0079_d330, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
