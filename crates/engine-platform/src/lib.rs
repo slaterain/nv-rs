@@ -265,13 +265,20 @@ fn stop_render_at_exit(limit: std::time::Duration) {
 /// stops its other threads wherever they are: a sampler stopped between suspending a thread and
 /// resuming it left the thread ending the process suspended, and the process never ended
 /// (2026-11-11). Every end of a game run goes through here.
+///
+/// The first caller owns the exit and its status ([`exit_caller`]). A later caller on another
+/// thread parks for good: the owner's `exit` ends it too. The owner calling again, as macOS's game
+/// thread does when a panic inside this function reaches its `catch_unwind` (`run_on_main_thread`),
+/// ends the process at once with the new status: parking there would leave the window's loop
+/// keeping the process alive, and what panicked the first time is not run again.
 pub fn end_process(code: i32) -> ! {
-    static ENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if ENDING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        // The first caller owns the exit and its status; its `exit` ends this thread too.
-        loop {
+    static OWNER: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+    match exit_caller(&OWNER) {
+        ExitCaller::First => {}
+        ExitCaller::Owner => std::process::exit(code),
+        ExitCaller::Other => loop {
             std::thread::park();
-        }
+        },
     }
     // The log lines still on their way written first.
     run_end_hooks();
@@ -284,6 +291,53 @@ pub fn end_process(code: i32) -> ! {
     d3d9_wgpu::loading::finish_output();
     engine_core::profile::stop();
     std::process::exit(code)
+}
+
+/// Who called [`end_process`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExitCaller {
+    /// The first caller: it owns the exit.
+    First,
+    /// The owner, calling again.
+    Owner,
+    /// A thread other than the owner, after it.
+    Other,
+}
+
+/// Who the calling thread is to the exit `owner` holds (the first caller's thread, kept the
+/// first time).
+fn exit_caller(owner: &std::sync::OnceLock<std::thread::ThreadId>) -> ExitCaller {
+    let me = std::thread::current().id();
+    let mut first = false;
+    let owner = *owner.get_or_init(|| {
+        first = true;
+        me
+    });
+    if first {
+        ExitCaller::First
+    } else if owner == me {
+        ExitCaller::Owner
+    } else {
+        ExitCaller::Other
+    }
+}
+
+#[cfg(test)]
+mod exit_caller_tests {
+    use super::*;
+
+    /// The test runs on its own `OnceLock`, as [`end_process`] does on its static one, so nothing
+    /// ends the test process: the first caller owns the exit, its second call is the owner's, and
+    /// a call from another thread is a later caller's (the one that parks).
+    #[test]
+    fn the_first_caller_owns_the_exit_and_only_other_threads_park() {
+        let owner = std::sync::OnceLock::new();
+        assert_eq!(exit_caller(&owner), ExitCaller::First);
+        assert_eq!(exit_caller(&owner), ExitCaller::Owner);
+        let other = std::thread::scope(|s| s.spawn(|| exit_caller(&owner)).join().unwrap());
+        assert_eq!(other, ExitCaller::Other);
+        assert_eq!(exit_caller(&owner), ExitCaller::Owner);
+    }
 }
 
 #[cfg(test)]
