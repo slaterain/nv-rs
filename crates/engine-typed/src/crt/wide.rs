@@ -18,8 +18,6 @@ const STRRCHR: u32 = 0x00ec_6e30;
 /// The import slots of KERNEL32 `WideCharToMultiByte` and `GetLastError`.
 const WIDE_CHAR_TO_MULTI_BYTE: u32 = 0x00fd_f170;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
-/// `wcslen` (`00ecdb00`).
-const WCSLEN: u32 = 0x00ec_db00;
 /// `EINVAL`, `ERANGE` and `EILSEQ`.
 const EINVAL: u32 = 0x16;
 const ERANGE: u32 = 0x22;
@@ -477,7 +475,7 @@ pub fn wcstombs_l_helper(e: &mut Engine, target: u32, text: u32, count: u32, loc
         };
         if target == 0 {
             if e.mem.u32(info.wrapping_add(0x14)) == 0 {
-                let len = e.call(WCSLEN, &args![text]).u32();
+                let len: u32 = typed_call!(FAMILY, 0x00ec_db00, super::misc2::wcslen(e, text));
                 return done(e, len);
             }
             let n = convert(e, text, 0xffff_ffff, 0, 0);

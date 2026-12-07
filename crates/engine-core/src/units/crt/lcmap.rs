@@ -456,6 +456,8 @@ mod tests {
         let (mut e, locale) = engine();
         let source = text(&mut e, b"vault");
         let target = e.mem.alloc(16);
+        // The guest stack exists before the baseline: its first use reserves it on the heap.
+        e.with_stack(4, |_, _| ());
         let before = (e.mem.heap_top(), e.mem.heap_available());
         let n = crt_lc_map_string_a_stat(&mut e, locale, 0x409, 0x200, source, 5, target, 16, 0, 0);
         assert_eq!(n, 5);

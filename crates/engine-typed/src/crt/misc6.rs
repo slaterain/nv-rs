@@ -25,16 +25,11 @@ const EINVAL: u32 = 0x16;
 const ENOMEM: u32 = 0xc;
 /// `__locale_changed` (`0126fdf4`).
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
-/// `_inconsistency` (`00ed1500`), `terminate` (`00ed14b4`) and `_CallMemberFunction0`
-/// (`00ec3cd8`, cdecl here: object, member function).
-const INCONSISTENCY: u32 = 0x00ed_1500;
-const TERMINATE: u32 = 0x00ed_14b4;
+/// `_CallMemberFunction0` (`00ec3cd8`, cdecl here: object, member function).
 const CALL_MEMBER_FUNCTION: u32 = 0x00ec_3cd8;
 /// The MSVC C++ exception code (`'msc' | 0xE0000000`).
 const CXX_EXCEPTION: u32 = 0xe06d_7363;
-/// The heap lock's `__finally` block of `_calloc_impl` (`00ee16de`, no arguments), cdecl; the
-/// `HeapAlloc` import slot (`00fdf1a0`, stdcall: heap, flags, size).
-const CALLOC_IMPL_FINALLY: u32 = 0x00ee_16de;
+/// The `HeapAlloc` import slot (`00fdf1a0`, stdcall: heap, flags, size).
 const HEAP_ALLOC: u32 = 0x00fd_f1a0;
 /// `__active_heap` (`01270948`, 3 for the small-block heap), `__sbh_threshold` (`01270938`),
 /// `_crtheap` (`012705bc`) and `_newmode` (`01270730`).
@@ -279,8 +274,8 @@ pub fn processing_throw(e: &mut Engine) -> u8 {
 /// on to the end. Answers in `AL` whether any matched.
 pub fn is_in_exception_spec(e: &mut Engine, spec: u32, record: u32) -> u8 {
     if spec == 0 {
-        e.call(INCONSISTENCY, &args![]);
-        e.call(TERMINATE, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
+        typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
     }
     let mut found = 0u8;
     let mut index = 0u32;
@@ -359,7 +354,7 @@ pub fn cxx_unhandled_exception_filter(e: &mut Engine, pointers: u32) -> u32 {
     if e.mem.u32(record) == CXX_EXCEPTION && e.mem.u32(record.wrapping_add(0x10)) == 3 {
         let magic = e.mem.u32(record.wrapping_add(0x14));
         if matches!(magic, 0x1993_0520 | 0x1993_0521 | 0x1993_0522 | 0x0199_4000) {
-            e.call(TERMINATE, &args![]);
+            typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
         }
     }
     0
@@ -399,7 +394,7 @@ pub fn calloc_impl(e: &mut Engine, count: u32, size: u32, error: u32) -> u32 {
                 if total <= e.mem.u32(SBH_THRESHOLD) {
                     typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 4u32));
                     block = typed_call!(FAMILY, 0x00ed_ea12, super::sbh::sbh_alloc_block(e, total));
-                    e.call(CALLOC_IMPL_FINALLY, &args![]);
+                    typed_call!(FAMILY, 0x00ee_16de, super::misc5::calloc_impl_finally(e));
                     if block != 0 {
                         typed_call!(
                             FAMILY,

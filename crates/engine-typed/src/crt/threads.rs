@@ -44,12 +44,11 @@ const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const TLS_FREE: u32 = 0x00fd_f050;
 
 /// Callees outside the family, cdecl: `__calloc_crt` (count, size), `_malloc` (size), `free`
-/// (overridable), `__invoke_watson` (five words) and `__crtMessageBoxA` (text, caption, type).
+/// (overridable) and `__invoke_watson` (five words).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
 
 /// The FLS index (`011c1cbc`), the TLS index (`011c1cc0`), the four FLS function pointers
 /// (`0126fe00`.., encoded once set up) and `__crtTlsAlloc` (`00ed1004`), the stand-in for
@@ -459,9 +458,10 @@ pub fn nmsg_write(e: &mut Engine, number: u32) {
         string::strcat_s(e, MESSAGE_BUFFER, MESSAGE_BUFFER_SIZE, text)
     );
     watson_unless_zero(e, r);
-    e.call(
-        CRT_MESSAGE_BOX_A,
-        &[MESSAGE_BUFFER, MESSAGE_CAPTION, 0x12010],
+    let _: u32 = typed_call!(
+        FAMILY,
+        0x00ee_1c43,
+        super::files::crt_message_box_a(e, MESSAGE_BUFFER, MESSAGE_CAPTION, 0x12010u32)
     );
 }
 

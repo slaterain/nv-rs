@@ -21,11 +21,8 @@
 //! The searches take the complete object locator in `EAX`, first, then their stack words.
 
 use super::{string, FAMILY};
-use engine_core::{args, entry, typed_call, AbiFn, Engine};
+use engine_core::{entry, typed_call, AbiFn, Engine};
 
-/// `std::exception::exception(const char* const&)` (`00ec78f1`, thiscall, one word: the address of
-/// the text pointer).
-const EXCEPTION_FROM_TEXT: u32 = 0x00ec_78f1;
 /// `std::bad_cast`'s vtable (`010f1fc4`).
 const BAD_CAST_VTABLE: u32 = 0x010f_1fc4;
 
@@ -265,7 +262,11 @@ pub fn find_vi_target_type_instance(
 pub fn bad_cast_from_text(e: &mut Engine, this: u32, text: u32) -> u32 {
     e.with_stack(4, |e, word| {
         e.mem.set_u32(word.addr(), text);
-        e.call(EXCEPTION_FROM_TEXT, &args![this, word]);
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_78f1,
+            super::misc4::exception_from_text(e, this, word.addr())
+        );
     });
     e.mem.set_u32(this, BAD_CAST_VTABLE);
     this

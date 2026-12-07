@@ -30,9 +30,7 @@ const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 const C_PCTYPE: u32 = 0x010f_22d0;
 const C_PCLMAP: u32 = 0x010f_2758;
 const C_PCUMAP: u32 = 0x010f_28d8;
-/// `std::exception`'s copy constructor (`00ec7944`, thiscall, `RET 4`), the vtable of
-/// `std::bad_exception` (`010f20a8`) and the MSVC C++ exception code.
-const EXCEPTION_COPY: u32 = 0x00ec_7944;
+/// The vtable of `std::bad_exception` (`010f20a8`) and the MSVC C++ exception code.
 const BAD_EXCEPTION_VTABLE: u32 = 0x010f_20a8;
 const CXX_EXCEPTION: u32 = 0xe06d_7363;
 /// `_XcptActTabCount` (`011c289c`), `_First_FPE_Indx` (`011c2890`) and `_Num_FPE` (`011c2894`).
@@ -329,7 +327,11 @@ pub fn build_catch_object_filter(_e: &mut Engine) -> u32 {
 /// `std::bad_exception`'s copy constructor (thiscall, one word): `std::exception`'s copy
 /// constructor, then the `bad_exception` vtable. Answers `this`.
 pub fn bad_exception_copy(e: &mut Engine, this: u32, other: u32) -> u32 {
-    e.call(EXCEPTION_COPY, &args![this, other]);
+    let _: u32 = typed_call!(
+        FAMILY,
+        0x00ec_7944,
+        super::misc4::exception_copy(e, this, other)
+    );
     e.mem.set_u32(this, BAD_EXCEPTION_VTABLE);
     this
 }

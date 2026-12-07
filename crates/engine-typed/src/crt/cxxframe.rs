@@ -20,17 +20,14 @@
 //! call the exe makes is made: `_getptd`, `memmove`, `__EncodedNull`, `type_info::operator==`,
 //! `_IsNonwritableInCurrentImage`, `_CallSettingFrame`, `___FrameUnwindToState`'s `__finally`
 //! block, `___TypeMatch`, `___AdjustPointer`, `IsInExceptionSpec`, `_ValidateRead`,
-//! `__DestructExceptionObject` and this file's own functions are this family's (`typed_call!`); the
-//! rest go by address.
+//! `__DestructExceptionObject`, `terminate`, `unexpected`, `_inconsistency`, `std::bad_exception`'s
+//! constructor and this file's own functions are this family's (`typed_call!`); the rest go by
+//! address.
 
 use super::{crt_a, glue, low_byte, mem, signed, string, threads, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
-/// `terminate` (`00ed14b4`), `unexpected` (`00ed14ed`) and `_inconsistency` (`00ed1500`), cdecl,
-/// no arguments; `_CxxThrowException` (`00ec7894`, stdcall: the object, the throw information).
-const TERMINATE: u32 = 0x00ed_14b4;
-const UNEXPECTED: u32 = 0x00ed_14ed;
-const INCONSISTENCY: u32 = 0x00ed_1500;
+/// `_CxxThrowException` (`00ec7894`, stdcall: the object, the throw information).
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 /// `__CreateFrameInfo` (`00ec3f87`), `__FindAndUnlinkFrame` (`00ec3fda`),
 /// `__IsExceptionObjectToBeDestroyed` (`00ec3fb3`) and `_CallCatchBlock2` (`00ec402c`).
@@ -41,13 +38,11 @@ const CALL_CATCH_BLOCK2: u32 = 0x00ec_402c;
 /// `_CallMemberFunction1` / `2` (`00ec3cd8`).
 const CALL_MEMBER_FUNCTION: u32 = 0x00ec_3cd8;
 /// `_UnwindNestedFrames` (`00ec3cdf`), `_JumpToContinuation` (`00ec3ca6`), `_CallSETranslator`
-/// (`00ec3d9c`), `_GetRangeOfTrysToCheck` (`00ec3f12`) and
-/// `std::bad_exception::bad_exception(const char *)` (`00ece2d2`).
+/// (`00ec3d9c`) and `_GetRangeOfTrysToCheck` (`00ec3f12`).
 const UNWIND_NESTED_FRAMES: u32 = 0x00ec_3cdf;
 const JUMP_TO_CONTINUATION: u32 = 0x00ec_3ca6;
 const CALL_SE_TRANSLATOR: u32 = 0x00ec_3d9c;
 const GET_RANGE_OF_TRYS_TO_CHECK: u32 = 0x00ec_3f12;
-const BAD_EXCEPTION_FROM_TEXT: u32 = 0x00ec_e2d2;
 /// Where `CallCatchBlock`'s `__except` block calls `__SEH_epilog4` from: the address its `CALL`
 /// pushes.
 const AFTER_SEH_EPILOG: u32 = 0x00ec_e75f;
@@ -128,7 +123,7 @@ pub fn array_unwind_filter(e: &mut Engine, ebp: u32) -> u32 {
     let record = e.mem.u32(pointers);
     e.mem.set_u32(ebp.wrapping_sub(0x20), record);
     if e.mem.u32(record) == CXX_EXCEPTION {
-        e.call(TERMINATE, &args![]);
+        typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
         panic!("00ec5f93: terminate returned");
     }
     e.mem.set_u32(ebp.wrapping_sub(0x24), 0);
@@ -151,7 +146,8 @@ pub fn frame_unwind_filter(e: &mut Engine, pointers: u32) -> u32 {
     } else if code == CXX_EXCEPTION {
         let data = ptd(e);
         e.mem.set_u32(data.wrapping_add(PTD_PROCESSING_THROW), 0);
-        return e.call(TERMINATE, &args![]).u32();
+        typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
+        return 0;
     }
     0
 }
@@ -171,7 +167,7 @@ pub fn frame_unwind_to_state(e: &mut Engine, node: u32, _dispatcher: u32, info: 
     e.mem.set_u32(at, n);
     while state != target {
         if state <= -1 || state >= e.mem.i32(info.wrapping_add(4)) {
-            e.call(INCONSISTENCY, &args![]);
+            typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
         }
         let offset = unsigned(state) << 3;
         let entry = e.mem.u32(info.wrapping_add(8)).wrapping_add(offset);
@@ -194,7 +190,7 @@ pub fn frame_unwind_to_state(e: &mut Engine, node: u32, _dispatcher: u32, info: 
         super::misc8::frame_unwind_to_state_finally(e)
     );
     if state != target {
-        e.call(INCONSISTENCY, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
     }
     e.mem.set_u32(node.wrapping_add(8), unsigned(state));
 }
@@ -207,10 +203,10 @@ pub fn frame_unwind_to_state(e: &mut Engine, node: u32, _dispatcher: u32, info: 
 pub fn call_unexpected(e: &mut Engine, _spec: u32) {
     let data = ptd(e);
     if e.mem.u32(data.wrapping_add(PTD_CUR_EXC_SPEC)) != 0 {
-        e.call(INCONSISTENCY, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
     }
-    e.call(UNEXPECTED, &args![]);
-    e.call(TERMINATE, &args![]);
+    typed_call!(FAMILY, 0x00ed_14ed, super::misc4::unexpected(e));
+    typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
     panic!("00ece5fc: terminate returned");
 }
 
@@ -457,7 +453,7 @@ pub fn build_catch_object_helper(
     };
     let thrown = e.mem.u32(record.wrapping_add(0x18));
     if !valid(e, thrown) || !valid(e, target) {
-        e.call(INCONSISTENCY, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
         return 0;
     }
     if adjectives & 8 != 0 {
@@ -489,7 +485,7 @@ pub fn build_catch_object_helper(
     }
     let copy = e.mem.u32(catchable.wrapping_add(0x18));
     if !valid(e, copy) {
-        e.call(INCONSISTENCY, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
         return 0;
     }
     if e.mem.u8(catchable) & 4 != 0 {
@@ -624,7 +620,7 @@ pub fn find_handler_for_foreign_exception(
         }
     }
     if e.mem.u32(info.wrapping_add(0xc)) == 0 {
-        e.call(INCONSISTENCY, &args![]);
+        typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
     }
     e.with_stack(8, |e, range| {
         let end_at = range.addr();
@@ -750,7 +746,7 @@ pub fn find_handler(
         let max = e.mem.i32(info.wrapping_add(4));
         let state = node_state(e, node, info);
         if state < -1 || state >= max {
-            e.call(INCONSISTENCY, &args![]);
+            typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
         }
         let recursive = low_byte(recursive) != 0;
         if is_cxx_throw(e, record) && e.mem.u32(record.wrapping_add(0x1c)) == 0 {
@@ -763,10 +759,10 @@ pub fn find_handler(
             let data = ptd(e);
             context = e.mem.u32(data.wrapping_add(PTD_CUR_CONTEXT));
             if !valid(e, record) {
-                e.call(INCONSISTENCY, &args![]);
+                typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
             }
             if is_cxx_throw(e, record) && e.mem.u32(record.wrapping_add(0x1c)) == 0 {
-                e.call(INCONSISTENCY, &args![]);
+                typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
             }
             let data = ptd(e);
             if e.mem.u32(data.wrapping_add(PTD_CUR_EXC_SPEC)) != 0 {
@@ -776,7 +772,7 @@ pub fn find_handler(
                 e.mem.set_u32(data.wrapping_add(PTD_CUR_EXC_SPEC), 0);
                 if !in_exception_spec(e, spec, record) {
                     if !names_bad_exception(e, spec) {
-                        e.call(TERMINATE, &args![]);
+                        typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
                     }
                     throw_bad_exception(e, record, exception);
                 }
@@ -861,7 +857,7 @@ pub fn find_handler(
             }
         } else if e.mem.u32(info.wrapping_add(0xc)) != 0 {
             if recursive {
-                e.call(TERMINATE, &args![]);
+                typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
                 throw_bad_exception(e, record, exception);
             }
             typed_call!(
@@ -874,7 +870,7 @@ pub fn find_handler(
         }
         let data = ptd(e);
         if e.mem.u32(data.wrapping_add(PTD_CUR_EXC_SPEC)) != 0 {
-            e.call(INCONSISTENCY, &args![]);
+            typed_call!(FAMILY, 0x00ed_1500, super::misc4::inconsistency(e));
         }
     });
 }
@@ -888,9 +884,10 @@ fn throw_bad_exception(e: &mut Engine, record: u32, exception: u32) {
         0x00ec_e4f0,
         super::misc6::destruct_exception_object(e, record, 1u32)
     );
-    e.call(
-        BAD_EXCEPTION_FROM_TEXT,
-        &args![exception, BAD_EXCEPTION_TEXT],
+    let _: u32 = typed_call!(
+        FAMILY,
+        0x00ec_e2d2,
+        super::misc4::bad_exception_from_text(e, exception, BAD_EXCEPTION_TEXT)
     );
     e.call(
         CXX_THROW_EXCEPTION,

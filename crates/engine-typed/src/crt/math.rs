@@ -23,7 +23,7 @@ use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{
     fistp_chop, x87_add, x87_fistp64, x87_fsub, x87_load64, x87_mul, x87_sqrt, X87Ext,
 };
-use engine_core::{args, typed_call, Engine, Ptr};
+use engine_core::{typed_call, Engine, Ptr};
 
 /// The control word every x87 path compares with (`CMP word ptr [ESP], 0x27f`).
 const PLAIN_CONTROL_WORD: u16 = 0x027f;

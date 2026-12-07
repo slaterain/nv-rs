@@ -60,14 +60,9 @@ const IMPORT_SET_LAST_ERROR: u32 = 0x00fd_f1dc;
 const EH3_CACHE_COUNT: u32 = 0x0127_0738;
 const EH3_CACHE_LOCK: u32 = 0x0127_073c;
 const EH3_CACHE: u32 = 0x0127_0740;
-/// `terminate` (`00ed14b4`) and `_c_exit` (`00eccf00`), no arguments.
-const TERMINATE: u32 = 0x00ed_14b4;
-const C_EXIT: u32 = 0x00ec_cf00;
-/// `__non_rtti_object::__non_rtti_object(const char *)` (`00ec7a45`, thiscall, one word; `RET
-/// 4`), the text `__RTDynamicCast`'s block gives it (`010f1ee4`), `_CxxThrowException`
-/// (`00ec7894`, stdcall: object, throw information) and `__non_rtti_object`'s throw information
-/// (`0117fc10`).
-const NON_RTTI_OBJECT: u32 = 0x00ec_7a45;
+/// The text `__RTDynamicCast`'s block gives `__non_rtti_object`'s constructor (`010f1ee4`),
+/// `_CxxThrowException` (`00ec7894`, stdcall: object, throw information) and `__non_rtti_object`'s
+/// throw information (`0117fc10`).
 const NON_RTTI_TEXT: u32 = 0x010f_1ee4;
 const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 const NON_RTTI_THROW_INFO: u32 = 0x0117_fc10;
@@ -1048,7 +1043,11 @@ pub fn rt_dyn_cast_except(e: &mut Engine, ebp: u32) -> u32 {
     e.mem.set_u32(ebp.wrapping_sub(0x1c), 0);
     push(e, &mut r, NON_RTTI_TEXT);
     let object = ebp.wrapping_sub(0x28);
-    e.call(NON_RTTI_OBJECT, &args![object, NON_RTTI_TEXT]);
+    let _: u32 = typed_call!(
+        FAMILY,
+        0x00ec_7a45,
+        super::misc5::non_rtti_object_from_text(e, object, NON_RTTI_TEXT)
+    );
     pop(e, &mut r);
     push(e, &mut r, NON_RTTI_THROW_INFO);
     push(e, &mut r, object);
@@ -1079,7 +1078,7 @@ pub fn tmain_crt_startup_except(e: &mut Engine, ebp: u32) -> u32 {
         push(e, &mut r, code);
         typed_call!(FAMILY, 0x00ec_cedb, runtime::exit_quick(e, code));
     }
-    e.call(C_EXIT, &args![]);
+    typed_call!(FAMILY, 0x00ec_cf00, super::misc5::c_exit(e));
     e.mem.set_u32(ebp.wrapping_sub(4), TOP_LEVEL4);
     r.eax = e.mem.u32(ebp.wrapping_sub(0x20));
     leave_block(e, &mut r, 0x00ec_c4da, 0)
@@ -1099,7 +1098,7 @@ pub fn tmain_crt_startup_except_ff(e: &mut Engine, ebp: u32) -> u32 {
 /// The `__except` block of `__DestructExceptionObject` (`00ece4f0`; entered with `EBP` = its
 /// frame): `terminate`, which does not return in the exe; if it does, the run stops.
 pub fn destruct_exception_object_except(e: &mut Engine, _ebp: u32) -> u32 {
-    e.call(TERMINATE, &args![]);
+    typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
     panic!("00ece53c: terminate returned");
 }
 
@@ -1107,7 +1106,7 @@ pub fn destruct_exception_object_except(e: &mut Engine, _ebp: u32) -> u32 {
 /// The `__except` block of `___BuildCatchObject` (`00ece960`; entered with `EBP` = its frame):
 /// `terminate`, which does not return in the exe; if it does, the run stops.
 pub fn build_catch_object_except(e: &mut Engine, _ebp: u32) -> u32 {
-    e.call(TERMINATE, &args![]);
+    typed_call!(FAMILY, 0x00ed_14b4, super::misc4::terminate(e));
     panic!("00ece9e9: terminate returned");
 }
 

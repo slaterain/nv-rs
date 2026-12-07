@@ -1003,6 +1003,8 @@ mod tests {
             r.set((e.mem.u32(rec), e.mem.u32(ctx), e.mem.u32(ctx + 0xb0)));
             Ret::default()
         });
+        // The guest stack exists before the baseline: its first use reserves it on the heap.
+        e.with_stack(4, |_, _| ());
         let heap = (e.mem.heap_top(), e.mem.heap_available());
         let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             e.call(0x00ec_f335, &args![]);
@@ -1182,6 +1184,8 @@ mod tests {
             (source.len() as u32 + 1).into_ret()
         });
         e.mem.set_cstr(text, b"ncr");
+        // The guest stack exists before the baseline: its first use reserves it on the heap.
+        e.with_stack(4, |_, _| ());
         let heap = (e.mem.heap_top(), e.mem.heap_available());
         assert_eq!(strupr_s_l_stat(&mut e, text, 16, update), 0);
         assert_eq!(e.mem.cstr(text), b"NCR".to_vec());

@@ -51,8 +51,10 @@ const STRPBRK: u32 = 0x00ec_bf20;
 const STRRCHR: u32 = 0x00ec_6e30;
 const MBSICMP: u32 = 0x00ec_858a;
 const CRT_LC_MAP_STRING_A: u32 = 0x00ed_0883;
-/// `__tolower_l` (`00ec6695`, cdecl: character, locale), which `__stricmp_l` calls by address.
+/// `__tolower_l` (`00ec6695`, cdecl: character, locale) and `___ascii_stricmp` (`00ec67d6`, cdecl:
+/// two strings), which `__stricmp_l` calls by address.
 const TOLOWER_L: u32 = 0x00ec_6695;
+const ASCII_STRICMP: u32 = 0x00ec_67d6;
 /// `"?*"`, `"./\"` and the four extensions `__dtoxmode` marks executable (`.exe`, `.cmd`,
 /// `.bat`, `.com`), in `.rdata`.
 const TEXT_WILDCARDS: u32 = 0x010f_1fe8;
@@ -711,7 +713,7 @@ pub fn stricmp_l(e: &mut Engine, first: Ptr, second: Ptr, locale: u32) -> i32 {
         }
         let info = e.mem.u32(update);
         let result = if e.mem.u32(info + 0x14) == 0 {
-            ascii_stricmp(e, first, second)
+            e.call(ASCII_STRICMP, &args![first, second]).i32()
         } else {
             let (mut a, mut b) = (first.addr(), second.addr());
             loop {

@@ -11,9 +11,7 @@
 use super::{crt_a, crt_b, lowio, math, runtime, signed, threads, unsigned, words, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__fcloseall`'s `__finally` block (`00edf496`), `fclose` (`00ec9907`, overridable) and `free`
-/// (`00ecd291`, overridable).
-const FCLOSEALL_FINALLY: u32 = 0x00ed_f496;
+/// `fclose` (`00ec9907`) and `free` (`00ecd291`), both overridable.
 const FCLOSE: u32 = 0x00ec_9907;
 const FREE: u32 = 0x00ec_d291;
 /// The import slots of KERNEL32 `DeleteCriticalSection`, `GetProcessHeap`, `HeapAlloc`,
@@ -112,7 +110,7 @@ pub fn fcloseall(e: &mut Engine) -> u32 {
         }
         index = index.wrapping_add(1);
     }
-    e.call(FCLOSEALL_FINALLY, &args![]);
+    typed_call!(FAMILY, 0x00ed_f496, super::misc2::fcloseall_finally(e));
     closed
 }
 

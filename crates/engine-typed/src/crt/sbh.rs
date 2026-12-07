@@ -45,8 +45,6 @@ const VIRTUAL_ALLOC: u32 = 0x00fd_f114;
 const HEAP_REALLOC: u32 = 0x00fd_f19c;
 const HEAP_ALLOC: u32 = 0x00fd_f1a0;
 const HEAP_FREE: u32 = 0x00fd_f1a4;
-/// `_tmpfile_helper`'s `__finally` block (`00ecf05a`: the stream).
-const TMPFILE_HELPER_FINALLY: u32 = 0x00ec_f05a;
 /// A region header's size, a group's data's size and a group's reach.
 const HEADER: u32 = 0x14;
 const GROUP_DATA: u32 = 0x204;
@@ -594,7 +592,11 @@ pub fn tmpfile_helper(e: &mut Engine, name: u32, mode: u32, share: u32) -> u32 {
     }
     if e.mem.u16(name) == 0 {
         set_errno(e, EINVAL);
-        e.call(TMPFILE_HELPER_FINALLY, &args![stream]);
+        typed_call!(
+            FAMILY,
+            0x00ec_f05a,
+            super::misc4::tmpfile_helper_finally(e, stream)
+        );
         return 0;
     }
     let opened: u32 = typed_call!(
@@ -602,7 +604,11 @@ pub fn tmpfile_helper(e: &mut Engine, name: u32, mode: u32, share: u32) -> u32 {
         0x00ed_fbfa,
         super::misc7::wopenfile(e, name, mode, share, stream)
     );
-    e.call(TMPFILE_HELPER_FINALLY, &args![stream]);
+    typed_call!(
+        FAMILY,
+        0x00ec_f05a,
+        super::misc4::tmpfile_helper_finally(e, stream)
+    );
     opened
 }
 

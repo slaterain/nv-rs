@@ -21,10 +21,8 @@ use super::{crt_b, math, misc2, runtime, stdio, stream, string, threads, FAMILY}
 use engine_core::x87::x87_quiet;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `malloc` (`00ecd1c7`, overridable), `strcpy_s` (`00ec65a6`) and `operator delete`
-/// (`00401030`), cdecl.
+/// `malloc` (`00ecd1c7`, overridable) and `operator delete` (`00401030`), cdecl.
 const MALLOC: u32 = 0x00ec_d1c7;
-const STRCPY_S: u32 = 0x00ec_65a6;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The vtables of `std::exception` (`010f1fa4`), `std::bad_cast` (`010f1fc4`), `std::bad_typeid`
 /// (`010f1fd0`) and `std::bad_exception` (`010f20a8`), and the text `what` answers for an exception
@@ -34,8 +32,6 @@ const BAD_CAST_VTABLE: u32 = 0x010f_1fc4;
 const BAD_TYPEID_VTABLE: u32 = 0x010f_1fd0;
 const BAD_EXCEPTION_VTABLE: u32 = 0x010f_20a8;
 const UNKNOWN_EXCEPTION: u32 = 0x010f_1fac;
-/// `abort` (`00ecf335`), cdecl.
-const ABORT: u32 = 0x00ec_f335;
 /// The encoded `_purecall` handler (`01270464`), the encoded `_inconsistency` hook (`0126fe10`),
 /// the abort behaviour flags (`__abort_behavior`, `011c1cac`) and the error mode
 /// (`__error_mode`, `0126fdb4`).
@@ -43,9 +39,6 @@ const PURECALL_HANDLER: u32 = 0x0127_0464;
 const INCONSISTENCY_HOOK: u32 = 0x0126_fe10;
 const ABORT_BEHAVIOR: u32 = 0x011c_1cac;
 const ERROR_MODE: u32 = 0x0126_fdb4;
-/// `_ftelli64_nolock` (`00eded40`) and `_fseeki64_nolock` (`00edf0d6`), cdecl.
-const FTELLI64_NOLOCK: u32 = 0x00ed_ed40;
-const FSEEKI64_NOLOCK: u32 = 0x00ed_f0d6;
 /// The float `atan2` worker (`004b5570`, cdecl: two floats; the result in `ST0`).
 const ATAN2_FLOAT_WORKER: u32 = 0x004b_5570;
 
@@ -70,7 +63,7 @@ pub fn purecall(e: &mut Engine) {
     }
     typed_call!(FAMILY, 0x00ed_290c, threads::nmsg_write(e, 0x19u32));
     typed_call!(FAMILY, 0x00ec_f44c, set_abort_behavior(e, 0u32, 1u32));
-    e.call(ABORT, &args![]);
+    typed_call!(FAMILY, 0x00ec_f335, super::misc3::abort(e));
 }
 
 /// A copy of the text at `text` in a new `malloc` block of its length plus one (`strlen`,
@@ -79,7 +72,11 @@ fn copy_text(e: &mut Engine, text: u32) -> u32 {
     let size = typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, text)).wrapping_add(1);
     let copy = e.call(MALLOC, &args![size]).u32();
     if copy != 0 {
-        e.call(STRCPY_S, &args![copy, size, text]);
+        let _: i32 = typed_call!(
+            FAMILY,
+            0x00ec_65a6,
+            super::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(text))
+        );
     }
     copy
 }
@@ -306,7 +303,7 @@ pub fn terminate(e: &mut Engine) {
     if handler != 0 {
         e.call(handler, &args![]);
     }
-    e.call(ABORT, &args![]);
+    typed_call!(FAMILY, 0x00ec_f335, super::misc3::abort(e));
 }
 
 // Typed from 00ed14ed
@@ -350,7 +347,7 @@ pub fn setmbcp_finally(e: &mut Engine) {
 /// 64-bit position (`EDX:EAX`) is answered.
 pub fn ftelli64(e: &mut Engine, stream: u32) -> u64 {
     typed_call!(FAMILY, 0x00ec_e01b, stdio::lock_file(e, Ptr::new(stream)));
-    let position = e.call(FTELLI64_NOLOCK, &args![stream]).u64();
+    let position = typed_call!(FAMILY, 0x00ed_ed40, super::io2::ftelli64_nolock(e, stream));
     typed_call!(FAMILY, 0x00ed_f0cc, ftelli64_finally(e, stream));
     position
 }
@@ -366,9 +363,11 @@ pub fn ftelli64_finally(e: &mut Engine, stream: u32) {
 /// (`00edf0d6`) with the stream locked; its result is answered.
 pub fn fseeki64(e: &mut Engine, stream: u32, low: u32, high: u32, origin: u32) -> i32 {
     typed_call!(FAMILY, 0x00ec_e01b, stdio::lock_file(e, Ptr::new(stream)));
-    let result = e
-        .call(FSEEKI64_NOLOCK, &args![stream, low, high, origin])
-        .i32();
+    let result = typed_call!(
+        FAMILY,
+        0x00ed_f0d6,
+        super::io2::fseeki64_nolock(e, stream, low, high, origin)
+    );
     typed_call!(FAMILY, 0x00ed_f1b7, fseeki64_finally(e, stream));
     result
 }

@@ -19,13 +19,6 @@ use super::{
 use engine_core::x87::{x87_load32, x87_load64, x87_store32};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__getcwd`'s and `raise`'s `__finally` blocks (`00eccc1c`; `00ede142`, the lock flag),
-/// `___get_sigabrt` (`00eddfc1`), `__statfp` (`00ed5a9a`) and `__clrfp` (`00ed5aaa`), all cdecl.
-const GETCWD_FINALLY: u32 = 0x00ec_cc1c;
-const RAISE_FINALLY: u32 = 0x00ed_e142;
-const GET_SIGABRT: u32 = 0x00ed_dfc1;
-const STATFP: u32 = 0x00ed_5a9a;
-const CLRFP: u32 = 0x00ed_5aaa;
 /// `calloc` (`00eddd7d`: count, size) and `free` (`00ecd291`), which a heap replacer may override.
 const CALLOC: u32 = 0x00ed_dd7d;
 const FREE: u32 = 0x00ec_d291;
@@ -188,7 +181,7 @@ pub fn validdrive(e: &mut Engine, drive: u32) -> u32 {
 pub fn getcwd(e: &mut Engine, target: u32, size: u32) -> u32 {
     typed_call!(FAMILY, 0x00ed_df39, threads::lock(e, 7u32));
     let result: u32 = typed_call!(FAMILY, 0x00ec_caa5, getdcwd_nolock(e, 0u32, target, size));
-    e.call(GETCWD_FINALLY, &args![]);
+    typed_call!(FAMILY, 0x00ec_cc1c, super::misc2::getcwd_finally(e));
     result
 }
 
@@ -221,7 +214,7 @@ pub fn abort(e: &mut Engine) {
     if e.mem.u8(ABORT_BEHAVIOR) & 1 != 0 {
         typed_call!(FAMILY, 0x00ed_290c, threads::nmsg_write(e, 10u32));
     }
-    let mut eax = e.call(GET_SIGABRT, &args![]).u32();
+    let mut eax: u32 = typed_call!(FAMILY, 0x00ed_dfc1, super::misc2::get_sigabrt(e));
     if eax != 0 {
         eax = typed_call!(FAMILY, 0x00ed_dfce, raise(e, 0x16u32));
     }
@@ -332,7 +325,7 @@ pub fn raise(e: &mut Engine, signal: u32) -> u32 {
         let null: u32 = typed_call!(FAMILY, 0x00ed_0f89, crt_a::encoded_null(e));
         e.mem.set_u32(slot, null);
     }
-    e.call(RAISE_FINALLY, &args![locked]);
+    typed_call!(FAMILY, 0x00ed_e142, super::misc2::raise_finally(e, locked));
     if signal == 8 {
         let code = e.mem.u32(ptd.wrapping_add(0x64));
         e.call(handler, &args![signal, code]);
@@ -409,7 +402,7 @@ pub fn raise_exc_ex(
     set_from_complement(e, enable, word >> 1, 4);
     set_from_complement(e, enable, word >> 3, 2);
     set_from_complement(e, enable, word >> 5, 1);
-    let fpu_status = low_byte(e.call(STATFP, &args![]).u32());
+    let fpu_status = low_byte(typed_call!(FAMILY, 0x00ed_5a9a, super::misc2::statfp(e)));
     for (bit, value) in [(1u8, 0x10u32), (4, 8), (8, 4), (0x10, 2), (0x20, 1)] {
         if fpu_status & bit != 0 {
             set_bits(e, status, value);
@@ -454,7 +447,7 @@ pub fn raise_exc_ex(
         let value = x87_load64(e.mem.u64(result));
         e.mem.set_u64(record.wrapping_add(0x50), value.to_bits());
     }
-    e.call(CLRFP, &args![]);
+    let _: u32 = typed_call!(FAMILY, 0x00ed_5aaa, super::misc2::clrfp(e));
     // The argument array is the record's own stack slot (`LEA EAX, [EBP+8]`).
     let record = e.with_stack(4, |e, slot| {
         let slot = slot.addr();

@@ -19,10 +19,8 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 const FREE: u32 = 0x00ec_d291;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `__invoke_watson` (`00ec7b08`, five words) and `__setmbcp`'s `__finally` block (`00ed4145`),
-/// cdecl.
+/// `__invoke_watson` (`00ec7b08`, five words), cdecl.
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const SETMBCP_FINALLY: u32 = 0x00ed_4145;
 /// Import slots: `GetCPInfo`, `IsValidCodePage`, `GetOEMCP`, `GetACP`, `GetLocaleInfoW`,
 /// `GetLastError`, `InterlockedDecrement` and `InterlockedIncrement`.
 const GET_CP_INFO: u32 = 0x00fd_f1d8;
@@ -411,7 +409,7 @@ pub fn setmbcp(e: &mut Engine, code_page: u32) -> i32 {
     }
     e.mem.set_u32(GLOBAL_MBCINFO, info);
     e.call(INTERLOCKED_INCREMENT, &args![info]);
-    e.call(SETMBCP_FINALLY, &args![]);
+    typed_call!(FAMILY, 0x00ed_4145, super::misc4::setmbcp_finally(e));
     result
 }
 
