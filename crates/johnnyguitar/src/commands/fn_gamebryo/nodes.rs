@@ -204,7 +204,7 @@ fn update_scenegraph(e: &mut Engine, w: &[u32]) -> Ret {
     if object == 0 {
         return handled(true);
     }
-    let queue = crate::task_queue::should_queue(e);
+    let queue = crate::systems::task_queue::should_queue_3d_task(e);
     let time = if time != f32::MAX { time } else { 0.0 };
     e.with_stack(UPDATE_DATA_SIZE, |e, data| {
         let data = data.addr();

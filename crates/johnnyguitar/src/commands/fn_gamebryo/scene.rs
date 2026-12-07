@@ -4,8 +4,9 @@
 //! (`BSUtilities::GetObjectByName` with a temporary `NiFixedString`), an object's property
 //! (`NiAVObject::GetProperty`), Gamebryo's class checks (`NiRTTI`), reference counts, and the
 //! render passes invalidated or the collision synchronised, at once or through the task queue
-//! ([`crate::task_queue`]).
+//! ([`crate::systems::task_queue`]), the object held (its count up) until its task runs.
 
+use crate::systems::task_queue::{self, QueuedTask};
 use engine_core::prelude::*;
 use std::sync::atomic::Ordering;
 
@@ -233,14 +234,18 @@ pub(crate) fn invalidate_render_passes(e: &mut Engine, object: u32, queue: bool)
         invalidate_render_passes_now(e, object);
         return;
     }
+    let mut task = QueuedTask::new(queued_invalidation);
+    task.items[0] = object;
     inc_ref(e, object);
-    crate::task_queue::queue(
-        e,
-        Box::new(move |e| {
-            invalidate_render_passes_now(e, object);
-            dec_ref(e, object);
-        }),
-    );
+    task_queue::queue_task(e, task);
+}
+
+/// [`invalidate_render_passes`]' task: the held object's render passes invalidated, then the
+/// object let go.
+fn queued_invalidation(e: &mut Engine, task: &QueuedTask) {
+    let object = task.items[0];
+    invalidate_render_passes_now(e, object);
+    dec_ref(e, object);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_gamebryo.cpp:
@@ -252,12 +257,17 @@ pub(crate) fn synchronize_havok(e: &mut Engine, object: u32, mode: u32, queue: b
         e.call(SYNCHRONIZE, &args![object, mode]);
         return;
     }
+    let mut task = QueuedTask::new(queued_synchronisation);
+    task.items[0] = object;
+    task.items[1] = mode;
     inc_ref(e, object);
-    crate::task_queue::queue(
-        e,
-        Box::new(move |e| {
-            e.call(SYNCHRONIZE, &args![object, mode]);
-            dec_ref(e, object);
-        }),
-    );
+    task_queue::queue_task(e, task);
+}
+
+/// [`synchronize_havok`]'s task: the held object's collision synchronised in the task's mode,
+/// then the object let go.
+fn queued_synchronisation(e: &mut Engine, task: &QueuedTask) {
+    let object = task.items[0];
+    e.call(SYNCHRONIZE, &args![object, task.items[1]]);
+    dec_ref(e, object);
 }

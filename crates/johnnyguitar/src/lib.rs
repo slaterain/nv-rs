@@ -40,7 +40,6 @@ pub mod cosave;
 pub mod slots;
 pub mod systems;
 pub mod table;
-pub mod task_queue;
 pub mod vtables;
 pub mod world_to_screen;
 
@@ -221,7 +220,6 @@ pub fn install(e: &mut Engine) {
     e.ext_free::<editor_ids::ConflictLog>();
     e.ext_free::<StoringSetters>();
     e.ext_free::<world_to_screen::CameraData>();
-    e.ext_free::<task_queue::Queue>();
     e.ext_free::<commands::fn_utility::StartTicks>();
     let answers = e.ext::<JohnnyGuitar>().row_installed;
     e.ext::<JohnnyGuitar>().answers_installed = answers;
@@ -412,9 +410,6 @@ fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
 /// a new game and a load about to start dropping its carried co-save records; at the deferred start the time played's start, its version line and the editor ids' lines
 /// ([`listener`]), in that order.
 fn installed_listener(e: &mut Engine, m: &nvse::plugins::Message) {
-    if m.kind == nvse::plugins::msg::MAIN_GAME_LOOP {
-        task_queue::execute(e);
-    }
     systems::on_message(e, m.kind);
     if m.kind == nvse::plugins::msg::NEW_GAME || m.kind == nvse::plugins::msg::PRE_LOAD_GAME {
         cosave::reset(e);

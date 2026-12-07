@@ -142,7 +142,7 @@ fn set_alpha_property_value(e: &mut Engine, w: &[u32]) -> Ret {
         }
     };
     e.mem.set_u16(alpha + ALPHA_FLAGS, flags);
-    let queue = crate::task_queue::should_queue(e);
+    let queue = crate::systems::task_queue::should_queue_3d_task(e);
     scene::invalidate_render_passes(e, object, queue);
     a.set_result(e, 1.0);
     handled(true)
@@ -212,7 +212,7 @@ fn set_stencil_property_value(e: &mut Engine, w: &[u32]) -> Ret {
         _ => with_field(flags, 12, 4, v),
     };
     e.mem.set_u16(stencil + STENCIL_FLAGS, flags);
-    let queue = crate::task_queue::should_queue(e);
+    let queue = crate::systems::task_queue::should_queue_3d_task(e);
     scene::invalidate_render_passes(e, object, queue);
     a.set_result(e, 1.0);
     handled(true)

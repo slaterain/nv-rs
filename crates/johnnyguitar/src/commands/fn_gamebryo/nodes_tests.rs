@@ -266,7 +266,7 @@ fn a_queued_synchronisation_waits_for_the_main_loop() {
     assert_eq!(update(&mut u, &[int(8), num(0.0), int(0), s(b"Gun")]), 1.0);
     assert!(u.w.calls(SYNCHRONIZE).is_empty());
     assert_eq!(u.w.e.mem.u32(u.gun + 4), 2);
-    crate::task_queue::execute(&mut u.w.e);
+    crate::systems::task_queue::execute_tasks(&mut u.w.e);
     assert_eq!(u.w.calls(SYNCHRONIZE), [vec![u.gun, 1]]);
     assert_eq!(u.w.e.mem.u32(u.gun + 4), 1);
 }
