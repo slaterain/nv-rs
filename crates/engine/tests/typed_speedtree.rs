@@ -257,8 +257,9 @@ fn world(e: &mut Engine) {
     world_with(e, false);
 }
 
-/// The world for the comparisons that name the crt family: no `sqrt`, `rand` or `fabs` stand-in
-/// (the crt family's functions run), a thread data block in the FLS slot and SSE2 present.
+/// The world for the comparisons that name the crt family: no `acos`, `pow`, `sqrt`, `rand` or
+/// `fabs` stand-in (the crt family's functions run), a thread data block in the FLS slot and SSE2
+/// present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -314,8 +315,6 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     for (addr, double) in [
         (COS, cos_double as fn(&mut Engine, &[u32]) -> Ret),
         (SIN, sin_double),
-        (ACOS, acos_double),
-        (POW, pow_double),
         (INVALID_PARAMETER, invalid_parameter),
     ] {
         e.register(addr, double);
@@ -326,6 +325,8 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     if crt_direct {
         thread_data(e, THREAD_DATA);
     } else {
+        e.register(ACOS, acos_double);
+        e.register(POW, pow_double);
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
         e.register(ABSOLUTE_VALUE, fabs_double);
@@ -370,14 +371,18 @@ const CRT_CALLS: [u32; 6] = [
 trait Tree {
     fn tree(self) -> Diff;
     /// The family and the crt family by name (their calls direct, as the game runs them), with
-    /// what the crt family's `sqrt` does in place left out of the translation's calls; for
-    /// [`world_crt`].
+    /// what the crt family's `sqrt` does in place left out of the translation's calls, and the
+    /// bodies `acos` and `pow` reach plainly in theirs; for [`world_crt`].
     fn tree_crt(self) -> Diff;
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
 }
 
 /// What the crt family's `sqrt` does in place: `__fload_withFB` and the shared body.
 const CRT_IN_PLACE: [u32; 2] = [0x00ed_27c5, 0x00ec_605d];
+
+/// What the crt family's `acos` and `pow` reach plainly in their translations: `acos`'s x87 body,
+/// and `pow`'s x87 body, its integer test and its two-argument error handler.
+const CRT_PLAIN: [u32; 4] = [0x00ec_a228, 0x00ec_9b5d, 0x00ec_9d22, 0x00ed_2720];
 
 impl Tree for Diff {
     fn tree(self) -> Diff {
@@ -392,6 +397,7 @@ impl Tree for Diff {
             .family(&leaf::LEAVES)
             .family(&crt::CRT)
             .ignore_calls(&CRT_IN_PLACE)
+            .translation_calls_plainly(&CRT_PLAIN)
             .max_calls(20_000)
     }
 

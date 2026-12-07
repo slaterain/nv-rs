@@ -8,9 +8,9 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 ## 1. Where the project stands
 
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
-translated into Rust, and 7,513 of them also have a native Rust rewrite (40,257 left, in 628
-batches, 26 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
-#1424's SpeedTree functions in). Releases for Windows, Linux and macOS are on the
+translated into Rust, and 7,715 of them also have a native Rust rewrite (40,055 left, in 628
+batches, 30 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
+#1446's C runtime functions in). Releases for Windows, Linux and macOS are on the
 [Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by
 default (the "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu
 (Vulkan, Direct3D 12 or Metal) through a modelled Direct3D 9 device; native drawing, which skips

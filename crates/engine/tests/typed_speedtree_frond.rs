@@ -351,7 +351,6 @@ impl Frond for Diff {
             .family(&crt::CRT)
             .family(&forms::FORMS)
             .family(&leaf::LEAVES)
-            .translation_calls_plainly(&[0x00ed_60eb])
             .ignore_calls(&[
                 // CRT sqrt's dispatcher and shared math body.
                 0x00ed_27c5,

@@ -16,6 +16,9 @@ use engine_typed::{crt, forms};
 const LOG: u32 = 0x0300_0000;
 const STATES: &[u32] = &[1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
+/// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
+/// these tests name the CRT family, so `acos` runs as itself, whose `typed_call!` to the body shows.
+const ACOS_BODY: &[u32] = &[0x00ec_a228];
 /// Bodies the existing string, word-vector and sqrt natives answer in place.
 const IN_PLACE: &[u32] = &[
     0x0044_a2c0,
@@ -131,7 +134,6 @@ fn world(e: &mut Engine) {
     });
     e.register(0x00ec_7894, |_, _| panic!("fixture C++ throw"));
     e.register(0x00ec_78e0, |_, a| ret(a[0]));
-    e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.mem.set_cstr(0x010a_51e8, b" [");
     e.map(0x0106_3000, 0x1000);
     e.mem.set_cstr(0x0106_3e18, b"]");
@@ -162,7 +164,6 @@ fn world(e: &mut Engine) {
         f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
     }
     e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
-    e.register(0x00ec_a190, |_, a| real(trig_arg(a).acos()));
 }
 
 fn element(e: &mut Engine, at: u32, stride: u32, tag: u32) {
@@ -804,6 +805,7 @@ impl PartsDiff for Diff {
             .family(&crt::CRT)
             .family(&forms::FORMS)
             .ignore_calls(IN_PLACE)
+            .translation_calls_plainly(ACOS_BODY)
             .max_calls(100_000)
             .max_cases(64)
             .float_sweep(if floats { 8 } else { 0 })
@@ -1698,6 +1700,7 @@ fn rounding_billboard_lighting_factor() {
         .family(&crt::CRT)
         .family(&leaf::LEAVES)
         .ignore_calls(IN_PLACE)
+        .translation_calls_plainly(ACOS_BODY)
         .control_words(&[control])
         .float_sweep(0)
         .inputs(&[

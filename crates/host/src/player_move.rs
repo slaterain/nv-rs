@@ -1433,6 +1433,7 @@ impl PlayerMovement {
                 // The lines still on their way written first, so this one ends the log.
                 crate::hitch_log::flush_lines();
                 eprintln!("{line}");
+                engine_platform::end_line(&line);
                 self.main_stop = Some(line);
                 self.main_end = Some(end);
                 self.main_stage = Stage::Failed(why);
