@@ -1157,7 +1157,7 @@ impl World {
                         let n = e.mem.u32(block);
                         e.mem.set_u32(block, n + 1);
                         let word = |i: usize| a.get(i).copied().unwrap_or(0);
-                        ret(rtti::rt_dynamic_cast(
+                        ret(rtti::rt_dyn_cast(
                             e,
                             word(0),
                             word(1),
