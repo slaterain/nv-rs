@@ -92,6 +92,7 @@ pub mod bspline;
 pub mod colors;
 pub mod controllers;
 pub mod forwarding;
+pub mod frustum_fov;
 pub mod interp;
 pub mod notes;
 pub mod path;
@@ -341,6 +342,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a4_2cd0, frustum_fov::get_target_float_value(Ptr, Ptr)),
+        entry!(0x00a4_2d00, frustum_fov::link_object(Ptr, Ptr)),
+        entry!(0x00a4_2d90, frustum_fov::interp_target_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a4_2dc0, frustum_fov::update(Ptr, Ptr)),
+        entry!(0x00a4_2e90, frustum_fov::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_2ee0, frustum_fov::create() -> Ptr),
+        entry!(0x00a4_2f10, frustum_fov::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_6a90, frustum_fov::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00a4_3040, tread::store_single(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_3160, tread::blend(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_32d0, tread::update(Ptr, f32, Ptr, Ptr) -> bool),
