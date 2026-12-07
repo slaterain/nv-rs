@@ -1027,11 +1027,26 @@ fn event_list_destroy(e: &mut Engine, a: &[u32]) -> Ret {
     e.call_next(EVENT_LIST_DESTROY.addr(), a)
 }
 
-/// Installs the event list wrap (the tick that cleans the temporaries is [`crate::tick`]) and
-/// makes the strings' lock-free slot ([`Strings`]) before the threads start.
+/// `Script::~Script` (`005aa1a0`), wrapped.
+pub const SCRIPT_DESTROY: engine_core::extend::WrapSlot =
+    engine_core::extend::WrapSlot::new(engine_core::extend::Owner::Nvse, 0x005a_a1a0);
+
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), Hooks_Other.cpp: ScriptDestructorHook.
+/// `ScriptDestructorHook` (xNVSE hooks the destructor's last call, `TESForm::~TESForm` at
+/// `005AA206`): after the script is destroyed, the lists kept for lambdas that still name it
+/// name a copy of it (`LambdaManager::MarkScriptAsDeleted`).
+fn script_destroy(e: &mut Engine, a: &[u32]) -> Ret {
+    let ret = e.call_next(SCRIPT_DESTROY.addr(), a);
+    crate::lambda::mark_script_deleted(e, a[0]);
+    ret
+}
+
+/// Installs the event list and script destructor wraps (the tick that cleans the temporaries is
+/// [`crate::tick`]) and makes the strings' lock-free slot ([`Strings`]) before the threads start.
 pub fn install(e: &mut Engine) {
     e.ext_free::<Strings>();
     e.wrap(EVENT_LIST_DESTROY, event_list_destroy);
+    e.wrap(SCRIPT_DESTROY, script_destroy);
 }
 
 #[cfg(test)]

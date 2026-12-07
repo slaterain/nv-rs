@@ -338,6 +338,7 @@ mod tests {
             0x005e_1550,
             0x005a_ccb0,
             0x0041_af70,
+            0x005a_a1a0,
             0x005a_c750,
             0x0045_12a0,
             0x0070_52f0,
@@ -348,7 +349,7 @@ mod tests {
         }
         install(&mut e);
         assert!(e.unlisted_wraps().is_empty());
-        assert_eq!(e.wrapped().len(), 11);
+        assert_eq!(e.wrapped().len(), 12);
         for site in [
             0x0048_3669,
             0x004c_0032,

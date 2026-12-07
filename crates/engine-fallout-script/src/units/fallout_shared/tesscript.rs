@@ -1472,9 +1472,10 @@ pub fn script_script(e: &mut Engine, this: Ptr<Script>) -> Ptr<Script> {
 
 // Translated from 005aa170 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of `Script`: destroys it and, with bit 0 of
-/// `flags`, frees the block.
+/// `flags`, frees the block. The destructor goes by its address, which xNVSE
+/// wraps (`nvse::vars`).
 pub fn fn_005aa170(e: &mut Engine, this: Ptr<Script>, flags: u32) -> Ptr<Script> {
-    fn_005aa1a0(e, this);
+    e.call(0x005a_a1a0, &args![this]);
     if flags & 1 != 0 {
         delete_block(e, this.addr());
     }

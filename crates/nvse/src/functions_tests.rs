@@ -456,6 +456,123 @@ fn lambdas_become_scripts_on_their_parent_list() {
     assert_eq!(crate::lambda::parent_event_list(&e, lambda), 0);
 }
 
+/// A player's report (the game stopped opening the Pip-Boy's Stats page: "open function 255b7325"
+/// in `Call`, `255b7325` being the text `"%s[%"`): JIP's script runner runs a `gr_` file on a
+/// temporary script on its stack and destroys it after; a handler lambda of the file keeps its
+/// parent list (a copy once the list is destroyed), whose script word still points at that
+/// stack. A `Call` in the lambda that fails names the lambda's parent in its error header: from
+/// the copy xNVSE makes of the script when it is destroyed (`MarkScriptAsDeleted`, its id and
+/// vtable kept), never from the stack the script was on, which other calls have written over.
+/// The copy goes when the kept list does.
+#[test]
+fn a_lambdas_error_after_its_parent_script_is_destroyed_names_the_parents_copy() {
+    const SCRIPT_DESTRUCTOR: u32 = 0x005a_a1a0;
+    const EVENT_LIST_CONSTRUCTOR: u32 = 0x005a_8b80;
+    const CONSOLE_INSTANCE: u32 = 0x0071_b160;
+    const CONSOLE_PRINT: u32 = 0x0071_d0a0;
+    const NAME_FN: u32 = 0x7eff_e004;
+    const NAME: u32 = AREA + 0x7d00;
+    const REUSED: u32 = AREA + 0x7400;
+    thread_local! {
+        static PRINTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let mut e = setup();
+    e.mem.write(NAME, b"RunnerScript\0");
+    e.register(NAME_FN, |_, _| Ret {
+        eax: NAME,
+        ..Ret::default()
+    });
+    e.mem.set_u32(VTABLE + 0x130, NAME_FN);
+    e.register(CONSOLE_INSTANCE, |_, _| Ret {
+        eax: AREA + 0x7e00,
+        ..Ret::default()
+    });
+    e.register(CONSOLE_PRINT, |e, a| {
+        let text = crate::table::guest_text(e, e.mem.u32(a[2]));
+        PRINTED.with(|p| {
+            p.borrow_mut()
+                .push(String::from_utf8_lossy(&text).into_owned())
+        });
+        Ret::default()
+    });
+    e.register(SCRIPT_DESTRUCTOR, nothing);
+    e.register(EVENT_LIST_CONSTRUCTOR, |_, a| Ret {
+        eax: a[0],
+        ..Ret::default()
+    });
+    crate::vars::install(&mut e);
+    e.ext::<Nvse>().main_thread_recorded = true;
+    // The runner's script and its list, the handler's lambda made on them and kept.
+    e.mem.set_u32(SCRIPT, VTABLE);
+    e.mem.set_u32(LIST, SCRIPT);
+    let r = add_local(&mut e, 1, "r", 0.0);
+    add_local(&mut e, 2, "x", 4.0);
+    let sfv = [vec![1u8], expression(&[var(0, 2)])].concat();
+    let mut lambda_data = vec![0x1d, 0, 0, 0, 0x10, 0, 8, 0, 0x0d, 0, 0, 0, 0, 0, 1, 0];
+    lambda_data.extend_from_slice(&(OP_SET_FUNCTION_VALUE as u16).to_le_bytes());
+    lambda_data.extend_from_slice(&(sfv.len() as u16).to_le_bytes());
+    lambda_data.extend(sfv);
+    lambda_data.extend([0x11, 0, 0, 0]);
+    let mut f = vec![b'F'];
+    f.extend_from_slice(&(lambda_data.len() as u32).to_le_bytes());
+    f.extend(lambda_data);
+    run(
+        &mut e,
+        0x1539,
+        &[vec![1u8], expression(&[var(4, 1), f, vec![0]])].concat(),
+    );
+    let id = e.mem.u32(r + 8);
+    let lambda = lookup(&mut e, &[id]).eax;
+    assert!(crate::lambda::is_lambda(&e, lambda));
+    crate::lambda::save_variables(&mut e, lambda);
+    // The run ends: the list is destroyed (a copy kept for the lambda), then the script.
+    e.call(EVENT_LIST_DESTROY, &[LIST, 1]);
+    let copy = crate::lambda::parent_event_list(&e, lambda);
+    assert_ne!(copy, 0);
+    assert_ne!(copy, LIST);
+    e.call(SCRIPT_DESTRUCTOR, &[SCRIPT]);
+    // The stack it was on, written over by later calls: its first word now leads to the exe's
+    // text `"%s[%d]"` where a vtable's `GetName` would be.
+    e.mem.set_u32(SCRIPT, REUSED);
+    e.mem.write(REUSED + 0x130, b"%s[%d]\0");
+    // `Call r` in the lambda, `r` holding a form that is not a script.
+    let not_script = alloc(&mut e, 0x40);
+    e.mem.set_u32(not_script, VTABLE);
+    e.mem.set_u8(not_script + 4, 0x2a);
+    e.mem.set_u32(not_script + 0xc, 0x0500_0f00);
+    let copied_r = event_list_variable(&e, copy, 1);
+    e.mem.set_u32(copied_r + 8, 0x0500_0f00);
+    let call_args = [vec![1u8], expression(&[var(4, 1)]), vec![0u8]].concat();
+    e.mem.set_u16(DATA, OP_CALL as u16);
+    e.mem.set_u16(DATA + 2, call_args.len() as u16);
+    e.mem.write(DATA + 4, &call_args);
+    e.mem.set_u32(OFFSET, 4);
+    let record = crate::table::record_of(&e, OP_CALL);
+    let (params, execute) = (e.mem.u32(record + 0x14), e.mem.u32(record + 0x18));
+    e.call(execute, &[params, DATA, 0, 0, lambda, copy, RESULT, OFFSET]);
+    let printed = PRINTED.with(|p| p.take());
+    let error = printed
+        .iter()
+        .find(|l| l.contains("Call statement received invalid form"))
+        .unwrap_or_else(|| panic!("the error is printed: {printed:?}"));
+    assert!(
+        error.starts_with("Error in script 05000D00 (RunnerScript)"),
+        "the parent's id and name, from its copy: {error}"
+    );
+    // Once no lambda keeps the list, the tick destroys it, then frees the script's copy.
+    let script_copy = e.mem.u32(copy);
+    assert_ne!(script_copy, SCRIPT);
+    assert!(e.mem.block_size(script_copy).is_some());
+    crate::lambda::unsave_variables(&mut e, lambda);
+    crate::lambda::erase_unused_saved_lists(&mut e);
+    assert!(!crate::lambda::is_saved(&e, copy));
+    assert_eq!(
+        e.mem.block_size(script_copy),
+        None,
+        "the script's copy freed"
+    );
+}
+
 /// A player's report (a modded game stopped near Vault 22: "call has 2 argument words, needs
 /// more", in `005ab930` called from `ar_ForEach`'s handler): a mod's script gives `ar_ForEach` an
 /// inline function (`ar_ForEach aItems ({iter} => ...)`, an `F` token as its second argument).

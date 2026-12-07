@@ -12,12 +12,14 @@
 //! Event handlers and delayed calls keep a lambda's locals alive past its parent's list
 //! ([`save_variables`], [`unsave_variables`]): when the game destroys a parent list that a saved
 //! lambda needs, a copy of it is kept for the lambda ([`mark_parent_deleted`]), and copies no
-//! lambda needs any more are destroyed at the tick ([`erase_unused_saved_lists`]).
+//! lambda needs any more are destroyed at the tick ([`erase_unused_saved_lists`]). When the
+//! game destroys a script whose list is kept (JIP's script runner destroys the temporary script
+//! a `gr_` file ran on), the kept list points at a copy of the script instead
+//! ([`mark_script_deleted`], from the wrap of the script's destructor in [`crate::vars`]).
 //!
-//! Not here: `MarkScriptAsDeleted` (xNVSE hooks the script destructor's call at `0x005AA1A0`
-//! for it; no seam yet, so a deleted lambda's parent script copy is not made) and
-//! `DeleteAllForParentScript` (hot reload, through the plugin API).
+//! Not here: `DeleteAllForParentScript` (hot reload, through the plugin API).
 
+use crate::compiler::sc;
 use crate::Nvse;
 use engine_core::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -53,12 +55,13 @@ pub struct Context {
     pub parents: HashSet<u32>,
 }
 
-/// `VariableListContext`: the lambdas that keep a list, and whether it is the copy of a
-/// destroyed one.
+/// `VariableListContext`: the lambdas that keep a list, whether it is the copy of a destroyed
+/// one, and the copy of its script once the script was destroyed (`scriptCopy`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SavedList {
     pub lambdas: HashMap<u32, usize>,
     pub is_copy: bool,
+    pub script_copy: Option<u32>,
 }
 
 /// The lambdas' state (`g_lambdaScriptPosMap`, `g_lambdas`, `g_savedVarLists`), and the copies
@@ -265,6 +268,49 @@ pub fn mark_parent_deleted(e: &mut Engine, list: u32) {
     );
 }
 
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), LambdaManager.cpp:
+// LambdaManager::MarkScriptAsDeleted.
+/// A script is going away: each kept list of it points at a copy of the script, made once per
+/// list (the script's bytes without its data, its text and its reference and variable lists,
+/// which go with it), and the script is no lambda any more.
+pub fn mark_script_deleted(e: &mut Engine, script: u32) {
+    let lists: Vec<u32> = state(e).saved.keys().copied().collect();
+    for list in lists {
+        if e.mem.u32(list) != script {
+            continue;
+        }
+        let copy = match state(e).saved.get(&list).and_then(|s| s.script_copy) {
+            Some(copy) => copy,
+            None => {
+                let copy = e.mem.alloc(sc::SIZE);
+                let bytes = e.mem.bytes(script, sc::SIZE);
+                e.mem.write(copy, &bytes);
+                for at in [
+                    sc::DATA,
+                    sc::TEXT,
+                    sc::REFS,
+                    sc::REFS + 4,
+                    sc::VARS,
+                    sc::VARS + 4,
+                ] {
+                    e.mem.set_u32(copy + at, 0);
+                }
+                if let Some(saved) = state(e).saved.get_mut(&list) {
+                    saved.script_copy = Some(copy);
+                }
+                copy
+            }
+        };
+        e.mem.set_u32(list, copy);
+    }
+    let st = state(e);
+    for saved in st.saved.values_mut() {
+        saved.lambdas.remove(&script);
+    }
+    st.lambdas.remove(&script);
+    st.by_position.retain(|_, &mut lambda| lambda != script);
+}
+
 // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), GameAPI.cpp: ScriptEventList::Copy.
 /// A new list of the same script with a local per local: arrays referred again, strings copied
 /// (as permanent strings), other values as they are.
@@ -427,18 +473,23 @@ fn unsave_with_parent(e: &mut Engine, lambda: u32, parent: u32) {
 
 // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), LambdaManager.cpp:
 // LambdaManager::EraseUnusedSavedVariableLists.
-/// At the tick: kept lists no lambda needs are dropped, copies destroyed.
+/// At the tick: kept lists no lambda needs are dropped, copies destroyed, then their script's
+/// copy freed. xNVSE frees the script's copy first, though destroying the list reads its script
+/// (`CleanUpNVSEVars`).
 pub fn erase_unused_saved_lists(e: &mut Engine) {
-    let unused: Vec<(u32, bool)> = state(e)
+    let unused: Vec<(u32, bool, Option<u32>)> = state(e)
         .saved
         .iter()
         .filter(|(_, v)| v.lambdas.is_empty())
-        .map(|(k, v)| (*k, v.is_copy))
+        .map(|(k, v)| (*k, v.is_copy, v.script_copy))
         .collect();
-    for (list, is_copy) in unused {
+    for (list, is_copy, script_copy) in unused {
         state(e).saved.remove(&list);
         if is_copy {
             crate::functions::delete_event_list(e, list);
+        }
+        if let Some(copy) = script_copy {
+            e.mem.free(copy);
         }
     }
 }
