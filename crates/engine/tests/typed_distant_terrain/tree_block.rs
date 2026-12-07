@@ -627,6 +627,14 @@ fn updates_or_inserts_a_tree_map_item_across_colliding_buckets() {
         let seen = seen.clone();
         e.register_double(0x00aa_3e40, move |e, a| {
             assert_eq!(a[1], TreeMapItem::SIZE);
+            if key == 4 {
+                let old = e.get(this, TreeMap::buckets);
+                let size = u32::BITS / 8 * e.get(this, TreeMap::bucket_count);
+                let replacement = storage(e, size);
+                let buckets = e.mem.bytes(old.addr(), size);
+                e.mem.write(replacement, &buckets);
+                e.set(this, TreeMap::buckets, Ptr::new(replacement));
+            }
             let mut counts = seen.get();
             counts[index] += 1;
             seen.set(counts);
@@ -2487,6 +2495,9 @@ fn bound_diff(diff: Diff) -> Diff {
         .local_at(0x004a_51d0, 1, 12)
 }
 
+const GEOMETRY_BOUND: u32 = 0x70;
+const UPDATE_COUNT: u32 = 0x50;
+
 fn install_bound_geometry(e: &mut Engine, geometry: u32, radius: f32, observed: Rc<Cell<u32>>) {
     let mesh_bound = storage(e, NiBound::SIZE);
     e.mem.set_f32(mesh_bound + 0xc, radius);
@@ -2497,10 +2508,10 @@ fn install_bound_geometry(e: &mut Engine, geometry: u32, radius: f32, observed: 
     slots[0xa4 / 4] = UPDATE_DOWNWARD;
     slots[0xb0 / 4] = PROPERTIES_DOWNWARD;
     e.put_vtable(GEOMETRY_VTABLE, &slots);
-    e.mem.set_u32(geometry + 0x70, mesh_bound);
+    e.mem.set_u32(geometry + GEOMETRY_BOUND, mesh_bound);
     e.register_double(GET_BOUND, move |e, a| {
         observed.set(observed.get() + 1);
-        e.mem.u32(a[0] + 0x70).into_ret()
+        e.mem.u32(a[0] + GEOMETRY_BOUND).into_ret()
     });
     e.register(SET_BOUND, |e, a| {
         for (i, &word) in a[1..].iter().enumerate() {
@@ -2513,8 +2524,8 @@ fn install_bound_geometry(e: &mut Engine, geometry: u32, radius: f32, observed: 
         let mut data = [0; 9];
         e.mem.read(a[1], &mut data);
         assert_eq!(data, [0; 9]);
-        let count = e.mem.u32(a[0] + 0x50);
-        e.mem.set_u32(a[0] + 0x50, count + 1);
+        let count = e.mem.u32(a[0] + UPDATE_COUNT);
+        e.mem.set_u32(a[0] + UPDATE_COUNT, count + 1);
         Ret::default()
     });
     e.register(PROPERTIES_DOWNWARD, |e, a| {
@@ -2670,8 +2681,10 @@ fn updates_only_stale_shader_properties_that_are_present() {
 #[test]
 fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
     let computed = Rc::new(Cell::new(0));
+    let geometry_swaps = Rc::new(Cell::new(0));
     let rounded = Rc::new(Cell::new([None, None]));
     let reached = computed.clone();
+    let swapped = geometry_swaps.clone();
     let radii = rounded.clone();
     Diff::new(entry!(
         0x006f_8c40,
@@ -2718,7 +2731,7 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
         });
         let node = e.get(this, BGSDistantTreeBlock::node);
         let world_root = shape(e);
-        e.mem.set_u32(world_root.addr() + 0x50, 0);
+        e.mem.set_u32(world_root.addr() + UPDATE_COUNT, 0);
         install_bound_geometry(e, world_root.addr(), 15.11, reached.clone());
         let manager = e.get(node, BGSTerrainNode::manager);
         e.mem.set_u32(manager.addr() + 8, world_root.addr());
@@ -2728,6 +2741,7 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
             e.set_global(at, property);
         }
         let reached = reached.clone();
+        let swapped = swapped.clone();
         let radii = radii.clone();
         let geometry_index = Cell::new(0);
         e.register_double(0x00a8_6dd0, move |e, a| {
@@ -2736,11 +2750,29 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
             let item = geometry_index.get();
             geometry_index.set(item + 1);
             e.mem.set_u32(a[0] + 4, 2);
-            for offset in [0x18, 0x24, 0x2c, 0x50, 0x54] {
+            for offset in [0x18, 0x24, 0x2c, UPDATE_COUNT, 0x54] {
                 e.mem.set_u32(a[0] + offset, 0);
             }
             e.mem.set_u32(a[0] + 0x68, a[1]);
             install_bound_geometry(e, a[0], 91.447_25 + 19.7 * item as f32, reached.clone());
+            if mode == 3 && item == 0 {
+                let group = Ptr::new(e.mem.u32(data));
+                let original = Ptr::new(a[0]);
+                let replacement = shape(e);
+                e.mem.set_u32(replacement.addr() + UPDATE_COUNT, 0);
+                install_bound_geometry(e, replacement.addr(), 76.0, reached.clone());
+                let reached = reached.clone();
+                let swapped = swapped.clone();
+                e.register_double(GET_BOUND, move |e, words| {
+                    if words[0] == original.addr() && e.get(group, TreeGroup::geometry) == original
+                    {
+                        e.set(group, TreeGroup::geometry, replacement);
+                        swapped.set(swapped.get() + 1);
+                    }
+                    reached.set(reached.get() + 1);
+                    e.mem.u32(words[0] + GEOMETRY_BOUND).into_ret()
+                });
+            }
             if item == 1 {
                 let radii = radii.clone();
                 e.register_double(SET_BOUND, move |e, a| {
@@ -2787,6 +2819,7 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
     .run()
     .assert_same();
     assert!(computed.get() > 0);
+    assert!(geometry_swaps.get() > 0);
     let [main, worker] = rounded.get();
     assert_ne!(main.unwrap(), worker.unwrap());
 }

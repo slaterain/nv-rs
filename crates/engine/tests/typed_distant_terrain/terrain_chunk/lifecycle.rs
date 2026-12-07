@@ -325,13 +325,25 @@ fn texture_lookup_checks_lighting_class_at_both_boundaries() {
     .assert_same();
 }
 
+const PREPARE_DATA: u32 = 0x80;
+const PREPARE_DATA_SIZE: u32 = 0x40;
+const RENDERER_OBJECT: u32 = 0xc0;
+const PRECACHED_MESH: u32 = 0x24;
+
+fn renderer_object_data(e: &mut Engine, a: &[u32]) -> Ret {
+    e.mem.set_u32(a[0] + 0x14, a[1]);
+    e.mem.set_u32(a[0] + 0x18, a[2]);
+    0x5341u32.into_ret()
+}
+
 fn prepare_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
     let property = put_lighting(e, chunk, 9);
     let renderer = object(e, 0x100, &[(0x118, VIRTUAL + 0x14), (0xec, VIRTUAL + 0x18)]);
     let mesh = e.get(chunk, BGSTerrainChunk::mesh);
-    let geometry = storage(e, 0x40);
-    e.mem.set_u32(mesh.addr() + 0x80, geometry);
-    e.mem.set_u32(mesh.addr() + 0xc0, renderer.addr());
+    let geometry = storage(e, PREPARE_DATA_SIZE);
+    e.mem.set_u32(mesh.addr() + PREPARE_DATA, geometry);
+    e.mem
+        .set_u32(mesh.addr() + RENDERER_OBJECT, renderer.addr());
     e.map(FIXTURE, 0x1000);
     e.mem.set_u32(FIXTURE, renderer.addr());
     e.register(0x0044_1130, |e, a| {
@@ -342,7 +354,9 @@ fn prepare_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
         e.mem.set_u32(a[0] + 0x88, 1);
         Ret::default()
     });
-    e.register(0x0054_95f0, |e, a| e.mem.u32(a[0] + 0x80).into_ret());
+    e.register(0x0054_95f0, |e, a| {
+        e.mem.u32(a[0] + PREPARE_DATA).into_ret()
+    });
     for (address, offset) in [
         (0x0044_10d0, 0x10),
         (0x00a6_7050, 0x14),
@@ -354,13 +368,10 @@ fn prepare_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
         });
     }
     e.register(0x0043_c4b0, |e, _| e.mem.u32(FIXTURE).into_ret());
-    e.register(VIRTUAL + 0x14, |e, a| {
-        e.mem.set_u32(a[0] + 0x14, a[1]);
-        e.mem.set_u32(a[0] + 0x18, a[2]);
-        0x5341u32.into_ret()
-    });
+    e.register(VIRTUAL + 0x14, renderer_object_data);
     e.register(VIRTUAL + 0x18, |e, a| {
         e.mem.set_u32(a[0] + 0x1c, a[4]);
+        e.mem.set_u32(a[0] + PRECACHED_MESH, a[1]);
         Ret::default()
     });
     e.register(0x00e7_4120, |e, a| {
@@ -372,6 +383,8 @@ fn prepare_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
 
 #[test]
 fn prepares_a_mesh_once_with_its_lighting_property() {
+    let swaps = Rc::new(Cell::new(0));
+    let seen = swaps.clone();
     Diff::new(entry!(
         0x006f_b7e0,
         terrain_chunk::prepare(Ptr<BGSTerrainChunk>)
@@ -383,7 +396,7 @@ fn prepares_a_mesh_once_with_its_lighting_property() {
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2])])
-    .setup(|e, case| {
+    .setup(move |e, case| {
         let w = World::new(e);
         let chunk = w.chunks[0];
         prepare_fixture(e, chunk);
@@ -397,21 +410,38 @@ fn prepares_a_mesh_once_with_its_lighting_property() {
         }
         if case.word(0) == 2 {
             let original = e.get(chunk, BGSTerrainChunk::mesh);
-            let replacement = e.get(w.chunks[1], BGSTerrainChunk::mesh);
-            let renderer = e.mem.u32(original.addr() + 0xc0);
-            let data = storage(e, 0x40);
-            e.mem.set_u32(replacement.addr() + 0x80, data);
-            e.mem.set_u32(replacement.addr() + 0xc0, renderer);
+            let replacement = shape(e);
+            let precached = shape(e);
+            let renderer = e.mem.u32(original.addr() + RENDERER_OBJECT);
+            let data = storage(e, PREPARE_DATA_SIZE);
+            let precache_data = storage(e, PREPARE_DATA_SIZE);
+            e.mem.set_u32(replacement.addr() + PREPARE_DATA, data);
+            e.mem
+                .set_u32(replacement.addr() + RENDERER_OBJECT, renderer);
+            e.mem
+                .set_u32(precached.addr() + PREPARE_DATA, precache_data);
+            e.mem.set_u32(precached.addr() + RENDERER_OBJECT, renderer);
             e.register_double(0x00b5_7e30, move |e, words| {
                 e.mem.set_u32(words[0] + 0x88, 1);
                 e.set(chunk, BGSTerrainChunk::mesh, replacement);
                 Ret::default()
+            });
+            let seen = seen.clone();
+            e.register_double(VIRTUAL + 0x14, move |e, words| {
+                let result = renderer_object_data(e, words);
+                assert_eq!(words[1], replacement.addr());
+                let prepared = e.mem.bytes(data, PREPARE_DATA_SIZE);
+                e.mem.write(precache_data, &prepared);
+                e.set(chunk, BGSTerrainChunk::mesh, precached);
+                seen.set(seen.get() + 1);
+                result
             });
         }
         vec![chunk.addr()]
     })
     .run()
     .assert_same();
+    assert!(swaps.get() > 0);
 }
 
 fn water_fixture(e: &mut Engine, w: &World, shapes: u32, references: u32, nodes: u32) {

@@ -546,6 +546,11 @@ fn removes_all_loaded_list_occurrences() {
 
 #[test]
 fn takes_or_discards_finished_regular_and_stinger_results() {
+    const DELETE_OLD_MESH: u32 = 0x0302_002c;
+    const DELETE_THIS_SLOT: u32 = 4;
+    const REF_COUNT: u32 = 4;
+    let deletions = Rc::new(Cell::new(0));
+    let seen = deletions.clone();
     Diff::new(entry!(
         0x006f_6150,
         object_block::take_loaded_objects(Ptr<BGSDistantObjectBlock>, bool)
@@ -556,7 +561,7 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
     .family(&cell_refs::CELL_REFS)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 3, 4, 5]), Input::Of(&[0, 3, 4]), Input::Flag])
-    .setup(|e, case| {
+    .setup(move |e, case| {
         let world = World::new(e);
         let block = world.blocks[0];
         e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
@@ -576,6 +581,21 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
             e.set(task, BGSDistantObjectBlockLoadTask::mesh, mesh);
             e.set(task, BGSDistantObjectBlockLoadTask::scene_node, node);
         }
+        if case.words() == [4, 0, 1] {
+            let old = shape(e);
+            e.mem.set_u32(old.addr() + REF_COUNT, 1);
+            e.set(block, BGSDistantObjectBlock::mesh, old);
+            with_slot(e, old, DELETE_THIS_SLOT, DELETE_OLD_MESH);
+            let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
+            let seen = seen.clone();
+            e.register_double(DELETE_OLD_MESH, move |e, words| {
+                assert_eq!(words, [old.addr()]);
+                e.set(block, BGSDistantObjectBlock::load_task, replacement);
+                e.mem.free(old.addr());
+                seen.set(seen.get() + 1);
+                Ret::default()
+            });
+        }
         if case.words() == [5, 0, 1] {
             let task = e.get(block, BGSDistantObjectBlock::load_task);
             let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
@@ -590,6 +610,7 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
     })
     .run()
     .assert_same();
+    assert!(deletions.get() > 0);
 }
 
 #[test]
@@ -1545,6 +1566,9 @@ const APPLY_PROPERTIES: u32 = 0x0302_001c;
 const UPDATE_GEOMETRY: u32 = 0x0302_0020;
 const RENDER_MESH: u32 = 0x0302_0024;
 const SHADER_OWNER_DATA: u32 = 0x0302_0028;
+const GEOMETRY_DATA: u32 = 0xb8;
+const GEOMETRY_DATA_SIZE: u32 = 0x50;
+const GEOMETRY_UPDATE_MARKER: u32 = 0xf4;
 
 fn object_with_slots(e: &mut Engine, size: u32, slots: &[(u32, u32)]) -> Ptr {
     let object = storage(e, size);
@@ -1580,12 +1604,22 @@ fn fixture_geometry(e: &mut Engine, clone: bool) -> Ptr {
     e.mem.set_u32(item + 8, property.addr());
     e.mem.set_u32(geom.addr() + 0x24, item);
     e.mem.set_u32(geom.addr() + 0x2c, 1);
-    let data = storage(e, 0x50);
+    let data = storage(e, GEOMETRY_DATA_SIZE);
     e.mem.set_u32(data + 0x30, 0);
-    e.mem.set_u32(geom.addr() + 0xb8, data);
+    e.mem.set_u32(geom.addr() + GEOMETRY_DATA, data);
     with_slot(e, geom, 0xb0, APPLY_PROPERTIES);
     with_slot(e, geom, 0xa4, UPDATE_GEOMETRY);
     geom
+}
+
+fn clone_fixture_property(e: &mut Engine, a: &[u32]) -> Ret {
+    assert_eq!(a[2..], [0, 1]);
+    e.mem.u32(a[0] + 0x5c).into_ret()
+}
+
+fn shader_owner_data(e: &mut Engine, a: &[u32]) -> Ret {
+    assert_eq!(e.mem.u32(a[0] + 8), e.mem.u32(a[2] + 0x58));
+    (a[2] ^ 0x755a).into_ret()
 }
 
 fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
@@ -1601,10 +1635,7 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
         Ret::default()
     });
     e.register(PROPERTY_KIND, |e, a| e.mem.u32(a[0] + 0x10).into_ret());
-    e.register(CLONE_PROPERTY, |e, a| {
-        assert_eq!(a[2..], [0, 1]);
-        e.mem.u32(a[0] + 0x5c).into_ret()
-    });
+    e.register(CLONE_PROPERTY, clone_fixture_property);
     e.register(0x0043_91c0, |e, a| {
         let vtable = storage(e, 0x90);
         e.mem.set_u32(vtable + 0x8c, PROPERTY_KIND);
@@ -1649,18 +1680,15 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
     e.register(UPDATE_GEOMETRY, |e, a| {
         assert_eq!(a[2], 0);
         assert_eq!(e.mem.bytes(a[1], 9), [0; 9]);
-        e.mem.set_u32(a[0] + 0xf4, 0x2257);
+        e.mem.set_u32(a[0] + GEOMETRY_UPDATE_MARKER, 0x2257);
         Ret::default()
     });
-    e.register(SHADER_OWNER_DATA, |e, a| {
-        assert_eq!(e.mem.u32(a[0] + 8), e.mem.u32(a[2] + 0x58));
-        (a[2] ^ 0x755a).into_ret()
-    });
+    e.register(SHADER_OWNER_DATA, shader_owner_data);
     e.register_double(RENDER_MESH, move |e, a| {
         assert_eq!(a[0], renderer.addr());
         assert_eq!(a[2..4], [0, 0]);
-        assert_eq!(e.mem.u32(a[1] + 0xf4), 0x2257);
-        let data = e.mem.u32(a[1] + 0xb8);
+        assert_eq!(e.mem.u32(a[1] + GEOMETRY_UPDATE_MARKER), 0x2257);
+        let data = e.mem.u32(a[1] + GEOMETRY_DATA);
         assert_eq!(e.mem.bytes(data + 0x38, 2), [0, 1]);
         assert_eq!(e.mem.u16(data + 0xe), 0x4b6b);
         e.mem.set_u32(renderer.addr() + 8, a[4]);
@@ -1678,6 +1706,10 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
 fn prepares_regular_and_stinger_geometry_when_needed() {
     let rendered = Rc::new(Cell::new(0));
     let seen = rendered.clone();
+    let owner_swaps = Rc::new(Cell::new(0));
+    let clone_swaps = Rc::new(Cell::new(0));
+    let saw_owner = owner_swaps.clone();
+    let saw_clone = clone_swaps.clone();
     let report = Diff::new(entry!(
         0x006f_66e0,
         object_block::prepare(Ptr<BGSDistantObjectBlock>)
@@ -1716,7 +1748,7 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
         e.set(block, BGSDistantObjectBlock::mesh, mesh);
         e.set(block, BGSDistantObjectBlock::stinger, stinger);
         if seed == 0 {
-            let [without_property, with_lod_property, with_shader] =
+            let [without_property, with_lod_property, with_shader, precached] =
                 std::array::from_fn(|_| fixture_geometry(e, false));
             let field = BGSDistantObjectBlock::mesh;
             e.register_double(0x0040_df90, move |e, _| {
@@ -1736,6 +1768,33 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
                     e.set(block, field, with_shader);
                 }
                 3u32.into_ret()
+            });
+            let saw_owner = saw_owner.clone();
+            e.register_double(SHADER_OWNER_DATA, move |e, a| {
+                let result = shader_owner_data(e, a);
+                if a[1] == with_shader.addr() {
+                    let from = e.mem.u32(a[1] + GEOMETRY_DATA);
+                    let to = e.mem.u32(precached.addr() + GEOMETRY_DATA);
+                    let data = e.mem.bytes(from, GEOMETRY_DATA_SIZE);
+                    e.mem.write(to, &data);
+                    let updated = e.mem.u32(a[1] + GEOMETRY_UPDATE_MARKER);
+                    e.mem
+                        .set_u32(precached.addr() + GEOMETRY_UPDATE_MARKER, updated);
+                    e.set(block, field, precached);
+                    saw_owner.set(saw_owner.get() + 1);
+                }
+                result
+            });
+        }
+        if seed == 2 {
+            let replacement = fixture_geometry(e, false);
+            let saw_clone = saw_clone.clone();
+            e.register_double(CLONE_PROPERTY, move |e, a| {
+                let result = clone_fixture_property(e, a);
+                assert_eq!(a[1], mesh.addr());
+                e.set(block, BGSDistantObjectBlock::mesh, replacement);
+                saw_clone.set(saw_clone.get() + 1);
+                result
             });
         }
         e.set(
@@ -1767,6 +1826,8 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
     .run();
     report.assert_same();
     assert_eq!(rendered.get(), 18 * report.control_words.len());
+    assert!(owner_swaps.get() > 0);
+    assert!(clone_swaps.get() > 0);
 }
 
 #[test]

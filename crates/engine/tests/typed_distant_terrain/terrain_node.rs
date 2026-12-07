@@ -14,6 +14,8 @@ use super::world::{shape, storage};
 
 use super::world::World;
 
+const CHUNK_ATTACHED: u32 = 0x0075_9d80;
+
 #[test]
 fn reads_the_active_manager() {
     Diff::new(entry!(0x006f_d8e0, terrain_node::active_manager() -> Ptr<BGSTerrainManager>))
@@ -513,7 +515,7 @@ fn node_ready_checks_attached_loaded_and_children() {
             let original = world.chunks[0];
             let replacement = world.chunks[1];
             e.set(replacement, BGSTerrainChunk::done_loading, 1);
-            e.register_double(0x0075_9d80, move |e, words| {
+            e.register_double(CHUNK_ATTACHED, move |e, words| {
                 if words[0] == original.addr() {
                     e.set(node, BGSTerrainNode::chunk, replacement);
                 }
@@ -2125,7 +2127,7 @@ fn loaded_child_waits_for_its_siblings_before_attaching() {
 }
 
 #[test]
-fn above_max_splits_out_of_range_and_skips_children_without_loaded_chunks() {
+fn above_max_splits_out_of_range() {
     let checked = Rc::new(Cell::new(0));
     let seen = Rc::clone(&checked);
     Diff::new(entry!(
@@ -2135,29 +2137,89 @@ fn above_max_splits_out_of_range_and_skips_children_without_loaded_chunks() {
     .with_node_families()
     .ignore_calls(&[0x00ec_6054])
     .setup(move |e, _| {
-        let args = terrain_seed(e, 1);
-        let node = Ptr::new(args[0]);
-        let manager = e.get(node, BGSTerrainNode::manager);
-        e.set(manager, BGSTerrainManager::max_level, 4);
-        e.set(node, BGSTerrainNode::base_x, 41);
+        let world = lifecycle_world(e);
+        let node = world.root;
+        let max_level = e.get(world.children[0], BGSTerrainNode::level);
+        e.set(world.manager, BGSTerrainManager::max_level, max_level);
+        e.set(node, BGSTerrainNode::children_loaded, 0);
         e.set(node, BGSTerrainNode::split, 0);
-        let child = Ptr::new(e.mem.u32(node.addr() + BGSTerrainNode::children.off));
-        let waiting = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
-        cold_chunk(e, waiting);
+        for chunk in world.chunks {
+            e.set(chunk, BGSTerrainChunk::attached, 1);
+        }
+        grid(e, 100, -100);
+        let position = transition_distance(e, node, 1);
+        let distance = e.get(position, NiPoint3::x);
+        e.set(node, BGSTerrainNode::split_distance, distance);
+        let first = world.chunks[0];
+        let seen = Rc::clone(&seen);
+        e.register_double(CHUNK_ATTACHED, move |e, words| {
+            if words[0] == first.addr() && e.get(node, BGSTerrainNode::split) == 1 {
+                seen.set(seen.get() + 1);
+            }
+            e.get(Ptr::new(words[0]), BGSTerrainChunk::attached)
+                .into_ret()
+        });
+        args![node, position, false].to_vec()
+    })
+    .run()
+    .assert_same();
+    assert!(checked.get() > 0);
+}
+
+fn max_level_split_seed(
+    e: &mut Engine,
+) -> (Ptr<BGSTerrainNode>, Ptr<NiPoint3>, Ptr<BGSTerrainChunk>) {
+    let world = lifecycle_world(e);
+    let node = world.children[0];
+    let level = e.get(node, BGSTerrainNode::level);
+    let min_level = level / 2;
+    e.set(world.manager, BGSTerrainManager::max_level, level);
+    e.set(world.manager, BGSTerrainManager::min_level, min_level);
+    e.set(world.chunks[0], BGSTerrainChunk::attached, 1);
+    let x = e.get(node, BGSTerrainNode::base_x);
+    let y = e.get(node, BGSTerrainNode::base_y);
+    let half = i16::try_from(min_level).unwrap();
+    let children = [(x, y), (x, y + half), (x + half, y), (x + half, y + half)]
+        .map(|(x, y)| leaf_node(e, world.manager, min_level, x, y));
+    set_children(e, node, children);
+    let [first, ..] = children.map(|child| {
+        e.set(child, BGSTerrainNode::has_geometry, 1);
+        let chunk = Ptr::new(storage(e, BGSTerrainChunk::SIZE));
+        cold_chunk(e, chunk);
+        e.set(chunk, BGSTerrainChunk::node, child);
+        e.set(chunk, BGSTerrainChunk::done_loading, 1);
+        e.set(chunk, BGSTerrainChunk::attached, 1);
+        e.set(child, BGSTerrainNode::chunk, chunk);
+        chunk
+    });
+    grid(e, i32::from(x), i32::from(y));
+    let position = node.at(BGSTerrainNode::center);
+    (node, position, first)
+}
+
+#[test]
+fn waits_for_a_loading_child_when_the_max_level_node_splits() {
+    let checked = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&checked);
+    Diff::new(entry!(
+        0x006f_daa0,
+        terrain_node::update_terrain(Ptr<BGSTerrainNode>, Ptr<NiPoint3>, bool)
+    ))
+    .with_node_families()
+    .ignore_calls(&[0x00ec_6054])
+    .setup(move |e, _| {
+        let (node, position, waiting) = max_level_split_seed(e);
         e.set(waiting, BGSTerrainChunk::attached, 0);
         e.set(waiting, BGSTerrainChunk::done_loading, 0);
-        e.set(child, BGSTerrainNode::chunk, waiting);
-        let parent_chunk = e.get(node, BGSTerrainNode::chunk);
-        let mesh = shape(e);
-        e.set(parent_chunk, BGSTerrainChunk::mesh, mesh);
         let seen = Rc::clone(&seen);
-        e.register_double(0x0075_9d80, move |e, words| {
+        e.register_double(CHUNK_ATTACHED, move |e, words| {
             if words[0] == waiting.addr() && e.get(node, BGSTerrainNode::split) == 1 {
                 seen.set(seen.get() + 1);
             }
-            e.mem.u8(words[0] + 0x29).into_ret()
+            e.get(Ptr::new(words[0]), BGSTerrainChunk::attached)
+                .into_ret()
         });
-        args
+        args![node, position, false].to_vec()
     })
     .run()
     .assert_same();
@@ -2175,10 +2237,7 @@ fn failed_chunk_allocation_leaves_the_node_without_a_chunk() {
     .with_node_families()
     .ignore_calls(&[0x00ec_6054])
     .setup(move |e, _| {
-        let args = terrain_seed(e, 1);
-        let node = Ptr::new(args[0]);
-        let manager = e.get(node, BGSTerrainNode::manager);
-        e.set(manager, BGSTerrainManager::max_level, 4);
+        let (node, position, _) = max_level_split_seed(e);
         e.set(node, BGSTerrainNode::chunk, Ptr::NULL);
         let seen = Rc::clone(&seen);
         e.register_double(0x00aa_3e40, move |e, words| {
@@ -2189,7 +2248,7 @@ fn failed_chunk_allocation_leaves_the_node_without_a_chunk() {
                 storage(e, words[1]).into_ret()
             }
         });
-        args
+        args![node, position, false].to_vec()
     })
     .run()
     .assert_same();
