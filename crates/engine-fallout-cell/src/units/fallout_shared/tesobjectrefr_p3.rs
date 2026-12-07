@@ -435,7 +435,9 @@ pub fn tes_object_refr_get_package_start_location_coord(
 /// start location in the extra data list
 /// (`ExtraDataList::SetPackageStartLocation`, `0041ad00`: the form
 /// `location`, the words `second` and `third` copied unchanged, and the
-/// float `fourth`), then calls virtual `+0x48` with `0x800`.
+/// float `fourth`, which the exe passes on through an `FLD`/`FSTP dword`
+/// pair at `0056ae18`, so a signalling NaN arrives quiet), then calls
+/// virtual `+0x48` with `0x800`.
 pub fn tes_object_refr_set_package_start_location(
     e: &mut Engine,
     this: Ptr<TESObjectREFR>,
@@ -444,6 +446,7 @@ pub fn tes_object_refr_set_package_start_location(
     third: u32,
     fourth: f32,
 ) {
+    let fourth = x87_quiet(fourth);
     let list = extra_list(e, this.addr());
     e.call(0x0041_ad00, &args![list, location, second, third, fourth]);
     e.vcall(this.addr(), SLOT_SET_CHANGED, &args![0x800u32]);
@@ -3425,6 +3428,24 @@ mod tests {
             vec![vec![this.addr() + 0x44, 0xaa, 0xbb, 0xcc, 1.5f32.to_bits()]]
         );
         assert_eq!(calls_to(&log, 0x00fe_0030), vec![vec![this.addr(), 0x800]]);
+    }
+
+    /// `0056ae18` loads the float and stores it again before the call, so a
+    /// signalling NaN reaches `0041ad00` quiet.
+    #[test]
+    fn set_package_start_location_passes_a_signalling_nan_on_quiet() {
+        let mut e = engine();
+        stub(&mut e, &[0x0041_ad00, 0x00fe_0030]);
+        let this = Ptr::<TESObjectREFR>::new(object_with_vtable(
+            &mut e,
+            0x100,
+            &[(SLOT_SET_CHANGED, 0x00fe_0030)],
+        ));
+        e.call_log = Some(vec![]);
+        let signalling = f32::from_bits(0x7fa0_0001);
+        e.call(0x0056_ae10, &args![this, 0xaau32, 0xbbu32, 0xccu32, signalling]);
+        let log = e.call_log.take().unwrap();
+        assert_eq!(calls_to(&log, 0x0041_ad00)[0][4], 0x7fe0_0001);
     }
 
     // ---- 0056ae60 .. 0056afc0 ------------------------------------------
