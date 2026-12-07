@@ -6,12 +6,13 @@
 //! (`GetFormRecipesAlt`), a recipe category's flags (`GetRecipeCategoryFlags`) and an item's
 //! effects as text (`GetItemEffectString`).
 
-use super::super::{console_echo, Handlers};
+use super::super::{
+    append_element, assign_array_result, console_echo, create_array, Element, Handlers,
+};
 use super::is_type;
 use engine_core::prelude::*;
 use nvse::commands::string::assign_to_string_var;
 use nvse::commands::Read;
-use nvse::vars::{self, Key, Value};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -282,9 +283,8 @@ const CATEGORY_FLAGS: u32 = 0x24;
 /// there; then it is empty.
 fn get_form_recipes_alt(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let modi = vars::script_mod_index(e, a.script);
-    let array = vars::create_array(e, vars::KEY_NUMBER, true, modi);
-    a.set_result(e, f64::from(array));
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let form = read.form(0);
     if !(read.ok && form != 0) {
@@ -293,7 +293,6 @@ fn get_form_recipes_alt(e: &mut Engine, w: &[u32]) -> Ret {
     let wanted = e.mem.u32(form + FORM_ID);
     let handler = e.mem.u32(DATA_HANDLER);
     let mut node = handler + DATA_RECIPES;
-    let mut found = 0u32;
     while node != 0 && !(e.mem.u32(node) == 0 && e.mem.u32(node + 4) == 0) {
         let recipe = e.mem.u32(node);
         node = e.mem.u32(node + 4);
@@ -309,9 +308,7 @@ fn get_form_recipes_alt(e: &mut Engine, w: &[u32]) -> Ret {
             if component != 0 {
                 let item = e.mem.u32(component + COMPONENT_ITEM);
                 if item != 0 && e.mem.u32(item + FORM_ID) == wanted {
-                    let id = e.mem.u32(recipe + FORM_ID);
-                    vars::set_element(e, array, &Key::Number(f64::from(found)), Value::Form(id));
-                    found += 1;
+                    append_element(e, array, Element::Form(recipe));
                     break;
                 }
             }

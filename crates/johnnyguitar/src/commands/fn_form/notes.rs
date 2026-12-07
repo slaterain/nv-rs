@@ -5,10 +5,9 @@
 //! `AddNoteQuest`, `RemoveNoteQuest`).
 
 use super::{is_type, remove};
-use crate::commands::Handlers;
+use crate::commands::{append_element, assign_array_result, create_array, Element, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
-use nvse::vars::{self, Key, Value};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -315,20 +314,16 @@ fn set_note_image(e: &mut Engine, w: &[u32]) -> Ret {
 /// (JohnnyGuitar makes the array before reading). The result is the array's id.
 fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let modi = vars::script_mod_index(e, a.script);
-    let array = vars::create_array(e, vars::KEY_NUMBER, true, modi);
-    a.set_result(e, f64::from(array));
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let note = read.form(0);
     if read.ok && is_note(e, note) && e.mem.u32(note + NOTE_QUESTS) != 0 {
         let mut node = note + NOTE_QUESTS;
-        let mut index = 0.0;
         while node != 0 {
             let quest = e.mem.u32(node);
             if quest != 0 {
-                let id = e.mem.u32(quest + FORM_ID);
-                vars::set_element(e, array, &Key::Number(index), Value::Form(id));
-                index += 1.0;
+                append_element(e, array, Element::Form(quest));
             }
             node = e.mem.u32(node + 4);
         }

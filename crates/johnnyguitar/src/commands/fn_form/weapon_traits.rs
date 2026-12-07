@@ -12,12 +12,14 @@ use super::{
     armor_model, is_type, SET_MODEL, TEXTURE_INDEX, TEXTURE_LIST, VTBL_ARMOR, VTBL_WEAPON,
     WEAPON_1ST_PERSON_MOD_OBJECTS, WEAPON_1ST_PERSON_OBJECT, WEAPON_WORLD_MODEL,
 };
-use crate::commands::{console_echo, Handlers};
+use crate::commands::{
+    append_element, assign_array_result, console_echo, create_array, create_map, Element, Handlers,
+};
 use engine_core::prelude::*;
 use engine_core::units::platform::MEMORY_MANAGER;
 use nvse::commands::string::assign_to_string_var;
 use nvse::commands::Read;
-use nvse::vars::{self, Key, Value, KEY_NUMBER};
+use nvse::vars::{self, Key, Value};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -135,32 +137,21 @@ fn model_path(e: &Engine, model: u32) -> Vec<u8> {
     }
 }
 
-/// A new array the command returns (`CreateArray` / `CreateMap` with nothing in it, made before
-/// the arguments are read; its id is the result in the end, whatever the read did).
-fn new_array(e: &mut Engine, a: &CommandArgs, packed: bool) -> u32 {
-    let modi = vars::script_mod_index(e, a.script);
-    let array = vars::create_array(e, KEY_NUMBER, packed, modi);
-    a.set_result(e, f64::from(array));
-    array
-}
-
 /// The model's swaps with a texture set put into the array: appended (`packed`), or at the
 /// swap's index.
 fn fill_textures(e: &mut Engine, array: u32, model: u32, packed: bool) {
-    let mut count = 0.0;
     for swap in swaps(e, model) {
         let set = e.mem.u32(swap + TEXTURE_SET);
         if set == 0 {
             continue;
         }
-        let key = if packed {
-            count
+        if packed {
+            append_element(e, array, Element::Form(set));
         } else {
-            f64::from(e.mem.u32(swap + TEXTURE_INDEX))
-        };
-        count += 1.0;
-        let value = Value::Form(form_id(e, set));
-        vars::set_element(e, array, &Key::Number(key), value);
+            let key = f64::from(e.mem.u32(swap + TEXTURE_INDEX));
+            let value = Value::Form(form_id(e, set));
+            vars::set_element(e, array, &Key::Number(key), value);
+        }
     }
 }
 
@@ -423,7 +414,8 @@ fn remove_scope_model_path(e: &mut Engine, w: &[u32]) -> Ret {
 /// order; empty for a failed read or a non-weapon. The array's id is always the result.
 fn get_weapon_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let array = new_array(e, &a, true);
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let weapon = read.form(0);
     if read.ok && weapon != 0 && is_type(e, weapon, VTBL_WEAPON) {
@@ -438,7 +430,8 @@ fn get_weapon_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
 /// male, female world), as [`get_weapon_alt_textures`]; empty for another model or a non-armor.
 fn get_armor_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let array = new_array(e, &a, true);
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let (armor, which) = (read.form(0), read.int(1, 0));
     if read.ok && armor != 0 && is_type(e, armor, VTBL_ARMOR) {
@@ -456,7 +449,8 @@ fn get_armor_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
 /// map is made by number (xNVSE's `CreateMap` with no keys).
 fn get_alt_textures_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let array = new_array(e, &a, false);
+    let array = create_map(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let (form, which) = (read.form(0), read.int(1, 0));
     if read.ok && form != 0 {

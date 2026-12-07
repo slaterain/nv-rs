@@ -2,11 +2,12 @@
 //! faction (`GetFactionMembers`), a faction's flags (`GetFactionFlags`) and a quest's delay
 //! (`GetQuestDelay`).
 
-use super::super::{console_echo, Handlers};
+use super::super::{
+    append_element, assign_array_result, console_echo, create_array, Element, Handlers,
+};
 use super::is_type;
 use engine_core::prelude::*;
 use nvse::commands::Read;
-use nvse::vars::{self, Key, Value};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -39,10 +40,9 @@ const HANDLER_OBJECTS: u32 = 4;
 const OBJECT_LIST_HEAD: u32 = 4;
 const OBJECT_NEXT: u32 = 0x20;
 
-/// A form's type byte (+4) and id (+0xC), and the types of the actor bases `IsActorBase` answers
+/// A form's type byte (+4), and the types of the actor bases `IsActorBase` answers
 /// true for (`TESNPC` 0x2A, `TESCreature` 0x2B).
 const FORM_TYPE: u32 = 4;
-const FORM_ID: u32 = 0xc;
 const TYPE_NPC: u8 = 0x2a;
 const TYPE_CREATURE: u8 = 0x2b;
 
@@ -62,9 +62,8 @@ const RANK_VALUE: u32 = 4;
 /// empty one).
 fn get_faction_members(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let modi = vars::script_mod_index(e, a.script);
-    let array = vars::create_array(e, vars::KEY_NUMBER, true, modi);
-    a.set_result(e, f64::from(array));
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let (faction, rank) = (read.form(0), read.int(1, u32::MAX) as i32);
     if !(read.ok && faction != 0) {
@@ -73,7 +72,6 @@ fn get_faction_members(e: &mut Engine, w: &[u32]) -> Ret {
     let handler = e.mem.u32(DATA_HANDLER);
     let objects = e.mem.u32(handler + HANDLER_OBJECTS);
     let mut object = e.mem.u32(objects + OBJECT_LIST_HEAD);
-    let mut count = 0u32;
     while object != 0 {
         let kind = e.mem.u8(object + FORM_TYPE);
         if kind == TYPE_NPC || kind == TYPE_CREATURE {
@@ -85,9 +83,7 @@ fn get_faction_members(e: &mut Engine, w: &[u32]) -> Ret {
                     && e.mem.u32(entry + RANK_FACTION) == faction
                     && (rank == -1 || rank == i32::from(e.mem.u8(entry + RANK_VALUE) as i8))
                 {
-                    let id = e.mem.u32(object + FORM_ID);
-                    vars::set_element(e, array, &Key::Number(f64::from(count)), Value::Form(id));
-                    count += 1;
+                    append_element(e, array, Element::Form(object));
                 }
             }
         }
