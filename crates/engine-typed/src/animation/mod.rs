@@ -98,6 +98,7 @@ pub mod bools;
 pub mod bspline;
 pub mod bspline_basis;
 pub mod bspline_color;
+pub mod bspline_interpolator;
 pub mod bspline_transform;
 pub mod color_blend;
 pub mod color_interp;
@@ -107,13 +108,22 @@ pub mod controller_sequence;
 pub mod controllers;
 pub mod flip_controller;
 pub mod float_blend;
+pub mod float_controller;
+pub mod float_data;
+pub mod float_interpolator;
+pub mod floats_extra_controller;
+pub mod floats_extra_point3;
 pub mod forwarding;
 pub mod frustum_fov;
 pub mod geom_morpher;
 pub mod grab_ik_note;
 pub mod interp;
+pub mod keyframe_manager;
+pub mod light_color_controller;
 pub mod look_at;
+pub mod look_at_controller;
 pub mod look_ik_note;
+pub mod morph_data;
 pub mod multi_target;
 pub mod multi_target_transform;
 pub mod notes;
@@ -122,15 +132,20 @@ pub mod path_controller;
 pub mod path_interp;
 pub mod point3_blend;
 pub mod point3_interp;
+pub mod pos_data;
 pub mod quat_blend;
+pub mod quat_interpolator;
 pub mod queued;
 pub mod rot_accum;
 pub mod rtti;
 pub mod sequence;
 pub mod sequence_update;
+pub mod single_interp_controller;
+pub mod text_key_extra;
 pub mod texture_transform;
 pub mod transform;
 pub mod transform_controller;
+pub mod transform_data;
 pub mod transform_interp;
 pub mod tread;
 pub mod tread_transf;
@@ -550,6 +565,180 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_6970, texture_transform::load_binary(Ptr, u32)),
         entry!(0x00a4_6a30, texture_transform::save_binary(Ptr, u32)),
         entry!(0x00a4_6ac0, texture_transform::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_7970, float_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_7990, float_controller::destructor(Ptr)),
+        entry!(0x00a5_79f0, float_controller::get_anim(Ptr, Ptr, Ptr, Ptr) -> u32),
+        entry!(0x00a5_7a40, float_controller::process_clone(Ptr, Ptr)),
+        entry!(0x00a5_7a70, float_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a5_7ad0, float_controller::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a5_7b00, float_controller::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_7b20, float_controller::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_7b50, float_controller::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a5_7bb0, float_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_df40, transform_data::guarantee_keys_at_start_and_end(Ptr, f32, f32)),
+        entry!(0x00a4_e040, transform_data::create() -> Ptr),
+        entry!(0x00a4_e0b0, transform_data::take_position_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_e0f0, transform_data::take_scale_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_e130, transform_data::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_e270, transform_data::destructor_body(Ptr)),
+        entry!(0x00a4_e2e0, transform_data::set_rotation_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_e350, transform_data::set_position_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_e3b0, transform_data::set_scale_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_e410, transform_data::get_sequence_data(Ptr, f32, f32, Ptr)),
+        entry!(0x00a4_e5b0, transform_data::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_e5d0, transform_data::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_e810, transform_data::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_e990, transform_data::get_viewer_strings(Ptr, u32)),
+        entry!(0x00a4_c840, look_at_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a4_c860, look_at_controller::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_c890, look_at_controller::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_c8e0, look_at_controller::update(Ptr, u32)),
+        entry!(0x00a4_ccd0, look_at_controller::process_clone(Ptr, Ptr)),
+        entry!(0x00a4_cd40, look_at_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_cd60, look_at_controller::create_clone(Ptr, Ptr) -> u32),
+        entry!(0x00a4_cde0, look_at_controller::create_object() -> u32),
+        entry!(0x00a4_ce20, look_at_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_cea0, look_at_controller::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_cef0, look_at_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_7d60, bspline_interpolator::get_active_time_range(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr, Ptr)),
+        entry!(0x00a5_7da0, bspline_interpolator::get_allocated_size(Ptr<bspline_interpolator::NiBSplineInterpolator>, u32) -> u32),
+        entry!(0x00a5_7e00, bspline_interpolator::get_control_point_count(Ptr<bspline_interpolator::NiBSplineInterpolator>, u32) -> u32),
+        entry!(0x00a5_7e50, bspline_interpolator::register_streamables(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr) -> bool),
+        entry!(0x00a5_7e90, bspline_interpolator::is_equal(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr<bspline_interpolator::NiBSplineInterpolator>) -> bool),
+        entry!(0x00a5_7f20, bspline_interpolator::constructor(Ptr<bspline_interpolator::NiBSplineInterpolator>, u32, u32) -> Ptr<bspline_interpolator::NiBSplineInterpolator>),
+        entry!(0x00a5_7f80, bspline_interpolator::destructor(Ptr<bspline_interpolator::NiBSplineInterpolator>)),
+        entry!(0x00a5_7fd0, bspline_interpolator::copy_members(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr)),
+        entry!(0x00a5_8080, bspline_interpolator::load_binary(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr)),
+        entry!(0x00a5_8160, bspline_interpolator::save_binary(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr)),
+        entry!(0x00a5_81e0, bspline_interpolator::scalar_deleting_destructor(Ptr<bspline_interpolator::NiBSplineInterpolator>, u32) -> Ptr<bspline_interpolator::NiBSplineInterpolator>),
+        entry!(0x00a5_8200, bspline_interpolator::get_viewer_strings(Ptr<bspline_interpolator::NiBSplineInterpolator>, Ptr)),
+        entry!(0x00a4_6b10, text_key_extra::register_streamables(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr) -> bool),
+        entry!(0x00a4_6b50, text_key_extra::text_key_construct(Ptr) -> Ptr),
+        entry!(0x00a4_6b70, text_key_extra::create() -> Ptr<text_key_extra::NiTextKeyExtraData>),
+        entry!(0x00a4_6bb0, text_key_extra::is_equal(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr<text_key_extra::NiTextKeyExtraData>) -> bool),
+        entry!(0x00a4_6c20, text_key_extra::copy_members(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr<text_key_extra::NiTextKeyExtraData>, Ptr)),
+        entry!(0x00a4_6cf0, text_key_extra::save_binary(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr)),
+        entry!(0x00a4_6d50, text_key_extra::destruct(Ptr<text_key_extra::NiTextKeyExtraData>)),
+        entry!(0x00a4_6da0, text_key_extra::create_clone(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr) -> Ptr<text_key_extra::NiTextKeyExtraData>),
+        entry!(0x00a4_6e00, text_key_extra::load_binary(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr)),
+        entry!(0x00a4_6ed0, text_key_extra::scalar_deleting_destructor(Ptr<text_key_extra::NiTextKeyExtraData>, u32) -> Ptr<text_key_extra::NiTextKeyExtraData>),
+        entry!(0x00a4_6ef0, text_key_extra::get_viewer_strings(Ptr<text_key_extra::NiTextKeyExtraData>, Ptr)),
+        entry!(0x00a4_d660, keyframe_manager::ni_t_string_template_map_destruct(Ptr)),
+        entry!(0x00a4_d6d0, keyframe_manager::fn_00a4d6d0(Ptr, Ptr) -> u32),
+        entry!(0x00a4_d700, keyframe_manager::fn_00a4d700(Ptr, u32) -> Ptr),
+        entry!(0x00a4_d740, keyframe_manager::fn_00a4d740(Ptr, u32) -> Ptr),
+        entry!(0x00a4_d780, keyframe_manager::fn_00a4d780(Ptr) -> Ptr),
+        entry!(0x00a4_d810, keyframe_manager::ni_keyframe_manager_link_object(Ptr, Ptr)),
+        entry!(0x00a4_da00, keyframe_manager::ni_t_string_pointer_map_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_da20, keyframe_manager::fn_00a4da20(Ptr) -> Ptr),
+        entry!(0x00a4_da90, keyframe_manager::ni_keyframe_manager_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_dac0, keyframe_manager::fn_00a4dac0(Ptr, u32, u32, u32) -> bool),
+        entry!(0x00a4_db60, keyframe_manager::ni_keyframe_manager_create_object() -> u32),
+        entry!(0x00a4_db80, keyframe_manager::ni_keyframe_manager_load_binary(Ptr, Ptr)),
+        entry!(0x00a3_c390, float_interpolator::construct(Ptr, f32) -> Ptr),
+        entry!(0x00a3_c3f0, float_interpolator::get_channel_posed(Ptr, u32) -> bool),
+        entry!(0x00a3_c420, float_interpolator::collapse(Ptr)),
+        entry!(0x00a3_c500, float_interpolator::set_pose_value(Ptr, f32)),
+        entry!(0x00a3_c540, float_interpolator::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a3_c5e0, float_interpolator::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_c640, float_interpolator::get_sequence_interpolator(Ptr, f32, f32) -> Ptr),
+        entry!(0x00a3_c780, float_interpolator::copy_members(Ptr, Ptr, u32)),
+        entry!(0x00a3_c800, float_interpolator::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_c880, float_interpolator::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_c8d0, float_interpolator::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a3_c940, float_interpolator::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_cc40, float_data::ni_float_data_guarantee_keys_at_start_and_end(Ptr, f32, f32)),
+        entry!(0x00a3_cc80, float_data::ni_float_data_destruct(Ptr)),
+        entry!(0x00a3_ccb0, float_data::fn_00a3ccb0(Ptr, u32, u32, u32)),
+        entry!(0x00a3_cd00, float_data::ni_float_data_create_object() -> Ptr),
+        entry!(0x00a3_cd40, float_data::ni_float_data_is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_cdc0, float_data::ni_float_data_replace_anim(Ptr, u32, u32, u32)),
+        entry!(0x00a3_ce20, float_data::ni_float_data_get_sequence_data(Ptr, f32, f32, Ptr)),
+        entry!(0x00a3_cf10, float_data::ni_float_data_load_binary(Ptr, Ptr)),
+        entry!(0x00a3_cfd0, float_data::ni_float_data_save_binary(Ptr, Ptr)),
+        entry!(0x00a3_d050, float_data::ni_float_data_get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_87e0, quat_interpolator::get_key_content(Ptr, u32) -> u32),
+        entry!(0x00a4_8800, quat_interpolator::get_channel_posed(Ptr, u32) -> bool),
+        entry!(0x00a4_8820, quat_interpolator::collapse(Ptr)),
+        entry!(0x00a4_8960, quat_interpolator::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a4_8a20, quat_interpolator::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_8a50, quat_interpolator::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_8ac0, quat_interpolator::get_active_time_range(Ptr, Ptr, Ptr)),
+        entry!(0x00a4_8bc0, quat_interpolator::get_sequence_interpolator(Ptr, f32, f32) -> u32),
+        entry!(0x00a4_8c80, quat_interpolator::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a4_8e20, quat_interpolator::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a4_8ea0, quat_interpolator::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_61c0, light_color_controller::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_b840, light_color_controller::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_d150, light_color_controller::get_target_point3_value(Ptr, Ptr)),
+        entry!(0x00a4_d1b0, light_color_controller::get_ctlr_id(Ptr) -> u32),
+        entry!(0x00a4_d1d0, light_color_controller::is_equal(Ptr, Ptr) -> u8),
+        entry!(0x00a4_d210, light_color_controller::interp_target_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a4_d240, light_color_controller::update(Ptr, Ptr)),
+        entry!(0x00a4_d3a0, light_color_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a4_d460, light_color_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_d4b0, light_color_controller::create_clone(Ptr, Ptr) -> u32),
+        entry!(0x00a4_d500, light_color_controller::create_object() -> u32),
+        entry!(0x00a4_d530, light_color_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_d5a0, light_color_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_7c80, light_color_controller::fn_00a57c80(Ptr) -> Ptr),
+        entry!(0x00a4_15f0, morph_data::morph_target_construct(Ptr) -> Ptr),
+        entry!(0x00a4_1610, morph_data::morph_target_destruct(Ptr)),
+        entry!(0x00a4_1660, morph_data::morph_target_vector_deleting_destructor(Ptr, u32) -> u32),
+        entry!(0x00a4_1710, morph_data::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_1770, morph_data::stream_read_floats(Ptr, u32, u32)),
+        entry!(0x00a4_17b0, morph_data::stream_write_floats(Ptr, u32, u32)),
+        entry!(0x00a4_17f0, morph_data::morph_target_is_equal(Ptr, Ptr, u32) -> bool),
+        entry!(0x00a4_18a0, morph_data::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_1940, morph_data::morph_target_load_binary(Ptr, Ptr, u32)),
+        entry!(0x00a4_1a00, morph_data::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_1a40, morph_data::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_1d90, morph_data::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_1ea0, morph_data::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_7850, morph_data::morph_target_register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_ead0, floats_extra_point3::interpolator_is_correct_type(Ptr, Ptr, u32) -> u32),
+        entry!(0x00a4_eb50, floats_extra_point3::create_pose_interpolator(Ptr, u32) -> u32),
+        entry!(0x00a4_ebd0, floats_extra_point3::fn_00a4ebd0(Ptr) -> u32),
+        entry!(0x00a4_ec80, floats_extra_point3::create_clone(Ptr, Ptr) -> u32),
+        entry!(0x00a4_ecd0, floats_extra_point3::create_object() -> u32),
+        entry!(0x00a4_ed10, floats_extra_point3::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_ed50, floats_extra_point3::synchronize_pose_interpolator(Ptr, u32, u32)),
+        entry!(0x00a4_edd0, floats_extra_point3::update(Ptr, Ptr)),
+        entry!(0x00a4_ee90, floats_extra_point3::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_eed0, floats_extra_point3::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_8df0, single_interp_controller::target_is_required_type(Ptr) -> u32),
+        entry!(0x00a3_8e30, single_interp_controller::get_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a3_8e40, single_interp_controller::set_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a3_8e90, single_interp_controller::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a3_8ec0, single_interp_controller::reset_time_extrema(Ptr)),
+        entry!(0x00a3_8f50, single_interp_controller::process_clone(Ptr, Ptr)),
+        entry!(0x00a3_8f80, single_interp_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_8fe0, single_interp_controller::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a3_9010, single_interp_controller::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_9030, single_interp_controller::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_9080, single_interp_controller::get_interpolator_index_fx(Ptr, Ptr) -> u16),
+        entry!(0x00a3_90a0, single_interp_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_eb10, floats_extra_controller::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_ef70, floats_extra_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a4_efb0, floats_extra_controller::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_f000, floats_extra_controller::create_object() -> Ptr),
+        entry!(0x00a4_f040, floats_extra_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_f080, floats_extra_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a4_f0c0, floats_extra_controller::update(Ptr, Ptr)),
+        entry!(0x00a4_f150, floats_extra_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_f1a0, floats_extra_controller::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_f1e0, floats_extra_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c3_12f0, floats_extra_controller::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a4_8f70, pos_data::guarantee_keys_at_start_and_end(Ptr, f32, f32)),
+        entry!(0x00a4_8fb0, pos_data::destructor(Ptr) -> u32),
+        entry!(0x00a4_8fe0, pos_data::set_anim_keys(Ptr, u32, u32, u32)),
+        entry!(0x00a4_9020, pos_data::create() -> Ptr),
+        entry!(0x00a4_9060, pos_data::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_90e0, pos_data::replace_anim(Ptr, u32, u32, u32)),
+        entry!(0x00a4_9140, pos_data::get_sequence_data(Ptr, f32, f32, Ptr)),
+        entry!(0x00a4_9240, pos_data::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_9300, pos_data::save_binary(Ptr, u32)),
+        entry!(0x00a4_9380, pos_data::get_viewer_strings(Ptr, u32)),
         entry!(0x00a3_07c0, controller_sequence::ni_controller_sequence_get_object_name_at(Ptr<controller_sequence::NiControllerSequence>, u32, u32)),
         entry!(0x00a3_0880, controller_sequence::fn_00a30880(Ptr<controller_sequence::NiControllerSequence>)),
         entry!(0x00a3_0ab0, controller_sequence::fn_00a30ab0(Ptr<controller_sequence::NiControllerSequence>, Ptr<controller_sequence::NiControllerSequence>) -> bool),

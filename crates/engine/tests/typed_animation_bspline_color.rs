@@ -137,7 +137,6 @@ fn register_streamables_answers_the_base() {
         0x00a5_0b10,
         bspline_color::register_streamables(Ptr, Ptr) -> bool
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1, 2, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -207,7 +206,6 @@ fn copy_members_copies_the_color_and_handle_after_the_base() {
         0x00a5_1a60,
         bspline_color::copy_members(Ptr, Ptr, u32)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Word, Input::Word, Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -232,7 +230,6 @@ fn construct_sets_the_vtable_color_and_handle() {
         0x00a5_1ab0,
         bspline_color::construct(Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Word,
         Input::Of(&[0, 0x4000]),
@@ -261,7 +258,6 @@ fn the_deleting_destructor_deletes_only_on_bit_0() {
         0x00a5_1af0,
         bspline_color::scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0001, 0xffff_ffff])])
     .setup(|e, c| {
         world(e);
@@ -384,7 +380,6 @@ fn create_clone_copies_the_color_and_handle() {
         0x00a5_1bf0,
         bspline_color::create_clone(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1]), Input::Word, Input::Of(COLOR)])
     .setup(|e, c| {
         world(e);
@@ -427,7 +422,6 @@ fn create_object_builds_a_new_interpolator() {
         0x00a5_1c60,
         bspline_color::create_object() -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
         world(e);
@@ -454,7 +448,6 @@ fn save_binary_writes_the_handle_through_the_writer() {
     // The writer's byte count (wrapping) and the write's answer.
     const WRITE: u32 = 0x0300_0200;
     Diff::new(entry!(0x00a5_1ca0, bspline_color::save_binary(Ptr, Ptr)))
-        .family(&ANIMATION)
         .inputs(&[
             Input::Of(&[0, 0x10, 0xffff_fff0]),
             Input::Of(&[0, 4, 0xffff_ffff]),
@@ -488,7 +481,6 @@ fn is_equal_compares_base_color_and_handle() {
         0x00a5_1cf0,
         bspline_color::is_equal(Ptr, Ptr) -> bool
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -516,7 +508,6 @@ fn load_binary_reads_the_handle_through_the_reader() {
     // The reader's byte count (wrapping) and the read's answer.
     const READ: u32 = 0x0300_0000;
     Diff::new(entry!(0x00a5_1d30, bspline_color::load_binary(Ptr, Ptr)))
-        .family(&ANIMATION)
         .inputs(&[
             Input::Of(&[0, 0x10, 0xffff_fff0]),
             Input::Of(&[0, 4, 0xffff_ffff]),
@@ -551,7 +542,6 @@ fn get_viewer_strings_appends_the_class_name_and_handle() {
         0x00a5_1d80,
         bspline_color::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[4, 3, 0]),
         Input::Of(&[2, 3, 5]),

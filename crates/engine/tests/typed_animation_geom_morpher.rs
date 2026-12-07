@@ -249,7 +249,8 @@ fn create_pose_interpolator_poses_at_the_item_weight() {
         0x00a3_a900,
         geom_morpher::create_pose_interpolator(Ptr<_>, u16) -> u32
     ))
-    .family(&ANIMATION)
+    // The float interpolator's constructor is an animation-family member now; this test doubles
+    // it, so it leaves the family off (nothing here calls a typed function).
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2]), Input::Flag])
     .setup(|e, case| {
         let this = e.mem.alloc(0x44);
@@ -552,7 +553,8 @@ fn synchronize_pose_interpolator_sets_the_cast_interpolator_pose() {
         0x00a3_ae50,
         geom_morpher::synchronize_pose_interpolator(Ptr<_>, u32, u16)
     ))
-    .family(&ANIMATION)
+    // The float interpolator's pose setter is an animation-family member now; this test doubles
+    // it, so it leaves the family off (nothing here calls a typed function).
     .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         e.register_double(0x0065_3290, |_, a| ret(if a[0] != 0 { 0x8800 } else { 0 }));
@@ -736,8 +738,8 @@ fn load_binary_reads_the_stream() {
             p.set(index + 1);
             let word = words.get(index).copied().unwrap_or(0xdead_beef);
             let bytes = word.to_le_bytes();
-            for b in 0..(a[2].min(4) as usize) {
-                e.mem.set_u8(a[1] + b as u32, bytes[b]);
+            for (b, byte) in bytes.iter().enumerate().take(a[2].min(4) as usize) {
+                e.mem.set_u8(a[1] + b as u32, *byte);
             }
             ret(a[2])
         });

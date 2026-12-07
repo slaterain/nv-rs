@@ -182,7 +182,6 @@ fn copy_members_copies_the_transform_and_handles() {
         0x00a4_fec0,
         bspline_transform::copy_members(Ptr, Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, case| {
         world(e);
@@ -205,7 +204,6 @@ fn constructor_sets_the_vtable_transform_and_handles() {
         0x00a4_fff0,
         bspline_transform::constructor(Ptr, u32, u32, u32, u32, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 0x11]),
         Input::Of(&[0, 1]),
@@ -239,7 +237,6 @@ fn deleting_destructor_deletes_only_on_bit_0() {
         0x00a5_0070,
         bspline_transform::scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0001, 0xffff_ffff])])
     .setup(|e, case| {
         world(e);
@@ -302,7 +299,6 @@ fn clone_copies_the_transform_and_handles() {
         0x00a5_0110,
         bspline_transform::create_clone(Ptr, Ptr) -> Ptr
     ))
-    .family(&ANIMATION)
     .translation_calls_plainly(&[0x00a4_fff0])
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 0xffff_ffff])])
     .setup(|e, case| {
@@ -331,7 +327,6 @@ fn factory_constructs_an_empty_interpolator() {
         0x00a5_0180,
         bspline_transform::create_object() -> Ptr
     ))
-    .family(&ANIMATION)
     .translation_calls_plainly(&[0x00a4_fff0])
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -371,7 +366,7 @@ fn equality_needs_base_transform_and_handles() {
     .setup(|e, case| {
         world(e);
         let answer = case.word(0);
-        e.register_double(0x00a5_7e90, move |_, _| answer.into_ret());
+        e.register_double(0x00ba_87d0, move |_, _| answer.into_ret());
         e.register(0x00a9_2660, quaternion_equal);
         let this = e.mem.alloc(0x48);
         let other = e.mem.alloc(0x48);
@@ -561,7 +556,6 @@ fn save_binary_writes_the_transform_and_handles() {
         0x00a5_03e0,
         bspline_transform::save_binary(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 4]),
         Input::Of(&[0, 0x10, 0xffff_fff0]),
@@ -598,7 +592,6 @@ fn load_binary_reads_the_transform_and_three_handles() {
         0x00a5_0470,
         bspline_transform::load_binary(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 4]),
         Input::Of(&[0, 0x10, 0xffff_fff0]),
@@ -644,7 +637,6 @@ fn viewer_strings_add_name_transform_and_handles() {
         0x00a5_0500,
         bspline_transform::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[4, 3, 0]),
         Input::Of(&[2, 3, 5]),

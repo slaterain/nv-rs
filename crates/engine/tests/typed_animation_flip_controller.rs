@@ -66,15 +66,15 @@ const STREAM_GET_NUMBER_OF_LINK_IDS: u32 = 0x00a6_3460;
 const STREAM_READ_MULTIPLE_LINK_IDS: u32 = 0x00a6_4670;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const NI_OBJECT_CONSTRUCT: u32 = 0x00a5_d3a0;
-const FLOAT_DATA_REPLACE_ANIM: u32 = 0x00a3_cdc0;
 const FLOAT_INTERPOLATOR_CONSTRUCT_WITH_DATA: u32 = 0x00a3_c340;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 // The base functions the family members forward to.
-const INTERP_CONTROLLER_IS_EQUAL: u32 = 0x00a3_9030;
-const INTERP_CONTROLLER_SAVE_BINARY: u32 = 0x00a3_9010;
+const INTERP_CONTROLLER_IS_EQUAL: u32 = 0x00c2_83f0;
+const INTERP_CONTROLLER_SAVE_BINARY: u32 = 0x00c2_7120;
 const INTERPOLATOR_CONSTRUCT: u32 = 0x00a5_6ff0;
-const FLOAT_INTERP_CONTROLLER_LOAD_BINARY_TARGET: u32 = 0x00a3_8f80;
+const INTERP_CONTROLLER_LOAD_BINARY: u32 = 0x00a2_f910;
+const STREAM_RESOLVE_LINK_ID: u32 = 0x00a6_4620;
 // Stand-ins for the binary stream's transfer functions.
 const TRANSFER_READ: u32 = 0x00f0_0100;
 const TRANSFER_WRITE: u32 = 0x00f0_0104;
@@ -112,6 +112,7 @@ fn world(e: &mut Engine) {
         0x0109_6000,
         0x0109_9000,
         0x0109_a000,
+        0x011f_3000,
         0x011f_4000,
         0x011f_6000,
     ] {
@@ -226,7 +227,7 @@ fn animation_flip_get_target_float_value() {
 
 #[test]
 fn animation_flip_is_equal() {
-    // The base's answer; the two affected maps.
+    // The base's answer; the two affected maps; the interpolators (none, both, only this).
     Diff::new(entry!(
         0x00a4_f290,
         flip_controller::is_equal(Ptr<_>, Ptr<_>) -> bool
@@ -236,6 +237,7 @@ fn animation_flip_is_equal() {
         Input::Flag,
         Input::Of(&[0, 1, 0xffff_ffff]),
         Input::Of(&[0, 1, 0xffff_ffff]),
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
         world(e);
@@ -245,6 +247,19 @@ fn animation_flip_is_equal() {
         let other = block(e, SIZE, &[0; SIZE as usize / 4]);
         e.mem.set_u32(this + AFFECTED_MAP, case.word(1));
         e.mem.set_u32(other + AFFECTED_MAP, case.word(2));
+        match case.word(3) {
+            0 => {}
+            1 => {
+                let first = object(e, 0x10);
+                e.mem.set_u32(this + INTERPOLATOR, first);
+                let second = object(e, 0x10);
+                e.mem.set_u32(other + INTERPOLATOR, second);
+            }
+            _ => {
+                let first = object(e, 0x10);
+                e.mem.set_u32(this + INTERPOLATOR, first);
+            }
+        }
         vec![this, other]
     })
     .run()
@@ -436,13 +451,17 @@ fn animation_flip_update() {
 
 #[test]
 fn animation_flip_save_binary() {
-    // The affected map; the texture count.
+    // The affected map; the texture count; whether there is an interpolator.
     Diff::new(entry!(
         0x00a4_f4e0,
         flip_controller::save_binary(Ptr<_>, Ptr<_>)
     ))
     .family(&animation::ANIMATION)
-    .inputs(&[Input::Of(&[0, 3, 0xffff_ffff]), Input::Of(&[0, 1, 2, 3])])
+    .inputs(&[
+        Input::Of(&[0, 3, 0xffff_ffff]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+    ])
     .setup(|e, case| {
         world(e);
         e.register(INTERP_CONTROLLER_SAVE_BINARY, |_, _| Ret::default());
@@ -450,6 +469,12 @@ fn animation_flip_save_binary() {
         let textures: Vec<u32> = (0..count).map(|i| 0x6000 + i).collect();
         let this = controller(e, &textures, count as u16, 1);
         e.mem.set_u32(this + AFFECTED_MAP, case.word(0));
+        let interpolator = if case.word(2) != 0 {
+            object(e, 0x10)
+        } else {
+            0
+        };
+        e.mem.set_u32(this + INTERPOLATOR, interpolator);
         let stream = object(e, 0x260);
         let binary = e.mem.alloc(0x10);
         e.register_double(TRANSFER_WRITE, |e, a| {
@@ -547,9 +572,8 @@ fn animation_flip_load_binary() {
     .setup(|e, case| {
         world(e);
         e.map(0, 0x100);
-        e.register(FLOAT_INTERP_CONTROLLER_LOAD_BINARY_TARGET, |_, _| {
-            Ret::default()
-        });
+        e.register(INTERP_CONTROLLER_LOAD_BINARY, |_, _| Ret::default());
+        e.register(STREAM_RESOLVE_LINK_ID, |_, _| Ret::default());
         let this = block(e, SIZE, &[0; SIZE as usize / 4]);
         let old = if case.word(5) != 0 {
             object(e, 0x10)
@@ -591,7 +615,6 @@ fn animation_flip_load_binary() {
         e.register(NI_OBJECT_CONSTRUCT, |_, _| Ret::default());
         let keys = e.mem.alloc(0x20);
         e.register_double(MEMORY_ALLOCATE, move |_, _| ret(keys));
-        e.register(FLOAT_DATA_REPLACE_ANIM, |_, _| Ret::default());
         e.register_double(FLOAT_INTERPOLATOR_CONSTRUCT_WITH_DATA, move |_, _| {
             ret(interp)
         });

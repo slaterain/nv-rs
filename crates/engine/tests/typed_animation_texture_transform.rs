@@ -53,7 +53,9 @@ fn is_equal_compares_the_map_settings() {
         0x00a4_61e0,
         texture_transform::is_equal(Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&ANIMATION)
+    // The base `IsEqual` is a family member now: without the family its typed call goes by
+    // address, to the translation the double below stands beside.
+    .goes_by_address(&[0x00a5_7c10])
     .inputs(&[
         Input::Flag,
         Input::Flag,
@@ -617,7 +619,9 @@ fn load_binary_reads_flag_index_and_member() {
         0x00a4_6970,
         texture_transform::load_binary(Ptr<_>, u32)
     ))
-    .family(&ANIMATION)
+    // The base `LoadBinary` is a family member now: without the family its typed call goes by
+    // address, to the translation the double below stands beside.
+    .goes_by_address(&[0x00a5_7c70])
     .inputs(&[
         Input::Of(&[0x0a01_0067, 0x0a01_0068]),
         Input::Flag,
@@ -660,7 +664,9 @@ fn save_binary_writes_the_map_settings() {
         0x00a4_6a30,
         texture_transform::save_binary(Ptr<_>, u32)
     ))
-    .family(&ANIMATION)
+    // The base `SaveBinary` is a family member now: without the family its typed call goes by
+    // address, to the translation the double below stands beside.
+    .goes_by_address(&[0x00a5_7c00])
     .inputs(&[Input::Flag, Input::Of(&[0, 5]), Input::Of(&[0, 4])])
     .setup(|e, case| {
         e.register(0x00a3_9010, |e, a| {
