@@ -447,9 +447,10 @@ fn to_separator(e: &Engine, mut at: u32) -> u32 {
 }
 
 // Typed from 00ec9162
-/// `_IsRootUNCName`; its path comes in `ESI` (the one word here): 1 when the path is
-/// `\\server\share` with at most one separator after the share. Fewer than 5 characters
-/// (`strlen`), not two leading separators, a third one, no server or no share answer 0.
+/// `_IsRootUNCName`; its path comes in `ESI` (the one word here): 1 when the path is two
+/// separators, a server name, a separator and a share name, with at most one separator after the
+/// share. Fewer than 5 characters (`strlen`), not two leading separators, a third one, no server or
+/// no share answer 0.
 pub fn is_root_unc_name(e: &mut Engine, path: Ptr) -> u32 {
     let path = path.addr();
     if typed_call!(FAMILY, 0x00ec_6130, string::strlen(e, path)) < 5 {

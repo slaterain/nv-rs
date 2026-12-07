@@ -1072,6 +1072,92 @@ fn read_nolock() {
     .assert_same();
 }
 
+/// The text sources of [`read_nolock_text`], by mode. ANSI (16 bytes read, or 1): CR-LF and a lone
+/// CR inside with a CR at the end and an LF or a `z` after it; CR-LF and CR-`x` first; a Ctrl-Z; a
+/// CR at the end with nothing after; three CRs; an LF first. UTF-8 (8 bytes read, or 4): a complete
+/// 2- and 3-byte sequence at the end; a 2-, 3- and 4-byte one cut after 1, 2 and 3 bytes; trail
+/// bytes with no lead (`EILSEQ`); a CR at the end with an LF after; a Ctrl-Z. UTF-16 (8 units read,
+/// or 1): the ANSI shapes in 16-bit units.
+const TEXT_SOURCES: [[&[u8]; 8]; 3] = [
+    [
+        b"abc\r\ndef\rghijkl\r\nz",
+        b"abc\r\ndef\rghijkl\rz",
+        b"\r\nab",
+        b"\rxab",
+        b"ab\x1acd",
+        b"abc\r",
+        b"\r\r\rx",
+        b"\nab\r\r\n",
+    ],
+    [
+        b"abcdef\xc3\xa9",
+        b"abcde\xe2\x82\xac",
+        b"abcdefg\xc3zz",
+        b"abcdef\xe2\x82\xacz",
+        b"abcde\xf0\x9f\x98\x80",
+        b"ab\x80\x80\x80\x80\x80\x80",
+        b"abcdefg\r\nz",
+        b"a\x1ab\xc3\xa9",
+    ],
+    [
+        b"a\0\r\0\n\0b\0\r\0c\0d\0\r\0\n\0z\0",
+        b"a\0\r\0\n\0b\0\r\0c\0d\0\r\0z\0",
+        b"\r\0\n\0a\0",
+        b"\r\0x\0a\0",
+        b"a\0\x1a\0b\0",
+        b"a\0b\0\r\0",
+        b"\r\0\r\0\r\0x\0",
+        b"\n\0a\0\r\0",
+    ],
+];
+
+/// `_read_nolock`'s text passes, every case past the checks: handle 3 open in text as a file, a
+/// device, a pipe and with `FCRLF`, in each mode, from each of the mode's [`TEXT_SOURCES`], with
+/// the long count or the short one (1, 8 or 2 by mode), with and without look-ahead bytes, and the
+/// look-ahead `ReadFile` failing with an error or none, or `MultiByteToWideChar` failing.
+#[test]
+fn read_nolock_text() {
+    Diff::new(entry!(
+        0x00ed_c94a,
+        stdio_b::read_nolock(u32, Ptr, u32) -> i32
+    ))
+    .common()
+    .max_cases(1536)
+    .inputs(&[
+        Input::Of(&[0x81, 0xc1, 0x89, 0x85]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, 6, 0);
+        let mode = case.word(1);
+        let bytes = TEXT_SOURCES[mode as usize][case.word(2) as usize];
+        e.mem.write(SOURCE, bytes);
+        e.mem.set_u32(SOURCE_LENGTH, bytes.len() as u32);
+        handle_state(e, case.word(0), mode, case.word(4));
+        match case.word(5) {
+            1 | 2 => e.mem.set_u32(READ_FAILS, 2),
+            3 => e.mem.set_u32(WIDE_FAILS, 1),
+            _ => {}
+        }
+        if case.word(5) != 2 {
+            e.mem.set_u32(LAST_ERROR, 6);
+        }
+        let count = if case.word(3) == 0 {
+            0x10
+        } else {
+            [1, 8, 2][mode as usize]
+        };
+        vec![OPEN, READ_INTO, count]
+    })
+    .run()
+    .assert_same();
+}
+
 /// `_read`'s own refusals, and `_read_nolock` under the handle's lock.
 #[test]
 fn read() {
