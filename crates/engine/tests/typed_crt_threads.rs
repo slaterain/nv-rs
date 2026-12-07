@@ -11,7 +11,7 @@
 //! What stands in, each logging its words: the imports (the system's answers chosen per case from
 //! the control page), the KERNEL32 procedures `GetProcAddress` gives (the FLS functions, and
 //! `EncodePointer`/`DecodePointer` as an XOR), the runtime's heap (`__calloc_crt`, `_malloc`,
-//! `free`), `__set_error_mode`, `strcpy_s`, `__invoke_watson`, `__crtMessageBoxA` and the exit
+//! `free`), `strcpy_s`, `__invoke_watson`, `__crtMessageBoxA` and the exit
 //! routine `_amsg_exit` decodes. Everything else (`__decode_pointer`, `__encode_pointer`,
 //! `___set_flsgetvalue`, `_initptd`, `___addlocaleref`, `__mtterm`, `__init_pointers`,
 //! `_amsg_exit`, `__crtExitProcess`, the locale references, the string routines) runs as it is.
@@ -36,7 +36,7 @@ const TEXTS: u32 = 0x0302_0000;
 /// `FlsAlloc`'s, `FlsSetValue`'s and `FlsGetValue`'s answers, the `InitializeCriticalSection..`
 /// call that fails (1 up; 0 none) and the count so far, whether the heap fails, `GetStdHandle`'s
 /// answer, the program name's length (0: `GetModuleFileNameA` fails), `IsDebuggerPresent`'s
-/// answer, the error mode, `strcpy_s`'s answer, and the lock whose entry another thread fills while
+/// answer, `strcpy_s`'s answer, and the lock whose entry another thread fills while
 /// lock 0xA is entered (0: none).
 const MODULE_MISSES: u32 = CTRL;
 const MODULE_CALLS: u32 = CTRL + 0x04;
@@ -52,7 +52,8 @@ const HEAP_FAILS: u32 = CTRL + 0x28;
 const STD_HANDLE: u32 = CTRL + 0x2c;
 const NAME_LENGTH: u32 = CTRL + 0x30;
 const DEBUGGER: u32 = CTRL + 0x34;
-const ERROR_MODE: u32 = CTRL + 0x38;
+/// `__error_mode`, which `__set_error_mode` (a native of the family) reads.
+const ERROR_MODE: u32 = 0x0126_fdb4;
 const STRCPY_ANSWER: u32 = CTRL + 0x3c;
 const RACE_LOCK: u32 = CTRL + 0x40;
 
@@ -102,7 +103,6 @@ const POINTER_KEY: u32 = 0x5a5a_0f0f;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-const SET_ERROR_MODE: u32 = 0x00ee_1dac;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
@@ -365,7 +365,6 @@ fn world(e: &mut Engine) {
         }),
         (MALLOC, 0x0cdf, |e, a| heap_block(e, a[0])),
         (FREE, 0xd291, zero),
-        (SET_ERROR_MODE, 0x1dac, |e, _| e.mem.u32(ERROR_MODE)),
         (STRCPY_S, 0x65a6, |e, a| {
             let mut i = 0;
             loop {

@@ -233,7 +233,7 @@ fn write_console(
                 e.mem.set_u8(character, lead);
                 e.mem.set_u8(character + 1, c);
                 e.mem.set_u32(entry + 0x38, 0);
-                mbtowc(e, wide, character, 2)
+                e.call(0x00ee_3a3f, &args![wide, character, 2u32]).u32() as i32
             } else if e.call(ISLEADBYTE_ADDR, &args![c as i8 as i32 as u32]).u32() != 0 {
                 let left = start.wrapping_sub(at).wrapping_add(count);
                 if left <= 1 {
@@ -244,7 +244,7 @@ fn write_console(
                     e.mem.set_u32(ioinfo(e, handle) + 0x38, 1);
                     return WriteEnd::Written;
                 }
-                let r = mbtowc(e, wide, at, 2);
+                let r = e.call(0x00ee_3a3f, &args![wide, at, 2u32]).u32() as i32;
                 if r == -1 {
                     return WriteEnd::Written;
                 }
@@ -252,7 +252,7 @@ fn write_console(
                 used = used.wrapping_add(1);
                 r
             } else {
-                mbtowc(e, wide, at, 1)
+                e.call(0x00ee_3a3f, &args![wide, at, 1u32]).u32() as i32
             };
             if converted == -1 {
                 return WriteEnd::Written;
@@ -297,14 +297,14 @@ fn write_console(
             used = used.wrapping_add(2);
             e.mem.set_u32(wide, c);
             let w = e.mem.u32(wide);
-            if putwch_nolock(e, w) as u16 != e.mem.u16(wide) {
+            if e.call(0x00ee_46af, &args![w]).u32() as u16 != e.mem.u16(wide) {
                 keep_last_error(e, ebp);
                 return WriteEnd::Written;
             }
             counts.characters = counts.characters.wrapping_add(2);
             if newline {
                 e.mem.set_u32(wide, 0xd);
-                if putwch_nolock(e, 0xd) as u16 != e.mem.u16(wide) {
+                if e.call(0x00ee_46af, &args![0xdu32]).u32() as u16 != e.mem.u16(wide) {
                     keep_last_error(e, ebp);
                     return WriteEnd::Written;
                 }

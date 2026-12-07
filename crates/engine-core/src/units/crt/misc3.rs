@@ -189,18 +189,20 @@ pub fn abort(e: &mut Engine) {
     if e.mem.u8(ABORT_BEHAVIOR) & 2 != 0 {
         // The frame below EBP: the record (EBP-0x328), the pointers (EBP-0x2d8) and the
         // CONTEXT (EBP-0x2d0).
-        let frame = e.mem.alloc(0x328 + 8);
-        let ebp = frame + 0x328;
-        let (record, pointers, context) = (frame, frame + 0x50, frame + 0x58);
-        e.mem.set_u32(context + 0xb0, eax); // Eax
-        e.mem.set_u32(context + 0xc4, ebp + 4); // Esp
-        e.mem.set_u32(context, 0x0001_0001); // ContextFlags
-        e.call(MEMSET, &args![record, 0u32, 0x50u32]);
-        e.mem.set_u32(pointers, record);
-        e.mem.set_u32(record, 0x4000_0015);
-        e.mem.set_u32(pointers + 4, context);
-        e.call(SET_UNHANDLED_EXCEPTION_FILTER, &args![0u32]);
-        e.call(UNHANDLED_EXCEPTION_FILTER, &args![pointers]);
+        e.with_stack(0x328 + 8, |e, frame| {
+            let frame = frame.addr();
+            let ebp = frame + 0x328;
+            let (record, pointers, context) = (frame, frame + 0x50, frame + 0x58);
+            e.mem.set_u32(context + 0xb0, eax); // Eax
+            e.mem.set_u32(context + 0xc4, ebp + 4); // Esp
+            e.mem.set_u32(context, 0x0001_0001); // ContextFlags
+            e.call(MEMSET, &args![record, 0u32, 0x50u32]);
+            e.mem.set_u32(pointers, record);
+            e.mem.set_u32(record, 0x4000_0015);
+            e.mem.set_u32(pointers + 4, context);
+            e.call(SET_UNHANDLED_EXCEPTION_FILTER, &args![0u32]);
+            e.call(UNHANDLED_EXCEPTION_FILTER, &args![pointers]);
+        });
     }
     e.call(EXIT_3, &args![3u32]);
     panic!("00ecf335 _abort: _exit(3) ended the process");
@@ -732,61 +734,56 @@ pub fn strupr_s_l_stat(e: &mut Engine, text: u32, size: u32, update: u32) -> u32
         return einval(e, 0x22);
     }
     let fits = (needed as i32) > 0 && 0xffff_ffe0 / needed >= 1;
-    let mut stack_block = None;
-    let buffer = if !fits {
-        0
-    } else if needed.wrapping_add(8) <= 0x400 {
-        // `_alloca` through the probe `00ec5ec0`: a stack block here.
-        let block = e.mem.alloc(needed.wrapping_add(8));
-        e.mem.set_u32(block, 0xcccc);
-        stack_block = Some(block);
-        block + 8
-    } else {
-        let block = e.call(MALLOC, &args![needed.wrapping_add(8)]).u32();
-        if block == 0 {
-            0
+    let map = |e: &mut Engine, buffer: u32| {
+        let info = e.mem.u32(update);
+        let lcid = e.mem.u32(info.wrapping_add(0x14));
+        let code_page = e.mem.u32(info.wrapping_add(4));
+        let mapped = e
+            .call(
+                CRT_LC_MAP_STRING_A,
+                &args![
+                    update,
+                    lcid,
+                    0x200u32,
+                    text,
+                    0xffff_ffffu32,
+                    buffer,
+                    needed,
+                    code_page,
+                    1u32
+                ],
+            )
+            .u32();
+        let result = if mapped != 0 {
+            e.call(STRCPY_S, &args![text, size, buffer]).u32()
         } else {
-            e.mem.set_u32(block, 0xdddd);
-            block + 8
-        }
+            let slot = e.call(ERRNO, &args![]).u32();
+            e.mem.set_u32(slot, 0x2a);
+            0x2a
+        };
+        e.call(FREEA, &args![buffer]);
+        result
     };
-    if buffer == 0 {
+    if fits && needed.wrapping_add(8) <= 0x400 {
+        // `_alloca` through the probe `00ec5ec0`: a block of this frame's stack.
+        return e.with_stack(needed.wrapping_add(8), |e, block| {
+            let block = block.addr();
+            e.mem.set_u32(block, 0xcccc);
+            map(e, block + 8)
+        });
+    }
+    let block = if fits {
+        e.call(MALLOC, &args![needed.wrapping_add(8)]).u32()
+    } else {
+        0
+    };
+    if block == 0 {
         let slot = e.call(ERRNO, &args![]).u32();
         e.mem.set_u32(slot, 0xc);
         return errno_value(e);
     }
-    let info = e.mem.u32(update);
-    let lcid = e.mem.u32(info.wrapping_add(0x14));
-    let code_page = e.mem.u32(info.wrapping_add(4));
-    let mapped = e
-        .call(
-            CRT_LC_MAP_STRING_A,
-            &args![
-                update,
-                lcid,
-                0x200u32,
-                text,
-                0xffff_ffffu32,
-                buffer,
-                needed,
-                code_page,
-                1u32
-            ],
-        )
-        .u32();
-    let result = if mapped != 0 {
-        e.call(STRCPY_S, &args![text, size, buffer]).u32()
-    } else {
-        let slot = e.call(ERRNO, &args![]).u32();
-        e.mem.set_u32(slot, 0x2a);
-        0x2a
-    };
-    e.call(FREEA, &args![buffer]);
-    if let Some(block) = stack_block {
-        // The frame ends: its stack block goes away.
-        e.mem.free(block);
-    }
-    result
+    e.mem.set_u32(block, 0xdddd);
+    map(e, block + 8)
 }
 
 /// The registry entry of [`strupr_s_l_stat`]: `EDI` first.
@@ -1006,10 +1003,13 @@ mod tests {
             r.set((e.mem.u32(rec), e.mem.u32(ctx), e.mem.u32(ctx + 0xb0)));
             Ret::default()
         });
+        let heap = (e.mem.heap_top(), e.mem.heap_available());
         let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             e.call(0x00ec_f335, &args![]);
         }));
         assert!(stopped.is_err());
+        // The record and the CONTEXT are built in the frame, not on the heap.
+        assert_eq!((e.mem.heap_top(), e.mem.heap_available()), heap);
         assert_eq!(calls(&e, NMSG_WRITE), vec![vec![10]]);
         assert_eq!(calls(&e, RAISE), vec![vec![0x16]]);
         assert_eq!(calls(&e, SET_UNHANDLED_EXCEPTION_FILTER), vec![vec![0]]);
@@ -1182,8 +1182,11 @@ mod tests {
             (source.len() as u32 + 1).into_ret()
         });
         e.mem.set_cstr(text, b"ncr");
+        let heap = (e.mem.heap_top(), e.mem.heap_available());
         assert_eq!(strupr_s_l_stat(&mut e, text, 16, update), 0);
         assert_eq!(e.mem.cstr(text), b"NCR".to_vec());
+        // The `_malloca` buffer of a short text is a stack block: the heap is untouched.
+        assert_eq!((e.mem.heap_top(), e.mem.heap_available()), heap);
         assert_eq!(strupr_s_l_stat(&mut e, text, 4, update), 0);
         e.mem.set_cstr(text, b"ncr");
         e.register_double(CRT_LC_MAP_STRING_A, |_, _| 0u32.into_ret());

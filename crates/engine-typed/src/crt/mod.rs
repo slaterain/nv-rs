@@ -19,7 +19,11 @@
 //! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
 //! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
 //! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
-//! `_CIasin` and `__aulldvrm` (`arith.rs`).
+//! `_CIasin` and `__aulldvrm` (`arith.rs`). Batch core-009 adds `___crtLCMapStringA`'s body
+//! (`lcmap.rs`), `setlocale`'s workers (`locale2.rs`), the code page and locale-information
+//! routines (`locale3.rs`), the multibyte compares, copies and `_strtod_l` (`mbs.rs`), `mbstowcs`
+//! (`mbstowcs.rs`), `_write_nolock`, `_mbtowc` and `__putwch_nolock` (`write.rs`), and the signals,
+//! `abort`, the working directory and full paths (`misc3.rs`).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -50,10 +54,16 @@ pub mod crt_d;
 pub mod crt_e;
 pub mod fdiv;
 pub mod glue;
+pub mod lcmap;
 pub mod locale;
+pub mod locale2;
+pub mod locale3;
 pub mod lowio;
 pub mod math;
+pub mod mbs;
+pub mod mbstowcs;
 pub mod mem;
+pub mod misc3;
 pub mod output;
 pub mod platform;
 pub mod runtime;
@@ -63,6 +73,7 @@ pub mod string;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
+pub mod write;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -711,5 +722,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
+    all.extend(lcmap::funcs());
+    all.extend(locale2::funcs());
+    all.extend(locale3::funcs());
+    all.extend(mbs::funcs());
+    all.extend(mbstowcs::funcs());
+    all.extend(misc3::funcs());
+    all.extend(write::funcs());
     all
 }

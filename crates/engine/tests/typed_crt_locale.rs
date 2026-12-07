@@ -12,12 +12,27 @@
 //! other functions in the words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte`,
 //! which the exe calls through a word it read first: each is its slot's stand-in, counting its
 //! calls.
+//!
+//! Batch core-009's locale, code page and multibyte-string natives are compared in the files below
+//! on the same world. Most of them go by address ([`ByAddress`]): their tests stand in for some of
+//! the family's members, and the translations they reach call `memset` and `atol` plainly.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::crt::{self, locale};
+
+// Batch core-009, part b: `__crtLCMapStringA_stat`, the code page and locale information,
+// `setlocale`'s machinery and the multibyte strings.
+#[path = "typed_crt_locale/lcmap.rs"]
+mod lcmap;
+#[path = "typed_crt_locale/locale2.rs"]
+mod locale2;
+#[path = "typed_crt_locale/locale3.rs"]
+mod locale3;
+#[path = "typed_crt_locale/mbs.rs"]
+mod mbs;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 4_000;
@@ -433,6 +448,23 @@ impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&crt::CRT)
             .family(&leaf::LEAVES)
+            .max_calls(MAX_CALLS)
+            .max_cases(512)
+    }
+}
+
+/// The C runtime's family not named: its members go by address on both sides, so a setup may stand in
+/// for one and the translations' plain calls meet no native. What each member does is compared in
+/// its own test.
+trait ByAddress {
+    fn by_address(self) -> Diff;
+}
+
+impl ByAddress for Diff {
+    fn by_address(self) -> Diff {
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.family(&leaf::LEAVES)
+            .goes_by_address(&members)
             .max_calls(MAX_CALLS)
             .max_cases(512)
     }

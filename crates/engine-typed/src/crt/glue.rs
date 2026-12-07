@@ -19,14 +19,13 @@ const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
 /// `__pioinfo` (`01270960`): pointers to the handle blocks, 32 entries of 0x40 bytes a block.
 const PIOINFO: u32 = 0x0127_0960;
 /// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `flsall(1)` (`00ecdac3`), `_fcloseall`
-/// (`00edf400`), `__initp_misc_cfltcvt_tab` (`00ed248e`), `__strupr_s_l` (`00ecbc26`) and
+/// (`00edf400`), `__initp_misc_cfltcvt_tab` (`00ed248e`) and
 /// `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
 const FLUSHALL: u32 = 0x00ec_dac3;
 const FCLOSEALL: u32 = 0x00ed_f400;
 const INITP_MISC_CFLTCVT_TAB: u32 = 0x00ed_248e;
-const STRUPR_S_L: u32 = 0x00ec_bc26;
 const ARRAY_UNWIND: u32 = 0x00ec_5f70;
 /// The C++ terminator runner `__cinit` hands to `_atexit` (in this family).
 const CPP_TERMINATOR_RUNNER: u32 = 0x00ed_db44;
@@ -55,14 +54,6 @@ const EXIT_BYTE: u32 = 0x0126_fde0;
 const PIOB: u32 = 0x0127_0a70;
 /// The word cleared before a Watson report (`01270a60`).
 const WATSON_WORD: u32 = 0x0127_0a60;
-/// `setlocale`'s calls: `__copytlocinfo_nolock` (`00ecf6de`; `EAX` the new info, `ECX` the
-/// thread's), `__setlocale_nolock` (`00ed0153`; `EDX` the new info, `ECX` the text, then the
-/// category) and `sync_legacy_variables_lk` (`00ecf7b8`); `__updatetlocinfoEx_nolock` (`00ecf704`),
-/// `___freetlocinfo` (`00ecf46d`) and `___removelocaleref` (`00ecf645`) are CRT natives, reached
-/// through `typed_call!`.
-const COPYTLOCINFO_NOLOCK: u32 = 0x00ec_f6de;
-const SETLOCALE_NOLOCK: u32 = 0x00ed_0153;
-const SYNC_LEGACY_VARIABLES: u32 = 0x00ec_f7b8;
 /// The C locale's name (`011c2318`, `"C"`), `__locale_changed` (`0126fdf4`) and the legacy copy of
 /// the global locale's `lc_handle` words (`01270484`, 0x18 bytes).
 const C_LOCALE_NAME: u32 = 0x011c_2318;
@@ -182,7 +173,11 @@ pub fn fwrite_finally(e: &mut Engine, stream: u32) {
 // Typed from 00ecbc5b
 /// `__strupr_s`, cdecl: string, size; `__strupr_s_l` with no locale answers.
 pub fn strupr_s(e: &mut Engine, text: u32, size: u32) -> u32 {
-    e.call(STRUPR_S_L, &args![text, size, 0u32]).u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_bc26,
+        super::misc3::strupr_s_l(e, text, size, 0u32)
+    )
 }
 
 // Typed from 00eccc7e
@@ -519,11 +514,17 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
     if info != 0 {
         typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xcu32));
         let current = e.mem.u32(ptd.wrapping_add(0x6c));
-        e.call(COPYTLOCINFO_NOLOCK, &args![info, current]);
+        typed_call!(
+            FAMILY,
+            0x00ec_f6de,
+            super::locale2::copytlocinfo_nolock(e, info, current)
+        );
         typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
-        result = e
-            .call(SETLOCALE_NOLOCK, &args![info, locale, category])
-            .u32();
+        result = typed_call!(
+            FAMILY,
+            0x00ed_0153,
+            super::locale2::setlocale_nolock(e, info, locale, category)
+        );
         if result == 0 {
             let _: u32 = typed_call!(FAMILY, 0x00ec_f645, super::crt_d::removelocaleref(e, info));
             typed_call!(
@@ -563,7 +564,11 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
                     0x00ec_44d0,
                     super::mem::memcpy(e, LEGACY_HANDLES, handles, 0x18u32)
                 );
-                e.call(SYNC_LEGACY_VARIABLES, &args![]);
+                typed_call!(
+                    FAMILY,
+                    0x00ec_f7b8,
+                    super::locale2::sync_legacy_variables_lk(e)
+                );
             }
             typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
         }
