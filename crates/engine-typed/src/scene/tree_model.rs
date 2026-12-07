@@ -4,13 +4,12 @@
 //! The per-frame level of detail is in [`super::trees`].
 
 use super::{helpers, FAMILY};
-use crate::{animation, crt, dispatch, image};
+use crate::{animation, crt, dispatch, draw_f, image};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-/// `operator delete` (`00401030`) and the Ni allocator (`00aa13e0`), both `cdecl`.
-const OPERATOR_DELETE: u32 = 0x0040_1030;
+/// The Ni allocator (`cdecl(size)`).
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `CSpeedTreeRT::~CSpeedTreeRT`.
 const SPEED_TREE_DESTRUCT: u32 = 0x00b0_3b30;
@@ -90,12 +89,20 @@ pub(super) fn release_pointer(e: &mut Engine, at: u32) {
     );
 }
 
+pub(super) fn operator_delete(e: &mut Engine, block: Ptr) {
+    typed_call!(
+        draw_f::FAMILY,
+        0x0040_1030,
+        draw_f::memory::operator_delete(e, block)
+    );
+}
+
 // Typed from 00666910
 /// `CSpeedTreeRT`'s scalar deleting destructor (`thiscall(this, flags)`, `RET 4`).
 pub fn delete_speed_tree(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(SPEED_TREE_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE, &args![this]);
+        operator_delete(e, this);
     }
     this
 }
@@ -131,7 +138,7 @@ pub fn delete_pointer_array(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         this.addr()
     };
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE, &args![block]);
+        operator_delete(e, Ptr::new(block));
     }
     Ptr::new(block)
 }

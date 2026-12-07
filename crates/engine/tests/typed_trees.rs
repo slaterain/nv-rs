@@ -10,7 +10,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::{
-    animation, collision, crt, dispatch, extra_data, game_update, havok, multibound, scene,
+    animation, collision, crt, dispatch, draw_f, extra_data, game_update, havok, multibound, scene,
     speedtree,
 };
 
@@ -74,10 +74,11 @@ fn world(e: &mut Engine) {
             count.into_ret()
         });
     }
-    // `MemoryManager::Allocate` (`operator new` is native) and the Ni allocator.
+    // `MemoryManager::Allocate` and `Deallocate` (`operator new` and `delete` are native), and the Ni
+    // allocator.
     stand_in(e, 0x00aa_3e40, 2, |e, a| dirty(e, a[1]).into_ret());
     stand_in(e, 0x00aa_13e0, 1, |e, a| dirty(e, a[0]).into_ret());
-    stand_in(e, 0x0040_1030, 1, |_, _| Ret::default());
+    stand_in(e, 0x00aa_4060, 2, |_, _| Ret::default());
     stand_in(e, 0x00aa_1460, 2, |_, _| Ret::default());
 }
 
@@ -110,6 +111,7 @@ impl Trees for Diff {
             .family(&multibound::MULTIBOUND)
             .family(&extra_data::EXTRA_DATA)
             .family(&crt::CRT)
+            .family(&draw_f::DRAW_F)
             .family(&leaf::LEAVES)
             .max_calls(MAX_CALLS)
     }
