@@ -419,12 +419,14 @@ fn gcvt_s_stand_in(e: &mut Engine, a: &[u32]) -> Ret {
     ret(if a[4] == 0 { 0x16 } else { 0 })
 }
 
-/// `_gcvt` over `__gcvt_s`'s stand-in. `__gcvt_s` is the family's (batch core-009) and `_gcvt`
-/// reaches it by address, so the family is not named: its member is doubled on both sides.
+/// `_gcvt` over `__gcvt_s`'s stand-in. `__gcvt_s` is the family's (batch core-009, tested over its
+/// locale and conversions in `cvt`) and `_gcvt` reaches it with `typed_call!`; the family is not
+/// named and the address goes by address, so the member is doubled on both sides.
 #[test]
 fn gcvt() {
     Diff::new(entry!(0x00ec_dd16, text::gcvt(f64, i32, u32) -> u32))
         .max_calls(MAX_CALLS)
+        .goes_by_address(&[0x00ec_dbf6])
         .inputs(&[
             Input::F64,
             Input::Of(&[6, 1, 0, 17, 0xffff_ffff]),
