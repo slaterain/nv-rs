@@ -11,7 +11,7 @@
 //! status list (its `Register` makes an entry from the effect, its destructor only logs). The usage
 //! monitor setting (`00408b50`) and the conditions' address (`00409140`) run as the game's.
 
-use super::{block, ret, st0};
+use super::{block, link, ret, st0};
 use engine_core::extend::{jip_patches, Owner, SiteSlot};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
@@ -390,15 +390,7 @@ fn item(e: &mut Engine, data: [u32; 5], setting: u32, condition: u32, cost: f64)
 fn list_of(e: &mut Engine, items: &[u32], hostile: u32) -> u32 {
     let vtable = block(e, 0x10, &[MEDICINE_SLOT, FOOD_SLOT, 0, 0]);
     let list = block(e, 0x10, &[vtable, 0, 0, hostile]);
-    let mut node = list + 4;
-    for (k, &i) in items.iter().enumerate() {
-        e.mem.set_u32(node, i);
-        if k + 1 < items.len() {
-            let next = block(e, 8, &[0, 0]);
-            e.mem.set_u32(node + 4, next);
-            node = next;
-        }
-    }
+    link(e, list + 4, items, false);
     list
 }
 

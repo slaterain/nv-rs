@@ -723,7 +723,16 @@ pub fn magic_target_check_add_effect(
     if resistance as f64 <= zero {
         // The code compares the caster with the player's `MagicCaster` and
         // computes the player's `MagicTarget`, then uses neither.
-        let _player = e.global::<u32>(PLAYER);
+        let player = |e: &mut Engine, base: u32| {
+            if e.global::<u32>(PLAYER) == 0 {
+                0
+            } else {
+                e.global::<u32>(PLAYER).wrapping_add(base)
+            }
+        };
+        if caster == player(e, 0x88) {
+            player(e, 0x94);
+        }
         if debug_log_enabled(e) {
             let resisted = f64::from(resistance);
             let mut extra = Vec::new();
@@ -1071,6 +1080,7 @@ pub fn fn_008240a0(e: &mut Engine, this: Ptr, set: bool) {
         flags & 0x7fff_ffff
     };
     e.mem.set_u32(this.addr() + 0x18, flags);
+    let _ = e.mem.u32(this.addr() + 0x18);
 }
 
 // Translated from 008240f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1584,20 +1594,24 @@ pub fn magic_target_remove_effect(e: &mut Engine, this: Ptr<MagicTarget>, effect
         e.call(0x0082_40a0, &args![effect, true]);
         return;
     }
-    let effect = e.with_stack(4, |e, slot| {
+    e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), effect);
         let list = effect_list(e, this);
         e.call(0x0090_5330, &args![list, slot]);
-        e.mem.u32(slot.addr())
+        let effect = e.mem.u32(slot.addr());
+        e.vcall(this.addr(), SLOT_EFFECT_REMOVED, &args![effect]);
+        let counter = e.call(0x0043_d4d0, &args![0x011c_3ea4u32]).u32();
+        if e.mem.i32(counter) > 1 && e.call(0x0071_3d90, &[]).bool() {
+            let effect = e.mem.u32(slot.addr());
+            let queue = e.call(0x0045_37b0, &[]).u32();
+            e.call(0x0087_b890, &args![queue, effect]);
+        } else {
+            let effect = e.mem.u32(slot.addr());
+            if effect != 0 {
+                e.vcall(effect, ACTIVE_EFFECT_SLOT_DELETE, &args![1u32]);
+            }
+        }
     });
-    e.vcall(this.addr(), SLOT_EFFECT_REMOVED, &args![effect]);
-    let counter = e.call(0x0043_d4d0, &args![0x011c_3ea4u32]).u32();
-    if e.mem.i32(counter) > 1 && e.call(0x0071_3d90, &[]).bool() {
-        let queue = e.call(0x0045_37b0, &[]).u32();
-        e.call(0x0087_b890, &args![queue, effect]);
-    } else if effect != 0 {
-        e.vcall(effect, ACTIVE_EFFECT_SLOT_DELETE, &args![1u32]);
-    }
 }
 
 /// Formats an effect's sort key, `"%c%.30s%.1f%.1f"` with `'A'`, the effect

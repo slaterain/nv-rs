@@ -31,6 +31,18 @@ fn block(e: &mut Engine, size: u32, words: &[u32]) -> u32 {
     at
 }
 
+/// Links `items` into the list that starts at `node`, with an empty node after them when `tail`.
+fn link(e: &mut Engine, mut node: u32, items: &[u32], tail: bool) {
+    for (k, &item) in items.iter().enumerate() {
+        e.mem.set_u32(node, item);
+        if tail || k + 1 < items.len() {
+            let next = block(e, 8, &[]);
+            e.mem.set_u32(node + 4, next);
+            node = next;
+        }
+    }
+}
+
 // The alchemy and ingredient items and the effect archetypes.
 #[path = "typed_magic/items.rs"]
 mod items;

@@ -5,9 +5,8 @@
 //! `thiscall` on the target and the x87 steps as there.
 
 use super::effect_item_list::{
-    characters, item_setting, next_node, node_item, EffectItem, HANDLE_ENTRY_POINT,
-    ITEM_GET_DURATION, ITEM_GET_EFFECT_NAME, ITEM_GET_MAGNITUDE, PLAYER, STRING_DESTRUCT,
-    ZERO_DOUBLE,
+    characters, item_range, item_setting, next_node, node_item, EffectItem, HANDLE_ENTRY_POINT,
+    ITEM_GET_DURATION, ITEM_GET_EFFECT_NAME, ITEM_GET_MAGNITUDE, STRING_DESTRUCT, ZERO_DOUBLE,
 };
 use super::effect_setting::TEST_DATA_FLAGS;
 use super::enchantment_item::{
@@ -16,9 +15,10 @@ use super::enchantment_item::{
 use super::magic_target::{
     archetype_of, as_actor, as_alchemy_item, at_end, base_of, dispel_spell, duration_of,
     effect_list, extend_matching, has_effect, in_withdrawal, is_hostile, item_of, magnitude_of,
-    reset_matching, set_duration, setting_of, source_of, spell_name, spell_of, spell_type,
-    stats_object, usage_monitor, MagicTarget, EFFECT_SET_ELAPSED, MAGIC_ITEM_LIST,
-    SLOT_EFFECT_DELETE, TEXT_SIZE, TYPE_4, TYPE_8, TYPE_ALCHEMY, TYPE_POISON, TYPE_WITHDRAWAL,
+    player_base, reset_matching, set_duration, setting_of, source_of, spell_name, spell_of,
+    spell_type, stats_object, usage_monitor, MagicTarget, ACTOR_CASTER, ACTOR_TARGET,
+    EFFECT_SET_ELAPSED, MAGIC_ITEM_LIST, SLOT_EFFECT_DELETE, TEXT_SIZE, TYPE_4, TYPE_8,
+    TYPE_ALCHEMY, TYPE_POISON, TYPE_WITHDRAWAL,
 };
 use super::FAMILY;
 use crate::{dispatch, interface};
@@ -104,7 +104,7 @@ const NO_VALUE_SORT_KEY: u32 = 0x0101_3974;
 /// The size of a string object.
 const STRING_SIZE: u32 = 8;
 
-/// Runs `then` with the characters of an effect item's name, in a string that is destroyed after it.
+/// Runs `then` with an effect item's name, which lives until then.
 fn with_effect_name(e: &mut Engine, item: u32, then: impl FnOnce(&mut Engine, u32)) {
     e.with_stack(STRING_SIZE, |e, string| {
         let name = e.call(ITEM_GET_EFFECT_NAME, &args![item, string]).u32();
@@ -114,8 +114,7 @@ fn with_effect_name(e: &mut Engine, item: u32, then: impl FnOnce(&mut Engine, u3
     });
 }
 
-/// Whether the archetype of `effect`'s item has flag 0x40 and the spell's slot 0x1c says yes: such an
-/// effect is neither resisted nor reflected nor absorbed.
+/// Whether `effect` is neither resisted nor reflected nor absorbed.
 fn ignores_defences(e: &mut Engine, spell: u32, effect: u32) -> bool {
     let item = item_of(e, effect);
     typed_call!(FAMILY, 0x0082_31f0, item_archetype_flag_40(e, item))
@@ -123,9 +122,7 @@ fn ignores_defences(e: &mut Engine, spell: u32, effect: u32) -> bool {
 }
 
 // Typed from 008230f0
-/// `MagicTarget::AddTarget` (Xbox PDB): [`check_add_effect`], unless the target reflects or absorbs the
-/// effect, which it can when the effect item's range (`+0xc`) is not 0. The exe never reads the last
-/// word.
+/// `MagicTarget::AddTarget` (Xbox PDB). The exe never reads the last word.
 pub fn add_target(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -135,8 +132,7 @@ pub fn add_target(
     _unread: u32,
 ) -> bool {
     let item = item_of(e, effect);
-    let range = item_of(e, item);
-    if range != 0
+    if item_range(e, item) != 0
         && !ignores_defences(e, spell, effect)
         && !e.vcall(spell, SLOT_SPELL_20, &[]).bool()
     {
@@ -175,8 +171,7 @@ pub fn item_archetype_flag_40(e: &mut Engine, item: u32) -> bool {
 }
 
 // Typed from 00823210
-/// `MagicTarget::CheckAddEffect` (Xbox PDB): adds a copy of `effect`, scaled by the target's resistance,
-/// or merges the effect into one the target has. Answers whether it did.
+/// `MagicTarget::CheckAddEffect` (Xbox PDB): whether the target took `effect`.
 pub fn check_add_effect(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -197,8 +192,10 @@ pub fn check_add_effect(
     let resistance = resistance_to(e, this, caster, spell, effect);
     // A resistance that is no number goes on, as the exe's comparison has it.
     if x87_load32(resistance) <= e.mem.f64(ZERO_DOUBLE) {
-        // The exe reads the player here and does nothing with it.
-        let _ = e.mem.u32(PLAYER);
+        // The exe compares the caster with the player's and does nothing with the target it then takes.
+        if caster == player_base(e, ACTOR_CASTER) {
+            player_base(e, ACTOR_TARGET);
+        }
         log_refusal(e, this, spell, effect, RESISTED_FORMAT, Some(resistance));
         return false;
     }
@@ -229,8 +226,7 @@ pub fn check_add_effect(
     add_copy(e, this, stats, spell, effect, resistance)
 }
 
-/// The factor (as its bits) of the target's resistance: 1 for spell type 4 and where the effect
-/// [`ignores_defences`].
+/// The factor of the target's resistance, as its bits.
 fn resistance_to(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -250,7 +246,8 @@ fn resistance_to(
     x87_quiet_bits(resistance.f32().to_bits())
 }
 
-/// Logs, when the log is on, that the target does not get `effect`, with the resistance when given.
+/// Logs that the target does not get `effect`. [`RESISTED_FORMAT`] has no place for the resistance that
+/// the exe passes with it.
 fn log_refusal(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -278,8 +275,7 @@ fn log_refusal(
     });
 }
 
-/// Adds the magnitude of `effect` to the first effect of the usage monitor item, whose time starts over.
-/// Answers whether there was one.
+/// Adds `effect` to the target's usage monitor effect, and answers whether there was one.
 fn add_usage(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, monitor: u32) -> bool {
     has_effect(e, this, at_end, |e, existing| {
         if item_of(e, existing) != monitor {
@@ -294,8 +290,7 @@ fn add_usage(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, monitor: u32) 
     })
 }
 
-/// Lets the actor's perks change the duration of a withdrawal, or of an alchemy item's effect that is
-/// not hostile.
+/// Lets the actor's perks change the duration of `effect`.
 fn change_duration(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, effect: u32) {
     let entry_point = if spell_type(e, spell) == TYPE_WITHDRAWAL {
         ENTRY_POINT_WITHDRAWAL_DURATION
@@ -322,8 +317,8 @@ fn change_duration(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, effect: u
     set_duration(e, effect, duration);
 }
 
-/// Whether an alchemy item's effect keeps its duration: a hostile one does. JIP LN NVSE's fix at
-/// `008236fd` answers instead when it is on.
+/// Whether an alchemy item's effect keeps its duration. JIP LN NVSE's fix at `008236fd` answers instead
+/// when it is on.
 #[inline]
 fn skips_chem_duration(e: &mut Engine, alchemy: u32, effect: u32) -> bool {
     if e.jip_patches() & jip_patches::FIXES != 0 {
@@ -334,7 +329,7 @@ fn skips_chem_duration(e: &mut Engine, alchemy: u32, effect: u32) -> bool {
     is_hostile(e, effect)
 }
 
-/// Gives an effect of the two archetypes that heal a limb the one picked in the stats menu.
+/// Gives an effect that heals a limb the one picked in the stats menu.
 fn set_limb(e: &mut Engine, effect: u32) {
     let class = if archetype_of(e, effect) == ARCHETYPE_VALUE_AND_CONDITIONS {
         TYPE_VALUE_AND_CONDITIONS_EFFECT
@@ -354,8 +349,7 @@ fn set_limb(e: &mut Engine, effect: u32) {
     }
 }
 
-/// Makes room for `effect`: dispels what it replaces, or merges it into an effect the target has.
-/// Answers whether it merged it.
+/// Whether `effect` goes into one the target has. If not, what it replaces is dispelled.
 fn merges(e: &mut Engine, this: Ptr<MagicTarget>, caster: u32, spell: u32, effect: u32) -> bool {
     if e.call(EFFECT_FLAG_100, &args![effect]).bool() {
         dispel_excluded(e, this, effect);
@@ -393,8 +387,7 @@ fn merges(e: &mut Engine, this: Ptr<MagicTarget>, caster: u32, spell: u32, effec
     false
 }
 
-/// Dispels the effects that cannot run beside `effect` ([`ITEMS_EXCLUDE`]), where its setting has one of
-/// the flags for that.
+/// Dispels the effects that cannot run beside `effect`.
 fn dispel_excluded(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32) {
     let setting = setting_of(e, effect);
     if !e
@@ -418,8 +411,7 @@ fn dispel_excluded(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32) {
     }
 }
 
-/// Adds a copy of `effect`, scaled by the resistance unless the spell is an ingredient. Answers whether
-/// there was a copy and a list for it.
+/// Adds a copy of `effect`, and answers whether it did. The resistance does not scale an ingredient's.
 fn add_copy(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -454,7 +446,7 @@ fn add_copy(
     true
 }
 
-/// Logs an added effect, with its magnitude and duration beside its item's.
+/// Logs an added effect.
 fn log_added(e: &mut Engine, stats: u32, spell: u32, effect: u32) {
     let target = if stats == 0 {
         NULL_NAME
@@ -493,8 +485,7 @@ pub fn spell_item_flag_2(e: &mut Engine, spell_item: u32) -> bool {
 }
 
 // Typed from 00825270
-/// `MagicTarget::ActiveEffectListCompareFn` (Xbox PDB), cdecl: the order of two active effects, that of
-/// their sort keys.
+/// `MagicTarget::ActiveEffectListCompareFn` (Xbox PDB), cdecl.
 pub fn compare_effects(e: &mut Engine, first: u32, second: u32) -> i32 {
     e.with_stack(TEXT_SIZE, |e, first_key| {
         format_sort_key(e, first, first_key);
@@ -505,7 +496,7 @@ pub fn compare_effects(e: &mut Engine, first: u32, second: u32) -> i32 {
     })
 }
 
-/// Formats an effect's sort key: its name, magnitude and duration after an `A`.
+/// Writes an effect's sort key into `buffer`.
 fn format_sort_key(e: &mut Engine, effect: u32, buffer: Ptr) {
     let item = item_of(e, effect);
     let duration = sort_value(e, item, SETTING_NO_DURATION, effect, duration_of);
@@ -519,8 +510,7 @@ fn format_sort_key(e: &mut Engine, effect: u32, buffer: Ptr) {
     });
 }
 
-/// The magnitude or duration (`value_of`) an effect sorts by, or the constant where its setting has the
-/// flag that it has none.
+/// What an effect sorts by: `value_of`, unless `none_flag` says that it has no such value.
 fn sort_value(
     e: &mut Engine,
     item: u32,

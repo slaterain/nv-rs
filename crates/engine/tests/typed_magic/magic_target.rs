@@ -6,10 +6,10 @@
 //! What stands in: the objects' virtual functions, the active effect's update and dispel (which set
 //! the bytes the walks read), the comparison of two effect items, the cast (by the objects' vtables),
 //! the allocator, the formats, the HUD message, the entry point, the script's action flag, the
-//! sorted insert, the random number, the misc stat, the form lookups, the image space modifiers and the
+//! random number, the misc stat, the form lookups, the image space modifiers and the
 //! task queue. The getters, the other list functions and the rest of `MagicTarget` run as the game's.
 
-use super::{block, ret, st0};
+use super::{block, link, ret, st0};
 use engine_core::extend::{jip_patches, Owner, SiteSlot};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
@@ -51,6 +51,9 @@ const VALID_TARGET: u32 = CONFIG + 0x4c;
 const ALLOCATION_FAILS: u32 = CONFIG + 0x50;
 const FORM_IS_TARGET: u32 = CONFIG + 0x54;
 const SEAM_ANSWER: u32 = CONFIG + 0x58;
+/// The effects in the target's list when `EffectAdded` is asked ([`SEEN_EFFECTS`] at most).
+const SEEN_LIST: u32 = CONFIG + 0x80;
+const SEEN_EFFECTS: u32 = 8;
 
 /// The vtables, and the functions in their slots, past `.text`.
 const TARGET_VTABLE: u32 = 0x0301_0000;
@@ -119,6 +122,8 @@ const CASTER: u32 = 0x28;
 const KIND: u32 = 0x2c;
 const SOURCE: u32 = 0x3c;
 const DISPLACEMENT: u32 = 0x44;
+/// The limb of an effect that keeps one.
+const LIMB: u32 = 0x4c;
 const ON_UPDATE: u32 = 0x50;
 const DISPELS: u32 = 0x54;
 /// The type descriptor an effect's cast succeeds for.
@@ -242,7 +247,19 @@ fn world(e: &mut Engine) {
     e.register(TARGET_FN + 0x04, |e, _| ret(e.mem.u32(STATS_OBJECT)));
     e.register(TARGET_FN + 0x08, |e, _| ret(e.mem.u32(EFFECT_LIST)));
     answers::<IS_ACTOR>(e, TARGET_FN + 0x0c);
-    for slot in [0x14, 0x18, 0x1c, 0x20] {
+    e.register(TARGET_FN + 0x14, |e, _| {
+        let mut node = e.mem.u32(EFFECT_LIST);
+        for k in 0..SEEN_EFFECTS {
+            if node == 0 {
+                break;
+            }
+            let effect = e.mem.u32(node);
+            e.mem.set_u32(SEEN_LIST + 4 * k, effect);
+            node = e.mem.u32(node + 4);
+        }
+        ret(0)
+    });
+    for slot in [0x18, 0x1c, 0x20] {
         e.register(TARGET_FN + slot, |_, _| ret(0));
     }
     answers::<INVULNERABLE>(e, TARGET_FN + 0x10);
@@ -348,7 +365,6 @@ fn world(e: &mut Engine) {
         ret(u32::from(e.mem.u32(a[0]) == e.mem.u32(a[1])))
     });
     e.register(0x0080_4bc0, |_, _| ret(0));
-    e.register(0x007a_7eb0, |_, _| ret(0));
     e.register(0x005e_58f0, |e, a| {
         let bits = e.mem.u32(ENTRY_POINT);
         if bits != 0 {
@@ -382,15 +398,7 @@ fn actor(e: &mut Engine) -> u32 {
 /// A list of `items` (0 for a null one between others), with an empty node after them when `tail`.
 fn list(e: &mut Engine, items: &[u32], tail: bool) -> u32 {
     let first = block(e, 8, &[]);
-    let mut node = first;
-    for (k, &item) in items.iter().enumerate() {
-        e.mem.set_u32(node, item);
-        if tail || k + 1 < items.len() {
-            let next = block(e, 8, &[]);
-            e.mem.set_u32(node + 4, next);
-            node = next;
-        }
-    }
+    link(e, first, items, tail);
     first
 }
 
@@ -1257,8 +1265,14 @@ fn magic_target_remove_effect() {
     .assert_same();
 }
 
-/// `RemoveEffect` reads its argument again after the list's removal, which has its address: one that
-/// clears it leaves nothing to delete.
+/// The address of `RemoveEffect`'s argument, as the list's removal got it, and what the removal and then
+/// `EffectRemoved` store there.
+const ARGUMENT_AT: u32 = CONFIG + 0x68;
+const KEPT_ARGUMENT: u32 = CONFIG + 0x6c;
+const NEW_ARGUMENT: u32 = CONFIG + 0x70;
+
+/// `RemoveEffect` reads its argument again after each call: the list's removal has its address, and
+/// clears it or not, and `EffectRemoved` then stores another effect or none.
 #[test]
 fn magic_target_remove_effect_reads_its_argument_again() {
     Diff::new(entry!(
@@ -1266,17 +1280,32 @@ fn magic_target_remove_effect_reads_its_argument_again() {
         target::remove_effect(Ptr<target::MagicTarget>, u32, bool)
     ))
     .target()
-    .inputs(&[Input::Of(&[0, 1])])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         world(e);
         let this = actor(e);
         e.register(0x0090_5330, |e, a| {
-            e.mem.set_u32(a[1], 0);
+            let effect = e.mem.u32(KEPT_ARGUMENT);
+            e.mem.set_u32(a[1], effect);
+            e.mem.set_u32(ARGUMENT_AT, a[1]);
+            ret(0)
+        });
+        e.register(TARGET_FN + 0x18, |e, _| {
+            let argument = e.mem.u32(ARGUMENT_AT);
+            let effect = e.mem.u32(NEW_ARGUMENT);
+            e.mem.set_u32(argument, effect);
             ret(0)
         });
         let s = spell(e, 3);
         let its_item = item(e, 1, 0);
         let fx = effect(e, s, its_item);
+        if case.word(1) != 0 {
+            e.mem.set_u32(KEPT_ARGUMENT, fx);
+        }
+        if case.word(2) != 0 {
+            let other = effect(e, s, its_item);
+            e.mem.set_u32(NEW_ARGUMENT, other);
+        }
         let head = list(e, &[fx], false);
         e.mem.set_u32(EFFECT_LIST, head);
         e.mem.set_u32(TASK_SETTING + 4, 2);
@@ -1744,9 +1773,11 @@ fn chem_duration_seam(e: &mut Engine, a: &[u32]) -> Option<u32> {
 
 /// `CheckAddEffect`'s entry points: the magic item (a withdrawal, an alchemy item, one of type 7 that is
 /// none, another), a hostile effect, the target, the duration before and after, and JIP's seam (off, on
-/// without a handler, with one that answers no, yes or nothing).
+/// without a handler, with one that answers no, yes or nothing, and off with one that answers yes).
 #[test]
 fn magic_target_check_add_effect_duration() {
+    /// JIP's fixes off, with a handler at the seam.
+    const SEAM_OFF: u32 = 5;
     Diff::new(entry!(
         0x0082_3210,
         adding::check_add_effect(Ptr<target::MagicTarget>, u32, u32, u32) -> bool
@@ -1758,7 +1789,7 @@ fn magic_target_check_add_effect_duration() {
         Input::Of(&[1, 0]),
         Input::Of(&[0x4120_0000, 0x7f80_0001, 0x8000_0000]),
         Input::Of(&[0, 0x3fa0_0000, 0x7f80_0001]),
-        Input::Of(&[0, 1, 2, 3, 4]),
+        Input::Of(&[0, 1, 2, 3, 4, SEAM_OFF]),
     ])
     .max_cases(800)
     .setup(|e, case| {
@@ -1777,17 +1808,27 @@ fn magic_target_check_add_effect_duration() {
         e.mem.set_u32(added + DURATION, case.word(3));
         e.mem.set_u32(ENTRY_POINT, case.word(4));
         let seam = case.word(5);
-        if seam != 0 {
+        if seam != 0 && seam != SEAM_OFF {
             e.set_jip_patches(jip_patches::FIXES);
         }
         if seam > 1 {
             e.on_site(SiteSlot::new(Owner::Jip, 0x0082_36fd), chem_duration_seam);
-            e.mem.set_u32(SEAM_ANSWER, seam - 2);
+            let answer = if seam == SEAM_OFF { 1 } else { seam - 2 };
+            e.mem.set_u32(SEAM_ANSWER, answer);
         }
         vec![this, CASTER_C, s, added]
     })
     .run()
     .assert_same();
+}
+
+/// Opens the stats menu in limb mode, with the limb of fade group 4 picked.
+fn pick_limb(e: &mut Engine) {
+    let menu = block(e, 0x300, &[]);
+    e.mem.set_u8(menu + 0x2a0, 1);
+    e.mem.set_u32(OPEN_MENU, menu);
+    let picked = block(e, 0x4c, &[4]);
+    e.mem.set_u32(FADE_OBJECT, picked);
 }
 
 /// `CheckAddEffect` of an effect that keeps a limb: the two archetypes and others, an effect of either
@@ -1812,16 +1853,45 @@ fn magic_target_check_add_effect_limb() {
         set_archetype(e, its_item, case.word(0), 0);
         e.mem.set_u32(added + CLASS, case.word(1));
         if case.word(2) != 0 {
-            let menu = block(e, 0x300, &[]);
-            e.mem.set_u8(menu + 0x2a0, 1);
-            e.mem.set_u32(OPEN_MENU, menu);
-            let picked = block(e, 0x4c, &[4]);
-            e.mem.set_u32(FADE_OBJECT, picked);
+            pick_limb(e);
         }
         vec![this, CASTER_C, s, added]
     })
     .run()
     .assert_same();
+}
+
+/// The words of `AddTarget` for an effect that takes the limb picked in the stats menu, and the effect.
+fn adding_limb(e: &mut Engine) -> (Vec<u32>, u32) {
+    world(e);
+    let s = spell(e, 0);
+    let (this, added, _) = adding(e, s);
+    let its_item = e.mem.u32(added + ITEM);
+    set_archetype(e, its_item, 0x22, 0);
+    e.mem.set_u32(added + CLASS, 0x011a_13d0);
+    pick_limb(e);
+    (vec![this, CASTER_C, s, added, 0], added)
+}
+
+/// The limb, with the interface family on. `AddTarget` is what runs: the getters that the family reads in
+/// place are also called by `CheckAddEffect`, and the comparison leaves them out only below the function
+/// under test.
+#[test]
+fn magic_target_add_target_takes_the_picked_limb() {
+    Diff::new(entry!(
+        0x0082_30f0,
+        adding::add_target(Ptr<target::MagicTarget>, u32, u32, u32, u32) -> bool
+    ))
+    .target()
+    .ignore_calls(&[0x0081_0fd0, 0x0040_3c80, 0x0070_ed80, 0x0055_9450])
+    .inputs(&[Input::Of(&[0])])
+    .setup(|e, _| adding_limb(e).0)
+    .run()
+    .assert_same();
+    let mut e = Engine::new_untyped_for_test();
+    let (words, added) = adding_limb(&mut e);
+    e.call(0x0082_30f0, &words);
+    assert_eq!(e.mem.u32(added + LIMB), 0x1e);
 }
 
 /// What `CheckAddEffect` does with the effects the target has, by spell type: the duration, the spell
@@ -1950,6 +2020,40 @@ fn magic_target_check_add_effect_copy() {
             e.mem.set_u32(STATS_OBJECT, 0);
         }
         e.mem.set_u8(LOG_IS_ON, case.word(4) as u8);
+        vec![this, CASTER_C, s, added]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Where `CheckAddEffect` puts the copy among the effects the target has: before, between or after them,
+/// beside an equal one, in the place of a null one, and in an empty list.
+#[test]
+fn magic_target_check_add_effect_inserts_in_order() {
+    Diff::new(entry!(
+        0x0082_3210,
+        adding::check_add_effect(Ptr<target::MagicTarget>, u32, u32, u32) -> bool
+    ))
+    .adding_target()
+    .inputs(&[
+        // The first word of the copy's item, which its name and so its order come from.
+        Input::Of(&[5, 1, 3, 7, 9]),
+        Input::Of(&[0b1011, 0b1111, 0b0011, 0b0001, 0]),
+        Input::Of(&[0, 1]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        let s = spell(e, 8);
+        let (this, added, _) = adding(e, s);
+        let copy = e.mem.u32(COPY);
+        let copy_item = e.mem.u32(copy + ITEM);
+        e.mem.set_u32(copy_item, case.word(0));
+        let [low, middle, high] = [2, 5, 8].map(|word| {
+            let its_item = item(e, word, 0);
+            effect(e, s, its_item)
+        });
+        let effects = [low, middle, 0, high];
+        set_effects(e, &effects, case.word(1), case.word(2));
         vec![this, CASTER_C, s, added]
     })
     .run()

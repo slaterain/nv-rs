@@ -91,8 +91,8 @@ const EFFECT_FLAG_200: u32 = 0x200;
 const EFFECT_MARKED_REMOVED: u32 = 0x8000_0000;
 
 /// An actor's magic caster and magic target, and the player's base with [`SLOT_PLAYER_VALUE`].
-const ACTOR_CASTER: u32 = 0x88;
-const ACTOR_TARGET: u32 = 0x94;
+pub(super) const ACTOR_CASTER: u32 = 0x88;
+pub(super) const ACTOR_TARGET: u32 = 0x94;
 const PLAYER_VALUES: u32 = 0xa4;
 /// A magic item's effect list, and the spell list of an actor's base form.
 pub(super) const MAGIC_ITEM_LIST: u32 = 0x0c;
@@ -395,6 +395,15 @@ pub(super) fn base_of(object: u32, offset: u32) -> u32 {
     }
 }
 
+/// A base of the player, null without one. The exe reads the player again after its null test.
+pub(super) fn player_base(e: &mut Engine, offset: u32) -> u32 {
+    if e.mem.u32(PLAYER) == 0 {
+        0
+    } else {
+        e.mem.u32(PLAYER).wrapping_add(offset)
+    }
+}
+
 /// The actor whose base `this` is, without asking whether it is one.
 fn actor_of(this: Ptr<MagicTarget>) -> u32 {
     base_of(this.addr(), ACTOR_TARGET.wrapping_neg())
@@ -463,7 +472,7 @@ pub(super) fn spell_name(e: &mut Engine, spell: u32) -> u32 {
     e.call(MAGIC_ITEM_NAME, &args![spell]).u32()
 }
 
-/// Formats the text of `setting` with the name of `spell` into `buffer`.
+/// The text of `setting` with the name of `spell`, in `buffer`.
 fn format_message(e: &mut Engine, buffer: Ptr, setting: u32, spell: u32) {
     let name = spell_name(e, spell);
     let format = typed_call!(
@@ -490,8 +499,7 @@ pub fn target_as_actor(e: &mut Engine, this: Ptr<MagicTarget>) -> u32 {
 }
 
 // Typed from 00822b90
-/// `MagicTarget::IsSpellTarget` (Xbox PDB): whether the target has an effect of `spell` that is no usage
-/// monitor effect.
+/// `MagicTarget::IsSpellTarget` (Xbox PDB): usage monitor effects do not count.
 pub fn is_spell_target(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -506,8 +514,7 @@ pub fn is_spell_target(
 }
 
 // Typed from 00822c30
-/// `MagicTarget::IsLastEffect` (Xbox PDB): whether no other active effect of `spell` is left. Usage
-/// monitor effects do not count, and are never the last.
+/// `MagicTarget::IsLastEffect` (Xbox PDB): usage monitor effects do not count, and are never the last.
 pub fn is_last_effect(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, effect: u32) -> bool {
     if is_usage_monitor(e, effect) {
         return false;
@@ -551,7 +558,7 @@ pub fn has_setting(e: &mut Engine, this: Ptr<MagicTarget>, setting: u32) -> bool
 }
 
 // Typed from 00822e00
-/// Whether the target has an effect that harms its health. No Xbox PDB name.
+/// Whether an effect harms the target's health. No Xbox PDB name.
 pub fn loses_health(e: &mut Engine, this: Ptr<MagicTarget>) -> bool {
     has_effect(e, this, at_end, |e, effect| {
         let setting = setting_of(e, effect);
@@ -562,8 +569,8 @@ pub fn loses_health(e: &mut Engine, this: Ptr<MagicTarget>) -> bool {
 }
 
 // Typed from 00822eb0
-/// `MagicTarget::GetUsageMonitorEffectMagnitude` (Xbox PDB): the sum of the magnitudes of `spell`'s
-/// usage monitor effect. 0 while the target has no other effect of `spell`.
+/// `MagicTarget::GetUsageMonitorEffectMagnitude` (Xbox PDB): 0 while the target has no other effect of
+/// `spell`.
 pub fn usage_monitor_magnitude(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32) -> f32 {
     let monitor = if spell == 0 {
         0
@@ -586,8 +593,7 @@ pub fn usage_monitor_magnitude(e: &mut Engine, this: Ptr<MagicTarget>, spell: u3
 }
 
 // Typed from 00822f70
-/// Whether the target, an actor, has an effect on `actor_value` whose setting has flag 2. Where the
-/// actor's slot 0x360 says yes, one of spell type 4 counts only with flag 0x80. No Xbox PDB name.
+/// Whether an effect on `actor_value` counts for the target, an actor. No Xbox PDB name.
 pub fn has_value_effect(e: &mut Engine, this: Ptr<MagicTarget>, actor_value: u32) -> bool {
     let actor = as_actor(e, this);
     if actor == 0 || actor_value == NO_ACTOR_VALUE || actor_value == ANY_ACTOR_VALUE {
@@ -609,8 +615,7 @@ pub fn has_value_effect(e: &mut Engine, this: Ptr<MagicTarget>, actor_value: u32
     found
 }
 
-/// Whether [`update_target`] updates an effect: a started one of a lasting spell type whose setting has
-/// flag 2 only with flag 0x80 or a displacement spell.
+/// Whether [`update_target`] updates an effect: some lasting ones only have to start.
 fn needs_update(e: &mut Engine, effect: u32) -> bool {
     let kind = type_of(e, effect);
     !e.call(TYPE_IS_LASTING, &args![kind]).bool()
@@ -621,8 +626,7 @@ fn needs_update(e: &mut Engine, effect: u32) -> bool {
 }
 
 // Typed from 00823c40
-/// `MagicTarget::UpdateTarget` (Xbox PDB): updates each active effect by `seconds` and removes those
-/// done or marked for removal. Nothing for an actor without a process (`+0x68`).
+/// `MagicTarget::UpdateTarget` (Xbox PDB).
 pub fn update_target(e: &mut Engine, this: Ptr<MagicTarget>, seconds: f32) {
     let first = effect_list(e, this);
     if e.vcall(this.addr(), SLOT_IS_ACTOR, &[]).bool() {
@@ -661,14 +665,14 @@ pub fn update_target(e: &mut Engine, this: Ptr<MagicTarget>, seconds: f32) {
     typed_call!(FAMILY, 0x0082_4370, dispel_queued_spells(e, this));
 }
 
-/// Marks a done effect for removal, and tells the player when it was their last of an alchemy item.
+/// The end of a done effect.
 fn finish_effect(e: &mut Engine, effect: u32) {
     let spell = spell_of(e, effect);
     let target = e.call(EFFECT_TARGET, &args![effect]).u32();
     mark(e, effect);
     if is_active(e, effect)
         && !typed_call!(FAMILY, 0x0082_4080, has_flag_200(e, effect))
-        && target == base_of(e.mem.u32(PLAYER), ACTOR_TARGET)
+        && target == player_base(e, ACTOR_TARGET)
         && spell_type(e, spell) == TYPE_ALCHEMY
         && typed_call!(
             FAMILY,
@@ -680,9 +684,7 @@ fn finish_effect(e: &mut Engine, effect: u32) {
     }
 }
 
-/// The message that `spell` wore off, with its sound and, where `spell` is addictive, its image space
-/// modifier. While a withdrawal of it runs the text is another, and the player's actor value 0x48 turns
-/// it all off.
+/// Tells the player that `spell` wore off.
 fn show_wear_off(e: &mut Engine, target: u32, spell: u32) {
     e.with_stack(TEXT_SIZE, |e, buffer| {
         let mut message = WEAR_OFF_MESSAGE;
@@ -724,6 +726,8 @@ pub fn mark_removed(e: &mut Engine, effect: u32, marked: bool) {
     let others = e.mem.u32(at) & !EFFECT_MARKED_REMOVED;
     let mark = if marked { EFFECT_MARKED_REMOVED } else { 0 };
     e.mem.set_u32(at, others | mark);
+    // The exe reads the flags back and does nothing with them.
+    let _ = e.mem.u32(at);
 }
 
 // Typed from 008240f0
@@ -733,7 +737,7 @@ pub fn is_marked_removed(e: &mut Engine, effect: u32) -> bool {
 }
 
 // Typed from 00824290
-/// Queues a [`dispel`] for the end of the update. A failed allocation stores through null.
+/// Queues a [`dispel`]. A failed allocation stores through null.
 pub fn queue_dispel(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: u32, effect: u32) {
     let block = typed_call!(
         crt::FAMILY,
@@ -756,7 +760,7 @@ pub fn queue_dispel(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: 
 }
 
 // Typed from 00824370
-/// `MagicTarget::DispelQueuedSpells` (Xbox PDB): runs the queued dispels and empties the queue.
+/// `MagicTarget::DispelQueuedSpells` (Xbox PDB).
 pub fn dispel_queued_spells(e: &mut Engine, this: Ptr<MagicTarget>) {
     let list = this.at(MagicTarget::post_update_dispels).addr();
     let mut node = list;
@@ -779,9 +783,7 @@ pub fn dispel_queued_spells(e: &mut Engine, this: Ptr<MagicTarget>) {
 }
 
 // Typed from 00824400
-/// `MagicTarget::Dispel` (Xbox PDB): dispels the running effects of `spell` (from `caster`, unless it is
-/// null). With an `effect`, only the first one of the same source and whose item does not differ.
-/// While the target updates, each dispel is queued instead.
+/// `MagicTarget::Dispel` (Xbox PDB), for a spell. A null `caster` or `effect` takes any.
 pub fn dispel(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: u32, effect: u32) {
     let mut node = effect_list(e, this);
     while let Some(existing) = take_effect(e, &mut node) {
@@ -807,8 +809,7 @@ pub fn dispel(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: u32, e
 }
 
 // Typed from 00824570
-/// `MagicTarget::Dispel` (Xbox PDB), for one effect item: dispels the running effects of `item` and
-/// `spell` (from `caster`, unless it is null).
+/// `MagicTarget::Dispel` (Xbox PDB), for an effect item. A null `caster` takes any.
 pub fn dispel_item(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, spell: u32, caster: u32) {
     let mut node = effect_list(e, this);
     while let Some(effect) = take_effect(e, &mut node) {
@@ -819,8 +820,7 @@ pub fn dispel_item(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, spell: u32
 }
 
 // Typed from 00824630
-/// Dispels the effects of a spell type, as the cure effect does; type 5 includes the alchemy items that
-/// can be poison. For type 1, takes the spells of that type off the actor. No Xbox PDB name.
+/// Dispels the effects of a spell type, as the cure effect does. No Xbox PDB name.
 pub fn dispel_type(e: &mut Engine, this: Ptr<MagicTarget>, kind: u32) {
     if kind == TYPE_ACTOR_SPELL {
         remove_actor_spells(e, this);
@@ -848,8 +848,8 @@ pub fn dispel_type(e: &mut Engine, this: Ptr<MagicTarget>, kind: u32) {
     }
 }
 
-/// Takes the spells of type 1 off the target's actor. Each removal changes the list, so the search
-/// starts over after it.
+/// Takes the spells of type 1 off the target's actor. A removal changes the list, so the search starts
+/// over.
 fn remove_actor_spells(e: &mut Engine, this: Ptr<MagicTarget>) {
     let stats = stats_object(e, this);
     let actor = cast(e, stats, TYPE_REFERENCE, TYPE_ACTOR);
@@ -883,9 +883,8 @@ fn first_actor_spell(e: &mut Engine, actor: u32) -> Option<u32> {
 }
 
 // Typed from 00824800
-/// `MagicTarget::Dispel` (Xbox PDB), for an archetype: dispels its effects that are not done (from
-/// `caster`, unless it is null) and marks them for removal. With a `caster`, a null effect in the list
-/// is read through.
+/// `MagicTarget::Dispel` (Xbox PDB), for an archetype. A null `caster` takes any; with one, a null
+/// effect in the list is read through.
 pub fn dispel_archetype(e: &mut Engine, this: Ptr<MagicTarget>, archetype: u32, caster: u32) {
     let mut node = effect_list(e, this);
     while !at_end(e, node) {
@@ -902,7 +901,7 @@ pub fn dispel_archetype(e: &mut Engine, this: Ptr<MagicTarget>, archetype: u32, 
 }
 
 // Typed from 008248e0
-/// Dispels the effects of `source` that are not done; nothing for a null one. No Xbox PDB name.
+/// Dispels the effects of `source`. No Xbox PDB name.
 pub fn dispel_source(e: &mut Engine, this: Ptr<MagicTarget>, source: u32, now: bool) {
     if source == 0 {
         return;
@@ -927,8 +926,7 @@ pub fn dispel_all(e: &mut Engine, this: Ptr<MagicTarget>) {
 }
 
 // Typed from 008249d0
-/// Dispels the effects of the spell types 0, 2, 3, 7 and 8 and of the enchantments of casting type
-/// 0. No Xbox PDB name.
+/// Dispels the effects of [`DISPELLED_TYPES`] and of enchantments of casting type 0. No Xbox PDB name.
 pub fn dispel_listed_types(e: &mut Engine, this: Ptr<MagicTarget>, now: bool) {
     let mut node = effect_list(e, this);
     while let Some(effect) = take_effect(e, &mut node) {
@@ -950,8 +948,8 @@ pub fn dispel_listed_types(e: &mut Engine, this: Ptr<MagicTarget>, now: bool) {
 }
 
 // Typed from 00824af0
-/// Starts over the first running effect of `spell` (from `caster`, unless it is null) whose item does
-/// not differ from that of `effect`. Answers whether there was one. No Xbox PDB name.
+/// Starts the first running effect like `effect` over, and answers whether there was one. A null
+/// `caster` takes any. No Xbox PDB name.
 pub fn reset_matching(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -970,9 +968,8 @@ pub fn reset_matching(
 }
 
 // Typed from 00824c00
-/// Adds the duration of `effect` to that of the first running effect of `spell` (from `caster`, unless
-/// it is null) whose item does not differ. For some alchemy items (the word 0xd at `+0xa0`) an effect of
-/// any spell will do. Answers whether there was one. No Xbox PDB name.
+/// Extends the first running effect like `effect` by its duration, and answers whether there was one. A
+/// null `caster` takes any. No Xbox PDB name.
 pub fn extend_matching(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -1010,8 +1007,7 @@ pub fn extend_matching(
 }
 
 // Typed from 00824df0
-/// Makes `displacing` the displacement spell of the effects of `spell`, and checks their conditions. No
-/// Xbox PDB name.
+/// Makes `displacing` the displacement spell of the effects of `spell`. No Xbox PDB name.
 pub fn displace_spell(e: &mut Engine, this: Ptr<MagicTarget>, displacing: u32, spell: u32) {
     let mut node = effect_list(e, this);
     while let Some(effect) = take_effect(e, &mut node) {
@@ -1033,10 +1029,8 @@ fn addiction_usage(e: &mut Engine) -> u32 {
 }
 
 // Typed from 00824e70
-/// `MagicTarget::CheckAddiction` (Xbox PDB): rolls whether the target, an actor, gets addicted to the
-/// alchemy item `item`, and makes it so. The chance is the item's or, where it has a usage monitor
-/// effect, the percentage by which the usage is above the setting. Answers whether the player was told
-/// of a new addiction.
+/// `MagicTarget::CheckAddiction` (Xbox PDB), for the alchemy item `item`: answers whether the player was
+/// told of a new addiction. With a usage monitor effect the chance is `(usage - threshold) / 100`.
 pub fn check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item: u32) -> bool {
     if item == 0 {
         return false;
@@ -1081,9 +1075,7 @@ pub fn check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item: u32) -> boo
     }) && addict(e, this, item, actor, monitor)
 }
 
-/// The addiction itself: the usage monitor's effects end, the actor casts the withdrawal effect on
-/// itself, and `item` displaces it. Where the actor's slot 0x360 says yes, a new one is counted and
-/// shown, and the answer is true.
+/// Addicts the actor to `item`, with the answer of [`check_addiction`].
 fn addict(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, actor: u32, monitor: u32) -> bool {
     let spell = item.wrapping_add(alchemy_item::MAGIC_ITEM);
     let is_new = e.vcall(actor, SLOT_ACTOR_360, &[]).bool()
@@ -1119,34 +1111,39 @@ fn addict(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, actor: u32, monitor
 }
 
 // Typed from 008251c0
-/// `MagicTarget::RemoveEffect` (Xbox PDB): marks the effect for removal or, with `now`, takes it off the
-/// list and deletes it, by a task where the setting and the flag for that are on.
+/// `MagicTarget::RemoveEffect` (Xbox PDB); without `now`, the next [`update_target`] does it.
 pub fn remove_effect(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, now: bool) {
     if !now {
         mark(e, effect);
         return;
     }
-    // The list's removal takes the address of the argument, which is read again after it.
-    let effect = e.with_stack(4, |e, local| {
-        e.mem.set_u32(local.addr(), effect);
+    // The list's removal gets the argument's address, so each use after it reads the argument again.
+    e.with_stack(4, |e, argument| {
+        e.mem.set_u32(argument.addr(), effect);
         let list = effect_list(e, this);
-        e.call(LIST_REMOVE, &args![list, local]);
-        e.mem.u32(local.addr())
+        e.call(LIST_REMOVE, &args![list, argument]);
+        let effect = e.mem.u32(argument.addr());
+        e.vcall(this.addr(), SLOT_EFFECT_REMOVED, &args![effect]);
+        let by_task = deletes_by_task(e);
+        let effect = e.mem.u32(argument.addr());
+        if by_task {
+            let queue = typed_call!(ai::FAMILY, 0x0045_37b0, ai::actor_update::current_object(e));
+            e.call(QUEUE_DELETE_EFFECT, &args![queue, effect]);
+        } else if effect != 0 {
+            e.vcall(effect, SLOT_EFFECT_DELETE, &args![1u32]);
+        }
     });
-    e.vcall(this.addr(), SLOT_EFFECT_REMOVED, &args![effect]);
+}
+
+/// Whether removed effects are deleted by a task.
+fn deletes_by_task(e: &mut Engine) -> bool {
     let value = typed_call!(
         multibound::FAMILY,
         0x0043_d4d0,
         multibound::getters::setting_value(e, Ptr::new(TASK_SETTING))
     );
-    if e.mem.i32(value) > 1
+    e.mem.i32(value) > 1
         && typed_call!(ai::FAMILY, 0x0071_3d90, ai::actor_update::enabled_flag(e)) != 0
-    {
-        let queue = typed_call!(ai::FAMILY, 0x0045_37b0, ai::actor_update::current_object(e));
-        e.call(QUEUE_DELETE_EFFECT, &args![queue, effect]);
-    } else if effect != 0 {
-        e.vcall(effect, SLOT_EFFECT_DELETE, &args![1u32]);
-    }
 }
 
 // Typed from 008254c0
@@ -1173,8 +1170,8 @@ pub fn target_by_form_id(e: &mut Engine, id: u32) -> u32 {
 }
 
 // Typed from 00825610
-/// Whether a withdrawal (a spell of type 10) runs on the target: that of `spell`, which displaces it, or
-/// any for a null `spell`. No Xbox PDB name.
+/// Whether the withdrawal that `spell` displaces runs on the target. A null `spell` takes any. No Xbox
+/// PDB name.
 pub fn withdrawal_runs(
     e: &mut Engine,
     this: Ptr<MagicTarget>,

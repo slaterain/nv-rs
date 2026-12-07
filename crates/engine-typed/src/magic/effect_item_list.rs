@@ -209,7 +209,7 @@ fn next_cursor(e: &mut Engine, cursor: u32) -> u32 {
 }
 
 /// An effect item's range (`0084e3a0`: the word at `+0xc`).
-fn item_range(e: &mut Engine, item: u32) -> u32 {
+pub(super) fn item_range(e: &mut Engine, item: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, item))
 }
 
