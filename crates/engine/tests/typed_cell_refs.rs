@@ -44,6 +44,10 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::{self, CELL_REFS};
 
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
+
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// The answers the doubles give, at fixed words of a page of their own.
@@ -4215,7 +4219,6 @@ const XD_NOTED: &[u32] = &[
     0x0056_4db0,
     0x005a_bf60,
     0x005b_5e40,
-    0x00ec_43fb,
     0x0043_a160,
     0x0043_a810,
     0x0043_8bb0,
@@ -4271,9 +4274,154 @@ fn xd_stand_ins_with(e: &mut Engine, map_step: bool) {
     xo_shared_stand_ins(e);
 }
 
+/// The type descriptors the family casts from (`__RTDynamicCast`, the C runtime's): `BSExtraData`,
+/// `TESForm`, `TESObjectREFR` and `01183140`'s class.
+const XD_CAST_SOURCES: [u32; 4] = [0x0118_3b2c, 0x0118_3028, 0x0118_41cc, 0x0118_3140];
+/// Every type descriptor the family casts from or to.
+const XD_CAST_TYPES: [u32; 76] = [
+    0x0118_3028,
+    0x0118_30cc,
+    0x0118_3108,
+    0x0118_3140,
+    0x0118_3254,
+    0x0118_3ad4,
+    0x0118_3b2c,
+    0x0118_3fb4,
+    0x0118_3fd0,
+    0x0118_3fec,
+    0x0118_4010,
+    0x0118_4034,
+    0x0118_4058,
+    0x0118_4078,
+    0x0118_40c4,
+    0x0118_40dc,
+    0x0118_40fc,
+    0x0118_4118,
+    0x0118_4134,
+    0x0118_4154,
+    0x0118_4170,
+    0x0118_418c,
+    0x0118_41b4,
+    0x0118_41cc,
+    0x0118_4208,
+    0x0118_43e4,
+    0x0118_4408,
+    0x0118_4430,
+    0x0118_4470,
+    0x0118_448c,
+    0x0118_44b4,
+    0x0118_44f8,
+    0x0118_4514,
+    0x0118_4530,
+    0x0118_4550,
+    0x0118_4574,
+    0x0118_4594,
+    0x0118_45b8,
+    0x0118_45dc,
+    0x0118_45fc,
+    0x0118_461c,
+    0x0118_4680,
+    0x0118_46a0,
+    0x0118_46bc,
+    0x0118_46d4,
+    0x0118_46e8,
+    0x0118_4704,
+    0x0118_4720,
+    0x0118_4738,
+    0x0118_4754,
+    0x0118_476c,
+    0x0118_478c,
+    0x0118_47a8,
+    0x0118_47c0,
+    0x0118_47dc,
+    0x0118_47f8,
+    0x0118_4810,
+    0x0118_482c,
+    0x0118_4848,
+    0x0118_4864,
+    0x0118_48d8,
+    0x0118_4920,
+    0x0118_493c,
+    0x0118_4b10,
+    0x0118_4bc0,
+    0x0118_4c00,
+    0x0118_4c98,
+    0x0118_4cd4,
+    0x0118_4cf4,
+    0x0118_4d7c,
+    0x0118_4dcc,
+    0x0118_4e1c,
+    0x0118_4e84,
+    0x0118_4ea4,
+    0x0118_4ec4,
+    0x0118_4eec,
+];
+/// The worlds' RTTI records, then the two classes' complete object locators ([`xd_rtti`]) and the
+/// vtables that carry them: the world's extra data vtable, the objects' vtable refused, the save and
+/// load world's objects' vtable found and refused, the list world's pool's found and refused and
+/// its reference's.
+const XD_RTTI: u32 = 0x0340_0000;
+const XD_CLASSES: u32 = XD_RTTI + 0x2000;
+const XD_WORLD_VT: u32 = XD_RTTI + 0x2010;
+const XO_VT_REFUSED: u32 = XD_RTTI + 0x2100;
+const XS_VTS: [u32; 2] = [XD_RTTI + 0x2600, XD_RTTI + 0x2b00];
+const XF_POOL_VTS: [u32; 2] = [XD_RTTI + 0x3010, XD_RTTI + 0x3110];
+const XF_REFERENCE_VT: u32 = XD_RTTI + 0x3210;
+
+/// The records of the two classes the worlds' objects are of: one every cast of the family finds
+/// at the object itself (as the stand-in cast once answered), one no cast finds. The objects'
+/// vtable ([`XO_VT`]) is of the first, its copy [`XO_VT_REFUSED`] of the second.
+fn xd_rtti(e: &mut Engine) {
+    let mut rtti = Rtti::new(e, XD_RTTI, 0x2000);
+    Rtti::name_types(e, &XD_CAST_TYPES);
+    // `01184118`'s name would end at the save kind table's word of type 0xff (`01183d30` + 0x3fc,
+    // which the loaders read for the worlds' type 0xff): a short one keeps that word 0.
+    e.mem.write(
+        0x0118_4118 + 8,
+        &[b'T', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    );
+    let finds: Vec<(u32, u32)> = XD_CAST_TYPES.iter().map(|&ty| (ty, 0)).collect();
+    let found = rtti.class(e, &finds, &XD_CAST_SOURCES);
+    let refused = rtti.class(e, &[], &[]);
+    e.map(XD_CLASSES, 0x2000);
+    e.mem.set_u32(XD_CLASSES, found);
+    e.mem.set_u32(XD_CLASSES + 4, refused);
+    Rtti::give(e, XO_VT, found);
+    for slot in (0..0x400).step_by(4) {
+        e.mem.set_u32(XO_VT_REFUSED + slot, XO_FN_POINT);
+    }
+    Rtti::give(e, XO_VT_REFUSED, refused);
+}
+
+/// The complete object locator of the class every cast finds (`refused` false) or none does.
+fn xd_class(e: &Engine, refused: bool) -> u32 {
+    e.mem.u32(XD_CLASSES + 4 * u32::from(refused))
+}
+
+/// The world's extra data vtable moved to [`XD_WORLD_VT`], of the class every cast finds (the word
+/// before the heap's vtable is another block's): the chain, the loose extra data and the thread
+/// cache's decoy take it. Answers it.
+fn xd_world_vtable(e: &mut Engine, w: &ExtraWorld) -> u32 {
+    xd_rtti(e);
+    let heap_vt = e.mem.u32(w.loose);
+    for slot in (0..0x10).step_by(4) {
+        let word = e.mem.u32(heap_vt + slot);
+        e.mem.set_u32(XD_WORLD_VT + slot, word);
+    }
+    let found = xd_class(e, false);
+    Rtti::give(e, XD_WORLD_VT, found);
+    let tls = e.tls();
+    let decoy = e.mem.u32(tls + 0x10 + 4 * 0x93);
+    for &x in w.chain.iter().chain([&w.loose, &decoy]) {
+        e.mem.set_u32(x, XD_WORLD_VT);
+    }
+    XD_WORLD_VT
+}
+
 /// The extra list's world (`extra_world`) for the family: page 0 mapped (a failed allocation's
 /// null extra data is read and added as the exe does), the read-only floats the getters and the
-/// scale setter read, the world vtable's `Compare` and slot 3, the type 0x92 copy's slot 3,
+/// scale setter read, the world vtable (of the class every cast finds: [`xd_world_vtable`]) with
+/// its `Compare` and slot 3, the type 0x92 copy's slot 3,
 /// `operator new` failing for some seeds, the thread's word at +0x294 in four forms, JIP's patch
 /// word in three forms where it is on, and JIP's sites of the family with its head site.
 fn xd_world(e: &mut Engine, seed: u32) -> ExtraWorld {
@@ -4295,7 +4443,7 @@ fn xd_world_with(e: &mut Engine, seed: u32, map_step: bool) -> ExtraWorld {
     e.mem.set_u32(0x0101_2054, (-1.0f32).to_bits());
     e.mem.set_f64(0x0101_2070, 1.0);
     e.mem.set_u32(0x0101_4458 + 0xc, XD_SLOT_3_FN);
-    let vt = e.mem.u32(w.loose);
+    let vt = xd_world_vtable(e, &w);
     e.mem.set_u32(vt + 4, XD_COMPARE_FN);
     e.mem.set_u32(vt + 0xc, XD_SLOT_3_FN);
     e.mem.set_u32(XD_VT, vt);
@@ -5778,7 +5926,7 @@ fn xd_add_extra_copy() {
             }
         }
         if case.word(0) == 0x18 && extra != 0 {
-            // `__RTDynamicCast` stands in; its object none, as the world has no RTTI.
+            // The package start location's object none, so both casts of it answer none.
             e.mem.set_u32(extra + 0xc, 0);
         }
         vec![w.list, extra]
@@ -6279,12 +6427,6 @@ fn xf_lookup(e: &mut Engine, a: &[u32]) -> Ret {
     ret(pool)
 }
 
-/// `__RTDynamicCast`: the form, or none for some forms and targets.
-fn xf_cast(e: &mut Engine, a: &[u32]) -> Ret {
-    let none = xf_draw(e, 4) == 0;
-    ret(if none { 0 } else { a[0] })
-}
-
 /// `BSSimpleList::Count`: the nodes of the list.
 fn xf_list_count(e: &mut Engine, a: &[u32]) -> Ret {
     let (mut node, mut n) = (a[0], 0u32);
@@ -6339,8 +6481,8 @@ const XF_NOTED: &[u32] = &[
     0x0040_37d0,
 ];
 
-/// The stand-ins of the extra data world and these three's: the file, the forms, the casts, the
-/// log and chunk adds, the coins.
+/// The stand-ins of the extra data world and these three's: the file, the forms, the log and chunk
+/// adds, the coins.
 fn xf_stand_ins(e: &mut Engine) {
     for &addr in XF_NOTED {
         e.register(addr, noted);
@@ -6350,7 +6492,6 @@ fn xf_stand_ins(e: &mut Engine) {
     e.register(0x0047_2890, xf_chunk_data);
     e.register(0x0048_5d50, xf_compile_index);
     e.register(0x0048_39c0, xf_lookup);
-    e.register(0x00ec_43fb, xf_cast);
     e.register(0x005a_e380, xf_list_count);
     e.register(0x00aa_13e0, xd_new);
     for addr in [
@@ -6405,6 +6546,38 @@ fn xf_pool(e: &mut Engine, d: &mut Draw) -> Vec<u32> {
         }
     }
     pool
+}
+
+/// Whether the pool's block `i` is of the class no cast finds in the seed's world (one block in four
+/// across the seeds; the others of the class every cast finds), as the stand-in cast once answered
+/// none for some forms.
+fn xf_refused(seed: u32, i: usize) -> bool {
+    (seed + i as u32) % 4 == 0
+}
+
+/// `InitItem`'s casts' classes: the pool's blocks (the forms the lookup answers) given vtables with
+/// no slots, and the list's `reference` a copy of its vtable, each of its class ([`xf_refused`];
+/// the reference as a block past the pool).
+fn xf_init_classes(e: &mut Engine, seed: u32, reference: u32) {
+    for (i, at) in XF_POOL_VTS.into_iter().enumerate() {
+        let class = xd_class(e, i == 1);
+        Rtti::give(e, at, class);
+    }
+    for i in 0..XF_POOL {
+        let block = e.mem.u32(XF_POOL_AT + 4 * i);
+        e.mem.set_u32(
+            block,
+            XF_POOL_VTS[usize::from(xf_refused(seed, i as usize))],
+        );
+    }
+    let heap_vt = e.mem.u32(reference);
+    for offset in (0..0x200).step_by(4) {
+        let slot = e.mem.u32(heap_vt + offset);
+        e.mem.set_u32(XF_REFERENCE_VT + offset, slot);
+    }
+    let class = xd_class(e, xf_refused(seed, XF_POOL as usize));
+    Rtti::give(e, XF_REFERENCE_VT, class);
+    e.mem.set_u32(reference, XF_REFERENCE_VT);
 }
 
 /// A word of an extra data's fields: 0, a small id or a block of the pool.
@@ -6695,7 +6868,11 @@ fn xf_init_item() {
     ))
     .xf_case()
     .inputs(&[Input::Of(XF_LIST_SEEDS)])
-    .setup(|e, case| xf_list_world(e, case.word(0)))
+    .setup(|e, case| {
+        let words = xf_list_world(e, case.word(0));
+        xf_init_classes(e, case.word(0), words[1]);
+        words
+    })
     .run()
     .assert_same();
 }
@@ -6723,6 +6900,7 @@ fn the_list_load_worlds_reach_every_branch() {
             let (words, plane) = xf_list_world_and_plane(&mut e, seed);
             facts.insert(format!("big-endian {}", e.mem.u8(0x011c_54ba)));
             if function == 0x0041_6be0 {
+                xf_init_classes(&mut e, seed, words[1]);
                 e.call(function, &args![words[0], words[1]]);
                 // The found-plane branch: 004181c0 set one of the plane's linked planes (+0xec).
                 if plane != 0 && (0..4).any(|i| e.mem.u32(plane + 0xec + 4 * i) != XF_PLANE_FILL) {
@@ -12390,10 +12568,10 @@ fn xs_stand_ins(e: &mut Engine) {
     e.register(0x0096_11e0, xs_none_or_all::<0x0096_11e0>);
 }
 
-/// The save and load world: [`xf_world`]'s pool (each block an object with the world's vtable at +0),
-/// the save-load object (its stream, version, record being loaded and record being saved drawn),
-/// the save kind table's masks, the sequence names, the debug switch, the object manager and the
-/// player, a buffer (its version, reference, flag or reference, owner, save kind, flag word and
+/// The save and load world: [`xf_world`]'s pool (each block an object with the world's vtable at +0,
+/// of its class: [`xf_refused`]), the save-load object (its stream, version, record being loaded
+/// and record being saved drawn), the save kind table's masks, the sequence names, the debug
+/// switch, the object manager and the player, a buffer (its version, reference, flag or reference, owner, save kind, flag word and
 /// flags drawn; its own stream), and a list of 3 to 5 extra data of the format's types (their fields from the
 /// pool; the arrays of types 0x45, 0x7c and 0x5f with small counts), each type at the head in turn. Answers (list, the buffer's first object word, the buffer).
 fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
@@ -12405,8 +12583,10 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
     } else {
         XS_OLD_KINDS
     };
-    // The objects' vtable: the world's first four slots where they are set, else the stand-in.
-    let vt = e.mem.alloc(0x400);
+    // The objects' vtable: the world's first four slots where they are set, else the stand-in; in
+    // two copies, of the class every cast finds and of the one none does (the block stays, so the
+    // blocks after it are where they were).
+    let block = e.mem.alloc(0x400);
     let world_vt = e.mem.u32(XD_VT);
     for offset in (0..0x400).step_by(4) {
         let world = if offset < 0x10 {
@@ -12415,8 +12595,17 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
             0
         };
         let slot = if world != 0 { world } else { XS_SLOT_FN };
-        e.mem.set_u32(vt + offset, slot);
+        e.mem.set_u32(block + offset, slot);
     }
+    for (i, at) in XS_VTS.into_iter().enumerate() {
+        for offset in (0..0x400).step_by(4) {
+            let slot = e.mem.u32(block + offset);
+            e.mem.set_u32(at + offset, slot);
+        }
+        let class = xd_class(e, i == 1);
+        Rtti::give(e, at, class);
+    }
+    let vt = XS_VTS[0];
     e.mem.set_u32(XS_VT, vt);
     e.mem.set_u32(0, vt);
     // The extra data built from here on (the chain, the constructors' stand-ins) take it too, the
@@ -12427,14 +12616,16 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
         e.mem.set_u32(0x1000 + offset, vt);
     }
     e.mem.set_u32(XD_NEW_FAILS, 0);
-    // Each pool block an object; no small ids (page 0 holds no objects).
-    for &block in &pool {
+    // Each pool block an object, some of the class no cast finds ([`xf_refused`]); no small ids
+    // (page 0 holds no objects).
+    for (i, &block) in pool.iter().enumerate() {
         for offset in (4..0x100).step_by(4) {
             if XF_SMALL.contains(&e.mem.u32(block + offset)) {
                 e.mem.set_u32(block + offset, 0);
             }
         }
-        e.mem.set_u32(block, vt);
+        e.mem
+            .set_u32(block, XS_VTS[usize::from(xf_refused(seed, i))]);
     }
     xs_stand_ins(e);
     let array_vt = e.mem.alloc(0x10);
@@ -12480,8 +12671,10 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
     for page in [0x3f80_0000, 0x424c_4000, 0x7fa0_0000] {
         e.map(page, 0x1000);
     }
-    // The thread cache's decoy's payload (`xd_world`) is an object too.
+    // The thread cache's decoy's payload (`xd_world`) is an object too, and so is the created id
+    // read as a form (the poison's magic item).
     e.mem.set_u32(0xeec0, vt);
+    e.mem.set_u32(0xff00_0001, vt);
     // ... and its payload none, so a list and an object reached through it are not the same block.
     let tls = e.tls();
     let decoy = e.mem.u32(tls + 0x10);
@@ -12638,6 +12831,21 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
                 e.mem.set_u32(object + 0xc, 0xff00_0001);
             }
         }
+    }
+    // A lock's data a copy of its pool block: its load writes the level byte at +0, over the
+    // block's vtable, which a cast of the block as a form reads.
+    let mut x = e.mem.u32(w.list + 4);
+    while x != 0 {
+        let lock = e.mem.u32(x + 0xc);
+        if e.mem.u32(x + 4) == 0x2a && pool.contains(&lock) {
+            let copy = e.mem.alloc(0x20);
+            for offset in (0..0x20).step_by(4) {
+                let word = e.mem.u32(lock + offset);
+                e.mem.set_u32(copy + offset, word);
+            }
+            e.mem.set_u32(x + 0xc, copy);
+        }
+        x = e.mem.u32(x + 8);
     }
     let first = e.mem.u32(buffer + 0x44);
     [w.list, first, buffer]
@@ -15147,14 +15355,14 @@ fn xt_lock_data_at_44() {
 /// The forms family's lookup by id, which the guards' notice calls: stood in (the worlds have no
 /// form map), by address in the extra data Diffs.
 const XO_FORM_BY_ID: u32 = 0x0048_39c0;
-/// The world's control words: whether the dynamic cast fails, the levels the two level getters
-/// answer, the leveled lock setting's float, the perk entry's answer.
-const XO_CAST_FAILS: u32 = CONTROL + 0xa00;
+/// The world's control words: the levels the two level getters answer, the leveled lock setting's
+/// float, the perk entry's answer.
 const XO_PLAYER_LEVEL: u32 = CONTROL + 0xa04;
 const XO_CALC_LEVEL: u32 = CONTROL + 0xa08;
 const XO_LOCK_SCALE: u32 = CONTROL + 0xa0c;
 const XO_PERK: u32 = CONTROL + 0xa10;
-/// The objects' vtable (its slots answer by the stand-ins below) and the stand-ins' addresses.
+/// The objects' vtable (its slots answer by the stand-ins below, its class one every cast finds:
+/// [`xd_rtti`]) and the stand-ins' addresses.
 const XO_VT: u32 = CONTROL + 0xb00;
 const XO_FN_POINT: u32 = 0x00ff_ca00;
 const XO_FN_TRUE: u32 = 0x00ff_ca04;
@@ -15174,7 +15382,8 @@ const XO_WORDS: &[u32] = &[0, 1, 0x8000_0000];
 const XO_FLOATS: &[u32] = &[0x3f80_0000, 0x7fa0_0001, 0x8000_0000, 0, 0x7fc0_0000];
 const XO_BYTES: &[u32] = &[0, 1, 0x80, 0x1ff];
 const XO_HALVES: &[u32] = &[0, 1, 0x8000, 0x1_ffff];
-/// Which other a `Compare` gets: none, one the cast refuses, one of another type, one of the type.
+/// Which other a `Compare` gets: none, one the cast refuses ([`xo_refuse`]), one of another type, one
+/// of the type.
 const XO_WHICH: &[u32] = &[0, 1, 2, 3];
 /// The five lock level settings' tops (very easy to very hard) and the levels drawn against them.
 const XO_TOPS: [u32; 5] = [0, 25, 50, 75, 100];
@@ -15187,14 +15396,9 @@ const XO_LOCK_SETTINGS: [u32; 6] = [
     0x011c_3a24,
 ];
 
-fn xo_cast(e: &mut Engine, a: &[u32]) -> Ret {
-    let n = e.mem.u32(XD_NOTES);
-    e.mem.set_u32(XD_NOTES, n.wrapping_add(1));
-    ret(if e.mem.u32(XO_CAST_FAILS) != 0 {
-        0
-    } else {
-        a[0]
-    })
+/// `object` one the cast refuses: the objects' slots, of the class no cast finds.
+fn xo_refuse(e: &mut Engine, object: u32) {
+    e.mem.set_u32(object, XO_VT_REFUSED);
 }
 
 /// An array's constructor: an empty array (no buffer, no items, no room). Answers it.
@@ -15309,8 +15513,8 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     }
 }
 
-/// The objects' own world's stand-ins besides: the dynamic cast that fails when the world says, the
-/// form lookup, and counting stand-ins where other worlds have their own.
+/// The objects' own world's stand-ins besides: the form lookup, and counting stand-ins where other
+/// worlds have their own.
 fn xo_stand_ins(e: &mut Engine) {
     for addr in [
         0x0047_02f0,
@@ -15322,7 +15526,6 @@ fn xo_stand_ins(e: &mut Engine) {
     ] {
         e.register(addr, noted);
     }
-    e.register(0x00ec_43fb, xo_cast);
 }
 
 /// [`xd_world`] with the objects' stand-ins, the lock level settings' tops, the levels, the lock
@@ -15484,7 +15687,9 @@ impl XoShapes for Diff {
                         kind as u8
                     },
                 );
-                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
+                if which == 1 {
+                    xo_refuse(e, other);
+                }
                 match width {
                     1 => {
                         e.mem.set_u8(this + 0xc, a as u8);
@@ -15931,7 +16136,6 @@ fn xo_lock_compare() {
     .setup(|e, case| {
         xo_world(e, 3);
         let (which, field) = (case.word(0), case.word(1));
-        e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
         // The two records the same, or one field different: the flags, the key, the level within
         // its bracket, the level in another bracket, the tries, the times unlocked, all.
         let mine = xo_lock_record(e, 30, 0x1234, 1, 2, 3);
@@ -15947,6 +16151,9 @@ fn xo_lock_compare() {
         };
         let this = xo_object(e, 0x10, 0x2a);
         let other = xo_object(e, 0x10, 0x2a);
+        if which == 1 {
+            xo_refuse(e, other);
+        }
         e.mem.set_u8(this + 4, 0x2a);
         e.mem
             .set_u8(other + 4, if which == 2 { 0x2b } else { 0x2a });
@@ -17461,7 +17668,9 @@ impl XrShapes for Diff {
                 if which == 2 {
                     e.mem.set_u8(other + 4, kind as u8 ^ 1);
                 }
-                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
+                if which == 1 {
+                    xo_refuse(e, other);
+                }
                 vec![this, if which == 0 { 0 } else { other }]
             })
     }
@@ -17486,7 +17695,9 @@ impl XrShapes for Diff {
                     e.mem.set_u8(other + 0x14, theirs as u8);
                     xr_text(e, other, theirs);
                 }
-                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
+                if which == 1 {
+                    xo_refuse(e, other);
+                }
                 vec![this, if which == 0 { 0 } else { other }]
             })
     }
@@ -18367,7 +18578,9 @@ fn xr_rag_doll_compare() {
         e.mem.set_u8(this + 4, 0x14);
         e.mem
             .set_u8(other + 4, if which == 2 { 0x15 } else { 0x14 });
-        e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
+        if which == 1 {
+            xo_refuse(e, other);
+        }
         // The data: none, or one whose first word's low bit is 0 or 1 (the data compare's answer).
         let data = [0, xo_object(e, 0x40, 0), xo_object(e, 0x40, 0)];
         e.mem.set_u32(data[1], 0);
