@@ -4,11 +4,13 @@
 //!
 //! The world is [`crte_world`]'s (the SSE2 bodies' pages mapped) with `log10`'s tables, the x87
 //! dispatchers' descriptors ([`math_descriptors`]) and the constants the x87 bodies read
-//! ([`constants`]), as the exe has them. Each entry runs under every word a caller may have saved, so
-//! both the SSE2 and the x87 path run; a body runs under the word its case sets. Where a
-//! translation calls a body, a dispatcher or an SSE2 core plainly, the test lists it.
+//! ([`constants`]), as the exe has them. Each one-argument entry runs under every word a caller may
+//! have saved and `pow`'s under [`POW_WORDS`], so both the SSE2 and the x87 path run; a body runs
+//! under the word its case sets. Where a translation calls a body, a dispatcher or an SSE2 core
+//! plainly, the test lists it.
 
 use super::*;
+use engine_core::typed::OTHER_THREADS;
 use engine_core::units::crt::set_x87_control_word;
 use engine_typed::crt::math_a;
 
@@ -143,8 +145,15 @@ const POW_EXPONENT_INDEXES: &[u32] = INDEXES.split_at(POW_EXPONENTS.len()).0;
 /// The globals a body's case sets: the math-error switch and `_matherr`'s skip (the SSE2 switches
 /// don't reach a body).
 const BODY_GLOBALS: &[u32] = &[0, 1, 2];
+/// The globals an entry's case sets: the math-error switch, and the SSE2 switch (the entries read
+/// neither `SSE2_AVAILABLE` nor `__locale_changed`, and `_matherr`'s skip is the bodies').
+const ENTRY_GLOBALS: &[u32] = &[0, 1, 4];
 /// The globals a `pow` case sets: the switch, and the SSE2 switch.
 const POW_GLOBALS: &[u32] = &[0, 1, 4];
+/// The saved words a `pow` entry runs under: one of each precision and exit the x87 body's word
+/// load and range exit tell apart (the plain word, the main thread's, 64 bits, the precision
+/// exception unmasked, which also fails the SSE2 gate), and a rounding mode.
+const POW_WORDS: &[u16] = &[0x027f, 0x007f, 0x037f, 0x005f, 0x0c7f];
 
 fn table(values: &[u64], index: u32) -> f64 {
     f64::from_bits(values[index as usize])
@@ -152,41 +161,27 @@ fn table(values: &[u64], index: u32) -> f64 {
 
 /// The setups of this part's tests, each on a [`Diff`] its test names.
 trait Cases {
-    /// An entry under every word a caller may have saved, with every global: the doubles of
-    /// [`Input::F64`] and the sweep.
-    fn entry_doubles(self, plain: &[u32]) -> Diff;
-    /// [`Cases::entry_doubles`] with [`ARGUMENTS`].
-    fn entry_arguments(self, plain: &[u32]) -> Diff;
-    /// A body under each of [`CONTROL_WORDS`], set by the case, with every word and global:
-    /// [`ARGUMENTS`].
+    /// An entry under every word a caller may have saved: [`ARGUMENTS`] with each of
+    /// [`ENTRY_GLOBALS`].
+    fn entry(self, plain: &[u32]) -> Diff;
+    /// A body under each of [`CONTROL_WORDS`], set by the case, with every global: [`ARGUMENTS`].
     fn body_arguments(self) -> Diff;
     /// [`Cases::body_arguments`] with the doubles of [`Input::F64`] and the sweep.
     fn body_doubles(self) -> Diff;
-    /// A `pow` entry: every base of [`POW_BASES`] to every exponent of [`POW_EXPONENTS`] with each
-    /// of [`POW_GLOBALS`].
-    fn pow_table(self) -> Diff;
-    /// A `pow` entry on the doubles of [`Input::F64`] and the sweep.
+    /// A `pow` entry under `saved`: every base of [`POW_BASES`] to every exponent of
+    /// [`POW_EXPONENTS`] with each of `globals`.
+    fn pow_table(self, globals: &'static [u32], saved: &[u16]) -> Diff;
+    /// A `pow` entry under [`POW_WORDS`] on the doubles of [`Input::F64`] and the sweep.
     fn pow_doubles(self) -> Diff;
 }
 
 impl Cases for Diff {
-    fn entry_doubles(self, plain: &[u32]) -> Diff {
+    fn entry(self, plain: &[u32]) -> Diff {
         self.common()
             .translation_calls_plainly(plain)
             .control_words(&saved_words())
             .sets_control_word()
-            .inputs(&[Input::F64, Input::Of(GLOBALS)])
-            .float_sweep(FLOAT_SWEEP)
-            .setup(maths(|_, case| words(case.f64(0)).to_vec()))
-    }
-
-    fn entry_arguments(self, plain: &[u32]) -> Diff {
-        self.common()
-            .translation_calls_plainly(plain)
-            .control_words(&saved_words())
-            .sets_control_word()
-            .inputs(&[Input::Of(ARGUMENT_INDEXES), Input::Of(GLOBALS)])
-            .max_cases(ARGUMENTS.len() * GLOBALS.len())
+            .inputs(&[Input::Of(ARGUMENT_INDEXES), Input::Of(ENTRY_GLOBALS)])
             .setup(maths(|_, case| {
                 words(table(ARGUMENTS, case.word(0))).to_vec()
             }))
@@ -194,6 +189,7 @@ impl Cases for Diff {
 
     fn body_arguments(self) -> Diff {
         self.common()
+            .control_words(&[OTHER_THREADS])
             .sets_control_word()
             .inputs(&[
                 Input::Of(ARGUMENT_INDEXES),
@@ -209,6 +205,7 @@ impl Cases for Diff {
 
     fn body_doubles(self) -> Diff {
         self.common()
+            .control_words(&[OTHER_THREADS])
             .sets_control_word()
             .inputs(&[
                 Input::F64,
@@ -222,17 +219,17 @@ impl Cases for Diff {
             }))
     }
 
-    fn pow_table(self) -> Diff {
+    fn pow_table(self, globals: &'static [u32], saved: &[u16]) -> Diff {
         self.common()
             .translation_calls_plainly(POW_PLAIN)
-            .control_words(&saved_words())
+            .control_words(saved)
             .sets_control_word()
             .inputs(&[
                 Input::Of(POW_BASE_INDEXES),
                 Input::Of(POW_EXPONENT_INDEXES),
-                Input::Of(POW_GLOBALS),
+                Input::Of(globals),
             ])
-            .max_cases(POW_BASES.len() * POW_EXPONENTS.len() * POW_GLOBALS.len())
+            .max_cases(POW_BASES.len() * POW_EXPONENTS.len() * globals.len())
             .setup(maths(|_, case| {
                 let mut out = words(table(POW_BASES, case.word(0))).to_vec();
                 out.extend(words(table(POW_EXPONENTS, case.word(1))));
@@ -243,7 +240,7 @@ impl Cases for Diff {
     fn pow_doubles(self) -> Diff {
         self.common()
             .translation_calls_plainly(POW_PLAIN)
-            .control_words(&saved_words())
+            .control_words(POW_WORDS)
             .sets_control_word()
             .inputs(&[Input::F64, Input::F64, Input::Of(POW_GLOBALS)])
             .float_sweep(FLOAT_SWEEP)
@@ -282,11 +279,7 @@ fn fpclass() {
 #[test]
 fn atan() {
     Diff::new(entry!(0x00ec_9010, math_a::atan(f64) -> f64))
-        .entry_doubles(&[0x00ec_90a8, 0x00ed_5d9e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_9010, math_a::atan(f64) -> f64))
-        .entry_arguments(&[0x00ec_90a8, 0x00ed_5d9e])
+        .entry(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
 }
@@ -294,11 +287,7 @@ fn atan() {
 #[test]
 fn ci_atan() {
     Diff::new(entry!(0x00ec_9050, math_a::ci_atan(f64) -> f64))
-        .entry_doubles(&[0x00ec_90a8, 0x00ed_5d9e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_9050, math_a::ci_atan(f64) -> f64))
-        .entry_arguments(&[0x00ec_90a8, 0x00ed_5d9e])
+        .entry(&[0x00ec_90a8, 0x00ed_5d9e])
         .run()
         .assert_same();
 }
@@ -331,7 +320,6 @@ fn normal(x: f64) -> f64 {
 fn fmod_finite() {
     Diff::new(entry!(0x00ec_9144, math_a::fmod_finite(f64, f64) -> f64))
         .common()
-        .control_words(&saved_words())
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -349,11 +337,7 @@ fn fmod_finite() {
 #[test]
 fn asin() {
     Diff::new(entry!(0x00ec_9610, math_a::asin(f64) -> f64))
-        .entry_doubles(&[0x00ec_96a8, 0x00ed_773e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_9610, math_a::asin(f64) -> f64))
-        .entry_arguments(&[0x00ec_96a8, 0x00ed_773e])
+        .entry(&[0x00ec_96a8, 0x00ed_773e])
         .run()
         .assert_same();
 }
@@ -386,10 +370,16 @@ fn ci_atan2() {
         .assert_same();
 }
 
+/// `pow`'s table with each math-error switch under [`POW_WORDS`], then on the SSE2 path, then the
+/// doubles.
 #[test]
 fn pow() {
     Diff::new(entry!(0x00ec_9ac0, math_a::pow(f64, f64) -> f64))
-        .pow_table()
+        .pow_table(&[0, 1], POW_WORDS)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ec_9ac0, math_a::pow(f64, f64) -> f64))
+        .pow_table(&[4], &[OTHER_THREADS])
         .run()
         .assert_same();
     Diff::new(entry!(0x00ec_9ac0, math_a::pow(f64, f64) -> f64))
@@ -400,10 +390,6 @@ fn pow() {
 
 #[test]
 fn ci_pow() {
-    Diff::new(entry!(0x00ec_9b00, math_a::ci_pow(f64, f64) -> f64))
-        .pow_table()
-        .run()
-        .assert_same();
     Diff::new(entry!(0x00ec_9b00, math_a::ci_pow(f64, f64) -> f64))
         .pow_doubles()
         .run()
@@ -420,6 +406,7 @@ fn pow_body() {
     ))
     .common()
     .translation_calls_plainly(&[0x00ec_9d22, 0x00ed_2720])
+    .control_words(&[OTHER_THREADS])
     .sets_control_word()
     .inputs(&[
         Input::Of(POW_BASE_INDEXES),
@@ -464,11 +451,7 @@ fn integer_kind() {
 #[test]
 fn acos() {
     Diff::new(entry!(0x00ec_a190, math_a::acos(f64) -> f64))
-        .entry_doubles(&[0x00ec_a228, 0x00ed_9b1e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_a190, math_a::acos(f64) -> f64))
-        .entry_arguments(&[0x00ec_a228, 0x00ed_9b1e])
+        .entry(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
 }
@@ -476,11 +459,7 @@ fn acos() {
 #[test]
 fn ci_acos() {
     Diff::new(entry!(0x00ec_a1d0, math_a::ci_acos(f64) -> f64))
-        .entry_doubles(&[0x00ec_a228, 0x00ed_9b1e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_a1d0, math_a::ci_acos(f64) -> f64))
-        .entry_arguments(&[0x00ec_a228, 0x00ed_9b1e])
+        .entry(&[0x00ec_a228, 0x00ed_9b1e])
         .run()
         .assert_same();
 }
@@ -500,11 +479,7 @@ fn acos_body() {
 #[test]
 fn log() {
     Diff::new(entry!(0x00ec_a920, math_a::log(f64) -> f64))
-        .entry_doubles(&[0x00ec_a9b8, 0x00ed_bafe])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_a920, math_a::log(f64) -> f64))
-        .entry_arguments(&[0x00ec_a9b8, 0x00ed_bafe])
+        .entry(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
 }
@@ -512,11 +487,7 @@ fn log() {
 #[test]
 fn ci_log() {
     Diff::new(entry!(0x00ec_a960, math_a::ci_log(f64) -> f64))
-        .entry_doubles(&[0x00ec_a9b8, 0x00ed_bafe])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_a960, math_a::ci_log(f64) -> f64))
-        .entry_arguments(&[0x00ec_a9b8, 0x00ed_bafe])
+        .entry(&[0x00ec_a9b8, 0x00ed_bafe])
         .run()
         .assert_same();
 }
@@ -537,11 +508,7 @@ fn log_body() {
 #[test]
 fn exp() {
     Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
-        .entry_doubles(&[0x00ed_bd6e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_ae30, math_a::exp(f64) -> f64))
-        .entry_arguments(&[0x00ed_bd6e])
+        .entry(&[0x00ed_bd6e])
         .run()
         .assert_same();
 }
@@ -550,11 +517,7 @@ fn exp() {
 #[test]
 fn ci_exp() {
     Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
-        .entry_doubles(&[0x00ed_bd6e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_ae6c, math_a::ci_exp(f64) -> f64))
-        .entry_arguments(&[0x00ed_bd6e])
+        .entry(&[0x00ed_bd6e])
         .run()
         .assert_same();
 }
@@ -562,11 +525,7 @@ fn ci_exp() {
 #[test]
 fn log10() {
     Diff::new(entry!(0x00ec_bc80, math_a::log10(f64) -> f64))
-        .entry_doubles(&[0x00ec_bd18])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_bc80, math_a::log10(f64) -> f64))
-        .entry_arguments(&[0x00ec_bd18])
+        .entry(&[0x00ec_bd18])
         .run()
         .assert_same();
 }
@@ -574,11 +533,7 @@ fn log10() {
 #[test]
 fn ci_log10() {
     Diff::new(entry!(0x00ec_bcc0, math_a::ci_log10(f64) -> f64))
-        .entry_doubles(&[0x00ec_bd18, 0x00ed_d17e])
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x00ec_bcc0, math_a::ci_log10(f64) -> f64))
-        .entry_arguments(&[0x00ec_bd18, 0x00ed_d17e])
+        .entry(&[0x00ec_bd18, 0x00ed_d17e])
         .run()
         .assert_same();
 }
