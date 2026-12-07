@@ -663,10 +663,11 @@ mod tests {
 
     /// An engine as the game's start leaves it for these calls: the C runtime's stream table of
     /// `streams` slots with `busy` of them taken, its locks and one block of 32 handles; the
-    /// platform's calls at the exe's import slots; the buffers on the engine's heap; the open
+    /// platform's calls at the exe's import slots, whose words the loader sets; the buffers on the engine's heap; the open
     /// modes and seek origins in `.rdata`; the two `BSFile` vtables and the archive's.
     fn engine(streams: u32, busy: u32) -> Engine {
         let mut e = Engine::new();
+        e.map(0x00fd_f000, 0x1000);
         e.map(0x0126_f000, 0x2000);
         e.map(0x011c_1000, 0x2000);
         e.map(0x0127_0000, 0x2000);
