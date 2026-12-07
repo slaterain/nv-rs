@@ -58,6 +58,9 @@
 //! [`X87Ext`] registers ([`x87_fsqrt64`] is the square root's, which holds its
 //! register as a double). The flag is the host thread's, like the control
 //! word's register, and is not switched with the game thread.
+//! With the hardware helpers (an x86-64 host) the FPU's own sticky flag is
+//! the part their instructions raise: it is read when the flag is asked for
+//! and cleared with it, so the instruction sequences pay nothing for it.
 
 /// The bit pattern an `FLD dword` / `FSTP dword` pair leaves for `bits`.
 #[inline]
@@ -234,9 +237,12 @@ thread_local! {
 pub const X87_STATUS_PE: u16 = 0x0020;
 
 /// The status word's precision flag as `FSTSW` reads it: set by an inexact result of an
-/// instruction on a register value since the flag was last cleared.
+/// instruction on a register value since the flag was last cleared. On an x86-64 host the FPU's
+/// own sticky flag is part of it: the hardware helpers' instructions raise it there, and it is read
+/// here, when asked, not after each of their instruction sequences (an `FNCLEX` and an `FNSTSW` in
+/// every sequence cost several times the rest of a load or store).
 pub fn x87_precision_flag() -> bool {
-    PRECISION_FLAG.with(|f| f.get())
+    PRECISION_FLAG.with(|f| f.get()) || host_fpu::precision_flag()
 }
 
 /// The status word as `FSTSW` stores it, of which the engine keeps the precision flag: the rest
@@ -253,6 +259,53 @@ pub fn x87_status_word() -> u16 {
 /// state puts back the flag it saved.
 pub fn x87_set_precision_flag(flag: bool) {
     PRECISION_FLAG.with(|f| f.set(flag));
+    if !flag {
+        host_fpu::clear_flags();
+    }
+}
+
+/// The host FPU's part of the precision flag ([`x87_precision_flag`]): on an x86-64 host the
+/// hardware helpers' instructions raise it, and nothing else on a host thread uses the x87.
+mod host_fpu {
+    /// The host FPU's precision flag (`FNSTSW`).
+    #[cfg(target_arch = "x86_64")]
+    pub fn precision_flag() -> bool {
+        let mut status = 0u16;
+        // SAFETY: FNSTSW stores the status word through `status`; it changes no register.
+        unsafe {
+            core::arch::asm!(
+                "fnstsw word ptr [{s}]",
+                s = in(reg) core::ptr::addr_of_mut!(status),
+                options(nostack, preserves_flags),
+            )
+        }
+        status & super::X87_STATUS_PE != 0
+    }
+
+    /// Clears the host FPU's exception flags (`FNCLEX`).
+    #[cfg(target_arch = "x86_64")]
+    pub fn clear_flags() {
+        // SAFETY: FNCLEX clears the FPU's exception flags; it touches no memory or register.
+        unsafe { core::arch::asm!("fnclex", options(nomem, nostack, preserves_flags)) }
+    }
+
+    /// Before an `FNINIT`, which clears the host's flags: its precision flag is kept in the
+    /// model's.
+    #[cfg(target_arch = "x86_64")]
+    #[cfg_attr(feature = "soft-x87", allow(dead_code))]
+    pub fn keep_precision_flag() {
+        if precision_flag() {
+            super::raise_precision();
+        }
+    }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    pub fn precision_flag() -> bool {
+        false
+    }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    pub fn clear_flags() {}
 }
 
 /// An instruction's result was inexact: the precision flag is raised.
@@ -1245,8 +1298,7 @@ mod hw {
     /// The memory one instruction sequence works on, at fixed offsets the
     /// assembly names: operands `a` (+0) and `b` (+10), results `r0` (+20) and
     /// `r1` (+30), the control word to run under (+40), the host's saved one
-    /// (+42), the status word an instruction's condition codes are read from
-    /// (+44) and the status word at the end of the sequence (+46).
+    /// (+42) and the status word (+44).
     #[repr(C)]
     struct Frame {
         a: [u8; 10],
@@ -1256,7 +1308,6 @@ mod hw {
         word: u16,
         saved: u16,
         status: u16,
-        end_status: u16,
     }
 
     fn frame(a: [u8; 10], b: [u8; 10]) -> Frame {
@@ -1271,7 +1322,6 @@ mod hw {
             word: super::control_word() | 0x003f,
             saved: 0,
             status: 0,
-            end_status: 0,
         }
     }
 
@@ -1280,14 +1330,15 @@ mod hw {
     /// control word again. The instructions pop everything they push, so the
     /// register stack is empty after them as before (an `FNINIT` here, which
     /// cost more than the rest of a load or store, did that until 2026-11-08).
-    /// Every exception is masked, so the flags they raise trap nowhere; the
-    /// helpers that read the status word take only the condition codes their
-    /// instruction sets (C2 of `FSINCOS` and `FPTAN`, C0 C2 C3 of `FCOM`) or
-    /// start from a clean one ([`run_clean`]). The exception flags are cleared
-    /// first (`FNCLEX`), so the status word at the end holds the sequence's own
-    /// whatever the host left: its precision flag, set, is raised in the model.
+    /// The exception flags they raise stay set in the status word: every
+    /// exception is masked, so they trap nowhere, and the helpers that read the
+    /// status word take only the condition codes their instruction sets (C2 of
+    /// `FSINCOS` and `FPTAN`, C0 C2 C3 of `FCOM`) or start from a clean one
+    /// ([`run_clean`]). The sticky precision flag is the model's own
+    /// (`super::x87_precision_flag` reads it when asked, and clearing the
+    /// model's clears it).
     macro_rules! run {
-        ($frame:expr, $($code:literal),+ $(,)?) => {{
+        ($frame:expr, $($code:literal),+ $(,)?) => {
             // SAFETY: the instructions read and write only the frame (through
             // the pointer in `f`), leave the x87 stack empty (each push is
             // popped) and the host's control word as it was; every x87 register
@@ -1296,9 +1347,7 @@ mod hw {
                 core::arch::asm!(
                     "fnstcw word ptr [{f} + 42]",
                     "fldcw word ptr [{f} + 40]",
-                    "fnclex",
                     $($code,)+
-                    "fnstsw word ptr [{f} + 46]",
                     "fldcw word ptr [{f} + 42]",
                     f = in(reg) core::ptr::addr_of_mut!($frame),
                     out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
@@ -1306,17 +1355,15 @@ mod hw {
                     options(nostack),
                 )
             }
-            if $frame.end_status & super::X87_STATUS_PE != 0 {
-                super::raise_precision();
-            }
-        }};
+        };
     }
 
     /// [`run`] from a clean FPU, for an instruction whose whole status word is returned
     /// (`FPREM`, `FPREM1`): `FNINIT` before (no flag an earlier helper raised, the stack's top
-    /// at 0) and after.
+    /// at 0) and after. The precision flag the host held is kept in the model's first.
     macro_rules! run_clean {
-        ($frame:expr, $($code:literal),+ $(,)?) => {
+        ($frame:expr, $($code:literal),+ $(,)?) => {{
+            super::host_fpu::keep_precision_flag();
             // SAFETY: as `run`; FNINIT empties the register stack whatever the
             // instructions leave on it.
             unsafe {
@@ -1333,13 +1380,14 @@ mod hw {
                     options(nostack),
                 )
             }
-        };
+        }};
     }
 
     /// The FPU as `FNINIT` leaves it, with the host's control word kept: after an instruction
     /// that pushed nothing ([`check_pushed`]), whose block popped a register it did not have.
     #[cold]
     fn reset() {
+        super::host_fpu::keep_precision_flag();
         let mut word = 0u16;
         // SAFETY: stores and loads the control word through `word`; FNINIT empties the stack.
         unsafe {
