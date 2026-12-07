@@ -493,7 +493,7 @@ fn a_backend_panic_stops_the_recording_side_with_its_message() {
 }
 
 #[test]
-fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_leaves_the_rest() {
+fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_parks_the_producers() {
     let log = Log {
         slow_present: Some(Duration::from_millis(300)),
         ..Log::default()
@@ -504,37 +504,35 @@ fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_leaves_the_rest()
         ..Settings::default()
     };
     let mut stream = Stream::threaded(Box::new(log), settings);
-    for frame in 1..=3 {
-        stream.submit(Cmd::Present {
-            device: 0x1000,
-            source: None,
-            dest: None,
-            window: 0,
-            dirty: false,
-            model: 0,
-            frame,
-        });
-    }
+    let stop = stream.stopper();
+    let (submitted, recorded) = std::sync::mpsc::channel();
+    let producer = std::thread::spawn(move || {
+        for frame in 1..=3 {
+            stream.submit(Cmd::Present {
+                device: 0x1000,
+                source: None,
+                dest: None,
+                window: 0,
+                dirty: false,
+                model: 0,
+                frame,
+            });
+        }
+        submitted.send(()).unwrap();
+        stream.submit(Cmd::QueryGetData { query: 3, flags: 1 });
+        panic!("a query after the stop returned or failed");
+    });
+    recorded.recv().unwrap();
     std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(
-        stream.stop_render(Duration::from_millis(10)),
-        RenderStop::StillRunning
-    );
+    assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(
         presents.load(Ordering::SeqCst),
         1,
         "only the Present in flight"
     );
-    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        stream.submit(Cmd::QueryGetData { query: 3, flags: 1 });
-    }));
-    let message = crate::runner::panic_message(&*refused.expect_err("no work after the stop"));
-    assert!(message.contains("the process is ending"), "{message}");
-    assert_eq!(
-        stream.stop_render(Duration::from_secs(5)),
-        RenderStop::NothingToStop
-    );
+    assert!(!producer.is_finished(), "the waiting query parks");
+    assert_eq!(stop(Duration::from_secs(5)), RenderStop::NothingToStop);
 }
 
 #[test]
@@ -542,7 +540,7 @@ fn stopping_at_exit_joins_an_idle_render_thread() {
     let mut stream = Stream::threaded(Box::new(Log::default()), Settings::default());
     stream.submit(Cmd::SetFvf { device: 1, fvf: 2 });
     assert_eq!(
-        stream.stop_render(Duration::from_secs(5)),
+        stream.stopper()(Duration::from_secs(5)),
         RenderStop::Stopped
     );
 }

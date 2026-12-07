@@ -581,12 +581,18 @@ impl Stream {
         }
     }
 
-    /// [`stop_render_at_exit`] for this stream alone (tests run many streams at once).
+    /// [`stop_render_at_exit`] for this stream alone, callable from any thread (tests run many
+    /// streams at once).
     #[cfg(test)]
-    pub(crate) fn stop_render(&self, limit: Duration) -> RenderStop {
-        match &self.runner {
-            Runner::Threaded(t) => t.shared.stop(Instant::now() + limit),
-            _ => RenderStop::NothingToStop,
+    pub(crate) fn stopper(&self) -> impl Fn(Duration) -> RenderStop + Send + 'static {
+        let shared = match &self.runner {
+            Runner::Threaded(t) => Some(Arc::clone(&t.shared)),
+            _ => None,
+        };
+        move |limit| {
+            shared.as_ref().map_or(RenderStop::NothingToStop, |s| {
+                stop_all(std::slice::from_ref(s), Instant::now() + limit)
+            })
         }
     }
 
@@ -828,27 +834,74 @@ pub enum RenderStop {
 }
 
 /// At the end of the process: every render thread stops at the end of the chunk it is carrying
-/// out, the chunks still queued left undone, and is joined, waiting at most `limit` in all. The
-/// recording sides stop as they do when the backend panics (`Queue::dead`), so no producer adds
-/// work and no waiter waits for a reply that will not come. Ending the process under a Present
-/// still inside the graphics driver ran the driver's exit teardown under it (a segfault and a
-/// core dump, 2026-12-06).
+/// out, the chunks still queued left undone, and is joined, waiting at most `limit` in all (every
+/// stream is signalled before the first join). The recording sides do not fail: a producer's
+/// submission or a waiting query parks for good (the process is ending, and a panic would be taken
+/// for a game stop), and no waiter waits for a reply that will not come. Ending the process under
+/// a Present still inside the graphics driver ran the driver's exit teardown under it (a segfault
+/// and a core dump, 2026-12-06).
 pub fn stop_render_at_exit(limit: Duration) -> RenderStop {
-    let deadline = Instant::now() + limit;
     let live: Vec<_> = LIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .filter_map(Weak::upgrade)
         .collect();
-    live.iter()
-        .map(|shared| shared.stop(deadline))
-        .max_by_key(|stop| match stop {
-            RenderStop::NothingToStop => 0,
-            RenderStop::Stopped => 1,
-            RenderStop::StillRunning => 2,
-        })
-        .unwrap_or(RenderStop::NothingToStop)
+    stop_all(&live, Instant::now() + limit)
+}
+
+/// [`stop_render_at_exit`] for `streams`, until `deadline`.
+fn stop_all(streams: &[Arc<Shared>], deadline: Instant) -> RenderStop {
+    let mut result = RenderStop::NothingToStop;
+    let (joined, wait) = std::sync::mpsc::channel();
+    let mut joining = 0;
+    for shared in streams {
+        let thread = match shared.signal_stop(deadline) {
+            Ok(Some(thread)) => thread,
+            Ok(None) => continue,
+            Err(()) => {
+                result = RenderStop::StillRunning;
+                continue;
+            }
+        };
+        if result == RenderStop::NothingToStop {
+            result = RenderStop::Stopped;
+        }
+        let joined = joined.clone();
+        let spawned = std::thread::Builder::new().spawn(move || {
+            let _ = thread.join();
+            let _ = joined.send(());
+        });
+        match spawned {
+            Ok(_) => joining += 1,
+            Err(_) => result = RenderStop::StillRunning,
+        }
+    }
+    for _ in 0..joining {
+        if wait
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .is_err()
+        {
+            return RenderStop::StillRunning;
+        }
+    }
+    result
+}
+
+/// The queue's lock, tried until `deadline` (None when a holder keeps it past that).
+fn lock_until(m: &Mutex<Queue>, deadline: Instant) -> Option<MutexGuard<'_, Queue>> {
+    loop {
+        match m.try_lock() {
+            Ok(q) => return Some(q),
+            Err(std::sync::TryLockError::Poisoned(p)) => return Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if Instant::now() >= deadline {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
 }
 
 /// What both sides share.
@@ -856,6 +909,9 @@ struct Shared {
     /// The render thread stopped (`Queue::dead` says why): read at every command, so the
     /// recording side stops at its next call.
     dead: AtomicBool,
+    /// [`stop_render_at_exit`] signalled this stream: its recording sides park at their next call
+    /// ([`stopped`]).
+    ending: AtomicBool,
     queue: Mutex<Queue>,
     /// The render thread's handle, until it is joined (by the stream's drop or [`Shared::stop`]).
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -866,42 +922,29 @@ struct Shared {
 }
 
 impl Shared {
-    /// [`stop_render_at_exit`] for this stream, until `deadline`.
-    fn stop(&self, deadline: Instant) -> RenderStop {
-        let thread = {
-            let mut slot = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
-            if slot
-                .as_ref()
-                .map_or(true, |t| t.thread().id() == std::thread::current().id())
-            {
-                return RenderStop::NothingToStop;
-            }
-            slot.take()
-        };
-        let Some(thread) = thread else {
-            return RenderStop::NothingToStop;
-        };
+    /// Tells the render thread to end after its chunk and returns its handle to join; None when
+    /// there is nothing to join (stopped before, dropped, or the caller is the render thread); the
+    /// error is the queue's lock not free by `deadline`.
+    fn signal_stop(&self, deadline: Instant) -> Result<Option<std::thread::JoinHandle<()>>, ()> {
+        let mut slot = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot
+            .as_ref()
+            .map_or(true, |t| t.thread().id() == std::thread::current().id())
         {
-            let mut q = lock(&self.queue);
-            q.dead.get_or_insert_with(|| "the process is ending".into());
-            self.dead.store(true, Ordering::Relaxed);
-            q.chunks.clear();
-            for slot in &mut q.slots {
-                slot.chunks.clear();
-            }
-            q.closing = true;
+            return Ok(None);
         }
+        self.ending.store(true, Ordering::SeqCst);
+        self.dead.store(true, Ordering::SeqCst);
+        let mut q = lock_until(&self.queue, deadline).ok_or(())?;
+        q.chunks.clear();
+        for slot in &mut q.slots {
+            slot.chunks.clear();
+        }
+        q.closing = true;
+        drop(q);
         self.work.notify_all();
         self.progress.notify_all();
-        let (joined, wait) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = thread.join();
-            let _ = joined.send(());
-        });
-        match wait.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(()) => RenderStop::Stopped,
-            Err(_) => RenderStop::StillRunning,
-        }
+        Ok(slot.take())
     }
 }
 
@@ -981,7 +1024,7 @@ fn lock(m: &Mutex<Queue>) -> MutexGuard<'_, Queue> {
 fn wait_for(shared: &Shared, mut ready: impl FnMut(&Queue) -> bool) -> MutexGuard<'_, Queue> {
     let mut q = lock(&shared.queue);
     loop {
-        stopped(&q);
+        q = stopped(shared, q);
         if ready(&q) {
             return q;
         }
@@ -998,17 +1041,13 @@ impl Threaded {
     fn start(backend: Box<dyn Backend>, settings: Settings) -> Threaded {
         let shared = Arc::new(Shared {
             dead: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
             queue: Mutex::new(Queue::default()),
             thread: Mutex::new(None),
             work: Condvar::new(),
             progress: Condvar::new(),
         });
         let theirs = Arc::clone(&shared);
-        {
-            let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
-            live.retain(|w| w.strong_count() > 0);
-            live.push(Arc::downgrade(&shared));
-        }
         let check = settings.check;
         let thread = std::thread::Builder::new()
             .name("nv-render".into())
@@ -1031,6 +1070,11 @@ impl Threaded {
             })
             .expect("the render thread starts");
         *shared.thread.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread);
+        {
+            let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+            live.retain(|w| w.strong_count() > 0);
+            live.push(Arc::downgrade(&shared));
+        }
         Threaded {
             shared,
             chunk: Chunk::default(),
@@ -1055,7 +1099,7 @@ impl Threaded {
     #[inline(always)]
     fn record(&mut self, cmd: Cmd<Data<'_>>) {
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.settings.check {
             self.check_hash(&cmd);
@@ -1080,7 +1124,7 @@ impl Threaded {
     /// `holding`: a cut is open (no full-queue wait, no Present after the mark waited for).
     fn submit(&mut self, cmd: Cmd<Data<'_>>, holding: bool) -> Reply {
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.settings.check {
             self.encoded.clear();
@@ -1149,7 +1193,7 @@ impl Threaded {
     /// for.
     fn submit_later(&mut self, cmd: Cmd<Data<'_>>) {
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.settings.check {
             self.encoded.clear();
@@ -1183,7 +1227,7 @@ impl Threaded {
         // A stopped render thread stops the caller here even with nothing to hand over (a caller
         // polling for a result the render thread will never give would spin otherwise).
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.chunk.is_empty() {
             return;
@@ -1193,7 +1237,7 @@ impl Threaded {
         }
         let (wake, full) = {
             let mut q = lock(&self.shared.queue);
-            stopped(&q);
+            q = stopped(&self.shared, q);
             let next = q.free.pop().unwrap_or_default();
             let chunk = std::mem::replace(&mut self.chunk, next);
             q.queued_bytes += chunk.bytes;
@@ -1231,7 +1275,7 @@ impl Threaded {
         self.cut_presents = self.presents;
         {
             let mut q = lock(&self.shared.queue);
-            stopped(&q);
+            q = stopped(&self.shared, q);
             let mut mark = q.free.pop().unwrap_or_default();
             mark.cut = Some(id);
             if self.settings.check {
@@ -1274,7 +1318,7 @@ struct SlotThreaded {
 impl SlotThreaded {
     fn submit(&mut self, cmd: Cmd<Data<'_>>) -> Reply {
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.settings.check {
             self.encoded.clear();
@@ -1314,7 +1358,7 @@ impl SlotThreaded {
     /// nothing of main's after it). Dropped once the stream went on without the slot.
     fn hand_over(&mut self) {
         if self.shared.dead.load(Ordering::Relaxed) {
-            stopped(&lock(&self.shared.queue));
+            drop(stopped(&self.shared, lock(&self.shared.queue)));
         }
         if self.chunk.is_empty() {
             return;
@@ -1324,7 +1368,7 @@ impl SlotThreaded {
         }
         let (wake, full) = {
             let mut q = lock(&self.shared.queue);
-            stopped(&q);
+            q = stopped(&self.shared, q);
             if q.open_slot(self.cut).is_none() {
                 self.chunk.clear();
                 return;
@@ -1375,11 +1419,19 @@ impl SlotThreaded {
     }
 }
 
-/// Stops the recording thread with the render thread's reason when it stopped.
-fn stopped(q: &Queue) {
+/// Stops the recording thread with the render thread's reason when it stopped; parks it for good
+/// (the lock let go first) when the process is ending ([`stop_render_at_exit`]).
+fn stopped<'a>(shared: &Shared, q: MutexGuard<'a, Queue>) -> MutexGuard<'a, Queue> {
+    if shared.ending.load(Ordering::SeqCst) {
+        drop(q);
+        loop {
+            std::thread::park();
+        }
+    }
     if let Some(why) = &q.dead {
         panic!("the render thread stopped: {why}");
     }
+    q
 }
 
 impl Drop for Threaded {

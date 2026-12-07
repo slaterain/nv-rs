@@ -256,6 +256,13 @@ fn stop_render_at_exit(limit: std::time::Duration) {
 /// resuming it left the thread ending the process suspended, and the process never ended
 /// (2026-11-11). Every end of a game run goes through here.
 pub fn end_process(code: i32) -> ! {
+    static ENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ENDING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // The first caller owns the exit and its status; its `exit` ends this thread too.
+        loop {
+            std::thread::park();
+        }
+    }
     // The log lines still on their way written first.
     run_end_hooks();
     finish_drawing_at_exit(DRAW_EXIT_LIMIT);
