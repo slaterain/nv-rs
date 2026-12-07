@@ -5,13 +5,16 @@
 //! race/sex menu's destructor (its vtable's slot 0) runs the game's own and then clears both sets,
 //! and so do a new game and a load about to start ([`reset`]); nothing is saved.
 //!
-//! JohnnyGuitar's `Install` also puts its own `IsPlayable` checks in the race/sex menu's hair and
-//! head part lists (`WriteRelCall` at `0x7AD35C`, `0x7AF35B` and `0x7B1D4A`), which ask the sets
-//! besides the game's playable flag. Those calls sit in nv-rs's translated race/sex menu, which
-//! has no seam there: the sets are kept and cleared as JohnnyGuitar's are, but nothing reads them
-//! yet, so the menu shows every playable hair and head part.
+//! JohnnyGuitar's `Install` also puts its own `IsPlayable` tests in the race/sex menu's hair and
+//! head part lists (`WriteRelCall` at `0x7AD35C`, `0x7AF35B` and `0x7B1D4A`): a hair or head part
+//! is playable when the game's flag says so and its set allows it. nv-rs's translated menu asks
+//! the seams there ([`HEAD_PART_SITE`], [`HAIR_SITES`]); a form its set allows (every form, while
+//! both sets are the empty black lists they start and are flushed as) is left to the game's own
+//! test, and one it does not is not playable, so the barber's lists leave it out. The facial hair
+//! row of nv-rs's fixes builds its list through the same test.
 
 use super::barter_filter::SetList;
+use engine_core::extend::{Owner, SiteSlot};
 use engine_core::prelude::*;
 use std::sync::{Mutex, MutexGuard};
 
@@ -41,6 +44,16 @@ const PLAYER: u32 = 0x011d_ea3c;
 const NPC_HAIR: u32 = 0x1b8;
 const NPC_HEAD_PARTS: u32 = 0x1dc;
 
+/// The `WriteRelCall`s over the race/sex menu's tests: the facial hair list's head part test
+/// (`005e7a60`) in `_Create` (`007acb60`) ...
+pub const HEAD_PART_SITE: SiteSlot = SiteSlot::new(Owner::JohnnyGuitar, 0x007a_d35c);
+/// ... and the hair test (`005fdf40`) in the hair list's refill (`007af300`) and in the search for
+/// a replacement hair after a race or sex change (`007b1ca0`). Words, at each: the form.
+pub const HAIR_SITES: [SiteSlot; 2] = [
+    SiteSlot::new(Owner::JohnnyGuitar, 0x007a_f35b),
+    SiteSlot::new(Owner::JohnnyGuitar, 0x007b_1d4a),
+];
+
 /// `haircutSetList` and `beardSetList`.
 #[derive(Default)]
 pub struct Sets(Mutex<[SetList; 2]>);
@@ -62,16 +75,35 @@ pub(crate) fn allows(e: &Engine, list: usize, id: u32) -> bool {
     sets(e)[list].allow(id)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/RSMBarberHook.cpp: Install
-// (the destructor's slot; its three `IsPlayable` calls are not built, see the module doc).
-/// The sets, and the race/sex menu's destructor slot answered by JohnnyGuitar's routine.
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/RSMBarberHook.cpp: Install.
+/// The sets, the three tests' seams, and the race/sex menu's destructor slot answered by
+/// JohnnyGuitar's routine.
 pub fn install(e: &mut Engine) {
     e.ext_free::<Sets>();
+    e.on_site(HEAD_PART_SITE, |e, w| not_allowed(e, HEAD_PART, w[0]));
+    for slot in HAIR_SITES {
+        e.on_site(slot, |e, w| not_allowed(e, HAIR, w[0]));
+    }
     // nv-rs's own: an engine without the exe's data (a test's) has no vtable there.
     if e.mem.is_mapped(DESTRUCTOR_SLOT) {
         e.register(DESTRUCTOR, destructor);
         e.mem.set_u32(DESTRUCTOR_SLOT, DESTRUCTOR);
     }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/RSMBarberHook.cpp:
+// hk_TESHair_IsPlayable, hk_BGSHeadPart_IsPlayable.
+/// A seam's test of the form (set `list`, [`HAIR`] or [`HEAD_PART`]): the game's playable test and
+/// the set's `Allow`. A form the set allows is left to the game's test (`None`, its call runs);
+/// one it does not is not playable (0). (`hk_BGSHeadPart_IsPlayable` reads the playable flag,
+/// `headFlags` bit 0, itself; the game's `005e7a60` reads the same bit.) A null form (the exe
+/// never tests one) is left alone.
+fn not_allowed(e: &mut Engine, list: usize, form: u32) -> Option<u32> {
+    if form == 0 {
+        return None;
+    }
+    let id = crate::systems::form_id(e, form);
+    (!sets(e)[list].allow(id)).then_some(0)
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/RSMBarberHook.cpp: Reset.

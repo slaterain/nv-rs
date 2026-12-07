@@ -7,9 +7,9 @@
 //! `SleepWaitMenu`'s click handler, `RaceSexMenu`'s destructor) need no row.
 //!
 //! Step "jg-systems": the game seams of the JohnnyGuitar systems its setters fill (map marker
-//! icons, reputation icons, NPC accuracy, dialogue response overrides, the barter filter; the 5.28
-//! release's `JohnnyPatches::Install` and `JohnnyFixes::Install`), installed while JohnnyGuitar
-//! answers "installed".
+//! icons, reputation icons, NPC accuracy, dialogue response overrides, the barter filter, the barber
+//! menu's sets; the 5.28 release's `JohnnyPatches::Install` and `JohnnyFixes::Install`), installed
+//! while JohnnyGuitar answers "installed".
 
 use super::super::Entry;
 use super::JG;
@@ -123,6 +123,13 @@ pub(in super::super) const SITES: &[Entry] = &[
     // `ExtraMarkerIcons::Install` (`0x79D330` NOPs, the call at `0x79D332`): the world map marker's
     // icon path in `MapMenu::UpdateWorldMap` 0079cdb0.
     systems(0x0079_d330),
+    // `RSMBarberHook::Install`'s `WriteRelCall`s over the race/sex menu's playable tests: the
+    // facial hair list's head part test (`005e7a60`) in `RaceSexMenu::_Create` 007acb60 ...
+    systems(0x007a_d35c),
+    // ... and the hair test (`005fdf40`) in the hair list's refill 007af300 and in the
+    // replacement hair's search after a race or sex change 007b1ca0.
+    systems(0x007a_f35b),
+    systems(0x007b_1d4a),
     // `DialogueResponseOverride::Install`'s `WriteRelJump(0x83D413, ..)`: the `DialogueResponse`
     // constructor's (0083d280) `RET 0x14`.
     systems(0x0083_d413),
