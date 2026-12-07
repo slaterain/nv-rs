@@ -290,7 +290,7 @@ pub static COMMANDS: &[Command] = &[
 // ---- shared helpers ----
 
 /// MSVC's `double` to `UInt32` (`__dtoui3`): below 2^31 as `cvttsd2si`, above it less 2^32.
-pub(crate) fn dtoui3(v: f64) -> u32 {
+pub fn dtoui3(v: f64) -> u32 {
     if v < 2_147_483_648.0 {
         f64_to_i32(v) as u32
     } else {

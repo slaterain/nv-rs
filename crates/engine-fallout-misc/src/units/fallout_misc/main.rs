@@ -3652,6 +3652,11 @@ const COVERING_MENUS: [u32; 8] = [0x41e, 0x3f6, 0x424, 0x432, 0x438, 0x439, 0x43
 /// frame (`00c458f0`, ...).
 ///
 /// Not translated: the stack-cookie check at the end (`00ec408c`).
+///
+/// The seams before the two world updates (`0x870244` in game mode, `0x8702A9` in rendered menu
+/// mode: JohnnyGuitar's `HandleRenderGameEvent` and `HandleRenderMenuEvent`, its events
+/// before the call): words the call's own; no answer read, the call made either way. Asked only
+/// while JG's events are in.
 pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
     let me = this.addr();
     let renderer = e.call(GET_RENDERER, &args![]).u32();
@@ -3739,6 +3744,9 @@ pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
                 }
             }
         }
+        if e.jg_events() {
+            e.site(0x0087_0244, &[me, 0, 0, 0]);
+        }
         e.call(0x0087_06b0, &args![me, 0u32, 0u32, 0u32]);
     } else {
         let rendered = e.call(0x0070_79b0, &args![]).u8() != 0;
@@ -3769,6 +3777,9 @@ pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
             }
         } else if e.vcall(player, 0x1d0, &args![]).u32() != 0 {
             let rendered = e.call(0x0070_79b0, &args![]).u8() as u32;
+            if e.jg_events() {
+                e.site(0x0087_02a9, &[me, 0, rendered, 0]);
+            }
             e.call(0x0087_06b0, &args![me, 0u32, rendered, 0u32]);
         }
     }
@@ -9213,6 +9224,67 @@ mod tests {
                 calls_to(&log, 0x0087_06b0),
                 vec![vec![main.addr(), 0, 1, 0]]
             );
+        }
+
+        #[test]
+        fn frame_end_0086ff70_asks_the_jg_render_seams_only_with_jg_events() {
+            thread_local! {
+                static JG_RENDER: std::cell::RefCell<Vec<(u32, Vec<u32>)>> =
+                    const { std::cell::RefCell::new(Vec::new()) };
+            }
+            fn game_mode(_: &mut Engine, words: &[u32]) -> Option<u32> {
+                JG_RENDER.with(|s| s.borrow_mut().push((0x0087_0244, words.to_vec())));
+                None
+            }
+            fn rendered_menu(_: &mut Engine, words: &[u32]) -> Option<u32> {
+                JG_RENDER.with(|s| s.borrow_mut().push((0x0087_02a9, words.to_vec())));
+                None
+            }
+            for on in [false, true] {
+                JG_RENDER.with(|s| s.borrow_mut().clear());
+                let mut e = idle_engine();
+                e.set_jg_events(on);
+                e.on_site_for_test(0x0087_0244, game_mode);
+                e.on_site_for_test(0x0087_02a9, rendered_menu);
+                let main = main_object(&mut e);
+                let player = object_with_vtable(&mut e, &[(0x1d0, YES)]);
+                e.set_global(PLAYER_OBJECT, player);
+                e.set_global(TES_OBJECT, 0x6100u32);
+                e.call_log = Some(vec![]);
+                e.call(0x0086_ff70, &args![main]);
+                let log = take_log(&mut e);
+                assert_eq!(
+                    calls_to(&log, 0x0087_06b0),
+                    vec![vec![main.addr(), 0, 0, 0]]
+                );
+
+                let mut e2 = idle_engine();
+                e2.set_jg_events(on);
+                e2.on_site_for_test(0x0087_0244, game_mode);
+                e2.on_site_for_test(0x0087_02a9, rendered_menu);
+                let main2 = main_object(&mut e2);
+                let player2 = object_with_vtable(&mut e2, &[(0x1d0, YES)]);
+                e2.set_global(PLAYER_OBJECT, player2);
+                e2.set_global(SCENE_FLAG_29, 1u8);
+                e2.register(0x0070_79b0, |_, _| 1u32.into_ret());
+                e2.call_log = Some(vec![]);
+                e2.call(0x0086_ff70, &args![main2]);
+                let log = take_log(&mut e2);
+                assert_eq!(
+                    calls_to(&log, 0x0087_06b0),
+                    vec![vec![main2.addr(), 0, 1, 0]]
+                );
+
+                let want = if on {
+                    vec![
+                        (0x0087_0244, vec![main.addr(), 0, 0, 0]),
+                        (0x0087_02a9, vec![main2.addr(), 0, 1, 0]),
+                    ]
+                } else {
+                    vec![]
+                };
+                assert_eq!(JG_RENDER.with(|s| s.borrow().clone()), want);
+            }
         }
 
         #[test]

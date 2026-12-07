@@ -4607,6 +4607,11 @@ pub fn hud_main_menu_set_info_for_ref(
     if e.call(0x0047_7ba0, &args![reference]).bool() && !actor {
         return clear_info_target_tiles(e);
     }
+    // Seam (JohnnyGuitar's `HandleCrosshairEvent`, `WriteRelCall(0x776010, ..)` over the target
+    // type): words the reference (0 for none); no answer read. Asked only while JG's events are in.
+    if e.jg_events() {
+        e.site(0x0077_6010, &[reference.addr()]);
+    }
     let target_type = e.call(0x0057_9280, &args![reference]).u32();
     if target_type == 3 || target_type == 5 {
         let marker_found = e.with_stack(0x20, |e, marker| {
@@ -9590,9 +9595,9 @@ mod tests {
         }));
     }
 
-    #[test]
-    fn set_info_for_ref_rejects_target_without_free_marker() {
-        let mut e = Engine::new();
+    /// A HUD, a player and a reference of target type 3 with no free marker: `SetInfoForRef`
+    /// answers false after the marker search (`005686b0`).
+    fn free_marker_world(e: &mut Engine) -> u32 {
         e.map(0x011d_9000, 0x6000);
         let menu = e.new_object::<HUDMainMenu>();
         let reference = e.mem.alloc(0x40);
@@ -9644,6 +9649,13 @@ mod tests {
             assert_eq!([words[2], words[3], words[6]], [1, 1, 1]);
             Ret::default()
         });
+        reference
+    }
+
+    #[test]
+    fn set_info_for_ref_rejects_target_without_free_marker() {
+        let mut e = Engine::new();
+        let reference = free_marker_world(&mut e);
         e.call_log = Some(vec![]);
         assert!(!hud_main_menu_set_info_for_ref(
             &mut e,
@@ -9670,6 +9682,35 @@ mod tests {
         assert_eq!(last.0, 0x0056_86b0);
         assert_eq!(last.1[..2], [reference, 0xa000_u32]);
         assert_eq!(last.1.len(), 7);
+    }
+
+    /// JohnnyGuitar's `HandleCrosshairEvent` seam (0x776010): with JG's events in, asked with the reference
+    /// right before its target type (`00579280`); with them out, not asked.
+    #[test]
+    fn set_info_for_ref_asks_the_jg_crosshair_seam_before_the_target_type() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for on in [false, true] {
+            let mut e = Engine::new();
+            let reference = free_marker_world(&mut e);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0077_6010), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0077_6010, a.to_vec()));
+                None
+            });
+            e.call_log = Some(vec![]);
+            hud_main_menu_set_info_for_ref(&mut e, Ptr::new(reference), 0, 0);
+            let calls = e.call_log.take().unwrap();
+            let seam = calls.iter().position(|(a, _)| *a == 0x0077_6010);
+            if !on {
+                assert_eq!(seam, None);
+                continue;
+            }
+            let seam = seam.expect("asked");
+            assert_eq!(calls[seam].1, vec![reference]);
+            assert_eq!(calls[seam + 1], (0x0057_9280, vec![reference]));
+            let asked = calls.iter().filter(|(a, _)| *a == 0x0077_6010).count();
+            assert_eq!(asked, 1);
+        }
     }
 
     #[test]
