@@ -1,24 +1,27 @@
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
-use super::layout::{
-    BGSDistantObjectBlockLoadTask, BGSTerrainChunk, BGSTerrainChunkLoadTask, BGSTerrainManager,
-    BGSTerrainNode, SimpleArray, SimpleList, CHUNKS_LOADED, TES, TREE_TYPE_ARRAY_VTABLE,
-    WATER_LOD_SWITCH,
+use super::call_loaded_list;
+use super::calls::{
+    ATTACH_OBJECTS_AT_BLOCK_LEVEL, BYTE_AT_29, CULLING_PROCESS_SET_CAMERA, LIST_REMOVE_ITEM,
 };
+use super::layout::*;
 use super::FAMILY;
 use super::{terrain_chunk, terrain_manager, tree_block};
 use crate::{ai, culling, dispatch, draw, forms, game_update, multibound, scene};
+
+use crate::culling::layout::NiCullingProcess;
+
+const HELD_SCENE_OFFSET: u32 = BGSTerrainChunk::scene_node.off;
+const CULLING_PROCESS_STORAGE_SIZE: u32 = NiCullingProcess::SIZE + WORD_SIZE;
+const LIGHTING_MORPH_FACTOR: u32 = 0x80;
 
 const TERRAIN_FLAG: u32 = 0x011f_5b3c;
 
 // Typed from 006fa6a0
 pub fn remove_loaded_chunk(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
-    e.with_stack(4, |e, item| {
-        e.mem.set_u32(item.addr(), this.addr());
-        e.call(0x0090_5330, &args![CHUNKS_LOADED, item]);
-    });
+    call_loaded_list(e, LIST_REMOVE_ITEM, CHUNKS_LOADED, this.addr());
 }
 
 // Typed from 006fa820
@@ -27,7 +30,7 @@ pub fn held_at_10(e: &mut Engine, this: Ptr) -> u32 {
     typed_call!(
         leaf::FAMILY,
         0x0055_9450,
-        leaf::word_at_0(e, this.addr().wrapping_add(0x10))
+        leaf::word_at_0(e, this.addr().wrapping_add(HELD_SCENE_OFFSET))
     )
 }
 
@@ -82,7 +85,7 @@ pub fn show_tree(e: &mut Engine, this: Ptr<BGSTerrainManager>, object: Ptr) {
         0x0048_5b60,
         forms::tesform::packed_id(e, object.addr())
     );
-    let key = e.vcall(object.addr(), 0x1f4, &[]).u32();
+    let key = e.vcall(object.addr(), SLOT_POSITION, &[]).u32();
     let block = typed_call!(
         FAMILY,
         0x006f_cef0,
@@ -96,7 +99,7 @@ pub fn show_tree(e: &mut Engine, this: Ptr<BGSTerrainManager>, object: Ptr) {
 // Typed from 006fd060
 pub fn visit_root_payloads(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let root = e.get(this, BGSTerrainManager::root);
-    e.call(0x006f_f4c0, &args![root]);
+    e.call(ATTACH_OBJECTS_AT_BLOCK_LEVEL, &args![root]);
 }
 
 // Typed from 006fd150
@@ -121,7 +124,7 @@ pub fn current_world_has_lod(e: &mut Engine) -> bool {
         0x0058_6170,
         game_update::cell_frame::world_terrain_manager(e, world)
     );
-    e.call(0x0075_9d80, &args![manager]).bool()
+    e.call(BYTE_AT_29, &args![manager]).bool()
 }
 
 // Typed from 006fd1a0
@@ -239,13 +242,13 @@ pub fn reset_loaded_chunk_culling(e: &mut Engine) {
 // Typed from 006fd080
 pub fn begin_culling_pass(e: &mut Engine, this: Ptr<BGSTerrainManager>, camera: u32) {
     // The following word is read as the mode. In the exe it is the SEH link, neither 1 nor 3.
-    e.with_stack(0x94, |e, process| {
+    e.with_stack(CULLING_PROCESS_STORAGE_SIZE, |e, process| {
         typed_call!(
             culling::FAMILY,
             0x00a6_9400,
             culling::process::process_new(e, process.cast(), 0)
         );
-        e.call(0x0041_fd00, &args![process, camera]);
+        e.call(CULLING_PROCESS_SET_CAMERA, &args![process, camera]);
         let frustum = typed_call!(
             draw::FAMILY,
             0x0045_bbe0,
@@ -344,8 +347,10 @@ pub fn set_morph_factor(e: &mut Engine, this: Ptr<BGSTerrainChunk>, value: f32) 
         scene::helpers::held_at_2c(e, this.cast())
     );
     if property != 0 {
-        e.mem
-            .set_u32(property.wrapping_add(0x80), x87_quiet_bits(value.to_bits()));
+        e.mem.set_u32(
+            property.wrapping_add(LIGHTING_MORPH_FACTOR),
+            x87_quiet_bits(value.to_bits()),
+        );
     }
 }
 

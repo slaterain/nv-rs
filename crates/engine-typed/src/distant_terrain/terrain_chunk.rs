@@ -2,23 +2,60 @@ use super::{assign_scene_pointer, coordinate_from_word, held, queue_texture, str
 use engine_core::ptr::Field;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
-use super::layout::{
-    BGSTerrainChunk, BGSTerrainChunkLoadTask, BGSTerrainManager, BGSTerrainNode, CHUNKS_LOADED,
-    CHUNK_COUNT, CHUNK_TASK_VTABLE, TASK_MANAGER, TES, WATER_LOD_SETTING, WATER_LOD_SWITCH,
+use super::calls::{
+    ADD_DISTANT_WATER, ARCHIVE_WORD_AT_1C8, BS_SHADER_PROPERTY_SET_FLAG, BS_STREAM_DESTRUCT,
+    BS_STREAM_LOAD, BYTE_AT_6, DEFER_RELEASE, FIXED_STRING_CONSTRUCT, FIXED_STRING_C_STR,
+    FIXED_STRING_DESTRUCT, GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
+    GEOMETRY_SET_CONSISTENCY, LIGHTING_DIFFUSE_TEXTURE, LIGHTING_NORMAL_MAP, LIST_APPEND,
+    LOD_LAND_OBJECT, MULTI_BOUND_AABB_CONSTRUCT, MULTI_BOUND_CONSTRUCT, MULTI_BOUND_NODE_CONSTRUCT,
+    MULTI_BOUND_SET_DATA, MULTI_BOUND_SET_SHAPE, NI_OBJECT_NET_SET_NAME, NI_OPERATOR_NEW,
+    PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_DONE,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, REMOVE_DISTANT_WATER, RENDERER,
+    RENDERER_AFTER_QUEUE, ROOT_SET_LOCAL_TRANSLATE, SHADER_MANAGER_PREPARE_OBJECT,
+    SHADER_PROPERTY_TYPE, SHAPE_ENABLE_ALL_SEGMENTS, SPRINTF, SPRINTF_S, STREAM_CONSTRUCT,
+    STREAM_ROOT_COUNT, TASK_MANAGER_CANCEL_TASK, TASK_POINTER_CONSTRUCT,
+    TEXTURE_PALETTE_PURGE_UNUSED, WORLD_SPACE_WATER_HEIGHT,
 };
+use super::layout::*;
+use super::{call_loaded_list, init_update_data, world_names};
 use super::{delete_terrain_allocation, object_block, runs, with_heap_context, FAMILY};
 use crate::{
     ai, ai_queries, animation, archives, cell_refs, crt, dispatch, forms, game_update, magic,
     multibound, pathing, scene, scripts,
 };
 
+use crate::culling::layout::{BSMultiBound, BSMultiBoundAABB, BSMultiBoundNode, NiPoint3};
+use crate::draw::layout::BSSegmentedTriShape;
+
+const TASK_RUN_LINE: u32 = 0x298;
+const CHUNK_NEW_LINE: u32 = 0x30;
+const CHUNK_RUN_FRAME_SIZE: u32 = 0x5d4;
+const CHUNK_FORMAT_STRING_OFFSET: u32 = 0x10c;
+const CHUNK_NAME_STRING_OFFSET: u32 = CHUNK_FORMAT_STRING_OFFSET + WORD_SIZE;
+const CHUNK_NAME_FRAME_SIZE: u32 = CHUNK_NAME_STRING_OFFSET + WORD_SIZE;
+const WATER_EXTENT_OFFSET: u32 = 0x10;
+const ATTACH_UPDATE_OFFSET: u32 = 0x20;
+const WATER_UPDATE_OFFSET: u32 = 0x30;
+const ATTACH_FRAME_SIZE: u32 = 0x40;
+const QUEUE_NORMAL_PATH_SIZE: u32 = 0x10c;
+const LIGHTING_BLEND_X: u32 = 0xf0;
+const LIGHTING_BLEND_Y: u32 = 0xf4;
+const LIGHTING_BLEND_Z: u32 = 0xf8;
+const FORCE_SINGLE_SEGMENT: u32 = 0xcd;
+
+const MISSING_TERRAIN_TEXTURE_MESSAGE: u32 = 0x0106_e180;
+const REFLECTED_WATER_SHAPE_NAME_FORMAT: u32 = 0x0106_e20c;
+const WATER_SHAPE_NAME_FORMAT: u32 = 0x0106_e244;
+const LAND_SHAPE_NAME_FORMAT: u32 = 0x0106_e274;
+const CHUNK_TASK_DESCRIPTION_FORMAT: u32 = 0x0106_e2a4;
+const PURGE_TEXTURE_OPTIONS: u32 = 0x011d_ea0c;
+
 const MESH_PATH: u32 = 0x0106_e0c8;
 const DIFFUSE_PATH: u32 = 0x0106_e100;
 const NORMAL_MAP_PATH: u32 = 0x0106_e140;
-const SPRINTF: u32 = 0x00ec_623a;
-const SPRINTF_S: u32 = 0x0040_6d00;
 const SOURCE_FILE: u32 = 0x0106_e068;
 
 // Typed from 006fa990
@@ -72,10 +109,10 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
     let first = stream_object(e, stream, 0);
     let mesh_slot = this.byte_add(BGSTerrainChunkLoadTask::mesh.off);
     let water_slot = this.byte_add(BGSTerrainChunkLoadTask::water.off);
-    if e.vcall(first, 0xc, &[]).u32() == 0 {
+    if e.vcall(first, SLOT_AS_NODE, &[]).u32() == 0 {
         let mesh = stream_object(e, stream, 0);
         assign_scene_pointer(e, mesh_slot, mesh);
-        if e.call(0x0043_b1e0, &args![stream]).u32() > 1 {
+        if e.call(STREAM_ROOT_COUNT, &args![stream]).u32() > 1 {
             let water = stream_object(e, stream, 1);
             assign_scene_pointer(e, water_slot, water);
         }
@@ -106,12 +143,12 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
             0x0043_b4a0,
             dispatch::scene::child(e, node, 1)
         );
-        let water = e.vcall(child.addr(), 0x18, &[]).u32();
+        let water = e.vcall(child.addr(), SLOT_AS_GEOMETRY, &[]).u32();
         assign_scene_pointer(e, water_slot, water);
         let water = held(e, water_slot);
-        if e.vcall(water, 0x28, &[]).u32() != 0 {
+        if e.vcall(water, SLOT_AS_SEGMENTED_TRI_SHAPE, &[]).u32() != 0 {
             let water = held(e, water_slot);
-            let segmented = e.vcall(water, 0x28, &[]).ptr();
+            let segmented = e.vcall(water, SLOT_AS_SEGMENTED_TRI_SHAPE, &[]).ptr();
             if typed_call!(FAMILY, 0x006f_bfe0, num_segments(e, segmented)) == 3 {
                 assign_scene_pointer(e, water_slot, 0);
             }
@@ -131,7 +168,7 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
             0x0043_b4a0,
             dispatch::scene::child(e, node, 2)
         );
-        let water = e.vcall(child.addr(), 0x18, &[]).u32();
+        let water = e.vcall(child.addr(), SLOT_AS_GEOMETRY, &[]).u32();
         assign_scene_pointer(
             e,
             this.byte_add(BGSTerrainChunkLoadTask::reflected_water.off),
@@ -143,20 +180,32 @@ fn load_stream_objects(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, strea
 // Typed from 006fbd00
 /// BGSTerrainChunkLoadTask::Run (Xbox PDB), dispatched by the IO task thread.
 pub fn run_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
-    e.with_stack(0x5d4, |e, guard| {
-        let stream = guard.byte_add(4);
+    e.with_stack(CHUNK_RUN_FRAME_SIZE, |e, guard| {
+        let stream = guard.byte_add(HEAP_CONTEXT_GUARD_SIZE);
         typed_call!(
             scene::FAMILY,
             0x0040_4eb0,
-            scene::helpers::scope_enter(e, guard, 0x23, 1, SOURCE_FILE, 0x298)
+            scene::helpers::scope_enter(
+                e,
+                guard,
+                HEAP_CHUNK,
+                HEAP_SCOPE_MODE,
+                SOURCE_FILE,
+                TASK_RUN_LINE
+            )
         );
-        let file = e.call(0x00c3_cff0, &args![this, 0u32, 1u32]).u32();
-        e.call(0x0043_cfd0, &args![stream]);
+        let file = e
+            .call(
+                QUEUED_FILE_ENTRY_GET_FILE,
+                &args![this, DEFAULT_ARCHIVE, QUEUED_FILE_OPEN_MODE],
+            )
+            .u32();
+        e.call(STREAM_CONSTRUCT, &args![stream]);
         let name = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, this.addr()));
-        if e.call(0x00c3_a8a0, &args![stream, name, file]).bool() {
+        if e.call(BS_STREAM_LOAD, &args![stream, name, file]).bool() {
             load_stream_objects(e, this, stream);
         }
-        e.call(0x0043_d090, &args![stream]);
+        e.call(BS_STREAM_DESTRUCT, &args![stream]);
         typed_call!(
             scene::FAMILY,
             0x0040_4ee0,
@@ -183,13 +232,16 @@ pub fn finish_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
         }
         return;
     }
-    e.with_stack(0x114, |e, buffer| {
-        let format_string = buffer.byte_add(0x10c);
-        let name_string = buffer.byte_add(0x110);
+    e.with_stack(CHUNK_NAME_FRAME_SIZE, |e, buffer| {
+        let format_string = buffer.byte_add(CHUNK_FORMAT_STRING_OFFSET);
+        let name_string = buffer.byte_add(CHUNK_NAME_STRING_OFFSET);
         for (index, (field, format)) in [
-            (BGSTerrainChunkLoadTask::mesh, 0x0106_e274u32),
-            (BGSTerrainChunkLoadTask::water, 0x0106_e244),
-            (BGSTerrainChunkLoadTask::reflected_water, 0x0106_e20c),
+            (BGSTerrainChunkLoadTask::mesh, LAND_SHAPE_NAME_FORMAT),
+            (BGSTerrainChunkLoadTask::water, WATER_SHAPE_NAME_FORMAT),
+            (
+                BGSTerrainChunkLoadTask::reflected_water,
+                REFLECTED_WATER_SHAPE_NAME_FORMAT,
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -203,14 +255,18 @@ pub fn finish_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
             let level = e.get(this, BGSTerrainChunkLoadTask::level);
             let far_x = x.wrapping_add(level).wrapping_sub(1);
             let far_y = y.wrapping_add(level).wrapping_sub(1);
-            let string = e.call(0x0043_8170, &args![format_string, format]).u32();
-            let text = e.call(0x0043_b1b0, &args![string]).u32();
+            let string = e
+                .call(FIXED_STRING_CONSTRUCT, &args![format_string, format])
+                .u32();
+            let text = e.call(FIXED_STRING_C_STR, &args![string]).u32();
             e.call(SPRINTF, &args![buffer, text, level, x, y, far_x, far_y]);
-            e.call(0x0043_81b0, &args![format_string]);
-            let name = e.call(0x0043_8170, &args![name_string, buffer]).u32();
+            e.call(FIXED_STRING_DESTRUCT, &args![format_string]);
+            let name = e
+                .call(FIXED_STRING_CONSTRUCT, &args![name_string, buffer])
+                .u32();
             let object = held(e, slot);
-            e.call(0x00a5_b950, &args![object, name]);
-            e.call(0x0043_81b0, &args![name_string]);
+            e.call(NI_OBJECT_NET_SET_NAME, &args![object, name]);
+            e.call(FIXED_STRING_DESTRUCT, &args![name_string]);
         }
     });
     let chunk = e.get(this, BGSTerrainChunkLoadTask::chunk);
@@ -236,7 +292,10 @@ pub fn chunk_file_index(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) -> u
             archives::lookup::owner_of(e, Ptr::new(file), 1)
         );
         if archive != 0 {
-            return e.call(0x0043_c030, &args![archive]).u32().wrapping_add(4);
+            return e
+                .call(ARCHIVE_WORD_AT_1C8, &args![archive])
+                .u32()
+                .wrapping_add(WORD_SIZE);
         }
     }
     1
@@ -266,7 +325,7 @@ pub fn chunk_new(
             animation::queued::pointer_init(e, this.byte_add(field.off), Ptr::NULL)
         );
     }
-    e.call(0x0052_8cb0, &args![task_slot, 0u32]);
+    e.call(TASK_POINTER_CONSTRUCT, &args![task_slot, 0u32]);
     let lighting = this.byte_add(BGSTerrainChunk::lighting_property.off);
     typed_call!(
         animation::FAMILY,
@@ -274,11 +333,15 @@ pub fn chunk_new(
         animation::queued::pointer_init(e, lighting, Ptr::NULL)
     );
 
-    with_heap_context(e, 0x23, SOURCE_FILE, 0x30, |e| {
+    with_heap_context(e, HEAP_CHUNK, SOURCE_FILE, CHUNK_NEW_LINE, |e| {
         e.set(this, BGSTerrainChunk::node, node);
         let manager = manager_from_node(e, node);
         let world = Ptr::new(held(e, manager.cast()));
-        let allocation = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, 0x60));
+        let allocation = typed_call!(
+            crt::FAMILY,
+            0x0040_1000,
+            crt::crt_a::operator_new(e, BGSTerrainChunkLoadTask::SIZE)
+        );
         let task = if allocation.is_null() {
             Ptr::NULL
         } else {
@@ -302,7 +365,7 @@ pub fn chunk_new(
             cell_refs::queue::task_pointer_assign(e, task_slot.addr(), task.addr())
         );
         let task = held(e, task_slot);
-        e.vcall(task, 0x20, &[]);
+        e.vcall(task, SLOT_TASK_QUEUE, &[]);
         e.set(this, BGSTerrainChunk::done_loading, 0);
         e.set(this, BGSTerrainChunk::attached, 0);
         e.set(this, BGSTerrainChunk::prepared, 0);
@@ -374,13 +437,13 @@ pub fn chunk_drop(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         };
         let node = e.get(this, BGSTerrainChunk::node);
         let manager = manager_from_node(e, node);
-        let parent = e.call(0x004e_a9a0, &args![manager]).u32();
+        let parent = e.call(LOD_LAND_OBJECT, &args![manager]).u32();
         let object = held(e, slot);
-        e.vcall(parent, 0xe8, &args![object]);
+        e.vcall(parent, SLOT_DETACH_CHILD, &args![object]);
     } else if held(e, task_slot) != 0 {
         let task = held(e, task_slot);
         let manager = e.global::<u32>(TASK_MANAGER);
-        e.call(0x0044_ac40, &args![manager, task, 0u32]);
+        e.call(TASK_MANAGER_CANCEL_TASK, &args![manager, task, 0u32]);
     }
     typed_call!(FAMILY, 0x006f_b3d0, detach_water(e, this, 0));
     for field in [
@@ -389,7 +452,7 @@ pub fn chunk_drop(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         BGSTerrainChunk::reflected_water_node,
     ] {
         let object = held(e, this.byte_add(field.off));
-        e.call(0x00c4_5830, &args![object]);
+        e.call(DEFER_RELEASE, &args![object]);
     }
     typed_call!(
         cell_refs::FAMILY,
@@ -406,9 +469,9 @@ pub fn chunk_drop(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     ] {
         assign_scene_pointer(e, this.byte_add(field.off), 0);
     }
-    let purge_source = e.global::<u32>(0x011d_ea0c);
-    if e.call(0x005b_b4d0, &args![purge_source]).u8() != 0 {
-        e.call(0x00a6_1cd0, &args![]);
+    let purge_source = e.global::<u32>(PURGE_TEXTURE_OPTIONS);
+    if e.call(BYTE_AT_6, &args![purge_source]).u8() != 0 {
+        e.call(TEXTURE_PALETTE_PURGE_UNUSED, &args![]);
     }
     release(e, this.byte_add(BGSTerrainChunk::lighting_property.off));
     typed_call!(
@@ -491,7 +554,7 @@ pub fn attach_water(e: &mut Engine, this: Ptr<BGSTerrainChunk>, force: u8) {
         let system = water_system(e);
         let reference = e
             .call(
-                0x004e_4c80,
+                ADD_DISTANT_WATER,
                 &args![system, shape, world, water_root, node, reflected],
             )
             .ptr();
@@ -500,22 +563,22 @@ pub fn attach_water(e: &mut Engine, this: Ptr<BGSTerrainChunk>, force: u8) {
 
         let reference = e.get(this, part.reference);
         if !reference.is_null() {
-            let root = e.vcall(reference.addr(), 0x1d0, &[]).u32();
-            let object = e.vcall(root, 0xc, &[]).ptr();
+            let root = e.vcall(reference.addr(), SLOT_GET_3D, &[]).u32();
+            let object = e.vcall(root, SLOT_AS_NODE, &[]).ptr();
             let child = typed_call!(
                 dispatch::FAMILY,
                 0x0043_b4a0,
                 dispatch::scene::child(e, object, 0)
             );
-            let water = e.vcall(child.addr(), 0x14, &[]).u32();
+            let water = e.vcall(child.addr(), SLOT_WATER_CHILD_OBJECT, &[]).u32();
             assign_scene_pointer(e, node_slot, water);
         }
 
         let shape = held(e, shape_slot);
-        if e.vcall(shape, 0x28, &[]).u32() != 0 {
+        if e.vcall(shape, SLOT_AS_SEGMENTED_TRI_SHAPE, &[]).u32() != 0 {
             let shape = held(e, shape_slot);
-            let segmented = e.vcall(shape, 0x28, &[]).u32();
-            e.call(0x00a8_72d0, &args![segmented]);
+            let segmented = e.vcall(shape, SLOT_AS_SEGMENTED_TRI_SHAPE, &[]).u32();
+            e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![segmented]);
         }
     }
 }
@@ -536,25 +599,28 @@ pub fn detach_water(e: &mut Engine, this: Ptr<BGSTerrainChunk>, force: u8) {
             let world = held(e, manager.cast());
             let reference = e.get(this, part.reference);
             let system = water_system(e);
-            e.call(0x004e_5140, &args![system, reference, world, water_root]);
+            e.call(
+                REMOVE_DISTANT_WATER,
+                &args![system, reference, world, water_root],
+            );
         }
         let node_slot = this.byte_add(part.node.off);
         if held(e, node_slot) != 0 {
             let manager = chunk_manager(e, this);
             let water_root = manager_water_root(e, manager);
             let node = held(e, node_slot);
-            e.vcall(water_root.addr(), 0xe8, &args![node]);
+            e.vcall(water_root.addr(), SLOT_DETACH_CHILD, &args![node]);
         }
         let reference = e.get(this, part.reference);
         if !reference.is_null() {
-            e.vcall(reference.addr(), 0x10, &args![1u32]);
+            e.vcall(reference.addr(), SLOT_DELETE_WATER_REFERENCE, &args![1u32]);
         }
         e.set(this, part.reference, Ptr::NULL);
     }
 }
 
 fn lighting_property(e: &mut Engine, mesh_slot: Ptr) -> u32 {
-    let kind = e.call(0x0043_8220, &args![]).i32();
+    let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
     let mesh = held(e, mesh_slot);
     typed_call!(
         cell_refs::FAMILY,
@@ -584,7 +650,11 @@ pub fn texture(e: &mut Engine, this: Ptr<BGSTerrainChunk>, index: u32) -> u32 {
         ) as i32
             <= 12
     {
-        let getter = if index == 0 { 0x0054_0540 } else { 0x0054_0570 };
+        let getter = if index == 0 {
+            LIGHTING_DIFFUSE_TEXTURE
+        } else {
+            LIGHTING_NORMAL_MAP
+        };
         return e.call(getter, &args![property, 0u32]).u32();
     }
     let node = e.get(this, BGSTerrainChunk::node);
@@ -602,8 +672,8 @@ pub fn texture(e: &mut Engine, this: Ptr<BGSTerrainChunk>, index: u32) -> u32 {
     let node = e.get(this, BGSTerrainChunk::node);
     let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node.addr()));
     e.call(
-        0x005b_5e40,
-        &args![0x0106_e180u32, level, x as i16, y as i16],
+        PRINT_WARNING,
+        &args![MISSING_TERRAIN_TEXTURE_MESSAGE, level, x as i16, y as i16],
     );
     0
 }
@@ -615,22 +685,29 @@ pub fn prepare(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         return;
     }
     let property = lighting_property(e, mesh_slot);
-    e.call(0x0044_1130, &args![property, 0x21u32, 1u32]);
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![property, SHADER_FLAG_21, 1u32],
+    );
     typed_call!(
         FAMILY,
         0x006f_b940,
         set_blend_weights(e, Ptr::new(property), 0.0, 0.0, 1.0)
     );
     let mesh = held(e, mesh_slot);
-    e.call(0x00b5_7e30, &args![mesh, 0u32, 0u32]);
+    e.call(SHADER_MANAGER_PREPARE_OBJECT, &args![mesh, 0u32, 0u32]);
     assign_scene_pointer(
         e,
         this.byte_add(BGSTerrainChunk::lighting_property.off),
         property,
     );
-    for (setter, value) in [(0x0044_10d0, 0u32), (0x00a6_7050, 0x4000), (0x0044_10f0, 1)] {
+    for (setter, value) in [
+        (GEOMETRY_DATA_SET_BYTE_38, 0u32),
+        (GEOMETRY_SET_CONSISTENCY, SHADER_CONSISTENCY),
+        (GEOMETRY_DATA_SET_BYTE_39, 1),
+    ] {
         let mesh = held(e, mesh_slot);
-        let data = e.call(0x0054_95f0, &args![mesh]).u32();
+        let data = e.call(GEOMETRY_GET_DATA, &args![mesh]).u32();
         e.call(setter, &args![data, value]);
     }
     let mesh = held(e, mesh_slot);
@@ -639,20 +716,24 @@ pub fn prepare(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
         0x0040_30b0,
         magic::alchemy_item::addiction_item(e, Ptr::new(mesh))
     );
-    let precache = e.call(0x0043_c4b0, &args![]).u32();
+    let precache = e.call(RENDERER, &args![]).u32();
     let mesh = held(e, mesh_slot);
     let made = e
-        .vcall(renderer_object, 0x118, &args![mesh, property])
+        .vcall(
+            renderer_object,
+            SLOT_SHADER_OWNER_DATA,
+            &args![mesh, property],
+        )
         .u32();
     let mesh = held(e, mesh_slot);
-    e.vcall(precache, 0xec, &args![mesh, 0u32, 0u32, made]);
-    let renderer = e.call(0x0043_c4b0, &args![]).u32();
-    e.call(0x00e7_4120, &args![renderer]);
+    e.vcall(precache, SLOT_PRECACHE_MESH, &args![mesh, 0u32, 0u32, made]);
+    let renderer = e.call(RENDERER, &args![]).u32();
+    e.call(RENDERER_AFTER_QUEUE, &args![renderer]);
     e.set(this, BGSTerrainChunk::prepared, 1);
 }
 
 fn new_object(e: &mut Engine, size: u32, constructor: u32) -> u32 {
-    let allocation = e.call(0x00aa_13e0, &args![size]).u32();
+    let allocation = e.call(NI_OPERATOR_NEW, &args![size]).u32();
     if allocation == 0 {
         0
     } else {
@@ -662,11 +743,11 @@ fn new_object(e: &mut Engine, size: u32, constructor: u32) -> u32 {
 
 fn parent_of_chunk(e: &mut Engine, this: Ptr<BGSTerrainChunk>) -> u32 {
     let manager = chunk_manager(e, this);
-    e.call(0x004e_a9a0, &args![manager]).u32()
+    e.call(LOD_LAND_OBJECT, &args![manager]).u32()
 }
 
 fn copy_bound_vector(e: &mut Engine, to: Ptr, from: u32) {
-    for offset in [0, 4, 8] {
+    for offset in POINT3_OFFSETS {
         let word = e.mem.u32(from.wrapping_add(offset));
         e.mem.set_u32(to.addr().wrapping_add(offset), word);
     }
@@ -697,31 +778,24 @@ fn make_water_bounds(e: &mut Engine, this: Ptr<BGSTerrainChunk>, center: Ptr, ex
     );
     copy_bound_vector(e, extent, source);
     for part in [WATER, REFLECTED_WATER] {
-        let shape = new_object(e, 0x24, 0x00c3_7ec0);
+        let shape = new_object(e, BSMultiBoundAABB::SIZE, MULTI_BOUND_AABB_CONSTRUCT);
         let node = e.get(this, BGSTerrainChunk::node);
         let manager = manager_from_node(e, node);
         let world = held(e, manager.cast());
-        let height = e.call(0x0045_36e0, &args![world]).f64();
-        e.mem.set_u32(center.addr() + 8, x87_store32(height));
-        e.mem.set_u32(extent.addr() + 8, 0);
-        e.vcall(shape, 0xb8, &args![center]);
-        e.call(0x0043_9680, &args![shape, extent]);
-        let node = new_object(e, 0xb4, 0x00c4_6970);
+        let height = e.call(WORLD_SPACE_WATER_HEIGHT, &args![world]).f64();
+        e.mem
+            .set_u32(center.addr() + NiPoint3::z.off, x87_store32(height));
+        e.mem.set_u32(extent.addr() + NiPoint3::z.off, 0);
+        e.vcall(shape, SLOT_SET_BOUND_CENTER, &args![center]);
+        e.call(ROOT_SET_LOCAL_TRANSLATE, &args![shape, extent]);
+        let node = new_object(e, BSMultiBoundNode::SIZE, MULTI_BOUND_NODE_CONSTRUCT);
         let slot = this.byte_add(part.node.off);
         assign_scene_pointer(e, slot, node);
-        let bound = new_object(e, 0x10, 0x00c3_5e00);
-        e.call(0x004a_ddc0, &args![bound, shape]);
+        let bound = new_object(e, BSMultiBound::SIZE, MULTI_BOUND_CONSTRUCT);
+        e.call(MULTI_BOUND_SET_SHAPE, &args![bound, shape]);
         let node = held(e, slot);
-        e.call(0x0043_9920, &args![node, bound]);
+        e.call(MULTI_BOUND_SET_DATA, &args![node, bound]);
     }
-}
-
-fn zero_update(e: &mut Engine, update: Ptr) {
-    typed_call!(
-        game_update::FAMILY,
-        0x0043_d410,
-        game_update::frame::update_data_new(e, update.addr(), 0.0, 0, 0)
-    );
 }
 
 // Typed from 006facb0
@@ -735,16 +809,24 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
     e.set_global(CHUNK_COUNT, count);
     let scene_slot = this.byte_add(BGSTerrainChunk::scene_node.off);
     let mesh_slot = this.byte_add(BGSTerrainChunk::mesh.off);
-    e.with_stack(0x40, |e, frame| {
+    e.with_stack(ATTACH_FRAME_SIZE, |e, frame| {
         if held(e, scene_slot) != 0 {
             let parent = parent_of_chunk(e, this);
             let scene = held(e, scene_slot);
-            e.vcall(parent, 0xdc, &args![scene, 1u32]);
-            make_water_bounds(e, this, frame, frame.byte_add(0x10));
+            e.vcall(
+                parent,
+                SLOT_ATTACH_CHILD,
+                &args![scene, ATTACH_FIRST_AVAILABLE],
+            );
+            make_water_bounds(e, this, frame, frame.byte_add(WATER_EXTENT_OFFSET));
         } else {
             let parent = parent_of_chunk(e, this);
             let mesh = held(e, mesh_slot);
-            e.vcall(parent, 0xdc, &args![mesh, 1u32]);
+            e.vcall(
+                parent,
+                SLOT_ATTACH_CHILD,
+                &args![mesh, ATTACH_FIRST_AVAILABLE],
+            );
         }
         let mesh = held(e, mesh_slot);
         typed_call!(
@@ -752,8 +834,8 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
             0x00a5_a040,
             scene::properties::update_properties(e, Ptr::new(mesh))
         );
-        let update = frame.byte_add(0x20);
-        zero_update(e, update);
+        let update = frame.byte_add(ATTACH_UPDATE_OFFSET);
+        init_update_data(e, update.addr());
         let mesh = held(e, mesh_slot);
         typed_call!(
             scene::FAMILY,
@@ -761,8 +843,8 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
             scene::walk::update(e, Ptr::new(mesh), update.addr())
         );
         typed_call!(FAMILY, 0x006f_b170, attach_water(e, this, 0));
-        let update = frame.byte_add(0x30);
-        zero_update(e, update);
+        let update = frame.byte_add(WATER_UPDATE_OFFSET);
+        init_update_data(e, update.addr());
         let parent = parent_of_chunk(e, this);
         typed_call!(
             scene::FAMILY,
@@ -785,7 +867,12 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
 // Typed from 006f7140
 /// CheckFinished for the chunk and object-block load tasks, whose queue flag is at +0x30.
 pub fn check_finished(e: &mut Engine, this: Ptr) {
-    if !e.call(0x0043_caa0, &args![this]).bool() || e.mem.u8(this.addr().wrapping_add(0x30)) == 0 {
+    if !e.call(QUEUED_FILE_DONE, &args![this]).bool()
+        || e.mem.u8(this
+            .addr()
+            .wrapping_add(BGSTerrainChunkLoadTask::finished_queuing.off))
+            == 0
+    {
         return;
     }
     if typed_call!(
@@ -793,37 +880,32 @@ pub fn check_finished(e: &mut Engine, this: Ptr) {
         0x0069_b080,
         pathing::vertex_map::map_is_empty(e, this)
     ) {
-        e.vcall(e.global(TASK_MANAGER), 0x48, &args![this]);
+        e.vcall(
+            e.global(TASK_MANAGER),
+            SLOT_TASK_MANAGER_QUEUE,
+            &args![this],
+        );
     } else {
-        e.call(0x00c3_c930, &args![this]);
+        e.call(QUEUED_FILE_CHECK_FINISHED, &args![this]);
     }
 }
 
 // Typed from 006fa670
 pub fn add_loaded_chunk(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
-    e.with_stack(4, |e, item| {
-        e.mem.set_u32(item.addr(), this.addr());
-        e.call(0x0090_5820, &args![CHUNKS_LOADED, item]);
-    });
-}
-
-fn world_names(e: &mut Engine, world: Ptr) -> (u32, u32) {
-    let first = e.vcall(world.addr(), 0x130, &[]).u32();
-    let second = e.vcall(world.addr(), 0x130, &[]).u32();
-    (first, second)
+    call_loaded_list(e, LIST_APPEND, CHUNKS_LOADED, this.addr());
 }
 
 // Typed from 006faad0
 pub fn mesh_path(e: &mut Engine, buffer: Ptr, world: Ptr, level: u32, x: u16, y: u16) {
-    let (first, second) = world_names(e, world);
+    let (first, second) = world_names(e, world.addr());
     e.call(
         SPRINTF_S,
-        &args![buffer, 0x104u32, MESH_PATH, second, first, level, x as i16, y as i16],
+        &args![buffer, MAX_PATH, MESH_PATH, second, first, level, x as i16, y as i16],
     );
 }
 
 fn texture_path(e: &mut Engine, buffer: Ptr, world: Ptr, level: u32, x: u16, y: u16, format: u32) {
-    let (first, second) = world_names(e, world);
+    let (first, second) = world_names(e, world.addr());
     e.call(
         SPRINTF,
         &args![buffer, format, second, first, level, x as i16, y as i16],
@@ -850,7 +932,7 @@ pub fn load_task_new(
     y: u32,
     level: u32,
 ) -> Ptr<BGSTerrainChunkLoadTask> {
-    e.call(0x00c3_ce60, &args![this, 3u32]);
+    e.call(QUEUED_FILE_ENTRY_CONSTRUCT, &args![this, BLOCK_FILE_TYPE]);
     e.set(this, BGSTerrainChunkLoadTask::vtable, CHUNK_TASK_VTABLE);
     e.set(this, BGSTerrainChunkLoadTask::finished_queuing, 0);
     e.set(this, BGSTerrainChunkLoadTask::x, x);
@@ -871,16 +953,22 @@ pub fn load_task_new(
         );
     }
     e.set(this, BGSTerrainChunkLoadTask::canceled, 0);
-    e.with_stack(0x104, |e, buffer| {
+    e.with_stack(MAX_PATH, |e, buffer| {
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
         typed_call!(
             FAMILY,
             0x006f_aad0,
             mesh_path(e, buffer, world, level, crt::low_half(x), crt::low_half(y))
         );
-        e.call(0x00c3_cee0, &args![this, buffer.byte_add(5)]);
+        e.call(
+            QUEUED_FILE_ENTRY_SET_FILE_NAME,
+            &args![this, buffer.byte_add(DATA_PATH_PREFIX_LEN)],
+        );
     });
-    e.call(0x00c3_cf60, &args![this, 0u32]);
+    e.call(
+        QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+        &args![this, DEFAULT_ARCHIVE],
+    );
     this
 }
 
@@ -891,7 +979,7 @@ pub fn load_task_delete(
     flags: u32,
 ) -> Ptr<BGSTerrainChunkLoadTask> {
     typed_call!(FAMILY, 0x006f_bb10, load_task_drop(e, this));
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -923,12 +1011,12 @@ pub fn load_task_drop(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
             dispatch::refs::release_held(e, this.byte_add(field.off))
         );
     }
-    e.call(0x00c3_cea0, &args![this]);
+    e.call(QUEUED_FILE_ENTRY_DESTRUCT, &args![this]);
 }
 
 // Typed from 006fbbd0
 pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
-    e.with_stack(0x108 + 0x10c, |e, diffuse| {
+    e.with_stack(PADDED_PATH_SIZE + QUEUE_NORMAL_PATH_SIZE, |e, diffuse| {
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
         let level = e.get(this, BGSTerrainChunkLoadTask::level);
         let x = e
@@ -944,7 +1032,7 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
         );
         queue_texture(e, this.cast(), diffuse);
 
-        let normal_map = diffuse.byte_add(0x108);
+        let normal_map = diffuse.byte_add(PADDED_PATH_SIZE);
         let world = e.get(this, BGSTerrainChunkLoadTask::world);
         let level = e.get(this, BGSTerrainChunkLoadTask::level);
         let x = e
@@ -961,7 +1049,7 @@ pub fn queue_chunk_load(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>) {
         queue_texture(e, this.cast(), normal_map);
     });
     e.set(this, BGSTerrainChunkLoadTask::finished_queuing, 1);
-    e.vcall(this.addr(), 0x28, &[]);
+    e.vcall(this.addr(), SLOT_TASK_CHECK_FINISHED, &[]);
 }
 
 // Typed from 006fbcd0
@@ -972,7 +1060,7 @@ pub fn cancel_chunk_load(
     second: u32,
 ) {
     e.set(this, BGSTerrainChunkLoadTask::canceled, 1);
-    e.call(0x00c3_cb70, &args![this, first, second]);
+    e.call(QUEUED_FILE_CANCEL, &args![this, first, second]);
 }
 
 // Typed from 006fc400
@@ -985,7 +1073,10 @@ pub fn describe_chunk_load(
     let x = e.get(this, BGSTerrainChunkLoadTask::x);
     let y = e.get(this, BGSTerrainChunkLoadTask::y);
     let level = e.get(this, BGSTerrainChunkLoadTask::level);
-    e.call(SPRINTF_S, &args![buffer, size, 0x0106_e2a4u32, x, y, level]);
+    e.call(
+        SPRINTF_S,
+        &args![buffer, size, CHUNK_TASK_DESCRIPTION_FORMAT, x, y, level],
+    );
     true
 }
 
@@ -1072,23 +1163,31 @@ pub fn show_geometry(e: &mut Engine, this: Ptr<BGSTerrainChunk>) {
 }
 
 // Typed from 006fb940
-/// Stores the lighting property's three blend weights.
 pub fn set_blend_weights(e: &mut Engine, this: Ptr, x: f32, y: f32, z: f32) {
-    e.mem
-        .set_u32(this.addr().wrapping_add(0xf0), x87_quiet_bits(x.to_bits()));
-    e.mem
-        .set_u32(this.addr().wrapping_add(0xf4), x87_quiet_bits(y.to_bits()));
-    e.mem
-        .set_u32(this.addr().wrapping_add(0xf8), x87_quiet_bits(z.to_bits()));
+    e.mem.set_u32(
+        this.addr().wrapping_add(LIGHTING_BLEND_X),
+        x87_quiet_bits(x.to_bits()),
+    );
+    e.mem.set_u32(
+        this.addr().wrapping_add(LIGHTING_BLEND_Y),
+        x87_quiet_bits(y.to_bits()),
+    );
+    e.mem.set_u32(
+        this.addr().wrapping_add(LIGHTING_BLEND_Z),
+        x87_quiet_bits(z.to_bits()),
+    );
 }
 
 // Typed from 006fbfe0
 /// BSSegmentedTriShape::GetNumSegments (Xbox PDB).
 pub fn num_segments(e: &mut Engine, this: Ptr) -> u32 {
-    if e.mem.u8(this.addr().wrapping_add(0xcd)) != 0 {
+    if e.mem.u8(this.addr().wrapping_add(FORCE_SINGLE_SEGMENT)) != 0 {
         1
     } else {
-        e.mem.u32(this.addr().wrapping_add(0xc8))
+        e.mem.u32(
+            this.addr()
+                .wrapping_add(BSSegmentedTriShape::iNumSegments.off),
+        )
     }
 }
 

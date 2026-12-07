@@ -4,12 +4,16 @@
 //! Floating-point math follows the original x87 operations and stores, using the running
 //! thread's precision.
 
-use crate::scene;
+use crate::{game_update, scene};
 use engine_core::typed::{leaf, Family, FamilyId, Threads};
 use engine_core::{args, typed_call, AbiFn, Engine, Ptr};
 
-use self::layout::{SimpleArray, MODEL_LOADER};
+use self::calls::{MODEL_LOADER_QUEUE_TEXTURE, STREAM_ROOT, TASK_PRIORITY};
+use self::layout::{
+    SimpleArray, HEAP_CONTEXT_GUARD_SIZE, HEAP_SCOPE_MODE, MODEL_LOADER, SLOT_FORM_NAME, WORD_SIZE,
+};
 
+pub mod calls;
 pub mod layout;
 pub mod object_block;
 pub mod runs;
@@ -47,7 +51,7 @@ pub fn with_heap_context<R>(
     line: u32,
     body: impl FnOnce(&mut Engine) -> R,
 ) -> R {
-    e.with_stack(4, |e, guard| {
+    e.with_stack(HEAP_CONTEXT_GUARD_SIZE, |e, guard| {
         with_heap_context_at(e, guard, context, source_file, line, body)
     })
 }
@@ -63,7 +67,7 @@ fn with_heap_context_at<R>(
     typed_call!(
         scene::FAMILY,
         0x0040_4eb0,
-        scene::helpers::scope_enter(e, guard, context, 1, source_file, line)
+        scene::helpers::scope_enter(e, guard, context, HEAP_SCOPE_MODE, source_file, line)
     );
     let value = body(e);
     typed_call!(
@@ -98,14 +102,42 @@ pub(crate) fn coordinate_from_word(word: u32) -> i16 {
     crate::crt::low_half(word) as i16
 }
 
+fn read_world_name(e: &mut Engine, world: u32) -> u32 {
+    e.vcall(world, SLOT_FORM_NAME, &[]).u32()
+}
+
+fn world_names(e: &mut Engine, world: u32) -> (u32, u32) {
+    let file = read_world_name(e, world);
+    let directory = read_world_name(e, world);
+    (file, directory)
+}
+
+fn init_update_data(e: &mut Engine, buffer: u32) {
+    typed_call!(
+        game_update::FAMILY,
+        0x0043_d410,
+        game_update::frame::update_data_new(e, buffer, 0.0, 0, 0)
+    );
+}
+
+fn call_loaded_list(e: &mut Engine, callee: u32, list: u32, value: u32) {
+    e.with_stack(WORD_SIZE, |e, item| {
+        e.mem.set_u32(item.addr(), value);
+        e.call(callee, &args![list, item]);
+    });
+}
+
 fn stream_object(e: &mut Engine, stream: Ptr, index: u32) -> u32 {
-    e.call(0x0043_b200, &args![stream, index]).u32()
+    e.call(STREAM_ROOT, &args![stream, index]).u32()
 }
 
 fn queue_texture(e: &mut Engine, task: Ptr, buffer: Ptr) {
-    let priority = e.call(0x0043_cc60, &args![task]).u32();
+    let priority = e.call(TASK_PRIORITY, &args![task]).u32();
     let loader: u32 = e.global(MODEL_LOADER);
-    e.call(0x0044_36c0, &args![loader, buffer, priority, task]);
+    e.call(
+        MODEL_LOADER_QUEUE_TEXTURE,
+        &args![loader, buffer, priority, task],
+    );
 }
 
 fn array_len(e: &mut Engine, array: Ptr<SimpleArray>) -> u32 {

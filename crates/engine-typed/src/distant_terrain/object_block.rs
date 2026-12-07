@@ -1,23 +1,49 @@
 use super::{assign_scene_pointer, coordinate_from_word, held, queue_texture, stream_object};
 use engine_core::extend::Hook;
 use engine_core::typed::leaf;
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
-use super::layout::{
-    BGSDistantObjectBlock, BGSDistantObjectBlockLoadTask, SimpleList, BLOCKS_LOADED,
-    HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
-    TES,
+use super::calls::{
+    ALPHA_PROPERTY_TYPE, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_FUNCTION,
+    ALPHA_SET_THRESHOLD, BS_SHADER_MANAGER_GET_SHADER, BS_SHADER_PROPERTY_SET_FLAG,
+    BS_STREAM_DESTRUCT, BS_STREAM_LOAD, BYTE_AT_24, CELL_ALL_3D_FADING_IN, FILE_EXISTS,
+    GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
+    GEOMETRY_SET_CONSISTENCY, LIST_APPEND, LIST_REMOVE_ITEM, LOD_OBJECTS_OBJECT,
+    LOD_PATH_HOOK_SITE, NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY,
+    NI_AV_OBJECT_REMOVE_PROPERTY, NI_OPERATOR_NEW, NI_POINTER_DIFFERS, PRINT_WARNING,
+    QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
+    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
+    RENDERER, RENDERER_AFTER_QUEUE, SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT,
+    TASK_MANAGER_CANCEL_TASK, TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
 };
+use super::layout::*;
+use super::{call_loaded_list, init_update_data, world_names};
 use super::{delete_terrain_allocation, runs, with_heap_context, FAMILY};
 use crate::{
     ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
 };
 
-const PRINT_FORMATTED: u32 = 0x0040_6d00;
+use crate::culling::layout::NiPoint3;
 
-fn world_name(e: &mut Engine, world: u32) -> u32 {
-    e.vcall(world, 0x130, &args![]).u32()
-}
+const PLAYER_POST_APOCALYPSE: u32 = 0xdf2;
+const ASYNC_LOAD_LINE: u32 = 0x240;
+const RELOAD_LINE: u32 = 0x250;
+const HIGH_PRIORITY_RELOAD_LINE: u32 = 0x272;
+const TASK_RUN_LINE: u32 = 0x39a;
+const OBJECT_STREAM_STORAGE_SIZE: u32 = 0x5d4;
+const SHADER_FLAG_22: u32 = 0x22;
+const SHADER_FLAG_37: u32 = 0x37;
+const SHADER_PROPERTY_KIND: u32 = 3;
+
+const BLOCK_PATH_FORMAT: u32 = 0x0106_da7c;
+const HIGH_PRIORITY_BLOCK_PATH_FORMAT: u32 = 0x0106_dab8;
+const POST_APOCALYPSE_BLOCK_PATH_FORMAT: u32 = 0x0106_daf8;
+const STINGER_PATH_FORMAT: u32 = 0x0106_db44;
+const HIGH_PRIORITY_STINGER_PATH_FORMAT: u32 = 0x0106_db80;
+const DIFFUSE_TEXTURE_PATH_FORMAT: u32 = 0x0106_dbc4;
+const NORMAL_TEXTURE_PATH_FORMAT: u32 = 0x0106_dbfc;
+const MISSING_SEGMENTED_SHAPE_MESSAGE: u32 = 0x0106_dc70;
+const OBJECT_TASK_DESCRIPTION_FORMAT: u32 = 0x0106_dcbc;
 
 fn write_mesh_path(
     e: &mut Engine,
@@ -28,13 +54,12 @@ fn write_mesh_path(
     y: u16,
     format: u32,
 ) {
-    let filename_world = world_name(e, world);
-    let directory_world = world_name(e, world);
+    let (filename_world, directory_world) = world_names(e, world);
     e.call(
-        PRINT_FORMATTED,
+        SPRINTF_S,
         &args![
             buffer,
-            0x104u32,
+            MAX_PATH,
             format,
             directory_world,
             filename_world,
@@ -46,17 +71,16 @@ fn write_mesh_path(
 }
 
 fn write_texture_path(e: &mut Engine, buffer: u32, world: u32, format: u32) {
-    let filename_world = world_name(e, world);
-    let directory_world = world_name(e, world);
+    let (filename_world, directory_world) = world_names(e, world);
     e.call(
-        PRINT_FORMATTED,
-        &args![buffer, 0x104u32, format, directory_world, filename_world],
+        SPRINTF_S,
+        &args![buffer, MAX_PATH, format, directory_world, filename_world],
     );
 }
 
 // Typed from 006f55f0
 pub fn block_path(e: &mut Engine, buffer: u32, world: u32, level: u32, x: u16, y: u16) {
-    write_mesh_path(e, buffer, world, level, x, y, 0x0106_da7c);
+    write_mesh_path(e, buffer, world, level, x, y, BLOCK_PATH_FORMAT);
 }
 
 // Typed from 006f5640
@@ -68,7 +92,15 @@ pub fn high_priority_block_path(
     x: u16,
     y: u16,
 ) {
-    write_mesh_path(e, buffer, world, level, x, y, 0x0106_dab8);
+    write_mesh_path(
+        e,
+        buffer,
+        world,
+        level,
+        x,
+        y,
+        HIGH_PRIORITY_BLOCK_PATH_FORMAT,
+    );
 }
 
 // Typed from 006f5690
@@ -80,12 +112,20 @@ pub fn post_apocalypse_block_path(
     x: u16,
     y: u16,
 ) {
-    write_mesh_path(e, buffer, world, level, x, y, 0x0106_daf8);
+    write_mesh_path(
+        e,
+        buffer,
+        world,
+        level,
+        x,
+        y,
+        POST_APOCALYPSE_BLOCK_PATH_FORMAT,
+    );
 }
 
 // Typed from 006f56e0
 pub fn stinger_path(e: &mut Engine, buffer: u32, world: u32, level: u32, x: u16, y: u16) {
-    write_mesh_path(e, buffer, world, level, x, y, 0x0106_db44);
+    write_mesh_path(e, buffer, world, level, x, y, STINGER_PATH_FORMAT);
 }
 
 // Typed from 006f5730
@@ -97,17 +137,25 @@ pub fn high_priority_stinger_path(
     x: u16,
     y: u16,
 ) {
-    write_mesh_path(e, buffer, world, level, x, y, 0x0106_db80);
+    write_mesh_path(
+        e,
+        buffer,
+        world,
+        level,
+        x,
+        y,
+        HIGH_PRIORITY_STINGER_PATH_FORMAT,
+    );
 }
 
 // Typed from 006f5780
 pub fn diffuse_texture_path(e: &mut Engine, buffer: u32, world: u32) {
-    write_texture_path(e, buffer, world, 0x0106_dbc4);
+    write_texture_path(e, buffer, world, DIFFUSE_TEXTURE_PATH_FORMAT);
 }
 
 // Typed from 006f57c0
 pub fn normal_texture_path(e: &mut Engine, buffer: u32, world: u32) {
-    write_texture_path(e, buffer, world, 0x0106_dbfc);
+    write_texture_path(e, buffer, world, NORMAL_TEXTURE_PATH_FORMAT);
 }
 
 // Typed from 006f5800
@@ -122,13 +170,12 @@ pub fn block_scene_node(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, stinge
 }
 
 // Typed from 006f5840
-/// Clears the cull results of the loaded object blocks' multibounds.
 pub fn reset_object_block_cull_results(e: &mut Engine) {
     let mut node = Ptr::<SimpleList>::new(BLOCKS_LOADED);
     while !node.is_null() {
         let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node.addr()));
         let block = e.get(Ptr::new(item), SimpleList::item);
-        if block != 0 && e.call(0x0054_3c30, &args![block]).u8() == 0 {
+        if block != 0 && e.call(BYTE_AT_24, &args![block]).u8() == 0 {
             for stinger in [false, true] {
                 let object = typed_call!(
                     FAMILY,
@@ -163,7 +210,6 @@ pub fn reset_object_block_cull_results(e: &mut Engine) {
 }
 
 // Typed from 006f5a70
-/// Clears application culling on a scene object and its descendants.
 pub fn show_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, object: u32) {
     if object != 0 {
         typed_call!(
@@ -172,10 +218,10 @@ pub fn show_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, object: u3
             scene::trees::set_app_culled(e, Ptr::new(object), 0)
         );
     }
-    if e.vcall(object, 0x0c, &args![]).u32() == 0 {
+    if e.vcall(object, SLOT_AS_NODE, &args![]).u32() == 0 {
         return;
     }
-    let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+    let node = Ptr::new(e.vcall(object, SLOT_AS_NODE, &args![]).u32());
     let mut index = 0;
     while index
         < typed_call!(
@@ -218,10 +264,10 @@ pub fn set_subtree_visibility(e: &mut Engine, object: u32, visible: u8) {
             scene::trees::set_app_culled(e, Ptr::new(object), u8::from(visible == 0))
         );
     }
-    if e.vcall(object, 0x0c, &args![]).u32() == 0 {
+    if e.vcall(object, SLOT_AS_NODE, &args![]).u32() == 0 {
         return;
     }
-    let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+    let node = Ptr::new(e.vcall(object, SLOT_AS_NODE, &args![]).u32());
     let mut index = 0;
     while index
         < typed_call!(
@@ -253,8 +299,8 @@ pub fn update_stinger_visibility(
     first: u16,
     second: u16,
 ) {
-    if e.vcall(object, 0x0c, &args![]).u32() != 0 {
-        let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+    if e.vcall(object, SLOT_AS_NODE, &args![]).u32() != 0 {
+        let node = Ptr::new(e.vcall(object, SLOT_AS_NODE, &args![]).u32());
         let mut index = 0;
         while index
             < typed_call!(
@@ -280,13 +326,13 @@ pub fn update_stinger_visibility(
         return;
     }
 
-    let cell_ready = e.with_stack(0xc, |e, point| {
+    let cell_ready = e.with_stack(NiPoint3::SIZE, |e, point| {
         let position = typed_call!(
             draw::FAMILY,
             0x0045_bb80,
             draw::packet::world_translate(e, object)
         );
-        for offset in [0, 4, 8] {
+        for offset in POINT3_OFFSETS {
             e.mem
                 .set_u32(point.addr() + offset, e.mem.u32(position + offset));
         }
@@ -296,13 +342,15 @@ pub fn update_stinger_visibility(
             0x004f_d3e0,
             multibound::getters::world_space(e, Ptr::new(tes))
         );
-        let cell = e.call(0x0058_7550, &args![world, point]).u32();
+        let cell = e
+            .call(WORLD_GET_CELL_FROM_WORLD_COORD, &args![world, point])
+            .u32();
         let tes: u32 = e.global(TES);
         typed_call!(
             cell_refs::FAMILY,
             0x0045_11e0,
             cell_refs::attach::is_cell_loaded(e, tes, cell, 1)
-        ) && e.call(0x0055_7d30, &args![cell]).bool()
+        ) && e.call(CELL_ALL_3D_FADING_IN, &args![cell]).bool()
     });
     typed_call!(
         FAMILY,
@@ -313,18 +361,15 @@ pub fn update_stinger_visibility(
 
 // Typed from 006f6090
 pub fn list_loaded_block(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
-    e.with_stack(4, |e, item| {
-        e.mem.set_u32(item.addr(), this.addr());
-        e.call(0x0090_5820, &args![BLOCKS_LOADED, item]);
-    });
+    call_loaded_list(e, LIST_APPEND, BLOCKS_LOADED, this.addr());
 }
 
 // Typed from 006f60c0
 pub fn unlist_loaded_block(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
-    e.with_stack(4, |e, item| {
+    e.with_stack(WORD_SIZE, |e, item| {
         while typed_call!(FAMILY, 0x006f_6100, is_block_listed(e, this)) {
             e.mem.set_u32(item.addr(), this.addr());
-            e.call(0x0090_5330, &args![BLOCKS_LOADED, item]);
+            e.call(LIST_REMOVE_ITEM, &args![BLOCKS_LOADED, item]);
         }
     });
 }
@@ -365,7 +410,7 @@ pub fn take_loaded_objects(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, tak
             continue;
         }
         let task = held(e, Ptr::new(holder));
-        if !e.call(0x0044_9110, &args![task]).bool() {
+        if !e.call(TASK_STATE_AT_LEAST_4, &args![task]).bool() {
             continue;
         }
         if take {
@@ -393,7 +438,7 @@ pub fn take_loaded_objects(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, tak
 
 // Typed from 006f6520
 pub fn player_post_apocalypse(e: &mut Engine, player: Ptr) -> u8 {
-    e.mem.u8(player.addr() + 0xdf2)
+    e.mem.u8(player.addr() + PLAYER_POST_APOCALYPSE)
 }
 
 // Typed from 006f73b0
@@ -402,8 +447,6 @@ pub fn mark_for_detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
 }
 
 const SOURCE_FILE: u32 = 0x0106_da18;
-const FILE_EXISTS: u32 = 0x0045_6a20;
-const TASK_SLOT_QUEUE: u32 = 0x20;
 
 fn copy_pointer(e: &mut Engine, to: Ptr, from: Ptr) {
     typed_call!(
@@ -424,7 +467,11 @@ fn allocate_load_task(
     flag: impl FnOnce(&mut Engine) -> u8,
     priority: u8,
 ) -> u32 {
-    let task = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, 0x58));
+    let task = typed_call!(
+        crt::FAMILY,
+        0x0040_1000,
+        crt::crt_a::operator_new(e, BGSDistantObjectBlockLoadTask::SIZE)
+    );
     if task.is_null() {
         return 0;
     }
@@ -458,7 +505,7 @@ pub fn queue_high_priority_load(
     y: i16,
 ) {
     type Block = BGSDistantObjectBlock;
-    with_heap_context(e, 0x24, SOURCE_FILE, 0x240, |e| {
+    with_heap_context(e, HEAP_OBJECTS, SOURCE_FILE, ASYNC_LOAD_LINE, |e| {
         copy_pointer(
             e,
             this.byte_add(Block::old_mesh.off).cast(),
@@ -468,7 +515,7 @@ pub fn queue_high_priority_load(
         let holder = this.addr() + Block::load_task.off;
         assign_task(e, holder, task);
         let task = held(e, Ptr::new(holder));
-        e.vcall(task, TASK_SLOT_QUEUE, &args![]);
+        e.vcall(task, SLOT_TASK_QUEUE, &args![]);
         e.set(this, Block::done_loading, 0);
         e.set(this, Block::attached, 0);
     });
@@ -484,8 +531,12 @@ fn reload_block(
     high_priority: bool,
 ) {
     type Block = BGSDistantObjectBlock;
-    let line = if high_priority { 0x272 } else { 0x250 };
-    with_heap_context(e, 0x24, SOURCE_FILE, line, |e| {
+    let line = if high_priority {
+        HIGH_PRIORITY_RELOAD_LINE
+    } else {
+        RELOAD_LINE
+    };
+    with_heap_context(e, HEAP_OBJECTS, SOURCE_FILE, line, |e| {
         copy_pointer(
             e,
             this.byte_add(Block::old_mesh.off).cast(),
@@ -501,7 +552,7 @@ fn reload_block(
             if held(e, Ptr::new(holder)) != 0 {
                 let task = held(e, Ptr::new(holder));
                 let manager: u32 = e.global(TASK_MANAGER);
-                e.call(0x0044_ac40, &args![manager, task, 0u32]);
+                e.call(TASK_MANAGER_CANCEL_TASK, &args![manager, task, 0u32]);
                 assign_task(e, holder, 0);
             }
         }
@@ -530,7 +581,7 @@ fn reload_block(
         assign_task(e, holder, task);
         e.set(this, Block::detach_count, 0);
         let task = held(e, Ptr::new(holder));
-        e.vcall(task, TASK_SLOT_QUEUE, &args![]);
+        e.vcall(task, SLOT_TASK_QUEUE, &args![]);
         e.set(this, Block::done_loading, 0);
         e.set(this, Block::attached, 0);
         e.set(this, Block::high_priority, u8::from(high_priority));
@@ -593,7 +644,7 @@ pub fn construct_load_task(
     stinger: u8,
 ) -> Ptr<BGSDistantObjectBlockLoadTask> {
     type Task = BGSDistantObjectBlockLoadTask;
-    e.call(0x00c3_ce60, &args![this, 3u32]);
+    e.call(QUEUED_FILE_ENTRY_CONSTRUCT, &args![this, BLOCK_FILE_TYPE]);
     e.set(this, Task::vtable, OBJECT_TASK_VTABLE);
     e.set(this, Task::finished_queuing, 0);
     e.set(this, Task::x, x);
@@ -610,7 +661,7 @@ pub fn construct_load_task(
     }
     e.set(this, Task::canceled, 0);
     e.set(this, Task::stinger, stinger);
-    e.with_stack(0x104, |e, name| {
+    e.with_stack(MAX_PATH, |e, name| {
         let name = name.addr();
         let world_space = e.get(this, Task::world).addr();
         let x16 = crt::low_half(x);
@@ -618,11 +669,14 @@ pub fn construct_load_task(
         let swapped = stinger == 0
             && high_priority == 0
             && e.hook_users(Hook::MakeObjLODPath) != 0
-            && e.site(0x006f_6df1, &[world_space, level, x, y, name])
+            && e.site(LOD_PATH_HOOK_SITE, &[world_space, level, x, y, name])
                 .is_some();
         if swapped {
-            if e.call(FILE_EXISTS, &args![name, 0u32, 0u32, u32::MAX])
-                .u32()
+            if e.call(
+                FILE_EXISTS,
+                &args![name, NO_PATH_OUTPUT, DEFAULT_FILE_SEARCH_FLAGS, u32::MAX],
+            )
+            .u32()
                 == 0
             {
                 let world_space = e.get(this, Task::world).addr();
@@ -653,8 +707,11 @@ pub fn construct_load_task(
                     0x006f_5690,
                     post_apocalypse_block_path(e, name, world_space, level, x16, y16)
                 );
-                if e.call(FILE_EXISTS, &args![name, 0u32, 0u32, u32::MAX])
-                    .u32()
+                if e.call(
+                    FILE_EXISTS,
+                    &args![name, NO_PATH_OUTPUT, DEFAULT_FILE_SEARCH_FLAGS, u32::MAX],
+                )
+                .u32()
                     == 0
                 {
                     let world_space = e.get(this, Task::world).addr();
@@ -684,9 +741,15 @@ pub fn construct_load_task(
                 stinger_path(e, name, world_space, level, x16, y16)
             );
         }
-        e.call(0x00c3_cee0, &args![this, name + 5]);
+        e.call(
+            QUEUED_FILE_ENTRY_SET_FILE_NAME,
+            &args![this, name + DATA_PATH_PREFIX_LEN],
+        );
     });
-    e.call(0x00c3_cf60, &args![this, 0u32]);
+    e.call(
+        QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+        &args![this, DEFAULT_ARCHIVE],
+    );
     this
 }
 
@@ -697,7 +760,7 @@ pub fn delete_load_task(
     flags: u32,
 ) -> Ptr<BGSDistantObjectBlockLoadTask> {
     typed_call!(FAMILY, 0x006f_6fe0, destroy_load_task(e, this));
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -721,15 +784,15 @@ pub fn destroy_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask
         0x0045_cec0,
         dispatch::refs::release_held(e, mesh)
     );
-    e.call(0x00c3_cea0, &args![this]);
+    e.call(QUEUED_FILE_ENTRY_DESTRUCT, &args![this]);
 }
 
 // Typed from 006f7070
 pub fn queue_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
     type Task = BGSDistantObjectBlockLoadTask;
     if e.get(this, Task::stinger) == 0 {
-        e.with_stack(0x104, |e, diffuse| {
-            e.with_stack(0x104, |e, normal| {
+        e.with_stack(MAX_PATH, |e, diffuse| {
+            e.with_stack(MAX_PATH, |e, normal| {
                 let world = e.get(this, Task::world).addr();
                 typed_call!(
                     FAMILY,
@@ -748,14 +811,14 @@ pub fn queue_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>)
         });
     }
     e.set(this, Task::finished_queuing, 1);
-    e.vcall(this.addr(), 0x28, &args![]);
+    e.vcall(this.addr(), SLOT_TASK_CHECK_FINISHED, &args![]);
 }
 
 // Typed from 006f71a0
 pub fn cancel_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>, a: u32, b: u32) {
     if e.get(this, BGSDistantObjectBlockLoadTask::canceled) == 0 {
         e.set(this, BGSDistantObjectBlockLoadTask::canceled, 1);
-        e.call(0x00c3_cb70, &args![this, a, b]);
+        e.call(QUEUED_FILE_CANCEL, &args![this, a, b]);
     }
 }
 
@@ -766,21 +829,31 @@ fn task_name(e: &mut Engine, task: Ptr<BGSDistantObjectBlockLoadTask>) -> u32 {
 // Typed from 006f71e0
 pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
     type Task = BGSDistantObjectBlockLoadTask;
-    with_heap_context(e, 0x24, SOURCE_FILE, 0x39a, |e| {
-        let file = e.call(0x00c3_cff0, &args![this, 0u32, 1u32]).u32();
+    with_heap_context(e, HEAP_OBJECTS, SOURCE_FILE, TASK_RUN_LINE, |e| {
+        let file = e
+            .call(
+                QUEUED_FILE_ENTRY_GET_FILE,
+                &args![this, DEFAULT_ARCHIVE, QUEUED_FILE_OPEN_MODE],
+            )
+            .u32();
         let found = file != 0 || {
             let name = task_name(e, this);
-            e.call(FILE_EXISTS, &args![name, 0u32, 6u32, 1u32]).u32() != 0
+            e.call(
+                FILE_EXISTS,
+                &args![name, NO_PATH_OUTPUT, FILE_CHECK_SEARCH_FLAGS, 1u32],
+            )
+            .u32()
+                != 0
         };
-        e.with_stack(0x5d4, |e, stream| {
-            e.call(0x0043_cfd0, &args![stream]);
+        e.with_stack(OBJECT_STREAM_STORAGE_SIZE, |e, stream| {
+            e.call(STREAM_CONSTRUCT, &args![stream]);
             let loaded = found && {
                 let name = task_name(e, this);
-                e.call(0x00c3_a8a0, &args![stream, name, file]).bool()
+                e.call(BS_STREAM_LOAD, &args![stream, name, file]).bool()
             };
             if loaded {
                 let object = stream_object(e, stream, 0);
-                let mesh = if e.vcall(object, 0xc, &args![]).u32() != 0 {
+                let mesh = if e.vcall(object, SLOT_AS_NODE, &args![]).u32() != 0 {
                     let object = stream_object(e, stream, 0);
                     let holder = this.byte_add(Task::scene_node.off).cast::<()>();
                     assign_scene_pointer(e, holder, object);
@@ -801,7 +874,7 @@ pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
                     typed_call!(FAMILY, 0x006f_73b0, mark_for_detach(e, block));
                 }
             }
-            e.call(0x0043_d090, &args![stream]);
+            e.call(BS_STREAM_DESTRUCT, &args![stream]);
         });
     });
 }
@@ -823,11 +896,14 @@ pub fn finish_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>
                 game_update::cell_frame::terrain_set_flag(e, manager, 1)
             );
             let mesh = held(e, mesh_slot);
-            if e.vcall(mesh, 0x28, &args![]).u32() == 0 {
+            if e.vcall(mesh, SLOT_AS_SEGMENTED_TRI_SHAPE, &args![]).u32() == 0 {
                 let level = e.get(this, Task::level);
                 let x = e.get(this, Task::x);
                 let y = e.get(this, Task::y);
-                e.call(0x005b_5e40, &args![0x0106_dc70u32, level, x, y]);
+                e.call(
+                    PRINT_WARNING,
+                    &args![MISSING_SEGMENTED_SHAPE_MESSAGE, level, x, y],
+                );
             }
         } else {
             assign_scene_pointer(e, mesh_slot, 0);
@@ -851,33 +927,33 @@ pub fn load_task_description(
     let y = e.get(this, Task::y);
     let level = e.get(this, Task::level);
     e.call(
-        PRINT_FORMATTED,
-        &args![buffer, size, 0x0106_dcbcu32, x, y, level],
+        SPRINTF_S,
+        &args![buffer, size, OBJECT_TASK_DESCRIPTION_FORMAT, x, y, level],
     );
     true
 }
 
-const DETACH_CHILD_SLOT: u32 = 0xe8;
-const ATTACH_CHILD_SLOT: u32 = 0xdc;
-const RENDERER: u32 = 0x0043_c4b0;
-
 fn parent_node(e: &mut Engine, terrain: u32) -> u32 {
     let manager = held(e, Ptr::new(terrain));
-    e.call(0x004e_a9c0, &args![manager]).u32()
+    e.call(LOD_OBJECTS_OBJECT, &args![manager]).u32()
 }
 
 fn attach_child(e: &mut Engine, block: u32, member: u32) {
     let terrain = held(e, Ptr::new(block));
     let parent = parent_node(e, terrain);
     let child = held(e, Ptr::new(member));
-    e.vcall(parent, ATTACH_CHILD_SLOT, &args![child, 1u32]);
+    e.vcall(
+        parent,
+        SLOT_ATTACH_CHILD,
+        &args![child, ATTACH_FIRST_AVAILABLE],
+    );
 }
 
 fn replace_child(e: &mut Engine, block: u32, old_slot: u32, new_slot: u32) {
     let terrain = held(e, Ptr::new(block));
     let parent = parent_node(e, terrain);
     let old = held(e, Ptr::new(old_slot));
-    e.vcall(parent, DETACH_CHILD_SLOT, &args![old]);
+    e.vcall(parent, SLOT_DETACH_CHILD, &args![old]);
     attach_child(e, block, new_slot);
 }
 
@@ -902,7 +978,7 @@ pub fn detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
             let terrain = e.get(this, Block::node).addr();
             let parent = parent_node(e, terrain);
             let child = held(e, Ptr::new(member));
-            e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
+            e.vcall(parent, SLOT_DETACH_CHILD, &args![child]);
         }
         for member in slots {
             assign_scene_pointer(e, Ptr::new(member), 0);
@@ -913,7 +989,7 @@ pub fn detach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
         let terrain = e.get(this, Block::node).addr();
         let parent = parent_node(e, terrain);
         let child = held(e, Ptr::new(stinger));
-        e.vcall(parent, DETACH_CHILD_SLOT, &args![child]);
+        e.vcall(parent, SLOT_DETACH_CHILD, &args![child]);
         assign_scene_pointer(e, Ptr::new(stinger), 0);
         assign_scene_pointer(e, this.byte_add(Block::old_stinger.off).cast(), 0);
         assign_task(e, base + Block::stinger_task.off, 0);
@@ -944,7 +1020,7 @@ pub fn attach(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
             let parent = parent_node(e, terrain);
             let old = Ptr::new(held(e, Ptr::new(old_mesh)));
             let target = typed_call!(ai::FAMILY, 0x0096_11e0, ai::actor_frame::word_at_18(e, old));
-            e.vcall(parent, DETACH_CHILD_SLOT, &args![target]);
+            e.vcall(parent, SLOT_DETACH_CHILD, &args![target]);
             attach_child(e, base, node);
         } else {
             replace_child(e, base, old_mesh, mesh);
@@ -993,7 +1069,7 @@ fn needs_prepare(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, current: u32,
     }
     held(e, Ptr::new(current)) != 0
         && held(e, Ptr::new(old)) != 0
-        && e.call(0x0063_1820, &args![current, old]).bool()
+        && e.call(NI_POINTER_DIFFERS, &args![current, old]).bool()
 }
 
 // Typed from 006f66e0
@@ -1019,40 +1095,55 @@ pub fn prepare(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
 
 fn flush_renderer(e: &mut Engine) {
     let renderer = e.call(RENDERER, &args![]).u32();
-    e.call(0x00e7_4120, &args![renderer]);
+    e.call(RENDERER_AFTER_QUEUE, &args![renderer]);
 }
 
 fn create_lod_property(e: &mut Engine) -> u32 {
-    let allocation = e.call(0x00aa_13e0, &args![0x1cu32]).u32();
+    let allocation = e
+        .call(NI_OPERATOR_NEW, &args![NI_ALPHA_PROPERTY_SIZE])
+        .u32();
     let property = if allocation == 0 {
         0
     } else {
-        e.call(0x0043_91c0, &args![allocation]).u32()
+        e.call(NI_ALPHA_PROPERTY_CONSTRUCT, &args![allocation])
+            .u32()
     };
-    e.call(0x0043_93c0, &args![property, 1u32]);
-    e.call(0x0049_ed90, &args![property, 0u32]);
-    e.call(0x0094_db80, &args![property, 0x80u32]);
-    e.call(0x0043_93e0, &args![property, 4u32]);
+    e.call(ALPHA_SET_TESTING, &args![property, 1u32]);
+    e.call(ALPHA_SET_BLENDING, &args![property, 0u32]);
+    e.call(ALPHA_SET_THRESHOLD, &args![property, LOD_ALPHA_THRESHOLD]);
+    e.call(
+        ALPHA_SET_TEST_FUNCTION,
+        &args![property, LOD_ALPHA_TEST_FUNCTION],
+    );
     property
 }
 
 fn prepare_regular_geometry(e: &mut Engine, block: Ptr<BGSDistantObjectBlock>, mesh: u32) {
-    let kind = e.call(0x0040_df90, &args![]).u32();
+    let kind = e.call(ALPHA_PROPERTY_TYPE, &args![]).u32();
     let target = held(e, Ptr::new(mesh));
-    e.call(0x00a5_b230, &args![target, kind]);
+    e.call(NI_AV_OBJECT_REMOVE_PROPERTY, &args![target, kind]);
     let property = create_lod_property(e);
     let target = held(e, Ptr::new(mesh));
-    e.call(0x0043_9410, &args![target, property]);
-    let kind = e.call(0x0043_8220, &args![]).i32();
+    e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![target, property]);
+    let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
     let target = held(e, Ptr::new(mesh));
     let shader_property = typed_call!(
         cell_refs::FAMILY,
         0x00a5_9d30,
         cell_refs::scenegraph::get_property(e, target, kind)
     );
-    e.call(0x0044_1130, &args![shader_property, 0x22u32, 1u32]);
-    e.call(0x0044_1130, &args![shader_property, 0x21u32, 0u32]);
-    e.call(0x0044_1130, &args![shader_property, 0u32, 0u32]);
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![shader_property, SHADER_FLAG_22, 1u32],
+    );
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![shader_property, SHADER_FLAG_21, 0u32],
+    );
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![shader_property, 0u32, 0u32],
+    );
     let target = |e: &mut Engine| held(e, Ptr::new(mesh));
     let shader_property = clone_shader_property(e, &target, shader_property);
     prepare_geometry_for_renderer(e, block, target, shader_property);
@@ -1063,8 +1154,8 @@ pub fn prepare_stinger_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>,
     if object == 0 {
         return;
     }
-    if e.vcall(object, 0x0c, &args![]).u32() != 0 {
-        let node = Ptr::new(e.vcall(object, 0x0c, &args![]).u32());
+    if e.vcall(object, SLOT_AS_NODE, &args![]).u32() != 0 {
+        let node = Ptr::new(e.vcall(object, SLOT_AS_NODE, &args![]).u32());
         let mut index = 0;
         while index
             < typed_call!(
@@ -1083,25 +1174,31 @@ pub fn prepare_stinger_subtree(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>,
         }
         return;
     }
-    let geometry = e.vcall(object, 0x18, &args![]).u32();
-    let kind = e.call(0x0043_8220, &args![]).i32();
+    let geometry = e.vcall(object, SLOT_AS_GEOMETRY, &args![]).u32();
+    let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
     typed_call!(
         cell_refs::FAMILY,
         0x00a5_9d30,
         cell_refs::scenegraph::get_property(e, geometry, kind)
     );
-    let kind = e.call(0x0043_8220, &args![]).i32();
+    let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
     let shader_property = typed_call!(
         cell_refs::FAMILY,
         0x00a5_9d30,
         cell_refs::scenegraph::get_property(e, geometry, kind)
     );
-    let kind = e.call(0x0040_df90, &args![]).u32();
-    e.call(0x00a5_b230, &args![geometry, kind]);
+    let kind = e.call(ALPHA_PROPERTY_TYPE, &args![]).u32();
+    e.call(NI_AV_OBJECT_REMOVE_PROPERTY, &args![geometry, kind]);
     let property = create_lod_property(e);
-    e.call(0x0043_9410, &args![geometry, property]);
-    e.call(0x0044_1130, &args![shader_property, 0x22u32, 1u32]);
-    e.call(0x0044_1130, &args![shader_property, 0x37u32, 1u32]);
+    e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![geometry, property]);
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![shader_property, SHADER_FLAG_22, 1u32],
+    );
+    e.call(
+        BS_SHADER_PROPERTY_SET_FLAG,
+        &args![shader_property, SHADER_FLAG_37, 1u32],
+    );
     let target = |_: &mut Engine| geometry;
     let shader_property = clone_shader_property(e, &target, shader_property);
     prepare_geometry_for_renderer(e, this, target, shader_property);
@@ -1113,12 +1210,17 @@ fn clone_shader_property(
     property: u32,
 ) -> u32 {
     let target = geometry(e);
-    let clone = e.vcall(property, 0xb0, &args![target, 0u32, 1u32]).u32();
+    let clone = e
+        .vcall(property, SLOT_CLONE_PROPERTY, &args![target, 0u32, 1u32])
+        .u32();
     if clone != 0 {
         let target = geometry(e);
-        e.call(0x00a5_b230, &args![target, 3u32]);
+        e.call(
+            NI_AV_OBJECT_REMOVE_PROPERTY,
+            &args![target, SHADER_PROPERTY_KIND],
+        );
         let target = geometry(e);
-        e.call(0x0043_9410, &args![target, clone]);
+        e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![target, clone]);
         clone
     } else {
         property
@@ -1131,20 +1233,18 @@ fn prepare_geometry_for_renderer(
     geometry: impl Fn(&mut Engine) -> u32,
     property: u32,
 ) {
-    let shader_id = e.call(0x0062_86d0, &args![property]).u32();
-    let shader = e.call(0x00b5_5560, &args![shader_id]).u32();
+    let shader_id = e.call(SHADER_ID, &args![property]).u32();
+    let shader = e
+        .call(BS_SHADER_MANAGER_GET_SHADER, &args![shader_id])
+        .u32();
     let target = Ptr::new(geometry(e));
     typed_call!(
         setup::FAMILY,
         0x0087_4460,
         setup::pass::set_operations(e, target, shader)
     );
-    e.with_stack(0xc, |e, update| {
-        typed_call!(
-            game_update::FAMILY,
-            0x0043_d410,
-            game_update::frame::update_data_new(e, update.addr(), 0.0, 0, 0)
-        );
+    e.with_stack(UPDATE_DATA_SIZE, |e, update| {
+        init_update_data(e, update.addr());
         let target = Ptr::new(geometry(e));
         typed_call!(
             scene::FAMILY,
@@ -1164,9 +1264,13 @@ fn prepare_geometry_for_renderer(
         0x006f_ee90,
         super::terrain_node::update_block_visibility(e, terrain, 0)
     );
-    for (setter, value) in [(0x0044_10d0, 0u32), (0x00a6_7050, 0x4000), (0x0044_10f0, 1)] {
+    for (setter, value) in [
+        (GEOMETRY_DATA_SET_BYTE_38, 0u32),
+        (GEOMETRY_SET_CONSISTENCY, SHADER_CONSISTENCY),
+        (GEOMETRY_DATA_SET_BYTE_39, 1),
+    ] {
         let target = geometry(e);
-        let data = e.call(0x0054_95f0, &args![target]).u32();
+        let data = e.call(GEOMETRY_GET_DATA, &args![target]).u32();
         e.call(setter, &args![data, value]);
     }
     let target = Ptr::new(geometry(e));
@@ -1177,9 +1281,15 @@ fn prepare_geometry_for_renderer(
     );
     let renderer = e.call(RENDERER, &args![]).u32();
     let target = geometry(e);
-    let value = e.vcall(owner, 0x118, &args![target, property]).u32();
+    let value = e
+        .vcall(owner, SLOT_SHADER_OWNER_DATA, &args![target, property])
+        .u32();
     let target = geometry(e);
-    e.vcall(renderer, 0xec, &args![target, 0u32, 0u32, value]);
+    e.vcall(
+        renderer,
+        SLOT_PRECACHE_MESH,
+        &args![target, 0u32, 0u32, value],
+    );
 }
 
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {

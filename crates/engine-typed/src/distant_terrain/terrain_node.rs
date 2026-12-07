@@ -2,8 +2,14 @@ use engine_core::typed::leaf;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_mul_store32, x87_quiet, x87_sub,
 };
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
+use super::calls::{
+    BYTE_AT_20, BYTE_AT_24, BYTE_AT_29, CELL_ALL_3D_FADING_IN, END_TEXTURE_MORPH,
+    GEOMETRY_SET_SCALE, POINT2_SUBTRACT, PRINT_WARNING, SHAPE_DISABLE_SEGMENT,
+    SHAPE_ENABLE_ALL_SEGMENTS, SHAPE_ENABLE_SEGMENT, TREES_CONSTRUCT, TREES_DESTRUCT, WORD_AT_24,
+    WORLD_GET_CELL, WORLD_USES_PARENT,
+};
 use super::layout::*;
 use super::{
     delete_terrain_allocation, object_block, runs, terrain_chunk, tree_block, with_heap_context,
@@ -16,43 +22,45 @@ use crate::{
     pathing, scene,
 };
 
+use crate::draw::layout::{BSSegmentedTriShape, Segment};
+
+const NODE_NEW_LINE: u32 = 0x4c;
+const UPDATE_TERRAIN_LINE: u32 = 0x11c;
+const UPDATE_OBJECTS_LINE: u32 = 0x1ae;
+const UPDATE_TREES_LINE: u32 = 0x1ed;
+const QUADRANT_COUNT: u32 = 4;
+const CHILD_SLOTS_SIZE: u32 = QUADRANT_COUNT * WORD_SIZE;
+const CELL_COORDINATE_SHIFT: u32 = 12;
+const DISTANCE_FRAME_SIZE: u32 = 0x18;
+const SQUARE_CORNER_OFFSET: u32 = 0x10;
+const MAX_TERRAIN_X: i32 = 40;
+const MAX_TERRAIN_Y: i32 = 44;
+const UNLOAD_TERRAIN: u32 = 1;
+const UNLOAD_OBJECTS: u32 = 2;
+const UNLOAD_TREES: u32 = 4;
+const UNLOAD_ALL: u32 = UNLOAD_TERRAIN | UNLOAD_OBJECTS | UNLOAD_TREES;
+
 const SOURCE_FILE: u32 = 0x0106_e4e0;
 const MORPH_DISTANCE_WARNING: u32 = 0x0106_e440;
-const PRINT_WARNING: u32 = 0x005b_5e40;
 const UNITS_PER_CELL: u32 = 0x0101_7a10;
 const HALF_CELL: u32 = 0x0101_6968;
-const ONE_HALF: u32 = 0x0101_1588;
 const ONE_HALF_FLOAT: u32 = 0x0101_6248;
 const FOUR: u32 = 0x0101_db80;
 const ROOT_MORPH_START: u32 = 0x0102_efc4;
-const ROOT_MORPH_END: u32 = 0x0101_6970;
 const TIMER_OBJECT: u32 = 0x011f_6394;
-const WORD_AT_24: u32 = 0x0059_bb30;
-const BYTE_AT_29: u32 = 0x0075_9d80;
-const BYTE_AT_20: u32 = 0x0052_9ea0;
-const BYTE_AT_24: u32 = 0x0054_3c30;
-const POINT2_SUBTRACT: u32 = 0x004e_8880;
-const END_TEXTURE_MORPH: u32 = 0x006f_f380;
-const GEOMETRY_SET_SCALE: u32 = 0x0050_7700;
 const SCENE_NODE_FLAG: u32 = 0x0054_67c0;
-const WORLD_TEST: u32 = 0x0058_6340;
-const SHAPE_ENABLE_SEGMENT: u32 = 0x00a8_6ff0;
-const SHAPE_DISABLE_SEGMENT: u32 = 0x00a8_7020;
-const SHAPE_ENABLE_ALL_SEGMENTS: u32 = 0x00a8_72d0;
-const WORLD_GET_CELL: u32 = 0x0058_75a0;
-const CELL_ALL_3D_FADING_IN: u32 = 0x0055_7d30;
 const TREE_LEVEL: u32 = 8;
 
 fn child(e: &Engine, this: Ptr<BGSTerrainNode>, index: u32) -> Ptr<BGSTerrainNode> {
     Ptr::new(
         e.mem
-            .u32(this.addr() + BGSTerrainNode::children.off + 4 * index),
+            .u32(this.addr() + BGSTerrainNode::children.off + WORD_SIZE * index),
     )
 }
 
 fn set_child(e: &mut Engine, this: Ptr<BGSTerrainNode>, index: u32, node: Ptr<BGSTerrainNode>) {
     e.mem.set_u32(
-        this.addr() + BGSTerrainNode::children.off + 4 * index,
+        this.addr() + BGSTerrainNode::children.off + WORD_SIZE * index,
         node.addr(),
     );
 }
@@ -86,9 +94,9 @@ fn node_size(e: &Engine, this: Ptr<BGSTerrainNode>) -> f32 {
 }
 
 fn distance_to_square(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPoint3>) -> f32 {
-    e.with_stack(0x10, |e, locals| {
+    e.with_stack(2 * POINT2_SIZE, |e, locals| {
         let point = locals.addr();
-        let center = point + 8;
+        let center = point + POINT2_SIZE;
         let position_x = e.get(position, NiPoint3::x);
         let position_y = e.get(position, NiPoint3::y);
         typed_call!(
@@ -115,8 +123,8 @@ fn distance_to_square(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<N
             )
         );
         let size = node_size(e, this);
-        let (center_x, center_y) = (e.mem.f32(center), e.mem.f32(center + 4));
-        let (point_x, point_y) = (e.mem.f32(point), e.mem.f32(point + 4));
+        let (center_x, center_y) = (e.mem.f32(center), e.mem.f32(center + POINT2_Y));
+        let (point_x, point_y) = (e.mem.f32(point), e.mem.f32(point + POINT2_Y));
         let distance = typed_call!(
             FAMILY,
             0x006f_e830,
@@ -130,7 +138,7 @@ fn new_chunk(e: &mut Engine, this: Ptr<BGSTerrainNode>) -> Ptr<BGSTerrainChunk> 
     let storage = typed_call!(
         crt::FAMILY,
         0x0040_1000,
-        crt::crt_a::operator_new(e, 0x30u32)
+        crt::crt_a::operator_new(e, BGSTerrainChunk::SIZE)
     )
     .addr();
     if storage == 0 {
@@ -161,7 +169,7 @@ pub fn constructor(
 ) -> Ptr<BGSTerrainNode> {
     let center = this.at(BGSTerrainNode::center);
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, center));
-    with_heap_context(e, 0x22, SOURCE_FILE, 0x4c, |e| {
+    with_heap_context(e, HEAP_MANAGER, SOURCE_FILE, NODE_NEW_LINE, |e| {
         e.set(this, BGSTerrainNode::split, 1);
         e.set(this, BGSTerrainNode::chunk, Ptr::NULL);
         e.set(this, BGSTerrainNode::object_block, Ptr::NULL);
@@ -171,7 +179,7 @@ pub fn constructor(
         e.set(this, BGSTerrainNode::level, level);
         e.set(this, BGSTerrainNode::base_x, x as i16);
         e.set(this, BGSTerrainNode::base_y, y as i16);
-        for index in 0..4 {
+        for index in 0..QUADRANT_COUNT {
             set_child(e, this, index, Ptr::NULL);
         }
         let max_level = typed_call!(
@@ -187,17 +195,17 @@ pub fn constructor(
 
         let units_per_cell: f64 = e.global(UNITS_PER_CELL);
         let one_half: f64 = e.global(ONE_HALF);
-        let size = (level << 12) as f32;
+        let size = (level << CELL_COORDINATE_SHIFT) as f32;
         let cell_x = e.get(this, BGSTerrainNode::base_x) as f64;
         let cell_y = e.get(this, BGSTerrainNode::base_y) as f64;
         let center_x = to_float(cell_x * units_per_cell + f64::from(size) * one_half);
         let center_y = to_float(cell_y * units_per_cell + f64::from(size) * one_half);
         let base_x = to_float(cell_x * units_per_cell);
         let base_y = to_float(cell_y * units_per_cell);
-        let radius = e.with_stack(0x24, |e, locals| {
+        let radius = e.with_stack(3 * NiPoint3::SIZE, |e, locals| {
             let base = locals.addr();
-            let built = base + 0x0c;
-            let difference = base + 0x18;
+            let built = base + NiPoint3::SIZE;
+            let difference = base + 2 * NiPoint3::SIZE;
             typed_call!(
                 leaf::FAMILY,
                 0x0041_6870,
@@ -208,7 +216,7 @@ pub fn constructor(
                 0x0041_6870,
                 leaf::point3_new(e, built, center_x, center_y, 0.0f32)
             );
-            for offset in [0, 4, 8] {
+            for offset in POINT3_OFFSETS {
                 let word = e.mem.u32(point + offset);
                 e.mem.set_u32(center.addr() + offset, word);
             }
@@ -257,7 +265,7 @@ pub fn constructor(
                 let storage = typed_call!(
                     crt::FAMILY,
                     0x0040_1000,
-                    crt::crt_a::operator_new(e, 0x60u32)
+                    crt::crt_a::operator_new(e, BGSTerrainNode::SIZE)
                 )
                 .addr();
                 let node = if storage == 0 {
@@ -296,7 +304,7 @@ pub fn constructor(
                     e,
                     Ptr::new(this.addr() + BGSTerrainNode::children.off),
                     0i32,
-                    0x10u32
+                    CHILD_SLOTS_SIZE
                 )
             );
             e.set(this, BGSTerrainNode::split_distance, 0.0);
@@ -304,7 +312,7 @@ pub fn constructor(
 
         if parent.is_null() {
             let start = x87_quiet(e.global::<f32>(ROOT_MORPH_START));
-            let end = x87_quiet(e.global::<f32>(ROOT_MORPH_END));
+            let end = x87_quiet(e.global::<f32>(FLOAT_MAX));
             e.set(this, BGSTerrainNode::start_morph_distance, start);
             e.set(this, BGSTerrainNode::end_morph_distance, end);
             e.set(this, BGSTerrainNode::parent_position, 0);
@@ -340,7 +348,7 @@ pub fn constructor(
 /// BGSTerrainNode destructor body, called by the scalar deleting destructor.
 pub fn destruct(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     typed_call!(FAMILY, 0x006f_d7b0, unload(e, this, 7));
-    for index in 0..4 {
+    for index in 0..QUADRANT_COUNT {
         let node = child(e, this, index);
         if !node.is_null() {
             typed_call!(
@@ -353,16 +361,15 @@ pub fn destruct(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
 }
 
 // Typed from 006fd7b0
-/// The unload mask selects terrain, object LOD, and trees in bits 0 through 2.
 pub fn unload(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
     if e.get(this, BGSTerrainNode::has_geometry) != 0
         && !e.get(this, BGSTerrainNode::chunk).is_null()
-        && flags & 1 != 0
+        && flags & UNLOAD_TERRAIN != 0
     {
         let keep = e.get(this, BGSTerrainNode::persistent) != 0
             && e.get(this, BGSTerrainNode::manager).addr()
                 == typed_call!(FAMILY, 0x006f_d8e0, active_manager(e)).addr()
-            && flags != 7;
+            && flags != UNLOAD_ALL;
         if keep {
             let chunk = e.get(this, BGSTerrainNode::chunk);
             typed_call!(FAMILY, 0x006f_b6e0, terrain_chunk::hide_geometry(e, chunk));
@@ -375,12 +382,12 @@ pub fn unload(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
         }
     }
     let block = e.get(this, BGSTerrainNode::object_block);
-    if !block.is_null() && flags & 2 != 0 {
+    if !block.is_null() && flags & UNLOAD_OBJECTS != 0 {
         typed_call!(FAMILY, 0x006f_d920, delete_object_block(e, block, 1));
         e.set(this, BGSTerrainNode::object_block, Ptr::NULL);
     }
     let trees = e.get(this, BGSTerrainNode::tree_block);
-    if !trees.is_null() && flags & 4 != 0 {
+    if !trees.is_null() && flags & UNLOAD_TREES != 0 {
         typed_call!(FAMILY, 0x006f_d950, delete_tree_block(e, trees, 1));
         e.set(this, BGSTerrainNode::tree_block, Ptr::NULL);
     }
@@ -403,7 +410,7 @@ pub fn delete_chunk(
     flags: u32,
 ) -> Ptr<BGSTerrainChunk> {
     typed_call!(FAMILY, 0x006f_a420, terrain_chunk::chunk_drop(e, this));
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -421,7 +428,7 @@ pub fn delete_object_block(
         0x006f_5370,
         pathing::virtual_node::distant_block_dtor(e, this.cast())
     );
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -434,8 +441,8 @@ pub fn delete_tree_block(
     this: Ptr<BGSDistantTreeBlock>,
     flags: u32,
 ) -> Ptr<BGSDistantTreeBlock> {
-    e.call(0x006f_76b0, &args![this]);
-    if flags & 1 != 0 {
+    e.call(TREES_DESTRUCT, &args![this]);
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -448,14 +455,14 @@ pub fn unload_subtree(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) {
     {
         typed_call!(FAMILY, 0x006f_d7b0, unload(e, this, flags));
     }
-    for index in 0..4 {
+    for index in 0..QUADRANT_COUNT {
         let node = child(e, this, index);
         if !node.is_null() {
             typed_call!(FAMILY, 0x006f_d980, unload_subtree(e, node, flags));
         }
     }
     e.set(this, BGSTerrainNode::children_loaded, 0);
-    if flags & 4 != 0 {
+    if flags & UNLOAD_TREES != 0 {
         let manager = e.get(this, BGSTerrainNode::manager);
         let root = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, manager));
         if this.addr() == root {
@@ -471,7 +478,7 @@ pub fn delete_persistent_chunks(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         typed_call!(FAMILY, 0x006f_d8f0, delete_chunk(e, chunk, 1));
         e.set(this, BGSTerrainNode::chunk, Ptr::NULL);
     }
-    for index in 0..4 {
+    for index in 0..QUADRANT_COUNT {
         let node = child(e, this, index);
         if !node.is_null() {
             typed_call!(FAMILY, 0x006f_da10, delete_persistent_chunks(e, node));
@@ -487,7 +494,7 @@ pub fn update_terrain(
     position: Ptr<NiPoint3>,
     update_water: bool,
 ) {
-    with_heap_context(e, 0x23, SOURCE_FILE, 0x11c, |e| {
+    with_heap_context(e, HEAP_CHUNK, SOURCE_FILE, UPDATE_TERRAIN_LINE, |e| {
         let manager = e.get(this, BGSTerrainNode::manager);
         let max_level = typed_call!(
             ai::FAMILY,
@@ -521,7 +528,7 @@ pub fn update_terrain(
                 let chunk = new_chunk(e, this);
                 e.set(this, BGSTerrainNode::chunk, chunk);
             }
-            for index in 0..4 {
+            for index in 0..QUADRANT_COUNT {
                 let node = child(e, this, index);
                 if !node.is_null() {
                     typed_call!(
@@ -534,7 +541,7 @@ pub fn update_terrain(
             if !e.get(this, BGSTerrainNode::chunk).is_null()
                 && typed_call!(FAMILY, 0x006f_e920, children_ready(e, this, true))
             {
-                for index in 0..4 {
+                for index in 0..QUADRANT_COUNT {
                     let node = child(e, this, index);
                     let chunk = e.get(node, BGSTerrainNode::chunk);
                     if !chunk.is_null()
@@ -575,7 +582,7 @@ pub fn update_terrain(
             if e.call(BYTE_AT_29, &args![chunk]).bool()
                 && e.get(this, BGSTerrainNode::children_loaded) != 0
             {
-                for index in 0..4 {
+                for index in 0..QUADRANT_COUNT {
                     let node = child(e, this, index);
                     if !node.is_null() {
                         typed_call!(FAMILY, 0x006f_d980, unload_subtree(e, node, 1));
@@ -599,8 +606,8 @@ pub fn update_terrain(
                         0x004f_d3e0,
                         multibound::getters::world_space(e, Ptr::new(tes))
                     );
-                    if e.call(WORLD_TEST, &args![current, 1u32]).bool()
-                        && !e.call(WORLD_TEST, &args![current, 0u32]).bool()
+                    if e.call(WORLD_USES_PARENT, &args![current, 1u32]).bool()
+                        && !e.call(WORLD_USES_PARENT, &args![current, 0u32]).bool()
                         && typed_call!(FAMILY, 0x006f_ede0, intersects_loaded_grid(e, this))
                     {
                         typed_call!(
@@ -627,7 +634,7 @@ pub fn update_terrain(
                 .addr();
                 for object in [first, second] {
                     if object != 0 {
-                        let shape = e.vcall(object, 0x28, &args![]).ptr();
+                        let shape = e.vcall(object, SLOT_AS_SEGMENTED_TRI_SHAPE, &args![]).ptr();
                         typed_call!(
                             FAMILY,
                             0x006f_f0d0,
@@ -691,7 +698,7 @@ fn refresh_chunk(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         scene::frame::held_at_8(e, Ptr::new(manager))
     );
     e.call(SCENE_NODE_FLAG, &args![root, 0u32]);
-    e.vcall(root, 0xbc, &args![]);
+    e.vcall(root, SLOT_UPDATE_WORLD_BOUND, &args![]);
     e.call(SCENE_NODE_FLAG, &args![root, 1u32]);
 }
 
@@ -702,7 +709,7 @@ pub fn update_object_blocks(
     position: Ptr<NiPoint3>,
     update_blocks: bool,
 ) {
-    with_heap_context(e, 0x24, SOURCE_FILE, 0x1ae, |e| {
+    with_heap_context(e, HEAP_OBJECTS, SOURCE_FILE, UPDATE_OBJECTS_LINE, |e| {
         let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
         let manager = e.get(this, BGSTerrainNode::manager);
         let block_level = e.call(WORD_AT_24, &args![manager]).u32();
@@ -718,7 +725,7 @@ pub fn update_object_blocks(
                     let storage = typed_call!(
                         crt::FAMILY,
                         0x0040_1000,
-                        crt::crt_a::operator_new(e, 0x2cu32)
+                        crt::crt_a::operator_new(e, BGSDistantObjectBlock::SIZE)
                     )
                     .addr();
                     let block = if storage == 0 {
@@ -797,7 +804,7 @@ pub fn update_object_blocks(
             let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
             let block_level = e.call(WORD_AT_24, &args![manager]).u32();
             if level > block_level {
-                for index in 0..4 {
+                for index in 0..QUADRANT_COUNT {
                     let node = child(e, this, index);
                     if !node.is_null() {
                         typed_call!(
@@ -815,7 +822,7 @@ pub fn update_object_blocks(
 // Typed from 006fe280
 pub fn block_mesh(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, use_empty: bool) -> u32 {
     if use_empty {
-        e.with_stack(4, |e, local| {
+        e.with_stack(WORD_SIZE, |e, local| {
             let pointer = typed_call!(
                 animation::FAMILY,
                 0x0063_3c90,
@@ -834,7 +841,7 @@ pub fn block_mesh(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, use_empty: b
         typed_call!(
             leaf::FAMILY,
             0x0055_9450,
-            leaf::word_at_0(e, this.addr() + 4)
+            leaf::word_at_0(e, this.addr() + BGSTerrainNode::level.off)
         )
     }
 }
@@ -842,7 +849,7 @@ pub fn block_mesh(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, use_empty: b
 // Typed from 006fe330
 /// BGSTerrainNode::UpdateTrees (Xbox PDB).
 pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiPoint3>) {
-    with_heap_context(e, 0x25, SOURCE_FILE, 0x1ed, |e| {
+    with_heap_context(e, HEAP_TREES, SOURCE_FILE, UPDATE_TREES_LINE, |e| {
         let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
         if level == typed_call!(FAMILY, 0x006f_e510, tree_level(e)) {
             if typed_call!(FAMILY, 0x006f_e540, tree_static_data_loaded(e)) == 0 {
@@ -859,7 +866,7 @@ pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiP
                     let storage = typed_call!(
                         crt::FAMILY,
                         0x0040_1000,
-                        crt::crt_a::operator_new(e, 0x4cu32)
+                        crt::crt_a::operator_new(e, BGSDistantTreeBlock::SIZE)
                     )
                     .addr();
                     let trees = if storage == 0 {
@@ -868,7 +875,7 @@ pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiP
                         let level = e.get(this, BGSTerrainNode::level);
                         let x = e.get(this, BGSTerrainNode::base_x) as u16 as u32;
                         let y = e.get(this, BGSTerrainNode::base_y) as u16 as u32;
-                        e.call(0x006f_7540, &args![storage, this, level, x, y])
+                        e.call(TREES_CONSTRUCT, &args![storage, this, level, x, y])
                             .ptr()
                     };
                     e.set(this, BGSTerrainNode::tree_block, trees);
@@ -891,7 +898,7 @@ pub fn update_trees(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<NiP
         } else {
             let level = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, this));
             if level > typed_call!(FAMILY, 0x006f_e510, tree_level(e)) {
-                for index in 0..4 {
+                for index in 0..QUADRANT_COUNT {
                     let node = child(e, this, index);
                     if !node.is_null() {
                         typed_call!(FAMILY, 0x006f_e330, update_trees(e, node, position));
@@ -990,12 +997,12 @@ pub fn distance_from_square(
     let one_half: f64 = e.global(ONE_HALF);
     let size = x87_quiet(size);
     let half = to_float(f64::from(size) * one_half);
-    let (corner_x, corner_y) = e.with_stack(0x18, |e, locals| {
+    let (corner_x, corner_y) = e.with_stack(DISTANCE_FRAME_SIZE, |e, locals| {
         let center = locals.addr();
-        let halves = center + 8;
-        let corner = center + 0x10;
+        let halves = center + POINT2_SIZE;
+        let corner = center + SQUARE_CORNER_OFFSET;
         e.mem.set_f32(center, center_x);
-        e.mem.set_f32(center + 4, center_y);
+        e.mem.set_f32(center + POINT2_Y, center_y);
         let other = typed_call!(
             dispatch::FAMILY,
             0x0045_2dc0,
@@ -1003,7 +1010,7 @@ pub fn distance_from_square(
         )
         .addr();
         e.call(POINT2_SUBTRACT, &args![center, corner, other]);
-        (e.mem.f32(corner), e.mem.f32(corner + 4))
+        (e.mem.f32(corner), e.mem.f32(corner + POINT2_Y))
     });
     let along = |corner: f32, point: f32| -> f32 {
         let (corner, point) = (x87_load32(corner.to_bits()), x87_m32(point.to_bits()));
@@ -1044,7 +1051,7 @@ pub fn children_ready(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> 
         return false;
     }
     let mut ready = true;
-    for index in 0..4 {
+    for index in 0..QUADRANT_COUNT {
         let node = child(e, this, index);
         if !typed_call!(FAMILY, 0x006f_ea10, node_ready(e, node, flag)) {
             ready = false;
@@ -1056,7 +1063,7 @@ pub fn children_ready(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> 
         0x004a_8ae0,
         forms::actor_base_data::fatigue(e, this.addr())
     ) as i16 as i32;
-    if x > 0x28 {
+    if x > MAX_TERRAIN_X {
         return true;
     }
     let x = typed_call!(
@@ -1064,7 +1071,7 @@ pub fn children_ready(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> 
         0x004a_8ae0,
         forms::actor_base_data::fatigue(e, this.addr())
     ) as i16 as i32;
-    if x < -0x28 {
+    if x < -MAX_TERRAIN_X {
         return true;
     }
     let y = typed_call!(
@@ -1072,7 +1079,7 @@ pub fn children_ready(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> 
         0x0047_d3f0,
         forms::actor_base_data::bartergold(e, this.addr())
     ) as i16 as i32;
-    if y > 0x2c {
+    if y > MAX_TERRAIN_Y {
         return true;
     }
     let y = typed_call!(
@@ -1080,7 +1087,7 @@ pub fn children_ready(e: &mut Engine, this: Ptr<BGSTerrainNode>, flag: bool) -> 
         0x0047_d3f0,
         forms::actor_base_data::bartergold(e, this.addr())
     ) as i16 as i32;
-    if y < -0x2c {
+    if y < -MAX_TERRAIN_Y {
         return true;
     }
     ready
@@ -1137,7 +1144,7 @@ pub fn update_morphs(e: &mut Engine, this: Ptr<BGSTerrainNode>, position: Ptr<Ni
         }
     }
     if !child(e, this, 0).is_null() {
-        for index in 0..4 {
+        for index in 0..QUADRANT_COUNT {
             let node = child(e, this, index);
             typed_call!(FAMILY, 0x006f_ea70, update_morphs(e, node, position));
         }
@@ -1230,7 +1237,7 @@ pub fn find_chunk(
         {
             found = e.get(this, BGSTerrainNode::chunk);
         } else if !child(e, this, 0).is_null() {
-            for index in 0..4 {
+            for index in 0..QUADRANT_COUNT {
                 let node = child(e, this, index);
                 found = typed_call!(FAMILY, 0x006f_ec90, find_chunk(e, node, position));
                 if !found.is_null() {
@@ -1260,7 +1267,7 @@ pub fn find_tree_block(
             if level > typed_call!(FAMILY, 0x006f_e510, tree_level(e))
                 && !child(e, this, 0).is_null()
             {
-                for index in 0..4 {
+                for index in 0..QUADRANT_COUNT {
                     let node = child(e, this, index);
                     found = typed_call!(FAMILY, 0x006f_ed30, find_tree_block(e, node, position));
                     if !found.is_null() {
@@ -1361,7 +1368,7 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
     if !block.is_null() && typed_call!(FAMILY, 0x006f_e280, block_mesh(e, block, false)) != 0 {
         let block = e.get(this, BGSTerrainNode::object_block);
         let object = typed_call!(FAMILY, 0x006f_e280, block_mesh(e, block, false));
-        let shape: Ptr = e.vcall(object, 0x28, &args![]).ptr();
+        let shape: Ptr = e.vcall(object, SLOT_AS_SEGMENTED_TRI_SHAPE, &args![]).ptr();
         if typed_call!(FAMILY, 0x006f_ede0, intersects_loaded_grid(e, this)) {
             if !shape.is_null() {
                 update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
@@ -1411,9 +1418,9 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
 
 // Typed from 006ff0a0
 pub fn segment_is_empty(e: &mut Engine, this: Ptr, index: i32) -> bool {
-    let entries = e.mem.u32(this.addr() + 0xc4);
-    let entry = entries.wrapping_add((index as u32).wrapping_mul(0x14));
-    e.mem.u32(entry.wrapping_add(4)) == 0
+    let entries = e.mem.u32(this.addr() + BSSegmentedTriShape::pSegments.off);
+    let entry = entries.wrapping_add((index as u32).wrapping_mul(Segment::SIZE));
+    e.mem.u32(entry.wrapping_add(Segment::iNumPrimitives.off)) == 0
 }
 
 // Typed from 006ff0d0
@@ -1443,7 +1450,6 @@ pub fn update_water_visibility(
 // Typed from 006ff210
 pub fn parent_texture_offset(e: &mut Engine, this: Ptr<BGSTerrainNode>, out: Ptr) -> Ptr {
     let half = x87_quiet(e.global::<f32>(ONE_HALF_FLOAT));
-    // The switch's jump table (`006ff2a8`): positions 1, 2, 3, 4.
     let (x, y) = match e.get(this, BGSTerrainNode::parent_position) {
         1 => (half, 0.0),
         2 => (0.0, 0.0),
@@ -1485,9 +1491,9 @@ pub fn start_texture_morph(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     if geometry == 0 {
         return;
     }
-    e.vcall(geometry, 0xf0, &args![0u32, 1u32, first]);
-    e.vcall(geometry, 0xf0, &args![1u32, 1u32, second]);
-    e.with_stack(8, |e, offset| {
+    e.vcall(geometry, SLOT_SET_TEXTURE, &args![0u32, 1u32, first]);
+    e.vcall(geometry, SLOT_SET_TEXTURE, &args![1u32, 1u32, second]);
+    e.with_stack(POINT2_SIZE, |e, offset| {
         typed_call!(FAMILY, 0x006f_f210, parent_texture_offset(e, this, offset));
         let now = typed_call!(
             scene::FAMILY,
@@ -1496,7 +1502,7 @@ pub fn start_texture_morph(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
         );
         e.set(this, BGSTerrainNode::fade_start_time, now);
         let x = x87_quiet(e.mem.f32(offset.addr()));
-        let y = x87_quiet(e.mem.f32(offset.addr() + 4));
+        let y = x87_quiet(e.mem.f32(offset.addr() + POINT2_Y));
         typed_call!(
             FAMILY,
             0x006f_b940,
@@ -1530,10 +1536,10 @@ pub fn advance_texture_morph(e: &mut Engine, this: Ptr<BGSTerrainNode>) {
     }
     let fade_time = setting_unsigned(e, TEXTURE_FADE_TIME);
     let fraction = to_float(x87_div(f64::from(elapsed), f64::from(fade_time)));
-    e.with_stack(8, |e, offset| {
+    e.with_stack(POINT2_SIZE, |e, offset| {
         typed_call!(FAMILY, 0x006f_f210, parent_texture_offset(e, this, offset));
         let x = x87_quiet(e.mem.f32(offset.addr()));
-        let y = x87_quiet(e.mem.f32(offset.addr() + 4));
+        let y = x87_quiet(e.mem.f32(offset.addr() + POINT2_Y));
         let chunk = e.get(this, BGSTerrainNode::chunk);
         let geometry = typed_call!(
             scene::FAMILY,

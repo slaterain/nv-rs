@@ -1,9 +1,27 @@
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
+use super::calls::{
+    ARRAY_APPEND_WORD, ARRAY_REMOVE_AT, ARRAY_SET_AT, ARRAY_SET_SIZE, BS_FILE_READ,
+    CLEAR_NODE_EFFECTS, FILE_EXISTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING,
+    LOADED_GRID_WORLD_RECT, NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT,
+    SCENE_GRAPH_FINISH, SET_VIEWPORT_CENTER_AND_EXTENTS, SPRINTF,
+};
 use super::layout::*;
+use super::read_world_name;
 use super::{array_len, array_slot, assign_scene_pointer, delete_terrain_allocation, held};
 use super::{terrain_chunk, terrain_node, tree_block as trees, with_heap_context, FAMILY};
 use crate::{ai, animation, crt, dispatch, facegen, forms, game_update, pathing, scene};
+
+use crate::culling::layout::{NiNode, NiPoint3};
+
+const BS_FILE_READ_COUNT: u32 = 0x148;
+const MANAGER_NEW_LINE: u32 = 0x2f;
+const LOADED_GRID_RECT_SIZE: u32 = 4 * WORD_SIZE;
+const UPDATE_WATER: u32 = 4;
+const UPDATE_OBJECT_STINGERS: u32 = 2;
+const UPDATE_TREES: u32 = 8;
+const SETTINGS_FILE_OPEN_BUFFER: u32 = 100;
+const SETTINGS_FILE_LOOKUP_LIMIT: u32 = 0x100;
 
 const SOURCE_FILE: u32 = 0x0106_e338;
 const SETTINGS_PATH: u32 = 0x0106_e310;
@@ -12,8 +30,9 @@ const LOD_WATER_NODE: u32 = 0x011d_8690;
 const DISTANT_TEXTURE_NODE: u32 = 0x011d_86bc;
 
 fn read_file_value(e: &mut Engine, this: Ptr, out: Ptr, width: u32) -> Ptr {
-    let count = e.call(0x0046_2d80, &args![this, out, width]).u32();
-    e.mem.set_u32(this.addr().wrapping_add(0x148), count);
+    let count = e.call(BS_FILE_READ, &args![this, out, width]).u32();
+    e.mem
+        .set_u32(this.addr().wrapping_add(BS_FILE_READ_COUNT), count);
     this
 }
 
@@ -28,15 +47,27 @@ pub fn read_settings_word(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 }
 
 fn open_settings(e: &mut Engine, world_name: u32) -> Ptr {
-    e.with_stack(0x108, |e, path| {
-        e.call(0x00ec_623a, &args![path, SETTINGS_PATH, world_name]);
-        if e.call(0x0045_6a20, &args![path, 0u32, 6u32, 0x100u32])
-            .u32()
+    e.with_stack(PADDED_PATH_SIZE, |e, path| {
+        e.call(SPRINTF, &args![path, SETTINGS_PATH, world_name]);
+        if e.call(
+            FILE_EXISTS,
+            &args![
+                path,
+                NO_PATH_OUTPUT,
+                FILE_CHECK_SEARCH_FLAGS,
+                SETTINGS_FILE_LOOKUP_LIMIT
+            ],
+        )
+        .u32()
             == 0
         {
             Ptr::NULL
         } else {
-            e.call(0x00af_df00, &args![path, 0u32, 100u32]).ptr()
+            e.call(
+                FILE_FINDER_GET_FILE,
+                &args![path, FILE_READ_MODE, SETTINGS_FILE_OPEN_BUFFER],
+            )
+            .ptr()
         }
     })
 }
@@ -61,11 +92,15 @@ fn load_settings(e: &mut Engine, this: Ptr<BGSTerrainManager>, mut file: Ptr) {
     }
     let out = this.byte_add(BGSTerrainManager::block_level.off);
     file = typed_call!(FAMILY, 0x006f_c950, read_settings_word(e, file, out));
-    e.vcall(file.addr(), 0, &args![1u32]);
+    e.vcall(file.addr(), SLOT_FILE_DELETE, &args![FILE_DELETE_STORAGE]);
 }
 
 fn make_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) -> Ptr<BGSTerrainNode> {
-    let storage = typed_call!(crt::FAMILY, 0x0040_1000, crt::crt_a::operator_new(e, 0x60));
+    let storage = typed_call!(
+        crt::FAMILY,
+        0x0040_1000,
+        crt::crt_a::operator_new(e, BGSTerrainNode::SIZE)
+    );
     if storage.is_null() {
         return Ptr::NULL;
     }
@@ -80,7 +115,7 @@ fn make_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) -> Ptr<BGSTerrainNode
 }
 
 fn attach_lod_node(e: &mut Engine, parent: Ptr, slot: Ptr) {
-    let storage = e.call(0x00aa_13e0, &args![0xacu32]).ptr::<()>();
+    let storage = e.call(NI_OPERATOR_NEW, &args![NiNode::SIZE]).ptr::<()>();
     let node = if storage.is_null() {
         Ptr::NULL
     } else {
@@ -93,7 +128,11 @@ fn attach_lod_node(e: &mut Engine, parent: Ptr, slot: Ptr) {
     assign_scene_pointer(e, slot, node.addr());
     let parent = held(e, parent);
     let child = held(e, slot);
-    e.vcall(parent, 0xdc, &args![child, 1u32]);
+    e.vcall(
+        parent,
+        SLOT_ATTACH_CHILD,
+        &args![child, ATTACH_FIRST_AVAILABLE],
+    );
 }
 
 // Typed from 006fc490
@@ -112,11 +151,11 @@ pub fn manager_new(
             animation::queued::pointer_init(e, slot, Ptr::NULL)
         );
     }
-    e.call(0x005e_04c0, &args![queue]);
-    with_heap_context(e, 0x22, SOURCE_FILE, 0x2f, |e| {
+    e.call(POINTER_ARRAY_CONSTRUCT, &args![queue]);
+    with_heap_context(e, HEAP_MANAGER, SOURCE_FILE, MANAGER_NEW_LINE, |e| {
         e.set(this, BGSTerrainManager::has_lod, 0);
         e.set(this, BGSTerrainManager::world, world);
-        let name = e.vcall(world.addr(), 0x130, &[]).u32();
+        let name = read_world_name(e, world.addr());
         let file = open_settings(e, name);
         if file.is_null() {
             e.set(this, BGSTerrainManager::root, Ptr::NULL);
@@ -139,14 +178,14 @@ pub fn manager_new(
             let root = typed_call!(scene::FAMILY, 0x0082_5c00, scene::frame::word_at_14(e, tes));
             assign_scene_pointer(e, water, root);
             let scene = held(e, lod);
-            e.call(0x0054_6780, &args![scene, 1u32]);
+            e.call(SCENE_GRAPH_FINISH, &args![scene, 1u32]);
             let scene = Ptr::new(held(e, lod));
             let parent = typed_call!(
                 ai::FAMILY,
                 0x0096_11e0,
                 ai::actor_frame::word_at_18(e, scene)
             );
-            e.call(0x0054_6780, &args![parent, 1u32]);
+            e.call(SCENE_GRAPH_FINISH, &args![parent, 1u32]);
         }
 
         e.set(this, BGSTerrainManager::needs_immediate_update, 0);
@@ -170,7 +209,7 @@ pub fn manager_drop(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     assign_scene_pointer(e, lod, 0);
     assign_scene_pointer(e, water, 0);
     e.call(
-        0x005e_04f0,
+        POINTER_ARRAY_DESTRUCT,
         &args![this.at(BGSTerrainManager::trees_queued_to_hide)],
     );
     for slot in [water, lod] {
@@ -185,7 +224,7 @@ pub fn manager_drop(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 // Typed from 006fca40
 pub fn delete_root(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) -> Ptr<BGSTerrainNode> {
     typed_call!(FAMILY, 0x006f_d750, terrain_node::destruct(e, this));
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -213,10 +252,10 @@ fn setting_enabled(e: &mut Engine, setting: u32) -> bool {
 }
 
 fn publish_view(e: &mut Engine) {
-    e.with_stack(0x10, |e, rect| {
+    e.with_stack(LOADED_GRID_RECT_SIZE, |e, rect| {
         let tes = e.global::<u32>(TES);
-        e.call(0x0045_1020, &args![tes, rect, 0.0f32]);
-        e.call(0x00b4_f300, &args![rect]);
+        e.call(LOADED_GRID_WORLD_RECT, &args![tes, rect, 0.0f32]);
+        e.call(SET_VIEWPORT_CENTER_AND_EXTENTS, &args![rect]);
     });
 }
 
@@ -228,7 +267,7 @@ fn activate(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
         let slot = Ptr::new(DISTANT_TEXTURE_NODE);
         if held(e, slot) != 0 {
             let texture_node = held(e, slot);
-            e.call(0x0057_2160, &args![texture_node]);
+            e.call(CLEAR_NODE_EFFECTS, &args![texture_node]);
         }
     }
     e.set_global(ACTIVE_MANAGER, this.addr());
@@ -236,9 +275,9 @@ fn activate(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 
 fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
     let queue = this.at(BGSTerrainManager::trees_queued_to_hide);
-    e.with_stack(0x10, |e, local| {
+    e.with_stack(SimpleArray::SIZE, |e, local| {
         let kept = local.cast();
-        e.call(0x005e_04c0, &args![kept]);
+        e.call(POINTER_ARRAY_CONSTRUCT, &args![kept]);
         let count = array_len(e, queue);
         for index in 0..count {
             let slot = array_slot(e, queue, index);
@@ -250,11 +289,11 @@ fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
             );
             let slot = array_slot(e, queue, index);
             let tree = e.mem.u32(slot);
-            let key = e.vcall(tree, 0x1f4, &[]).u32();
+            let key = e.vcall(tree, SLOT_POSITION, &[]).u32();
             let block = typed_call!(FAMILY, 0x006f_cef0, tree_block(e, this, key));
             if block.is_null() {
                 let slot = array_slot(e, queue, index);
-                e.call(0x007c_b2e0, &args![kept, slot]);
+                e.call(ARRAY_APPEND_WORD, &args![kept, slot]);
             } else {
                 typed_call!(FAMILY, 0x006f_9230, trees::hide_instance(e, block, id, 1));
             }
@@ -266,48 +305,53 @@ fn hand_over_queued_trees(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
         );
         if array_len(e, kept) != 0 {
             let count = array_len(e, kept);
-            e.call(0x006f_2290, &args![queue, count, 1u32]);
+            e.call(ARRAY_SET_SIZE, &args![queue, count, 1u32]);
             for index in 0..count {
                 let element = typed_call!(
                     pathing::FAMILY,
                     0x006a_7ad0,
                     pathing::search::element(e, local, index)
                 );
-                e.call(0x0047_a110, &args![queue, index, element]);
+                e.call(ARRAY_SET_AT, &args![queue, index, element]);
             }
         }
-        e.call(0x005e_04f0, &args![kept]);
+        e.call(POINTER_ARRAY_DESTRUCT, &args![kept]);
     });
 }
 
 // Typed from 006fca90
 pub fn update(e: &mut Engine, this: Ptr<BGSTerrainManager>, position: Ptr, flags: u32) {
     if e.global::<u8>(TERRAIN_UPDATE_ENABLED) != 0 && setting_enabled(e, UPDATE_TERRAIN_SETTING) {
-        let position = [0, 4, 8].map(|offset| e.mem.u32(position.addr().wrapping_add(offset)));
+        let position = POINT3_OFFSETS.map(|offset| e.mem.u32(position.addr().wrapping_add(offset)));
         publish_view(e);
         activate(e, this);
         if !e.get(this, BGSTerrainManager::root).is_null() {
-            e.with_stack(12, |e, local| {
-                for (offset, word) in [0, 4, 8].into_iter().zip(position) {
+            e.with_stack(NiPoint3::SIZE, |e, local| {
+                for (offset, word) in POINT3_OFFSETS.into_iter().zip(position) {
                     e.mem.set_u32(local.addr().wrapping_add(offset), word);
                 }
                 let root = e.get(this, BGSTerrainManager::root);
                 typed_call!(
                     FAMILY,
                     0x006f_daa0,
-                    terrain_node::update_terrain(e, root, local.cast(), flags & 4 != 0)
+                    terrain_node::update_terrain(e, root, local.cast(), flags & UPDATE_WATER != 0)
                 );
                 let tes = e.global::<u32>(TES);
-                e.call(0x0045_cac0, &args![tes]);
+                e.call(INIT_DISTANT_TEXTURE_BLENDING, &args![tes]);
                 if setting_enabled(e, UPDATE_OBJECTS_SETTING) {
                     let root = e.get(this, BGSTerrainManager::root);
                     typed_call!(
                         FAMILY,
                         0x006f_dfc0,
-                        terrain_node::update_object_blocks(e, root, local.cast(), flags & 2 != 0)
+                        terrain_node::update_object_blocks(
+                            e,
+                            root,
+                            local.cast(),
+                            flags & UPDATE_OBJECT_STINGERS != 0
+                        )
                     );
                 }
-                if flags & 8 != 0 && setting_enabled(e, UPDATE_TREES_SETTING) {
+                if flags & UPDATE_TREES != 0 && setting_enabled(e, UPDATE_TREES_SETTING) {
                     let root = e.get(this, BGSTerrainManager::root);
                     typed_call!(
                         FAMILY,
@@ -416,7 +460,7 @@ pub fn release_tree(e: &mut Engine, this: Ptr<BGSTerrainManager>, tree: u32) {
     while index < count {
         let slot = array_slot(e, queue, index);
         if e.mem.u32(slot) == tree {
-            e.call(0x006b_f8f0, &args![queue, index, 1u32]);
+            e.call(ARRAY_REMOVE_AT, &args![queue, index, 1u32]);
             count -= 1;
         } else {
             index += 1;
@@ -431,15 +475,15 @@ pub fn hide_tree(e: &mut Engine, this: Ptr<BGSTerrainManager>, tree: u32, queue_
         0x0048_5b60,
         forms::tesform::packed_id(e, tree)
     );
-    let key = e.vcall(tree, 0x1f4, &[]).u32();
+    let key = e.vcall(tree, SLOT_POSITION, &[]).u32();
     let block = typed_call!(FAMILY, 0x006f_cef0, tree_block(e, this, key));
     if !block.is_null() {
         typed_call!(FAMILY, 0x006f_9230, trees::hide_instance(e, block, id, 1));
     } else if queue_if_missing != 0 {
-        e.with_stack(4, |e, slot| {
+        e.with_stack(WORD_SIZE, |e, slot| {
             e.mem.set_u32(slot.addr(), tree);
             e.call(
-                0x007c_b2e0,
+                ARRAY_APPEND_WORD,
                 &args![this.at(BGSTerrainManager::trees_queued_to_hide), slot],
             );
         });

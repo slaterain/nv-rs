@@ -6,21 +6,76 @@ use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
-use super::layout::{
-    BGSDistantTreeBlock, BGSDistantTreeBlockLoadTask, SimpleArray, TreeGroup, TreeInstance,
-    TreeMap, TreeMapItem, TreeType, TASK_MANAGER, TES, TREE_ATLAS_TEXTURE, TREE_GROUP_ARRAY_VTABLE,
-    TREE_GROUP_MAP_BASE_VTABLE, TREE_GROUP_MAP_VTABLE, TREE_INSTANCE_ARRAY_VTABLE,
-    TREE_INSTANCE_MAP_BASE_VTABLE, TREE_INSTANCE_MAP_VTABLE, TREE_SHADER_TEXTURE,
-    TREE_SHARED_ALPHA, TREE_SHARED_STENCIL, TREE_STATIC_DATA_LOADED, TREE_TASK_VTABLE, TREE_TYPES,
-    TREE_TYPE_ARRAY_VTABLE,
+use super::calls::{
+    ADDITIONAL_DATA_CONSTRUCT, ADDITIONAL_DATA_SET_BLOCK, ADDITIONAL_DATA_SET_BLOCK_COUNT,
+    ADDITIONAL_DATA_SET_STREAM, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_FUNCTION,
+    ALPHA_SET_THRESHOLD, ARRAY_APPEND_WORD, BOUND_CONSTRUCT, BS_FILE_READ,
+    CLEAR_TREES_QUEUED_TO_HIDE, DESTROY_ELEMENTS, DISTANT_TREE_CONSTRUCT, FILE_FINDER_GET_FILE,
+    FILE_FINDER_GET_FILE_OV2, GEOMETRY_DATA_SET_SHARED, LOD_TREES_OBJECT, MAP_REMOVE_ALL,
+    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_OPERATOR_NEW,
+    NI_TRI_SHAPE_DATA_CONSTRUCT, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED,
+    QUEUED_FILE_DONE, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
+    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_SET_FILE_NAME,
+    RESIZABLE_TRI_SHAPE_CONSTRUCT, SAME_WORD, SECURITY_CHECK_COOKIE, SET_DATA_STREAM_COUNT,
+    SET_TREE_SHADER_INSTANCE, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S,
+    TES_CREATE_TEXTURE_IMAGE, TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
 };
+use super::layout::*;
 use super::FAMILY;
+use super::{init_update_data, read_world_name, world_names};
 use crate::culling::layout::{NiBound, NiPoint3};
 use crate::native::{float_precision, Real};
 use crate::{
     ai, animation, cell_refs, crt, culling, dispatch, draw_f, extra_data, game_update, interface,
     pathing, scene, scripts,
 };
+
+const ADD_TREE_LINE: u32 = 0x14b;
+const READ_TREE_BLOCK_LINE: u32 = 0x204;
+const READ_TREE_TYPES_LINE: u32 = 0x27e;
+const ALLOCATE_TYPE_LINE: u32 = 0x95;
+const ATTACH_TREE_BLOCK_LINE: u32 = 0x240;
+const ADDITIONAL_GEOMETRY_DATA_SIZE: u32 = 0x2c;
+const TRI_SHAPE_DATA_SIZE: u32 = 0x58;
+const TWO_SIDED_PROPERTY_SIZE: u32 = 0x24;
+const RESIZABLE_TRI_SHAPE_SIZE: u32 = 0xd8;
+const DISTANT_TREE_SHADER_PROPERTY_SIZE: u32 = 0x68;
+const TREE_FILE_OPEN_BUFFER: u32 = 0x800;
+const TREE_VERTEX_SHIFT: u32 = 3;
+const TREE_TRIANGLE_SHIFT: u32 = 2;
+const VERTICES_PER_TREE: u32 = 1 << TREE_VERTEX_SHIFT;
+const VERTICES_PER_QUAD: u16 = 4;
+const INDICES_PER_TRIANGLE: u32 = 3;
+const INDICES_PER_QUAD: usize = 2 * INDICES_PER_TRIANGLE as usize;
+const GROUP_BOUND_FRAME_SIZE: u32 = 0x70;
+const LOCAL_BOUND_OFFSET: u32 = 0x48;
+const MIN_INSTANCE_OFFSET: u32 = 0x58;
+const MAX_INSTANCE_OFFSET: u32 = 0x30;
+const BOUND_CENTER_OFFSET: u32 = 0x64;
+const GROUP_EXTENT_OFFSET: u32 = 0x20;
+const HALF_GROUP_EXTENT_OFFSET: u32 = 0x14;
+const RADIUS_VECTOR_OFFSET: u32 = 8;
+const ATTACH_TREE_FRAME_SIZE: u32 = 0x44;
+const ATTACH_BOUND_OFFSET: u32 = 0x28;
+const BOUND_WORD_OFFSETS: [u32; 4] = [
+    NiPoint3::x.off,
+    NiPoint3::y.off,
+    NiPoint3::z.off,
+    NiBound::m_fRadius.off,
+];
+
+const TREE_BILLBOARD_NORMAL_X: u32 = 0x0101_2054;
+const TWO_FLOAT: u32 = 0x0101_62c0;
+const MISSING_TREE_ATLAS_MESSAGE: u32 = 0x0106_dd94;
+const TREE_ATLAS_PATH_FORMAT: u32 = 0x0106_ddb8;
+const DLC4_TREE_ATLAS_NAME: u32 = 0x0106_dddc;
+const DLC4_WORLD_PREFIX: u32 = 0x0106_ddf0;
+const DEFAULT_TREE_ATLAS_NAME: u32 = 0x0106_ddf8;
+const TREE_LIST_PATH_FORMAT: u32 = 0x0106_de08;
+const UNKNOWN_TREE_TYPE_MESSAGE: u32 = 0x0106_de40;
+const TREE_BLOCK_PATH_FORMAT: u32 = 0x0106_de90;
+const TREE_TASK_DESCRIPTION_FORMAT: u32 = 0x0106_df00;
+const SECURITY_COOKIE: u32 = 0x011c_16bc;
 
 const TREE_SOURCE: u32 = 0x0106_dd30;
 const MAX_INSTANCES: u32 = 0x00bb_6030;
@@ -99,7 +154,7 @@ fn set_instance_hidden(
     id: u32,
     hidden: u8,
 ) -> bool {
-    e.with_stack(4, |e, result| {
+    e.with_stack(WORD_SIZE, |e, result| {
         e.mem.set_u32(result.addr(), 0);
         let map = this.byte_add(BGSDistantTreeBlock::instances.off);
         let found = typed_call!(
@@ -128,12 +183,12 @@ fn set_instance_hidden(
 // Typed from 006f9230
 pub fn hide_instance(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, id: u32, queue: u8) {
     if !set_instance_hidden(e, this, id, 1) && queue != 0 {
-        e.with_stack(4, |e, argument| {
+        e.with_stack(WORD_SIZE, |e, argument| {
             e.mem.set_u32(argument.addr(), id);
             let queue = this
                 .addr()
                 .wrapping_add(BGSDistantTreeBlock::trees_queued_to_hide.off);
-            e.call(0x007c_b2e0, &args![queue, argument]);
+            e.call(ARRAY_APPEND_WORD, &args![queue, argument]);
         });
     }
 }
@@ -259,7 +314,7 @@ pub fn construct_tree_types(e: &mut Engine, _this: Ptr<SimpleArray>, buffer: u32
 }
 
 fn delete_if_requested<T>(e: &mut Engine, this: Ptr<T>, flags: u32) -> Ptr<T> {
-    if flags & 1 != 0 {
+    if flags & DELETE_STORAGE != 0 {
         delete_terrain_allocation(e, this);
     }
     this
@@ -301,10 +356,10 @@ fn construct_map(e: &mut Engine, this: Ptr<TreeMap>, buckets: u32, vtable: u32) 
         let data = typed_call!(
             crt::FAMILY,
             0x0040_1000,
-            crt::crt_a::operator_new(e, buckets.wrapping_mul(4))
+            crt::crt_a::operator_new(e, buckets.wrapping_mul(WORD_SIZE))
         );
         e.set(this, TreeMap::buckets, data.cast());
-        let bytes = e.get(this, TreeMap::bucket_count).wrapping_mul(4);
+        let bytes = e.get(this, TreeMap::bucket_count).wrapping_mul(WORD_SIZE);
         typed_call!(
             crt::FAMILY,
             0x00ec_61c0,
@@ -371,14 +426,14 @@ pub fn destroy_group_map_base(e: &mut Engine, this: Ptr<TreeMap>) {
 // Typed from 006f9940
 pub fn destroy_instance_map(e: &mut Engine, this: Ptr<TreeMap>) {
     e.set(this, TreeMap::vtable, TREE_INSTANCE_MAP_VTABLE);
-    e.call(0x0043_8af0, &args![this]);
+    e.call(MAP_REMOVE_ALL, &args![this]);
     typed_call!(FAMILY, 0x006f_99a0, destroy_instance_map_base(e, this));
 }
 
 // Typed from 006f9b80
 pub fn destroy_group_map(e: &mut Engine, this: Ptr<TreeMap>) {
     e.set(this, TreeMap::vtable, TREE_GROUP_MAP_VTABLE);
-    e.call(0x0043_8af0, &args![this]);
+    e.call(MAP_REMOVE_ALL, &args![this]);
     typed_call!(FAMILY, 0x006f_9be0, destroy_group_map_base(e, this));
 }
 
@@ -409,24 +464,29 @@ pub fn delete_group_map_base(e: &mut Engine, this: Ptr<TreeMap>, flags: u32) -> 
 // Typed from 006f9a80
 pub fn set_map_value(e: &mut Engine, this: Ptr<TreeMap>, key: u32, value: u32) {
     let address = this.addr();
-    let bucket = e.vcall(address, 4, &args![key]).u32();
+    let bucket = e.vcall(address, SLOT_MAP_BUCKET, &args![key]).u32();
     let bucket_at = |e: &Engine| {
         e.get(this, TreeMap::buckets)
             .addr()
-            .wrapping_add(bucket.wrapping_mul(4))
+            .wrapping_add(bucket.wrapping_mul(WORD_SIZE))
     };
     let mut item = Ptr::new(e.mem.u32(bucket_at(e)));
     while !item.is_null() {
         let item_key = e.get(item, TreeMapItem::key);
-        if e.vcall(address, 8, &args![key, item_key]).u8() != 0 {
-            e.vcall(address, 0x10, &args![item]);
-            e.vcall(address, 0xc, &args![item, key, value]);
+        if e.vcall(address, SLOT_MAP_KEYS_EQUAL, &args![key, item_key])
+            .u8()
+            != 0
+        {
+            e.vcall(address, SLOT_MAP_CLEAR_VALUE, &args![item]);
+            e.vcall(address, SLOT_MAP_SET_VALUE, &args![item, key, value]);
             return;
         }
         item = e.get(item, TreeMapItem::next);
     }
-    let item = e.vcall(address, 0x14, &args![]).ptr::<TreeMapItem>();
-    e.vcall(address, 0xc, &args![item, key, value]);
+    let item = e
+        .vcall(address, SLOT_MAP_NEW_ITEM, &args![])
+        .ptr::<TreeMapItem>();
+    e.vcall(address, SLOT_MAP_SET_VALUE, &args![item, key, value]);
     let at = bucket_at(e);
     e.set(item, TreeMapItem::next, Ptr::new(e.mem.u32(at)));
     e.mem.set_u32(at, item.addr());
@@ -512,7 +572,7 @@ pub fn construct_instances(e: &mut Engine, _this: Ptr<SimpleArray>, buffer: u32,
             pathing::placement_new::placement_new(e, TreeInstance::SIZE, at)
         );
         if place != 0 {
-            e.call(0x0062_40d0, &args![place]);
+            e.call(BOUND_CONSTRUCT, &args![place]);
         }
     }
 }
@@ -522,14 +582,20 @@ pub fn resize_instance_buffer(e: &mut Engine, this: Ptr<SimpleArray>, capacity: 
     let address = this.addr();
     let old = e.get(this, SimpleArray::data);
     if old == 0 {
-        let buffer = e.vcall(address, 4, &args![capacity]).u32();
+        let buffer = e
+            .vcall(address, SLOT_ARRAY_ALLOCATE, &args![capacity])
+            .u32();
         e.set(this, SimpleArray::data, buffer);
         e.set(this, SimpleArray::capacity, capacity);
     } else if count == e.get(this, SimpleArray::capacity) {
-        let buffer = e.vcall(address, 0xc, &args![old, capacity]).u32();
+        let buffer = e
+            .vcall(address, SLOT_ARRAY_RESIZE, &args![old, capacity])
+            .u32();
         e.set(this, SimpleArray::data, buffer);
     } else {
-        let buffer = e.vcall(address, 4, &args![capacity]).u32();
+        let buffer = e
+            .vcall(address, SLOT_ARRAY_ALLOCATE, &args![capacity])
+            .u32();
         let source = e.get(this, SimpleArray::data);
         typed_call!(
             pathing::FAMILY,
@@ -553,7 +619,7 @@ pub fn set_instance_capacity(e: &mut Engine, this: Ptr<SimpleArray>, count: u32)
     let size = e.get(this, SimpleArray::size);
     if count < size {
         let start = array_element(e, this, count, TreeInstance::SIZE);
-        e.call(0x0072_ba80, &args![this, start, size - count]);
+        e.call(DESTROY_ELEMENTS, &args![this, start, size - count]);
         e.set(this, SimpleArray::size, count);
     }
     let size = e.get(this, SimpleArray::size);
@@ -641,10 +707,10 @@ pub fn clear_groups(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
         let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
         if held(e, group.byte_add(TreeGroup::geometry.off)) != 0 {
             let manager = manager_for_tree_block(e, this);
-            let parent = e.call(0x004e_a9e0, &args![manager]).u32();
+            let parent = e.call(LOD_TREES_OBJECT, &args![manager]).u32();
             let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
             let geometry = held(e, group.byte_add(TreeGroup::geometry.off));
-            e.vcall(parent, 0xe8, &args![geometry]);
+            e.vcall(parent, SLOT_DETACH_CHILD, &args![geometry]);
             let group: Ptr<TreeGroup> = Ptr::new(array_word(e, groups, index));
             assign_scene_pointer(e, group.byte_add(TreeGroup::geometry.off), 0);
         }
@@ -664,8 +730,8 @@ pub fn add_tree(
     tree_type: u32,
     instance: Ptr<TreeInstance>,
 ) {
-    with_heap_context(e, 0x25, TREE_SOURCE, 0x14b, |e| {
-        e.with_stack(4, |e, group_slot| {
+    with_heap_context(e, HEAP_TREES, TREE_SOURCE, ADD_TREE_LINE, |e| {
+        e.with_stack(WORD_SIZE, |e, group_slot| {
             let group_slot: Ptr<u32> = group_slot.cast();
             e.mem.set_u32(group_slot.addr(), 0);
             let types = Ptr::new(TREE_TYPES);
@@ -684,7 +750,7 @@ pub fn add_tree(
             };
             if needs_group {
                 if tree_type >= array_len(e, types) {
-                    e.call(0x005b_5e40, &args![0x0106_de40u32, tree_type]);
+                    e.call(PRINT_WARNING, &args![UNKNOWN_TREE_TYPE_MESSAGE, tree_type]);
                     return;
                 }
                 let block = typed_call!(
@@ -700,7 +766,7 @@ pub fn add_tree(
                 e.mem.set_u32(group_slot.addr(), group.addr());
                 let tree_type_record = record_at(e, types, tree_type);
                 e.set(read_group(e), TreeGroup::tree_type, tree_type_record);
-                e.call(0x007c_b2e0, &args![groups, group_slot]);
+                e.call(ARRAY_APPEND_WORD, &args![groups, group_slot]);
                 let group = read_group(e);
                 typed_call!(
                     FAMILY,
@@ -739,14 +805,13 @@ pub fn add_tree(
 pub fn format_tree_block_path(e: &mut Engine, buffer: u32, world: u32, level: u32, x: u32, y: u32) {
     let x = ((x << 16) as i32) >> 16;
     let y = ((y << 16) as i32) >> 16;
-    let file_world = e.vcall(world, 0x130, &args![]).u32();
-    let directory_world = e.vcall(world, 0x130, &args![]).u32();
+    let (file_world, directory_world) = world_names(e, world);
     e.call(
-        0x0040_6d00,
+        SPRINTF_S,
         &args![
             buffer,
-            0x104u32,
-            0x0106_de90u32,
+            MAX_PATH,
+            TREE_BLOCK_PATH_FORMAT,
             directory_world,
             file_world,
             level,
@@ -782,7 +847,7 @@ pub fn hide_queued_trees(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
         typed_call!(FAMILY, 0x006f_9230, hide_instance(e, this, id, 0));
         index += 1;
     }
-    e.call(0x006f_7780, &args![this]);
+    e.call(CLEAR_TREES_QUEUED_TO_HIDE, &args![this]);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -797,8 +862,8 @@ pub fn construct_load_task(
     level: u32,
     _unused: u32,
 ) -> Ptr<BGSDistantTreeBlockLoadTask> {
-    let cookie = e.global::<u32>(0x011c_16bc);
-    e.call(0x00c3_ce60, &args![this, 3u32]);
+    let cookie = e.global::<u32>(SECURITY_COOKIE);
+    e.call(QUEUED_FILE_ENTRY_CONSTRUCT, &args![this, BLOCK_FILE_TYPE]);
     e.set(this, BGSDistantTreeBlockLoadTask::vtable, TREE_TASK_VTABLE);
     e.set(this, BGSDistantTreeBlockLoadTask::block, block);
     e.set(this, BGSDistantTreeBlockLoadTask::finished_queuing, 0);
@@ -806,24 +871,37 @@ pub fn construct_load_task(
     e.set(this, BGSDistantTreeBlockLoadTask::y, y);
     e.set(this, BGSDistantTreeBlockLoadTask::level, level);
     e.set(this, BGSDistantTreeBlockLoadTask::canceled, 0);
-    e.with_stack(0x108, |e, path| {
+    e.with_stack(PADDED_PATH_SIZE, |e, path| {
         typed_call!(
             FAMILY,
             0x006f_8890,
-            format_tree_block_path(e, path.addr(), world, level, x & 0xffff, y & 0xffff)
+            format_tree_block_path(
+                e,
+                path.addr(),
+                world,
+                level,
+                x & u32::from(u16::MAX),
+                y & u32::from(u16::MAX)
+            )
         );
-        e.call(0x00c3_cee0, &args![this, path.addr() + 5]);
+        e.call(
+            QUEUED_FILE_ENTRY_SET_FILE_NAME,
+            &args![this, path.addr() + DATA_PATH_PREFIX_LEN],
+        );
     });
-    e.call(0x00c3_cf60, &args![this, 0u32]);
+    e.call(
+        QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+        &args![this, DEFAULT_ARCHIVE],
+    );
     e.set(this, BGSDistantTreeBlockLoadTask::file_exists, 0);
-    e.call(0x00ec_408c, &args![cookie]);
+    e.call(SECURITY_CHECK_COOKIE, &args![cookie]);
     this
 }
 
 // Typed from 006f94a0
 pub fn destroy_load_task(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoadTask>) {
     e.set(this, BGSDistantTreeBlockLoadTask::vtable, TREE_TASK_VTABLE);
-    e.call(0x00c3_cea0, &args![this]);
+    e.call(QUEUED_FILE_ENTRY_DESTRUCT, &args![this]);
 }
 
 // Typed from 006f9470
@@ -839,12 +917,12 @@ pub fn delete_load_task(
 // Typed from 006f94c0
 pub fn queue_load_task(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoadTask>) {
     e.set(this, BGSDistantTreeBlockLoadTask::finished_queuing, 1);
-    e.vcall(this.addr(), 0x28, &args![]);
+    e.vcall(this.addr(), SLOT_TASK_CHECK_FINISHED, &args![]);
 }
 
 // Typed from 006f94e0
 pub fn check_load_task_finished(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoadTask>) {
-    if e.call(0x0043_caa0, &args![this]).u8() == 0
+    if e.call(QUEUED_FILE_DONE, &args![this]).u8() == 0
         || e.get(this, BGSDistantTreeBlockLoadTask::finished_queuing) == 0
     {
         return;
@@ -855,9 +933,9 @@ pub fn check_load_task_finished(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoa
         pathing::vertex_map::map_is_empty(e, this.cast())
     ) {
         let manager = e.global::<u32>(TASK_MANAGER);
-        e.vcall(manager, 0x48, &args![this]);
+        e.vcall(manager, SLOT_TASK_MANAGER_QUEUE, &args![this]);
     } else {
-        e.call(0x00c3_c930, &args![this]);
+        e.call(QUEUED_FILE_CHECK_FINISHED, &args![this]);
     }
 }
 
@@ -869,14 +947,17 @@ pub fn cancel_load_task(
     second: u32,
 ) {
     e.set(this, BGSDistantTreeBlockLoadTask::canceled, 1);
-    e.call(0x00c3_cb70, &args![this, first, second]);
+    e.call(QUEUED_FILE_CANCEL, &args![this, first, second]);
 }
 
 // Typed from 006f9570
 pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoadTask>) {
     let name = typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, this));
     let file = e
-        .call(0x00af_df20, &args![name, 0u32, 0x800u32, 1u32])
+        .call(
+            FILE_FINDER_GET_FILE_OV2,
+            &args![name, 0u32, TREE_FILE_OPEN_BUFFER, 1u32],
+        )
         .u32();
     if file == 0 || e.get(this, BGSDistantTreeBlockLoadTask::canceled) != 0 {
         e.set(this, BGSDistantTreeBlockLoadTask::file_exists, 0);
@@ -884,7 +965,7 @@ pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantTreeBlockLoadTask>) {
     }
     let block = e.get(this, BGSDistantTreeBlockLoadTask::block);
     typed_call!(FAMILY, 0x006f_8b40, read_tree_block(e, block, file));
-    e.vcall(file, 0, &args![1u32]);
+    e.vcall(file, SLOT_FILE_DELETE, &args![FILE_DELETE_STORAGE]);
     e.set(this, BGSDistantTreeBlockLoadTask::file_exists, 1);
     let block = e.get(this, BGSDistantTreeBlockLoadTask::block);
     typed_call!(FAMILY, 0x006f_9300, hide_queued_trees(e, block));
@@ -911,30 +992,30 @@ pub fn load_task_description(
     let y = e.get(this, BGSDistantTreeBlockLoadTask::y);
     let level = e.get(this, BGSDistantTreeBlockLoadTask::level);
     e.call(
-        0x0040_6d00,
-        &args![buffer, size, 0x0106_df00u32, x, y, level],
+        SPRINTF_S,
+        &args![buffer, size, TREE_TASK_DESCRIPTION_FORMAT, x, y, level],
     );
     true
 }
 
 // Typed from 006f8b40
 pub fn read_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, file: u32) {
-    with_heap_context(e, 0x25, TREE_SOURCE, 0x204, |e| {
-        e.with_stack(0x2c, |e, frame| {
+    with_heap_context(e, HEAP_TREES, TREE_SOURCE, READ_TREE_BLOCK_LINE, |e| {
+        e.with_stack(TreeInstance::SIZE + 3 * WORD_SIZE, |e, frame| {
             let instance = frame.cast();
             let tree_type = frame.addr() + TreeInstance::SIZE;
-            let instance_count = tree_type + 4;
-            let type_count = instance_count + 4;
+            let instance_count = tree_type + WORD_SIZE;
+            let type_count = instance_count + WORD_SIZE;
             typed_call!(FAMILY, 0x006f_86e0, clear_groups(e, this));
-            e.call(0x0046_2d80, &args![file, type_count, 4u32]);
+            e.call(BS_FILE_READ, &args![file, type_count, WORD_SIZE]);
             let mut type_index = 0;
             while type_index < e.mem.u32(type_count) {
-                e.call(0x0046_2d80, &args![file, tree_type, 4u32]);
-                e.call(0x0046_2d80, &args![file, instance_count, 4u32]);
+                e.call(BS_FILE_READ, &args![file, tree_type, WORD_SIZE]);
+                e.call(BS_FILE_READ, &args![file, instance_count, WORD_SIZE]);
                 let mut index = 0;
                 while index < e.mem.u32(instance_count) {
-                    e.call(0x0062_40d0, &args![instance]);
-                    e.call(0x0046_2d80, &args![file, instance, TreeInstance::SIZE]);
+                    e.call(BOUND_CONSTRUCT, &args![instance]);
+                    e.call(BS_FILE_READ, &args![file, instance, TreeInstance::SIZE]);
                     let id = e.mem.u32(tree_type);
                     typed_call!(FAMILY, 0x006f_8470, add_tree(e, this, id, instance));
                     index += 1;
@@ -947,18 +1028,18 @@ pub fn read_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>, file: u32
 
 // Typed from 006f8f80
 pub fn read_tree_types(e: &mut Engine, file: u32) {
-    with_heap_context(e, 0x25, TREE_SOURCE, 0x27e, |e| {
-        e.with_stack(0x24, |e, frame| {
+    with_heap_context(e, HEAP_TREES, TREE_SOURCE, READ_TREE_TYPES_LINE, |e| {
+        e.with_stack(TreeType::SIZE + WORD_SIZE, |e, frame| {
             let this = Ptr::new(TREE_TYPES);
             let tree_type = frame.cast();
             let count = frame.addr() + TreeType::SIZE;
             typed_call!(FAMILY, 0x006f_9c70, clear_tree_types(e, this, 1));
             e.mem.set_u32(count, 0);
-            e.call(0x0046_2d80, &args![file, count, 4u32]);
+            e.call(BS_FILE_READ, &args![file, count, WORD_SIZE]);
             let mut index = 0;
             while index < e.mem.u32(count) {
                 typed_call!(FAMILY, 0x006f_9060, construct_tree_type(e, tree_type));
-                e.call(0x0046_2d80, &args![file, tree_type, TreeType::SIZE]);
+                e.call(BS_FILE_READ, &args![file, tree_type, TreeType::SIZE]);
                 assign_scene_pointer(e, tree_type.byte_add(TreeType::geometry.off), 0);
                 typed_call!(
                     FAMILY,
@@ -983,7 +1064,7 @@ fn new_points(e: &mut Engine, count: u32, stride: u32) -> u32 {
         typed_call!(
             dispatch::FAMILY,
             0x0040_1050,
-            dispatch::math::construct_array(e, array, stride, count as i32, 0x0068_15c0)
+            dispatch::math::construct_array(e, array, stride, count as i32, SAME_WORD)
         );
     }
     array
@@ -991,30 +1072,30 @@ fn new_points(e: &mut Engine, count: u32, stride: u32) -> u32 {
 
 fn store_words(e: &mut Engine, address: u32, words: &[u32]) {
     for (index, &word) in (0u32..).zip(words) {
-        e.mem.set_u32(address.wrapping_add(index * 4), word);
+        e.mem.set_u32(address.wrapping_add(index * WORD_SIZE), word);
     }
 }
 
 // Typed from 006f7a80
 pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeType>) {
-    with_heap_context(e, 0x25, TREE_SOURCE, 0x95, |e| {
-        e.with_stack(4, |e, shape_pointer| {
-            let triangles = e.call(MAX_INSTANCES, &args![]).u32() << 2;
-            let vertices = e.call(MAX_INSTANCES, &args![]).u32() << 3;
+    with_heap_context(e, HEAP_TREES, TREE_SOURCE, ALLOCATE_TYPE_LINE, |e| {
+        e.with_stack(WORD_SIZE, |e, shape_pointer| {
+            let triangles = e.call(MAX_INSTANCES, &args![]).u32() << TREE_TRIANGLE_SHIFT;
+            let vertices = e.call(MAX_INSTANCES, &args![]).u32() << TREE_VERTEX_SHIFT;
             let positions = new_points(e, vertices, NiPoint3::SIZE);
-            let uvs = new_points(e, vertices, 8);
+            let uvs = new_points(e, vertices, POINT2_SIZE);
             let normals = new_points(e, vertices, NiPoint3::SIZE);
-            let index_count = triangles.wrapping_mul(3);
-            let indices = new_array(e, index_count, 2);
+            let index_count = triangles.wrapping_mul(INDICES_PER_TRIANGLE);
+            let indices = new_array(e, index_count, HALF_WORD_SIZE);
 
-            let half_constant = e.global::<f64>(0x0101_1588);
+            let half_constant = e.global::<f64>(ONE_HALF);
             let width = e.get(tree_type, TreeType::width);
             let half = crate::native::to_float(f64::from(width) * half_constant);
             let height = x87_quiet_bits(e.get(tree_type, TreeType::height).to_bits());
             let uv = TreeType::uv.off + tree_type.addr();
-            let [left, top, right, bottom] =
-                [0, 4, 8, 12].map(|off| x87_quiet_bits(e.mem.u32(uv + off)));
-            let two = e.global::<f32>(0x0101_62c0);
+            let [left, top, right, bottom] = [0, WORD_SIZE, 2 * WORD_SIZE, 3 * WORD_SIZE]
+                .map(|off| x87_quiet_bits(e.mem.u32(uv + off)));
+            let two = e.global::<f32>(TWO_FLOAT);
             typed_call!(
                 pathing::FAMILY,
                 0x0045_79e0,
@@ -1044,8 +1125,8 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                         positions.wrapping_add(at.wrapping_mul(NiPoint3::SIZE)),
                         &position,
                     );
-                    store_words(e, uvs.wrapping_add(at.wrapping_mul(8)), &uv);
-                    let x = x87_quiet_bits(e.global::<u32>(0x0101_2054));
+                    store_words(e, uvs.wrapping_add(at.wrapping_mul(POINT2_SIZE)), &uv);
+                    let x = x87_quiet_bits(e.global::<u32>(TREE_BILLBOARD_NORMAL_X));
                     store_words(e, normal, &[x, 1.0f32.to_bits(), 1.0f32.to_bits()]);
                     typed_call!(
                         dispatch::FAMILY,
@@ -1053,50 +1134,61 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                         dispatch::math::normalize(e, Ptr::new(normal))
                     );
                 }
-                vertex = vertex.wrapping_add(8);
+                vertex = vertex.wrapping_add(VERTICES_PER_TREE);
             }
             let mut first = 0u16;
-            for index in (0..index_count).step_by(6) {
-                let at = indices.wrapping_add(index.wrapping_mul(2));
+            for index in (0..index_count).step_by(INDICES_PER_QUAD) {
+                let at = indices.wrapping_add(index.wrapping_mul(HALF_WORD_SIZE));
                 for (offset, delta) in (0u32..).zip([0, 1, 2, 1, 3, 2]) {
-                    e.mem
-                        .set_u16(at.wrapping_add(offset * 2), first.wrapping_add(delta));
+                    e.mem.set_u16(
+                        at.wrapping_add(offset * HALF_WORD_SIZE),
+                        first.wrapping_add(delta),
+                    );
                 }
-                first = first.wrapping_add(4);
+                first = first.wrapping_add(VERTICES_PER_QUAD);
             }
-            let tree_indices = new_array(e, vertices, 4);
+            let tree_indices = new_array(e, vertices, WORD_SIZE);
             for index in 0..vertices {
-                let tree = index >> 3;
+                let tree = index >> TREE_VERTEX_SHIFT;
                 e.mem.set_f32(
-                    tree_indices.wrapping_add(index.wrapping_mul(4)),
+                    tree_indices.wrapping_add(index.wrapping_mul(WORD_SIZE)),
                     crate::native::to_float(f64::from(tree)),
                 );
             }
-            let vertex_count = vertices & 0xffff;
-            let block = e.call(0x00aa_13e0, &args![0x2cu32]).u32();
+            let vertex_count = vertices & u32::from(u16::MAX);
+            let block = e
+                .call(NI_OPERATOR_NEW, &args![ADDITIONAL_GEOMETRY_DATA_SIZE])
+                .u32();
             let additional = if block == 0 {
                 0
             } else {
-                e.call(0x0053_7bf0, &args![block, vertex_count]).u32()
+                e.call(ADDITIONAL_DATA_CONSTRUCT, &args![block, vertex_count])
+                    .u32()
             };
-            e.call(0x00a7_2ca0, &args![additional, 1u32]);
-            e.call(0x00a7_30e0, &args![additional, 1u32]);
+            e.call(ADDITIONAL_DATA_SET_BLOCK_COUNT, &args![additional, 1u32]);
+            e.call(SET_DATA_STREAM_COUNT, &args![additional, 1u32]);
             e.call(
-                0x00a7_2bb0,
-                &args![additional, 0u32, tree_indices, vertices << 2, 1u32],
+                ADDITIONAL_DATA_SET_BLOCK,
+                &args![
+                    additional,
+                    0u32,
+                    tree_indices,
+                    vertices.wrapping_mul(WORD_SIZE),
+                    1u32
+                ],
             );
             e.call(
-                0x00a7_26a0,
+                ADDITIONAL_DATA_SET_STREAM,
                 &args![additional, 0u32, 0u32, 0u32, 1u32, vertex_count, 4u32, 4u32],
             );
             delete_terrain_allocation(e, Ptr::<()>::new(tree_indices));
 
-            let block = e.call(0x00aa_13e0, &args![0x58u32]).u32();
+            let block = e.call(NI_OPERATOR_NEW, &args![TRI_SHAPE_DATA_SIZE]).u32();
             let shape = if block == 0 {
                 Ptr::NULL
             } else {
                 e.call(
-                    0x00a7_b630,
+                    NI_TRI_SHAPE_DATA_CONSTRUCT,
                     &args![
                         block,
                         vertex_count,
@@ -1106,7 +1198,7 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                         uvs,
                         1u32,
                         0u32,
-                        triangles & 0xffff,
+                        triangles & u32::from(u16::MAX),
                         indices
                     ],
                 )
@@ -1118,7 +1210,7 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                 animation::queued::pointer_init(e, shape_pointer, shape)
             );
             let shape = held(e, shape_pointer);
-            e.call(0x00a6_7260, &args![shape, additional]);
+            e.call(GEOMETRY_DATA_SET_SHARED, &args![shape, additional]);
             typed_call!(
                 ai::FAMILY,
                 0x006e_5cc0,
@@ -1156,73 +1248,85 @@ pub fn append_and_allocate_tree_type(e: &mut Engine, tree_type: Ptr<TreeType>) {
 
 // Typed from 006f77a0
 pub fn allocate_static_data(e: &mut Engine, world: u32) {
-    let cookie = e.global::<u32>(0x011c_16bc);
-    e.with_stack(0x210, |e, buffers| {
+    let cookie = e.global::<u32>(SECURITY_COOKIE);
+    e.with_stack(2 * PADDED_PATH_SIZE, |e, buffers| {
         let list = buffers.addr();
-        let atlas = list + 0x108;
-        let world_name = e.vcall(world, 0x130, &args![]).u32();
+        let atlas = list + PADDED_PATH_SIZE;
+        let world_name = read_world_name(e, world);
         e.call(
-            0x0040_6d00,
-            &args![list, 0x104u32, 0x0106_de08u32, world_name],
+            SPRINTF_S,
+            &args![list, MAX_PATH, TREE_LIST_PATH_FORMAT, world_name],
         );
-        let file = e.call(0x00af_df00, &args![list, 0u32, 0x800u32]).u32();
+        let file = e
+            .call(
+                FILE_FINDER_GET_FILE,
+                &args![list, 0u32, TREE_FILE_OPEN_BUFFER],
+            )
+            .u32();
         if file != 0 {
             typed_call!(FAMILY, 0x006f_8f80, read_tree_types(e, file));
-            e.vcall(file, 0, &args![1u32]);
+            e.vcall(file, SLOT_FILE_DELETE, &args![FILE_DELETE_STORAGE]);
         }
-        let world_name = e.vcall(world, 0x130, &args![]).u32();
+        let world_name = read_world_name(e, world);
         let starts_with_dlc = typed_call!(
             crt::FAMILY,
             0x00ec_8a19,
-            crt::string::strncmp(e, world_name, 0x0106_ddf0, 4)
+            crt::string::strncmp(e, world_name, DLC4_WORLD_PREFIX, 4)
         ) == 0;
         let name = if starts_with_dlc {
-            0x0106_dddcu32
+            DLC4_TREE_ATLAS_NAME
         } else {
-            0x0106_ddf8
+            DEFAULT_TREE_ATLAS_NAME
         };
-        e.call(0x0040_6d00, &args![atlas, 0x104u32, 0x0106_ddb8u32, name]);
+        e.call(
+            SPRINTF_S,
+            &args![atlas, MAX_PATH, TREE_ATLAS_PATH_FORMAT, name],
+        );
         let tes = e.global::<u32>(TES);
         e.call(
-            0x0045_68c0,
+            TES_CREATE_TEXTURE_IMAGE,
             &args![tes, atlas, TREE_ATLAS_TEXTURE, 1u32, 1u32],
         );
     });
     let atlas = Ptr::new(TREE_ATLAS_TEXTURE);
     if held(e, atlas) == 0 {
-        e.call(0x005b_5e40, &args![0x0106_dd94u32]);
+        e.call(PRINT_WARNING, &args![MISSING_TREE_ATLAS_MESSAGE]);
     }
     let texture = held(e, atlas);
     typed_call!(FAMILY, 0x006f_7a60, set_shader_texture(e, texture));
     e.set_global(TREE_STATIC_DATA_LOADED, 1u8);
     let stencil = Ptr::new(TREE_SHARED_STENCIL);
-    let block = e.call(0x00aa_13e0, &args![0x24u32]).u32();
+    let block = e
+        .call(NI_OPERATOR_NEW, &args![TWO_SIDED_PROPERTY_SIZE])
+        .u32();
     let object = if block != 0 {
-        e.call(0x0049_ec80, &args![block]).u32()
+        e.call(TWO_SIDED_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
         0
     };
     assign_scene_pointer(e, stencil, object);
     let object = held(e, stencil);
-    e.call(0x0049_ee30, &args![object, 3u32]);
+    e.call(TWO_SIDED_SET_MODE, &args![object, 3u32]);
     let alpha = Ptr::new(TREE_SHARED_ALPHA);
-    let block = e.call(0x00aa_13e0, &args![0x1cu32]).u32();
+    let block = e
+        .call(NI_OPERATOR_NEW, &args![NI_ALPHA_PROPERTY_SIZE])
+        .u32();
     let object = if block != 0 {
-        e.call(0x0043_91c0, &args![block]).u32()
+        e.call(NI_ALPHA_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
         0
     };
     assign_scene_pointer(e, alpha, object);
     for (callee, value) in [
-        (0x0043_93c0, 1u32),
-        (0x0049_ed90, 0),
-        (0x0094_db80, 0x80),
-        (0x0043_93e0, 4),
+        (ALPHA_SET_TESTING, 1u32),
+        (ALPHA_SET_BLENDING, 0),
+        (ALPHA_SET_THRESHOLD, LOD_ALPHA_THRESHOLD),
+        (ALPHA_SET_TEST_FUNCTION, LOD_ALPHA_TEST_FUNCTION),
     ] {
         let object = held(e, alpha);
         e.call(callee, &args![object, value]);
     }
-    e.call(0x00ec_408c, &args![cookie]);
+    e.call(SECURITY_CHECK_COOKIE, &args![cookie]);
 }
 
 // Typed from 006f90a0
@@ -1252,14 +1356,14 @@ pub fn setup_shader_property(
             .map(|axis| x87_quiet_bits(e.get(position, axis).to_bits()));
         let rotation = x87_quiet_bits(e.get(instance, TreeInstance::rotation).to_bits());
         e.call(
-            0x00bb_7290,
+            SET_TREE_SHADER_INSTANCE,
             &args![property, index, x, y, z, rotation, scale],
         );
     }
     let mut index = used;
     while index < e.call(MAX_INSTANCES, &args![]).u32() {
         e.call(
-            0x00bb_7290,
+            SET_TREE_SHADER_INSTANCE,
             &args![property, index, 0u32, 0u32, 0u32, 0u32, 0u32],
         );
         index += 1;
@@ -1275,7 +1379,7 @@ pub fn update_shader_properties(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) 
         let group = Ptr::new(array_word(e, groups, index));
         let slot = group.byte_add(TreeGroup::geometry.off);
         if e.get(group, TreeGroup::shader_current) == 0 && held(e, slot) != 0 {
-            let kind = e.call(0x0043_8220, &args![]).i32();
+            let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
             let geometry = held(e, slot);
             let property = typed_call!(
                 cell_refs::FAMILY,
@@ -1305,13 +1409,13 @@ pub fn group_bound(
     result: Ptr<NiBound>,
     group: Ptr<TreeGroup>,
 ) -> Ptr<NiBound> {
-    e.with_stack(0x70, |e, frame| {
-        let bound = frame.byte_add(0x48).cast();
-        let minimum = frame.byte_add(0x58).cast();
-        let maximum = frame.byte_add(0x30).cast();
-        let center = frame.byte_add(0x64).cast();
-        e.call(0x0062_40d0, &args![bound]);
-        let limit = e.global::<f32>(0x0101_6970);
+    e.with_stack(GROUP_BOUND_FRAME_SIZE, |e, frame| {
+        let bound = frame.byte_add(LOCAL_BOUND_OFFSET).cast();
+        let minimum = frame.byte_add(MIN_INSTANCE_OFFSET).cast();
+        let maximum = frame.byte_add(MAX_INSTANCE_OFFSET).cast();
+        let center = frame.byte_add(BOUND_CENTER_OFFSET).cast();
+        e.call(BOUND_CONSTRUCT, &args![bound]);
+        let limit = e.global::<f32>(FLOAT_MAX);
         typed_call!(
             leaf::FAMILY,
             0x0041_6870,
@@ -1347,16 +1451,26 @@ pub fn group_bound(
                 e.set(maximum, axis, high);
             }
         }
-        let divisor = e.global::<f32>(0x0101_62c0);
+        let divisor = e.global::<f32>(TWO_FLOAT);
         let extent = typed_call!(
             pathing::FAMILY,
             0x0043_9ef0,
-            pathing::point::subtract(e, maximum, frame.byte_add(0x20).cast(), minimum)
+            pathing::point::subtract(
+                e,
+                maximum,
+                frame.byte_add(GROUP_EXTENT_OFFSET).cast(),
+                minimum
+            )
         );
         let half = typed_call!(
             dispatch::FAMILY,
             0x0053_d280,
-            dispatch::math::divided(e, extent, frame.byte_add(0x14).cast(), divisor)
+            dispatch::math::divided(
+                e,
+                extent,
+                frame.byte_add(HALF_GROUP_EXTENT_OFFSET).cast(),
+                divisor
+            )
         );
         typed_call!(
             pathing::FAMILY,
@@ -1364,7 +1478,7 @@ pub fn group_bound(
             pathing::point::add(e, minimum, center, half)
         );
         let geometry = held(e, group.byte_add(TreeGroup::geometry.off));
-        let mesh_bound = e.vcall(geometry, 0xf8, &args![]).ptr();
+        let mesh_bound = e.vcall(geometry, SLOT_GET_GEOMETRY_BOUND, &args![]).ptr();
         let mesh_radius = typed_call!(
             scripts::FAMILY,
             0x0084_d030,
@@ -1373,7 +1487,12 @@ pub fn group_bound(
         let offset = typed_call!(
             pathing::FAMILY,
             0x0043_9ef0,
-            pathing::point::subtract(e, maximum, frame.byte_add(8).cast(), center)
+            pathing::point::subtract(
+                e,
+                maximum,
+                frame.byte_add(RADIUS_VECTOR_OFFSET).cast(),
+                center
+            )
         );
         let length = typed_call!(
             pathing::FAMILY,
@@ -1398,14 +1517,6 @@ pub fn group_bound(
     })
 }
 
-fn init_update_data(e: &mut Engine, buffer: u32) {
-    typed_call!(
-        game_update::FAMILY,
-        0x0043_d410,
-        game_update::frame::update_data_new(e, buffer, 0.0, 0, 0)
-    );
-}
-
 fn update_object(e: &mut Engine, object: u32, buffer: u32) {
     typed_call!(
         scene::FAMILY,
@@ -1416,93 +1527,110 @@ fn update_object(e: &mut Engine, object: u32, buffer: u32) {
 
 // Typed from 006f8c40
 pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
-    e.with_stack(0x44, |e, frame| {
-        with_heap_context_at(e, frame, 0x25, TREE_SOURCE, 0x240, |e| {
-            if e.get(this, BGSDistantTreeBlock::loaded) == 0 {
-                return;
-            }
-            if e.get(this, BGSDistantTreeBlock::attached) != 0 {
-                typed_call!(FAMILY, 0x006f_9300, hide_queued_trees(e, this));
-                return;
-            }
-            let update_geometry = frame.addr() + 4;
-            let update_node = update_geometry + 0xc;
-            let update_bounded_geometry = update_node + 0xc;
-            let bound = frame.byte_add(0x28).cast();
-            let groups = this.at(BGSDistantTreeBlock::groups);
-            let mut index = 0;
-            while index < array_len(e, groups) {
-                let group = Ptr::new(array_word(e, groups, index));
-                let slot = group.byte_add(TreeGroup::geometry.off);
-                let buffer = e.call(0x00aa_13e0, &args![0xd8u32]).u32();
-                let geometry = if buffer != 0 {
-                    let group = Ptr::new(array_word(e, groups, index));
-                    let tree_type = e.get(group, TreeGroup::tree_type);
-                    let data = held(e, tree_type.byte_add(TreeType::geometry.off));
-                    e.call(0x00a8_6dd0, &args![buffer, data]).u32()
-                } else {
-                    0
-                };
-                assign_scene_pointer(e, slot, geometry);
-                let active = array_len(e, group.at(TreeGroup::instances)) << 2;
-                let geometry = held(e, slot);
-                typed_call!(
-                    interface::FAMILY,
-                    0x0070_5b10,
-                    interface::interface_cpp_p2::fn_00705b10(e, geometry, active)
-                );
-                let buffer = e.call(0x00aa_13e0, &args![0x68u32]).u32();
-                let property = if buffer != 0 {
-                    e.call(0x00bb_7170, &args![buffer]).u32()
-                } else {
-                    0
-                };
-                typed_call!(
-                    FAMILY,
-                    0x006f_90a0,
-                    setup_shader_property(e, this, property, group)
-                );
-                let geometry = held(e, slot);
-                e.call(0x0043_9410, &args![geometry, property]);
-                let geometry = held(e, slot);
-                e.call(0x00b5_7e30, &args![geometry, 0u32, 0u32]);
-                for shared in [TREE_SHARED_STENCIL, TREE_SHARED_ALPHA] {
-                    let property = held(e, Ptr::new(shared));
-                    let geometry = held(e, slot);
-                    e.call(0x0043_9410, &args![geometry, property]);
+    e.with_stack(ATTACH_TREE_FRAME_SIZE, |e, frame| {
+        with_heap_context_at(
+            e,
+            frame,
+            HEAP_TREES,
+            TREE_SOURCE,
+            ATTACH_TREE_BLOCK_LINE,
+            |e| {
+                if e.get(this, BGSDistantTreeBlock::loaded) == 0 {
+                    return;
                 }
-                let manager = manager_for_tree_block(e, this);
-                let parent = e.call(0x004e_a9e0, &args![manager]).u32();
-                let geometry = held(e, slot);
-                e.vcall(parent, 0xdc, &args![geometry, 1u32]);
-                let geometry = held(e, slot);
-                typed_call!(
-                    scene::FAMILY,
-                    0x00a5_a040,
-                    scene::properties::update_properties(e, Ptr::new(geometry))
-                );
-                init_update_data(e, update_geometry);
-                let geometry = held(e, slot);
-                update_object(e, geometry, update_geometry);
-                init_update_data(e, update_node);
-                let manager = manager_for_tree_block(e, this);
-                let node = typed_call!(
-                    scene::FAMILY,
-                    0x0055_85e0,
-                    scene::frame::held_at_8(e, Ptr::new(manager))
-                );
-                update_object(e, node, update_node);
-                let geometry = held(e, slot);
-                let bound = typed_call!(FAMILY, 0x006f_8910, group_bound(e, this, bound, group));
-                let words = [0, 4, 8, 0xc].map(|offset| e.mem.u32(bound.addr() + offset));
-                e.vcall(geometry, 0xf4, &words);
-                init_update_data(e, update_bounded_geometry);
-                let geometry = held(e, slot);
-                update_object(e, geometry, update_bounded_geometry);
-                index += 1;
-            }
-            e.set(this, BGSDistantTreeBlock::attached, 1);
-        });
+                if e.get(this, BGSDistantTreeBlock::attached) != 0 {
+                    typed_call!(FAMILY, 0x006f_9300, hide_queued_trees(e, this));
+                    return;
+                }
+                let update_geometry = frame.addr() + HEAP_CONTEXT_GUARD_SIZE;
+                let update_node = update_geometry + UPDATE_DATA_SIZE;
+                let update_bounded_geometry = update_node + UPDATE_DATA_SIZE;
+                let bound = frame.byte_add(ATTACH_BOUND_OFFSET).cast();
+                let groups = this.at(BGSDistantTreeBlock::groups);
+                let mut index = 0;
+                while index < array_len(e, groups) {
+                    let group = Ptr::new(array_word(e, groups, index));
+                    let slot = group.byte_add(TreeGroup::geometry.off);
+                    let buffer = e
+                        .call(NI_OPERATOR_NEW, &args![RESIZABLE_TRI_SHAPE_SIZE])
+                        .u32();
+                    let geometry = if buffer != 0 {
+                        let group = Ptr::new(array_word(e, groups, index));
+                        let tree_type = e.get(group, TreeGroup::tree_type);
+                        let data = held(e, tree_type.byte_add(TreeType::geometry.off));
+                        e.call(RESIZABLE_TRI_SHAPE_CONSTRUCT, &args![buffer, data])
+                            .u32()
+                    } else {
+                        0
+                    };
+                    assign_scene_pointer(e, slot, geometry);
+                    let active = array_len(e, group.at(TreeGroup::instances)) << 2;
+                    let geometry = held(e, slot);
+                    typed_call!(
+                        interface::FAMILY,
+                        0x0070_5b10,
+                        interface::interface_cpp_p2::fn_00705b10(e, geometry, active)
+                    );
+                    let buffer = e
+                        .call(NI_OPERATOR_NEW, &args![DISTANT_TREE_SHADER_PROPERTY_SIZE])
+                        .u32();
+                    let property = if buffer != 0 {
+                        e.call(DISTANT_TREE_CONSTRUCT, &args![buffer]).u32()
+                    } else {
+                        0
+                    };
+                    typed_call!(
+                        FAMILY,
+                        0x006f_90a0,
+                        setup_shader_property(e, this, property, group)
+                    );
+                    let geometry = held(e, slot);
+                    e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![geometry, property]);
+                    let geometry = held(e, slot);
+                    e.call(SHADER_MANAGER_PREPARE_OBJECT, &args![geometry, 0u32, 0u32]);
+                    for shared in [TREE_SHARED_STENCIL, TREE_SHARED_ALPHA] {
+                        let property = held(e, Ptr::new(shared));
+                        let geometry = held(e, slot);
+                        e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![geometry, property]);
+                    }
+                    let manager = manager_for_tree_block(e, this);
+                    let parent = e.call(LOD_TREES_OBJECT, &args![manager]).u32();
+                    let geometry = held(e, slot);
+                    e.vcall(
+                        parent,
+                        SLOT_ATTACH_CHILD,
+                        &args![geometry, ATTACH_FIRST_AVAILABLE],
+                    );
+                    let geometry = held(e, slot);
+                    typed_call!(
+                        scene::FAMILY,
+                        0x00a5_a040,
+                        scene::properties::update_properties(e, Ptr::new(geometry))
+                    );
+                    init_update_data(e, update_geometry);
+                    let geometry = held(e, slot);
+                    update_object(e, geometry, update_geometry);
+                    init_update_data(e, update_node);
+                    let manager = manager_for_tree_block(e, this);
+                    let node = typed_call!(
+                        scene::FAMILY,
+                        0x0055_85e0,
+                        scene::frame::held_at_8(e, Ptr::new(manager))
+                    );
+                    update_object(e, node, update_node);
+                    let geometry = held(e, slot);
+                    let bound =
+                        typed_call!(FAMILY, 0x006f_8910, group_bound(e, this, bound, group));
+                    let words = BOUND_WORD_OFFSETS.map(|offset| e.mem.u32(bound.addr() + offset));
+                    e.vcall(geometry, SLOT_SET_GEOMETRY_BOUND, &words);
+                    init_update_data(e, update_bounded_geometry);
+                    let geometry = held(e, slot);
+                    update_object(e, geometry, update_bounded_geometry);
+                    index += 1;
+                }
+                e.set(this, BGSDistantTreeBlock::attached, 1);
+            },
+        );
     });
 }
 
