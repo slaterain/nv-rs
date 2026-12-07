@@ -50,12 +50,17 @@ const NAN: u32 = 0x7fc0_0000;
 const SQRT: u32 = 0x00ec_6040;
 /// `_CIfmod` (the C runtime family's): a stand-in on both sides, `fmod` of its two doubles.
 const FMOD: u32 = 0x00ec_913a;
-/// The stand-ins: `FindCorrespondingMorphFrame`, `NiTSet::Realloc`, `Deactivate` (a sequence's slot
-/// +0x8c) and a note handler's slot +4.
-const MORPH_FRAME: u32 = 0x00a3_2010;
+/// The stand-ins: `NiTSet::Realloc`, `Deactivate` (a sequence's slot +0x8c) and a note handler's
+/// slot +4. `FindCorrespondingMorphFrame` (`00a32010`) is the animation family's, so it runs on both
+/// sides.
 const REALLOC: u32 = 0x00a3_11e0;
 const DEACTIVATE: u32 = 0x00ff_2400;
 const HANDLE_NOTE: u32 = 0x00ff_2404;
+/// `NiStricmp` and `NiStrnicmp` (`cdecl`, stand-ins), which `FindCorrespondingMorphFrame` compares
+/// the sequences' key texts with, and the morph tag's text and length (`011a8244`, `011a8248`).
+const NI_STRICMP: u32 = 0x00aa_1360;
+const NI_STRNICMP: u32 = 0x00aa_1370;
+const MORPH_TAG: u32 = 0x011a_8244;
 /// `NiQuaternion`'s constructor from four floats (the keys family's), which the blend does in place
 /// for its sum, and the negation and the scaling it does in place for each rotation.
 const QUATERNION_SET: u32 = 0x00a6_db50;
@@ -274,13 +279,19 @@ fn world(e: &mut Engine) {
         let double = |i: usize| f64::from_bits(u64::from(a[i]) | (u64::from(a[i + 1]) << 32));
         ret_f(double(0) % double(2))
     });
-    e.register(MORPH_FRAME, |e, a| {
-        log(e, 0x2010, a[0]);
-        log(e, 0x1_2010, a[1]);
-        log(e, 0x2_2010, a[2]);
-        // The frame: the time plus the partner's word at +0x60.
-        let t = f32::from_bits(a[2]) + f32::from_bits(e.mem.u32(a[0] + 0x60));
-        ret_f(f64::from(t))
+    // The morph tag, and the two compares ignoring case (a prefix of the length given, the whole
+    // text), each logging its first text.
+    let tag = text(e, "morph:");
+    words(e, MORPH_TAG, &[tag, 6]);
+    e.register(NI_STRNICMP, |e, a| {
+        log(e, 0x1370, a[0]);
+        let n = a[2] as usize;
+        let same = lower(e, a[0]).get(..n) == lower(e, a[1]).get(..n);
+        ret(u32::from(!same))
+    });
+    e.register(NI_STRICMP, |e, a| {
+        log(e, 0x1360, a[0]);
+        ret(u32::from(lower(e, a[0]) != lower(e, a[1])))
     });
     e.register(REALLOC, |e, a| {
         log(e, 0x11e0, a[1]);
@@ -1166,6 +1177,41 @@ fn handle(e: &mut Engine, kind: u32) -> u32 {
     }
 }
 
+/// A zero-ended text.
+fn text(e: &mut Engine, s: &str) -> u32 {
+    let a = e.mem.alloc(s.len() as u32 + 1);
+    for (i, b) in (0u32..).zip(s.bytes()) {
+        e.mem.set_u8(a + i, b);
+    }
+    e.mem.set_u8(a + s.len() as u32, 0);
+    a
+}
+
+/// The text at `a` in lower case.
+fn lower(e: &Engine, a: u32) -> String {
+    (0u32..0x100)
+        .map(|i| e.mem.u8(a + i))
+        .take_while(|&b| b != 0)
+        .map(|b| char::from(b).to_ascii_lowercase())
+        .collect()
+}
+
+/// A sequence's text keys (`+0x20`, `NiTextKeyExtraData`: the count at `+0xc`, the keys at
+/// `+0x10`, each a time and a text).
+fn text_keys(e: &mut Engine, keys: &[(f32, &str)]) -> u32 {
+    let array = e.mem.alloc(8 * keys.len() as u32);
+    for (i, (time, s)) in (0u32..).zip(keys) {
+        let t = text(e, s);
+        words(e, array + 8 * i, &[time.to_bits(), t]);
+    }
+    block(e, 0x14, &[0, 0, 0, keys.len() as u32, array])
+}
+
+/// The partner's and the sequence's keys: two morph keys each (by the same names, in other
+/// cases), and a key of another kind.
+const PARTNER_KEYS: [(f32, &str); 3] = [(0.5, "Morph:Open"), (1.0, "start"), (1.5, "morph:close")];
+const OWN_KEYS: [(f32, &str); 3] = [(0.25, "morph:open"), (1.25, "end"), (1.75, "MORPH:CLOSE")];
+
 /// A controller sequence (0x80 bytes, its own vtable, `Deactivate` the stand-in): its state,
 /// offset, ease start and end, destination frame and partner from `words` (the floats from the
 /// case at `f`), three items (+0x14; each with an interpolator controller or none) and their tags
@@ -1278,12 +1324,17 @@ fn sequence_case(e: &mut Engine, case: &Case) -> Vec<u32> {
             let last = if n == 1 { last } else { last - 1.0 };
             e.mem.set_u32(p + 0x34, in_play(last.to_bits()));
             e.mem.set_u32(p + 0x60, float(case, f, 4));
+            let keys = text_keys(e, &PARTNER_KEYS);
+            e.mem.set_u32(p + 0x20, keys);
             p
         }
     };
     let w = [case.word(0), case.word(1), case.word(2), case.word(3)];
     let s = sequence(e, case, f, w, case.word(4), partner);
     e.mem.set_u32(s + 0x60, float(case, f, 5));
+    // The morph keys `FindCorrespondingMorphFrame` (the animation family's) reads on both sides.
+    let keys = text_keys(e, &OWN_KEYS);
+    e.mem.set_u32(s + 0x20, keys);
     vec![s, bits(case, f), case.word(6)]
 }
 

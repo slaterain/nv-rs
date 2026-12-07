@@ -63,12 +63,14 @@ const BOOL_STAND_IN: u32 = 0x00ff_3100;
 const NO_POINT: u32 = 0x011a_9424;
 const BOOL_TABLE: u32 = 0x011f_3d08;
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
-/// The path interpolator's callees by address: the allocator's table allocation and free, `_CIfmod`
-/// (the C runtime family's, by address on both sides) and `CalcRefFrame`.
+/// The path interpolator's callees by address: the allocator's table allocation and free and
+/// `_CIfmod` (the C runtime family's, by address on both sides). `CalcRefFrame` (`00a3de50`) is the
+/// animation family's, so it runs on both sides, and the position keys' frame function it calls
+/// (`00a277c0`, a translation no family holds) stands in.
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
 const CI_FMOD: u32 = 0x00ec_913a;
-const CALC_REF_FRAME: u32 = 0x00a3_de50;
+const POS_KEY_FRAME: u32 = 0x00a2_77c0;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -215,6 +217,7 @@ fn world(e: &mut Engine) {
         0x0101_2000,
         0x0101_5000,
         0x0101_6000,
+        0x0101_7000,
         0x0102_1000,
         0x0102_3000,
         0x0102_4000,
@@ -242,6 +245,11 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(0x0101_2054, 0xbf80_0000);
     e.mem.set_u32(0x0101_5f5c, LOWEST);
     e.mem.set_u32(0x0101_6248, HALF);
+    // The length a point must be above to be normalised (a double), and for `CalcRefFrame` the
+    // matrix its frame starts as (the identity) and the up axis it crosses the tangent with.
+    e.mem.set_u64(0x0101_7cf8, 0.001f64.to_bits());
+    words(e, 0x011a_9448, &[ONE, 0, 0, 0, ONE, 0, 0, 0, ONE]);
+    words(e, 0x011a_9484, &[0, 0, ONE]);
     e.mem.set_u64(0x0102_1928, 3.0f64.to_bits());
     e.mem.set_u64(0x0102_9790, 32767.0f64.to_bits());
     e.mem.set_u32(0x0102_3900, 0x7f7f_ffff);
@@ -348,9 +356,21 @@ fn world(e: &mut Engine) {
         let y = f64::from_bits(u64::from(a[2]) | u64::from(a[3]) << 32);
         ret_f(x % y)
     });
-    e.register(CALC_REF_FRAME, |e, a| {
-        log(e, 0xde50, a[3]);
-        words(e, a[4], &[0, ONE, 0, 0xbf80_0000, 0, 0, 0, 0, ONE]);
+    // The frame function (cdecl: ratio, key, next key, key type, tangent, second vector, third
+    // vector, curvature): logs the ratio and the type; the tangent is the key's point, the second
+    // vector the next key's, the third their sum, the curvature the ratio.
+    e.register(POS_KEY_FRAME, |e, a| {
+        log(e, 0x77c0, a[0]);
+        log(e, 0x1_77c0, a[3]);
+        for k in 0..3 {
+            let p = e.mem.u32(a[1] + 4 + 4 * k);
+            let q = e.mem.u32(a[2] + 4 + 4 * k);
+            let sum = f32::from_bits(p) + f32::from_bits(q);
+            e.mem.set_u32(a[4] + 4 * k, p);
+            e.mem.set_u32(a[5] + 4 * k, q);
+            e.mem.set_u32(a[6] + 4 * k, sum.to_bits());
+        }
+        e.mem.set_u32(a[7], a[0]);
         ret(0)
     });
     // A bool key function the family does not know: the next key's byte, logged.
@@ -1878,7 +1898,16 @@ fn values_path_update() {
             path::update(Ptr, f32, u32, Ptr) -> bool
         ))
         .vals()
-        .goes_by_address(&[CI_FMOD, 0x00a6_df40])
+        // `CalcRefFrame`'s point maths reaches leaves by address: the point constructor (`00416870`)
+        // and, through the C runtime, its control word and status helpers.
+        .goes_by_address(&[
+            CI_FMOD,
+            0x00a6_df40,
+            0x0041_6870,
+            0x00ed_2795,
+            0x00ed_5abb,
+            0x00ed_5ae4,
+        ])
         .ignore_calls(&FLOAT_IN_PLACE)
         .inputs(&inputs(&[
             &[
