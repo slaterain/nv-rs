@@ -1,9 +1,404 @@
-//! Placeholder: filled by the cell-041 conversion.
+//! `TESObjectREFR::InitHavokForPlaceableWater` (`0056c8f0`, Xbox PDB): the static Havok rigid body
+//! a placeable water reference gets, so the world's collision sees the water volume, and the
+//! rotation of a node's local transform as a quaternion (`0056d230`) it asks for the reference's 3D
+//! root.
+//!
+//! **Native.** The exe's order of reads, stores and calls stays the exe's. Typed calls: the
+//! reference's parent cell (`008d6f30`), the cell's Havok world (`004543c0`) and grid (`00544c30`,
+//! `00544c60`), the base form (`007af430`), the point and vector constructors (`00416870`,
+//! `006815c0`), the point in Havok's units (`004a3e00`), the collision object's body (`006fa820`),
+//! its shape (`0043b560`, `00559450`) and the shape's word at +0xc (`0043b230`), the form id
+//! (`0084e3a0`), the root's extra data by name (`00a5bdd0`), the 3D root when slot 0x1d0 holds
+//! `TESObjectREFR::Get3D` and the quaternion of a rotation (`00a6df40`). Called by address: the
+//! allocations, the Havok constructors, the creation info's setters and destructor and the body's
+//! add to the world (this batch's own, typed in the family's other modules), the log (`005b5e40`,
+//! which a fix or built-in may replace), and every virtual call but slot 0x1d0.
+//!
+//! The exe's stack locals the callees fill (a 0xe0-byte `bhkRigidBodyCinfo`, 12- and 16-byte
+//! vectors) are blocks of the engine's memory as in the translation, made where the exe constructs
+//! them and freed together on every exit.
+//!
+//! **Which thread.** The cell's load: main, and the loading thread. **Floats.** The cell's centre
+//! is an integer loaded with `FILD` and stored with `FSTP dword` (rounded to the nearest float on
+//! either thread); the water height less 500 is one `FSUB qword` at the running thread's precision
+//! (`x87_sub`, 24 bits under the main thread's word) stored with `FSTP dword`.
 
-use engine_core::AbiFn;
+use super::queue::parent_cell;
+use super::{base_form, slot_3d, FAMILY};
+use crate::native::to_float;
+use crate::{collision, dispatch, distant_terrain, game_update, scene};
+use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
+use engine_core::x87::{x87_quiet, x87_store32, x87_sub};
+use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// This module's functions, by exe address.
 #[rustfmt::skip]
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![]
+    vec![
+        entry!(0x0056_c8f0, init_havok_for_placeable_water(u32)),
+        entry!(0x0056_d230, local_rotation_quaternion(u32, u32)),
+    ]
+}
+
+/// `TESObjectREFR` vtable slots: the bounds' two corners (0x1d8, 0x1dc) and the position (0x1f4).
+const SLOT_BOUNDS_MIN: u32 = 0x1d8;
+const SLOT_BOUNDS_MAX: u32 = 0x1dc;
+const SLOT_POSITION: u32 = 0x1f4;
+/// `bhkRigidBody`'s slot the box body is flagged through, with 1.
+const SLOT_BODY_FLAG: u32 = 0xe4;
+const BODY_FLAG: u32 = 1;
+/// Whether the base object is a water type whose body is the cell's box (`thiscall(form)`, `AL`).
+const BASE_IS_CELL_WATER: u32 = 0x0045_2440;
+/// Havok's allocation of a block that keeps its size (`cdecl(size)`).
+const HAVOK_ALLOCATE: u32 = 0x0056_d280;
+/// The game's allocator (`cdecl(size)`).
+const ALLOCATE: u32 = 0x00aa_13e0;
+/// `bhkBoxShape`'s constructor (`thiscall(this, half extents, radius)`) and its size.
+const BOX_SHAPE_NEW: u32 = 0x00c9_ddb0;
+const BOX_SHAPE_SIZE: u32 = 0x30;
+/// The shape's material (`thiscall(this)`) and its size.
+const MATERIAL_NEW: u32 = 0x0056_d5f0;
+const MATERIAL_SIZE: u32 = 0x10;
+/// The shape wrapper the body gets (`thiscall(this, shape, material)`) and its size.
+const SHAPE_WRAPPER_NEW: u32 = 0x00c9_d990;
+const SHAPE_WRAPPER_SIZE: u32 = 0x1c;
+/// `bhkRigidBodyCinfo`: its constructor and destructor (`thiscall(this)`), its size, its collision
+/// filter info (+0) and shape (+4), and its motion type set to 5 (`thiscall(this, type)`).
+const CINFO_NEW: u32 = 0x00c8_f510;
+const CINFO_DROP: u32 = 0x0056_d730;
+const CINFO_SIZE: u32 = 0xe0;
+const CINFO_FILTER_INFO: u32 = 0;
+const CINFO_SHAPE: u32 = 4;
+const CINFO_SET_MOTION: u32 = 0x0056_d360;
+const MOTION_FIXED: u32 = 5;
+/// The creation info's position (`+0x30`) and rotation (`+0x40`) set from a vector
+/// (`thiscall(this, vector)`).
+const CINFO_SET_POSITION: u32 = 0x0056_d300;
+const CINFO_SET_ROTATION: u32 = 0x0056_d320;
+/// The collision filter info every placeable-water body gets: layer 0xb in the group bits 0x50000.
+const WATER_FILTER_INFO: u32 = 0x0005_0000 | 0xb;
+/// A quaternion's constructor (`thiscall(this)`), the identity rotation stored into one
+/// (`thiscall(this)`) and one from a node's quaternion (`cdecl(out, quaternion)`).
+const QUATERNION_NEW: u32 = 0x0062_40d0;
+const QUATERNION_IDENTITY: u32 = 0x0056_d250;
+const QUATERNION_FROM_NODE: u32 = 0x0056_1500;
+/// The cell's water height (`thiscall(cell)`, `ST0`).
+const CELL_WATER_HEIGHT: u32 = 0x0054_71e0;
+/// The box's half extents: 2048 across (`01018bfc`) and 500 high (`01013d84`), both in `.rdata`,
+/// so the `FLD`/`FSTP dword` that pushes each passes it unchanged; the radius (`011b153c`, in
+/// `.data`, 0.05 in the exe), which the same pair quiets when it is a signalling NaN.
+const HALF_WIDTH: u32 = 0x0101_8bfc;
+const HALF_HEIGHT: u32 = 0x0101_3d84;
+const BOX_RADIUS: u32 = 0x011b_153c;
+/// The box's depth below the water height (`010301a8`, the double 500.0).
+const WATER_DEPTH: u32 = 0x0103_01a8;
+/// A cell's size in world units as a shift (4096), and its half.
+const CELL_SHIFT: u32 = 12;
+const HALF_CELL: i32 = 1 << (CELL_SHIFT - 1);
+/// The body (`thiscall(this, cinfo)`, size 0x1c) and its collision object (`thiscall(this, node)`,
+/// size 0x14).
+const BODY_NEW: u32 = 0x0056_d380;
+const BODY_SIZE: u32 = 0x1c;
+const COLLISION_NEW: u32 = 0x0056_d580;
+const COLLISION_SIZE: u32 = 0x14;
+/// The name of the `BSXFlags` extra data (`cdecl()`), `BSXFlags`'s constructor (`thiscall(this)`,
+/// size 0x10), the node's extra data added (`thiscall(node, extra)`) and the flags' bit set
+/// (`thiscall(this, bit, on)`).
+const BSX_FLAGS_NAME: u32 = 0x0044_8a80;
+const BSX_FLAGS_NEW: u32 = 0x00c4_2f70;
+const BSX_FLAGS_SIZE: u32 = 0x10;
+const NODE_ADD_EXTRA_DATA: u32 = 0x00a5_bca0;
+const BSX_FLAGS_SET: u32 = 0x0051_9230;
+const BSX_FLAG_HAVOK: u32 = 2;
+const BSX_FLAG_ON: u32 = 1;
+/// The collision object's body set (`thiscall(collision, body)`), the body's node and its owner set
+/// (`thiscall(body, node, 0)`) and the body added to the cell's Havok world (`thiscall(world,
+/// body)`).
+const COLLISION_SET_BODY: u32 = 0x00c6_b980;
+const BODY_SET_NODE: u32 = 0x00c8_5c10;
+const WORLD_ADD: u32 = 0x0056_d2c0;
+/// The 3D root's collision object (`cdecl(node)`).
+const NODE_COLLISION: u32 = 0x004a_8b00;
+/// The shape kind (`0043b230`'s answer) the exe makes no body for.
+const SHAPE_KIND_SKIPPED: u32 = 0x1b;
+/// The log (`cdecl(format, ...)`) and its two messages ("No collision object for placeable water
+/// object %08X." and "No shape for placeable water object %08X's collision object.").
+const LOG: u32 = 0x005b_5e40;
+const NO_COLLISION: u32 = 0x0103_016c;
+const NO_SHAPE: u32 = 0x0103_012c;
+/// The sizes of the exe's stack locals the callees fill: a point and a vector.
+const POINT_SIZE: u32 = 12;
+const VECTOR_SIZE: u32 = 16;
+/// `NiAVObject::m_kLocal.m_Rotate`, the 3x3 rotation of a node's local transform.
+const NODE_LOCAL_ROTATE: u32 = 0x34;
+
+/// The exe's stack locals as blocks of the engine's memory, freed together on the way out.
+#[derive(Default)]
+struct Locals(Vec<u32>);
+
+impl Locals {
+    fn alloc(&mut self, e: &mut Engine, size: u32) -> u32 {
+        let block = e.mem.alloc(size);
+        self.0.push(block);
+        block
+    }
+
+    fn release(self, e: &mut Engine) {
+        for block in self.0 {
+            e.mem.free(block);
+        }
+    }
+}
+
+/// The vector constructor (`006815c0`, which answers `this`).
+#[inline]
+fn vector_new(e: &mut Engine, vector: u32) {
+    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
+}
+
+/// The point in Havok's units as a vector (`004a3e00`, `cdecl(vector, point)`).
+#[inline]
+fn havok_vector(e: &mut Engine, vector: u32, point: u32) {
+    typed_call!(
+        dispatch::FAMILY,
+        0x004a_3e00,
+        dispatch::math::havok_vector(e, Ptr::new(vector), Ptr::new(point))
+    );
+}
+
+/// The form id the log names (`0084e3a0`, the word at +0xc).
+#[inline]
+fn form_id(e: &mut Engine, reference: u32) -> u32 {
+    typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference))
+}
+
+/// The creation info made from a shape wrapper around `shape` (its material made first), filled in
+/// as the body of a fixed water volume up to its position and rotation.
+fn cinfo_for(e: &mut Engine, locals: &mut Locals, shape: u32) -> u32 {
+    let raw = e.call(HAVOK_ALLOCATE, &args![MATERIAL_SIZE]).u32();
+    let material = if raw != 0 {
+        e.call(MATERIAL_NEW, &args![raw]).u32()
+    } else {
+        0
+    };
+    let raw = e.call(HAVOK_ALLOCATE, &args![SHAPE_WRAPPER_SIZE]).u32();
+    let wrapper = if raw != 0 {
+        e.call(SHAPE_WRAPPER_NEW, &args![raw, shape, material])
+            .u32()
+    } else {
+        0
+    };
+    let cinfo = locals.alloc(e, CINFO_SIZE);
+    e.call(CINFO_NEW, &args![cinfo]);
+    e.mem.set_u32(cinfo + CINFO_SHAPE, wrapper);
+    e.call(CINFO_SET_MOTION, &args![cinfo, MOTION_FIXED]);
+    cinfo
+}
+
+/// The body made from `cinfo` (its position and rotation set, then the filter info), its
+/// collision object around the reference's 3D root, the root's `BSXFlags` (made and added when it
+/// has none) with the Havok bit set, and the two linked. Returns the body.
+fn water_body(e: &mut Engine, me: u32, cinfo: u32, position: u32, rotation: u32) -> u32 {
+    e.call(CINFO_SET_POSITION, &args![cinfo, position]);
+    e.call(CINFO_SET_ROTATION, &args![cinfo, rotation]);
+    e.mem.set_u32(cinfo + CINFO_FILTER_INFO, WATER_FILTER_INFO);
+    let raw = e.call(ALLOCATE, &args![BODY_SIZE]).u32();
+    let body = if raw != 0 {
+        e.call(BODY_NEW, &args![raw, cinfo]).u32()
+    } else {
+        0
+    };
+    let raw = e.call(ALLOCATE, &args![COLLISION_SIZE]).u32();
+    let collision = if raw != 0 {
+        let node = slot_3d(e, me);
+        e.call(COLLISION_NEW, &args![raw, node]).u32()
+    } else {
+        0
+    };
+    let name = e.call(BSX_FLAGS_NAME, &args![]).u32();
+    let node = slot_3d(e, me);
+    let mut flags = typed_call!(
+        scene::FAMILY,
+        0x00a5_bdd0,
+        scene::extra::get_extra_data(e, Ptr::new(node), Ptr::new(name))
+    )
+    .addr();
+    if flags == 0 {
+        let raw = e.call(ALLOCATE, &args![BSX_FLAGS_SIZE]).u32();
+        flags = if raw != 0 {
+            e.call(BSX_FLAGS_NEW, &args![raw]).u32()
+        } else {
+            0
+        };
+        let node = slot_3d(e, me);
+        e.call(NODE_ADD_EXTRA_DATA, &args![node, flags]);
+    }
+    e.call(BSX_FLAGS_SET, &args![flags, BSX_FLAG_HAVOK, BSX_FLAG_ON]);
+    e.call(COLLISION_SET_BODY, &args![collision, body]);
+    let node = slot_3d(e, me);
+    e.call(BODY_SET_NODE, &args![body, node, 0u32]);
+    body
+}
+
+/// The box body under a water type's cell: half extents 2048 by 2048 by 500, at the cell's centre
+/// and 500 below its water height, flagged through the body's slot 0xe4.
+fn cell_box(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
+    let bounds_min = locals.alloc(e, POINT_SIZE);
+    e.vcall(me, SLOT_BOUNDS_MIN, &args![bounds_min]);
+    let bounds_max = locals.alloc(e, POINT_SIZE);
+    e.vcall(me, SLOT_BOUNDS_MAX, &args![bounds_max]);
+    let extents = locals.alloc(e, POINT_SIZE);
+    let half_width = e.global::<f32>(HALF_WIDTH);
+    let half_height = e.global::<f32>(HALF_HEIGHT);
+    typed_call!(
+        leaf::FAMILY,
+        0x0041_6870,
+        leaf::point3_new(e, extents, half_width, half_width, half_height)
+    );
+    let extents_vector = locals.alloc(e, VECTOR_SIZE);
+    vector_new(e, extents_vector);
+    havok_vector(e, extents_vector, extents);
+    let raw = e.call(HAVOK_ALLOCATE, &args![BOX_SHAPE_SIZE]).u32();
+    let box_shape = if raw != 0 {
+        let radius = x87_quiet(e.global::<f32>(BOX_RADIUS));
+        e.call(BOX_SHAPE_NEW, &args![raw, extents_vector, radius])
+            .u32()
+    } else {
+        0
+    };
+    let cinfo = cinfo_for(e, locals, box_shape);
+    let position_vector = locals.alloc(e, VECTOR_SIZE);
+    vector_new(e, position_vector);
+    let rotation = locals.alloc(e, VECTOR_SIZE);
+    e.call(QUATERNION_NEW, &args![rotation]);
+    e.call(QUATERNION_IDENTITY, &args![rotation]);
+    let position = locals.alloc(e, POINT_SIZE);
+    vector_new(e, position);
+    let cell = parent_cell(e, me);
+    let cell_x = typed_call!(
+        game_update::FAMILY,
+        0x0054_4c30,
+        game_update::frame::cell_grid_x(e, cell)
+    );
+    let x = cell_x.wrapping_shl(CELL_SHIFT).wrapping_add(HALF_CELL);
+    e.mem.set_f32(position, to_float(f64::from(x)));
+    let cell = parent_cell(e, me);
+    let cell_y = typed_call!(
+        game_update::FAMILY,
+        0x0054_4c60,
+        game_update::frame::cell_grid_y(e, cell)
+    );
+    let y = cell_y.wrapping_shl(CELL_SHIFT).wrapping_add(HALF_CELL);
+    e.mem.set_f32(position + 4, to_float(f64::from(y)));
+    let cell = parent_cell(e, me);
+    let water_height = e.call(CELL_WATER_HEIGHT, &args![cell]).f64();
+    let z = x87_sub(water_height, e.global::<f64>(WATER_DEPTH));
+    e.mem.set_u32(position + 8, x87_store32(z));
+    havok_vector(e, position_vector, position);
+    let body = water_body(e, me, cinfo, position_vector, rotation);
+    e.vcall(body, SLOT_BODY_FLAG, &args![BODY_FLAG]);
+    e.call(WORLD_ADD, &args![world, body]);
+    e.call(CINFO_DROP, &args![cinfo]);
+}
+
+/// The body around the shape of the reference's own collision object, at the 3D root's local
+/// rotation and the reference's position. Nothing without a collision object or a shape (each
+/// logged with the form id), nor for a shape of kind 0x1b.
+fn own_shape(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
+    let node = slot_3d(e, me);
+    let collision = e.call(NODE_COLLISION, &args![node]).u32();
+    if collision == 0 {
+        let id = form_id(e, me);
+        e.call(LOG, &args![NO_COLLISION, id]);
+        return;
+    }
+    let rigid = typed_call!(
+        distant_terrain::FAMILY,
+        0x006f_a820,
+        distant_terrain::runs::held_at_10(e, Ptr::new(collision))
+    );
+    let shape_slot = typed_call!(
+        dispatch::FAMILY,
+        0x0043_b560,
+        dispatch::scene::loaded_handle(e, Ptr::new(rigid))
+    );
+    let shape = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, shape_slot));
+    if shape == 0 {
+        let id = form_id(e, me);
+        e.call(LOG, &args![NO_SHAPE, id]);
+        return;
+    }
+    let kind = typed_call!(
+        dispatch::FAMILY,
+        0x0043_b230,
+        dispatch::scene::first_controller(e, Ptr::new(shape))
+    )
+    .addr();
+    if kind == SHAPE_KIND_SKIPPED {
+        return;
+    }
+    let cinfo = cinfo_for(e, locals, shape);
+    let position_vector = locals.alloc(e, VECTOR_SIZE);
+    vector_new(e, position_vector);
+    let local_rotation = locals.alloc(e, VECTOR_SIZE);
+    vector_new(e, local_rotation);
+    let rotation = locals.alloc(e, VECTOR_SIZE);
+    e.call(QUATERNION_NEW, &args![rotation]);
+    let node = slot_3d(e, me);
+    typed_call!(
+        FAMILY,
+        0x0056_d230,
+        local_rotation_quaternion(e, node, local_rotation)
+    );
+    let position = e.vcall(me, SLOT_POSITION, &args![]).u32();
+    havok_vector(e, position_vector, position);
+    e.call(QUATERNION_FROM_NODE, &args![rotation, local_rotation]);
+    let body = water_body(e, me, cinfo, position_vector, rotation);
+    e.call(WORLD_ADD, &args![world, body]);
+    e.call(CINFO_DROP, &args![cinfo]);
+}
+
+// Typed from 0056c8f0
+/// `TESObjectREFR::InitHavokForPlaceableWater` (Xbox PDB), `thiscall(reference)`: a fixed Havok
+/// body for a placeable water reference, added to its parent cell's Havok world. Nothing without a
+/// parent cell, a Havok world or a base object. A base object `00452440` accepts gets the cell's
+/// box; any other the shape of the 3D root's collision object.
+pub fn init_havok_for_placeable_water(e: &mut Engine, this: u32) {
+    let world = if parent_cell(e, this) != 0 {
+        let cell = parent_cell(e, this);
+        typed_call!(
+            game_update::FAMILY,
+            0x0045_43c0,
+            game_update::cell_frame::cell_havok_world(e, cell)
+        )
+    } else {
+        0
+    };
+    if world == 0 || base_form(e, this) == 0 {
+        return;
+    }
+    let base = base_form(e, this);
+    let mut locals = Locals::default();
+    if e.call(BASE_IS_CELL_WATER, &args![base]).bool() {
+        cell_box(e, &mut locals, this, world);
+    } else {
+        own_shape(e, &mut locals, this, world);
+    }
+    locals.release(e);
+}
+
+// Typed from 0056d230
+/// The quaternion of a node's local rotation (`thiscall(node, out)`, `RET 4`): `00a6df40` into
+/// `out` from `m_kLocal.m_Rotate` (+0x34).
+pub fn local_rotation_quaternion(e: &mut Engine, this: u32, out: u32) {
+    typed_call!(
+        collision::FAMILY,
+        0x00a6_df40,
+        collision::body::quaternion_from_rotation(
+            e,
+            Ptr::new(out),
+            Ptr::new(this.wrapping_add(NODE_LOCAL_ROTATE))
+        )
+    );
 }
