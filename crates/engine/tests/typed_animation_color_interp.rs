@@ -336,7 +336,6 @@ fn color_interp_construct() {
         0x00a3_bd10,
         color_interp::construct(Ptr, Ptr) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         world(e);
@@ -358,7 +357,6 @@ fn color_interp_construct_with_color() {
         0x00a3_bd80,
         color_interp::construct_with_color(Ptr, u32, u32, u32, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&COLOR_WORDS),
         Input::Of(&COLOR_WORDS),
@@ -574,7 +572,6 @@ fn color_interp_copy_members() {
 fn color_interp_create() {
     // The allocation succeeds or not.
     Diff::new(entry!(0x00a3_c130, color_interp::create() -> Ptr))
-        .family(&ANIMATION)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             world(e);
@@ -644,7 +641,6 @@ fn color_interp_create_clone() {
         0x00a3_c1f0,
         color_interp::create_clone(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -686,7 +682,6 @@ fn color_interp_get_viewer_strings() {
         0x00a3_c270,
         color_interp::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 4, 0xffff]),
         Input::Of(&[0, 1, 2]),
@@ -762,7 +757,6 @@ fn color_interp_scalar_deleting_destructor() {
         0x00a4_8dd0,
         color_interp::scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 0xffff_ffff])])
     .setup(|e, case| {
         world(e);

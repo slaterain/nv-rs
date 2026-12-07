@@ -188,7 +188,6 @@ fn create_pose_interpolator_holds_the_indexed_value() {
         0x00a4_ef70,
         floats_extra_controller::create_pose_interpolator(Ptr<_>, u32) -> Ptr<_>
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         world(e);

@@ -90,14 +90,18 @@ pub mod bip;
 pub mod blend;
 pub mod blend_float;
 pub mod blend_interp;
+pub mod blend_transform;
 pub mod bone;
 pub mod bone_lod;
 pub mod bool_blend;
 pub mod bool_interp;
+pub mod bool_interp_controller;
+pub mod bool_timeline;
 pub mod bools;
 pub mod bspline;
 pub mod bspline_basis;
 pub mod bspline_color;
+pub mod bspline_data;
 pub mod bspline_interpolator;
 pub mod bspline_transform;
 pub mod color_blend;
@@ -110,6 +114,7 @@ pub mod flip_controller;
 pub mod float_blend;
 pub mod float_controller;
 pub mod float_data;
+pub mod float_extra_controller;
 pub mod float_interpolator;
 pub mod floats_extra_controller;
 pub mod floats_extra_point3;
@@ -118,6 +123,8 @@ pub mod frustum_fov;
 pub mod geom_morpher;
 pub mod grab_ik_note;
 pub mod interp;
+pub mod interp_controller;
+pub mod key_based_interp;
 pub mod keyframe_manager;
 pub mod light_color_controller;
 pub mod look_at;
@@ -135,12 +142,15 @@ pub mod point3_interp;
 pub mod pos_data;
 pub mod quat_blend;
 pub mod quat_interpolator;
+pub mod quat_transform;
 pub mod queued;
+pub mod roll_controller;
 pub mod rot_accum;
 pub mod rtti;
 pub mod sequence;
 pub mod sequence_update;
 pub mod single_interp_controller;
+pub mod string_palette;
 pub mod text_key_extra;
 pub mod texture_transform;
 pub mod transform;
@@ -739,6 +749,52 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_9240, pos_data::load_binary(Ptr, Ptr)),
         entry!(0x00a4_9300, pos_data::save_binary(Ptr, u32)),
         entry!(0x00a4_9380, pos_data::get_viewer_strings(Ptr, u32)),
+        entry!(0x00a4_0a20, blend_transform::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_0a50, blend_transform::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a4_0ab0, blend_transform::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_1170, blend_transform::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_70c0, string_palette::is_equal(Ptr<string_palette::NiStringPalette>, Ptr<string_palette::NiStringPalette>) -> bool),
+        entry!(0x00a4_7150, string_palette::create() -> Ptr<string_palette::NiStringPalette>),
+        entry!(0x00a4_7190, string_palette::scalar_deleting_destructor(Ptr<string_palette::NiStringPalette>, u32) -> Ptr<string_palette::NiStringPalette>),
+        entry!(0x00a4_7210, string_palette::save_binary(Ptr<string_palette::NiStringPalette>, Ptr)),
+        entry!(0x00a4_72b0, string_palette::load_binary(Ptr<string_palette::NiStringPalette>, Ptr)),
+        entry!(0x00a3_8b60, quat_transform::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_8bb0, quat_transform::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_8cb0, quat_transform::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_2f00, bool_timeline::construct_with_data(Ptr, u32) -> Ptr),
+        entry!(0x00a5_2f30, bool_timeline::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_2f80, bool_timeline::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_2fe0, bool_timeline::create_object() -> Ptr),
+        entry!(0x00a5_3020, bool_timeline::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_85c0, roll_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_85e0, roll_controller::update(Ptr, Ptr)),
+        entry!(0x00a4_86f0, roll_controller::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a4_8750, roll_controller::create() -> Ptr),
+        entry!(0x00a4_8790, roll_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_1240, float_extra_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a4_1280, float_extra_controller::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_12d0, float_extra_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a4_1300, float_extra_controller::update(Ptr, Ptr)),
+        entry!(0x00a4_1380, float_extra_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_ca10, key_based_interp::construct(Ptr) -> Ptr),
+        entry!(0x00a3_ca30, key_based_interp::destruct(Ptr)),
+        entry!(0x00a3_ca50, key_based_interp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a3_ca80, key_based_interp::get_key_at(Ptr, u32, u32) -> u32),
+        entry!(0x00a3_cac0, key_based_interp::get_active_time_range(Ptr, Ptr, Ptr)),
+        entry!(0x00a3_cbf0, key_based_interp::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_8e00, bool_interp_controller::fn_00a38e00(Ptr) -> u32),
+        entry!(0x00a5_7710, bool_interp_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a5_77c0, bool_interp_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a5_7800, bool_interp_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a2_f8f0, interp_controller::reset_time_extrema(Ptr)),
+        entry!(0x00a2_f910, interp_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a2_f980, interp_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00c9_a6b0, interp_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a5_1e50, bspline_data::is_equal(Ptr<bspline_data::NiBSplineData>, Ptr<bspline_data::NiBSplineData>) -> bool),
+        entry!(0x00a5_2510, bspline_data::scalar_deleting_destructor(Ptr<bspline_data::NiBSplineData>, u32) -> Ptr<bspline_data::NiBSplineData>),
+        entry!(0x00a5_2870, bspline_data::load_binary(Ptr<bspline_data::NiBSplineData>, Ptr)),
+        entry!(0x00a5_2950, bspline_data::save_binary(Ptr<bspline_data::NiBSplineData>, Ptr)),
+        entry!(0x00a5_2a20, bspline_data::get_viewer_strings(Ptr<bspline_data::NiBSplineData>, Ptr)),
         entry!(0x00a3_07c0, controller_sequence::ni_controller_sequence_get_object_name_at(Ptr<controller_sequence::NiControllerSequence>, u32, u32)),
         entry!(0x00a3_0880, controller_sequence::fn_00a30880(Ptr<controller_sequence::NiControllerSequence>)),
         entry!(0x00a3_0ab0, controller_sequence::fn_00a30ab0(Ptr<controller_sequence::NiControllerSequence>, Ptr<controller_sequence::NiControllerSequence>) -> bool),

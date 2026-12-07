@@ -98,8 +98,8 @@ fn create_pose_interpolator_poses_at_the_extra_data_floats() {
         0x00a4_eb50,
         floats_extra_point3::create_pose_interpolator(Ptr<_>, u32) -> u32
     ))
-    .family(&animation::ANIMATION)
     .inputs(&[Input::Flag])
+    .goes_by_address(&[0x00a4_9650])
     .setup(|e, case| {
         exe_data(e);
         let success = case.word(0);

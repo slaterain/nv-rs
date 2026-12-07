@@ -557,7 +557,6 @@ fn animation_flip_load_binary() {
         0x00a4_f610,
         flip_controller::load_binary(Ptr<_>, Ptr<_>)
     ))
-    .family(&animation::ANIMATION)
     .allow_nan_payloads()
     .float_sweep(FLOAT_SWEEP)
     .inputs(&[
@@ -569,6 +568,7 @@ fn animation_flip_load_binary() {
         Input::Flag,
     ])
     .max_cases(1024)
+    .goes_by_address(&[0x00a5_7c70])
     .setup(|e, case| {
         world(e);
         e.map(0, 0x100);
