@@ -98,18 +98,36 @@ pub fn header(data: &[u8]) -> Option<Header> {
     })
 }
 
-/// Whether the pixel data could hold the image at all: uncompressed, its bytes; RLE, at least one
-/// packet header and pixel for every 128 pixels of each row (packets never cross a row). A file
-/// that fails this is refused by the reader whatever its packets say, so it is refused here before
-/// anything is allocated from its header.
-pub fn could_hold(data: &[u8], h: &Header) -> bool {
+/// Whether the reader takes the pixel data (0x61fe3a with its load flag): uncompressed, the data
+/// holds the image's bytes; RLE, every row's packets end at the row's end (a packet past it is
+/// refused) and the data holds every packet. Walked over the data alone, without allocating
+/// anything from the header's sizes: a refused file is refused before its rows are made.
+pub fn fits(data: &[u8], h: &Header) -> bool {
     let left = (data.len() - h.pixels) as u64;
-    let (w, rows, bpp) = (u64::from(h.width), u64::from(h.height), h.bpp as u64);
-    if h.rle {
-        rows * w.div_ceil(128) * (1 + bpp) <= left
-    } else {
-        rows * w * bpp <= left
+    let (w, bpp) = (u64::from(h.width), h.bpp as u64);
+    if !h.rle {
+        return u64::from(h.height) * w * bpp <= left;
     }
+    let mut at = h.pixels as u64;
+    let end = data.len() as u64;
+    for _ in 0..h.height {
+        let mut x = 0;
+        while x < w {
+            let Some(&b) = data.get(at as usize) else {
+                return false;
+            };
+            let n = u64::from(b & 0x7f) + 1;
+            x += n;
+            if x > w {
+                return false;
+            }
+            at += 1 + if b & 0x80 != 0 { bpp } else { n * bpp };
+            if at > end {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// The bytes of the pixels the header describes, rows packed.
@@ -117,13 +135,15 @@ pub fn pixel_bytes(h: &Header) -> u64 {
     u64::from(h.width) * u64::from(h.height) * h.bpp as u64
 }
 
-/// Loads the pixels (0x61fe3a with its load flag; the file passed [`could_hold`]): rows top to
-/// bottom, packed, and the format (A1R5G5B5 with every top bit 0 becomes X1R5G5B5, 0x620317);
-/// `None` when the reader refuses the file (a packet past its row's end, the data ending early).
+/// Loads the pixels of a file the reader takes ([`fits`]): rows top to bottom, packed, and the
+/// format (A1R5G5B5 with every top bit 0 becomes X1R5G5B5, 0x620317), read in the file's order and
+/// origin; `None` when the rows cannot be allocated.
 pub fn load(data: &[u8], h: &Header) -> Option<(u32, Vec<u8>)> {
     let (w, bpp) = (h.width as usize, h.bpp);
     let pitch = w * bpp;
-    let mut out = vec![0u8; pitch * h.height as usize];
+    let mut out = Vec::new();
+    out.try_reserve_exact(pitch * h.height as usize).ok()?;
+    out.resize(pitch * h.height as usize, 0);
     let mut at = h.pixels;
     for y in 0..h.height as usize {
         let row = if h.top_down {
@@ -135,25 +155,21 @@ pub fn load(data: &[u8], h: &Header) -> Option<(u32, Vec<u8>)> {
         let mut x = 0;
         while x < w {
             let (n, run) = if h.rle {
-                let b = *data.get(at)?;
+                let b = data[at];
                 at += 1;
                 (usize::from(b & 0x7f) + 1, b & 0x80 != 0)
             } else {
                 (w, false)
             };
-            if x + n > w {
-                return None;
-            }
             if run {
-                let px = data.get(at..at + bpp)?;
+                let px = &data[at..at + bpp];
                 for i in x..x + n {
                     put(row, i, w, h.left_to_right, bpp, px);
                 }
                 at += bpp;
             } else {
                 for i in x..x + n {
-                    let px = data.get(at..at + bpp)?;
-                    put(row, i, w, h.left_to_right, bpp, px);
+                    put(row, i, w, h.left_to_right, bpp, &data[at..at + bpp]);
                     at += bpp;
                 }
             }
@@ -213,11 +229,13 @@ mod tests {
         let d = tga(11, 8, 0x20, 3, 2, &[0x82, 9, 0x00, 7, 0x81, 8]);
         let h = header(&d).unwrap();
         assert_eq!(load(&d, &h), Some((format::L8, vec![9, 9, 9, 7, 8, 8])));
+        assert!(fits(&d, &h));
         let across = tga(11, 8, 0x20, 3, 2, &[0x85, 9, 0, 0]);
-        assert!(could_hold(&across, &header(&across).unwrap()));
-        assert_eq!(load(&across, &header(&across).unwrap()), None);
+        assert!(!fits(&across, &header(&across).unwrap()));
         let short = tga(11, 8, 0x20, 3, 2, &[0x82, 9, 0x00, 7, 0x81]);
-        assert_eq!(load(&short, &header(&short).unwrap()), None);
+        assert!(!fits(&short, &header(&short).unwrap()));
+        let raw_short = tga(11, 8, 0x20, 3, 2, &[0x82, 9, 0x02, 7, 8]);
+        assert!(!fits(&raw_short, &header(&raw_short).unwrap()));
     }
 
     /// A 16-bit image is A1R5G5B5 in its header; loaded, X1R5G5B5 when no pixel has its top bit.

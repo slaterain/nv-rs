@@ -288,7 +288,7 @@ fn read(data: &[u8], load: bool) -> Result<Read<'_>, Error> {
             "a colour-mapped TGA file".into(),
         ));
     }
-    if !tga::could_hold(data, &h) {
+    if !tga::fits(data, &h) {
         return Err(tga_refused(data));
     }
     if tga::pixel_bytes(&h) > MAX_TEXTURE_BYTES {
@@ -300,7 +300,15 @@ fn read(data: &[u8], load: bool) -> Result<Read<'_>, Error> {
             ),
         ));
     }
-    let (format, rows) = tga::load(data, &h).ok_or_else(|| tga_refused(data))?;
+    let (format, rows) = tga::load(data, &h).ok_or_else(|| {
+        Error::NotProvided(
+            Untranslated::Size,
+            format!(
+                "a {}x{} TGA file whose rows could not be allocated",
+                h.width, h.height
+            ),
+        )
+    })?;
     Ok(one(format, Cow::Owned(rows)))
 }
 
