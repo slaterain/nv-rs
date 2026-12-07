@@ -172,10 +172,10 @@ fn a_load_resolves_the_ids_and_reloads_the_lands() {
     assert_eq!(*calls.borrow(), reload_calls(&e, land, node, cell));
 }
 
-/// A count running past the record's end stops at its end; an entry cut short keeps what it has
-/// over the entry before it (5.28 reads it over its uninitialised `kData`).
+/// A count running past the record's end stops at its last whole entry; a fragment after it (land
+/// 0x22's id and two bytes of coordinates) is dropped, not filled from the entry before it.
 #[test]
-fn a_record_cut_short_reads_what_it_holds() {
+fn a_record_cut_short_reads_its_whole_entries() {
     let mut e = game();
     let mut data = lands_record(&[(0x0000_0021, LandData::new(WORLD_ID, 1, 1))]);
     data[..4].copy_from_slice(&1000u32.to_le_bytes());
@@ -186,9 +186,9 @@ fn a_record_cut_short_reads_what_it_holds() {
         land_remapping::get(&e, 0x0000_0021),
         Some(LandData::new(WORLD_ID, 1, 1))
     );
-    let cut = land_remapping::get(&e, 0x0000_0022).unwrap();
-    assert_eq!(cut.coords, 0x0001_0005);
-    assert_eq!(cut.world_id, WORLD_ID);
+    assert_eq!(land_remapping::get(&e, 0x0000_0022), None);
+    let whole = lands_record(&[(0x0000_0021, LandData::new(WORLD_ID, 1, 1))]);
+    assert_eq!(saved(&mut e), vec![chunk(kind::LAND_REMAP, 1, whole)]);
 }
 
 /// What JohnnyGuitar passes over (the misc stats, not built here; a newer land record; another

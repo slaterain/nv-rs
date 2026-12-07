@@ -6,6 +6,7 @@
 
 use super::super::{console_echo, Handlers};
 use super::references::update_3d;
+use crate::systems::form_id;
 use crate::systems::land_remapping::{
     self, FORM_BY_ID, FORM_TYPE, LAND_FLAGS, LAND_LOADED, TYPE_LAND,
 };
@@ -104,12 +105,17 @@ pub(crate) fn refresh_reference_model(e: &mut Engine, reference: u32, flags: u32
     }
 }
 
+/// `TESForm::IsReference` (+0xF0).
+const IS_REFERENCE: u32 = 0xf0;
+
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp: RequestModelUpdate's
 // queued task.
-/// The queued refresh (words: the reference, the flags).
+/// The queued refresh (words: the reference's form id, the flags): the form with that id now
+/// (`GetFormByNumericID`) refreshed when it is a reference; nothing when no form has that id any
+/// more or it is no reference.
 fn refresh_task(e: &mut Engine, task: &QueuedTask) {
-    let reference = task.items[0];
-    if reference != 0 {
+    let reference = e.call(FORM_BY_ID, &args![task.items[0]]).u32();
+    if reference != 0 && e.vcall(reference, IS_REFERENCE, &args![]).bool() {
         refresh_reference_model(e, reference, task.items[1]);
     }
 }
@@ -117,13 +123,14 @@ fn refresh_task(e: &mut Engine, task: &QueuedTask) {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp: RequestModelUpdate.
 /// The reference's refresh by `flags`, queued for the main thread when `queue`, else done now.
 /// JohnnyGuitar's task holds the reference's `JohnnyExtraData` (xNVSE's form extra data, with a
-/// count the task takes) and refreshes its owner; the count keeps the extra data, and so its
-/// owner, until the task has run, so the task reaches the reference it was queued for: here it
-/// holds the reference.
+/// count the task takes) and refreshes its owner when it runs, so a reference destroyed before
+/// then is never touched. Here the task holds the reference's form id and looks it up when it
+/// runs, as the game's form map has it then: a reference destroyed meanwhile is out of the map and
+/// skipped, never reached through its freed address.
 pub(crate) fn request_model_update(e: &mut Engine, reference: u32, flags: u32, queue: bool) {
     if queue {
         let mut task = QueuedTask::new(refresh_task);
-        task.items[0] = reference;
+        task.items[0] = form_id(e, reference);
         task.items[1] = flags;
         task_queue::queue_task(e, task);
     } else {

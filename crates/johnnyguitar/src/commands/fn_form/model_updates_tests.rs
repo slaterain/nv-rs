@@ -81,13 +81,18 @@ fn setup(queue: bool) -> (Engine, Calls) {
     (e, calls)
 }
 
-/// A reference (an actor when `actor`, a creature when `creature`) with a 3D root that is a fade
-/// node, its scale [`SCALE`], and `process` as its process; the reference and its root.
+/// The references' form id.
+const REF_ID: u32 = 0x0010_0001;
+
+/// A reference of id [`REF_ID`], the form the game finds by that id (an actor when `actor`, a
+/// creature when `creature`), with a 3D root that is a fade node, its scale [`SCALE`], and
+/// `process` as its process; the reference and its root.
 fn reference(e: &mut Engine, actor: bool, creature: bool, process: u32) -> (u32, u32) {
     let vtable = class(e, true, actor);
     e.mem
         .set_u32(vtable + 0x21c, if creature { TRUE_FN } else { FALSE_FN });
-    let refr = form(e, vtable, 0x3b, 0x0010_0001);
+    let refr = form(e, vtable, 0x3b, REF_ID);
+    forms_by_id(e, &[(REF_ID, refr)]);
     let root_vtable = e.mem.alloc(0x40);
     e.mem.set_u32(root_vtable + 0x10, FADE_NODE_THIS);
     let root = e.mem.alloc(0x40);
@@ -172,9 +177,10 @@ fn update_3d_alt_refreshes_a_reference_at_once() {
     assert_eq!(*calls.borrow(), refresh(refr, root, 0x30));
 }
 
-/// Queued: nothing at once, the result 1; the main loop's next frame refreshes the reference.
+/// Queued: nothing at once, the result 1; the main loop's next frame refreshes the reference its
+/// id names then, still there.
 #[test]
-fn update_3d_alt_queues_the_refresh_for_the_main_loop() {
+fn update_3d_alt_queued_refreshes_the_reference_still_there_at_the_main_loop() {
     let (mut e, calls) = setup(true);
     let (refr, root) = reference(&mut e, false, false, 0);
     assert_eq!(call_on(&mut e, UPDATE_3D_ALT, refr, &[int(0x51)]), (1, 1.0));
@@ -183,6 +189,26 @@ fn update_3d_alt_queues_the_refresh_for_the_main_loop() {
     crate::systems::on_message(&mut e, nvse::plugins::msg::MAIN_GAME_LOOP);
     assert_eq!(*calls.borrow(), refresh(refr, root, 0x51));
     assert_eq!(pending(&e), 0);
+}
+
+/// Queued, then the reference gone before the main loop (no form of its id), or its id now a form
+/// that is no reference: the task runs and touches nothing.
+#[test]
+fn update_3d_alt_queued_skips_a_reference_gone_before_the_main_loop() {
+    let (mut e, calls) = setup(true);
+    let (refr, _) = reference(&mut e, false, false, 0);
+    let vtable = class(&mut e, false, false);
+    let other = form(&mut e, vtable, 0x2a, REF_ID);
+    for now in [vec![], vec![(REF_ID, other)]] {
+        assert_eq!(
+            call_on(&mut e, UPDATE_3D_ALT, refr, &[int(ALL as i32)]),
+            (1, 1.0)
+        );
+        forms_by_id(&mut e, &now);
+        execute_tasks(&mut e);
+        assert_eq!(pending(&e), 0);
+        assert!(calls.borrow().is_empty(), "{now:?}");
+    }
 }
 
 /// An actor that is no creature: its process's update flags set (their byte) and its model

@@ -82,7 +82,7 @@ const WORLD_TRANSLATE: u32 = 0x8c;
 
 /// A remap (`LandRemapping::LandData`): the cell's coordinates (`TESObjectCELL::GetCoord`: X in
 /// the high half, Y in the low) and the world space's form id.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LandData {
     pub coords: u32,
     pub world_id: u32,
@@ -272,40 +272,33 @@ pub fn serialize(e: &Engine, r: &mut Records) {
     }
 }
 
-/// `readFunc(&value, 4)` (`ReadRecordData`): the record's next bytes over `value`'s (fewer when the
-/// record has fewer left).
-fn read_word(r: &mut Reader, value: u32) -> Result<u32, OutOfRange> {
-    let bytes = r.read_data(4)?;
-    let mut raw = value.to_le_bytes();
-    raw[..bytes.len()].copy_from_slice(&bytes);
-    Ok(u32::from_le_bytes(raw))
-}
+/// A `JGLR` entry's bytes: the land's form id, the coordinates, the world space's form id.
+const ENTRY_LEN: u32 = 12;
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/LandRemapping.cpp:
 // DeserializeData.
 /// The `JGLR` record read into the map: each land whose form id and world space's both resolve to
 /// today's files (`ResolveRefID`) is remapped; then every remapped land that exists is reloaded.
-/// A count running past the record's end stops at its end (JohnnyGuitar's loop goes on reading
-/// nothing); an entry cut short keeps what it has over the entry before it (5.28 reads it over its
-/// uninitialised `kData`).
+/// Only whole entries are read: a count running past the record's end stops at its last whole
+/// entry, and a fragment after it is dropped (5.28 reads a fragment over the entry before it,
+/// remapping a land with another's coordinates or world space).
 pub fn deserialize(e: &mut Engine, r: &mut Reader) -> Result<(), OutOfRange> {
-    let count = read_word(r, 0)?;
-    let mut data = LandData::default();
+    let count = r.read32()?;
     for _ in 0..count {
-        if r.left() == 0 {
+        if r.left() < ENTRY_LEN {
             break;
         }
-        let id = read_word(r, 0)?;
-        data.coords = read_word(r, data.coords)?;
-        data.world_id = read_word(r, data.world_id)?;
+        let id = r.read32()?;
+        let coords = r.read32()?;
+        let world_id = r.read32()?;
         let land = nvse::saveload::resolve_ref_id(e, id);
-        let world = nvse::saveload::resolve_ref_id(e, data.world_id);
+        let world = nvse::saveload::resolve_ref_id(e, world_id);
         if let (Some(land), Some(world)) = (land, world) {
             if let Some(mut map) = remapped(e) {
                 map.insert(
                     land,
                     LandData {
-                        coords: data.coords,
+                        coords,
                         world_id: world,
                     },
                 );
