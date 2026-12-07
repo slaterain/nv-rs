@@ -1837,6 +1837,14 @@ pub fn device_waited_for_tests(e: &Engine) -> bool {
     true
 }
 
+/// Tests: how many functions `e`'s run has registered after its start ([`registered`]); 0 without real threads.
+#[cfg(any(test, feature = "test-support"))]
+pub fn late_registrations_for_tests(e: &Engine) -> usize {
+    e.real
+        .as_ref()
+        .map_or(0, |r| r.world.late_count.load(Ordering::Acquire))
+}
+
 /// Tests: `f` registered at `addr` by another game thread's engine, as [`registered`] hands it over (the run's list
 /// and count of late registrations), with nothing done on `e`'s thread: `e` takes it at its next look
 /// ([`sync_registered`]). Nothing without real threads.
