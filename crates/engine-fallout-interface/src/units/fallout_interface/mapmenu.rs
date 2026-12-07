@@ -7118,9 +7118,12 @@ fn add_world_map_marker(e: &mut Engine, this: Ptr<MapMenu>, marker: u32) {
     if e.call(MARKER_GET_TRAVEL_LOC, &args![data]).bool() {
         let data = e.call(REFR_GET_MAP_MARKER_DATA, &args![marker]).u32();
         let kind = e.call(MARKER_ICON_KIND_00438F30, &args![data]).u32();
-        let icon = e
-            .mem
-            .u32(MARKER_ICONS_011A0404.wrapping_add(kind.wrapping_mul(4)));
+        // Seam (JohnnyGuitar's `ExtraMarkerIcons`, its call at `0x79D332` over the icon read at
+        // `0x79D330`): words: the marker, the icon kind; an answer is the icon path.
+        let icon = e.site(0x0079_d330, &[marker, kind]).unwrap_or_else(|| {
+            e.mem
+                .u32(MARKER_ICONS_011A0404.wrapping_add(kind.wrapping_mul(4)))
+        });
         e.call(TILE_SET_STRING, &args![tile, 0xfccu32, icon, 1u32]);
     } else {
         e.call(
@@ -13920,6 +13923,51 @@ mod n056_tests {
         assert_eq!(f32::from_bits(e.mem.u32(menu.addr() + 0xf0)), 20480.0);
         assert_eq!(f32::from_bits(e.mem.u32(menu.addr() + 0xf4)), -4096.0);
         assert!(calls_to(&e, WORLD_BUILD_MAP_MARKER_LIST).is_empty());
+    }
+
+    /// A discovered world map marker's icon: the seam at `0x79D330` (JohnnyGuitar's
+    /// `ExtraMarkerIcons`) is asked with the marker and its icon kind, and its answer is the tile's
+    /// icon (`0xfcc`); with no handler the icon is the kind's entry of the list at `011a0404`.
+    #[test]
+    fn a_world_map_marker_asks_the_jg_icon_seam() {
+        static ASKED: std::sync::Mutex<Vec<Vec<u32>>> = std::sync::Mutex::new(Vec::new());
+        let mut e = engine();
+        let menu = open_menu(&mut e, 0x100);
+        e.set(menu, MapMenu::pRootMapSpace, 0x3000);
+        let marker = with_vtable(&mut e, 0x100, &[(0x1f4, 0x0010_01f4)]);
+        let position = e.mem.alloc(0xc);
+        returns(&mut e, 0x0010_01f4, position);
+        let data = e.mem.alloc(0x20);
+        returns(&mut e, REFR_GET_WORLD_SPACE, 0x3000);
+        returns(&mut e, WORLD_GET_PARENT, 0);
+        returns(&mut e, REFR_GET_MAP_MARKER_DATA, data);
+        returns(&mut e, MARKER_GET_VISIBLE, 1);
+        returns(&mut e, MENU_RENDER_TEMPLATE, 0x7000);
+        returns(&mut e, MARKER_GET_TRAVEL_LOC, 1);
+        returns(&mut e, MARKER_ICON_KIND_00438F30, 3);
+        for addr in [
+            0x0079_c380,
+            MARKER_NAME_00438EB0,
+            ADD_USER_TRAIT,
+            TILE_TEXT_SETTER_00707E10,
+            LIST_ADD_TAIL_00905820,
+        ] {
+            returns(&mut e, addr, 0);
+        }
+        e.mem.set_u32(MARKER_ICONS_011A0404 + 12, 0x0107_5100);
+        e.call_log = Some(vec![]);
+        add_world_map_marker(&mut e, menu, marker);
+        assert!(calls_to(&e, TILE_SET_STRING).contains(&vec![0x7000, 0xfcc, 0x0107_5100, 1]));
+        e.on_site_for_test(0x0079_d330, |_, a| {
+            ASKED.lock().unwrap().push(a.to_vec());
+            Some(0x0107_5200)
+        });
+        e.call_log = Some(vec![]);
+        add_world_map_marker(&mut e, menu, marker);
+        assert_eq!(ASKED.lock().unwrap().as_slice(), &[vec![marker, 3]]);
+        let strings = calls_to(&e, TILE_SET_STRING);
+        assert!(strings.contains(&vec![0x7000, 0xfcc, 0x0107_5200, 1]));
+        assert!(!strings.contains(&vec![0x7000, 0xfcc, 0x0107_5100, 1]));
     }
 
     #[test]

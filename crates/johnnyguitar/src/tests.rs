@@ -478,6 +478,36 @@ fn the_deferred_start_reports_conflicts() {
     assert_eq!(arg, b"mod");
 }
 
+/// The deferred start while JohnnyGuitar answers "installed": its version line first (5.28 as
+/// the float `528 / 100`), then the editor ids' conflict line, as 5.28's `DeferredInit` prints
+/// them.
+#[test]
+fn the_version_line_comes_before_the_conflict_line() {
+    let mut e = engine(true);
+    let printed = std::rc::Rc::new(RefCell::new(Vec::new()));
+    let p = printed.clone();
+    e.register_double(CONSOLE_PRINT, move |e, w| {
+        p.borrow_mut().push((e.mem.cstr(w[1]), e.mem.f64(w[2])));
+        ret(0)
+    });
+    let n = text(&mut e, b"Bottle");
+    for id in [0x0000_5000, 0x0000_5001] {
+        let f = form(&mut e, 0x0102_b844, 0x1f, id);
+        e.vcall(f, SETTER_SLOT, &args![n]);
+    }
+    let message = nvse::plugins::Message {
+        kind: nvse::plugins::msg::DEFERRED_INIT,
+        data: 0,
+        len: 0,
+    };
+    installed_listener(&mut e, &message);
+    let printed = printed.borrow();
+    assert_eq!(printed.len(), 2);
+    assert_eq!(printed[0].0, b"JohnnyGuitar version: %.2f");
+    assert_eq!(printed[0].1, f64::from(5.28f32));
+    assert!(printed[1].0.starts_with(b"Some EDIDs are conflicting!"));
+}
+
 /// The row turns the store on before any install, so JIP's install (which comes first) sees it
 /// and leaves its H04 out, as JIP does with JohnnyGuitar loaded.
 #[test]

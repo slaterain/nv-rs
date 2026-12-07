@@ -4281,6 +4281,43 @@ fn game_update_player_update_extenders() {
         .assert_same();
 }
 
+/// How often JohnnyGuitar's pre-update seam (`0x943748`) was asked in the pressed world.
+const PW_JG_SEAM_CALLS: u32 = PW + 0x24;
+
+/// JohnnyGuitar's pre-update seam: counted, folded into the hash, not answered.
+fn jg_pre_update_seam(e: &mut Engine, a: &[u32]) -> Option<u32> {
+    let n = e.mem.u32(PW_JG_SEAM_CALLS);
+    e.mem.set_u32(PW_JG_SEAM_CALLS, n + 1);
+    fold(e, HASH, 0x5ea0_0943, a);
+    None
+}
+
+/// The player's update with JohnnyGuitar's events in (`Engine::jg_events`): its pre-update seam
+/// (`0x943748`, right before the dialogue test) is asked where the translation asks it, once a
+/// frame; with them out it is not asked.
+#[test]
+fn game_update_player_update_asks_the_jg_pre_update_seam() {
+    Diff::new(entry!(0x0093_e860, player::update(u32, f32)))
+        .players()
+        .inputs(&[Input::Of(PW_PRESSED_SEEDS), Input::Of(&[0, 1])])
+        .setup(|e, case| {
+            let p = pressed_world(e, case.word(0), 0);
+            e.set_jg_events(case.word(1) != 0);
+            e.on_site_for_test(0x0094_3748, jg_pre_update_seam);
+            vec![p, 0x3d88_8889]
+        })
+        .run()
+        .assert_same();
+    for on in [false, true] {
+        let mut e = Engine::new_untyped_for_test();
+        let p = pressed_world(&mut e, 1, 0);
+        e.set_jg_events(on);
+        e.on_site_for_test(0x0094_3748, jg_pre_update_seam);
+        e.call(0x0093_e860, &[p, 0x3d88_8889]);
+        assert_eq!(e.mem.u32(PW_JG_SEAM_CALLS), u32::from(on));
+    }
+}
+
 /// The pressed world reaches the extenders' arms, on the translation: each JIP seam is asked, each
 /// extender case changes what some seed's update calls (so its arm is reached and read), and the
 /// attack hold (`008a6840` or `00474a80`) is reached.
@@ -4744,6 +4781,7 @@ fn game_update_direct_bodies_are_not_wrapped() {
         0x0086_fe75,
         0x0094_0998,
         0x0094_3279,
+        0x0094_3748,
         0x0094_38f6,
         0x0096_4675,
     ];

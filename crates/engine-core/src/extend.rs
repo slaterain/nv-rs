@@ -1491,6 +1491,9 @@ pub(crate) struct ExtendState {
     /// UI Organizer built in and switched on ([`Engine::uio`]). Set before the threads start,
     /// copied to each thread's engine.
     pub(crate) uio: bool,
+    /// JohnnyGuitar NVSE's event seams installed ([`Engine::jg_events`]). Set before the threads
+    /// start, copied to each thread's engine.
+    pub(crate) jg_events: bool,
 }
 
 /// JIP LN NVSE's on-demand hooks (`kHook_*`, `internal/hooks.h` (JIP LN NVSE)), in JIP's order.
@@ -1806,6 +1809,7 @@ impl ExtendState {
             pad_dead_zones: Default::default(),
             expression_alt_buffer: 0,
             uio: false,
+            jg_events: false,
         }
     }
 
@@ -1837,6 +1841,7 @@ impl ExtendState {
             pad_dead_zones: self.pad_dead_zones.clone(),
             expression_alt_buffer: self.expression_alt_buffer,
             uio: self.uio,
+            jg_events: self.jg_events,
         }
     }
 }
@@ -2430,6 +2435,19 @@ impl Engine {
     /// Sets [`Engine::uio`] (UI Organizer's install, before the threads start).
     pub fn set_uio(&mut self, on: bool) {
         self.extend.uio = on;
+    }
+
+    /// Whether JohnnyGuitar NVSE's event seams are in (`crates/johnnyguitar`, while it answers
+    /// "installed"): the translations read this before each of its event seams, one load, and with
+    /// false run the exe's path untouched.
+    #[inline]
+    pub fn jg_events(&self) -> bool {
+        self.extend.jg_events
+    }
+
+    /// Sets [`Engine::jg_events`] (JohnnyGuitar's install, before the threads start).
+    pub fn set_jg_events(&mut self, on: bool) {
+        self.extend.jg_events = on;
     }
 
     /// The owners with a handler at the seam `addr`, in the order they run.

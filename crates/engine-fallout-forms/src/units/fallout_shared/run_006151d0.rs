@@ -197,6 +197,14 @@ const LEVEL_SETTINGS: [u32; 5] = [
     0x011c_bb70,
 ];
 
+/// The calls of the message icon setting's string (`00403df0`) in the four changes, by lowered
+/// (0) or raised (1), infamy (0) or fame (1), and by an amount (0) or a level (1): the seams of
+/// JohnnyGuitar's `ExtraReputationIcons` call detours.
+const MESSAGE_ICON_SITES: [[[u32; 2]; 2]; 2] = [
+    [[0x0061_5c04, 0x0061_6203], [0x0061_5b19, 0x0061_610a]],
+    [[0x0061_594c, 0x0061_5f0b], [0x0061_5855, 0x0061_5e06]],
+];
+
 /// Where a reputation change gets its operand: the `float` argument, or
 /// the setting of a change level (`00403e20`, read after the first level
 /// check).
@@ -278,7 +286,13 @@ fn change_reputation(e: &mut Engine, this: Ptr, which: i32, amount: ChangeAmount
             e.mem.set_u32(base + 0x4c, flag);
             level_changed = true;
         }
-        let message = e.call(SETTING_STRING, &args![message_setting]).u32();
+        // Seam (JohnnyGuitar's `ExtraReputationIcons`, its call detour on this message's icon
+        // setting): words: the reputation, the setting; an answer is the icon path.
+        let message_site = MESSAGE_ICON_SITES[usize::from(raise)][usize::from(fame)]
+            [usize::from(matches!(amount, ChangeAmount::Level(_)))];
+        let message = e
+            .site(message_site, &[base, message_setting])
+            .unwrap_or_else(|| e.call(SETTING_STRING, &args![message_setting]).u32());
         let time = x87_quiet_bits(e.global::<u32>(MESSAGE_TIME));
         e.call(SHOW_MESSAGE, &args![text, 0u32, message, 0u32, time, 0u32]);
         if level_changed {
@@ -327,15 +341,19 @@ pub fn fn_006155f0(e: &mut Engine, this: Ptr) {
             0x0071_8630,
             &args![manager.wrapping_add(0x4d4), 0x27u32, 0u32, 0x1f4u32],
         );
-        let button_setting = if e.mem.u32(this.addr() + 0x4c) == 1 {
-            0x011c_bcb0u32
+        let (button_setting, icon_site) = if e.mem.u32(this.addr() + 0x4c) == 1 {
+            (0x011c_bcb0u32, 0x0061_56a2u32)
         } else {
-            0x011c_ba30u32
+            (0x011c_ba30u32, 0x0061_56fbu32)
         };
         let last = e.call(SETTING_STRING, &args![0x011d_38b8u32]).u32();
         let button = e.call(SETTING_STRING, &args![button_setting]).u32();
         let name = e.call(STRING_TEXT, &args![this.addr() + 0x18]).u32();
-        let image = e.call(0x0061_67d0, &args![this]).u32();
+        // Seam (JohnnyGuitar's `ExtraReputationIcons`, its call detours at `0x6156A2` and
+        // `0x6156FB`): words: the reputation; an answer is the icon path.
+        let image = e
+            .site(icon_site, &[this.addr()])
+            .unwrap_or_else(|| e.call(0x0061_67d0, &args![this]).u32());
         e.call(
             0x0070_3f10,
             &args![
@@ -794,6 +812,68 @@ mod tests_n042 {
         e.mem.set_u32(this + 0x44, 0x7fc0_0000);
         e.call(0x0061_5730, &args![this, 1u32, 1.0f32]);
         assert_eq!(e.mem.u32(this + 0x44), 0x7fc0_0000);
+    }
+
+    /// The seams of JohnnyGuitar's reputation icons: each change asks its message icon's seam
+    /// (by raised or lowered, fame or infamy, amount or level) with the reputation and the setting,
+    /// in place of the setting's string; the level box asks the icon's seam by its flag in place of
+    /// `006167d0`. Unanswered, the game's own calls run.
+    #[test]
+    fn reputation_changes_ask_the_jg_icon_seams() {
+        static ASKED: std::sync::Mutex<Vec<(u32, Vec<u32>)>> = std::sync::Mutex::new(Vec::new());
+        let (mut e, this) = change_engine(2, 2);
+        let amount = e.mem.alloc(4);
+        e.mem.set_u32(amount, 1.0f32.to_bits());
+        e.register_double(SETTING_FLOAT, move |_, _| amount.into_ret());
+        fn asked(at: u32, a: &[u32]) -> Option<u32> {
+            ASKED.lock().unwrap().push((at, a.to_vec()));
+            Some(0x7700 + at % 0x100)
+        }
+        e.on_site_for_test(0x0061_5855, |_, a| asked(0x0061_5855, a));
+        e.on_site_for_test(0x0061_594c, |_, a| asked(0x0061_594c, a));
+        e.on_site_for_test(0x0061_5b19, |_, a| asked(0x0061_5b19, a));
+        e.on_site_for_test(0x0061_5c04, |_, a| asked(0x0061_5c04, a));
+        e.on_site_for_test(0x0061_5e06, |_, a| asked(0x0061_5e06, a));
+        e.on_site_for_test(0x0061_5f0b, |_, a| asked(0x0061_5f0b, a));
+        e.on_site_for_test(0x0061_610a, |_, a| asked(0x0061_610a, a));
+        e.on_site_for_test(0x0061_6203, |_, a| asked(0x0061_6203, a));
+        let changes: [(u32, u32, u32, u32, u32); 8] = [
+            (0x0061_5730, 1, 1.0f32.to_bits(), 0x0061_5855, 0x011c_bd5c),
+            (0x0061_5730, 0, 1.0f32.to_bits(), 0x0061_594c, 0x011c_bad0),
+            (0x0061_5a00, 1, 1.0f32.to_bits(), 0x0061_5b19, 0x011c_bc34),
+            (0x0061_5a00, 0, 1.0f32.to_bits(), 0x0061_5c04, 0x011c_ba00),
+            (0x0061_5c90, 1, 1, 0x0061_5e06, 0x011c_bd5c),
+            (0x0061_5c90, 0, 1, 0x0061_5f0b, 0x011c_bad0),
+            (0x0061_5fa0, 1, 1, 0x0061_610a, 0x011c_bc34),
+            (0x0061_5fa0, 0, 1, 0x0061_6203, 0x011c_bad0),
+        ];
+        for (function, which, operand, site, setting) in changes {
+            ASKED.lock().unwrap().clear();
+            let (_, log) = run(&mut e, function, &[this, which, operand]);
+            assert_eq!(
+                ASKED.lock().unwrap().as_slice(),
+                &[(site, vec![this, setting])],
+                "{function:08x} {which}"
+            );
+            assert_eq!(calls(&log, SHOW_MESSAGE)[0][2], 0x7700 + site % 0x100);
+            assert!(!calls(&log, SETTING_STRING).contains(&vec![setting]));
+        }
+        // The level box: flag 1 asks 0x6156A2, any other 0x6156FB; unanswered, `006167d0` runs.
+        e.register_double(0x0061_67d0, |_, _| 0x6600u32.into_ret());
+        e.on_site_for_test(0x0061_56a2, |_, a| asked(0x0061_56a2, a));
+        for (flag, site, image) in [(1u32, 0x0061_56a2u32, 0x77a2u32), (0, 0x0061_56fb, 0x6600)] {
+            ASKED.lock().unwrap().clear();
+            e.mem.set_u32(this + 0x4c, flag);
+            let (_, log) = run(&mut e, 0x0061_55f0, &[this]);
+            assert_eq!(calls(&log, 0x0070_3f10)[0][1], image);
+            if image == 0x6600 {
+                assert!(ASKED.lock().unwrap().is_empty());
+                assert_eq!(calls(&log, 0x0061_67d0), vec![vec![this]]);
+            } else {
+                assert_eq!(ASKED.lock().unwrap().as_slice(), &[(site, vec![this])]);
+                assert!(calls(&log, 0x0061_67d0).is_empty());
+            }
+        }
     }
 
     #[test]

@@ -641,6 +641,10 @@ pub fn interface_manager_do_leave(
 /// (with `button`) gives a tile; trait `0xfc3` of the tile is set to 1
 /// through `00715860` and the handler's `+0x10` runs. Returns true when
 /// either took the event.
+///
+/// The seam at that focus change (`0x718059`, JohnnyGuitar's `InputSwitchHook<0x718059>`,
+/// which replaces the call): words the call's (the manager, the tile, `0xfc3`, 1); an answer means
+/// it made the call itself. Asked only while JG's events are in.
 pub fn interface_manager_do_gamepad(
     e: &mut Engine,
     this: Ptr,
@@ -665,7 +669,10 @@ pub fn interface_manager_do_gamepad(
             {
                 let tile = e.vcall(handler, 0x08, &args![button]).u32();
                 if tile != 0 {
-                    e.call(0x0071_5860, &args![this, tile, 0xfc3u32, 1u32]);
+                    let words = args![this, tile, 0xfc3u32, 1u32];
+                    if !(e.jg_events() && e.site(0x0071_8059, &words).is_some()) {
+                        e.call(0x0071_5860, &words);
+                    }
                     e.vcall(handler, 0x10, &args![]);
                     return true;
                 }
@@ -2875,6 +2882,54 @@ mod tests {
             vec![vec![0x1000, 0x4444, 0xfc3, 1]]
         );
         assert_eq!(logged(&e, 0x7100_0010), vec![vec![taker]]);
+    }
+
+    thread_local! {
+        static JG_FOCUS_ANSWER: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// JohnnyGuitar's selection-change seam (0x718059) at the accepting handler's focus change:
+    /// asked with the call's words only while JG's events are in; an answer stands for the call,
+    /// none leaves it to the exe's.
+    #[test]
+    fn do_gamepad_asks_the_jg_selection_seam_at_the_focus_change() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for (on, answer) in [(false, Some(0)), (true, Some(0)), (true, None)] {
+            let mut e = base_engine();
+            let taker = handler(&mut e, 0x7100_0000, &[0x0c, 0x04, 0x08, 0x10]);
+            handler_list(&mut e, &[taker]);
+            stub(&mut e, 0x7100_000c, 1);
+            stub(&mut e, 0x7100_0004, 1);
+            stub(&mut e, 0x7100_0008, 0x4444);
+            nothing(&mut e, &[0x7100_0010, 0x0071_5860]);
+            let target = handler(&mut e, 0x7300_0000, &[0x38, 0x34]);
+            stub(&mut e, 0x7300_0038, 0);
+            stub(&mut e, 0x7300_0034, 0x3eb);
+            stub(&mut e, IS_TOP_MENU_ID, 1);
+            e.set_jg_events(on);
+            JG_FOCUS_ANSWER.with(|c| c.set(answer));
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0071_8059), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0071_8059, a.to_vec()));
+                JG_FOCUS_ANSWER.with(|c| c.get())
+            });
+            assert!(e
+                .call(0x0071_7f80, &args![0x1000u32, target, 4u32, 0.5f32])
+                .bool());
+            let words = vec![0x1000, 0x4444, 0xfc3, 1];
+            let asked = logged(&e, 0x0071_8059);
+            let made = logged(&e, 0x0071_5860);
+            if !on {
+                assert!(asked.is_empty());
+                assert_eq!(made, vec![words]);
+            } else if answer.is_some() {
+                assert_eq!(asked, vec![words]);
+                assert!(made.is_empty(), "the answer made the call");
+            } else {
+                assert_eq!(asked, vec![words.clone()]);
+                assert_eq!(made, vec![words]);
+            }
+            assert_eq!(logged(&e, 0x7100_0010), vec![vec![taker]]);
+        }
     }
 
     #[test]
