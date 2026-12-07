@@ -246,7 +246,9 @@ fn first_child(e: &Engine, node: u32) -> u32 {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/CameraOverride.cpp:
 // SetCameraRotateHook.
 /// The seams over the node's rotation (words: the node, the matrix's address). In mode -1 the
-/// matrix becomes the override's rotation, and the game's `SetLocalRotate` runs (none). With the
+/// matrix becomes the override's rotation (the mode read and the rotation set under one hold of
+/// the state, so a `SetCameraRotate` meanwhile is not undone), and the game's `SetLocalRotate`
+/// runs (none). With the
 /// rotation override on in third person: in mode -2 the node is turned to the reference
 /// ([`track`]), else its rotation is the override's; answered (the game's rotation not set).
 /// Otherwise the camera's own rotation is set to the camera axes (when the node has a camera;
@@ -254,12 +256,17 @@ fn first_child(e: &Engine, node: u32) -> u32 {
 fn rotate_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
     let (node, matrix) = (w[0], w[1]);
     let camera = first_child(e, node);
-    let c = get(e);
-    if c.axis == RESET {
-        let rotation = read_matrix(e, matrix);
-        lock(e).rotation = rotation;
-        return None;
-    }
+    let c = match e.ext_get::<State>() {
+        Some(s) => {
+            let mut c = s.0.lock().unwrap_or_else(|p| p.into_inner());
+            if c.axis == RESET {
+                c.rotation = read_matrix(e, matrix);
+                return None;
+            }
+            *c
+        }
+        None => Camera::default(),
+    };
     if c.rotate && third_person(e) {
         if c.axis == TRACK_TARGET {
             track(e, node, camera, c.track);
