@@ -26,6 +26,7 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_utility::animation::COMMANDS)
         .chain(fn_utility::arrays::COMMANDS)
         .chain(fn_utility::visuals::COMMANDS)
+        .chain(fn_utility::internals::COMMANDS)
         .chain(fn_form::COMMANDS)
         .chain(fn_form::weapon_traits::COMMANDS)
         .chain(fn_form::visual_traits::COMMANDS)

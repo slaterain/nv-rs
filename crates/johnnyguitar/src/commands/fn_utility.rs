@@ -6,6 +6,7 @@
 
 pub mod animation;
 pub mod arrays;
+pub mod internals;
 pub mod menus;
 pub mod visuals;
 
