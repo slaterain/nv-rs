@@ -3,9 +3,12 @@
 //!
 //! What stands in, besides the family's [`world`], each logging its words and answering what the
 //! case's control words ([`CTRL`]) say: `malloc` (a block of [`HEAP`], or none), `free`, `operator
-//! delete`, `abort`, the handlers and hooks a case stores, the output function,
-//! `_ftelli64_nolock`, `_fseeki64_nolock`, the critical-section imports and the float `atan2`
-//! worker. `strlen`, `strcpy_s`, the exception destructor and the crt family's `_lock` and
+//! delete`, the handlers and hooks a case stores, the output function, the critical-section
+//! imports, `SetFilePointer` (over the one open handle [`handle_table`] builds: the position
+//! `_ftelli64_nolock` reads, or the answer of the seek `_fseeki64_nolock` makes), the
+//! `UnhandledExceptionFilter` imports `abort` reaches, `GetLastError` and the float `atan2`
+//! worker. `strlen`, `strcpy_s`, the exception destructor, `abort` (which ends in the same panic
+//! as `_exit` on both sides), `_ftelli64_nolock`, `_fseeki64_nolock` and the crt family's `_lock` and
 //! `_unlock` (the lock table's sections all set up, so they only enter and leave them),
 //! `_NMSG_WRITE` and `_FF_MSGBANNER` (the run-time message table empty, so no message these tests
 //! ask for is found), and `_stbuf` and `_ftbuf` (over `stdout`'s handle, a device or not) run as
@@ -29,6 +32,10 @@ const OUTPUT_ANSWER: u32 = CTRL + 8;
 const TELL_LOW: u32 = CTRL + 0xc;
 const TELL_HIGH: u32 = CTRL + 0x10;
 const SEEK_ANSWER: u32 = CTRL + 0x14;
+const SET_FILE_POINTER: u32 = 0x00fd_f240;
+const SET_UNHANDLED_EXCEPTION_FILTER: u32 = 0x00fd_f180;
+const UNHANDLED_EXCEPTION_FILTER: u32 = 0x00fd_f17c;
+const GET_LAST_ERROR: u32 = 0x00fd_f094;
 
 /// `_iob`'s first stream, `stdout` (its second) and its last, and the lock table.
 const IOB: u32 = 0x011c_1a08;
@@ -95,22 +102,28 @@ fn misc4_world(e: &mut Engine) {
     });
     stand_in(e, 0x00ec_d291, 0xd291, 1, 0);
     stand_in(e, 0x0040_1030, 0x1030, 1, 0);
-    stand_in(e, 0x00ec_f335, 0xf335, 0, 0);
+    stand_in(e, SET_UNHANDLED_EXCEPTION_FILTER, 0xf180, 1, 0);
+    stand_in(e, UNHANDLED_EXCEPTION_FILTER, 0xf17c, 1, 0);
+    e.register(GET_LAST_ERROR, |_, _| ret(0));
     stand_in(e, PURECALL_HANDLER, 0x0200, 0, 0);
     stand_in(e, TERMINATE_HANDLER, 0x0210, 0, 0);
     stand_in(e, UNEXPECTED_HANDLER, 0x0220, 0, 0);
     stand_in(e, INCONSISTENCY_HOOK, 0x0230, 0, 0);
     stand_in(e, OUTPUT, 0x0240, 4, OUTPUT_ANSWER);
-    stand_in(e, 0x00ed_f0d6, 0xf0d6, 4, SEEK_ANSWER);
     stand_in(e, 0x00fd_f05c, 0xf05c, 1, 0);
     stand_in(e, 0x00fd_f100, 0xf100, 1, 0);
-    e.register(0x00ed_ed40, |e, a| {
-        log(e, 0xed40, a[0]);
-        Ret {
-            eax: e.mem.u32(TELL_LOW),
-            edx: e.mem.u32(TELL_HIGH),
-            ..Ret::default()
+    e.register(SET_FILE_POINTER, |e, a| {
+        for w in &a[..4] {
+            log(e, 0xf240, *w);
         }
+        let (low, high) = if a[3] == 1 {
+            (e.mem.u32(TELL_LOW), e.mem.u32(TELL_HIGH))
+        } else {
+            let answer = e.mem.u32(SEEK_ANSWER);
+            (answer, answer)
+        };
+        e.mem.set_u32(a[2], high);
+        ret(low)
     });
     e.register(0x004b_5570, |e, a| {
         log(e, 0x5570, a[0]);
@@ -122,8 +135,22 @@ fn misc4_world(e: &mut Engine) {
     });
 }
 
+/// The handle table with the one open handle every stream here names (handle 0, whose lock is set
+/// up), so `_lseeki64` reaches `SetFilePointer`.
+fn handle_table(e: &mut Engine) {
+    e.map(IOINFO, 0x1000);
+    e.mem.set_u32(PIOINFO, IOINFO);
+    e.mem.set_u32(NHANDLE, 0x20);
+    e.mem.set_u32(IOINFO, 0x77);
+    e.mem.set_u8(IOINFO + 4, 1);
+    e.mem.set_u32(IOINFO + 8, 1);
+}
+
 /// A stream's flags (+0xc) from a case: none, `_IOLOCKED` and others.
 const STREAM_FLAGS: &[u32] = &[0, 0x8000, 0x48];
+/// The flags `_fseeki64` meets: none, others that make it fail, and read, write and read-write
+/// streams (the last two, a buffered read one among them, flushed first).
+const SEEK_FLAGS: &[u32] = &[0, 0x8000, 0x48, 0x2, 0x9, 0x82];
 
 /// The stream routines' setup: the stream and its flags.
 fn stream_case(e: &mut Engine, stream: u32, flags: u32) -> Vec<u32> {
@@ -147,7 +174,8 @@ fn atan2_float() {
         .assert_same();
 }
 
-/// With a handler and without, over abort flags with the message bit set and clear.
+/// With a handler and without, over abort flags with the message bit set and clear; `abort` ends
+/// both sides in the same panic.
 #[test]
 fn purecall() {
     Diff::new(entry!(0x00ec_60fa, misc4::purecall()))
@@ -156,6 +184,7 @@ fn purecall() {
             Input::Of(&[0, PURECALL_HANDLER]),
             Input::Of(&[0, 1, 3, 0xffff_ffff]),
         ])
+        .expect_stops(|_| true)
         .setup(|e, case| {
             misc4_world(e);
             e.mem.set_u32(PURECALL_SLOT, case.word(0));
@@ -476,6 +505,7 @@ fn ftelli64() {
         ])
         .setup(|e, case| {
             let words = stream_case(e, case.word(0), case.word(1));
+            handle_table(e);
             e.mem.set_u32(TELL_LOW, case.word(2));
             e.mem.set_u32(TELL_HIGH, case.word(3));
             words
@@ -496,7 +526,7 @@ fn fseeki64() {
     .max_cases(48)
     .inputs(&[
         Input::Of(STREAMS),
-        Input::Of(STREAM_FLAGS),
+        Input::Of(SEEK_FLAGS),
         Input::Of(&[0, 0x8000_0001]),
         Input::Of(&[0, 0xffff_ffff]),
         Input::Of(&[0, 1, 2]),
@@ -504,6 +534,7 @@ fn fseeki64() {
     ])
     .setup(|e, case| {
         let stream = stream_case(e, case.word(0), case.word(1))[0];
+        handle_table(e);
         e.mem.set_u32(SEEK_ANSWER, case.word(5));
         vec![stream, case.word(2), case.word(3), case.word(4)]
     })
@@ -588,6 +619,7 @@ fn terminate() {
             Input::Of(TERMINATE_HANDLERS),
             Input::Of(UNEXPECTED_HANDLERS),
         ])
+        .expect_stops(|_| true)
         .setup(|e, case| {
             handlers(e, case);
             vec![]
@@ -604,6 +636,7 @@ fn unexpected() {
             Input::Of(TERMINATE_HANDLERS),
             Input::Of(UNEXPECTED_HANDLERS),
         ])
+        .expect_stops(|_| true)
         .setup(|e, case| {
             handlers(e, case);
             vec![]
@@ -621,6 +654,7 @@ fn inconsistency() {
             Input::Of(UNEXPECTED_HANDLERS),
             Input::Of(&[0, INCONSISTENCY_HOOK]),
         ])
+        .expect_stops(|_| true)
         .setup(|e, case| {
             handlers(e, case);
             e.mem.set_u32(INCONSISTENCY_SLOT, case.word(2));
