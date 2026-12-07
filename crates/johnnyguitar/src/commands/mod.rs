@@ -49,6 +49,7 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_form::cells::COMMANDS)
         .chain(fn_form::call_per_ref::COMMANDS)
         .chain(fn_form::barter::COMMANDS)
+        .chain(fn_form::model_updates::COMMANDS)
         .chain(fn_gameplay::COMMANDS)
         .chain(fn_gameplay::actors::COMMANDS)
         .chain(fn_gameplay::compass::COMMANDS)
