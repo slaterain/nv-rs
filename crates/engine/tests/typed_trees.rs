@@ -1,5 +1,5 @@
 //! The differential tests of the tree nodes, tree models and tree manager
-//! (`engine_typed::scene::{tree_node, tree_model, tree_manager}`) and of the loaded area's walls
+//! (`engine_typed::scene::{tree_node, tree_model, tree_geometry, tree_manager}`) and of the loaded area's walls
 //! (`engine_typed::havok::area_bound`) against their translations.
 //!
 //! Every stand-in writes its words to the log, which the comparison reads as memory, and the
@@ -10,16 +10,20 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::{
-    animation, collision, crt, dispatch, draw_f, extra_data, game_update, havok, multibound, scene,
-    speedtree,
+    animation, collision, crt, dispatch, draw_f, extra_data, facegen, forms, game_update, havok, magic,
+    multibound, scene, speedtree,
 };
 
 #[path = "typed_trees/area_bound.rs"]
 mod area_bound;
+#[path = "typed_trees/geometry.rs"]
+mod geometry;
 #[path = "typed_trees/manager.rs"]
 mod manager;
 #[path = "typed_trees/model.rs"]
 mod model;
+#[path = "typed_trees/speed_tree.rs"]
+mod speed_tree;
 
 /// What the stand-ins were called with: a count, then (tag, word) pairs.
 const LOG: u32 = 0x0300_0000;
@@ -110,9 +114,14 @@ impl Trees for Diff {
             .family(&collision::COLLISION)
             .family(&multibound::MULTIBOUND)
             .family(&extra_data::EXTRA_DATA)
+            .family(&forms::FORMS)
+            .family(&facegen::FACEGEN)
+            .family(&magic::MAGIC)
             .family(&crt::CRT)
             .family(&draw_f::DRAW_F)
             .family(&leaf::LEAVES)
+            // `atan2`'s dispatcher and the cast inside `NiDynamicCast`.
+            .translation_calls_plainly(&[0x00ed_60eb, 0x0065_3290])
             .max_calls(MAX_CALLS)
     }
 }

@@ -58,6 +58,7 @@
 //! level's record (`00b28e40`) and the vertex program table (`00b27870` through `00b08af0`).
 //!
 //! [`tree_model`]: `BSTreeModel`, the geometry, shaders and textures made from a SpeedTree.
+//! [`tree_geometry`]: the branch, leaf and billboard geometry it makes.
 //! [`tree_manager`]: `BSTreeManager` and the settings the trees are made with.
 //!
 //! [`maths`]: the matrix inverse the skinned bound asks (`004b46a0` with `004b45b0`, `004b4600`), the
@@ -91,6 +92,7 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 use crate::culling::layout::{NiAVObject, NiNode};
+use tree_geometry::WindVertices;
 use tree_model::BSTreeModel;
 
 pub mod children;
@@ -106,6 +108,7 @@ pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod speedtree;
+pub mod tree_geometry;
 pub mod tree_manager;
 pub mod tree_model;
 pub mod trees;
@@ -317,6 +320,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0066_94e0, tree_model::construct_pointer(Ptr) -> Ptr),
         entry!(0x0066_98f0, tree_model::create_alpha_property() -> Ptr),
         entry!(0x0066_a630, tree_model::rigid_body(Ptr<BSTreeModel>) -> u32),
+        entry!(0x0066_67d0, tree_model::delete(Ptr<BSTreeModel>, u32) -> Ptr<BSTreeModel>),
+        entry!(0x0066_6800, tree_model::destruct(Ptr<BSTreeModel>)),
+        entry!(0x0066_6940, tree_model::apply_base_object(Ptr<BSTreeModel>, Ptr)),
+        entry!(0x0066_6f20, tree_model::forced_curve_scalar() -> f32),
+        entry!(0x0066_6f40, tree_model::forced_branch_dimming() -> f32),
+        entry!(0x0066_6f60, tree_model::forced_leaf_dimming() -> f32),
+        entry!(0x0066_6f80, tree_model::forced_min_bud_angle() -> f32),
+        entry!(0x0066_6fa0, tree_model::forced_max_bud_angle() -> f32),
+        entry!(0x0066_6fc0, tree_model::clear(Ptr<BSTreeModel>)),
+        entry!(0x0066_7190, tree_model::create_geometry(Ptr<BSTreeModel>, Ptr)),
+        entry!(0x0066_7470, tree_geometry::create_branches(Ptr<BSTreeModel>)),
+        entry!(0x0066_84d0, tree_geometry::set_wind_vertices(Ptr<WindVertices>, u32, u16)),
+        entry!(0x0066_8500, tree_geometry::create_leaves(Ptr<BSTreeModel>, Ptr)),
+        entry!(0x0066_94c0, tree_geometry::set_rustle_scale(Ptr, f32)),
+        entry!(0x0066_9500, tree_geometry::create_billboard(Ptr<BSTreeModel>, Ptr)),
+        entry!(0x0066_98d0, tree_geometry::shader_declaration(Ptr) -> u32),
         // The tree manager and its settings.
         entry!(0x0066_5570, tree_manager::near_distance() -> f32),
         entry!(0x0066_55a0, tree_manager::near_distance_base() -> f32),
