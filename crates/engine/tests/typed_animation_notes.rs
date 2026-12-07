@@ -2,7 +2,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::animation::{notes, ANIMATION};
 
 #[test]
@@ -185,52 +185,58 @@ fn register_note_collection() {
         .assert_same();
 }
 
-#[test]
-fn collection_cleanup() {
-    for (entry, deleting) in [
-        (entry!(0x00a4_4970, notes::destruct_collection(Ptr)), false),
-        (
-            entry!(0x00a4_4a10, notes::delete_collection(Ptr, u32) -> Ptr),
-            true,
-        ),
-    ] {
-        Diff::new(entry)
-            .family(&ANIMATION)
-            .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
-            .setup(move |e, c| {
-                let owner = e.mem.alloc(16);
-                let table = e.mem.alloc(4);
-                let array = e.mem.alloc(12);
-                e.mem.set_u32(owner + 8, array);
-                e.mem.set_u16(owner + 12, c.word(0) as u16);
-                e.mem.set_u32(table, 0x0270_0010);
-                for i in [0, 2] {
-                    let child = e.mem.alloc(12);
-                    e.mem.set_u32(child, table);
-                    e.mem.set_u32(child + 4, owner);
-                    e.mem.set_u32(child + 8, c.word(2));
-                    e.mem.set_u32(array + 4 * i, child);
-                }
-                e.register(0x0270_0010, |e, a| {
-                    let owner = e.mem.u32(a[0] + 4);
-                    assert_eq!(e.mem.u32(owner), 0x0109_7dd4);
-                    if e.mem.u32(a[0] + 8) != 0 {
-                        e.mem.set_u16(owner + 12, 1);
-                    }
-                    0u32.into_ret()
-                });
-                for addr in [0x00aa_4060, 0x00a5_d3d0, 0x00aa_1460] {
-                    e.register(addr, |_, _| 0u32.into_ret());
-                }
-                if deleting {
-                    vec![owner, c.word(1)]
-                } else {
-                    vec![owner]
-                }
-            })
-            .run()
-            .assert_same();
+/// The cleanup tests' collection of two notes (the second null): its owner, with its table's
+/// slots registered, and the call's words (the owner, and the index when deleting).
+fn collection_cleanup_args(e: &mut Engine, c: &Case, deleting: bool) -> Vec<u32> {
+    let owner = e.mem.alloc(16);
+    let table = e.mem.alloc(4);
+    let array = e.mem.alloc(12);
+    e.mem.set_u32(owner + 8, array);
+    e.mem.set_u16(owner + 12, c.word(0) as u16);
+    e.mem.set_u32(table, 0x0270_0010);
+    for i in [0, 2] {
+        let child = e.mem.alloc(12);
+        e.mem.set_u32(child, table);
+        e.mem.set_u32(child + 4, owner);
+        e.mem.set_u32(child + 8, c.word(2));
+        e.mem.set_u32(array + 4 * i, child);
     }
+    e.register(0x0270_0010, |e, a| {
+        let owner = e.mem.u32(a[0] + 4);
+        assert_eq!(e.mem.u32(owner), 0x0109_7dd4);
+        if e.mem.u32(a[0] + 8) != 0 {
+            e.mem.set_u16(owner + 12, 1);
+        }
+        0u32.into_ret()
+    });
+    for addr in [0x00aa_4060, 0x00a5_d3d0, 0x00aa_1460] {
+        e.register(addr, |_, _| 0u32.into_ret());
+    }
+    if deleting {
+        vec![owner, c.word(1)]
+    } else {
+        vec![owner]
+    }
+}
+
+#[test]
+fn collection_destructor() {
+    Diff::new(entry!(0x00a4_4970, notes::destruct_collection(Ptr)))
+        .family(&ANIMATION)
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
+        .setup(|e, c| collection_cleanup_args(e, c, false))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collection_deleter() {
+    Diff::new(entry!(0x00a4_4a10, notes::delete_collection(Ptr, u32) -> Ptr))
+        .family(&ANIMATION)
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
+        .setup(|e, c| collection_cleanup_args(e, c, true))
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -278,116 +284,138 @@ fn register_note_uses_base_low_byte() {
         .assert_same();
 }
 
-#[test]
-fn note_binary_fields() {
-    for (entry, loading) in [
-        (entry!(0x00a4_4a30, notes::load_note(Ptr, Ptr)), true),
-        (entry!(0x00a4_4a90, notes::save_note(Ptr, Ptr)), false),
-    ] {
-        Diff::new(entry)
-            .family(&ANIMATION)
-            .family(&engine_typed::scene::SCENE)
-            .inputs(&[Input::Of(&[0, 2, 4])])
-            .setup(move |e, c| {
-                let note = e.mem.alloc(16);
-                let stream = e.mem.alloc(0x254);
-                let binary = e.mem.alloc(24);
-                e.mem.set_u32(note + 8, 0x1234);
-                e.mem.set_u32(note + 12, 0x7f80_1234);
-                e.mem
-                    .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
-                e.mem
-                    .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
-                e.mem.set_u32(binary + 4, u32::MAX - 2);
-                e.mem.set_u32(binary + 16, c.word(0));
-                e.register(0x00a5_d610, |_, _| 0u32.into_ret());
-                if loading {
-                    e.register(0x0270_0030, |e, a| {
-                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
-                        let position = e.mem.u32(a[0] + 4);
-                        let count = e.mem.u32(a[0] + 16);
-                        for i in 0..count {
-                            e.mem.set_u8(a[1] + i, position.wrapping_add(i) as u8);
-                        }
-                        count.into_ret()
-                    });
-                } else {
-                    e.register(0x0270_0030, |e, a| {
-                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
-                        let digest = e.mem.u32(a[0] + 20).rotate_left(7) ^ e.mem.u32(a[1]);
-                        e.mem.set_u32(a[0] + 20, digest);
-                        e.mem.u32(a[0] + 16).into_ret()
-                    });
-                }
-                vec![note, stream]
-            })
-            .run()
-            .assert_same();
+/// The note binary tests' words: the note and the stream over a 24-byte binary block, its load
+/// (or save) filename slot pointing at it, its read (or write) slot registered, and the block's
+/// third word the case's.
+fn note_binary_args(e: &mut Engine, c: &Case, loading: bool) -> Vec<u32> {
+    let note = e.mem.alloc(16);
+    let stream = e.mem.alloc(0x254);
+    let binary = e.mem.alloc(24);
+    e.mem.set_u32(note + 8, 0x1234);
+    e.mem.set_u32(note + 12, 0x7f80_1234);
+    e.mem
+        .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
+    e.mem
+        .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
+    e.mem.set_u32(binary + 4, u32::MAX - 2);
+    e.mem.set_u32(binary + 16, c.word(0));
+    e.register(0x00a5_d610, |_, _| 0u32.into_ret());
+    if loading {
+        e.register(0x0270_0030, |e, a| {
+            assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
+            let position = e.mem.u32(a[0] + 4);
+            let count = e.mem.u32(a[0] + 16);
+            for i in 0..count {
+                e.mem.set_u8(a[1] + i, position.wrapping_add(i) as u8);
+            }
+            count.into_ret()
+        });
+    } else {
+        e.register(0x0270_0030, |e, a| {
+            assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (4, 4, 1));
+            let digest = e.mem.u32(a[0] + 20).rotate_left(7) ^ e.mem.u32(a[1]);
+            e.mem.set_u32(a[0] + 20, digest);
+            e.mem.u32(a[0] + 16).into_ret()
+        });
     }
+    vec![note, stream]
 }
 
 #[test]
-fn collection_binary_links() {
-    for (entry, loading) in [
-        (entry!(0x00a4_4af0, notes::load_collection(Ptr, Ptr)), true),
-        (entry!(0x00a4_4b80, notes::save_collection(Ptr, Ptr)), false),
-    ] {
-        Diff::new(entry)
-            .family(&ANIMATION)
-            .family(&engine_typed::scene::SCENE)
-            .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
-            .setup(move |e, c| {
-                let owner = e.mem.alloc(16);
-                let array = e.mem.alloc(12);
-                let stream = e.mem.alloc(0x254);
-                let binary = e.mem.alloc(20);
-                let vtable = e.mem.alloc(0x34);
-                e.mem.set_u32(stream, vtable);
-                e.mem.set_u32(vtable + 0x30, 0x0270_0034);
-                e.mem.set_u32(stream + 4, owner);
-                e.mem.set_u32(stream + 8, c.word(1));
-                e.mem.set_u32(owner + 8, array);
-                e.mem
-                    .set_u16(owner + 12, if loading { 7 } else { c.word(0) as u16 });
-                for i in 0..3 {
-                    e.mem.set_u32(array + 4 * i, 0x1234 + i);
-                }
-                e.mem
-                    .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
-                e.mem
-                    .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
-                e.mem.set_u32(binary + 16, c.word(0));
-                if loading {
-                    e.register(0x0270_0030, |e, a| {
-                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
-                        let count = e.mem.u32(a[0] + 16);
-                        e.mem.set_u16(a[1], count as u16);
-                        2u32.into_ret()
-                    });
-                } else {
-                    e.register(0x0270_0030, |e, a| {
-                        assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
-                        let count = e.mem.u16(a[1]);
-                        e.mem.set_u16(a[0] + 16, count);
-                        2u32.into_ret()
-                    });
-                }
-                e.register(0x00a5_d610, |_, _| 0u32.into_ret());
-                e.register(0x00aa_3e40, |e, a| e.mem.alloc(a[1]).into_ret());
-                for addr in [0x00a6_45b0, 0x0270_0034] {
-                    e.register(addr, |e, a| {
-                        if e.mem.u32(a[0] + 8) != 0 {
-                            let owner = e.mem.u32(a[0] + 4);
-                            e.mem.set_u16(owner + 12, 1);
-                        }
-                        0u32.into_ret()
-                    });
-                }
-                vec![owner, stream]
-            })
-            .run()
-            .assert_same();
+fn note_loads_binary_fields() {
+    Diff::new(entry!(0x00a4_4a30, notes::load_note(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 2, 4])])
+        .setup(|e, c| note_binary_args(e, c, true))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn note_saves_binary_fields() {
+    Diff::new(entry!(0x00a4_4a90, notes::save_note(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 2, 4])])
+        .setup(|e, c| note_binary_args(e, c, false))
+        .run()
+        .assert_same();
+}
+
+/// The collection binary tests' words: the owner of three notes, the stream over a 20-byte
+/// binary block (its vtable's slot registered), the block's load (or save) slot registered, and
+/// the owner's count the load sets (or the case's the save reads).
+fn collection_binary_args(e: &mut Engine, c: &Case, loading: bool) -> Vec<u32> {
+    let owner = e.mem.alloc(16);
+    let array = e.mem.alloc(12);
+    let stream = e.mem.alloc(0x254);
+    let binary = e.mem.alloc(20);
+    let vtable = e.mem.alloc(0x34);
+    e.mem.set_u32(stream, vtable);
+    e.mem.set_u32(vtable + 0x30, 0x0270_0034);
+    e.mem.set_u32(stream + 4, owner);
+    e.mem.set_u32(stream + 8, c.word(1));
+    e.mem.set_u32(owner + 8, array);
+    e.mem
+        .set_u16(owner + 12, if loading { 7 } else { c.word(0) as u16 });
+    for i in 0..3 {
+        e.mem.set_u32(array + 4 * i, 0x1234 + i);
     }
+    e.mem
+        .set_u32(stream + if loading { 0x24c } else { 0x250 }, binary);
+    e.mem
+        .set_u32(binary + if loading { 8 } else { 12 }, 0x0270_0030);
+    e.mem.set_u32(binary + 16, c.word(0));
+    if loading {
+        e.register(0x0270_0030, |e, a| {
+            assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
+            let count = e.mem.u32(a[0] + 16);
+            e.mem.set_u16(a[1], count as u16);
+            2u32.into_ret()
+        });
+    } else {
+        e.register(0x0270_0030, |e, a| {
+            assert_eq!((a[2], e.mem.u32(a[3]), a[4]), (2, 2, 1));
+            let count = e.mem.u16(a[1]);
+            e.mem.set_u16(a[0] + 16, count);
+            2u32.into_ret()
+        });
+    }
+    e.register(0x00a5_d610, |_, _| 0u32.into_ret());
+    e.register(0x00aa_3e40, |e, a| e.mem.alloc(a[1]).into_ret());
+    for addr in [0x00a6_45b0, 0x0270_0034] {
+        e.register(addr, |e, a| {
+            if e.mem.u32(a[0] + 8) != 0 {
+                let owner = e.mem.u32(a[0] + 4);
+                e.mem.set_u16(owner + 12, 1);
+            }
+            0u32.into_ret()
+        });
+    }
+    vec![owner, stream]
+}
+
+#[test]
+fn collection_loads_binary_links() {
+    Diff::new(entry!(0x00a4_4af0, notes::load_collection(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
+        .setup(|e, c| collection_binary_args(e, c, true))
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn collection_saves_binary_links() {
+    Diff::new(entry!(0x00a4_4b80, notes::save_collection(Ptr, Ptr)))
+        .family(&ANIMATION)
+        .family(&engine_typed::scene::SCENE)
+        .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
+        .setup(|e, c| collection_binary_args(e, c, false))
+        .run()
+        .assert_same();
 }
 
 #[test]
