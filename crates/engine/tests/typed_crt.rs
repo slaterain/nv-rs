@@ -24,6 +24,21 @@ mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
 
+// Batch core-012: the locale-name search, the class-hierarchy searches, the exit and heap locks,
+// the small-block heap, `qsort` and the tables' start-up.
+#[path = "typed_crt/exit_heap.rs"]
+mod exit_heap;
+#[path = "typed_crt/qualified.rs"]
+mod qualified;
+#[path = "typed_crt/rtti.rs"]
+mod rtti;
+#[path = "typed_crt/sbh.rs"]
+mod sbh;
+#[path = "typed_crt/sort.rs"]
+mod sort;
+#[path = "typed_crt/startup.rs"]
+mod startup;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.

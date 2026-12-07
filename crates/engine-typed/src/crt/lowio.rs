@@ -60,7 +60,7 @@ const SPIN: u32 = 0xfa0;
 
 /// The `ioinfo` entry of a handle.
 #[inline(always)]
-fn ioinfo(e: &Engine, handle: u32) -> u32 {
+pub(super) fn ioinfo(e: &Engine, handle: u32) -> u32 {
     let block = e
         .mem
         .u32(PIOINFO.wrapping_add(unsigned(signed(handle) >> 5).wrapping_mul(4)));
