@@ -2,7 +2,8 @@
 //! editor id (`GetEditorID`, with the editor-id restoration's names) and the form an editor id
 //! names (`EditorIDToFormID`), the game's seconds-passed timer (`GameGetSecondsPassed`), the time
 //! played (`GetTimePlayed`), the no-op `NullArgs`, a form's last file
-//! (`GetFormOverrideIndex`), the Pip-Boy mode (`GetPipBoyMode`).
+//! (`GetFormOverrideIndex`), the Pip-Boy mode (`GetPipBoyMode`), whether a DLL is loaded
+//! (`IsDLLLoaded`: never, here).
 
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
@@ -16,6 +17,7 @@ pub static COMMANDS: Handlers = &[
     (GET_TIME_PLAYED, get_time_played, None),
     (EDITOR_ID_TO_FORM_ID, editor_id_to_form_id, None),
     (GET_PIP_BOY_MODE, get_pip_boy_mode, None),
+    (IS_DLL_LOADED, is_dll_loaded, None),
     (GET_FORM_OVERRIDE_INDEX, get_form_override_index, None),
     (GAME_GET_SECONDS_PASSED, game_get_seconds_passed, Some(game_get_seconds_passed_eval)),
 ];
@@ -27,6 +29,7 @@ pub(crate) const GET_TIME_PLAYED: u32 = 0x3121;
 pub(crate) const EDITOR_ID_TO_FORM_ID: u32 = 0x3128;
 pub(crate) const GET_PIP_BOY_MODE: u32 = 0x3168;
 pub(crate) const GET_FORM_OVERRIDE_INDEX: u32 = 0x316d;
+pub(crate) const IS_DLL_LOADED: u32 = 0x317e;
 pub(crate) const GAME_GET_SECONDS_PASSED: u32 = 0x3202;
 
 /// `TESForm::GetFormByEditorID` (`00483A00`, `cdecl`, the name): JohnnyGuitar's wrap answers it
@@ -121,6 +124,27 @@ fn get_form_override_index(e: &mut Engine, w: &[u32]) -> Ret {
         };
         a.set_result(e, index);
         console_echo(e, "GetFormOverrideIndex >> %.f", &args![index]);
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
+// Cmd_IsDLLLoaded_Execute.
+/// 0 for every name: nv-rs loads no DLLs, so the optional flag (non-zero counts a module outside
+/// the game folder too) changes nothing. Echoed `IsDLLLoaded "%s" >> %.f` with `.dll` appended to
+/// the name; a failed read echoes nothing.
+fn is_dll_loaded(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let mut name = nvse::commands::arg_in_buffer(e, &read, 0, 260, "IsDLLLoaded");
+    if read.ok {
+        name.extend_from_slice(b".dll\0");
+        let size = (name.len() as u32).next_multiple_of(4);
+        e.with_stack(size, |e, at| {
+            e.mem.write(at.addr(), &name);
+            console_echo(e, "IsDLLLoaded \"%s\" >> %.f", &args![at, 0.0f64]);
+        });
     }
     handled(true)
 }
