@@ -103,7 +103,6 @@ fn key_content_is_6_for_channels_but_0() {
 #[test]
 fn factory_builds_an_empty_interpolator_or_answers_null() {
     Diff::new(entry!(0x00a4_3370, tread_transf::create() -> Ptr))
-        .family(&ANIMATION)
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             if case.word(0) == 0 {
@@ -301,7 +300,7 @@ fn channel_posed_asks_its_slot_and_answers_false() {
 #[test]
 fn save_binary_writes_the_links_and_the_data_link() {
     Diff::new(entry!(0x00a4_3600, tread_transf::save_binary(Ptr, Ptr)))
-        .family(&ANIMATION)
+        .goes_by_address(&[0x00a9_5ca0])
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Flag])
         .setup(|e, case| {
             // The base SaveBinary is a folded thunk to 0x00a724d0; then the link writers.
@@ -411,7 +410,6 @@ fn copy_members_rebuilds_the_links_and_shares_names_and_data() {
 fn destructor_releases_links_and_data_then_runs_the_base() {
     const DELETE_THIS: u32 = 0x0300_0010;
     Diff::new(entry!(0x00a4_3840, tread_transf::destruct(Ptr)))
-        .family(&ANIMATION)
         .inputs(&[Input::Flag, Input::Flag, Input::Of(&[0, 2])])
         .setup(|e, case| {
             map_globals(e, 0x3f80_0000);
@@ -442,7 +440,7 @@ fn destructor_releases_links_and_data_then_runs_the_base() {
 #[test]
 fn load_binary_reads_the_count_then_each_link_and_the_data() {
     Diff::new(entry!(0x00a4_38d0, tread_transf::load_binary(Ptr, Ptr)))
-        .family(&ANIMATION)
+        .goes_by_address(&[0x00aa_0ac0])
         .inputs(&[Input::Of(&[0, 2]), Input::Flag])
         .setup(|e, case| {
             map_globals(e, 0x3f80_0000);
@@ -478,7 +476,7 @@ fn load_binary_reads_the_count_then_each_link_and_the_data() {
 fn create_clone_copies_into_a_new_object_or_into_null() {
     const DELETE_THIS: u32 = 0x0300_0010;
     Diff::new(entry!(0x00a4_39e0, tread_transf::create_clone(Ptr, Ptr) -> Ptr))
-        .family(&ANIMATION)
+        .goes_by_address(&[0x00a4_3690])
         .translation_calls_plainly(&[0x00a4_3690])
         .inputs(&[Input::Flag, Input::Of(&[0, 1]), Input::Flag])
         .setup(|e, case| {
@@ -518,7 +516,7 @@ fn create_clone_copies_into_a_new_object_or_into_null() {
 #[test]
 fn scalar_deleting_destructor_frees_only_with_bit_0() {
     Diff::new(entry!(0x00a4_3a50, tread_transf::scalar_deleting_destructor(Ptr, u32) -> Ptr))
-        .family(&ANIMATION)
+        .goes_by_address(&[0x00a4_3840])
         .translation_calls_plainly(&[0x00a4_3840])
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag, Input::Flag])
         .setup(|e, case| {

@@ -13,7 +13,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{bool_interp_controller};
+use engine_typed::animation::bool_interp_controller;
 
 /// The class's `NiRTTI` record and `NiSingleInterpController`'s (the parent's viewer strings
 /// read the latter).

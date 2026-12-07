@@ -478,8 +478,12 @@ fn create_blend_interpolator_makes_the_right_kind() {
             }
         });
         e.register(BLEND_TRANSFORM_CONSTRUCT, |_, a| a[0].into_ret());
-        // The real blend interpolator constructor runs in the accumulate branch.
-        e.register(0x00a5_6ff0, |_, _| Ret::default());
+        // The real blend interpolator constructor runs in the accumulate branch: its base
+        // interpolator constructor runs too, needing the NiObject constructor and the float it
+        // starts the last time from.
+        e.register(0x00a5_d3a0, |_, _| Ret::default());
+        e.map(0x0101_5000, 0x1000);
+        e.mem.set_u32(0x0101_5f5c, LOWEST);
         e.mem.set_u32(0x0109_696c, LOWEST);
         e.register(MEMORY_ALLOCATE, |e, a| e.mem.alloc(a[1]).into_ret());
         e.register(VECTOR_CONSTRUCT, |_, _| Ret::default());

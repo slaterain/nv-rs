@@ -696,7 +696,8 @@ fn get_viewer_strings_appends_the_class_name_growing_a_full_array() {
         0x00a4_6ac0,
         texture_transform::get_viewer_strings(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
+    // The parent `GetViewerStrings` is a family member now, doubled below: without the family
+    // the double is allowed (the function has no `typed_call!` of its own).
     .inputs(&[
         Input::Of(&[
             0x0002_0004,

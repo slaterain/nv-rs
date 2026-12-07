@@ -209,9 +209,13 @@ fn constructor_sets_the_defaults_and_makes_the_array() {
     .max_cases(256)
     .setup(|e, case| {
         array_support(e);
-        e.register(0x00a5_6ff0, |_, _| Ret::default());
+        interlocked(e);
         e.map(0x0109_6000, 0x1000);
         e.mem.set_f32(0x0109_696c, f32::MIN);
+        // The NiInterpolator constructor's last time and the object counter it steps.
+        e.map(0x0101_5000, 0x1000);
+        e.mem.set_u32(0x0101_5f5c, 0x7f80_0001);
+        e.map(0x011f_4000, 0x1000);
         let this = e.mem.alloc(0x30);
         vec![this, case.word(0), case.f32(1).to_bits(), case.word(2)]
     })
@@ -229,7 +233,7 @@ fn destructor_releases_the_items_and_frees_the_array() {
             interlocked(e);
             vtable(e, OBJECT_VTABLE, &[(4, RELEASE)]);
             e.register(RELEASE, |_, _| Ret::default());
-            e.register(0x00a5_7010, |_, _| Ret::default());
+            e.map(0x011f_4000, 0x1000);
             let this = e.mem.alloc(0x30);
             e.mem.set_u32(this, 0x0109_697c);
             if case.word(0) != 0 {
@@ -672,8 +676,8 @@ fn deleting_destructor_deletes_on_bit_0() {
         interlocked(e);
         vtable(e, OBJECT_VTABLE, &[(4, RELEASE)]);
         e.register(RELEASE, |_, _| Ret::default());
-        e.register(0x00a5_7010, |_, _| Ret::default());
         e.register(0x00aa_1460, |_, _| Ret::default());
+        e.map(0x011f_4000, 0x1000);
         let this = blend(e, 2);
         let first = counted(e, 1);
         put_item(e, this, 0, first, 1.0, 0, 1.0);

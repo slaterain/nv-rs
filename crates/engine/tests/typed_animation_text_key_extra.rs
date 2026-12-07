@@ -280,7 +280,8 @@ fn load_binary_reads_the_count_and_each_key() {
         0x00a4_6e00,
         text_key_extra::load_binary(Ptr<NiTextKeyExtraData>, Ptr)
     ))
-    .family(&ANIMATION)
+    // `00a578d0` (the text key's load) is a family member now, so this test keeps its
+    // stand-in for it and does not turn the family on.
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         let this = e.new_object::<NiTextKeyExtraData>();

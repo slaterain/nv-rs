@@ -341,7 +341,7 @@ fn link_object_makes_the_interpolator_of_old_files() {
         0x00a4_d3a0,
         light_color_controller::link_object(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
+    .goes_by_address(&[0x00a4_95f0])
     .inputs(&[
         Input::Flag,
         Input::Flag,
@@ -463,7 +463,6 @@ fn create_clone_copies_the_flags() {
         0x00a4_d4b0,
         light_color_controller::create_clone(Ptr<_>, Ptr<_>) -> u32
     ))
-    .family(&ANIMATION)
     .translation_calls_plainly(&[0x00a5_7c80])
     .goes_by_address(&[0x00a5_7c80])
     .inputs(&[Input::Flag, Input::Word, Input::Word])
@@ -499,7 +498,6 @@ fn create_object_builds_the_controller() {
         0x00a4_d500,
         light_color_controller::create_object() -> u32
     ))
-    .family(&ANIMATION)
     .translation_calls_plainly(&[0x00a5_7c80])
     .goes_by_address(&[0x00a5_7c80])
     .inputs(&[Input::Flag])

@@ -67,11 +67,13 @@ fn link_object_takes_the_first_rotation_key() {
 #[test]
 fn deleting_destructor_releases_the_data() {
     // The transform data (none or one), its count (0: the release deletes it), the flags.
+    // The key-based destructor's stand-in is a member of the animation family now, so the
+    // family isn't named: both sides call the double. The control words are the same either
+    // way (the family runs on both kinds of thread).
     Diff::new(entry!(
         0x00a4_3df0,
         rot_accum::scalar_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Flag, Input::Of(&[0, 1]), Input::Flag])
     .setup(|e, case| {
         let this = e.mem.alloc(0x58);

@@ -289,7 +289,6 @@ fn color_interp_guarantee_time_range() {
         0x00a3_bcb0,
         color_interp::guarantee_time_range(Ptr, f32, f32)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1]), Input::F32, Input::F32])
     .max_cases(128)
     .setup(|e, case| {
@@ -428,7 +427,6 @@ fn color_interp_get_sequence_interpolator() {
         0x00a3_bef0,
         color_interp::get_sequence_interpolator(Ptr, f32, f32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -476,7 +474,6 @@ fn color_interp_update() {
         0x00a3_bfb0,
         color_interp::update(Ptr, f32, Ptr, Ptr) -> bool
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),

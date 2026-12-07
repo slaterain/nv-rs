@@ -473,7 +473,9 @@ fn quat_interpolator_create_clone() {
         world(e);
         // The member copy writes through a null clone when the allocation fails, as in the exe.
         e.map(0, 0x1000);
-        e.register(0x00a3_ca10, |_, _| Ret::default());
+        // The interpolator constructors run for real (`00a3ca10`, `00a56ff0`, now the family's);
+        // only the object constructor they reach is a double.
+        e.register(0x00a5_d3a0, |_, _| Ret::default());
         e.register(0x00aa_0ab0, |_, _| Ret::default());
         let object = block(e, OBJECT_SIZE, &[0xcdcd_cdcd; 9]);
         let ok = case.word(0);

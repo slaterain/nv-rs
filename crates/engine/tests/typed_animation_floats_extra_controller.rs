@@ -160,7 +160,6 @@ fn is_equal_needs_the_base_and_the_same_index() {
         0x00a4_eb10,
         floats_extra_controller::is_equal(Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Flag,
         Input::Of(&[0, 1, 0xffff_ffff]),
@@ -223,7 +222,6 @@ fn create_clone_builds_copies_and_takes_the_index() {
         0x00a4_efb0,
         floats_extra_controller::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
-    .family(&ANIMATION)
     .translation_calls_plainly(&[0x00c3_12f0])
     .inputs(&[Input::Flag, Input::Word, Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -269,7 +267,6 @@ fn create_object_builds_an_empty_controller_or_answers_null() {
         0x00a4_f000,
         floats_extra_controller::create_object() -> Ptr<_>
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         world(e);
@@ -302,7 +299,6 @@ fn scalar_deleting_destructor_releases_the_id_and_deletes_on_bit_0() {
         0x00a4_f040,
         floats_extra_controller::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Of(&[0, 1])])
     .setup(|e, case| {
         world(e);
@@ -505,7 +501,6 @@ fn get_viewer_strings_adds_the_name_and_the_index() {
         0x00a4_f1e0,
         floats_extra_controller::get_viewer_strings(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1, 2, 0xffff]),
         Input::Of(&[0, 1, 0xffff]),

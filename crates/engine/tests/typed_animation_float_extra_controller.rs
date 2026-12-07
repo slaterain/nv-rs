@@ -128,7 +128,6 @@ fn create_clone_builds_and_copies() {
         0x00a4_1280,
         float_extra_controller::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Flag, Input::Word, Input::Of(&[0, 1])])
     .setup(|e, case| {
         world(e);
@@ -276,7 +275,6 @@ fn get_viewer_strings_appends_the_class_name() {
         0x00a4_1380,
         float_extra_controller::get_viewer_strings(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1, 2, 0xffff]),
         Input::Of(&[0, 1, 0xffff]),

@@ -690,7 +690,8 @@ fn load_binary_reads_the_stream() {
         0x00a3_b150,
         geom_morpher::load_binary(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
+    // NiInterpController::LoadBinary is an animation-family member now; this test doubles it, so it
+    // leaves the family off (nothing here calls a typed function).
     .inputs(&[
         Input::Of(&[
             0x0400_0002,
@@ -883,7 +884,8 @@ fn link_object_links_the_data_weights_and_interpolators() {
         0x00a3_b5a0,
         geom_morpher::link_object(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
+    // NiInterpController::LinkObject is an animation-family member now; this test doubles it, so it
+    // leaves the family off (nothing here calls a typed function).
     .inputs(&[
         Input::Of(&[
             0x0400_000c,

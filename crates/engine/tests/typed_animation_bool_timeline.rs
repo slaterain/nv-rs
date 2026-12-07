@@ -13,7 +13,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{bool_timeline};
+use engine_typed::animation::bool_timeline;
 
 /// The class's vtable, RTTI record and size, and the unset bool byte, which the class reads.
 const VTABLE: u32 = 0x0109_9fb4;

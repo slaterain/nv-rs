@@ -72,7 +72,6 @@ const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 // The base functions the family members forward to.
 const INTERP_CONTROLLER_IS_EQUAL: u32 = 0x00c2_83f0;
 const INTERP_CONTROLLER_SAVE_BINARY: u32 = 0x00c2_7120;
-const INTERPOLATOR_CONSTRUCT: u32 = 0x00a5_6ff0;
 const INTERP_CONTROLLER_LOAD_BINARY: u32 = 0x00a2_f910;
 const STREAM_RESOLVE_LINK_ID: u32 = 0x00a6_4620;
 // Stand-ins for the binary stream's transfer functions.
@@ -105,6 +104,7 @@ fn log(e: &mut Engine, tag: u32, word: u32) {
 fn world(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [
+        0x0101_5000,
         0x0101_6000,
         0x0102_0000,
         0x0102_d000,
@@ -119,6 +119,7 @@ fn world(e: &mut Engine) {
         e.map(page, 0x1000);
     }
     e.mem.set_u32(TWO_POW_32, 0x4f80_0000); // 2^32
+    e.mem.set_u32(0x0101_5f5c, 0x7f80_0001); // a signalling NaN
     e.mem.set_u64(INDEX_ROUNDING, 0.01f64.to_bits());
     e.mem.set_u32(SCALED_TIME_RESET, HALF);
     e.mem.set_u32(FORMAT_DECIMAL, 0);
@@ -289,7 +290,7 @@ fn animation_flip_create_blend_interpolator() {
         e.register_double(NI_ALLOCATE, move |_, _| {
             ret(if allocated { block } else { 0 })
         });
-        e.register(INTERPOLATOR_CONSTRUCT, |_, _| Ret::default());
+        e.register(NI_OBJECT_CONSTRUCT, |_, _| Ret::default());
         e.register(MEMORY_ALLOCATE, |_, _| Ret::default());
         if !allocated {
             e.map(0, 0x10);

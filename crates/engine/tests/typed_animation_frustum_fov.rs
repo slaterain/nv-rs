@@ -257,7 +257,6 @@ fn get_viewer_strings_appends_the_class_name() {
         0x00a4_2f10,
         frustum_fov::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         e.map(0x011f_3000, 0x1000);

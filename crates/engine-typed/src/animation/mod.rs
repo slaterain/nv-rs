@@ -94,6 +94,7 @@ pub mod blend_transform;
 pub mod bone;
 pub mod bone_lod;
 pub mod bool_blend;
+pub mod bool_data;
 pub mod bool_interp;
 pub mod bool_interp_controller;
 pub mod bool_timeline;
@@ -101,44 +102,62 @@ pub mod bools;
 pub mod bspline;
 pub mod bspline_basis;
 pub mod bspline_color;
+pub mod bspline_comp_color;
+pub mod bspline_comp_float;
+pub mod bspline_comp_point3;
+pub mod bspline_comp_transform;
 pub mod bspline_data;
+pub mod bspline_float;
 pub mod bspline_interpolator;
+pub mod bspline_point3;
 pub mod bspline_transform;
 pub mod color_blend;
+pub mod color_data;
+pub mod color_extra_controller;
 pub mod color_interp;
+pub mod color_key;
 pub mod colors;
 pub mod controller_manager;
 pub mod controller_sequence;
 pub mod controllers;
+pub mod extra_data_controller;
 pub mod flip_controller;
 pub mod float_blend;
 pub mod float_controller;
 pub mod float_data;
 pub mod float_extra_controller;
+pub mod float_interp_controller;
 pub mod float_interpolator;
 pub mod floats_extra_controller;
 pub mod floats_extra_point3;
 pub mod forwarding;
 pub mod frustum_fov;
 pub mod geom_morpher;
+pub mod geom_morpher_task;
 pub mod grab_ik_note;
 pub mod interp;
 pub mod interp_controller;
+pub mod interpolator;
 pub mod key_based_interp;
 pub mod keyframe_manager;
+pub mod kfm_tool;
 pub mod light_color_controller;
+pub mod light_dimmer;
 pub mod look_at;
 pub mod look_at_controller;
 pub mod look_ik_note;
+pub mod material_color_controller;
 pub mod morph_data;
 pub mod multi_target;
 pub mod multi_target_transform;
 pub mod notes;
+pub mod old_animation_converter;
 pub mod path;
 pub mod path_controller;
 pub mod path_interp;
 pub mod point3_blend;
 pub mod point3_interp;
+pub mod point3_interp_controller;
 pub mod pos_data;
 pub mod quat_blend;
 pub mod quat_interpolator;
@@ -146,11 +165,14 @@ pub mod quat_transform;
 pub mod queued;
 pub mod roll_controller;
 pub mod rot_accum;
+pub mod rot_data;
 pub mod rtti;
 pub mod sequence;
+pub mod sequence_native;
 pub mod sequence_update;
 pub mod single_interp_controller;
 pub mod string_palette;
+pub mod text_key;
 pub mod text_key_extra;
 pub mod texture_transform;
 pub mod transform;
@@ -795,6 +817,150 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a5_2870, bspline_data::load_binary(Ptr<bspline_data::NiBSplineData>, Ptr)),
         entry!(0x00a5_2950, bspline_data::save_binary(Ptr<bspline_data::NiBSplineData>, Ptr)),
         entry!(0x00a5_2a20, bspline_data::get_viewer_strings(Ptr<bspline_data::NiBSplineData>, Ptr)),
+        entry!(0x00a5_6ff0, interpolator::construct(Ptr) -> Ptr),
+        entry!(0x00a5_7010, interpolator::destruct(Ptr)),
+        entry!(0x00a5_7020, interpolator::update_default(Ptr, u32, u32, u32) -> bool),
+        entry!(0x00a5_7030, interpolator::get_active_time_range(Ptr, Ptr, Ptr)),
+        entry!(0x00a5_7050, interpolator::get_sequence_interpolator(Ptr, u32, u32) -> u32),
+        entry!(0x00a5_7080, interpolator::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_70b0, interpolator::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_75e0, float_interp_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a5_7670, float_interp_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a5_76c0, float_interp_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_06f0, bspline_comp_float::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_14e0, bspline_comp_float::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_1530, bspline_comp_float::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_15c0, bspline_comp_float::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_1620, bspline_comp_float::create_object() -> Ptr),
+        entry!(0x00a5_1660, bspline_comp_float::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_16a0, bspline_comp_float::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_16e0, bspline_comp_float::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a2_96c0, color_key::gen_interp(Ptr, f32, Ptr, u32, u32, Ptr, u8) -> Ptr),
+        entry!(0x00a5_7100, extra_data_controller::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a5_7150, extra_data_controller::process_clone(Ptr, Ptr)),
+        entry!(0x00a5_71e0, extra_data_controller::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_7240, extra_data_controller::fn_00a57240(Ptr)),
+        entry!(0x00a5_72a0, extra_data_controller::constructor(Ptr) -> Ptr),
+        entry!(0x00a5_72d0, extra_data_controller::destructor(Ptr)),
+        entry!(0x00a5_7330, extra_data_controller::set_target(Ptr, Ptr)),
+        entry!(0x00a5_7380, extra_data_controller::interp_target_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a5_7400, extra_data_controller::post_link_object(Ptr, Ptr)),
+        entry!(0x00a5_7420, extra_data_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_0a20, bspline_float::get_dimension(Ptr, u32) -> u32),
+        entry!(0x00a5_0a60, bspline_float::get_control_handle(Ptr, u32) -> u32),
+        entry!(0x00a5_0a80, bspline_float::set_control_handle(Ptr, u32, u32)),
+        entry!(0x00a5_0b30, bspline_float::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_0b80, bspline_float::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_0ba0, bspline_float::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_0c20, bspline_float::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_0c70, bspline_float::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_0cd0, bspline_float::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_0d30, bspline_float::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_cf50, light_dimmer::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_cf70, light_dimmer::get_target_float_value(Ptr, Ptr)),
+        entry!(0x00a4_cfa0, light_dimmer::update(Ptr, Ptr)),
+        entry!(0x00a4_d030, light_dimmer::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_d080, light_dimmer::create_clone(Ptr, Ptr) -> u32),
+        entry!(0x00a4_d0d0, light_dimmer::create_object() -> u32),
+        entry!(0x00a4_d100, light_dimmer::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_2900, old_animation_converter::convert_path_controller(Ptr)),
+        entry!(0x00a5_0e00, bspline_comp_transform::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_0e50, bspline_comp_transform::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_0e70, bspline_comp_transform::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_0f00, bspline_comp_transform::create_object() -> Ptr),
+        entry!(0x00a5_1140, bspline_comp_transform::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_1180, bspline_comp_transform::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_11c0, bspline_comp_transform::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_7c20, point3_interp_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a5_7cb0, point3_interp_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a5_7d10, point3_interp_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_b3c0, material_color_controller::get_target_point3_value(Ptr, Ptr)),
+        entry!(0x00a4_b470, material_color_controller::get_ctlr_id(Ptr) -> u32),
+        entry!(0x00a4_b4b0, material_color_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a4_b540, material_color_controller::is_equal(Ptr, Ptr) -> u8),
+        entry!(0x00a4_b6f0, material_color_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_b740, material_color_controller::create_clone(Ptr, Ptr) -> u32),
+        entry!(0x00a4_b790, material_color_controller::create() -> Ptr),
+        entry!(0x00a4_b7c0, material_color_controller::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_b880, material_color_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_1210, bspline_comp_color::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a5_1730, bspline_comp_color::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_1780, bspline_comp_color::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_17a0, bspline_comp_color::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_1890, bspline_comp_color::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_18f0, bspline_comp_color::create_object() -> Ptr),
+        entry!(0x00a5_1930, bspline_comp_color::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_1970, bspline_comp_color::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_19b0, bspline_comp_color::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_6bb0, geom_morpher_task::do_task(Ptr)),
+        entry!(0x00a5_6be0, geom_morpher_task::construct(Ptr) -> Ptr),
+        entry!(0x00a5_6c10, geom_morpher_task::destructor_body(Ptr)),
+        entry!(0x00a5_6c60, geom_morpher_task::set_controller_and_target(Ptr, u32, u32)),
+        entry!(0x00a5_6ce0, geom_morpher_task::allocate_task_array(u32) -> u32),
+        entry!(0x00a5_6d40, geom_morpher_task::vector_deleting_destructor(Ptr, u32) -> u32),
+        entry!(0x00a5_6df0, geom_morpher_task::destroy_task_block()),
+        entry!(0x00a5_6e60, geom_morpher_task::pool_add_block(Ptr, u32)),
+        entry!(0x00a5_6f10, geom_morpher_task::clear(Ptr) -> bool),
+        entry!(0x00a4_7470, sequence_native::fn_00a47470(u32, u32, u32)),
+        entry!(0x00a4_7660, sequence_native::ni_sequence_load_binary(Ptr<sequence_native::NiSequence>, u32)),
+        entry!(0x00a4_78f0, sequence_native::fn_00a478f0(Ptr<sequence_native::NiSequence>) -> u32),
+        entry!(0x00a4_7a20, sequence_native::fn_00a47a20(Ptr<sequence_native::NiSequence>, u32, u32) -> u32),
+        entry!(0x00a4_7ae0, sequence_native::ni_sequence_link_object(Ptr<sequence_native::NiSequence>, u32)),
+        entry!(0x00a4_7ba0, sequence_native::fn_00a47ba0(Ptr, u32) -> Ptr),
+        entry!(0x00a4_7bd0, sequence_native::fn_00a47bd0(Ptr<sequence_native::NiSequence>, u32, u32, u32) -> Ptr<sequence_native::NiSequence>),
+        entry!(0x00a4_7cc0, sequence_native::ni_sequence_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_78d0, text_key::ni_text_key_load_binary(Ptr<text_key::NiTextKey>, Ptr)),
+        entry!(0x00a4_fa70, color_extra_controller::create_blend_interpolator(Ptr, u32, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a4_faa0, color_extra_controller::interpolator_is_correct_type(Ptr, Ptr, u32) -> bool),
+        entry!(0x00a4_fac0, color_extra_controller::create_object() -> Ptr),
+        entry!(0x00a4_fb10, color_extra_controller::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_fb30, color_extra_controller::create_pose_interpolator(Ptr, u32) -> Ptr),
+        entry!(0x00a4_fb80, color_extra_controller::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_fc00, color_extra_controller::link_object(Ptr, Ptr)),
+        entry!(0x00a4_fc90, color_extra_controller::synchronize_pose_interpolator(Ptr, Ptr, u32)),
+        entry!(0x00a4_fce0, color_extra_controller::update(Ptr, Ptr)),
+        entry!(0x00a4_fd90, color_extra_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a4_8160, rot_data::is_equal(Ptr<rot_data::NiRotData>, Ptr<rot_data::NiRotData>) -> bool),
+        entry!(0x00a4_81e0, rot_data::scalar_deleting_destructor(Ptr<rot_data::NiRotData>, u32) -> Ptr<rot_data::NiRotData>),
+        entry!(0x00a4_8220, rot_data::replace_anim(Ptr<rot_data::NiRotData>, u32, u32, u32)),
+        entry!(0x00a4_8280, rot_data::get_sequence_data(Ptr<rot_data::NiRotData>, f32, f32, Ptr)),
+        entry!(0x00a4_8380, rot_data::load_binary(Ptr<rot_data::NiRotData>, u32)),
+        entry!(0x00a4_8440, rot_data::save_binary(Ptr<rot_data::NiRotData>, u32)),
+        entry!(0x00a4_84c0, rot_data::get_viewer_strings(Ptr<rot_data::NiRotData>, u32)),
+        entry!(0x00a5_7500, kfm_tool::standardize_file_path(Ptr)),
+        entry!(0x00a5_0640, bspline_point3::get_control_handle(Ptr, u32) -> u32),
+        entry!(0x00a5_0660, bspline_point3::set_control_handle(Ptr, u32, u32)),
+        entry!(0x00a5_0680, bspline_point3::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a5_0710, bspline_point3::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_07e0, bspline_point3::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_0840, bspline_point3::create_object() -> Ptr),
+        entry!(0x00a5_0880, bspline_point3::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_08d0, bspline_point3::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_0910, bspline_point3::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_0960, bspline_point3::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_d0e0, color_data::guarantee_keys_at_start_and_end(Ptr, f32, f32)),
+        entry!(0x00a3_d120, color_data::destruct(Ptr)),
+        entry!(0x00a3_d150, color_data::create_object() -> Ptr),
+        entry!(0x00a3_d190, color_data::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_d210, color_data::replace_anim(Ptr, u32, u32, u32)),
+        entry!(0x00a3_d270, color_data::get_sequence_data(Ptr, f32, f32, Ptr)),
+        entry!(0x00a3_d370, color_data::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_d410, color_data::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_d490, color_data::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_1230, bspline_comp_point3::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_1280, bspline_comp_point3::update(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a5_1360, bspline_comp_point3::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_13c0, bspline_comp_point3::create_object() -> Ptr),
+        entry!(0x00a5_1400, bspline_comp_point3::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_1440, bspline_comp_point3::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_1480, bspline_comp_point3::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_37a0, bool_data::guarantee_keys_at_start_and_end(Ptr, f32, f32)),
+        entry!(0x00a5_3830, bool_data::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_38b0, bool_data::replace_anim(Ptr, u32, u32, u32)),
+        entry!(0x00a5_3910, bool_data::get_sequence_data(Ptr, f32, f32, Ptr)),
+        entry!(0x00a5_3a50, bool_data::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_3b20, bool_data::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_3ba0, bool_data::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a3_07c0, controller_sequence::ni_controller_sequence_get_object_name_at(Ptr<controller_sequence::NiControllerSequence>, u32, u32)),
         entry!(0x00a3_0880, controller_sequence::fn_00a30880(Ptr<controller_sequence::NiControllerSequence>)),
         entry!(0x00a3_0ab0, controller_sequence::fn_00a30ab0(Ptr<controller_sequence::NiControllerSequence>, Ptr<controller_sequence::NiControllerSequence>) -> bool),

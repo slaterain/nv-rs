@@ -287,7 +287,6 @@ fn constructor_sets_the_times_the_vtable_and_counts_both_pointers() {
         0x00a57f20,
         bspline_interpolator::constructor(Ptr<NiBSplineInterpolator>, u32, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::F32,
         Input::F32,
@@ -337,7 +336,6 @@ fn destructor_releases_both_pointers() {
         0x00a57f80,
         bspline_interpolator::destructor(Ptr<NiBSplineInterpolator>)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -572,7 +570,6 @@ fn deleting_destructor_deletes_only_on_bit_0() {
         0x00a581e0,
         bspline_interpolator::scalar_deleting_destructor(Ptr<NiBSplineInterpolator>, u32) -> Ptr
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0001, 0xffff_ffff])])
     .control_words(&[MAIN_THREAD, OTHER_THREADS])
     .setup(|e, c| {
@@ -601,7 +598,6 @@ fn viewer_strings_append_the_name_the_times_and_the_children() {
         0x00a58200,
         bspline_interpolator::get_viewer_strings(Ptr<NiBSplineInterpolator>, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[4, 3, 0]),
         Input::Of(&[2, 3, 5]),

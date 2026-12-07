@@ -215,11 +215,12 @@ fn fn_00a4d780_builds_the_old_link_table() {
 
 #[test]
 fn link_object_builds_sequences_or_maps_linked_ones() {
+    // `NiSequence::Add` (00a47a20) is a family member now: the family is not named here, so the
+    // test's stand-in for it stays a stand-in on both sides.
     Diff::new(entry!(
         0x00a4_d810,
         keyframe_manager::ni_keyframe_manager_link_object(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         e.register(TIME_CONTROLLER_LINK_OBJECT, |_, _| Ret::default());

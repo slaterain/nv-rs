@@ -96,11 +96,13 @@ fn create_object_builds_the_controller() {
 fn get_viewer_strings_appends_the_class_name_growing_a_full_array() {
     // The capacity (high 16 bits) and size (low 16 bits) of the viewer-string array; the class
     // name's string; the array's grow step.
+    // The parent class's viewer strings are a stand-in here, so no family is named (it is now a
+    // family member, which would replace the stand-in on the typed side only). The default
+    // threads still run both control words.
     Diff::new(entry!(
         0x00a5_6b60,
         alpha_controller::get_viewer_strings(Ptr<_>, Ptr<_>)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[
             0x0002_0004,

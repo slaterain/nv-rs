@@ -295,7 +295,6 @@ fn reset_time_extrema_widens_the_range_and_runs_the_base_when_empty() {
         0x00a2_fde0,
         multi_target_transform::reset_time_extrema(Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 0x20]), // the flags byte
         Input::Of(&[0, 1, 2]), // the interpolator count
@@ -708,7 +707,6 @@ fn get_viewer_strings_appends_the_class_name_and_the_count() {
         0x00a3_04b0,
         multi_target_transform::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[Input::Of(&[0, 3]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         e.map(0x011f_36bc, 4);
