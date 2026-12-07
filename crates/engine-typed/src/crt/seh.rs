@@ -17,7 +17,7 @@
 //! - The registration nodes the unwinds and `__ValidateEH3RN` link at `FS:[0]` for their own
 //!   duration are not built: they only matter to an exception raised inside.
 //! - `__ValidateEH3RN` takes the thread's stack range, which the exe reads from the thread
-//!   environment block, as the running thread's stack for locals (the translation's
+//!   environment block, as the running thread's stack in game memory (the translation's
 //!   `thread_stack_range`).
 //! - The `__except` blocks take back the stack their frame kept (`[EBP-0x18]`) and leave through
 //!   `__SEH_epilog4`, whose `CALL` is done in place on the block's own registers, as the
@@ -709,8 +709,8 @@ pub fn except_handler3(
 // Typed from 00edf6d0
 /// `__ValidateEH3RN` (LIBCMT/eh3valid.c; cdecl: the registration node). Answers 0 for a node that
 /// must not be used: a scope table (`+8`) not 4-byte aligned or on the thread's stack (the range
-/// the exe reads from the thread environment block at `00edf727`: the running thread's stack for
-/// locals, [`thread_stack_range`]), an entry whose enclosing level is not -1 and not below its own
+/// the exe reads from the thread environment block at `00edf727`: the running thread's stack,
+/// [`thread_stack_range`]), an entry whose enclosing level is not -1 and not below its own
 /// index, or (when any entry has a filter) a saved stack pointer (`-8`) outside the stack below the
 /// node. A node at level -1 answers 1. A scope table in a page the cache (`01270740`, 16 entries
 /// of page and image base, count `01270738`) knows, in a valid image whose handlers lie in

@@ -607,7 +607,8 @@ impl Diff {
     /// The most calls one run may make (100,000 by default, the direct `typed_call!`s noted with
     /// them): past it the run stops with "call budget spent", so a wrong version that loops for
     /// good shows as a stop on its side, not as a log that grows until the machine runs out. One
-    /// that loops without calling ends the test process after 30 seconds instead ([`RunWatch`]).
+    /// that loops without calling, in the run or its setup, fails the test after 30 seconds instead
+    /// ([`RunWatch`]).
     pub fn max_calls(mut self, n: usize) -> Diff {
         self.max_calls = n;
         self
@@ -903,6 +904,12 @@ impl Diff {
         applied: &OnceCell<Applied>,
         branch: Branch,
     ) -> Side {
+        let watch = RunWatch::start(format!(
+            "test {}: Diff of {:08x}, {branch:?} run of case {case:?} under control word {word:04x} \
+             (its setup and call),",
+            std::thread::current().name().unwrap_or("?"),
+            self.addr
+        ));
         let mut e = Engine::new_untyped_from_kept_table();
         e.typed.registered_log = Some(Vec::new());
         // Made first on every side, so an engine's first local or TLS read doesn't move the heap
@@ -997,17 +1004,12 @@ impl Diff {
                 harness_panicked: false,
             })
         });
-        let watch = RunWatch::start(format!(
-            "test {}: Diff of {:08x}, {branch:?} run of case {case:?} under control word {word:04x},",
-            std::thread::current().name().unwrap_or("?"),
-            self.addr
-        ));
         x87::set_control_word(word);
         let result = catch_unwind(AssertUnwindSafe(|| e.call(self.addr, &words)));
-        drop(watch);
         let control_word = x87::control_word();
         x87::set_control_word(x87::DEFAULT_CONTROL_WORD);
         e.set_call_hook(None);
+        watch.end();
         let (calls, first, harness_panicked) = RECORDING
             .with(|r| r.borrow_mut().take())
             .map(|r| (r.calls, r.first.unwrap_or_default(), r.harness_panicked))
@@ -1193,13 +1195,17 @@ static WATCHDOG: Once = Once::new();
 /// How long the watchdog waits for its message to be written before it ends the process.
 const MESSAGE_WAIT: Duration = Duration::from_secs(2);
 
-/// One side's run, watched while it lasts. A thread looks at every run once a second and ends the
-/// test process with libtest's failure status when one has gone past [`RUN_TIME_LIMIT`]: a run
-/// can't be stopped from outside its thread, and the test would otherwise hang the suite. The
-/// message goes to the process's stderr, past libtest's capture, from a thread of its own: the
-/// hung run may hold stderr's lock, so the process ends after [`MESSAGE_WAIT`] whether or not the
-/// message got out.
-struct RunWatch(u64);
+/// One side's run, its setup included, watched while it lasts. A thread looks at every run once a
+/// second and ends the test process with libtest's failure status when one has gone past
+/// [`RUN_TIME_LIMIT`]: a run can't be stopped from outside its thread, and the test would otherwise
+/// hang the suite. The message goes to the process's stderr, past libtest's capture, from a thread
+/// of its own: the hung run may hold stderr's lock, so the process ends after [`MESSAGE_WAIT`]
+/// whether or not the message got out. A run that goes past the limit and ends before the thread's
+/// next look fails the test at its end ([`RunWatch::end`]) with the same message.
+struct RunWatch {
+    run: u64,
+    started: Instant,
+}
 
 impl RunWatch {
     fn start(what: String) -> RunWatch {
@@ -1210,19 +1216,47 @@ impl RunWatch {
                 .expect("the Diff watchdog thread starts");
         });
         let run = NEXT_RUN.fetch_add(1, Ordering::Relaxed);
+        let started = Instant::now();
         RUNS.lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(run, (Instant::now(), what));
-        RunWatch(run)
+            .insert(run, (started, what));
+        RunWatch { run, started }
+    }
+
+    /// The run is over: it stops being watched, and one that went past [`RUN_TIME_LIMIT`] fails the
+    /// test.
+    fn end(self) {
+        if let Some(message) = self.forget().and_then(|what| overdue(self.started, &what)) {
+            panic!("{message}");
+        }
+    }
+
+    /// Stops watching the run; answers what it was.
+    fn forget(&self) -> Option<String> {
+        RUNS.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.run)
+            .map(|(_, what)| what)
     }
 }
 
 impl Drop for RunWatch {
     fn drop(&mut self) {
-        RUNS.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.0);
+        self.forget();
     }
+}
+
+/// What the watchdog says about a run started at `started` that is past [`RUN_TIME_LIMIT`].
+fn overdue(started: Instant, what: &str) -> Option<String> {
+    let elapsed = started.elapsed();
+    (elapsed > RUN_TIME_LIMIT).then(|| {
+        format!(
+            "{what} has run for {:.2}s, past the {}s a run may take: most likely a loop that \
+             makes no calls, which the call budget can't stop.",
+            elapsed.as_secs_f64(),
+            RUN_TIME_LIMIT.as_secs()
+        )
+    })
 }
 
 fn watch_runs() {
@@ -1232,16 +1266,8 @@ fn watch_runs() {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
-            .find(|(started, _)| started.elapsed() > RUN_TIME_LIMIT)
-            .map(|(started, what)| {
-                format!(
-                    "{what} has run for {}s, past the {}s a run may take: most likely a loop \
-                     that makes no calls, which the call budget can't stop. Ending the test \
-                     process.",
-                    started.elapsed().as_secs(),
-                    RUN_TIME_LIMIT.as_secs()
-                )
-            });
+            .find_map(|(started, what)| overdue(*started, what))
+            .map(|message| format!("{message} Ending the test process."));
         if let Some(message) = overdue {
             let (written, wait) = std::sync::mpsc::channel();
             let _ = std::thread::Builder::new()
@@ -3218,6 +3244,19 @@ mod tests {
     }
 
     // ---- A comparison that compared nothing fails ------------------------------------
+
+    /// A run that went past its time and ended between two of the watchdog's looks fails at its
+    /// end, with the watchdog's message: its own start is set back past the limit, the one the
+    /// watchdog reads is not.
+    #[test]
+    #[should_panic(expected = "a late run has run for 30.2")]
+    fn a_run_past_its_time_fails_at_its_end() {
+        let mut watch = RunWatch::start("a late run".into());
+        watch.started = Instant::now()
+            .checked_sub(RUN_TIME_LIMIT + Duration::from_millis(250))
+            .expect("a clock 30s past its start");
+        watch.end();
+    }
 
     /// No case generated: a green test here would have checked nothing.
     #[test]
