@@ -1120,14 +1120,19 @@ pub(super) fn leave_block(e: &mut Engine, r: &mut Regs, next: u32, pop: u32) -> 
 // Translated from 00ec44b5 (disassembled, FalloutNV.exe 1.4.0.525)
 /// The `__except` block of `__RTDynamicCast` (`00ec43fb`; entered with `EBP` = its frame): the
 /// result (`[EBP-0x1c]`) cleared, a `__non_rtti_object` made in the local at `EBP-0x28` from the
-/// text at `010f1ee4` ("Access violation - no RTTI data!") and thrown (`_CxxThrowException` with its throw information `0117fc10`),
-/// which does not return in the exe; if it does, the run stops.
+/// text at `010f1ee4` ("Access violation - no RTTI data!"; its word pushed, and popped by the
+/// constructor's `RET 4`), then its throw information `0117fc10` and the object pushed
+/// (`00ec44c9`, `00ec449b`) and thrown (`_CxxThrowException`), which does not return in the exe;
+/// if it does, the run stops.
 pub fn rt_dynamic_cast_except(e: &mut Engine, ebp: u32) -> u32 {
     let mut r = block_regs(e, ebp);
     e.mem.set_u32(ebp.wrapping_sub(0x1c), 0);
     r.push(e, NON_RTTI_TEXT);
     let object = ebp.wrapping_sub(0x28);
     e.call(NON_RTTI_OBJECT, &args![object, NON_RTTI_TEXT]);
+    r.pop(e);
+    r.push(e, NON_RTTI_THROW_INFO);
+    r.push(e, object);
     e.call(CXX_THROW_EXCEPTION, &args![object, NON_RTTI_THROW_INFO]);
     panic!("00ec44b5: _CxxThrowException returned");
 }
@@ -2128,6 +2133,11 @@ mod tests {
                 vec![vec![ebp - 0x28, NON_RTTI_TEXT]]
             );
             assert_eq!(e.mem.u32(ebp - 0x1c), 0);
+            // The throw's words on the stack the frame kept: the throw information over the
+            // text's slot, which the constructor's RET 4 gave back, and the object below it.
+            let esp = e.mem.u32(ebp - 0x18);
+            assert_eq!(e.mem.u32(esp - 4), NON_RTTI_THROW_INFO);
+            assert_eq!(e.mem.u32(esp - 8), ebp - 0x28);
             Ret::default()
         });
         e.call(0x00ec_44b5, &args![ebp]);
