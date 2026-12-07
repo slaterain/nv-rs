@@ -61,6 +61,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 
 /// What a typed marker is: the comment line above a typed function that names the address it was
 /// typed from. A line that talks about a typed marker but is not a well-formed one is a finding in
@@ -2759,15 +2760,16 @@ fn entry_after(text: &str) -> Option<(Option<u32>, Vec<String>)> {
 /// The attributes above the function around byte `at`: whether it is a `#[test]`, and whether it is
 /// ignored. Text only: the nearest `fn` above, then the attribute lines over it.
 fn enclosing_test(code: &str, at: usize) -> (bool, bool) {
-    let lines: Vec<&str> = code[..at].lines().collect();
-    let Some(f) = lines.iter().rposition(|l| {
+    let mut above = code[..at].lines().rev();
+    let is_fn = |l: &str| {
         let l = l.trim_start();
         l.starts_with("fn ") || l.starts_with("pub fn ") || l.starts_with("pub(crate) fn ")
-    }) else {
-        return (false, false);
     };
+    if !above.by_ref().any(is_fn) {
+        return (false, false);
+    }
     let (mut test, mut ignored) = (false, false);
-    for line in lines[..f].iter().rev() {
+    for line in above {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -2888,14 +2890,15 @@ fn typed_function_findings(
 ) -> Vec<(String, usize, String)> {
     let mut found = Vec::new();
     // (test file, its imports, the test) by the address it names.
-    let mut diffed: BTreeMap<u32, Vec<(String, Imports, DiffTest)>> = BTreeMap::new();
+    let mut diffed: BTreeMap<u32, Vec<(String, Rc<Imports>, DiffTest)>> = BTreeMap::new();
     for (rel, text) in tests {
         let code = code_only(text);
+        let imports = Rc::new(file_imports(&code));
         for test in diff_tests(&code) {
             diffed
                 .entry(test.address)
                 .or_default()
-                .push((rel.clone(), file_imports(&code), test));
+                .push((rel.clone(), Rc::clone(&imports), test));
         }
         if !rel.ends_with("typed/diff.rs") {
             for (line, name) in compared_with_itself(&code) {
@@ -2942,7 +2945,7 @@ fn typed_function_findings(
                 rel: rel.clone(),
             };
             let tests = diffed.get(&address).map_or(&[][..], Vec::as_slice);
-            let why_not = |(test_rel, imports, test): &(String, Imports, DiffTest)| {
+            let why_not = |(test_rel, imports, test): &(String, Rc<Imports>, DiffTest)| {
                 let segments: Vec<&str> = test.path.iter().map(String::as_str).collect();
                 let names_it = called_name(&segments, imports)
                     .is_some_and(|called| may_be(&called, test_rel, imports, &marked));
