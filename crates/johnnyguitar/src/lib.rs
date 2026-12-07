@@ -198,8 +198,8 @@ fn plugin(listed: bool) -> nvse::plugins::BuiltIn {
         opcode_base: OPCODE_BASE,
         listed,
         listener: Some(if listed { installed_listener } else { listener }),
-        save: None,
-        load: None,
+        save: listed.then_some(systems::misc_stats::save as nvse::plugins::SaveCallback),
+        load: listed.then_some(systems::misc_stats::load as nvse::plugins::LoadCallback),
         pre_load: None,
         new_game: None,
     }
