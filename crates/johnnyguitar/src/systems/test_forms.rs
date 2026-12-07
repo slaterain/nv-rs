@@ -113,18 +113,12 @@ pub fn forms_by_id(e: &mut Engine, forms: &[(u32, u32)]) {
 }
 
 /// The game functions a land's reload (`LandRemapping::ReloadModel`) calls.
-pub const LAND_GET_DATA_X: u32 = 0x0053_3fd0;
-pub const LAND_GET_DATA_Y: u32 = 0x0053_4010;
-pub const GRASS_REMOVE: u32 = 0x00b6_1570;
-pub const REMOVE_EXTRA_DATA: u32 = 0x00a5_be90;
-pub const CELL_GET_MOPP: u32 = 0x0053_7b30;
-pub const MOPP_KILL: u32 = 0x0062_1e60;
-pub const LAND_UNLOAD: u32 = 0x0053_6d80;
-pub const LAND_LOAD: u32 = 0x0053_5b90;
-pub const LAND_ATTACH: u32 = 0x0053_74f0;
-pub const CELL_SETUP_MOPP: u32 = 0x0055_35f0;
-pub const ROOT_CAMERA: u32 = 0x0052_4c90;
-pub const UPDATE_GRASS: u32 = 0x0057_d0a0;
+pub(crate) use crate::systems::land_remapping::{
+    CELL_GET_MOPP, CELL_MOPP_KILL as MOPP_KILL, CELL_SETUP_MOPP, LAND_ATTACH_3D as LAND_ATTACH,
+    LAND_GET_DATA_X, LAND_GET_DATA_Y, LAND_LOAD_VERTICES as LAND_LOAD,
+    LAND_UNLOAD_VERTICES as LAND_UNLOAD, REMOVE_EXTRA_DATA,
+    TALL_GRASS_REMOVE_FROM_CELL as GRASS_REMOVE, UPDATE_GRASS, WORLD_ROOT_CAMERA as ROOT_CAMERA,
+};
 /// Stand-ins a land node's vtable holds: `GetObjectByName` (+0x9C), `DetachChild` (+0xE8).
 pub const NODE_FIND: u32 = 0x0f10_0100;
 pub const NODE_DETACH: u32 = 0x0f10_0110;

@@ -58,18 +58,18 @@ const LAND_LOADED_DATA: u32 = 0x28;
 /// meshes), `Attach3D` (005374F0), `TESObjectCELL::SetupMopp` (005535F0),
 /// `TESMain::GetWorldRootCamera` (00524C90, `cdecl`) and `TESTerrainLODManager::UpdateGrass`
 /// (0057D0A0, `cdecl`: a position and a direction by value, then a float).
-const LAND_GET_DATA_X: u32 = 0x0053_3fd0;
-const LAND_GET_DATA_Y: u32 = 0x0053_4010;
-const TALL_GRASS_REMOVE_FROM_CELL: u32 = 0x00b6_1570;
-const REMOVE_EXTRA_DATA: u32 = 0x00a5_be90;
-const CELL_GET_MOPP: u32 = 0x0053_7b30;
-const CELL_MOPP_KILL: u32 = 0x0062_1e60;
-const LAND_UNLOAD_VERTICES: u32 = 0x0053_6d80;
-const LAND_LOAD_VERTICES: u32 = 0x0053_5b90;
-const LAND_ATTACH_3D: u32 = 0x0053_74f0;
-const CELL_SETUP_MOPP: u32 = 0x0055_35f0;
-const WORLD_ROOT_CAMERA: u32 = 0x0052_4c90;
-const UPDATE_GRASS: u32 = 0x0057_d0a0;
+pub(crate) const LAND_GET_DATA_X: u32 = 0x0053_3fd0;
+pub(crate) const LAND_GET_DATA_Y: u32 = 0x0053_4010;
+pub(crate) const TALL_GRASS_REMOVE_FROM_CELL: u32 = 0x00b6_1570;
+pub(crate) const REMOVE_EXTRA_DATA: u32 = 0x00a5_be90;
+pub(crate) const CELL_GET_MOPP: u32 = 0x0053_7b30;
+pub(crate) const CELL_MOPP_KILL: u32 = 0x0062_1e60;
+pub(crate) const LAND_UNLOAD_VERTICES: u32 = 0x0053_6d80;
+pub(crate) const LAND_LOAD_VERTICES: u32 = 0x0053_5b90;
+pub(crate) const LAND_ATTACH_3D: u32 = 0x0053_74f0;
+pub(crate) const CELL_SETUP_MOPP: u32 = 0x0055_35f0;
+pub(crate) const WORLD_ROOT_CAMERA: u32 = 0x0052_4c90;
+pub(crate) const UPDATE_GRASS: u32 = 0x0057_d0a0;
 /// The fixed strings' pointers: `BSShaderManager`'s texture percent tag (`pTexPercTag`) and
 /// `FixedStrings::pDecalNode`.
 const TEX_PERC_TAG: u32 = 0x011f_94bc;
