@@ -41,6 +41,7 @@ pub mod pause_backdrop_covers;
 pub mod phys_blend;
 pub mod player_high_process;
 pub mod player_move;
+pub mod quit_audio_stop;
 pub mod report_place;
 pub mod save_out;
 pub mod scene_light;
