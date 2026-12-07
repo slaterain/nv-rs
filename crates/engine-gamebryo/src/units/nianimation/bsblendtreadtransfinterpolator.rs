@@ -172,6 +172,11 @@ pub fn bs_blend_tread_transf_interpolator_interpolator_is_correct_type(
 /// allocator, the `NiBlendInterpolator` default constructor, `fCurrLerp`
 /// 0.0 and the class's vtable. Null when the allocation fails.
 pub fn fn_00a42f90(e: &mut Engine) -> Ptr {
+    allocate_tread_interpolator(e)
+}
+
+// The same construction sequence is inlined in CreateClone.
+fn allocate_tread_interpolator(e: &mut Engine) -> Ptr {
     let object = e.call(NI_ALLOCATE, &args![BLEND_TREAD_SIZE]).u32();
     if object == 0 {
         return Ptr::NULL;
@@ -193,7 +198,7 @@ pub fn bs_blend_tread_transf_interpolator_create_clone(
     this: Ptr,
     cloning: Ptr,
 ) -> Ptr {
-    let clone = fn_00a42f90(e);
+    let clone = allocate_tread_interpolator(e);
     e.call(
         BLEND_INTERPOLATOR_COPY_MEMBERS,
         &args![this, clone, cloning],
