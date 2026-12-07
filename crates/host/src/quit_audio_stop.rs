@@ -19,11 +19,26 @@
 //! these settings do not see it.
 //!
 //! **What this does.** Registered over `00aea4d0`: when audio is enabled and runs on its own
-//! thread, `StopAudioThread` runs first, as `BSAudio::Shutdown` would run it, while messages are
-//! still queued. The audio thread takes the stop message, clears `bMultiThread` and ends, and the
-//! wait returns. Then the translation runs as it is: `BSAudio::Shutdown` finds `bMultiThread`
-//! clear and shuts the manager down as it does when the audio has no thread of its own. Without
-//! the audio thread nothing changes.
+//! thread, the audio thread is stopped first, while messages are still queued, with
+//! `StopAudioThread`'s own steps (`00ada0f0`: wake the thread if suspended, queue the stop message,
+//! wait for the second semaphore and count it down) and one more before the thread is finished
+//! (`00aa64f0`, which closes its handle): a wait for the thread's handle, so the thread has ended.
+//! The stop step (`00ae7ac0`) releases the semaphore (`00ae7ae4`) and only then counts it up in
+//! the thread object (`00ae7aee`) and calls `ExitThread`; without that wait the manager's shutdown
+//! could free the thread object first (it deletes it, `00ad9870`), and the audio thread's count
+//! would land in freed memory (with real threads the count is an atomic outside the kernel lock,
+//! and the main thread runs on as soon as the release wakes it). Then the translation runs as it
+//! is: `BSAudio::Shutdown` finds `bMultiThread` cleared by the stop message and shuts the manager
+//! down as it does when the audio has no thread of its own. Without the audio thread nothing
+//! changes.
+//!
+//! **Left as it is.** The audio thread ends inside `Process` (`00addc00`), which holds the
+//! processing critical section (manager +0xf4) while it handles messages, so the section stays
+//! held. The manager's shutdown then runs `Update` three times on the main thread, whose
+//! `Process` only tries the section (`TryEnterCriticalSection`) and does nothing: the messages
+//! still queued and the sounds' last update are not processed, and the shutdown then destroys
+//! every queued message and every sound itself. Nothing waits for that section at quit and no
+//! message writes a file, so the row does not release a section another thread owns.
 
 use crate::fixes::Fix;
 use engine::prelude::*;
@@ -32,9 +47,27 @@ use engine::units::bsaudio::run_00aea4d0::fn_00aea4d0;
 
 /// The PC audio object's shutdown (`BSAudio`'s vtable slot 8, unnamed in the engine map).
 pub const AUDIO_SHUTDOWN: u32 = 0x00ae_a4d0;
-/// `BSAudioManager::GetSingleton` (engine map) and `BSAudioManager::StopAudioThread` (Xbox PDB).
+/// `BSAudioManager::GetSingleton` (engine map).
 const MANAGER: u32 = 0x00ad_9060;
-const STOP_AUDIO_THREAD: u32 = 0x00ad_a0f0;
+/// The manager's audio thread object (`pUpdateThread`, +0x13c).
+const UPDATE_THREAD: u32 = 0x13c;
+/// The thread object's handle (`BSThread::m_ThreadHandle`, +0x1c) and its second semaphore
+/// (`m_SuspendedSema`: count +0x3c, handle +0x40).
+const THREAD_HANDLE: u32 = 0x1c;
+const STOPPED_COUNT: u32 = 0x3c;
+const STOPPED_HANDLE: u32 = 0x40;
+/// The thread object's wake when suspended (`00ae78e0`), the message queue (`00adb1a0`), the
+/// stop message (`MTERMINATE_THREAD`) and its default vector (`011f426c`, three floats), and
+/// `BSThread`'s finish (`00aa64f0`).
+const WAKE_THREAD: u32 = 0x00ae_78e0;
+const QUEUE_MESSAGE: u32 = 0x00ad_b1a0;
+const STOP_MESSAGE: u32 = 0x34;
+const DEFAULT_MESSAGE_VECTOR: u32 = 0x011f_426c;
+const THREAD_FINISH: u32 = 0x00aa_64f0;
+/// Imports: `WaitForSingleObject` and `InterlockedDecrement`.
+const WAIT_FOR_SINGLE_OBJECT: u32 = 0x00fd_f1c8;
+const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
+const INFINITE: u32 = 0xffff_ffff;
 
 /// The row in [`crate::fixes::FIXES`].
 pub const FIX: Fix = Fix {
@@ -59,9 +92,35 @@ pub fn install(e: &mut Engine) {
 pub fn shutdown_stopping_the_audio_thread(e: &mut Engine, this: Ptr<BSAudio>) {
     if e.get(this, BSAudio::bAudioEnabled) != 0 && e.get(this, BSAudio::bMultiThread) != 0 {
         let manager = e.call(MANAGER, &args![]).u32();
-        e.call(STOP_AUDIO_THREAD, &args![manager]);
+        stop_audio_thread_and_wait_for_its_end(e, manager);
     }
     fn_00aea4d0(e, this);
+}
+
+/// `StopAudioThread`'s steps (`00ada0f0`), with a wait for the thread's handle before the
+/// thread is finished.
+fn stop_audio_thread_and_wait_for_its_end(e: &mut Engine, manager: u32) {
+    let thread = e.mem.u32(manager + UPDATE_THREAD);
+    if thread != 0 {
+        e.call(WAKE_THREAD, &args![thread]);
+    }
+    let [x, y, z] = [0, 4, 8].map(|at| e.global::<u32>(DEFAULT_MESSAGE_VECTOR + at));
+    e.call(
+        QUEUE_MESSAGE,
+        &args![manager, STOP_MESSAGE, 0u32, 0u32, 0u32, 0u32, x, y, z],
+    );
+    let thread = e.mem.u32(manager + UPDATE_THREAD);
+    if thread == 0 {
+        return;
+    }
+    let stopped = e.mem.u32(thread + STOPPED_HANDLE);
+    e.call(WAIT_FOR_SINGLE_OBJECT, &args![stopped, INFINITE]);
+    e.call(INTERLOCKED_DECREMENT, &args![thread + STOPPED_COUNT]);
+    let handle = e.mem.u32(thread + THREAD_HANDLE);
+    if handle != 0 {
+        e.call(WAIT_FOR_SINGLE_OBJECT, &args![handle, INFINITE]);
+    }
+    e.call(THREAD_FINISH, &args![thread]);
 }
 
 #[cfg(test)]
@@ -72,9 +131,8 @@ mod tests {
 
     /// The audio object's global (`BSAudio *`), which `00adb1a0` and the stop message read.
     const AUDIO_GLOBAL: u32 = 0x011f_6d98;
-    /// The default message vector (three floats) `StopAudioThread` queues with.
-    const DEFAULT_MESSAGE_VECTOR: u32 = 0x011f_426c;
-    /// `BSAudioManager::Shutdown` (Xbox PDB) and `BSAudioManager::ProcessMessage` (Xbox PDB).
+    /// `BSAudioManager::Shutdown` (Xbox PDB), which deletes the thread object, and
+    /// `BSAudioManager::ProcessMessage` (Xbox PDB).
     const MANAGER_SHUTDOWN: u32 = 0x00ad_9870;
     const PROCESS_MESSAGE: u32 = 0x00ad_f080;
     /// The message pool's pop, the garbage stack's push, `NiPointer::operator=` and the message
@@ -85,39 +143,41 @@ mod tests {
     const LIST_APPEND_POINTER: u32 = 0x00ae_8bf0;
     /// The audio thread's `ExitThread` (`00aa6590`, the thread object's stop step).
     const THREAD_STOP_STEP: u32 = 0x00aa_6590;
-    /// Imports: `WaitForSingleObject`, `ReleaseSemaphore`, `GetCurrentThreadId`, `CoUninitialize`.
-    const WAIT_FOR_SINGLE_OBJECT: u32 = 0x00fd_f1c8;
+    /// Imports: `ReleaseSemaphore`, `GetCurrentThreadId`, `CloseHandle`, `CoUninitialize`.
     const RELEASE_SEMAPHORE: u32 = 0x00fd_f1b4;
     const GET_CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
+    const CLOSE_HANDLE: u32 = 0x00fd_f07c;
     const CO_UNINITIALIZE: u32 = 0x00fd_f464;
-    /// The manager's `dwAudioThreadID` and `pUpdateThread`; the thread object's second semaphore's
-    /// handle (`m_SuspendedSema` +4), which `StopAudioThread` waits for.
+    /// The manager's `dwAudioThreadID`, and the two handles of the thread object here.
     const AUDIO_THREAD_ID: u32 = 0x138;
-    const UPDATE_THREAD: u32 = 0x13c;
-    const STOPPED_SEMAPHORE_HANDLE: u32 = 0x40;
     const STOPPED_SEMAPHORE: u32 = 0x0000_5e3a;
+    const AUDIO_THREAD: u32 = 0x0000_7a01;
 
-    /// What the quit did.
-    #[derive(Default)]
-    struct Seen {
-        /// The messages queued: their kind and `bInitialized` as they were queued.
-        queued: Vec<(u32, u32)>,
-        /// Each wait for the stopped semaphore: whether the audio thread had released it.
-        waits: Vec<bool>,
-        exits: u32,
-        manager_shutdowns: u32,
+    /// What the quit did, in order.
+    #[derive(Debug, PartialEq)]
+    enum Step {
+        /// A message queued: its kind and `bInitialized` as it was queued.
+        Queued(u32, u8),
+        /// The audio thread's `ExitThread`.
+        Exit,
+        /// The wait for the stopped semaphore: whether the audio thread had released it.
+        StoppedWait(bool),
+        /// A wait for the audio thread's handle: whether the thread had ended.
+        ThreadWait(bool),
+        Close(u32),
+        ManagerShutdown,
     }
 
     /// The audio object (enabled, initialized, on its own thread), the manager and its thread
     /// object. The wait for the stopped semaphore is the audio thread's turn: it processes what
     /// was queued (the translation's `ProcessMessage`, on the thread the manager names as its
     /// audio thread) and the wait answers whether the semaphore was released.
-    fn quit(row: bool) -> (Engine, u32, Rc<RefCell<Seen>>) {
+    fn quit(row: bool) -> (Engine, u32, Vec<Step>) {
         let mut e = Engine::new();
         e.on_open = Some(Rc::new(RefCell::new(
             |_: &mut Engine, _: u32, _: &[u32]| Some(Ret::default()),
         )));
-        let seen: Rc<RefCell<Seen>> = Rc::default();
+        let steps: Rc<RefCell<Vec<Step>>> = Rc::default();
         let audio = e.mem.alloc(0x40);
         e.mem.set_u8(audio + 4, 1);
         e.mem.set_u8(audio + 5, 1);
@@ -130,8 +190,8 @@ mod tests {
         e.mem.set_u32(manager + UPDATE_THREAD, thread);
         let id = e.call(GET_CURRENT_THREAD_ID, &args![]).u32();
         e.mem.set_u32(manager + AUDIO_THREAD_ID, id);
-        e.mem
-            .set_u32(thread + STOPPED_SEMAPHORE_HANDLE, STOPPED_SEMAPHORE);
+        e.mem.set_u32(thread + STOPPED_HANDLE, STOPPED_SEMAPHORE);
+        e.mem.set_u32(thread + THREAD_HANDLE, AUDIO_THREAD);
         e.register_double(MANAGER, move |_, _| manager.into_ret());
         e.register_double(MESSAGE_STACK_POP, |e, _| e.mem.alloc(0x20).into_ret());
         e.register_double(MESSAGE_STACK_PUSH, |_, _| Ret::default());
@@ -142,13 +202,13 @@ mod tests {
         });
         let queue = Rc::new(RefCell::new(Vec::new()));
         let appended = queue.clone();
-        let log = seen.clone();
+        let log = steps.clone();
         e.register_double(LIST_APPEND_POINTER, move |e, a| {
             let message = e.mem.u32(a[1]);
             appended.borrow_mut().push(message);
+            let kind = e.mem.u32(message);
             log.borrow_mut()
-                .queued
-                .push((e.mem.u32(message), e.mem.u8(audio + 5) as u32));
+                .push(Step::Queued(kind, e.mem.u8(audio + 5)));
             Ret::default()
         });
         let released = Rc::new(RefCell::new(false));
@@ -159,12 +219,15 @@ mod tests {
             }
             1u32.into_ret()
         });
-        let log = seen.clone();
+        let exited = Rc::new(RefCell::new(false));
+        let exit = exited.clone();
+        let log = steps.clone();
         e.register_double(THREAD_STOP_STEP, move |_, _| {
-            log.borrow_mut().exits += 1;
+            *exit.borrow_mut() = true;
+            log.borrow_mut().push(Step::Exit);
             Ret::default()
         });
-        let log = seen.clone();
+        let log = steps.clone();
         e.register_double(WAIT_FOR_SINGLE_OBJECT, move |e, a| {
             if a[0] == STOPPED_SEMAPHORE {
                 let pending: Vec<u32> = queue.borrow_mut().drain(..).collect();
@@ -172,13 +235,21 @@ mod tests {
                     e.call(PROCESS_MESSAGE, &args![manager, message]);
                 }
                 let signalled = *released.borrow();
-                log.borrow_mut().waits.push(signalled);
+                log.borrow_mut().push(Step::StoppedWait(signalled));
+            } else if a[0] == AUDIO_THREAD {
+                let ended = *exited.borrow();
+                log.borrow_mut().push(Step::ThreadWait(ended));
             }
             Ret::default()
         });
-        let log = seen.clone();
+        let log = steps.clone();
+        e.register_double(CLOSE_HANDLE, move |_, a| {
+            log.borrow_mut().push(Step::Close(a[0]));
+            1u32.into_ret()
+        });
+        let log = steps.clone();
         e.register_double(MANAGER_SHUTDOWN, move |_, _| {
-            log.borrow_mut().manager_shutdowns += 1;
+            log.borrow_mut().push(Step::ManagerShutdown);
             Ret::default()
         });
         e.register_double(CO_UNINITIALIZE, |_, _| Ret::default());
@@ -186,39 +257,47 @@ mod tests {
             install(&mut e);
         }
         e.call(AUDIO_SHUTDOWN, &args![audio]);
-        (e, audio, seen)
+        let steps = steps.take();
+        (e, audio, steps)
     }
 
+    /// The stop message queued while `bInitialized` is set; the audio thread ends and releases
+    /// the semaphore; its handle is waited for before it is closed and before the manager's
+    /// shutdown deletes the thread object.
     #[test]
-    fn with_the_row_quit_stops_the_audio_thread_and_its_wait_ends() {
-        let (e, audio, seen) = quit(true);
-        let seen = seen.borrow();
-        assert_eq!(seen.queued, vec![(0x34, 1)], "the stop message, queued");
+    fn with_the_row_quit_stops_the_audio_thread_and_waits_for_its_end_before_freeing_it() {
+        let (e, audio, steps) = quit(true);
         assert_eq!(
-            seen.waits,
-            vec![true],
-            "one wait, and the semaphore was released"
+            steps,
+            vec![
+                Step::Queued(STOP_MESSAGE, 1),
+                Step::Exit,
+                Step::StoppedWait(true),
+                Step::ThreadWait(true),
+                Step::Close(AUDIO_THREAD),
+                Step::ManagerShutdown,
+            ]
         );
-        assert_eq!(seen.exits, 1, "the audio thread ended");
         assert_eq!(
             e.mem.u8(audio + 6),
             0,
             "bMultiThread cleared by the stop message"
         );
         assert_eq!(e.mem.u8(audio + 5), 0, "bInitialized cleared");
-        assert_eq!(seen.manager_shutdowns, 1);
     }
 
     #[test]
     fn without_the_row_the_stop_message_is_dropped_and_the_wait_never_ends_as_in_the_original() {
-        let (e, audio, seen) = quit(false);
-        let seen = seen.borrow();
-        assert!(
-            seen.queued.is_empty(),
-            "00adb1a0 queues nothing once bInitialized is clear"
+        let (e, audio, steps) = quit(false);
+        assert_eq!(
+            steps,
+            vec![
+                Step::StoppedWait(false),
+                Step::Close(AUDIO_THREAD),
+                Step::ManagerShutdown,
+            ],
+            "00adb1a0 queues nothing once bInitialized is clear: the original's wait has no end"
         );
-        assert_eq!(seen.waits, vec![false], "the original's wait has no end");
-        assert_eq!(seen.exits, 0);
         assert_eq!(e.mem.u8(audio + 6), 1);
     }
 }
