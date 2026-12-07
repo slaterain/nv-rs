@@ -2,6 +2,11 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT;
@@ -10,12 +15,24 @@ use engine_typed::{crt, forms, scene};
 use std::{cell::RefCell, rc::Rc};
 
 const SCENARIOS: &[u32] = &[0, 1, 2, 3];
-const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const DISCRETE_LEAF_LOD: u32 = 0x011f_8b78;
 const FLIP_BILLBOARD_V: u32 = 0x011f_8b79;
 const CAMERA_DIRECTION: u32 = 0x011f_8eac;
 const BILLBOARD_CORNERS: u32 = 0x011f_8d08;
 const ALLOCATE: u32 = 0x00aa_3e40;
+/// The formats SpeedTree's errors give `IdvFormatString`: `LoadTree`'s file errors and catch
+/// blocks, the collision object index and the unknown shadow chunk.
+const ERROR_FORMATS: [u32; 9] = [
+    0x010a_48f8,
+    0x010a_4920,
+    0x010a_4a30,
+    0x010a_4a6c,
+    0x010a_4a8c,
+    0x010a_4aac,
+    0x010a_4acc,
+    0x010a_52c8,
+    0x010a_558c,
+];
 const DEALLOCATE: u32 = 0x00aa_4060;
 
 fn answer(eax: u32) -> Ret {
@@ -231,11 +248,6 @@ fn world_naming_crt(e: &mut Engine) {
             e.mem.free(a[1]);
             Ret::default()
         }),
-        (INVALID_PARAMETER, |_, _| Ret::default()),
-        (0x00ec_6cc4, |e, a| {
-            e.mem.set_cstr(a[0], b"error");
-            answer(5)
-        }),
         (0x00ec_78e0, |e, a| {
             words(e, a[0], &[0, 0, 0]);
             answer(a[0])
@@ -262,8 +274,16 @@ fn world_naming_crt(e: &mut Engine) {
     ] {
         e.register(addr, f);
     }
-    let block = e.mem.alloc(0x40);
+    // The thread's data block at its full size (0x214), so the null `EncodePointer` and
+    // `DecodePointer` it caches (+0x1F8, +0x1FC) are its own words.
+    let block = e.mem.alloc(0x214);
     thread_data(e, block);
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
+    // `vsprintf` runs (the CRT's), over formats that are the message itself.
+    printf_fixture::install_printf(e, block);
+    for format in ERROR_FORMATS {
+        e.mem.set_cstr(format, b"error");
+    }
     // `strerror` runs as it is: the thread's buffer is there, and the error table (`_sys_nerr`,
     // `_sys_errlist`) has one text.
     let buffer = e.mem.alloc(0x86);
@@ -712,7 +732,7 @@ fn shape_vectors() {
             3 => {
                 let first = vector(e, object, 0, 0);
                 e.mem.set_u32(object + 0xc, first + 0x1c);
-                e.register_double(INVALID_PARAMETER, move |e, _| {
+                invalid_parameter_fixture::install_invalid_parameter(e, move |e, _| {
                     // The invalid range must be diagnosed before the insert uses the storage.
                     e.mem.set_u32(object + 0xc, first);
                     Ret::default()
@@ -775,7 +795,7 @@ fn checked_iterators() {
             )
         };
         if c.word(0) == 2 {
-            e.register_double(INVALID_PARAMETER, move |e, _| {
+            invalid_parameter_fixture::install_invalid_parameter(e, move |e, _| {
                 e.mem.set_u32(iterator, proxy);
                 Ret::default()
             });
@@ -907,7 +927,7 @@ fn strip_queries() {
             e.mem.set_u32(lengths + 0x10, counts);
             let calls = e.mem.alloc(4);
             let first = e.mem.u32(counts + 0xc);
-            e.register_double(INVALID_PARAMETER, move |e, _| {
+            invalid_parameter_fixture::install_invalid_parameter(e, move |e, _| {
                 let count = e.mem.u32(calls) + 1;
                 e.mem.set_u32(calls, count);
                 if count == 2 {

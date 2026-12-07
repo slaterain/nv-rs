@@ -6,6 +6,12 @@ use engine as _;
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
 
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
+
 #[path = "speedtree/trig_fixture.rs"]
 mod trig_fixture;
 
@@ -23,14 +29,24 @@ const DEALLOCATE: u32 = 0x00aa_4060;
 const CXX_THROW: u32 = 0x00ec_7894;
 const THROW_INFO: u32 = 0x0116_f904;
 const TREE_THROW_INFO: u32 = 0x0117_0384;
-const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const TREE_LIST: u32 = 0x011f_8bdc;
 const MATRIX_COUNT: u32 = 0x011f_8d84;
 const ERROR: u32 = 0x011f_8ba4;
 const POSITION: u32 = 0x011f_8e9c;
 const DIRECTION: u32 = 0x011f_8eac;
 const FORMAT: u32 = 0x00b1_8860;
-const VSPRINTF: u32 = 0x00ec_6cc4;
+/// The formats `LoadTree`'s file errors and its catch blocks give `IdvFormatString`.
+const LOAD_TREE_FORMATS: [u32; 7] = [
+    0x010a_48f8,
+    0x010a_4920,
+    0x010a_4a30,
+    0x010a_4a6c,
+    0x010a_4a8c,
+    0x010a_4aac,
+    0x010a_4acc,
+];
+/// Where the FLS getter [`thread_data`] registers stands.
+const FLS_GETTER: u32 = 0x0e7f_0000;
 const COPY_CHARS: u32 = 0x0044_ccd0;
 const FILE_FINDER: u32 = 0x00af_df20;
 const PARSE_HEADER: u32 = 0x00b2_b550;
@@ -71,7 +87,6 @@ fn float_ret(st0: f64) -> Ret {
 /// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
 /// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
 fn thread_data(e: &mut Engine, block: u32) {
-    const FLS_GETTER: u32 = 0x0e7f_0000;
     e.map(0x011c_1000, 0x1000);
     e.register(0x00fd_f094, |_, _| ret(0));
     e.register(0x00fd_f1dc, |_, _| ret(0));
@@ -151,8 +166,9 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(ERROR + 0x18, 15);
     e.mem.set_u16(MATRIX_COUNT, 4);
     e.register_double(ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(1))));
-    stubs(e, &[DEALLOCATE, INVALID_PARAMETER, 0x00aa_7830]);
+    stubs(e, &[DEALLOCATE, 0x00aa_7830]);
     thread_data(e, 0);
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| ret(0));
     e.register_double(COPY_CHARS, |e, a| {
         let bytes = e.mem.bytes(a[2], a[3]);
         e.mem.write(a[0], &bytes);
@@ -429,7 +445,7 @@ fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     for index in 0..128 {
         e.mem.set_f32(0x011f_8f20 + 4 * index, 0.378_192);
     }
-    let ptd = block(e, 0x40, &[]);
+    let ptd = block(e, 0x214, &[]);
     thread_data(e, ptd);
     crt_fixture::install_clock(e, |_| 1000);
     stub(e, 0x0040_1030, 0);
@@ -892,15 +908,22 @@ fn throw_world(e: &mut Engine, typed: bool) {
         Ret::default()
     });
     stub(e, 0x0064_df10, 0);
-    e.register_double(VSPRINTF, move |e, a| {
-        let text: &[u8] = if typed {
-            b"file error from tree loader"
-        } else {
-            b"file error"
-        };
-        e.mem.set_cstr(a[0], text);
-        ret(u32::try_from(text.len()).unwrap())
-    });
+    // `vsprintf` runs (the CRT's) in the thread's data block, a new one (the CRT's 0x214 bytes)
+    // where the world gave none, over formats that are the message itself.
+    let mut ptd = e.call(FLS_GETTER, &[]).u32();
+    if ptd == 0 {
+        ptd = block(e, 0x214, &[]);
+        thread_data(e, ptd);
+    }
+    printf_fixture::install_printf(e, ptd);
+    let text: &[u8] = if typed {
+        b"file error from tree loader"
+    } else {
+        b"file error"
+    };
+    for format in LOAD_TREE_FORMATS {
+        e.mem.set_cstr(format, text);
+    }
 }
 
 fn throwing(e: &mut Engine, address: u32) {

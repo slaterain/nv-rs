@@ -5,6 +5,12 @@ use engine as _;
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
 
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -16,7 +22,6 @@ use engine_typed::speedtree::{
 };
 use engine_typed::{crt, forms, scene};
 
-const INVALID: u32 = 0x00ec_7c56;
 const LOG: u32 = 0x0301_0000;
 const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
 /// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
@@ -154,10 +159,24 @@ fn world(e: &mut Engine) {
         }
         Ret::default()
     });
-    e.register(INVALID, |e, _| {
+    invalid_parameter_fixture::install_invalid_parameter(e, |e, _| {
         e.mem.set_u32(LOG, e.mem.u32(LOG) + 1);
         Ret::default()
     });
+}
+
+/// A thread's data block (the CRT's 0x214 bytes) that `_getptd` (a crt member) finds in the FLS
+/// slot: the getter in the TLS slot (`TlsGetValue`) hands it back, and `GetLastError` and
+/// `SetLastError` keep the last error.
+fn thread_data(e: &mut Engine) -> u32 {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    let block = e.mem.alloc(0x214);
+    e.map(0x011c_1000, 0x1000);
+    e.register(0x00fd_f094, |_, _| Ret::default());
+    e.register(0x00fd_f1dc, |_, _| Ret::default());
+    e.register(0x00fd_f044, |_, _| FLS_GETTER.into_ret());
+    e.register_double(FLS_GETTER, move |_, _| block.into_ret());
+    block
 }
 
 fn file(e: &mut Engine, bytes: &[u8], end: u32, start: u32) -> u32 {
@@ -190,7 +209,7 @@ fn read_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
     .collect();
     let this = file(e, &bytes, 8, 4 * c.word(0) + 4);
     if c.word(0) == 2 {
-        e.register_double(INVALID, move |e, _| {
+        invalid_parameter_fixture::install_invalid_parameter(e, move |e, _| {
             e.mem.set_u32(this, 8);
             Ret::default()
         });
@@ -451,7 +470,9 @@ fn checked_vector_ranges() {
         let (_, first) = vector(e, this, 84, c.word(0), c.word(0));
         if c.word(0) == 2 {
             e.mem.set_u32(this + 0x10, first - 84);
-            e.register(INVALID, |_, _| panic!("reversed string-vector range"));
+            invalid_parameter_fixture::install_invalid_parameter(e, |_, _| {
+                panic!("reversed string-vector range")
+            });
         }
         vec![this]
     })
@@ -555,7 +576,7 @@ fn checked_iterator_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
         [proxy, first + 4 * (mode - 1)]
     };
     if mode == 0 {
-        e.register(INVALID, |_, _| panic!("unbound iterator"));
+        invalid_parameter_fixture::install_invalid_parameter(e, |_, _| panic!("unbound iterator"));
     }
     if mode == 4 {
         e.map(0, 0x1000);
@@ -985,10 +1006,11 @@ fn shadow_chunk() {
     .setup(|e, c| {
         world(e);
         malformed(e);
-        e.register(0x00ec_6cc4, |e, a| {
-            e.mem.set_cstr(a[0], b"bad");
-            3u32.into_ret()
-        });
+        // `vsprintf` runs (the CRT's) in the thread's data block, over a format that is the
+        // message itself.
+        let ptd = thread_data(e);
+        printf_fixture::install_printf(e, ptd);
+        e.mem.set_cstr(0x010a_558c, b"bad");
         let mut bytes = Vec::new();
         if c.word(0) == 1 {
             for axis in 0x4652..=0x4654 {
@@ -1319,7 +1341,9 @@ fn resize_leaf_textures() {
         }
         if c.word(0) == 3 {
             e.mem.set_u32(this + 0x10, first - TEXTURE);
-            e.register(INVALID, |_, _| panic!("reversed string-vector range"));
+            invalid_parameter_fixture::install_invalid_parameter(e, |_, _| {
+                panic!("reversed string-vector range")
+            });
         }
         let mut args = vec![this, c.word(1)];
         let mut texture = [0; 21];

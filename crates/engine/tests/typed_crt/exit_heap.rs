@@ -1,11 +1,13 @@
-//! The exit and heap locks' helpers, `_V6_HeapAlloc`, `__callnewh` and the vector destructor's
-//! `__finally` block (`engine_typed::crt::exit_heap`), each against its translation.
+//! `__onexit`, the exit and heap locks' helpers, `_V6_HeapAlloc`, `__callnewh` and the vector
+//! destructor's `__finally` block (`engine_typed::crt::exit_heap`), each against its translation.
 //!
 //! What stands in, besides the family's [`world`]: the critical-section imports the family's
-//! `_lock` and `_unlock` reach (the lock table's sections all set up), the small-block heap's
-//! stand-ins ([`sbh::heap_world`]), the new handler and the vector's destructor, each logging its
-//! words; the destructor runs under the family's `__ArrayUnwind`.
+//! `_lock` and `_unlock` reach (the lock table's sections all set up), the exit table's pointers,
+//! `_msize` and `__realloc_crt` of `__onexit_nolock`'s tests ([`runtime::onexit_world`]), the
+//! small-block heap's stand-ins ([`sbh::heap_world`]), the new handler and the vector's destructor,
+//! each logging its words; the destructor runs under the family's `__ArrayUnwind`.
 
+use super::runtime::{onexit_world, ONEXIT_FUNCTION, ONEXIT_INPUTS};
 use super::sbh::{heap_world, lock_world};
 use super::*;
 use engine_typed::crt::exit_heap;
@@ -50,6 +52,24 @@ fn onexit_finally() {
         .common()
         .inputs(&[Input::Of(&[0])])
         .setup(locks)
+        .run()
+        .assert_same();
+}
+
+/// Every table `__onexit_nolock`'s test builds (empty, with room, full and growing by its size or
+/// by 0x800, the reallocation failing once or twice, the end below the start, byte counts at the
+/// limits whose sums wrap), under the exit lock.
+#[test]
+fn onexit() {
+    Diff::new(entry!(0x00ec_6553, exit_heap::onexit(u32) -> u32))
+        .common()
+        .inputs(&ONEXIT_INPUTS)
+        .max_cases(200)
+        .setup(|e, case| {
+            onexit_world(e, case);
+            lock_world(e);
+            vec![ONEXIT_FUNCTION]
+        })
         .run()
         .assert_same();
 }
