@@ -18,6 +18,7 @@
 use super::{
     crt_a, crt_d, locale, locale3, mem, signed, string, thread_data, threads, unsigned, FAMILY,
 };
+use engine_core::abi::Unread;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr, Ret};
 
 /// `_malloc_crt` (`00ed0cdf`), `__calloc_crt` (`00ed0d24`: count, size) and `free` (`00ecd291`),
@@ -353,15 +354,15 @@ pub fn setlocale_get_all(e: &mut Engine, info: u32) -> u32 {
 
 // Typed from 00ecfc20
 /// `__expandlocale`, cdecl: a locale text, the target, its size, an `LC_ID` out (six bytes, may be
-/// null), a code page out (may be null), and a sixth word callers push that it does not read. The
-/// thread's cache (`_getptd` + 0x9C: the `LC_ID` at +0x20, the code page at +0x28, the last text at
-/// +0x2C, its expansion at +0xAF) answers repeated texts. Null text, target or size: 0. `"C"`
-/// copies `"C"` (`strcpy_s`), clears the outs and answers the target. A text shorter than 0x83 that
-/// equals the cached expansion or text is taken from the cache; otherwise it is split
-/// (`___lc_strtolc`), qualified (`___get_qualified_locale`; either failing answers 0), the cache's
-/// code page set from the `LC_ID`'s third word, its expansion rebuilt (`___lc_lctostr`) and the text
-/// remembered (`strncpy_s`; an empty or too long text as `""`). The outs are copied from the cache,
-/// the expansion copied to the target, and the cache's expansion answered.
+/// null), a code page out (may be null), and a sixth word callers push that it does not read (five
+/// words call it too). The thread's cache (`_getptd` + 0x9C: the `LC_ID` at +0x20, the code page at
+/// +0x28, the last text at +0x2C, its expansion at +0xAF) answers repeated texts. Null text, target
+/// or size: 0. `"C"` copies `"C"` (`strcpy_s`), clears the outs and answers the target. A text
+/// shorter than 0x83 that equals the cached expansion or text is taken from the cache; otherwise it
+/// is split (`___lc_strtolc`), qualified (`___get_qualified_locale`; either failing answers 0), the
+/// cache's code page set from the `LC_ID`'s third word, its expansion rebuilt (`___lc_lctostr`) and
+/// the text remembered (`strncpy_s`; an empty or too long text as `""`). The outs are copied from
+/// the cache, the expansion copied to the target, and the cache's expansion answered.
 pub fn expandlocale(
     e: &mut Engine,
     locale: u32,
@@ -369,7 +370,7 @@ pub fn expandlocale(
     size: u32,
     id_out: u32,
     code_page_out: u32,
-    _unread: u32,
+    _unread: Unread,
 ) -> u32 {
     let ptd: u32 = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     let cache = ptd.wrapping_add(0x9c);
@@ -478,7 +479,15 @@ pub fn setlocale_set_cat(e: &mut Engine, info: u32, locale: u32, category: u32) 
         let expanded: u32 = typed_call!(
             FAMILY,
             0x00ec_fc20,
-            expandlocale(e, locale, name, 0x83u32, new_id, new_code_page, category)
+            expandlocale(
+                e,
+                locale,
+                name,
+                0x83u32,
+                new_id,
+                new_code_page,
+                Unread(category)
+            )
         );
         if expanded == 0 {
             return 0;
@@ -655,7 +664,7 @@ pub fn setlocale_nolock(e: &mut Engine, info: u32, locale: u32, category: u32) -
         let expanded: u32 = typed_call!(
             FAMILY,
             0x00ec_fc20,
-            expandlocale(e, locale, buffer, 0x83u32, 0u32, 0u32, 0u32)
+            expandlocale(e, locale, buffer, 0x83u32, 0u32, 0u32, Unread(0))
         );
         if expanded == 0 {
             return 0;
@@ -929,7 +938,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_faa3, setlocale_get_all(u32) -> u32),
         entry!(
             0x00ec_fc20,
-            expandlocale(u32, u32, u32, u32, u32, u32) -> u32
+            expandlocale(u32, u32, u32, u32, u32, Unread) -> u32
         ),
         entry!(0x00ec_fe51, setlocale_set_cat(u32, u32, u32) -> u32),
         entry!(0x00ed_0153, setlocale_nolock(u32, u32, u32) -> u32),

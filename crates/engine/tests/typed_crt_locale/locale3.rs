@@ -12,6 +12,7 @@
 
 use super::lcmap::{count, lc_map_stand_ins, LC_MAP_MODE};
 use super::*;
+use engine_core::abi::Unread;
 use engine_typed::crt::locale3;
 
 /// A page for a multibyte information to fill, a lower-case map, a C locale object and blocks.
@@ -412,11 +413,12 @@ fn locale3_getlocaleinfo() {
     .assert_same();
 }
 
+/// With the sixth word its caller pushes or without it.
 #[test]
 fn locale3_crt_get_locale_info_w() {
     Diff::new(entry!(
         0x00ee_1df7,
-        locale3::crt_get_locale_info_w(u32, u32, u32, u32, u32, u32) -> u32
+        locale3::crt_get_locale_info_w(u32, u32, u32, u32, u32, Unread) -> u32
     ))
     .by_address()
     .inputs(&[
@@ -424,17 +426,19 @@ fn locale3_crt_get_locale_info_w() {
         Input::Of(&[0x14, 0x15, 0x77]),
         Input::Of(&[4, 1]),
         Input::Of(THREADS),
+        Input::Of(&[6, 5]),
     ])
     .setup(|e, case| {
         mb_world(e, 0, case.word(3));
-        vec![
+        let words = [
             case.word(0),
             0x409,
             case.word(1),
             OUT + 0x200,
             case.word(2),
             0,
-        ]
+        ];
+        words[..case.word(4) as usize].to_vec()
     })
     .run()
     .assert_same();

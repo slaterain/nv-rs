@@ -12,6 +12,7 @@
 
 use super::locale3::{logs, mb_world, MALLOC_CRT_FAILS};
 use super::*;
+use engine_core::abi::Unread;
 use engine_core::AbiFn;
 use engine_typed::crt::locale2;
 
@@ -507,12 +508,13 @@ fn expand_cache(e: &Engine, state: u32) {
 }
 
 /// `__expandlocale`: no text, target or size; `"C"`; texts cached by expansion or text, split and
-/// qualified (either failing), empty or too long to remember; outs or none; a target too small.
+/// qualified (either failing), empty or too long to remember; outs or none; a target too small;
+/// with the sixth word its callers push or without it.
 #[test]
 fn locale2_expandlocale() {
     Diff::new(entry!(
         0x00ec_fc20,
-        locale2::expandlocale(u32, u32, u32, u32, u32, u32) -> u32
+        locale2::expandlocale(u32, u32, u32, u32, u32, Unread) -> u32
     ))
     .by_address()
     .inputs(&[
@@ -520,6 +522,7 @@ fn locale2_expandlocale() {
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[1, 0]),
         Input::Of(&[0, 1, 2]),
+        Input::Of(&[6, 5]),
     ])
     .setup(|e, case| {
         l2_world(e, 0);
@@ -538,7 +541,8 @@ fn locale2_expandlocale() {
         } else {
             (0, 0)
         };
-        vec![pick(case.word(0)), target, size, id, code_page, 0x1234]
+        let words = [pick(case.word(0)), target, size, id, code_page, 0x1234];
+        words[..case.word(4) as usize].to_vec()
     })
     .run()
     .assert_same();

@@ -12,6 +12,7 @@
 //! `/GS` cookie checks are left out, as in the translations.
 
 use super::{locale, low_byte, low_half, math, mem, move_up, string, thread_data, threads, FAMILY};
+use engine_core::abi::Unread;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `free` (`00ecd291`), `_malloc_crt` (`00ed0cdf`) and `__calloc_crt` (`00ed0d24`: count, size),
@@ -436,7 +437,7 @@ pub fn getlocaleinfo(
     let read: u32 = typed_call!(
         FAMILY,
         0x00ee_1df7,
-        crt_get_locale_info_w(e, locale, lcid, field, INT_FIELD_BUFFER, 4u32, 0u32)
+        crt_get_locale_info_w(e, locale, lcid, field, INT_FIELD_BUFFER, 4u32, Unread(0))
     );
     if read == 0 {
         return -1;
@@ -525,7 +526,7 @@ fn string_field(e: &mut Engine, locale: u32, lcid: u32, field: u32, out: u32) ->
 
 // Typed from 00ee1df7
 /// `__crtGetLocaleInfoW` (cdecl: locale, locale id, field, buffer, size, and a sixth word its one
-/// caller pushes that it does not read): `GetLocaleInfoW` with the four after the locale, inside a
+/// caller pushes that it does not read, so five words call it too): `GetLocaleInfoW` with the four after the locale, inside a
 /// `_LocaleUpdate` of the locale. Answers its result.
 pub fn crt_get_locale_info_w(
     e: &mut Engine,
@@ -534,7 +535,7 @@ pub fn crt_get_locale_info_w(
     field: u32,
     buffer: u32,
     size: u32,
-    _unread: u32,
+    _unread: Unread,
 ) -> u32 {
     with_locale_update(e, locale, |e, _| {
         e.call(GET_LOCALE_INFO_W, &args![lcid, field, buffer, size])
@@ -685,7 +686,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_2af0, getlocaleinfo(u32, u32, u32, u32, u32) -> i32),
         entry!(
             0x00ee_1df7,
-            crt_get_locale_info_w(u32, u32, u32, u32, u32, u32) -> u32
+            crt_get_locale_info_w(u32, u32, u32, u32, u32, Unread) -> u32
         ),
         entry!(
             0x00ee_1f6a,

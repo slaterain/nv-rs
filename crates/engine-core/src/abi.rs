@@ -213,6 +213,32 @@ impl Arg for u64 {
     }
 }
 
+/// A word that callers push and the function never reads (a cdecl caller's extra argument): a direct
+/// `typed_call!` notes it as the call by address passes it, and the registered entry takes it when
+/// the caller gave it and does without it when not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Unread(pub u32);
+
+impl Arg for Unread {
+    const WORDS: usize = 1;
+    fn take(words: &[u32], i: &mut usize) -> Self {
+        match words.get(*i) {
+            Some(&w) => {
+                *i += 1;
+                Unread(w)
+            }
+            None => Unread(0),
+        }
+    }
+    fn put(self, out: &mut Vec<u32>) {
+        out.push(self.0)
+    }
+    #[inline]
+    fn put_words(self, out: &mut Words) {
+        out.push(self.0)
+    }
+}
+
 /// A 4x4 matrix passed by value: its sixteen words on the stack, in order.
 impl Arg for [u32; 16] {
     const WORDS: usize = 16;
@@ -679,6 +705,20 @@ macro_rules! entry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unread_word_is_taken_when_given_and_done_without_when_not() {
+        fn f(_: &mut Engine, a: u32, unread: Unread) -> u32 {
+            a + unread.0
+        }
+        let (_, entry) = crate::entry!(0x0040_1000, f(u32, Unread) -> u32);
+        let mut e = Engine::new_untyped_for_test();
+        assert_eq!(entry(&mut e, &[5, 7]).eax, 12);
+        assert_eq!(entry(&mut e, &[5]).eax, 5);
+        let mut words = Vec::new();
+        Unread(9).put(&mut words);
+        assert_eq!(words, [9]);
+    }
 
     #[test]
     fn stl_argument_recovery_requires_matching_words_and_a_live_area() {

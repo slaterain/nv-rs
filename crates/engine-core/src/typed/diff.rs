@@ -1190,11 +1190,15 @@ const RUN_TIME_LIMIT: Duration = Duration::from_secs(30);
 static RUNS: Mutex<BTreeMap<u64, (Instant, String)>> = Mutex::new(BTreeMap::new());
 static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
 static WATCHDOG: Once = Once::new();
+/// How long the watchdog waits for its message to be written before it ends the process.
+const MESSAGE_WAIT: Duration = Duration::from_secs(2);
 
 /// One side's run, watched while it lasts. A thread looks at every run once a second and ends the
 /// test process with libtest's failure status when one has gone past [`RUN_TIME_LIMIT`]: a run
 /// can't be stopped from outside its thread, and the test would otherwise hang the suite. The
-/// message goes to the process's stderr, past libtest's capture.
+/// message goes to the process's stderr, past libtest's capture, from a thread of its own: the
+/// hung run may hold stderr's lock, so the process ends after [`MESSAGE_WAIT`] whether or not the
+/// message got out.
 struct RunWatch(u64);
 
 impl RunWatch {
@@ -1224,18 +1228,29 @@ impl Drop for RunWatch {
 fn watch_runs() {
     loop {
         std::thread::sleep(Duration::from_secs(1));
-        let runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((started, what)) = runs
+        let overdue = RUNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .values()
             .find(|(started, _)| started.elapsed() > RUN_TIME_LIMIT)
-        {
-            let _ = writeln!(
-                std::io::stderr(),
-                "{what} has run for {}s, past the {}s a run may take: most likely a loop that \
-                 makes no calls, which the call budget can't stop. Ending the test process.",
-                started.elapsed().as_secs(),
-                RUN_TIME_LIMIT.as_secs()
-            );
+            .map(|(started, what)| {
+                format!(
+                    "{what} has run for {}s, past the {}s a run may take: most likely a loop \
+                     that makes no calls, which the call budget can't stop. Ending the test \
+                     process.",
+                    started.elapsed().as_secs(),
+                    RUN_TIME_LIMIT.as_secs()
+                )
+            });
+        if let Some(message) = overdue {
+            let (written, wait) = std::sync::mpsc::channel();
+            let _ = std::thread::Builder::new()
+                .name("diff watchdog message".into())
+                .spawn(move || {
+                    let _ = writeln!(std::io::stderr(), "{message}");
+                    let _ = written.send(());
+                });
+            let _ = wait.recv_timeout(MESSAGE_WAIT);
             std::process::exit(101);
         }
     }
