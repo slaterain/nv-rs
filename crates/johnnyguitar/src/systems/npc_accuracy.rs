@@ -129,6 +129,7 @@ fn factions_in_list(e: &Engine, list: u32) -> Vec<u32> {
         .into_iter()
         .filter(|&rank| rank != 0 && (e.mem.u8(rank + 4) as i8) >= 0)
         .map(|rank| e.mem.u32(rank))
+        // A null faction is skipped (5.28 reads `pRank->pFaction->GetFormID()` unchecked).
         .filter(|&faction| faction != 0)
         .map(|faction| super::form_id(e, faction))
         .collect()
@@ -157,6 +158,8 @@ fn factions_of(e: &mut Engine, actor: u32, base: u32) -> Vec<u32> {
 fn actor_multiplier(e: &mut Engine, actor: u32) -> f64 {
     let actor_id = super::form_id(e, actor);
     let base = permanent_base(e, actor);
+    // No base: no base multiplier and no base factions (5.28 reads the null base's form id and
+    // faction list unchecked).
     let base_id = (base != 0).then(|| super::form_id(e, base));
     let style = combat_style(e, actor);
     let style_id = (style != 0).then(|| super::form_id(e, style));

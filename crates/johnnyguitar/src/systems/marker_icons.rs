@@ -41,6 +41,8 @@ pub fn set(e: &mut Engine, marker: u32, path: &[u8]) {
     let copy = super::heap_copy(e, path);
     let old = icons(e).insert(id, copy);
     if let Some(old) = old {
+        // As 5.28: its `delete[]` is `BSMemory::free` too (`JohnnyGuitarNVSE.cpp`'s
+        // `BS_ALLOCATORS` puts the DLL's `new` and `delete` on the game heap).
         super::heap_free(e, old);
     }
 }

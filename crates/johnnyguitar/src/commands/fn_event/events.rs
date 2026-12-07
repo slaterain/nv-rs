@@ -429,6 +429,7 @@ fn dying(e: &mut Engine, actor: u32) {
         return;
     }
     let name = e.call(FULL_NAME, &[actor]).u32();
+    // A null name counts as unnamed (5.28 reads `GetFullName()[0]` unchecked).
     let named = name != 0 && e.mem.u8(name) != 0;
     if !named && actor != e.mem.u32(PLAYER) {
         return;
