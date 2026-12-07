@@ -267,7 +267,7 @@ pub fn memset_wrapper(e: &mut Engine, dst: Ptr, c: i32, n: u32) -> Ptr {
 }
 
 /// `errno` set, then the invalid-parameter report with five zeros.
-fn invalid(e: &mut Engine, code: u32) -> u32 {
+pub(crate) fn invalid(e: &mut Engine, code: u32) -> u32 {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, super::math::errno(e));
     e.mem.set_u32(slot.addr(), code);
     typed_call!(

@@ -5,6 +5,11 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
@@ -41,12 +46,6 @@ const IN_PLACE: &[u32] = &[
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
-        ..Ret::default()
-    }
-}
-fn real(st0: f64) -> Ret {
-    Ret {
-        st0,
         ..Ret::default()
     }
 }
@@ -127,7 +126,7 @@ fn world(e: &mut Engine) {
         e.mem.free(a[1]);
         ret(0)
     });
-    e.register(0x00ec_7c56, |e, _| {
+    invalid_parameter_fixture::install_invalid_parameter(e, |e, _| {
         let n = e.mem.u32(LOG);
         e.mem.set_u32(LOG, n + 1);
         ret(0)
@@ -160,10 +159,7 @@ fn world(e: &mut Engine) {
             ret(a[0])
         });
     }
-    fn trig_arg(a: &[u32]) -> f64 {
-        f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
-    }
-    e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
+    trig_fixture::install_trig(e);
 }
 
 fn element(e: &mut Engine, at: u32, stride: u32, tag: u32) {

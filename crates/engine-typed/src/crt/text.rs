@@ -15,10 +15,8 @@ use super::{
     SCAN,
 };
 use engine_core::x87::x87_load64;
-use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
+use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__gcvt_s` (`00ecdbf6`, cdecl: buffer, size, the double, digits).
-const GCVT_S: u32 = 0x00ec_dbf6;
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 /// The initial locale object `strtol` passes while the locale is unchanged.
@@ -149,7 +147,7 @@ pub fn strncpy(e: &mut Engine, dest: u32, source: u32, count: u32) -> u32 {
 
 /// The `_LocaleUpdate` destructor `strtoxl` inlines: when the constructor set the "updated" byte
 /// (+0x0C), bit 1 of the thread data's `_ownlocale` (+0x70) is cleared.
-fn locale_update_release(e: &Engine, update: u32) {
+pub(crate) fn locale_update_release(e: &Engine, update: u32) {
     if e.mem.u8(update.wrapping_add(0xc)) != 0 {
         let at = e.mem.u32(update.wrapping_add(8)).wrapping_add(0x70);
         let own = e.mem.u32(at);
@@ -327,9 +325,11 @@ pub fn strtol(e: &mut Engine, text: u32, end: u32, base: i32) -> i32 {
 /// null.
 pub fn gcvt(e: &mut Engine, value: f64, digits: i32, buffer: u32) -> u32 {
     let value = x87_load64(value.to_bits());
-    let failed = e
-        .call(GCVT_S, &args![buffer, 0xffff_ffffu32, value, digits])
-        .u32();
+    let failed = typed_call!(
+        FAMILY,
+        0x00ec_dbf6,
+        super::cvt::gcvt_s(e, Ptr::new(buffer), 0xffff_ffffu32, value, unsigned(digits))
+    );
     if failed == 0 {
         buffer
     } else {

@@ -6,10 +6,11 @@
 //!
 //! What stands in: the effect items' and settings' accessors (reading those fields), the list's
 //! append and first-node removal (doing their work), the allocator (failing when the test asks),
-//! the plugin file's chunks, the form lookup and its cast, the condition test, the text buffers'
-//! copy, append and format, the player's multipliers and the entry points, and the stats menu's
-//! status list (its `Register` makes an entry from the effect, its destructor only logs). The usage
-//! monitor setting (`00408b50`) and the conditions' address (`00409140`) run as the game's.
+//! the plugin file's chunks, the form lookup and its cast (in `Load`'s test), the condition test,
+//! the text buffers' copy, append and format, the player's multipliers and the entry points, and
+//! the stats menu's status list (its `Register` makes an entry from the effect, its destructor only
+//! logs). The usage monitor setting (`00408b50`) and the conditions' address (`00409140`) run as
+//! the game's.
 
 use engine_core::extend::{jip_patches, Owner, SiteSlot};
 use engine_core::prelude::*;
@@ -299,13 +300,6 @@ fn world(e: &mut Engine) {
             0
         })
     });
-    e.register(0x00ec_43fb, |e, a| {
-        ret(if a[0] != 0 && e.mem.u32(a[0]) == SETTING_MARK {
-            a[0]
-        } else {
-            0
-        })
-    });
     e.register(0x0040_2d00, |e, a| {
         e.mem.set_u32(a[0], 0x0101_0000);
         e.mem.set_u32(a[0] + 4, 0x0202_0000);
@@ -378,6 +372,18 @@ fn world(e: &mut Engine) {
     e.register(0x0040_6de0, |e, a| {
         e.mem.set_u32(a[0], 0x0101_2651);
         ret(0)
+    });
+}
+
+/// The cast (`__RTDynamicCast`, the crt family's): finds the objects marked as settings. Only
+/// `Load`'s test casts, and it leaves the crt family out; the tests that name it watch the cast.
+fn cast(e: &mut Engine) {
+    e.register(0x00ec_43fb, |e, a| {
+        ret(if a[0] != 0 && e.mem.u32(a[0]) == SETTING_MARK {
+            a[0]
+        } else {
+            0
+        })
     });
 }
 
@@ -621,6 +627,7 @@ fn magic_effect_list_load() {
     .max_cases(1000)
     .setup(|e, case| {
         world(e);
+        cast(e);
         let x = effects(e);
         let list = list_variant(e, &x, 1);
         let chunk = [CHUNK_CTDA, CHUNK_EFID, 0x4c4c_5546][case.word(0) as usize];

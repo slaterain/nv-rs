@@ -20,21 +20,9 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `free` (`00ecd291`, overridable), cdecl, one word.
 const FREE: u32 = 0x00ec_d291;
-/// `__calloc_crt` (`00ed0d24`, overridable), `strcpy_s` (`00ec65a6`) and `__invoke_watson`
-/// (`00ec7b08`).
+/// `__calloc_crt` (`00ed0d24`, overridable) and `__invoke_watson` (`00ec7b08`).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-/// The routines the null-locale wrappers pass on to, the locale last: `_mbsnbcpy_l`
-/// (`00eca820`), `__wcstombs_l_helper` (`00ecaa70`), `__wcstombs_s_l` (`00ecaccc`),
-/// `__mbsnbcmp_l` (`00ecb6df`), `__mbsnbicmp_l` (`00ecb863`) and `_strtod_l` (`00ecde0e`: two
-/// words and a locale, a double in `ST0`).
-const MBSNBCPY_L: u32 = 0x00ec_a820;
-const WCSTOMBS_L_HELPER: u32 = 0x00ec_aa70;
-const WCSTOMBS_S_L: u32 = 0x00ec_accc;
-const MBSNBCMP_L: u32 = 0x00ec_b6df;
-const MBSNBICMP_L: u32 = 0x00ec_b863;
-const STRTOD_L: u32 = 0x00ec_de0e;
 /// The import slots of KERNEL32 `FlushFileBuffers` and `GetLastError`.
 const FLUSH_FILE_BUFFERS: u32 = 0x00fd_f138;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
@@ -103,23 +91,32 @@ pub fn printf_finally(e: &mut Engine) {
 // Typed from 00eca903
 /// `_mbsnbcpy`, cdecl: target, source, byte count; `_mbsnbcpy_l` with no locale.
 pub fn mbsnbcpy(e: &mut Engine, target: u32, source: u32, count: u32) -> u32 {
-    e.call(MBSNBCPY_L, &args![target, source, count, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_a820,
+        super::mbs::mbsnbcpy_l(e, target, source, count, 0u32)
+    )
 }
 
 // Typed from 00ecacb2
 /// `_wcstombs`, cdecl: target, wide text, count; `__wcstombs_l_helper` with no locale.
 pub fn wcstombs(e: &mut Engine, target: u32, text: u32, count: u32) -> u32 {
-    e.call(WCSTOMBS_L_HELPER, &args![target, text, count, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_aa70,
+        super::wide::wcstombs_l_helper(e, target, text, count, 0u32)
+    )
 }
 
 // Typed from 00ecad86
 /// `_wcstombs_s`, cdecl: count out, target, its size, wide text, count; `__wcstombs_s_l` with no
 /// locale.
 pub fn wcstombs_s(e: &mut Engine, out: u32, target: u32, size: u32, text: u32, count: u32) -> u32 {
-    e.call(WCSTOMBS_S_L, &args![out, target, size, text, count, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_accc,
+        super::mbs::wcstombs_s_l(e, out, target, size, text, count, 0u32)
+    )
 }
 
 // Typed from 00ecb39e
@@ -143,13 +140,21 @@ pub fn fseek_finally(e: &mut Engine, stream: u32) {
 // Typed from 00ecb849
 /// `_mbsnbcmp`, cdecl: two texts and a byte count; `__mbsnbcmp_l` with no locale.
 pub fn mbsnbcmp(e: &mut Engine, a: u32, b: u32, count: u32) -> u32 {
-    e.call(MBSNBCMP_L, &args![a, b, count, 0u32]).u32()
+    unsigned(typed_call!(
+        FAMILY,
+        0x00ec_b6df,
+        super::mbs::mbsnbcmp_l(e, a, b, count, 0u32)
+    ))
 }
 
 // Typed from 00ecba8e
 /// `_mbsnbicmp`, cdecl: two texts and a byte count; `__mbsnbicmp_l` with no locale.
 pub fn mbsnbicmp(e: &mut Engine, a: u32, b: u32, count: u32) -> u32 {
-    e.call(MBSNBICMP_L, &args![a, b, count, 0u32]).u32()
+    unsigned(typed_call!(
+        FAMILY,
+        0x00ec_b863,
+        super::mbs::mbsnbicmp_l(e, a, b, count, 0u32)
+    ))
 }
 
 // Typed from 00eccc1c
@@ -322,9 +327,11 @@ pub fn strerror(e: &mut Engine, number: u32) -> u32 {
     }
     let buffer = e.mem.u32(slot);
     let message: u32 = typed_call!(FAMILY, 0x00ec_db1a, get_sys_err_msg(e, number));
-    let refused = e
-        .call(STRCPY_S, &args![buffer, STRERROR_BUFFER, message])
-        .u32();
+    let refused = typed_call!(
+        FAMILY,
+        0x00ec_65a6,
+        super::string_b::strcpy_s(e, Ptr::new(buffer), STRERROR_BUFFER, Ptr::new(message))
+    );
     if refused != 0 {
         e.call(INVOKE_WATSON, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
     }
@@ -335,7 +342,7 @@ pub fn strerror(e: &mut Engine, number: u32) -> u32 {
 /// `strtod`, cdecl: text and end pointer; `_strtod_l` with no locale, the double it leaves in
 /// `ST0`.
 pub fn strtod(e: &mut Engine, a: u32, b: u32) -> f64 {
-    e.call(STRTOD_L, &args![a, b, 0u32]).f64()
+    typed_call!(FAMILY, 0x00ec_de0e, super::mbs::strtod_l(e, a, b, 0u32))
 }
 
 // Typed from 00ed049c

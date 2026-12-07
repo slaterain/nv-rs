@@ -2849,8 +2849,7 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
             e.mem.set_u32(a[0] + 0x48, 0);
             Ret::default()
         });
-        e.register(COSINE, |_, a| f64::take(a, &mut 0).cos().into_ret());
-        e.register(SINE, |_, a| f64::take(a, &mut 0).sin().into_ret());
+        super::trig_fixture::install_trig(e);
         vec![this.addr()]
     })
     .run()

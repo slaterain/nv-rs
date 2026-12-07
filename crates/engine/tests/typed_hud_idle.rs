@@ -127,8 +127,8 @@ fn world(e: &mut Engine) {
     for stub in [0x00fd_f05c, 0x00fd_f100, 0x00aa_4060, 0x00fd_f094] {
         e.register_double(stub, |_, _| Ret::default());
     }
-    // `__onexit` (`00ec6553`) takes the function, so the C runtime's `atexit` answers 0.
-    e.register_double(0x00ec_6553, |_, a| ret(a[0]));
+    // The C runtime's `atexit` and `__onexit` under it run (crt family).
+    exit_table(e);
     e.register_double(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
     e.register_double(0x00fd_0104, |e, a| ret(e.mem.alloc(a[1].max(1) * 4)));
     e.register_double(0x00fd_0108, |_, _| Ret::default());
@@ -152,6 +152,26 @@ fn world(e: &mut Engine) {
         ret(10_000 + (a[0] & 0xfff))
     });
     e.mem.set_f32(0x011d_979c, 200.0);
+}
+
+/// What the C runtime's `__onexit` (the crt family's, under `atexit`) reaches: the exit lock's
+/// section (lock 8 of the table at `011c28a8`; the critical section imports do nothing), the
+/// pointers passing unchanged (no thread block: `TlsGetValue` answers 0; no `EncodePointer` or
+/// `DecodePointer` in `KERNEL32.DLL`: `GetProcAddress` answers 0) and the exit table
+/// (`__onexitbegin`, `__onexitend`) an empty block with room, whose size `_msize` answers. The
+/// function is stored in it and answered, so `atexit` answers 0.
+fn exit_table(e: &mut Engine) {
+    const SIZE: u32 = 0x100;
+    e.map(0x011c_1000, 0x2000);
+    e.map(0x0127_1000, 0x1000);
+    e.mem.set_u32(0x011c_28e8, 0x011c_2f00);
+    e.register_double(0x00fd_f044, |_, _| ret(0));
+    e.register_double(0x00fd_f198, |_, _| ret(0x7000_0000));
+    e.register_double(0x00fd_f0ac, |_, _| ret(0));
+    let table = e.mem.alloc(SIZE);
+    e.mem.set_u32(0x0127_1a8c, table);
+    e.mem.set_u32(0x0127_1a88, table);
+    e.register_double(0x00ec_d31f, |_, _| ret(SIZE));
 }
 
 /// The families and the comparison settings every test of this file uses.

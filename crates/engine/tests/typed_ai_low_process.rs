@@ -17,10 +17,14 @@
 //! time's limit) are seeded too; the page at 0 is mapped, so a read through a null pointer reads
 //! zeros on both sides.
 //!
-//! What stands in: every callee the code calls by address. Each counts its calls, keeps its last
-//! two words and answers the next of eight seeded words. What runs as itself: the family's own
-//! functions, those of the families its typed calls reach (the leaves, the AI queries, the CRT's
-//! `memset` and `operator new`) and the translations of the callees the typed code does in place.
+//! What stands in: every callee the code calls by address but `__RTDynamicCast`. Each counts its
+//! calls, keeps its last two words and answers the next of eight seeded words. What runs as itself:
+//! the family's own functions, those of the families its typed calls reach (the leaves, the AI
+//! queries, the CRT's `memset`, `operator new` and `__RTDynamicCast`) and the translations of the
+//! callees the typed code does in place. The cast reads RTTI records: each object with a vtable is
+//! of a class of its own, each type found at the offset that gives the actor or the target, or not
+//! found, turning with the seed ([`World::give_records`]); the functions whose branches turn on a
+//! cast run each world in all three turns ([`MOST_TURNS`]).
 //! [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds take each deep
 //! branch.
 
@@ -29,7 +33,11 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{low_process, AI};
 use engine_typed::ai_queries::AI_QUERIES;
-use engine_typed::crt::CRT;
+use engine_typed::crt::{rtti, CRT};
+
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -45,6 +53,39 @@ const SLOT_LAST: u32 = CONTROL + 0x4000;
 const LISTS: u32 = CONTROL + 0x3000;
 /// The bucket tables the allocator gives.
 const BUFFER: u32 = 0x0400_0000;
+/// The objects' RTTI records.
+const RECORDS: u32 = 0x0380_0000;
+
+/// `__RTDynamicCast`, the CRT's: it runs as itself, reading the records.
+const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+/// The types the code casts from (`MobileObject`, `BaseProcess`, `TESForm`, then those it also
+/// casts to: `TESObjectREFR`, `TESPackage`, `TESBoundObject`), each class's last bases, so a type
+/// cast to that a class does not find is not found after `TESForm` either.
+const CAST_SOURCES: &[u32] = &[
+    0x0118_4920,
+    0x0118_a6b8,
+    0x0118_3028,
+    0x0118_41cc,
+    0x0118_46a0,
+    0x0118_3108,
+];
+/// The types the code casts to: `Actor`, `TESNPC`, `TESCreature`, `TESObjectLIGH`, `BGSListForm`,
+/// `AlarmPackage`, the four process levels, `TESObjectREFR`, `TESPackage` and `TESBoundObject`.
+const CAST_TARGETS: &[u32] = &[
+    0x0118_46d4,
+    0x0118_3a1c,
+    0x0118_3a00,
+    0x0118_3938,
+    0x0118_63d4,
+    0x011a_39c8,
+    0x0118_a6d4,
+    0x0118_c64c,
+    0x011a_3668,
+    0x011a_364c,
+    0x0118_41cc,
+    0x0118_46a0,
+    0x0118_3108,
+];
 
 /// The slots the code calls, each a stand-in unless the seed gives the exe's body.
 const SLOTS: &[u32] = &[
@@ -199,7 +240,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x008e_7c50, UNREAD),           // the request's flag (in place: not doubled)
     (0x008e_7c20, UNREAD),           // its angle (in place: not doubled)
     (0x008b_3630, UNREAD),           // Actor::SetPathfindingGoal
-    (0x00ec_43fb, &[0, ACTOR, TARGET]), // __RTDynamicCast
+    (0x00ec_43fb, &[0, ACTOR, TARGET]), // __RTDynamicCast (drawn; counted in the reach tests)
     (0x0093_7160, UNREAD),           // ModifierList's copy
 ];
 /// The object list's remove.
@@ -267,9 +308,11 @@ const DOUBLES_4: &[(u32, &[u32])] = &[
     (0x0084_aa90, &[0, 0x1001]), // the changed forms' id lookup
     (0x0067_77b0, UNREAD),  // TESPackage::CalculateProcedureType
 ];
-/// The fourth part's double that answers its first word on every call and writes nothing: the
-/// translation of `ProcessFlee` still asks it (inside `GetTimeDelta`, whose answer it drops), the
-/// typed version does not.
+/// The fourth part's double that answers, for an id that is the address of an object with a
+/// vtable, that object, and its first word for any other id, and writes nothing: the translation of
+/// `ProcessFlee` still asks it (inside `GetTimeDelta`, whose answer it drops), the typed version
+/// does not. The ids the world seeds name objects, so the casts of the forms a run loads answer by
+/// each one's class.
 const QUIET: u32 = 0x0048_39c0;
 /// The fourth part's functions whose doubles the second part's world had (drawn, not registered).
 const TYPED_NOW_2: &[u32] = &[0x0090_7260, 0x0091_25b0];
@@ -713,12 +756,29 @@ static MANY: [u32; 64] = seeds();
 static MOST: [u32; 192] = seeds();
 /// More seeds for the fifth part's destinations, whose rarest branches need two rare picks at once.
 static WIDE: [u32; 512] = seeds();
+/// The seeds of the functions whose branches turn on a cast: each of `MANY`'s, `MOST`'s or `WIDE`'s
+/// in each of the three turns of the classes ([`World::give_records`]), so a world that reaches a
+/// cast reaches it with each answer whatever else it draws.
+static MANY_TURNS: [u32; 3 * 64] = turns();
+static MOST_TURNS: [u32; 3 * 192] = turns();
+static WIDE_TURNS: [u32; 3 * 512] = turns();
 
 const fn seeds<const N: usize>() -> [u32; N] {
     let mut out = [0; N];
     let mut i = 0;
     while i < N {
         out[i] = i as u32 + 1;
+        i += 1;
+    }
+    out
+}
+
+/// Seeds `1..=N / 3`, each with the turns 0, 1 and 2 in its high half.
+const fn turns<const N: usize>() -> [u32; N] {
+    let mut out = [0; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = ((i / 3) as u32 + 1) | (((i % 3) as u32) << 16);
         i += 1;
     }
     out
@@ -809,10 +869,17 @@ struct World {
     rng5: u64,
     /// The sixth part's stream (its own tests' worlds only).
     rng6: u64,
+    /// The seed the classes' answers start from ([`World::give_records`]).
+    class_seed: u32,
+    /// The classes' turn: the seed's high half ([`World::give_records`]).
+    turn: usize,
 }
 
 impl World {
+    /// The world of `seed`'s low half, its classes turned by its high half ([`turns`]).
     fn new(e: &mut Engine, seed: u32) -> World {
+        let turn = (seed >> 16) as usize;
+        let seed = seed & 0xffff;
         let mut w = World {
             objects: [0; COUNT],
             rng: (u64::from(seed) ^ 0x9e37_79b9_7f4a_7c15).wrapping_mul(0xbf58_476d_1ce4_e5b9) | 1,
@@ -821,6 +888,8 @@ impl World {
             rng4: (u64::from(seed) ^ 0x6a09_e667_f3bc_c909).wrapping_mul(0xbb67_ae85_84ca_a73b) | 1,
             rng5: (u64::from(seed) ^ 0x3c6e_f372_fe94_f82b).wrapping_mul(0xa54f_f53a_5f1d_36f1) | 1,
             rng6: (u64::from(seed) ^ 0x510e_527f_ade6_82d1).wrapping_mul(0x9b05_688c_2b3e_6c1f) | 1,
+            class_seed: seed,
+            turn,
         };
         e.map(0, 0x1000);
         e.map(CONTROL, 0x5000);
@@ -865,7 +934,8 @@ impl World {
         }
         // Every object but the package target and the buffer has a vtable, and so has the null
         // object (the word at 0), so a call through a null pointer the exe would make answers on both
-        // sides.
+        // sides. A vtable starts a word into its block: the word before it holds its class's
+        // records.
         for i in 0..=COUNT {
             let o = if i < COUNT { w.objects[i] } else { 0 };
             if i < COUNT {
@@ -877,7 +947,7 @@ impl World {
             if (WITH_VTABLE..COUNT).contains(&i) {
                 continue;
             }
-            let vt = e.mem.alloc(2 * ANSWERS);
+            let vt = e.mem.alloc(2 * ANSWERS) + 4;
             e.mem.set_u32(o, vt);
             for &slot in SLOTS {
                 e.mem.set_u32(vt + slot, VT_FN + slot);
@@ -900,6 +970,7 @@ impl World {
                 }
             }
         }
+        w.give_records(e);
         w.seed_fields(e);
         w.seed_globals(e);
         w.seed_part_2(e);
@@ -926,6 +997,36 @@ impl World {
             e.mem.set_u32(vt + 0x350, VT_FN + 0x350);
         }
         w
+    }
+
+    /// The RTTI records `__RTDynamicCast` reads: each object with a vtable is of a class of its own
+    /// that, cast from any type the code casts from, finds each type the code casts to at the
+    /// offset that gives [`ACTOR`] or [`TARGET`], or not at all (null), the answers the stand-in
+    /// drew from. Object `i` answers type `j` of [`CAST_TARGETS`] with one of null, the actor and
+    /// the target: a hash of the seed, `i` and `j` picks where it starts, and the turn moves it on.
+    /// Nothing is drawn, so the three turns of a seed ([`turns`]) give every cast each answer in
+    /// the same world, and the seeds vary each object's answers independently of each other.
+    fn give_records(&self, e: &mut Engine) {
+        Rtti::name_types(e, CAST_SOURCES);
+        Rtti::name_types(e, CAST_TARGETS);
+        let mut records = Rtti::new(e, RECORDS, 0x2000);
+        for i in 0..WITH_VTABLE {
+            let o = self.objects[i];
+            let mut finds = Vec::new();
+            for (j, &ty) in CAST_TARGETS.iter().enumerate() {
+                let mut x = (u64::from(self.class_seed) << 16) | ((i as u64) << 8) | j as u64;
+                x = (x ^ 0x243f_6a88_85a3_08d3).wrapping_mul(0x5be0_cd19_137e_2179);
+                x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                x ^= x >> 31;
+                let answer = [0, ACTOR, TARGET][((x % 3) as usize + self.turn) % 3];
+                if answer != 0 {
+                    finds.push((ty, self.resolve(answer).wrapping_sub(o)));
+                }
+            }
+            let locator = records.class(e, &finds, CAST_SOURCES);
+            let vt = e.mem.u32(o);
+            Rtti::give(e, vt, locator);
+        }
     }
 
     /// The fields that choose the branches.
@@ -1070,6 +1171,26 @@ impl World {
                 let answer = self.pick2(answers);
                 let answer = self.resolve(answer);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
+            }
+            // The cast runs as itself; in the reach tests' worlds a double counts its calls and answers
+            // what it answers.
+            if *addr == RT_DYNAMIC_CAST {
+                if REACHING.with(std::cell::Cell::get) {
+                    e.register_double(*addr, move |e, a| {
+                        let n = e.mem.u32(block);
+                        e.mem.set_u32(block, n + 1);
+                        let word = |i: usize| a.get(i).copied().unwrap_or(0);
+                        ret(rtti::rt_dyn_cast(
+                            e,
+                            word(0),
+                            word(1),
+                            word(2),
+                            word(3),
+                            word(4),
+                        ))
+                    });
+                }
+                continue;
             }
             // A callee done in place runs as itself on the translation's side.
             if IN_PLACE.contains(addr)
@@ -1241,7 +1362,15 @@ impl World {
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
             if *addr == QUIET {
-                e.register_double(*addr, move |e, _| ret(e.mem.u32(block + 4)));
+                let named: Vec<u32> = self.objects[..WITH_VTABLE].to_vec();
+                e.register_double(*addr, move |e, a| {
+                    let id = a.first().copied().unwrap_or(0);
+                    if named.contains(&id) {
+                        ret(id)
+                    } else {
+                        ret(e.mem.u32(block + 4))
+                    }
+                });
                 continue;
             }
             let addr = *addr;
@@ -2527,7 +2656,7 @@ fn targets_greetings_and_schedules() {
         0x0090_c360,
         low_process::update_buffer(Ptr, Ptr, f32)
     ))
-    .in_world(&MANY, |w| {
+    .in_world(&MANY_TURNS, |w| {
         let actor = w.one_of(&[0, ACTOR, TARGET]);
         let time = w.pick(&[
             0x4561_0000,
@@ -2655,7 +2784,7 @@ fn acquire_lists_procedures_and_loads() {
         0x0090_9320,
         low_process::process_remove_worn(Ptr, u32, u8)
     ))
-    .in_world(&MOST, |w| {
+    .in_world(&MOST_TURNS, |w| {
         let mut words = w.process_actor();
         let advance = w.pick(&[0, 1, 0x100]);
         words.push(advance);
@@ -2692,7 +2821,7 @@ fn acquire_lists_procedures_and_loads() {
         0x0091_0820,
         low_process::init_load_game_buffer(Ptr, u32)
     ))
-    .in_world(&MOST, |w| w.process_and(1))
+    .in_world(&MOST_TURNS, |w| w.process_and(1))
     // The embedded package's typed `InitLoadGame_ov2` reads flag 0 (`008c6b00`) in place.
     .ignore_calls(&[0x008c_6b00])
     .run()
@@ -3005,7 +3134,7 @@ fn the_seeds_reach_every_branch() {
     );
     reaches(
         0x0090_c360,
-        &MANY,
+        &MANY_TURNS,
         |w| {
             let actor = w.one_of(&[0, ACTOR, TARGET]);
             let time = w.pick(&[0x4561_0000, 0x4580_0000, 0]);
@@ -3189,7 +3318,7 @@ fn the_seeds_reach_every_branch() {
     );
     reaches(
         0x0090_9320,
-        &MOST,
+        &MOST_TURNS,
         |w| {
             let mut words = w.process_actor();
             let advance = w.pick(&[0, 1, 0x100]);
@@ -3267,7 +3396,7 @@ fn the_seeds_reach_every_branch() {
     );
     reaches(
         0x0091_0820,
-        &MOST,
+        &MOST_TURNS,
         |w| w.process_and(1),
         &[
             "a location kept",
@@ -3441,7 +3570,7 @@ fn location_callback_and_object_test() {
         0x0090_e660,
         low_process::location_callback(u32, u32) -> bool
     ))
-    .in_world_5(&MOST, |w| {
+    .in_world_5(&MOST_TURNS, |w| {
         let reference = w.one_of5(&[0, TARGET, ACTOR, FORM]);
         let actor = w.one_of5(&[0, ACTOR, ACTOR, TARGET]);
         vec![reference, actor]
@@ -3465,11 +3594,11 @@ fn location_callback_and_object_test() {
 #[test]
 fn combat_alarm_and_follow() {
     Diff::new(entry!(0x0090_d000, low_process::process_combat(Ptr, u32)))
-        .in_world_5(&MOST, process_actor_5)
+        .in_world_5(&MOST_TURNS, process_actor_5)
         .run()
         .assert_same();
     Diff::new(entry!(0x0090_d240, low_process::process_alarm(Ptr, u32)))
-        .in_world_5(&MOST, process_actor_5)
+        .in_world_5(&MOST_TURNS, process_actor_5)
         .setup(|e, case| {
             let mut w = World::new(e, case.word(0));
             w.seed_part_5(e);
@@ -3494,7 +3623,7 @@ fn combat_alarm_and_follow() {
         0x0090_8cd0,
         low_process::create_follow_for_escort(Ptr, u32, u32, u32)
     ))
-    .in_world_5(&MANY, escort_follow_words)
+    .in_world_5(&MANY_TURNS, escort_follow_words)
     .setup(|e, case| {
         let mut w = World::new(e, case.word(0));
         w.seed_part_5(e);
@@ -3511,12 +3640,12 @@ fn acquire_ambush_and_guard() {
         0x0090_7d90,
         low_process::evaluate_order_acquire_list(Ptr, u32)
     ))
-    .in_world_5(&MOST, process_actor_5)
+    .in_world_5(&MOST_TURNS, process_actor_5)
     .local_at(0x0090_5820, 1, 4)
     .run()
     .assert_same();
     Diff::new(entry!(0x0090_8f70, low_process::process_acquire(Ptr, Ptr)))
-        .in_world_5(&MOST, process_actor_5)
+        .in_world_5(&MOST_TURNS, process_actor_5)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -3655,7 +3784,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5(
         0x0090_e660,
-        &MOST,
+        &MOST_TURNS,
         |w| {
             let reference = w.one_of5(&[0, TARGET, ACTOR, FORM]);
             let actor = w.one_of5(&[0, ACTOR, ACTOR, TARGET]);
@@ -3683,7 +3812,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5(
         0x0090_d000,
-        &MOST,
+        &MOST_TURNS,
         process_actor_5,
         &[
             "follow",
@@ -3704,7 +3833,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5_in(
         0x0090_d240,
-        &MOST,
+        &MOST_TURNS,
         World::seed_alarm_list,
         process_actor_5,
         &["found", "not found", "a guard", "a guard far off"],
@@ -3745,7 +3874,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5_in(
         0x0090_8cd0,
-        &MANY,
+        &MANY_TURNS,
         World::seed_escort_save,
         escort_follow_words,
         &["a follow package"],
@@ -3753,7 +3882,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5(
         0x0090_7d90,
-        &MOST,
+        &MOST_TURNS,
         process_actor_5,
         &["kept", "deleted", "bought", "a key asked", "stolen"],
         |e, _| {
@@ -3770,7 +3899,7 @@ fn the_fifth_part_reaches_every_branch() {
     );
     reaches_5(
         0x0090_8f70,
-        &MOST,
+        &MOST_TURNS,
         process_actor_5,
         &[
             "the form finishes",
@@ -3830,7 +3959,7 @@ fn holds(e: &Engine, object: u32, slot: u32, body: u32) -> bool {
 fn the_fifth_part_reaches_the_exe_bodies() {
     reaches_5(
         0x0090_d000,
-        &MOST,
+        &MOST_TURNS,
         process_actor_5,
         &["the follow's body", "slot 0x28's body"],
         |e, seen| {
@@ -3860,7 +3989,7 @@ fn the_fifth_part_reaches_the_exe_bodies() {
     );
     reaches_5(
         0x0090_8f70,
-        &MOST,
+        &MOST_TURNS,
         process_actor_5,
         &["the object test's body"],
         |e, seen| {
@@ -3911,7 +4040,7 @@ fn the_fifth_part_reaches_the_exe_bodies() {
     // go or asks the actor's slot 0x304).
     reaches_5_in(
         0x0090_d240,
-        &MOST,
+        &MOST_TURNS,
         World::seed_alarm_list,
         process_actor_5,
         &["slot 0x29c's body"],
@@ -3926,7 +4055,7 @@ fn the_fifth_part_reaches_the_exe_bodies() {
     // The escort's follow saves the target's package through its process's slot 0x710 body.
     reaches_5_in(
         0x0090_8cd0,
-        &MANY,
+        &MANY_TURNS,
         World::seed_escort_save,
         escort_follow_words,
         &["slot 0x710's body"],
@@ -4137,20 +4266,21 @@ fn escort_activate_acquire_and_missed_packages() {
     })
     .run()
     .assert_same();
-    // `WIDE`, as its reach rows: the guard's body in slot 0x7f4 with a true procedure 0xe package.
+    // `WIDE_TURNS`, as its reach rows: the guard's body in slot 0x7f4 with a true procedure 0xe
+    // package.
     Diff::new(entry!(
         0x0090_c3e0,
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
-    .in_world_6(&WIDE, missed_words)
+    .in_world_6(&WIDE_TURNS, missed_words)
     .run()
     .assert_same();
-    // `MOST`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
+    // `MOST_TURNS`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
     Diff::new(entry!(
         0x0090_c3e0,
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
-    .in_world_6(&MOST, missed_words)
+    .in_world_6(&MOST_TURNS, missed_words)
     .setup(|e, case| {
         let mut w = World::new(e, case.word(0));
         w.seed_part_5(e);
@@ -4167,7 +4297,7 @@ fn escort_activate_acquire_and_missed_packages() {
 #[test]
 fn acquire_and_guard_reach_the_sixth_part() {
     Diff::new(entry!(0x0090_8f70, low_process::process_acquire(Ptr, Ptr)))
-        .in_world_6(&MOST, process_actor_6)
+        .in_world_6(&MOST_TURNS, process_actor_6)
         .run()
         .assert_same();
     Diff::new(entry!(0x0091_2b00, low_process::process_guard(Ptr, Ptr)))
@@ -4460,7 +4590,7 @@ fn the_sixth_part_reaches_every_branch() {
     );
     reaches_6(
         0x0090_c3e0,
-        &MOST,
+        &MOST_TURNS,
         missed_words,
         &[
             "skipped",
@@ -4484,10 +4614,10 @@ fn the_sixth_part_reaches_every_branch() {
             ]
         },
     );
-    // The placements the missed package's procedure picks, as its `MOST` Diff seeds them.
+    // The placements the missed package's procedure picks, as its `MOST_TURNS` Diff seeds them.
     reaches_6_in(
         0x0090_c3e0,
-        &MOST,
+        &MOST_TURNS,
         World::seed_missed_placement,
         missed_words,
         &["procedure 1 placed at its target", "moved, the angle set"],
@@ -4537,7 +4667,7 @@ fn the_sixth_part_reaches_the_exe_bodies() {
     // the actor's process is made) and no stand-in was called.
     reaches_6(
         0x0090_c3e0,
-        &WIDE,
+        &WIDE_TURNS,
         missed_words,
         &["slot 0x1c0's body"],
         |e, seen| {
@@ -4568,7 +4698,7 @@ fn the_sixth_part_reaches_the_exe_bodies() {
     );
     reaches_6(
         0x0090_c3e0,
-        &WIDE,
+        &WIDE_TURNS,
         |w| {
             let mut words = process_actor_6(w);
             words.push(0);
@@ -4585,7 +4715,7 @@ fn the_sixth_part_reaches_the_exe_bodies() {
     );
     reaches_6(
         0x0090_8f70,
-        &MOST,
+        &MOST_TURNS,
         process_actor_6,
         &["slot 0x7c8's body", "slot 0x7b4's body"],
         |e, seen| {

@@ -35,6 +35,9 @@
 //! - Where a function links a registration node into `FS:[0]` for its own duration (the unwinds,
 //!   `__ValidateEH3RN`), the node is not built: it only matters to an exception raised inside,
 //!   which the engine does not have.
+//! - `__ValidateEH3RN` reads the thread's stack range where the exe reads it from the thread
+//!   environment block (`FS:[0x18]`): the running thread's stack in game memory stands for it,
+//!   the one its locals take with the block check off ([`thread_stack_range`]).
 //!
 //! Every call is made by address, as the exe makes it, so a test can double each one.
 
@@ -778,26 +781,24 @@ pub fn except_handler3(
 }
 
 /// The running thread's stack range as its thread environment block holds it (`FS:[0x18]`,
-/// then `+8` the limit and `+4` the base). The engine keeps no thread environment block and its
-/// threads keep no stack in game memory, so there is no range to answer: the run stops here
-/// rather than guess one. [`validate_eh3rn_with_stack`] takes the range as an input instead.
-fn thread_stack_range() -> (u32, u32) {
-    panic!(
-        "00edf6d0: the thread's stack range (the TEB's StackLimit and StackBase, FS:[0x18] +8 \
-         and +4) is not modelled"
-    );
+/// then `+8` the limit and `+4` the base): the engine's threads keep their stack in game memory
+/// ([`Engine::thread_stack`], made here if the thread has none yet, whether or not the block check
+/// puts its locals there), so the limit is its lowest address and the base its end.
+pub fn thread_stack_range(e: &mut Engine) -> (u32, u32) {
+    e.thread_stack()
 }
 
 // Translated from 00edf6d0 (disassembled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00edf6d0 - its own SEH frame (scope table 011804e8, __except_handler4) is not built and its __except path (filter 00edf8aa, block 00edf8be) is not reached; the TEB's stack range is not modelled: the registered form stops where the exe reads it (thread_stack_range), validate_eh3rn_with_stack takes it as an input.
+// Translation incomplete: 00edf6d0 - its own SEH frame (scope table 011804e8, __except_handler4) is not built and its __except path (filter 00edf8aa, block 00edf8be) is not reached.
 /// `__ValidateEH3RN` (LIBCMT/eh3valid.c; cdecl: the registration node). Answers 0 for a node
-/// that must not be used: a scope table (`+8`) not 4-byte aligned or on the thread's stack, an
-/// entry whose enclosing level is not -1 and not below its own index, or (when any entry has a
-/// filter) a saved stack pointer (`-8`) outside the stack below the node. A scope table in a
-/// page the cache (`01270740`, 16 entries of page and image base, count `01270738`) knows, in
-/// a valid image whose handlers lie in executable sections (`_ValidateScopeTableHandlers`) and
-/// whose handler (`+4`) is in a section, answers 1 and moves to the front of the cache (under
-/// the lock word `0127073c`, skipped when it is taken). Otherwise `VirtualQuery` decides: no
+/// that must not be used: a scope table (`+8`) not 4-byte aligned or on the thread's stack
+/// ([`thread_stack_range`]), an entry whose enclosing level is not -1 and not below its own index,
+/// or (when any entry has a filter) a saved stack pointer (`-8`) outside the stack below the node.
+/// A node at level -1 answers 1. A scope table in a page the cache (`01270740`, 16 entries of page
+/// and image base, count `01270738`) knows, in a valid image whose handlers lie in executable
+/// sections (`_ValidateScopeTableHandlers`) and whose handler (`+4`) is in a section, answers 1
+/// and moves to the front of the cache (under the lock word `0127073c`, skipped when it is
+/// taken). Otherwise `VirtualQuery` decides: no
 /// region answers 1; not an image, or not a valid image base, answers -1; a writable region
 /// (`Protect & 0xcc`) whose table is outside a section or in a writable one, handlers outside
 /// executable sections, or a node handler outside a section answers 0; else the page goes
@@ -808,17 +809,7 @@ pub fn validate_eh3rn(e: &mut Engine, node: u32) -> u32 {
     if table & 3 != 0 {
         return 0;
     }
-    let (limit, base) = thread_stack_range();
-    validate_eh3rn_rest(e, node, table, limit, base)
-}
-
-/// [`validate_eh3rn`] with the thread's stack range given (`limit`, `base`: the TEB's
-/// `StackLimit` and `StackBase`), as [`Regs`] gives the frame helpers `FS:[0]`.
-pub fn validate_eh3rn_with_stack(e: &mut Engine, node: u32, limit: u32, base: u32) -> u32 {
-    let table = e.mem.u32(node.wrapping_add(8));
-    if table & 3 != 0 {
-        return 0;
-    }
+    let (limit, base) = thread_stack_range(e);
     validate_eh3rn_rest(e, node, table, limit, base)
 }
 
@@ -1120,14 +1111,19 @@ pub(super) fn leave_block(e: &mut Engine, r: &mut Regs, next: u32, pop: u32) -> 
 // Translated from 00ec44b5 (disassembled, FalloutNV.exe 1.4.0.525)
 /// The `__except` block of `__RTDynamicCast` (`00ec43fb`; entered with `EBP` = its frame): the
 /// result (`[EBP-0x1c]`) cleared, a `__non_rtti_object` made in the local at `EBP-0x28` from the
-/// text at `010f1ee4` ("Access violation - no RTTI data!") and thrown (`_CxxThrowException` with its throw information `0117fc10`),
-/// which does not return in the exe; if it does, the run stops.
+/// text at `010f1ee4` ("Access violation - no RTTI data!"; its word pushed, and popped by the
+/// constructor's `RET 4`), then its throw information `0117fc10` and the object pushed
+/// (`00ec44c9`, `00ec449b`) and thrown (`_CxxThrowException`), which does not return in the exe;
+/// if it does, the run stops.
 pub fn rt_dynamic_cast_except(e: &mut Engine, ebp: u32) -> u32 {
     let mut r = block_regs(e, ebp);
     e.mem.set_u32(ebp.wrapping_sub(0x1c), 0);
     r.push(e, NON_RTTI_TEXT);
     let object = ebp.wrapping_sub(0x28);
     e.call(NON_RTTI_OBJECT, &args![object, NON_RTTI_TEXT]);
+    r.pop(e);
+    r.push(e, NON_RTTI_THROW_INFO);
+    r.push(e, object);
     e.call(CXX_THROW_EXCEPTION, &args![object, NON_RTTI_THROW_INFO]);
     panic!("00ec44b5: _CxxThrowException returned");
 }
@@ -1922,15 +1918,31 @@ mod tests {
     const STACK_LIMIT: u32 = 0x0d00_0000;
     const STACK_BASE: u32 = 0x0e00_0100;
 
-    fn validate(e: &mut Engine, node: u32) -> u32 {
-        validate_eh3rn_with_stack(e, node, STACK_LIMIT, STACK_BASE)
+    /// `__ValidateEH3RN` from the stack-range test on, with the thread's stack at `limit..base`.
+    fn validate_in(e: &mut Engine, node: u32, limit: u32, base: u32) -> u32 {
+        let table = e.mem.u32(node + 8);
+        validate_eh3rn_rest(e, node, table, limit, base)
     }
 
+    fn validate(e: &mut Engine, node: u32) -> u32 {
+        validate_in(e, node, STACK_LIMIT, STACK_BASE)
+    }
+
+    /// The registered form takes the running thread's stack, made at the call when the thread has
+    /// taken no local yet, whatever the block check does with locals: a node at level -1 whose
+    /// table lies off that stack is valid, one whose table lies on it (`[limit, base)`) is not.
     #[test]
-    #[should_panic(expected = "the thread's stack range")]
-    fn validate_eh3rn_stops_where_it_needs_the_thread_s_stack() {
+    fn validate_eh3rn_reads_the_running_thread_s_stack() {
         let (mut e, node) = eh3_engine();
-        e.call(0x00ed_f6d0, &args![node]);
+        assert_eq!(e.guest_stack_region(), None);
+        e.mem.set_u32(node + 0xc, 0xffff_ffff);
+        assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), 1);
+        let (limit, base) = e.guest_stack_region().expect("the stack the call made");
+        assert_eq!(base - limit, crate::engine::GUEST_STACK_SIZE);
+        for (table, valid) in [(limit, 0), (base - 4, 0), (limit - 4, 1), (base, 1)] {
+            e.mem.set_u32(node + 8, table);
+            assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), valid, "{table:#x}");
+        }
     }
 
     #[test]
@@ -1940,17 +1952,11 @@ mod tests {
         assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), 0);
         // A scope table on the thread's stack.
         let (mut e, node) = eh3_engine();
-        assert_eq!(
-            validate_eh3rn_with_stack(&mut e, node, 0x0e00_0000, 0x0e00_1000),
-            0
-        );
+        assert_eq!(validate_in(&mut e, node, 0x0e00_0000, 0x0e00_1000), 0);
         assert!(calls(&e, VALIDATE_IMAGE_BASE).is_empty());
         // A filter and a saved stack pointer below the stack's limit.
         let (mut e, node) = eh3_engine();
-        assert_eq!(
-            validate_eh3rn_with_stack(&mut e, node, 0x0e00_0090, 0x0e00_0100),
-            0
-        );
+        assert_eq!(validate_in(&mut e, node, 0x0e00_0090, 0x0e00_0100), 0);
         // An enclosing level not below its own.
         let (mut e, node) = eh3_engine();
         e.mem.set_u32(0x0e00_0200 + 12, 1);
@@ -2128,6 +2134,11 @@ mod tests {
                 vec![vec![ebp - 0x28, NON_RTTI_TEXT]]
             );
             assert_eq!(e.mem.u32(ebp - 0x1c), 0);
+            // The throw's words on the stack the frame kept: the throw information over the
+            // text's slot, which the constructor's RET 4 gave back, and the object below it.
+            let esp = e.mem.u32(ebp - 0x18);
+            assert_eq!(e.mem.u32(esp - 4), NON_RTTI_THROW_INFO);
+            assert_eq!(e.mem.u32(esp - 8), ebp - 0x28);
             Ret::default()
         });
         e.call(0x00ec_44b5, &args![ebp]);

@@ -5,9 +5,9 @@
 //! `_getptd` runs translated on both sides, finding the block [`PTD`] through the TLS and FLS
 //! stand-ins. The kernel's functions (the TLS slots, the module and procedure lookups, `Sleep`, the
 //! interlocked counts, the last error, the critical sections), the functions a slot or a decoded
-//! pointer names, and `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and
-//! `lc_time` frees each log their words; the locks, `free` and the other runtime routines run
-//! translated.
+//! pointer names, and `_FF_MSGBANNER`, `_NMSG_WRITE` and `__mtdeletelocks` each log their words; the
+//! locks, `free`, the `lconv` and `lc_time` frees and the other runtime routines run translated or
+//! native.
 
 use super::*;
 use engine_typed::crt::thread_data;
@@ -216,11 +216,8 @@ fn thread_world(e: &mut Engine) {
     e.register(FLS_FREE, logs_first!(0x0050, 1));
     e.register(FLS_FREE ^ DECODE_KEY, logs_first!(0x8050, 1));
     // `DeleteCriticalSection`, which `__mtdeletelocks` (the family's) calls through its import word
-    // for the two static locks, and the `lconv` and `lc_time` frees.
+    // for the two static locks.
     e.register(0x00fd_f058, logs_first!(0xf058, 0));
-    e.register(0x00ee_06e6, logs_first!(0x06e6, 0));
-    e.register(0x00ee_04d7, logs_first!(0x04d7, 0));
-    e.register(0x00ee_02c9, logs_first!(0x02c9, 0));
 }
 
 /// A locale info at `at`, its counts [`COUNT`] at `at + 0x100` on, from `bits`: bits 0 to 3 give the

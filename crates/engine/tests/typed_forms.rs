@@ -16,6 +16,13 @@
 //! work on the test's own objects, so the loops over the list run as they do in the game. The
 //! bodies the typed code does in place have no double ([`IN_PLACE`]): their translations run, and
 //! `memcpy` and `memset` run as they are.
+//!
+//! `__RTDynamicCast` is the C runtime's and runs as it is, over RTTI records the world builds
+//! ([`give_casts`]): the test vtable's class finds nothing, so a form casts to null unless its case
+//! gives it a vtable of its own whose class finds each type the case answers.
+
+#[path = "rtti/records.rs"]
+mod rtti_records;
 
 use engine as _;
 use engine_core::prelude::*;
@@ -28,6 +35,7 @@ use engine_typed::forms::{
     FORMS,
 };
 use engine_typed::pathing::PATHING;
+use rtti_records::Rtti;
 
 /// The stand-in slots: `VT_FN + slot`, each answering the word at `SLOT_ANSWERS + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -52,10 +60,18 @@ const SEAMS_SEEN: u32 = 0x0300_3024;
 /// A float the chunk read puts in the chunk (its bits, 0 for none) and its offset there.
 const CHUNK_FLOAT: u32 = 0x0300_302c;
 const CHUNK_FLOAT_AT: u32 = 0x0300_3030;
-/// What `__RTDynamicCast` answers for each target type: the word at `CASTS + (type & 0xfff)`.
-const CASTS: u32 = 0x0300_4000;
+/// The test vtable's RTTI records (a class that finds nothing).
+const RECORDS: u32 = 0x0300_4000;
 const TYPE_TES_FORM: u32 = 0x0118_3028;
+const TYPE_BASE_FORM_COMPONENT: u32 = 0x0118_3040;
 const TYPE_TES_OBJECT_REFR: u32 = 0x0118_41cc;
+const TYPE_TES_ACTOR_BASE_DATA: u32 = 0x0118_6cb4;
+const TYPE_TES_ATTRIBUTES: u32 = 0x0118_6c74;
+const TYPE_COMBAT_STYLE: u32 = 0x0118_627c;
+/// The actor base data's casts of the forms it resolves: a faction, a voice type, a leveled item.
+const ABD_RESOLVED_TYPES: [u32; 3] = [0x0118_4704, 0x0118_6318, 0x0118_6f7c];
+/// The desirability's casts of an item: ammo, a weapon, clothing, armor.
+const ITEM_TYPES: [u32; 4] = [0x0118_40c4, 0x0118_3998, 0x0118_6fcc, 0x0118_3a34];
 /// The components' type descriptors, in the order the component data casts to them.
 const COMPONENT_TYPES: [u32; 8] = [
     0x0118_6b88,
@@ -104,7 +120,6 @@ const LIST_PUSH_FRONT: u32 = 0x005a_e3d0;
 // Callees answered by a word.
 const FILE_ADD_FORM: u32 = 0x0047_2fe0;
 const COMPONENTS_COMPARE: u32 = 0x0047_c670;
-const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const STRING_COMPARE: u32 = 0x0040_4dc0;
 const FILE_GET_INDEX_FILE: u32 = 0x0047_1a10;
 
@@ -434,9 +449,10 @@ fn world(e: &mut Engine) {
         }
     });
     e.register(OPERATOR_DELETE, |_, _| ret(0));
-    e.register(RT_DYNAMIC_CAST, |e, a| {
-        ret(e.mem.u32(CASTS + (a[3] & 0xfff)))
-    });
+    Rtti::name_types(e, CAST_TYPES);
+    let mut records = Rtti::new(e, RECORDS, 0x100);
+    let nothing = records.class(e, &[], &[]);
+    Rtti::give(e, VTABLE, nothing);
     e.register(0x00b4_6b70, |e, a| {
         let left = e.mem.u32(a[0] + 0x10).wrapping_sub(e.mem.u32(DEFLATED));
         e.mem.set_u32(a[0] + 0x10, left);
@@ -541,9 +557,168 @@ fn world(e: &mut Engine) {
     });
 }
 
-/// What `__RTDynamicCast` answers for `target`.
-fn set_cast(e: &mut Engine, target: u32, value: u32) {
-    e.mem.set_u32(CASTS + (target & 0xfff), value);
+/// Every type the code casts from or to.
+const CAST_TYPES: &[u32] = &[
+    TYPE_TES_FORM,
+    TYPE_BASE_FORM_COMPONENT,
+    TYPE_TES_OBJECT_REFR,
+    TYPE_TES_ACTOR_BASE_DATA,
+    TYPE_TES_ATTRIBUTES,
+    TYPE_COMBAT_STYLE,
+    TYPE_TES_AI_FORM,
+    TYPE_TES_ANIMATION,
+    TYPE_TES_PACKAGE,
+    TYPE_ACTOR,
+    COMPONENT_TYPES[0],
+    COMPONENT_TYPES[1],
+    COMPONENT_TYPES[2],
+    COMPONENT_TYPES[3],
+    COMPONENT_TYPES[4],
+    COMPONENT_TYPES[5],
+    COMPONENT_TYPES[6],
+    COMPONENT_TYPES[7],
+    ABD_RESOLVED_TYPES[0],
+    ABD_RESOLVED_TYPES[1],
+    ABD_RESOLVED_TYPES[2],
+    ITEM_TYPES[0],
+    ITEM_TYPES[1],
+    ITEM_TYPES[2],
+    ITEM_TYPES[3],
+];
+
+/// The bytes of a vtable [`give_casts`] copies: the slots every test vtable has.
+const VTABLE_SPAN: u32 = 0x600;
+
+/// Gives `object` a vtable of its own, a copy of the slots of the one it has (as far as that is
+/// mapped), whose class, cast from any of `sources`, finds each `(type, answer)` of `finds` at that
+/// answer (whatever its distance from `object`); an answer of 0 is a type it does not find.
+fn give_casts(e: &mut Engine, object: u32, sources: &[u32], finds: &[(u32, u32)]) {
+    let vtable = e.mem.alloc(VTABLE_SPAN + 4) + 4;
+    give_casts_at(e, object, vtable, sources, finds);
+}
+
+/// As [`give_casts`], with the vtable at `vtable` (mapped from the word before it to
+/// [`VTABLE_SPAN`] bytes after).
+fn give_casts_at(e: &mut Engine, object: u32, vtable: u32, sources: &[u32], finds: &[(u32, u32)]) {
+    let old = e.mem.u32(object);
+    for at in (0..VTABLE_SPAN).step_by(4) {
+        if !e.mem.is_mapped(old.wrapping_add(at)) {
+            break;
+        }
+        let slot = e.mem.u32(old + at);
+        e.mem.set_u32(vtable + at, slot);
+    }
+    let finds: Vec<(u32, u32)> = finds
+        .iter()
+        .filter(|(_, answer)| *answer != 0)
+        .map(|&(ty, answer)| (ty, answer.wrapping_sub(object)))
+        .collect();
+    let size = 0x40 + 0x20 * (finds.len() + sources.len()) as u32;
+    let at = e.mem.alloc(size);
+    let locator = Rtti::new(e, at, size).class(e, &finds, sources);
+    Rtti::give(e, vtable, locator);
+    e.mem.set_u32(object, vtable);
+}
+
+/// What the C runtime's natives beneath `atexit` and `sprintf` read: the thread block, its locale
+/// info, the exit table and the texts ([`crt_thread`], [`crt_onexit`], [`crt_printf`]).
+const CRT_AREA: u32 = 0x0304_0000;
+const CRT_THREAD_BLOCK: u32 = CRT_AREA;
+const CRT_LOCALE_INFO: u32 = CRT_AREA + 0x400;
+const CRT_EXIT_SECTION: u32 = CRT_AREA + 0xc00;
+const CRT_EXIT_TABLE: u32 = CRT_AREA + 0xd00;
+/// The FLS getter the TLS slot holds: it hands out the thread block.
+const CRT_FLS_GETTER: u32 = 0x00ff_e000;
+
+/// The thread block `__getptd_noexit` and the pointer routines find: `TlsGetValue` answers the FLS
+/// getter, which hands out the block; `GetLastError` and `SetLastError` keep nothing. The block
+/// has no `EncodePointer` or `DecodePointer`, so pointers encode to themselves, and its locale info
+/// is the global one, so `_LocaleUpdate` brings nothing up to date; no byte is a lead byte.
+fn crt_thread(e: &mut Engine) {
+    for page in [0x011c_1000, 0x011c_2000, CRT_AREA] {
+        e.map(page, 0x1000);
+    }
+    e.register(0x00fd_f044, |_, _| ret(CRT_FLS_GETTER));
+    e.register(CRT_FLS_GETTER, |_, _| ret(CRT_THREAD_BLOCK));
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.mem.set_u32(CRT_THREAD_BLOCK + 0x6c, CRT_LOCALE_INFO);
+    e.mem.set_u32(CRT_THREAD_BLOCK + 0x70, 2);
+    e.mem.set_u32(0x011c_23f8, CRT_LOCALE_INFO);
+    e.mem
+        .set_u32(CRT_LOCALE_INFO + 0xc8, CRT_LOCALE_INFO + 0x100);
+}
+
+/// What `__onexit` (under `atexit`) reads, native or translated: the exit lock's section (entered
+/// and left through `EnterCriticalSection` and `LeaveCriticalSection`), and an empty exit table,
+/// its start and end kept encoded, in a block `_msize` says has room, so it takes the function
+/// and answers it.
+fn crt_onexit(e: &mut Engine) {
+    crt_thread(e);
+    e.mem.set_u32(0x011c_28a8 + 8 * 8, CRT_EXIT_SECTION);
+    e.register(0x00fd_f05c, |_, _| ret(0));
+    e.register(0x00fd_f100, |_, _| ret(0));
+    e.map(0x0127_1000, 0x1000);
+    e.mem.set_u32(0x0127_1a8c, CRT_EXIT_TABLE);
+    e.mem.set_u32(0x0127_1a88, CRT_EXIT_TABLE);
+    e.register(0x00ec_d31f, |_, _| ret(0x100));
+}
+
+/// What `sprintf` (and `_output_l` under it) reads: LIBCMT's `__lookuptable` (each character's
+/// class in the low nibble of its byte at `010f3080`, each class and state's next state in the
+/// high nibble at `010f30a0 + class * 8 + state`) and the formats the forms hand it, here texts of
+/// the test's own with the exe's conversions.
+fn crt_printf(e: &mut Engine) {
+    crt_thread(e);
+    e.map(0x010f_3000, 0x1000);
+    let classes: [(&[u8], u8); 8] = [
+        (b" #+-", 6),
+        (b"%", 1),
+        (b"*", 3),
+        (b".", 2),
+        (b"0", 4),
+        (b"123456789", 5),
+        (b"FILNhlw", 7),
+        (b"ACEGSXZacdefginopsux", 8),
+    ];
+    let next: [[u8; 8]; 9] = [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 0, 0, 0, 0, 0, 0, 1],
+        [0, 4, 4, 4, 0, 0, 0, 0],
+        [0, 3, 3, 0, 5, 0, 0, 0],
+        [0, 2, 2, 3, 5, 5, 0, 0],
+        [0, 3, 3, 3, 5, 5, 0, 0],
+        [0, 2, 2, 0, 0, 0, 0, 0],
+        [0, 6, 6, 6, 6, 6, 6, 0],
+        [0, 7, 7, 7, 7, 7, 7, 0],
+    ];
+    for (characters, class) in classes {
+        for c in characters {
+            let at = 0x010f_3080 + u32::from(*c);
+            e.mem.set_u8(at, e.mem.u8(at) | class);
+        }
+    }
+    for (class, row) in (0u32..).zip(next) {
+        for (state, value) in (0u32..).zip(row) {
+            let at = 0x010f_30a0 + class * 8 + state;
+            e.mem.set_u8(at, e.mem.u8(at) | value << 4);
+        }
+    }
+    e.map(0x0106_8000, 0x1000);
+    e.mem.set_cstr(0x0106_8cd8, b"%s Picked Package %s (%s)");
+    e.mem.set_cstr(0x0106_8780, b"Package '%s' is invalid");
+    e.mem.set_cstr(0x0106_8764, b"radius %d distance %.02f");
+    // `%f` goes to `_cfltcvt`, kept encoded: the C runtime's own (`00ed246b`), which reads the
+    // locale's decimal point (the first text of its `lconv`, `+0xbc`).
+    e.mem.set_u32(0x011c_1cec, 0x00ed_246b);
+    // `%s` of a null text prints the C runtime's "(null)" (`011c1de8` points at it).
+    e.mem.set_u32(0x011c_1de8, CRT_LOCALE_INFO + 0x320);
+    e.mem.set_cstr(CRT_LOCALE_INFO + 0x320, b"(null)");
+    e.mem
+        .set_u32(CRT_LOCALE_INFO + 0xbc, CRT_LOCALE_INFO + 0x300);
+    e.mem
+        .set_u32(CRT_LOCALE_INFO + 0x300, CRT_LOCALE_INFO + 0x310);
+    e.mem.set_cstr(CRT_LOCALE_INFO + 0x310, b".");
 }
 
 /// Whether the form map's lookup finds its value (a word beside the answers).
@@ -1233,10 +1408,11 @@ fn load_game() {
             world(e);
             let f = form(e, 0x20, case.word(3), 0x14);
             registries(e, false, 0, false, true, f);
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_OBJECT_REFR,
-                if case.word(1) != 0 { f } else { 0 },
+                f,
+                &[TYPE_TES_FORM],
+                &[(TYPE_TES_OBJECT_REFR, if case.word(1) != 0 { f } else { 0 })],
             );
             e.mem.set_u32(READ_WORD, case.word(2));
             vec![f, case.word(0), 0x77]
@@ -1546,8 +1722,14 @@ fn copy_from() {
         .setup(|e, case| {
             world(e);
             let source = form(e, 0x31, case.word(2), 2);
-            set_cast(e, TYPE_TES_FORM, if case.word(0) != 0 { source } else { 0 });
             let component = source + 0x18;
+            let found = if case.word(0) != 0 { source } else { 0 };
+            give_casts(
+                e,
+                component,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_FORM, found)],
+            );
             vec![form(e, 0x20, case.word(1), 1), component]
         })
         .run()
@@ -1587,7 +1769,13 @@ fn differs_from() {
             e.mem.set_u32(this + 0x30, mine_key);
             e.mem.set_u32(source + 0x30, their_key);
             set_answer(e, STRING_COMPARE, case.word(3));
-            set_cast(e, TYPE_TES_FORM, if case.word(0) != 0 { source } else { 0 });
+            let found = if case.word(0) != 0 { source } else { 0 };
+            give_casts(
+                e,
+                source + 0x18,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_FORM, found)],
+            );
             vec![this, source + 0x18]
         })
         .run()
@@ -2064,10 +2252,11 @@ fn compress_save_buffer() {
         .assert_same();
 }
 
-/// The form's components, by bit of `mask` in [`COMPONENT_TYPES`]' order, each a small object
-/// with the test vtable, its byte at +4 and its word at +4 the getters read: the weight's float a
-/// signalling NaN (its load and store bring it back quiet), the quality's byte 0xc8.
-fn components(e: &mut Engine, mask: u32) {
+/// The components `form` casts to, by bit of `mask` in [`COMPONENT_TYPES`]' order, each a small
+/// object with the test vtable, its byte at +4 and its word at +4 the getters read: the weight's
+/// float a signalling NaN (its load and store bring it back quiet), the quality's byte 0xc8.
+fn components(e: &mut Engine, form: u32, mask: u32) {
+    let mut finds = [(0, 0); 8];
     for (i, target) in COMPONENT_TYPES.into_iter().enumerate() {
         let part = if mask & (1 << i) != 0 {
             let p = e.mem.alloc(0x10);
@@ -2082,8 +2271,9 @@ fn components(e: &mut Engine, mask: u32) {
         } else {
             0
         };
-        set_cast(e, target, part);
+        finds[i] = (target, part);
     }
+    give_casts(e, form, &[TYPE_TES_FORM], &finds);
     e.mem.set_u32(SLOT_ANSWERS + 0x10, 0x1234);
 }
 
@@ -2096,8 +2286,9 @@ fn save_data() {
             world(e);
             record_buffer(e);
             e.mem.set_u8(BIG_ENDIAN, case.word(0) as u8);
-            components(e, case.word(1));
-            vec![form(e, 0x28, 0, 1)]
+            let f = form(e, 0x28, 0, 1);
+            components(e, f, case.word(1));
+            vec![f]
         })
         .run()
         .assert_same();
@@ -2116,10 +2307,11 @@ fn save_data_chunk() {
             world(e);
             record_buffer(e);
             e.mem.set_u8(BIG_ENDIAN, case.word(2) as u8);
-            components(e, case.word(1));
+            let f = form(e, 0x28, 0, 1);
+            components(e, f, case.word(1));
             let size = case.word(0);
             let d = data(e, size.min(8));
-            vec![form(e, 0x28, 0, 1), d, size]
+            vec![f, d, size]
         })
         .run()
         .assert_same();
@@ -2142,7 +2334,8 @@ fn load_data() {
         .setup(|e, case| {
             world(e);
             let mask = case.word(2);
-            components(e, mask);
+            let f = form(e, 0x28, 0, 1);
+            components(e, f, mask);
             if mask & 8 != 0 {
                 let at = case.word(1) + (mask & 1) + 4 * (mask >> 1 & 1) + 4 * (mask >> 2 & 1);
                 e.mem.set_u32(CHUNK_FLOAT, case.word(4));
@@ -2153,7 +2346,7 @@ fn load_data() {
             e.mem.set_u32(file + FILE_CHUNK_SIZE_AT, case.word(0));
             e.mem.set_u8(file + FILE_SWAPPED_AT, case.word(3) as u8);
             let destination = e.mem.alloc(0x40);
-            vec![form(e, 0x28, 0, 1), file, destination, case.word(1)]
+            vec![f, file, destination, case.word(1)]
         })
         .run()
         .assert_same();
@@ -2182,8 +2375,9 @@ fn components_data_size() {
         .inputs(&[Input::Of(&[0, 0xff, 0x40, 0x81, 0x3e])])
         .setup(|e, case| {
             world(e);
-            components(e, case.word(0));
-            vec![form(e, 0x28, 0, 1)]
+            let f = form(e, 0x28, 0, 1);
+            components(e, f, case.word(0));
+            vec![f]
         })
         .run()
         .assert_same();
@@ -2454,9 +2648,8 @@ fn actor_world(e: &mut Engine) {
         0x0087_f9f0,
         0x0084_a6d0,
     );
-    // `__onexit` (`00ec6553`), under the C runtime's `atexit` (the crt family's, which runs): it
-    // takes the function and answers it, so `atexit` answers 0.
-    e.register(0x00ec_6553, |_, a| ret(a[0]));
+    // `atexit` (the crt family's, which runs) answers 0: `__onexit` takes the function.
+    crt_onexit(e);
     e.register(0x0040_eb10, |_, a| {
         let (x, y, tolerance) = (
             f32::from_bits(a[0]),
@@ -2744,6 +2937,19 @@ fn with_factions(e: &mut Engine, seed: u32) -> u32 {
         _ => set_factions(e, c, &[(a, -1), (0, 0), (b, 4)]),
     }
     c
+}
+
+/// The base component a copy or a comparison is handed: an object of its own whose cast to the
+/// actor base data answers `found` (0: not one).
+fn abd_source(e: &mut Engine, found: u32) -> u32 {
+    let source = e.mem.alloc(0x10);
+    give_casts(
+        e,
+        source,
+        &[TYPE_BASE_FORM_COMPONENT],
+        &[(TYPE_TES_ACTOR_BASE_DATA, found)],
+    );
+    source
 }
 
 #[test]
@@ -3087,11 +3293,11 @@ fn abd_copy_component() {
         let other = actor_data(e, 0x44);
         let rank = faction(e, 0, 0x30);
         set_factions(e, other, &[(rank, 2)]);
-        set_cast(e, 0x0118_6cb4, if case.word(0) != 0 { other } else { 0 });
+        let source = abd_source(e, if case.word(0) != 0 { other } else { 0 });
         e.mem.set_u32(SLOT_ANSWERS + 0x60, 0x1_0033);
         e.mem.set_u32(SLOT_ANSWERS + 0x64, 1234.5f32.to_bits());
         e.mem.set_u32(SLOT_ANSWERS + 0x68, 0x0202_0202);
-        vec![this, other + 0x10]
+        vec![this, source]
     })
     .run()
     .assert_same();
@@ -3168,8 +3374,8 @@ fn abd_compare_component() {
         }
         let karma = if differ == 4 { f32::NAN } else { 2.0 };
         e.mem.set_u32(SLOT_ANSWERS + 0x64, karma.to_bits());
-        set_cast(e, 0x0118_6cb4, if case.word(0) != 0 { other } else { 0 });
-        vec![this, other + 0x10]
+        let source = abd_source(e, if case.word(0) != 0 { other } else { 0 });
+        vec![this, source]
     })
     .run()
     .assert_same();
@@ -3317,9 +3523,12 @@ fn abd_init_item() {
             let found = faction(e, 0, 0x88);
             e.mem.set_u32(LOOKUP_VALUE, found);
             let resolved = if case.word(0) != 0 { found } else { 0 };
-            for target in [0x0118_4704, 0x0118_6318, 0x0118_6f7c] {
-                set_cast(e, target, resolved);
-            }
+            give_casts(
+                e,
+                found,
+                &[TYPE_TES_FORM],
+                &ABD_RESOLVED_TYPES.map(|target| (target, resolved)),
+            );
             e.mem.set_u32(c + 0x20, 0x0100_0020);
             e.mem.set_u32(c + 0x1c, 0x0100_001c);
             match case.word(3) {
@@ -3373,7 +3582,8 @@ fn abd_set_flag_bit() {
         e.mem.set_u32(c + 4, 0x0000_0082);
         // The cast to a form: none (0), and the save game's change answer (1, 2).
         let form = if case.word(3) != 0 { c - 0x30 } else { 0 };
-        set_cast(e, 0x0118_3028, form);
+        give_casts(e, c, &[TYPE_TES_ACTOR_BASE_DATA], &[(TYPE_TES_FORM, form)]);
+
         set_answer(e, 0x0084_a6d0, u32::from(case.word(3) == 2));
         vec![c, case.word(0), case.word(1), case.word(2)]
     })
@@ -4045,7 +4255,12 @@ impl AbCases for Diff {
             .setup(|e, case| {
                 ab_world(e);
                 let a = actor_base_form(e, 0x2a, 0, 0x0100_0003, 0, false);
-                set_cast(e, TYPE_TES_FORM, if case.word(1) != 0 { a } else { 0 });
+                give_casts(
+                    e,
+                    a + 0xb8,
+                    &[TYPE_TES_ATTRIBUTES],
+                    &[(TYPE_TES_FORM, if case.word(1) != 0 { a } else { 0 })],
+                );
                 vec![a + 0xb8, case.word(0)]
             })
     }
@@ -4446,7 +4661,7 @@ fn ab_set_actor_value() {
     .setup(|e, case| {
         ab_world(e);
         let a = actor_base_form(e, 0x2a, 0, 0x0100_0001, 0, false);
-        set_cast(e, TYPE_TES_FORM, a);
+        give_casts(e, a + 0xb8, &[TYPE_TES_ATTRIBUTES], &[(TYPE_TES_FORM, a)]);
         vec![a, case.word(0), case.word(1)]
     })
     .run()
@@ -4473,9 +4688,12 @@ fn ab_get_desirability() {
             e.mem.set_u32(item + 0xc, 0x0100_0040);
             e.mem.set_u32(item + 0x5c, 0x0abc_0001);
             let found = if case.word(1) != 0 { item } else { 0 };
-            for target in [0x0118_40c4, 0x0118_3998, 0x0118_6fcc, 0x0118_3a34] {
-                set_cast(e, target, found);
-            }
+            give_casts(
+                e,
+                item,
+                &[TYPE_TES_FORM],
+                &ITEM_TYPES.map(|target| (target, found)),
+            );
             set_answer(e, 0x0048_73d0, case.word(2));
             e.mem.set_u32(0x0101_6410, 0x7fa0_0001);
             let this = [a, 0, a][case.word(3) as usize];
@@ -4759,7 +4977,12 @@ fn attributes_copy_component() {
             ab_world(e);
             let (this, source) = (attributes_component(e, 4), attributes_component(e, 5));
             let cast = if case.word(0) != 0 { source } else { 0 };
-            set_cast(e, 0x0118_6c74, cast);
+            give_casts(
+                e,
+                source,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_ATTRIBUTES, cast)],
+            );
             vec![this, source]
         })
         .run()
@@ -4782,7 +5005,12 @@ fn attributes_compare_component() {
                 _ => {}
             }
             let cast = if case.word(0) != 0 { other } else { 0 };
-            set_cast(e, 0x0118_6c74, cast);
+            give_casts(
+                e,
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_ATTRIBUTES, cast)],
+            );
             vec![this, other]
         })
         .run()
@@ -4801,6 +5029,9 @@ fn attributes_attribute() {
         .run()
         .assert_same();
 }
+
+/// Where `SetAttributeValue`'s cases put the component's vtable.
+const ATTRIBUTES_VTABLES: u32 = 0x0305_0000;
 
 #[test]
 fn attributes_set_attribute_value() {
@@ -4833,7 +5064,16 @@ fn attributes_set_attribute_value() {
             e.mem.set_u32(vtable + 0x48, add_change);
             e.mem.set_u32(form, vtable);
         }
-        set_cast(e, TYPE_TES_FORM, if case.word(3) != 0 { form } else { 0 });
+        // Code 1 stores the value over the low byte of the component's vtable pointer, which the
+        // cast then reads (as the exe's would): the vtable sits where that byte is the value's.
+        e.map(ATTRIBUTES_VTABLES, 0x1000);
+        give_casts_at(
+            e,
+            this,
+            ATTRIBUTES_VTABLES + 0x100 + (case.word(1) & 0xff),
+            &[TYPE_TES_ATTRIBUTES],
+            &[(TYPE_TES_FORM, if case.word(3) != 0 { form } else { 0 })],
+        );
         vec![this, case.word(0), case.word(1), case.word(2)]
     })
     .run()
@@ -5584,10 +5824,11 @@ fn ai_copy_component() {
             let this = ai_form(e, 1);
             let other = ai_form(e, 0x22);
             set_ai_ranges(e, other, case.word(0) == 1);
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_AI_FORM,
-                if case.word(0) == 0 { 0 } else { other },
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_AI_FORM, if case.word(0) == 0 { 0 } else { other })],
             );
             vec![this, other]
         })
@@ -5725,10 +5966,11 @@ fn ai_compare_component() {
                 let byte = e.mem.u8(at);
                 e.mem.set_u8(at, byte ^ 0x40);
             }
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_AI_FORM,
-                if case.word(0) == 0 { 0 } else { other },
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_AI_FORM, if case.word(0) == 0 { 0 } else { other })],
             );
             vec![this, other]
         })
@@ -5896,10 +6138,14 @@ fn animation_copy_component() {
                 VT_FN + 4
             };
             e.mem.set_u32(ANIM_VTABLE + 4, slot);
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_ANIMATION,
-                if case.word(2) == 0 { 0 } else { other },
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(
+                    TYPE_TES_ANIMATION,
+                    if case.word(2) == 0 { 0 } else { other },
+                )],
             );
             vec![this, other]
         })
@@ -5923,10 +6169,14 @@ fn animation_compare_component() {
             // 5: not a TESAnimation; else another list.
             let pick = case.word(2).min(4);
             let other = animation(e, NAME_LISTS[pick as usize]);
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_ANIMATION,
-                if case.word(2) == 5 { 0 } else { other },
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(
+                    TYPE_TES_ANIMATION,
+                    if case.word(2) == 5 { 0 } else { other },
+                )],
             );
             vec![this, other]
         })
@@ -6011,7 +6261,7 @@ fn ai_mark_changed_goes_direct() {
 }
 
 /// The slot shortcut of the animation's copy goes direct: slot 4 holding `ClearDataComponent` and
-/// a source with no names, so the shortcut is each run's one direct call.
+/// a source with no names, so the shortcut is each run's one direct call beside the cast's.
 #[test]
 fn animation_copy_component_goes_direct() {
     let report = Diff::new(entry!(0x0047_fb50, animation::copy_component(u32, u32)))
@@ -6022,21 +6272,37 @@ fn animation_copy_component_goes_direct() {
             let this = animation(e, NAME_LISTS[case.word(0) as usize]);
             let other = animation(e, NAME_LISTS[0]);
             e.mem.set_u32(ANIM_VTABLE + 4, 0x0047_fa50);
-            set_cast(e, TYPE_TES_ANIMATION, other);
+            give_casts(
+                e,
+                other,
+                &[TYPE_BASE_FORM_COMPONENT],
+                &[(TYPE_TES_ANIMATION, other)],
+            );
             vec![this, other]
         })
         .run();
     report.assert_same();
-    assert_direct_each_run(&report);
+    assert_direct_each_run_beside_casts(&report, 1);
 }
 
 /// Each direct run made exactly one direct call (the shortcut under test), and there were direct
 /// runs (with debug assertions: the harness runs the direct branch only then).
 fn assert_direct_each_run(report: &engine_core::typed::diff::Report) {
+    assert_direct_each_run_beside_casts(report, 0);
+}
+
+/// The direct calls a cast that finds its type in a single-inheritance class makes:
+/// `__RTDynamicCast`'s `FindCompleteObject`, `FindSITargetTypeInstance` and `PMDtoOffset` (the
+/// C runtime's, so they go direct too).
+const CAST_DIRECT_CALLS: usize = 3;
+
+/// As [`assert_direct_each_run`], each direct run also making `casts` such casts.
+fn assert_direct_each_run_beside_casts(report: &engine_core::typed::diff::Report, casts: usize) {
     if cfg!(debug_assertions) {
         assert!(report.direct_runs > 0, "no direct runs");
         assert_eq!(
-            report.direct_calls, report.direct_runs,
+            report.direct_calls,
+            report.direct_runs * (1 + casts * CAST_DIRECT_CALLS),
             "the shortcut did not go direct on every run"
         );
     }
@@ -7291,7 +7557,13 @@ fn ob_cast_and_call() {
         .setup(|e, case| {
             ob_world(e);
             let object = ob_object(e, VTABLE);
-            set_cast(e, 0x0118_46d4, if case.word(0) != 0 { object } else { 0 });
+            give_casts(
+                e,
+                object,
+                &[TYPE_TES_OBJECT_REFR],
+                &[(TYPE_ACTOR, if case.word(0) != 0 { object } else { 0 })],
+            );
+
             let target = if case.word(1) != 0 {
                 ob_object(e, VTABLE)
             } else {
@@ -7772,13 +8044,23 @@ const PK_OWN_IN_PLACE: &[u32] = &[
 /// calendar's day (`ai`) and the interface's target (`interface`).
 const PK_BY_ADDRESS: &[u32] = &[0x0093_44a0, 0x0041_d8c0, 0x0086_7d60, 0x0070_3180];
 
+/// The name the reference name's double gives a null reference.
+const PK_NO_NAME: u32 = 0x0101_0b10;
+
 /// The world plus what the package functions reach: the form map, the packages' and processes'
 /// slots, an owner's name slot, and the doubles of their callees by address.
 fn package_world(e: &mut Engine) {
     world(e);
     // The pages of the exe's constants the package functions read: the hour step (1.0), the last
-    // hour (23.0), the dialogue data's distance (100.0) and the package types' names.
-    for page in [0x0101_2000, 0x0101_6000, 0x0103_5000, 0x0119_b000] {
+    // hour (23.0), the dialogue data's distance (100.0) and the package types' names (texts of the
+    // test's own, which `sprintf` reads: type 0's "ABC", type 1's "BC", type 2's "C").
+    for page in [
+        0x0101_0000,
+        0x0101_2000,
+        0x0101_6000,
+        0x0103_5000,
+        0x0119_b000,
+    ] {
         e.map(page, 0x1000);
     }
     e.mem.set_f64(0x0101_2070, 1.0);
@@ -7787,6 +8069,9 @@ fn package_world(e: &mut Engine) {
     for kind in 0..3 {
         e.mem.set_u32(0x0119_bcb0 + 4 * kind, 0x0101_0b00 + kind);
     }
+    e.mem.set_cstr(0x0101_0b00, b"ABC");
+    e.mem.set_cstr(PK_NO_NAME, b"(none)");
+    crt_printf(e);
     let map = form(e, 0x7f, 0, 0);
     e.mem.set_u32(FORM_MAP, map);
     for slot in [0x10, 0x130, 0x138] {
@@ -7839,7 +8124,14 @@ fn package_world(e: &mut Engine) {
     });
     e.register(0x0070_3180, |e, _| ret(e.mem.u32(PK_TARGET)));
     e.register(0x0046_4f30, |_, a| ret(a[0]));
-    e.register(0x0055_d520, |_, a| ret(a[0].wrapping_add(0x78)));
+    // A reference's name: its text at +0x78 (a null reference's, a text of the test's own).
+    e.register(0x0055_d520, |_, a| {
+        ret(if a[0] == 0 {
+            PK_NO_NAME
+        } else {
+            a[0].wrapping_add(0x78)
+        })
+    });
     e.register(0x0056_9b80, |e, a| {
         ret(if a[0] == 0 {
             0
@@ -7863,7 +8155,6 @@ fn package_world(e: &mut Engine) {
     for addr in [
         0x005a_c750,
         0x0042_2690,
-        0x00ec_623a,
         0x0070_3c00,
         0x0067_fbe0,
         0x005a_a420,
@@ -7888,18 +8179,11 @@ fn package_world(e: &mut Engine) {
         }
         ret(u32::from(form != 0))
     });
-    // The cast to `TESPackage` finds a form of the package type; the others answer as `CASTS` says.
-    e.register(RT_DYNAMIC_CAST, |e, a| {
-        if a[3] == TYPE_TES_PACKAGE {
-            ret(if a[0] != 0 && e.mem.u8(a[0] + 4) == PACKAGE_FORM_TYPE {
-                a[0]
-            } else {
-                0
-            })
-        } else {
-            ret(e.mem.u32(CASTS + (a[3] & 0xfff)))
-        }
-    });
+    // A package (its vtable, the package form type) casts to `TESPackage` as itself; the other
+    // forms find nothing.
+    let mut records = Rtti::new(e, RECORDS + 0x100, 0x100);
+    let package = records.class(e, &[(TYPE_TES_PACKAGE, 0)], &[TYPE_TES_FORM]);
+    Rtti::give(e, PK_VTABLE, package);
 }
 
 /// A list whose head is at `head` holding `items`, a node each (none: both words zero).
@@ -8368,7 +8652,14 @@ fn pk_find_current_package() {
                 0x0101_0bad
             },
         );
-        set_cast(e, TYPE_ACTOR, if case.word(6) != 0 { reference } else { 0 });
+        if reference != 0 {
+            give_casts(
+                e,
+                reference,
+                &[TYPE_TES_OBJECT_REFR],
+                &[(TYPE_ACTOR, if case.word(6) != 0 { reference } else { 0 })],
+            );
+        }
         vec![list, reference]
     })
     .run()
@@ -10954,9 +11245,29 @@ fn pf_init_item() {
                 e.mem.set_u32(data, PF_DATA_VTABLE);
                 e.mem.set_u32(p + 0x28, data);
             }
-            // The cast's answer: none, or a combat style.
-            let style = if case.word(3) != 0 { 0x0101_0f00 } else { 0 };
-            e.mem.set_u32(CASTS + 0x27c, style);
+            // The cast's answer: none (no form map), or a combat style: the form map finds a form
+            // for the style's id alone, whose cast answers one.
+            if case.word(3) != 0 {
+                let id = e.mem.u32(p + 0x48);
+                let found = form(e, 0x20, 0, id);
+                give_casts(
+                    e,
+                    found,
+                    &[TYPE_TES_FORM],
+                    &[(TYPE_COMBAT_STYLE, 0x0101_0f00)],
+                );
+                let map = form(e, 0x7f, 0, 0);
+                e.mem.set_u32(FORM_MAP, map);
+                e.mem.set_u32(LOOKUP_VALUE, found);
+                e.register(MAP_LOOKUP, |e, a| {
+                    let found = e.mem.u32(LOOKUP_VALUE);
+                    let id = e.mem.u32(found + 0xc);
+                    if a[1] == id {
+                        e.mem.set_u32(a[2], found);
+                    }
+                    ret(u32::from(a[1] == id))
+                });
+            }
             vec![p]
         })
         .run()
@@ -11075,6 +11386,7 @@ fn pl_doubles(e: &mut Engine) {
     ] {
         e.map(page, 0x1000);
     }
+    crt_printf(e);
     // The exe's constants: 0.5, 2.0, 100.0, -1.0 (doubles), 20.0 and 2.0 (floats).
     e.mem.set_f64(0x0101_1588, 0.5);
     e.mem.set_f64(0x0101_1590, 2.0);
@@ -11191,10 +11503,6 @@ fn pl_doubles(e: &mut Engine) {
     e.register(0x0056_8fa0, |_, a| ret(a[0] + 0x70));
     e.register(0x005b_5e40, |e, a| {
         e.mem.set_u32(PL_STATE + 0x40, a[0]);
-        ret(0)
-    });
-    e.register(0x00ec_623a, |e, a| {
-        e.mem.set_u32(PL_STATE + 0x44, a[2]);
         ret(0)
     });
     e.register(0x008b_e940, |e, a| pl_float(pl_word(e, a[0] + 0x84)));
@@ -12980,11 +13288,17 @@ fn tg_init_item() {
         .setup(|e, case| {
             ps_world(e, case.word(0));
             set_found(e, case.word(2) != 0);
-            set_cast(
+            let named = e.mem.u32(LOOKUP_VALUE);
+            give_casts(
                 e,
-                0x0118_41cc,
-                if case.word(3) != 0 { 0x0101_0e40 } else { 0 },
+                named,
+                &[TYPE_TES_FORM],
+                &[(
+                    TYPE_TES_OBJECT_REFR,
+                    if case.word(3) != 0 { 0x0101_0e40 } else { 0 },
+                )],
             );
+
             let target = tg_target(e, case.word(0));
             // The word at +4 is the form id the record held.
             e.mem.set_u32(target + 4, mix(case.word(0), 47));
@@ -13370,10 +13684,11 @@ fn pr_copy() {
             if idles & 2 == 0 {
                 e.mem.set_u32(other + 0x34, 0);
             }
-            set_cast(
+            give_casts(
                 e,
-                TYPE_TES_PACKAGE,
-                if case.word(3) != 0 { other } else { 0 },
+                other,
+                &[TYPE_TES_FORM],
+                &[(TYPE_TES_PACKAGE, if case.word(3) != 0 { other } else { 0 })],
             );
             vec![this, other]
         })
@@ -13401,9 +13716,10 @@ fn pr_compare() {
             pr_world(e);
             let t = pr_package(e, case.word(0), case.word(1));
             let q = pr_clone(e, t);
-            set_cast(e, TYPE_TES_PACKAGE, q);
+            let found = if case.word(2) == 1 { 0 } else { q };
+            give_casts(e, q, &[TYPE_TES_FORM], &[(TYPE_TES_PACKAGE, found)]);
             match case.word(2) {
-                1 => set_cast(e, TYPE_TES_PACKAGE, 0),
+                1 => {}
                 2 => set_answer(e, COMPONENTS_COMPARE, 1),
                 3 => e.mem.set_u8(q + 0x20, e.mem.u8(q + 0x20) ^ 1),
                 4 => e.mem.set_u32(q + 0x1c, e.mem.u32(q + 0x1c) ^ 0x10),

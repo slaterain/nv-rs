@@ -23,6 +23,33 @@
 //! dispatch with its handlers and tail, the error reports and the SSE2 cores are in three parts
 //! (`math_a.rs`, `math_b.rs`, `math_c.rs`), which share `crt_c.rs`'s x87 stack and SSE2 helpers.
 //!
+//! Batch core-009 brought the floating-point conversions to text ([`cvt`]), the C++
+//! exception-handling frame code ([`cxxframe`]), `__fcloseall`, the handle modes, `_chsize` and the
+//! runtime's message box ([`files`]), the floating-point start-up and control words ([`fpinit`]),
+//! the 64-bit stream positions with the wide locale calls ([`io2`]), `___crtLCMapStringA`'s body
+//! ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the code page and locale-information routines
+//! ([`locale3`]), the multibyte compares, copies and `_strtod_l` ([`mbs`]), `mbstowcs`
+//! ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and `__putwch_nolock` ([`write`]), and the signals,
+//! `abort`, the working directory and full paths ([`misc3`]). Batch core-010 brought the formatted
+//! input (`sscanf`, `_input_l`, the character classes it asks and the text-to-float conversion,
+//! [`scanf`]). Batch core-011 brought the structured-exception machinery of `units/crt/seh.rs`
+//! ([`seh`]). Batch core-012 brought the wide comparisons, the C++ exception helpers,
+//! `_calloc_impl` and the command line ([`misc6`]), the small-block heap's groups, `_wopenfile` and
+//! the locale's time and money ([`misc7`]), `__init_ctype`, the entry point and the exception
+//! filters ([`misc8`]), the start-up proper ([`misc9`]) and the `sprintf` family with the float
+//! formatting helpers ([`printf`]).
+//!
+//! Batch core-012 also brought the locale-name matching of `setlocale` and the safe integer-to-text
+//! conversions ([`qualified`]), the class-hierarchy searches and the `std::bad_cast` constructor
+//! ([`rtti`]), the exit and heap locks' helpers, `_V6_HeapAlloc`, `__callnewh` and two `__finally`
+//! blocks ([`exit_heap`]), the small-block heap ([`sbh`]), `qsort` ([`sort`]) and the heap, handle
+//! and stream tables' start-up ([`startup`]).
+//!
+//! Batch core-013 brought the translation's `crt/stat.rs`, `crt/stdio.rs`, `crt/str2.rs` and
+//! `crt/string.rs`, in [`stat`], [`stdio_b`], [`str2`] and [`string_b`], and the local time and
+//! time zone ([`time`]), `cos`, `sin` and `tan` with their x87 and SSE2 bodies ([`trig`]), and the
+//! wide-character conversions with `%a` ([`wide`]).
+//!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
 //! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
@@ -50,27 +77,59 @@ pub mod crt_b;
 pub mod crt_c;
 pub mod crt_d;
 pub mod crt_e;
+pub mod cvt;
+pub mod cxxframe;
+pub mod exit_heap;
 pub mod fdiv;
+pub mod files;
+pub mod fpinit;
 pub mod glue;
+pub mod io2;
+pub mod lcmap;
 pub mod locale;
+pub mod locale2;
+pub mod locale3;
 pub mod lowio;
 pub mod math;
 pub mod math_a;
 pub mod math_b;
 pub mod math_c;
+pub mod mbs;
+pub mod mbstowcs;
 pub mod mem;
 pub mod misc2;
+pub mod misc3;
 pub mod misc4;
 pub mod misc5;
+pub mod misc6;
+pub mod misc7;
+pub mod misc8;
+pub mod misc9;
 pub mod output;
 pub mod platform;
+pub mod printf;
+pub mod qualified;
+pub mod rtti;
 pub mod runtime;
+pub mod sbh;
+pub mod scanf;
+pub mod seh;
+pub mod sort;
+pub mod startup;
+pub mod stat;
 pub mod stdio;
+pub mod stdio_b;
+pub mod str2;
 pub mod stream;
 pub mod string;
+pub mod string_b;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
+pub mod time;
+pub mod trig;
+pub mod wide;
+pub mod write;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -575,6 +634,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_dcc0, glue::is_nonwritable_in_current_image(u32) -> u32),
         entry!(0x00ee_213b, glue::lseeki64_finally(u32)),
         entry!(0x00ee_38da, glue::sopen_helper_finally(u32, u32, u32)),
+        entry!(0x00ee_58ad, glue::wsopen_helper_finally(u32, u32, u32)),
         // The threads: their data blocks, the start-up, the locks and the run-time messages.
         entry!(0x00ed_1165, threads::getptd_noexit() -> u32),
         entry!(0x00ed_11de, threads::getptd() -> u32),
@@ -652,6 +712,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee_3908,
             lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
         ),
+        entry!(
+            0x00ee_50ef,
+            lowio::wtsopen_nolock(
+                engine_core::Ptr,
+                engine_core::Ptr,
+                engine_core::Ptr,
+                u32,
+                u32,
+                u32
+            ) -> u32
+        ),
+        entry!(
+            0x00ee_580f,
+            lowio::wsopen_helper(engine_core::Ptr, u32, u32, u32, engine_core::Ptr, u32) -> u32
+        ),
+        entry!(
+            0x00ee_58db,
+            lowio::wsopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
+        ),
         // The `FILE` stream buffers and stream opening.
         entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
         entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
@@ -679,6 +758,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x00ed_4638,
             output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        entry!(
+            0x00ed_4685,
+            output::output_s_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
         ),
         // The `BSSystemUtilities` singletons.
         entry!(
@@ -715,10 +798,42 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
     ];
     all.extend(stdio::funcs());
+    all.extend(stat::funcs());
+    all.extend(stdio_b::funcs());
+    all.extend(str2::funcs());
+    all.extend(string_b::funcs());
     all.extend(thread_data::funcs());
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
+    all.extend(cvt::funcs());
+    all.extend(cxxframe::funcs());
+    all.extend(files::funcs());
+    all.extend(fpinit::funcs());
+    all.extend(io2::funcs());
+    all.extend(lcmap::funcs());
+    all.extend(locale2::funcs());
+    all.extend(locale3::funcs());
+    all.extend(mbs::funcs());
+    all.extend(mbstowcs::funcs());
+    all.extend(misc3::funcs());
+    all.extend(write::funcs());
+    all.extend(scanf::funcs());
+    all.extend(seh::funcs());
+    all.extend(misc6::funcs());
+    all.extend(misc7::funcs());
+    all.extend(misc8::funcs());
+    all.extend(misc9::funcs());
+    all.extend(printf::funcs());
+    all.extend(qualified::funcs());
+    all.extend(rtti::funcs());
+    all.extend(exit_heap::funcs());
+    all.extend(sbh::funcs());
+    all.extend(sort::funcs());
+    all.extend(startup::funcs());
+    all.extend(time::funcs());
+    all.extend(trig::funcs());
+    all.extend(wide::funcs());
     all.extend(math_a::funcs());
     all.extend(math_b::funcs());
     all.extend(math_c::funcs());

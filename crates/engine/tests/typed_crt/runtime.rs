@@ -4,11 +4,12 @@
 //! What stands in, besides the family's [`world`]: `EncodePointer` and `DecodePointer` (the thread
 //! block's, and `KERNEL32.DLL`'s without one), which the family's `__encode_pointer` and
 //! `__decode_pointer` find (each XORs a key, so `__encoded_null` answers the key), `_msize`,
-//! `__realloc_crt`, `__onexit`, `GetStdHandle` (no handle for `_amsg_exit`'s message), the
+//! `__realloc_crt`, `GetStdHandle` (no handle for `_amsg_exit`'s message), the
 //! critical sections, the exit routines, `GetSystemTimeAsFileTime` and the handlers the exit path
 //! runs, each answering what the case put in [`CONTROL`] and logging its words. The `errtable` is
 //! the test's own, with rows inside the ranges the code maps without it.
 
+use super::sbh::lock_world;
 use super::*;
 use engine_typed::crt::runtime;
 
@@ -159,49 +160,68 @@ fn onexit_heap(e: &mut Engine, size: u32, mode: u32) {
     });
 }
 
+/// The inputs of a test of the table: each of [`ONEXIT_SHAPES`], the size `_msize` answers and
+/// how `__realloc_crt` answers ([`onexit_heap`]).
+pub(super) const ONEXIT_INPUTS: [Input; 3] = [
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+    Input::Of(&[0, 0x10, 0xc00, 0x1000, 0xffff_f900, 0xffff_fff0]),
+    Input::Of(&[0, 1, 2]),
+];
+
+/// The family's world and the exit table of a case of [`ONEXIT_INPUTS`].
+pub(super) fn onexit_world(e: &mut Engine, case: &Case) {
+    onexit_table(e, case.word(0), case.word(1), case.word(2));
+}
+
+/// The family's world and the exit table: [`ONEXIT_SHAPES`]`[shape]`, a table in [`TABLE`] holding
+/// its handlers (distinct encoded words), `_msize` answering `size` and `__realloc_crt` answering
+/// as `mode` says ([`onexit_heap`]).
+fn onexit_table(e: &mut Engine, shape: u32, size: u32, mode: u32) {
+    runtime_world(e);
+    e.map(TABLE, 0x2000);
+    let (begin, end) = ONEXIT_SHAPES[shape as usize];
+    if begin == TABLE {
+        for at in (begin..end).step_by(4) {
+            e.mem.set_u32(at, (HANDLER_A + (at - begin)) ^ KEY);
+        }
+    }
+    e.mem.set_u32(ONEXIT_BEGIN, begin ^ KEY);
+    e.mem.set_u32(ONEXIT_END, end ^ KEY);
+    onexit_heap(e, size, mode);
+}
+
+/// The function `__onexit` and `__onexit_nolock` are handed.
+pub(super) const ONEXIT_FUNCTION: u32 = HANDLER_A;
+
 /// Every shape against a block with room, one without (a grow by its size and one by 0x800, each
-/// way the grow goes), and sizes whose grow wraps once or twice. A table in [`TABLE`] holds its
-/// handlers (distinct encoded words), so a grow shows them kept where the new one is appended: four
-/// in a block of 0x10 bytes grow to 0x20 with the fifth after them.
+/// way the grow goes), and sizes whose grow wraps once or twice. A grow shows the table's handlers
+/// kept where the new one is appended: four in a block of 0x10 bytes grow to 0x20 with the fifth
+/// after them.
 #[test]
 fn onexit_nolock() {
     Diff::new(entry!(0x00ec_6468, runtime::onexit_nolock(u32) -> u32))
         .common()
-        .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
-            Input::Of(&[0, 0x10, 0xc00, 0x1000, 0xffff_f900, 0xffff_fff0]),
-            Input::Of(&[0, 1, 2]),
-        ])
+        .inputs(&ONEXIT_INPUTS)
         .max_cases(200)
         .setup(|e, case| {
-            runtime_world(e);
-            e.map(TABLE, 0x2000);
-            let (begin, end) = ONEXIT_SHAPES[case.word(0) as usize];
-            if begin == TABLE {
-                for at in (begin..end).step_by(4) {
-                    e.mem.set_u32(at, (HANDLER_A + (at - begin)) ^ KEY);
-                }
-            }
-            e.mem.set_u32(ONEXIT_BEGIN, begin ^ KEY);
-            e.mem.set_u32(ONEXIT_END, end ^ KEY);
-            onexit_heap(e, case.word(1), case.word(2));
-            vec![HANDLER_A]
+            onexit_world(e, case);
+            vec![ONEXIT_FUNCTION]
         })
         .run()
         .assert_same();
 }
 
+/// A null function and another, handed to `__onexit` (the family's) over an empty table in a block
+/// with room, which stores it, and over a table whose end is below its start, which answers 0.
+/// The exit lock's section is set up ([`lock_world`]).
 #[test]
 fn atexit() {
     Diff::new(entry!(0x00ec_658f, runtime::atexit(Ptr) -> i32))
         .common()
-        .inputs(&[Input::Of(&[0, HANDLER_A])])
+        .inputs(&[Input::Of(&[0, HANDLER_A]), Input::Of(&[0, 4])])
         .setup(|e, case| {
-            runtime_world(e);
-            e.register(0x00ec_6553, |e, a| {
-                log(e, 0x6553, a[0]);
-                ret(a[0])
-            });
+            onexit_table(e, case.word(1), 0x10, 2);
+            lock_world(e);
             vec![case.word(0)]
         })
         .run()
@@ -231,6 +251,27 @@ fn invalid_parameter() {
     })
     .run()
     .assert_same();
+}
+
+/// `_invalid_parameter_noinfo`: the report with five zeros, to a handler or to Watson.
+#[test]
+fn invalid_parameter_noinfo() {
+    Diff::new(entry!(0x00ec_7c56, runtime::invalid_parameter_noinfo()))
+        .common()
+        .inputs(&[Input::Of(&[0, HANDLER_A])])
+        .setup(|e, case| {
+            runtime_world(e);
+            e.register(HANDLER_A, |e, a| {
+                for w in a {
+                    log(e, 0xa, *w);
+                }
+                ret(0)
+            });
+            e.mem.set_u32(0x0126_fd9c, case.word(0) ^ KEY);
+            vec![]
+        })
+        .run()
+        .assert_same();
 }
 
 /// The test's `errtable`: (Windows error, `errno`) rows, the first inside 0x13..0x24 and the last

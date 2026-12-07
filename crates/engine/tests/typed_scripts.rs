@@ -422,6 +422,12 @@ fn jip_operator(e: &mut Engine, w: &[u32]) -> Option<u32> {
     Some(1)
 }
 
+/// The C runtime's members: `atol` and `atof` stand in ([`world`]), so no test names the family and
+/// each of its members goes by address on both sides.
+fn crt_members() -> Vec<u32> {
+    (crt::CRT.funcs)().iter().map(|f| f.0).collect()
+}
+
 /// What every `Eval` comparison names: the families and the NaN payloads.
 trait Common {
     fn common(self) -> Diff;
@@ -430,7 +436,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&scripts::SCRIPTS)
-            .family(&crt::CRT)
+            .goes_by_address(&crt_members())
             .family(&leaf::LEAVES)
             .allow_nan_payloads()
             // The command record lookup is the game update family's (typed_game_update.rs).
@@ -757,7 +763,7 @@ fn scripts_next_token() {
         expression::next_token(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, bool, Ptr<_>) -> u32
     ))
     .family(&scripts::SCRIPTS)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(sources), Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -807,7 +813,7 @@ fn scripts_to_postfix() {
         expression::to_postfix(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .family(&scripts::SCRIPTS)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(sources), Input::Flag])
     .setup(|e, case| {
@@ -1076,7 +1082,7 @@ fn scripts_read_operand() {
         value::read_operand(u32, u32, u32, u32, u32, u32, u32, u8) -> bool
     ))
     .family(&scripts::SCRIPTS)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x005b_1120])
     .inputs(&[
@@ -1138,7 +1144,7 @@ fn scripts_referenced_object() {
         value::referenced_object(Ptr<_>, u32, u32) -> u32
     ))
     .family(&scripts::SCRIPTS)
-    .family(&crt::CRT)
+    .goes_by_address(&crt_members())
     .family(&leaf::LEAVES)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6]),

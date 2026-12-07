@@ -19,10 +19,41 @@ const GET_WORLD_NAME: u32 = 0x0301_1008;
 const FREE_FIXTURE_ARRAY: u32 = 0x0301_100c;
 const NOT_NODE: u32 = 0x0301_1010;
 const ALLOCATE_FIXTURE_ARRAY: u32 = 0x0301_1014;
+const CRT_FLS_GETTER: u32 = 0x0301_1018;
 const WORLD_NAME: u32 = 0x0301_2000;
 
 pub const TREE_ID: u32 = 0x459;
+/// The formats of a chunk's diffuse and normal map paths.
+pub const DIFFUSE_PATH: u32 = 0x0106_e100;
+pub const NORMAL_MAP_PATH: u32 = 0x0106_e140;
 pub const APPEND_WORD: u32 = 0x007c_b2e0;
+
+/// The C runtime's thread block in the C locale, for the crt natives that read it (`sprintf`,
+/// `_ismbblead`): the FLS getter in the TLS slot hands it out, and `GetLastError` and
+/// `SetLastError` keep nothing. Its locale info is the global one with `sprintf`'s state table
+/// ([`super::printf_fixture::install_printf`]), and its multibyte info the global one, whose table
+/// has no lead byte, so `_LocaleUpdate` brings neither up to date. Each of `formats` is written at
+/// its address.
+pub fn crt_thread(e: &mut Engine, formats: &[(u32, &[u8])]) {
+    const GET_LAST_ERROR: u32 = 0x00fd_f094;
+    const SET_LAST_ERROR: u32 = 0x00fd_f1dc;
+    const TLS_GET_VALUE: u32 = 0x00fd_f044;
+    const GLOBAL_MBC_INFO: u32 = 0x011c_2218;
+    e.map(0x011c_1000, 0x1000);
+    let thread = e.mem.alloc(0x214);
+    super::printf_fixture::install_printf(e, thread);
+    let mbc = e.mem.alloc(0x220);
+    e.mem.set_u32(thread + 0x68, mbc);
+    e.mem.set_u32(GLOBAL_MBC_INFO, mbc);
+    e.register(GET_LAST_ERROR, |_, _| Ret::default());
+    e.register(SET_LAST_ERROR, |_, _| Ret::default());
+    e.register(TLS_GET_VALUE, |_, _| CRT_FLS_GETTER.into_ret());
+    e.register_double(CRT_FLS_GETTER, move |_, _| thread.into_ret());
+    for &(at, text) in formats {
+        e.map(at, text.len() as u32 + 1);
+        e.mem.set_cstr(at, text);
+    }
+}
 
 pub fn storage(e: &mut Engine, size: u32) -> u32 {
     let at = e.mem.alloc(size);

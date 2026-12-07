@@ -6,8 +6,11 @@
 //! leaf and child ranges), the `CIdvBranch` statics (a leaf info with leaf textures, the blossom and
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
-//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
-//! `__onexit` (under `atexit`) and `_invalid_parameter_noinfo` (a counter).
+//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths; under
+//! [`world_crt`] these crt members run as they are, `cos` and `sin` on their x87 path),
+//! `__onexit` (under `atexit`) and `_invalid_parameter_noinfo` (a counter); under [`world_crt`]
+//! what those two reach: the exit lock's section, an exit table with room and the
+//! invalid-parameter handler (the counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
 //! use the game's translation.
@@ -28,6 +31,13 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/exit_fixture.rs"]
+mod exit_fixture;
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
@@ -257,9 +267,10 @@ fn world(e: &mut Engine) {
     world_with(e, false);
 }
 
-/// The world for the comparisons that name the crt family: no `acos`, `pow`, `sqrt`, `rand` or
-/// `fabs` stand-in (the crt family's functions run), a thread data block in the FLS slot and SSE2
-/// present.
+/// The world for the comparisons that name the crt family: no `acos`, `pow`, `sqrt`, `rand`,
+/// `fabs`, `__onexit` or `_invalid_parameter_noinfo` stand-in (the crt family's functions run), a
+/// thread data block in the FLS slot (its cached pointer functions null), what `__onexit` and the
+/// invalid-parameter report reach, and SSE2 present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -312,19 +323,21 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     e.mem.set_u32(LEVEL_MARKER, 1);
     e.mem.set_u8(EXPAND_LAST_FLAG, 1);
     e.mem.set_u32(BRANCH_COUNTER, 5);
-    for (addr, double) in [
-        (COS, cos_double as fn(&mut Engine, &[u32]) -> Ret),
-        (SIN, sin_double),
-        (INVALID_PARAMETER, invalid_parameter),
-    ] {
-        e.register(addr, double);
+    if crt_direct {
+        trig_fixture::install_trig(e);
+    } else {
+        e.register(COS, cos_double);
+        e.register(SIN, sin_double);
     }
-    e.register(ONEXIT, |_, a| ret(a[0]));
     e.map(SSE2_PAGE, 0x1000);
     e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {
         thread_data(e, THREAD_DATA);
+        exit_fixture::install_exit_table(e);
+        invalid_parameter_fixture::install_invalid_parameter(e, invalid_parameter);
     } else {
+        e.register(INVALID_PARAMETER, invalid_parameter);
+        e.register(ONEXIT, |_, a| ret(a[0]));
         e.register(ACOS, acos_double);
         e.register(POW, pow_double);
         e.register(SQRT, sqrt_double);
@@ -355,8 +368,8 @@ fn thread_data(e: &mut Engine, block: u32) {
     }
 }
 
-/// CRT calls by address in [`Tree::tree`]. Its fixture supplies `sqrt` and `rand`;
-/// `_atexit` reaches the same `__onexit` boundary as in [`Tree::tree_crt`].
+/// CRT calls by address in [`Tree::tree`]. Its fixture supplies `sqrt`, `rand` and `__onexit`
+/// (under `_atexit`).
 const CRT_CALLS: [u32; 6] = [
     0x0040_1000,
     0x00ec_6054,

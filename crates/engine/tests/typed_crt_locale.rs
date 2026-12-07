@@ -6,18 +6,33 @@
 //! read), `_lock`, `_unlock`, `__freea`, `free` and `memset` run as they are, and so do `strtol`
 //! (over a C locale) and `_amsg_exit` (no message, then the exit routine). What stands in: the
 //! FLS getter, the kernel's string, code page and locale calls, `GetLastError`, the critical
-//! sections and interlocked counts, `_malloc`, `__calloc_crt`, the exit routine and
-//! `_wctomb_s_l`, each driven by a scenario word whose bits make a call fail. The import table's
+//! sections and interlocked counts, `_malloc`, `__calloc_crt` and the exit routine, each driven by
+//! a scenario word whose bits make a call fail; `_wctomb_s_l`, a CRT native, runs as it is. The import table's
 //! words hold their slots' own addresses, as the engine's loader leaves them; a scenario bit puts
 //! other functions in the words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte`,
 //! which the exe calls through a word it read first: each is its slot's stand-in, counting its
 //! calls.
+//!
+//! Batch core-009's locale, code page and multibyte-string natives are compared in the files below
+//! on the same world. Most of them go by address ([`ByAddress`]): their tests stand in for some of
+//! the family's members, and the translations they reach call `memset` and `atol` plainly.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::crt::{self, locale};
+
+// Batch core-009, part b: `__crtLCMapStringA_stat`, the code page and locale information,
+// `setlocale`'s machinery and the multibyte strings.
+#[path = "typed_crt_locale/lcmap.rs"]
+mod lcmap;
+#[path = "typed_crt_locale/locale2.rs"]
+mod locale2;
+#[path = "typed_crt_locale/locale3.rs"]
+mod locale3;
+#[path = "typed_crt_locale/mbs.rs"]
+mod mbs;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 4_000;
@@ -413,16 +428,6 @@ fn stand_ins(e: &mut Engine) {
         }
         ret(e.mem.alloc(a[0] * a[1]))
     });
-    // `_wctomb_s_l`: one byte, noted.
-    e.register(0x00ee_21a9, |e, a| {
-        if a[0] != 0 {
-            e.mem.set_u32(a[0], 1);
-        }
-        if a[1] != 0 && a[2] != 0 {
-            e.mem.set_u8(a[1], a[3] as u8);
-        }
-        ret(a[2].wrapping_sub(1))
-    });
 }
 
 trait Common {
@@ -438,9 +443,25 @@ impl Common for Diff {
     }
 }
 
-/// What the translations reach plainly: `memset` and `atol`'s body.
+/// The C runtime's family not named: its members go by address on both sides, so a setup may stand in
+/// for one and the translations' plain calls meet no native. What each member does is compared in
+/// its own test.
+trait ByAddress {
+    fn by_address(self) -> Diff;
+}
+
+impl ByAddress for Diff {
+    fn by_address(self) -> Diff {
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.family(&leaf::LEAVES)
+            .goes_by_address(&members)
+            .max_calls(MAX_CALLS)
+            .max_cases(512)
+    }
+}
+
+/// What the translations reach plainly: `memset`.
 const MEMSET: u32 = 0x00ec_61c0;
-const ATOL: u32 = 0x00ec_a6bd;
 
 // ---- __updatetmbcinfo ----
 
@@ -527,7 +548,7 @@ const CTYPE_SCENARIOS: &[u32] = &[
 fn isctype_l() {
     Diff::new(entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32))
         .common()
-        .translation_calls_plainly(&[MEMSET, ATOL])
+        .translation_calls_plainly(&[MEMSET])
         .max_cases(700)
         .inputs(&[
             Input::Of(&[
@@ -562,7 +583,7 @@ fn crt_get_string_type_a() {
         locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, ATOL])
+    .translation_calls_plainly(&[MEMSET])
     .inputs(&[
         Input::Of(&[LOCALE, 0]),
         Input::Of(&[0, 1252]),
@@ -665,7 +686,7 @@ fn crt_get_string_type_a_stat_ansi() {
         locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, ATOL])
+    .translation_calls_plainly(&[MEMSET])
     .inputs(&[
         Input::Of(&[0, 1252, 932]),
         Input::Of(&[0, 0x409, 0x411]),
@@ -695,7 +716,6 @@ fn crt_get_string_type_a_stat_ansi() {
 fn ansicp() {
     Diff::new(entry!(0x00ee_13e5, locale::ansicp(u32) -> u32))
         .common()
-        .translation_calls_plainly(&[ATOL])
         .inputs(&[Input::Of(&[0x409, 0x411, 0x405]), Input::Of(&[0, GLI_FAIL])])
         .setup(|e, case| {
             world(e, case.word(1), 0);

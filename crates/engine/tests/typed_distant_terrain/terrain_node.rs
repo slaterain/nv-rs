@@ -10,7 +10,7 @@ use engine_typed::{
     pathing, scene,
 };
 
-use super::world::{shape, storage};
+use super::world::{crt_thread, shape, storage, DIFFUSE_PATH, NORMAL_MAP_PATH};
 
 use super::world::World;
 use crate::world::slot_index;
@@ -22,12 +22,11 @@ use engine_typed::distant_terrain::calls::BYTE_AT_29;
 use engine_typed::distant_terrain::calls::{
     BYTE_AT_20, CELL_ALL_3D_FADING_IN, CLEAR_TREES_QUEUED_TO_HIDE, FILE_EXISTS,
     FILE_FINDER_GET_FILE, LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING,
-    SPRINTF, SPRINTF_S, TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
+    SPRINTF_S, TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
 };
 
 const ARCHIVE_LOOKUP: u32 = 0x00af_6540;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
-const IS_MULTIBYTE_LEAD: u32 = 0x00ed_5c8d;
 const SET_LAST_ERROR: u32 = 0x00fd_f1dc;
 const TLS_GET_VALUE: u32 = 0x00fd_f044;
 
@@ -1599,10 +1598,8 @@ fn loading_services(e: &mut Engine) {
         e.mem.set_u32(a[0] + 4, count + 1);
         Ret::default()
     });
-    e.register(IS_MULTIBYTE_LEAD, |_, a| {
-        assert!(a[0] <= u32::from(u8::MAX) && (a[0] as u8).is_ascii());
-        0u32.into_ret()
-    });
+    let path: &[u8] = b"Data\\Textures\\Terrain.dds";
+    crt_thread(e, &[(DIFFUSE_PATH, path), (NORMAL_MAP_PATH, path)]);
     let loader = storage(e, 0x40);
     e.set_global(MODEL_LOADER, loader);
     e.register_double(MODEL_LOADER_QUEUE_TEXTURE, move |_, a| {
@@ -1611,11 +1608,6 @@ fn loading_services(e: &mut Engine) {
     });
     e.map(0x011f_4400, 4);
     e.set_global(0x011f_4400, 19u32);
-    e.register(SPRINTF, |e, a| {
-        let path = b"Data\\Textures\\Terrain.dds\0";
-        e.mem.write(a[0], path);
-        (path.len() as u32 - 1).into_ret()
-    });
     e.register(SPRINTF_S, |e, a| {
         let path = b"Data\\Meshes\\Terrain.nif\0";
         e.mem.write(a[0], path);

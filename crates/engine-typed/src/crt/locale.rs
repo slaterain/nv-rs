@@ -15,9 +15,6 @@ use engine_core::{args, typed_call, Engine, Ptr};
 const FREE: u32 = 0x00ec_d291;
 const MALLOC: u32 = 0x00ec_d1c7;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `atol`'s body (`00eca6bd`) and `_wctomb_s_l` (`00ee21a9`).
-const ATOL: u32 = 0x00ec_a6bd;
-const WCTOMB_S_L: u32 = 0x00ee_21a9;
 
 /// Import slots: `InterlockedIncrement`, `InterlockedDecrement`, `GetLastError`,
 /// `GetStringTypeW`, `GetStringTypeA`, `MultiByteToWideChar`, `WideCharToMultiByte`, `GetCPInfo`
@@ -61,7 +58,7 @@ const ALLOCA_MAX: u32 = 0x400;
 /// `_LocaleUpdate`'s inlined destructor: when the constructor set the "updated" byte (+0x0C),
 /// clears bit 1 of the thread data's (+0x08) `_ownlocale`.
 #[inline(always)]
-fn release(e: &Engine, update: u32) {
+pub(super) fn release(e: &Engine, update: u32) {
     if e.mem.u8(update + 0xc) != 0 {
         let thread = e.mem.u32(update + 8);
         let own = e.mem.u32(thread.wrapping_add(PTD_OWN_LOCALE));
@@ -438,7 +435,12 @@ pub fn ansicp(e: &mut Engine, lcid: u32) -> u32 {
         if found == 0 {
             u32::MAX
         } else {
-            unsigned(e.call(ATOL, &args![buffer]).i32())
+            let value: i32 = typed_call!(
+                FAMILY,
+                0x00ec_a6bd,
+                super::str2::atol_body(e, Ptr::new(buffer))
+            );
+            unsigned(value)
         }
     })
 }
@@ -607,6 +609,9 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
 /// `wctomb_s`, cdecl: size out, buffer, buffer size, wide character: `_wctomb_s_l` with a null
 /// locale.
 pub fn wctomb_s(e: &mut Engine, size_out: Ptr, buffer: Ptr, size: u32, character: u32) -> i32 {
-    e.call(WCTOMB_S_L, &args![size_out, buffer, size, character, 0u32])
-        .i32()
+    signed(typed_call!(
+        FAMILY,
+        0x00ee_21a9,
+        super::wide::wctomb_s_l(e, size_out.addr(), buffer.addr(), size, character, 0u32)
+    ))
 }

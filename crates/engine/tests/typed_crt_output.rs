@@ -1,18 +1,19 @@
-//! The differential test of the `printf` core (`engine_typed::crt::output`: `_output_l`,
-//! `write_char`, `write_multi_char`, `write_string`) against its translations, under both control
+//! The differential test of the `printf` cores (`engine_typed::crt::output`: `_output_l`, the
+//! secure `_output_s_l`, `write_char`, `write_multi_char`, `write_string`) against their translations, under both control
 //! words (the C runtime family's row is `Threads::Both`).
 //!
 //! The format state machine reads `__lookuptable` as LIBCMT defines it (a second, altered table
-//! reaches the states the real one never gives). Streams are `FILE`s of every kind the writers tell
+//! reaches the states the real one never gives); the secure core reads `__lookuptable_s`, the same
+//! classes with a ninth state, the invalid one, that some transitions lead to. Streams are `FILE`s of every kind the writers tell
 //! apart: string streams with room, full or with no buffer, file streams that `_flsbuf` stores
 //! into or refuses, and streams `_output_l` refuses by their handle's `ioinfo` entry.
 //!
 //! What stands in: the thread block that holds `errno` and `_ownlocale`, as `__getptd_noexit` finds
-//! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError`),
-//! `_wctomb_s_l` (under the
-//! translated `wctomb_s`), `_malloc_crt`, `free`, the invalid-parameter handler and the three
-//! floating-point helpers, each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`,
-//! `wctomb_s` and `_get_printf_count_output` are not stood in; nor are `_LocaleUpdate` and
+//! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError` over one
+//! last-error word), `WideCharToMultiByte` (under `wctomb_s` and `_wctomb_s_l`, which run as they
+//! are), `_malloc_crt`, `free`, the invalid-parameter handler and the three floating-point helpers,
+//! each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`, `wctomb_s`,
+//! `_wctomb_s_l` and `_get_printf_count_output` are not stood in; nor are `_LocaleUpdate` and
 //! `__decode_pointer`, main's natives, which find the thread's locale already the global one and no
 //! `DecodePointer` in its block.
 
@@ -43,6 +44,8 @@ const COUNT: u32 = DATA + 0x700;
 const STREAM: u32 = DATA + 0x800;
 /// Nonzero: `_malloc_crt` fails.
 const MALLOC_FAILS: u32 = DATA + 0x900;
+/// The last error `GetLastError` answers and `SetLastError` and `WideCharToMultiByte` set.
+const LAST_ERROR: u32 = DATA + 0x904;
 /// The stream's buffer.
 const OUT: u32 = 0x0501_0000;
 /// The `ioinfo` block of handles 0 to 0x1f.
@@ -138,6 +141,53 @@ fn lookup_table(e: &Engine, odd: bool) {
     }
 }
 
+/// `__lookuptable_s` (`010f3190` the classes, `010f31b0` the states, nine to a class): the classes
+/// of [`lookup_table`], and its transitions with state 8 (invalid) for another character after a
+/// `%`, a flag or width (states 1 to 5), a `*` after a precision's digits, and a size after a size;
+/// `odd` adds the altered classes and lets a conversion follow a conversion.
+fn lookup_table_s(e: &Engine, odd: bool) {
+    const CLASSES: u32 = 0x010f_3190;
+    const STATES: u32 = 0x010f_31b0;
+    let mut classes: Vec<(&[u8], u8)> = vec![
+        (b" #+-", 6),
+        (b"%", 1),
+        (b"*", 3),
+        (b".", 2),
+        (b"0", 4),
+        (b"123456789", 5),
+        (b"FILNhlw", 7),
+        (b"ACEGSXZacdefginopsux", 8),
+    ];
+    let mut next: [[u8; 9]; 9] = [
+        [0, 8, 8, 8, 8, 8, 0, 0, 8],
+        [1, 0, 8, 8, 8, 8, 8, 1, 8],
+        [0, 4, 4, 4, 8, 8, 8, 0, 8],
+        [0, 3, 3, 8, 8, 8, 8, 0, 8],
+        [0, 2, 2, 3, 5, 5, 8, 0, 8],
+        [0, 3, 3, 3, 5, 5, 8, 0, 8],
+        [0, 2, 2, 8, 8, 8, 8, 0, 8],
+        [0, 6, 6, 6, 6, 6, 8, 0, 8],
+        [0, 7, 7, 7, 7, 7, 7, 0, 8],
+    ];
+    if odd {
+        classes.push((b"k", 8));
+        classes.push((b"j", 11));
+        next[8][7] = 7;
+    }
+    for (characters, class) in classes {
+        for c in characters {
+            let at = CLASSES + u32::from(*c);
+            e.mem.set_u8(at, e.mem.u8(at) | class);
+        }
+    }
+    for (class, row) in (0u32..).zip(next) {
+        for (state, value) in (0u32..).zip(row) {
+            let at = STATES + class * 9 + state;
+            e.mem.set_u8(at, e.mem.u8(at) | (value << 4));
+        }
+    }
+}
+
 /// A locale info whose ctype table (+0xc8, at +0x100) marks `leads` as lead bytes (`_LEADBYTE`).
 fn locale_info(e: &Engine, info: u32, leads: &[u8]) {
     let table = info + 0x100;
@@ -208,31 +258,44 @@ fn world(e: &mut Engine, env: u32, odd: bool) {
     e.mem.set_u32(CROPZEROS, CROP);
     e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
     e.register_double(FLS_GETTER, |_, _| ret(PTD));
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f094, |e, _| ret(e.mem.u32(LAST_ERROR)));
+    e.register(0x00fd_f1dc, |e, a| {
+        e.mem.set_u32(LAST_ERROR, a[0]);
+        ret(0)
+    });
     e.register(HANDLER, |_, _| Ret::default());
     // `_LocaleUpdate` and `__decode_pointer` run as they are: the thread's locale info is the
     // global one and its multibyte info is null like the global one, so neither is brought up to
     // date; the thread block's `DecodePointer` (+0x1fc) is null, so pointers decode to themselves.
     e.mem.set_u32(PTD + 0x6c, LOCINFO);
     e.mem.set_u32(GLOBAL_LOCALE_INFO, LOCINFO);
-    // `_wctomb_s_l`: 0xfffe fails (`EILSEQ`), 0xfffd converts to nothing, a character below 0x100
-    // is its byte, any other two bytes.
-    e.register(0x00ee_21a9, |e, a| {
-        let (count, target, size, c) = (a[0], a[1], a[2], a[3] & 0xffff);
-        e.mem.set_u32(count, u32::MAX);
+    // `WideCharToMultiByte` under the CRT's `_wctomb_s_l` (the thread's locale info has a
+    // `LC_CTYPE` handle): 0xfffe fails (last error 0: `EILSEQ`), 0xfffd takes the default
+    // character (`EILSEQ`), a character below 0x100 is its byte, any other two bytes; what does not
+    // fit fails with `ERROR_INSUFFICIENT_BUFFER` (`ERANGE`).
+    e.mem.set_u32(LOCINFO + 4, 1252);
+    e.mem.set_u32(LOCINFO + 0x14, 0x409);
+    e.register(0x00fd_f170, |e, a| {
+        let (wide, target, size, used) = (a[2], a[4], a[5], a[7]);
+        let c = e.mem.u16(wide);
         let bytes: Vec<u8> = match c {
-            0xfffe => return ret(0x2a),
-            0xfffd => vec![],
+            0xfffe => {
+                e.mem.set_u32(LAST_ERROR, 0);
+                return ret(0);
+            }
+            0xfffd => {
+                e.mem.set_u32(used, 1);
+                vec![b'?']
+            }
             0..=0xff => vec![c as u8],
             _ => vec![(c >> 8) as u8, c as u8],
         };
         if bytes.len() as u32 > size {
-            return ret(0x22);
+            e.mem.set_u32(LAST_ERROR, 0x7a);
+            return ret(0);
         }
         e.mem.write(target, &bytes);
-        e.mem.set_u32(count, bytes.len() as u32);
-        ret(0)
+        ret(bytes.len() as u32)
     });
     e.register(0x00ed_0cdf, |e, a| {
         if e.mem.u32(MALLOC_FAILS) != 0 {
@@ -726,4 +789,51 @@ fn output_l_writes_what_printf_writes() {
             "format {index}"
         );
     }
+}
+
+/// Every format into a roomy string stream through the secure core, in the thread's locale and in
+/// one with more lead bytes: the valid ones run as `_output_l` runs them, a sequence the secure
+/// table finds invalid (or a format that ends in the middle of one) reports and answers -1.
+#[test]
+fn output_s_l_formats() {
+    Diff::new(entry!(0x00ed_4685, output::output_s_l(Ptr, Ptr, u32, u32) -> i32))
+        .common()
+        .inputs(&[Input::Of(ALL_FORMATS), Input::Of(&[0, LOCALE_ODD])])
+        .max_cases(ALL_FORMATS.len() * 2)
+        .setup(|e, case: &Case| {
+            world(e, 1, false);
+            lookup_table_s(e, false);
+            call_words(e, case.word(0), STRING_ROOMY, case.word(1))
+        })
+        .run()
+        .assert_same();
+}
+
+/// The secure core into the other streams, with the altered table, and with a null format.
+#[test]
+fn output_s_l_streams() {
+    Diff::new(entry!(0x00ed_4685, output::output_s_l(Ptr, Ptr, u32, u32) -> i32))
+        .common()
+        .inputs(&[
+            Input::Of(&[3, 1, 12, 25, 22, 0xffff_ffff]),
+            Input::Of(&[
+                COUNT_ONLY,
+                STRING_SMALL,
+                FILE_STORES,
+                NO_STREAM,
+                STRING_FULL,
+            ]),
+            Input::Flag,
+        ])
+        .max_cases(60)
+        .setup(|e, case: &Case| {
+            world(e, 1, false);
+            lookup_table_s(e, case.word(2) != 0);
+            if case.word(0) == 0xffff_ffff {
+                return vec![stream(e, case.word(1)), 0, 0, LIST];
+            }
+            call_words(e, case.word(0), case.word(1), 0)
+        })
+        .run()
+        .assert_same();
 }

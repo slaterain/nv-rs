@@ -7,9 +7,12 @@
 //! `_flush` writes nothing but in [`fflush_nolock_flush_writes`]. The handle table has one block:
 //! two open handles and a closed one. What stands in, each logging its words: the critical-section
 //! imports (entering stream A's section can change A or its slot, as the case says),
-//! `FlushFileBuffers` and `GetLastError` (answering the case's words), `_write_nolock`, `free` and
-//! the routines the null-locale wrappers pass on to. `_commit`, `_lock`, `_unlock`, `_write` and
-//! the handle locks are the family's and run as they are.
+//! `FlushFileBuffers` and `GetLastError` (answering the case's words), `WriteFile` and `free`. The
+//! thread's locale is [`text_arith`'s](super::text_arith::locales): a single-byte one with no
+//! `LC_CTYPE` handle and an empty multibyte table.
+//! `_commit`, `_lock`, `_unlock`, `_write`, `_write_nolock`, the handle locks and the routines the
+//! null-locale wrappers pass on to (`_mbsnbcpy_l`, `__wcstombs_l_helper`, `__wcstombs_s_l`,
+//! `__mbsnbcmp_l`, `__mbsnbicmp_l`) are the family's and run as they are.
 
 use super::*;
 use engine_typed::crt::misc2;
@@ -21,7 +24,7 @@ const BUFFER: u32 = MP + 0x800;
 const OBJECT: u32 = MP + 0xe00;
 const CTRL: u32 = MP + 0xf00;
 /// What entering stream A's section does (see [`files`]), `FlushFileBuffers`' answer,
-/// `GetLastError`'s and `_write_nolock`'s mode.
+/// `GetLastError`'s and `WriteFile`'s mode.
 const SWAP: u32 = CTRL;
 const FLUSH_ANSWER: u32 = CTRL + 4;
 const LAST_ERROR: u32 = CTRL + 8;
@@ -78,6 +81,7 @@ fn stream(e: &mut Engine, at: u32, flags: u32, handle: u32) {
 /// handle table, the lock table and the stand-ins.
 fn files(e: &mut Engine) {
     world(e);
+    super::text_arith::locales(e, 3);
     e.map(MP, 0x1000);
     e.map(IOINFO, 0x1000);
     e.map(0x0127_1000, 0x1000);
@@ -132,40 +136,37 @@ fn files(e: &mut Engine) {
         ret(e.mem.u32(FLUSH_ANSWER))
     });
     e.register(0x00fd_f094, |e, _| ret(e.mem.u32(LAST_ERROR)));
-    e.register(0x00ed_c010, |e, a| {
+    e.register(0x00fd_f0dc, |e, a| {
         for w in &a[..3] {
             log(e, 0xc010, *w);
         }
-        ret(match e.mem.u32(WRITE_MODE) {
-            0 => a[2],
-            1 => a[2].saturating_sub(2),
-            _ => 0xffff_ffff,
-        })
+        let count = a[2];
+        let (written, ok) = match e.mem.u32(WRITE_MODE) {
+            0 => (count, 1),
+            1 => (count.saturating_sub(2), 1),
+            _ => (0, 0),
+        };
+        e.mem.set_u32(a[3], written);
+        ret(ok)
     });
     e.register(0x00ec_d291, |e, a| {
         log(e, 0xd291, a[0]);
         ret(0)
     });
-    e.register(0x00ec_a820, |e, a| passed_on(e, 0xa820, &a[..4]));
-    e.register(0x00ec_aa70, |e, a| passed_on(e, 0xaa70, &a[..4]));
-    e.register(0x00ec_accc, |e, a| passed_on(e, 0xaccc, &a[..6]));
-    e.register(0x00ec_b6df, |e, a| passed_on(e, 0xb6df, &a[..4]));
-    e.register(0x00ec_b863, |e, a| passed_on(e, 0xb863, &a[..4]));
-}
-
-/// A routine a null-locale wrapper passes on to: its words logged, a mix of them answered.
-fn passed_on(e: &mut Engine, tag: u32, words: &[u32]) -> Ret {
-    for w in words {
-        log(e, tag, *w);
-    }
-    ret(words[0] ^ words[1].rotate_left(7) ^ words[2].rotate_left(13) ^ words[3])
 }
 
 /// The texts and counts the wrappers are tried with.
 const TEXTS: &[u32] = &[PAGE + 0x10, PAGE + 0x20, 0];
 const COUNTS: &[u32] = &[5, 0, 0xffff_ffff];
 
-/// The cases this file's wrappers and `__finally` blocks share.
+/// The exe's comparison reads a text that is not there: a null one, and bytes to compare.
+fn reads_a_missing_text(case: &Case) -> bool {
+    (case.word(0) == 0 || case.word(1) == 0) && case.word(2) != 0
+}
+
+/// The cases this file's wrappers and `__finally` blocks share. The multibyte routines run as the
+/// exe has them: one that reads a text that is not there, or pads a copy with zeros through the end
+/// of the page (count -1), stops, on both sides.
 trait Misc2Cases {
     /// A wrapper of three words.
     fn three_words(self) -> Diff;
@@ -204,6 +205,7 @@ fn game_mbsnbcmp() {
         misc2::game_mbsnbcmp(u32, u32, u32) -> u32
     ))
     .three_words()
+    .expect_stops(reads_a_missing_text)
     .run()
     .assert_same();
 }
@@ -223,6 +225,7 @@ fn game_mbsnicmp() {
 fn mbsnbcpy() {
     Diff::new(entry!(0x00ec_a903, misc2::mbsnbcpy(u32, u32, u32) -> u32))
         .three_words()
+        .expect_stops(|case| case.word(0) != 0 && case.word(1) != 0 && case.word(2) == 0xffff_ffff)
         .run()
         .assert_same();
 }
@@ -239,6 +242,7 @@ fn wcstombs() {
 fn mbsnbcmp() {
     Diff::new(entry!(0x00ec_b849, misc2::mbsnbcmp(u32, u32, u32) -> u32))
         .three_words()
+        .expect_stops(reads_a_missing_text)
         .run()
         .assert_same();
 }
@@ -267,6 +271,7 @@ fn wcstombs_s() {
     ])
     .setup(|e, case| {
         files(e);
+        wide_page(e);
         case.words()
     })
     .run()
@@ -561,6 +566,21 @@ const WIDE_AT: &[u32] = &[
     WIDE + 0x100,
 ];
 
+/// The wide strings' page: [`WIDE_STRINGS`] and the 100-character one.
+fn wide_page(e: &mut Engine) {
+    e.map(WIDE, 0x1000);
+    for (offset, text) in WIDE_STRINGS {
+        for (i, c) in text.iter().enumerate() {
+            e.mem.set_u16(WIDE + offset + 2 * i as u32, *c);
+        }
+        e.mem.set_u16(WIDE + offset + 2 * text.len() as u32, 0);
+    }
+    for i in 0..100u32 {
+        e.mem.set_u16(WIDE + 0x100 + 2 * i, 0x30 + (i % 10) as u16);
+    }
+    e.mem.set_u16(WIDE + 0x100 + 200, 0);
+}
+
 #[test]
 fn wcslen() {
     Diff::new(entry!(0x00ec_db00, misc2::wcslen(u32) -> u32))
@@ -568,17 +588,7 @@ fn wcslen() {
         .inputs(&[Input::Of(WIDE_AT)])
         .setup(|e, case| {
             files(e);
-            e.map(WIDE, 0x1000);
-            for (offset, text) in WIDE_STRINGS {
-                for (i, c) in text.iter().enumerate() {
-                    e.mem.set_u16(WIDE + offset + 2 * i as u32, *c);
-                }
-                e.mem.set_u16(WIDE + offset + 2 * text.len() as u32, 0);
-            }
-            for i in 0..100u32 {
-                e.mem.set_u16(WIDE + 0x100 + 2 * i, 0x30 + (i % 10) as u16);
-            }
-            e.mem.set_u16(WIDE + 0x100 + 200, 0);
+            wide_page(e);
             case.words()
         })
         .run()

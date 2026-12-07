@@ -1,7 +1,8 @@
 //! Differential checks of the frond containers and sort, leaf geometry, and lighting constructor.
 //! Every fixture is built in memory. Container allocation, copies, checked iterators and cleanup
-//! run the game's translations; trigonometry and the vector/matrix and extents helpers outside
-//! this batch have deterministic stand-ins, with their argument bytes and effects compared.
+//! run the game's translations; the C runtime's `cos` and `sin` run as they are (their x87 path),
+//! and `atan2` and the vector/matrix and extents helpers outside this batch have deterministic
+//! stand-ins, with their argument bytes and effects compared.
 //! Where a case needs an allocation to fail, `MemoryManager::Allocate` stands in under the C
 //! runtime's `operator new`, which runs as itself on both sides.
 //! Both thread precisions are checked; ROUNDING_BY_THREAD isolates cancellation and subnormal
@@ -9,6 +10,11 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frond_leaf_geometry as native};
@@ -133,11 +139,10 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(0x0101_73f0, u32::MAX);
     e.mem
         .set_f64(0x010a_4d90, f64::from_bits(0x404c_a5dc_2000_0000));
-    e.register(0x00ec_9f30, |_, a| real(double(a, 0).cos()));
-    e.register(0x00ec_a060, |_, a| real(double(a, 0).sin()));
+    trig_fixture::install_trig(e);
     e.mem.set_f32(0x0101_6970, 1.0e30);
     e.mem.set_f32(0x0101_5f5c, -1.0e30);
-    e.register(0x00ec_7c56, |_, _| Ret::default());
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
 }
 
 /// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here

@@ -42,8 +42,12 @@ mod wind;
 
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
 #[path = "speedtree/rt_fixture.rs"]
 mod rt_fixture;
 

@@ -3,6 +3,13 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frondengine};
@@ -11,8 +18,11 @@ use engine_typed::{crt, forms, scene};
 const NEW: u32 = 0x0040_1000;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const PROXY_ALLOCATE: u32 = 0x0044_d670;
-const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const SCRIPT: u32 = 0x0310_0000;
+/// The thread's data block (`_getptd`'s, through the FLS getter).
+const THREAD_DATA: u32 = SCRIPT + 0x800;
+/// A format of one `%x` for each argument word.
+const ARGUMENTS_FORMAT: u32 = SCRIPT + 0x200;
 const SPLINE_CACHE: u32 = 0x011f_8e2c;
 const DEFAULT_PROFILE_TEXT: u32 = 0x010a_54f0;
 const RANDOM_STATE: u32 = 0x011f_9120;
@@ -27,17 +37,6 @@ fn answer(eax: u32) -> Ret {
         eax,
         ..Ret::default()
     }
-}
-
-fn st0(st0: f64) -> Ret {
-    Ret {
-        st0,
-        ..Ret::default()
-    }
-}
-
-fn double_at(words: &[u32], index: usize) -> f64 {
-    f64::from_bits(u64::from(words[index]) | (u64::from(words[index + 1]) << 32))
 }
 
 fn words(e: &mut Engine, address: u32, values: &[u32]) {
@@ -151,16 +150,6 @@ fn geometry(e: &mut Engine, weight: u32, levels: u16) -> u32 {
 
 const PARSED_NAME: &[u8] = b"foliage/fr.dds";
 
-fn formatted(e: &mut Engine, args: &[u32]) -> Ret {
-    let count = e.mem.u32(SCRIPT + 8);
-    for index in 0..count {
-        e.mem
-            .set_u32(SCRIPT + 0x300 + 4 * index, e.mem.u32(args[2] + 4 * index));
-    }
-    e.mem.set_u32(args[0], 0x0000_6b6f);
-    answer(2)
-}
-
 fn profile(e: &mut Engine, samples: u32) -> u32 {
     let spline = block(e, 0x84, &[HALF, ONE, 0x3e00_0000]);
     for (offset, stride) in [(0x0c, 0x18), (0x24, 0x18), (0x3c, 4), (0x6c, 0x18)] {
@@ -191,7 +180,7 @@ fn stop_at_length_error(e: &mut Engine) {
 }
 
 fn stop_at_invalid_parameter(e: &mut Engine) {
-    e.register(INVALID_PARAMETER, |_, _| {
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| {
         panic!("checked frond vector access")
     });
 }
@@ -294,11 +283,17 @@ fn world(e: &mut Engine) {
     // The CRT's TLS slot caches FlsGetValue for the thread error block.
     const FLS_GET_VALUE: u32 = SCRIPT + 0xff0;
     e.register(0x00fd_f044, |_, _| answer(FLS_GET_VALUE));
-    e.register(FLS_GET_VALUE, |_, _| answer(SCRIPT + 0x800));
+    e.register(FLS_GET_VALUE, |_, _| answer(THREAD_DATA));
     e.register(0x00fd_f094, |_, _| Ret::default());
     e.register(0x00fd_f1dc, |_, _| Ret::default());
     e.register(0x00fd_f100, |_, _| Ret::default());
-    e.register(0x00ec_6cc4, formatted);
+    // `vsprintf` runs (the CRT's), over the formats the frond engine's errors give: stand-ins for
+    // the exe's texts, each formatting its one word (its low half, so a message stays short
+    // enough for the string stand-ins below).
+    printf_fixture::install_printf(e, THREAD_DATA);
+    for format in [0x010a_558c, 0x010a_55ac, 0x010a_55dc] {
+        e.mem.set_cstr(format, b"%hx");
+    }
     e.mem.set_cstr(0x010a_51e8, b" [");
     e.map(0x0106_3000, 0x1000);
     e.mem.set_cstr(0x0106_3e18, b"]");
@@ -330,10 +325,9 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(SCRIPT + 0x18, a[1]);
         Ret::default()
     });
-    e.register(0x00ec_9f30, |_, a| st0(double_at(a, 0).cos()));
-    e.register(0x00ec_a060, |_, a| st0(double_at(a, 0).sin()));
+    trig_fixture::install_trig(e);
     atan2_descriptor(e);
-    e.register(INVALID_PARAMETER, |e, _| {
+    invalid_parameter_fixture::install_invalid_parameter(e, |e, _| {
         let count = e.mem.u32(SCRIPT + 0x10);
         e.mem.set_u32(SCRIPT + 0x10, count.wrapping_add(1));
         Ret::default()
@@ -507,7 +501,6 @@ fn parse_settings_and_textures() {
                     append(&mut bytes, &[0x32c9]);
                 }
             }
-            e.mem.set_u32(SCRIPT + 8, 1);
             let file = block(e, 0x1c, &[]);
             let length = u32::try_from(bytes.len()).unwrap();
             let data = vector(e, file + 4, 1, length, length);
@@ -526,8 +519,9 @@ fn formatter_reads_all_argument_words() {
         .setup(|e, c| {
             world(e);
             let out = block(e, 0x1c, &[]);
-            e.mem.set_u32(SCRIPT + 8, c.word(0));
-            let mut arguments = vec![out, 0x010a_54f0];
+            e.mem
+                .set_cstr(ARGUMENTS_FORMAT, "%x ".repeat(c.word(0) as usize).as_bytes());
+            let mut arguments = vec![out, ARGUMENTS_FORMAT];
             arguments.extend((0..c.word(0)).map(|k| 10 + k));
             arguments
         })
@@ -673,7 +667,6 @@ fn compute_builds_levels_for_blades_and_cross_sections() {
             e.mem.set_u32(at + 0x38, if kind == 8 { 0 } else { kind });
             if kind == 8 && c.word(1) != 0 {
                 e.mem.set_u32(at + 0x3c, 10_000);
-                e.mem.set_u32(SCRIPT + 8, 1);
             }
             e.mem.set_u32(at + 0x78, 0);
             vec![at, g, 0]

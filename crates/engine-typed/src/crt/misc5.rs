@@ -50,11 +50,8 @@ const STRING_TIDY: u32 = 0x0044_a730;
 const FREE: u32 = 0x00ec_d291;
 /// `__type_info_root_node` (`0127013c`): its `_Next` word is at +4.
 const TYPE_INFO_ROOT: u32 = 0x0127_013c;
-/// `_filbuf` (`00edc81f`) and `_malloc_crt` (`00ed0cdf`, overridable), cdecl, one word;
-/// `_ungetc_nolock` (`00ecd4ce`), cdecl: character, stream.
-const FILBUF: u32 = 0x00ed_c81f;
+/// `_malloc_crt` (`00ed0cdf`, overridable), cdecl, one word.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
-const UNGETC_NOLOCK: u32 = 0x00ec_d4ce;
 /// `__pioinfo` (pointers to blocks of 32 `ioinfo` entries of 0x40 bytes), `__badioinfo` and
 /// `_cflush`.
 const PIOINFO: u32 = 0x0127_0960;
@@ -62,8 +59,6 @@ const BAD_IOINFO: u32 = 0x011c_26f0;
 const CFLUSH: u32 = 0x0126_fdf0;
 /// `_output_l` (`00ed2f21`), the output function `vprintf` hands `vprintf_helper`.
 const OUTPUT_L: u32 = 0x00ed_2f21;
-/// `_mbstowcs_s_l` (`00ecf205`, cdecl, six words).
-const MBSTOWCS_S_L: u32 = 0x00ec_f205;
 /// The stream's flags (`_flag`, +0xc).
 const FLAGS: u32 = 0xc;
 /// `EINVAL`.
@@ -324,7 +319,11 @@ pub fn ungetc(e: &mut Engine, c: u32, stream: u32) -> i32 {
         return -1;
     }
     lock(e, stream);
-    let result = e.call(UNGETC_NOLOCK, &args![c, stream]).u32();
+    let result = unsigned(typed_call!(
+        FAMILY,
+        0x00ec_d4ce,
+        super::scanf::ungetc_nolock(e, c, Ptr::new(stream))
+    ));
     typed_call!(FAMILY, 0x00ec_d627, misc4::ungetc_finally(e, stream));
     signed(result)
 }
@@ -345,7 +344,11 @@ pub fn fgetc(e: &mut Engine, stream: u32) -> i32 {
         let count = e.mem.u32(stream.wrapping_add(4)).wrapping_sub(1);
         e.mem.set_u32(stream.wrapping_add(4), count);
         result = if signed(count) < 0 {
-            e.call(FILBUF, &args![stream]).u32()
+            unsigned(typed_call!(
+                FAMILY,
+                0x00ed_c81f,
+                super::scanf::filbuf(e, Ptr::new(stream))
+            ))
         } else {
             let at = e.mem.u32(stream);
             let byte = u32::from(e.mem.u8(at));
@@ -463,8 +466,11 @@ pub fn bad_exception_destructor(e: &mut Engine, this: u32) -> u32 {
 /// `mbstowcs_s`, cdecl (count out, destination, size, source, count): `_mbstowcs_s_l` with the
 /// same five words and a null locale.
 pub fn mbstowcs_s(e: &mut Engine, out: u32, dest: u32, size: u32, source: u32, count: u32) -> u32 {
-    e.call(MBSTOWCS_S_L, &args![out, dest, size, source, count, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ec_f205,
+        super::mbstowcs::mbstowcs_s_l(e, out, dest, size, source, count, 0u32)
+    )
 }
 
 // Typed from 00ed16a2

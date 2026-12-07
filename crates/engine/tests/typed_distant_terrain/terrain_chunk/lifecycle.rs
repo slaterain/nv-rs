@@ -9,7 +9,7 @@ use engine_typed::{
     multibound, pathing, scene, scripts,
 };
 
-use super::super::world::scene_object;
+use super::super::world::{crt_thread, scene_object, DIFFUSE_PATH, NORMAL_MAP_PATH};
 use super::{shape, storage, World};
 use crate::world::free_allocation;
 use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_FREE};
@@ -712,15 +712,18 @@ fn chunk_constructor_queues_a_load_with_sign_extended_cell_coordinates() {
             }
             9u32.into_ret()
         });
-        e.register(SPRINTF, |e, a| {
-            e.mem.set_u32(a[0], a[1]);
-            4u32.into_ret()
-        });
+        crt_thread(
+            e,
+            &[
+                (DIFFUSE_PATH, b"d %x %x %d %d %d"),
+                (NORMAL_MAP_PATH, b"n %x %x %d %d %d"),
+            ],
+        );
         e.register(TASK_PRIORITY, |_, _| 3u32.into_ret());
         e.register(MODEL_LOADER_QUEUE_TEXTURE, |e, a| {
             let tag = e.mem.u32(a[1]);
             e.mem
-                .set_u32(a[3] + if tag == 0x0106_e100 { 0x18 } else { 0x1c }, tag);
+                .set_u32(a[3] + if tag as u8 == b'd' { 0x18 } else { 0x1c }, tag);
             Ret::default()
         });
         e.register(QUEUED_FILE_CHECK_FINISHED, |_, _| Ret::default());
