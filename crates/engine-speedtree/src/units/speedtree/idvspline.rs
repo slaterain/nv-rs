@@ -584,11 +584,12 @@ pub fn cidv_bezier_spline_evaluate(e: &mut Engine, this: Ptr<CIdvBezierSpline>, 
 // Translated from 00b37cc0 (decompiled, FalloutNV.exe 1.4.0.525)
 // Translation incomplete: 00b37cc0 - /GS cookie check (00ec408c) is not translated.
 /// `CIdvBezierSpline::Parse(const std::string& text)` (Xbox PDB): reads the
-/// text description. The first token must be `BezierSpline`, followed by the
-/// minimum, maximum and variance; a `{` then starts a point count and, for
+/// text description. The first token must be `BezierSpline`, or the spline
+/// stays as it was. The minimum, maximum and variance follow and are stored
+/// before the next token is checked; a `{` there starts a point count and, for
 /// each point, five numbers: the position (two floats), the tangent (two
-/// floats) and the tangent length, which go to `AddPoint`. Anything else
-/// leaves the spline as it was.
+/// floats) and the tangent length, which go to `AddPoint`. Without the `{` no
+/// point is added.
 pub fn cidv_bezier_spline_parse(e: &mut Engine, this: Ptr<CIdvBezierSpline>, text: Ptr) {
     // The exe's frame (`SUB ESP,0x12c` under `EBP`): 0x12c bytes, the token buffer at +0x24
     // (`EBP-0x108`) and the numbers at +8 (point `EBP-0x124`, tangent `EBP-0x118`).
