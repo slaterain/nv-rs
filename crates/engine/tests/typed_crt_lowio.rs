@@ -5,7 +5,7 @@
 //!
 //! What stands in: the thread's data block as `__getptd_noexit` finds it (the FLS getter
 //! `___set_flsgetvalue` answers, and `SetLastError`), `__invoke_watson`, `__calloc_crt`,
-//! `_write_nolock`, `_read_nolock`, `_chsize_nolock`, `_get_fmode` and the Windows imports. Each
+//! `_write_nolock`, `_read_nolock`, `_get_fmode` and the Windows imports. Each
 //! answers from a script in memory (a count and up to eight answers, the last repeated), so a call
 //! made out of turn changes the answers after it and the memory both sides end with.
 //! `EnterCriticalSection` can play another thread: on a set section it opens, closes or sets up an
@@ -18,7 +18,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::crt::{self, lowio};
+use engine_typed::crt::{self, files, io2, lowio};
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -48,6 +48,8 @@ const LOCK_B: u32 = SECTIONS + 0x18;
 const BLOCKS: u32 = 0x0510_0000;
 /// The block `__calloc_crt` hands out (not zeroed: the code sets every field it relies on).
 const SPARE: u32 = 0x0508_0000;
+/// The process heap `GetProcessHeap` answers.
+const HEAP: u32 = 0x0e7f_0100;
 /// The path, the result handle, the unlock flag and a buffer to write from.
 const OUT: u32 = 0x0509_0000;
 const PATH: u32 = OUT;
@@ -70,7 +72,7 @@ const S_ERROR: u32 = 5;
 const S_WRITE: u32 = 6;
 const S_READ: u32 = 7;
 const S_READ_BYTES: u32 = 8;
-const S_CHSIZE: u32 = 9;
+const S_END_OF_FILE: u32 = 9;
 const S_FMODE: u32 = 10;
 const S_FMODE_ANSWER: u32 = 11;
 const S_CREATE: u32 = 12;
@@ -184,7 +186,7 @@ fn world(e: &mut Engine) {
     script(e, S_WRITE, &[WHOLE]);
     script(e, S_READ, &[0]);
     script(e, S_READ_BYTES, &[0]);
-    script(e, S_CHSIZE, &[0]);
+    script(e, S_END_OF_FILE, &[1]);
     script(e, S_FMODE, &[0]);
     script(e, S_FMODE_ANSWER, &[0]);
     script(e, S_CREATE, &[0x500]);
@@ -243,8 +245,8 @@ fn world(e: &mut Engine) {
         }
         ret(0)
     });
-    // `_write_nolock`, `_read_nolock` (the script's bytes into the buffer), `_chsize_nolock`,
-    // `_get_fmode` and `__calloc_crt`.
+    // `_write_nolock`, `_read_nolock` (the script's bytes into the buffer), `_get_fmode` and
+    // `__calloc_crt`.
     e.register(0x00ed_c010, |e, a| {
         let wrote = next(e, S_WRITE);
         ret(if wrote == WHOLE { a[2] } else { wrote })
@@ -255,13 +257,18 @@ fn world(e: &mut Engine) {
         e.mem.write(a[1], &bytes[..a[2].min(4) as usize]);
         ret(read)
     });
-    e.register(0x00ee_5fc4, |e, _| ret(next(e, S_CHSIZE)));
     e.register(0x00ee_6236, |e, a| {
         let mode = next(e, S_FMODE);
         e.mem.set_u32(a[0], mode);
         ret(next(e, S_FMODE_ANSWER))
     });
     e.register(0x00ed_0d24, |e, _| ret(next(e, S_CALLOC)));
+    // `_chsize_nolock`'s imports (the family's `_chsize_nolock` runs): `GetProcessHeap`, `HeapAlloc`
+    // (as `__calloc_crt` answers), `HeapFree` and `SetEndOfFile`.
+    e.register(0x00fd_f20c, |_, _| ret(HEAP));
+    e.register(0x00fd_f1a0, |e, _| ret(next(e, S_CALLOC)));
+    e.register(0x00fd_f1a4, |_, _| ret(1));
+    e.register(0x00fd_f210, |e, _| ret(next(e, S_END_OF_FILE)));
 }
 
 trait Common {
@@ -786,7 +793,10 @@ fn tsopen_nolock_failures() {
 }
 
 /// A text file opened read-write: the trailing Ctrl-Z cut off or not, every seek and the cut
-/// failing, a negative end, and a device or pipe, which is left alone.
+/// failing, a negative end, and a device or pipe, which is left alone. The cut is the family's
+/// `_chsize_nolock` (the seeks answer the last byte at 0x40): no change; growing to it with the
+/// write failing, which answers `errno` (-1 here, so the open fails); shrinking to it with
+/// `SetEndOfFile` failing (`EACCES`, which the open does not take for a failure); growing to it.
 #[test]
 fn tsopen_nolock_ctrl_z() {
     Diff::new(entry!(
@@ -795,7 +805,7 @@ fn tsopen_nolock_ctrl_z() {
     ))
     .common()
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         Input::Of(&[0x4002, 0x4302, 0x4102]),
         Input::Of(&[1, 2, 3]),
     ])
@@ -805,7 +815,11 @@ fn tsopen_nolock_ctrl_z() {
         script(e, S_READ_BYTES, &[0x1a]);
         match case.word(0) {
             0 => {}
-            1 => script(e, S_CHSIZE, &[NONE]),
+            1 => {
+                script(e, S_SEEK, &[0x40, 0x40, 0x20]);
+                script(e, S_WRITE, &[NONE]);
+                e.mem.set_u32(PTD + 8, NONE);
+            }
             2 => script(e, S_READ_BYTES, &[0x61]),
             3 => script(e, S_READ, &[1]),
             4 => {
@@ -821,6 +835,12 @@ fn tsopen_nolock_ctrl_z() {
                 script(e, S_ERROR, &[6]);
             }
             7 => script(e, S_SEEK, &[0x8000_0010, 0]),
+            9 => {
+                script(e, S_SEEK, &[0x40, 0x40, 0x80, 0x40]);
+                script(e, S_END_OF_FILE, &[0]);
+                script(e, S_ERROR, &[5]);
+            }
+            10 => script(e, S_SEEK, &[0x40, 0x40, 0x20, 0x40]),
             _ => script(e, S_SEEK, &[NONE, 0]),
         }
         vec![RESULT, FLAG, PATH, case.word(1), 0x40, 0x180]
@@ -956,6 +976,227 @@ fn sopen_s() {
             0x40,
             case.word(1),
         ]
+    }))
+    .run()
+    .assert_same();
+}
+
+// ---- Batch core-009 (part a): `_chsize_nolock` and the stream positions ----
+
+/// `_chsize_nolock`'s ways, as `(SetFilePointer's answers, the new size)`: the same size; the
+/// position's or the end's seek failing; growing by a little, past a write's 0x1000 bytes, with
+/// the heap failing, the write failing (`ERROR_ACCESS_DENIED` in `_doserrno` or not) or short;
+/// shrinking, with `SetEndOfFile` failing or the seek to the size failing; the way back failing.
+const CHSIZE_WAYS: &[(&[u32], u64)] = &[
+    (&[0x40], 0x40),
+    (&[NONE], 0x40),
+    (&[0x40, NONE], 0x40),
+    (&[0x10, 0x20], 0x40),
+    (&[0x10, 0x20], 0x2040),
+    (&[0x10, 0x20], 0x40),
+    (&[0x10, 0x20], 0x40),
+    (&[0x10, 0x20], 0x40),
+    (&[0x10, 0x20], 0x1_0000_0000),
+    (&[0x10, 0x80], 0x40),
+    (&[0x10, 0x80], 0x40),
+    (&[0x10, 0x80, NONE], 0x40),
+    (&[0x40, 0x40, NONE], 0x40),
+    (&[0x10, 0x20], 0x30),
+];
+
+#[test]
+fn chsize_nolock() {
+    Diff::new(entry!(
+        0x00ee_5fc4,
+        files::chsize_nolock(u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+        Input::Of(&[3, 4]),
+    ])
+    .setup(with(|e, case| {
+        let way = case.word(0);
+        let (seeks, size) = CHSIZE_WAYS[way as usize];
+        script(e, S_SEEK, seeks);
+        script(e, S_ERROR, &[6]);
+        match way {
+            5 => script(e, S_CALLOC, &[0]),
+            6 => {
+                script(e, S_WRITE, &[NONE]);
+                e.mem.set_u32(PTD + 0xc, 5);
+            }
+            7 => script(e, S_WRITE, &[NONE]),
+            8 => script(e, S_WRITE, &[0x800, 0x7fff_f000, 0x7fff_f000, WHOLE]),
+            10 => script(e, S_END_OF_FILE, &[0]),
+            13 => script(e, S_WRITE, &[4, 0, WHOLE]),
+            _ => {}
+        }
+        vec![case.word(1), size as u32, (size >> 32) as u32]
+    }))
+    .run()
+    .assert_same();
+}
+
+/// `_setmode_nolock`: each mode from each state of `osfile`'s `FTEXT` and the text-mode byte.
+#[test]
+fn setmode_nolock() {
+    Diff::new(entry!(0x00ee_617a, files::setmode_nolock(u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(&[3, 0x21, 0xffff_ffe0]),
+            Input::Of(&[0x4000, 0x8000, 0x1_0000, 0x2_0000, 0x4_0000, 0x1234, 0]),
+            Input::Of(&[0x81, 0x01]),
+            Input::Of(&[0, 0x80, 0x01, 0x82, 0x7f, 0xc1]),
+        ])
+        .setup(with(|e, case| {
+            table(e, 2);
+            e.mem.set_u32(PIOINFO - 4, BLOCKS + 0x1000);
+            let handle = case.word(0);
+            let at = if handle == 0xffff_ffe0 {
+                BLOCKS + 0x1000
+            } else {
+                entry(handle)
+            };
+            e.mem.set_u8(at + 4, case.word(2) as u8);
+            e.mem.set_u8(at + 0x24, case.word(3) as u8);
+            vec![handle, case.word(1)]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// The stream `_ftelli64_nolock` and `_fseeki64_nolock` work on, and its buffer's bytes (line ends
+/// of both kinds, a UTF-8 sequence).
+const STREAM: u32 = OUT + 0x300;
+/// How many bytes `ReadFile` answers.
+const READ_ANSWER: u32 = OUT + 0x340;
+const STREAM_BYTES: &[u8] = b"ab\ncd\r\nef\xc3\xa9g\nhijklmnop";
+
+/// `ReadFile`'s import slot, and the UTF-8 trail-byte counts.
+const READ_FILE: u32 = 0x00fd_f080;
+const TRAIL_BYTES: u32 = 0x011c_2790;
+
+/// A stream on `handle` with `flags`, its pointer `ahead` bytes into the buffer and `count` bytes
+/// left; the handle's `osfile` and text mode as given; `ReadFile` answering `read` bytes of the
+/// buffer's text (0: it fails), the trail-byte table filled.
+#[allow(clippy::too_many_arguments)]
+fn stream(
+    e: &mut Engine,
+    handle: u32,
+    flags: u32,
+    ahead: u32,
+    count: u32,
+    osfile: u8,
+    mode: u8,
+    read: u32,
+) {
+    e.mem.write(BUFFER, STREAM_BYTES);
+    e.mem.set_u32(STREAM, BUFFER + ahead);
+    e.mem.set_u32(STREAM + 4, count);
+    e.mem.set_u32(STREAM + 8, BUFFER);
+    e.mem.set_u32(STREAM + 0xc, flags);
+    e.mem.set_u32(STREAM + 0x10, handle);
+    e.mem.set_u32(STREAM + 0x18, 0x1000);
+    let at = entry(handle);
+    e.mem.set_u8(at + 4, osfile);
+    e.mem.set_u8(at + 0x24, mode);
+    e.mem.set_u32(at + 0x28, 0x30);
+    e.mem.set_u32(at + 0x2c, 0);
+    e.mem.set_u32(at + 0x30, u32::from(mode == 1));
+    for c in 0..0x100u32 {
+        let trail = match c {
+            0xc0..=0xdf => 1,
+            0xe0..=0xef => 2,
+            0xf0..=0xf7 => 3,
+            _ => 0,
+        };
+        e.mem.set_u8(TRAIL_BYTES + c, trail);
+    }
+    e.mem.set_u32(READ_ANSWER, read);
+    e.register(READ_FILE, |e, a| {
+        let read = e.mem.u32(READ_ANSWER);
+        e.mem.write(
+            a[1],
+            &STREAM_BYTES[..read.min(STREAM_BYTES.len() as u32) as usize],
+        );
+        e.mem.set_u32(a[3], read);
+        ret(u32::from(read != 0))
+    });
+}
+
+/// Flags: unbuffered, read, write and read-write buffered, a `setvbuf` buffer, no mode, a CR LF
+/// pending.
+const STREAM_FLAGS: &[u32] = &[0x0, 0x9, 0xa, 0x89, 0x101, 0x8, 0x2009, 0x80];
+
+/// `_ftelli64_nolock`: each kind of stream, text and binary handles in each mode, the position
+/// found or failing (or 0), the end the position or not, the seek back failing, the UTF-8 re-read
+/// from its start (found or not) failing or short.
+#[test]
+fn ftelli64_nolock() {
+    Diff::new(entry!(0x00ed_ed40, io2::ftelli64_nolock(u32) -> u64))
+        .common()
+        .inputs(&[
+            Input::Of(STREAM_FLAGS),
+            Input::Of(&[0x81, 0x01, 0x85]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[6, 0, 0x14]),
+            Input::Of(&[5, 0, 0xffff_fff0]),
+            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0x1c, 0, 3]),
+        ])
+        .max_cases(700)
+        .setup(with(|e, case| {
+            stream(
+                e,
+                3,
+                case.word(0),
+                case.word(3),
+                case.word(4),
+                case.word(1) as u8,
+                case.word(2) as u8,
+                case.word(6),
+            );
+            script(e, S_ERROR, &[6]);
+            match case.word(5) {
+                1 => script(e, S_SEEK, &[NONE]),
+                2 => script(e, S_SEEK, &[0x40, 0x80, 0x40]),
+                3 => script(e, S_SEEK, &[0x40, 0x30, NONE]),
+                4 => script(e, S_SEEK, &[0]),
+                5 => script(e, S_SEEK, &[0x40, 0x40]),
+                _ => script(e, S_SEEK, &[0x40, 0x30, 0x40]),
+            }
+            vec![STREAM]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// `_fseeki64_nolock`: no mode or a bad origin (`EINVAL`), each origin (the current one through
+/// `_ftelli64_nolock`), a write buffer flushed, a read-write stream dropping its mode, a read buffer
+/// without `setvbuf` back to 0x200, the seek failing.
+#[test]
+fn fseeki64_nolock() {
+    Diff::new(entry!(
+        0x00ed_f0d6,
+        io2::fseeki64_nolock(u32, u32, u32, u32) -> i32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0x1, 0x0, 0x2, 0x82, 0x9, 0x409, 0x11, 0xa]),
+        Input::Of(&[0x10, 0xffff_fff0]),
+        Input::Of(&[0, 0xffff_ffff]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+    ])
+    .max_cases(400)
+    .setup(with(|e, case| {
+        stream(e, 4, case.word(0), 6, 5, 0x01, 0, 0);
+        script(e, S_ERROR, &[6]);
+        if case.word(4) == 1 {
+            script(e, S_SEEK, &[0x40, NONE]);
+        }
+        vec![STREAM, case.word(1), case.word(2), case.word(3)]
     }))
     .run()
     .assert_same();
