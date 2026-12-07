@@ -211,6 +211,20 @@ fn pow10_entry(n: u32, negative: bool) -> [u8; 12] {
     entry
 }
 
+/// `_pow10pos` and `_pow10neg` as [`pow10_entry`] computes them (10^1..10^7, then by 8, 64, 512 and
+/// 4096), worked out once for the process: the big-number arithmetic is most of a case's cost in
+/// the test build, and every engine of every case writes the same bytes.
+fn pow10_tables() -> &'static [([u8; 12], [u8; 12]); 29] {
+    static TABLES: std::sync::OnceLock<[([u8; 12], [u8; 12]); 29]> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        std::array::from_fn(|index| {
+            let index = index as u32;
+            let n = (index % 7 + 1) * 8u32.pow(index / 7);
+            (pow10_entry(n, false), pow10_entry(n, true))
+        })
+    })
+}
+
 /// The locales, the tables the conversion reads, the thread's locale, the `ioinfo` block and the
 /// stand-ins, from the environment word `env` ([`ENVS`]).
 fn scan_world(e: &mut Engine, env: u32) {
@@ -258,11 +272,9 @@ fn scan_world(e: &mut Engine, env: u32) {
             e.mem.set_u32(at + 4 * i, word);
         }
     }
-    for index in 0..29u32 {
-        let n = (index % 7 + 1) * 8u32.pow(index / 7);
-        e.mem
-            .write(0x011c_2cb0 + 12 * index, &pow10_entry(n, false));
-        e.mem.write(0x011c_2e10 + 12 * index, &pow10_entry(n, true));
+    for (index, (positive, negative)) in (0u32..).zip(pow10_tables()) {
+        e.mem.write(0x011c_2cb0 + 12 * index, positive);
+        e.mem.write(0x011c_2e10 + 12 * index, negative);
     }
     // The `ioinfo` block and `__badioinfo`'s flags.
     e.mem.set_u32(0x0127_0960, IOINFO);
