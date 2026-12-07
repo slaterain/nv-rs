@@ -27,7 +27,8 @@
 //! code page and locale-information routines ([`locale3`]), the multibyte compares, copies and
 //! `_strtod_l` ([`mbs`]), `mbstowcs` ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and
 //! `__putwch_nolock` ([`write`]), and the signals, `abort`, the working directory and full paths
-//! ([`misc3`]).
+//! ([`misc3`]). Batch core-010 brought the formatted input (`sscanf`, `_input_l`, the character
+//! classes it asks and the text-to-float conversion, [`scanf`]).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -76,6 +77,7 @@ pub mod misc3;
 pub mod output;
 pub mod platform;
 pub mod runtime;
+pub mod scanf;
 pub mod stdio;
 pub mod stream;
 pub mod string;
@@ -743,5 +745,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(mbstowcs::funcs());
     all.extend(misc3::funcs());
     all.extend(write::funcs());
+    all.extend(scanf::funcs());
     all
 }

@@ -19,13 +19,11 @@ const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
 /// `__pioinfo` (`01270960`): pointers to the handle blocks, 32 entries of 0x40 bytes a block.
 const PIOINFO: u32 = 0x0127_0960;
 /// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `flsall(1)` (`00ecdac3`), `_fcloseall`
-/// (`00edf400`), `__initp_misc_cfltcvt_tab` (`00ed248e`) and
-/// `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
+/// (`00edf400`) and `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
 const FLUSHALL: u32 = 0x00ec_dac3;
 const FCLOSEALL: u32 = 0x00ed_f400;
-const INITP_MISC_CFLTCVT_TAB: u32 = 0x00ed_248e;
 const ARRAY_UNWIND: u32 = 0x00ec_5f70;
 /// The C++ terminator runner `__cinit` hands to `_atexit` (in this family).
 const CPP_TERMINATOR_RUNNER: u32 = 0x00ed_db44;
@@ -256,7 +254,7 @@ pub fn cinit(e: &mut Engine, float_flag: u32) -> u32 {
         let function = e.mem.u32(FPINIT_POINTER);
         e.call(function, &args![float_flag]);
     }
-    e.call(INITP_MISC_CFLTCVT_TAB, &args![]);
+    typed_call!(FAMILY, 0x00ed_248e, super::scanf::initp_misc_cfltcvt_tab(e));
     let result: u32 = typed_call!(FAMILY, 0x00ec_ccf0, initterm_e(e, C_INIT.0, C_INIT.1));
     if result != 0 {
         return result;
