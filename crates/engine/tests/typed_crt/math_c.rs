@@ -529,6 +529,16 @@ fn core_case(e: &mut Engine, case: &Case) -> Vec<u32> {
     words(case.f64(0)).to_vec()
 }
 
+/// Arguments of `asin`'s reduction through `sqrt(1 - x^2)` (`00ed785e`, `|x|` from 0.865234375 up
+/// to 0.99609375), which the swept doubles miss: both ends and ±0.95. Run over the made-up doubles
+/// with `010f4be0` (the 1 of `1 - x^2`) 1, or the root is a NaN and so is every result.
+const ASIN_NEAR_ONE: &[u64] = &[
+    0x3fee_6666_6666_6666, // 0.95
+    0xbfee_6666_6666_6666, // -0.95
+    0x3feb_b000_0000_0000, // 0.865234375
+    0xbfef_dfff_ffff_ffff, // just above -0.99609375
+];
+
 #[test]
 fn mathc_asin_sse2_core() {
     Diff::new(entry!(0x00ed_773e, math_c::fn_00ed773e(f64) -> f64))
@@ -536,6 +546,16 @@ fn mathc_asin_sse2_core() {
         .inputs(&[Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
         .setup(core_case)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_773e, math_c::fn_00ed773e(f64) -> f64))
+        .common()
+        .inputs(&[Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            sse2_tables(e, 1);
+            e.mem.set_u64(0x010f_4be0, 1.0f64.to_bits());
+            words(f64::from_bits(ASIN_NEAR_ONE[case.word(0) as usize])).to_vec()
+        })
         .run()
         .assert_same();
 }
