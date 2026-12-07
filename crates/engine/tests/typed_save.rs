@@ -783,6 +783,8 @@ mod references_map_tests {
 
     trait MapFamilies {
         fn map_families(self) -> Diff;
+        /// The families, the inputs and the setup of one comparison.
+        fn over(self, inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) -> Diff;
     }
 
     impl MapFamilies for Diff {
@@ -797,15 +799,10 @@ mod references_map_tests {
                 .family(&engine_typed::scene::SCENE)
                 .ignore_calls(&IN_PLACE)
         }
-    }
 
-    fn same(f: (u32, AbiFn), inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) {
-        Diff::new(f)
-            .map_families()
-            .inputs(inputs)
-            .setup(setup)
-            .run()
-            .assert_same();
+        fn over(self, inputs: &[Input], setup: fn(&mut Engine, &Case) -> Vec<u32>) -> Diff {
+            self.map_families().inputs(inputs).setup(setup)
+        }
     }
 
     // ---- Constructors ----
@@ -814,56 +811,74 @@ mod references_map_tests {
     /// wraps to 4.
     #[test]
     fn constructors_with_a_bucket_count() {
-        for f in [
-            entry!(
-                0x0085_30c0,
-                references_map::new_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_3270,
-                references_map::new_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_3370,
-                references_map::new_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_2fa0,
-                references_map::new_map_28(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_2fd0,
-                references_map::new_map_48(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_3000,
-                references_map::new_map_68(Ptr<_>, u32) -> Ptr<_>
-            ),
-        ] {
-            same(f, &[Input::Of(&[0, 1, 0x25, 0x4000_0001])], |e, case| {
-                world(e);
-                vec![dirty(e, 0x20), case.word(0)]
-            });
-        }
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, case| {
+            world(e);
+            vec![dirty(e, 0x20), case.word(0)]
+        };
+        Diff::new(entry!(
+            0x0085_30c0,
+            references_map::new_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3270,
+            references_map::new_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3370,
+            references_map::new_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_2fa0,
+            references_map::new_map_28(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_2fd0,
+            references_map::new_map_48(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3000,
+            references_map::new_map_68(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[Input::Of(&[0, 1, 0x25, 0x4000_0001])], words)
+        .run()
+        .assert_same();
     }
 
     #[test]
     fn constructors() {
-        for f in [
-            entry!(
-                0x0085_2810,
-                references_map::new_cell_numeric_id_array_map(Ptr<_>) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_2a70,
-                references_map::new_references_map(Ptr<_>) -> Ptr<_>
-            ),
-        ] {
-            same(f, &[], |e, _| {
-                world(e);
-                vec![dirty(e, 0x40)]
-            });
-        }
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, _| {
+            world(e);
+            vec![dirty(e, 0x40)]
+        };
+        Diff::new(entry!(
+            0x0085_2810,
+            references_map::new_cell_numeric_id_array_map(Ptr<_>) -> Ptr<_>
+        ))
+        .over(&[], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_2a70,
+            references_map::new_references_map(Ptr<_>) -> Ptr<_>
+        ))
+        .over(&[], words)
+        .run()
+        .assert_same();
     }
 
     // ---- Destructors ----
@@ -885,92 +900,135 @@ mod references_map_tests {
     /// The bases' destructors: their delete slot is a pure call, so the map is empty by then.
     #[test]
     fn base_destructors() {
-        for f in [
-            entry!(0x0085_3210, references_map::destroy_bucket_table_88(Ptr<_>)),
-            entry!(0x0085_3340, references_map::destroy_bucket_table_a8(Ptr<_>)),
-            entry!(0x0085_3440, references_map::destroy_bucket_table_c8(Ptr<_>)),
-        ] {
-            same(f, &[BUCKETS], |e, case| {
-                world(e);
-                vec![dying_map(e, case.word(0), &[])]
-            });
-        }
-        for f in [
-            entry!(
-                0x0085_3470,
-                references_map::delete_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_34a0,
-                references_map::delete_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_34d0,
-                references_map::delete_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
-            ),
-        ] {
-            same(f, &[BUCKETS, FLAGS], |e, case| {
-                world(e);
-                vec![dying_map(e, case.word(0), &[]), case.word(1)]
-            });
-        }
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, case| {
+            world(e);
+            vec![dying_map(e, case.word(0), &[])]
+        };
+        Diff::new(entry!(
+            0x0085_3210,
+            references_map::destroy_bucket_table_88(Ptr<_>)
+        ))
+        .over(&[BUCKETS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3340,
+            references_map::destroy_bucket_table_a8(Ptr<_>)
+        ))
+        .over(&[BUCKETS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3440,
+            references_map::destroy_bucket_table_c8(Ptr<_>)
+        ))
+        .over(&[BUCKETS], words)
+        .run()
+        .assert_same();
+
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, case| {
+            world(e);
+            vec![dying_map(e, case.word(0), &[]), case.word(1)]
+        };
+        Diff::new(entry!(
+            0x0085_3470,
+            references_map::delete_bucket_table_88(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, FLAGS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_34a0,
+            references_map::delete_bucket_table_a8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, FLAGS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_34d0,
+            references_map::delete_bucket_table_c8(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, FLAGS], words)
+        .run()
+        .assert_same();
     }
 
     /// The maps' destructors over chains of every length; the cell map's deletes its arrays too.
     #[test]
     fn map_destructors() {
-        for f in [
-            entry!(0x0085_31b0, references_map::destroy_map_28(Ptr<_>)),
-            entry!(0x0085_32e0, references_map::destroy_map_48(Ptr<_>)),
-            entry!(0x0085_33e0, references_map::destroy_map_68(Ptr<_>)),
-            entry!(
-                0x0085_2870,
-                references_map::destroy_cell_numeric_id_array_map(Ptr<_>)
-            ),
-        ] {
-            same(f, &[BUCKETS, COUNTS], |e, case| {
-                world(e);
-                let values = arrays(e, case.word(1));
-                vec![dying_map(e, case.word(0), &values)]
-            });
-        }
-        for f in [
-            entry!(
-                0x0085_3030,
-                references_map::delete_map_28(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_3060,
-                references_map::delete_map_48(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_3090,
-                references_map::delete_map_68(Ptr<_>, u32) -> Ptr<_>
-            ),
-            entry!(
-                0x0085_2840,
-                references_map::delete_cell_numeric_id_array_map(Ptr<_>, u32) -> Ptr<_>
-            ),
-        ] {
-            same(f, &[BUCKETS, COUNTS, FLAGS], |e, case| {
-                world(e);
-                let values = arrays(e, case.word(1));
-                vec![dying_map(e, case.word(0), &values), case.word(2)]
-            });
-        }
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, case| {
+            world(e);
+            let values = arrays(e, case.word(1));
+            vec![dying_map(e, case.word(0), &values)]
+        };
+        Diff::new(entry!(0x0085_31b0, references_map::destroy_map_28(Ptr<_>)))
+            .over(&[BUCKETS, COUNTS], words)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x0085_32e0, references_map::destroy_map_48(Ptr<_>)))
+            .over(&[BUCKETS, COUNTS], words)
+            .run()
+            .assert_same();
+        Diff::new(entry!(0x0085_33e0, references_map::destroy_map_68(Ptr<_>)))
+            .over(&[BUCKETS, COUNTS], words)
+            .run()
+            .assert_same();
+        Diff::new(entry!(
+            0x0085_2870,
+            references_map::destroy_cell_numeric_id_array_map(Ptr<_>)
+        ))
+        .over(&[BUCKETS, COUNTS], words)
+        .run()
+        .assert_same();
+
+        let words: fn(&mut Engine, &Case) -> Vec<u32> = |e, case| {
+            world(e);
+            let values = arrays(e, case.word(1));
+            vec![dying_map(e, case.word(0), &values), case.word(2)]
+        };
+        Diff::new(entry!(
+            0x0085_3030,
+            references_map::delete_map_28(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, COUNTS, FLAGS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3060,
+            references_map::delete_map_48(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, COUNTS, FLAGS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_3090,
+            references_map::delete_map_68(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, COUNTS, FLAGS], words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_2840,
+            references_map::delete_cell_numeric_id_array_map(Ptr<_>, u32) -> Ptr<_>
+        ))
+        .over(&[BUCKETS, COUNTS, FLAGS], words)
+        .run()
+        .assert_same();
     }
 
     #[test]
     fn delete_item() {
-        same(
-            entry!(0x0085_3240, references_map::delete_item(Ptr<_>, Ptr<_>)),
-            &[Input::Word],
-            |e, case| {
-                world(e);
-                let map = cell_map(e, 5, 0);
-                vec![map, block(e, 0x10, &[1, 2, case.word(0), 3])]
-            },
-        );
+        Diff::new(entry!(
+            0x0085_3240,
+            references_map::delete_item(Ptr<_>, Ptr<_>)
+        ))
+        .over(&[Input::Word], |e, case| {
+            world(e);
+            let map = cell_map(e, 5, 0);
+            vec![map, block(e, 0x10, &[1, 2, case.word(0), 3])]
+        })
+        .run()
+        .assert_same();
     }
 
     /// A references map with words, arrays and cell maps in its three maps; the second cell map is
@@ -994,12 +1052,20 @@ mod references_map_tests {
 
     #[test]
     fn clear_and_destroy_references_map() {
-        for f in [
-            entry!(0x0085_2b60, references_map::clear_references_map(Ptr<_>)),
-            entry!(0x0085_2ae0, references_map::destroy_references_map(Ptr<_>)),
-        ] {
-            same(f, &[BUCKETS, COUNTS, COUNTS, COUNTS], references_words);
-        }
+        Diff::new(entry!(
+            0x0085_2b60,
+            references_map::clear_references_map(Ptr<_>)
+        ))
+        .over(&[BUCKETS, COUNTS, COUNTS, COUNTS], references_words)
+        .run()
+        .assert_same();
+        Diff::new(entry!(
+            0x0085_2ae0,
+            references_map::destroy_references_map(Ptr<_>)
+        ))
+        .over(&[BUCKETS, COUNTS, COUNTS, COUNTS], references_words)
+        .run()
+        .assert_same();
     }
 
     // ---- One reference added or removed ----
@@ -1107,11 +1173,11 @@ mod references_map_tests {
     /// the map at address 0, so an empty one is there.
     #[test]
     fn add_reference_to_world_cell_array_map() {
-        same(
-            entry!(
-                0x0085_2c00,
-                references_map::add_reference_to_world_cell_array_map(Ptr<_>, u32, u32, Ptr<_>)
-            ),
+        Diff::new(entry!(
+            0x0085_2c00,
+            references_map::add_reference_to_world_cell_array_map(Ptr<_>, u32, u32, Ptr<_>)
+        ))
+        .over(
             &[
                 Input::Of(&[WORLD, OTHER_WORLD, 1]),
                 Input::Of(&[0x55, 0xdead]),
@@ -1133,7 +1199,9 @@ mod references_map_tests {
                 }
                 vec![this, case.word(0), case.word(1), point(e, case.word(2))]
             },
-        );
+        )
+        .run()
+        .assert_same();
     }
 
     // ---- The load of a cell's references ----
@@ -1229,18 +1297,17 @@ mod references_map_tests {
             }
             ids
         };
-        same(
-            entry!(
-                0x0085_2e40,
-                references_map::load_changed_reference(Ptr<_>, u32, u32)
-            ),
-            &[Input::Of(&IDS), Input::Of(&[0x3000, 0])],
-            |e, case| {
-                world(e);
-                changes(e);
-                vec![dirty(e, 0x40), case.word(0), case.word(1)]
-            },
-        );
+        Diff::new(entry!(
+            0x0085_2e40,
+            references_map::load_changed_reference(Ptr<_>, u32, u32)
+        ))
+        .over(&[Input::Of(&IDS), Input::Of(&[0x3000, 0])], |e, case| {
+            world(e);
+            changes(e);
+            vec![dirty(e, 0x40), case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
     }
 
     const NO_LIST: u32 = u32::MAX;
@@ -1284,11 +1351,11 @@ mod references_map_tests {
 
     #[test]
     fn load_references_for_cell() {
-        same(
-            entry!(
-                0x0085_2d20,
-                references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
-            ),
+        Diff::new(entry!(
+            0x0085_2d20,
+            references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
+        ))
+        .over(
             &[
                 Input::Flag,
                 Input::Of(&[0, 1, 3, 10, NO_LIST]),
@@ -1297,6 +1364,8 @@ mod references_map_tests {
                 Input::Of(&[0x3000, 0]),
             ],
             load_references_words,
-        );
+        )
+        .run()
+        .assert_same();
     }
 }
