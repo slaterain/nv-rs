@@ -19,14 +19,19 @@
 //! flag `_ftol2` reads) are seeded too; the page at 0 is mapped, so a read through a null pointer
 //! reads zeros on both sides.
 //!
-//! What stands in: every callee the code calls by address. Each counts its calls, keeps its last
-//! two words and answers the next of eight seeded words; the readers also write a word into the
-//! bytes they read, the save/load game's readers and writers move its position on as the exe's do,
-//! and the list's remove empties the list. What runs as itself: the family's own functions, those of
-//! the families its typed calls reach (the leaves, the AI queries, the CRT's `_ftol2`, the
-//! multibound family's world space getter) and the translations of the callees the typed code does
-//! in place. [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds take each
-//! deep branch.
+//! What stands in: every callee the code calls by address but the CRT's. Each counts its calls,
+//! keeps its last two words and answers the next of eight seeded words; the readers also write a
+//! word into the bytes they read, the save/load game's readers and writers move its position on as
+//! the exe's do, and the list's remove empties the list. What runs as itself: the family's own
+//! functions, those of the families its typed calls reach (the leaves, the AI queries, the CRT's
+//! `_ftol2`, `__RTDynamicCast` and `sprintf`, the multibound family's world space getter) and the
+//! translations of the callees the typed code does in place. The objects the code casts to `Actor`
+//! (the combat target, the step's actor: the actors and the form) have RTTI records, a class each
+//! whose cast answers the word the seed draws for it (an object, found at the offset that gives
+//! it, or none). `sprintf` writes the procedure texts' formats through `_output_l`, with the
+//! imports `_getptd` calls standing in for a thread block whose locale is the global one (see
+//! [`World::crt`]). [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds
+//! take each deep branch.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -35,6 +40,10 @@ use engine_typed::ai::{middle_low_process, AI};
 use engine_typed::ai_queries::AI_QUERIES;
 use engine_typed::crt::CRT;
 use engine_typed::multibound::MULTIBOUND;
+
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -50,6 +59,13 @@ const EXTRA: u32 = CONTROL + 0x1ff0;
 const ACTIONS: u32 = CONTROL + 0x3000;
 /// The save buffer the positions point into.
 const BUFFER: u32 = 0x0400_0000;
+/// The RTTI records of the objects the code casts.
+const RECORDS: u32 = 0x0310_0000;
+/// The thread block `_getptd` finds, its locale info (`+0x200`, its ctype table at `+0x300`) and
+/// the FLS getter that hands it out.
+const THREAD: u32 = 0x0310_1000;
+const LOCALE_INFO: u32 = THREAD + 0x200;
+const FLS_GETTER: u32 = 0x0e7f_0000;
 
 /// The slots the code calls, each a stand-in unless the seed gives the exe's body.
 const SLOTS: &[u32] = &[
@@ -147,8 +163,9 @@ const ACTION_WORDS: &[u32] = &[
 enum Kind {
     /// Answers only.
     Plain,
-    /// A function the family types now: its answers are still drawn (so the rest of the world stays
-    /// as it was), but it runs as itself.
+    /// A function typed now (the family's, or the CRT's): its answers are still drawn (so the rest
+    /// of the world stays as it was; the cast's choose the classes, see [`World::classes`]), but it
+    /// runs as itself.
     Typed,
     /// `thiscall(save_load, address, size)`: moves the position (+0x14) on by the size.
     Write,
@@ -178,7 +195,7 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     (0x0090_c360, UNREAD, Kind::Typed), // LowProcess::Update_ov2
     (0x0040_1030, UNREAD, Kind::Plain), // the free
     (0x0066_eea0, FLOATS, Kind::Plain), // ActorValue::CheckClampDamageModifier
-    (0x00ec_43fb, &[0, TARGET, ACTOR, TARGET], Kind::Plain), // __RTDynamicCast
+    (0x00ec_43fb, &[0, TARGET, ACTOR, TARGET], Kind::Typed), // __RTDynamicCast
     (0x0088_1680, UNREAD, Kind::Plain), // Actor::EndInterruptPackage
     (0x0090_f8b0, &[0, 6, 0xfff0, 0xffff], Kind::Typed), // LowProcess::GetSaveSize
     (0x0090_fa70, UNREAD, Kind::Typed), // LowProcess::SaveGame
@@ -220,7 +237,7 @@ const DOUBLES: &[(u32, &[u32], Kind)] = &[
     (0x007b_3fa0, UNREAD, Kind::Plain), // the object's delete
     (0x0090_5330, UNREAD, Kind::Remove), // the list's remove
     (0x0055_d520, &[0x1234, FORM], Kind::Plain), // the actor's name
-    (0x00ec_623a, UNREAD, Kind::Plain), // sprintf
+    (0x00ec_623a, UNREAD, Kind::Typed), // sprintf
     (0x0070_3180, &[0, ACTOR, ACTOR], Kind::Plain), // Interface::GetTargetREFR
     (0x0070_3c00, UNREAD, Kind::Plain), // the console print
 ];
@@ -309,6 +326,30 @@ const CLOSE_RADIUS: u32 = 0x0103_0020;
 const SAVE_LOAD_GAME: u32 = 0x011d_e45c;
 const SAVE_LOG_BYTE: u32 = 0x011d_e4ec;
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
+
+/// The RTTI types of the casts: the combat target's from `TESObjectREFR`, the step's actor's from
+/// `MobileObject`, each to `Actor`.
+const TYPE_REFERENCE: u32 = 0x0118_41cc;
+const TYPE_MOBILE_OBJECT: u32 = 0x0118_4920;
+const TYPE_ACTOR: u32 = 0x0118_46d4;
+/// The objects a cast may be given: the actor, the target and the form.
+const CAST_OBJECTS: &[usize] = &[1, 2, 7];
+
+/// The procedure texts' formats. The exe's print the actor's and the procedure's names (`%s`),
+/// which are seeded words here, not texts: these keep the words around them and convert nothing.
+const FORMATS: &[(u32, &[u8])] = &[
+    (0x0108_8f00, b" is done with \0"),
+    (0x0108_8f14, b" is eating with \0"),
+    (0x0108_8f2c, b" is sleeping with \0"),
+];
+/// `__flsindex`'s page, with the TLS index and `__ptlocinfo` on the next: `_getptd`'s and
+/// `_LocaleUpdate`'s globals.
+const CRT_GLOBALS: u32 = 0x011c_1000;
+const GLOBAL_LOCALE_INFO: u32 = 0x011c_23f8;
+/// `__lookuptable`'s page (classes at `010f3080`, states at `010f30a0`), zeros: every character
+/// is class 0, which keeps the normal state, as the LIBCMT table does for every character the
+/// formats hold.
+const LOOKUP_TABLE: u32 = 0x010f_3000;
 
 /// The seeds: a few for the functions with no branch, many for the rest, the most for `Update`.
 static FEW: [u32; 8] = seeds();
@@ -508,10 +549,58 @@ impl World {
                 }
             }
         }
+        w.classes(e);
         w.seed_fields(e);
         w.seed_globals(e);
         w.seed_part_2(e);
+        World::crt(e);
         w
+    }
+
+    /// The classes of the objects a cast may be given: object `i`'s answers the cast's drawn word
+    /// `i` (an object, or 0), finding `Actor` at the offset that gives it, or nothing.
+    fn classes(&self, e: &mut Engine) {
+        Rtti::name_types(e, &[TYPE_REFERENCE, TYPE_MOBILE_OBJECT, TYPE_ACTOR]);
+        let mut rtti = Rtti::new(e, RECORDS, 0x1000);
+        let answers = block(double(0x00ec_43fb)) + 4;
+        for &i in CAST_OBJECTS {
+            let object = self.objects[i];
+            let answer = e.mem.u32(answers + 4 * i as u32);
+            let finds = if answer == 0 {
+                vec![]
+            } else {
+                vec![(TYPE_ACTOR, answer.wrapping_sub(object))]
+            };
+            let locator = rtti.class(e, &finds, &[TYPE_REFERENCE, TYPE_MOBILE_OBJECT]);
+            let vt = e.mem.u32(object);
+            Rtti::give(e, vt, locator);
+        }
+    }
+
+    /// What `sprintf` reads: the formats, the format table and the thread's block, which the FLS
+    /// getter (`TlsGetValue`'s answer) hands out (`GetLastError` and `SetLastError` keep no error).
+    /// The block's locale info is the global one (no lead bytes) and its multibyte info is null
+    /// like the global one, so `_LocaleUpdate` brings neither up to date.
+    fn crt(e: &mut Engine) {
+        for page in [
+            0x0108_8000,
+            LOOKUP_TABLE,
+            CRT_GLOBALS,
+            CRT_GLOBALS + 0x1000,
+            THREAD,
+        ] {
+            e.map(page, 0x1000);
+        }
+        for (at, text) in FORMATS {
+            e.mem.write(*at, text);
+        }
+        e.mem.set_u32(LOCALE_INFO + 0xc8, LOCALE_INFO + 0x100);
+        e.mem.set_u32(THREAD + 0x6c, LOCALE_INFO);
+        e.mem.set_u32(GLOBAL_LOCALE_INFO, LOCALE_INFO);
+        e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+        e.register_double(FLS_GETTER, |_, _| ret(THREAD));
+        e.register(0x00fd_f094, |_, _| ret(0));
+        e.register(0x00fd_f1dc, |_, _| ret(0));
     }
 
     /// The second stream (drawn after the first, so the first part's world stays as it was): the
@@ -1125,7 +1214,7 @@ fn the_seeds_reach_every_branch() {
                 slot_calls(e, 0x28c) > 0,
                 slot_calls(e, 0x24) >= 2,
                 is_actor && calls(e, 0x008b_3bf0) == 0,
-                calls(e, 0x00ec_623a) > 0,
+                calls(e, 0x0070_3c00) > 0,
                 calls(e, 0x008b_3bf0) > 0 && slot_calls(e, 0x28) == 0,
             ];
             // ResetTarget ran when an action after it did.

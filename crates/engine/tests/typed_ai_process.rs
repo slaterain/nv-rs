@@ -18,14 +18,18 @@
 //! running package, the save/load game, the procedure counts and the package type names) are
 //! seeded too.
 //!
-//! What stands in: every callee the code calls by address. Each counts its calls, keeps its last
-//! two words and answers the next of eight seeded words; the readers also write a word into the
-//! bytes they read, and the save/load game's readers and writers move its position on as the
-//! exe's do. What runs as itself: the family's own functions and those of the families its typed
-//! calls reach (the leaves, the AI queries, the dispatch family's counts, counted pointers and map
-//! lookup, the multibound family's world space getter, the save family's form id writer, over a
-//! form id map whose lookup finds every plugin id). [`the_seeds_reach_every_branch`] checks, on the
-//! translations, that the seeds take each deep branch.
+//! What stands in: every callee the code calls by address but `__RTDynamicCast`. Each counts its
+//! calls, keeps its last two words and answers the next of eight seeded words; the readers also
+//! write a word into the bytes they read, and the save/load game's readers and writers move its
+//! position on as the exe's do. What runs as itself: the family's own functions and those of the
+//! families its typed calls reach (the leaves, the AI queries, the dispatch family's counts,
+//! counted pointers and map lookup, the multibound family's world space getter, the save family's
+//! form id writer, over a form id map whose lookup finds every plugin id, and the C runtime's
+//! `__RTDynamicCast`). The cast reads RTTI records each object's vtable is given
+//! ([`World::give_classes`]): its seeded words, still drawn, choose the class, which finds each
+//! type the code casts to at the offset that answers one of the world's objects, or not at all.
+//! [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds take each deep
+//! branch.
 //!
 //! A second stream (drawn after the first, so the first part's world stays as it was) seeds what
 //! `LowProcess`'s fields hold (the item, target, locations and forms as forms or none; the lists as
@@ -42,6 +46,10 @@ use engine_typed::crt::CRT;
 use engine_typed::dispatch::DISPATCH;
 use engine_typed::multibound::MULTIBOUND;
 use engine_typed::save::SAVE;
+
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -182,13 +190,35 @@ const IDS: &[u32] = &[
     0xffff_ffff,
 ];
 
+/// `__RTDynamicCast`, which runs as itself over the objects' RTTI records.
+const DYNAMIC_CAST: u32 = 0x00ec_43fb;
+/// The type descriptors the code casts from: `BaseProcess` (to its levels, `BaseProcess::Copy`),
+/// `MobileObject` (to `Actor`, `FinishInitLoadGame`) and `TESForm` (the forms for ids).
+const TYPE_BASE_PROCESS: u32 = 0x0118_a6b8;
+const TYPE_MOBILE_OBJECT: u32 = 0x0118_4920;
+const TYPE_FORM: u32 = 0x0118_3028;
+/// `HighProcess`, `MiddleHighProcess`, `MiddleLowProcess` and `LowProcess`.
+const TYPE_LEVELS: [u32; 4] = [0x0118_a6d4, 0x0118_c64c, 0x011a_3668, 0x011a_364c];
+const TYPE_ACTOR: u32 = 0x0118_46d4;
+/// The types a form is cast to, each with the cast's seeded word that answers it: `TESPackage` and
+/// `TESObjectREFR` (the package's loads, in that order), `TESBoundObject` and `BGSListForm`
+/// (`LowProcess`'s, in that order).
+const TYPE_FORMS: [(u32, u32); 4] = [
+    (0x0118_46a0, 0),
+    (0x0118_41cc, 1),
+    (0x0118_3108, 0),
+    (0x0118_63d4, 1),
+];
+/// Where the objects' RTTI records go.
+const RTTI: u32 = CONTROL + 0x2000;
+
 /// What a double does besides answering.
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     /// Answers only.
     Plain,
-    /// A function the family types now: its answers are still drawn (so the rest of the world stays
-    /// as it was), but it runs as itself.
+    /// A function a named family types now: its answers are still drawn (so the rest of the world
+    /// stays as it was), but it runs as itself.
     Typed,
     /// `thiscall(save_load, address, size)`: moves the position (+0x14) on by the size; `Extra`
     /// also by the world's extra.
@@ -212,11 +242,12 @@ enum Kind {
 /// The callees that stand in, with the words each may answer and what else it does.
 const DOUBLES: &[(u32, &[u32], Kind)] = &[
     (0x0040_1030, UNREAD, Kind::Plain), // the free
+    // `__RTDynamicCast`: the crt family's; its words choose the objects' classes.
     (
-        0x00ec_43fb,
+        DYNAMIC_CAST,
         &[0, PROCESS, OTHER, FORM_A, FORM_B],
-        Kind::Plain,
-    ), // __RTDynamicCast
+        Kind::Typed,
+    ),
     (0x008d_9fa0, UNREAD, Kind::Plain), // the level copies
     (0x0091_4c60, UNREAD, Kind::Plain),
     (0x0093_7160, UNREAD, Kind::Plain), // the middle-low copy's modifier list copy
@@ -526,7 +557,8 @@ impl World {
         }
         for i in 0..5 {
             let o = w.objects[i];
-            let vt = e.mem.alloc(2 * ANSWERS);
+            // A word before the vtable for its RTTI locator.
+            let vt = e.mem.alloc(2 * ANSWERS + 4) + 4;
             e.mem.set_u32(o, vt);
             for offset in (4..0x400).step_by(4) {
                 let word = w.word();
@@ -560,6 +592,7 @@ impl World {
                 e.mem.set_u32(vt + 0x280, 0x0091_ec20);
             }
         }
+        w.give_classes(e);
         // The processes: the embedded package (its package, data, target, procedure index, start
         // time and flags) and the cached values.
         for o in [w.objects[0], w.objects[1]] {
@@ -665,6 +698,41 @@ impl World {
         e.mem.set_u32(FORM_ID_MAP_GAME, game);
         w.seed_low(e);
         w
+    }
+
+    /// Each object's class, for `__RTDynamicCast`: from `BaseProcess`, `MobileObject` or `TESForm`,
+    /// it finds each type at the offset that answers one of the cast's seeded words, or not at all
+    /// for a word of 0. The words as the stand-in answered them in call order: the levels of the
+    /// other process are the first four, of the process under test the last four (object `n` takes
+    /// the first four for odd `n`); `Actor` the first; a form's types the first or the second, as
+    /// [`TYPE_FORMS`] says.
+    fn give_classes(&self, e: &mut Engine) {
+        let answers = block(double(DYNAMIC_CAST)) + 4;
+        let answer = |e: &Engine, k: u32| e.mem.u32(answers + 4 * (k % 8));
+        let mut types = vec![TYPE_BASE_PROCESS, TYPE_MOBILE_OBJECT, TYPE_FORM, TYPE_ACTOR];
+        types.extend(TYPE_LEVELS);
+        types.extend(TYPE_FORMS.map(|(ty, _)| ty));
+        Rtti::name_types(e, &types);
+        let mut rtti = Rtti::new(e, RTTI, 0x1000);
+        for (n, &o) in self.objects.iter().enumerate() {
+            let levels = 4 * (n as u32 + 1);
+            let finds: Vec<(u32, u32)> = TYPE_LEVELS
+                .iter()
+                .zip(levels..)
+                .chain([(&TYPE_ACTOR, 0)])
+                .chain(TYPE_FORMS.iter().map(|(ty, k)| (ty, *k)))
+                .map(|(&ty, k)| (ty, answer(e, k)))
+                .filter(|&(_, found)| found != 0)
+                .map(|(ty, found)| (ty, found.wrapping_sub(o)))
+                .collect();
+            let locator = rtti.class(
+                e,
+                &finds,
+                &[TYPE_BASE_PROCESS, TYPE_MOBILE_OBJECT, TYPE_FORM],
+            );
+            let vt = e.mem.u32(o);
+            Rtti::give(e, vt, locator);
+        }
     }
 
     /// The second stream: its doubles, `LowProcess`'s fields of the two processes, the actors'
@@ -1181,6 +1249,14 @@ fn char_controller_and_destructor() {
     .assert_same();
 }
 
+/// The process, two unread words and the object `FinishInitLoadGame` casts: one of the world's
+/// objects, whose vtable has RTTI records, or none.
+fn finish_init_words(w: &mut World) -> Vec<u32> {
+    let mut words = w.process_and(2);
+    words.push(w.one_of(&[0, PROCESS, OTHER, FORM_A, FORM_B]));
+    words
+}
+
 fn other_process(w: &mut World) -> Vec<u32> {
     let other = w.one_of(&[0, OTHER, OTHER, PROCESS]);
     vec![w.process(), other]
@@ -1223,7 +1299,7 @@ fn save_and_load() {
         0x008d_0e80,
         base_process::finish_init_load_game(Ptr, u32, u32, u32)
     ))
-    .in_world(&MOST, |w| w.process_and(3))
+    .in_world(&MOST, finish_init_words)
     // `0091ec20` (slot 0x280 of odd seeds) answers slot 0x23c in place when it holds `008d03e0`.
     .ignore_calls(&[0x008d_03e0])
     .run()
@@ -1793,7 +1869,7 @@ fn the_seeds_reach_every_branch() {
     reaches(
         0x008d_0e80,
         &MOST,
-        |w| w.process_and(3),
+        finish_init_words,
         &["evaluated"],
         |e, _, _| vec![calls(e, 0x008a_6ce0) > 0],
     );
