@@ -96,6 +96,7 @@ pub mod frustum_fov;
 pub mod grab_ik_note;
 pub mod interp;
 pub mod look_ik_note;
+pub mod multi_target;
 pub mod notes;
 pub mod path;
 pub mod queued;
@@ -345,6 +346,20 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a2_fac0, multi_target::interpolator_is_correct_type(Ptr, Ptr, u32) -> bool),
+        entry!(0x00a3_5890, multi_target::get_interpolator_count(Ptr) -> u16),
+        entry!(0x00a3_58a0, multi_target::get_interpolator(Ptr, u16) -> Ptr),
+        entry!(0x00a3_58b0, multi_target::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a3_5900, multi_target::create_blend_interpolator(Ptr, u16, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00a3_5910, multi_target::find_link(Ptr, Ptr) -> u16),
+        entry!(0x00a3_59d0, multi_target::create() -> Ptr),
+        entry!(0x00a3_5a10, multi_target::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a3_5e90, multi_target::get_interpolator_id(Ptr, u16) -> u32),
+        entry!(0x00a3_5eb0, multi_target::get_interpolator_index(Ptr, Ptr) -> u16),
+        entry!(0x00a3_5f30, multi_target::get_interpolator_index_fx(Ptr, Ptr) -> u16),
+        entry!(0x00a3_5f70, multi_target::set_link(Ptr, u16, Ptr, u16, Ptr)),
+        entry!(0x00a3_5fc0, multi_target::set_link_target(Ptr, u16, Ptr)),
+        entry!(0x00a3_5fe0, multi_target::fill_link(Ptr, Ptr, u16, Ptr) -> u16),
         entry!(0x00a4_3e40, rot_accum::create() -> Ptr),
         entry!(0x00a4_3ac0, rot_accum::link_object(Ptr, Ptr)),
         entry!(0x00a4_3df0, rot_accum::scalar_deleting_destructor(Ptr, u32) -> Ptr),
