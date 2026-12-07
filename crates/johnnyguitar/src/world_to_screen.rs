@@ -100,6 +100,27 @@ pub fn camera(e: &mut Engine) -> CameraParams {
         .unwrap_or_else(|p| p.into_inner())
 }
 
+/// `TESObjectREFR::pos` (+0x30, three floats).
+pub const REF_POSITION: u32 = 0x30;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp: the projection
+// `Cmd_WorldToScreen_Execute` and `Cmd_JGLegacyWorldToScreen_Execute` share.
+/// The point, plus the reference's position when one is given, projected with the camera copy
+/// ([`project`] with its default zero tolerance).
+pub fn project_point(
+    e: &mut Engine,
+    mut p: [f32; 3],
+    offscreen: i32,
+    reference: u32,
+) -> (bool, [f32; 3]) {
+    if reference != 0 {
+        for (i, v) in p.iter_mut().enumerate() {
+            *v += e.mem.f32(reference + REF_POSITION + 4 * i as u32);
+        }
+    }
+    project(&camera(e), p, offscreen, ZERO_TOLERANCE)
+}
+
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/WorldToScreen.cpp:
 // WorldToScreenPoint3.
 /// The point projected with the camera: `true` and the screen point (x, y from 0 to 1 on the

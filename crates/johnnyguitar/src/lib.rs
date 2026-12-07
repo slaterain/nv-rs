@@ -39,6 +39,7 @@ pub mod commands;
 pub mod slots;
 pub mod systems;
 pub mod table;
+pub mod task_queue;
 pub mod vtables;
 pub mod world_to_screen;
 
@@ -218,6 +219,7 @@ pub fn install(e: &mut Engine) {
     e.ext_free::<editor_ids::ConflictLog>();
     e.ext_free::<StoringSetters>();
     e.ext_free::<world_to_screen::CameraData>();
+    e.ext_free::<task_queue::Queue>();
     e.ext_free::<commands::fn_utility::StartTicks>();
     let answers = e.ext::<JohnnyGuitar>().row_installed;
     e.ext::<JohnnyGuitar>().answers_installed = answers;
@@ -403,10 +405,13 @@ fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
     }
 }
 
-/// JohnnyGuitar's listener while it answers "installed": every message to its systems and events;
-/// at the deferred start the time played's start, its version line and the editor ids' lines
+/// JohnnyGuitar's listener while it answers "installed": at the main loop its queued tasks first
+/// ([`task_queue::execute`]); every message to its systems and events; at the deferred start the time played's start, its version line and the editor ids' lines
 /// ([`listener`]), in that order.
 fn installed_listener(e: &mut Engine, m: &nvse::plugins::Message) {
+    if m.kind == nvse::plugins::msg::MAIN_GAME_LOOP {
+        task_queue::execute(e);
+    }
     systems::on_message(e, m.kind);
     commands::fn_event::events::message(e, m);
     if m.kind != nvse::plugins::msg::DEFERRED_INIT {

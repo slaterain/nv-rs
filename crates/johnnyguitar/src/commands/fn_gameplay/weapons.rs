@@ -4,13 +4,13 @@
 //! (`EjectCasing`), the weapons that take a weapon mod (`GetWeaponsForMod`) and a reference taken
 //! off the VATS highlights (`RemoveHighlightedRef`).
 
+use crate::commands::fn_gamebryo::scene::object_by_name;
 use crate::commands::{
     append_element, assign_array_result, console_echo, create_array, Element, Handlers,
 };
 use engine_core::prelude::*;
 use nvse::commands::{arg_in_buffer, Read};
 use nvse::{handled, CommandArgs};
-use std::sync::atomic::Ordering;
 
 #[rustfmt::skip]
 pub static COMMANDS: Handlers = &[
@@ -287,12 +287,6 @@ const RENDER_STATE_ROOT: u32 = 0x14;
 /// `NiAVObject::m_kWorld` (+0x68, an `NiTransform` of 0x34 bytes).
 const WORLD_TRANSFORM: u32 = 0x68;
 const TRANSFORM_SIZE: usize = 0x34;
-/// `NiGlobalStringTable::AddString` (`00A5B690`, `cdecl`: the text; the handle, its reference
-/// count 8 bytes before it) and `BSUtilities::GetObjectByName` (`00C4B470`, `cdecl`: the scene,
-/// the `NiFixedString`'s address, whether to search the scene graph).
-const ADD_STRING: u32 = 0x00a5_b690;
-const STRING_COUNT: u32 = 8;
-const GET_OBJECT_BY_NAME: u32 = 0x00c4_b470;
 /// The casing node's name JohnnyGuitar looks for.
 const SHELL_CASING_NODE: &[u8] = b"ShellCasingNode";
 
@@ -310,33 +304,6 @@ fn reference_3d(e: &Engine, reference: u32, first_person: bool) -> u32 {
     } else {
         0
     }
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Bethesda/BSUtilities.cpp:
-// BSUtilities::GetObjectByName, with JG/internal/Game/Gamebryo/NiFixedString.cpp:
-// NiFixedString::NiFixedString(const char*), ~NiFixedString and
-// JG/internal/Game/Gamebryo/NiGlobalStringTable.cpp: DecRefCount.
-/// The object named `text` in `scene` (the scene graph searched too): a temporary `NiFixedString`
-/// of the text made (`AddString`), its address handed to `GetObjectByName`, then its count taken
-/// down (`InterlockedDecrement` at the handle's -8; nothing for a null handle).
-fn object_by_name(e: &mut Engine, scene: u32, text: &[u8]) -> u32 {
-    let size = 4 + (text.len() as u32 + 1).next_multiple_of(4);
-    e.with_stack(size, |e, block| {
-        let slot = block.addr();
-        let at = slot + 4;
-        e.mem.write(at, text);
-        e.mem.set_u8(at + text.len() as u32, 0);
-        let handle = e.call(ADD_STRING, &args![at]).u32();
-        e.mem.set_u32(slot, handle);
-        let found = e.call(GET_OBJECT_BY_NAME, &args![scene, slot, 1u32]).u32();
-        let handle = e.mem.u32(slot);
-        if handle != 0 {
-            if let Some(count) = e.mem.atomic_u32(handle.wrapping_sub(STRING_COUNT)) {
-                count.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
-        found
-    })
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_gameplay.cpp:
