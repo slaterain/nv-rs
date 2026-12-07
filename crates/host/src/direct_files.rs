@@ -667,6 +667,9 @@ mod tests {
     /// modes and seek origins in `.rdata`; the two `BSFile` vtables and the archive's.
     fn engine(streams: u32, busy: u32) -> Engine {
         let mut e = Engine::new();
+        // The import table's page, so `register_imports` fills each slot's word as the loader
+        // does: `__tsopen_nolock` reads `CreateFileA`'s word and calls through it (`00ee332c`).
+        e.map(0x00fd_f000, 0x1000);
         e.map(0x0126_f000, 0x2000);
         e.map(0x011c_1000, 0x2000);
         e.map(0x0127_0000, 0x2000);
