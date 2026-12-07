@@ -71,6 +71,7 @@ pub static FIXES: &[Fix] = &[
     crate::patch_data::STRIP_LOD_WATER,
     crate::direct_files::FIX,
     crate::crash_fixes::FIX,
+    crate::quit_audio_stop::FIX,
     DRAW_THREAD,
     HAVOK_REF_COUNTS,
     GRID_STEPS,

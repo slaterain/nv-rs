@@ -175,6 +175,7 @@
 00ad89e0	0	ITR
 00ad8b60	0	ITR
 00ae5a50	2	ITR
+00aea4d0	1	nv-rs audio thread stopped at quit
 00afa550	0	JG,nv-rs direct file access
 00afa750	0	JG,nv-rs direct file access
 00afac20	0	JG,nv-rs direct file access
