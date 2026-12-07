@@ -554,14 +554,14 @@ const SET_TEXTURE_NAME: u32 = 0x0048_9100;
 /// The game's empty text (`01011584`), standing in for JohnnyGuitar's own `""` literal.
 const EMPTY_TEXT: u32 = 0x0101_1584;
 
-/// The form's message icon texture: a biped model form's of the sex (0 male, 1 female; a larger
-/// number runs past the two, unchecked as in JohnnyGuitar), else a `BGSMessageIcon`'s own.
+/// The form's message icon texture: a biped model form's of the sex (0 male, 1 female, none for
+/// another number), else a `BGSMessageIcon`'s own, whatever the sex.
 fn message_icon(e: &mut Engine, form: u32, female: u32) -> Option<u32> {
     let biped = dynamic_cast(e, form, rtti::TES_FORM, rtti::TES_BIPED_MODEL_FORM);
     if biped != 0 {
-        let icon =
-            (biped + BIPED_MESSAGE_ICONS).wrapping_add(female.wrapping_mul(MESSAGE_ICON_SIZE));
-        return Some(icon.wrapping_add(MESSAGE_ICON_TEXTURE));
+        return (female <= 1).then(|| {
+            biped + BIPED_MESSAGE_ICONS + MESSAGE_ICON_SIZE * female + MESSAGE_ICON_TEXTURE
+        });
     }
     let icon = dynamic_cast(e, form, rtti::TES_FORM, BGS_MESSAGE_ICON);
     (icon != 0).then(|| icon + MESSAGE_ICON_TEXTURE)
@@ -570,7 +570,9 @@ fn message_icon(e: &mut Engine, form: u32, female: u32) -> Option<u32> {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_SetMessageIconPath_Execute.
 /// The form's message icon ([`message_icon`]) set to the path (JohnnyGuitar's `MAX_PATH` buffer:
-/// [`nvse::commands::arg_in_buffer`]); the result 1. A form without one: the result 0.
+/// [`nvse::commands::arg_in_buffer`]); the result 1. A form without one: the result 0. nv-rs sets
+/// nothing, the result 0, for a biped model form with a sex other than 0 or 1, which 5.28 writes
+/// past the two icons.
 fn set_message_icon_path(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     a.set_result(e, 0.0);
@@ -592,7 +594,9 @@ fn set_message_icon_path(e: &mut Engine, w: &[u32]) -> Ret {
 // Cmd_GetMessageIconPath_Execute.
 /// The form's message icon path ([`message_icon`], "" for a texture without a name) as the string
 /// result, echoed `GetMessageIconPath >> %s`. A form without a message icon: echoed with a null
-/// text and assigned "", as xNVSE assigns one. A failed read or no form assigns nothing.
+/// text and assigned "", as xNVSE assigns one. A failed read or no form assigns nothing. nv-rs
+/// answers a biped model form with a sex other than 0 or 1 as a form without an icon, where 5.28
+/// reads past the two icons.
 fn get_message_icon_path(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let read = Read::of(e, &a);

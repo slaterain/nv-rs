@@ -491,8 +491,9 @@ fn quest_failed_reads_the_flag() {
 }
 
 /// SetMessageIconPath and GetMessageIconPath: a biped model form's male or female message icon
-/// (+0xA4, +0xB4) or a message icon form's own, set through `SetTextureName` and read back; a form
-/// with neither: set answers 0, get assigns "".
+/// (+0xA4, +0xB4) or a message icon form's own (whatever the sex), set through `SetTextureName` and
+/// read back; a form with neither, or a biped one with a sex above 1: set answers 0 and writes
+/// nothing, get assigns "".
 #[test]
 fn message_icon_paths_by_sex_and_class() {
     let mut e = engine(true);
@@ -541,7 +542,11 @@ fn message_icon_paths_by_sex_and_class() {
         Some(b"female.dds".to_vec())
     );
 
-    assert_eq!(set(&mut e, b"note.dds", &[form(2), int(1)]), 1.0);
+    assert_eq!(set(&mut e, b"past.dds", &[form(1), int(3)]), 0.0);
+    assert_eq!(e.mem.u32(armor + 0x70 + 0xd4 + 8), 0);
+    assert_eq!(get(&mut e, &[form(1), int(3)]), Some(Vec::new()));
+
+    assert_eq!(set(&mut e, b"note.dds", &[form(2), int(3)]), 1.0);
     assert_eq!(get(&mut e, &[form(2)]), Some(b"note.dds".to_vec()));
 
     assert_eq!(set(&mut e, b"x.dds", &[form(3)]), 0.0);
