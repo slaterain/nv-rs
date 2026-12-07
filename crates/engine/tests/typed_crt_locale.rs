@@ -6,8 +6,8 @@
 //! read), `_lock`, `_unlock`, `__freea`, `free` and `memset` run as they are, and so do `strtol`
 //! (over a C locale) and `_amsg_exit` (no message, then the exit routine). What stands in: the
 //! FLS getter, the kernel's string, code page and locale calls, `GetLastError`, the critical
-//! sections and interlocked counts, `_malloc`, `__calloc_crt`, the exit routine and
-//! `_wctomb_s_l`, each driven by a scenario word whose bits make a call fail. The import table's
+//! sections and interlocked counts, `_malloc`, `__calloc_crt` and the exit routine, each driven by
+//! a scenario word whose bits make a call fail; `_wctomb_s_l`, a CRT native, runs as it is. The import table's
 //! words hold their slots' own addresses, as the engine's loader leaves them; a scenario bit puts
 //! other functions in the words of `GetCPInfo`, `MultiByteToWideChar` and `WideCharToMultiByte`,
 //! which the exe calls through a word it read first: each is its slot's stand-in, counting its
@@ -427,16 +427,6 @@ fn stand_ins(e: &mut Engine) {
             return ret(0);
         }
         ret(e.mem.alloc(a[0] * a[1]))
-    });
-    // `_wctomb_s_l`: one byte, noted.
-    e.register(0x00ee_21a9, |e, a| {
-        if a[0] != 0 {
-            e.mem.set_u32(a[0], 1);
-        }
-        if a[1] != 0 && a[2] != 0 {
-            e.mem.set_u8(a[1], a[3] as u8);
-        }
-        ret(a[2].wrapping_sub(1))
     });
 }
 

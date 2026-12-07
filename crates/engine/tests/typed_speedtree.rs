@@ -6,7 +6,8 @@
 //! leaf and child ranges), the `CIdvBranch` statics (a leaf info with leaf textures, the blossom and
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
-//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
+//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths; under
+//! [`world_crt`] `cos` and `sin`, crt members, run as they are on their x87 path),
 //! `__onexit` (under `atexit`) and `_invalid_parameter_noinfo` (a counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
@@ -28,6 +29,9 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
@@ -311,10 +315,14 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     e.mem.set_u32(LEVEL_MARKER, 1);
     e.mem.set_u8(EXPAND_LAST_FLAG, 1);
     e.mem.set_u32(BRANCH_COUNTER, 5);
+    if crt_direct {
+        trig_fixture::install_trig(e);
+    } else {
+        e.register(COS, cos_double);
+        e.register(SIN, sin_double);
+    }
     for (addr, double) in [
-        (COS, cos_double as fn(&mut Engine, &[u32]) -> Ret),
-        (SIN, sin_double),
-        (ACOS, acos_double),
+        (ACOS, acos_double as fn(&mut Engine, &[u32]) -> Ret),
         (POW, pow_double),
         (INVALID_PARAMETER, invalid_parameter),
     ] {

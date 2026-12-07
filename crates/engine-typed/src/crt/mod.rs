@@ -42,7 +42,9 @@
 //! and stream tables' start-up ([`startup`]).
 //!
 //! Batch core-013 brought the translation's `crt/stat.rs`, `crt/stdio.rs`, `crt/str2.rs` and
-//! `crt/string.rs`, in [`stat`], [`stdio_b`], [`str2`] and [`string_b`].
+//! `crt/string.rs`, in [`stat`], [`stdio_b`], [`str2`] and [`string_b`], and the local time and
+//! time zone ([`time`]), `cos`, `sin` and `tan` with their x87 and SSE2 bodies ([`trig`]), and the
+//! wide-character conversions with `%a` ([`wide`]).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -114,6 +116,9 @@ pub mod string_b;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
+pub mod time;
+pub mod trig;
+pub mod wide;
 pub mod write;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -816,5 +821,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(sbh::funcs());
     all.extend(sort::funcs());
     all.extend(startup::funcs());
+    all.extend(time::funcs());
+    all.extend(trig::funcs());
+    all.extend(wide::funcs());
     all
 }

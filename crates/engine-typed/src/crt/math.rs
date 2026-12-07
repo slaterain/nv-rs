@@ -104,7 +104,7 @@ impl RetVal for EaxSt0 {
 
 /// `FLD tbyte` of an extended NaN or infinity, as the engine's double holds it: the sign kept, the
 /// significand without its integer bit as the fraction.
-fn extended_special(e: &Engine, at: u32) -> f64 {
+pub(super) fn extended_special(e: &Engine, at: u32) -> f64 {
     let significand = e.mem.u64(at);
     let sign_exponent = e.mem.u16(at + 8);
     assert!(
@@ -724,7 +724,7 @@ pub fn ftol2_x87(_e: &mut Engine, value: f64) -> u64 {
 
 /// Whether the SSE2 math bodies run: `__use_sse2_mathfcns` set, `MXCSR` and the x87 control word
 /// with every exception masked (the entries' three tests, in order).
-fn sse2_math_available(e: &mut Engine) -> bool {
+pub(super) fn sse2_math_available(e: &mut Engine) -> bool {
     e.global::<u32>(USE_SSE2_MATHFCNS) != 0
         && MXCSR & 0x1f80 == 0x1f80
         && x87_control_word(e) & 0x7f == 0x7f

@@ -9,11 +9,11 @@
 //! into or refuses, and streams `_output_l` refuses by their handle's `ioinfo` entry.
 //!
 //! What stands in: the thread block that holds `errno` and `_ownlocale`, as `__getptd_noexit` finds
-//! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError`),
-//! `_wctomb_s_l` (under the
-//! translated `wctomb_s`), `_malloc_crt`, `free`, the invalid-parameter handler and the three
-//! floating-point helpers, each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`,
-//! `wctomb_s` and `_get_printf_count_output` are not stood in; nor are `_LocaleUpdate` and
+//! it (the FLS getter `___set_flsgetvalue` answers, `GetLastError` and `SetLastError` over one
+//! last-error word), `WideCharToMultiByte` (under `wctomb_s` and `_wctomb_s_l`, which run as they
+//! are), `_malloc_crt`, `free`, the invalid-parameter handler and the three floating-point helpers,
+//! each answering from its words. `_fileno`, `_flsbuf`, `_isleadbyte_l`, `wctomb_s`,
+//! `_wctomb_s_l` and `_get_printf_count_output` are not stood in; nor are `_LocaleUpdate` and
 //! `__decode_pointer`, main's natives, which find the thread's locale already the global one and no
 //! `DecodePointer` in its block.
 
@@ -44,6 +44,8 @@ const COUNT: u32 = DATA + 0x700;
 const STREAM: u32 = DATA + 0x800;
 /// Nonzero: `_malloc_crt` fails.
 const MALLOC_FAILS: u32 = DATA + 0x900;
+/// The last error `GetLastError` answers and `SetLastError` and `WideCharToMultiByte` set.
+const LAST_ERROR: u32 = DATA + 0x904;
 /// The stream's buffer.
 const OUT: u32 = 0x0501_0000;
 /// The `ioinfo` block of handles 0 to 0x1f.
@@ -256,31 +258,44 @@ fn world(e: &mut Engine, env: u32, odd: bool) {
     e.mem.set_u32(CROPZEROS, CROP);
     e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
     e.register_double(FLS_GETTER, |_, _| ret(PTD));
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
+    e.register(0x00fd_f094, |e, _| ret(e.mem.u32(LAST_ERROR)));
+    e.register(0x00fd_f1dc, |e, a| {
+        e.mem.set_u32(LAST_ERROR, a[0]);
+        ret(0)
+    });
     e.register(HANDLER, |_, _| Ret::default());
     // `_LocaleUpdate` and `__decode_pointer` run as they are: the thread's locale info is the
     // global one and its multibyte info is null like the global one, so neither is brought up to
     // date; the thread block's `DecodePointer` (+0x1fc) is null, so pointers decode to themselves.
     e.mem.set_u32(PTD + 0x6c, LOCINFO);
     e.mem.set_u32(GLOBAL_LOCALE_INFO, LOCINFO);
-    // `_wctomb_s_l`: 0xfffe fails (`EILSEQ`), 0xfffd converts to nothing, a character below 0x100
-    // is its byte, any other two bytes.
-    e.register(0x00ee_21a9, |e, a| {
-        let (count, target, size, c) = (a[0], a[1], a[2], a[3] & 0xffff);
-        e.mem.set_u32(count, u32::MAX);
+    // `WideCharToMultiByte` under the CRT's `_wctomb_s_l` (the thread's locale info has a
+    // `LC_CTYPE` handle): 0xfffe fails (last error 0: `EILSEQ`), 0xfffd takes the default
+    // character (`EILSEQ`), a character below 0x100 is its byte, any other two bytes; what does not
+    // fit fails with `ERROR_INSUFFICIENT_BUFFER` (`ERANGE`).
+    e.mem.set_u32(LOCINFO + 4, 1252);
+    e.mem.set_u32(LOCINFO + 0x14, 0x409);
+    e.register(0x00fd_f170, |e, a| {
+        let (wide, target, size, used) = (a[2], a[4], a[5], a[7]);
+        let c = e.mem.u16(wide);
         let bytes: Vec<u8> = match c {
-            0xfffe => return ret(0x2a),
-            0xfffd => vec![],
+            0xfffe => {
+                e.mem.set_u32(LAST_ERROR, 0);
+                return ret(0);
+            }
+            0xfffd => {
+                e.mem.set_u32(used, 1);
+                vec![b'?']
+            }
             0..=0xff => vec![c as u8],
             _ => vec![(c >> 8) as u8, c as u8],
         };
         if bytes.len() as u32 > size {
-            return ret(0x22);
+            e.mem.set_u32(LAST_ERROR, 0x7a);
+            return ret(0);
         }
         e.mem.write(target, &bytes);
-        e.mem.set_u32(count, bytes.len() as u32);
-        ret(0)
+        ret(bytes.len() as u32)
     });
     e.register(0x00ed_0cdf, |e, a| {
         if e.mem.u32(MALLOC_FAILS) != 0 {

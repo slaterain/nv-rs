@@ -15,8 +15,6 @@ use engine_core::{args, typed_call, Engine, Ptr};
 const FREE: u32 = 0x00ec_d291;
 const MALLOC: u32 = 0x00ec_d1c7;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `_wctomb_s_l` (`00ee21a9`).
-const WCTOMB_S_L: u32 = 0x00ee_21a9;
 
 /// Import slots: `InterlockedIncrement`, `InterlockedDecrement`, `GetLastError`,
 /// `GetStringTypeW`, `GetStringTypeA`, `MultiByteToWideChar`, `WideCharToMultiByte`, `GetCPInfo`
@@ -611,6 +609,9 @@ fn convert_wide(e: &mut Engine, wide: u32, a: &Convert) -> u32 {
 /// `wctomb_s`, cdecl: size out, buffer, buffer size, wide character: `_wctomb_s_l` with a null
 /// locale.
 pub fn wctomb_s(e: &mut Engine, size_out: Ptr, buffer: Ptr, size: u32, character: u32) -> i32 {
-    e.call(WCTOMB_S_L, &args![size_out, buffer, size, character, 0u32])
-        .i32()
+    signed(typed_call!(
+        FAMILY,
+        0x00ee_21a9,
+        super::wide::wctomb_s_l(e, size_out.addr(), buffer.addr(), size, character, 0u32)
+    ))
 }
