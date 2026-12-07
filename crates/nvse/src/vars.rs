@@ -1020,11 +1020,16 @@ pub fn script_mod_index(e: &Engine, script: u32) -> u8 {
 /// always frees the list; every caller of `0041af70` in the exe passes 1 (`push 1` before each of
 /// its eight calls, Ghidra), so the exe's own body, called here after the clean-up, frees alike.
 /// Before the clean-up, lambdas lose the list as their parent (`DeleteEventList` calls
-/// `LambdaManager::MarkParentAsDeleted`), which keeps a copy for saved lambdas.
+/// `LambdaManager::MarkParentAsDeleted`), which keeps a copy for saved lambdas. After it, the
+/// copy of a destroyed script the list pointed at is freed when no other list took it over
+/// ([`crate::lambda::free_script_copy`]; not in xNVSE, whose copy goes with the kept entry).
 fn event_list_destroy(e: &mut Engine, a: &[u32]) -> Ret {
+    let script = e.mem.u32(a[0]);
     crate::lambda::mark_parent_deleted(e, a[0]);
     clean_up_event_list(e, a[0]);
-    e.call_next(EVENT_LIST_DESTROY.addr(), a)
+    let ret = e.call_next(EVENT_LIST_DESTROY.addr(), a);
+    crate::lambda::free_script_copy(e, script);
+    ret
 }
 
 /// `Script::~Script` (`005aa1a0`), wrapped.
@@ -1132,6 +1137,7 @@ mod tests {
         }
         let mut e = engine();
         e.register(crate::functions::EVENT_LIST_DESTROY, nothing);
+        e.register(SCRIPT_DESTROY.addr(), nothing);
         install(&mut e);
         let mut t = Engine::new_untyped_for_test();
         e.share_slots_for_test(&mut t);
@@ -1251,6 +1257,7 @@ mod tests {
     fn the_tick_cleans_temporaries() {
         let mut e = engine();
         e.register(EVENT_LIST_DESTROY.addr(), |_, _| Ret::default());
+        e.register(SCRIPT_DESTROY.addr(), |_, _| Ret::default());
         install(&mut e);
         let kept = add_string(&mut e, 1, b"kept", false);
         let temp = add_string(&mut e, 1, b"temp", true);
