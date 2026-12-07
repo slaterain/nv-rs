@@ -16,3 +16,6 @@ mod settings;
 // The enchantment items.
 #[path = "typed_magic/enchantments.rs"]
 mod enchantments;
+// The magic targets' active effects.
+#[path = "typed_magic/magic_target.rs"]
+mod magic_target;

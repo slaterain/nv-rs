@@ -1,7 +1,7 @@
 //! The magic family: the game's magic items and effects (`fallout shared/magic` in the Xbox PDB's
 //! units, `crates/engine-fallout-magic`), native: the alchemy, enchantment and ingredient items,
-//! their effect item lists, the effect settings and their collection, and the effect archetypes'
-//! activation.
+//! their effect item lists, the effect settings and their collection, the effect archetypes'
+//! activation, and the magic targets' active effects (`fallout/magic`).
 //!
 //! **Threads.** Effect settings and the items' effect lists are read by the main thread (the
 //! forms' load, the menus, the player's consumption) and by the AI threads (the actors' choice of
@@ -18,6 +18,8 @@
 //!   (`effectsettingcollection.rs`).
 //! - [`enchantment_item`]: the unit `enchantmentitem` (`enchantmentitem.rs`).
 //! - [`ingredient_item`]: the unit `ingredientitem` (`ingredientitem.rs`).
+//! - [`magic_target`]: the unit `fallout/magic/magictarget` (`magictarget.rs`), in part: the update,
+//!   the dispels, the merging of effects, the addiction roll and the removal.
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
@@ -29,6 +31,7 @@ pub mod effect_setting;
 pub mod effect_setting_collection;
 pub mod enchantment_item;
 pub mod ingredient_item;
+pub mod magic_target;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(51);
@@ -53,5 +56,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(effect_setting_collection::funcs());
     all.extend(enchantment_item::funcs());
     all.extend(ingredient_item::funcs());
+    all.extend(magic_target::funcs());
     all
 }

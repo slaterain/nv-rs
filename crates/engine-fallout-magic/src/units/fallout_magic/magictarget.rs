@@ -10,7 +10,9 @@
 //! (offsets in the constants below, checked against the getters' bodies).
 //!
 //! x87 note: floats are computed in `f64` and rounded to `f32` where the code
-//! stores a `float`; an `FLD`/`FSTP` copy goes through [`x87_quiet`].
+//! stores a `float`; an `FLD`/`FSTP` copy goes through [`x87_quiet`]. The sums
+//! of magnitudes and durations and `CheckAddiction`'s chance go through the x87
+//! helpers, for the thread's precision and the NaN an `FADD` keeps.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -510,7 +512,8 @@ pub fn magic_target_get_usage_monitor_effect_magnitude(
             let effect = node_item(e, node);
             if effect != 0 && word_of(e, EFFECT_ITEM, effect) == monitor {
                 let magnitude = float_of(e, EFFECT_MAGNITUDE, effect);
-                total = (magnitude as f64 + total as f64) as f32;
+                let sum = x87_add(x87_load32(magnitude.to_bits()), x87_m32(total.to_bits()));
+                total = f32::from_bits(x87_store32(sum));
             }
             node = node_next(e, node);
         }
@@ -817,7 +820,7 @@ pub fn magic_target_check_add_effect(
                     let item = word_of(e, EFFECT_ITEM, effect);
                     if e.call(0x0040_dfa0, &args![item, existing_item]).bool() {
                         let existing_spell = word_of(e, EFFECT_SPELL, existing);
-                        magic_target_dispel(e, this, existing_spell, 0, existing);
+                        e.call(0x0082_4400, &args![this, existing_spell, 0u32, existing]);
                         dispel_spell = false;
                     }
                 }
@@ -849,12 +852,17 @@ pub fn magic_target_check_add_effect(
     }
 
     if dispel_spell {
-        magic_target_dispel(e, this, spell, caster, effect);
+        e.call(0x0082_4400, &args![this, spell, caster, effect]);
     } else if merge_positive_duration {
-        if fn_00824c00(e, this, spell, caster, effect) {
+        if e.call(0x0082_4c00, &args![this, spell, caster, effect])
+            .bool()
+        {
             return true;
         }
-    } else if merge_same_source && fn_00824af0(e, this, spell, caster, effect) {
+    } else if merge_same_source
+        && e.call(0x0082_4af0, &args![this, spell, caster, effect])
+            .bool()
+    {
         return true;
     }
 
@@ -990,7 +998,7 @@ pub fn magic_target_update_target(e: &mut Engine, this: Ptr<MagicTarget>, second
                 if node == head {
                     next = node;
                 }
-                magic_target_remove_effect(e, this, effect, true);
+                e.call(0x0082_51c0, &args![this, effect, true]);
             }
         }
         node = next;
@@ -1098,7 +1106,7 @@ pub fn magic_target_dispel_queued_spells(e: &mut Engine, this: Ptr<MagicTarget>)
             let spell = e.get(data, SpellDispelData::pSpell);
             let caster = e.get(data, SpellDispelData::pCaster);
             let effect = e.get(data, SpellDispelData::pActiveEffect);
-            magic_target_dispel(e, this, spell, caster, effect);
+            e.call(0x0082_4400, &args![this, spell, caster, effect]);
             e.call(0x0040_1030, &args![data]);
         }
         node = node_next(e, node);
@@ -1258,7 +1266,7 @@ pub fn magic_target_dispel_ov3(
             let setting = word_of(e, EFFECT_SETTING_OF, effect);
             if word_of(e, EFFECT_SETTING_ARCHETYPE, setting) == archetype && same_caster {
                 dispel_effect(e, effect, true);
-                magic_target_remove_effect(e, this, effect, false);
+                e.call(0x0082_51c0, &args![this, effect, false]);
                 continue;
             }
         }
@@ -1403,8 +1411,11 @@ pub fn fn_00824c00(
         {
             let existing_duration = float_of(e, EFFECT_DURATION, existing);
             let added = float_of(e, EFFECT_DURATION, effect);
-            let total = (added as f64 + existing_duration as f64) as f32;
-            e.call(0x0069_3d50, &args![existing, x87_quiet(total)]);
+            let total = x87_store32(x87_add(
+                x87_load32(added.to_bits()),
+                x87_load32(existing_duration.to_bits()),
+            ));
+            e.call(0x0069_3d50, &args![existing, x87_quiet_bits(total)]);
             found = true;
         }
         node = next;
@@ -1468,9 +1479,7 @@ pub fn magic_target_check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item
     e.with_stack(4, |e, slot| {
         e.mem.set_f32(slot.addr(), chance);
         if monitor != 0 {
-            let magnitude = x87_quiet(magic_target_get_usage_monitor_effect_magnitude(
-                e, this, spell,
-            ));
+            let magnitude = x87_quiet(e.call(0x0082_2eb0, &args![this, spell]).f32());
             let threshold_address = e
                 .call(SETTING_FLOAT_ADDRESS, &args![ADDICTION_USAGE_THRESHOLD])
                 .u32();
@@ -1483,13 +1492,14 @@ pub fn magic_target_check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item
                 .u32();
             let threshold = e.mem.f32(threshold_address);
             let hundred: f64 = e.global(HUNDRED);
-            let excess = ((magnitude as f64 - threshold as f64) / hundred) as f32;
-            e.mem.set_f32(slot.addr(), excess);
+            let above = x87_sub(f64::from(magnitude), x87_m32(threshold.to_bits()));
+            let excess = x87_store32(x87_div(above, hundred));
+            e.mem.set_u32(slot.addr(), excess);
         }
         e.call(HANDLE_ENTRY_POINT, &args![0x17u32, actor, slot]);
         let roll = e.call(0x0048_7f50, &[]).u32() % 100;
         let hundred: f64 = e.global(HUNDRED);
-        let threshold = e.mem.f32(slot.addr()) as f64 * hundred;
+        let threshold = x87_mul(x87_load32(e.mem.u32(slot.addr())), hundred);
         // `FCOMPP` with the roll in ST0: unordered counts as below.
         if roll as i32 as f64 >= threshold {
             e.call(0x0082_55a0, &args![this]);
@@ -2929,6 +2939,90 @@ mod tests {
             calls(&e, SETTING_FLOAT_ADDRESS),
             vec![vec![ADDICTION_USAGE_THRESHOLD]]
         );
+    }
+
+    /// The sums (`00822f49`, `00824db9`) keep the NaN of the larger significand, whichever side it is
+    /// on.
+    #[test]
+    fn sums_keep_the_nan_of_the_larger_significand() {
+        let (small, large) = (f32::from_bits(0x7fc0_0000), f32::from_bits(0x7fc1_2345));
+        for (first, second) in [(small, large), (large, small)] {
+            let mut e = engine();
+            let this = target(&mut e, false);
+            let s = spell(&mut e, 0);
+            let a = plain_effect(&mut e, s);
+            let b = plain_effect(&mut e, s);
+            let monitor = e.mem.u32(a + 0x0C);
+            e.mem.set_u32(b + 0x0C, monitor);
+            e.mem.set_u32(s + 0x0C + LIST_MONITOR, monitor);
+            set_effects(&mut e, this, &[a, b]);
+            e.mem.set_f32(a + 0x1C, first);
+            e.mem.set_f32(b + 0x1C, second);
+            let sum = magic_target_get_usage_monitor_effect_magnitude(&mut e, this, s);
+            assert_eq!(sum.to_bits(), large.to_bits());
+
+            e.register(0x0040_42a0, |_, _| ret(0));
+            e.register(0x0069_3d50, |_, _| ret(0));
+            e.mem.set_f32(a + 0x20, first);
+            e.mem.set_f32(b + 0x20, second);
+            assert!(fn_00824c00(&mut e, this, s, 0, b));
+            assert_eq!(calls(&e, 0x0069_3d50), vec![vec![a, large.to_bits()]]);
+        }
+    }
+
+    /// `0.07f * 100.0` (`00824f9a`) is 7 at the main thread's 24 bits and just above it at 53, so a
+    /// roll of 7 (`00824fa3`) fails only on main.
+    #[test]
+    fn check_addiction_rounds_the_chance_to_the_threads_precision() {
+        for (word, fails) in [
+            (engine_core::typed::diff::MAIN_THREAD, true),
+            (engine_core::typed::diff::OTHER_THREADS, false),
+        ] {
+            let mut e = engine();
+            let (this, chem) = addiction_setup(&mut e, 7);
+            e.register(0x0064_4a50, |_, _| ret_f32(0.07));
+            e.register(0x008d_8040, |_, _| ret(0));
+            e.register(0x0080_43f0, |_, _| ret(0));
+            engine_core::x87::set_control_word(word);
+            assert!(!magic_target_check_addiction(&mut e, this, chem));
+            engine_core::x87::set_control_word(engine_core::x87::DEFAULT_CONTROL_WORD);
+            assert_eq!(calls(&e, 0x0082_55a0).len(), usize::from(fails));
+            assert_eq!(calls(&e, CASTER_FN + 4).len(), usize::from(!fails));
+        }
+    }
+
+    /// The usage above the threshold (`00824f69`) is rounded before it is divided (`00824f6b`).
+    #[test]
+    fn check_addiction_rounds_the_usage_to_the_threads_precision() {
+        let (usage, threshold) = (f32::from_bits(0x4238_4140), f32::from_bits(0x4018_c97c));
+        let mut chances = Vec::new();
+        for word in [
+            engine_core::typed::diff::MAIN_THREAD,
+            engine_core::typed::diff::OTHER_THREADS,
+        ] {
+            let mut e = engine();
+            let (this, chem) = addiction_setup(&mut e, 99);
+            let monitor = e.mem.alloc(0x30);
+            e.mem.set_u32(chem + 0x3C + LIST_MONITOR, monitor);
+            let value = e.mem.alloc(4);
+            e.mem.set_f32(value, threshold);
+            e.register_double(SETTING_FLOAT_ADDRESS, move |_, _| ret(value));
+            e.register_double(0x0082_2eb0, move |_, _| ret_f32(usage));
+            let seen = e.mem.alloc(4);
+            e.register_double(HANDLE_ENTRY_POINT, move |e, a| {
+                let chance = e.mem.u32(a[2]);
+                e.mem.set_u32(seen, chance);
+                ret(0)
+            });
+            engine_core::x87::set_control_word(word);
+            assert!(!magic_target_check_addiction(&mut e, this, chem));
+            engine_core::x87::set_control_word(engine_core::x87::DEFAULT_CONTROL_WORD);
+            chances.push(e.mem.f32(seen));
+        }
+        let on_main = (usage - threshold) / 100.0;
+        let on_others = ((f64::from(usage) - f64::from(threshold)) / 100.0) as f32;
+        assert_ne!(on_main, on_others);
+        assert_eq!(chances, vec![on_main, on_others]);
     }
 
     #[test]
