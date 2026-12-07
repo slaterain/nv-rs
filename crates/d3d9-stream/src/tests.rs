@@ -498,9 +498,9 @@ fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_leaves_the_rest()
         slow_present: Some(Duration::from_millis(300)),
         ..Log::default()
     };
-    let lines = log.lines();
+    let presents = Arc::clone(&log.presents);
     let settings = Settings {
-        frames_in_flight: 2,
+        frames_in_flight: 8,
         ..Settings::default()
     };
     let mut stream = Stream::threaded(Box::new(log), settings);
@@ -520,15 +520,30 @@ fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_leaves_the_rest()
         stream.stop_render(Duration::from_millis(10)),
         RenderStop::StillRunning
     );
+    std::thread::sleep(Duration::from_millis(500));
     assert_eq!(
-        stream.stop_render(Duration::from_secs(5)),
-        RenderStop::Stopped
+        presents.load(Ordering::SeqCst),
+        1,
+        "only the Present in flight"
     );
-    let presents = lines.lock().unwrap().len();
-    assert!(presents < 3, "{presents} presents carried out");
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stream.submit(Cmd::QueryGetData { query: 3, flags: 1 });
+    }));
+    let message = crate::runner::panic_message(&*refused.expect_err("no work after the stop"));
+    assert!(message.contains("the process is ending"), "{message}");
     assert_eq!(
         stream.stop_render(Duration::from_secs(5)),
         RenderStop::NothingToStop
+    );
+}
+
+#[test]
+fn stopping_at_exit_joins_an_idle_render_thread() {
+    let mut stream = Stream::threaded(Box::new(Log::default()), Settings::default());
+    stream.submit(Cmd::SetFvf { device: 1, fvf: 2 });
+    assert_eq!(
+        stream.stop_render(Duration::from_secs(5)),
+        RenderStop::Stopped
     );
 }
 
