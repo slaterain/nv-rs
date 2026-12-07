@@ -2,6 +2,8 @@
 //! info's response override (`SetDialogResponseOverrideValues`,
 //! [`crate::systems::dialogue_override`]).
 
+pub mod topic_info;
+
 use super::Handlers;
 use crate::systems::dialogue_override::{self, Override};
 use engine_core::prelude::*;
