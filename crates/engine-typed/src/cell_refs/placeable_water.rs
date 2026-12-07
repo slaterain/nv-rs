@@ -17,8 +17,8 @@
 //! but slot 0x1d0.
 //!
 //! The exe's stack locals the callees fill (a 0xe0-byte `bhkRigidBodyCinfo`, 12- and 16-byte
-//! vectors) are blocks of the engine's memory as in the translation, made where the exe constructs
-//! them and freed together on every exit.
+//! vectors) sit at their `ebp` offsets in one guest stack frame of the exe's size, whose `ebp` is
+//! 16-byte aligned as the exe's prologue aligns it.
 //!
 //! **Which thread.** The cell's load: main, and the loading thread. **Floats.** The cell's centre
 //! is an integer loaded with `FILD` and stored with `FSTP dword` (rounded to the nearest float on
@@ -63,11 +63,10 @@ const MATERIAL_SIZE: u32 = 0x10;
 /// The shape wrapper the body gets (`thiscall(this, shape, material)`) and its size.
 const SHAPE_WRAPPER_NEW: u32 = 0x00c9_d990;
 const SHAPE_WRAPPER_SIZE: u32 = 0x1c;
-/// `bhkRigidBodyCinfo`: its constructor and destructor (`thiscall(this)`), its size, its collision
-/// filter info (+0) and shape (+4), and its motion type 5.
+/// `bhkRigidBodyCinfo`: its constructor and destructor (`thiscall(this)`), its collision filter
+/// info (+0) and shape (+4), and its motion type 5.
 const CINFO_NEW: u32 = 0x00c8_f510;
 const CINFO_DROP: u32 = 0x0056_d730;
-const CINFO_SIZE: u32 = 0xe0;
 const CINFO_FILTER_INFO: u32 = 0;
 const CINFO_SHAPE: u32 = 4;
 const MOTION_FIXED: u32 = 5;
@@ -116,29 +115,29 @@ const SHAPE_KIND_SKIPPED: u32 = 0x1b;
 const LOG: u32 = 0x005b_5e40;
 const NO_COLLISION: u32 = 0x0103_016c;
 const NO_SHAPE: u32 = 0x0103_012c;
-/// The sizes of the exe's stack locals the callees fill: a point and a vector.
-const POINT_SIZE: u32 = 12;
-const VECTOR_SIZE: u32 = 16;
 /// `NiAVObject::m_kLocal.m_Rotate`, the 3x3 rotation of a node's local transform.
 const NODE_LOCAL_ROTATE: u32 = 0x34;
-
-/// The exe's stack locals as blocks of the engine's memory, freed together on the way out.
-#[derive(Default)]
-struct Locals(Vec<u32>);
-
-impl Locals {
-    fn alloc(&mut self, e: &mut Engine, size: u32) -> u32 {
-        let block = e.mem.alloc(size);
-        self.0.push(block);
-        block
-    }
-
-    fn release(self, e: &mut Engine) {
-        for block in self.0 {
-            e.mem.free(block);
-        }
-    }
-}
+/// The exe's frame below `ebp` (`sub esp, 0x350` after four words pushed), and the alignment of
+/// `ebp` (`and esp, 0xfffffff0` at `0056c8f6`): the vectors the creation info's setters copy with
+/// `MOVAPS` (`004a3f29`) are 16-byte-aligned locals.
+const FRAME: u32 = 0x360;
+const FRAME_ALIGN: u32 = 0x10;
+/// The locals the box's callees get, by their `ebp` offsets: the bounds' two corners, the half
+/// extents and their vector, the creation info, the position vector, the rotation and the position.
+const BOX_BOUNDS_MIN: u32 = 0x2c;
+const BOX_BOUNDS_MAX: u32 = 0x38;
+const BOX_EXTENTS: u32 = 0x44;
+const BOX_EXTENTS_VECTOR: u32 = 0x60;
+const BOX_CINFO: u32 = 0x170;
+const BOX_POSITION_VECTOR: u32 = 0x180;
+const BOX_ROTATION: u32 = 0x190;
+const BOX_POSITION: u32 = 0x19c;
+/// The own shape's locals, by their `ebp` offsets: the creation info, the position vector, the
+/// node's local rotation and the rotation.
+const OWN_CINFO: u32 = 0x2f0;
+const OWN_POSITION_VECTOR: u32 = 0x300;
+const OWN_LOCAL_ROTATION: u32 = 0x310;
+const OWN_ROTATION: u32 = 0x320;
 
 /// The vector constructor (`006815c0`, which answers `this`).
 #[inline]
@@ -162,9 +161,9 @@ fn form_id(e: &mut Engine, reference: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference))
 }
 
-/// The creation info made from a shape wrapper around `shape` (its material made first), filled in
-/// as the body of a fixed water volume up to its position and rotation.
-fn cinfo_for(e: &mut Engine, locals: &mut Locals, shape: u32) -> u32 {
+/// The creation info at `cinfo` made from a shape wrapper around `shape` (its material made first),
+/// filled in as the body of a fixed water volume up to its position and rotation.
+fn cinfo_for(e: &mut Engine, cinfo: u32, shape: u32) {
     let raw = typed_call!(
         FAMILY,
         0x0056_d280,
@@ -186,7 +185,6 @@ fn cinfo_for(e: &mut Engine, locals: &mut Locals, shape: u32) -> u32 {
     } else {
         0
     };
-    let cinfo = locals.alloc(e, CINFO_SIZE);
     e.call(CINFO_NEW, &args![cinfo]);
     e.mem.set_u32(cinfo + CINFO_SHAPE, wrapper);
     typed_call!(
@@ -194,7 +192,6 @@ fn cinfo_for(e: &mut Engine, locals: &mut Locals, shape: u32) -> u32 {
         0x0056_d360,
         havok_members::cinfo_set_byte_d4(e, Ptr::new(cinfo), MOTION_FIXED)
     );
-    cinfo
 }
 
 /// The body made from `cinfo` (its position and rotation set, then the filter info), its
@@ -262,12 +259,12 @@ fn water_body(e: &mut Engine, me: u32, cinfo: u32, position: u32, rotation: u32)
 
 /// The box body under a water type's cell: half extents 2048 by 2048 by 500, at the cell's centre
 /// and 500 below its water height, flagged through the body's slot 0xe4.
-fn cell_box(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
-    let bounds_min = locals.alloc(e, POINT_SIZE);
+fn cell_box(e: &mut Engine, ebp: u32, me: u32, world: u32) {
+    let bounds_min = ebp - BOX_BOUNDS_MIN;
     e.vcall(me, SLOT_BOUNDS_MIN, &args![bounds_min]);
-    let bounds_max = locals.alloc(e, POINT_SIZE);
+    let bounds_max = ebp - BOX_BOUNDS_MAX;
     e.vcall(me, SLOT_BOUNDS_MAX, &args![bounds_max]);
-    let extents = locals.alloc(e, POINT_SIZE);
+    let extents = ebp - BOX_EXTENTS;
     let half_width = e.global::<f32>(HALF_WIDTH);
     let half_height = e.global::<f32>(HALF_HEIGHT);
     typed_call!(
@@ -275,7 +272,7 @@ fn cell_box(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
         0x0041_6870,
         leaf::point3_new(e, extents, half_width, half_width, half_height)
     );
-    let extents_vector = locals.alloc(e, VECTOR_SIZE);
+    let extents_vector = ebp - BOX_EXTENTS_VECTOR;
     vector_new(e, extents_vector);
     havok_vector(e, extents_vector, extents);
     let raw = typed_call!(
@@ -290,17 +287,18 @@ fn cell_box(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
     } else {
         0
     };
-    let cinfo = cinfo_for(e, locals, box_shape);
-    let position_vector = locals.alloc(e, VECTOR_SIZE);
+    let cinfo = ebp - BOX_CINFO;
+    cinfo_for(e, cinfo, box_shape);
+    let position_vector = ebp - BOX_POSITION_VECTOR;
     vector_new(e, position_vector);
-    let rotation = locals.alloc(e, VECTOR_SIZE);
+    let rotation = ebp - BOX_ROTATION;
     e.call(QUATERNION_NEW, &args![rotation]);
     typed_call!(
         FAMILY,
         0x0056_d250,
         havok_members::set_identity_quaternion(e, Ptr::new(rotation))
     );
-    let position = locals.alloc(e, POINT_SIZE);
+    let position = ebp - BOX_POSITION;
     vector_new(e, position);
     let cell = parent_cell(e, me);
     let cell_x = typed_call!(
@@ -336,7 +334,7 @@ fn cell_box(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
 /// The body around the shape of the reference's own collision object, at the 3D root's local
 /// rotation and the reference's position. Nothing without a collision object or a shape (each
 /// logged with the form id), nor for a shape of kind 0x1b.
-fn own_shape(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
+fn own_shape(e: &mut Engine, ebp: u32, me: u32, world: u32) {
     let node = slot_3d(e, me);
     let collision = e.call(NODE_COLLISION, &args![node]).u32();
     if collision == 0 {
@@ -369,12 +367,13 @@ fn own_shape(e: &mut Engine, locals: &mut Locals, me: u32, world: u32) {
     if kind == SHAPE_KIND_SKIPPED {
         return;
     }
-    let cinfo = cinfo_for(e, locals, shape);
-    let position_vector = locals.alloc(e, VECTOR_SIZE);
+    let cinfo = ebp - OWN_CINFO;
+    cinfo_for(e, cinfo, shape);
+    let position_vector = ebp - OWN_POSITION_VECTOR;
     vector_new(e, position_vector);
-    let local_rotation = locals.alloc(e, VECTOR_SIZE);
+    let local_rotation = ebp - OWN_LOCAL_ROTATION;
     vector_new(e, local_rotation);
-    let rotation = locals.alloc(e, VECTOR_SIZE);
+    let rotation = ebp - OWN_ROTATION;
     e.call(QUATERNION_NEW, &args![rotation]);
     let node = slot_3d(e, me);
     typed_call!(
@@ -414,13 +413,14 @@ pub fn init_havok_for_placeable_water(e: &mut Engine, this: u32) {
         return;
     }
     let base = base_form(e, this);
-    let mut locals = Locals::default();
-    if e.call(BASE_IS_CELL_WATER, &args![base]).bool() {
-        cell_box(e, &mut locals, this, world);
-    } else {
-        own_shape(e, &mut locals, this, world);
-    }
-    locals.release(e);
+    e.with_stack(FRAME + FRAME_ALIGN, |e, frame| {
+        let ebp = (frame.addr() + FRAME + FRAME_ALIGN - 1) & !(FRAME_ALIGN - 1);
+        if e.call(BASE_IS_CELL_WATER, &args![base]).bool() {
+            cell_box(e, ebp, this, world);
+        } else {
+            own_shape(e, ebp, this, world);
+        }
+    });
 }
 
 // Typed from 0056d230

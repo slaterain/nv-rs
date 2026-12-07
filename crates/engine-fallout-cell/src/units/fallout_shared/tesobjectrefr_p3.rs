@@ -1393,6 +1393,10 @@ fn build_water_body(e: &mut Engine, me: u32, cinfo: u32) -> u32 {
     body
 }
 
+/// `InitHavokForPlaceableWater`'s frame below `ebp` (`sub esp, 0x350`
+/// after four words pushed).
+const WATER_FRAME: u32 = 0x360;
+
 // Translated from 0056c8f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESObjectREFR::InitHavokForPlaceableWater` (Xbox PDB): gives a
 /// placeable water reference a static Havok rigid body, so the world's
@@ -1411,10 +1415,13 @@ fn build_water_body(e: &mut Engine, me: u32, cinfo: u32) -> u32 {
 /// a new `bhkNiCollisionObject` (`0056d580`), the `BSXFlags` extra data of the
 /// root, and `0056d2c0` on the cell holder.
 ///
-/// The temporaries are blocks of the engine's memory: a 0xe0-byte
-/// `bhkRigidBodyCinfo` (`00c8f510`, destroyed with `0056d730`) and 12- and
-/// 16-byte vectors. The compiler's exception-unwinding frame and the
-/// 16-byte stack alignment of the prologue are not translated.
+/// The locals handed to callees (a 0xe0-byte `bhkRigidBodyCinfo` that
+/// `00c8f510` builds and `0056d730` destroys, 12- and 16-byte vectors) sit
+/// at their `ebp` offsets in a guest stack frame of the exe's size, whose
+/// `ebp` is 16-byte aligned as the prologue aligns it (`0056c8f6`): the
+/// creation info's setters copy the vectors with `MOVAPS`. The compiler's
+/// exception-unwinding frame and the stack-protector cookie are not
+/// translated.
 pub fn tes_object_refr_init_havok_for_placeable_water(e: &mut Engine, this: Ptr<TESObjectREFR>) {
     let me = this.addr();
     let holder = if e.call(GET_PARENT_CELL, &args![me]).u32() != 0 {
@@ -1427,162 +1434,163 @@ pub fn tes_object_refr_init_havok_for_placeable_water(e: &mut Engine, this: Ptr<
         return;
     }
     let base = base_form(e, me);
-    let mut locals = Locals::default();
-    if e.call(0x0045_2440, &args![base]).bool() {
-        // a box shape under the water
-        let bounds_min = locals.alloc(e, 12);
-        e.vcall(me, 0x1d8, &args![bounds_min]);
-        let bounds_max = locals.alloc(e, 12);
-        e.vcall(me, 0x1dc, &args![bounds_max]);
-        let extents = locals.alloc(e, 12);
-        let half_width = e.global::<f32>(0x0101_8bfc);
-        let half_height = e.global::<f32>(0x0101_3d84);
-        typed_call!(
-            leaf::FAMILY,
-            0x0041_6870,
-            leaf::point3_new(e, extents, half_width, half_width, half_height)
-        );
-        let extents_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, extents_vector)
-        );
-        e.call(0x004a_3e00, &args![extents_vector, extents]);
-        let raw = e.call(0x0056_d280, &args![0x30u32]).u32();
-        // 0056ca11: FLD dword / FSTP dword, which quiets a signalling NaN.
-        let radius = x87_quiet(e.global::<f32>(0x011b_153c));
-        let box_shape = if raw != 0 {
-            e.call(0x00c9_ddb0, &args![raw, extents_vector, radius])
-                .u32()
+    // The locals the exe hands its callees, at their `ebp` offsets in a
+    // frame of the exe's size, `ebp` aligned to 16 bytes.
+    e.with_stack(WATER_FRAME + 0x10, |e, frame| {
+        let ebp = (frame.addr() + WATER_FRAME + 0xf) & !0xf;
+        let local = |ebp_offset: u32| ebp - ebp_offset;
+        if e.call(0x0045_2440, &args![base]).bool() {
+            // a box shape under the water
+            let bounds_min = local(0x2c);
+            e.vcall(me, 0x1d8, &args![bounds_min]);
+            let bounds_max = local(0x38);
+            e.vcall(me, 0x1dc, &args![bounds_max]);
+            let extents = local(0x44);
+            let half_width = e.global::<f32>(0x0101_8bfc);
+            let half_height = e.global::<f32>(0x0101_3d84);
+            typed_call!(
+                leaf::FAMILY,
+                0x0041_6870,
+                leaf::point3_new(e, extents, half_width, half_width, half_height)
+            );
+            let extents_vector = local(0x60);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, extents_vector)
+            );
+            e.call(0x004a_3e00, &args![extents_vector, extents]);
+            let raw = e.call(0x0056_d280, &args![0x30u32]).u32();
+            // 0056ca11: FLD dword / FSTP dword, which quiets a signalling NaN.
+            let radius = x87_quiet(e.global::<f32>(0x011b_153c));
+            let box_shape = if raw != 0 {
+                e.call(0x00c9_ddb0, &args![raw, extents_vector, radius])
+                    .u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
+            let material = if raw != 0 {
+                e.call(0x0056_d5f0, &args![raw]).u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
+            let shape = if raw != 0 {
+                e.call(0x00c9_d990, &args![raw, box_shape, material]).u32()
+            } else {
+                0
+            };
+            let cinfo = local(0x170);
+            e.call(0x00c8_f510, &args![cinfo]);
+            let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
+            e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
+            e.call(0x0056_d360, &args![cinfo, 5u32]);
+            let position_vector = local(0x180);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, position_vector)
+            );
+            let rotation = local(0x190);
+            e.call(0x0062_40d0, &args![rotation]);
+            e.call(0x0056_d250, &args![rotation]);
+            let position = local(0x19c);
+            typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, position));
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let cell_x = e.call(0x0054_4c30, &args![cell]).i32();
+            let x = cell_x.wrapping_shl(12).wrapping_add(0x800);
+            e.mem.set_f32(position, x as f32);
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let cell_y = e.call(0x0054_4c60, &args![cell]).i32();
+            let y = cell_y.wrapping_shl(12).wrapping_add(0x800);
+            e.mem.set_f32(position + 4, y as f32);
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let water_height = e.call(0x0054_71e0, &args![cell]).f64();
+            // 0056cba2: FSUB qword at the control word's precision and rounding,
+            // then FSTP dword.
+            let z = x87_sub(water_height, e.global::<f64>(0x0103_01a8));
+            e.mem.set_u32(position + 8, x87_store32(z));
+            e.call(0x004a_3e00, &args![position_vector, position]);
+            e.call(0x0056_d300, &args![cinfo, position_vector]);
+            e.call(0x0056_d320, &args![cinfo, rotation]);
+            e.set(
+                cinfo_ptr,
+                BhkRigidBodyCinfo::m_collisionFilterInfo,
+                WATER_COLLISION_FILTER_INFO,
+            );
+            let body = build_water_body(e, me, cinfo);
+            e.vcall(body, 0xe4, &args![1u32]);
+            e.call(0x0056_d2c0, &args![holder, body]);
+            e.call(0x0056_d730, &args![cinfo]);
         } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
-        let material = if raw != 0 {
-            e.call(0x0056_d5f0, &args![raw]).u32()
-        } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
-        let shape = if raw != 0 {
-            e.call(0x00c9_d990, &args![raw, box_shape, material]).u32()
-        } else {
-            0
-        };
-        let cinfo = locals.alloc(e, BhkRigidBodyCinfo::SIZE);
-        e.call(0x00c8_f510, &args![cinfo]);
-        let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
-        e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
-        e.call(0x0056_d360, &args![cinfo, 5u32]);
-        let position_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, position_vector)
-        );
-        let rotation = locals.alloc(e, 16);
-        e.call(0x0062_40d0, &args![rotation]);
-        e.call(0x0056_d250, &args![rotation]);
-        let position = locals.alloc(e, 12);
-        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, position));
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let cell_x = e.call(0x0054_4c30, &args![cell]).i32();
-        let x = cell_x.wrapping_shl(12).wrapping_add(0x800);
-        e.mem.set_f32(position, x as f32);
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let cell_y = e.call(0x0054_4c60, &args![cell]).i32();
-        let y = cell_y.wrapping_shl(12).wrapping_add(0x800);
-        e.mem.set_f32(position + 4, y as f32);
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let water_height = e.call(0x0054_71e0, &args![cell]).f64();
-        // 0056cba2: FSUB qword at the control word's precision and rounding,
-        // then FSTP dword.
-        let z = x87_sub(water_height, e.global::<f64>(0x0103_01a8));
-        e.mem.set_u32(position + 8, x87_store32(z));
-        e.call(0x004a_3e00, &args![position_vector, position]);
-        e.call(0x0056_d300, &args![cinfo, position_vector]);
-        e.call(0x0056_d320, &args![cinfo, rotation]);
-        e.set(
-            cinfo_ptr,
-            BhkRigidBodyCinfo::m_collisionFilterInfo,
-            WATER_COLLISION_FILTER_INFO,
-        );
-        let body = build_water_body(e, me, cinfo);
-        e.vcall(body, 0xe4, &args![1u32]);
-        e.call(0x0056_d2c0, &args![holder, body]);
-        e.call(0x0056_d730, &args![cinfo]);
-    } else {
-        let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        let collision = e.call(0x004a_8b00, &args![node]).u32();
-        if collision == 0 {
-            let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
-            e.call(0x005b_5e40, &args![0x0103_016cu32, id]);
-            locals.release(e);
-            return;
+            let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
+            let collision = e.call(0x004a_8b00, &args![node]).u32();
+            if collision == 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
+                e.call(0x005b_5e40, &args![0x0103_016cu32, id]);
+                return;
+            }
+            let rigid = e.call(0x006f_a820, &args![collision]).u32();
+            let shape_slot = e.call(0x0043_b560, &args![rigid]).u32();
+            let source_shape = ni_pointer_get(e, shape_slot);
+            if source_shape == 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
+                e.call(0x005b_5e40, &args![0x0103_012cu32, id]);
+                return;
+            }
+            if e.call(0x0043_b230, &args![source_shape]).u32() == 0x1b {
+                return;
+            }
+            let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
+            let material = if raw != 0 {
+                e.call(0x0056_d5f0, &args![raw]).u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
+            let shape = if raw != 0 {
+                e.call(0x00c9_d990, &args![raw, source_shape, material])
+                    .u32()
+            } else {
+                0
+            };
+            let cinfo = local(0x2f0);
+            e.call(0x00c8_f510, &args![cinfo]);
+            let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
+            e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
+            e.call(0x0056_d360, &args![cinfo, 5u32]);
+            let position_vector = local(0x300);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, position_vector)
+            );
+            let local_rotation = local(0x310);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, local_rotation)
+            );
+            let rotation = local(0x320);
+            e.call(0x0062_40d0, &args![rotation]);
+            let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
+            e.call(0x0056_d230, &args![node, local_rotation]);
+            let position = e.vcall(me, SLOT_GET_POSITION, &args![]).u32();
+            e.call(0x004a_3e00, &args![position_vector, position]);
+            e.call(0x0056_1500, &args![rotation, local_rotation]);
+            e.call(0x0056_d300, &args![cinfo, position_vector]);
+            e.call(0x0056_d320, &args![cinfo, rotation]);
+            e.set(
+                cinfo_ptr,
+                BhkRigidBodyCinfo::m_collisionFilterInfo,
+                WATER_COLLISION_FILTER_INFO,
+            );
+            let body = build_water_body(e, me, cinfo);
+            e.call(0x0056_d2c0, &args![holder, body]);
+            e.call(0x0056_d730, &args![cinfo]);
         }
-        let rigid = e.call(0x006f_a820, &args![collision]).u32();
-        let shape_slot = e.call(0x0043_b560, &args![rigid]).u32();
-        let source_shape = ni_pointer_get(e, shape_slot);
-        if source_shape == 0 {
-            let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
-            e.call(0x005b_5e40, &args![0x0103_012cu32, id]);
-            locals.release(e);
-            return;
-        }
-        if e.call(0x0043_b230, &args![source_shape]).u32() == 0x1b {
-            locals.release(e);
-            return;
-        }
-        let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
-        let material = if raw != 0 {
-            e.call(0x0056_d5f0, &args![raw]).u32()
-        } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
-        let shape = if raw != 0 {
-            e.call(0x00c9_d990, &args![raw, source_shape, material])
-                .u32()
-        } else {
-            0
-        };
-        let cinfo = locals.alloc(e, BhkRigidBodyCinfo::SIZE);
-        e.call(0x00c8_f510, &args![cinfo]);
-        let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
-        e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
-        e.call(0x0056_d360, &args![cinfo, 5u32]);
-        let position_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, position_vector)
-        );
-        let local_rotation = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, local_rotation)
-        );
-        let rotation = locals.alloc(e, 16);
-        e.call(0x0062_40d0, &args![rotation]);
-        let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        e.call(0x0056_d230, &args![node, local_rotation]);
-        let position = e.vcall(me, SLOT_GET_POSITION, &args![]).u32();
-        e.call(0x004a_3e00, &args![position_vector, position]);
-        e.call(0x0056_1500, &args![rotation, local_rotation]);
-        e.call(0x0056_d300, &args![cinfo, position_vector]);
-        e.call(0x0056_d320, &args![cinfo, rotation]);
-        e.set(
-            cinfo_ptr,
-            BhkRigidBodyCinfo::m_collisionFilterInfo,
-            WATER_COLLISION_FILTER_INFO,
-        );
-        let body = build_water_body(e, me, cinfo);
-        e.call(0x0056_d2c0, &args![holder, body]);
-        e.call(0x0056_d730, &args![cinfo]);
-    }
-    locals.release(e);
+    });
 }
 
 // ---- The Havok glue after InitHavokForPlaceableWater ---------------------
@@ -4745,6 +4753,31 @@ mod tests {
         // the holder
         assert_eq!(find(0x0056_d2c0), vec![s.holder, body]);
         assert_eq!(calls_to(&log, 0x00fe_00e4), vec![vec![body, 1]]);
+    }
+
+    /// The box's creation info (`ebp-0x170`), position vector (`ebp-0x180`) and rotation
+    /// (`ebp-0x190`) are locals of one frame whose `ebp` the prologue aligns to 16 bytes
+    /// (`0056c8f6`): the setters copy the vectors with `MOVAPS`.
+    #[test]
+    fn init_havok_hands_aligned_locals_of_its_frame() {
+        let mut s = havok_scene(true);
+        stub(&mut s.e, &[0x00fe_00e4]);
+        s.e.register(0x0056_d380, |e, a| {
+            let vtable = e.mem.alloc(0x200);
+            e.mem.set_u32(vtable + 0xe4, 0x00fe_00e4);
+            e.mem.set_u32(a[0], vtable);
+            a[0].into_ret()
+        });
+        returns_float(&mut s.e, 0x0054_71e0, 100.0);
+        s.e.call(0x0056_c8f0, &args![s.this]);
+        let trace = s.trace.borrow();
+        let find = |addr: u32| trace.iter().find(|(a, _)| *a == addr).unwrap().1.clone();
+        let (position, rotation) = (find(0x0056_d300), find(0x0056_d320));
+        let (cinfo, vector, quaternion) = (position[0], position[1], rotation[1]);
+        assert_eq!(rotation[0], cinfo);
+        assert_eq!(cinfo % 16, 0);
+        assert_eq!(cinfo - vector, 0x180 - 0x170);
+        assert_eq!(cinfo - quaternion, 0x190 - 0x170);
     }
 
     #[test]

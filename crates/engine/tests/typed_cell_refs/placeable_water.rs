@@ -67,6 +67,8 @@ const HEIGHT_ANSWER: u32 = CONTROL + 0x18;
 /// the body's slot 0x9c answers.
 const ROUTER_ANSWER: u32 = CONTROL + 0x20;
 const ADD_ANSWER: u32 = CONTROL + 0x24;
+/// Whether the game's allocator refuses the body's block.
+const NO_BODY: u32 = CONTROL + 0x28;
 /// The last position and rotation the creation info was given, and the counts of the steps whose
 /// reach the tests check.
 const POSITION_SET: u32 = CONTROL + 0x40;
@@ -78,13 +80,18 @@ const NO_SHAPE_LOGGED: u32 = 2;
 const FLAGS_ADDED: u32 = 3;
 const BODY_FLAGGED: u32 = 4;
 const DROPPED: u32 = 5;
-const STEPS: usize = 6;
+const NULL_BODY_LINKED: u32 = 6;
+const STEPS: usize = 7;
 
 /// Which allocation sizes get no block: bits of [`NO_HAVOK_BLOCK`] (Havok's: the box shape, the
 /// material, the shape wrapper) and of [`NO_BLOCK`] (the game's: the collision object and the
-/// `BSXFlags`; the body always gets one, as the exe flags it through its vtable).
+/// `BSXFlags`). The game's block for the body is refused by [`NO_BODY`].
 const HAVOK_SIZES: [u32; 3] = [0x30, 0x10, 0x1c];
 const SIZES: [u32; 2] = [0x14, 0x10];
+const BODY_SIZE: u32 = 0x1c;
+/// The creation info's setters copy their vectors with `MOVAPS` (`004a3f29`, `004a3f2c`), which
+/// faults on an address that isn't 16-byte aligned.
+const MOVAPS_ALIGN: u32 = 0x10;
 
 /// The reference's words: its form id, base form, parent cell, loaded data, position, the 3D root
 /// its stand-in slot answers.
@@ -176,6 +183,7 @@ struct Water {
     no_block: u32,
     flags: bool,
     scale: u32,
+    no_body: bool,
 }
 
 impl Water {
@@ -184,7 +192,7 @@ impl Water {
         let no_block = |d: &mut Draw, count: usize| {
             (0..count).fold(0, |mask, bit| mask | (u32::from(d.next(4) == 0) << bit))
         };
-        Water {
+        let mut w = Water {
             cell: d.next(10) != 0,
             world: d.next(10) != 0,
             base: d.next(10) != 0,
@@ -199,7 +207,12 @@ impl Water {
             flags: d.next(2) != 0,
             // 0.5, and the 1/7 the game sets (Havok's units are 7 game units).
             scale: [0x3f00_0000, 0x3e12_4925][d.next(2) as usize],
-        }
+            no_body: false,
+        };
+        // Only for the reference's own shape: the box flags the null body through its vtable
+        // (`0056cdb8`), which the exe can't survive either.
+        w.no_body = !w.cell_water && d.next(3) == 0;
+        w
     }
 }
 
@@ -271,6 +284,9 @@ fn stand_ins(e: &mut Engine) {
         block_unless(e, a[1], mask, &HAVOK_SIZES)
     });
     e.register(ALLOCATE, |e, a| {
+        if a[0] == BODY_SIZE && e.mem.u32(NO_BODY) != 0 {
+            return ret(0);
+        }
         let mask = e.mem.u32(NO_BLOCK);
         block_unless(e, a[0], mask, &SIZES)
     });
@@ -302,6 +318,12 @@ fn stand_ins(e: &mut Engine) {
         Ret::default()
     });
     e.register(COPY_VECTOR4, |e, a| {
+        assert!(
+            a[0] % MOVAPS_ALIGN == 0 && a[1] % MOVAPS_ALIGN == 0,
+            "MOVAPS of an unaligned vector: {:08x} from {:08x}",
+            a[0],
+            a[1]
+        );
         copy_vector(e, a[1], a[0]);
         ret(a[0])
     });
@@ -350,6 +372,9 @@ fn stand_ins(e: &mut Engine) {
         Ret::default()
     });
     e.register(BODY_SET_NODE, |e, a| {
+        if a[0] == 0 {
+            return count::<NULL_BODY_LINKED>(e, a);
+        }
         e.mem.set_u32(a[0] + 8, a[1]);
         Ret::default()
     });
@@ -391,6 +416,7 @@ fn water_world(e: &mut Engine, w: Water, height: u64) -> u32 {
     e.mem.set_u32(IS_CELL_WATER, u32::from(w.cell_water));
     e.mem.set_u32(NO_HAVOK_BLOCK, w.no_havok_block);
     e.mem.set_u32(NO_BLOCK, w.no_block);
+    e.mem.set_u32(NO_BODY, u32::from(w.no_body));
     e.mem.set_u64(HEIGHT_ANSWER, height);
     e.mem.set_u32(NAME_ANSWER, 0x0713_5790);
     let flags = if w.flags { junk(e, 0x10) } else { 0 };
@@ -549,8 +575,9 @@ fn reached(seed: u32) -> [u32; STEPS] {
 }
 
 /// The seeds reach every exit and branch: no cell, no world, no base form, the cell's box (with and
-/// without its blocks), the reference's own shape, a missing collision object and shape (each
-/// logged), the skipped shape kind, and a root with and without its `BSXFlags`.
+/// without its blocks), the reference's own shape (with and without the game's block for its body),
+/// a missing collision object and shape (each logged), the skipped shape kind, and a root with and
+/// without its `BSXFlags`.
 #[test]
 fn init_havok_seeds_reach_every_branch() {
     let mut steps = [0u32; STEPS];
@@ -567,6 +594,13 @@ fn init_havok_seeds_reach_every_branch() {
         if !ready {
             assert_eq!(counts, [0; STEPS], "seed {seed} went past the first exit");
             continue;
+        }
+        if counts[NULL_BODY_LINKED as usize] != 0 {
+            assert!(
+                w.no_body,
+                "seed {seed} linked a null body it was given a block for"
+            );
+            assert_eq!(counts[ADDED as usize], 0, "seed {seed} added a null body");
         }
         if counts[ADDED as usize] != 0 {
             boxes += u32::from(w.cell_water);
@@ -600,7 +634,10 @@ fn init_havok_seeds_reach_every_branch() {
     );
     // Every case without the exits has the box flagged once per box.
     assert_eq!(steps[BODY_FLAGGED as usize], boxes);
-    assert_eq!(steps[DROPPED as usize], boxes + own);
+    assert_eq!(
+        steps[DROPPED as usize],
+        boxes + own + steps[NULL_BODY_LINKED as usize]
+    );
 }
 
 /// The box's depth (the water height less 500, `FSUB qword` then `FSTP dword`) at the tie height:
@@ -616,6 +653,7 @@ fn init_havok_box_depth_rounds_by_thread() {
         no_havok_block: 0,
         no_block: 0,
         scale: 0x3f00_0000,
+        no_body: false,
         ..Water::draw(0)
     };
     let tie: &'static [u32] = &[TIE_HEIGHT];
