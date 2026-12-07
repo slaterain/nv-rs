@@ -130,8 +130,8 @@ pub(in super::super) const SITES: &[Entry] = &[
     // `WriteRelCall(0x943748, HandlePreRenderEvent)`: `PlayerCharacter::Update` 0093e860's dialogue
     // test (`007050d0`).
     event(0x0094_3748),
-    // `WriteRelJump(0xC5244A, NiCameraGetAltHook)` (WorldToScreen.cpp): the camera copy at the end of
-    // `BSSceneGraph::SetCameraFOV` 00c52020, with JohnnyGuitar answering "installed".
+    // `WriteRelJump(0xC5244A, NiCameraGetAltHook)` (5.28's JohnnyPatches.cpp): the camera copy at
+    // the end of `BSSceneGraph::SetCameraFOV` 00c52020, with JohnnyGuitar answering "installed".
     row(0x00c5_244a),
 ];
 

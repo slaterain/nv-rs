@@ -57,7 +57,8 @@ use engine_core::extend::{Owner, SiteSlot, WrapSlot, ROUTINE_BASE};
 use engine_core::prelude::*;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// `PluginInfo::name`, its version and opcode base (`JohnnyPluginData`), and the DLL's file name.
+/// `PluginInfo::name` and its version (5.28's `NVSEPlugin_Query`, `JG_VERSION`), its opcode base
+/// (`NVSEPlugin_Load`'s `SetOpcodeBase(0x3100)`), and the DLL's file name.
 pub const NAME: &str = "JohnnyGuitarNVSE";
 pub const VERSION: u32 = 528;
 pub const OPCODE_BASE: u32 = 0x3100;

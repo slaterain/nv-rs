@@ -41,7 +41,7 @@ const EMPTY_TEXT: u32 = 0x0101_1584;
 /// A form's `GetEditorID` (vtable +0x130).
 const GET_EDITOR_ID_SLOT: u32 = 0x130;
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GetEditorID_Execute.
 /// The form's editor id (the calling reference's without one) as the string result, "" for no
 /// form; echoed `GetEditorID >> %s` in the console. A failed read assigns nothing.
@@ -67,7 +67,7 @@ fn get_editor_id(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_EditorIDToFormID_Execute.
 /// The id of the form the editor id names (`GetFormByEditorID`), written into the result's low
 /// word; 0 for none. Echoed `EditorIDToFormID >> 0x%08X` (the result's double as its argument)
@@ -94,7 +94,7 @@ fn editor_id_to_form_id(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_NullArgs_Execute.
 /// The result 0.
 fn null(e: &mut Engine, w: &[u32]) -> Ret {
@@ -103,7 +103,7 @@ fn null(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GetFormOverrideIndex_Execute.
 /// The load-order index of the form's last file (`GetFile(-1)`'s `ucCompileIndex`), 0xFF for a
 /// form from no file; echoed `GetFormOverrideIndex >> %.f`.
@@ -143,7 +143,7 @@ fn game_get_seconds_passed_eval(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GameGetSecondsPassed_Execute.
 /// The game timer's seconds passed, echoed `GameGetSecondsPassed >> %0.2f`.
 fn game_get_seconds_passed(e: &mut Engine, w: &[u32]) -> Ret {
@@ -167,7 +167,7 @@ fn pip_boy_mode(e: &Engine) -> f64 {
     }
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GetPipBoyMode_Execute.
 /// The interface manager's Pip-Boy mode (0 without one), echoed `GetPipBoyMode >> %.2f`.
 fn get_pip_boy_mode(e: &mut Engine, w: &[u32]) -> Ret {

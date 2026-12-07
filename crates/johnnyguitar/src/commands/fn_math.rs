@@ -24,7 +24,8 @@ pub static COMMANDS: Handlers = &[
     (WORLD_TO_SCREEN, world_to_screen, None),
 ];
 
-// The opcodes (`JohnnyCommands.cpp`'s order from 0x3100; each pinned to its slot's name by a test).
+// The opcodes (`JG/JohnnyGuitarNVSE.cpp`'s `RegisterCommands` order from 0x3100; each pinned to
+// its slot's name by a test).
 pub(crate) const GET_VECTOR_3D_DISTANCE: u32 = 0x3145;
 pub(crate) const CLAMP: u32 = 0x3155;
 pub(crate) const REMAP: u32 = 0x3156;
@@ -37,11 +38,11 @@ pub(crate) const GET_RGB_COLOR: u32 = 0x31be;
 pub(crate) const GET_PACKED_PLAYER_FOV: u32 = 0x31e9;
 pub(crate) const GET_PLAYER_CAM_FOV: u32 = 0x31ec;
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp: Cmd_Clamp_Execute.
-/// The value, or the lower bound below it, or the upper bound above it (floats).
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp: Cmd_Clamp_Execute.
+/// The value, or the lower bound below it, or the upper bound above it (floats). A failed read
+/// leaves the result as it was (5.28 does not zero it, here and in `Remap` and `Lerp`).
 fn clamp(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    a.set_result(e, 0.0);
     let read = Read::of(e, &a);
     if read.ok {
         let (value, min, max) = (read.float(0, 0.0), read.float(1, 0.0), read.float(2, 0.0));
@@ -57,11 +58,10 @@ fn clamp(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp: Cmd_Remap_Execute.
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp: Cmd_Remap_Execute.
 /// `(value - minA) / (maxA - minA) * (maxB - minB) + minB`, in floats.
 fn remap(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    a.set_result(e, 0.0);
     let read = Read::of(e, &a);
     if read.ok {
         let v: [f32; 5] = std::array::from_fn(|i| read.float(i, 0.0));
@@ -71,11 +71,10 @@ fn remap(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp: Cmd_Lerp_Execute.
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp: Cmd_Lerp_Execute.
 /// `(1 - t) * start + t * end`, in floats.
 fn lerp(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    a.set_result(e, 0.0);
     let read = Read::of(e, &a);
     if read.ok {
         let (start, end, t) = (read.float(0, 0.0), read.float(1, 0.0), read.float(2, 0.0));
@@ -84,9 +83,9 @@ fn lerp(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp: Cmd_Sign_Execute.
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp: Cmd_Sign_Execute.
 /// 1 for a positive value, -1 for a negative one, 0 for zero (or a NaN: neither compare holds,
-/// and `fValue != 0` does, so `fValue > 0` gives -1).
+/// and `value != 0` does, so `value > 0 ? 1 : -1` gives -1).
 fn sign(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     a.set_result(e, 0.0);
@@ -100,7 +99,7 @@ fn sign(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_GetRGBColor_Execute.
 /// Three components of 0 to 255 packed as `0xRRGGBB` (any above 255: 0), echoed `0x%X` in the
 /// console.
@@ -126,7 +125,7 @@ fn set_var(e: &mut Engine, local: u32, value: f64) {
     e.mem.set_f64(local + 8, value);
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_HSVtoRGB_Execute.
 /// Hue (degrees), saturation and value (0 to 1) from three variables into red, green and blue
 /// (0 to 255, rounded half away from zero) in three more; the result 0.
@@ -168,7 +167,7 @@ fn hsv_to_rgb(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_RGBtoHSV_Execute.
 /// Red, green and blue (0 to 255) from three variables into hue (degrees), saturation and value
 /// (0 to 1) in three more; the result 0.
@@ -212,10 +211,10 @@ fn rgb_to_hsv(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_GetVector3DDistance_Execute.
-/// The distance between two points (`NiPoint3::Distance`: the floats' differences, their squares'
-/// sum's square root, in floats), echoed `Get3DDistance >> %f` in the console.
+/// The distance between two points ([`point_distance`]), echoed `Get3DDistance >> %f` in the
+/// console.
 fn get_vector_3d_distance(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     a.set_result(e, 0.0);
@@ -229,7 +228,8 @@ fn get_vector_3d_distance(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
-/// `NiPoint3::Distance` (JohnnyGuitar's `Gamebryo/NiPoint3.hpp`): to check against its header.
+/// `NiNodeComputeDistance` (5.28's `JG/internal/netimmerse.cpp`): single floats (SSE), the
+/// differences squared, summed x, y, then z, and the sum's square root.
 fn point_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     let (dx, dy, dz) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     (dx * dx + dy * dy + dz * dz).sqrt()
@@ -327,7 +327,7 @@ fn get_packed_player_fov(e: &mut Engine, w: &[u32]) -> Ret {
 /// `TESObjectREFR::GetPosition`: the reference's position (+0x30, three floats).
 const REF_POSITION: u32 = 0x30;
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_WorldToScreen_Execute.
 /// The point (plus the reference's position when one is given) projected with the camera copy
 /// ([`crate::world_to_screen`]): 1 when on screen, else 0; the projected x, y, z into the three

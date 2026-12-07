@@ -1,15 +1,23 @@
-//! JohnnyGuitar NVSE's world-to-screen projection (`JG/internal/JG/WorldToScreen.cpp`): at the end
-//! of every `BSSceneGraph::SetCameraFOV` (`00C52020`, JG's jump at `0xC5244A`) it copies the world
-//! scene graph's camera (its local and world positions, its world-to-camera matrix and its
-//! viewport) when the call was for that camera at the player's world field of view; `WorldToScreen`
-//! and `JGLegacyWorldToScreen` project a point with the copy, `GetCameraTranslation` reads its
-//! positions. The copy is the game's state: one for the run, in a lock-free slot.
+//! JohnnyGuitar NVSE's world-to-screen projection (5.28: the projection in
+//! `JG/misc/WorldToScreen.cpp`, the camera copy `CopyNiCamera` in
+//! `JG/internal/JG/JohnnyPatches.cpp`): at the end of every `BSSceneGraph::SetCameraFOV`
+//! (`00C52020`, JG's jump at `0xC5244A`) it copies the world scene graph's camera (its local and
+//! world positions, its world-to-camera matrix and its viewport) when the call was for that camera
+//! at the player's world field of view;
+//! `WorldToScreen` and `JGLegacyWorldToScreen` project a point with the copy,
+//! `GetCameraTranslation` reads its positions. The copy is the game's state: one for the run, in a
+//! lock-free slot.
 
 use engine_core::prelude::*;
 use std::sync::Mutex;
 
-/// JG's `ZERO_TOLERANCE` (`0.0000099999997f`, which as a float is the same value as `1e-5f`).
+/// The projection's zero tolerance (`WorldToScreen`'s default argument `0.0000099999997f`, which as
+/// a float is the same value as `1e-5f`).
 pub const ZERO_TOLERANCE: f32 = 1.0e-5;
+
+/// The camera copy's tolerance: 5.28 compares the float difference with the double
+/// `0.0000099999997` (the projection's is the float `0.0000099999997f`, a hair larger).
+const COPY_TOLERANCE: f64 = 0.000_009_999_999_7;
 
 /// `WorldToScreen::CameraParams`: the camera's world and local positions, its world-to-camera
 /// matrix (row by row) and its viewport (left, right, top, bottom).
@@ -21,21 +29,24 @@ pub struct CameraParams {
     pub port: [f32; 4],
 }
 
-/// JG's `kCameraData` (zero until the first copy, as JG's static).
+/// JG's `JGGameCamera` (its two blocks, `CamPos` and `WorldMatrx`, are allocated uninitialised at
+/// JG's load; here it is zero until the first copy).
 #[derive(Default)]
 pub struct CameraData(pub Mutex<CameraParams>);
 
-/// `NiCamera`'s fields (JohnnyGuitar's `Gamebryo/NiCamera.hpp`, `NiAVObject.hpp`): the local and
-/// world transforms' translations (`m_kLocal` +0x34, `m_kWorld` +0x68, each `m_kTranslate` +0x24),
-/// `m_aafWorldToCam` (+0x9C) and `m_kPort` (+0x100).
+/// The camera's fields JG copies (5.28's `JGCameraPosition` and `JGWorldToScreenMatrix`,
+/// `JG/misc/WorldToScreen.h`, laid over `NiCamera` from +0x34 and +0x9C): the local and world
+/// translations (`m_localTranslate` +0x58, `m_worldTranslate` +0x8C), `m_aafWorldToCam` (+0x9C)
+/// and `m_kPort` (+0x100). The commands read only these.
 const LOCAL_TRANSLATE: u32 = 0x34 + 0x24;
 const WORLD_TRANSLATE: u32 = 0x68 + 0x24;
 const WORLD_TO_CAM: u32 = 0x9c;
 const PORT: u32 = 0x100;
 
-/// `TESMain::GetWorldSceneGraph` (`0045C670`), `SceneGraph::spCamera` (+0xAC, as `SetCameraFOV`
-/// reads its own camera); the player (`*011DEA3C`) and its world field of view
-/// (`PlayerCharacter::GetWorldFOV`, `00710AB0`, `thiscall`).
+/// The world scene graph (`0045C670` returns `*011DEB7C`, which 5.28 reads directly),
+/// `SceneGraph::spCamera` (+0xAC, as `SetCameraFOV` reads its own camera); the player
+/// (`*011DEA3C`) and its world field of view (`PlayerCharacter::GetWorldFOV`, `00710AB0`,
+/// `thiscall`: the field `worldFOV` +0x670, which 5.28 reads directly).
 const WORLD_SCENE_GRAPH: u32 = 0x0045_c670;
 const SCENE_CAMERA: u32 = 0xac;
 const PLAYER: u32 = 0x011d_ea3c;
@@ -45,11 +56,12 @@ fn f32s<const N: usize>(e: &Engine, at: u32) -> [f32; N] {
     std::array::from_fn(|i| e.mem.f32(at + 4 * i as u32))
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/WorldToScreen.cpp:
-// CopyNiCamera (NiCameraGetAltHook's call).
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/JohnnyPatches.cpp:
+// CopyNiCamera (NiCameraGetAltHook's call, `WriteRelJump(0xC5244A, NiCameraGetAltHook)`).
 /// The seam at the end of `SetCameraFOV` (words: the camera it set, the field of view's bits):
 /// with a world scene graph and a player, the copy of that camera when it is the scene graph's
-/// and the field of view is the player's world one (within [`ZERO_TOLERANCE`]). The exe goes on.
+/// and the field of view is the player's world one (5.28: `fabs(fov - worldFOV) >
+/// 0.0000099999997`, the float difference against that double, refuses it). The exe goes on.
 pub fn camera_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
     let (camera, fov) = (w[0], f32::from_bits(w[1]));
     let graph = e.call(WORLD_SCENE_GRAPH, &args![]).u32();
@@ -58,7 +70,9 @@ pub fn camera_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
         return None;
     }
     let world_fov = e.call(PLAYER_WORLD_FOV, &args![player]).f32();
-    if camera != e.mem.u32(graph + SCENE_CAMERA) || (fov - world_fov).abs() > ZERO_TOLERANCE {
+    if camera != e.mem.u32(graph + SCENE_CAMERA)
+        || f64::from((fov - world_fov).abs()) > COPY_TOLERANCE
+    {
         return None;
     }
     let mut copy = CameraParams {
@@ -85,12 +99,12 @@ pub fn camera(e: &mut Engine) -> CameraParams {
         .unwrap_or_else(|p| p.into_inner())
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/WorldToScreen.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/WorldToScreen.cpp:
 // WorldToScreenPoint3.
-/// The point projected with the camera: `Some` of the screen point (x, y from 0 to 1 on the
-/// viewport, z the depth over w) when it is on screen in front; otherwise `None` of the point,
-/// pulled onto the screen's edge for `offscreen` 0 (a square) or 1 (a circle), as computed for 2
-/// and up. `w` zero: `None` of x and y as projected and z untouched (0).
+/// The point projected with the camera: `true` and the screen point (x, y from 0 to 1 on the
+/// viewport, y from its top, z the depth over w) when it is on screen in front; otherwise `false`
+/// and the point, pulled onto the screen's edge for `offscreen` 0 (a square) or 1 (a circle), as
+/// computed for 2 and up. `w` zero: `false` with x and y as projected and z untouched (0).
 pub fn project(
     c: &CameraParams,
     p: [f32; 3],
