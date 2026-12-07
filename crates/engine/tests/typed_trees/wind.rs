@@ -2,6 +2,7 @@
 
 use super::manager::*;
 use super::rt_fixture::thread_data;
+use super::speed_tree::atan2_tables;
 use super::*;
 use engine_core::typed::diff::{MAIN_THREAD, OTHER_THREADS};
 use engine_core::units::crt::set_x87_control_word;
@@ -336,40 +337,12 @@ fn update_world(e: &mut Engine, skies: Skies, floats: [f32; 5]) -> u32 {
 fn speed_tree_callees(e: &mut Engine) {
     stand_ins(e, &[(0x00fd_f05c, 1), (0x00fd_f100, 1)]);
     rt_fixture::vector(e, TREE_LIST, 0, 0);
+    e.map(0x011c_1000, 0x2000);
     atan2_tables(e);
     let first = |a: &[u32]| f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
     stand_in(e, 0x00ec_9f30, 2, move |_, a| first(a).cos().into_ret());
     stand_in(e, 0x00ec_a060, 2, move |_, a| first(a).sin().into_ret());
     stand_in(e, 0x00ec_9610, 2, move |_, a| first(a).asin().into_ret());
-}
-
-/// `atan2`'s descriptor with its handlers, and the table of `FXAM`'s classes.
-fn atan2_tables(e: &mut Engine) {
-    const DESCRIPTOR: u32 = 0x011c_26a0;
-    e.map(0x011c_1000, 0x2000);
-    e.mem.write(DESCRIPTOR, b"\x05atan2");
-    e.mem.write(DESCRIPTOR + 0xd, &[2, 0x10]);
-    let handlers: [u32; 16] = [
-        0x00ed_7cbc,
-        0x00ed_7d38,
-        0x00ed_268f,
-        0x00ed_7d15,
-        0x00ed_7d15,
-        0x00ed_7d15,
-        0x00ed_268f,
-        0x00ed_7d15,
-        0x00ed_268d,
-        0x00ed_268d,
-        0x00ed_26b7,
-        0x00ed_268d,
-        0x00ed_7d38,
-        0x00ed_7d38,
-        0x00ed_268f,
-        0x00ed_26f6,
-    ];
-    rt_fixture::words(e, DESCRIPTOR + 0x10, &handlers);
-    let classes = [8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8];
-    e.mem.write(0x011c_1d1c, &classes);
 }
 
 #[test]
@@ -384,8 +357,6 @@ fn wind_update() {
         .local_at(0x004a_3760, 2, 0xc)
         .local_at(0x00b0_6c10, 0, 0xc)
         .local_at(0x00b0_6c10, 1, 0xc)
-        // The translated `atan2` runs `__ctrandisp2` in place.
-        .translation_calls_plainly(&[0x00ed_60eb])
         // The empty constructor of a point.
         .ignore_calls(&[0x0068_15c0])
         .inputs(&[

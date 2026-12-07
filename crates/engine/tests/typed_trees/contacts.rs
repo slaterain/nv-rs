@@ -31,8 +31,6 @@ const VECTOR_LOCALS: &[(u32, usize, u32)] = &[
     (0x0056_1240, 1, 0),
 ];
 
-/// `NiDynamicCast`'s translation runs the cast without a call.
-const CAST: &[u32] = &[0x0065_3290];
 /// What the natives do in place: an accessor that answers its argument, and `hkVector4`'s copy.
 const IN_PLACE: &[u32] = &[0x0068_15c0, 0x004a_3c90];
 
@@ -204,7 +202,6 @@ fn contacts_leaf_phantom() {
         tree_contacts::leaf_phantom(Ptr<_>) -> u32
     ))
     .nodes()
-    .translation_calls_plainly(CAST)
     .inputs(&[Input::Of(&[1, 2, 3, 4, 5, 6]), Input::Of(&[1, 0])])
     .setup(|e, case| {
         node_world(e);
@@ -569,7 +566,6 @@ impl Updates for Diff {
         self.nodes()
             .ignore_calls(IN_PLACE)
             .ignore_calls(UPDATE_IN_PLACE)
-            .translation_calls_plainly(CAST)
             .translation_calls_plainly(UPDATE_PLAIN)
             .locals(VECTOR_LOCALS)
             .locals(UPDATE_LOCALS)

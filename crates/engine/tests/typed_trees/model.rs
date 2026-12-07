@@ -452,11 +452,6 @@ fn model_apply_base_object_names_the_textures() {
     let (model, form) = base_setup(&mut e, DEFAULTS, BASE_VALUES, b"Oak.dds");
     let names = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = names.clone();
-    e.register_double(0x00ff_6094, move |e, a| {
-        seen.lock().unwrap().push((a[1], e.mem.cstr(a[2])));
-        Ret::default()
-    });
-    let seen = names.clone();
     e.register_double(0x0045_68c0, move |e, a| {
         seen.lock().unwrap().push((9, e.mem.cstr(a[1])));
         Ret::default()

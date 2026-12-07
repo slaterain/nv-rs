@@ -90,7 +90,7 @@ fn cstring(e: &mut Engine, text: &[u8]) -> u32 {
 
 /// What the real `atan2` reads: its descriptor with the handler of each argument class, the `FXAM`
 /// classes and the two extended constants.
-fn atan2_tables(e: &mut Engine) {
+pub fn atan2_tables(e: &mut Engine) {
     const DESCRIPTOR: u32 = 0x011c_26a0;
     e.mem.write(DESCRIPTOR, b"\x05atan2");
     e.mem.write(DESCRIPTOR + 0xd, &[2, 0x10]);

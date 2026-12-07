@@ -193,7 +193,7 @@ fn map_first(e: &mut Engine, map: u32) -> u32 {
     )
 }
 
-/// `006271b0`'s locals that callees get by address, as offsets into its frame.
+/// [`update`]'s locals that callees get by address, as offsets into its frame.
 mod local {
     /// The loaded box, an `hkAabb`.
     pub const BOUNDS: u32 = 0x00;
@@ -272,7 +272,7 @@ pub fn update(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, grid: Ptr<G
     });
 }
 
-/// `006271b0`'s loop body for a wall that overlaps something.
+/// [`update`]'s loop body for a wall that overlaps something.
 fn touch_wall(
     e: &mut Engine,
     this: Ptr<LoadedAreaBound>,
@@ -646,7 +646,7 @@ pub fn copy_box(e: &mut Engine, this: Ptr, from: Ptr) -> Ptr {
     this
 }
 
-/// `006281d0`'s locals: an object's `hkAabb`, the minimum and the maximum of all of them, and the
+/// [`loaded_bounds`]'s locals: an object's `hkAabb`, the minimum and the maximum of all of them, and the
 /// transform an object's shape is measured with.
 #[derive(Clone, Copy)]
 struct Boxes {

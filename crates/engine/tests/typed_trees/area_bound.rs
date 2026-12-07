@@ -474,13 +474,12 @@ fn area_bound_build_walls() {
     .assert_same();
 }
 
-/// The ceiling's height is added after the depth and before the offset, and each sum is rounded at
-/// the thread's precision: 1 plus two halves of the last place is 1 at 24 bits.
+/// Each sum of the ceiling's top is rounded at the thread's precision: 1 plus halves of the last place
+/// is 1 at 24 bits.
 #[test]
 fn area_bound_walls_round_by_thread() {
     const HALF_PLACE: f32 = 5.960_464_5e-8;
-    let top = |word: u16| {
-        let mut e = Engine::new();
+    let top = |mut e: Engine, word: u16| {
         let mut case = cases(WALL_INPUTS, 1).remove(0);
         for (i, value) in [
             (7, 1.0f32),
@@ -502,8 +501,13 @@ fn area_bound_walls_round_by_thread() {
         assert_eq!(of_phantoms.len(), 60);
         of_phantoms[10 + 2 + 6]
     };
-    assert_eq!(top(MAIN_THREAD), 1.0f32.to_bits());
-    assert_eq!(top(OTHER_THREADS), (1.0 + f32::EPSILON).to_bits());
+    for (word, expected) in [(MAIN_THREAD, 1.0), (OTHER_THREADS, 1.0 + f32::EPSILON)] {
+        assert_eq!(top(Engine::new(), word), expected.to_bits());
+        assert_eq!(
+            top(Engine::new_untyped_for_test(), word),
+            expected.to_bits()
+        );
+    }
 }
 
 /// What [`boxes`] sets up: the cell (an interior 1; an exterior with a grid of two 2, of none 0, or
