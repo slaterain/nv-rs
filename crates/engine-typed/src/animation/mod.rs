@@ -99,6 +99,7 @@ pub mod look_ik_note;
 pub mod notes;
 pub mod path;
 pub mod queued;
+pub mod rot_accum;
 pub mod rtti;
 pub mod sequence;
 pub mod sequence_update;
@@ -344,6 +345,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a4_3e40, rot_accum::create() -> Ptr),
+        entry!(0x00a4_3ac0, rot_accum::link_object(Ptr, Ptr)),
+        entry!(0x00a4_3df0, rot_accum::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_3e90, rot_accum::create_clone(Ptr, Ptr) -> Ptr),
         entry!(0x00a4_3f30, look_ik_note::is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a4_3f90, look_ik_note::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00a4_3fb0, look_ik_note::create() -> Ptr),
