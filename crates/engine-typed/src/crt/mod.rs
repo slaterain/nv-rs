@@ -16,24 +16,28 @@
 //! the exe's routines hand registers to each other.
 //!
 //! The rest of the runtime's own file in the translation (`units/crt.rs`) is in files of its own,
-//! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and the
-//! locale info's updates (`thread_data.rs`), the start-up, exit and error routines (`runtime.rs`),
-//! the string copies and the conversions to and from text (`text.rs`), and `ceil`, `_CIasin` and
-//! `__aulldvrm` (`arith.rs`). Batch core-009 brought the floating-point conversions to text
-//! ([`cvt`]), the C++ exception-handling frame code ([`cxxframe`]), `__fcloseall`, the handle
-//! modes, `_chsize` and the runtime's message box ([`files`]), the floating-point start-up and
-//! control words ([`fpinit`]), the 64-bit stream positions with the wide locale calls ([`io2`]),
-//! `___crtLCMapStringA`'s body ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the code page and
-//! locale-information routines ([`locale3`]), the multibyte compares, copies and `_strtod_l`
-//! ([`mbs`]), `mbstowcs` ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and `__putwch_nolock`
-//! ([`write`]), and the signals, `abort`, the working directory and full paths ([`misc3`]). Batch
-//! core-010 brought the formatted input (`sscanf`, `_input_l`, the character classes it asks and
-//! the text-to-float conversion, [`scanf`]). Batch core-011 brought the structured-exception
-//! machinery of `units/crt/seh.rs` ([`seh`]). Batch core-012 brought the wide comparisons, the C++
-//! exception helpers, `_calloc_impl` and the command line ([`misc6`]), the small-block heap's
-//! groups, `_wopenfile` and the locale's time and money ([`misc7`]), `__init_ctype`, the entry
-//! point and the exception filters ([`misc8`]), the start-up proper ([`misc9`]) and the `sprintf`
-//! family with the float formatting helpers ([`printf`]).
+//! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
+//! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
+//! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
+//! `_CIasin` and `__aulldvrm` (`arith.rs`). The x87 maths with their entries, the descriptor
+//! dispatch with its handlers and tail, the error reports and the SSE2 cores are in three parts
+//! (`math_a.rs`, `math_b.rs`, `math_c.rs`), which share `crt_c.rs`'s x87 stack and SSE2 helpers.
+//!
+//! Batch core-009 brought the floating-point conversions to text ([`cvt`]), the C++
+//! exception-handling frame code ([`cxxframe`]), `__fcloseall`, the handle modes, `_chsize` and the
+//! runtime's message box ([`files`]), the floating-point start-up and control words ([`fpinit`]),
+//! the 64-bit stream positions with the wide locale calls ([`io2`]), `___crtLCMapStringA`'s body
+//! ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the code page and locale-information routines
+//! ([`locale3`]), the multibyte compares, copies and `_strtod_l` ([`mbs`]), `mbstowcs`
+//! ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and `__putwch_nolock` ([`write`]), and the signals,
+//! `abort`, the working directory and full paths ([`misc3`]). Batch core-010 brought the formatted
+//! input (`sscanf`, `_input_l`, the character classes it asks and the text-to-float conversion,
+//! [`scanf`]). Batch core-011 brought the structured-exception machinery of `units/crt/seh.rs`
+//! ([`seh`]). Batch core-012 brought the wide comparisons, the C++ exception helpers,
+//! `_calloc_impl` and the command line ([`misc6`]), the small-block heap's groups, `_wopenfile` and
+//! the locale's time and money ([`misc7`]), `__init_ctype`, the entry point and the exception
+//! filters ([`misc8`]), the start-up proper ([`misc9`]) and the `sprintf` family with the float
+//! formatting helpers ([`printf`]).
 //!
 //! Batch core-012 also brought the locale-name matching of `setlocale` and the safe integer-to-text
 //! conversions ([`qualified`]), the class-hierarchy searches and the `std::bad_cast` constructor
@@ -87,10 +91,16 @@ pub mod locale2;
 pub mod locale3;
 pub mod lowio;
 pub mod math;
+pub mod math_a;
+pub mod math_b;
+pub mod math_c;
 pub mod mbs;
 pub mod mbstowcs;
 pub mod mem;
+pub mod misc2;
 pub mod misc3;
+pub mod misc4;
+pub mod misc5;
 pub mod misc6;
 pub mod misc7;
 pub mod misc8;
@@ -824,5 +834,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(time::funcs());
     all.extend(trig::funcs());
     all.extend(wide::funcs());
+    all.extend(math_a::funcs());
+    all.extend(math_b::funcs());
+    all.extend(math_c::funcs());
+    all.extend(misc2::funcs());
+    all.extend(misc4::funcs());
+    all.extend(misc5::funcs());
     all
 }

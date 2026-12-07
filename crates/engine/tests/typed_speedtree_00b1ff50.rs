@@ -33,7 +33,6 @@ fn world(e: &mut Engine) {
         Ret::default()
     });
     e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
-    e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.register(0x00ec_7894, |_, _| panic!("bad_alloc"));
 }
 
@@ -172,6 +171,22 @@ fn element(e: &mut Engine, at: u32, kind: Kind, seed: u32) {
 /// control words, including subnormals, both signs of zero and signalling/quiet NaN payloads.
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 
+trait DiffExt {
+    fn speedtree(self) -> Diff;
+}
+
+impl DiffExt for Diff {
+    fn speedtree(self) -> Diff {
+        self.control_words(&ROUNDING_BY_THREAD)
+            .family(&speedtree::SPEEDTREE)
+            .family(&forms::FORMS)
+            .family(&crt::CRT)
+            .family(&leaf::LEAVES)
+            .ignore_calls(FORMS_IN_PLACE)
+            .max_calls(100_000)
+    }
+}
+
 fn branch_array(e: &mut Engine, count: u32, pattern: u32, special: u32) -> u32 {
     let first = heap(e, 4 * count);
     for i in 0..count {
@@ -199,13 +214,7 @@ fn branch_array(e: &mut Engine, count: u32, pattern: u32, special: u32) -> u32 {
 #[test]
 fn copy_guide() {
     Diff::new(entry!(0x00b1_ff50, frond_vectors::copy_guide(Ptr, Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -232,13 +241,7 @@ fn copy_guide() {
 #[test]
 fn copy_vertex_vector() {
     Diff::new(entry!(0x00b2_00f0, frond_vectors::copy_vertex_vector(Ptr, Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -258,13 +261,7 @@ fn copy_vertex_vector() {
 #[test]
 fn copy_texture() {
     Diff::new(entry!(0x00b2_2f80, frond_vectors::copy_texture(Ptr, Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -284,13 +281,7 @@ fn copy_texture() {
 #[test]
 fn copy_float_vector() {
     Diff::new(entry!(0x00b2_2ff0, frond_vectors::copy_float_vector(Ptr, Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -310,13 +301,7 @@ fn copy_float_vector() {
 #[test]
 fn copy_guide_vector() {
     Diff::new(entry!(0x00b2_31f0, frond_vectors::copy_guide_vector(Ptr, Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -337,12 +322,7 @@ fn copy_guide_vector() {
 fn copy_guide_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_ff50, frond_vectors::copy_guide(Ptr, Ptr) -> Ptr))
-            .family(&speedtree::SPEEDTREE)
-            .family(&forms::FORMS)
-            .family(&crt::CRT)
-            .family(&leaf::LEAVES)
-            .ignore_calls(FORMS_IN_PLACE)
-            .max_calls(100_000)
+            .speedtree()
             .control_words(&[word])
             .inputs(&[Input::F32])
             .float_sweep(64)
@@ -365,12 +345,7 @@ fn copy_guide_rounding_by_thread() {
 fn copy_texture_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b2_2f80, frond_vectors::copy_texture(Ptr, Ptr) -> Ptr))
-            .family(&speedtree::SPEEDTREE)
-            .family(&forms::FORMS)
-            .family(&crt::CRT)
-            .family(&leaf::LEAVES)
-            .ignore_calls(FORMS_IN_PLACE)
-            .max_calls(100_000)
+            .speedtree()
             .control_words(&[word])
             .inputs(&[Input::F32])
             .float_sweep(64)
@@ -395,13 +370,7 @@ fn insert_vertices() {
         0x00b2_0360,
         frond_vectors::insert_vertices(Ptr, u32, u32, u32, Ptr)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
     .setup(|e, c| {
@@ -451,13 +420,7 @@ fn insert_guide_vectors() {
         0x00b2_0ce0,
         frond_vectors::insert_guide_vectors(Ptr, u32, u32, u32, Ptr)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
     .setup(|e, c| {
@@ -507,13 +470,7 @@ fn insert_textures() {
         0x00b2_1560,
         frond_vectors::insert_textures(Ptr, u32, u32, u32, Ptr)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
     .setup(|e, c| {
@@ -563,13 +520,7 @@ fn insert_vectors() {
         0x00b2_1e00,
         frond_vectors::insert_vectors(Ptr, u32, u32, u32, Ptr)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
     .setup(|e, c| {
@@ -619,13 +570,7 @@ fn insert_float_vectors() {
         0x00b2_2700,
         frond_vectors::insert_float_vectors(Ptr, u32, u32, u32, Ptr)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
     .setup(|e, c| {
@@ -672,13 +617,7 @@ fn insert_float_vectors() {
 #[test]
 fn construct_proxy() {
     Diff::new(entry!(0x00b2_0ba0, frond_vectors::construct_proxy(Ptr, u32) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -699,13 +638,7 @@ fn destroy_guide_vectors() {
         0x00b2_0c30,
         frond_vectors::destroy_guide_vectors(u32, u32, u32)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
         world(e);
@@ -723,13 +656,7 @@ fn destroy_float_vectors() {
         0x00b2_2650,
         frond_vectors::destroy_float_vectors(u32, u32, u32)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
         world(e);
@@ -746,13 +673,7 @@ fn erase_guide_vectors() {
     Diff::new(
         entry!(0x00b1_ffd0, frond_vectors::erase_guide_vectors(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
     )
-.control_words(&ROUNDING_BY_THREAD)
-.family(&speedtree::SPEEDTREE)
-.family(&forms::FORMS)
-.family(&crt::CRT)
-.family(&leaf::LEAVES)
-.ignore_calls(FORMS_IN_PLACE)
-.max_calls(100_000)
+.speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
         world(e);
@@ -785,13 +706,7 @@ fn erase_guide_vectors() {
 #[test]
 fn advance_vertex_iterator() {
     Diff::new(entry!(0x00b2_3460, frond_vectors::advance_vertex_iterator(Ptr, i32) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
             Input::Flag,
@@ -821,13 +736,7 @@ fn advance_vertex_iterator() {
 #[test]
 fn advance_texture_iterator() {
     Diff::new(entry!(0x00b2_3520, frond_vectors::advance_texture_iterator(Ptr, i32) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
             Input::Flag,
@@ -857,13 +766,7 @@ fn advance_texture_iterator() {
 #[test]
 fn advance_vector_iterator() {
     Diff::new(entry!(0x00b2_35e0, frond_vectors::advance_vector_iterator(Ptr, i32) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
             Input::Flag,
@@ -893,15 +796,9 @@ fn advance_vector_iterator() {
 #[test]
 fn allocate_vertices() {
     Diff::new(entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
-        .inputs(&[Input::Of(&[0, 1, 3, 76695845, 0xffff_ffff])])
-        .expect_stops(|c| c.word(0) > 76695844)
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 56 + 1, u32::MAX])])
+        .expect_stops(|c| c.word(0) > u32::MAX / 56)
         .setup(|e, c| {
             world(e);
             vec![c.word(0), 0]
@@ -913,15 +810,9 @@ fn allocate_vertices() {
 #[test]
 fn allocate_vectors() {
     Diff::new(entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
-        .inputs(&[Input::Of(&[0, 1, 3, 178956971, 0xffff_ffff])])
-        .expect_stops(|c| c.word(0) > 178956970)
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 24 + 1, u32::MAX])])
+        .expect_stops(|c| c.word(0) > u32::MAX / 24)
         .setup(|e, c| {
             world(e);
             vec![c.word(0), 0]
@@ -933,15 +824,9 @@ fn allocate_vectors() {
 #[test]
 fn allocate_textures() {
     Diff::new(entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
-        .inputs(&[Input::Of(&[0, 1, 3, 97612894, 0xffff_ffff])])
-        .expect_stops(|c| c.word(0) > 97612893)
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 44 + 1, u32::MAX])])
+        .expect_stops(|c| c.word(0) > u32::MAX / 44)
         .setup(|e, c| {
             world(e);
             vec![c.word(0), 0]
@@ -953,15 +838,9 @@ fn allocate_textures() {
 #[test]
 fn allocate_vec3s() {
     Diff::new(entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
-        .inputs(&[Input::Of(&[0, 1, 3, 357913942, 0xffff_ffff])])
-        .expect_stops(|c| c.word(0) > 357913941)
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 12 + 1, u32::MAX])])
+        .expect_stops(|c| c.word(0) > u32::MAX / 12)
         .setup(|e, c| {
             world(e);
             vec![c.word(0), 0]
@@ -973,15 +852,9 @@ fn allocate_vec3s() {
 #[test]
 fn allocate_words() {
     Diff::new(entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
-        .inputs(&[Input::Of(&[0, 1, 3, 1073741824, 0xffff_ffff])])
-        .expect_stops(|c| c.word(0) > 1073741823)
+        .speedtree()
+        .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 4 + 1, u32::MAX])])
+        .expect_stops(|c| c.word(0) > u32::MAX / 4)
         .setup(|e, c| {
             world(e);
             vec![c.word(0), 0]
@@ -993,13 +866,7 @@ fn allocate_words() {
 #[test]
 fn copy_six_words() {
     Diff::new(entry!(0x00b2_36a0, frond_vectors::copy_six_words(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1020,13 +887,7 @@ fn copy_six_words() {
 #[test]
 fn assign_guides() {
     Diff::new(entry!(0x00b2_3760, frond_vectors::assign_guides(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1047,13 +908,7 @@ fn assign_guides() {
 #[test]
 fn assign_textures() {
     Diff::new(entry!(0x00b2_3830, frond_vectors::assign_textures(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1074,13 +929,7 @@ fn assign_textures() {
 #[test]
 fn move_guides_backward() {
     Diff::new(entry!(0x00b2_38e0, frond_vectors::move_guides_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1101,13 +950,7 @@ fn move_guides_backward() {
 #[test]
 fn move_vertices_backward() {
     Diff::new(entry!(0x00b2_3930, frond_vectors::move_vertices_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1130,13 +973,7 @@ fn move_guide_vectors_backward() {
     Diff::new(
         entry!(0x00b2_39e0, frond_vectors::move_guide_vectors_backward(u32, u32, u32) -> u32),
     )
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -1157,13 +994,7 @@ fn move_guide_vectors_backward() {
 #[test]
 fn move_textures_backward() {
     Diff::new(entry!(0x00b2_3b00, frond_vectors::move_textures_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1186,13 +1017,7 @@ fn move_float_vectors_backward() {
     Diff::new(
         entry!(0x00b2_3c10, frond_vectors::move_float_vectors_backward(u32, u32, u32) -> u32),
     )
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -1213,13 +1038,7 @@ fn move_float_vectors_backward() {
 #[test]
 fn copy_vec3s_backward() {
     Diff::new(entry!(0x00b1_69c0, branch_sort::copy_vec3s_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1240,13 +1059,7 @@ fn copy_vec3s_backward() {
 #[test]
 fn copy_six_words_backward() {
     Diff::new(entry!(0x00b1_6a10, branch_sort::copy_six_words_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1267,13 +1080,7 @@ fn copy_six_words_backward() {
 #[test]
 fn copy_words_backward() {
     Diff::new(entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1294,13 +1101,7 @@ fn copy_words_backward() {
 #[test]
 fn copy_vec3s() {
     Diff::new(entry!(0x00b1_6dc0, branch_sort::copy_vec3s(u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1321,13 +1122,7 @@ fn copy_vec3s() {
 #[test]
 fn copy_vectors() {
     Diff::new(entry!(0x00b1_6e40, branch_sort::copy_vectors(u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1348,13 +1143,7 @@ fn copy_vectors() {
 #[test]
 fn uninit_six_words_backward() {
     Diff::new(entry!(0x00b1_6ec0, branch_sort::uninit_six_words_backward(u32, u32, u32, u32, u32, u32) -> u32))
-.control_words(&ROUNDING_BY_THREAD)
-.family(&speedtree::SPEEDTREE)
-.family(&forms::FORMS)
-.family(&crt::CRT)
-.family(&leaf::LEAVES)
-.ignore_calls(FORMS_IN_PLACE)
-.max_calls(100_000)
+.speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1371,13 +1160,7 @@ fn uninit_six_words_backward() {
 #[test]
 fn relocate_vec3s() {
     Diff::new(entry!(0x00b1_7740, branch_sort::relocate_vec3s(u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1398,13 +1181,7 @@ fn relocate_vec3s() {
 #[test]
 fn relocate_vectors() {
     Diff::new(entry!(0x00b1_7790, branch_sort::relocate_vectors(u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1425,13 +1202,7 @@ fn relocate_vectors() {
 #[test]
 fn uninit_words() {
     Diff::new(entry!(0x00b1_77e0, branch_sort::uninit_words(u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1452,13 +1223,7 @@ fn uninit_words() {
 #[test]
 fn move_words_backward() {
     Diff::new(entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1479,13 +1244,7 @@ fn move_words_backward() {
 #[test]
 fn uninit_vec3s() {
     Diff::new(entry!(0x00b1_7b40, branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1508,13 +1267,7 @@ fn uninit_vectors() {
     Diff::new(
         entry!(0x00b1_7c20, branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32),
     )
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -1535,13 +1288,7 @@ fn uninit_vectors() {
 #[test]
 fn uninit_vec3s_null_destination() {
     Diff::new(entry!(0x00b1_7b40, branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1557,13 +1304,7 @@ fn uninit_vectors_null_destination() {
     Diff::new(
         entry!(0x00b1_7c20, branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32),
     )
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -1580,13 +1321,7 @@ fn fill_six_words() {
         0x00b1_6cd0,
         branch_sort::fill_six_words(u32, u32, u32, u32, u32, u32)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
         world(e);
@@ -1612,13 +1347,7 @@ fn sort_branches() {
         0x00b1_6b60,
         branch_sort::sort_branches(u32, u32, i32, u8)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -1638,13 +1367,7 @@ fn sort_branches() {
 #[test]
 fn make_heap() {
     Diff::new(entry!(0x00b1_74c0, branch_sort::make_heap(u32, u32, u8)))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
             Input::Of(&[0, 1, 2, 3, 4]),
@@ -1667,13 +1390,7 @@ fn insertion_sort() {
         0x00b1_7630,
         branch_sort::insertion_sort(u32, u32, u32, u32)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -1693,13 +1410,7 @@ fn insertion_sort() {
 #[test]
 fn pop_heap() {
     Diff::new(entry!(0x00b1_7a60, branch_sort::pop_heap(u32, u32, u8)))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
             Input::Of(&[0, 1, 2, 3, 4]),
@@ -1719,13 +1430,7 @@ fn pop_heap() {
 #[test]
 fn partition_branches() {
     Diff::new(entry!(0x00b1_6f70, branch_sort::partition_branches(Ptr, u32, u32, u8) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[
             Input::Of(&[1, 2, 3, 8, 33, 42, 96]),
             Input::Of(&[0, 1, 2, 3, 4]),
@@ -1748,13 +1453,7 @@ fn choose_pivot() {
         0x00b1_7530,
         branch_sort::choose_pivot(u32, u32, u32, u8)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         Input::Of(&[1, 2, 3, 40, 41, 42, 96]),
         Input::Of(&[0, 1, 2, 3, 4]),
@@ -1777,13 +1476,7 @@ fn median_three() {
         0x00b1_7850,
         branch_sort::median_three(u32, u32, u32, u32)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[Input::F32, Input::F32, Input::F32, Input::Of(&[0, 1, 2])])
     .float_sweep(64)
     .max_cases(256)
@@ -1810,13 +1503,7 @@ fn adjust_heap() {
         0x00b1_7980,
         branch_sort::adjust_heap(u32, i32, i32, u32, u8)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         // A count of 6 first, so the listed holes are not all cut to 0 by a count of 1.
         Input::Of(&[6, 1, 2, 3, 7, 8]),
@@ -1844,13 +1531,7 @@ fn push_heap() {
         0x00b1_7d10,
         branch_sort::push_heap(u32, i32, i32, u32, u8)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         Input::Of(&[1, 2, 3, 6, 7, 8]),
         Input::Of(&[0, 1, 2, 3]),
@@ -1874,13 +1555,7 @@ fn sort_guides() {
         0x00b2_3cd0,
         frond_vectors::sort_guides(u32, u32, i32, u8)
     ))
-    .control_words(&ROUNDING_BY_THREAD)
-    .family(&speedtree::SPEEDTREE)
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .ignore_calls(FORMS_IN_PLACE)
-    .max_calls(100_000)
+    .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 32, 33, 63]),
         Input::Of(&[0, 1, 100]),
@@ -1909,13 +1584,7 @@ fn sort_guides() {
 #[test]
 fn construct_word_vector() {
     Diff::new(entry!(0x00b1_7db0, branch_sort::construct_word_vector(Ptr) -> Ptr))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             world(e);
@@ -1935,13 +1604,7 @@ fn construct_word_vector() {
 #[test]
 fn buy_words() {
     Diff::new(entry!(0x00b1_7e90, branch_sort::buy_words(Ptr, u32) -> bool))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, 0x4000_0000])])
         .expect_stops(|c| c.word(0) > 0x3fff_ffff)
         .setup(|e, c| {
@@ -1957,13 +1620,7 @@ fn buy_words() {
 #[test]
 fn tidy_words() {
     Diff::new(entry!(0x00b1_7f50, branch_sort::tidy_words(Ptr)))
-        .control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3])])
         .setup(|e, c| {
             world(e);
@@ -1982,12 +1639,7 @@ fn branch_comparisons_rounding_by_thread() {
             0x00b1_7850,
             branch_sort::median_three(u32, u32, u32, u32)
         ))
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+        .speedtree()
         .control_words(&[word])
         .inputs(&[Input::F32, Input::F32, Input::F32])
         .float_sweep(64)
@@ -2008,13 +1660,7 @@ fn branch_comparisons_rounding_by_thread() {
 
 /// The largest request is observed at operator new without allocating gigabytes of guest memory.
 fn allocation_boundary(diff: Diff, size: u32) {
-    diff.control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+    diff.speedtree()
         .inputs(&[Input::Flag])
         .expect_stops(|c| c.word(0) == 1)
         .setup(move |e, c| {
@@ -2051,13 +1697,7 @@ fn allocation_boundaries() {
 }
 
 fn reversed_word_range(diff: Diff) {
-    diff.control_words(&ROUNDING_BY_THREAD)
-        .family(&speedtree::SPEEDTREE)
-        .family(&forms::FORMS)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(FORMS_IN_PLACE)
-        .max_calls(100_000)
+    diff.speedtree()
         .setup(|e, _| {
             world(e);
             let source = heap(e, 16);

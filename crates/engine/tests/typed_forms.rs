@@ -9190,8 +9190,8 @@ fn ob_string_holds() {
         .assert_same();
 }
 
-/// The exceptions' base: `std::exception`'s constructor clears its two words, its copy copies them
-/// (after a vtable of its own), its destructor clears the vtable.
+/// The exceptions' base: `std::exception`'s constructor clears its two words. Its copy
+/// (`00ec7944`) and destructor (`00ec79a1`), the C runtime family's, run as they are.
 fn ex_world(e: &mut Engine) {
     ob_world(e);
     e.register(0x00ec_78e0, |e, a| {
@@ -9199,27 +9199,15 @@ fn ex_world(e: &mut Engine) {
         e.mem.set_u32(a[0] + 8, 0);
         ret(a[0])
     });
-    e.register(0x00ec_7944, |e, a| {
-        let (this, other) = (a[0], a[1]);
-        e.mem.set_u32(this, 0x0101_1e1e);
-        for at in [4, 8] {
-            let word = e.mem.u32(other + at);
-            e.mem.set_u32(this + at, word);
-        }
-        ret(this)
-    });
-    e.register(0x00ec_79a1, |e, a| {
-        e.mem.set_u32(a[0], 0);
-        ret(0)
-    });
 }
 
-/// A built `logic_error`: a vtable, the base's two words and `text` as the message at +0xc.
+/// A built `logic_error`: a vtable, the base's two words (a text it borrows, so a copy shares it)
+/// and `text` as the message at +0xc.
 fn ex_object(e: &mut Engine, text: &[u8]) -> u32 {
     let x = e.mem.alloc(0x28);
     e.mem.set_u32(x, 0x0101_73dc);
     e.mem.set_u32(x + 4, 0x0123_4567);
-    e.mem.set_u32(x + 8, 1);
+    e.mem.set_u32(x + 8, 0);
     let s = ob_string(e, text);
     copy_bytes(e, x + 0xc, s, 0x1c);
     x

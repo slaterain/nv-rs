@@ -64,15 +64,8 @@ const ERANGE: u32 = 0x22;
 /// The sign bit of a double.
 const SIGN: u64 = 1 << 63;
 
-/// Callees outside the family: `__cintrindisp2`, `floor`'s x87 body and `___libm_error_support`.
-const CINTRINDISP2: u32 = 0x00ed_6070;
-const FLOOR_X87: u32 = 0x00ed_4563;
-const LIBM_ERROR_SUPPORT: u32 = 0x00ed_429f;
-/// `fabs`'s callees: `__sptype`, `__handle_qnan1` and `__except1`; the word it loads with every
-/// exception masked, its operation code (`_FpCodeFabs`) and the double 1.0 (`01012070`).
-const SPTYPE: u32 = 0x00ed_5981;
-const HANDLE_QNAN1: u32 = 0x00ed_5837;
-const EXCEPT1: u32 = 0x00ed_588c;
+/// `fabs`'s word that masks every exception, its operation code (`_FpCodeFabs`) and the double 1.0
+/// (`01012070`).
 const FABS_CONTROL_WORD: u32 = 0x133f;
 const FABS_OPERATION: u32 = 0x15;
 const FABS_ONE: u32 = 0x0101_2070;
@@ -117,7 +110,7 @@ pub(super) fn extended_special(e: &Engine, at: u32) -> f64 {
 
 /// `FLDCW` of the saved word unless it is `0x027f` (`00ed281e`).
 #[inline(always)]
-fn restore_control_word(e: &mut Engine, saved: u16) {
+pub(super) fn restore_control_word(e: &mut Engine, saved: u16) {
     if saved != PLAIN_CONTROL_WORD {
         set_x87_control_word(e, saved);
     }
@@ -738,7 +731,7 @@ pub(super) fn sse2_math_available(e: &mut Engine) -> bool {
 /// beyond, the value as it is, a NaN first reported to `___libm_error_support`.
 pub fn floor(e: &mut Engine, x: f64) -> f64 {
     if !sse2_math_available(e) {
-        return e.call(FLOOR_X87, &args![x]).f64();
+        return typed_call!(FAMILY, 0x00ed_4563, super::math_b::floor_x87(e, x));
     }
     let bits = x.to_bits();
     let base = e.mem.u64(FLOOR_SHIFT_BASE);
@@ -790,7 +783,11 @@ fn floor_out_of_range(e: &mut Engine, x: f64) -> f64 {
     }
     e.with_stack(8, |e, slot| {
         e.mem.set_u64(slot.addr(), x.to_bits());
-        e.call(LIBM_ERROR_SUPPORT, &args![slot, slot, slot, FLOOR_ERROR]);
+        typed_call!(
+            FAMILY,
+            0x00ed_429f,
+            super::math_b::libm_error_support(e, slot, slot, slot, FLOOR_ERROR)
+        );
         x87_load64(e.mem.u64(slot.addr()))
     })
 }
@@ -815,7 +812,8 @@ pub fn fabs(e: &mut Engine, x: f64) -> f64 {
         return x87_load64(bits & !SIGN);
     }
     let loaded = x87_load64(bits);
-    match e.call(SPTYPE, &args![loaded]).i32() {
+    let (low, high) = words(loaded.to_bits());
+    match typed_call!(FAMILY, 0x00ed_5981, super::math_b::sptype(e, low, high)) {
         1 => {
             typed_call!(leaf::FAMILY, 0x00ed_5abb, leaf::ctrlfp(e, saved, 0xffffu32));
             loaded
@@ -824,16 +822,18 @@ pub fn fabs(e: &mut Engine, x: f64) -> f64 {
             typed_call!(leaf::FAMILY, 0x00ed_5abb, leaf::ctrlfp(e, saved, 0xffffu32));
             -loaded
         }
-        3 => e
-            .call(HANDLE_QNAN1, &args![FABS_OPERATION, loaded, saved])
-            .f64(),
+        3 => typed_call!(
+            FAMILY,
+            0x00ed_5837,
+            super::math_b::handle_qnan1(e, FABS_OPERATION, loaded, saved)
+        ),
         _ => {
             let plus_one = x87_add(loaded, e.global::<f64>(FABS_ONE));
-            e.call(
-                EXCEPT1,
-                &args![8u32, FABS_OPERATION, loaded, plus_one, saved],
+            typed_call!(
+                FAMILY,
+                0x00ed_588c,
+                super::math_b::except1(e, 8u32, FABS_OPERATION, loaded, plus_one, saved)
             )
-            .f64()
         }
     }
 }
@@ -856,7 +856,11 @@ pub fn finite(_e: &mut Engine, _low: u32, high: u32) -> u32 {
 /// `_CIfmod`, `y` in `ST1` and `x` in `ST0`: `fmod`'s descriptor (`011c18e0`) and a jump to
 /// `__cintrindisp2`.
 pub fn ci_fmod(e: &mut Engine, y: f64, x: f64) -> f64 {
-    e.call(CINTRINDISP2, &args![FMOD_DESCRIPTOR, y, x]).f64()
+    typed_call!(
+        FAMILY,
+        0x00ed_6070,
+        super::math_b::cintrindisp2(e, FMOD_DESCRIPTOR, y, x)
+    )
 }
 
 // Typed from 00ecc300

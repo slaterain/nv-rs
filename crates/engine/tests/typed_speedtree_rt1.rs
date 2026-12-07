@@ -44,6 +44,9 @@ const LEAF_THROW_SCALE: u32 = 0x010a_5788;
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
 const SIGNALING_NAN: u32 = 0x7f91_2345;
 const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
+/// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
+/// a test naming the CRT family runs `acos` as itself, whose `typed_call!` to the body shows.
+const ACOS_BODY: &[u32] = &[0x00ec_a228];
 const ONE: u32 = 0x3f80_0000;
 const HALF: u32 = 0x3f00_0000;
 const THIRD: u32 = 0x3eaa_aaab;
@@ -245,6 +248,7 @@ impl TreeDiff for Diff {
 
     fn speedtree(self) -> Diff {
         tree_families(self.family(&SPEEDTREE).family(&crt::CRT))
+            .translation_calls_plainly(ACOS_BODY)
     }
 
     fn speedtree_doubling_atan2(self) -> Diff {
@@ -878,13 +882,14 @@ fn throw_world(e: &mut Engine, typed: bool) {
     let what = e.mem.alloc(16);
     e.mem.set_cstr(what, b"bad file");
     stub(e, 0x0f20_0010, what);
-    stub(e, 0x00ec_79a1, 0);
-    stub(e, 0x00ec_db42, what);
-    let vtable = block(e, 8, &[0, 0x0f20_0010]);
+    e.put_vtable(0x010f_1fa4, &[0, 0x0f20_0010]);
     e.mem.set_u32(0x010a_51e4, 0x0f20_0010);
-    e.register_double(0x00ec_78f1, move |e, a| {
-        e.mem.set_u32(a[0], vtable);
-        ret(a[0])
+    e.register(0x00ec_d1c7, |e, a| ret(e.mem.alloc(a[0])));
+    e.register(0x00ec_d291, |e, a| {
+        if a[0] != 0 {
+            e.mem.free(a[0]);
+        }
+        Ret::default()
     });
     stub(e, 0x0064_df10, 0);
     e.register_double(VSPRINTF, move |e, a| {
