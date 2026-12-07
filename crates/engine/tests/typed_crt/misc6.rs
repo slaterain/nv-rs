@@ -3,12 +3,14 @@
 //!
 //! The texts and structures sit in a page of their own ([`AREA`]). What stands in, besides the
 //! family's [`world`], each logging its words: `_towlower_l` (ASCII lowering), `_CallMemberFunction0`,
-//! `terminate`, `_inconsistency`, `___initmbctable`, `_ismbblead` (0x81 is the one lead byte),
-//! `_calloc_crt` and `free` (a bump heap that fails where the case says), and for `_calloc_impl`
-//! the heap's `__sbh_alloc_block`, `_callnewh`, the heap lock's `__finally` block and `HeapAlloc`.
-//! Those other than `_calloc_crt`, `free` and `HeapAlloc` belong to other batches of the runtime
-//! (core-007 to core-013), whose functions may join the family: the tests that stand them in name
-//! no family ([`Common::by_address`]).
+//! `terminate` (for `__CxxUnhandledExceptionFilter`), the `_inconsistency` hook, the thread's
+//! terminate handler (which stops the run, as the exe's `terminate` never comes back),
+//! `___initmbctable`, `_ismbblead` (0x81 is the one lead byte), `_calloc_crt` and `free` (a bump
+//! heap that fails where the case says), and for `_calloc_impl` the heap's `__sbh_alloc_block`,
+//! `_callnewh`, the heap lock's `__finally` block and `HeapAlloc`. Those other than the hook, the
+//! handler, `_calloc_crt`, `free` and `HeapAlloc` belong to other batches of the runtime (core-007
+//! to core-013), whose functions may join the family: the tests that stand them in name no family
+//! ([`Common::by_address`]).
 
 use super::*;
 use engine_typed::crt::misc6;
@@ -248,10 +250,15 @@ fn processing_throw() {
         .assert_same();
 }
 
+/// The `_inconsistency` hook and the thread's terminate handler.
+const INCONSISTENCY_HOOK: u32 = 0x0400_0300;
+const TERMINATE_HANDLER: u32 = 0x0400_0310;
+
 /// The specification's count of handler types (0 to 3), the thrown object's count of catchable
 /// types (0 to 2) and which descriptors they have, so that none, the first, a later one or several
-/// match; and no specification (the flag): `_inconsistency` and `terminate` stand in and return,
-/// and both sides stop at the read of the null specification after them.
+/// match; and no specification (the flag): `_inconsistency` runs its hook, which returns, and
+/// `terminate` the thread's terminate handler, which stops the run as the exe's `terminate` never
+/// comes back.
 #[test]
 fn is_in_exception_spec() {
     Diff::new(entry!(0x00ec_e581, misc6::is_in_exception_spec(u32, u32) -> u8))
@@ -266,12 +273,16 @@ fn is_in_exception_spec() {
         .setup(|e, case| {
             area(e);
             descriptors(e);
-            for (at, tag) in [(0x00ed_1500, 0x1500), (0x00ed_14b4, 0x14b4)] {
-                e.register_double(at, move |e, _| {
-                    log(e, tag, 0);
-                    ret(0)
-                });
-            }
+            e.mem.set_u32(0x0126_fe10, INCONSISTENCY_HOOK);
+            e.register(INCONSISTENCY_HOOK, |e, _| {
+                log(e, 0x1500, 0);
+                ret(0)
+            });
+            e.mem.set_u32(PTD + 0x78, TERMINATE_HANDLER);
+            e.register(TERMINATE_HANDLER, |e, _| {
+                log(e, 0x14b4, 0);
+                panic!("the terminate handler stopped");
+            });
             let kinds = [INT, FLOAT, UNNAMED, INT_TOO];
             let (spec, entries, record, throw, array) = (
                 AREA + 0x500,

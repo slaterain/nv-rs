@@ -4,10 +4,11 @@
 //! The streams, their buffers and the bytes written sit in a page of their own ([`ST`]); the handle
 //! table (`__pioinfo`) has one block of entries ([`IOINFO`]); the lock table's sections are all set
 //! up, so `_lock` only enters them. What stands in, each logging its words and answering what the
-//! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA` and
-//! `GetLastError`. In the tests that name the C runtime's family, its members (`_write`, `_fileno`,
-//! `__doserrno`, `_dosmaperr`, the invalid-parameter report, `_lock`, `_unlock`) run as natives on
-//! the typed side and translated on the other; the translations call them all by address. The tests
+//! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA`,
+//! `GetLastError` and, where a flush reaches it, `WriteFile` ([`write_file`]). In the tests that
+//! name the C runtime's family, its members (`_write`, `_fileno`, `__doserrno`, `_dosmaperr`, the
+//! invalid-parameter report, `_lock`, `_unlock`) run as natives on the typed side and translated on
+//! the other; the translations call them all by address. The tests
 //! that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf`,
 //! `_flsbuf`, `_write_nolock` or `_vsnprintf_l` (natives with tests of their own) stand those in
 //! and name no family of the C runtime ([`Io`]). There every member runs translated on both sides,
@@ -67,6 +68,26 @@ fn written(mode: u32, count: u32) -> u32 {
         2 => 0xffff_ffff,
         _ => count + 1,
     }
+}
+
+/// `WriteFile(handle, bytes, count, written out, overlapped)` under the family's `_write_nolock`:
+/// its handle, count and bytes logged; by the mode word ([`written`]) it fails (-1, answering 0,
+/// `GetLastError` saying why) or claims that many bytes written.
+fn write_file(e: &mut Engine) {
+    e.register(0x00fd_f0dc, |e, a| {
+        log(e, 0xf0dc, a[0]);
+        log(e, 0xf0dc, a[2]);
+        for i in 0..a[2].min(0x20) {
+            let byte = e.mem.u8(a[1] + i);
+            log(e, 0xf0dd, u32::from(byte));
+        }
+        let count = written(e.mem.u32(WRITE_MODE), a[2]);
+        if count == u32::MAX {
+            return ret(0);
+        }
+        e.mem.set_u32(a[3], count);
+        ret(1)
+    });
 }
 
 /// [`world`], the streams' page, the handle table, the lock table and the stand-ins.
@@ -1282,8 +1303,8 @@ fn ftell() {
         .assert_same();
 }
 
-/// `_fseek_nolock` of every kind of stream from each origin, its flush writing all or failing, the
-/// seek failing.
+/// `_fseek_nolock` of every kind of stream from each origin, its flush writing all or failing (the
+/// family's `_write` and `_write_nolock` run, over [`write_file`]), the seek failing.
 #[test]
 fn fseek_nolock() {
     let kinds: Vec<u32> = (0..TELLERS.len() as u32).collect();
@@ -1306,6 +1327,7 @@ fn fseek_nolock() {
         readers(e, 0, 0);
         handle_state(e, 0x81, 0, 0);
         teller(e, case.word(0));
+        write_file(e);
         e.mem.set_u32(WRITE_MODE, case.word(3));
         e.mem.set_u32(SEEK_FAILS, case.word(4));
         e.mem.set_u32(LAST_ERROR, 6);

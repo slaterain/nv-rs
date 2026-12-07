@@ -4,15 +4,19 @@
 //! specifications in and out of the thrown type, records of a throw, a rethrow, a foreign, COM+,
 //! breakpoint and forward-compatible exception.
 //!
-//! What stands in, each logging its words: `terminate`, `unexpected` and `_inconsistency`, which
-//! return here (the code after them runs, or the run stops where the translation stops),
-//! `_CxxThrowException`, `std::bad_exception`'s constructor, and the routines the runtime has in
-//! assembly (`__CreateFrameInfo`, `__FindAndUnlinkFrame`, `__IsExceptionObjectToBeDestroyed`,
-//! `_CallCatchBlock2`, `_CallMemberFunction*`, `_UnwindNestedFrames`, `_JumpToContinuation`,
-//! `_CallSETranslator`, `_GetRangeOfTrysToCheck`), answering what the case set in [`CTRL`]; the
-//! unwind actions, the forward-compatible handler and the thread block's `EncodePointer` (an XOR).
-//! `_CallSettingFrame`, `__TypeMatch`, `__AdjustPointer`, `IsInExceptionSpec`, `_ValidateRead`,
-//! `__DestructExceptionObject` and `___FrameUnwindToState`'s `__finally` block run translated.
+//! What stands in, each logging its words: `_CxxThrowException`, which returns here (the run stops
+//! where the code after it stops), `malloc` (a block of the size asked for), and the routines the
+//! runtime has in assembly (`__CreateFrameInfo`, `__FindAndUnlinkFrame`,
+//! `__IsExceptionObjectToBeDestroyed`, `_CallCatchBlock2`, `_CallMemberFunction*`,
+//! `_UnwindNestedFrames`, `_JumpToContinuation`, `_CallSETranslator`, `_GetRangeOfTrysToCheck`),
+//! answering what the case set in [`CTRL`]; the unwind actions, the forward-compatible handler and
+//! the thread block's `EncodePointer` (an XOR);
+//! the `_inconsistency` hook and the thread's unexpected handler, which return, and its terminate
+//! handler, which stops the run as the exe's `terminate` never comes back: a case that reaches
+//! `terminate`, `unexpected` or `_inconsistency` stops there. Those three, `std::bad_exception`'s
+//! constructor, `_CallSettingFrame`, `__TypeMatch`, `__AdjustPointer`, `IsInExceptionSpec`,
+//! `_ValidateRead`, `__DestructExceptionObject` and `___FrameUnwindToState`'s `__finally` block run
+//! as they are.
 
 use super::*;
 use engine_typed::crt::cxxframe;
@@ -83,14 +87,15 @@ const POINTERS: u32 = XF + 0xa00;
 const EBP: u32 = XF + 0x1100;
 const KEPT_ESP: u32 = XF + 0x1040;
 /// What the stand-ins answer: the range of try blocks (start, end), `_CallCatchBlock2`'s
-/// continuation, `__IsExceptionObjectToBeDestroyed`'s, the translator's and `terminate`'s answers.
+/// continuation, `__IsExceptionObjectToBeDestroyed`'s and the translator's answers.
 const CTRL: u32 = XF + 0xf00;
 /// The unwind map (far from the rest, so a negative state's entry reads zeros).
 const UNWIND_MAP: u32 = XF + 0x2800;
 
 /// Stand-ins called through pointers: an unwind action, a catch block, a destructor, a copy
 /// constructor, the forward-compatible handler, a translator, `__DestructExceptionObject` through
-/// its pointer, the thread block's `EncodePointer`.
+/// its pointer, the thread block's `EncodePointer`, the thread's terminate and unexpected handlers
+/// and the `_inconsistency` hook.
 const ACTION: u32 = 0x0e43_0000;
 const CATCH_FN: u32 = 0x0e43_0010;
 const DTOR_FN: u32 = 0x0e43_0020;
@@ -99,6 +104,9 @@ const FORWARD_FN: u32 = 0x0e43_0040;
 const TRANSLATOR: u32 = 0x0e43_0050;
 const DESTROY_FN: u32 = 0x0e43_0060;
 const ENCODE: u32 = 0x0e43_0070;
+const TERMINATE_HANDLER: u32 = 0x0e43_0080;
+const UNEXPECTED_HANDLER: u32 = 0x0e43_0090;
+const INCONSISTENCY_HOOK: u32 = 0x0e43_00a0;
 const KEY: u32 = 0x3c3c_c3c3;
 
 /// The codes and magic numbers.
@@ -120,13 +128,17 @@ macro_rules! stand_in {
     };
 }
 
-/// The stand-ins, each answering what [`CTRL`] or its words say.
+/// The stand-ins, each answering what [`CTRL`] or its words say; the terminate handler stops the
+/// run.
 fn stand_ins(e: &mut Engine) {
-    stand_in!(e, 0x00ed_14b4, 0x14b4, |e, _a| e.mem.u32(CTRL + 0x14));
-    stand_in!(e, 0x00ed_14ed, 0x14ed, |_e, _a| 0);
-    stand_in!(e, 0x00ed_1500, 0x1500, |_e, _a| 0);
+    e.register(TERMINATE_HANDLER, |e, _| {
+        log(e, 0x14b4, 0);
+        panic!("the terminate handler stopped");
+    });
+    stand_in!(e, UNEXPECTED_HANDLER, 0x14ed, |_e, _a| 0);
+    stand_in!(e, INCONSISTENCY_HOOK, 0x1500, |_e, _a| 0);
     stand_in!(e, 0x00ec_7894, 0x7894, |_e, _a| 0);
-    stand_in!(e, 0x00ec_e2d2, 0xe2d2, |_e, a| a[0]);
+    stand_in!(e, 0x00ec_d1c7, 0xd1c7, |e, a| e.mem.alloc(a[0]));
     stand_in!(e, 0x00ec_3f87, 0x3f87, |_e, a| a[0]);
     stand_in!(e, 0x00ec_3fda, 0x3fda, |_e, _a| 0);
     stand_in!(e, 0x00ec_3fb3, 0x3fb3, |e, _a| e.mem.u32(CTRL + 0xc));
@@ -197,6 +209,9 @@ fn frame_world(e: &mut Engine, magic: u32, tries: u32, spec: u32, state: u32) {
     e.map(XF, 0x3000);
     stand_ins(e);
     e.mem.set_u32(PTD + 0x1f8, ENCODE);
+    e.mem.set_u32(PTD + 0x78, TERMINATE_HANDLER);
+    e.mem.set_u32(PTD + 0x7c, UNEXPECTED_HANDLER);
+    e.mem.set_u32(0x0126_fe10, INCONSISTENCY_HOOK);
     for (at, name) in [
         (TYPE_A, &b".A"[..]),
         (TYPE_B, &b".B"[..]),
@@ -283,8 +298,9 @@ fn frame_world(e: &mut Engine, magic: u32, tries: u32, spec: u32, state: u32) {
         ],
     );
     put(e, POINTERS, &[REC_THROW, CONTEXT]);
-    put(e, CTRL, &[0, tries, 0x4321, 1, 0, 0]);
+    put(e, CTRL, &[0, tries, 0x4321, 1, 0]);
     put(e, PTD + 0x88, &[0x0bad_0088, 0x0bad_008c]);
+    e.mem.write(0x010f_20b0, b"bad exception\0");
 }
 
 /// `__ArrayUnwind`: the destructor on each element made, back to front, for each count and size.
@@ -304,8 +320,8 @@ fn array_unwind() {
     .assert_same();
 }
 
-/// `__ArrayUnwind`'s filter: a C++ exception (`terminate`, which returns: the run stops) or another
-/// (0 kept and answered).
+/// `__ArrayUnwind`'s filter: a C++ exception (`terminate`: the run stops) or another (0 kept and
+/// answered).
 #[test]
 fn array_unwind_filter() {
     Diff::new(entry!(0x00ec_5f93, cxxframe::array_unwind_filter(u32) -> u32))
@@ -323,7 +339,7 @@ fn array_unwind_filter() {
 }
 
 /// `___FrameUnwindFilter`: COM+ with `_ProcessingThrow` above 0, at 0 or negative; C++ (cleared,
-/// `terminate`'s answer); another.
+/// then `terminate`: the run stops); another.
 #[test]
 fn frame_unwind_filter() {
     Diff::new(entry!(0x00ec_e381, cxxframe::frame_unwind_filter(u32) -> u32))
@@ -331,13 +347,12 @@ fn frame_unwind_filter() {
         .inputs(&[
             Input::Of(&[REC_COMPLUS, REC_THROW, REC_FOREIGN]),
             Input::Of(&[2, 0, 0xffff_ffff]),
-            Input::Of(&[0, 1]),
         ])
+        .expect_stops(|case| case.word(0) == REC_THROW)
         .setup(|e, case| {
             frame_world(e, MAGIC_1, 3, 0, 1);
             put(e, POINTERS, &[case.word(0), CONTEXT]);
             e.mem.set_u32(PTD + 0x90, case.word(1));
-            e.mem.set_u32(CTRL + 0x14, case.word(2));
             vec![POINTERS]
         })
         .run()
@@ -346,8 +361,8 @@ fn frame_unwind_filter() {
 
 /// `___FrameUnwindToState`'s ways, as `(the node's state word, the highest state, the target)`:
 /// down the map with and without actions to -1 and to a state; already there; a byte state of -1;
-/// a negative byte state and a state past the highest (`_inconsistency`, then the zeros the map
-/// has there); a whole-word state (highest above 0x80).
+/// a negative byte state and a state past the highest (`_inconsistency`, which ends in `terminate`:
+/// the run stops); a whole-word state (highest above 0x80).
 const UNWINDS: &[(u32, u32, u32)] = &[
     (3, 6, 0xffff_ffff),
     (3, 6, 1),
@@ -367,6 +382,7 @@ fn frame_unwind_to_state() {
     ))
     .common()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]), Input::Of(&[0, 3])])
+    .expect_stops(|case| matches!(case.word(0), 4 | 6))
     .setup(|e, case| {
         let (state, max, target) = UNWINDS[case.word(0) as usize];
         frame_world(e, MAGIC_1, 3, 0, state);
@@ -378,8 +394,8 @@ fn frame_unwind_to_state() {
     .assert_same();
 }
 
-/// The unexpected call: `_inconsistency` with a current specification or not, then `unexpected` and
-/// `terminate`, which return here: the run stops.
+/// The unexpected call: `_inconsistency` with a current specification (it ends in `terminate`) or
+/// `unexpected` (its handler, then `terminate`): the run stops.
 #[test]
 fn call_unexpected() {
     Diff::new(entry!(0x00ec_e5fc, cxxframe::call_unexpected(u32)))
@@ -512,7 +528,8 @@ fn call_catch_block_finally() {
 /// The catch-object cases, as `(handler, catchable type, record, node)`: no type, an empty name, no
 /// displacement, the node itself, by reference, a simple type of 4 bytes (a pointer, adjusted, or
 /// null) and of 8, a class without a copy constructor (with a virtual base) and with one (and a
-/// virtual base), a null thrown object, a null node.
+/// virtual base), a null thrown object and a null node (`_ValidateRead` fails: `_inconsistency`,
+/// which ends in `terminate`, so the run stops).
 const CATCH_OBJECTS: &[(u32, u32, u32, u32)] = &[
     (HB_NOTYPE, CATCH_A, REC_THROW, NODE),
     (HB_EMPTY, CATCH_A, REC_THROW, NODE),
@@ -547,6 +564,7 @@ fn build_catch_object_helper() {
     ))
     .common()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])])
+    .expect_stops(|case| matches!(case.word(0), 11 | 12))
     .setup(|e, case| {
         frame_world(e, MAGIC_1, 3, 0, 1);
         catch_object_words(e, case.word(0))
@@ -563,6 +581,7 @@ fn build_catch_object() {
     ))
     .common()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])])
+    .expect_stops(|case| matches!(case.word(0), 11 | 12))
     .setup(|e, case| {
         frame_world(e, MAGIC_1, 3, 0, 1);
         catch_object_words(e, case.word(0))
@@ -607,8 +626,9 @@ fn catch_it() {
 }
 
 /// `FindHandlerForForeignException`: a breakpoint (left alone), a foreign and a COM+ record; no
-/// translator, the encoded null, one answering or not; with try blocks or none; states in each
-/// try block or none; the ranges `_GetRangeOfTrysToCheck` gives (all, one, none).
+/// translator, the encoded null, one answering or not; with try blocks or none (where the
+/// translator does not take it, `_inconsistency`, which ends in `terminate`: the run stops); states
+/// in each try block or none; the ranges `_GetRangeOfTrysToCheck` gives (all, one, none).
 #[test]
 fn find_handler_for_foreign_exception() {
     Diff::new(entry!(
@@ -626,6 +646,11 @@ fn find_handler_for_foreign_exception() {
         Input::Of(&[0, MARKER]),
     ])
     .max_cases(400)
+    .expect_stops(|case| {
+        let translated =
+            case.word(1) == TRANSLATOR && case.word(0) != REC_COMPLUS && case.word(2) != 0;
+        case.word(0) != REC_BREAK && case.word(3) == 0 && !translated
+    })
     .setup(|e, case| {
         frame_world(e, MAGIC_1, case.word(3), 0, 1);
         e.mem.set_u32(PTD + 0x80, case.word(1));
@@ -649,7 +674,8 @@ fn find_handler_for_foreign_exception() {
 
 /// One `FindHandler` scenario: the record, the thread's current exception and specification, the
 /// node's state, the try blocks, the magic number and the function's specification, recursive,
-/// and whether the run stops (a `std::bad_exception` thrown, the unexpected call).
+/// and whether the run stops (a `std::bad_exception` thrown, the unexpected call, `terminate` or
+/// `_inconsistency`, which ends in `terminate`).
 struct Search {
     record: u32,
     current: u32,
@@ -679,9 +705,10 @@ const fn search(record: u32, current: u32, current_spec: u32, state: u32, tries:
 /// The scenarios: a throw caught by both matching try blocks, recursive too; no try block holding
 /// the state, with a specification the exception is in or not (the unexpected call); a rethrow with
 /// no current exception, with one (in the current specification, out of it naming
-/// `std::bad_exception` or not), with a current one that is a rethrow too; a foreign exception
-/// (recursive: `terminate` and the throw); no try blocks with a specification left over; a state
-/// past the highest; a magic number's recursive bit as a byte.
+/// `std::bad_exception` or not: `terminate`), with a current one that is a rethrow too
+/// (`_inconsistency`); a foreign exception (recursive: `terminate`); no try blocks with a
+/// specification left over (`_inconsistency`); a state past the highest (`_inconsistency`); a magic
+/// number's recursive bit as a byte; a state below -1 (`_inconsistency`).
 const SEARCHES: &[Search] = &[
     search(REC_THROW, 0, 0, 1, 3),
     Search {
@@ -711,20 +738,32 @@ const SEARCHES: &[Search] = &[
         stops: true,
         ..search(REC_RETHROW, REC_THROW, SPEC_OUT, 1, 3)
     },
-    search(REC_RETHROW, REC_RETHROW, 0, 1, 0),
+    Search {
+        stops: true,
+        ..search(REC_RETHROW, REC_RETHROW, 0, 1, 0)
+    },
     search(REC_FOREIGN, 0, 0, 1, 3),
     Search {
         recursive: 1,
         stops: true,
         ..search(REC_FOREIGN, 0, 0, 1, 3)
     },
-    search(REC_FOREIGN, 0, SPEC_IN, 1, 0),
-    search(REC_THROW, 0, 0, 7, 3),
+    Search {
+        stops: true,
+        ..search(REC_FOREIGN, 0, SPEC_IN, 1, 0)
+    },
+    Search {
+        stops: true,
+        ..search(REC_THROW, 0, 0, 7, 3)
+    },
     Search {
         recursive: 0x100,
         ..search(REC_THROW, 0, 0, 2, 3)
     },
-    search(REC_THROW, 0, 0, 0xffff_fffe, 3),
+    Search {
+        stops: true,
+        ..search(REC_THROW, 0, 0, 0xffff_fffe, 3)
+    },
 ];
 
 #[test]
@@ -766,7 +805,8 @@ fn find_handler() {
 /// `STATUS_UNWIND_CONSOLIDATE`, or a C++ exception, or a magic below 0x19930522 (the search);
 /// unwinding at nesting 0 and deeper, with no states; no try blocks (an old magic, no
 /// specification, a specification: the search); a forward-compatible handler, a newer magic
-/// without one; a plain search.
+/// without one; a plain search. A foreign exception reaching the search recursively (1, 4, 5, and
+/// 13's, whose magic is not a throw's) calls `terminate` there: the run stops.
 const HANDLERS: &[[u32; 8]] = &[
     [REC_FOREIGN, 0, MAGIC_3, 1, 6, 3, 0, 0],
     [REC_FOREIGN, 1, MAGIC_3, 1, 6, 3, 0, 0],
@@ -796,6 +836,7 @@ fn internal_cxx_frame_handler() {
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
         Input::Of(&[0, 0x101]),
     ])
+    .expect_stops(|case| matches!(case.word(0), 1 | 4 | 5 | 13) && case.word(1) & 0xff != 0)
     .setup(|e, case| {
         let [record, rethrow, magic, flags, states, tries, spec, nesting] =
             HANDLERS[case.word(0) as usize];
