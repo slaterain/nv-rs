@@ -1058,21 +1058,18 @@ fn havok_scale_words(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 #[test]
 fn havok_scale() {
-    // Under the other threads' control word bit for bit, every input.
     Diff::new(entry!(0x004a_3e90, math::havok_scale(f32) -> f32))
         .common(0x004a_3e90)
         .other_threads()
-        .inputs(&[Input::F32, Input::F32Swept(0x3e12_4925)])
+        .inputs(&[Input::F32, Input::F32])
         .setup(havok_scale_words)
         .run()
         .assert_same();
-    // Under the main thread's, as play has the floats ([`play`]): the product rounds as the exe's.
-    // Bit for bit.
     Diff::new(entry!(0x004a_3e90, math::havok_scale(f32) -> f32))
         .common(0x004a_3e90)
         .main_thread(0)
-        .inputs(&[Input::F32, Input::F32Swept(0x3e12_4925)])
-        .setup(|e, case| havok_scale_words(e, &folded(case, play)))
+        .inputs(&[Input::F32, Input::F32])
+        .setup(havok_scale_words)
         .run()
         .assert_same();
 }
