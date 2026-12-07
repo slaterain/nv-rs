@@ -120,10 +120,10 @@ fn counted(e: &mut Engine, count: u32) -> u32 {
     object
 }
 
-/// The crt functions the tests with [`Trees::trees_crt_by_address`] reach, which run as their
-/// translations there. Among them `asin` (`00ec9610`), a crt member: its translation reaches its x87
-/// body's helpers both plainly and by address, so a test that reaches it names no crt family and has
-/// [`asin_stand_in`], as `typed_dispatch`'s tree tests do.
+/// The crt functions the tests with [`Trees::trees_crt_by_address`] reach with `typed_call!`,
+/// which run as their translations there. Those tests reach `asin` (`00ec9610`), a crt member,
+/// with `e.call`: its translation reaches its x87 body's helpers both plainly and by address, so
+/// they name no crt family and have [`asin_stand_in`], as `typed_dispatch`'s tree tests do.
 const CRT_BY_ADDRESS: &[u32] = &[
     0x0040_1000,
     0x0040_1460,
@@ -134,7 +134,6 @@ const CRT_BY_ADDRESS: &[u32] = &[
     0x00ec_62c0,
     0x00ec_6cde,
     0x00ec_75b1,
-    0x00ec_9610,
     0x00ec_9760,
 ];
 
