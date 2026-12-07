@@ -366,18 +366,6 @@ fn world(e: &mut Engine) {
         (MALLOC, 0x0cdf, |e, a| heap_block(e, a[0])),
         (FREE, 0xd291, zero),
         (SET_ERROR_MODE, 0x1dac, |e, _| e.mem.u32(ERROR_MODE)),
-        (STRCPY_S, 0x65a6, |e, a| {
-            let mut i = 0;
-            loop {
-                let b = e.mem.u8(a[2] + i);
-                e.mem.set_u8(a[0] + i, b);
-                if b == 0 {
-                    break;
-                }
-                i += 1;
-            }
-            e.mem.u32(STRCPY_ANSWER)
-        }),
         (INVOKE_WATSON, 0x7b08, zero),
         (CRT_MESSAGE_BOX_A, 0x1c43, one),
         (EXIT_PROCESS, 0x90ec, zero),
@@ -392,6 +380,23 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(STD_HANDLE, 0x44);
     e.mem.set_u32(NAME_LENGTH, 0x20);
     e.mem.set_u32(ERROR_MODE, 2);
+}
+
+/// `strcpy_s`, a member of the family, for the test that names none ([`nmsg_write_strcpy_s_fails`]):
+/// copies and answers the case's word.
+fn strcpy_s_stand_in(e: &mut Engine) {
+    stand_in(e, STRCPY_S, 0x65a6, |e, a| {
+        let mut i = 0;
+        loop {
+            let b = e.mem.u8(a[2] + i);
+            e.mem.set_u8(a[0] + i, b);
+            if b == 0 {
+                break;
+            }
+            i += 1;
+        }
+        e.mem.u32(STRCPY_ANSWER)
+    });
 }
 
 /// A locale info from the heap with `count` references and the C `lc_time`.
@@ -604,7 +609,7 @@ fn error_mode(e: &mut Engine, mode: u32) {
 
 /// Each kind of number (the table's first and last, the new line, a long text whose `strcat_s`
 /// fails, one not in the table) on a console (with a handle, without, -1) and in a box (a name
-/// short, at the edge, cut, at its longest, or none; `strcpy_s` failing).
+/// short, at the edge, cut, at its longest, or none).
 #[test]
 fn nmsg_write() {
     Diff::new(entry!(0x00ed_290c, threads::nmsg_write(u32)))
@@ -614,13 +619,39 @@ fn nmsg_write() {
             Input::Of(&[2, 0, 1, 3]),
             Input::Of(&[0x44, 0, u32::MAX]),
             Input::Of(&[0x20, 0, 0x3b, 0x3c, 0x104]),
-            Input::Of(&[0, 0x22]),
         ])
         .setup(with(|e, case| {
             error_mode(e, case.word(1));
             e.mem.set_u32(STD_HANDLE, case.word(2));
             e.mem.set_u32(NAME_LENGTH, case.word(3));
-            e.mem.set_u32(STRCPY_ANSWER, case.word(4));
+            for at in (MESSAGE_BUFFER..0x0127_045c).step_by(4) {
+                e.mem.set_u32(at, 0x2e2e_2e2e);
+            }
+            vec![case.word(0)]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// The box with `strcpy_s` failing, which the real one never does on these texts: it stands in, so
+/// the test names no family of the C runtime and every member goes by address on both sides.
+#[test]
+fn nmsg_write_strcpy_s_fails() {
+    let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+    Diff::new(entry!(0x00ed_290c, threads::nmsg_write(u32)))
+        .goes_by_address(&members)
+        .max_calls(MAX_CALLS)
+        .inputs(&[
+            Input::Of(&[0x02, 0x7b]),
+            Input::Of(&[2, 3]),
+            Input::Of(&[0x20, 0, 0x104]),
+            Input::Of(&[0, 0x22]),
+        ])
+        .setup(with(|e, case| {
+            strcpy_s_stand_in(e);
+            error_mode(e, case.word(1));
+            e.mem.set_u32(NAME_LENGTH, case.word(2));
+            e.mem.set_u32(STRCPY_ANSWER, case.word(3));
             for at in (MESSAGE_BUFFER..0x0127_045c).step_by(4) {
                 e.mem.set_u32(at, 0x2e2e_2e2e);
             }

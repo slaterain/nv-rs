@@ -51,13 +51,13 @@ const EMFILE: u32 = 0x18;
 const EACCES: u32 = 0xd;
 
 /// `errno` (`00ec85e3`) set to `code`.
-fn set_errno(e: &mut Engine, code: u32) {
+pub(super) fn set_errno(e: &mut Engine, code: u32) {
     let slot: Ptr = typed_call!(FAMILY, 0x00ec_85e3, math::errno(e));
     e.mem.set_u32(slot.addr(), code);
 }
 
 /// `errno` set to `EINVAL` and the invalid-parameter report with five zeros, as each refusal does.
-fn refuse(e: &mut Engine) {
+pub(super) fn refuse(e: &mut Engine) {
     set_errno(e, EINVAL);
     typed_call!(
         FAMILY,

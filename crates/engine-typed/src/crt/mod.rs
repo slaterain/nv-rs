@@ -19,7 +19,8 @@
 //! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
 //! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
 //! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
-//! `_CIasin` and `__aulldvrm` (`arith.rs`).
+//! `_CIasin` and `__aulldvrm` (`arith.rs`). The translation's `crt/stat.rs`, `crt/stdio.rs`,
+//! `crt/str2.rs` and `crt/string.rs` are in `stat.rs`, `stdio_b.rs`, `str2.rs` and `string_b.rs`.
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -57,9 +58,13 @@ pub mod mem;
 pub mod output;
 pub mod platform;
 pub mod runtime;
+pub mod stat;
 pub mod stdio;
+pub mod stdio_b;
+pub mod str2;
 pub mod stream;
 pub mod string;
+pub mod string_b;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
@@ -707,6 +712,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         ),
     ];
     all.extend(stdio::funcs());
+    all.extend(stat::funcs());
+    all.extend(stdio_b::funcs());
+    all.extend(str2::funcs());
+    all.extend(string_b::funcs());
     all.extend(thread_data::funcs());
     all.extend(runtime::funcs());
     all.extend(text::funcs());

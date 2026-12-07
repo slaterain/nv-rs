@@ -1,4 +1,5 @@
-//! The streams (`engine_typed::crt::stdio`), each against its translation.
+//! The streams (`engine_typed::crt::stdio` and the reading side, `stdio_b`), each against its
+//! translation.
 //!
 //! The streams, their buffers and the bytes written sit in a page of their own ([`ST`]); the handle
 //! table (`__pioinfo`) has one block of entries ([`IOINFO`]); the lock table's sections are all set
@@ -12,9 +13,11 @@
 //! `_ftbuf` or `_flsbuf` (natives with suites of their own) stand those in and name no family of
 //! the C runtime ([`Io`]). There every member runs translated on both sides, so the typed callers'
 //! direct calls into the members are compared in the other tests and suites, not in these.
+//! The reading side's tests stand in `ReadFile`, `SetFilePointer`, `MultiByteToWideChar`,
+//! `MoveFileA`, `_filbuf`, `__malloc_crt` and `free` too ([`readers`]).
 
 use super::*;
-use engine_typed::crt::stdio;
+use engine_typed::crt::{stdio, stdio_b};
 
 /// The page of the streams: the stream, its buffer, the bytes written and the control words.
 const ST: u32 = 0x0506_0000;
@@ -719,6 +722,656 @@ fn access() {
             vec![case.word(0), case.word(1)]
         })
         .max_cases(300)
+        .run()
+        .assert_same();
+}
+
+// ---- The reading side (`engine_typed::crt::stdio_b`) ----
+
+/// What the reading side's stand-ins read: the bytes `ReadFile` hands out, those `_filbuf` hands
+/// out, and the buffer the handle reads go into.
+const SOURCE: u32 = ST + 0x600;
+const FILL: u32 = ST + 0x700;
+const READ_INTO: u32 = ST + 0xa00;
+/// Their control words: the source's length and position, the `ReadFile` call that fails (or, from
+/// 0x100 on, claims one byte more than asked), the call count, the file position, the end,
+/// `SetFilePointer`'s call that fails, its call count, `_filbuf`'s length and position, the
+/// `MoveFileA` answer, whether `__malloc_crt` and `MultiByteToWideChar` fail.
+const SOURCE_LENGTH: u32 = CTRL + 0x20;
+const SOURCE_AT: u32 = CTRL + 0x24;
+const READ_FAILS: u32 = CTRL + 0x28;
+const READ_CALLS: u32 = CTRL + 0x2c;
+const POSITION: u32 = CTRL + 0x30;
+const END: u32 = CTRL + 0x34;
+const SEEK_FAILS: u32 = CTRL + 0x38;
+const SEEK_CALLS: u32 = CTRL + 0x3c;
+const FILL_LENGTH: u32 = CTRL + 0x40;
+const FILL_AT: u32 = CTRL + 0x44;
+const MOVE_ANSWER: u32 = CTRL + 0x48;
+const MALLOC_FAILS: u32 = CTRL + 0x4c;
+const WIDE_FAILS: u32 = CTRL + 0x50;
+
+/// What `ReadFile` reads, by the case's source word: CR-LF with a CR at the end and an LF after it,
+/// a Ctrl-Z, an LF first and two CRs at the end, UTF-8 with a sequence cut at the end, UTF-16 with
+/// CR-LF and a CR at the end, a CR then something else, nothing.
+const SOURCES: &[&[u8]] = &[
+    b"ab\r\ncd\r\nef",
+    b"x\ry\x1az",
+    b"\nfoo\r\rq",
+    b"h\xc3\xa9\xe2\x82\xac\xe2\x82",
+    b"a\0\r\0\n\0b\0\r\0c\0",
+    b"\r\r\rx",
+    b"",
+];
+
+/// The stand-ins of the reading side: `ReadFile`, `SetFilePointer`, `MultiByteToWideChar`,
+/// `MoveFileA`, `_filbuf`, `__malloc_crt` and `free`, each logging its words but the stack's, and
+/// the UTF-8 trail-byte table. The file's bytes are [`SOURCES`]' `source`, `_filbuf`'s the first
+/// `fill` of "xy\nz" and more.
+fn readers(e: &mut Engine, source: u32, fill: u32) {
+    let bytes = SOURCES[source as usize];
+    e.mem.write(SOURCE, bytes);
+    e.mem.set_u32(SOURCE_LENGTH, bytes.len() as u32);
+    e.mem.write(FILL, b"xy\nzw\nuvtsrqponm");
+    e.mem.set_u32(FILL_LENGTH, fill);
+    e.mem.set_u32(POSITION, 0x40);
+    e.mem.set_u32(END, 0x80);
+    for c in 0..0x100u32 {
+        let trail = match c {
+            0xc0..=0xdf => 1,
+            0xe0..=0xef => 2,
+            0xf0..=0xf7 => 3,
+            _ => 0,
+        };
+        e.mem.set_u8(0x011c_2790 + c, trail);
+    }
+    e.register(0x00fd_f080, |e, a| {
+        log(e, 0xf080, a[0]);
+        log(e, 0xf080, a[2]);
+        let calls = e.mem.u32(READ_CALLS) + 1;
+        e.mem.set_u32(READ_CALLS, calls);
+        let fails = e.mem.u32(READ_FAILS);
+        if fails == calls {
+            e.mem.set_u32(a[3], 0);
+            return ret(0);
+        }
+        let at = e.mem.u32(SOURCE_AT);
+        let n = a[2].min(e.mem.u32(SOURCE_LENGTH) - at);
+        for i in 0..n {
+            let b = e.mem.u8(SOURCE + at + i);
+            e.mem.set_u8(a[1] + i, b);
+        }
+        e.mem.set_u32(SOURCE_AT, at + n);
+        e.mem
+            .set_u32(a[3], if fails == 0x100 + calls { a[2] + 1 } else { n });
+        ret(1)
+    });
+    e.register(0x00fd_f240, |e, a| {
+        log(e, 0xf240, a[1]);
+        log(e, 0xf240, a[3]);
+        let calls = e.mem.u32(SEEK_CALLS) + 1;
+        e.mem.set_u32(SEEK_CALLS, calls);
+        if e.mem.u32(SEEK_FAILS) == calls {
+            return ret(u32::MAX);
+        }
+        let base = match a[3] {
+            0 => 0,
+            1 => e.mem.u32(POSITION),
+            _ => e.mem.u32(END),
+        };
+        let position = base.wrapping_add(a[1]);
+        e.mem.set_u32(POSITION, position);
+        if a[2] != 0 {
+            e.mem.set_u32(a[2], 0);
+        }
+        ret(position)
+    });
+    e.register(0x00fd_f128, |e, a| {
+        for w in [a[0], a[1], a[3], a[5]] {
+            log(e, 0xf128, w);
+        }
+        if e.mem.u32(WIDE_FAILS) != 0 {
+            return ret(0);
+        }
+        let n = a[3].min(a[5]);
+        for i in 0..n {
+            let b = e.mem.u8(a[2] + i);
+            e.mem.set_u16(a[4] + 2 * i, u16::from(b));
+        }
+        ret(n)
+    });
+    e.register(0x00fd_f188, |e, _| {
+        log(e, 0xf188, 0);
+        ret(e.mem.u32(MOVE_ANSWER))
+    });
+    e.register(0x00ed_c81f, |e, a| {
+        log(e, 0xc81f, a[0]);
+        let at = e.mem.u32(FILL_AT);
+        if at >= e.mem.u32(FILL_LENGTH) {
+            return ret(u32::MAX);
+        }
+        e.mem.set_u32(FILL_AT, at + 1);
+        ret(u32::from(e.mem.u8(FILL + at)))
+    });
+    e.register(0x00ed_0cdf, |e, a| {
+        log(e, 0x0cdf, a[0]);
+        if e.mem.u32(MALLOC_FAILS) != 0 {
+            return ret(0);
+        }
+        let block = e.mem.alloc(a[0]);
+        ret(block)
+    });
+    e.register(0x00ec_d291, |e, _| {
+        log(e, 0xd291, 0);
+        ret(0)
+    });
+}
+
+#[test]
+fn rename() {
+    Diff::new(entry!(0x00ec_862c, stdio_b::rename(Ptr, Ptr) -> i32))
+        .common()
+        .inputs(&[Input::Of(&[1, 0]), Input::Of(&[0, 2, 5, 0x50])])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            e.mem.set_u32(MOVE_ANSWER, case.word(0));
+            e.mem.set_u32(LAST_ERROR, case.word(1));
+            vec![PAGE + 0x10, PAGE + 0x20]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `_fopen_s` with no out pointer, and storing what `_fsopen` gives (a stream, or none with
+/// `errno`).
+#[test]
+fn fopen_s() {
+    Diff::new(entry!(
+        0x00ec_9a5e,
+        stdio_b::fopen_s(Ptr, Ptr, Ptr) -> u32
+    ))
+    .io()
+    .inputs(&[
+        Input::Of(&[OUT + 0x100, 0]),
+        Input::Of(NAMES),
+        Input::Of(&[PAGE + 0x10, 0]),
+        Input::Of(GOT),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        io_stand_ins(e);
+        e.mem.set_u32(GETSTREAM_ANSWER, case.word(3));
+        vec![case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn feof() {
+    Diff::new(entry!(0x00ec_dacc, stdio_b::feof(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[STREAM, 0]), Input::Of(&[0x10, 0, 0x8019])])
+        .setup(|e, case| {
+            streams(e);
+            e.mem.set_u32(STREAM + 0xc, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `__finally` blocks unlock `_iob`'s streams and others.
+#[test]
+fn fgets_finally() {
+    Diff::new(entry!(0x00ec_c244, stdio_b::fgets_finally(Ptr)))
+        .common()
+        .inputs(&[Input::Of(LOCKED_STREAMS), Input::Of(&[0, 0x8000])])
+        .setup(|e, case| {
+            streams(e);
+            e.mem.set_u32(case.word(0) + 0xc, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn fclose_finally() {
+    Diff::new(entry!(0x00ec_997b, stdio_b::fclose_finally(Ptr)))
+        .common()
+        .inputs(&[Input::Of(LOCKED_STREAMS), Input::Of(&[0, 0x8000])])
+        .setup(|e, case| {
+            streams(e);
+            e.mem.set_u32(case.word(0) + 0xc, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `fgets` refused (a null buffer with a count, a negative count, no stream), of a count of 0 and 1,
+/// from a string stream or one whose handle is open, in a text mode, for unicode, -1 or -2; the
+/// line from the buffer, then from `_filbuf`, ending at a `\n`, the count or the end.
+#[test]
+fn fgets() {
+    Diff::new(entry!(0x00ec_c104, stdio_b::fgets(Ptr, i32, Ptr) -> Ptr))
+        .common()
+        .max_cases(500)
+        .inputs(&[
+            Input::Of(&[OUT + 0x100, 0]),
+            Input::Of(&[8, 0, 1, 2, 3, 0x20, 0xffff_ffff]),
+            Input::Of(&[STREAM, 0]),
+            Input::Of(&[0x1, 0x41]),
+            Input::Of(&[OPEN, TEXT_MODE, UNICODE, 0xffff_ffff, 0xffff_fffe]),
+            Input::Of(&[2, 0, 6]),
+            Input::Of(&[3, 0, 0x10]),
+        ])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, case.word(6));
+            e.mem.write(BUFFER, b"pq\nrstuv");
+            stream(e, STREAM, 0, case.word(5), case.word(3), case.word(4), 8);
+            vec![case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `strtok_s` refused (no context, no delimiters, no string and no `*context`), from a string or
+/// from `*context`, with delimiters that do and don't occur.
+#[test]
+fn strtok_s() {
+    Diff::new(entry!(
+        0x00ec_c5f8,
+        stdio_b::strtok_s(Ptr, Ptr, Ptr) -> Ptr
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        e.mem.write(OUT + 0x100, b",,a,b;;c\0");
+        e.mem.write(OUT + 0x120, b";;;\0");
+        e.mem.write(OUT + 0x140, b",;\0");
+        e.mem.write(OUT + 0x148, b"#\0");
+        let string = [0, OUT + 0x100, OUT + 0x120, PAGE][case.word(0) as usize];
+        let delimiters = [0, OUT + 0x140, OUT + 0x148][case.word(1) as usize];
+        let context = OUT + 0x160;
+        e.mem
+            .set_u32(context, if case.word(2) == 1 { OUT + 0x103 } else { 0 });
+        let context = if case.word(2) == 2 { 0 } else { context };
+        vec![string, delimiters, context]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Handle 3 made what a case says: its `osfile` (binary, text, a text device, a text pipe, at its
+/// end, text with `FCRLF`), its mode (ANSI, UTF-8, UTF-16) and its look-ahead bytes (none, or
+/// three).
+fn handle_state(e: &mut Engine, osfile: u32, mode: u32, ahead: u32) {
+    let entry = IOINFO + 0x40 * OPEN;
+    e.mem.set_u8(entry + 4, osfile as u8);
+    e.mem.set_u8(entry + 0x24, mode as u8);
+    let (a, b, c) = if ahead != 0 {
+        (b'K', b'L', b'M')
+    } else {
+        (0xa, 0xa, 0xa)
+    };
+    e.mem.set_u8(entry + 5, a);
+    e.mem.set_u8(entry + 0x25, b);
+    e.mem.set_u8(entry + 0x26, c);
+}
+
+const OSFILES: &[u32] = &[0x81, 0x01, 0xc1, 0x89, 0x83, 0x85];
+
+/// `_read_nolock` of handle 3 in every state ([`handle_state`]) from every source ([`SOURCES`]),
+/// with `ReadFile` failing or claiming too much on its first or second call, `__malloc_crt` and
+/// `MultiByteToWideChar` failing, and the look-ahead's seek back; and the refusals (-2, out of range,
+/// not open, a count above 0x7fffffff, a null buffer, an odd count in UTF-8 or UTF-16).
+#[test]
+fn read_nolock() {
+    Diff::new(entry!(
+        0x00ed_c94a,
+        stdio_b::read_nolock(u32, Ptr, u32) -> i32
+    ))
+    .common()
+    .max_cases(900)
+    .inputs(&[
+        Input::Of(&[OPEN, CLOSED, 0xffff_fffe, 0x40]),
+        Input::Of(&[READ_INTO, 0]),
+        Input::Of(&[0x10, 0, 1, 3, 6, 0x8000_0000]),
+        Input::Of(OSFILES),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1, 2, 0x101, 0x102]),
+        Input::Of(&[0, 1, 2, 3]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, case.word(5), 0);
+        handle_state(e, case.word(3), case.word(4), case.word(6));
+        e.mem.set_u32(READ_FAILS, case.word(7));
+        e.mem
+            .set_u32(LAST_ERROR, [5, 0x6d, 6, 0][(case.word(8) & 3) as usize]);
+        match case.word(8) {
+            1 => e.mem.set_u32(MALLOC_FAILS, 1),
+            2 => e.mem.set_u32(WIDE_FAILS, 1),
+            3 => e.mem.set_u32(SEEK_FAILS, 1),
+            _ => {}
+        }
+        vec![case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `_read`'s own refusals, and `_read_nolock` under the handle's lock.
+#[test]
+fn read() {
+    Diff::new(entry!(0x00ed_cf0c, stdio_b::read(u32, Ptr, u32) -> i32))
+        .common()
+        .inputs(&[
+            Input::Of(&[OPEN, CLOSED, 0xffff_fffe, 0x40]),
+            Input::Of(&[0x10, 0, 0x8000_0000]),
+            Input::Of(&[0x81, 0x01]),
+            Input::Of(&[0, 2]),
+        ])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            handle_state(e, case.word(2), 0, 0);
+            e.mem.set_u32(READ_FAILS, case.word(3) >> 1);
+            e.mem.set_u32(LAST_ERROR, case.word(3));
+            vec![case.word(0), READ_INTO, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `_lseek` of a handle open, not open, -2 or out of range, from each origin, `SetFilePointer`
+/// failing with an error or none.
+#[test]
+fn lseek() {
+    Diff::new(entry!(0x00ed_d07e, stdio_b::lseek(u32, u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(&[OPEN, CLOSED, 0xffff_fffe, 0x40]),
+            Input::Of(&[0, 0x10, 0xffff_fff0]),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1]),
+            Input::Of(&[6, 0]),
+        ])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            handle_state(e, 0x83, 0, 0);
+            e.mem.set_u32(SEEK_FAILS, case.word(3));
+            e.mem.set_u32(LAST_ERROR, case.word(4));
+            vec![case.word(0), case.word(1), case.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The streams the position is asked of, by kind: (flags, room, offset in the buffer, buffer size):
+/// unbuffered, read and written ones with their own buffer, a set buffer, read-write, neither,
+/// at a Ctrl-Z, more than 0x200 read, a negative count.
+const TELLERS: &[(u32, u32, u32, u32)] = &[
+    (0x1, 4, 0, 0),
+    (0x9, 4, 3, 0x10),
+    (0x109, 0, 6, 0x10),
+    (0x409, 5, 2, 0x10),
+    (0xa, 0, 5, 0x10),
+    (0x88, 2, 4, 0x10),
+    (0x8, 2, 4, 0x10),
+    (0x2009, 3, 4, 0x10),
+    (0x9, 0x300, 2, 0x400),
+    (0x9, 0xffff_fffc, 2, 0x10),
+];
+
+/// A stream at [`STREAM`] of kind `kind` ([`TELLERS`]) on handle 3, its buffer holding `\n`s.
+fn teller(e: &mut Engine, kind: u32) {
+    e.mem.write(BUFFER, b"a\nb\n\ncdef\ngh\nijkl");
+    let (flags, room, held, size) = TELLERS[kind as usize];
+    stream(e, STREAM, held, room, flags, OPEN, size);
+}
+
+/// `_ftell_nolock` of every kind of stream ([`TELLERS`]) on a binary, text or `FCRLF` text handle,
+/// at position 0, mid-file or at its end, each seek failing.
+#[test]
+fn ftell_nolock() {
+    let kinds: Vec<u32> = (0..TELLERS.len() as u32).collect();
+    let kinds: &'static [u32] = kinds.leak();
+    Diff::new(entry!(0x00ec_b3c5, stdio_b::ftell_nolock(Ptr) -> u32))
+        .common()
+        .max_cases(600)
+        .inputs(&[
+            Input::Of(kinds),
+            Input::Of(&[0x81, 0x01, 0x85]),
+            Input::Of(&[0x40, 0, 0x80, 0x8000_0000]),
+            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[STREAM, 0]),
+        ])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            handle_state(e, case.word(1), 0, 0);
+            teller(e, case.word(0));
+            e.mem.set_u32(POSITION, case.word(2));
+            e.mem.set_u32(SEEK_FAILS, case.word(3));
+            e.mem.set_u32(LAST_ERROR, 6);
+            vec![case.word(4)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ftell() {
+    Diff::new(entry!(0x00ec_b562, stdio_b::ftell(Ptr) -> u32))
+        .common()
+        .inputs(&[Input::Of(&[STREAM, 0]), Input::Of(&[1, 2, 4])])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            handle_state(e, 0x81, 0, 0);
+            teller(e, case.word(1));
+            vec![case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `_fseek_nolock` of every kind of stream from each origin, its flush writing all or failing, the
+/// seek failing.
+#[test]
+fn fseek_nolock() {
+    let kinds: Vec<u32> = (0..TELLERS.len() as u32).collect();
+    let kinds: &'static [u32] = kinds.leak();
+    Diff::new(entry!(
+        0x00ec_b5d0,
+        stdio_b::fseek_nolock(Ptr, u32, u32) -> u32
+    ))
+    .common()
+    .max_cases(500)
+    .inputs(&[
+        Input::Of(kinds),
+        Input::Of(&[0x10, 0, 0xffff_fff8]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 2]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, 0, 0);
+        handle_state(e, 0x81, 0, 0);
+        teller(e, case.word(0));
+        e.mem.set_u32(WRITE_MODE, case.word(3));
+        e.mem.set_u32(SEEK_FAILS, case.word(4));
+        e.mem.set_u32(LAST_ERROR, 6);
+        vec![STREAM, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fseek() {
+    Diff::new(entry!(0x00ec_b65a, stdio_b::fseek(Ptr, u32, u32) -> u32))
+        .common()
+        .inputs(&[
+            Input::Of(&[STREAM, 0]),
+            Input::Of(&[0, 1, 2, 3, 0xffff_ffff]),
+            Input::Of(&[1, 2]),
+        ])
+        .setup(|e, case| {
+            streams(e);
+            readers(e, 0, 0);
+            handle_state(e, 0x81, 0, 0);
+            teller(e, case.word(2));
+            vec![case.word(0), 4, case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The destination of the stream reads, and its sizes: unknown (-1), room, too little, none.
+const DESTINATION: u32 = ST + 0xc00;
+const DESTINATION_SIZES: &[u32] = &[0xffff_ffff, 0x80, 5, 0];
+
+/// The streams read from, by kind: (flags, room, buffer size): buffered with bytes, buffered and
+/// empty with a buffer size of 8 or 0, an error count, unbuffered.
+const READERS: &[(u32, u32, u32)] = &[
+    (0x109, 6, 8),
+    (0x9, 0, 8),
+    (0x109, 0, 0),
+    (0x9, 0xffff_ffff, 8),
+    (0x1, 0, 0x200),
+    (0x1, 3, 2),
+];
+
+/// `_fread_nolock_s`: refused (no destination, no stream, a count too big for the element size), the
+/// bytes from the stream's buffer, from the handle in whole buffers (`_read` reading all, failing or
+/// at the end) and from `_filbuf` a byte at a time, each with the destination big enough or not.
+#[test]
+fn fread_nolock_s() {
+    let kinds: Vec<u32> = (0..=READERS.len() as u32).collect();
+    let kinds: &'static [u32] = kinds.leak();
+    Diff::new(entry!(
+        0x00ec_b108,
+        stdio_b::fread_nolock_s(Ptr, u32, u32, u32, Ptr) -> u32
+    ))
+    .common()
+    .max_cases(800)
+    .inputs(&[
+        Input::Of(&[DESTINATION, 0]),
+        Input::Of(DESTINATION_SIZES),
+        Input::Of(&[1, 0, 4, 3]),
+        Input::Of(&[5, 0, 1, 0x20, 0x4000_0001]),
+        Input::Of(kinds),
+        Input::Of(&[0, 1, 6]),
+        Input::Of(&[0, 1, 3]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, case.word(5), 6);
+        handle_state(e, 0x01, 0, 0);
+        e.mem.set_u32(READ_FAILS, case.word(6));
+        e.mem.set_u32(LAST_ERROR, 6);
+        e.mem.write(BUFFER, b"0123456789");
+        let at = match READERS.get(case.word(4) as usize) {
+            Some(&(flags, room, size)) => {
+                stream(e, STREAM, 0, room, flags, OPEN, size);
+                STREAM
+            }
+            None => 0,
+        };
+        vec![case.word(0), case.word(1), case.word(2), case.word(3), at]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fread_s() {
+    Diff::new(entry!(
+        0x00ec_b312,
+        stdio_b::fread_s(Ptr, u32, u32, u32, Ptr) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(DESTINATION_SIZES),
+        Input::Of(&[1, 0, 2]),
+        Input::Of(&[4, 0]),
+        Input::Of(&[STREAM, 0]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, 0, 6);
+        handle_state(e, 0x01, 0, 0);
+        e.mem.write(BUFFER, b"0123456789");
+        stream(e, STREAM, 0, 6, 0x109, OPEN, 8);
+        vec![
+            DESTINATION,
+            case.word(0),
+            case.word(1),
+            case.word(2),
+            case.word(3),
+        ]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn fread() {
+    Diff::new(entry!(
+        0x00ec_b3a8,
+        stdio_b::fread(Ptr, u32, u32, Ptr) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[1, 0, 2]),
+        Input::Of(&[4, 0, 0x10]),
+        Input::Of(&[STREAM, 0]),
+    ])
+    .setup(|e, case| {
+        streams(e);
+        readers(e, 1, 6);
+        handle_state(e, 0x01, 0, 0);
+        e.mem.write(BUFFER, b"0123456789");
+        stream(e, STREAM, 0, 6, 0x109, OPEN, 8);
+        vec![DESTINATION, case.word(0), case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// `printf` with no format, and with none to three arguments to `stdout`.
+#[test]
+fn printf() {
+    Diff::new((0x00ec_9d4a, stdio_b::printf_entry as AbiFn))
+        .io()
+        .inputs(&[Input::Of(&[PAGE + 0x10, 0]), Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            streams(e);
+            io_stand_ins(e);
+            stream(e, IOB + 0x20, 0, 0, 0x2, 1, 0);
+            let mut words = vec![case.word(0)];
+            words.extend(
+                [0x1111, 0x2222_0000, 0xffff_ffff]
+                    .iter()
+                    .take(case.word(1) as usize),
+            );
+            words
+        })
         .run()
         .assert_same();
 }

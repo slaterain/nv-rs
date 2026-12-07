@@ -45,8 +45,9 @@ trait SpeedtreeCases {
 
 impl SpeedtreeCases for Diff {
     fn speedtree(self) -> Diff {
+        // `atof` and `atol` stand in (`spline_world`), so the C runtime's members go by address.
         self.family(&SPEEDTREE)
-            .family(&CRT)
+            .goes_by_address(&(CRT.funcs)().iter().map(|f| f.0).collect::<Vec<_>>())
             .family(&FORMS)
             .family(&leaf::LEAVES)
             // The Forms natives inline these string and allocator members.
@@ -62,7 +63,7 @@ impl SpeedtreeCases for Diff {
                 0x0065_f7f0,
                 0x0068_15c0,
                 0x0082_5c00,
-                // The native CRT sqrt answers its dispatcher and body in place.
+                // The CRT sqrt's dispatcher and body, which its native answers in place.
                 0x00ed_27c5,
                 0x00ec_605d,
             ])

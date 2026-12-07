@@ -438,9 +438,8 @@ impl Common for Diff {
     }
 }
 
-/// What the translations reach plainly: `memset` and `atol`'s body.
+/// What the translations reach plainly: `memset`.
 const MEMSET: u32 = 0x00ec_61c0;
-const ATOL: u32 = 0x00ec_a6bd;
 
 // ---- __updatetmbcinfo ----
 
@@ -527,7 +526,7 @@ const CTYPE_SCENARIOS: &[u32] = &[
 fn isctype_l() {
     Diff::new(entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32))
         .common()
-        .translation_calls_plainly(&[MEMSET, ATOL])
+        .translation_calls_plainly(&[MEMSET])
         .max_cases(700)
         .inputs(&[
             Input::Of(&[
@@ -562,7 +561,7 @@ fn crt_get_string_type_a() {
         locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, ATOL])
+    .translation_calls_plainly(&[MEMSET])
     .inputs(&[
         Input::Of(&[LOCALE, 0]),
         Input::Of(&[0, 1252]),
@@ -665,7 +664,7 @@ fn crt_get_string_type_a_stat_ansi() {
         locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .translation_calls_plainly(&[MEMSET, ATOL])
+    .translation_calls_plainly(&[MEMSET])
     .inputs(&[
         Input::Of(&[0, 1252, 932]),
         Input::Of(&[0, 0x409, 0x411]),
@@ -695,7 +694,6 @@ fn crt_get_string_type_a_stat_ansi() {
 fn ansicp() {
     Diff::new(entry!(0x00ee_13e5, locale::ansicp(u32) -> u32))
         .common()
-        .translation_calls_plainly(&[ATOL])
         .inputs(&[Input::Of(&[0x409, 0x411, 0x405]), Input::Of(&[0, GLI_FAIL])])
         .setup(|e, case| {
             world(e, case.word(1), 0);

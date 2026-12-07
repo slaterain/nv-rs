@@ -24,11 +24,9 @@ const UMASK: u32 = 0x0126_fdb8;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `_write_nolock` (`00edc010`), `_read_nolock` (`00edc94a`), both cdecl: handle, buffer, count;
-/// `_chsize_nolock` (`00ee5fc4`, cdecl: handle, 64-bit size) and `_get_fmode` (`00ee6236`, cdecl:
-/// the address of a word).
+/// `_write_nolock` (`00edc010`, cdecl: handle, buffer, count), `_chsize_nolock` (`00ee5fc4`, cdecl:
+/// handle, 64-bit size) and `_get_fmode` (`00ee6236`, cdecl: the address of a word).
 const WRITE_NOLOCK: u32 = 0x00ed_c010;
-const READ_NOLOCK: u32 = 0x00ed_c94a;
 const CHSIZE_NOLOCK: u32 = 0x00ee_5fc4;
 const GET_FMODE: u32 = 0x00ee_6236;
 
@@ -60,7 +58,7 @@ const SPIN: u32 = 0xfa0;
 
 /// The `ioinfo` entry of a handle.
 #[inline(always)]
-fn ioinfo(e: &Engine, handle: u32) -> u32 {
+pub(super) fn ioinfo(e: &Engine, handle: u32) -> u32 {
     let block = e
         .mem
         .u32(PIOINFO.wrapping_add(unsigned(signed(handle) >> 5).wrapping_mul(4)));
@@ -69,7 +67,7 @@ fn ioinfo(e: &Engine, handle: u32) -> u32 {
 
 /// A handle inside the table: not negative and below `_nhandle`.
 #[inline(always)]
-fn in_range(e: &Engine, handle: u32) -> bool {
+pub(super) fn in_range(e: &Engine, handle: u32) -> bool {
     signed(handle) >= 0 && handle < e.mem.u32(NHANDLE)
 }
 
@@ -624,7 +622,12 @@ fn cut_ctrl_z(e: &mut Engine, open: &Open) -> Step {
     let (read, last) = e.with_stack(4, |e, byte| {
         e.mem.set_u8(byte.addr(), 0);
         let handle = open.handle(e);
-        let read = e.call(READ_NOLOCK, &args![handle, byte, 1u32]).u32();
+        let read: i32 = typed_call!(
+            FAMILY,
+            0x00ed_c94a,
+            super::stdio_b::read_nolock(e, handle, byte, 1u32)
+        );
+        let read = unsigned(read);
         (read, e.mem.u8(byte.addr()))
     });
     if read == 0 && last == 0x1a {
@@ -685,7 +688,12 @@ fn read_mark(e: &mut Engine, open: &Open, encoding: &mut u8) -> Step {
     e.with_stack(4, |e, buffer| {
         e.mem.set_u32(buffer.addr(), 0);
         let handle = open.handle(e);
-        let read = e.call(READ_NOLOCK, &args![handle, buffer, 3u32]).u32();
+        let read: i32 = typed_call!(
+            FAMILY,
+            0x00ed_c94a,
+            super::stdio_b::read_nolock(e, handle, buffer, 3u32)
+        );
+        let read = unsigned(read);
         if read == NONE {
             return Step::Failed;
         }
