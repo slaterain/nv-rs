@@ -4,6 +4,12 @@
 //! interior cell's lighting (`SetInteriorLightingTraitNumeric`) and an effect shader's data
 //! (`SetEffectShaderTraitNumeric`).
 
+pub mod effects_recipes;
+pub mod factions_quests;
+pub mod notes;
+pub mod race_facegen;
+pub mod sounds_music;
+
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::args::f64_to_i32;
