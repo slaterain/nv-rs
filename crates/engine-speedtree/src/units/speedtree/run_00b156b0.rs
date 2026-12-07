@@ -84,7 +84,7 @@ pub fn fn_00b156b0(
         }
         words_between(first, position)
     };
-    fn_00b16070(e, this, proxy, position, 1, value);
+    e.call(0x00b1_6070, &args![this, proxy, position, 1, value]);
     let first = e.mem.u32(vector + 0x0C);
     let new_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, iterator| {
@@ -309,7 +309,11 @@ pub fn fn_00b16070(
             e.mem.set_u32(local.addr(), fill);
             let last = e.mem.u32(vector + 0x10);
             let tail = words_between(position, last);
-            fn_00b167e0(e, this.cast(), last, count.wrapping_sub(tail), local);
+            e.call(
+                0x00b1_67e0,
+                &args![this.cast::<()>(), last, count.wrapping_sub(tail), local],
+            )
+            .u32();
         });
         let grown = e.mem.u32(vector + 0x10).wrapping_add(span);
         e.mem.set_u32(vector + 0x10, grown);

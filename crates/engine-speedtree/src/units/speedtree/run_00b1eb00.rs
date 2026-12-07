@@ -79,7 +79,7 @@ pub fn fn_00b1ec70(e: &mut Engine, this: Ptr<StlVector>) {
     let vector = this.addr();
     if e.mem.u32(vector + 0x0C) != 0 {
         let (first, last) = (e.mem.u32(vector + 0x0C), e.mem.u32(vector + 0x10));
-        fn_00b1ebc0(e, this.cast(), first, last);
+        e.call(0x00b1_ebc0, &args![this, first, last]);
         let storage = e.mem.u32(vector + 0x0C);
         e.call(OPERATOR_DELETE, &args![storage]);
     }

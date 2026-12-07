@@ -17,6 +17,8 @@
 //! - [`frond_leaf_geometry`]: the unit beginning at `00b23f10` (`run_00b23f10.rs`): the frond
 //!   containers and their sorting, leaf geometry and LODs, billboard directions and the lighting
 //!   constructor.
+//! - [`frondengine`]: the Xbox PDB unit `SpeedTree/frondengine`, the fronds: their settings and
+//!   textures, the guides and their detail levels, and the blade and cross-section geometry.
 //! - [`indexedgeometry`]: the Xbox PDB unit `SpeedTree/indexedgeometry`, the geometry the branches fill: its
 //!   detail levels and strips, the per-vertex arrays and the wind effect.
 //! - [`spline`]: the Xbox PDB unit `SpeedTree/idvspline` (`idvspline.rs`), the Bézier curves,
@@ -35,6 +37,32 @@
 //! - [`geometry`]: branch, frond, leaf and billboard geometry queries, LOD transitions and
 //!   projected-shadow coordinates.
 //! - [`tree_file`]: tree-file chunks, texture names, collision shapes and checked iterators.
+//! - [`treeengine`]: tree parsing, geometry and LOD construction, and transient data.
+//! - [`leaf_reduction`]: leaf pairing and merging, and the pair and bit vectors they use.
+//! - [`checked_vectors`]: checked iterators and storage operations for pairs and bits.
+//! - [`branch_sort`]: branch-pointer sorting and word/vector range operations.
+//! - [`frond_vectors`]: frond guide, vertex and texture vector operations.
+//! - [`basic_vectors`]: checked byte, word and record vectors.
+//! - [`billboardleaf`]: billboard leaf construction, parsing and colour.
+//! - [`branchinfo`]: branch parameters and their spline records.
+//! - [`extents`]: bounding boxes, matrices and leaf-info storage.
+//! - [`flare_vectors`]: flare and word vector insertion.
+//! - [`geometry_storage`]: indexed geometry construction, strips and extents.
+//! - [`parts_layout`]: guest layouts for indexed geometry and wind.
+//! - [`strip_vectors`]: LOD strip storage and texture-coordinate remapping.
+//! - [`texture_vectors`]: texture-record vector lifetimes and insertion.
+//! - [`bezier_defaults`]: default branch spline construction.
+//! - [`camera`]: camera base and billboard leaf construction.
+//! - [`cvec`]: fixed-storage spline vectors.
+//! - [`file_access`]: checked reads from tree files.
+//! - [`file_error`]: `std::out_of_range` for checked STL containers.
+//! - [`geometry_access`]: strip release, coordinates and texture flags.
+//! - [`leafinfo`]: leaf geometry tables and texture records.
+//! - [`lightingengine`]: branch, frond and leaf lighting settings.
+//! - [`projectedshadow`]: projected-shadow parsing and coordinates.
+//! - [`tree_setup`]: tree-engine construction and setup.
+//! - [`vector_storage`]: shared geometry vector storage.
+//! - [`wind`]: wind matrices and file settings.
 
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
@@ -42,23 +70,49 @@ use engine_core::{entry, AbiFn};
 use run_00b0eca0::{CheckedIterator, StlVector};
 use run_00b32410::{WindEngine, WindInfo};
 
+pub mod basic_vectors;
+pub mod bezier_defaults;
+pub mod billboardleaf;
 pub mod branch;
+pub mod branch_sort;
+pub mod branchinfo;
+pub mod camera;
+pub mod checked_vectors;
+pub mod cvec;
+pub mod extents;
+pub mod file_access;
+pub mod file_error;
+pub mod flare_vectors;
 pub mod frond_leaf_geometry;
+pub mod frond_vectors;
+pub mod frondengine;
 pub mod geometry;
+pub mod geometry_access;
+pub mod geometry_storage;
 pub mod idv_random;
 pub mod indexedgeometry;
+pub mod leaf_reduction;
+pub mod leafinfo;
+pub mod lightingengine;
+pub mod parts_layout;
+pub mod projectedshadow;
 pub mod random;
 pub mod run_00b0eca0;
 pub mod run_00b32410;
 pub mod speedtreert;
 pub mod spline;
+pub mod strip_vectors;
+pub mod texture_vectors;
 pub mod tree_file;
+pub mod tree_setup;
+pub mod treeengine;
+pub mod vector_storage;
+pub mod wind;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(50);
 
-/// `NV_TYPED=speedtree:off` turns it off. On by default, proved by its differential tests (each
-/// planted mutant caught) and review.
+/// Native SpeedTree registration. `NV_TYPED=speedtree:off` selects the translation.
 pub static SPEEDTREE: Family = Family {
     name: "speedtree",
     id: FAMILY,
@@ -72,6 +126,67 @@ pub static SPEEDTREE: Family = Family {
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x00b0_d5d0, speedtreert::tree_user_data_word(Ptr<speedtreert::CSpeedTreeRT>) -> u32),
+        entry!(0x00b0_dae0, basic_vectors::append_byte(Ptr<StlVector>, Ptr)),
+        entry!(0x00b1_e750, frond_vectors::clear_cvec_vector(Ptr)),
+        entry!(0x00b1_e970, vector_storage::tidy_frond_vertices(Ptr)),
+        entry!(0x00b3_f0c0, camera::assign_camera_position(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_29d0, leaf_reduction::throw_bit_vector_too_long(Ptr)),
+        entry!(0x00b1_7fd0, frondengine::construct(Ptr) -> Ptr),
+        entry!(0x00b1_81b0, frondengine::destruct(Ptr)),
+        entry!(0x00b1_8300, frondengine::level(Ptr) -> u32),
+        entry!(0x00b1_8320, frondengine::enabled(Ptr) -> u8),
+        entry!(0x00b1_8340, frondengine::parse(Ptr, Ptr)),
+        entry!(0x00b1_8860, frondengine::format_string(Ptr, Ptr, frondengine::FormatArguments) -> Ptr),
+        entry!(0x00b1_88d0, frondengine::begin_guide(Ptr)),
+        entry!(0x00b1_8970, frondengine::construct_guide(Ptr) -> Ptr),
+        entry!(0x00b1_89f0, frondengine::destroy_guide(Ptr)),
+        entry!(0x00b1_8a60, frondengine::add_point(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, f32, u32)),
+        entry!(0x00b1_8b20, frondengine::construct_vertex(Ptr) -> Ptr),
+        entry!(0x00b1_8b70, frondengine::end_guide(Ptr, f32)),
+        entry!(0x00b1_8f60, frondengine::set_profile(Ptr, Ptr)),
+        entry!(0x00b1_8fd0, frondengine::compute(Ptr, Ptr, Ptr)),
+        entry!(0x00b1_9ad0, frondengine::build_blade_geometry(Ptr, Ptr)),
+        entry!(0x00b1_ada0, frondengine::construct_vec3(Ptr, f32, f32, f32) -> Ptr),
+        entry!(0x00b1_add0, frondengine::set_vec3(Ptr, f32, f32, f32)),
+        entry!(0x00b1_ae00, frondengine::rotate_x(Ptr, f32)),
+        entry!(0x00b1_aed0, frondengine::add_blade_strips(Ptr, u16, u32, Ptr)),
+        entry!(0x00b1_b000, frondengine::build_cross_section_geometry(Ptr, Ptr)),
+        entry!(0x00b1_b960, frondengine::add_cross_section_strip(Ptr, u32, u32, Ptr)),
+        entry!(0x00b1_be50, frondengine::build_profile(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x00b1_c6d0, frondengine::set_texture_coords(Ptr, Ptr, u8, Ptr, u8)),
+        entry!(0x00b1_c7a0, frondengine::assign_spline(Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_c850, frondengine::build_guide_lods(Ptr)),
+        entry!(0x00b1_d100, frondengine::construct_texture(Ptr) -> Ptr),
+        entry!(0x00b1_d130, frondengine::assign_point_vector(Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_d5d0, frondengine::assign_float_vector(Ptr, Ptr) -> Ptr),
+        entry!(0x00b1_d8a0, frondengine::construct_guide_vector(Ptr) -> Ptr),
+        entry!(0x00b1_d980, frondengine::push_vertex(Ptr, Ptr)),
+        entry!(0x00b1_da90, frondengine::destroy_guide_vector(Ptr)),
+        entry!(0x00b1_db00, frondengine::guide_at(Ptr, u32) -> Ptr),
+        entry!(0x00b1_db40, frondengine::push_guide(Ptr, Ptr)),
+        entry!(0x00b1_dc50, frondengine::insert_guide(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_dd80, frondengine::erase_guide(Ptr, Ptr, u32, u32) -> Ptr),
+        entry!(0x00b1_de20, frondengine::clear_guides(Ptr)),
+        entry!(0x00b1_df10, frondengine::destroy_lod_vector(Ptr)),
+        entry!(0x00b1_df80, frondengine::push_lod(Ptr, Ptr)),
+        entry!(0x00b1_e090, frondengine::construct_texture_vector(Ptr) -> Ptr),
+        entry!(0x00b1_e170, frondengine::destroy_texture_vector(Ptr)),
+        entry!(0x00b1_e1e0, frondengine::push_texture(Ptr, Ptr)),
+        entry!(0x00b1_e2f0, frondengine::clear_textures(Ptr)),
+        entry!(0x00b1_e640, frondengine::push_float_vector(Ptr, Ptr)),
+        entry!(0x00b1_e840, frondengine::insert_vertex(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_ea20, frondengine::erase_guides(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b1_ecf0, frondengine::insert_guide_copies(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b1_f460, frondengine::insert_lod(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_f650, frondengine::tidy_lod_vector(Ptr)),
+        entry!(0x00b1_f6d0, frondengine::insert_texture(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_f800, frondengine::erase_textures(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b1_f920, frondengine::reserve_textures(Ptr, u32) -> bool),
+        entry!(0x00b1_f9e0, frondengine::tidy_texture_vector(Ptr)),
+        entry!(0x00b1_ff00, frondengine::guide_iterator_distance(Ptr, Ptr) -> i32),
+        entry!(0x00b2_3e80, frondengine::copy_point_range(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_2980, frondengine::construct_guide_iterator(Ptr, u32, Ptr) -> Ptr),
         // the Xbox PDB unit `SpeedTree/branch`: CVec3 and CRotTransform maths.
         entry!(0x00b1_2720, branch::angle_between(Ptr, Ptr) -> f32),
         entry!(0x00b1_2790, branch::normalize(Ptr)),
@@ -412,9 +527,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b0_d490, tree_file::frond_texture_name(Ptr, u32) -> u32),
         entry!(0x00b0_d500, tree_file::parse_user_data(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
         entry!(0x00b0_d5f0, tree_file::set_horizontal_billboard_corners(Ptr<speedtreert::CSpeedTreeRT>)),
+        entry!(0x00b0_d7a0, geometry_access::texture_flip() -> u8),
+        entry!(0x00b0_d7b0, geometry_access::set_texture_flip(u8)),
         entry!(0x00b0_d7c0, tree_file::copy_user_data(u32) -> u32),
         entry!(0x00b0_d810, tree_file::parse_composite_map(Ptr<speedtreert::CSpeedTreeRT>, Ptr)),
         entry!(0x00b0_dc10, tree_file::clear_byte_vector(Ptr)),
+        entry!(0x00b0_dce0, vector_storage::construct_words(Ptr) -> Ptr),
+        entry!(0x00b0_ddc0, vector_storage::push_word(Ptr, Ptr)),
+        entry!(0x00b0_df00, vector_storage::erase_word(Ptr, Ptr, u32, u32) -> Ptr),
         entry!(0x00b0_dfb0, tree_file::construct_collision_shapes(Ptr) -> Ptr),
         entry!(0x00b0_e090, tree_file::push_collision_shape(Ptr, Ptr)),
         entry!(0x00b0_eb30, tree_file::advance_shape_iterator(Ptr) -> Ptr),
@@ -485,5 +605,283 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b2_a180, frond_leaf_geometry::dot(Ptr, Ptr) -> f32),
         entry!(0x00b2_7910, frond_leaf_geometry::expand_extents(Ptr<frond_leaf_geometry::CLeafGeometry>, Ptr)),
         entry!(0x00b2_9380, frond_leaf_geometry::build_lods(Ptr<frond_leaf_geometry::CLeafGeometry>, u16, u32)),
+        entry!(0x00b2_ae60, treeengine::delete_tree_engine(Ptr, u32) -> Ptr),
+        entry!(0x00b2_ae90, treeengine::destroy_tree_engine(Ptr)),
+        entry!(0x00b2_af80, treeengine::compute_tree(Ptr, f32)),
+        entry!(0x00b2_b490, treeengine::delete_leaf_lod_vectors(Ptr, u32) -> Ptr),
+        entry!(0x00b2_b550, treeengine::parse_tree(Ptr, Ptr) -> bool),
+        entry!(0x00b2_b8d0, treeengine::copy_string(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_b910, treeengine::assign_string(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_b940, treeengine::free_transient_data(Ptr)),
+        entry!(0x00b2_bc70, treeengine::set_wind_strength(Ptr, f32)),
+        entry!(0x00b2_bcf0, treeengine::get_size(Ptr, Ptr, Ptr)),
+        entry!(0x00b2_bd20, treeengine::set_size(Ptr, f32, f32)),
+        entry!(0x00b2_bdc0, treeengine::set_lod_distances(Ptr, f32, f32)),
+        entry!(0x00b2_bde0, treeengine::parse_tree_info(Ptr, Ptr)),
+        entry!(0x00b2_c0c0, treeengine::set_seed(Ptr, u32)),
+        entry!(0x00b2_c130, treeengine::reduce_branches(Ptr)),
+        entry!(0x00b2_c790, treeengine::parse_branch_infos(Ptr, Ptr)),
+        entry!(0x00b2_c890, treeengine::reduce_leaves(Ptr, f32)),
+        entry!(0x00b2_cb50, treeengine::destroy_pair_vector(Ptr)),
+        entry!(0x00b2_cbc0, treeengine::parse_leaf_clusters(Ptr, Ptr)),
+        entry!(0x00b2_ceb0, treeengine::parse_lod_info(Ptr, Ptr)),
+        entry!(0x00b2_d090, treeengine::parse_texture_controls(Ptr, Ptr)),
+        entry!(0x00b2_d2e0, treeengine::parse_flare_info(Ptr, Ptr)),
+        entry!(0x00b2_db10, treeengine::assign_leaf_textures(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_def0, treeengine::erase_word(Ptr, Ptr, u32, u32) -> Ptr),
+        entry!(0x00b2_e1b0, treeengine::tidy_pair_vector(Ptr)),
+        entry!(0x00b4_0a60, leaf_reduction::construct_tree_info(Ptr) -> Ptr),
+        entry!(0x00b4_0ad0, leaf_reduction::construct_leaf_reducer(Ptr, Ptr, f32, f32, f32) -> Ptr),
+        entry!(0x00b4_0b30, leaf_reduction::compute_leaf_reduction(Ptr, Ptr, leaf_reduction::LeafVectorWords) -> Ptr),
+        entry!(0x00b4_0c80, leaf_reduction::merge_leaf_pairs(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_1110, leaf_reduction::find_leaf_pairs(Ptr, leaf_reduction::LeafVectorWords)),
+        entry!(0x00b4_16d0, leaf_reduction::construct_pair_vector(Ptr) -> Ptr),
+        entry!(0x00b4_17b0, leaf_reduction::push_leaf_pair(Ptr, Ptr)),
+        entry!(0x00b4_18b0, leaf_reduction::construct_bit_vector(Ptr, u32, u8) -> Ptr),
+        entry!(0x00b4_19c0, leaf_reduction::destroy_bit_vector(Ptr)),
+        entry!(0x00b4_1a50, leaf_reduction::bit_begin(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_1ae0, leaf_reduction::assign_bit(Ptr, u8) -> Ptr),
+        entry!(0x00b4_1b50, leaf_reduction::insert_leaf_pair(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b4_1c80, leaf_reduction::allocate_pair_storage(Ptr, u32) -> bool),
+        entry!(0x00b4_1d40, leaf_reduction::increment_pair_iterator(Ptr) -> Ptr),
+        entry!(0x00b4_1db0, leaf_reduction::set_bit_count(Ptr, u32) -> u32),
+        entry!(0x00b4_2030, leaf_reduction::construct_bit_words(Ptr, u32, u32) -> Ptr),
+        entry!(0x00b4_20a0, leaf_reduction::word_distance(Ptr, Ptr) -> i32),
+        entry!(0x00b4_20f0, leaf_reduction::bit_word(Ptr) -> u32),
+        entry!(0x00b4_2180, leaf_reduction::insert_leaf_pairs(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b4_2a60, checked_vectors::advance_bit_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b4_2be0, checked_vectors::copy_bit_iterator(Ptr, Ptr) -> Ptr),
+        entry!(0x00b4_2c60, checked_vectors::first_bit_word(Ptr) -> u32),
+        entry!(0x00b4_2ce0, checked_vectors::advance_pair_iterator(Ptr, u32) -> Ptr),
+        entry!(0x00b4_2da0, checked_vectors::move_pairs_backward(u32, u32, u32) -> u32),
+        entry!(0x00b4_2df0, checked_vectors::allocate_pairs(u32, u32) -> u32),
+        entry!(0x00b4_2e50, checked_vectors::move_words(u32, u32, u32) -> u32),
+        entry!(0x00b4_2ed0, checked_vectors::fill_bits(u32, u32, u32, u32, u32, u32, Ptr)),
+        entry!(0x00b4_2f40, checked_vectors::fill_pairs(u32, u32, Ptr, u32, u32, u32)),
+        entry!(0x00b4_3010, checked_vectors::copy_pair_tail(u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3090, checked_vectors::copy_pairs_backward(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3120, checked_vectors::increment_bit_iterator(Ptr)),
+        entry!(0x00b4_31e0, checked_vectors::copy_pair_range(u32, u32, u32, u32) -> u32),
+        entry!(0x00b4_3230, checked_vectors::copy_pairs(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_e3e0, vector_storage::construct_triples(Ptr) -> Ptr),
+        entry!(0x00b1_e4c0, vector_storage::push_triple(Ptr, Ptr)),
+        entry!(0x00b1_e5d0, vector_storage::destroy_records(Ptr)),
+        entry!(0x00b1_eb00, vector_storage::buy_nested_records(Ptr, u32) -> bool),
+        entry!(0x00b1_ebc0, vector_storage::destroy_nested_range(Ptr, u32, u32)),
+        entry!(0x00b1_ec70, vector_storage::tidy_nested_records(Ptr)),
+        entry!(0x00b1_f590, vector_storage::buy_records(Ptr, u32) -> bool),
+        entry!(0x00b1_fab0, vector_storage::insert_triple(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_fbe0, vector_storage::buy_triples(Ptr, u32) -> bool),
+        entry!(0x00b1_fca0, vector_storage::tidy_triples(Ptr)),
+        entry!(0x00b1_fd50, vector_storage::insert_record(Ptr, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_fe80, vector_storage::tidy_records(Ptr)),
+        entry!(0x00b2_a1c0, lightingengine::add_vector(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_a210, lightingengine::compute_leaf_lighting(Ptr<lightingengine::CLightingEngine>, u32, u32, i32)),
+        entry!(0x00b2_a940, lightingengine::parse(Ptr<lightingengine::CLightingEngine>, Ptr<file_access::FileAccess>)),
+        entry!(0x00b2_ab50, tree_setup::iterator_deref(Ptr) -> u32),
+        entry!(0x00b2_abc0, tree_setup::iterator_next(Ptr) -> Ptr),
+        entry!(0x00b2_ac30, tree_setup::iterators_equal(Ptr, Ptr) -> bool),
+        entry!(0x00b2_ac80, tree_setup::construct(Ptr, u32) -> Ptr),
+        entry!(0x00b2_daf0, tree_setup::parse_tree_word(Ptr, Ptr<file_access::FileAccess>)),
+        entry!(0x00b2_df90, vector_storage::clear_string_records(Ptr)),
+        entry!(0x00b2_e080, vector_storage::buy_string_records(Ptr, u32) -> bool),
+        entry!(0x00b2_e140, vector_storage::destroy_string_range(Ptr, u32, u32)),
+        entry!(0x00b3_0c80, geometry_access::release_lod_strips(Ptr, u16)),
+        entry!(0x00b3_0da0, geometry_access::release_all_strips(Ptr)),
+        entry!(0x00b3_0f80, geometry_access::coordinates(Ptr, u32) -> u32),
+        entry!(0x00b3_0fd0, geometry_access::texture_coordinates(Ptr, u32) -> u32),
+        entry!(0x00b3_7570, wind::set_local_matrices(Ptr, u32, u32)),
+        entry!(0x00b3_7590, bezier_defaults::construct_spline(Ptr) -> Ptr),
+        entry!(0x00b3_c3b0, file_error::destruct(Ptr)),
+        entry!(0x00b3_c3f0, file_error::deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00b3_c440, file_error::copy_construct(Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_c470, cvec::construct(Ptr) -> Ptr),
+        entry!(0x00b3_c4b0, cvec::construct_sized(Ptr, i32) -> Ptr),
+        entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32),
+        entry!(0x00b3_cf40, leafinfo::init_tables(Ptr<leafinfo::SIdvLeafInfo>, i32)),
+        entry!(0x00b3_d1b0, leafinfo::parse(Ptr<leafinfo::SIdvLeafInfo>, Ptr<file_access::FileAccess>)),
+        entry!(0x00b3_d720, leafinfo::construct_texture(Ptr<leafinfo::SIdvLeafTexture>) -> Ptr<leafinfo::SIdvLeafTexture>),
+        entry!(0x00b3_d800, vector_storage::destroy_string_record(Ptr) -> u32),
+        entry!(0x00b3_d830, vector_storage::construct_string_records(Ptr) -> Ptr),
+        entry!(0x00b3_d910, leafinfo::resize_textures(Ptr, u32, leafinfo::LeafTextureArg)),
+        entry!(0x00b3_e750, projectedshadow::parse(Ptr, Ptr<file_access::FileAccess>)),
+        entry!(0x00b3_ea10, projectedshadow::compute_tex_coords(Ptr, Ptr, u32, u32, u32, f32, Ptr)),
+        entry!(0x00b3_ec40, projectedshadow::closest_point(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_ed20, file_access::parse_float(Ptr<file_access::FileAccess>) -> f32),
+        entry!(0x00b3_ed80, file_access::parse_int(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_ede0, file_access::parse_int_and_skip(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_ee40, file_access::parse_string(Ptr<file_access::FileAccess>, Ptr) -> Ptr),
+        entry!(0x00b3_ef80, file_access::parse_vector(Ptr<file_access::FileAccess>, Ptr) -> Ptr),
+        entry!(0x00b3_efe0, file_access::peek_int(Ptr<file_access::FileAccess>) -> i32),
+        entry!(0x00b3_f030, camera::construct_camera(Ptr) -> Ptr),
+        entry!(0x00b3_f0a0, camera::destroy_camera(Ptr)),
+        entry!(0x00b4_0070, camera::construct_billboard_leaf(Ptr, Ptr, u8, u8, f32, u32) -> Ptr),
+        entry!(0x00b4_0850, wind::construct_info(Ptr) -> Ptr),
+        entry!(0x00b4_08b0, wind::parse_info(Ptr, Ptr<file_access::FileAccess>)),
+        entry!(
+            0x00b1_ff50,
+            frond_vectors::copy_guide(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b1_ffd0,
+            frond_vectors::erase_guide_vectors(Ptr, Ptr, u32, u32, u32, u32) -> Ptr
+        ),
+        entry!(
+            0x00b2_00f0,
+            frond_vectors::copy_vertex_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(0x00b2_0360, frond_vectors::insert_vertices(Ptr, u32, u32, u32, Ptr)),
+        entry!(
+            0x00b2_0ba0,
+            frond_vectors::construct_proxy(Ptr, u32) -> Ptr
+        ),
+        entry!(0x00b2_0c30, frond_vectors::destroy_guide_vectors(u32, u32, u32)),
+        entry!(0x00b2_0ce0, frond_vectors::insert_guide_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_1560, frond_vectors::insert_textures(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_1e00, frond_vectors::insert_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(0x00b2_2650, frond_vectors::destroy_float_vectors(u32, u32, u32)),
+        entry!(0x00b2_2700, frond_vectors::insert_float_vectors(Ptr, u32, u32, u32, Ptr)),
+        entry!(
+            0x00b2_2f80,
+            frond_vectors::copy_texture(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b2_2ff0,
+            frond_vectors::copy_float_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(
+            0x00b2_31f0,
+            frond_vectors::copy_guide_vector(Ptr, Ptr) -> Ptr
+        ),
+        entry!(0x00b2_3460, frond_vectors::advance_vertex_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_3520, frond_vectors::advance_texture_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_35e0, frond_vectors::advance_vector_iterator(Ptr, i32) -> Ptr),
+        entry!(0x00b2_36a0, frond_vectors::copy_six_words(u32, u32, u32) -> u32),
+        entry!(0x00b2_3760, frond_vectors::assign_guides(u32, u32, u32) -> u32),
+        entry!(0x00b2_3830, frond_vectors::assign_textures(u32, u32, u32) -> u32),
+        entry!(0x00b2_38e0, frond_vectors::move_guides_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3930, frond_vectors::move_vertices_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32),
+        entry!(0x00b2_39e0, frond_vectors::move_guide_vectors_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32),
+        entry!(0x00b2_3b00, frond_vectors::move_textures_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32),
+        entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32),
+        entry!(0x00b2_3c10, frond_vectors::move_float_vectors_backward(u32, u32, u32) -> u32),
+        entry!(0x00b2_3cd0, frond_vectors::sort_guides(u32, u32, i32, u8)),
+        entry!(0x00b1_69c0, branch_sort::copy_vec3s_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6a10, branch_sort::copy_six_words_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32),
+        entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32),
+        entry!(0x00b1_6b60, branch_sort::sort_branches(u32, u32, i32, u8)),
+        entry!(0x00b1_6cd0, branch_sort::fill_six_words(u32, u32, u32, u32, u32, u32)),
+        entry!(0x00b1_6dc0, branch_sort::copy_vec3s(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_6e40, branch_sort::copy_vectors(u32, u32, u32, u32) -> u32),
+        entry!(
+            0x00b1_6ec0,
+            branch_sort::uninit_six_words_backward(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00b1_6f70, branch_sort::partition_branches(Ptr, u32, u32, u8) -> Ptr),
+        entry!(0x00b1_74c0, branch_sort::make_heap(u32, u32, u8)),
+        entry!(0x00b1_7530, branch_sort::choose_pivot(u32, u32, u32, u8)),
+        entry!(0x00b1_7630, branch_sort::insertion_sort(u32, u32, u32, u32)),
+        entry!(0x00b1_7740, branch_sort::relocate_vec3s(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_7790, branch_sort::relocate_vectors(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_77e0, branch_sort::uninit_words(u32, u32, u32, u32) -> u32),
+        entry!(0x00b1_7850, branch_sort::median_three(u32, u32, u32, u32)),
+        entry!(0x00b1_7980, branch_sort::adjust_heap(u32, i32, i32, u32, u8)),
+        entry!(0x00b1_7a60, branch_sort::pop_heap(u32, u32, u8)),
+        entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32),
+        entry!(
+            0x00b1_7b40,
+            branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00b1_7c20,
+            branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00b1_7d10, branch_sort::push_heap(u32, i32, i32, u32, u8)),
+        entry!(0x00b1_7db0, branch_sort::construct_word_vector(Ptr) -> Ptr),
+        entry!(0x00b1_7e90, branch_sort::buy_words(Ptr, u32) -> bool),
+        entry!(0x00b1_7f50, branch_sort::tidy_words(Ptr)),
+        entry!(0x00b3_1070, strip_vectors::remap_texture_coords(Ptr<parts_layout::CIndexedGeometry>, u8, Ptr)),
+        entry!(0x00b3_11b0, strip_vectors::construct_counts(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1230, strip_vectors::word_element_at(Ptr<parts_layout::StlVector>, u32) -> u32),
+        entry!(0x00b3_1270, strip_vectors::construct_rows(Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_1350, strip_vectors::construct_lengths(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1480, strip_vectors::destroy_lengths(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_14f0, strip_vectors::assign_lengths(Ptr<parts_layout::StlVector>, Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_19a0, strip_vectors::row_at(Ptr<parts_layout::StlVector>, u32) -> u32),
+        entry!(0x00b3_19e0, strip_vectors::clear_lengths(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_1ad0, strip_vectors::construct_strips(Ptr, u32) -> Ptr),
+        entry!(0x00b3_1c00, strip_vectors::destroy_strips(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_1c70, strip_vectors::assign_strips(Ptr<parts_layout::StlVector>, Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>),
+        entry!(0x00b3_2120, strip_vectors::clear_strips(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b2_e250, geometry_storage::erase_elements(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b2_e330, geometry_storage::advance_words(Ptr, u32) -> Ptr),
+        entry!(0x00b2_e3f0, geometry_storage::assign_range(u32, u32, u32) -> u32),
+        entry!(0x00b2_e4a0, geometry_storage::allocate_elements(u32, u32) -> u32),
+        entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b2_e570, geometry_storage::construct_range(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b2_e680, geometry_storage::assign_element(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_e740, geometry_storage::copy_leaf_texture(Ptr, Ptr) -> Ptr),
+        entry!(0x00b2_e810, geometry_storage::construct(Ptr<parts_layout::CIndexedGeometry>, Ptr<parts_layout::CWindEngine>, u8) -> Ptr<parts_layout::CIndexedGeometry>),
+        entry!(0x00b2_e9c0, geometry_storage::destruct(Ptr<parts_layout::CIndexedGeometry>)),
+        entry!(0x00b2_ed70, geometry_storage::join_strips(Ptr<parts_layout::CIndexedGeometry>, u8)),
+        entry!(0x00b2_fa30, geometry_storage::compute_extents(Ptr<parts_layout::CIndexedGeometry>, Ptr)),
+        entry!(0x00b3_f310, branchinfo::construct(Ptr<branchinfo::SIdvBranchInfo>) -> Ptr<branchinfo::SIdvBranchInfo>),
+        entry!(0x00b3_f620, branchinfo::destructor(Ptr<branchinfo::SIdvBranchInfo>)),
+        entry!(0x00b3_fc80, branchinfo::set_disturbance(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fcf0, branchinfo::set_gravity(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fd60, branchinfo::set_flexibility(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fdd0, branchinfo::set_flexibility_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_fe40, branchinfo::set_length(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_feb0, branchinfo::set_radius(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_ff20, branchinfo::set_radius_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_ff90, branchinfo::set_start_angle(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b4_0000, branchinfo::set_angle_profile(Ptr<branchinfo::SIdvBranchInfo>, Ptr)),
+        entry!(0x00b3_f8e0, branchinfo::parse(Ptr) -> Ptr<branchinfo::SIdvBranchInfo>),
+        entry!(0x00b0_e1a0, basic_vectors::free_proxy(Ptr)),
+        entry!(0x00b0_e200, basic_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)),
+        entry!(0x00b0_e3e0, basic_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e510, basic_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr),
+        entry!(0x00b0_e600, basic_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e730, basic_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_e7f0, basic_vectors::tidy_ints(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b0_e880, basic_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b0_e9c0, basic_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool),
+        entry!(0x00b0_ea80, basic_vectors::tidy_structs(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_c910, extents::construct_vtable(Ptr)),
+        entry!(0x00b3_c930, extents::construct_box(Ptr) -> Ptr),
+        entry!(0x00b3_c9a0, extents::union_boxes(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_caa0, extents::include_point(Ptr, Ptr, Ptr) -> Ptr),
+        entry!(0x00b3_cc30, extents::reset_box(Ptr)),
+        entry!(0x00b3_ccb0, extents::construct_matrix(Ptr) -> Ptr),
+        entry!(0x00b3_ccd0, extents::identity(Ptr)),
+        entry!(0x00b3_cd60, extents::construct_owner(Ptr) -> Ptr),
+        entry!(0x00b3_ce30, extents::destroy_owner(Ptr)),
+        entry!(0x00b3_f070, billboardleaf::scalar_deleting_destructor(Ptr<billboardleaf::CBillboardLeaf>, u32) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0150, billboardleaf::construct(Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0210, billboardleaf::adjust_static_lighting(Ptr<billboardleaf::CBillboardLeaf>, Ptr, Ptr, f32)),
+        entry!(0x00b4_02d0, billboardleaf::assign(Ptr<billboardleaf::CBillboardLeaf>, Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_03a0, billboardleaf::clone_leaf(Ptr<billboardleaf::CBillboardLeaf>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0430, billboardleaf::get_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr) -> Ptr),
+        entry!(0x00b4_04c0, billboardleaf::set_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr, u8)),
+        entry!(0x00b4_05c0, billboardleaf::parse(Ptr<billboardleaf::CTreeFileAccess>) -> Ptr<billboardleaf::CBillboardLeaf>),
+        entry!(0x00b4_0800, billboardleaf::read_byte(Ptr<billboardleaf::CTreeFileAccess>) -> u8),
+        entry!(0x00b3_db50, texture_vectors::tidy(Ptr<parts_layout::StlVector>)),
+        entry!(0x00b3_dbd0, texture_vectors::insert(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b3_e390, texture_vectors::advance(Ptr, u32) -> Ptr),
+        entry!(0x00b3_e450, texture_vectors::copy_head(u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e4a0, texture_vectors::copy_tail(u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e520, texture_vectors::copy_backward(u32, u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00b3_e5b0, texture_vectors::fill_texture_elements(u32, u32, Ptr, u32, u32, u32)),
+        entry!(0x00b3_e6c0, texture_vectors::construct_frame(Ptr) -> Ptr),
+        entry!(0x00b1_56b0, flare_vectors::insert_word(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr),
+        entry!(0x00b1_57e0, flare_vectors::insert_flares(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b1_6070, flare_vectors::insert_words(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)),
+        entry!(0x00b1_67e0, flare_vectors::fill_words(Ptr, u32, u32, Ptr) -> u32),
+        entry!(0x00b1_6830, flare_vectors::iterators_differ(Ptr, Ptr) -> bool),
+        entry!(0x00b1_6890, flare_vectors::advance_flares(Ptr, u32) -> Ptr),
     ]
 }

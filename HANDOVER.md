@@ -8,9 +8,9 @@ part of the work stands and what comes next, so that anyone can pick up an area.
 ## 1. Where the project stands
 
 The whole game runs on its translated code: all 47,770 functions of `FalloutNV.exe` 1.4.0.525 are
-translated into Rust, and 7,138 of them also have a native Rust rewrite (40,632 left, in 628
-batches, 20 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
-#1404's C runtime functions in). Releases for Windows, Linux and macOS are on the
+translated into Rust, and 7,513 of them also have a native Rust rewrite (40,257 left, in 628
+batches, 26 of them finished; `cargo run -p nvinspect --bin native-batches -- summary` with
+#1424's SpeedTree functions in). Releases for Windows, Linux and macOS are on the
 [Releases page](https://github.com/slaterain/nv-rs/releases). Bug fixes are on by
 default (the "fixes" preset); the "vanilla" preset is the original. The game draws with wgpu
 (Vulkan, Direct3D 12 or Metal) through a modelled Direct3D 9 device; native drawing, which skips
@@ -127,7 +127,9 @@ native trips the one-side-only guard in suites that put their own stand-in there
 fixtures leave four of the game's paths uncompared (`updateCollisionFilterOnEntity`'s kept pair,
 `getClosestPoints`' broad-phase loop, which runs once, `addConstraint` adding an action not yet
 in a world, and the SSE2 `log10` core, which runs on zeroed tables). SpeedTreeRT is native: its
-first half in #1368, its second half (`speedtree-007`) in #1380. #1391 made the tests cheaper to
+first half in #1368, its second half (`speedtree-007`) in #1380, and the rest of SpeedTree
+(`speedtree-001`, `-002`, `-003`, `-005` and `-008`, 314 functions) with #1424, so all 732 of its
+functions are native. #1391 made the tests cheaper to
 run: on its author's fork a full CI run went from 12.6 to 3.6 Windows runner-hours.
 
 ## 4. Renderer: taking Direct3D 9 out

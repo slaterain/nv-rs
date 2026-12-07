@@ -17,9 +17,7 @@ use super::{
 use engine_core::x87::x87_load64;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__isctype_l` (`00ed41e7`, cdecl: character, mask, locale object) and `__gcvt_s` (`00ecdbf6`,
-/// cdecl: buffer, size, the double, digits).
-const ISCTYPE_L: u32 = 0x00ed_41e7;
+/// `__gcvt_s` (`00ecdbf6`, cdecl: buffer, size, the double, digits).
 const GCVT_S: u32 = 0x00ec_dbf6;
 /// `__locale_changed` (`0126fdf4`): 0 while the C locale is the global one.
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
@@ -206,7 +204,11 @@ pub fn strtoxl(e: &mut Engine, locale: u32, text: u32, end: u32, base: i32, flag
         let mut info = e.mem.u32(update);
         loop {
             let space = if signed(e.mem.u32(info.wrapping_add(0xac))) > 1 {
-                let kind = e.call(ISCTYPE_L, &args![u32::from(c), SPACE, update]).u32();
+                let kind: u32 = typed_call!(
+                    FAMILY,
+                    0x00ed_41e7,
+                    super::locale::isctype_l(e, i32::from(c), SPACE, update)
+                );
                 info = e.mem.u32(update);
                 kind
             } else {

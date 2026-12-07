@@ -148,6 +148,14 @@ fn thread_world(e: &mut Engine) {
     e.mem.set_u32(ENCODED_EXIT, EXIT);
     e.mem.set_u32(LOCK_TABLE + 0xc * 8, STATE + 0x100);
     e.mem.set_u32(LOCK_TABLE + 0xd * 8, STATE + 0x120);
+    // Both are static locks (kind 1), as in the exe's table.
+    e.mem.set_u32(LOCK_TABLE + 0xc * 8 + 4, 1);
+    e.mem.set_u32(LOCK_TABLE + 0xd * 8 + 4, 1);
+    // The import table's words hold their slots' own addresses, as the engine's loader leaves them.
+    e.map(0x00fd_f000, 0x1000);
+    for slot in (0x00fd_f000..0x00fd_f400).step_by(4) {
+        e.mem.set_u32(slot, slot);
+    }
     e.mem.set_u32(GLOBAL_LOCALE_STATUS, 2);
     e.mem.set_u32(GLOBAL_LOCALE_INFO, INFO_B);
     e.mem.set_u32(GLOBAL_MBC_INFO, MBC_B);
@@ -207,10 +215,9 @@ fn thread_world(e: &mut Engine) {
     e.register(EXIT ^ DECODE_KEY, logs_first!(0x8040, 0));
     e.register(FLS_FREE, logs_first!(0x0050, 1));
     e.register(FLS_FREE ^ DECODE_KEY, logs_first!(0x8050, 1));
-    // `_FF_MSGBANNER`, `_NMSG_WRITE`, `__mtdeletelocks` and the `lconv` and `lc_time` frees.
-    e.register(0x00ed_2ab7, logs_first!(0x2ab7, 0));
-    e.register(0x00ed_290c, logs_first!(0x290c, 0));
-    e.register(0x00ed_de08, logs_first!(0xde08, 0));
+    // `DeleteCriticalSection`, which `__mtdeletelocks` (the family's) calls through its import word
+    // for the two static locks, and the `lconv` and `lc_time` frees.
+    e.register(0x00fd_f058, logs_first!(0xf058, 0));
     e.register(0x00ee_06e6, logs_first!(0x06e6, 0));
     e.register(0x00ee_04d7, logs_first!(0x04d7, 0));
     e.register(0x00ee_02c9, logs_first!(0x02c9, 0));
@@ -533,7 +540,6 @@ fn mtterm() {
 fn initptd() {
     Diff::new(entry!(0x00ed_107e, thread_data::initptd(u32, u32)))
         .part()
-        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f])
         .inputs(&[
             Input::Of(&[0, 2, 100]),
             Input::Of(&[KERNEL32, 0]),
@@ -560,7 +566,6 @@ fn initptd() {
 fn initptd_unlock() {
     Diff::new(entry!(0x00ed_1153, crt_a::fn_00ed1153()))
         .part()
-        .translation_calls_plainly(&[0x00ed_de5f])
         .setup(|e, _| {
             thread_world(e);
             vec![]
@@ -681,7 +686,6 @@ fn update_tlocinfo() {
 fn locale_update() {
     Diff::new(entry!(0x00ec_660e, thread_data::locale_update(u32, u32) -> u32))
         .part()
-        .translation_calls_plainly(&[0x00ed_3cdf])
         .inputs(&[
             Input::Of(&[0, LOCALE_OBJECT]),
             Input::Of(&[0, 1, 2, 3]),

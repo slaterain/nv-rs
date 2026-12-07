@@ -1,12 +1,17 @@
-//! The C runtime family (F6 of the migration plan): the maths, conversion, copy and string routines
-//! of the statically linked MSVC 2008 runtime (LIBCMT) that every thread calls, and its glue: the
-//! start-up and exit code, the image checks, `setlocale` and the locale accessors, and the
-//! `__finally` blocks that give a lock back (`glue.rs`). The hottest of them
-//! is the square root with the x87 error machinery it ends in: on the main thread, whose control word
-//! has 24-bit precision and the precision exception masked, every `sqrt` reports an inexact result
-//! through `__math_exit`, `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is
-//! about ten calls deep. Typed, a root that is a number skips the chain, which changes nothing else
-//! there (`math.rs`); the domain errors and NaNs run it as Rust calls. The Pentium `FDIV`/`FPREM`
+//! The C runtime family (F6 of the migration plan): the statically linked MSVC 2008 runtime
+//! (LIBCMT) that every thread calls. Its maths, conversion, copy and string routines (`math.rs`,
+//! `mem.rs`, `string.rs`); the threads' data blocks, start-up and locks ([`threads`]); the locale's
+//! multibyte and ctype helpers ([`locale`]); the low-level file handles ([`lowio`]); the `FILE`
+//! stream buffers ([`stream`]) and the `printf` core ([`output`]); and its glue: the start-up and
+//! exit code, the image checks, `setlocale` and the locale accessors, and the `__finally` blocks
+//! that give a lock back ([`glue`]). With them, the `BSSystemUtilities` singletons' getters and
+//! constructors, the save data utility's destructor body and the network utility's callback setter
+//! ([`platform`]). The hottest of the runtime routines is the square root with the x87 error
+//! machinery it ends in: on the main thread, whose control word has 24-bit precision and the
+//! precision exception masked, every `sqrt` reports an inexact result through `__math_exit`,
+//! `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is about ten calls
+//! deep. Typed, a root that is a number skips the chain, which changes nothing else there
+//! (`math.rs`); the domain errors and NaNs run it as Rust calls. The Pentium `FDIV`/`FPREM`
 //! workaround (`fdiv.rs`) works on the x87 register stack and calls within itself as Rust calls, as
 //! the exe's routines hand registers to each other.
 //!
@@ -18,10 +23,13 @@
 //! dispatch with its handlers and tail, the error reports and the SSE2 cores are in three parts
 //! (`math_a.rs`, `math_b.rs`, `math_c.rs`), which share `crt_c.rs`'s x87 stack and SSE2 helpers.
 //!
-//! Stage 1: nothing here owns an object; the routines read and write guest memory where their
-//! callers point. Each function stays registered at its exe address; a call by address inside the
-//! family is a `typed_call!`, and every call the exe makes is still made but the square roots' chain
-//! for a number, so the call tree is otherwise the exe's.
+//! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
+//! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
+//! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
+//! Each function stays registered at its exe address; a call by address inside the family is a
+//! `typed_call!`, and every call the exe makes is still made but the square roots' chain for a
+//! number and what `_output_l` leaves out (its divisions and its stack cookie check, see
+//! [`output::output_l`]), so the call tree is otherwise the exe's.
 //!
 //! **Floats.** Every thread runs these, so the family's row is [`Threads::Both`]: the x87 code uses
 //! the exact helpers ([`engine_core::x87`]), which round as the running thread's control word says.
@@ -44,6 +52,8 @@ pub mod crt_d;
 pub mod crt_e;
 pub mod fdiv;
 pub mod glue;
+pub mod locale;
+pub mod lowio;
 pub mod math;
 pub mod math_a;
 pub mod math_b;
@@ -52,11 +62,15 @@ pub mod mem;
 pub mod misc2;
 pub mod misc4;
 pub mod misc5;
+pub mod output;
+pub mod platform;
 pub mod runtime;
 pub mod stdio;
+pub mod stream;
 pub mod string;
 pub mod text;
 pub mod thread_data;
+pub mod threads;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -561,6 +575,144 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_dcc0, glue::is_nonwritable_in_current_image(u32) -> u32),
         entry!(0x00ee_213b, glue::lseeki64_finally(u32)),
         entry!(0x00ee_38da, glue::sopen_helper_finally(u32, u32, u32)),
+        // The threads: their data blocks, the start-up, the locks and the run-time messages.
+        entry!(0x00ed_1165, threads::getptd_noexit() -> u32),
+        entry!(0x00ed_11de, threads::getptd() -> u32),
+        entry!(0x00ed_11f8, threads::freefls(u32)),
+        entry!(0x00ed_1327, threads::mtinit() -> u32),
+        entry!(0x00ed_159c, threads::report_gsfailure()),
+        entry!(0x00ed_290c, threads::nmsg_write(u32)),
+        entry!(0x00ed_2ab7, threads::ff_msgbanner()),
+        entry!(0x00ed_ddbd, threads::mtinitlocks() -> u32),
+        entry!(0x00ed_de08, threads::mtdeletelocks()),
+        entry!(0x00ed_de5f, threads::unlock(u32)),
+        entry!(0x00ed_de76, threads::mtinitlocknum(u32) -> u32),
+        entry!(0x00ed_df39, threads::lock(u32)),
+        entry!(
+            0x00ed_e19c,
+            threads::crt_init_crit_sec_and_spin_count(u32, u32) -> u32
+        ),
+        // The locale's multibyte, ctype and code-page helpers.
+        entry!(0x00ed_3cdf, locale::update_tmbcinfo() -> u32),
+        entry!(0x00ed_419c, locale::isleadbyte_l(u32, u32) -> u32),
+        entry!(0x00ed_41e7, locale::isctype_l(i32, u32, u32) -> u32),
+        entry!(
+            0x00ee_11e9,
+            locale::crt_get_string_type_a_stat(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00ee_13a3,
+            locale::crt_get_string_type_a(u32, u32, u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x00ee_13e5, locale::ansicp(u32) -> u32),
+        entry!(
+            0x00ee_142e,
+            locale::convertcp(u32, u32, u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x00ee_2315,
+            locale::wctomb_s(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
+        // The low-level file handles.
+        entry!(0x00ed_809e, lowio::close_nolock(u32) -> i32),
+        entry!(0x00ed_813a, lowio::close(u32) -> i32),
+        entry!(
+            0x00ed_c743,
+            lowio::write(u32, engine_core::Ptr, u32) -> i32
+        ),
+        entry!(0x00ed_d009, lowio::lseek_nolock(u32, u32, u32) -> u32),
+        entry!(
+            0x00ee_1fa7,
+            lowio::lseeki64_nolock(u32, u32, u32, u32) -> u64
+        ),
+        entry!(0x00ee_202c, lowio::lseeki64(u32, u32, u32, u32) -> u64),
+        entry!(0x00ee_2145, lowio::isatty(u32) -> u32),
+        entry!(0x00ee_2d3e, lowio::set_osfhnd(u32, u32) -> i32),
+        entry!(0x00ee_2dbf, lowio::free_osfhnd(u32) -> i32),
+        entry!(0x00ee_2e45, lowio::get_osfhandle(u32) -> u32),
+        entry!(0x00ee_2ebc, lowio::lock_fhandle(u32) -> u32),
+        entry!(0x00ee_2f5c, lowio::unlock_fhandle(u32)),
+        entry!(0x00ee_2f83, lowio::alloc_osfhnd() -> u32),
+        entry!(
+            0x00ee_311d,
+            lowio::tsopen_nolock(
+                engine_core::Ptr,
+                engine_core::Ptr,
+                engine_core::Ptr,
+                u32,
+                u32,
+                u32
+            ) -> u32
+        ),
+        entry!(
+            0x00ee_383c,
+            lowio::sopen_helper(engine_core::Ptr, u32, u32, u32, engine_core::Ptr, u32) -> u32
+        ),
+        entry!(
+            0x00ee_3908,
+            lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
+        ),
+        // The `FILE` stream buffers and stream opening.
+        entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
+        entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
+        entry!(0x00ed_7de4, stream::ftbuf(u32, engine_core::Ptr)),
+        entry!(0x00ed_8207, stream::freebuf(engine_core::Ptr)),
+        entry!(
+            0x00ed_8238,
+            stream::openfile(engine_core::Ptr, engine_core::Ptr, u32, engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00ed_8501, stream::getstream() -> engine_core::Ptr),
+        entry!(0x00ed_ecf7, stream::getbuf(engine_core::Ptr)),
+        // The `printf` core and its writers.
+        entry!(
+            0x00ed_2ec8,
+            output::write_char(u32, engine_core::Ptr, engine_core::Ptr) -> u32
+        ),
+        entry!(
+            0x00ed_2efb,
+            output::write_multi_char(u32, i32, engine_core::Ptr, engine_core::Ptr)
+        ),
+        entry!(
+            0x00ed_2f21,
+            output::output_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
+        ),
+        entry!(
+            0x00ed_4638,
+            output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        // The `BSSystemUtilities` singletons.
+        entry!(
+            0x0085_26c0,
+            platform::msg_dialog_utility_q_instance(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(0x00af_2640, platform::system_utility() -> engine_core::Ptr),
+        entry!(0x00af_2c90, platform::network_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2d40,
+            platform::construct_network_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2d70,
+            platform::set_network_callback(engine_core::Ptr, u32)
+        ),
+        entry!(0x00af_2e50, platform::save_data_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_2ed0,
+            platform::construct_save_data_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_2f20,
+            platform::destruct_save_data_utility(engine_core::Ptr)
+        ),
+        entry!(0x00af_3020, platform::msg_dialog_utility() -> engine_core::Ptr),
+        entry!(
+            0x00af_30a0,
+            platform::construct_system_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
+        entry!(
+            0x00af_33f0,
+            platform::construct_msg_dialog_utility(engine_core::Ptr) -> engine_core::Ptr
+        ),
     ];
     all.extend(stdio::funcs());
     all.extend(thread_data::funcs());

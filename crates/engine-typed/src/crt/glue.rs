@@ -13,16 +13,9 @@
 use super::{signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// `_getptd` (`00ed11de`), cdecl, no arguments.
-const GETPTD: u32 = 0x00ed_11de;
 /// `__ptlocinfo` (`011c23f8`, the global locale) and `__globallocalestatus` (`011c2310`).
 const PTLOCINFO: u32 = 0x011c_23f8;
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
-/// `_lock` (`00eddf39`), `_unlock` (`00edde5f`) and `_unlock_fhandle` (`00ee2f5c`), cdecl, one
-/// word.
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-const UNLOCK_FHANDLE: u32 = 0x00ee_2f5c;
 /// `__pioinfo` (`01270960`): pointers to the handle blocks, 32 entries of 0x40 bytes a block.
 const PIOINFO: u32 = 0x0127_0960;
 /// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `flsall(1)` (`00ecdac3`), `_fcloseall`
@@ -291,7 +284,7 @@ pub fn cinit(e: &mut Engine, float_flag: u32) -> u32 {
 /// `_unlock(8)`.
 pub fn doexit_finally(e: &mut Engine, retcaller: u32) {
     if retcaller != 0 {
-        e.call(UNLOCK, &args![8u32]);
+        typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 8u32));
     }
 }
 
@@ -321,7 +314,7 @@ pub fn end_stdio(e: &mut Engine) {
 /// The `__finally` block of `___updatetlocinfo`: `_unlock(0xc)`, then the locale its function
 /// answers (`EBP-0x1c`) given back in `ESI`.
 pub fn updatetlocinfo_finally(e: &mut Engine, info: u32) -> u32 {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
     info
 }
 
@@ -329,7 +322,7 @@ pub fn updatetlocinfo_finally(e: &mut Engine, info: u32) -> u32 {
 /// `___updatetlocinfo` when it is not the global one and the thread's +0x70 has none of the bits of
 /// `__globallocalestatus`.
 fn thread_locale(e: &mut Engine) -> u32 {
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, super::threads::getptd(e));
     let info = e.mem.u32(ptd.wrapping_add(0x6c));
     if info != e.mem.u32(PTLOCINFO)
         && e.mem.u32(ptd.wrapping_add(0x70)) & e.mem.u32(GLOBAL_LOCALE_STATUS) == 0
@@ -355,19 +348,19 @@ pub fn lc_handle_func(e: &mut Engine) -> u32 {
 // Typed from 00ed1312
 /// The first `__finally` block of `_freefls`: `_unlock(0xd)` (the multibyte lock).
 pub fn unlock_mbc_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xdu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xdu32));
 }
 
 // Typed from 00ed131e
 /// The second `__finally` block of `_freefls`: `_unlock(0xc)` (the locale lock).
 pub fn unlock_locale_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
 }
 
 // Typed from 00ed3d7a
 /// The `__finally` block of `___updatetmbcinfo`: `_unlock(0xd)`.
 pub fn updatetmbcinfo_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xdu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xdu32));
 }
 
 // Typed from 00ed5bae
@@ -379,25 +372,25 @@ pub fn clear_watson_word(e: &mut Engine, _unused: u32) {
 // Typed from 00ed81fd
 /// The `__finally` block of `_close`: `_unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn close_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00ed8630
 /// The `__finally` block of `_getstream`: `_unlock(1)`.
 pub fn getstream_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![1u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 1u32));
 }
 
 // Typed from 00edc815
 /// The `__finally` block of `_write`: `_unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn write_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00ee213b
 /// The `__finally` block of `_lseeki64`: `_unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn lseeki64_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00ee38da
@@ -418,7 +411,7 @@ pub fn sopen_helper_finally(e: &mut Engine, unlock: u32, error: u32, result: u32
         e.mem.set_u8(osfile, flags & 0xfe);
     }
     let handle = e.mem.u32(result);
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00eddb44
@@ -516,7 +509,7 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
         );
         return 0;
     }
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, super::threads::getptd(e));
     let _: u32 = typed_call!(FAMILY, 0x00ec_f742, super::thread_data::update_tlocinfo(e));
     let own = ptd.wrapping_add(0x70);
     let flags = e.mem.u32(own);
@@ -524,10 +517,10 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
     let mut result = 0;
     let info = e.call(CALLOC_CRT, &args![0xd8u32, 1u32]).u32();
     if info != 0 {
-        e.call(LOCK, &args![0xcu32]);
+        typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xcu32));
         let current = e.mem.u32(ptd.wrapping_add(0x6c));
         e.call(COPYTLOCINFO_NOLOCK, &args![info, current]);
-        e.call(UNLOCK, &args![0xcu32]);
+        typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
         result = e
             .call(SETLOCALE_NOLOCK, &args![info, locale, category])
             .u32();
@@ -549,7 +542,7 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
                     e.mem.set_u32(LOCALE_CHANGED, 1);
                 }
             }
-            e.call(LOCK, &args![0xcu32]);
+            typed_call!(FAMILY, 0x00ed_df39, super::threads::lock(e, 0xcu32));
             let slot = ptd.wrapping_add(0x6c);
             let _: u32 = typed_call!(
                 FAMILY,
@@ -572,7 +565,7 @@ pub fn setlocale(e: &mut Engine, category: u32, locale: u32) -> u32 {
                 );
                 e.call(SYNC_LEGACY_VARIABLES, &args![]);
             }
-            e.call(UNLOCK, &args![0xcu32]);
+            typed_call!(FAMILY, 0x00ed_de5f, super::threads::unlock(e, 0xcu32));
         }
     }
     typed_call!(FAMILY, 0x00ed_04d9, setlocale_finally(e, ptd));

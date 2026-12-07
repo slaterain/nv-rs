@@ -14,7 +14,9 @@
 //! ([`root_in_place`]): the same root and the same word, with none of the ten calls. Only the domain
 //! errors and the NaNs take the body and the machinery.
 
-use super::{low_byte, low_half, low_word, signed, unsigned, words, FAMILY, SSE2_AVAILABLE};
+use super::{
+    low_byte, low_half, low_word, signed, threads, unsigned, words, FAMILY, SSE2_AVAILABLE,
+};
 use engine_core::abi::{Ret, RetVal};
 use engine_core::typed::leaf;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
@@ -62,10 +64,8 @@ const ERANGE: u32 = 0x22;
 /// The sign bit of a double.
 const SIGN: u64 = 1 << 63;
 
-/// Callees outside the family: `__raise_exc_ex`, `__getptd_noexit` and `_getptd`.
+/// The callee outside the family: `__raise_exc_ex`.
 const RAISE_EXC_EX: u32 = 0x00ed_5255;
-const GETPTD_NOEXIT: u32 = 0x00ed_1165;
-const GETPTD: u32 = 0x00ed_11de;
 /// `fabs`'s word that masks every exception, its operation code (`_FpCodeFabs`) and the double 1.0
 /// (`01012070`).
 const FABS_CONTROL_WORD: u32 = 0x133f;
@@ -651,7 +651,7 @@ pub fn set_exp(_e: &mut Engine, x: f64, exponent: i32) -> f64 {
 /// `_errno`, cdecl: the address of the thread's `errno` (`+8` of its data block from
 /// `__getptd_noexit`), or the static slot `011c18c0` without a block.
 pub fn errno(e: &mut Engine) -> Ptr {
-    let block = e.call(GETPTD_NOEXIT, &args![]).u32();
+    let block = typed_call!(FAMILY, 0x00ed_1165, threads::getptd_noexit(e));
     if block == 0 {
         Ptr::new(ERRNO_FALLBACK)
     } else {
@@ -921,7 +921,7 @@ pub fn aulldiv(
 /// `rand`: the thread's state (`_getptd` +0x14) becomes `state * 0x343fd + 0x269ec3`, and its bits
 /// 16 to 30 are answered.
 pub fn rand(e: &mut Engine) -> i32 {
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     let at = ptd.wrapping_add(0x14);
     let state = e.mem.u32(at).wrapping_mul(0x343fd).wrapping_add(0x26_9ec3);
     e.mem.set_u32(at, state);
@@ -931,6 +931,6 @@ pub fn rand(e: &mut Engine) -> i32 {
 // Typed from 00ecada6
 /// `srand`, cdecl: the seed stored as the thread's state (`_getptd` +0x14).
 pub fn srand(e: &mut Engine, seed: u32) {
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     e.mem.set_u32(ptd.wrapping_add(0x14), seed);
 }

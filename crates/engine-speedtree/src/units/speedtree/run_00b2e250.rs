@@ -224,7 +224,9 @@ pub fn fn_00b2e250(
     });
     if moved {
         let last = e.mem.u32(vector + 0x10);
-        let new_last = fn_00b2e3f0(e, last_position, last, first_position);
+        let new_last = e
+            .call(0x00b2_e3f0, &args![last_position, last, first_position])
+            .u32();
         let last = e.mem.u32(vector + 0x10);
         e.call(DESTROY_ELEMENTS, &args![this, new_last, last]);
         e.mem.set_u32(vector + 0x10, new_last);
@@ -255,7 +257,11 @@ pub fn fn_00b2e3f0(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
     let mut destination = dest;
     let mut source = first;
     while source != last {
-        fn_00b2e680(e, Ptr::new(destination), Ptr::new(source));
+        e.call(
+            0x00b2_e680,
+            &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+        )
+        .ptr::<()>();
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
     }
@@ -285,15 +291,28 @@ pub fn fn_00b2e4a0(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
 // Translated from 00b2e500 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The same assignment of 0x54-byte elements as `00b2e3f0` (identified from the code; another
 /// copy of the same template function): assigns `first..last` over the elements at `dest` and
-/// returns `dest` plus the whole elements' size.
-pub fn fn_00b2e500(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
+/// returns `dest` plus the whole elements' size. The caller at `00b2dbe4` passes three
+/// additional words that the body never reads.
+pub fn fn_00b2e500(
+    e: &mut Engine,
+    first: u32,
+    last: u32,
+    dest: u32,
+    _allocator: u32,
+    _first_tag: u32,
+    _second_tag: u32,
+) -> u32 {
     let end = elements_between(first, last)
         .wrapping_mul(0x54)
         .wrapping_add(dest);
     let mut destination = dest;
     let mut source = first;
     while source != last {
-        fn_00b2e680(e, Ptr::new(destination), Ptr::new(source));
+        e.call(
+            0x00b2_e680,
+            &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+        )
+        .ptr::<()>();
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
     }
@@ -319,7 +338,11 @@ pub fn fn_00b2e570(
     let mut destination = dest;
     while source != last {
         if destination != 0 {
-            fn_00b2e740(e, Ptr::new(destination), Ptr::new(source));
+            e.call(
+                0x00b2_e740,
+                &args![Ptr::<()>::new(destination), Ptr::<()>::new(source)],
+            )
+            .ptr::<()>();
         }
         destination = destination.wrapping_add(0x54);
         source = source.wrapping_add(0x54);
@@ -691,7 +714,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00b2e330, fn_00b2e330(Ptr, u32) -> Ptr),
         entry!(0x00b2e3f0, fn_00b2e3f0(u32, u32, u32) -> u32),
         entry!(0x00b2e4a0, fn_00b2e4a0(u32, u32) -> u32),
-        entry!(0x00b2e500, fn_00b2e500(u32, u32, u32) -> u32),
+        entry!(0x00b2e500, fn_00b2e500(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2e570, fn_00b2e570(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x00b2e680, fn_00b2e680(Ptr, Ptr) -> Ptr),
         entry!(0x00b2e740, fn_00b2e740(Ptr, Ptr) -> Ptr),
@@ -854,7 +877,11 @@ mod tests {
             for i in 0..4 {
                 e.mem.set_u8(dest + 0x54 * i, 0);
             }
-            let end = e.call(addr, &args![source, source + 0x54 * 3, dest]).u32();
+            let mut args = vec![source, source + 0x54 * 3, dest];
+            if addr == 0x00b2_e500 {
+                args.extend([1, 2, 3]);
+            }
+            let end = e.call(addr, &args).u32();
             assert_eq!(end, dest + 0x54 * 3);
             assert_eq!(
                 (0..4)

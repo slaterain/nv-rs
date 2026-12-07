@@ -1233,6 +1233,9 @@ mod tests_start_up {
         e.map(0x0101_1000, 0x1000);
         e.map(0x011c_1000, 0x2000);
         e.map(0x0126_f000, 0x2000);
+        // The import slots: `register_imports` fills each with its own address, which the runtime
+        // reads before it calls the import, as the exe does.
+        e.map(0x00fd_f000, 0x1000);
         let slots = [
             (0x00fd_f1e4, "GetACP"),
             (0x00fd_f1f0, "IsValidCodePage"),
