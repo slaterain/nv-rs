@@ -109,7 +109,7 @@ fn play_path(
     place: impl FnOnce(&mut Engine, u32),
 ) {
     let audio = e.mem.u32(WIN32_AUDIO);
-    e.with_stack(HANDLE_SIZE + MAX_PATH as u32, |e, stack| {
+    e.with_stack(HANDLE_SIZE + path.len() as u32 + 1, |e, stack| {
         let handle = stack.addr();
         let name = handle + HANDLE_SIZE;
         e.mem.set_cstr(name, path);
@@ -127,8 +127,9 @@ fn play_path(
     });
 }
 
-/// The path a command reads first (a `MAX_PATH` buffer); `None` when the read failed or the
-/// path is empty.
+/// The path a command reads first (a `MAX_PATH` buffer, which a longer one runs past; read whole
+/// (`NV_NVSE_LIST_GUARD`), it is handed on whole, in a buffer of its own size); `None` when the
+/// read failed or the path is empty.
 fn path_of(e: &mut Engine, read: &Read, command: &str) -> Option<Vec<u8>> {
     let path = nvse::commands::arg_in_buffer(e, read, 0, MAX_PATH, command);
     (read.ok && !path.is_empty()).then_some(path)
@@ -166,7 +167,7 @@ fn play_sound_file(e: &mut Engine, w: &[u32]) -> Ret {
     } else {
         MEDIA_OTHER
     };
-    e.with_stack(MAX_PATH as u32, |e, name| {
+    e.with_stack(path.len() as u32 + 1, |e, name| {
         e.mem.set_cstr(name.addr(), &path);
         e.call(
             MEDIA_OPEN,

@@ -328,3 +328,24 @@ fn a_playing_path_is_found() {
         .count();
     assert_eq!(entered, 7);
 }
+
+/// PlaySoundFile and PlaySoundFromPath with a path past JohnnyGuitar's `MAX_PATH` buffer, read
+/// whole (`NV_NVSE_LIST_GUARD`): handed on whole, in a buffer of its own size, and the caller's
+/// frame above the command's own is left as it was.
+#[test]
+fn a_long_path_read_whole_stays_in_its_buffer() {
+    let (mut e, _, paths) = file_sounds_engine();
+    nvse::commands::array::set_fix(&mut e, nvse::commands::array::LIST_GUARD, true);
+    let mut path = b"data\\sound\\fx\\".to_vec();
+    path.resize(512, b'a');
+    for opcode in [PLAY_SOUND_FILE, PLAY_SOUND_FROM_PATH] {
+        e.with_stack(0x800, |e, caller| {
+            for i in 0..0x800 {
+                e.mem.set_u8(caller.addr() + i, 0xcc);
+            }
+            assert_eq!(run(e, opcode, 0, &[s(&path)]), 1.0);
+            assert!((0..0x800).all(|i| e.mem.u8(caller.addr() + i) == 0xcc));
+        });
+    }
+    assert_eq!(*paths.borrow(), [path.clone(), path]);
+}

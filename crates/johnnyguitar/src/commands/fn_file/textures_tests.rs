@@ -269,3 +269,26 @@ fn a_path_past_the_buffer_stops() {
     let (mut e, _, _) = texture_engine();
     call(&mut e, GET_TEXTURE_HEIGHT, &[s(&[b'a'; 255])]);
 }
+
+/// A path past JohnnyGuitar's buffer that already begins with `textures\`, read whole
+/// (`NV_NVSE_LIST_GUARD`): handed on whole, in a buffer of its own size, and the caller's frame
+/// above the command's own is left as it was.
+#[test]
+fn a_long_path_read_whole_stays_in_its_buffer() {
+    let (mut e, finder, _) = texture_engine();
+    nvse::commands::array::set_fix(&mut e, nvse::commands::array::LIST_GUARD, true);
+    let mut path = b"textures\\".to_vec();
+    path.resize(512, b'a');
+    finder
+        .borrow_mut()
+        .files
+        .insert(path.clone(), dds(4, 300, 1, b"DXT1"));
+    e.with_stack(0x800, |e, caller| {
+        for i in 0..0x800 {
+            e.mem.set_u8(caller.addr() + i, 0xcc);
+        }
+        assert_eq!(call(e, GET_TEXTURE_WIDTH, &[s(&path)]).1, 300.0);
+        assert!((0..0x800).all(|i| e.mem.u8(caller.addr() + i) == 0xcc));
+    });
+    assert_eq!(finder.borrow().asked[0].0, path);
+}

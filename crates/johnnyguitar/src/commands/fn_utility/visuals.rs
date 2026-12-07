@@ -301,10 +301,12 @@ fn activate_alt(e: &mut Engine, count: u32, mults: [f32; 3], textures: [u32; 3])
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_TriggerScreenSplatterEx_Execute.
-/// The three textures made from their paths (`CreateTextureImage`, none where it makes none), the
-/// no-fade flag set from the last integer (0 when not given), then a splatter of the count,
-/// duration, size and opacity with those textures ([`activate_alt`]); the result 1. A failed read:
-/// the result 0, and the handler answers false.
+/// The three textures made from their paths (`CreateTextureImage`, none where it makes none; each
+/// path read into a `MAX_PATH` buffer, which a longer one runs past; read whole
+/// (`NV_NVSE_LIST_GUARD`), it is handed on whole, in a buffer of its own size), the no-fade flag
+/// set from the last integer (0 when not given), then a splatter of the count, duration, size and
+/// opacity with those textures ([`activate_alt`]); the result 1. A failed read: the result 0, and
+/// the handler answers false.
 fn trigger_screen_splatter_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let read = Read::of(e, &a);
@@ -317,17 +319,20 @@ fn trigger_screen_splatter_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let mults = [read.float(1, 0.0), read.float(2, 0.0), read.float(3, 0.0)];
     let no_fade = read.int(7, 0);
     let tes = e.mem.u32(TES);
-    let room = 4 + MAX_PATH as u32;
-    let textures = e.with_stack(3 * room, |e, block| {
+    let rooms = paths
+        .each_ref()
+        .map(|path| 4 + (path.len() as u32 + 1).next_multiple_of(4));
+    let textures = e.with_stack(rooms.iter().sum(), |e, block| {
         let mut textures = [0u32; 3];
+        let mut out = block.addr();
         for (i, path) in paths.iter().enumerate() {
-            let out = block.addr() + room * i as u32;
             let text = out + 4;
             e.mem.set_u32(out, 0);
             e.mem.write(text, path);
             e.mem.set_u8(text + path.len() as u32, 0);
             e.call(CREATE_TEXTURE_IMAGE, &args![tes, text, out, 0u32, 0u32]);
             textures[i] = e.mem.u32(out);
+            out += rooms[i];
         }
         textures
     });

@@ -47,9 +47,9 @@ const FORMAT_AT: u32 = 0x57;
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_file.cpp: resolveTexturePath.
 /// The path the textures are looked for at: a leading `data\` (any case) taken off, then
-/// `textures\` put before one that does not begin with it (any case). The result must fit the
-/// `MAX_PATH` buffer: 5.28's `sprintf_s` of a longer one stops the game (its invalid-parameter
-/// handler), and the port stops there too.
+/// `textures\` put before one that does not begin with it (any case). The prefixed result must
+/// fit the `MAX_PATH` buffer: 5.28's `sprintf_s` of a longer one stops the game (its
+/// invalid-parameter handler), and the port stops there too.
 fn resolve_texture_path(path: &[u8], command: &str) -> Vec<u8> {
     let begins = |text: &[u8], with: &[u8]| {
         text.len() >= with.len() && text[..with.len()].eq_ignore_ascii_case(with)
@@ -71,11 +71,12 @@ fn resolve_texture_path(path: &[u8], command: &str) -> Vec<u8> {
     resolved
 }
 
-/// The `size` bytes at `offset` in the file the game's file finder opens for `path` (a
-/// little-endian word, its unread bytes 0), the file then destroyed; `None` when the finder
-/// gives no file.
+/// The `size` bytes at `offset` in the file the game's file finder opens for `path` (handed on
+/// in a buffer of its own size; a little-endian word, its unread bytes 0), the file then
+/// destroyed; `None` when the finder gives no file.
 fn read_at(e: &mut Engine, path: &[u8], offset: u32, size: u32) -> Option<u32> {
-    e.with_stack(MAX_PATH as u32 + 4, |e, buffer| {
+    let room = (path.len() as u32 + 1).next_multiple_of(4);
+    e.with_stack(room + 4, |e, buffer| {
         let name = buffer.addr();
         e.mem.set_cstr(name, path);
         let file = e
@@ -87,7 +88,7 @@ fn read_at(e: &mut Engine, path: &[u8], offset: u32, size: u32) -> Option<u32> {
         if file == 0 {
             return None;
         }
-        let out = name + MAX_PATH as u32;
+        let out = name + room;
         e.mem.set_u32(out, 0);
         e.vcall(file, FILE_SEEK, &args![offset, SEEK_CUR]);
         e.vcall(file, FILE_DO_READ, &args![out, size]);
@@ -100,8 +101,9 @@ fn read_at(e: &mut Engine, path: &[u8], offset: u32, size: u32) -> Option<u32> {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_file.cpp:
 // Cmd_GetTextureWidth_Execute, Cmd_GetTextureHeight_Execute, Cmd_GetTextureFormat_Execute and
 // Cmd_GetTextureMipMapCount_Execute.
-/// A texture's path (a `MAX_PATH` buffer; `GetTextureWidth` also reads an integer it does not
-/// use). The result 0; with the read and a path that passes the port's check after
+/// A texture's path (a `MAX_PATH` buffer, which a longer one runs past; read whole
+/// (`NV_NVSE_LIST_GUARD`), one that begins with `textures\` is handed on whole; `GetTextureWidth`
+/// also reads an integer it does not use). The result 0; with the read and a path that passes the port's check after
 /// [`resolve_texture_path`], and a file the finder opens: the `size` bytes at `offset` as the
 /// result (`answer` of the word read), echoed `<command> >> %.f` in console mode. A refused path
 /// answers as a file that is not there.

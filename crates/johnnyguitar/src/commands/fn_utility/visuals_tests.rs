@@ -629,3 +629,30 @@ fn a_failed_read_answers_false() {
     assert!(sp.log.borrow().is_empty());
     assert_eq!(e.mem.u8(NO_FADE), 7);
 }
+
+/// A path past JohnnyGuitar's `MAX_PATH` buffer, read whole (`NV_NVSE_LIST_GUARD`): handed on
+/// whole, in a buffer of its own size, and the caller's frame above the command's own is left as
+/// it was.
+#[test]
+fn a_long_path_read_whole_stays_in_its_buffer() {
+    let mut e = engine();
+    let sp = splatter(&mut e, true, true);
+    nvse::commands::array::set_fix(&mut e, nvse::commands::array::LIST_GUARD, true);
+    let long = vec![b'a'; 512];
+    let args = splatter_args(
+        4,
+        [&b"alpha.dds"[..], b"color.dds", long.as_slice()],
+        Some(1),
+    );
+    e.with_stack(0x800, |e, caller| {
+        for i in 0..0x800 {
+            e.mem.set_u8(caller.addr() + i, 0xcc);
+        }
+        assert_eq!(run(e, TRIGGER_SCREEN_SPLATTER_EX, 0, &args, 9.0), (1, 1.0));
+        assert!((0..0x800).all(|i| e.mem.u8(caller.addr() + i) == 0xcc));
+    });
+    assert_eq!(
+        *sp.paths.borrow(),
+        [b"alpha.dds".to_vec(), b"color.dds".to_vec(), long]
+    );
+}
