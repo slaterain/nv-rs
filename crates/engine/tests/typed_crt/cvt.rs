@@ -1,12 +1,11 @@
 //! The floating-point conversions to text (`engine_typed::crt::cvt`), each against its translation.
 //!
-//! The world, beyond the family's: the power-of-ten tables `$I10_OUTPUT` walks, computed from the
-//! exact powers as the exe's entries are (the translation's unit tests check them against the exe
-//! byte for byte), the special texts and the `%e` exponent template where the exe has them, the
-//! output-format byte, and a locale: the thread's (its locale and multibyte infos the global ones,
-//! so `_LocaleUpdate` updates nothing) and an object, with the decimal point `'.'` or `','` and the
-//! ctype table `__atof_l` skips spaces by (`mb_cur_max` 1 or 2). Nothing else stands in: `strcpy_s`
-//! and `_fltin2` run translated, `__invoke_watson` logs.
+//! The world, beyond the family's: the power-of-ten tables `$I10_OUTPUT` walks ([`pow10_tables`]),
+//! the special texts and the `%e` exponent template where the exe has them, the output-format byte,
+//! and a locale: the thread's (its locale and multibyte infos the global ones, so `_LocaleUpdate`
+//! updates nothing) and an object, with the decimal point `'.'` or `','` and the ctype table
+//! `__atof_l` skips spaces by (`mb_cur_max` 1 or 2). Nothing else stands in: `strcpy_s` and
+//! `_fltin2` run translated, `__invoke_watson` logs.
 
 use super::*;
 use engine_typed::crt::cvt;
@@ -34,9 +33,7 @@ const BUFFER: u32 = CVT + 0x800;
 /// `__ptlocinfo` and `__ptmbcinfo`.
 const GLOBAL_LOCALE_INFO: u32 = 0x011c_23f8;
 const GLOBAL_MBC_INFO: u32 = 0x011c_2218;
-/// The tables, the texts, the template and the output-format byte.
-const POW10_POSITIVE: u32 = 0x011c_2cb0;
-const POW10_NEGATIVE: u32 = 0x011c_2e10;
+/// The texts, the template and the output-format byte.
 const SPECIAL_TEXTS: [(u32, &[u8]); 5] = [
     (0x0110_0894, b"1#QNAN\0"),
     (0x0110_089c, b"1#INF\0"),
@@ -45,130 +42,6 @@ const SPECIAL_TEXTS: [(u32, &[u8]); 5] = [
     (0x010f_2a48, b"e+000\0"),
 ];
 const OUTPUT_FORMAT: u32 = 0x0127_0800;
-
-/// A big unsigned number in 32-bit limbs, least significant first.
-type Big = Vec<u32>;
-
-fn times_ten(a: &mut Big) {
-    let mut carry = 0u64;
-    for limb in a.iter_mut() {
-        let v = u64::from(*limb) * 10 + carry;
-        *limb = v as u32;
-        carry = v >> 32;
-    }
-    if carry != 0 {
-        a.push(carry as u32);
-    }
-}
-
-fn bit(a: &Big, i: usize) -> bool {
-    a.get(i / 32).is_some_and(|l| l >> (i % 32) & 1 != 0)
-}
-
-fn bit_length(a: &Big) -> usize {
-    let top = a.iter().rposition(|&l| l != 0).unwrap();
-    32 * top + (32 - a[top].leading_zeros() as usize)
-}
-
-/// `a >= b` for numbers of the same limb count.
-fn at_least(a: &Big, b: &Big) -> bool {
-    for (x, y) in a.iter().rev().zip(b.iter().rev()) {
-        if x != y {
-            return x > y;
-        }
-    }
-    true
-}
-
-fn subtract(a: &mut Big, b: &Big) {
-    let mut borrow = 0i64;
-    for (x, y) in a.iter_mut().zip(b.iter()) {
-        let v = i64::from(*x) - i64::from(*y) - borrow;
-        *x = v as u32;
-        borrow = i64::from(v < 0);
-    }
-}
-
-fn double(a: &mut Big) {
-    let mut carry = 0u32;
-    for limb in a.iter_mut() {
-        let next = *limb >> 31;
-        *limb = *limb << 1 | carry;
-        carry = next;
-    }
-}
-
-/// The first 81 bits of 10^k from its leading one, and the binary exponent `e` with
-/// 10^k = 0.b0b1.. * 2^e.
-fn power_bits(k: i32) -> ([bool; 81], i32) {
-    let mut ten: Big = vec![1];
-    for _ in 0..k.unsigned_abs() {
-        times_ten(&mut ten);
-    }
-    let mut out = [false; 81];
-    if k >= 0 {
-        let length = bit_length(&ten);
-        for (i, b) in out.iter_mut().enumerate() {
-            *b = i < length && bit(&ten, length - 1 - i);
-        }
-        return (out, length as i32);
-    }
-    ten.push(0);
-    let mut rest: Big = vec![0; ten.len()];
-    rest[0] = 1;
-    let mut place = 0i32;
-    let mut first = None;
-    let mut taken = 0;
-    while taken < out.len() {
-        double(&mut rest);
-        place += 1;
-        let one = at_least(&rest, &ten);
-        if one {
-            subtract(&mut rest, &ten);
-            first.get_or_insert(place);
-        }
-        if first.is_some() {
-            out[taken] = one;
-            taken += 1;
-        }
-    }
-    (out, 1 - first.unwrap())
-}
-
-/// One table entry: the top 64 bits rounded to nearest (bytes 2-9), the next 16 rounded on their
-/// own (bytes 0-1), the exponent biased by 0x3ffe (bytes 10-11).
-fn entry(k: i32) -> [u8; 12] {
-    let (bits, exponent) = power_bits(k);
-    let take = |range: std::ops::Range<usize>| range.fold(0u64, |v, i| v << 1 | u64::from(bits[i]));
-    let high = take(0..64).wrapping_add(u64::from(bits[64]));
-    let low = (take(64..80) as u16).wrapping_add(u16::from(bits[80]));
-    let mut out = [0u8; 12];
-    out[0..2].copy_from_slice(&low.to_le_bytes());
-    out[2..10].copy_from_slice(&high.to_le_bytes());
-    out[10..12].copy_from_slice(&((exponent + 0x3ffe) as u16).to_le_bytes());
-    out
-}
-
-/// The tables: 10^(j * 8^g) for g 0..4 and j 1..7, then 10^4096, positive and negative. Their
-/// bytes are worked out once per process: the exact powers down to 10^-4096 took about 100 ms of
-/// every engine's setup in the test build, nearly all of a case's time.
-fn power_tables(e: &mut Engine) {
-    static TABLES: std::sync::OnceLock<[(u32, Vec<u8>); 2]> = std::sync::OnceLock::new();
-    let tables = TABLES.get_or_init(|| {
-        let mut powers = Vec::new();
-        for g in 0..4 {
-            for j in 1..=7 {
-                powers.push(j * 8i32.pow(g));
-            }
-        }
-        powers.push(4096);
-        let table = |sign: i32| powers.iter().flat_map(|k| entry(sign * k)).collect();
-        [(POW10_POSITIVE, table(1)), (POW10_NEGATIVE, table(-1))]
-    });
-    for (at, bytes) in tables {
-        e.mem.write(*at, bytes);
-    }
-}
 
 /// The ctype bits `__atof_l` reads: spaces 8, digits 0x84.
 fn ctype(c: u8) -> u16 {
@@ -185,7 +58,7 @@ fn cvt_world(e: &mut Engine, point: u8, format: u8, own: bool) {
     world(e);
     e.map(0x0110_0000, 0x1000);
     e.map(CVT, 0x2000);
-    power_tables(e);
+    pow10_tables(e);
     for (at, text) in SPECIAL_TEXTS {
         e.mem.write(at, text);
     }

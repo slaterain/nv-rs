@@ -272,6 +272,133 @@ fn world(e: &mut Engine) {
     e.register(0x6000, |_, a| ret(a[0]));
 }
 
+/// `_pow10pos` (`011c2cb0`) and `_pow10neg` (`011c2e10`), the power-of-ten tables
+/// `__multtenpow12` walks (`$I10_OUTPUT` and `__strgtold12_l` inline it): 10^(j * 8^g) for g 0..4
+/// and j 1..7, then 10^4096, and their reciprocals. Each entry is computed from the exact power as
+/// the exe's are (the translation's unit tests check them against the exe byte for byte): the top
+/// 64 bits rounded to nearest (bytes 2-9), the next 16 rounded on their own (bytes 0-1), the
+/// exponent biased by 0x3ffe (bytes 10-11). The bytes are worked out once per process: the exact
+/// powers down to 10^-4096 took about 100 ms of every engine's setup in the test build.
+fn pow10_tables(e: &mut Engine) {
+    /// A big unsigned number in 32-bit limbs, least significant first.
+    type Big = Vec<u32>;
+
+    fn times_ten(a: &mut Big) {
+        let mut carry = 0u64;
+        for limb in a.iter_mut() {
+            let v = u64::from(*limb) * 10 + carry;
+            *limb = v as u32;
+            carry = v >> 32;
+        }
+        if carry != 0 {
+            a.push(carry as u32);
+        }
+    }
+
+    fn bit(a: &Big, i: usize) -> bool {
+        a.get(i / 32).is_some_and(|l| l >> (i % 32) & 1 != 0)
+    }
+
+    fn bit_length(a: &Big) -> usize {
+        let top = a.iter().rposition(|&l| l != 0).unwrap();
+        32 * top + (32 - a[top].leading_zeros() as usize)
+    }
+
+    /// `a >= b` for numbers of the same limb count.
+    fn at_least(a: &Big, b: &Big) -> bool {
+        for (x, y) in a.iter().rev().zip(b.iter().rev()) {
+            if x != y {
+                return x > y;
+            }
+        }
+        true
+    }
+
+    fn subtract(a: &mut Big, b: &Big) {
+        let mut borrow = 0i64;
+        for (x, y) in a.iter_mut().zip(b.iter()) {
+            let v = i64::from(*x) - i64::from(*y) - borrow;
+            *x = v as u32;
+            borrow = i64::from(v < 0);
+        }
+    }
+
+    fn double(a: &mut Big) {
+        let mut carry = 0u32;
+        for limb in a.iter_mut() {
+            let next = *limb >> 31;
+            *limb = *limb << 1 | carry;
+            carry = next;
+        }
+    }
+
+    /// The first 81 bits of 10^k from its leading one, and the binary exponent `e` with
+    /// 10^k = 0.b0b1.. * 2^e.
+    fn power_bits(k: i32) -> ([bool; 81], i32) {
+        let mut ten: Big = vec![1];
+        for _ in 0..k.unsigned_abs() {
+            times_ten(&mut ten);
+        }
+        let mut out = [false; 81];
+        if k >= 0 {
+            let length = bit_length(&ten);
+            for (i, b) in out.iter_mut().enumerate() {
+                *b = i < length && bit(&ten, length - 1 - i);
+            }
+            return (out, length as i32);
+        }
+        ten.push(0);
+        let mut rest: Big = vec![0; ten.len()];
+        rest[0] = 1;
+        let mut place = 0i32;
+        let mut first = None;
+        let mut taken = 0;
+        while taken < out.len() {
+            double(&mut rest);
+            place += 1;
+            let one = at_least(&rest, &ten);
+            if one {
+                subtract(&mut rest, &ten);
+                first.get_or_insert(place);
+            }
+            if first.is_some() {
+                out[taken] = one;
+                taken += 1;
+            }
+        }
+        (out, 1 - first.unwrap())
+    }
+
+    fn entry(k: i32) -> [u8; 12] {
+        let (bits, exponent) = power_bits(k);
+        let take =
+            |range: std::ops::Range<usize>| range.fold(0u64, |v, i| v << 1 | u64::from(bits[i]));
+        let high = take(0..64).wrapping_add(u64::from(bits[64]));
+        let low = (take(64..80) as u16).wrapping_add(u16::from(bits[80]));
+        let mut out = [0u8; 12];
+        out[0..2].copy_from_slice(&low.to_le_bytes());
+        out[2..10].copy_from_slice(&high.to_le_bytes());
+        out[10..12].copy_from_slice(&((exponent + 0x3ffe) as u16).to_le_bytes());
+        out
+    }
+
+    static TABLES: std::sync::OnceLock<[(u32, Vec<u8>); 2]> = std::sync::OnceLock::new();
+    let tables = TABLES.get_or_init(|| {
+        let mut powers = Vec::new();
+        for g in 0..4 {
+            for j in 1..=7 {
+                powers.push(j * 8i32.pow(g));
+            }
+        }
+        powers.push(4096);
+        let table = |sign: i32| powers.iter().flat_map(|k| entry(sign * k)).collect();
+        [(0x011c_2cb0, table(1)), (0x011c_2e10, table(-1))]
+    });
+    for (at, bytes) in tables {
+        e.mem.write(*at, bytes);
+    }
+}
+
 /// The thread's locale, which `_LocaleUpdate` finds when no locale is given, at the end of the
 /// thread's data page: a locale info (`mb_cur_max` 1, no `LC_CTYPE` handle) with a ctype table, a
 /// lower-case and an upper-case map (ASCII and Latin-1 letters), and an empty multibyte info, both
