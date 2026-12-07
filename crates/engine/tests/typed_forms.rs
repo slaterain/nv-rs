@@ -69,6 +69,8 @@ const TYPE_TES_OBJECT_REFR: u32 = 0x0118_41cc;
 const TYPE_TES_ACTOR_BASE_DATA: u32 = 0x0118_6cb4;
 const TYPE_TES_ATTRIBUTES: u32 = 0x0118_6c74;
 const TYPE_COMBAT_STYLE: u32 = 0x0118_627c;
+/// `TESScriptableForm`, which `004826d0` casts a reference's base form to for its script.
+const TYPE_SCRIPTABLE_FORM: u32 = 0x0118_3254;
 /// The actor base data's casts of the forms it resolves: a faction, a voice type, a leveled item.
 const ABD_RESOLVED_TYPES: [u32; 3] = [0x0118_4704, 0x0118_6318, 0x0118_6f7c];
 /// The desirability's casts of an item: ammo, a weapon, clothing, armor.
@@ -572,6 +574,7 @@ const CAST_TYPES: &[u32] = &[
     TYPE_TES_ACTOR_BASE_DATA,
     TYPE_TES_ATTRIBUTES,
     TYPE_COMBAT_STYLE,
+    TYPE_SCRIPTABLE_FORM,
     TYPE_TES_AI_FORM,
     TYPE_TES_ANIMATION,
     TYPE_TES_PACKAGE,
@@ -3243,13 +3246,19 @@ fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
             } else {
                 0
             };
-            e.mem.set_u32(CASTS + 0x254, scriptable);
             set_answer(e, 0x005a_bf60, 0x0077_5c08);
             let a = form(e, 0x2b, 0, 0x500);
             let process = e.mem.alloc(8);
             e.mem.set_u32(a + 0x68, process);
             let base = form(e, 0x2a, 0, 0x501);
             e.mem.set_u32(a + 0x20, base);
+            // Its script (`004826d0`'s cast): the scriptable form, or none.
+            give_casts(
+                e,
+                base,
+                &[TYPE_TES_FORM],
+                &[(TYPE_SCRIPTABLE_FORM, scriptable)],
+            );
             a
         }
     };
