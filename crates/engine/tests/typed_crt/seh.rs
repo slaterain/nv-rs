@@ -49,6 +49,10 @@ const STACK_BASE: u32 = OWN + 0x3000;
 const VNODE: u32 = OWN + 0x2800;
 /// Memory that holds no image (no `MZ`).
 const NO_IMAGE: u32 = OWN + 0x3800;
+/// The node whose scope table the first of the moving stand-ins to run moves ([`moving_stand_in`];
+/// 0 for none), and how far: the node's `+8` XOR this, so an encoded table moves too.
+const MOVE: u32 = OWN + 0x3900;
+const MOVED: u32 = 0x1000;
 
 /// The security cookie and its value here.
 const SECURITY_COOKIE: u32 = 0x011c_16bc;
@@ -82,6 +86,24 @@ fn stand_in(e: &mut Engine, addr: u32, tag: u32, n: usize, answer: u32) {
     });
 }
 
+/// A [`stand_in`] that first moves the scope table of the node [`MOVE`] names, when it names one,
+/// by [`MOVED`], and clears [`MOVE`]: another thread's or the funclet's own change to the node,
+/// which the code around it reads again.
+fn moving_stand_in(e: &mut Engine, addr: u32, tag: u32, n: usize, answer: u32) {
+    e.register_double(addr, move |e, a| {
+        for w in &a[..n] {
+            log(e, tag, *w);
+        }
+        let node = e.mem.u32(MOVE);
+        if node != 0 {
+            let table = e.mem.u32(node + 8);
+            e.mem.set_u32(node + 8, table ^ MOVED);
+            e.mem.set_u32(MOVE, 0);
+        }
+        ret(answer)
+    });
+}
+
 /// The family's world, this file's pages (every word set), the cookie and the stand-ins.
 fn seh_world(e: &mut Engine) {
     world(e);
@@ -90,36 +112,69 @@ fn seh_world(e: &mut Engine) {
         e.mem.set_u32(OWN + 4 * i, 0x5200_0000 + i);
     }
     e.mem.set_u32(NO_IMAGE, 0);
+    e.mem.set_u32(MOVE, 0);
     e.mem.set_u32(SECURITY_COOKIE, COOKIE);
     e.mem.set_u32(COOKIE2, 0x0bad_c0de);
     stand_in(e, 0x00ec_408c, 0x408c, 1, 0);
     stand_in(e, 0x00ee_8210, 0x8210, 4, 0);
-    stand_in(e, FIN_A, 0x300, 1, 0);
+    moving_stand_in(e, FIN_A, 0x300, 1, 0);
     stand_in(e, FIN_B, 0x310, 1, 0);
     stand_in(e, FILTER_NEG, 0x320, 1, 0xffff_ffff);
-    stand_in(e, FILTER_ZERO, 0x330, 1, 0);
+    moving_stand_in(e, FILTER_ZERO, 0x330, 1, 0);
     stand_in(e, FILTER_POS, 0x340, 1, 1);
     stand_in(e, HANDLER, 0x350, 1, 0x77);
     stand_in(e, FUNCLET, 0x360, 1, 0x0040_7777);
-    stand_in(e, DESTRUCT, 0x370, 2, 0);
+    moving_stand_in(e, DESTRUCT, 0x370, 2, 0);
+}
+
+/// A scope-table row: enclosing level, filter, handler.
+type ScopeRow = (u32, u32, u32);
+
+/// Scope-table rows from `at`, 12 bytes each.
+fn put_rows(e: &mut Engine, at: u32, rows: &[ScopeRow]) {
+    for (i, (enclosing, filter, handler)) in rows.iter().enumerate() {
+        let row = at + 12 * i as u32;
+        e.mem.set_u32(row, *enclosing);
+        e.mem.set_u32(row + 4, *filter);
+        e.mem.set_u32(row + 8, *handler);
+    }
 }
 
 /// Four scope-table rows from `at` (12 bytes each: enclosing level, filter, handler): level 0 an
 /// `__except` whose filter is `filter0` (enclosing `outer`), level 1 a `__finally`, level 2 an
 /// `__except` whose filter continues the search, level 3 a `__finally`.
 fn rows(e: &mut Engine, at: u32, outer: u32, filter0: u32) {
-    let rows = [
-        (outer, filter0, HANDLER),
-        (0, 0, FIN_A),
-        (1, FILTER_ZERO, HANDLER),
-        (2, 0, FIN_B),
-    ];
-    for (i, (enclosing, filter, handler)) in rows.into_iter().enumerate() {
-        let row = at + 12 * i as u32;
-        e.mem.set_u32(row, enclosing);
-        e.mem.set_u32(row + 4, filter);
-        e.mem.set_u32(row + 8, handler);
+    put_rows(
+        e,
+        at,
+        &[
+            (outer, filter0, HANDLER),
+            (0, 0, FIN_A),
+            (1, FILTER_ZERO, HANDLER),
+            (2, 0, FIN_B),
+        ],
+    );
+}
+
+/// With `on` set, `node`'s table moves when `FIN_A`, `FILTER_ZERO` or `__DestructExceptionObject`
+/// first runs: [`MOVE`] names the node, and the [`rows`] at `at` have a copy [`MOVED`] away in
+/// which level 0 is a `__finally` ([`FIN_B`]) and level 2 is outermost, so a table read before the
+/// move runs or walks differently from one read again after it.
+fn move_table(e: &mut Engine, on: u32, node: u32, at: u32, outer: u32) {
+    if on == 0 {
+        return;
     }
+    e.mem.set_u32(MOVE, node);
+    put_rows(
+        e,
+        at ^ MOVED,
+        &[
+            (outer, 0, FIN_B),
+            (0, 0, FIN_A),
+            (outer, FILTER_ZERO, HANDLER),
+            (2, 0, FIN_B),
+        ],
+    );
 }
 
 /// `__except_handler4`'s scope table: the `/GS` cookie offset `gs` (-2 for none, else the frame's
@@ -154,9 +209,10 @@ fn regs(eax: u32, esp: u32, ebp: u32, fs0: u32) -> Vec<u32> {
     vec![eax, 0x0c0c, 0x0d0d, 0xb0, esp, ebp, 0x51, 0xd1, fs0]
 }
 
-/// Sizes of the locals: some, none, a word, a page's worth, and a negative one whose pushes land
-/// over the helper's own slots.
-const LOCALS: &[u32] = &[0x10, 0, 4, 0x100, 0xffff_fff0];
+/// Sizes of the locals: some, none, a word, a page's worth, and negative ones whose pushes land
+/// over the helper's own slots: the `/GS` word or the return address over the scope table's slot
+/// (`EBP-4`), which `__SEH_prolog4` reads again after them.
+const LOCALS: &[u32] = &[0x10, 0, 4, 0x100, 0xffff_fff0, 0xffff_ffe4, 0xffff_ffe0];
 /// The caller's `EBP` and the chain head.
 const CALLER_EBP: &[u32] = &[0xe0, OWN + 0x700];
 const CHAIN_HEAD: &[u32] = &[0x0e00_0f00, 0];
@@ -217,7 +273,9 @@ fn eh_prolog3_catch() {
 }
 
 /// `ESP` some way below the frame, at its saved registers, and far below; `EAX` the guarded
-/// function's answer.
+/// function's answer. The registered form answers only `EAX` and `EDX`, so these compare `EAX`
+/// passing through and the return address stored at `[EBP]`: the `FS:[0]` restore and the
+/// register pops reach no output here (the translation's unit tests check them on its `Regs`).
 const EPILOG_INPUTS: &[Input] = &[Input::Of(&[0x40, 0x14, 0x100]), Input::Of(&[0x42, 0])];
 
 fn epilog_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
@@ -426,15 +484,22 @@ const LEVELS4: &[u32] = &[3, 2, 1, 0, TOP4];
 const STOPS4: &[u32] = &[TOP4, 0, 1, 2, 7];
 const COOKIES: &[u32] = &[SECURITY_COOKIE, COOKIE2];
 
+/// With the table moved by `FIN_A` or not ([`move_table`]): it is read again each round.
 #[test]
 fn local_unwind4() {
     Diff::new(entry!(0x00ed_863c, seh::local_unwind4(u32, u32, u32, u32)))
         .common()
-        .inputs(&[Input::Of(LEVELS4), Input::Of(STOPS4), Input::Of(COOKIES)])
+        .inputs(&[
+            Input::Of(LEVELS4),
+            Input::Of(STOPS4),
+            Input::Of(COOKIES),
+            Input::Of(&[0, 1]),
+        ])
         .setup(|e, case| {
             seh_world(e);
             table4(e, TOP4, FILTER_POS);
             node4(e, case.word(0), case.word(2));
+            move_table(e, case.word(3), NODE4, TABLE4 + 0x10, TOP4);
             vec![NODE4 + 0x10, case.word(2), NODE4, case.word(1)]
         })
         .run()
@@ -555,14 +620,16 @@ fn except_handler4() {
 const LEVELS3: &[u32] = &[3, 2, 1, 0, TOP3];
 const STOPS3: &[u32] = &[TOP3, 0, 1, 2, 7];
 
+/// With the table moved by `FIN_A` or not ([`move_table`]): it is read again each round.
 #[test]
 fn local_unwind2() {
     Diff::new(entry!(0x00ed_f53d, seh::local_unwind2(u32, u32, u32)))
         .common()
-        .inputs(&[Input::Of(LEVELS3), Input::Of(STOPS3)])
+        .inputs(&[Input::Of(LEVELS3), Input::Of(STOPS3), Input::Of(&[0, 1])])
         .setup(|e, case| {
             seh_world(e);
             node3(e, case.word(0), FILTER_POS);
+            move_table(e, case.word(2), NODE3, TABLE3, TOP3);
             vec![NODE3 + 0x10, NODE3, case.word(1)]
         })
         .run()
@@ -647,6 +714,10 @@ fn except_handler3_unwinds_and_validates() {
 /// start level to level 0's filter through level 2's, which continues the search; level 0's
 /// accepting filter runs the handler path (`_CallDestructExceptionObject` for a C++ exception on
 /// [`image`], the unwinds, `__NLG_Notify`) and the block, which comes back here, so the run stops.
+/// With the table moved ([`move_table`]) by level 2's filter, level 0's, `__DestructExceptionObject`
+/// or, for an exception that is not C++, the unwind's `FIN_A`: the table is read again after each
+/// filter and after `_CallDestructExceptionObject`, not after the unwinds; level 2's filter then
+/// ends the walk.
 /// The crt family's `__ValidateEH3RN` cannot stand in for a test (a member of a named family is the
 /// native), so no family is named: every `typed_call!` goes by address to the translations, and
 /// their direct branches run in the tests above.
@@ -654,21 +725,25 @@ fn except_handler3_unwinds_and_validates() {
 fn except_handler3_walks_the_levels() {
     Diff::new(entry!(0x00ec_e104, seh::except_handler3(u32, u32, u32, u32) -> u32))
         .max_calls(MAX_CALLS)
-        .max_cases(160)
+        .max_cases(240)
         .goes_by_address(&[0x00ed_f6d0, 0x00ed_f53d, 0x00ed_f4d8, 0x00ed_f5ed])
         .inputs(&[
             Input::Of(&[1, 0, 0xffff_ffff, 2]),
             Input::Of(LEVELS3),
             Input::Of(&[FILTER_POS, FILTER_ZERO, FILTER_NEG]),
             Input::Of(&[CXX, 0xc000_0005]),
+            Input::Of(&[0, 1]),
         ])
         .expect_stops(|case| {
-            signed_word(case.word(0)) > 0 && case.word(1) != TOP3 && case.word(2) == FILTER_POS
+            let start = case.word(1);
+            let reaches_level0 = start <= 1 || (case.word(4) == 0 && start != TOP3);
+            signed_word(case.word(0)) > 0 && reaches_level0 && case.word(2) == FILTER_POS
         })
         .setup(|e, case| {
             seh_world(e);
             image(e, 0);
             node3(e, case.word(1), case.word(2));
+            move_table(e, case.word(4), NODE3, TABLE3, TOP3);
             e.mem.set_u32(RECORD, case.word(3));
             e.mem.set_u32(RECORD + 4, 0);
             e.mem.set_u32(DESTRUCT_POINTER, DESTRUCT);
@@ -701,9 +776,6 @@ const TABLE_A: u32 = IMG + 0x3100;
 const TABLE_B: u32 = IMG + 0x3180;
 const TABLE_W: u32 = IMG + 0x4100;
 const TABLE_SELF: u32 = IMG + 0x3200;
-
-/// A scope-table row: enclosing level, filter, handler.
-type ScopeRow = (u32, u32, u32);
 
 /// [`IMG`]: its headers, its three sections and the scope tables in it.
 fn pe_image(e: &mut Engine) {
@@ -754,12 +826,7 @@ fn pe_image(e: &mut Engine) {
         ),
     ];
     for (at, table_rows) in tables {
-        for (i, (enclosing, filter, handler)) in table_rows.into_iter().enumerate() {
-            let row = at + 12 * i as u32;
-            e.mem.set_u32(row, enclosing);
-            e.mem.set_u32(row + 4, filter);
-            e.mem.set_u32(row + 8, handler);
-        }
+        put_rows(e, at, &table_rows);
     }
 }
 
@@ -893,6 +960,72 @@ fn validate_eh3rn_with_stack() {
             cache(e, case.word(3), table & 0xffff_f000);
             virtual_query(e, case.word(4));
             e.mem.set_u32(CACHE_LOCK, case.word(5));
+            vec![VNODE, STACK_LIMIT, STACK_BASE]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Another thread's work on the cache while `__ValidateEH3RN` checks a page it found there (the
+/// third of four entries, or of sixteen): `_ValidateImageBase` (`00eddc30`) stands in, answers
+/// valid and first leaves the entry where it is, moves it to the last slot with another image
+/// base, to the second slot or the first, drops it, or empties the cache. The entry is then found
+/// again from the end, or put back with the count grown up to 16. No family is named, so the
+/// stand-in is the one called; the calls under it go by address, and their direct branches run in
+/// [`validate_eh3rn_with_stack`].
+#[test]
+fn validate_eh3rn_cache_moved() {
+    Diff::new((0x00ed_f6d0, validate_with_stack as AbiFn))
+        .translation(validate_with_stack_translated)
+        .max_calls(MAX_CALLS)
+        .max_cases(160)
+        .goes_by_address(&[0x00ed_dc30, 0x00ed_f610, 0x00ed_dc70])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Of(&[4, 16])])
+        .setup(|e, case| {
+            seh_world(e);
+            pe_image(e);
+            let page = TABLE_A & 0xffff_f000;
+            let count = case.word(1);
+            e.mem.set_u32(CACHE_COUNT, count);
+            e.mem.set_u32(CACHE_LOCK, 0);
+            for i in 0..count {
+                let p = if i == 2 {
+                    page
+                } else {
+                    IMG + 0x10_0000 * (i + 1)
+                };
+                e.mem.set_u32(CACHE + 8 * i, p);
+                e.mem.set_u32(CACHE + 8 * i + 4, IMG);
+            }
+            e.mem.set_u32(VNODE - 8, STACK_LIMIT + 0x400);
+            e.mem.set_u32(VNODE + 4, H_CODE1);
+            e.mem.set_u32(VNODE + 8, TABLE_A);
+            e.mem.set_u32(VNODE + 0xc, 2);
+            let variant = case.word(0);
+            e.register_double(0x00ed_dc30, move |e, a| {
+                log(e, 0xdc30, a[0]);
+                let count = e.mem.u32(CACHE_COUNT);
+                let swap = |e: &mut Engine, i: u32, j: u32| {
+                    for off in [0, 4] {
+                        let (x, y) = (CACHE + 8 * i + off, CACHE + 8 * j + off);
+                        let (at_x, at_y) = (e.mem.u32(x), e.mem.u32(y));
+                        e.mem.set_u32(x, at_y);
+                        e.mem.set_u32(y, at_x);
+                    }
+                };
+                match variant {
+                    1 => {
+                        swap(e, 2, count - 1);
+                        e.mem.set_u32(CACHE + 8 * (count - 1) + 4, NO_IMAGE);
+                    }
+                    2 => swap(e, 2, 1),
+                    3 => swap(e, 2, 0),
+                    4 => e.mem.set_u32(CACHE + 0x10, IMG + 0x0f00_0000),
+                    5 => e.mem.set_u32(CACHE_COUNT, 0),
+                    _ => {}
+                }
+                ret(1)
+            });
             vec![VNODE, STACK_LIMIT, STACK_BASE]
         })
         .run()
