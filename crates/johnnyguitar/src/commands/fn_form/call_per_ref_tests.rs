@@ -405,6 +405,47 @@ fn process_lists(e: &mut Engine, objects: &[u32], ranges: [(u32, u32); 4]) {
     }
 }
 
+/// The hook: the process lists' object buffer replaced by one whose second slot holds the old
+/// buffer's third object, as a grown array does.
+fn replace_buffer(e: &mut Engine, _: u32) {
+    let old = e.mem.u32(PROCESS_LISTS + OBJECTS_BASE);
+    let new = e.mem.alloc(8);
+    let first = e.mem.u32(old);
+    let moved = e.mem.u32(old + 8);
+    e.mem.set_u32(new, first);
+    e.mem.set_u32(new + 4, moved);
+    e.mem.set_u32(PROCESS_LISTS + OBJECTS_BASE, new);
+}
+
+/// The walk reads the object buffer afresh for each object, so a call that replaces it has the
+/// next object read from the new one.
+#[test]
+fn per_mobile_object_reads_the_buffer_afresh() {
+    let locks = Rc::new(RefCell::new(Vec::new()));
+    let mut e = game(&locks);
+    let caller = reference(&mut e, ACHR, NPC, [0.0; 3]);
+    let first = reference(&mut e, ACHR, NPC, [0.0; 3]);
+    let stale = reference(&mut e, ACHR, NPC, [0.0; 3]);
+    let moved = reference(&mut e, ACHR, NPC, [0.0; 3]);
+    process_lists(
+        &mut e,
+        &[first, stale, moved],
+        [(0, 2), (2, 2), (2, 2), (2, 2)],
+    );
+    let s = script(&mut e, 0x0100_0800);
+    script_ref(&mut e, 1, s);
+    on_call(Some(replace_buffer));
+    let r = call_on(
+        &mut e,
+        CALL_PER_MOBILE_OBJECT,
+        caller,
+        &[form_arg(1), int(0)],
+    );
+    on_call(None);
+    assert_eq!(r, 2.0);
+    assert_eq!(visited(), [first, moved]);
+}
+
 /// CallPerMobileObject: the objects of the level's range only, without the caller, the null and
 /// the disallowed ones (no 3D needed), with the type filter; a level outside 0 to 3 calls
 /// nothing.

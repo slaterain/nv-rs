@@ -82,11 +82,10 @@ fn power(e: &Engine) -> f32 {
 /// In game mode, the HUD shaken by the strongest request when it is above 0.
 pub fn update(e: &mut Engine) {
     let power = power(e);
-    if power <= 0.0 {
-        return;
-    }
-    let manager = e.mem.u32(INTERFACE_MANAGER);
-    if e.mem.u32(manager + CURRENT_MODE) == GAME_MODE {
-        e.call(HUD_SHUDDER, &args![power]);
+    if power > 0.0 {
+        let manager = e.mem.u32(INTERFACE_MANAGER);
+        if e.mem.u32(manager + CURRENT_MODE) == GAME_MODE {
+            e.call(HUD_SHUDDER, &args![power]);
+        }
     }
 }

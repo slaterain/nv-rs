@@ -205,7 +205,7 @@ fn a_muzzle_flash_light_is_made_as_the_mode_allows() {
 }
 
 /// The HUD shudder requests: each mod's power, 0 dropping it; each frame in game mode the
-/// strongest above 0 shakes the HUD; none in menu mode, with none or only negative ones; a new
+/// strongest above 0 shakes the HUD; none in menu mode, with none or only negative or NaN ones; a new
 /// game drops them all.
 #[test]
 fn the_strongest_hud_shudder_request_shakes_the_hud_in_game_mode() {
@@ -219,6 +219,10 @@ fn the_strongest_hud_shudder_request_shakes_the_hud_in_game_mode() {
     hud_shake::set(&mut e, 3, -1.0);
     on_message(&mut e, msg::MAIN_GAME_LOOP);
     assert!(shudders.borrow().is_empty());
+    hud_shake::set(&mut e, 3, f32::NAN);
+    on_message(&mut e, msg::MAIN_GAME_LOOP);
+    assert!(shudders.borrow().is_empty());
+    hud_shake::set(&mut e, 3, -1.0);
     hud_shake::set(&mut e, 4, 0.5);
     hud_shake::set(&mut e, 7, 2.0);
     assert_eq!(hud_shake::get(&e, 7), 2.0);

@@ -350,14 +350,12 @@ fn weapon_traits_alt_textures_list_the_swaps() {
 
     let (_, array) = call(&mut e, GET_ARMOR_ALT_TEXTURES, &[form_arg(2), int(3)]);
     assert_eq!(contents(&mut e, array as u32), [(0.0, 0x0002_0001)]);
-    for args in [
-        vec![form_arg(2), int(1)],
-        vec![form_arg(2), int(5)],
-        vec![form_arg(1), int(3)],
-    ] {
+    for args in [vec![form_arg(2), int(1)], vec![form_arg(1), int(3)]] {
         let (_, array) = call(&mut e, GET_ARMOR_ALT_TEXTURES, &args);
         assert!(contents(&mut e, array as u32).is_empty());
     }
+    let (_, result) = call(&mut e, GET_ARMOR_ALT_TEXTURES, &[form_arg(2), int(5)]);
+    assert_eq!(result, 0.0, "no array for a model that is not there");
 
     let (_, array) = call(&mut e, GET_ALT_TEXTURES_EX, &[form_arg(1)]);
     assert_eq!(
@@ -366,8 +364,8 @@ fn weapon_traits_alt_textures_list_the_swaps() {
     );
     let (_, array) = call(&mut e, GET_ALT_TEXTURES_EX, &[form_arg(2), int(3)]);
     assert_eq!(contents(&mut e, array as u32), [(1.0, 0x0002_0001)]);
-    let (_, array) = call(&mut e, GET_ALT_TEXTURES_EX, &[form_arg(2), int(9)]);
-    assert!(contents(&mut e, array as u32).is_empty());
+    let (_, result) = call(&mut e, GET_ALT_TEXTURES_EX, &[form_arg(2), int(9)]);
+    assert_eq!(result, 0.0, "no array for a model that is not there");
     let other = with_id(&mut e, VTBL_STATIC, STAT, 0x3000);
     script_ref(&mut e, 3, other);
     let (_, array) = call(&mut e, GET_ALT_TEXTURES_EX, &[form_arg(3), int(1)]);

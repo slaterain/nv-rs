@@ -427,30 +427,31 @@ fn get_weapon_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_GetArmorAltTextures_Execute.
 /// An array of the texture sets of the swaps of the armor's model (1 to 4: male, female biped;
-/// male, female world), as [`get_weapon_alt_textures`]; empty for another model or a non-armor.
+/// male, female world), as [`get_weapon_alt_textures`]; empty for a non-armor, and for another
+/// model no array and the result 0 (5.28 returns before assigning it).
 fn get_armor_alt_textures(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let array = create_array(e, a.script);
-    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let (armor, which) = (read.form(0), read.int(1, 0));
     if read.ok && armor != 0 && is_type(e, armor, VTBL_ARMOR) {
-        if let Some(model) = armor_model(armor, which) {
-            fill_textures(e, array, model, true);
-        }
+        let Some(model) = armor_model(armor, which) else {
+            return handled(true);
+        };
+        fill_textures(e, array, model, true);
     }
+    assign_array_result(e, &a, array);
     handled(true)
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_GetAltTexturesEx_Execute.
 /// A map of swap index to texture set (the swaps that have one) of a weapon's model, or an
-/// armor's model (1 to 4, as [`get_armor_alt_textures`]); empty for another form or model. The
-/// map is made by number (xNVSE's `CreateMap` with no keys).
+/// armor's model (1 to 4, as [`get_armor_alt_textures`]); empty for another form, and for another
+/// model no map and the result 0. The map is made by number (xNVSE's `CreateMap` with no keys).
 fn get_alt_textures_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let array = create_map(e, a.script);
-    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     let (form, which) = (read.form(0), read.int(1, 0));
     if read.ok && form != 0 {
@@ -461,10 +462,12 @@ fn get_alt_textures_ex(e: &mut Engine, w: &[u32]) -> Ret {
         } else {
             None
         };
-        if let Some(model) = model {
-            fill_textures(e, array, model, false);
-        }
+        let Some(model) = model else {
+            return handled(true);
+        };
+        fill_textures(e, array, model, false);
     }
+    assign_array_result(e, &a, array);
     handled(true)
 }
 

@@ -4,8 +4,9 @@
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
 //! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]), the barter filter
 //! ([`barter_filter`]) and the patches the gameplay commands steer ([`gameplay`]). Their maps live
-//! on the engine, in lock-free slots made at the install (before the threads start), so every
-//! thread's engine reads the one set; as JohnnyGuitar's, none is saved, and of these maps only the
+//! on the engine, in shared extension slots made at the install (before the threads start; the
+//! barter filter's and the HUD shudder's state behind mutexes), so every thread's engine reads the
+//! one set; as JohnnyGuitar's, none is saved, and of these maps only the
 //! actors' accuracy multipliers and the barter filter's sets are cleared, at a new game and before
 //! a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
 //!

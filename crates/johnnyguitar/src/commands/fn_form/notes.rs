@@ -309,7 +309,7 @@ fn set_note_image(e: &mut Engine, w: &[u32]) -> Ret {
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_GetNoteQuestList_Execute.
-/// An array of the form ids of the note's quests, in list order (a node without a quest
+/// An array of the numbers holding the form ids of the note's quests, in list order (a node without a quest
 /// skipped); an empty one for a note without quests, a form that is not a note or a failed read
 /// (JohnnyGuitar makes the array before reading). The result is the array's id.
 fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
@@ -323,7 +323,7 @@ fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
         while node != 0 {
             let quest = e.mem.u32(node);
             if quest != 0 {
-                append_element(e, array, Element::Form(quest));
+                append_element(e, array, Element::Number(f64::from(quest)));
             }
             node = e.mem.u32(node + 4);
         }

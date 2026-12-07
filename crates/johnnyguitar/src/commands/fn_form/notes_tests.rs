@@ -45,8 +45,8 @@ fn ids_of(e: &mut Engine, array: f64) -> Vec<u32> {
     (0..len)
         .map(|i| match vars::get_element(e, id, &Key::Number(i as f64)) {
             Some(element) => match element.data {
-                Data::Form(f) => f,
-                other => panic!("a form expected, got {other:?}"),
+                Data::Number(n) => n as u32,
+                other => panic!("a number expected, got {other:?}"),
             },
             None => panic!("element {i} missing"),
         })

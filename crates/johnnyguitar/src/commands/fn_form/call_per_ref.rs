@@ -315,9 +315,9 @@ fn walk_cells(e: &mut Engine, cell: u32, walk: &Walk) -> u32 {
 fn walk_mobile_objects(e: &mut Engine, level: u32, walk: &Walk) -> u32 {
     let begin = e.mem.u32(PROCESS_LISTS + BEGIN_OFFSETS + 4 * level);
     let end = e.mem.u32(PROCESS_LISTS + END_OFFSETS + 4 * level);
-    let objects = e.mem.u32(PROCESS_LISTS + OBJECTS_BASE);
     let mut count = 0;
     for i in begin..end {
+        let objects = e.mem.u32(PROCESS_LISTS + OBJECTS_BASE);
         let object = e.mem.u32(objects.wrapping_add(4 * i));
         if walk.visitable(e, object) && walk.passes(e, object) {
             count += call_udf(e, walk.script, walk.caller, object);
