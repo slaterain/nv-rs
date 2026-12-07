@@ -1258,7 +1258,9 @@ pub fn bs_audio_manager_suspend_audio_thread(e: &mut Engine, this: Ptr<BSAudioMa
 // Translated from 00ada0f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSAudioManager::StopAudioThread` (Xbox PDB): like `SuspendAudioThread`
 /// with the stop message (0x34), and afterwards finishes the thread
-/// (`00aa64f0`).
+/// (`00aa64f0`). The wait has no time limit and only the audio thread's
+/// handling of the stop message ends it: when `00adb1a0` queues nothing
+/// (`BSAudio`'s `bInitialized` clear, as at quit, `00aea4d0`) it never ends.
 pub fn bs_audio_manager_stop_audio_thread(e: &mut Engine, this: Ptr<BSAudioManager>) {
     let thread = e.get(this, BSAudioManager::pUpdateThread);
     if thread != 0 {
@@ -3877,11 +3879,15 @@ pub fn audio_load_task_get_description(
 }
 
 // Translated from 00ae74b0 (decompiled, FalloutNV.exe 1.4.0.525)
-/// `BSAudioManagerThread::ThreadProc` (Xbox PDB): waits for the thread's
-/// first semaphore (`m_SuspendSema`), counts it down, clears `m_bSuspended`
-/// and then never returns: while the load queue object `01202d98` exists it
-/// runs `Process` on the manager singleton, and sleeps a millisecond. (The
-/// engine runs one thread, so nothing calls this.)
+/// `BSAudioManagerThread::ThreadProc` (Xbox PDB): the audio thread
+/// `StartAudioThread` starts when audio runs on its own thread
+/// (`bMultiThreadAudio`). Waits for the thread's first semaphore
+/// (`m_SuspendSema`), counts it down, clears `m_bSuspended` and then never
+/// returns: while the IO manager (`01202d98`, set before the audio starts
+/// and cleared only by `TES`'s destructor, after the audio's shutdown) exists
+/// it runs `Process` on the manager singleton, and sleeps a millisecond. The
+/// thread ends inside `Process`, on the stop message (`MTERMINATE_THREAD`,
+/// `ExitThread`), and is suspended there by the suspend message.
 pub fn bs_audio_manager_thread_thread_proc(e: &mut Engine, this: Ptr<BSAudioManagerThread>) -> u32 {
     let semaphore = this.addr() + 0x30;
     let handle = e.mem.u32(semaphore + 4);

@@ -16,7 +16,10 @@ const IMPORT_CO_UNINITIALIZE: u32 = 0x00fd_f464;
 /// listener (`pListener`, +0x10) through its vtable slot 0 with 1 when there is one and clears
 /// the word; then releases the COM objects at +0x3c and at +0x38 (PC words past the Xbox
 /// PDB's 0x38-byte `BSAudio`) through their vtable slot +8 (`Release`, the object pushed),
-/// each when not null, and clears them.
+/// each when not null, and clears them. With the audio on its own thread, `BSAudio::Shutdown`'s
+/// `StopAudioThread` then queues no stop message (`00adb1a0` queues only while `bInitialized` is
+/// set) and waits for the thread for good: the original hangs at quit (the host's fixes preset
+/// stops the thread first, `NV_QUIT_AUDIO_STOP`).
 pub fn fn_00aea4d0(e: &mut Engine, this: Ptr<BSAudio>) {
     e.set(this, BSAudio::bInitialized, 0);
     e.call(AUDIO_SHUTDOWN, &args![this]);
