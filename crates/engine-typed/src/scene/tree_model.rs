@@ -4,10 +4,10 @@
 //! The geometry itself is built in [`super::tree_geometry`], the per-frame level of detail is in
 //! [`super::trees`].
 
-use super::tree_manager::setting;
+use super::tree_manager::{in_heap_scope, setting};
 use super::{helpers, tree_geometry, FAMILY};
 use crate::speedtree::speedtreert::{self, CSpeedTreeRT};
-use crate::{animation, crt, dispatch, draw_f, forms, image, speedtree};
+use crate::{ai, animation, crt, dispatch, draw_f, forms, image, speedtree};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_load32, x87_quiet_bits, x87_store32};
@@ -24,14 +24,14 @@ const VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
 const POINTER_CONSTRUCT: u32 = 0x0066_94e0;
 const POINTER_DESTRUCT: u32 = 0x0045_cec0;
 /// `NiAlphaProperty`'s constructor and setters.
-const ALPHA_CONSTRUCT: u32 = 0x0043_91c0;
-const ALPHA_SET_BLENDING: u32 = 0x0049_ed90;
+pub(super) const ALPHA_CONSTRUCT: u32 = 0x0043_91c0;
+pub(super) const ALPHA_SET_BLENDING: u32 = 0x0049_ed90;
 pub(super) const ALPHA_SET_TESTING: u32 = 0x0043_93c0;
-const ALPHA_SET_TEST_MODE: u32 = 0x0043_93e0;
-const ALPHA_SET_TEST_REFERENCE: u32 = 0x0094_db80;
+pub(super) const ALPHA_SET_TEST_MODE: u32 = 0x0043_93e0;
+pub(super) const ALPHA_SET_TEST_REFERENCE: u32 = 0x0094_db80;
 
 /// `BSTreeModel`'s vtable.
-const MODEL_VTABLE: u32 = 0x0106_6768;
+pub(super) const MODEL_VTABLE: u32 = 0x0106_6768;
 
 /// `fTreeForceCS`, `fTreeForceBranchDimming`, `fTreeForceLeafDimming`, `fTreeForceMinBudAngle` and
 /// `fTreeForceMaxBudAngle` (`:SpeedTree`, each -1.0 by default, which leaves the form's value).
@@ -49,12 +49,12 @@ const TREE_MAX_BUD_ANGLE: u32 = 0x1a4;
 const TREE_BRANCH_DIMMING: u32 = 0x1ac;
 const TREE_LEAF_DIMMING: u32 = 0x1b4;
 const TREE_LEAF_TEXTURE: u32 = 0x48;
-const TREE_MODEL: u32 = 0x30;
+pub(super) const TREE_MODEL: u32 = 0x30;
 
 /// `strcpy_s` and `strcat_s` wrappers (`cdecl(target, size, source)`) and the size of a path.
 const STRING_COPY: u32 = 0x0040_6d30;
 const STRING_APPEND: u32 = 0x0040_6d50;
-const PATH_SIZE: u32 = 0x104;
+pub(super) const PATH_SIZE: u32 = 0x104;
 
 /// The memory context of the textures' scope, its source file name and line.
 const TEXTURE_CONTEXT: u32 = 0x1e;
@@ -77,13 +77,13 @@ const TEXTURE_NAME_LENGTH: u32 = 0x0048_cee0;
 const TEXTURE_NAME: u32 = 0x0040_8da0;
 /// The `TES` object's pointer, `TES::CreateTextureImage` and
 /// `TESObjectTREE::GetBillboardTextureFilename`.
-const TES: u32 = 0x011d_ea10;
-const CREATE_TEXTURE_IMAGE: u32 = 0x0045_68c0;
+pub(super) const TES: u32 = 0x011d_ea10;
+pub(super) const CREATE_TEXTURE_IMAGE: u32 = 0x0045_68c0;
 const BILLBOARD_TEXTURE_NAME: u32 = 0x0051_c3b0;
 
 /// Whether the form has a billboard, and `TESModel::GetModel`'s slot.
 const HAS_BILLBOARD: u32 = 0x0051_d250;
-const GET_MODEL: u32 = 0x14;
+pub(super) const GET_MODEL: u32 = 0x14;
 /// The folder of the collision files and `".NIF"`.
 const COLLISION_FOLDER: u32 = 0x0106_6818;
 const COLLISION_EXTENSION: u32 = 0x0106_6810;
@@ -103,17 +103,17 @@ const COLLISION_BODY: u32 = 0x006f_a820;
 pub(super) const CREATE_TREE_BODY: u32 = 0x00c8_1380;
 
 /// The exe's doubles 0.0, 1.0, 90.0 (degrees), 64.0 and 2.0.
-const ZERO: u32 = 0x0101_2060;
+pub(super) const ZERO: u32 = 0x0101_2060;
 pub(super) const ONE: u32 = 0x0101_2070;
 const WIDEST_BUD_ANGLE: u32 = 0x0106_6808;
 const LEAST_TRUNK_HEIGHT: u32 = 0x0102_40c0;
-const TWO: u32 = 0x0101_1590;
+pub(super) const TWO: u32 = 0x0101_1590;
 
 /// `BSTreeModel::eType` of a model made from another one.
-const TYPE_INSTANCE: u32 = 2;
+pub(super) const TYPE_INSTANCE: u32 = 2;
 /// `NiAlphaProperty::TEST_GREATER`, and the alpha a tree's texels are tested against.
-const TEST_GREATER: u32 = 4;
-const TREE_TEST_REFERENCE: u32 = 0x54;
+pub(super) const TEST_GREATER: u32 = 4;
+pub(super) const TREE_TEST_REFERENCE: u32 = 0x54;
 
 image! {
     /// `BSTreeModel` (Xbox PDB), an `NiRefObject`.
@@ -169,6 +169,15 @@ pub(super) fn hold(e: &mut Engine, at: u32, object: u32) {
         animation::FAMILY,
         0x0063_3c90,
         animation::queued::pointer_init(e, Ptr::new(at), Ptr::new(object))
+    );
+}
+
+/// `NiPointer`'s copy assignment.
+pub(super) fn copy_pointer(e: &mut Engine, to: u32, from: u32) {
+    typed_call!(
+        ai::FAMILY,
+        0x006e_5cc0,
+        ai::movement::ni_pointer_assign(e, Ptr::new(to), Ptr::new(from))
     );
 }
 
@@ -318,10 +327,10 @@ fn dimming(e: &mut Engine, form: Ptr, forced: f32, slot: u32) -> Option<f32> {
 }
 
 /// The wrappers' `strcpy_s` and `strcat_s` into a path.
-fn copy_path(e: &mut Engine, path: u32, text: u32) {
+pub(super) fn copy_path(e: &mut Engine, path: u32, text: u32) {
     e.call(STRING_COPY, &args![path, PATH_SIZE, text]);
 }
-fn append_path(e: &mut Engine, path: u32, text: u32) {
+pub(super) fn append_path(e: &mut Engine, path: u32, text: u32) {
     e.call(STRING_APPEND, &args![path, PATH_SIZE, text]);
 }
 
@@ -359,7 +368,9 @@ pub fn apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
             && !typed_call!(FAMILY, 0x0066_6f00, is_instance(e, this))
         {
             apply_numbers(e, this, form);
-            apply_textures(e, this, form);
+            in_heap_scope(e, (TEXTURE_CONTEXT, SOURCE_FILE, TEXTURE_LINE), |e| {
+                apply_textures(e, this, form);
+            });
         }
         release_pointer(e, held.addr());
     });
@@ -416,21 +427,16 @@ fn apply_numbers(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
 }
 
 fn apply_textures(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
-    e.with_stack(0x440, |e, locals| {
-        let scope = locals;
-        let names: Ptr<tree_geometry::Textures> = locals.byte_add(0x10).cast();
+    e.with_stack(0x430, |e, locals| {
+        let names: Ptr<tree_geometry::Textures> = locals.cast();
         let [branch, normal_map, leaf, billboard] =
-            [0x30, 0x134, 0x238, 0x33c].map(|path| locals.addr() + path);
-        typed_call!(
-            FAMILY,
-            0x0040_4eb0,
-            helpers::scope_enter(e, scope, TEXTURE_CONTEXT, 1, SOURCE_FILE, TEXTURE_LINE)
-        );
+            [0x20, 0x124, 0x228, 0x32c].map(|path| locals.addr() + path);
 
         let branch_set = at(this, BSTreeModel::spBranchTextureSet);
         if pointer(e, branch_set) == 0 {
             e.call(TEXTURES_CONSTRUCT, &args![names]);
-            tree_geometry::get_textures(e, this, names);
+            let tree = speed_tree(e, this);
+            tree_geometry::get_textures(e, tree, names);
             copy_path(e, branch, BRANCHES_FOLDER);
             let name = e.get(names, tree_geometry::Textures::m_pBranchTextureFilename);
             append_path(e, branch, name);
@@ -470,7 +476,6 @@ fn apply_textures(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
             new_texture_set(e, billboard_set);
             set_texture(e, billboard_set, 0, billboard);
         }
-        typed_call!(FAMILY, 0x0040_4ee0, helpers::scope_leave(e, scope));
     });
 }
 

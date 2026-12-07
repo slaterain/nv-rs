@@ -4,7 +4,7 @@
 //! level of detail and geometry record (`engine_typed::scene::speedtree`) and the tree node's
 //! `OnVisible` (`engine_typed::culling::visible`), each against its translation.
 //!
-//! The tree manager's constructor, the tree node's slots and the math calls use stand-ins.
+//! The tree node's slots and the math calls use stand-ins.
 //! The leaf geometry uses the tree's LOD parameters and records, and also supplies the vertex
 //! program table copied to the leaf shader data.
 
@@ -13,12 +13,10 @@ use engine_typed::culling::visible;
 use engine_typed::scene::{speedtree, trees};
 use engine_typed::speedtree::SPEEDTREE;
 
-/// The manager's bytes, the node answered by the part slot, and the node answered by the
-/// level slot.
+/// The node answered by the part slot, and the node answered by the level slot.
 const PLAN: u32 = 0x0310_0000;
-const PLAN_MANAGER_BYTES: u32 = PLAN;
-const PLAN_PART: u32 = PLAN + 4;
-const PLAN_LEVEL: u32 = PLAN + 8;
+const PLAN_PART: u32 = PLAN;
+const PLAN_LEVEL: u32 = PLAN + 4;
 /// The tree node's slot stand-ins: a part getter (+0x104..+0x10c), a level getter (+0x110, +0x114),
 /// a setter (any word list; answers 1) and the model getter (+0x100; answers the word at +0xe4 xor 0).
 const PART_FN: u32 = 0x00ff_4c00;
@@ -65,15 +63,6 @@ fn model_slot(e: &mut Engine, a: &[u32]) -> Ret {
     ret(e.mem.u32(a[0] + 0xe4))
 }
 
-/// The tree manager's construction (`00664870`): a manager with the plan's bytes at +0x18.
-fn make_manager(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x4870, a[0]);
-    let m = e.mem.alloc(0x20);
-    e.mem.set_u32(m + 0x18, e.mem.u32(PLAN_MANAGER_BYTES));
-    e.mem.set_u32(MANAGER, m);
-    ret(0)
-}
-
 fn double_argument(words: &[u32]) -> f64 {
     f64::from_bits(u64::from(words[0]) | u64::from(words[1]) << 32)
 }
@@ -97,22 +86,17 @@ fn tree_world(e: &mut Engine) {
     e.mem.set_u32(SSE2, 1);
     e.mem.set_u8(TREES_SETTING, 1);
     words(e, CAMERA_POSITION, &[ONE, TWO, HALF]);
-    e.register(0x0066_4870, make_manager);
     e.register(PART_FN, part_slot);
     e.register(LEVEL_FN, level_slot);
     e.register(SETTER_FN, logged_one::<0x0128>);
     e.register(MODEL_FN, model_slot);
 }
 
-/// The tree manager with `bytes` at +0x18 (trees on, leaves visible, -, level forced), or none (the
-/// stand-in then makes one with them).
-fn manager(e: &mut Engine, made: bool, bytes: u32) {
-    e.mem.set_u32(PLAN_MANAGER_BYTES, bytes);
-    if made {
-        let m = e.mem.alloc(0x20);
-        e.mem.set_u32(m + 0x18, bytes);
-        e.mem.set_u32(MANAGER, m);
-    }
+/// The tree manager with `bytes` at +0x18 (trees on, leaves visible, -, level forced).
+fn manager(e: &mut Engine, bytes: u32) {
+    let m = e.mem.alloc(0x20);
+    e.mem.set_u32(m + 0x18, bytes);
+    e.mem.set_u32(MANAGER, m);
 }
 
 /// A scene object (0xc4 bytes) with flags, a world bound of radius `radius`, its world translation
@@ -272,7 +256,7 @@ impl Trees for Diff {
     }
 }
 
-// ---- The cull flag and the manager ----
+// ---- The cull flag and the manager's switches ----
 
 #[test]
 fn trees_set_flag() {
@@ -306,21 +290,6 @@ fn trees_set_app_culled() {
         .assert_same();
 }
 
-#[test]
-fn trees_manager() {
-    // Made or not; asked to make it or not.
-    Diff::new(entry!(0x0066_4840, trees::tree_manager(u8) -> Ptr<_>))
-        .common(0x0066_4840)
-        .inputs(&[Input::Flag, Input::Of(&[1, 0, 0x100])])
-        .setup(|e, case| {
-            tree_world(e);
-            manager(e, case.word(0) != 0, 0x0101_0101);
-            vec![case.word(1)]
-        })
-        .run()
-        .assert_same();
-}
-
 /// The manager's byte rows: trees on and leaves visible and the level forced in every mix.
 const MANAGER_BYTES: &[u32] = &[
     0x0101_0101,
@@ -333,19 +302,15 @@ const MANAGER_BYTES: &[u32] = &[
 
 #[test]
 fn trees_switches() {
-    // The setting's byte; the manager made or not, and its bytes.
+    // The setting's byte and the manager's bytes.
     let check = |d: Diff| {
-        d.inputs(&[
-            Input::Of(&[1, 0, 0x80]),
-            Input::Flag,
-            Input::Of(MANAGER_BYTES),
-        ])
-        .setup(|e, case| {
-            tree_world(e);
-            e.mem.set_u8(TREES_SETTING, case.word(0) as u8);
-            manager(e, case.word(1) != 0, case.word(2));
-            vec![]
-        })
+        d.inputs(&[Input::Of(&[1, 0, 0x80]), Input::Of(MANAGER_BYTES)])
+            .setup(|e, case| {
+                tree_world(e);
+                e.mem.set_u8(TREES_SETTING, case.word(0) as u8);
+                manager(e, case.word(1));
+                vec![]
+            })
     };
     Diff::new(entry!(0x0051_d740, trees::trees_setting() -> u8))
         .trees(0x0051_d740)
@@ -663,7 +628,7 @@ fn trees_update_passes() {
                 tree_world(e);
                 e.mem.set_u32(TIMER_INTERVAL, 0x3fc0_0000);
                 e.mem.set_u32(TIMER_SLOTS, 3);
-                manager(e, true, case.word(0));
+                manager(e, case.word(0));
                 let camera = match case.word(2) {
                     0 => 0,
                     1 => block(e, 8, &[0, 0xc2c8_0000]),
@@ -721,7 +686,7 @@ fn trees_on_visible() {
     .inputs(&[Input::Of(&[0x0101_0101, 0]), Input::Of(&[TWO, 0])])
     .setup(|e, case| {
         tree_world(e);
-        manager(e, true, case.word(0));
+        manager(e, case.word(0));
         let n = tree_node(e, 0, 0, 0, case.word(1));
         let process = object(e, 0x90);
         vec![n, process]
@@ -758,7 +723,7 @@ fn model_update_world(e: &mut Engine, case: &Case) -> Vec<u32> {
     e.register(0x00ec_9610, |_, a| ret_f(double_argument(a).asin()));
     let gate = case.word(0);
     let bytes = if gate == 4 { 0 } else { case.word(1) };
-    manager(e, true, bytes);
+    manager(e, bytes);
     let counts = case.word(3);
     let (branches, leaves) = (counts & 0xffff, counts >> 16);
     let engine = tree_engine(e, 0x4120_0000, bits(case, 7), branches, leaves);

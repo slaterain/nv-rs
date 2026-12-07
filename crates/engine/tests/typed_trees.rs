@@ -11,8 +11,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::{
-    animation, collision, crt, dispatch, draw_f, extra_data, facegen, forms, game_update, havok,
-    magic, multibound, scene, speedtree,
+    ai, ai_queries, animation, collision, crt, dispatch, draw, draw_f, extra_data, facegen, forms,
+    game_update, havok, lockfree, magic, multibound, pathing, save, scene, scripts, speedtree,
 };
 
 #[path = "typed_trees/area_bound.rs"]
@@ -21,8 +21,12 @@ mod area_bound;
 mod art;
 #[path = "typed_trees/contacts.rs"]
 mod contacts;
+#[path = "typed_trees/create.rs"]
+mod create;
 #[path = "typed_trees/geometry.rs"]
 mod geometry;
+#[path = "typed_trees/init.rs"]
+mod init;
 #[path = "typed_trees/leaves.rs"]
 mod leaves;
 #[path = "typed_trees/manager.rs"]
@@ -33,6 +37,15 @@ mod model;
 mod node;
 #[path = "typed_trees/speed_tree.rs"]
 mod speed_tree;
+#[path = "typed_trees/wind.rs"]
+mod wind;
+
+#[path = "speedtree/crt_fixture.rs"]
+mod crt_fixture;
+#[path = "speedtree/parse_error.rs"]
+mod parse_error;
+#[path = "speedtree/rt_fixture.rs"]
+mod rt_fixture;
 
 /// What the stand-ins were called with: a count, then (tag, word) pairs.
 const LOG: u32 = 0x0300_0000;

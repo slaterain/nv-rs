@@ -59,7 +59,9 @@
 //!
 //! [`tree_model`]: `BSTreeModel`, the geometry, shaders and textures made from a SpeedTree.
 //! [`tree_geometry`]: the branch, leaf and billboard geometry it makes.
+//! [`tree_init`]: how one is made, from a SpeedTree file or as an instance.
 //! [`tree_manager`]: `BSTreeManager` and the settings the trees are made with.
+//! [`tree_wind`]: the trees' per-frame update and their wind.
 //! [`tree_node`]: `BSTreeNode`, a placed tree. [`tree_art`]: how a model makes one.
 //! [`tree_collision`]: the Havok phantom of its leaves. [`tree_contacts`]: what touches them.
 //!
@@ -96,6 +98,7 @@ use engine_core::{entry, AbiFn};
 use crate::culling::layout::{NiAVObject, NiNode};
 use crate::speedtree::speedtreert::CSpeedTreeRT;
 use tree_geometry::WindVertices;
+use tree_manager::{BSTreeManager, ModelMap};
 use tree_model::BSTreeModel;
 use tree_node::BSTreeNode;
 
@@ -116,9 +119,11 @@ pub mod tree_art;
 pub mod tree_collision;
 pub mod tree_contacts;
 pub mod tree_geometry;
+pub mod tree_init;
 pub mod tree_manager;
 pub mod tree_model;
 pub mod tree_node;
+pub mod tree_wind;
 pub mod trees;
 pub mod walk;
 
@@ -394,6 +399,34 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0066_55c0, tree_manager::far_distance() -> f32),
         entry!(0x0066_55f0, tree_manager::far_distance_base() -> f32),
         entry!(0x0066_b0b0, tree_manager::tree_size_conversion() -> f32),
+        // The tree manager itself, its model map, and how a model is made.
+        entry!(0x0066_4440, tree_manager::construct(Ptr<BSTreeManager>) -> Ptr<BSTreeManager>),
+        entry!(0x0066_4740, tree_manager::destruct(Ptr<BSTreeManager>)),
+        entry!(0x0066_4820, tree_manager::set_shader_canopy_shadow(u32)),
+        entry!(0x0066_4870, tree_manager::create(u8)),
+        entry!(0x0066_4940, tree_manager::destroy()),
+        entry!(0x0066_4990, tree_manager::delete(Ptr<BSTreeManager>, u32) -> Ptr<BSTreeManager>),
+        entry!(0x0066_49c0, tree_manager::model_array(Ptr<BSTreeManager>, u32) -> u32),
+        entry!(0x0066_4b50, tree_manager::model(Ptr<BSTreeManager>, u32, u32, u32)),
+        entry!(0x0066_4cd0, tree_manager::clear_models(u8)),
+        entry!(0x0066_4f50, tree_manager::create_tree(Ptr<BSTreeManager>, u32, u32) -> u32),
+        entry!(0x0066_5610, tree_manager::canopy_shadow() -> u32),
+        entry!(0x0066_5860, tree_manager::clear_canopy_shadow()),
+        entry!(0x0066_5b80, tree_manager::add_background_loaded_tree(Ptr<BSTreeManager>, u32, u32)),
+        entry!(0x0066_5be0, tree_manager::remove_background_loaded_tree(Ptr<BSTreeManager>, u32)),
+        entry!(0x0066_5c50, tree_manager::construct_model_map(Ptr<ModelMap>, u32) -> Ptr<ModelMap>),
+        entry!(0x0066_5c80, tree_manager::delete_model_map(Ptr<ModelMap>, u32) -> Ptr<ModelMap>),
+        entry!(0x0066_5f50, tree_manager::construct_model_map_base(Ptr<ModelMap>, u32) -> Ptr<ModelMap>),
+        entry!(0x0066_5fc0, tree_manager::destruct_model_map(Ptr<ModelMap>)),
+        entry!(0x0066_6270, tree_manager::delete_model_map_base(Ptr<ModelMap>, u32) -> Ptr<ModelMap>),
+        entry!(0x0066_4720, tree_wind::set_canopy_shadow_scale(u32)),
+        entry!(0x0066_52e0, tree_wind::update(u32, u8)),
+        entry!(0x0066_5520, tree_wind::set_canopy_shadow_grass(f32)),
+        entry!(0x0066_58b0, tree_wind::update_wind(Ptr<BSTreeManager>)),
+        entry!(0x0066_52c0, tree_init::set_initialized(Ptr<BSTreeModel>, u8)),
+        entry!(0x0066_6650, tree_init::construct(Ptr<BSTreeModel>) -> Ptr<BSTreeModel>),
+        entry!(0x0066_a650, tree_init::init_as_instance(Ptr<BSTreeModel>, Ptr<BSTreeModel>) -> bool),
+        entry!(0x0066_ac40, tree_init::init_from_base(Ptr<BSTreeModel>, Ptr, u32) -> bool),
         // SpeedTree: the position, the level of detail, the level counts, the geometry record.
         entry!(0x00b0_65e0, speedtree::set_position(Ptr, f32, f32, f32)),
         entry!(0x00b0_8480, speedtree::set_lod_level(Ptr, f32)),

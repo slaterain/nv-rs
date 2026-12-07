@@ -73,10 +73,9 @@ const SLOT_UPDATE_TREE: u32 = 0x144;
 /// getter).
 const MODEL_BODY: u32 = 0x008d_83e0;
 
-/// The tree manager singleton (`011d5c48`), made by `00664870` (`cdecl`, one word: 0); its bytes:
-/// trees on (+0x18), leaves visible (+0x19), the level of detail forced to 1 (+0x1b).
+/// The tree manager singleton (`011d5c48`); its bytes: trees on (+0x18), leaves visible (+0x19), the
+/// level of detail forced to 1 (+0x1b).
 const TREE_MANAGER: u32 = 0x011d_5c48;
-const MANAGER_CREATE: u32 = 0x0066_4870;
 const MANAGER_TREES_ON: u32 = 0x18;
 const MANAGER_LEAVES_VISIBLE: u32 = 0x19;
 const MANAGER_LOD_FORCED: u32 = 0x1b;
@@ -136,7 +135,7 @@ pub fn set_app_culled(e: &mut Engine, this: Ptr, culled: u8) {
 /// is none and the byte says so.
 pub fn tree_manager(e: &mut Engine, create: u8) -> Ptr {
     if e.mem.u32(TREE_MANAGER) == 0 && create != 0 {
-        e.call(MANAGER_CREATE, &args![0u32]);
+        typed_call!(FAMILY, 0x0066_4870, super::tree_manager::create(e, 0));
     }
     Ptr::new(e.mem.u32(TREE_MANAGER))
 }

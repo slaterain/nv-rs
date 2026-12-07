@@ -4,6 +4,7 @@
 //! The per-frame passes and the visibility of the parts are in [`super::trees`], what touches the
 //! leaves in [`super::tree_contacts`].
 
+use super::tree_manager::{manager, BSTreeManager};
 use super::trees::{self, SLOT_BILLBOARD_NODE, SLOT_BRANCH_NODE, SLOT_LEAF_NODE};
 use super::{children, node, tree_collision, tree_geometry, tree_model, FAMILY};
 use crate::culling::layout::{NiNode, NiNodeImage};
@@ -68,8 +69,6 @@ const PROPERTY_TEXTURING: u32 = 5;
 const SLOT_ATTACH_CHILD: u32 = 0xdc;
 const SLOT_DETACH_CHILD: u32 = 0xe8;
 const SLOT_SET_SCENE_NODE: u32 = 0x8c;
-/// `BSTreeManager::spHavokFlags`.
-const MANAGER_HAVOK_FLAGS: u32 = 0x10;
 
 image! {
     /// `BSTreeNode` (Xbox PDB).
@@ -243,8 +242,10 @@ pub fn billboard(e: &mut Engine, this: Ptr<BSTreeNode>) -> u32 {
 // Typed from 0066b660
 /// The `BSXFlags` every tree node carries as extra data (`cdecl`, no words).
 pub fn havok_flags(e: &mut Engine) -> u32 {
-    let manager = typed_call!(FAMILY, 0x0066_4840, trees::tree_manager(e, 1));
-    pointer(e, manager.addr().wrapping_add(MANAGER_HAVOK_FLAGS))
+    let flags = manager(e)
+        .addr()
+        .wrapping_add(BSTreeManager::spHavokFlags.off);
+    pointer(e, flags)
 }
 
 // Typed from 0066b680

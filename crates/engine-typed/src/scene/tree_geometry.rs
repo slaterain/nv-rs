@@ -9,7 +9,8 @@ use super::tree_model::{
     pointer, release_pointer, speed_tree, BSTreeModel, ONE, TEXTURES_CONSTRUCT, TEXTURES_DESTRUCT,
 };
 use super::{speedtree as scene_tree, trees, FAMILY};
-use crate::speedtree::{geometry, speedtreert, tree_file};
+use crate::speedtree::speedtreert::{self, CSpeedTreeRT};
+use crate::speedtree::{geometry, tree_file};
 use crate::{crt, dispatch, extra_data, facegen, image, magic, speedtree};
 use engine_core::ptr::{Field, Layout, Ptr};
 use engine_core::typed::leaf;
@@ -280,8 +281,7 @@ fn destruct_record(e: &mut Engine, record: u32) {
     );
 }
 
-pub(super) fn get_textures(e: &mut Engine, this: Ptr<BSTreeModel>, textures: Ptr<Textures>) {
-    let tree = speed_tree(e, this);
+pub(super) fn get_textures(e: &mut Engine, tree: Ptr<CSpeedTreeRT>, textures: Ptr<Textures>) {
     typed_call!(
         speedtree::FAMILY,
         0x00b0_d040,
@@ -791,7 +791,8 @@ pub fn create_leaves(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
 }
 
 fn leaf_levels(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr, levels: u16, locals: LeafLocals) {
-    get_textures(e, this, locals.textures);
+    let tree = speed_tree(e, this);
+    get_textures(e, tree, locals.textures);
     // The exe keeps the count's low half.
     let maps = crt::low_half(e.get(locals.textures, Textures::m_uiLeafTextureCount));
     if maps == 0 {

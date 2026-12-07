@@ -5,13 +5,14 @@ use super::tree_geometry::{
     level_object, ATTACH_PROPERTY, LOAD_TEXTURE_SET, PRECACHE_GEOMETRY, PREPARE_OBJECT, RENDERER,
     SHAPE_CONSTRUCT,
 };
+use super::tree_manager::in_heap_scope;
 use super::tree_model::{
     self, assign, hold, new_object, pointer, release_pointer, BSTreeModel, ALPHA_SET_TESTING,
     CREATE_TREE_BODY, SOURCE_FILE,
 };
 use super::tree_node;
 use super::trees::{self, SLOT_BILLBOARD_NODE, SLOT_BRANCH_LEVEL, SLOT_BRANCH_NODE};
-use super::{helpers, properties, tree_collision, FAMILY};
+use super::{properties, tree_collision, FAMILY};
 use crate::{ai, dispatch, game_update, setup};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::x87::{
@@ -54,24 +55,20 @@ const SLOT_PACK_GEOMETRY: u32 = 0xd4;
 /// `BSTreeModel::CreateArt` (`thiscall(this, scale)`, `RET 4`): a new `BSTreeNode`, null for a model
 /// without a SpeedTree. The exe goes on with a null node when its allocation failed.
 pub fn create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f32) -> Ptr {
-    e.with_stack(8, |e, scope| {
-        let body = scope.addr() + 4;
-        typed_call!(
-            FAMILY,
-            0x0040_4eb0,
-            helpers::scope_enter(e, scope, SCOPE_VALUE, 1, SOURCE_FILE, SOURCE_LINE)
-        );
-        hold(e, body, 0);
-        let node = if e.get(this, BSTreeModel::pSpeedTree).is_null() {
-            0
-        } else {
-            let trunk = trunk_body(e, this, scale);
-            assign(e, body, trunk);
-            create_node(e, this, body, scale)
-        };
-        release_pointer(e, body);
-        typed_call!(FAMILY, 0x0040_4ee0, helpers::scope_leave(e, scope));
-        Ptr::new(node)
+    in_heap_scope(e, (SCOPE_VALUE, SOURCE_FILE, SOURCE_LINE), |e| {
+        e.with_stack(4, |e, body| {
+            let body = body.addr();
+            hold(e, body, 0);
+            let node = if e.get(this, BSTreeModel::pSpeedTree).is_null() {
+                0
+            } else {
+                let trunk = trunk_body(e, this, scale);
+                assign(e, body, trunk);
+                create_node(e, this, body, scale)
+            };
+            release_pointer(e, body);
+            Ptr::new(node)
+        })
     })
 }
 
