@@ -47,6 +47,10 @@ mod io2;
 #[path = "typed_crt/scanf.rs"]
 mod scanf;
 
+// Batch core-011: `units/crt/seh.rs`.
+#[path = "typed_crt/seh.rs"]
+mod seh;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.

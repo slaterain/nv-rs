@@ -16,19 +16,20 @@
 //! the exe's routines hand registers to each other.
 //!
 //! The rest of the runtime's own file in the translation (`units/crt.rs`) is in files of its own,
-//! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
-//! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
-//! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
-//! `_CIasin` and `__aulldvrm` (`arith.rs`). Batch core-009 brought the floating-point conversions
-//! to text ([`cvt`]), the C++ exception-handling frame code ([`cxxframe`]), `__fcloseall`, the
-//! handle modes, `_chsize` and the runtime's message box ([`files`]), the floating-point start-up
-//! and control words ([`fpinit`]), the 64-bit stream positions with the wide locale calls
-//! ([`io2`]), `___crtLCMapStringA`'s body ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the
-//! code page and locale-information routines ([`locale3`]), the multibyte compares, copies and
-//! `_strtod_l` ([`mbs`]), `mbstowcs` ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and
-//! `__putwch_nolock` ([`write`]), and the signals, `abort`, the working directory and full paths
-//! ([`misc3`]). Batch core-010 brought the formatted input (`sscanf`, `_input_l`, the character
-//! classes it asks and the text-to-float conversion, [`scanf`]).
+//! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and the
+//! locale info's updates (`thread_data.rs`), the start-up, exit and error routines (`runtime.rs`),
+//! the string copies and the conversions to and from text (`text.rs`), and `ceil`, `_CIasin` and
+//! `__aulldvrm` (`arith.rs`). Batch core-009 brought the floating-point conversions to text
+//! ([`cvt`]), the C++ exception-handling frame code ([`cxxframe`]), `__fcloseall`, the handle
+//! modes, `_chsize` and the runtime's message box ([`files`]), the floating-point start-up and
+//! control words ([`fpinit`]), the 64-bit stream positions with the wide locale calls ([`io2`]),
+//! `___crtLCMapStringA`'s body ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the code page and
+//! locale-information routines ([`locale3`]), the multibyte compares, copies and `_strtod_l`
+//! ([`mbs`]), `mbstowcs` ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and `__putwch_nolock`
+//! ([`write`]), and the signals, `abort`, the working directory and full paths ([`misc3`]). Batch
+//! core-010 brought the formatted input (`sscanf`, `_input_l`, the character classes it asks and
+//! the text-to-float conversion, [`scanf`]). Batch core-011 brought the structured-exception
+//! machinery of `units/crt/seh.rs` ([`seh`]).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -78,6 +79,7 @@ pub mod output;
 pub mod platform;
 pub mod runtime;
 pub mod scanf;
+pub mod seh;
 pub mod stdio;
 pub mod stream;
 pub mod string;
@@ -746,5 +748,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(misc3::funcs());
     all.extend(write::funcs());
     all.extend(scanf::funcs());
+    all.extend(seh::funcs());
     all
 }
