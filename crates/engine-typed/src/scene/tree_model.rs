@@ -4,7 +4,7 @@
 //! The geometry itself is built in [`super::tree_geometry`], the per-frame level of detail is in
 //! [`super::trees`].
 
-use super::tree_manager::{in_heap_scope, setting};
+use super::tree_manager::setting;
 use super::{helpers, tree_geometry, FAMILY};
 use crate::speedtree::speedtreert::{self, CSpeedTreeRT};
 use crate::{ai, animation, crt, dispatch, draw_f, forms, image, speedtree};
@@ -368,9 +368,7 @@ pub fn apply_base_object(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
             && !typed_call!(FAMILY, 0x0066_6f00, is_instance(e, this))
         {
             apply_numbers(e, this, form);
-            in_heap_scope(e, (TEXTURE_CONTEXT, SOURCE_FILE, TEXTURE_LINE), |e| {
-                apply_textures(e, this, form);
-            });
+            apply_textures(e, this, form);
         }
         release_pointer(e, held.addr());
     });
@@ -427,10 +425,16 @@ fn apply_numbers(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
 }
 
 fn apply_textures(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
-    e.with_stack(0x430, |e, locals| {
-        let names: Ptr<tree_geometry::Textures> = locals.cast();
+    e.with_stack(0x440, |e, locals| {
+        let scope = locals;
+        let names: Ptr<tree_geometry::Textures> = locals.byte_add(0x10).cast();
         let [branch, normal_map, leaf, billboard] =
-            [0x20, 0x124, 0x228, 0x32c].map(|path| locals.addr() + path);
+            [0x30, 0x134, 0x238, 0x33c].map(|path| locals.addr() + path);
+        typed_call!(
+            FAMILY,
+            0x0040_4eb0,
+            helpers::scope_enter(e, scope, TEXTURE_CONTEXT, 1, SOURCE_FILE, TEXTURE_LINE)
+        );
 
         let branch_set = at(this, BSTreeModel::spBranchTextureSet);
         if pointer(e, branch_set) == 0 {
@@ -476,6 +480,7 @@ fn apply_textures(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
             new_texture_set(e, billboard_set);
             set_texture(e, billboard_set, 0, billboard);
         }
+        typed_call!(FAMILY, 0x0040_4ee0, helpers::scope_leave(e, scope));
     });
 }
 

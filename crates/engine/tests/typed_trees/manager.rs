@@ -34,23 +34,23 @@ fn of_the_settings(diff: Diff) -> Diff {
 #[test]
 fn manager_distances() {
     Diff::new(entry!(0x0066_5570, tree_manager::near_distance() -> f32))
-        .then(of_the_settings)
+        .with(of_the_settings)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_55a0, tree_manager::near_distance_base() -> f32))
-        .then(of_the_settings)
+        .with(of_the_settings)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_55c0, tree_manager::far_distance() -> f32))
-        .then(of_the_settings)
+        .with(of_the_settings)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_55f0, tree_manager::far_distance_base() -> f32))
-        .then(of_the_settings)
+        .with(of_the_settings)
         .run()
         .assert_same();
     Diff::new(entry!(0x0066_b0b0, tree_manager::tree_size_conversion() -> f32))
-        .then(of_the_settings)
+        .with(of_the_settings)
         .run()
         .assert_same();
 }
@@ -74,13 +74,11 @@ const DELETE: u32 = 0x00ff_5130;
 
 pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const OPERATOR_DELETE: u32 = 0x0040_1030;
+const DEALLOCATE: u32 = 0x00aa_4060;
 
 pub(super) trait Managers {
     /// The families the manager and the models' initialisation reach.
     fn manager(self) -> Diff;
-    /// `f` applied to it: the inputs and the setup several functions share.
-    fn then(self, f: impl FnOnce(Diff) -> Diff) -> Diff;
 }
 
 impl Managers for Diff {
@@ -93,16 +91,11 @@ impl Managers for Diff {
             .family(&scripts::SCRIPTS)
             .family(&draw::DRAW)
             .family(&lockfree::LOCKFREE)
-            .family(&forms::FORMS)
             // The heap context scopes' word is alone in a native frame.
             .local_at(0x0040_4eb0, 0, 4)
             .local_at(0x0040_4f00, 0, 4)
             .local_at(0x0040_4ee0, 0, 4)
             .local_at(0x0040_4f70, 0, 4)
-    }
-
-    fn then(self, f: impl FnOnce(Diff) -> Diff) -> Diff {
-        f(self)
     }
 }
 
@@ -425,7 +418,8 @@ fn manager_create_reaches() {
         let now = e.mem.u32(MANAGER);
         assert_eq!(now == old, exists && replace == 0);
         assert_eq!(now == 0, refused == 0x20);
-        let deleted = logged_words(&e, OPERATOR_DELETE).contains(&old);
+        // Without a manager `old` is null, and the new one's map deletes a null block too.
+        let deleted = old != 0 && logged_words(&e, DEALLOCATE).contains(&old);
         assert_eq!(deleted, exists && replace != 0);
     }
 }
@@ -882,14 +876,14 @@ fn manager_construct_model_map() {
         0x0066_5c50,
         tree_manager::construct_model_map(Ptr<_>, u32) -> Ptr<_>
     ))
-    .then(check)
+    .with(check)
     .run()
     .assert_same();
     Diff::new(entry!(
         0x0066_5f50,
         tree_manager::construct_model_map_base(Ptr<_>, u32) -> Ptr<_>
     ))
-    .then(check)
+    .with(check)
     .run()
     .assert_same();
 }
@@ -921,14 +915,14 @@ fn manager_delete_model_map() {
         0x0066_5c80,
         tree_manager::delete_model_map(Ptr<_>, u32) -> Ptr<_>
     ))
-    .then(|d| check(d, false))
+    .with(|d| check(d, false))
     .run()
     .assert_same();
     Diff::new(entry!(
         0x0066_6270,
         tree_manager::delete_model_map_base(Ptr<_>, u32) -> Ptr<_>
     ))
-    .then(|d| check(d, true))
+    .with(|d| check(d, true))
     .run()
     .assert_same();
 }

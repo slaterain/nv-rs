@@ -1,6 +1,6 @@
 //! The differential tests of the tree nodes, tree models and tree manager
 //! (`engine_typed::scene::{tree_node, tree_collision, tree_contacts, tree_art, tree_model,
-//! tree_geometry, tree_manager}`) and of the loaded area's walls (`engine_typed::havok::area_bound`)
+//! tree_geometry, tree_init, tree_manager, tree_wind}`) and of the loaded area's walls (`engine_typed::havok::area_bound`)
 //! against their translations.
 //!
 //! Every stand-in writes its words to the log, which the comparison reads as memory, and the
@@ -124,7 +124,7 @@ trait Trees {
     /// The families the trees' code reaches.
     fn trees(self) -> Diff;
     /// What `add` sets, for the settings several tests share.
-    fn with(self, add: fn(Diff) -> Diff) -> Diff;
+    fn with(self, add: impl FnOnce(Diff) -> Diff) -> Diff;
 }
 
 impl Trees for Diff {
@@ -149,7 +149,7 @@ impl Trees for Diff {
             .max_calls(MAX_CALLS)
     }
 
-    fn with(self, add: fn(Diff) -> Diff) -> Diff {
+    fn with(self, add: impl FnOnce(Diff) -> Diff) -> Diff {
         add(self)
     }
 }
