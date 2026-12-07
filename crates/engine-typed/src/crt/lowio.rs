@@ -24,10 +24,9 @@ const UMASK: u32 = 0x0126_fdb8;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `_write_nolock` (`00edc010`), `_read_nolock` (`00edc94a`), both cdecl: handle, buffer, count;
+/// `_read_nolock` (`00edc94a`, cdecl: handle, buffer, count);
 /// `_chsize_nolock` (`00ee5fc4`, cdecl: handle, 64-bit size) and `_get_fmode` (`00ee6236`, cdecl:
 /// the address of a word).
-const WRITE_NOLOCK: u32 = 0x00ed_c010;
 const READ_NOLOCK: u32 = 0x00ed_c94a;
 const CHSIZE_NOLOCK: u32 = 0x00ee_5fc4;
 const GET_FMODE: u32 = 0x00ee_6236;
@@ -60,7 +59,7 @@ const SPIN: u32 = 0xfa0;
 
 /// The `ioinfo` entry of a handle.
 #[inline(always)]
-fn ioinfo(e: &Engine, handle: u32) -> u32 {
+pub(super) fn ioinfo(e: &Engine, handle: u32) -> u32 {
     let block = e
         .mem
         .u32(PIOINFO.wrapping_add(unsigned(signed(handle) >> 5).wrapping_mul(4)));
@@ -529,7 +528,11 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
     }
     let _: u32 = typed_call!(FAMILY, 0x00ee_2ebc, lock_fhandle(e, handle));
     let result = if is_open(e, handle) {
-        e.call(WRITE_NOLOCK, &args![handle, buffer, count]).i32()
+        typed_call!(
+            FAMILY,
+            0x00ed_c010,
+            super::write::write_nolock(e, handle, buffer, count)
+        )
     } else {
         set_errno(e, EBADF);
         set_doserrno(e, 0);

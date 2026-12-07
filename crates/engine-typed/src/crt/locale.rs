@@ -61,7 +61,7 @@ const ALLOCA_MAX: u32 = 0x400;
 /// `_LocaleUpdate`'s inlined destructor: when the constructor set the "updated" byte (+0x0C),
 /// clears bit 1 of the thread data's (+0x08) `_ownlocale`.
 #[inline(always)]
-fn release(e: &Engine, update: u32) {
+pub(super) fn release(e: &Engine, update: u32) {
     if e.mem.u8(update + 0xc) != 0 {
         let thread = e.mem.u32(update + 8);
         let own = e.mem.u32(thread.wrapping_add(PTD_OWN_LOCALE));

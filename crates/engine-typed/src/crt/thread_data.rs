@@ -53,11 +53,6 @@ const MBC_LOCK: u32 = 0xd;
 const RT_LOCALE: u32 = 0x20;
 /// `free` (`00ecd291`, cdecl).
 const FREE: u32 = 0x00ec_d291;
-/// The `lconv` and `lc_time` frees (`00ee06e6` monetary, `00ee04d7` numeric, `00ee02c9` the time;
-/// cdecl, one word).
-const FREE_LCONV_MONETARY: u32 = 0x00ee_06e6;
-const FREE_LCONV_NUMERIC: u32 = 0x00ee_04d7;
-const FREE_LC_TIME: u32 = 0x00ee_02c9;
 
 /// `__globallocalestatus`: the `_ownlocale` bits that keep a thread's own locale.
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
@@ -209,13 +204,21 @@ pub fn freetlocinfo(e: &mut Engine, info: u32) {
             if monetary != 0 && e.mem.u32(monetary) == 0 {
                 e.call(FREE, &args![monetary]);
                 let lconv = e.mem.u32(info.wrapping_add(INFO_LCONV));
-                e.call(FREE_LCONV_MONETARY, &args![lconv]);
+                typed_call!(
+                    FAMILY,
+                    0x00ee_06e6,
+                    super::locale3::free_lconv_mon(e, lconv)
+                );
             }
             let numeric = e.mem.u32(info.wrapping_add(INFO_NUMERIC_COUNT));
             if numeric != 0 && e.mem.u32(numeric) == 0 {
                 e.call(FREE, &args![numeric]);
                 let lconv = e.mem.u32(info.wrapping_add(INFO_LCONV));
-                e.call(FREE_LCONV_NUMERIC, &args![lconv]);
+                typed_call!(
+                    FAMILY,
+                    0x00ee_04d7,
+                    super::locale3::free_lconv_num(e, lconv)
+                );
             }
             let count = e.mem.u32(info.wrapping_add(INFO_LCONV_COUNT));
             e.call(FREE, &args![count]);
@@ -245,7 +248,7 @@ pub fn freetlocinfo(e: &mut Engine, info: u32) {
     }
     let time = e.mem.u32(info.wrapping_add(INFO_TIME));
     if time != C_LC_TIME && e.mem.u32(time.wrapping_add(TIME_COUNT)) == 0 {
-        e.call(FREE_LC_TIME, &args![time]);
+        typed_call!(FAMILY, 0x00ee_02c9, super::locale3::free_lc_time(e, time));
         let time = e.mem.u32(info.wrapping_add(INFO_TIME));
         e.call(FREE, &args![time]);
     }

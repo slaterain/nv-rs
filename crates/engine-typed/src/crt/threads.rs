@@ -44,15 +44,14 @@ const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const TLS_FREE: u32 = 0x00fd_f050;
 
 /// Callees outside the family, cdecl: `__calloc_crt` (count, size), `_malloc` (size), `free`
-/// (overridable), `__invoke_watson` (five words), `strcpy_s` (buffer, size, text),
-/// `__crtMessageBoxA` (text, caption, type) and `__set_error_mode` (mode).
+/// (overridable), `__invoke_watson` (five words), `strcpy_s` (buffer, size, text)
+/// and `__crtMessageBoxA` (text, caption, type).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const MALLOC: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
-const SET_ERROR_MODE: u32 = 0x00ee_1dac;
 
 /// The FLS index (`011c1cbc`), the TLS index (`011c1cc0`), the four FLS function pointers
 /// (`0126fe00`.., encoded once set up) and `__crtTlsAlloc` (`00ed1004`), the stand-in for
@@ -133,8 +132,11 @@ fn lock_entry(number: u32) -> u32 {
 /// `__set_error_mode(3)` (the current mode) says the program writes to a console: mode 1, or the
 /// default mode with `__app_type` 1. The exe asks twice when the first answer is not 1.
 fn console_messages(e: &mut Engine) -> bool {
-    e.call(SET_ERROR_MODE, &[3]).u32() == 1
-        || (e.call(SET_ERROR_MODE, &[3]).u32() == 0 && e.mem.u32(APP_TYPE) == 1)
+    let mode: u32 = typed_call!(FAMILY, 0x00ee_1dac, super::misc3::set_error_mode(e, 3u32));
+    mode == 1 || {
+        let mode: u32 = typed_call!(FAMILY, 0x00ee_1dac, super::misc3::set_error_mode(e, 3u32));
+        mode == 0 && e.mem.u32(APP_TYPE) == 1
+    }
 }
 
 /// `__invoke_watson(0, 0, 0, 0, 0)` after a string call that failed.

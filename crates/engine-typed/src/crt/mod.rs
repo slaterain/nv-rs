@@ -22,8 +22,12 @@
 //! `_CIasin` and `__aulldvrm` (`arith.rs`). Batch core-009 brought the floating-point conversions
 //! to text ([`cvt`]), the C++ exception-handling frame code ([`cxxframe`]), `__fcloseall`, the
 //! handle modes, `_chsize` and the runtime's message box ([`files`]), the floating-point start-up
-//! and control words ([`fpinit`]), and the 64-bit stream positions with the wide locale calls
-//! ([`io2`]).
+//! and control words ([`fpinit`]), the 64-bit stream positions with the wide locale calls
+//! ([`io2`]), `___crtLCMapStringA`'s body ([`lcmap`]), `setlocale`'s workers ([`locale2`]), the
+//! code page and locale-information routines ([`locale3`]), the multibyte compares, copies and
+//! `_strtod_l` ([`mbs`]), `mbstowcs` ([`mbstowcs`]), `_write_nolock`, `_mbtowc` and
+//! `__putwch_nolock` ([`write`]), and the signals, `abort`, the working directory and full paths
+//! ([`misc3`]).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -59,10 +63,16 @@ pub mod files;
 pub mod fpinit;
 pub mod glue;
 pub mod io2;
+pub mod lcmap;
 pub mod locale;
+pub mod locale2;
+pub mod locale3;
 pub mod lowio;
 pub mod math;
+pub mod mbs;
+pub mod mbstowcs;
 pub mod mem;
+pub mod misc3;
 pub mod output;
 pub mod platform;
 pub mod runtime;
@@ -72,6 +82,7 @@ pub mod string;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
+pub mod write;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -725,5 +736,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(files::funcs());
     all.extend(fpinit::funcs());
     all.extend(io2::funcs());
+    all.extend(lcmap::funcs());
+    all.extend(locale2::funcs());
+    all.extend(locale3::funcs());
+    all.extend(mbs::funcs());
+    all.extend(mbstowcs::funcs());
+    all.extend(misc3::funcs());
+    all.extend(write::funcs());
     all
 }

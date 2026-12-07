@@ -25,52 +25,38 @@ const GET_LAST_ERROR: u32 = 0x00fd_f094;
 const LC_MAP_MODE: u32 = 0x0126_fdf8;
 const EMPTY_WIDE: u32 = 0x0101_1d78;
 
-/// A `_malloca` block: below 0x400 bytes (header included) on the stack (marked 0xcccc),
-/// above from the heap (marked 0xdddd); the 8-byte header is skipped. `None` when the heap
-/// has none. The stack blocks are given back when the frame ends ([`release`]).
-struct Malloca {
-    buffer: u32,
-    stack: Option<u32>,
-}
-
-fn malloca(e: &mut Engine, size: u32) -> Option<Malloca> {
+/// A `_malloca` block of `size` bytes (its 8-byte header included): up to 0x400 bytes a stack
+/// block (marked 0xcccc) for as long as `f` runs, as the exe's frame keeps it; above, a heap
+/// block (marked 0xdddd). `f` gets the buffer after the header; `None` when the heap has none.
+fn with_malloca<R>(e: &mut Engine, size: u32, f: impl FnOnce(&mut Engine, u32) -> R) -> Option<R> {
     if size <= 0x400 {
         // `_alloca` through the probe `00ec5ec0`: a stack block here.
-        let block = e.mem.alloc(size);
-        e.mem.set_u32(block, 0xcccc);
-        Some(Malloca {
-            buffer: block + 8,
-            stack: Some(block),
-        })
+        Some(e.with_stack(size, |e, block| {
+            let block = block.addr();
+            e.mem.set_u32(block, 0xcccc);
+            f(e, block + 8)
+        }))
     } else {
         let block = e.call(MALLOC, &args![size]).u32();
         if block == 0 {
             return None;
         }
         e.mem.set_u32(block, 0xdddd);
-        Some(Malloca {
-            buffer: block + 8,
-            stack: None,
-        })
-    }
-}
-
-/// The end of the frame: the stack blocks of `_malloca` go away with it.
-fn release(e: &mut Engine, blocks: &[&Option<Malloca>]) {
-    for block in blocks.iter().copied().flatten() {
-        if let Some(stack) = block.stack {
-            e.mem.free(stack);
-        }
+        Some(f(e, block + 8))
     }
 }
 
 /// A buffer of `count` wide characters as the exe sizes it: none for a count of 0 or below
 /// (signed), or one whose doubled size would not fit (`0xffffffe0 / count < 2`).
-fn wide_buffer(e: &mut Engine, count: u32) -> Option<Malloca> {
+fn with_wide_buffer<R>(
+    e: &mut Engine,
+    count: u32,
+    f: impl FnOnce(&mut Engine, u32) -> R,
+) -> Option<R> {
     if (count as i32) <= 0 || 0xffff_ffe0 / count < 2 {
         return None;
     }
-    malloca(e, count.wrapping_mul(2).wrapping_add(8))
+    with_malloca(e, count.wrapping_mul(2).wrapping_add(8), f)
 }
 
 // Translated from 00ed04de (disassembled, FalloutNV.exe 1.4.0.525)
@@ -185,39 +171,32 @@ fn wide_path(
     if wide_count == 0 {
         return 0;
     }
-    let input = wide_buffer(e, wide_count);
-    let Some(input_block) = &input else {
-        return 0;
-    };
-    let wide = input_block.buffer;
-    let mut result = 0;
-    let converted = e
-        .call(
-            MULTI_BYTE_TO_WIDE_CHAR,
-            &args![code_page, 1u32, source, length, wide, wide_count],
-        )
-        .u32();
-    let mut output = None;
-    if converted != 0 {
-        let mapped = e
+    with_wide_buffer(e, wide_count, |e, wide| {
+        let mut result = 0;
+        let converted = e
             .call(
-                LC_MAP_STRING_W,
-                &args![lcid, flags, wide, wide_count, 0u32, 0u32],
+                MULTI_BYTE_TO_WIDE_CHAR,
+                &args![code_page, 1u32, source, length, wide, wide_count],
             )
             .u32();
-        result = mapped;
-        if mapped != 0 {
-            if flags & 0x400 != 0 {
-                if size != 0 && (mapped as i32) <= (size as i32) {
-                    e.call(
-                        LC_MAP_STRING_W,
-                        &args![lcid, flags, wide, wide_count, target, size],
-                    );
-                }
-            } else {
-                output = wide_buffer(e, mapped);
-                if let Some(out) = &output {
-                    let buffer = out.buffer;
+        if converted != 0 {
+            let mapped = e
+                .call(
+                    LC_MAP_STRING_W,
+                    &args![lcid, flags, wide, wide_count, 0u32, 0u32],
+                )
+                .u32();
+            result = mapped;
+            if mapped != 0 {
+                if flags & 0x400 != 0 {
+                    if size != 0 && (mapped as i32) <= (size as i32) {
+                        e.call(
+                            LC_MAP_STRING_W,
+                            &args![lcid, flags, wide, wide_count, target, size],
+                        );
+                    }
+                } else if let Some(back) = with_wide_buffer(e, mapped, |e, buffer| {
+                    let mut back = mapped;
                     let done = e
                         .call(
                             LC_MAP_STRING_W,
@@ -226,7 +205,7 @@ fn wide_path(
                         .u32();
                     if done != 0 {
                         let (to, room) = if size == 0 { (0, 0) } else { (target, size) };
-                        result = e
+                        back = e
                             .call(
                                 WIDE_CHAR_TO_MULTI_BYTE,
                                 &args![code_page, 0u32, buffer, mapped, to, room, 0u32, 0u32],
@@ -234,13 +213,16 @@ fn wide_path(
                             .u32();
                     }
                     e.call(FREEA, &args![buffer]);
+                    back
+                }) {
+                    result = back;
                 }
             }
         }
-    }
-    e.call(FREEA, &args![wide]);
-    release(e, &[&input, &output]);
-    result
+        e.call(FREEA, &args![wide]);
+        result
+    })
+    .unwrap_or(0)
 }
 
 /// Modes 0 and 2 (`00ed0718`..`00ed086f`).
@@ -304,14 +286,9 @@ fn ansi_path(
             )
             .u32();
         let mut result = 0;
-        if mapped != 0 {
-            let block = if (mapped as i32) > 0 && mapped <= 0xffff_ffe0 {
-                malloca(e, mapped.wrapping_add(8))
-            } else {
-                None
-            };
-            if let Some(buffer) = &block {
-                let buffer_at = buffer.buffer;
+        if mapped != 0 && (mapped as i32) > 0 && mapped <= 0xffff_ffe0 {
+            result = with_malloca(e, mapped.wrapping_add(8), |e, buffer_at| {
+                let mut result = 0;
                 e.call(MEMSET, &args![buffer_at, 0u32, mapped]);
                 let count = e.mem.u32(length_word);
                 let done = e
@@ -342,8 +319,9 @@ fn ansi_path(
                     };
                 }
                 e.call(FREEA, &args![buffer_at]);
-            }
-            release(e, &[&block]);
+                result
+            })
+            .unwrap_or(0);
         }
         e.call(FREE_FN, &args![converted]);
         if output != 0 && output != target {
@@ -469,6 +447,20 @@ mod tests {
             crt_lc_map_string_a_stat(&mut e, locale, 0x409, 0x200, source, 5, target, 8, 0, 0),
             0
         );
+    }
+
+    /// The `_malloca` buffers up to 0x400 bytes are stack blocks, as in the exe: the heap is left
+    /// as it was.
+    #[test]
+    fn small_buffers_are_stack_blocks() {
+        let (mut e, locale) = engine();
+        let source = text(&mut e, b"vault");
+        let target = e.mem.alloc(16);
+        let before = (e.mem.heap_top(), e.mem.heap_available());
+        let n = crt_lc_map_string_a_stat(&mut e, locale, 0x409, 0x200, source, 5, target, 16, 0, 0);
+        assert_eq!(n, 5);
+        assert_eq!(e.mem.cstr(target), b"VAULT".to_vec());
+        assert_eq!((e.mem.heap_top(), e.mem.heap_available()), before);
     }
 
     #[test]

@@ -64,9 +64,7 @@ const ERANGE: u32 = 0x22;
 /// The sign bit of a double.
 const SIGN: u64 = 1 << 63;
 
-/// Callees outside the family: `__raise_exc_ex`, `__cintrindisp2`, `floor`'s x87 body and
-/// `___libm_error_support`.
-const RAISE_EXC_EX: u32 = 0x00ed_5255;
+/// Callees outside the family: `__cintrindisp2`, `floor`'s x87 body and `___libm_error_support`.
 const CINTRINDISP2: u32 = 0x00ed_6070;
 const FLOOR_X87: u32 = 0x00ed_4563;
 const LIBM_ERROR_SUPPORT: u32 = 0x00ed_429f;
@@ -564,8 +562,12 @@ pub fn handle_exc(e: &mut Engine, flags: u32, result: Ptr, control: u32) -> i32 
 // Typed from 00ed5531
 /// `__raise_exc`, cdecl, six words: `__raise_exc_ex` with them and a seventh of 0.
 pub fn raise_exc(e: &mut Engine, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32) -> u32 {
-    e.call(RAISE_EXC_EX, &args![a0, a1, a2, a3, a4, a5, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ed_5255,
+        super::misc3::raise_exc_ex(e, a0, a1, a2, a3, a4, a5, 0u32)
+    );
+    0
 }
 
 // Typed from 00ed5763

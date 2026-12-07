@@ -98,12 +98,6 @@ fn streams(e: &mut Engine) {
         ret(e.mem.u32(ATTRIBUTES))
     });
     e.register(0x00fd_f094, |e, _| ret(e.mem.u32(LAST_ERROR)));
-    e.register(0x00ed_c010, |e, a| {
-        for w in &a[..3] {
-            log(e, 0xc010, *w);
-        }
-        ret(written(e.mem.u32(WRITE_MODE), a[2]))
-    });
     e.register(0x00ec_dd3e, |e, a| {
         for w in &a[..5] {
             log(e, 0xdd3e, *w);
@@ -112,12 +106,18 @@ fn streams(e: &mut Engine) {
     });
 }
 
-/// `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf` and `_flsbuf`:
-/// natives of this family with suites of their own (`typed_crt_lowio`, `typed_crt_stream`,
-/// `typed_crt_output`). The tests that reach them name no
+/// `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf`, `_flsbuf` and
+/// `_write_nolock`: natives of this family with suites of their own (`typed_crt_lowio`,
+/// `typed_crt_stream`, `typed_crt_output`, `typed_crt`). The tests that reach them name no
 /// family of the C runtime ([`Io::io`]), so they stand in here, each logging its words and answering
 /// what the case's control words say.
 fn io_stand_ins(e: &mut Engine) {
+    e.register(0x00ed_c010, |e, a| {
+        for w in &a[..3] {
+            log(e, 0xc010, *w);
+        }
+        ret(written(e.mem.u32(WRITE_MODE), a[2]))
+    });
     e.register(0x00ed_8238, |e, a| {
         for w in &a[..4] {
             log(e, 0x8238, *w);
@@ -325,12 +325,12 @@ fn unlock_file2() {
         .assert_same();
 }
 
-/// `_flush` of every kind of stream, its bytes written by the real `_write` (a native of this family)
-/// to a handle open, not open or -2, whose `_write_nolock` writes all, fewer or fails.
+/// `_flush` of every kind of stream, its bytes written by the real `_write` to a handle open, not
+/// open or -2, whose `_write_nolock` writes all, fewer or fails.
 #[test]
 fn flush() {
     Diff::new(entry!(0x00ec_d8e6, stdio::flush(Ptr) -> i32))
-        .common()
+        .io()
         .max_cases(400)
         .inputs(&[
             Input::Of(&[0x0a, 0x102, 0x8a, 0x2, 0x9, 0xb, 0x88, 0x1a]),
@@ -340,6 +340,7 @@ fn flush() {
         ])
         .setup(|e, case| {
             streams(e);
+            io_stand_ins(e);
             stream(e, STREAM, case.word(1), 0x10, case.word(0), case.word(2), 8);
             e.mem.set_u32(WRITE_MODE, case.word(3));
             vec![STREAM]

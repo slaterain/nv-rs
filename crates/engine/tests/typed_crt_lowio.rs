@@ -271,13 +271,19 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f210, |e, _| ret(next(e, S_END_OF_FILE)));
 }
 
+/// The comparison: the C runtime's family not named. The world stands in for `_write_nolock`, one
+/// of its members, so every call into the family goes by address on both sides, its words compared;
+/// what each member does is compared in its own test.
 trait Common {
     fn common(self) -> Diff;
 }
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&crt::CRT).max_calls(MAX_CALLS).max_cases(400)
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.goes_by_address(&members)
+            .max_calls(MAX_CALLS)
+            .max_cases(400)
     }
 }
 

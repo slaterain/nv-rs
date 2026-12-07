@@ -5,8 +5,8 @@
 //! would stop where the translation doesn't.
 //!
 //! What stands in: the thread's data as `__getptd_noexit` finds it ([`thread_data`]),
-//! `__raise_exc_ex`, `___libm_error_support`, `__cintrindisp2` and the locale-aware case routines,
-//! each logging its words; everything else runs translated.
+//! `RaiseException` (its import), `___libm_error_support`, `__cintrindisp2` and the locale-aware case
+//! routines, each logging its words; everything else runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -23,6 +23,12 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-009, part b: the low-level write and the signal, path and error-mode files (its locale
+// files are in `typed_crt_locale`).
+#[path = "typed_crt/misc3.rs"]
+mod misc3;
+#[path = "typed_crt/write.rs"]
+mod write;
 
 // Batch core-009 (part a): the conversions, the C++ frame code, the files, the floating-point
 // start-up and the stream positions.
@@ -51,6 +57,9 @@ const OUT: u32 = 0x0502_0000;
 
 /// The thread data block `__getptd_noexit` and `_getptd` hand back.
 const PTD: u32 = 0x0504_0000;
+/// What the handler `RaiseException` stands in for does: nonzero at +0 sets the record's first
+/// word from +4, its enable word from +8 and its result from +0x10.
+const HANDLER: u32 = 0x0503_0000;
 /// The module handle `GetModuleHandleW` answers for `KERNEL32.DLL`.
 const KERNEL32: u32 = 0x7c80_0000;
 
@@ -138,6 +147,7 @@ fn world(e: &mut Engine) {
     e.map(PAGE, 0x1000);
     e.map(OUT, 0x1000);
     e.map(PTD, 0x1000);
+    e.map(HANDLER, 0x1000);
     // The extended indefinite NaN, the doubles 1.0 and 0.0, +infinity and the largest double.
     e.mem.set_u64(0x011c_1d00, 0xc000_0000_0000_0000);
     e.mem.set_u16(0x011c_1d08, 0xffff);
@@ -161,9 +171,19 @@ fn world(e: &mut Engine) {
         e.mem.set_u8(OUT + i, 0x40 + i as u8);
     }
     thread_data(e, PTD);
-    e.register(0x00ed_5255, |e, a| {
-        for w in a {
-            log(e, 0x5255, *w);
+    // `RaiseException`: the code, then the `_FPIEEE_RECORD`'s words (the argument array's one word).
+    e.register(0x00fd_f154, |e, a| {
+        for w in &a[..3] {
+            log(e, 0xf154, *w);
+        }
+        let record = e.mem.u32(a[3]);
+        for offset in [0, 4, 8, 0xc, 0x10, 0x14, 0x20, 0x50, 0x54, 0x60] {
+            log(e, 0xf155, e.mem.u32(record + offset));
+        }
+        if e.mem.u32(HANDLER) != 0 {
+            e.mem.set_u32(record, e.mem.u32(HANDLER + 4));
+            e.mem.set_u32(record + 8, e.mem.u32(HANDLER + 8));
+            e.mem.set_u64(record + 0x50, e.mem.u64(HANDLER + 0x10));
         }
         ret(0)
     });
@@ -560,6 +580,8 @@ fn handle_exc_underflow() {
     .assert_same();
 }
 
+/// `__raise_exc`: `__raise_exc_ex` (a native of this family) with doubles, over the flags, the
+/// control words and operands.
 #[test]
 fn raise_exc() {
     Diff::new(entry!(
@@ -567,8 +589,32 @@ fn raise_exc() {
         math::raise_exc(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .inputs(&[Input::Word, Input::Of(&[1, 0x10]), Input::Of(&[0])])
-    .setup(with(|_, case| vec![case.word(0), 2, case.word(1), 4, 5, 6]))
+    .inputs(&[
+        Input::Of(HANDLE_FLAGS),
+        Input::Of(HANDLE_CONTROLS),
+        Input::F64,
+        Input::Of(&[0, 1]),
+        Input::Of(&[0]),
+    ])
+    .float_sweep(FLOAT_SWEEP)
+    .setup(with(|e, case| {
+        let (record, control) = (OUT + 0x200, OUT + 0x300);
+        e.mem.set_u32(control, case.word(1));
+        e.mem.set_u64(OUT + 0x310, case.f64(2).to_bits());
+        e.mem.set_u64(OUT + 0x318, (-case.f64(2)).to_bits());
+        e.mem.set_u32(HANDLER, case.word(3));
+        e.mem.set_u32(HANDLER + 4, 0x1d);
+        e.mem.set_u32(HANDLER + 8, 0x15);
+        e.mem.set_u64(HANDLER + 0x10, 0x7ff4_0000_0000_0001);
+        vec![
+            record,
+            control,
+            case.word(0),
+            0x1a,
+            OUT + 0x310,
+            OUT + 0x318,
+        ]
+    }))
     .run()
     .assert_same();
 }
@@ -4267,10 +4313,27 @@ fn eh_vector_copy_constructor_finally() {
     .assert_same();
 }
 
+/// The C runtime's family not named: its members go by address on both sides, so a setup may stand in
+/// for one. What each member does is compared in its own test.
+trait ByAddress {
+    fn by_address(self) -> Diff;
+}
+
+impl ByAddress for Diff {
+    fn by_address(self) -> Diff {
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.family(&leaf::LEAVES)
+            .goes_by_address(&members)
+            .max_calls(MAX_CALLS)
+            .max_cases(160)
+    }
+}
+
+/// `__strupr_s`, with `__strupr_s_l` (a member, compared in `misc3`) standing in.
 #[test]
 fn strupr_s() {
     Diff::new(entry!(0x00ec_bc5b, glue::strupr_s(u32, u32) -> u32))
-        .common()
+        .by_address()
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, case| {
             glue_world(e);
@@ -4605,12 +4668,14 @@ fn lc_handle_func() {
 /// no new info, `__setlocale_nolock` failing or not, and the thread's `_ownlocale` and the global
 /// status keeping the global locale or not. `strcmp`, `memcpy`, `___updatetlocinfo`,
 /// `__updatetlocinfoEx_nolock`, the reference walks (`___addlocaleref`, `___removelocaleref`) and
-/// `___freetlocinfo` run in this family, with `InterlockedIncrement`, `InterlockedDecrement` and
-/// `free` logging what they are given; the rest of the locale machinery is stood in.
+/// `___freetlocinfo` run, with `InterlockedIncrement`, `InterlockedDecrement` and `free` logging
+/// what they are given; the rest of the locale machinery (`__copytlocinfo_nolock`,
+/// `__setlocale_nolock` and `sync_legacy_variables_lk`, members compared in `locale2`) is stood in,
+/// so the family goes by address.
 #[test]
 fn setlocale() {
     Diff::new(entry!(0x00ed_036e, glue::setlocale(u32, u32) -> u32))
-        .common()
+        .by_address()
         .max_cases(512)
         .inputs(&[
             Input::Of(&[0, 2, 5, 6, 0xffff_ffff]),
