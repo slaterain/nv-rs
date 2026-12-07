@@ -95,6 +95,7 @@ pub mod forwarding;
 pub mod frustum_fov;
 pub mod grab_ik_note;
 pub mod interp;
+pub mod look_ik_note;
 pub mod notes;
 pub mod path;
 pub mod queued;
@@ -343,6 +344,14 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a4_3f30, look_ik_note::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_3f90, look_ik_note::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_3fb0, look_ik_note::create() -> Ptr),
+        entry!(0x00a4_3ff0, look_ik_note::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_4050, look_ik_note::parse_text_key(Ptr, Ptr) -> bool),
+        entry!(0x00a4_4130, look_ik_note::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_4190, look_ik_note::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_41f0, look_ik_note::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_3f10, grab_ik_note::register_streamables(Ptr, Ptr) -> bool),
         entry!(0x00a4_4310, grab_ik_note::is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a4_4360, grab_ik_note::scalar_deleting_destructor(Ptr, u32) -> Ptr),
