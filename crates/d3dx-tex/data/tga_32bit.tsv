@@ -1,4 +1,4 @@
-# d3dx_tex::synthetic::tga() through the 32-bit d3dx9_38.dll (d3dx-measure serve proxy, the reference device's formats, under Wine; x87 control word 0x7f): name, call, image info answer and words, then the create call's answer, levels, faces and per surface format,width,height,fnv1a64
+# d3dx_tex::synthetic::tga() through the 32-bit d3dx9_38.dll of Microsoft's June 2008 redist (JUN2008_d3dx9_38_x86.cab; the DLL's sha256 743e77a228e7d75442263ad70051e44534f7972c6326fd34b505a9c2c245894b), asked by d3dx-tex-verify (a scratch driver of about 240 lines, kept outside the repository) through d3dx-measure serve proxy (scripts/d3dx-measure) under Wine, the reference device's formats, x87 control word 0x7f: name, call, image info answer and words, then the create call's answer, levels, faces and per surface format,width,height,fnv1a64
 tga2-32-16-bottom	texture	00000000	16 16 1 1 21 3 2	00000000	5	1	15,16,16,6d554bfff04f9380;15,8,8,757f4a615afc0e16;15,4,4,e282a3610e319b6c;15,2,2,a40bf31a2c1c8489;15,1,1,c0612badfa22b01e
 tga2-32-16-top	texture	00000000	16 16 1 1 21 3 2	00000000	5	1	15,16,16,71c06ab85842d235;15,8,8,a6a01453d023ccc5;15,4,4,dd533ca8fe01ad34;15,2,2,7b3b21ac6658b40a;15,1,1,2de60704e6a8214d
 tga2-32-32x8-attr0	texture	00000000	32 8 1 1 21 3 2	00000000	6	1	15,32,8,03ecd191f0628fad;15,16,4,3b01c55e15e5235c;15,8,2,06534a0af1f9674f;15,4,1,22b18689915d5700;15,2,1,195797828e29f714;15,1,1,80b47ad772f99b14
@@ -43,3 +43,8 @@ tga2-32-4-cmap-bits8	texture	88760b59		88760b59	0	0
 tga1-8-4-no-cmap	texture	88760b59		88760b59	0	0	
 tga2-32-0x4	texture	88760b59		88760b59	0	0	
 tga2-17-bytes	texture	88760b59		88760b59	0	0	
+tga10-32-16-across-rows	texture	00000000	16 16 1 1 21 3 2	88760b59	0	0	
+tga10-32-16-across-clipped	texture	00000000	16 16 1 1 21 3 2	88760b59	0	0	
+tga10-32-16-across-raw	texture	00000000	16 16 1 1 21 3 2	88760b59	0	0	
+tga2-16-16-attr0-alpha	texture	00000000	16 16 1 1 25 3 2	00000000	5	1	19,16,16,e59b4b8a8a2a4f60;19,8,8,19122872ea57caf4;19,4,4,384005ff99d113ff;19,2,2,bbcd9842ded03760;19,1,1,09b58707b633def8
+tga2-16-16-attr1-no-alpha	texture	00000000	16 16 1 1 25 3 2	00000000	5	1	18,16,16,18e9caa01af2e7e3;18,8,8,1f81e7c4e1be6462;18,4,4,02def13b0e91cb29;18,2,2,b2849956179f1ca0;18,1,1,0af23f07b74185bb

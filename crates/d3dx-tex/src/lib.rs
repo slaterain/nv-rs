@@ -10,12 +10,11 @@
 //! the texture calls in the recordings of Doc's house). The caller says which ([`Precision`]).
 //!
 //! The pieces, each translated from the 32-bit DLL (internal; `dxt`, `filter`, `num` are public
-//! only for the verification tools): reading a DDS file (`dds`) and a TGA file (`tga`), the
-//! texture format D3DX picks
-//! from what the device takes (`device`), a format's pixels to and from D3DX's working colour
-//! (`pixel`), D3DX's DXT1/3/5 block decoder and encoder (`dxt`), its box filter for the mip
-//! levels it makes (`filter`), what the create calls do with all of it (`load`), and the DLL's
-//! arithmetic: x87 at either precision, what it keeps in registers and what it stores, its
+//! only for the verification tools): reading a DDS file (`dds`) and a TGA file (`tga`), the texture
+//! format D3DX picks from what the device takes (`device`), a format's pixels to and from D3DX's
+//! working colour (`pixel`), D3DX's DXT1/3/5 block decoder and encoder (`dxt`), its box filter for
+//! the mip levels it makes (`filter`), what the create calls do with all of it (`load`), and the
+//! DLL's arithmetic: x87 at either precision, what it keeps in registers and what it stores, its
 //! operation order, and the truncating rounding its encoders run under (`num`).
 //!
 //! Checked (2026-11-08): all 21,776 textures of the game's archives give the bytes the 32-bit DLL
@@ -55,13 +54,14 @@
 //! `synthetic_32bit*.tsv` byte for byte); and by hand on a mod list's 760 TGA files and 204
 //! A8B8G8R8 ones, all the DLL's at both precisions.
 //!
-//! What D3DX also does and this crate does not (yet) is [`Error::NotProvided`]: image files
-//! other than DDS and TGA, colour-mapped TGA files (D3DX's palette), volume textures, and DDS
-//! pixel formats other than DXT1/3/5, A8R8G8B8, X8R8G8B8, R8G8B8, A4R4G4B4, A8B8G8R8 and the ones
-//! above, each with its kind ([`Untranslated`]). None of the game's textures needs them. DDS files whose FourCC D3DX's DDS table does not have (ATI1,
-//! ATI2/BC5, DX10) are refused by the DLL itself (`D3DXERR_INVALIDDATA`), and so here. Cube maps
-//! whose faces are not square (no real one; D3DX would square them into cubes of gigabytes) and
-//! textures past 2 GiB (more than the 32-bit DLL can allocate) are [`Untranslated::Size`].
+//! What D3DX also does and this crate does not (yet) is [`Error::NotProvided`]: image files other
+//! than DDS and TGA, colour-mapped TGA files (D3DX's palette), volume textures, and DDS pixel
+//! formats other than DXT1/3/5, A8R8G8B8, X8R8G8B8, R8G8B8, A4R4G4B4, A8B8G8R8 and the ones above,
+//! each with its kind ([`Untranslated`]). None of the game's textures needs them. DDS files whose
+//! FourCC D3DX's DDS table does not have (ATI1, ATI2/BC5, DX10) are refused by the DLL itself
+//! (`D3DXERR_INVALIDDATA`), and so here. Cube maps whose faces are not square (no real one; D3DX
+//! would square them into cubes of gigabytes) and textures past 2 GiB (more than the 32-bit DLL can
+//! allocate) are [`Untranslated::Size`].
 //!
 //! Speed (2026-11-08, all the game's textures, `d3dx-tex-verify --time` against the 64-bit DLL
 //! creating on a real device and reading back): on one core about 10% faster than the 64-bit DLL

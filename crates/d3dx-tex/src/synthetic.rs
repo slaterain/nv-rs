@@ -692,7 +692,9 @@ fn tga_rle(pixels: &[u8], w: usize, bpp: usize) -> Vec<u8> {
 /// not, an ID field and colour maps to skip, RLE packets of 128, sides that are not powers of two,
 /// a row and a column; grey (types 3 and 11); colour-mapped (types 1 and 9: the image info); and
 /// files D3DX refuses (a packet across a row's end, data one byte short, header fields it does not
-/// take), the cube call on a TGA file.
+/// take), the cube call on a TGA file; then packets across a row's end in files complete for a
+/// reader that reads on into the next row, for one that ends them at the row's end and for both
+/// (refused all the same), and 16-bit files whose attribute bits and top bits disagree.
 pub fn tga() -> Vec<File> {
     let mut rng = Rng(0x5eed_d3d8_76a0_0002);
     let mut v = Vec::new();
@@ -819,10 +821,10 @@ pub fn tga() -> Vec<File> {
         data,
     });
     // Refused: a packet across a row's end; one byte short; header fields D3DX does not take.
-    let px = tga_pixels(&mut rng, 16, 16, 4);
+    let across = tga_pixels(&mut rng, 16, 16, 4);
     let mut rle = vec![0x80 | 19];
-    rle.extend_from_slice(&px[..4]);
-    rle.extend(tga_rle(&px[20 * 4..], 16, 4));
+    rle.extend_from_slice(&across[..4]);
+    rle.extend(tga_rle(&across[20 * 4..], 16, 4));
     let data = tga_file(&mut rng, 10, 32, 0x08, (16, 16), 0, none, &rle);
     v.push(File {
         name: "tga10-32-16-across".into(),
@@ -876,6 +878,53 @@ pub fn tga() -> Vec<File> {
         cube: false,
         data: tga_file(&mut rng, 2, 32, 0x08, (4, 4), 0, none, &[])[..17].to_vec(),
     });
+    // RLE packets across a row's end: complete for a reader that reads on into the next row (the
+    // across file's packets, then its last 12 pixels), for one that ends a packet at its row's end
+    // (the run of 20, then 15 rows), and for either (a raw packet of 20, then 15 rows whose packets
+    // end at both readings' row ends).
+    let mut rows = rle.clone();
+    rows.push(11);
+    rows.extend_from_slice(&across[244 * 4..]);
+    let mut clipped = rle[..5].to_vec();
+    clipped.extend(tga_rle(&across[16 * 4..], 16, 4));
+    let px = tga_pixels(&mut rng, 16, 16, 4);
+    let mut raw = vec![19];
+    raw.extend_from_slice(&px[..20 * 4]);
+    for row in px[16 * 4..].chunks_exact(16 * 4) {
+        raw.extend(tga_rle(&row[..12 * 4], 12, 4));
+        raw.extend(tga_rle(&row[12 * 4..], 4, 4));
+    }
+    for (name, pixels) in [
+        ("tga10-32-16-across-rows", rows),
+        ("tga10-32-16-across-clipped", clipped),
+        ("tga10-32-16-across-raw", raw),
+    ] {
+        let data = tga_file(&mut rng, 10, 32, 0x08, (16, 16), 0, none, &pixels);
+        v.push(File {
+            name: name.into(),
+            cube: false,
+            data,
+        });
+    }
+    // 16 bits: the attribute bits 0 with some top bits set, and 1 with every top bit 0.
+    for (name, descriptor, every) in [
+        ("tga2-16-16-attr0-alpha", 0x00, 5),
+        ("tga2-16-16-attr1-no-alpha", 0x01, 0),
+    ] {
+        let mut px = tga_pixels(&mut rng, 16, 16, 2);
+        for (i, a) in px.iter_mut().skip(1).step_by(2).enumerate() {
+            *a &= 0x7f;
+            if every != 0 && i % every == 0 {
+                *a |= 0x80;
+            }
+        }
+        let data = tga_file(&mut rng, 2, 16, descriptor, (16, 16), 0, none, &px);
+        v.push(File {
+            name: name.into(),
+            cube: false,
+            data,
+        });
+    }
     v
 }
 
