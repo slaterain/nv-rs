@@ -24,13 +24,14 @@
 //!
 //! **Floats.** None: the conversion is integer arithmetic on the CRT's 12-byte `_LDBL12` (16 extra
 //! mantissa bits below an 80-bit extended value), step by step as the exe does it (an exact half
-//! rounds down; a denormal is rounded one bit too low and then cut). The powers of ten are read
-//! from the exe's `_pow10pos` (`011c2cb0`) and `_pow10neg` (`011c2e10`), and the target formats
-//! from its `FpFormatDescriptor`s (`011c2c80` double, `011c2c98` float).
+//! rounds down; a denormal is rounded one bit too low and then cut). The scaling by the power of ten
+//! is the `__multtenpow12` that `$I10_OUTPUT` inlines too, shared with it
+//! ([`cvt::multtenpow12`](super::cvt::multtenpow12)); the target formats are read from the exe's
+//! `FpFormatDescriptor`s (`011c2c80` double, `011c2c98` float).
 
 use super::{
-    crt_b, crt_e, locale, low_byte, low_half, low_word, math, mem, runtime, signed, stream, string,
-    thread_data, unsigned, FAMILY,
+    crt_b, crt_e, cvt, locale, low_byte, low_half, low_word, math, mem, runtime, signed, stream,
+    string, thread_data, unsigned, FAMILY,
 };
 use engine_core::abi::{Ret, RetVal};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
@@ -56,10 +57,6 @@ const CFLTCVT_FASSIGN: u32 = 0x011c_1cf0;
 /// bias.
 const DOUBLE_FORMAT: u32 = 0x011c_2c80;
 const FLOAT_FORMAT: u32 = 0x011c_2c98;
-/// `_pow10pos` and `_pow10neg`: twelve-byte `_LDBL12` entries (10^1..10^7, 10^8..10^56 by 8,
-/// 10^64..10^448 by 64, 10^512..10^3584 by 512, 10^4096; and their reciprocals).
-const POW10_POS: u32 = 0x011c_2cb0;
-const POW10_NEG: u32 = 0x011c_2e10;
 
 /// `EINVAL` and `EILSEQ`.
 const EINVAL: u32 = 0x16;
@@ -1562,37 +1559,6 @@ const ST_FRAME: u32 = 0x7c;
 const ST_DIGITS: u32 = 0x20;
 const ST_VALUE: u32 = 0x3c;
 
-/// A `_LDBL12` in a local: its low word (+0), its middle words (+2, +6) and its sign and exponent
-/// word (+0xa), as bytes, read and written at the byte offsets the exe uses. Two bytes more: the
-/// product's last partial sum carries into the word after it (+0xc), which the exe has there (the
-/// first digits, no longer read) and nothing reads.
-#[derive(Clone, Copy)]
-struct Ld12([u8; 14]);
-
-impl Ld12 {
-    fn read(e: &Engine, at: u32) -> Ld12 {
-        let mut bytes = [0u8; 14];
-        e.mem.read(at, &mut bytes[..12]);
-        Ld12(bytes)
-    }
-
-    fn u16(&self, at: usize) -> u16 {
-        u16::from_le_bytes([self.0[at], self.0[at + 1]])
-    }
-
-    fn u32(&self, at: usize) -> u32 {
-        u32::from_le_bytes([self.0[at], self.0[at + 1], self.0[at + 2], self.0[at + 3]])
-    }
-
-    fn set_u16(&mut self, at: usize, value: u16) {
-        self.0[at..at + 2].copy_from_slice(&value.to_le_bytes());
-    }
-
-    fn set_u32(&mut self, at: usize, value: u32) {
-        self.0[at..at + 4].copy_from_slice(&value.to_le_bytes());
-    }
-}
-
 /// Where `__strgtold12_l`'s state machine goes after a character.
 #[derive(Clone, Copy)]
 enum StGo {
@@ -1727,33 +1693,13 @@ pub fn strgtold12_l(
                 flags = 1;
                 break 'value (0, 0, 0, 0);
             }
-            let mut v = Ld12::read(e, value);
-            let mut table = POW10_POS - 0x60;
-            if power != 0 {
-                if power < 0 {
-                    power = power.wrapping_neg();
-                    table = POW10_NEG - 0x60;
-                }
-                if mult12 == 0 {
-                    v.set_u16(0, 0);
-                }
-                while power != 0 {
-                    let index = unsigned(power & 7);
-                    power >>= 3;
-                    table = table.wrapping_add(0x54);
-                    if index != 0 {
-                        let factor = Ld12::read(e, table.wrapping_add(index * 12));
-                        multiply_power(&mut v, factor);
-                    }
-                }
-            }
+            let mut v = [0u8; 12];
+            e.mem.read(value, &mut v);
+            cvt::multtenpow12(e, &mut v, power, mult12 != 0);
             // 00edb7e3
-            (
-                u32::from(v.u16(0)),
-                v.u32(2),
-                v.u32(6),
-                u32::from(v.u16(0xa)),
-            )
+            let word = |at: usize| u16::from_le_bytes([v[at], v[at + 1]]);
+            let dword = |at: usize| u32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]);
+            (u32::from(word(0)), dword(2), dword(6), u32::from(word(0xa)))
         };
         // 00edb824
         e.mem.set_u16(result, low_half(word0));
@@ -2007,142 +1953,6 @@ fn scan_number(e: &mut Engine, digits: u32, text: u32, implicit_e: u32, locale: 
     }
     r.end = p;
     r
-}
-
-/// The infinity a product out of range becomes: a zero mantissa below the explicit bit, and the
-/// sign with all exponent bits.
-fn ld12_infinity(value: &mut Ld12, sign: u32) {
-    value.set_u32(4, 0);
-    value.set_u32(0, 0);
-    value.set_u32(8, if sign == 0 { 0x7fff_8000 } else { 0xffff_8000 });
-}
-
-/// 00edb524..00edb7d9: multiplies the mantissa `_LDBL12` by the power of ten `entry` (`__ld12mul`,
-/// inlined): an entry whose low word is 0x8000 or more is used one less in its middle words.
-fn multiply_power(value: &mut Ld12, entry: Ld12) {
-    let mut factor = entry;
-    if factor.u16(0) >= 0x8000 {
-        let middle = factor.u32(2).wrapping_sub(1);
-        factor.set_u32(2, middle);
-    }
-    let factor_exponent = u32::from(factor.u16(0xa));
-    let value_exponent = u32::from(value.u16(0xa));
-    let result_sign = (factor_exponent ^ value_exponent) & 0x8000;
-    let a = value_exponent & 0x7fff;
-    let b = factor_exponent & 0x7fff;
-    let mut sum = (b + a) & 0xffff;
-    if a >= 0x7fff || b >= 0x7fff || sum > 0xbffd {
-        // 00edb7bb
-        ld12_infinity(value, result_sign);
-        return;
-    }
-    if sum <= 0x3fbf {
-        *value = Ld12([0; 14]);
-        return;
-    }
-    if a == 0 {
-        sum += 1;
-        if value.u32(8) & 0x7fff_ffff == 0 && value.u32(4) == 0 && value.u32(0) == 0 {
-            value.set_u16(0xa, 0);
-            return;
-        }
-    }
-    if b == 0 {
-        sum += 1;
-        if factor.u32(8) & 0x7fff_ffff == 0 && factor.u32(4) == 0 && factor.u32(0) == 0 {
-            value.set_u32(8, 0);
-            value.set_u32(4, 0);
-            value.set_u32(0, 0);
-            return;
-        }
-    }
-    // 00edb614: the partial products of the five words, top half kept.
-    let mut product = Ld12([0; 14]);
-    for i in 0..5usize {
-        let at = 4 + 2 * i;
-        for k in 0..5 - i {
-            let term = u32::from(factor.u16(8 - 2 * k)) * u32::from(value.u16(2 * (i + k)));
-            let old = product.u32(at - 4);
-            let new = old.wrapping_add(term);
-            product.set_u32(at - 4, new);
-            if new < old || new < term {
-                let w = product.u16(at).wrapping_add(1);
-                product.set_u16(at, w);
-            }
-        }
-    }
-    let mut dx = low_half(sum.wrapping_add(0xc002));
-    let shift_left = |p: &mut Ld12| {
-        let (low, middle, high) = (p.u32(0), p.u32(4), p.u32(8));
-        p.set_u32(0, low << 1);
-        p.set_u32(4, (middle << 1) | (low >> 31));
-        p.set_u32(8, (high << 1) | (middle >> 31));
-    };
-    let positive = |dx: u16| i16::from_ne_bytes(dx.to_ne_bytes()) > 0;
-    let mut normal = false;
-    if positive(dx) {
-        while signed(product.u32(8)) >= 0 {
-            shift_left(&mut product);
-            dx = dx.wrapping_sub(1);
-            if !positive(dx) {
-                break;
-            }
-        }
-        normal = positive(dx);
-    }
-    if !normal {
-        // 00edb6d2
-        dx = dx.wrapping_sub(1);
-        if i16::from_ne_bytes(dx.to_ne_bytes()) < 0 {
-            let n = dx.wrapping_neg();
-            dx = dx.wrapping_add(n);
-            let mut sticky = false;
-            for _ in 0..n {
-                if product.0[0] & 1 != 0 {
-                    sticky = true;
-                }
-                let (low, middle, high) = (product.u32(0), product.u32(4), product.u32(8));
-                product.set_u32(8, high >> 1);
-                product.set_u32(4, (middle >> 1) | (high << 31));
-                product.set_u32(0, (low >> 1) | (middle << 31));
-            }
-            if sticky {
-                let w = product.u16(0) | 1;
-                product.set_u16(0, w);
-            }
-        }
-    }
-    // 00edb71f: round to the 80 bits above the low word.
-    if product.u16(0) > 0x8000 || product.u32(0) & 0x1_ffff == 0x1_8000 {
-        if product.u32(2) == u32::MAX {
-            product.set_u32(2, 0);
-            if product.u32(6) == u32::MAX {
-                product.set_u32(6, 0);
-                if product.u16(0xa) == 0xffff {
-                    product.set_u16(0xa, 0x8000);
-                    dx = dx.wrapping_add(1);
-                } else {
-                    let w = product.u16(0xa).wrapping_add(1);
-                    product.set_u16(0xa, w);
-                }
-            } else {
-                let w = product.u32(6).wrapping_add(1);
-                product.set_u32(6, w);
-            }
-        } else {
-            let w = product.u32(2).wrapping_add(1);
-            product.set_u32(2, w);
-        }
-    }
-    // 00edb771
-    if dx >= 0x7fff {
-        ld12_infinity(value, result_sign);
-    } else {
-        value.set_u16(0, product.u16(2));
-        value.set_u32(2, product.u32(4));
-        value.set_u32(6, product.u32(8));
-        value.set_u16(0xa, dx | low_half(result_sign));
-    }
 }
 
 // Typed from 00ee44e1

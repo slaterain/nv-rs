@@ -6,8 +6,7 @@
 //! point) and a multibyte one ([`INFO_MB`]: `mb_cur_max` 2, lead bytes 0x81 to 0x9f, a handle, ','
 //! the decimal point), each with its own ctype table, as locale arguments ([`LOCALE`],
 //! [`LOCALE_MB`]) and as the thread's (the global one, so `_LocaleUpdate` updates nothing). The
-//! powers of ten and the format descriptors are written where the exe has them, computed: the
-//! entries are the powers' top 64 bits rounded to nearest, then the next 16 bits rounded.
+//! powers of ten ([`pow10_tables`]) and the format descriptors are written where the exe has them.
 //!
 //! What stands in, each logging its words and answering what the case's environment word ([`env`])
 //! says: `__calloc_crt`, `__recalloc_crt` (overridable, so translated), `free`, `_malloc_crt`, the
@@ -117,114 +116,6 @@ fn c_type(c: u8, multibyte: bool) -> u16 {
     bits
 }
 
-/// A number as little-endian 32-bit limbs.
-type Big = Vec<u32>;
-
-fn big_mul_small(v: &mut Big, m: u32) {
-    let mut carry = 0u64;
-    for limb in v.iter_mut() {
-        let x = u64::from(*limb) * u64::from(m) + carry;
-        *limb = x as u32;
-        carry = x >> 32;
-    }
-    if carry != 0 {
-        v.push(carry as u32);
-    }
-}
-
-fn big_bits(v: &Big) -> u32 {
-    let top = v.iter().rposition(|l| *l != 0).unwrap();
-    top as u32 * 32 + (32 - v[top].leading_zeros())
-}
-
-fn big_bit(v: &Big, i: u32) -> bool {
-    let limb = (i / 32) as usize;
-    limb < v.len() && v[limb] >> (i % 32) & 1 != 0
-}
-
-fn big_ge(a: &Big, b: &Big) -> bool {
-    let n = a.len().max(b.len());
-    for i in (0..n).rev() {
-        let x = a.get(i).copied().unwrap_or(0);
-        let y = b.get(i).copied().unwrap_or(0);
-        if x != y {
-            return x > y;
-        }
-    }
-    true
-}
-
-fn big_sub(a: &mut Big, b: &Big) {
-    let mut borrow = 0i64;
-    for (i, limb) in a.iter_mut().enumerate() {
-        let x = i64::from(*limb) - i64::from(b.get(i).copied().unwrap_or(0)) - borrow;
-        borrow = i64::from(x < 0);
-        *limb = x.rem_euclid(1 << 32) as u32;
-    }
-}
-
-fn big_pow10(n: u32) -> Big {
-    let mut v = vec![1];
-    for _ in 0..n {
-        big_mul_small(&mut v, 10);
-    }
-    v
-}
-
-/// The `_LDBL12` the CRT's power tables hold for 10^n or 10^-n, computed: the top 64 significand
-/// bits rounded to nearest, then the next 16 bits (after the unrounded 64) rounded to nearest.
-fn pow10_entry(n: u32, negative: bool) -> [u8; 12] {
-    let mut bits = [false; 81];
-    let exponent = if negative {
-        let d = big_pow10(n);
-        let length = big_bits(&d);
-        let mut r: Big = vec![0; (length / 32 + 2) as usize];
-        r[((length - 1) / 32) as usize] = 1 << ((length - 1) % 32);
-        for bit in bits.iter_mut() {
-            big_mul_small(&mut r, 2);
-            if big_ge(&r, &d) {
-                *bit = true;
-                big_sub(&mut r, &d);
-            }
-        }
-        -(length as i32)
-    } else {
-        let v = big_pow10(n);
-        let length = big_bits(&v);
-        for (k, bit) in bits.iter_mut().enumerate() {
-            let k = k as u32;
-            *bit = k < length && big_bit(&v, length - 1 - k);
-        }
-        length as i32 - 1
-    };
-    let take = |from: usize, count: usize| {
-        bits[from..from + count]
-            .iter()
-            .fold(0u64, |acc, b| acc << 1 | u64::from(*b))
-    };
-    let high = take(0, 64) + u64::from(bits[64]);
-    let low = take(64, 16) + u64::from(bits[80]);
-    let mut entry = [0u8; 12];
-    entry[0..2].copy_from_slice(&(low as u16).to_le_bytes());
-    entry[2..10].copy_from_slice(&high.to_le_bytes());
-    entry[10..12].copy_from_slice(&((0x3fff + exponent) as u16).to_le_bytes());
-    entry
-}
-
-/// `_pow10pos` and `_pow10neg` as [`pow10_entry`] computes them (10^1..10^7, then by 8, 64, 512 and
-/// 4096), worked out once for the process: the big-number arithmetic is most of a case's cost in
-/// the test build, and every engine of every case writes the same bytes.
-fn pow10_tables() -> &'static [([u8; 12], [u8; 12]); 29] {
-    static TABLES: std::sync::OnceLock<[([u8; 12], [u8; 12]); 29]> = std::sync::OnceLock::new();
-    TABLES.get_or_init(|| {
-        std::array::from_fn(|index| {
-            let index = index as u32;
-            let n = (index % 7 + 1) * 8u32.pow(index / 7);
-            (pow10_entry(n, false), pow10_entry(n, true))
-        })
-    })
-}
-
 /// The locales, the tables the conversion reads, the thread's locale, the `ioinfo` block and the
 /// stand-ins, from the environment word `env` ([`ENVS`]).
 fn scan_world(e: &mut Engine, env: u32) {
@@ -272,10 +163,7 @@ fn scan_world(e: &mut Engine, env: u32) {
             e.mem.set_u32(at + 4 * i, word);
         }
     }
-    for (index, (positive, negative)) in (0u32..).zip(pow10_tables()) {
-        e.mem.write(0x011c_2cb0 + 12 * index, positive);
-        e.mem.write(0x011c_2e10 + 12 * index, negative);
-    }
+    pow10_tables(e);
     // The `ioinfo` block and `__badioinfo`'s flags.
     e.mem.set_u32(0x0127_0960, IOINFO);
     e.mem.set_u8(IOINFO + 0x40 * DEVICE + 4, 0x82);
@@ -1007,6 +895,22 @@ const NUMBERS: &[&[u8]] = &[
     b"1-2",
 ];
 
+/// Texts whose products land on the edges of `__ld12mul`: the exponents' sum exactly at the
+/// overflow bound `0xbffd` (a finite answer), an exact half with the last kept bit set (rounded up)
+/// and clear (not), the sum at the underflow bound `0x3fbf` (zero) and one above it (moved down
+/// to a denormal), the 80 kept bits all ones rounded up (a carry into the exponent, with the
+/// mantissa's low word kept: `mult12` 1), and a denormal whose shifted-out bits decide an exact
+/// half. No entry of the exe's tables has a low word of exactly `0x8000`, the other edge there.
+const EDGES: &[&[u8]] = &[
+    b"1e4932",
+    b"3e4920",
+    b"1e4906",
+    b"2e-4951",
+    b"3e-4951",
+    b"618970019642690137449562e3",
+    b"71542758134e-4953",
+];
+
 #[test]
 fn scanf_strgtold12_l() {
     Diff::new(entry!(
@@ -1037,6 +941,23 @@ fn scanf_strgtold12_l() {
             case.word(4),
             case.word(5),
         ]
+    }))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_b182,
+        scanf::strgtold12_l(u32, u32, u32, u32, i32, i32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&IDX[..EDGES.len()]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0]),
+    ])
+    .setup(scan(|e, case| {
+        cstr(e, TEXT, EDGES[case.word(0) as usize]);
+        e.mem.write(OUTS, &[0x55; 0x10]);
+        vec![OUTS, OUTS + 0x10, TEXT, case.word(1), 0, 0, 0, LOCALE]
     }))
     .run()
     .assert_same();
