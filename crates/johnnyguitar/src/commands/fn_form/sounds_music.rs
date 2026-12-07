@@ -93,9 +93,9 @@ fn get_container_sound(e: &mut Engine, w: &[u32]) -> Ret {
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_SetContainerSound_Execute.
-/// The container's open (0), close (1) or random looping (2) sound set to the sound; the result
-/// 1. Another kind: the result 0. Not a container, no sound, not a sound or a failed read: the
-/// result is left as the call set it up (0).
+/// The container's open (0), close (1) or random looping (2) sound set to the sound, the result
+/// is 1. Another kind: the result 0. Not a container, no sound, not a sound or a failed read: the
+/// result is left as the call set it up, 0.
 fn set_container_sound(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let read = Read::of(e, &a);

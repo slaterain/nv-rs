@@ -207,7 +207,8 @@ fn race_with_models(e: &mut Engine) -> (u32, u32) {
         e.mem.set_u32(race + at, model_vtable);
         e.mem.set_u32(race + at + 4, buffer);
     }
-    // A head model with a vtable and no path.
+    // Models with a vtable and no path.
+    e.mem.set_u32(race + 0x338, model_vtable);
     e.mem.set_u32(race + 0xb0 + 0x18, model_vtable);
     (race, model_vtable)
 }

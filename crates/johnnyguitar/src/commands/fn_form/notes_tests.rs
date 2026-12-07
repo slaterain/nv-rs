@@ -214,7 +214,7 @@ fn note_topic_belongs_to_voice_notes() {
     let mut e = engine(true);
     let note = new_note(&mut e, 1, 3);
     let topic = new_ref(&mut e, 2, VTBL_TOPIC, 0x0100_0fed);
-    let quest = new_ref(&mut e, 3, VTBL_QUEST, 0x0100_0111);
+    new_ref(&mut e, 3, VTBL_QUEST, 0x0100_0111);
     call(&mut e, GET_NOTE_TOPIC, &[form(1)]);
     assert_eq!(e.mem.u32(RESULT), 0);
     assert_eq!(call(&mut e, SET_NOTE_TOPIC, &[form(1), form(2)]), (1, 1.0));

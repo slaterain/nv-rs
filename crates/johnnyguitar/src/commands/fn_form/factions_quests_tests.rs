@@ -52,6 +52,9 @@ fn actor(e: &mut Engine, kind: u8, id: u32, entries: &[(u32, i8)]) -> u32 {
 fn data_handler(e: &mut Engine, objects: &[u32]) {
     let handler = e.mem.alloc(0x20);
     let list = e.mem.alloc(0x10);
+    if !e.mem.is_mapped(0x011c_3f2c) {
+        e.map(0x011c_3000, 0x1000);
+    }
     e.mem.set_u32(0x011c_3f2c, handler);
     e.mem.set_u32(handler + 4, list);
     e.mem.set_u32(list, objects.len() as u32);
@@ -79,8 +82,10 @@ fn members(e: &mut Engine, result: f64) -> Vec<u32> {
         .collect()
 }
 
+type Printed = Rc<RefCell<Vec<(Vec<u8>, f64)>>>;
+
 /// A stand-in console that records each print as (format, first double argument).
-fn capture_console(e: &mut Engine) -> Rc<RefCell<Vec<(Vec<u8>, f64)>>> {
+fn capture_console(e: &mut Engine) -> Printed {
     let console = e.mem.alloc(0x10);
     e.register(0x005e_23f0, |_, _| 1u32.into_ret());
     e.register_double(0x0071_b160, move |_, _| console.into_ret());

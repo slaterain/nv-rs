@@ -21,9 +21,11 @@ fn new_form(e: &mut Engine, size: u32, vtable: u32, id: u32) -> u32 {
     f
 }
 
+type Printed = Rc<RefCell<Vec<(Vec<u8>, u32, u32)>>>;
+
 /// The console's prints (the text word's string and the first argument word), with the console
 /// flag on.
-fn capture_console(e: &mut Engine) -> Rc<RefCell<Vec<(Vec<u8>, u32, u32)>>> {
+fn capture_console(e: &mut Engine) -> Printed {
     let console = e.mem.alloc(0x10);
     e.register(0x005e_23f0, |_, _| 1u32.into_ret());
     e.register_double(0x0071_b160, move |_, _| console.into_ret());
@@ -220,15 +222,15 @@ fn music_type_db_is_read_and_set() {
 fn music_type_path_is_set_and_read() {
     let mut e = engine(true);
     let printed = capture_console(&mut e);
-    let sets = Rc::new(RefCell::new(Vec::new()));
-    let s2 = sets.clone();
-    e.register(STRING_SET, move |e, a| {
+    const SET_LOG: u32 = 0x0300_3000;
+    e.register(STRING_SET, |e, a| {
         let text = e.mem.cstr(a[1]);
         let buffer = e.mem.alloc(text.len() as u32 + 1);
         e.mem.write(buffer, &text);
         e.mem.set_u32(a[0], buffer);
         e.mem.set_u16(a[0] + 4, text.len() as u16);
-        s2.borrow_mut().push((a[0], a[2]));
+        e.mem.set_u32(SET_LOG, a[0]);
+        e.mem.set_u32(SET_LOG + 4, a[2]);
         Ret::default()
     });
     let music = new_form(&mut e, 0x30, VTBL_MUSIC_TYPE, 0x100);
@@ -250,7 +252,10 @@ fn music_type_path_is_set_and_read() {
         &[form(1), s(b"Data\\Music\\Special\\ghost.mp3")],
     );
     assert_eq!(r, 1.0);
-    assert_eq!(*sets.borrow(), [(music + 0x1c, 0)]);
+    assert_eq!(
+        (e.mem.u32(SET_LOG), e.mem.u32(SET_LOG + 4)),
+        (music + 0x1c, 0)
+    );
     let (_, r) = call(&mut e, GET_MUSIC_TYPE_PATH, &[form(1)]);
     assert_eq!(
         nvse::vars::string(&e, r as u32),
@@ -260,7 +265,7 @@ fn music_type_path_is_set_and_read() {
 
     let (_, r) = call(&mut e, SET_MUSIC_TYPE_PATH, &[form(2), s(b"x.mp3")]);
     assert_eq!(r, 0.0);
-    assert_eq!(sets.borrow().len(), 1);
+    assert_eq!(e.mem.u32(SET_LOG), music + 0x1c, "nothing was set");
     let (_, r) = call(&mut e, GET_MUSIC_TYPE_PATH, &[form(2)]);
     assert_eq!(r, 0.0);
     assert_eq!(printed.borrow().len(), 2, "no echo");
