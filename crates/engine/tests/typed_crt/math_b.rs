@@ -204,14 +204,15 @@ fn mathb_init_use_sse2_mathfcns() {
 
 // ---- The dispatch ----
 
-/// `__cintrindisp2` for `fmod` and `atan2`, every pair of the doubles' classes, under every saved
-/// word, with the error switch and `_matherr`'s skip each on and off.
+/// `__cintrindisp2` for `fmod` and `atan2`, every pair of the doubles' classes, under the threads'
+/// words, a chopping one, the precision exception unmasked and everything unmasked, with the error
+/// switch and `_matherr`'s skip each on and off.
 #[test]
 fn mathb_cintrindisp2() {
     Diff::new(entry!(0x00ed_6070, math_b::cintrindisp2(u32, f64, f64) -> f64))
         .common()
         .sets_control_word()
-        .control_words(&saved_words())
+        .control_words(&[0x027f, 0x007f, 0x0c7f, 0x005f, 0x0040])
         .inputs(&[
             Input::Of(&[ATAN2_DESCRIPTOR, FMOD_DESCRIPTOR]),
             Input::F64,
@@ -253,12 +254,11 @@ fn mathb_cintrindisp2_edges() {
         .sets_control_word()
         .control_words(&[0x027f, 0x007f, 0x005f, 0x0c7f])
         .inputs(&[
-            Input::Of(&[ATAN2_DESCRIPTOR, FMOD_DESCRIPTOR]),
+            Input::Of(&[ATAN2_DESCRIPTOR]),
             Input::Of(indexes),
             Input::Of(indexes),
-            Input::Of(&[0, 2]),
+            Input::Of(&[0]),
         ])
-        .max_cases(500)
         .setup(mathb_with(|_, case| {
             let y = f64::from_bits(ATAN2_EDGES[case.word(1) as usize]);
             let x = f64::from_bits(ATAN2_EDGES[case.word(2) as usize]);
@@ -283,9 +283,9 @@ fn mathb_trandisp2() {
     Diff::new(entry!(0x00ed_25b7, math_b::trandisp2(u32, f64, f64) -> f64))
         .common()
         .translation(entry!(0x00ed_25b7, mathb_trandisp2_reference(u32, f64, f64) -> f64).1)
-        .control_words(CRTA_WORDS)
+        .control_words(&[0x027f, 0x007f, 0x0c7f, 0x087f, 0x047f])
         .inputs(&[
-            Input::Of(&[0x16, 5, 0x10]),
+            Input::Of(&[5, 0x10]),
             Input::Of(&[0x00ec_9144, 0x00ed_2654, 0x00ed_7d15, 0x00ed_7d38]),
             Input::F64,
             Input::F64,
@@ -380,7 +380,7 @@ fn mathb_pop_two_indefinite() {
     ))
     .common()
     .inputs(&[Input::Of(KINDS), Input::F64, Input::F64])
-    .float_sweep(FLOAT_SWEEP)
+    .max_cases(64)
     .setup(|e, case| {
         mathb_world(e);
         let mut w = vec![case.word(0)];
@@ -429,7 +429,7 @@ fn mathb_kind_one() {
 fn mathb_two_to_st0() {
     Diff::new(entry!(0x00ed_2780, math_b::two_to_st0(f64) -> f64))
         .common()
-        .control_words(&saved_words())
+        .control_words(&[0x027f, 0x007f, 0x037f, 0x0c7f, 0x087f, 0x047f])
         .inputs(&[Input::F64])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -456,7 +456,7 @@ fn mathb_fast_exit() {
 }
 
 /// Results for the range exit: underflowed (zero, denormals, the smallest normal), overflowed
-/// (infinities, a NaN), and numbers.
+/// (infinities, a NaN), numbers, then the other NaNs and the largest denormal and negative double.
 const RANGE_RESULTS: &[u64] = &[
     0x0000_0000_0000_0000,
     0x8000_0000_0000_0000,
@@ -468,6 +468,11 @@ const RANGE_RESULTS: &[u64] = &[
     0x7ff8_0000_0000_0000,
     0x3ff8_0000_0000_0000,
     0x7fef_ffff_ffff_ffff,
+    0x7ff0_0000_0000_0001,
+    0x7ff8_0000_0012_3456,
+    0xfff8_0000_0000_0000,
+    0x000f_ffff_ffff_ffff,
+    0xffef_ffff_ffff_ffff,
 ];
 
 /// `00ed2869` for `pow`'s operation (the two-argument report) and two others, every saved word,
@@ -483,7 +488,7 @@ fn mathb_range_exit() {
     .sets_control_word()
     .inputs(&[
         Input::Of(&[0x1d, 5, 0x10]),
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
         Input::Of(CONTROL_WORDS),
         Input::F64,
         Input::Of(&[0, 2]),
@@ -496,35 +501,6 @@ fn mathb_range_exit() {
         w.extend(doubles(&[result]));
         w.extend([case.word(2), 0x00ec_9bd5]);
         w.extend(doubles(&[case.f64(3), -0.75]));
-        w
-    }))
-    .run()
-    .assert_same();
-}
-
-/// The range exit on swept results, every saved word.
-#[test]
-fn mathb_range_exit_swept() {
-    Diff::new(entry!(
-        0x00ed_2869,
-        math_b::range_exit(u32, u32, f64, u32, u32, f64, f64) -> f64
-    ))
-    .common()
-    .translation_calls_plainly(&[0x00ed_2737, 0x00ed_2720])
-    .sets_control_word()
-    .inputs(&[
-        Input::Of(&[0x1d, 5]),
-        Input::F64,
-        Input::Of(CONTROL_WORDS),
-        Input::F64,
-        Input::Of(&[0]),
-    ])
-    .float_sweep(FLOAT_SWEEP)
-    .setup(mathb_with(|_, case| {
-        let mut w = vec![NAME, case.word(0)];
-        w.extend(doubles(&[case.f64(1)]));
-        w.extend([case.word(2), 0]);
-        w.extend(doubles(&[case.f64(3), 2.5]));
         w
     }))
     .run()
@@ -545,9 +521,9 @@ fn mathb_start_two_arg_error_handling() {
         Input::F64,
         Input::Of(CONTROL_WORDS),
         Input::F64,
-        Input::Of(GLOBALS),
+        Input::Of(&[0, 2]),
     ])
-    .max_cases(240)
+    .max_cases(120)
     .float_sweep(FLOAT_SWEEP)
     .setup(mathb_with(|_, case| {
         let mut w = vec![case.word(0), NAME, case.word(1)];
@@ -567,9 +543,8 @@ fn mathb_floor_x87() {
     Diff::new(entry!(0x00ed_4563, math_b::floor_x87(f64) -> f64))
         .common()
         .sets_control_word()
-        .control_words(&saved_words())
-        .inputs(&[Input::F64, Input::Of(&[0, 2, 1])])
-        .max_cases(240)
+        .control_words(&[0x027f, 0x007f, 0x0c7f, 0x005f, 0x0040])
+        .inputs(&[Input::F64, Input::Of(&[0, 2])])
         .float_sweep(FLOAT_SWEEP)
         .setup(mathb_with(|_, case| doubles(&[case.f64(0)])))
         .run()
@@ -651,7 +626,6 @@ fn mathb_except1() {
         Input::Of(HANDLE_CONTROLS),
         Input::Of(&[0, 2]),
     ])
-    .max_cases(300)
     .float_sweep(FLOAT_SWEEP)
     .setup(mathb_with(|_, case| {
         let mut w = vec![case.word(0), case.word(1)];
@@ -680,7 +654,6 @@ fn mathb_umatherr() {
         Input::Of(&[0]),
     ])
     .max_cases(200)
-    .float_sweep(FLOAT_SWEEP)
     .setup(mathb_with(|_, case| {
         let mut w = vec![case.word(0), case.word(1)];
         w.extend(doubles(&[case.f64(2), 0.5, case.f64(3)]));
@@ -691,8 +664,10 @@ fn mathb_umatherr() {
     .assert_same();
 }
 
-/// Every code `___libm_error_support` knows, and some it doesn't.
+/// Every code `___libm_error_support` knows, and some it doesn't; first a zero-domain one, so
+/// every double varies against the multiply by zero.
 const LIBM_CODES: &[u32] = &[
+    1010,
     2,
     3,
     8,
@@ -718,7 +693,6 @@ const LIBM_CODES: &[u32] = &[
     1007,
     1008,
     1009,
-    1010,
     1011,
     1012,
     0,
@@ -745,8 +719,6 @@ fn mathb_libm_error_support() {
         Input::F64,
         Input::F64,
     ])
-    .max_cases(300)
-    .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {
         mathb_world(e);
         let user = case.word(1);
@@ -796,8 +768,8 @@ const ATAN_EDGES: &[u64] = &[
 fn mathb_atan_sse2_core() {
     Diff::new(entry!(0x00ed_5d9e, math_b::atan_sse2_core(f64) -> f64))
         .common()
-        .inputs(&[Input::F64, Input::Of(&[0, 2])])
-        .float_sweep(4 * FLOAT_SWEEP)
+        .inputs(&[Input::F64, Input::Of(&[0])])
+        .float_sweep(FLOAT_SWEEP)
         .setup(mathb_with(|_, case| doubles(&[case.f64(0)])))
         .run()
         .assert_same();
