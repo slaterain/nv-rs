@@ -5,9 +5,8 @@
 //! register) of the sway, and two the branch and the leaf shader each use their own way.
 
 use super::tree_model::{
-    self, assign, at, drop_array, form_value, hold, new_object, operator_delete, pointer,
-    release_pointer, speed_tree, BSTreeModel, ONE, POINTER_DESTRUCT, TEXTURES_CONSTRUCT,
-    TEXTURES_DESTRUCT,
+    self, assign, at, drop_array, form_value, hold, new_object, new_pointer_array, operator_delete,
+    pointer, release_pointer, speed_tree, BSTreeModel, ONE, TEXTURES_CONSTRUCT, TEXTURES_DESTRUCT,
 };
 use super::{speedtree as scene_tree, trees, FAMILY};
 use crate::speedtree::{geometry, speedtreert, tree_file};
@@ -21,11 +20,7 @@ use engine_core::{args, typed_call, Engine};
 
 /// The geometry arrays' allocation (`cdecl(size)`).
 const ALLOCATE_ARRAY: u32 = 0x00aa_1070;
-/// The vector constructor iterator with a destructor (`stdcall(array, size, count, constructor,
-/// destructor)`), and the constructors the two iterators run: `NiPointer`'s and the empty one of the
-/// points and colours.
-const VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
-const POINTER_CONSTRUCT: u32 = 0x0066_94e0;
+/// The empty constructor of the points and colours, which the vector constructor iterator runs.
 const POINT_CONSTRUCT: u32 = 0x0068_15c0;
 
 /// `NiTArray<u32>`: constructor (`this, size, growth`), `Add(&value)`, destructor.
@@ -36,7 +31,7 @@ const WORDS_DESTRUCT: u32 = 0x0047_3f00;
 /// `NiTriStripsData`'s, `NiTriShapeData`'s and `NiTriShape`'s constructors.
 const STRIPS_DATA_CONSTRUCT: u32 = 0x00a7_5dc0;
 const SHAPE_DATA_CONSTRUCT: u32 = 0x00a7_b630;
-const SHAPE_CONSTRUCT: u32 = 0x00a7_4480;
+pub(super) const SHAPE_CONSTRUCT: u32 = 0x00a7_4480;
 /// `NiGeometryData`'s setters: the consistency, the keep flags, the compress flags and the additional
 /// data; the values the trees' static geometry gets and the method of strips with tangents.
 const SET_CONSISTENCY: u32 = 0x00a6_7050;
@@ -73,9 +68,9 @@ const COMPARE_NAMES: u32 = 0x0040_8b20;
 /// property: its constructor, `LoadTextureSet(name, set)` with `"STBB"`, `SetFlag(flag, on)`, the texture
 /// its slot +0x100 gets and its slot +0xe4.
 const CREATE_BILLBOARD_DATA: u32 = 0x0051_c490;
-const ATTACH_PROPERTY: u32 = 0x0043_9410;
+pub(super) const ATTACH_PROPERTY: u32 = 0x0043_9410;
 const LIGHTING_PROPERTY_CONSTRUCT: u32 = 0x00ba_8630;
-const LOAD_TEXTURE_SET: u32 = 0x00b6_6ad0;
+pub(super) const LOAD_TEXTURE_SET: u32 = 0x00b6_6ad0;
 const BILLBOARD_SET_NAME: u32 = 0x0102_bf34;
 const SET_FLAG: u32 = 0x0044_1130;
 const SHARED_TEXTURE: u32 = 0x0065_6db0;
@@ -83,9 +78,9 @@ const PROPERTY_SLOT_100: u32 = 0x100;
 const PROPERTY_SLOT_E4: u32 = 0xe4;
 /// `BSShaderManager::PrepareObject`, the renderer, its `PrecacheGeometry` slot and what runs the
 /// precaching.
-const PREPARE_OBJECT: u32 = 0x00b5_7e30;
-const RENDERER: u32 = 0x0043_c4b0;
-const PRECACHE_GEOMETRY: u32 = 0xec;
+pub(super) const PREPARE_OBJECT: u32 = 0x00b5_7e30;
+pub(super) const RENDERER: u32 = 0x0043_c4b0;
+pub(super) const PRECACHE_GEOMETRY: u32 = 0xec;
 const PERFORM_PRECACHE: u32 = 0x00e7_4120;
 
 /// The normal that takes a NaN normal's place, 255.0 (`double`), the shade a full one becomes and the
@@ -182,27 +177,6 @@ pub fn shader_declaration(e: &mut Engine, this: Ptr) -> u32 {
     pointer(e, this.addr() + 0x6c)
 }
 
-/// A new array of null counted pointers, the count in the word before it; null when the allocation
-/// fails.
-fn new_pointer_array(e: &mut Engine, count: u16) -> Ptr {
-    let count = u32::from(count);
-    let block = typed_call!(
-        crt::FAMILY,
-        0x0040_1000,
-        crt::crt_a::operator_new(e, count * 4 + 4)
-    );
-    if block.is_null() {
-        return Ptr::NULL;
-    }
-    e.mem.set_u32(block.addr(), count);
-    let array = block.byte_add(4);
-    e.call(
-        VECTOR_CONSTRUCT,
-        &args![array, 4u32, count, POINTER_CONSTRUCT, POINTER_DESTRUCT],
-    );
-    array
-}
-
 /// New data and shader property arrays, each pointer set to null once more as the exe does.
 fn new_level_arrays(
     e: &mut Engine,
@@ -233,7 +207,7 @@ fn level_slot(
 }
 
 /// What a level's pointer holds.
-fn level_object(
+pub(super) fn level_object(
     e: &mut Engine,
     this: Ptr<BSTreeModel>,
     array: Field<BSTreeModel, Ptr>,

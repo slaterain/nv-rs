@@ -5,22 +5,25 @@
 //! leaves in [`super::tree_contacts`].
 
 use super::trees::{self, SLOT_BILLBOARD_NODE, SLOT_BRANCH_NODE, SLOT_LEAF_NODE};
-use super::{children, node, tree_collision, tree_model, FAMILY};
+use super::{children, node, tree_collision, tree_geometry, tree_model, FAMILY};
 use crate::culling::layout::{NiNode, NiNodeImage};
-use crate::{ai_queries, animation, cell_refs, crt, image};
+use crate::{ai_queries, cell_refs, crt, image};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
-use tree_model::{assign, pointer, release_pointer, BSTreeModel};
+use tree_geometry::ATTACH_PROPERTY;
+use tree_model::{
+    assign, hold, new_object, new_pointer_array, pointer, release_pointer, BSTreeModel, NI_FREE,
+};
 
 /// `BSFadeNode`'s constructor, destructor and `SetLODMultType`.
 const FADE_NODE_CONSTRUCT: u32 = 0x00b4_e150;
 const FADE_NODE_DESTRUCT: u32 = 0x00b4_e1e0;
 const SET_LOD_MULTIPLIER_TYPE: u32 = 0x00b4_dec0;
-/// `NiAVObject`'s selective update flag, its rotation from an angle and an axis, and its properties.
+/// `NiAVObject`'s selective update flag, its rotation from an angle and an axis, and the removal of a
+/// property.
 const SET_SELECTIVE_UPDATE: u32 = 0x0049_02f0;
 const SET_ROTATION: u32 = 0x0064_04b0;
-pub(super) const ATTACH_PROPERTY: u32 = 0x0043_9410;
 const REMOVE_PROPERTY: u32 = 0x00a5_b230;
 /// `NiBillboardNode`'s constructor and mode.
 const BILLBOARD_NODE_CONSTRUCT: u32 = 0x0051_cf00;
@@ -28,14 +31,6 @@ const SET_BILLBOARD_MODE: u32 = 0x0051_d000;
 const ADD_EXTRA_DATA: u32 = 0x00a5_bca0;
 /// `bhkNiCollisionObject::SetWorldObject`.
 pub(super) const SET_WORLD_OBJECT: u32 = 0x00c6_b980;
-/// The Ni allocator (`cdecl(size)`) and its sized delete (`cdecl(block, size)`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-pub(super) const NI_DELETE: u32 = 0x00aa_1460;
-/// The compiler's vector constructor iterator (`stdcall`), with `NiPointer`'s constructor and
-/// destructor.
-const CONSTRUCT_VECTOR: u32 = 0x00ec_782f;
-const POINTER_CONSTRUCT: u32 = 0x0066_94e0;
-const POINTER_DESTRUCT: u32 = 0x0045_cec0;
 /// `BSStringT`'s constructor and destructor.
 const STRING_CONSTRUCT: u32 = 0x0040_37b0;
 const STRING_DESTRUCT: u32 = 0x0040_37d0;
@@ -103,18 +98,6 @@ fn billboard_pointer(this: Ptr<BSTreeNode>) -> u32 {
     this.addr() + BSTreeNode::spBillboard.off
 }
 
-/// `new` of `size` bytes from the Ni allocator: what `construct` makes of the block, 0 without one.
-pub(super) fn create(
-    e: &mut Engine,
-    size: u32,
-    construct: impl FnOnce(&mut Engine, u32) -> u32,
-) -> u32 {
-    match e.call(NI_ALLOCATE, &args![size]).u32() {
-        0 => 0,
-        block => construct(e, block),
-    }
-}
-
 /// The parts of a tree that have levels of detail.
 #[derive(Clone, Copy)]
 enum Part {
@@ -164,23 +147,19 @@ pub fn construct(e: &mut Engine, this: Ptr<BSTreeNode>, model: u32, body: u32) -
     e.call(FADE_NODE_CONSTRUCT, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE);
     for at in [model_pointer(this), billboard_pointer(this)] {
-        typed_call!(
-            animation::FAMILY,
-            0x0063_3c90,
-            animation::queued::pointer_init(e, Ptr::new(at), Ptr::NULL)
-        );
+        hold(e, at, 0);
     }
     e.call(SET_LOD_MULTIPLIER_TYPE, &args![this, LOD_MULTIPLIER_TREES]);
     assign(e, model_pointer(this), model);
     e.call(SET_SELECTIVE_UPDATE, &args![this, 1u32]);
 
     for index in 0..2 {
-        let part = create(e, NODE_SIZE, |e, block| {
+        let part = new_object(e, NODE_SIZE, |e, block| {
             typed_call!(FAMILY, 0x00a5_ecb0, node::node_new(e, Ptr::new(block), 0)).addr()
         });
         set_child(e, this, index, part);
     }
-    let billboard = create(e, BILLBOARD_NODE_SIZE, |e, block| {
+    let billboard = new_object(e, BILLBOARD_NODE_SIZE, |e, block| {
         e.call(BILLBOARD_NODE_CONSTRUCT, &args![block]).u32()
     });
     e.call(SET_BILLBOARD_MODE, &args![billboard, ROTATE_ABOUT_UP]);
@@ -199,7 +178,7 @@ pub fn construct(e: &mut Engine, this: Ptr<BSTreeNode>, model: u32, body: u32) -
     e.call(ADD_EXTRA_DATA, &args![this, flags]);
 
     if world_object(e, this, body) != 0 {
-        let collision = create(e, COLLISION_OBJECT_SIZE, |e, block| {
+        let collision = new_object(e, COLLISION_OBJECT_SIZE, |e, block| {
             typed_call!(
                 FAMILY,
                 0x0066_b640,
@@ -241,25 +220,8 @@ fn create_levels(e: &mut Engine, this: Ptr<BSTreeNode>, part: Part) {
         e.mem.set_u32(levels, 0);
         return;
     }
-    let words = u32::from(count);
-    let block = typed_call!(
-        crt::FAMILY,
-        0x0040_1000,
-        crt::crt_a::operator_new(e, 4 * words + 4)
-    )
-    .addr();
-    let array = if block == 0 {
-        0
-    } else {
-        e.mem.set_u32(block, words);
-        let array = block.wrapping_add(4);
-        e.call(
-            CONSTRUCT_VECTOR,
-            &args![array, 4u32, words, POINTER_CONSTRUCT, POINTER_DESTRUCT],
-        );
-        array
-    };
-    e.mem.set_u32(levels, array);
+    let array = new_pointer_array(e, count);
+    e.mem.set_u32(levels, array.addr());
     for level in 0..count {
         let at = level_pointer(e, levels, level);
         assign(e, at, 0);
@@ -290,7 +252,7 @@ pub fn havok_flags(e: &mut Engine) -> u32 {
 pub fn delete(e: &mut Engine, this: Ptr<BSTreeNode>, flags: u32) -> Ptr<BSTreeNode> {
     typed_call!(FAMILY, 0x0066_b6c0, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(NI_DELETE, &args![this, TREE_NODE_SIZE]);
+        e.call(NI_FREE, &args![this, TREE_NODE_SIZE]);
     }
     this
 }

@@ -3,14 +3,12 @@
 //! rustle.
 
 use super::tree_collision::construct_vector;
-use super::tree_model::{pointer, release_pointer};
+use super::tree_model::{hold, pointer, release_pointer};
 use super::tree_node::{model_pointer, BSTreeNode};
 use super::trees::{self, SLOT_LEAF_NODE};
 use super::FAMILY;
 use crate::havok::maths::{load, store};
-use crate::{
-    ai, animation, collision, dispatch, extra_data, havok, pathing, slot_target, speedtree,
-};
+use crate::{ai, collision, dispatch, extra_data, havok, pathing, slot_target, speedtree};
 use engine_core::ptr::Ptr;
 use engine_core::sse::mulps;
 use engine_core::typed::leaf;
@@ -161,11 +159,7 @@ pub fn leaf_phantom(e: &mut Engine, this: Ptr<BSTreeNode>) -> u32 {
         dispatch::scene::collision_word(e, Ptr::new(leaves))
     );
     e.with_stack(4, |e, held| {
-        typed_call!(
-            animation::FAMILY,
-            0x0063_3c90,
-            animation::queued::pointer_init(e, held, Ptr::new(collision))
-        );
+        hold(e, held.addr(), collision);
         let phantom = if pointer(e, held.addr()) == 0 {
             0
         } else {

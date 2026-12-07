@@ -1,9 +1,10 @@
 //! The collision of a tree's leaves: the phantom `MakeHavokLeaves` makes from the collision objects of
 //! the SpeedTree, and the Havok wrapper classes (`bhk*`) and construction infos only trees use.
 
-use super::tree_node::{create, BSTreeNode, NI_DELETE, SET_WORLD_OBJECT};
+use super::tree_model::{new_object, pointer, NI_FREE};
+use super::tree_node::{BSTreeNode, SET_WORLD_OBJECT};
 use super::trees::SLOT_LEAF_NODE;
-use super::{tree_manager, tree_model::pointer, FAMILY};
+use super::{tree_manager, FAMILY};
 use crate::speedtree::{self, speedtreert::CSpeedTreeRT};
 use crate::{dispatch, havok};
 use engine_core::ptr::Ptr;
@@ -163,7 +164,7 @@ pub fn sp_collision_object_rtti(_e: &mut Engine, _this: Ptr) -> u32 {
 /// A scalar deleting destructor's end: bit 0 of `flags` frees the wrapper.
 fn free_wrapper(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     if flags & 1 != 0 {
-        e.call(NI_DELETE, &args![this, WRAPPER_SIZE]);
+        e.call(NI_FREE, &args![this, WRAPPER_SIZE]);
     }
     this
 }
@@ -468,10 +469,10 @@ pub fn make_havok_leaves(
         );
         let filter = pointer(e, filter);
         e.mem.set_u32(info, filter);
-        let phantom = create(e, PHANTOM_SIZE, |e, block| {
+        let phantom = new_object(e, PHANTOM_SIZE, |e, block| {
             e.call(PHANTOM_CONSTRUCT, &args![block, info]).u32()
         });
-        let collision = create(e, WRAPPER_SIZE, |e, block| {
+        let collision = new_object(e, WRAPPER_SIZE, |e, block| {
             typed_call!(
                 FAMILY,
                 0x0066_d3a0,
@@ -539,10 +540,10 @@ fn moved_shape(
         VECTOR_COPY_LANES,
         &args![info + TRANSFORM_INFO_TRANSLATION, translation],
     );
-    let child = create(e, WRAPPER_SIZE, construct);
+    let child = new_object(e, WRAPPER_SIZE, construct);
     let child = wrapped(e, child);
     e.mem.set_u32(info + TRANSFORM_INFO_CHILD, child);
-    let shape = create(e, WRAPPER_SIZE, |e, block| {
+    let shape = new_object(e, WRAPPER_SIZE, |e, block| {
         typed_call!(
             FAMILY,
             0x0066_d590,
@@ -564,7 +565,7 @@ fn capsule_shape(e: &mut Engine, locals: Locals, [x, y, z, radius, height, _]: [
         e.call(VECTOR_SET, &args![end, x, y, x87_store32(z), 0.0f32]);
     }
     e.mem.set_u32(info.addr() + CAPSULE_INFO_RADIUS, radius);
-    let shape = create(e, WRAPPER_SIZE, |e, block| {
+    let shape = new_object(e, WRAPPER_SIZE, |e, block| {
         typed_call!(
             FAMILY,
             0x0066_d6a0,
@@ -599,7 +600,7 @@ fn spheres_shape(
             e.call(WARN, &args![TEXT_NOT_SPHERES]);
         }
     }
-    let shape = create(e, WRAPPER_SIZE, |e, block| {
+    let shape = new_object(e, WRAPPER_SIZE, |e, block| {
         typed_call!(
             FAMILY,
             0x0066_d490,

@@ -14,16 +14,19 @@ use engine_core::x87::{x87_div, x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
 /// The Ni allocator (`cdecl(size)`) and its sized free (`cdecl(block, size)`).
-pub(super) const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_FREE: u32 = 0x00aa_1460;
+const NI_ALLOCATE: u32 = 0x00aa_13e0;
+pub(super) const NI_FREE: u32 = 0x00aa_1460;
 /// `CSpeedTreeRT::~CSpeedTreeRT`.
 const SPEED_TREE_DESTRUCT: u32 = 0x00b0_3b30;
-/// `NiPointer::~NiPointer`, as the vector iterators take it.
-pub(super) const POINTER_DESTRUCT: u32 = 0x0045_cec0;
+/// The vector constructor iterator with a destructor (`stdcall(array, size, count, constructor,
+/// destructor)`), and `NiPointer`'s constructor and destructor as the vector iterators take them.
+const VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
+const POINTER_CONSTRUCT: u32 = 0x0066_94e0;
+const POINTER_DESTRUCT: u32 = 0x0045_cec0;
 /// `NiAlphaProperty`'s constructor and setters.
 const ALPHA_CONSTRUCT: u32 = 0x0043_91c0;
 const ALPHA_SET_BLENDING: u32 = 0x0049_ed90;
-const ALPHA_SET_TESTING: u32 = 0x0043_93c0;
+pub(super) const ALPHA_SET_TESTING: u32 = 0x0043_93c0;
 const ALPHA_SET_TEST_MODE: u32 = 0x0043_93e0;
 const ALPHA_SET_TEST_REFERENCE: u32 = 0x0094_db80;
 
@@ -55,7 +58,7 @@ const PATH_SIZE: u32 = 0x104;
 
 /// The memory context of the textures' scope, its source file name and line.
 const TEXTURE_CONTEXT: u32 = 0x1e;
-const SOURCE_FILE: u32 = 0x0106_67b8;
+pub(super) const SOURCE_FILE: u32 = 0x0106_67b8;
 const TEXTURE_LINE: u32 = 0x91;
 /// `CSpeedTreeRT::STextures`' constructor and destructor.
 pub(super) const TEXTURES_CONSTRUCT: u32 = 0x00b0_2e20;
@@ -97,7 +100,7 @@ const AV_OBJECT_RTTI: u32 = 0x011f_4280;
 const COLLISION_OBJECT: u32 = 0x004a_8b00;
 const COLLISION_BODY: u32 = 0x006f_a820;
 /// `bhkUtilFunctions::CreateTree(height, radius)`.
-const CREATE_TREE_BODY: u32 = 0x00c8_1380;
+pub(super) const CREATE_TREE_BODY: u32 = 0x00c8_1380;
 
 /// The exe's doubles 0.0, 1.0, 90.0 (degrees), 64.0 and 2.0.
 const ZERO: u32 = 0x0101_2060;
@@ -212,13 +215,38 @@ fn outside(e: &Engine, value: f32, most: u32) -> bool {
 
 /// A new object of `size` bytes from the Ni allocator, made by `make`; null when the
 /// allocation fails.
-pub(super) fn new_object(e: &mut Engine, size: u32, make: impl Fn(&mut Engine, u32) -> u32) -> u32 {
+pub(super) fn new_object(
+    e: &mut Engine,
+    size: u32,
+    make: impl FnOnce(&mut Engine, u32) -> u32,
+) -> u32 {
     let block = e.call(NI_ALLOCATE, &args![size]).u32();
     if block == 0 {
         0
     } else {
         make(e, block)
     }
+}
+
+/// A new array of null counted pointers, the count in the word before it; null when the allocation
+/// fails.
+pub(super) fn new_pointer_array(e: &mut Engine, count: u16) -> Ptr {
+    let count = u32::from(count);
+    let block = typed_call!(
+        crt::FAMILY,
+        0x0040_1000,
+        crt::crt_a::operator_new(e, count * 4 + 4)
+    );
+    if block.is_null() {
+        return Ptr::NULL;
+    }
+    e.mem.set_u32(block.addr(), count);
+    let array = block.byte_add(4);
+    e.call(
+        VECTOR_CONSTRUCT,
+        &args![array, 4u32, count, POINTER_CONSTRUCT, POINTER_DESTRUCT],
+    );
+    array
 }
 
 /// Deletes the pointer array the field holds and clears the field.
