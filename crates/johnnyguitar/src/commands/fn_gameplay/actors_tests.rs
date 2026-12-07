@@ -237,17 +237,16 @@ fn unsetting_tells_no_process_for_the_player_or_without_one() {
     }
 }
 
-/// UnsetAV and UnforceAV on a reference that is not an actor, or with no argument read: nothing
-/// is called and the result is 0.
+/// UnsetAV and UnforceAV on a reference that is not an actor: nothing is called and the result
+/// is 0. (An actor value argument is read as it stands, so only an inline expression fails it.)
 #[test]
-fn unsetting_fails_without_an_actor_or_an_argument() {
+fn unsetting_fails_without_an_actor() {
     let (mut e, _) = engine(true);
     let calls = Calls::default();
     let thing = an_actor(&mut e, &calls, false, false);
     let actor = an_actor(&mut e, &calls, true, false);
     for opcode in [UNSET_AV, UNFORCE_AV] {
         assert_eq!(run(&mut e, opcode, &[av(0x10)], thing), (1, 0.0));
-        assert_eq!(run(&mut e, opcode, &[], actor), (1, 0.0));
     }
     assert!(took(&calls).is_empty());
 }
@@ -376,7 +375,12 @@ fn movement_flags_default_to_the_player_and_fail_quietly() {
         run(&mut e, SET_ACTOR_MOVEMENT_FLAGS, &[int(0x20)], bare),
         (1, 0.0)
     );
-    assert_eq!(run(&mut e, SET_ACTOR_MOVEMENT_FLAGS, &[], 0), (1, 0.0));
+    // A global by script reference 0 (none): the read fails.
+    let unreadable = vec![b'G', 0, 0];
+    assert_eq!(
+        run(&mut e, SET_ACTOR_MOVEMENT_FLAGS, &[unreadable], 0),
+        (1, 0.0)
+    );
     set_player(&mut e, 0);
     assert_eq!(
         run(&mut e, SET_ACTOR_MOVEMENT_FLAGS, &[int(0x20)], 0),

@@ -251,7 +251,13 @@ fn no_actor_or_effects_changes_nothing() {
         );
     }
     assert_eq!(
-        call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(0)]),
+        // A global by script reference 0 (none) for the float: the read fails.
+        call_on(
+            &mut e,
+            MOD_NTH_TEMP_EFFECT_TIME_LEFT,
+            actor,
+            &[int(0), vec![b'G', 0, 0]]
+        ),
         0.0
     );
     assert_eq!(e.mem.f32(effect + EFFECT_TIME_ELAPSED), 1.0);

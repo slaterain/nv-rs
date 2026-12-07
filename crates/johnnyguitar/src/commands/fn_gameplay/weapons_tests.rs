@@ -727,18 +727,13 @@ fn the_player_is_searched_in_its_own_view() {
     assert_eq!(calls(&s.log, GET_OBJECT_BY_NAME)[2][0], s.root);
 }
 
-/// EjectCasing's failures, each the result 0 and false: a read that fails, no calling
-/// reference, a reference that is no actor, no equipped weapon and a melee one (type 2 or less);
-/// the ejection is not made.
+/// EjectCasing's failures, each the result 0 and false: no calling reference, a reference that is
+/// no actor, no equipped weapon and a melee one (type 2 or less); the ejection is not made. (Its
+/// two strings are read as they stand, so only an inline expression fails the read.)
 #[test]
 fn nothing_is_ejected_without_a_ranged_weapon() {
     let mut e = engine_with_pages();
     let s = scene(&mut e, b"casing.nif", [true, true]);
-    let name = string_arg(b"Muzzle");
-    assert_eq!(
-        call_on(&mut e, EJECT_CASING, s.actor, &[unreadable(), name.clone()]),
-        (0, 0.0)
-    );
     assert_eq!(call_on(&mut e, EJECT_CASING, 0, &[]), (0, 0.0));
     let plain = class(&mut e, true, false);
     let object = form(&mut e, plain, 0x2a, 0x16);
