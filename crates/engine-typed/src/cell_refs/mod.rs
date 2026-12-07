@@ -63,8 +63,12 @@
 
 pub mod attach;
 pub mod extra_list;
+pub mod havok_members;
 pub mod lighting;
+pub mod load_3d;
+pub mod placeable_water;
 pub mod queue;
+pub mod refr_members;
 pub mod scene;
 pub mod scenegraph;
 pub mod script;
@@ -92,7 +96,7 @@ pub static CELL_REFS: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x0054_bcf0, references_after_load(u32, u8)),
         entry!(0x005a_c190, init_action_list(u32, u32)),
         entry!(0x0044_4850, queue::queue_reference(u32, u32, u32, u8)),
@@ -164,7 +168,12 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0041_1e40, extra_list::type_92_new(u32) -> u32),
         entry!(0x0041_1e70, extra_list::type_92_delete(u32, u32) -> u32),
         entry!(0x0041_1ea0, extra_list::type_92_drop(u32)),
-    ]
+    ];
+    all.extend(refr_members::funcs());
+    all.extend(load_3d::funcs());
+    all.extend(placeable_water::funcs());
+    all.extend(havok_members::funcs());
+    all
 }
 
 /// `TESObjectCELL::Load3D` (Xbox PDB).

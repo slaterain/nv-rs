@@ -27,6 +27,7 @@ mod rtti_records;
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
+use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::crt::CRT;
 use engine_typed::forms::{
     actor_base, actor_base_data, ai_form, animation, attributes, conditions, debug_string, object,
@@ -83,9 +84,9 @@ const COMPONENT_TYPES: [u32; 8] = [
     0x0118_6c74,
     0x0118_68d4,
 ];
-const SLOTS: [u32; 21] = [
+const SLOTS: [u32; 22] = [
     0, 8, 0x10, 0x28, 0x2c, 0x48, 0x4c, 0x60, 0x64, 0x68, 0xc8, 0xdc, 0xf0, 0xf8, 0xfc, 0x100,
-    0x108, 0x130, 0x134, 0x1cc, 0x244,
+    0x108, 0x130, 0x134, 0x1a4, 0x1cc, 0x244,
 ];
 
 // The unit's globals.
@@ -177,7 +178,7 @@ const SAVE_KIND_AT: u32 = 0x17;
 const HANDLER_NO_IDS: u32 = 0x620;
 
 /// Every callee answered by a word of its own.
-const ANSWERED: [u32; 89] = [
+const ANSWERED: [u32; 94] = [
     0x0047_0470, // the source file list's destructor
     0x0046_ffb0, // and its wrapper
     0x0048_6b80, // the form array's remove
@@ -232,12 +233,17 @@ const ANSWERED: [u32; 89] = [
     0x0046_23f0, // the actor base data's callee
     0x0048_1680, // the actor base data's callee
     0x0086_2110, // the actor base data's callee
-    0x0056_afc0, // the actor base data's callee
+    0x0042_16d0, // the leveled creature's test (the cell references' `0056afc0`'s)
     0x0048_8350, // the actor base data's callee
     0x0088_4f80, // the actor base data's callee
-    0x0056_b020, // the actor base data's callee
+    0x0042_1750, // the leveled creature's set (the cell references' `0056b020`'s)
     0x0057_5690, // the actor base data's callee
-    0x0056_5730, // the actor base data's callee
+    0x0041_0220, // the script extra's lookup (the cell references' `InitScript`'s)
+    0x0040_4eb0, // the memory context's entry and exit (`InitScript`'s)
+    0x0040_4ee0,
+    0x0041_9ed0, // the script's set, its event list made and set (`InitScript`'s)
+    0x005a_bf60,
+    0x0041_9f80,
     0x004b_f220, // the actor base data's callee
     0x004d_1440, // the actor base data's callee
     0x004d_1610, // the actor base data's callee
@@ -362,6 +368,7 @@ fn world(e: &mut Engine) {
     e.register(VT_FN + 0x100, slot_answer::<0x100>);
     e.register(VT_FN + 0x108, slot_answer::<0x108>);
     e.register(VT_FN + 0x134, slot_answer::<0x134>);
+    e.register(VT_FN + 0x1a4, slot_answer::<0x1a4>);
     e.register(VT_FN + 0x1cc, slot_answer::<0x1cc>);
     e.register(VT_FN + 0x244, slot_answer::<0x244>);
     // The slot answering a float (`ST0`) as well as its bits.
@@ -2633,12 +2640,17 @@ fn actor_world(e: &mut Engine) {
         0x0046_23f0,
         0x0048_1680,
         0x0086_2110,
-        0x0056_afc0,
+        0x0042_16d0,
         0x0048_8350,
         0x0088_4f80,
-        0x0056_b020,
+        0x0042_1750,
         0x0057_5690,
-        0x0056_5730,
+        0x0041_0220,
+        0x0040_4eb0,
+        0x0040_4ee0,
+        0x0041_9ed0,
+        0x005a_bf60,
+        0x0041_9f80,
         0x004b_f220,
         0x004d_1440,
         0x004d_1610,
@@ -2781,12 +2793,20 @@ fn karma_settings(e: &mut Engine, consistent: bool) {
 
 /// Every actor base data test runs in [`actor_world`] with the karma settings.
 fn actor_cases(d: Diff) -> Diff {
-    // The script's set-up (`00565730`, the cell references family's) and the template walk's extra
-    // data getters (`00418520`, `004121b0`, the extra data family's) are doubles here, so their
-    // typed calls go by address.
+    // The reference's script set-up and leveled creature test and set run as the cell references
+    // family's; their extra data callees (`004216d0`, `00421750`, the extra data family's, and
+    // `00410220`, the dispatch family's) and the template walk's extra data getters (`00418520`,
+    // `004121b0`) are doubles here, so their typed calls go by address.
     d.forms()
+        .family(&CELL_REFS)
         .ignore_calls(ABD_IN_PLACE)
-        .goes_by_address(&[0x0056_5730, 0x0041_8520, 0x0041_21b0])
+        .goes_by_address(&[
+            0x0042_16d0,
+            0x0042_1750,
+            0x0041_0220,
+            0x0041_8520,
+            0x0041_21b0,
+        ])
 }
 
 /// The actor base data tests' shared cases, as steps of the `Diff` chain.
@@ -3176,46 +3196,116 @@ fn abd_apply_template() {
     ))
     .actor()
     .inputs(&[
-        Input::Of(&[0, 0x2c, 0x2d, 0x2e]),
-        Input::Of(&[0, 1, 2]),
+        Input::Of(&APPLY_TEMPLATE_KINDS),
+        Input::Of(&APPLY_TEMPLATE_ACTORS),
         Input::Flag,
         Input::Flag,
     ])
     .setup(|e, case| {
-        let c = templated(e, case.word(0));
-        let actor = match case.word(1) {
-            0 => 0,
-            kind => {
-                set_answer(e, 0x0056_afc0, u32::from(kind == 1));
-                let a = form(e, 0x2b, 0, 0x500);
-                let process = e.mem.alloc(8);
-                e.mem.set_u32(a + 0x68, process);
-                let base = form(e, 0x2a, 0, 0x501);
-                e.mem.set_u32(a + 0x20, base);
-                a
-            }
-        };
-        let flag = case.word(2);
-        e.mem.set_u32(SLOT_ANSWERS + 0xfc, flag);
-        e.mem.set_u32(SLOT_ANSWERS + 0x100, flag);
-        // The inventory changes: their list (the first word) empty or not (`0042cde0`).
-        let changes = e.mem.alloc(8);
-        let list = e.mem.alloc(8);
-        e.mem.set_u32(changes, list);
-        e.mem.set_u32(list, u32::from(case.word(3) == 0));
-        set_answer(e, 0x004b_f220, changes);
-        if case.word(3) != 0 {
-            let handler = e.mem.alloc(8);
-            e.mem.set_u32(BGS_SAVE_LOAD_GAME, handler);
-            set_answer(e, 0x0041_21b0, flag);
-            e.mem.set_u32(0x011c_5290, 0x55);
-        }
-        let created = actor_data(e, 8) - 0x30;
-        set_answer(e, 0x0046_5110, created);
-        vec![c, actor]
+        apply_template_world(e, [case.word(0), case.word(1), case.word(2), case.word(3)])
     })
     .run()
     .assert_same();
+}
+
+/// The template kinds, actors and flags [`abd_apply_template`] runs over.
+const APPLY_TEMPLATE_KINDS: [u32; 4] = [0, 0x2c, 0x2d, 0x2e];
+const APPLY_TEMPLATE_ACTORS: [u32; 3] = [0, 1, 2];
+
+/// The world of one case of `0047ce10`: the template of kind `words[0]`; the actor none, blocked
+/// by the cell references' leveled creature test (`0056afc0`) or let through (`words[1]`); the
+/// handler's flag and the script extra (`words[2]`); the inventory list and the base form's script
+/// (`words[3]`). The call's words.
+fn apply_template_world(e: &mut Engine, words: [u32; 4]) -> Vec<u32> {
+    let c = templated(e, words[0]);
+    let actor = match words[1] {
+        0 => 0,
+        kind => {
+            // Blocked: the base form's test (slot 0xf8) holds and the extra data list has a
+            // leveled creature. Let through: no leveled creature, the base test by the flag.
+            set_answer(e, 0x0042_16d0, u32::from(kind == 1));
+            let base_test = u32::from(kind == 1) | words[2];
+            e.mem.set_u32(SLOT_ANSWERS + 0xf8, base_test);
+            // The script set-up: a script extra with a script (left as it is) by the flag,
+            // else the base form's script when the fourth word says it has one.
+            let extra = if words[2] != 0 {
+                let extra = e.mem.alloc(0x10);
+                e.mem.set_u32(extra + 0xc, 0x0077_5c00);
+                extra
+            } else {
+                0
+            };
+            set_answer(e, 0x0041_0220, extra);
+            let scriptable = if words[3] != 0 {
+                let scriptable = e.mem.alloc(8);
+                e.mem.set_u32(scriptable + 4, 0x0077_5c04);
+                scriptable
+            } else {
+                0
+            };
+            e.mem.set_u32(CASTS + 0x254, scriptable);
+            set_answer(e, 0x005a_bf60, 0x0077_5c08);
+            let a = form(e, 0x2b, 0, 0x500);
+            let process = e.mem.alloc(8);
+            e.mem.set_u32(a + 0x68, process);
+            let base = form(e, 0x2a, 0, 0x501);
+            e.mem.set_u32(a + 0x20, base);
+            a
+        }
+    };
+    let flag = words[2];
+    e.mem.set_u32(SLOT_ANSWERS + 0xfc, flag);
+    e.mem.set_u32(SLOT_ANSWERS + 0x100, flag);
+    // The inventory changes: their list (the first word) empty or not (`0042cde0`).
+    let changes = e.mem.alloc(8);
+    let list = e.mem.alloc(8);
+    e.mem.set_u32(changes, list);
+    e.mem.set_u32(list, u32::from(words[3] == 0));
+    set_answer(e, 0x004b_f220, changes);
+    if words[3] != 0 {
+        let handler = e.mem.alloc(8);
+        e.mem.set_u32(BGS_SAVE_LOAD_GAME, handler);
+        set_answer(e, 0x0041_21b0, flag);
+        e.mem.set_u32(0x011c_5290, 0x55);
+    }
+    let created = actor_data(e, 8) - 0x30;
+    set_answer(e, 0x0046_5110, created);
+    vec![c, actor]
+}
+
+/// [`abd_apply_template`]'s cases reach the template's work through the cell references' natives,
+/// on the translation: an actor blocked by its leveled creature (no container built), the leveled
+/// creature set (`00421750`), the script set-up (`00410220`), the base form's script set
+/// (`00419ed0`) and the container's scripts (`004d1960`).
+#[test]
+fn abd_apply_template_reaches_the_cell_references() {
+    let mut reached = [0u32; 5];
+    for kind in APPLY_TEMPLATE_KINDS {
+        for actor in APPLY_TEMPLATE_ACTORS {
+            for flags in 0..4 {
+                let mut e = Engine::new_untyped_for_test();
+                let words = apply_template_world(&mut e, [kind, actor, flags & 1, flags >> 1]);
+                e.call_log = Some(Vec::new());
+                e.call(0x0047_ce10, &words);
+                let log = e.call_log.take().unwrap_or_default();
+                let calls = |addr: u32| log.iter().filter(|(a, _)| *a == addr).count();
+                let blocked = actor == 1 && calls(0x0042_16d0) == 1;
+                if blocked {
+                    assert_eq!(calls(0x0048_8350), 0, "a blocked actor got a container");
+                }
+                for (n, hit) in reached.iter_mut().zip([
+                    blocked,
+                    calls(0x0042_1750) == 1,
+                    calls(0x0041_0220) == 1,
+                    calls(0x0041_9ed0) == 1,
+                    calls(0x004d_1960) == 1,
+                ]) {
+                    *n += u32::from(hit);
+                }
+            }
+        }
+    }
+    assert!(reached.iter().all(|n| *n > 0), "{reached:?}");
 }
 
 #[test]
@@ -11338,8 +11428,9 @@ const PL_IN_PLACE: &[u32] = &[
 /// The family's own one-line bodies callers do in place: the second location's read and radius,
 /// the created flag's test. Listed only in callers' tests.
 const PL_OWN_IN_PLACE: &[u32] = &[0x0067_2dd0, 0x0067_5670, 0x0067_4d40];
-/// Other families' typed callees the tests answer with doubles: the extra data's start location,
-/// package and pointer, the interface's picked reference, the current package.
+/// Other families' typed callees the tests answer with doubles: the extra data's start location
+/// (the record the reference's start location's world, cell and position come from), package and
+/// pointer, the interface's picked reference, the current package.
 const PL_BY_ADDRESS: &[u32] = &[
     0x0041_8b70,
     0x0041_cb10,
@@ -11473,14 +11564,10 @@ fn pl_doubles(e: &mut Engine) {
             pl_word(e, a[0] + 0x54)
         })
     });
-    e.register(0x0056_ad30, |e, a| ret(pl_word(e, a[0] + 0x60)));
-    e.register(0x0056_ad80, |e, a| ret(pl_word(e, a[0] + 0x64)));
-    e.register(0x0056_add0, |_, a| ret(a[0] + 0x70));
+    // The start location's setter: the parent cell as the record's form, the record there.
     e.register(0x0093_16c0, |e, a| {
-        let world = pl_word(e, a[0] + 0x50);
         let cell = pl_word(e, a[0] + 0x40);
-        e.mem.set_u32(a[0] + 0x60, world);
-        e.mem.set_u32(a[0] + 0x64, cell);
+        e.mem.set_u32(a[0] + PL_START_RECORD, cell);
         e.mem.set_u32(a[0] + 0x88, 1);
         ret(0)
     });
@@ -11537,11 +11624,13 @@ fn pl_doubles(e: &mut Engine) {
         e.mem.set_u32(PL_STATE + 0x4c, a[4]);
         ret(0)
     });
+    // The extra data list's start location: the reference's record (+0xe0) when its +0x88 says it
+    // has one.
     e.register(0x0041_8b70, |e, a| {
-        ret(if a[0] < 0x1_0000 {
+        ret(if a[0] < 0x1_0000 || pl_word(e, a[0] + 0x44) == 0 {
             0
         } else {
-            pl_word(e, a[0] + 0x44)
+            a[0] - PL_EXTRA_LIST + PL_START_RECORD
         })
     });
     e.register(0x0041_cb10, |e, a| {
@@ -11589,6 +11678,12 @@ fn pl_coord(seed: u32, k: u32) -> u32 {
 /// The case's shared objects: three world spaces (numbers: only compared), three cells (an
 /// interior one first), six base forms (types 0x15 with a box, 0x27 furniture, 0x30, 0x2a, and two
 /// markers), six references (two of them actors with processes, every link among them).
+/// A reference's size, its extra data list (+0x44) and the start location record it holds (+0xe0:
+/// the form, then the point).
+const PL_REF_SIZE: u32 = 0xf0;
+const PL_EXTRA_LIST: u32 = 0x44;
+const PL_START_RECORD: u32 = 0xe0;
+
 struct PlPool {
     cells: [u32; 3],
     bases: [u32; 6],
@@ -11631,9 +11726,16 @@ fn pl_pool(e: &mut Engine, seed: u32) -> PlPool {
     }
     e.mem.set_u32(PL_MARKERS[0], bases[4]);
     e.mem.set_u32(PL_MARKERS[1], bases[5]);
+    // The start locations' world space (`TESWorldSpace`, type 0x41); the cells are `TESObjectCELL`s
+    // (type 0x39).
+    let start_world = e.mem.alloc(0x10);
+    e.mem.set_u8(start_world + 4, 0x41);
+    for &c in &cells {
+        e.mem.set_u8(c + 4, 0x39);
+    }
     let mut refs = [0u32; 6];
     for r in refs.iter_mut() {
-        *r = e.mem.alloc(0xe0);
+        *r = e.mem.alloc(PL_REF_SIZE);
     }
     for (k, &r) in (0u32..).zip(refs.iter()) {
         let s = seed.wrapping_mul(7).wrapping_add(k);
@@ -11675,8 +11777,16 @@ fn pl_pool(e: &mut Engine, seed: u32) -> PlPool {
             pick(s, 26, &[0, refs[2], refs[3], refs[4], refs[5]]),
         );
         e.mem.set_u32(r + 0x5c, pick(s, 27, &worlds));
-        e.mem.set_u32(r + 0x60, pick(s, 28, &[0, worlds[1]]));
-        e.mem.set_u32(r + 0x64, pick(s, 29, &[0, cells[0]]));
+        // The start location's record: a world space, a cell, another form or none, and its point.
+        let other = refs[1];
+        e.mem.set_u32(
+            r + PL_START_RECORD,
+            pick(s, 130, &[0, start_world, cells[0], other, start_world]),
+        );
+        for i in 0..3 {
+            e.mem
+                .set_u32(r + PL_START_RECORD + 4 + 4 * i, pl_coord(s, 131 + i));
+        }
         e.mem
             .set_u32(r + 0x6c, pick(s, 30, &[0, cells[0], cells[2]]));
         e.mem.set_u32(r + 0x7c, pl_coord(s, 31));
@@ -11880,6 +11990,7 @@ impl PlCases for Diff {
             .family(&PATHING)
             .translation_calls_plainly(&[0x0040_19d0])
             .ignore_calls(&[0x00ec_6054])
+            .family(&CELL_REFS)
             .ignore_calls(PL_IN_PLACE)
             .goes_by_address(PL_BY_ADDRESS)
     }
@@ -11969,6 +12080,48 @@ fn pl_second_location_coord() {
     .pl_coord()
     .run()
     .assert_same();
+}
+
+/// The second location's getters' cases ([`PlCases::pl_actor`], [`pl_coord_case`]) reach the
+/// actor's start location through the cell references' natives (`0056ad30`, `0056ad80`,
+/// `0056add0`), on the translation: its world space, its cell and its point answered from the
+/// record.
+#[test]
+fn pl_second_location_reaches_the_start_location() {
+    let mut reached = [0u32; 3];
+    for &kind in PL_TYPES {
+        for &seed in PL_SEEDS {
+            let answers = [0x0067_4fd0, 0x0067_51a0, 0x0067_5360].map(|addr| {
+                let mut e = Engine::new_untyped_for_test();
+                let (_, package, actor) = pl_case(&mut e, kind, seed);
+                let out = e.mem.alloc(12);
+                let words = if addr == 0x0067_5360 {
+                    vec![package, out, actor]
+                } else {
+                    vec![package, actor]
+                };
+                let answer = e.call(addr, &words).eax;
+                let has_record = actor != 0 && e.mem.u32(actor + 0x88) != 0;
+                let record = actor + PL_START_RECORD;
+                match addr {
+                    0x0067_5360 => {
+                        has_record
+                            && (0..3)
+                                .all(|k| e.mem.u32(out + 4 * k) == e.mem.u32(record + 4 + 4 * k))
+                    }
+                    _ => {
+                        let form = if has_record { e.mem.u32(record) } else { 0 };
+                        let want = if addr == 0x0067_4fd0 { 0x41 } else { 0x39 };
+                        answer != 0 && answer == form && e.mem.u8(form + 4) == want
+                    }
+                }
+            });
+            for (n, hit) in reached.iter_mut().zip(answers) {
+                *n += u32::from(hit);
+            }
+        }
+    }
+    assert!(reached.iter().all(|n| *n > 0), "{reached:?}");
 }
 
 #[test]

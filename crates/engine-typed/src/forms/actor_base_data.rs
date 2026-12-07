@@ -71,10 +71,8 @@ const TEXT_LOAD_OVERRUN_FORM: u32 = 0x0101_5588;
 const TEXT_LOAD_UNDERRUN_PLAIN: u32 = 0x0101_5440;
 const TEXT_LOAD_UNDERRUN_FORM: u32 = 0x0101_5500;
 const LEVEL_SOURCE_OBJECT: u32 = 0x011d_ea3c;
-const ACTOR_TEMPLATE_BLOCKED: u32 = 0x0056_afc0;
 const BUILD_TEMPLATE_CONTAINER: u32 = 0x0048_8350;
 const CLEAR_ACTOR_PROCESS_FLAGS: u32 = 0x0088_4f80;
-const APPLY_TEMPLATE_FORM: u32 = 0x0056_b020;
 const SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
 const GET_INVENTORY_CHANGES: u32 = 0x004b_f220;
 const INVENTORY_CHANGES_STEP_A: u32 = 0x004d_1440;
@@ -528,7 +526,11 @@ fn template_component_of_type(e: &mut Engine, this: u32, kind: u32) -> Option<u3
 pub fn apply_template(e: &mut Engine, this: u32, actor: u32) {
     if actor == 0
         || !typed_call!(FAMILY, 0x0047_cdb0, has_actor_template_again(e, this))
-        || e.call(ACTOR_TEMPLATE_BLOCKED, &args![actor]).bool()
+        || typed_call!(
+            cell_refs::FAMILY,
+            0x0056_afc0,
+            cell_refs::refr_members::has_leveled_creature(e, actor)
+        ) != 0
     {
         return;
     }
@@ -590,9 +592,10 @@ pub fn apply_template(e: &mut Engine, this: u32, actor: u32) {
             0x0047_d130,
             create_template_actor_base(e, saved_form, first_entry_word)
         );
-        e.call(
-            APPLY_TEMPLATE_FORM,
-            &args![actor, saved_form, first_entry_word],
+        typed_call!(
+            cell_refs::FAMILY,
+            0x0056_b020,
+            cell_refs::refr_members::set_leveled_creature(e, actor, saved_form, first_entry_word)
         );
         e.call(SET_OBJECT_REFERENCE, &args![actor, template_base]);
         typed_call!(

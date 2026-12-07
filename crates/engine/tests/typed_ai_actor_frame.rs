@@ -19,6 +19,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{actor_frame, AI};
+use engine_typed::cell_refs::CELL_REFS;
 
 const VT_FN: u32 = 0x00ff_4000;
 const VT_SLOTS: u32 = 0x800;
@@ -204,7 +205,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0042_e040, logged::<0x06>);
     e.register(0x0041_d7b0, logged::<0x07>);
     e.register(0x0067_8610, logged::<0x08>);
-    e.register(0x0045_11e0, logged::<0x09>);
     e.register(0x009c_8d60, logged_float::<0x0a>);
     e.register(0x008a_40e0, logged::<0x0b>);
     e.register(0x009d_d130, logged::<0x0c>);
@@ -265,13 +265,32 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0089_85d0, logged::<0x24>);
     e.register(0x008a_6ce0, logged::<0x25>);
     e.register(0x0086_7ef0, logged::<0x26>);
-    e.register(0x0056_ae60, logged::<0x27>);
     // The animation step's callees.
     e.register(0x0056_7050, logged::<0x28>);
     e.register(0x0049_4710, logged::<0x29>);
     e.register(0x004d_50e0, logged_float::<0x2a>);
     e.register(0x0049_bdc0, logged::<0x2b>);
-    e.register(0x0040_1170, logged::<0x2c>);
+    // The form's type: the byte at +4 of a form, as both the translations' calls and the typed
+    // code's reads in place see it; a null form (the death step's actor without a base form, which
+    // the exe would read through) answers tag 0x2c's word.
+    e.register(0x0040_1170, |e, a| {
+        ret(if a[0] == 0 {
+            e.mem.u32(ANSWERS + 4 * 0x2c)
+        } else {
+            u32::from(e.mem.u8(a[0] + 4))
+        })
+    });
+    // The merchant container's respawn test's callees (`0056ae60` is the cell references
+    // family's): the extra data list's leveled creature and the template test answer a word the
+    // world keeps beside what they are handed.
+    e.register(0x0042_16d0, |e, a| {
+        log_words(e, MERCHANT_LEVELED, a);
+        ret(e.mem.u32(a[0] + 4))
+    });
+    e.register(0x0047_cdb0, |e, a| {
+        log_words(e, MERCHANT_TEMPLATE, a);
+        ret(e.mem.u32(a[0] + 4))
+    });
     e.register(0x008a_1800, logged::<0x2d>);
     e.register(0x0049_55c0, logged::<0x2e>);
     e.register(0x0049_1040, logged::<0x2f>);
@@ -503,8 +522,9 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(ANSWERS + 4 * 0x30, r.pick(&FLOATS));
     e.mem.set_u32(ANSWERS + 4 * 0x2c, r.pick(&[0x2b, 0x2b, 3]));
     e.mem.set_u32(ANSWERS + 4 * 0x31, r.pick(&FLOATS));
-    // The merchant container: none or an object with its slots.
-    let merchant = object(e, 0x10);
+    // The merchant container: none or a reference with its slots (its base form and extra data
+    // list are picked last).
+    let merchant = object(e, 0x60);
     e.mem.set_u32(ANSWERS + 4 * 0x05, r.pick(&[0, merchant]));
     // The actor is a character (slot 0x100), as the processed actors are.
     answer(e, actor, 0x100, 1);
@@ -589,11 +609,67 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     e.mem.set_u32(actor + 0x114, clock);
     e.mem.set_u32(actor + 0x8c, seed % 2);
     answer(e, actor + 0x88, 0x34, seed % 3);
+    merchant_base(e, &mut r, merchant);
+    // Picked last: the actor's base form's type (tag 0x2c's word, which a null form answers) and
+    // the parent cell's load state, the stand-ins' word for `TES::IsCellLoaded` (tag 0x09).
+    e.mem.set_u8(base + 4, e.mem.u32(ANSWERS + 4 * 0x2c) as u8);
+    set_cell_loaded(e, actor, e.mem.u32(ANSWERS + 4 * 0x09) != 0, &mut r);
     World {
         actor,
         process,
         animation,
         base,
+    }
+}
+
+/// The log tags of the merchant's respawn test's callees.
+const MERCHANT_LEVELED: u32 = 0x501;
+const MERCHANT_TEMPLATE: u32 = 0x502;
+/// A form's type, the flags byte of a container (respawn mask 0x2) and an actor base's data (+0x30),
+/// whose template test answers the word after it.
+const FORM_TYPE: u32 = 4;
+const CONTAINER_FLAGS: u32 = 0x98;
+const ACTOR_BASE_DATA: u32 = 0x30;
+/// A reference's base form (+0x20) and its extra data list (+0x44), whose leveled creature test
+/// answers the word after it.
+const REFERENCE_BASE: u32 = 0x20;
+const REFERENCE_EXTRA: u32 = 0x44;
+/// A cell's load state (+0x26), which `TES::IsCellLoaded` reads: 5 and 6 are loaded, so are 2 to 4
+/// with the flag 0 the actor's update gives; 0, 1 and 7 are not.
+const CELL_STATE: u32 = 0x26;
+
+/// The merchant container's base form (none for some seeds): a container, NPC, creature or another
+/// type, its base test (slot 0xf8), respawn flag and template, and the extra data list's leveled
+/// creature.
+fn merchant_base(e: &mut Engine, r: &mut Rng, merchant: u32) {
+    let base = object(e, 0xa0);
+    e.mem.set_u8(
+        base + FORM_TYPE,
+        r.pick(&[0x1b, 0x1b, 0x2a, 0x2b, 0x15]) as u8,
+    );
+    e.mem
+        .set_u8(base + CONTAINER_FLAGS, r.pick(&[0, 2, 0xfd, 0x6b]) as u8);
+    answer(e, base, 0xf8, r.pick(&[0, 1, 1, 0x101, 0x100]));
+    e.mem
+        .set_u32(base + ACTOR_BASE_DATA + 4, r.pick(&[0, 0, 0, 1, 0x100]));
+    e.mem.set_u32(
+        merchant + REFERENCE_BASE,
+        r.pick(&[0, base, base, base, base]),
+    );
+    e.mem
+        .set_u32(merchant + REFERENCE_EXTRA + 4, r.pick(&[0, 0, 0, 1, 0x200]));
+}
+
+/// The actor's parent cell (if any) loaded (state 5, 6 or 2) or not (0, 1 or 7).
+fn set_cell_loaded(e: &mut Engine, actor: u32, loaded: bool, r: &mut Rng) {
+    let cell = e.mem.u32(actor + 0x40);
+    if cell != 0 {
+        let state = if loaded {
+            r.pick(&[5, 6, 2])
+        } else {
+            r.pick(&[0, 1, 7])
+        };
+        e.mem.set_u8(cell + CELL_STATE, state as u8);
     }
 }
 
@@ -662,10 +738,11 @@ const BY_ADDRESS: &[u32] = &[
     0x0042_e040,
     0x0041_d7b0,
     0x0067_8610,
-    0x0045_11e0,
     0x00ec_62c0,
     0x0047_f060,
     0x007f_a950,
+    0x0042_16d0,
+    0x0047_cdb0,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in
@@ -685,6 +762,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&AI)
+            .family(&CELL_REFS)
             .family(&leaf::LEAVES)
             .goes_by_address(BY_ADDRESS)
             .max_calls(4000)
@@ -724,6 +802,9 @@ impl Common for Diff {
     }
 }
 
+/// The form's type (`00401170`), which the merchant's respawn test (`0056ae60`) reads in place.
+const FORM_TYPE_CALL: &[u32] = &[0x0040_1170];
+
 /// The times the bodies get: a 60th of a second, 0.1, 0.0 and a quiet NaN.
 const TIMES: [u32; 4] = [0x3c88_8889, 0x3dcc_cccd, 0, 0x7fc0_0000];
 
@@ -731,6 +812,7 @@ const TIMES: [u32; 4] = [0x3c88_8889, 0x3dcc_cccd, 0, 0x7fc0_0000];
 fn actor_frame_update() {
     Diff::new(entry!(0x0088_6360, actor_frame::update(Ptr<_>, f32)))
         .in_place()
+        .ignore_calls(FORM_TYPE_CALL)
         .inputs(&[Input::Of(&SEEDS), Input::Of(&TIMES), Input::Flag])
         .max_cases(1024)
         .setup(|e, case| {
@@ -1295,6 +1377,9 @@ fn dead_body_due(e: &mut Engine, w: &World, wait: u32) {
     e.mem.set_u32(ANSWERS + 4 * 0x20, 0);
     e.mem.set_u32(ANSWERS + 4 * 0x21, 1);
     e.mem.set_u32(ANSWERS + 4 * 0x09, 0);
+    if e.mem.u32(w.actor + 0x40) != 0 {
+        e.mem.set_u8(e.mem.u32(w.actor + 0x40) + CELL_STATE, 1);
+    }
     e.mem.set_u32(0x011c_a160 + 4, 5000);
     e.mem.set_u32(ANSWERS + 4 * 0x22, 5001);
     answer(e, w.process, 0x69c, wait);
@@ -1304,11 +1389,134 @@ fn dead_body_due(e: &mut Engine, w: &World, wait: u32) {
 /// is not past due; it stays below on the AI threads, so it is), 1.0 and 0.5.
 const DUE_WAITS: [u32; 3] = [0x3f7f_fc00, 0x3f80_0000, 0x3f00_0000];
 
+/// Whether the log holds a call under `tag` whose `index`th word is `word`.
+fn logged_word(e: &Engine, tag: u32, index: u32, word: u32) -> bool {
+    let n = e.mem.u32(LOG);
+    (0..n).any(|i| {
+        e.mem.u32(LOG + 4 + 8 * i) == tag | (index << 16) && e.mem.u32(LOG + 8 + 8 * i) == word
+    })
+}
+
+/// The cases of the merchant container's respawn test (`0056ae60`): no base form, a base test
+/// (slot 0xf8) that fails (no leveled or template test; a container that respawns), a leveled
+/// creature, a template, a container that respawns and one that
+/// doesn't, an NPC, a creature and another type.
+const RESPAWN_CASES: [u32; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+/// Puts the actor on `00886360`'s merchant container reset (processed, a process, not in a state, a
+/// day other than the processed one, the reset month, a merchant container) with the merchant's
+/// base form of respawn case `case` ([`RESPAWN_CASES`]).
+fn merchant_reset_due(e: &mut Engine, w: &World, case: u32) {
+    e.mem.set_u32(w.actor + 8, 0);
+    e.mem.set_u8(w.actor + 0xbc, 1);
+    e.mem.set_u32(w.actor + 0x68, w.process);
+    // Not in a life state: the slot's stand-in, whatever body the seed gave it.
+    real(e, w.actor, 0x22c, VT_FN + 0x22c);
+    answer(e, w.actor, 0x22c, 0);
+    // The processed day: slot 0x30's answer, or the day at +0x24 its body reads.
+    answer(e, w.process, 0x30, 0x1000);
+    e.mem.set_u32(w.process + 0x24, 0x1ff);
+    e.mem.set_u8(w.actor + 0x175, 0);
+    let month = e.mem.u32(0x011d_058c + 4);
+    e.mem.set_u32(ANSWERS + 4 * 0x26, month);
+    let merchant = object(e, 0x60);
+    e.mem.set_u32(ANSWERS + 4 * 0x05, merchant);
+    let base = object(e, 0xa0);
+    let kind = match case {
+        1 | 4 | 5 => 0x1b,
+        2 | 3 | 6 => 0x2a,
+        7 => 0x2b,
+        _ => 0x15,
+    };
+    e.mem.set_u8(base + FORM_TYPE, kind);
+    let flags = match case {
+        4 => 0x6a,
+        5 => 0xfd,
+        _ => 0x02,
+    };
+    e.mem.set_u8(base + CONTAINER_FLAGS, flags);
+    answer(e, base, 0xf8, if case == 1 { 0x100 } else { 1 });
+    e.mem.set_u32(
+        base + ACTOR_BASE_DATA + 4,
+        if case == 3 { 0x101 } else { 0x200 },
+    );
+    e.mem
+        .set_u32(merchant + REFERENCE_BASE, if case == 0 { 0 } else { base });
+    e.mem
+        .set_u32(merchant + REFERENCE_EXTRA + 4, u32::from(case == 2));
+}
+
+/// `00886360` over the merchant container's respawn cases ([`merchant_reset_due`]), with the real
+/// slots or not.
+#[test]
+fn actor_frame_update_merchant_respawn() {
+    Diff::new(entry!(0x0088_6360, actor_frame::update(Ptr<_>, f32)))
+        .in_place()
+        .ignore_calls(FORM_TYPE_CALL)
+        .inputs(&[
+            Input::Of(&SEEDS[..32]),
+            Input::Of(&RESPAWN_CASES),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            let w = world(e, case.word(0), case.word(2) != 0);
+            merchant_reset_due(e, &w, case.word(1));
+            vec![w.actor, 0x3c88_8889]
+        })
+        .run()
+        .assert_same();
+}
+
+/// [`actor_frame_update_merchant_respawn`]'s cases reach the reset (`008864de`) and each case's
+/// branch of the respawn test, on the translation: the leveled creature and template tests asked
+/// only past the base test, the actor base's flag (`00461580` with its data and 8) only for an NPC
+/// or a creature, and the merchant's slot 0x208 given the negated answer.
+#[test]
+fn actor_frame_update_merchant_respawn_reaches_every_branch() {
+    for &seed in &SEEDS[..32] {
+        for case in RESPAWN_CASES {
+            for real_slots in [false, true] {
+                let mut e = Engine::new_untyped_for_test();
+                let w = world(&mut e, seed, real_slots);
+                merchant_reset_due(&mut e, &w, case);
+                e.call(0x0088_6360, &args![w.actor, 0x3c88_8889]);
+                let at = format!("seed {seed}, case {case}");
+                assert_eq!(count(&e, 0x8000 | 0x208), 1, "{at}: no reset");
+                let merchant = e.mem.u32(ANSWERS + 4 * 0x05);
+                let base = e.mem.u32(merchant + REFERENCE_BASE);
+                let tested = case >= 2;
+                assert_eq!(count(&e, MERCHANT_LEVELED), u32::from(tested), "{at}");
+                assert_eq!(
+                    count(&e, MERCHANT_TEMPLATE),
+                    u32::from(tested && case != 2),
+                    "{at}"
+                );
+                let actor_base = case == 6 || case == 7;
+                let flag_asked = base != 0
+                    && logged_word(&e, 0x16, 0, base + ACTOR_BASE_DATA)
+                    && logged_word(&e, 0x16, 1, 8);
+                assert_eq!(flag_asked, actor_base, "{at}");
+                let respawns = match case {
+                    1 | 4 => true,
+                    6 | 7 => e.mem.u8(ANSWERS + 4 * 0x16) != 0,
+                    _ => false,
+                };
+                assert!(
+                    logged_word(&e, 0x8000 | 0x208, 1, u32::from(!respawns)),
+                    "{at}: slot 0x208 not given {}",
+                    u32::from(!respawns)
+                );
+            }
+        }
+    }
+}
+
 /// The dead body's due hour on the edge of the thread's precision, every case on the dead path.
 #[test]
 fn actor_frame_update_due_hour() {
     Diff::new(entry!(0x0088_6360, actor_frame::update(Ptr<_>, f32)))
         .in_place()
+        .ignore_calls(FORM_TYPE_CALL)
         .inputs(&[Input::Of(&SEEDS[..32]), Input::Of(&DUE_WAITS)])
         .setup(|e, case| {
             let w = world(e, case.word(0), false);

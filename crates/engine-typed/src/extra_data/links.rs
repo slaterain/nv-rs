@@ -252,12 +252,13 @@ pub fn parent_flags_bit_0(e: &mut Engine, this: u32) -> bool {
 }
 
 // Typed from 0041db50
-/// Bit 0 of the enable state parent's flags set to `value` (`0041db80`, in place); nothing without
-/// one.
-pub fn set_parent_flag_0(e: &mut Engine, this: u32, value: bool) {
+/// Bit 0 of the enable state parent's flags set when the byte `value` is not 0 (`0041db80`, in
+/// place); nothing without one. A byte, not a `bool`: the exe hands it on as its callers push it
+/// (`movzx`, `0041db6c`), and `0041db80` tests it against 0.
+pub fn set_parent_flag_0(e: &mut Engine, this: u32, value: u8) {
     let extra = first_of_kind(e, this, KIND_ENABLE_STATE_PARENT);
     if extra != 0 {
-        set_bit_0(e, extra.wrapping_add(PARENT_FLAGS), value);
+        set_bit_0(e, extra.wrapping_add(PARENT_FLAGS), value != 0);
     }
 }
 

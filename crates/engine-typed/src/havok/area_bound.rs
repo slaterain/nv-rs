@@ -3,7 +3,7 @@
 
 use super::{filter, keyframe, maths, FAMILY};
 use crate::multibound::GridCellArray;
-use crate::{collision, dispatch, extra_data, game_update, image, multibound, scene};
+use crate::{cell_refs, collision, dispatch, extra_data, game_update, image, multibound, scene};
 use engine_core::ptr::Ptr;
 use engine_core::sse::{maxps, minps, mulps};
 use engine_core::typed::leaf;
@@ -39,13 +39,11 @@ const MAP_REMOVE: u32 = 0x0040_5430;
 const SIMPLE_ARRAY_CONSTRUCT: u32 = 0x0062_9fd0;
 const SIMPLE_ARRAY_ADD: u32 = 0x007c_b2e0;
 const SIMPLE_ARRAY_DESTRUCT: u32 = 0x0062_a000;
-/// `bhkAabbPhantom`: its construction info's constructor and destructor, its size and constructor,
-/// and what adds it to a `bhkWorld`.
+/// `bhkAabbPhantom`: its construction info's constructor and destructor, its size and constructor.
 const INFO_CONSTRUCT: u32 = 0x0056_e4e0;
 const INFO_DESTRUCT: u32 = 0x0056_d730;
 const PHANTOM_SIZE: u32 = 0x18;
 const PHANTOM_CONSTRUCT: u32 = 0x0056_e550;
-const WORLD_ADD: u32 = 0x0056_d2c0;
 /// The collision filter's next system group, and a filter word's constructor (layer, group, flags).
 const NEXT_SYSTEM_GROUP: u32 = 0x005d_be10;
 const FILTER_CONSTRUCT: u32 = 0x0062_2290;
@@ -617,7 +615,11 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
             };
             assign(e, pointer, phantom);
             let phantom = e.mem.u32(pointer);
-            e.call(WORLD_ADD, &args![world, phantom]);
+            typed_call!(
+                cell_refs::FAMILY,
+                0x0056_d2c0,
+                cell_refs::havok_members::world_add(e, Ptr::new(world), Ptr::new(phantom))
+            );
             e.call(INFO_DESTRUCT, &args![info]);
         }
     });
