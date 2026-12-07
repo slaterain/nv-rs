@@ -149,19 +149,24 @@ fn entry(k: i32) -> [u8; 12] {
     out
 }
 
-/// The tables: 10^(j * 8^g) for g 0..4 and j 1..7, then 10^4096, positive and negative.
+/// The tables: 10^(j * 8^g) for g 0..4 and j 1..7, then 10^4096, positive and negative. Their
+/// bytes are worked out once per process: the exact powers down to 10^-4096 took about 100 ms of
+/// every engine's setup in the test build, nearly all of a case's time.
 fn power_tables(e: &mut Engine) {
-    let mut powers = Vec::new();
-    for g in 0..4 {
-        for j in 1..=7 {
-            powers.push(j * 8i32.pow(g));
+    static TABLES: std::sync::OnceLock<[(u32, Vec<u8>); 2]> = std::sync::OnceLock::new();
+    let tables = TABLES.get_or_init(|| {
+        let mut powers = Vec::new();
+        for g in 0..4 {
+            for j in 1..=7 {
+                powers.push(j * 8i32.pow(g));
+            }
         }
-    }
-    powers.push(4096);
-    for (table, sign) in [(POW10_POSITIVE, 1), (POW10_NEGATIVE, -1)] {
-        for (i, k) in (0u32..).zip(&powers) {
-            e.mem.write(table + 12 * i, &entry(sign * k));
-        }
+        powers.push(4096);
+        let table = |sign: i32| powers.iter().flat_map(|k| entry(sign * k)).collect();
+        [(POW10_POSITIVE, table(1)), (POW10_NEGATIVE, table(-1))]
+    });
+    for (at, bytes) in tables {
+        e.mem.write(*at, bytes);
     }
 }
 
