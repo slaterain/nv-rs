@@ -449,13 +449,13 @@ pub fn bs_tex_map_remove(e: &mut Engine, this: Ptr<BSTexMap>, item: u32) {
 /// Not the exe: [`bs_tex_map_remove`] for the host's crash fix "texture list stale entries".
 /// `BSEntryMap::Remove` ([`bs_entry_map_remove`]) takes the first entry whose item has the file
 /// entry, not the entry of the item its caller removes, so when two items have one file entry
-/// (two copies of a file loaded at once) the purge and `RemoveTexture` take the other item's
-/// entry and leave this item's in place, and the lookup by file entry (`0043c4c0`) then finds the
-/// freed item and its destroyed texture. Here, first, any entry still on `item` (in the bucket of
-/// the file entry it still carries) is unlinked and freed, its count taken off and the item's
-/// file entry cleared, as [`bs_entry_map_remove`] does for the entry it takes; then the
-/// translation. The other item lost its entry to that removal and gets one again at its texture's
-/// next `SetTexture`, as any item without one does.
+/// (one file loaded once by its file entry and once by its name) the purge and `RemoveTexture`
+/// take the other item's entry and leave this item's in place, and the lookup by file entry
+/// (`0043c4c0`) then finds the freed item and its destroyed texture. Here, first, any entry still
+/// on `item` (in the bucket of the file entry it still carries) is unlinked and freed, its count
+/// taken off and the item's file entry cleared, as [`bs_entry_map_remove`] does for the entry it
+/// takes; then the translation. The other item lost its entry to that removal and gets one again
+/// at its texture's next `SetTexture`, as any item without one does.
 pub fn bs_tex_map_remove_with_its_entries(e: &mut Engine, this: Ptr<BSTexMap>, item: u32) {
     let file_entry = e.mem.u32(item + 4);
     let entry_map = e.mem.u32(ENTRY_MAP);
