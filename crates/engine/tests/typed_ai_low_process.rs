@@ -17,10 +17,13 @@
 //! time's limit) are seeded too; the page at 0 is mapped, so a read through a null pointer reads
 //! zeros on both sides.
 //!
-//! What stands in: every callee the code calls by address. Each counts its calls, keeps its last
-//! two words and answers the next of eight seeded words. What runs as itself: the family's own
-//! functions, those of the families its typed calls reach (the leaves, the AI queries, the CRT's
-//! `memset` and `operator new`) and the translations of the callees the typed code does in place.
+//! What stands in: every callee the code calls by address but `__RTDynamicCast`. Each counts its
+//! calls, keeps its last two words and answers the next of eight seeded words. What runs as itself:
+//! the family's own functions, those of the families its typed calls reach (the leaves, the AI
+//! queries, the CRT's `memset`, `operator new` and `__RTDynamicCast`) and the translations of the
+//! callees the typed code does in place. The cast reads RTTI records: each object with a vtable is
+//! of a class of its own whose types the seed chooses, each found at the offset that gives the
+//! actor or the target, or not found ([`World::give_records`]).
 //! [`the_seeds_reach_every_branch`] checks, on the translations, that the seeds take each deep
 //! branch.
 
@@ -29,7 +32,11 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{low_process, AI};
 use engine_typed::ai_queries::AI_QUERIES;
-use engine_typed::crt::CRT;
+use engine_typed::crt::{rtti, CRT};
+
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -45,6 +52,39 @@ const SLOT_LAST: u32 = CONTROL + 0x4000;
 const LISTS: u32 = CONTROL + 0x3000;
 /// The bucket tables the allocator gives.
 const BUFFER: u32 = 0x0400_0000;
+/// The objects' RTTI records.
+const RECORDS: u32 = 0x0380_0000;
+
+/// `__RTDynamicCast`, the CRT's: it runs as itself, reading the records.
+const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
+/// The types the code casts from (`MobileObject`, `BaseProcess`, `TESForm`, then those it also
+/// casts to: `TESObjectREFR`, `TESPackage`, `TESBoundObject`), each class's last bases, so a type
+/// cast to that a class does not find is not found after `TESForm` either.
+const CAST_SOURCES: &[u32] = &[
+    0x0118_4920,
+    0x0118_a6b8,
+    0x0118_3028,
+    0x0118_41cc,
+    0x0118_46a0,
+    0x0118_3108,
+];
+/// The types the code casts to: `Actor`, `TESNPC`, `TESCreature`, `TESObjectLIGH`, `BGSListForm`,
+/// `AlarmPackage`, the four process levels, `TESObjectREFR`, `TESPackage` and `TESBoundObject`.
+const CAST_TARGETS: &[u32] = &[
+    0x0118_46d4,
+    0x0118_3a1c,
+    0x0118_3a00,
+    0x0118_3938,
+    0x0118_63d4,
+    0x011a_39c8,
+    0x0118_a6d4,
+    0x0118_c64c,
+    0x011a_3668,
+    0x011a_364c,
+    0x0118_41cc,
+    0x0118_46a0,
+    0x0118_3108,
+];
 
 /// The slots the code calls, each a stand-in unless the seed gives the exe's body.
 const SLOTS: &[u32] = &[
@@ -199,7 +239,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x008e_7c50, UNREAD),           // the request's flag (in place: not doubled)
     (0x008e_7c20, UNREAD),           // its angle (in place: not doubled)
     (0x008b_3630, UNREAD),           // Actor::SetPathfindingGoal
-    (0x00ec_43fb, &[0, ACTOR, TARGET]), // __RTDynamicCast
+    (0x00ec_43fb, &[0, ACTOR, TARGET]), // __RTDynamicCast (drawn; counted in the reach tests)
     (0x0093_7160, UNREAD),           // ModifierList's copy
 ];
 /// The object list's remove.
@@ -267,9 +307,11 @@ const DOUBLES_4: &[(u32, &[u32])] = &[
     (0x0084_aa90, &[0, 0x1001]), // the changed forms' id lookup
     (0x0067_77b0, UNREAD),  // TESPackage::CalculateProcedureType
 ];
-/// The fourth part's double that answers its first word on every call and writes nothing: the
-/// translation of `ProcessFlee` still asks it (inside `GetTimeDelta`, whose answer it drops), the
-/// typed version does not.
+/// The fourth part's double that answers, for an id that is the address of an object with a
+/// vtable, that object, and its first word for any other id, and writes nothing: the translation of
+/// `ProcessFlee` still asks it (inside `GetTimeDelta`, whose answer it drops), the typed version
+/// does not. The ids the world seeds name objects, so the casts of the forms a run loads answer by
+/// each one's class.
 const QUIET: u32 = 0x0048_39c0;
 /// The fourth part's functions whose doubles the second part's world had (drawn, not registered).
 const TYPED_NOW_2: &[u32] = &[0x0090_7260, 0x0091_25b0];
@@ -809,6 +851,9 @@ struct World {
     rng5: u64,
     /// The sixth part's stream (its own tests' worlds only).
     rng6: u64,
+    /// The RTTI records' stream (from the fraction of pi: a constant whose classes keep every branch
+    /// the reach tests check reached).
+    rng7: u64,
 }
 
 impl World {
@@ -821,6 +866,7 @@ impl World {
             rng4: (u64::from(seed) ^ 0x6a09_e667_f3bc_c909).wrapping_mul(0xbb67_ae85_84ca_a73b) | 1,
             rng5: (u64::from(seed) ^ 0x3c6e_f372_fe94_f82b).wrapping_mul(0xa54f_f53a_5f1d_36f1) | 1,
             rng6: (u64::from(seed) ^ 0x510e_527f_ade6_82d1).wrapping_mul(0x9b05_688c_2b3e_6c1f) | 1,
+            rng7: (u64::from(seed) ^ 0x243f_6a88_85a3_08d3).wrapping_mul(0x5be0_cd19_137e_2179) | 1,
         };
         e.map(0, 0x1000);
         e.map(CONTROL, 0x5000);
@@ -865,7 +911,8 @@ impl World {
         }
         // Every object but the package target and the buffer has a vtable, and so has the null
         // object (the word at 0), so a call through a null pointer the exe would make answers on both
-        // sides.
+        // sides. A vtable starts a word into its block: the word before it holds its class's
+        // records.
         for i in 0..=COUNT {
             let o = if i < COUNT { w.objects[i] } else { 0 };
             if i < COUNT {
@@ -877,7 +924,7 @@ impl World {
             if (WITH_VTABLE..COUNT).contains(&i) {
                 continue;
             }
-            let vt = e.mem.alloc(2 * ANSWERS);
+            let vt = e.mem.alloc(2 * ANSWERS) + 4;
             e.mem.set_u32(o, vt);
             for &slot in SLOTS {
                 e.mem.set_u32(vt + slot, VT_FN + slot);
@@ -900,6 +947,7 @@ impl World {
                 }
             }
         }
+        w.give_records(e);
         w.seed_fields(e);
         w.seed_globals(e);
         w.seed_part_2(e);
@@ -926,6 +974,36 @@ impl World {
             e.mem.set_u32(vt + 0x350, VT_FN + 0x350);
         }
         w
+    }
+
+    /// The RTTI records `__RTDynamicCast` reads, from their own stream: each object with a vtable
+    /// is of a class of its own that, cast from any type the code casts from, finds each type the
+    /// code casts to at the offset that gives [`ACTOR`] or [`TARGET`], or not at all (null), as
+    /// the seed picks, so the answers are those the stand-in drew from.
+    fn give_records(&mut self, e: &mut Engine) {
+        Rtti::name_types(e, CAST_SOURCES);
+        Rtti::name_types(e, CAST_TARGETS);
+        let mut records = Rtti::new(e, RECORDS, 0x2000);
+        for i in 0..WITH_VTABLE {
+            let o = self.objects[i];
+            let mut finds = Vec::new();
+            for &ty in CAST_TARGETS {
+                let answer = self.pick7(&[0, ACTOR, TARGET]);
+                if answer != 0 {
+                    finds.push((ty, self.resolve(answer).wrapping_sub(o)));
+                }
+            }
+            let locator = records.class(e, &finds, CAST_SOURCES);
+            let vt = e.mem.u32(o);
+            Rtti::give(e, vt, locator);
+        }
+    }
+
+    fn pick7(&mut self, from: &[u32]) -> u32 {
+        self.rng7 ^= self.rng7 << 13;
+        self.rng7 ^= self.rng7 >> 7;
+        self.rng7 ^= self.rng7 << 17;
+        from[(self.rng7 % from.len() as u64) as usize]
     }
 
     /// The fields that choose the branches.
@@ -1070,6 +1148,26 @@ impl World {
                 let answer = self.pick2(answers);
                 let answer = self.resolve(answer);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
+            }
+            // The cast runs as itself; in the reach tests' worlds a double counts its calls and answers
+            // what it answers.
+            if *addr == RT_DYNAMIC_CAST {
+                if REACHING.with(std::cell::Cell::get) {
+                    e.register_double(*addr, move |e, a| {
+                        let n = e.mem.u32(block);
+                        e.mem.set_u32(block, n + 1);
+                        let word = |i: usize| a.get(i).copied().unwrap_or(0);
+                        ret(rtti::rt_dyn_cast(
+                            e,
+                            word(0),
+                            word(1),
+                            word(2),
+                            word(3),
+                            word(4),
+                        ))
+                    });
+                }
+                continue;
             }
             // A callee done in place runs as itself on the translation's side.
             if IN_PLACE.contains(addr)
@@ -1241,7 +1339,15 @@ impl World {
                 e.mem.set_u32(block + 4 + 4 * i, answer);
             }
             if *addr == QUIET {
-                e.register_double(*addr, move |e, _| ret(e.mem.u32(block + 4)));
+                let named: Vec<u32> = self.objects[..WITH_VTABLE].to_vec();
+                e.register_double(*addr, move |e, a| {
+                    let id = a.first().copied().unwrap_or(0);
+                    if named.contains(&id) {
+                        ret(id)
+                    } else {
+                        ret(e.mem.u32(block + 4))
+                    }
+                });
                 continue;
             }
             let addr = *addr;

@@ -1,14 +1,12 @@
-//! The class-hierarchy searches of the translation's `units/crt/rtti.rs` (batch core-012, LIBCMT's
-//! run-time type information of MSVC 2008): `FindSITargetTypeInstance`,
-//! `FindMITargetTypeInstance` and `FindVITargetTypeInstance`, which `__RTDynamicCast` (`00ec43fb`)
-//! picks from by the class hierarchy's attributes, and the `std::bad_cast` constructor a failed
-//! reference cast throws.
-//! `FindCompleteObject` and `PMDtoOffset` are `string.rs`'s.
+//! `__RTDynamicCast` (`00ec43fb`, the C++ cast down or across a class hierarchy) and the
+//! class-hierarchy searches it picks from by the class hierarchy's attributes (batch core-012,
+//! LIBCMT's run-time type information of MSVC 2008): `FindSITargetTypeInstance`,
+//! `FindMITargetTypeInstance` and `FindVITargetTypeInstance`, with the `std::bad_cast` constructor
+//! a failed reference cast throws. `FindCompleteObject` and `PMDtoOffset` are `string.rs`'s.
 //!
-//! `__RTDynamicCast` itself stays translated: the differential tests of the families that call it
-//! (cell references, extra data, AI, magic, scripts, pathing) name this family and stand in for the
-//! cast over their objects, which have no RTTI records, and a family's member can't be stood in
-//! for. Its translation reaches these searches and the constructor by address.
+//! The cast's structured exception frame (`__SEH_prolog4`, scope table `0117fc68`) is not modelled,
+//! as in the translation: an object without RTTI records stops the run where the exe's `__except`
+//! block (`seh.rs`) would throw `std::__non_rtti_object`.
 //!
 //! The records are the game's own RTTI: the complete object locator (`+4` the subobject's offset,
 //! `+8` the constructor displacement offset, `+0x10` the class hierarchy descriptor), the class
@@ -21,10 +19,16 @@
 //! The searches take the complete object locator in `EAX`, first, then their stack words.
 
 use super::{string, FAMILY};
-use engine_core::{entry, typed_call, AbiFn, Engine};
+use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// `std::bad_cast`'s vtable (`010f1fc4`).
 const BAD_CAST_VTABLE: u32 = 0x010f_1fc4;
+/// The text a failed reference cast's `std::bad_cast` is made from (`010f1f08`, the bad cast's
+/// message), the throw information it is thrown with (`0116cdb8`) and `_CxxThrowException`
+/// (`00ec7894`, stdcall: the object and its throw information).
+const BAD_CAST_TEXT: u32 = 0x010f_1f08;
+const BAD_CAST_THROW_INFO: u32 = 0x0116_cdb8;
+const CXX_THROW_EXCEPTION: u32 = 0x00ec_7894;
 
 /// Whether the type descriptors at `a` and `b` are the same type: the same address, or names
 /// (`+8`) that `strcmp` finds equal.
@@ -255,6 +259,71 @@ pub fn find_vi_target_type_instance(
     }
 }
 
+// Typed from 00ec43fb
+/// `__RTDynamicCast`, cdecl: (object, the vftable's displacement in it, source type, target type,
+/// whether the cast is to a reference). A null object answers null. Otherwise the complete object
+/// (`FindCompleteObject`) and the source subobject's offset in it (the object less the
+/// displacement and the complete object) go to the search the class hierarchy's attributes pick
+/// (`+4` of the hierarchy the complete object locator at the vtable's `-4` names: bit 0 clear
+/// single, else bit 1 clear multiple, else virtual inheritance). A target found answers the
+/// complete object plus its offset (`PMDtoOffset`). None answers null for a pointer cast; for a
+/// reference cast a `std::bad_cast` from the text at `010f1f08` is made in a local and thrown
+/// (`_CxxThrowException` with `0116cdb8`), which does not return in the exe; if it does, the run
+/// stops.
+pub fn rt_dyn_cast(
+    e: &mut Engine,
+    object: u32,
+    vf_delta: u32,
+    source: u32,
+    target: u32,
+    is_reference: u32,
+) -> u32 {
+    if object == 0 {
+        return 0;
+    }
+    let complete = typed_call!(FAMILY, 0x00ec_40ec, string::find_complete_object(e, object));
+    let vtable = e.mem.u32(object);
+    let locator = e.mem.u32(vtable.wrapping_sub(4));
+    let offset = object.wrapping_sub(vf_delta).wrapping_sub(complete);
+    let hierarchy = e.mem.u32(locator.wrapping_add(0x10));
+    let kind = e.mem.u32(hierarchy.wrapping_add(4));
+    let found = if kind & 1 == 0 {
+        typed_call!(
+            FAMILY,
+            0x00ec_4102,
+            find_si_target_type_instance(e, locator, source, target)
+        )
+    } else if kind & 2 == 0 {
+        typed_call!(
+            FAMILY,
+            0x00ec_419d,
+            find_mi_target_type_instance(e, locator, complete, source, offset, target)
+        )
+    } else {
+        typed_call!(
+            FAMILY,
+            0x00ec_42a5,
+            find_vi_target_type_instance(e, locator, complete, source, offset, target)
+        )
+    };
+    if found != 0 {
+        return base_offset(e, found, complete).wrapping_add(complete);
+    }
+    if is_reference == 0 {
+        return 0;
+    }
+    e.with_stack(0xc, |e, exception| {
+        let exception = exception.addr();
+        let _: u32 = typed_call!(
+            FAMILY,
+            0x00ec_79c4,
+            bad_cast_from_text(e, exception, BAD_CAST_TEXT)
+        );
+        e.call(CXX_THROW_EXCEPTION, &args![exception, BAD_CAST_THROW_INFO]);
+    });
+    panic!("__RTDynamicCast: _CxxThrowException returned (std::bad_cast from {object:08x})")
+}
+
 // Typed from 00ec79c4
 /// `std::bad_cast::bad_cast(const char*)`, thiscall, one stack word (`RET 4`): the text. The
 /// `std::exception` constructor is given the address of the word holding it, then the `bad_cast`
@@ -287,6 +356,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ec_42a5,
             find_vi_target_type_instance(u32, u32, u32, u32, u32) -> u32
         ),
+        entry!(0x00ec_43fb, rt_dyn_cast(u32, u32, u32, u32, u32) -> u32),
         entry!(0x00ec_79c4, bad_cast_from_text(u32, u32) -> u32),
     ]
 }

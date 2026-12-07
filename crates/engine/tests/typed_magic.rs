@@ -4,6 +4,10 @@
 
 use engine as _;
 
+// The RTTI records the crt family's `__RTDynamicCast` reads.
+#[path = "rtti/records.rs"]
+mod rtti_records;
+
 // The alchemy and ingredient items and the effect archetypes.
 #[path = "typed_magic/items.rs"]
 mod items;

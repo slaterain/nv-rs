@@ -24256,8 +24256,9 @@ fn sol_globals(e: &mut Engine) {
 }
 
 /// [`stand_ins`] without the registrations that are family members once the CRT or dispatch
-/// family is on (their native versions run there instead): the map lookup `00853130` and the
-/// C runtime's `sqrt` `00ec6054`.
+/// family is on (their native versions run there instead): the map lookup `00853130`, and the
+/// C runtime's `sqrt` `00ec6054` and `__RTDynamicCast` `00ec43fb` (which the solution's code
+/// never calls).
 fn sol_stand_ins(e: &mut Engine) {
     e.map(LOG, 0x3000);
     for page in [
@@ -24283,7 +24284,6 @@ fn sol_stand_ins(e: &mut Engine) {
     // The float `FLT_MAX` `location::new` fills points with.
     e.mem.set_u32(0x0101_6970, 0x7f7f_ffff);
     e.register(0x0048_39c0, |_, a| ret(a[0] ^ 0x100));
-    e.register(0x00ec_43fb, |_, a| ret(a[0]));
     interlocked_imports(e);
     // A vtable's slots: allocate (slot 1) and free (slot 2), and a reallocation (slot 3).
     e.register(VT_FN + 4, |e, a| {
