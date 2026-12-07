@@ -51,6 +51,34 @@ pub fn int(v: i32) -> Vec<u8> {
     b
 }
 
+/// Script reference `index` (from 1) is `form`: the reference list at the script's `+0x44`, each
+/// entry's form at `+8` (as `nvse::args` reads an `r` argument).
+pub fn script_ref(e: &mut Engine, index: u16, form: u32) {
+    let i = u32::from(index);
+    let ref_var = 0x0300_a000 + i * 0x10;
+    e.mem.set_u32(ref_var + 8, form);
+    e.mem.set_u32(ref_var + 0xc, 0);
+    let mut node = SCRIPT + 0x44;
+    for at in 1..i {
+        let next = e.mem.u32(node + 4);
+        node = if next == 0 {
+            let made = 0x0300_b000 + (at + 1) * 8;
+            e.mem.set_u32(node + 4, made);
+            made
+        } else {
+            next
+        };
+    }
+    e.mem.set_u32(node, ref_var);
+}
+
+/// A form argument: script reference `index` (`r`).
+pub fn form_arg(index: u16) -> Vec<u8> {
+    let mut b = vec![b'r'];
+    b.extend_from_slice(&index.to_le_bytes());
+    b
+}
+
 /// The eight handler words of a call to `opcode` with `args` (its line at [`DATA`], the result 0).
 pub fn line(e: &mut Engine, opcode: u32, args: &[Vec<u8>]) -> [u32; 8] {
     e.mem.set_u16(DATA, opcode as u16);

@@ -6,27 +6,6 @@ use crate::test_support::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Script reference `index` (from 1) is `form`: the reference list at the script's `+0x44`, each
-/// entry's form at `+8` (as `nvse::args` reads an `r` argument).
-fn script_ref(e: &mut Engine, index: u16, form: u32) {
-    let i = u32::from(index);
-    let ref_var = 0x0300_a000 + i * 0x10;
-    e.mem.set_u32(ref_var + 8, form);
-    e.mem.set_u32(ref_var + 0xc, 0);
-    let mut node = SCRIPT + 0x44;
-    for at in 1..i {
-        let next = e.mem.u32(node + 4);
-        node = if next == 0 {
-            let made = 0x0300_b000 + (at + 1) * 8;
-            e.mem.set_u32(node + 4, made);
-            made
-        } else {
-            next
-        };
-    }
-    e.mem.set_u32(node, ref_var);
-}
-
 /// A form argument: script reference `index` (`r`).
 fn form(index: u16) -> Vec<u8> {
     let mut b = vec![b'r'];
