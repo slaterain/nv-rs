@@ -79,24 +79,33 @@ const DEALLOCATE: u32 = 0x00aa_4060;
 pub(super) trait Managers {
     /// The families the manager and the models' initialisation reach.
     fn manager(self) -> Diff;
+    /// [`Managers::manager`] with [`Trees::trees_crt_by_address`], for the tests that reach `asin`.
+    fn manager_crt_by_address(self) -> Diff;
 }
 
 impl Managers for Diff {
     fn manager(self) -> Diff {
-        self.trees()
-            .family(&pathing::PATHING)
-            .family(&ai::AI)
-            .family(&ai_queries::AI_QUERIES)
-            .family(&save::SAVE)
-            .family(&scripts::SCRIPTS)
-            .family(&draw::DRAW)
-            .family(&lockfree::LOCKFREE)
-            // The heap context scopes' word is alone in a native frame.
-            .local_at(0x0040_4eb0, 0, 4)
-            .local_at(0x0040_4f00, 0, 4)
-            .local_at(0x0040_4ee0, 0, 4)
-            .local_at(0x0040_4f70, 0, 4)
+        manager_families(self.trees())
     }
+
+    fn manager_crt_by_address(self) -> Diff {
+        manager_families(self.trees_crt_by_address())
+    }
+}
+
+fn manager_families(d: Diff) -> Diff {
+    d.family(&pathing::PATHING)
+        .family(&ai::AI)
+        .family(&ai_queries::AI_QUERIES)
+        .family(&save::SAVE)
+        .family(&scripts::SCRIPTS)
+        .family(&draw::DRAW)
+        .family(&lockfree::LOCKFREE)
+        // The heap context scopes' word is alone in a native frame.
+        .local_at(0x0040_4eb0, 0, 4)
+        .local_at(0x0040_4f00, 0, 4)
+        .local_at(0x0040_4ee0, 0, 4)
+        .local_at(0x0040_4f70, 0, 4)
 }
 
 /// How many times the stand-in at `at` was called with `words` logged words.

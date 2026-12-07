@@ -342,13 +342,13 @@ fn speed_tree_callees(e: &mut Engine) {
     let first = |a: &[u32]| f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
     stand_in(e, 0x00ec_9f30, 2, move |_, a| first(a).cos().into_ret());
     stand_in(e, 0x00ec_a060, 2, move |_, a| first(a).sin().into_ret());
-    stand_in(e, 0x00ec_9610, 2, move |_, a| first(a).asin().into_ret());
+    asin_stand_in(e);
 }
 
 #[test]
 fn wind_update() {
     Diff::new(entry!(0x0066_52e0, tree_wind::update(u32, u8)))
-        .manager()
+        .manager_crt_by_address()
         .local_at(SET_EMITTANCE, 1, 0xc)
         .local_at(0x0045_34f0, 1, 0xc)
         .local_at(0x0045_bba0, 1, 0xc)

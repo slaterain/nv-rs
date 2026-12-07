@@ -207,13 +207,6 @@ pub fn tree_world(e: &mut Engine) {
         CAMERA_DIRECTION,
         &[0.5f32, -0.75, 0.25].map(f32::to_bits),
     );
-    stand_in(e, 0x00ec_9610, 2, |_, a| {
-        let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
-        Ret {
-            st0: x.asin(),
-            ..Ret::default()
-        }
-    });
     atan2_tables(e);
     // The control word `sin` and `cos` run under.
     e.mem.set_u16(0x010f_2a98, 0x027f);

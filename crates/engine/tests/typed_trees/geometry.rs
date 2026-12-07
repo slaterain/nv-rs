@@ -429,10 +429,11 @@ fn geometry_create_leaves() {
         0x0066_8500,
         tree_geometry::create_leaves(Ptr<_>, Ptr)
     ))
-    .trees()
+    .trees_crt_by_address()
     .inputs(&[Input::Of(LEAF_CASES)])
     .setup(|e, case| {
         let (model, form, _) = leaf_setup(e, case.word(0));
+        asin_stand_in(e);
         vec![model, form]
     })
     .run()
@@ -493,7 +494,7 @@ fn geometry_create_leaves_floats() {
         0x0066_8500,
         tree_geometry::create_leaves(Ptr<_>, Ptr)
     ))
-    .trees()
+    .trees_crt_by_address()
     .inputs(&[
         Input::Of(&[COMPLETE, LAST_PAIR_DIFFERS]),
         Input::F32,
@@ -514,6 +515,7 @@ fn geometry_create_leaves_floats() {
     .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {
         let (model, _, leaves) = leaf_setup(e, case.word(0));
+        asin_stand_in(e);
         let record = e.mem.u32(leaves + 0x2c);
         let tree = e.mem.u32(model + MODEL_TREE);
         let array = |e: &Engine, at: u32| e.mem.u32(record + at);
@@ -649,9 +651,13 @@ fn geometry_create_billboard() {
         0x0066_9500,
         tree_geometry::create_billboard(Ptr<_>, Ptr)
     ))
-    .trees()
+    .trees_crt_by_address()
     .inputs(&[Input::Of(BILLBOARD_CASES), Input::Of(SHADER_TYPES)])
-    .setup(|e, case| billboard_setup(e, case.word(0), case.word(1)))
+    .setup(|e, case| {
+        let words = billboard_setup(e, case.word(0), case.word(1));
+        asin_stand_in(e);
+        words
+    })
     .run()
     .assert_same();
 }

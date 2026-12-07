@@ -592,7 +592,7 @@ fn model_create_geometry() {
         0x0066_7190,
         tree_model::create_geometry(Ptr<_>, Ptr)
     ))
-    .trees()
+    .trees_crt_by_address()
     .inputs(&[
         Input::Of(CREATE_CASES),
         Input::Of(&[0, 1, 2, 3]),
@@ -601,7 +601,9 @@ fn model_create_geometry() {
     ])
     .setup(|e, case| {
         let width = 9.3f32.to_bits();
-        create_setup(e, case.word(0), case.word(1), case.word(2), width)
+        let words = create_setup(e, case.word(0), case.word(1), case.word(2), width);
+        asin_stand_in(e);
+        words
     })
     .run()
     .assert_same();
@@ -613,13 +615,15 @@ fn model_create_geometry_trunk() {
         0x0066_7190,
         tree_model::create_geometry(Ptr<_>, Ptr)
     ))
-    .trees()
+    .trees_crt_by_address()
     .inputs(&[Input::F32, Input::F32])
     .max_cases(1)
     .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {
         let [height, width] = [0, 1].map(|i| case.f32(i).to_bits());
-        create_setup(e, NO_FILE, 0, height, width)
+        let words = create_setup(e, NO_FILE, 0, height, width);
+        asin_stand_in(e);
+        words
     })
     .run()
     .assert_same();

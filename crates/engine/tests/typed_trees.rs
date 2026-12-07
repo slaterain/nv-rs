@@ -120,36 +120,76 @@ fn counted(e: &mut Engine, count: u32) -> u32 {
     object
 }
 
+/// The crt functions the tests with [`Trees::trees_crt_by_address`] reach, which run as their
+/// translations there. Among them `asin` (`00ec9610`), a crt member: its translation reaches its x87
+/// body's helpers both plainly and by address, so a test that reaches it names no crt family and has
+/// [`asin_stand_in`], as `typed_dispatch`'s tree tests do.
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x0040_1460,
+    0x0040_3d30,
+    0x00ec_44d0,
+    0x00ec_5fce,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_6cde,
+    0x00ec_75b1,
+    0x00ec_9610,
+    0x00ec_9760,
+];
+
+/// `asin` as plain `f64` maths of its double, logged, for [`Trees::trees_crt_by_address`].
+fn asin_stand_in(e: &mut Engine) {
+    stand_in(e, 0x00ec_9610, 2, |_, a| {
+        let x = f64::from_bits(u64::from(a[0]) | u64::from(a[1]) << 32);
+        Ret {
+            st0: x.asin(),
+            ..Ret::default()
+        }
+    });
+}
+
 trait Trees {
     /// The families the trees' code reaches.
     fn trees(self) -> Diff;
+    /// [`Trees::trees`] without the crt family, for the tests that reach `asin`: the crt calls go by
+    /// address.
+    fn trees_crt_by_address(self) -> Diff;
     /// What `add` sets, for the settings several tests share.
     fn with(self, add: impl FnOnce(Diff) -> Diff) -> Diff;
 }
 
 impl Trees for Diff {
     fn trees(self) -> Diff {
-        self.family(&scene::SCENE)
-            .family(&speedtree::SPEEDTREE)
-            .family(&havok::HAVOK)
-            .family(&dispatch::DISPATCH)
-            .family(&animation::ANIMATION)
-            .family(&game_update::GAME_UPDATE)
-            .family(&collision::COLLISION)
-            .family(&multibound::MULTIBOUND)
-            .family(&extra_data::EXTRA_DATA)
-            .family(&forms::FORMS)
-            .family(&facegen::FACEGEN)
-            .family(&magic::MAGIC)
-            .family(&crt::CRT)
-            .family(&draw_f::DRAW_F)
-            .family(&leaf::LEAVES)
-            // `atan2`'s dispatcher and the cast inside `NiDynamicCast`.
-            .translation_calls_plainly(&[0x00ed_60eb, 0x0065_3290])
-            .max_calls(MAX_CALLS)
+        tree_families(self.family(&crt::CRT))
+    }
+
+    fn trees_crt_by_address(self) -> Diff {
+        tree_families(self).goes_by_address(CRT_BY_ADDRESS)
     }
 
     fn with(self, add: impl FnOnce(Diff) -> Diff) -> Diff {
         add(self)
     }
+}
+
+/// The families of [`Trees::trees`] but the crt family.
+fn tree_families(d: Diff) -> Diff {
+    d.family(&scene::SCENE)
+        .family(&speedtree::SPEEDTREE)
+        .family(&havok::HAVOK)
+        .family(&dispatch::DISPATCH)
+        .family(&animation::ANIMATION)
+        .family(&game_update::GAME_UPDATE)
+        .family(&collision::COLLISION)
+        .family(&multibound::MULTIBOUND)
+        .family(&extra_data::EXTRA_DATA)
+        .family(&forms::FORMS)
+        .family(&facegen::FACEGEN)
+        .family(&magic::MAGIC)
+        .family(&draw_f::DRAW_F)
+        .family(&leaf::LEAVES)
+        // `atan2`'s dispatcher and the cast inside `NiDynamicCast`.
+        .translation_calls_plainly(&[0x00ed_60eb, 0x0065_3290])
+        .max_calls(MAX_CALLS)
 }
