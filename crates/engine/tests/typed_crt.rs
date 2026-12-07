@@ -24,6 +24,19 @@ mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
 
+// Batch core-009 (part a): the conversions, the C++ frame code, the files, the floating-point
+// start-up and the stream positions.
+#[path = "typed_crt/cvt.rs"]
+mod cvt;
+#[path = "typed_crt/cxxframe.rs"]
+mod cxxframe;
+#[path = "typed_crt/files.rs"]
+mod files;
+#[path = "typed_crt/fpinit.rs"]
+mod fpinit;
+#[path = "typed_crt/io2.rs"]
+mod io2;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
@@ -4214,12 +4227,6 @@ fn eh_vector_copy_constructor_iterator() {
             e.mem.set_u32(a[0], w ^ 0x0101_0101);
             ret(a[0])
         });
-        e.register(0x00ec_5f70, |e, a| {
-            for w in a {
-                log(e, 0x5f70, *w);
-            }
-            ret(0)
-        });
         vec![
             OUT + 0x100,
             PAGE + 0x100,
@@ -4233,7 +4240,8 @@ fn eh_vector_copy_constructor_iterator() {
     .assert_same();
 }
 
-/// The iterator's `__finally` block: `__ArrayUnwind` of the elements made unless the loop was done.
+/// The iterator's `__finally` block: `__ArrayUnwind` (the family's) of the elements made unless the
+/// loop was done, the destructor logging each element.
 #[test]
 fn eh_vector_copy_constructor_finally() {
     Diff::new(entry!(
@@ -4249,10 +4257,8 @@ fn eh_vector_copy_constructor_finally() {
     ])
     .setup(|e, case| {
         glue_world(e);
-        e.register(0x00ec_5f70, |e, a| {
-            for w in a {
-                log(e, 0x5f70, *w);
-            }
+        e.register(DTOR, |e, a| {
+            log(e, DTOR, a[0]);
             ret(0)
         });
         vec![case.word(0), case.word(1), case.word(2), case.word(3), DTOR]
@@ -4421,7 +4427,8 @@ fn exit() {
         .assert_same();
 }
 
-/// The stdio terminator: `_fcloseall` only when the byte is set; the table freed, null or not.
+/// The stdio terminator: `_fcloseall` only when the byte is set (the family's, closing nothing: no
+/// streams past the standard three); the table freed, null or not.
 #[test]
 fn end_stdio() {
     Diff::new(entry!(0x00ec_dffb, glue::end_stdio()))
@@ -4434,10 +4441,6 @@ fn end_stdio() {
             e.mem.set_u32(0x0127_0a70, case.word(1));
             e.register(0x00ec_dac3, |e, _| {
                 log(e, 0xdac3, 0);
-                ret(0)
-            });
-            e.register(0x00ed_f400, |e, _| {
-                log(e, 0xf400, 0);
                 ret(0)
             });
             e.register(0x00ec_d291, |e, a| {

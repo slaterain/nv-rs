@@ -149,7 +149,7 @@ pub fn strncpy(e: &mut Engine, dest: u32, source: u32, count: u32) -> u32 {
 
 /// The `_LocaleUpdate` destructor `strtoxl` inlines: when the constructor set the "updated" byte
 /// (+0x0C), bit 1 of the thread data's `_ownlocale` (+0x70) is cleared.
-fn locale_update_release(e: &Engine, update: u32) {
+pub(crate) fn locale_update_release(e: &Engine, update: u32) {
     if e.mem.u8(update.wrapping_add(0xc)) != 0 {
         let at = e.mem.u32(update.wrapping_add(8)).wrapping_add(0x70);
         let own = e.mem.u32(at);

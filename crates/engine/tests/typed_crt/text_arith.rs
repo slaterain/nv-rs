@@ -14,8 +14,8 @@ use engine_typed::crt::{arith, text};
 /// A page of the locale infos, the ctype table, the locale objects and the texts `strtoxl` reads.
 const LOCALE: u32 = 0x0508_0000;
 /// A locale info with `mb_cur_max` 1 and one with 2, both with the table at [`TABLE`].
-const INFO: u32 = LOCALE;
-const MB_INFO: u32 = LOCALE + 0x200;
+pub(super) const INFO: u32 = LOCALE;
+pub(super) const MB_INFO: u32 = LOCALE + 0x200;
 /// The multibyte info the objects and the thread hold.
 const MBC: u32 = LOCALE + 0x100;
 /// Locale objects (`_locale_tstruct`: locale info, multibyte info) for each info.
@@ -111,10 +111,10 @@ fn with_getptd(
 
 /// How the locale is given: an object, a multibyte object, none with the thread's `_ownlocale` bit 1
 /// clear (so it is set and cleared again), none with it set.
-const LOCALE_KINDS: &[u32] = &[0, 1, 2, 3];
+pub(super) const LOCALE_KINDS: &[u32] = &[0, 1, 2, 3];
 
 /// The locales, the texts and the thread's locale; the locale argument for a kind.
-fn locales(e: &mut Engine, kind: u32) -> u32 {
+pub(super) fn locales(e: &mut Engine, kind: u32) -> u32 {
     e.map(LOCALE, 0x1000);
     for (info, mb_cur_max) in [(INFO, 1), (MB_INFO, 2)] {
         e.mem.set_u32(info + 0xac, mb_cur_max);
@@ -419,10 +419,11 @@ fn gcvt_s_stand_in(e: &mut Engine, a: &[u32]) -> Ret {
     ret(if a[4] == 0 { 0x16 } else { 0 })
 }
 
+/// `_gcvt` over `__gcvt_s`'s stand-in. `__gcvt_s` is the family's (batch core-009) and `_gcvt`
+/// reaches it by address, so the family is not named: its member is doubled on both sides.
 #[test]
 fn gcvt() {
     Diff::new(entry!(0x00ec_dd16, text::gcvt(f64, i32, u32) -> u32))
-        .family(&crt::CRT)
         .max_calls(MAX_CALLS)
         .inputs(&[
             Input::F64,

@@ -11,10 +11,11 @@
 //! What stands in, each logging its words: the imports (the system's answers chosen per case from
 //! the control page), the KERNEL32 procedures `GetProcAddress` gives (the FLS functions, and
 //! `EncodePointer`/`DecodePointer` as an XOR), the runtime's heap (`__calloc_crt`, `_malloc`,
-//! `free`), `__set_error_mode`, `strcpy_s`, `__invoke_watson`, `__crtMessageBoxA` and the exit
-//! routine `_amsg_exit` decodes. Everything else (`__decode_pointer`, `__encode_pointer`,
-//! `___set_flsgetvalue`, `_initptd`, `___addlocaleref`, `__mtterm`, `__init_pointers`,
-//! `_amsg_exit`, `__crtExitProcess`, the locale references, the string routines) runs as it is.
+//! `free`), `__set_error_mode`, `strcpy_s`, `__invoke_watson`, `LoadLibraryA` (no USER32, so
+//! `__crtMessageBoxA` shows nothing) and the exit routine `_amsg_exit` decodes. Everything else
+//! (`__decode_pointer`, `__encode_pointer`, `___set_flsgetvalue`, `_initptd`, `___addlocaleref`,
+//! `__mtterm`, `__init_pointers`, `_amsg_exit`, `__crtExitProcess`, `__crtMessageBoxA`, the locale
+//! references, the string routines) runs as it is.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -68,6 +69,7 @@ const GET_PROC_ADDRESS: u32 = 0x00fd_f0ac;
 const WRITE_FILE: u32 = 0x00fd_f0dc;
 const IS_DEBUGGER_PRESENT: u32 = 0x00fd_f0f0;
 const EXIT_PROCESS: u32 = 0x00fd_f0ec;
+const LOAD_LIBRARY_A: u32 = 0x00fd_f0b0;
 const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const SLEEP: u32 = 0x00fd_f104;
 const GET_CURRENT_PROCESS: u32 = 0x00fd_f110;
@@ -105,7 +107,6 @@ const FREE: u32 = 0x00ec_d291;
 const SET_ERROR_MODE: u32 = 0x00ee_1dac;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
-const CRT_MESSAGE_BOX_A: u32 = 0x00ee_1c43;
 
 /// The runtime's data.
 const FLS_INDEX: u32 = 0x011c_1cbc;
@@ -379,7 +380,7 @@ fn world(e: &mut Engine) {
             e.mem.u32(STRCPY_ANSWER)
         }),
         (INVOKE_WATSON, 0x7b08, zero),
-        (CRT_MESSAGE_BOX_A, 0x1c43, one),
+        (LOAD_LIBRARY_A, 0x90b0, zero),
         (EXIT_PROCESS, 0x90ec, zero),
     ] {
         stand_in(e, addr, tag, answer);
