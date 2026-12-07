@@ -2,7 +2,12 @@
 //! first-person objects (`SetWeapon1stPersonModel`) and world model (`SetWeaponWorldModelPath`), a
 //! form's equip type (`SetEquipType`), an armor model's texture swaps (`ClearArmorAltTexture`), an
 //! interior cell's lighting (`SetInteriorLightingTraitNumeric`) and an effect shader's data
-//! (`SetEffectShaderTraitNumeric`).
+//! (`SetEffectShaderTraitNumeric`). The getters and the other form traits are in the submodules
+//! [`weapon_traits`], [`visual_traits`] and [`idle_camera`].
+
+pub mod idle_camera;
+pub mod visual_traits;
+pub mod weapon_traits;
 
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
