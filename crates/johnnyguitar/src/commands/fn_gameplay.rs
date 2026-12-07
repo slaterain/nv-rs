@@ -2,6 +2,11 @@
 //! extra accuracy multiplier for an actor, an actor base, a combat style or a faction
 //! (`SetExtraAccuracyPenaltyMult`, [`crate::systems::npc_accuracy`]).
 
+pub mod casino;
+pub mod holotape;
+pub mod menus_hud;
+pub mod world;
+
 use super::Handlers;
 use crate::systems::npc_accuracy;
 use engine_core::prelude::*;

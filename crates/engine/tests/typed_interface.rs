@@ -6682,6 +6682,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_14da, "hud"),
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
+        (0x0079_8bb1, "interface"),
         (0x0079_d330, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),
