@@ -99,6 +99,15 @@ pub fn create_array(e: &mut Engine, script: u32) -> u32 {
     nvse::vars::create_array(e, nvse::vars::KEY_NUMBER, true, modi)
 }
 
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ArrayVar.cpp: ArrayAPI::CreateMap.
+/// `g_arrInterface->CreateMap(nullptr, nullptr, 0, scriptObj)`: an empty map keyed by number
+/// (the array is not packed), owned by the calling script's mod; its id. Elements are put in with
+/// [`nvse::vars::set_element`].
+pub fn create_map(e: &mut Engine, script: u32) -> u32 {
+    let modi = nvse::vars::script_mod_index(e, script);
+    nvse::vars::create_array(e, nvse::vars::KEY_NUMBER, false, modi)
+}
+
 // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ArrayVar.cpp: ArrayAPI::AppendElement and
 // ArrayVar::SetElementFromAPI.
 /// `AppendElement(arr, value)`: at the end of the packed array `id`, a form stored as its id (0 for

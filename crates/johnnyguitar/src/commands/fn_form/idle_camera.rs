@@ -6,11 +6,13 @@
 //! `SetCameraShotPath`, `GetCameraShotImageSpaceModifier`, `SetCameraShotImageSpaceModifier`).
 
 use super::{heap_free, is_type, FORM_BY_ID, SET_MODEL};
-use crate::commands::{console_echo, Handlers};
+use crate::commands::{
+    append_element, assign_array_result, console_echo, create_array, Element, Handlers,
+};
 use engine_core::prelude::*;
 use nvse::args::f64_to_i32;
 use nvse::commands::Read;
-use nvse::vars::{self, Container, Data, Key, Value, KEY_NUMBER};
+use nvse::vars::{self, Container, Data};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -127,9 +129,8 @@ fn set_idle_marker_trait_numeric(e: &mut Engine, w: &[u32]) -> Ret {
 fn get_idle_marker_animations(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     a.set_result(e, 0.0);
-    let modi = vars::script_mod_index(e, a.script);
-    let array = vars::create_array(e, KEY_NUMBER, true, modi);
-    a.set_result(e, f64::from(array));
+    let array = create_array(e, a.script);
+    assign_array_result(e, &a, array);
     let read = Read::of(e, &a);
     if let Some(marker) = idle_marker(e, &read) {
         let list = e.mem.u32(marker + IDLE_LIST);
@@ -137,12 +138,7 @@ fn get_idle_marker_animations(e: &mut Engine, w: &[u32]) -> Ret {
         if list != 0 {
             for i in 0..count {
                 let idle = e.mem.u32(list + 4 * i);
-                let id = if idle == 0 {
-                    0
-                } else {
-                    e.mem.u32(idle + FORM_ID)
-                };
-                vars::set_element(e, array, &Key::Number(f64::from(i)), Value::Form(id));
+                append_element(e, array, Element::Form(idle));
             }
         }
     }
