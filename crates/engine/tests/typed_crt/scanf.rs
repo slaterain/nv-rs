@@ -12,10 +12,11 @@
 //! What stands in, each logging its words and answering what the case's environment word ([`env`])
 //! says: `__calloc_crt`, `__recalloc_crt` (overridable, so translated), `free`, `_malloc_crt`,
 //! `_read` (which hands the stream's text over once, or nothing, or an error), the
-//! `MultiByteToWideChar` import (a byte 0xfe fails), and the input routine `_vscan_fn` is handed in
-//! its own test. Every member of the C runtime family the code reaches (`_LocaleUpdate`,
-//! `_isleadbyte_l`, `_isctype_l`, `strlen`, `memcpy`, `memset`, `_allmul`, `_fileno`, `_getbuf`,
-//! the pointer codings, `errno` and the invalid-parameter report) runs native on the typed side.
+//! `MultiByteToWideChar` import (a first byte 0xfe or the lead byte 0x9f fails), and the input
+//! routine `_vscan_fn` is handed in its own test. Every member of the C runtime family the code
+//! reaches (`_LocaleUpdate`, `_isleadbyte_l`, `_isctype_l`, `strlen`, `memcpy`, `memset`,
+//! `_allmul`, `_fileno`, `_getbuf`, the pointer codings, `errno` and the invalid-parameter report)
+//! runs native on the typed side.
 
 use super::*;
 use engine_typed::crt::scanf;
@@ -333,7 +334,7 @@ fn stand_ins(e: &mut Engine) {
         log(e, 0xf128, a[3]);
         log(e, 0xf128, a[5]);
         let first = e.mem.u8(a[2]);
-        if first == 0xfe {
+        if first == 0xfe || first == 0x9f {
             return ret(0);
         }
         if a[4] != 0 {
@@ -481,7 +482,17 @@ const SCANS: &[(&[u8], &[u8])] = &[
     (b"ab", b"a b"),
     (b"\xff1", b"%d"),
     (b"1e5", b"%5lf%n"),
+    (b"07", b"%x"),
+    (b"07", b"%1i"),
+    (b"017", b"%I64o"),
+    (b"ab 5", b"%*s %d"),
+    (b"xy 5", b"%*c%*[y] %d"),
+    (b"abd", b"%l[a-c]"),
+    (b"1e+5", b"%2f"),
 ];
+
+/// The [`SCANS`] rows with lead bytes in the text or the format.
+const MB_ROWS: &[u32] = &[52, 62, 63, 78];
 
 /// [`SCANS`] row `index` written to [`TEXT`] and [`FORMAT`], the four argument slots filled with
 /// 0x55 and listed at [`LIST`].
@@ -497,20 +508,30 @@ fn scan_case(e: &Engine, index: u32) -> [u32; 4] {
     slots
 }
 
+/// Every row in the environments, then the rows with lead bytes with the thread's locale the
+/// multibyte one, which `isleadbyte` reads for the format's literals.
 #[test]
 fn scanf_sscanf() {
-    Diff::new((0x00ec_a4a6, scanf::sscanf_entry as AbiFn))
-        .common()
-        .max_cases(400)
-        .inputs(&[Input::Of(&IDX[..SCANS.len()]), Input::Of(ENVS)])
-        .setup(scan(|e, case| {
-            let slots = scan_case(e, case.word(0));
-            let mut words = vec![TEXT, FORMAT];
-            words.extend(slots);
-            words
-        }))
-        .run()
-        .assert_same();
+    for inputs in [
+        [Input::Of(&IDX[..SCANS.len()]), Input::Of(ENVS)],
+        [
+            Input::Of(MB_ROWS),
+            Input::Of(&[THREAD_MB, LOCALE_CHANGED | THREAD_MB]),
+        ],
+    ] {
+        Diff::new((0x00ec_a4a6, scanf::sscanf_entry as AbiFn))
+            .common()
+            .max_cases(400)
+            .inputs(&inputs)
+            .setup(scan(|e, case| {
+                let slots = scan_case(e, case.word(0));
+                let mut words = vec![TEXT, FORMAT];
+                words.extend(slots);
+                words
+            }))
+            .run()
+            .assert_same();
+    }
 }
 
 #[test]
@@ -576,6 +597,8 @@ fn scanf_vscan_fn() {
             Input::Of(&[0, LOCALE]),
             Input::Of(&[0]),
         ])
+        // `strlen` reads a null string before the test of it.
+        .expect_stops(|case| case.word(0) == 0)
         .setup(scan(|e, case| {
             cstr(e, TEXT, b"some text");
             cstr(e, FORMAT, b"%s");
@@ -710,7 +733,8 @@ fn scanf_hextodec() {
 }
 
 /// `_mbtowc_l`: out or none; no text, an empty one, a byte, a lead byte with its second, a lead
-/// byte alone, a byte the conversion refuses; sizes 0, 1, 2; the C locale, the multibyte one, none.
+/// byte alone, a byte the conversion refuses, a lead byte it refuses with its second and alone;
+/// sizes 0, 1, 2; the C locale, the multibyte one, none.
 #[test]
 fn scanf_mbtowc_l() {
     Diff::new(entry!(0x00ee_3928, scanf::mbtowc_l(u32, u32, u32, u32) -> i32))
@@ -718,7 +742,16 @@ fn scanf_mbtowc_l() {
         .max_cases(300)
         .inputs(&[
             Input::Of(&[OUTS, 0]),
-            Input::Of(&[TEXT, 0, TEXT + 0x10, TEXT + 0x20, TEXT + 0x30, TEXT + 0x40]),
+            Input::Of(&[
+                TEXT,
+                0,
+                TEXT + 0x10,
+                TEXT + 0x20,
+                TEXT + 0x30,
+                TEXT + 0x40,
+                TEXT + 0x50,
+                TEXT + 0x60,
+            ]),
             Input::Of(&[2, 0, 1, 3]),
             Input::Of(&[LOCALE_MB, LOCALE, 0]),
             Input::Of(&[0, OWN_LOCALE, THREAD_MB]),
@@ -729,6 +762,8 @@ fn scanf_mbtowc_l() {
             cstr(e, TEXT + 0x20, b"\x82\x41");
             cstr(e, TEXT + 0x30, b"\x82");
             cstr(e, TEXT + 0x40, b"\xfe");
+            cstr(e, TEXT + 0x50, b"\x9f\x41");
+            cstr(e, TEXT + 0x60, b"\x9f");
             e.mem.set_u32(OUTS, 0x5555_5555);
             vec![case.word(0), case.word(1), case.word(2), case.word(3)]
         }))
