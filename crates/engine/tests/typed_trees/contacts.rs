@@ -2,6 +2,7 @@
 
 use super::leaves::{log_words, ROUNDING_BY_THREAD};
 use super::node::*;
+use super::rt_fixture::thread_data;
 use super::*;
 use engine_core::typed::diff::Case;
 use engine_typed::scene::tree_contacts;
@@ -412,29 +413,13 @@ fn random_world(e: &mut Engine, case: &Case) {
     });
 }
 
-/// `__getptd_noexit`'s imports: `GetLastError`, `SetLastError`, and `TlsGetValue` with a getter that
-/// finds no block; `__calloc_crt` has no memory for a new one.
-fn no_thread_data(e: &mut Engine) {
-    const FLS_GETTER: u32 = 0x00ff_5010;
-    for (at, answer) in [
-        (0x00fd_f094, 0),
-        (0x00fd_f1dc, 0),
-        (0x00fd_f044, FLS_GETTER),
-        (FLS_GETTER, 0),
-        (0x00ed_0d24, 0),
-    ] {
-        e.register_double(at, move |_, _| answer.into_ret());
-    }
-}
-
 fn update_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
     node_world(e);
     collector_world(e, case);
     random_world(e, case);
     // The C runtime's `sqrt` sets `errno` to `EDOM` on a NaN, which the native `NiPoint3::Length` leaves
     // out: it is set before. The thread has no data block, so `errno` is the static one.
-    e.map(0x011c_1000, 0x1000);
-    no_thread_data(e);
+    thread_data(e, 0);
     e.mem.set_u32(0x011c_18c0, 0x21);
     for (setting, value) in [
         (0x011d_5ea0, 5),

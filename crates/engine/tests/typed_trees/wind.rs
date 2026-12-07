@@ -1,6 +1,7 @@
 //! The trees' per-frame update and its wind.
 
 use super::manager::*;
+use super::rt_fixture::thread_data;
 use super::*;
 use engine_core::typed::diff::{MAIN_THREAD, OTHER_THREADS};
 use engine_core::units::crt::set_x87_control_word;
@@ -75,12 +76,6 @@ const ROUNDING: Wind = Wind {
     moves: false,
 };
 
-/// The C runtime's per-thread data, for the errno of a NaN's `fabs`.
-fn thread_data(e: &mut Engine) {
-    let data = dirty(e, 0x40);
-    stand_in(e, 0x00ed_1165, 0, move |_, _| data.into_ret());
-}
-
 fn wind_callees(e: &mut Engine, speed_at: u32, sway: f32, moves: bool) {
     let moved = move |e: &mut Engine| {
         if moves {
@@ -106,7 +101,9 @@ fn wind_callees(e: &mut Engine, speed_at: u32, sway: f32, moves: bool) {
 fn wind_world(e: &mut Engine, wind: Wind) -> Vec<u32> {
     manager_world(e);
     wind_constants(e);
-    thread_data(e);
+    // The C runtime's per-thread data, for the errno of a NaN's `fabs`.
+    let data = dirty(e, 0x40);
+    thread_data(e, data);
     let manager = manager(e);
     e.set_global(manager + 0x14, wind.speed);
     e.set_global(ELAPSED, wind.time);
