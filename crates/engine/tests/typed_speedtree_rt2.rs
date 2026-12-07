@@ -155,8 +155,9 @@ fn world(e: &mut Engine) {
 
 /// [`world`] without its CRT stand-ins, for tests that name the CRT family: `atan2`, `pow` and
 /// `asin` are members there and run as themselves (`pow` with [`POW_PLAIN`]). A test that reaches
-/// `atan2` or `asin` (the azimuth, the leaf geometry and billboards through the camera angles) or
-/// needs `pow` rounded (the transition values) has [`world`] and names no CRT family.
+/// `atan2` or `asin` (the azimuth, the leaf geometry and the 360-degree billboards through the
+/// camera angles) or needs `pow` rounded (the transition values) has [`world`] and names no CRT
+/// family.
 fn world_naming_crt(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -1001,7 +1002,8 @@ fn geometry_fixture(e: &mut Engine, c: &Case, world: fn(&mut Engine)) -> (u32, u
 }
 
 /// What the crt family's `pow` reaches plainly in its translation: its x87 body, its integer test and
-/// its two-argument error handler. The discrete levels' transition values reach `pow`.
+/// its two-argument error handler. The discrete levels' and the billboards' transition values reach
+/// `pow`.
 const POW_PLAIN: [u32; 3] = [0x00ec_9b5d, 0x00ec_9d22, 0x00ed_2720];
 
 const GEOMETRY_CASES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
@@ -1118,6 +1120,14 @@ fn geometry_flags() {
 #[test]
 fn billboard_records() {
     let setup = |e: &mut Engine, c: &Case, address: u32| {
+        // The 360-degree billboards reach `atan2` through the camera angles; the billboard geometry
+        // doesn't, and names the CRT family.
+        let reaches_atan2 = address == 0x00b0_c050;
+        let world = if reaches_atan2 {
+            world
+        } else {
+            world_naming_crt
+        };
         let (tree, out) = geometry_fixture(e, c, world);
         let current = e.mem.u32(tree) + 0x14;
         if c.word(0) >= 5 {
@@ -1144,7 +1154,9 @@ fn billboard_records() {
         if c.word(0) == 15 {
             // An azimuth beyond one turn makes the reversed level wrap more than once.
             e.mem.set_u16(tree + 0x54, 2);
-            e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
+            if reaches_atan2 {
+                e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
+            }
         }
         if address == 0x00b0_c050 {
             vec![tree, out, if c.word(0) >= 8 { 0x20 } else { 0 }]
@@ -1169,7 +1181,8 @@ fn billboard_records() {
         0x00b0_c4f0,
         geometry::get_billboard_geometry(Ptr<CSpeedTreeRT>, u32)
     ))
-    .string_families_by_address()
+    .string_families()
+    .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[
