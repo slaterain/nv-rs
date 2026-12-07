@@ -45,9 +45,9 @@ const SOUND_PATH_LENGTH: u32 = 0x38;
 /// `BSGameSound *`), `soundPlayingObjects` (+0x84, key to `NiPointer<NiAVObject>`) and
 /// `kMessageProcessingCS` (+0xF4, a `CRITICAL_SECTION`).
 const AUDIO_MANAGER: u32 = 0x011f_6ef0;
-const PLAYING_SOUNDS: u32 = AUDIO_MANAGER + 0x54;
-const SOUND_PLAYING_OBJECTS: u32 = AUDIO_MANAGER + 0x84;
-const MESSAGE_PROCESSING_CS: u32 = AUDIO_MANAGER + 0xf4;
+pub(crate) const PLAYING_SOUNDS: u32 = AUDIO_MANAGER + 0x54;
+pub(crate) const SOUND_PLAYING_OBJECTS: u32 = AUDIO_MANAGER + 0x84;
+pub(crate) const MESSAGE_PROCESSING_CS: u32 = AUDIO_MANAGER + 0xf4;
 /// An `NiTPointerMap`: `m_uiHashSize` (+4) and `m_ppkHashTable` (+8); an `NiTMapItem`: `m_pkNext`
 /// (+0), `m_key` (+4) and `m_val` (+8).
 const MAP_HASH_SIZE: u32 = 0x04;
@@ -57,16 +57,16 @@ const ITEM_KEY: u32 = 0x04;
 const ITEM_VALUE: u32 = 0x08;
 /// `BSGameSound`: `mapKey` (+4), `filePath` (+0x36, the text compared from its 11th byte on, past
 /// `data\sound\`) and `sourceSound` (+0x134).
-const GAME_SOUND_MAP_KEY: u32 = 0x04;
-const GAME_SOUND_FILE_PATH: u32 = 0x36;
+pub(crate) const GAME_SOUND_MAP_KEY: u32 = 0x04;
+pub(crate) const GAME_SOUND_FILE_PATH: u32 = 0x36;
 const FILE_PATH_SKIP: u32 = 0x0b;
 const GAME_SOUND_SOURCE: u32 = 0x134;
 /// `NiObject::IsFadeNode`, the virtual slot at `+0x10` (this for a `BSFadeNode`, else null), and
 /// `BSFadeNode::pLinkedObj` (+0xCC).
-const IS_FADE_NODE: u32 = 0x10;
-const FADE_NODE_LINKED_OBJ: u32 = 0xcc;
+pub(crate) const IS_FADE_NODE: u32 = 0x10;
+pub(crate) const FADE_NODE_LINKED_OBJ: u32 = 0xcc;
 /// `BSSoundHandle` (0xC bytes): `uiSoundID` (+0), `bAssumeSuccess` (+4, a byte), `uiState` (+8).
-const HANDLE_SIZE: u32 = 0x0c;
+pub(crate) const HANDLE_SIZE: u32 = 0x0c;
 const HANDLE_SOUND_ID: u32 = 0x00;
 const HANDLE_ASSUME_SUCCESS: u32 = 0x04;
 const HANDLE_STATE: u32 = 0x08;
@@ -74,34 +74,34 @@ const HANDLE_STATE: u32 = 0x08;
 /// thiscall: the milliseconds), `SetPosition` (`00AD8B60`, thiscall: the `NiPoint3` by value,
 /// three floats), `SetObjectToFollow` (`00AD8F20`, thiscall: the object) and `FadeInPlay`
 /// (`00AD8D60`, thiscall: the milliseconds).
-const HANDLE_STOP: u32 = 0x00ad_88f0;
-const HANDLE_FADE_OUT_AND_RELEASE: u32 = 0x00ad_8da0;
-const HANDLE_SET_POSITION: u32 = 0x00ad_8b60;
-const HANDLE_SET_OBJECT_TO_FOLLOW: u32 = 0x00ad_8f20;
-const HANDLE_FADE_IN_PLAY: u32 = 0x00ad_8d60;
+pub(crate) const HANDLE_STOP: u32 = 0x00ad_88f0;
+pub(crate) const HANDLE_FADE_OUT_AND_RELEASE: u32 = 0x00ad_8da0;
+pub(crate) const HANDLE_SET_POSITION: u32 = 0x00ad_8b60;
+pub(crate) const HANDLE_SET_OBJECT_TO_FOLLOW: u32 = 0x00ad_8f20;
+pub(crate) const HANDLE_FADE_IN_PLAY: u32 = 0x00ad_8d60;
 /// The pointer to the audio (`BSWin32Audio::GetSingleton`) and its `GetSoundHandleByFormID`
 /// (`00AD73B0`, thiscall: the handle it fills (the hidden return), the form id, the flags).
-const WIN32_AUDIO: u32 = 0x011f_6d98;
+pub(crate) const WIN32_AUDIO: u32 = 0x011f_6d98;
 const GET_SOUND_HANDLE_BY_FORM_ID: u32 = 0x00ad_73b0;
 /// `BSAudioManager::kAudioFlags_3D` and `kAudioFlags_100`.
-const AUDIO_FLAGS_3D: u32 = 0x02;
-const AUDIO_FLAGS_100: u32 = 0x100;
+pub(crate) const AUDIO_FLAGS_3D: u32 = 0x02;
+pub(crate) const AUDIO_FLAGS_100: u32 = 0x100;
 /// The pointer to the `PlayerCharacter` (`PlayerCharacter::GetSingleton`).
-const PLAYER: u32 = 0x011d_ea3c;
+pub(crate) const PLAYER: u32 = 0x011d_ea3c;
 /// `TESObjectREFR::GetPos`, the virtual slot at `+0x1F4` (the address of the position's three
 /// floats), and `renderState` (+0x64, its `rootNode` +0x14).
-const GET_POS: u32 = 0x1f4;
+pub(crate) const GET_POS: u32 = 0x1f4;
 const REF_RENDER_STATE: u32 = 0x64;
 const RENDER_STATE_ROOT: u32 = 0x14;
 /// The game's `EnterCriticalSection` and `LeaveCriticalSection` (the exe's KERNEL32 import slots),
 /// which `CSLock` calls.
-const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
-const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
+pub(crate) const ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
+pub(crate) const LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Gamebryo/NiTMapBase.inl:
 // NiTMapBase::GetFirstPos.
 /// The map's first position: the head of its first non-empty bucket; 0 for none.
-fn first_pos(e: &Engine, map: u32) -> u32 {
+pub(crate) fn first_pos(e: &Engine, map: u32) -> u32 {
     let size = e.mem.u32(map + MAP_HASH_SIZE);
     let table = e.mem.u32(map + MAP_HASH_TABLE);
     (0..size)
@@ -114,7 +114,7 @@ fn first_pos(e: &Engine, map: u32) -> u32 {
 // NiTMapBase::GetNext.
 /// The key and value of the item at `pos`, and `pos` moved on: to the item's next in its chain,
 /// else to the head of the first non-empty bucket after the item's own (`key % size`), else 0.
-fn get_next(e: &Engine, map: u32, pos: &mut u32) -> (u32, u32) {
+pub(crate) fn get_next(e: &Engine, map: u32, pos: &mut u32) -> (u32, u32) {
     let item = *pos;
     let key = e.mem.u32(item + ITEM_KEY);
     let value = e.mem.u32(item + ITEM_VALUE);
@@ -136,7 +136,7 @@ fn get_next(e: &Engine, map: u32, pos: &mut u32) -> (u32, u32) {
 // NiTMapBase::GetAt.
 /// The value of `key`, from the chain of its bucket (`key % size`); none when it is not there
 /// (`GetAt` then leaves its output as it was).
-fn get_at(e: &Engine, map: u32, key: u32) -> Option<u32> {
+pub(crate) fn get_at(e: &Engine, map: u32, key: u32) -> Option<u32> {
     let size = e.mem.u32(map + MAP_HASH_SIZE);
     let table = e.mem.u32(map + MAP_HASH_TABLE);
     let mut item = e.mem.u32(table + 4 * (key % size));
@@ -176,7 +176,7 @@ fn str_begins_ci(e: &Engine, left: u32, right: u32) -> u8 {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.h:
 // TESObjectREFR::Get3DSimple.
 /// The reference's root node: its render state's (+0x64) `rootNode` (+0x14); null without one.
-fn get_3d_simple(e: &Engine, refr: u32) -> u32 {
+pub(crate) fn get_3d_simple(e: &Engine, refr: u32) -> u32 {
     let state = e.mem.u32(refr + REF_RENDER_STATE);
     if state == 0 {
         0
@@ -188,7 +188,7 @@ fn get_3d_simple(e: &Engine, refr: u32) -> u32 {
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameSound.h:
 // BSSoundHandle::BSSoundHandle.
 /// A new handle at `at`: the sound id -1, `bAssumeSuccess` false, the state 0.
-fn new_handle(e: &mut Engine, at: u32) {
+pub(crate) fn new_handle(e: &mut Engine, at: u32) {
     e.mem.set_u32(at + HANDLE_SOUND_ID, u32::MAX);
     e.mem.set_u8(at + HANDLE_ASSUME_SUCCESS, 0);
     e.mem.set_u32(at + HANDLE_STATE, 0);
@@ -196,7 +196,7 @@ fn new_handle(e: &mut Engine, at: u32) {
 
 /// `BSSoundHandle handle; handle.uiSoundID = key;` then `handle.Stop()`, or with `fade`
 /// `handle.FadeOutAndRelease(fade)` (milliseconds).
-fn stop_sound_of(e: &mut Engine, key: u32, fade: Option<u32>) {
+pub(crate) fn stop_sound_of(e: &mut Engine, key: u32, fade: Option<u32>) {
     e.with_stack(HANDLE_SIZE, |e, handle| {
         new_handle(e, handle.addr());
         e.mem.set_u32(handle.addr() + HANDLE_SOUND_ID, key);
@@ -345,4 +345,4 @@ fn play_sound_fade(e: &mut Engine, w: &[u32]) -> Ret {
 
 #[cfg(test)]
 #[path = "sounds_tests.rs"]
-mod tests;
+pub(crate) mod tests;

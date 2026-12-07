@@ -40,6 +40,31 @@ pub const ERROR_ACCESS_DENIED: u32 = 5;
 pub const ERROR_NOT_SUPPORTED: u32 = 50;
 pub const ERROR_ALREADY_EXISTS: u32 = 183;
 
+/// Whether one part of a name is a DOS device's name: the text before its first `.`, without
+/// trailing spaces and dots, compared without case (the superscript digits as the ANSI code
+/// page has them, `0xB9`, `0xB2`, `0xB3`, and in UTF-8, `C2 B9`, `C2 B2`, `C2 B3`).
+pub fn is_device(part: &[u8]) -> bool {
+    let base = part.split(|&b| b == b'.').next().unwrap_or(part);
+    let end = base
+        .iter()
+        .rposition(|&b| b != b' ' && b != b'.')
+        .map_or(0, |i| i + 1);
+    let base = base[..end].to_ascii_uppercase();
+    match base.as_slice() {
+        b"CON" | b"PRN" | b"AUX" | b"NUL" | b"CONIN$" | b"CONOUT$" => true,
+        [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] => {
+            d.is_ascii_digit() || matches!(d, 0xb9 | 0xb2 | 0xb3)
+        }
+        // The same superscripts spelt in UTF-8 (`C2 B9`...), which the file layer reads as UTF-8
+        // when the part is valid UTF-8 (the platform's `files::real_path`): the same device
+        // (REVIEW-642b).
+        [b'C', b'O', b'M', 0xc2, d] | [b'L', b'P', b'T', 0xc2, d] => {
+            matches!(d, 0xb9 | 0xb2 | 0xb3)
+        }
+        _ => false,
+    }
+}
+
 /// The platform layer's calls ([`install`]). Errors are Windows' codes for what the same call
 /// would answer there.
 pub struct ModFileCalls {
