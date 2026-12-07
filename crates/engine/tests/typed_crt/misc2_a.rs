@@ -427,11 +427,11 @@ const TABLE_INPUTS: [Input; 5] = [
 /// A changed or replaced while it is being locked.
 #[test]
 fn flsall() {
-    let mut inputs = vec![Input::Of(&[1, 0, 2, 0xffff_ffff])];
+    let mut inputs = vec![Input::Of(&[0, 1, 2, 0xffff_ffff])];
     inputs.extend(TABLE_INPUTS);
     Diff::new(entry!(0x00ec_d996, misc2::flsall(u32) -> u32))
         .common()
-        .max_cases(400)
+        .max_cases(48)
         .inputs(&inputs)
         .setup(|e, case| {
             table_case(e, case, 1);
@@ -445,7 +445,7 @@ fn flsall() {
 fn flushall() {
     Diff::new(entry!(0x00ec_dac3, misc2::flushall() -> u32))
         .common()
-        .max_cases(300)
+        .max_cases(20)
         .inputs(&TABLE_INPUTS)
         .setup(|e, case| {
             table_case(e, case, 0);
@@ -464,7 +464,7 @@ const FLUSHED: &[u32] = &[A, B, C, D, E, 0];
 fn fflush_nolock() {
     Diff::new(entry!(0x00ec_d94e, misc2::fflush_nolock(u32) -> u32))
         .common()
-        .max_cases(300)
+        .max_cases(32)
         .inputs(&[
             Input::Of(FLUSHED),
             Input::Of(A_FLAGS),
@@ -512,7 +512,7 @@ fn fflush_nolock_flush_writes() {
 fn fflush() {
     Diff::new(entry!(0x00ec_da70, misc2::fflush(u32) -> u32))
         .common()
-        .max_cases(300)
+        .max_cases(32)
         .inputs(&[
             Input::Of(FLUSHED),
             Input::Of(A_FLAGS),

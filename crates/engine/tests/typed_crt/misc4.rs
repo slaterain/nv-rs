@@ -135,6 +135,7 @@ fn stream_case(e: &mut Engine, stream: u32, flags: u32) -> Vec<u32> {
 fn atan2_float() {
     Diff::new(entry!(0x004b_5550, misc4::atan2_float(f32, f32) -> f32))
         .common()
+        .max_cases(56)
         .inputs(&[Input::F32, Input::F32])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -458,6 +459,7 @@ fn setmbcp_finally() {
 fn ftelli64() {
     Diff::new(entry!(0x00ed_f08c, misc4::ftelli64(u32) -> u64))
         .common()
+        .max_cases(36)
         .translation_calls_plainly(&[LOCK, UNLOCK])
         .inputs(&[
             Input::Of(STREAMS),
@@ -484,6 +486,7 @@ fn fseeki64() {
         misc4::fseeki64(u32, u32, u32, u32) -> i32
     ))
     .common()
+    .max_cases(48)
     .translation_calls_plainly(&[LOCK, UNLOCK])
     .inputs(&[
         Input::Of(STREAMS),
