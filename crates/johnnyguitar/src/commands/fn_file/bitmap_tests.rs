@@ -3,6 +3,7 @@
 
 use super::super::test_files as files;
 use super::*;
+use crate::commands::{LOCAL_DATA, SCRIPT_VAR_LIST, VAR_INFO_NAME};
 use crate::test_support::*;
 
 /// A 24-bit bitmap of `width` by the rows given top first (each pixel red, green, blue), stored
@@ -140,6 +141,23 @@ fn a_pixel_is_put_in_the_named_variables() {
         [5.0, 6.0, 15.0],
         "a name no variable has (the case counts) sets nothing"
     );
+}
+
+/// A variable whose name's text is null (which 5.28 reads unchecked when the lengths match) is
+/// passed over for a later one of the name.
+#[test]
+fn a_variable_without_its_name_text_is_passed_over() {
+    files::fresh();
+    let mut e = engine(true);
+    files::put("x.bmp", &bitmap(1, &[&[[1, 2, 3]]]));
+    let locals = variables(
+        &mut e,
+        &[("r", true), ("r", true), ("g", true), ("b", true)],
+    );
+    let first = e.mem.u32(SCRIPT + SCRIPT_VAR_LIST);
+    e.mem.set_u32(first + VAR_INFO_NAME, 0);
+    pixel(&mut e, b"x.bmp", [b"r", b"g", b"b"], 0, 0);
+    assert_eq!(values(&e, &locals), [-1.0, 1.0, 2.0, 3.0]);
 }
 
 /// A column or row past the bitmap's width or height, a file the seam does not give (a `..` that

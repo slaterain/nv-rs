@@ -4,7 +4,7 @@
 //! ([`super::paths::game_folder_file`]).
 
 use super::paths::{game_folder_file, MAX_PATH};
-use crate::commands::Handlers;
+use crate::commands::{set_var_by_name, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
 use nvse::{handled, CommandArgs};
@@ -23,12 +23,6 @@ const NAME_BUFFER: usize = 64;
 const HEADER_SIZE: usize = 54;
 const HEADER_WIDTH: usize = 18;
 const HEADER_HEIGHT: usize = 22;
-/// The script's variable list (`Script::varList`, +0x4C: the head node, its data +0 and next +4)
-/// and a `VariableInfo`'s index (+0) and name (`BSString` +0x18: the text, its length +0x1C).
-const SCRIPT_VAR_LIST: u32 = 0x4c;
-const VAR_INFO_NAME: u32 = 0x18;
-/// A `ScriptLocal`'s value (+8, a double).
-const LOCAL_DATA: u32 = 8;
 
 /// The byte at `at` in the file, 0 past its end.
 fn byte(file: &[u8], at: i64) -> u8 {
@@ -78,35 +72,6 @@ fn read_bmp24(file: &[u8], x: u32, y: u32) -> Option<[u8; 3]> {
     Some([row_byte(0), row_byte(1), row_byte(2)])
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/misc.cpp: setVarByName.
-/// The script's variables in its list's order: the first whose name (its `BSString`'s length of
-/// text) is `name` and whose local the event list holds gets `value` (a float, kept as the
-/// local's double); a variable without a local is passed over.
-fn set_var_by_name(e: &mut Engine, a: &CommandArgs, name: &[u8], value: f32) {
-    let mut node = a.script + SCRIPT_VAR_LIST;
-    while node != 0 {
-        let info = e.mem.u32(node);
-        if info != 0 {
-            let text = e.mem.u32(info + VAR_INFO_NAME);
-            let length = match e.mem.u16(info + VAR_INFO_NAME + 4) {
-                u16::MAX => e.mem.cstr(text).len() as u32,
-                length => u32::from(length),
-            };
-            let named = (0..length)
-                .map(|i| e.mem.u8(text + i))
-                .eq(name.iter().copied());
-            if named {
-                let local = nvse::args::event_list_variable(e, a.event_list, e.mem.u32(info));
-                if local != 0 {
-                    e.mem.set_f64(local + LOCAL_DATA, f64::from(value));
-                    return;
-                }
-            }
-        }
-        node = e.mem.u32(node + 4);
-    }
-}
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_file.cpp:
 // Cmd_GetPixelFromBMP_Execute.
 /// A bitmap's path in the game's folder (a `MAX_PATH` buffer), the names of three variables of the
@@ -130,7 +95,7 @@ fn get_pixel_from_bmp(e: &mut Engine, w: &[u32]) -> Ret {
     };
     if let Some([blue, green, red]) = read_bmp24(&file, x, y) {
         for (name, value) in names.iter().zip([red, green, blue]) {
-            set_var_by_name(e, &a, name, f32::from(value));
+            set_var_by_name(e, a.script, a.event_list, name, f32::from(value));
         }
     }
     handled(true)

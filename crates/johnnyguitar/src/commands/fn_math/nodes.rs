@@ -3,9 +3,9 @@
 //! nodes (`Get3DDistanceBetweenNiNodes`), from an actor's last hit to its named node
 //! (`Get3DDistanceFromHitToNiNode`), and `JGLegacyWorldToScreen`.
 
-use super::{point_distance, set_var};
+use super::point_distance;
 use crate::commands::fn_gamebryo::scene;
-use crate::commands::{console_echo, Handlers};
+use crate::commands::{console_echo, set_var_by_name, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::{arg_in_buffer, Read};
 use nvse::{handled, CommandArgs};
@@ -34,14 +34,6 @@ const IS_ACTOR: u32 = 0x100;
 pub(crate) const BASE_PROCESS: u32 = 0x68;
 pub(crate) const GET_HIT_DATA: u32 = 0x770;
 pub(crate) const IMPACT_POSITION: u32 = 0x38;
-
-/// `Script::varList` (its head node at +0x4C; a node's data +0, next +4) and a `VariableInfo`'s
-/// `idx` (+0) and `name` (a `BSStringT`: its text +0x18, its length +0x1C, 0xFFFF for one to be
-/// measured).
-const SCRIPT_VARS: u32 = 0x4c;
-const VAR_NAME_TEXT: u32 = 0x18;
-const VAR_NAME_LENGTH: u32 = 0x1c;
-const MEASURED: u16 = 0xffff;
 
 fn point(e: &Engine, at: u32) -> [f32; 3] {
     std::array::from_fn(|i| e.mem.f32(at + 4 * i as u32))
@@ -110,42 +102,6 @@ fn get_3d_distance_from_hit_to_ni_node(e: &mut Engine, w: &[u32]) -> Ret {
     );
     a.set_result(e, f64::from(distance));
     handled(true)
-}
-
-/// A `BSStringT`'s text at `at` (its pointer, then its length; a length of 0xFFFF measured up to
-/// the 0).
-fn string_text(e: &Engine, at: u32) -> Vec<u8> {
-    let text = e.mem.u32(at);
-    let length = e.mem.u16(at + VAR_NAME_LENGTH - VAR_NAME_TEXT);
-    if length == MEASURED {
-        return e.mem.cstr(text);
-    }
-    let mut out = vec![0u8; usize::from(length)];
-    if length != 0 {
-        e.mem.read(text, &mut out);
-    }
-    out
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/misc.cpp: setVarByName.
-/// The first of the script's variables named `name` (case counts) that the event list holds set to
-/// the value; nothing when none is. No script: nothing.
-fn set_var_by_name(e: &mut Engine, script: u32, events: u32, name: &[u8], value: f32) {
-    if script == 0 {
-        return;
-    }
-    let mut node = script + SCRIPT_VARS;
-    while node != 0 {
-        let info = e.mem.u32(node);
-        if info != 0 && string_text(e, info + VAR_NAME_TEXT) == name {
-            let local = nvse::args::event_list_variable(e, events, e.mem.u32(info));
-            if local != 0 {
-                set_var(e, local, f64::from(value));
-                return;
-            }
-        }
-        node = e.mem.u32(node + 4);
-    }
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:

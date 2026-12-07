@@ -4,7 +4,7 @@
 //! variables named by the script (`GetLinearVelocity`).
 
 use crate::commands::fn_gamebryo::scene::with_fixed_string;
-use crate::commands::Handlers;
+use crate::commands::{set_var_by_name, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::{arg_in_buffer, Read};
 use nvse::{handled, CommandArgs};
@@ -119,14 +119,6 @@ const REF_OBJECT: u32 = 8;
 /// floats).
 const MOTION_TYPE: u32 = 0xe8;
 const LIN_VELOCITY: u32 = 0x1b0;
-/// `Script::varList` (+0x4C, a `tList<VariableInfo>` whose head node is in the script),
-/// `VariableInfo::idx` (+0) and `name` (+0x18: `pString`, then `usLength` (16 bits) at +0x1C),
-/// and `ScriptLocal::data` (+8, a `double`).
-const SCRIPT_VAR_LIST: u32 = 0x4c;
-const VAR_INFO_INDEX: u32 = 0;
-const VAR_INFO_NAME: u32 = 0x18;
-const VAR_INFO_NAME_LENGTH: u32 = 0x1c;
-const LOCAL_DATA: u32 = 8;
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GetLinearVelocity_Execute.
@@ -200,44 +192,6 @@ fn node_named(e: &mut Engine, root: u32, name: &[u8]) -> u32 {
         return 0;
     }
     e.vcall(found, IS_NODE, &args![]).u32()
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/misc.cpp: setVarByName.
-/// The script's variables in order: the first whose name is `name` (its `usLength` bytes, the
-/// whole text for a length of 0xFFFF) and whose local the event list holds gets `value` there; a
-/// variable of that name without a local is passed over. A name no variable has changes nothing.
-fn set_var_by_name(e: &mut Engine, script: u32, event_list: u32, name: &[u8], value: f32) {
-    let mut node = script + SCRIPT_VAR_LIST;
-    while node != 0 {
-        let info = e.mem.u32(node);
-        if info != 0 && variable_name(e, info) == name {
-            let index = e.mem.u32(info + VAR_INFO_INDEX);
-            let local = nvse::args::event_list_variable(e, event_list, index);
-            if local != 0 {
-                e.mem.set_f64(local + LOCAL_DATA, f64::from(value));
-                return;
-            }
-        }
-        node = e.mem.u32(node + 4);
-    }
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Bethesda/BSStringT.inl:
-// BSStringT::GetLength.
-/// A variable's name as 5.28 views it: `usLength` bytes of its text, or the text up to its 0 for
-/// a length of 0xFFFF. A null text (5.28 views it unchecked) is the empty name.
-fn variable_name(e: &Engine, info: u32) -> Vec<u8> {
-    let text = e.mem.u32(info + VAR_INFO_NAME);
-    let length = e.mem.u16(info + VAR_INFO_NAME_LENGTH);
-    if text == 0 {
-        return Vec::new();
-    }
-    if length == u16::MAX {
-        return nvse::table::guest_text(e, text);
-    }
-    let mut out = vec![0; usize::from(length)];
-    e.mem.read(text, &mut out);
-    out
 }
 
 #[cfg(test)]

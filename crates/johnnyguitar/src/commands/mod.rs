@@ -177,3 +177,60 @@ pub fn assign_array_result(e: &mut Engine, a: &nvse::CommandArgs, id: u32) -> bo
     a.set_result(e, f64::from(id));
     true
 }
+
+/// `Script::varList` (+0x4C, a `tList<VariableInfo>` whose head node is in the script: a node's
+/// data +0, next +4), `VariableInfo::idx` (+0) and `name` (+0x18: `pString`, then `usLength` (16
+/// bits) at +0x1C, 0xFFFF for one to be measured), and `ScriptLocal::data` (+8, a `double`).
+pub(crate) const SCRIPT_VAR_LIST: u32 = 0x4c;
+pub(crate) const VAR_INFO_INDEX: u32 = 0;
+pub(crate) const VAR_INFO_NAME: u32 = 0x18;
+pub(crate) const VAR_INFO_NAME_LENGTH: u32 = 0x1c;
+const MEASURED: u16 = 0xffff;
+pub(crate) const LOCAL_DATA: u32 = 8;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/misc.cpp: setVarByName.
+/// The script's variables in its list's order: the first whose name is `name` ([`named`]) and
+/// whose local the event list holds gets `value` (a float, kept as the local's double); a variable
+/// of that name without a local is passed over, and a name no variable has changes nothing. 5.28
+/// reads the script unchecked: here no script changes nothing.
+pub(crate) fn set_var_by_name(
+    e: &mut Engine,
+    script: u32,
+    event_list: u32,
+    name: &[u8],
+    value: f32,
+) {
+    if script == 0 {
+        return;
+    }
+    let mut node = script + SCRIPT_VAR_LIST;
+    while node != 0 {
+        let info = e.mem.u32(node);
+        if info != 0 && named(e, info, name) {
+            let index = e.mem.u32(info + VAR_INFO_INDEX);
+            let local = nvse::args::event_list_variable(e, event_list, index);
+            if local != 0 {
+                e.mem.set_f64(local + LOCAL_DATA, f64::from(value));
+                return;
+            }
+        }
+        node = e.mem.u32(node + 4);
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Bethesda/BSStringT.inl:
+// BSStringT::GetLength, with JG/misc/misc.cpp's `std::string_view` comparison.
+/// Whether a variable's name is `name` (case counts): its length first (`usLength`, or its text
+/// measured up to its 0 for a length of 0xFFFF), then its bytes. 5.28 reads a null text unchecked
+/// where it must read it (to measure it, or to compare it with a name of its length): here a null
+/// text measures as empty and equals no name of its length but the empty one.
+fn named(e: &Engine, info: u32, name: &[u8]) -> bool {
+    let text = e.mem.u32(info + VAR_INFO_NAME);
+    match e.mem.u16(info + VAR_INFO_NAME_LENGTH) {
+        MEASURED => nvse::table::guest_text(e, text) == name,
+        length => {
+            usize::from(length) == name.len()
+                && (length == 0 || text != 0 && e.mem.bytes(text, u32::from(length)) == name)
+        }
+    }
+}
