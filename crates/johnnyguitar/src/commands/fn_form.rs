@@ -2,14 +2,23 @@
 //! first-person objects (`SetWeapon1stPersonModel`) and world model (`SetWeaponWorldModelPath`), a
 //! form's equip type (`SetEquipType`), an armor model's texture swaps (`ClearArmorAltTexture`), an
 //! interior cell's lighting (`SetInteriorLightingTraitNumeric`) and an effect shader's data
-//! (`SetEffectShaderTraitNumeric`). The getters and the other form traits are in the submodules
-//! [`weapon_traits`], [`visual_traits`] and [`idle_camera`].
+//! (`SetEffectShaderTraitNumeric`). The other form commands are in the submodules, by topic:
+//! weapons and armour ([`weapon_traits`]), lighting, image space modifiers, effect shaders and body
+//! parts ([`visual_traits`]), idle markers and camera shots ([`idle_camera`]), notes ([`notes`]),
+//! races and face gen ([`race_facegen`]), sounds and music ([`sounds_music`]), factions and quests
+//! ([`factions_quests`]), effects and recipes ([`effects_recipes`]), references ([`references`]),
+//! cells and worldspaces ([`cells`]), the barter menu's hidden items ([`barter`]) and the
+//! `CallPer…` commands ([`call_per_ref`]).
 
+pub mod barter;
+pub mod call_per_ref;
+pub mod cells;
 pub mod effects_recipes;
 pub mod factions_quests;
 pub mod idle_camera;
 pub mod notes;
 pub mod race_facegen;
+pub mod references;
 pub mod sounds_music;
 pub mod visual_traits;
 pub mod weapon_traits;
