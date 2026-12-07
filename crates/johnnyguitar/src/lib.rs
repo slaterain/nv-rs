@@ -212,10 +212,13 @@ fn plugin(listed: bool) -> nvse::plugins::BuiltIn {
 /// record in xNVSE's list (not listed). Off: nothing (the exe's path everywhere).
 pub fn install(e: &mut Engine) {
     // Made before the threads start, row on or off, so every thread's engine shares them (xNVSE's
-    // removal and JIP's two readers ask the store whether it is on from any thread).
+    // removal and JIP's two readers ask the store whether it is on from any thread; a script on
+    // any thread reads the camera copy and the time played's start).
     editor_ids::store(e);
     e.ext_free::<editor_ids::ConflictLog>();
     e.ext_free::<StoringSetters>();
+    e.ext_free::<world_to_screen::CameraData>();
+    e.ext_free::<commands::fn_utility::StartTicks>();
     let answers = e.ext::<JohnnyGuitar>().row_installed;
     e.ext::<JohnnyGuitar>().answers_installed = answers;
     if answers {

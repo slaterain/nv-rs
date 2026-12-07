@@ -108,3 +108,20 @@ fn time_played_echoes_the_result_alone() {
         ]
     );
 }
+
+/// Real threads: the start is made at the install, so a thread's engine (made from main's
+/// afterwards) counts from the start the deferred start wrote on main, not from 0.
+#[test]
+fn a_threads_engine_shares_the_start() {
+    let mut e = engine(true);
+    let mut thread = Engine::new();
+    e.share_slots_for_test(&mut thread);
+    let clock = std::rc::Rc::new(std::cell::Cell::new(1_000u32));
+    for engine in [&mut e, &mut thread] {
+        let c = clock.clone();
+        engine.register_double(TICK_COUNT, move |_, _| c.get().into_ret());
+    }
+    deferred_init(&mut e);
+    clock.set(121_000);
+    assert_eq!(time_played(&mut thread, 1), Some(120.0));
+}

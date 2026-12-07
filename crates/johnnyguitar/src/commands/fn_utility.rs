@@ -181,9 +181,11 @@ fn get_pip_boy_mode(e: &mut Engine, w: &[u32]) -> Ret {
 // ---- the time played ----
 
 /// The game's millisecond clock (`00457FE0`, `cdecl`: its `GetTickCount` import), which
-/// JohnnyGuitar reads directly; the clock at the deferred start (`g_initialTickCount`, 0 before).
+/// JohnnyGuitar reads directly. [`StartTicks`] is 5.28's `g_initialTickCount` (0 before).
 const TICK_COUNT: u32 = 0x0045_7fe0;
 
+/// The clock at the deferred start: made at the install, before the threads start, so every
+/// thread's engine reads the one start.
 #[derive(Default)]
 pub struct StartTicks(pub std::sync::atomic::AtomicU32);
 

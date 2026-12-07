@@ -30,7 +30,8 @@ pub struct CameraParams {
 }
 
 /// JG's `JGGameCamera` (its two blocks, `CamPos` and `WorldMatrx`, are allocated uninitialised at
-/// JG's load; here it is zero until the first copy).
+/// JG's load; here it is zero until the first copy). Made at the install, before the threads
+/// start, so every thread's engine shares the one copy.
 #[derive(Default)]
 pub struct CameraData(pub Mutex<CameraParams>);
 

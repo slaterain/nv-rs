@@ -98,11 +98,10 @@ fn not_installed_nothing_answers() {
     assert!(e.script_tables().max_opcode <= LERP);
 }
 
-/// The camera copy at the end of `SetCameraFOV`: taken only for the world scene graph's camera at
-/// the player's world field of view; WorldToScreen then projects with it.
-#[test]
-fn the_camera_is_copied_for_the_world_camera_only() {
-    let mut e = engine(true);
+/// The world scene graph (its camera returned) and the player at a world field of view of 75,
+/// for the seam at the end of `SetCameraFOV`; the camera at world position (1, 2, 3) with a
+/// viewport of (0, 1, 1, 0).
+fn world_camera(e: &mut Engine) -> u32 {
     let graph = e.mem.alloc(0x100);
     let camera = e.mem.alloc(0x120);
     e.mem.set_u32(graph + 0xac, camera);
@@ -120,6 +119,15 @@ fn the_camera_is_copied_for_the_world_camera_only() {
     e.mem.set_f32(camera + 0x68 + 0x2c, 3.0);
     e.mem.set_f32(camera + 0x104, 1.0);
     e.mem.set_f32(camera + 0x108, 1.0);
+    camera
+}
+
+/// The camera copy at the end of `SetCameraFOV`: taken only for the world scene graph's camera at
+/// the player's world field of view; WorldToScreen then projects with it.
+#[test]
+fn the_camera_is_copied_for_the_world_camera_only() {
+    let mut e = engine(true);
+    let camera = world_camera(&mut e);
     // Another field of view: no copy.
     e.site(0x00c5_244a, &[camera, 90.0f32.to_bits()]);
     assert_eq!(
@@ -137,6 +145,20 @@ fn the_camera_is_copied_for_the_world_camera_only() {
     let copy = world_to_screen::camera(&mut e);
     assert_eq!(copy.world, [1.0, 2.0, 3.0]);
     assert_eq!(copy.port, [0.0, 1.0, 1.0, 0.0]);
+}
+
+/// Real threads: the copy is made at the install, so a thread's engine (made from main's
+/// afterwards) reads the copy the seam took on main, not a zero camera of its own.
+#[test]
+fn a_threads_engine_shares_the_camera_copy() {
+    let mut e = engine(true);
+    let mut thread = Engine::new();
+    e.share_slots_for_test(&mut thread);
+    let camera = world_camera(&mut e);
+    e.site(0x00c5_244a, &[camera, 75.0f32.to_bits()]);
+    let copy = world_to_screen::camera(&mut thread);
+    assert_eq!(copy.world, [1.0, 2.0, 3.0]);
+    assert_eq!(copy, world_to_screen::camera(&mut e));
 }
 
 /// The opcodes of the commands built here are their 5.28 slots' (`JG/JohnnyGuitarNVSE.cpp`'s
