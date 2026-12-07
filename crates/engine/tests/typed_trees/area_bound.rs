@@ -330,35 +330,39 @@ fn area_bound_copy_box() {
         .assert_same();
 }
 
-/// `setMin4` and `setMax4` of two vectors, into another one or (as the area calls them) the first.
+/// The cases of `setMin4` and `setMax4`: two vectors, into another one or (as the area calls them) the
+/// first.
+fn of_two_vectors(diff: Diff) -> Diff {
+    diff.trees()
+        .ignore_calls(IN_PLACE)
+        .inputs(&[Input::Flag, Input::F32, Input::F32, Input::F32, Input::F32])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| {
+            world(e);
+            let first = dirty(e, 0x10);
+            let second = dirty(e, 0x10);
+            let [a, b, c, d] = [1, 2, 3, 4].map(|i| case.f32(i));
+            set_floats(e, first, &[a, b, c, d]);
+            set_floats(e, second, &[b, a, d, 0.0]);
+            let this = if case.word(0) == 1 {
+                first
+            } else {
+                dirty(e, 0x10)
+            };
+            vec![this, first, second]
+        })
+}
+
 #[test]
 fn area_bound_set_minimum_and_maximum() {
-    for entry in [
-        entry!(0x0062_85e0, area_bound::set_minimum(Ptr, Ptr, Ptr)),
-        entry!(0x0062_8640, area_bound::set_maximum(Ptr, Ptr, Ptr)),
-    ] {
-        Diff::new(entry)
-            .trees()
-            .ignore_calls(IN_PLACE)
-            .inputs(&[Input::Flag, Input::F32, Input::F32, Input::F32, Input::F32])
-            .float_sweep(FLOAT_SWEEP)
-            .setup(|e, case| {
-                world(e);
-                let first = dirty(e, 0x10);
-                let second = dirty(e, 0x10);
-                let [a, b, c, d] = [1, 2, 3, 4].map(|i| case.f32(i));
-                set_floats(e, first, &[a, b, c, d]);
-                set_floats(e, second, &[b, a, d, 0.0]);
-                let this = if case.word(0) == 1 {
-                    first
-                } else {
-                    dirty(e, 0x10)
-                };
-                vec![this, first, second]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0062_85e0, area_bound::set_minimum(Ptr, Ptr, Ptr)))
+        .with(of_two_vectors)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0062_8640, area_bound::set_maximum(Ptr, Ptr, Ptr)))
+        .with(of_two_vectors)
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -454,10 +458,11 @@ fn walls(e: &mut Engine, case: &Case) -> Vec<u32> {
 
 #[test]
 fn area_bound_build_walls() {
-    wall_locals(Diff::new(entry!(
+    Diff::new(entry!(
         0x0062_7980,
         area_bound::build_walls(Ptr<LoadedAreaBound>, u32, Ptr)
-    )))
+    ))
+    .with(wall_locals)
     .trees()
     .inputs(WALL_INPUTS)
     .float_sweep(2 * FLOAT_SWEEP)
@@ -638,10 +643,11 @@ fn box_locals(diff: Diff) -> Diff {
 
 #[test]
 fn area_bound_loaded_bounds() {
-    box_locals(Diff::new(entry!(
+    Diff::new(entry!(
         0x0062_81d0,
         area_bound::loaded_bounds(Ptr<LoadedAreaBound>, u32, Ptr<GridCellArray>, Ptr) -> bool
-    )))
+    ))
+    .with(box_locals)
     .trees()
     .local_at(0x0045_89c0, 0, 0x10)
     .inputs(BOX_INPUTS)
@@ -1001,13 +1007,8 @@ fn touched(e: &mut Engine, case: &Case) -> Vec<u32> {
     vec![area, cell, grid]
 }
 
-#[test]
-fn area_bound_update() {
-    let mut diff = box_locals(wall_locals(Diff::new(entry!(
-        0x0062_71b0,
-        area_bound::update(Ptr<LoadedAreaBound>, u32, Ptr<GridCellArray>)
-    ))))
-    .trees();
+/// Locals of the update, by the callee that gets them.
+fn update_locals(mut diff: Diff) -> Diff {
     for (callee, word, size) in [
         (0x0062_81d0, 3, 0x20),
         (0x0062_7980, 2, 0x20),
@@ -1056,15 +1057,28 @@ fn area_bound_update() {
     ] {
         diff = diff.local_at(callee, word, size);
     }
-    diff.inputs(UPDATE_INPUTS)
-        .float_sweep(FLOAT_SWEEP)
-        .ignore_calls(IN_PLACE)
-        .ignore_calls(VELOCITY_IN_PLACE)
-        .translation_calls_plainly(COLLIDABLE_LOCK)
-        .max_cases(MAX_CASES)
-        .setup(touched)
-        .run()
-        .assert_same();
+    diff
+}
+
+#[test]
+fn area_bound_update() {
+    Diff::new(entry!(
+        0x0062_71b0,
+        area_bound::update(Ptr<LoadedAreaBound>, u32, Ptr<GridCellArray>)
+    ))
+    .with(box_locals)
+    .with(wall_locals)
+    .with(update_locals)
+    .trees()
+    .inputs(UPDATE_INPUTS)
+    .float_sweep(FLOAT_SWEEP)
+    .ignore_calls(IN_PLACE)
+    .ignore_calls(VELOCITY_IN_PLACE)
+    .translation_calls_plainly(COLLIDABLE_LOCK)
+    .max_cases(MAX_CASES)
+    .setup(touched)
+    .run()
+    .assert_same();
 }
 
 #[test]

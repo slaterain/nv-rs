@@ -1,5 +1,5 @@
-//! `LoadedAreaBound` (`fallout shared/havok/loadedareabound.cpp`): six phantoms, the walls of a box
-//! around the loaded cells. A body that touches one is pushed back in or moved to where it can stay.
+//! `LoadedAreaBound`: six phantoms, the walls of a box around the loaded cells. A body that touches one
+//! is pushed back in or moved to where it can stay.
 
 use super::{filter, keyframe, maths, FAMILY};
 use crate::multibound::GridCellArray;

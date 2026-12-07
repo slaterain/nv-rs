@@ -10,8 +10,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_core::typed::leaf;
 use engine_typed::{
-    animation, collision, crt, dispatch, draw_f, extra_data, facegen, forms, game_update, havok, magic,
-    multibound, scene, speedtree,
+    animation, collision, crt, dispatch, draw_f, extra_data, facegen, forms, game_update, havok,
+    magic, multibound, scene, speedtree,
 };
 
 #[path = "typed_trees/area_bound.rs"]
@@ -101,6 +101,8 @@ fn counted(e: &mut Engine, count: u32) -> u32 {
 trait Trees {
     /// The families the trees' code reaches.
     fn trees(self) -> Diff;
+    /// What `add` sets, for the settings several tests share.
+    fn with(self, add: fn(Diff) -> Diff) -> Diff;
 }
 
 impl Trees for Diff {
@@ -123,5 +125,9 @@ impl Trees for Diff {
             // `atan2`'s dispatcher and the cast inside `NiDynamicCast`.
             .translation_calls_plainly(&[0x00ed_60eb, 0x0065_3290])
             .max_calls(MAX_CALLS)
+    }
+
+    fn with(self, add: fn(Diff) -> Diff) -> Diff {
+        add(self)
     }
 }
