@@ -58,11 +58,13 @@ fn count_bytes(first: u32, last: u32) -> u32 {
     last.wrapping_sub(first)
 }
 
-fn count_ints(first: u32, last: u32) -> u32 {
+/// The executable rounds negative partial words down.
+pub(super) fn count_ints(first: u32, last: u32) -> u32 {
     (last.wrapping_sub(first) as i32 >> 2) as u32
 }
 
-fn count_structs(first: u32, last: u32) -> u32 {
+/// The executable truncates negative partial records toward zero.
+pub(super) fn count_structs(first: u32, last: u32) -> u32 {
     (last.wrapping_sub(first) as i32 / 0x1C) as u32
 }
 
