@@ -5,7 +5,12 @@
 //! (`SetEffectShaderTraitNumeric`). The getters and the other form traits are in the submodules
 //! [`weapon_traits`], [`visual_traits`] and [`idle_camera`].
 
+pub mod effects_recipes;
+pub mod factions_quests;
 pub mod idle_camera;
+pub mod notes;
+pub mod race_facegen;
+pub mod sounds_music;
 pub mod visual_traits;
 pub mod weapon_traits;
 
