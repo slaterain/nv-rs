@@ -59,6 +59,9 @@ const VECTOR_CONSTRUCTOR: u32 = 0x0040_1050;
 const TEX_MAP_CONSTRUCTOR: u32 = 0x00a6_1590;
 /// `00c5d560(texture)`: the file entry of a texture, or 0.
 const FILE_ENTRY_OF_TEXTURE: u32 = 0x00c5_d560;
+/// `BSTexMap::Remove` (`00a61890`), called by its address: the host's crash fix "texture list
+/// stale entries" registers [`bs_tex_map_remove_with_its_entries`] there.
+pub const TEX_MAP_REMOVE: u32 = 0x00a6_1890;
 /// `InterlockedIncrement` / `InterlockedDecrement` import slots.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -440,6 +443,45 @@ pub fn bs_tex_map_remove(e: &mut Engine, this: Ptr<BSTexMap>, item: u32) {
     e.set(this, BSTexMap::iCount, count.wrapping_sub(1));
 }
 
+/// Not the exe: [`bs_tex_map_remove`] for the host's crash fix "texture list stale entries".
+/// `BSEntryMap::Remove` ([`bs_entry_map_remove`]) takes the first entry whose item has the file
+/// entry, not the entry of the item its caller removes, so when two items have one file entry
+/// (two copies of a file loaded at once) the purge and `RemoveTexture` take the other item's
+/// entry and leave this item's in place, and the lookup by file entry (`0043c4c0`) then finds the
+/// freed item and its destroyed texture. Here, first, any entry still on `item` (in the bucket of
+/// the file entry it still carries) is unlinked and freed, its count taken off and the item's
+/// file entry cleared, as [`bs_entry_map_remove`] does for the entry it takes; then the
+/// translation. The other item lost its entry to that removal and gets one again at its texture's
+/// next `SetTexture`, as any item without one does.
+pub fn bs_tex_map_remove_with_its_entries(e: &mut Engine, this: Ptr<BSTexMap>, item: u32) {
+    let file_entry = e.mem.u32(item + 4);
+    let entry_map = e.mem.u32(ENTRY_MAP);
+    if file_entry != 0 && entry_map != 0 {
+        let bucket = entry_map + (file_entry >> 4) % ENTRY_BUCKETS * 4;
+        let mut previous = 0;
+        let mut node = e.mem.u32(bucket);
+        while node != 0 {
+            let next = e.mem.u32(node + 4);
+            if e.mem.u32(node) == item {
+                if previous == 0 {
+                    e.mem.set_u32(bucket, next);
+                } else {
+                    e.mem.set_u32(previous + 4, next);
+                }
+                let map = Ptr::<BSEntryMap>::new(entry_map);
+                let count = e.get(map, BSEntryMap::iCount);
+                e.set(map, BSEntryMap::iCount, count.wrapping_sub(1));
+                heap_free(e, node);
+            } else {
+                previous = node;
+            }
+            node = next;
+        }
+        e.mem.set_u32(item + 4, 0);
+    }
+    bs_tex_map_remove(e, this, item);
+}
+
 // Translated from 00a61920 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Looks `key` up in one bucket of a `BSTexMap` (items compared with
 /// [`fn_00a614d0`]); on a match stores the item's texture in the
@@ -706,7 +748,7 @@ pub fn bs_texture_palette_purge_unused_textures(e: &mut Engine) {
                         let entry_map = e.mem.u32(ENTRY_MAP);
                         bs_entry_map_remove(e, Ptr::new(entry_map), file_entry);
                     }
-                    bs_tex_map_remove(e, Ptr::new(map), item);
+                    e.call(TEX_MAP_REMOVE, &args![map, item]);
                     removed += 1;
                 }
                 if !(more && removed < e.global::<i32>(MAX_TEXTURES_TO_PURGE)) {
@@ -782,7 +824,7 @@ pub fn bs_texture_palette_remove_texture(e: &mut Engine, texture: u32) -> bool {
         }
         let priority = e.get(Ptr::<BSTexMapItem>::new(item), BSTexMapItem::sPriority);
         let map = tex_map(e, priority as u32);
-        bs_tex_map_remove(e, Ptr::new(map), item);
+        e.call(TEX_MAP_REMOVE, &args![map, item]);
         removed = true;
     }
     unlock(e);
@@ -933,6 +975,8 @@ mod tests {
                 a[0].into_ret()
             });
             e.register(VECTOR_CONSTRUCTOR, |_, _| Ret::default());
+            let (at, remove) = entry!(0x00a6_1890, bs_tex_map_remove(Ptr<BSTexMap>, u32));
+            e.register(at, remove);
             let file_entry = Rc::new(Cell::new(0));
             let entry = file_entry.clone();
             e.register_double(FILE_ENTRY_OF_TEXTURE, move |_, _| entry.get().into_ret());
@@ -1416,6 +1460,74 @@ mod tests {
         f.e.mem.set_u8(PARTIALLY_PURGED, 1);
         bs_texture_palette_purge_unused_textures(&mut f.e);
         assert_eq!(f.e.mem.u8(PARTIALLY_PURGED), 1);
+    }
+
+    /// Two slots with one file entry (two copies of one file, under two names), the older one
+    /// purged: the slots, the entry map's bucket of the file entry, and the purged texture.
+    fn purge_one_of_two_slots_with_one_file_entry(f: &mut Fixture) -> (u32, u32, u32, u32) {
+        f.init();
+        let older = f.add("first.dds", 64, 0x100);
+        let newer = f.add("second.dds", 64, 0x100);
+        let slot = |f: &Fixture, name: &str| f.e.mem.u32(f.map(0) + reference_hash(name) * 4);
+        let (older_slot, newer_slot) = (slot(f, "first"), slot(f, "second"));
+        assert_eq!(f.e.mem.u32(older_slot + 4), 0x100);
+        assert_eq!(f.e.mem.u32(newer_slot + 4), 0x100);
+        f.e.mem.set_u32(older + 4, 1);
+        f.e.mem.set_u32(newer + 4, 3);
+        f.e.mem.set_u32(MAX_TEXTURES_TO_PURGE, 10);
+        bs_texture_palette_purge_unused_textures(&mut f.e);
+        assert_eq!(*f.deleted.borrow(), vec![older]);
+        assert_eq!(f.count(0), 1);
+        let bucket = f.entry_map() + 0x10 * 4;
+        (older_slot, newer_slot, bucket, older)
+    }
+
+    /// The exe: the purge's `BSEntryMap::Remove` takes the newer slot's entry, so the entry of the
+    /// freed older slot stays in the map, for the lookup by file entry to find.
+    #[test]
+    fn purge_of_one_of_two_slots_with_one_file_entry_keeps_the_exe_s_stale_entry() {
+        let mut f = Fixture::new();
+        let (older_slot, newer_slot, bucket, _) =
+            purge_one_of_two_slots_with_one_file_entry(&mut f);
+        let node = f.e.mem.u32(bucket);
+        assert_eq!(
+            f.e.mem.u32(node),
+            older_slot,
+            "the freed slot's entry stays"
+        );
+        assert_eq!(f.e.mem.u32(node + 4), 0);
+        assert_eq!(f.e.mem.u32(f.entry_map() + 0xfa4), 1);
+        assert_eq!(
+            f.e.mem.u32(newer_slot + 4),
+            0,
+            "the newer slot lost its entry"
+        );
+    }
+
+    /// The crash fix "texture list stale entries": the freed slot's entry goes with it, and the
+    /// lookup by file entry finds nothing.
+    #[test]
+    fn purge_of_one_of_two_slots_with_one_file_entry_drops_the_freed_slots_entry_with_the_fix() {
+        let mut f = Fixture::new();
+        let (at, fixed) = entry!(
+            0x00a6_1890,
+            bs_tex_map_remove_with_its_entries(Ptr<BSTexMap>, u32)
+        );
+        f.e.register(at, fixed);
+        let (_, newer_slot, bucket, _) = purge_one_of_two_slots_with_one_file_entry(&mut f);
+        assert_eq!(f.e.mem.u32(bucket), 0, "no entry points at the freed slot");
+        assert_eq!(f.e.mem.u32(f.entry_map() + 0xfa4), 0);
+        assert_eq!(f.e.mem.u32(newer_slot + 4), 0);
+        let out = f.e.mem.alloc(4);
+        let entry_map = f.entry_map();
+        assert!(!fn_00a61a60(
+            &mut f.e,
+            Ptr::new(entry_map),
+            0x10,
+            0x100,
+            out
+        ));
+        assert_eq!(f.e.mem.u32(out), 0);
     }
 
     #[test]
