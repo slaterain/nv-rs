@@ -6,6 +6,7 @@
 //! and the `vector<T> too long` throw path. No floating-point maths lives here.
 //! ADR-0013 leaves the vector helpers' destructor-only unwind frames out.
 
+use super::basic_vectors::{count_ints, count_structs};
 use super::run_00b32410::word_fill_n;
 use super::FAMILY;
 use crate::{forms, image};
@@ -305,15 +306,13 @@ pub fn int_vector_insert_n(
     let mut capacity = if first == 0 {
         0
     } else {
-        (e.get(this, StlVector::end).wrapping_sub(first) as i32 >> 2) as u32
+        count_ints(first, e.get(this, StlVector::end))
     };
     if count == 0 {
         return;
     }
-    let size = (e
-        .get(this, StlVector::last)
-        .wrapping_sub(e.get(this, StlVector::first)) as i32
-        >> 2) as u32;
+    let last = e.get(this, StlVector::last);
+    let size = count_ints(e.get(this, StlVector::first), last);
     if INT_MAX_COUNT.wrapping_sub(size) < count {
         typed_call!(FAMILY, 0x00b0_fb80, throw_vector_too_long(e));
         return;
@@ -324,11 +323,8 @@ pub fn int_vector_insert_n(
         } else {
             (capacity >> 1).wrapping_add(capacity)
         };
-        let needed = ((e
-            .get(this, StlVector::last)
-            .wrapping_sub(e.get(this, StlVector::first)) as i32
-            >> 2) as u32)
-            .wrapping_add(count);
+        let last = e.get(this, StlVector::last);
+        let needed = count_ints(e.get(this, StlVector::first), last).wrapping_add(count);
         if capacity < needed {
             capacity = needed;
         }
@@ -351,11 +347,8 @@ pub fn int_vector_insert_n(
             0x00b1_77e0,
             super::branch_sort::uninit_words(e, position, last, end, allocator)
         );
-        let new_size = ((e
-            .get(this, StlVector::last)
-            .wrapping_sub(e.get(this, StlVector::first)) as i32
-            >> 2) as u32)
-            .wrapping_add(count);
+        let last = e.get(this, StlVector::last);
+        let new_size = count_ints(e.get(this, StlVector::first), last).wrapping_add(count);
         let old_first = e.get(this, StlVector::first);
         if old_first != 0 {
             deallocate(e, old_first);
@@ -374,7 +367,7 @@ pub fn int_vector_insert_n(
         return;
     }
     let last = e.get(this, StlVector::last);
-    let tail = (last.wrapping_sub(position) as i32 >> 2) as u32;
+    let tail = count_ints(position, last);
     if tail < count {
         let fill = e.mem.u32(value.addr());
         let span = count.wrapping_mul(4);
@@ -392,7 +385,7 @@ pub fn int_vector_insert_n(
         e.with_stack(4, |e, local| {
             e.mem.set_u32(local.addr(), fill);
             let last = e.get(this, StlVector::last);
-            let tail = (last.wrapping_sub(position) as i32 >> 2) as u32;
+            let tail = count_ints(position, last);
             typed_call!(
                 FAMILY,
                 0x00b1_67e0,
@@ -491,15 +484,13 @@ pub fn struct_vector_insert_n(
     let mut capacity = if first == 0 {
         0
     } else {
-        (e.get(this, StlVector::end).wrapping_sub(first) as i32 / STRUCT_SIZE as i32) as u32
+        count_structs(first, e.get(this, StlVector::end))
     };
     if count == 0 {
         return;
     }
-    let size = (e
-        .get(this, StlVector::last)
-        .wrapping_sub(e.get(this, StlVector::first)) as i32
-        / STRUCT_SIZE as i32) as u32;
+    let last = e.get(this, StlVector::last);
+    let size = count_structs(e.get(this, StlVector::first), last);
     if STRUCT_MAX_COUNT.wrapping_sub(size) < count {
         typed_call!(FAMILY, 0x00b0_fb80, throw_vector_too_long(e));
         return;
@@ -510,11 +501,8 @@ pub fn struct_vector_insert_n(
         } else {
             (capacity >> 1).wrapping_add(capacity)
         };
-        let needed = ((e
-            .get(this, StlVector::last)
-            .wrapping_sub(e.get(this, StlVector::first)) as i32
-            / STRUCT_SIZE as i32) as u32)
-            .wrapping_add(count);
+        let last = e.get(this, StlVector::last);
+        let needed = count_structs(e.get(this, StlVector::first), last).wrapping_add(count);
         if capacity < needed {
             capacity = needed;
         }
@@ -537,11 +525,8 @@ pub fn struct_vector_insert_n(
             0x00b1_0940,
             struct_uninit_copy_forwarder(e, position, last, end, allocator)
         );
-        let new_size = ((e
-            .get(this, StlVector::last)
-            .wrapping_sub(e.get(this, StlVector::first)) as i32
-            / STRUCT_SIZE as i32) as u32)
-            .wrapping_add(count);
+        let last = e.get(this, StlVector::last);
+        let new_size = count_structs(e.get(this, StlVector::first), last).wrapping_add(count);
         let old_first = e.get(this, StlVector::first);
         if old_first != 0 {
             deallocate(e, old_first);
@@ -560,7 +545,7 @@ pub fn struct_vector_insert_n(
         return;
     }
     let last = e.get(this, StlVector::last);
-    let tail = (last.wrapping_sub(position) as i32 / STRUCT_SIZE as i32) as u32;
+    let tail = count_structs(position, last);
     let span = count.wrapping_mul(STRUCT_SIZE);
     e.with_stack(STRUCT_SIZE, |e, local| {
         copy_struct(e, local.addr(), value.addr());
@@ -577,7 +562,7 @@ pub fn struct_vector_insert_n(
                 )
             );
             let last = e.get(this, StlVector::last);
-            let tail = (last.wrapping_sub(position) as i32 / STRUCT_SIZE as i32) as u32;
+            let tail = count_structs(position, last);
             typed_call!(
                 FAMILY,
                 0x00b1_0990,
@@ -809,9 +794,7 @@ pub fn struct_copy_backward(
     _tag1: u32,
     _tag2: u32,
 ) -> u32 {
-    let start = dest_end.wrapping_sub(
-        ((last.wrapping_sub(first) as i32 / STRUCT_SIZE as i32) as u32).wrapping_mul(STRUCT_SIZE),
-    );
+    let start = dest_end.wrapping_sub(count_structs(first, last).wrapping_mul(STRUCT_SIZE));
     let mut source = last;
     let mut dest = dest_end;
     while first != source {
