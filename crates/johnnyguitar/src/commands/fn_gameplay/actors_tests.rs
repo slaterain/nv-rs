@@ -109,8 +109,11 @@ fn run(e: &mut Engine, opcode: u32, args: &[Vec<u8>], this: u32) -> (u32, f64) {
     (ok, e.mem.f64(RESULT))
 }
 
+/// The console prints made: the format and its double argument.
+type Prints = Rc<RefCell<Vec<(Vec<u8>, f64)>>>;
+
 /// The console prints made: the format and its double argument, with the console on.
-fn console(e: &mut Engine) -> Rc<RefCell<Vec<(Vec<u8>, f64)>>> {
+fn console(e: &mut Engine) -> Prints {
     let printed = Rc::new(RefCell::new(Vec::new()));
     let log = printed.clone();
     let console = e.mem.alloc(0x10);

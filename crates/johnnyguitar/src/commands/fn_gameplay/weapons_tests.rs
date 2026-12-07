@@ -495,6 +495,10 @@ fn an_inventory_reference_takes_the_poison() {
     assert!(calls(&log, REMOVE_EXTRA).is_empty());
 }
 
+/// Each `EjectShellCasing` call: its words, the casing model's path and the casing node's world
+/// transform then.
+type Seen = Rc<RefCell<Vec<(Vec<u32>, Vec<u8>, Vec<u8>)>>>;
+
 /// What an ejection sees and the scene it runs in.
 struct Scene {
     actor: u32,
@@ -504,7 +508,7 @@ struct Scene {
     original: u32,
     log: Log,
     names: Rc<RefCell<HashMap<u32, Vec<u8>>>>,
-    seen: Rc<RefCell<Vec<(Vec<u32>, Vec<u8>, Vec<u8>)>>>,
+    seen: Seen,
 }
 
 /// The bytes of a transform filled with `byte`.
@@ -573,7 +577,7 @@ fn scene(e: &mut Engine, original: &[u8], has_nodes: [bool; 2]) -> Scene {
         nodes.get(&name).copied().unwrap_or(0).into_ret()
     });
     stand_in(e, &log, ACTOR_GET_EQUIPPED_WEAPON, weapon.into_ret());
-    let seen: Rc<RefCell<Vec<(Vec<u32>, Vec<u8>, Vec<u8>)>>> = Rc::default();
+    let seen: Seen = Rc::default();
     let s = seen.clone();
     e.register_double(EJECT_SHELL_CASING, move |e, a| {
         let mut moved = transform(0);

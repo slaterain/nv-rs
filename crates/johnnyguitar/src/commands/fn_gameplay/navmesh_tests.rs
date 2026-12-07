@@ -60,8 +60,11 @@ fn calls(log: &Log, addr: u32) -> Vec<Vec<u32>> {
         .collect()
 }
 
+/// Each print's format and its doubles.
+type Prints = Rc<RefCell<Vec<(Vec<u8>, Vec<f64>)>>>;
+
 /// Console mode on, each print's format and its doubles (one per `%f`) kept.
-fn console(e: &mut Engine) -> Rc<RefCell<Vec<(Vec<u8>, Vec<f64>)>>> {
+fn console(e: &mut Engine) -> Prints {
     let console = e.mem.alloc(0x10);
     e.register(0x005e_23f0, |_, _| 1u32.into_ret());
     e.register_double(0x0071_b160, move |_, _| console.into_ret());
