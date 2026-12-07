@@ -29,6 +29,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{low_process, AI};
 use engine_typed::ai_queries::AI_QUERIES;
+use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::crt::CRT;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
@@ -177,7 +178,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0088_1450, &[0, PACKAGE, PACKAGE_B]), // Actor::GetPackage
     (0x008b_3d30, UNREAD),           // Actor::ClearLookAtTarget
     (0x0057_5d70, &[0, FORM]),       // TESObjectREFR::GetWorldSpace
-    (0x0056_ae10, UNREAD),           // TESObjectREFR::SetPackageStartLocation
+    (0x0056_ae10, UNREAD),           // SetPackageStartLocation (its extra data list's setter's)
     (0x0098_0ae0, UNREAD),           // CombatController::UpdatePackageData
     (0x007b_3fa0, UNREAD),           // the acquire object's deleting destructor
     (0x0090_5330, UNREAD),           // the object list's remove (empties it)
@@ -190,7 +191,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0045_78c0, UNREAD),           // NiPoint3's difference
     (0x004a_7290, FLOATS),           // its squared length
     (0x0094_df60, BOOLS),            // the player sleeps or rests
-    (0x0045_11e0, BOOLS),            // TES::IsCellLoaded
+    (0x0045_11e0, BOOLS),            // TES::IsCellLoaded (the cell's load state's)
     (0x006e_25d0, FLOATS),           // the patrol's travel time
     (0x0067_6280, &[0, 1, 6, 0x8000_0001]), // the package's count for the actor (bit 31: unsigned)
     (0x006e_2420, UNREAD),           // PathingRequest's constructor
@@ -273,6 +274,23 @@ const DOUBLES_4: &[(u32, &[u32])] = &[
 const QUIET: u32 = 0x0048_39c0;
 /// The fourth part's functions whose doubles the second part's world had (drawn, not registered).
 const TYPED_NOW_2: &[u32] = &[0x0090_7260, 0x0091_25b0];
+/// The cell references family's functions whose doubles the worlds had (drawn, not registered):
+/// `TES::IsCellLoaded` reads the cell's load state, `HasContainer` the base form's type.
+const CELL_REFS_NOW: &[u32] = &[0x0045_11e0, 0x0055_d310];
+/// The cell references family's functions whose doubles the worlds had, now doubled one level down:
+/// `SetPackageStartLocation`'s extra data list's setter, `GetPackageStartLocationCoord`'s record.
+const SET_PACKAGE_START_LOCATION: u32 = 0x0056_ae10;
+const EXTRA_SET_PACKAGE_START_LOCATION: u32 = 0x0041_ad00;
+const START_LOCATION_COORD: u32 = 0x0056_add0;
+const EXTRA_START_LOCATION: u32 = 0x0041_8b70;
+/// A reference's parent cell (+0x40) and a cell's load state (+0x26): 5 is loaded, 0 is not.
+const REFERENCE_CELL: u32 = 0x40;
+const CELL_STATE: u32 = 0x26;
+const CELL_LOADED: u8 = 5;
+/// `TESObjectCONT`'s form type, and an acquire record's state (+0x18; 1 for an inventory object).
+const CONTAINER_TYPE: u8 = 0x1b;
+const ACQUIRE_STATE: u32 = 0x18;
+const CELL_NOT_LOADED: u8 = 0;
 /// The patrol travel step's (`009125b0`, typed since) callees that no earlier part's world doubled,
 /// now that the step runs as itself under `ProcessPatrol`: fixed answers (none drawn, so every
 /// stream stays), each counting its calls at `STEP_COUNTS + 4 * k`.
@@ -308,7 +326,7 @@ const CONTROL_5: u32 = CONTROL + 0x5000;
 /// words each may answer (drawn from the fifth stream; registered only in the fifth part's worlds).
 const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0067_6140, &[0, TARGET, ACTOR]), // TESPackage::GetLocationReference
-    (0x0056_add0, &[ACTOR, FORM]),      // the start location's point
+    (0x0056_add0, &[ACTOR, FORM]),      // the start location's point (its record's)
     (0x0067_8670, FLOATS),              // the package's radius to its location
     (0x0067_87e0, FLOATS),              // its radius to its target
     (0x0088_59e0, BOOLS),               // the actor's test of a reference
@@ -350,14 +368,14 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0042_1310, UNREAD),                // ExtraDataList::AddGuard
     (0x0090_7650, UNREAD),                // ComputeLastTimeProcessed (the dispatch family's)
 ];
-/// The fifth part's typed callees of families its tests do not run (`0056add0`, the start
-/// location's point, the cell references family's).
+/// The fifth part's typed callees of families its tests do not run (`00418b70`, the extra data
+/// list's package start location, under the start location's point).
 const BY_ADDRESS_5: &[u32] = &[
     0x0041_c8d0,
     0x0042_1310,
     0x0090_7650,
     0x0067_2930,
-    0x0056_add0,
+    0x0041_8b70,
 ];
 /// The slots the fifth part's functions call that the world had none of, stand-ins unless the seed
 /// gives the exe's body.
@@ -457,7 +475,7 @@ const DOUBLES_6: &[(u32, &[u32])] = &[
     (0x0057_6260, &[0, ITEM_6]),                        // TESObjectREFR::GetInventoryItem
     (0x006d_cee0, UNREAD),                              // PathingLocation at a point
     (0x006d_6200, UNREAD),                              // Pathing::ComputeLowPathDistance
-    (0x0055_d310, &[0, 0, 1]),                          // TESObjectREFR::HasContainer
+    (0x0055_d310, &[0, 0, 1]),                          // HasContainer (drawn, runs as itself)
     (0x0089_2e90, UNREAD),                              // the hand-over to a container
     (0x0057_3170, UNREAD),                              // TESObjectREFR::Activate
     (0x008b_8e90, BOOLS),                               // Actor::IsInFaction
@@ -495,7 +513,6 @@ const BY_ADDRESS_6: &[u32] = &[
     0x0045_7990,
     0x0067_2930,
     0x006d_cee0,
-    0x0055_d310,
     0x0042_16f0,
     0x0041_8770,
     0x0041_8520,
@@ -604,7 +621,6 @@ const BY_ADDRESS: &[u32] = &[
     0x0067_2dd0,
     0x0042_12b0,
     0x0040_8840,
-    0x0045_11e0,
     0x0040_4010,
     0x006a_7f50,
     0x004a_7290,
@@ -623,7 +639,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0042_12e0,
     0x0067_a480, // the travel step's flag test and length (forms, pathing)
     0x0045_7990,
-    0x0056_ae10, // TESObjectREFR::SetPackageStartLocation (cell references)
+    0x0041_ad00, // ExtraDataList::SetPackageStartLocation (extra data)
 ];
 
 /// The callees the translations call and the typed code does in place (one load, store or test
@@ -1073,6 +1089,10 @@ impl World {
     /// part's world stays as it was.
     fn seed_part_2(&mut self, e: &mut Engine) {
         for (k, (addr, answers)) in DOUBLES_2.iter().enumerate() {
+            let addr = &match *addr {
+                SET_PACKAGE_START_LOCATION => EXTRA_SET_PACKAGE_START_LOCATION,
+                addr => addr,
+            };
             let block = block(DOUBLES.len() + k);
             for i in 0..8 {
                 let answer = self.pick2(answers);
@@ -1082,6 +1102,7 @@ impl World {
             // A callee done in place runs as itself on the translation's side.
             if IN_PLACE.contains(addr)
                 || TYPED_NOW_2.contains(addr)
+                || CELL_REFS_NOW.contains(addr)
                 || (REACH_ONLY.contains(addr) && !REACHING.with(std::cell::Cell::get))
             {
                 continue;
@@ -1104,6 +1125,18 @@ impl World {
         for addr in [0x009f_2ba0, 0x009f_2ea0, 0x0091_25b0, 0x009f_3390] {
             e.mem.set_u32(block(double_index(addr)) + 4 + 4 * 7, 0);
         }
+        // `TES::IsCellLoaded` runs as itself: the cell the actors and the form are in has the load
+        // state the double's first answer gave (no picks, so the streams stay); the record is in
+        // none.
+        let loaded = e.mem.u32(block(double_index(0x0045_11e0)) + 4) as u8 != 0;
+        let location = self.resolve(LOCATION);
+        e.mem.set_u8(
+            location + CELL_STATE,
+            if loaded { CELL_LOADED } else { CELL_NOT_LOADED },
+        );
+        let (form, record) = (self.resolve(FORM), self.resolve(RECORD));
+        e.mem.set_u32(form + REFERENCE_CELL, location);
+        e.mem.set_u32(record + REFERENCE_CELL, 0);
         for &slot in SLOTS_2 {
             e.register_double(VT_FN + slot, move |e, a| {
                 let n = e.mem.u32(SLOT_COUNTS + slot);
@@ -1457,6 +1490,10 @@ impl World {
             if IN_PLACE_5.contains(addr) {
                 continue;
             }
+            let addr = &match *addr {
+                START_LOCATION_COORD => EXTRA_START_LOCATION,
+                addr => addr,
+            };
             e.register_double(*addr, move |e, a| {
                 let n = e.mem.u32(block);
                 e.mem.set_u32(block, n + 1);
@@ -1698,7 +1735,9 @@ impl World {
         }
         let form = self.resolve(FORM);
         self.set_answers_6(e, 0x0057_5ca0, &[form]);
-        self.set_answers_6(e, 0x0055_d310, &[1, 0, 1]);
+        // `HasContainer` runs as itself: the record is a container's base form.
+        let record = self.resolve(RECORD);
+        e.mem.set_u8(record + 4, CONTAINER_TYPE);
         self.set_answers_6(e, 0x004b_f220, &[CHANGES_6]);
         self.set_answers_6(e, 0x004c_8f30, &[4, 0, 7]);
         e.mem.set_u32(ITEM_5, ITEM_EXTRA_6);
@@ -1838,6 +1877,9 @@ impl World {
                 let answer = self.pick6(answers);
                 let answer = self.resolve(answer);
                 e.mem.set_u32(block + 4 + 4 * i, answer);
+            }
+            if CELL_REFS_NOW.contains(addr) {
+                continue;
             }
             e.register_double(*addr, move |e, a| {
                 let n = e.mem.u32(block);
@@ -2151,6 +2193,7 @@ trait InWorld {
 impl InWorld for Diff {
     fn in_world(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
         self.family(&AI)
+            .family(&CELL_REFS)
             .family(&leaf::LEAVES)
             .family(&AI_QUERIES)
             .family(&CRT)
@@ -3376,6 +3419,7 @@ trait InWorld5 {
 impl InWorld5 for Diff {
     fn in_world_5(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
         self.family(&AI)
+            .family(&CELL_REFS)
             .family(&leaf::LEAVES)
             .family(&AI_QUERIES)
             .family(&CRT)
@@ -4013,6 +4057,7 @@ trait InWorld6 {
 impl InWorld6 for Diff {
     fn in_world_6(self, seeds: &'static [u32], words: fn(&mut World) -> Vec<u32>) -> Diff {
         self.family(&AI)
+            .family(&CELL_REFS)
             .family(&leaf::LEAVES)
             .family(&AI_QUERIES)
             .family(&CRT)
@@ -4449,7 +4494,7 @@ fn the_sixth_part_reaches_every_branch() {
                 calls_6(e, 0x0073_b460) > 0,
                 calls_6(e, 0x0056_8ad0) > 0,
                 calls_6(e, 0x004d_0650) > 0,
-                calls_6(e, 0x0055_d310) > 0,
+                entry != 0 && e.mem.u32(entry + ACQUIRE_STATE) == 1,
                 calls_6(e, 0x004c_8f30) > 0,
                 calls_5(e, 0x0057_54a0) > 0
                     && entry != 0
