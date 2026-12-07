@@ -5,9 +5,10 @@
 //! compiled or not, with xNVSE's inline-expression seam; the script event mark with JIP LN's three
 //! seams on and off; the locals' deleting destructor; the action list's lookup and flag set.
 //!
-//! What stands in: the parameter types' table, the form type and compiled-flag reads, the cast,
-//! the container test, the form's +0xe8 slot, the referenced-object list, the copy, the log, the
-//! extra data list's locals, the locals' destructor and `operator delete`.
+//! What stands in: the parameter types' table, the form type and compiled-flag reads, the container
+//! test, the form's +0xe8 slot, the referenced-object list, the copy, the log, the
+//! extra data list's locals, the locals' destructor and `operator delete`. The forms' RTTI records
+//! make the cast (the crt family's) find a form of a kind its target takes.
 
 use engine as _;
 use engine_core::abi::AbiFn;
@@ -19,11 +20,28 @@ use engine_typed::crt;
 use engine_typed::script_lines::{self, params};
 use engine_typed::scripts::{self, run};
 
+#[path = "rtti/records.rs"]
+mod rtti_records;
+use rtti_records::Rtti;
+
 const CONFIG: u32 = 0x0300_0000;
 const ANSWER_COMPILED: u32 = CONFIG;
 const ANSWER_LOCALS: u32 = CONFIG + 4;
 const SEEN: u32 = CONFIG + 0x10;
 const FORM_VTABLE: u32 = CONFIG + 0x100;
+/// The forms of a kind the cast takes have vtables of their own, at this stride after
+/// [`FORM_VTABLE`].
+const VTABLE_STRIDE: u32 = 0x200;
+const RECORDS: u32 = CONFIG + 0x900;
+/// The type descriptor every cast comes from.
+const RTTI_FORM: u32 = 0x0118_3028;
+/// The cast's targets and the form kind each takes: 7 references, 11 the 0x2a kind, 31 the 0x55
+/// kind.
+const CASTS: &[(u8, u32)] = &[
+    (0x3b, 0x0118_3060),
+    (0x2a, 0x0118_3140),
+    (0x55, 0x0118_37c4),
+];
 const SLOT_E8_FN: u32 = 0x00ff_3050;
 const NAME_SLOT_FN: u32 = 0x00ff_3010;
 /// The parameter types' table (8 bytes a type: whether it is a referenced object).
@@ -67,17 +85,6 @@ fn world(e: &mut Engine) {
         })
     });
     e.register(0x0040_13e0, |e, _| ret(e.mem.u32(ANSWER_COMPILED)));
-    // The cast: target 7 takes references, 11 the 0x2a kind, 31 the 0x55 kind.
-    e.register(0x00ec_43fb, |e, a| {
-        let kind = if a[0] == 0 { 0 } else { e.mem.u8(a[0] + 4) };
-        let ok = match a[3] {
-            0x0118_3060 => kind == 0x3b,
-            0x0118_3140 => kind == 0x2a,
-            0x0118_37c4 => kind == 0x55,
-            _ => false,
-        };
-        ret(if ok { a[0] } else { 0 })
-    });
     e.register(0x0048_1f30, |_, a| {
         ret(u32::from(a[0] == 0x27 || a[0] == 0x2a))
     });
@@ -89,6 +96,21 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(FORM_VTABLE + slot, NAME_SLOT_FN);
     }
     e.mem.set_u32(FORM_VTABLE + 0xe8, SLOT_E8_FN);
+    let types: Vec<u32> = CASTS.iter().map(|&(_, target)| target).collect();
+    Rtti::name_types(e, &[RTTI_FORM]);
+    Rtti::name_types(e, &types);
+    let mut rtti = Rtti::new(e, RECORDS, 0x700);
+    let none = rtti.class(e, &[], &[RTTI_FORM]);
+    Rtti::give(e, FORM_VTABLE, none);
+    for &(kind, target) in CASTS {
+        let vtable = form_vtable(kind);
+        for slot in (0..0x140).step_by(4) {
+            let at = e.mem.u32(FORM_VTABLE + slot);
+            e.mem.set_u32(vtable + slot, at);
+        }
+        let class = rtti.class(e, &[(target, 0)], &[RTTI_FORM]);
+        Rtti::give(e, vtable, class);
+    }
     e.register(0x005d_43c0, |e, a| ret(e.mem.u32(a[0] + 0x44)));
     e.register(0x005b_5e40, |e, a| {
         let h = e.mem.u32(SEEN) ^ a[0] ^ a.get(1).copied().unwrap_or(0).rotate_left(9);
@@ -104,6 +126,16 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(SEEN + 8, a[0]);
         ret(0)
     });
+}
+
+/// The vtable of a form of `kind`: one of its own for a kind a cast takes.
+fn form_vtable(kind: u8) -> u32 {
+    CASTS
+        .iter()
+        .position(|&(k, _)| k == kind)
+        .map_or(FORM_VTABLE, |i| {
+            FORM_VTABLE + VTABLE_STRIDE * (i as u32 + 1)
+        })
 }
 
 fn list(e: &mut Engine, items: &[u32]) -> u32 {
@@ -129,7 +161,7 @@ fn script(e: &mut Engine) -> u32 {
             let o = e.mem.alloc(0x10);
             if kind != 0 {
                 let f = e.mem.alloc(0x80);
-                e.mem.set_u32(f, FORM_VTABLE);
+                e.mem.set_u32(f, form_vtable(kind));
                 e.mem.set_u8(f + 4, kind);
                 if kind == 0x19 {
                     e.mem.set_u32(f + 0x78, 0x0070_0000);
