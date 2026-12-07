@@ -70,7 +70,7 @@ Calls a frame:
 - **[B]** street, profiling build of 2026-11-16 with every native family on: calls to and from the
   function that would become plain Rust calls if it were native, main and AI threads together.
 
-None of these functions had a native version on main `34df2b462` (2026-12-06, after #1408). Six
+None of these functions had a native version on main `70b71e220` (2026-12-06, after #1432). Six
 batches this list named on 2026-12-04 are native now and are left out: pathfinding-003, -004, -006
 and -013, unplaced-a-010 and magic-013.
 
@@ -93,7 +93,7 @@ and -013, unplaced-a-010 and magic-013.
 | env-017 | `006694e0` | `bstreemodel.rs` | 413 [A] | main |
 
 Loading the street also called the C runtime's string and locale helpers several hundred times a
-frame [A] (core-001, core-002, core-012, core-013), and the archive, file and model readers
+frame [A] (core-012, core-013), and the archive, file and model readers
 (bs-050, bs-052, cell-018, gamebryo-021, gamebryo-049).
 
 Where a crowded street frame went (measured 2026-11-20 on a play build of that day; shares only):
