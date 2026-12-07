@@ -151,7 +151,7 @@ pub fn fn_0056a860(e: &mut Engine, this: Ptr) -> bool {
 pub fn fn_0056a880(e: &mut Engine, this: Ptr) -> u32 {
     let value = e.mem.u32(this.addr() + 0x80);
     if value == 0 {
-        fn_0056a8c0(e)
+        e.call(0x0056_a8c0, &args![]).u32()
     } else {
         value
     }
@@ -227,7 +227,7 @@ pub fn fn_0056a9f0(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// then gives `other` to this reference's own list (`0041da40`), unless
 /// `other` is a non-null reference that is not persistent.
 pub fn fn_0056aa10(e: &mut Engine, this: Ptr<TESObjectREFR>, other: Ptr<TESObjectREFR>) {
-    let parent = fn_0056a9f0(e, this);
+    let parent = e.call(0x0056_a9f0, &args![this]).u32();
     if parent != 0 {
         let list = extra_list(e, parent);
         e.call(0x0041_dda0, &args![list, this]);
@@ -275,7 +275,7 @@ pub fn tes_object_refr_check_enable_parent_loop(e: &mut Engine, this: Ptr<TESObj
     let mut acyclic = true;
     e.call(0x0057_c470, &args![set, 0x25u32]);
 
-    let mut current = fn_0056a9f0(e, this);
+    let mut current = e.call(0x0056_a9f0, &args![this]).u32();
     while current != 0 && acyclic {
         if current == this.addr() {
             acyclic = false;
@@ -283,9 +283,9 @@ pub fn tes_object_refr_check_enable_parent_loop(e: &mut Engine, this: Ptr<TESObj
         }
         e.call(0x0084_d310, &args![set, current, 1u32]);
         if e.call(0x0040_13e0, &args![current]).bool() {
-            current = fn_0056a9f0(e, Ptr::new(current));
+            current = e.call(0x0056_a9f0, &args![current]).u32();
         } else {
-            let parent = fn_0056a9f0(e, Ptr::new(current));
+            let parent = e.call(0x0056_a9f0, &args![current]).u32();
             current = if parent == 0 {
                 0
             } else {
@@ -318,7 +318,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
     e: &mut Engine,
     this: Ptr<TESObjectREFR>,
 ) {
-    let mut node = fn_0056ac90(e, this);
+    let mut node = e.call(0x0056_ac90, &args![this]).u32();
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let child = e.mem.u32(slot);
@@ -326,7 +326,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
             let mut disabled = typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, this))
                 .into_ret()
                 .u8();
-            if fn_0056aa70(e, Ptr::new(child)) {
+            if e.call(0x0056_aa70, &args![child]).bool() {
                 disabled = u8::from(disabled == 0);
             }
             if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, child))
@@ -335,7 +335,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
                 != disabled
             {
                 e.call(0x0048_4af0, &args![child, disabled]);
-                tes_object_refr_update_enable_state_children_flags_recursive(e, Ptr::new(child));
+                e.call(0x0056_ac00, &args![child]);
             }
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -456,7 +456,7 @@ pub fn tes_object_refr_set_package_start_location(
 /// and `0x2b`, [`fn_0056af00`] on `base + 0x30`; false for any other type.
 pub fn fn_0056ae60(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
     let mut result = false;
-    if fn_0056af40(e, this) || base_form(e, this.addr()) == 0 {
+    if e.call(0x0056_af40, &args![this]).bool() || base_form(e, this.addr()) == 0 {
         return result;
     }
     let base = base_form(e, this.addr());
@@ -464,12 +464,12 @@ pub fn fn_0056ae60(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
     if kind == 0x1b {
         let base = base_form(e, this.addr());
         if base != 0 {
-            result = fn_0056af20(e, Ptr::new(base));
+            result = e.call(0x0056_af20, &args![base]).bool();
         }
     } else if kind > 0x29 && kind <= 0x2b {
         let base = base_form(e, this.addr());
         if base != 0 {
-            result = fn_0056af00(e, Ptr::new(base + 0x30));
+            result = e.call(0x0056_af00, &args![base + 0x30]).bool();
         }
     }
     result
@@ -563,7 +563,7 @@ pub fn tes_object_refr_restore_leveled_creature_original_base(
     }
     let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, base));
     let table = e.global::<u32>(0x011c_3f2c);
-    if !e.call(0x0046_9860, &args![table, id]).bool() || !fn_0056af40(e, this) {
+    if !e.call(0x0046_9860, &args![table, id]).bool() || !e.call(0x0056_af40, &args![this]).bool() {
         return;
     }
     let old = base_object_field(e, this);
@@ -712,7 +712,7 @@ pub fn bs_multi_bound_room_add_joined_multi_bound(e: &mut Engine, this: Ptr, mul
 pub fn fn_0056c880(e: &mut Engine, this: Ptr<TESObjectREFR>, mask: u32, set: u8) {
     let loaded = e.get(this, TESObjectREFR::pLoadedData);
     if loaded.addr() != 0 {
-        fn_0056c8b0(e, loaded.cast(), mask, set);
+        e.call(0x0056_c8b0, &args![loaded, mask, set]);
     }
 }
 
@@ -878,7 +878,7 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
                 let node = ni_pointer_get(e, slot);
                 e.call(0x0045_0f90, &args![node, 1u32]);
             }
-            fn_0056c880(e, this, 4, 1);
+            e.call(0x0056_c880, &args![this, 4u32, 1u8]);
         } else {
             let base = base_object_field(e, this);
             let loaded = e.vcall(base, 0x178, &args![me]).u32();
@@ -902,12 +902,12 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
             let node = ni_pointer_get(e, slot);
             let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
             addon = e.call(0x0057_84b0, &args![as_node]).u8();
-            fn_0056c880(e, this, 2, addon);
+            e.call(0x0056_c880, &args![this, 2u32, addon]);
         }
-        if fn_0056c760(e, this) {
+        if e.call(0x0056_c760, &args![this]).bool() {
             let node = ni_pointer_get(e, slot);
             e.call(0x0047_6ab0, &args![node]);
-            fn_0056c780(e, this, 0);
+            e.call(0x0056_c780, &args![this, 0u8]);
         }
 
         if e.call(0x0045_2370, &args![me]).bool() && ni_pointer_get(e, slot) != 0 {
@@ -1018,7 +1018,7 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
             let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
             if as_node != 0 && e.vcall(as_node, SLOT_IS_FADE_NODE, &args![]).u32() != 0 {
                 let node = ni_pointer_get(e, slot);
-                fn_0056c7d0(e, Ptr::new(node), me);
+                e.call(0x0056_c7d0, &args![node, me]);
             }
             let node = ni_pointer_get(e, slot);
             e.call(0x00b5_5b80, &args![node]);
@@ -1270,7 +1270,7 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
                 if !joined {
                     let multi_bound = e.call(0x0056_9920, &args![me]).u32();
                     let room = e.call(0x0056_99b0, &args![master]).u32();
-                    bs_multi_bound_room_add_joined_multi_bound(e, Ptr::new(room), multi_bound);
+                    e.call(0x0056_c810, &args![room, multi_bound]);
                 }
             }
         }
@@ -1546,7 +1546,7 @@ pub fn tes_object_refr_init_havok_for_placeable_water(e: &mut Engine, this: Ptr<
         let rotation = locals.alloc(e, 16);
         e.call(0x0062_40d0, &args![rotation]);
         let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        fn_0056d230(e, Ptr::new(node), Ptr::new(local_rotation));
+        e.call(0x0056_d230, &args![node, local_rotation]);
         let position = e.vcall(me, SLOT_GET_POSITION, &args![]).u32();
         e.call(0x004a_3e00, &args![position_vector, position]);
         e.call(0x0056_1500, &args![rotation, local_rotation]);
@@ -1694,7 +1694,7 @@ pub fn fn_0056d300(e: &mut Engine, this: Ptr, source: Ptr) {
 /// ([`fn_0056d340`]). The rigid-body creation info keeps its rotation
 /// there.
 pub fn fn_0056d320(e: &mut Engine, this: Ptr, source: Ptr) {
-    fn_0056d340(e, Ptr::new(this.addr() + 0x40), source);
+    e.call(0x0056_d340, &args![this.addr() + 0x40, source]);
 }
 
 // Translated from 0056d340 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1717,7 +1717,7 @@ pub fn fn_0056d360(e: &mut Engine, this: Ptr, value: u32) {
 /// (`bhkRigidBody::Init`, `00c8d650`) and counts the instance. The
 /// exception-unwinding frame is not translated.
 pub fn bhk_rigid_body_bhk_rigid_body(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
-    fn_0056d410(e, this);
+    e.call(0x0056_d410, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_RIGID_BODY);
     e.call(0x004e_e810, &args![this.addr() + 0x14]);
     e.call(0x00c8_d650, &args![this, cinfo]);
@@ -1730,7 +1730,7 @@ pub fn bhk_rigid_body_bhk_rigid_body(e: &mut Engine, this: Ptr, cinfo: Ptr) -> P
 /// `bhkWorldObject` part first ([`fn_0056d440`]), then the vtable, and the
 /// instance counter at `012681fc` goes up. Returns `this`.
 pub fn fn_0056d410(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_0056d440(e, this);
+    e.call(0x0056_d440, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_ENTITY);
     bump_counter(e, COUNT_BHK_ENTITY);
     this
@@ -1983,7 +1983,7 @@ pub fn ni2hk(e: &mut Engine, out: Ptr, source: Ptr) -> Ptr {
     let translation = e
         .call(VECTOR3_TO_VECTOR4, &args![vector, source.addr() + 0x24])
         .u32();
-    fn_0056d300(e, Ptr::new(out), Ptr::new(translation));
+    e.call(0x0056_d300, &args![out, translation]);
     e.mem.free(vector);
     Ptr::new(out)
 }
@@ -2209,7 +2209,7 @@ pub fn tes_object_refr_init_havok_for_primitive_trigger(e: &mut Engine, this: Pt
     let raw = e.call(ALLOCATE, &args![0x14u32]).u32();
     if raw != 0 {
         let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        fn_0056d580(e, Ptr::new(raw), Ptr::new(node));
+        e.call(0x0056_d580, &args![raw, node]);
     }
     let raw = e.call(ALLOCATE, &args![0x10u32]).u32();
     let flags = if raw != 0 {
@@ -2226,7 +2226,7 @@ pub fn tes_object_refr_init_havok_for_primitive_trigger(e: &mut Engine, this: Pt
     e.call(0x00c8_5c10, &args![phantom, node, 0u32]);
     let slot = phantom_slot(e, this);
     let phantom = ni_pointer_get(e, slot);
-    fn_0056d2c0(e, Ptr::new(holder), Ptr::new(phantom));
+    e.call(0x0056_d2c0, &args![holder, phantom]);
     locals.release(e);
 }
 
@@ -2400,7 +2400,7 @@ pub fn fn_0056e370(e: &mut Engine, this: Ptr) -> Ptr {
 /// ([`fn_0056d440`]), the vtable and the instance counter at `01268238`.
 /// Returns `this`.
 pub fn fn_0056e3e0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_0056d440(e, this);
+    e.call(0x0056_d440, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_PHANTOM);
     bump_counter(e, COUNT_BHK_PHANTOM);
     this
@@ -5362,6 +5362,9 @@ mod tests {
         });
         e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
         e.register(0x0056_d580, |_, a| a[0].into_ret());
+        e.register(0x0056_d2c0, |e, a| {
+            fn_0056d2c0(e, Ptr::new(a[0]), Ptr::new(a[1])).into_ret()
+        });
         stub(
             &mut e,
             &[

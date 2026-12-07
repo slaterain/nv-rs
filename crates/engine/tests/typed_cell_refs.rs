@@ -44,6 +44,21 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::{self, CELL_REFS};
 
+// The reference's small members: enable parents, package start location, leveled base, talking
+// activator and the loaded data's flags.
+#[path = "typed_cell_refs/refr_members.rs"]
+mod refr_members;
+// `TESObjectREFR::Load3D`.
+#[path = "typed_cell_refs/load_3d.rs"]
+mod load_3d;
+// `TESObjectREFR::InitHavokForPlaceableWater`.
+#[path = "typed_cell_refs/placeable_water.rs"]
+mod placeable_water;
+// The Havok glue's small members: `bhkWorldObject`, `bhkEntity`, `bhkRigidBody` and
+// `bhkCollisionObject`.
+#[path = "typed_cell_refs/havok_members.rs"]
+mod havok_members;
+
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// The answers the doubles give, at fixed words of a page of their own.
