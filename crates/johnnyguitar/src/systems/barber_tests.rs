@@ -19,13 +19,14 @@ const OTHER_FORM_ID: u32 = 0x0003_0001;
 const UNLISTED_ID: u32 = 0x0009_0009;
 
 /// A reference's base (+0x20) and extra data list (+0x44), `BaseExtraList::GetByType` (`00410220`)
-/// with `ExtraLeveledCreature`'s type (0x2E) and its template (+0xC): what the player's base is
-/// read through.
+/// with `ExtraLeveledCreature`'s type (0x2E), its original base (+0xC) and its template (+0x10):
+/// what the player's base is read through.
 const REFR_BASE: u32 = 0x20;
 const REFR_EXTRA: u32 = 0x44;
 const EXTRA_GET_BY_TYPE: u32 = 0x0041_0220;
 const EXTRA_LEVELED_CREATURE: u32 = 0x2e;
-const EXTRA_TEMPLATE: u32 = 0xc;
+const EXTRA_ORIGINAL_BASE: u32 = 0xc;
+const EXTRA_TEMPLATE: u32 = 0x10;
 
 type Log = Rc<RefCell<Vec<Vec<u32>>>>;
 
@@ -177,7 +178,8 @@ fn white_lists_hold_the_players_own() {
     assert_eq!(menus.borrow().len(), 2);
 }
 
-/// A leveled creature's template (its `ExtraLeveledCreature`) is the base whose hair counts.
+/// A leveled creature's template (its `ExtraLeveledCreature`'s `pTemplate`, as `GetActorBase`
+/// reads it) is the base whose hair counts, not its original base.
 #[test]
 fn a_leveled_template_is_the_base() {
     let (mut e, _) = game(true);
@@ -186,9 +188,11 @@ fn a_leveled_template_is_the_base() {
     let own = hair(&mut e, OTHER_HAIR_ID);
     e.mem.set_u32(template + NPC_HAIR, own);
     embed(&mut e, template + NPC_HEAD_PARTS, &[]);
-    let extra = e.mem.alloc(0x10);
-    e.mem.set_u32(extra + EXTRA_TEMPLATE, template);
     let player = e.mem.u32(PLAYER);
+    let extra = e.mem.alloc(0x14);
+    e.mem
+        .set_u32(extra + EXTRA_ORIGINAL_BASE, e.mem.u32(player + REFR_BASE));
+    e.mem.set_u32(extra + EXTRA_TEMPLATE, template);
     e.register_double(EXTRA_GET_BY_TYPE, move |_, a| {
         assert_eq!(
             a.to_vec(),

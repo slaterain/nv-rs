@@ -142,7 +142,7 @@ fn actor_value_modifier_alt_answers_zero() {
 }
 
 /// GetCreatureCombatSkill (+0x12D): the argument's; without one the calling actor's base (its
-/// `ExtraLeveledCreature` template when it has one); a non-creature, a caller that is not an
+/// `ExtraLeveledCreature`'s template, +0x10, when it has one, not its original base); a non-creature, a caller that is not an
 /// actor, no caller, an actor without a base: 0.
 #[test]
 fn creature_combat_skill_takes_the_argument_or_the_actor_base() {
@@ -191,8 +191,9 @@ fn creature_combat_skill_takes_the_argument_or_the_actor_base() {
         "the argument is not a creature: no fallback"
     );
 
-    template.set(e.mem.alloc(0x10));
-    e.mem.set_u32(template.get() + 0xc, leveled);
+    template.set(e.mem.alloc(0x14));
+    e.mem.set_u32(template.get() + 0xc, other);
+    e.mem.set_u32(template.get() + 0x10, leveled);
     assert_eq!(
         call_on(&mut e, GET_CREATURE_COMBAT_SKILL, actor, &[]).1,
         70.0

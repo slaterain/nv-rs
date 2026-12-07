@@ -158,11 +158,10 @@ pub fn load(e: &mut Engine, list: u32) {
 /// the menu still opens).
 pub fn show_menu(e: &mut Engine, flags: u32) {
     let player = e.mem.u32(PLAYER);
-    // `GetActorBase`: the leveled template, else the base, as `GetPermanentBaseForm` reads it.
     let base = if player == 0 {
         0
     } else {
-        super::npc_accuracy::permanent_base(e, player)
+        super::npc_accuracy::actor_base(e, player)
     };
     let (hair, head_parts) = if base == 0 {
         (None, Vec::new())

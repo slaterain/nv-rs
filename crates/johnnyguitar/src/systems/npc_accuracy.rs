@@ -29,7 +29,8 @@ pub const COMBAT_STYLE: usize = 2;
 pub const FACTION: usize = 3;
 
 /// `BaseExtraList::GetExtraData` (`00410220`, `thiscall`: the list, the type); a reference's base
-/// (+0x20) and extra list (+0x44); `ExtraLeveledCreature` (type 0x2E, `pOriginalBase` +0xC),
+/// (+0x20) and extra list (+0x44); `ExtraLeveledCreature` (type 0x2E, `pOriginalBase` +0xC,
+/// `pTemplate` +0x10),
 /// `ExtraFactionChanges` (0x5E, its list pointer +0xC) and `ExtraCombatStyle` (0x69, its style
 /// +0xC); `TESActorBase::GetCombatStyle` (vtable +0x188); an actor base's factions
 /// (`TESActorBaseData::factionList`, +0x5C: `FactionRank`s, the faction +0, the rank byte +4).
@@ -40,6 +41,7 @@ const EXTRA_LEVELED_CREATURE: u32 = 0x2e;
 const EXTRA_FACTION_CHANGES: u32 = 0x5e;
 const EXTRA_COMBAT_STYLE: u32 = 0x69;
 const EXTRA_FIELD: u32 = 0xc;
+const LEVELED_TEMPLATE: u32 = 0x10;
 const BASE_GET_COMBAT_STYLE: u32 = 0x188;
 const BASE_FACTIONS: u32 = 0x5c;
 
@@ -86,16 +88,21 @@ pub fn get(e: &Engine, table: usize, id: u32) -> Option<f32> {
     tables(e)[table].get(&id).copied()
 }
 
-/// The word at +0xC of the reference's extra data of `kind`, 0 without one.
-fn extra_field(e: &mut Engine, refr: u32, kind: u32) -> u32 {
+/// The word at `field` of the reference's extra data of `kind`, 0 without one.
+fn extra_word(e: &mut Engine, refr: u32, kind: u32, field: u32) -> u32 {
     let extra = e
         .call(EXTRA_GET_BY_TYPE, &args![refr + REFR_EXTRA, kind])
         .u32();
     if extra == 0 {
         0
     } else {
-        e.mem.u32(extra + EXTRA_FIELD)
+        e.mem.u32(extra + field)
     }
+}
+
+/// The word at +0xC of the reference's extra data of `kind`, 0 without one.
+fn extra_field(e: &mut Engine, refr: u32, kind: u32) -> u32 {
+    extra_word(e, refr, kind, EXTRA_FIELD)
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.cpp:
@@ -108,6 +115,17 @@ pub(crate) fn permanent_base(e: &mut Engine, refr: u32) -> u32 {
         return original;
     }
     e.mem.u32(refr + REFR_BASE)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.cpp: Actor::GetActorBase.
+/// The actor's base as leveled: its `ExtraLeveledCreature`'s template when it has one, else its
+/// base.
+pub(crate) fn actor_base(e: &mut Engine, actor: u32) -> u32 {
+    let template = extra_word(e, actor, EXTRA_LEVELED_CREATURE, LEVELED_TEMPLATE);
+    if template != 0 {
+        return template;
+    }
+    e.mem.u32(actor + REFR_BASE)
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.cpp:

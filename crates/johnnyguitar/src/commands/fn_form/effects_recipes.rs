@@ -130,29 +130,8 @@ const SPELL_TYPE: u32 = 0x34;
 
 /// `TESCreature::combatSkill` (+0x12D, a byte).
 const CREATURE_COMBAT_SKILL: u32 = 0x12d;
-/// `TESForm::IsActor` (vtable +0x100) and `TESObjectREFR::extraDataList` (+0x44), with the type
-/// of its `ExtraLeveledCreature` (0x2E, `+0xC` the template) and `BaseExtraList::GetByType`
-/// (`00410220`, `thiscall`: the list, the type).
+/// `TESForm::IsActor` (vtable +0x100).
 const IS_ACTOR: u32 = 0x100;
-const REFR_EXTRA: u32 = 0x44;
-const EXTRA_LEVELED_CREATURE: u32 = 0x2e;
-const EXTRA_VALUE: u32 = 0xc;
-const EXTRA_GET_BY_TYPE: u32 = 0x0041_0220;
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.cpp: Actor::GetActorBase.
-/// The actor's leveled-creature template when its extra data has one, else its base form.
-fn actor_base(e: &mut Engine, actor: u32) -> u32 {
-    let extra = e
-        .call(
-            EXTRA_GET_BY_TYPE,
-            &args![actor + REFR_EXTRA, EXTRA_LEVELED_CREATURE],
-        )
-        .u32();
-    if extra != 0 && e.mem.u32(extra + EXTRA_VALUE) != 0 {
-        return e.mem.u32(extra + EXTRA_VALUE);
-    }
-    e.mem.u32(actor + REFR_BASE)
-}
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
 // Cmd_GetCreatureCombatSkill_Execute.
@@ -172,7 +151,7 @@ fn get_creature_combat_skill(e: &mut Engine, w: &[u32]) -> Ret {
         if a.this_obj == 0 || !e.vcall(a.this_obj, IS_ACTOR, &args![]).bool() {
             return handled(true);
         }
-        creature = actor_base(e, a.this_obj);
+        creature = crate::systems::npc_accuracy::actor_base(e, a.this_obj);
     }
     if creature != 0 && is_type(e, creature, VTBL_CREATURE_BASE) {
         a.set_result(e, f64::from(e.mem.u8(creature + CREATURE_COMBAT_SKILL)));
