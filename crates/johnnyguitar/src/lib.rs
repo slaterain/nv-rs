@@ -37,6 +37,7 @@
 pub mod commands;
 #[rustfmt::skip]
 pub mod slots;
+pub mod systems;
 pub mod table;
 pub mod vtables;
 pub mod world_to_screen;
@@ -185,8 +186,9 @@ pub fn on(e: &Engine) -> bool {
     e.ext_get::<JohnnyGuitar>().is_some_and(|j| j.installed)
 }
 
-/// xNVSE's record of JohnnyGuitar: listed only while it answers "installed", its listener for the
-/// deferred start.
+/// xNVSE's record of JohnnyGuitar: listed only while it answers "installed", with its listener
+/// ([`installed_listener`]); otherwise the editor ids' alone ([`listener`]), which looks at nothing
+/// but the deferred start.
 fn plugin(listed: bool) -> nvse::plugins::BuiltIn {
     nvse::plugins::BuiltIn {
         file: FILE,
@@ -194,7 +196,7 @@ fn plugin(listed: bool) -> nvse::plugins::BuiltIn {
         version: VERSION,
         opcode_base: OPCODE_BASE,
         listed,
-        listener: Some(listener),
+        listener: Some(if listed { installed_listener } else { listener }),
         save: None,
         load: None,
         pre_load: None,
@@ -220,6 +222,7 @@ pub fn install(e: &mut Engine) {
         // without the DLL.
         table::install(e);
         commands::install(e);
+        systems::install(e);
         // JohnnyPatches::Init installs it whenever JohnnyGuitar is loaded.
         e.on_site(CAMERA_SITE, world_to_screen::camera_site);
     }
@@ -387,18 +390,39 @@ fn temporary_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
 
 // ---- the deferred start ----
 
+/// JohnnyGuitar's listener while it answers "not installed" (the editor ids alone): at the
+/// deferred start, [`print_errors`]; every other message (the main loop's each frame) returns at
+/// once.
+fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
+    if m.kind == nvse::plugins::msg::DEFERRED_INIT {
+        print_errors(e);
+    }
+}
+
+/// JohnnyGuitar's listener while it answers "installed": every message to its systems and events;
+/// at the deferred start the time played's start, the editor ids' lines ([`listener`]) and its
+/// version line.
+fn installed_listener(e: &mut Engine, m: &nvse::plugins::Message) {
+    systems::on_message(e, m.kind);
+    commands::fn_event::events::message(e, m);
+    if m.kind != nvse::plugins::msg::DEFERRED_INIT {
+        return;
+    }
+    commands::fn_utility::deferred_init(e);
+    print_errors(e);
+    // Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/JohnnyMessageHandler.cpp:
+    // DeferredInit's last line (`MenuConsole::Print("JohnnyGuitar version: %.2f",
+    // JG_VERSION_DECIMAL)`).
+    let version = args![f64::from(VERSION) / 100.0];
+    nvse::commands::console_print(e, "JohnnyGuitar version: %.2f", &version);
+}
+
 // Translated from JohnnyGuitar NVSE 5.28 (c87905e), internal/JG/EditorIDRestoration.cpp:
 // PrintErrors.
 /// At the deferred start: the store's counts in the start-up log (what the load named and what it
 /// takes in memory), and, after conflicts, JG's console line ("mod", or "slop" one time in a
 /// thousand, by the game's random number).
-fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
-    if m.kind != nvse::plugins::msg::DEFERRED_INIT {
-        return;
-    }
-    if e.ext::<JohnnyGuitar>().answers_installed {
-        commands::fn_utility::deferred_init(e);
-    }
+fn print_errors(e: &mut Engine) {
     eprintln!("{}", load_line(e));
     if editor_ids::store(e).counts().conflicts != 0 {
         write_log(e);
@@ -410,13 +434,6 @@ fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
             "Some EDIDs are conflicting! Check JohnnyGuitarNVSE.log for details. (Ignore this message if you are not a %s author.)",
             &[who],
         );
-    }
-    // Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/JohnnyMessageHandler.cpp:
-    // DeferredInit's last line (`MenuConsole::Print("JohnnyGuitar version: %.2f",
-    // JG_VERSION_DECIMAL)`), once it answers "installed".
-    if e.ext::<JohnnyGuitar>().answers_installed {
-        let version = args![f64::from(VERSION) / 100.0];
-        nvse::commands::console_print(e, "JohnnyGuitar version: %.2f", &version);
     }
 }
 

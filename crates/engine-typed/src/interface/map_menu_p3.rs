@@ -2338,7 +2338,11 @@ fn add_world_map_marker(e: &mut Engine, at: u32, marker: u32) {
     if e.call(MARKER_GET_TRAVEL_LOC, &args![data]).bool() {
         let data = marker_data(e, marker);
         let kind = e.call(MARKER_ICON_KIND, &args![data]).u32();
-        let icon = e.mem.u32(MARKER_ICONS.wrapping_add(kind.wrapping_mul(4)));
+        // Seam (JohnnyGuitar's `ExtraMarkerIcons`, its call at `0x79D332` over the icon read at
+        // `0x79D330`): words: the marker, the icon kind; an answer is the icon path.
+        let icon = e
+            .site(0x0079_d330, &[marker, kind])
+            .unwrap_or_else(|| e.mem.u32(MARKER_ICONS.wrapping_add(kind.wrapping_mul(4))));
         set_string(e, tile, 0xfcc, icon);
     } else {
         set_string(e, tile, 0xfcc, UNDISCOVERED_ICON_PATH);

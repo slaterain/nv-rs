@@ -320,12 +320,23 @@ pub fn fn_0066ee10(e: &mut Engine, index: u32) -> bool {
 /// with the owner, the actor value, both values' bits and the last word; it runs the health and
 /// crippled-limb events and then makes the call itself, passing the values' bits as they are (no
 /// x87 load): an answer does that. While the hook has no user: one load.
+///
+/// The seam at the start (`0x66EE50`, JohnnyGuitar NVSE's `WriteRelJump` to `AVChangeEventAsm`,
+/// which makes the same info lookup and then goes on at the callback test), when there is an
+/// info: words the owner, the actor value, both values' bits and the info's callback (0 for
+/// none); the answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn fn_0066ee50(e: &mut Engine, owner: u32, index: u32, old: f32, delta: f32, extra: u32) {
     let info = info_of(e, index);
     if info == 0 {
         return;
     }
     let info = Ptr::<ActorValueInfo>::new(info);
+    if e.jg_events() {
+        let callback = e.get(info, ActorValueInfo::pModifiedCallback);
+        let words = [owner, index, old.to_bits(), delta.to_bits(), callback];
+        e.site(0x0066_ee50, &words);
+    }
     if e.get(info, ActorValueInfo::pModifiedCallback) == 0 {
         return;
     }
@@ -1586,6 +1597,57 @@ mod b019_tests {
         assert_eq!(
             calls(&e, 0x00ab_0054),
             vec![vec![1, 6, quiet, 2.0f32.to_bits(), 9]]
+        );
+    }
+
+    thread_local! {
+        static JG_SEEN: std::cell::RefCell<Vec<Vec<u32>>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// The seam at the start (`0x66EE50`, JohnnyGuitar's `AVChangeEventAsm`): with JG's events
+    /// off it is not asked; on, it is asked with the owner, the actor value, the values' bits and
+    /// the info's callback (0 without one) for a value that has an info, and the callback runs
+    /// after it; for one without an info it is not asked.
+    #[test]
+    fn the_change_report_asks_the_jg_seam_after_the_info_lookup() {
+        use engine_core::extend::{Owner, SiteSlot};
+        /// Where the seam's question goes in the call log.
+        const SEAM_MARK: u32 = 0xffff_ee50;
+        let mut e = engine();
+        let i = info(&mut e, 6);
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0066_ee50), |e, a| {
+            JG_SEEN.with(|s| s.borrow_mut().push(a.to_vec()));
+            if let Some(log) = e.call_log.as_mut() {
+                log.push((SEAM_MARK, a.to_vec()));
+            }
+            Some(1)
+        });
+        e.call(0x0066_ee50, &args![1u32, 6u32, 1.0f32, 2.0f32, 9u32]);
+        assert!(JG_SEEN.with(|s| s.borrow().is_empty()), "events off");
+        e.set_jg_events(true);
+        e.call(0x0066_ee50, &args![1u32, 6u32, 1.0f32, 2.0f32, 9u32]);
+        e.call(0x0066_ee50, &args![1u32, 7u32, 1.0f32, 2.0f32, 9u32]);
+        assert_eq!(
+            JG_SEEN.with(|s| s.take()),
+            [vec![1, 6, 1.0f32.to_bits(), 2.0f32.to_bits(), 0]]
+        );
+        e.mem.set_u32(i + 0x54, 0x00ab_0054);
+        e.register(0x00ab_0054, |_, _| Ret::default());
+        e.call_log = Some(vec![]);
+        e.call(0x0066_ee50, &args![1u32, 6u32, 3.0f32, 4.0f32, 9u32]);
+        let words = vec![1, 6, 3.0f32.to_bits(), 4.0f32.to_bits()];
+        let mut seam = words.clone();
+        seam.push(0x00ab_0054);
+        assert_eq!(JG_SEEN.with(|s| s.take()), [seam.clone()]);
+        let mut called = words;
+        called.push(9);
+        let log = e.call_log.take().unwrap();
+        let at = |addr: u32| log.iter().position(|(a, _)| *a == addr).unwrap();
+        assert_eq!(log[at(SEAM_MARK)].1, seam);
+        assert_eq!(log[at(0x00ab_0054)].1, called);
+        assert!(
+            at(SEAM_MARK) < at(0x00ab_0054),
+            "the event before the callback"
         );
     }
 

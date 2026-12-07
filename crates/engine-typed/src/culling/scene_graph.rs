@@ -87,6 +87,9 @@ const SLOT_DEFAULT_TARGET: u32 = 0xc8;
 const SLOT_BUFFER: u32 = 0xb0;
 /// The C runtime's tangent (`double` in, `double` out).
 const TANGENT: u32 = 0x00ec_a590;
+/// JohnnyGuitar NVSE's seam at `0xC5244A`, where both of `SetCameraFOV`'s exits meet
+/// (`WriteRelJump(0xC5244A, NiCameraGetAltHook)`: the camera copy for `WorldToScreen`).
+const JG_CAMERA_COPY: u32 = 0x00c5_244a;
 
 /// `SceneGraph::GetFarDistance`'s constants: the default far distance (`float`), the `TES` singleton
 /// (its world space +0x88, interior cell +0x34, the object at +0x68), the terrain manager of a world
@@ -284,7 +287,7 @@ fn set_frustum<R: Real>(e: &mut Engine, this: u32, camera: u32, own: bool, half_
     });
 }
 
-/// [`set_camera_fov`] at the running precision.
+/// [`set_camera_fov`] at the running precision: answers the camera set (`[ebp-8]`).
 fn set_camera_fov_body<R: Real>(
     e: &mut Engine,
     this: u32,
@@ -292,7 +295,7 @@ fn set_camera_fov_body<R: Real>(
     force: bool,
     given: u32,
     set_lod_adjust: bool,
-) {
+) -> u32 {
     let own = given == 0;
     let camera = if own { word(e, this + CAMERA) } else { given };
     if own {
@@ -301,7 +304,7 @@ fn set_camera_fov_body<R: Real>(
             if set_lod_adjust {
                 lod_adjust::<R>(e, camera, fov);
             }
-            return;
+            return camera;
         }
         e.mem.set_u32(this + CURRENT_FOV, x87_quiet_bits(fov));
     }
@@ -315,6 +318,7 @@ fn set_camera_fov_body<R: Real>(
     if set_lod_adjust {
         lod_adjust::<R>(e, camera, fov);
     }
+    camera
 }
 
 // Typed from 00c52020
@@ -329,6 +333,9 @@ fn set_camera_fov_body<R: Real>(
 /// the angle in radians, the frustum is left `-t * scale`, right `t * scale`, bottom `-t * ratio *
 /// scale`, top `t * ratio * scale`. The camera is updated with a zero time; with `set_lod_adjust`
 /// its `m_fLODAdjust` becomes `fov / fDefaultFOV`.
+///
+/// Both exits meet at JohnnyGuitar NVSE's seam (`0xC5244A`), asked with the camera set and the
+/// field of view as passed; the exe goes on (its `leave; ret 0x10`).
 pub fn set_camera_fov(
     e: &mut Engine,
     this: Ptr,
@@ -338,11 +345,12 @@ pub fn set_camera_fov(
     set_lod_adjust: bool,
 ) {
     let (this, fov, camera) = (this.addr(), fov.to_bits(), camera.addr());
-    if float_precision() {
-        set_camera_fov_body::<f32>(e, this, fov, force, camera, set_lod_adjust);
+    let set = if float_precision() {
+        set_camera_fov_body::<f32>(e, this, fov, force, camera, set_lod_adjust)
     } else {
-        set_camera_fov_body::<f64>(e, this, fov, force, camera, set_lod_adjust);
-    }
+        set_camera_fov_body::<f64>(e, this, fov, force, camera, set_lod_adjust)
+    };
+    e.site(JG_CAMERA_COPY, &[set, fov]);
 }
 
 // Typed from 00c52520

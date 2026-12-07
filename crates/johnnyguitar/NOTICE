@@ -4,6 +4,12 @@ read: internal/JG/EditorIDRestoration.cpp, JohnnyExtraData and internal/JIP/JIPF
 InitLights. Its changes are rebuilt here from that source and the game's own code; no C++ is
 included.
 
+The commands of JG/functions/fn_form.cpp, fn_ui.cpp, fn_gameplay.cpp, fn_dial.cpp and
+fn_event.cpp built here, its event framework (JG/events) and the systems those commands fill
+(internal/JG/ExtraMarkerIcons.cpp, ExtraReputationIcons.cpp, NPCAccuracy.cpp,
+DialogueResponseOverride.cpp) are rebuilt from the published release 5.28: tag 5.28, commit
+0eaeb5f, same repository, same licence.
+
 Credits: JohnnyGuitar NVSE is written by carxt and its contributors.
 
 JohnnyGuitar NVSE is licensed under the GNU Lesser General Public License, version 2.1. nv-rs uses

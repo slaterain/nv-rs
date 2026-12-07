@@ -3807,6 +3807,53 @@ fn scene_graph_set_camera_fov() {
     .assert_same();
 }
 
+/// JohnnyGuitar NVSE's camera copy (`0xC5244A`, where both of `SetCameraFOV`'s exits meet), with the
+/// culling family on: the typed `SetCameraFOV` registered at `00c52020` asks it once per call, the
+/// unchanged field of view's early exit too, with the camera set (the scene graph's own for a null
+/// one, else the one given) and the field of view as passed.
+#[test]
+fn scene_graph_set_camera_fov_asks_the_jg_camera_seam_at_both_exits() {
+    use engine_core::extend::{Owner, SiteSlot};
+    const SEAM: u32 = 0x244a;
+    let mut e = Engine::new_untyped_for_test();
+    e.typed_apply_for_test(&[&culling::CULLING, &leaf::LEAVES], "");
+    assert!(e.typed_direct(culling::FAMILY, 0x00c5_2020));
+    scene_graph_constants(&mut e);
+    let fov = 0x4296_0000;
+    let g = scene_graph(&mut e, 0, 0, fov, 0);
+    let own = e.mem.u32(g + 0xac);
+    let given = camera_object(&mut e, ROTATION, [TWO, ONE, HALF_F], FRUSTUMS[0], 0);
+    e.mem.set_u32(0x0120_3148, ONE);
+    e.mem.set_u32(0x0120_3154, fov);
+    e.mem.set_u32(0x0120_3124, 0x44fa_0000);
+    e.mem.set_u32(0x0120_3130, 0x4680_0000);
+    e.mem.set_u32(0x0120_313c, HALF_F);
+    renderer(&mut e, 0, 0, 0, 0, 0);
+    e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x00c5_244a), |e, a| {
+        for w in a {
+            log(e, SEAM, *w);
+        }
+        None
+    });
+    let wider = 0x428c_0000;
+    // The own camera, the field of view unchanged: the early exit (the LOD adjustment set).
+    e.call(0x00c5_2020, &args![g, fov, 0u32, 0u32, 1u32]);
+    // The own camera, another field of view: the whole frustum, then the end.
+    e.call(0x00c5_2020, &args![g, wider, 0u32, 0u32, 0u32]);
+    // A camera given, the field of view equal to the current one: no early exit for it.
+    e.call(0x00c5_2020, &args![g, wider, 0u32, given, 0u32]);
+    assert_eq!(
+        e.mem.u32(g + 0xbc),
+        wider,
+        "the second call rebuilt the frustum"
+    );
+    let seen: Vec<u32> = (0..e.mem.u32(LOG))
+        .filter(|n| e.mem.u32(LOG + 4 + 8 * n) == SEAM)
+        .map(|n| e.mem.u32(LOG + 8 + 8 * n))
+        .collect();
+    assert_eq!(seen, [own, fov, own, wider, given, wider]);
+}
+
 #[test]
 fn scene_graph_reset_port() {
     // The port reset and the forced field of view on the own camera, in each world of SetCameraFOV.

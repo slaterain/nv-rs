@@ -5,7 +5,12 @@
 
 use engine_core::prelude::*;
 
+pub mod fn_dial;
+pub mod fn_event;
+pub mod fn_form;
+pub mod fn_gameplay;
 pub mod fn_math;
+pub mod fn_ui;
 pub mod fn_utility;
 
 /// A module's built commands: opcode, execute, and the condition eval of a command a condition can
@@ -14,7 +19,14 @@ pub type Handlers = &'static [(u32, AbiFn, Option<AbiFn>)];
 
 /// Every module's list.
 pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
-    fn_math::COMMANDS.iter().chain(fn_utility::COMMANDS)
+    fn_math::COMMANDS
+        .iter()
+        .chain(fn_utility::COMMANDS)
+        .chain(fn_form::COMMANDS)
+        .chain(fn_gameplay::COMMANDS)
+        .chain(fn_ui::COMMANDS)
+        .chain(fn_dial::COMMANDS)
+        .chain(fn_event::COMMANDS)
 }
 
 /// How many commands are built.
@@ -27,6 +39,7 @@ pub fn install(e: &mut Engine) {
     for &(opcode, execute, eval) in all() {
         crate::table::set_handlers(e, opcode, execute, eval);
     }
+    fn_event::install(e);
 }
 
 /// `Script::GetConsoleOuput` (`005E23F0`, `cdecl`: the running line's console flag, the thread's
@@ -49,4 +62,16 @@ pub fn console_print(e: &mut Engine, format: &[u8], words: &[u32]) {
         all.extend_from_slice(words);
         e.call(PRINT_LINE, &all);
     });
+}
+
+/// The 5.28 release's `if (IsConsoleMode()) Console_Print(format, ...)` (its copy of xNVSE's
+/// `GameAPI.cpp`): `IsConsoleMode` is the running line's console flag alone (`TLSData::
+/// bConsoleOutput`, the TLS byte +0x268 that `005E23F0` reads), and `Console_Print` prints through
+/// the console (`ConsoleManager::GetSingleton(true)->Print`, [`nvse::commands::console_print`])
+/// without `PrintLine`'s checks; the words as in [`console_print`].
+pub fn console_echo(e: &mut Engine, format: &str, words: &[u32]) {
+    if e.call(CONSOLE_OUTPUT, &args![]).u32() & 0xff == 0 {
+        return;
+    }
+    nvse::commands::console_print(e, format, words);
 }

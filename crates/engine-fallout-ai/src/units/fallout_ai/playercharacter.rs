@@ -5712,6 +5712,11 @@ fn update_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, delta: f32, frame
         e.call(0x0089_50f0, &args![animation_first_person, value]);
         let value = e.call(0x0050_8070, &args![animation_third_person]).f32();
         e.call(0x004c_0c90, &args![animation_first_person, value]);
+        // Seam (JohnnyGuitar's `HandlePreRenderEvent`, `WriteRelCall(0x943748, ..)` over the
+        // dialogue test): no words, no answer read. Asked only while JG's events are in.
+        if e.jg_events() {
+            e.site(0x0094_3748, &[]);
+        }
         if !e.call(0x0070_50d0, &args![]).bool() {
             e.call(0x0095_de30, &args![this, delta]);
         }
@@ -17079,6 +17084,37 @@ mod tests {
         assert_eq!(game_calls(0, true), 1, "not installed: not asked");
         assert_eq!(game_calls(jip_patches::INSTALLED, true), 0);
         assert_eq!(game_calls(jip_patches::INSTALLED, false), 1);
+    }
+
+    /// JohnnyGuitar's `HandlePreRenderEvent` seam (0x943748): asked with no words right before
+    /// the dialogue test (`007050d0`), only while JG's events are in.
+    #[test]
+    fn update_asks_the_jg_pre_update_seam_before_the_dialogue_test() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for on in [false, true] {
+            let mut e = engine();
+            let this = update_world(&mut e);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0094_3748), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0094_3748, a.to_vec()));
+                None
+            });
+            player_character_update(&mut e, this, 0.25);
+            let log = e.call_log.as_ref().unwrap();
+            let seam = log.iter().position(|(a, _)| *a == 0x0094_3748);
+            if !on {
+                assert_eq!(seam, None);
+                continue;
+            }
+            let seam = seam.expect("asked");
+            assert_eq!(log[seam].1, Vec::<u32>::new());
+            assert_eq!(
+                log[seam + 1].0,
+                0x0070_50d0,
+                "right before the dialogue test"
+            );
+            assert_eq!(called(&e, 0x0094_3748).len(), 1);
+        }
     }
 
     #[test]
