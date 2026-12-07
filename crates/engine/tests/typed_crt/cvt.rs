@@ -272,7 +272,8 @@ fn wide(x: f64, junk: u32) -> [u32; 3] {
 }
 
 /// Special 80-bit numbers: zeros, unnormal significands, each NaN and infinity pattern, the
-/// smallest and largest exponents, and numbers past the double range.
+/// smallest and largest exponents, numbers past the double range, and denormals (an exponent of
+/// 0: the multiplication counts it one more, and `[1, 0, 0]`'s product moves down to exponent 0).
 const SPECIALS: &[[u32; 3]] = &[
     [0, 0, 0],
     [0, 0, 0x8000],
@@ -294,6 +295,8 @@ const SPECIALS: &[[u32; 3]] = &[
     [0x8765_4321, 0xfedc_ba98, 0x5432],
     [0, 0x8000_0000, 0x3fff],
     [0, 0xa000_0000, 0x4002],
+    [1, 0, 0],
+    [0, 0x4000_0000, 0],
 ];
 
 /// Digit counts: the 17 `__fltout2` asks, none, one, negative, and past the 21 kept.
@@ -352,7 +355,7 @@ fn i10_output_specials() {
     .common()
     .inputs(&[
         Input::Of(&[
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
         ]),
         Input::Of(DIGIT_COUNTS),
         Input::Flag,

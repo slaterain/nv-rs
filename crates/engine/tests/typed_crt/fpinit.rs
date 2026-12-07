@@ -215,10 +215,13 @@ fn setdefaultprecision() {
         .assert_same();
 }
 
-/// The `FDIV` test's operands: the exe's (`4195835 / 3145727`), others that leave a rest above 1,
-/// none, a NaN.
+/// The `FDIV` test's operands: the exe's (`4195835 / 3145727`), `1e20 / 3` and `123456789 / 7`
+/// (a rest above 1 at 24 bits: about `6.8e12` chopped or rounded up, 5 to nearest), others with a
+/// small rest, none, a NaN.
 const OPERANDS: &[(f64, f64)] = &[
     (4_195_835.0, 3_145_727.0),
+    (1.0e20, 3.0),
+    (123_456_789.0, 7.0),
     (1.0, 3.0),
     (7.0, 0.0),
     (0.0, 0.0),
@@ -233,7 +236,7 @@ fn ms_p5_test_fdiv() {
     Diff::new(entry!(0x00ed_24da, fpinit::ms_p5_test_fdiv() -> u32))
         .common()
         .control_words(&control_words())
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, case| {
             world(e);
             let (dividend, divisor) = OPERANDS[case.word(0) as usize];

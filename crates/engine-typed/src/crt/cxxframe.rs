@@ -1,6 +1,6 @@
 //! The C++ exception-handling frame code of the translation's `units/crt/cxxframe.rs` (batch
-//! core-009; LIBCMT/frame.cpp and ehvecdtr.cpp of MSVC 2008): `__ArrayUnwind` with its `__except`
-//! filter, `___FrameUnwindFilter`, `___FrameUnwindToState`, the unexpected-exception call with its
+//! core-009; LIBCMT of MSVC 2008): `__ArrayUnwind` with its `__except` filter,
+//! `___FrameUnwindFilter`, `___FrameUnwindToState`, the unexpected-exception call with its
 //! `catch(...)` block, `CallCatchBlock` with its `__except` handler and `__finally` body,
 //! `___BuildCatchObjectHelper`, `___BuildCatchObject`, `CatchIt`, `FindHandlerForForeignException`,
 //! `FindHandler`, `___InternalCxxFrameHandler` and `_CallDestructExceptionObject`.

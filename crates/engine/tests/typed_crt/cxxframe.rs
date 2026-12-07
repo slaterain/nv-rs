@@ -763,13 +763,16 @@ fn find_handler() {
 
 /// `___InternalCxxFrameHandler`'s ways, as `(record, rethrowing, magic, flags, states, tries, spec,
 /// nesting)`: synchronous-only with a foreign exception (at once 1) or rethrowing, or
-/// `STATUS_UNWIND_CONSOLIDATE`; unwinding at nesting 0 and deeper, with no states; no try blocks
-/// (an old magic, no specification, a specification: the search); a forward-compatible handler,
-/// a newer magic without one; a plain search.
+/// `STATUS_UNWIND_CONSOLIDATE`, or a C++ exception, or a magic below 0x19930522 (the search);
+/// unwinding at nesting 0 and deeper, with no states; no try blocks (an old magic, no
+/// specification, a specification: the search); a forward-compatible handler, a newer magic
+/// without one; a plain search.
 const HANDLERS: &[[u32; 8]] = &[
     [REC_FOREIGN, 0, MAGIC_3, 1, 6, 3, 0, 0],
     [REC_FOREIGN, 1, MAGIC_3, 1, 6, 3, 0, 0],
     [REC_CONSOLIDATE, 0, MAGIC_3, 1, 6, 0, 0, 0],
+    [REC_THROW, 0, MAGIC_3, 1, 6, 3, 0, 0],
+    [REC_FOREIGN, 0, MAGIC_2, 1, 6, 3, 0, 0],
     [REC_FOREIGN, 0, MAGIC_3, 0, 6, 3, 0, 0],
     [REC_UNWIND, 0, MAGIC_1, 0, 6, 3, 0, 0],
     [REC_UNWIND, 0, MAGIC_1, 0, 6, 3, 0, 1],
@@ -790,7 +793,7 @@ fn internal_cxx_frame_handler() {
     ))
     .common()
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
         Input::Of(&[0, 0x101]),
     ])
     .setup(|e, case| {
