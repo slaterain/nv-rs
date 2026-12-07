@@ -244,7 +244,6 @@ fn unsetting_fails_without_an_actor() {
     let (mut e, _) = engine(true);
     let calls = Calls::default();
     let thing = an_actor(&mut e, &calls, false, false);
-    let actor = an_actor(&mut e, &calls, true, false);
     for opcode in [UNSET_AV, UNFORCE_AV] {
         assert_eq!(run(&mut e, opcode, &[av(0x10)], thing), (1, 0.0));
     }
