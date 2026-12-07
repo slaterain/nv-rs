@@ -10,6 +10,8 @@ use npc_accuracy::{ACTOR_BASE, ACTOR_REF, COMBAT_STYLE, FACTION};
 fn the_opcode_is_its_slot() {
     let slot = crate::table::slot(SET_EXTRA_ACCURACY_PENALTY_MULT).unwrap();
     assert_eq!(slot.name, "SetExtraAccuracyPenaltyMult");
+    let slot = crate::table::slot(REMOVE_EXTRA_ACCURACY_PENALTY_MULT).unwrap();
+    assert_eq!(slot.name, "RemoveExtraAccuracyPenaltyMult");
 }
 
 /// SetExtraAccuracyPenaltyMult on a form: an NPC's, a faction's or a combat style's multiplier by
@@ -65,4 +67,62 @@ fn without_a_form_the_calling_actor_takes_it() {
         assert_eq!(npc_accuracy::get(&e, ACTOR_REF, 0x0010_0003), Some(kept));
         assert_eq!(e.mem.f64(RESULT), 0.0);
     }
+}
+
+/// RemoveExtraAccuracyPenaltyMult on a form: an NPC's, a faction's or a combat style's multiplier
+/// removed by its form type, the other tables kept; a reference (an actor too) removes nothing;
+/// the result 0 over what was there.
+#[test]
+fn a_form_loses_its_multiplier() {
+    let (mut e, _) = engine(true);
+    let other = class(&mut e, false, false);
+    let faction = form(&mut e, other, 0x08, 0x0010_0001);
+    let style = form(&mut e, other, 0x4a, 0x0010_0002);
+    let npc = form(&mut e, other, 0x2a, 0x0010_0003);
+    let actor_class = class(&mut e, true, true);
+    let actor = form(&mut e, actor_class, 0x3b, 0x0010_0004);
+    refs(&mut e, &[faction, style, npc, actor]);
+    for (table, id) in [
+        (FACTION, 0x0010_0001),
+        (COMBAT_STYLE, 0x0010_0002),
+        (ACTOR_BASE, 0x0010_0003),
+        (ACTOR_REF, 0x0010_0004),
+        (ACTOR_BASE, 0x0010_0001),
+    ] {
+        npc_accuracy::set(&mut e, table, id, 2.0);
+    }
+    for index in 1..=3 {
+        let words = line(&mut e, REMOVE_EXTRA_ACCURACY_PENALTY_MULT, &[r(index)]);
+        e.mem.set_f64(RESULT, 9.0);
+        let record = nvse::table::record_of(&e, REMOVE_EXTRA_ACCURACY_PENALTY_MULT);
+        let execute = e.mem.u32(record + 0x18);
+        e.call(execute, &words);
+        assert_eq!(e.mem.f64(RESULT), 0.0);
+    }
+    assert_eq!(npc_accuracy::get(&e, FACTION, 0x0010_0001), None);
+    assert_eq!(npc_accuracy::get(&e, COMBAT_STYLE, 0x0010_0002), None);
+    assert_eq!(npc_accuracy::get(&e, ACTOR_BASE, 0x0010_0003), None);
+    assert_eq!(npc_accuracy::get(&e, ACTOR_BASE, 0x0010_0001), Some(2.0));
+    call(&mut e, REMOVE_EXTRA_ACCURACY_PENALTY_MULT, &[r(4)]);
+    assert_eq!(npc_accuracy::get(&e, ACTOR_REF, 0x0010_0004), Some(2.0));
+}
+
+/// RemoveExtraAccuracyPenaltyMult without a form: the calling reference's removed, the other
+/// tables kept.
+#[test]
+fn without_a_form_the_calling_actor_loses_it() {
+    let (mut e, _) = engine(true);
+    let vtable = class(&mut e, true, true);
+    let actor = form(&mut e, vtable, 0x3b, 0x0010_0003);
+    npc_accuracy::set(&mut e, ACTOR_REF, 0x0010_0003, 2.0);
+    npc_accuracy::set(&mut e, ACTOR_BASE, 0x0010_0003, 2.0);
+    let record = nvse::table::record_of(&e, REMOVE_EXTRA_ACCURACY_PENALTY_MULT);
+    let execute = e.mem.u32(record + 0x18);
+    let mut words = line(&mut e, REMOVE_EXTRA_ACCURACY_PENALTY_MULT, &[]);
+    words[2] = actor;
+    e.mem.set_f64(RESULT, 9.0);
+    e.call(execute, &words);
+    assert_eq!(npc_accuracy::get(&e, ACTOR_REF, 0x0010_0003), None);
+    assert_eq!(npc_accuracy::get(&e, ACTOR_BASE, 0x0010_0003), Some(2.0));
+    assert_eq!(e.mem.f64(RESULT), 0.0);
 }

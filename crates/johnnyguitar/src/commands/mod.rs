@@ -39,6 +39,12 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_ui::COMMANDS)
         .chain(fn_dial::COMMANDS)
         .chain(fn_event::COMMANDS)
+        .chain(fn_gameplay::actors::COMMANDS)
+        .chain(fn_gameplay::compass::COMMANDS)
+        .chain(fn_gameplay::effects::COMMANDS)
+        .chain(fn_gameplay::navmesh::COMMANDS)
+        .chain(fn_gameplay::sounds::COMMANDS)
+        .chain(fn_gameplay::weapons::COMMANDS)
 }
 
 /// How many commands are built.
@@ -70,4 +76,53 @@ pub fn console_echo(e: &mut Engine, format: &str, words: &[u32]) {
         return;
     }
     nvse::commands::console_print(e, format, words);
+}
+
+/// An element JohnnyGuitar appends to an array (`NVSEArrayVarInterface::Element`): a number, a
+/// form (its address, 0 for none) or an array's id.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Element {
+    Number(f64),
+    Form(u32),
+    Array(u32),
+}
+
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ArrayVar.cpp: ArrayAPI::CreateArray.
+/// `g_arrInterface->CreateArray(nullptr, 0, scriptObj)`: an empty packed array of numbers owned by
+/// the calling script's mod (temporary until a variable refers to it); its id.
+pub fn create_array(e: &mut Engine, script: u32) -> u32 {
+    let modi = nvse::vars::script_mod_index(e, script);
+    nvse::vars::create_array(e, nvse::vars::KEY_NUMBER, true, modi)
+}
+
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ArrayVar.cpp: ArrayAPI::AppendElement and
+// ArrayVar::SetElementFromAPI.
+/// `AppendElement(arr, value)`: at the end of the packed array `id`, a form stored as its id (0 for
+/// none); nothing for a missing array or a map.
+pub fn append_element(e: &mut Engine, id: u32, element: Element) {
+    let Some(len) = nvse::vars::array(e, id)
+        .filter(|a| a.key_type == nvse::vars::KEY_NUMBER && a.packed)
+        .map(|a| a.len())
+    else {
+        return;
+    };
+    let value = match element {
+        Element::Number(v) => nvse::vars::Value::Number(v),
+        Element::Form(0) => nvse::vars::Value::Form(0),
+        Element::Form(form) => nvse::vars::Value::Form(e.mem.u32(form + 0xc)),
+        Element::Array(array) => nvse::vars::Value::Array(array),
+    };
+    nvse::vars::set_element(e, id, &nvse::vars::Key::Number(len as f64), value);
+}
+
+// Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ArrayVar.cpp:
+// ArrayAPI::AssignArrayCommandResult.
+/// `AssignCommandResult(arr, result)`: the array's id into the command's result; false, the result
+/// left alone, for no such array.
+pub fn assign_array_result(e: &mut Engine, a: &nvse::CommandArgs, id: u32) -> bool {
+    if !nvse::vars::array_exists(e, id) {
+        return false;
+    }
+    a.set_result(e, f64::from(id));
+    true
 }

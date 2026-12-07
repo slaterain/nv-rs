@@ -1,6 +1,15 @@
 //! `JG/functions/fn_gameplay.cpp` (JohnnyGuitar NVSE 5.28), the gameplay setters built so far: an
 //! extra accuracy multiplier for an actor, an actor base, a combat style or a faction
-//! (`SetExtraAccuracyPenaltyMult`, [`crate::systems::npc_accuracy`]).
+//! (`SetExtraAccuracyPenaltyMult`, [`crate::systems::npc_accuracy`]), and removed
+//! (`RemoveExtraAccuracyPenaltyMult`). The other gameplay commands are built by topic in its
+//! submodules.
+
+pub mod actors;
+pub mod compass;
+pub mod effects;
+pub mod navmesh;
+pub mod sounds;
+pub mod weapons;
 
 use super::Handlers;
 use crate::systems::npc_accuracy;
@@ -11,10 +20,12 @@ use nvse::{handled, CommandArgs};
 #[rustfmt::skip]
 pub static COMMANDS: Handlers = &[
     (SET_EXTRA_ACCURACY_PENALTY_MULT, set_extra_accuracy_penalty_mult, None),
+    (REMOVE_EXTRA_ACCURACY_PENALTY_MULT, remove_extra_accuracy_penalty_mult, None),
 ];
 
 // The opcodes (each pinned to its slot's name by a test).
 pub(crate) const SET_EXTRA_ACCURACY_PENALTY_MULT: u32 = 0x320f;
+pub(crate) const REMOVE_EXTRA_ACCURACY_PENALTY_MULT: u32 = 0x3210;
 
 /// The form types (`TESForm +4`) the command sorts a form by: `TESNPC`, `TESCreature`,
 /// `TESCombatStyle`, `TESFaction`.
@@ -52,6 +63,34 @@ fn set_extra_accuracy_penalty_mult(e: &mut Engine, w: &[u32]) -> Ret {
     } else if a.this_obj != 0 {
         let id = crate::systems::form_id(e, a.this_obj);
         npc_accuracy::set(e, npc_accuracy::ACTOR_REF, id, multiplier);
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_gameplay.cpp:
+// Cmd_RemoveExtraAccuracyPenaltyMult_Execute.
+/// With a form read: an NPC's or creature's, a combat style's or a faction's multiplier removed;
+/// any other form, a reference included, removes nothing. Without one (or a failed read): the
+/// calling reference's. The result 0.
+fn remove_extra_accuracy_penalty_mult(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let form = read.form(0);
+    if read.ok && form != 0 {
+        let table = match e.mem.u8(form + 4) {
+            TES_NPC | TES_CREATURE => Some(npc_accuracy::ACTOR_BASE),
+            TES_COMBAT_STYLE => Some(npc_accuracy::COMBAT_STYLE),
+            TES_FACTION => Some(npc_accuracy::FACTION),
+            _ => None,
+        };
+        if let Some(table) = table {
+            let id = crate::systems::form_id(e, form);
+            npc_accuracy::remove(e, table, id);
+        }
+    } else if a.this_obj != 0 {
+        let id = crate::systems::form_id(e, a.this_obj);
+        npc_accuracy::remove(e, npc_accuracy::ACTOR_REF, id);
     }
     handled(true)
 }
