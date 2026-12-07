@@ -119,3 +119,154 @@ fn the_camera_is_copied_for_the_world_camera_only() {
     assert_eq!(copy.world, [1.0, 2.0, 3.0]);
     assert_eq!(copy.port, [0.0, 1.0, 1.0, 0.0]);
 }
+
+/// The opcodes of the commands built here are their 5.28 slots' (`JG/JohnnyGuitarNVSE.cpp`'s
+/// `RegisterCommands` order from 0x3100).
+#[test]
+fn the_opcodes_are_the_slots() {
+    for (opcode, name) in [
+        (GET_VECTOR_3D_DISTANCE, "GetVector3DDistance"),
+        (CLAMP, "Clamp"),
+        (REMAP, "Remap"),
+        (LERP, "Lerp"),
+        (SIGN, "Sign"),
+        (WORLD_TO_SCREEN, "WorldToScreen"),
+        (RGB_TO_HSV, "RGBtoHSV"),
+        (HSV_TO_RGB, "HSVtoRGB"),
+        (GET_RGB_COLOR, "GetRGBColor"),
+        (GET_PACKED_PLAYER_FOV, "GetPackedPlayerFOV"),
+        (GET_PLAYER_CAM_FOV, "GetPlayerCamFOV"),
+    ] {
+        assert_eq!(crate::table::slot(opcode).unwrap().name, name);
+    }
+}
+
+/// An argument the reader refuses: a global by script reference 0 (none), so the read fails.
+fn unreadable() -> Vec<u8> {
+    vec![b'G', 0, 0]
+}
+
+/// A player with different fields of view at +0x670 (world, 75), +0x674 (first person, 55) and
+/// a world scene graph at +0xBC (90): the player and the scene graph returned.
+fn fov_engine() -> (Engine, u32, u32) {
+    let mut e = engine(true);
+    if !e.mem.is_mapped(PLAYER) {
+        e.map(PLAYER & !0xfff, 0x1000);
+    }
+    let player = e.mem.alloc(0x700);
+    e.mem.set_f32(player + PLAYER_WORLD_FOV, 75.0);
+    e.mem.set_f32(player + PLAYER_FIRST_PERSON_FOV, 55.0);
+    let graph = e.mem.alloc(0x100);
+    e.mem.set_f32(graph + GRAPH_CURRENT_FOV, 90.0);
+    e.mem.set_u32(PLAYER, player);
+    e.mem.set_u32(WORLD_SCENE_GRAPH, graph);
+    (e, player, graph)
+}
+
+/// GetPlayerCamFOV as 5.28 answers it: 0 the world field of view (+0x670), 1 the first-person one
+/// (+0x674), 2 and up (a negative integer too: JG's `uint32_t`) the world scene graph's (+0xBC),
+/// 0 without a scene graph; no player, or a failed read, 0.
+#[test]
+fn player_cam_fov_is_the_528_field() {
+    let (mut e, _, graph) = fov_engine();
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(0)]), 75.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(1)]), 55.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(2)]), 90.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(7)]), 90.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(-1)]), 90.0);
+    // A failed read: 0, not the world field of view of kind 0.
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[unreadable()]), 0.0);
+    // No scene graph: 0 for 2, the player's fields still for 0 and 1.
+    e.mem.set_u32(WORLD_SCENE_GRAPH, 0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(2)]), 0.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(0)]), 75.0);
+    assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(1)]), 55.0);
+    // No player: 0 for every kind, the scene graph there or not.
+    e.mem.set_u32(PLAYER, 0);
+    e.mem.set_u32(WORLD_SCENE_GRAPH, graph);
+    for kind in [0, 1, 2] {
+        assert_eq!(result(&mut e, GET_PLAYER_CAM_FOV, &[int(kind)]), 0.0);
+    }
+}
+
+/// Script locals 1 to `n` in the call's event list (`LIST` +0xC), each -1, at
+/// `LIST + 0x200 + 0x10 * (id - 1)` (the value +8).
+fn set_locals(e: &mut Engine, n: u32) {
+    let first = LIST + 0x200;
+    for i in 0..n {
+        let local = first + 0x10 * i;
+        e.mem.set_u32(local, i + 1);
+        e.mem.set_f64(local + 8, -1.0);
+        let node = LIST + 0x100 + 8 * i;
+        e.mem.set_u32(node, local);
+        e.mem
+            .set_u32(node + 4, if i + 1 < n { node + 8 } else { 0 });
+    }
+    e.mem.set_u32(LIST + 0xc, LIST + 0x100);
+}
+
+fn local_value(e: &Engine, id: u32) -> f64 {
+    e.mem.f64(LIST + 0x200 + 0x10 * (id - 1) + 8)
+}
+
+/// A script local argument (`f` and its id).
+fn local_arg(id: u16) -> Vec<u8> {
+    let mut b = vec![b'f'];
+    b.extend_from_slice(&id.to_le_bytes());
+    b
+}
+
+/// GetPackedPlayerFOV as 5.28 writes it: the first-person field of view into the first variable,
+/// the world one into the second, the scene graph's into the third when given (0 without a scene
+/// graph); the result 1. No player or a failed read: 0 and nothing written.
+#[test]
+fn packed_player_fov_fills_the_variables() {
+    let (mut e, _, _) = fov_engine();
+    set_locals(&mut e, 3);
+    assert_eq!(
+        result(
+            &mut e,
+            GET_PACKED_PLAYER_FOV,
+            &[local_arg(1), local_arg(2), local_arg(3)]
+        ),
+        1.0
+    );
+    assert_eq!(
+        (local_value(&e, 1), local_value(&e, 2), local_value(&e, 3)),
+        (55.0, 75.0, 90.0)
+    );
+    // Two variables: the third is left alone.
+    set_locals(&mut e, 3);
+    assert_eq!(
+        result(&mut e, GET_PACKED_PLAYER_FOV, &[local_arg(1), local_arg(2)]),
+        1.0
+    );
+    assert_eq!(
+        (local_value(&e, 1), local_value(&e, 2), local_value(&e, 3)),
+        (55.0, 75.0, -1.0)
+    );
+    // No scene graph: the third variable 0.
+    e.mem.set_u32(WORLD_SCENE_GRAPH, 0);
+    set_locals(&mut e, 3);
+    result(
+        &mut e,
+        GET_PACKED_PLAYER_FOV,
+        &[local_arg(1), local_arg(2), local_arg(3)],
+    );
+    assert_eq!(local_value(&e, 3), 0.0);
+    // No player: 0, nothing written.
+    e.mem.set_u32(PLAYER, 0);
+    set_locals(&mut e, 3);
+    assert_eq!(
+        result(
+            &mut e,
+            GET_PACKED_PLAYER_FOV,
+            &[local_arg(1), local_arg(2), local_arg(3)]
+        ),
+        0.0
+    );
+    assert_eq!(
+        (local_value(&e, 1), local_value(&e, 2), local_value(&e, 3)),
+        (-1.0, -1.0, -1.0)
+    );
+}

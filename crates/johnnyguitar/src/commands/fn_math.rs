@@ -237,58 +237,70 @@ fn point_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 // ---- the fields of view ----
 
-/// The player (`*011DEA3C`); `PlayerCharacter::Get1stPersonFOV` (`00874900`, +0x674) and
-/// `GetWorldFOV` (`00710AB0`, +0x670), both `thiscall`; `TESMain::GetWorldSceneGraph`
-/// (`0045C670`) and `BSSceneGraph::GetCameraFOV` (`0099E040`, `thiscall`, +0xBC).
+/// The player (`PlayerCharacter::GetSingleton`, `*011DEA3C`) and its fields `worldFOV` (+0x670)
+/// and `firstPersonFOV` (+0x674); the world scene graph (`TESMain::GetWorldSceneGraph`,
+/// `*011DEB7C`) and its `fCurrentFOV` (+0xBC). JG reads the fields directly; the exe's own getters
+/// (`GetWorldFOV` `00710AB0`, `Get1stPersonFOV` `00874900`, `BSSceneGraph::GetCameraFOV`
+/// `0099E040`) read the same ones.
 const PLAYER: u32 = 0x011d_ea3c;
-const FIRST_PERSON_FOV: u32 = 0x0087_4900;
-const WORLD_FOV: u32 = 0x0071_0ab0;
-const WORLD_SCENE_GRAPH: u32 = 0x0045_c670;
-const CAMERA_FOV: u32 = 0x0099_e040;
+const PLAYER_WORLD_FOV: u32 = 0x670;
+const PLAYER_FIRST_PERSON_FOV: u32 = 0x674;
+const WORLD_SCENE_GRAPH: u32 = 0x011d_eb7c;
+const GRAPH_CURRENT_FOV: u32 = 0xbc;
 
-fn first_person_fov(e: &mut Engine, player: u32) -> f64 {
-    f64::from(e.call(FIRST_PERSON_FOV, &args![player]).f32())
+/// The player's field of view at `field` (+0x670 or +0x674).
+fn player_fov(e: &Engine, player: u32, field: u32) -> f64 {
+    f64::from(e.mem.f32(player + field))
 }
 
-fn world_fov(e: &mut Engine, player: u32) -> f64 {
-    f64::from(e.call(WORLD_FOV, &args![player]).f32())
+/// The world scene graph's `fCurrentFOV`; 0 without a scene graph.
+fn current_fov(e: &Engine) -> f64 {
+    let graph = e.mem.u32(WORLD_SCENE_GRAPH);
+    if graph == 0 {
+        0.0
+    } else {
+        f64::from(e.mem.f32(graph + GRAPH_CURRENT_FOV))
+    }
 }
 
-fn current_fov(e: &mut Engine) -> f64 {
-    let graph = e.call(WORLD_SCENE_GRAPH, &args![]).u32();
-    f64::from(e.call(CAMERA_FOV, &args![graph]).f32())
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
-// Cmd_GetPlayerCamFOV_Eval.
-/// 0: the player's first-person field of view; 1: the world one; any other: the world scene
-/// graph's camera's (JG reads the player and the scene graph without a null check).
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
+// Cmd_GetPlayerCamFOV (the execute's helper).
+/// `kind` (JG's `uint32_t`, so a negative integer is above 1): 0 the player's world field of view,
+/// 1 its first-person one, 2 or more the world scene graph's (0 without a scene graph). No player:
+/// the result is not written.
 fn player_cam_fov(e: &mut Engine, kind: u32, result: u32) {
     let player = e.mem.u32(PLAYER);
+    if player == 0 {
+        return;
+    }
     let v = match kind {
-        0 => first_person_fov(e, player),
-        1 => world_fov(e, player),
+        0 => player_fov(e, player, PLAYER_WORLD_FOV),
+        1 => player_fov(e, player, PLAYER_FIRST_PERSON_FOV),
         _ => current_fov(e),
     };
     e.mem.set_f64(result, v);
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_GetPlayerCamFOV_Execute.
-/// The eval with the integer read (0, the first-person one, when not read: the read's answer is
-/// not looked at).
+/// The result 0, then the field of view the integer read names ([`player_cam_fov`]); a failed
+/// read leaves the 0.
 fn get_player_cam_fov(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
     let read = Read::of(e, &a);
-    e.mem.set_f64(a.result, 0.0);
-    player_cam_fov(e, read.int(0, 0), a.result);
+    if read.ok {
+        player_cam_fov(e, read.int(0, 0), a.result);
+    }
     handled(true)
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_math.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_GetPackedPlayerFOV_Execute.
-/// The first-person and world fields of view into two variables, and the camera's into a third
-/// when given; the result 1. A failed read or no player: 0, nothing written.
+/// The first-person field of view into the first variable, the world one into the second (JG's
+/// `worldOut` and `firstPersonOut`, named the other way round) and the world scene graph's (0
+/// without one) into a third when given; the result 1. A failed read or no player: 0, nothing
+/// written.
 fn get_packed_player_fov(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     a.set_result(e, 0.0);
@@ -298,15 +310,15 @@ fn get_packed_player_fov(e: &mut Engine, w: &[u32]) -> Ret {
         return handled(true);
     }
     let (first, world, current) = (read.local(0), read.local(1), read.local(2));
-    let v = first_person_fov(e, player);
+    a.set_result(e, 1.0);
+    let v = player_fov(e, player, PLAYER_FIRST_PERSON_FOV);
     set_var(e, first, v);
-    let v = world_fov(e, player);
+    let v = player_fov(e, player, PLAYER_WORLD_FOV);
     set_var(e, world, v);
     if current != 0 {
         let v = current_fov(e);
         set_var(e, current, v);
     }
-    a.set_result(e, 1.0);
     handled(true)
 }
 
