@@ -869,14 +869,16 @@ struct World {
     rng5: u64,
     /// The sixth part's stream (its own tests' worlds only).
     rng6: u64,
-    /// The classes' turn: the seed plus its high half ([`World::give_records`]).
+    /// The seed the classes' answers start from ([`World::give_records`]).
+    class_seed: u32,
+    /// The classes' turn: the seed's high half ([`World::give_records`]).
     turn: usize,
 }
 
 impl World {
     /// The world of `seed`'s low half, its classes turned by its high half ([`turns`]).
     fn new(e: &mut Engine, seed: u32) -> World {
-        let turn = (seed & 0xffff) as usize + (seed >> 16) as usize;
+        let turn = (seed >> 16) as usize;
         let seed = seed & 0xffff;
         let mut w = World {
             objects: [0; COUNT],
@@ -886,6 +888,7 @@ impl World {
             rng4: (u64::from(seed) ^ 0x6a09_e667_f3bc_c909).wrapping_mul(0xbb67_ae85_84ca_a73b) | 1,
             rng5: (u64::from(seed) ^ 0x3c6e_f372_fe94_f82b).wrapping_mul(0xa54f_f53a_5f1d_36f1) | 1,
             rng6: (u64::from(seed) ^ 0x510e_527f_ade6_82d1).wrapping_mul(0x9b05_688c_2b3e_6c1f) | 1,
+            class_seed: seed,
             turn,
         };
         e.map(0, 0x1000);
@@ -999,9 +1002,10 @@ impl World {
     /// The RTTI records `__RTDynamicCast` reads: each object with a vtable is of a class of its own
     /// that, cast from any type the code casts from, finds each type the code casts to at the
     /// offset that gives [`ACTOR`] or [`TARGET`], or not at all (null), the answers the stand-in
-    /// drew from. Object `i` answers type `j` of [`CAST_TARGETS`] with the `(turn + i + j) % 3`th of
-    /// null, the actor and the target: none is drawn, so the three turns of a seed ([`turns`]) give
-    /// every cast each answer in the same world, and the plain seeds still vary them.
+    /// drew from. Object `i` answers type `j` of [`CAST_TARGETS`] with one of null, the actor and
+    /// the target: a hash of the seed, `i` and `j` picks where it starts, and the turn moves it on.
+    /// Nothing is drawn, so the three turns of a seed ([`turns`]) give every cast each answer in
+    /// the same world, and the seeds vary each object's answers independently of each other.
     fn give_records(&self, e: &mut Engine) {
         Rtti::name_types(e, CAST_SOURCES);
         Rtti::name_types(e, CAST_TARGETS);
@@ -1010,7 +1014,11 @@ impl World {
             let o = self.objects[i];
             let mut finds = Vec::new();
             for (j, &ty) in CAST_TARGETS.iter().enumerate() {
-                let answer = [0, ACTOR, TARGET][(self.turn + i + j) % 3];
+                let mut x = (u64::from(self.class_seed) << 16) | ((i as u64) << 8) | j as u64;
+                x = (x ^ 0x243f_6a88_85a3_08d3).wrapping_mul(0x5be0_cd19_137e_2179);
+                x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                x ^= x >> 31;
+                let answer = [0, ACTOR, TARGET][((x % 3) as usize + self.turn) % 3];
                 if answer != 0 {
                     finds.push((ty, self.resolve(answer).wrapping_sub(o)));
                 }
