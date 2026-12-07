@@ -154,8 +154,9 @@ fn world(e: &mut Engine) {
 }
 
 /// [`world`] without its CRT stand-ins, for tests that name the CRT family: `atan2`, `pow` and
-/// `asin` are members there and run as themselves. A test that reaches one of them (the azimuth,
-/// the geometry, and the transition values) has [`world`] and names no CRT family.
+/// `asin` are members there and run as themselves (`pow` with [`POW_PLAIN`]). A test that reaches
+/// `atan2` or `asin` (the azimuth, the leaf geometry and billboards through the camera angles) or
+/// needs `pow` rounded (the transition values) has [`world`] and names no CRT family.
 fn world_naming_crt(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -933,7 +934,7 @@ fn strip_queries() {
         .assert_same();
 }
 
-fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
+fn geometry_fixture(e: &mut Engine, c: &Case, world: fn(&mut Engine)) -> (u32, u32) {
     world(e);
     let case = c.word(0);
     let lod = match case % 5 {
@@ -999,12 +1000,16 @@ fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
     (tree, out)
 }
 
+/// What the crt family's `pow` reaches plainly in its translation: its x87 body, its integer test and
+/// its two-argument error handler. The discrete levels' transition values reach `pow`.
+const POW_PLAIN: [u32; 3] = [0x00ec_9b5d, 0x00ec_9d22, 0x00ed_2720];
+
 const GEOMETRY_CASES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 #[test]
 fn branch_and_frond_geometry() {
     let setup = |e: &mut Engine, c: &Case| {
-        let (tree, out) = geometry_fixture(e, c);
+        let (tree, out) = geometry_fixture(e, c, world_naming_crt);
         if c.word(0) == 5 {
             e.mem.set_u32(tree + 4, 0);
             e.mem.set_u32(tree + 0x60, 0);
@@ -1015,7 +1020,8 @@ fn branch_and_frond_geometry() {
         0x00b0_b1d0,
         geometry::get_branch_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families_by_address()
+    .string_families()
+    .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1026,7 +1032,8 @@ fn branch_and_frond_geometry() {
         0x00b0_b920,
         geometry::get_frond_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families_by_address()
+    .string_families()
+    .translation_calls_plainly(&POW_PLAIN)
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1046,7 +1053,7 @@ fn leaf_geometry_queries() {
     .family(&scene::SCENE)
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
-        let (tree, out) = geometry_fixture(e, c);
+        let (tree, out) = geometry_fixture(e, c, world);
         let lod: f32 = match c.word(0) {
             1 => 0.0,
             2 | 12 => 0.2,
@@ -1070,7 +1077,7 @@ fn leaf_geometry_queries() {
     .family(&scene::SCENE)
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
-        let (tree, out) = geometry_fixture(e, c);
+        let (tree, out) = geometry_fixture(e, c, world);
         if c.word(0) == 12 {
             // Method 1 with four leaf levels blends levels 3 and 4 when billboards are on.
             e.mem.set_f32(e.mem.u32(tree) + 0x14, 0.2);
@@ -1092,7 +1099,7 @@ fn geometry_flags() {
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
-        let (tree, out) = geometry_fixture(e, c);
+        let (tree, out) = geometry_fixture(e, c, world);
         e.mem.set_u8(tree + 0x6c, u8::from(c.word(0) >= 2));
         let case = c.word(0);
         match case {
@@ -1111,7 +1118,7 @@ fn geometry_flags() {
 #[test]
 fn billboard_records() {
     let setup = |e: &mut Engine, c: &Case, address: u32| {
-        let (tree, out) = geometry_fixture(e, c);
+        let (tree, out) = geometry_fixture(e, c, world);
         let current = e.mem.u32(tree) + 0x14;
         if c.word(0) >= 5 {
             e.mem.set_f32(current, 0.0);
