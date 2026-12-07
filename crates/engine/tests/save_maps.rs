@@ -344,9 +344,7 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
         ret(1)
     });
     e.register(0x0086_63e0, |_, _| ret(0x40));
-    for stub in [0x0066_65a0u32, 0x0086_65d0] {
-        e.register(stub, |_, _| Ret::default());
-    }
+    e.register(0x0086_65d0, |_, _| Ret::default());
     let vtable = e.mem.alloc(0x800);
     for slot in (0..0x800).step_by(4) {
         e.mem.set_u32(vtable + slot, SLOT_FNS + slot);
@@ -877,7 +875,7 @@ fn cleanup_expired_data_speed() {
 fn cleanup_expired_data_diff() {
     use engine_core::typed::diff::{Diff, Input};
     use engine_core::typed::leaf;
-    use engine_typed::dispatch;
+    use engine_typed::{dispatch, lockfree};
     let small = World {
         worlds: 2,
         cells: 16,
@@ -907,6 +905,7 @@ fn cleanup_expired_data_diff() {
         dispatch::saveload::cleanup_expired_data(Ptr<_>)
     ))
     .family(&dispatch::DISPATCH)
+    .family(&lockfree::LOCKFREE)
     .family(&engine_typed::pathing::PATHING)
     .family(&engine_typed::save::SAVE)
     .family(&leaf::LEAVES)

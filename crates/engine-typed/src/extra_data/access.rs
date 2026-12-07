@@ -9,6 +9,8 @@ use super::{
     new_object, read_word, records, word_at, zero_bytes, EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE,
     OPERATOR_NEW,
 };
+use crate::lockfree;
+use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 
@@ -90,11 +92,10 @@ const EXTRA_CREATURE_MOVEMENT_SOUND_INIT: u32 = 0x0043_6300;
 const EXTRA_WEAPON_IDLE_SOUND_INIT: u32 = 0x0043_6420;
 const EXTRA_WEAPON_ATTACK_SOUND_INIT: u32 = 0x0043_6540;
 /// What the setters run on the data they replace or delete: the animation's scalar deleting
-/// destructor (`this`, flags), the teleport, map marker and audio marker data's destructors
+/// destructor (`this`, flags), the map marker and audio marker data's destructors
 /// (`this`), the audio buoy marker data's scalar deleting destructor (`this`, flags) and the
 /// reference's `SetTargeted(bool)`.
 const ANIM_DELETE: u32 = 0x0041_8d20;
-const TELEPORT_DATA_DROP: u32 = 0x0066_65a0;
 const MAP_MARKER_DATA_DROP: u32 = 0x0043_8bf0;
 const AUDIO_MARKER_DATA_DROP: u32 = 0x0058_9500;
 const AUDIO_BUOY_MARKER_DATA_DELETE: u32 = 0x007b_3fa0;
@@ -703,7 +704,11 @@ pub fn set_teleport(e: &mut Engine, this: u32, data: u32) -> u32 {
 /// The teleport data's scalar deleting destructor: `006665a0`, then `operator delete` with bit 0 of
 /// `flags`. Answers `this`.
 pub fn teleport_data_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
-    e.call(TELEPORT_DATA_DROP, &args![this]);
+    typed_call!(
+        lockfree::FAMILY,
+        0x0066_65a0,
+        lockfree::node::clear_marked_pointer(e, Ptr::new(this))
+    );
     free_when(e, this, flags)
 }
 
