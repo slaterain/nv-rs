@@ -7,7 +7,7 @@
 //! `BSAudioManager::Process` every millisecond and ends only through the stop message
 //! (`MTERMINATE_THREAD`, 0x34): processed on the audio thread, it clears `bMultiThread` (`BSAudio`
 //! +6), releases the thread's second semaphore and calls `ExitThread`. At quit, `main` (`0086a850`,
-//! `0086b7b3`) calls the PC audio object's shutdown (`00aea4d0`, its vtable slot 8). That clears
+//! `0086b7cf`) calls the PC audio object's shutdown (`00aea4d0`, through its vtable at +8). That clears
 //! `bInitialized` (`BSAudio` +5, `00aea4dc`) first and then runs `BSAudio::Shutdown` (`00ad7150`),
 //! which calls `BSAudioManager::StopAudioThread` (`00ada0f0`) while `bMultiThread` is set. Stop
 //! queues the stop message through `00adb1a0`, which queues nothing while `bInitialized` is clear
@@ -45,7 +45,7 @@ use engine::prelude::*;
 use engine::units::bsaudio::bsaudio::BSAudio;
 use engine::units::bsaudio::run_00aea4d0::fn_00aea4d0;
 
-/// The PC audio object's shutdown (`BSAudio`'s vtable slot 8, unnamed in the engine map).
+/// The PC audio object's shutdown (`BSAudio`'s vtable entry at +8, unnamed in the engine map).
 pub const AUDIO_SHUTDOWN: u32 = 0x00ae_a4d0;
 /// `BSAudioManager::GetSingleton` (engine map).
 const MANAGER: u32 = 0x00ad_9060;
@@ -168,20 +168,21 @@ mod tests {
         ManagerShutdown,
     }
 
-    /// The audio object (enabled, initialized, on its own thread), the manager and its thread
-    /// object. The wait for the stopped semaphore is the audio thread's turn: it processes what
-    /// was queued (the translation's `ProcessMessage`, on the thread the manager names as its
-    /// audio thread) and the wait answers whether the semaphore was released.
-    fn quit(row: bool) -> (Engine, u32, Vec<Step>) {
+    /// The audio object (initialized; `enabled` and `own_thread` give `bAudioEnabled` and
+    /// `bMultiThread`), the manager and its thread object (which `BSAudioManager::Initialize`, `00ad9640`,
+    /// makes whenever audio is on, with or without its own thread). The wait for the stopped semaphore is the audio thread's
+    /// turn: it processes what was queued (the translation's `ProcessMessage`, on the thread the
+    /// manager names as its audio thread) and the wait answers whether the semaphore was released.
+    fn quit(row: bool, enabled: u8, own_thread: u8) -> (Engine, u32, Vec<Step>) {
         let mut e = Engine::new();
         e.on_open = Some(Rc::new(RefCell::new(
             |_: &mut Engine, _: u32, _: &[u32]| Some(Ret::default()),
         )));
         let steps: Rc<RefCell<Vec<Step>>> = Rc::default();
         let audio = e.mem.alloc(0x40);
-        e.mem.set_u8(audio + 4, 1);
+        e.mem.set_u8(audio + 4, enabled);
         e.mem.set_u8(audio + 5, 1);
-        e.mem.set_u8(audio + 6, 1);
+        e.mem.set_u8(audio + 6, own_thread);
         e.map(AUDIO_GLOBAL, 4);
         e.map(DEFAULT_MESSAGE_VECTOR, 12);
         e.mem.set_u32(AUDIO_GLOBAL, audio);
@@ -266,7 +267,7 @@ mod tests {
     /// shutdown deletes the thread object.
     #[test]
     fn with_the_row_quit_stops_the_audio_thread_and_waits_for_its_end_before_freeing_it() {
-        let (e, audio, steps) = quit(true);
+        let (e, audio, steps) = quit(true, 1, 1);
         assert_eq!(
             steps,
             vec![
@@ -288,7 +289,7 @@ mod tests {
 
     #[test]
     fn without_the_row_the_stop_message_is_dropped_and_the_wait_never_ends_as_in_the_original() {
-        let (e, audio, steps) = quit(false);
+        let (e, audio, steps) = quit(false, 1, 1);
         assert_eq!(
             steps,
             vec![
@@ -299,5 +300,26 @@ mod tests {
             "00adb1a0 queues nothing once bInitialized is clear: the original's wait has no end"
         );
         assert_eq!(e.mem.u8(audio + 6), 1);
+    }
+
+    /// Without the audio thread (`bMultiThreadAudio` off, the setting's default: nearly every
+    /// quit) or with the audio off, the row runs the translation and nothing else: no stop
+    /// message, no thread end, no wait for the thread.
+    #[test]
+    fn with_the_row_a_quit_without_the_audio_thread_is_the_translation() {
+        for (enabled, own_thread) in [(1, 0), (0, 1), (0, 0)] {
+            let (_, _, with_row) = quit(true, enabled, own_thread);
+            let (_, _, without) = quit(false, enabled, own_thread);
+            assert_eq!(
+                with_row, without,
+                "audio on {enabled}, own thread {own_thread}"
+            );
+            assert!(
+                !with_row
+                    .iter()
+                    .any(|s| matches!(s, Step::Queued(..) | Step::Exit | Step::ThreadWait(_))),
+                "audio on {enabled}, own thread {own_thread}: {with_row:?}"
+            );
+        }
     }
 }

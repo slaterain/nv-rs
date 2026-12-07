@@ -3883,9 +3883,10 @@ pub fn audio_load_task_get_description(
 /// `StartAudioThread` starts when audio runs on its own thread
 /// (`bMultiThreadAudio`). Waits for the thread's first semaphore
 /// (`m_SuspendSema`), counts it down, clears `m_bSuspended` and then never
-/// returns: while the IO manager (`01202d98`, set before the audio starts
-/// and cleared only by `TES`'s destructor, after the audio's shutdown) exists
-/// it runs `Process` on the manager singleton, and sleeps a millisecond. The
+/// returns: every millisecond it runs `Process` on the manager singleton
+/// while the IO manager (`01202d98`) exists. `TES`'s set-up sets it
+/// (`0044fedc`), after the audio thread starts, and only `TES`'s destructor
+/// clears it, after the audio's shutdown. The
 /// thread ends inside `Process`, on the stop message (`MTERMINATE_THREAD`,
 /// `ExitThread`), and is suspended there by the suspend message.
 pub fn bs_audio_manager_thread_thread_proc(e: &mut Engine, this: Ptr<BSAudioManagerThread>) -> u32 {
