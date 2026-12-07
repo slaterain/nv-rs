@@ -36,8 +36,8 @@
 //!   `__ValidateEH3RN`), the node is not built: it only matters to an exception raised inside,
 //!   which the engine does not have.
 //! - `__ValidateEH3RN` reads the thread's stack range where the exe reads it from the thread
-//!   environment block (`FS:[0x18]`): the running thread's stack for locals stands for it
-//!   ([`thread_stack_range`]).
+//!   environment block (`FS:[0x18]`): the running thread's stack in game memory stands for it,
+//!   the one its locals take with the block check off ([`thread_stack_range`]).
 //!
 //! Every call is made by address, as the exe makes it, so a test can double each one.
 
@@ -781,16 +781,11 @@ pub fn except_handler3(
 }
 
 /// The running thread's stack range as its thread environment block holds it (`FS:[0x18]`,
-/// then `+8` the limit and `+4` the base): the engine's threads keep their stack in game memory as
-/// their stack for locals ([`Engine::guest_stack_region`]), so the limit is its lowest address and
-/// the base its end. A thread that has taken no local yet has no stack to answer, and the run stops.
-pub fn thread_stack_range(e: &Engine) -> (u32, u32) {
-    e.guest_stack_region().unwrap_or_else(|| {
-        panic!(
-            "00edf727: the running thread has no stack for locals yet, so no StackLimit and \
-             StackBase to read"
-        )
-    })
+/// then `+8` the limit and `+4` the base): the engine's threads keep their stack in game memory
+/// ([`Engine::thread_stack`], made here if the thread has none yet, whether or not the block check
+/// puts its locals there), so the limit is its lowest address and the base its end.
+pub fn thread_stack_range(e: &mut Engine) -> (u32, u32) {
+    e.thread_stack()
 }
 
 // Translated from 00edf6d0 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -1933,19 +1928,21 @@ mod tests {
         validate_in(e, node, STACK_LIMIT, STACK_BASE)
     }
 
-    /// The registered form takes the running thread's stack for locals as the thread's stack: a
-    /// node on it at level -1 whose table lies off it is valid, one whose table lies on it is not.
+    /// The registered form takes the running thread's stack, made at the call when the thread has
+    /// taken no local yet, whatever the block check does with locals: a node at level -1 whose
+    /// table lies off that stack is valid, one whose table lies on it (`[limit, base)`) is not.
     #[test]
-    fn validate_eh3rn_reads_the_thread_s_stack_for_locals() {
-        let (mut e, _) = eh3_engine();
-        e.with_stack(0x40, |e, node| {
-            let node = node.addr();
-            e.mem.set_u32(node + 8, 0x0e00_0200);
-            e.mem.set_u32(node + 0xc, 0xffff_ffff);
-            assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), 1);
-            e.mem.set_u32(node + 8, node + 0x20);
-            assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), 0);
-        });
+    fn validate_eh3rn_reads_the_running_thread_s_stack() {
+        let (mut e, node) = eh3_engine();
+        assert_eq!(e.guest_stack_region(), None);
+        e.mem.set_u32(node + 0xc, 0xffff_ffff);
+        assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), 1);
+        let (limit, base) = e.guest_stack_region().expect("the stack the call made");
+        assert_eq!(base - limit, crate::engine::GUEST_STACK_SIZE);
+        for (table, valid) in [(limit, 0), (base - 4, 0), (limit - 4, 1), (base, 1)] {
+            e.mem.set_u32(node + 8, table);
+            assert_eq!(e.call(0x00ed_f6d0, &args![node]).u32(), valid, "{table:#x}");
+        }
     }
 
     #[test]

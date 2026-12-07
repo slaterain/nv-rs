@@ -50,7 +50,10 @@ const HANDLE_EXC: u32 = 0x00ed_5554;
 const RAISE_EXC: u32 = 0x00ed_5531;
 const SET_ERRNO_FROM_MATHERR: u32 = 0x00ed_5736;
 const DEFAULT_MATHERR: u32 = 0x00ee_0a3a;
-/// The functions of this file the exe calls (`CALL`); jumps and fall-throughs are direct.
+/// The functions of this file the exe calls (`CALL`), and the stack loaders `cos`, `sin`, `tan` and
+/// the SSE2 cores jump to (each loader a function of its own that two others jump into, called by
+/// address as well, so a replacement or a count at it sees every entry); the other jumps and the
+/// fall-throughs are direct.
 #[cfg(test)]
 const EXPONENT_BITS: u32 = 0x00ed_2808;
 const NAN_ERROR_TYPE: u32 = 0x00ed_27ac;
@@ -63,6 +66,9 @@ const TAN_X87: u32 = 0x00ec_a628;
 const COS_CORE: u32 = 0x00ed_979e;
 const SIN_CORE: u32 = 0x00ed_994e;
 const TAN_CORE: u32 = 0x00ed_b89e;
+const COS_LOADER: u32 = 0x00ec_9fbf;
+const SIN_LOADER: u32 = 0x00ec_a0ef;
+const TAN_LOADER: u32 = 0x00ec_a61f;
 
 /// The x87 bodies' constants: the double 1.0 `00ed27ac` adds to a signalling NaN
 /// (`010f2a90`), the control word they load when the caller's is not `0x027f` (`010f2a98`,
@@ -202,7 +208,7 @@ pub fn cos(e: &mut Engine, x: f64) -> f64 {
     if super::sse2_math_available(e) {
         return cos_sse2(e, x);
     }
-    fn_00ec9fbf(e, x)
+    e.call(COS_LOADER, &args![x]).f64()
 }
 
 // Translated from 00eca060 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -212,7 +218,7 @@ pub fn sin(e: &mut Engine, x: f64) -> f64 {
     if super::sse2_math_available(e) {
         return sin_sse2(e, x);
     }
-    fn_00eca0ef(e, x)
+    e.call(SIN_LOADER, &args![x]).f64()
 }
 
 // Translated from 00eca590 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -222,7 +228,7 @@ pub fn tan(e: &mut Engine, x: f64) -> f64 {
     if super::sse2_math_available(e) {
         return tan_sse2(e, x);
     }
-    fn_00eca61f(e, x)
+    e.call(TAN_LOADER, &args![x]).f64()
 }
 
 // ---- The x87 paths ----------------------------------------------------------------------
@@ -886,7 +892,7 @@ pub fn cos_sse2_core(e: &mut Engine, x: f64) -> f64 {
     }
     // 00ed98f7: JG 00ed9924.
     if ax as i16 > 0x10c5 {
-        return fn_00ec9fbf(e, x);
+        return e.call(COS_LOADER, &args![x]).f64();
     }
     // PEXTRW EAX, XMM0, 3; AND AX, 0x7fff; PINSRW XMM0, EAX, 3.
     let magnitude = f64::from_bits(x.to_bits() & !(1 << 63));
@@ -908,7 +914,7 @@ pub fn sin_sse2_core(e: &mut Engine, x: f64) -> f64 {
     }
     // 00ed9aa7: JG 00ed9af2.
     if ax as i16 > 0x10c5 {
-        return fn_00eca0ef(e, x);
+        return e.call(SIN_LOADER, &args![x]).f64();
     }
     // SUB ESP, 0x10; SHR AX, 4; CMP AX, 0xcfd; JNZ 00ed9acc.
     if ax >> 4 == 0xcfd {
@@ -1059,7 +1065,7 @@ pub fn tan_sse2_core(e: &mut Engine, x: f64) -> f64 {
     }
     // 00edba8c: JG 00edbacd.
     if ax as i16 > 0x8a8 {
-        return fn_00eca61f(e, x);
+        return e.call(TAN_LOADER, &args![x]).f64();
     }
     // SUB ESP, 0x10; SHR AX, 4; CMP AX, 0xc7e; JNZ 00edbaa7.
     if ax >> 4 == 0xc7e {
@@ -1221,6 +1227,14 @@ mod tests {
         }
     }
 
+    fn loader_of(trig: Trig) -> u32 {
+        match trig {
+            Trig::Cos => COS_LOADER,
+            Trig::Sin => SIN_LOADER,
+            Trig::Tan => TAN_LOADER,
+        }
+    }
+
     fn core_of(trig: Trig) -> u32 {
         match trig {
             Trig::Cos => COS_CORE,
@@ -1323,7 +1337,13 @@ mod tests {
             if register {
                 assert_eq!(calls(&e, EXPONENT_BITS).len(), 1);
                 assert_eq!(calls(&e, body_of(trig)).len(), 1);
+                assert!(calls(&e, loader_of(trig)).is_empty());
             } else {
+                // The jump into the stack loader, by its address, with the entry's double.
+                assert_eq!(
+                    calls(&e, loader_of(trig)),
+                    vec![pair(0.75f64.to_bits()).to_vec()]
+                );
                 assert_eq!(calls(&e, FLOAD_WITH_FB).len(), 1);
             }
             assert!(calls(&e, core_of(trig)).is_empty());
@@ -2105,7 +2125,9 @@ mod tests {
                 let got = e.call(core, &args![x]).f64();
                 let want = x87_reference(trig, x);
                 assert_eq!(got.to_bits(), want.to_bits(), "{core:08x}({x:e})");
-                // __fload_withFB got the double where it lies; the exit returns at 0x027f.
+                // The jump into the stack loader, by its address, with the core's double;
+                // __fload_withFB got it where it lies; the exit returns at 0x027f.
+                assert_eq!(calls(&e, loader_of(trig)), vec![pair(x.to_bits()).to_vec()]);
                 let loads = calls(&e, FLOAD_WITH_FB);
                 assert_eq!(loads.len(), 1);
                 assert_eq!(e.mem.u64(loads[0][1]), x.to_bits());

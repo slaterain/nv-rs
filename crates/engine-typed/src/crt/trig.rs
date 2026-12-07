@@ -4,11 +4,12 @@
 //! the stack) and the SSE2 cores those reach.
 //!
 //! **Dispatch.** Each entry tests `__use_sse2_mathfcns`, `MXCSR` and the x87 control word
-//! ([`super::math::sse2_math_available`]) and jumps to its SSE2 body, or runs its x87 path. A jump
-//! or a fall-through in the exe (an entry into its SSE2 body or its stack loader, a stack SSE2 body
-//! into its core, a core into the stack loader, a loader into its x87 body) is a Rust call of a
-//! helper here, as the translation makes it a plain call; every `CALL` of the exe is a
-//! `typed_call!`.
+//! ([`super::math::sse2_math_available`]) and jumps to its SSE2 body, or runs its x87 path. Every
+//! `CALL` of the exe is a `typed_call!`, and so is a jump into a stack loader (from a stack entry or
+//! an SSE2 core: [`loader`]), a function of its own that two others enter, as the translation calls
+//! it by address. The other jumps and the fall-throughs (an entry into its SSE2 body, a stack SSE2
+//! body into its core, a loader into its x87 body) are Rust calls of a helper here, as the
+//! translation makes them plain calls.
 //!
 //! **x87.** `FSIN`, `FCOS`, `FPTAN` and `FPREM1` run through [`engine_core::x87`]'s exact helpers;
 //! the result is `ST0` as `FSTP qword` rounds it under the control word of that moment
@@ -154,7 +155,7 @@ fn stack_entry(e: &mut Engine, trig: Trig, x: f64) -> f64 {
     if math::sse2_math_available(e) {
         core(e, trig, x)
     } else {
-        stack_x87(e, trig, x)
+        loader(e, trig, x)
     }
 }
 
@@ -219,6 +220,17 @@ fn stack_x87(e: &mut Engine, trig: Trig, x: f64) -> f64 {
         low,
         high,
     )
+}
+
+/// A jump into a trig function's stack loader (`00ec9fbf`, `00eca0ef`, `00eca61f`), with the double
+/// the jumper has at `[ESP + 4]`, which the loader reads as its own argument; its `ST0` is the
+/// jumper's.
+fn loader(e: &mut Engine, trig: Trig, x: f64) -> f64 {
+    match trig {
+        Trig::Cos => typed_call!(FAMILY, 0x00ec_9fbf, cos_x87_stack(e, x)),
+        Trig::Sin => typed_call!(FAMILY, 0x00ec_a0ef, sin_x87_stack(e, x)),
+        Trig::Tan => typed_call!(FAMILY, 0x00ec_a61f, tan_x87_stack(e, x)),
+    }
 }
 
 // Typed from 00ec9fbf
@@ -641,7 +653,7 @@ fn cos_core(e: &mut Engine, x: f64) -> f64 {
         return sincos_kernel(e, x, &COS_KERNEL);
     }
     if signed_half(ax) > 0x10c5 {
-        return stack_x87(e, Trig::Cos, x);
+        return loader(e, Trig::Cos, x);
     }
     // PINSRW XMM0, EAX, 3 with the sign cleared; [010f8e00] - |x|.
     let magnitude = f64::from_bits(x.to_bits() & !SIGN);
@@ -655,7 +667,7 @@ fn sin_core(e: &mut Engine, x: f64) -> f64 {
         return sincos_kernel(e, x, &SIN_KERNEL);
     }
     if signed_half(ax) > 0x10c5 {
-        return stack_x87(e, Trig::Sin, x);
+        return loader(e, Trig::Sin, x);
     }
     // SHR AX, 4; CMP AX, 0xcfd: an exponent of zero.
     if ax >> 4 == 0xcfd {
@@ -804,7 +816,7 @@ fn tan_core(e: &mut Engine, x: f64) -> f64 {
         return tan_kernel(e, x);
     }
     if signed_half(ax) > 0x8a8 {
-        return stack_x87(e, Trig::Tan, x);
+        return loader(e, Trig::Tan, x);
     }
     // For an exponent of zero the exe first puts x * [010fc560] into XMM3, which the next
     // instruction overwrites.

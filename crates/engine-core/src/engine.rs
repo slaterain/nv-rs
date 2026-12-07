@@ -360,7 +360,8 @@ pub struct Engine {
     pub stack_frames: Vec<(u32, u32)>,
     /// Each game thread's stack for its `with_stack` locals, by its index in the thread host's
     /// list: the region's lowest address and the current top (frames go down from the region's
-    /// end); made at the thread's first local ([`Engine::with_stack`]).
+    /// end); made at the thread's first local ([`Engine::with_stack`]) or when its stack is asked
+    /// for ([`Engine::thread_stack`]).
     guest_stacks: Vec<Option<(u32, u32)>>,
     /// The current checked `with_stack` frame (thread index, address, requested size).
     checked_stack_top: Option<(usize, u32, u32)>,
@@ -1775,31 +1776,48 @@ impl Engine {
         Some((base, base + self.stack_size()))
     }
 
+    /// The running thread's stack as (lowest address, end), made now if the thread has none yet:
+    /// the region its [`Engine::with_stack`] locals come from with the block check off. With the
+    /// check on the locals are heap blocks, but the thread has this stack all the same, as every
+    /// thread of the exe has one (`__ValidateEH3RN` reads its bounds).
+    pub fn thread_stack(&mut self) -> (u32, u32) {
+        let thread = self.thread_index();
+        let (base, _) = self.guest_stack(thread);
+        (base, base + self.stack_size())
+    }
+
+    /// Game thread `thread`'s stack for locals as (lowest address, current top), made (empty) if
+    /// it has none yet.
+    #[inline]
+    fn guest_stack(&mut self, thread: usize) -> (u32, u32) {
+        if self.guest_stacks.len() <= thread {
+            self.guest_stacks.resize(thread + 1, None);
+        }
+        if let Some(stack) = self.guest_stacks[thread] {
+            return stack;
+        }
+        let (base, size) = match self.placed_stack {
+            Some(placed) => {
+                assert!(
+                    self.placed_owner.map_or(true, |owner| owner == thread),
+                    "a render helper's stack for locals is game thread {:?}'s, not {thread}'s",
+                    self.placed_owner
+                );
+                self.placed_owner = Some(thread);
+                placed
+            }
+            None => (self.mem.alloc(GUEST_STACK_SIZE), GUEST_STACK_SIZE),
+        };
+        let stack = (base, base + size - STACK_TOP_RESERVE);
+        self.guest_stacks[thread] = Some(stack);
+        stack
+    }
+
     /// Takes a local of `size` bytes (rounded up to 8, zeroed) from game thread `thread`'s stack,
     /// making the stack at its first local; answers the local and the top to put back.
     #[inline]
     fn push_frame(&mut self, thread: usize, size: u32) -> (u32, u32) {
-        if self.guest_stacks.len() <= thread {
-            self.guest_stacks.resize(thread + 1, None);
-        }
-        let (base, top) = match self.guest_stacks[thread] {
-            Some(stack) => stack,
-            None => {
-                let (base, size) = match self.placed_stack {
-                    Some(placed) => {
-                        assert!(
-                            self.placed_owner.map_or(true, |owner| owner == thread),
-                            "a render helper's stack for locals is game thread {:?}'s, not {thread}'s",
-                            self.placed_owner
-                        );
-                        self.placed_owner = Some(thread);
-                        placed
-                    }
-                    None => (self.mem.alloc(GUEST_STACK_SIZE), GUEST_STACK_SIZE),
-                };
-                (base, base + size - STACK_TOP_RESERVE)
-            }
-        };
+        let (base, top) = self.guest_stack(thread);
         // In 64 bits, so a size near 4 GB stops here before anything is written.
         let bytes = u64::from(size.max(1)).div_ceil(8) * 8;
         let need = bytes + u64::from(FRAME_GAP);

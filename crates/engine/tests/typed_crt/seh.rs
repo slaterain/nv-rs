@@ -42,7 +42,7 @@ const POINTERS: u32 = OWN + 0xe00;
 const CATCH_NODE: u32 = OWN + 0xe80;
 /// The frame of a guarded function whose `__except` block runs.
 const BLOCK_EBP: u32 = OWN + 0x1c00;
-/// A registration node off the thread's stack, below it (the stack for locals is a heap block,
+/// A registration node off the thread's stack, below it (the stack is a heap block,
 /// above this file's pages).
 const VNODE: u32 = OWN + 0x2800;
 /// Memory that holds no image (no `MZ`).
@@ -884,14 +884,10 @@ fn validate_scope_table_handlers() {
 /// well below every frame a run takes from the stack's top.
 const NODE_ON_STACK: u32 = 0x8000;
 
-/// A registration node on the running thread's stack for locals, which `__ValidateEH3RN` reads as
-/// the thread's stack (the thread environment block's `StackLimit` and `StackBase`), made here when
-/// the thread has none yet; and that stack's limit.
+/// A registration node on the running thread's stack, which `__ValidateEH3RN` reads as the
+/// thread environment block's `StackLimit` and `StackBase`; and that stack's limit.
 fn stack_node(e: &mut Engine) -> (u32, u32) {
-    e.next_stack_local(4);
-    let (limit, _) = e
-        .guest_stack_region()
-        .expect("the thread's stack for locals");
+    let (limit, _) = e.thread_stack();
     (limit + NODE_ON_STACK, limit)
 }
 
@@ -944,7 +940,7 @@ fn virtual_query(e: &mut Engine, variant: u32) {
 /// What a case's table word stands for besides a table: one on the thread's stack, above the node.
 const TABLE_ON_STACK: u32 = 0;
 
-/// `__ValidateEH3RN` at its registered address, the thread's stack its stack for locals: each table
+/// `__ValidateEH3RN` at its registered address, on the running thread's stack: each table
 /// (in the code's image, unaligned, on the stack, enclosing itself, writable), each highest level,
 /// the saved stack pointer (`-8`: within the stack below the node, below the stack's limit, at the
 /// node), each state of the cache and each `VirtualQuery` answer, the cache's lock free or taken,
