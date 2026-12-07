@@ -185,7 +185,7 @@ const IMAGE_SPACE_MODIFIER_TRIGGER_IF_NOT_ACTIVE: u32 = 0x0052_9ae0;
 /// Form lookup by id (cdecl).
 const LOOKUP_FORM_BY_ID: u32 = 0x0048_39c0;
 
-/// The empty string `"{NULL}"`.
+/// `"{NULL}"`.
 const NULL_NAME: u32 = 0x0107_bcf8;
 /// `"Target: %s FULLY RESISTED Spell: %s Effect: %s"`.
 const FULLY_RESISTED_FORMAT: u32 = 0x0107_bcc8;
@@ -298,6 +298,16 @@ fn actor_of(this: u32) -> u32 {
     }
 }
 
+/// The body of `GetTargetAsActor`, which `00822f70` and `CheckAddEffect` have
+/// in place.
+fn as_actor(e: &mut Engine, this: Ptr<MagicTarget>) -> u32 {
+    if e.vcall(this.addr(), SLOT_MAGIC_TARGET_IS_ACTOR, &[]).bool() {
+        actor_of(this.addr())
+    } else {
+        0
+    }
+}
+
 /// `object + offset`, null staying null (the compiler's base-class
 /// adjustment).
 fn adjusted(object: u32, offset: u32) -> u32 {
@@ -308,9 +318,9 @@ fn adjusted(object: u32, offset: u32) -> u32 {
     }
 }
 
-/// The two `EffectItem`s of two effects compared by `004042a0`
-/// (`effect->pEffect` against `other->pEffect`).
-fn effect_items_match(e: &mut Engine, effect: u32, other: u32) -> bool {
+/// Whether the `EffectItem`s of two effects differ (`004042a0` on
+/// `effect->pEffect` with `other->pEffect`).
+fn effect_items_differ(e: &mut Engine, effect: u32, other: u32) -> bool {
     let other_item = word_of(e, EFFECT_ITEM, other);
     let item = word_of(e, EFFECT_ITEM, effect);
     e.call(0x0040_42a0, &args![item, other_item]).bool()
@@ -358,11 +368,7 @@ fn hud_message_time(e: &mut Engine) -> u32 {
 /// `MagicTarget::GetTargetAsActor` (Xbox PDB): the actor this target is the
 /// base of (`this - 0x94`), or null when `MagicTargetIsActor` says no.
 pub fn magic_target_get_target_as_actor(e: &mut Engine, this: Ptr<MagicTarget>) -> Ptr {
-    if e.vcall(this.addr(), SLOT_MAGIC_TARGET_IS_ACTOR, &[]).bool() {
-        Ptr::new(actor_of(this.addr()))
-    } else {
-        Ptr::NULL
-    }
+    Ptr::new(as_actor(e, this))
 }
 
 // Translated from 00822b90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -506,7 +512,7 @@ pub fn magic_target_get_usage_monitor_effect_magnitude(
         // `MagicItem` +0x0C: its `EffectItemList`.
         word_of(e, EFFECT_ITEM_LIST_USAGE_MONITOR, spell.wrapping_add(0x0C))
     };
-    if monitor != 0 && magic_target_is_spell_target(e, this, spell, true) {
+    if monitor != 0 && e.call(0x0082_2b90, &args![this, spell, true]).bool() {
         let mut node = effect_list(e, this);
         while node != 0 && !node_is_empty(e, node) {
             let effect = node_item(e, node);
@@ -528,7 +534,7 @@ pub fn magic_target_get_usage_monitor_effect_magnitude(
 /// virtual +0x360 says yes.
 pub fn fn_00822f70(e: &mut Engine, this: Ptr<MagicTarget>, actor_value: i32) -> bool {
     let mut found = false;
-    let actor = magic_target_get_target_as_actor(e, this).addr();
+    let actor = as_actor(e, this);
     if actor == 0 || actor_value == -1 || actor_value == 0x4D {
         return false;
     }
@@ -571,7 +577,7 @@ pub fn magic_target_add_target(
     let item = word_of(e, EFFECT_ITEM, effect);
     if word_of(e, EFFECT_ITEM, item) != 0 {
         let item = word_of(e, EFFECT_ITEM, effect);
-        let skip = fn_008231f0(e, Ptr::new(item)) && e.vcall(spell, MAGIC_ITEM_SLOT_1C, &[]).bool();
+        let skip = flag_of(e, 0x0082_31f0, item) && e.vcall(spell, MAGIC_ITEM_SLOT_1C, &[]).bool();
         if !skip && !e.vcall(spell, MAGIC_ITEM_SLOT_20, &[]).bool() {
             if e.vcall(
                 this.addr(),
@@ -595,7 +601,8 @@ pub fn magic_target_add_target(
             }
         }
     }
-    magic_target_check_add_effect(e, this, caster, spell, effect)
+    e.call(0x0082_3210, &args![this, caster, spell, effect])
+        .bool()
 }
 
 // Translated from 008231f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -617,7 +624,7 @@ fn effect_resistance(
     effect: u32,
 ) -> f32 {
     let item = word_of(e, EFFECT_ITEM, effect);
-    let ignores = fn_008231f0(e, Ptr::new(item)) && e.vcall(spell, MAGIC_ITEM_SLOT_1C, &[]).bool();
+    let ignores = flag_of(e, 0x0082_31f0, item) && e.vcall(spell, MAGIC_ITEM_SLOT_1C, &[]).bool();
     let value = if spell_type(e, spell) == 4 || ignores {
         1.0
     } else {
@@ -744,7 +751,7 @@ pub fn magic_target_check_add_effect(
 
     let monitor = word_of(e, EFFECT_ITEM_LIST_USAGE_MONITOR, spell.wrapping_add(0x0C));
     if word_of(e, EFFECT_ITEM, effect) == monitor {
-        if fn_00825610(e, this, spell, true) {
+        if e.call(0x0082_5610, &args![this, spell, true]).bool() {
             return false;
         }
         let mut node = effect_list(e, this);
@@ -754,8 +761,11 @@ pub fn magic_target_check_add_effect(
             if existing != 0 && word_of(e, EFFECT_ITEM, existing) == monitor {
                 let old = float_of(e, EFFECT_MAGNITUDE, existing);
                 let new = float_of(e, EFFECT_MAGNITUDE, effect);
-                let sum = (new as f64 + old as f64) as f32;
-                e.call(0x0080_4cb0, &args![existing, sum]);
+                let sum = x87_store32(x87_add(
+                    x87_load32(new.to_bits()),
+                    x87_load32(old.to_bits()),
+                ));
+                e.call(0x0080_4cb0, &args![existing, x87_quiet_bits(sum)]);
                 e.call(0x004f_5d90, &args![existing, 0.0f32]);
                 merged = true;
             }
@@ -767,14 +777,14 @@ pub fn magic_target_check_add_effect(
     }
 
     if spell_type(e, spell) == 10 {
-        let actor = magic_target_get_target_as_actor(e, this).addr();
+        let actor = as_actor(e, this);
         if actor != 0 {
             adjust_duration_by_entry_point(e, actor, effect, 0x18);
         }
     } else if spell_type(e, spell) == 7 {
         let alchemy = dynamic_cast(e, spell, MAGIC_ITEM_TYPE, ALCHEMY_ITEM_TYPE);
         if alchemy != 0 && !skips_chem_duration(e, alchemy, effect) {
-            let actor = magic_target_get_target_as_actor(e, this).addr();
+            let actor = as_actor(e, this);
             if actor != 0 {
                 adjust_duration_by_entry_point(e, actor, effect, 0x19);
             }
@@ -837,7 +847,7 @@ pub fn magic_target_check_add_effect(
             6 => {
                 // The spell seen from its base at -0x18.
                 let base = adjusted(spell, 0u32.wrapping_sub(0x18));
-                if fn_00823c20(e, Ptr::new(base)) {
+                if flag_of(e, 0x0082_3c20, base) {
                     dispel_spell = false;
                     merge_same_source = true;
                 }
@@ -964,7 +974,7 @@ pub fn magic_target_update_target(e: &mut Engine, this: Ptr<MagicTarget>, second
         let mut next = node_next(e, node);
         let effect = node_item(e, node);
         if effect != 0 {
-            let flagged = fn_008240f0(e, Ptr::new(effect));
+            let flagged = flag_of(e, 0x0082_40f0, effect);
             let mut update = !flagged;
             if update {
                 let kind = word_of(e, EFFECT_SPELL_TYPE, effect);
@@ -982,19 +992,19 @@ pub fn magic_target_update_target(e: &mut Engine, this: Ptr<MagicTarget>, second
             if !flagged && flag_of(e, EFFECT_IS_DONE, effect) {
                 let spell = word_of(e, EFFECT_SPELL, effect);
                 let target = word_of(e, EFFECT_TARGET, effect);
-                fn_008240a0(e, Ptr::new(effect), true);
-                if flag_of(e, EFFECT_IS_ACTIVE, effect) && !fn_00824080(e, Ptr::new(effect)) {
+                e.call(0x0082_40a0, &args![effect, true]);
+                if flag_of(e, EFFECT_IS_ACTIVE, effect) && !flag_of(e, 0x0082_4080, effect) {
                     let player = e.global::<u32>(PLAYER);
                     let player_target = adjusted(player, ACTOR_MAGIC_TARGET);
                     if target == player_target
                         && spell_type(e, spell) == 7
-                        && magic_target_is_last_effect(e, Ptr::new(target), spell, effect)
+                        && e.call(0x0082_2c30, &args![target, spell, effect]).bool()
                     {
                         show_wear_off(e, target, spell);
                     }
                 }
             }
-            if fn_008240f0(e, Ptr::new(effect)) {
+            if flag_of(e, 0x0082_40f0, effect) {
                 if node == head {
                     next = node;
                 }
@@ -1004,7 +1014,7 @@ pub fn magic_target_update_target(e: &mut Engine, this: Ptr<MagicTarget>, second
         node = next;
     }
     e.set(this, MagicTarget::bUpdating, false);
-    magic_target_dispel_queued_spells(e, this);
+    e.call(0x0082_4370, &args![this]);
 }
 
 /// The "wear off" message of `UpdateTarget` for the player's last effect of
@@ -1012,7 +1022,7 @@ pub fn magic_target_update_target(e: &mut Engine, this: Ptr<MagicTarget>, second
 fn show_wear_off(e: &mut Engine, target: u32, spell: u32) {
     e.with_stack(TEXT_BUFFER, |e, buffer| {
         let mut show = true;
-        if fn_00825610(e, Ptr::new(target), spell, true) {
+        if e.call(0x0082_5610, &args![target, spell, true]).bool() {
             let player = e.global::<u32>(PLAYER);
             let base = player.wrapping_add(0xA4);
             if e.vcall(base, 0x08, &args![0x48u32]).u32() == 0 {
@@ -1117,7 +1127,7 @@ pub fn magic_target_dispel_queued_spells(e: &mut Engine, this: Ptr<MagicTarget>)
 /// Dispels `effect`, or queues the dispel when the target is updating.
 fn dispel_or_queue(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: u32, effect: u32) {
     if e.get(this, MagicTarget::bUpdating) {
-        fn_00824290(e, this, spell, caster, effect);
+        e.call(0x0082_4290, &args![this, spell, caster, effect]);
     } else {
         dispel_effect(e, effect, true);
     }
@@ -1126,8 +1136,8 @@ fn dispel_or_queue(e: &mut Engine, this: Ptr<MagicTarget>, spell: u32, caster: u
 // Translated from 00824400 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `MagicTarget::Dispel` (Xbox PDB): dispels the effects of `spell` (from
 /// `caster` when not null) that are not done. With `effect` given, only the
-/// first one from the same source whose effect item `004042a0` does not
-/// match `effect`'s, then stops. Dispels are queued while updating.
+/// first one from the same source whose effect item does not differ
+/// (`004042a0`) from `effect`'s, then stops. Dispels are queued while updating.
 pub fn magic_target_dispel(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -1150,7 +1160,7 @@ pub fn magic_target_dispel(
                 if same_source {
                     if effect == 0 {
                         dispel_or_queue(e, this, spell, caster, existing);
-                    } else if !effect_items_match(e, existing, effect) {
+                    } else if !effect_items_differ(e, existing, effect) {
                         dispel_or_queue(e, this, spell, caster, existing);
                         return;
                     }
@@ -1339,8 +1349,8 @@ pub fn fn_008249d0(e: &mut Engine, this: Ptr<MagicTarget>, remove: bool) {
 
 // Translated from 00824af0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Finds the first effect not done of `spell` (from `caster` when not null)
-/// whose effect item `004042a0` does not match `effect`'s (any, for a null
-/// `effect`), and resets it (`004f5d90` with 0.0). Returns whether it found
+/// whose effect item does not differ (`004042a0`) from `effect`'s (any, for a
+/// null `effect`), and resets it (`004f5d90` with 0.0). Returns whether it found
 /// one.
 pub fn fn_00824af0(
     e: &mut Engine,
@@ -1358,7 +1368,7 @@ pub fn fn_00824af0(
             && !flag_of(e, EFFECT_IS_DONE, existing)
             && word_of(e, EFFECT_SPELL, existing) == spell
             && (caster == 0 || word_of(e, EFFECT_CASTER, existing) == caster)
-            && (effect == 0 || !effect_items_match(e, existing, effect))
+            && (effect == 0 || !effect_items_differ(e, existing, effect))
         {
             e.call(0x004f_5d90, &args![existing, 0.0f32]);
             found = true;
@@ -1370,7 +1380,7 @@ pub fn fn_00824af0(
 
 // Translated from 00824c00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Finds the first effect not done of `spell` (from `caster` when not null)
-/// whose effect item `004042a0` does not match `effect`'s, and extends it:
+/// whose effect item does not differ (`004042a0`) from `effect`'s, and extends it:
 /// `00693d50` with its duration plus `effect`'s. For an alchemy item whose
 /// list word at +0xA0 (`00726070` on +0x9C) is 0x0D, every effect counts as
 /// one of `spell`. Returns whether it extended one.
@@ -1407,7 +1417,7 @@ pub fn fn_00824c00(
             && !flag_of(e, EFFECT_IS_DONE, existing)
             && matches
             && (caster == 0 || word_of(e, EFFECT_CASTER, existing) == caster)
-            && (effect == 0 || !effect_items_match(e, existing, effect))
+            && (effect == 0 || !effect_items_differ(e, existing, effect))
         {
             let existing_duration = float_of(e, EFFECT_DURATION, existing);
             let added = float_of(e, EFFECT_DURATION, effect);
@@ -1469,7 +1479,7 @@ pub fn magic_target_check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item
     if chance as f64 == zero {
         return false;
     }
-    let actor = magic_target_get_target_as_actor(e, this).addr();
+    let actor = word_of(e, 0x0082_2b40, this.addr());
     if actor == 0 {
         return false;
     }
@@ -1512,14 +1522,21 @@ pub fn magic_target_check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item
 /// The second half of `CheckAddiction`, after a successful roll.
 fn addict(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, actor: u32, monitor: u32) -> bool {
     let new_addiction = e.vcall(actor, 0x360, &[]).bool()
-        && !fn_00825610(
-            e,
-            Ptr::new(actor.wrapping_add(ACTOR_MAGIC_TARGET)),
-            adjusted(item, 0x30),
-            true,
-        );
+        && !e
+            .call(
+                0x0082_5610,
+                &args![
+                    actor.wrapping_add(ACTOR_MAGIC_TARGET),
+                    adjusted(item, 0x30),
+                    true
+                ],
+            )
+            .bool();
     if monitor != 0 {
-        magic_target_dispel_ov2(e, this, monitor, adjusted(item, 0x30), 0);
+        e.call(
+            0x0082_4570,
+            &args![this, monitor, adjusted(item, 0x30), 0u32],
+        );
     }
     let withdrawal = e.call(0x0040_30b0, &args![item]).u32();
     e.vcall(
@@ -1529,7 +1546,10 @@ fn addict(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, actor: u32, monitor
     );
     let withdrawal = e.call(0x0040_30b0, &args![item]).u32();
     let withdrawal_spell = adjusted(withdrawal, 0x18);
-    fn_00824df0(e, this, adjusted(item, 0x30), withdrawal_spell);
+    e.call(
+        0x0082_4df0,
+        &args![this, adjusted(item, 0x30), withdrawal_spell],
+    );
     if !new_addiction {
         return false;
     }
@@ -1561,7 +1581,7 @@ fn addict(e: &mut Engine, this: Ptr<MagicTarget>, item: u32, actor: u32, monitor
 /// and the byte at `011dfa19` is set, else directly (virtual +0x00 with 1).
 pub fn magic_target_remove_effect(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, now: bool) {
     if !now {
-        fn_008240a0(e, Ptr::new(effect), true);
+        e.call(0x0082_40a0, &args![effect, true]);
         return;
     }
     let effect = e.with_stack(4, |e, slot| {
@@ -2967,6 +2987,21 @@ mod tests {
             e.mem.set_f32(b + 0x20, second);
             assert!(fn_00824c00(&mut e, this, s, 0, b));
             assert_eq!(calls(&e, 0x0069_3d50), vec![vec![a, large.to_bits()]]);
+
+            let (this, s, fx, _) = add_effect_setup(&mut e, 0);
+            let monitor = e.mem.u32(fx + 0x0C);
+            e.mem.set_u32(s + 0x0C + LIST_MONITOR, monitor);
+            let existing = effect(&mut e, s, monitor);
+            set_effects(&mut e, this, &[existing]);
+            e.mem.set_f32(fx + 0x1C, first);
+            e.mem.set_f32(existing + 0x1C, second);
+            e.register(0x0080_4cb0, |_, _| ret(0));
+            e.register(0x004f_5d90, |_, _| ret(0));
+            assert!(magic_target_check_add_effect(&mut e, this, 0x55, s, fx));
+            assert_eq!(
+                calls(&e, 0x0080_4cb0),
+                vec![vec![existing, large.to_bits()]]
+            );
         }
     }
 
