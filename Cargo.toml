@@ -226,3 +226,7 @@ codegen-units = 1
 
 [profile.release.package.ds-mix]
 codegen-units = 1
+
+# The repository check reads every source file (over 200 MB): unoptimised it runs for minutes.
+[profile.dev.package.nvinspect]
+opt-level = 1
