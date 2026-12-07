@@ -118,11 +118,14 @@ fn installed_the_records_are_written() {
     );
     assert_eq!(nvse::table::return_type(&e, 0x3114), STR);
     // An unbuilt one: named, no handler (a line calling it fails, as without the DLL).
-    let jump = slot(0x310f).unwrap();
-    let record = nvse::table::record_of(&e, jump.opcode);
+    let unbuilt = SLOTS
+        .iter()
+        .find(|s| !crate::commands::all().any(|&(op, _, _)| op == s.opcode))
+        .expect("an unbuilt slot");
+    let record = nvse::table::record_of(&e, unbuilt.opcode);
     assert_eq!(
         nvse::table::guest_text(&e, e.mem.u32(record)),
-        jump.name.as_bytes()
+        unbuilt.name.as_bytes()
     );
     assert_eq!(e.mem.u32(record + 0x18), 0);
 }
