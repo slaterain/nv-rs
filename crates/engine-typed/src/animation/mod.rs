@@ -93,6 +93,7 @@ pub mod colors;
 pub mod controllers;
 pub mod forwarding;
 pub mod frustum_fov;
+pub mod grab_ik_note;
 pub mod interp;
 pub mod notes;
 pub mod path;
@@ -342,6 +343,15 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_2140, forwarding::ni_sequence_stream_helper_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
+        entry!(0x00a4_3f10, grab_ik_note::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_4310, grab_ik_note::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_4360, grab_ik_note::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_4380, grab_ik_note::create() -> Ptr),
+        entry!(0x00a4_43c0, grab_ik_note::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_4430, grab_ik_note::parse_text_key(Ptr, Ptr) -> bool),
+        entry!(0x00a4_4530, grab_ik_note::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_45c0, grab_ik_note::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_4650, grab_ik_note::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_2cd0, frustum_fov::get_target_float_value(Ptr, Ptr)),
         entry!(0x00a4_2d00, frustum_fov::link_object(Ptr, Ptr)),
         entry!(0x00a4_2d90, frustum_fov::interp_target_is_correct_type(Ptr, Ptr) -> bool),
