@@ -35,6 +35,12 @@
 //! point and the exception filters ([`misc8`]), the start-up proper ([`misc9`]) and the `sprintf`
 //! family with the float formatting helpers ([`printf`]).
 //!
+//! Batch core-012 also brought the locale-name matching of `setlocale` and the safe integer-to-text
+//! conversions ([`qualified`]), the class-hierarchy searches and the `std::bad_cast` constructor
+//! ([`rtti`]), the exit and heap locks' helpers, `_V6_HeapAlloc`, `__callnewh` and two `__finally`
+//! blocks ([`exit_heap`]), the small-block heap ([`sbh`]), `qsort` ([`sort`]) and the heap, handle
+//! and stream tables' start-up ([`startup`]).
+//!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
 //! network utility's getter allocates), and their destructor stubs go to `_atexit` as in the exe.
@@ -64,15 +70,16 @@ pub mod crt_d;
 pub mod crt_e;
 pub mod cvt;
 pub mod cxxframe;
+pub mod exit_heap;
 pub mod fdiv;
 pub mod files;
 pub mod fpinit;
 pub mod glue;
 pub mod io2;
 pub mod lcmap;
-pub mod locale;
 pub mod locale2;
 pub mod locale3;
+pub mod locale;
 pub mod lowio;
 pub mod math;
 pub mod mbs;
@@ -86,9 +93,14 @@ pub mod misc9;
 pub mod output;
 pub mod platform;
 pub mod printf;
+pub mod qualified;
+pub mod rtti;
 pub mod runtime;
+pub mod sbh;
 pub mod scanf;
 pub mod seh;
+pub mod sort;
+pub mod startup;
 pub mod stdio;
 pub mod stream;
 pub mod string;
@@ -787,5 +799,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(misc8::funcs());
     all.extend(misc9::funcs());
     all.extend(printf::funcs());
+    all.extend(qualified::funcs());
+    all.extend(rtti::funcs());
+    all.extend(exit_heap::funcs());
+    all.extend(sbh::funcs());
+    all.extend(sort::funcs());
+    all.extend(startup::funcs());
     all
 }
