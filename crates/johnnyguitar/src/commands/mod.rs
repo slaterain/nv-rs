@@ -10,6 +10,7 @@ pub mod fn_event;
 pub mod fn_form;
 pub mod fn_gameplay;
 pub mod fn_math;
+pub mod fn_mediaset;
 pub mod fn_ui;
 pub mod fn_utility;
 
@@ -49,6 +50,9 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_ui::COMMANDS)
         .chain(fn_dial::COMMANDS)
         .chain(fn_event::COMMANDS)
+        .chain(fn_mediaset::traits::COMMANDS)
+        .chain(fn_mediaset::audio_markers::COMMANDS)
+        .chain(fn_mediaset::acoustic_space::COMMANDS)
 }
 
 /// How many commands are built.
