@@ -34,7 +34,7 @@ when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
   the batch and the file: change that batch's files here to where its functions are now, then run
   it again.
 
-At the last refresh: 47,770 translated functions, 7,715 of them native, 40,055 left, in 628 batches (30 done).
+At the last refresh: 47,770 translated functions, 8,024 of them native, 39,746 left, in 628 batches (36 done).
 
 | Crate | Translated | Native | Left | Batches | Done |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -42,7 +42,7 @@ At the last refresh: 47,770 translated functions, 7,715 of them native, 40,055 l
 | [`engine-core`](#engine-core) | 840 | 480 | 360 | 13 | 5 |
 | [`engine-fallout-ai`](#engine-fallout-ai) | 4,856 | 504 | 4,352 | 67 | 0 |
 | [`engine-fallout-cell`](#engine-fallout-cell) | 4,173 | 1,099 | 3,074 | 50 | 0 |
-| [`engine-fallout-env`](#engine-fallout-env) | 1,134 | 36 | 1,098 | 17 | 0 |
+| [`engine-fallout-env`](#engine-fallout-env) | 1,134 | 345 | 789 | 17 | 6 |
 | [`engine-fallout-facegen`](#engine-fallout-facegen) | 949 | 38 | 911 | 15 | 0 |
 | [`engine-fallout-forms`](#engine-fallout-forms) | 4,811 | 678 | 4,133 | 61 | 0 |
 | [`engine-fallout-interface`](#engine-fallout-interface) | 2,718 | 744 | 1,974 | 34 | 0 |
@@ -55,7 +55,7 @@ At the last refresh: 47,770 translated functions, 7,715 of them native, 40,055 l
 | [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 356 | 4,793 | 64 | 0 |
 | [`engine-havok`](#engine-havok) | 9,022 | 427 | 8,595 | 116 | 1 |
 | [`engine-speedtree`](#engine-speedtree) | 732 | 732 | 0 | 8 | 8 |
-| All | 47,770 | 7,715 | 40,055 | 628 | 30 |
+| All | 47,770 | 8,024 | 39,746 | 628 | 36 |
 
 ## Start here
 
@@ -321,10 +321,10 @@ Files are under `crates/engine-fallout-env/src/`.
 
 | Batch | Files | Left / at creation | Overridable | Earlier claim |
 | --- | --- | --- | ---: | --- |
-| env-001 | `units/fallout_shared_distant_terrain_system/bgsdistantobjectblock.rs` | 35 / 35 | 0 |  |
-| env-002 | `units/fallout_shared_distant_terrain_system/bgsdistanttreeblock.rs` | 66 / 66 | 0 |  |
-| env-003 | `units/fallout_shared_distant_terrain_system/bgsterrainnode.rs` | 35 / 35 | 0 |  |
-| env-004 | `units/fallout_shared_distant_terrain_system/bgsterrainchunk.rs`, `bgsterrainmanager.rs`, `run_006fa160.rs`, `run_006fa210.rs`, `run_006fa6a0.rs`, `run_006faa30.rs`, `run_006fc490.rs`, `run_006fd010.rs` | 67 / 67 | 0 |  |
+| env-001 | `units/fallout_shared_distant_terrain_system/bgsdistantobjectblock.rs` | done (0 / 35) | 0 |  |
+| env-002 | `units/fallout_shared_distant_terrain_system/bgsdistanttreeblock.rs` | done (0 / 66) | 0 |  |
+| env-003 | `units/fallout_shared_distant_terrain_system/bgsterrainnode.rs` | done (0 / 35) | 0 |  |
+| env-004 | `units/fallout_shared_distant_terrain_system/bgsterrainchunk.rs`, `bgsterrainmanager.rs`, `run_006fa160.rs`, `run_006fa210.rs`, `run_006fa6a0.rs`, `run_006faa30.rs`, `run_006fc490.rs`, `run_006fd010.rs` | done (0 / 67) | 0 |  |
 | env-005 | `units/fallout_shared_havok/havokstream.rs` | 54 / 54 | 0 |  |
 | env-006 | `units/fallout_shared_havok/loadedareabound.rs` | 32 / 32 | 0 |  |
 | env-007 | `units/fallout_shared_havok/bgsacousticspacelistener.rs`, `bgszonetargetlistener.rs`, `cameracaster.rs`, `cellmopp.rs`, `decalcaster.rs`, `focollisionlistener.rs`, `foislandactivationlistener.rs`, `hitcaster.rs`, `run_0061fba0.rs` | 100 / 100 | 1 |  |
@@ -336,8 +336,8 @@ Files are under `crates/engine-fallout-env/src/`.
 | env-013 | `units/fallout_shared_region_system/tesregiondatamanager.rs`, `tesregiondatamap.rs`, `tesregiondatasound.rs`, `tesregiondataweather.rs`, `tesregiongrassobject.rs`, `tesregiongrassobjectlist.rs`, `tesregionlist.rs`, `tesregionpoint.rs`, `tesregionpointlist.rs` | 65 / 65 | 1 |  |
 | env-014 | `units/fallout_shared_sky/sky.rs` | 63 / 63 | 0 |  |
 | env-015 | `units/fallout_shared_sky/atmosphere.rs`, `clouds.rs`, `moon.rs`, `precipitation.rs`, `run_00633b40.rs`, `run_006366b0.rs`, `run_006368f0.rs`, `run_00639ce0.rs`, `run_0063f790.rs`, `run_0063fb70.rs`, `run_006404b0.rs`, `skyobject.rs`, `skytexturemanager.rs`, `stars.rs`, `sun.rs` | 98 / 98 | 0 |  |
-| env-016 | `units/fallout_shared_speedtree/bstreenode.rs` | 42 / 42 | 0 |  |
-| env-017 | `units/fallout_shared_speedtree/bstreemanager.rs`, `bstreemodel.rs`, `run_006662a0.rs`, `run_0066b0b0.rs`, `units/unplaced/run_006271b0.rs`, `run_00664440.rs` | 64 / 64 | 0 |  |
+| env-016 | `units/fallout_shared_speedtree/bstreenode.rs` | done (0 / 42) | 0 |  |
+| env-017 | `units/fallout_shared_speedtree/bstreemanager.rs`, `bstreemodel.rs`, `run_006662a0.rs`, `run_0066b0b0.rs`, `units/unplaced/run_006271b0.rs`, `run_00664440.rs` | done (0 / 64) | 0 |  |
 
 ## engine-fallout-facegen
 
@@ -666,7 +666,7 @@ Files are under `crates/engine-gamebryo/src/`.
 | gamebryo-018 | `units/nicollision/niboundingvolume.rs`, `nibox.rs`, `niboxbv.rs`, `niboxcapsuleintersector.rs`, `niboxsphereintersector.rs`, `nicapsule.rs`, `nicapsulebv.rs`, `nicapsulecapsuleintersector.rs`, `nicapsulesphereintersector.rs`, `nicapsuletriintersector.rs`, `nicollision.rs`, `nicollisiondata.rs`, `nidistpntseg.rs`, `nidistpnttri.rs`, `nidistsegseg.rs`, `nidistsegtri.rs` | 87 / 87 | 0 |  |
 | gamebryo-019 | `units/nicollision/nihalfspacebv.rs`, `niintersector.rs`, `niobbleaf.rs`, `niobbnode.rs`, `niobbox.rs`, `niobbroot.rs`, `nipick.rs`, `nisegment.rs`, `nisphere.rs`, `nispherebv.rs`, `nispheretriintersector.rs`, `nitrigon.rs` | 83 / 83 | 0 |  |
 | gamebryo-020 | `units/nicollision/niunionbv.rs`, `run_00e99300.rs`, `run_00e9c8c0.rs`, `run_00eab9d0.rs`, `run_00eada70.rs`, `run_00eae6d0.rs`, `run_00eae9e0.rs`, `run_00eaedc0.rs`, `run_00eaff20.rs`, `run_00eb3230.rs`, `run_00eb3750.rs`, `run_00eb3890.rs`, `run_00eb3c40.rs`, `run_00eb42e0.rs`, `run_00eb5e30.rs`, `run_00eb6150.rs`, `run_00eb8dc0.rs`, `run_00eb9fa0.rs` | 63 / 63 | 0 |  |
-| gamebryo-021 | `units/nimain/bsdismemberskininstance.rs`, `bspackedadditionalgeometrydata.rs`, `bsresizabletrishape.rs`, `bssegmentedtrishape.rs`, `bstexturepalette.rs`, `ni2dbuffer.rs`, `niaccumulator.rs` | 81 / 81 | 0 |  |
+| gamebryo-021 | `units/nimain/bsdismemberskininstance.rs`, `bspackedadditionalgeometrydata.rs`, `bsresizabletrishape.rs`, `bssegmentedtrishape.rs`, `bstexturepalette.rs`, `ni2dbuffer.rs`, `niaccumulator.rs` | 81 / 81 | 2 |  |
 | gamebryo-022 | `units/nimain/niadditionalgeometrydata.rs`, `nialphaaccumulator.rs`, `nialphaproperty.rs`, `niambientlight.rs`, `niavobject.rs`, `niavobjectpalette.rs`, `nibacktofrontaccumulator.rs`, `nibillboardnode.rs`, `nibinaryextradata.rs` | 99 / 99 | 0 |  |
 | gamebryo-023 | `units/nimain/nidevimageconverter.rs` | 55 / 55 | 0 |  |
 | gamebryo-024 | `units/nimain/nibooleanextradata.rs`, `nibound.rs`, `nibspnode.rs`, `nicamera.rs`, `nicollisionobject.rs`, `nicolor.rs`, `nicolorextradata.rs`, `nicullingproperty.rs`, `niddsreader.rs`, `nidefaultavobjectpalette.rs`, `nidepthstencilbuffer.rs` | 97 / 97 | 0 |  |
