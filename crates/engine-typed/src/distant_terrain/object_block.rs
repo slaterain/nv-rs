@@ -8,7 +8,7 @@ use super::layout::{
     HIGH_PRIORITY_BLOCK_COUNT, LOW_PRIORITY_BLOCK_COUNT, OBJECT_TASK_VTABLE, PLAYER, TASK_MANAGER,
     TES,
 };
-use super::{operator_delete, runs, with_heap_context, FAMILY};
+use super::{delete_terrain_allocation, runs, with_heap_context, FAMILY};
 use crate::{
     ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
 };
@@ -698,7 +698,7 @@ pub fn delete_load_task(
 ) -> Ptr<BGSDistantObjectBlockLoadTask> {
     typed_call!(FAMILY, 0x006f_6fe0, destroy_load_task(e, this));
     if flags & 1 != 0 {
-        operator_delete(e, this);
+        delete_terrain_allocation(e, this);
     }
     this
 }

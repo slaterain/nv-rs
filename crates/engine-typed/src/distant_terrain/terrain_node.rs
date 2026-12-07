@@ -6,7 +6,8 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::*;
 use super::{
-    object_block, operator_delete, runs, terrain_chunk, tree_block, with_heap_context, FAMILY,
+    delete_terrain_allocation, object_block, runs, terrain_chunk, tree_block, with_heap_context,
+    FAMILY,
 };
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
@@ -403,7 +404,7 @@ pub fn delete_chunk(
 ) -> Ptr<BGSTerrainChunk> {
     typed_call!(FAMILY, 0x006f_a420, terrain_chunk::chunk_drop(e, this));
     if flags & 1 != 0 {
-        operator_delete(e, this);
+        delete_terrain_allocation(e, this);
     }
     this
 }
@@ -421,7 +422,7 @@ pub fn delete_object_block(
         pathing::virtual_node::distant_block_dtor(e, this.cast())
     );
     if flags & 1 != 0 {
-        operator_delete(e, this);
+        delete_terrain_allocation(e, this);
     }
     this
 }
@@ -435,7 +436,7 @@ pub fn delete_tree_block(
 ) -> Ptr<BGSDistantTreeBlock> {
     e.call(0x006f_76b0, &args![this]);
     if flags & 1 != 0 {
-        operator_delete(e, this);
+        delete_terrain_allocation(e, this);
     }
     this
 }

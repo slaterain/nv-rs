@@ -1,7 +1,7 @@
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 use super::layout::*;
-use super::{array_len, array_slot, assign_scene_pointer, held, operator_delete};
+use super::{array_len, array_slot, assign_scene_pointer, delete_terrain_allocation, held};
 use super::{terrain_chunk, terrain_node, tree_block as trees, with_heap_context, FAMILY};
 use crate::{ai, animation, crt, dispatch, facegen, forms, game_update, pathing, scene};
 
@@ -186,7 +186,7 @@ pub fn manager_drop(e: &mut Engine, this: Ptr<BGSTerrainManager>) {
 pub fn delete_root(e: &mut Engine, this: Ptr<BGSTerrainNode>, flags: u32) -> Ptr<BGSTerrainNode> {
     typed_call!(FAMILY, 0x006f_d750, terrain_node::destruct(e, this));
     if flags & 1 != 0 {
-        operator_delete(e, this);
+        delete_terrain_allocation(e, this);
     }
     this
 }

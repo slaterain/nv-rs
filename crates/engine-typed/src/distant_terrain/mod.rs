@@ -78,7 +78,7 @@ fn held(e: &mut Engine, slot: Ptr) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
-fn operator_delete<T>(e: &mut Engine, object: Ptr<T>) {
+fn delete_terrain_allocation<T>(e: &mut Engine, object: Ptr<T>) {
     typed_call!(
         crate::draw_f::FAMILY,
         0x0040_1030,
