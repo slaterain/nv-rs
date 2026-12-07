@@ -34,7 +34,6 @@ fn factory_args(e: &mut Engine, case: &Case, cloning: bool) -> Vec<u32> {
 #[test]
 fn factory() {
     Diff::new(entry!(0x00a4_2f90, tread::create() -> Ptr))
-        .family(&ANIMATION)
         .inputs(&[Input::Flag, Input::F32])
         .setup(|e, case| factory_args(e, case, false))
         .run()
@@ -44,7 +43,6 @@ fn factory() {
 #[test]
 fn clone_from_factory() {
     Diff::new(entry!(0x00a4_2ff0, tread::create_clone(Ptr, Ptr) -> Ptr))
-        .family(&ANIMATION)
         .inputs(&[Input::Flag, Input::F32])
         .expect_stops(|case| case.word(0) == 0)
         .setup(|e, case| factory_args(e, case, true))
@@ -55,7 +53,6 @@ fn clone_from_factory() {
 #[test]
 fn restore_vtable_before_base_destructor() {
     Diff::new(entry!(0x00a4_2f80, tread::destruct(Ptr)))
-        .family(&ANIMATION)
         .setup(|e, _| {
             let object = e.mem.alloc(0x34);
             e.register(0x00a3_7170, |e, a| {

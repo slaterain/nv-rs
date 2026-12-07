@@ -81,16 +81,26 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
 pub mod accum;
+pub mod accum_blend;
+pub mod alpha_controller;
 pub mod anim_group;
+pub mod animation_key;
 pub mod bhk_blend;
 pub mod bip;
 pub mod blend;
 pub mod blend_float;
+pub mod blend_interp;
 pub mod bone;
+pub mod bone_lod;
+pub mod bool_blend;
+pub mod bool_interp;
 pub mod bools;
 pub mod bspline;
+pub mod bspline_basis;
+pub mod color_blend;
 pub mod colors;
 pub mod controllers;
+pub mod float_blend;
 pub mod forwarding;
 pub mod frustum_fov;
 pub mod grab_ik_note;
@@ -99,6 +109,8 @@ pub mod look_ik_note;
 pub mod multi_target;
 pub mod notes;
 pub mod path;
+pub mod point3_blend;
+pub mod quat_blend;
 pub mod queued;
 pub mod rot_accum;
 pub mod rtti;
@@ -106,6 +118,7 @@ pub mod sequence;
 pub mod sequence_update;
 pub mod transform;
 pub mod tread;
+pub mod tread_transf;
 pub mod weights;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -137,12 +150,131 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x004f_0320, bip::scale_valid(Ptr) -> bool),
         entry!(0x004f_0160, bip::set_rotation(Ptr, Ptr)),
         entry!(0x004f_0180, bip::to_rotation(Ptr, Ptr)),
+        entry!(0x00a4_3350, tread_transf::get_key_content(Ptr, u16) -> u32),
+        entry!(0x00a4_3370, tread_transf::create() -> Ptr),
+        entry!(0x00a4_33b0, tread_transf::construct_link(Ptr) -> Ptr),
+        entry!(0x00a4_3450, tread_transf::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a4_34b0, tread_transf::update(Ptr, f32, u32, u32) -> bool),
+        entry!(0x00a4_3560, tread_transf::get_key_count(Ptr, u16) -> u32),
+        entry!(0x00a4_3580, tread_transf::get_key_type(Ptr, u16) -> u32),
+        entry!(0x00a4_35a0, tread_transf::get_key_array(Ptr, u16) -> u32),
+        entry!(0x00a4_35c0, tread_transf::get_key_stride(Ptr, u16) -> u8),
+        entry!(0x00a4_35e0, tread_transf::get_channel_posed(Ptr, u32) -> bool),
+        entry!(0x00a4_3600, tread_transf::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_3690, tread_transf::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a4_3840, tread_transf::destruct(Ptr)),
+        entry!(0x00a4_38d0, tread_transf::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_39e0, tread_transf::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_3a50, tread_transf::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00a4_1110, blend::update_transform(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a5_5450, quat_blend::interpolator_is_correct_type(Ptr, u32) -> bool),
+        entry!(0x00a5_5470, quat_blend::create() -> Ptr),
+        entry!(0x00a5_54c0, quat_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_54e0, quat_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_5510, quat_blend::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_5590, quat_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_55c0, quat_blend::store_single_value(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_56b0, quat_blend::blend_values(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_5920, quat_blend::update(Ptr, f32, u32, Ptr) -> bool),
+        entry!(0x00a5_5980, quat_blend::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_0b30, blend::store_single_value(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_0c10, blend::blend_values(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a3_8560, blend::normalize(Ptr)),
+        entry!(0x00a3_91c0, accum_blend::quat_transform_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_9230, accum_blend::default_constructor(Ptr) -> Ptr),
+        entry!(0x00a3_9290, accum_blend::destructor(Ptr)),
+        entry!(0x00a3_92b0, accum_blend::add_interp_info(Ptr, Ptr, f32, u32, f32) -> u8),
+        entry!(0x00a3_93c0, accum_blend::remove_interp_info(Ptr, u32)),
+        entry!(0x00a3_94b0, accum_blend::get_value(Ptr, Ptr) -> bool),
+        entry!(0x00a3_9700, accum_blend::create() -> Ptr),
+        entry!(0x00a3_9720, accum_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_9780, accum_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_9ec0, accum_blend::reallocate_arrays(Ptr) -> bool),
+        entry!(0x00a3_a450, accum_blend::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a3_a4f0, accum_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_a660, accum_blend::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a3_a6b0, accum_blend::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_2b00, bspline_basis::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_2b60, bspline_basis::create() -> Ptr),
+        entry!(0x00a5_2bb0, bspline_basis::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_2be0, bspline_basis::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_2c10, bspline_basis::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_2c50, bspline_basis::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_2c90, bspline_basis::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_5a60, point3_blend::interpolator_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a5_5a80, point3_blend::create() -> Ptr),
+        entry!(0x00a5_5ad0, point3_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_5b00, point3_blend::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_5b20, point3_blend::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_5e60, point3_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_5ec0, point3_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_5ef0, point3_blend::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_3d00, bone_lod::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a5_3d70, bone_lod::link_object(Ptr, Ptr)),
+        entry!(0x00a5_3ea0, bone_lod::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_41f0, bone_lod::set_bone_lod(Ptr, i32) -> bool),
+        entry!(0x00a5_4340, bone_lod::post_link_object(Ptr, Ptr)),
+        entry!(0x00a5_4440, bone_lod::process_clone(Ptr, Ptr)),
+        entry!(0x00a5_49d0, bone_lod::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_4c40, bone_lod::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_50b0, bone_lod::construct(Ptr) -> Ptr),
+        entry!(0x00a5_5130, bone_lod::target_is_required_type(Ptr) -> bool),
+        entry!(0x00a5_5160, bone_lod::update(Ptr, f32)),
+        entry!(0x00a5_5190, bone_lod::free_sets(Ptr)),
+        entry!(0x00a5_52c0, bone_lod::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_5300, bone_lod::create() -> Ptr),
+        entry!(0x00a5_5320, bone_lod::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_53f0, bone_lod::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a4_0520, float_blend::construct(Ptr, u32, f32, u32) -> Ptr),
+        entry!(0x00a4_0560, float_blend::interpolator_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a4_0580, float_blend::create() -> Ptr),
+        entry!(0x00a4_05b0, float_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a4_05f0, float_blend::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a4_0870, float_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a4_08b0, float_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a4_08f0, float_blend::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a3_7260, weights::compute_normalized_weights(Ptr)),
         entry!(0x00a3_6bd0, weights::compute_for_two(Ptr)),
+        entry!(0x00a3_6970, blend_interp::add_interp_info(Ptr, Ptr, f32, i8, f32) -> u8),
+        entry!(0x00a3_6a90, blend_interp::remove_interp_info(Ptr, u8)),
+        entry!(0x00a3_6dc0, blend_interp::collapse(Ptr)),
+        entry!(0x00a3_6e10, blend_interp::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a3_6e80, blend_interp::process_clone(Ptr, Ptr)),
+        entry!(0x00a3_6f10, blend_interp::interp_array_item_is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_6f80, blend_interp::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a3_6fd0, blend_interp::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a3_70a0, blend_interp::interp_array_item_construct(Ptr) -> Ptr),
+        entry!(0x00a3_70b0, blend_interp::construct(Ptr, u8, f32, u8) -> Ptr),
+        entry!(0x00a3_7170, blend_interp::destruct(Ptr)),
+        entry!(0x00a3_71f0, blend_interp::interp_array_item_assign(Ptr, Ptr) -> Ptr),
+        entry!(0x00a3_7510, blend_interp::copy_members(Ptr, Ptr, Ptr)),
+        entry!(0x00a3_7670, blend_interp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a3_7690, blend_interp::reallocate_arrays(Ptr) -> bool),
+        entry!(0x00a3_77b0, blend_interp::interp_array_item_load_binary(Ptr, Ptr)),
+        entry!(0x00a3_78d0, blend_interp::interp_array_item_save_binary(Ptr, Ptr)),
+        entry!(0x00a3_7980, blend_interp::load_binary(Ptr, Ptr)),
+        entry!(0x00a3_7ec0, blend_interp::save_binary(Ptr, Ptr)),
+        entry!(0x00a3_8080, blend_interp::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_c3c0, bool_interp::get_key_type(Ptr, u32) -> u32),
+        entry!(0x00a3_c3d0, bool_interp::get_key_stride(Ptr, u32) -> u8),
+        entry!(0x00a3_c5b0, bool_interp::register_streamables(Ptr, Ptr) -> bool),
+        entry!(0x00a5_3070, bool_interp::get_key_content(Ptr, u32) -> u32),
+        entry!(0x00a5_3080, bool_interp::get_key_count(Ptr, u32) -> u32),
+        entry!(0x00a5_3090, bool_interp::get_key_array(Ptr, u32) -> u32),
+        entry!(0x00a5_30c0, bool_interp::collapse(Ptr)),
+        entry!(0x00a5_31a0, bool_interp::set_pose_value(Ptr, u8)),
+        entry!(0x00a5_31f0, bool_interp::guarantee_time_range(Ptr, f32, f32)),
+        entry!(0x00a5_3220, bool_interp::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_3280, bool_interp::construct_with_data(Ptr, u32) -> Ptr),
+        entry!(0x00a5_32d0, bool_interp::construct_with_value(Ptr, u8) -> Ptr),
+        entry!(0x00a5_3300, bool_interp::get_sequence_interpolator(Ptr, f32, f32) -> Ptr),
+        entry!(0x00a5_3480, bool_interp::copy_members(Ptr, Ptr, u32)),
+        entry!(0x00a5_3500, bool_interp::create() -> Ptr),
+        entry!(0x00a5_3540, bool_interp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_3590, bool_interp::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_3600, bool_interp::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_3680, bool_interp::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_36d0, bool_interp::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a3_fdb0, interp::transform_update(Ptr, f32, u32, Ptr) -> bool),
         entry!(0x00a3_f990, interp::translate_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
         entry!(0x0058_cb00, interp::rotate_keys(Ptr, Ptr, Ptr, Ptr) -> u32),
@@ -303,7 +435,19 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_4af0, notes::load_collection(Ptr, Ptr)),
         entry!(0x00a4_4b80, notes::save_collection(Ptr, Ptr)),
         entry!(0x00a4_4bf0, notes::note_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_6560, bool_blend::construct(Ptr, u32, f32, u32) -> Ptr),
+        entry!(0x00a5_65a0, bool_blend::interpolator_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a5_65c0, bool_blend::create_object() -> Ptr),
+        entry!(0x00a5_65f0, bool_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_6630, bool_blend::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_6650, bool_blend::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_68e0, bool_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_6920, bool_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_6960, bool_blend::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_0a10, forwarding::bs_blend_tread_transf_interpolator_save_binary(Ptr, Ptr)),
+        entry!(0x00a3_d540, animation_key::construct_euler_rot_key(Ptr, u32, u32, u32, u32, u32, u32, u32, u32, u32)),
+        entry!(0x00a3_d630, animation_key::copy_sequence(u32, u32, Ptr, u32, f32, f32, Ptr, Ptr)),
+        entry!(0x00a3_d930, animation_key::guarantee_key_at_start_and_end(u32, u32, Ptr, Ptr, f32, f32)),
         entry!(0x00a4_2fc0, forwarding::bs_blend_tread_transf_interpolator_load_binary(Ptr, Ptr)),
         entry!(0x00a4_2fd0, forwarding::bs_blend_tread_transf_interpolator_is_equal(Ptr, Ptr) -> bool),
         entry!(0x00a4_3330, forwarding::bs_blend_tread_transf_interpolator_link_object(Ptr, Ptr)),
@@ -360,6 +504,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a3_5f70, multi_target::set_link(Ptr, u16, Ptr, u16, Ptr)),
         entry!(0x00a3_5fc0, multi_target::set_link_target(Ptr, u16, Ptr)),
         entry!(0x00a3_5fe0, multi_target::fill_link(Ptr, Ptr, u16, Ptr) -> u16),
+        entry!(0x00a4_3b00, rot_accum::update(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_3e40, rot_accum::create() -> Ptr),
         entry!(0x00a4_3ac0, rot_accum::link_object(Ptr, Ptr)),
         entry!(0x00a4_3df0, rot_accum::scalar_deleting_destructor(Ptr, u32) -> Ptr),
@@ -381,8 +526,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a4_4530, grab_ik_note::load_binary(Ptr, Ptr)),
         entry!(0x00a4_45c0, grab_ik_note::save_binary(Ptr, Ptr)),
         entry!(0x00a4_4650, grab_ik_note::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a3_5960, multi_target::destruct(Ptr)),
+        entry!(0x00a3_5a80, multi_target::create_interps_and_links(Ptr, u16, u16)),
+        entry!(0x00a3_5b90, multi_target::blend_vector_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a3_5c00, multi_target::update(Ptr, Ptr)),
+        entry!(0x00a3_6050, multi_target::scalar_deleting_destructor(Ptr, u32) -> Ptr),
         entry!(0x00a4_2cd0, frustum_fov::get_target_float_value(Ptr, Ptr)),
         entry!(0x00a4_2d00, frustum_fov::link_object(Ptr, Ptr)),
+        entry!(0x00a5_69f0, alpha_controller::get_target_float_value(Ptr, Ptr)),
+        entry!(0x00a5_6ae0, alpha_controller::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00a5_6b30, alpha_controller::create_object() -> Ptr),
+        entry!(0x00a5_6b60, alpha_controller::get_viewer_strings(Ptr, Ptr)),
+        entry!(0x00bc_3050, alpha_controller::interp_target_is_correct_type(Ptr, Ptr) -> bool),
         entry!(0x00a4_2d90, frustum_fov::interp_target_is_correct_type(Ptr, Ptr) -> bool),
         entry!(0x00a4_2dc0, frustum_fov::update(Ptr, Ptr)),
         entry!(0x00a4_2e90, frustum_fov::create_clone(Ptr, Ptr) -> Ptr),
@@ -398,6 +553,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a3_9100, tread::supports_transform(Ptr, Ptr) -> bool),
         entry!(0x00a4_4830, notes::destruct(Ptr)),
         entry!(0x00a4_4910, notes::collection_viewer_strings(Ptr, Ptr)),
+        entry!(0x00a5_5f80, color_blend::construct(Ptr, u32, f32, u32) -> Ptr),
+        entry!(0x00a5_5fd0, color_blend::interpolator_is_correct_type(Ptr, Ptr) -> bool),
+        entry!(0x00a5_5ff0, color_blend::create() -> Ptr),
+        entry!(0x00a5_6040, color_blend::save_binary(Ptr, Ptr)),
+        entry!(0x00a5_6070, color_blend::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00a5_6090, color_blend::create_clone(Ptr, Ptr) -> Ptr),
+        entry!(0x00a5_6110, color_blend::store_single_value(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a5_61c0, color_blend::blend_values(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a5_6400, color_blend::update(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a5_6460, color_blend::load_binary(Ptr, Ptr)),
+        entry!(0x00a5_64a0, color_blend::is_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a5_64d0, color_blend::get_viewer_strings(Ptr, Ptr)),
         entry!(0x00a4_4840, notes::return_self(Ptr, u32) -> Ptr),
         entry!(0x00a4_4920, notes::collection_rtti() -> Ptr),
         entry!(0x00a4_4930, notes::parse_text_key(Ptr, Ptr) -> bool),
