@@ -12,7 +12,7 @@
 //! bound object's constructor) are doubles too and go by address here; their direct runs are
 //! `typed_forms`'.
 
-use super::{ret, st0};
+use super::{link, ret, st0};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::{self, alchemy_item, effect_archetype, ingredient_item};
@@ -580,16 +580,7 @@ fn effect_list(e: &mut Engine, list: u32, shape: u32) {
         3 => vec![item(e, 0.1, 0), item(e, -2.7, 0)],
         _ => vec![],
     };
-    if let Some((first, rest)) = items.split_first() {
-        e.mem.set_u32(list + 4, *first);
-        let mut tail = list + 8;
-        for next in rest {
-            let node = e.mem.alloc(8);
-            e.mem.set_u32(node, *next);
-            e.mem.set_u32(tail, node);
-            tail = node + 4;
-        }
-    }
+    link(e, list + 4, &items, false);
 }
 
 #[test]

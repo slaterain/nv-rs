@@ -275,7 +275,7 @@ fn log_refusal(
     });
 }
 
-/// Adds `effect` to the target's usage monitor effect, and answers whether there was one.
+/// Adds the magnitude of `effect` to the target's usage monitor effect, and answers whether there was one.
 fn add_usage(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, monitor: u32) -> bool {
     has_effect(e, this, at_end, |e, existing| {
         if item_of(e, existing) != monitor {
@@ -446,7 +446,6 @@ fn add_copy(
     true
 }
 
-/// Logs an added effect.
 fn log_added(e: &mut Engine, stats: u32, spell: u32, effect: u32) {
     let target = if stats == 0 {
         NULL_NAME
@@ -496,7 +495,6 @@ pub fn compare_effects(e: &mut Engine, first: u32, second: u32) -> i32 {
     })
 }
 
-/// Writes an effect's sort key into `buffer`.
 fn format_sort_key(e: &mut Engine, effect: u32, buffer: Ptr) {
     let item = item_of(e, effect);
     let duration = sort_value(e, item, SETTING_NO_DURATION, effect, duration_of);

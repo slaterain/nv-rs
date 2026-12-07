@@ -8,7 +8,7 @@
 //! copy and the string helpers, the allocator and the constructor, and the virtual slots. The getters
 //! and setters of the effect's fields, the byte swaps, `__sptype` and the rest run translated.
 
-use super::ret;
+use super::{link, ret};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::magic::{
@@ -403,22 +403,16 @@ fn list(e: &mut Engine, head: u32, shape: u32) {
         3 => &[1, 0, 3],
         _ => &[1, 2, 3],
     };
-    let mut node = head;
-    e.mem.set_u32(node, 0);
-    e.mem.set_u32(node + 4, 0);
-    for (k, item) in items.iter().enumerate() {
-        let value = if *item == 0 {
-            0
-        } else {
-            effect(e, 0x0200_0000 + item, *item)
-        };
-        e.mem.set_u32(node, value);
-        if k + 1 < items.len() {
-            let next = e.mem.alloc(8);
-            e.mem.set_u32(node + 4, next);
-            node = next;
-        }
-    }
+    e.mem.set_u32(head, 0);
+    e.mem.set_u32(head + 4, 0);
+    let items: Vec<u32> = items
+        .iter()
+        .map(|&item| match item {
+            0 => 0,
+            _ => effect(e, 0x0200_0000 + item, item),
+        })
+        .collect();
+    link(e, head, &items, false);
 }
 
 /// The families every comparison here names, and the forms family's stand-ins.

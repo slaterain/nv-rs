@@ -220,7 +220,6 @@ pub(super) fn item_of(e: &mut Engine, effect: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, effect))
 }
 
-/// An active effect's effect setting.
 pub(super) fn setting_of(e: &mut Engine, effect: u32) -> u32 {
     typed_call!(
         interface::FAMILY,
@@ -229,7 +228,6 @@ pub(super) fn setting_of(e: &mut Engine, effect: u32) -> u32 {
     )
 }
 
-/// The archetype of an active effect's setting.
 pub(super) fn archetype_of(e: &mut Engine, effect: u32) -> u32 {
     let setting = setting_of(e, effect);
     e.call(SETTING_ARCHETYPE, &args![setting]).u32()
@@ -241,7 +239,6 @@ fn setting_has(e: &mut Engine, effect: u32, mask: u32) -> bool {
     effect_has(e, setting, mask)
 }
 
-/// The actor value of an active effect's effect item.
 fn actor_value_of(e: &mut Engine, effect: u32) -> u32 {
     let item = item_of(e, effect);
     e.call(ITEM_ACTOR_VALUE, &args![item]).u32()
@@ -312,12 +309,10 @@ fn is_done(e: &mut Engine, effect: u32) -> bool {
     ) != 0
 }
 
-/// Whether an active effect is active.
 fn is_active(e: &mut Engine, effect: u32) -> bool {
     e.call(EFFECT_IS_ACTIVE, &args![effect]).bool()
 }
 
-/// Whether an active effect's flag 0x80 is set.
 fn has_flag_80(e: &mut Engine, effect: u32) -> bool {
     typed_call!(
         interface::FAMILY,
@@ -326,13 +321,11 @@ fn has_flag_80(e: &mut Engine, effect: u32) -> bool {
     ) != 0
 }
 
-/// Whether an active effect's effect item is a usage monitor effect.
 fn is_usage_monitor(e: &mut Engine, effect: u32) -> bool {
     let item = item_of(e, effect);
     e.call(ITEM_IS_USAGE_MONITOR, &args![item]).bool()
 }
 
-/// Whether an active effect's effect item is hostile.
 pub(super) fn is_hostile(e: &mut Engine, effect: u32) -> bool {
     let item = item_of(e, effect);
     e.call(ITEM_IS_HOSTILE, &args![item]).bool()
@@ -371,7 +364,6 @@ fn dispel_effect(e: &mut Engine, effect: u32, now: bool) {
     e.call(EFFECT_DISPEL, &args![effect, now]);
 }
 
-/// A magic item's spell type.
 pub(super) fn spell_type(e: &mut Engine, spell: u32) -> u32 {
     e.vcall(spell, SLOT_SPELL_TYPE, &[]).u32()
 }
@@ -418,12 +410,10 @@ pub(super) fn as_actor(e: &mut Engine, this: Ptr<MagicTarget>) -> u32 {
     }
 }
 
-/// The target's stats object.
 pub(super) fn stats_object(e: &mut Engine, this: Ptr<MagicTarget>) -> u32 {
     e.vcall(this.addr(), SLOT_STATS_OBJECT, &[]).u32()
 }
 
-/// The usage monitor effect of an effect list.
 pub(super) fn usage_monitor(e: &mut Engine, list: u32) -> u32 {
     typed_call!(
         FAMILY,
@@ -441,22 +431,18 @@ pub(super) fn in_withdrawal(e: &mut Engine, target: u32, spell: u32) -> bool {
     )
 }
 
-/// The call of [`remove_effect`].
 fn remove(e: &mut Engine, this: Ptr<MagicTarget>, effect: u32, now: bool) {
     typed_call!(FAMILY, 0x0082_51c0, remove_effect(e, this, effect, now));
 }
 
-/// The call of [`is_marked_removed`].
 fn marked_removed(e: &mut Engine, effect: u32) -> bool {
     typed_call!(FAMILY, 0x0082_40f0, is_marked_removed(e, effect))
 }
 
-/// The call of [`mark_removed`], which sets the mark.
 fn mark(e: &mut Engine, effect: u32) {
     typed_call!(FAMILY, 0x0082_40a0, mark_removed(e, effect, true));
 }
 
-/// The call of [`dispel`].
 pub(super) fn dispel_spell(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
@@ -467,7 +453,6 @@ pub(super) fn dispel_spell(
     typed_call!(FAMILY, 0x0082_4400, dispel(e, this, spell, caster, effect));
 }
 
-/// A magic item's name.
 pub(super) fn spell_name(e: &mut Engine, spell: u32) -> u32 {
     e.call(MAGIC_ITEM_NAME, &args![spell]).u32()
 }
@@ -615,7 +600,7 @@ pub fn has_value_effect(e: &mut Engine, this: Ptr<MagicTarget>, actor_value: u32
     found
 }
 
-/// Whether [`update_target`] updates an effect: some lasting ones only have to start.
+/// Whether [`update_target`] updates an effect: a lasting one can be left alone once it has started.
 fn needs_update(e: &mut Engine, effect: u32) -> bool {
     let kind = type_of(e, effect);
     !e.call(TYPE_IS_LASTING, &args![kind]).bool()
@@ -969,7 +954,8 @@ pub fn reset_matching(
 
 // Typed from 00824c00
 /// Extends the first running effect like `effect` by its duration, and answers whether there was one. A
-/// null `caster` takes any. No Xbox PDB name.
+/// null `caster` takes any. The spell has to be the same, except for an alchemy item with
+/// [`EXTENDS_ANY`]. No Xbox PDB name.
 pub fn extend_matching(
     e: &mut Engine,
     this: Ptr<MagicTarget>,
