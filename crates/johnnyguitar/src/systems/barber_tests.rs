@@ -1,7 +1,8 @@
 //! Tests of the barber sets: loaded from a form list, set by the barber menu's flags with the
 //! player's own hair and head parts, flushed by the race/sex menu's destructor (through its vtable
-//! slot) and at a new game or a load. Expectations from 5.28's `RSMBarberHook.cpp` and
-//! `JGSetList.hpp`, read through `Allow` as its `IsPlayable` checks ask it.
+//! slot) and at a new game or a load, and asked at the race/sex menu's three playable tests'
+//! seams. Expectations from 5.28's `RSMBarberHook.cpp` and `JGSetList.hpp`, read through `Allow`
+//! as its `IsPlayable` hooks ask it.
 
 use super::*;
 use crate::systems::test_forms::{form, list};
@@ -254,4 +255,103 @@ fn a_new_game_or_a_load_flushes_the_sets() {
         assert!(allows(&e, HAIR, UNLISTED_ID));
         assert!(allows(&e, HEAD_PART, UNLISTED_ID));
     }
+}
+
+/// The race/sex menu's three seams: the head part test's, then the two hair tests'.
+fn every_site() -> [u32; 3] {
+    [
+        HEAD_PART_SITE.addr(),
+        HAIR_SITES[0].addr(),
+        HAIR_SITES[1].addr(),
+    ]
+}
+
+/// Not installed, no seam has a handler (the menu's own tests run); installed, each is
+/// JohnnyGuitar's.
+#[test]
+fn the_menu_seams_need_the_row() {
+    let (mut e, _) = game(false);
+    let h = hair(&mut e, HAIR_ID);
+    for at in every_site() {
+        assert!(e.site_owners(at).is_empty(), "{at:08x}");
+        assert_eq!(e.site(at, &[h]), None, "{at:08x}");
+    }
+    let (e, _) = game(true);
+    for at in every_site() {
+        assert_eq!(e.site_owners(at), vec![Owner::JohnnyGuitar], "{at:08x}");
+    }
+}
+
+/// Both sets empty black lists (as they start, and as a flush leaves them): every hair and head
+/// part is left to the game's own test at every seam.
+#[test]
+fn empty_sets_leave_the_games_test() {
+    let (mut e, _) = game(true);
+    let h = hair(&mut e, HAIR_ID);
+    let p = head_part(&mut e, PART_ID);
+    for at in every_site() {
+        for form in [h, p] {
+            assert_eq!(e.site(at, &[form]), None, "{at:08x}");
+        }
+    }
+}
+
+/// Black lists: a loaded hair is not playable at either hair seam and a loaded head part not at
+/// the head part seam; the player's own and the unlisted are left to the game's test, and a set
+/// is asked only at its own seams.
+#[test]
+fn black_lists_hide_their_forms_at_the_seams() {
+    let (mut e, _) = game(true);
+    player(&mut e, PLAYER_HAIR_ID);
+    let h = hair(&mut e, HAIR_ID);
+    let ph = hair(&mut e, PLAYER_HAIR_ID);
+    let other = hair(&mut e, OTHER_HAIR_ID);
+    let p = head_part(&mut e, PART_ID);
+    let pp = head_part(&mut e, PLAYER_PART_IDS[0]);
+    let list = form_list(&mut e, &[h, ph, p, pp]);
+    load(&mut e, list);
+    show_menu(&mut e, 0);
+    for slot in HAIR_SITES {
+        let at = slot.addr();
+        assert_eq!(e.site(at, &[h]), Some(0), "{at:08x}");
+        assert_eq!(e.site(at, &[ph]), None, "{at:08x}");
+        assert_eq!(e.site(at, &[other]), None, "{at:08x}");
+        assert_eq!(e.site(at, &[p]), None, "{at:08x}");
+    }
+    let at = HEAD_PART_SITE.addr();
+    assert_eq!(e.site(at, &[p]), Some(0));
+    assert_eq!(e.site(at, &[pp]), None);
+    assert_eq!(e.site(at, &[h]), None);
+}
+
+/// White lists: only the loaded forms and the player's own are left to the game's test, every
+/// other is not playable (a null form, which the exe never tests, is left alone); after the
+/// menu's flush every form is the game's again.
+#[test]
+fn white_lists_hide_every_other_form_at_the_seams() {
+    let (mut e, _) = game(true);
+    player(&mut e, PLAYER_HAIR_ID);
+    let h = hair(&mut e, HAIR_ID);
+    let ph = hair(&mut e, PLAYER_HAIR_ID);
+    let other = hair(&mut e, OTHER_HAIR_ID);
+    let p = head_part(&mut e, PART_ID);
+    let pp = head_part(&mut e, PLAYER_PART_IDS[1]);
+    let unlisted = head_part(&mut e, UNLISTED_ID);
+    let list = form_list(&mut e, &[h, p]);
+    load(&mut e, list);
+    show_menu(&mut e, WHITE_LIST_HAIR | WHITE_LIST_HEAD_PART);
+    for slot in HAIR_SITES {
+        let at = slot.addr();
+        assert_eq!(e.site(at, &[h]), None, "{at:08x}");
+        assert_eq!(e.site(at, &[ph]), None, "{at:08x}");
+        assert_eq!(e.site(at, &[other]), Some(0), "{at:08x}");
+        assert_eq!(e.site(at, &[0]), None, "{at:08x}");
+    }
+    let at = HEAD_PART_SITE.addr();
+    assert_eq!(e.site(at, &[p]), None);
+    assert_eq!(e.site(at, &[pp]), None);
+    assert_eq!(e.site(at, &[unlisted]), Some(0));
+    reset(&mut e);
+    assert_eq!(e.site(HAIR_SITES[0].addr(), &[other]), None);
+    assert_eq!(e.site(at, &[unlisted]), None);
 }

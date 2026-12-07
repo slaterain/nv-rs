@@ -2648,7 +2648,8 @@ pub fn race_sex_menu_set_active_list(e: &mut Engine, this: Ptr<RaceSexMenu>, lis
 /// Refills the option list at `+0x3c` (list 3 of the face lists): empties it
 /// (`007b45b0`), adds an option (id `0x1b`, named by `00408da0` of the
 /// item) for every node of the list at `011c3f2c` (head `00613790`) whose
-/// item passes `005fdf40` and `005fdfa0` with the player's base form, makes
+/// item passes `005fdf40` (through the seam at `0x7AF35B`, [`hair_playable`])
+/// and `005fdfa0` with the player's base form, makes
 /// the first one `007ad860` accepts the selected one, updates the scroll
 /// arrows, steps the list (`DoGamepad` with button 2) until the selected
 /// option is the list's current one, and clears flag 0.
@@ -2666,7 +2667,7 @@ pub fn fn_007af300(e: &mut Engine, this: Ptr<RaceSexMenu>) {
         }
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(slot);
-        if e.call(HAIR_CHECK_A, &args![item]).u8() != 0 {
+        if hair_playable(e, 0x007a_f35b, item) {
             let player_base = e.mem.u32(base + 0xd8);
             let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(slot);
@@ -3739,7 +3740,8 @@ pub fn race_sex_menu_zoom_player(
 // Translated from 007b1ca0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// After the sex or race changed: when the player base form's `00603b50`
 /// value does not pass `005fdfa0`, picks a replacement from the race's list
-/// (`00613870` first, then the first list entry that passes `005fdf40` and
+/// (`00613870` first, then the first list entry that passes `005fdf40` (through
+/// the seam at `0x7B1D4A`, [`hair_playable`]) and
 /// the sex-specific `005fdf60` / `005fdf80`) and sets it (`006031e0`, then
 /// `007b2b50(1)`); when `00602150` of the base form does not pass
 /// `005fc5f0`, sets `007b1e50` of the race's value as `00603200` and runs
@@ -3766,7 +3768,7 @@ pub fn fn_007b1ca0(e: &mut Engine, this: Ptr<RaceSexMenu>) {
             }
             let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(slot);
-            if e.call(HAIR_CHECK_A, &args![item]).u8() != 0 {
+            if hair_playable(e, 0x007b_1d4a, item) {
                 let player_base = e.mem.u32(base + 0xd8);
                 let mut take = false;
                 if e.call(GET_SEX, &args![player_base]).u32() == 0 {
@@ -5938,7 +5940,28 @@ fn longest_under(directories: &[Directory], directory: &[Vec<u8>]) -> Option<usi
         .map(|(index, _)| index)
 }
 
-/// The data handler's head parts (`00624700`) that are playable (`005e7a60`), in order.
+/// `_Create`'s test of a head part for the facial hair list (`007acb60`'s call at `0x7AD35C`):
+/// playable (`005e7a60`). Seam (JohnnyGuitar's barber sets, its call over this one): words: the
+/// part; an answer is the test's.
+fn head_part_listed(e: &mut Engine, part: u32) -> bool {
+    e.site(0x007a_d35c, &[part]).map_or_else(
+        || e.call(MARKER_CHECK_2, &args![part]).u8() != 0,
+        |answer| answer != 0,
+    )
+}
+
+/// The hair lists' test of a hair (the call at `at`: `0x7AF35B` in [`fn_007af300`], `0x7B1D4A` in
+/// [`fn_007b1ca0`]): playable (`005fdf40`). Seam (JohnnyGuitar's barber sets, its calls over these
+/// two): words: the hair; an answer is the test's.
+fn hair_playable(e: &mut Engine, at: u32, hair: u32) -> bool {
+    e.site(at, &[hair]).map_or_else(
+        || e.call(HAIR_CHECK_A, &args![hair]).u8() != 0,
+        |answer| answer != 0,
+    )
+}
+
+/// The data handler's head parts (`00624700`) that `_Create`'s test passes ([`head_part_listed`]),
+/// in order.
 fn playable_head_parts(e: &mut Engine) -> Vec<u32> {
     let owner: u32 = e.global(MARKER_OWNER);
     let mut node = e.call(MARKER_LIST_HEAD_2, &args![owner]).u32();
@@ -5948,7 +5971,7 @@ fn playable_head_parts(e: &mut Engine) -> Vec<u32> {
         if item == 0 {
             break;
         }
-        if e.call(MARKER_CHECK_2, &args![item]).u8() != 0 {
+        if head_part_listed(e, item) {
             parts.push(item);
         }
         node = e.mem.u32(node + 4);
@@ -5958,8 +5981,8 @@ fn playable_head_parts(e: &mut Engine) -> Vec<u32> {
 
 /// `_Create`'s facial hair entries (id `0x1c`, the list at `+0x44`): an option, named by
 /// `00408da0` of the part's name (+0x18), for every node of the data handler's head part list
-/// (`00624700`) whose part is playable (`005e7a60`), and, with `filter` (the row), that the
-/// filter offers.
+/// (`00624700`) whose part passes the test ([`head_part_listed`]), and, with `filter` (the row),
+/// that the filter offers.
 fn add_facial_hair_options(e: &mut Engine, base: u32, filter: Option<&FacialHairFilter>) {
     let owner: u32 = e.global(MARKER_OWNER);
     let mut node = e.call(MARKER_LIST_HEAD_2, &args![owner]).u32();
@@ -5970,9 +5993,7 @@ fn add_facial_hair_options(e: &mut Engine, base: u32, filter: Option<&FacialHair
         }
         let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(item_slot);
-        if e.call(MARKER_CHECK_2, &args![item]).u8() != 0
-            && filter.map_or(true, |filter| filter.offers(e, item))
-        {
+        if head_part_listed(e, item) && filter.map_or(true, |filter| filter.offers(e, item)) {
             let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
             let item = e.mem.u32(item_slot);
             let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
@@ -8340,6 +8361,40 @@ mod tests {
         assert!(!e.call(0x007a_dc30, &args![menu, 0u32]).bool());
     }
 
+    /// The seam at `0x7AF35B` (JohnnyGuitar's barber sets; words: the hair) answers the hair
+    /// list's playable test: a hair it answers unplayable is left out untested; one it leaves alone
+    /// gets the game's test (`005fdf40`). With no handler every hair gets the game's test.
+    #[test]
+    fn the_hair_lists_test_asks_the_seam_first() {
+        for with_seam in [false, true] {
+            let (mut e, menu) = world();
+            walk_chains(&mut e);
+            let owner = e.mem.alloc(0x20);
+            e.set_global(MARKER_OWNER, owner);
+            let head = chain(&mut e, &[0x1001, 0x1002, 0x1003]);
+            e.register_double(HAIR_LIST_HEAD, move |_, _| word(head));
+            e.register(HAIR_CHECK_A, |_, a| word((a[0] != 0x1003) as u32));
+            e.register(HAIR_CHECK_B, |_, _| word(1));
+            e.register(MARKER_NAME, |_, a| word(a[0]));
+            if with_seam {
+                e.on_site_for_test(0x007a_f35b, |_, a| (a[0] == 0x1001).then_some(0));
+            }
+            e.call(0x007a_f300, &args![menu]);
+            let added: Vec<u32> = calls(&e, OPTION_LIST_ADD_OPTION)
+                .iter()
+                .map(|call| call[1] - 0x18)
+                .collect();
+            let tested: Vec<u32> = calls(&e, HAIR_CHECK_A).iter().map(|c| c[0]).collect();
+            if with_seam {
+                assert_eq!(added, vec![0x1002]);
+                assert_eq!(tested, vec![0x1002, 0x1003]);
+            } else {
+                assert_eq!(added, vec![0x1001, 0x1002]);
+                assert_eq!(tested, vec![0x1001, 0x1002, 0x1003]);
+            }
+        }
+    }
+
     #[test]
     fn eye_list_is_filled_from_the_owner_list() {
         let (mut e, menu) = world();
@@ -9030,6 +9085,30 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x007b_1ca0, &args![menu]);
         assert_eq!(calls(&e, SET_HAIR), vec![vec![base, 0x3003]]);
+    }
+
+    /// The seam at `0x7B1D4A` (JohnnyGuitar's barber sets; words: the hair) answers the
+    /// replacement hair search's playable test: a hair it answers unplayable is passed over for the
+    /// next one the sex accepts. With no handler the first one the sex accepts is taken.
+    #[test]
+    fn the_replacement_hairs_test_asks_the_seam_first() {
+        for (with_seam, taken) in [(false, 0x3001u32), (true, 0x3002)] {
+            let (mut e, menu) = world();
+            let base = e.mem.u32(menu.addr() + 0xd8);
+            e.register(HAIR_CHECK_B, |_, _| word(0));
+            e.register(EYE_CHECK_B, |_, _| word(1));
+            e.register(RACE_DEFAULT_HAIR, |_, _| word(0));
+            let head = chain(&mut e, &[0x3001, 0x3002]);
+            e.register_double(RACE_HAIR_LIST_HEAD, move |_, _| word(head));
+            e.register(HAIR_CHECK_A, |_, _| word(1));
+            e.register(HAIR_CHECK_MALE, |_, _| word(1));
+            e.register(GET_SEX, |_, _| word(0));
+            if with_seam {
+                e.on_site_for_test(0x007b_1d4a, |_, a| (a[0] == 0x3001).then_some(0));
+            }
+            e.call(0x007b_1ca0, &args![menu]);
+            assert_eq!(calls(&e, SET_HAIR), vec![vec![base, taken]]);
+        }
     }
 
     #[test]
@@ -11457,6 +11536,45 @@ mod tests {
         ] {
             facial_hair_scene(&mut e, &races, &parts, race, 0);
             assert_eq!(created(&mut e, menu, true), wanted);
+        }
+    }
+
+    thread_local! {
+        /// The head part the barber seam's test double answers unplayable.
+        static UNLISTED_PART: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+
+    /// The seam at `0x7AD35C` (JohnnyGuitar's barber sets; words: the part) answers `_Create`'s
+    /// facial hair test, with the row or without: a part it answers unplayable is left out, the
+    /// others get the game's test. With the row, a race click whose race offers the same parts
+    /// finds the list as `_Create` built it (the seam's choice too) and leaves it alone.
+    #[test]
+    fn the_barber_seam_filters_the_facial_hair_list() {
+        for by_race in [false, true] {
+            let (mut e, menu) = world();
+            let human = race_with_heads(&mut e, HUMAN_HEAD, HUMAN_FEMALE_HEAD);
+            let ghoul =
+                race_with_heads(&mut e, GHOUL_HEAD, "Characters\\Head\\HeadGhoulFemale.nif");
+            let goatee = head_part(&mut e, Some(STOCK_BEARD), true, &[]);
+            let eyebrow = head_part(&mut e, Some("Characters\\Hair\\EyebrowM.NIF"), false, &[]);
+            let strip = head_part(&mut e, Some(STOCK_BEARD_2), true, &[]);
+            let parts = [goatee, eyebrow, strip];
+            facial_hair_scene(&mut e, &[human, ghoul], &parts, human, 0);
+            assert_eq!(created(&mut e, menu, by_race), vec![goatee, strip]);
+            UNLISTED_PART.with(|part| part.set(goatee));
+            e.on_site_for_test(0x007a_d35c, |_, a| {
+                UNLISTED_PART.with(|part| (a[0] == part.get()).then_some(0))
+            });
+            assert_eq!(created(&mut e, menu, by_race), vec![strip]);
+            let tested: Vec<u32> = calls(&e, MARKER_CHECK_2).iter().map(|c| c[0]).collect();
+            assert!(!tested.contains(&goatee) && tested.contains(&strip));
+            if by_race {
+                let list = list_of(&e, menu, 7);
+                fill_list(&mut e, list, &[strip]);
+                click(&mut e, menu, 0x17, ghoul, true);
+                assert!(!calls(&e, OPTION_LIST_CLEAR).contains(&vec![list]));
+                assert!(facial_hair_entries(&e, menu).is_empty());
+            }
         }
     }
 }
