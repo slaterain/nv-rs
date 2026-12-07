@@ -179,6 +179,16 @@ pub fn on_exit_late(hook: fn()) {
 /// written before anything else ends.
 static END_HOOKS: std::sync::Mutex<Vec<fn()>> = std::sync::Mutex::new(Vec::new());
 
+/// The line that said how the run ends (the game's stop or return, the window's close), which
+/// [`end_process`] says again as the log's last line once the render thread has stopped: its
+/// teardown prints after it ([`end_line`]).
+static END_LINE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Keeps `line`, just printed as the run's last, for [`end_process`] to say again at the very end.
+pub fn end_line(line: &str) {
+    *END_LINE.lock().unwrap_or_else(|p| p.into_inner()) = Some(line.to_owned());
+}
+
 /// Registers `hook` to run first in [`end_process`] ([`END_HOOKS`]).
 pub fn on_end(hook: fn()) {
     END_HOOKS
@@ -267,6 +277,9 @@ pub fn end_process(code: i32) -> ! {
     run_end_hooks();
     finish_drawing_at_exit(DRAW_EXIT_LIMIT);
     stop_render_at_exit(DRAW_EXIT_LIMIT);
+    if let Some(line) = END_LINE.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        eprintln!("{line}");
+    }
     // What the start screen's capture still holds reaches the console and the log first.
     d3d9_wgpu::loading::finish_output();
     engine_core::profile::stop();

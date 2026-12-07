@@ -834,62 +834,45 @@ pub enum RenderStop {
 }
 
 /// At the end of the process: every render thread stops at the end of the chunk it is carrying
-/// out, the chunks still queued left undone, and is joined, waiting at most `limit` in all (every
-/// stream is signalled before the first join). The recording sides do not fail: a producer's
-/// submission or a waiting query parks for good (the process is ending, and a panic would be taken
-/// for a game stop), and no waiter waits for a reply that will not come. Ending the process under
-/// a Present still inside the graphics driver ran the driver's exit teardown under it (a segfault
-/// and a core dump, 2026-12-06).
+/// out, the chunks still queued left undone, and the stop waits until it has ended, at most
+/// `limit` in all (every stream is signalled before the first wait). The thread ends whoever
+/// holds its handle (a stream being dropped joins it too). The recording sides do not fail: a
+/// producer's submission or a waiting query parks for good (the process is ending, and a panic
+/// would be taken for a game stop), and no waiter waits for a reply that will not come. Ending
+/// the process under a Present still inside the graphics driver ran the driver's exit teardown
+/// under it (a segfault and a core dump, 2026-12-06).
 pub fn stop_render_at_exit(limit: Duration) -> RenderStop {
-    let live: Vec<_> = LIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .filter_map(Weak::upgrade)
-        .collect();
-    stop_all(&live, Instant::now() + limit)
+    let deadline = Instant::now() + limit;
+    let Some(live) = lock_until(&LIVE, deadline) else {
+        return RenderStop::StillRunning;
+    };
+    let live: Vec<_> = live.iter().filter_map(Weak::upgrade).collect();
+    stop_all(&live, deadline)
 }
 
 /// [`stop_render_at_exit`] for `streams`, until `deadline`.
 fn stop_all(streams: &[Arc<Shared>], deadline: Instant) -> RenderStop {
     let mut result = RenderStop::NothingToStop;
-    let (joined, wait) = std::sync::mpsc::channel();
-    let mut joining = 0;
+    let mut waiting = Vec::new();
     for shared in streams {
-        let thread = match shared.signal_stop(deadline) {
-            Ok(Some(thread)) => thread,
-            Ok(None) => continue,
-            Err(()) => {
-                result = RenderStop::StillRunning;
-                continue;
-            }
-        };
-        if result == RenderStop::NothingToStop {
-            result = RenderStop::Stopped;
-        }
-        let joined = joined.clone();
-        let spawned = std::thread::Builder::new().spawn(move || {
-            let _ = thread.join();
-            let _ = joined.send(());
-        });
-        match spawned {
-            Ok(_) => joining += 1,
-            Err(_) => result = RenderStop::StillRunning,
+        match shared.signal_stop(deadline) {
+            Ok(true) => waiting.push(shared),
+            Ok(false) => {}
+            Err(()) => result = RenderStop::StillRunning,
         }
     }
-    for _ in 0..joining {
-        if wait
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .is_err()
-        {
-            return RenderStop::StillRunning;
+    for shared in waiting {
+        if !shared.wait_ended(deadline) {
+            result = RenderStop::StillRunning;
+        } else if result == RenderStop::NothingToStop {
+            result = RenderStop::Stopped;
         }
     }
     result
 }
 
-/// The queue's lock, tried until `deadline` (None when a holder keeps it past that).
-fn lock_until(m: &Mutex<Queue>, deadline: Instant) -> Option<MutexGuard<'_, Queue>> {
+/// `m`'s lock, tried until `deadline` (None when a holder keeps it past that).
+fn lock_until<T>(m: &Mutex<T>, deadline: Instant) -> Option<MutexGuard<'_, T>> {
     loop {
         match m.try_lock() {
             Ok(q) => return Some(q),
@@ -915,6 +898,11 @@ struct Shared {
     queue: Mutex<Queue>,
     /// The render thread's handle, until it is joined (by the stream's drop or [`Shared::stop`]).
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    /// The render thread's last act: it has ended ([`Shared::wait_ended`]), whoever joins it.
+    ended: Mutex<bool>,
+    ended_cv: Condvar,
+    /// The render thread's id, to tell a stop called from it.
+    render_id: std::sync::OnceLock<std::thread::ThreadId>,
     /// The render thread waits on it for chunks.
     work: Condvar,
     /// The recording threads wait on it for the render thread's progress.
@@ -922,16 +910,14 @@ struct Shared {
 }
 
 impl Shared {
-    /// Tells the render thread to end after its chunk and returns its handle to join; None when
-    /// there is nothing to join (stopped before, dropped, or the caller is the render thread); the
-    /// error is the queue's lock not free by `deadline`.
-    fn signal_stop(&self, deadline: Instant) -> Result<Option<std::thread::JoinHandle<()>>, ()> {
-        let mut slot = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
-        if slot
-            .as_ref()
-            .map_or(true, |t| t.thread().id() == std::thread::current().id())
+    /// Tells the render thread to end after its chunk: true when it is to be waited for
+    /// ([`Shared::wait_ended`]), false when there is nothing to wait for (it has ended, or the
+    /// caller is the render thread); the error is the queue's lock not free by `deadline`.
+    fn signal_stop(&self, deadline: Instant) -> Result<bool, ()> {
+        if self.render_id.get() == Some(&std::thread::current().id())
+            || *self.ended.lock().unwrap_or_else(PoisonError::into_inner)
         {
-            return Ok(None);
+            return Ok(false);
         }
         self.ending.store(true, Ordering::SeqCst);
         self.dead.store(true, Ordering::SeqCst);
@@ -944,7 +930,40 @@ impl Shared {
         drop(q);
         self.work.notify_all();
         self.progress.notify_all();
-        Ok(slot.take())
+        Ok(true)
+    }
+
+    /// True once the render thread has ended (and its handle, if this holds it, is joined) by
+    /// `deadline`.
+    fn wait_ended(&self, deadline: Instant) -> bool {
+        let ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
+        let (ended, _) = self
+            .ended_cv
+            .wait_timeout_while(
+                ended,
+                deadline.saturating_duration_since(Instant::now()),
+                |ended| !*ended,
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        if !*ended {
+            return false;
+        }
+        drop(ended);
+        let Some(mut slot) = lock_until(&self.thread, deadline) else {
+            return false;
+        };
+        if let Some(thread) = slot.as_ref() {
+            while !thread.is_finished() {
+                if Instant::now() >= deadline {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        if let Some(thread) = slot.take() {
+            let _ = thread.join();
+        }
+        true
     }
 }
 
@@ -1044,6 +1063,9 @@ impl Threaded {
             ending: AtomicBool::new(false),
             queue: Mutex::new(Queue::default()),
             thread: Mutex::new(None),
+            ended: Mutex::new(false),
+            ended_cv: Condvar::new(),
+            render_id: std::sync::OnceLock::new(),
             work: Condvar::new(),
             progress: Condvar::new(),
         });
@@ -1052,6 +1074,7 @@ impl Threaded {
         let thread = std::thread::Builder::new()
             .name("nv-render".into())
             .spawn(move || {
+                let _ = theirs.render_id.set(std::thread::current().id());
                 qos::thread_started();
                 // Its blocking calls into the graphics API are timed for the hitch log ([`crate::hitch`]).
                 crate::hitch::set_side(crate::hitch::Side::Render);
@@ -1067,6 +1090,8 @@ impl Threaded {
                         die(&theirs, q, &*panic);
                     }
                 }
+                *theirs.ended.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                theirs.ended_cv.notify_all();
             })
             .expect("the render thread starts");
         *shared.thread.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread);

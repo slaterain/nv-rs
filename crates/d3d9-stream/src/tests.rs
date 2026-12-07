@@ -546,6 +546,32 @@ fn stopping_at_exit_joins_an_idle_render_thread() {
 }
 
 #[test]
+fn stopping_at_exit_waits_for_a_thread_a_drop_is_joining() {
+    let log = Log {
+        slow_present: Some(Duration::from_millis(300)),
+        ..Log::default()
+    };
+    let mut stream = Stream::threaded(Box::new(log), Settings::default());
+    let stop = stream.stopper();
+    let dropper = std::thread::spawn(move || {
+        stream.submit(Cmd::Present {
+            device: 0x1000,
+            source: None,
+            dest: None,
+            window: 0,
+            dirty: false,
+            model: 0,
+            frame: 1,
+        });
+        drop(stream);
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
+    assert_eq!(stop(Duration::from_secs(5)), RenderStop::Stopped);
+    dropper.join().unwrap();
+}
+
+#[test]
 fn the_queue_stays_bounded_while_the_render_thread_is_behind() {
     let log = Log {
         slow_upload: Some(Duration::from_millis(1)),
