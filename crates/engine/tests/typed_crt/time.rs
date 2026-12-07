@@ -4,8 +4,9 @@
 //! thread's locale info (the global one, so `___lc_codepage_func` never brings it up to date) with
 //! its ctype table for `atol` ([`super::text_arith::locales`]), the critical sections of locks 6 and
 //! 7, an environment, and what stands in: `EnterCriticalSection` and `LeaveCriticalSection`,
-//! `GetTimeZoneInformation` (four zones: none, the US rules as day-of-month dates, absolute dates
-//! with names that need a default character, and no daylight time), `WideCharToMultiByte`,
+//! `GetTimeZoneInformation` (five zones: none, the US rules as day-of-month dates, absolute dates
+//! with names that need a default character, no dates but a standard bias, and a daylight date with
+//! no daylight bias whose names fail to convert), `WideCharToMultiByte`,
 //! `__malloc_crt`, `free`, `__mbtow_environ` and the environment's name compare, each logging its
 //! words. `strcpy_s`, `atol` and `strtol` run as they are.
 
@@ -36,9 +37,10 @@ const WENVIRON: u32 = 0x0126_fdd0;
 const ENV_INITIALIZED: u32 = 0x0127_1a84;
 /// `__globallocalestatus`.
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
-/// The lock table's entries of locks 6 and 7, and their sections.
+/// The lock table's entries of locks 6, 7 and 0xC, and their sections.
 const LOCK_6: u32 = 0x011c_28a8 + 6 * 8;
 const LOCK_7: u32 = 0x011c_28a8 + 7 * 8;
+const LOCK_C: u32 = 0x011c_28a8 + 0xc * 8;
 const SECTIONS: u32 = OUT + 0x300;
 /// The `_tzname` buffers.
 const STANDARD_NAME: u32 = OUT + 0x100;
@@ -52,7 +54,7 @@ const SCENARIO: u32 = OUT + 0x3f0;
 /// A scenario: the environment (`% ENV_KINDS`), the Windows zone (`/ ENV_KINDS % ZONE_KINDS`) and
 /// whether `__malloc_crt` fails (`/ (ENV_KINDS * ZONE_KINDS)`).
 const ENV_KINDS: u32 = 12;
-const ZONE_KINDS: u32 = 4;
+const ZONE_KINDS: u32 = 5;
 const SCENARIO_COUNT: usize = (ENV_KINDS * ZONE_KINDS * 2) as usize;
 static SCENARIOS: [u32; SCENARIO_COUNT] = indexes();
 
@@ -133,7 +135,7 @@ fn system_time(e: &Engine, at: u32, words: [u16; 8]) {
     }
 }
 
-/// The `TIME_ZONE_INFORMATION` of zone `kind` (1 to 3), and what `GetTimeZoneInformation` answers;
+/// The `TIME_ZONE_INFORMATION` of zone `kind` (1 to 4), and what `GetTimeZoneInformation` answers;
 /// zone 0 fails.
 fn zone_info(e: &Engine, kind: u32) -> u32 {
     let (bias, standard_bias, daylight_bias, names) = match kind {
@@ -145,7 +147,8 @@ fn zone_info(e: &Engine, kind: u32) -> u32 {
             ("Eastern Standard Time", "Eastern Daylight Time"),
         ),
         2 => (-60, 15, -60, ("Heure normale d’Europe", "Heure d’été")),
-        _ => (-540, 0, 0, ("Tokyo Standard Time", "Tokyo Daylight Time")),
+        3 => (-540, 30, 0, ("Tokyo Standard Time", "Tokyo Daylight Time")),
+        _ => (120, -30, 0, ("Zone Standard Time", "Zone Daylight Time")),
     };
     e.mem.set_u32(TZ_INFO, bias as u32);
     wide_name(e, TZ_INFO + 4, names.0);
@@ -158,11 +161,12 @@ fn zone_info(e: &Engine, kind: u32) -> u32 {
             [2020, 10, 0, 25, 3, 0, 0, 0],
             [2020, 3, 0, 29, 2, 30, 15, 500],
         ),
+        4 => ([0, 10, 0, 5, 2, 0, 0, 0], [0, 4, 0, 1, 2, 0, 0, 0]),
         _ => ([0; 8], [0; 8]),
     };
     system_time(e, TZ_INFO + 0x44, standard);
     system_time(e, TZ_INFO + 0x98, daylight);
-    kind - 1
+    kind.min(3) - 1
 }
 
 /// The world of a time test: the family's, the tables, the locks, the thread's locale, the zone
@@ -211,6 +215,10 @@ fn time_world(e: &mut Engine, scenario: u32) {
     e.register(0x00fd_f170, |e, a| {
         log(e, 0xf170, a[0]);
         let (wide, out, room, used) = (a[2], a[4], a[5], a[7]);
+        e.mem.set_u32(used, 0);
+        if e.mem.u32(SCENARIO) / ENV_KINDS % ZONE_KINDS == 4 {
+            return ret(0);
+        }
         let mut n = 0;
         loop {
             if n >= room {
@@ -308,7 +316,7 @@ fn time_loctotime64() {
     .inputs(&[
         Input::Of(&DATE_INDEXES),
         Input::Of(&[u32::MAX, 0, 1, 2]),
-        Input::Of(&[5, 2, 13, 25, 39, 0, 4, 6, 51]),
+        Input::Of(&[5, 2, 13, 25, 39, 51, 0, 4, 6, 63]),
         Input::Of(&[0, 1]),
     ])
     .max_cases(400)
@@ -347,8 +355,11 @@ static TM_INDEXES: [u32; 14] = indexes();
 
 /// `_isindst`'s state: bit 0 `_daylight`; bits 1-2 where the dates come from (the US rules, the
 /// Windows zone 1 or 2, or worked out already for the `tm`'s year with the start after the end);
-/// bit 3 a `_dstbias` that carries the end across midnight.
-static INDST_STATES: [u32; 16] = indexes();
+/// bit 3 a `_dstbias` that carries the end across midnight; bits 4-5, with the US rules or zone 1,
+/// only the start year (1) or only the end year (2) already the `tm`'s.
+const INDST_STATES: &[u32] = &[
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0x11, 0x13, 0x21, 0x23,
+];
 
 fn indst_world(e: &mut Engine, tm: [u32; 5], state: u32) -> u32 {
     time_world(e, 0);
@@ -378,6 +389,11 @@ fn indst_world(e: &mut Engine, tm: [u32; 5], state: u32) -> u32 {
             e.mem.set_u32(DST_END_MS, 9_015_000);
         }
     }
+    match state >> 4 {
+        1 => e.mem.set_u32(DST_START_YEAR, tm[0]),
+        2 => e.mem.set_u32(DST_END_YEAR, tm[0]),
+        _ => {}
+    }
     let at = OUT + 0x200;
     for (offset, value) in [
         (0x14, tm[0]),
@@ -395,8 +411,8 @@ fn indst_world(e: &mut Engine, tm: [u32; 5], state: u32) -> u32 {
 fn time_isindst_nolock() {
     Diff::new(entry!(0x00ee_2a13, time::isindst_nolock(Ptr) -> u32))
         .common()
-        .inputs(&[Input::Of(&TM_INDEXES), Input::Of(&INDST_STATES)])
-        .max_cases(14 * 16)
+        .inputs(&[Input::Of(&TM_INDEXES), Input::Of(INDST_STATES)])
+        .max_cases(TMS.len() * INDST_STATES.len())
         .setup(|e, case| {
             let tm = TMS[case.word(0) as usize];
             vec![indst_world(e, tm, case.word(1))]
@@ -409,8 +425,8 @@ fn time_isindst_nolock() {
 fn time_isindst() {
     Diff::new(entry!(0x00ee_2c3a, time::isindst(Ptr) -> u32))
         .common()
-        .inputs(&[Input::Of(&TM_INDEXES), Input::Of(&INDST_STATES)])
-        .max_cases(14 * 16)
+        .inputs(&[Input::Of(&TM_INDEXES), Input::Of(INDST_STATES)])
+        .max_cases(TMS.len() * INDST_STATES.len())
         .setup(|e, case| {
             let tm = TMS[case.word(0) as usize];
             vec![indst_world(e, tm, case.word(1))]
@@ -585,19 +601,24 @@ fn time_set_dstbias() {
 // ---- ___lc_codepage_func, _getenv_helper_nolock ----
 
 /// The thread's locale info the global one; another, owned by the thread (its `_ownlocale` bits
-/// meet `__globallocalestatus`). An info neither is brought up to date by `__updatetlocinfo`, whose
-/// own test is in `thread_data`.
+/// meet `__globallocalestatus`) or not (status 0), when `__updatetlocinfo`, a CRT native that runs
+/// as it is, puts the global info in its place under lock 0xC (the old info keeps a count, so
+/// nothing is freed; `InterlockedIncrement` and `InterlockedDecrement` log).
 #[test]
 fn time_lc_codepage_func() {
     Diff::new(entry!(0x00ed_0c93, time::lc_codepage_func() -> u32))
         .common()
-        .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             time_world(e, 0);
-            if case.word(0) == 1 {
+            if case.word(0) != 0 {
                 e.mem.set_u32(PTD + 0x6c, OUT + 0x380);
+                e.mem.set_u32(OUT + 0x380, 2);
                 e.mem.set_u32(OUT + 0x384, 932);
-                e.mem.set_u32(GLOBAL_LOCALE_STATUS, 4);
+                e.mem
+                    .set_u32(GLOBAL_LOCALE_STATUS, if case.word(0) == 1 { 4 } else { 0 });
+                e.mem.set_u32(LOCK_C, SECTIONS + 0x30);
+                interlocked_counts(e);
             }
             vec![]
         })
