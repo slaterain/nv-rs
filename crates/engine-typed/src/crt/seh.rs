@@ -16,6 +16,9 @@
 //!   it is entered on (`EBP`) as its one word.
 //! - The registration nodes the unwinds and `__ValidateEH3RN` link at `FS:[0]` for their own
 //!   duration are not built: they only matter to an exception raised inside.
+//! - `__ValidateEH3RN` takes the thread's stack range, which the exe reads from the thread
+//!   environment block, as the running thread's stack for locals (the translation's
+//!   `thread_stack_range`).
 //! - The `__except` blocks take back the stack their frame kept (`[EBP-0x18]`) and leave through
 //!   `__SEH_epilog4`, whose `CALL` is done in place on the block's own registers, as the
 //!   translation does it: its registered form answers only `EAX` and `EDX`, and the block needs the
@@ -32,7 +35,7 @@
 //! models (`crt.rs`) passes.
 
 use super::{glue, runtime, signed, unsigned, FAMILY};
-use engine_core::units::crt::seh::Regs;
+use engine_core::units::crt::seh::{thread_stack_range, Regs};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ret};
 
 /// The security cookie (`011c16bc`).
@@ -704,34 +707,23 @@ pub fn except_handler3(
 }
 
 // Typed from 00edf6d0
-/// `__ValidateEH3RN` (LIBCMT/eh3valid.c; cdecl: the registration node). A scope table (`+8`) not
-/// 4-byte aligned answers 0. The rest needs the thread's stack range, which the exe reads from
-/// the thread environment block (`FS:[0x18]`, then `+8` the limit and `+4` the base): the engine
-/// keeps no such block and its threads no stack in game memory, so the run stops there, as the
-/// translation's does; [`validate_eh3rn_with_stack`] takes the range as an input instead.
+/// `__ValidateEH3RN` (LIBCMT/eh3valid.c; cdecl: the registration node). Answers 0 for a node that
+/// must not be used: a scope table (`+8`) not 4-byte aligned or on the thread's stack (the range
+/// the exe reads from the thread environment block at `00edf727`: the running thread's stack for
+/// locals, [`thread_stack_range`]), an entry whose enclosing level is not -1 and not below its own
+/// index, or (when any entry has a filter) a saved stack pointer (`-8`) outside the stack below the
+/// node. A node at level -1 answers 1. A scope table in a page the cache (`01270740`, 16 entries
+/// of page and image base, count `01270738`) knows, in a valid image whose handlers lie in
+/// executable sections (`_ValidateScopeTableHandlers`) and whose handler (`+4`) is in a section,
+/// answers 1 and moves to the front of the cache ([`move_to_front`]); otherwise `VirtualQuery`
+/// decides ([`query_region`]).
 pub fn validate_eh3rn(e: &mut Engine, node: u32) -> u32 {
     let table = e.mem.u32(node.wrapping_add(8));
     if table & 3 != 0 {
         return 0;
     }
-    panic!(
-        "00edf6d0: the thread's stack range (the TEB's StackLimit and StackBase, FS:[0x18] +8 \
-         and +4) is not modelled"
-    );
-}
-
-/// [`validate_eh3rn`] with the thread's stack range given (`limit`, `base`: the TEB's
-/// `StackLimit` and `StackBase`). Answers 0 for a node that must not be used: a scope table not
-/// 4-byte aligned or on the thread's stack, an entry whose enclosing level is not -1 and not below
-/// its own index, or (when any entry has a filter) a saved stack pointer (`-8`) outside the stack
-/// below the node. A node at level -1 answers 1. A scope table in a page the cache (`01270740`,
-/// 16 entries of page and image base, count `01270738`) knows, in a valid image whose handlers lie
-/// in executable sections (`_ValidateScopeTableHandlers`) and whose handler (`+4`) is in a
-/// section, answers 1 and moves to the front of the cache ([`move_to_front`]); otherwise
-/// `VirtualQuery` decides ([`query_region`]).
-pub fn validate_eh3rn_with_stack(e: &mut Engine, node: u32, limit: u32, base: u32) -> u32 {
-    let table = e.mem.u32(node.wrapping_add(8));
-    if table & 3 != 0 || (table >= limit && table < base) {
+    let (limit, base) = thread_stack_range(e);
+    if table >= limit && table < base {
         return 0;
     }
     let highest = e.mem.u32(node.wrapping_add(0xc));

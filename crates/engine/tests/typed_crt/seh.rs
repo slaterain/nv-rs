@@ -12,12 +12,11 @@
 //! constructor, `_CallDestructExceptionObject`).
 
 use super::*;
-use engine_core::units::crt::seh as translated;
 use engine_typed::crt::seh;
 
 /// This file's pages: the frames the frame helpers build and take down, the scope tables, nodes,
-/// buffers and records of the unwinds and handlers, the `__except` blocks' frame, the thread's
-/// stack `__ValidateEH3RN` is given, and a page that holds no image.
+/// buffers and records of the unwinds and handlers, the `__except` blocks' frame, a registration
+/// node below the thread's stack, and a page that holds no image.
 const OWN: u32 = 0x0520_0000;
 /// `ESP` at a prolog's entry (its return address, then its words), and the frame an epilog takes
 /// down.
@@ -43,9 +42,8 @@ const POINTERS: u32 = OWN + 0xe00;
 const CATCH_NODE: u32 = OWN + 0xe80;
 /// The frame of a guarded function whose `__except` block runs.
 const BLOCK_EBP: u32 = OWN + 0x1c00;
-/// The thread's stack as `__ValidateEH3RN` is given it, and the node on it.
-const STACK_LIMIT: u32 = OWN + 0x2000;
-const STACK_BASE: u32 = OWN + 0x3000;
+/// A registration node off the thread's stack, below it (the stack for locals is a heap block,
+/// above this file's pages).
 const VNODE: u32 = OWN + 0x2800;
 /// Memory that holds no image (no `MZ`).
 const NO_IMAGE: u32 = OWN + 0x3800;
@@ -684,9 +682,14 @@ fn seh_longjmp_unwind() {
 /// neither.
 const FLAGS3: &[u32] = &[0, 2, 4, 6, 0x10];
 
-/// Unwinding from each level, and outside an unwind a node `__ValidateEH3RN` rejects (its table
-/// not aligned) or takes up: the crt family's `__ValidateEH3RN` then needs the thread's stack
-/// range, which the engine does not model, and both runs stop there.
+/// Unwinding from each level, and outside an unwind the node on the thread's stack as the crt
+/// family's `__ValidateEH3RN` judges it: rejected for a table not aligned (0) or in no image
+/// (`VirtualQuery` finds a private region: -1), the record then marked; taken up where
+/// `VirtualQuery` finds no region (1), and at level -1 without looking. Taken up, the walk goes
+/// from the start level down: level 2's filter continues the search, and level 0's either continues
+/// it too, which ends the walk, or accepts, which runs the handler path
+/// (`_CallDestructExceptionObject` for the C++ exception on [`image`], the unwinds, `__NLG_Notify`)
+/// and the block, which comes back here, so the run stops.
 #[test]
 fn except_handler3_unwinds_and_validates() {
     Diff::new(entry!(0x00ec_e104, seh::except_handler3(u32, u32, u32, u32) -> u32))
@@ -694,17 +697,35 @@ fn except_handler3_unwinds_and_validates() {
         .inputs(&[
             Input::Of(FLAGS3),
             Input::Of(&[3, 0, TOP3]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[1, 0, 2]),
+            Input::Of(&[FILTER_POS, FILTER_ZERO]),
         ])
-        .expect_stops(|case| case.word(0) & 6 == 0 && case.word(2) == 1)
+        .expect_stops(|case| {
+            case.word(0) & 6 == 0
+                && case.word(1) != TOP3
+                && case.word(2) == 1
+                && case.word(3) == FILTER_POS
+        })
         .setup(|e, case| {
             seh_world(e);
-            node3(e, case.word(1), FILTER_POS);
-            if case.word(0) & 6 == 0 && case.word(2) == 0 {
-                e.mem.set_u32(NODE3 + 8, TABLE3 | 2);
-            }
+            image(e, 0);
+            let (node, limit) = stack_node(e);
+            rows(e, TABLE3, TOP3, case.word(3));
+            let table = if case.word(0) & 6 == 0 && case.word(2) == 0 {
+                TABLE3 | 2
+            } else {
+                TABLE3
+            };
+            e.mem.set_u32(node - 8, limit + 0x400);
+            e.mem.set_u32(node + 8, table);
+            e.mem.set_u32(node + 0xc, case.word(1));
+            e.mem.set_u32(CACHE_COUNT, 0);
+            e.mem.set_u32(CACHE_LOCK, 0);
+            virtual_query(e, case.word(2));
+            e.mem.set_u32(RECORD, CXX);
             e.mem.set_u32(RECORD + 4, case.word(0));
-            vec![RECORD, NODE3, CONTEXT, DISPATCHER]
+            e.mem.set_u32(DESTRUCT_POINTER, DESTRUCT);
+            vec![RECORD, node, CONTEXT, DISPATCHER]
         })
         .run()
         .assert_same();
@@ -720,13 +741,20 @@ fn except_handler3_unwinds_and_validates() {
 /// ends the walk.
 /// The crt family's `__ValidateEH3RN` cannot stand in for a test (a member of a named family is the
 /// native), so no family is named: every `typed_call!` goes by address to the translations, and
-/// their direct branches run in the tests above.
+/// their direct branches run in the tests above (`_CallDestructExceptionObject`'s in
+/// [`except_handler3_unwinds_and_validates`]).
 #[test]
 fn except_handler3_walks_the_levels() {
     Diff::new(entry!(0x00ec_e104, seh::except_handler3(u32, u32, u32, u32) -> u32))
         .max_calls(MAX_CALLS)
         .max_cases(240)
-        .goes_by_address(&[0x00ed_f6d0, 0x00ed_f53d, 0x00ed_f4d8, 0x00ed_f5ed])
+        .goes_by_address(&[
+            0x00ed_f6d0,
+            0x00ed_f49f,
+            0x00ed_f53d,
+            0x00ed_f4d8,
+            0x00ed_f5ed,
+        ])
         .inputs(&[
             Input::Of(&[1, 0, 0xffff_ffff, 2]),
             Input::Of(LEVELS3),
@@ -852,29 +880,19 @@ fn validate_scope_table_handlers() {
     .assert_same();
 }
 
-/// The registered form: an unaligned table answers 0; an aligned one needs the thread's stack
-/// range, which the engine does not model, and both runs stop there.
-#[test]
-fn validate_eh3rn() {
-    Diff::new(entry!(0x00ed_f6d0, seh::validate_eh3rn(u32) -> u32))
-        .common()
-        .inputs(&[Input::Of(&[TABLE_A, TABLE_A + 1, TABLE_A + 2, TABLE_A + 3])])
-        .expect_stops(|case| case.word(0) & 3 == 0)
-        .setup(|e, case| {
-            seh_world(e);
-            e.mem.set_u32(VNODE + 8, case.word(0));
-            vec![VNODE]
-        })
-        .run()
-        .assert_same();
-}
+/// How far above the thread's stack's lowest address (its limit) a registration node on it lies:
+/// well below every frame a run takes from the stack's top.
+const NODE_ON_STACK: u32 = 0x8000;
 
-fn validate_with_stack(e: &mut Engine, w: &[u32]) -> Ret {
-    seh::validate_eh3rn_with_stack(e, w[0], w[1], w[2]).into_ret()
-}
-
-fn validate_with_stack_translated(e: &mut Engine, w: &[u32]) -> Ret {
-    translated::validate_eh3rn_with_stack(e, w[0], w[1], w[2]).into_ret()
+/// A registration node on the running thread's stack for locals, which `__ValidateEH3RN` reads as
+/// the thread's stack (the thread environment block's `StackLimit` and `StackBase`), made here when
+/// the thread has none yet; and that stack's limit.
+fn stack_node(e: &mut Engine) -> (u32, u32) {
+    e.next_stack_local(4);
+    let (limit, _) = e
+        .guest_stack_region()
+        .expect("the thread's stack for locals");
+    (limit + NODE_ON_STACK, limit)
 }
 
 /// The cache of checked pages (`01270738`: the count, the lock, then the pages and image bases).
@@ -923,15 +941,17 @@ fn virtual_query(e: &mut Engine, variant: u32) {
     });
 }
 
-/// `__ValidateEH3RN` given the thread's stack: each table (on the stack, unaligned, enclosing
-/// itself, writable), each highest level, the saved stack pointer within the stack below the node
-/// or not, each state of the cache and each `VirtualQuery` answer, the cache's lock free or taken,
-/// and the node's own handler in a section or not. Compared through a form of each side that
-/// takes the stack range as words, at the registered address.
+/// What a case's table word stands for besides a table: one on the thread's stack, above the node.
+const TABLE_ON_STACK: u32 = 0;
+
+/// `__ValidateEH3RN` at its registered address, the thread's stack its stack for locals: each table
+/// (in the code's image, unaligned, on the stack, enclosing itself, writable), each highest level,
+/// the saved stack pointer (`-8`: within the stack below the node, below the stack's limit, at the
+/// node), each state of the cache and each `VirtualQuery` answer, the cache's lock free or taken,
+/// the node's own handler in a section or not, and the node on the stack or below it.
 #[test]
-fn validate_eh3rn_with_stack() {
-    Diff::new((0x00ed_f6d0, validate_with_stack as AbiFn))
-        .translation(validate_with_stack_translated)
+fn validate_eh3rn() {
+    Diff::new(entry!(0x00ed_f6d0, seh::validate_eh3rn(u32) -> u32))
         .common()
         .inputs(&[
             Input::Of(&[
@@ -939,28 +959,41 @@ fn validate_eh3rn_with_stack() {
                 TABLE_B,
                 TABLE_W,
                 TABLE_SELF,
+                TABLE_A | 1,
                 TABLE_A | 2,
-                VNODE + 0x100,
+                TABLE_A | 3,
+                TABLE_ON_STACK,
             ]),
             Input::Of(&[2, TOP3, 0, 1]),
-            Input::Of(&[STACK_LIMIT + 0x400, STACK_LIMIT - 0x10, VNODE]),
+            Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0, 1]),
             Input::Of(&[H_CODE1, H_NONE]),
+            Input::Of(&[0, 1]),
         ])
         .setup(|e, case| {
             seh_world(e);
             pe_image(e);
-            let table = case.word(0);
-            e.mem.set_u32(VNODE - 8, case.word(2));
-            e.mem.set_u32(VNODE + 4, case.word(6));
-            e.mem.set_u32(VNODE + 8, table);
-            e.mem.set_u32(VNODE + 0xc, case.word(1));
+            let (on_stack, limit) = stack_node(e);
+            let node = if case.word(7) == 0 { on_stack } else { VNODE };
+            let table = match case.word(0) {
+                TABLE_ON_STACK => on_stack + 0x100,
+                table => table,
+            };
+            let saved_esp = match case.word(2) {
+                0 => limit + 0x400,
+                1 => limit - 0x10,
+                _ => node,
+            };
+            e.mem.set_u32(node - 8, saved_esp);
+            e.mem.set_u32(node + 4, case.word(6));
+            e.mem.set_u32(node + 8, table);
+            e.mem.set_u32(node + 0xc, case.word(1));
             cache(e, case.word(3), table & 0xffff_f000);
             virtual_query(e, case.word(4));
             e.mem.set_u32(CACHE_LOCK, case.word(5));
-            vec![VNODE, STACK_LIMIT, STACK_BASE]
+            vec![node]
         })
         .run()
         .assert_same();
@@ -972,11 +1005,10 @@ fn validate_eh3rn_with_stack() {
 /// base, to the second slot or the first, drops it, or empties the cache. The entry is then found
 /// again from the end, or put back with the count grown up to 16. No family is named, so the
 /// stand-in is the one called; the calls under it go by address, and their direct branches run in
-/// [`validate_eh3rn_with_stack`].
+/// [`validate_eh3rn`].
 #[test]
 fn validate_eh3rn_cache_moved() {
-    Diff::new((0x00ed_f6d0, validate_with_stack as AbiFn))
-        .translation(validate_with_stack_translated)
+    Diff::new(entry!(0x00ed_f6d0, seh::validate_eh3rn(u32) -> u32))
         .max_calls(MAX_CALLS)
         .max_cases(160)
         .goes_by_address(&[0x00ed_dc30, 0x00ed_f610, 0x00ed_dc70])
@@ -997,10 +1029,11 @@ fn validate_eh3rn_cache_moved() {
                 e.mem.set_u32(CACHE + 8 * i, p);
                 e.mem.set_u32(CACHE + 8 * i + 4, IMG);
             }
-            e.mem.set_u32(VNODE - 8, STACK_LIMIT + 0x400);
-            e.mem.set_u32(VNODE + 4, H_CODE1);
-            e.mem.set_u32(VNODE + 8, TABLE_A);
-            e.mem.set_u32(VNODE + 0xc, 2);
+            let (node, limit) = stack_node(e);
+            e.mem.set_u32(node - 8, limit + 0x400);
+            e.mem.set_u32(node + 4, H_CODE1);
+            e.mem.set_u32(node + 8, TABLE_A);
+            e.mem.set_u32(node + 0xc, 2);
             let variant = case.word(0);
             e.register_double(0x00ed_dc30, move |e, a| {
                 log(e, 0xdc30, a[0]);
@@ -1026,7 +1059,7 @@ fn validate_eh3rn_cache_moved() {
                 }
                 ret(1)
             });
-            vec![VNODE, STACK_LIMIT, STACK_BASE]
+            vec![node]
         })
         .run()
         .assert_same();
