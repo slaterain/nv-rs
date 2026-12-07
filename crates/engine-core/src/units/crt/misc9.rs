@@ -372,7 +372,8 @@ pub fn setargv(e: &mut Engine) -> u32 {
 /// word here) and five stack words: the address of the caller's unlock flag, the wide path,
 /// the open flags, the share flag and the permission mode. Answers 0 or an `errno`. The same
 /// steps as the narrow `__tsopen_nolock` (`crt.rs`, `00ee311d`; its instructions match this
-/// one's except for the import and the Ctrl-Z read) with `CreateFileW` for both opens.
+/// one's except for the import and the Ctrl-Z read) with `CreateFileW`: the open and its
+/// write-only retry through the import table's word, the reopen through the slot.
 pub fn wtsopen_nolock(
     e: &mut Engine,
     handle_out: Ptr,
@@ -488,18 +489,21 @@ fn wtsopen_body(
         set_errno(e, 0x18);
         return errno_value(e);
     }
+    // The open and its write-only retry call `CreateFileW` through the
+    // import table's word; the reopen further on calls the slot.
+    let create_file = e.mem.u32(IMPORT_CREATE_FILE_W);
     e.mem.set_u32(unlock_flag, 1);
-    let open = |e: &mut Engine, access: u32, creation: u32| -> u32 {
+    let open = |e: &mut Engine, function: u32, access: u32, creation: u32| -> u32 {
         e.call(
-            IMPORT_CREATE_FILE_W,
+            function,
             &args![path, access, share_mode, security, creation, attributes, 0u32],
         )
         .u32()
     };
-    let mut os_handle = open(e, access, creation);
+    let mut os_handle = open(e, create_file, access, creation);
     if os_handle == 0xffff_ffff && access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         access &= 0x7fff_ffff;
-        os_handle = open(e, access, creation);
+        os_handle = open(e, create_file, access, creation);
     }
     let clear_open = |e: &mut Engine, handle: u32| {
         let entry = ioinfo(e, handle);
@@ -584,7 +588,7 @@ fn wtsopen_body(
     }
     if access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
-        let reopened = open(e, access & 0x7fff_ffff, 3);
+        let reopened = open(e, IMPORT_CREATE_FILE_W, access & 0x7fff_ffff, 3);
         if reopened == 0xffff_ffff {
             let error = e.call(IMPORT_GET_LAST_ERROR, &args![]).u32();
             e.call(DOSMAPERR, &args![error]);
@@ -962,40 +966,9 @@ mod tests {
 
     #[test]
     fn the_wide_open_calls_create_file_w_and_maps_its_failure() {
-        let mut e = Engine::new();
-        e.map(0x0126_f000, 0x2000);
-        e.map(0x011c_1000, 0x2000);
-        let block = e.mem.alloc(0x40);
-        e.register_double(GETPTD_NOEXIT, move |_, _| block.into_ret());
-        e.register(DECODE_POINTER, |_, _| 0x0e30_0000u32.into_ret());
-        e.mem.set_u32(LOCKS_READY, 1);
-        for number in [1u32, 0xa, 0xb] {
-            let section = e.mem.alloc(0x18);
-            e.mem.set_u32(LOCK_TABLE + 8 * number, section);
-        }
-        let entries = e.mem.alloc(0x800);
-        for index in 0..0x20 {
-            e.mem.set_u32(entries + 0x40 * index, 0xffff_ffff);
-        }
-        e.mem.set_u32(PIOINFO, entries);
-        e.mem.set_u32(NHANDLE, 0x20);
-        for target in [
-            0x0e30_0000,
-            IMPORT_ENTER_CRITICAL_SECTION,
-            IMPORT_LEAVE_CRITICAL_SECTION,
-            IMPORT_SET_STD_HANDLE,
-        ] {
-            e.register(target, |_, _| Ret::default());
-        }
-        e.register(IMPORT_INIT_CRITICAL_SECTION_SPIN, |_, _| 1u32.into_ret());
+        let mut e = wide_open_engine();
+        let entries = e.mem.u32(PIOINFO);
         e.register(IMPORT_CREATE_FILE_W, |_, _| 0x500u32.into_ret());
-        e.register(IMPORT_GET_FILE_TYPE, |_, _| 1u32.into_ret());
-        e.register(IMPORT_CLOSE_HANDLE, |_, _| 1u32.into_ret());
-        e.register(GET_FMODE, |e, a| {
-            e.mem.set_u32(a[0], 0);
-            0u32.into_ret()
-        });
-        e.register(IMPORT_GET_LAST_ERROR, |_, _| 2u32.into_ret());
         e.call_log = Some(vec![]);
         let path = e.mem.alloc(8);
         let handle = e.mem.alloc(4);
@@ -1032,5 +1005,81 @@ mod tests {
             2
         );
         assert_eq!(e.mem.u8(entries + 0x44), 0);
+    }
+
+    #[test]
+    fn the_wide_open_calls_create_file_w_through_the_import_word() {
+        let mut e = wide_open_engine();
+        let create = 0x0077_3214;
+        e.mem.set_u32(IMPORT_CREATE_FILE_W, create);
+        e.register(create, |_, _| 0x500u32.into_ret());
+        e.register(IMPORT_CREATE_FILE_W, |_, _| 0x600u32.into_ret());
+        e.call_log = Some(vec![]);
+        let path = e.mem.alloc(8);
+        let handle = e.mem.alloc(4);
+        let unlock = e.mem.alloc(4);
+        // _O_RDONLY | _O_BINARY: one open, through the word.
+        e.call(
+            0x00ee_50ef,
+            &args![handle, unlock, path, 0x8000u32, 0x40u32, 0x180u32],
+        );
+        assert_eq!(calls(&e, create).len(), 1);
+        assert!(calls(&e, IMPORT_CREATE_FILE_W).is_empty());
+        // A failed read-write open is retried write-only through the same word.
+        e.register(create, |_, _| 0xffff_ffffu32.into_ret());
+        e.call_log = Some(vec![]);
+        // _O_WRONLY | _O_APPEND | _O_U8TEXT opens read-write to read the mark.
+        e.call(
+            0x00ee_50ef,
+            &args![handle, unlock, path, 0x4_0009u32, 0x40u32, 0x180u32],
+        );
+        let tries = calls(&e, create);
+        assert_eq!(tries.len(), 2);
+        assert_eq!(tries[0][1], 0xc000_0000);
+        assert_eq!(tries[1][1], 0x4000_0000);
+        assert!(calls(&e, IMPORT_CREATE_FILE_W).is_empty());
+    }
+
+    /// An engine for the wide open: the import table's words at their slots, thread data, the
+    /// locks, an `ioinfo` block of free entries, and stand-ins for the imports it calls.
+    fn wide_open_engine() -> Engine {
+        let mut e = Engine::new();
+        e.map(0x0126_f000, 0x2000);
+        e.map(0x011c_1000, 0x2000);
+        e.map(0x00fd_f000, 0x1000);
+        for slot in (0x00fd_f000..0x00fd_f300).step_by(4) {
+            e.mem.set_u32(slot, slot);
+        }
+        let block = e.mem.alloc(0x40);
+        e.register_double(GETPTD_NOEXIT, move |_, _| block.into_ret());
+        e.register(DECODE_POINTER, |_, _| 0x0e30_0000u32.into_ret());
+        e.mem.set_u32(LOCKS_READY, 1);
+        for number in [1u32, 0xa, 0xb] {
+            let section = e.mem.alloc(0x18);
+            e.mem.set_u32(LOCK_TABLE + 8 * number, section);
+        }
+        let entries = e.mem.alloc(0x800);
+        for index in 0..0x20 {
+            e.mem.set_u32(entries + 0x40 * index, 0xffff_ffff);
+        }
+        e.mem.set_u32(PIOINFO, entries);
+        e.mem.set_u32(NHANDLE, 0x20);
+        for target in [
+            0x0e30_0000,
+            IMPORT_ENTER_CRITICAL_SECTION,
+            IMPORT_LEAVE_CRITICAL_SECTION,
+            IMPORT_SET_STD_HANDLE,
+        ] {
+            e.register(target, |_, _| Ret::default());
+        }
+        e.register(IMPORT_INIT_CRITICAL_SECTION_SPIN, |_, _| 1u32.into_ret());
+        e.register(IMPORT_GET_FILE_TYPE, |_, _| 1u32.into_ret());
+        e.register(IMPORT_CLOSE_HANDLE, |_, _| 1u32.into_ret());
+        e.register(GET_FMODE, |e, a| {
+            e.mem.set_u32(a[0], 0);
+            0u32.into_ret()
+        });
+        e.register(IMPORT_GET_LAST_ERROR, |_, _| 2u32.into_ret());
+        e
     }
 }

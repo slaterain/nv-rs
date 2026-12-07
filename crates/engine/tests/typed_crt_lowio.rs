@@ -10,9 +10,11 @@
 //! made out of turn changes the answers after it and the memory both sides end with.
 //! `EnterCriticalSection` can play another thread: on a set section it opens, closes or sets up an
 //! entry once, as a thread holding the lock would. The import table's words hold their slots' own
-//! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word,
-//! which `__tsopen_nolock` calls through for its open and retry: the slot's stand-in, counting its
-//! calls. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
+//! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word
+//! (or `CreateFileW`'s), which `__tsopen_nolock` (or `__wtsopen_nolock`) calls through for its open
+//! and retry: the slot's stand-in, counting its calls. Each open test runs on both builds, the wide
+//! one with a wide path; `CreateFileW`'s stand-in counts its own calls, so an open through the
+//! other import shows. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
 //! block and a null handler word, so there is no handler.
 
 use engine as _;
@@ -48,9 +50,10 @@ const LOCK_B: u32 = SECTIONS + 0x18;
 const BLOCKS: u32 = 0x0510_0000;
 /// The block `__calloc_crt` hands out (not zeroed: the code sets every field it relies on).
 const SPARE: u32 = 0x0508_0000;
-/// The path, the result handle, the unlock flag and a buffer to write from.
+/// The path, the wide path, the result handle, the unlock flag and a buffer to write from.
 const OUT: u32 = 0x0509_0000;
 const PATH: u32 = OUT;
+const WIDE_PATH: u32 = OUT + 0x40;
 const RESULT: u32 = OUT + 0x100;
 const FLAG: u32 = OUT + 0x104;
 const BUFFER: u32 = OUT + 0x200;
@@ -76,12 +79,15 @@ const S_FMODE_ANSWER: u32 = 11;
 const S_CREATE: u32 = 12;
 const S_CALLOC: u32 = 13;
 
-/// The import table's page, `CreateFileA`'s slot and the other `CreateFileA` a case can put in
-/// its word, which counts its calls at `OTHER_CREATE_CALLS`.
+/// The import table's page, `CreateFileA`'s and `CreateFileW`'s slots (the latter counting its
+/// calls at `WIDE_CREATE_CALLS`) and the other `CreateFileA` a case can put in either word, which
+/// counts its calls at `OTHER_CREATE_CALLS`.
 const IMPORTS: u32 = 0x00fd_f000;
 const CREATE_FILE_A: u32 = 0x00fd_f088;
+const CREATE_FILE_W: u32 = 0x00fd_f214;
 const OTHER_CREATE_FILE_A: u32 = 0x0e7f_0010;
 const OTHER_CREATE_CALLS: u32 = CTRL + 0x820;
+const WIDE_CREATE_CALLS: u32 = CTRL + 0x824;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -173,6 +179,9 @@ fn world(e: &mut Engine) {
         e.mem.set_u8(SPARE + i, 0xcc);
     }
     e.mem.write(PATH, b"Data\\file.txt\0");
+    for (i, c) in (0u32..).zip(b"Data\\file.txt\0") {
+        e.mem.set_u16(WIDE_PATH + 2 * i, u16::from(*c));
+    }
     e.mem.write(BUFFER, b"text");
     table(e, 1);
     script(e, S_INIT, &[1]);
@@ -212,6 +221,11 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f200, |e, _| ret(next(e, S_TYPE)));
     e.register(0x00fd_f094, |e, _| ret(next(e, S_ERROR)));
     e.register(CREATE_FILE_A, |e, _| ret(next(e, S_CREATE)));
+    e.register(CREATE_FILE_W, |e, _| {
+        let n = e.mem.u32(WIDE_CREATE_CALLS);
+        e.mem.set_u32(WIDE_CREATE_CALLS, n + 1);
+        ret(next(e, S_CREATE))
+    });
     e.register(OTHER_CREATE_FILE_A, |e, _| {
         let n = e.mem.u32(OTHER_CREATE_CALLS);
         e.mem.set_u32(OTHER_CREATE_CALLS, n + 1);
@@ -693,270 +707,364 @@ fn free_handle(e: &Engine) {
 
 /// The arguments: every access, creation, attribute and text-mode flag, the share flags (one
 /// bad), the permission modes against `_umask`, and `_get_fmode`'s default.
-#[test]
-fn tsopen_nolock_arguments() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[
-            0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701,
-            0x8200, 0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008, 0x8009,
-            0x1_4009, 0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000, 0x2_4000,
-            0x4_4301, 0x1_0302, 0x2_0000,
-        ]),
-        Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
-        Input::Of(&[0x180, 0x100, 0x80]),
-        Input::Of(&[0, 0x80]),
-        Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        e.mem.set_u32(UMASK, case.word(3));
-        script(e, S_FMODE, &[case.word(4)]);
-        vec![RESULT, FLAG, PATH, case.word(0), case.word(1), case.word(2)]
-    }))
-    .run()
-    .assert_same();
+fn arguments(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[
+                0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701,
+                0x8200, 0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008,
+                0x8009, 0x1_4009, 0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000,
+                0x2_4000, 0x4_4301, 0x1_0302, 0x2_0000,
+            ]),
+            Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
+            Input::Of(&[0x180, 0x100, 0x80]),
+            Input::Of(&[0, 0x80]),
+            Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
+        ])
+        .setup(with(move |e, case| {
+            free_handle(e);
+            e.mem.set_u32(UMASK, case.word(3));
+            script(e, S_FMODE, &[case.word(4)]);
+            vec![
+                RESULT,
+                FLAG,
+                path(wide),
+                case.word(0),
+                case.word(1),
+                case.word(2),
+            ]
+        }))
+        .run()
+        .assert_same();
 }
 
-/// The open's failures and file types, by scenario, over a few flags: no handle, `CreateFileA`
+/// The open's failures and file types, by scenario, over a few flags: no handle, the create
 /// failing (retried write-only where the flags allow) or failing once, `GetFileType` 0 with and
 /// without an error, a device, a pipe, `_get_fmode` failing or answering binary or UTF-8, the
 /// reopen of a write-only file opened to read its mark failing or not, and another `CreateFileA` in
-/// the import table's word for an open, a retried open and an open then reopened.
-#[test]
-fn tsopen_nolock_failures() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
-        Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        if case.word(0) >= 11 {
-            e.mem.set_u32(CREATE_FILE_A, OTHER_CREATE_FILE_A);
-        }
-        match case.word(0) {
-            0 => {
-                e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
-                script(e, S_INIT, &[0]);
+/// the create's import word for an open, a retried open and an open then reopened.
+fn failures(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+            Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
+        ])
+        .setup(with(move |e, case| {
+            free_handle(e);
+            if case.word(0) >= 11 {
+                e.mem.set_u32(create_file(wide), OTHER_CREATE_FILE_A);
             }
-            1 => {
-                script(e, S_CREATE, &[NONE]);
-                script(e, S_ERROR, &[2]);
+            match case.word(0) {
+                0 => {
+                    e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
+                    script(e, S_INIT, &[0]);
+                }
+                1 => {
+                    script(e, S_CREATE, &[NONE]);
+                    script(e, S_ERROR, &[2]);
+                }
+                2 => {
+                    script(e, S_CREATE, &[NONE, 0x504]);
+                    script(e, S_ERROR, &[5]);
+                }
+                3 => script(e, S_TYPE, &[0]),
+                4 => {
+                    script(e, S_TYPE, &[0]);
+                    script(e, S_ERROR, &[6]);
+                }
+                5 => script(e, S_TYPE, &[2]),
+                6 => script(e, S_TYPE, &[3]),
+                7 => {
+                    script(e, S_FMODE, &[0x8000]);
+                    script(e, S_FMODE_ANSWER, &[0x16]);
+                }
+                8 => script(e, S_FMODE, &[0x4_0000]),
+                9 => {
+                    script(e, S_CREATE, &[0x500, NONE]);
+                    script(e, S_ERROR, &[5]);
+                }
+                11 => {}
+                12 => {
+                    script(e, S_CREATE, &[NONE, 0x504]);
+                    script(e, S_ERROR, &[5]);
+                }
+                _ => script(e, S_CREATE, &[0x500, 0x504]),
             }
-            2 => {
-                script(e, S_CREATE, &[NONE, 0x504]);
-                script(e, S_ERROR, &[5]);
-            }
-            3 => script(e, S_TYPE, &[0]),
-            4 => {
-                script(e, S_TYPE, &[0]);
-                script(e, S_ERROR, &[6]);
-            }
-            5 => script(e, S_TYPE, &[2]),
-            6 => script(e, S_TYPE, &[3]),
-            7 => {
-                script(e, S_FMODE, &[0x8000]);
-                script(e, S_FMODE_ANSWER, &[0x16]);
-            }
-            8 => script(e, S_FMODE, &[0x4_0000]),
-            9 => {
-                script(e, S_CREATE, &[0x500, NONE]);
-                script(e, S_ERROR, &[5]);
-            }
-            11 => {}
-            12 => {
-                script(e, S_CREATE, &[NONE, 0x504]);
-                script(e, S_ERROR, &[5]);
-            }
-            _ => script(e, S_CREATE, &[0x500, 0x504]),
-        }
-        vec![RESULT, FLAG, PATH, case.word(1), 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
+            vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+        }))
+        .run()
+        .assert_same();
 }
 
 /// A text file opened read-write: the trailing Ctrl-Z cut off or not, every seek and the cut
 /// failing, a negative end, and a device or pipe, which is left alone.
-#[test]
-fn tsopen_nolock_ctrl_z() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
-        Input::Of(&[0x4002, 0x4302, 0x4102]),
-        Input::Of(&[1, 2, 3]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        script(e, S_TYPE, &[case.word(2)]);
-        script(e, S_READ_BYTES, &[0x1a]);
-        match case.word(0) {
-            0 => {}
-            1 => script(e, S_CHSIZE, &[NONE]),
-            2 => script(e, S_READ_BYTES, &[0x61]),
-            3 => script(e, S_READ, &[1]),
-            4 => {
-                script(e, S_SEEK, &[NONE, 0]);
-                script(e, S_ERROR, &[0x83]);
+fn ctrl_z(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0x4002, 0x4302, 0x4102]),
+            Input::Of(&[1, 2, 3]),
+        ])
+        .setup(with(move |e, case| {
+            free_handle(e);
+            script(e, S_TYPE, &[case.word(2)]);
+            script(e, S_READ_BYTES, &[0x1a]);
+            match case.word(0) {
+                0 => {}
+                1 => script(e, S_CHSIZE, &[NONE]),
+                2 => script(e, S_READ_BYTES, &[0x61]),
+                3 => script(e, S_READ, &[1]),
+                4 => {
+                    script(e, S_SEEK, &[NONE, 0]);
+                    script(e, S_ERROR, &[0x83]);
+                }
+                5 => {
+                    script(e, S_SEEK, &[NONE, 0]);
+                    script(e, S_ERROR, &[6]);
+                }
+                6 => {
+                    script(e, S_SEEK, &[0x40, NONE]);
+                    script(e, S_ERROR, &[6]);
+                }
+                7 => script(e, S_SEEK, &[0x8000_0010, 0]),
+                _ => script(e, S_SEEK, &[NONE, 0]),
             }
-            5 => {
-                script(e, S_SEEK, &[NONE, 0]);
-                script(e, S_ERROR, &[6]);
-            }
-            6 => {
-                script(e, S_SEEK, &[0x40, NONE]);
-                script(e, S_ERROR, &[6]);
-            }
-            7 => script(e, S_SEEK, &[0x8000_0010, 0]),
-            _ => script(e, S_SEEK, &[NONE, 0]),
-        }
-        vec![RESULT, FLAG, PATH, case.word(1), 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
+            vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+        }))
+        .run()
+        .assert_same();
 }
 
 /// The byte-order marks: each access and creation, each Unicode mode, an empty file or not (by its
 /// low or high word), the mark read (each answer and mark) and written (whole, a byte at a time,
 /// failing), and each seek of the step failing.
-#[test]
-fn tsopen_nolock_marks() {
+fn marks(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
+            Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
+            Input::Of(&[0x40, 0, 1]),
+            Input::Of(&[3, 2, NONE, 1]),
+            Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
+            Input::Of(&[WHOLE, 1, NONE]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .max_cases(600)
+        .setup(with(move |e, case| {
+            free_handle(e);
+            let end = case.word(3);
+            let fails = case.word(7);
+            script(
+                e,
+                S_SEEK,
+                &[
+                    if end == 1 { 0 } else { end },
+                    if fails == 1 { NONE } else { 0 },
+                    if fails == 2 { NONE } else { 0 },
+                ],
+            );
+            script(e, S_SEEK_HIGH, &[u32::from(end == 1), 0]);
+            script(e, S_ERROR, &[6]);
+            script(e, S_READ, &[case.word(4)]);
+            script(e, S_READ_BYTES, &[case.word(5)]);
+            let write = case.word(6);
+            if write == 1 {
+                script(e, S_WRITE, &[1, WHOLE]);
+            } else {
+                script(e, S_WRITE, &[write]);
+            }
+            let flags = case.word(0) | case.word(1) | case.word(2);
+            vec![RESULT, FLAG, path(wide), flags, 0x40, 0x180]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// The open helper: no result pointer, no path, the secure flag against the mode, and the open
+/// succeeding, failing with the handle locked, failing before it, and finding no handle. Every way
+/// the open fails with the flag set has cleared the handle's `FOPEN` already, so the last
+/// (4) has another thread open the entry again meanwhile, for the clearing here to show.
+fn helper(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[1, 0]),
+            Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
+            Input::Of(&[0, 1, 2, 3, 4]),
+        ])
+        .setup(with(move |e, case| {
+            free_handle(e);
+            let share = match case.word(4) {
+                1 | 4 => {
+                    script(e, S_CREATE, &[NONE]);
+                    script(e, S_ERROR, &[2]);
+                    if case.word(4) == 4 {
+                        e.mem.set_u32(STICKY, entry(7) + 4);
+                    }
+                    0x40
+                }
+                2 => 0x50,
+                3 => {
+                    e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
+                    script(e, S_INIT, &[0]);
+                    0x40
+                }
+                _ => 0x40,
+            };
+            vec![
+                path(wide) * case.word(1),
+                0x8000,
+                share,
+                case.word(3),
+                RESULT * case.word(0),
+                case.word(2),
+            ]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// `_sopen_s`: no result pointer, no path, a bad mode, each kind of access, and the open failing.
+fn secure(diff: Diff, wide: bool) {
+    diff.common()
+        .inputs(&[
+            Input::Of(&[1, 0]),
+            Input::Of(&[0x180, 1]),
+            Input::Of(&[0x8000, 0x4_0301, 0x8003]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(with(move |e, case| {
+            free_handle(e);
+            if case.word(3) != 0 {
+                script(e, S_CREATE, &[NONE]);
+                script(e, S_ERROR, &[2]);
+            }
+            vec![
+                RESULT,
+                path(wide) * case.word(0),
+                case.word(2),
+                0x40,
+                case.word(1),
+            ]
+        }))
+        .run()
+        .assert_same();
+}
+
+/// The open's path: narrow, or wide for the wide build.
+fn path(wide: bool) -> u32 {
+    if wide {
+        WIDE_PATH
+    } else {
+        PATH
+    }
+}
+
+/// The import slot the open calls through: `CreateFileW`'s for the wide build.
+fn create_file(wide: bool) -> u32 {
+    if wide {
+        CREATE_FILE_W
+    } else {
+        CREATE_FILE_A
+    }
+}
+
+fn tsopen_nolock() -> Diff {
     Diff::new(entry!(
         0x00ee_311d,
         lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
     ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2]),
-        Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
-        Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
-        Input::Of(&[0x40, 0, 1]),
-        Input::Of(&[3, 2, NONE, 1]),
-        Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
-        Input::Of(&[WHOLE, 1, NONE]),
-        Input::Of(&[0, 1, 2]),
-    ])
-    .max_cases(600)
-    .setup(with(|e, case| {
-        free_handle(e);
-        let end = case.word(3);
-        let fails = case.word(7);
-        script(
-            e,
-            S_SEEK,
-            &[
-                if end == 1 { 0 } else { end },
-                if fails == 1 { NONE } else { 0 },
-                if fails == 2 { NONE } else { 0 },
-            ],
-        );
-        script(e, S_SEEK_HIGH, &[u32::from(end == 1), 0]);
-        script(e, S_ERROR, &[6]);
-        script(e, S_READ, &[case.word(4)]);
-        script(e, S_READ_BYTES, &[case.word(5)]);
-        let write = case.word(6);
-        if write == 1 {
-            script(e, S_WRITE, &[1, WHOLE]);
-        } else {
-            script(e, S_WRITE, &[write]);
-        }
-        let flags = case.word(0) | case.word(1) | case.word(2);
-        vec![RESULT, FLAG, PATH, flags, 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
 }
 
-/// `__sopen_helper`: no result pointer, no path, the secure flag against the mode, and the open
-/// succeeding, failing with the handle locked, failing before it, and finding no handle. Every way
-/// `__tsopen_nolock` fails with the flag set has cleared the handle's `FOPEN` already, so the last
-/// (4) has another thread open the entry again meanwhile, for the clearing here to show.
+fn wtsopen_nolock() -> Diff {
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+}
+
+#[test]
+fn tsopen_nolock_arguments() {
+    arguments(tsopen_nolock(), false);
+}
+
+#[test]
+fn wtsopen_nolock_arguments() {
+    arguments(wtsopen_nolock(), true);
+}
+
+#[test]
+fn tsopen_nolock_failures() {
+    failures(tsopen_nolock(), false);
+}
+
+#[test]
+fn wtsopen_nolock_failures() {
+    failures(wtsopen_nolock(), true);
+}
+
+#[test]
+fn tsopen_nolock_ctrl_z() {
+    ctrl_z(tsopen_nolock(), false);
+}
+
+#[test]
+fn wtsopen_nolock_ctrl_z() {
+    ctrl_z(wtsopen_nolock(), true);
+}
+
+#[test]
+fn tsopen_nolock_marks() {
+    marks(tsopen_nolock(), false);
+}
+
+#[test]
+fn wtsopen_nolock_marks() {
+    marks(wtsopen_nolock(), true);
+}
+
 #[test]
 fn sopen_helper() {
-    Diff::new(entry!(
-        0x00ee_383c,
-        lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
-        Input::Of(&[0, 1, 2, 3, 4]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        let share = match case.word(4) {
-            1 | 4 => {
-                script(e, S_CREATE, &[NONE]);
-                script(e, S_ERROR, &[2]);
-                if case.word(4) == 4 {
-                    e.mem.set_u32(STICKY, entry(7) + 4);
-                }
-                0x40
-            }
-            2 => 0x50,
-            3 => {
-                e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
-                script(e, S_INIT, &[0]);
-                0x40
-            }
-            _ => 0x40,
-        };
-        vec![
-            PATH * case.word(1),
-            0x8000,
-            share,
-            case.word(3),
-            RESULT * case.word(0),
-            case.word(2),
-        ]
-    }))
-    .run()
-    .assert_same();
+    helper(
+        Diff::new(entry!(
+            0x00ee_383c,
+            lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+        )),
+        false,
+    );
+}
+
+#[test]
+fn wsopen_helper() {
+    helper(
+        Diff::new(entry!(
+            0x00ee_580f,
+            lowio::wsopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+        )),
+        true,
+    );
 }
 
 #[test]
 fn sopen_s() {
-    Diff::new(entry!(
-        0x00ee_3908,
-        lowio::sopen_s(Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[0x180, 1]),
-        Input::Of(&[0x8000, 0x4_0301, 0x8003]),
-        Input::Of(&[0, 1]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        if case.word(3) != 0 {
-            script(e, S_CREATE, &[NONE]);
-            script(e, S_ERROR, &[2]);
-        }
-        vec![
-            RESULT,
-            PATH * case.word(0),
-            case.word(2),
-            0x40,
-            case.word(1),
-        ]
-    }))
-    .run()
-    .assert_same();
+    secure(
+        Diff::new(entry!(
+            0x00ee_3908,
+            lowio::sopen_s(Ptr, Ptr, u32, u32, u32) -> u32
+        )),
+        false,
+    );
+}
+
+#[test]
+fn wsopen_s() {
+    secure(
+        Diff::new(entry!(
+            0x00ee_58db,
+            lowio::wsopen_s(Ptr, Ptr, u32, u32, u32) -> u32
+        )),
+        true,
+    );
 }

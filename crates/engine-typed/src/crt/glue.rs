@@ -393,12 +393,11 @@ pub fn lseeki64_finally(e: &mut Engine, handle: u32) {
     typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
 }
 
-// Typed from 00ee38da
-/// The `__finally` block of `__sopen_helper`, on its frame: the unlock flag (`EBP-0x1c`), the
-/// error (`EBP-0x20`) and the result pointer (`EDI`). With the flag set, an error first clears the
+/// An open helper's `__finally` block, on its frame: the unlock flag (`EBP-0x1c`), the error
+/// (`EBP-0x20`) and the result pointer (`EDI`). With the flag set, an error first clears the
 /// handle's `FOPEN` bit (bit 0 of its `osfile` byte, +4 in its `ioinfo` entry), then
 /// `_unlock_fhandle` of the handle, read again.
-pub fn sopen_helper_finally(e: &mut Engine, unlock: u32, error: u32, result: u32) {
+fn release_open(e: &mut Engine, unlock: u32, error: u32, result: u32) {
     if unlock == 0 {
         return;
     }
@@ -412,6 +411,18 @@ pub fn sopen_helper_finally(e: &mut Engine, unlock: u32, error: u32, result: u32
     }
     let handle = e.mem.u32(result);
     typed_call!(FAMILY, 0x00ee_2f5c, super::lowio::unlock_fhandle(e, handle));
+}
+
+// Typed from 00ee38da
+/// The `__finally` block of `__sopen_helper`: [`release_open`].
+pub fn sopen_helper_finally(e: &mut Engine, unlock: u32, error: u32, result: u32) {
+    release_open(e, unlock, error, result);
+}
+
+// Typed from 00ee58ad
+/// The `__finally` block of `_wsopen_helper`, the same instructions on its frame: [`release_open`].
+pub fn wsopen_helper_finally(e: &mut Engine, unlock: u32, error: u32, result: u32) {
+    release_open(e, unlock, error, result);
 }
 
 // Typed from 00eddb44
