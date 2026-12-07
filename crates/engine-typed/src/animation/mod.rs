@@ -342,6 +342,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a3_5850, forwarding::ni_single_interp_controller_link_object(Ptr, Ptr)),
         entry!(0x00a9_af00, forwarding::ni_text_key_extra_data_link_object(Ptr, Ptr)),
         entry!(0x00a4_3040, tread::store_single(Ptr, f32, Ptr, Ptr) -> bool),
+        entry!(0x00a4_3160, tread::blend(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_32d0, tread::update(Ptr, f32, Ptr, Ptr) -> bool),
         entry!(0x00a4_2f80, tread::destruct(Ptr)),
         entry!(0x00a4_2f90, tread::create() -> Ptr),
