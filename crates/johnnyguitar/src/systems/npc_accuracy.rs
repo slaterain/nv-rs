@@ -75,6 +75,11 @@ pub fn set(e: &mut Engine, table: usize, id: u32, multiplier: f32) {
     tables(e)[table].insert(id, multiplier);
 }
 
+/// The multiplier of form id `id` removed from `table` (`tables.X.erase(id)`).
+pub fn remove(e: &mut Engine, table: usize, id: u32) {
+    tables(e)[table].remove(&id);
+}
+
 /// The multiplier of form id `id` in `table`, none when it has none.
 #[cfg(test)]
 pub fn get(e: &Engine, table: usize, id: u32) -> Option<f32> {
