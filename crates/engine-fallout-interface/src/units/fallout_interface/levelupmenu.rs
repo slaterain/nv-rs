@@ -2273,6 +2273,12 @@ pub fn fn_00786570(e: &mut Engine, tile: u32, perk: u32) {
     }
     let rank = perk_rank(e, perk);
     let player = level_up_player(e);
+    // Seam (JohnnyGuitar's `HandleAddPerkEvent`, `WriteRelCall(0x7865BD, ..)` over the rank's
+    // setting): words the player, the perk, the new rank and 0; no answer read. Asked only while
+    // JG's events are in.
+    if e.jg_events() {
+        e.site(0x0078_65bd, &[player, perk, rank.wrapping_add(1), 0]);
+    }
     e.vcall(player, 0x498, &args![perk, rank.wrapping_add(1), 0u32]);
 }
 
@@ -4685,6 +4691,27 @@ mod level_up_menu_tests {
         assert_eq!(calls_to(&e, 0x0000_84a0), vec![vec![player, 0x7a00, 0]]);
         // The rank's AL is 2: rank 3.
         assert_eq!(calls_to(&e, 0x0000_8498), vec![vec![player, 0x7a00, 3, 0]]);
+        assert!(calls_to(&e, 0x0078_65bd).is_empty());
+
+        // With JohnnyGuitar's events in, its `HandleAddPerkEvent` seam (0x7865BD) is asked with
+        // the player, the perk, the new rank and 0 right before the rank is set.
+        e.set_jg_events(true);
+        e.on_site(
+            engine_core::extend::SiteSlot::new(
+                engine_core::extend::Owner::JohnnyGuitar,
+                0x0078_65bd,
+            ),
+            |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0078_65bd, a.to_vec()));
+                None
+            },
+        );
+        e.call_log = Some(vec![]);
+        e.call(0x0078_6570, &args![0x7400u32, 0x7a00u32]);
+        let log = e.call_log.take().unwrap();
+        let seam = log.iter().position(|(a, _)| *a == 0x0078_65bd).unwrap();
+        assert_eq!(log[seam].1, vec![player, 0x7a00, 3, 0]);
+        assert_eq!(log[seam + 1], (0x0000_8498, vec![player, 0x7a00, 3, 0]));
     }
 
     #[test]

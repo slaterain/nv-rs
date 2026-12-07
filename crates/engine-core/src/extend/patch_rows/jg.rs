@@ -76,6 +76,19 @@ pub(in super::super) const SITES: &[Entry] = &[
     row(0x0055_e0cc),
     // `ReplaceCall(0x58D7BC, hk_SetFormEditorID)`: `BGSDefaultObjectManager`'s constructor.
     row(0x0058_d7bc),
+    // `WriteRelCall(0x5D4E5B, HandleAddPerkEvent)` (and the three bytes after it NOPed): the rank's
+    // setting (the actor's slot +0x498) in `Script::AddPerkFunction` 005d4d90.
+    event(0x005d_4e5b),
+    // `WriteRelCall(0x5D4F89, HandleRemovePerkEvent)` (likewise): the removal (slot +0x49C) in the
+    // RemovePerk command 005d4f00; JG's handler removes only a perk the actor has.
+    event(0x005d_4f89),
+    // `WriteRelCall(0x5F5C78, ..)` and `(0x5F6222, HandleChallengeCompleteEvent)`: a completed
+    // challenge's kind (`006a1b60`) in 005f5950 and 005f6110.
+    event(0x005f_5c78),
+    event(0x005f_6222),
+    // `WriteRelCall(0x60CA78, HandleQuestComplete)`: the quest's name shown (`0077a480`) when
+    // 0060ca30 sets the completed flag.
+    event(0x0060_ca78),
     // `ExtraReputationIcons::Install`'s call detours: the level box's icon (`006167d0`, both
     // paths of 006155f0) ...
     systems(0x0061_56a2),
@@ -113,9 +126,16 @@ pub(in super::super) const SITES: &[Entry] = &[
     // type
     // (`00579280`).
     event(0x0077_6010),
+    // `WriteRelCall(0x7865BD, HandleAddPerkEvent)`: the level-up menu's perk given (00786570).
+    event(0x0078_65bd),
     // `ExtraMarkerIcons::Install` (`0x79D330` NOPs, the call at `0x79D332`): the world map marker's
     // icon path in `MapMenu::UpdateWorldMap` 0079cdb0.
     systems(0x0079_d330),
+    // `WriteRelCall(0x7D6D73, HandleSettingsUpdate)`: the start menu's settings saved (007d6d70),
+    // its first singleton (`0045d180`).
+    event(0x007d_6d73),
+    // `WriteRelCall(0x7E772D, HandleAddPerkEvent)`: the trait menu's trait given (007e76e0).
+    event(0x007e_772d),
     // `DialogueResponseOverride::Install`'s `WriteRelJump(0x83D413, ..)`: the `DialogueResponse`
     // constructor's (0083d280) `RET 0x14`.
     systems(0x0083_d413),
