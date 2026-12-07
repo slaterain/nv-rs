@@ -62,6 +62,9 @@ const FILE_ENTRY_OF_TEXTURE: u32 = 0x00c5_d560;
 /// `BSTexMap::Remove` (`00a61890`), called by its address: the host's crash fix "texture list
 /// stale entries" registers [`bs_tex_map_remove_with_its_entries`] there.
 pub const TEX_MAP_REMOVE: u32 = 0x00a6_1890;
+/// The entry map's lookup (`00a61a60`), which `0043c4f0` calls by its address: the host's crash
+/// fix "texture lookups locked" registers [`fn_00a61a60_locked`] there.
+pub const ENTRY_MAP_FIND: u32 = 0x00a6_1a60;
 /// `InterlockedIncrement` / `InterlockedDecrement` import slots.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -577,6 +580,25 @@ pub fn fn_00a61a60(
         node = e.mem.u32(node + 4);
     }
     false
+}
+
+/// Not the exe: [`fn_00a61a60`] for the host's crash fix "texture lookups locked". The lookup by
+/// file entry (`0043c4c0`, from `QueuedTexture::Run` and `ModelLoader::QueueTexture_ov2`) takes
+/// no palette lock, so a purge on another thread could free the found slot and its texture
+/// between the read of the slot and the reference taken on the texture. Here the walk and the
+/// reference are made under the palette's lock, which the purge holds while it tests a texture's
+/// count and removes it.
+pub fn fn_00a61a60_locked(
+    e: &mut Engine,
+    this: Ptr<BSEntryMap>,
+    bucket: u32,
+    file_entry: u32,
+    out: u32,
+) -> bool {
+    lock(e);
+    let found = fn_00a61a60(e, this, bucket, file_entry, out);
+    unlock(e);
+    found
 }
 
 // Translated from 00a61ad0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1332,6 +1354,62 @@ mod tests {
         assert_eq!(f.refs(texture), 3);
         assert!(!fn_00a61a60(&mut f.e, entry_map, bucket, 0x5551, out));
         assert!(!fn_00a61a60(&mut f.e, entry_map, bucket + 1, 0x5550, out));
+    }
+
+    #[test]
+    fn entry_lookup_takes_its_reference_under_the_palette_lock_only_with_the_fix() {
+        let lookup = |fixed: bool| {
+            let mut f = Fixture::new();
+            f.init();
+            let texture = f.add("wall.dds", 64, 0x5550);
+            let (at, find) = if fixed {
+                entry!(
+                    0x00a6_1a60,
+                    fn_00a61a60_locked(Ptr<BSEntryMap>, u32, u32, u32) -> bool
+                )
+            } else {
+                entry!(
+                    0x00a6_1a60,
+                    fn_00a61a60(Ptr<BSEntryMap>, u32, u32, u32) -> bool
+                )
+            };
+            f.e.register(at, find);
+            let held = Rc::new(RefCell::new(Vec::new()));
+            let log = held.clone();
+            f.e.register_double(INTERLOCKED_INCREMENT, move |e, a| {
+                log.borrow_mut()
+                    .push((a[0], e.mem.u32(ADD_CRIT), e.mem.u32(ADD_CRIT + 4)));
+                let count = e.mem.u32(a[0]) + 1;
+                e.mem.set_u32(a[0], count);
+                count.into_ret()
+            });
+            let out = f.e.mem.alloc(4);
+            let entry_map = f.entry_map();
+            let found =
+                f.e.call(
+                    ENTRY_MAP_FIND,
+                    &args![entry_map, 0x555u32 % 0x3e9, 0x5550u32, out],
+                )
+                .bool();
+            assert!(found);
+            assert_eq!(f.e.mem.u32(out), texture);
+            assert_eq!(f.refs(texture), 3);
+            assert_eq!((f.e.mem.u32(ADD_CRIT), f.e.mem.u32(ADD_CRIT + 4)), (0, 0));
+            let held = held.borrow().clone();
+            assert_eq!(held.len(), 1);
+            assert_eq!(held[0].0, texture + 4);
+            (held[0].1, held[0].2)
+        };
+        assert_eq!(
+            lookup(false),
+            (0, 0),
+            "the exe takes the reference without the lock"
+        );
+        assert_eq!(
+            lookup(true),
+            (1, 1),
+            "the fix holds the lock over the reference"
+        );
     }
 
     #[test]

@@ -50,6 +50,7 @@ pub static PARTS: &[Part] = &[
     menus::WHEEL_STIMPAK,
     menus::NAMELESS_ITEM,
     textures::TEXTURE_ENTRIES,
+    textures::TEXTURE_LOOKUPS,
 ];
 
 /// Every part's addresses, once each (a test holds it to [`PARTS`]).
@@ -63,6 +64,7 @@ const ADDRESSES: &[u32] = &[
     menus::DO_USE_STIM,
     menus::DRINK_POTION,
     textures::TEX_MAP_REMOVE,
+    textures::ENTRY_MAP_FIND,
 ];
 
 /// The row in [`crate::fixes::FIXES`].
