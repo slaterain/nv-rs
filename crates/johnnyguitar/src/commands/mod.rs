@@ -36,15 +36,15 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_form::call_per_ref::COMMANDS)
         .chain(fn_form::barter::COMMANDS)
         .chain(fn_gameplay::COMMANDS)
-        .chain(fn_ui::COMMANDS)
-        .chain(fn_dial::COMMANDS)
-        .chain(fn_event::COMMANDS)
         .chain(fn_gameplay::actors::COMMANDS)
         .chain(fn_gameplay::compass::COMMANDS)
         .chain(fn_gameplay::effects::COMMANDS)
         .chain(fn_gameplay::navmesh::COMMANDS)
         .chain(fn_gameplay::sounds::COMMANDS)
         .chain(fn_gameplay::weapons::COMMANDS)
+        .chain(fn_ui::COMMANDS)
+        .chain(fn_dial::COMMANDS)
+        .chain(fn_event::COMMANDS)
 }
 
 /// How many commands are built.
