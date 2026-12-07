@@ -23,9 +23,10 @@
 //! either thread); the water height less 500 is one `FSUB qword` at the running thread's precision
 //! (`x87_sub`, 24 bits under the main thread's word) stored with `FSTP dword`.
 
+use super::queue::parent_cell;
 use super::{base_form, slot_3d, FAMILY};
 use crate::native::to_float;
-use crate::{ai_queries, collision, dispatch, distant_terrain, game_update, scene};
+use crate::{collision, dispatch, distant_terrain, game_update, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_store32, x87_sub};
@@ -148,16 +149,6 @@ impl Locals {
             e.mem.free(block);
         }
     }
-}
-
-/// The reference's parent cell (`008d6f30`, the word at +0x40).
-#[inline]
-fn parent_cell(e: &mut Engine, reference: u32) -> u32 {
-    typed_call!(
-        ai_queries::FAMILY,
-        0x008d_6f30,
-        ai_queries::queries::word_at_40(e, reference)
-    )
 }
 
 /// The vector constructor (`006815c0`, which answers `this`).
