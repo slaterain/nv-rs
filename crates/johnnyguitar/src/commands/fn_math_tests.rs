@@ -161,6 +161,77 @@ fn a_threads_engine_shares_the_camera_copy() {
     assert_eq!(copy, world_to_screen::camera(&mut e));
 }
 
+/// WorldToScreen through its record, with the camera copied through the seam (looking down +y:
+/// x to the right, z up, w = y): x, y and z go into the three variables, the point is the three
+/// floats plus the reference's position, the seventh argument is the mode. On screen: 1 and
+/// JG's `WorldToScreenPoint3` point (0.625, 0.25, 1); behind: 0, the point as projected for mode
+/// 2, pulled to the square's or the circle's edge for modes 0 and 1.
+#[test]
+fn world_to_screen_through_its_record() {
+    let mut e = engine(true);
+    let camera = world_camera(&mut e);
+    let rows = [
+        [1.0f32, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+    ];
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            e.mem
+                .set_f32(camera + 0x9c + 16 * r as u32 + 4 * c as u32, *v);
+        }
+    }
+    e.site(0x00c5_244a, &[camera, 75.0f32.to_bits()]);
+    let copy = world_to_screen::camera(&mut e);
+    // A reference (type 0x3A) at (1, 2, 1).
+    let reference = e.mem.alloc(0x40);
+    e.mem.set_u8(reference + 4, 0x3a);
+    for (i, v) in [1.0f32, 2.0, 1.0].into_iter().enumerate() {
+        e.mem.set_f32(reference + REF_POSITION + 4 * i as u32, v);
+    }
+    script_ref(&mut e, 1, reference);
+    let mut call_it = |p: [f64; 3], mode: i32, with_reference: bool| {
+        set_locals(&mut e, 3);
+        let mut args = vec![local_arg(1), local_arg(2), local_arg(3)];
+        args.extend(p.map(num));
+        args.push(int(mode));
+        if with_reference {
+            args.push(form_arg(1));
+        }
+        let r = result(&mut e, WORLD_TO_SCREEN, &args);
+        (
+            r,
+            [local_value(&e, 1), local_value(&e, 2), local_value(&e, 3)],
+        )
+    };
+    // (0, 2, 1) plus the reference: (1, 4, 2), on screen.
+    assert_eq!(call_it([0.0, 2.0, 1.0], 0, true), (1.0, [0.625, 0.25, 1.0]));
+    // Without the reference: (0, 2, 1) itself.
+    assert_eq!(call_it([0.0, 2.0, 1.0], 0, false), (1.0, [0.5, 0.25, 1.0]));
+    // Behind: mode 2 leaves the point as projected (in the viewport, but behind: 0).
+    assert_eq!(
+        call_it([1.0, -4.0, 2.0], 2, false),
+        (0.0, [0.625, 0.25, 1.0])
+    );
+    let mut edges = Vec::new();
+    for mode in [0, 1] {
+        let (on, p) = world_to_screen::project(
+            &copy,
+            [1.0, -4.0, 2.0],
+            mode,
+            world_to_screen::ZERO_TOLERANCE,
+        );
+        assert!(!on);
+        let expected = (0.0, p.map(f64::from));
+        assert_eq!(call_it([1.0, -4.0, 2.0], mode, false), expected);
+        edges.push(expected.1);
+    }
+    // The square's edge (y at 0) and the circle's differ, and both differ from mode 2's.
+    assert_eq!(edges[0][1], 0.0);
+    assert!(edges[0] != edges[1] && edges[1] != [0.625, 0.25, 1.0]);
+}
+
 /// The opcodes of the commands built here are their 5.28 slots' (`JG/JohnnyGuitarNVSE.cpp`'s
 /// `RegisterCommands` order from 0x3100).
 #[test]
@@ -309,6 +380,58 @@ fn packed_player_fov_fills_the_variables() {
     assert_eq!(
         (local_value(&e, 1), local_value(&e, 2), local_value(&e, 3)),
         (-1.0, -1.0, -1.0)
+    );
+}
+
+/// Calls `opcode` with `before` left in the result (the shared `line` zeroes it): the result after.
+fn result_after(e: &mut Engine, opcode: u32, args: &[Vec<u8>], before: f64) -> f64 {
+    let words = line(e, opcode, args);
+    e.mem.set_f64(RESULT, before);
+    let execute = e.mem.u32(nvse::table::record_of(e, opcode) + 0x18);
+    assert_eq!(e.call(execute, &words).eax & 0xff, 1);
+    e.mem.f64(RESULT)
+}
+
+/// A value already in the result: a failed read leaves it for Clamp, Remap and Lerp (5.28 does
+/// not zero it there); Sign and GetPlayerCamFOV zero it first, so a failed read, or no player,
+/// leaves 0 (5.28's `*result = 0`).
+#[test]
+fn the_result_is_zeroed_first_only_where_528_does() {
+    let (mut e, _, _) = fov_engine();
+    let bad = unreadable;
+    assert_eq!(
+        result_after(&mut e, CLAMP, &[bad(), num(0.0), num(2.0)], 7.5),
+        7.5
+    );
+    assert_eq!(
+        result_after(
+            &mut e,
+            REMAP,
+            &[bad(), num(0.0), num(10.0), num(100.0), num(200.0)],
+            7.5
+        ),
+        7.5
+    );
+    assert_eq!(
+        result_after(&mut e, LERP, &[bad(), num(1.0), num(0.1)], 7.5),
+        7.5
+    );
+    assert_eq!(result_after(&mut e, SIGN, &[bad()], 7.5), 0.0);
+    assert_eq!(result_after(&mut e, GET_PLAYER_CAM_FOV, &[bad()], 7.5), 0.0);
+    // Read: the answer replaces the value.
+    assert_eq!(
+        result_after(&mut e, CLAMP, &[num(5.0), num(0.0), num(2.0)], 7.5),
+        2.0
+    );
+    assert_eq!(
+        result_after(&mut e, GET_PLAYER_CAM_FOV, &[int(1)], 7.5),
+        55.0
+    );
+    // No player: read, but nothing written after the zeroing.
+    e.mem.set_u32(PLAYER, 0);
+    assert_eq!(
+        result_after(&mut e, GET_PLAYER_CAM_FOV, &[int(0)], 7.5),
+        0.0
     );
 }
 
