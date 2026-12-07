@@ -38,7 +38,7 @@ const FP_INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// clears the x87 exception flags (`FNCLEX`; the engine keeps no exception flags, so there is
 /// nothing to clear).
 pub fn fpmath(e: &mut Engine, init_precision: u32) {
-    super::scanf::cfltcvt_init(e);
+    e.call(0x00ec_5eed, &[]);
     let fdiv = ms_p5_mp_test_fdiv(e);
     e.mem.set_u32(FP_TEST_FDIV_RESULT, fdiv);
     if init_precision != 0 {

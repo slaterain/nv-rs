@@ -23,6 +23,9 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-010: the formatted input and the text-to-float conversion.
+#[path = "typed_crt/scanf.rs"]
+mod scanf;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -4385,10 +4388,6 @@ fn cinit() {
             e.register(INIT_B, |e, _| {
                 log(e, INIT_B, 0);
                 answer(e, 0)
-            });
-            e.register(0x00ed_248e, |e, _| {
-                log(e, 0x248e, 0);
-                ret(0)
             });
             // `_atexit` (`00ec658f`) is a CRT native: `__onexit` logs the function it is handed
             // and answers it (stored).
