@@ -179,6 +179,16 @@ pub fn on_exit_late(hook: fn()) {
 /// written before anything else ends.
 static END_HOOKS: std::sync::Mutex<Vec<fn()>> = std::sync::Mutex::new(Vec::new());
 
+/// The line that said how the run ends (the game's stop or return, the window's close), which
+/// [`end_process`] says again as the log's last line once the render thread has stopped: its
+/// teardown prints after it ([`end_line`]).
+static END_LINE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Keeps `line`, just printed as the run's last, for [`end_process`] to say again at the very end.
+pub fn end_line(line: &str) {
+    *END_LINE.lock().unwrap_or_else(|p| p.into_inner()) = Some(line.to_owned());
+}
+
 /// Registers `hook` to run first in [`end_process`] ([`END_HOOKS`]).
 pub fn on_end(hook: fn()) {
     END_HOOKS
@@ -236,15 +246,40 @@ pub(crate) fn finish_drawing_at_exit(
     found
 }
 
+/// At the end of the process, after the drawing job: the render thread (`d3d9_stream::stop_render_at_exit`)
+/// stops at the end of the chunk it is carrying out, waiting at most `limit`, so the graphics
+/// driver is not inside a Present when the process's exit tears it down (a segfault and a core
+/// dump at a game error stop, 2026-12-06). The chunks still queued are not drawn.
+fn stop_render_at_exit(limit: std::time::Duration) {
+    if d3d9_stream::stop_render_at_exit(limit) == d3d9_stream::RenderStop::StillRunning {
+        eprintln!(
+            "NV_RENDER_THREAD: the render thread was still running at the end ({} ms waited): the \
+             run ends without it",
+            limit.as_millis()
+        );
+    }
+}
+
 /// Ends the process with `code`, as `std::process::exit` does, once the profiler's sampler has
 /// stopped (`engine_core::profile::stop`; nothing when the profiler is off). Ending a process
 /// stops its other threads wherever they are: a sampler stopped between suspending a thread and
 /// resuming it left the thread ending the process suspended, and the process never ended
 /// (2026-11-11). Every end of a game run goes through here.
 pub fn end_process(code: i32) -> ! {
+    static ENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ENDING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // The first caller owns the exit and its status; its `exit` ends this thread too.
+        loop {
+            std::thread::park();
+        }
+    }
     // The log lines still on their way written first.
     run_end_hooks();
     finish_drawing_at_exit(DRAW_EXIT_LIMIT);
+    stop_render_at_exit(DRAW_EXIT_LIMIT);
+    if let Some(line) = END_LINE.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        eprintln!("{line}");
+    }
     // What the start screen's capture still holds reaches the console and the log first.
     d3d9_wgpu::loading::finish_output();
     engine_core::profile::stop();

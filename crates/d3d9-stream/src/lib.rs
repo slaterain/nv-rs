@@ -43,7 +43,7 @@ pub use cmd::{Backend, Cmd, Data, Handle, Native, Rect, Reply, Rows};
 pub mod native;
 pub use digest::{DrawSnapshot, StateDigest};
 pub use kept::Kept;
-pub use runner::{CutWaiter, Settings, Slot, Stream, IDLE_POLL};
+pub use runner::{stop_render_at_exit, CutWaiter, RenderStop, Settings, Slot, Stream, IDLE_POLL};
 pub use tee::Tee;
 
 #[cfg(test)]

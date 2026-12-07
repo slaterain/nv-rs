@@ -118,10 +118,12 @@ fn window_closed() -> ! {
     }
     // The log lines still on their way written first, so this line ends the log.
     crate::run_end_hooks();
-    eprintln!(
+    let line = format!(
         "NV_D3D9={}: the game's window was closed: the run ends",
         tag()
     );
+    eprintln!("{line}");
+    crate::end_line(&line);
     crate::run_exit_hooks();
     crate::end_process(0)
 }

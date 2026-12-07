@@ -493,6 +493,85 @@ fn a_backend_panic_stops_the_recording_side_with_its_message() {
 }
 
 #[test]
+fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_parks_the_producers() {
+    let log = Log {
+        slow_present: Some(Duration::from_millis(300)),
+        ..Log::default()
+    };
+    let presents = Arc::clone(&log.presents);
+    let settings = Settings {
+        frames_in_flight: 8,
+        ..Settings::default()
+    };
+    let mut stream = Stream::threaded(Box::new(log), settings);
+    let stop = stream.stopper();
+    let (submitted, recorded) = std::sync::mpsc::channel();
+    let producer = std::thread::spawn(move || {
+        for frame in 1..=3 {
+            stream.submit(Cmd::Present {
+                device: 0x1000,
+                source: None,
+                dest: None,
+                window: 0,
+                dirty: false,
+                model: 0,
+                frame,
+            });
+        }
+        submitted.send(()).unwrap();
+        stream.submit(Cmd::QueryGetData { query: 3, flags: 1 });
+        panic!("a query after the stop returned or failed");
+    });
+    recorded.recv().unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        presents.load(Ordering::SeqCst),
+        1,
+        "only the Present in flight"
+    );
+    assert!(!producer.is_finished(), "the waiting query parks");
+    assert_eq!(stop(Duration::from_secs(5)), RenderStop::NothingToStop);
+}
+
+#[test]
+fn stopping_at_exit_joins_an_idle_render_thread() {
+    let mut stream = Stream::threaded(Box::new(Log::default()), Settings::default());
+    stream.submit(Cmd::SetFvf { device: 1, fvf: 2 });
+    assert_eq!(
+        stream.stopper()(Duration::from_secs(5)),
+        RenderStop::Stopped
+    );
+}
+
+#[test]
+fn stopping_at_exit_waits_for_a_thread_a_drop_is_joining() {
+    let log = Log {
+        slow_present: Some(Duration::from_millis(300)),
+        ..Log::default()
+    };
+    let mut stream = Stream::threaded(Box::new(log), Settings::default());
+    let stop = stream.stopper();
+    let dropper = std::thread::spawn(move || {
+        stream.submit(Cmd::Present {
+            device: 0x1000,
+            source: None,
+            dest: None,
+            window: 0,
+            dirty: false,
+            model: 0,
+            frame: 1,
+        });
+        drop(stream);
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
+    assert_eq!(stop(Duration::from_secs(5)), RenderStop::Stopped);
+    dropper.join().unwrap();
+}
+
+#[test]
 fn the_queue_stays_bounded_while_the_render_thread_is_behind() {
     let log = Log {
         slow_upload: Some(Duration::from_millis(1)),
