@@ -4,6 +4,12 @@
 //! played (`GetTimePlayed`), the no-op `NullArgs`, a form's last file
 //! (`GetFormOverrideIndex`), the Pip-Boy mode (`GetPipBoyMode`).
 
+pub mod animation;
+pub mod arrays;
+pub mod internals;
+pub mod menus;
+pub mod visuals;
+
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
