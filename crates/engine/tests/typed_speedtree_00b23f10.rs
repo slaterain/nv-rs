@@ -11,6 +11,8 @@
 use engine as _;
 use engine_core::prelude::*;
 
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
 #[path = "speedtree/trig_fixture.rs"]
 mod trig_fixture;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
@@ -140,7 +142,7 @@ fn world(e: &mut Engine) {
     trig_fixture::install_trig(e);
     e.mem.set_f32(0x0101_6970, 1.0e30);
     e.mem.set_f32(0x0101_5f5c, -1.0e30);
-    e.register(0x00ec_7c56, |_, _| Ret::default());
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
 }
 
 /// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here

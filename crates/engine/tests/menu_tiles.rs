@@ -39,9 +39,8 @@ fn ret(eax: u32) -> Ret {
 
 /// The tiles' globals page (critical section `011f3330`, the search keys `011f3374`/`011f338c` and
 /// their guards, the reaction map `011f3358`), the memory manager's page and the C runtime's locale
-/// word (`0126fdf4`: 0, the C locale). The critical section's import thunks, `__onexit` (under
-/// the C runtime's `atexit`: it stores the function and answers it) and the manager's allocate and
-/// free are stand-ins.
+/// word (`0126fdf4`: 0, the C locale). The critical section's import thunks and the manager's
+/// allocate and free are stand-ins, and the C runtime's `atexit` has its exit table ([`exit_table`]).
 fn world(e: &mut Engine) {
     for page in [0x011f_3000, 0x011f_6000, 0x0126_f000, 0x0101_2000] {
         e.map(page, 0x1000);
@@ -51,8 +50,28 @@ fn world(e: &mut Engine) {
     for stub in [0x00fd_f05c, 0x00fd_f100, 0x00aa_4060] {
         e.register(stub, |_, _| Ret::default());
     }
-    e.register(0x00ec_6553, |_, a| ret(a[0]));
+    exit_table(e);
     e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
+}
+
+/// What the C runtime's `__onexit` (the crt family's, under `atexit`) reaches: the exit lock's
+/// section (lock 8 of the table at `011c28a8`; the critical section imports do nothing), the
+/// pointers passing unchanged (no thread block: `TlsGetValue` answers 0; no `EncodePointer` or
+/// `DecodePointer` in `KERNEL32.DLL`: `GetProcAddress` answers 0) and the exit table
+/// (`__onexitbegin`, `__onexitend`) an empty block with room, whose size `_msize` answers. The
+/// function is stored in it and answered, so `atexit` answers 0.
+fn exit_table(e: &mut Engine) {
+    const SIZE: u32 = 0x80;
+    e.map(0x011c_1000, 0x2000);
+    e.map(0x0127_1000, 0x1000);
+    e.mem.set_u32(0x011c_28e8, 0x011c_2f00);
+    e.register(0x00fd_f044, |_, _| ret(0));
+    e.register(0x00fd_f198, |_, _| ret(0x7000_0000));
+    e.register(0x00fd_f0ac, |_, _| ret(0));
+    let table = e.mem.alloc(SIZE);
+    e.mem.set_u32(0x0127_1a8c, table);
+    e.mem.set_u32(0x0127_1a88, table);
+    e.register(0x00ec_d31f, |_, _| ret(SIZE));
 }
 
 /// The trait compare: signed ids, both ways round.

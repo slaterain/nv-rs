@@ -1,20 +1,15 @@
 //! The pieces of the translation's `units/crt/runtime.rs` (batch core-012, LIBCMT of MSVC 2008):
-//! the exit lock's two helpers (`_lockexit`, `_unlockexit`) and the `__finally` block of `__onexit`,
-//! `_V6_HeapAlloc` (the small-block heap's entry) with its `__finally` block, `__callnewh`, and the
-//! `__finally` block of the `eh vector destructor iterator`.
-//!
-//! `__onexit` (`00ec6553`) itself stays translated: the differential tests of the families whose
-//! static initializers register destructors through `atexit` (forms, shaders, SpeedTree, the HUD,
-//! the menus' tiles, this family's own start-up) name this family and stand in for it, storing
-//! nothing, and a family's member can't be stood in for. Its translation reaches the exit lock's
-//! helpers and its `__finally` block here by address.
+//! `__onexit` with the exit lock's two helpers (`_lockexit`, `_unlockexit`) and its `__finally`
+//! block, `_V6_HeapAlloc` (the small-block heap's entry) with its `__finally` block, `__callnewh`,
+//! and the `__finally` block of the `eh vector destructor iterator`.
 //!
 //! A `__finally` block runs on its function's frame; the frame words it reads are its arguments
-//! here. The structured exception frame around `_V6_HeapAlloc` is not modelled, as in the
-//! translation: it runs its `__finally` block on the way out by calling it. `_lock`, `_unlock`,
-//! `__decode_pointer`, `___sbh_alloc_block` and `__ArrayUnwind` are this family's.
+//! here. The structured exception frames around `__onexit` and `_V6_HeapAlloc` are not modelled,
+//! as in the translation: each runs its `__finally` block on the way out by calling it. `_lock`,
+//! `_unlock`, `__onexit_nolock`, `__decode_pointer`, `___sbh_alloc_block` and `__ArrayUnwind` are
+//! this family's.
 
-use super::{crt_b, sbh, signed, threads, FAMILY};
+use super::{crt_b, runtime, sbh, signed, threads, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// The small-block threshold `_V6_HeapAlloc` compares a size with (`01270938`).
@@ -41,6 +36,16 @@ pub fn unlock_exit(e: &mut Engine) {
 /// `__onexit`'s `__finally` block (it reads nothing of the frame): `_unlockexit`.
 pub fn onexit_finally(e: &mut Engine) {
     typed_call!(FAMILY, 0x00ec_ccca, unlock_exit(e));
+}
+
+// Typed from 00ec6553
+/// `__onexit`, cdecl: the function to run at exit. With the exit lock taken (`_lockexit`),
+/// `__onexit_nolock(function)` answers, and the `__finally` block gives the lock back.
+pub fn onexit(e: &mut Engine, function: u32) -> u32 {
+    typed_call!(FAMILY, 0x00ec_ccc1, lock_exit(e));
+    let stored = typed_call!(FAMILY, 0x00ec_6468, runtime::onexit_nolock(e, function));
+    typed_call!(FAMILY, 0x00ec_6589, onexit_finally(e));
+    stored
 }
 
 // Typed from 00ecd1be
@@ -100,6 +105,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_ccc1, lock_exit()),
         entry!(0x00ec_ccca, unlock_exit()),
         entry!(0x00ec_6589, onexit_finally()),
+        entry!(0x00ec_6553, onexit(u32) -> u32),
         entry!(0x00ec_d1be, heap_alloc_finally()),
         entry!(0x00ec_d178, v6_heap_alloc(u32) -> u32),
         entry!(0x00ed_e20b, callnewh(u32) -> u32),

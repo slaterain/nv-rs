@@ -21,8 +21,7 @@
 use super::{low_byte, low_word, math, signed, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__onexit` (`00ec6553`), `_msize` (`00ecd31f`) and `__realloc_crt` (`00ed0d70`), cdecl.
-const ONEXIT: u32 = 0x00ec_6553;
+/// `_msize` (`00ecd31f`) and `__realloc_crt` (`00ed0d70`), cdecl.
 const MSIZE: u32 = 0x00ec_d31f;
 const REALLOC_CRT: u32 = 0x00ed_0d70;
 /// The start and the end (one past the last word) of the table of exit functions, both kept
@@ -155,7 +154,11 @@ pub fn onexit_nolock(e: &mut Engine, function: u32) -> u32 {
 /// `_atexit`, cdecl, a function: `__onexit(function)`, and 0 when that answers it (nonzero), -1
 /// when it answers 0.
 pub fn atexit(e: &mut Engine, function: Ptr) -> i32 {
-    let stored = e.call(ONEXIT, &args![function.addr()]).u32();
+    let stored = typed_call!(
+        FAMILY,
+        0x00ec_6553,
+        super::exit_heap::onexit(e, function.addr())
+    );
     if stored != 0 {
         0
     } else {

@@ -182,6 +182,27 @@ fn stand_ins_named(e: &mut Engine, render: bool, dispatch: bool) {
     stand_ins_all(e, render, dispatch, true);
 }
 
+/// What the C runtime's `__onexit` (under `_atexit`) reaches: the exit lock's section (lock 8 of the
+/// table at `011c28a8`; `EnterCriticalSection` and `LeaveCriticalSection` do nothing), the pointers
+/// passing unchanged (no thread block: `TlsGetValue` answers 0; no `EncodePointer` or
+/// `DecodePointer` in `KERNEL32.DLL`: `GetProcAddress` answers 0) and the exit table
+/// (`__onexitbegin`, `__onexitend`) an empty block with room, whose size `_msize` answers. The
+/// function is stored in it and answered, so `_atexit` answers 0.
+fn exit_table(e: &mut Engine) {
+    const SIZE: u32 = 0x100;
+    e.map(0x011c_1000, 0x2000);
+    e.map(0x0127_1000, 0x1000);
+    e.mem.set_u32(0x011c_28e8, 0x011c_2f00);
+    for import in [0x00fd_f05c, 0x00fd_f100, 0x00fd_f044, 0x00fd_f0ac] {
+        e.register(import, |_, _| ret(0));
+    }
+    e.register(0x00fd_f198, |_, _| ret(0x7000_0000));
+    let table = e.mem.alloc(SIZE);
+    e.mem.set_u32(0x0127_1a8c, table);
+    e.mem.set_u32(0x0127_1a88, table);
+    e.register(0x00ec_d31f, |_, _| ret(SIZE));
+}
+
 /// [`stand_ins_named`], with the draw family's members the batch renderer reaches (the renderer's
 /// partition draw `00e6d310` and the shadow light shader's pass set-ups) stood in or not: a test that
 /// names the draw family has the real ones ([`draw_world`]), with what they call by address stood in.
@@ -229,9 +250,9 @@ fn stand_ins_all(e: &mut Engine, render: bool, dispatch: bool, draw: bool) {
     for addr in [0x00b7_a870, 0x00b6_3320] {
         e.register(addr, |_, _| ret(0));
     }
-    // `__onexit` (`00ec6553`): stores the function (answers it). `_atexit` above it is the CRT
-    // family's, so it runs: translated on one side, typed on the other where a test names the family.
-    e.register(0x00ec_6553, |_, a| ret(a[0]));
+    // `_atexit` and `__onexit` under it are the CRT family's, so they run: translated on one side,
+    // typed on the other where a test names the family.
+    exit_table(e);
     if draw {
         for addr in [
             // The pass end's flags (the draw family's: real where a test names it).

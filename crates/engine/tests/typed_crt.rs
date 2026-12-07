@@ -4585,11 +4585,15 @@ fn cinit() {
                 log(e, INIT_B, 0);
                 answer(e, 0)
             });
-            // `_atexit` (`00ec658f`) is a CRT native: `__onexit` logs the function it is handed
-            // and answers it (stored).
-            e.register(0x00ec_6553, |e, a| {
-                log(e, 0x6553, a[0]);
-                ret(a[0])
+            // `_atexit` and `__onexit` (`00ec658f`, `00ec6553`) are CRT natives: the exit table
+            // (its start and end, unencoded through the thread block's null pointers) is an empty
+            // block of 0x80 bytes whose size `_msize` answers, and the function is stored in it.
+            let table = e.mem.alloc(0x80);
+            e.mem.set_u32(0x0127_1a8c, table);
+            e.mem.set_u32(0x0127_1a88, table);
+            e.register(0x00ec_d31f, |e, a| {
+                log(e, 0xd31f, a[0]);
+                ret(0x80)
             });
             vec![case.word(0)]
         })
