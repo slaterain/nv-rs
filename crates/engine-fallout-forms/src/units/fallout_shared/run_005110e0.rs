@@ -140,6 +140,12 @@ pub fn fn_005110e0(e: &mut Engine, this: Ptr, result: Ptr) -> Ptr {
 /// all five words, `BGSOpenCloseForm::HandleActivate(reference, activator,
 /// 0)` runs, and with `004fd3c0` the radio hook `008325b0` gets whether the
 /// reference is opening or open (states 1 and 2). Answers true.
+///
+/// The seam at `0x511816` (JohnnyGuitar NVSE's `WriteRelCall` to
+/// `RadioTuneOnHook`, which calls the radio hook and then fires), after the
+/// radio hook: words the reference and whether it is opening or open; the
+/// answer is not read. Asked only while JohnnyGuitar's events are in
+/// ([`Engine::jg_events`]).
 pub fn fn_005113f0(
     e: &mut Engine,
     this: Ptr,
@@ -271,6 +277,9 @@ pub fn fn_005113f0(
         let state = e.call(OPEN_CLOSE_GET_OPEN_STATE, &args![reference]).u32();
         let opening = u32::from(state == 1 || state == 2);
         e.call(RADIO_008325B0, &args![reference, opening]);
+        if e.jg_events() {
+            e.site(0x0051_1816, &[reference, opening]);
+        }
     }
     true
 }
@@ -733,6 +742,50 @@ mod activation_tests {
         assert_eq!(calls_to(&e, RADIO_008325B0), vec![vec![reference, 1]]);
         assert!(calls_to(&e, PLAYER_004FCBD0).is_empty());
         assert!(calls_to(&e, GET_SOUND_HANDLE_BY_FILENAME).is_empty());
+    }
+
+    #[test]
+    fn activation_asks_the_jg_radio_seam_after_the_radio_hook() {
+        use engine_core::extend::{Owner, SiteSlot};
+        let run = |on: bool, radio: bool| {
+            let mut e = engine();
+            e.register(FORM_SOUND, |_, _| Ret::default());
+            if radio {
+                e.register(FORM_004FD3C0, |_, _| 1u32.into_ret());
+            } else {
+                e.register(FORM_004FD3C0, |_, _| 0u32.into_ret());
+            }
+            let reference = object(&mut e, 0x0031_0000, vec![]);
+            let this = e.mem.alloc(0x90);
+            e.set_jg_events(on);
+            e.on_site(SiteSlot::new(Owner::JohnnyGuitar, 0x0051_1816), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0051_1816, a.to_vec()));
+                None
+            });
+            e.call_log = Some(vec![]);
+            assert!(e
+                .call(0x0051_13f0, &args![this, reference, 0u32, 0u32, 0u32, 0u32])
+                .bool());
+            let log: Vec<(u32, Vec<u32>)> = e
+                .call_log
+                .take()
+                .unwrap()
+                .into_iter()
+                .filter(|(a, _)| [0x0051_1816, RADIO_008325B0].contains(a))
+                .collect();
+            (reference, log)
+        };
+        let (reference, log) = run(true, true);
+        assert_eq!(
+            log,
+            [
+                (RADIO_008325B0, vec![reference, 1]),
+                (0x0051_1816, vec![reference, 1])
+            ]
+        );
+        let (reference, log) = run(false, true);
+        assert_eq!(log, [(RADIO_008325B0, vec![reference, 1])]);
+        assert!(run(true, false).1.is_empty());
     }
 
     #[test]

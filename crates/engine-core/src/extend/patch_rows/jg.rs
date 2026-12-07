@@ -4,7 +4,8 @@
 //! address, owner `super::JG`; the handlers are `crates/johnnyguitar`'s, in with its rows
 //! ("JohnnyGuitar's editor ids", "JohnnyGuitar installed"). The vtable slots it writes (its getter
 //! and setter on the form classes' +0x130 / +0x134, the nine classes that store a name wrapped,
-//! `SleepWaitMenu`'s click handler, `RaceSexMenu`'s destructor) need no row.
+//! `SleepWaitMenu`'s click handler, `RaceSexMenu`'s destructor, the actors' four process level
+//! moves, `TESReputation`'s change mark) need no row.
 //!
 //! Step "jg-systems": the game seams of the JohnnyGuitar systems its setters fill (map marker
 //! icons, reputation icons, NPC accuracy, dialogue response overrides, the barter filter, the barber
@@ -64,18 +65,41 @@ pub(in super::super) const SITES: &[Entry] = &[
     // `TESObjectCELL::SaveRenderFailureData` 005586e0, the reference's +0x130 (0055d480), its
     // `GetFormDetailedString` (0055d540), `InitItem` 0055d760 (three).
     row(0x0048_6903),
+    // `WriteRelCall(0x4CB976, HandleTakeBackItem)`: `InventoryChanges::RemoveStolenItems` 004cb5f0's
+    // removal of the item (`004c37d0`).
+    event(0x004c_b976),
+    // `RadioTuneOnHook<0x511816>` (a `ReplaceCall`): the activation 005113f0's radio call
+    // (`008325b0`), the event after it.
+    event(0x0051_1816),
     // `NPCAccuracy::Install`'s `HookNPCAccuracy<0x0524019>` (a `WriteRelCall` over the call):
     // FireWeapon's (00523150) call of the actor's stat 2 (008b0dd0) for the gun spread, its answer
     // times the multipliers.
     systems(0x0052_4019),
+    // `WriteRelCall(0x55678A, ..)` and `(0x557053, HandleSeenDataUpdateEvent)`: the cell's extra
+    // data list (`004610d0`) taken to store new seen data, in 00555f60 and
+    // `TESObjectCELL::GetIntSeenSection` 00556ef0.
+    event(0x0055_678a),
+    event(0x0055_7053),
     row(0x0055_8796),
     row(0x0055_d498),
     row(0x0055_d683),
     row(0x0055_df83),
     row(0x0055_e076),
     row(0x0055_e0cc),
+    // `WriteRelCall(0x572FF1, HandleLimbGoneEvent)`: `TESObjectREFR::SetDismembered` 00572fc0's
+    // dismemberment (`00430410`).
+    event(0x0057_2ff1),
+    // `RadioTuneOnHook<0x579C64>` and `<0x57A23A>`: 00579ac0's radio calls (start, stop).
+    event(0x0057_9c64),
+    event(0x0057_a23a),
     // `ReplaceCall(0x58D7BC, hk_SetFormEditorID)`: `BGSDefaultObjectManager`'s constructor.
     row(0x0058_d7bc),
+    // `WriteRelJump(0x60CA24, OnQuestStartStopEventAsm)`: the epilogue of 0060c9c0, the quest's
+    // enabled bit set or cleared.
+    event(0x0060_ca24),
+    // `WriteRelCall(0x60CB5A, HandleQuestFail)`: `TESQuest::SetFailed` 0060caf0's quest name shown
+    // (`0077a480`).
+    event(0x0060_cb5a),
     // `ExtraReputationIcons::Install`'s call detours: the level box's icon (`006167d0`, both
     // paths of 006155f0) ...
     systems(0x0061_56a2),
@@ -99,6 +123,9 @@ pub(in super::super) const SITES: &[Entry] = &[
     event(0x0066_ee50),
     // `ReplaceCall(0x66FF57, hk_SetFormEditorID)`: `ActorValueInfo`'s constructor (0066fe40).
     row(0x0066_ff57),
+    // `WriteRelCall(0x7052B8, HandleOnGeneralSubtitleEvent)`: `Interface::ShowSubtitle` 00705210's
+    // `HUDMainMenu::ShowSubtitle` (`00774fd0`).
+    event(0x0070_52b8),
     // `ReplaceCall(.., GetNameForConsole)`: the console's selected reference
     // (`InterfaceManager::DisplayCurrentPickRef` 00710ad0; `MenuConsole::Idle` below).
     row(0x0071_0bfc),
@@ -116,6 +143,9 @@ pub(in super::super) const SITES: &[Entry] = &[
     // ... and 0072dc30's refill (the player's list, the vendor's).
     systems(0x0072_e1be),
     systems(0x0072_e207),
+    // `WriteRelCall(0x7630FD, HandleOnNPCResponseEvent)`: `DialogMenu::LoadNextScreen` 00762ff0's
+    // move to the topic's next response (`0083e110`).
+    event(0x0076_30fd),
     // `WriteRelCall(0x776010, HandleCrosshairEvent)`: `HUDMainMenu::SetInfoForRef` 00775a00's target
     // type
     // (`00579280`).
@@ -141,6 +171,9 @@ pub(in super::super) const SITES: &[Entry] = &[
     // return reaches (the common tail after its last sound handle destructor, and the jumps from
     // 0x89D95C, 0x89D985, 0x89DAEF and 0x89DF2A).
     event(0x0089_f4a4),
+    // `WriteRelCall(0x8F24A1, GetExtraDataListHook)`: the take-back package 008f21f0's extra data
+    // list of the actor (`005d43c0`) before its merchant container test.
+    event(0x008f_24a1),
     // `WriteRelCall(0x943748, HandlePreRenderEvent)`: `PlayerCharacter::Update` 0093e860's dialogue
     // test (`007050d0`).
     event(0x0094_3748),

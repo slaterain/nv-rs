@@ -36,6 +36,12 @@ fn game(installed: bool) -> Engine {
             e.map(at, len);
         }
     }
+    // The actors' and `TESReputation`'s vtables (their process level moves and change mark).
+    for (at, len) in [(0x0108_4000, 0x7000), (0x0104_b000, 0x1000)] {
+        if !e.mem.is_mapped(at) {
+            e.map(at, len);
+        }
+    }
     e.mem.set_u32(SLEEP_WAIT_CLICK_SLOT, OWN_CLICK);
     e.register(OWN_CLICK, |_, w| {
         CLICKS.with(|c| c.borrow_mut().push(w.to_vec()));
@@ -609,3 +615,12 @@ fn selection_change_fires_with_the_frontmost_menu() {
     e.site(0x0071_8059, &[manager, 0x5200, 0xfc3, 1]);
     assert_eq!(calls(), [(any, vec![u32::MAX])]);
 }
+
+#[path = "fn_event/actors_tests.rs"]
+mod actors_tests;
+#[path = "fn_event/dialogue_tests.rs"]
+mod dialogue_tests;
+#[path = "fn_event/quests_tests.rs"]
+mod quests_tests;
+#[path = "fn_event/world_tests.rs"]
+mod world_tests;

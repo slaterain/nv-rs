@@ -6,11 +6,17 @@
 //! button (`SetJohnnyOnSleepWaitEventHandler`) and the render updates
 //! (`SetJohnnyOnRenderUpdateEventHandler`).
 //!
+//! The other events' commands are in [`quests`], [`world`], [`actors`] and [`dialogue`].
+//!
 //! Each reads its arguments (`ExtractArgsEx`: add or remove, the script, the flags, the filter) and
 //! acts only on a read that succeeded with a script (`IS_TYPE(script, Script)`); "add" is any
 //! non-zero first argument. The result is left alone.
 
+pub mod actors;
+pub mod dialogue;
 pub mod events;
+pub mod quests;
+pub mod world;
 
 use super::Handlers;
 use engine_core::prelude::*;
@@ -45,6 +51,10 @@ const DAMAGE_THRESHOLD: i32 = 76;
 /// "installed").
 pub fn install(e: &mut Engine) {
     events::install(e);
+    quests::install(e);
+    world::install(e);
+    actors::install(e);
+    dialogue::install(e);
 }
 
 /// The common head: the read, and the script when the read succeeded with one.
@@ -52,6 +62,18 @@ fn read_script(e: &mut Engine, a: &CommandArgs) -> Option<Read> {
     let read = Read::of(e, a);
     let script = read.form(1);
     (read.ok && script != 0 && e.mem.u32(script) == SCRIPT_VTABLE).then_some(read)
+}
+
+/// The body of an event of one form filter (the form argument; none: every form passes), the
+/// submodules' quest, seen data, radio and reputation events.
+fn set_on_form(e: &mut Engine, w: &[u32], event: Event) -> Ret {
+    let a = CommandArgs::new(w);
+    if let Some(read) = read_script(e, &a) {
+        let filter = [read.form(3)];
+        let toggle = read.int(0, 0) != 0;
+        events::set(e, event, read.form(1), &filter, toggle, 0);
+    }
+    handled(true)
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
