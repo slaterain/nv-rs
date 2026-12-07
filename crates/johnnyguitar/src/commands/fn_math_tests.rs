@@ -188,7 +188,8 @@ fn world_to_screen_through_its_record() {
     let reference = e.mem.alloc(0x40);
     e.mem.set_u8(reference + 4, 0x3a);
     for (i, v) in [1.0f32, 2.0, 1.0].into_iter().enumerate() {
-        e.mem.set_f32(reference + REF_POSITION + 4 * i as u32, v);
+        e.mem
+            .set_f32(reference + world_to_screen::REF_POSITION + 4 * i as u32, v);
     }
     script_ref(&mut e, 1, reference);
     let mut call_it = |p: [f64; 3], mode: i32, with_reference: bool| {

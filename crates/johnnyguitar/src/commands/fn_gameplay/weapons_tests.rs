@@ -2,6 +2,7 @@
 //! stood in and the actors, weapons, poisons, nodes, forms and highlights built here.
 
 use super::*;
+use crate::commands::fn_gamebryo::scene::{ADD_STRING, GET_OBJECT_BY_NAME, STRING_COUNT};
 use crate::systems::test_forms::*;
 use crate::test_support::{line, s as string_arg, RESULT};
 use nvse::vars::{Container, Data};

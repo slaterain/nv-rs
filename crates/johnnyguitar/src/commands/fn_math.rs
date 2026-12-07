@@ -2,7 +2,10 @@
 //! `Lerp`, `Sign`), the colour conversions (`GetRGBColor`, `HSVtoRGB`, `RGBtoHSV`), the distance
 //! between two points (`GetVector3DDistance`), the player's fields of view (`GetPlayerCamFOV`,
 //! `GetPackedPlayerFOV`), and the world-to-screen projection with its camera copy
-//! (`WorldToScreen`, `JGLegacyWorldToScreen`, `GetCameraTranslation`).
+//! (`WorldToScreen`, `JGLegacyWorldToScreen`, `GetCameraTranslation`). The commands on
+//! scene-graph nodes and `JGLegacyWorldToScreen` are in [`nodes`].
+
+pub mod nodes;
 
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
@@ -328,13 +331,10 @@ fn get_packed_player_fov(e: &mut Engine, w: &[u32]) -> Ret {
 
 // ---- the projection ----
 
-/// `TESObjectREFR::GetPosition`: the reference's position (+0x30, three floats).
-const REF_POSITION: u32 = 0x30;
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_WorldToScreen_Execute.
 /// The point (plus the reference's position when one is given) projected with the camera copy
-/// ([`crate::world_to_screen`]): 1 when on screen, else 0; the projected x, y, z into the three
+/// ([`crate::world_to_screen::project_point`]): 1 when on screen, else 0; the projected x, y, z into the three
 /// variables either way. A failed read writes nothing.
 fn world_to_screen(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
@@ -344,21 +344,10 @@ fn world_to_screen(e: &mut Engine, w: &[u32]) -> Ret {
         return handled(true);
     }
     let outs = [read.local(0), read.local(1), read.local(2)];
-    let mut p = [read.float(3, 0.0), read.float(4, 0.0), read.float(5, 0.0)];
+    let p = [read.float(3, 0.0), read.float(4, 0.0), read.float(5, 0.0)];
     let handling = read.int(6, 0) as i32;
     let reference = read.form(7);
-    if reference != 0 {
-        for (i, v) in p.iter_mut().enumerate() {
-            *v += e.mem.f32(reference + REF_POSITION + 4 * i as u32);
-        }
-    }
-    let camera = crate::world_to_screen::camera(e);
-    let (on, out) = crate::world_to_screen::project(
-        &camera,
-        p,
-        handling,
-        crate::world_to_screen::ZERO_TOLERANCE,
-    );
+    let (on, out) = crate::world_to_screen::project_point(e, p, handling, reference);
     a.set_result(e, if on { 1.0 } else { 0.0 });
     for (local, v) in outs.into_iter().zip(out) {
         set_var(e, local, f64::from(v));

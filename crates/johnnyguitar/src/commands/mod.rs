@@ -11,6 +11,7 @@ pub mod fn_dial;
 pub mod fn_event;
 pub mod fn_file;
 pub mod fn_form;
+pub mod fn_gamebryo;
 pub mod fn_gameplay;
 pub mod fn_math;
 pub mod fn_mediaset;
@@ -27,6 +28,7 @@ pub type Handlers = &'static [(u32, AbiFn, Option<AbiFn>)];
 pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
     fn_math::COMMANDS
         .iter()
+        .chain(fn_math::nodes::COMMANDS)
         .chain(fn_utility::COMMANDS)
         .chain(fn_utility::menus::COMMANDS)
         .chain(fn_utility::animation::COMMANDS)
@@ -57,6 +59,9 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_gameplay::holotape::COMMANDS)
         .chain(fn_gameplay::menus_hud::COMMANDS)
         .chain(fn_gameplay::world::COMMANDS)
+        .chain(fn_gamebryo::nodes::COMMANDS)
+        .chain(fn_gamebryo::particles::COMMANDS)
+        .chain(fn_gamebryo::properties::COMMANDS)
         .chain(fn_ui::COMMANDS)
         .chain(fn_ui::map::COMMANDS)
         .chain(fn_ui::menus::COMMANDS)
