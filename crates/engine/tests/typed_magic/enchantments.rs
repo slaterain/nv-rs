@@ -7,6 +7,7 @@
 //! the free, the effect item's destructor and cost, the `MagicItem` destructor and the "can not
 //! wear" test are logging stand-ins.
 
+use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::enchantment_item::{self as ench, EnchantmentItem};
@@ -38,13 +39,6 @@ const TYPE_ENCHANTMENT_ITEM: u32 = 0x0118_3594;
 /// The effect setting flags the code asks about.
 const FLAG_20000: u32 = 0x0002_0000;
 const FLAG_400000: u32 = 0x0040_0000;
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
 
 /// What the forms family's `TESForm` constructor and destructor do in place where their
 /// translations call: the base component's constructor, the empty list's constructor and the

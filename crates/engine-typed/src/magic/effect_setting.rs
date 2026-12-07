@@ -132,13 +132,13 @@ const RTTI_EFFECT_SHADER: u32 = 0x0118_3918;
 /// The formatted warning (`cdecl`, variadic; an extender may replace it).
 const WARNING: u32 = 0x005b_5e40;
 /// `BSSimpleList`: emptying a list, adding an item (by its address) and counting the items.
-const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_ADD: u32 = 0x005a_e3d0;
+pub(super) const LIST_CLEAR: u32 = 0x0047_0470;
+pub(super) const LIST_ADD: u32 = 0x005a_e3d0;
 const LIST_COUNT: u32 = 0x005a_e380;
 /// `InitItem`'s first test (`thiscall`, bool: true skips it all).
 const INIT_ITEM_SKIPPED: u32 = 0x0040_13e0;
 /// Whether any bit of `mask` is set in `data.iFlags` (+0x58): `0058cba0(effect, mask)`.
-const TEST_DATA_FLAGS: u32 = 0x0058_cba0;
+pub(super) const TEST_DATA_FLAGS: u32 = 0x0058_cba0;
 /// The full name copied into a string (`004046b0(form, out)`), the string's destructor, the string
 /// setter, and the two comparisons `StrCmp` picks from (`cdecl(text, other)`).
 const GET_FULL_NAME_COPY: u32 = 0x0040_46b0;
@@ -203,7 +203,7 @@ fn component(this: Ptr<EffectSetting>, offset: u32) -> Ptr {
 }
 
 /// The form id of `form` (`0084e3a0`).
-fn form_id(e: &mut Engine, form: u32) -> u32 {
+pub(super) fn form_id(e: &mut Engine, form: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form))
 }
 
@@ -218,7 +218,7 @@ fn node_next(e: &mut Engine, node: u32) -> u32 {
 }
 
 /// The form `id` names (`004839c0`).
-fn form_by_id(e: &mut Engine, id: u32) -> u32 {
+pub(super) fn form_by_id(e: &mut Engine, id: u32) -> u32 {
     typed_call!(
         forms::FAMILY,
         0x0048_39c0,

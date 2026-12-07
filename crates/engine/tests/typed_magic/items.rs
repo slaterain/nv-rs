@@ -12,6 +12,7 @@
 //! bound object's constructor) are doubles too and go by address here; their direct runs are
 //! `typed_forms`'.
 
+use super::{ret, st0};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::{self, alchemy_item, effect_archetype, ingredient_item};
@@ -79,20 +80,6 @@ const TAGS: &[u32] = &[
     0x4154_4144, // DATA
     0x1234_5678,
 ];
-
-fn ret(word: u32) -> Ret {
-    Ret {
-        eax: word,
-        ..Ret::default()
-    }
-}
-
-fn st0(value: f64) -> Ret {
-    Ret {
-        st0: value,
-        ..Ret::default()
-    }
-}
 
 fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
     Ret::default()

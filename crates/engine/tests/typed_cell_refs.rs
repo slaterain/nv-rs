@@ -12316,7 +12316,7 @@ fn xs_remove_head(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-/// The forms and save families' functions the save and load functions call as typed calls, which
+/// The forms, save and magic families' functions the save and load functions call as typed calls, which
 /// stand in here (so by address).
 const XS_TYPED_STAND_INS: &[u32] = &[
     0x0048_39c0,
@@ -12327,6 +12327,8 @@ const XS_TYPED_STAND_INS: &[u32] = &[
     0x0047_cdb0,
     0x0047_d130,
     0x0047_e340,
+    0x0082_54c0,
+    0x0082_5550,
 ];
 
 /// What the save and load functions do in place where their translations call (on top of the

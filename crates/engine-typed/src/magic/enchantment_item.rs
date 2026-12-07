@@ -46,7 +46,7 @@ image! {
 }
 
 /// The `MagicItem` base's and the effect item list's offsets in the form.
-const MAGIC_ITEM: u32 = 0x18;
+pub(super) const MAGIC_ITEM: u32 = 0x18;
 const EFFECT_LIST: u32 = 0x24;
 
 /// `MagicItemForm`'s and `EnchantmentItem`'s three vtables (+0, +0x18, +0x24).
@@ -59,13 +59,13 @@ const CHUNK_TAG: u32 = 0x5449_4e45;
 
 /// The RTTI type descriptors the casts name: `TESForm`, `TESObject`, `TESBoundObject`,
 /// `TESBipedModelForm`, `TESObjectWEAP`, `TESEnchantableForm`, `MagicItem` and `EnchantmentItem`.
-const TYPE_TES_FORM: u32 = 0x0118_3028;
+pub(super) const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_TES_OBJECT: u32 = 0x0118_3128;
 const TYPE_TES_BOUND_OBJECT: u32 = 0x0118_3108;
 const TYPE_TES_BIPED_MODEL_FORM: u32 = 0x0118_3978;
 const TYPE_TES_OBJECT_WEAP: u32 = 0x0118_3998;
 const TYPE_TES_ENCHANTABLE_FORM: u32 = 0x0118_39b4;
-const TYPE_MAGIC_ITEM: u32 = 0x0118_3140;
+pub(super) const TYPE_MAGIC_ITEM: u32 = 0x0118_3140;
 const TYPE_ENCHANTMENT_ITEM: u32 = 0x0118_3594;
 
 /// The effect flag that marks an effect for the body (`EffectSetting` flags, +0x58).
@@ -85,26 +85,26 @@ const MAGIC_ITEM_DESTRUCT: u32 = 0x0040_a140;
 const EFFECT_HAS_FLAG: u32 = 0x0040_3e60;
 const EXTRA_GET_CAN_NOT_WEAR: u32 = 0x0041_8b10;
 const SET_FLAGS: u32 = 0x0040_e230;
-const FLAGS_HAVE: u32 = 0x0040_e210;
+pub(super) const FLAGS_HAVE: u32 = 0x0040_e210;
 const WORD_AT_38: u32 = 0x009e_32d0;
-const WORD_AT_3C: u32 = 0x0063_9b40;
+pub(super) const WORD_AT_3C: u32 = 0x0063_9b40;
 const SET_WORD_AT_38: u32 = 0x0040_e500;
 const SET_WORD_AT_34: u32 = 0x008d_7dc0;
 const FREE: u32 = 0x0040_1030;
 
 /// `object` as `target` from `source` through `__RTDynamicCast`, or 0.
-fn cast(e: &mut Engine, object: u32, source: u32, target: u32) -> u32 {
+pub(super) fn cast(e: &mut Engine, object: u32, source: u32, target: u32) -> u32 {
     e.call(DYNAMIC_CAST, &args![object, 0u32, source, target, 0u32])
         .u32()
 }
 
 /// The form's type byte (`00401170`).
-fn form_type(e: &mut Engine, form: u32) -> u32 {
+pub(super) fn form_type(e: &mut Engine, form: u32) -> u32 {
     e.call(FORM_TYPE, &args![form]).u32()
 }
 
 /// The casting type (`005f36f0`, the word at +0x34).
-fn casting_type(e: &mut Engine, form: u32) -> u32 {
+pub(super) fn casting_type(e: &mut Engine, form: u32) -> u32 {
     typed_call!(
         ai::FAMILY,
         0x005f_36f0,
@@ -127,7 +127,7 @@ fn biped_flag(e: &mut Engine, biped: u32) -> bool {
 }
 
 /// Whether `effect` (an effect setting) has a flag of `mask` (`00403e60`).
-fn effect_has(e: &mut Engine, effect: u32, mask: u32) -> bool {
+pub(super) fn effect_has(e: &mut Engine, effect: u32, mask: u32) -> bool {
     e.call(EFFECT_HAS_FLAG, &args![effect, mask]).bool()
 }
 
@@ -144,7 +144,7 @@ fn store_vtables(e: &mut Engine, this: Ptr<EnchantmentItem>, vtables: [u32; 3]) 
 }
 
 /// `other`, a `MagicItem`, as an `EnchantmentItem` form, or 0.
-fn as_enchantment(e: &mut Engine, other: u32) -> u32 {
+pub(super) fn as_enchantment(e: &mut Engine, other: u32) -> u32 {
     cast(e, other, TYPE_MAGIC_ITEM, TYPE_ENCHANTMENT_ITEM)
 }
 

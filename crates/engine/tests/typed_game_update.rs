@@ -2991,6 +2991,8 @@ const PW_IN_PLACE: &[u32] = &[
 /// The other families' functions the batch's typed calls reach: by address here, standing in (the
 /// leaf family's point and bound and the C runtime's `_ftol2_sse` run their translations).
 const PW_OTHER: &[u32] = &[
+    // Whether an effect on the player harms its health.
+    0x0082_2e00,
     // The player's steps' (batch 4).
     0x0093_06d0,
     0x008b_70d0,

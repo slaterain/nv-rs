@@ -6687,6 +6687,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
         (0x0040_69d4, "magic"),
+        (0x0082_36fd, "magic"),
         (0x00b5_cd2a, "scene_node"),
         (0x0059_3fbc, "scripts"),
         (0x0059_49d4, "scripts"),

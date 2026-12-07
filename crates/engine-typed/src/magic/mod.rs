@@ -18,8 +18,8 @@
 //!   (`effectsettingcollection.rs`).
 //! - [`enchantment_item`]: the unit `enchantmentitem` (`enchantmentitem.rs`).
 //! - [`ingredient_item`]: the unit `ingredientitem` (`ingredientitem.rs`).
-//! - [`magic_target`]: the unit `fallout/magic/magictarget` (`magictarget.rs`), in part: the update,
-//!   the dispels, the merging of effects, the addiction roll and the removal.
+//! - [`magic_target`]: the unit `fallout/magic/magictarget` (`magictarget.rs`).
+//! - [`magic_target_adding`]: the same unit's functions that add an effect.
 
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::AbiFn;
@@ -32,6 +32,7 @@ pub mod effect_setting_collection;
 pub mod enchantment_item;
 pub mod ingredient_item;
 pub mod magic_target;
+pub mod magic_target_adding;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(51);
@@ -57,5 +58,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(enchantment_item::funcs());
     all.extend(ingredient_item::funcs());
     all.extend(magic_target::funcs());
+    all.extend(magic_target_adding::funcs());
     all
 }

@@ -11,6 +11,7 @@
 //! status list (its `Register` makes an entry from the effect, its destructor only logs). The usage
 //! monitor setting (`00408b50`) and the conditions' address (`00409140`) run as the game's.
 
+use super::{block, ret, st0};
 use engine_core::extend::{jip_patches, Owner, SiteSlot};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
@@ -55,29 +56,6 @@ const CHUNK_EFID: u32 = 0x4449_4645;
 /// The most nodes a list walk or bytes a string walk of the stand-ins takes: a list the code under
 /// test left circular, or a string it left unterminated, fails the test instead of hanging it.
 const WALK_LIMIT: u32 = 0x1000;
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
-
-fn st0(value: f64) -> Ret {
-    Ret {
-        st0: value,
-        ..Ret::default()
-    }
-}
-
-/// A block holding `words`.
-fn block(e: &mut Engine, size: u32, words: &[u32]) -> u32 {
-    let at = e.mem.alloc(size);
-    for (i, w) in words.iter().enumerate() {
-        e.mem.set_u32(at + 4 * i as u32, *w);
-    }
-    at
-}
 
 /// The C string at `at`.
 fn c_string(e: &Engine, at: u32) -> Vec<u8> {

@@ -66,9 +66,9 @@ const ENTRY_POINT_RADIATION: u32 = 0x2c;
 /// `GetCostliestEffect`'s range that takes any range.
 const ANY_RANGE: u32 = 3;
 /// `GetEffectScore`'s actor value that takes any actor value.
-const ANY_ACTOR_VALUE: u32 = 0x4d;
+pub(super) const ANY_ACTOR_VALUE: u32 = 0x4d;
 /// The setting flag (4) that makes an effect's score count against the total.
-const DETRIMENTAL_FLAG: u32 = 4;
+pub(super) const DETRIMENTAL_FLAG: u32 = 4;
 /// The archetype flags `004064b0` asks of the `00403c80` table.
 const ARCHETYPE_FLAGS: u32 = 0x7c;
 /// The size of an effect item.
@@ -96,16 +96,16 @@ const FREE: u32 = 0x0040_1030;
 /// `GetDuration`, `GetMagnitude`, `GetCost(actor)` (`ST0`), `GetEffectName(string)`,
 /// `Load(file, name)`, whether it differs from another, the word `HasScript` compares, the
 /// constructor (`setting`) and the copy constructor (`source`).
-const ITEM_IS_USAGE_MONITOR: u32 = 0x0040_4730;
-const ITEM_IS_HOSTILE: u32 = 0x0040_4710;
+pub(super) const ITEM_IS_USAGE_MONITOR: u32 = 0x0040_4730;
+pub(super) const ITEM_IS_HOSTILE: u32 = 0x0040_4710;
 const ITEM_GET_AREA: u32 = 0x0040_4420;
 const ITEM_GET_ASSOCIATED_SKILL: u32 = 0x0040_4650;
-const ITEM_GET_DURATION: u32 = 0x0040_44d0;
-const ITEM_GET_MAGNITUDE: u32 = 0x0040_4390;
+pub(super) const ITEM_GET_DURATION: u32 = 0x0040_44d0;
+pub(super) const ITEM_GET_MAGNITUDE: u32 = 0x0040_4390;
 const ITEM_GET_COST: u32 = 0x0040_3f80;
-const ITEM_GET_EFFECT_NAME: u32 = 0x0040_4670;
+pub(super) const ITEM_GET_EFFECT_NAME: u32 = 0x0040_4670;
 const ITEM_LOAD: u32 = 0x0040_4120;
-const ITEM_DIFFERS: u32 = 0x0040_42a0;
+pub(super) const ITEM_DIFFERS: u32 = 0x0040_42a0;
 const ITEM_SCRIPT_WORD: u32 = 0x0040_45e0;
 const ITEM_CONSTRUCT: u32 = 0x0040_3b30;
 const ITEM_COPY: u32 = 0x0040_3ca0;
@@ -115,9 +115,9 @@ const CONDITION_IS_TRUE: u32 = 0x0068_0c60;
 /// actor value, the actor value (`+0x9c`) and the archetype (`+0x98`).
 const SETTING_HAS_FLAG: u32 = 0x0040_3e60;
 const SETTING_NAME: u32 = 0x0040_46b0;
-const SETTING_HAS_ACTOR_VALUE: u32 = 0x0040_3c60;
+pub(super) const SETTING_HAS_ACTOR_VALUE: u32 = 0x0040_3c60;
 const SETTING_ACTOR_VALUE: u32 = 0x0058_6150;
-const SETTING_ARCHETYPE: u32 = 0x0081_0fd0;
+pub(super) const SETTING_ARCHETYPE: u32 = 0x0081_0fd0;
 /// Cdecl (archetype, mask): whether the archetype's row has a flag of the mask.
 const ARCHETYPE_HAS_FLAG: u32 = 0x0040_3c80;
 /// Cdecl (float): the effect cost's rounding (`ST0`).
@@ -133,11 +133,11 @@ const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_EFFECT_SETTING: u32 = 0x0118_37c4;
 /// The 8-byte string's destructor (thiscall).
-const STRING_DESTRUCT: u32 = 0x0040_37d0;
+pub(super) const STRING_DESTRUCT: u32 = 0x0040_37d0;
 /// Cdecl (buffer, size, text): copies and appends; (buffer, size, format, ...): formats.
 const BUFFER_COPY: u32 = 0x0040_6d30;
 const BUFFER_APPEND: u32 = 0x0040_6d50;
-const BUFFER_FORMAT: u32 = 0x0040_6d00;
+pub(super) const BUFFER_FORMAT: u32 = 0x0040_6d00;
 /// Cdecl (actor value, mask): whether the actor value has a flag of the mask.
 const VALUE_HAS_FLAG: u32 = 0x0040_6d70;
 /// Cdecl (float): the duration's whole part as a float (`ST0`), and as an integer.
@@ -149,11 +149,11 @@ const PLAYER_MEDICINE_MULT: u32 = 0x008b_ebb0;
 const PLAYER_FOOD_MULT: u32 = 0x008b_ec80;
 const PLAYER_RADIATION_RESISTANCE_MULT: u32 = 0x008c_4330;
 /// `BGSEntryPoint::HandleEntryPoint` (cdecl: entry point, actor, address of the float).
-const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
+pub(super) const HANDLE_ENTRY_POINT: u32 = 0x005e_58f0;
 /// `ActorValue::GetActorValueAbbreviation` (cdecl).
 const ACTOR_VALUE_ABBREVIATION: u32 = 0x0066_eb00;
 /// The player, and the effect item `Load` made last (its conditions follow it).
-const PLAYER: u32 = 0x011d_ea3c;
+pub(super) const PLAYER: u32 = 0x011d_ea3c;
 const CURRENT_EFFECT_ITEM: u32 = 0x011c_33d4;
 /// `"{unknown}"`, the warnings and the menu text's pieces (`"\n"`, `", "`, `"%s %+i"`,
 /// `"%s %+i(%d%c)"`, `"%s %+i(%.1f%c)"`).
@@ -169,7 +169,7 @@ const VALUE_FORMAT: u32 = 0x0101_2608;
 const VALUE_WHOLE_DURATION_FORMAT: u32 = 0x0101_2610;
 const VALUE_DURATION_FORMAT: u32 = 0x0101_2620;
 /// The doubles `0.0`, `3600.0` and `60.0`.
-const ZERO_DOUBLE: u32 = 0x0101_2060;
+pub(super) const ZERO_DOUBLE: u32 = 0x0101_2060;
 const HOUR_DOUBLE: u32 = 0x0101_2640;
 const MINUTE_DOUBLE: u32 = 0x0101_2638;
 /// The chunk tags `Load` reads: `"CTDA"` (a condition) and `"EFID"` (an effect).
@@ -177,18 +177,18 @@ const CHUNK_CTDA: u32 = 0x4144_5443;
 const CHUNK_EFID: u32 = 0x4449_4645;
 
 /// Whether an embedded list is empty (`008256d0`: both its words zero).
-fn list_is_empty(e: &mut Engine, list: u32) -> bool {
+pub(super) fn list_is_empty(e: &mut Engine, list: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list))
 }
 
 /// The item of a list node (`006815c0`: the node is its item's slot).
-fn node_item(e: &mut Engine, node: u32) -> u32 {
+pub(super) fn node_item(e: &mut Engine, node: u32) -> u32 {
     let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
     e.mem.u32(slot)
 }
 
 /// The node after `node` (`00726070`), 0 at the end.
-fn next_node(e: &mut Engine, node: u32) -> u32 {
+pub(super) fn next_node(e: &mut Engine, node: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node))
 }
 
@@ -214,7 +214,7 @@ fn item_range(e: &mut Engine, item: u32) -> u32 {
 }
 
 /// An effect item's setting (`00825c00`: the word at `+0x14`).
-fn item_setting(e: &mut Engine, item: u32) -> u32 {
+pub(super) fn item_setting(e: &mut Engine, item: u32) -> u32 {
     typed_call!(
         scene::FAMILY,
         0x0082_5c00,
@@ -228,7 +228,7 @@ fn left_out(e: &mut Engine, item: u32) -> bool {
 }
 
 /// The characters of a string (`00559450`: its word at +0).
-fn characters(e: &mut Engine, string: u32) -> u32 {
+pub(super) fn characters(e: &mut Engine, string: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, string))
 }
 

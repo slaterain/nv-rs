@@ -8,6 +8,7 @@
 //! copy and the string helpers, the allocator and the constructor, and the virtual slots. The getters
 //! and setters of the effect's fields, the byte swaps, `__sptype` and the rest run translated.
 
+use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::magic::{
@@ -86,13 +87,6 @@ const COUNTS: &[u32] = &[
     0x0100_0001,
     0xfeff_ffff,
 ];
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
 
 fn log(e: &mut Engine, tag: u32, word: u32) {
     let n = e.mem.u32(LOG);

@@ -22,6 +22,7 @@ use super::{
     word_at, EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE, OPERATOR_NEW,
 };
 use crate::crt::low_byte;
+use crate::magic::{self, magic_target};
 use crate::{cell_refs, forms, save};
 use engine_core::extend::jip_patches;
 use engine_core::x87::x87_quiet_bits;
@@ -96,9 +97,7 @@ const SCRIPT_LOCALS_FINISH: u32 = 0x005a_a090;
 const MODEL_SWAP_INDEX: u32 = 0x0047_5920;
 const MODEL_SWAP_OF_INDEX: u32 = 0x0047_59a0;
 const MAGIC_ITEM_ID: u32 = 0x0040_a1e0;
-const MAGIC_TARGET_ID: u32 = 0x0082_54c0;
 const MAGIC_ITEM_OF: u32 = 0x0040_a250;
-const MAGIC_TARGET_OF_ID: u32 = 0x0082_5550;
 const EFFECTS_SAVE: u32 = 0x0080_6a10;
 const EFFECTS_LOAD: u32 = 0x0080_6a90;
 const EFFECTS_RESOLVE: u32 = 0x0080_6b00;
@@ -636,7 +635,11 @@ fn save_payload(e: &mut Engine, buffer: u32, extra: u32, kind: u8, flag: u32) {
             save_id(e, buffer, caster_id);
             let target = word_at(e, extra, 0x1c);
             let target_id = if target != 0 {
-                e.call(MAGIC_TARGET_ID, &args![target]).u32()
+                typed_call!(
+                    magic::FAMILY,
+                    0x0082_54c0,
+                    magic_target::target_form_id(e, Ptr::new(target))
+                )
             } else {
                 0
             };
@@ -1697,7 +1700,11 @@ pub fn fix_up_loaded(e: &mut Engine, this: u32, buffer: u32, form: u32) {
         let target = if id == 0 {
             0
         } else {
-            e.call(MAGIC_TARGET_OF_ID, &args![id]).u32()
+            typed_call!(
+                magic::FAMILY,
+                0x0082_5550,
+                magic_target::target_by_form_id(e, id)
+            )
         };
         e.mem.set_u32(extra.wrapping_add(0x1c), target);
         resolve(e, extra, 0x20, RTTI_TES_OBJECT_REFR);
