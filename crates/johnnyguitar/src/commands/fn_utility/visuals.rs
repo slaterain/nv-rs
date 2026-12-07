@@ -3,6 +3,7 @@
 //! a block's transform in a reference's 3D (`SetBlockTransform`) and a screen splatter with the
 //! script's own textures (`TriggerScreenSplatterEx`).
 
+use crate::commands::fn_gamebryo::scene::object_by_name;
 use crate::commands::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::{arg_in_buffer, Read};
@@ -76,12 +77,6 @@ const PLAYER: u32 = 0x011d_ea3c;
 const REFR_RENDER_STATE: u32 = 0x64;
 const RENDER_STATE_ROOT: u32 = 0x14;
 const GET_3D_SLOT: u32 = 0x1d0;
-/// `NiGlobalStringTable::AddString` (`00A5B690`, `cdecl`: the text; the handle, its reference
-/// count 8 bytes before it) and `BSUtilities::GetObjectByName` (`00C4B470`, `cdecl`: the scene,
-/// the `NiFixedString`'s address, whether to search the scene graph).
-pub(super) const ADD_STRING: u32 = 0x00a5_b690;
-pub(super) const STRING_COUNT: u32 = 8;
-const GET_OBJECT_BY_NAME: u32 = 0x00c4_b470;
 /// The block name's buffer (`char cBlockName[128]`).
 const BLOCK_NAME_SIZE: usize = 128;
 /// `NiAVObject::m_kLocal` (+0x34) and `m_kWorld` (+0x68), each an `NiTransform`: `m_kRotate`
@@ -107,46 +102,6 @@ fn root_3d(e: &mut Engine, reference: u32) -> u32 {
         };
     }
     e.vcall(reference, GET_3D_SLOT, &args![]).u32()
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Gamebryo/NiFixedString.cpp:
-// NiFixedString::NiFixedString(const char*) and ~NiFixedString, with
-// JG/internal/Game/Gamebryo/NiGlobalStringTable.cpp: DecRefCount.
-/// A temporary `NiFixedString` of `text` (`AddString`) whose address `f` is handed; then its count
-/// taken down (`InterlockedDecrement` at the handle's -8; nothing for a null handle). What `f`
-/// answers.
-pub(super) fn with_fixed_string(
-    e: &mut Engine,
-    text: &[u8],
-    f: impl FnOnce(&mut Engine, u32) -> u32,
-) -> u32 {
-    let size = 4 + (text.len() as u32 + 1).next_multiple_of(4);
-    e.with_stack(size, |e, block| {
-        let slot = block.addr();
-        let at = slot + 4;
-        e.mem.write(at, text);
-        e.mem.set_u8(at + text.len() as u32, 0);
-        let handle = e.call(ADD_STRING, &args![at]).u32();
-        e.mem.set_u32(slot, handle);
-        let found = f(e, slot);
-        let handle = e.mem.u32(slot);
-        if handle != 0 {
-            if let Some(count) = e.mem.atomic_u32(handle.wrapping_sub(STRING_COUNT)) {
-                count.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
-        found
-    })
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/Game/Bethesda/BSUtilities.cpp:
-// BSUtilities::GetObjectByName.
-/// The object named `text` in `scene` (the scene graph searched too), asked of `GetObjectByName`
-/// with a temporary `NiFixedString` ([`with_fixed_string`]).
-fn object_by_name(e: &mut Engine, scene: u32, text: &[u8]) -> u32 {
-    with_fixed_string(e, text, |e, name| {
-        e.call(GET_OBJECT_BY_NAME, &args![scene, name, 1u32]).u32()
-    })
 }
 
 /// The object's world transform (`world`) or its local one: its rotation from the three angles

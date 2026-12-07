@@ -4,10 +4,10 @@
 //! — and the open terminal menu drawn again (`RefreshTerminalMenu`). An item index counts from 0;
 //! -2 is the last item (`tList`'s `eListEnd`).
 
+use crate::commands::fn_form::{append, heap_allocate, heap_free};
 use crate::commands::{console_echo, Handlers};
 use crate::systems::{form_id, vtable};
 use engine_core::prelude::*;
-use engine_core::units::platform::MEMORY_MANAGER;
 use nvse::commands::string::assign_to_string_var;
 use nvse::commands::Read;
 use nvse::{handled, CommandArgs};
@@ -65,11 +65,6 @@ const ENTRY_CONSTRUCT: u32 = 0x0050_0960;
 const ENTRY_DESTRUCT: u32 = 0x0050_10f0;
 /// `tList`'s `eListEnd`, which `GetNthItem` takes for the last item.
 const LIST_END: i32 = -2;
-/// `MemoryManager::Allocate` and `Deallocate` (`00AA3E40`, `00AA4060`, `thiscall` on the manager):
-/// `BSMemory::malloc` and `BSMemory::free`.
-const ALLOCATE: u32 = 0x00aa_3e40;
-const DEALLOCATE: u32 = 0x00aa_4060;
-const NODE_SIZE: u32 = 8;
 /// `BSStringT<char>::Set` (`004037F0`, `thiscall`: the text, a minimum capacity of 0).
 const STRING_SET: u32 = 0x0040_37f0;
 /// The game's empty text (`01011584`), standing in for the `""` of `BSString::c_str`.
@@ -115,32 +110,6 @@ fn named_entry(e: &Engine, terminal: u32, index: u32) -> u32 {
     }
 }
 
-fn allocate(e: &mut Engine, size: u32) -> u32 {
-    e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32()
-}
-
-fn free(e: &mut Engine, block: u32) {
-    e.call(DEALLOCATE, &args![MEMORY_MANAGER, block]);
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameTypes.h: tList::Append.
-/// The item put at the list's end: into the last node when it holds none, else into a new node
-/// (the game's heap) after it.
-fn append(e: &mut Engine, head: u32, item: u32) {
-    let mut last = head;
-    while e.mem.u32(last + 4) != 0 {
-        last = e.mem.u32(last + 4);
-    }
-    if e.mem.u32(last) == 0 {
-        e.mem.set_u32(last, item);
-        return;
-    }
-    let node = allocate(e, NODE_SIZE);
-    e.mem.set_u32(node, item);
-    e.mem.set_u32(node + 4, 0);
-    e.mem.set_u32(last + 4, node);
-}
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameTypes.h: tList::RemoveNth.
 /// The node at `index`, which the list has, taken out: the head node takes its next node's item
 /// and link and that node is freed (alone, it just loses its item); another node is unlinked and
@@ -154,7 +123,7 @@ fn remove_nth(e: &mut Engine, head: u32, index: i32) {
         }
         e.mem.set_u32(head, e.mem.u32(next));
         e.mem.set_u32(head + 4, e.mem.u32(next + 4));
-        free(e, next);
+        heap_free(e, next);
         return;
     }
     let mut node = head;
@@ -163,7 +132,7 @@ fn remove_nth(e: &mut Engine, head: u32, index: i32) {
     }
     let removed = e.mem.u32(node + 4);
     e.mem.set_u32(node + 4, e.mem.u32(removed + 4));
-    free(e, removed);
+    heap_free(e, removed);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_terminal.cpp:
@@ -176,7 +145,7 @@ fn add_terminal_menu_item(e: &mut Engine, w: &[u32]) -> Ret {
     let read = Read::of(e, &a);
     let terminal = read.form(0);
     if read.ok && is_terminal(e, terminal) {
-        let item = allocate(e, ENTRY_SIZE);
+        let item = heap_allocate(e, ENTRY_SIZE);
         if item != 0 {
             e.call(ENTRY_CONSTRUCT, &args![item]);
             append(e, terminal + MENU_ENTRIES, item);
@@ -202,7 +171,7 @@ fn remove_terminal_menu_item(e: &mut Engine, w: &[u32]) -> Ret {
         if item != 0 {
             e.call(ENTRY_DESTRUCT, &args![item]);
             remove_nth(e, terminal + MENU_ENTRIES, index as i32);
-            free(e, item);
+            heap_free(e, item);
             a.set_result(e, 1.0);
         }
     }

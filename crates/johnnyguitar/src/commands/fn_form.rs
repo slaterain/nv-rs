@@ -196,8 +196,11 @@ const MODEL_SIZE: u32 = 0x20;
 /// node the item, then the next node) and `Texture::index3D` (+4).
 const TEXTURE_LIST: u32 = 0x18;
 const TEXTURE_INDEX: u32 = 4;
-/// `MemoryManager::Deallocate` (`00AA4060`, `thiscall` on the manager): `BSMemory::free`.
+/// `MemoryManager::Allocate` and `Deallocate` (`00AA3E40`, `00AA4060`, `thiscall` on the manager):
+/// `BSMemory::malloc` and `BSMemory::free`; and a `ListNode`'s size.
+const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
+pub(crate) const NODE_SIZE: u32 = 8;
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp: GetArmorModel.
 /// The armor's male (1) or female (2) biped model, or its male (3) or female (4) world model.
@@ -212,11 +215,37 @@ fn armor_model(armor: u32, which: u32) -> Option<u32> {
     }
 }
 
-fn heap_free(e: &mut Engine, block: u32) {
+pub(crate) fn heap_allocate(e: &mut Engine, size: u32) -> u32 {
+    e.call(
+        ALLOCATE,
+        &args![engine_core::units::platform::MEMORY_MANAGER, size],
+    )
+    .u32()
+}
+
+pub(crate) fn heap_free(e: &mut Engine, block: u32) {
     e.call(
         DEALLOCATE,
         &args![engine_core::units::platform::MEMORY_MANAGER, block],
     );
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameTypes.h: tList::Append.
+/// The item put at the list's end: into the last node when it holds none, else into a new node
+/// (the game's heap) after it.
+pub(crate) fn append(e: &mut Engine, head: u32, item: u32) {
+    let mut last = head;
+    while e.mem.u32(last + 4) != 0 {
+        last = e.mem.u32(last + 4);
+    }
+    if e.mem.u32(last) == 0 {
+        e.mem.set_u32(last, item);
+        return;
+    }
+    let node = heap_allocate(e, NODE_SIZE);
+    e.mem.set_u32(node, item);
+    e.mem.set_u32(node + 4, 0);
+    e.mem.set_u32(last + 4, node);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameTypes.h: tList::RemoveAll.

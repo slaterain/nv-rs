@@ -4,7 +4,7 @@
 //! `SetNoteTopic`, `GetNoteImage`, `SetNoteImage`) and quests (`GetNoteQuestList`,
 //! `AddNoteQuest`, `RemoveNoteQuest`).
 
-use super::{is_type, remove};
+use super::{append, is_type, remove};
 use crate::commands::{append_element, assign_array_result, create_array, Element, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
@@ -77,11 +77,6 @@ const NOTE_SET_READ: u32 = 0x005e_9300;
 /// (`00408DA0`, `thiscall`: the path, or the empty text).
 const SET_TEXTURE_NAME: u32 = 0x0048_9100;
 const GET_TEXTURE_NAME: u32 = 0x0040_8da0;
-
-/// `MemoryManager::Allocate` (`00AA3E40`, `thiscall` on the manager: the size), `BSMemory::malloc`,
-/// and a `ListNode`'s size (the item, then the next node).
-const ALLOCATE: u32 = 0x00aa_3e40;
-const NODE_SIZE: u32 = 8;
 
 /// Whether the form is a note (`IS_TYPE`; no form is none).
 fn is_note(e: &Engine, form: u32) -> bool {
@@ -333,25 +328,6 @@ fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
         }
     }
     handled(true)
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameTypes.h: tList::Append.
-/// The item put at the list's end: into the head node when the list is empty, else into a new
-/// node (the game's heap) after the last one.
-fn append(e: &mut Engine, head: u32, item: u32) {
-    let mut last = head;
-    while e.mem.u32(last + 4) != 0 {
-        last = e.mem.u32(last + 4);
-    }
-    if e.mem.u32(last) == 0 {
-        e.mem.set_u32(last, item);
-        return;
-    }
-    let manager = engine_core::units::platform::MEMORY_MANAGER;
-    let node = e.call(ALLOCATE, &args![manager, NODE_SIZE]).u32();
-    e.mem.set_u32(node, item);
-    e.mem.set_u32(node + 4, 0);
-    e.mem.set_u32(last + 4, node);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_form.cpp:
