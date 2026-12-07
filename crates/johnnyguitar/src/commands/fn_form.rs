@@ -4,6 +4,11 @@
 //! interior cell's lighting (`SetInteriorLightingTraitNumeric`) and an effect shader's data
 //! (`SetEffectShaderTraitNumeric`).
 
+pub mod barter;
+pub mod call_per_ref;
+pub mod cells;
+pub mod references;
+
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::args::f64_to_i32;

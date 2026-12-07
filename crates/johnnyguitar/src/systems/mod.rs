@@ -2,10 +2,11 @@
 //! (`JohnnyFixes::Install` and `JohnnyPatches::Install` put them in whenever JohnnyGuitar is
 //! loaded; here while it answers "installed"): the map markers' icons ([`marker_icons`]), the
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
-//! ([`npc_accuracy`]) and the dialogue response overrides ([`dialogue_override`]). Their maps live
-//! on the engine, in lock-free slots made at the install (before the threads start), so every
-//! thread's engine reads the one set; as JohnnyGuitar's, none is saved, and only the actors'
-//! accuracy multipliers are cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s
+//! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]) and the barter
+//! filter ([`barter_filter`]). Their maps live on the engine, in lock-free slots made at the
+//! install (before the threads start), so every thread's engine reads the one set; as
+//! JohnnyGuitar's, none is saved, and only the actors' accuracy multipliers and the barter
+//! filter's sets are cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s
 //! `MessageHandler`).
 //!
 //! JohnnyGuitar hands the game its own copy of an icon path and frees that copy when a script
@@ -14,6 +15,7 @@
 //! reads it, so a seam hands the game this engine's own copy ([`hand_out`]), made while the map is
 //! locked; the map keeps JohnnyGuitar's copies and frees them as it does.
 
+pub mod barter_filter;
 pub mod dialogue_override;
 pub mod marker_icons;
 pub mod npc_accuracy;
@@ -33,15 +35,17 @@ pub fn install(e: &mut Engine) {
     reputation_icons::install(e);
     npc_accuracy::install(e);
     dialogue_override::install(e);
+    barter_filter::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
-// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`).
+// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`, `BarterFilter::Reset()`).
 /// xNVSE's message `kind` to JohnnyGuitar: a new game and a load about to start clear the actors'
-/// accuracy multipliers.
+/// accuracy multipliers and the barter filter's sets.
 pub fn on_message(e: &mut Engine, kind: u32) {
     if kind == msg::NEW_GAME || kind == msg::PRE_LOAD_GAME {
         npc_accuracy::reset(e);
+        barter_filter::reset(e);
     }
 }
 

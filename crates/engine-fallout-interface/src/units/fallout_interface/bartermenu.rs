@@ -528,6 +528,8 @@ layout! {
 
 /// `pTiles` (Xbox PDB) starts at +0x28; the code indexes it with tile ids below 0x16.
 const BARTER_TILES: u32 = 0x28;
+/// `BarterMenu::FilterModeFunc` (`007304B0`, `cdecl`: an `ItemChange`), the lists' filter.
+const FILTER_MODE_FUNC: u32 = 0x0073_04b0;
 /// `lbPlayerItems` and `lbVendorItems` (Xbox PDB), `ListBox<ItemChange *>`.
 const PLAYER_ITEMS: u32 = 0xa8;
 const VENDOR_ITEMS: u32 = 0xd8;
@@ -1196,7 +1198,8 @@ pub fn fn_0072d6d0(e: &mut Engine) {
 
 /// The filter-tab steps of `DoClick` for one side: plays the filter sound, then moves the
 /// side's filter mode by `step` (wrapping 0..=5), retitles (`SetFilterModeTitle`) and
-/// filters the list (`FilterModeFunc`) until it shows an item or the mode is 0.
+/// filters the list (`FilterModeFunc`, or the filter the side's seam answers) until it shows
+/// an item or the mode is 0.
 fn step_filter_mode(
     e: &mut Engine,
     this: Ptr<BarterMenu>,
@@ -1204,6 +1207,7 @@ fn step_filter_mode(
     title: u32,
     list: u32,
     step: i32,
+    seam: u32,
 ) {
     let base = this.addr();
     let sound = e.get(this, BarterMenu::eFilterSound);
@@ -1218,7 +1222,13 @@ fn step_filter_mode(
         }
         let tile = e.mem.u32(base + title);
         barter_menu_set_filter_mode_title(e, this, tile);
-        list_box_item_change_filter(e, Ptr::new(base + list), 0x0073_04b0);
+        // Seam (JohnnyGuitar's BarterFilter, its pushed filter replaced at `0x72DA1C` for the
+        // player's list, `0x72DACA` for the vendor's): words: the filter (`0x7304B0`); an
+        // answer is the filter to push.
+        let filter = e
+            .site(seam, &[FILTER_MODE_FUNC])
+            .unwrap_or(FILTER_MODE_FUNC);
+        list_box_item_change_filter(e, Ptr::new(base + list), filter);
         let shown = e
             .call(ITEM_CHANGE_NUM_UNFILTERED, &args![base + list])
             .u32();
@@ -1254,6 +1264,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
             0x34,
             PLAYER_ITEMS,
             if id != 2 { 1 } else { -1 },
+            0x0072_da1c,
         ),
         7..=9 => step_filter_mode(
             e,
@@ -1262,6 +1273,7 @@ pub fn barter_menu_do_click(e: &mut Engine, this: Ptr<BarterMenu>, id: i32, tile
             0x48,
             VENDOR_ITEMS,
             if id != 7 { 1 } else { -1 },
+            0x0072_daca,
         ),
         0xd => {
             e.set_global(ITEM_ENTERED_0119FDB0, 0u8);
@@ -1580,10 +1592,19 @@ pub fn fn_0072dc30(e: &mut Engine, this: Ptr<BarterMenu>, form: u32) {
     let vendor_list = Ptr::new(base + VENDOR_ITEMS);
     fn_007314c0(e, player_list, 0x0072_eac0, 0, 0x7fff_ffff);
     fn_007314c0(e, player_list, 0x0072_f210, 0, 0x7fff_ffff);
-    list_box_item_change_filter(e, player_list, 0x0073_04b0);
+    // Seams (JohnnyGuitar's BarterFilter, its pushed filters replaced at `0x72E1BE` for the
+    // player's list and `0x72E207` for the vendor's): words: the filter (`0x7304B0`); an answer
+    // is the filter to push.
+    let filter = e
+        .site(0x0072_e1be, &[FILTER_MODE_FUNC])
+        .unwrap_or(FILTER_MODE_FUNC);
+    list_box_item_change_filter(e, player_list, filter);
     e.vcall(base + PLAYER_ITEMS, 0x20, &args![0x0072_f070u32]);
     fn_007314c0(e, vendor_list, 0x0072_f210, 0, 0x7fff_ffff);
-    list_box_item_change_filter(e, vendor_list, 0x0073_04b0);
+    let filter = e
+        .site(0x0072_e207, &[FILTER_MODE_FUNC])
+        .unwrap_or(FILTER_MODE_FUNC);
+    list_box_item_change_filter(e, vendor_list, filter);
     e.vcall(base + VENDOR_ITEMS, 0x20, &args![0x0072_f070u32]);
     if e.get(this, BarterMenu::plbCurrListbox) == 0 && e.call(FLAG_004B71D0, &args![]).bool() {
         e.set(this, BarterMenu::plbCurrListbox, base + VENDOR_ITEMS);

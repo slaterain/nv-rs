@@ -7,9 +7,9 @@
 //! `SleepWaitMenu`'s click handler) need no row.
 //!
 //! Step "jg-systems": the game seams of the JohnnyGuitar systems its setters fill (map marker
-//! icons, reputation icons, NPC accuracy, dialogue response overrides; the 5.28 release's
-//! `JohnnyPatches::Install` and `JohnnyFixes::Install`), installed while JohnnyGuitar answers
-//! "installed".
+//! icons, reputation icons, NPC accuracy, dialogue response overrides, the barter filter; the 5.28
+//! release's `JohnnyPatches::Install` and `JohnnyFixes::Install`), installed while JohnnyGuitar
+//! answers "installed".
 
 use super::super::Entry;
 use super::JG;
@@ -109,6 +109,13 @@ pub(in super::super) const SITES: &[Entry] = &[
     event(0x0071_8059),
     // `GetNameForConsole` again: `MenuConsole::Idle` 0071b210.
     row(0x0071_b748),
+    // `BarterFilter::Install`'s `BarterLeftHook` and `BarterRightHook` (the pushed filter's address
+    // replaced): `BarterMenu::DoClick` 0072d770's filter steps (both lists) ...
+    systems(0x0072_da1c),
+    systems(0x0072_daca),
+    // ... and 0072dc30's refill (the player's list, the vendor's).
+    systems(0x0072_e1be),
+    systems(0x0072_e207),
     // `WriteRelCall(0x776010, HandleCrosshairEvent)`: `HUDMainMenu::SetInfoForRef` 00775a00's target
     // type
     // (`00579280`).
