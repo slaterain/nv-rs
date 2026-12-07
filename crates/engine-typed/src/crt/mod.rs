@@ -18,8 +18,10 @@
 //! The rest of the runtime's own file in the translation (`units/crt.rs`) is in files of its own,
 //! each with its own list: the streams (`stdio.rs`), the thread data, `__init_pointers` and
 //! the locale info's updates (`thread_data.rs`), the start-up, exit and error routines
-//! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), and `ceil`,
-//! `_CIasin` and `__aulldvrm` (`arith.rs`).
+//! (`runtime.rs`), the string copies and the conversions to and from text (`text.rs`), `ceil`,
+//! `_CIasin` and `__aulldvrm` (`arith.rs`), the local time and time zone (`time.rs`), `cos`, `sin`
+//! and `tan` with their x87 and SSE2 bodies (`trig.rs`), and the wide-character conversions with
+//! `%a` (`wide.rs`).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -63,6 +65,9 @@ pub mod string;
 pub mod text;
 pub mod thread_data;
 pub mod threads;
+pub mod time;
+pub mod trig;
+pub mod wide;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(8);
@@ -711,5 +716,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(runtime::funcs());
     all.extend(text::funcs());
     all.extend(arith::funcs());
+    all.extend(time::funcs());
+    all.extend(trig::funcs());
+    all.extend(wide::funcs());
     all
 }

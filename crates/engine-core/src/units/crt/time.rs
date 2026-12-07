@@ -47,6 +47,8 @@ const IMPORT_GET_TIME_ZONE_INFORMATION: u32 = 0x00fd_f228;
 const TZSET: u32 = 0x00ee_2beb;
 const TZSET_NOLOCK: u32 = 0x00ee_24d6;
 const ISINDST: u32 = 0x00ee_2c3a;
+const ISINDST_NOLOCK: u32 = 0x00ee_2a13;
+const CVTDATE: u32 = 0x00ee_281c;
 const GET_DAYLIGHT: u32 = 0x00ee_2c7b;
 const GET_DSTBIAS: u32 = 0x00ee_2cb4;
 const GET_TIMEZONE: u32 = 0x00ee_2ced;
@@ -543,7 +545,7 @@ pub fn tzset_nolock(e: &mut Engine) {
 /// `_isindst` (LIBCMT/tzset.c, engine map), cdecl: the `tm`: `_isindst_nolock` under lock 6.
 pub fn isindst(e: &mut Engine, tm: Ptr) -> u32 {
     e.call(LOCK, &args![6u32]);
-    let result = isindst_nolock(e, tm);
+    let result = e.call(ISINDST_NOLOCK, &args![tm]).u32();
     e.call(UNLOCK, &args![6u32]);
     result
 }
@@ -557,24 +559,27 @@ fn convert_zone_date(e: &mut Engine, trans: u32, year: u32, date: u32) {
     let (minute, second, ms) = (word(e, 0xa), word(e, 0xc), word(e, 0xe));
     if word(e, 0) == 0 {
         let (week, day_of_week) = (word(e, 6), word(e, 4));
-        cvtdate(
-            e,
-            month,
-            hour,
-            trans,
-            1,
-            year,
-            week,
-            day_of_week,
-            0,
-            minute,
-            second,
-            ms,
+        e.call(
+            CVTDATE,
+            &args![
+                month,
+                hour,
+                trans,
+                1u32,
+                year,
+                week,
+                day_of_week,
+                0u32,
+                minute,
+                second,
+                ms
+            ],
         );
     } else {
         let day = word(e, 6);
-        cvtdate(
-            e, month, hour, trans, 0, year, 0, 0, day, minute, second, ms,
+        e.call(
+            CVTDATE,
+            &args![month, hour, trans, 0u32, year, 0u32, 0u32, day, minute, second, ms],
         );
     }
 }
@@ -607,13 +612,31 @@ pub fn isindst_nolock(e: &mut Engine, tm: Ptr) -> u32 {
             convert_zone_date(e, 0, year, TZ_INFO + 0x44);
         } else {
             let (start_month, start_week, end_month, end_week) = if (year as i32) < 0x6b {
-                (4, 1, 0xa, 5)
+                (4u32, 1u32, 0xau32, 5u32)
             } else {
                 (3, 2, 0xb, 1)
             };
-            cvtdate(e, start_month, 2, 1, 1, year, start_week, 0, 0, 0, 0, 0);
+            e.call(
+                CVTDATE,
+                &args![
+                    start_month,
+                    2u32,
+                    1u32,
+                    1u32,
+                    year,
+                    start_week,
+                    0u32,
+                    0u32,
+                    0u32,
+                    0u32,
+                    0u32
+                ],
+            );
             let year = e.mem.u32(tm + 0x14);
-            cvtdate(e, end_month, 2, 0, 1, year, end_week, 0, 0, 0, 0, 0);
+            e.call(
+                CVTDATE,
+                &args![end_month, 2u32, 0u32, 1u32, year, end_week, 0u32, 0u32, 0u32, 0u32, 0u32],
+            );
         }
     }
     let start = e.mem.u32(DST_START_DAY) as i32;

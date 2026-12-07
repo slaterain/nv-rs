@@ -5,6 +5,9 @@
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{
@@ -161,7 +164,7 @@ fn world(e: &mut Engine) {
     fn trig_arg(a: &[u32]) -> f64 {
         f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32))
     }
-    e.register(0x00ec_9f30, |_, a| real(trig_arg(a).cos()));
+    trig_fixture::install_trig(e);
     e.register(0x00ec_a190, |_, a| real(trig_arg(a).acos()));
 }
 

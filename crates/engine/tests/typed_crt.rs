@@ -23,6 +23,14 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-013: the local time and time zone, sine, cosine and tangent, and the wide-character
+// conversions with `%a`.
+#[path = "typed_crt/time.rs"]
+mod time;
+#[path = "typed_crt/trig.rs"]
+mod trig;
+#[path = "typed_crt/wide.rs"]
+mod wide;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -219,6 +227,17 @@ fn globals(e: &mut Engine, bits: u32) {
 }
 
 const GLOBALS: &[u32] = &[0, 1, 2, 4, 8, 0xc, 0x10, 0x1f];
+
+/// The words `0..N`: one per case of a table a test indexes.
+const fn indexes<const N: usize>() -> [u32; N] {
+    let mut words = [0; N];
+    let mut i = 0;
+    while i < N {
+        words[i] = i as u32;
+        i += 1;
+    }
+    words
+}
 
 trait Common {
     fn common(self) -> Diff;

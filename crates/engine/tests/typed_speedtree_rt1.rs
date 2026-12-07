@@ -6,6 +6,9 @@ use engine as _;
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
 
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -467,10 +470,7 @@ fn lighting_state(e: &mut Engine, tree: Ptr<Tree>) {
     e.mem.set_u32(lighting + 0x70, TENTH);
     e.map(0x0101_e000, 0x1000);
     e.mem.set_f64(0x0101_e568, 255.0);
-    e.register_double(0x00ec_9f30, |_, a| {
-        let bits = u64::from(a[0]) | (u64::from(a[1]) << 32);
-        float_ret(f64::from_bits(bits).cos())
-    });
+    trig_fixture::install_trig(e);
     e.mem.set_u8(0x011f_8d50, 1);
     words(
         e,
