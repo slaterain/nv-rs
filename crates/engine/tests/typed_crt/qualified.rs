@@ -556,7 +556,7 @@ fn get_lcid_from_language() {
 /// No input (the user's default, English or Norwegian-Nynorsk), and inputs with each language text
 /// (a locale's name, a table's name, an abbreviation, an unknown one, none), each country text, and
 /// each code-page text (UTF-8 and an invalid page among them), with no `LC_ID`, no output, both,
-/// and `strcpy_s` failing.
+/// and `strcpy_s` failing, and with the language's or the country's English name failing.
 #[test]
 fn get_qualified_locale() {
     Diff::new(entry!(
@@ -572,9 +572,11 @@ fn get_qualified_locale() {
         Input::Of(&[0, 1, 2, 3, 4, 5]),
         Input::Of(&[2, 0, 1, 3]),
         Input::Of(&[0x0409, 0x0814]),
+        Input::Of(&[0, 0x1001, 0x1002]),
     ])
     .setup(|e, case| {
         locale_world(e);
+        e.mem.set_u32(FAIL_KIND, case.word(6));
         let languages = [
             "",
             "English",

@@ -146,7 +146,8 @@ fn pass_handles(e: &mut Engine, shape: u32) {
 
 /// Each shape of passed handles, with every allocation working or the first or the second failing,
 /// each standard handle `GetStdHandle` may answer (none, -1, a character device, a pipe, a disk
-/// file, one of no known type), and locks that set up or don't.
+/// file, one of no known type, a pipe with bits above the type's low byte), and locks that set up
+/// or don't.
 #[test]
 fn ioinit() {
     Diff::new(entry!(0x00ed_7e18, startup::ioinit() -> i32))
@@ -155,7 +156,7 @@ fn ioinit() {
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0, 1, 2]),
-            Input::Of(&[0, 0xffff_ffff, 0x100, 0x200, 0x300, 0x400]),
+            Input::Of(&[0, 0xffff_ffff, 0x100, 0x200, 0x300, 0x400, 0x12]),
             Input::Of(&[1, 0]),
         ])
         .setup(|e, case| {

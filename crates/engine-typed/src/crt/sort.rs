@@ -1,5 +1,6 @@
 //! The quicksort of the translation's `units/crt/sort.rs` (batch core-012, LIBCMT's `qsort.c` of
-//! MSVC 2008): `_qsort` with its two helpers, `swap` and `shortsort`, which take their arguments in
+//! MSVC 2008): `_qsort` with its two helpers, `swap` (here `qsort_swap`, since other typed code
+//! calls helpers and parameters named `swap`) and `shortsort`, which take their arguments in
 //! registers (`swap`: `EAX`, `ECX`, `EDX`; `shortsort`: `EAX`, then three stack words), registered
 //! as their translations are, the register words first.
 //!
@@ -37,7 +38,7 @@ fn exchange_from_far(e: &mut Engine, at: u32, distance: u32, width: u32) {
 /// `swap`, registers only: `EAX` and `ECX` the two elements, `EDX` their size. Unless the two are
 /// the same address or the size is 0, the bytes are exchanged one at a time from the first up (the
 /// byte of `ECX` stored at `EAX` first).
-pub fn swap(e: &mut Engine, a: u32, b: u32, width: u32) {
+pub fn qsort_swap(e: &mut Engine, a: u32, b: u32, width: u32) {
     if a == b || width == 0 {
         return;
     }
@@ -160,7 +161,7 @@ pub fn qsort(e: &mut Engine, base: u32, num: u32, width: u32, compare: u32) {
                 mid = (size >> 1).wrapping_mul(width).wrapping_add(lo);
                 for (a, b) in [(lo, mid), (lo, hi), (mid, hi)] {
                     if compare_at(e, compare, a, b) > 0 {
-                        typed_call!(FAMILY, 0x00ec_6e60, swap(e, a, b, width));
+                        typed_call!(FAMILY, 0x00ec_6e60, qsort_swap(e, a, b, width));
                     }
                 }
                 loguy = lo;
@@ -289,7 +290,7 @@ fn exchange_near_first(e: &mut Engine, at: u32, distance: u32, width: u32) {
 /// This file's functions, by exe address.
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
-        entry!(0x00ec_6e60, swap(u32, u32, u32)),
+        entry!(0x00ec_6e60, qsort_swap(u32, u32, u32)),
         entry!(0x00ec_6e90, shortsort(u32, u32, u32, u32)),
         entry!(0x00ec_6f20, qsort(u32, u32, u32, u32)),
     ]

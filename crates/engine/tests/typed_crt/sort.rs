@@ -37,8 +37,8 @@ fn sort_world(e: &mut Engine, pattern: u32) {
 
 /// The same element, either one first, overlapping ones, and sizes from none up.
 #[test]
-fn swap() {
-    Diff::new(entry!(0x00ec_6e60, sort::swap(u32, u32, u32)))
+fn qsort_swap() {
+    Diff::new(entry!(0x00ec_6e60, sort::qsort_swap(u32, u32, u32)))
         .common()
         .inputs(&[
             Input::Of(&[OUT, OUT + 4]),

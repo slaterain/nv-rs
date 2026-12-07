@@ -2,7 +2,7 @@
 //! each against its translation.
 //!
 //! The RTTI records are the test's own ([`records`]): six type descriptors (`A`, `B`, `C`, `D`, a
-//! second `A` with the same name at another address, and `E` in no hierarchy) and six class
+//! second `A` with the same name at another address, and `E` in no hierarchy) and seven class
 //! hierarchies of `D`, with bases at several offsets (some through a virtual base table), attribute
 //! bits 0, 1, 2 and 0x40 (a base with its own hierarchy). `strcmp` and `PMDtoOffset` run as the
 //! family's. What stands in, besides the family's [`world`]: the `std::exception` constructor,
@@ -43,7 +43,9 @@ const D: u32 = 3;
 const A2: u32 = 4;
 
 /// The hierarchies of `D`: single inheritance, single with a base past a bit-2 one, multiple with
-/// `A` twice, multiple with a base that has its own hierarchy, virtual, and virtual with its own.
+/// `A` twice, multiple with a base that has its own hierarchy, virtual, virtual with its own, and
+/// `A` twice (at 0 and 4) over one virtual `C` (at 8), which leaves a virtual-inheritance search
+/// from that `C` to `A` ambiguous.
 const HIERARCHY_BASES: &[&[Base]] = &[
     &[
         Base(D, 2, 0, -1, 0, 0, None),
@@ -81,6 +83,13 @@ const HIERARCHY_BASES: &[&[Base]] = &[
         Base(A, 0, 0, 0, 4, 0, None),
         Base(C, 0, 4, -1, 0, 0, None),
         Base(A2, 0, 8, -1, 0, 5, None),
+    ],
+    &[
+        Base(D, 4, 0, -1, 0, 0, None),
+        Base(A, 1, 0, -1, 0, 0, None),
+        Base(C, 0, 0, 0, 4, 0, None),
+        Base(A, 1, 4, -1, 0, 0, None),
+        Base(C, 0, 0, 0, 4, 0, None),
     ],
 ];
 
@@ -166,7 +175,7 @@ fn search(e: &mut Engine, case: &Case, with_object: bool) -> Vec<u32> {
     }
 }
 
-const HIERARCHY: &[u32] = &[0, 1, 2, 3, 4, 5];
+const HIERARCHY: &[u32] = &[0, 1, 2, 3, 4, 5, 6];
 const TYPE: &[u32] = &[0, 1, 2, 3, 4, 5];
 const OFFSET: &[u32] = &[0, 4, 8, 0xc];
 
@@ -178,7 +187,7 @@ fn find_si_target_type_instance() {
         rtti::find_si_target_type_instance(u32, u32, u32) -> u32
     ))
     .common()
-    .max_cases(240)
+    .max_cases(252)
     .inputs(&[Input::Of(HIERARCHY), Input::Of(TYPE), Input::Of(TYPE)])
     .setup(|e, case| search(e, case, false))
     .run()
@@ -193,7 +202,7 @@ fn find_mi_target_type_instance() {
         rtti::find_mi_target_type_instance(u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .max_cases(900)
+    .max_cases(1008)
     .inputs(&[
         Input::Of(HIERARCHY),
         Input::Of(TYPE),
@@ -213,7 +222,7 @@ fn find_vi_target_type_instance() {
         rtti::find_vi_target_type_instance(u32, u32, u32, u32, u32) -> u32
     ))
     .common()
-    .max_cases(900)
+    .max_cases(1008)
     .inputs(&[
         Input::Of(HIERARCHY),
         Input::Of(TYPE),

@@ -8,7 +8,7 @@
 //! group of the region has blocks on (lists 0 to 31 from bit 31 of `+0`, lists 32 to 63 from bit 31
 //! of `+4`), `+8` the mask of the region's uncommitted groups, `+0xc` the region's base (1 MB
 //! reserved, 32 groups of 0x8000 bytes) and `+0x10` its data (0x41c4 bytes: `+0` the last group
-//! used, `+4` 64 counts of groups with blocks on each list, `+0x43` the count of committed groups,
+//! used, `+4` 64 counts of groups with blocks on each list (list 63's at `+0x43`),
 //! `+0x44` and `+0xc4` each group's list masks as in the header, `+0x144` the groups' data, 0x204
 //! bytes each: a count of used blocks, then 64 list heads of 8 bytes `{forward, back}` at `+4` and
 //! `+8`). A block has its size at `-4` (bit 0 set when in use) and again in its last word; a free
@@ -205,8 +205,9 @@ fn set_sizes(e: &mut Engine, entry: u32, size: u32) {
 }
 
 /// The group a header kept for decommitting is given up: decommitted, its bit set in the header's
-/// uncommitted mask, its region's list masks for it and its committed count dropped (clearing bit 0
-/// of the header's `+4` at 0); a region with every group uncommitted is released, its header taken
+/// uncommitted mask, its region's list masks for it cleared and list 63's count of groups dropped
+/// (the group was one free block on list 63; at 0 the list's bit, bit 0 of the header's `+4`, is
+/// cleared); a region with every group uncommitted is released, its header taken
 /// out of the list (the ones after it moved down) and the scan start reset. Answers `header` as it
 /// is after that (moved down with the list when it was after the released one).
 fn give_up_deferred(e: &mut Engine, defer: u32, header: u32) -> u32 {
@@ -224,8 +225,8 @@ fn give_up_deferred(e: &mut Engine, defer: u32, header: u32) -> u32 {
         0,
     );
     let data = e.mem.u32(e.mem.u32(DEFER_HEADER).wrapping_add(0x10));
-    let committed = e.mem.u8(data.wrapping_add(0x43)).wrapping_sub(1);
-    e.mem.set_u8(data.wrapping_add(0x43), committed);
+    let last_list_groups = e.mem.u8(data.wrapping_add(0x43)).wrapping_sub(1);
+    e.mem.set_u8(data.wrapping_add(0x43), last_list_groups);
     let defer = e.mem.u32(DEFER_HEADER);
     let data = e.mem.u32(defer.wrapping_add(0x10));
     if e.mem.u8(data.wrapping_add(0x43)) == 0 {

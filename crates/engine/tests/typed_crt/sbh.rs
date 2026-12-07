@@ -143,7 +143,11 @@ fn second_region(e: &mut Engine) -> u32 {
 /// 4. one block, the header's list masks emptied (only an uncommitted group to take);
 /// 5. one block, then an empty second region the scan starts at;
 /// 6. one block, the header's list masks and uncommitted mask emptied (a new region needed);
-/// 7. one block in group 0 and one in group 1, the first freed (group 0 kept for decommitting).
+/// 7. one block in group 0 and one in group 1, the first freed (group 0 kept for decommitting);
+/// 8. one block, the header's list masks emptied, then a second region with no uncommitted group
+///    the scan starts at (the first region's uncommitted group found from the list's start);
+/// 9. one block, then a second region with one block, freed (its group kept for decommitting), the
+///    scan starting there.
 fn history(e: &mut Engine, which: u32) -> Vec<u32> {
     match which {
         0 => vec![],
@@ -182,7 +186,7 @@ fn history(e: &mut Engine, which: u32) -> Vec<u32> {
             e.mem.set_u32(HEADER_SCAN, header);
             vec![a]
         }
-        _ => {
+        7 => {
             let a = alloc(e, 0x20);
             let header = e.mem.u32(HEADER_LIST);
             let group = e.call(NEW_GROUP, &[header]).u32();
@@ -191,6 +195,23 @@ fn history(e: &mut Engine, which: u32) -> Vec<u32> {
             let b = alloc(e, 0x30);
             free(e, a);
             vec![b]
+        }
+        8 => {
+            let a = alloc(e, 0x20);
+            let second = e.call(NEW_REGION, &[]).u32();
+            let header = e.mem.u32(HEADER_LIST);
+            e.mem.set_u32(header, 0);
+            e.mem.set_u32(header + 4, 0);
+            e.mem.set_u32(second + 8, 0);
+            e.mem.set_u32(HEADER_SCAN, second);
+            vec![a]
+        }
+        _ => {
+            let a = alloc(e, 0x20);
+            second_region(e);
+            let b = alloc(e, 0x30);
+            free(e, b);
+            vec![a]
         }
     }
 }
@@ -222,14 +243,14 @@ fn sbh_alloc_new_region() {
         .assert_same();
 }
 
-/// Every history, sizes from 0 to the largest small block, and each stand-in failing.
+/// Every history but 9, sizes from 0 to the largest small block, and each stand-in failing.
 #[test]
 fn sbh_alloc_block() {
     Diff::new(entry!(0x00ed_ea12, sbh::sbh_alloc_block(u32) -> u32))
         .common()
         .max_cases(320)
         .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
             Input::Of(&[0x20, 0, 0x3f8, 0x1e8, 0x100]),
             Input::Of(&[0, 1, 2, 3, 4]),
         ])
@@ -245,12 +266,13 @@ fn sbh_alloc_block() {
 
 /// Each block of each history: joined with a free block after it, before it (on another list or
 /// the same one), neither, a block already free, a group emptied with none kept, with one kept in
-/// the same region, and with one kept in a region it empties (released, the headers moved down).
+/// the same region, and with one kept in a region it empties (released, the headers after it moved
+/// down: the freed block's header after it, or before it and left in place).
 #[test]
 fn sbh_free_block() {
     Diff::new(entry!(0x00ed_e263, sbh::sbh_free_block(u32, u32)))
         .common()
-        .inputs(&[Input::Of(&[1, 2, 3, 4, 7]), Input::Of(&[0, 1, 2, 3, 4])])
+        .inputs(&[Input::Of(&[1, 2, 3, 4, 7, 9]), Input::Of(&[0, 1, 2, 3, 4])])
         .setup(|e, case| {
             heap_world(e);
             let blocks = history(e, case.word(0));
