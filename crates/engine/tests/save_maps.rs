@@ -13,7 +13,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Instant;
 
@@ -148,10 +148,148 @@ struct World {
     buckets: u32,
 }
 
+/// A map of words with the exe's hash, compare, `ClearValue` and delete (into the items' pool), 37
+/// buckets and `entries`, at `map`.
+fn word_map(e: &mut Engine, map: u32, entries: &[(u32, u32)]) {
+    let vtable = e.mem.alloc(0x1c);
+    e.mem.set_u32(vtable + 4, 0x006c_6a60);
+    e.mem.set_u32(vtable + 8, 0x006b_81d0);
+    e.mem.set_u32(vtable + 0x10, 0x0045_34f0);
+    e.mem.set_u32(vtable + 0x18, 0x0066_6050);
+    let table = e.mem.alloc(4 * 37);
+    for (i, word) in [vtable, 37, table, entries.len() as u32].iter().enumerate() {
+        e.mem.set_u32(map + 4 * i as u32, *word);
+    }
+    for &(key, value) in entries {
+        let bucket = table + 4 * (key % 37);
+        let node = e.mem.alloc(12);
+        let head = e.mem.u32(bucket);
+        e.mem.set_u32(node, head);
+        e.mem.set_u32(node + 4, key);
+        e.mem.set_u32(node + 8, value);
+        e.mem.set_u32(bucket, node);
+    }
+}
+
+/// The references beside each stored one in its cell's array.
+const BESIDE: [u32; 2] = [0x0024_0000, 0x0024_0001];
+
+/// A map with an array for each of `cells`, holding its references.
+fn cell_map(e: &mut Engine, map: u32, cells: BTreeMap<u32, Vec<u32>>) {
+    let mut arrays = vec![];
+    for (key, held) in cells {
+        let count = held.len() as u32;
+        let buffer = e.mem.alloc(4 * count);
+        for (i, id) in held.iter().enumerate() {
+            e.mem.set_u32(buffer + 4 * i as u32, *id);
+        }
+        let array = e.mem.alloc(0x10);
+        e.mem.set_u32(array + 4, buffer);
+        e.mem.set_u32(array + 8, count);
+        e.mem.set_u32(array + 0xc, count);
+        arrays.push((key, array));
+    }
+    word_map(e, map, &arrays);
+}
+
+/// A references map of `placed` (area, reference, position): each reference's area at +0, and the
+/// reference between [`BESIDE`] in its cell's array, under the cell at +0x10 for an interior area
+/// and under the worldspace and the cell's key at +0x20 for a worldspace.
+fn references_map(e: &mut Engine, placed: &[(u32, u32, [u32; 3])]) -> u32 {
+    let mut interiors: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut exteriors: BTreeMap<u32, BTreeMap<u32, Vec<u32>>> = BTreeMap::new();
+    let position = e.mem.alloc(12);
+    for (area, id, at) in placed {
+        let held = if *area >= 0x0010_0000 {
+            interiors.entry(*area).or_default()
+        } else {
+            for (i, word) in at.iter().enumerate() {
+                e.mem.set_u32(position + 4 * i as u32, *word);
+            }
+            let key = e.call(0x0058_7440, &args![position]).u32();
+            exteriors.entry(*area).or_default().entry(key).or_default()
+        };
+        held.extend([BESIDE[0], *id, BESIDE[1]]);
+    }
+    let mut worlds = vec![];
+    for (world, cells) in exteriors {
+        let map = e.mem.alloc(0x10);
+        cell_map(e, map, cells);
+        worlds.push((world, map));
+    }
+    let areas: Vec<(u32, u32)> = placed.iter().map(|(area, id, _)| (*id, *area)).collect();
+    let this = e.mem.alloc(0x40);
+    word_map(e, this, &areas);
+    cell_map(e, this + 0x10, interiors);
+    word_map(e, this + 0x20, &worlds);
+    this
+}
+
+/// A word map's (key, value) pairs, in the map's order.
+fn entries(e: &Engine, map: u32) -> Vec<(u32, u32)> {
+    let (buckets, table) = (e.mem.u32(map + 4), e.mem.u32(map + 8));
+    let mut out = vec![];
+    for b in 0..buckets {
+        let mut item = e.mem.u32(table + 4 * b);
+        while item != 0 {
+            out.push((e.mem.u32(item + 4), e.mem.u32(item + 8)));
+            item = e.mem.u32(item);
+        }
+    }
+    out
+}
+
+/// What the game's references map holds: each reference's area, each interior cell's references, and
+/// each exterior cell's, under its worldspace and key.
+#[derive(Debug, PartialEq)]
+struct Held {
+    areas: Vec<(u32, u32)>,
+    interiors: Vec<(u32, Vec<u32>)>,
+    exteriors: Vec<(u32, u32, Vec<u32>)>,
+}
+
+fn held_references(e: &Engine, game: u32) -> Held {
+    let arrays = |map: u32| -> Vec<(u32, Vec<u32>)> {
+        entries(e, map)
+            .into_iter()
+            .map(|(key, array)| {
+                let (buffer, count) = (e.mem.u32(array + 4), e.mem.u32(array + 8));
+                let held = (0..count).map(|i| e.mem.u32(buffer + 4 * i)).collect();
+                (key, held)
+            })
+            .collect()
+    };
+    let this = e.mem.u32(game + 0x10);
+    let mut exteriors = vec![];
+    for (world, cells) in entries(e, this + 0x20) {
+        exteriors.extend(
+            arrays(cells)
+                .into_iter()
+                .map(|(key, held)| (world, key, held)),
+        );
+    }
+    Held {
+        areas: entries(e, this),
+        interiors: arrays(this + 0x10),
+        exteriors,
+    }
+}
+
 /// A late playthrough's changes map and game, as [`World`] says.
 fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     heap(e);
     e.map(0x011c_3000, 0x1000);
+    // The pool the references map's items go back to, and `GetCurrentThreadId` and
+    // `InterlockedCompareExchange` for its lock.
+    e.map(0x011c_5000, 0x1000);
+    e.register(0x00fd_f1d0, |_, _| ret(0x11));
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
     let data_handler = e.mem.alloc(0x100);
     e.mem.set_u32(0x011c_3f2c, data_handler);
     // The leaves.
@@ -160,8 +298,6 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     e.register(0x0052_6100, |_, _| ret(72)); // the expiry limit
     e.register(0x0058_7410, |_, a| ret((a[0] << 16) | a[1]));
     e.register(0x0040_6d90, |_, a| ret(f32::from_bits(a[0]) as i32 as u32));
-    // A created form (an id from 0xff000000): the data handler's test (`00469860`, (handler, id)).
-    e.register(0x0046_9860, |_, a| ret(u32::from(a[1] >= 0xff00_0000)));
     // The reference form types (`00564900`).
     e.register(0x0056_4900, |_, a| {
         ret(u32::from((0x3a..=0x3c).contains(&a[0])))
@@ -208,13 +344,7 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
         ret(1)
     });
     e.register(0x0086_63e0, |_, _| ret(0x40));
-    for stub in [
-        0x0066_65a0u32,
-        0x0086_65d0,
-        0x0040_5430,
-        0x0085_2a10,
-        0x0085_2cd0,
-    ] {
+    for stub in [0x0066_65a0u32, 0x0086_65d0] {
         e.register(stub, |_, _| Ret::default());
     }
     let vtable = e.mem.alloc(0x800);
@@ -320,6 +450,7 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
             forms.insert(id, cell);
         }
     }
+    let mut placed = vec![];
     for r in 0..w.references {
         let id = 0x0020_0000 + r;
         let (c, flags) = if r < w.in_expired {
@@ -347,6 +478,7 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
             let x = in_square(f.x).to_bits();
             let y = in_square(f.y).to_bits();
             stored(e, change, 0x3a, &[area, 0, 0, 0, 0, x, y]);
+            placed.push((area, id, [x, y, 0]));
         } else {
             forms.insert(id, reference);
         }
@@ -434,7 +566,13 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
             forms.insert(rid, r);
             let change = add(e, rid + 2, flags);
             stored(e, change, 0x3a, &[0x0012_0000, 0, 0, 0, 0, 0, 0]);
+            placed.push((0x0012_0000, rid + 2, [0; 3]));
         }
+        // A stored reference in an expired interior cell (its data naming the cell), flags 0xc.
+        let cell = 0x0010_0000 + w.buffered;
+        let change = add(e, 0x0023_0001, 0xc);
+        stored(e, change, 0x3a, &[cell, 0, 0, 0, 0, 0, 0]);
+        placed.push((cell, 0x0023_0001, [0; 3]));
         // Created references (0xff ids) in an expired exterior cell, live and stored, flags 4 and
         // 0xc: the exe passes over them.
         let c = first_exterior;
@@ -478,6 +616,8 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     FORMS.with(|f| *f.borrow_mut() = forms);
     let game = e.mem.alloc(0x250);
     e.mem.set_u32(game, map);
+    let references = references_map(e, &placed);
+    e.mem.set_u32(game + 0x10, references);
     let history = e.mem.alloc(0x10);
     e.mem.set_u32(game + 0x1c, history);
     game
@@ -488,27 +628,23 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
 /// destruction, its heap blocks) and answers the finds from a native map beside it.
 const QUEUE_CALLS: &[u32] = &[0x0084_b8b0, 0x0084_b930, 0x0084_b950];
 
+/// The word compare (`009a3830`) and the `memmove` (`00ec7230`) of the references map's removal,
+/// which the typed arrays make in place. The clean-up calls neither itself.
+const IN_PLACE: [u32; 2] = [0x009a_3830, 0x00ec_7230];
+
 /// Every entry of the changes map after the clean-up: key and flags, in the map's order.
 fn changes_map(e: &Engine, game: u32) -> Vec<(u32, u32)> {
-    let map = e.mem.u32(game);
-    let (buckets, table) = (e.mem.u32(map + 4), e.mem.u32(map + 8));
-    let mut out = vec![];
-    for b in 0..buckets {
-        let mut item = e.mem.u32(table + 4 * b);
-        while item != 0 {
-            let change = e.mem.u32(item + 8);
-            out.push((e.mem.u32(item + 4), e.mem.u32(change)));
-            item = e.mem.u32(item);
-        }
-    }
-    out
+    entries(e, e.mem.u32(game))
+        .into_iter()
+        .map(|(key, change)| (key, e.mem.u32(change)))
+        .collect()
 }
 
 /// One run of `0084ab20` on `w`: the calls it made into the exe (the queue's own left out), and
 /// the changes map it left.
 /// Also the blocks given to the heap's free (`00401030`), which the exe's queue uses for its items
-/// too.
-type Run = (Vec<(u32, Vec<u32>)>, Vec<(u32, u32)>, usize, Vec<u32>);
+/// too, and the references map's contents.
+type Run = (Vec<(u32, Vec<u32>)>, Vec<(u32, u32)>, usize, Vec<u32>, Held);
 
 fn cleanup_run(mut e: Engine, w: World) -> Run {
     let game = cleanup_world(&mut e, w);
@@ -523,9 +659,10 @@ fn cleanup_run(mut e: Engine, w: World) -> Run {
         .collect();
     let log = log
         .into_iter()
-        .filter(|(a, _)| !QUEUE_CALLS.contains(a))
+        .filter(|(a, _)| !QUEUE_CALLS.contains(a) && !IN_PLACE.contains(a))
         .collect();
-    (log, changes_map(&e, game), queue, frees)
+    let held = held_references(&e, game);
+    (log, changes_map(&e, game), queue, frees, held)
 }
 
 /// The typed clean-up (`dispatch` family, its expiry queue a native hash map) against the exe's
@@ -546,8 +683,10 @@ fn typed_cleanup_expired_data_matches_the_translation() {
         extras: true,
         buckets: 5039,
     };
-    let (exe_log, exe_map, exe_queue, exe_frees) = cleanup_run(Engine::new_untyped_for_test(), w);
-    let (typed_log, typed_map, typed_queue, typed_frees) = cleanup_run(Engine::new(), w);
+    let (exe_log, exe_map, exe_queue, exe_frees, exe_held) =
+        cleanup_run(Engine::new_untyped_for_test(), w);
+    let (typed_log, typed_map, typed_queue, typed_frees, typed_held) =
+        cleanup_run(Engine::new(), w);
     assert!(
         exe_queue >= 3000,
         "the exe asked its queue {exe_queue} times"
@@ -566,6 +705,39 @@ fn typed_cleanup_expired_data_matches_the_translation() {
     }
     assert_eq!(typed_log.len(), exe_log.len());
     assert_eq!(typed_map, exe_map);
+    assert_eq!(typed_held, exe_held);
+    // The 8 stored references of kind 6 are gone, each from between two others in its cell's array.
+    assert_eq!(exe_held.areas.len(), 43 - 8);
+    assert!(exe_held.areas.iter().all(|(id, _)| *id != 0x0023_0001));
+    assert_eq!(exe_held.exteriors.len(), 40);
+    let emptied = |held: &[u32]| held == BESIDE;
+    assert_eq!(
+        exe_held.exteriors.iter().filter(|c| emptied(&c.2)).count(),
+        7
+    );
+    assert!(exe_held
+        .exteriors
+        .iter()
+        .all(|c| emptied(&c.2) || c.2.len() == 3));
+    let mut interiors = exe_held.interiors.clone();
+    interiors.sort();
+    assert_eq!(
+        interiors,
+        [
+            (0x0010_0000 + w.buffered, BESIDE.to_vec()),
+            (
+                0x0012_0000,
+                vec![
+                    BESIDE[0],
+                    0x0022_0002,
+                    BESIDE[1],
+                    BESIDE[0],
+                    0x0022_0003,
+                    BESIDE[1]
+                ]
+            ),
+        ]
+    );
     // The old stored buffers the partial removals free, in the exe's order among its frees.
     assert_eq!(typed_frees, exe_frees);
     assert!(
@@ -581,7 +753,7 @@ fn typed_cleanup_expired_data_matches_the_translation() {
         .collect();
     assert_eq!(
         note,
-        [vec![272, 90, 14]],
+        [vec![273, 90, 15]],
         "the note: stripped, removed whole, rebuilt"
     );
     assert_eq!(
@@ -591,19 +763,24 @@ fn typed_cleanup_expired_data_matches_the_translation() {
     );
     assert_eq!(
         count(&exe_log, 0x0056_2210),
-        182,
+        183,
         "the other stripped entries: bits 0xc cleared"
     );
-    assert_eq!(count(&exe_log, 0x0086_65d0), 14, "stored buffers rebuilt");
+    assert_eq!(count(&exe_log, 0x0086_65d0), 15, "stored buffers rebuilt");
     assert_eq!(
         count(&exe_log, 0x0040_5430),
-        7,
+        8,
         "kind 6: the references map's entry"
     );
     assert_eq!(
         count(&exe_log, 0x0085_2cd0),
         7,
         "kind 6 in an exterior cell"
+    );
+    assert_eq!(
+        count(&exe_log, 0x0085_2a10),
+        8,
+        "those 7 cells' arrays, and kind 6 in an interior cell"
     );
     assert_eq!(count(&exe_log, 0x0056_1ef0), 251, "live references moved");
     assert_eq!(
@@ -730,11 +907,13 @@ fn cleanup_expired_data_diff() {
         dispatch::saveload::cleanup_expired_data(Ptr<_>)
     ))
     .family(&dispatch::DISPATCH)
+    .family(&engine_typed::pathing::PATHING)
+    .family(&engine_typed::save::SAVE)
     .family(&leaf::LEAVES)
     // The flag compare (`00822510`) is the scene family's, off here: by address on both sides.
     .goes_by_address(&[0x0082_2510])
     // The expiry queue: its construction, inserts, finds, flush and destruction.
-    .ignore_calls(&[0x0084_b8b0])
+    .ignore_calls(&[0x0084_b8b0, IN_PLACE[0], IN_PLACE[1]])
     .inputs(&[Input::Of(&[0, 1])])
     .max_calls(400_000)
     .setup(move |e, case| {

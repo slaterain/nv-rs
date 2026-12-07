@@ -37,6 +37,8 @@ const ALLOCATE: u32 = 0x00aa_1070;
 const MEMSET: u32 = 0x0040_3d30;
 /// The bucket count `00852810` and `00852a70` pass on.
 const BUCKET_COUNT: u32 = 0x25;
+/// `00853130` (`thiscall`, `RET 8`: key, value out): the maps' lookup.
+const MAP_LOOKUP: u32 = 0x0085_3130;
 
 /// Shared body of `00853270` and `00853370`: stores `vtable`, the bucket
 /// count at +4 and 0 at +0xc, allocates `4 * count` bytes for the table
@@ -82,7 +84,7 @@ pub fn fn_008530c0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `008530c0(this, word)` and then the vtable
 /// `01080028`. Returns `this`.
 pub fn fn_00852fa0(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
-    fn_008530c0(e, this, word);
+    e.call(0x008530c0, &args![this, word]);
     e.mem.set_u32(this.addr(), 0x0108_0028);
     this
 }
@@ -91,7 +93,7 @@ pub fn fn_00852fa0(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 /// Unnamed in the engine map: `00853270(this, bucket_count)`, then the
 /// vtable `01080048`. Returns `this`.
 pub fn fn_00852fd0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
-    fn_00853270(e, this, bucket_count);
+    e.call(0x00853270, &args![this, bucket_count]);
     e.mem.set_u32(this.addr(), 0x0108_0048);
     this
 }
@@ -100,7 +102,7 @@ pub fn fn_00852fd0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `00853370(this, bucket_count)`, then the
 /// vtable `01080068`. Returns `this`.
 pub fn fn_00853000(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
-    fn_00853370(e, this, bucket_count);
+    e.call(0x00853370, &args![this, bucket_count]);
     e.mem.set_u32(this.addr(), 0x0108_0068);
     this
 }
@@ -109,7 +111,7 @@ pub fn fn_00853000(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `00852fa0(this, 0x25)`, then the vtable
 /// `0107fef4`. Returns `this`.
 pub fn fn_00852810(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00852fa0(e, this, BUCKET_COUNT);
+    e.call(0x00852fa0, &args![this, BUCKET_COUNT]);
     e.mem.set_u32(this.addr(), 0x0107_fef4);
     this
 }
@@ -120,9 +122,9 @@ pub fn fn_00852810(e: &mut Engine, this: Ptr) -> Ptr {
 /// `00853000(this + 0x20, 0x25)`. Returns `this`.
 // Translation incomplete: 00852a70 - SEH exception unwinding is unsupported.
 pub fn fn_00852a70(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00852fd0(e, this, BUCKET_COUNT);
-    fn_00852810(e, this.byte_add(0x10).cast());
-    fn_00853000(e, this.byte_add(0x20).cast(), BUCKET_COUNT);
+    e.call(0x00852fd0, &args![this, BUCKET_COUNT]);
+    e.call(0x00852810, &args![this.byte_add(0x10)]);
+    e.call(0x00853000, &args![this.byte_add(0x20), BUCKET_COUNT]);
     this
 }
 
@@ -175,7 +177,7 @@ pub fn fn_00853440(e: &mut Engine, this: Ptr) {
 pub fn fn_008531b0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0028);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853210(e, this);
+    e.call(0x00853210, &args![this]);
 }
 
 // Translated from 008532e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -186,7 +188,7 @@ pub fn fn_008531b0(e: &mut Engine, this: Ptr) {
 pub fn fn_008532e0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0048);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853340(e, this);
+    e.call(0x00853340, &args![this]);
 }
 
 // Translated from 008533e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -197,7 +199,7 @@ pub fn fn_008532e0(e: &mut Engine, this: Ptr) {
 pub fn fn_008533e0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0108_0068);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_00853440(e, this);
+    e.call(0x00853440, &args![this]);
 }
 
 // Translated from 00852870 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -207,7 +209,7 @@ pub fn fn_008533e0(e: &mut Engine, this: Ptr) {
 pub fn fn_00852870(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), 0x0107_fef4);
     e.call(MAP_0X10_REMOVE_ALL, &args![this]);
-    fn_008531b0(e, this);
+    e.call(0x008531b0, &args![this]);
 }
 
 // Translated from 00852b60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -250,10 +252,10 @@ pub fn fn_00852b60(e: &mut Engine, this: Ptr) {
 /// builds): empties the maps through `00852b60`, then destroys the members in reverse order:
 /// `008533e0` on `+0x20`, `00852870` on `+0x10` and `008532e0` on `this`.
 pub fn fn_00852ae0(e: &mut Engine, this: Ptr) {
-    fn_00852b60(e, this);
-    fn_008533e0(e, this.byte_add(0x20).cast());
-    fn_00852870(e, this.byte_add(0x10).cast());
-    fn_008532e0(e, this);
+    e.call(0x00852b60, &args![this]);
+    e.call(0x008533e0, &args![this.byte_add(0x20)]);
+    e.call(0x00852870, &args![this.byte_add(0x10)]);
+    e.call(0x008532e0, &args![this]);
 }
 
 // Translated from 00852d20 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -287,7 +289,7 @@ pub fn bgs_save_load_references_map_load_references_for_cell(
             let key = e.call(0x0058_7410, &args![x, y]).u32();
             let world = e.call(0x0054_ddd0, &args![cell]).u32();
             let world_key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, world));
-            lookup(e, this.byte_add(0x20).cast(), world_key, Ptr::new(map_slot));
+            e.call(MAP_LOOKUP, &args![this.byte_add(0x20), world_key, map_slot]);
             key
         };
         let map = e.mem.u32(map_slot);
@@ -295,7 +297,7 @@ pub fn bgs_save_load_references_map_load_references_for_cell(
             return;
         }
         e.mem.set_u32(list_slot, 0);
-        if lookup(e, Ptr::new(map), key, Ptr::new(list_slot)) == 0 {
+        if !e.call(MAP_LOOKUP, &args![map, key, list_slot]).bool() {
             return;
         }
         let mut index = 0u32;
@@ -333,7 +335,8 @@ const ARRAY_COMPARE: u32 = 0x009a_3830;
 /// `BSSimpleArray::_MoveItems` (`009a4320`, `thiscall`, `RET 8`: index,
 /// count): removes `count` items at `index`.
 const ARRAY_MOVE_ITEMS: u32 = 0x009a_4320;
-/// `TESWorldSpace::GetKeyForWorldCoord` (`00587440`, cdecl, one word).
+/// `TESWorldSpace::GetKeyForWorldCoord` (`00587440`, cdecl: the address of
+/// a position, three floats).
 const KEY_FOR_WORLD_COORD: u32 = 0x0058_7440;
 /// `00844700` (`thiscall`, `RET 8`: key, value): the map's `SetAt`.
 const MAP_SET_AT: u32 = 0x0084_4700;
@@ -381,8 +384,8 @@ const RECONSTRUCT_ADD_REFERENCE_IN_WORLD: u32 = 0x0084_38b0;
 /// The shared body of the scalar deleting destructors: `destroy` on
 /// `this`, then `operator delete` (`00401030`) when bit 0 of `flags` is
 /// set. Answers `this`.
-fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine, Ptr)) -> Ptr {
-    destroy(e, this);
+fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: u32) -> Ptr {
+    e.call(destroy, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -393,7 +396,7 @@ fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine,
 /// `BGSCellNumericIDArrayMap` scalar deleting destructor (engine map
 /// name; `RET 4`): `00852870`, then deleted on flag bit 0.
 pub fn fn_00852840(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00852870)
+    scalar_delete(e, this, flags, 0x00852870)
 }
 
 // Translated from 00853030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -401,14 +404,14 @@ pub fn fn_00852840(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// BSSimpleArray<unsigned int,1024>*>`; `RET 4`): `008531b0`, then deleted
 /// on flag bit 0.
 pub fn fn_00853030(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008531b0)
+    scalar_delete(e, this, flags, 0x008531b0)
 }
 
 // Translated from 00853060 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (engine map: `NiTPointerMap<unsigned int,
 /// unsigned int>`; `RET 4`): `008532e0`, then deleted on flag bit 0.
 pub fn fn_00853060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008532e0)
+    scalar_delete(e, this, flags, 0x008532e0)
 }
 
 // Translated from 00853090 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -416,28 +419,28 @@ pub fn fn_00853060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// BGSCellNumericIDArrayMap*>`; `RET 4`): `008533e0`, then deleted on flag
 /// bit 0.
 pub fn fn_00853090(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_008533e0)
+    scalar_delete(e, this, flags, 0x008533e0)
 }
 
 // Translated from 00853470 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853030` (engine
 /// map name; `RET 4`): `00853210`, then deleted on flag bit 0.
 pub fn fn_00853470(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853210)
+    scalar_delete(e, this, flags, 0x00853210)
 }
 
 // Translated from 008534a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853060` (engine
 /// map name; `RET 4`): `00853340`, then deleted on flag bit 0.
 pub fn fn_008534a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853340)
+    scalar_delete(e, this, flags, 0x00853340)
 }
 
 // Translated from 008534d0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor of the `NiTMapBase` under `00853090` (engine
 /// map name; `RET 4`): `00853440`, then deleted on flag bit 0.
 pub fn fn_008534d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00853440)
+    scalar_delete(e, this, flags, 0x00853440)
 }
 
 // Translated from 00852a10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -457,7 +460,7 @@ pub fn bgs_cell_numeric_id_array_map_remove_reference(
         let reference_slot = array_slot + 4;
         e.mem.set_u32(array_slot, 0);
         e.mem.set_u32(reference_slot, reference);
-        if lookup(e, this, key, Ptr::new(array_slot)) == 0 {
+        if !e.call(MAP_LOOKUP, &args![this, key, array_slot]).bool() {
             return;
         }
         let array = e.mem.u32(array_slot);
@@ -476,53 +479,56 @@ pub fn bgs_cell_numeric_id_array_map_remove_reference(
 
 // Translated from 00852c00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`thiscall`, `RET 0xc`: key, reference,
-/// coordinate word): the cell array map under `key` in the map at +0x20
+/// address of a position): the cell array map under `key` in the map at +0x20
 /// (`00853130`), or a new one (0x10 bytes, `00401000`, `00852810`; null
 /// when the allocation fails) set there (`00844700`); the reference is
-/// added to it (`00852950`) under the key of the coordinate word
+/// added to it (`00852950`) under the key of the cell at the position
 /// (`TESWorldSpace::GetKeyForWorldCoord`).
 // Translation incomplete: 00852c00 - the C++ exception frame (FS:[0] chain, unwind state 0 that frees the new map) and the /GS cookie word are not translated.
-pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, coordinate: u32) {
+pub fn fn_00852c00(e: &mut Engine, this: Ptr, key: u32, reference: u32, position: u32) {
     let worlds = this.addr().wrapping_add(0x20);
     let map = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        if lookup(e, Ptr::new(worlds), key, slot.cast()) == 0 {
+        if !e.call(MAP_LOOKUP, &args![worlds, key, slot]).bool() {
             let block = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
             let made = if block == 0 {
                 0
             } else {
-                fn_00852810(e, Ptr::new(block)).addr()
+                e.call(0x00852810, &args![Ptr::<()>::new(block)]).u32()
             };
             e.mem.set_u32(slot.addr(), made);
             e.call(MAP_SET_AT, &args![worlds, key, made]);
         }
         e.mem.u32(slot.addr())
     });
-    let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![coordinate]).u32();
+    let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![position]).u32();
     e.call(ARRAY_MAP_ADD, &args![map, cell_key, reference]);
 }
 
 // Translated from 00852cd0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BGSSaveLoadReferencesMap::RemoveReference` (Xbox PDB; `thiscall`,
-/// `RET 0xc`: key, reference, coordinate word): when the map at +0x20
+/// `RET 0xc`: key, reference, address of a position): when the map at +0x20
 /// holds a cell array map under `key`, removes the reference from it
-/// (`00852a10`) under the key of the coordinate word.
+/// (`00852a10`) under the key of the cell at the position.
 pub fn bgs_save_load_references_map_remove_reference(
     e: &mut Engine,
     this: Ptr,
     key: u32,
     reference: u32,
-    coordinate: u32,
+    position: u32,
 ) {
     let worlds = this.addr().wrapping_add(0x20);
     let map = e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), 0);
-        let found = lookup(e, Ptr::new(worlds), key, slot.cast());
-        (found != 0).then(|| e.mem.u32(slot.addr()))
+        let found = e.call(MAP_LOOKUP, &args![worlds, key, slot]).bool();
+        found.then(|| e.mem.u32(slot.addr()))
     });
     if let Some(map) = map {
-        let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![coordinate]).u32();
-        bgs_cell_numeric_id_array_map_remove_reference(e, Ptr::new(map), cell_key, reference);
+        let cell_key = e.call(KEY_FOR_WORLD_COORD, &args![position]).u32();
+        e.call(
+            0x0085_2a10,
+            &args![Ptr::<()>::new(map), cell_key, reference],
+        );
     }
 }
 
