@@ -13,14 +13,15 @@
 //!
 //! The SEH frames of `fputc`, `ungetc`, `fgetc`, `setvbuf` and `_Type_info_dtor` are not modelled,
 //! as in the translations: each calls its `__finally` block on the way out. `_errno`, the
-//! invalid-parameter report, `_lock_file`, `_fileno`, `_flush`, `doexit`, `_amsg_exit`, this
-//! file's own callees and `misc4.rs`'s (`std::exception`'s copy, `bad_typeid`'s constructors,
-//! `vprintf_helper`, `_ftelli64`, `_fseeki64` and the `__finally` blocks) are this family's, called
-//! through `typed_call!`. `std::exception`'s destructor is called by address: the destructors that
-//! jump to it hand back its `EAX`. Everything else is called by address too: `free` (`00ecd291`)
-//! and `_malloc_crt` (`00ed0cdf`) are overridable. Every thread may run these; no floats.
+//! invalid-parameter report, `_lock`, `_unlock`, `_lock_file`, `_fileno`, `_flush`, `_flsbuf`,
+//! `_freebuf`, `doexit`, `_amsg_exit`, this file's own callees and `misc4.rs`'s (`std::exception`'s
+//! copy, `bad_typeid`'s constructors, `vprintf_helper`, `_ftelli64`, `_fseeki64` and the
+//! `__finally` blocks) are this family's, called through `typed_call!`. `std::exception`'s
+//! destructor is called by address: the destructors that jump to it hand back its `EAX`. Everything
+//! else is called by address too: `free` (`00ecd291`) and `_malloc_crt` (`00ed0cdf`) are
+//! overridable. Every thread may run these; no floats.
 
-use super::{low_byte, math, misc4, runtime, signed, unsigned, words, FAMILY};
+use super::{low_byte, math, misc4, runtime, signed, stream, threads, unsigned, words, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `__locale_changed` (`0126fdf4`) and the C ctype table pointer `_pctype` (`011c23e8`).
@@ -44,20 +45,14 @@ const FACET_VTABLE: u32 = 0x010a_31fc;
 /// thiscall: built, new length), which it calls on `this + 0x18`.
 const LOCIMP_RELEASE: u32 = 0x00ec_3504;
 const STRING_TIDY: u32 = 0x0044_a730;
-/// `_lock` (`00eddf39`) and `_unlock` (`00edde5f`), cdecl, the lock's number; `free`
-/// (`00ecd291`, overridable).
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
+/// `free` (`00ecd291`, overridable).
 const FREE: u32 = 0x00ec_d291;
 /// `__type_info_root_node` (`0127013c`): its `_Next` word is at +4.
 const TYPE_INFO_ROOT: u32 = 0x0127_013c;
-/// `_filbuf` (`00edc81f`), `_freebuf` (`00ed8207`) and `_malloc_crt` (`00ed0cdf`, overridable),
-/// cdecl, one word; `_flsbuf` (`00ed2d64`) and `_ungetc_nolock` (`00ecd4ce`), cdecl: character,
-/// stream.
+/// `_filbuf` (`00edc81f`) and `_malloc_crt` (`00ed0cdf`, overridable), cdecl, one word;
+/// `_ungetc_nolock` (`00ecd4ce`), cdecl: character, stream.
 const FILBUF: u32 = 0x00ed_c81f;
-const FREEBUF: u32 = 0x00ed_8207;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
-const FLSBUF: u32 = 0x00ed_2d64;
 const UNGETC_NOLOCK: u32 = 0x00ec_d4ce;
 /// `__pioinfo` (pointers to blocks of 32 `ioinfo` entries of 0x40 bytes), `__badioinfo` and
 /// `_cflush`.
@@ -271,19 +266,19 @@ pub fn c_exit(e: &mut Engine) {
 // Typed from 00ecd0a1
 /// `_realloc`'s `__finally` block: `_unlock(4)`, the heap lock.
 pub fn realloc_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![4u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 4u32));
 }
 
 // Typed from 00ecd2e7
 /// `_free`'s `__finally` block: `_unlock(4)`, the heap lock.
 pub fn free_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![4u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 4u32));
 }
 
 // Typed from 00ecd3b9
 /// `_msize`'s `__finally` block: `_unlock(4)`, the heap lock.
 pub fn msize_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![4u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 4u32));
 }
 
 // Typed from 00ecd3c2
@@ -302,7 +297,11 @@ pub fn fputc(e: &mut Engine, c: u32, stream: u32) -> i32 {
         let count = e.mem.u32(stream.wrapping_add(4)).wrapping_sub(1);
         e.mem.set_u32(stream.wrapping_add(4), count);
         result = if signed(count) < 0 {
-            e.call(FLSBUF, &args![c, stream]).u32()
+            unsigned(typed_call!(
+                FAMILY,
+                0x00ed_2d64,
+                stream::flsbuf(e, c, Ptr::new(stream))
+            ))
         } else {
             let at = e.mem.u32(stream);
             e.mem.set_u8(at, low_byte(c));
@@ -417,7 +416,7 @@ pub fn setvbuf(e: &mut Engine, stream: u32, buffer: u32, mode: u32, size: u32) -
         0x00ec_d8e6,
         super::stdio::flush(e, Ptr::new(stream))
     );
-    e.call(FREEBUF, &args![stream]);
+    typed_call!(FAMILY, 0x00ed_8207, stream::freebuf(e, Ptr::new(stream)));
     let flags_at = stream.wrapping_add(FLAGS);
     let flags = e.mem.u32(flags_at) & 0xffff_c2f3;
     e.mem.set_u32(flags_at, flags);
@@ -476,7 +475,7 @@ pub fn mbstowcs_s(e: &mut Engine, out: u32, dest: u32, size: u32, source: u32, c
 /// same node is compared again (`00ed1705: MOV EDX,EAX; JMP 00ed16ce`), so a first node that does
 /// not match spins forever, as here and in the translation.
 pub fn type_info_dtor_helper(e: &mut Engine, info: u32) {
-    e.call(LOCK, &args![0xeu32]);
+    typed_call!(FAMILY, 0x00ed_df39, threads::lock(e, 0xeu32));
     let name = e.mem.u32(info.wrapping_add(4));
     if name != 0 {
         let node = e.mem.u32(TYPE_INFO_ROOT.wrapping_add(4));
@@ -502,7 +501,7 @@ pub fn type_info_dtor_helper(e: &mut Engine, info: u32) {
 // Typed from 00ee16de
 /// `__calloc_impl`'s `__finally` block: `_unlock(4)`, the heap lock.
 pub fn calloc_impl_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![4u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 4u32));
 }
 
 // Typed from 00ee1a8f
@@ -514,7 +513,7 @@ pub fn fptrap(e: &mut Engine) {
 // Typed from 00ee3114
 /// `_alloc_osfhnd`'s outer `__finally` block: `_unlock(0xB)`, the handle table's lock.
 pub fn alloc_osfhnd_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xbu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xbu32));
 }
 
 /// This file's functions, by exe address.

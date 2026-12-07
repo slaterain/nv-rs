@@ -14,12 +14,12 @@
 //! What stands in: the thread block as `__getptd_noexit` finds it (the FLS getter
 //! `___set_flsgetvalue` answers, logged, and `SetLastError`), `__invoke_watson`, `_malloc_crt`
 //! (fails when the case says) and `free` (logged), `_write_nolock` (writes short when the case
-//! says), `_get_fmode`, `_mbsnbcmp` and `_mbsnbicmp`, and the Windows imports the runtime calls:
-//! the critical sections (initialising fails when the case says; entering one may mark a stream
-//! busy), `SetFilePointer` (fails when the case says), `GetLastError`, `CreateFileA`,
-//! `GetFileType`, `CloseHandle` and `SetStdHandle`. Each logs its words. `__decode_pointer` (this
-//! family's) runs: the block holds no `DecodePointer` and the handler's word is null, so there is
-//! no invalid-parameter handler.
+//! says), `_get_fmode`, `__mbsnbcmp_l` and `__mbsnbicmp_l` (under the family's `_mbsnbcmp` and
+//! `_mbsnbicmp`), and the Windows imports the runtime calls: the critical sections (initialising
+//! fails when the case says; entering one may mark a stream busy), `SetFilePointer` (fails when the
+//! case says), `GetLastError`, `CreateFileA`, `GetFileType`, `CloseHandle` and `SetStdHandle`.
+//! Each logs its words. `__decode_pointer` (this family's) runs: the block holds no
+//! `DecodePointer` and the handler's word is null, so there is no invalid-parameter handler.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -113,8 +113,8 @@ fn c_string(e: &Engine, at: u32) -> Vec<u8> {
     }
 }
 
-/// `_mbsnbcmp`'s and `_mbsnbicmp`'s answer in the C locale: the first `n` bytes compared, up to a
-/// zero; 0 when alike.
+/// `__mbsnbcmp_l`'s and `__mbsnbicmp_l`'s answer in the C locale: the first `n` bytes compared, up
+/// to a zero; 0 when alike.
 fn compare(e: &Engine, a: u32, b: u32, n: u32, fold: bool) -> u32 {
     for i in 0..n {
         let (mut x, mut y) = (e.mem.u8(a + i), e.mem.u8(b + i));
@@ -242,12 +242,12 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(a[0], 0);
         ret(0)
     });
-    e.register(0x00ec_b849, |e, a| {
-        log_all(e, 0xb849, &a[..3]);
+    e.register(0x00ec_b6df, |e, a| {
+        log_all(e, 0xb6df, &a[..4]);
         ret(compare(e, a[0], a[1], a[2], false))
     });
-    e.register(0x00ec_ba8e, |e, a| {
-        log_all(e, 0xba8e, &a[..3]);
+    e.register(0x00ec_b863, |e, a| {
+        log_all(e, 0xb863, &a[..4]);
         ret(compare(e, a[0], a[1], a[2], true))
     });
     // EnterCriticalSection, LeaveCriticalSection, InitializeCriticalSectionAndSpinCount.

@@ -3,8 +3,9 @@
 //! translation.
 //!
 //! What stands in, besides the glue's world: `__calloc_crt` (answering [`ANSWERS`]`+4`), and for
-//! `_commit` `___lock_fhandle` (closing the handle when the case says), `__get_osfhandle`,
-//! `FlushFileBuffers` and `GetLastError`; `_strtod_l` answers a double made of its words. The error
+//! `_commit` `EnterCriticalSection` (closing the handle whose lock `___lock_fhandle`, the crt
+//! family's, enters when the case says), `FlushFileBuffers` and `GetLastError`; `_strtod_l` answers
+//! a double made of its words. The thread's data is [`world`]'s, or none. The error
 //! table is the test's own: a short text, a null entry (`strcpy_s` refuses it), a text longer than
 //! `strerror`'s buffer, and the "unknown" entry, with a word before the table for a negative
 //! count.
@@ -69,20 +70,18 @@ fn strerror() {
             glue_world(e);
             error_table(e, 4);
             let mode = case.word(1);
-            e.mem.set_u32(ANSWERS, if mode == 0 { 0 } else { PTD });
             e.mem
                 .set_u32(ANSWERS + 4, if mode == 3 { 0 } else { NEW_BUFFER });
             e.mem
                 .set_u32(PTD + 0x24, if mode == 1 { HELD_BUFFER } else { 0 });
-            e.register(0x00ed_1165, |e, _| {
-                log(e, 0x1165, 0);
-                answer(e, 0)
-            });
             e.register(0x00ed_0d24, |e, a| {
                 log(e, 0x0d24, a[0]);
                 log(e, 0x0d24, a[1]);
                 answer(e, 1)
             });
+            if mode == 0 {
+                thread_data(e, 0);
+            }
             vec![case.word(0)]
         })
         .run()
@@ -195,19 +194,15 @@ fn commit() {
             glue_world(e);
             handles(e);
             e.mem.set_u32(ANSWERS, case.word(1));
-            e.register(0x00ee_2ebc, |e, a| {
-                log(e, 0x2ebc, a[0]);
-                if e.mem.u32(ANSWERS) & 1 != 0 {
-                    let block = e.mem.u32(PIOINFO + 4 * (a[0] >> 5));
-                    let osfile = block + 0x40 * (a[0] & 0x1f) + 4;
+            // A handle's lock is the section at +0xc of its entry; its `osfile` byte is at +4.
+            e.register(0x00fd_f05c, |e, a| {
+                log(e, 0xf05c, a[0]);
+                if e.mem.u32(ANSWERS) & 1 != 0 && (BLOCKS..BLOCKS + 0x1000).contains(&a[0]) {
+                    let osfile = a[0] - 8;
                     let byte = e.mem.u8(osfile) & 0xfe;
                     e.mem.set_u8(osfile, byte);
                 }
                 ret(0)
-            });
-            e.register(0x00ee_2e45, |e, a| {
-                log(e, 0x2e45, a[0]);
-                ret(a[0] ^ 0x700)
             });
             e.register(0x00fd_f138, |e, a| {
                 log(e, 0xf138, a[0]);
@@ -223,12 +218,13 @@ fn commit() {
         .assert_same();
 }
 
-/// The `__finally` blocks that give a handle back: `__unlock_fhandle` of the handle.
+/// The `__finally` blocks that give a handle back: `__unlock_fhandle` (the crt family's) of a
+/// handle in the glue's handle table.
 #[test]
 fn read_finally() {
     Diff::new(entry!(0x00ed_cfff, misc2::read_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -241,7 +237,7 @@ fn read_finally() {
 fn lseek_finally() {
     Diff::new(entry!(0x00ed_d150, misc2::lseek_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()
@@ -254,7 +250,7 @@ fn lseek_finally() {
 fn commit_finally() {
     Diff::new(entry!(0x00ed_f298, misc2::commit_finally(u32)))
         .common()
-        .inputs(&[Input::Word])
+        .inputs(&[Input::Of(HANDLES)])
         .setup(|e, case| {
             glue_world(e);
             case.words()

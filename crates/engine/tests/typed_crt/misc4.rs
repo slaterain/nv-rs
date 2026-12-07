@@ -3,12 +3,13 @@
 //!
 //! What stands in, besides the family's [`world`], each logging its words and answering what the
 //! case's control words ([`CTRL`]) say: `malloc` (a block of [`HEAP`], or none), `free`, `operator
-//! delete`, `_NMSG_WRITE`, `_FF_MSGBANNER`, `abort`, the handlers and hooks a case stores,
-//! `_stbuf`, `_ftbuf`, the output function, `_ftelli64_nolock`, `_fseeki64_nolock`, the
-//! critical-section imports and the float `atan2` worker. `strlen`, `strcpy_s`, the exception
-//! destructor, `_lock` and `_unlock` (the lock table's sections all set up, so they only enter and
-//! leave them) run as they are; the translations of `_lock_file` and `_unlock_file` call the last
-//! two plainly.
+//! delete`, `abort`, the handlers and hooks a case stores, the output function,
+//! `_ftelli64_nolock`, `_fseeki64_nolock`, the critical-section imports and the float `atan2`
+//! worker. `strlen`, `strcpy_s`, the exception destructor and the crt family's `_lock` and
+//! `_unlock` (the lock table's sections all set up, so they only enter and leave them),
+//! `_NMSG_WRITE` and `_FF_MSGBANNER` (the run-time message table empty, so no message these tests
+//! ask for is found), and `_stbuf` and `_ftbuf` (over `stdout`'s handle, a device or not) run as
+//! they are.
 
 use super::*;
 use engine_typed::crt::misc4;
@@ -20,23 +21,27 @@ const THIS: u32 = OWN;
 const OTHER: u32 = OWN + 0x40;
 const STREAM: u32 = OWN + 0x100;
 const HEAP: u32 = OWN + 0x400;
-/// The stand-ins' control words: whether `malloc` answers a block, and what `_stbuf`, the output
-/// function, `_ftelli64_nolock` (two words) and `_fseeki64_nolock` answer.
+/// The stand-ins' control words: whether `malloc` answers a block, and what the output function,
+/// `_ftelli64_nolock` (two words) and `_fseeki64_nolock` answer.
 const CTRL: u32 = OWN + 0x800;
 const MALLOC_FAILS: u32 = CTRL;
-const STBUF_ANSWER: u32 = CTRL + 4;
 const OUTPUT_ANSWER: u32 = CTRL + 8;
 const TELL_LOW: u32 = CTRL + 0xc;
 const TELL_HIGH: u32 = CTRL + 0x10;
 const SEEK_ANSWER: u32 = CTRL + 0x14;
 
-/// `_iob`'s first stream, `stdout` (its second) and its last, the lock table and `_lock`/`_unlock`.
+/// `_iob`'s first stream, `stdout` (its second) and its last, and the lock table.
 const IOB: u32 = 0x011c_1a08;
 const STDOUT: u32 = IOB + 0x20;
 const IOB_LAST: u32 = 0x011c_1c68;
 const LOCK_TABLE: u32 = 0x011c_28a8;
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
+/// The handle table's first block (`__pioinfo`, 32 entries of 0x40 bytes), `_nhandle`, and
+/// `stdout`'s slot in `_stdbuf` with the buffer it holds.
+const IOINFO: u32 = OWN + 0x1000;
+const PIOINFO: u32 = 0x0127_0960;
+const NHANDLE: u32 = 0x0127_094c;
+const STDOUT_BUFFER_SLOT: u32 = 0x0127_04a8;
+const STDOUT_BUFFER: u32 = OWN + 0xc00;
 
 /// The streams the stream routines get: three of `_iob` and one of its own.
 const STREAMS: &[u32] = &[IOB, STDOUT, IOB_LAST, STREAM];
@@ -90,16 +95,12 @@ fn misc4_world(e: &mut Engine) {
     });
     stand_in(e, 0x00ec_d291, 0xd291, 1, 0);
     stand_in(e, 0x0040_1030, 0x1030, 1, 0);
-    stand_in(e, 0x00ed_290c, 0x290c, 1, 0);
-    stand_in(e, 0x00ed_2ab7, 0x2ab7, 0, 0);
     stand_in(e, 0x00ec_f335, 0xf335, 0, 0);
     stand_in(e, PURECALL_HANDLER, 0x0200, 0, 0);
     stand_in(e, TERMINATE_HANDLER, 0x0210, 0, 0);
     stand_in(e, UNEXPECTED_HANDLER, 0x0220, 0, 0);
     stand_in(e, INCONSISTENCY_HOOK, 0x0230, 0, 0);
     stand_in(e, OUTPUT, 0x0240, 4, OUTPUT_ANSWER);
-    stand_in(e, 0x00ed_7d48, 0x7d48, 1, STBUF_ANSWER);
-    stand_in(e, 0x00ed_7de4, 0x7de4, 2, 0);
     stand_in(e, 0x00ed_f0d6, 0xf0d6, 4, SEEK_ANSWER);
     stand_in(e, 0x00fd_f05c, 0xf05c, 1, 0);
     stand_in(e, 0x00fd_f100, 0xf100, 1, 0);
@@ -262,7 +263,6 @@ impl Misc4Cases for Diff {
 
     fn stream_finally(self) -> Diff {
         self.common()
-            .translation_calls_plainly(&[UNLOCK])
             .inputs(&[Input::Of(STREAMS), Input::Of(STREAM_FLAGS)])
             .setup(|e, case| stream_case(e, case.word(0), case.word(1)))
     }
@@ -338,8 +338,9 @@ fn bad_exception_deleting_destructor() {
     .assert_same();
 }
 
-/// A null format (the invalid-parameter report, no handler) and a format, `stdout`'s flags, what
-/// `_stbuf` and the output function answer.
+/// A null format (the invalid-parameter report, no handler) and a format, `stdout`'s flags, its
+/// handle (1) a device or not (whether `_stbuf` gives it `_stdbuf`'s buffer for the call, which
+/// `_ftbuf` flushes and takes back), and what the output function answers.
 #[test]
 fn vprintf_helper() {
     Diff::new(entry!(
@@ -347,7 +348,6 @@ fn vprintf_helper() {
         misc4::vprintf_helper(u32, u32, u32, u32) -> i32
     ))
     .common()
-    .translation_calls_plainly(&[LOCK, UNLOCK])
     .inputs(&[
         Input::Of(&[0, PAGE + 0x10]),
         Input::Of(STREAM_FLAGS),
@@ -356,7 +356,15 @@ fn vprintf_helper() {
     ])
     .setup(|e, case| {
         stream_case(e, STDOUT, case.word(1));
-        e.mem.set_u32(STBUF_ANSWER, case.word(2));
+        e.map(IOINFO, 0x1000);
+        e.mem.set_u32(PIOINFO, IOINFO);
+        e.mem.set_u32(NHANDLE, 0x20);
+        e.mem.set_u32(STDOUT + 0x10, 1);
+        e.mem.set_u8(
+            IOINFO + 0x40 + 4,
+            if case.word(2) == 0 { 0x01 } else { 0x41 },
+        );
+        e.mem.set_u32(STDOUT_BUFFER_SLOT, STDOUT_BUFFER);
         e.mem.set_u32(OUTPUT_ANSWER, case.word(3));
         vec![OUTPUT, case.word(0), 0x0509_0f00, 0x0509_0f80]
     })
@@ -460,7 +468,6 @@ fn ftelli64() {
     Diff::new(entry!(0x00ed_f08c, misc4::ftelli64(u32) -> u64))
         .common()
         .max_cases(36)
-        .translation_calls_plainly(&[LOCK, UNLOCK])
         .inputs(&[
             Input::Of(STREAMS),
             Input::Of(STREAM_FLAGS),
@@ -487,7 +494,6 @@ fn fseeki64() {
     ))
     .common()
     .max_cases(48)
-    .translation_calls_plainly(&[LOCK, UNLOCK])
     .inputs(&[
         Input::Of(STREAMS),
         Input::Of(STREAM_FLAGS),

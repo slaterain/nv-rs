@@ -3,15 +3,19 @@
 //! The streams, their buffers and the stand-ins' control words sit in a page of their own ([`ST`]);
 //! the handle table (`__pioinfo`) has two blocks of entries ([`IOINFO`]); the `type_info` nodes and
 //! the objects the destructors run on sit in another ([`OBJ`]). What stands in, each logging its
-//! words: the critical-section imports, `_flsbuf`, `_filbuf`, `_ungetc_nolock`, `_ftelli64_nolock`,
-//! `_fseeki64_nolock`, `_freebuf`, `_malloc_crt`, `_lock`, `_unlock`, `free`, `operator delete`,
-//! `malloc` (for the exceptions), the `_l` class forms, `_output_l`, `_stbuf`, `_ftbuf`,
-//! `_mbstowcs_s_l`, `_Locimp`'s release and `_Tidy`, and `_amsg_exit`'s banner, message and exit
-//! routine. `_errno`, the invalid-parameter report, `_lock_file`, `_fileno`, `_flush`, `doexit`,
-//! `_amsg_exit`, `misc4`'s and `misc2`'s pieces (the exception classes' constructors and
-//! destructor, `vprintf_helper`, `_ftelli64`, `_fseeki64`, the `__finally` blocks) are CRT natives
-//! on the typed side and translated on the other.
+//! words: the critical-section imports, `_write_nolock` (writing all it is asked), `_filbuf`,
+//! `_ungetc_nolock`, `_ftelli64_nolock`, `_fseeki64_nolock`, `_malloc_crt`, `free`, `operator
+//! delete`, `malloc` (for the exceptions), the `_l` class forms, `_mbstowcs_s_l`, `_Locimp`'s
+//! release and `_Tidy`, and `_amsg_exit`'s exit routine. `_errno`, the invalid-parameter report,
+//! `_lock` and `_unlock` (the lock table's sections all set up), `_lock_file`, `_fileno`, `_flush`,
+//! `_flsbuf`, `_write` (handle 3 open, its lock set up), `_freebuf`, `doexit`, `_amsg_exit` with
+//! its banner and message (the run-time message table empty), `misc4`'s and `misc2`'s pieces (the
+//! exception classes' constructors and destructor, `vprintf_helper`, `_ftelli64`, `_fseeki64`,
+//! the `__finally` blocks) are CRT natives on the typed side and translated on the other. Only
+//! [`vprintf`] names no family of the C runtime, as the stdio tests that stand in for `_output_l`
+//! do ([`super::stdio::Io`]).
 
+use super::stdio::Io;
 use super::*;
 use engine_typed::crt::misc5;
 
@@ -29,17 +33,20 @@ const IOINFO: u32 = 0x050a_0000;
 /// The page of the `type_info` nodes and the objects.
 const OBJ: u32 = 0x050b_0000;
 
-/// `__pioinfo`, `__badioinfo`, `__locale_changed`, `_pctype` and `__type_info_root_node`.
+/// `__pioinfo`, `_nhandle`, `__badioinfo`, `__locale_changed`, `_pctype`,
+/// `__type_info_root_node` and the lock table.
 const PIOINFO: u32 = 0x0127_0960;
+const NHANDLE: u32 = 0x0127_094c;
 const BAD_IOINFO: u32 = 0x011c_26f0;
 const LOCALE_CHANGED: u32 = 0x0126_fdf4;
 const PCTYPE: u32 = 0x011c_23e8;
 const TYPE_INFO_ROOT: u32 = 0x0127_013c;
+const LOCK_TABLE: u32 = 0x011c_28a8;
 /// `_cflush`.
 const CFLUSH: u32 = 0x0126_fdf0;
 
-/// The handles: open (3), open in a text mode (4), open for unicode (5), one in the second block
-/// (0x21, a text mode), and the two `__badioinfo` ones.
+/// The handles: open (3), in a text mode (4), for unicode (5), one in the second block (0x21, a
+/// text mode), and the two `__badioinfo` ones. Only 3 is open to `_write`.
 const HANDLES: &[u32] = &[3, 4, 5, 0x21, 0xffff_ffff, 0xffff_fffe];
 
 /// A stand-in at `addr` that logs its first word (0 without one) under the address's low half
@@ -55,7 +62,7 @@ macro_rules! stand_in {
     };
 }
 
-/// [`world`], the pages, the handle table and the stand-ins.
+/// [`world`], the pages, the handle table, the lock table and the stand-ins.
 fn misc_world(e: &mut Engine) {
     world(e);
     e.map(ST, 0x1000);
@@ -63,6 +70,12 @@ fn misc_world(e: &mut Engine) {
     e.map(OBJ, 0x1000);
     e.mem.set_u32(PIOINFO, IOINFO);
     e.mem.set_u32(PIOINFO + 4, IOINFO + 0x800);
+    e.mem.set_u32(NHANDLE, 0x40);
+    e.mem.set_u8(IOINFO + 0x40 * 3 + 4, 0x01);
+    e.mem.set_u32(IOINFO + 0x40 * 3 + 8, 1);
+    for n in 0..0x24u32 {
+        e.mem.set_u32(LOCK_TABLE + 8 * n, 0x0e00_0000 + 0x20 * n);
+    }
     e.mem.set_u8(IOINFO + 0x40 * 4 + 0x24, 0x01);
     e.mem.set_u8(IOINFO + 0x40 * 5 + 0x24, 0x80);
     e.mem.set_u8(IOINFO + 0x800 + 0x40 + 0x24, 0x02);
@@ -72,10 +85,10 @@ fn misc_world(e: &mut Engine) {
     // EnterCriticalSection, LeaveCriticalSection.
     stand_in!(e, 0x00fd_f05c, |_, _| 0);
     stand_in!(e, 0x00fd_f100, |_, _| 0);
-    // _flsbuf, _filbuf, _ungetc_nolock.
-    stand_in!(e, 0x00ed_2d64, |e, a| {
-        log(e, 0x2d65, a[1]);
-        a[0] ^ 0x5500
+    // _write_nolock, _filbuf, _ungetc_nolock.
+    stand_in!(e, 0x00ed_c010, |e, a| {
+        log(e, 0xc011, a[2]);
+        a[2]
     });
     stand_in!(e, 0x00ed_c81f, |_, _| 0x77);
     stand_in!(e, 0x00ec_d4ce, |e, a| {
@@ -97,12 +110,8 @@ fn misc_world(e: &mut Engine) {
         }
         a[1] ^ a[2]
     });
-    // _freebuf, _malloc_crt.
-    stand_in!(e, 0x00ed_8207, |_, _| 0);
+    // _malloc_crt, free, operator delete.
     stand_in!(e, 0x00ed_0cdf, |e, _| e.mem.u32(MALLOC_ANSWER));
-    // _lock, _unlock, free, operator delete.
-    stand_in!(e, 0x00ed_df39, |_, _| 0);
-    stand_in!(e, 0x00ed_de5f, |_, _| 0);
     stand_in!(e, 0x00ec_d291, |_, _| 0);
     stand_in!(e, 0x0040_1030, |_, _| 0);
 }
@@ -419,17 +428,14 @@ fn locimp_deleting_destructor() {
 
 // ---- Forwarders ----
 
-/// The lock table's sections, all set up, so `_lock` and `_unlock` only enter and leave them.
-const LOCK_TABLE: u32 = 0x011c_28a8;
-
 /// `vprintf` on `stdout`, whose lock is the lock table's: [`world`] with `_lock` and `_unlock`
-/// running as they are (the translations of `_lock_file` and `_unlock_file` call them plainly), the
-/// critical-section imports, `_output_l`, `_stbuf` and `_ftbuf` standing in.
+/// running as they are, the critical-section imports, `_output_l`, `_stbuf` and `_ftbuf` standing
+/// in. `_output_l` has its own suite (`typed_crt_output`), so the test names no family of the C
+/// runtime and every call into it goes by address on both sides.
 #[test]
 fn vprintf() {
     Diff::new(entry!(0x00ec_be60, misc5::vprintf(u32, u32) -> u32))
-        .common()
-        .translation_calls_plainly(&[0x00ed_df39, 0x00ed_de5f])
+        .io()
         .inputs(&[Input::Of(&[PAGE + 0x10, 0]), Input::Of(&[OUT, 0])])
         .setup(|e, case| {
             world(e);
@@ -499,15 +505,14 @@ fn c_exit() {
         .assert_same();
 }
 
-/// `_amsg_exit(2)`: the banner, the message and the decoded exit routine stand in.
+/// `_amsg_exit(2)`: the banner and the message run as they are (not a console program, and no
+/// message 2 in the empty table); the decoded exit routine stands in.
 #[test]
 fn fptrap() {
     Diff::new(entry!(0x00ee_1a8f, misc5::fptrap()))
         .common()
         .setup(|e, _| {
             misc_world(e);
-            stand_in!(e, 0x00ed_2ab7, |_, _| 0);
-            stand_in!(e, 0x00ed_290c, |_, _| 0);
             stand_in!(e, 0x0400_0004, |_, _| 0);
             e.mem.set_u32(0x011c_19c0, 0x0400_0004);
             Vec::new()

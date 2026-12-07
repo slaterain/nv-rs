@@ -143,20 +143,19 @@ fn tree(e: &mut Engine, levels: u32, lod: f32) -> u32 {
     tree
 }
 
-/// The stand-ins every tree test needs, with `atan2` (`00ec9760`): see [`world_naming_crt`].
+/// The stand-ins every tree test needs, with `atan2` (`00ec9760`), `pow` (`00ec9ac0`) and `asin`
+/// (`00ec9610`), CRT members: a test that has them names no CRT family and goes by address
+/// ([`StringFamilies::string_families_by_address`]). See [`world_naming_crt`].
 fn world(e: &mut Engine) {
     world_naming_crt(e);
-    atan2_stand_in(e);
-}
-
-/// A stand-in for `atan2`, a CRT member: a test that has it names no CRT family.
-fn atan2_stand_in(e: &mut Engine) {
     e.register(0x00ec_9760, |_, a| float(double(a).atan2(double(&a[2..]))));
+    e.register(0x00ec_9ac0, |_, a| float(double(a).powf(double(&a[2..]))));
+    e.register(0x00ec_9610, |_, a| float(double(a).asin()));
 }
 
-/// [`world`] without its `atan2` stand-in, for tests that name the CRT family: `atan2` is a member
-/// there and runs as itself. A test that reaches `atan2` (the azimuth, and the leaf geometry and
-/// billboards through the camera angles) adds [`atan2_stand_in`] and names no CRT family.
+/// [`world`] without its CRT stand-ins, for tests that name the CRT family: `atan2`, `pow` and
+/// `asin` are members there and run as themselves. A test that reaches one of them (the azimuth,
+/// the geometry, and the transition values) has [`world`] and names no CRT family.
 fn world_naming_crt(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -213,11 +212,9 @@ fn world_naming_crt(e: &mut Engine) {
     text(e, 0x011f_8ba4, b"");
     for (addr, f) in [
         (
-            0x00ec_9ac0,
-            (|_, a: &[u32]| float(double(a).powf(double(&a[2..])))) as AbiFn,
+            0x0065_f7a0,
+            (|e, a: &[u32]| answer(e.mem.alloc(a[1]))) as AbiFn,
         ),
-        (0x00ec_9610, |_, a| float(double(a).asin())),
-        (0x0065_f7a0, |e, a| answer(e.mem.alloc(a[1]))),
         (0x0064_df10, |e, a| {
             e.mem.free(a[1]);
             Ret::default()
@@ -305,8 +302,8 @@ const STRING_IN_PLACE: &[u32] = &[
 ];
 
 /// The CRT functions SpeedTree's natives reach through `typed_call!` in the tests that stand in for
-/// `atan2` (`00ec9760`, a CRT member) and so name no CRT family: strlen, `_ftol2_sse`, `_errno` and
-/// memcpy go by address there. Every one of them has its own Diff in `typed_crt`.
+/// CRT members ([`world`]) and so name no CRT family: strlen, `_ftol2_sse`, `_errno` and memcpy go
+/// by address there. Every one of them has its own Diff in `typed_crt`.
 const CRT_BY_ADDRESS: &[u32] = &[
     0x0040_1000,
     0x00ec_9760,
@@ -319,8 +316,8 @@ const CRT_BY_ADDRESS: &[u32] = &[
 trait StringFamilies {
     fn string_families(self) -> Diff;
 
-    /// [`StringFamilies::string_families`] without the CRT family, for a test that reaches `atan2`.
-    fn string_families_doubling_atan2(self) -> Diff;
+    /// [`StringFamilies::string_families`] without the CRT family, for a test that has [`world`].
+    fn string_families_by_address(self) -> Diff;
 }
 
 impl StringFamilies for Diff {
@@ -331,7 +328,7 @@ impl StringFamilies for Diff {
             .ignore_calls(STRING_IN_PLACE)
     }
 
-    fn string_families_doubling_atan2(self) -> Diff {
+    fn string_families_by_address(self) -> Diff {
         self.family(&forms::FORMS)
             .goes_by_address(CRT_BY_ADDRESS)
             .family(&leaf::LEAVES)
@@ -937,7 +934,7 @@ fn strip_queries() {
 }
 
 fn geometry_fixture(e: &mut Engine, c: &Case) -> (u32, u32) {
-    world_naming_crt(e);
+    world(e);
     let case = c.word(0);
     let lod = match case % 5 {
         0 => 0.5,
@@ -1018,7 +1015,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b1d0,
         geometry::get_branch_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1029,7 +1026,7 @@ fn branch_and_frond_geometry() {
         0x00b0_b920,
         geometry::get_frond_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
@@ -1044,13 +1041,12 @@ fn leaf_geometry_queries() {
         0x00b0_ad00,
         geometry::get_leaf_geometry_at_lod(Ptr<CSpeedTreeRT>, u32, f32)
     ))
-    .string_families_doubling_atan2()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
-        atan2_stand_in(e);
         let lod: f32 = match c.word(0) {
             1 => 0.0,
             2 | 12 => 0.2,
@@ -1069,13 +1065,12 @@ fn leaf_geometry_queries() {
         0x00b0_bc00,
         geometry::get_leaf_geometry(Ptr<CSpeedTreeRT>, u32, u16)
     ))
-    .string_families_doubling_atan2()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(GEOMETRY_CASES)])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
-        atan2_stand_in(e);
         if c.word(0) == 12 {
             // Method 1 with four leaf levels blends levels 3 and 4 when billboards are on.
             e.mem.set_f32(e.mem.u32(tree) + 0x14, 0.2);
@@ -1092,13 +1087,12 @@ fn geometry_flags() {
         0x00b0_ab20,
         geometry::get_geometry(Ptr<CSpeedTreeRT>, u32, u32, u16, u16, u16)
     ))
-    .string_families_doubling_atan2()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
         let (tree, out) = geometry_fixture(e, c);
-        atan2_stand_in(e);
         e.mem.set_u8(tree + 0x6c, u8::from(c.word(0) >= 2));
         let case = c.word(0);
         match case {
@@ -1118,12 +1112,6 @@ fn geometry_flags() {
 fn billboard_records() {
     let setup = |e: &mut Engine, c: &Case, address: u32| {
         let (tree, out) = geometry_fixture(e, c);
-        // The 360-degree billboards reach `atan2` through the camera angles; the billboard geometry
-        // doesn't, and names the CRT family.
-        let reaches_atan2 = address == 0x00b0_c050;
-        if reaches_atan2 {
-            atan2_stand_in(e);
-        }
         let current = e.mem.u32(tree) + 0x14;
         if c.word(0) >= 5 {
             e.mem.set_f32(current, 0.0);
@@ -1149,9 +1137,7 @@ fn billboard_records() {
         if c.word(0) == 15 {
             // An azimuth beyond one turn makes the reversed level wrap more than once.
             e.mem.set_u16(tree + 0x54, 2);
-            if reaches_atan2 {
-                e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
-            }
+            e.register(0x00ec_9760, |_, _| float(12.0 * std::f64::consts::PI));
         }
         if address == 0x00b0_c050 {
             vec![tree, out, if c.word(0) >= 8 { 0x20 } else { 0 }]
@@ -1163,7 +1149,7 @@ fn billboard_records() {
         0x00b0_c050,
         geometry::get_billboards_360(Ptr<CSpeedTreeRT>, u32, u32)
     ))
-    .string_families_doubling_atan2()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[
@@ -1176,7 +1162,7 @@ fn billboard_records() {
         0x00b0_c4f0,
         geometry::get_billboard_geometry(Ptr<CSpeedTreeRT>, u32)
     ))
-    .string_families()
+    .string_families_by_address()
     .family(&SPEEDTREE)
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[
@@ -1250,13 +1236,13 @@ fn transition_values() {
         geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
     ))
     .family(&SPEEDTREE)
-    .family(&crt::CRT)
+    .goes_by_address(CRT_BY_ADDRESS)
     .family(&leaf::LEAVES)
     .inputs(&[Input::Of(&[
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ])])
     .setup(|e, c| {
-        world_naming_crt(e);
+        world(e);
         if c.word(0) == 15 {
             // Rounding pow to 0.5 makes 0.5 * 510 - 255 exactly zero.
             e.register(0x00ec_9ac0, |_, _| float(0.5 + 2.0f64.powi(-26)));

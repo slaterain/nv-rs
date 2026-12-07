@@ -3,14 +3,13 @@
 //! translation.
 //!
 //! The stream table (`__piob`) holds the test's streams from slot 0x14 on, so `_lock_file2` takes
-//! their own critical sections; the slots below stay empty, because `flsall` takes `_lock(1)` by
-//! address while the stream locks' translations take theirs plainly. No stream holds bytes, so
+//! their own critical sections; the slots below stay empty. No stream holds bytes, so
 //! `_flush` writes nothing but in [`fflush_nolock_flush_writes`]. The handle table has one block:
 //! two open handles and a closed one. What stands in, each logging its words: the critical-section
 //! imports (entering stream A's section can change A or its slot, as the case says),
 //! `FlushFileBuffers` and `GetLastError` (answering the case's words), `_write_nolock`, `free` and
-//! the routines the null-locale wrappers pass on to. `_lock`, `_unlock`, `_commit`, `_write` and the
-//! handle locks run translated.
+//! the routines the null-locale wrappers pass on to. `_commit` runs translated; `_lock`, `_unlock`,
+//! `_write` and the handle locks are the family's and run as they are.
 
 use super::*;
 use engine_typed::crt::misc2;
@@ -55,11 +54,6 @@ const PIOINFO: u32 = 0x0127_0960;
 const NHANDLE: u32 = 0x0127_094c;
 const PIOB: u32 = 0x0127_0a70;
 const NSTREAM: u32 = 0x0127_1a80;
-
-/// The callees the translations reach with a plain Rust call: `_lock`, `_unlock` and `_write`.
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-const WRITE: u32 = 0x00ed_c743;
 
 /// The handles: open (3, Windows handle 0x777), open (4, 0x888), not open (6).
 const OPEN: u32 = 3;
@@ -191,7 +185,6 @@ impl Misc2Cases for Diff {
 
     fn unlocks_its_stream(self) -> Diff {
         self.common()
-            .translation_calls_plainly(&[UNLOCK])
             .inputs(&[
                 Input::Of(UNLOCKED_STREAMS),
                 Input::Of(&[0x8002, 0, 0xffff_ffff]),
@@ -306,7 +299,6 @@ fn exception_destructor() {
 fn printf_finally() {
     Diff::new(entry!(0x00ec_9de6, misc2::printf_finally()))
         .common()
-        .translation_calls_plainly(&[UNLOCK])
         .inputs(&[Input::Of(&[0x8002, 0, 0xffff_ffff])])
         .setup(|e, case| {
             files(e);
@@ -383,7 +375,6 @@ fn flsall_finally() {
 fn flsall_finally_stream() {
     Diff::new(entry!(0x00ec_da38, misc2::flsall_finally_stream(u32)))
         .common()
-        .translation_calls_plainly(&[UNLOCK])
         .inputs(&[
             Input::Of(&[0x14, 0, 3, 0x13, 0x15, 0x1f]),
             Input::Of(&[0x8002, 0, 0xffff_ffff]),
@@ -482,14 +473,12 @@ fn fflush_nolock() {
         .assert_same();
 }
 
-/// `_fflush_nolock` of a stream whose `_flush` writes its bytes (through the real `_write`, which
-/// `_flush`'s translation calls plainly): all of them, fewer, or none (-1); then a stream opened
-/// for commit commits.
+/// `_fflush_nolock` of a stream whose `_flush` writes its bytes (through the real `_write`): all of
+/// them, fewer, or none (-1); then a stream opened for commit commits.
 #[test]
 fn fflush_nolock_flush_writes() {
     Diff::new(entry!(0x00ec_d94e, misc2::fflush_nolock(u32) -> u32))
         .common()
-        .translation_calls_plainly(&[WRITE])
         .inputs(&[
             Input::Of(&[0x102, 0x10a, 0x4102, 0x182, 0x400a]),
             Input::Of(&[5, 0x10]),
@@ -530,13 +519,11 @@ fn fflush() {
         .assert_same();
 }
 
-/// `fflush` of a stream of `_iob` (locked with `_lock`, which the stream locks' translations take
-/// plainly), open or not, committed or not.
+/// `fflush` of a stream of `_iob` (locked with `_lock`), open or not, committed or not.
 #[test]
 fn fflush_iob() {
     Diff::new(entry!(0x00ec_da70, misc2::fflush(u32) -> u32))
         .common()
-        .translation_calls_plainly(&[LOCK, UNLOCK])
         .inputs(&[
             Input::Of(&[IOB_MIDDLE, STDOUT]),
             Input::Of(&[0x4002, 0x2, 0x4001, 0, 0x8002]),

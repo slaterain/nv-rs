@@ -10,27 +10,18 @@
 //! modelled, as in the translations: `flsall`, `fflush` and `_commit` run their `__finally` blocks
 //! on the way out by calling them. The x87 status word is not modelled either: `__statfp` and
 //! `__clrfp` answer 0, as their translations do. No floats are computed here; `strtod` hands back
-//! the double its callee leaves. `free` (`00ecd291`, overridable), `_lock`, `_unlock`, the handle
-//! locks and the locale-taking routines the wrappers pass on to are called by address; the stream
-//! locks, `_flush`, `_fileno` and `__iob_func` are this family's (`stdio.rs`, `crt_e.rs`,
-//! `crt_a.rs`).
+//! the double its callee leaves. `free` (`00ecd291`, overridable) and the locale-taking routines
+//! the wrappers pass on to are called by address; `_lock`, `_unlock`, the handle locks, the stream
+//! locks, `_flush`, `_fileno` and `__iob_func` are this family's (`threads.rs`, `lowio.rs`,
+//! `stdio.rs`, `crt_e.rs`, `crt_a.rs`).
 
-use super::{crt_a, crt_e, math, runtime, signed, stdio, unsigned, FAMILY};
+use super::{crt_a, crt_e, lowio, math, runtime, signed, stdio, threads, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `free` (`00ecd291`, overridable), `_lock` (`00eddf39`) and `_unlock` (`00edde5f`), cdecl, one
-/// word.
+/// `free` (`00ecd291`, overridable), cdecl, one word.
 const FREE: u32 = 0x00ec_d291;
-const LOCK: u32 = 0x00ed_df39;
-const UNLOCK: u32 = 0x00ed_de5f;
-/// `___lock_fhandle` (`00ee2ebc`), `__get_osfhandle` (`00ee2e45`) and `__unlock_fhandle`
-/// (`00ee2f5c`), cdecl, one word.
-const LOCK_FHANDLE: u32 = 0x00ee_2ebc;
-const GET_OSFHANDLE: u32 = 0x00ee_2e45;
-const UNLOCK_FHANDLE: u32 = 0x00ee_2f5c;
-/// `_getptd_noexit` (`00ed1165`), `__calloc_crt` (`00ed0d24`, overridable), `strcpy_s`
-/// (`00ec65a6`) and `__invoke_watson` (`00ec7b08`).
-const GETPTD_NOEXIT: u32 = 0x00ed_1165;
+/// `__calloc_crt` (`00ed0d24`, overridable), `strcpy_s` (`00ec65a6`) and `__invoke_watson`
+/// (`00ec7b08`).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
@@ -164,7 +155,7 @@ pub fn mbsnbicmp(e: &mut Engine, a: u32, b: u32, count: u32) -> u32 {
 // Typed from 00eccc1c
 /// `_getcwd`'s `__finally` block: `_unlock(7)` (the environment lock).
 pub fn getcwd_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![7u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 7u32));
 }
 
 // Typed from 00ecd94e
@@ -199,7 +190,7 @@ pub fn fflush_nolock(e: &mut Engine, stream: u32) -> u32 {
 pub fn flsall(e: &mut Engine, mode: u32) -> u32 {
     let mut flushed = 0u32;
     let mut failed = 0u32;
-    e.call(LOCK, &args![1u32]);
+    typed_call!(FAMILY, 0x00ed_df39, threads::lock(e, 1u32));
     let mut index = 0u32;
     while signed(index) < signed(e.mem.u32(NSTREAM)) {
         let stream = slot_stream(e, index);
@@ -256,7 +247,7 @@ pub fn flsall_finally_stream(e: &mut Engine, index: u32) {
 // Typed from 00ecda67
 /// `flsall`'s outer `__finally` block: `_unlock(1)`.
 pub fn flsall_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![1u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 1u32));
 }
 
 // Typed from 00ecda70
@@ -317,7 +308,7 @@ pub fn get_sys_err_msg(e: &mut Engine, number: u32) -> u32 {
 /// text. Otherwise the message is copied into the buffer (`strcpy_s`; a failure calls
 /// `__invoke_watson`), which is answered.
 pub fn strerror(e: &mut Engine, number: u32) -> u32 {
-    let ptd = e.call(GETPTD_NOEXIT, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_1165, threads::getptd_noexit(e));
     if ptd == 0 {
         return STRERROR_FALLBACK;
     }
@@ -350,13 +341,13 @@ pub fn strtod(e: &mut Engine, a: u32, b: u32) -> f64 {
 // Typed from 00ed049c
 /// `_setlocale`'s `__finally` block around copying the thread's locale: `_unlock(0xc)`.
 pub fn setlocale_copy_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xcu32));
 }
 
 // Typed from 00ed04a8
 /// `_setlocale`'s `__finally` block around publishing the new locale: `_unlock(0xc)`.
 pub fn setlocale_publish_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xcu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xcu32));
 }
 
 // Typed from 00ed5a9a
@@ -376,13 +367,13 @@ pub fn clrfp(_e: &mut Engine) -> u32 {
 // Typed from 00edcfff
 /// `__read`'s `__finally` block: `__unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn read_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00edd150
 /// `__lseek`'s `__finally` block: `__unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn lseek_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00eddfc1
@@ -400,7 +391,7 @@ pub fn get_sigabrt(e: &mut Engine) -> u32 {
 /// `_raise`'s `__finally` block: `_unlock(0)` when the frame's "locked" word (`EBP-0x1c`) is set.
 pub fn raise_finally(e: &mut Engine, locked: u32) {
     if locked != 0 {
-        e.call(UNLOCK, &args![0u32]);
+        typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0u32));
     }
 }
 
@@ -438,9 +429,9 @@ pub fn commit(e: &mut Engine, handle: u32) -> u32 {
         );
         return 0xffff_ffff;
     }
-    e.call(LOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2ebc, lowio::lock_fhandle(e, handle));
     let result = if handle_open(e, handle) {
-        let os_handle = e.call(GET_OSFHANDLE, &args![handle]).u32();
+        let os_handle = typed_call!(FAMILY, 0x00ee_2e45, lowio::get_osfhandle(e, handle));
         let error = if e.call(FLUSH_FILE_BUFFERS, &args![os_handle]).u32() == 0 {
             e.call(GET_LAST_ERROR, &args![]).u32()
         } else {
@@ -465,7 +456,7 @@ pub fn commit(e: &mut Engine, handle: u32) -> u32 {
 // Typed from 00edf298
 /// `_commit`'s `__finally` block: `__unlock_fhandle` of its handle (`[EBP+8]`).
 pub fn commit_finally(e: &mut Engine, handle: u32) {
-    e.call(UNLOCK_FHANDLE, &args![handle]);
+    typed_call!(FAMILY, 0x00ee_2f5c, lowio::unlock_fhandle(e, handle));
 }
 
 // Typed from 00edf2a2
@@ -483,38 +474,38 @@ pub fn sys_errlist(_e: &mut Engine) -> u32 {
 // Typed from 00edf496
 /// `__fcloseall`'s `__finally` block: `_unlock(0x1)`.
 pub fn fcloseall_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0x1u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0x1u32));
 }
 
 // Typed from 00ee2782
 /// `__tzset_nolock`'s `__finally` block: `_unlock(0x7)`.
 pub fn tzset_nolock_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0x7u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0x7u32));
 }
 
 // Typed from 00ee2c31
 /// `___tzset`'s `__finally` block: `_unlock(0x6)`.
 pub fn tzset_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0x6u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0x6u32));
 }
 
 // Typed from 00ee2c72
 /// `__isindst`'s `__finally` block: `_unlock(0x6)`.
 pub fn isindst_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0x6u32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0x6u32));
 }
 
 // Typed from 00ee2f53
 /// `___lock_fhandle`'s `__finally` block: `_unlock(0xa)`.
 pub fn lock_fhandle_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xau32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xau32));
 }
 
 // Typed from 00ee3056
 /// `__alloc_osfhnd`'s inner `__finally` block, around making a handle block's locks:
 /// `_unlock(0xa)`.
 pub fn alloc_osfhnd_lock_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xau32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xau32));
 }
 
 /// This file's functions, by exe address.

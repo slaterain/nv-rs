@@ -173,7 +173,7 @@ fn io_stand_ins(e: &mut Engine) {
 /// The tests that reach the stand-ins of [`io_stand_ins`]: [`Common::common`] without the C
 /// runtime's family, so every call into it goes by address on both sides, its words compared, and
 /// what each of its natives does is compared in its own test.
-trait Io {
+pub(super) trait Io {
     fn io(self) -> Diff;
 }
 

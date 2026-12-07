@@ -4426,7 +4426,8 @@ fn exit() {
         .assert_same();
 }
 
-/// The stdio terminator: `_fcloseall` only when the byte is set; the table freed, null or not.
+/// The stdio terminator: `_flushall` (a CRT native, over no streams), `_fcloseall` only when the
+/// byte is set; the table freed, null or not.
 #[test]
 fn end_stdio() {
     Diff::new(entry!(0x00ec_dffb, glue::end_stdio()))
@@ -4437,10 +4438,6 @@ fn end_stdio() {
             e.mem.set_u8(0x0126_fde0, case.word(0) as u8);
             e.mem.set_u32(0x0126_fde1, 0xffff_ffff);
             e.mem.set_u32(0x0127_0a70, case.word(1));
-            e.register(0x00ec_dac3, |e, _| {
-                log(e, 0xdac3, 0);
-                ret(0)
-            });
             e.register(0x00ed_f400, |e, _| {
                 log(e, 0xf400, 0);
                 ret(0)

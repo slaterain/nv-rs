@@ -10,14 +10,14 @@
 //! argument here. The structured exception frames (`__SEH_prolog4`, the filters of `terminate` and
 //! `_inconsistency` that catch what a handler throws) are not modelled, as in the translations: a
 //! function runs its `__finally` block on the way out by calling it. `malloc` (`00ecd1c7`) is
-//! overridable (HeapReplacer) and is called by address, as are `operator delete`, `abort`,
-//! `_getptd`, the message routines, the low-level stream routines and the float `atan2` worker,
-//! which are not this family's.
+//! overridable (HeapReplacer) and is called by address, as are `operator delete`, `abort`, the
+//! 64-bit stream seeks and the float `atan2` worker, which are not this family's; `_getptd`,
+//! `_unlock`, the message routines, `_stbuf` and `_ftbuf` are (`threads.rs`, `stream.rs`).
 //!
 //! **Floats.** Only the `atan2` wrapper has one: it copies its two floats (`FLD`/`FSTP`, which
 //! quiets a signalling NaN) and hands back the worker's `ST0`.
 
-use super::{crt_b, math, misc2, runtime, stdio, string, FAMILY};
+use super::{crt_b, math, misc2, runtime, stdio, stream, string, threads, FAMILY};
 use engine_core::x87::x87_quiet;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -34,12 +34,8 @@ const BAD_CAST_VTABLE: u32 = 0x010f_1fc4;
 const BAD_TYPEID_VTABLE: u32 = 0x010f_1fd0;
 const BAD_EXCEPTION_VTABLE: u32 = 0x010f_20a8;
 const UNKNOWN_EXCEPTION: u32 = 0x010f_1fac;
-/// `_NMSG_WRITE` (`00ed290c`), `abort` (`00ecf335`), `_getptd` (`00ed11de`) and `_FF_MSGBANNER`
-/// (`00ed2ab7`), cdecl.
-const NMSG_WRITE: u32 = 0x00ed_290c;
+/// `abort` (`00ecf335`), cdecl.
 const ABORT: u32 = 0x00ec_f335;
-const GETPTD: u32 = 0x00ed_11de;
-const FF_MSGBANNER: u32 = 0x00ed_2ab7;
 /// The encoded `_purecall` handler (`01270464`), the encoded `_inconsistency` hook (`0126fe10`),
 /// the abort behaviour flags (`__abort_behavior`, `011c1cac`) and the error mode
 /// (`__error_mode`, `0126fdb4`).
@@ -47,14 +43,9 @@ const PURECALL_HANDLER: u32 = 0x0127_0464;
 const INCONSISTENCY_HOOK: u32 = 0x0126_fe10;
 const ABORT_BEHAVIOR: u32 = 0x011c_1cac;
 const ERROR_MODE: u32 = 0x0126_fdb4;
-/// `_stbuf` (`00ed7d48`), `_ftbuf` (`00ed7de4`), `_ftelli64_nolock` (`00eded40`) and
-/// `_fseeki64_nolock` (`00edf0d6`), cdecl.
-const STBUF: u32 = 0x00ed_7d48;
-const FTBUF: u32 = 0x00ed_7de4;
+/// `_ftelli64_nolock` (`00eded40`) and `_fseeki64_nolock` (`00edf0d6`), cdecl.
 const FTELLI64_NOLOCK: u32 = 0x00ed_ed40;
 const FSEEKI64_NOLOCK: u32 = 0x00ed_f0d6;
-/// `_unlock` (`00edde5f`, cdecl: the lock number).
-const UNLOCK: u32 = 0x00ed_de5f;
 /// The float `atan2` worker (`004b5570`, cdecl: two floats; the result in `ST0`).
 const ATAN2_FLOAT_WORKER: u32 = 0x004b_5570;
 
@@ -77,7 +68,7 @@ pub fn purecall(e: &mut Engine) {
     if handler != 0 {
         e.call(handler, &args![]);
     }
-    e.call(NMSG_WRITE, &args![0x19u32]);
+    typed_call!(FAMILY, 0x00ed_290c, threads::nmsg_write(e, 0x19u32));
     typed_call!(FAMILY, 0x00ec_f44c, set_abort_behavior(e, 0u32, 1u32));
     e.call(ABORT, &args![]);
 }
@@ -213,9 +204,13 @@ pub fn vprintf_helper(e: &mut Engine, output: u32, format: u32, locale: u32, lis
         return -1;
     }
     typed_call!(FAMILY, 0x00ec_e01b, stdio::lock_file(e, Ptr::new(stream)));
-    let buffering = e.call(STBUF, &args![stream]).u32();
+    let buffering = typed_call!(FAMILY, 0x00ed_7d48, stream::stbuf(e, Ptr::new(stream)));
     let result = e.call(output, &args![stream, format, locale, list]).i32();
-    e.call(FTBUF, &args![buffering, stream]);
+    typed_call!(
+        FAMILY,
+        0x00ed_7de4,
+        stream::ftbuf(e, buffering, Ptr::new(stream))
+    );
     typed_call!(FAMILY, 0x00ec_be58, vprintf_helper_finally(e, stream));
     result
 }
@@ -236,9 +231,9 @@ pub fn vprintf_helper_finally(e: &mut Engine, stream: u32) {
 /// mode is 1 (`_OUT_TO_STDERR`), the message (`_NMSG_WRITE`), then `__crtExitProcess(255)`.
 pub fn fast_error_exit(e: &mut Engine, error: u32) {
     if e.mem.u32(ERROR_MODE) == 1 {
-        e.call(FF_MSGBANNER, &args![]);
+        typed_call!(FAMILY, 0x00ed_2ab7, threads::ff_msgbanner(e));
     }
-    e.call(NMSG_WRITE, &args![error]);
+    typed_call!(FAMILY, 0x00ed_290c, threads::nmsg_write(e, error));
     typed_call!(FAMILY, 0x00ec_cca9, runtime::crt_exit_process(e, 0xff));
 }
 
@@ -306,7 +301,7 @@ pub fn set_abort_behavior(e: &mut Engine, flags: u32, mask: u32) -> u32 {
 /// `terminate` (no arguments): the thread's terminate handler (`_getptd()` +0x78) runs when there
 /// is one, then `abort`.
 pub fn terminate(e: &mut Engine) {
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     let handler = e.mem.u32(ptd.wrapping_add(0x78));
     if handler != 0 {
         e.call(handler, &args![]);
@@ -318,7 +313,7 @@ pub fn terminate(e: &mut Engine) {
 /// `unexpected` (no arguments): the thread's unexpected handler (`_getptd()` +0x7C) runs when there
 /// is one, then `terminate` (a jump).
 pub fn unexpected(e: &mut Engine) {
-    let ptd = e.call(GETPTD, &args![]).u32();
+    let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     let handler = e.mem.u32(ptd.wrapping_add(0x7c));
     if handler != 0 {
         e.call(handler, &args![]);
@@ -341,13 +336,13 @@ pub fn inconsistency(e: &mut Engine) {
 // Typed from 00ed1709
 /// The `__finally` block of `type_info::_Type_info_dtor` (`00ed16a2`): `_unlock(0xE)`.
 pub fn type_info_dtor_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xeu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xeu32));
 }
 
 // Typed from 00ed4145
 /// The `__finally` block of `__setmbcp` (`00ed3fe4`): `_unlock(0xD)`, the multibyte lock.
 pub fn setmbcp_finally(e: &mut Engine) {
-    e.call(UNLOCK, &args![0xdu32]);
+    typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xdu32));
 }
 
 // Typed from 00edf08c

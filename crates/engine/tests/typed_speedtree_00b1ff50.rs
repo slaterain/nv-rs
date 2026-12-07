@@ -33,7 +33,6 @@ fn world(e: &mut Engine) {
         Ret::default()
     });
     e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
-    e.register(0x00ec_78f1, |_, a| ret(a[0]));
     e.register(0x00ec_7894, |_, _| panic!("bad_alloc"));
 }
 
