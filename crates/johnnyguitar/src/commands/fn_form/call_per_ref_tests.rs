@@ -57,8 +57,8 @@ fn reference(e: &mut Engine, kind: u8, base_kind: u8, pos: [f32; 3]) -> u32 {
         e.mem.set_f32(r + REFR_POS + 4 * i as u32, *v);
     }
     let render_state = e.mem.alloc(0x20);
-    e.mem
-        .set_u32(render_state + RENDER_STATE_ROOT, e.mem.alloc(0x10));
+    let root = e.mem.alloc(0x10);
+    e.mem.set_u32(render_state + RENDER_STATE_ROOT, root);
     e.mem.set_u32(r + REFR_RENDER_STATE, render_state);
     r
 }

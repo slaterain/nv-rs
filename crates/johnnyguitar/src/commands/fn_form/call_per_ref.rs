@@ -224,11 +224,15 @@ fn call_udf(e: &mut Engine, script: u32, caller: u32, reference: u32) -> u32 {
     1
 }
 
+/// The tests' hook, run on each reference the stand-in is called for.
+#[cfg(test)]
+type OnCall = fn(&mut Engine, u32);
+
 #[cfg(test)]
 thread_local! {
     static CALLS: std::cell::RefCell<Vec<(u32, u32, u32)>> =
         const { std::cell::RefCell::new(Vec::new()) };
-    static ON_CALL: std::cell::RefCell<Option<fn(&mut Engine, u32)>> =
+    static ON_CALL: std::cell::RefCell<Option<OnCall>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -251,7 +255,7 @@ fn calls() -> Vec<(u32, u32, u32)> {
 
 /// What the tests' stand-in runs on each reference it is called for (none: nothing).
 #[cfg(test)]
-fn on_call(hook: Option<fn(&mut Engine, u32)>) {
+fn on_call(hook: Option<OnCall>) {
     ON_CALL.with(|h| *h.borrow_mut() = hook);
 }
 
