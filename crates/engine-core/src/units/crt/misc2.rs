@@ -352,18 +352,20 @@ pub fn get_sigabrt(e: &mut Engine) -> u32 {
 }
 
 // Translated from 00ed5a9a (disassembled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00ed5a9a - the x87 status word (FSTSW) is not modelled by the engine; it is answered as 0 (no exception flags, stack top 0)
+// Translation incomplete: 00ed5a9a - of the x87 status word (FSTSW) the engine keeps the precision flag (0x20); the rest is answered as 0 (no other exception flags, stack top 0)
 /// `__statfp` (Ghidra's function ID): the x87 status word (`FSTSW`), sign-extended.
 pub fn statfp(_e: &mut Engine) -> u32 {
-    0
+    u32::from(x87_status_word())
 }
 
 // Translated from 00ed5aaa (disassembled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00ed5aaa - the x87 status word (FNSTSW, then FNCLEX) is not modelled by the engine; it is answered as 0 and there are no flags to clear
+// Translation incomplete: 00ed5aaa - of the x87 status word (FNSTSW) the engine keeps the precision flag; the rest is answered as 0
 /// `__clrfp` (Ghidra's function ID): the x87 status word (`FNSTSW`, sign-extended), then its
 /// exception flags cleared (`FNCLEX`).
 pub fn clrfp(_e: &mut Engine) -> u32 {
-    0
+    let status = u32::from(x87_status_word());
+    x87_set_precision_flag(false);
+    status
 }
 
 // Translated from 00ecacb2 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -856,6 +858,10 @@ mod tests {
         assert_eq!(locks, vec![0, 7, 1, 7, 6, 6, 0xa, 0xa, 0xc, 0xc, 1]);
         assert_eq!(statfp(&mut e), 0);
         assert_eq!(e.call(0x00ed_5aaa, &args![]).u32(), 0);
+        x87_set_precision_flag(true);
+        assert_eq!(statfp(&mut e), 0x20);
+        assert_eq!(e.call(0x00ed_5aaa, &args![]).u32(), 0x20);
+        assert_eq!(statfp(&mut e), 0);
         assert_eq!(e.call(SYS_NERR, &args![]).u32(), SYS_NERR_WORD);
         assert_eq!(e.call(SYS_ERRLIST, &args![]).u32(), SYS_ERRLIST_TABLE);
     }

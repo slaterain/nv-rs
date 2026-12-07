@@ -21,8 +21,9 @@
 //!
 //! **Floats.** Every thread runs these ([`super::CRT`]'s `Threads::Both`): every operation goes
 //! through [`engine_core::x87`]'s exact helpers on the extended values, under the control word the
-//! exe's `FLDCW`s leave. The x87 status word is not kept: `pow`'s range exit takes its precision
-//! flag as set, as `__math_exit` does.
+//! exe's `FLDCW`s leave. Those helpers raise the status word's precision flag, which the exits read,
+//! as the instructions do; `pow`'s `FSAVE`/`FRSTOR` around its special-value helper clears it for
+//! the helper and puts it back.
 
 use super::crt_c::{ext_of_double, fcom_ah, load_extended, two_registers, Fpu};
 use super::math::{self, restore_control_word, sse2_math_available, EaxSt0};
@@ -33,7 +34,8 @@ use engine_core::units::crt::fdiv::call_fprem_adjusted;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{
     x87_fadd, x87_fchs, x87_fld_constant, x87_fmul, x87_fpatan, x87_fprem, x87_frndint, x87_fsqrt,
-    x87_fsub, x87_fyl2x, x87_load64, X87Constant, X87Ext, X87_STATUS_C2,
+    x87_fsub, x87_fyl2x, x87_load64, x87_precision_flag, x87_set_precision_flag, X87Constant,
+    X87Ext, X87_STATUS_C2,
 };
 use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -595,13 +597,16 @@ impl Power {
         let (base, exponent) = (base.store64(), exponent.store64());
         let (answer, result) = e.with_stack(8, |e, result| {
             let control = x87_control_word(e);
+            let precision = x87_precision_flag();
             set_x87_control_word(e, FNINIT_CONTROL_WORD);
+            x87_set_precision_flag(false);
             let answer: u32 = typed_call!(
                 FAMILY,
                 0x00ed_955d,
                 math_c::fn_00ed955d(e, base, exponent, result)
             );
             set_x87_control_word(e, control);
+            x87_set_precision_flag(precision);
             (answer, e.mem.u64(result.addr()))
         });
         let result = X87Ext::load64(f64::from_bits(result));

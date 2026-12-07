@@ -10,8 +10,8 @@
 //! **Floats.** Every thread runs these ([`super::CRT`]'s `Threads::Both`): the x87 code keeps the
 //! register stack at full width ([`Fpu`]) and rounds through [`engine_core::x87`]'s exact helpers,
 //! under the running control word; `atan`'s SSE2 core computes IEEE double lanes, as `MXCSR`
-//! `0x1f80` rounds them. The x87 status word is not kept (as in the translation): its precision
-//! flag, which the exits read, is taken as set.
+//! `0x1f80` rounds them. Of the x87 status word the helpers keep the precision flag, which the exits
+//! read, as in the translation.
 //!
 //! **The dispatch.** `__cintrindisp2` and `__trandisp2` run on the dispatcher's frame
 //! ([`Dispatch`]), with the classification, the handlers and the tail of [`super::math_c`]. This
@@ -34,7 +34,7 @@ use engine_core::typed::leaf;
 use engine_core::units::crt::set_x87_control_word;
 use engine_core::x87::{
     x87_add, x87_f2xm1, x87_fabs, x87_fadd, x87_fchs, x87_fmul, x87_frndint, x87_fscale, x87_fsub,
-    x87_load64, x87_mul, X87Ext,
+    x87_load64, x87_mul, x87_precision_flag, X87Ext,
 };
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -409,7 +409,7 @@ pub(super) fn range_exit_in(
         if saved == PLAIN_CONTROL_WORD {
             return fpu.pop();
         }
-        if saved & 0x20 != 0 {
+        if saved & 0x20 != 0 || !x87_precision_flag() {
             set_x87_control_word(e, saved);
             return fpu.pop();
         }
@@ -459,8 +459,9 @@ pub(super) fn range_exit_in(
 /// doubles. The result stored as a double: an exponent of zero is scaled (`010f2abc`, below
 /// `010f2aac` times `010f2acc`) and reported as type 4; all ones scaled (`010f2ab4`, above
 /// `010f2aa4` times `010f2ac4`) and reported as type 3. Any other: `0x027f` returns it; the
-/// precision exception masked in the saved word loads the word back and returns it; unmasked (the
-/// flag taken as set) it is reported as type 8. A report goes to `00ed2720` for `pow`'s operation
+/// precision exception masked in the saved word, or unmasked with the status word's precision flag
+/// clear (`FSTSW AX; AND AX, 0x20` at `00ed2894`), loads the word back and returns it; unmasked and
+/// raised, it is reported as type 8. A report goes to `00ed2720` for `pow`'s operation
 /// 0x1d, else to `__startOneArgErrorHandling` with the first argument.
 #[allow(clippy::too_many_arguments)]
 pub fn range_exit(

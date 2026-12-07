@@ -8,14 +8,15 @@
 //! A `__finally` block runs on its function's frame; the frame words it reads are its arguments,
 //! as the translations take them. The exe's structured exception frames (`__SEH_prolog4`) are not
 //! modelled, as in the translations: `flsall`, `fflush` and `_commit` run their `__finally` blocks
-//! on the way out by calling them. The x87 status word is not modelled either: `__statfp` and
-//! `__clrfp` answer 0, as their translations do. No floats are computed here; `strtod` hands back
+//! on the way out by calling them. Of the x87 status word `__statfp` and `__clrfp` read the precision
+//! flag the engine keeps, as their translations do. No floats are computed here; `strtod` hands back
 //! the double its callee leaves. `free` (`00ecd291`, overridable) and the locale-taking routines
 //! the wrappers pass on to are called by address; `_lock`, `_unlock`, the handle locks, the stream
 //! locks, `_flush`, `_fileno` and `__iob_func` are this family's (`threads.rs`, `lowio.rs`,
 //! `stdio.rs`, `crt_e.rs`, `crt_a.rs`).
 
 use super::{crt_a, crt_e, lowio, math, runtime, signed, stdio, threads, unsigned, FAMILY};
+use engine_core::x87::{x87_set_precision_flag, x87_status_word};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// `free` (`00ecd291`, overridable), cdecl, one word.
@@ -351,17 +352,19 @@ pub fn setlocale_publish_finally(e: &mut Engine) {
 }
 
 // Typed from 00ed5a9a
-/// `__statfp`: the x87 status word (`FSTSW`), sign-extended. The engine does not model it; 0 (no
-/// exception flags, stack top 0), as the translation answers.
+/// `__statfp`: the x87 status word (`FSTSW`), sign-extended. Of it the engine keeps the precision
+/// flag (0x20); the rest reads 0 (no other exception flag, stack top 0), as the translation answers.
 pub fn statfp(_e: &mut Engine) -> u32 {
-    0
+    u32::from(x87_status_word())
 }
 
 // Typed from 00ed5aaa
-/// `__clrfp`: the x87 status word (`FNSTSW`), sign-extended, then its exception flags cleared
-/// (`FNCLEX`). The engine does not model it; 0, as the translation answers.
+/// `__clrfp`: the x87 status word (`FNSTSW`), sign-extended, as [`statfp`] answers it, then its
+/// exception flags cleared (`FNCLEX`).
 pub fn clrfp(_e: &mut Engine) -> u32 {
-    0
+    let status = u32::from(x87_status_word());
+    x87_set_precision_flag(false);
+    status
 }
 
 // Typed from 00edcfff
