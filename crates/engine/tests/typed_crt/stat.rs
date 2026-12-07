@@ -8,10 +8,10 @@
 //! gives one of the objects, or none with the thread's locale (multibyte, or single-byte with the
 //! thread's `_ownlocale` bit 1 already set). What stands in, each logging its words:
 //! `__crtLCMapStringA_stat` (an ASCII case map, failing or answering more than it wrote as the case
-//! says), `_mbsicmp`, `_atof_l`, `__fullpath_helper`, `__loctotime64_t`, `__calloc_crt`, `free` and
-//! the kernel's functions. `__crtLCMapStringA_stat` ([`map_stand_in`]), `_atof_l`,
-//! `__fullpath_helper` and `__loctotime64_t` are the family's, so the tests that stand them in go
-//! by address.
+//! says), `_mbsicmp`, `_atof_l`, `__fullpath_helper`, `__loctotime64_t`, `__calloc_crt`, `malloc`
+//! (a block of the size asked for), `free` and the kernel's functions. `__crtLCMapStringA_stat`
+//! ([`map_stand_in`]), `_atof_l`, `__fullpath_helper` and `__loctotime64_t` are the family's, so
+//! the tests that stand them in go by address.
 
 use super::*;
 use engine_typed::crt::{stat, str2, string_b};
@@ -57,7 +57,7 @@ const TEXTS: &[&[u8]] = &[
 ];
 
 /// `__crtLCMapStringA_stat`, `_mbsicmp`, `_atof_l`, `__fullpath_helper`, `__loctotime64_t`,
-/// `__calloc_crt` and `free` (overridable).
+/// `__calloc_crt`, and `free` and `malloc` (overridable).
 const LC_MAP_STAT: u32 = 0x00ed_04de;
 const MBSICMP: u32 = 0x00ec_858a;
 const ATOF_L: u32 = 0x00ec_a4c8;
@@ -65,6 +65,7 @@ const FULLPATH_HELPER: u32 = 0x00ec_91dc;
 const LOCTOTIME64: u32 = 0x00ed_7242;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
+const MALLOC: u32 = 0x00ec_d1c7;
 
 /// The address of text `i`; the last one ends on the page's last byte.
 fn text(i: u32) -> u32 {
@@ -212,6 +213,11 @@ fn stand_ins(e: &mut Engine) {
         }
         let block = e.mem.alloc(a[0].wrapping_mul(a[1]).max(4));
         ret(block)
+    });
+    // `malloc`: a block of the size asked for.
+    e.register(MALLOC, |e, a| {
+        log(e, 0xd1c7, a[0]);
+        ret(e.mem.alloc(a[0]))
     });
     e.register(FREE, |e, _| {
         log(e, 0xd291, 0);

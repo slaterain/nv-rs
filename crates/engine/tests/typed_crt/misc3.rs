@@ -467,10 +467,11 @@ fn misc3_abort() {
         .assert_same();
 }
 
-/// `raise` of each global and thread signal and an unknown one, with the handler the default (the
-/// process ends), ignored or a function (which logs the words it gets: two for `SIGFPE`, one for
-/// the rest), and with or without the thread's block. The pointer
-/// coding, `_getptd_noexit`, `_lock`, the `__finally` block and `_exit` stand in.
+/// `raise` of each global and thread signal and an unknown one (refused: the invalid-parameter
+/// report finds the encoded null, so no handler, and `__invoke_watson` logs), with the handler the
+/// default (the process ends), ignored or a function (which logs the words it gets: two for
+/// `SIGFPE`, one for the rest), and with or without the thread's block. The pointer coding,
+/// `_getptd_noexit`, `_lock`, the `__finally` block and `_exit` stand in.
 #[test]
 fn misc3_raise() {
     const KEY: u32 = 0x5a5a_0000;
@@ -493,6 +494,7 @@ fn misc3_raise() {
             for slot in [0x0127_0710u32, 0x0127_0714, 0x0127_0718, 0x0127_071c] {
                 e.mem.set_u32(slot, handler ^ KEY);
             }
+            e.mem.set_u32(0x0126_fd9c, KEY);
             let table = OUT + 0x400;
             for (i, signal) in (0u32..).zip([2u32, 4, 8, 0xb, 0x15, 0x16, 8, 8]) {
                 e.mem.set_u32(table + 0xc * i, 0xc000_0000 + i);
