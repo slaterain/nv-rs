@@ -6389,10 +6389,19 @@ fn xf_stand_ins(e: &mut Engine) {
     ] {
         e.register(addr, xf_logged);
     }
+    // `CheckEnableParentLoop` (`0056aac0`, this family's) runs as itself: its visited set stands
+    // in, its answer the byte it writes, a coin.
+    for addr in [0x0057_c470, 0x0084_d310, 0x0057_c8d0] {
+        e.register(addr, nothing);
+    }
+    e.register(0x0057_c850, |e, a| {
+        let seen = xf_draw(e, 2);
+        e.mem.set_u8(a[2], seen as u8);
+        ret(1)
+    });
     for addr in [
         0x004d_94a0,
         0x0043_a590,
-        0x0056_aac0,
         0x0057_5d10,
         0x005f_0b00,
         XF_COIN_FN,

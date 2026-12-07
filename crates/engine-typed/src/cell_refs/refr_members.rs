@@ -15,8 +15,9 @@
 //! the exact type test (the multi-bound family's) and the `NiPointer`'s constructor and destructor,
 //! and the module's own functions where one calls another. Called by address: the functions with
 //! no native body yet (`GetRefPersists` `005653d0`, `004013e0`, the visited set's members, the
-//! cast, `00461580`, `00564e60`, `00444ed0`, the joined list's add), and the recursion of
-//! `UpdateEnableStateChildrenFlags`, as the exe makes it. Virtual calls stay virtual, but for the
+//! cast, `00461580`, `00564e60`, `00444ed0`, the joined list's add), the enable state parent's
+//! flag set (`0041db50`, handed the byte as the exe hands it, where its native body takes a
+//! `bool`), and the recursion of `UpdateEnableStateChildrenFlags`, as the exe makes it. Virtual calls stay virtual, but for the
 //! actor test (slot 0x100), which is the family's [`super::is_actor`].
 //!
 //! **Which thread.** Main for the cell's and the scripts' work, the loaders' threads for what a
@@ -90,6 +91,8 @@ const SLOT_NOT_DROPPABLE: u32 = 0x160;
 const SLOT_AS_NODE: u32 = 0xc;
 const SLOT_SET_CHILD: u32 = 0xf8;
 const DECAL_NODE_RTTI: u32 = 0x011c_7d34;
+/// The enable state parent's flag set (`ExtraDataList`, `thiscall(list, byte)`).
+const SET_PARENT_FLAG_0: u32 = 0x0041_db50;
 /// `TESObjectREFR::GetRefPersists` (Xbox PDB).
 const GET_REF_PERSISTS: u32 = 0x0056_53d0;
 /// The global whose reference never holds dropped items (the player).
@@ -316,11 +319,9 @@ pub fn parent_flag_0(e: &mut Engine, this: u32) -> bool {
 /// `thiscall(reference, flag)`, `ret 4`: bit 0 of its enable state parent's flags set to `flag`
 /// (`0041db50`).
 pub fn set_parent_flag_0(e: &mut Engine, this: u32, flag: u8) {
-    typed_call!(
-        extra_data::FAMILY,
-        0x0041_db50,
-        extra_data::links::set_parent_flag_0(e, extra_list(this), flag != 0)
-    );
+    // By address: the exe hands on the byte as it is (`movzx`, `0056aa97`), which the extra data
+    // family's native body would take as a `bool`.
+    e.call(SET_PARENT_FLAG_0, &args![extra_list(this), u32::from(flag)]);
 }
 
 // Typed from 0056aac0

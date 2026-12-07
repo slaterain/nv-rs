@@ -270,41 +270,44 @@ pub fn fn_0056aa90(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u8) {
 /// `TESObjectREFR`. The compiler's exception-unwinding frame is not
 /// translated.
 pub fn tes_object_refr_check_enable_parent_loop(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
-    let set = e.mem.alloc(0x10);
-    let seen_twice = e.mem.alloc(4);
-    let mut acyclic = true;
-    e.call(0x0057_c470, &args![set, 0x25u32]);
+    // The set (`[ebp-0x20]`) and the byte (`[ebp-0x22]`) are locals of
+    // the exe's frame.
+    e.with_stack(0x10, |e, set| {
+        e.with_stack(4, |e, seen_twice| {
+            let (set, seen_twice) = (set.addr(), seen_twice.addr());
+            let mut acyclic = true;
+            e.call(0x0057_c470, &args![set, 0x25u32]);
 
-    let mut current = e.call(0x0056_a9f0, &args![this]).u32();
-    while current != 0 && acyclic {
-        if current == this.addr() {
-            acyclic = false;
-            continue;
-        }
-        e.call(0x0084_d310, &args![set, current, 1u32]);
-        if e.call(0x0040_13e0, &args![current]).bool() {
-            current = e.call(0x0056_a9f0, &args![current]).u32();
-        } else {
-            let parent = e.call(0x0056_a9f0, &args![current]).u32();
-            current = if parent == 0 {
-                0
-            } else {
-                let resolved = e.call(0x0048_39c0, &args![parent]).u32();
-                dynamic_cast(e, resolved, TYPE_TES_FORM, TYPE_TES_OBJECT_REFR)
-            };
-        }
-        e.mem.set_u8(seen_twice, 0);
-        if current != 0
-            && e.call(0x0057_c850, &args![set, current, seen_twice]).bool()
-            && e.mem.u8(seen_twice) != 0
-        {
-            current = 0;
-        }
-    }
-    e.call(0x0057_c8d0, &args![set]);
-    e.mem.free(set);
-    e.mem.free(seen_twice);
-    acyclic
+            let mut current = e.call(0x0056_a9f0, &args![this]).u32();
+            while current != 0 && acyclic {
+                if current == this.addr() {
+                    acyclic = false;
+                    continue;
+                }
+                e.call(0x0084_d310, &args![set, current, 1u32]);
+                if e.call(0x0040_13e0, &args![current]).bool() {
+                    current = e.call(0x0056_a9f0, &args![current]).u32();
+                } else {
+                    let parent = e.call(0x0056_a9f0, &args![current]).u32();
+                    current = if parent == 0 {
+                        0
+                    } else {
+                        let resolved = e.call(0x0048_39c0, &args![parent]).u32();
+                        dynamic_cast(e, resolved, TYPE_TES_FORM, TYPE_TES_OBJECT_REFR)
+                    };
+                }
+                e.mem.set_u8(seen_twice, 0);
+                if current != 0
+                    && e.call(0x0057_c850, &args![set, current, seen_twice]).bool()
+                    && e.mem.u8(seen_twice) != 0
+                {
+                    current = 0;
+                }
+            }
+            e.call(0x0057_c8d0, &args![set]);
+            acyclic
+        })
+    })
 }
 
 // Translated from 0056ac00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -702,11 +705,12 @@ pub fn fn_0056c7f0(e: &mut Engine, this: Ptr) -> u32 {
 /// `00633c90` and destroyed with `0045cec0`. The compiler's
 /// exception-unwinding frame is not translated.
 pub fn bs_multi_bound_room_add_joined_multi_bound(e: &mut Engine, this: Ptr, multi_bound: u32) {
-    let pointer = e.mem.alloc(4);
-    e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
-    e.call(0x0057_c590, &args![this.addr() + 0xd0, pointer]);
-    e.call(NI_POINTER_DESTRUCT, &args![pointer]);
-    e.mem.free(pointer);
+    // The pointer is a local of the exe's frame (`[ebp-0x10]`).
+    e.with_stack(4, |e, pointer| {
+        e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
+        e.call(0x0057_c590, &args![this.addr() + 0xd0, pointer]);
+        e.call(NI_POINTER_DESTRUCT, &args![pointer]);
+    });
 }
 
 // Translated from 0056c880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3443,7 +3447,10 @@ mod tests {
         ));
         e.call_log = Some(vec![]);
         let signalling = f32::from_bits(0x7fa0_0001);
-        e.call(0x0056_ae10, &args![this, 0xaau32, 0xbbu32, 0xccu32, signalling]);
+        e.call(
+            0x0056_ae10,
+            &args![this, 0xaau32, 0xbbu32, 0xccu32, signalling],
+        );
         let log = e.call_log.take().unwrap();
         assert_eq!(calls_to(&log, 0x0041_ad00)[0][4], 0x7fe0_0001);
     }
