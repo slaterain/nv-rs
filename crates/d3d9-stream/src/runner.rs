@@ -596,6 +596,21 @@ impl Stream {
         }
     }
 
+    /// How many of [`LIVE`]'s entries are this stream's shared side: one for a threaded stream,
+    /// which the stop at the process's end ([`stop_render_at_exit`]) then finds (tests).
+    #[cfg(test)]
+    pub(crate) fn live_entries(&self) -> usize {
+        let Runner::Threaded(t) = &self.runner else {
+            return 0;
+        };
+        LIVE.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|shared| Arc::ptr_eq(shared, &t.shared))
+            .count()
+    }
+
     /// Returns once every command submitted is carried out (after an open cut's slot is closed).
     pub fn finish(&mut self) {
         if let Some(waiter) = self.cut_waiter() {
@@ -843,11 +858,12 @@ pub enum RenderStop {
 /// under it (a segfault and a core dump, 2026-12-06).
 pub fn stop_render_at_exit(limit: Duration) -> RenderStop {
     let deadline = Instant::now() + limit;
-    let Some(live) = lock_until(&LIVE, deadline) else {
-        return RenderStop::StillRunning;
+    // The list's lock is let go before the stop's waits.
+    let streams: Vec<_> = match lock_until(&LIVE, deadline) {
+        Some(live) => live.iter().filter_map(Weak::upgrade).collect(),
+        None => return RenderStop::StillRunning,
     };
-    let live: Vec<_> = live.iter().filter_map(Weak::upgrade).collect();
-    stop_all(&live, deadline)
+    stop_all(&streams, deadline)
 }
 
 /// [`stop_render_at_exit`] for `streams`, until `deadline`.
@@ -1460,11 +1476,16 @@ fn stopped<'a>(shared: &Shared, q: MutexGuard<'a, Queue>) -> MutexGuard<'a, Queu
 }
 
 impl Drop for Threaded {
-    /// What is recorded is carried out, then the render thread ends.
+    /// What is recorded is carried out, then the render thread ends. Once the stop at the
+    /// process's end has begun ([`stop_render_at_exit`]), nothing more is handed over: the chunk
+    /// in hand is left undone, as the queued ones are.
     fn drop(&mut self) {
         {
             let mut q = lock(&self.shared.queue);
-            if q.dead.is_none() && !self.chunk.is_empty() {
+            if q.dead.is_none()
+                && !self.shared.ending.load(Ordering::SeqCst)
+                && !self.chunk.is_empty()
+            {
                 if self.settings.check {
                     self.chunk.check = Some(self.hash);
                 }

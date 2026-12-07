@@ -22,6 +22,8 @@ struct Log {
     draws: u32,
     presents: Arc<AtomicU64>,
     slow_present: Option<Duration>,
+    /// Told as each Present starts (before its slow part).
+    present_started: Option<std::sync::mpsc::Sender<()>>,
     slow_upload: Option<Duration>,
     refuse: Option<&'static str>,
     /// Added to its query answers (a shadow that answers otherwise).
@@ -57,6 +59,9 @@ impl Backend for Log {
                 Reply::None
             }
             Cmd::Present { .. } => {
+                if let Some(started) = &self.present_started {
+                    let _ = started.send(());
+                }
                 if let Some(d) = self.slow_present {
                     std::thread::sleep(d);
                 }
@@ -494,8 +499,10 @@ fn a_backend_panic_stops_the_recording_side_with_its_message() {
 
 #[test]
 fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_parks_the_producers() {
+    let (starting, started) = std::sync::mpsc::channel();
     let log = Log {
         slow_present: Some(Duration::from_millis(300)),
+        present_started: Some(starting),
         ..Log::default()
     };
     let presents = Arc::clone(&log.presents);
@@ -523,7 +530,8 @@ fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_parks_the_produce
         panic!("a query after the stop returned or failed");
     });
     recorded.recv().unwrap();
-    std::thread::sleep(Duration::from_millis(100));
+    // The first Present is in flight.
+    started.recv().unwrap();
     assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(
@@ -545,10 +553,21 @@ fn stopping_at_exit_joins_an_idle_render_thread() {
     );
 }
 
+/// Each threaded stream is on the list the stop at the process's end walks
+/// ([`stop_render_at_exit`]), once.
+#[test]
+fn a_threaded_stream_is_on_the_list_the_stop_at_exit_walks() {
+    let first = Stream::threaded(Box::new(Log::default()), Settings::default());
+    let second = Stream::threaded(Box::new(Log::default()), Settings::default());
+    assert_eq!((first.live_entries(), second.live_entries()), (1, 1));
+}
+
 #[test]
 fn stopping_at_exit_waits_for_a_thread_a_drop_is_joining() {
+    let (starting, started) = std::sync::mpsc::channel();
     let log = Log {
         slow_present: Some(Duration::from_millis(300)),
+        present_started: Some(starting),
         ..Log::default()
     };
     let mut stream = Stream::threaded(Box::new(log), Settings::default());
@@ -565,7 +584,10 @@ fn stopping_at_exit_waits_for_a_thread_a_drop_is_joining() {
         });
         drop(stream);
     });
-    std::thread::sleep(Duration::from_millis(100));
+    // The Present is in flight, and the drop, right after its submission, takes the thread's
+    // handle to join it.
+    started.recv().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(stop(Duration::from_millis(10)), RenderStop::StillRunning);
     assert_eq!(stop(Duration::from_secs(5)), RenderStop::Stopped);
     dropper.join().unwrap();
