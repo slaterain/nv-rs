@@ -27,7 +27,7 @@
 //! where the exe loads with `FLD`) or compared.
 
 use super::{actor_frame, mobile_object, movement, FAMILY};
-use crate::{ai_queries, dispatch, game_update, pathing, slot_target};
+use crate::{ai_queries, dispatch, distant_terrain, game_update, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_load32, x87_mul, x87_quiet_bits, x87_sub};
@@ -520,7 +520,11 @@ fn resync_collision(e: &mut Engine, actor: u32, skeleton: u32, key: u32, second:
         return false;
     }
     let mut added = false;
-    let body = e.call(0x006f_a820, &args![entry]).u32();
+    let body = typed_call!(
+        distant_terrain::FAMILY,
+        0x006f_a820,
+        distant_terrain::runs::held_at_10(e, Ptr::new(entry))
+    );
     let mut list = e.call(0x007d_6bb0, &args![body]).u32();
     let shape = e.call(0x0051_7630, &args![body]).u32();
     let in_world = e.with_stack(4, |e, slot| {

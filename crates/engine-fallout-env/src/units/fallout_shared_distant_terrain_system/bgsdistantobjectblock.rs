@@ -380,7 +380,7 @@ pub fn fn_006f5840(e: &mut Engine) {
         let block = e.mem.u32(at);
         if block != 0 && !e.call(BLOCK_SKIP_CHECK, &args![block]).bool() {
             for stinger in [false, true] {
-                let scene_node = fn_006f5800(e, Ptr::new(block), stinger);
+                let scene_node = e.call(0x006f_5800, &args![block, stinger]).u32();
                 if scene_node != 0 {
                     let data = e.call(NODE_DATA_6629F0, &args![scene_node]).u32();
                     let root = e.call(MODEL_ROOT, &args![data]).u32();
@@ -401,7 +401,7 @@ pub fn fn_006f5840(e: &mut Engine) {
 /// stinger load task; clears `bDetachFlag`.
 pub fn fn_006f5af0(e: &mut Engine, this: Ptr) {
     let base = this.addr();
-    fn_006f60c0(e, this);
+    e.call(0x006f_60c0, &args![this]);
     if pointer(e, base + BLOCK_SCENE_NODE) != 0
         || pointer(e, base + BLOCK_MESH) != 0
         || pointer(e, base + BLOCK_STINGER) != 0
@@ -477,7 +477,7 @@ pub fn fn_006f5ca0(e: &mut Engine, this: Ptr) {
     if e.mem.u8(base + BLOCK_ATTACHED) != 0 {
         return;
     }
-    fn_006f60c0(e, this);
+    e.call(0x006f_60c0, &args![this]);
     if pointer(e, base + BLOCK_OLD_MESH) != 0 {
         if pointer(e, base + BLOCK_SCENE_NODE) != 0 {
             let parent = parent_node_through_block(e, base);
@@ -500,7 +500,7 @@ pub fn fn_006f5ca0(e: &mut Engine, this: Ptr) {
     } else if pointer(e, base + BLOCK_STINGER) != 0 {
         attach_child(e, base, BLOCK_STINGER);
     }
-    let high_priority = fn_006f6070(e, this) != 0;
+    let high_priority = e.call(0x006f_6070, &args![this]).u8() != 0;
     let (old_counter, new_counter) = if high_priority {
         (COUNTER_011D8510, COUNTER_011D8514)
     } else {
@@ -512,11 +512,11 @@ pub fn fn_006f5ca0(e: &mut Engine, this: Ptr) {
     if pointer(e, base + BLOCK_MESH) != 0 || pointer(e, base + BLOCK_STINGER) != 0 {
         adjust_counter(e, new_counter, true);
     }
-    fn_006f66e0(e, this);
+    e.call(0x006f_66e0, &args![this]);
     if (pointer(e, base + BLOCK_MESH) != 0 || pointer(e, base + BLOCK_STINGER) != 0)
-        && !fn_006f6100(e, this)
+        && !e.call(0x006f_6100, &args![this]).bool()
     {
-        fn_006f6090(e, this);
+        e.call(0x006f_6090, &args![this]);
     }
     e.call(POINTER_ASSIGN, &args![base + BLOCK_OLD_MESH, 0u32]);
     e.call(POINTER_ASSIGN, &args![base + BLOCK_OLD_STINGER, 0u32]);
@@ -544,7 +544,7 @@ pub fn fn_006f6090(e: &mut Engine, this: Ptr) {
 /// long as it is in it.
 pub fn fn_006f60c0(e: &mut Engine, this: Ptr) {
     e.with_stack(4, |e, item| {
-        while fn_006f6100(e, this) {
+        while e.call(0x006f_6100, &args![this]).bool() {
             e.mem.set_u32(item.addr(), this.addr());
             e.call(SIMPLE_LIST_REMOVE, &args![BLOCKS_LOADED, item]);
         }
@@ -582,7 +582,7 @@ pub fn fn_006f6150(e: &mut Engine, this: Ptr, take: bool) {
             let task = pointer(e, base + BLOCK_LOAD_TASK);
             e.call(TASK_COPY_MESH, &args![task, base + BLOCK_MESH]);
             let task = pointer(e, base + BLOCK_LOAD_TASK);
-            fn_006f6250(e, Ptr::new(task), base + BLOCK_SCENE_NODE);
+            e.call(0x006f_6250, &args![task, base + BLOCK_SCENE_NODE]);
         }
         e.call(TASK_POINTER_ASSIGN, &args![base + BLOCK_LOAD_TASK, 0u32]);
         if pointer(e, base + BLOCK_LOAD_TASK_STINGER) == 0 {
@@ -595,7 +595,7 @@ pub fn fn_006f6150(e: &mut Engine, this: Ptr, take: bool) {
     } {
         if take {
             let task = pointer(e, base + BLOCK_LOAD_TASK_STINGER);
-            fn_006f6250(e, Ptr::new(task), base + BLOCK_STINGER);
+            e.call(0x006f_6250, &args![task, base + BLOCK_STINGER]);
         }
         e.call(
             TASK_POINTER_ASSIGN,
@@ -661,22 +661,24 @@ fn reload(
                 Some(flag) => flag,
                 None => {
                     let player: u32 = e.global(PLAYER);
-                    fn_006f6520(e, Ptr::new(player))
+                    e.call(0x006f_6520, &args![player]).u8()
                 }
             };
-            bgs_distant_object_block_load_task_construct(
-                e,
-                Ptr::new(block),
-                base,
-                world_space,
-                i32::from(x) as u32,
-                i32::from(y) as u32,
-                level,
-                flag,
-                u8::from(high_priority),
-                0,
+            e.call(
+                0x006f_6d10,
+                &args![
+                    block,
+                    base,
+                    world_space,
+                    i32::from(x) as u32,
+                    i32::from(y) as u32,
+                    level,
+                    flag,
+                    u8::from(high_priority),
+                    0,
+                ],
             )
-            .addr()
+            .u32()
         } else {
             0
         };
@@ -901,7 +903,6 @@ pub fn bgs_distant_object_block_load_task_construct(
     e.with_stack(0x104, |e, name| {
         let name = name.addr();
         let world_space = e.mem.u32(base + TASK_WORLD_SPACE);
-        let (x16, y16) = (x as u16 as i16, y as u16 as i16);
         let words = (u32::from(x as u16), u32::from(y as u16));
         // The seam at `0x006F6DF1` (JIP LN NVSE's MakeObjLODPath), when the name is not a
         // high-priority one: words the world space, the level, x, y (whole words) and the name
@@ -918,28 +919,20 @@ pub fn bgs_distant_object_block_load_task_construct(
                 == 0
             {
                 let world_space = e.mem.u32(base + TASK_WORLD_SPACE);
-                bgs_distant_object_block_build_block_file_name(
-                    e,
-                    name,
-                    world_space,
-                    level,
-                    x16,
-                    y16,
+                e.call(
+                    0x006f_55f0,
+                    &args![name, world_space, level, words.0, words.1],
                 );
             }
         } else if stinger == 0 {
             let other = flag != 0 || {
                 let player: u32 = e.global(PLAYER);
-                fn_006f6520(e, Ptr::new(player)) != 0
+                e.call(0x006f_6520, &args![player]).u8() != 0
             };
             if high_priority != 0 {
-                bgs_distant_object_block_build_block_file_name_high_priority(
-                    e,
-                    name,
-                    world_space,
-                    level,
-                    x16,
-                    y16,
+                e.call(
+                    0x006f_5640,
+                    &args![name, world_space, level, words.0, words.1],
                 );
             } else if other {
                 e.call(
@@ -951,23 +944,15 @@ pub fn bgs_distant_object_block_load_task_construct(
                     == 0
                 {
                     let world_space = e.mem.u32(base + TASK_WORLD_SPACE);
-                    bgs_distant_object_block_build_block_file_name(
-                        e,
-                        name,
-                        world_space,
-                        level,
-                        x16,
-                        y16,
+                    e.call(
+                        0x006f_55f0,
+                        &args![name, world_space, level, words.0, words.1],
                     );
                 }
             } else {
-                bgs_distant_object_block_build_block_file_name(
-                    e,
-                    name,
-                    world_space,
-                    level,
-                    x16,
-                    y16,
+                e.call(
+                    0x006f_55f0,
+                    &args![name, world_space, level, words.0, words.1],
                 );
             }
         } else {
@@ -993,7 +978,7 @@ pub fn bgs_distant_object_block_load_task_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_006f6fe0(e, this);
+    e.call(0x006f_6fe0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -1027,19 +1012,11 @@ pub fn bgs_distant_object_block_load_task_queue_me(e: &mut Engine, this: Ptr) {
     if e.mem.u8(base + TASK_STINGER_VERSION) == 0 {
         e.with_stack(0x104, |e, diffuse| {
             e.with_stack(0x104, |e, normal| {
-                for (buffer, builder) in [
-                    (
-                        diffuse.addr(),
-                        bgs_distant_object_block_build_block_diffuse_texture_file_name
-                            as fn(&mut Engine, u32, u32),
-                    ),
-                    (
-                        normal.addr(),
-                        bgs_distant_object_block_build_block_normal_texture_file_name,
-                    ),
-                ] {
+                for (buffer, builder) in
+                    [(diffuse.addr(), 0x006f_5780), (normal.addr(), 0x006f_57c0)]
+                {
                     let world_space = e.mem.u32(base + TASK_WORLD_SPACE);
-                    builder(e, buffer, world_space);
+                    e.call(builder, &args![buffer, world_space]);
                     let word = e.call(TASK_QUEUE_WORD, &args![base]).u32();
                     let loader: u32 = e.global(MODEL_LOADER);
                     e.call(QUEUE_TEXTURE, &args![loader, buffer, word, base]);
@@ -1095,9 +1072,9 @@ pub fn bgs_distant_object_block_load_task_run(e: &mut Engine, this: Ptr) {
                 }
             } else {
                 let block = e.mem.u32(base + TASK_BLOCK);
-                if fn_006f6070(e, Ptr::new(block)) != 0 {
+                if e.call(0x006f_6070, &args![block]).u8() != 0 {
                     let block = e.mem.u32(base + TASK_BLOCK);
-                    fn_006f73b0(e, Ptr::new(block));
+                    e.call(0x006f_73b0, &args![block]);
                 }
             }
             e.call(STREAM_DESTROY, &args![stream]);
@@ -1125,7 +1102,7 @@ pub fn bgs_distant_object_block_load_task_finish(e: &mut Engine, this: Ptr) {
     if pointer(e, base + TASK_MESH) != 0 {
         if e.mem.u8(base + TASK_CANCELED) == 0 {
             let block = e.mem.u32(base + TASK_BLOCK);
-            fn_006f6150(e, Ptr::new(block), true);
+            e.call(0x006f_6150, &args![block, true]);
             let block = e.mem.u32(base + TASK_BLOCK);
             let terrain = pointer(e, block);
             let object = pointer(e, terrain);
@@ -1143,7 +1120,7 @@ pub fn bgs_distant_object_block_load_task_finish(e: &mut Engine, this: Ptr) {
         }
     } else if e.mem.u8(base + TASK_CANCELED) == 0 && e.mem.u32(base + TASK_BLOCK) != 0 {
         let block = e.mem.u32(base + TASK_BLOCK);
-        fn_006f6150(e, Ptr::new(block), false);
+        e.call(0x006f_6150, &args![block, false]);
     }
 }
 
@@ -1250,7 +1227,7 @@ pub fn fn_006f58e0(e: &mut Engine, object: u32, value: u32) {
     let mut index: u32 = 0;
     while index < e.call(CHILD_COUNT_00453470, &args![node]).u32() {
         let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();
-        fn_006f58e0(e, child, u32::from(value as u8));
+        e.call(0x006f_58e0, &args![child, u32::from(value as u8)]);
         index += 1;
     }
 }
@@ -1259,9 +1236,9 @@ pub fn fn_006f58e0(e: &mut Engine, object: u32, value: u32) {
 /// `BGSDistantObjectBlock::UpdateStingerVisibility` (engine map;
 /// `thiscall`, `RET 0x10`): a node's non-null children are visited with
 /// the same words (the two 16-bit ones zero-extended). A leaf object is
-/// shown ([`fn_006f58e0`] with 0) when the cell at its world position in
+/// culled ([`fn_006f58e0`] with 0) when the cell at its world position in
 /// the current world space is loaded (`TES::IsCellLoaded` with 1) and all
-/// its 3D is fading in, else hidden (with 1).
+/// its 3D is fading in, else shown (with 1).
 pub fn bgs_distant_object_block_update_stinger_visibility(
     e: &mut Engine,
     this: Ptr,
@@ -1276,9 +1253,7 @@ pub fn bgs_distant_object_block_update_stinger_visibility(
         while index < e.call(CHILD_COUNT_00453470, &args![node]).u32() {
             let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();
             if child != 0 {
-                bgs_distant_object_block_update_stinger_visibility(
-                    e, this, child, word, first, second,
-                );
+                e.call(0x006f_5970, &args![this, child, word, first, second]);
             }
             index += 1;
         }
@@ -1299,7 +1274,7 @@ pub fn bgs_distant_object_block_update_stinger_visibility(
         e.call(TES_IS_CELL_LOADED, &args![tes, cell, 1u32]).u8() != 0
             && e.call(CELL_ALL_3D_FADING_IN, &args![cell]).u8() != 0
     });
-    fn_006f58e0(e, object, if cell_ready { 0 } else { 1 });
+    e.call(0x006f_58e0, &args![object, u32::from(!cell_ready)]);
 }
 
 // Translated from 006f5a70 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1318,7 +1293,7 @@ pub fn fn_006f5a70(e: &mut Engine, this: Ptr, object: u32) {
     let mut index: u32 = 0;
     while index < e.call(CHILD_COUNT_00453470, &args![node]).u32() {
         let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();
-        fn_006f5a70(e, this, child);
+        e.call(0x006f_5a70, &args![this, child]);
         index += 1;
     }
 }
@@ -1345,19 +1320,21 @@ pub fn fn_006f6270(e: &mut Engine, this: Ptr, world_space: u32, level: u32, x: i
         );
         let block = e.call(ALLOCATE, &args![0x58u32]).u32();
         let task = if block != 0 {
-            bgs_distant_object_block_load_task_construct(
-                e,
-                Ptr::new(block),
-                base,
-                world_space,
-                i32::from(x) as u32,
-                i32::from(y) as u32,
-                level,
-                1,
-                1,
-                0,
+            e.call(
+                0x006f_6d10,
+                &args![
+                    block,
+                    base,
+                    world_space,
+                    i32::from(x) as u32,
+                    i32::from(y) as u32,
+                    level,
+                    1,
+                    1,
+                    0,
+                ],
             )
-            .addr()
+            .u32()
         } else {
             0
         };
@@ -1392,7 +1369,7 @@ pub fn fn_006f6a90(e: &mut Engine, this: Ptr, object: u32) {
         let mut index: u32 = 0;
         while index < e.call(CHILD_COUNT_00453470, &args![node]).u32() {
             let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();
-            fn_006f6a90(e, this, child);
+            e.call(0x006f_6a90, &args![this, child]);
             index += 1;
         }
         return;

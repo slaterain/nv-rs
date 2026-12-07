@@ -10,7 +10,7 @@ use super::getters;
 use super::occlusion;
 use super::FAMILY;
 use super::{GridCellArray, TES};
-use crate::{culling, dispatch, draw, pathing, scene};
+use crate::{culling, dispatch, distant_terrain, draw, pathing, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -31,11 +31,8 @@ const PROCESS_SET_CAMERA: u32 = 0x0041_fd00;
 const PROCESS_PLANES: u32 = 0x005d_8a70;
 /// `uGridsToLoad`, the loaded grid's side.
 const SETTING_GRIDS_TO_LOAD: u32 = 0x011c_63cc;
-/// The world space's terrain manager (`00586170`, recursive over parent world spaces) and the manager's
-/// calls before each pass (`006fd080` with the camera, `006fd130`).
+/// The world space's terrain manager (`00586170`, recursive over parent world spaces).
 const WORLD_SPACE_TERRAIN: u32 = 0x0058_6170;
-const TERRAIN_BEFORE_ADD: u32 = 0x006f_d080;
-const TERRAIN_BEFORE_REMOVE: u32 = 0x006f_d130;
 /// The `NiRTTI` a water entry's first child has.
 const WATER_ENTRY_RTTI: u32 = 0x0120_2e74;
 /// Vtable slots: an interior object's +0x104 (the passes take those that answer 0), `UpdateWorldBound`
@@ -369,7 +366,11 @@ pub fn add(e: &mut Engine, this: Ptr<TES>, camera: u32) {
         } else {
             let manager = terrain(e, this);
             if manager != 0 {
-                e.call(TERRAIN_BEFORE_ADD, &args![manager, camera]);
+                typed_call!(
+                    distant_terrain::FAMILY,
+                    0x006f_d080,
+                    distant_terrain::runs::begin_culling_pass(e, Ptr::new(manager), camera)
+                );
             }
             let mut x = 0;
             while x < grids_to_load(e) {
@@ -554,7 +555,11 @@ pub fn remove(e: &mut Engine, this: Ptr<TES>, with_land: u8, with_queue: u8) {
     } else {
         let manager = terrain(e, this);
         if manager != 0 {
-            e.call(TERRAIN_BEFORE_REMOVE, &args![manager]);
+            typed_call!(
+                distant_terrain::FAMILY,
+                0x006f_d130,
+                distant_terrain::runs::end_culling_pass(e, Ptr::new(manager))
+            );
         }
         let mut x = 0;
         while x < grids_to_load(e) {

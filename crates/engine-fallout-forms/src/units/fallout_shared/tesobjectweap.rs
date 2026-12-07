@@ -3213,6 +3213,11 @@ fn fire_aim_at_target(e: &mut Engine, shot: &mut Fire, spread: &mut f32) -> Opti
     }
     // The actor's second stat widens the spread; the process adds recoil.
     let stat = e.call(ACTOR_GET_STAT, &args![shot.actor, 2u32]).f32();
+    // Seam (JohnnyGuitar's NPCAccuracy, its call detour at `0x524019`): words: the actor, the mode
+    // (2), the stat the call answered (`f32` bits); an answer is the stat to use.
+    let stat = e
+        .site(0x0052_4019, &[shot.actor.addr(), 2, stat.to_bits()])
+        .map_or(stat, f32::from_bits);
     let setting = e
         .call(
             SETTING_GET_FLOAT_POINTER,
@@ -6281,6 +6286,43 @@ mod tests {
         assert!(!log
             .iter()
             .any(|c| c.0 == ACTOR_GET_STAT || c.0 == 0x00dd_042c));
+    }
+
+    /// The seam at 0x524019 (JohnnyGuitar's NPCAccuracy call detour): asked right after the stat
+    /// call with the actor, the mode 2 and the stat's bits; its answer replaces the stat before the
+    /// setting and the radians scale it.
+    #[test]
+    fn the_jg_accuracy_seam_answers_the_stat() {
+        let mut e = Engine::new();
+        let (mut shot, _) = fire_state(&mut e);
+        aim_doubles(&mut e);
+        give_vtable(
+            &mut e,
+            shot.actor.addr(),
+            &[(ACTOR_COMBAT_TARGET_SLOT, 0x00dd_0428)],
+        );
+        returning(&mut e, 0x00dd_0428, 0x1111);
+        returning(&mut e, TARGET_GET_FIRING_POINT, 1);
+        returning_float(&mut e, ACTOR_GET_STAT, 2.0);
+        let vtable = e.mem.u32(shot.process);
+        e.mem.set_u32(vtable + PROCESS_RECOIL_SLOT, 0x00dd_042c);
+        returning_float(&mut e, 0x00dd_042c, 0.25);
+        static ASKED: std::sync::Mutex<Vec<Vec<u32>>> = std::sync::Mutex::new(Vec::new());
+        e.on_site_for_test(0x0052_4019, |_, a| {
+            ASKED.lock().unwrap().push(a.to_vec());
+            Some(6.0f32.to_bits())
+        });
+        let mut spread = 1.0f32;
+        assert_eq!(
+            fire_aim_at_target(&mut e, &mut shot, &mut spread),
+            Some(0x1111)
+        );
+        assert_eq!(
+            ASKED.lock().unwrap().as_slice(),
+            &[vec![shot.actor.addr(), 2, 2.0f32.to_bits()]]
+        );
+        // 1.0 + (6.0 * 0.5) * 0.5 + 0.25 recoil.
+        assert_eq!(spread, 2.75);
     }
 
     #[test]

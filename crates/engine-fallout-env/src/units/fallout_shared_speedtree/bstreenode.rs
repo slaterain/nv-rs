@@ -271,7 +271,7 @@ pub fn bs_tree_node_bs_tree_node(
         }
     }
     e.call(POINTER_ASSIGN, &args![t + 0xf0, 0u32]);
-    let extra = fn_0066b660(e);
+    let extra = e.call(0x0066_b660, &args![]).u32();
     e.call(ADD_EXTRA_DATA, &args![this, extra]);
     let object = |e: &mut Engine| {
         if havok_object != 0 {
@@ -335,7 +335,7 @@ pub fn bs_tree_node_scalar_deleting_destructor(
     this: Ptr<BSTreeNode>,
     flags: u32,
 ) -> Ptr<BSTreeNode> {
-    fn_0066b6c0(e, this);
+    e.call(0x0066_b6c0, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_SIZED_DELETE, &args![this, 0xf8u32]);
     }
@@ -876,7 +876,7 @@ pub fn bs_tree_node_update_bs_tree_node(e: &mut Engine, this: Ptr<BSTreeNode>, t
     if !e.call(0x0066_ca50, &args![this, time]).bool() {
         return;
     }
-    let leaf = fn_0066d7c0(e, this.cast());
+    let leaf = e.call(0x0066_d7c0, &args![this]).u32();
     if leaf == 0 || e.vcall(leaf, 0x94, &[]).u32() == 0 {
         return;
     }
@@ -986,7 +986,7 @@ fn update_actor_contact(e: &mut Engine, ebp: u32, leaf: u32, list: u32, index: i
     e.mem.set_u8(local(0x210), 4);
     e.mem.set_u8(local(0x20f), 7);
     e.mem.set_u32(local(0x214), 1.0f32.to_bits());
-    bhk_character_proxy_get_linear_velocity(e, Ptr::new(controller), velocity);
+    e.call(0x0066_ca00, &args![controller, velocity]);
     let length = x87_store32(e.call(POINT_LENGTH, &args![velocity]).f64());
     e.mem.set_u32(local(0x218), length);
     e.mem.set_u32(local(0x20c), actor.wrapping_add(leaf));
@@ -2563,7 +2563,7 @@ pub fn fn_0066c9c0(e: &mut Engine, this: Ptr, first: u32, second: u32, value: f3
 /// `thiscall`, `RET 4`): the `bhkPCollisionObject` constructor (`0066d3d0`)
 /// with the word, then the vtable `01066acc`. Returns `this`.
 pub fn fn_0066d3a0(e: &mut Engine, this: Ptr, object: u32) -> Ptr {
-    fn_0066d3d0(e, this, object);
+    e.call(0x0066_d3d0, &args![this, object]);
     e.mem.set_u32(this.addr(), BHK_SP_COLLISION_OBJECT_VTABLE);
     this
 }
@@ -2583,7 +2583,7 @@ pub fn fn_0066d3d0(e: &mut Engine, this: Ptr, object: u32) -> Ptr {
 /// `RET 4`): the destructor `0066d470`, then the sized delete `00aa1460`
 /// of `this` (0x14 bytes) when bit 0 of `flags` is set. Returns `this`.
 pub fn fn_0066d440(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0066d470(e, this);
+    e.call(0x0066_d470, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_SIZED_DELETE, &args![this, 0x14u32]);
     }
@@ -2707,7 +2707,7 @@ pub fn fn_0066d770(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map (`thiscall`, plain `RET`): `0066da50` on
 /// `this + 4`, its answer passed on.
 pub fn fn_0066d7a0(e: &mut Engine, this: Ptr) -> u32 {
-    fn_0066da50(e, Ptr::new(this.addr() + 4))
+    e.call(0x0066_da50, &args![this.addr() + 4]).u32()
 }
 
 // Translated from 0066d880 (decompiled, FalloutNV.exe 1.4.0.525)

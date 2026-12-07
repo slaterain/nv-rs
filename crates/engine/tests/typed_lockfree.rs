@@ -1550,6 +1550,22 @@ fn stale_block(e: &mut Engine, size: u32) -> u32 {
 }
 
 #[test]
+fn node_clear_marked_pointer() {
+    Diff::new(entry!(0x0066_65a0, node::clear_marked_pointer(Ptr)))
+        .family(&lockfree::LOCKFREE)
+        .inputs(&[Input::Word])
+        .setup(|e, case| {
+            let pointer = e.mem.alloc(12);
+            for (at, word) in [(0, !case.word(0)), (4, case.word(0)), (8, 0x6b6b_6b6b)] {
+                e.mem.set_u32(pointer + at, word);
+            }
+            vec![pointer + 4]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
 fn node_construct() {
     // A counted value or none.
     Diff::new(entry!(

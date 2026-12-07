@@ -5,13 +5,14 @@
 //! (occluders, held and queued objects, tracked items); the water system with its water groups; and a
 //! camera. Objects have vtables whose slots log and answer the word after the slots.
 //!
-//! What stands in: the culling process's set-up, the terrain manager, the occluder test, the scene
+//! What stands in: the culling process's set-up, the world-space lookup, the occluder test, the scene
 //! node's candidate, the portal graph's and the queued objects' calls, the list walk. Everything else
 //! runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
+use engine_typed::distant_terrain::{layout::BGSTerrainManager, DISTANT_TERRAIN};
 use engine_typed::multibound::{self, getters, occlusion, pass, GridCellArray, TES};
 use engine_typed::shader::layout::ShadowSceneNode;
 use engine_typed::{culling, dispatch, draw, pathing};
@@ -128,6 +129,7 @@ fn stand_ins(e: &mut Engine) {
         0x011a_9000,
         0x011c_3000,
         0x011c_6000,
+        0x011d_8000,
         0x011f_9000,
         0x0120_2000,
     ] {
@@ -149,15 +151,12 @@ fn stand_ins(e: &mut Engine) {
     // taking `NiPoint3::ZERO` (`011f426c`).
     e.map(0x011f_4000, 0x1000);
     e.register(0x0041_fd00, logged::<0x02>);
-    e.register(0x00a6_93e0, logged::<0x04>);
     e.register(0x005d_8a70, |e, a| {
         log(e, 0x05, a[0]);
         ret(a[0] + 0x2c)
     });
     e.register(0x00b5_f170, logged::<0x06>);
     e.register(0x0058_6170, logged::<0x07>);
-    e.register(0x006f_d080, logged::<0x08>);
-    e.register(0x006f_d130, logged::<0x09>);
     e.register(0x00c4_7150, logged::<0x0a>);
     e.register(0x0045_bc60, logged::<0x0b>);
     e.register(0x0045_bc40, logged::<0x0c>);
@@ -394,6 +393,7 @@ trait Common {
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&multibound::MULTIBOUND)
+            .family(&DISTANT_TERRAIN)
             .goes_by_address(crate::SCENE_HELPERS)
             .family(&dispatch::DISPATCH)
             .family(&draw::DRAW)
@@ -417,7 +417,16 @@ fn pass_world(e: &mut Engine, w: [u32; 9]) -> (u32, u32) {
         0
     };
     let world = if place == 1 { block(e, 0x40, &[]) } else { 0 };
-    set_logged_answer(e, 0x07, if place == 1 { 0x4321 } else { 0 });
+    if world != 0 {
+        let manager = Ptr::new(block(e, BGSTerrainManager::SIZE, &[]));
+        let root = if k == 0 {
+            Ptr::NULL
+        } else {
+            Ptr::new(block(e, 0x60, &[]))
+        };
+        e.set(manager, BGSTerrainManager::root, root);
+        set_logged_answer(e, 0x07, manager.addr());
+    }
     let system = water_system(e, water, k);
     let t = tes(e, interior, side, world, system);
     let grid = e.mem.u32(t + 8);

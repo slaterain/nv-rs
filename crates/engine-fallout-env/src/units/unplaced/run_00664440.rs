@@ -68,10 +68,10 @@ const OPERATOR_NEW: u32 = 0x0040_1000;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The INI setting `bForceFullLOD` (`011d5d00`) and its value accessor
-/// (`00408d60`); the setting holding the tree distance (`011d5d98`) and its
+/// (`00408d60`); the INI setting `iCanopyShadowScale` (`011d5d98`) and its
 /// accessor (`0043d4d0`).
 const FORCE_FULL_LOD_SETTING: u32 = 0x011d_5d00;
-const TREE_DISTANCE_SETTING: u32 = 0x011d_5d98;
+const CANOPY_SHADOW_SCALE_SETTING: u32 = 0x011d_5d98;
 const SETTING_VALUE_BYTE: u32 = 0x0040_8d60;
 const SETTING_VALUE_WORD: u32 = 0x0043_d4d0;
 /// `NiColor::NiColor(r, g, b)` (`00416870`, thiscall, `RET 0xc`).
@@ -179,11 +179,11 @@ pub fn bs_tree_manager_bs_tree_manager(
     e.call(0x00b0_7db0, &args![4u32]);
     e.call(0x00b0_84f0, &args![1u32]);
     e.call(0x00b0_d7b0, &args![1u32]);
-    let distance_pointer = e
-        .call(SETTING_VALUE_WORD, &args![TREE_DISTANCE_SETTING])
+    let scale_pointer = e
+        .call(SETTING_VALUE_WORD, &args![CANOPY_SHADOW_SCALE_SETTING])
         .u32();
-    let distance = e.mem.u32(distance_pointer);
-    fn_00664720(e, distance);
+    let scale = e.mem.u32(scale_pointer);
+    e.call(0x0066_4720, &args![scale]);
 
     let map_memory = e.call(OPERATOR_NEW, &args![0x40u32]).u32();
     let map = if map_memory != 0 {
@@ -216,7 +216,7 @@ pub fn fn_00664720(e: &mut Engine, value: u32) {
 pub fn bs_tree_manager_destructor(e: &mut Engine, this: Ptr<BSTreeManager>) {
     let base = this.addr();
     e.call(CLEAR_TREES, &args![0u32]);
-    fn_00664820(e, 0);
+    e.call(0x0066_4820, &args![0]);
     e.call(0x0045_1570, &args![0u32]);
     e.call(0x0045_1520, &args![1u32]);
     e.call(0x004f_3310, &args![]);
@@ -262,11 +262,11 @@ pub fn fn_00664870(e: &mut Engine, replace: u8) {
                 e.call(GUARD_DESTRUCT, &args![guard]);
                 return;
             }
-            fn_00664940(e);
+            e.call(0x0066_4940, &args![]);
         }
         let memory = e.call(OPERATOR_NEW, &args![0x20u32]).u32();
         let manager = if memory != 0 {
-            bs_tree_manager_bs_tree_manager(e, Ptr::new(memory)).addr()
+            e.call(0x0066_4440, &args![memory]).u32()
         } else {
             0
         };
@@ -282,7 +282,7 @@ pub fn fn_00664940(e: &mut Engine) {
     let manager = e.global::<u32>(INSTANCE);
     if manager != 0 {
         if manager != 0 {
-            fn_00664990(e, Ptr::new(manager), 1);
+            e.call(0x0066_4990, &args![manager, 1]);
         }
         e.set_global(INSTANCE, 0u32);
     }
@@ -292,7 +292,7 @@ pub fn fn_00664940(e: &mut Engine) {
 /// `BSTreeManager::__scalar_deleting_destructor_`: runs the destructor and,
 /// when bit 0 of `flags` is set, deletes the memory. Returns `this`.
 pub fn fn_00664990(e: &mut Engine, this: Ptr<BSTreeManager>, flags: u32) -> Ptr<BSTreeManager> {
-    bs_tree_manager_destructor(e, this);
+    e.call(0x0066_4740, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -385,7 +385,7 @@ mod tests {
                 COLOR_SETTER,
             ],
         );
-        // The settings: a full-LOD byte of 2, the tree distance word 100.
+        // The settings: a full-LOD byte of 2, the canopy shadow scale 100.
         let setting_byte = e.mem.alloc(8);
         e.mem.set_u8(setting_byte, 2);
         let setting_word = e.mem.alloc(8);

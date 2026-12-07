@@ -21,6 +21,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{mobile_object, movement, movement_step, AI};
+use engine_typed::distant_terrain::DISTANT_TERRAIN;
 
 const VT_FN: u32 = 0x00ff_4000;
 const VT_SLOTS: u32 = 0x800;
@@ -378,7 +379,6 @@ fn stand_ins(e: &mut Engine) {
         // The first table finds the entry, the second the node's (tag 0x5e).
         ret(answer_of(e, if a[0] == 0x0126_7e64 { 0x5d } else { 0x5e }))
     });
-    e.register(0x006f_a820, logged::<0x5f>);
     e.register(0x007d_6bb0, logged::<0x60>);
     e.register(0x0051_7630, logged::<0x61>);
     e.register(0x00c8_cce0, logged::<0x62>);
@@ -699,12 +699,12 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, 0x55, r.pick(&[0, animation]));
     let collision = e.mem.alloc(0x10);
     set_answer(e, 0x5b, r.pick(&[0, collision, collision]));
-    let entry = e.mem.alloc(0x10);
+    let entry = e.mem.alloc(0x14);
     set_answer(e, 0x5d, r.pick(&[0, entry, entry]));
     // The rigid body (a vtable), its list (nodes of two words: a node object, the next), the
     // nodes' constraint handles (slot 0x44), the handles' proxies and links.
     let body = object(e, 0x20);
-    set_answer(e, 0x5f, body);
+    e.mem.set_u32(entry + 0x10, body);
     let list = e.mem.alloc(0x20);
     let node_a = object(e, 0x40);
     let node_b = object(e, 0x40);
@@ -929,6 +929,7 @@ impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&AI)
             .family(&leaf::LEAVES)
+            .family(&DISTANT_TERRAIN)
             .goes_by_address(BY_ADDRESS)
             .ignore_calls(IN_PLACE)
             .max_calls(8000)

@@ -6324,7 +6324,7 @@ const OB_SCALE_AT: u32 = 0x40;
 
 /// The callees answered by a word of their own. `00693ef0`, which sets the reference's flag 0x10,
 /// is a pathing native and runs as it is.
-const OB_ANSWERED: [u32; 46] = [
+const OB_ANSWERED: [u32; 42] = [
     0x0064_df10, // the string's deallocate
     0x0047_26b0, // the file's current chunk type
     0x0051_0130, // the parent list's removal
@@ -6336,10 +6336,6 @@ const OB_ANSWERED: [u32; 46] = [
     0x0040_6d00, // sprintf_s
     0x00a5_a040, // the node's preparation
     0x00a5_9c60, // and update (the scene family's: by address here)
-    0x0066_4840, // the object manager
-    0x0066_4f50, // its build
-    0x008d_6f30, // the result's word (the AI queries': by address here)
-    0x0056_9350, // the reference's call with it
     0x0060_3bb0, // the type 0x2a form's call
     0x0044_4ed0, // the reference's 3D test
     0x0050_d4a0, // the form's test
@@ -6408,7 +6404,6 @@ const OB_BY_ADDRESS: &[u32] = &[
     0x0045_bc00,
     0x0092_c870,
     0x00a5_9c60,
-    0x008d_6f30,
 ];
 
 fn ob_answer_at(addr: u32) -> u32 {
@@ -6500,10 +6495,6 @@ fn ob_world(e: &mut Engine) {
         0x0040_6d00,
         0x00a5_a040,
         0x00a5_9c60,
-        0x0066_4840,
-        0x0066_4f50,
-        0x008d_6f30,
-        0x0056_9350,
         0x0060_3bb0,
         0x0044_4ed0,
         0x0050_d4a0,
@@ -7729,41 +7720,6 @@ fn ob_bound_tree_object_destruct() {
                 ob_world(e);
                 ob_dying(e, case.word(0), case.word(1), true)
             }]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn ob_type_25_result() {
-    Diff::new(entry!(0x0050_f810, object::type_25_result(u32, u32, u32) -> u32))
-        .ob()
-        .inputs(&[
-            Input::Of(&[0x25, 0x24, 0x125]),
-            Input::Flag,
-            Input::Flag,
-            Input::Of(&[0, 0x77]),
-            Input::Flag,
-        ])
-        .setup(|e, case| {
-            ob_world(e);
-            let this = ob_object(e, VTABLE);
-            e.mem.set_u8(this + 4, case.word(0) as u8);
-            set_ob_answer(e, 0x0066_4840, case.word(1) * 0x0123_0000);
-            let result = if case.word(2) != 0 {
-                ob_object(e, VTABLE)
-            } else {
-                0
-            };
-            set_ob_answer(e, 0x0066_4f50, result);
-            e.mem.set_u32(SLOT_ANSWERS + 0x100, case.word(3));
-            set_ob_answer(e, 0x008d_6f30, 0x0456_0000);
-            let argument = if case.word(4) != 0 {
-                ob_object(e, VTABLE)
-            } else {
-                0
-            };
-            vec![this, argument, 0x0bad_0003]
         })
         .run()
         .assert_same();

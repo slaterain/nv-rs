@@ -73,10 +73,15 @@ const SAVE_STRING: u32 = 0x0086_5e70;
 const SAVE_DATA: u32 = 0x0086_5e50;
 const SAVE_FORM_ID: u32 = 0x0086_5df0;
 
+/// The constructor's `RET 0x14` (`0x83D413`, JohnnyGuitar's `DialogueResponseOverride` jump): a
+/// seam on both paths with the response and the five arguments; it changes the response in place,
+/// the constructor still answers `this`.
+const RESPONSE_BUILT_SITE: u32 = 0x0083_d413;
+
 // Translated from 0083d280 (decompiled, FalloutNV.exe 1.4.0.525)
 /// The `DialogueResponse` constructor (unnamed in the engine map; `DialogueItem`'s
-/// constructor calls it on 0x2c-byte blocks; `thiscall`, `RET 0x14`: quest, an unread
-/// word, info, speaker, the response record). Constructs `cText` and `cVoice`. Without a
+/// constructor calls it on 0x2c-byte blocks; `thiscall`, `RET 0x14`: quest, the topic (unread
+/// here), info, speaker, the response record). Constructs `cText` and `cVoice`. Without a
 /// record it clears the idles, emotion, sound and id and sets `bUseEmotion`. With one:
 /// `cText` is set from the record's text (`TESResponse::GetResponseText` into a stack
 /// string, `0083d8b0` into a second one, `BSStringT::Set`), the emotion from its words +0
@@ -89,7 +94,7 @@ pub fn dialogue_response_constructor(
     e: &mut Engine,
     this: Ptr<DialogueResponse>,
     quest: u32,
-    _unused_2: u32,
+    topic: u32,
     info: u32,
     speaker: u32,
     record: u32,
@@ -106,6 +111,10 @@ pub fn dialogue_response_constructor(
         e.set(this, DialogueResponse::pVoiceSound, 0);
         e.set(this, DialogueResponse::bUseEmotion, 1);
         e.set(this, DialogueResponse::nResponseID, 0);
+        e.site(
+            RESPONSE_BUILT_SITE,
+            &[this.addr(), quest, topic, info, speaker, record],
+        );
         return this;
     }
     e.with_stack(0x10, |e, locals| {
@@ -138,6 +147,10 @@ pub fn dialogue_response_constructor(
         e.set(this, DialogueResponse::nResponseID, id);
         e.call(STRING_DESTRUCTOR, &args![raw]);
     });
+    e.site(
+        RESPONSE_BUILT_SITE,
+        &[this.addr(), quest, topic, info, speaker, record],
+    );
     this
 }
 
@@ -462,6 +475,40 @@ mod response_tests {
         assert_eq!(e.mem.u32(this + 0x20), 0x2001);
         assert_eq!(e.mem.u8(this + 0x24), 0);
         assert_eq!(e.mem.u32(this + 0x28), 0x2801);
+    }
+
+    /// The seam at the constructor's `RET 0x14` (`0x83D413`, JohnnyGuitar's dialogue response
+    /// override): asked last on both paths with the response, quest, topic, info, speaker and
+    /// record, after every field is set, so what its handler writes into the response stays.
+    #[test]
+    fn constructor_asks_the_jg_response_seam_last() {
+        static ASKED: std::sync::Mutex<Vec<Vec<u32>>> = std::sync::Mutex::new(Vec::new());
+        let mut e = engine();
+        e.on_site_for_test(RESPONSE_BUILT_SITE, |e, a| {
+            ASKED.lock().unwrap().push(a.to_vec());
+            e.mem.set_u32(a[0] + 8, 7);
+            None
+        });
+        let record = e.mem.alloc(8);
+        e.mem.set_u32(record, 5);
+        let this = e.mem.alloc(0x2c);
+        assert_eq!(
+            e.call(0x0083_d280, &[this, 0x51, 0x52, 0x53, 0x54, record])
+                .u32(),
+            this
+        );
+        assert_eq!(e.mem.u32(this + 8), 7);
+        assert_eq!(e.mem.u32(this + 0x28), 0x2801);
+        let other = e.mem.alloc(0x2c);
+        assert_eq!(e.call(0x0083_d280, &[other, 1, 2, 3, 4, 0]).u32(), other);
+        assert_eq!(e.mem.u32(other + 8), 7);
+        assert_eq!(
+            ASKED.lock().unwrap().as_slice(),
+            &[
+                vec![this, 0x51, 0x52, 0x53, 0x54, record],
+                vec![other, 1, 2, 3, 4, 0]
+            ]
+        );
     }
 
     #[test]

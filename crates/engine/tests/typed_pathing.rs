@@ -15,6 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_typed::distant_terrain::{layout, DISTANT_TERRAIN};
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
     builder_accessors, builder_arrays, builder_build, builder_detail, builder_nodes, builder_path,
@@ -3184,11 +3185,15 @@ fn next_index() {
 fn next_slot() {
     Diff::new(entry!(0x006b_4060, search::next_slot(Ptr<_>) -> u32))
         .common()
+        .family(&DISTANT_TERRAIN)
         .plain(0x006b_4060)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
             stand_ins(e);
-            vec![growing(e, case)]
+            let array = growing(e, case);
+            let vtable = edge_vertex_array_vtable(e);
+            e.mem.set_u32(array, vtable);
+            vec![array]
         })
         .run()
         .assert_same();
@@ -9041,6 +9046,7 @@ fn vert_array_append() {
         smoother_arrays::vert_array_append(Ptr<_>, Ptr) -> u32
     ))
     .common()
+    .family(&DISTANT_TERRAIN)
     .plain(0x006b_3730)
     // The translation also reaches the array append `006aeb70` by address.
     .ignore_calls(&[0x006a_eb70])
@@ -9048,6 +9054,8 @@ fn vert_array_append() {
     .setup(|e, case| {
         stand_ins(e);
         let a = growing(e, case);
+        let vtable = edge_vertex_array_vtable(e);
+        e.mem.set_u32(a, vtable);
         let vert = e.mem.alloc(0x20);
         for i in 0..8 {
             e.mem
@@ -13481,7 +13489,6 @@ const OP_ACTIVE: u32 = 0x0300_2fec;
 const OP_FORM_TYPE: u32 = 0x0300_2ff0;
 const OP_SLIDING: u32 = 0x0300_2ff4;
 const OP_MOTION: u32 = 0x0300_2ff8;
-const OP_RIGID: u32 = 0x0300_2ffc;
 const OP_COLLISION: u32 = 0x0300_2f10;
 const OP_CHILD_COUNT: u32 = 0x0300_2f14;
 const OP_CHILD0: u32 = 0x0300_2f18;
@@ -13597,10 +13604,6 @@ fn obstacle_ops_stubs(e: &mut Engine) {
         } else {
             ret(e.mem.u32(OP_COLLISION))
         }
-    });
-    e.register(0x006f_a820, |e, a| {
-        log(e, 0x006f_a820, a[0]);
-        ret(e.mem.u32(OP_RIGID))
     });
     e.register(0x0043_b4f0, |e, a| {
         log(e, 0x0043_b4f0, a[0]);
@@ -13822,6 +13825,7 @@ fn collect_node_obstacles() {
     ))
     .common()
     .plain(0x006c_2210)
+    .family(&DISTANT_TERRAIN)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -13834,16 +13838,17 @@ fn collect_node_obstacles() {
         // A collision object whose rigid body has no Havok object (word at +8 is 0), so
         // `006c2650` stops early.
         let rigid = e.mem.alloc(0x10);
+        let collision = e.mem.alloc(0x14);
         e.mem
-            .set_u32(OP_COLLISION, if case.word(0) != 0 { 0x6000 } else { 0 });
+            .set_u32(collision + 0x10, if case.word(1) != 0 { rigid } else { 0 });
         e.mem
-            .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
+            .set_u32(OP_COLLISION, if case.word(0) != 0 { collision } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
         // No child, one, or two with the second null; the child has a collision object of its own.
         e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
-        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
+        e.mem.set_u32(OP_CHILD_COLLISION, collision);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
@@ -13865,6 +13870,7 @@ fn fill_obstacle_from_node() {
     ))
     .common()
     .plain(0x006c_2550)
+    .family(&DISTANT_TERRAIN)
     .inputs(&[
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1]),
@@ -13875,16 +13881,17 @@ fn fill_obstacle_from_node() {
         stand_ins(e);
         obstacle_ops_stubs(e);
         let rigid = e.mem.alloc(0x10);
+        let collision = e.mem.alloc(0x14);
         e.mem
-            .set_u32(OP_COLLISION, if case.word(0) != 0 { 0x6000 } else { 0 });
+            .set_u32(collision + 0x10, if case.word(1) != 0 { rigid } else { 0 });
         e.mem
-            .set_u32(OP_RIGID, if case.word(1) != 0 { rigid } else { 0 });
+            .set_u32(OP_COLLISION, if case.word(0) != 0 { collision } else { 0 });
         e.mem.set_u32(OP_MOTION, case.word(2));
         let child = ops_node(e, false);
         // No child, one, or two with the second null; the child has a collision object of its own.
         e.mem.set_u32(OP_CHILD_COUNT, case.word(3));
         e.mem.set_u32(OP_CHILD0, child);
-        e.mem.set_u32(OP_CHILD_COLLISION, 0x6000);
+        e.mem.set_u32(OP_CHILD_COLLISION, collision);
         e.mem.set_u32(OP_CHILD1, 0);
         let children = e.mem.alloc(0x10);
         e.mem.set_u32(OP_CHILDREN, children);
@@ -26889,8 +26896,6 @@ fn r6f5_stand_ins(e: &mut Engine) {
         0x0086_48a0,
         0x0040_4eb0,
         0x0040_4ee0,
-        0x006f_6d10,
-        0x006f_60c0,
         0x004e_a9c0,
         0x0044_ac40,
         0x00c4_5830,
@@ -26967,12 +26972,11 @@ fn r6f5_load_game() {
     .assert_same();
 }
 
-/// A terrain node whose first word points at a word holding 0x5150.
-fn r6f5_terrain_node(e: &mut Engine) -> u32 {
-    let inner = e.mem.alloc(4);
-    e.mem.set_u32(inner, 0x5150);
+fn r6f5_terrain_node(e: &mut Engine, world: u32) -> u32 {
+    let manager = e.mem.alloc(4);
+    e.mem.set_u32(manager, world);
     let node = e.mem.alloc(4);
-    e.mem.set_u32(node, inner);
+    e.mem.set_u32(node, manager);
     node
 }
 
@@ -26980,9 +26984,11 @@ fn r6f5_terrain_node(e: &mut Engine) -> u32 {
 fn r6f5_distant_block_new() {
     Diff::new(entry!(
         0x006f_5160,
-        virtual_node::distant_block_new(Ptr, Ptr, u32, i16, i16, u8) -> Ptr
+        virtual_node::distant_block_new(Ptr, Ptr, u32, u32, u32, u8) -> Ptr
     ))
     .common()
+    .family(&DISTANT_TERRAIN)
+    .goes_by_address(&[0x0063_3c90])
     .plain(0x006f_5160)
     .inputs(&[
         Input::Of(&[0x77, 0]),
@@ -26993,12 +26999,32 @@ fn r6f5_distant_block_new() {
     ])
     .setup(|e, case| {
         r6f5_stand_ins(e);
-        let task_vt = e.mem.alloc(0x24);
+        let task_vt = layout::OBJECT_TASK_VTABLE;
         e.mem.set_u32(task_vt + 0x20, 0x0300_0180);
-        e.register_double(0x0300_0180, |_, _| ret(0));
-        e.register_double(0x006f_6d10, move |e, a| {
-            e.mem.set_u32(a[0], task_vt);
-            ret(a[0])
+        e.register_double(0x0300_0180, |e, words| {
+            assert_eq!(e.mem.u32(words[0]), layout::OBJECT_TASK_VTABLE);
+            ret(0)
+        });
+        let world_vt = e.mem.alloc(0x134);
+        e.mem.set_u32(world_vt + 0x130, 0x0300_0188);
+        let world = e.mem.alloc(4);
+        e.mem.set_u32(world, world_vt);
+        let name = e.mem.alloc(10);
+        e.mem.write(name, b"Wasteland\0");
+        e.register_double(0x0300_0188, move |_, _| ret(name));
+        let player = e.mem.alloc(0xe00);
+        e.set_global(layout::PLAYER, player);
+        for address in [0x00c3_ce60, 0x00c3_cf60] {
+            e.register(address, |_, _| Ret::default());
+        }
+        e.register(0x0040_6d00, |e, words| {
+            let path = b"Data\\Meshes\\Terrain.nif\0";
+            e.mem.write(words[0], path);
+            ret(path.len() as u32 - 1)
+        });
+        e.register(0x00c3_cee0, |e, words| {
+            assert_eq!(e.mem.u8(words[1]), b'M');
+            Ret::default()
         });
         if case.word(4) != 0 {
             // The allocation fails: the exe still runs slot +0x20 on the stored null, so the
@@ -27020,7 +27046,7 @@ fn r6f5_distant_block_new() {
         }
         vec![
             block,
-            r6f5_terrain_node(e),
+            r6f5_terrain_node(e, world),
             case.word(0),
             case.word(1),
             case.word(2),
@@ -27035,6 +27061,7 @@ fn r6f5_distant_block_new() {
 fn r6f5_distant_block_dtor() {
     Diff::new(entry!(0x006f_5370, virtual_node::distant_block_dtor(Ptr)))
         .common()
+        .family(&DISTANT_TERRAIN)
         .plain(0x006f_5370)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]), Input::Flag])
         .setup(|e, case| {
@@ -27049,6 +27076,15 @@ fn r6f5_distant_block_dtor() {
             e.mem.set_u32(owner, owner_vt);
             e.register_double(0x004e_a9c0, move |_, _| ret(owner));
             let block = e.mem.alloc(0x2c);
+            if case.word(1) != 0 {
+                e.set_global(layout::BLOCKS_LOADED, block);
+                e.register(0x0090_5330, |e, words| {
+                    let head = words[0];
+                    assert_eq!(e.mem.u32(head), e.mem.u32(words[1]));
+                    e.mem.set_u32(head, 0);
+                    Ret::default()
+                });
+            }
             let inner = e.mem.alloc(4);
             e.mem.set_u32(inner, 0x5150);
             let node = e.mem.alloc(4);
@@ -32382,6 +32418,17 @@ fn paths_location(e: &mut Engine, case: &Case, i: usize) -> u32 {
     l
 }
 
+fn crt_lock_fixture(e: &mut Engine) {
+    const LOCK_TABLE: u32 = 0x011c_28a8;
+    e.map(0x011c_2000, 0x1000);
+    for index in 0..0x24 {
+        let section = e.mem.alloc(0x18);
+        e.mem.set_u32(LOCK_TABLE + 8 * index, section);
+    }
+    e.register(0x00fd_f05c, |_, _| ret(0));
+    e.register(0x00fd_f100, |_, _| ret(0));
+}
+
 /// The no-op stand-ins every one of these functions' translated callees needs: the scope timer,
 /// the teleport search and path pieces that are not native, the array constructors/destructors
 /// (the ones that must leave a usable array header get their own below), and the request and
@@ -32396,8 +32443,7 @@ fn paths_stand_ins(e: &mut Engine) {
     e.register(0x00fd_f054, |_, _| ret(0));
     e.register(0x00fd_f124, |_, _| ret(1));
     e.register(0x00fd_f198, |_, _| ret(0));
-    e.register(0x00ed_df39, |_, _| ret(0));
-    e.register(0x00ed_df5f, |_, _| ret(0));
+    crt_lock_fixture(e);
     e.register(0x00ec_658f, |_, _| ret(0));
     e.register(0x00fd_f1bc, |e, a| {
         let old = e.mem.u32(a[0]);
@@ -34161,7 +34207,6 @@ fn fill_reference_obstacles() {
         }
         // The child collision answers none, so `006c2210` finds no obstacle.
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         e.mem.set_u32(OP_CHILDREN, 0);
         let parr = e.mem.alloc(0x1c);
@@ -34199,7 +34244,6 @@ fn rebuild_reference_obstacles() {
             e.mem.set_u32(OP_CHILDREN, node);
         }
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         let parr = e.mem.alloc(0x1c);
         let vt = vtable(e);
@@ -34846,7 +34890,6 @@ fn handle_doors_to_add() {
             e.mem.set_u32(OP_CHILDREN, node);
         }
         e.mem.set_u32(OP_COLLISION, 0);
-        e.mem.set_u32(OP_RIGID, 0);
         e.mem.set_u32(OP_CHILD_COUNT, 0);
         let manager = obstacle_manager(e, 0);
         if case.word(1) == 0 {
@@ -41614,7 +41657,6 @@ fn batch24b_array_stubs(e: &mut Engine, _case: &Case) {
     });
     e.register(0x009a_3910, |_, _| ret(8));
     e.register(0x009f_6540, |_, _| Ret::default());
-    e.register(0x006f_9eb0, |_, _| Ret::default());
     e.register(0x0086_9600, |_, _| ret(2));
     e.register(0x0072_ba80, |e, a| {
         log(e, 0xba80, a[2]);
@@ -52329,6 +52371,27 @@ fn pov_array_vtable(e: &mut Engine) -> u32 {
     vt
 }
 
+fn edge_vertex_array_vtable(e: &mut Engine) -> u32 {
+    const ALLOCATE: u32 = 0x0300_01a0;
+    const REALLOCATE: u32 = 0x0300_01a4;
+    const STRIDE: u32 = 0x20;
+    e.register(ALLOCATE, |e, words| {
+        ret(e.mem.alloc(STRIDE * words[1].max(1)))
+    });
+    e.register(REALLOCATE, |e, words| {
+        let count = e.mem.u32(words[0] + 8).min(words[2]);
+        let mut bytes = vec![0; (STRIDE * count) as usize];
+        e.mem.read(words[1], &mut bytes);
+        let new = e.mem.alloc(STRIDE * words[2].max(1));
+        e.mem.write(new, &bytes);
+        ret(new)
+    });
+    let vt = vtable(e);
+    e.mem.set_u32(vt + 4, ALLOCATE);
+    e.mem.set_u32(vt + 0xc, REALLOCATE);
+    vt
+}
+
 /// Appends the case's 8-byte value: the reserve stand-in grows the size and answers the old one;
 /// the element construct (`006a23a0`) and the -1 element (`006a2440`) run for real.
 #[test]
@@ -53184,6 +53247,7 @@ fn pov29_avoid_node_povs() {
 fn pov29_build_povs() {
     Diff::new(entry!(0x006a_dcb0, smoother_pov::build_povs(Ptr)))
         .common()
+        .family(&DISTANT_TERRAIN)
         .plain(0x006a_dcb0)
         .ignore_calls(&[
             0x0068_efb0,
@@ -53747,6 +53811,7 @@ fn pov29_run() {
         smoother_pov::run(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool
     ))
     .common()
+    .family(&DISTANT_TERRAIN)
     .plain(0x006a_d770)
     // The translation reaches the array set-up `006b3eb0` by address.
     .ignore_calls(&[
@@ -53864,6 +53929,9 @@ fn pov29_search(e: &mut Engine, case: &Case, w: &World, tri: u32, edge_count: u3
     ] {
         pov29_inline_array(e, s + off, elem);
     }
+    let vtable = edge_vertex_array_vtable(e);
+    e.mem.set_u32(s + 0x20ec, vtable);
+    e.mem.set_u32(s + 0x20fc, vtable);
     // The mesh's cell (non-null for the first triangle, null when the case says so).
     e.mem
         .set_u32(w.mesh + 0x24, if case.word(2) & 4 != 0 { 0 } else { 1 });
@@ -54076,10 +54144,7 @@ fn pov29_stubs(e: &mut Engine, _found: &Cell<bool>) {
     e.register(0x00fd_f054, |_, _| ret(0));
     e.register(0x00fd_f124, |_, _| ret(1));
     e.register(0x00fd_f198, |_, _| ret(0));
-    // The CRT's `_lock`/`_unlock` (`00eddf39`/`00eddf5f`): the tasklet manager's atexit entry
-    // takes them, and with the locks table cold they would exit the process.
-    e.register(0x00ed_df39, |_, _| ret(0));
-    e.register(0x00ed_df5f, |_, _| ret(0));
+    crt_lock_fixture(e);
     // The CRT's `atexit` (`00ec658f`): the obstacle manager's entry would read the unmapped
     // onexit table at `01271a8c`.
     e.register(0x00ec_658f, |_, _| ret(0));
@@ -54120,10 +54185,6 @@ fn pov29_stubs(e: &mut Engine, _found: &Cell<bool>) {
     e.register(0x0084_b5c0, |e, a| {
         e.mem.set_u32(a[0] + 0xc, a[1]);
         log(e, 0xb5c0, a[1]);
-        ret(0)
-    });
-    e.register(0x006f_9790, |e, a| {
-        log(e, 0x9790, a[1]);
         ret(0)
     });
     e.register(0x0076_b610, |e, a| ret(u32::from(e.mem.u32(a[0] + 8) == 0)));

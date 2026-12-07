@@ -342,6 +342,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x0066_6570,
             manager::delete(Ptr<InterfaceManager>, u32) -> Ptr
         ),
+        entry!(0x0066_65a0, node::clear_marked_pointer(Ptr)),
         entry!(
             0x0090_6af0,
             iface::first_in_bucket_copy(Ptr<MapInterface>, u32, Ptr<u32>, Ptr<Holder>) -> bool

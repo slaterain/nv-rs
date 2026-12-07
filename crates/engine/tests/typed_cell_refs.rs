@@ -4212,7 +4212,6 @@ const XD_NOTED: &[u32] = &[
     0x0040_7a90,
     0x0043_7240,
     0x0041_8d20,
-    0x0066_65a0,
     0x0043_8bf0,
     0x0058_9500,
     0x007b_3fa0,
@@ -5203,6 +5202,16 @@ fn xd_set_lock_ptr() {
 fn xd_set_teleport() {
     Diff::new(entry!(0x0041_9120, extra_data::access::set_teleport(u32, u32) -> u32))
         .xd_setter(0x2b, XD_VALUES)
+        .setup(|e, case| {
+            let w = xd_world(e, case.word(0));
+            let extra = place_kind(e, &w, case.word(0), 0x2b);
+            // The old data's destructor writes to it.
+            if extra != 0 && e.mem.u32(extra + 0xc) != 0 {
+                let data = junk(e, 0x10);
+                e.mem.set_u32(extra + 0xc, data);
+            }
+            vec![w.list, case.word(1)]
+        })
         .run()
         .assert_same();
 }
@@ -5849,6 +5858,7 @@ fn xd_plane_set_linked() {
 fn xd_teleport_data_delete() {
     Diff::new(entry!(0x0041_9220, extra_data::access::teleport_data_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .family(&engine_typed::lockfree::LOCKFREE)
         .run()
         .assert_same();
 }
@@ -11614,6 +11624,15 @@ fn xq_teleport_extra_new() {
 fn xq_teleport_extra_delete() {
     Diff::new(entry!(0x0042_c5b0, extra_data::classes::teleport_extra_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            xd_stand_ins(e);
+            e.register(0x0040_1030, nothing);
+            let extra = junk(e, 0x10);
+            let data = if case.word(0) == 0 { 0 } else { junk(e, 0x10) };
+            e.mem.set_u32(extra + 0xc, data);
+            vec![extra, case.word(1)]
+        })
         .run()
         .assert_same();
 }
@@ -13377,9 +13396,11 @@ const XT_NOTED: &[u32] = &[
 ];
 
 /// The range's typed calls into the pathing family (an array's buffer freed, the bound object
-/// array's body, the shrink test) and the forms family's lookup by id, which the extra data Diffs do
-/// not name: they go by address, to the translations or the stand-ins.
+/// array's body, the shrink test), the lock-free family's (the teleport data's destructor) and the
+/// forms family's lookup by id, which the extra data Diffs do not name: they go by address, to the
+/// translations or the stand-ins.
 const XT_BY_ADDRESS: &[u32] = &[
+    0x0066_65a0,
     0x006a_8500,
     0x006b_3eb0,
     0x006f_3170,

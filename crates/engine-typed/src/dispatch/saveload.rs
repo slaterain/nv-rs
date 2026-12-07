@@ -14,6 +14,7 @@
 //! same byte for byte. The inserts still walk their chain as the exe does (a smaller cost: once per
 //! expired cell).
 
+use crate::lockfree;
 use crate::save::references_map;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -39,7 +40,6 @@ const STORED_BUFFER_TYPE: u32 = 0x0085_3640;
 const INITIAL_DATA_KIND: u32 = 0x0084_e730;
 const UNLOADED_FORM_BUFFER_ADVANCED: u32 = 0x0086_6390;
 const UNLOADED_FORM_BUFFER_SIZE: u32 = 0x0086_63e0;
-const UNLOADED_FORM_BUFFER_CLEAR: u32 = 0x0066_65a0;
 const UNLOADED_FORM_BUFFER_INITIALIZE: u32 = 0x0086_65d0;
 const LOAD_INITIAL_DATA_STRUCT: u32 = 0x0084_e930;
 const INITIAL_DATA_TYPE_SIZE: u32 = 0x0084_e800;
@@ -387,7 +387,11 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
                         .wrapping_sub(header_size)
                         .wrapping_sub(length_size)
                         .wrapping_sub(value_size);
-                    e.call(UNLOADED_FORM_BUFFER_CLEAR, &args![entry + 4]);
+                    typed_call!(
+                        lockfree::FAMILY,
+                        0x0066_65a0,
+                        lockfree::node::clear_marked_pointer(e, Ptr::new(entry + 4))
+                    );
                     e.call(
                         UNLOADED_FORM_BUFFER_INITIALIZE,
                         &args![entry + 4, data, remaining, form_type, flag],
