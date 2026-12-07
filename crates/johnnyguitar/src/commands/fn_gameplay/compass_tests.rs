@@ -50,13 +50,16 @@ fn world() -> (Engine, World) {
     e.register_double(ACTOR_VALUE_FN, move |e, a| {
         log.borrow_mut().push((a[0], a[1]));
         assert!(a[1] == AV_INVISIBILITY || a[1] == AV_CHAMELEON);
-        e.mem.u32(a[0] - AV_OWNER + 0xb0 + (a[1] - AV_INVISIBILITY) * 4).into_ret()
+        e.mem
+            .u32(a[0] - AV_OWNER + 0xb0 + (a[1] - AV_INVISIBILITY) * 4)
+            .into_ret()
     });
     let vtable = e.mem.alloc(0x400);
     e.mem.set_u32(vtable + GET_POS_SLOT, POS_FN);
     e.mem.set_u32(vtable + GET_Z_ROTATION_SLOT, ROTATION_FN);
     let av_vtable = e.mem.alloc(0x10);
-    e.mem.set_u32(av_vtable + GET_ACTOR_VALUE_I_SLOT, ACTOR_VALUE_FN);
+    e.mem
+        .set_u32(av_vtable + GET_ACTOR_VALUE_I_SLOT, ACTOR_VALUE_FN);
     let player = e.mem.alloc(0xe00);
     e.mem.set_u32(player, vtable);
     e.mem.set_u32(PLAYER, player);
@@ -132,7 +135,10 @@ fn items(e: &Engine, id: f64) -> Vec<Data> {
 #[test]
 fn the_opcodes_are_their_slots() {
     for (opcode, name) in [
-        (GET_NEAREST_COMPASS_HOSTILE_DIRECTION, "GetNearestCompassHostileDirection"),
+        (
+            GET_NEAREST_COMPASS_HOSTILE_DIRECTION,
+            "GetNearestCompassHostileDirection",
+        ),
         (GET_NEAREST_COMPASS_HOSTILE, "GetNearestCompassHostile"),
         (IS_HOSTILES_NEARBY, "IsHostilesNearby"),
         (GET_COMPASS_HOSTILES, "GetCompassHostiles"),
@@ -189,9 +195,16 @@ fn the_compass_hostiles_are_listed() {
     compass(
         &mut e,
         &w,
-        &[(seen, true), (calm, false), (chameleon, true), (invisible, true)],
+        &[
+            (seen, true),
+            (calm, false),
+            (chameleon, true),
+            (invisible, true),
+        ],
     );
-    let all = [0x0010_0001, 0x0010_0003, 0x0010_0004].map(Data::Form).to_vec();
+    let all = [0x0010_0001, 0x0010_0003, 0x0010_0004]
+        .map(Data::Form)
+        .to_vec();
     let result = run(&mut e, GET_COMPASS_HOSTILES, 0, &[]);
     assert_eq!(items(&e, result), all);
     assert!(w.reads.borrow().is_empty());
@@ -260,7 +273,13 @@ fn the_nearest_compass_hostile_is_found() {
     compass(
         &mut e,
         &w,
-        &[(calm, false), (far, true), (near, true), (tie, true), (unseen, true)],
+        &[
+            (calm, false),
+            (far, true),
+            (near, true),
+            (tie, true),
+            (unseen, true),
+        ],
     );
     let result = run(&mut e, GET_NEAREST_COMPASS_HOSTILE, 0, &[]);
     assert_eq!(result.to_bits(), low_word(0x0010_0005));
@@ -297,7 +316,10 @@ fn the_range_follows_the_players_cell() {
     assert_eq!(calls.borrow()[0], vec![w.player + REFR_EXTRA, 12]);
     answer.set(0);
     e.mem.set_u32(far + 0xb0, 1);
-    for opcode in [GET_NEAREST_COMPASS_HOSTILE, GET_NEAREST_COMPASS_HOSTILE_DIRECTION] {
+    for opcode in [
+        GET_NEAREST_COMPASS_HOSTILE,
+        GET_NEAREST_COMPASS_HOSTILE_DIRECTION,
+    ] {
         assert_eq!(run(&mut e, opcode, 0, &[int(1)]), -1.0);
     }
     assert!(w.reads.borrow().is_empty());
@@ -326,15 +348,27 @@ fn the_nearest_hostiles_direction_is_an_eighth() {
         assert_eq!(result, eighth, "{pos:?}");
     }
     e.mem.set_f32(w.player + 0x2c, std::f32::consts::FRAC_PI_2);
-    assert_eq!(run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]), 5.0);
+    assert_eq!(
+        run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]),
+        5.0
+    );
     let right = actor(&mut e, &w, 0x0010_0002, [50.0, 0.0], [0; 2]);
     compass(&mut e, &w, &[(right, true)]);
-    assert_eq!(run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]), 0.0);
+    assert_eq!(
+        run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]),
+        0.0
+    );
     e.mem.set_f32(w.player + 0x2c, f32::NAN);
-    assert_eq!(run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]), -6.0);
+    assert_eq!(
+        run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]),
+        -6.0
+    );
     let far = actor(&mut e, &w, 0x0010_0003, [0.0, 100.0], [0; 2]);
     compass(&mut e, &w, &[(far, true)]);
-    assert_eq!(run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]), -1.0);
+    assert_eq!(
+        run(&mut e, GET_NEAREST_COMPASS_HOSTILE_DIRECTION, 0, &[]),
+        -1.0
+    );
 }
 
 /// IsHostilesNearby: `009764A0` on the process lists with the player's cell's interior flag, its

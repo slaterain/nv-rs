@@ -127,7 +127,8 @@ fn game_sound(e: &mut Engine, map_key: u32, path: &[u8], source: u32) -> u32 {
     let sound = e.mem.alloc(0x198);
     e.mem.set_u32(sound + GAME_SOUND_MAP_KEY, map_key);
     e.mem.write(sound + GAME_SOUND_FILE_PATH, path);
-    e.mem.set_u8(sound + GAME_SOUND_FILE_PATH + path.len() as u32, 0);
+    e.mem
+        .set_u8(sound + GAME_SOUND_FILE_PATH + path.len() as u32, 0);
     e.mem.set_u32(sound + GAME_SOUND_SOURCE, source);
     sound
 }
@@ -265,7 +266,10 @@ fn stop_sound_alt_stops_the_first_matching_sound_of_the_reference() {
     refs(&mut e, &[sound, refr]);
     assert_eq!(run(&mut e, STOP_SOUND_ALT, 0, &[r(1), r(2)]), 1.0);
     assert_eq!(taken(&log), locked(&[(HANDLE_STOP, fresh(0x505).to_vec())]));
-    assert_eq!(run(&mut e, STOP_SOUND_ALT, 0, &[r(1), r(2), num(-1.0)]), 1.0);
+    assert_eq!(
+        run(&mut e, STOP_SOUND_ALT, 0, &[r(1), r(2), num(-1.0)]),
+        1.0
+    );
     assert_eq!(taken(&log), locked(&[(HANDLE_STOP, fresh(0x505).to_vec())]));
 }
 
@@ -277,7 +281,10 @@ fn stop_sound_alt_fades_out_over_the_time_given() {
     let (sound, refr) = alt_world(&mut e);
     refs(&mut e, &[sound, refr]);
     for (time, milliseconds) in [(1.5, 1500), (-2.0, 0xffff_f830)] {
-        assert_eq!(run(&mut e, STOP_SOUND_ALT, 0, &[r(1), r(2), num(time)]), 1.0);
+        assert_eq!(
+            run(&mut e, STOP_SOUND_ALT, 0, &[r(1), r(2), num(time)]),
+            1.0
+        );
         let fade = [0x505, 0, 0, milliseconds].to_vec();
         assert_eq!(taken(&log), locked(&[(HANDLE_FADE_OUT_AND_RELEASE, fade)]));
     }
@@ -399,7 +406,10 @@ fn play_sound_fade_falls_back_to_the_player() {
     assert_eq!(run(&mut e, PLAY_SOUND_FADE, 0, &[r(1), num(1.0)]), 1.0);
     let calls = taken(&log);
     assert_eq!(calls.len(), 4);
-    assert_eq!(calls[2], (HANDLE_SET_OBJECT_TO_FOLLOW, vec![0x77, 1, 2, 0x00de_f000]));
+    assert_eq!(
+        calls[2],
+        (HANDLE_SET_OBJECT_TO_FOLLOW, vec![0x77, 1, 2, 0x00de_f000])
+    );
     assert_eq!(run(&mut e, PLAY_SOUND_FADE, player, &[r(2), num(1.0)]), 0.0);
     let rootless = reference(&mut e, 0x00de_f000);
     let state = e.mem.u32(rootless + REF_RENDER_STATE);

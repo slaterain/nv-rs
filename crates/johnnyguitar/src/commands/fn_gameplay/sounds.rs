@@ -325,7 +325,10 @@ fn play_sound_fade(e: &mut Engine, w: &[u32]) -> Ret {
     let flags = AUDIO_FLAGS_3D | AUDIO_FLAGS_100;
     e.with_stack(HANDLE_SIZE, |e, handle| {
         new_handle(e, handle.addr());
-        e.call(GET_SOUND_HANDLE_BY_FORM_ID, &args![audio, handle, id, flags]);
+        e.call(
+            GET_SOUND_HANDLE_BY_FORM_ID,
+            &args![audio, handle, id, flags],
+        );
         let pos = e.vcall(refr, GET_POS, &args![]).u32();
         let x = e.mem.f32(pos);
         let y = e.mem.f32(pos + 4);

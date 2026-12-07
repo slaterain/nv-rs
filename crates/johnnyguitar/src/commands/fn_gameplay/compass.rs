@@ -118,8 +118,20 @@ fn hostile_compass_actors(e: &Engine) -> Vec<u32> {
 /// The actor's invisibility, else its chameleon, above 0 (`avOwner.GetActorValueI`, the second
 /// read only when the first is not).
 fn unseen(e: &mut Engine, actor: u32) -> bool {
-    e.vcall(actor + AV_OWNER, GET_ACTOR_VALUE_I_SLOT, &args![AV_INVISIBILITY]).i32() > 0
-        || e.vcall(actor + AV_OWNER, GET_ACTOR_VALUE_I_SLOT, &args![AV_CHAMELEON]).i32() > 0
+    e.vcall(
+        actor + AV_OWNER,
+        GET_ACTOR_VALUE_I_SLOT,
+        &args![AV_INVISIBILITY],
+    )
+    .i32()
+        > 0
+        || e.vcall(
+            actor + AV_OWNER,
+            GET_ACTOR_VALUE_I_SLOT,
+            &args![AV_CHAMELEON],
+        )
+        .i32()
+            > 0
 }
 
 /// A reference's position (`GetPos`): the address of its x, y and z.
@@ -148,7 +160,10 @@ fn cell_is_interior(e: &mut Engine, reference: u32) -> Option<bool> {
     let mut cell = e.mem.u32(reference + PARENT_CELL);
     if cell == 0 {
         let extra = e
-            .call(GET_EXTRA_DATA, &args![reference + REFR_EXTRA, EXTRA_PERSISTENT_CELL])
+            .call(
+                GET_EXTRA_DATA,
+                &args![reference + REFR_EXTRA, EXTRA_PERSISTENT_CELL],
+            )
             .u32();
         if extra != 0 {
             cell = e.mem.u32(extra + PERSISTENT_CELL);
@@ -238,7 +253,11 @@ fn vector_angle_2d(pt: [f32; 3]) -> f64 {
 /// In degrees, the angle of `actor - player` ([`vector_angle_2d`], the points subtracted in
 /// floats) less `offset`; one above pi becomes 2pi less it, one at most -pi gains 2pi.
 fn angle_between_points(actor: [f32; 3], player: [f32; 3], offset: f32) -> f64 {
-    let diff = [actor[0] - player[0], actor[1] - player[1], actor[2] - player[2]];
+    let diff = [
+        actor[0] - player[0],
+        actor[1] - player[1],
+        actor[2] - player[2],
+    ];
     let mut angle = vector_angle_2d(diff) - f64::from(offset);
     if angle > -PI {
         if angle > PI {

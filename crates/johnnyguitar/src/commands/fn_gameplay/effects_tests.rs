@@ -116,8 +116,14 @@ fn items(e: &Engine, id: f64) -> Vec<Data> {
 #[test]
 fn the_opcodes_are_their_slots() {
     let name = |op| crate::table::slot(op).unwrap().name;
-    assert_eq!(name(MOD_NTH_TEMP_EFFECT_TIME_LEFT), "ModNthTempEffectTimeLeft");
-    assert_eq!(name(GET_TEMP_INGESTIBLE_EFFECTS), "GetTempIngestibleEffects");
+    assert_eq!(
+        name(MOD_NTH_TEMP_EFFECT_TIME_LEFT),
+        "ModNthTempEffectTimeLeft"
+    );
+    assert_eq!(
+        name(GET_TEMP_INGESTIBLE_EFFECTS),
+        "GetTempIngestibleEffects"
+    );
     assert_eq!(name(GET_PLAYING_EFFECT_SHADERS), "GetPlayingEffectShaders");
 }
 
@@ -183,21 +189,41 @@ fn the_nth_temp_effect_has_its_time_changed() {
     let list = list(&mut e, &nodes);
     let actor = actor_with(&mut e, true, list);
 
-    let result = call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(0), num(0.2)]);
+    let result = call_on(
+        &mut e,
+        MOD_NTH_TEMP_EFFECT_TIME_LEFT,
+        actor,
+        &[int(0), num(0.2)],
+    );
     assert_eq!(result, 1.0);
     assert_eq!(e.mem.f32(first + EFFECT_TIME_ELAPSED), 0.1f32 + -0.2f32);
     assert!(removed.borrow().is_empty());
 
-    let result = call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(1), num(-2.0)]);
+    let result = call_on(
+        &mut e,
+        MOD_NTH_TEMP_EFFECT_TIME_LEFT,
+        actor,
+        &[int(1), num(-2.0)],
+    );
     assert_eq!(result, 1.0);
     assert_eq!(e.mem.f32(second + EFFECT_TIME_ELAPSED), 10.0);
     assert!(removed.borrow().is_empty(), "equal to the duration stays");
 
-    call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(1), num(-2.5)]);
+    call_on(
+        &mut e,
+        MOD_NTH_TEMP_EFFECT_TIME_LEFT,
+        actor,
+        &[int(1), num(-2.5)],
+    );
     assert_eq!(e.mem.f32(second + EFFECT_TIME_ELAPSED), 12.5);
     assert_eq!(*removed.borrow(), vec![vec![second, 1]]);
 
-    let result = call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(2), num(1.0)]);
+    let result = call_on(
+        &mut e,
+        MOD_NTH_TEMP_EFFECT_TIME_LEFT,
+        actor,
+        &[int(2), num(1.0)],
+    );
     assert_eq!(result, 0.0);
     assert_eq!(e.mem.f32(first + EFFECT_TIME_ELAPSED), 0.1f32 + -0.2f32);
     assert_eq!(removed.borrow().len(), 1);
@@ -219,9 +245,15 @@ fn no_actor_or_effects_changes_nothing() {
     let actor = actor_with(&mut e, true, effects);
     for this in [not_actor, no_list, empty_list] {
         let args = [int(0), num(-50.0)];
-        assert_eq!(call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, this, &args), 0.0);
+        assert_eq!(
+            call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, this, &args),
+            0.0
+        );
     }
-    assert_eq!(call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(0)]), 0.0);
+    assert_eq!(
+        call_on(&mut e, MOD_NTH_TEMP_EFFECT_TIME_LEFT, actor, &[int(0)]),
+        0.0
+    );
     assert_eq!(e.mem.f32(effect + EFFECT_TIME_ELAPSED), 1.0);
     assert!(removed.borrow().is_empty());
 }
@@ -273,8 +305,16 @@ fn the_players_ingestible_effects_are_listed() {
     assert_eq!(
         inner,
         vec![
-            vec![Data::Form(0x0010_0010), Data::Number(90.0), Data::Number(100.0)],
-            vec![Data::Form(0x0010_0020), Data::Number(15.0), Data::Number(20.0)],
+            vec![
+                Data::Form(0x0010_0010),
+                Data::Number(90.0),
+                Data::Number(100.0)
+            ],
+            vec![
+                Data::Form(0x0010_0020),
+                Data::Number(15.0),
+                Data::Number(20.0)
+            ],
         ]
     );
 }
@@ -304,7 +344,11 @@ fn the_shaders_playing_on_a_reference_are_listed() {
     let same_id = actor_with(&mut e, true, 0);
     let other = magic(&mut e, 0x3b, 0x0010_0099);
     let shader = |e: &mut Engine, id| magic(e, 0x4b, id);
-    let (s1, s2, s3) = (shader(&mut e, 0x71), shader(&mut e, 0x72), shader(&mut e, 0x73));
+    let (s1, s2, s3) = (
+        shader(&mut e, 0x71),
+        shader(&mut e, 0x72),
+        shader(&mut e, 0x73),
+    );
     let hit = |e: &mut Engine, vtable: u32, target: u32, flags: u8, shader: u32| {
         let effect = e.mem.alloc(0x80);
         e.mem.set_u32(effect, vtable);
