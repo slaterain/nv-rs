@@ -149,16 +149,23 @@ fn ar_sort_editor(e: &mut Engine, w: &[u32]) -> Ret {
     handled(true)
 }
 
+/// A seed from the system's randomness (a fresh `RandomState`'s hash), as `std::random_device`
+/// gives JG one.
+fn random_seed() -> u32 {
+    std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), 0u8) as u32
+}
+
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_ar_Shuffle_Execute.
 /// A new array is made first. With the array (an id) read and found, a packed array (not a map
 /// or a string map) of at least one element, its elements are shuffled and appended to the new
 /// array, which is the result; otherwise nothing is assigned (the result is left alone). The
 /// shuffle walks `iCounter` from the last index down to 1, picks a position in `[1, iCounter]`
-/// and swaps it with `iCounter` when it is below it, so element 0 never moves. JG draws from a
-/// `std::mt19937` it seeds from `std::random_device`, whose sequence cannot be reproduced; this
-/// draws from NVSE's own `MT19937` (`Nvse::mt`) and maps each 32-bit output `r` onto the range as
-/// `1 + ((r * iCounter) >> 32)` (a 64-bit product, so the draw lies in `[1, iCounter]`).
+/// and swaps it with `iCounter` when it is below it, so element 0 never moves. Each shuffle draws
+/// from a `std::mt19937` of its own, seeded from the system's randomness ([`random_seed`], as
+/// `std::random_device` seeds JG's), so xNVSE's `MT19937` (`Rand`'s) is left as it was; each
+/// 32-bit output `r` maps onto the range as `1 + ((r * iCounter) >> 32)` (a 64-bit product, so the
+/// draw lies in `[1, iCounter]`).
 fn ar_shuffle(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let out = create_array(e, a.script);
@@ -172,8 +179,10 @@ fn ar_shuffle(e: &mut Engine, w: &[u32]) -> Ret {
     if elements.is_empty() {
         return handled(true);
     }
+    let mut generator = nvse::mt19937::Mt19937::default();
+    generator.init_genrand(random_seed());
     for counter in (1..elements.len()).rev() {
-        let draw = u64::from(e.ext::<nvse::Nvse>().mt.genrand_int32());
+        let draw = u64::from(generator.genrand_int32());
         let picker = 1 + ((draw * counter as u64) >> 32) as usize;
         if picker < counter {
             elements.swap(picker, counter);

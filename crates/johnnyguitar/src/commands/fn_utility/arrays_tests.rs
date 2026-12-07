@@ -161,6 +161,22 @@ fn shuffle_permutes_all_but_the_first() {
     assert_eq!(data_of(&e, f64::from(input)), before);
 }
 
+/// ar_Shuffle draws from a generator of its own: xNVSE's `MT19937` (`Rand`'s) gives the same
+/// next number after a shuffle as it would have without one.
+#[test]
+fn shuffle_leaves_the_shared_random_stream_alone() {
+    let mut e = engine_with_getter();
+    let values: Vec<Value> = (0..8).map(|i| Value::Number(f64::from(i))).collect();
+    let input = array_of(&mut e, &values);
+    e.ext::<nvse::Nvse>().mt.init_genrand(5489);
+    let mut expected = e.ext::<nvse::Nvse>().mt.clone();
+    call(&mut e, AR_SHUFFLE, &[int(input as i32)]);
+    assert_eq!(
+        e.ext::<nvse::Nvse>().mt.genrand_int32(),
+        expected.genrand_int32()
+    );
+}
+
 /// ar_Shuffle: a one-element array answers that element; an empty array, a map, a string map and no
 /// such array assign nothing (the result stays as it was).
 #[test]
