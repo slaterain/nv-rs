@@ -171,7 +171,7 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0098_adb0, false, NONE),
     (0x0049_1180, false, NONE),
     (0x0049_3900, false, NONE),
-    (0x0057_22c0, false, BOOL), // dead
+    (0x0057_22c0, false, SELDOM), // dead
     (0x0048_f7f0, false, AN_OBJECT),
     (0x005f_3780, true, FLOATS),
     (0x004a_0c90, false, NONE),
@@ -211,7 +211,6 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0052_7080, false, MAYBE_OBJECT), // the face
     (0x0041_f810, false, NONE),         // the lit-water and water-light lists, set by the world
     (0x0041_f7e0, false, NONE),
-    (0x0082_2510, false, BOOL), // the root's NiPointer test that leads to the room's join
     (0x0043_7f90, false, NONE),
     (0x0055_d6d0, false, NONE),
 ];
@@ -506,6 +505,14 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
         answer_at(0x0056_c7f0),
         [0, primitive_node, primitive_node][d.next(3) as usize],
     );
+    // A water reference whose 3D the load starts without (`00822510`) has its root's slot 0xbc
+    // called with no test (`0056c66c`) unless `00452440` holds: the load gives it one.
+    let water_without_3d = base != 0 && e.mem.u8(base + 4) == 0x23 && model == 0;
+    if water_without_3d && e.mem.u32(answer_at(0x0045_2440)) & 0xff == 0 {
+        let loaded = node(e, &mut d, vt);
+        answer(e, base, 0x178, loaded);
+        e.mem.set_u32(answer_at(0x0056_c7f0), primitive_node);
+    }
     let loaded_data = if d.next(4) == 0 { 0 } else { e.mem.alloc(0x20) };
     e.mem.set_u32(r + 0x64, loaded_data);
     // The heading among its angles: an ordinary one or a signalling NaN.
@@ -514,8 +521,8 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
         [0x3fa0_0000, 0x7f80_0001, 0xc0a0_0000][d.next(3) as usize],
     );
     // The cell, the actor's acquired object and the ragdoll.
-    e.mem
-        .set_u32(r + 0x40, if d.next(4) == 0 { 0 } else { object(e, vt) });
+    let cell = if d.next(4) == 0 { 0 } else { object(e, vt) };
+    e.mem.set_u32(r + 0x40, cell);
     let acquired = match d.next(3) {
         0 => 0,
         n => {
@@ -525,13 +532,17 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
         }
     };
     e.mem.set_u32(r + 0x68, acquired);
-    e.mem
-        .set_u32(r + 0xac, if d.next(2) == 0 { 0 } else { object(e, vt) });
+    // By bit 1 of the seed, apart from the other draws: the seeds that reach the knock-down (3 and
+    // 181) have it and lack it.
+    let ragdoll = if seed & 2 == 0 { 0 } else { object(e, vt) };
+    e.mem.set_u32(r + 0xac, ragdoll);
     // Its slots' answers.
     answer(e, r, 0x100, [0, 1, 0x100, 1][d.next(4) as usize]);
-    for slot in [0x1d4, 0x15c, 0xb8, 0x38c] {
+    for slot in [0x1d4, 0x15c, 0xb8] {
         answer(e, r, slot, [0, 1, 0x100, 0xab01][d.next(4) as usize]);
     }
+    // Mostly true, so the knock-down has seeds with and without a ragdoll.
+    answer(e, r, 0x38c, [0, 1, 0x201, 0xab01][d.next(4) as usize]);
     answer(e, r, 0x22c, [0, 1, 0x201, 1][d.next(4) as usize]);
     answer(e, r, 0x150, [0x5a, 0x1ff][d.next(2) as usize]);
     let package = if d.next(3) == 0 { 0 } else { object(e, vt) };
