@@ -76,7 +76,6 @@ pub fn set(e: &mut Engine, table: usize, id: u32, multiplier: f32) {
 }
 
 /// The multiplier of form id `id` in `table`, none when it has none.
-#[cfg(test)]
 pub fn get(e: &Engine, table: usize, id: u32) -> Option<f32> {
     tables(e)[table].get(&id).copied()
 }

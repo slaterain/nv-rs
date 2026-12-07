@@ -2,12 +2,12 @@
 //! (`JohnnyFixes::Install` and `JohnnyPatches::Install` put them in whenever JohnnyGuitar is
 //! loaded; here while it answers "installed"): the map markers' icons ([`marker_icons`]), the
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
-//! ([`npc_accuracy`]) and the dialogue response overrides ([`dialogue_override`]); and the extra
-//! misc stats its scripts count ([`misc_stats`]). Their maps live on the engine, in lock-free
-//! slots made at the install (before the threads start), so every thread's engine reads the one
-//! set. As JohnnyGuitar's, only the misc stats are saved, and only they and the actors' accuracy
-//! multipliers are cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s
-//! `MessageHandler`).
+//! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]) and the save
+//! blockers ([`disabled_saves`]); and the extra misc stats its scripts count ([`misc_stats`]).
+//! Their maps live on the engine, in lock-free slots made at the install (before the threads
+//! start), so every thread's engine reads the one set. As JohnnyGuitar's, only the misc stats are
+//! saved, and only they, the actors' accuracy multipliers and the save blockers are cleared, at a
+//! new game and before a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
 //!
 //! JohnnyGuitar hands the game its own copy of an icon path and frees that copy when a script
 //! replaces it, which is safe there because its scripts and the menus that read the paths run on
@@ -16,6 +16,7 @@
 //! locked; the map keeps JohnnyGuitar's copies and frees them as it does.
 
 pub mod dialogue_override;
+pub mod disabled_saves;
 pub mod marker_icons;
 pub mod misc_stats;
 pub mod npc_accuracy;
@@ -35,16 +36,18 @@ pub fn install(e: &mut Engine) {
     reputation_icons::install(e);
     npc_accuracy::install(e);
     dialogue_override::install(e);
+    disabled_saves::install(e);
     misc_stats::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
-// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`,
+// `kMessage_NewGame` and `kMessage_PreLoadGame` (`DisabledSaves::Reset()`, `NPCAccuracy::Reset()`,
 // `ExtraMiscStats::Reset()`).
-/// xNVSE's message `kind` to JohnnyGuitar: a new game and a load about to start clear the actors'
-/// accuracy multipliers and put the misc stats back to 0.
+/// xNVSE's message `kind` to JohnnyGuitar: a new game and a load about to start clear the save
+/// blockers and the actors' accuracy multipliers and put the misc stats back to 0.
 pub fn on_message(e: &mut Engine, kind: u32) {
     if kind == msg::NEW_GAME || kind == msg::PRE_LOAD_GAME {
+        disabled_saves::reset(e);
         npc_accuracy::reset(e);
         misc_stats::reset(e);
     }
