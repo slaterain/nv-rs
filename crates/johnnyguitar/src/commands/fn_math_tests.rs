@@ -311,3 +311,85 @@ fn packed_player_fov_fills_the_variables() {
         (-1.0, -1.0, -1.0)
     );
 }
+
+/// Script local `id`'s value set.
+fn set_local(e: &mut Engine, id: u32, v: f64) {
+    e.mem.set_f64(LIST + 0x200 + 0x10 * (id - 1) + 8, v);
+}
+
+/// A command of six variables (three in, three out) with `inputs` in the first three: the result
+/// (0) checked, the three outputs returned.
+fn six_vars(e: &mut Engine, opcode: u32, inputs: [f64; 3]) -> [f64; 3] {
+    set_locals(e, 6);
+    for (i, v) in inputs.into_iter().enumerate() {
+        set_local(e, i as u32 + 1, v);
+    }
+    let args: Vec<Vec<u8>> = (1..=6).map(local_arg).collect();
+    assert_eq!(result(e, opcode, &args), 0.0);
+    [local_value(e, 4), local_value(e, 5), local_value(e, 6)]
+}
+
+/// HSVtoRGB as 5.28 converts (saturation and value 1 unless given): a hue in each sixth of the
+/// circle; 360 the first sixth; -15 the first too (`(long)` truncates toward zero) and -75 the
+/// default; no saturation the value's grey; a NaN hue the default sixth (MSVC converts the NaN to
+/// 0x80000000), so green is the value less the saturation and blue the NaN.
+#[test]
+fn hsv_to_rgb_takes_each_sixth() {
+    let mut e = engine(true);
+    for (hue, rgb) in [
+        (15.0, [255.0, 64.0, 0.0]),
+        (75.0, [191.0, 255.0, 0.0]),
+        (135.0, [0.0, 255.0, 64.0]),
+        (195.0, [0.0, 191.0, 255.0]),
+        (255.0, [64.0, 0.0, 255.0]),
+        (315.0, [255.0, 0.0, 191.0]),
+        (360.0, [255.0, 0.0, 0.0]),
+        (-15.0, [255.0, -64.0, 0.0]),
+        (-75.0, [255.0, 0.0, 319.0]),
+    ] {
+        assert_eq!(
+            six_vars(&mut e, HSV_TO_RGB, [hue, 1.0, 1.0]),
+            rgb,
+            "hue {hue}"
+        );
+    }
+    assert_eq!(
+        six_vars(&mut e, HSV_TO_RGB, [200.0, 0.0, 0.5]),
+        [128.0, 128.0, 128.0]
+    );
+    let [r, g, b] = six_vars(&mut e, HSV_TO_RGB, [f64::NAN, 0.5, 1.0]);
+    assert_eq!((r, g), (255.0, 128.0));
+    assert!(b.is_nan());
+}
+
+/// RGBtoHSV as 5.28 converts: grey (no spread) hue and saturation 0 with the value; a maximum not
+/// above 0 the same; red, green or blue the largest each its own hue; a NaN blue (so a NaN
+/// maximum and spread) 0 and 0 with the NaN value, by 5.28's `max > 0.0` test.
+#[test]
+fn rgb_to_hsv_takes_each_branch() {
+    let mut e = engine(true);
+    let fifth = 51.0 / 255.0;
+    assert_eq!(
+        six_vars(&mut e, RGB_TO_HSV, [100.0, 100.0, 100.0]),
+        [0.0, 0.0, 100.0 / 255.0]
+    );
+    assert_eq!(
+        six_vars(&mut e, RGB_TO_HSV, [-255.0, -510.0, -255.0]),
+        [0.0, 0.0, -1.0]
+    );
+    assert_eq!(
+        six_vars(&mut e, RGB_TO_HSV, [255.0, 0.0, 51.0]),
+        [(0.0 - fifth) * 60.0 + 360.0, 1.0, 1.0]
+    );
+    assert_eq!(
+        six_vars(&mut e, RGB_TO_HSV, [0.0, 255.0, 51.0]),
+        [(2.0 + fifth) * 60.0, 1.0, 1.0]
+    );
+    assert_eq!(
+        six_vars(&mut e, RGB_TO_HSV, [51.0, 0.0, 255.0]),
+        [(4.0 + fifth) * 60.0, 1.0, 1.0]
+    );
+    let [h, s, v] = six_vars(&mut e, RGB_TO_HSV, [255.0, 0.0, f64::NAN]);
+    assert_eq!((h, s), (0.0, 0.0));
+    assert!(v.is_nan());
+}

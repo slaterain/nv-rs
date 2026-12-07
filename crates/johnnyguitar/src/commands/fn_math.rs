@@ -146,8 +146,10 @@ fn hsv_to_rgb(e: &mut Engine, w: &[u32]) -> Ret {
             hh = 0.0;
         }
         hh /= 60.0;
-        // `(long)hh`: truncation toward zero (a negative hue gives a negative sector: the default).
-        let i = hh as i32;
+        // `(long)hh`: truncation toward zero (a hue of -60 or less gives a negative sector: the
+        // default). A NaN, like a value past the integers, converts to MSVC's 0x80000000, also the
+        // default (Rust's `as` gives 0 for a NaN and already saturates the rest to the default).
+        let i = if hh.is_nan() { i32::MIN } else { hh as i32 };
         let ff = hh - f64::from(i);
         let p = v * (1.0 - s);
         let q = v * (1.0 - (s * ff));
@@ -188,7 +190,9 @@ fn rgb_to_hsv(e: &mut Engine, w: &[u32]) -> Ret {
     let max = if max > b { max } else { b };
     let v = max;
     let delta = max - min;
-    let (h, s) = if delta < 0.00001 || max <= 0.0 {
+    // JG's `if (max > 0.0)`, else 0 and 0: a NaN maximum (a NaN blue) takes the else too.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    let (h, s) = if delta < 0.00001 || !(max > 0.0) {
         (0.0, 0.0)
     } else {
         let s = delta / max;
