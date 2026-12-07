@@ -420,7 +420,7 @@ fn blend_vector_deleting_destructor_handles_arrays_and_singles() {
     // The flags, and the array's count.
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
     .goes_by_address(&[0x00a4_2f80])
-        .setup(|e, case| {
+    .setup(|e, case| {
         let count = case.word(1);
         let block = e.mem.alloc(4 + count * 0x34);
         e.mem.set_u32(block, count);

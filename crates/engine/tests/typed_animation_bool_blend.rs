@@ -16,7 +16,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::animation::{self, bool_blend};
+use engine_typed::animation::bool_blend;
 
 /// The class's vtable, RTTI record, unset bool byte and the member name `"m_bBoolValue"`, which
 /// the class reads.

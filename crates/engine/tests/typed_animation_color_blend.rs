@@ -14,7 +14,7 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_typed::animation::{self, color_blend};
+use engine_typed::animation::color_blend;
 
 const VT_SLOTS: u32 = 0x100;
 const LOG: u32 = 0x0300_0000;

@@ -909,7 +909,6 @@ fn get_viewer_strings_lists_the_members_and_the_sequenced_items() {
         0x00a38080,
         blend_interp::get_viewer_strings(Ptr, Ptr)
     ))
-    .family(&ANIMATION)
     .inputs(&[
         Input::Of(&[0, 2]),
         Input::Of(&[0, 1, 2, 3]),

@@ -100,7 +100,6 @@ fn deleting_destructor_releases_the_data() {
 #[test]
 fn clone_copies_the_transform_members() {
     Diff::new(entry!(0x00a4_3e90, rot_accum::create_clone(Ptr, Ptr) -> Ptr))
-        .family(&ANIMATION)
         .inputs(&[Input::Flag, Input::F32])
         .expect_stops(|case| case.word(0) == 0)
         .setup(|e, case| {

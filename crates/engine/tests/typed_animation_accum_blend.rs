@@ -159,7 +159,7 @@ fn accum_blend_default_constructor() {
 #[test]
 fn accum_blend_destructor() {
     Diff::new(entry!(0x00a3_9290, accum_blend::destructor(Ptr<_>)))
-                .inputs(&[Input::Of(&[0, 1])])
+        .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
             world(e);
             e.register(0x00aa_4060, |_, _| Ret::default());
@@ -180,7 +180,7 @@ fn accum_blend_add_interp_info() {
         0x00a3_92b0,
         accum_blend::add_interp_info(Ptr<_>, Ptr<_>, f32, u32, f32) -> u8
     ))
-        .family(&anim_keys::ANIM_KEYS)
+    .family(&anim_keys::ANIM_KEYS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x004b_4500, 0x00ec_6040])
     .allow_nan_payloads()
@@ -193,7 +193,7 @@ fn accum_blend_add_interp_info() {
         Input::F32,
     ])
     .goes_by_address(&[0x00a3_8830])
-        .setup(|e, case| {
+    .setup(|e, case| {
         world(e);
         let this = accum(e, 3, &[0x100, 0x200, 0x300]);
         e.mem.set_u8(this + 0xf, 1);
@@ -222,7 +222,7 @@ fn accum_blend_remove_interp_info() {
         0x00a3_93c0,
         accum_blend::remove_interp_info(Ptr<_>, u32)
     ))
-        .family(&anim_keys::ANIM_KEYS)
+    .family(&anim_keys::ANIM_KEYS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x004b_4500, 0x00ec_6040])
     .allow_nan_payloads()
@@ -234,7 +234,7 @@ fn accum_blend_remove_interp_info() {
         Input::Of(&[0, 1]),
     ])
     .goes_by_address(&[0x00a3_8830])
-        .setup(|e, case| {
+    .setup(|e, case| {
         world(e);
         let this = accum(e, 3, &[0x100, 0, 0x300]);
         e.mem.set_u8(this + 0xe, [1u8, 2, 0][case.word(1) as usize]);
@@ -315,7 +315,7 @@ fn accum_blend_save_binary() {
         0x00a3_9720,
         accum_blend::save_binary(Ptr<_>, Ptr<_>)
     ))
-        .inputs(&[Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         for addr in [0x00a3_7ec0, 0x00a3_8b60, 0x00a5_9a90] {
@@ -336,7 +336,7 @@ fn accum_blend_is_equal() {
         0x00a3_9780,
         accum_blend::is_equal(Ptr<_>, Ptr<_>) -> bool
     ))
-        .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         world(e);
         let base = case.word(0) != 0;
@@ -367,7 +367,7 @@ fn accum_blend_reallocate_arrays() {
         0x00a3_9ec0,
         accum_blend::reallocate_arrays(Ptr<_>) -> bool
     ))
-        .inputs(&[Input::Flag, Input::Of(&[1, 2, 4]), Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Flag, Input::Of(&[1, 2, 4]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         let old_size = [0u8, 1, 3][case.word(2) as usize];
@@ -395,7 +395,7 @@ fn accum_blend_copy_members() {
         0x00a3_a450,
         accum_blend::copy_members(Ptr<_>, Ptr<_>, Ptr<_>)
     ))
-        .inputs(&[Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         e.register(0x00a3_7510, |e, a| {
@@ -422,7 +422,7 @@ fn accum_blend_load_binary() {
         0x00a3_a4f0,
         accum_blend::load_binary(Ptr<_>, Ptr<_>)
     ))
-        .inputs(&[Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         let size = u8::try_from(case.word(0)).unwrap();
@@ -453,7 +453,7 @@ fn accum_blend_create_clone() {
         0x00a3_a660,
         accum_blend::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
-        .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Flag, Input::Of(&[0, 1, 2])])
     .expect_stops(|case| case.word(0) == 0)
     .setup(|e, case| {
         world(e);
@@ -481,7 +481,7 @@ fn accum_blend_get_viewer_strings() {
         0x00a3_a6b0,
         accum_blend::get_viewer_strings(Ptr<_>, Ptr<_>)
     ))
-        .inputs(&[Input::Of(&[0, 1, 2])])
+    .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e);
         e.register(0x00a3_8080, |_, _| Ret::default());
