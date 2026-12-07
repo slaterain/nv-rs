@@ -8,15 +8,28 @@ use engine_typed::{
 use super::super::world::{scene_object, TREE_ID};
 use super::lifecycle::put_lighting;
 use super::{storage, World};
+use crate::world::free_allocation;
+use crate::world::{MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
+use engine_typed::distant_terrain::calls::{
+    ARRAY_REMOVE_AT, ARRAY_SET_AT, ARRAY_SET_SIZE, BS_FILE_READ, CLEAR_NODE_EFFECTS,
+    DESTROY_ELEMENTS, FILE_EXISTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING,
+    LOADED_GRID_WORLD_RECT, NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT,
+    SCENE_GRAPH_FINISH, SET_VIEWPORT_CENTER_AND_EXTENTS, SPRINTF,
+};
+
+const CHILD_ARRAY_CONSTRUCT: u32 = 0x004a_ff00;
+const NET_CONSTRUCT: u32 = 0x00a5_c200;
 
 const FIXTURE: u32 = 0x0301_8000;
-const VIRTUAL: u32 = 0x0301_9000;
+const DELETE_SETTINGS_FILE: u32 = 0x0301_9000;
+const ATTACH_ROOT: u32 = 0x0301_9004;
+const TREE_POSITION: u32 = 0x0301_9008;
 const TREE_QUEUE_VTABLE: u32 = 0x0301_0600;
 
 fn settings_reader(e: &mut Engine, file: u32, mode: u32) {
     e.mem.set_u32(file + 0x150, 0);
     e.mem.set_u32(file + 0x154, mode);
-    e.register(0x0046_2d80, |e, a| {
+    e.register(BS_FILE_READ, |e, a| {
         let index = e.mem.u32(a[0] + 0x150);
         let mode = e.mem.u32(a[0] + 0x154);
         let word = [
@@ -64,14 +77,14 @@ fn settings_reads_report_the_count_and_write_only_the_requested_width() {
 }
 
 fn install_array_services(e: &mut Engine) {
-    e.register(0x005e_04c0, |e, a| {
+    e.register(POINTER_ARRAY_CONSTRUCT, |e, a| {
         e.mem.set_u32(a[0], TREE_QUEUE_VTABLE);
         e.mem.set_u32(a[0] + 4, 0);
         e.mem.set_u32(a[0] + 8, 0);
         e.mem.set_u32(a[0] + 0xc, 0);
         a[0].into_ret()
     });
-    e.register(0x005e_04f0, |e, a| {
+    e.register(POINTER_ARRAY_DESTRUCT, |e, a| {
         let data = e.mem.u32(a[0] + 4);
         if data != 0 {
             e.mem.free(data);
@@ -79,21 +92,21 @@ fn install_array_services(e: &mut Engine) {
         }
         Ret::default()
     });
-    e.register(0x0072_ba80, |_, _| Ret::default());
-    e.register(0x006f_2290, |e, a| {
+    e.register(DESTROY_ELEMENTS, |_, _| Ret::default());
+    e.register(ARRAY_SET_SIZE, |e, a| {
         let data = storage(e, 4 * a[1]);
         e.mem.set_u32(a[0] + 4, data);
         e.mem.set_u32(a[0] + 8, a[1]);
         e.mem.set_u32(a[0] + 0xc, a[1]);
         Ret::default()
     });
-    e.register(0x0047_a110, |e, a| {
+    e.register(ARRAY_SET_AT, |e, a| {
         let data = e.mem.u32(a[0] + 4);
         let word = e.mem.u32(a[2]);
         e.mem.set_u32(data + 4 * a[1], word);
         Ret::default()
     });
-    e.register(0x006b_f8f0, |e, a| {
+    e.register(ARRAY_REMOVE_AT, |e, a| {
         let count = e.mem.u32(a[0] + 8);
         let data = e.mem.u32(a[0] + 4);
         for i in a[1]..count - a[2] {
@@ -108,33 +121,33 @@ fn install_array_services(e: &mut Engine) {
 fn file_fixture(e: &mut Engine, mode: u32) {
     let file = storage(e, 0x158);
     let vtable = storage(e, 4);
-    e.mem.set_u32(vtable, VIRTUAL);
+    e.mem.set_u32(vtable, DELETE_SETTINGS_FILE);
     e.mem.set_u32(file, vtable);
     settings_reader(e, file, mode);
     e.map(FIXTURE, 0x1000);
     e.mem.set_u32(FIXTURE, mode);
     e.mem.set_u32(FIXTURE + 4, file);
-    e.register(VIRTUAL, |e, a| {
+    e.register(DELETE_SETTINGS_FILE, |e, a| {
         e.mem.set_u32(a[0] + 0x14c, a[1]);
         Ret::default()
     });
-    e.register(0x00ec_623a, |e, a| {
+    e.register(SPRINTF, |e, a| {
         e.mem.set_u32(a[0], a[1]);
         e.mem.set_u32(a[0] + 4, a[2]);
         8u32.into_ret()
     });
-    e.register(0x0045_6a20, |e, a| {
+    e.register(FILE_EXISTS, |e, a| {
         assert_eq!(e.mem.u32(a[0]), 0x0106_e310);
         (e.mem.u32(FIXTURE) != 0).into_ret()
     });
-    e.register(0x00af_df00, |e, _| {
+    e.register(FILE_FINDER_GET_FILE, |e, _| {
         if e.mem.u32(FIXTURE) == 1 {
             0u32.into_ret()
         } else {
             e.mem.u32(FIXTURE + 4).into_ret()
         }
     });
-    e.register(0x00aa_3e40, |e, a| {
+    e.register(MEMORY_MANAGER_ALLOCATE, |e, a| {
         if a[1] == 0x60 && e.mem.u32(FIXTURE) == 2 {
             0u32.into_ret()
         } else {
@@ -171,7 +184,8 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
         let parent = scene_object(e, &[]);
         let water = scene_object(e, &[]);
         let parent_vtable = e.mem.u32(parent.addr());
-        e.mem.set_u32(parent_vtable + 0xdc, VIRTUAL + 4);
+        e.mem
+            .set_u32(parent_vtable + SLOT_ATTACH_CHILD, ATTACH_ROOT);
         e.mem.set_u32(parent.addr() + 0x18, water.addr());
         let tes = e.global::<u32>(TES);
         e.mem.set_u32(
@@ -183,9 +197,9 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
             e.set_global(0x011d_86a8, parent.addr());
         }
         if case.word(1) == 3 {
-            e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
         }
-        e.register(VIRTUAL + 4, |e, a| {
+        e.register(ATTACH_ROOT, |e, a| {
             assert_eq!(a[2], 1);
             let first = e.mem.u32(a[0] + 0x80);
             e.mem
@@ -196,18 +210,18 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
         let next_lod = scene_object(e, &[]);
         let next_parent = scene_object(e, &[]);
         e.mem.set_u32(next_lod.addr() + 0x18, next_parent.addr());
-        e.register_double(0x0054_6780, move |e, a| {
+        e.register_double(SCENE_GRAPH_FINISH, move |e, a| {
             e.mem.set_u32(a[0] + 0x78, a[1]);
             if a[0] == parent.addr() {
                 e.set(manager, BGSTerrainManager::lod_root, next_lod);
             }
             Ret::default()
         });
-        e.register(0x00a5_c200, |e, a| {
+        e.register(NET_CONSTRUCT, |e, a| {
             e.mem.set_u32(a[0] + 4, 0);
             a[0].into_ret()
         });
-        e.register(0x004a_ff00, |e, a| {
+        e.register(CHILD_ARRAY_CONSTRUCT, |e, a| {
             e.mem.set_u32(a[0] + 4, 0);
             e.mem.set_u32(a[0] + 8, a[1]);
             e.mem.set_u16(a[0] + 0xe, a[2] as u16);
@@ -246,10 +260,7 @@ fn deletes_the_terrain_subtree_and_respects_the_delete_flag() {
     .setup(|e, case| {
         let w = World::new(e);
         let root = leaf_root(e, &w);
-        e.register(0x00aa_4060, |e, a| {
-            e.mem.free(a[1]);
-            Ret::default()
-        });
+        e.register(MEMORY_MANAGER_FREE, free_allocation);
         if case.word(1) != 0 {
             let child = w.children[2];
             e.mem
@@ -280,10 +291,7 @@ fn drops_roots_and_the_tree_queue_from_a_manager() {
         let w = World::new(e);
         leaf_root(e, &w);
         install_array_services(e);
-        e.register(0x00aa_4060, |e, a| {
-            e.mem.free(a[1]);
-            Ret::default()
-        });
+        e.register(MEMORY_MANAGER_FREE, free_allocation);
         if case.word(0) == 0 {
             e.set(w.manager, BGSTerrainManager::root, Ptr::NULL);
         }
@@ -438,8 +446,8 @@ fn tree_reference(e: &mut Engine, id: u32, position: u32) -> u32 {
     let form = storage(e, 0x20);
     let file = storage(e, 0x3f4);
     let vtable = storage(e, 0x1f8);
-    e.mem.set_u32(vtable + 0x1f4, VIRTUAL + 8);
-    e.register(VIRTUAL + 8, |e, a| e.mem.u32(a[0] + 0x18).into_ret());
+    e.mem.set_u32(vtable + SLOT_POSITION, TREE_POSITION);
+    e.register(TREE_POSITION, |e, a| e.mem.u32(a[0] + 0x18).into_ret());
     e.mem.set_u32(form, vtable);
     e.mem.set_u32(form + 0xc, id);
     e.mem.set_u32(form + 0x10, file);
@@ -584,20 +592,20 @@ fn update_fixture(e: &mut Engine, w: &World, active: u32, root: bool) {
         let texture_node = scene_object(e, &[]);
         e.set_global(0x011d_86bc, texture_node.addr());
     }
-    e.register(0x0057_2160, |e, a| {
+    e.register(CLEAR_NODE_EFFECTS, |e, a| {
         e.mem.set_u8(a[0] + 0x7c, 1);
         Ret::default()
     });
-    e.register(0x0045_1020, |e, a| {
+    e.register(LOADED_GRID_WORLD_RECT, |e, a| {
         e.mem.write(a[1], &[0x31, 0x62, 0x17, 0x28].repeat(4));
         Ret::default()
     });
-    e.register(0x00b4_f300, |e, a| {
+    e.register(SET_VIEWPORT_CENTER_AND_EXTENTS, |e, a| {
         let words = e.mem.bytes(a[0], 16);
         e.mem.write(FIXTURE, &words);
         Ret::default()
     });
-    e.register(0x0045_cac0, |e, a| {
+    e.register(INIT_DISTANT_TEXTURE_BLENDING, |e, a| {
         e.mem.set_u32(a[0] + 0x20, 1);
         Ret::default()
     });
@@ -645,7 +653,7 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
         if case.word(0) == 4 {
             let replacement = w.children[3];
             e.set(replacement, BGSTerrainNode::level, 4);
-            e.register_double(0x0045_cac0, move |e, words| {
+            e.register_double(INIT_DISTANT_TEXTURE_BLENDING, move |e, words| {
                 e.mem.set_u32(words[0] + 0x20, 1);
                 e.set(w.manager, BGSTerrainManager::root, replacement);
                 Ret::default()
@@ -667,7 +675,7 @@ fn manager_update_gates_calls_switches_active_managers_and_keeps_unowned_trees()
             if case.word(3) == 4 {
                 let replacement = tree_reference(e, TREE_ID + 3, far);
                 let queue = w.manager.at(BGSTerrainManager::trees_queued_to_hide);
-                e.register_double(VIRTUAL + 8, move |e, words| {
+                e.register_double(TREE_POSITION, move |e, words| {
                     if words[0] == first {
                         let data = e.get(queue, SimpleArray::data);
                         e.mem.set_u32(data, replacement);

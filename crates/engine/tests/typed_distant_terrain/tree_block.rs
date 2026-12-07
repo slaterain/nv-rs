@@ -20,6 +20,34 @@ use engine_typed::{
 };
 
 use super::world::{append_word, decrement, shape, storage, World, APPEND_WORD, TREE_ID};
+use crate::world::slot_index;
+use crate::world::{
+    GET_CURRENT_THREAD_ID, INTERLOCKED_DECREMENT, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE,
+};
+use crate::world::{
+    SLOT_APPLY_PROPERTIES, SLOT_PROPERTY_KIND, SLOT_UPDATE_DOWNWARD, SLOT_UPDATE_UPWARD,
+};
+use engine_typed::distant_terrain::calls::{
+    ADDITIONAL_DATA_CONSTRUCT, ADDITIONAL_DATA_SET_BLOCK, ADDITIONAL_DATA_SET_BLOCK_COUNT,
+    ADDITIONAL_DATA_SET_STREAM, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_FUNCTION,
+    ALPHA_SET_THRESHOLD, BOUND_CONSTRUCT, BS_FILE_READ, DISTANT_TREE_CONSTRUCT,
+    FILE_FINDER_GET_FILE, FILE_FINDER_GET_FILE_OV2, GEOMETRY_DATA_SET_SHARED,
+    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_OPERATOR_NEW,
+    NI_TRI_SHAPE_DATA_CONSTRUCT, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED,
+    QUEUED_FILE_DONE, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
+    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_SET_FILE_NAME,
+    RESIZABLE_TRI_SHAPE_CONSTRUCT, SECURITY_CHECK_COOKIE, SET_DATA_STREAM_COUNT,
+    SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S, TES_CREATE_TEXTURE_IMAGE,
+    TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
+};
+use engine_typed::distant_terrain::layout::{
+    SLOT_ATTACH_CHILD, SLOT_DETACH_CHILD, SLOT_FORM_NAME, SLOT_GET_GEOMETRY_BOUND,
+    SLOT_SET_GEOMETRY_BOUND, SLOT_TASK_MANAGER_QUEUE,
+};
+
+const COSINE: u32 = 0x00ec_9f70;
+const MEMORY_MANAGER_REALLOCATE: u32 = 0x00aa_4150;
+const SINE: u32 = 0x00ec_a0a0;
 
 trait DiffFixture {
     fn with_fixture(self, configure: impl FnOnce(Diff) -> Diff) -> Diff;
@@ -80,7 +108,7 @@ fn releases_static_geometry_and_textures() {
             }
             let seed = case.word(0) as usize;
             let seen = seen.clone();
-            e.register_double(0x00fd_f1c4, move |e, a| {
+            e.register_double(INTERLOCKED_DECREMENT, move |e, a| {
                 let mut counts = seen.get();
                 counts[seed] += 1;
                 seen.set(counts);
@@ -387,7 +415,7 @@ fn deleting_tree_type_releases_geometry_before_free() {
         let geometry = e.mem.u32(this + TreeType::geometry.off);
         let seen = seen.clone();
         let flags = case.word(0);
-        e.register_double(0x00aa_4060, move |e, a| {
+        e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
             assert_ne!(flags & 1, 0);
             assert_eq!(a[1], this);
             assert_eq!(e.mem.u32(geometry + 4), 7);
@@ -460,7 +488,7 @@ fn deleting_tree_type_array_releases_types_and_buffer_before_free() {
         e.set(this, SimpleArray::data, buffer);
         let seen = seen.clone();
         let flags = case.word(0);
-        e.register_double(0x00aa_4060, move |e, a| {
+        e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
             if a[1] == this.addr() {
                 assert_ne!(flags & 1, 0);
                 assert_eq!(e.get(this, SimpleArray::data), 0);
@@ -492,7 +520,7 @@ fn map_constructor_fixture(diff: Diff, allocs: Rc<Cell<[u32; 3]>>) -> Diff {
             let size = case.word(0);
             let index = [0, 1, 7].iter().position(|&n| n == size).unwrap();
             let allocs = allocs.clone();
-            e.register_double(0x00aa_3e40, move |e, a| {
+            e.register_double(MEMORY_MANAGER_ALLOCATE, move |e, a| {
                 assert_eq!(a[1], 4 * size);
                 let mut counts = allocs.get();
                 counts[index] += 1;
@@ -625,7 +653,7 @@ fn updates_or_inserts_a_tree_map_item_across_colliding_buckets() {
         };
         let (this, _) = map_fixture(e, vtable, key != 0);
         let seen = seen.clone();
-        e.register_double(0x00aa_3e40, move |e, a| {
+        e.register_double(MEMORY_MANAGER_ALLOCATE, move |e, a| {
             assert_eq!(a[1], TreeMapItem::SIZE);
             if key == 4 {
                 let old = e.get(this, TreeMap::buckets);
@@ -674,7 +702,7 @@ fn map_destructor_fixture(
             e.set(this, TreeMap::vtable, 0x6b6b_6b6b);
             let next = Cell::new(0);
             let seen = seen.clone();
-            e.register_double(0x00aa_4060, move |e, a| {
+            e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
                 let index = next.get();
                 if a[1] == this.addr() {
                     assert!(deleting && flags & 1 != 0);
@@ -966,7 +994,7 @@ fn array_destructor_fixture(
                 e.mem.set_u32(buffer + i * stride, 100 + i);
             }
             let seen = seen.clone();
-            e.register_double(0x00aa_4060, move |e, a| {
+            e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
                 assert_eq!(e.get(this, SimpleArray::vtable), vtable);
                 if a[1] == this.addr() {
                     assert!(deleting && flags & 1 != 0);
@@ -1078,7 +1106,7 @@ fn instance_initialization_fixture(diff: Diff, init: bool, reached: Rc<Cell<[u32
             }
             let reached = reached.clone();
             let next = Cell::new(0);
-            e.register_double(0x0062_40d0, move |e, a| {
+            e.register_double(BOUND_CONSTRUCT, move |e, a| {
                 let start = if init {
                     e.get(this, SimpleArray::data)
                 } else {
@@ -1229,7 +1257,7 @@ fn reallocates_a_buffer_of_full_instance_records() {
     .setup(|e, case| {
         let count = case.word(0);
         let buffer = storage(e, 3 * TreeInstance::SIZE);
-        e.register_double(0x00aa_4150, move |e, a| {
+        e.register_double(MEMORY_MANAGER_REALLOCATE, move |e, a| {
             assert_eq!(a[1], buffer);
             assert_eq!(a[2], count * TreeInstance::SIZE);
             let mut old = vec![0; a[2].min(3 * TreeInstance::SIZE) as usize];
@@ -1255,7 +1283,7 @@ fn install_world_name(e: &mut Engine, names: &[&[u8]]) -> u32 {
     let world = storage(e, 4);
     e.mem.set_u32(world, FIXTURE_WORLD_VTABLE);
     let mut slots = [0; 0x4d];
-    slots[0x130 / 4] = FIXTURE_WORLD_NAME;
+    slots[slot_index(SLOT_FORM_NAME)] = FIXTURE_WORLD_NAME;
     e.put_vtable(FIXTURE_WORLD_VTABLE, &slots);
     let names = names
         .iter()
@@ -1285,7 +1313,7 @@ fn read_c_string(e: &Engine, mut addr: u32) -> String {
 }
 
 fn install_formatter(e: &mut Engine) {
-    e.register(0x0040_6d00, |e, a| {
+    e.register(SPRINTF_S, |e, a| {
         let formatted = match a[2] {
             0x0106_de08 => format!(
                 r"Data\Meshes\Landscape\LOD\{}\Trees\TreeTypes.lst",
@@ -1364,11 +1392,11 @@ fn constructs_load_task_and_passes_the_relative_file_path_to_base() {
         install_formatter(e);
         e.map(0x011c_16bc, 4);
         e.mem.set_u32(0x011c_16bc, 0x1457_bead);
-        e.register(0x00ec_408c, |_, a| {
+        e.register(SECURITY_CHECK_COOKIE, |_, a| {
             assert_eq!(a, &[0x1457_bead]);
             Ret::default()
         });
-        e.register(0x00c3_ce60, |e, a| {
+        e.register(QUEUED_FILE_ENTRY_CONSTRUCT, |e, a| {
             assert_eq!(a[1], 3);
             e.mem.set_u32(a[0] + 8, 3);
             a[0].into_ret()
@@ -1376,7 +1404,7 @@ fn constructs_load_task_and_passes_the_relative_file_path_to_base() {
         let x = case.word(0);
         let y = 0x44ab_fffe;
         let seen = seen.clone();
-        e.register_double(0x00c3_cee0, move |e, a| {
+        e.register_double(QUEUED_FILE_ENTRY_SET_FILE_NAME, move |e, a| {
             assert_eq!(
                 read_c_string(e, a[1]),
                 format!(
@@ -1395,7 +1423,7 @@ fn constructs_load_task_and_passes_the_relative_file_path_to_base() {
                 .set_u32(a[0] + 0x28, read_c_string(e, a[1]).len() as u32);
             Ret::default()
         });
-        e.register(0x00c3_cf60, |e, a| {
+        e.register(QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, |e, a| {
             assert_ne!(e.mem.u32(a[0] + 0x28), 0x6b6b_6b6b);
             e.mem.set_u32(a[0] + 0x2c, a[1]);
             Ret::default()
@@ -1415,7 +1443,7 @@ fn task_destructor_fixture(diff: Diff, deleting: bool, reached: Rc<Cell<[u32; 2]
             let this = storage(e, BGSDistantTreeBlockLoadTask::SIZE);
             let flags = case.word(0);
             let base = reached.clone();
-            e.register_double(0x00c3_cea0, move |e, a| {
+            e.register_double(QUEUED_FILE_ENTRY_DESTRUCT, move |e, a| {
                 assert_eq!(a[0], this);
                 assert_eq!(e.mem.u32(this), TREE_TASK_VTABLE);
                 e.mem.set_u32(this + 8, 0);
@@ -1425,7 +1453,7 @@ fn task_destructor_fixture(diff: Diff, deleting: bool, reached: Rc<Cell<[u32; 2]
                 Ret::default()
             });
             let free = reached.clone();
-            e.register_double(0x00aa_4060, move |e, a| {
+            e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
                 assert!(deleting && flags & 1 != 0);
                 assert_eq!(a[1], this);
                 assert_eq!(e.mem.u32(this + 8), 0);
@@ -1493,9 +1521,9 @@ fn queues_task_then_checks_its_finished_state() {
         let this = load_task(e, &world);
         e.set(this, BGSDistantTreeBlockLoadTask::finished_queuing, 0x6b);
         e.mem.set_u32(this.addr() + 0xc, 6);
-        e.register(0x0043_caa0, |_, _| 1u32.into_ret());
+        e.register(QUEUED_FILE_DONE, |_, _| 1u32.into_ret());
         let seen = seen.clone();
-        e.register_double(0x00c3_c930, move |e, a| {
+        e.register_double(QUEUED_FILE_CHECK_FINISHED, move |e, a| {
             assert_eq!(a[0], this.addr());
             assert_eq!(
                 e.get(this, BGSDistantTreeBlockLoadTask::finished_queuing),
@@ -1533,7 +1561,7 @@ fn checks_load_task_for_dispatch_to_queue_or_base() {
             queued as u8,
         );
         e.mem.set_u32(this.addr() + 0xc, items);
-        e.register_double(0x0043_caa0, move |_, a| {
+        e.register_double(QUEUED_FILE_DONE, move |_, a| {
             assert_eq!(a[0], this.addr());
             ready.into_ret()
         });
@@ -1542,9 +1570,12 @@ fn checks_load_task_for_dispatch_to_queue_or_base() {
         e.set_global(TASK_MANAGER, queue);
         e.mem.set_u32(queue, FIXTURE_WORLD_VTABLE);
         let mut slots = [0; 0x13];
-        slots[0x48 / 4] = TASK_QUEUE;
+        slots[slot_index(SLOT_TASK_MANAGER_QUEUE)] = TASK_QUEUE;
         e.put_vtable(FIXTURE_WORLD_VTABLE, &slots);
-        for (index, callee) in [TASK_QUEUE, 0x00c3_c930].into_iter().enumerate() {
+        for (index, callee) in [TASK_QUEUE, QUEUED_FILE_CHECK_FINISHED]
+            .into_iter()
+            .enumerate()
+        {
             let seen = seen.clone();
             e.register_double(callee, move |_, a| {
                 assert_ne!(ready as u8, 0);
@@ -1576,7 +1607,7 @@ fn marks_task_canceled_before_forwarding_both_words() {
         let this = Ptr::new(storage(e, BGSDistantTreeBlockLoadTask::SIZE));
         let first = case.word(0);
         let second = 0xfedc_3021;
-        e.register_double(0x00c3_cb70, move |e, a| {
+        e.register_double(QUEUED_FILE_CANCEL, move |e, a| {
             assert_eq!(a, &[this.addr(), first, second]);
             assert_eq!(e.get(this, BGSDistantTreeBlockLoadTask::canceled), 1);
             Ret::default()
@@ -1627,7 +1658,7 @@ fn finish_task_fixture(diff: Diff, task: bool, seen: Rc<Cell<u32>>) -> Diff {
             if case.word(2) == 0 {
                 e.set(block, BGSDistantTreeBlock::load_task, Ptr::NULL);
             }
-            e.register_double(0x00fd_f1c4, move |e, a| {
+            e.register_double(INTERLOCKED_DECREMENT, move |e, a| {
                 assert!(!task || (exists != 0 && canceled == 0));
                 assert_eq!(a[0], this.addr() + 8);
                 assert_eq!(e.get(block, BGSDistantTreeBlock::loaded), 1);
@@ -1684,7 +1715,7 @@ const PROPERTIES_DOWNWARD: u32 = 0x0302_0b18;
 const PROPERTY_KIND: u32 = 0x0302_0b1c;
 
 fn install_free(e: &mut Engine) {
-    e.register(0x00aa_4060, |e, a| {
+    e.register(MEMORY_MANAGER_FREE, |e, a| {
         if a[1] != 0 {
             e.mem.free(a[1]);
         }
@@ -1693,7 +1724,7 @@ fn install_free(e: &mut Engine) {
 }
 
 fn install_reallocate(e: &mut Engine) {
-    e.register(0x00aa_4150, |e, a| {
+    e.register(MEMORY_MANAGER_REALLOCATE, |e, a| {
         let len = e.mem.block_size(a[1]).unwrap().min(a[2]);
         let mut bytes = vec![0; len as usize];
         e.mem.read(a[1], &mut bytes);
@@ -1708,7 +1739,7 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
     e.map(0x0101_7cf8, 8);
     e.mem.set_u64(0x0101_7cf8, 0x3eb0_c6f7_a000_0000);
     e.register_double(MAX_TREE_INSTANCES, move |_, _| max.into_ret());
-    e.register_double(0x00aa_3e40, move |e, a| {
+    e.register_double(MEMORY_MANAGER_ALLOCATE, move |e, a| {
         if allocation_fails {
             0
         } else {
@@ -1716,7 +1747,7 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
         }
         .into_ret()
     });
-    e.register_double(0x00aa_13e0, move |e, a| {
+    e.register_double(NI_OPERATOR_NEW, move |e, a| {
         if allocation_fails {
             0
         } else {
@@ -1725,11 +1756,14 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
         .into_ret()
     });
     install_free(e);
-    e.register(0x0053_7bf0, |e, a| {
+    e.register(ADDITIONAL_DATA_CONSTRUCT, |e, a| {
         e.mem.set_u32(a[0], a[1]);
         a[0].into_ret()
     });
-    for (callee, offset) in [(0x00a7_2ca0, 4), (0x00a7_30e0, 8)] {
+    for (callee, offset) in [
+        (ADDITIONAL_DATA_SET_BLOCK_COUNT, 4),
+        (SET_DATA_STREAM_COUNT, 8),
+    ] {
         e.register_double(callee, move |e, a| {
             assert_eq!(a[1], 1);
             if a[0] != 0 {
@@ -1738,7 +1772,7 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
             Ret::default()
         });
     }
-    e.register_double(0x00a7_2bb0, move |e, a| {
+    e.register_double(ADDITIONAL_DATA_SET_BLOCK, move |e, a| {
         assert_eq!((a[1], a[3], a[4]), (0, max * 32, 1));
         if a[0] != 0 {
             let mut bytes = vec![0x6b; a[3] as usize];
@@ -1755,14 +1789,14 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
         }
         Ret::default()
     });
-    e.register_double(0x00a7_26a0, move |e, a| {
+    e.register_double(ADDITIONAL_DATA_SET_STREAM, move |e, a| {
         assert_eq!(&a[1..], &[0, 0, 0, 1, max * 8, 4, 4]);
         if a[0] != 0 {
             e.mem.set_u32(a[0] + 0x10, a[5]);
         }
         Ret::default()
     });
-    e.register_double(0x00a7_b630, move |e, a| {
+    e.register_double(NI_TRI_SHAPE_DATA_CONSTRUCT, move |e, a| {
         assert_eq!((a[1], a[8]), (max * 8, max * 4));
         assert_eq!([a[4], a[6], a[7]], [0, 1, 0]);
         builds.set(builds.get() + 1);
@@ -1772,7 +1806,7 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
         }
         a[0].into_ret()
     });
-    e.register(0x00a6_7260, |e, a| {
+    e.register(GEOMETRY_DATA_SET_SHARED, |e, a| {
         if a[0] != 0 {
             e.mem.set_u32(a[0] + 0x30, a[1]);
         }
@@ -1873,7 +1907,7 @@ fn file_fixture(e: &mut Engine, bytes: Vec<u8>, completed: Rc<Cell<u32>>) -> u32
     e.mem.set_u32(file + 4, 0);
     e.mem.set_u32(file + 8, bytes.len() as u32);
     e.mem.set_u8(file + 0xc, 0);
-    e.register_double(0x0046_2d80, move |e, a| {
+    e.register_double(BS_FILE_READ, move |e, a| {
         assert_eq!(a[0], file);
         assert_eq!(e.mem.u8(file + 0xc), 0);
         let start = e.mem.u32(file + 4) as usize;
@@ -2059,12 +2093,12 @@ fn adds_to_available_groups_or_creates_groups_at_capacity() {
             e.set(item, TreeMapItem::value, 0);
         }
         if state == 2 {
-            e.register(0x00aa_3e40, |_, _| 0u32.into_ret());
+            e.register(MEMORY_MANAGER_ALLOCATE, |_, _| 0u32.into_ret());
         }
         install_reallocate(e);
         e.register_double(MAX_TREE_INSTANCES, move |_, _| max.into_ret());
         let seen = seen.clone();
-        e.register_double(0x005b_5e40, move |_, a| {
+        e.register_double(PRINT_WARNING, move |_, a| {
             assert!(kind >= 2);
             assert_eq!(a, &[0x0106_de40, kind]);
             seen.set(seen.get() + 1);
@@ -2119,7 +2153,7 @@ fn runs_tree_load_task_when_the_file_exists_and_task_is_live() {
             file.into_ret()
         });
         let opened = if case.word(0) == 0 { 0 } else { file };
-        e.register_double(0x00af_df20, move |_, a| {
+        e.register_double(FILE_FINDER_GET_FILE_OV2, move |_, a| {
             assert_eq!(a, &[0xc0ad_d340, 0, 0x800, 1]);
             opened.into_ret()
         });
@@ -2151,7 +2185,7 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
             World::new(e);
             geometry_services(e, 3, false, seen.0.clone());
             let failed_size = case.word(3);
-            e.register_double(0x00aa_13e0, move |e, a| {
+            e.register_double(NI_OPERATOR_NEW, move |e, a| {
                 if a[0] == failed_size {
                     0
                 } else {
@@ -2180,7 +2214,7 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
             let world = install_world_name(e, &[name]);
             let types = type_data(e, Some(2));
             let file = file_fixture(e, types, seen.2.clone());
-            e.register_double(0x00af_df00, move |e, a| {
+            e.register_double(FILE_FINDER_GET_FILE, move |e, a| {
                 let name = if swamp {
                     "DLC4PointLookout"
                 } else {
@@ -2194,7 +2228,7 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
                 if type_file { file } else { 0 }.into_ret()
             });
             let atlases = seen.1.clone();
-            e.register_double(0x0045_68c0, move |e, a| {
+            e.register_double(TES_CREATE_TEXTURE_IMAGE, move |e, a| {
                 assert_eq!(a[0], e.global::<u32>(TES));
                 assert_eq!(&a[2..], &[TREE_ATLAS_TEXTURE, 1, 1]);
                 let texture = if swamp {
@@ -2215,12 +2249,15 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
                 }
                 Ret::default()
             });
-            e.register_double(0x005b_5e40, move |_, a| {
+            e.register_double(PRINT_WARNING, move |_, a| {
                 assert!(!texture_loaded);
                 assert_eq!(a, &[0x0106_dd94]);
                 Ret::default()
             });
-            for (constructor, size) in [(0x0049_ec80, 0x24), (0x0043_91c0, 0x1c)] {
+            for (constructor, size) in [
+                (TWO_SIDED_PROPERTY_CONSTRUCT, 0x24),
+                (NI_ALPHA_PROPERTY_CONSTRUCT, 0x1c),
+            ] {
                 e.register_double(constructor, move |e, a| {
                     assert_eq!(e.mem.u8(TREE_STATIC_DATA_LOADED), 1);
                     e.mem.set_u32(a[0] + 4, 2);
@@ -2229,11 +2266,11 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
                 });
             }
             for (setter, global, offset, expected) in [
-                (0x0049_ee30, TREE_SHARED_STENCIL, 0xc, 3),
-                (0x0043_93c0, TREE_SHARED_ALPHA, 0xc, 1),
-                (0x0049_ed90, TREE_SHARED_ALPHA, 0x10, 0),
-                (0x0094_db80, TREE_SHARED_ALPHA, 0x14, 0x80),
-                (0x0043_93e0, TREE_SHARED_ALPHA, 0x18, 4),
+                (TWO_SIDED_SET_MODE, TREE_SHARED_STENCIL, 0xc, 3),
+                (ALPHA_SET_TESTING, TREE_SHARED_ALPHA, 0xc, 1),
+                (ALPHA_SET_BLENDING, TREE_SHARED_ALPHA, 0x10, 0),
+                (ALPHA_SET_THRESHOLD, TREE_SHARED_ALPHA, 0x14, 0x80),
+                (ALPHA_SET_TEST_FUNCTION, TREE_SHARED_ALPHA, 0x18, 4),
             ] {
                 e.register_double(setter, move |e, a| {
                     assert_eq!(a, &[e.global::<u32>(global), expected]);
@@ -2256,9 +2293,9 @@ fn install_parent(e: &mut Engine, detach: Rc<Cell<u32>>) -> u32 {
         e.mem.set_u32(obj + offset, 0);
     }
     let mut slots = [0; 0x40];
-    slots[0xdc / 4] = ATTACH_GEOMETRY;
-    slots[0xe8 / 4] = DETACH_GEOMETRY;
-    slots[0xfc / 4] = UPDATE_UPWARD;
+    slots[slot_index(SLOT_ATTACH_CHILD)] = ATTACH_GEOMETRY;
+    slots[slot_index(SLOT_DETACH_CHILD)] = DETACH_GEOMETRY;
+    slots[slot_index(SLOT_UPDATE_UPWARD)] = UPDATE_UPWARD;
     e.put_vtable(PARENT_VTABLE, &slots);
     e.set_global(0x011d_86bc, obj);
     e.register_double(DETACH_GEOMETRY, move |e, a| {
@@ -2330,7 +2367,7 @@ fn group_destructor_fixture(diff: Diff, deleting: bool, seen: Rc<Cell<[u32; 2]>>
             let array = group.at(TreeGroup::instances);
             let buffer = e.get(array, SimpleArray::data);
             let seen = seen.clone();
-            e.register_double(0x00aa_4060, move |e, a| {
+            e.register_double(MEMORY_MANAGER_FREE, move |e, a| {
                 let mut counts = seen.get();
                 if a[1] == group.addr() {
                     assert!(deleting && flags & 1 != 0);
@@ -2462,7 +2499,7 @@ fn hides_queued_instance_ids_and_releases_the_queue() {
 
 fn shader_property(e: &mut Engine, this: u32, count: u32) {
     let mut slots = [0; 0x24];
-    slots[0x8c / 4] = PROPERTY_KIND;
+    slots[slot_index(SLOT_PROPERTY_KIND)] = PROPERTY_KIND;
     e.put_vtable(PROPERTY_VTABLE, &slots);
     e.mem.set_u32(this, PROPERTY_VTABLE);
     e.mem.set_u32(this + 4, 2);
@@ -2503,10 +2540,10 @@ fn install_bound_geometry(e: &mut Engine, geometry: u32, radius: f32, observed: 
     e.mem.set_f32(mesh_bound + 0xc, radius);
     e.mem.set_u32(geometry, GEOMETRY_VTABLE);
     let mut slots = [0; 0x40];
-    slots[0xf8 / 4] = GET_BOUND;
-    slots[0xf4 / 4] = SET_BOUND;
-    slots[0xa4 / 4] = UPDATE_DOWNWARD;
-    slots[0xb0 / 4] = PROPERTIES_DOWNWARD;
+    slots[slot_index(SLOT_GET_GEOMETRY_BOUND)] = GET_BOUND;
+    slots[slot_index(SLOT_SET_GEOMETRY_BOUND)] = SET_BOUND;
+    slots[slot_index(SLOT_UPDATE_DOWNWARD)] = UPDATE_DOWNWARD;
+    slots[slot_index(SLOT_APPLY_PROPERTIES)] = PROPERTIES_DOWNWARD;
     e.put_vtable(GEOMETRY_VTABLE, &slots);
     e.mem.set_u32(geometry + GEOMETRY_BOUND, mesh_bound);
     e.register_double(GET_BOUND, move |e, a| {
@@ -2596,7 +2633,7 @@ fn sets_visible_hidden_and_unused_shader_records_with_count_clamping() {
         shader_property(e, property, 4);
         let reached = reached.clone();
         let next = Cell::new(0);
-        e.register_double(0x00ec_9f70, move |_, words| {
+        e.register_double(COSINE, move |_, words| {
             let index = next.get();
             assert!(index < 4);
             next.set(index + 1);
@@ -2616,7 +2653,7 @@ fn sets_visible_hidden_and_unused_shader_records_with_count_clamping() {
             assert_eq!(angle, expected);
             angle.cos().into_ret()
         });
-        e.register(0x00ec_a0a0, |_, a| f64::take(a, &mut 0).sin().into_ret());
+        e.register(SINE, |_, a| f64::take(a, &mut 0).sin().into_ret());
         vec![0, property, group.addr()]
     })
     .run()
@@ -2662,15 +2699,15 @@ fn updates_only_stale_shader_properties_that_are_present() {
         }
         let seen = seen.clone();
         let current = case.word(0);
-        e.register_double(0x0043_8220, move |e, _| {
+        e.register_double(SHADER_PROPERTY_TYPE, move |e, _| {
             assert_eq!(current, 0);
             e.set(second, TreeGroup::geometry, replacement);
             seen.set(seen.get() + 1);
             3u32.into_ret()
         });
         e.register(MAX_TREE_INSTANCES, |_, _| 4u32.into_ret());
-        e.register(0x00ec_9f70, |_, a| f64::take(a, &mut 0).cos().into_ret());
-        e.register(0x00ec_a0a0, |_, a| f64::take(a, &mut 0).sin().into_ret());
+        e.register(COSINE, |_, a| f64::take(a, &mut 0).cos().into_ret());
+        e.register(SINE, |_, a| f64::take(a, &mut 0).sin().into_ret());
         vec![this.addr()]
     })
     .run()
@@ -2720,9 +2757,9 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
         }
         install_parent(e, Rc::new(Cell::new(0)));
         e.map(0x011f_4000, 0x2000);
-        e.register(0x00fd_f1d0, |_, _| 7u32.into_ret());
+        e.register(GET_CURRENT_THREAD_ID, |_, _| 7u32.into_ret());
         e.register(MAX_TREE_INSTANCES, |_, _| 4u32.into_ret());
-        e.register_double(0x00aa_13e0, move |e, a| {
+        e.register_double(NI_OPERATOR_NEW, move |e, a| {
             if (mode == 4 && a[0] == 0xd8) || (mode == 5 && a[0] == 0x68) {
                 0u32.into_ret()
             } else {
@@ -2744,7 +2781,7 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
         let swapped = swapped.clone();
         let radii = radii.clone();
         let geometry_index = Cell::new(0);
-        e.register_double(0x00a8_6dd0, move |e, a| {
+        e.register_double(RESIZABLE_TRI_SHAPE_CONSTRUCT, move |e, a| {
             assert!(mode >= 3);
             assert_ne!(a[1], 0);
             let item = geometry_index.get();
@@ -2791,11 +2828,11 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
             }
             a[0].into_ret()
         });
-        e.register(0x00bb_7170, |e, a| {
+        e.register(DISTANT_TREE_CONSTRUCT, |e, a| {
             shader_property(e, a[0], 4);
             a[0].into_ret()
         });
-        e.register(0x0043_9410, |e, a| {
+        e.register(NI_AV_OBJECT_ATTACH_PROPERTY, |e, a| {
             let geometry = a[0];
             let property = a[1];
             let item = storage(e, 12);
@@ -2807,13 +2844,13 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
             e.mem.set_u32(property + 4, e.mem.u32(property + 4) + 1);
             Ret::default()
         });
-        e.register(0x00b5_7e30, |e, a| {
+        e.register(SHADER_MANAGER_PREPARE_OBJECT, |e, a| {
             assert_eq!(&a[1..], &[0, 0]);
             e.mem.set_u32(a[0] + 0x48, 0);
             Ret::default()
         });
-        e.register(0x00ec_9f70, |_, a| f64::take(a, &mut 0).cos().into_ret());
-        e.register(0x00ec_a0a0, |_, a| f64::take(a, &mut 0).sin().into_ret());
+        e.register(COSINE, |_, a| f64::take(a, &mut 0).cos().into_ret());
+        e.register(SINE, |_, a| f64::take(a, &mut 0).sin().into_ret());
         vec![this.addr()]
     })
     .run()

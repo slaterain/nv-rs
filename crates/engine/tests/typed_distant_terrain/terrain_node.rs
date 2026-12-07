@@ -13,8 +13,26 @@ use engine_typed::{
 use super::world::{shape, storage};
 
 use super::world::World;
+use crate::world::slot_index;
+use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_ALLOCATE};
+use crate::world::{
+    SLOT_APPLY_PROPERTIES, SLOT_PROPERTY_KIND, SLOT_UPDATE_DOWNWARD, SLOT_UPDATE_UPWARD,
+};
+use engine_typed::distant_terrain::calls::BYTE_AT_29;
+use engine_typed::distant_terrain::calls::{
+    BYTE_AT_20, CELL_ALL_3D_FADING_IN, CLEAR_TREES_QUEUED_TO_HIDE, FILE_EXISTS,
+    FILE_FINDER_GET_FILE, LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING,
+    SPRINTF, SPRINTF_S, TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
+};
 
-const CHUNK_ATTACHED: u32 = 0x0075_9d80;
+const ARCHIVE_LOOKUP: u32 = 0x00af_6540;
+const GET_LAST_ERROR: u32 = 0x00fd_f094;
+const IS_MULTIBYTE_LEAD: u32 = 0x00ed_5c8d;
+const SET_LAST_ERROR: u32 = 0x00fd_f1dc;
+const TLS_GET_VALUE: u32 = 0x00fd_f044;
+
+const NODE_UPDATE_PROPERTIES_DOWNWARD: u32 = 0x00a5_a140;
+const TASK_CANCEL_SLOT: u32 = 0xc;
 
 #[test]
 fn reads_the_active_manager() {
@@ -515,7 +533,7 @@ fn node_ready_checks_attached_loaded_and_children() {
             let original = world.chunks[0];
             let replacement = world.chunks[1];
             e.set(replacement, BGSTerrainChunk::done_loading, 1);
-            e.register_double(CHUNK_ATTACHED, move |e, words| {
+            e.register_double(BYTE_AT_29, move |e, words| {
                 if words[0] == original.addr() {
                     e.set(node, BGSTerrainNode::chunk, replacement);
                 }
@@ -598,7 +616,7 @@ fn texture_offsets_cover_all_quarters_and_out_of_range_values() {
 
 fn constructor_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     let world = World::new(e);
-    e.register(0x005b_5e40, |_, _| Ret::default());
+    e.register(PRINT_WARNING, |_, _| Ret::default());
     e.set(world.manager, BGSTerrainManager::min_level, 4);
     e.set(world.manager, BGSTerrainManager::max_level, 8);
     e.set_global(KEEP_LOW_DETAIL_TERRAIN + 4, u8::from(case != 1));
@@ -756,9 +774,9 @@ fn contains_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     e.map(thread, 0x214);
     e.map(0x011c_1000, 0x1000);
     const FLS_GETTER: u32 = 0x0301_6010;
-    e.register(0x00fd_f094, |_, _| Ret::default());
-    e.register(0x00fd_f1dc, |_, _| Ret::default());
-    e.register(0x00fd_f044, |_, _| FLS_GETTER.into_ret());
+    e.register(GET_LAST_ERROR, |_, _| Ret::default());
+    e.register(SET_LAST_ERROR, |_, _| Ret::default());
+    e.register(TLS_GET_VALUE, |_, _| FLS_GETTER.into_ret());
     e.register_double(FLS_GETTER, move |_, _| thread.into_ret());
     let node = world.children[0];
     set_center(e, node, 0.0, 0.0);
@@ -878,7 +896,7 @@ fn texture_fixture(e: &mut Engine, chunk: Ptr<BGSTerrainChunk>) {
     let property = e.get(chunk, BGSTerrainChunk::lighting_property);
     let vtable = 0x0301_3200;
     let mut slots = [0; 0x40];
-    slots[0xf0 / 4] = TEXTURE_SLOT;
+    slots[slot_index(SLOT_SET_TEXTURE)] = TEXTURE_SLOT;
     e.put_vtable(vtable, &slots);
     e.mem.set_u32(property.addr(), vtable);
     e.register(TEXTURE_SLOT, |e, a| {
@@ -972,13 +990,13 @@ fn start_morph_seed(e: &mut Engine, case: u32) -> Vec<u32> {
         let vtable = 0x0301_3600;
         let property_kind = 0x0301_3700;
         let mut slots = [0; 0x24];
-        slots[0x8c / 4] = property_kind;
+        slots[slot_index(SLOT_PROPERTY_KIND)] = property_kind;
         e.put_vtable(vtable, &slots);
         e.mem.set_u32(property.addr(), vtable);
         e.register(property_kind, |_, _| 3u32.into_ret());
         let replacement = world.chunks[2];
         e.set(replacement, BGSTerrainChunk::mesh, mesh);
-        e.register_double(0x0054_0540, move |e, words| {
+        e.register_double(LIGHTING_DIFFUSE_TEXTURE, move |e, words| {
             e.set(world.root, BGSTerrainNode::chunk, replacement);
             let table = e.mem.u32(words[0] + 0xac);
             e.mem.u32(table).into_ret()
@@ -1133,11 +1151,13 @@ fn visibility_fixture(e: &mut Engine, case: u32) -> Visibility {
         e.mem.set_u8(cell + 0x27, u8::from(i != 1));
         cell
     });
-    e.register_double(0x0058_75a0, move |_, a| {
+    e.register_double(WORLD_GET_CELL, move |_, a| {
         let offset = (a[1] as i32 + 9) * 3 + (a[2] as i32 - 15);
         cells.get(offset as usize).copied().unwrap_or(0).into_ret()
     });
-    e.register(0x0055_7d30, |e, a| e.mem.u8(a[0] + 0x27).into_ret());
+    e.register(CELL_ALL_3D_FADING_IN, |e, a| {
+        e.mem.u8(a[0] + 0x27).into_ret()
+    });
     if case == 0 || case == 2 || case == 5 {
         grid(e, -11, 13);
     } else if case == 1 {
@@ -1306,7 +1326,7 @@ fn cold_trees(e: &mut Engine, block: Ptr<BGSDistantTreeBlock>) {
 
 fn lifecycle_world(e: &mut Engine) -> World {
     let world = math_world(e);
-    e.register(0x00fd_f1d0, |_, _| 0x3322u32.into_ret());
+    e.register(GET_CURRENT_THREAD_ID, |_, _| 0x3322u32.into_ret());
     // The global NiPointer deferred-release array after static initialization.
     e.set_global(0x0120_2e18, 1u32);
     let release_slots = e.mem.alloc(32 * 4);
@@ -1568,7 +1588,7 @@ fn loading_services(e: &mut Engine) {
     let queue_vtable = 0x0301_6400;
     let queue_task = 0x0301_6500;
     let mut slots = [0; 0x13];
-    slots[0x48 / 4] = queue_task;
+    slots[slot_index(SLOT_TASK_MANAGER_QUEUE)] = queue_task;
     e.put_vtable(queue_vtable, &slots);
     e.mem.set_u32(queue, queue_vtable);
     e.set_global(TASK_MANAGER, queue);
@@ -1579,34 +1599,36 @@ fn loading_services(e: &mut Engine) {
         e.mem.set_u32(a[0] + 4, count + 1);
         Ret::default()
     });
-    e.register(0x00ed_5c8d, |_, a| {
+    e.register(IS_MULTIBYTE_LEAD, |_, a| {
         assert!(a[0] <= u32::from(u8::MAX) && (a[0] as u8).is_ascii());
         0u32.into_ret()
     });
     let loader = storage(e, 0x40);
     e.set_global(MODEL_LOADER, loader);
-    e.register_double(0x0044_36c0, move |_, a| {
+    e.register_double(MODEL_LOADER_QUEUE_TEXTURE, move |_, a| {
         assert_eq!(a[0], loader);
         0u32.into_ret()
     });
     e.map(0x011f_4400, 4);
     e.set_global(0x011f_4400, 19u32);
-    e.register(0x00ec_623a, |e, a| {
+    e.register(SPRINTF, |e, a| {
         let path = b"Data\\Textures\\Terrain.dds\0";
         e.mem.write(a[0], path);
         (path.len() as u32 - 1).into_ret()
     });
-    e.register(0x0040_6d00, |e, a| {
+    e.register(SPRINTF_S, |e, a| {
         let path = b"Data\\Meshes\\Terrain.nif\0";
         e.mem.write(a[0], path);
         (path.len() as u32 - 1).into_ret()
     });
-    e.register(0x00af_df00, |_, _| 0u32.into_ret());
-    e.register(0x00af_6540, |_, _| 0u32.into_ret());
+    e.register(FILE_FINDER_GET_FILE, |_, _| 0u32.into_ret());
+    e.register(ARCHIVE_LOOKUP, |_, _| 0u32.into_ret());
     e.map(0x011c_16bc, 4);
     e.set_global(0x011c_16bc, 0x27e4_109du32);
-    e.register(0x0045_6a20, |_, _| 0u32.into_ret());
-    e.register(0x0044_ac40, |e, a| e.vcall(a[1], 0x0c, &args![0u32, 0u32]));
+    e.register(FILE_EXISTS, |_, _| 0u32.into_ret());
+    e.register(TASK_MANAGER_CANCEL_TASK, |e, a| {
+        e.vcall(a[1], TASK_CANCEL_SLOT, &args![0u32, 0u32])
+    });
     let player = storage(e, 0xe00);
     e.mem.set_u8(player + 0xdf2, 1);
     e.set_global(PLAYER, player);
@@ -1696,7 +1718,7 @@ fn update_objects_uses_both_distances_and_preserves_transition_order() {
             let args = update_objects_seed(e, case);
             if let Some(index) = [10, 14, 15].iter().position(|&n| n == case) {
                 let seen = Rc::clone(&seen);
-                e.register_double(0x0052_9ea0, move |e, words| {
+                e.register_double(BYTE_AT_20, move |e, words| {
                     let block = Ptr::new(words[0]);
                     assert!(!e.get(block, BGSDistantObjectBlock::mesh).is_null());
                     let loading = e.get(block, BGSDistantObjectBlock::done_loading);
@@ -1769,7 +1791,7 @@ fn update_trees_seed(e: &mut Engine, case: u32) -> Vec<u32> {
         e.set(node, BGSTerrainNode::tree_block, Ptr::NULL);
     }
     if case == 9 {
-        e.register(0x00aa_3e40, |e, words| {
+        e.register(MEMORY_MANAGER_ALLOCATE, |e, words| {
             let size = words[1];
             if size == BGSDistantTreeBlock::SIZE {
                 return 0u32.into_ret();
@@ -1784,11 +1806,11 @@ fn update_trees_seed(e: &mut Engine, case: u32) -> Vec<u32> {
         e.set_global(TREE_STATIC_DATA_LOADED, 0u8);
         e.map(0x0106_ddf0, 4);
         e.mem.write(0x0106_ddf0, b"DLC4");
-        e.register(0x0045_68c0, |e, a| {
+        e.register(TES_CREATE_TEXTURE_IMAGE, |e, a| {
             e.mem.set_u32(a[2], 0);
             Ret::default()
         });
-        e.register(0x005b_5e40, |_, _| Ret::default());
+        e.register(PRINT_WARNING, |_, _| Ret::default());
     }
     let root = if case == 8 {
         e.set(world.root, BGSTerrainNode::level, 32);
@@ -1871,7 +1893,7 @@ fn update_trees_uses_the_block_installed_during_attach() {
         let replacement = Ptr::new(storage(e, BGSDistantTreeBlock::SIZE));
         cold_trees(e, replacement);
         let count = Rc::clone(&count);
-        e.register_double(0x006f_7780, move |e, words| {
+        e.register_double(CLEAR_TREES_QUEUED_TO_HIDE, move |e, words| {
             assert_eq!(words, &[old.addr()]);
             e.set(node, BGSTerrainNode::tree_block, replacement);
             count.set(count.get() + 1);
@@ -1913,11 +1935,11 @@ fn attachable_chunk(e: &mut Engine, world: &World) {
     let scene_vtable = 0x0301_6800;
     let update = 0x0301_6904;
     let mut slots = [0; 0x40];
-    slots[0xdc / 4] = ATTACH_SCENE_CHILD;
-    slots[0xa4 / 4] = update;
-    slots[0xbc / 4] = update;
-    slots[0xfc / 4] = update;
-    slots[0xb0 / 4] = 0x00a5_a140;
+    slots[slot_index(SLOT_ATTACH_CHILD)] = ATTACH_SCENE_CHILD;
+    slots[slot_index(SLOT_UPDATE_DOWNWARD)] = update;
+    slots[slot_index(SLOT_UPDATE_WORLD_BOUND)] = update;
+    slots[slot_index(SLOT_UPDATE_UPWARD)] = update;
+    slots[slot_index(SLOT_APPLY_PROPERTIES)] = NODE_UPDATE_PROPERTIES_DOWNWARD;
     e.put_vtable(scene_vtable, &slots);
     for object in [root, mesh] {
         e.mem.set_u32(object.addr(), scene_vtable);
@@ -2152,7 +2174,7 @@ fn above_max_splits_out_of_range() {
         e.set(node, BGSTerrainNode::split_distance, distance);
         let first = world.chunks[0];
         let seen = Rc::clone(&seen);
-        e.register_double(CHUNK_ATTACHED, move |e, words| {
+        e.register_double(BYTE_AT_29, move |e, words| {
             if words[0] == first.addr() && e.get(node, BGSTerrainNode::split) == 1 {
                 seen.set(seen.get() + 1);
             }
@@ -2212,7 +2234,7 @@ fn waits_for_a_loading_child_when_the_max_level_node_splits() {
         e.set(waiting, BGSTerrainChunk::attached, 0);
         e.set(waiting, BGSTerrainChunk::done_loading, 0);
         let seen = Rc::clone(&seen);
-        e.register_double(CHUNK_ATTACHED, move |e, words| {
+        e.register_double(BYTE_AT_29, move |e, words| {
             if words[0] == waiting.addr() && e.get(node, BGSTerrainNode::split) == 1 {
                 seen.set(seen.get() + 1);
             }
@@ -2240,7 +2262,7 @@ fn failed_chunk_allocation_leaves_the_node_without_a_chunk() {
         let (node, position, _) = max_level_split_seed(e);
         e.set(node, BGSTerrainNode::chunk, Ptr::NULL);
         let seen = Rc::clone(&seen);
-        e.register_double(0x00aa_3e40, move |e, words| {
+        e.register_double(MEMORY_MANAGER_ALLOCATE, move |e, words| {
             if words[1] == BGSTerrainChunk::SIZE {
                 seen.set(seen.get() + 1);
                 0u32.into_ret()

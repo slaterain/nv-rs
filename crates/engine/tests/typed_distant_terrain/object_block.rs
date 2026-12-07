@@ -15,6 +15,27 @@ use engine_typed::{
 };
 
 use super::world::{scene_object, shape, storage, World};
+use crate::world::free_allocation;
+use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
+use crate::world::{
+    SLOT_APPLY_PROPERTIES, SLOT_DELETE_THIS, SLOT_PROPERTY_KIND, SLOT_UPDATE_DOWNWARD,
+};
+use engine_typed::distant_terrain::calls::{
+    ALPHA_PROPERTY_TYPE, BS_SHADER_MANAGER_GET_SHADER, BS_STREAM_DESTRUCT, BS_STREAM_LOAD,
+    BYTE_AT_24, FILE_EXISTS, LOD_OBJECTS_OBJECT, MODEL_LOADER_QUEUE_TEXTURE,
+    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_AV_OBJECT_REMOVE_PROPERTY,
+    NI_OPERATOR_NEW, NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE,
+    SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, TASK_MANAGER_CANCEL_TASK,
+    TASK_PRIORITY, TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
+};
+use engine_typed::distant_terrain::layout::{
+    SLOT_AS_SEGMENTED_TRI_SHAPE, SLOT_ATTACH_CHILD, SLOT_CLONE_PROPERTY, SLOT_DETACH_CHILD,
+    SLOT_FORM_NAME, SLOT_PRECACHE_MESH, SLOT_SHADER_OWNER_DATA,
+};
+
+const NOT_SEGMENTED_SHAPE: u32 = 0x0302_0008;
 
 #[test]
 fn selects_normal_or_stinger_node() {
@@ -172,7 +193,7 @@ fn path_world(e: &mut Engine) -> u32 {
 }
 
 fn path_world_named(e: &mut Engine, file_name: &[u8], dir_name: &[u8], name_slot: u32) -> u32 {
-    e.register(0x0040_6d00, write_fixture_format);
+    e.register(SPRINTF_S, write_fixture_format);
     for (address, format) in PATH_FORMATS {
         e.map(address, format.len() as u32 + 1);
         e.mem.set_cstr(address, format);
@@ -184,7 +205,7 @@ fn path_world_named(e: &mut Engine, file_name: &[u8], dir_name: &[u8], name_slot
     let world = storage(e, 4);
     let vtable = storage(e, 0x134);
     e.mem.set_u32(world, vtable);
-    e.mem.set_u32(vtable + 0x130, name_slot);
+    e.mem.set_u32(vtable + SLOT_FORM_NAME, name_slot);
     let mut first = true;
     e.register_double(name_slot, move |_, a| {
         assert_eq!(a[0], world);
@@ -340,7 +361,7 @@ fn resets_loaded_multibounds_with_optional_stinger() {
         e.set(list, SimpleList::next, Ptr::NULL);
         e.set(world.blocks[2], BGSDistantObjectBlock::stinger, Ptr::NULL);
         let seen = seen.clone();
-        e.register_double(0x0054_3c30, move |e, a| {
+        e.register_double(BYTE_AT_24, move |e, a| {
             let index = world
                 .blocks
                 .iter()
@@ -440,7 +461,7 @@ fn updates_stinger_visibility_for_loaded_cells_and_skips_empty_children() {
         let replacement = storage(e, 0xa0);
         e.mem.set_u32(replacement + 0x88, space);
         let seen = seen.clone();
-        e.register_double(0x0058_7550, move |e, a| {
+        e.register_double(WORLD_GET_CELL_FROM_WORLD_COORD, move |e, a| {
             assert_eq!(a[0], space);
             let point = std::array::from_fn(|i| e.mem.u32(a[1] + 4 * i as u32));
             let i = POSITIONS.iter().position(|&bits| bits == point).unwrap();
@@ -547,7 +568,6 @@ fn removes_all_loaded_list_occurrences() {
 #[test]
 fn takes_or_discards_finished_regular_and_stinger_results() {
     const DELETE_OLD_MESH: u32 = 0x0302_002c;
-    const DELETE_THIS_SLOT: u32 = 4;
     const REF_COUNT: u32 = 4;
     let deletions = Rc::new(Cell::new(0));
     let seen = deletions.clone();
@@ -585,7 +605,7 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
             let old = shape(e);
             e.mem.set_u32(old.addr() + REF_COUNT, 1);
             e.set(block, BGSDistantObjectBlock::mesh, old);
-            with_slot(e, old, DELETE_THIS_SLOT, DELETE_OLD_MESH);
+            with_slot(e, old, SLOT_DELETE_THIS, DELETE_OLD_MESH);
             let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
             let seen = seen.clone();
             e.register_double(DELETE_OLD_MESH, move |e, words| {
@@ -599,7 +619,7 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
         if case.words() == [5, 0, 1] {
             let task = e.get(block, BGSDistantObjectBlock::load_task);
             let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
-            e.register_double(0x0044_9110, move |e, words| {
+            e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
                 if words[0] == task.addr() {
                     e.set(block, BGSDistantObjectBlock::load_task, replacement);
                 }
@@ -670,26 +690,26 @@ fn install_task_constructor_services(e: &mut Engine, player_flag: u8, exists: bo
     let player = storage(e, 0xdf4);
     e.set_global(PLAYER, player);
     e.mem.set_u8(player + 0xdf2, player_flag);
-    e.register(0x00c3_ce60, |e, a| {
+    e.register(QUEUED_FILE_ENTRY_CONSTRUCT, |e, a| {
         assert_eq!(a[1], 3);
         e.mem.set_u32(a[0] + 8, 2);
         e.mem.set_u32(a[0] + 0xc, 1);
         e.mem.set_u32(a[0] + 0x28, 0);
         a[0].into_ret()
     });
-    e.register(0x00c3_cee0, |e, a| {
+    e.register(QUEUED_FILE_ENTRY_SET_FILE_NAME, |e, a| {
         let name = e.mem.cstr(a[1]);
         let copy = storage(e, name.len() as u32 + 1);
         e.mem.set_cstr(copy, &name);
         e.mem.set_u32(a[0] + 0x28, copy);
         Ret::default()
     });
-    e.register(0x00c3_cf60, |e, a| {
+    e.register(QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, |e, a| {
         assert_eq!(a[1], 0);
         e.mem.set_u32(a[0] + 0x24, a[1]);
         Ret::default()
     });
-    e.register_double(0x0045_6a20, move |e, a| {
+    e.register_double(FILE_EXISTS, move |e, a| {
         assert_eq!(a[1..], [0, 0, u32::MAX]);
         assert!(e.mem.cstr(a[0]).starts_with(b"Data\\"));
         exists.into_ret()
@@ -831,7 +851,7 @@ fn constructs_load_tasks_with_and_without_the_path_hook() {
         let task = storage(e, BGSDistantObjectBlockLoadTask::SIZE);
         let expected = if seed == 2 {
             let replacement = path_world_named(e, b"NewWorld", b"NewDir", 0x0302_0060);
-            e.register_double(0x0045_6a20, move |e, words| {
+            e.register_double(FILE_EXISTS, move |e, words| {
                 assert_eq!(words[1..], [0, 0, u32::MAX]);
                 assert!(e.mem.cstr(words[0]).ends_with(b"PostApocalypse.NIF"));
                 e.set(
@@ -856,7 +876,7 @@ fn constructs_load_tasks_with_and_without_the_path_hook() {
             e.add_hook_user(Hook::MakeObjLODPath, true);
         }
         let seen = seen.clone();
-        e.register_double(0x00c3_cf60, move |e, a| {
+        e.register_double(QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, move |e, a| {
             assert_eq!(a, &[task, 0]);
             assert_eq!(
                 e.mem.u32(HOOK_CALLS),
@@ -885,8 +905,8 @@ fn install_queue_services(e: &mut Engine, replacement_world: Option<u32>) {
         assert_eq!(e.mem.u8(a[0] + 0x30), 1);
         Ret::default()
     });
-    e.register(0x0043_cc60, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
-    e.register_double(0x0044_36c0, move |e, a| {
+    e.register(TASK_PRIORITY, |e, a| e.mem.u32(a[0] + 0xc).into_ret());
+    e.register_double(MODEL_LOADER_QUEUE_TEXTURE, move |e, a| {
         assert_eq!(a[0], loader);
         assert_eq!(a[2], e.mem.u32(a[3] + 0xc));
         assert_eq!(e.mem.u8(a[3] + 0x30), 0);
@@ -980,7 +1000,7 @@ fn reload_case(
     e.set(block, BGSDistantObjectBlock::detach_count, 0x6259);
     let manager = storage(e, 0x20);
     e.set_global(TASK_MANAGER, manager);
-    e.register_double(0x0044_ac40, move |e, a| {
+    e.register_double(TASK_MANAGER_CANCEL_TASK, move |e, a| {
         assert!(is_replacement && had_tasks);
         assert_eq!(a[0], manager);
         assert_eq!(a[2], 0);
@@ -989,7 +1009,7 @@ fn reload_case(
         Ret::default()
     });
     if case.word(2) != 0 {
-        e.register(0x00aa_3e40, |_, a| {
+        e.register(MEMORY_MANAGER_ALLOCATE, |_, a| {
             assert_eq!(a[1], 0x58);
             0u32.into_ret()
         });
@@ -1101,16 +1121,13 @@ fn reloads_a_high_priority_block_and_cancels_both_existing_tasks() {
 }
 
 fn install_task_destructor_services(e: &mut Engine) {
-    e.register(0x00c3_cea0, |e, a| {
+    e.register(QUEUED_FILE_ENTRY_DESTRUCT, |e, a| {
         assert_eq!(e.mem.u32(a[0] + 0x48), 0);
         assert_eq!(e.mem.u32(a[0] + 0x4c), 0);
         e.mem.set_u32(a[0], 0x010b_f4a0);
         Ret::default()
     });
-    e.register(0x00aa_4060, |e, a| {
-        e.mem.free(a[1]);
-        Ret::default()
-    });
+    e.register(MEMORY_MANAGER_FREE, free_allocation);
 }
 
 #[test]
@@ -1176,7 +1193,7 @@ fn cancels_the_load_task_once() {
         let previous = case.word(0) as u8;
         e.set(task, BGSDistantObjectBlockLoadTask::canceled, previous);
         let seen = seen.clone();
-        e.register_double(0x00c3_cb70, move |e, a| {
+        e.register_double(QUEUED_FILE_CANCEL, move |e, a| {
             assert_eq!(previous, 0);
             assert_eq!(a, &[task.addr(), 0x1234_5678, 0x8765_4321]);
             assert_eq!(e.get(task, BGSDistantObjectBlockLoadTask::canceled), 1);
@@ -1208,7 +1225,7 @@ fn describes_the_load_task_using_full_signed_words_and_the_buffer_size() {
             0x0106_dcbc,
             b"Object LOD Task for block ( %i, %i ) at level ( %i )",
         );
-        e.register(0x0040_6d00, write_fixture_format);
+        e.register(SPRINTF_S, write_fixture_format);
         vec![task.addr(), storage(e, 100), case.word(0)]
     })
     .run()
@@ -1269,33 +1286,33 @@ fn runs_load_task_with_file_lookup_failures_and_both_root_object_types() {
         } else {
             (child, child, prior_node)
         };
-        e.register_double(0x00c3_cff0, move |_, a| {
+        e.register_double(QUEUED_FILE_ENTRY_GET_FILE, move |_, a| {
             assert_eq!(a, &[task.addr(), 0, 1]);
             file.into_ret()
         });
-        e.register_double(0x0045_6a20, move |_, a| {
+        e.register_double(FILE_EXISTS, move |_, a| {
             assert_eq!(file, 0);
             assert_eq!(a, &[name, 0, 6, 1]);
             exists.into_ret()
         });
-        e.register(0x0043_cfd0, |e, a| {
+        e.register(STREAM_CONSTRUCT, |e, a| {
             e.mem.write(a[0], &[0x6b; 0x5d4]);
             a[0].into_ret()
         });
-        e.register_double(0x00c3_a8a0, move |e, a| {
+        e.register_double(BS_STREAM_LOAD, move |e, a| {
             assert!(file != 0 || exists);
             assert_eq!(a[1..], [name, file]);
             e.mem.set_u32(a[0] + 0x5d0, 0xd386_509c);
             (if success { 0xa301u32 } else { 0x3300u32 }).into_ret()
         });
-        e.register_double(0x0043_b200, move |e, a| {
+        e.register_double(STREAM_ROOT, move |e, a| {
             assert!(success);
             assert_eq!(e.mem.u32(a[0] + 0x5d0), 0xd386_509c);
             assert_eq!(a[1], 0);
             root.addr().into_ret()
         });
         let seen = seen.clone();
-        e.register_double(0x0043_d090, move |e, a| {
+        e.register_double(BS_STREAM_DESTRUCT, move |e, a| {
             assert_eq!(
                 e.mem.u32(a[0] + 0x5d0),
                 if file != 0 || exists {
@@ -1377,7 +1394,7 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
             let manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
             let replacement_mesh = shape(e);
             e.set(world.children[1], BGSTerrainNode::manager, manager);
-            e.register_double(0x0044_9110, move |e, words| {
+            e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
                 if words[0] == task.addr() {
                     e.set(task, BGSDistantObjectBlockLoadTask::block, replacement);
                     e.set(task, BGSDistantObjectBlockLoadTask::mesh, replacement_mesh);
@@ -1386,11 +1403,11 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
             });
         }
         if seed == 1 {
-            with_slot(e, mesh, 0x28, 0x0302_0008);
+            with_slot(e, mesh, SLOT_AS_SEGMENTED_TRI_SHAPE, NOT_SEGMENTED_SHAPE);
         }
-        e.register(0x0302_0008, |_, _| 0u32.into_ret());
+        e.register(NOT_SEGMENTED_SHAPE, |_, _| 0u32.into_ret());
         let seen = seen.clone();
-        e.register_double(0x005b_5e40, move |e, a| {
+        e.register_double(PRINT_WARNING, move |e, a| {
             assert_eq!(seed, 1);
             assert_eq!(a, &[0x0106_dc70, 16, (-31i32) as u32, 83]);
             assert_eq!(
@@ -1413,8 +1430,8 @@ const DETACH_CHILD: u32 = 0x0302_0010;
 
 fn install_parent_node(e: &mut Engine) -> Ptr {
     let parent = scene_object(e, &[]);
-    with_slot(e, parent, 0xdc, ATTACH_CHILD);
-    with_slot(e, parent, 0xe8, DETACH_CHILD);
+    with_slot(e, parent, SLOT_ATTACH_CHILD, ATTACH_CHILD);
+    with_slot(e, parent, SLOT_DETACH_CHILD, DETACH_CHILD);
     e.set_global(0x011d_8690, parent.addr());
     e.register(ATTACH_CHILD, |e, a| {
         assert_eq!(a[2], 1);
@@ -1470,7 +1487,7 @@ fn detaches_normal_and_stinger_children_and_unlists_the_block() {
             BGSTerrainNode::manager,
             replacement_manager,
         );
-        e.register_double(0x004e_a9c0, move |_, _| parent.into_ret());
+        e.register_double(LOD_OBJECTS_OBJECT, move |_, _| parent.into_ret());
         e.register_double(DETACH_CHILD, move |e, words| {
             if words[1] != 0 {
                 e.mem.set_u32(words[1] + 0x18, 0);
@@ -1546,7 +1563,7 @@ fn attaches_replacements_and_moves_priority_counts() {
         );
         e.set_global(HIGH_PRIORITY_BLOCK_COUNT, 33u32);
         e.set_global(LOW_PRIORITY_BLOCK_COUNT, 17u32);
-        e.register_double(0x0063_1820, move |e, a| {
+        e.register_double(NI_POINTER_DIFFERS, move |e, a| {
             assert!(e.mem.u32(a[0]) == mesh.addr() || e.mem.u32(a[0]) == stinger.addr());
             0u32.into_ret()
         });
@@ -1581,7 +1598,14 @@ fn object_with_slots(e: &mut Engine, size: u32, slots: &[(u32, u32)]) -> Ptr {
 }
 
 fn fixture_property(e: &mut Engine, kind: u32) -> Ptr {
-    let property = object_with_slots(e, 0x64, &[(0x8c, PROPERTY_KIND), (0xb0, CLONE_PROPERTY)]);
+    let property = object_with_slots(
+        e,
+        0x64,
+        &[
+            (SLOT_PROPERTY_KIND, PROPERTY_KIND),
+            (SLOT_CLONE_PROPERTY, CLONE_PROPERTY),
+        ],
+    );
     e.mem.set_u32(property.addr() + 0x10, kind);
     property
 }
@@ -1607,8 +1631,8 @@ fn fixture_geometry(e: &mut Engine, clone: bool) -> Ptr {
     let data = storage(e, GEOMETRY_DATA_SIZE);
     e.mem.set_u32(data + 0x30, 0);
     e.mem.set_u32(geom.addr() + GEOMETRY_DATA, data);
-    with_slot(e, geom, 0xb0, APPLY_PROPERTIES);
-    with_slot(e, geom, 0xa4, UPDATE_GEOMETRY);
+    with_slot(e, geom, SLOT_APPLY_PROPERTIES, APPLY_PROPERTIES);
+    with_slot(e, geom, SLOT_UPDATE_DOWNWARD, UPDATE_GEOMETRY);
     geom
 }
 
@@ -1623,12 +1647,12 @@ fn shader_owner_data(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
-    let renderer = object_with_slots(e, 0x20, &[(0xec, RENDER_MESH)]);
-    let owner = object_with_slots(e, 0x20, &[(0x118, SHADER_OWNER_DATA)]);
+    let renderer = object_with_slots(e, 0x20, &[(SLOT_PRECACHE_MESH, RENDER_MESH)]);
+    let owner = object_with_slots(e, 0x20, &[(SLOT_SHADER_OWNER_DATA, SHADER_OWNER_DATA)]);
     e.map(0x011f_4000, 0x2000);
     e.set_global(0x011f_4748, renderer.addr());
-    e.register(0x00fd_f1d0, |_, _| 19u32.into_ret());
-    e.register(0x00aa_4060, |e, a| {
+    e.register(GET_CURRENT_THREAD_ID, |_, _| 19u32.into_ret());
+    e.register(MEMORY_MANAGER_FREE, |e, a| {
         if a[1] != 0 {
             e.mem.free(a[1]);
         }
@@ -1636,15 +1660,15 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
     });
     e.register(PROPERTY_KIND, |e, a| e.mem.u32(a[0] + 0x10).into_ret());
     e.register(CLONE_PROPERTY, clone_fixture_property);
-    e.register(0x0043_91c0, |e, a| {
+    e.register(NI_ALPHA_PROPERTY_CONSTRUCT, |e, a| {
         let vtable = storage(e, 0x90);
-        e.mem.set_u32(vtable + 0x8c, PROPERTY_KIND);
+        e.mem.set_u32(vtable + SLOT_PROPERTY_KIND, PROPERTY_KIND);
         e.mem.set_u32(a[0], vtable);
         e.mem.set_u32(a[0] + 0x10, 0);
         e.mem.set_u16(a[0] + 0x18, 0);
         a[0].into_ret()
     });
-    e.register(0x0043_9410, |e, a| {
+    e.register(NI_AV_OBJECT_ATTACH_PROPERTY, |e, a| {
         let item = storage(e, 0xc);
         let head = e.mem.u32(a[0] + 0x24);
         e.mem.set_u32(item, head);
@@ -1653,7 +1677,7 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
         e.mem.set_u32(a[0] + 0x2c, e.mem.u32(a[0] + 0x2c) + 1);
         Ret::default()
     });
-    e.register(0x00a5_b230, |e, a| {
+    e.register(NI_AV_OBJECT_REMOVE_PROPERTY, |e, a| {
         let mut link = a[0] + 0x24;
         while e.mem.u32(link) != 0 {
             let item = e.mem.u32(link);
@@ -1668,7 +1692,7 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
         }
         Ret::default()
     });
-    e.register_double(0x00b5_5560, move |e, a| {
+    e.register_double(BS_SHADER_MANAGER_GET_SHADER, move |e, a| {
         assert!(a[0] == 0x21 || a[0] == 0x36);
         e.mem.set_u32(owner.addr() + 8, a[0]);
         owner.addr().into_ret()
@@ -1695,7 +1719,7 @@ fn install_prepare_services(e: &mut Engine, rendered: Rc<Cell<usize>>) {
         rendered.set(rendered.get() + 1);
         Ret::default()
     });
-    e.register(0x00e7_4120, |e, a| {
+    e.register(RENDERER_AFTER_QUEUE, |e, a| {
         e.mem
             .set_u32(a[0] + 0xc, e.mem.u32(a[0] + 0xc).wrapping_add(1));
         Ret::default()
@@ -1732,7 +1756,7 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
         install_prepare_services(e, seen.clone());
         let seed = case.word(0);
         if seed == 6 {
-            e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
         }
         let mesh = if seed == 1 {
             Ptr::NULL
@@ -1751,19 +1775,19 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
             let [without_property, with_lod_property, with_shader, precached] =
                 std::array::from_fn(|_| fixture_geometry(e, false));
             let field = BGSDistantObjectBlock::mesh;
-            e.register_double(0x0040_df90, move |e, _| {
+            e.register_double(ALPHA_PROPERTY_TYPE, move |e, _| {
                 if e.get(block, field) == mesh {
                     e.set(block, field, without_property);
                 }
                 0u32.into_ret()
             });
-            e.register_double(0x00aa_13e0, move |e, words| {
+            e.register_double(NI_OPERATOR_NEW, move |e, words| {
                 if words[0] == 0x1c && e.get(block, field) == without_property {
                     e.set(block, field, with_lod_property);
                 }
                 storage(e, words[0]).into_ret()
             });
-            e.register_double(0x0043_8220, move |e, _| {
+            e.register_double(SHADER_PROPERTY_TYPE, move |e, _| {
                 if e.get(block, field) == with_lod_property {
                     e.set(block, field, with_shader);
                 }
@@ -1856,7 +1880,7 @@ fn prepares_stinger_leaf_geometry_and_skips_empty_children() {
         install_prepare_services(e, seen.clone());
         let seed = case.word(0);
         if seed == 4 {
-            e.register(0x00aa_13e0, |_, _| 0u32.into_ret());
+            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
         }
         let object = match seed {
             0 => Ptr::NULL,

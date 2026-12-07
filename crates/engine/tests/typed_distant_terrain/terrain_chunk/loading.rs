@@ -4,6 +4,14 @@ use engine_typed::distant_terrain::{layout::*, runs, terrain_chunk, DISTANT_TERR
 use engine_typed::{ai, animation, dispatch, pathing, scene};
 
 use super::{shape, storage, World};
+use crate::world::free_allocation;
+use crate::world::slot_index;
+use crate::world::MEMORY_MANAGER_FREE;
+use engine_typed::distant_terrain::calls::{
+    MODEL_LOADER_QUEUE_TEXTURE, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, SPRINTF, SPRINTF_S, TASK_PRIORITY,
+};
 
 const WORLD_NAME: u32 = 0x0301_3014;
 const FINISHED_TASK: u32 = 0x0301_3018;
@@ -21,7 +29,7 @@ fn finish_checks(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, dependencie
     e.mem.set_u32(this.addr() + 0xc, left);
     let manager = storage(e, 0x14);
     let mut slots = [0; 0x13];
-    slots[0x48 / 4] = FINISHED_TASK;
+    slots[slot_index(SLOT_TASK_MANAGER_QUEUE)] = FINISHED_TASK;
     e.put_vtable(VTABLE, &slots);
     e.mem.set_u32(manager, VTABLE);
     e.set_global(TASK_MANAGER, manager);
@@ -29,7 +37,7 @@ fn finish_checks(e: &mut Engine, this: Ptr<BGSTerrainChunkLoadTask>, dependencie
         e.mem.set_u32(a[0] + 8, a[1]);
         Ret::default()
     });
-    e.register(0x00c3_c930, |e, a| {
+    e.register(QUEUED_FILE_CHECK_FINISHED, |e, a| {
         e.mem.set_u32(a[0] + 0x18, 0x5531);
         Ret::default()
     });
@@ -87,8 +95,8 @@ fn formatters(e: &mut Engine) -> Ptr {
         e.mem.set_u32(a[0] + 4, n);
         (0x1234 + n).into_ret()
     });
-    e.register(0x0040_6d00, |e, a| write_format_words(e, a[0], &a[2..]));
-    e.register(0x00ec_623a, |e, a| write_format_words(e, a[0], &a[1..]));
+    e.register(SPRINTF_S, |e, a| write_format_words(e, a[0], &a[2..]));
+    e.register(SPRINTF, |e, a| write_format_words(e, a[0], &a[1..]));
     Ptr::new(world)
 }
 
@@ -216,16 +224,16 @@ fn load_task_constructor_names_the_entry_without_the_data_prefix() {
         let w = World::new(e);
         let world = formatters(e);
         let task = storage(e, BGSTerrainChunkLoadTask::SIZE);
-        e.register(0x00c3_ce60, |e, a| {
+        e.register(QUEUED_FILE_ENTRY_CONSTRUCT, |e, a| {
             e.mem.set_u32(a[0] + 8, a[1]);
             a[0].into_ret()
         });
-        e.register(0x00c3_cee0, |e, a| {
+        e.register(QUEUED_FILE_ENTRY_SET_FILE_NAME, |e, a| {
             let named = e.mem.u32(a[1]);
             e.mem.set_u32(a[0] + 0x28, named);
             Ret::default()
         });
-        e.register(0x00c3_cf60, |e, a| {
+        e.register(QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, |e, a| {
             e.mem.set_u32(a[0] + 0x2c, a[1]);
             Ret::default()
         });
@@ -258,14 +266,11 @@ fn drop_fixture(e: &mut Engine, mask: u32) -> Ptr<BGSTerrainChunkLoadTask> {
             e.set(task, field, Ptr::NULL);
         }
     }
-    e.register(0x00c3_cea0, |e, a| {
+    e.register(QUEUED_FILE_ENTRY_DESTRUCT, |e, a| {
         e.mem.set_u32(a[0], 0x0107_8840);
         Ret::default()
     });
-    e.register(0x00aa_4060, |e, a| {
-        e.mem.free(a[1]);
-        Ret::default()
-    });
+    e.register(MEMORY_MANAGER_FREE, free_allocation);
     task
 }
 
@@ -325,8 +330,8 @@ fn queue_load_submits_diffuse_and_normal_maps_before_checking_completion() {
         let loader = storage(e, 0x2c);
         e.mem.set_u32(loader, 0);
         e.set_global(MODEL_LOADER, loader);
-        e.register(0x0043_cc60, |_, _| 3u32.into_ret());
-        e.register_double(0x0044_36c0, move |e, a| {
+        e.register(TASK_PRIORITY, |_, _| 3u32.into_ret());
+        e.register_double(MODEL_LOADER_QUEUE_TEXTURE, move |e, a| {
             let n = e.mem.u32(a[0]);
             assert!(n < 2);
             assert_eq!(e.mem.u8(a[3] + 0x30), 0);
@@ -360,7 +365,7 @@ fn cancel_records_the_flag_before_forwarding_both_words() {
         let w = World::new(e);
         let task = task(e, &w);
         e.set(task, BGSTerrainChunkLoadTask::canceled, case.word(0) as u8);
-        e.register(0x00c3_cb70, |e, a| {
+        e.register(QUEUED_FILE_CANCEL, |e, a| {
             assert_eq!(e.mem.u8(a[0] + 0x58), 1);
             e.mem.set_u32(a[0] + 0x18, a[1]);
             e.mem.set_u32(a[0] + 0x1c, a[2]);
@@ -384,7 +389,7 @@ fn describes_the_load_with_full_coordinates_and_level() {
         let w = World::new(e);
         let task = task(e, &w);
         let buffer = storage(e, 0x104);
-        e.register(0x0040_6d00, |e, a| write_format_words(e, a[0], &a[1..]));
+        e.register(SPRINTF_S, |e, a| write_format_words(e, a[0], &a[1..]));
         vec![task.addr(), buffer, case.word(0)]
     })
     .run()

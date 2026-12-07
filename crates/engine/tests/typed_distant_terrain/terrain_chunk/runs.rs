@@ -7,6 +7,8 @@ use engine_typed::distant_terrain::{layout::*, runs, DISTANT_TERRAIN};
 use engine_typed::{ai, culling, dispatch, draw, forms, game_update, multibound, pathing, scene};
 
 use super::{storage, World};
+use crate::world::SLOT_TEST_FRUSTUM;
+use engine_typed::distant_terrain::calls::{ATTACH_OBJECTS_AT_BLOCK_LEVEL, BYTE_AT_24};
 
 const TEST_FRUSTUM: u32 = 0x0301_3010;
 
@@ -90,7 +92,7 @@ fn culling_world(e: &mut Engine, layout: u32, result: u32) -> World {
     let water = Ptr::new(storage(e, 0xb0));
     e.set(w.chunks[3], BGSTerrainChunk::water_node, water);
     let vtable = storage(e, 0xa0);
-    e.mem.set_u32(vtable + 0x9c, TEST_FRUSTUM);
+    e.mem.set_u32(vtable + SLOT_TEST_FRUSTUM, TEST_FRUSTUM);
     for (index, chunk) in w.chunks.into_iter().enumerate() {
         for (part, field) in [
             BGSTerrainChunk::scene_node,
@@ -276,7 +278,7 @@ fn ends_the_culling_pass_only_when_the_manager_has_a_root() {
         let recorded = Rc::clone(&recorded);
         let populated = case.word(1) != 0;
         let expected = case.word(0) != 0;
-        e.register_double(0x0054_3c30, move |e, a| {
+        e.register_double(BYTE_AT_24, move |e, a| {
             assert!(expected);
             assert_eq!(a[0], w.blocks[0].addr());
             if populated {
@@ -473,7 +475,7 @@ fn visits_the_payloads_of_the_managers_root() {
         if case.word(0) == 0 {
             e.set(w.manager, BGSTerrainManager::root, Ptr::NULL);
         }
-        e.register(0x006f_f4c0, |e, a| {
+        e.register(ATTACH_OBJECTS_AT_BLOCK_LEVEL, |e, a| {
             e.set_global(ACTIVE_MANAGER, a[0]);
             Ret::default()
         });

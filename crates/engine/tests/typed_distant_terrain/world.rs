@@ -1,5 +1,13 @@
 use engine_core::prelude::*;
+use engine_typed::distant_terrain::calls::{LIST_APPEND, LIST_REMOVE_ITEM, NI_OPERATOR_NEW};
 use engine_typed::distant_terrain::layout::*;
+
+pub const GET_CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
+const INTERLOCKED_COMPARE_EXCHANGE: u32 = 0x00fd_f1bc;
+pub const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
+const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
+pub const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
+pub const MEMORY_MANAGER_FREE: u32 = 0x00aa_4060;
 
 const NODE_VTABLE: u32 = 0x0301_0000;
 const SHAPE_VTABLE: u32 = 0x0301_0200;
@@ -537,26 +545,26 @@ pub fn decrement(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 fn install_services(e: &mut Engine) {
-    e.register(0x00fd_f1c0, |e, a| {
+    e.register(INTERLOCKED_INCREMENT, |e, a| {
         let count = e.mem.u32(a[0]).wrapping_add(1);
         e.mem.set_u32(a[0], count);
         count.into_ret()
     });
-    e.register(0x00fd_f1c4, decrement);
-    e.register(0x00fd_f1bc, |e, a| {
+    e.register(INTERLOCKED_DECREMENT, decrement);
+    e.register(INTERLOCKED_COMPARE_EXCHANGE, |e, a| {
         let old = e.mem.u32(a[0]);
         if old == a[2] {
             e.mem.set_u32(a[0], a[1]);
         }
         old.into_ret()
     });
-    e.register(0x00aa_3e40, |e, a| storage(e, a[1]).into_ret());
-    e.register(0x00aa_13e0, |e, a| storage(e, a[0]).into_ret());
-    e.register(0x0090_5820, |e, a| {
+    e.register(MEMORY_MANAGER_ALLOCATE, |e, a| storage(e, a[1]).into_ret());
+    e.register(NI_OPERATOR_NEW, |e, a| storage(e, a[0]).into_ret());
+    e.register(LIST_APPEND, |e, a| {
         append_list(e, a[0], e.mem.u32(a[1]));
         Ret::default()
     });
-    e.register(0x0090_5330, |e, a| {
+    e.register(LIST_REMOVE_ITEM, |e, a| {
         remove_list(e, a[0], e.mem.u32(a[1]));
         Ret::default()
     });
@@ -744,15 +752,15 @@ fn install_data(e: &mut Engine) {
     );
 
     let mut node_slots = [0; 0x40];
-    node_slots[0x0c / 4] = AS_NODE;
+    node_slots[slot_index(SLOT_AS_NODE)] = AS_NODE;
     e.put_vtable(NODE_VTABLE, &node_slots);
     let mut shape_slots = [0; 0x40];
-    shape_slots[0x0c / 4] = NOT_NODE;
-    shape_slots[0x18 / 4] = AS_SHAPE;
-    shape_slots[0x28 / 4] = AS_SHAPE;
+    shape_slots[slot_index(SLOT_AS_NODE)] = NOT_NODE;
+    shape_slots[slot_index(SLOT_AS_GEOMETRY)] = AS_SHAPE;
+    shape_slots[slot_index(SLOT_AS_SEGMENTED_TRI_SHAPE)] = AS_SHAPE;
     e.put_vtable(SHAPE_VTABLE, &shape_slots);
     let mut world_slots = [0; 0x4d];
-    world_slots[0x130 / 4] = GET_WORLD_NAME;
+    world_slots[slot_index(SLOT_FORM_NAME)] = GET_WORLD_NAME;
     e.put_vtable(WORLD_VTABLE, &world_slots);
     e.put_vtable(
         QUEUE_ARRAY_VTABLE,
@@ -760,4 +768,20 @@ fn install_data(e: &mut Engine) {
     );
     e.map(WORLD_NAME, 10);
     e.mem.write(WORLD_NAME, b"Wasteland\0");
+}
+
+pub const SLOT_DELETE_THIS: u32 = 0x4;
+pub const SLOT_PROPERTY_KIND: u32 = 0x8c;
+pub const SLOT_UPDATE_DOWNWARD: u32 = 0xa4;
+pub const SLOT_APPLY_PROPERTIES: u32 = 0xb0;
+pub const SLOT_UPDATE_UPWARD: u32 = 0xfc;
+pub const SLOT_TEST_FRUSTUM: u32 = 0x9c;
+
+pub fn slot_index(offset: u32) -> usize {
+    (offset / WORD_SIZE) as usize
+}
+
+pub fn free_allocation(e: &mut Engine, a: &[u32]) -> Ret {
+    e.mem.free(a[1]);
+    Ret::default()
 }

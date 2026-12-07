@@ -10,6 +10,7 @@ use engine_typed::distant_terrain::{
 use engine_typed::{ai, dispatch, pathing, scene};
 
 use super::world::{shape, storage, World};
+use engine_typed::distant_terrain::layout::SLOT_POSITION;
 
 #[test]
 fn reads_the_persistent_node_byte() {
@@ -230,7 +231,7 @@ fn manager_hides_a_tree_in_the_fourth_child() {
     let position_getter = 0x0301_4000;
     let position = world.children[3].addr() + BGSTerrainNode::center.off;
     e.put_vtable(vtable, &[0; 0x7e]);
-    e.mem.set_u32(vtable + 0x1f4, position_getter);
+    e.mem.set_u32(vtable + SLOT_POSITION, position_getter);
     e.register_double(position_getter, move |_, _| position.into_ret());
     e.mem.set_u32(form, vtable);
     e.mem.set_u32(form + 0xc, TREE_ID);
