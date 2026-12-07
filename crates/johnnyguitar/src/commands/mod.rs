@@ -10,6 +10,7 @@ pub mod fn_event;
 pub mod fn_form;
 pub mod fn_gameplay;
 pub mod fn_math;
+pub mod fn_region;
 pub mod fn_ui;
 pub mod fn_utility;
 
@@ -26,6 +27,7 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_gameplay::COMMANDS)
         .chain(fn_ui::COMMANDS)
         .chain(fn_dial::COMMANDS)
+        .chain(fn_region::COMMANDS)
         .chain(fn_event::COMMANDS)
 }
 
