@@ -34,12 +34,12 @@ when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
   the batch and the file: change that batch's files here to where its functions are now, then run
   it again.
 
-At the last refresh: 47,770 translated functions, 7,513 of them native, 40,257 left, in 628 batches (26 done).
+At the last refresh: 47,770 translated functions, 7,715 of them native, 40,055 left, in 628 batches (30 done).
 
 | Crate | Translated | Native | Left | Batches | Done |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [`engine-bs`](#engine-bs) | 4,274 | 499 | 3,775 | 55 | 0 |
-| [`engine-core`](#engine-core) | 840 | 308 | 532 | 13 | 2 |
+| [`engine-core`](#engine-core) | 840 | 480 | 360 | 13 | 5 |
 | [`engine-fallout-ai`](#engine-fallout-ai) | 4,856 | 504 | 4,352 | 67 | 0 |
 | [`engine-fallout-cell`](#engine-fallout-cell) | 4,173 | 1,099 | 3,074 | 50 | 0 |
 | [`engine-fallout-env`](#engine-fallout-env) | 1,134 | 36 | 1,098 | 17 | 0 |
@@ -47,7 +47,7 @@ At the last refresh: 47,770 translated functions, 7,513 of them native, 40,257 l
 | [`engine-fallout-forms`](#engine-fallout-forms) | 4,811 | 678 | 4,133 | 61 | 0 |
 | [`engine-fallout-interface`](#engine-fallout-interface) | 2,718 | 744 | 1,974 | 34 | 0 |
 | [`engine-fallout-magic`](#engine-fallout-magic) | 1,153 | 117 | 1,036 | 17 | 1 |
-| [`engine-fallout-misc`](#engine-fallout-misc) | 1,275 | 81 | 1,194 | 18 | 0 |
+| [`engine-fallout-misc`](#engine-fallout-misc) | 1,275 | 111 | 1,164 | 18 | 1 |
 | [`engine-fallout-pathfinding`](#engine-fallout-pathfinding) | 1,792 | 1,595 | 197 | 23 | 13 |
 | [`engine-fallout-script`](#engine-fallout-script) | 1,553 | 77 | 1,476 | 24 | 0 |
 | [`engine-fallout-unplaced-a`](#engine-fallout-unplaced-a) | 1,070 | 166 | 904 | 12 | 1 |
@@ -55,7 +55,7 @@ At the last refresh: 47,770 translated functions, 7,513 of them native, 40,257 l
 | [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 356 | 4,793 | 64 | 0 |
 | [`engine-havok`](#engine-havok) | 9,022 | 427 | 8,595 | 116 | 1 |
 | [`engine-speedtree`](#engine-speedtree) | 732 | 732 | 0 | 8 | 8 |
-| All | 47,770 | 7,513 | 40,257 | 628 | 26 |
+| All | 47,770 | 7,715 | 40,055 | 628 | 30 |
 
 ## Start here
 
@@ -112,7 +112,7 @@ Files are under `crates/engine-bs/src/`.
 | bs-002 | `units/bsaudio/bsaudiomanager.rs` 00ad9060-00adeff0 | 73 / 73 | 0 |  |
 | bs-003 | `units/bsaudio/bsaudiomanager.rs` 00adf080-00ae9150 | 73 / 73 | 1 |  |
 | bs-004 | `units/bsaudio/bssoundhandle.rs` | 34 / 34 | 2 |  |
-| bs-005 | `units/bsaudio/bsgamesound.rs`, `bsxenonaudio.rs`, `bsxenonaudiolistener.rs`, `run_00ad8790.rs`, `run_00ae91f0.rs`, `run_00aea020.rs`, `run_00aea4d0.rs`, `run_00aea5c0.rs`, `run_00aea770.rs` | 61 / 61 | 0 |  |
+| bs-005 | `units/bsaudio/bsgamesound.rs`, `bsxenonaudio.rs`, `bsxenonaudiolistener.rs`, `run_00ad8790.rs`, `run_00ae91f0.rs`, `run_00aea020.rs`, `run_00aea4d0.rs`, `run_00aea5c0.rs`, `run_00aea770.rs` | 61 / 61 | 1 |  |
 | bs-006 | `units/bscore/abstractheap.rs`, `bsblockmemheap.rs`, `bscoremessage.rs`, `bsperformancetimer.rs`, `bsprecisiontimer.rs`, `bsrandom.rs`, `bsreadwritelock.rs`, `bsthread_xenon.rs`, `bstimer.rs`, `memorymanager.rs`, `memorypool.rs`, `oei_io_thread.rs`, `run_00aa43a0.rs`, `run_00aa45a0.rs` | 93 / 93 | 13 |  |
 | bs-007 | `units/bscore/run_00aa4960.rs`, `run_00aa4d30.rs`, `run_00aa50f0.rs`, `run_00aa5fc0.rs`, `run_00aa6120.rs`, `run_00aa6590.rs`, `run_00aa6680.rs`, `run_00aa7030.rs`, `run_00aa7810.rs`, `run_00aa8ca0.rs`, `scrapheap.rs` | 92 / 92 | 10 |  |
 | bs-008 | `units/bscore/zerooverheadheap.rs`, `units/bsdevices/xcontrols.rs`, `xgamerprofile.rs`, `units/bsmain/bsblastnode.rs`, `bsbound.rs`, `bscompoundfrustum.rs`, `bscullingprocess.rs`, `bsdamagestage1.rs`, `bsdebrisnode.rs`, `bsdecalpvextradata.rs` | 85 / 85 | 0 |  |
@@ -174,10 +174,10 @@ Files are under `crates/engine-core/src/`.
 | core-002 | `units/crt.rs` 00ed115c-00ee3908, `platform.rs` | done (0 / 70) | 0 |  |
 | core-003 | `units/crt/fdiv.rs` | done (0 / 64) | 0 |  |
 | core-004 | `units/crt/glue.rs` | 1 / 34 | 1 |  |
-| core-005 | `units/crt/math.rs` | 70 / 93 | 0 |  |
-| core-006 | `units/crt/misc2.rs` | 42 / 42 | 0 |  |
-| core-007 | `units/crt/misc4.rs` | 30 / 30 | 0 |  |
-| core-008 | `units/crt/misc5.rs` | 31 / 31 | 1 |  |
+| core-005 | `units/crt/math.rs` | done (0 / 93) | 0 |  |
+| core-006 | `units/crt/misc2.rs` | done (0 / 42) | 0 |  |
+| core-007 | `units/crt/misc4.rs` | done (0 / 30) | 0 |  |
+| core-008 | `units/crt/misc5.rs` | 1 / 31 | 1 |  |
 | core-009 | `units/crt/cvt.rs`, `cxxframe.rs`, `files.rs`, `fpinit.rs`, `io2.rs`, `lcmap.rs`, `locale2.rs`, `locale3.rs`, `lowio.rs`, `mbs.rs`, `mbstowcs.rs`, `misc3.rs` | 100 / 100 | 0 |  |
 | core-010 | `units/crt/scanf.rs` | 32 / 32 | 1 |  |
 | core-011 | `units/crt/seh.rs` | 35 / 35 | 0 |  |
@@ -508,7 +508,7 @@ Files are under `crates/engine-fallout-misc/src/`.
 | misc-006 | `units/fallout_misc/bgssaveloadgame.rs` | 90 / 92 | 1 |  |
 | misc-007 | `units/fallout_misc/bgssavegamebuffer.rs`, `bgssaveloadchangesmap.rs`, `bgssaveloaddefines.rs`, `bgssaveloadfile.rs`, `bgssaveloadformidmap.rs`, `bgssaveloadglobaldata.rs` | 97 / 98 | 0 |  |
 | misc-008 | `units/fallout_misc/bgssaveloadmanager.rs` | 58 / 58 | 0 |  |
-| misc-009 | `units/fallout_misc/bgssaveloadreferencesmap.rs` | 30 / 30 | 0 |  |
+| misc-009 | `units/fallout_misc/bgssaveloadreferencesmap.rs` | done (0 / 30) | 0 |  |
 | misc-010 | `units/fallout_misc/bgssaveloadstructs.rs` | 32 / 32 | 0 |  |
 | misc-011 | `units/fallout_misc/garbagecollector.rs` | 31 / 31 | 0 |  |
 | misc-012 | `units/fallout_misc/main.rs` 0086a480-0086c790 | 55 / 55 | 3 |  |

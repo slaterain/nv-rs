@@ -3,25 +3,19 @@
 //! The SSE2 bodies of `atan`, `asin`, `acos`, `log` and `exp` are split in the exe into a stack
 //! form (the double above the return address) and a register form (`ST0` in); each stores its
 //! argument and falls into the core that follows. The cores are separate entries, so these typed
-//! forms keep the exe's shape: the argument is handed to the core at its address, exactly as the
-//! translation calls it, and the core stays the one implementation of the algorithm.
+//! forms keep the exe's shape: the argument is handed to the core (the family's native), and the
+//! core stays the one implementation of the algorithm.
 //!
 //! `fmod` is the same shape: its entry loads the descriptor and jumps to `__ctrandisp2`.
 //!
 //! `___removelocaleref` is small enough to be written out: the walk over a locale info's
 //! reference counts.
 
+use super::{math_b, math_c, FAMILY};
 use engine_core::x87::x87_load64;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
-/// The cores the stack and register forms fall into.
-const ATAN_SSE2_CORE: u32 = 0x00ed_5d9e;
-const ASIN_SSE2_CORE: u32 = 0x00ed_773e;
-const ACOS_SSE2_CORE: u32 = 0x00ed_9b1e;
-const LOG_SSE2_CORE: u32 = 0x00ed_bafe;
-const EXP_SSE2_CORE: u32 = 0x00ed_bd6e;
-/// `__ctrandisp2` and `fmod`'s descriptor (`"fmod"`, two arguments, operation 0x16).
-const CTRANDISP2: u32 = 0x00ed_60eb;
+/// `fmod`'s descriptor (`"fmod"`, two arguments, operation 0x16).
 const FMOD_DESCRIPTOR: u32 = 0x011c_18e0;
 /// `InterlockedDecrement`'s import slot.
 const IMPORT_INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -32,14 +26,14 @@ const C_LOCALE_NAMES: u32 = 0x011c_2318;
 /// The stack form of `atan`'s SSE2 body: the core `00ed5d9e` with the double above the return
 /// address.
 pub fn atan_sse2_stack(e: &mut Engine, x: f64) -> f64 {
-    e.call(ATAN_SSE2_CORE, &args![x]).f64()
+    typed_call!(FAMILY, 0x00ed_5d9e, math_b::atan_sse2_core(e, x))
 }
 
 // Typed from 00ed7738
 /// The stack form of `asin`'s SSE2 body: the core `00ed773e` with the double above the return
 /// address.
 pub fn asin_sse2_stack(e: &mut Engine, x: f64) -> f64 {
-    e.call(ASIN_SSE2_CORE, &args![x]).f64()
+    typed_call!(FAMILY, 0x00ed_773e, math_c::fn_00ed773e(e, x))
 }
 
 // Typed from 00ed7720
@@ -47,35 +41,38 @@ pub fn asin_sse2_stack(e: &mut Engine, x: f64) -> f64 {
 /// quiet) and the core `00ed773e` called with it.
 pub fn asin_sse2_register(e: &mut Engine, st0: f64) -> f64 {
     let stored = x87_load64(st0.to_bits());
-    e.call(ASIN_SSE2_CORE, &args![stored]).f64()
+    typed_call!(FAMILY, 0x00ed_773e, math_c::fn_00ed773e(e, stored))
 }
 
 // Typed from 00ed9b18
 /// The stack form of `acos`'s SSE2 body: the core `00ed9b1e` with the double above the return
 /// address.
 pub fn acos_sse2_stack(e: &mut Engine, x: f64) -> f64 {
-    e.call(ACOS_SSE2_CORE, &args![x]).f64()
+    typed_call!(FAMILY, 0x00ed_9b1e, math_c::fn_00ed9b1e(e, x))
 }
 
 // Typed from 00edbaf8
 /// The stack form of `log`'s SSE2 body: the core `00edbafe` with the double above the return
 /// address.
 pub fn log_sse2_stack(e: &mut Engine, x: f64) -> f64 {
-    e.call(LOG_SSE2_CORE, &args![x]).f64()
+    typed_call!(FAMILY, 0x00ed_bafe, math_c::fn_00edbafe(e, x))
 }
 
 // Typed from 00edbd68
 /// The stack form of `exp`'s SSE2 body: the core `00edbd6e` with the double above the return
 /// address.
 pub fn exp_sse2_stack(e: &mut Engine, x: f64) -> f64 {
-    e.call(EXP_SSE2_CORE, &args![x]).f64()
+    typed_call!(FAMILY, 0x00ed_bd6e, math_c::fn_00edbd6e(e, x))
 }
 
 // Typed from 00ec9130
 /// `fmod`, cdecl (`y` then `x`): the descriptor loaded and `__ctrandisp2` jumped to.
 pub fn fmod(e: &mut Engine, y: f64, x: f64) -> f64 {
-    e.call(CTRANDISP2, &args![FMOD_DESCRIPTOR, 0u32, y, x])
-        .f64()
+    typed_call!(
+        FAMILY,
+        0x00ed_60eb,
+        math_c::ctrandisp2(e, FMOD_DESCRIPTOR, 0u32, y, x)
+    )
 }
 
 // Typed from 00ecf645

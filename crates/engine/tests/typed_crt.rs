@@ -5,8 +5,8 @@
 //! would stop where the translation doesn't.
 //!
 //! What stands in: the thread's data as `__getptd_noexit` finds it ([`thread_data`]),
-//! `__raise_exc_ex`, `___libm_error_support`, `__cintrindisp2` and the locale-aware case routines,
-//! each logging its words; everything else runs translated.
+//! `__raise_exc_ex` and the locale-aware case routines, each logging its words; everything else
+//! runs translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -23,6 +23,26 @@ mod stdio;
 mod text_arith;
 #[path = "typed_crt/thread_data.rs"]
 mod thread_data;
+// Batch core-006: `units/crt/misc2.rs`, in two parts.
+#[path = "typed_crt/misc2_a.rs"]
+mod misc2_a;
+#[path = "typed_crt/misc2_b.rs"]
+mod misc2_b;
+// Batch core-007: `units/crt/misc4.rs`.
+#[path = "typed_crt/misc4.rs"]
+mod misc4;
+// Batch core-008: `units/crt/misc5.rs`.
+#[path = "typed_crt/misc5.rs"]
+mod misc5;
+
+// Batch core-005: the x87 maths and their entries (a), the dispatch's two-operand half, the exits
+// and the error reports (b), and the dispatchers, their tail and the SSE2 cores (c).
+#[path = "typed_crt/math_a.rs"]
+mod math_a;
+#[path = "typed_crt/math_b.rs"]
+mod math_b;
+#[path = "typed_crt/math_c.rs"]
+mod math_c;
 
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
@@ -153,21 +173,6 @@ fn world(e: &mut Engine) {
             log(e, 0x5255, *w);
         }
         ret(0)
-    });
-    e.register(0x00ed_429f, |e, a| {
-        log(e, 0x429f, a[3]);
-        let slot = a[0];
-        let v = e.mem.u64(slot) ^ 1;
-        e.mem.set_u64(slot, v);
-        ret(0)
-    });
-    e.register(0x00ed_6070, |e, a| {
-        log(e, 0x6070, a[0]);
-        Ret {
-            st0: f64::from_bits(u64::from(a[1]) | u64::from(a[2]) << 32)
-                - f64::from_bits(u64::from(a[3]) | u64::from(a[4]) << 32),
-            ..Ret::default()
-        }
     });
     // `__invoke_watson`, which the invalid-parameter report ends in without a handler (it ends the
     // process): logged instead.
@@ -728,8 +733,10 @@ fn finite() {
 fn ci_fmod() {
     Diff::new(entry!(0x00ec_913a, math::ci_fmod(f64, f64) -> f64))
         .common()
+        .sets_control_word()
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0])])
-        .setup(with(|_, case| {
+        .setup(with(|e, case| {
+            math_descriptors(e);
             let mut w = words(case.f64(0)).to_vec();
             w.extend(words(case.f64(1)));
             w
@@ -1730,7 +1737,6 @@ fn crte_log10_sse2_register() {
 fn crte_atan2() {
     Diff::new(entry!(0x00ec_9760, crt_e::atan2(f64, f64) -> f64))
         .common()
-        .translation_calls_plainly(&[0x00ed_60eb])
         .inputs(&[Input::F64, Input::F64])
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
@@ -1939,7 +1945,6 @@ fn crtd_fmod_descriptor(e: &mut Engine) {
 fn crtd_fmod() {
     Diff::new(entry!(0x00ec_9130, crt::crt_d::fmod(f64, f64) -> f64))
         .common()
-        .translation_calls_plainly(&[0x00ed_60eb])
         .inputs(&[Input::F64, Input::F64, Input::Of(GLOBALS)])
         .float_sweep(FLOAT_SWEEP)
         .setup(crtd_with(|e, case| {
@@ -4421,7 +4426,8 @@ fn exit() {
         .assert_same();
 }
 
-/// The stdio terminator: `_fcloseall` only when the byte is set; the table freed, null or not.
+/// The stdio terminator: `_flushall` (a CRT native, over no streams), `_fcloseall` only when the
+/// byte is set; the table freed, null or not.
 #[test]
 fn end_stdio() {
     Diff::new(entry!(0x00ec_dffb, glue::end_stdio()))
@@ -4432,10 +4438,6 @@ fn end_stdio() {
             e.mem.set_u8(0x0126_fde0, case.word(0) as u8);
             e.mem.set_u32(0x0126_fde1, 0xffff_ffff);
             e.mem.set_u32(0x0127_0a70, case.word(1));
-            e.register(0x00ec_dac3, |e, _| {
-                log(e, 0xdac3, 0);
-                ret(0)
-            });
             e.register(0x00ed_f400, |e, _| {
                 log(e, 0xf400, 0);
                 ret(0)

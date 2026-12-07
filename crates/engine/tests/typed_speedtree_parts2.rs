@@ -19,6 +19,10 @@ use engine_typed::{crt, forms, scene};
 const INVALID: u32 = 0x00ec_7c56;
 const LOG: u32 = 0x0301_0000;
 const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
+/// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
+/// a test naming the CRT family that reaches `acos` runs it as itself, whose `typed_call!` to the
+/// body shows.
+const ACOS_BODY: &[u32] = &[0x00ec_a228];
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DELETE: u32 = 0x0040_1030;
 const FILE_TOKENS: &[u32] = &[0, 1, 2];
@@ -1126,6 +1130,7 @@ fn static_leaf_lighting() {
     .family(&scene::SCENE)
     .family(&crt::CRT)
     .ignore_calls(SQRT_IN_PLACE)
+    .translation_calls_plainly(ACOS_BODY)
     .control_words(&ROUNDING_BY_THREAD)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
