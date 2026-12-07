@@ -1,7 +1,13 @@
 //! `JG/functions/fn_ui.cpp` (JohnnyGuitar NVSE 5.28), the interface setters built so far: a map
 //! marker's own icon (`SetCustomMapMarkerIcon`, [`crate::systems::marker_icons`]) and a
 //! reputation's icon per tier (`SetCustomReputationChangeIcon`,
-//! [`crate::systems::reputation_icons`]).
+//! [`crate::systems::reputation_icons`]). The other interface commands are built by topic in its
+//! submodules.
+
+pub mod map;
+pub mod menus;
+pub mod scope;
+pub mod text;
 
 use super::{console_echo, Handlers};
 use crate::systems::{marker_icons, reputation_icons};

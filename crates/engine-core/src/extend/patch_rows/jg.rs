@@ -4,7 +4,7 @@
 //! address, owner `super::JG`; the handlers are `crates/johnnyguitar`'s, in with its rows
 //! ("JohnnyGuitar's editor ids", "JohnnyGuitar installed"). The vtable slots it writes (its getter
 //! and setter on the form classes' +0x130 / +0x134, the nine classes that store a name wrapped,
-//! `SleepWaitMenu`'s click handler) need no row.
+//! `SleepWaitMenu`'s click handler, `RaceSexMenu`'s destructor) need no row.
 //!
 //! Step "jg-systems": the game seams of the JohnnyGuitar systems its setters fill (map marker
 //! icons, reputation icons, NPC accuracy, dialogue response overrides, the barter filter; the 5.28

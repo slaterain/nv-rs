@@ -3,12 +3,13 @@
 //! loaded; here while it answers "installed"): the map markers' icons ([`marker_icons`]), the
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
 //! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]), the barter filter
-//! ([`barter_filter`]) and the patches the gameplay commands steer ([`gameplay`]). Their maps live
-//! on the engine, in shared extension slots made at the install (before the threads start; the
-//! barter filter's and the HUD shudder's state behind mutexes), so every thread's engine reads the
-//! one set; as JohnnyGuitar's, none is saved, and of these maps only the
-//! actors' accuracy multipliers and the barter filter's sets are cleared, at a new game and before
-//! a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
+//! ([`barter_filter`]), the barber menu's hair and head part lists ([`barber`]) and the patches the
+//! gameplay commands steer ([`gameplay`]). Their maps live on the engine, in shared extension slots
+//! made at the install (before the threads start; the barter filter's and the HUD shudder's state
+//! behind mutexes), so every thread's engine reads the one set; as JohnnyGuitar's, none is saved,
+//! and of these maps only the actors' accuracy multipliers, the barter filter's sets and the barber
+//! menu's sets are cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s
+//! `MessageHandler`).
 //!
 //! JohnnyGuitar hands the game its own copy of an icon path and frees that copy when a script
 //! replaces it, which is safe there because its scripts and the menus that read the paths run on
@@ -16,6 +17,7 @@
 //! reads it, so a seam hands the game this engine's own copy ([`hand_out`]), made while the map is
 //! locked; the map keeps JohnnyGuitar's copies and frees them as it does.
 
+pub mod barber;
 pub mod barter_filter;
 pub mod dialogue_override;
 pub mod gameplay;
@@ -38,17 +40,20 @@ pub fn install(e: &mut Engine) {
     npc_accuracy::install(e);
     dialogue_override::install(e);
     barter_filter::install(e);
+    barber::install(e);
     gameplay::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
-// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`, `BarterFilter::Reset()`).
+// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`, `BarterFilter::Reset()`,
+// `RSMBarberHook::Reset()`).
 /// xNVSE's message `kind` to JohnnyGuitar: a new game and a load about to start clear the actors'
-/// accuracy multipliers and the barter filter's sets.
+/// accuracy multipliers, the barter filter's sets and the barber menu's sets.
 pub fn on_message(e: &mut Engine, kind: u32) {
     if kind == msg::NEW_GAME || kind == msg::PRE_LOAD_GAME {
         npc_accuracy::reset(e);
         barter_filter::reset(e);
+        barber::reset(e);
     }
     gameplay::on_message(e, kind);
 }

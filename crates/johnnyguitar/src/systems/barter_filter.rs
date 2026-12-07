@@ -44,16 +44,16 @@ const ITEM_OBJECT: u32 = 8;
 const FORM_ID: u32 = 0xc;
 const REFR_BASE: u32 = 0x20;
 
-/// `JGSetList<DWORD>`.
+/// `JGSetList<DWORD>` (the barber menu's sets too, [`super::barber`]).
 #[derive(Default, Debug)]
-struct SetList {
-    white_list: bool,
-    set: HashSet<u32>,
+pub(crate) struct SetList {
+    pub(crate) white_list: bool,
+    pub(crate) set: HashSet<u32>,
 }
 
 impl SetList {
     /// `Allow`: holding the id matches being a white list.
-    fn allow(&self, id: u32) -> bool {
+    pub(crate) fn allow(&self, id: u32) -> bool {
         self.set.contains(&id) == self.white_list
     }
 }
