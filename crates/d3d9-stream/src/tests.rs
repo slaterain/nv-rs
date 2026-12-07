@@ -493,6 +493,46 @@ fn a_backend_panic_stops_the_recording_side_with_its_message() {
 }
 
 #[test]
+fn stopping_at_exit_ends_the_render_thread_after_its_chunk_and_leaves_the_rest() {
+    let log = Log {
+        slow_present: Some(Duration::from_millis(300)),
+        ..Log::default()
+    };
+    let lines = log.lines();
+    let settings = Settings {
+        frames_in_flight: 2,
+        ..Settings::default()
+    };
+    let mut stream = Stream::threaded(Box::new(log), settings);
+    for frame in 1..=3 {
+        stream.submit(Cmd::Present {
+            device: 0x1000,
+            source: None,
+            dest: None,
+            window: 0,
+            dirty: false,
+            model: 0,
+            frame,
+        });
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        stream.stop_render(Duration::from_millis(10)),
+        RenderStop::StillRunning
+    );
+    assert_eq!(
+        stream.stop_render(Duration::from_secs(5)),
+        RenderStop::Stopped
+    );
+    let presents = lines.lock().unwrap().len();
+    assert!(presents < 3, "{presents} presents carried out");
+    assert_eq!(
+        stream.stop_render(Duration::from_secs(5)),
+        RenderStop::NothingToStop
+    );
+}
+
+#[test]
 fn the_queue_stays_bounded_while_the_render_thread_is_behind() {
     let log = Log {
         slow_upload: Some(Duration::from_millis(1)),

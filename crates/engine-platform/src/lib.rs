@@ -236,6 +236,20 @@ pub(crate) fn finish_drawing_at_exit(
     found
 }
 
+/// At the end of the process, after the drawing job: the render thread (`d3d9_stream::stop_render_at_exit`)
+/// stops at the end of the chunk it is carrying out, waiting at most `limit`, so the graphics
+/// driver is not inside a Present when the process's exit tears it down (a segfault and a core
+/// dump at a game error stop, 2026-12-06). The chunks still queued are not drawn.
+fn stop_render_at_exit(limit: std::time::Duration) {
+    if d3d9_stream::stop_render_at_exit(limit) == d3d9_stream::RenderStop::StillRunning {
+        eprintln!(
+            "NV_RENDER_THREAD: the render thread was still running at the end ({} ms waited): the \
+             run ends without it",
+            limit.as_millis()
+        );
+    }
+}
+
 /// Ends the process with `code`, as `std::process::exit` does, once the profiler's sampler has
 /// stopped (`engine_core::profile::stop`; nothing when the profiler is off). Ending a process
 /// stops its other threads wherever they are: a sampler stopped between suspending a thread and
@@ -245,6 +259,7 @@ pub fn end_process(code: i32) -> ! {
     // The log lines still on their way written first.
     run_end_hooks();
     finish_drawing_at_exit(DRAW_EXIT_LIMIT);
+    stop_render_at_exit(DRAW_EXIT_LIMIT);
     // What the start screen's capture still holds reaches the console and the log first.
     d3d9_wgpu::loading::finish_output();
     engine_core::profile::stop();

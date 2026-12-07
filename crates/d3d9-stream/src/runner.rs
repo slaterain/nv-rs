@@ -20,7 +20,7 @@ use crate::wire;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 /// How the threaded runner hands commands over.
@@ -581,6 +581,15 @@ impl Stream {
         }
     }
 
+    /// [`stop_render_at_exit`] for this stream alone (tests run many streams at once).
+    #[cfg(test)]
+    pub(crate) fn stop_render(&self, limit: Duration) -> RenderStop {
+        match &self.runner {
+            Runner::Threaded(t) => t.shared.stop(limit),
+            _ => RenderStop::NothingToStop,
+        }
+    }
+
     /// Returns once every command submitted is carried out (after an open cut's slot is closed).
     pub fn finish(&mut self) {
         if let Some(waiter) = self.cut_waiter() {
@@ -804,6 +813,33 @@ struct Threaded {
     later_name: &'static str,
 }
 
+/// The render thread of the latest threaded stream, for [`stop_render_at_exit`] (a run has one).
+static LIVE: Mutex<Option<Weak<Shared>>> = Mutex::new(None);
+
+/// What [`stop_render_at_exit`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderStop {
+    /// No render thread was running, or it had already ended.
+    NothingToStop,
+    /// The render thread finished the chunk it was carrying out and ended.
+    Stopped,
+    /// The chunk was still being carried out when the limit passed.
+    StillRunning,
+}
+
+/// At the end of the process: the render thread stops at the end of the chunk it is carrying
+/// out, the chunks still queued left undone, waiting at most `limit` for it. Ending the process
+/// under a Present still inside the graphics driver ran the driver's exit teardown under it
+/// (a segfault and a core dump, 2026-12-06).
+pub fn stop_render_at_exit(limit: Duration) -> RenderStop {
+    let live = LIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(Weak::upgrade);
+    live.map_or(RenderStop::NothingToStop, |shared| shared.stop(limit))
+}
+
 /// What both sides share.
 struct Shared {
     /// The render thread stopped (`Queue::dead` says why): read at every command, so the
@@ -814,6 +850,29 @@ struct Shared {
     work: Condvar,
     /// The recording threads wait on it for the render thread's progress.
     progress: Condvar,
+}
+
+impl Shared {
+    /// [`stop_render_at_exit`] for this stream.
+    fn stop(&self, limit: Duration) -> RenderStop {
+        let mut q = lock(&self.queue);
+        if q.ended {
+            return RenderStop::NothingToStop;
+        }
+        q.chunks.clear();
+        q.queued_bytes = 0;
+        q.closing = true;
+        self.work.notify_all();
+        let (q, _) = self
+            .progress
+            .wait_timeout_while(q, limit, |q| !q.ended)
+            .unwrap_or_else(PoisonError::into_inner);
+        if q.ended {
+            RenderStop::Stopped
+        } else {
+            RenderStop::StillRunning
+        }
+    }
 }
 
 #[derive(Default)]
@@ -838,6 +897,9 @@ struct Queue {
     /// The render thread's time carrying commands out.
     busy: Duration,
     closing: bool,
+    /// The render thread has returned (carried everything out, stopped by a panic, or stopped by
+    /// [`stop_render_at_exit`]).
+    ended: bool,
     /// Why the render thread stopped (its backend panicked).
     dead: Option<String>,
     renderer_sleeps: bool,
@@ -914,6 +976,7 @@ impl Threaded {
             progress: Condvar::new(),
         });
         let theirs = Arc::clone(&shared);
+        *LIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::downgrade(&shared));
         let check = settings.check;
         let thread = std::thread::Builder::new()
             .name("nv-render".into())
@@ -933,6 +996,8 @@ impl Threaded {
                         die(&theirs, q, &*panic);
                     }
                 }
+                lock(&theirs.queue).ended = true;
+                theirs.progress.notify_all();
             })
             .expect("the render thread starts");
         Threaded {
