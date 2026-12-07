@@ -1204,8 +1204,8 @@ pub fn bs_tree_model_update(e: &mut Engine, this: Ptr<BSTreeModel>, node: Ptr) {
 /// shader property's slot `+0xD4` (with the shape) into `00539ef0`, the
 /// shader into the shape (`00874460`), `BSShaderPPLightingProperty::
 /// LoadTextureSet` (`00b66ad0`), `BSShaderManager::PrepareObject`
-/// (`00b57e30`, cdecl), the model loader (`0043c4b0`) and its slot
-/// `+0xEC`, `NiAVObject::UpdateProperties` (`00a5a040`), the update
+/// (`00b57e30`, cdecl), the renderer (`0043c4b0`) and its slot
+/// `+0xEC` (`PrecacheGeometry`), `NiAVObject::UpdateProperties` (`00a5a040`), the update
 /// record (`0043d410`: 0.0, 0, 0) and update (`00a59c90`), and
 /// `BSTreeNode::MakeHavokLeaves` (`0066cb40`) (Xbox PDB names where
 /// named).
@@ -1223,8 +1223,8 @@ const SHAPE_00539EF0: u32 = 0x0053_9ef0;
 const SET_SHADER: u32 = 0x0087_4460;
 const LOAD_TEXTURE_SET: u32 = 0x00b6_6ad0;
 const PREPARE_OBJECT: u32 = 0x00b5_7e30;
-const MODEL_LOADER: u32 = 0x0043_c4b0;
-const MODEL_LOADER_SLOT_EC: u32 = 0xec;
+const RENDERER: u32 = 0x0043_c4b0;
+const RENDERER_PRECACHE_GEOMETRY: u32 = 0xec;
 const UPDATE_PROPERTIES: u32 = 0x00a5_a040;
 const UPDATE_RECORD_CONSTRUCTOR: u32 = 0x0043_d410;
 const NODE_UPDATE: u32 = 0x00a5_9c90;
@@ -1241,14 +1241,26 @@ const NODE_SLOT_11C: u32 = 0x11c;
 const NODE_SLOT_120: u32 = 0x120;
 const NODE_SLOT_124: u32 = 0x124;
 
-/// Queues `shape` with the model loader (its slot `+0xEC`: shape, 0, 0, 0).
-fn queue_shape(e: &mut Engine, shape: u32) {
-    let loader = e.call(MODEL_LOADER, &args![]).u32();
+/// `NiRenderer::PrecacheGeometry` of `shape` (shape, 0, 0, 0).
+fn precache_shape(e: &mut Engine, shape: u32) {
+    let renderer = e.call(RENDERER, &args![]).u32();
     e.vcall(
-        loader,
-        MODEL_LOADER_SLOT_EC,
+        renderer,
+        RENDERER_PRECACHE_GEOMETRY,
         &args![shape, 0u32, 0u32, 0u32],
     );
+}
+
+/// What the pointer of `level` holds in the model's array at `array`, which the exe reads again for
+/// each use.
+fn level_pointer(
+    e: &mut Engine,
+    this: Ptr<BSTreeModel>,
+    array: Field<BSTreeModel, u32>,
+    level: u16,
+) -> u32 {
+    let array = e.get(this, array);
+    pointer(e, array + u32::from(level) * 4)
 }
 
 // Translated from 00669fd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1258,8 +1270,8 @@ fn queue_shape(e: &mut Engine, shape: u32) {
 /// scales, none for a trunk of 64 or lower. Each branch level with data
 /// gets a strips shape with a new alpha property (its `004393c0` 0) and
 /// the level's shader property; each leaf level with data a shape with a
-/// new alpha property, its shader property, shader 6 and the model
-/// loader's queue. Then the billboard, the properties' update, an update
+/// new alpha property, its shader property and shader 6, and is
+/// precached. Then the billboard, the properties' update, an update
 /// and the Havok leaves.
 // Translation incomplete: 00669fd0 - the compiler's exception frame (FS:[0] chain) is not translated
 pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f32) -> Ptr {
@@ -1337,15 +1349,15 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                         e.call(ALPHA_SET_004393C0, &args![alpha, 0u32]);
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
                     }
-                    let properties = e.get(this, BSTreeModel::pspBranchShaderProperties);
-                    if pointer(e, properties + i) != 0 {
-                        let property = pointer(e, properties + i);
+                    let properties = BSTreeModel::pspBranchShaderProperties;
+                    if level_pointer(e, this, properties, index) != 0 {
+                        let property = level_pointer(e, this, properties, index);
                         e.call(FREE_RENDER_PASSES, &args![property]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         e.call(ATTACH_PROPERTY, &args![shape, property]);
                         let answer = e.call(SHAPE_005495F0, &args![shape]).u32();
                         if e.call(TEST_004A8A90, &args![answer]).u32() == 0 {
-                            let property = pointer(e, properties + i);
+                            let property = level_pointer(e, this, properties, index);
                             let value = e.vcall(property, PROPERTY_SLOT_D4, &args![shape]).u32();
                             e.call(SHAPE_00539EF0, &args![shape, value]);
                         }
@@ -1360,23 +1372,22 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
             if !e.call(0x0066_6f00, &args![this]).bool() {
                 let mut index: u16 = 0;
                 while u32::from(index) < u32::from(count) {
-                    let i = u32::from(index) * 4;
                     let shape = e.vcall(node, NODE_SLOT_110, &args![u32::from(index)]).u32();
                     if shape != 0 {
                         let textures = pointer(e, t + 0x2c);
-                        let properties = e.get(this, BSTreeModel::pspBranchShaderProperties);
-                        let property = pointer(e, properties + i);
+                        let properties = BSTreeModel::pspBranchShaderProperties;
+                        let property = level_pointer(e, this, properties, index);
                         e.call(
                             LOAD_TEXTURE_SET,
                             &args![property, BRANCH_TEXTURE_NAME, textures],
                         );
                         e.call(PREPARE_OBJECT, &args![shape, 0u32, 0u32]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         let value = e.vcall(property, PROPERTY_SLOT_D4, &args![shape]).u32();
                         e.call(SHAPE_00539EF0, &args![shape, value]);
                         let answer = e.call(SHAPE_005495F0, &args![shape]).u32();
                         if e.call(TEST_005F36F0, &args![answer]).u32() == 0 {
-                            queue_shape(e, shape);
+                            precache_shape(e, shape);
                         }
                     }
                     index = index.wrapping_add(1);
@@ -1405,16 +1416,16 @@ pub fn bs_tree_model_create_art(e: &mut Engine, this: Ptr<BSTreeModel>, scale: f
                     if alpha != 0 {
                         e.call(ATTACH_PROPERTY, &args![shape, alpha]);
                     }
-                    let properties = e.get(this, BSTreeModel::pspLeafShaderProperties);
-                    if pointer(e, properties + i) != 0 {
-                        let property = pointer(e, properties + i);
+                    let properties = BSTreeModel::pspLeafShaderProperties;
+                    if level_pointer(e, this, properties, index) != 0 {
+                        let property = level_pointer(e, this, properties, index);
                         e.call(FREE_RENDER_PASSES, &args![property]);
-                        let property = pointer(e, properties + i);
+                        let property = level_pointer(e, this, properties, index);
                         e.call(ATTACH_PROPERTY, &args![shape, property]);
                     }
                     e.vcall(node, NODE_SLOT_120, &args![u32::from(index), shape]);
                     e.call(SET_SHADER, &args![shape, shader]);
-                    queue_shape(e, shape);
+                    precache_shape(e, shape);
                 }
                 index = index.wrapping_add(1);
             }
@@ -3216,8 +3227,8 @@ mod tree_model_tests {
         answer(&mut e, SHAPE_005495F0, 0x8c00);
         answer(&mut e, TEST_004A8A90, 0);
         answer(&mut e, TEST_005F36F0, 0);
-        let loader = object(&mut e, 0x10);
-        answer(&mut e, MODEL_LOADER, loader);
+        let renderer = object(&mut e, 0x10);
+        answer(&mut e, RENDERER, renderer);
         quiet(
             &mut e,
             &[
@@ -3225,7 +3236,7 @@ mod tree_model_tests {
                 slot(NODE_SLOT_10C),
                 slot(NODE_SLOT_11C),
                 slot(NODE_SLOT_124),
-                slot(MODEL_LOADER_SLOT_EC),
+                slot(RENDERER_PRECACHE_GEOMETRY),
                 ALPHA_SET_0049ED90,
                 ALPHA_SET_004393C0,
                 ALPHA_SET_004393E0,
@@ -3274,8 +3285,8 @@ mod tree_model_tests {
             vec![vec![property, BRANCH_TEXTURE_NAME, 0x8a00]]
         );
         assert_eq!(
-            calls_to(&e, slot(MODEL_LOADER_SLOT_EC)),
-            vec![vec![loader, 0x8b00, 0, 0, 0]]
+            calls_to(&e, slot(RENDERER_PRECACHE_GEOMETRY)),
+            vec![vec![renderer, 0x8b00, 0, 0, 0]]
         );
         assert_eq!(calls_to(&e, slot(NODE_SLOT_124)), vec![vec![node, 0x8900]]);
         assert_eq!(
@@ -3283,6 +3294,87 @@ mod tree_model_tests {
             vec![vec![node, TREE, bits(2.0)]]
         );
         assert_eq!(calls_to(&e, ATTACH_PROPERTY).len(), 2);
+    }
+
+    /// Every use reads the property array's address in the model again (`0066a242`, `0066a25b`,
+    /// `0066a289`, `0066a38b` for the branches, `0066a4f0`, `0066a509` for the leaves): after
+    /// `FreeRenderPasses` gave the model another array, its property is used.
+    #[test]
+    fn create_art_reads_the_property_arrays_again_after_each_call() {
+        let mut e = engine();
+        answer(&mut e, GET_SHADER, 0x44);
+        answer(&mut e, slot(NODE_SLOT_110), 0x8b00);
+        answer(&mut e, slot(PROPERTY_SLOT_D4), 0x77);
+        answer(&mut e, SHAPE_005495F0, 0x8c00);
+        answer(&mut e, TEST_004A8A90, 0);
+        answer(&mut e, TEST_005F36F0, 1);
+        let renderer = object(&mut e, 0x10);
+        answer(&mut e, RENDERER, renderer);
+        quiet(
+            &mut e,
+            &[
+                slot(NODE_SLOT_104),
+                slot(NODE_SLOT_10C),
+                slot(NODE_SLOT_11C),
+                slot(NODE_SLOT_120),
+                slot(NODE_SLOT_124),
+                slot(RENDERER_PRECACHE_GEOMETRY),
+                ALPHA_SET_0049ED90,
+                ALPHA_SET_004393C0,
+                ALPHA_SET_004393E0,
+                ALPHA_SET_0094DB80,
+                ATTACH_PROPERTY,
+                SET_SHADER,
+                SHAPE_00539EF0,
+                LOAD_TEXTURE_SET,
+                UPDATE_PROPERTIES,
+                UPDATE_RECORD_CONSTRUCTOR,
+                NODE_UPDATE,
+                MAKE_HAVOK_LEAVES,
+            ],
+        );
+        answer(&mut e, SPEED_TREE_BRANCH_LODS, 1);
+        answer(&mut e, SPEED_TREE_LEAF_LODS, 1);
+        let this = model(&mut e);
+        e.set(this, BSTreeModel::fTrunkHeight, bits(10.0));
+        let [old, new, newest, old_leaf, new_leaf] = [(); 5].map(|()| object(&mut e, 0x10));
+        for (array, pointers) in [
+            (BSTreeModel::pspBranchData, 0x8000),
+            (BSTreeModel::pspBranchShaderProperties, old),
+            (BSTreeModel::pspLeafData, 0x8010),
+            (BSTreeModel::pspLeafShaderProperties, old_leaf),
+        ] {
+            let pointers = pointer_array(&mut e, &[pointers]);
+            e.set(this, array, pointers);
+        }
+        let second = pointer_array(&mut e, &[new]);
+        let third = pointer_array(&mut e, &[newest]);
+        let second_leaf = pointer_array(&mut e, &[new_leaf]);
+        e.register_double(FREE_RENDER_PASSES, move |e, a| {
+            if a[0] == old {
+                e.set(this, BSTreeModel::pspBranchShaderProperties, second);
+            } else {
+                e.set(this, BSTreeModel::pspLeafShaderProperties, second_leaf);
+            }
+            Ret::default()
+        });
+        e.register_double(PREPARE_OBJECT, move |e, _| {
+            e.set(this, BSTreeModel::pspBranchShaderProperties, third);
+            Ret::default()
+        });
+        e.call_log = Some(vec![]);
+        e.call(0x0066_9fd0, &args![this, 2.0f32]);
+        let attached: Vec<u32> = calls_to(&e, ATTACH_PROPERTY)
+            .into_iter()
+            .map(|words| words[1])
+            .collect();
+        assert_eq!([attached[1], attached[3]], [new, new_leaf]);
+        let packed: Vec<u32> = calls_to(&e, slot(PROPERTY_SLOT_D4))
+            .into_iter()
+            .map(|words| words[0])
+            .collect();
+        assert_eq!(packed, [new, newest]);
+        assert_eq!(calls_to(&e, LOAD_TEXTURE_SET)[0][0], new);
     }
 
     #[test]
