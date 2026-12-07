@@ -73,6 +73,8 @@ const ACTOR_360_FN: u32 = 0x00ff_2108;
 const ACTOR_3E4_FN: u32 = 0x00ff_210c;
 const CASTER_CAST_FN: u32 = 0x00ff_2110;
 const PLAYER_VALUE_FN: u32 = 0x00ff_2114;
+/// The upper bytes of `EAX` that the stand-ins returning a byte leave behind.
+const BYTE_NOISE: u32 = 0x5a5a_5a00;
 const SPELL_1C_FN: u32 = 0x00ff_2118;
 const SPELL_20_FN: u32 = 0x00ff_211c;
 const EFFECT_COPY_FN: u32 = 0x00ff_2120;
@@ -326,9 +328,10 @@ fn world(e: &mut Engine) {
         ret(0)
     });
     e.register(0x0080_43f0, |_, _| ret(0));
-    // Two effect items differ when their first words do.
+    // Two effect items differ when their first words do. The answer is a byte (`AL`): the rest of
+    // `EAX` is noise, so a reader of the whole word differs.
     e.register(0x0040_42a0, |e, a| {
-        ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
+        ret(BYTE_NOISE | u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
     });
     // The format writes its words, so that the message shows which text and name it was.
     e.register(0x0040_6d00, |e, a| {
@@ -360,9 +363,9 @@ fn world(e: &mut Engine) {
     });
     e.register(0x0055_d520, |_, a| ret(a[0] ^ 0x4e4e_0000));
     e.register(0x005a_c750, |_, _| ret(0));
-    // Two effect items exclude each other when their first words are the same.
+    // Two effect items exclude each other when their first words are the same (a byte, as above).
     e.register(0x0040_dfa0, |e, a| {
-        ret(u32::from(e.mem.u32(a[0]) == e.mem.u32(a[1])))
+        ret(BYTE_NOISE | u32::from(e.mem.u32(a[0]) == e.mem.u32(a[1])))
     });
     e.register(0x0080_4bc0, |_, _| ret(0));
     e.register(0x005e_58f0, |e, a| {
