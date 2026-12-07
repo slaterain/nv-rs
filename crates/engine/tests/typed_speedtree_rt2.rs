@@ -1251,6 +1251,25 @@ fn billboard_vertices() {
 
 #[test]
 fn transition_values() {
+    // Every case but 15 names the crt family, so the real `pow` and `_ftol2` natives run.
+    Diff::new(entry!(
+        0x00b0_c8d0,
+        geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
+    ))
+    .translation_calls_plainly(&POW_PLAIN)
+    .family(&SPEEDTREE)
+    .family(&crt::CRT)
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16,
+    ])])
+    .setup(|e, c| {
+        world_naming_crt(e);
+        transition_values_args(e, c)
+    })
+    .run()
+    .assert_same();
+    // Case 15 rounds `pow` with a stand-in, so the crt family goes by address there.
     Diff::new(entry!(
         0x00b0_c8d0,
         geometry::get_transition_values(f32, u32, f32, f32, f32, f32, u32, u32, u32, u32)
@@ -1258,51 +1277,52 @@ fn transition_values() {
     .family(&SPEEDTREE)
     .goes_by_address(CRT_BY_ADDRESS)
     .family(&leaf::LEAVES)
-    .inputs(&[Input::Of(&[
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-    ])])
+    .inputs(&[Input::Of(&[15])])
     .setup(|e, c| {
         world(e);
-        if c.word(0) == 15 {
-            // Rounding pow to 0.5 makes 0.5 * 510 - 255 exactly zero.
-            e.register(0x00ec_9ac0, |_, _| float(0.5 + 2.0f64.powi(-26)));
-        }
-        let (lod, levels, radius, factor, alpha): (f32, u32, f32, f32, f32) = match c.word(0) {
-            0 => (1.0, 4, 1.0, 0.0, 100.0),
-            1 => (0.0, 4, 1.0, 0.0, 100.0),
-            2 => (0.5, 4, 1.0, 0.0, 100.0),
-            3 => (0.625, 4, 0.01, 0.0, 100.0),
-            4 => (0.5, 4, 1.0, 0.75, 100.0),
-            5 => (0.51, 4, 0.02, 0.75, 100.0),
-            6 => (0.49, 4, 0.02, 0.75, 100.0),
-            7 => (0.5, 4, 1.0, 1.0, 100.0),
-            8 => (0.5, 4, f32::NAN, 1.0, 100.0),
-            9 => (f32::NAN, 4, 1.0, 0.0, 100.0),
-            10 => (0.5, 0, 1.0, 0.0, 100.0),
-            11 => (0.6, 0x1_0003, 0.25, 0.3, 123.0),
-            12 => (f32::from_bits(0x3f06_8321), 113, 0.2, 0.4, 113.0),
-            13 => (0.5, 4, 1.0, 0.0, f32::from_bits(0x7f80_0123)),
-            15 => (0.5, 4, 1.0, 0.0, -255.0),
-            16 => (0.625, 4, 0.125, 0.0, 100.0),
-            _ => (-0.3, 4, 1.0, 0.2, 25.0),
-        };
-        let out = e.mem.alloc(16);
-        args![
-            lod,
-            levels,
-            radius,
-            factor,
-            1.25f32,
-            alpha,
-            out,
-            out + 4,
-            out + 8,
-            out + 10
-        ]
-        .to_vec()
+        // Rounding pow to 0.5 makes 0.5 * 510 - 255 exactly zero.
+        e.register(0x00ec_9ac0, |_, _| float(0.5 + 2.0f64.powi(-26)));
+        transition_values_args(e, c)
     })
     .run()
     .assert_same();
+}
+
+/// The arguments of `get_transition_values` for each case of [`transition_values`].
+fn transition_values_args(e: &mut Engine, c: &Case) -> Vec<u32> {
+    let (lod, levels, radius, factor, alpha): (f32, u32, f32, f32, f32) = match c.word(0) {
+        0 => (1.0, 4, 1.0, 0.0, 100.0),
+        1 => (0.0, 4, 1.0, 0.0, 100.0),
+        2 => (0.5, 4, 1.0, 0.0, 100.0),
+        3 => (0.625, 4, 0.01, 0.0, 100.0),
+        4 => (0.5, 4, 1.0, 0.75, 100.0),
+        5 => (0.51, 4, 0.02, 0.75, 100.0),
+        6 => (0.49, 4, 0.02, 0.75, 100.0),
+        7 => (0.5, 4, 1.0, 1.0, 100.0),
+        8 => (0.5, 4, f32::NAN, 1.0, 100.0),
+        9 => (f32::NAN, 4, 1.0, 0.0, 100.0),
+        10 => (0.5, 0, 1.0, 0.0, 100.0),
+        11 => (0.6, 0x1_0003, 0.25, 0.3, 123.0),
+        12 => (f32::from_bits(0x3f06_8321), 113, 0.2, 0.4, 113.0),
+        13 => (0.5, 4, 1.0, 0.0, f32::from_bits(0x7f80_0123)),
+        15 => (0.5, 4, 1.0, 0.0, -255.0),
+        16 => (0.625, 4, 0.125, 0.0, 100.0),
+        _ => (-0.3, 4, 1.0, 0.2, 25.0),
+    };
+    let out = e.mem.alloc(16);
+    args![
+        lod,
+        levels,
+        radius,
+        factor,
+        1.25f32,
+        alpha,
+        out,
+        out + 4,
+        out + 8,
+        out + 10
+    ]
+    .to_vec()
 }
 
 #[test]
