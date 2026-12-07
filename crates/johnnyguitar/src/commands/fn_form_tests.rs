@@ -28,6 +28,12 @@ const CELL: u8 = 0x39;
 const REFR: u8 = 0x3a;
 const EFSH: u8 = 0x4f;
 const DEBR: u8 = 0x52;
+const NPC: u8 = 0x2a;
+const CREA: u8 = 0x2b;
+const QUST: u8 = 0x47;
+const TXST: u8 = 0x04;
+const FACT: u8 = 0x08;
+const CAMS: u8 = 0x5e;
 
 /// Each opcode is its `fn_form` slot's.
 #[test]
@@ -45,6 +51,16 @@ fn the_opcodes_are_their_slots() {
             "SetEffectShaderTraitNumeric",
         ),
         (CLEAR_ARMOR_ALT_TEXTURE, "ClearArmorAltTexture"),
+        (GET_BASE_SCALE, "GetBaseScale"),
+        (GET_QUEST_FAILED, "GetQuestFailed"),
+        (SET_MESSAGE_ICON_PATH, "SetMessageIconPath"),
+        (GET_MESSAGE_ICON_PATH, "GetMessageIconPath"),
+        (GET_AVAILABLE_PERKS, "GetAvailablePerks"),
+        (SET_ARMOR_ALT_TEXTURE, "SetArmorAltTexture"),
+        (CLEAR_WEAPON_ALT_TEXTURE, "ClearWeaponAltTexture"),
+        (SET_FACTION_FLAGS, "SetFactionFlags"),
+        (GET_CAMERA_SHOT_TRAIT_NUMERIC, "GetCameraShotTraitNumeric"),
+        (SET_CAMERA_SHOT_TRAIT_NUMERIC, "SetCameraShotTraitNumeric"),
     ] {
         let slot = crate::table::slot(opcode).unwrap();
         assert_eq!((slot.name, slot.file), (name, "fn_form"));
@@ -416,4 +432,343 @@ fn effect_shader_traits_by_kind() {
     script_ref(&mut e, 1, stat);
     assert_eq!(set(&mut e, 5, 9.0), 0.0);
     assert_eq!(e.mem.f32(shader + 0x18 + 4 * 5), 2.5);
+}
+
+/// Calls the condition eval of `opcode`: the result.
+fn eval(e: &mut Engine, opcode: u32, this_obj: u32, arg1: u32) -> f64 {
+    e.mem.set_f64(RESULT, -1.0);
+    let at = nvse::table::eval_address(opcode);
+    e.call(at, &[this_obj, arg1, 0, RESULT]);
+    e.mem.f64(RESULT)
+}
+
+/// The page of the game's data at `at`, mapped if it is not yet.
+fn map_page(e: &mut Engine, at: u32) {
+    if !e.mem.is_mapped(at) {
+        e.map(at & !0xfff, 0x1000);
+    }
+}
+
+/// GetBaseScale: an NPC's height (+0x1F4) or a creature's base scale (+0x13C), 0 for another
+/// form; without one the calling reference's `GetScale`, as a command and as a condition.
+#[test]
+fn base_scale_by_form_or_caller() {
+    let mut e = engine(true);
+    e.register_double(0x0056_7400, |_, _| 1.25f32.into_ret());
+    let npc = new_form(&mut e, 0x20c, VTBL_STATIC, NPC);
+    e.mem.set_f32(npc + 0x1f4, 1.5);
+    let creature = new_form(&mut e, 0x160, VTBL_STATIC, CREA);
+    e.mem.set_f32(creature + 0x13c, 0.5);
+    let stat = new_form(&mut e, 0x50, VTBL_STATIC, STAT);
+    let reference = new_form(&mut e, 0x100, VTBL_STATIC, REFR);
+    for (index, f, scale) in [(1, npc, 1.5), (2, creature, 0.5), (3, stat, 0.0)] {
+        script_ref(&mut e, index, f);
+        assert_eq!(call(&mut e, GET_BASE_SCALE, &[form(index)]).1, scale);
+        assert_eq!(eval(&mut e, GET_BASE_SCALE, reference, f), scale);
+    }
+    let mut words = line(&mut e, GET_BASE_SCALE, &[]);
+    words[2] = reference;
+    let record = nvse::table::record_of(&e, GET_BASE_SCALE);
+    let execute = e.mem.u32(record + 0x18);
+    e.call(execute, &words);
+    assert_eq!(e.mem.f64(RESULT), 1.25);
+    assert_eq!(eval(&mut e, GET_BASE_SCALE, reference, 0), 1.25);
+    assert_eq!(eval(&mut e, GET_BASE_SCALE, 0, 0), 0.0);
+}
+
+/// GetQuestFailed: 1 for the quest flag 0x40 alone, as a command and as a condition.
+#[test]
+fn quest_failed_reads_the_flag() {
+    let mut e = engine(true);
+    let quest = new_form(&mut e, 0x6c, VTBL_STATIC, QUST);
+    script_ref(&mut e, 1, quest);
+    for (flags, failed) in [(0x01, 0.0), (0x41, 1.0), (0x40, 1.0), (0x02, 0.0)] {
+        e.mem.set_u8(quest + 0x3c, flags);
+        assert_eq!(call(&mut e, GET_QUEST_FAILED, &[form(1)]).1, failed);
+        assert_eq!(eval(&mut e, GET_QUEST_FAILED, 0, quest), failed);
+    }
+    assert_eq!(eval(&mut e, GET_QUEST_FAILED, 0, 0), 0.0);
+}
+
+/// SetMessageIconPath and GetMessageIconPath: a biped model form's male or female message icon
+/// (+0xA4, +0xB4) or a message icon form's own, set through `SetTextureName` and read back; a form
+/// with neither: set answers 0, get assigns "".
+#[test]
+fn message_icon_paths_by_sex_and_class() {
+    let mut e = engine(true);
+    map_page(&mut e, 0x0101_1584);
+    let armor = new_form(&mut e, 0x190, VTBL_ARMOR, ARMO);
+    let message = new_form(&mut e, 0x40, VTBL_STATIC, STAT);
+    let other = new_form(&mut e, 0x50, VTBL_STATIC, STAT);
+    e.register_double(0x00ec_43fb, move |_, a| {
+        let cast = match a[3] {
+            nvse::commands::rtti::TES_BIPED_MODEL_FORM if a[0] == armor => armor + 0x70,
+            BGS_MESSAGE_ICON if a[0] == message => message + 0x18,
+            _ => 0,
+        };
+        cast.into_ret()
+    });
+    e.register_double(0x0048_9100, |e, a| {
+        let text = e.mem.cstr(a[1]);
+        let buffer = e.mem.alloc(text.len() as u32 + 1);
+        e.mem.write(buffer, &text);
+        e.mem.set_u32(a[0] + 4, buffer);
+        Ret::default()
+    });
+    script_ref(&mut e, 1, armor);
+    script_ref(&mut e, 2, message);
+    script_ref(&mut e, 3, other);
+    let get = |e: &mut Engine, args: &[Vec<u8>]| {
+        let (_, id) = call(e, GET_MESSAGE_ICON_PATH, args);
+        nvse::vars::string(e, id as u32)
+    };
+    let set = |e: &mut Engine, path: &[u8], args: &[Vec<u8>]| {
+        let mut all = vec![s(path)];
+        all.extend_from_slice(args);
+        call(e, SET_MESSAGE_ICON_PATH, &all).1
+    };
+
+    assert_eq!(get(&mut e, &[form(1)]), Some(Vec::new()), "no name yet");
+    assert_eq!(set(&mut e, b"male.dds", &[form(1)]), 1.0);
+    assert_eq!(set(&mut e, b"female.dds", &[form(1), int(1)]), 1.0);
+    let male = e.mem.u32(armor + 0x70 + 0xa4 + 8);
+    assert_eq!(e.mem.cstr(male), b"male.dds");
+    let female = e.mem.u32(armor + 0x70 + 0xb4 + 8);
+    assert_eq!(e.mem.cstr(female), b"female.dds");
+    assert_eq!(get(&mut e, &[form(1), int(0)]), Some(b"male.dds".to_vec()));
+    assert_eq!(
+        get(&mut e, &[form(1), int(1)]),
+        Some(b"female.dds".to_vec())
+    );
+
+    assert_eq!(set(&mut e, b"note.dds", &[form(2), int(1)]), 1.0);
+    assert_eq!(get(&mut e, &[form(2)]), Some(b"note.dds".to_vec()));
+
+    assert_eq!(set(&mut e, b"x.dds", &[form(3)]), 0.0);
+    assert_eq!(get(&mut e, &[form(3)]), Some(Vec::new()));
+}
+
+/// The game heap's allocate stood in: blocks filled with 0xCC, their sizes kept.
+fn heap(e: &mut Engine) -> Rc<RefCell<Vec<u32>>> {
+    let sizes = Rc::new(RefCell::new(Vec::new()));
+    let kept = sizes.clone();
+    e.register_double(0x00aa_3e40, move |e, a| {
+        kept.borrow_mut().push(a[1]);
+        let block = e.mem.alloc(a[1]);
+        for i in 0..a[1] {
+            e.mem.set_u8(block + i, 0xcc);
+        }
+        block.into_ret()
+    });
+    sizes
+}
+
+/// SetArmorAltTexture: an empty list takes the new swap in its head node, a swap of the index is
+/// given the set, another index is appended in a new node; not a texture set, another model or not
+/// an armor: 0.
+#[test]
+fn armor_alt_texture_sets_or_appends() {
+    let mut e = engine(true);
+    let sizes = heap(&mut e);
+    let armor = new_form(&mut e, 0x190, VTBL_ARMOR, ARMO);
+    let first = new_form(&mut e, 0xa0, VTBL_TEXTURE_SET, TXST);
+    let second = new_form(&mut e, 0xa0, VTBL_TEXTURE_SET, TXST);
+    script_ref(&mut e, 1, armor);
+    script_ref(&mut e, 2, first);
+    script_ref(&mut e, 3, second);
+    let set = |e: &mut Engine, which: i32, index: i32, texture: u16| {
+        let args = [form(1), int(which), int(index), form(texture)];
+        call(e, SET_ARMOR_ALT_TEXTURE, &args).1
+    };
+    let head = armor + 0x7c + 0x18;
+
+    assert_eq!(set(&mut e, 1, 0, 2), 1.0);
+    let swap = e.mem.u32(head);
+    assert_eq!((e.mem.u32(swap), e.mem.u32(swap + 4)), (first, 0));
+    assert_eq!(e.mem.u8(swap + 8), 0, "the name emptied");
+    assert_eq!(e.mem.u32(head + 4), 0);
+    assert_eq!(*sizes.borrow(), [0x88]);
+
+    assert_eq!(set(&mut e, 1, 0, 3), 1.0);
+    assert_eq!(e.mem.u32(swap), second);
+    assert_eq!(sizes.borrow().len(), 1);
+
+    assert_eq!(set(&mut e, 1, 5, 2), 1.0);
+    let added = items(&e, head);
+    assert_eq!(added.len(), 2);
+    assert_eq!(added[0], swap);
+    assert_eq!((e.mem.u32(added[1]), e.mem.u32(added[1] + 4)), (first, 5));
+    assert_eq!(*sizes.borrow(), [0x88, 0x88, 8]);
+
+    assert_eq!(set(&mut e, 5, 0, 2), 0.0);
+    assert_eq!(set(&mut e, 1, 0, 1), 0.0, "not a texture set");
+    script_ref(&mut e, 1, first);
+    assert_eq!(set(&mut e, 1, 0, 2), 0.0, "not an armor");
+    assert_eq!(sizes.borrow().len(), 3);
+}
+
+/// ClearWeaponAltTexture: the weapon's own swaps (its list at +0x54): an index takes that swap
+/// out, -1 empties the list; no such index or not a weapon: 0.
+#[test]
+fn weapon_alt_texture_clears_or_removes() {
+    let mut e = engine(true);
+    e.register_double(0x00aa_4060, |_, _| Ret::default());
+    let weapon = new_form(&mut e, 0x388, VTBL_WEAPON, WEAP);
+    let armor = new_form(&mut e, 0x190, VTBL_ARMOR, ARMO);
+    script_ref(&mut e, 1, weapon);
+    script_ref(&mut e, 2, armor);
+    let (s0, s1) = (swap(&mut e, 0), swap(&mut e, 1));
+    let next = e.mem.alloc(8);
+    e.mem.set_u32(weapon + 0x54, s0);
+    e.mem.set_u32(weapon + 0x58, next);
+    e.mem.set_u32(next, s1);
+    let clear = |e: &mut Engine, which: u16, index: i32| {
+        call(e, CLEAR_WEAPON_ALT_TEXTURE, &[form(which), int(index)]).1
+    };
+
+    assert_eq!(clear(&mut e, 1, 7), 0.0);
+    assert_eq!(clear(&mut e, 2, -1), 0.0);
+    assert_eq!(clear(&mut e, 1, 0), 1.0);
+    assert_eq!(items(&e, weapon + 0x54), [s1]);
+    assert_eq!(clear(&mut e, 1, -1), 1.0);
+    assert_eq!(items(&e, weapon + 0x54), [0]);
+}
+
+/// SetFactionFlags: the whole flags word (+0x34); not a faction: 0, nothing written.
+#[test]
+fn faction_flags_are_replaced() {
+    let mut e = engine(true);
+    let faction = new_form(&mut e, 0x4c, VTBL_FACTION, FACT);
+    e.mem.set_u32(faction + 0x34, 0x103);
+    script_ref(&mut e, 1, faction);
+    assert_eq!(call(&mut e, SET_FACTION_FLAGS, &[form(1), int(4)]).1, 1.0);
+    assert_eq!(e.mem.u32(faction + 0x34), 4);
+    let stat = new_form(&mut e, 0x50, VTBL_STATIC, STAT);
+    script_ref(&mut e, 2, stat);
+    assert_eq!(call(&mut e, SET_FACTION_FLAGS, &[form(2), int(1)]).1, 0.0);
+    assert_eq!(e.mem.u32(stat + 0x34), 0);
+}
+
+/// GetCameraShotTraitNumeric and SetCameraShotTraitNumeric: traits 0 to 2 whole numbers at +0x38,
+/// +0x3C, +0x40, traits 3 to 8 floats from +0x48 (the flags at +0x44 left alone); trait 9 sets
+/// nothing though the set answers 1, and gets 0; not a camera shot: 0.
+#[test]
+fn camera_shot_traits_by_kind() {
+    let mut e = engine(true);
+    let shot = new_form(&mut e, 0x78, VTBL_CAMERA_SHOT, CAMS);
+    e.mem.set_u32(shot + 0x44, 0x15);
+    script_ref(&mut e, 1, shot);
+    let set = |e: &mut Engine, which: i32, v: f64| {
+        let args = [form(1), int(which), num(v)];
+        call(e, SET_CAMERA_SHOT_TRAIT_NUMERIC, &args).1
+    };
+    let get = |e: &mut Engine, which: i32| {
+        call(e, GET_CAMERA_SHOT_TRAIT_NUMERIC, &[form(1), int(which)]).1
+    };
+
+    for (which, value) in [(0, 2.9), (1, 1.0), (2, -1.0)] {
+        assert_eq!(set(&mut e, which, value), 1.0);
+    }
+    for which in 3..9 {
+        assert_eq!(set(&mut e, which, f64::from(which) + 0.5), 1.0);
+    }
+    assert_eq!(
+        [0x38, 0x3c, 0x40, 0x44].map(|at| e.mem.u32(shot + at)),
+        [2, 1, u32::MAX, 0x15]
+    );
+    assert_eq!(e.mem.f32(shot + 0x48), 3.5);
+    assert_eq!(e.mem.f32(shot + 0x5c), 8.5);
+    assert_eq!([0, 1, 2].map(|which| get(&mut e, which)), [2.0, 1.0, -1.0]);
+    assert_eq!(get(&mut e, 6), 6.5);
+    assert_eq!(get(&mut e, 7), 7.5);
+
+    assert_eq!(set(&mut e, 9, 1.0), 1.0);
+    assert_eq!(e.mem.u32(shot + 0x60), 0);
+    assert_eq!(get(&mut e, 9), 0.0);
+    let stat = new_form(&mut e, 0x78, VTBL_STATIC, STAT);
+    script_ref(&mut e, 1, stat);
+    assert_eq!(set(&mut e, 6, 1.0), 0.0);
+    assert_eq!(get(&mut e, 6), 0.0);
+}
+
+/// GetAvailablePerks: an array of the ids of the perks the player (level 10) can take, in the
+/// data handler's order: playable, a minimum level from 1 to the player's, a rank left, not a
+/// trait, its conditions of function 0x46 holding and its condition list holding.
+#[test]
+fn available_perks_are_the_ones_the_player_can_take() {
+    let mut e = engine(true);
+    map_page(&mut e, 0x011c_3f2c);
+    map_page(&mut e, 0x011d_ea3c);
+    // The exe's `toupper`, which the array's keys are compared through.
+    e.register(0x00ec_a7f4, |_, a| {
+        u32::from((a[0] as u8).to_ascii_uppercase()).into_ret()
+    });
+    const LEVEL: u32 = 0x0fff_0030;
+    const RANK: u32 = 0x0fff_0034;
+    e.register(LEVEL, |_, _| 10u32.into_ret());
+    e.register(RANK, |e, a| e.mem.u32(a[1] + 0x4c).into_ret());
+    let player = e.mem.alloc(0x100);
+    let actor_vtable = e.mem.alloc(0x500);
+    e.mem.set_u32(actor_vtable + 0x4a0, RANK);
+    e.mem.set_u32(player, actor_vtable);
+    let owner_vtable = e.mem.alloc(0x40);
+    e.mem.set_u32(owner_vtable + 0x28, LEVEL);
+    e.mem.set_u32(player + 0xa4, owner_vtable);
+    e.mem.set_u32(0x011d_ea3c, player);
+    e.register_double(0x0068_1600, move |e, a| {
+        assert_eq!((a[1], a[2]), (player, 0));
+        e.mem.u32(a[0] + 0xc).into_ret()
+    });
+    e.register_double(0x0068_0c60, move |e, a| {
+        assert_eq!((a[1], a[2], a[4]), (player, 0, 0));
+        u32::from(e.mem.u32(a[0] - 0x40 + 0xc) != 0x108).into_ret()
+    });
+
+    // (id, trait, minimum level, ranks, playable, the player's rank, a condition (function, holds))
+    let perks = [
+        (0x101, 0, 10, 2, 1, 1, None),
+        (0x102, 0, 2, 1, 0, 0, None),
+        (0x103, 0, 0, 1, 1, 0, None),
+        (0x104, 0, 11, 1, 1, 0, None),
+        (0x105, 0, 2, 1, 1, 1, None),
+        (0x106, 1, 2, 1, 1, 0, None),
+        (0x107, 0, 2, 1, 1, 0, Some((0x46, 0))),
+        (0x108, 0, 2, 1, 1, 0, None),
+        (0x109, 0, 2, 1, 1, 0, Some((0x47, 0))),
+        (0x10a, 0, 2, 1, 1, 0, Some((0x46, 1))),
+    ];
+    let handler = e.mem.alloc(0x200);
+    e.mem.set_u32(0x011c_3f2c, handler);
+    let mut node = handler + 0x178;
+    for (i, (id, is_trait, level, ranks, playable, rank, condition)) in
+        perks.into_iter().enumerate()
+    {
+        let perk = e.mem.alloc(0x50);
+        e.mem.set_u32(perk + 0xc, id);
+        for (at, byte) in [is_trait, level, ranks, playable].into_iter().enumerate() {
+            e.mem.set_u8(perk + 0x38 + at as u32, byte);
+        }
+        e.mem.set_u32(perk + 0x4c, rank);
+        if let Some((function, holds)) = condition {
+            let item = e.mem.alloc(0x1c);
+            e.mem.set_u32(item + 8, function);
+            e.mem.set_u32(item + 0xc, holds);
+            e.mem.set_u32(perk + 0x40, item);
+        }
+        if i != 0 {
+            let next = e.mem.alloc(8);
+            e.mem.set_u32(node + 4, next);
+            node = next;
+        }
+        e.mem.set_u32(node, perk);
+    }
+
+    let (_, id) = call(&mut e, GET_AVAILABLE_PERKS, &[]);
+    let array = id as u32;
+    assert_eq!(nvse::vars::array(&e, array).map(|a| a.len()), Some(3));
+    let ids = [0.0, 1.0, 2.0].map(|i| {
+        let key = nvse::vars::Key::Number(i);
+        nvse::vars::get_element(&mut e, array, &key).unwrap().data
+    });
+    assert_eq!(ids, [0x101, 0x109, 0x10a].map(nvse::vars::Data::Form));
 }
