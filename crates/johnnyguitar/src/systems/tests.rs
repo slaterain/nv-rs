@@ -398,3 +398,29 @@ fn a_response_takes_its_override() {
     e.site(0x0083_d413, &[response, 0x51, 0x52, info, 0x54, 0]);
     assert_eq!(e.mem.u32(response + 8), 1);
 }
+
+/// The emotion value's limit is "above 0" (5.28's `m_emotionValue > 0`): an override with the
+/// value 0 keeps the value the game built at +0xC; 1, the smallest taken, goes in.
+#[test]
+fn a_zero_emotion_value_keeps_the_responses_own() {
+    let (mut e, _) = engine(true);
+    let info = form(&mut e, 0x0104_d5b4, 0x46, 0x0030_0011);
+    let record = e.mem.alloc(0x30);
+    e.mem.set_u8(record + 0xc, 1);
+    let response = e.mem.alloc(0x2c);
+    e.mem.set_u32(response + 0xc, 50);
+    let words = [response, 0x51, 0x52, info, 0x54, record];
+    let values = |emotion_value| Override {
+        emotion: 8,
+        emotion_value,
+        speaker_idle: 0,
+        listener_idle: 0,
+        flags: u32::MAX,
+    };
+    dialogue_override::set(&mut e, 0x0030_0011, 1, values(0));
+    assert_eq!(e.site(0x0083_d413, &words), None);
+    assert_eq!(e.mem.u32(response + 0xc), 50, "value 0: the response's own");
+    dialogue_override::set(&mut e, 0x0030_0011, 1, values(1));
+    e.site(0x0083_d413, &words);
+    assert_eq!(e.mem.u32(response + 0xc), 1, "value 1: the override's");
+}

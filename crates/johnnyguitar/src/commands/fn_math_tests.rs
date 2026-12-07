@@ -72,6 +72,25 @@ fn a_point_is_projected_with_the_camera_copy() {
     assert!((0.0..=1.0).contains(&p[0]) && (0.0..=1.0).contains(&p[1]));
 }
 
+/// The screen's y runs down from the viewport's top (JG's `fBy = m_kPort.t - fBy`): a point above
+/// and right of the middle, 4 ahead, lands at x 0.625 and y 0.25 (not 0.75), depth 1, on screen.
+#[test]
+fn a_point_above_the_middle_is_projected_higher() {
+    let c = world_to_screen::CameraParams {
+        world_to_cam: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+        ],
+        port: [0.0, 1.0, 1.0, 0.0],
+        ..Default::default()
+    };
+    let (on, p) = world_to_screen::project(&c, [1.0, 4.0, 2.0], 0, world_to_screen::ZERO_TOLERANCE);
+    assert!(on);
+    assert_eq!(p, [0.625, 0.25, 1.0]);
+}
+
 /// Not installed: no command has a handler (as without the DLL).
 #[test]
 fn not_installed_nothing_answers() {
