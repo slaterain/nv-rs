@@ -11,22 +11,22 @@ use std::rc::Rc;
 /// The calls the stand-ins logged: the callee and its words, a handle method's `this` given as
 /// the handle's fields (id, `bAssumeSuccess`, state), and `GetSoundHandleByFormID`'s handle as
 /// the fields it held when called.
-type Log = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
+pub(crate) type Log = Rc<RefCell<Vec<(u32, Vec<u32>)>>>;
 
 /// `IsFadeNode` on a fade node (`this`), and `GetPos` (the reference's +0x30).
 const RETURN_THIS: u32 = 0x0f30_0000;
 const POSITION_OF: u32 = 0x0f30_0010;
 /// The audio object the singleton names (never read by the stand-in).
-const AUDIO: u32 = 0x0f40_0000;
+pub(crate) const AUDIO: u32 = 0x0f40_0000;
 /// What `GetSoundHandleByFormID`'s stand-in fills the handle with: id, `bAssumeSuccess`, state.
-const MADE: [u32; 3] = [0x77, 1, 2];
+pub(crate) const MADE: [u32; 3] = [0x77, 1, 2];
 /// A handle as `BSSoundHandle`'s constructor leaves it with the id `id`.
-fn fresh(id: u32) -> [u32; 3] {
+pub(crate) fn fresh(id: u32) -> [u32; 3] {
     [id, 0, 0]
 }
 
 /// A handle's three fields.
-fn fields(e: &Engine, handle: u32) -> Vec<u32> {
+pub(crate) fn fields(e: &Engine, handle: u32) -> Vec<u32> {
     vec![
         e.mem.u32(handle + HANDLE_SOUND_ID),
         u32::from(e.mem.u8(handle + HANDLE_ASSUME_SUCCESS)),
@@ -35,7 +35,7 @@ fn fields(e: &Engine, handle: u32) -> Vec<u32> {
 }
 
 /// An engine with the singletons' pages mapped, the stand-ins installed, and their log.
-fn sounds_engine() -> (Engine, Log) {
+pub(crate) fn sounds_engine() -> (Engine, Log) {
     let (mut e, _) = engine(true);
     for page in [0x011d_e000u32, 0x011f_7000] {
         if !e.mem.is_mapped(page) {
@@ -83,12 +83,12 @@ fn sounds_engine() -> (Engine, Log) {
 }
 
 /// The logged calls, the log emptied.
-fn taken(log: &Log) -> Vec<(u32, Vec<u32>)> {
+pub(crate) fn taken(log: &Log) -> Vec<(u32, Vec<u32>)> {
     std::mem::take(&mut *log.borrow_mut())
 }
 
 /// `ENTER`, then `calls`, then `LEAVE`, on the manager's critical section.
-fn locked(calls: &[(u32, Vec<u32>)]) -> Vec<(u32, Vec<u32>)> {
+pub(crate) fn locked(calls: &[(u32, Vec<u32>)]) -> Vec<(u32, Vec<u32>)> {
     let mut all = vec![(ENTER_CRITICAL_SECTION, vec![MESSAGE_PROCESSING_CS])];
     all.extend_from_slice(calls);
     all.push((LEAVE_CRITICAL_SECTION, vec![MESSAGE_PROCESSING_CS]));
@@ -96,7 +96,7 @@ fn locked(calls: &[(u32, Vec<u32>)]) -> Vec<(u32, Vec<u32>)> {
 }
 
 /// Calls `opcode` on `this` with `args` (the result 9 before); the result.
-fn run(e: &mut Engine, opcode: u32, this: u32, args: &[Vec<u8>]) -> f64 {
+pub(crate) fn run(e: &mut Engine, opcode: u32, this: u32, args: &[Vec<u8>]) -> f64 {
     let mut words = line(e, opcode, args);
     words[2] = this;
     e.mem.set_f64(RESULT, 9.0);
@@ -123,7 +123,7 @@ fn sound_form(e: &mut Engine, path: &[u8], length: u16) -> u32 {
 }
 
 /// A playing `BSGameSound` of `map_key`, file `path` and `sourceSound` `source`.
-fn game_sound(e: &mut Engine, map_key: u32, path: &[u8], source: u32) -> u32 {
+pub(crate) fn game_sound(e: &mut Engine, map_key: u32, path: &[u8], source: u32) -> u32 {
     let sound = e.mem.alloc(0x198);
     e.mem.set_u32(sound + GAME_SOUND_MAP_KEY, map_key);
     e.mem.write(sound + GAME_SOUND_FILE_PATH, path);
@@ -134,7 +134,7 @@ fn game_sound(e: &mut Engine, map_key: u32, path: &[u8], source: u32) -> u32 {
 }
 
 /// A scene object linked to `linked`: a `BSFadeNode` (`fade`) or another object.
-fn node(e: &mut Engine, fade: bool, linked: u32) -> u32 {
+pub(crate) fn node(e: &mut Engine, fade: bool, linked: u32) -> u32 {
     let vtable = e.mem.alloc(0x20);
     let answer = if fade { RETURN_THIS } else { FALSE_FN };
     e.mem.set_u32(vtable + IS_FADE_NODE, answer);
@@ -146,7 +146,7 @@ fn node(e: &mut Engine, fade: bool, linked: u32) -> u32 {
 
 /// The manager's map at `map`: one bucket per `buckets` item, each its chain of (key, value) in
 /// order (each key in its bucket, `key % size`).
-fn set_map(e: &mut Engine, map: u32, buckets: &[&[(u32, u32)]]) {
+pub(crate) fn set_map(e: &mut Engine, map: u32, buckets: &[&[(u32, u32)]]) {
     let size = buckets.len() as u32;
     let table = e.mem.alloc(4 * size);
     for (index, chain) in (0..).zip(buckets) {
@@ -167,7 +167,7 @@ fn set_map(e: &mut Engine, map: u32, buckets: &[&[(u32, u32)]]) {
 
 /// A reference (`refID` 0x00100002) whose `GetPos` answers its +0x30, there `(1.5, -2, 3.25)`,
 /// with the root node `root` (no render state for 0).
-fn reference(e: &mut Engine, root: u32) -> u32 {
+pub(crate) fn reference(e: &mut Engine, root: u32) -> u32 {
     let vtable = class(e, true, false);
     e.mem.set_u32(vtable + GET_POS, POSITION_OF);
     let refr = form(e, vtable, 0x3a, 0x0010_0002);
