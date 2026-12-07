@@ -178,7 +178,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0088_1450, &[0, PACKAGE, PACKAGE_B]), // Actor::GetPackage
     (0x008b_3d30, UNREAD),           // Actor::ClearLookAtTarget
     (0x0057_5d70, &[0, FORM]),       // TESObjectREFR::GetWorldSpace
-    (0x0056_ae10, UNREAD),           // SetPackageStartLocation (its extra data list's setter's)
+    (0x0041_ad00, UNREAD),           // the extra data list's SetPackageStartLocation
     (0x0098_0ae0, UNREAD),           // CombatController::UpdatePackageData
     (0x007b_3fa0, UNREAD),           // the acquire object's deleting destructor
     (0x0090_5330, UNREAD),           // the object list's remove (empties it)
@@ -191,7 +191,7 @@ const DOUBLES_2: &[(u32, &[u32])] = &[
     (0x0045_78c0, UNREAD),           // NiPoint3's difference
     (0x004a_7290, FLOATS),           // its squared length
     (0x0094_df60, BOOLS),            // the player sleeps or rests
-    (0x0045_11e0, BOOLS),            // TES::IsCellLoaded (the cell's load state's)
+    (DRAWN_CELL_LOADED, BOOLS),      // TES::IsCellLoaded (the cell's load state's)
     (0x006e_25d0, FLOATS),           // the patrol's travel time
     (0x0067_6280, &[0, 1, 6, 0x8000_0001]), // the package's count for the actor (bit 31: unsigned)
     (0x006e_2420, UNREAD),           // PathingRequest's constructor
@@ -274,15 +274,13 @@ const DOUBLES_4: &[(u32, &[u32])] = &[
 const QUIET: u32 = 0x0048_39c0;
 /// The fourth part's functions whose doubles the second part's world had (drawn, not registered).
 const TYPED_NOW_2: &[u32] = &[0x0090_7260, 0x0091_25b0];
-/// The cell references family's functions whose doubles the worlds had (drawn, not registered):
-/// `TES::IsCellLoaded` reads the cell's load state, `HasContainer` the base form's type.
-const CELL_REFS_NOW: &[u32] = &[0x0045_11e0, 0x0055_d310];
-/// The cell references family's functions whose doubles the worlds had, now doubled one level down:
-/// `SetPackageStartLocation`'s extra data list's setter, `GetPackageStartLocationCoord`'s record.
-const SET_PACKAGE_START_LOCATION: u32 = 0x0056_ae10;
-const EXTRA_SET_PACKAGE_START_LOCATION: u32 = 0x0041_ad00;
-const START_LOCATION_COORD: u32 = 0x0056_add0;
-const EXTRA_START_LOCATION: u32 = 0x0041_8b70;
+/// The places of the doubles the worlds had for two cell references natives, which run as
+/// themselves: their answers are still drawn, so the streams stay, but nothing is registered (they
+/// are not addresses). `TES::IsCellLoaded` reads the cell's load state, `HasContainer` the base
+/// form's type.
+const DRAWN_CELL_LOADED: u32 = 1;
+const DRAWN_HAS_CONTAINER: u32 = 2;
+const CELL_REFS_NOW: &[u32] = &[DRAWN_CELL_LOADED, DRAWN_HAS_CONTAINER];
 /// A reference's parent cell (+0x40) and a cell's load state (+0x26): 5 is loaded, 0 is not.
 const REFERENCE_CELL: u32 = 0x40;
 const CELL_STATE: u32 = 0x26;
@@ -326,7 +324,7 @@ const CONTROL_5: u32 = CONTROL + 0x5000;
 /// words each may answer (drawn from the fifth stream; registered only in the fifth part's worlds).
 const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0067_6140, &[0, TARGET, ACTOR]), // TESPackage::GetLocationReference
-    (0x0056_add0, &[ACTOR, FORM]),      // the start location's point (its record's)
+    (0x0041_8b70, &[ACTOR, FORM]),      // the extra data list's package start location record
     (0x0067_8670, FLOATS),              // the package's radius to its location
     (0x0067_87e0, FLOATS),              // its radius to its target
     (0x0088_59e0, BOOLS),               // the actor's test of a reference
@@ -475,7 +473,7 @@ const DOUBLES_6: &[(u32, &[u32])] = &[
     (0x0057_6260, &[0, ITEM_6]),                        // TESObjectREFR::GetInventoryItem
     (0x006d_cee0, UNREAD),                              // PathingLocation at a point
     (0x006d_6200, UNREAD),                              // Pathing::ComputeLowPathDistance
-    (0x0055_d310, &[0, 0, 1]),                          // HasContainer (drawn, runs as itself)
+    (DRAWN_HAS_CONTAINER, &[0, 0, 1]),                  // HasContainer (drawn, runs as itself)
     (0x0089_2e90, UNREAD),                              // the hand-over to a container
     (0x0057_3170, UNREAD),                              // TESObjectREFR::Activate
     (0x008b_8e90, BOOLS),                               // Actor::IsInFaction
@@ -1089,10 +1087,6 @@ impl World {
     /// part's world stays as it was.
     fn seed_part_2(&mut self, e: &mut Engine) {
         for (k, (addr, answers)) in DOUBLES_2.iter().enumerate() {
-            let addr = &match *addr {
-                SET_PACKAGE_START_LOCATION => EXTRA_SET_PACKAGE_START_LOCATION,
-                addr => addr,
-            };
             let block = block(DOUBLES.len() + k);
             for i in 0..8 {
                 let answer = self.pick2(answers);
@@ -1128,7 +1122,7 @@ impl World {
         // `TES::IsCellLoaded` runs as itself: the cell the actors and the form are in has the load
         // state the double's first answer gave (no picks, so the streams stay); the record is in
         // none.
-        let loaded = e.mem.u32(block(double_index(0x0045_11e0)) + 4) as u8 != 0;
+        let loaded = e.mem.u32(block(double_index(DRAWN_CELL_LOADED)) + 4) as u8 != 0;
         let location = self.resolve(LOCATION);
         e.mem.set_u8(
             location + CELL_STATE,
@@ -1490,10 +1484,6 @@ impl World {
             if IN_PLACE_5.contains(addr) {
                 continue;
             }
-            let addr = &match *addr {
-                START_LOCATION_COORD => EXTRA_START_LOCATION,
-                addr => addr,
-            };
             e.register_double(*addr, move |e, a| {
                 let n = e.mem.u32(block);
                 e.mem.set_u32(block, n + 1);
@@ -3048,7 +3038,7 @@ fn the_seeds_reach_every_branch() {
         |e, seen| {
             vec![
                 seen[0] & 0xff == 0,
-                calls(e, 0x0056_ae10) > 0,
+                calls(e, 0x0041_ad00) > 0,
                 calls(e, 0x0098_0ae0) > 0,
                 calls(e, 0x0067_59e0) > 0,
             ]
@@ -3679,7 +3669,7 @@ fn the_fifth_part_reaches_every_branch() {
             vec![
                 calls(e, 0x0067_5de0) > 0,
                 slot_calls(e, 0x1f4) > 0,
-                calls_5(e, 0x0056_add0) > 0,
+                calls_5(e, 0x0041_8b70) > 0,
                 calls(e, 0x0067_5de0) == 0 && slot_calls(e, 0x1f4) == 0,
             ]
         },
