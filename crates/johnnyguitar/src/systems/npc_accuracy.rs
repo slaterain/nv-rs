@@ -102,7 +102,7 @@ fn extra_field(e: &mut Engine, refr: u32, kind: u32) -> u32 {
 // GetPermanentBaseForm.
 /// The reference's base before leveling: its `ExtraLeveledCreature`'s original base when it has
 /// one, else its base.
-fn permanent_base(e: &mut Engine, refr: u32) -> u32 {
+pub(crate) fn permanent_base(e: &mut Engine, refr: u32) -> u32 {
     let original = extra_field(e, refr, EXTRA_LEVELED_CREATURE);
     if original != 0 {
         return original;
