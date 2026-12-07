@@ -1,13 +1,12 @@
 //! The runtime pieces of the translation's `units/crt/misc9.rs` (batch core-012): the start-up's
-//! `___security_init_cookie`, `__tmainCRTStartup`, `___crtGetEnvironmentStringsA` and `__setargv`
-//! (LIBCMT of MSVC 2008). The wide `__tsopen_nolock` of the same file is [`super::lowio`]'s, beside
-//! the narrow one whose instructions it shares.
+//! `___security_init_cookie`, `___crtGetEnvironmentStringsA` and `__setargv` (LIBCMT of MSVC 2008).
+//! The wide `__tsopen_nolock` of the same file is [`super::lowio`]'s, beside the narrow one whose
+//! instructions it shares.
 //!
-//! `__tmainCRTStartup`'s SEH frame is not modelled, as in its translation: the exe goes on after
-//! `fast_error_exit`, `_amsg_exit` and `exit` as after any call, and so does this. `_heap_init`,
-//! `fast_error_exit`, `_RTC_Initialize`, `_ioinit`, `_cexit`, `___initmbctable`, the game's
-//! `WinMain`, the heap's `_malloc_crt` and `free` (overridable) and the imports are called by
-//! address.
+//! `__tmainCRTStartup` (`00ecc35d`) stays translated: JIP LN NVSE's seam `0x00ECC46B` (G112, its
+//! call of `WinMain`) lies inside it, and a member of a family on by default holds no seam
+//! (`no_member_of_a_family_on_by_default_holds_a_seam`). `___initmbctable`, the heap's
+//! `_malloc_crt` and `free` (overridable) and the imports are called by address.
 //!
 //! No floats.
 
@@ -20,18 +19,15 @@ const SECURITY_COOKIE_COMPLEMENT: u32 = 0x011c_16c0;
 const DEFAULT_COOKIE: u32 = 0xbb40_e64e;
 /// The KERNEL32 import slots (stdcall): `GetSystemTimeAsFileTime` (`00fdf184`),
 /// `GetCurrentProcessId` (`00fdf258`), `GetCurrentThreadId` (`00fdf1d0`), `GetTickCount`
-/// (`00fdf060`), `QueryPerformanceCounter` (`00fdf0a0`), `GetStartupInfoA` (`00fdf190`),
-/// `GetCommandLineA` (`00fdf18c`), `GetModuleFileNameA` (`00fdf150`), `GetEnvironmentStringsW`
-/// (`00fdf250`), `FreeEnvironmentStringsW` (`00fdf24c`), `GetEnvironmentStrings` (`00fdf248`),
-/// `FreeEnvironmentStringsA` (`00fdf244`), `WideCharToMultiByte` (`00fdf170`) and `GetLastError`
-/// (`00fdf094`).
+/// (`00fdf060`), `QueryPerformanceCounter` (`00fdf0a0`), `GetModuleFileNameA` (`00fdf150`),
+/// `GetEnvironmentStringsW` (`00fdf250`), `FreeEnvironmentStringsW` (`00fdf24c`),
+/// `GetEnvironmentStrings` (`00fdf248`), `FreeEnvironmentStringsA` (`00fdf244`),
+/// `WideCharToMultiByte` (`00fdf170`) and `GetLastError` (`00fdf094`).
 const IMPORT_GET_SYSTEM_TIME_AS_FILE_TIME: u32 = 0x00fd_f184;
 const IMPORT_GET_CURRENT_PROCESS_ID: u32 = 0x00fd_f258;
 const IMPORT_GET_CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
 const IMPORT_GET_TICK_COUNT: u32 = 0x00fd_f060;
 const IMPORT_QUERY_PERFORMANCE_COUNTER: u32 = 0x00fd_f0a0;
-const IMPORT_GET_STARTUP_INFO_A: u32 = 0x00fd_f190;
-const IMPORT_GET_COMMAND_LINE_A: u32 = 0x00fd_f18c;
 const IMPORT_GET_MODULE_FILE_NAME_A: u32 = 0x00fd_f150;
 const IMPORT_GET_ENVIRONMENT_STRINGS_W: u32 = 0x00fd_f250;
 const IMPORT_FREE_ENVIRONMENT_STRINGS_W: u32 = 0x00fd_f24c;
@@ -39,27 +35,16 @@ const IMPORT_GET_ENVIRONMENT_STRINGS: u32 = 0x00fd_f248;
 const IMPORT_FREE_ENVIRONMENT_STRINGS_A: u32 = 0x00fd_f244;
 const IMPORT_WIDE_CHAR_TO_MULTI_BYTE: u32 = 0x00fd_f170;
 const IMPORT_GET_LAST_ERROR: u32 = 0x00fd_f094;
-/// The runtime's functions called by address (cdecl): `_heap_init` (`00eddb6a`), `fast_error_exit`
-/// (`00ecc334`), `_RTC_Initialize` (`00eddb1e`), `_ioinit` (`00ed7e18`), `_cexit` (`00eccef1`),
-/// `___initmbctable` (`00ed417e`), `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`); the game's
-/// `WinMain` (`0086a850`, stdcall, four words).
-const HEAP_INIT: u32 = 0x00ed_db6a;
-const FAST_ERROR_EXIT: u32 = 0x00ec_c334;
-const RTC_INITIALIZE: u32 = 0x00ed_db1e;
-const IOINIT: u32 = 0x00ed_7e18;
-const CEXIT: u32 = 0x00ec_cef1;
+/// The runtime's functions called by address (cdecl): `___initmbctable` (`00ed417e`),
+/// `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`).
 const INITMBCTABLE: u32 = 0x00ed_417e;
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-const WIN_MAIN: u32 = 0x0086_a850;
-/// The image base (where the PE headers are) and the globals the start-up sets: `_acmdln`
-/// (`01271a98`), `_aenvptr` (`0126fdac`), `__mbctype_initialized` (`01271a90`), `_pgmname`
-/// (`012704b0`, 0x104 bytes) and its last byte's neighbour `012705b4`, `_pgmptr` (`0126fdd8`),
-/// `__argc` (`0126fdbc`), `__argv` (`0126fdc0`) and the environment kind
+/// The globals the start-up reads and sets: `_acmdln` (`01271a98`), `__mbctype_initialized`
+/// (`01271a90`), `_pgmname` (`012704b0`, 0x104 bytes) and its last byte's neighbour `012705b4`,
+/// `_pgmptr` (`0126fdd8`), `__argc` (`0126fdbc`), `__argv` (`0126fdc0`) and the environment kind
 /// `___crtGetEnvironmentStringsA` keeps (`012705b8`: 1 wide, 2 ANSI).
-const IMAGE_BASE: u32 = 0x0040_0000;
 const ACMDLN: u32 = 0x0127_1a98;
-const AENVPTR: u32 = 0x0126_fdac;
 const MBCTYPE_INITIALIZED: u32 = 0x0127_1a90;
 const PGMNAME: u32 = 0x0127_04b0;
 const PGMNAME_END: u32 = 0x0127_05b4;
@@ -106,84 +91,6 @@ pub fn security_init_cookie(e: &mut Engine) {
     }
     e.mem.set_u32(SECURITY_COOKIE, value);
     e.mem.set_u32(SECURITY_COOKIE_COMPLEMENT, !value);
-}
-
-/// Whether the image at `00400000` is managed: `MZ`, the `PE` signature, the optional header's
-/// magic 0x10b, more than 14 data directories and a nonzero CLR directory.
-fn managed_image(e: &Engine) -> bool {
-    if e.mem.u16(IMAGE_BASE) != 0x5a4d {
-        return false;
-    }
-    let header = e.mem.u32(IMAGE_BASE + 0x3c);
-    let at = |offset: u32| header.wrapping_add(IMAGE_BASE).wrapping_add(offset);
-    e.mem.u32(at(0)) == 0x4550
-        && e.mem.u16(at(0x18)) == 0x10b
-        && e.mem.u32(at(0x74)) > 0xe
-        && e.mem.u32(at(0xe8)) != 0
-}
-
-/// `_amsg_exit(number)`.
-fn amsg_exit(e: &mut Engine, number: u32) {
-    typed_call!(FAMILY, 0x00ec_cc55, super::runtime::amsg_exit(e, number));
-}
-
-// Typed from 00ecc35d
-/// `__tmainCRTStartup`, the GUI start-up, no arguments. Takes the `STARTUPINFOA`
-/// (`GetStartupInfoA`, a local) and whether the image is managed; runs `_heap_init(1)` (0:
-/// `fast_error_exit` 0x1c), `__mtinit` (0: `fast_error_exit` 0x10), `_RTC_Initialize`, `_ioinit`
-/// (negative: `_amsg_exit` 0x1b), keeps `GetCommandLineA` in `_acmdln` and
-/// `___crtGetEnvironmentStringsA` in `_aenvptr`, runs `__setargv` (negative: `_amsg_exit` 8),
-/// `_setenvp` (negative: `_amsg_exit` 9) and `_cinit(1)` (nonzero: `_amsg_exit` with it); then
-/// calls `WinMain(00400000, 0, _wincmdln(), show)` with the start-up's `wShowWindow` when its
-/// `dwFlags` has `STARTF_USESHOWWINDOW`, else `SW_SHOWDEFAULT` (10). An unmanaged image then calls
-/// `exit` with `WinMain`'s answer; `_cexit` follows. Answers `WinMain`'s answer.
-pub fn tmain_crt_startup(e: &mut Engine) -> u32 {
-    e.with_stack(0x44, |e, startup| {
-        let startup = startup.addr();
-        e.call(IMPORT_GET_STARTUP_INFO_A, &args![startup]);
-        let managed = managed_image(e);
-        if e.call(HEAP_INIT, &args![1u32]).u32() == 0 {
-            e.call(FAST_ERROR_EXIT, &args![0x1cu32]);
-        }
-        let threads: u32 = typed_call!(FAMILY, 0x00ed_1327, super::threads::mtinit(e));
-        if threads == 0 {
-            e.call(FAST_ERROR_EXIT, &args![0x10u32]);
-        }
-        e.call(RTC_INITIALIZE, &args![]);
-        if signed(e.call(IOINIT, &args![]).u32()) < 0 {
-            amsg_exit(e, 0x1b);
-        }
-        let command_line = e.call(IMPORT_GET_COMMAND_LINE_A, &args![]).u32();
-        e.mem.set_u32(ACMDLN, command_line);
-        let environment: u32 = typed_call!(FAMILY, 0x00ed_d9e7, crt_get_environment_strings_a(e));
-        e.mem.set_u32(AENVPTR, environment);
-        let parsed: u32 = typed_call!(FAMILY, 0x00ed_d92c, setargv(e));
-        if signed(parsed) < 0 {
-            amsg_exit(e, 8);
-        }
-        let set: i32 = typed_call!(FAMILY, 0x00ed_d6b4, super::misc6::setenvp(e));
-        if set < 0 {
-            amsg_exit(e, 9);
-        }
-        let initialized: u32 = typed_call!(FAMILY, 0x00ec_cd14, super::glue::cinit(e, 1u32));
-        if initialized != 0 {
-            amsg_exit(e, initialized);
-        }
-        let arguments: u32 = typed_call!(FAMILY, 0x00ed_d655, super::misc6::wincmdln(e));
-        let show = if e.mem.u8(startup + 0x2c) & 1 != 0 {
-            u32::from(e.mem.u16(startup + 0x30))
-        } else {
-            10
-        };
-        let answer = e
-            .call(WIN_MAIN, &args![IMAGE_BASE, 0u32, arguments, show])
-            .u32();
-        if !managed {
-            typed_call!(FAMILY, 0x00ec_cec5, super::glue::exit(e, answer));
-        }
-        e.call(CEXIT, &args![]);
-        answer
-    })
 }
 
 /// The end of a block of zero-terminated strings that ends with an empty one, from `start`, as the
@@ -374,7 +281,6 @@ pub fn setargv(e: &mut Engine) -> u32 {
 pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00ed_db9a, security_init_cookie()),
-        entry!(0x00ec_c35d, tmain_crt_startup() -> u32),
         entry!(0x00ed_d9e7, crt_get_environment_strings_a() -> u32),
         entry!(0x00ed_d92c, setargv() -> u32),
     ]

@@ -87,19 +87,27 @@ fn locales(e: &mut Engine, handle: u32, own: u32) {
 fn area(e: &mut Engine) {
     world(e);
     e.map(AREA, 0x1000);
+    e.map(0x0127_1000, 0x1000);
 }
 
+/// The pairs, and one equal through the terminator with units apart after it (9).
 #[test]
 fn wcsncmp() {
     Diff::new(entry!(0x00ee_5a8b, misc6::wcsncmp(u32, u32, u32) -> i32))
         .common()
         .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
             Input::Of(&[0, 1, 2, 3, 6, 0x10]),
         ])
         .setup(|e, case| {
             area(e);
-            let (a, b) = pair(e, case.word(0));
+            let (a, b) = if case.word(0) == 9 {
+                wide(e, AREA, "ab\0X");
+                wide(e, AREA + 0x40, "ab\0Y");
+                (AREA, AREA + 0x40)
+            } else {
+                pair(e, case.word(0))
+            };
             vec![a, b, case.word(1)]
         })
         .run()
@@ -242,7 +250,8 @@ fn processing_throw() {
 
 /// The specification's count of handler types (0 to 3), the thrown object's count of catchable
 /// types (0 to 2) and which descriptors they have, so that none, the first, a later one or several
-/// match.
+/// match; and no specification (the flag): `_inconsistency` and `terminate` stand in and return,
+/// and both sides stop at the read of the null specification after them.
 #[test]
 fn is_in_exception_spec() {
     Diff::new(entry!(0x00ec_e581, misc6::is_in_exception_spec(u32, u32) -> u8))
@@ -251,10 +260,18 @@ fn is_in_exception_spec() {
             Input::Of(&[2, 0, 1, 3, 0xffff_ffff]),
             Input::Of(&[2, 0, 1]),
             Input::Of(&[0, 1, 2, 3]),
+            Input::Flag,
         ])
+        .expect_stops(|case| case.word(3) != 0)
         .setup(|e, case| {
             area(e);
             descriptors(e);
+            for (at, tag) in [(0x00ed_1500, 0x1500), (0x00ed_14b4, 0x14b4)] {
+                e.register_double(at, move |e, _| {
+                    log(e, tag, 0);
+                    ret(0)
+                });
+            }
             let kinds = [INT, FLOAT, UNNAMED, INT_TOO];
             let (spec, entries, record, throw, array) = (
                 AREA + 0x500,
@@ -278,7 +295,7 @@ fn is_in_exception_spec() {
                 let kind = (j + case.word(2)) as usize % kinds.len();
                 e.mem.set_u32(catchable + 4, kinds[kind]);
             }
-            vec![spec, record]
+            vec![if case.word(3) != 0 { 0 } else { spec }, record]
         })
         .run()
         .assert_same();

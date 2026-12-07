@@ -6,7 +6,8 @@
 //!
 //! `__init_ctype`'s stack cookie check is left out, as in its translation. The heap's
 //! `_malloc_crt`, `_calloc_crt` and `free` (overridable), `__crtLCMapStringA`, `__getlocaleinfo`,
-//! `std::exception`'s copy constructor, the imports and the signal handlers are called by address.
+//! `std::exception`'s copy constructor, `__tmainCRTStartup` (translated: its seam), the imports and
+//! the signal handlers are called by address.
 //!
 //! No floats.
 
@@ -21,6 +22,8 @@ const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
 const LC_MAP_STRING_A: u32 = 0x00ed_0883;
+/// `__tmainCRTStartup` (`00ecc35d`, no arguments).
+const TMAIN_CRT_STARTUP: u32 = 0x00ec_c35d;
 /// The `GetCPInfo` (`00fdf1d8`, stdcall: code page, `CPINFO`) and `InterlockedDecrement`
 /// (`00fdf1c4`) import slots.
 const GET_CP_INFO: u32 = 0x00fd_f1d8;
@@ -275,10 +278,10 @@ pub fn tmain_crt_startup_filter(_e: &mut Engine) -> u32 {
 
 // Typed from 00ecc4db
 /// `_WinMainCRTStartup`, the process entry point, no arguments: `__security_init_cookie`, then a
-/// tail jump to `__tmainCRTStartup`, whose answer is this one's.
+/// tail jump to `__tmainCRTStartup` (by address), whose answer is this one's.
 pub fn win_main_crt_startup(e: &mut Engine) -> u32 {
     typed_call!(FAMILY, 0x00ed_db9a, super::misc9::security_init_cookie(e));
-    typed_call!(FAMILY, 0x00ec_c35d, super::misc9::tmain_crt_startup(e))
+    e.call(TMAIN_CRT_STARTUP, &args![]).u32()
 }
 
 /// The thread's data (`_getptd`).

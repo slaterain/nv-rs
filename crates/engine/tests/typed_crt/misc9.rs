@@ -1,12 +1,9 @@
 //! The start-up (`engine_typed::crt::misc9`), each against its translation.
 //!
 //! What stands in, each logging its words and answering what the case's control word says: the
-//! clock and id imports for the cookie; for `__tmainCRTStartup` every step it calls (`_heap_init`,
-//! `__mtinit`, `_RTC_Initialize`, `_ioinit`, `_amsg_exit`, `fast_error_exit`, the command line and
-//! environment set-ups, `_cinit`, `WinMain`, `exit`, `_cexit`), several of them the family's or
-//! another batch's, so that test names no family ([`Common::by_address`]); the environment imports
-//! and the heap's `_malloc_crt` and `free`; `___initmbctable`, `GetModuleFileNameA` and
-//! `parse_cmdline` (the family's) for `__setargv`.
+//! clock and id imports for the cookie; the environment imports and the heap's `_malloc_crt` and
+//! `free`; `___initmbctable`, `GetModuleFileNameA` and `parse_cmdline` (the family's) for
+//! `__setargv`, so that test names no family ([`Common::by_address`]).
 
 use super::*;
 use engine_typed::crt::misc9;
@@ -14,11 +11,11 @@ use engine_typed::crt::misc9;
 const AREA: u32 = 0x0509_0000;
 const CONTROL: u32 = AREA + 0xff0;
 const COUNT: u32 = AREA + 0xff4;
-const IMAGE: u32 = 0x0040_0000;
 
 fn area(e: &mut Engine) {
     world(e);
     e.map(AREA, 0x1000);
+    e.map(0x0127_1000, 0x1000);
 }
 
 /// A stand-in at `at` that logs its words under `tag` and answers the control word at `answer`.
@@ -70,102 +67,6 @@ fn security_init_cookie() {
                 e.mem.set_u32(a[0], 0x0004_0000 * all);
                 e.mem.set_u32(a[0] + 4, 0x0050_0000 * all);
                 ret(1)
-            });
-            vec![]
-        })
-        .run()
-        .assert_same();
-}
-
-/// The image's headers: no `MZ`, a managed image, an unmanaged one (no CLR directory), the wrong
-/// optional header magic, too few data directories, and no `PE` signature.
-fn image(e: &mut Engine, kind: u32) {
-    e.map(IMAGE, 0x1000);
-    if kind == 0 {
-        return;
-    }
-    e.mem.set_u16(IMAGE, 0x5a4d);
-    e.mem.set_u32(IMAGE + 0x3c, 0x100);
-    let header = IMAGE + 0x100;
-    e.mem
-        .set_u32(header, if kind == 5 { 0x4551 } else { 0x4550 });
-    e.mem
-        .set_u16(header + 0x18, if kind == 3 { 0x20b } else { 0x10b });
-    e.mem
-        .set_u32(header + 0x74, if kind == 4 { 0xe } else { 0x10 });
-    e.mem
-        .set_u32(header + 0xe8, if kind == 2 { 0 } else { 0x2000 });
-}
-
-/// Every step of the start-up stands in. The control word's bits: 0 `_heap_init` fails, 1
-/// `__mtinit` fails, 2 `_ioinit` answers negative, 3 `__setargv` does, 4 `_setenvp` does, 5
-/// `_cinit` answers 0x1f; the start-up information with or without `STARTF_USESHOWWINDOW`.
-#[test]
-fn tmain_crt_startup() {
-    Diff::new(entry!(0x00ec_c35d, misc9::tmain_crt_startup() -> u32))
-        .by_address()
-        .inputs(&[
-            Input::Of(&[2, 0, 1, 3, 4, 5]),
-            Input::Of(&[0, 1, 2, 4, 8, 0x10, 0x20, 0x3f]),
-            Input::Flag,
-        ])
-        .setup(|e, case| {
-            area(e);
-            image(e, case.word(0));
-            let bits = case.word(1);
-            let answers = AREA + 0x100;
-            for (k, answer) in [
-                u32::from(bits & 1 == 0),
-                u32::from(bits & 2 == 0),
-                if bits & 4 != 0 { 0xffff_fff0 } else { 0 },
-                if bits & 8 != 0 { 0xffff_ffff } else { 0 },
-                if bits & 0x10 != 0 { 0xffff_ffff } else { 0 },
-                if bits & 0x20 != 0 { 0x1f } else { 0 },
-                AREA + 0x200,
-                AREA + 0x300,
-                AREA + 0x400,
-                0x2a,
-                0,
-            ]
-            .iter()
-            .enumerate()
-            {
-                e.mem.set_u32(answers + 4 * k as u32, *answer);
-            }
-            for (at, tag, k) in [
-                (0x00ed_db6a, 0xdb6a, 0),
-                (0x00ed_1327, 0x1327, 1),
-                (0x00ed_7e18, 0x7e18, 2),
-                (0x00ed_d92c, 0xd92c, 3),
-                (0x00ed_d6b4, 0xd6b4, 4),
-                (0x00ec_cd14, 0xcd14, 5),
-                (0x00fd_f18c, 0xf18c, 6),
-                (0x00ed_d9e7, 0xd9e7, 7),
-                (0x00ed_d655, 0xd655, 8),
-                (0x00ec_c334, 0xc334, 10),
-                (0x00ec_cc55, 0xcc55, 10),
-                (0x00ed_db1e, 0xdb1e, 10),
-                (0x00ec_cec5, 0xcec5, 10),
-                (0x00ec_cef1, 0xcef1, 10),
-            ] {
-                stand_in(e, at, tag, answers + 4 * k);
-            }
-            e.register_double(0x0086_a850, move |e, a| {
-                for w in &a[..4] {
-                    log(e, 0xa850, *w);
-                }
-                ret(e.mem.u32(answers + 4 * 9))
-            });
-            let show = case.word(2);
-            e.mem.set_u32(CONTROL, show);
-            e.register(0x00fd_f190, |e, a| {
-                log(e, 0xf190, 0);
-                for i in 0..0x11 {
-                    e.mem.set_u32(a[0] + 4 * i, 0);
-                }
-                e.mem.set_u32(a[0] + 0x2c, 0x100 | e.mem.u32(CONTROL));
-                e.mem.set_u16(a[0] + 0x30, 3);
-                ret(0)
             });
             vec![]
         })

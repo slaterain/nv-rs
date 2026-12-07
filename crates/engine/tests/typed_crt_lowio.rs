@@ -707,35 +707,34 @@ fn free_handle(e: &Engine) {
 
 /// The arguments: every access, creation, attribute and text-mode flag, the share flags (one
 /// bad), the permission modes against `_umask`, and `_get_fmode`'s default.
-fn arguments(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[
-                0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701,
-                0x8200, 0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008,
-                0x8009, 0x1_4009, 0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000,
-                0x2_4000, 0x4_4301, 0x1_0302, 0x2_0000,
-            ]),
-            Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
-            Input::Of(&[0x180, 0x100, 0x80]),
-            Input::Of(&[0, 0x80]),
-            Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
-        ])
-        .setup(with(move |e, case| {
-            free_handle(e);
-            e.mem.set_u32(UMASK, case.word(3));
-            script(e, S_FMODE, &[case.word(4)]);
-            vec![
-                RESULT,
-                FLAG,
-                path(wide),
-                case.word(0),
-                case.word(1),
-                case.word(2),
-            ]
-        }))
-        .run()
-        .assert_same();
+const ARGUMENTS: &[Input] = &[
+    Input::Of(&[
+        0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701, 0x8200,
+        0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008, 0x8009, 0x1_4009,
+        0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000, 0x2_4000, 0x4_4301, 0x1_0302,
+        0x2_0000,
+    ]),
+    Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
+    Input::Of(&[0x180, 0x100, 0x80]),
+    Input::Of(&[0, 0x80]),
+    Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
+];
+
+/// [`ARGUMENTS`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn arguments(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        e.mem.set_u32(UMASK, case.word(3));
+        script(e, S_FMODE, &[case.word(4)]);
+        vec![
+            RESULT,
+            FLAG,
+            path(wide),
+            case.word(0),
+            case.word(1),
+            case.word(2),
+        ]
+    })
 }
 
 /// The open's failures and file types, by scenario, over a few flags: no handle, the create
@@ -743,214 +742,208 @@ fn arguments(diff: Diff, wide: bool) {
 /// without an error, a device, a pipe, `_get_fmode` failing or answering binary or UTF-8, the
 /// reopen of a write-only file opened to read its mark failing or not, and another `CreateFileA` in
 /// the create's import word for an open, a retried open and an open then reopened.
-fn failures(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
-            Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
-        ])
-        .setup(with(move |e, case| {
-            free_handle(e);
-            if case.word(0) >= 11 {
-                e.mem.set_u32(create_file(wide), OTHER_CREATE_FILE_A);
+const FAILURES: &[Input] = &[
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+    Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
+];
+
+/// [`FAILURES`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn failures(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        if case.word(0) >= 11 {
+            e.mem.set_u32(create_file(wide), OTHER_CREATE_FILE_A);
+        }
+        match case.word(0) {
+            0 => {
+                e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
+                script(e, S_INIT, &[0]);
             }
-            match case.word(0) {
-                0 => {
-                    e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
-                    script(e, S_INIT, &[0]);
-                }
-                1 => {
-                    script(e, S_CREATE, &[NONE]);
-                    script(e, S_ERROR, &[2]);
-                }
-                2 => {
-                    script(e, S_CREATE, &[NONE, 0x504]);
-                    script(e, S_ERROR, &[5]);
-                }
-                3 => script(e, S_TYPE, &[0]),
-                4 => {
-                    script(e, S_TYPE, &[0]);
-                    script(e, S_ERROR, &[6]);
-                }
-                5 => script(e, S_TYPE, &[2]),
-                6 => script(e, S_TYPE, &[3]),
-                7 => {
-                    script(e, S_FMODE, &[0x8000]);
-                    script(e, S_FMODE_ANSWER, &[0x16]);
-                }
-                8 => script(e, S_FMODE, &[0x4_0000]),
-                9 => {
-                    script(e, S_CREATE, &[0x500, NONE]);
-                    script(e, S_ERROR, &[5]);
-                }
-                11 => {}
-                12 => {
-                    script(e, S_CREATE, &[NONE, 0x504]);
-                    script(e, S_ERROR, &[5]);
-                }
-                _ => script(e, S_CREATE, &[0x500, 0x504]),
+            1 => {
+                script(e, S_CREATE, &[NONE]);
+                script(e, S_ERROR, &[2]);
             }
-            vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
-        }))
-        .run()
-        .assert_same();
+            2 => {
+                script(e, S_CREATE, &[NONE, 0x504]);
+                script(e, S_ERROR, &[5]);
+            }
+            3 => script(e, S_TYPE, &[0]),
+            4 => {
+                script(e, S_TYPE, &[0]);
+                script(e, S_ERROR, &[6]);
+            }
+            5 => script(e, S_TYPE, &[2]),
+            6 => script(e, S_TYPE, &[3]),
+            7 => {
+                script(e, S_FMODE, &[0x8000]);
+                script(e, S_FMODE_ANSWER, &[0x16]);
+            }
+            8 => script(e, S_FMODE, &[0x4_0000]),
+            9 => {
+                script(e, S_CREATE, &[0x500, NONE]);
+                script(e, S_ERROR, &[5]);
+            }
+            11 => {}
+            12 => {
+                script(e, S_CREATE, &[NONE, 0x504]);
+                script(e, S_ERROR, &[5]);
+            }
+            _ => script(e, S_CREATE, &[0x500, 0x504]),
+        }
+        vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+    })
 }
 
 /// A text file opened read-write: the trailing Ctrl-Z cut off or not, every seek and the cut
 /// failing, a negative end, and a device or pipe, which is left alone.
-fn ctrl_z(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
-            Input::Of(&[0x4002, 0x4302, 0x4102]),
-            Input::Of(&[1, 2, 3]),
-        ])
-        .setup(with(move |e, case| {
-            free_handle(e);
-            script(e, S_TYPE, &[case.word(2)]);
-            script(e, S_READ_BYTES, &[0x1a]);
-            match case.word(0) {
-                0 => {}
-                1 => script(e, S_CHSIZE, &[NONE]),
-                2 => script(e, S_READ_BYTES, &[0x61]),
-                3 => script(e, S_READ, &[1]),
-                4 => {
-                    script(e, S_SEEK, &[NONE, 0]);
-                    script(e, S_ERROR, &[0x83]);
-                }
-                5 => {
-                    script(e, S_SEEK, &[NONE, 0]);
-                    script(e, S_ERROR, &[6]);
-                }
-                6 => {
-                    script(e, S_SEEK, &[0x40, NONE]);
-                    script(e, S_ERROR, &[6]);
-                }
-                7 => script(e, S_SEEK, &[0x8000_0010, 0]),
-                _ => script(e, S_SEEK, &[NONE, 0]),
+const CTRL_Z: &[Input] = &[
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+    Input::Of(&[0x4002, 0x4302, 0x4102]),
+    Input::Of(&[1, 2, 3]),
+];
+
+/// [`CTRL_Z`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn ctrl_z(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        script(e, S_TYPE, &[case.word(2)]);
+        script(e, S_READ_BYTES, &[0x1a]);
+        match case.word(0) {
+            0 => {}
+            1 => script(e, S_CHSIZE, &[NONE]),
+            2 => script(e, S_READ_BYTES, &[0x61]),
+            3 => script(e, S_READ, &[1]),
+            4 => {
+                script(e, S_SEEK, &[NONE, 0]);
+                script(e, S_ERROR, &[0x83]);
             }
-            vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
-        }))
-        .run()
-        .assert_same();
+            5 => {
+                script(e, S_SEEK, &[NONE, 0]);
+                script(e, S_ERROR, &[6]);
+            }
+            6 => {
+                script(e, S_SEEK, &[0x40, NONE]);
+                script(e, S_ERROR, &[6]);
+            }
+            7 => script(e, S_SEEK, &[0x8000_0010, 0]),
+            _ => script(e, S_SEEK, &[NONE, 0]),
+        }
+        vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+    })
 }
 
 /// The byte-order marks: each access and creation, each Unicode mode, an empty file or not (by its
 /// low or high word), the mark read (each answer and mark) and written (whole, a byte at a time,
 /// failing), and each seek of the step failing.
-fn marks(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[0, 1, 2]),
-            Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
-            Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
-            Input::Of(&[0x40, 0, 1]),
-            Input::Of(&[3, 2, NONE, 1]),
-            Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
-            Input::Of(&[WHOLE, 1, NONE]),
-            Input::Of(&[0, 1, 2]),
-        ])
-        .max_cases(600)
-        .setup(with(move |e, case| {
-            free_handle(e);
-            let end = case.word(3);
-            let fails = case.word(7);
-            script(
-                e,
-                S_SEEK,
-                &[
-                    if end == 1 { 0 } else { end },
-                    if fails == 1 { NONE } else { 0 },
-                    if fails == 2 { NONE } else { 0 },
-                ],
-            );
-            script(e, S_SEEK_HIGH, &[u32::from(end == 1), 0]);
-            script(e, S_ERROR, &[6]);
-            script(e, S_READ, &[case.word(4)]);
-            script(e, S_READ_BYTES, &[case.word(5)]);
-            let write = case.word(6);
-            if write == 1 {
-                script(e, S_WRITE, &[1, WHOLE]);
-            } else {
-                script(e, S_WRITE, &[write]);
-            }
-            let flags = case.word(0) | case.word(1) | case.word(2);
-            vec![RESULT, FLAG, path(wide), flags, 0x40, 0x180]
-        }))
-        .run()
-        .assert_same();
+const MARKS: &[Input] = &[
+    Input::Of(&[0, 1, 2]),
+    Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
+    Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
+    Input::Of(&[0x40, 0, 1]),
+    Input::Of(&[3, 2, NONE, 1]),
+    Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
+    Input::Of(&[WHOLE, 1, NONE]),
+    Input::Of(&[0, 1, 2]),
+];
+
+/// [`MARKS`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn marks(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        let end = case.word(3);
+        let fails = case.word(7);
+        script(
+            e,
+            S_SEEK,
+            &[
+                if end == 1 { 0 } else { end },
+                if fails == 1 { NONE } else { 0 },
+                if fails == 2 { NONE } else { 0 },
+            ],
+        );
+        script(e, S_SEEK_HIGH, &[u32::from(end == 1), 0]);
+        script(e, S_ERROR, &[6]);
+        script(e, S_READ, &[case.word(4)]);
+        script(e, S_READ_BYTES, &[case.word(5)]);
+        let write = case.word(6);
+        if write == 1 {
+            script(e, S_WRITE, &[1, WHOLE]);
+        } else {
+            script(e, S_WRITE, &[write]);
+        }
+        let flags = case.word(0) | case.word(1) | case.word(2);
+        vec![RESULT, FLAG, path(wide), flags, 0x40, 0x180]
+    })
 }
 
 /// The open helper: no result pointer, no path, the secure flag against the mode, and the open
 /// succeeding, failing with the handle locked, failing before it, and finding no handle. Every way
 /// the open fails with the flag set has cleared the handle's `FOPEN` already, so the last
 /// (4) has another thread open the entry again meanwhile, for the clearing here to show.
-fn helper(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[1, 0]),
-            Input::Of(&[1, 0]),
-            Input::Of(&[1, 0]),
-            Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
-            Input::Of(&[0, 1, 2, 3, 4]),
-        ])
-        .setup(with(move |e, case| {
-            free_handle(e);
-            let share = match case.word(4) {
-                1 | 4 => {
-                    script(e, S_CREATE, &[NONE]);
-                    script(e, S_ERROR, &[2]);
-                    if case.word(4) == 4 {
-                        e.mem.set_u32(STICKY, entry(7) + 4);
-                    }
-                    0x40
+const HELPER: &[Input] = &[
+    Input::Of(&[1, 0]),
+    Input::Of(&[1, 0]),
+    Input::Of(&[1, 0]),
+    Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
+    Input::Of(&[0, 1, 2, 3, 4]),
+];
+
+/// [`HELPER`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn helper(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        let share = match case.word(4) {
+            1 | 4 => {
+                script(e, S_CREATE, &[NONE]);
+                script(e, S_ERROR, &[2]);
+                if case.word(4) == 4 {
+                    e.mem.set_u32(STICKY, entry(7) + 4);
                 }
-                2 => 0x50,
-                3 => {
-                    e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
-                    script(e, S_INIT, &[0]);
-                    0x40
-                }
-                _ => 0x40,
-            };
-            vec![
-                path(wide) * case.word(1),
-                0x8000,
-                share,
-                case.word(3),
-                RESULT * case.word(0),
-                case.word(2),
-            ]
-        }))
-        .run()
-        .assert_same();
+                0x40
+            }
+            2 => 0x50,
+            3 => {
+                e.mem.set_u32(LOCK_TABLE + 8 * 0xb, 0);
+                script(e, S_INIT, &[0]);
+                0x40
+            }
+            _ => 0x40,
+        };
+        vec![
+            path(wide) * case.word(1),
+            0x8000,
+            share,
+            case.word(3),
+            RESULT * case.word(0),
+            case.word(2),
+        ]
+    })
 }
 
 /// `_sopen_s`: no result pointer, no path, a bad mode, each kind of access, and the open failing.
-fn secure(diff: Diff, wide: bool) {
-    diff.common()
-        .inputs(&[
-            Input::Of(&[1, 0]),
-            Input::Of(&[0x180, 1]),
-            Input::Of(&[0x8000, 0x4_0301, 0x8003]),
-            Input::Of(&[0, 1]),
-        ])
-        .setup(with(move |e, case| {
-            free_handle(e);
-            if case.word(3) != 0 {
-                script(e, S_CREATE, &[NONE]);
-                script(e, S_ERROR, &[2]);
-            }
-            vec![
-                RESULT,
-                path(wide) * case.word(0),
-                case.word(2),
-                0x40,
-                case.word(1),
-            ]
-        }))
-        .run()
-        .assert_same();
+const SECURE: &[Input] = &[
+    Input::Of(&[1, 0]),
+    Input::Of(&[0x180, 1]),
+    Input::Of(&[0x8000, 0x4_0301, 0x8003]),
+    Input::Of(&[0, 1]),
+];
+
+/// [`SECURE`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn secure(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        if case.word(3) != 0 {
+            script(e, S_CREATE, &[NONE]);
+            script(e, S_ERROR, &[2]);
+        }
+        vec![
+            RESULT,
+            path(wide) * case.word(0),
+            case.word(2),
+            0x40,
+            case.word(1),
+        ]
+    })
 }
 
 /// The open's path: narrow, or wide for the wide build.
@@ -971,100 +964,160 @@ fn create_file(wide: bool) -> u32 {
     }
 }
 
-fn tsopen_nolock() -> Diff {
+#[test]
+fn tsopen_nolock_arguments() {
     Diff::new(entry!(
         0x00ee_311d,
         lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
     ))
-}
-
-fn wtsopen_nolock() -> Diff {
-    Diff::new(entry!(
-        0x00ee_50ef,
-        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-}
-
-#[test]
-fn tsopen_nolock_arguments() {
-    arguments(tsopen_nolock(), false);
+    .common()
+    .inputs(ARGUMENTS)
+    .setup(arguments(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wtsopen_nolock_arguments() {
-    arguments(wtsopen_nolock(), true);
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(ARGUMENTS)
+    .setup(arguments(true))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn tsopen_nolock_failures() {
-    failures(tsopen_nolock(), false);
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(FAILURES)
+    .setup(failures(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wtsopen_nolock_failures() {
-    failures(wtsopen_nolock(), true);
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(FAILURES)
+    .setup(failures(true))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn tsopen_nolock_ctrl_z() {
-    ctrl_z(tsopen_nolock(), false);
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(CTRL_Z)
+    .setup(ctrl_z(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wtsopen_nolock_ctrl_z() {
-    ctrl_z(wtsopen_nolock(), true);
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(CTRL_Z)
+    .setup(ctrl_z(true))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn tsopen_nolock_marks() {
-    marks(tsopen_nolock(), false);
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(MARKS)
+    .max_cases(600)
+    .setup(marks(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wtsopen_nolock_marks() {
-    marks(wtsopen_nolock(), true);
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(MARKS)
+    .max_cases(600)
+    .setup(marks(true))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn sopen_helper() {
-    helper(
-        Diff::new(entry!(
-            0x00ee_383c,
-            lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
-        )),
-        false,
-    );
+    Diff::new(entry!(
+        0x00ee_383c,
+        lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(HELPER)
+    .setup(helper(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wsopen_helper() {
-    helper(
-        Diff::new(entry!(
-            0x00ee_580f,
-            lowio::wsopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
-        )),
-        true,
-    );
+    Diff::new(entry!(
+        0x00ee_580f,
+        lowio::wsopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(HELPER)
+    .setup(helper(true))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn sopen_s() {
-    secure(
-        Diff::new(entry!(
-            0x00ee_3908,
-            lowio::sopen_s(Ptr, Ptr, u32, u32, u32) -> u32
-        )),
-        false,
-    );
+    Diff::new(entry!(
+        0x00ee_3908,
+        lowio::sopen_s(Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(SECURE)
+    .setup(secure(false))
+    .run()
+    .assert_same();
 }
 
 #[test]
 fn wsopen_s() {
-    secure(
-        Diff::new(entry!(
-            0x00ee_58db,
-            lowio::wsopen_s(Ptr, Ptr, u32, u32, u32) -> u32
-        )),
-        true,
-    );
+    Diff::new(entry!(
+        0x00ee_58db,
+        lowio::wsopen_s(Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(SECURE)
+    .setup(secure(true))
+    .run()
+    .assert_same();
 }

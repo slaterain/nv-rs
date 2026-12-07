@@ -174,7 +174,7 @@ fn build_catch_object_filter() {
         .assert_same();
 }
 
-/// The cookie's set-up and `__tmainCRTStartup` (the family's) stand in: the order and the answer.
+/// The cookie's set-up (the family's) and `__tmainCRTStartup` stand in: the order and the answer.
 #[test]
 fn win_main_crt_startup() {
     Diff::new(entry!(0x00ec_c4db, misc8::win_main_crt_startup() -> u32))
@@ -263,14 +263,19 @@ fn bad_exception_copy() {
         .assert_same();
 }
 
-/// The action table: an access violation (signal 11) and four floating-point codes (signal 8; the
-/// last one `__XcptFilter` keeps no `_FPE_` code for), the floating-point entries from index 1.
+/// The action table: an access violation (signal 11) and eight floating-point codes (signal 8; each
+/// of the seven `__XcptFilter` keeps an `_FPE_` code for, then one it keeps none for), the
+/// floating-point entries from index 1.
 const ACTIONS: &[(u32, u32)] = &[
     (0xc000_0005, 11),
     (0xc000_008e, 8),
     (0xc000_0090, 8),
-    (0xc000_0094, 8),
+    (0xc000_0091, 8),
     (0xc000_0093, 8),
+    (0xc000_008d, 8),
+    (0xc000_008f, 8),
+    (0xc000_0092, 8),
+    (0xc000_0094, 8),
 ];
 
 /// The code (each entry's, and one the table lacks), the matched entry's action (default, `SIG_DIE`,
@@ -280,9 +285,9 @@ fn xcpt_filter() {
     Diff::new(entry!(0x00ed_d4f5, misc8::xcpt_filter(u32, u32) -> i32))
         .common()
         .inputs(&[
-            Input::Of(&[0, 1, 2, 3, 4, 5]),
+            Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
             Input::Of(&[HANDLER, 0, 5, 1]),
-            Input::Of(&[3, 0, 4]),
+            Input::Of(&[3, 0, 8]),
             Input::Flag,
         ])
         .setup(|e, case| {
@@ -291,8 +296,10 @@ fn xcpt_filter() {
                 thread_data(e, 0);
             }
             e.register(HANDLER, |e, a| {
-                log(e, 0x4000, a[0]);
-                log(e, 0x4001, a[1]);
+                log(e, 0x4004, a.len() as u32);
+                for (i, word) in a.iter().enumerate() {
+                    log(e, 0x4000 + i as u32, *word);
+                }
                 log(e, 0x4002, e.mem.u32(PTD + 0x60));
                 log(e, 0x4003, e.mem.u32(PTD + 0x64));
                 ret(0)
