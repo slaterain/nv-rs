@@ -15242,22 +15242,25 @@ fn obstacle_vertex_new() {
 }
 
 /// The vertex record of the cutter mesh's vertex 0 or 4, its flags at +3 and +4 unset (settled by the triangle
-/// list) or either set.
+/// list) or either set, or no block from the scrap heap (word 4), whose settled check reads the
+/// null block and stops.
 #[test]
 fn vertex_alloc() {
     Diff::new(entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr))
         .common()
         .reached()
         .plain(0x006b_f3c0)
+        .expect_stops(|case| case.word(4) != 0)
         .inputs(&[
             Input::Of(&[0, 4]),
             Input::Of(&[0, 0xff]),
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 2]),
+            Input::Flag,
         ])
         .setup(|e, case| {
             let c = cutter(e, [0, 0, 0], 0, [0; 4], LISTS[case.word(3) as usize]);
-            scrap_block(e, c.this, 0);
+            scrap_block(e, c.this, case.word(4));
             let (flag_3, flag_4) = [(0, 0), (7, 0), (0, 3)][case.word(2) as usize];
             vec![c.this, case.word(0), case.word(1), flag_3, flag_4]
         })
@@ -16965,6 +16968,10 @@ fn hand_range_mesh(e: &mut Engine) -> u32 {
     mesh
 }
 
+/// The cutter's edge list, an array whose size is at [`ARRAY_SIZE_AT`].
+const CUTTER_EDGES: u32 = 0x30;
+const ARRAY_SIZE_AT: u32 = 8;
+
 /// An obstacle cutter and its vertex records.
 struct Cutter {
     this: u32,
@@ -17036,7 +17043,7 @@ fn cutter(
     e.mem.set_u32(this + 4, data);
     e.mem.set_u32(this + 8, holder);
     bounds_array(e, this + 0x1c, record_words, 5, 5);
-    bounds_array(e, this + 0x30, edges, 3, 3);
+    bounds_array(e, this + CUTTER_EDGES, edges, 3, 3);
     let c = Cutter { this, records };
     cutter_point_passes(e, &c, 0);
     c
@@ -17202,7 +17209,8 @@ const EDGE_FOURTHS: [[u32; 3]; 4] = [
 
 /// The edge cases' words: the pair (word 0: records 0 and 1, 1 and 0, 0 and 2, 0 and 3, 3 and 0),
 /// record 0's flags (word 1: none, +2, +6, both), the other record's (word 2: none, +2, +6), vertex
-/// 3 (word 3, [`EDGE_FOURTHS`]) and the triangle list (word 4).
+/// 3 (word 3, [`EDGE_FOURTHS`]), the triangle list (word 4) and the edge list's size (word 5: the
+/// cutter's three edges, or empty).
 fn edge_case_args(e: &mut Engine, case: &Case) -> Vec<u32> {
     let fourth = EDGE_FOURTHS[case.word(3) as usize];
     let pairs = [(0, 1), (1, 0), (0, 2), (0, 3), (3, 0)];
@@ -17221,6 +17229,8 @@ fn edge_case_args(e: &mut Engine, case: &Case) -> Vec<u32> {
         2 => e.mem.set_u8(other + 6, 1),
         _ => {}
     }
+    e.mem
+        .set_u32(c.this + CUTTER_EDGES + ARRAY_SIZE_AT, case.word(5));
     vec![c.this, c.records[a], c.records[b]]
 }
 
@@ -17236,8 +17246,9 @@ fn obstacle_edge_is_clear() {
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[1, 2]),
+            Input::Of(&[3, 0]),
         ])
-        .max_cases(512)
+        .max_cases(5 * 4 * 3 * 4 * 2 * 2)
         .setup(edge_case_args)
         .run()
         .assert_same();
