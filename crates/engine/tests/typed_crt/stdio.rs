@@ -3,15 +3,15 @@
 //! The streams, their buffers and the bytes written sit in a page of their own ([`ST`]); the handle
 //! table (`__pioinfo`) has one block of entries ([`IOINFO`]); the lock table's sections are all set
 //! up, so `_lock` only enters them. What stands in, each logging its words and answering what the
-//! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA`,
-//! `GetLastError`, `_write_nolock` and `_vsnprintf_l`. In the tests that name the C runtime's
-//! family, its members (`_write`, `_fileno`, `__doserrno`, `_dosmaperr`, the invalid-parameter
-//! report, `_lock`, `_unlock`) run as natives on the typed side and translated on the other; the
-//! translations call them all by address.
+//! case's control words ([`CTRL`]) say: the critical-section imports, `GetFileAttributesA` and
+//! `GetLastError`. In the tests that name the C runtime's family, its members (`_write`, `_fileno`,
+//! `__doserrno`, `_dosmaperr`, the invalid-parameter report, `_lock`, `_unlock`) run as natives on
+//! the typed side and translated on the other; the translations call them all by address.
 //! The tests that reach `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`,
-//! `_ftbuf` or `_flsbuf` (natives with suites of their own) stand those in and name no family of
-//! the C runtime ([`Io`]). There every member runs translated on both sides, so the typed callers'
-//! direct calls into the members are compared in the other tests and suites, not in these.
+//! `_ftbuf`, `_flsbuf`, `_write_nolock` or `_vsnprintf_l` (natives with tests of their own) stand
+//! those in and name no family of the C runtime ([`Io`]). There every member runs translated on
+//! both sides, so the typed callers' direct calls into the members are compared in the other tests
+//! and suites, not in these.
 
 use super::*;
 use engine_typed::crt::stdio;
@@ -98,12 +98,6 @@ fn streams(e: &mut Engine) {
         ret(e.mem.u32(ATTRIBUTES))
     });
     e.register(0x00fd_f094, |e, _| ret(e.mem.u32(LAST_ERROR)));
-    e.register(0x00ec_dd3e, |e, a| {
-        for w in &a[..5] {
-            log(e, 0xdd3e, *w);
-        }
-        ret(0x2a)
-    });
 }
 
 /// `_openfile`, `_output_l`, `_close`, `_freebuf`, `_getstream`, `_stbuf`, `_ftbuf`, `_flsbuf` and
@@ -241,7 +235,7 @@ fn vsnprintf() {
         0x00ec_ddf1,
         stdio::vsnprintf(Ptr, u32, Ptr, u32) -> i32
     ))
-    .common()
+    .io()
     .inputs(&[
         Input::Of(&[OUT, 0]),
         Input::Of(&[0x10, 0, 0xffff_ffff]),
@@ -250,6 +244,12 @@ fn vsnprintf() {
     ])
     .setup(|e, case| {
         streams(e);
+        e.register(0x00ec_dd3e, |e, a| {
+            for w in &a[..5] {
+                log(e, 0xdd3e, *w);
+            }
+            ret(0x2a)
+        });
         case.words()
     })
     .run()

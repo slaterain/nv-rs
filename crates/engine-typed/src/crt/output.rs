@@ -1,5 +1,5 @@
-//! The `printf` core: `_output_l`, the formatter every narrow `printf` of the stream form runs, and
-//! its three writers (`write_char`, `write_multi_char`, `write_string`). The writers take register
+//! The `printf` core: `_output_l`, the formatter every narrow `printf` of the stream form runs,
+//! `_output_s_l`, its secure twin that refuses a malformed format, and its three writers (`write_char`, `write_multi_char`, `write_string`). The writers take register
 //! arguments in the exe (`write_char`: the character in `EAX`'s low byte, the stream in `ECX`, the
 //! characters-written counter in `ESI`); here they take them as words, as their translations do, and
 //! `EAX`'s upper bits travel as the translations carry them: only `write_char`'s answer on a stream
@@ -26,6 +26,11 @@ const BAD_IOINFO: u32 = 0x011c_26f0;
 /// `010f30a0 + class * 8 + state`.
 const LOOKUP_CLASSES: u32 = 0x010f_3080;
 const LOOKUP_STATES: u32 = 0x010f_30a0;
+/// `_output_s_l`'s table (`__lookuptable_s`): the class at `010f3190 + character`, the next state
+/// at `010f31b0 + class * 9 + state`, with a ninth state (8) for a malformed format.
+const LOOKUP_S_CLASSES: u32 = 0x010f_3190;
+const LOOKUP_S_STATES: u32 = 0x010f_31b0;
+const STATE_INVALID: u32 = 8;
 /// The pointers to the null-string texts: `"(null)"` narrow and wide.
 const NULL_STRING: u32 = 0x011c_1de8;
 const NULL_WIDE_STRING: u32 = 0x011c_1dec;
@@ -42,9 +47,11 @@ const EILSEQ: u32 = 0x2a;
 /// through their address, by their offset below the frame pointer: the `_LocaleUpdate` object, the
 /// characters written, the text's length, the sign or `0x` prefix, the text buffer and its size,
 /// the end of the digits (built downwards), the `double` handed to `_cfltcvt`, and the size out
-/// and target of the wide text's `wctomb_s`.
+/// and target of the wide text's `wctomb_s`. `_output_s_l`'s frame is the same but for the
+/// `_LocaleUpdate` object and the wide size out.
 const FRAME: u32 = 0x278;
 const LOCALE: u32 = 0x25c;
+const SECURE_LOCALE: u32 = 0x250;
 const COUNT: u32 = 0x228;
 const TEXT_LENGTH: u32 = 0x220;
 const PREFIX: u32 = 0x22c;
@@ -53,6 +60,7 @@ const BUFFER_SIZE: u32 = 0x200;
 const DIGITS_END: u32 = 0xd;
 const DOUBLE: u32 = 0x278;
 const WIDE_SIZE: u32 = 0x268;
+const SECURE_WIDE_SIZE: u32 = 0x270;
 const MULTIBYTE: u32 = 0xc;
 /// The most digits of precision the stack buffer holds for a float, and the clamp of every
 /// precision.
@@ -195,11 +203,34 @@ struct Conversion {
     heap: u32,
 }
 
-/// `_output_l`'s fixed places: the stream, the frame pointer, and the argument list as it is read.
+/// The two cores' differences: where the frame keeps the `_LocaleUpdate` object and the wide
+/// text's size out, and whether the format is checked (`_output_s_l`).
+struct Variant {
+    locale: u32,
+    wide_size: u32,
+    secure: bool,
+}
+
+const PLAIN: Variant = Variant {
+    locale: LOCALE,
+    wide_size: WIDE_SIZE,
+    secure: false,
+};
+
+const SECURE: Variant = Variant {
+    locale: SECURE_LOCALE,
+    wide_size: SECURE_WIDE_SIZE,
+    secure: true,
+};
+
+/// The core's fixed places: the stream, the frame pointer, the argument list as it is read, and
+/// the variant's frame offsets.
 struct Output {
     stream: u32,
     base: u32,
     argument: u32,
+    locale: u32,
+    wide_size: u32,
 }
 
 impl Output {
@@ -212,7 +243,7 @@ impl Output {
     }
 
     fn update(&self) -> u32 {
-        self.at(LOCALE)
+        self.at(self.locale)
     }
 
     fn text_length(&self, e: &Engine) -> i32 {
@@ -741,7 +772,7 @@ fn emit(e: &mut Engine, out: &Output, conv: &mut Conversion) {
     }
     let length = out.text_length(e);
     if conv.wide_text && length > 0 {
-        let size_out = out.at(WIDE_SIZE);
+        let size_out = out.at(out.wide_size);
         let multibyte = Ptr::new(out.at(MULTIBYTE));
         let mut walk = conv.text;
         let mut left = length;
@@ -800,11 +831,32 @@ fn emit(e: &mut Engine, out: &Output, conv: &mut Conversion) {
 ///
 /// Not made: the calls to `__aulldvrm` (see [`integer`]) and the stack cookie check (00ec408c).
 pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32) -> i32 {
+    run(e, stream, format, locale, args, &PLAIN)
+}
+
+// Typed from 00ed4685
+/// `_output_s_l`, the secure core, cdecl: stream, format, locale, argument list. Answers the
+/// characters written, or -1.
+///
+/// [`output_l`]'s code on its own frame offsets and its own table (`__lookuptable_s`, nine states
+/// a class, read unsigned): the state 8 is a malformed format, which takes the invalid-parameter
+/// exit at once, and so does a loop that ends (at the format's end, or once the count is negative)
+/// in a state other than 0 (normal) or 7 (after a conversion).
+///
+/// Not made, as in [`output_l`]: the calls to `__aulldvrm` and the stack cookie check (00ec408c).
+pub fn output_s_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32) -> i32 {
+    run(e, stream, format, locale, args, &SECURE)
+}
+
+/// The core of [`output_l`] and [`output_s_l`].
+fn run(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32, variant: &Variant) -> i32 {
     e.with_stack(FRAME, |e, frame| {
         let mut out = Output {
             stream: stream.addr(),
             base: frame.addr() + FRAME,
             argument: args,
+            locale: variant.locale,
+            wide_size: variant.wide_size,
         };
         let update = out.update();
         let _: u32 = typed_call!(
@@ -837,13 +889,26 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
             if e.mem.i32(out.at(COUNT)) < 0 {
                 break;
             }
+            let classes = if variant.secure {
+                LOOKUP_S_CLASSES
+            } else {
+                LOOKUP_CLASSES
+            };
             let class = if ch.wrapping_sub(0x20) <= 0x58 {
-                sign_extend(e.mem.u8(LOOKUP_CLASSES.wrapping_add(sign_extend(ch)))) & 0xf
+                sign_extend(e.mem.u8(classes.wrapping_add(sign_extend(ch)))) & 0xf
             } else {
                 0
             };
-            let entry = LOOKUP_STATES.wrapping_add(class * 8).wrapping_add(state);
-            state = unsigned(signed(sign_extend(e.mem.u8(entry))) >> 4);
+            if variant.secure {
+                let entry = LOOKUP_S_STATES.wrapping_add(class * 9).wrapping_add(state);
+                state = u32::from(e.mem.u8(entry)) >> 4;
+                if state == STATE_INVALID {
+                    return invalid(e, update);
+                }
+            } else {
+                let entry = LOOKUP_STATES.wrapping_add(class * 8).wrapping_add(state);
+                state = unsigned(signed(sign_extend(e.mem.u8(entry))) >> 4);
+            }
             let then = match state {
                 0 => {
                     conv.wide_text = false;
@@ -931,6 +996,9 @@ pub fn output_l(e: &mut Engine, stream: Ptr, format: Ptr, locale: u32, args: u32
                 conv.heap = 0;
             }
             ch = e.mem.u8(cursor);
+        }
+        if variant.secure && state != 0 && state != 7 {
+            return invalid(e, update);
         }
         release_locale(e, update);
         e.mem.i32(out.at(COUNT))

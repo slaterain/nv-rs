@@ -29,7 +29,11 @@
 //! ([`write`]), and the signals, `abort`, the working directory and full paths ([`misc3`]). Batch
 //! core-010 brought the formatted input (`sscanf`, `_input_l`, the character classes it asks and
 //! the text-to-float conversion, [`scanf`]). Batch core-011 brought the structured-exception
-//! machinery of `units/crt/seh.rs` ([`seh`]).
+//! machinery of `units/crt/seh.rs` ([`seh`]). Batch core-012 brought the wide comparisons, the C++
+//! exception helpers, `_calloc_impl` and the command line ([`misc6`]), the small-block heap's
+//! groups, `_wopenfile` and the locale's time and money ([`misc7`]), `__init_ctype`, the entry
+//! point and the exception filters ([`misc8`]), the start-up proper ([`misc9`]) and the `sprintf`
+//! family with the float formatting helpers ([`printf`]).
 //!
 //! Stage 1: no runtime routine owns an object; they read and write guest memory where their callers
 //! point. The singletons are built where the exe builds them (in `.data`, or in the heap block the
@@ -75,8 +79,13 @@ pub mod mbs;
 pub mod mbstowcs;
 pub mod mem;
 pub mod misc3;
+pub mod misc6;
+pub mod misc7;
+pub mod misc8;
+pub mod misc9;
 pub mod output;
 pub mod platform;
+pub mod printf;
 pub mod runtime;
 pub mod scanf;
 pub mod seh;
@@ -591,6 +600,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_dcc0, glue::is_nonwritable_in_current_image(u32) -> u32),
         entry!(0x00ee_213b, glue::lseeki64_finally(u32)),
         entry!(0x00ee_38da, glue::sopen_helper_finally(u32, u32, u32)),
+        entry!(0x00ee_58ad, glue::wsopen_helper_finally(u32, u32, u32)),
         // The threads: their data blocks, the start-up, the locks and the run-time messages.
         entry!(0x00ed_1165, threads::getptd_noexit() -> u32),
         entry!(0x00ed_11de, threads::getptd() -> u32),
@@ -668,6 +678,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ee_3908,
             lowio::sopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
         ),
+        entry!(
+            0x00ee_50ef,
+            lowio::wtsopen_nolock(
+                engine_core::Ptr,
+                engine_core::Ptr,
+                engine_core::Ptr,
+                u32,
+                u32,
+                u32
+            ) -> u32
+        ),
+        entry!(
+            0x00ee_580f,
+            lowio::wsopen_helper(engine_core::Ptr, u32, u32, u32, engine_core::Ptr, u32) -> u32
+        ),
+        entry!(
+            0x00ee_58db,
+            lowio::wsopen_s(engine_core::Ptr, engine_core::Ptr, u32, u32, u32) -> u32
+        ),
         // The `FILE` stream buffers and stream opening.
         entry!(0x00ed_2d64, stream::flsbuf(u32, engine_core::Ptr) -> i32),
         entry!(0x00ed_7d48, stream::stbuf(engine_core::Ptr) -> u32),
@@ -695,6 +724,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(
             0x00ed_4638,
             output::write_string(engine_core::Ptr, engine_core::Ptr, engine_core::Ptr, i32)
+        ),
+        entry!(
+            0x00ed_4685,
+            output::output_s_l(engine_core::Ptr, engine_core::Ptr, u32, u32) -> i32
         ),
         // The `BSSystemUtilities` singletons.
         entry!(
@@ -749,5 +782,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(write::funcs());
     all.extend(scanf::funcs());
     all.extend(seh::funcs());
+    all.extend(misc6::funcs());
+    all.extend(misc7::funcs());
+    all.extend(misc8::funcs());
+    all.extend(misc9::funcs());
+    all.extend(printf::funcs());
     all
 }

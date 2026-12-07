@@ -51,6 +51,18 @@ mod scanf;
 #[path = "typed_crt/seh.rs"]
 mod seh;
 
+// Batch core-012: the later runtime files, one each.
+#[path = "typed_crt/misc6.rs"]
+mod misc6;
+#[path = "typed_crt/misc7.rs"]
+mod misc7;
+#[path = "typed_crt/misc8.rs"]
+mod misc8;
+#[path = "typed_crt/misc9.rs"]
+mod misc9;
+#[path = "typed_crt/printf.rs"]
+mod printf;
+
 /// The most calls one run makes here is a few dozen.
 const MAX_CALLS: usize = 2_000;
 /// Swept cases per float test.
@@ -263,12 +275,26 @@ const GLOBALS: &[u32] = &[0, 1, 2, 4, 8, 0xc, 0x10, 0x1f];
 
 trait Common {
     fn common(self) -> Diff;
+
+    /// [`Common::common`] without the family, its members going by address: for a test whose setup
+    /// doubles a function the family holds, or may hold once another piece of the runtime is native.
+    /// Every member runs translated on both sides there; the direct calls into them are compared in
+    /// their own tests.
+    fn by_address(self) -> Diff;
 }
 
 impl Common for Diff {
     fn common(self) -> Diff {
         self.family(&crt::CRT)
             .family(&leaf::LEAVES)
+            .max_calls(MAX_CALLS)
+            .max_cases(160)
+    }
+
+    fn by_address(self) -> Diff {
+        let members: Vec<u32> = (crt::CRT.funcs)().iter().map(|f| f.0).collect();
+        self.family(&leaf::LEAVES)
+            .goes_by_address(&members)
             .max_calls(MAX_CALLS)
             .max_cases(160)
     }
@@ -4212,10 +4238,7 @@ fn setlocale_finally() {
         .assert_same();
 }
 
-/// `__sopen_helper`'s `__finally` block: no unlock, an unlock, and an unlock after an error that
-/// clears the handle's `FOPEN` bit, for handles in the first and second block, the last entry of
-/// one, and a negative one (the block before the table). Every handle starts open, so the clear
-/// shows.
+/// `__sopen_helper`'s `__finally` block: [`HELPER_FINALLY`].
 #[test]
 fn sopen_helper_finally() {
     Diff::new(entry!(
@@ -4223,26 +4246,49 @@ fn sopen_helper_finally() {
         glue::sopen_helper_finally(u32, u32, u32)
     ))
     .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 0x8000_0000]),
-        Input::Of(&[0, 1, 0xffff_fff5]),
-        Input::Of(&[0, 3, 0x1f, 0x20, 0x23, 0x3f, 0xffff_ffff]),
-    ])
-    .setup(|e, case| {
-        glue_world(e);
-        e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
-        e.mem.set_u32(0x0127_0960, BLOCKS);
-        e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
-        for block in [BLOCKS, BLOCKS + 0x800, BLOCKS + 0x1000] {
-            for entry in 0..0x20 {
-                e.mem.set_u8(block + 0x40 * entry + 4, 0xff);
-            }
-        }
-        e.mem.set_u32(OUT + 0x200, case.word(2));
-        vec![case.word(0), case.word(1), OUT + 0x200]
-    })
+    .inputs(HELPER_FINALLY)
+    .setup(helper_finally)
     .run()
     .assert_same();
+}
+
+/// `_wsopen_helper`'s `__finally` block: [`HELPER_FINALLY`].
+#[test]
+fn wsopen_helper_finally() {
+    Diff::new(entry!(
+        0x00ee_58ad,
+        glue::wsopen_helper_finally(u32, u32, u32)
+    ))
+    .common()
+    .inputs(HELPER_FINALLY)
+    .setup(helper_finally)
+    .run()
+    .assert_same();
+}
+
+/// An open helper's `__finally` block: no unlock, an unlock, and an unlock after an error that
+/// clears the handle's `FOPEN` bit, for handles in the first and second block, the last entry of
+/// one, and a negative one (the block before the table). Every handle starts open, so the clear
+/// shows.
+const HELPER_FINALLY: &[Input] = &[
+    Input::Of(&[0, 1, 0x8000_0000]),
+    Input::Of(&[0, 1, 0xffff_fff5]),
+    Input::Of(&[0, 3, 0x1f, 0x20, 0x23, 0x3f, 0xffff_ffff]),
+];
+
+/// [`HELPER_FINALLY`]' set-up.
+fn helper_finally(e: &mut Engine, case: &Case) -> Vec<u32> {
+    glue_world(e);
+    e.mem.set_u32(0x0127_095c, BLOCKS + 0x1000);
+    e.mem.set_u32(0x0127_0960, BLOCKS);
+    e.mem.set_u32(0x0127_0964, BLOCKS + 0x800);
+    for block in [BLOCKS, BLOCKS + 0x800, BLOCKS + 0x1000] {
+        for entry in 0..0x20 {
+            e.mem.set_u8(block + 0x40 * entry + 4, 0xff);
+        }
+    }
+    e.mem.set_u32(OUT + 0x200, case.word(2));
+    vec![case.word(0), case.word(1), OUT + 0x200]
 }
 
 /// The word cleared before a Watson report, whatever its caller pushes.

@@ -13,9 +13,9 @@
 //! `_fsopen` and `fwrite` are not modelled: their `__finally` unlock runs inline, as in the
 //! translation, and so does the one `_fsopen` reaches through `__local_unwind4` for an empty path.
 //! The low-level I/O (`_write`, `_close`, `_freebuf`, `_getstream`, `_openfile`, `_stbuf`,
-//! `_ftbuf`, `_output_l`, `_flsbuf`, `_vsnprintf_l`), the locks (`_lock`, `_unlock`) and the
-//! Windows imports are called by address; the error routines and `_fileno` are this family's
-//! (`runtime.rs`, `crt_c.rs`, `crt_e.rs`).
+//! `_ftbuf`, `_output_l`, `_flsbuf`), the locks (`_lock`, `_unlock`) and the Windows imports are
+//! called by address; the error routines, `_vsnprintf_l` and `_fileno` are this family's
+//! (`runtime.rs`, `printf.rs`, `crt_c.rs`, `crt_e.rs`).
 
 use super::{math, mem, runtime, signed, unsigned, FAMILY};
 use engine_core::abi::{Ret, RetVal};
@@ -30,8 +30,6 @@ const GET_LAST_ERROR: u32 = 0x00fd_f094;
 /// `_write` (`00edc743`: handle, buffer, count), `_close` (`00ed813a`),
 /// `free` (`00ecd291`, overridable).
 const FREE: u32 = 0x00ec_d291;
-/// `_vsnprintf_l` (`00ecdd3e`: destination, count, format, locale, argument list).
-const VSNPRINTF_L: u32 = 0x00ec_dd3e;
 
 /// `_iob`, the standard streams' table: its first and last streams (0x20 bytes each).
 const IOB_FIRST: u32 = 0x011c_1a08;
@@ -445,8 +443,11 @@ pub fn flush(e: &mut Engine, stream: Ptr) -> i32 {
 /// `_vsnprintf` (LIBCMT/vsnprint.c), cdecl: destination, count, format, argument list:
 /// `_vsnprintf_l` with a null locale.
 pub fn vsnprintf(e: &mut Engine, destination: Ptr, count: u32, format: Ptr, list: u32) -> i32 {
-    e.call(VSNPRINTF_L, &args![destination, count, format, 0u32, list])
-        .i32()
+    typed_call!(
+        FAMILY,
+        0x00ec_dd3e,
+        super::printf::vsnprintf_l(e, destination.addr(), count, format.addr(), 0u32, list)
+    )
 }
 
 // Typed from 00ece01b

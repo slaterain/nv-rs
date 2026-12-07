@@ -233,6 +233,27 @@ fn invalid_parameter() {
     .assert_same();
 }
 
+/// `_invalid_parameter_noinfo`: the report with five zeros, to a handler or to Watson.
+#[test]
+fn invalid_parameter_noinfo() {
+    Diff::new(entry!(0x00ec_7c56, runtime::invalid_parameter_noinfo()))
+        .common()
+        .inputs(&[Input::Of(&[0, HANDLER_A])])
+        .setup(|e, case| {
+            runtime_world(e);
+            e.register(HANDLER_A, |e, a| {
+                for w in a {
+                    log(e, 0xa, *w);
+                }
+                ret(0)
+            });
+            e.mem.set_u32(0x0126_fd9c, case.word(0) ^ KEY);
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
 /// The test's `errtable`: (Windows error, `errno`) rows, the first inside 0x13..0x24 and the last
 /// inside 0xbc..0xca, so a hit there shows the table is read first.
 fn error_table(e: &mut Engine) {

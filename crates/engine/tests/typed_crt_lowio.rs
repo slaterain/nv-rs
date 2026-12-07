@@ -10,9 +10,11 @@
 //! made out of turn changes the answers after it and the memory both sides end with.
 //! `EnterCriticalSection` can play another thread: on a set section it opens, closes or sets up an
 //! entry once, as a thread holding the lock would. The import table's words hold their slots' own
-//! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word,
-//! which `__tsopen_nolock` calls through for its open and retry: the slot's stand-in, counting its
-//! calls. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
+//! addresses, as the engine's loader leaves them; a case can put another `CreateFileA` in its word
+//! (or `CreateFileW`'s), which `__tsopen_nolock` (or `__wtsopen_nolock`) calls through for its open
+//! and retry: the slot's stand-in, counting its calls. Each open test runs on both builds, the wide
+//! one with a wide path; `CreateFileW`'s stand-in counts its own calls, so an open through the
+//! other import shows. Everything else runs: `__decode_pointer` (this family's) finds no `DecodePointer` in the
 //! block and a null handler word, so there is no handler.
 
 use engine as _;
@@ -50,9 +52,10 @@ const BLOCKS: u32 = 0x0510_0000;
 const SPARE: u32 = 0x0508_0000;
 /// The process heap `GetProcessHeap` answers.
 const HEAP: u32 = 0x0e7f_0100;
-/// The path, the result handle, the unlock flag and a buffer to write from.
+/// The path, the wide path, the result handle, the unlock flag and a buffer to write from.
 const OUT: u32 = 0x0509_0000;
 const PATH: u32 = OUT;
+const WIDE_PATH: u32 = OUT + 0x40;
 const RESULT: u32 = OUT + 0x100;
 const FLAG: u32 = OUT + 0x104;
 const BUFFER: u32 = OUT + 0x200;
@@ -78,12 +81,15 @@ const S_FMODE_ANSWER: u32 = 11;
 const S_CREATE: u32 = 12;
 const S_CALLOC: u32 = 13;
 
-/// The import table's page, `CreateFileA`'s slot and the other `CreateFileA` a case can put in
-/// its word, which counts its calls at `OTHER_CREATE_CALLS`.
+/// The import table's page, `CreateFileA`'s and `CreateFileW`'s slots (the latter counting its
+/// calls at `WIDE_CREATE_CALLS`) and the other `CreateFileA` a case can put in either word, which
+/// counts its calls at `OTHER_CREATE_CALLS`.
 const IMPORTS: u32 = 0x00fd_f000;
 const CREATE_FILE_A: u32 = 0x00fd_f088;
+const CREATE_FILE_W: u32 = 0x00fd_f214;
 const OTHER_CREATE_FILE_A: u32 = 0x0e7f_0010;
 const OTHER_CREATE_CALLS: u32 = CTRL + 0x820;
+const WIDE_CREATE_CALLS: u32 = CTRL + 0x824;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -175,6 +181,9 @@ fn world(e: &mut Engine) {
         e.mem.set_u8(SPARE + i, 0xcc);
     }
     e.mem.write(PATH, b"Data\\file.txt\0");
+    for (i, c) in (0u32..).zip(b"Data\\file.txt\0") {
+        e.mem.set_u16(WIDE_PATH + 2 * i, u16::from(*c));
+    }
     e.mem.write(BUFFER, b"text");
     table(e, 1);
     script(e, S_INIT, &[1]);
@@ -214,6 +223,11 @@ fn world(e: &mut Engine) {
     e.register(0x00fd_f200, |e, _| ret(next(e, S_TYPE)));
     e.register(0x00fd_f094, |e, _| ret(next(e, S_ERROR)));
     e.register(CREATE_FILE_A, |e, _| ret(next(e, S_CREATE)));
+    e.register(CREATE_FILE_W, |e, _| {
+        let n = e.mem.u32(WIDE_CREATE_CALLS);
+        e.mem.set_u32(WIDE_CREATE_CALLS, n + 1);
+        ret(next(e, S_CREATE))
+    });
     e.register(OTHER_CREATE_FILE_A, |e, _| {
         let n = e.mem.u32(OTHER_CREATE_CALLS);
         e.mem.set_u32(OTHER_CREATE_CALLS, n + 1);
@@ -706,55 +720,52 @@ fn free_handle(e: &Engine) {
 
 /// The arguments: every access, creation, attribute and text-mode flag, the share flags (one
 /// bad), the permission modes against `_umask`, and `_get_fmode`'s default.
-#[test]
-fn tsopen_nolock_arguments() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[
-            0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701,
-            0x8200, 0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008, 0x8009,
-            0x1_4009, 0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000, 0x2_4000,
-            0x4_4301, 0x1_0302, 0x2_0000,
-        ]),
-        Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
-        Input::Of(&[0x180, 0x100, 0x80]),
-        Input::Of(&[0, 0x80]),
-        Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
-    ])
-    .setup(with(|e, case| {
+const ARGUMENTS: &[Input] = &[
+    Input::Of(&[
+        0x8000, 0x8001, 0x8002, 0x8003, 0x4000, 0x4002, 0, 0x8101, 0x8301, 0x8501, 0x8701, 0x8200,
+        0x8600, 0x8400, 0x8080, 0x8040, 0x9000, 0x8020, 0x8010, 0x8030, 0x8008, 0x8009, 0x1_4009,
+        0x1_0301, 0x4_0301, 0x2_0302, 0x4_0002, 0x4_0000, 0x1_4000, 0x2_4000, 0x4_4301, 0x1_0302,
+        0x2_0000,
+    ]),
+    Input::Of(&[0x40, 0x10, 0x20, 0x30, 0x80, 0x50]),
+    Input::Of(&[0x180, 0x100, 0x80]),
+    Input::Of(&[0, 0x80]),
+    Input::Of(&[0, 0x8000, 0x4_0000, 0x2_0000]),
+];
+
+/// [`ARGUMENTS`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn arguments(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
         free_handle(e);
         e.mem.set_u32(UMASK, case.word(3));
         script(e, S_FMODE, &[case.word(4)]);
-        vec![RESULT, FLAG, PATH, case.word(0), case.word(1), case.word(2)]
-    }))
-    .run()
-    .assert_same();
+        vec![
+            RESULT,
+            FLAG,
+            path(wide),
+            case.word(0),
+            case.word(1),
+            case.word(2),
+        ]
+    })
 }
 
-/// The open's failures and file types, by scenario, over a few flags: no handle, `CreateFileA`
+/// The open's failures and file types, by scenario, over a few flags: no handle, the create
 /// failing (retried write-only where the flags allow) or failing once, `GetFileType` 0 with and
 /// without an error, a device, a pipe, `_get_fmode` failing or answering binary or UTF-8, the
 /// reopen of a write-only file opened to read its mark failing or not, and another `CreateFileA` in
-/// the import table's word for an open, a retried open and an open then reopened.
-#[test]
-fn tsopen_nolock_failures() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
-        Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
-    ])
-    .setup(with(|e, case| {
+/// the create's import word for an open, a retried open and an open then reopened.
+const FAILURES: &[Input] = &[
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+    Input::Of(&[0x8001, 0x8002, 0x1_8009, 0x8000, 0x4002, 0x4_0000, 0x2_4109]),
+];
+
+/// [`FAILURES`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn failures(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
         free_handle(e);
         if case.word(0) >= 11 {
-            e.mem.set_u32(CREATE_FILE_A, OTHER_CREATE_FILE_A);
+            e.mem.set_u32(create_file(wide), OTHER_CREATE_FILE_A);
         }
         match case.word(0) {
             0 => {
@@ -792,10 +803,8 @@ fn tsopen_nolock_failures() {
             }
             _ => script(e, S_CREATE, &[0x500, 0x504]),
         }
-        vec![RESULT, FLAG, PATH, case.word(1), 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
+        vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+    })
 }
 
 /// A text file opened read-write: the trailing Ctrl-Z cut off or not, every seek and the cut
@@ -803,19 +812,15 @@ fn tsopen_nolock_failures() {
 /// `_chsize_nolock` (the seeks answer the last byte at 0x40): no change; growing to it with the
 /// write failing, which answers `errno` (-1 here, so the open fails); shrinking to it with
 /// `SetEndOfFile` failing (`EACCES`, which the open does not take for a failure); growing to it.
-#[test]
-fn tsopen_nolock_ctrl_z() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
-        Input::Of(&[0x4002, 0x4302, 0x4102]),
-        Input::Of(&[1, 2, 3]),
-    ])
-    .setup(with(|e, case| {
+const CTRL_Z: &[Input] = &[
+    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+    Input::Of(&[0x4002, 0x4302, 0x4102]),
+    Input::Of(&[1, 2, 3]),
+];
+
+/// [`CTRL_Z`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn ctrl_z(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
         free_handle(e);
         script(e, S_TYPE, &[case.word(2)]);
         script(e, S_READ_BYTES, &[0x1a]);
@@ -849,34 +854,27 @@ fn tsopen_nolock_ctrl_z() {
             10 => script(e, S_SEEK, &[0x40, 0x40, 0x20, 0x40]),
             _ => script(e, S_SEEK, &[NONE, 0]),
         }
-        vec![RESULT, FLAG, PATH, case.word(1), 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
+        vec![RESULT, FLAG, path(wide), case.word(1), 0x40, 0x180]
+    })
 }
 
 /// The byte-order marks: each access and creation, each Unicode mode, an empty file or not (by its
 /// low or high word), the mark read (each answer and mark) and written (whole, a byte at a time,
 /// failing), and each seek of the step failing.
-#[test]
-fn tsopen_nolock_marks() {
-    Diff::new(entry!(
-        0x00ee_311d,
-        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[0, 1, 2]),
-        Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
-        Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
-        Input::Of(&[0x40, 0, 1]),
-        Input::Of(&[3, 2, NONE, 1]),
-        Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
-        Input::Of(&[WHOLE, 1, NONE]),
-        Input::Of(&[0, 1, 2]),
-    ])
-    .max_cases(600)
-    .setup(with(|e, case| {
+const MARKS: &[Input] = &[
+    Input::Of(&[0, 1, 2]),
+    Input::Of(&[0, 0x100, 0x200, 0x300, 0x500]),
+    Input::Of(&[0x4_0000, 0x1_0000, 0x2_0000, 0x1_4000, 0x4_4000]),
+    Input::Of(&[0x40, 0, 1]),
+    Input::Of(&[3, 2, NONE, 1]),
+    Input::Of(&[0x00bf_bbef, 0xfffe, 0xfeff, 0x41]),
+    Input::Of(&[WHOLE, 1, NONE]),
+    Input::Of(&[0, 1, 2]),
+];
+
+/// [`MARKS`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn marks(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
         free_handle(e);
         let end = case.word(3);
         let fails = case.word(7);
@@ -900,31 +898,25 @@ fn tsopen_nolock_marks() {
             script(e, S_WRITE, &[write]);
         }
         let flags = case.word(0) | case.word(1) | case.word(2);
-        vec![RESULT, FLAG, PATH, flags, 0x40, 0x180]
-    }))
-    .run()
-    .assert_same();
+        vec![RESULT, FLAG, path(wide), flags, 0x40, 0x180]
+    })
 }
 
-/// `__sopen_helper`: no result pointer, no path, the secure flag against the mode, and the open
+/// The open helper: no result pointer, no path, the secure flag against the mode, and the open
 /// succeeding, failing with the handle locked, failing before it, and finding no handle. Every way
-/// `__tsopen_nolock` fails with the flag set has cleared the handle's `FOPEN` already, so the last
+/// the open fails with the flag set has cleared the handle's `FOPEN` already, so the last
 /// (4) has another thread open the entry again meanwhile, for the clearing here to show.
-#[test]
-fn sopen_helper() {
-    Diff::new(entry!(
-        0x00ee_383c,
-        lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
-    ))
-    .common()
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[1, 0]),
-        Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
-        Input::Of(&[0, 1, 2, 3, 4]),
-    ])
-    .setup(with(|e, case| {
+const HELPER: &[Input] = &[
+    Input::Of(&[1, 0]),
+    Input::Of(&[1, 0]),
+    Input::Of(&[1, 0]),
+    Input::Of(&[0x180, 0x100, 0x181, 0x80, 0x200]),
+    Input::Of(&[0, 1, 2, 3, 4]),
+];
+
+/// [`HELPER`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn helper(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
         free_handle(e);
         let share = match case.word(4) {
             1 | 4 => {
@@ -944,14 +936,188 @@ fn sopen_helper() {
             _ => 0x40,
         };
         vec![
-            PATH * case.word(1),
+            path(wide) * case.word(1),
             0x8000,
             share,
             case.word(3),
             RESULT * case.word(0),
             case.word(2),
         ]
-    }))
+    })
+}
+
+/// `_sopen_s`: no result pointer, no path, a bad mode, each kind of access, and the open failing.
+const SECURE: &[Input] = &[
+    Input::Of(&[1, 0]),
+    Input::Of(&[0x180, 1]),
+    Input::Of(&[0x8000, 0x4_0301, 0x8003]),
+    Input::Of(&[0, 1]),
+];
+
+/// [`SECURE`]' set-up, with the narrow path or, for the wide build, the wide one.
+fn secure(wide: bool) -> impl Fn(&mut Engine, &Case) -> Vec<u32> + 'static {
+    with(move |e, case| {
+        free_handle(e);
+        if case.word(3) != 0 {
+            script(e, S_CREATE, &[NONE]);
+            script(e, S_ERROR, &[2]);
+        }
+        vec![
+            RESULT,
+            path(wide) * case.word(0),
+            case.word(2),
+            0x40,
+            case.word(1),
+        ]
+    })
+}
+
+/// The open's path: narrow, or wide for the wide build.
+fn path(wide: bool) -> u32 {
+    if wide {
+        WIDE_PATH
+    } else {
+        PATH
+    }
+}
+
+/// The import slot the open calls through: `CreateFileW`'s for the wide build.
+fn create_file(wide: bool) -> u32 {
+    if wide {
+        CREATE_FILE_W
+    } else {
+        CREATE_FILE_A
+    }
+}
+
+#[test]
+fn tsopen_nolock_arguments() {
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(ARGUMENTS)
+    .setup(arguments(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wtsopen_nolock_arguments() {
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(ARGUMENTS)
+    .setup(arguments(true))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tsopen_nolock_failures() {
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(FAILURES)
+    .setup(failures(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wtsopen_nolock_failures() {
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(FAILURES)
+    .setup(failures(true))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tsopen_nolock_ctrl_z() {
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(CTRL_Z)
+    .setup(ctrl_z(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wtsopen_nolock_ctrl_z() {
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(CTRL_Z)
+    .setup(ctrl_z(true))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn tsopen_nolock_marks() {
+    Diff::new(entry!(
+        0x00ee_311d,
+        lowio::tsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(MARKS)
+    .max_cases(600)
+    .setup(marks(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wtsopen_nolock_marks() {
+    Diff::new(entry!(
+        0x00ee_50ef,
+        lowio::wtsopen_nolock(Ptr, Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(MARKS)
+    .max_cases(600)
+    .setup(marks(true))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn sopen_helper() {
+    Diff::new(entry!(
+        0x00ee_383c,
+        lowio::sopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(HELPER)
+    .setup(helper(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wsopen_helper() {
+    Diff::new(entry!(
+        0x00ee_580f,
+        lowio::wsopen_helper(Ptr, u32, u32, u32, Ptr, u32) -> u32
+    ))
+    .common()
+    .inputs(HELPER)
+    .setup(helper(true))
     .run()
     .assert_same();
 }
@@ -963,26 +1129,21 @@ fn sopen_s() {
         lowio::sopen_s(Ptr, Ptr, u32, u32, u32) -> u32
     ))
     .common()
-    .inputs(&[
-        Input::Of(&[1, 0]),
-        Input::Of(&[0x180, 1]),
-        Input::Of(&[0x8000, 0x4_0301, 0x8003]),
-        Input::Of(&[0, 1]),
-    ])
-    .setup(with(|e, case| {
-        free_handle(e);
-        if case.word(3) != 0 {
-            script(e, S_CREATE, &[NONE]);
-            script(e, S_ERROR, &[2]);
-        }
-        vec![
-            RESULT,
-            PATH * case.word(0),
-            case.word(2),
-            0x40,
-            case.word(1),
-        ]
-    }))
+    .inputs(SECURE)
+    .setup(secure(false))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn wsopen_s() {
+    Diff::new(entry!(
+        0x00ee_58db,
+        lowio::wsopen_s(Ptr, Ptr, u32, u32, u32) -> u32
+    ))
+    .common()
+    .inputs(SECURE)
+    .setup(secure(true))
     .run()
     .assert_same();
 }
