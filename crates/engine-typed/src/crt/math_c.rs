@@ -52,7 +52,8 @@ use engine_core::units::crt::fdiv::call_divide_st0_by_st1_kept;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{
     x87_f2xm1, x87_fabs, x87_fadd, x87_fchs, x87_fdiv, x87_fld_constant, x87_fmul, x87_fpatan,
-    x87_frndint, x87_fscale, x87_fsub, x87_fxam, x87_load64, X87Constant, X87Ext,
+    x87_frndint, x87_fscale, x87_fsub, x87_fxam, x87_load64, x87_precision_flag, X87Constant,
+    X87Ext,
 };
 use engine_core::{entry, typed_call, AbiFn, Engine, Ptr};
 
@@ -510,8 +511,8 @@ fn dispatch_tail_from_ctrandisp_in(e: &mut Engine, d: &mut Dispatch, arguments: 
 
 /// The dispatch tail (`00ed613a`): with the math-error switch set, the saved word back and `ST0`
 /// as it is. Otherwise the result is stored as a double (`FST`) and the error kind decides: 0 checks
-/// the precision flag (the exception unmasked in the saved word and the flag set, which the engine
-/// takes as set: type 8); 0xfe checks the stored double's exponent for an underflow (zero: type 4)
+/// the precision flag (the exception unmasked in the saved word and the status word's flag set,
+/// `FSTSW AX; AND AX, 0x20` at `00ed617a`: type 8); 0xfe checks the stored double's exponent for an underflow (zero: type 4)
 /// or an overflow (all ones: type 3), each scaled ([`tail_scale`]), else as 0; 0xff checks for an
 /// overflow only; any other value is the error type. A report fills the `_exception` (the
 /// descriptor's name at +1, the arguments unless flag bit 0 says they are there, the second only for
@@ -524,7 +525,7 @@ pub(super) fn dispatch_tail_in(e: &mut Engine, d: &mut Dispatch, arguments: &[f6
     }
     let stored = d.fpu.st(0).store64().to_bits();
     let exponent = low_half(super::words(stored).1 >> 16) & 0x7ff0;
-    let precision = d.saved & 0x20 == 0;
+    let precision = d.saved & 0x20 == 0 && x87_precision_flag();
     let kind: u32 = match d.kind {
         0xfe if exponent == 0 => {
             scale_result(e, &mut d.fpu, &TAIL_UNDERFLOW, true);

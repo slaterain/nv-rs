@@ -627,21 +627,25 @@ pub fn fn_00ee0a3a(_e: &mut Engine, _exception: Ptr) -> u32 {
 /// (invalid), 8 `FSTP double` of it (overflow), 0x10 `FSTP double` of the tiny one at `011c252c`
 /// (underflow), 4 `1 / 0` (`FLDZ; FLD1; FDIVRP`, zero divide), 0x20 `FSTP double` of `FLDPI`
 /// (inexact). The values go to the function's own stack slots and are not read again; the
-/// constants are read here as the loads read them.
-// Translation incomplete: 00ed5ae4 - the x87 status word's exception flags it raises are not modelled (the engine keeps no status word).
+/// constants are read here as the loads read them. Of the flags the engine keeps the precision
+/// flag, which the three `FSTP double`s raise as the FPU does.
+// Translation incomplete: 00ed5ae4 - the x87 status word's exception flags other than the precision flag are not modelled.
 pub fn fn_00ed5ae4(e: &mut Engine, flags: u32) {
     let low = flags as u8;
     if low & 1 != 0 {
         let _ = e.mem.bytes(STATFP_HUGE, 10);
     }
     if low & 8 != 0 {
-        let _ = e.mem.bytes(STATFP_HUGE, 10);
+        load_extended(e, STATFP_HUGE).store64();
     }
     if low & 0x10 != 0 {
-        let _ = e.mem.bytes(STATFP_TINY, 10);
+        load_extended(e, STATFP_TINY).store64();
     }
-    // Bits 4 (`FLDZ; FLD1; FDIVRP; FSTP ST0`) and 0x20 (`FLDPI; FSTP double`) read no memory and
-    // leave nothing but the status flags.
+    // Bit 4 (`FLDZ; FLD1; FDIVRP; FSTP ST0`) reads no memory and leaves nothing but the status
+    // flags.
+    if low & 0x20 != 0 {
+        x87_fld_constant(X87Constant::Pi).store64();
+    }
 }
 
 // Translated from 00ed59e1 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -992,9 +996,8 @@ fn os_sse_probe_filter(code: u32) -> u32 {
 // leaves through an exit in `ST0`; its registered form gives that value rounded to a double
 // with the control word the exit leaves (the caller's `FSTP`).
 //
-// Not modelled: the x87 status word's exception flags, which the exits read (`FSTSW`, the
-// precision flag 0x20): the engine keeps no status word; the flag is taken as set, as
-// `trig.rs`'s `__math_exit` takes it (each such function says so). The `_CI` entries take
+// The status word's precision flag (0x20), which the exits read (`FSTSW`), is `crate::x87`'s:
+// the instructions on the registers raise it. The `_CI` entries take
 // their register arguments as `FLD qword` leaves a double (a signalling NaN quiet); the
 // registered forms of the internal helpers take the register exactly (a signalling NaN kept,
 // as `__fload_withFB` loads one). The register stack of the caller below the values a body
@@ -1135,13 +1138,6 @@ const OVERFLOW_FACTOR: u32 = 0x010f_2ac4;
 /// two-argument handler `00ed2720` for it.
 const POW_OPERATION: u32 = 0x1d;
 
-/// The precision flag (0x20) of the x87 status word as `FSTSW` reads it at an exit. The engine
-/// keeps no status word; the flag is sticky and set by every inexact x87 result, so it is taken
-/// as set, as `trig.rs`'s `__math_exit` takes it.
-fn status_precision_flag() -> bool {
-    true
-}
-
 // Translated from 00ed2795 (disassembled, FalloutNV.exe 1.4.0.525)
 /// The math bodies' control-word load (no label; Ghidra gives it no name), called with the
 /// caller's saved control word in the stack slot above the return address: loads `(saved & 0x300)
@@ -1212,7 +1208,6 @@ pub fn fn_00ed281e(e: &mut Engine, st0: f64, saved: u32) -> f64 {
 }
 
 // Translated from 00ed2869 (disassembled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00ed2869 - the x87 status word's precision flag (FSTSW) is not modelled; it is taken as set.
 /// The exit that checks the result's range (no label; Ghidra gives it no name), reached by a
 /// jump with `EDX` = the operation, `ECX` = the name and the saved control word on the stack.
 /// `ST0` rounded to a double (`FST`): an exponent of zero (a zero or a denormal result) is scaled
@@ -1220,8 +1215,9 @@ pub fn fn_00ed281e(e: &mut Engine, st0: f64, saved: u32) -> f64 {
 /// `010f2acc` (`FMUL`), and reported as error type 4 (underflow); an exponent of all ones is
 /// scaled with `010f2ab4` and, when its magnitude is above `010f2aa4` (not when unordered),
 /// multiplied by `010f2ac4`, and reported as type 3 (overflow). Any other result: `0x027f` returns
-/// it as it is; with the precision exception masked in the saved word (bit 5), or unmasked but no flag
-/// raised, the word is loaded back and it is returned; unmasked and raised, it is reported as
+/// it as it is; with the precision exception masked in the saved word (bit 5), or unmasked but the
+/// status word's precision flag clear (`FSTSW AX; AND AX, 0x20`: the body and the `FST` left it
+/// so), the word is loaded back and it is returned; unmasked and raised, it is reported as
 /// type 8. The report is `00ed2720` (two arguments) for the operation 0x1d, else
 /// `__startOneArgErrorHandling` (`00ed2737`, `trig.rs`).
 fn range_exit(
@@ -1262,7 +1258,7 @@ fn range_exit(
         if saved == 0x027f {
             return fpu.pop();
         }
-        if saved & 0x20 != 0 || !status_precision_flag() {
+        if saved & 0x20 != 0 || !x87_precision_flag() {
             // 00ed28b5
             set_x87_control_word(e, saved);
             return fpu.pop();
@@ -1633,10 +1629,13 @@ fn pow_x87(e: &mut Engine, fpu: &mut Fpu, eax: u32, at: u32) -> X87Ext {
                     let exponent = fpu.pop().store64();
                     let (answer, result) = e.with_stack(8, |e, result| {
                         let control = x87_control_word(e);
+                        let precision = x87_precision_flag();
                         set_x87_control_word(e, FNINIT_CONTROL_WORD);
+                        x87_set_precision_flag(false);
                         let answer = e.call(POW_SPECIAL, &args![base, exponent, result]).u32();
                         // FRSTOR [ECX+8]; FLD double ptr [ECX].
                         set_x87_control_word(e, control);
+                        x87_set_precision_flag(precision);
                         (answer, e.mem.u64(result.addr()))
                     });
                     fpu.push(X87Ext::load64(f64::from_bits(result)));
@@ -3206,7 +3205,7 @@ fn inverse_exit(
         fast_exit(e, saved);
         return result;
     }
-    let st0 = result.store64();
+    let st0 = result.unstored64();
     let r = e
         .call(
             0x00ed_282b,
@@ -5302,7 +5301,8 @@ fn dispatch_tail_from_ctrandisp(e: &mut Engine, d: &mut Dispatch, arguments: &[f
 /// The dispatch tail (`00ed6133`, which clears flag bit 0, falls into `00ed613a`): with the
 /// math-error switch set, the saved word back and `ST0` as it is. Otherwise the result is
 /// stored as a double (`FST`) and the error kind decides: 0 checks the precision flag (the
-/// exception unmasked in the saved word and the status flag set: type 8); 0xfe checks the
+/// exception unmasked in the saved word and the status word's flag set, `FSTSW AX; AND AX,
+/// 0x20` at `00ed617a`: type 8); 0xfe checks the
 /// stored double's exponent for an underflow (zero: type 4, scaled by `010f33f8` and, below
 /// `010f33e8`, multiplied by `010f3408`) or an overflow (all ones: type 3, scaled by `010f33f0`
 /// and, above `010f33e0`, multiplied by `010f3400`), else as 0; 0xff checks for an overflow
@@ -5318,7 +5318,7 @@ fn dispatch_tail(e: &mut Engine, d: &mut Dispatch, arguments: &[f64]) -> X87Ext 
     }
     let stored = d.fpu.st(0).store64().to_bits();
     let exponent = ((stored >> 48) as u16) & 0x7ff0;
-    let precision = |d: &Dispatch| d.saved & 0x20 == 0 && status_precision_flag();
+    let precision = |d: &Dispatch| d.saved & 0x20 == 0 && x87_precision_flag();
     let kind: u32 = match d.kind {
         0 => {
             if precision(d) {
@@ -8296,8 +8296,14 @@ mod tests_bodies {
         assert_eq!(x87_control_word(&mut e), 0x007f);
         set_x87_control_word(&mut e, 0x027f);
         assert!(except.borrow().is_empty());
-        // Unmasked: the precision flag (taken as set) reports type 8.
+        // Unmasked: with the status word's precision flag clear (1.5 stores exactly) no report;
+        // with it set, type 8.
         assert_eq!(range(&mut e, 0xe, 1.5, 0x025f), 1.5);
+        assert!(except.borrow().is_empty());
+        set_x87_control_word(&mut e, 0x027f);
+        x87_set_precision_flag(true);
+        assert_eq!(range(&mut e, 0xe, 1.5, 0x025f), 1.5);
+        x87_set_precision_flag(false);
         assert_eq!(except.borrow().last().unwrap()[3], 8);
         set_x87_control_word(&mut e, 0x027f);
         // A denormal: scaled by 2^1536, which reaches the bound, so it is not multiplied: type 4
@@ -9369,6 +9375,16 @@ mod tests_bodies {
             at(&mut e, 0x00ec_9050, f64::NEG_INFINITY),
             half_pi | (1 << 63)
         );
+        assert!(except.borrow().is_empty());
+        // acos(-1) leaves pi in ST0 unstored for `__math_exit`, and FLDPI raises no precision
+        // flag: under 0x007f, where the exit reports a result with the flag set, no report.
+        set_x87_control_word(&mut e, 0x007f);
+        x87_set_precision_flag(false);
+        assert_eq!(
+            at(&mut e, 0x00ec_a190, -1.0),
+            std::f64::consts::PI.to_bits()
+        );
+        set_x87_control_word(&mut e, crate::x87::DEFAULT_CONTROL_WORD);
         assert!(except.borrow().is_empty());
         // Domain errors: the indefinite NaN, type 1, the function's operation.
         for (addr, x, operation) in [

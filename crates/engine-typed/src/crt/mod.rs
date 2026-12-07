@@ -8,7 +8,8 @@
 //! constructors, the save data utility's destructor body and the network utility's callback setter
 //! ([`platform`]). The hottest of the runtime routines is the square root with the x87 error
 //! machinery it ends in: on the main thread, whose control word has 24-bit precision and the
-//! precision exception masked, every `sqrt` reports an inexact result through `__math_exit`,
+//! precision exception masked, a `sqrt` with the status word's precision flag set (nearly every
+//! one: the flag is sticky) reports an inexact result through `__math_exit`,
 //! `__startOneArgErrorHandling`, `__87except` and `__handle_exc`, so a call is about ten calls
 //! deep. Typed, a root that is a number skips the chain, which changes nothing else there
 //! (`math.rs`); the domain errors and NaNs run it as Rust calls. The Pentium `FDIV`/`FPREM`

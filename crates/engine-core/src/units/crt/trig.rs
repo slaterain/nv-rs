@@ -33,8 +33,8 @@
 //! reads it into the result; each core says which. The constant tables are read from the
 //! exe's `.rdata` in engine memory at their addresses.
 //!
-//! Not modelled: the x87 status word's sticky precision flag `__math_exit` tests (see
-//! [`math_exit`]) and the `/GS` cookie check of `__87except`. `__raise_exc_ex` (`00ed5255`),
+//! The status word's precision flag `__math_exit` tests is `crate::x87`'s, which the
+//! instructions above raise. Not modelled: the `/GS` cookie check of `__87except`. `__raise_exc_ex` (`00ed5255`),
 //! which an unhandled exception reaches through `__raise_exc`, is not translated (`math.rs`).
 
 use super::*;
@@ -314,7 +314,7 @@ fn x87_body(e: &mut Engine, trig: Trig, zf: bool, eax: u32, st0: f64, low: u32, 
         } else {
             trig.run(x)
         };
-        let st0 = result.store64();
+        let st0 = result.unstored64();
         if switch_set(e) {
             restore_control_word(e, saved);
             return st0;
@@ -448,25 +448,15 @@ fn fn_00ed27ac_entry(e: &mut Engine, words: &[u32]) -> Ret {
     fn_00ed27ac(e, eax, st0)
 }
 
-/// The precision-exception flag (`PE`, bit 5) of the x87 status word as `__math_exit`'s
-/// `FSTSW` reads it. The engine keeps no status word (see `math.rs`'s `fn_00ed5ae4`); the flag
-/// is sticky, and every inexact x87 result sets it, which every sine, cosine and tangent of a
-/// nonzero argument is (and the game's x87 code before it rarely leaves it clear), so the
-/// engine takes it as set.
-fn status_precision_flag() -> bool {
-    true
-}
-
 // Translated from 00ed282b (disassembled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00ed282b - the x87 status word's precision flag (FSTSW AX; AND AX, 0x20) is not modelled: taken as set (status_precision_flag)
 /// `__math_exit` (Ghidra's function-ID label), jumped to by the x87 bodies with `EDX` the
 /// operation, `ECX` the name and `ST0` the result; the stack holds the saved control word (the
 /// body's pushed slot, of which the low word is read), the body's return address and the
 /// argument (`low`, `high`). A saved word of `0x027f` returns `ST0` as it is. Otherwise, when
-/// the word's precision mask (bit 5) is clear or the status word's precision flag is clear, the
-/// word is loaded back (`FLDCW`) and `ST0` returned; when both are set the result is reported
-/// as inexact: `__startOneArgErrorHandling` with error type 8 (`MOV EAX, 8`), whose `ST0` comes
-/// back.
+/// the word's precision mask (bit 5) is clear or the status word's precision flag
+/// (`FSTSW AX; AND AX, 0x20`, [`x87_precision_flag`]) is clear, the word is loaded back
+/// (`FLDCW`) and `ST0` returned; when both are set the result is reported as inexact:
+/// `__startOneArgErrorHandling` with error type 8 (`MOV EAX, 8`), whose `ST0` comes back.
 pub fn math_exit(
     e: &mut Engine,
     operation: u32,
@@ -482,7 +472,7 @@ pub fn math_exit(
         // 00ed2853
         return st0;
     }
-    if word & 0x20 == 0 || !status_precision_flag() {
+    if word & 0x20 == 0 || !x87_precision_flag() {
         // 00ed2850: FLDCW word ptr [ESP].
         set_x87_control_word(e, word);
         return st0;
@@ -1592,8 +1582,15 @@ mod tests {
         assert_eq!(r, 0.25);
         assert_eq!(x87_control_word(&mut e), 0x025f);
         assert!(doubled.borrow().is_empty());
-        // Masked: reported as inexact (type 8) with everything passed on.
+        // Masked with the status word's precision flag clear: ST0 as it is, no report.
+        set_x87_control_word(&mut e, 0x0c7f);
         let r = math_exit(&mut e, 0x1e, SIN_NAME, 0.25, 0x1234_007f, 7, w[0], w[1]);
+        assert_eq!(r, 0.25);
+        assert!(doubled.borrow().is_empty());
+        // Masked with it set: reported as inexact (type 8) with everything passed on.
+        x87_set_precision_flag(true);
+        let r = math_exit(&mut e, 0x1e, SIN_NAME, 0.25, 0x1234_007f, 7, w[0], w[1]);
+        x87_set_precision_flag(false);
         assert_eq!(r, 9.0);
         let q = pair(0.25f64.to_bits());
         assert_eq!(

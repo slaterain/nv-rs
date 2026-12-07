@@ -1,9 +1,20 @@
 //! The software instructions against this PC's FPU, on random and special operands under every
 //! rounding mode and precision: bit for bit where the module says exact; the transcendentals'
-//! stored doubles within one unit in the last place (counted, the count printed).
+//! stored doubles within one unit in the last place (counted, the count printed). Each also raises
+//! the precision flag exactly when the FPU does.
 
-use super::super::{hw, set_control_word, DEFAULT_CONTROL_WORD};
+use super::super::{
+    hw, set_control_word, x87_fsqrt64, x87_precision_flag, x87_set_precision_flag,
+    DEFAULT_CONTROL_WORD,
+};
 use super::*;
+
+/// `f`'s answer and whether it raised the precision flag (cleared first).
+fn flagged<R>(f: impl FnOnce() -> R) -> (R, bool) {
+    x87_set_precision_flag(false);
+    let answer = f();
+    (answer, x87_precision_flag())
+}
 
 /// The control words: each rounding mode at 24, 53 and 64 bits, exceptions masked.
 fn words() -> Vec<u16> {
@@ -89,8 +100,16 @@ fn operands(n: usize, seed: u64) -> Vec<X87Ext> {
         .collect()
 }
 
-fn same(name: &str, word: u16, args: &[X87Ext], ours: X87Ext, fpu: X87Ext) {
-    assert_eq!(ours, fpu, "{name} {word:#06x} {args:x?}");
+/// The software instruction `ours` and the FPU's `fpu` give the same answer and the same precision
+/// flag.
+fn same<R: PartialEq + std::fmt::Debug>(
+    name: &str,
+    word: u16,
+    args: &[X87Ext],
+    ours: impl FnOnce() -> R,
+    fpu: impl FnOnce() -> R,
+) {
+    assert_eq!(flagged(ours), flagged(fpu), "{name} {word:#06x} {args:x?}");
 }
 
 #[test]
@@ -102,32 +121,64 @@ fn the_exact_instructions_are_the_fpus() {
             for &b in &values[(i * 7) % 1400..][..12] {
                 let args = [a, b];
                 under(word, || {
-                    same("FADD", word, &args, fadd(a, b), hw::fadd(a, b));
-                    same("FSUB", word, &args, fsub(a, b), hw::fsub(a, b));
-                    same("FMUL", word, &args, fmul(a, b), hw::fmul(a, b));
-                    same("FDIV", word, &args, fdiv(a, b), hw::fdiv(a, b));
+                    same("FADD", word, &args, || fadd(a, b), || hw::fadd(a, b));
+                    same("FSUB", word, &args, || fsub(a, b), || hw::fsub(a, b));
+                    same("FMUL", word, &args, || fmul(a, b), || hw::fmul(a, b));
+                    same("FDIV", word, &args, || fdiv(a, b), || hw::fdiv(a, b));
                     assert_eq!(fcom(a, b), hw::fcom(a, b) & 0x4500, "FCOM {args:x?}");
                 });
                 compared += 5;
             }
             under(word, || {
-                same("FSQRT", word, &[a], fsqrt(a), hw::fsqrt(a));
-                same("FRNDINT", word, &[a], frndint(a), hw::frndint(a));
-                assert_eq!(
-                    store64(a).to_bits(),
-                    hw::store64(a).to_bits(),
-                    "FST qword {word:#06x} {a:x?}"
+                same("FSQRT", word, &[a], || fsqrt(a), || hw::fsqrt(a));
+                same("FRNDINT", word, &[a], || frndint(a), || hw::frndint(a));
+                same(
+                    "FST qword",
+                    word,
+                    &[a],
+                    || store64(a).to_bits(),
+                    || hw::store64(a).to_bits(),
                 );
-                assert_eq!(store32(a), hw::store32(a), "FST dword {word:#06x} {a:x?}");
-                assert_eq!(
-                    fistp64(a, word),
-                    hw::fistp64(a, word),
-                    "FISTP {word:#06x} {a:x?}"
+                same("FST dword", word, &[a], || store32(a), || hw::store32(a));
+                same(
+                    "FISTP",
+                    word,
+                    &[a],
+                    || fistp64(a, word),
+                    || hw::fistp64(a, word),
                 );
             });
         }
     }
     assert!(compared > 500_000, "{compared}");
+}
+
+/// The square root of a register held as a double (`x87_fsqrt64`) raises the precision flag as
+/// `FSQRT` does: random doubles, the squares of small integers scaled into the normal and the
+/// denormal range, and a denormal whose root's square misses it by less than a denormal's unit.
+#[test]
+fn the_double_square_root_flags_as_the_fpu() {
+    let mut rng = Rng(0x2c1b_3c6d_5f4e_7a89);
+    let mut values = vec![f64::from_bits(0x0004_0000_0200_0000), 0.0, 4.0, 2.0];
+    for k in 1..400u64 {
+        let square = (k * k) as f64;
+        values.extend([square, square * 2f64.powi(-1074), square * 2f64.powi(-1060)]);
+        values.push(square * 2f64.powi(-1000) + 2f64.powi(-1074));
+    }
+    for _ in 0..4000 {
+        let bits = rng.next();
+        values.extend([f64::from_bits(bits >> 1), f64::from_bits(bits >> 12)]);
+    }
+    for word in words() {
+        under(word, || {
+            for &v in &values {
+                let (_, ours) = flagged(|| x87_fsqrt64(v));
+                let x = load64(v);
+                let (_, fpu) = flagged(|| hw::fsqrt(x));
+                assert_eq!(ours, fpu, "FSQRT {word:#06x} {:#018x}", v.to_bits());
+            }
+        });
+    }
 }
 
 #[test]
@@ -153,13 +204,19 @@ fn scaling_constants_and_remainders_are_the_fpus() {
                     "FLD constant",
                     word,
                     &[],
-                    fld_constant(c),
-                    hw::fld_constant(c),
+                    || fld_constant(c),
+                    || hw::fld_constant(c),
                 );
             }
             for (i, &a) in values.iter().enumerate() {
                 for &s in &scales {
-                    same("FSCALE", word, &[a, s], fscale(a, s), hw::fscale(a, s));
+                    same(
+                        "FSCALE",
+                        word,
+                        &[a, s],
+                        || fscale(a, s),
+                        || hw::fscale(a, s),
+                    );
                 }
                 for &b in &values[(i * 5) % 1100..][..8] {
                     assert_eq!(
@@ -203,7 +260,12 @@ fn the_transcendentals_store_the_fpus_double_within_one_unit() {
     let mut stats = (0u64, 0u64, 0u64);
     // `wide`: an operand reduced by pi/2 ([`reduced`]), where a result near a zero of the function
     // may differ by up to 2^-60 of the operand instead of one unit.
-    let mut check = |name: &str, args: &[X87Ext], ours: X87Ext, fpu: X87Ext, wide: bool| {
+    let mut check = |name: &str,
+                     args: &[X87Ext],
+                     (ours, our_flag): (X87Ext, bool),
+                     (fpu, fpu_flag): (X87Ext, bool),
+                     wide: bool| {
+        assert_eq!(our_flag, fpu_flag, "{name} {args:x?}: the precision flag");
         let (o, f) = (ours.store64(), fpu.store64());
         stats.0 += 1;
         if o.to_bits() == f.to_bits() {
@@ -233,31 +295,79 @@ fn the_transcendentals_store_the_fpus_double_within_one_unit() {
     for (i, &a) in values.iter().enumerate() {
         let in_range = !matches!(unpack(a).kind, Kind::Finite { e, .. } if e - BIAS >= 63);
         let wide = reduced(a);
-        check("FSIN", &[a], fsin(a), hw::fsin(a), wide);
-        check("FCOS", &[a], fcos(a), hw::fcos(a), wide);
+        check(
+            "FSIN",
+            &[a],
+            flagged(|| fsin(a)),
+            flagged(|| hw::fsin(a)),
+            wide,
+        );
+        check(
+            "FCOS",
+            &[a],
+            flagged(|| fcos(a)),
+            flagged(|| hw::fcos(a)),
+            wide,
+        );
         // FSINCOS: the FPU's pair, and the same bits as FSIN and FCOS one by one.
-        let (sine, cosine) = fsincos(a);
-        let (fpu_sine, fpu_cosine) = hw::fsincos(a);
-        check("FSINCOS sine", &[a], sine, fpu_sine, wide);
-        check("FSINCOS cosine", &[a], cosine, fpu_cosine, wide);
+        let ((sine, cosine), flag) = flagged(|| fsincos(a));
+        let ((fpu_sine, fpu_cosine), fpu_flag) = flagged(|| hw::fsincos(a));
+        check(
+            "FSINCOS sine",
+            &[a],
+            (sine, flag),
+            (fpu_sine, fpu_flag),
+            wide,
+        );
+        check(
+            "FSINCOS cosine",
+            &[a],
+            (cosine, flag),
+            (fpu_cosine, fpu_flag),
+            wide,
+        );
         if in_range {
             assert_eq!((sine, cosine), (fsin(a), fcos(a)), "FSINCOS {a:x?}");
-            check("FPTAN", &[a], fptan(a), hw::fptan(a), wide);
+            check(
+                "FPTAN",
+                &[a],
+                flagged(|| fptan(a)),
+                flagged(|| hw::fptan(a)),
+                wide,
+            );
         }
         let b = values[(i * 13) % values.len()];
-        check("FPATAN", &[a, b], fpatan(a, b), hw::fpatan(a, b), false);
-        check("FYL2X", &[b, a], fyl2x(b, a), hw::fyl2x(b, a), false);
+        check(
+            "FPATAN",
+            &[a, b],
+            flagged(|| fpatan(a, b)),
+            flagged(|| hw::fpatan(a, b)),
+            false,
+        );
+        check(
+            "FYL2X",
+            &[b, a],
+            flagged(|| fyl2x(b, a)),
+            flagged(|| hw::fyl2x(b, a)),
+            false,
+        );
         // F2XM1 on its whole range |x| <= 1, FYL2XP1 on |x| < 1 - sqrt(2)/2.
         let v = nearest64(a);
         if v.is_finite() {
             let within = load64(v % 1.0);
-            check("F2XM1", &[within], f2xm1(within), hw::f2xm1(within), false);
+            check(
+                "F2XM1",
+                &[within],
+                flagged(|| f2xm1(within)),
+                flagged(|| hw::f2xm1(within)),
+                false,
+            );
             let small = load64((v % 1.0).clamp(-0.29, 0.29));
             check(
                 "FYL2XP1",
                 &[b, small],
-                fyl2xp1(b, small),
-                hw::fyl2xp1(b, small),
+                flagged(|| fyl2xp1(b, small)),
+                flagged(|| hw::fyl2xp1(b, small)),
                 false,
             );
         }
@@ -275,7 +385,13 @@ fn the_transcendentals_store_the_fpus_double_within_one_unit() {
         0.999_999_999_999_999_9,
     ] {
         let x = load64(v);
-        check("F2XM1", &[x], f2xm1(x), hw::f2xm1(x), false);
+        check(
+            "F2XM1",
+            &[x],
+            flagged(|| f2xm1(x)),
+            flagged(|| hw::f2xm1(x)),
+            false,
+        );
     }
     eprintln!(
         "transcendentals: {} compared, {} one unit apart, {} near a zero of FSIN/FCOS/FPTAN within \

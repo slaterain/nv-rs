@@ -534,8 +534,9 @@ impl Engine {
         // A new main thread: its block's control word reads as the default
         // until set, and the FPU register the x87 helpers read starts there
         // too (a test that ran earlier on this host thread may have left
-        // another word in it).
+        // another word in it), with the status word's precision flag clear.
         crate::x87::set_control_word(crate::x87::DEFAULT_CONTROL_WORD);
+        crate::x87::x87_set_precision_flag(false);
         // `NV_PROFILE` (a diagnostic): read once, before any call.
         crate::profile::init_from_env();
         // `NV_CALL_COUNT=1` (not a diagnostic: typed direct calls stay direct): read once.

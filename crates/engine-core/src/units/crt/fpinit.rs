@@ -35,8 +35,8 @@ const FP_INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `_fpmath` (LIBCMT/fpinit.c; cdecl: whether to set the default precision): fills
 /// `_cfltcvt_tab` (`__cfltcvt_init`), keeps the Pentium `FDIV` test's answer at `0126fd94`
 /// (`_adjust_fdiv`), sets the default precision when asked (`__setdefaultprecision`) and
-/// clears the x87 exception flags (`FNCLEX`; the engine keeps no exception flags, so there is
-/// nothing to clear).
+/// clears the x87 exception flags (`FNCLEX` at `00ec5f6c`; of them the engine keeps the
+/// precision flag).
 pub fn fpmath(e: &mut Engine, init_precision: u32) {
     e.call(0x00ec_5eed, &[]);
     let fdiv = e.call(0x00ed_2518, &[]).u32();
@@ -44,6 +44,7 @@ pub fn fpmath(e: &mut Engine, init_precision: u32) {
     if init_precision != 0 {
         e.call(0x00ed_24af, &[]);
     }
+    x87_set_precision_flag(false);
 }
 
 // Translated from 00ed2518 (disassembled, FalloutNV.exe 1.4.0.525)
