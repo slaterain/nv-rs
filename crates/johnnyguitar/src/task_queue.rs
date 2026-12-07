@@ -33,13 +33,11 @@ pub fn queue(e: &mut Engine, task: Task) {
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/TaskQueue.cpp:
 // TaskQueue::ExecuteTasks.
-/// Every queued task run, first queued first, until the queue is empty.
+/// Every task queued so far run, first queued first. A task queued while they run (5.28 holds
+/// the queue's lock through the run, so another thread's waits for it) runs at the next main loop.
 pub fn execute(e: &mut Engine) {
-    loop {
-        let task = lock(e).pop_front();
-        let Some(task) = task else {
-            return;
-        };
+    let tasks = std::mem::take(&mut *lock(e));
+    for task in tasks {
         task(e);
     }
 }
@@ -50,3 +48,7 @@ fn lock(e: &mut Engine) -> std::sync::MutexGuard<'_, VecDeque<Task>> {
         .lock()
         .unwrap_or_else(|p| p.into_inner())
 }
+
+#[cfg(test)]
+#[path = "task_queue_tests.rs"]
+mod tests;
