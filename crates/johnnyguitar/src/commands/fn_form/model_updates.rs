@@ -6,7 +6,9 @@
 
 use super::super::{console_echo, Handlers};
 use super::references::update_3d;
-use crate::systems::land_remapping::{self, TYPE_LAND};
+use crate::systems::land_remapping::{
+    self, FORM_BY_ID, FORM_TYPE, LAND_FLAGS, LAND_LOADED, TYPE_LAND,
+};
 use crate::systems::task_queue::{self, QueuedTask};
 use engine_core::prelude::*;
 use nvse::args::f64_to_i32;
@@ -178,12 +180,6 @@ fn update_3d_alt(e: &mut Engine, w: &[u32]) -> Ret {
 /// `TESWorldSpace::kMinCoords` (+0xA0) and `kMaxCoords` (+0xA8): two floats each, X then Y.
 const WORLD_MIN_COORDS: u32 = 0xa0;
 const WORLD_MAX_COORDS: u32 = 0xa8;
-/// `TESForm::GetFormByNumericID` (`004839C0`, `cdecl`) and the form's type (+4).
-const FORM_BY_ID: u32 = 0x0048_39c0;
-const FORM_TYPE: u32 = 4;
-/// `TESObjectLAND`'s flags (+0x1C) and `bLoaded` (`IsLoaded`).
-const LAND_FLAGS: u32 = 0x1c;
-const LAND_LOADED: u32 = 0x8;
 
 /// A world space's bound in cells: `int32_t(coordinate) >> 12`.
 fn cell_of(e: &Engine, at: u32) -> i32 {

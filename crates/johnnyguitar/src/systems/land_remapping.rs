@@ -38,15 +38,15 @@ pub const X_SITE: SiteSlot = SiteSlot::new(Owner::JohnnyGuitar, 0x0053_5e4a);
 
 /// `TESForm::GetFormByNumericID` (`004839C0`, `cdecl`) and the form types compared
 /// (`FORM_TYPE::TESWorldSpace`, `::TESObjectLAND`, the byte at +4).
-const FORM_BY_ID: u32 = 0x0048_39c0;
-const FORM_TYPE: u32 = 4;
+pub(crate) const FORM_BY_ID: u32 = 0x0048_39c0;
+pub(crate) const FORM_TYPE: u32 = 4;
 const TYPE_WORLD_SPACE: u8 = 0x41;
 pub(crate) const TYPE_LAND: u8 = 0x42;
 
 /// `TESObjectLAND`'s flags (+0x1C, `bLoaded` 0x8), parent cell (+0x20) and loaded data (+0x28,
 /// its first word `ppMesh`, four nodes).
-const LAND_FLAGS: u32 = 0x1c;
-const LAND_LOADED: u32 = 0x8;
+pub(crate) const LAND_FLAGS: u32 = 0x1c;
+pub(crate) const LAND_LOADED: u32 = 0x8;
 const LAND_PARENT_CELL: u32 = 0x20;
 const LAND_LOADED_DATA: u32 = 0x28;
 
