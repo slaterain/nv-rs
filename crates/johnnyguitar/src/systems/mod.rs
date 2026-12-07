@@ -16,14 +16,22 @@
 //! the one main thread. Here a script on another thread can replace a path while a menu still
 //! reads it, so a seam hands the game this engine's own copy ([`hand_out`]), made while the map is
 //! locked; the map keeps JohnnyGuitar's copies and frees them as it does.
+//!
+//! Also the quest update sounds ([`ui_sounds`]), the viewmodel's near clip distance
+//! ([`viewmodel`]) and the third-person camera override ([`camera_override`]), each in its own
+//! lock-free slot or behind a mutex; of these only the camera override is reset, at a new game
+//! and before a load (`CameraOverride::Reset`).
 
 pub mod barber;
 pub mod barter_filter;
+pub mod camera_override;
 pub mod dialogue_override;
 pub mod gameplay;
 pub mod marker_icons;
 pub mod npc_accuracy;
 pub mod reputation_icons;
+pub mod ui_sounds;
+pub mod viewmodel;
 
 #[cfg(test)]
 pub(crate) mod test_forms;
@@ -42,6 +50,9 @@ pub fn install(e: &mut Engine) {
     barter_filter::install(e);
     barber::install(e);
     gameplay::install(e);
+    ui_sounds::install(e);
+    viewmodel::install(e);
+    camera_override::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
@@ -54,6 +65,7 @@ pub fn on_message(e: &mut Engine, kind: u32) {
         npc_accuracy::reset(e);
         barter_filter::reset(e);
         barber::reset(e);
+        camera_override::reset(e);
     }
     gameplay::on_message(e, kind);
 }

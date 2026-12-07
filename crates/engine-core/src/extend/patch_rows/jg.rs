@@ -150,6 +150,9 @@ pub(in super::super) const SITES: &[Entry] = &[
     // type
     // (`00579280`).
     event(0x0077_6010),
+    // `ExtraUISounds::Install`'s `WriteRelCall(0x77A8E9, UIUpdateSoundHook)`:
+    // `HUDMainMenu::UpdateQuestText` 0077a650's play of the quest notice's sound (00ad8830).
+    systems(0x0077_a8e9),
     // `ExtraMarkerIcons::Install` (`0x79D330` NOPs, the call at `0x79D332`): the world map marker's
     // icon path in `MapMenu::UpdateWorldMap` 0079cdb0.
     systems(0x0079_d330),
@@ -167,6 +170,9 @@ pub(in super::super) const SITES: &[Entry] = &[
     // the world render (`008706b0`) of `Main::Swap` 0086ff70, in game mode and in rendered menu mode.
     event(0x0087_0244),
     event(0x0087_02a9),
+    // `WriteRelCall(0x8752F2, SetViewmodelFrustumHook)`: the frame's second draw 00875110's
+    // `NiCamera::SetViewFrustum` (00a6faf0) for the first-person view.
+    systems(0x0087_52f2),
     // `WriteRelJump(0x89F4A4, OnDyingEventAsm)`: `Actor::Kill` 0089d900's epilogue, which every
     // return reaches (the common tail after its last sound handle destructor, and the jumps from
     // 0x89D95C, 0x89D985, 0x89DAEF and 0x89DF2A).
@@ -177,6 +183,14 @@ pub(in super::super) const SITES: &[Entry] = &[
     // `WriteRelCall(0x943748, HandlePreRenderEvent)`: `PlayerCharacter::Update` 0093e860's dialogue
     // test (`007050d0`).
     event(0x0094_3748),
+    // `CameraOverride::Install`'s `WriteRelCall`s over the camera node's `SetLocalTranslate`
+    // (00440460) and `SetLocalRotate` (0043fa80): `PlayerCharacter::UpdateUFOCamera` 0094a8c0's
+    // ...
+    systems(0x0094_ad8a),
+    systems(0x0094_ad9d),
+    // ... and `PlayerCharacter::UpdateCamera` 0094ae40's.
+    systems(0x0094_bdc2),
+    systems(0x0094_bdd5),
     // `WriteRelJump(0xC5244A, NiCameraGetAltHook)` (5.28's JohnnyPatches.cpp): the camera copy at
     // the end of `BSSceneGraph::SetCameraFOV` 00c52020, with JohnnyGuitar answering "installed".
     row(0x00c5_244a),

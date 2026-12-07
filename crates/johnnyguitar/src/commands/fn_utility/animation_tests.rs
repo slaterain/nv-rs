@@ -3,7 +3,7 @@
 //! bodies and script variables built here.
 
 use super::*;
-use crate::commands::fn_utility::visuals::{ADD_STRING, STRING_COUNT};
+use crate::commands::fn_gamebryo::scene::{ADD_STRING, STRING_COUNT};
 use crate::systems::test_forms::*;
 use crate::test_support::{int, line, s as string_arg, LIST, RESULT, SCRIPT};
 use std::cell::RefCell;

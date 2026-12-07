@@ -8,6 +8,7 @@
 //! Where JohnnyGuitar reads through a null (a region without a data list, a data or weather node
 //! without an item, a missing global or weather), these read nothing there instead.
 
+use crate::commands::fn_form::{heap_allocate, heap_free, NODE_SIZE};
 use crate::commands::{
     append_element, assign_array_result, console_echo, create_array, Element, Handlers,
     CONSOLE_OUTPUT,
@@ -75,22 +76,6 @@ const ENTRY_SIZE: u32 = 0xc;
 /// `TESForm::iFormID` (+0xC) and `GetEditorID` (vtable +0x130).
 const FORM_ID: u32 = 0xc;
 const GET_EDITOR_ID: u32 = 0x130;
-
-/// `MemoryManager::Allocate` and `Deallocate` (`00AA3E40`, `00AA4060`, `thiscall` on the manager),
-/// `BSMemory::malloc` and `free`, and a `ListNode`'s size.
-const ALLOCATE: u32 = 0x00aa_3e40;
-const DEALLOCATE: u32 = 0x00aa_4060;
-const NODE_SIZE: u32 = 8;
-
-fn allocate(e: &mut Engine, size: u32) -> u32 {
-    let manager = engine_core::units::platform::MEMORY_MANAGER;
-    e.call(ALLOCATE, &args![manager, size]).u32()
-}
-
-fn free(e: &mut Engine, block: u32) {
-    let manager = engine_core::units::platform::MEMORY_MANAGER;
-    e.call(DEALLOCATE, &args![manager, block]);
-}
 
 fn is_type(e: &Engine, form: u32, vtable: u32) -> bool {
     form != 0 && e.mem.u32(form) == vtable
@@ -265,7 +250,7 @@ fn remove_region_weather(e: &mut Engine, w: &[u32]) -> Ret {
         if next != 0 {
             e.mem.set_u32(node, e.mem.u32(next));
             e.mem.set_u32(node + 4, e.mem.u32(next + 4));
-            free(e, next);
+            heap_free(e, next);
         } else {
             e.mem.set_u32(node, 0);
         }
@@ -291,13 +276,13 @@ fn add_region_weather(e: &mut Engine, w: &[u32]) -> Ret {
     if find_weather(e, data, weather).is_some() {
         return handled(true);
     }
-    let entry = allocate(e, ENTRY_SIZE);
+    let entry = heap_allocate(e, ENTRY_SIZE);
     e.mem.set_u32(entry + ENTRY_WEATHER, weather);
     e.mem.set_u32(entry + ENTRY_CHANCE, chance);
     e.mem.set_u32(entry + ENTRY_GLOBAL, global);
     let head = data + DATA_WEATHERS;
     if e.mem.u32(head) != 0 {
-        let node = allocate(e, NODE_SIZE);
+        let node = heap_allocate(e, NODE_SIZE);
         e.mem.set_u32(node, e.mem.u32(head));
         e.mem.set_u32(node + 4, e.mem.u32(head + 4));
         e.mem.set_u32(head + 4, node);
@@ -353,21 +338,21 @@ fn clear_region_weathers(e: &mut Engine, w: &[u32]) -> Ret {
     let second = e.mem.u32(head + 4);
     if second == 0 {
         let entry = e.mem.u32(head);
-        free(e, entry);
+        heap_free(e, entry);
         e.mem.set_u32(head, 0);
     } else {
         loop {
             let entry = e.mem.u32(second);
-            free(e, entry);
+            heap_free(e, entry);
             let next = e.mem.u32(second + 4);
             if next == 0 {
                 break;
             }
             e.mem.set_u32(second, e.mem.u32(next));
             e.mem.set_u32(second + 4, e.mem.u32(next + 4));
-            free(e, next);
+            heap_free(e, next);
         }
-        free(e, second);
+        heap_free(e, second);
         e.mem.set_u32(head + 4, 0);
     }
     a.set_result(e, 1.0);

@@ -3,7 +3,7 @@
 //! (`RefreshIdle`), and the linear velocity of a block's rigid body written into three script
 //! variables named by the script (`GetLinearVelocity`).
 
-use super::visuals::with_fixed_string;
+use crate::commands::fn_gamebryo::scene::with_fixed_string;
 use crate::commands::Handlers;
 use engine_core::prelude::*;
 use nvse::commands::{arg_in_buffer, Read};

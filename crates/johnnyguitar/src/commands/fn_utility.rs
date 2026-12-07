@@ -8,6 +8,7 @@ pub mod animation;
 pub mod arrays;
 pub mod internals;
 pub mod menus;
+pub mod patches;
 pub mod visuals;
 
 use super::{console_echo, Handlers};

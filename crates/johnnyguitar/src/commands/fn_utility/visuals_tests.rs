@@ -2,6 +2,7 @@
 //! stood in and the sky, references, nodes and textures built here.
 
 use super::*;
+use crate::commands::fn_gamebryo::scene::{ADD_STRING, GET_OBJECT_BY_NAME, STRING_COUNT};
 use crate::test_support::{int, line, num, s, LIST, RESULT};
 use std::cell::RefCell;
 use std::collections::HashMap;
