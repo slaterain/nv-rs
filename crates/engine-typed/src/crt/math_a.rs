@@ -161,7 +161,7 @@ fn body_exit(
         restore_control_word(e, saved);
         return result;
     }
-    let st0 = result.store64();
+    let st0 = result.unstored64();
     let back: f64 = typed_call!(
         FAMILY,
         0x00ed_282b,

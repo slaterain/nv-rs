@@ -3205,7 +3205,7 @@ fn inverse_exit(
         fast_exit(e, saved);
         return result;
     }
-    let st0 = result.store64();
+    let st0 = result.unstored64();
     let r = e
         .call(
             0x00ed_282b,
@@ -8296,8 +8296,14 @@ mod tests_bodies {
         assert_eq!(x87_control_word(&mut e), 0x007f);
         set_x87_control_word(&mut e, 0x027f);
         assert!(except.borrow().is_empty());
-        // Unmasked: the precision flag (taken as set) reports type 8.
+        // Unmasked: with the status word's precision flag clear (1.5 stores exactly) no report;
+        // with it set, type 8.
         assert_eq!(range(&mut e, 0xe, 1.5, 0x025f), 1.5);
+        assert!(except.borrow().is_empty());
+        set_x87_control_word(&mut e, 0x027f);
+        x87_set_precision_flag(true);
+        assert_eq!(range(&mut e, 0xe, 1.5, 0x025f), 1.5);
+        x87_set_precision_flag(false);
         assert_eq!(except.borrow().last().unwrap()[3], 8);
         set_x87_control_word(&mut e, 0x027f);
         // A denormal: scaled by 2^1536, which reaches the bound, so it is not multiplied: type 4
@@ -9369,6 +9375,16 @@ mod tests_bodies {
             at(&mut e, 0x00ec_9050, f64::NEG_INFINITY),
             half_pi | (1 << 63)
         );
+        assert!(except.borrow().is_empty());
+        // acos(-1) leaves pi in ST0 unstored for `__math_exit`, and FLDPI raises no precision
+        // flag: under 0x007f, where the exit reports a result with the flag set, no report.
+        set_x87_control_word(&mut e, 0x007f);
+        x87_set_precision_flag(false);
+        assert_eq!(
+            at(&mut e, 0x00ec_a190, -1.0),
+            std::f64::consts::PI.to_bits()
+        );
+        set_x87_control_word(&mut e, crate::x87::DEFAULT_CONTROL_WORD);
         assert!(except.borrow().is_empty());
         // Domain errors: the indefinite NaN, type 1, the function's operation.
         for (addr, x, operation) in [

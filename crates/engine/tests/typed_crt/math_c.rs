@@ -170,7 +170,7 @@ fn mathc_ctrandisp1() {
 /// `exp` through `__ctrandisp1` under `0x025f`, which unmasks the precision exception: the tail
 /// reports type 8 only when the status word's precision flag is set (`FSTSW AX; AND AX, 0x20` at
 /// `00ed617a`), as `__handle_exc` cannot handle it then, `__raise_exc_ex` is reached (its stand-in
-/// logs it). `exp(0)` is exact; `exp(0.5)` is not; `exp(1e-20)` is 1.0 exactly as a double, but
+/// logs its seven words) with the inexact flag (0x10) alone. `exp(0)` is exact; `exp(0.5)` is not; `exp(1e-20)` is 1.0 exactly as a double, but
 /// its `F2XM1` and the sum after it were inexact, so it is reported.
 #[test]
 fn mathc_exp_reports_only_an_inexact_result() {
@@ -188,9 +188,20 @@ fn mathc_exp_reports_only_an_inexact_result() {
             } else {
                 engine_core::units::crt::math::ctrandisp1(&mut e, EXP_DESCRIPTOR, 0, x)
             };
-            let raised = (0..e.mem.u32(LOG)).any(|i| e.mem.u32(LOG + 4 + 8 * i) == 0x5255);
+            let raised: Vec<u32> = (0..e.mem.u32(LOG))
+                .filter(|i| e.mem.u32(LOG + 4 + 8 * i) == 0x5255)
+                .map(|i| e.mem.u32(LOG + 8 + 8 * i))
+                .collect();
             let side = if typed { "typed" } else { "translation" };
-            assert_eq!(raised, reported, "{side}: exp({x}) reported as inexact");
+            if reported {
+                assert_eq!(raised.len(), 7, "{side}: exp({x}) not reported");
+                assert_eq!(
+                    raised[2], 0x10,
+                    "{side}: exp({x}) reported with other flags"
+                );
+            } else {
+                assert!(raised.is_empty(), "{side}: exp({x}) reported as inexact");
+            }
             if let Some(result) = result {
                 assert_eq!(got.to_bits(), f64::to_bits(result), "{side}: exp({x})");
             }

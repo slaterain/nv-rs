@@ -637,12 +637,18 @@ pub fn x87_sqrt(value: f64) -> f64 {
 /// `FSQRT` of a register that holds the double `value`, for code that keeps that register as a
 /// double: [`x87_sqrt`], with the status word's precision flag raised when the root is inexact
 /// ([`x87_precision_flag`]). The root of a double is exact only with at most 27 significant bits;
-/// with at most 26 its square is exact in a double.
+/// with at most 26 its square is exact in a double. A denormal `value` is compared scaled by
+/// 2^128 (its root by 2^64, both exactly), where the square's last bits do not underflow.
 pub fn x87_fsqrt64(value: f64) -> f64 {
     let root = x87_sqrt(value);
     if value > 0.0 && value.is_finite() {
+        let (value, root) = if value < f64::MIN_POSITIVE {
+            (value * 2f64.powi(128), root * 2f64.powi(64))
+        } else {
+            (value, root)
+        };
         let low = root.to_bits() & ((1 << 27) - 1);
-        let exact = if low == 0 && value >= f64::MIN_POSITIVE {
+        let exact = if low == 0 {
             root * root == value
         } else if low & ((1 << 26) - 1) == 0 {
             root.mul_add(root, -value) == 0.0
@@ -925,6 +931,17 @@ impl X87Ext {
     /// rounding mode.
     pub fn store64(self) -> f64 {
         imp::store64(self)
+    }
+
+    /// The value as the engine passes a register the exe leaves unstored: [`store64`]'s double,
+    /// with the precision flag as it was (no `FSTP` runs there to raise it).
+    ///
+    /// [`store64`]: X87Ext::store64
+    pub fn unstored64(self) -> f64 {
+        let flag = x87_precision_flag();
+        let value = self.store64();
+        x87_set_precision_flag(flag);
+        value
     }
 
     /// `FSTP dword`: the value rounded to a float with the control word's
@@ -1266,9 +1283,9 @@ mod hw {
     /// Every exception is masked, so the flags they raise trap nowhere; the
     /// helpers that read the status word take only the condition codes their
     /// instruction sets (C2 of `FSINCOS` and `FPTAN`, C0 C2 C3 of `FCOM`) or
-    /// start from a clean one ([`run_clean`]). The status word at the end gives
-    /// the precision flag: raised there, it is raised in the model and cleared
-    /// on the host ([`precision_raised`]), so each sequence's flag is its own.
+    /// start from a clean one ([`run_clean`]). The exception flags are cleared
+    /// first (`FNCLEX`), so the status word at the end holds the sequence's own
+    /// whatever the host left: its precision flag, set, is raised in the model.
     macro_rules! run {
         ($frame:expr, $($code:literal),+ $(,)?) => {{
             // SAFETY: the instructions read and write only the frame (through
@@ -1279,6 +1296,7 @@ mod hw {
                 core::arch::asm!(
                     "fnstcw word ptr [{f} + 42]",
                     "fldcw word ptr [{f} + 40]",
+                    "fnclex",
                     $($code,)+
                     "fnstsw word ptr [{f} + 46]",
                     "fldcw word ptr [{f} + 42]",
@@ -1289,18 +1307,9 @@ mod hw {
                 )
             }
             if $frame.end_status & super::X87_STATUS_PE != 0 {
-                precision_raised();
+                super::raise_precision();
             }
         }};
-    }
-
-    /// A sequence raised the precision flag: raised in the model, and the host's exception flags
-    /// cleared (`FNCLEX`).
-    #[inline(never)]
-    fn precision_raised() {
-        super::raise_precision();
-        // SAFETY: FNCLEX clears the x87 status word's exception flags and touches nothing else.
-        unsafe { core::arch::asm!("fnclex", options(nostack, nomem, preserves_flags)) }
     }
 
     /// [`run`] from a clean FPU, for an instruction whose whole status word is returned
@@ -2948,5 +2957,30 @@ mod tests {
         for _ in 0..9 {
             assert_eq!(x87_fadd(ext(1.0), ext(2.0)).store64(), 3.0);
         }
+    }
+
+    /// An exact operation leaves the precision flag clear even when the host's FPU has its own
+    /// precision flag set (here by storing pi as a float), and an inexact one raises it.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn the_precision_flag_is_the_operations_own() {
+        let mut float = 0u32;
+        // SAFETY: FLDPI and FSTP dword store pi through `float` and leave the stack empty.
+        unsafe {
+            core::arch::asm!(
+                "fldpi",
+                "fstp dword ptr [{m}]",
+                m = in(reg) core::ptr::addr_of_mut!(float),
+                out("st(0)") _,
+                options(nostack),
+            )
+        }
+        x87_set_precision_flag(false);
+        assert_eq!(x87_fadd(ext(1.0), ext(2.0)).store64(), 3.0);
+        assert_eq!(X87Ext::load64(0.25).store64(), 0.25);
+        assert!(!x87_precision_flag());
+        x87_fdiv(ext(1.0), ext(3.0)).store64();
+        assert!(x87_precision_flag());
+        x87_set_precision_flag(false);
     }
 }

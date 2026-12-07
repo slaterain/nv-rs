@@ -301,7 +301,7 @@ fn x87_body(e: &mut Engine, trig: Trig, zf: bool, eax: u32, st0: f64, low: u32, 
         } else {
             trig.run(x)
         };
-        let st0 = result.store64();
+        let st0 = result.unstored64();
         if switch_set(e) {
             restore_control_word(e, saved);
             return st0;
@@ -1535,8 +1535,15 @@ mod tests {
         assert_eq!(r, 0.25);
         assert_eq!(x87_control_word(&mut e), 0x025f);
         assert!(doubled.borrow().is_empty());
-        // Masked: reported as inexact (type 8) with everything passed on.
+        // Masked with the status word's precision flag clear: ST0 as it is, no report.
+        set_x87_control_word(&mut e, 0x0c7f);
         let r = math_exit(&mut e, 0x1e, SIN_NAME, 0.25, 0x1234_007f, 7, w[0], w[1]);
+        assert_eq!(r, 0.25);
+        assert!(doubled.borrow().is_empty());
+        // Masked with it set: reported as inexact (type 8) with everything passed on.
+        x87_set_precision_flag(true);
+        let r = math_exit(&mut e, 0x1e, SIN_NAME, 0.25, 0x1234_007f, 7, w[0], w[1]);
+        x87_set_precision_flag(false);
         assert_eq!(r, 9.0);
         let q = pair(0.25f64.to_bits());
         assert_eq!(

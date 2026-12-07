@@ -4,7 +4,8 @@
 //! the precision flag exactly when the FPU does.
 
 use super::super::{
-    hw, set_control_word, x87_precision_flag, x87_set_precision_flag, DEFAULT_CONTROL_WORD,
+    hw, set_control_word, x87_fsqrt64, x87_precision_flag, x87_set_precision_flag,
+    DEFAULT_CONTROL_WORD,
 };
 use super::*;
 
@@ -150,6 +151,34 @@ fn the_exact_instructions_are_the_fpus() {
         }
     }
     assert!(compared > 500_000, "{compared}");
+}
+
+/// The square root of a register held as a double (`x87_fsqrt64`) raises the precision flag as
+/// `FSQRT` does: random doubles, the squares of small integers scaled into the normal and the
+/// denormal range, and a denormal whose root's square misses it by less than a denormal's unit.
+#[test]
+fn the_double_square_root_flags_as_the_fpu() {
+    let mut rng = Rng(0x2c1b_3c6d_5f4e_7a89);
+    let mut values = vec![f64::from_bits(0x0004_0000_0200_0000), 0.0, 4.0, 2.0];
+    for k in 1..400u64 {
+        let square = (k * k) as f64;
+        values.extend([square, square * 2f64.powi(-1074), square * 2f64.powi(-1060)]);
+        values.push(square * 2f64.powi(-1000) + 2f64.powi(-1074));
+    }
+    for _ in 0..4000 {
+        let bits = rng.next();
+        values.extend([f64::from_bits(bits >> 1), f64::from_bits(bits >> 12)]);
+    }
+    for word in words() {
+        under(word, || {
+            for &v in &values {
+                let (_, ours) = flagged(|| x87_fsqrt64(v));
+                let x = load64(v);
+                let (_, fpu) = flagged(|| hw::fsqrt(x));
+                assert_eq!(ours, fpu, "FSQRT {word:#06x} {:#018x}", v.to_bits());
+            }
+        });
+    }
 }
 
 #[test]
