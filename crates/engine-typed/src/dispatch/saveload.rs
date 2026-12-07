@@ -322,6 +322,8 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
                     LOAD_INITIAL_DATA_STRUCT,
                     &args![advanced, kind, second_init],
                 );
+                // The exe reaches the next two removals through small wrappers: `0084b470` (calls `00405430`)
+                // and `0084b490` (adds 0x10, calls `00852a10`). As in the translation, they are skipped.
                 e.call(MAP_REMOVE_AT, &args![references_map, key]);
                 let cell_id = e.mem.u32(second_init);
                 let cell = e.call(LOOKUP_FORM, &args![cell_id]).u32();

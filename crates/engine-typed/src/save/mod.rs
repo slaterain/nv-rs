@@ -11,9 +11,10 @@
 //! - [`references_map`]: the references of a save that wait for their cell to load
 //!   (`BGSSaveLoadReferencesMap`), with its maps' constructors and destructors.
 //!
-//! What stays by address: the save buffer's append (`00865570`), the allocator (`00401000`), and
-//! any map whose vtable holds other functions than the word map's (called through the vtable, as
-//! the exe calls them).
+//! What stays by address: the save buffer's append (`00865570`), the allocator (`00401000`) in
+//! [`refs`] ([`references_map`] reaches it through the C runtime family's native `operator new`),
+//! and any map whose vtable holds other functions than the word map's (called through the vtable,
+//! as the exe calls them).
 //!
 //! Stage 1: the objects stay in guest memory where the game made them; each function stays
 //! registered at its exe address. **Threads.** The save runs on the main thread, but `SetAt` is the
