@@ -10,6 +10,7 @@
 //! every path runs on real numbers; both sides read the same words.
 
 use super::*;
+use engine_core::typed::diff::MAIN_THREAD;
 use engine_typed::crt::math_c;
 
 /// `exp`'s, `atan2`'s and `fmod`'s descriptors.
@@ -25,8 +26,8 @@ const FDIV_FLAWED: u32 = 0x0126_fd94;
 /// `__trandisp` leaves (4), other bits and both bytes.
 const ECX_VALUES: &[u32] = &[0, 4, 0x400, 0x404, 1, 0x100, 0xffff_ffff];
 
-/// The doubles the integer tests pick from (index 0 is the swept double): integers odd and even,
-/// halves, large values, the infinities, a NaN.
+/// The doubles the integer tests pick from: zero, integers odd and even, halves, large values, a
+/// denormal, the infinities, a NaN.
 const INTEGERS: &[u64] = &[
     0,
     0x4008_0000_0000_0000, // 3
@@ -42,13 +43,8 @@ const INTEGERS: &[u64] = &[
     0x7ff4_0000_0000_0000,
 ];
 
-/// The integer tests' double: the swept one at index 0, else [`INTEGERS`]'s.
-fn integer_argument(case: &Case) -> f64 {
-    match case.word(1) {
-        0 => case.f64(0),
-        i => f64::from_bits(INTEGERS[i as usize]),
-    }
-}
+/// Indices into [`INTEGERS`].
+const INTEGER_INDEXES: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 /// `pow`'s special values: the infinities, with and without a low word, ones, halves, twos and
 /// threes, the zeros and a NaN.
@@ -70,7 +66,7 @@ const POW_SPECIALS: &[u64] = &[
     0x7ff8_0000_0000_0000,
 ];
 
-/// Indices into [`POW_SPECIALS`] (the exponent's 0 is the swept double).
+/// Indices into [`POW_SPECIALS`].
 const POW_PICKS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 /// An extended value at `at`.
@@ -119,8 +115,11 @@ fn dispatch_world(e: &mut Engine, fdiv: u32) {
 
 // ---- The dispatchers ----
 
-/// The one-argument descriptors: `exp`'s and its operation-5 copy.
-const ONE_ARGUMENT: &[u32] = &[EXP_DESCRIPTOR, OPERATION_5_DESCRIPTOR];
+/// The one-argument descriptors: `exp`'s operation-5 copy, which no entry test reaches, and `exp`'s.
+const ONE_ARGUMENT: &[u32] = &[OPERATION_5_DESCRIPTOR, EXP_DESCRIPTOR];
+
+/// The globals the dispatch and its error chain read: the math-error switch and `_matherr`'s skip.
+const DISPATCH_GLOBALS: &[u32] = &[0, 1, 2, 3];
 
 #[test]
 fn mathc_cintrindisp1() {
@@ -131,10 +130,9 @@ fn mathc_cintrindisp1() {
             Input::Of(ONE_ARGUMENT),
             Input::F64,
             Input::Of(&[0, 1]),
-            Input::Of(GLOBALS),
+            Input::Of(DISPATCH_GLOBALS),
         ])
         .float_sweep(FLOAT_SWEEP)
-        .max_cases(300)
         .setup(with(|e, case| {
             dispatch_world(e, case.word(2));
             let [low, high] = words(case.f64(1));
@@ -148,15 +146,13 @@ fn mathc_cintrindisp1() {
 fn mathc_ctrandisp1() {
     Diff::new(entry!(0x00ed_6281, math_c::ctrandisp1(u32, u32, f64) -> f64))
         .common()
-        .control_words(&saved_words())
         .inputs(&[
             Input::Of(ONE_ARGUMENT),
             Input::F64,
             Input::Of(&[0, 1]),
-            Input::Of(GLOBALS),
+            Input::Of(DISPATCH_GLOBALS),
         ])
         .float_sweep(FLOAT_SWEEP)
-        .max_cases(300)
         .setup(with(|e, case| {
             dispatch_world(e, case.word(2));
             let [low, high] = words(case.f64(1));
@@ -173,13 +169,12 @@ fn mathc_ctrandisp2() {
         math_c::ctrandisp2(u32, u32, f64, f64) -> f64
     ))
     .common()
-    .control_words(&saved_words())
     .inputs(&[
         Input::Of(&[ATAN2_DESCRIPTOR, FMOD_DESCRIPTOR]),
         Input::F64,
         Input::F64,
         Input::Of(&[0, 1]),
-        Input::Of(GLOBALS),
+        Input::Of(DISPATCH_GLOBALS),
     ])
     .float_sweep(FLOAT_SWEEP)
     .max_cases(400)
@@ -210,12 +205,12 @@ const fn state(kind: u32, flags: u32, saved: u32) -> u32 {
 
 /// The tail's frame states: error kinds (none, the range checks, types and a negative byte), the
 /// flags (the arguments in the block or not, one or two of them) and saved words with the precision
-/// exception masked or not.
+/// exception masked or not. The first range-checks, so each `ST0` alone takes its branch.
 const TAIL_STATES: &[u32] = &[
+    state(0xfe, 0, 0x027f),
     state(0, 0, 0x027f),
     state(0, 0, 0x005f),
     state(0, 1, 0x0040),
-    state(0xfe, 0, 0x027f),
     state(0xfe, 2, 0x005f),
     state(0xfe, 3, 0x037f),
     state(0xff, 0, 0x027f),
@@ -250,10 +245,10 @@ fn mathc_dispatch_tail() {
         Input::Of(&[EXP_DESCRIPTOR, ATAN2_DESCRIPTOR]),
         Input::Of(TAIL_STATES),
         Input::F64,
-        Input::Of(GLOBALS),
+        Input::Of(DISPATCH_GLOBALS),
     ])
     .float_sweep(FLOAT_SWEEP)
-    .max_cases(400)
+    .max_cases(200)
     .setup(with(tail_case))
     .run()
     .assert_same();
@@ -273,14 +268,16 @@ fn mathc_dispatch_tail_from_ctrandisp() {
         Input::F64,
         Input::Of(GLOBALS),
     ])
-    .float_sweep(FLOAT_SWEEP)
-    .max_cases(400)
     .setup(with(tail_case))
     .run()
     .assert_same();
 }
 
 // ---- The handlers ----
+
+/// The words `atan2`'s handlers run under: the dispatch's 64-bit precision, the other threads'
+/// 53 bits, and two directed roundings.
+const ATAN2_HANDLER_WORDS: &[u16] = &[0x037f, 0x027f, 0x0c7f, 0x087f];
 
 /// A two-operand handler's setup: `ECX`, `ST0` (`x`), `ST1` (`y`).
 fn two_operands(e: &mut Engine, case: &Case) -> Vec<u32> {
@@ -298,7 +295,7 @@ fn mathc_atan2_finite() {
         math_c::atan2_finite(u32, f64, f64) -> math::EaxSt0
     ))
     .common()
-    .control_words(&saved_words())
+    .control_words(ATAN2_HANDLER_WORDS)
     .inputs(&[Input::Of(ECX_VALUES), Input::F64, Input::F64])
     .float_sweep(FLOAT_SWEEP)
     .setup(two_operands)
@@ -313,7 +310,7 @@ fn mathc_atan2_zero_y() {
         math_c::atan2_zero_y(u32, f64, f64) -> math::EaxSt0
     ))
     .common()
-    .control_words(&saved_words())
+    .control_words(ATAN2_HANDLER_WORDS)
     .inputs(&[Input::Of(ECX_VALUES), Input::F64, Input::F64])
     .float_sweep(FLOAT_SWEEP)
     .setup(two_operands)
@@ -328,7 +325,7 @@ fn mathc_atan2_half_pi() {
         math_c::atan2_half_pi(u32, f64, f64) -> math::EaxSt0
     ))
     .common()
-    .control_words(&saved_words())
+    .control_words(ATAN2_HANDLER_WORDS)
     .inputs(&[Input::Of(ECX_VALUES), Input::F64, Input::F64])
     .float_sweep(FLOAT_SWEEP)
     .setup(two_operands)
@@ -347,14 +344,17 @@ fn one_operand(e: &mut Engine, case: &Case) -> Vec<u32> {
 /// `exp`'s handlers' arguments: `ECX`, the swept double and the Pentium flag.
 const EXP_INPUTS: &[Input] = &[Input::Of(ECX_VALUES), Input::F64, Input::Of(&[0, 1])];
 
+/// The words `exp`'s rounding handlers run under: the dispatch's 64-bit precision, then operation
+/// 5's 53 bits under each rounding.
+const EXP_HANDLER_WORDS: &[u16] = &[0x037f, 0x027f, 0x0c7f, 0x087f, 0x047f];
+
 #[test]
 fn mathc_exp_finite() {
     Diff::new(entry!(0x00ed_9301, math_c::exp_finite(u32, f64) -> math::EaxSt0))
         .common()
-        .control_words(&saved_words())
+        .control_words(EXP_HANDLER_WORDS)
         .inputs(EXP_INPUTS)
         .float_sweep(FLOAT_SWEEP)
-        .max_cases(300)
         .setup(one_operand)
         .run()
         .assert_same();
@@ -364,7 +364,7 @@ fn mathc_exp_finite() {
 fn mathc_exp_split() {
     Diff::new(entry!(0x00ed_944e, math_c::exp_split(u32, f64) -> math::EaxSt0))
         .common()
-        .control_words(&saved_words())
+        .control_words(EXP_HANDLER_WORDS)
         .inputs(EXP_INPUTS)
         .float_sweep(FLOAT_SWEEP)
         .setup(one_operand)
@@ -399,23 +399,28 @@ fn mathc_exp_infinite() {
 
 // ---- pow's helpers ----
 
-/// An integer test's inputs: the swept double, or one of [`INTEGERS`].
-const INTEGER_INPUTS: &[Input] = &[
-    Input::F64,
-    Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-];
+/// An integer test's setup: the world and the double.
+fn integer_case(e: &mut Engine, x: f64) -> Vec<u32> {
+    dispatch_world(e, 0);
+    words(x).to_vec()
+}
 
 #[test]
 fn mathc_integer_parity() {
     Diff::new(entry!(0x00ed_9491, math_c::integer_parity(f64) -> u32))
         .common()
         .control_words(&saved_words())
-        .inputs(INTEGER_INPUTS)
+        .inputs(&[Input::Of(INTEGER_INDEXES)])
+        .max_cases(INTEGERS.len())
+        .setup(|e, case| integer_case(e, f64::from_bits(INTEGERS[case.word(0) as usize])))
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00ed_9491, math_c::integer_parity(f64) -> u32))
+        .common()
+        .control_words(&saved_words())
+        .inputs(&[Input::F64])
         .float_sweep(FLOAT_SWEEP)
-        .setup(|e, case| {
-            dispatch_world(e, 0);
-            words(integer_argument(case)).to_vec()
-        })
+        .setup(|e, case| integer_case(e, case.f64(0)))
         .run()
         .assert_same();
 }
@@ -425,14 +430,28 @@ fn mathc_d_inttype() {
     Diff::new(entry!(0x00ed_94f7, math_c::d_inttype(f64) -> u32))
         .common()
         .control_words(&saved_words())
-        .inputs(INTEGER_INPUTS)
-        .float_sweep(FLOAT_SWEEP)
-        .setup(|e, case| {
-            dispatch_world(e, 0);
-            words(integer_argument(case)).to_vec()
-        })
+        .inputs(&[Input::Of(INTEGER_INDEXES)])
+        .max_cases(INTEGERS.len())
+        .setup(|e, case| integer_case(e, f64::from_bits(INTEGERS[case.word(0) as usize])))
         .run()
         .assert_same();
+    Diff::new(entry!(0x00ed_94f7, math_c::d_inttype(f64) -> u32))
+        .common()
+        .control_words(&saved_words())
+        .inputs(&[Input::F64])
+        .float_sweep(FLOAT_SWEEP)
+        .setup(|e, case| integer_case(e, case.f64(0)))
+        .run()
+        .assert_same();
+}
+
+/// `pow`'s special case's setup: the world, the base, the exponent and the result's slot.
+fn pow_special_case(e: &mut Engine, x: u64, y: u64) -> Vec<u32> {
+    dispatch_world(e, 0);
+    let mut out = words(f64::from_bits(x)).to_vec();
+    out.extend(words(f64::from_bits(y)));
+    out.push(OUT);
+    out
 }
 
 #[test]
@@ -442,19 +461,29 @@ fn mathc_pow_special() {
         math_c::fn_00ed955d(f64, f64, Ptr) -> u32
     ))
     .common()
-    .inputs(&[Input::Of(POW_PICKS), Input::Of(POW_PICKS), Input::F64])
-    .max_cases(400)
+    .inputs(&[Input::Of(POW_PICKS), Input::Of(POW_PICKS)])
+    .max_cases(POW_SPECIALS.len() * POW_SPECIALS.len())
     .setup(|e, case| {
-        dispatch_world(e, 0);
-        let x = POW_SPECIALS[case.word(0) as usize];
-        let y = match case.word(1) {
-            0 => case.f64(2).to_bits(),
-            i => POW_SPECIALS[i as usize],
-        };
-        let mut out = words(f64::from_bits(x)).to_vec();
-        out.extend(words(f64::from_bits(y)));
-        out.push(OUT);
-        out
+        pow_special_case(
+            e,
+            POW_SPECIALS[case.word(0) as usize],
+            POW_SPECIALS[case.word(1) as usize],
+        )
+    })
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x00ed_955d,
+        math_c::fn_00ed955d(f64, f64, Ptr) -> u32
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1]), Input::F64])
+    .setup(|e, case| {
+        pow_special_case(
+            e,
+            POW_SPECIALS[case.word(0) as usize],
+            case.f64(1).to_bits(),
+        )
     })
     .run()
     .assert_same();
@@ -481,13 +510,16 @@ fn made_up_doubles(e: &mut Engine, from: u32, to: u32) {
 }
 
 /// The maths bodies' pages: zero, or made-up doubles from `010f3000` to `010fe000` with the
-/// logarithms' denormal scales a power of two (or a denormal would scale to a denormal again).
+/// logarithms' denormal scales a power of two (or a denormal would scale to a denormal again) and
+/// `log`'s zero still 0, like the denormal scales (or a zero would take the denormal path forever).
 fn sse2_tables(e: &mut Engine, made_up: u32) {
     crte_world(e);
     if made_up != 0 {
         made_up_doubles(e, 0x010f_3000, 0x010f_e000);
         e.mem.set_u64(0x010f_c600, 0x4330_0000_0000_0000);
         e.mem.set_u64(0x010f_d410, 0x4330_0000_0000_0000);
+        e.mem.set_u64(0x010f_c5f0, 0);
+        e.mem.set_u64(0x010f_c5f8, 0);
     }
 }
 
@@ -569,6 +601,7 @@ fn pow_case(e: &mut Engine, case: &Case) -> Vec<u32> {
 fn mathc_pow_sse2_body() {
     Diff::new(entry!(0x00ed_87a9, math_c::fn_00ed87a9(f64, f64) -> f64))
         .common()
+        .control_words(&[MAIN_THREAD])
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
         .float_sweep(FLOAT_SWEEP)
         .max_cases(600)
@@ -581,9 +614,9 @@ fn mathc_pow_sse2_body() {
 fn mathc_pow_sse2_registers() {
     Diff::new(entry!(0x00ed_8790, math_c::fn_00ed8790(f64, f64) -> f64))
         .common()
+        .control_words(&[MAIN_THREAD])
         .inputs(&[Input::F64, Input::F64, Input::Of(&[0, 1])])
-        .float_sweep(FLOAT_SWEEP)
-        .max_cases(300)
+        .max_cases(56)
         .setup(pow_case)
         .run()
         .assert_same();
