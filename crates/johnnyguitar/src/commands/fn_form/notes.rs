@@ -320,7 +320,6 @@ fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
     let note = read.form(0);
     if read.ok && is_note(e, note) && e.mem.u32(note + NOTE_QUESTS) != 0 {
         let mut node = note + NOTE_QUESTS;
-        let mut index = 0.0;
         while node != 0 {
             let quest = e.mem.u32(node);
             if quest != 0 {

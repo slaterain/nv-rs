@@ -140,21 +140,15 @@ fn model_path(e: &Engine, model: u32) -> Vec<u8> {
 /// The model's swaps with a texture set put into the array: appended (`packed`), or at the
 /// swap's index.
 fn fill_textures(e: &mut Engine, array: u32, model: u32, packed: bool) {
-    let mut count = 0.0;
     for swap in swaps(e, model) {
         let set = e.mem.u32(swap + TEXTURE_SET);
         if set == 0 {
             continue;
         }
-        let key = if packed {
-            count
-        } else {
-            f64::from(e.mem.u32(swap + TEXTURE_INDEX))
-        };
-        count += 1.0;
         if packed {
             append_element(e, array, Element::Form(set));
         } else {
+            let key = f64::from(e.mem.u32(swap + TEXTURE_INDEX));
             let value = Value::Form(form_id(e, set));
             vars::set_element(e, array, &Key::Number(key), value);
         }

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::*;
-use nvse::vars::Data;
+use nvse::vars::{self, Data, Key};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
