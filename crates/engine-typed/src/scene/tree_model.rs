@@ -5,11 +5,11 @@
 //! [`super::trees`].
 
 use super::tree_manager::setting;
+use super::trees::pointer;
 use super::{helpers, tree_geometry, FAMILY};
 use crate::speedtree::speedtreert::{self, CSpeedTreeRT};
 use crate::{ai, animation, crt, dispatch, draw_f, forms, image, speedtree};
 use engine_core::ptr::{Field, Ptr};
-use engine_core::typed::leaf;
 use engine_core::x87::{x87_div, x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
@@ -151,11 +151,6 @@ image! {
         0x48 fTrunkHeight: f32 = f32,
         0x4C fTrunkWidth: f32 = f32,
     }
-}
-
-/// What the counted pointer at `at` holds (`NiPointer`'s getter).
-pub(super) fn pointer(e: &mut Engine, at: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
 }
 
 /// The address of a field.

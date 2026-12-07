@@ -7,7 +7,8 @@
 use super::tree_manager::{
     apply_canopy_shadow_scale, manager, set_material_colour, setting, setting_bits, BSTreeManager,
 };
-use super::tree_model::{pointer, ONE, TES, TWO, ZERO};
+use super::tree_model::{ONE, TES, TWO, ZERO};
+use super::trees::pointer;
 use super::{frame, FAMILY};
 use crate::{ai, draw, pathing, scripts, speedtree};
 use engine_core::ptr::Ptr;

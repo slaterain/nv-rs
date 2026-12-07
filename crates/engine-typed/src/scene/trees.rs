@@ -208,7 +208,7 @@ pub fn model_leaf_levels(e: &mut Engine, this: Ptr) -> u16 {
 
 /// What a counted pointer at `at` holds (`NiPointer`'s getter `00559450`, the leaf that models JIP
 /// LN's null check there): called wherever the exe calls it.
-fn pointer(e: &mut Engine, at: u32) -> u32 {
+pub(super) fn pointer(e: &mut Engine, at: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
 }
 

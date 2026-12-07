@@ -3,9 +3,9 @@
 //! rustle.
 
 use super::tree_collision::construct_vector;
-use super::tree_model::{hold, pointer, release_pointer};
+use super::tree_model::{hold, release_pointer};
 use super::tree_node::{model_pointer, BSTreeNode};
-use super::trees::{self, SLOT_LEAF_NODE};
+use super::trees::{self, pointer, SLOT_LEAF_NODE};
 use super::FAMILY;
 use crate::havok::maths::{load, store};
 use crate::{ai, collision, dispatch, extra_data, havok, pathing, slot_target, speedtree};

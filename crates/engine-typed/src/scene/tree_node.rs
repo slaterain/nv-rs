@@ -5,7 +5,7 @@
 //! leaves in [`super::tree_contacts`].
 
 use super::tree_manager::{manager, BSTreeManager};
-use super::trees::{self, SLOT_BILLBOARD_NODE, SLOT_BRANCH_NODE, SLOT_LEAF_NODE};
+use super::trees::{self, pointer, SLOT_BILLBOARD_NODE, SLOT_BRANCH_NODE, SLOT_LEAF_NODE};
 use super::{children, node, tree_collision, tree_geometry, tree_model, FAMILY};
 use crate::culling::layout::{NiNode, NiNodeImage};
 use crate::{ai_queries, cell_refs, crt, image};
@@ -14,7 +14,7 @@ use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 use tree_geometry::ATTACH_PROPERTY;
 use tree_model::{
-    assign, hold, new_object, new_pointer_array, pointer, release_pointer, BSTreeModel, NI_FREE,
+    assign, hold, new_object, new_pointer_array, release_pointer, BSTreeModel, NI_FREE,
 };
 
 /// `BSFadeNode`'s constructor, destructor and `SetLODMultType`.

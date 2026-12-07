@@ -6,11 +6,12 @@
 
 use super::tree_init::new_model;
 use super::tree_model::{
-    assign, copy_pointer, hold, new_object, new_pointer_array, operator_delete, pointer,
-    release_pointer, BSTreeModel, ALPHA_CONSTRUCT, ALPHA_SET_BLENDING, ALPHA_SET_TESTING,
-    ALPHA_SET_TEST_MODE, ALPHA_SET_TEST_REFERENCE, CREATE_TEXTURE_IMAGE, GET_MODEL, TES,
-    TEST_GREATER, TREE_MODEL, TREE_TEST_REFERENCE,
+    assign, copy_pointer, hold, new_object, new_pointer_array, operator_delete, release_pointer,
+    BSTreeModel, ALPHA_CONSTRUCT, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_MODE,
+    ALPHA_SET_TEST_REFERENCE, CREATE_TEXTURE_IMAGE, GET_MODEL, TES, TEST_GREATER, TREE_MODEL,
+    TREE_TEST_REFERENCE,
 };
+use super::trees::pointer;
 use super::{helpers, maths, tree_init, tree_model, tree_wind, trees, FAMILY};
 use crate::{
     ai_queries, crt, dispatch, game_update, image, lockfree, multibound, pathing, save, speedtree,

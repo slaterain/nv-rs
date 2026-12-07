@@ -4,11 +4,12 @@
 use super::tree_geometry::{get_textures, Textures};
 use super::tree_manager::{in_heap_scope, LOCK_ENTER, LOCK_LEAVE};
 use super::tree_model::{
-    append_path, assign, copy_path, copy_pointer, hold, new_object, new_pointer_array, pointer,
-    BSTreeModel, GET_MODEL, MODEL_VTABLE, PATH_SIZE, SOURCE_FILE, TEXTURES_CONSTRUCT,
-    TEXTURES_DESTRUCT, TREE_MODEL, TYPE_INSTANCE,
+    append_path, assign, copy_path, copy_pointer, hold, new_object, new_pointer_array, BSTreeModel,
+    GET_MODEL, MODEL_VTABLE, PATH_SIZE, SOURCE_FILE, TEXTURES_CONSTRUCT, TEXTURES_DESTRUCT,
+    TREE_MODEL, TYPE_INSTANCE,
 };
 use super::tree_wind::MINUS_ONE;
+use super::trees::pointer;
 use super::{tree_manager, tree_model, trees, FAMILY};
 use crate::speedtree::geometry;
 use crate::speedtree::speedtreert::{self, CSpeedTreeRT};

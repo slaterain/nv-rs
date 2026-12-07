@@ -6,8 +6,9 @@
 
 use super::tree_model::{
     self, assign, at, drop_array, form_value, hold, new_object, new_pointer_array, operator_delete,
-    pointer, release_pointer, speed_tree, BSTreeModel, ONE, TEXTURES_CONSTRUCT, TEXTURES_DESTRUCT,
+    release_pointer, speed_tree, BSTreeModel, ONE, TEXTURES_CONSTRUCT, TEXTURES_DESTRUCT,
 };
+use super::trees::pointer;
 use super::{speedtree as scene_tree, trees, FAMILY};
 use crate::speedtree::speedtreert::{self, CSpeedTreeRT};
 use crate::speedtree::{geometry, tree_file};

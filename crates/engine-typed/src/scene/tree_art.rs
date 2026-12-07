@@ -7,11 +7,11 @@ use super::tree_geometry::{
 };
 use super::tree_manager::in_heap_scope;
 use super::tree_model::{
-    self, assign, hold, new_object, pointer, release_pointer, BSTreeModel, ALPHA_SET_TESTING,
+    self, assign, hold, new_object, release_pointer, BSTreeModel, ALPHA_SET_TESTING,
     CREATE_TREE_BODY, SOURCE_FILE,
 };
 use super::tree_node;
-use super::trees::{self, SLOT_BILLBOARD_NODE, SLOT_BRANCH_LEVEL, SLOT_BRANCH_NODE};
+use super::trees::{self, pointer, SLOT_BILLBOARD_NODE, SLOT_BRANCH_LEVEL, SLOT_BRANCH_NODE};
 use super::{properties, tree_collision, FAMILY};
 use crate::{ai, dispatch, game_update, setup};
 use engine_core::ptr::{Field, Ptr};

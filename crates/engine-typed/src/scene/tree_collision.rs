@@ -1,9 +1,9 @@
 //! The collision of a tree's leaves: the phantom `MakeHavokLeaves` makes from the collision objects of
 //! the SpeedTree, and the Havok wrapper classes (`bhk*`) and construction infos only trees use.
 
-use super::tree_model::{new_object, pointer, NI_FREE};
+use super::tree_model::{new_object, NI_FREE};
 use super::tree_node::{BSTreeNode, SET_WORLD_OBJECT};
-use super::trees::SLOT_LEAF_NODE;
+use super::trees::{pointer, SLOT_LEAF_NODE};
 use super::{tree_manager, FAMILY};
 use crate::speedtree::{self, speedtreert::CSpeedTreeRT};
 use crate::{dispatch, havok};
