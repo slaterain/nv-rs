@@ -1,6 +1,6 @@
-//! Malformed DDS headers (a mod's broken texture): every call answers, quickly, with D3DX's
+//! Malformed DDS and TGA headers (a mod's broken texture): every call answers, quickly, with D3DX's
 //! error or a texture, never a panic, a hang or an allocation the header asks for. TEST DATA
-//! built here from the documented DDS layout (adapted from the review of PR #343).
+//! built here from the documented DDS and TGA layouts (adapted from the review of PR #343).
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -223,6 +223,42 @@ fn every_truncation_answers() {
         assert_eq!(
             (info, made),
             (n == full.len(), n == full.len()),
+            "{n} bytes"
+        );
+    }
+}
+
+/// A TGA file (TEST DATA from the documented layout): 32 bits, bottom to top, then `pixels`.
+fn tga(image_type: u8, w: u16, h: u16, pixels: &[u8]) -> Vec<u8> {
+    let mut d = vec![0, 0, image_type, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    d.extend_from_slice(&w.to_le_bytes());
+    d.extend_from_slice(&h.to_le_bytes());
+    d.extend_from_slice(&[32, 8]);
+    d.extend_from_slice(pixels);
+    d
+}
+
+/// TGA headers whose pixels would take 16 GiB, in a file of a few bytes: the image info is the
+/// header's, the texture refused at once, before anything is allocated from the header. Every
+/// truncation of an RLE file answers: its image info from the 18 bytes of its header on, its
+/// texture only whole.
+#[test]
+fn tga_headers_and_truncations_answer() {
+    for image_type in [2, 10] {
+        let (info, made) = answers(tga(image_type, 65535, 65535, &[0x80; 64]), false);
+        assert_eq!(info.map(|i| (i[0], i[1], i[4])), Ok((65535, 65535, 21)));
+        assert_eq!(made, Err(INVALID), "type {image_type}");
+    }
+    let mut full = tga(10, 16, 16, &[]);
+    for _ in 0..16 {
+        full.extend([0x8f, 1, 2, 3, 4]);
+    }
+    for n in 0..=full.len() {
+        let (info, made) = answers(full[..n].to_vec(), false);
+        assert_eq!(info.is_ok(), n >= 18, "{n} bytes: {info:?}");
+        assert_eq!(
+            made.map(|m| m.0),
+            if n == full.len() { Ok(5) } else { Err(INVALID) },
             "{n} bytes"
         );
     }

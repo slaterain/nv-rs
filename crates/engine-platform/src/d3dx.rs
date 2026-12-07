@@ -994,8 +994,8 @@ pub fn read_dds(data: &[u8]) -> Result<DdsImage, u32> {
 /// the player's DLL answers instead, in this process ([`texture_source`], the texture calls' own
 /// rule): it reads every image file format and pixel format D3DX does.
 ///
-/// By default ([`TextureMode::Translated`]) `d3dx_tex` answers first, for every file it reads (DDS,
-/// the formats it translates); the DLL or the reader below only for the others.
+/// By default ([`TextureMode::Translated`]) `d3dx_tex` answers first, for every file it reads
+/// (DDS and TGA, the formats it translates); the DLL or the reader below only for the others.
 pub fn get_image_info_from_file_in_memory(e: &mut Engine, data: Ptr, size: u32, info: Ptr) -> u32 {
     assert!(
         !info.is_null(),

@@ -3,8 +3,8 @@
 //! X8R8G8B8 0x61b330 / 0x614c75, R5G6B5 0x61b3f4 / 0x614fb7, X1R5G5B5 0x61b4d2 / 0x6152e5,
 //! A1R5G5B5 0x61b5b0 / 0x615611, A4R4G4B4 0x61b69c / 0x6159bc, X4R4G4B4 0x61bedc / 0x61663a, A8
 //! 0x61bd91 / 0x6160b0, L8 0x61c092 / 0x6181f4, A8L8 0x61c11d / 0x6183ec, A4L4 0x61c1c5 /
-//! 0x6186be, L16 0x61c267 / 0x61a3b0; R8G8B8 0x61b1c5, decoded only (D3DX makes its textures
-//! X8R8G8B8).
+//! 0x6186be, L16 0x61c267 / 0x61a3b0, A8B8G8R8 0x61b8b8 / 0x616d3c; R8G8B8 0x61b1c5, decoded only
+//! (D3DX makes its textures X8R8G8B8).
 
 use crate::dxt::Color;
 use crate::format;
@@ -24,6 +24,7 @@ pub fn encodes(f: u32) -> bool {
         f,
         format::A8R8G8B8
             | format::X8R8G8B8
+            | format::A8B8G8R8
             | format::R5G6B5
             | format::X1R5G5B5
             | format::A1R5G5B5
@@ -63,6 +64,17 @@ pub fn decode_row(f: u32, row: &[u8], w: usize, out: &mut [Color]) {
                     f32::from(p[1]) * INV255,
                     f32::from(p[0]) * INV255,
                     1.0,
+                ];
+            }
+        }
+        // 0x61b8b8: A8R8G8B8's decoder with red and blue in each other's bytes.
+        format::A8B8G8R8 => {
+            for (o, p) in out[..w].iter_mut().zip(row.chunks_exact(4)) {
+                *o = [
+                    f32::from(p[0]) * INV255,
+                    f32::from(p[1]) * INV255,
+                    f32::from(p[2]) * INV255,
+                    f32::from(p[3]) * INV255,
                 ];
             }
         }
@@ -238,6 +250,14 @@ pub(crate) fn encode_row<P: Fpu>(f: u32, colors: &[Color], y: u32, dither: bool,
                     | quantize(c[2], 255.0, t, 255);
                 out[x * 4..x * 4 + 4].copy_from_slice(&v.to_le_bytes());
             }
+            // 0x616d3c: A8R8G8B8's encoder (0x6148a1) with red and blue in each other's bytes.
+            format::A8B8G8R8 => {
+                let v = quantize(c[3], 255.0, t, 255) << 24
+                    | quantize(c[2], 255.0, t, 255) << 16
+                    | quantize(c[1], 255.0, t, 255) << 8
+                    | quantize(c[0], 255.0, t, 255);
+                out[x * 4..x * 4 + 4].copy_from_slice(&v.to_le_bytes());
+            }
             format::X8R8G8B8 => {
                 let v = quantize(c[0], 255.0, t, 255) << 16
                     | quantize(c[1], 255.0, t, 255) << 8
@@ -324,13 +344,14 @@ fn int_fields(f: u32) -> Option<(usize, &'static [(u32, u32)])> {
 }
 
 /// D3DX's integer box filter for a level half the size of `src` in both directions (8888 and
-/// X888: 0x623b32 with MMX, 0x6238f6 without; the others: [`int_fields`]): each channel the sum
+/// X888: 0x623b32 with MMX, 0x6238f6 without, A8B8G8R8 too, which 0x624c78 sends to the same
+/// 0x623a25 as A8R8G8B8; the others: [`int_fields`]): each channel the sum
 /// of the four source pixels plus 2, shifted right by 2. `src` is `w` x `h` (both at least 2),
 /// rows packed.
 pub fn box_integer(f: u32, src: &[u8], w: usize, h: usize) -> Vec<u8> {
     let (w2, h2) = (w / 2, h / 2);
     match f {
-        format::A8R8G8B8 | format::X8R8G8B8 => {
+        format::A8R8G8B8 | format::X8R8G8B8 | format::A8B8G8R8 => {
             let mut out = vec![0u8; w2 * h2 * 4];
             for y in 0..h2 {
                 let r0 = &src[(2 * y) * w * 4..];
@@ -383,5 +404,5 @@ pub fn box_integer(f: u32, src: &[u8], w: usize, h: usize) -> Vec<u8> {
 
 /// Whether D3DX's box filter has an integer path for `f` (and the source is at least 2x2).
 pub fn has_integer_box(f: u32) -> bool {
-    matches!(f, format::A8R8G8B8 | format::X8R8G8B8) || int_fields(f).is_some()
+    matches!(f, format::A8R8G8B8 | format::X8R8G8B8 | format::A8B8G8R8) || int_fields(f).is_some()
 }

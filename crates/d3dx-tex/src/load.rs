@@ -11,13 +11,16 @@
 //! ([`filter::load_same_size`]), resampled with the triangle filter when they do not (a side that
 //! is not a power of two, a DXT side not a multiple of 4: [`crate::triangle`]); the rest of the
 //! chain comes from `D3DXFilterTexture` with the box filter, each level from the one before
-//! ([`filter::box_next`]).
+//! ([`filter::box_next`]). A TGA file is one level of the format its reader gives
+//! ([`crate::tga`]), from the rows it read.
 
 use crate::dds::{self, RTYPE_CUBE, RTYPE_TEXTURE};
 use crate::filter::{self, Level};
 use crate::format;
 use crate::num::{Precision, P24, P53};
+use crate::tga;
 use crate::triangle;
+use std::borrow::Cow;
 
 /// What the device lets D3DX make (`IDirect3DDevice9::GetDeviceCaps` and `CheckDeviceFormat`
 /// answers D3DX asks for).
@@ -136,7 +139,8 @@ pub enum Error {
 /// What D3DX does here that this crate leaves to it, by kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Untranslated {
-    /// An image file that is not DDS (BMP, TGA, PNG, JPG, ...).
+    /// An image file that is neither DDS nor TGA (BMP, PNG, JPG, ...), a colour-mapped TGA file
+    /// (D3DX reads it into P8 with its palette), or a file D3DX's DIB reader may read.
     ImageFile,
     /// A volume texture.
     Volume,
@@ -205,23 +209,115 @@ fn is_dds(data: &[u8]) -> bool {
     data.len() >= 4 && &data[..4] == b"DDS "
 }
 
-/// Reads a file the way D3DX's image reader does. Only DDS files are translated; any other
-/// image file format D3DX reads is [`Error::NotProvided`].
-fn read(data: &[u8]) -> Result<dds::Image, Error> {
-    if data.len() >= 4 && &data[1..4] == b"DS " && !is_dds(data) {
-        // A broken magic: D3DX's other readers refuse it too (measured, 2026-10-22).
+/// A file as D3DX's image reader (0x622d99) gives it: the image, the bytes its levels are in
+/// (the file's own for DDS, the rows read for TGA) and the image file format.
+struct Read<'a> {
+    img: dds::Image,
+    bytes: Cow<'a, [u8]>,
+    file_format: u32,
+}
+
+/// The first two bytes of the files the readers D3DX tries before its TGA reader may take
+/// (0x622d99's order: BMP 0x621733, PPM 0x62043d, DDS, JPG 0x61f8d3, PNG 0x62098d, PFM 0x621771,
+/// HDR 0x622218, each refusing a file without its magic); DDS's are [`is_dds`].
+const OTHER_MAGICS: [[u8; 2]; 8] = [
+    *b"BM",
+    *b"P3",
+    *b"P6",
+    [0xff, 0xd8],
+    [0x89, b'P'],
+    *b"PF",
+    *b"Pf",
+    *b"#?",
+];
+
+/// Reads a file the way D3DX's image reader does; `load`: the pixels too (the create calls),
+/// else the header alone (the image info call). DDS and TGA files are translated, and what its
+/// TGA and DIB readers refuse; any other image file format D3DX reads is [`Error::NotProvided`].
+fn read(data: &[u8], load: bool) -> Result<Read<'_>, Error> {
+    if is_dds(data) {
+        let img = dds::parse(data).ok_or(Error::D3dx(crate::D3DXERR_INVALIDDATA))?;
+        return Ok(Read {
+            img,
+            bytes: Cow::Borrowed(data),
+            file_format: IFF_DDS,
+        });
+    }
+    if data.len() < 4 {
         return Err(Error::D3dx(crate::D3DXERR_INVALIDDATA));
     }
-    if !is_dds(data) {
-        if data.len() < 4 {
-            return Err(Error::D3dx(crate::D3DXERR_INVALIDDATA));
-        }
+    if OTHER_MAGICS.contains(&[data[0], data[1]]) {
         return Err(Error::NotProvided(
             Untranslated::ImageFile,
-            "an image file that is not DDS (BMP, TGA, PNG, JPG, ...)".into(),
+            "an image file that is neither DDS nor TGA (BMP, PNG, JPG, ...)".into(),
         ));
     }
-    dds::parse(data).ok_or(Error::D3dx(crate::D3DXERR_INVALIDDATA))
+    let h = tga::header(data).ok_or_else(|| tga_refused(data))?;
+    let one = |format: u32, bytes: Cow<'static, [u8]>| {
+        let pitch = h.width as usize * h.bpp;
+        Read {
+            img: dds::Image {
+                width: h.width,
+                height: h.height,
+                depth: 1,
+                mip_levels: 1,
+                format,
+                resource_type: RTYPE_TEXTURE,
+                faces: 1,
+                stored: 1,
+                levels: vec![dds::Level {
+                    width: h.width,
+                    height: h.height,
+                    depth: 1,
+                    offset: 0,
+                    pitch,
+                    slice: pitch * h.height as usize,
+                }],
+                past_file: false,
+            },
+            bytes,
+            file_format: tga::IFF_TGA,
+        }
+    };
+    if !load {
+        return Ok(one(h.format, Cow::Borrowed(&[])));
+    }
+    if h.format == format::P8 {
+        return Err(Error::NotProvided(
+            Untranslated::ImageFile,
+            "a colour-mapped TGA file".into(),
+        ));
+    }
+    if !tga::could_hold(data, &h) {
+        return Err(tga_refused(data));
+    }
+    if tga::pixel_bytes(&h) > MAX_TEXTURE_BYTES {
+        return Err(Error::NotProvided(
+            Untranslated::Size,
+            format!(
+                "a {}x{} TGA file, past what a 32-bit D3DX can allocate",
+                h.width, h.height
+            ),
+        ));
+    }
+    let (format, rows) = tga::load(data, &h).ok_or_else(|| tga_refused(data))?;
+    Ok(one(format, Cow::Owned(rows)))
+}
+
+/// D3DX's answer for a file its TGA reader refuses (and the readers before it): the DIB reader,
+/// the last, refuses a file shorter than its first word (`biSize`) and a `biSize` other than 12
+/// below 40 (0x61e71f), and the file is then `D3DXERR_INVALIDDATA` (a DDS magic with its first byte
+/// broken among them, measured 2026-10-22); a file it may read is left to the caller.
+fn tga_refused(data: &[u8]) -> Error {
+    let first = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    if first as usize > data.len() || (first != 12 && first < 40) {
+        Error::D3dx(crate::D3DXERR_INVALIDDATA)
+    } else {
+        Error::NotProvided(
+            Untranslated::ImageFile,
+            "a file D3DX's TGA reader refuses, which its DIB reader may read".into(),
+        )
+    }
 }
 
 /// `D3DXGetImageInfoFromFileInMemory`.
@@ -229,7 +325,9 @@ pub fn get_image_info_from_file_in_memory(data: &[u8]) -> Result<ImageInfo, Erro
     if data.is_empty() {
         return Err(Error::D3dx(crate::D3DERR_INVALIDCALL));
     }
-    let img = read(data)?;
+    let Read {
+        img, file_format, ..
+    } = read(data, false)?;
     Ok(ImageInfo {
         width: img.width,
         height: img.height,
@@ -237,7 +335,7 @@ pub fn get_image_info_from_file_in_memory(data: &[u8]) -> Result<ImageInfo, Erro
         mip_levels: img.mip_levels,
         format: img.format,
         resource_type: img.resource_type,
-        image_file_format: IFF_DDS,
+        image_file_format: file_format,
     })
 }
 
@@ -285,7 +383,9 @@ fn create(data: &[u8], caps: &Caps, rtype: u32, precision: Precision) -> Result<
     if data.is_empty() {
         return Err(Error::D3dx(crate::D3DERR_INVALIDCALL));
     }
-    let img = read(data)?;
+    let Read {
+        img, bytes: src, ..
+    } = read(data, true)?;
     if img.resource_type == dds::RTYPE_VOLUME {
         return Err(Error::NotProvided(
             Untranslated::Volume,
@@ -387,7 +487,7 @@ fn create(data: &[u8], caps: &Caps, rtype: u32, precision: Precision) -> Result<
             if l < img.stored {
                 let lv = &img.levels[(face * img.stored + l) as usize];
                 let size = format::level_size(file_format, lv.width, lv.height);
-                let bytes = &data[lv.offset..lv.offset + size];
+                let bytes = &src[lv.offset..lv.offset + size];
                 let (tw, th) = ((w >> l).max(1), (h >> l).max(1));
                 let (fw, fh) = (lv.width, lv.height);
                 let (ff, tf) = (file_format, tex_format);

@@ -5,7 +5,8 @@
 //! under a block re-encoded with dither), with one level (the chain made by the box filter),
 //! non-square sizes, transparent DXT1 pixels, A8R8G8B8 and A4R4G4B4 chains (integer and float box
 //! paths), R8G8B8 converted to X8R8G8B8 with ordered dither, a DXT1 cube map, and files D3DX
-//! refuses. [`formats`] adds the formats translated for mods' textures, in answers of their own.
+//! refuses. [`formats`] adds the formats translated for mods' textures, in answers of their own;
+//! [`tga`] and [`abgr`] mods' TGA files and A8B8G8R8 ones.
 
 /// A file: its name, whether it goes to the cube call, and its bytes.
 pub struct File {
@@ -568,6 +569,314 @@ pub fn header_files() -> Vec<File> {
             }
         })
         .collect()
+}
+
+/// A8B8G8R8 files (`data/abgr_32bit.tsv` and `abgr_32bit_double.tsv`, through the DLL on the
+/// reference device, which does not take A8B8G8R8, and on one that does): the whole chain stored,
+/// one level (the box filter's integer path), levels 2 high and one pixel wide (its path through
+/// the working colour), some levels stored, a side that is not a power of two (resampled), a cube
+/// map.
+pub fn abgr() -> Vec<File> {
+    let mut rng = Rng(0x5eed_d3d8_abc8_0020);
+    let pf = (0x41, 0, 32, [0xff, 0xff00, 0xff_0000, 0xff00_0000]);
+    let mut v = Vec::new();
+    let mut add = |name: &str, cube: bool, data: Vec<u8>| {
+        v.push(File {
+            name: name.into(),
+            cube,
+            data,
+        })
+    };
+    add("abgr-16-full", false, plain(&mut rng, pf, 16, 16, 5));
+    add("abgr-32-one", false, plain(&mut rng, pf, 32, 32, 1));
+    add("abgr-64x4-one", false, plain(&mut rng, pf, 64, 4, 1));
+    add("abgr-256x2-one", false, plain(&mut rng, pf, 256, 2, 1));
+    add("abgr-1x32-one", false, plain(&mut rng, pf, 1, 32, 1));
+    add("abgr-8x32-three", false, plain(&mut rng, pf, 8, 32, 3));
+    add("abgr-24x40-one", false, plain(&mut rng, pf, 24, 40, 1));
+    add("abgr-cube-8-one", true, plain_cube(&mut rng, pf, 8, 1));
+    v
+}
+
+/// A TGA file (TEST DATA from the documented layout): the image type, the pixel bits, the
+/// descriptor, the size, the ID field's length (its bytes noise), a colour map (its type, length
+/// and entry bits; its bytes noise), then `pixels` as they are.
+#[allow(clippy::too_many_arguments)]
+fn tga_file(
+    rng: &mut Rng,
+    image_type: u8,
+    bits: u8,
+    descriptor: u8,
+    (w, h): (u16, u16),
+    id: u8,
+    (cmap_type, cmap_len, entry_bits): (u8, u16, u8),
+    pixels: &[u8],
+) -> Vec<u8> {
+    let mut d = vec![id, cmap_type, image_type];
+    d.extend_from_slice(&0u16.to_le_bytes());
+    d.extend_from_slice(&cmap_len.to_le_bytes());
+    d.push(entry_bits);
+    d.extend_from_slice(&[0, 0, 0, 0]);
+    d.extend_from_slice(&w.to_le_bytes());
+    d.extend_from_slice(&h.to_le_bytes());
+    d.push(bits);
+    d.push(descriptor);
+    let cmap = usize::from(cmap_len) * usize::from(entry_bits).div_ceil(8);
+    for _ in 0..usize::from(id) + cmap {
+        d.push(rng.byte());
+    }
+    d.extend_from_slice(pixels);
+    d
+}
+
+/// TGA pixels, `w` x `h` of `bpp` bytes in the file's order: a gradient with noise, each pixel
+/// repeated a few times along its row (so RLE has runs to make).
+fn tga_pixels(rng: &mut Rng, w: usize, h: usize, bpp: usize) -> Vec<u8> {
+    let mut d = Vec::with_capacity(w * h * bpp);
+    for y in 0..h {
+        let mut x = 0;
+        while x < w {
+            let n = (1 + (rng.next() % 6) as usize).min(w - x);
+            let px: Vec<u8> = (0..bpp)
+                .map(|k| {
+                    let v = (x * 255 / w) as u8 ^ (y * 97 / h) as u8;
+                    v.wrapping_add((k as u8) * 61).wrapping_add(rng.byte() & 15)
+                })
+                .collect();
+            for _ in 0..n {
+                d.extend_from_slice(&px);
+            }
+            x += n;
+        }
+    }
+    d
+}
+
+/// `pixels` (rows of `w` pixels of `bpp` bytes) in TGA's RLE: row by row, a run packet for two
+/// or more equal pixels, a raw packet for the others, each at most 128 pixels.
+fn tga_rle(pixels: &[u8], w: usize, bpp: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    for row in pixels.chunks_exact(w * bpp) {
+        let px: Vec<&[u8]> = row.chunks_exact(bpp).collect();
+        let mut x = 0;
+        while x < w {
+            let mut run = 1;
+            while x + run < w && run < 128 && px[x + run] == px[x] {
+                run += 1;
+            }
+            if run >= 2 {
+                out.push(0x80 | (run - 1) as u8);
+                out.extend_from_slice(px[x]);
+                x += run;
+                continue;
+            }
+            let start = x;
+            while x < w && x - start < 128 && (x + 1 >= w || px[x + 1] != px[x]) {
+                x += 1;
+            }
+            if x == start {
+                x += 1;
+            }
+            out.push((x - start - 1) as u8);
+            for p in &px[start..x] {
+                out.extend_from_slice(p);
+            }
+        }
+    }
+    out
+}
+
+/// TGA files (`data/tga_32bit.tsv` and `tga_32bit_double.tsv`: the 32-bit DLL's image info and
+/// texture for each): uncompressed (type 2) and RLE (type 10) true colour at 32, 24, 16 and 15
+/// bits, both origins and both directions, the attribute bits and the descriptor's top bits set or
+/// not, an ID field and colour maps to skip, RLE packets of 128, sides that are not powers of two,
+/// a row and a column; grey (types 3 and 11); colour-mapped (types 1 and 9: the image info); and
+/// files D3DX refuses (a packet across a row's end, data one byte short, header fields it does not
+/// take), the cube call on a TGA file.
+pub fn tga() -> Vec<File> {
+    let mut rng = Rng(0x5eed_d3d8_76a0_0002);
+    let mut v = Vec::new();
+    let none = (0, 0, 0);
+    // (name, type, bits, descriptor, size, ID length, colour map, cube call).
+    let cases = [
+        ("tga2-32-16-bottom", 2, 32, 0x08, (16, 16), 0, none, false),
+        ("tga2-32-16-top", 2, 32, 0x28, (16, 16), 0, none, false),
+        ("tga2-32-32x8-attr0", 2, 32, 0x00, (32, 8), 0, none, false),
+        ("tga2-32-16-right", 2, 32, 0x18, (16, 16), 0, none, false),
+        ("tga2-32-8x8-top-right", 2, 32, 0x38, (8, 8), 0, none, false),
+        (
+            "tga2-32-16-high-bits",
+            2,
+            32,
+            0xc8,
+            (16, 16),
+            0,
+            none,
+            false,
+        ),
+        ("tga2-24-16-bottom", 2, 24, 0x00, (16, 16), 0, none, false),
+        ("tga2-24-16-top", 2, 24, 0x20, (16, 16), 0, none, false),
+        (
+            "tga2-24-8x4-id-cmap",
+            2,
+            24,
+            0x20,
+            (8, 4),
+            7,
+            (1, 4, 24),
+            false,
+        ),
+        (
+            "tga2-24-8x4-cmap-type0",
+            2,
+            24,
+            0x00,
+            (8, 4),
+            0,
+            (0, 3, 16),
+            false,
+        ),
+        ("tga10-32-16-bottom", 10, 32, 0x08, (16, 16), 0, none, false),
+        ("tga10-32-16-top", 10, 32, 0x28, (16, 16), 0, none, false),
+        ("tga10-32-256x4-top", 10, 32, 0x28, (256, 4), 0, none, false),
+        ("tga10-32-16-right", 10, 32, 0x18, (16, 16), 0, none, false),
+        ("tga10-24-16-bottom", 10, 24, 0x00, (16, 16), 0, none, false),
+        (
+            "tga10-24-16-top-right",
+            10,
+            24,
+            0x30,
+            (16, 16),
+            0,
+            none,
+            false,
+        ),
+        ("tga10-24-300x2", 10, 24, 0x00, (300, 2), 0, none, false),
+        ("tga2-32-24x40", 2, 32, 0x08, (24, 40), 0, none, false),
+        ("tga10-32-48x48", 10, 32, 0x28, (48, 48), 0, none, false),
+        ("tga2-24-100x60", 2, 24, 0x00, (100, 60), 0, none, false),
+        ("tga2-32-1x9", 2, 32, 0x08, (1, 9), 0, none, false),
+        ("tga10-24-7x1", 10, 24, 0x00, (7, 1), 0, none, false),
+        ("tga2-16-16", 2, 16, 0x01, (16, 16), 0, none, false),
+        ("tga2-15-16", 2, 15, 0x00, (16, 16), 0, none, false),
+        ("tga10-16-16-top", 10, 16, 0x21, (16, 16), 0, none, false),
+        ("tga3-8-16-bottom", 3, 8, 0x00, (16, 16), 0, none, false),
+        ("tga11-8-16-top", 11, 8, 0x20, (16, 16), 0, none, false),
+        ("tga1-8-16", 1, 8, 0x00, (16, 16), 0, (1, 256, 24), false),
+        ("tga9-8-16", 9, 8, 0x20, (16, 16), 0, (1, 256, 32), false),
+        ("tga2-32-16-cube", 2, 32, 0x08, (16, 16), 0, none, true),
+    ];
+    for (name, image_type, bits, descriptor, (w, h), id, cmap, cube) in cases {
+        let bpp = usize::from(bits).div_ceil(8);
+        let pixels = tga_pixels(&mut rng, usize::from(w), usize::from(h), bpp);
+        let pixels = if image_type & 8 != 0 {
+            tga_rle(&pixels, usize::from(w), bpp)
+        } else {
+            pixels
+        };
+        let data = tga_file(
+            &mut rng,
+            image_type,
+            bits,
+            descriptor,
+            (w, h),
+            id,
+            cmap,
+            &pixels,
+        );
+        v.push(File {
+            name: name.into(),
+            cube,
+            data,
+        });
+    }
+    // 32 bits, attribute bits 0 and every alpha byte 0; 16 bits, every top bit 0.
+    let mut px = tga_pixels(&mut rng, 16, 16, 4);
+    px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 0);
+    let data = tga_file(&mut rng, 2, 32, 0, (16, 16), 0, none, &px);
+    v.push(File {
+        name: "tga2-32-16-alpha0".into(),
+        cube: false,
+        data,
+    });
+    let mut px = tga_pixels(&mut rng, 16, 16, 2);
+    px.iter_mut().skip(1).step_by(2).for_each(|a| *a &= 0x7f);
+    let data = tga_file(&mut rng, 2, 16, 0, (16, 16), 0, none, &px);
+    v.push(File {
+        name: "tga2-16-16-no-alpha".into(),
+        cube: false,
+        data,
+    });
+    // A TGA 2.0 footer and extension bytes after the pixels.
+    let px = tga_pixels(&mut rng, 16, 16, 4);
+    let mut data = tga_file(&mut rng, 2, 32, 0x08, (16, 16), 0, none, &px);
+    data.extend((0..495).map(|_| rng.byte()));
+    data.extend_from_slice(&[0; 8]);
+    data.extend_from_slice(b"TRUEVISION-XFILE.\0");
+    v.push(File {
+        name: "tga2-32-16-footer".into(),
+        cube: false,
+        data,
+    });
+    // Refused: a packet across a row's end; one byte short; header fields D3DX does not take.
+    let px = tga_pixels(&mut rng, 16, 16, 4);
+    let mut rle = vec![0x80 | 19];
+    rle.extend_from_slice(&px[..4]);
+    rle.extend(tga_rle(&px[20 * 4..], 16, 4));
+    let data = tga_file(&mut rng, 10, 32, 0x08, (16, 16), 0, none, &rle);
+    v.push(File {
+        name: "tga10-32-16-across".into(),
+        cube: false,
+        data,
+    });
+    let px = tga_pixels(&mut rng, 16, 16, 4);
+    let mut data = tga_file(&mut rng, 2, 32, 0x08, (16, 16), 0, none, &px);
+    data.pop();
+    v.push(File {
+        name: "tga2-32-16-short".into(),
+        cube: false,
+        data,
+    });
+    let px = tga_pixels(&mut rng, 16, 16, 3);
+    let mut data = tga_file(
+        &mut rng,
+        10,
+        24,
+        0x00,
+        (16, 16),
+        0,
+        none,
+        &tga_rle(&px, 16, 3),
+    );
+    data.pop();
+    v.push(File {
+        name: "tga10-24-16-short".into(),
+        cube: false,
+        data,
+    });
+    let px = tga_pixels(&mut rng, 4, 4, 4);
+    for (name, image_type, bits, cmap, w) in [
+        ("tga0-32-4", 0u8, 32u8, none, 4u16),
+        ("tga2-8-4", 2, 8, none, 4),
+        ("tga3-16-4", 3, 16, none, 4),
+        ("tga2-32-4-cmap-type2", 2, 32, (2, 0, 0), 4),
+        ("tga2-32-4-cmap-bits8", 2, 32, (1, 2, 8), 4),
+        ("tga1-8-4-no-cmap", 1, 8, none, 4),
+        ("tga2-32-0x4", 2, 32, none, 0),
+    ] {
+        let data = tga_file(&mut rng, image_type, bits, 0x08, (w, 4), 0, cmap, &px);
+        v.push(File {
+            name: name.into(),
+            cube: false,
+            data,
+        });
+    }
+    v.push(File {
+        name: "tga2-17-bytes".into(),
+        cube: false,
+        data: tga_file(&mut rng, 2, 32, 0x08, (4, 4), 0, none, &[])[..17].to_vec(),
+    });
+    v
 }
 
 /// FNV-1a, 64 bits (the test data's level hashes).
