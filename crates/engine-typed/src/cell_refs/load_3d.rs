@@ -10,12 +10,13 @@
 //! the float it is.
 //!
 //! **Calls.** Every call the exe makes stays, in its order. The functions of `tesobjectrefr.cpp` it
-//! calls (`0056c760` to `0056c880`) are called by address. The 3D root lives in a `NiPointer` in the
-//! exe's frame, and every local the exe hands a callee is at its frame offset, so the callees see
-//! the same stack slots as in the exe.
+//! calls (`0056c760` to `0056c880`) are [`super::refr_members`]'s typed calls. The 3D root lives in
+//! a `NiPointer` in the exe's frame, and every local the exe hands a callee is at its frame offset,
+//! so the callees see the same stack slots as in the exe.
 
 use super::{
-    base_form, is_actor, slot_3d, FORM_TYPE_23, GAME_LOADER_POINTER, RT_DYNAMIC_CAST, TES_POINTER,
+    base_form, is_actor, refr_members, slot_3d, FAMILY, FORM_TYPE_23, GAME_LOADER_POINTER,
+    RT_DYNAMIC_CAST, TES_POINTER,
 };
 use crate::{
     ai_queries, animation, dispatch, extra_data, game_update, magic, multibound, pathing, scene,
@@ -102,12 +103,9 @@ const SET_3D: u32 = 0x0057_0f70;
 const SET_3D_FLAGGED: u32 = 0x0044_1780;
 const FLAGGED_DONE: u32 = 0x0044_17c0;
 const ADDON_TEST: u32 = 0x0057_84b0;
-const SET_LOADED_FLAG: u32 = 0x0056_c880;
 const LOADED_FLAG_PRIMITIVE: u32 = 4;
 const LOADED_FLAG_ADDON: u32 = 2;
-const FORM_FLAG_8000000_TEST: u32 = 0x0056_c760;
 const FLAGGED_NODE_STEP: u32 = 0x0047_6ab0;
-const FORM_FLAG_8000000_SET: u32 = 0x0056_c780;
 const DESTRUCTIBLE_TEST: u32 = 0x0045_2370;
 const DESTRUCTION_DATA: u32 = 0x0047_5400;
 const DESTRUCTION_SET_FORM: u32 = 0x0047_7780;
@@ -131,7 +129,6 @@ const NODE_SET_ROTATE: u32 = 0x0043_fa80;
 const BOUND_TEST: u32 = 0x0056_4cd0;
 const NODE_UPDATE_SWITCH: u32 = 0x00c6_a040;
 const NODE_STEP_1: u32 = 0x00c6_bd00;
-const FADE_NODE_SET_REFERENCE: u32 = 0x0056_c7d0;
 const NODE_SHADER_STEP: u32 = 0x00b5_5b80;
 const DOOR_TELEPORT: u32 = 0x0056_8e50;
 const TELEPORT_CELL: u32 = 0x0043_a2b0;
@@ -171,7 +168,6 @@ const REFERENCE_MULTIBOUND: u32 = 0x0056_9920;
 const ROOM_OF: u32 = 0x0056_99b0;
 const ROOM_NODE: u32 = 0x0045_c650;
 const ROOM_HAS_MULTIBOUND: u32 = 0x0057_c6a0;
-const ROOM_JOIN: u32 = 0x0056_c810;
 const FORM_FLAG_TEST: u32 = 0x0045_2440;
 const MULTIBOUND_DATA_TEST: u32 = 0x0057_bd80;
 const FORMAT: u32 = 0x0040_6d00;
@@ -413,7 +409,11 @@ fn load_body(e: &mut Engine, this: u32, flag: u8, loading: bool, frame: Ptr, ent
             let node = held(e, slot);
             set_app_culled(e, node);
         }
-        e.call(SET_LOADED_FLAG, &args![this, LOADED_FLAG_PRIMITIVE, 1u32]);
+        typed_call!(
+            FAMILY,
+            0x0056_c880,
+            refr_members::set_loaded_flags(e, this, LOADED_FLAG_PRIMITIVE, 1)
+        );
     } else {
         let base = e.mem.u32(this + BASE_FORM);
         let node = e.vcall(base, SLOT_BASE_LOAD_3D, &args![this]).u32();
@@ -440,15 +440,24 @@ fn load_body(e: &mut Engine, this: u32, flag: u8, loading: bool, frame: Ptr, ent
         let node = held(e, slot);
         let node = as_node(e, node);
         addon = e.call(ADDON_TEST, &args![node]).u8();
-        e.call(
-            SET_LOADED_FLAG,
-            &args![this, LOADED_FLAG_ADDON, u32::from(addon)],
+        typed_call!(
+            FAMILY,
+            0x0056_c880,
+            refr_members::set_loaded_flags(e, this, LOADED_FLAG_ADDON, addon)
         );
     }
-    if e.call(FORM_FLAG_8000000_TEST, &args![this]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x0056_c760,
+        refr_members::form_flag_8000000(e, this)
+    ) {
         let node = held(e, slot);
         e.call(FLAGGED_NODE_STEP, &args![node]);
-        e.call(FORM_FLAG_8000000_SET, &args![this, 0u32]);
+        typed_call!(
+            FAMILY,
+            0x0056_c780,
+            refr_members::set_form_flag_8000000(e, this, 0)
+        );
     }
     if e.call(DESTRUCTIBLE_TEST, &args![this]).bool() && held(e, slot) != 0 {
         set_up_destruction(e, this, slot);
@@ -593,7 +602,11 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
     let fade = as_node(e, node);
     if fade != 0 && e.vcall(fade, SLOT_IS_FADE_NODE, &args![]).u32() != 0 {
         let node = held(e, slot);
-        e.call(FADE_NODE_SET_REFERENCE, &args![node, this]);
+        typed_call!(
+            FAMILY,
+            0x0056_c7d0,
+            refr_members::set_fade_node_reference(e, node, this)
+        );
     }
     let node = held(e, slot);
     e.call(NODE_SHADER_STEP, &args![node]);
@@ -1049,7 +1062,11 @@ fn join_room(e: &mut Engine, this: u32, frame: Ptr) {
     if missing {
         let bound = e.call(REFERENCE_MULTIBOUND, &args![this]).u32();
         let room = e.call(ROOM_OF, &args![master]).u32();
-        e.call(ROOM_JOIN, &args![room, bound]);
+        typed_call!(
+            FAMILY,
+            0x0056_c810,
+            refr_members::add_joined_multi_bound(e, room, bound)
+        );
     }
 }
 

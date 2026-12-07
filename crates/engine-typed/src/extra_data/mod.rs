@@ -365,7 +365,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0041_da40, packages::set_enable_state_parent(u32, u32)),
         entry!(0x0041_db00, links::parent_flag_0(u32) -> bool),
         entry!(0x0041_db30, links::parent_flags_bit_0(u32) -> bool),
-        entry!(0x0041_db50, links::set_parent_flag_0(u32, bool)),
+        entry!(0x0041_db50, links::set_parent_flag_0(u32, u8)),
         entry!(0x0041_db80, links::set_parent_flags_bit_0(u32, bool)),
         entry!(0x0041_dbd0, links::should_pop_in_when_enabled_by_parent(u32) -> bool),
         entry!(0x0041_dc00, links::parent_flags_bit_1(u32) -> bool),

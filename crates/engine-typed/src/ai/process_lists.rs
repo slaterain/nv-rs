@@ -28,7 +28,7 @@
 use super::low_process::{delete_list, list_empty, new_list, process_level};
 use super::middle_low_process::{check_for_new_package, procedure, procedure_index_running};
 use super::{mobile_object, movement, movement_step, FAMILY};
-use crate::{dispatch, extra_data, process};
+use crate::{cell_refs, dispatch, extra_data, process};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -1027,7 +1027,6 @@ const SEEN_SETTINGS: [u32; 2] = [0x011d_09a0, 0x011d_08f8];
 const LARGEST_FLOAT: u32 = 0x0101_6970;
 const DEATH_TEST: u32 = 0x0057_7de0;
 const IS_DEAD: u32 = 0x0057_22c0;
-const ACTOR_LIST: u32 = 0x0056_ac90;
 const FADE_DEAD: u32 = 0x008f_eb60;
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
 const LIST_CLEAR: u32 = 0x0047_0470;
@@ -1166,10 +1165,18 @@ fn excess_dead(e: &mut Engine, actor: u32) -> bool {
         && !e.call(IS_DEAD, &args![actor, 0u32]).bool()
         && dead_time(e, process) < 0.0;
     collect
-        && match e.call(ACTOR_LIST, &args![actor]).u32() {
+        && match typed_call!(
+            cell_refs::FAMILY,
+            0x0056_ac90,
+            cell_refs::refr_members::enable_children(e, actor)
+        ) {
             0 => true,
             _ => {
-                let inner = e.call(ACTOR_LIST, &args![actor]).u32();
+                let inner = typed_call!(
+                    cell_refs::FAMILY,
+                    0x0056_ac90,
+                    cell_refs::refr_members::enable_children(e, actor)
+                );
                 list_empty(e, inner)
             }
         }

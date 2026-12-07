@@ -2588,12 +2588,17 @@ fn karma_settings(e: &mut Engine, consistent: bool) {
 
 /// Every actor base data test runs in [`actor_world`] with the karma settings.
 fn actor_cases(d: Diff) -> Diff {
-    // The script's set-up (`00565730`, the cell references family's) and the template walk's extra
-    // data getters (`00418520`, `004121b0`, the extra data family's) are doubles here, so their
-    // typed calls go by address.
-    d.forms()
-        .ignore_calls(ABD_IN_PLACE)
-        .goes_by_address(&[0x0056_5730, 0x0041_8520, 0x0041_21b0])
+    // The script's set-up and the reference's leveled creature test and set (`00565730`,
+    // `0056afc0`, `0056b020`, the cell references family's) and the template walk's extra data
+    // getters (`00418520`, `004121b0`, the extra data family's) are doubles here, so their typed
+    // calls go by address.
+    d.forms().ignore_calls(ABD_IN_PLACE).goes_by_address(&[
+        0x0056_5730,
+        0x0056_afc0,
+        0x0056_b020,
+        0x0041_8520,
+        0x0041_21b0,
+    ])
 }
 
 /// The actor base data tests' shared cases, as steps of the `Diff` chain.
@@ -11027,9 +11032,13 @@ const PL_IN_PLACE: &[u32] = &[
 /// The family's own one-line bodies callers do in place: the second location's read and radius,
 /// the created flag's test. Listed only in callers' tests.
 const PL_OWN_IN_PLACE: &[u32] = &[0x0067_2dd0, 0x0067_5670, 0x0067_4d40];
-/// Other families' typed callees the tests answer with doubles: the extra data's start location,
+/// Other families' typed callees the tests answer with doubles: the reference's start location's
+/// world, cell and position (the cell references family's), the extra data's start location,
 /// package and pointer, the interface's picked reference, the current package.
 const PL_BY_ADDRESS: &[u32] = &[
+    0x0056_ad30,
+    0x0056_ad80,
+    0x0056_add0,
     0x0041_8b70,
     0x0041_cb10,
     0x0041_c8d0,

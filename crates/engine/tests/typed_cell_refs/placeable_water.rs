@@ -5,11 +5,15 @@
 //! root's collision object, shape and shape kind. The water height comes from a table that holds a
 //! value whose difference from 500 rounds differently at 24 and 53 bits.
 //!
-//! What stands in: the allocators (a fresh block filled with a pattern, or none, by size and seed),
-//! the Havok constructors, the creation info's setters and destructor, the quaternion helpers, the
-//! cell's water height, the root's collision object, the extra data lookup and add, the log and the
-//! reference's slots 0x1d8, 0x1dc, 0x1f4 (and 0x1d0 when it is not `Get3D`). They record what they
-//! are handed in the control page, so the values the function builds show in memory.
+//! What stands in: the game's allocator and the slot 4 of the Havok allocator the thread's memory
+//! router (`TlsGetValue`) holds (a fresh block filled with a pattern, or none, by size and seed),
+//! the Havok constructors but the family's own, what the family's body, collision object and
+//! creation info setters call (the base classes' constructors, the body's member constructor and
+//! `Init`, the vector copy and the byte store), the creation info's constructor and destructor, the
+//! quaternion helpers but the identity, the cell's water height, the root's collision object, the
+//! extra data lookup and add, the log, the body's slots 0x9c and 0xe4 in `bhkRigidBody`'s vtable
+//! and the reference's slots 0x1d8, 0x1dc, 0x1f4 (and 0x1d0 when it is not `Get3D`). They record
+//! what they are handed in the control page, so the values the function builds show in memory.
 //!
 //! `0056d230` runs on a node whose local rotation (+0x34) is from a table, the quaternion
 //! (`00a6df40`) native as the collision family's.
@@ -20,7 +24,7 @@ use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_core::units::crt::set_x87_control_word;
 use engine_typed::cell_refs::{placeable_water, CELL_REFS};
-use engine_typed::{ai_queries, collision, dispatch, distant_terrain};
+use engine_typed::{ai_queries, collision, dispatch, distant_terrain, facegen, havok};
 
 /// The function under test.
 const INIT_HAVOK: u32 = 0x0056_c8f0;
@@ -32,13 +36,23 @@ const BOX_RADIUS: u32 = 0x011b_153c;
 const WATER_DEPTH: u32 = 0x0103_01a8;
 const HAVOK_SCALE: u32 = 0x011c_582c;
 const EXTERIOR_WORLD: u32 = 0x011c_a0d8;
-const GLOBAL_PAGES: [u32; 6] = [
+/// The Havok members' globals: the instance counters, the identity quaternion, the memory router's
+/// TLS index and `bhkRigidBody`'s vtable.
+const WORLD_OBJECT_COUNT: u32 = 0x0126_810c;
+const RIGID_BODY_COUNT: u32 = 0x0126_81bc;
+const ENTITY_COUNT: u32 = 0x0126_81fc;
+const IDENTITY_QUATERNION: u32 = 0x010c_71b0;
+const ROUTER_INDEX_GLOBAL: u32 = 0x0126_8108;
+const RIGID_BODY_VTABLE: u32 = 0x0103_01b4;
+const GLOBAL_PAGES: [u32; 8] = [
     0x0101_8000,
     0x0101_3000,
     0x011b_1000,
     0x0103_0000,
     0x011c_5000,
     0x011c_a000,
+    0x0126_8000,
+    0x010c_7000,
 ];
 
 /// The stand-ins' answers and records in the control page.
@@ -49,7 +63,10 @@ const COLLISION_ANSWER: u32 = CONTROL + 0xc;
 const FLAGS_ANSWER: u32 = CONTROL + 0x10;
 const NAME_ANSWER: u32 = CONTROL + 0x14;
 const HEIGHT_ANSWER: u32 = CONTROL + 0x18;
-const BODY_VTABLE: u32 = CONTROL + 0x20;
+/// The memory router `TlsGetValue` answers for the index at [`ROUTER_INDEX_GLOBAL`], and the byte
+/// the body's slot 0x9c answers.
+const ROUTER_ANSWER: u32 = CONTROL + 0x20;
+const ADD_ANSWER: u32 = CONTROL + 0x24;
 /// The last position and rotation the creation info was given, and the counts of the steps whose
 /// reach the tests check.
 const POSITION_SET: u32 = CONTROL + 0x40;
@@ -85,27 +102,29 @@ const SLOT_BOUNDS_MIN: u32 = 0x1d8;
 const SLOT_BOUNDS_MAX: u32 = 0x1dc;
 const SLOT_POSITION: u32 = 0x1f4;
 const SLOT_BODY_FLAG: u32 = 0xe4;
+const SLOT_ADD_TO_WORLD: u32 = 0x9c;
+const SLOT_ALLOCATE: u32 = 4;
 const GET_3D: u32 = 0x0043_fcd0;
 
 /// The callees by address.
-const HAVOK_ALLOCATE: u32 = 0x0056_d280;
+const TLS_GET_VALUE: u32 = 0x00fd_f044;
 const ALLOCATE: u32 = 0x00aa_13e0;
 const BASE_IS_CELL_WATER: u32 = 0x0045_2440;
 const BOX_SHAPE_NEW: u32 = 0x00c9_ddb0;
 const MATERIAL_NEW: u32 = 0x0056_d5f0;
 const SHAPE_WRAPPER_NEW: u32 = 0x00c9_d990;
 const CINFO_NEW: u32 = 0x00c8_f510;
-const CINFO_SET_MOTION: u32 = 0x0056_d360;
-const CINFO_SET_POSITION: u32 = 0x0056_d300;
-const CINFO_SET_ROTATION: u32 = 0x0056_d320;
 const CINFO_DROP: u32 = 0x0056_d730;
+const COPY_VECTOR4: u32 = 0x004a_3f10;
+const STORE_BYTE: u32 = 0x0054_07b0;
 const QUATERNION_NEW: u32 = 0x0062_40d0;
-const QUATERNION_IDENTITY: u32 = 0x0056_d250;
 const QUATERNION_FROM_NODE: u32 = 0x0056_1500;
 const QUATERNION_FROM_ROTATION: u32 = 0x00a6_df40;
 const CELL_WATER_HEIGHT: u32 = 0x0054_71e0;
-const BODY_NEW: u32 = 0x0056_d380;
-const COLLISION_NEW: u32 = 0x0056_d580;
+const WORLD_OBJECT_BASE_NEW: u32 = 0x004b_5120;
+const RIGID_BODY_MEMBER_NEW: u32 = 0x004e_e810;
+const RIGID_BODY_INIT: u32 = 0x00c8_d650;
+const COLLISION_OBJECT_BASE_NEW: u32 = 0x00c6_b950;
 const BSX_FLAGS_NAME: u32 = 0x0044_8a80;
 const NODE_GET_EXTRA_DATA: u32 = 0x00a5_bdd0;
 const BSX_FLAGS_NEW: u32 = 0x00c4_2f70;
@@ -113,7 +132,6 @@ const NODE_ADD_EXTRA_DATA: u32 = 0x00a5_bca0;
 const BSX_FLAGS_SET: u32 = 0x0051_9230;
 const COLLISION_SET_BODY: u32 = 0x00c6_b980;
 const BODY_SET_NODE: u32 = 0x00c8_5c10;
-const WORLD_ADD: u32 = 0x0056_d2c0;
 const NODE_COLLISION: u32 = 0x004a_8b00;
 const LOG: u32 = 0x005b_5e40;
 const NO_COLLISION: u32 = 0x0103_016c;
@@ -241,9 +259,16 @@ fn stand_ins(e: &mut Engine) {
     for page in GLOBAL_PAGES {
         e.map(page, 0x1000);
     }
-    e.register(HAVOK_ALLOCATE, |e, a| {
+    e.register(TLS_GET_VALUE, |e, a| {
+        ret(if a[0] == e.mem.u32(ROUTER_INDEX_GLOBAL) {
+            e.mem.u32(ROUTER_ANSWER)
+        } else {
+            0
+        })
+    });
+    e.register(VT_FN + SLOT_ALLOCATE, |e, a| {
         let mask = e.mem.u32(NO_HAVOK_BLOCK);
-        block_unless(e, a[0], mask, &HAVOK_SIZES)
+        block_unless(e, a[1], mask, &HAVOK_SIZES)
     });
     e.register(ALLOCATE, |e, a| {
         let mask = e.mem.u32(NO_BLOCK);
@@ -255,12 +280,35 @@ fn stand_ins(e: &mut Engine) {
         MATERIAL_NEW,
         SHAPE_WRAPPER_NEW,
         QUATERNION_NEW,
-        COLLISION_NEW,
+        COLLISION_OBJECT_BASE_NEW,
         BSX_FLAGS_NEW,
-        CINFO_SET_MOTION,
     ] {
         e.register(addr, construct);
     }
+    // The base class's constructor and the body's member: each its mark over its first word.
+    e.register(WORLD_OBJECT_BASE_NEW, |e, a| {
+        e.mem.set_u32(a[0], WORLD_OBJECT_BASE_NEW);
+        ret(a[0])
+    });
+    e.register(RIGID_BODY_MEMBER_NEW, |e, a| {
+        e.mem.set_u32(a[0], RIGID_BODY_MEMBER_NEW);
+        ret(a[0])
+    });
+    // `bhkRigidBody::Init`: the creation info kept, and the position and rotation it was given.
+    e.register(RIGID_BODY_INIT, |e, a| {
+        e.mem.set_u32(a[0] + 4, a[1]);
+        copy_vector(e, a[1] + 0x30, POSITION_SET);
+        copy_vector(e, a[1] + 0x40, ROTATION_SET);
+        Ret::default()
+    });
+    e.register(COPY_VECTOR4, |e, a| {
+        copy_vector(e, a[1], a[0]);
+        ret(a[0])
+    });
+    e.register(STORE_BYTE, |e, a| {
+        e.mem.set_u8(a[0], a[1].to_le_bytes()[0]);
+        Ret::default()
+    });
     // The creation info's constructor leaves its own pattern, so the shape and filter stores show.
     e.register(CINFO_NEW, |e, a| {
         for at in (0..0xe0).step_by(4) {
@@ -268,21 +316,7 @@ fn stand_ins(e: &mut Engine) {
         }
         ret(a[0])
     });
-    e.register(CINFO_SET_POSITION, |e, a| {
-        copy_vector(e, a[1], a[0] + 0x30);
-        copy_vector(e, a[1], POSITION_SET);
-        Ret::default()
-    });
-    e.register(CINFO_SET_ROTATION, |e, a| {
-        copy_vector(e, a[1], a[0] + 0x40);
-        copy_vector(e, a[1], ROTATION_SET);
-        Ret::default()
-    });
     e.register(CINFO_DROP, count::<DROPPED>);
-    e.register(QUATERNION_IDENTITY, |e, a| {
-        words(e, a[0], &[0, 0, 0, 0x3f80_0000]);
-        Ret::default()
-    });
     // The rotation from the node's quaternion: its lanes in reverse.
     e.register(QUATERNION_FROM_NODE, |e, a| {
         for i in 0..4 {
@@ -299,11 +333,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(CELL_WATER_HEIGHT, |e, _| Ret {
         st0: f64::from_bits(e.mem.u64(HEIGHT_ANSWER)),
         ..Ret::default()
-    });
-    e.register(BODY_NEW, |e, a| {
-        let vtable = e.mem.u32(BODY_VTABLE);
-        words(e, a[0], &[vtable, a[1]]);
-        ret(a[0])
     });
     e.register(BSX_FLAGS_NAME, |e, _| ret(e.mem.u32(NAME_ANSWER)));
     e.register(NODE_GET_EXTRA_DATA, |e, _| ret(e.mem.u32(FLAGS_ANSWER)));
@@ -324,7 +353,10 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[0] + 8, a[1]);
         Ret::default()
     });
-    e.register(WORLD_ADD, count::<ADDED>);
+    e.register(VT_FN + SLOT_ADD_TO_WORLD, |e, a| {
+        count::<ADDED>(e, a);
+        ret(e.mem.u32(ADD_ANSWER))
+    });
     e.register(NODE_COLLISION, |e, _| ret(e.mem.u32(COLLISION_ANSWER)));
     e.register(LOG, |e, a| {
         if a[0] == NO_COLLISION {
@@ -363,10 +395,35 @@ fn water_world(e: &mut Engine, w: Water, height: u64) -> u32 {
     e.mem.set_u32(NAME_ANSWER, 0x0713_5790);
     let flags = if w.flags { junk(e, 0x10) } else { 0 };
     e.mem.set_u32(FLAGS_ANSWER, flags);
-    let body_vtable = e.mem.alloc(0x100);
+    for slot in [SLOT_BODY_FLAG, SLOT_ADD_TO_WORLD] {
+        e.mem.set_u32(RIGID_BODY_VTABLE + slot, VT_FN + slot);
+    }
+    e.mem.set_u32(ADD_ANSWER, 0x0100 | u32::from(w.flags));
+    // The Havok members' counters and the identity quaternion as the exe's data holds it.
+    for (counter, count) in [
+        (WORLD_OBJECT_COUNT, 0x11),
+        (ENTITY_COUNT, 0x22),
+        (RIGID_BODY_COUNT, 0x33),
+    ] {
+        e.mem.set_u32(counter, count);
+    }
+    words(e, IDENTITY_QUATERNION, &[0, 0, 0, 0x3f80_0000]);
+    // The thread's memory router and its allocator (+0x10), whose slot 4 hands out the blocks.
+    let index = 5 + w.no_havok_block;
+    e.mem.set_u32(ROUTER_INDEX_GLOBAL, index);
+    let allocator_vtable = junk(e, 0x10);
     e.mem
-        .set_u32(body_vtable + SLOT_BODY_FLAG, VT_FN + SLOT_BODY_FLAG);
-    e.mem.set_u32(BODY_VTABLE, body_vtable);
+        .set_u32(allocator_vtable + SLOT_ALLOCATE, VT_FN + SLOT_ALLOCATE);
+    let allocator = junk(e, 0x10);
+    e.mem.set_u32(allocator, allocator_vtable);
+    let router = junk(e, 0x20);
+    e.mem.set_u32(router + 0x10, allocator);
+    e.mem.set_u32(ROUTER_ANSWER, router);
+    // `0056d280` stores the size at the block's +4 before its caller tests the block (`0056d2b0`),
+    // so a null block is written at address 4: the page is there for the null branches to run.
+    if w.no_havok_block != 0 {
+        e.map(0, 0x10);
+    }
 
     let vtable = e.mem.alloc(0x200);
     for slot in [SLOT_GET_3D, SLOT_BOUNDS_MIN, SLOT_BOUNDS_MAX, SLOT_POSITION] {
@@ -447,6 +504,8 @@ fn init_havok_diff() -> Diff {
     .family(&ai_queries::AI_QUERIES)
     .family(&dispatch::DISPATCH)
     .family(&distant_terrain::DISTANT_TERRAIN)
+    .family(&havok::HAVOK)
+    .family(&facegen::FACEGEN)
     // The extra data lookup (the scene family's) and the quaternion (the collision family's,
     // tested with its node below) stand in.
     .goes_by_address(&[NODE_GET_EXTRA_DATA, QUATERNION_FROM_ROTATION])

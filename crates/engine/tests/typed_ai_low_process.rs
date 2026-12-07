@@ -350,8 +350,15 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0042_1310, UNREAD),                // ExtraDataList::AddGuard
     (0x0090_7650, UNREAD),                // ComputeLastTimeProcessed (the dispatch family's)
 ];
-/// The fifth part's typed callees of families its tests do not run.
-const BY_ADDRESS_5: &[u32] = &[0x0041_c8d0, 0x0042_1310, 0x0090_7650, 0x0067_2930];
+/// The fifth part's typed callees of families its tests do not run (`0056add0`, the start
+/// location's point, the cell references family's).
+const BY_ADDRESS_5: &[u32] = &[
+    0x0041_c8d0,
+    0x0042_1310,
+    0x0090_7650,
+    0x0067_2930,
+    0x0056_add0,
+];
 /// The slots the fifth part's functions call that the world had none of, stand-ins unless the seed
 /// gives the exe's body.
 const SLOTS_5: &[u32] = &[
@@ -616,6 +623,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0042_12e0,
     0x0067_a480, // the travel step's flag test and length (forms, pathing)
     0x0045_7990,
+    0x0056_ae10, // TESObjectREFR::SetPackageStartLocation (cell references)
 ];
 
 /// The callees the translations call and the typed code does in place (one load, store or test

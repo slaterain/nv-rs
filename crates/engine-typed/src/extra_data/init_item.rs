@@ -16,7 +16,7 @@
 use super::object_refs;
 use super::{access, followers, links, records, rooms, FAMILY, OPERATOR_DELETE};
 use super::{give_lock, head_of, kind_of, list_remove, next_of, take_lock, word_at, EXTRA_PAYLOAD};
-use crate::forms;
+use crate::{cell_refs, forms};
 use engine_core::{args, typed_call, Engine};
 
 /// `__RTDynamicCast(form, 0, from, to, 0)` and the type descriptors.
@@ -37,7 +37,6 @@ const DOOR_TELEPORT_DATA_INIT_ITEM: u32 = 0x0043_a590;
 const DATA_HANDLER: u32 = 0x011c_3f2c;
 const DATA_HANDLER_GET_REPUTATION: u32 = 0x0046_1630;
 const MAP_MARKER_SET_REPUTATION: u32 = 0x0043_7730;
-const CHECK_ENABLE_PARENT_LOOP: u32 = 0x0056_aac0;
 const DECAL_REFS_INIT_ITEM: u32 = 0x0043_3db0;
 const REFLECTOR_REFS_INIT_ITEM: u32 = 0x0043_3ed0;
 const LIT_WATER_REFS_INIT_ITEM: u32 = 0x0043_4050;
@@ -394,8 +393,11 @@ fn fix_up_enable_parent(e: &mut Engine, this: u32, reference: u32, file: u32, ex
         )
         .u32();
     if as_reference != 0
-        && e.call(CHECK_ENABLE_PARENT_LOOP, &args![as_reference])
-            .bool()
+        && typed_call!(
+            cell_refs::FAMILY,
+            0x0056_aac0,
+            cell_refs::refr_members::check_enable_parent_loop(e, as_reference)
+        )
     {
         let list = extra_list_of(parent);
         typed_call!(
