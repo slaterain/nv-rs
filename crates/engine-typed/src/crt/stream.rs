@@ -5,7 +5,7 @@
 //! exe makes is made, by address unless the callee is in this family, except `_getstream`'s SEH
 //! frame (see there).
 
-use super::{low_byte, signed, unsigned, FAMILY};
+use super::{low_byte, misc2, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `_cflush` (`0126fdf0`), `_commode` (`012708d8`) and `_stdbuf` (`012704a8`: `stdout`'s shared
@@ -24,10 +24,7 @@ const BAD_IOINFO: u32 = 0x011c_26f0;
 /// `_malloc_crt` (`00ed0cdf`) and `free` (`00ecd291`), which a heap replacer may override.
 const MALLOC_CRT: u32 = 0x00ed_0cdf;
 const FREE: u32 = 0x00ec_d291;
-/// `_mbsnbcmp` (`00ecb849`), `_mbsnbicmp` (`00ecba8e`) and the mode strings `"ccs"`, `"UTF-8"`,
-/// `"UTF-16LE"` and `"UNICODE"` (`010f4c10` .. `010f4c28`).
-const MBSNBCMP: u32 = 0x00ec_b849;
-const MBSNBICMP: u32 = 0x00ec_ba8e;
+/// The mode strings `"ccs"`, `"UTF-8"`, `"UTF-16LE"` and `"UNICODE"` (`010f4c10` .. `010f4c28`).
 const CCS: u32 = 0x010f_4c10;
 const UTF8: u32 = 0x010f_4c14;
 const UTF16LE: u32 = 0x010f_4c1c;
@@ -399,7 +396,7 @@ fn mode_letters(e: &Engine, mut at: u32, mut open: u32, mut stream: u32) -> Opti
 /// flag, or `None` when it isn't one. Each compare is a call.
 fn encoding(e: &mut Engine, at: u32) -> Option<(u32, u32)> {
     let at = skip_spaces(e, at);
-    if e.call(MBSNBCMP, &args![CCS, at, 3u32]).u32() != 0 {
+    if typed_call!(FAMILY, 0x00ec_b849, misc2::mbsnbcmp(e, CCS, at, 3u32)) != 0 {
         return None;
     }
     let at = skip_spaces(e, at.wrapping_add(3));
@@ -412,7 +409,7 @@ fn encoding(e: &mut Engine, at: u32) -> Option<(u32, u32)> {
         (UTF16LE, 8, 0x2_0000),
         (UNICODE, 7, 0x1_0000),
     ] {
-        if e.call(MBSNBICMP, &args![at, name, length]).u32() == 0 {
+        if typed_call!(FAMILY, 0x00ec_ba8e, misc2::mbsnbicmp(e, at, name, length)) == 0 {
             return Some((at.wrapping_add(length), flag));
         }
     }

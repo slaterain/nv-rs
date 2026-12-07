@@ -10,7 +10,7 @@
 //! (`__SEH_prolog4`, a filter) are not modelled, as in the translations: a function here runs its
 //! `__finally` block on the way out by calling it, and an access violation stops the run.
 
-use super::{signed, unsigned, FAMILY};
+use super::{misc2, signed, unsigned, FAMILY};
 use engine_core::{args, typed_call, Engine, Ptr};
 
 /// `__ptlocinfo` (`011c23f8`, the global locale) and `__globallocalestatus` (`011c2310`).
@@ -18,12 +18,11 @@ const PTLOCINFO: u32 = 0x011c_23f8;
 const GLOBAL_LOCALE_STATUS: u32 = 0x011c_2310;
 /// `__pioinfo` (`01270960`): pointers to the handle blocks, 32 entries of 0x40 bytes a block.
 const PIOINFO: u32 = 0x0127_0960;
-/// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `flsall(1)` (`00ecdac3`), `_fcloseall`
-/// (`00edf400`), `__initp_misc_cfltcvt_tab` (`00ed248e`), `__strupr_s_l` (`00ecbc26`) and
-/// `__ArrayUnwind` (`00ec5f70`, stdcall: array, element size, count, destructor).
+/// `__calloc_crt` (`00ed0d24`), `free` (`00ecd291`), `_fcloseall` (`00edf400`),
+/// `__initp_misc_cfltcvt_tab` (`00ed248e`), `__strupr_s_l` (`00ecbc26`) and `__ArrayUnwind`
+/// (`00ec5f70`, stdcall: array, element size, count, destructor).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
 const FREE: u32 = 0x00ec_d291;
-const FLUSHALL: u32 = 0x00ec_dac3;
 const FCLOSEALL: u32 = 0x00ed_f400;
 const INITP_MISC_CFLTCVT_TAB: u32 = 0x00ed_248e;
 const STRUPR_S_L: u32 = 0x00ec_bc26;
@@ -302,7 +301,7 @@ pub fn exit(e: &mut Engine, code: u32) {
 /// The stdio terminator (`__endstdio`): `_flushall`'s body, `_fcloseall` when the byte at
 /// `0126fde0` is set, and the stream table freed.
 pub fn end_stdio(e: &mut Engine) {
-    e.call(FLUSHALL, &args![]);
+    typed_call!(FAMILY, 0x00ec_dac3, misc2::flushall(e));
     if e.mem.u8(EXIT_BYTE) != 0 {
         e.call(FCLOSEALL, &args![]);
     }

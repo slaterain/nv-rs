@@ -4,21 +4,18 @@
 //! `ceil` and `_CIasin` choose between an SSE2 body and an x87 one as the exe does (the
 //! `__use_sse2_mathfcns` switch, `MXCSR` and the x87 control word). `ceil`'s SSE2 body is integer
 //! shifts on the double's bits and one SSE2 addition (exact: an integer below 2^52 plus 1.0); its x87
-//! body loads the round-up control word and goes through the runtime's x87 helpers by address, with
-//! the one x87 addition of its error path done by [`x87_add`] under the running control word.
-//! `_CIasin` hands both bodies to their own addresses.
+//! body loads the round-up control word and goes through the runtime's x87 helpers, with the one
+//! x87 addition of its error path done by [`x87_add`] under the running control word. `_CIasin`
+//! hands both bodies to their own addresses.
 
+use super::math::sse2_math_available;
+use super::math_b::{except1, handle_qnan1, libm_error_support, sptype};
 use super::{low_word, signed, unsigned, words, FAMILY};
 use engine_core::abi::{Ret, RetVal};
 use engine_core::typed::leaf;
-use engine_core::units::crt::x87_control_word;
 use engine_core::x87::{x87_add, x87_load64};
-use engine_core::{args, typed_call, AbiFn, Engine};
+use engine_core::{typed_call, AbiFn, Engine};
 
-/// `__use_sse2_mathfcns` (`01270a64`).
-const USE_SSE2_MATHFCNS: u32 = 0x0127_0a64;
-/// `MXCSR` as the game runs with it: every exception masked.
-const MXCSR: u32 = 0x1f80;
 /// `ceil`'s SSE2 constants: the shift base (`0x433`), the 1.0 mask, zero, the exponent mask
 /// (`0x7ff`) and -0.0.
 const CEIL_SHIFT_BASE: u32 = 0x010f_2000;
@@ -33,21 +30,6 @@ const ONE_DOUBLE: u32 = 0x0101_2070;
 /// `ceil`'s function code in its error reports, and its error code for `___libm_error_support`.
 const CEIL_CODE: u32 = 0xc;
 const CEIL_ERROR: u32 = 0x3ec;
-/// `__sptype`, `__handle_qnan1`, `__except1` and `___libm_error_support`.
-const SPTYPE: u32 = 0x00ed_5981;
-const HANDLE_QNAN1: u32 = 0x00ed_5837;
-const EXCEPT1: u32 = 0x00ed_588c;
-const LIBM_ERROR_SUPPORT: u32 = 0x00ed_429f;
-/// `_CIasin`'s x87 body (`ZF`, `EAX`, `ST0` and the stored double).
-const ASIN_X87: u32 = 0x00ec_96a8;
-
-/// Whether the SSE2 math bodies run: `__use_sse2_mathfcns` set, `MXCSR` and the x87 control word
-/// with every exception masked (the entries' three tests, in order).
-fn sse2_math_available(e: &mut Engine) -> bool {
-    e.global::<u32>(USE_SSE2_MATHFCNS) != 0
-        && MXCSR & 0x1f80 == 0x1f80
-        && x87_control_word(e) & 0x7f == 0x7f
-}
 
 // Typed from 00ec9e10
 /// `ceil`, cdecl, the double on the stack, `ST0` out: the SSE2 body when [`sse2_math_available`],
@@ -115,7 +97,11 @@ fn ceil_out_of_range(e: &mut Engine, x: f64) -> f64 {
     }
     e.with_stack(8, |e, slot| {
         e.mem.set_u64(slot.addr(), x.to_bits());
-        e.call(LIBM_ERROR_SUPPORT, &args![slot, slot, slot, CEIL_ERROR]);
+        typed_call!(
+            FAMILY,
+            0x00ed_429f,
+            libm_error_support(e, slot, slot, slot, CEIL_ERROR)
+        );
         x87_load64(e.mem.u64(slot.addr()))
     })
 }
@@ -135,50 +121,35 @@ fn ceil_x87(e: &mut Engine, x: f64) -> f64 {
         leaf::ctrlfp(e, round_up, 0xffffu32)
     ));
     let bits = x.to_bits();
-    let (low, high) = words(x87_load64(bits).to_bits());
+    let pushed = x87_load64(bits);
+    let (low, high) = words(pushed.to_bits());
     if low_word(bits >> 48) & 0x7ff0 == 0x7ff0 {
-        let class = signed(e.call(SPTYPE, &args![low, high]).u32());
+        let class: i32 = typed_call!(FAMILY, 0x00ed_5981, sptype(e, low, high));
         if class > 0 && class <= 2 {
             typed_call!(leaf::FAMILY, 0x00ed_5abb, leaf::ctrlfp(e, old, 0xffffu32));
             return x87_load64(bits);
         }
         if class == 3 {
-            return e
-                .call(HANDLE_QNAN1, &args![CEIL_CODE, low, high, old])
-                .f64();
+            return typed_call!(FAMILY, 0x00ed_5837, handle_qnan1(e, CEIL_CODE, pushed, old));
         }
         let one = f64::from_bits(e.mem.u64(ONE_DOUBLE));
-        let (sum_low, sum_high) = words(x87_add(x87_load64(bits), one).to_bits());
-        return e
-            .call(
-                EXCEPT1,
-                &args![8u32, CEIL_CODE, low, high, sum_low, sum_high, old],
-            )
-            .f64();
+        let sum = x87_add(x87_load64(bits), one);
+        return typed_call!(
+            FAMILY,
+            0x00ed_588c,
+            except1(e, 8u32, CEIL_CODE, pushed, sum, old)
+        );
     }
-    let rounded: f64 = typed_call!(
-        FAMILY,
-        0x00ee_23bc,
-        super::crt_c::frnd(e, f64::from_bits(u64::from(low) | u64::from(high) << 32))
-    );
+    let rounded: f64 = typed_call!(FAMILY, 0x00ee_23bc, super::crt_c::frnd(e, pushed));
     if x87_load64(bits) == rounded || old & 0x20 != 0 {
         typed_call!(leaf::FAMILY, 0x00ed_5abb, leaf::ctrlfp(e, old, 0xffffu32));
         return rounded;
     }
-    let (rounded_low, rounded_high) = words(rounded.to_bits());
-    e.call(
-        EXCEPT1,
-        &args![
-            0x10u32,
-            CEIL_CODE,
-            low,
-            high,
-            rounded_low,
-            rounded_high,
-            old
-        ],
+    typed_call!(
+        FAMILY,
+        0x00ed_588c,
+        except1(e, 0x10u32, CEIL_CODE, pushed, rounded, old)
     )
-    .f64()
 }
 
 // Typed from 00ec9650
@@ -202,7 +173,11 @@ pub fn ci_asin(e: &mut Engine, st0: f64) -> f64 {
         leaf::double_exponent(e, low, high)
     );
     let zf = high & 0x7ff0_0000 == 0x7ff0_0000;
-    e.call(ASIN_X87, &args![zf, eax, st0, low, high]).f64()
+    typed_call!(
+        FAMILY,
+        0x00ec_96a8,
+        super::math_a::asin_body(e, zf, eax, st0, low, high)
+    )
 }
 
 // Typed from 00ecc4f0
