@@ -323,7 +323,11 @@ fn get_note_quest_list(e: &mut Engine, w: &[u32]) -> Ret {
         while node != 0 {
             let quest = e.mem.u32(node);
             if quest != 0 {
-                append_element(e, array, Element::Number(f64::from(quest)));
+                append_element(
+                    e,
+                    array,
+                    Element::Number(f64::from(e.mem.u32(quest + FORM_ID))),
+                );
             }
             node = e.mem.u32(node + 4);
         }

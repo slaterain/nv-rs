@@ -456,16 +456,18 @@ fn get_alt_textures_ex(e: &mut Engine, w: &[u32]) -> Ret {
     let (form, which) = (read.form(0), read.int(1, 0));
     if read.ok && form != 0 {
         let model = if is_type(e, form, VTBL_ARMOR) {
-            armor_model(form, which)
+            let Some(model) = armor_model(form, which) else {
+                return handled(true);
+            };
+            Some(model)
         } else if is_type(e, form, VTBL_WEAPON) {
             Some(form + WEAPON_TEXTURE_SWAP)
         } else {
             None
         };
-        let Some(model) = model else {
-            return handled(true);
-        };
-        fill_textures(e, array, model, false);
+        if let Some(model) = model {
+            fill_textures(e, array, model, false);
+        }
     }
     assign_array_result(e, &a, array);
     handled(true)
