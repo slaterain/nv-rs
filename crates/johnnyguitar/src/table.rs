@@ -1,7 +1,7 @@
-//! JohnnyGuitar NVSE's command slots in the script command table: the 408 slots it registers with
-//! xNVSE (`JohnnyCommands::Init`, `JG/internal/JG/JohnnyCommands.cpp`) from its opcode base
-//! `0x3100` (`JohnnyPluginData::JG_OPCODE_BASE`) to `0x3297`, none empty. xNVSE's table grows to
-//! `0x3298` for them ([`nvse::table::grow_to`]).
+//! JohnnyGuitar NVSE's command slots in the script command table: the 375 slots its 5.28 release
+//! (tag `5.28`, `0eaeb5f`) registers with xNVSE (`JG/JohnnyGuitarNVSE.cpp`: `NVSEPlugin_Load` sets
+//! the opcode base `0x3100`, then `RegisterCommands` registers one command per slot) up to
+//! `0x3276`, none empty. xNVSE's table grows to `0x3277` for them ([`nvse::table::grow_to`]).
 //!
 //! Each slot's record is what JohnnyGuitar registers ([`crate::slots`]): its names, whether it
 //! needs a reference, its parameter list (written once per list into the built-ins' data), its
@@ -19,7 +19,7 @@ use std::collections::HashMap;
 
 /// The first and last opcodes of JohnnyGuitar's slots.
 pub const FIRST_OPCODE: u32 = 0x3100;
-pub const LAST_OPCODE: u32 = 0x3297;
+pub const LAST_OPCODE: u32 = 0x3276;
 
 /// A parameter list of `nvse/ParamInfos.h` (JohnnyGuitar NVSE): its name there and its parameters.
 #[derive(Debug)]
@@ -164,7 +164,7 @@ fn plugin_record(
     }
 }
 
-/// Grows xNVSE's table to JohnnyGuitar's last opcode and writes its 408 records, with no
+/// Grows xNVSE's table to JohnnyGuitar's last opcode and writes its 375 records, with no
 /// handlers, named (only while JohnnyGuitar answers "installed": [`crate::install`]).
 pub fn install(e: &mut Engine) {
     nvse::table::grow_to(e, LAST_OPCODE + 1);

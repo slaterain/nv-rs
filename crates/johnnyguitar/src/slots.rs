@@ -1,11 +1,11 @@
-//! JohnnyGuitar NVSE's 408 command slots, as its 5.28 source (`c87905e`) registers them:
-//! `JG/internal/JG/JohnnyCommands.cpp`'s `Init` (the opcode base `0x3100`, one `REG_CMD` or
-//! `REG_TYPED_CMD` line per slot with its return type), each command's `DEFINE_*` line in
-//! `JG/functions/fn_*.h` (its alias, whether it needs a reference, its parameter list, whether it
-//! has a condition eval or xNVSE's expression parser) and the parameter lists of its copy of
-//! `nvse/ParamInfos.h`. Data, not code: generated from the source by a script kept in the lane's
-//! notes (`gen-jg-slots.pl`) and left as generated (`#[rustfmt::skip]` on the module). Do not edit
-//! by hand. 408 slots, none empty.
+//! JohnnyGuitar NVSE's 375 command slots, as its 5.28 source (tag `5.28`, `0eaeb5f`) registers
+//! them: `JG/JohnnyGuitarNVSE.cpp` (`NVSEPlugin_Load`'s opcode base `0x3100`, then
+//! `RegisterCommands`, one `REG_CMD` or `REG_TYPED_CMD` line per slot with its return type), each
+//! command's `DEFINE_*` line in `JG/functions/fn_*.h` (its alias, whether it needs a reference, its
+//! parameter list, whether it has a condition eval or xNVSE's expression parser) and the parameter
+//! lists of its copy of `nvse/ParamInfos.h`. Data, not code: generated from the source by a script
+//! kept in the lane's notes (`gen-jg-slots.pl`) and left as generated (`#[rustfmt::skip]` on the
+//! module). Do not edit by hand. 375 slots, none empty.
 
 use crate::table::Kind::{Command, Condition, Expression};
 use crate::table::{cmd, Params, Slot, ARR, FORM, NUM, STR};
@@ -26,11 +26,9 @@ mod ty {
     pub const ACTOR_BASE: u32 = 0x19;
     pub const WORLD_SPACE: u32 = 0x1b;
     pub const WEATHER_ID: u32 = 0x21;
-    pub const FORM_LIST: u32 = 0x25;
     pub const IMAGE_SPACE_MODIFIER: u32 = 0x2a;
     pub const SCRIPT_VARIABLE: u32 = 0x2d;
     pub const ANY_FORM: u32 = 0x3d;
-    pub const REPUTATION: u32 = 0x3e;
     pub const CASINO: u32 = 0x3f;
     pub const NVSE_NUMBER: u32 = 0x8001;
     pub const NVSE_BOOLEAN: u32 = 0x8002;
@@ -76,9 +74,6 @@ pub static ONE_FORM_ONE_FLOAT: Params = Params::new("kParams_OneForm_OneFloat", 
 pub static ONE_FORM_ONE_OPTIONAL_FORM: Params = Params::new("kParams_OneForm_OneOptionalForm", &[req("form", ty::ANY_FORM), opt("form", ty::ANY_FORM)]);
 pub static ONE_OPTIONAL_FORM: Params = Params::new("kParams_OneOptionalForm", &[opt("form", ty::ANY_FORM)]);
 pub static ONE_OPTIONAL_ACTOR_BASE: Params = Params::new("kParams_OneOptionalActorBase", &[opt("base actor", ty::ACTOR_BASE)]);
-pub static ONE_REPUTATION: Params = Params::new("kParams_OneReputation", &[req("Reputation", ty::REPUTATION)]);
-pub static GET_REPUTATION_FORM_ICON: Params = Params::new("kParams_GetReputationFormIcon", &[req("Reputation", ty::REPUTATION), req("Icon Type", ty::INTEGER)]);
-pub static SET_REPUTATION_FORM_ICON: Params = Params::new("kParams_SetReputationFormIcon", &[req("Reputation", ty::REPUTATION), req("Icon Type", ty::INTEGER), req("Icon Path", ty::STRING)]);
 pub static ONE_STRING_THREE_FLOATS: Params = Params::new("kParams_OneString_ThreeFloats", &[req("String", ty::STRING), req("float", ty::FLOAT), req("float", ty::FLOAT), req("float", ty::FLOAT)]);
 pub static FOUR_STRINGS: Params = Params::new("kParams_FourStrings", &[req("String", ty::STRING), req("X_Out", ty::STRING), req("Y_Out", ty::STRING), req("Z_Out", ty::STRING)]);
 pub static TWO_REFS_TWO_STRINGS: Params = Params::new("kParams_TwoRefs_TwoStrings", &[req("ref", ty::OBJECT_REF), req("ref", ty::OBJECT_REF), req("String", ty::STRING), req("String", ty::STRING)]);
@@ -98,9 +93,7 @@ pub static EVENT_ONE_INT: Params = Params::new("kParams_Event_OneInt", &[req("se
 pub static ONE_STRING_ONE_FORM_ONE_OPTIONAL_INT: Params = Params::new("kParams_OneString_OneForm_OneOptionalInt", &[req("String", ty::STRING), req("Form", ty::ANY_FORM), opt("Integer", ty::INTEGER)]);
 pub static ONE_FORM_TWO_INTS_ONE_FORM: Params = Params::new("kParams_OneForm_TwoInts_OneForm", &[req("Form", ty::ANY_FORM), req("Integer", ty::INTEGER), req("Integer", ty::INTEGER), req("Form", ty::ANY_FORM)]);
 pub static ONE_FORM_ONE_INT_ONE_FLOAT: Params = Params::new("kParams_OneForm_OneInt_OneFloat", &[req("Form", ty::ANY_FORM), req("Integer", ty::INTEGER), req("Float", ty::FLOAT)]);
-pub static ONE_WORLD_SPACE: Params = Params::new("kParams_OneWorldSpace", &[req("WorldSpace", ty::WORLD_SPACE)]);
 pub static ONE_FORM_ONE_INT_ONE_FORM: Params = Params::new("kParams_OneForm_OneInt_OneForm", &[req("Form", ty::ANY_FORM), req("Integer", ty::INTEGER), req("Form", ty::ANY_FORM)]);
-pub static ONE_INT_ONE_FORM_LIST_ONE_INT: Params = Params::new("kParams_OneInt_OneFormList_OneInt", &[req("Integer", ty::INTEGER), req("Form List", ty::FORM_LIST), req("Integer", ty::INTEGER)]);
 pub static ONE_FORM_ONE_INT_ONE_STRING: Params = Params::new("kParams_OneForm_OneInt_OneString", &[req("Form", ty::ANY_FORM), req("Integer", ty::INTEGER), req("String", ty::STRING)]);
 pub static ONE_OPTIONAL_FLOAT: Params = Params::new("kParams_OneOptionalFloat", &[opt("Float", ty::FLOAT)]);
 pub static THREE_FLOATS: Params = Params::new("kParams_ThreeFloats", &[req("Float", ty::FLOAT), req("Float", ty::FLOAT), req("Float", ty::FLOAT)]);
@@ -122,7 +115,6 @@ pub static ONE_ACTOR_VALUE_ONE_OPTIONAL_INT: Params = Params::new("kParams_OneAc
 pub static BMP: Params = Params::new("kParams_BMP", &[req("filename", ty::STRING), req("R_Out", ty::STRING), req("G_Out", ty::STRING), req("B_Out", ty::STRING), req("INT", ty::INTEGER), req("INT", ty::INTEGER)]);
 pub static ONE_FORM_ONE_WEATHER_ID_ONE_INT_ONE_OPTIONAL_GLOBAL: Params = Params::new("kParams_OneForm_OneWeatherID_OneInt_OneOptionalGlobal", &[req("Form", ty::ANY_FORM), req("Weather ID", ty::WEATHER_ID), req("Integer", ty::INTEGER), opt("Global", ty::GLOBAL)]);
 pub static THREE_STRINGS_ONE_INT: Params = Params::new("kParams_ThreeStrings_OneInt", &[req("string", ty::STRING), req("string", ty::STRING), req("string", ty::STRING), req("Integer", ty::INTEGER)]);
-pub static ONE_REF: Params = Params::new("kParams_OneRef", &[req("target", ty::OBJECT_REF)]);
 pub static ONE_ACTOR_BASE_TWO_INTS_ONE_FLOAT: Params = Params::new("kParams_OneActorBase_TwoInts_OneFloat", &[req("target", ty::ACTOR_BASE), req("Property Type", ty::INTEGER), req("Property", ty::INTEGER), req("value", ty::FLOAT)]);
 pub static ONE_ACTOR_BASE_TWO_INTS: Params = Params::new("kParams_OneActorBase_TwoInts", &[req("target", ty::ACTOR_BASE), req("Property Type", ty::INTEGER), req("Property", ty::INTEGER)]);
 pub static SIX_SCRIPT_VARS: Params = Params::new("kParams_SixScriptVars", &[req("Script Var", ty::SCRIPT_VARIABLE), req("Script Var", ty::SCRIPT_VARIABLE), req("Script Var", ty::SCRIPT_VARIABLE), req("Script Var", ty::SCRIPT_VARIABLE), req("Script Var", ty::SCRIPT_VARIABLE), req("Script Var", ty::SCRIPT_VARIABLE)]);
@@ -142,16 +134,12 @@ pub static ONE_CASINO_ONE_INT_ONE_STRING: Params = Params::new("kParams_OneCasin
 pub static ONE_CASINO_ONE_FORM: Params = Params::new("kParams_OneCasinoOneForm", &[opt("Casino", ty::CASINO), opt("form", ty::ANY_FORM)]);
 pub static ONE_BOOL_THREE_FLOATS: Params = Params::new("kParams_OneBoolThreeFloats", &[req("Enable", ty::INTEGER), req("X", ty::FLOAT), req("Y", ty::FLOAT), req("Z", ty::FLOAT)]);
 pub static ONE_BOOL_ONE_INT_ONE_FLOAT: Params = Params::new("kParams_OneBoolOneIntOneFloat", &[req("Enable", ty::INTEGER), req("Axis/Mode", ty::INTEGER), req("Angle", ty::FLOAT), opt("Ref To Track", ty::OBJECT_REF)]);
-pub static PATH_TO_REF: Params = Params::new("kParams_PathToRef", &[req("Target Reference", ty::ANY_FORM), opt("Target Radius", ty::FLOAT), opt("Face Target", ty::INTEGER)]);
+pub static ONE_REF_ONE_OPTIONAL_FLOAT_ONE_OPTIONAL_INT: Params = Params::new("kParams_OneRefOneOptionalFloatOneOptionalInt", &[req("Target Reference", ty::OBJECT_REF), opt("Target Radius", ty::FLOAT), opt("Face Target", ty::INTEGER)]);
 pub static IS_NI_SEQUENCE_ACTIVE: Params = Params::new("kParams_IsNiSequenceActive", &[req("Sequence Name", ty::STRING), opt("Block Name", ty::STRING), opt("First Person", ty::INTEGER)]);
-pub static STOP_NI_SEQUENCE: Params = Params::new("kParams_StopNiSequence", &[req("Sequence Name", ty::STRING), opt("Ease Out Time", ty::FLOAT), opt("Block Name", ty::STRING), opt("First Person", ty::INTEGER)]);
 pub static GET_TOPIC_INFO: Params = Params::new("kParams_GetTopicInfo", &[req("form", ty::ANY_FORM), opt("int", ty::QUEST)]);
 pub static THREE_FLOATS_TWO_OPTIONAL_FLOATS: Params = Params::new("kParams_ThreeFloatsTwoOptionalFloats", &[req("X", ty::FLOAT), req("Y", ty::FLOAT), req("Z", ty::FLOAT), opt("Target Radius", ty::FLOAT), opt("Target Angle", ty::FLOAT)]);
-pub static SET_PROPERTY_VALUE: Params = Params::new("kParams_SetPropertyValue", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), req("Value", ty::INTEGER), opt("First Person", ty::INTEGER)]);
-pub static GET_PROPERTY_VALUE: Params = Params::new("kParams_GetPropertyValue", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), opt("First Person", ty::INTEGER)]);
-pub static SET_NI_LIGHT_VALUE: Params = Params::new("kParams_SetNiLightValue", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), req("Value", ty::FLOAT), opt("First Person", ty::INTEGER)]);
-pub static SET_NI_LIGHT_COLOR: Params = Params::new("kParams_SetNiLightColor", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), req("Red", ty::FLOAT), req("Green", ty::FLOAT), req("Blue", ty::FLOAT), opt("First Person", ty::INTEGER)]);
-pub static GET_NI_LIGHT_COLOR: Params = Params::new("kParams_GetNiLightColor", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), req("Red", ty::SCRIPT_VARIABLE), req("Green", ty::SCRIPT_VARIABLE), req("Blue", ty::SCRIPT_VARIABLE), opt("First Person", ty::INTEGER)]);
+pub static SET_PROPERTY_VALUE: Params = Params::new("kParams_SetPropertyValue", &[req("Property Name", ty::STRING), req("Item", ty::INTEGER), req("Value", ty::INTEGER), opt("First Person", ty::INTEGER)]);
+pub static GET_PROPERTY_VALUE: Params = Params::new("kParams_GetPropertyValue", &[req("Property Name", ty::STRING), req("Item", ty::INTEGER), opt("First Person", ty::INTEGER)]);
 pub static SET_SWITCH_NODE_INDEX: Params = Params::new("kParams_SetSwitchNodeIndex", &[req("Block Name", ty::STRING), req("Index", ty::INTEGER), opt("First Person", ty::INTEGER)]);
 pub static GET_SWITCH_NODE_INDEX: Params = Params::new("kParams_GetSwitchNodeIndex", &[req("Block Name", ty::STRING), opt("First Person", ty::INTEGER)]);
 pub static SCENEGRAPH_UPDATE: Params = Params::new("kParams_ScenegraphUpdate", &[req("Type", ty::INTEGER), opt("Time", ty::FLOAT), opt("Update Controllers", ty::INTEGER), opt("Block Name", ty::STRING), opt("First Person", ty::INTEGER)]);
@@ -160,20 +148,19 @@ pub static PROJECTION_ARGS_LEGACY: Params = Params::new("kParamsProjectionArgsLe
 pub static PROJECTION_ARGS: Params = Params::new("kParamsProjectionArgs", &[req("X_Out", ty::SCRIPT_VARIABLE), req("Y_Out", ty::SCRIPT_VARIABLE), req("Z_Out", ty::SCRIPT_VARIABLE), req("Float", ty::FLOAT), req("Float", ty::FLOAT), req("Float", ty::FLOAT), req("HandleMode", ty::INTEGER), opt("Object Ref", ty::OBJECT_REF)]);
 pub static CALL_PER_REF: Params = Params::new("kParamsCallPerRef", &[req("Script", ty::ANY_FORM), opt("Type Filter", ty::INTEGER), opt("Distance Filter", ty::FLOAT), opt("Angle Filter", ty::FLOAT), opt("Cell", ty::ANY_FORM)]);
 pub static CALL_PER_REF_EX: Params = Params::new("kParamsCallPerRefEx", &[req("Script", ty::NVSE_FORM), req("Type Filter Array", ty::NVSE_ARRAY), opt("Distance Filter", ty::NVSE_NUMBER), opt("Angle Filter", ty::NVSE_NUMBER), opt("Cell", ty::NVSE_FORM)]);
-pub static CALL_PER_MOBILE_OBJECT: Params = Params::new("kParamsCallPerMobileObject", &[req("Script", ty::ANY_FORM), req("Process Level", ty::INTEGER), opt("Type Filter", ty::INTEGER), opt("Distance Filter", ty::FLOAT), opt("Angle Filter", ty::FLOAT), opt("Space", ty::ANY_FORM)]);
-pub static CALL_PER_MOBILE_OBJECT_EX: Params = Params::new("kParamsCallPerMobileObjectEx", &[req("Script", ty::NVSE_FORM), req("Process Level", ty::NVSE_NUMBER), req("Type Filter Array", ty::NVSE_ARRAY), opt("Distance Filter", ty::NVSE_NUMBER), opt("Angle Filter", ty::NVSE_NUMBER), opt("Space", ty::NVSE_FORM)]);
+pub static CALL_PER_MOBILE_OBJECT: Params = Params::new("kParamsCallPerMobileObject", &[req("Script", ty::ANY_FORM), req("Process Level", ty::INTEGER), opt("Type Filter", ty::INTEGER)]);
+pub static CALL_PER_MOBILE_OBJECT_EX: Params = Params::new("kParamsCallPerMobileObjectEx", &[req("Script", ty::NVSE_FORM), req("Process Level", ty::NVSE_NUMBER), req("Type Filter Array", ty::NVSE_ARRAY)]);
 pub static SET_NI_P_SYS_MODIFIER_VALUE: Params = Params::new("kParams_SetNiPSysModifierValue", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), req("Value", ty::FLOAT), opt("First Person", ty::INTEGER)]);
 pub static GET_NI_P_SYS_MODIFIER_VALUE: Params = Params::new("kParams_GetNiPSysModifierValue", &[req("Block Name", ty::STRING), req("Item", ty::INTEGER), opt("First Person", ty::INTEGER)]);
 pub static SET_PARTICLE_EMITTER_SPAWN_RATE: Params = Params::new("kParams_SetParticleEmitterSpawnRate", &[req("Block Name", ty::STRING), req("Value", ty::FLOAT), opt("First Person", ty::INTEGER)]);
 pub static REMAP_LAND: Params = Params::new("kParamsRemapLand", &[req("Target Land FormID", ty::INTEGER), opt("Source WorldSpace", ty::WORLD_SPACE), opt("Source Cell X", ty::INTEGER), opt("Source Cell Y", ty::INTEGER)]);
-pub static APPLY_MODEL_TEXTURE_SWAP: Params = Params::new("kParamsApplyModelTextureSwap", &[req("Base Form", ty::TES_OBJECT), opt("Block Name", ty::STRING), opt("Reference", ty::OBJECT_REF), opt("First Person", ty::INTEGER)]);
 
 /// The slots in opcode order from `0x3100`. Each: opcode, name, alias (empty for none), needs a
 /// reference, parameters, return type, kind, and the source file (without `.h`) of its `DEFINE_*` line.
-pub static SLOTS: [Slot; 408] = [
+pub static SLOTS: [Slot; 375] = [
     cmd(0x3100, "JGLegacyWorldToScreen", "", false, &PROJECTION_ARGS_LEGACY, NUM, Command, "fn_math"),
     cmd(0x3101, "ToggleLevelUpMenu", "", false, &ONE_INT, NUM, Command, "fn_gameplay"),
-    cmd(0x3102, "IsLevelUpMenuEnabled", "", false, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x3102, "IsLevelUpMenuEnabled", "", false, &NO_PARAMS, NUM, Command, "fn_utility"),
     cmd(0x3103, "GetBaseEffectAV", "", false, &ONE_FORM, NUM, Command, "fn_form"),
     cmd(0x3104, "GetBaseEffectArchetype", "", false, &ONE_FORM, NUM, Command, "fn_form"),
     cmd(0x3105, "IsCellVisited", "", false, &ONE_FORM, NUM, Command, "fn_form"),
@@ -192,7 +179,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3112, "GetIMODAnimatable", "", false, &ONE_IMOD, NUM, Command, "fn_form"),
     cmd(0x3113, "SetIMODAnimatable", "", false, &ONE_IMOD_ONE_INT, NUM, Command, "fn_form"),
     cmd(0x3114, "GetEditorID", "GetEdID", false, &ONE_OPTIONAL_FORM, STR, Command, "fn_utility"),
-    cmd(0x3115, "GetJohnnyPatch", "", false, &ONE_INT, NUM, Condition, "fn_utility"),
+    cmd(0x3115, "GetJohnnyPatch", "", false, &ONE_INT, NUM, Command, "fn_utility"),
     cmd(0x3116, "SetVelEx", "", true, &THREE_FLOATS, NUM, Command, "fn_gameplay"),
     cmd(0x3117, "NullArgs", "", false, &ONE_OPTIONAL_INT, NUM, Command, "fn_utility"),
     cmd(0x3118, "GetMediaSetTraitNumeric", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_mediaset"),
@@ -204,7 +191,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x311e, "GetWeapon1stPersonModel", "", false, &ONE_FORM_ONE_INT, FORM, Command, "fn_form"),
     cmd(0x311f, "SetWeapon1stPersonModel", "", false, &ONE_FORM_ONE_INT_ONE_OPTIONAL_FORM, NUM, Command, "fn_form"),
     cmd(0x3120, "GetBufferedCellsAlt", "", false, &ONE_INT, ARR, Command, "fn_form"),
-    cmd(0x3121, "GetTimePlayed", "", false, &ONE_OPTIONAL_INT, NUM, Condition, "fn_utility"),
+    cmd(0x3121, "GetTimePlayed", "", false, &ONE_OPTIONAL_INT, NUM, Command, "fn_utility"),
     cmd(0x3122, "GetActorValueModifierAlt", "GetAVModAlt", true, &ONE_ACTOR_VALUE_ONE_OPTIONAL_INT, NUM, Command, "fn_form"),
     cmd(0x3123, "AsmBreak", "", false, &NO_PARAMS, NUM, Command, "fn_utility"),
     cmd(0x3124, "RefAddr", "", false, &ONE_OPTIONAL_FORM, NUM, Command, "fn_utility"),
@@ -221,7 +208,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x312f, "AddRegionWeather", "", false, &ONE_FORM_ONE_WEATHER_ID_ONE_INT_ONE_OPTIONAL_GLOBAL, NUM, Command, "fn_region"),
     cmd(0x3130, "GetRegionWeathers", "", false, &ONE_FORM, ARR, Command, "fn_region"),
     cmd(0x3131, "ClearRegionWeathers", "", false, &ONE_FORM, NUM, Command, "fn_region"),
-    cmd(0x3132, "StopSoundAlt", "", false, &TWO_FORMS_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_sound"),
+    cmd(0x3132, "StopSoundAlt", "", false, &TWO_FORMS_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_gameplay"),
     cmd(0x3133, "RemovePrimitive", "", true, &NO_PARAMS, NUM, Command, "fn_form"),
     cmd(0x3134, "GetPrimitiveType", "", true, &NO_PARAMS, NUM, Command, "fn_form"),
     cmd(0x3135, "GetBaseScale", "GetBasedScale", false, &ONE_OPTIONAL_FORM, NUM, Condition, "fn_form"),
@@ -242,7 +229,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3144, "Get3DDistanceFromHitToNiNode", "", true, &ONE_STRING, NUM, Command, "fn_math"),
     cmd(0x3145, "GetVector3DDistance", "", false, &SIX_FLOATS, NUM, Command, "fn_math"),
     cmd(0x3146, "GetLinearVelocity", "", true, &FOUR_STRINGS, NUM, Command, "fn_utility"),
-    cmd(0x3147, "GetLifeState", "", true, &NO_PARAMS, NUM, Condition, "fn_form"),
+    cmd(0x3147, "GetLifeState", "", true, &NO_PARAMS, NUM, Command, "fn_form"),
     cmd(0x3148, "GetRaceFlag", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_form"),
     cmd(0x3149, "SetRaceFlag", "", false, &ONE_FORM_TWO_INTS, NUM, Command, "fn_form"),
     cmd(0x314a, "GetContainerSound", "", false, &ONE_FORM_ONE_INT, FORM, Command, "fn_form"),
@@ -269,20 +256,20 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x315f, "SetTerminalMenuItemNote", "", false, &ONE_FORM_ONE_INT_ONE_FORM, NUM, Command, "fn_terminal"),
     cmd(0x3160, "GetTerminalMenuItemSubmenu", "", false, &ONE_FORM_ONE_INT, FORM, Command, "fn_terminal"),
     cmd(0x3161, "SetTerminalMenuItemSubmenu", "", false, &ONE_FORM_ONE_INT_ONE_FORM, NUM, Command, "fn_terminal"),
-    cmd(0x3162, "GetRunSpeed", "", true, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x3162, "GetRunSpeed", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3163, "DisableMenuArrowKeys", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3164, "EnableMenuArrowKeys", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3165, "GetQuestFailed", "GetQF", false, &ONE_QUEST, NUM, Condition, "fn_form"),
     cmd(0x3166, "SetJohnnyOnChallengeCompleteEventHandler", "SetOnChallengeCompleteEventHandler", false, &EVENT_ONE_FORM, NUM, Command, "fn_event"),
     cmd(0x3167, "GetTerminalMenuItemCount", "", false, &ONE_FORM, NUM, Command, "fn_terminal"),
-    cmd(0x3168, "GetPipBoyMode", "", false, &NO_PARAMS, NUM, Condition, "fn_utility"),
+    cmd(0x3168, "GetPipBoyMode", "", false, &NO_PARAMS, NUM, Command, "fn_utility"),
     cmd(0x3169, "GetWeaponVATSTraitNumeric", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_form"),
     cmd(0x316a, "SetWeaponVATSTraitNumeric", "", false, &ONE_FORM_ONE_INT_ONE_FLOAT, NUM, Command, "fn_form"),
     cmd(0x316b, "RemoveTerminalMenuItem", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_terminal"),
     cmd(0x316c, "SetWorldSpaceMapTexture", "", false, &ONE_FORM_ONE_STRING, NUM, Command, "fn_ui"),
     cmd(0x316d, "GetFormOverrideIndex", "", false, &ONE_FORM, NUM, Command, "fn_utility"),
     cmd(0x316e, "SetJohnnyOnCrosshairEventHandler", "SetOnCrosshairEventHandler", false, &EVENT_ONE_FORM_ONE_INT, NUM, Command, "fn_event"),
-    cmd(0x316f, "GetSequenceAnimGroup", "", true, &ONE_INT, NUM, Condition, "fn_utility"),
+    cmd(0x316f, "GetSequenceAnimGroup", "", false, &ONE_INT, NUM, Command, "fn_utility"),
     cmd(0x3170, "QueueObjectiveText", "", false, &ONE_STRING_TWO_OPTIONAL_INTS, NUM, Command, "fn_ui"),
     cmd(0x3171, "QueueCinematicText", "", false, &TWO_STRINGS_ONE_OPTIONAL_STRING_FOUR_OPTIONAL_INTS, NUM, Command, "fn_ui"),
     cmd(0x3172, "ar_SortEditor", "", false, &ONE_INT_ONE_OPTIONAL_INT, ARR, Command, "fn_utility"),
@@ -306,7 +293,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3184, "SetNoteRead", "", false, &ONE_FORM_ONE_INT_ONE_OPTIONAL_INT, NUM, Command, "fn_form"),
     cmd(0x3185, "SetDisablePlayerControlsHUDVisibilityFlags", "SetDPCHUDFlags", false, &ONE_OPTIONAL_INT, NUM, Command, "fn_gameplay"),
     cmd(0x3186, "GetCameraTranslation", "", false, &THREE_STRINGS_ONE_INT, NUM, Command, "fn_math"),
-    cmd(0x3187, "IsCompassHostile", "", true, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x3187, "IsCompassHostile", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3188, "SetMessageIconPath", "", false, &ONE_STRING_ONE_FORM_ONE_OPTIONAL_INT, NUM, Command, "fn_form"),
     cmd(0x3189, "GetMessageIconPath", "", false, &ONE_FORM_ONE_OPTIONAL_INT, STR, Command, "fn_form"),
     cmd(0x318a, "ExitGameAlt", "", false, &NO_PARAMS, NUM, Command, "fn_utility"),
@@ -338,7 +325,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x31a4, "SendTrespassAlarmAlt", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x31a5, "IsCrimeOrEnemy", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x31a6, "GetAvailablePerks", "", false, &NO_PARAMS, ARR, Command, "fn_form"),
-    cmd(0x31a7, "GetThresholdedActorValue", "GetThresholdAV", true, &ONE_ACTOR_VALUE, NUM, Condition, "fn_av"),
+    cmd(0x31a7, "GetThresholdedActorValue", "GetThresholdAV", true, &ONE_ACTOR_VALUE, NUM, Command, "fn_av"),
     cmd(0x31a8, "GetEffectShaderTraitNumeric", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_form"),
     cmd(0x31a9, "SetEffectShaderTraitNumeric", "", false, &ONE_FORM_ONE_INT_ONE_FLOAT, NUM, Command, "fn_form"),
     cmd(0x31aa, "GetEffectShaderTexturePath", "", false, &ONE_FORM_ONE_INT, STR, Command, "fn_form"),
@@ -383,9 +370,9 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x31d1, "GetNthRegionWeatherType", "", false, &ONE_FORM_ONE_INT, FORM, Command, "fn_region"),
     cmd(0x31d2, "GetNthRegionWeatherChance", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_region"),
     cmd(0x31d3, "GetNthRegionWeatherGlobal", "", false, &ONE_FORM_ONE_INT, FORM, Command, "fn_region"),
-    cmd(0x31d4, "PlaySoundFile", "", false, &ONE_STRING_THREE_OPTIONAL_INTS, NUM, Command, "fn_sound"),
-    cmd(0x31d5, "StopSoundFile", "", false, &NO_PARAMS, NUM, Command, "fn_sound"),
-    cmd(0x31d6, "StopSoundLooping", "", false, &ONE_FORM, NUM, Command, "fn_sound"),
+    cmd(0x31d4, "PlaySoundFile", "", false, &ONE_STRING_THREE_OPTIONAL_INTS, NUM, Command, "fn_file"),
+    cmd(0x31d5, "StopSoundFile", "", false, &NO_PARAMS, NUM, Command, "fn_file"),
+    cmd(0x31d6, "StopSoundLooping", "", false, &ONE_FORM, NUM, Command, "fn_gameplay"),
     cmd(0x31d7, "GetSystemColorAlt", "", false, &ONE_INT_THREE_SCRIPT_VARS, NUM, Command, "fn_ui"),
     cmd(0x31d8, "SetCustomReputationChangeIcon", "scrci", false, &ONE_FORM_ONE_INT_ONE_STRING, NUM, Command, "fn_ui"),
     cmd(0x31d9, "SetArmorAltTexture", "", false, &ONE_FORM_TWO_INTS_ONE_FORM, NUM, Command, "fn_form"),
@@ -401,7 +388,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x31e3, "SetOnProcessLevelChangeEventHandler", "", false, &EVENT_ONE_FORM_ONE_INT, NUM, Command, "fn_event"),
     cmd(0x31e4, "GetExtraMiscStat", "", false, &ONE_STRING, NUM, Command, "fn_ui"),
     cmd(0x31e5, "ModExtraMiscStat", "", false, &ONE_STRING_ONE_INT, NUM, Command, "fn_ui"),
-    cmd(0x31e6, "GetMoonPhase", "", false, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x31e6, "GetMoonPhase", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x31e7, "GetFormRecipesAlt", "", false, &ONE_FORM, ARR, Command, "fn_form"),
     cmd(0x31e8, "RewardKarmaAlt", "", false, &ONE_INT, NUM, Command, "fn_gameplay"),
     cmd(0x31e9, "GetPackedPlayerFOV", "", false, &TWO_SCRIPT_VARS_ONE_OPTIONAL_SCRIPT_VAR, NUM, Command, "fn_math"),
@@ -419,7 +406,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x31f5, "AudioMarkerSetController", "AMKSetCtrl", true, &ONE_FORM, NUM, Command, "fn_mediaset"),
     cmd(0x31f6, "AudioMarkerGetProperty", "AMKGetProp", true, &ONE_INT, NUM, Command, "fn_mediaset"),
     cmd(0x31f7, "AudioMarkerSetProperty", "AMKSetProp", true, &ONE_INT_ONE_FLOAT, NUM, Command, "fn_mediaset"),
-    cmd(0x31f8, "IsRadioRefPlaying", "", true, &NO_PARAMS, NUM, Condition, "fn_form"),
+    cmd(0x31f8, "IsRadioRefPlaying", "", true, &NO_PARAMS, NUM, Command, "fn_form"),
     cmd(0x31f9, "TuneRadioRef", "", true, &ONE_OPTIONAL_FORM, NUM, Command, "fn_form"),
     cmd(0x31fa, "GetAllGameRadios", "", false, &NO_PARAMS, ARR, Command, "fn_utility"),
     cmd(0x31fb, "GetAvailableRadios", "", true, &NO_PARAMS, ARR, Command, "fn_utility"),
@@ -433,11 +420,11 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3203, "SetJohnnyOnKeyboardControllerSelectionChangeEventHandler", "SetOnKBCTrlUIDeltaHandler", false, &EVENT_ONE_INT, NUM, Command, "fn_event"),
     cmd(0x3204, "IsBSALoaded", "", false, &ONE_STRING, NUM, Command, "fn_file"),
     cmd(0x3205, "GetTempIngestibleEffects", "", false, &NO_PARAMS, ARR, Command, "fn_gameplay"),
-    cmd(0x3206, "PlaySoundFade", "", false, &ONE_FORM_ONE_FLOAT, NUM, Command, "fn_sound"),
+    cmd(0x3206, "PlaySoundFade", "", false, &ONE_FORM_ONE_FLOAT, NUM, Command, "fn_gameplay"),
     cmd(0x3207, "GetPointInNavMesh", "", false, &THREE_FLOATS_ONE_INT_ONE_OPTIONAL_FLOAT, ARR, Command, "fn_gameplay"),
     cmd(0x3208, "GetNearestNavMeshTriangle", "", false, &THREE_FLOATS_ONE_INT_ONE_OPTIONAL_FLOAT, ARR, Command, "fn_gameplay"),
     cmd(0x3209, "GetAltTexturesEx", "", false, &ONE_FORM_ONE_OPTIONAL_INT, ARR, Command, "fn_form"),
-    cmd(0x320a, "HasHealthDamageEffect", "", true, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x320a, "HasHealthDamageEffect", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x320b, "SetAlwaysRun", "", false, &ONE_INT_ONE_OPTIONAL_INT, NUM, Command, "fn_gameplay"),
     cmd(0x320c, "SetAutoMove", "", false, &ONE_INT_ONE_OPTIONAL_INT, NUM, Command, "fn_gameplay"),
     cmd(0x320d, "SetActorMovementFlags", "SetPlayerMovementFlags", false, &ONE_INT, NUM, Command, "fn_gameplay"),
@@ -445,7 +432,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x320f, "SetExtraAccuracyPenaltyMult", "", false, &ONE_FLOAT_ONE_OPTIONAL_FORM, NUM, Command, "fn_gameplay"),
     cmd(0x3210, "RemoveExtraAccuracyPenaltyMult", "", false, &ONE_OPTIONAL_FORM, NUM, Command, "fn_gameplay"),
     cmd(0x3211, "SetJohnnyOnSleepWaitEventHandler", "SetONSleepWEventHandler", false, &EVENT_ONE_INT, NUM, Command, "fn_event"),
-    cmd(0x3212, "GetExtraAccuracyPenaltyMult", "", false, &ONE_OPTIONAL_FORM, NUM, Condition, "fn_gameplay"),
+    cmd(0x3212, "GetExtraAccuracyPenaltyMult", "", false, &ONE_OPTIONAL_FORM, NUM, Command, "fn_gameplay"),
     cmd(0x3213, "SetCustomMapMarker", "", false, &THREE_FLOATS, NUM, Command, "fn_gameplay"),
     cmd(0x3214, "ClearCustomMapMarker", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3215, "EjectCasing", "", false, &EJECT_CASING, NUM, Command, "fn_gameplay"),
@@ -483,20 +470,20 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3235, "GetCustomMapMarkerIcon", "", true, &NO_PARAMS, STR, Command, "fn_ui"),
     cmd(0x3236, "GetSleepWaitMenuState", "", false, &NO_PARAMS, NUM, Command, "fn_ui"),
     cmd(0x3237, "SetOnNPCResponseEventHandler", "", false, &EVENT_ONE_INT, NUM, Command, "fn_event"),
-    cmd(0x3238, "PlaySoundFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_FLOAT_FOUR_OPTIONAL_INTS, NUM, Command, "fn_sound"),
-    cmd(0x3239, "PlaySound3DFromPath", "", true, &ONE_STRING_ONE_OPTIONAL_FLOAT_THREE_OPTIONAL_INTS, NUM, Command, "fn_sound"),
-    cmd(0x323a, "StopSoundFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_sound"),
-    cmd(0x323b, "StopSound3DFromPath", "", true, &ONE_STRING_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_sound"),
-    cmd(0x323c, "IsSoundPlayingFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_OBJECT_REF, NUM, Command, "fn_sound"),
+    cmd(0x3238, "PlaySoundFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_FLOAT_FOUR_OPTIONAL_INTS, NUM, Command, "fn_file"),
+    cmd(0x3239, "PlaySound3DFromPath", "", true, &ONE_STRING_ONE_OPTIONAL_FLOAT_THREE_OPTIONAL_INTS, NUM, Command, "fn_file"),
+    cmd(0x323a, "StopSoundFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_file"),
+    cmd(0x323b, "StopSound3DFromPath", "", true, &ONE_STRING_ONE_OPTIONAL_FLOAT, NUM, Command, "fn_file"),
+    cmd(0x323c, "IsSoundPlayingFromPath", "", false, &ONE_STRING_ONE_OPTIONAL_OBJECT_REF, NUM, Command, "fn_file"),
     cmd(0x323d, "SetOnGeneralSubtitleEventHandler", "", false, &EVENT_ONE_INT, NUM, Command, "fn_event"),
-    cmd(0x323e, "PathToRef", "", true, &PATH_TO_REF, NUM, Command, "fn_gameplay"),
+    cmd(0x323e, "PathToRef", "", true, &ONE_REF_ONE_OPTIONAL_FLOAT_ONE_OPTIONAL_INT, NUM, Command, "fn_gameplay"),
     cmd(0x323f, "SetOnReputationChangeEventHandler", "", false, &EVENT_ONE_FORM, NUM, Command, "fn_event"),
     cmd(0x3240, "IsNiSequenceActive", "", true, &IS_NI_SEQUENCE_ACTIVE, NUM, Command, "fn_gamebryo"),
     cmd(0x3241, "GetHotkeySlot", "", true, &NO_PARAMS, NUM, Command, "fn_form"),
     cmd(0x3242, "SetOnNPCActorValueChangeEventHandler", "SetJohnnyOnNPCActorValueEventHandler", false, &EVENT_ONE_FORM_ONE_INT, NUM, Command, "fn_event"),
-    cmd(0x3243, "GetGrenadeHoldTime", "", false, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x3243, "GetGrenadeHoldTime", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x3244, "RemoveHighlightedRef", "", true, &NO_PARAMS, NUM, Command, "fn_gameplay"),
-    cmd(0x3245, "GetSaidOnce", "", false, &ONE_FORM, NUM, Condition, "fn_dial"),
+    cmd(0x3245, "GetSaidOnce", "", false, &ONE_FORM, NUM, Command, "fn_dial"),
     cmd(0x3246, "SetSaidOnce", "", false, &ONE_FORM_TWO_INTS, NUM, Command, "fn_dial"),
     cmd(0x3247, "GetTopicInfo", "", false, &GET_TOPIC_INFO, ARR, Command, "fn_dial"),
     cmd(0x3248, "IsMenuPaused", "", false, &ONE_OPTIONAL_INT, NUM, Condition, "fn_ui"),
@@ -521,7 +508,7 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x325b, "SetStencilPropertyValue", "", true, &SET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
     cmd(0x325c, "GetStencilPropertyValue", "", true, &GET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
     cmd(0x325d, "PathToPoint", "", true, &THREE_FLOATS_TWO_OPTIONAL_FLOATS, NUM, Command, "fn_gameplay"),
-    cmd(0x325e, "GetYieldTimer", "", false, &NO_PARAMS, NUM, Condition, "fn_gameplay"),
+    cmd(0x325e, "GetYieldTimer", "", false, &NO_PARAMS, NUM, Command, "fn_gameplay"),
     cmd(0x325f, "SetYieldTimer", "", false, &ONE_FLOAT, NUM, Command, "fn_gameplay"),
     cmd(0x3260, "SetSwitchNodeIndex", "", true, &SET_SWITCH_NODE_INDEX, NUM, Command, "fn_gamebryo"),
     cmd(0x3261, "GetSwitchNodeIndex", "", true, &GET_SWITCH_NODE_INDEX, NUM, Command, "fn_gamebryo"),
@@ -546,37 +533,4 @@ pub static SLOTS: [Slot; 408] = [
     cmd(0x3274, "SetParticleEmitterSpawnRate", "", true, &SET_PARTICLE_EMITTER_SPAWN_RATE, NUM, Command, "fn_gamebryo"),
     cmd(0x3275, "GetParticleEmitterSpawnRate", "", true, &GET_SWITCH_NODE_INDEX, NUM, Command, "fn_gamebryo"),
     cmd(0x3276, "GetItemEffectString", "", false, &ONE_OPTIONAL_OBJECT_ID, STR, Command, "fn_form"),
-    cmd(0x3277, "ApplyModelTextureSwap", "", true, &APPLY_MODEL_TEXTURE_SWAP, NUM, Command, "fn_form"),
-    cmd(0x3278, "StopIdleLoop", "ForceDeactivateCurrentAnimationLoopForTargetReferenceButDontCancelTheAnimationItself", true, &ONE_OPTIONAL_INT, NUM, Command, "fn_utility"),
-    cmd(0x3279, "SetIKState", "", true, &TWO_INTS, NUM, Command, "fn_form"),
-    cmd(0x327a, "GetIKState", "", true, &ONE_INT, NUM, Condition, "fn_form"),
-    cmd(0x327b, "IsCarryable", "", false, &ONE_OPTIONAL_OBJECT_ID, NUM, Condition, "fn_form"),
-    cmd(0x327c, "PickIdleEx", "", true, &ONE_REF, NUM, Command, "fn_form"),
-    cmd(0x327d, "GetUsedItemHeight", "", false, &NO_PARAMS, NUM, Condition, "fn_form"),
-    cmd(0x327e, "GetMenuItemListIndex", "", true, &ONE_OPTIONAL_INT, NUM, Command, "fn_ui"),
-    cmd(0x327f, "SelectMenuItemListIndex", "", false, &ONE_INT_ONE_OPTIONAL_INT, NUM, Command, "fn_ui"),
-    cmd(0x3280, "StopNiSequence", "", true, &STOP_NI_SEQUENCE, NUM, Command, "fn_gamebryo"),
-    cmd(0x3281, "GetPCInRootWorldspace", "", false, &ONE_WORLD_SPACE, NUM, Condition, "fn_gameplay"),
-    cmd(0x3282, "GetPCRootWorldspace", "", false, &NO_PARAMS, FORM, Command, "fn_gameplay"),
-    cmd(0x3283, "GetAltTextures", "", false, &ONE_FORM, ARR, Command, "fn_form"),
-    cmd(0x3284, "SetAltTexture", "", false, &ONE_FORM_ONE_INT_ONE_FORM, NUM, Command, "fn_form"),
-    cmd(0x3285, "ClearAltTexture", "", false, &ONE_FORM_ONE_INT, NUM, Command, "fn_form"),
-    cmd(0x3286, "SetNiLightValue", "", true, &SET_NI_LIGHT_VALUE, NUM, Command, "fn_gamebryo"),
-    cmd(0x3287, "GetNiLightValue", "", true, &GET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
-    cmd(0x3288, "SetNiLightColor", "", true, &SET_NI_LIGHT_COLOR, NUM, Command, "fn_gamebryo"),
-    cmd(0x3289, "GetNiLightColor", "", true, &GET_NI_LIGHT_COLOR, NUM, Command, "fn_gamebryo"),
-    cmd(0x328a, "ReloadEquippedModelsAlt", "ReloadModelsAlt", true, &ONE_OPTIONAL_INT, NUM, Command, "fn_form"),
-    cmd(0x328b, "ar_IsFormInList", "", false, &ONE_INT_ONE_FORM_LIST_ONE_INT, NUM, Command, "fn_utility"),
-    cmd(0x328c, "GetExternalEmittanceSource", "", false, &ONE_OPTIONAL_FORM, FORM, Command, "fn_form"),
-    cmd(0x328d, "SetExternalEmittanceSource", "", false, &ONE_FORM_ONE_OPTIONAL_FORM, NUM, Command, "fn_form"),
-    cmd(0x328e, "GetProjectileMuzzleFlashLight", "", false, &ONE_FORM, FORM, Command, "fn_form"),
-    cmd(0x328f, "SetProjectileMuzzleFlashLight", "", false, &ONE_FORM_ONE_OPTIONAL_FORM, NUM, Command, "fn_form"),
-    cmd(0x3290, "SetShaderPropertyFlag", "", true, &SET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
-    cmd(0x3291, "GetShaderPropertyFlag", "", true, &GET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
-    cmd(0x3292, "GetCustomReputationChangeIcon", "gcrci", false, &ONE_FORM_ONE_INT, STR, Command, "fn_ui"),
-    cmd(0x3293, "GetReputationTitle", "", false, &ONE_REPUTATION, STR, Command, "fn_form"),
-    cmd(0x3294, "GetReputationIcon", "", false, &ONE_REPUTATION, STR, Command, "fn_form"),
-    cmd(0x3295, "GetReputationFormIcon", "", false, &GET_REPUTATION_FORM_ICON, STR, Command, "fn_form"),
-    cmd(0x3296, "SetReputationFormIcon", "", false, &SET_REPUTATION_FORM_ICON, NUM, Command, "fn_form"),
-    cmd(0x3297, "ToggleAddonNodes", "", true, &GET_PROPERTY_VALUE, NUM, Command, "fn_gamebryo"),
 ];

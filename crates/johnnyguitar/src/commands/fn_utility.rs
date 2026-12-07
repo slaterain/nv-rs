@@ -13,9 +13,9 @@ use nvse::{handled, CommandArgs, EvalArgs};
 pub static COMMANDS: Handlers = &[
     (GET_EDITOR_ID, get_editor_id, None),
     (NULL_ARGS, null, None),
-    (GET_TIME_PLAYED, get_time_played, Some(get_time_played_eval)),
+    (GET_TIME_PLAYED, get_time_played, None),
     (EDITOR_ID_TO_FORM_ID, editor_id_to_form_id, None),
-    (GET_PIP_BOY_MODE, get_pip_boy_mode, Some(get_pip_boy_mode_eval)),
+    (GET_PIP_BOY_MODE, get_pip_boy_mode, None),
     (GET_FORM_OVERRIDE_INDEX, get_form_override_index, None),
     (GAME_GET_SECONDS_PASSED, game_get_seconds_passed, Some(game_get_seconds_passed_eval)),
 ];
@@ -167,13 +167,6 @@ fn pip_boy_mode(e: &Engine) -> f64 {
     }
 }
 
-fn get_pip_boy_mode_eval(e: &mut Engine, w: &[u32]) -> Ret {
-    let a = EvalArgs::new(w);
-    let v = pip_boy_mode(e);
-    e.mem.set_f64(a.result, v);
-    handled(true)
-}
-
 // Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
 // Cmd_GetPipBoyMode_Execute.
 /// The interface manager's Pip-Boy mode (0 without one), echoed `GetPipBoyMode >> %.2f`.
@@ -224,17 +217,8 @@ fn time_played(e: &mut Engine, kind: u32) -> f64 {
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
-// Cmd_GetTimePlayed_Eval.
-fn get_time_played_eval(e: &mut Engine, w: &[u32]) -> Ret {
-    let a = EvalArgs::new(w);
-    let v = time_played(e, a.arg1);
-    e.mem.set_f64(a.result, v);
-    handled(true)
-}
-
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
 // Cmd_GetTimePlayed_Execute.
-/// The eval with the kind read (0 when not read), echoed `GetTimePlayed >> %f`.
+/// The time played in the kind read (0 when not read), echoed `GetTimePlayed >> %f`.
 fn get_time_played(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let read = Read::of(e, &a);

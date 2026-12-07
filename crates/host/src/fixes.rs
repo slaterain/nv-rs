@@ -587,7 +587,7 @@ fn install_jg_editor_ids(e: &mut Engine) {
 }
 
 /// JohnnyGuitar NVSE answers "installed" (off in every preset, [`OFF_IN_EVERY_PRESET`], until mods that need
-/// it are proven in the game): in xNVSE's list of plugins (version 5.28), its 408 command slots in the table
+/// it are proven in the game): in xNVSE's list of plugins (version 5.28), its 375 command slots in the table
 /// with the built commands named and answering, its version line at the start, the camera copy
 /// `WorldToScreen` uses. Its editor ids come with it, as with the real plugin. The row sets a flag
 /// `johnnyguitar::install` reads.

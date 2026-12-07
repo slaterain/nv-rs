@@ -16,8 +16,8 @@ fn rows(text: &str) -> Vec<Vec<&str>> {
 #[test]
 fn every_slot_is_the_sources() {
     let rows = rows(include_str!("../data/source-5.28.tsv"));
-    assert_eq!(rows.len(), 408);
-    assert_eq!(SLOTS.len(), 408);
+    assert_eq!(rows.len(), 375);
+    assert_eq!(SLOTS.len(), 375);
     for (slot, row) in SLOTS.iter().zip(&rows) {
         let opcode = u32::from_str_radix(row[0], 16).unwrap();
         assert_eq!(slot.opcode, opcode);
@@ -50,7 +50,57 @@ fn every_slot_is_the_sources() {
         );
     }
     assert_eq!(SLOTS[0].opcode, FIRST_OPCODE);
-    assert_eq!(SLOTS[407].opcode, LAST_OPCODE);
+    assert_eq!(SLOTS[374].opcode, LAST_OPCODE);
+}
+
+/// The 5.28 release (`0eaeb5f`), not a later development commit: 375 slots to `0x3276` (nothing
+/// past it), its plain commands are not condition commands, `GetSequenceAnimGroup` needs no
+/// reference and `PathToRef` takes 5.28's list. `GetTimePlayed` and `GetPipBoyMode` are built:
+/// installed, they have an execute and no eval or condition flag.
+#[test]
+fn the_table_is_the_528_releases() {
+    assert_eq!(LAST_OPCODE, 0x3276);
+    assert!(slot(0x3277).is_none());
+    assert_eq!(slot(0x3276).unwrap().name, "GetItemEffectString");
+    for (opcode, name) in [
+        (0x3102, "IsLevelUpMenuEnabled"),
+        (0x3115, "GetJohnnyPatch"),
+        (0x3121, "GetTimePlayed"),
+        (0x3147, "GetLifeState"),
+        (0x3162, "GetRunSpeed"),
+        (0x3168, "GetPipBoyMode"),
+        (0x316f, "GetSequenceAnimGroup"),
+        (0x3187, "IsCompassHostile"),
+        (0x31a7, "GetThresholdedActorValue"),
+        (0x31e6, "GetMoonPhase"),
+        (0x31f8, "IsRadioRefPlaying"),
+        (0x320a, "HasHealthDamageEffect"),
+        (0x3212, "GetExtraAccuracyPenaltyMult"),
+        (0x3243, "GetGrenadeHoldTime"),
+        (0x3245, "GetSaidOnce"),
+        (0x325e, "GetYieldTimer"),
+    ] {
+        let s = slot(opcode).unwrap();
+        assert_eq!((s.name, s.kind), (name, Kind::Command), "{opcode:04x}");
+    }
+    assert!(!slot(0x316f).unwrap().needs_ref);
+    let path_to_ref = slot(0x323e).unwrap();
+    assert_eq!(path_to_ref.name, "PathToRef");
+    assert_eq!(
+        path_to_ref.params.name,
+        "kParams_OneRefOneOptionalFloatOneOptionalInt"
+    );
+    let e = engine(true);
+    for opcode in [0x3121, 0x3168] {
+        let record = nvse::table::record_of(&e, opcode);
+        assert_ne!(e.mem.u32(record + 0x18), 0, "{opcode:04x}: an execute");
+        assert_eq!(e.mem.u32(record + 0x20), 0, "{opcode:04x}: no eval");
+        assert_eq!(
+            e.mem.u32(record + 0x24),
+            0,
+            "{opcode:04x}: no condition flag"
+        );
+    }
 }
 
 /// Installed: each slot's record has its names, its parameter count and list, its flags and its

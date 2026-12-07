@@ -28,7 +28,7 @@
 //! off in vanilla). Off, nothing here is installed and every site runs the exe's path.
 //!
 //! JohnnyGuitar answers "installed" only with the host's row `NV_JG_INSTALLED` (off in every
-//! preset, [`set_answers_installed`]): then it is in xNVSE's list of plugins (version 5.28), its 408
+//! preset, [`set_answers_installed`]): then it is in xNVSE's list of plugins (version 5.28), its 375
 //! command slots are in the table at their real opcodes ([`table`], [`slots`]) with the built
 //! commands answering ([`commands`]), WorldToScreen's camera copy is taken ([`world_to_screen`]),
 //! and its editor ids are on. Otherwise a mod that checks for it is told it is absent, and its
