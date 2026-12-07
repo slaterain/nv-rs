@@ -224,6 +224,7 @@ fn the_legacy_projection_writes_variables_by_name() {
         ],
     );
     let reference = w.e.mem.alloc(0x40);
+    w.e.mem.set_u8(reference + 4, REFERENCE_TYPE);
     for (i, v) in [1.0f32, 2.0, 1.0].into_iter().enumerate() {
         w.e.mem.set_f32(reference + REF_POSITION + 4 * i as u32, v);
     }

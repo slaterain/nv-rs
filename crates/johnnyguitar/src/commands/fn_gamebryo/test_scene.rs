@@ -31,6 +31,9 @@ pub const GET_RTTI: u32 = 8;
 pub const IS_NODE: u32 = 0xc;
 pub const GET_3D: u32 = 0x1d0;
 
+/// `TESObjectREFR`'s form type (`TESForm::typeID`, +4).
+pub const REFERENCE_TYPE: u8 = 0x3a;
+
 /// The stand-ins and what they answer.
 pub struct World {
     pub e: Engine,
@@ -39,6 +42,9 @@ pub struct World {
     pub names: Rc<RefCell<HashMap<u32, Vec<u8>>>>,
     /// The object the search finds under a scene by a name.
     pub objects: Answers<(u32, Vec<u8>)>,
+    /// The texts the searches by name looked for, in order (read at each search, as the
+    /// `NiFixedString` it is given lives on the command's stack only for the call).
+    searches: Rc<RefCell<Vec<Vec<u8>>>>,
     /// An object's property of a type.
     pub properties: Answers<(u32, u32)>,
     /// An object's controller of a class.
@@ -51,7 +57,8 @@ pub struct World {
 
 impl World {
     /// JohnnyGuitar installed answering "installed", the pages of the exe's data the commands
-    /// read or the tests build classes in mapped, the stand-ins registered.
+    /// read or the tests build classes in mapped (with the page of the classes the tests make up,
+    /// `0F000000`, whose records are roots: no base), the stand-ins registered.
     pub fn new() -> World {
         let mut e = crate::test_support::engine(true);
         for page in [
@@ -60,6 +67,7 @@ impl World {
             0x011f_3000,
             0x011f_5000,
             0x0120_2000,
+            0x0f00_0000,
         ] {
             if !e.mem.is_mapped(page) {
                 e.map(page, 0x1000);
@@ -76,10 +84,17 @@ impl World {
             handle.into_ret()
         });
         let objects: Answers<(u32, Vec<u8>)> = Rc::default();
-        let (table, found, l) = (names.clone(), objects.clone(), log.clone());
+        let searches: Rc<RefCell<Vec<Vec<u8>>>> = Rc::default();
+        let (table, found, l, searched) = (
+            names.clone(),
+            objects.clone(),
+            log.clone(),
+            searches.clone(),
+        );
         e.register_double(GET_OBJECT_BY_NAME, move |e, a| {
             l.borrow_mut().push((GET_OBJECT_BY_NAME, a.to_vec()));
             let name = table.borrow()[&e.mem.u32(a[1])].clone();
+            searched.borrow_mut().push(name.clone());
             let object = found.borrow().get(&(a[0], name)).copied();
             object.unwrap_or(0).into_ret()
         });
@@ -106,6 +121,7 @@ impl World {
             log,
             names,
             objects,
+            searches,
             properties,
             controllers,
             queue,
@@ -192,13 +208,15 @@ impl World {
             .insert((scene, name.to_vec()), object);
     }
 
-    /// A reference (not the player) whose `Get3D` answers `root`.
+    /// A reference (not the player; its form type `TESObjectREFR`, 0x3A, at +4, as xNVSE's
+    /// reader checks a reference argument's) whose `Get3D` answers `root`.
     pub fn reference(&mut self, root: u32) -> u32 {
         let vtable = self.e.mem.alloc(0x800);
         let get_3d = self.function(root.into_ret());
         self.e.mem.set_u32(vtable + GET_3D, get_3d);
         let reference = self.e.mem.alloc(0x100);
         self.e.mem.set_u32(reference, vtable);
+        self.e.mem.set_u8(reference + 4, REFERENCE_TYPE);
         reference
     }
 
@@ -214,11 +232,7 @@ impl World {
 
     /// The texts the searches by name looked for, in order.
     pub fn searched(&self) -> Vec<Vec<u8>> {
-        let names = self.names.borrow();
-        self.calls(GET_OBJECT_BY_NAME)
-            .iter()
-            .map(|a| names[&self.e.mem.u32(a[1])].clone())
-            .collect()
+        self.searches.borrow().clone()
     }
 
     /// Whether every handle the string table gave is back to the count it was made with (each
