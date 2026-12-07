@@ -4,7 +4,7 @@
 //! `GetPackedPlayerFOV`), and the world-to-screen projection with its camera copy
 //! (`WorldToScreen`, `JGLegacyWorldToScreen`, `GetCameraTranslation`).
 
-use super::{console_print, Handlers};
+use super::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
 use nvse::{handled, CommandArgs};
@@ -112,7 +112,7 @@ fn get_rgb_color(e: &mut Engine, w: &[u32]) -> Ret {
     if read.ok && r <= 0xff && g <= 0xff && b <= 0xff {
         let packed = (r << 16) + (g << 8) + b;
         a.set_result(e, f64::from(packed));
-        console_print(e, b"0x%X", &[packed]);
+        console_echo(e, "0x%X", &[packed]);
     }
     handled(true)
 }
@@ -224,7 +224,7 @@ fn get_vector_3d_distance(e: &mut Engine, w: &[u32]) -> Ret {
         let p: [f32; 6] = std::array::from_fn(|i| read.float(i, 0.0));
         let distance = point_distance([p[0], p[1], p[2]], [p[3], p[4], p[5]]);
         a.set_result(e, f64::from(distance));
-        console_print(e, b"Get3DDistance >> %f", &args![f64::from(distance)]);
+        console_echo(e, "Get3DDistance >> %f", &args![f64::from(distance)]);
     }
     handled(true)
 }

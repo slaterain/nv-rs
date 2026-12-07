@@ -57,3 +57,54 @@ fn time_played_counts_from_the_deferred_start() {
     assert_eq!(call(&mut e, GET_TIME_PLAYED, &[int(2)]).1, 2.0);
     assert_eq!(call(&mut e, GET_TIME_PLAYED, &[int(3)]).1, 0.0);
 }
+
+/// The opcodes of the commands built here are their 5.28 slots'.
+#[test]
+fn the_opcodes_are_the_slots() {
+    for (opcode, name) in [
+        (GET_EDITOR_ID, "GetEditorID"),
+        (NULL_ARGS, "NullArgs"),
+        (GET_TIME_PLAYED, "GetTimePlayed"),
+        (EDITOR_ID_TO_FORM_ID, "EditorIDToFormID"),
+        (GET_PIP_BOY_MODE, "GetPipBoyMode"),
+        (GET_FORM_OVERRIDE_INDEX, "GetFormOverrideIndex"),
+        (GAME_GET_SECONDS_PASSED, "GameGetSecondsPassed"),
+    ] {
+        assert_eq!(crate::table::slot(opcode).unwrap().name, name);
+    }
+}
+
+/// GetTimePlayed in console mode echoes the result alone (`%f`, 5.28's text) through the console
+/// (`ConsoleManager::Print`); a kind other than 0 to 2 leaves the result as the call found it, and
+/// that is what is echoed.
+#[test]
+fn time_played_echoes_the_result_alone() {
+    let mut e = engine(true);
+    e.register_double(TICK_COUNT, |_, _| 61_000u32.into_ret());
+    let console = e.mem.alloc(0x10);
+    e.register(0x005e_23f0, |_, _| 1u32.into_ret());
+    e.register_double(0x0071_b160, move |_, _| console.into_ret());
+    let printed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let p = printed.clone();
+    e.register_double(0x0071_d0a0, move |e, a| {
+        p.borrow_mut()
+            .push((a[0], e.mem.cstr(a[1]), e.mem.f64(a[2])));
+        Ret::default()
+    });
+    assert_eq!(call(&mut e, GET_TIME_PLAYED, &[int(1)]).1, 61.0);
+    // Another kind: the result is not written (here a value the caller left in it).
+    let words = line(&mut e, GET_TIME_PLAYED, &[int(5)]);
+    e.mem.set_f64(RESULT, 7.5);
+    let execute = e
+        .mem
+        .u32(nvse::table::record_of(&e, GET_TIME_PLAYED) + 0x18);
+    e.call(execute, &words);
+    assert_eq!(e.mem.f64(RESULT), 7.5);
+    assert_eq!(
+        printed.borrow().as_slice(),
+        &[
+            (console, b"%f".to_vec(), 61.0),
+            (console, b"%f".to_vec(), 7.5)
+        ]
+    );
+}

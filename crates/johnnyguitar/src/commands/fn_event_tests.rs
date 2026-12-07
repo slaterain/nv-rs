@@ -43,7 +43,7 @@ fn game(installed: bool) -> Engine {
     });
     e.map(0x0118_e000, 0x9000);
     e.map(DATA, 0x1_0000);
-    for at in [0x0047_4cb0u32, 0x0048_3a00, 0x005e_23f0, 0x0070_3c00] {
+    for at in [0x0047_4cb0u32, 0x0048_3a00, 0x005e_23f0] {
         if !e.is_registered(at) {
             e.register(at, |_, _| Ret::default());
         }

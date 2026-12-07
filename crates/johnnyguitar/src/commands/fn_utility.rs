@@ -4,7 +4,7 @@
 //! played (`GetTimePlayed`), the no-op `NullArgs`, a form's last file
 //! (`GetFormOverrideIndex`), the Pip-Boy mode (`GetPipBoyMode`).
 
-use super::{console_print, Handlers};
+use super::{console_echo, Handlers};
 use engine_core::prelude::*;
 use nvse::commands::Read;
 use nvse::{handled, CommandArgs, EvalArgs};
@@ -63,7 +63,7 @@ fn get_editor_id(e: &mut Engine, w: &[u32]) -> Ret {
     };
     let text = e.mem.cstr(at);
     nvse::commands::string::assign_to_string_var(e, &a, &text);
-    console_print(e, b"GetEditorID >> %s", &[at]);
+    console_echo(e, "GetEditorID >> %s", &[at]);
     handled(true)
 }
 
@@ -89,7 +89,7 @@ fn editor_id_to_form_id(e: &mut Engine, w: &[u32]) -> Ret {
             e.mem.set_u32(a.result, id);
         }
         let result = e.mem.f64(a.result);
-        console_print(e, b"EditorIDToFormID >> 0x%08X", &args![result]);
+        console_echo(e, "EditorIDToFormID >> 0x%08X", &args![result]);
     }
     handled(true)
 }
@@ -120,7 +120,7 @@ fn get_form_override_index(e: &mut Engine, w: &[u32]) -> Ret {
             255.0
         };
         a.set_result(e, index);
-        console_print(e, b"GetFormOverrideIndex >> %.f", &args![index]);
+        console_echo(e, "GetFormOverrideIndex >> %.f", &args![index]);
     }
     handled(true)
 }
@@ -150,7 +150,7 @@ fn game_get_seconds_passed(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let v = seconds_passed(e);
     a.set_result(e, v);
-    console_print(e, b"GameGetSecondsPassed >> %0.2f", &args![v]);
+    console_echo(e, "GameGetSecondsPassed >> %0.2f", &args![v]);
     handled(true)
 }
 
@@ -174,21 +174,21 @@ fn get_pip_boy_mode(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let v = pip_boy_mode(e);
     a.set_result(e, v);
-    console_print(e, b"GetPipBoyMode >> %.2f", &args![v]);
+    console_echo(e, "GetPipBoyMode >> %.2f", &args![v]);
     handled(true)
 }
 
 // ---- the time played ----
 
 /// The game's millisecond clock (`00457FE0`, `cdecl`: its `GetTickCount` import), which
-/// JohnnyGuitar reads directly; the clock at the deferred start (`dwGameStartTimestamp`, 0 before).
+/// JohnnyGuitar reads directly; the clock at the deferred start (`g_initialTickCount`, 0 before).
 const TICK_COUNT: u32 = 0x0045_7fe0;
 
 #[derive(Default)]
 pub struct StartTicks(pub std::sync::atomic::AtomicU32);
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/JohnnyMessageHandler.cpp:
-// DeferredInit (`dwGameStartTimestamp = GetTickCount()`).
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
+// kMessage_DeferredInit (`g_initialTickCount = GetTickCount()`).
 pub fn deferred_init(e: &mut Engine) {
     if !e.is_registered(TICK_COUNT) {
         return;
@@ -199,9 +199,9 @@ pub fn deferred_init(e: &mut Engine) {
         .store(now, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// 0: milliseconds since the deferred start; 1: seconds; 2: minutes; other: 0. The clock less the
-/// start wraps as a `DWORD`.
-fn time_played(e: &mut Engine, kind: u32) -> f64 {
+/// 0: milliseconds since the deferred start; 1: seconds; 2: minutes; other: none. The clock less
+/// the start wraps as a `DWORD`.
+fn time_played(e: &mut Engine, kind: u32) -> Option<f64> {
     let now = e.call(TICK_COUNT, &args![]).u32();
     let start = e
         .ext_free::<StartTicks>()
@@ -209,22 +209,26 @@ fn time_played(e: &mut Engine, kind: u32) -> f64 {
         .load(std::sync::atomic::Ordering::Relaxed);
     let played = f64::from(now.wrapping_sub(start));
     match kind {
-        0 => played,
-        1 => played / 1000.0,
-        2 => played / 60000.0,
-        _ => 0.0,
+        0 => Some(played),
+        1 => Some(played / 1000.0),
+        2 => Some(played / 60000.0),
+        _ => None,
     }
 }
 
-// Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/functions/fn_utility.cpp:
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_utility.cpp:
 // Cmd_GetTimePlayed_Execute.
-/// The time played in the kind read (0 when not read), echoed `GetTimePlayed >> %f`.
+/// The time played in the kind read (0 when not read: the read's answer is not looked at) as the
+/// result; another kind leaves the result as it was (5.28 does not zero it here). The result is
+/// echoed `%f` in console mode.
 fn get_time_played(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
     let read = Read::of(e, &a);
-    let v = time_played(e, read.int(0, 0));
-    a.set_result(e, v);
-    console_print(e, b"GetTimePlayed >> %f", &args![v]);
+    if let Some(v) = time_played(e, read.int(0, 0)) {
+        a.set_result(e, v);
+    }
+    let result = e.mem.f64(a.result);
+    console_echo(e, "%f", &args![result]);
     handled(true)
 }
 

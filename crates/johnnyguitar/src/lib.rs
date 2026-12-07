@@ -400,21 +400,22 @@ fn listener(e: &mut Engine, m: &nvse::plugins::Message) {
 }
 
 /// JohnnyGuitar's listener while it answers "installed": every message to its systems and events;
-/// at the deferred start the time played's start, the editor ids' lines ([`listener`]) and its
-/// version line.
+/// at the deferred start the time played's start, its version line and the editor ids' lines
+/// ([`listener`]), in that order.
 fn installed_listener(e: &mut Engine, m: &nvse::plugins::Message) {
     systems::on_message(e, m.kind);
     commands::fn_event::events::message(e, m);
     if m.kind != nvse::plugins::msg::DEFERRED_INIT {
         return;
     }
+    // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
+    // kMessage_DeferredInit: the time played's start (`g_initialTickCount`), then
+    // `Console_Print("JohnnyGuitar version: %.2f", ((float)JG_VERSION / 100))`, then
+    // `EDIDRestoration::PrintErrors`.
     commands::fn_utility::deferred_init(e);
-    print_errors(e);
-    // Translated from JohnnyGuitar NVSE 5.28 (c87905e), JG/internal/JG/JohnnyMessageHandler.cpp:
-    // DeferredInit's last line (`MenuConsole::Print("JohnnyGuitar version: %.2f",
-    // JG_VERSION_DECIMAL)`).
-    let version = args![f64::from(VERSION) / 100.0];
+    let version = args![f64::from(VERSION as f32 / 100.0)];
     nvse::commands::console_print(e, "JohnnyGuitar version: %.2f", &version);
+    print_errors(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (c87905e), internal/JG/EditorIDRestoration.cpp:

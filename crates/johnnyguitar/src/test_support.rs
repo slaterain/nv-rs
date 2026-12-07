@@ -17,9 +17,9 @@ pub fn engine(installed: bool) -> Engine {
     e.map(0x0118_e000, 0x9000);
     e.map(DATA, 0x1_0000);
     // The game functions JohnnyGuitar wraps or calls, which this crate's test program does not
-    // link: `GetFormEditorIDLength`, `GetFormByEditorID` (the wraps' bases), the console flag
-    // (off: nothing printed) and `PrintLine`.
-    for at in [0x0047_4cb0u32, 0x0048_3a00, 0x005e_23f0, 0x0070_3c00] {
+    // link: `GetFormEditorIDLength`, `GetFormByEditorID` (the wraps' bases) and the console flag
+    // (off: nothing printed).
+    for at in [0x0047_4cb0u32, 0x0048_3a00, 0x005e_23f0] {
         if !e.is_registered(at) {
             e.register(at, |_, _| Ret::default());
         }
