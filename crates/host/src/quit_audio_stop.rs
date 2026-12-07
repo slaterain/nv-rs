@@ -7,7 +7,7 @@
 //! `BSAudioManager::Process` every millisecond and ends only through the stop message
 //! (`MTERMINATE_THREAD`, 0x34): processed on the audio thread, it clears `bMultiThread` (`BSAudio`
 //! +6), releases the thread's second semaphore and calls `ExitThread`. At quit, `main` (`0086a850`,
-//! `0086b7cf`) calls the PC audio object's shutdown (`00aea4d0`, through its vtable at +8). That clears
+//! `0086b7cf`) calls the PC audio object's shutdown (`00aea4d0`, its vtable entry at +8). That clears
 //! `bInitialized` (`BSAudio` +5, `00aea4dc`) first and then runs `BSAudio::Shutdown` (`00ad7150`),
 //! which calls `BSAudioManager::StopAudioThread` (`00ada0f0`) while `bMultiThread` is set. Stop
 //! queues the stop message through `00adb1a0`, which queues nothing while `bInitialized` is clear
@@ -169,10 +169,11 @@ mod tests {
     }
 
     /// The audio object (initialized; `enabled` and `own_thread` give `bAudioEnabled` and
-    /// `bMultiThread`), the manager and its thread object (which `BSAudioManager::Initialize`, `00ad9640`,
-    /// makes whenever audio is on, with or without its own thread). The wait for the stopped semaphore is the audio thread's
-    /// turn: it processes what was queued (the translation's `ProcessMessage`, on the thread the
-    /// manager names as its audio thread) and the wait answers whether the semaphore was released.
+    /// `bMultiThread`), the manager and its thread object (which `BSAudioManager::Initialize`,
+    /// `00ad9640`, makes whenever audio is on, with or without its own thread). The wait for the
+    /// stopped semaphore is the audio thread's turn: it processes what was queued (the
+    /// translation's `ProcessMessage`, on the thread the manager names as its audio thread) and
+    /// the wait answers whether the semaphore was released.
     fn quit(row: bool, enabled: u8, own_thread: u8) -> (Engine, u32, Vec<Step>) {
         let mut e = Engine::new();
         e.on_open = Some(Rc::new(RefCell::new(
@@ -305,6 +306,9 @@ mod tests {
     /// Without the audio thread (`bMultiThreadAudio` off, the setting's default: nearly every
     /// quit) or with the audio off, the row runs the translation and nothing else: no stop
     /// message, no thread end, no wait for the thread.
+    /// With the audio off the world still has the thread object and is initialized, which the
+    /// game would not be: that is what lets the (off, own thread) case catch a row that stops
+    /// checking `bAudioEnabled`. Keep it so.
     #[test]
     fn with_the_row_a_quit_without_the_audio_thread_is_the_translation() {
         for (enabled, own_thread) in [(1, 0), (0, 1), (0, 0)] {
