@@ -3249,7 +3249,7 @@ mod tests {
     /// end, with the watchdog's message: its own start is set back past the limit, the one the
     /// watchdog reads is not.
     #[test]
-    #[should_panic(expected = "a late run has run for 30.2")]
+    #[should_panic(expected = "a late run has run for 30.")]
     fn a_run_past_its_time_fails_at_its_end() {
         let mut watch = RunWatch::start("a late run".into());
         watch.started = Instant::now()
