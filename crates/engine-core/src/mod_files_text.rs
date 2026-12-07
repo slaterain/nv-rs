@@ -53,7 +53,7 @@ fn cp1252_char(b: u8) -> char {
 }
 
 /// A character as its code page 1252 byte, `?` when the code page lacks it.
-fn cp1252_byte(c: char) -> u8 {
+pub fn cp1252_byte(c: char) -> u8 {
     let u = u32::from(c);
     if u < 0x80 || (0xa0..=0xff).contains(&u) {
         return u as u8;

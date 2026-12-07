@@ -7410,6 +7410,17 @@ fn hotkey_show_icon(e: &mut Engine, this: Ptr<HUDMainMenu>, icon: u32) {
     }
 }
 
+/// The icon path of a hotkey's inventory entry (`004be200` on the entry, no owner), unless the
+/// seam at `site` answers one: `0x0077DCE0` (the gamepad wheel's highlighted entry) and
+/// `0x0077DFD4` (a pressed hotkey's), ShowOff NVSE's `SetItemHotkeyIconPath` hook, asked with the
+/// entry and the owner (0); its answer is the item's own icon path, used in place of the call.
+fn hotkey_icon(e: &mut Engine, site: u32, item: u32) -> u32 {
+    match e.site(site, &[item, 0]) {
+        Some(path) => path,
+        None => e.call(0x004b_e200, &args![item, 0_u32]).u32(),
+    }
+}
+
 fn hotkey_item_name(e: &mut Engine, item: u32, buffer: Ptr) {
     if typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, item))
         .into_ret()
@@ -7481,7 +7492,7 @@ pub fn hud_main_menu_update_hotkeys_wheel(e: &mut Engine, this: Ptr<HUDMainMenu>
                             &args![label, 0xfc4_u32, 0x0102_0770_u32, 1_u32],
                         );
                     } else {
-                        icon = e.call(0x004b_e200, &args![item, 0_u32]).u32();
+                        icon = hotkey_icon(e, 0x0077_dfd4, item);
                         e.with_stack(0x104, |e, buffer| {
                             hotkey_item_name(e, item, buffer);
                             let label = xp_tile(e, this, 0xcc);
@@ -7574,7 +7585,7 @@ pub fn hud_main_menu_update_hotkeys_wheel(e: &mut Engine, this: Ptr<HUDMainMenu>
             let label = xp_tile(e, this, 0xcc);
             hud_trait(e, label, 0xfa3, 0);
         } else {
-            icon = e.call(0x004b_e200, &args![item, 0_u32]).u32();
+            icon = hotkey_icon(e, 0x0077_dce0, item);
             e.with_stack(0x104, |e, buffer| {
                 hotkey_item_name(e, item, buffer);
                 let label = xp_tile(e, this, 0xcc);
@@ -16349,6 +16360,37 @@ mod tests {
         });
         hud_main_menu_update_hotkeys_wheel(&mut e, hud);
         assert_eq!(e.mem.u32(0x011d_9e8c), 1234);
+    }
+
+    /// ShowOff NVSE's `SetItemHotkeyIconPath` seams (0x77DCE0, 0x77DFD4): with no handler the
+    /// item's icon comes from `004be200`; a handler is asked with the item and owner 0, and its
+    /// answer is the icon, with no call; one that passes leaves the call.
+    #[test]
+    fn hotkey_icon_asks_the_showoff_seams_before_the_icon_call() {
+        use engine_core::extend::{Owner, SiteSlot};
+        for site in [0x0077_dce0, 0x0077_dfd4] {
+            let mut e = Engine::new();
+            e.register_double(0x004b_e200, |_, words| {
+                assert_eq!(words[1], 0);
+                Ret {
+                    eax: 0x7200,
+                    ..Ret::default()
+                }
+            });
+            assert_eq!(hotkey_icon(&mut e, site, 0x7100), 0x7200);
+            e.on_site(SiteSlot::new(Owner::ShowOff, site), |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0077_0000, a.to_vec()));
+                (a[0] == 0x7100).then_some(0x7300)
+            });
+            e.call_log = Some(vec![]);
+            assert_eq!(hotkey_icon(&mut e, site, 0x7100), 0x7300);
+            let calls = e.call_log.take().unwrap();
+            assert_eq!(calls, vec![(0x0077_0000, vec![0x7100, 0])]);
+            e.call_log = Some(vec![]);
+            assert_eq!(hotkey_icon(&mut e, site, 0x7101), 0x7200);
+            let calls = e.call_log.take().unwrap();
+            assert_eq!(calls.last().map(|c| c.0), Some(0x004b_e200));
+        }
     }
 
     #[test]

@@ -47,7 +47,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
 /// The extender crates the test reads.
-const CRATES: [&str; 4] = ["jip", "nvse", "uio", "johnnyguitar"];
+const CRATES: [&str; 5] = ["jip", "nvse", "uio", "johnnyguitar", "showoff"];
 
 /// One direct call in a crate's source.
 #[derive(Debug)]
@@ -357,6 +357,15 @@ const UNREAD: &[Row] = &[
         "own",
         N(2),
         "a storing class's own SetEditorID (vtable +0x134, thiscall: the form and the text)",
+    ),
+    // ShowOff NVSE.
+    (
+        "showoff",
+        "commands/fn_misc.rs",
+        "DISABLE",
+        N(8),
+        "the command's own words, handed to the game's Disable (005c45e0, cdecl: its eight \
+         command words, the last read at ebp+0x24)",
     ),
 ];
 
@@ -1744,6 +1753,12 @@ fn uio_passes_each_game_function_the_words_it_takes() {
 #[test]
 fn johnnyguitar_passes_each_game_function_the_words_it_takes() {
     check("johnnyguitar");
+}
+
+/// ShowOff NVSE: each game function it calls by address gets the words it takes.
+#[test]
+fn showoff_passes_each_game_function_the_words_it_takes() {
+    check("showoff");
 }
 
 /// The rule for callees nobody translated: G94's old `0x0040A320` (inside `0040a300`) fails, every

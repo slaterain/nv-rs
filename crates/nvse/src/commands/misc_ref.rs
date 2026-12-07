@@ -989,11 +989,21 @@ fn get_actor_base_flags(e: &mut Engine, w: &[u32], high: bool) -> Ret {
     a.set_result(e, 0.0);
     let read = Read::of(e, &a);
     if let Some(base) = actor_base(e, &a, &read, 0).filter(|&b| b != 0) {
-        let flags = e.mem.u32(base + ACTOR_BASE_FLAGS);
-        let v = if high { flags >> 16 } else { flags & 0xffff };
+        let v = actor_base_flags(e, base, high);
         a.set_result(e, f64::from(v));
     }
     handled(true)
+}
+
+/// An actor base's flags (`baseData.flags`), the low or the high 16 bits, as
+/// `GetActorBaseFlagsLow` and `GetActorBaseFlagsHigh` answer them.
+pub fn actor_base_flags(e: &Engine, base: u32, high: bool) -> u32 {
+    let flags = e.mem.u32(base + ACTOR_BASE_FLAGS);
+    if high {
+        flags >> 16
+    } else {
+        flags & 0xffff
+    }
 }
 
 // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), Commands_MiscRef.cpp:
