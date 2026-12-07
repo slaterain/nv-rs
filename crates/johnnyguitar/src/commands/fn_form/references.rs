@@ -100,7 +100,7 @@ const UPDATE_3D: u32 = 0x152d;
 /// `TESObjectREFR::Update3D`: the `Update3D` command run on the reference. JohnnyGuitar passes no
 /// result; a scratch one is passed here, since the translated commands write theirs. Nothing
 /// without the command's record (JohnnyGuitar's pointer is null then).
-fn update_3d(e: &mut Engine, reference: u32) {
+pub(super) fn update_3d(e: &mut Engine, reference: u32) {
     let record = nvse::table::record_of(e, UPDATE_3D);
     let execute = if record != 0 {
         e.mem.u32(record + 0x18)

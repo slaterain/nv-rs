@@ -7,8 +7,9 @@
 //! parts ([`visual_traits`]), idle markers and camera shots ([`idle_camera`]), notes ([`notes`]),
 //! races and face gen ([`race_facegen`]), sounds and music ([`sounds_music`]), factions and quests
 //! ([`factions_quests`]), effects and recipes ([`effects_recipes`]), references ([`references`]),
-//! cells and worldspaces ([`cells`]), the barter menu's hidden items ([`barter`]) and the
-//! `CallPer…` commands ([`call_per_ref`]).
+//! cells and worldspaces ([`cells`]), the barter menu's hidden items ([`barter`]), the
+//! `CallPer…` commands ([`call_per_ref`]) and the model updates on JohnnyGuitar's task queue
+//! ([`model_updates`]).
 
 pub mod barter;
 pub mod call_per_ref;
@@ -16,6 +17,7 @@ pub mod cells;
 pub mod effects_recipes;
 pub mod factions_quests;
 pub mod idle_camera;
+pub mod model_updates;
 pub mod notes;
 pub mod race_facegen;
 pub mod references;

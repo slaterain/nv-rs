@@ -3,12 +3,14 @@
 //! loaded; here while it answers "installed"): the map markers' icons ([`marker_icons`]), the
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
 //! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]), the barter filter
-//! ([`barter_filter`]) and the patches the gameplay commands steer ([`gameplay`]). Their maps live
-//! on the engine, in shared extension slots made at the install (before the threads start; the
-//! barter filter's and the HUD shudder's state behind mutexes), so every thread's engine reads the
-//! one set; as JohnnyGuitar's, none is saved, and of these maps only the
-//! actors' accuracy multipliers and the barter filter's sets are cleared, at a new game and before
-//! a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
+//! ([`barter_filter`]), the patches the gameplay commands steer ([`gameplay`]), the task queue the
+//! commands' 3D work waits on for the main thread ([`task_queue`]) and the land remapping
+//! ([`land_remapping`]). Their maps live on the engine, in shared extension slots made at the
+//! install (before the threads start; the barter filter's, the HUD shudder's, the queue's and the
+//! remapped lands' behind mutexes), so every thread's engine reads the one set; as JohnnyGuitar's,
+//! only the remapped lands are saved (in its co-save section, [`crate::cosave`]), and of these maps
+//! only the actors' accuracy multipliers, the barter filter's sets and the remapped lands are
+//! cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
 //!
 //! JohnnyGuitar hands the game its own copy of an icon path and frees that copy when a script
 //! replaces it, which is safe there because its scripts and the menus that read the paths run on
@@ -19,9 +21,11 @@
 pub mod barter_filter;
 pub mod dialogue_override;
 pub mod gameplay;
+pub mod land_remapping;
 pub mod marker_icons;
 pub mod npc_accuracy;
 pub mod reputation_icons;
+pub mod task_queue;
 
 #[cfg(test)]
 pub(crate) mod test_forms;
@@ -39,18 +43,29 @@ pub fn install(e: &mut Engine) {
     dialogue_override::install(e);
     barter_filter::install(e);
     gameplay::install(e);
+    task_queue::install(e);
+    land_remapping::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
-// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`, `BarterFilter::Reset()`).
-/// xNVSE's message `kind` to JohnnyGuitar: a new game and a load about to start clear the actors'
-/// accuracy multipliers and the barter filter's sets.
+// `kMessage_NewGame` and `kMessage_PreLoadGame` (`NPCAccuracy::Reset()`, `BarterFilter::Reset()`,
+// `LandRemapping::Reset()`) and `kMessage_MainGameLoop` (`TaskQueue::ExecuteTasks()` first).
+/// xNVSE's message `kind` to JohnnyGuitar: each frame of the main loop runs the queued tasks
+/// first; a new game and a load about to start clear the actors' accuracy multipliers, the barter
+/// filter's sets and the remapped lands.
 pub fn on_message(e: &mut Engine, kind: u32) {
-    if kind == msg::NEW_GAME || kind == msg::PRE_LOAD_GAME {
+    if kind == msg::MAIN_GAME_LOOP {
+        task_queue::execute_tasks(e);
+    }
+    let reset = kind == msg::NEW_GAME || kind == msg::PRE_LOAD_GAME;
+    if reset {
         npc_accuracy::reset(e);
         barter_filter::reset(e);
     }
     gameplay::on_message(e, kind);
+    if reset {
+        land_remapping::reset(e);
+    }
 }
 
 /// The game's `MemoryManager` (`0x11F6238`) and its allocate and free (`00AA3E40`, `00AA4060`,
