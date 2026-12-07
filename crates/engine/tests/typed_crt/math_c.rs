@@ -169,9 +169,10 @@ fn mathc_ctrandisp1() {
 
 /// `exp` through `__ctrandisp1` under `0x025f`, which unmasks the precision exception: the tail
 /// reports type 8 only when the status word's precision flag is set (`FSTSW AX; AND AX, 0x20` at
-/// `00ed617a`), as `__handle_exc` cannot handle it then, `__raise_exc_ex` is reached (its stand-in
-/// logs its seven words) with the inexact flag (0x10) alone. `exp(0)` is exact; `exp(0.5)` is not; `exp(1e-20)` is 1.0 exactly as a double, but
-/// its `F2XM1` and the sum after it were inexact, so it is reported.
+/// `00ed617a`), as `__handle_exc` cannot handle it then, `__raise_exc_ex` raises it through
+/// `RaiseException` (whose stand-in logs the code and the record) as an inexact result alone.
+/// `exp(0)` is exact; `exp(0.5)` is not; `exp(1e-20)` is 1.0 exactly as a double, but its `F2XM1`
+/// and the sum after it were inexact, so it is reported.
 #[test]
 fn mathc_exp_reports_only_an_inexact_result() {
     for (x, result, reported) in [
@@ -188,17 +189,24 @@ fn mathc_exp_reports_only_an_inexact_result() {
             } else {
                 engine_core::units::crt::math::ctrandisp1(&mut e, EXP_DESCRIPTOR, 0, x)
             };
-            let raised: Vec<u32> = (0..e.mem.u32(LOG))
-                .filter(|i| e.mem.u32(LOG + 4 + 8 * i) == 0x5255)
-                .map(|i| e.mem.u32(LOG + 8 + 8 * i))
-                .collect();
+            let logged = |tag: u32| -> Vec<u32> {
+                (0..e.mem.u32(LOG))
+                    .filter(|i| e.mem.u32(LOG + 4 + 8 * i) == tag)
+                    .map(|i| e.mem.u32(LOG + 8 + 8 * i))
+                    .collect()
+            };
+            // `RaiseException`'s code, flags and argument count, then the record's words (its
+            // cause word second).
+            let raised = logged(0xf154);
+            let record = logged(0xf155);
             let side = if typed { "typed" } else { "translation" };
             if reported {
-                assert_eq!(raised.len(), 7, "{side}: exp({x}) not reported");
                 assert_eq!(
-                    raised[2], 0x10,
-                    "{side}: exp({x}) reported with other flags"
+                    raised,
+                    [0xc000_008f, 0, 1],
+                    "{side}: exp({x}) not reported as inexact"
                 );
+                assert_eq!(record[1], 1, "{side}: exp({x}) reported with other causes");
             } else {
                 assert!(raised.is_empty(), "{side}: exp({x}) reported as inexact");
             }

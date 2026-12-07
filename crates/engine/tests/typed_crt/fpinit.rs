@@ -288,6 +288,27 @@ fn ms_p5_mp_test_fdiv() {
         .assert_same();
 }
 
+/// `_fpmath`'s `FNCLEX` (`00ec5f6c`) clears the status word's precision flag, on both sides (the
+/// comparison above does not look at the flag).
+#[test]
+fn fpmath_clears_the_precision_flag() {
+    for typed in [false, true] {
+        let mut e = Engine::new();
+        fp_world(&mut e, 0, 0);
+        fdiv_imports(&mut e, 0, 0, 1);
+        engine_core::x87::x87_set_precision_flag(true);
+        if typed {
+            fpinit::fpmath(&mut e, 0);
+        } else {
+            engine_core::units::crt::fpinit::fpmath(&mut e, 0);
+        }
+        assert!(
+            !engine_core::x87::x87_precision_flag(),
+            "typed {typed}: the flag left set"
+        );
+    }
+}
+
 /// `_fpmath`: `_cfltcvt_tab` filled, the test's answer kept, the default precision set when asked,
 /// with SSE2 and without.
 #[test]

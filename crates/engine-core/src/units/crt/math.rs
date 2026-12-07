@@ -11,8 +11,8 @@
 //! `_ctrlfp` (`00ed5abb`), `_errno` (`00ec85e3`) and `__decode_pointer` (`00ed0f92`) are in
 //! `crt.rs`. Every call is made by address, as the exe makes it, so a test can double each one.
 //!
-//! Not translated: `__raise_exc_ex` (`00ed5255`, about 200 instructions, which raises the
-//! floating-point exception), called by address from `__raise_exc`.
+//! `__raise_exc_ex` (`00ed5255`, about 200 instructions, which raises the floating-point
+//! exception) is translated in `misc3.rs`, called by address from `__raise_exc`.
 //!
 //! The x87 control word is the engine's (`super::x87_control_word` for `FSTCW`,
 //! `_ctrlfp` for every load), `MXCSR` the engine's `super::MXCSR`. `crate::sse` has
@@ -51,7 +51,7 @@ const DECOMP: u32 = 0x00ed_59e1;
 const SET_EXP: u32 = 0x00ed_5955;
 const LIBM_ERROR_SUPPORT: u32 = 0x00ed_429f;
 const DEFAULT_MATHERR: u32 = 0x00ee_0a3a;
-/// `__raise_exc_ex` (`00ed5255`, cdecl, seven words): not translated.
+/// `__raise_exc_ex` (`00ed5255`, cdecl, seven words; `misc3.rs`).
 const RAISE_EXC_EX: u32 = 0x00ed_5255;
 
 /// `floor`'s SSE2 constants (16 bytes each, only the low qword reaches the result): 1.0

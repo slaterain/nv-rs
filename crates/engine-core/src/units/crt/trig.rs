@@ -34,8 +34,9 @@
 //! exe's `.rdata` in engine memory at their addresses.
 //!
 //! The status word's precision flag `__math_exit` tests is `crate::x87`'s, which the
-//! instructions above raise. Not modelled: the `/GS` cookie check of `__87except`. `__raise_exc_ex` (`00ed5255`),
-//! which an unhandled exception reaches through `__raise_exc`, is not translated (`math.rs`).
+//! instructions above raise. Not modelled: the `/GS` cookie check of `__87except`.
+//! `__raise_exc_ex` (`00ed5255`), which an unhandled exception reaches through `__raise_exc`, is
+//! translated in `misc3.rs`.
 
 use super::*;
 
