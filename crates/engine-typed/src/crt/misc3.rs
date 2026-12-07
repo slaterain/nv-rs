@@ -241,7 +241,7 @@ pub fn abort(e: &mut Engine) {
         });
     }
     typed_call!(FAMILY, 0x00ec_cedb, runtime::exit_quick(e, 3u32));
-    panic!("00ecf335 abort: _exit(3) ended the process");
+    panic!("00ecf335 _abort: _exit(3) ended the process");
 }
 
 // Typed from 00eddfce
