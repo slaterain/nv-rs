@@ -1,8 +1,8 @@
-//! `__RTDynamicCast` (`00ec43fb`, `dynamic_cast`) and the class-hierarchy searches it picks from
-//! by the class hierarchy's attributes (batch core-012, LIBCMT's run-time type information of MSVC
-//! 2008): `FindSITargetTypeInstance`, `FindMITargetTypeInstance` and `FindVITargetTypeInstance`,
-//! with the `std::bad_cast` constructor a failed reference cast throws. `FindCompleteObject` and
-//! `PMDtoOffset` are `string.rs`'s.
+//! `__RTDynamicCast` (`00ec43fb`, the C++ cast down or across a class hierarchy) and the
+//! class-hierarchy searches it picks from by the class hierarchy's attributes (batch core-012,
+//! LIBCMT's run-time type information of MSVC 2008): `FindSITargetTypeInstance`,
+//! `FindMITargetTypeInstance` and `FindVITargetTypeInstance`, with the `std::bad_cast` constructor
+//! a failed reference cast throws. `FindCompleteObject` and `PMDtoOffset` are `string.rs`'s.
 //!
 //! The cast's structured exception frame (`__SEH_prolog4`, scope table `0117fc68`) is not modelled,
 //! as in the translation: an object without RTTI records stops the run where the exe's `__except`
@@ -23,8 +23,8 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// `std::bad_cast`'s vtable (`010f1fc4`).
 const BAD_CAST_VTABLE: u32 = 0x010f_1fc4;
-/// The text a failed reference cast's `std::bad_cast` is made from (`010f1f08`, "Bad
-/// dynamic_cast!"), the throw information it is thrown with (`0116cdb8`) and `_CxxThrowException`
+/// The text a failed reference cast's `std::bad_cast` is made from (`010f1f08`, the bad cast's
+/// message), the throw information it is thrown with (`0116cdb8`) and `_CxxThrowException`
 /// (`00ec7894`, stdcall: the object and its throw information).
 const BAD_CAST_TEXT: u32 = 0x010f_1f08;
 const BAD_CAST_THROW_INFO: u32 = 0x0116_cdb8;
@@ -267,10 +267,10 @@ pub fn find_vi_target_type_instance(
 /// (`+4` of the hierarchy the complete object locator at the vtable's `-4` names: bit 0 clear
 /// single, else bit 1 clear multiple, else virtual inheritance). A target found answers the
 /// complete object plus its offset (`PMDtoOffset`). None answers null for a pointer cast; for a
-/// reference cast a `std::bad_cast` from "Bad dynamic_cast!" is made in a local and thrown
+/// reference cast a `std::bad_cast` from the text at `010f1f08` is made in a local and thrown
 /// (`_CxxThrowException` with `0116cdb8`), which does not return in the exe; if it does, the run
 /// stops.
-pub fn rt_dynamic_cast(
+pub fn rt_dyn_cast(
     e: &mut Engine,
     object: u32,
     vf_delta: u32,
@@ -356,7 +356,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ec_42a5,
             find_vi_target_type_instance(u32, u32, u32, u32, u32) -> u32
         ),
-        entry!(0x00ec_43fb, rt_dynamic_cast(u32, u32, u32, u32, u32) -> u32),
+        entry!(0x00ec_43fb, rt_dyn_cast(u32, u32, u32, u32, u32) -> u32),
         entry!(0x00ec_79c4, bad_cast_from_text(u32, u32) -> u32),
     ]
 }

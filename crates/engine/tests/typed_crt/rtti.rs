@@ -378,10 +378,10 @@ fn cast(e: &mut Engine, object: u32, delta: u32, types: (u32, u32), reference: u
 /// target: up, down, across and failing. The object without RTTI reads through its null locator
 /// and stops both runs, where the exe would throw `std::__non_rtti_object`.
 #[test]
-fn rt_dynamic_cast() {
+fn rt_dyn_cast() {
     Diff::new(entry!(
         0x00ec_43fb,
-        rtti::rt_dynamic_cast(u32, u32, u32, u32, u32) -> u32
+        rtti::rt_dyn_cast(u32, u32, u32, u32, u32) -> u32
     ))
     .common()
     .max_cases(1728)
@@ -429,10 +429,10 @@ static REFERENCE_CASES: [u32; 9] = indexes();
 
 /// Each reference cast, with `malloc` answering the exception's text a block or none.
 #[test]
-fn rt_dynamic_cast_reference() {
+fn rt_dyn_cast_reference() {
     Diff::new(entry!(
         0x00ec_43fb,
-        rtti::rt_dynamic_cast(u32, u32, u32, u32, u32) -> u32
+        rtti::rt_dyn_cast(u32, u32, u32, u32, u32) -> u32
     ))
     .common()
     .inputs(&[Input::Of(&REFERENCE_CASES), Input::Flag])
