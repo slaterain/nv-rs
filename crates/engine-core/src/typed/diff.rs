@@ -90,7 +90,11 @@ use std::any::Any;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
+use std::io::Write as _;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, Once, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The words tried for an integer or pointer-sized argument, the plainest first.
 pub const WORD_VALUES: &[u32] = &[
@@ -602,7 +606,8 @@ impl Diff {
 
     /// The most calls one run may make (100,000 by default, the direct `typed_call!`s noted with
     /// them): past it the run stops with "call budget spent", so a wrong version that loops for
-    /// good shows as a stop on its side, not as a log that grows until the machine runs out.
+    /// good shows as a stop on its side, not as a log that grows until the machine runs out. One
+    /// that loops without calling ends the test process after 30 seconds instead ([`RunWatch`]).
     pub fn max_calls(mut self, n: usize) -> Diff {
         self.max_calls = n;
         self
@@ -992,8 +997,14 @@ impl Diff {
                 harness_panicked: false,
             })
         });
+        let watch = RunWatch::start(format!(
+            "test {}: Diff of {:08x}, {branch:?} run of case {case:?} under control word {word:04x},",
+            std::thread::current().name().unwrap_or("?"),
+            self.addr
+        ));
         x87::set_control_word(word);
         let result = catch_unwind(AssertUnwindSafe(|| e.call(self.addr, &words)));
+        drop(watch);
         let control_word = x87::control_word();
         x87::set_control_word(x87::DEFAULT_CONTROL_WORD);
         e.set_call_hook(None);
@@ -1169,6 +1180,66 @@ struct Seen {
 
 /// [`Diff::max_calls`]'s default.
 const DEFAULT_MAX_CALLS: usize = 100_000;
+
+/// How long one run of a case may take ([`RunWatch`]). A run takes milliseconds; one that makes no
+/// calls passes no call budget ([`Diff::max_calls`]), so a version that loops for good without
+/// calling ends here.
+const RUN_TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// The runs under way, by number: when each started and what it is.
+static RUNS: Mutex<BTreeMap<u64, (Instant, String)>> = Mutex::new(BTreeMap::new());
+static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
+static WATCHDOG: Once = Once::new();
+
+/// One side's run, watched while it lasts. A thread looks at every run once a second and ends the
+/// test process with libtest's failure status when one has gone past [`RUN_TIME_LIMIT`]: a run
+/// can't be stopped from outside its thread, and the test would otherwise hang the suite. The
+/// message goes to the process's stderr, past libtest's capture.
+struct RunWatch(u64);
+
+impl RunWatch {
+    fn start(what: String) -> RunWatch {
+        WATCHDOG.call_once(|| {
+            std::thread::Builder::new()
+                .name("diff watchdog".into())
+                .spawn(watch_runs)
+                .expect("the Diff watchdog thread starts");
+        });
+        let run = NEXT_RUN.fetch_add(1, Ordering::Relaxed);
+        RUNS.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(run, (Instant::now(), what));
+        RunWatch(run)
+    }
+}
+
+impl Drop for RunWatch {
+    fn drop(&mut self) {
+        RUNS.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
+fn watch_runs() {
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((started, what)) = runs
+            .values()
+            .find(|(started, _)| started.elapsed() > RUN_TIME_LIMIT)
+        {
+            let _ = writeln!(
+                std::io::stderr(),
+                "{what} has run for {}s, past the {}s a run may take: most likely a loop that \
+                 makes no calls, which the call budget can't stop. Ending the test process.",
+                started.elapsed().as_secs(),
+                RUN_TIME_LIMIT.as_secs()
+            );
+            std::process::exit(101);
+        }
+    }
+}
 
 /// What the running side has seen so far ([`record_call`]).
 struct Recording {
