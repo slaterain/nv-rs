@@ -76,7 +76,6 @@ const REMOVE_ALL: u32 = 0x0043_8af0;
 const FREE_TABLE: u32 = 0x00aa_10f0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const ARRAY_RELEASE: u32 = 0x0084_54f0;
-const CHAR_ARRAY_INIT: u32 = 0x0069_b940;
 /// `006b3eb0` (`thiscall`, `RET 8`): the `BSSimpleArray` constructor shape (reserved hint, size).
 const ARRAY_INIT: u32 = 0x006b_3eb0;
 
@@ -149,7 +148,11 @@ pub fn table_scalar_deleting_dtor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// then `0069b940(this, 0, 0)`. Answers `this`.
 pub fn char_array_ctor(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(this.addr(), ARRAY_VTABLE);
-    e.call(CHAR_ARRAY_INIT, &args![this, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_b940,
+        super::navmesh_arrays::byte_array_init(e, this.cast(), 0, 0)
+    );
     this
 }
 

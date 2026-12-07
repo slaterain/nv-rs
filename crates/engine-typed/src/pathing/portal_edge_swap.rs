@@ -4,19 +4,18 @@
 
 use super::layout::SimpleArray;
 use super::FAMILY;
+use crate::extra_data;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 const ELEMENT_SIZE: u32 = 0x1c;
 
 /// Callees: the next free index (`006bfd40`), the element-range constructor (`006bfdd0`), the
-/// element's assignment (`006bfc40`), `operator new` (`00401000`) and the reallocation helper
-/// (`0042f5d0`).
+/// element's assignment (`006bfc40`) and `operator new` (`00401000`).
 const NEXT_INDEX: u32 = 0x006b_fd40;
 const CONSTRUCT_ELEMENTS: u32 = 0x006b_fdd0;
 const ELEMENT_ASSIGN: u32 = 0x006b_fc40;
 const OPERATOR_NEW: u32 = 0x0040_1000;
-const REALLOCATE: u32 = 0x0042_f5d0;
 
 /// The address of element `index`.
 fn element(e: &Engine, this: Ptr<SimpleArray>, index: u32) -> u32 {
@@ -53,8 +52,11 @@ pub fn allocate(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
 // Typed from 006bf7b0
 /// `_Reallocate`: `0042f5d0(buffer, count * 0x1C)`, its result returned.
 pub fn reallocate(e: &mut Engine, _this: Ptr, buffer: u32, count: u32) -> u32 {
-    e.call(REALLOCATE, &args![buffer, count.wrapping_mul(ELEMENT_SIZE)])
-        .u32()
+    typed_call!(
+        extra_data::FAMILY,
+        0x0042_f5d0,
+        extra_data::arrays::reallocate(e, buffer, count.wrapping_mul(ELEMENT_SIZE))
+    )
 }
 
 // Typed from 006bfb30

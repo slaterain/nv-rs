@@ -112,7 +112,6 @@ const SL_POINT_SEARCH_VTABLE: u32 = 0x0106_b96c;
 /// The pathing LOS map's vtable (`0106cf5c`), its ref-object base (`004968b0`), map constructor
 /// (`006e2080`) and array constructor (`0042f800`).
 const LOS_MAP_VTABLE: u32 = 0x0106_cf5c;
-const EDGE_ARRAY_INIT: u32 = 0x0069_ba70;
 const PLACEMENT_NEW: u32 = 0x006e_6da0;
 const SMOOTHER_EDGE_NEW: u32 = 0x006a_eb70;
 const OPEN_LIST_NEW: u32 = 0x006a_8380;
@@ -123,7 +122,6 @@ const RELEASE_BLOCK: u32 = 0x00aa_10f0;
 const A_STAR_DTOR: u32 = 0x006a_7bc0;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const NEXT_EDGE_SLOT: u32 = 0x0097_8bc0;
-const CONSTRUCT_EDGES: u32 = 0x0069_b9d0;
 const EDGE_ASSIGN: u32 = 0x006d_bbb0;
 const SOLUTION_NODE: u32 = 0x006e_8f40;
 const TAG_INIT: u32 = 0x0044_e010;
@@ -690,7 +688,11 @@ pub fn index_array_drop(e: &mut Engine, this: Ptr<SimpleArray>) {
 /// The edge array's constructor (`thiscall(array)`): the vtable, then empty (`0069ba70`).
 pub fn edge_array_new(e: &mut Engine, this: Ptr<SimpleArray>) -> Ptr<SimpleArray> {
     e.set(this, SimpleArray::vtable, EDGE_ARRAY_VTABLE);
-    e.call(EDGE_ARRAY_INIT, &args![this, 0u32, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_ba70,
+        super::navmesh_arrays::entry_array_init(e, this, 0, 0)
+    );
     this
 }
 
@@ -1474,7 +1476,11 @@ pub fn append_edge(e: &mut Engine, this: Ptr<SimpleArray>, item: u32) -> u32 {
     let slot = i
         .wrapping_mul(0xc)
         .wrapping_add(e.get(this, SimpleArray::data));
-    e.call(CONSTRUCT_EDGES, &args![this, slot, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_b9d0,
+        super::navmesh_arrays::construct_entries(e, this.cast(), slot, 1)
+    );
     let slot = i
         .wrapping_mul(0xc)
         .wrapping_add(e.get(this, SimpleArray::data));
