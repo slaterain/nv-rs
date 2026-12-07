@@ -103,9 +103,12 @@ fn wide_char_to_multi_byte(e: &mut Engine, a: &[u32]) -> Ret {
     ret(n)
 }
 
-/// The pages, the handle table and the stand-ins.
+/// The pages, the handle table and the stand-ins. The log is widened to 1 MB: the ANSI console
+/// path over [`BIG`] logs about 78,000 entries (seven a byte, three more a line), past the parent's
+/// 0x2000 bytes.
 fn write_world(e: &mut Engine) {
     world(e);
+    e.map(LOG, 0x10_0000);
     e.map(IOBLOCK, 0x1000);
     e.map(BIG, 0x4000);
     e.mem.set_u32(0x0127_0960, IOBLOCK);

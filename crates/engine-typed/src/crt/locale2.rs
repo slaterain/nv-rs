@@ -33,6 +33,8 @@ const STRCPY_S: u32 = 0x00ec_65a6;
 const STRPBRK: u32 = 0x00ec_bf20;
 const GET_QUALIFIED_LOCALE: u32 = 0x00ee_0ff8;
 const GET_LC_TIME: u32 = 0x00ed_feae;
+/// `__strcats` (`00ecf8cd`), whose variable list only a call by address can carry.
+const STRCATS: u32 = 0x00ec_f8cd;
 /// The import slot of `InterlockedDecrement`.
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 
@@ -183,41 +185,20 @@ pub fn free_locale_finally_info(e: &mut Engine) {
     typed_call!(FAMILY, 0x00ed_de5f, threads::unlock(e, 0xcu32));
 }
 
-/// `__strcats`: each text appended with `strcat_s`, a failure reported with `__invoke_watson`.
-pub fn strcats(e: &mut Engine, target: u32, size: u32, texts: &[u32]) {
-    for &text in texts {
+// Typed from 00ecf8cd
+/// `__strcats`, cdecl with a variable list: target, its size, a count, then that many texts, each
+/// appended with `strcat_s`, a failure reported with `__invoke_watson`. A count of 0 or below
+/// (signed) appends nothing. Callers reach it by address: `typed_call!` has no variable list.
+pub fn strcats_entry(e: &mut Engine, words: &[u32]) -> Ret {
+    let (target, size) = (words[0], words[1]);
+    let count = usize::try_from(signed(words[2])).unwrap_or(0);
+    for &text in &words[3..3 + count] {
         let failed: u32 = typed_call!(FAMILY, 0x00ec_6bd2, string::strcat_s(e, target, size, text));
         if failed != 0 {
             watson(e);
         }
     }
-}
-
-// Typed from 00ecf8cd
-/// `__strcats`, cdecl with a variable list: target, its size, a count, then that many texts
-/// ([`strcats`]). A count of 0 or below (signed) appends nothing.
-pub fn strcats_entry(e: &mut Engine, words: &[u32]) -> Ret {
-    let count = usize::try_from(signed(words[2])).unwrap_or(0);
-    strcats(e, words[0], words[1], &words[3..3 + count]);
     Ret::default()
-}
-
-/// [`strcats`] as the exe calls it with two texts (`count` is 2).
-fn strcats_two(e: &mut Engine, target: u32, size: u32, _count: u32, first: u32, second: u32) {
-    strcats(e, target, size, &[first, second]);
-}
-
-/// [`strcats`] as the exe calls it with three texts (`count` is 3).
-fn strcats_three(
-    e: &mut Engine,
-    target: u32,
-    size: u32,
-    _count: u32,
-    first: u32,
-    second: u32,
-    third: u32,
-) {
-    strcats(e, target, size, &[first, second, third]);
 }
 
 // Typed from 00ecf90d
@@ -277,19 +258,11 @@ pub fn lc_lctostr(e: &mut Engine, target: u32, size: u32, names: u32) {
     copy_or_watson(e, target, size, names);
     let country = names.wrapping_add(0x40);
     if e.mem.u8(country) != 0 {
-        typed_call!(
-            FAMILY,
-            0x00ec_f8cd,
-            strcats_two(e, target, size, 2u32, UNDERSCORE, country)
-        );
+        e.call(STRCATS, &args![target, size, 2u32, UNDERSCORE, country]);
     }
     let code_page = names.wrapping_add(0x80);
     if e.mem.u8(code_page) != 0 {
-        typed_call!(
-            FAMILY,
-            0x00ec_f8cd,
-            strcats_two(e, target, size, 2u32, DOT, code_page)
-        );
+        e.call(STRCATS, &args![target, size, 2u32, DOT, code_page]);
     }
 }
 
@@ -324,11 +297,7 @@ pub fn setlocale_get_all(e: &mut Engine, info: u32) -> u32 {
     let mut name_slot = info.wrapping_add(0x58);
     let first = e.mem.u32(name_slot);
     let label = e.mem.u32(CATEGORY_NAMES);
-    typed_call!(
-        FAMILY,
-        0x00ec_f8cd,
-        strcats_three(e, text, 0x351u32, 3u32, label, EQUALS, first)
-    );
+    e.call(STRCATS, &args![text, 0x351u32, 3u32, label, EQUALS, first]);
     let mut entry = CATEGORY_NAMES;
     loop {
         let failed: u32 = typed_call!(
@@ -358,11 +327,7 @@ pub fn setlocale_get_all(e: &mut Engine, info: u32) -> u32 {
             .wrapping_add(0x48);
         let name = e.mem.u32(name_slot);
         let label = e.mem.u32(entry);
-        typed_call!(
-            FAMILY,
-            0x00ec_f8cd,
-            strcats_three(e, text, 0x351u32, 3u32, label, EQUALS, name)
-        );
+        e.call(STRCATS, &args![text, 0x351u32, 3u32, label, EQUALS, name]);
         if signed(entry) >= signed(CATEGORY_NAMES_LAST) {
             break;
         }

@@ -440,7 +440,7 @@ pub fn getlocaleinfo(
     let read: u32 = typed_call!(
         FAMILY,
         0x00ee_1df7,
-        crt_get_locale_info_w(e, locale, lcid, field, INT_FIELD_BUFFER, 4u32)
+        crt_get_locale_info_w(e, locale, lcid, field, INT_FIELD_BUFFER, 4u32, 0u32)
     );
     if read == 0 {
         return -1;
@@ -527,8 +527,9 @@ fn string_field(e: &mut Engine, locale: u32, lcid: u32, field: u32, out: u32) ->
 }
 
 // Typed from 00ee1df7
-/// `__crtGetLocaleInfoW` (cdecl: locale, locale id, field, buffer, size): `GetLocaleInfoW` with
-/// the last four, inside a `_LocaleUpdate` of the locale. Answers its result.
+/// `__crtGetLocaleInfoW` (cdecl: locale, locale id, field, buffer, size, and a sixth word its one
+/// caller pushes that it does not read): `GetLocaleInfoW` with the four after the locale, inside a
+/// `_LocaleUpdate` of the locale. Answers its result.
 pub fn crt_get_locale_info_w(
     e: &mut Engine,
     locale: u32,
@@ -536,6 +537,7 @@ pub fn crt_get_locale_info_w(
     field: u32,
     buffer: u32,
     size: u32,
+    _unread: u32,
 ) -> u32 {
     with_locale_update(e, locale, |e, _| {
         e.call(GET_LOCALE_INFO_W, &args![lcid, field, buffer, size])
@@ -680,7 +682,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ed_2af0, getlocaleinfo(u32, u32, u32, u32, u32) -> i32),
         entry!(
             0x00ee_1df7,
-            crt_get_locale_info_w(u32, u32, u32, u32, u32) -> u32
+            crt_get_locale_info_w(u32, u32, u32, u32, u32, u32) -> u32
         ),
         entry!(
             0x00ee_1f6a,

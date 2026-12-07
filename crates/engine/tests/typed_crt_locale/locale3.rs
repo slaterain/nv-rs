@@ -25,6 +25,9 @@ pub(super) const LAST_ERROR: u32 = CFG + 0x300;
 /// The calls of `_malloc_crt` that fail (bit n: call n), and their counter.
 pub(super) const MALLOC_CRT_FAILS: u32 = CFG + 0x310;
 const MALLOC_CRT_CALLS: u32 = CFG + 0x314;
+/// The calls of `__calloc_crt` that fail for `__getlocaleinfo` (bit n: call n), and their counter.
+const CALLOC_CRT_FAILS: u32 = CFG + 0x318;
+const CALLOC_CRT_CALLS: u32 = CFG + 0x31c;
 
 /// The code page table (`__rgcpinfo`), its type bits, the initial multibyte information,
 /// `fSystemSet` and the C locale's `lconv`.
@@ -70,8 +73,8 @@ fn cp_info(e: &mut Engine, a: &[u32]) -> Ret {
 
 /// The text `__crtGetLocaleInfoA`'s worker gives a field of a locale: the decimal point, the
 /// thousands separator, a grouping (0x411's with a letter), a name past the 0x80-byte local, or
-/// none (0x77, or the locale 0xBAD: failing with error 5; 0x78: the long name failing the sized
-/// calls).
+/// none (0x77, or the locale 0xBAD: failing with error 5; 0x78: the long name failing the unsized
+/// call; 0x79: the long name failing, with error 5, a sized call its buffer fits).
 fn field_text(lcid: u32, field: u32) -> Option<Vec<u8>> {
     match field {
         _ if lcid == 0xbad => None,
@@ -79,7 +82,7 @@ fn field_text(lcid: u32, field: u32) -> Option<Vec<u8>> {
         0xf => Some(b",".to_vec()),
         0x10 if lcid == 0x411 => Some(b"3x;4".to_vec()),
         0x10 => Some(b"3;2;0".to_vec()),
-        0x99 | 0x78 => Some((0..0x90u8).map(|i| b'a' + i % 26).collect()),
+        0x99 | 0x78 | 0x79 => Some((0..0x90u8).map(|i| b'a' + i % 26).collect()),
         _ => None,
     }
 }
@@ -100,6 +103,10 @@ fn locale_info_worker(e: &mut Engine, a: &[u32]) -> Ret {
     }
     if a[4] < n {
         e.mem.set_u32(LAST_ERROR, 0x7a);
+        return ret(0);
+    }
+    if a[2] == 0x79 {
+        e.mem.set_u32(LAST_ERROR, 5);
         return ret(0);
     }
     e.mem.write(a[3], &text);
@@ -365,7 +372,9 @@ fn locale3_setmbcp() {
 }
 
 /// `__getlocaleinfo`: an integer field (digits, a non-digit, failing), a string field (fitting the
-/// local, past it, failing either way, the copy not allocated) and another type.
+/// local, past it, failing at each of the three reads) and another type, with `__calloc_crt`
+/// working, failing its first call (the read block, or the copy of a text that fit) or its second
+/// (the copy, after a read block that is then freed).
 #[test]
 fn locale3_getlocaleinfo() {
     Diff::new(entry!(
@@ -377,11 +386,19 @@ fn locale3_getlocaleinfo() {
         Input::Of(&[LOCALE, 0]),
         Input::Of(&[1, 0, 2]),
         Input::Of(&[0x409, 0x411]),
-        Input::Of(&[0xe, 0x14, 0x15, 0x16, 0x10, 0x99, 0x77, 0x78]),
-        Input::Of(&[0, CALLOC_FAIL]),
+        Input::Of(&[0xe, 0x14, 0x15, 0x16, 0x10, 0x99, 0x77, 0x78, 0x79]),
+        Input::Of(&[0, 1, 2]),
     ])
     .setup(|e, case| {
-        mb_world(e, case.word(4), 0);
+        mb_world(e, 0, 0);
+        e.mem.set_u32(CALLOC_CRT_FAILS, case.word(4));
+        e.register(0x00ed_0d24, |e, a| {
+            let call = count(e, CALLOC_CRT_CALLS);
+            if e.mem.u32(CALLOC_CRT_FAILS) >> call.min(31) & 1 != 0 {
+                return ret(0);
+            }
+            ret(e.mem.alloc(a[0] * a[1]))
+        });
         e.mem.set_u32(OUT + 0x200, 0x1234_5678);
         vec![
             case.word(0),
@@ -399,7 +416,7 @@ fn locale3_getlocaleinfo() {
 fn locale3_crt_get_locale_info_w() {
     Diff::new(entry!(
         0x00ee_1df7,
-        locale3::crt_get_locale_info_w(u32, u32, u32, u32, u32) -> u32
+        locale3::crt_get_locale_info_w(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .by_address()
     .inputs(&[
@@ -410,7 +427,14 @@ fn locale3_crt_get_locale_info_w() {
     ])
     .setup(|e, case| {
         mb_world(e, 0, case.word(3));
-        vec![case.word(0), 0x409, case.word(1), OUT + 0x200, case.word(2)]
+        vec![
+            case.word(0),
+            0x409,
+            case.word(1),
+            OUT + 0x200,
+            case.word(2),
+            0,
+        ]
     })
     .run()
     .assert_same();

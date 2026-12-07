@@ -450,7 +450,8 @@ fn misc3_abort() {
 }
 
 /// `raise` of each global and thread signal and an unknown one, with the handler the default (the
-/// process ends), ignored or a function, and with or without the thread's block. The pointer
+/// process ends), ignored or a function (which logs the words it gets: two for `SIGFPE`, one for
+/// the rest), and with or without the thread's block. The pointer
 /// coding, `_getptd_noexit`, `_lock`, the `__finally` block and `_exit` stand in.
 #[test]
 fn misc3_raise() {
@@ -500,8 +501,9 @@ fn misc3_raise() {
                 panic!("_exit ended the process");
             });
             e.register(SIGNAL_HANDLER, |e, a| {
-                log(e, 0x0100, a[0]);
-                log(e, 0x0100, a[1]);
+                for &word in a {
+                    log(e, 0x0100, word);
+                }
                 log(e, 0x0101, e.mem.u32(PTD + 0x60));
                 log(e, 0x0101, e.mem.u32(PTD + 0x64));
                 ret(0)

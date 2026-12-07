@@ -256,6 +256,9 @@ fn fill_info(e: &Engine, names: u32, count: u32) {
     }
 }
 
+/// The copy between [`INFO_L2`] and a second filled information at `OUT + 0x600` (its own count
+/// and code page 932), either way, to itself, and from or to null. Both are real informations: the
+/// copy's `__addlocaleref` reads the `lc_time` block without a null check.
 #[test]
 fn locale2_copytlocinfo_nolock() {
     Diff::new(entry!(0x00ec_f6de, locale2::copytlocinfo_nolock(u32, u32)))
@@ -268,6 +271,14 @@ fn locale2_copytlocinfo_nolock() {
         .setup(|e, case| {
             l2_world(e, 0);
             fill_info(e, case.word(2), 1);
+            let second = OUT + 0x600;
+            for i in 0..0x36u32 {
+                let word = e.mem.u32(INFO_L2 + 4 * i);
+                e.mem.set_u32(second + 4 * i, word);
+            }
+            e.mem.set_u32(second, 5);
+            e.mem.set_u32(second + 4, 932);
+            e.mem.set_u32(second + 8, 932);
             vec![case.word(0), case.word(1)]
         })
         .run()
