@@ -32,6 +32,7 @@
 //!   character controller's radius and distance, the ragdoll's bone bodies, `hkArray` growth.
 //! - [`arrays`]: the 16-byte element `hkArray` code of the tree nodes: append, release, the elements'
 //!   constructor and the allocator's free slot.
+//! - [`area_bound`]: `LoadedAreaBound`, the six walls around the loaded cells that turn bodies back.
 //! - [`casts`] also: the world's ray cast and ray caster and the ragdoll's penetration cast.
 //! - [`solver`]: the constraint solver's main loop (`hkSolveConstraints`): the elements' set-up, the
 //!   Jacobian rows' impulses of every sub-step and the elements' integration.
@@ -71,6 +72,7 @@ macro_rules! at_precision {
 }
 
 pub mod agents;
+pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
@@ -241,6 +243,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c7_fa90, world::scene_object_of(Ptr) -> u32),
         entry!(0x00c9_08c0, world::reserve(Ptr, Ptr, i32, i32)),
         entry!(0x00c9_0940, world::reserve_more(Ptr, Ptr, i32)),
+        entry!(0x0062_71b0, area_bound::update(Ptr<area_bound::LoadedAreaBound>, u32, Ptr<crate::multibound::GridCellArray>)),
+        entry!(0x0062_7920, area_bound::scale_by(Ptr, Ptr)),
+        entry!(0x0062_7980, area_bound::build_walls(Ptr<area_bound::LoadedAreaBound>, u32, Ptr)),
+        entry!(0x0062_81a0, area_bound::copy_box(Ptr, Ptr) -> Ptr),
+        entry!(
+            0x0062_81d0,
+            area_bound::loaded_bounds(Ptr<area_bound::LoadedAreaBound>, u32, Ptr<crate::multibound::GridCellArray>, Ptr) -> bool
+        ),
+        entry!(0x0062_85e0, area_bound::set_minimum(Ptr, Ptr, Ptr)),
+        entry!(0x0062_8640, area_bound::set_maximum(Ptr, Ptr, Ptr)),
+        entry!(0x0062_86a0, area_bound::shape_box(Ptr, u32, f32, u32)),
         entry!(0x0066_d9e0, arrays::append_element(Ptr, u32, u32) -> Ptr),
         entry!(0x0066_dab0, arrays::release_with_allocator(Ptr)),
         entry!(0x0066_dae0, arrays::release(Ptr, u32)),
