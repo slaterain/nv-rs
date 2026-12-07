@@ -2,12 +2,12 @@
 //! (`JohnnyFixes::Install` and `JohnnyPatches::Install` put them in whenever JohnnyGuitar is
 //! loaded; here while it answers "installed"): the map markers' icons ([`marker_icons`]), the
 //! reputations' icons ([`reputation_icons`]), the NPCs' extra accuracy multipliers
-//! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]) and the barter
-//! filter ([`barter_filter`]). Their maps live on the engine, in lock-free slots made at the
-//! install (before the threads start), so every thread's engine reads the one set; as
-//! JohnnyGuitar's, none is saved, and only the actors' accuracy multipliers and the barter
-//! filter's sets are cleared, at a new game and before a load (`JohnnyGuitarNVSE.cpp`'s
-//! `MessageHandler`).
+//! ([`npc_accuracy`]), the dialogue response overrides ([`dialogue_override`]), the barter filter
+//! ([`barter_filter`]) and the patches the gameplay commands steer ([`gameplay`]). Their maps live
+//! on the engine, in lock-free slots made at the install (before the threads start), so every
+//! thread's engine reads the one set; as JohnnyGuitar's, none is saved, and of these maps only the
+//! actors' accuracy multipliers and the barter filter's sets are cleared, at a new game and before
+//! a load (`JohnnyGuitarNVSE.cpp`'s `MessageHandler`).
 //!
 //! JohnnyGuitar hands the game its own copy of an icon path and frees that copy when a script
 //! replaces it, which is safe there because its scripts and the menus that read the paths run on
@@ -17,6 +17,7 @@
 
 pub mod barter_filter;
 pub mod dialogue_override;
+pub mod gameplay;
 pub mod marker_icons;
 pub mod npc_accuracy;
 pub mod reputation_icons;
@@ -36,6 +37,7 @@ pub fn install(e: &mut Engine) {
     npc_accuracy::install(e);
     dialogue_override::install(e);
     barter_filter::install(e);
+    gameplay::install(e);
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/JohnnyGuitarNVSE.cpp: MessageHandler's
@@ -47,6 +49,7 @@ pub fn on_message(e: &mut Engine, kind: u32) {
         npc_accuracy::reset(e);
         barter_filter::reset(e);
     }
+    gameplay::on_message(e, kind);
 }
 
 /// The game's `MemoryManager` (`0x11F6238`) and its allocate and free (`00AA3E40`, `00AA4060`,

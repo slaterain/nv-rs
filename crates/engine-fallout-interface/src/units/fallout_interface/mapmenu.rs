@@ -4517,7 +4517,21 @@ fn stop_note_sounds(e: &mut Engine, menu: impl Fn(&Engine) -> u32) {
 pub fn map_menu_stop_note_sound(e: &mut Engine, this: Ptr<MapMenu>) {
     let base = this.addr();
     stop_note_sounds(e, |_| base);
-    play_named_sound(e, HOLOTAPE_STOP_SOUND);
+    e.with_stack(0xc, |e, handle| {
+        let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
+        let sound = e
+            .call(
+                AUDIO_SOUND_BY_NAME,
+                &args![audio, handle, HOLOTAPE_STOP_SOUND, 0x121u32],
+            )
+            .u32();
+        // Seam (JohnnyGuitar's StopHolotapeSoundHook, its call at `0x798BB1`): words: the sound,
+        // the play's flag; an answer skips the play.
+        if e.site(0x0079_8bb1, &[sound, 0]).is_none() {
+            e.call(SOUND_PLAY, &args![sound, 0u32]);
+        }
+        e.call(SOUND_HANDLE_DESTRUCT, &args![handle]);
+    });
     let audio = e.call(AUDIO_INSTANCE, &args![]).u32();
     e.call(AUDIO_EXIT_DIALOGUE, &args![audio]);
     e.call(AFTER_NOTE_SOUND_007624C0, &args![]);
@@ -13012,6 +13026,29 @@ mod n056_tests {
             assert_eq!(e.mem.u32(menu.addr() + 0xc4), 0);
             let stopped = !calls_to(&e, AUDIO_EXIT_DIALOGUE).is_empty();
             assert_eq!(stopped, address == 0x0079_8ad0);
+        }
+    }
+
+    /// The seam at 0x798BB1 (JohnnyGuitar's StopHolotapeSoundHook) is asked with the stop sound and
+    /// the play's flag before the play; an answer skips the play, and the handle is destroyed
+    /// either way.
+    #[test]
+    fn stop_note_sound_asks_the_seam_before_its_stop_sound() {
+        for seam in [false, true] {
+            let mut e = engine();
+            let menu = open_menu(&mut e, 0x100);
+            returns(&mut e, AUDIO_SOUND_BY_NAME, 0x700);
+            if seam {
+                e.on_site_for_test(0x0079_8bb1, |_, w| (w == [0x700, 0]).then_some(0));
+            }
+            e.call_log = Some(vec![]);
+            e.call(0x0079_8ad0, &args![menu]);
+            let played = calls_to(&e, SOUND_PLAY);
+            assert_eq!(played.is_empty(), seam);
+            if !seam {
+                assert_eq!(played, vec![vec![0x700, 0]]);
+            }
+            assert_eq!(calls_to(&e, SOUND_HANDLE_DESTRUCT).len(), 1);
         }
     }
 

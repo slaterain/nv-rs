@@ -38,6 +38,7 @@ mod gt;
 mod gw;
 mod gx;
 mod jg;
+mod jg_gameplay;
 
 /// Every file's seams: step 3.9a's, then the groups', then the commands'.
 pub(super) const SITES: &[&[Entry]] = &[
@@ -59,6 +60,7 @@ pub(super) const SITES: &[&[Entry]] = &[
     gx::SITES,
     cmds::SITES,
     jg::SITES,
+    jg_gameplay::SITES,
 ];
 
 /// Every file's wraps.
@@ -81,6 +83,7 @@ pub(super) const WRAPS: &[&[Entry]] = &[
     gx::WRAPS,
     cmds::WRAPS,
     jg::WRAPS,
+    jg_gameplay::WRAPS,
 ];
 
 /// The owner list of a row here.

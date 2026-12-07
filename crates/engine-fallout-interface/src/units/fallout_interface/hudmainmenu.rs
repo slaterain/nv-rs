@@ -2604,7 +2604,9 @@ pub fn hud_main_menu_set_menu_mode(e: &mut Engine, requested_mode: i32) {
         9 => Some(0x1000),
         10 => Some(0x11dbf),
         0xb => Some(0x11fff),
-        0xc => Some(0x1514),
+        // Seam (JohnnyGuitar's controls HUD flags, the immediate at `0x771A53` it writes): no
+        // words; an answer is the flags.
+        0xc => Some(e.site(0x0077_1a53, &[]).unwrap_or(0x1514)),
         0xf | 0x10 => Some(0x1010),
         0x17 => Some(8),
         _ => None,
@@ -7203,7 +7205,10 @@ pub fn hud_main_menu_update_xp_meter(e: &mut Engine, this: Ptr<HUDMainMenu>) {
             || {
                 let player = e.mem.u32(0x011d_ea3c);
                 e.call(0x005c_7870, &args![player]).bool()
-            };
+            }
+            // Seam (JohnnyGuitar's DisabledLevelUp, its jump at `0x77D612`): no words; an answer
+            // defers the level-up.
+            || e.site(0x0077_d612, &[]).is_some();
         if defer_level_up {
             if e.mem.u32(0x011a_010c) & 4 != 0 {
                 let hidden = e.mem.u32(0x011a_010c) & 8 != 0;
@@ -12261,6 +12266,37 @@ mod tests {
         );
     }
 
+    /// Mode 0xC (the player's controls disabled) gives the HUD the flags 0x1514, or what the seam
+    /// at 0x771A53 (JohnnyGuitar's controls HUD flags) answers.
+    #[test]
+    fn controls_disabled_mode_takes_its_flags_from_the_seam() {
+        for (seam, flags) in [(false, 0x1514), (true, 0x40)] {
+            let mut e = Engine::new();
+            e.map(0x011d_9000, 0x1000);
+            e.map(0x011d_e000, 0x1000);
+            let menu = e.new_object::<HUDMainMenu>();
+            e.mem.set_u32(0x011d_96c0, menu.addr());
+            e.mem.set_u32(menu.addr() + 0x1c0, u32::MAX);
+            e.register_double(0x0059_bb30, |_, _| Ret {
+                eax: 1,
+                ..Ret::default()
+            });
+            e.register_double(0x005a_03f0, |_, _| Ret::default());
+            e.register_double(0x00a0_11b0, |_, _| Ret {
+                st0: 5.0,
+                ..Ret::default()
+            });
+            e.register_double(0x00a0_12d0, |_, _| Ret::default());
+            e.register_double(0x0070_0320, |_, _| Ret::default());
+            e.register_double(0x00ad_8ce0, |_, _| Ret::default());
+            if seam {
+                e.on_site_for_test(0x0077_1a53, |_, w| w.is_empty().then_some(0x40));
+            }
+            hud_main_menu_set_menu_mode(&mut e, 0xc);
+            assert_eq!(e.mem.u32(menu.addr() + 0x1bc), flags, "seam {seam}");
+        }
+    }
+
     #[test]
     fn do_idle_stops_before_updating_when_player_has_no_process() {
         let mut e = Engine::new();
@@ -15945,6 +15981,22 @@ mod tests {
             assert_eq!(words, &[popup, 0x100d, 250]);
             Ret::default()
         });
+        // The seam at 0x77D612 (JohnnyGuitar's DisabledLevelUp), answering while the byte at
+        // 0x11A1000 is set: asked after the player's test, it keeps the level-up deferred (no
+        // sound, no popup, the flags kept).
+        e.on_site_for_test(0x0077_d612, |e, _| {
+            (e.mem.u8(0x011a_1000) != 0).then_some(1)
+        });
+        e.mem.set_u8(0x011a_1000, 1);
+        e.call_log = Some(vec![]);
+        hud_main_menu_update_xp_meter(&mut e, menu);
+        let calls = e.call_log.take().unwrap();
+        assert!(calls.iter().any(|(at, _)| *at == 0x005c_7870));
+        assert!(!calls
+            .iter()
+            .any(|(at, _)| *at == 0x00ad_8830 || *at == 0x00a0_1350));
+        assert_eq!(e.mem.u32(0x011a_010c), 2);
+        e.mem.set_u8(0x011a_1000, 0);
         hud_main_menu_update_xp_meter(&mut e, menu);
 
         // 0077d928 / 0077d944: with the level-up deferred and hidden (flags 4 | 8), the

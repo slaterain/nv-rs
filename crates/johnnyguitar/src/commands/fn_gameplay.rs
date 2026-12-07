@@ -11,6 +11,11 @@ pub mod navmesh;
 pub mod sounds;
 pub mod weapons;
 
+pub mod casino;
+pub mod holotape;
+pub mod menus_hud;
+pub mod world;
+
 use super::Handlers;
 use crate::systems::npc_accuracy;
 use engine_core::prelude::*;
