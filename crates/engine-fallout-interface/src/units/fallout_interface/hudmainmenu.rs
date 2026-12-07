@@ -6101,7 +6101,11 @@ fn quest_popup_start(e: &mut Engine, this: Ptr<HUDMainMenu>) {
             e.call(0x0041_8900, &args![handle, sound]);
             e.call(0x0048_3710, &args![temporary]);
         });
-        e.call(0x00ad_8830, &args![handle, 0_u32]);
+        // Seam (JohnnyGuitar's `ExtraUISounds`, its call at `0x77A8E9` over the sound's play):
+        // words: the sound handle, the play's flag; an answer means the play was done there.
+        if e.site(0x0077_a8e9, &[handle.addr(), 0]).is_none() {
+            e.call(0x00ad_8830, &args![handle, 0_u32]);
+        }
         let now = e.call(0x0082_5c00, &args![0x011f_6394_u32]).u32();
         let hud = current_hud(e);
         let tile_list = e.mem.u32(hud + 0x60);

@@ -9494,9 +9494,16 @@ fn ufo_camera_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, frame: u32) {
     e.call(0x0063_c8a0, &args![position, movement]);
     let camera = e.call(0x0045_c670, &args![]).u32();
     let node = e.call(0x0055_8310, &args![camera]).u32();
-    e.call(0x0044_0460, &args![node, position]);
+    // Seams (JohnnyGuitar's `CameraOverride`, its calls at `0x94AD8A` and `0x94AD9D` over the
+    // node's local translation and rotation): words: the node, the point or matrix; an answer
+    // means the node was set there.
+    if e.site(0x0094_ad8a, &[node, position]).is_none() {
+        e.call(0x0044_0460, &args![node, position]);
+    }
     let node = e.call(0x0055_8310, &args![camera]).u32();
-    e.call(0x0043_fa80, &args![node, product]);
+    if e.site(0x0094_ad9d, &[node, product]).is_none() {
+        e.call(0x0043_fa80, &args![node, product]);
+    }
     let scratch = frame + UFO_SCRATCH;
     e.call(0x0043_d410, &args![scratch, 0.0f32, 0u32, 0u32]);
     let node = e.call(0x0055_8310, &args![camera]).u32();
@@ -11557,9 +11564,16 @@ fn camera_tail(
             fn_0094c3a0(e, shake);
         }
         let node = e.call(0x0055_8310, &args![camera]).u32();
-        e.call(0x0044_0460, &args![node, position]);
+        // Seams (JohnnyGuitar's `CameraOverride`, its calls at `0x94BDC2` and `0x94BDD5` over the
+        // node's local translation and rotation): words: the node, the point or matrix; an answer
+        // means the node was set there.
+        if e.site(0x0094_bdc2, &[node, position]).is_none() {
+            e.call(0x0044_0460, &args![node, position]);
+        }
         let node = e.call(0x0055_8310, &args![camera]).u32();
-        e.call(0x0043_fa80, &args![node, rotation]);
+        if e.site(0x0094_bdd5, &[node, rotation]).is_none() {
+            e.call(0x0043_fa80, &args![node, rotation]);
+        }
         let zero = frame.point();
         e.call(0x0043_d410, &args![zero, 0.0f32, 0u32, 0u32]);
         let node = e.call(0x0055_8310, &args![camera]).u32();
