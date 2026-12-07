@@ -14,7 +14,9 @@
 //! exe's frame, and every local the exe hands a callee is at its frame offset, so the callees see
 //! the same stack slots as in the exe.
 
-use super::{is_actor, slot_3d, FORM_TYPE_23, GAME_LOADER_POINTER, RT_DYNAMIC_CAST, TES_POINTER};
+use super::{
+    base_form, is_actor, slot_3d, FORM_TYPE_23, GAME_LOADER_POINTER, RT_DYNAMIC_CAST, TES_POINTER,
+};
 use crate::{
     ai_queries, animation, dispatch, extra_data, game_update, magic, multibound, pathing, scene,
     scene_node,
@@ -227,10 +229,6 @@ fn local(frame: Ptr, ebp_offset: u32) -> u32 {
 /// What the `NiPointer` at `slot` holds (`00559450`).
 fn held(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
-}
-
-fn base_form(e: &mut Engine, reference: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference))
 }
 
 fn form_type(e: &mut Engine, form: u32) -> u32 {
