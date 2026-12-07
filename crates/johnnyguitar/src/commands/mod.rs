@@ -49,6 +49,10 @@ pub fn all() -> impl Iterator<Item = &'static (u32, AbiFn, Option<AbiFn>)> {
         .chain(fn_ui::COMMANDS)
         .chain(fn_dial::COMMANDS)
         .chain(fn_event::COMMANDS)
+        .chain(fn_event::quests::COMMANDS)
+        .chain(fn_event::world::COMMANDS)
+        .chain(fn_event::actors::COMMANDS)
+        .chain(fn_event::dialogue::COMMANDS)
 }
 
 /// How many commands are built.
