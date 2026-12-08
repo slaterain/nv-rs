@@ -73,6 +73,7 @@ const C_LEVELED: u32 = 27;
 const C_REMOVE_ITEM: u32 = 28;
 const C_POP: u32 = 29;
 const C_LOADING: u32 = 30;
+const C_FIND_FORM: u32 = 31;
 
 /// The tags (`CELL`, `GRUP`, `REFR`, `ACHR`, `LAND`, `NAVM`), their globals, and the form types
 /// the stand-ins give them.
@@ -329,7 +330,10 @@ fn stand_ins(e: &mut Engine) {
         counted::<C_SET_OFFSET>(e, a);
         ret(e.mem.u32(a[0] + F_OFFSET_OK))
     });
-    e.register(0x0047_34d0, answer_of::<F_FOUND>);
+    e.register(0x0047_34d0, |e, a| {
+        counted::<C_FIND_FORM>(e, a);
+        ret(e.mem.u32(a[0] + F_FOUND))
+    });
     e.register(0x0047_39b0, |e, a| {
         ret(if a[0] == 0 || e.mem.u32(a[0] + F_NO_THREAD) != 0 {
             0
@@ -838,7 +842,8 @@ fn file_run(
 
 /// The seeds reach each exit of the temp data's load from one file, and its loop runs with loads
 /// that fail and succeed, ending both when the file runs out and at a record the cell does not
-/// hold; `LoadAllTempData` runs with no files and with files, loads all and fails.
+/// hold; `LoadAllTempData` runs with no files and with two master files positioned, loads all and
+/// fails.
 #[test]
 fn the_file_seeds_reach_every_branch() {
     let (mut loaded, mut failed, mut ran_out, mut stopped, mut loads) = (0, 0, 0, 0, 0);
@@ -866,7 +871,8 @@ fn the_file_seeds_reach_every_branch() {
         });
         let files = e.mem.u32(w.cell + CELL_FILE_COUNT);
         none += u32::from(files == 0);
-        many += u32::from(files >= 2 && counts(&e, C_LOADING) >= 4);
+        let positioned = counts(&e, C_SET_OFFSET) + counts(&e, C_FIND_FORM);
+        many += u32::from(files >= 2 && positioned >= 2);
         all += u32::from(answer == 1 && counts(&e, C_SLOT_88) == 1);
         not_all += u32::from(answer == 0);
     }
@@ -880,7 +886,7 @@ fn the_file_seeds_reach_every_branch() {
     );
     assert!(
         all > 0 && not_all > 0 && none > 0 && many > 0,
-        "all {all}, not all {not_all}, no files {none}, two loads {many}"
+        "all {all}, not all {not_all}, no files {none}, two positioned {many}"
     );
 }
 
