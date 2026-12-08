@@ -131,15 +131,18 @@ fn stand_ins(e: &mut Engine, seed: u32) {
 }
 
 /// The list's base array remove (`00afea20`: index `a[1]`, count `a[2]`) and add (`007cb2e0`:
-/// the word at `a[1]`), which move the entries of `+4` and keep the count at `+8` as the exe's do.
+/// the word at `a[1]`) over the entries of `+4` and the count at `+8`, as the exe's do: the
+/// remove moves the last `min(tail, removed)` entries into the gap (`00afea38`-`00afea9c`), not
+/// the whole tail down.
 fn array_stand_ins(e: &mut Engine) {
     e.register_double(ARRAY_REMOVE, |e, a| {
         let (this, index, removed) = (a[0], a[1], a[2]);
         let storage = e.mem.u32(this + 4);
         let count = e.mem.u32(this + 8);
-        for i in index..count - removed {
-            let next = e.mem.u32(storage + 4 * (i + removed));
-            e.mem.set_u32(storage + 4 * i, next);
+        let moved = (count - index - removed).min(removed);
+        for i in 0..moved {
+            let last = e.mem.u32(storage + 4 * (count - moved + i));
+            e.mem.set_u32(storage + 4 * (index + i), last);
         }
         e.mem.set_u32(this + 8, count - removed);
         e.mem.u32(slot(5)).into_ret()

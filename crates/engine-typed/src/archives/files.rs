@@ -105,10 +105,15 @@ const UPDATE_MODE: u32 = 1;
 /// The wide read's local: 0x104 characters; the narrow one's: 0x103 characters and a terminator.
 const WIDE_PART: u32 = 0x104;
 const NARROW_PART: u32 = 0x103;
-/// `00aff640`'s frame from `EBP - 0x21c`: the character, the local (+4) and the /GS cookie
-/// (+0x20c, `EBP - 0x10`), which a full local runs into as it has no terminator.
-const WIDE_FRAME: u32 = 0x210;
+/// `00aff640`'s frame from `EBP - 0x21c` to `EBP - 4`: the character, the local (+4), the /GS
+/// cookie (+0x20c, `EBP - 0x10`), the characters already handed off (+0x210), the bytes read
+/// (+0x214) and the local's index (+0x218). A full local has no terminator, so the string
+/// handed off runs on into the cookie and the count.
+const WIDE_FRAME: u32 = 0x21c;
 const WIDE_COOKIE: u32 = 0x20c;
+const WIDE_HANDED: u32 = 0x210;
+const WIDE_READ: u32 = 0x214;
+const WIDE_INDEX: u32 = 0x218;
 /// `__security_cookie`, which the frame's cookie holds XORed with `EBP`.
 const SECURITY_COOKIE: u32 = 0x011c_16bc;
 
@@ -401,12 +406,16 @@ pub fn read_wide(e: &mut Engine, this: Ptr, string: u32, limit: u32) -> u32 {
         // `EBP` is taken as the guest frame's `character + 0x21c`; the exe's own `EBP` differs.
         let cookie = e.mem.u32(SECURITY_COOKIE) ^ character.wrapping_add(0x21c);
         e.mem.set_u32(character + WIDE_COOKIE, cookie);
-        let mut index = 0u32;
-        let mut handed = 0u32;
-        let mut read = 0u32;
+        let index_at = character + WIDE_INDEX;
+        let handed_at = character + WIDE_HANDED;
+        let read_at = character + WIDE_READ;
+        e.mem.set_u32(index_at, 0);
+        e.mem.set_u32(handed_at, 0);
+        e.mem.set_u32(read_at, 0);
         loop {
             let got = read_through_pointer(e, t, character, 2);
-            read = read.wrapping_add(got);
+            let read = e.mem.u32(read_at).wrapping_add(got);
+            e.mem.set_u32(read_at, read);
             if got != 2 {
                 e.mem.set_u16(character, 0);
             }
@@ -414,10 +423,12 @@ pub fn read_wide(e: &mut Engine, this: Ptr, string: u32, limit: u32) -> u32 {
                 e.mem.set_u16(character, 0);
             }
             let c = e.mem.u16(character);
+            let index = e.mem.u32(index_at);
             e.mem.set_u16(text.wrapping_add(index.wrapping_mul(2)), c);
-            index = index.wrapping_add(1);
+            let index = index.wrapping_add(1);
+            e.mem.set_u32(index_at, index);
             if index == WIDE_PART || c == 0 {
-                if handed != 0 {
+                if e.mem.u32(handed_at) != 0 {
                     typed_call!(FAMILY, 0x00b0_0120, wide_append(e, Ptr::new(string), text));
                 } else {
                     typed_call!(
@@ -426,14 +437,15 @@ pub fn read_wide(e: &mut Engine, this: Ptr, string: u32, limit: u32) -> u32 {
                         wide_set(e, Ptr::new(string), text, 0u32)
                     );
                 }
-                handed = handed.wrapping_add(index);
+                let handed = e.mem.u32(handed_at).wrapping_add(e.mem.u32(index_at));
+                e.mem.set_u32(handed_at, handed);
                 if e.mem.u16(character) == 0 {
                     break;
                 }
-                index = 0;
+                e.mem.set_u32(index_at, 0);
             }
         }
-        read >> 1
+        e.mem.u32(read_at) >> 1
     })
 }
 

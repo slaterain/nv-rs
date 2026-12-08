@@ -177,8 +177,9 @@ const FOUND_PATH_SIZE: u32 = 0x310;
 /// `FileFinder::GetFile_ov2` (Xbox PDB; cdecl, four words): answers a file
 /// object for `path`, or null; null too while there is no `FileFinder`
 /// (`011f81dc`). Open mode 1 constructs a `BSFile` for `path` directly
-/// (0x158 bytes from the memory manager; null when that fails) without
-/// opening it. Any other mode looks the path up ([`fn_00afe0d0`] with
+/// (0x158 bytes from the memory manager; null when that fails); its
+/// constructor still opens a short name (`00afdf9e` -> `00aff300` at
+/// `00b00389`), only the vtable +0x20 open of the other modes is skipped. Any other mode looks the path up ([`fn_00afe0d0`] with
 /// flags 0): in an archive (2) the answer is
 /// `ArchiveManager::GetFile(found, passed, extra)`; a loose file (1) gets a
 /// `BSFile` for the found path, opened through vtable +0x20 with `(0, 0)`;

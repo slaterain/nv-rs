@@ -11,7 +11,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Case, Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input, Value};
 use engine_typed::archives::{self, files};
 
 /// The knobs page, its words by index.
@@ -577,6 +577,44 @@ fn read_wide() {
         .goes_by_address(&[0x00ec_db00, 0x00ec_44d0])
         .run()
         .assert_same();
+}
+
+/// `00aff640` over 0x418 non-zero bytes: the two appends after the set each get a local with
+/// no terminator, followed by the cookie and the characters already handed off, the bytes read
+/// and the index. The exe and the typed code append the same; then, the typed code alone with a
+/// stand-in for `00b00120`, the three words after the cookie each append gets.
+#[test]
+fn read_wide_runs_on_into_the_frame() {
+    let appends = |e: &mut Engine, a: &[u32]| {
+        let at = knob(e, K_CHUNKS);
+        copy(e, at, a[1] + 0x20c, 0xc);
+        set_knob(e, K_CHUNKS, at + 0xc);
+        ret(a[0])
+    };
+    Diff::new(entry!(0x00af_f640, files::read_wide(Ptr, u32, u32) -> u32))
+        .family(&archives::ARCHIVES)
+        .inputs(&[
+            Input::Of(&[0x0700_0001]),
+            Input::Of(&[0x418]),
+            Input::Of(&[u32::MAX]),
+            Input::Of(&[0x1000]),
+        ])
+        .setup(|e, c| reading(e, c, 2))
+        .goes_by_address(&[0x00ec_db00, 0x00ec_44d0])
+        .run()
+        .assert_same();
+
+    let mut e = Engine::new();
+    let words = [0x0700_0001, 0x418, u32::MAX, 0x1000];
+    let call = reading(&mut e, &Case(words.map(Value::Word).to_vec()), 2);
+    e.register(0x00af_ff50, |_, a| ret(a[0]));
+    e.register(0x00b0_0120, appends);
+    assert_eq!(
+        files::read_wide(&mut e, Ptr::new(call[0]), call[1], call[2]),
+        0x20c
+    );
+    let kept: Vec<u32> = (0..6).map(|i| e.mem.u32(CHUNKS + 4 * i)).collect();
+    assert_eq!(kept, [0x104, 0x410, 0x104, 0x208, 0x418, 5]);
 }
 
 /// `00aff7c0`: as [`read_wide`] a byte at a time, parts of 0x103.
