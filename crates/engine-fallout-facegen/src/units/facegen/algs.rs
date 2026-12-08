@@ -149,7 +149,7 @@ pub fn fn_00acb6b0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base, VTABLE_STREAMBUF_010A30FC);
     let holder = e.mem.u32(base + 0x38);
     if holder != 0 {
-        fn_00acb720(e, Ptr::new(holder));
+        e.call(0x00ac_b720, &args![holder]);
         // `MOV ECX,1; AND ECX,1; JZ`: the delete flag is the constant 1.
         let delete_flag = std::hint::black_box(1u32);
         if delete_flag & 1 != 0 {
@@ -166,7 +166,7 @@ pub fn fn_00acb6b0(e: &mut Engine, this: Ptr) {
 pub fn fn_00acb720(e: &mut Engine, this: Ptr) {
     let facet = e.mem.u32(this.addr());
     if facet != 0 {
-        let released = facet_decref(e, Ptr::new(facet));
+        let released: Ptr = Ptr::new(e.call(0x00ac_b770, &args![facet]).u32());
         if released.addr() != 0 {
             e.vcall(released.addr(), 0, &args![1u32]);
         }
@@ -208,7 +208,7 @@ pub fn fn_00acc970(e: &mut Engine, this: Ptr) {
     if e.mem.u8(base + 0x48) != 0 {
         e.call(0x00ac_fb90, &args![base]);
     }
-    fn_00acb6b0(e, this);
+    e.call(0x00ac_b6b0, &args![this]);
 }
 
 // Translated from 00ace2d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -234,7 +234,7 @@ pub fn fn_00ace750(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let facet = e.mem.u32(holder);
     e.mem.set_u32(out.addr(), facet);
     let facet = e.mem.u32(out.addr());
-    facet_incref(e, Ptr::new(facet));
+    e.call(0x00ac_e790, &args![facet]);
     out
 }
 
@@ -267,7 +267,7 @@ pub fn fn_00acfc10(e: &mut Engine, this: Ptr, file: u32, mode: u32) {
     let base = this.addr();
     e.mem.set_u8(base + 0x48, (mode == 1) as u8);
     e.mem.set_u8(base + 0x41, 0);
-    fn_00ad0720(e, this);
+    e.call(0x00ad_0720, &args![this]);
     // `MOV EAX,1; TEST EAX,EAX; JZ`: the second condition is the constant 1.
     let always = std::hint::black_box(1u32);
     if file != 0 && always != 0 {
@@ -329,7 +329,7 @@ fn new_locale(e: &mut Engine) -> u32 {
     let implementation = e.call(LOCALE_INIT, &args![]).u32();
     e.mem.set_u32(block, implementation);
     let global = e.call(GLOBAL_LOCALE_00EC34D4, &args![]).u32();
-    facet_incref(e, Ptr::new(global));
+    e.call(0x00ac_e790, &args![global]);
     block
 }
 
@@ -365,7 +365,7 @@ pub fn fn_00ad0630(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(0x00ec_3246, &args![base + 4]);
     let locale = new_locale(e);
     e.mem.set_u32(base + 0x38, locale);
-    fn_00ad0720(e, this);
+    e.call(0x00ad_0720, &args![this]);
     this
 }
 
@@ -397,9 +397,9 @@ pub fn fn_00ad0720(e: &mut Engine, this: Ptr) {
 /// (zero-extended).
 pub fn fn_00ad30c0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
     e.with_stack(4, |e, local| {
-        let locale = fn_00ace750(e, this, local);
-        let facet = fn_00ad38d0(e, locale);
-        fn_00acb720(e, local);
+        let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![this, local]).u32());
+        let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+        e.call(0x00ac_b720, &args![local]);
         e.vcall(facet.addr(), 0x18, &args![character & 0xff]).u32()
     })
 }
@@ -458,12 +458,12 @@ pub fn fn_00ad38d0(e: &mut Engine, locale: Ptr) -> Ptr {
             e.call(LOCKIT_DTOR, &args![inner_lock]);
         }
         let id = e.global::<u32>(CTYPE_ID_0126FBA4);
-        let mut facet = locale_getfacet(e, locale, id);
+        let mut facet = e.call(0x00ad_3a10, &args![locale, id]).u32();
         if facet == 0 {
             let cached = e.mem.u32(cached_at);
             if cached != 0 {
                 facet = cached;
-            } else if fn_00ad3aa0(e, Ptr::new(cached_at), locale) == 0xffff_ffff {
+            } else if e.call(0x00ad_3aa0, &args![cached_at, locale]).u32() == 0xffff_ffff {
                 e.call(0x00ec_79c4, &args![bad_cast, 0x010a_31b4u32]);
                 e.call(CXX_THROW_EXCEPTION, &args![bad_cast, 0x0116_cdb8u32]);
             } else {
@@ -471,7 +471,7 @@ pub fn fn_00ad38d0(e: &mut Engine, locale: Ptr) -> Ptr {
                 let made = e.mem.u32(cached_at);
                 e.set_global(CACHED_CTYPE_011F6D90, made);
                 let made = e.mem.u32(cached_at);
-                facet_incref(e, Ptr::new(made));
+                e.call(0x00ac_e790, &args![made]);
                 e.call(0x00ec_3599, &args![made]);
             }
         }
@@ -527,9 +527,9 @@ pub fn fn_00ad3aa0(e: &mut Engine, slot: Ptr, locale: Ptr) -> u32 {
         let mut built = 0u32;
         let block = e.call(OPERATOR_NEW, &args![0x18u32]).u32();
         let made = if block != 0 {
-            let name = fn_00ad3e60(e, locale, Ptr::new(string));
+            let name: Ptr = Ptr::new(e.call(0x00ad_3e60, &args![locale, string]).u32());
             built |= 1;
-            fn_00ad3ca0(e, Ptr::new(locinfo), name.addr());
+            e.call(0x00ad_3ca0, &args![locinfo, name.addr()]);
             built |= 2;
             e.mem.set_u32(block, VTABLE_FACET_010A31FC);
             e.mem.set_u32(block + 4, 0);
@@ -552,7 +552,7 @@ pub fn fn_00ad3aa0(e: &mut Engine, slot: Ptr, locale: Ptr) -> u32 {
         e.mem.set_u32(slot.addr(), made);
         if built & 2 != 0 {
             built &= !2;
-            fn_00ad3db0(e, Ptr::new(locinfo));
+            e.call(0x00ad_3db0, &args![locinfo]);
         }
         if built & 1 != 0 {
             e.call(STRING_TIDY_0044A730, &args![string, 1u32, 0u32]);
@@ -618,7 +618,7 @@ pub fn fn_00ad4000(_e: &mut Engine, _this: Ptr, value: u32) -> u8 {
 pub fn fn_00ad4110(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, VTABLE_CTYPE_010A31C4);
-    ctype_tidy(e, this);
+    e.call(0x00ad_41c0, &args![this]);
     e.mem.set_u32(base, VTABLE_CTYPE_BASE_010A31F4);
     e.mem.set_u32(base, VTABLE_FACET_010A31FC);
     if flags & 1 != 0 {
@@ -813,7 +813,7 @@ pub fn fn_00ac9df0(e: &mut Engine, this: Ptr, character: u32) -> Ptr {
                 |e| {
                     let base = stream_base(e, stream);
                     let buffer = e.mem.u32(base + 0x28);
-                    if fn_00ace8c0(e, Ptr::new(buffer), character & 0xff) == 0xffff_ffff {
+                    if e.call(0x00ac_e8c0, &args![buffer, character & 0xff]).u32() == 0xffff_ffff {
                         state |= 4;
                     }
                 },
@@ -1012,7 +1012,7 @@ fn get_character(e: &mut Engine, this: Ptr, read: fn(&mut Engine, u32, u32) -> (
 /// (`+4`). Returns the character, or -1.
 pub fn fn_00aca560(e: &mut Engine, this: Ptr) -> u32 {
     get_character(e, this, |e, stream, buffer| {
-        let character = fn_00ace860(e, Ptr::new(buffer));
+        let character = e.call(0x00ac_e860, &args![buffer]).u32();
         if character == 0xffff_ffff {
             (character, 3)
         } else {
@@ -1035,7 +1035,7 @@ pub fn fn_00aca780(e: &mut Engine, this: Ptr) {
 /// -1 sets `eofbit` (1). Returns the character, or -1.
 pub fn fn_00aca7a0(e: &mut Engine, this: Ptr) -> u32 {
     get_character(e, this, |e, _, buffer| {
-        let character = fn_00aca9f0(e, Ptr::new(buffer));
+        let character = e.call(0x00ac_a9f0, &args![buffer]).u32();
         (character, u32::from(character == 0xffff_ffff))
     })
 }
@@ -1530,7 +1530,7 @@ pub fn fn_00acb4d0(e: &mut Engine, this: Ptr, string: u32, mode: u32, construct_
     fn_00ad0470(e, Ptr::new(ios), base + 8, 0);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_ISTRINGSTREAM_010A30A0);
-    fn_00acf900(e, Ptr::new(base + 8), string, mode | 1);
+    e.call(0x00ac_f900, &args![base + 8, string, mode | 1]);
     this
 }
 
@@ -1556,8 +1556,8 @@ pub fn fn_00acb610(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(ios, VTABLE_ISTRINGSTREAM_010A30A0);
     let buffer = this.addr().wrapping_sub(0x48);
     e.mem.set_u32(buffer, VTABLE_STRINGBUF_010A30C0);
-    fn_00acf9e0(e, Ptr::new(buffer));
-    fn_00acb6b0(e, Ptr::new(buffer));
+    e.call(0x00ac_f9e0, &args![buffer]);
+    e.call(0x00ac_b6b0, &args![buffer]);
     let stream = buffer.wrapping_sub(8);
     let ios = stream_base(e, stream);
     e.mem.set_u32(ios, VTABLE_ISTREAM_010A30A8);
@@ -1577,7 +1577,7 @@ pub fn fn_00acb7f0(e: &mut Engine, this: Ptr) -> u32 {
     if e.vcall(this.addr(), 0x10, &args![]).u32() == 0xffff_ffff {
         return 0xffff_ffff;
     }
-    let next = fn_00ace970(e, this);
+    let next = e.call(0x00ac_e970, &args![this]).u32();
     u32::from(e.mem.u8(next))
 }
 
@@ -1697,7 +1697,7 @@ pub fn fn_00acb9b0(e: &mut Engine, this: Ptr, source: u32, count: u32) -> u32 {
 /// ([`fn_00ad2500`]). Returns `this`.
 pub fn fn_00acf900(e: &mut Engine, this: Ptr, name: u32, mode: u32) -> Ptr {
     let base = this.addr();
-    fn_00ad0630(e, this);
+    e.call(0x00ad_0630, &args![this]);
     e.mem.set_u32(base, VTABLE_STRINGBUF_010A30C0);
     let mut flags = 0u32;
     if mode & 1 == 0 {
@@ -1718,7 +1718,7 @@ pub fn fn_00acf900(e: &mut Engine, this: Ptr, name: u32, mode: u32) -> Ptr {
     } else {
         e.mem.u32(name + 4)
     };
-    fn_00ad2500(e, this, characters, length, flags);
+    e.call(0x00ad_2500, &args![this, characters, length, flags]);
     this
 }
 
@@ -1849,7 +1849,7 @@ pub fn fn_00acbb80(e: &mut Engine, this: Ptr, character: u32) -> u32 {
     }
     let next = at(e, 0x24);
     if next != 0 && at(e, 0x24) < at(e, 0x24).wrapping_add(at(e, 0x34)) {
-        let slot = basic_streambuf_pninc(e, this);
+        let slot = e.call(0x00ac_ea00, &args![this]).u32();
         e.mem.set_u8(slot, character as u8);
         return character;
     }
@@ -1920,7 +1920,7 @@ pub fn fn_00acbb80(e: &mut Engine, this: Ptr, character: u32) -> u32 {
     }
     let mode = e.mem.u32(base + 0x40) | 1;
     e.mem.set_u32(base + 0x40, mode);
-    let slot = basic_streambuf_pninc(e, this);
+    let slot = e.call(0x00ac_ea00, &args![this]).u32();
     e.mem.set_u8(slot, character as u8);
     character
 }
@@ -2206,11 +2206,14 @@ pub fn fn_00acc6c0(
     fn_00ad0470(e, Ptr::new(ios), base + 8, 0);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_IFSTREAM_010A3174);
-    let buffer = Ptr::new(base + 8);
-    fn_00ad0630(e, buffer);
+    let buffer: Ptr = Ptr::new(base + 8);
+    e.call(0x00ad_0630, &args![buffer]);
     e.mem.set_u32(buffer.addr(), VTABLE_FILEBUF_010A3138);
-    fn_00acfc10(e, buffer, 0, 0);
-    if fn_00acfab0(e, buffer, name, mode | 1, protection).addr() == 0 {
+    e.call(0x00ac_fc10, &args![buffer, 0u32, 0u32]);
+    if e.call(0x00ac_fab0, &args![buffer, name, mode | 1, protection])
+        .u32()
+        == 0
+    {
         let ios = stream_base(e, base);
         // `MOV ECX,2; TEST ECX,ECX; JZ`: the state is the constant 2.
         let state = std::hint::black_box(2u32);
@@ -2239,9 +2242,9 @@ pub fn fn_00acc8c0(e: &mut Engine, this: Ptr) {
     let buffer = this.addr().wrapping_sub(0x50);
     e.mem.set_u32(buffer, VTABLE_FILEBUF_010A3138);
     if e.mem.u8(buffer + 0x48) != 0 {
-        fn_00acfb90(e, Ptr::new(buffer));
+        e.call(0x00ac_fb90, &args![buffer]);
     }
-    fn_00acb6b0(e, Ptr::new(buffer));
+    e.call(0x00ac_b6b0, &args![buffer]);
     let stream = buffer.wrapping_sub(8);
     let ios = stream_base(e, stream);
     e.mem.set_u32(ios, VTABLE_ISTREAM_010A30A8);
@@ -2340,15 +2343,15 @@ pub fn fn_00acc9f0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
         e.call(STRING_TIDY_0044A730, &args![string, 0u32, 0u32]);
         fn_00ad0360(e, Ptr::new(string), 8, 0);
         let result = loop {
-            let iterator = Ptr::new(frame + 0x18);
+            let iterator: Ptr = Ptr::new(frame + 0x18);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let first = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let first = e.call(0x00ad_2f30, &args![iterator]).u32();
             let size = e.mem.u32(string + 0x14);
-            let iterator = Ptr::new(frame + 0x10);
+            let iterator: Ptr = Ptr::new(frame + 0x10);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let to = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let to = e.call(0x00ad_2f30, &args![iterator]).u32();
             let converter = e.mem.u32(base + 0x3c);
             let converted = e
                 .vcall(
@@ -2381,16 +2384,16 @@ pub fn fn_00acc9f0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
                     0xffff_ffff
                 };
             }
-            let iterator = Ptr::new(frame + 8);
+            let iterator: Ptr = Ptr::new(frame + 8);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let start = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let start = e.call(0x00ad_2f30, &args![iterator]).u32();
             let produced = e.mem.u32(to_next).wrapping_sub(start);
             if produced != 0 {
-                let iterator = Ptr::new(frame);
+                let iterator: Ptr = Ptr::new(frame);
                 let data = string_chars(e, string);
-                fn_00ad3550(e, iterator, data, string);
-                let start = fn_00ad2f30(e, iterator);
+                e.call(0x00ad_3550, &args![iterator, data, string]);
+                let start = e.call(0x00ad_2f30, &args![iterator]).u32();
                 let file = e.mem.u32(base + 0x4c);
                 let written = e
                     .call(CRT_FWRITE, &args![start, 1u32, produced, file])
@@ -2504,7 +2507,7 @@ pub fn fn_00accef0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
             u32::from(e.mem.u8(previous)) == character
         };
         if matches {
-            basic_streambuf_gndec(e, this);
+            e.call(0x00ac_e930, &args![this]);
             return if character != 0xffff_ffff {
                 character
             } else {
@@ -2621,15 +2624,15 @@ pub fn fn_00acd100(e: &mut Engine, this: Ptr) -> u32 {
                 STRING_APPEND_FILL_00AADEB0,
                 &args![string, 1u32, read & 0xff],
             );
-            let iterator = Ptr::new(frame + 0x24);
+            let iterator: Ptr = Ptr::new(frame + 0x24);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let first = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let first = e.call(0x00ad_2f30, &args![iterator]).u32();
             let size = e.mem.u32(string + 0x14);
-            let iterator = Ptr::new(frame + 0x1c);
+            let iterator: Ptr = Ptr::new(frame + 0x1c);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let from = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let from = e.call(0x00ad_2f30, &args![iterator]).u32();
             let converter = e.mem.u32(base + 0x3c);
             let converted = e
                 .vcall(
@@ -2654,20 +2657,20 @@ pub fn fn_00acd100(e: &mut Engine, this: Ptr) -> u32 {
                     break 0xffff_ffff;
                 }
                 if e.mem.u32(string + 0x14) >= 1 {
-                    let iterator = Ptr::new(frame);
+                    let iterator: Ptr = Ptr::new(frame);
                     let data = string_chars(e, string);
-                    fn_00ad3550(e, iterator, data, string);
-                    let first = fn_00ad2f30(e, iterator);
+                    e.call(0x00ad_3550, &args![iterator, data, string]);
+                    let first = e.call(0x00ad_2f30, &args![iterator]).u32();
                     e.call(MEMCPY_S, &args![target, 1u32, first, 1u32]);
                     break u32::from(e.mem.u8(target));
                 }
                 continue;
             }
             if e.mem.u32(to_next) != target {
-                let iterator = Ptr::new(frame + 0x14);
+                let iterator: Ptr = Ptr::new(frame + 0x14);
                 let data = string_chars(e, string);
-                fn_00ad3550(e, iterator, data, string);
-                let first = fn_00ad2f30(e, iterator);
+                e.call(0x00ad_3550, &args![iterator, data, string]);
+                let first = e.call(0x00ad_2f30, &args![iterator]).u32();
                 let size = e.mem.u32(string + 0x14);
                 let mut left = first.wrapping_add(size).wrapping_sub(e.mem.u32(from_next)) as i32;
                 while left > 0 {
@@ -2678,10 +2681,10 @@ pub fn fn_00acd100(e: &mut Engine, this: Ptr) -> u32 {
                 }
                 break u32::from(e.mem.u8(target));
             }
-            let iterator = Ptr::new(frame + 8);
+            let iterator: Ptr = Ptr::new(frame + 8);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let first = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let first = e.call(0x00ad_2f30, &args![iterator]).u32();
             let consumed = e.mem.u32(from_next).wrapping_sub(first);
             e.call(STRING_ERASE_0044A690, &args![string, 0u32, consumed]);
         };
@@ -2748,7 +2751,7 @@ pub fn fn_00acd5b0(
     e.with_stack(8, |e, position| {
         let position = position.addr();
         let ok = e.mem.u32(base + 0x4c) != 0
-            && fn_00acfcd0(e, this) != 0
+            && e.call(0x00ac_fcd0, &args![this]).u8() != 0
             && ((offset == 0 && way == 1) || {
                 let file = e.mem.u32(base + 0x4c);
                 e.call(CRT_FSEEK, &args![file, offset, way]).u32() == 0
@@ -2797,7 +2800,7 @@ pub fn fn_00acd760(
             .wrapping_add(offset)
             .wrapping_sub(e.mem.u32(position));
         let ok = e.mem.u32(base + 0x4c) != 0
-            && fn_00acfcd0(e, this) != 0
+            && e.call(0x00ac_fcd0, &args![this]).u8() != 0
             && {
                 let file = e.mem.u32(base + 0x4c);
                 e.call(CRT_FSETPOS, &args![file, position]).u32() == 0
@@ -2842,7 +2845,7 @@ pub fn basic_filebuf_setbuf(e: &mut Engine, this: Ptr, buffer: u32, size: u32) -
         return Ptr::new(0);
     }
     let file = e.mem.u32(base + 0x4c);
-    fn_00acfc10(e, this, file, 1);
+    e.call(0x00ac_fc10, &args![this, file, 1u32]);
     this
 }
 
@@ -2869,12 +2872,12 @@ pub fn fn_00acd9a0(e: &mut Engine, this: Ptr) -> u32 {
 /// and re-initialises the buffer pointers ([`fn_00ad0720`]).
 pub fn fn_00acda10(e: &mut Engine, this: Ptr, locale: u32) {
     let base = this.addr();
-    let converter = fn_00ad4fd0(e, Ptr::new(locale)).addr();
+    let converter = e.call(0x00ad_4fd0, &args![locale]).u32();
     if e.vcall(converter, 4, &args![]).bool() {
         e.mem.set_u32(base + 0x3c, 0);
     } else {
         e.mem.set_u32(base + 0x3c, converter);
-        fn_00ad0720(e, this);
+        e.call(0x00ad_0720, &args![this]);
     }
 }
 
@@ -2964,11 +2967,14 @@ pub fn fn_00acdc90(
     fn_00ad0470(e, Ptr::new(ios), base + 4, 0);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_OFSTREAM_010A3184);
-    let buffer = Ptr::new(base + 4);
-    fn_00ad0630(e, buffer);
+    let buffer: Ptr = Ptr::new(base + 4);
+    e.call(0x00ad_0630, &args![buffer]);
     e.mem.set_u32(buffer.addr(), VTABLE_FILEBUF_010A3138);
-    fn_00acfc10(e, buffer, 0, 0);
-    if fn_00acfab0(e, buffer, name, mode | 2, protection).addr() == 0 {
+    e.call(0x00ac_fc10, &args![buffer, 0u32, 0u32]);
+    if e.call(0x00ac_fab0, &args![buffer, name, mode | 2, protection])
+        .u32()
+        == 0
+    {
         let ios = stream_base(e, base);
         // `MOV EAX,2; TEST EAX,EAX; JZ`: the state is the constant 2.
         let state = std::hint::black_box(2u32);
@@ -3006,9 +3012,9 @@ pub fn fn_00acdeb0(e: &mut Engine, this: Ptr) {
     let buffer = this.addr().wrapping_sub(0x50);
     e.mem.set_u32(buffer, VTABLE_FILEBUF_010A3138);
     if e.mem.u8(buffer + 0x48) != 0 {
-        fn_00acfb90(e, Ptr::new(buffer));
+        e.call(0x00ac_fb90, &args![buffer]);
     }
-    fn_00acb6b0(e, Ptr::new(buffer));
+    e.call(0x00ac_b6b0, &args![buffer]);
     let stream = buffer.wrapping_sub(4);
     let ios = stream_base(e, stream);
     e.mem.set_u32(ios, VTABLE_OSTREAM_010A318C);
@@ -3057,7 +3063,7 @@ pub fn fn_00acdff0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `RET 4`): the destructor body ([`fn_00acb6b0`]), then with flag bit 0 frees `this`.
 /// Returns `this`.
 pub fn fn_00ace030(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00acb6b0(e, this);
+    e.call(0x00ac_b6b0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -3099,8 +3105,8 @@ pub fn fn_00ace060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// `this`.
 pub fn fn_00ace0d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.mem.set_u32(this.addr(), VTABLE_STRINGBUF_010A30C0);
-    fn_00acf9e0(e, this);
-    fn_00acb6b0(e, this);
+    e.call(0x00ac_f9e0, &args![this]);
+    e.call(0x00ac_b6b0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -3125,9 +3131,9 @@ pub fn fn_00ace1c0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let base = this.addr();
     e.mem.set_u32(base, VTABLE_FILEBUF_010A3138);
     if e.mem.u8(base + 0x48) != 0 {
-        fn_00acfb90(e, this);
+        e.call(0x00ac_fb90, &args![this]);
     }
-    fn_00acb6b0(e, this);
+    e.call(0x00ac_b6b0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![base]);
     }
@@ -3186,16 +3192,16 @@ pub fn fn_00ace390(e: &mut Engine, this: Ptr, noskip: u32) -> u8 {
         if noskip as u8 == 0 && e.mem.u32(stream_base(e, stream) + 0x10) & 1 != 0 {
             let facet = e.with_stack(4, |e, local| {
                 let ios = stream_base(e, stream);
-                let locale = fn_00ace750(e, Ptr::new(ios), local);
-                let facet = fn_00ad38d0(e, locale);
-                fn_00acb720(e, local);
+                let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![ios, local]).u32());
+                let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+                e.call(0x00ac_b720, &args![local]);
                 facet
             });
             try_catch(
                 e,
                 |e| {
                     let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                    let mut character = fn_00aca9f0(e, Ptr::new(buffer));
+                    let mut character = e.call(0x00ac_a9f0, &args![buffer]).u32();
                     loop {
                         if character == 0xffff_ffff {
                             let ios = stream_base(e, stream);
@@ -3216,7 +3222,7 @@ pub fn fn_00ace390(e: &mut Engine, this: Ptr, noskip: u32) -> u8 {
                             break;
                         }
                         let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                        character = fn_00ace7d0(e, Ptr::new(buffer));
+                        character = e.call(0x00ac_e7d0, &args![buffer]).u32();
                     }
                 },
                 |e, _| stream_catch_block(e, stream),
@@ -3252,13 +3258,13 @@ pub fn fn_00ace7d0(e: &mut Engine, this: Ptr) -> u32 {
         buffer_at(e, base, 0x30) as i32
     };
     if available > 1 {
-        let next = fn_00ace9c0(e, this);
+        let next = e.call(0x00ac_e9c0, &args![this]).u32();
         return u32::from(e.mem.u8(next));
     }
-    if fn_00ace860(e, this) == 0xffff_ffff {
+    if e.call(0x00ac_e860, &args![this]).u32() == 0xffff_ffff {
         0xffff_ffff
     } else {
-        fn_00aca9f0(e, this)
+        e.call(0x00ac_a9f0, &args![this]).u32()
     }
 }
 
@@ -3274,7 +3280,7 @@ pub fn fn_00ace860(e: &mut Engine, this: Ptr) -> u32 {
         buffer_at(e, base, 0x30) as i32
     };
     if available > 0 {
-        let next = fn_00ace970(e, this);
+        let next = e.call(0x00ac_e970, &args![this]).u32();
         u32::from(e.mem.u8(next))
     } else {
         e.vcall(base, 0x14, &args![]).u32()
@@ -3294,7 +3300,7 @@ pub fn fn_00ace8c0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
         buffer_at(e, base, 0x34) as i32
     };
     if room > 0 {
-        let slot = basic_streambuf_pninc(e, this);
+        let slot = e.call(0x00ac_ea00, &args![this]).u32();
         e.mem.set_u8(slot, character as u8);
         u32::from(e.mem.u8(slot))
     } else {
@@ -3808,17 +3814,17 @@ pub fn fn_00acfab0(e: &mut Engine, this: Ptr, name: u32, mode: u32, protection: 
     if file == 0 {
         return Ptr::new(0);
     }
-    fn_00acfc10(e, this, file, 1);
+    e.call(0x00ac_fc10, &args![this, file, 1u32]);
     e.with_stack(4, |e, local| {
-        let locale = fn_00ad06e0(e, this, local);
-        let converter = fn_00ad4fd0(e, locale).addr();
+        let locale: Ptr = Ptr::new(e.call(0x00ad_06e0, &args![this, local]).u32());
+        let converter = e.call(0x00ad_4fd0, &args![locale]).u32();
         if e.vcall(converter, 4, &args![]).bool() {
             e.mem.set_u32(base + 0x3c, 0);
         } else {
             e.mem.set_u32(base + 0x3c, converter);
-            fn_00ad0720(e, this);
+            e.call(0x00ad_0720, &args![this]);
         }
-        fn_00acb720(e, local);
+        e.call(0x00ac_b720, &args![local]);
     });
     this
 }
@@ -3834,7 +3840,7 @@ pub fn fn_00acfb90(e: &mut Engine, this: Ptr) -> Ptr {
     if e.mem.u32(base + 0x4c) == 0 {
         result = 0;
     } else {
-        if fn_00acfcd0(e, this) == 0 {
+        if e.call(0x00ac_fcd0, &args![this]).u8() == 0 {
             result = 0;
         }
         let file = e.mem.u32(base + 0x4c);
@@ -3842,7 +3848,7 @@ pub fn fn_00acfb90(e: &mut Engine, this: Ptr) -> Ptr {
             result = 0;
         }
     }
-    fn_00acfc10(e, this, 0, 2);
+    e.call(0x00ac_fc10, &args![this, 0u32, 2u32]);
     Ptr::new(result)
 }
 
@@ -3873,15 +3879,15 @@ pub fn fn_00acfcd0(e: &mut Engine, this: Ptr) -> u8 {
         e.call(STRING_TIDY_0044A730, &args![string, 0u32, 0u32]);
         fn_00ad0360(e, Ptr::new(string), 8, 0);
         let result = loop {
-            let iterator = Ptr::new(frame + 0x18);
+            let iterator: Ptr = Ptr::new(frame + 0x18);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let first = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let first = e.call(0x00ad_2f30, &args![iterator]).u32();
             let size = e.mem.u32(string + 0x14);
-            let iterator = Ptr::new(frame + 0x10);
+            let iterator: Ptr = Ptr::new(frame + 0x10);
             let data = string_chars(e, string);
-            fn_00ad3550(e, iterator, data, string);
-            let to = fn_00ad2f30(e, iterator);
+            e.call(0x00ad_3550, &args![iterator, data, string]);
+            let to = e.call(0x00ad_2f30, &args![iterator]).u32();
             let converter = e.mem.u32(base + 0x3c);
             let converted = e
                 .vcall(
@@ -3895,16 +3901,16 @@ pub fn fn_00acfcd0(e: &mut Engine, this: Ptr) -> u8 {
                     if converted == 0 {
                         e.mem.set_u8(base + 0x41, 0);
                     }
-                    let iterator = Ptr::new(frame + 8);
+                    let iterator: Ptr = Ptr::new(frame + 8);
                     let data = string_chars(e, string);
-                    fn_00ad3550(e, iterator, data, string);
-                    let start = fn_00ad2f30(e, iterator);
+                    e.call(0x00ad_3550, &args![iterator, data, string]);
+                    let start = e.call(0x00ad_2f30, &args![iterator]).u32();
                     let produced = e.mem.u32(to_next).wrapping_sub(start);
                     if produced != 0 {
-                        let iterator = Ptr::new(frame);
+                        let iterator: Ptr = Ptr::new(frame);
                         let data = string_chars(e, string);
-                        fn_00ad3550(e, iterator, data, string);
-                        let start = fn_00ad2f30(e, iterator);
+                        e.call(0x00ad_3550, &args![iterator, data, string]);
+                        let start = e.call(0x00ad_2f30, &args![iterator]).u32();
                         let file = e.mem.u32(base + 0x4c);
                         let written = e
                             .call(CRT_FWRITE, &args![start, 1u32, produced, file])
@@ -4045,7 +4051,7 @@ pub fn fn_00ad06e0(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
     let facet = e.mem.u32(holder);
     e.mem.set_u32(out.addr(), facet);
     let facet = e.mem.u32(out.addr());
-    facet_incref(e, Ptr::new(facet));
+    e.call(0x00ac_e790, &args![facet]);
     out
 }
 
@@ -5193,9 +5199,9 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
         e.mem.set_u8(sentry + 4, good);
         if good != 0 {
             let ios = stream_base(e, stream);
-            let locale = fn_00ace750(e, Ptr::new(ios), Ptr::new(local));
-            let facet = fn_00ad38d0(e, locale);
-            fn_00acb720(e, Ptr::new(local));
+            let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![ios, local]).u32());
+            let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+            e.call(0x00ac_b720, &args![local]);
             e.call(STRING_ERASE_0044A690, &args![string, 0u32, 0xffff_ffffu32]);
             try_catch(
                 e,
@@ -5216,7 +5222,7 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
                         largest()
                     };
                     let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                    let mut character = fn_00aca9f0(e, Ptr::new(buffer));
+                    let mut character = e.call(0x00ac_a9f0, &args![buffer]).u32();
                     while left > 0 {
                         if character == 0xffff_ffff {
                             state |= 1;
@@ -5233,7 +5239,7 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
                         changed = true;
                         left -= 1;
                         let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                        character = fn_00ace7d0(e, Ptr::new(buffer));
+                        character = e.call(0x00ac_e7d0, &args![buffer]).u32();
                     }
                 },
                 |e, _| stream_catch_block(e, stream),
@@ -5261,7 +5267,7 @@ fn write_fill(e: &mut Engine, stream: u32, count: &mut u32, signed: bool) -> u32
     } {
         let fill = u32::from(e.mem.u8(stream_base(e, stream) + 0x30));
         let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-        if fn_00ace8c0(e, Ptr::new(buffer), fill) == 0xffff_ffff {
+        if e.call(0x00ac_e8c0, &args![buffer, fill]).u32() == 0xffff_ffff {
             return 4;
         }
         *count = count.wrapping_sub(1);
@@ -5369,7 +5375,7 @@ pub fn fn_00ad4ba0(e: &mut Engine, stream: u32, string: u32) -> u32 {
                             let character =
                                 u32::from(e.mem.u8(string_chars(e, string).wrapping_add(index)));
                             let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                            if fn_00ace8c0(e, Ptr::new(buffer), character) == 0xffff_ffff {
+                            if e.call(0x00ac_e8c0, &args![buffer, character]).u32() == 0xffff_ffff {
                                 state |= 4;
                                 break;
                             }
@@ -5418,13 +5424,13 @@ pub fn fn_00ad4fd0(e: &mut Engine, locale: Ptr) -> Ptr {
             e.call(LOCKIT_DTOR, &args![inner_lock]);
         }
         let id = e.global::<u32>(CODECVT_ID_011C33E0);
-        let mut facet = locale_getfacet(e, locale, id);
+        let mut facet = e.call(0x00ad_3a10, &args![locale, id]).u32();
         if facet == 0 {
             let cached = e.mem.u32(cached_at);
             if cached != 0 {
                 facet = cached;
             } else {
-                if fn_00ad5500(e, cached_at, locale.addr()) == 0xffff_ffff {
+                if e.call(0x00ad_5500, &args![cached_at, locale.addr()]).u32() == 0xffff_ffff {
                     e.call(
                         BAD_CAST_CTOR_00EC79C4,
                         &args![bad_cast, MESSAGE_BAD_CAST_010A31B4],
@@ -5438,7 +5444,7 @@ pub fn fn_00ad4fd0(e: &mut Engine, locale: Ptr) -> Ptr {
                 let made = e.mem.u32(cached_at);
                 e.set_global(CACHED_CODECVT_011F6D94, made);
                 let made = e.mem.u32(cached_at);
-                facet_incref(e, Ptr::new(made));
+                e.call(0x00ac_e790, &args![made]);
                 e.call(FACET_REGISTER_00EC3599, &args![made]);
             }
         }
@@ -5584,9 +5590,9 @@ pub fn fn_00ad5500(e: &mut Engine, slot: u32, locale: u32) -> u32 {
         let mut built = 0u32;
         let block = e.call(OPERATOR_NEW, &args![8u32]).u32();
         let made = if block != 0 {
-            let name = fn_00ad3e60(e, Ptr::new(locale), Ptr::new(string));
+            let name: Ptr = Ptr::new(e.call(0x00ad_3e60, &args![locale, string]).u32());
             built |= 1;
-            fn_00ad3ca0(e, Ptr::new(locinfo), name.addr());
+            e.call(0x00ad_3ca0, &args![locinfo, name.addr()]);
             built |= 2;
             e.mem.set_u32(block, VTABLE_FACET_010A31FC);
             e.mem.set_u32(block + 4, 0);
@@ -5599,7 +5605,7 @@ pub fn fn_00ad5500(e: &mut Engine, slot: u32, locale: u32) -> u32 {
         e.mem.set_u32(slot, made);
         if built & 2 != 0 {
             built &= !2;
-            fn_00ad3db0(e, Ptr::new(locinfo));
+            e.call(0x00ad_3db0, &args![locinfo]);
         }
         if built & 1 != 0 {
             e.call(STRING_TIDY_0044A730, &args![string, 1u32, 0u32]);
@@ -5715,7 +5721,7 @@ pub fn fn_00ad5770(e: &mut Engine, stream: u32, string: u32, delimiter: u32) -> 
                     e.call(STRING_ERASE_0044A690, &args![string, 0u32, 0xffff_ffffu32]);
                     let delimiter = delimiter & 0xff;
                     let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                    let mut character = fn_00aca9f0(e, Ptr::new(buffer));
+                    let mut character = e.call(0x00ac_a9f0, &args![buffer]).u32();
                     loop {
                         if character == 0xffff_ffff {
                             state |= 1;
@@ -5724,7 +5730,7 @@ pub fn fn_00ad5770(e: &mut Engine, stream: u32, string: u32, delimiter: u32) -> 
                         if character == delimiter {
                             changed = true;
                             let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                            fn_00ace860(e, Ptr::new(buffer));
+                            e.call(0x00ac_e860, &args![buffer]);
                             break;
                         }
                         let maximum = std::hint::black_box(0xffff_ffffu32);
@@ -5740,7 +5746,7 @@ pub fn fn_00ad5770(e: &mut Engine, stream: u32, string: u32, delimiter: u32) -> 
                         );
                         changed = true;
                         let buffer = e.mem.u32(stream_base(e, stream) + 0x28);
-                        character = fn_00ace7d0(e, Ptr::new(buffer));
+                        character = e.call(0x00ac_e7d0, &args![buffer]).u32();
                     }
                 },
                 |e, _| stream_catch_block(e, stream),
@@ -6572,7 +6578,7 @@ fn destroy_ofstream(e: &mut Engine, ios: u32) {
 /// Closes the output file stream's buffer (`+4`, [`fn_00acfb90`]); a failed close sets
 /// `failbit` ([`fn_00aca4e0`]).
 fn close_output_file(e: &mut Engine, stream: u32) {
-    if fn_00acfb90(e, Ptr::new(stream + 4)).addr() == 0 {
+    if e.call(0x00ac_fb90, &args![stream + 4]).u32() == 0 {
         let base = stream_base(e, stream);
         fn_00aca4e0(e, Ptr::new(base), 2, 0);
     }
@@ -7606,7 +7612,7 @@ mod n060_tests {
         e.put_vtable(BUFFER_VTABLE, &slots);
         let buffer = e.mem.alloc(size.max(0x50));
         e.mem.set_u32(buffer, BUFFER_VTABLE);
-        fn_00ad0720(e, Ptr::new(buffer));
+        e.call(0x00ad_0720, &args![buffer]);
         buffer
     }
 
@@ -7786,7 +7792,7 @@ mod n060_tests {
         let vbtable = e.mem.alloc(8);
         e.mem.set_u32(vbtable + 4, offset);
         e.mem.set_u32(object, vbtable);
-        fn_00ad0720(&mut *e, Ptr::new(object + buffer_at));
+        e.call(0x00ad_0720, &args![object + buffer_at]);
         (object, object + offset)
     }
 
