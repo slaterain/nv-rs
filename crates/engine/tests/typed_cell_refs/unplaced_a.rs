@@ -298,11 +298,69 @@ const UA_ITEMS: [&[u32]; 5] = [
     &[0x22],
 ];
 
+/// The item dropper (type 0x39) `ua_init_loaded` seeds: none, an id that resolves, one that
+/// does not.
+const UA_DROPPERS: [u32; 3] = [0, 0x0139, 0x0142];
+
+/// `init_loaded`'s world for the words of a case (see [`ua_init_loaded`]); answers its arguments.
+fn ua_init_world(e: &mut Engine, c: [u32; 6]) -> Vec<u32> {
+    let w = xd_world(e, 0);
+    e.map(CONTROL, 0x1000);
+    // Seed 0's `operator new` fails; the backlink's new dropped item list needs a block.
+    e.mem.set_u32(XD_NEW_FAILS, 0);
+    e.register(XO_FORM_BY_ID, ua_form);
+    // `BSSimpleList::AddHead(&item)`: the item stored in the head node, so the backlink shows.
+    e.register(0x005a_e3d0, |e, a| {
+        let item = e.mem.u32(a[1]);
+        e.mem.set_u32(a[0], item);
+        Ret::default()
+    });
+    e.register(UA_SLOT_FN, noted);
+    e.register(0x0067_77b0, ua_counted::<0>);
+    e.register(0x0043_a9f0, ua_counted::<1>);
+    e.register(0x0063_f7b0, xs_remove_head);
+    e.register(0x0090_5330, ua_remove_after);
+    e.mem.set_u32(UA_VERSION, 0x6b6b_6b00 | c[2]);
+    e.register(0x008d_f040, |e, _| ret(e.mem.u32(UA_VERSION)));
+    e.map(0x011c_3000, 0x1000);
+    e.map(0x011d_e000, 0x1000);
+    e.mem.set_u32(0x011c_3f2c, 0x6b6b_6b6b);
+    e.mem.set_u32(0x011d_e45c, 0x6b6b_6b6b);
+    let items = UA_ITEMS[c[3] as usize];
+    let id = [0, 0x0113, 0x0122][c[4] as usize];
+    let reference = [0, ua_reference(e, 0x71), ua_reference(e, 0x75)][c[0] as usize];
+    // The package: its object a created form's or not (by the id's bit), its target.
+    let object = ua_reference(e, 0xff00_0001 ^ (c[3] << 24));
+    ua_extra(e, w.list, 0x19, &[object, 0x6b6b_6b6b, id]);
+    let followers = ua_nodes(e, items);
+    ua_extra(e, w.list, 0x1d, &[followers]);
+    ua_extra(e, w.list, 0x2b, &[0x6b6b_2b2b]);
+    let head = ua_extra(e, w.list, 0x3a, &[0, 0]);
+    let rest = ua_nodes(e, items.get(1..).unwrap_or(&[]));
+    e.mem
+        .set_u32(head + 0xc, items.first().copied().unwrap_or(0));
+    e.mem.set_u32(head + 0x10, rest);
+    ua_extra(e, w.list, 0x46, &[id]);
+    if c[5] != 0 {
+        ua_extra(e, w.list, 0x39, &[UA_DROPPERS[c[5] as usize]]);
+    }
+    vec![w.list, c[1], 0x6b6b_6b6b, reference, 0x6b6b_6b6b]
+}
+
+/// The first extra data of `kind` in `list`'s chain, or 0.
+fn ua_find(e: &Engine, list: u32, kind: u32) -> u32 {
+    let mut x = e.mem.u32(list + 4);
+    while x != 0 && e.mem.u8(x + 4) as u32 != kind {
+        x = e.mem.u32(x + 8);
+    }
+    x
+}
+
 #[test]
 fn ua_init_loaded() {
     // Word 0: the reference (none, not an actor's, an actor's); 1: flag 0x20000; 2: the version
-    // (below 0x46, at it); 3: the lists' shape; 4: the ids the package, the dropper and the head
-    // track hold (none, resolving, failing).
+    // (below 0x46, at it); 3: the lists' shape; 4: the ids the package and the head track hold
+    // (none, resolving, failing); 5: the item dropper ([`UA_DROPPERS`]).
     Diff::new(entry!(
         0x0042_6020,
         extra_data::save_game::init_loaded(u32, u32, u32, u32, u32)
@@ -311,48 +369,43 @@ fn ua_init_loaded() {
     .family(&engine_typed::save::SAVE)
     .family(&engine_typed::interface::INTERFACE)
     .goes_by_address(&[0x0067_77b0])
-    .max_cases(3 * 2 * 2 * 5 * 3)
+    .max_cases(3 * 2 * 2 * 5 * 3 * 3)
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         Input::Of(&[0, 0x0002_0000]),
         Input::Of(&[0x45, 0x46]),
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
     ])
-    .setup(|e, c| {
-        let w = xd_world(e, 0);
-        e.map(CONTROL, 0x1000);
-        e.register(XO_FORM_BY_ID, ua_form);
-        e.register(UA_SLOT_FN, noted);
-        e.register(0x0067_77b0, ua_counted::<0>);
-        e.register(0x0043_a9f0, ua_counted::<1>);
-        e.register(0x0063_f7b0, xs_remove_head);
-        e.register(0x0090_5330, ua_remove_after);
-        e.mem.set_u32(UA_VERSION, 0x6b6b_6b00 | c.word(2));
-        e.register(0x008d_f040, |e, _| ret(e.mem.u32(UA_VERSION)));
-        e.map(0x011c_3000, 0x1000);
-        e.map(0x011d_e000, 0x1000);
-        e.mem.set_u32(0x011c_3f2c, 0x6b6b_6b6b);
-        e.mem.set_u32(0x011d_e45c, 0x6b6b_6b6b);
-        let items = UA_ITEMS[c.word(3) as usize];
-        let id = [0, 0x0113, 0x0122][c.word(4) as usize];
-        let reference = [0, ua_reference(e, 0x71), ua_reference(e, 0x75)][c.word(0) as usize];
-        // The package: its object a created form's or not (by the id's bit), its target.
-        let object = ua_reference(e, 0xff00_0001 ^ (c.word(3) << 24));
-        ua_extra(e, w.list, 0x19, &[object, 0x6b6b_6b6b, id]);
-        let followers = ua_nodes(e, items);
-        ua_extra(e, w.list, 0x1d, &[followers]);
-        ua_extra(e, w.list, 0x2b, &[0x6b6b_2b2b]);
-        let head = ua_extra(e, w.list, 0x3a, &[0, 0]);
-        let rest = ua_nodes(e, items.get(1..).unwrap_or(&[]));
-        e.mem
-            .set_u32(head + 0xc, items.first().copied().unwrap_or(0));
-        e.mem.set_u32(head + 0x10, rest);
-        ua_extra(e, w.list, 0x46, &[id]);
-        vec![w.list, c.word(1), 0x6b6b_6b6b, reference, 0x6b6b_6b6b]
-    })
+    .setup(|e, c| ua_init_world(e, std::array::from_fn(|k| c.word(k))))
     .run()
     .assert_same();
+}
+
+/// The Diff's dropper seeds reach `00426659` to `004266b6`: from version 0x46 a resolving dropper
+/// is set and its extra list given the reference (the backlink), a failing one removes the extra
+/// data, and none leaves the list without one.
+#[test]
+fn ua_init_loaded_reaches_the_dropper() {
+    for dropper in 0..3u32 {
+        let mut e = Engine::new();
+        let a = ua_init_world(&mut e, [1, 0, 0x46, 0, 0, dropper]);
+        let (list, reference) = (a[0], a[3]);
+        e.call(0x0042_6020, &a);
+        let extra = ua_find(&e, list, 0x39);
+        match dropper {
+            1 => {
+                assert_ne!(extra, 0);
+                let form = e.mem.u32(extra + 0xc);
+                assert_eq!(e.mem.u32(form + 0xc), UA_DROPPERS[1]);
+                let backlink = ua_find(&e, form + 0x44, 0x3a);
+                assert_ne!(backlink, 0, "the dropper's dropped item list");
+                assert_eq!(e.mem.u32(backlink + 0xc), reference);
+            }
+            _ => assert_eq!(extra, 0, "dropper seed {dropper}"),
+        }
+    }
 }
 
 /// A shape of the batch's Diffs.
