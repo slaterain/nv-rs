@@ -8,6 +8,7 @@ use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 use super::FAMILY;
+use crate::lockfree;
 
 /// The queue's vtable (`0106c674`).
 const LOCK_FREE_QUEUE_VTABLE: u32 = 0x0106_c674;
@@ -22,7 +23,6 @@ const QUEUE_INTERFACE_MANAGER_CTOR: u32 = 0x006c_73b0;
 const QUEUE_INTERFACE_DESTROY: u32 = 0x006c_75c0;
 const QUEUE_INTERFACE_FREE_BATCH: u32 = 0x006c_7610;
 const QUEUE_MANAGER_RELEASE: u32 = 0x0044_e360;
-const COMPARE_AND_SWAP: u32 = 0x0044_91c0;
 const SPIN_LOCK_LOCK: u32 = 0x0040_fbf0;
 const SPIN_LOCK_UNLOCK: u32 = 0x0040_fba0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -273,17 +273,16 @@ pub fn interface_push(e: &mut Engine, this: Ptr, value: u32) {
                 continue;
             }
             if next != 0 {
-                e.call(COMPARE_AND_SWAP, &args![tail_slot, next, tail]);
+                compare_and_swap(e, tail_slot, next, tail);
                 continue;
             }
-            if e.call(COMPARE_AND_SWAP, &args![tail + NODE_NEXT, node, 0u32])
-                .bool()
+            if compare_and_swap(e, tail + NODE_NEXT, node, 0u32)
             {
                 e.vcall(queue, INCREMENT_COUNT_SLOT, &args![]);
                 break;
             }
         }
-        e.call(COMPARE_AND_SWAP, &args![tail_slot, node, tail]);
+        compare_and_swap(e, tail_slot, node, tail);
         let protected_slot = e.mem.u32(this.addr() + P_REFERENCED);
         e.mem.set_u32(protected_slot, 0);
     });
@@ -322,13 +321,12 @@ pub fn interface_pop(e: &mut Engine, this: Ptr, out: u32) -> bool {
             return false;
         }
         if head == tail {
-            e.call(COMPARE_AND_SWAP, &args![tail_slot, next, tail]);
+            compare_and_swap(e, tail_slot, next, tail);
             continue;
         }
         let value = e.mem.u32(next + NODE_VAL);
         e.mem.set_u32(out, value);
-        if e.call(COMPARE_AND_SWAP, &args![head_slot, next, head])
-            .bool()
+        if compare_and_swap(e, head_slot, next, head)
         {
             e.vcall(queue, DECREMENT_COUNT_SLOT, &args![]);
             e.mem.set_u32(next + NODE_VAL, 0);
@@ -398,4 +396,14 @@ pub fn retire_node(e: &mut Engine, this: Ptr, node: u32) {
     if count == batch {
         e.call(QUEUE_INTERFACE_FREE_BATCH, &args![this]);
     }
+}
+
+/// The compare-and-swap of the word at `at` from `expected` to `new` (`004491c0`, the lock-free
+/// family's): whether it held `expected`.
+fn compare_and_swap(e: &mut Engine, at: u32, new: u32, expected: u32) -> bool {
+    typed_call!(
+        lockfree::FAMILY,
+        0x0044_91c0,
+        lockfree::node::compare_and_swap(e, Ptr::new(at), new, expected)
+    )
 }

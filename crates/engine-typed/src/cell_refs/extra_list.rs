@@ -177,7 +177,7 @@ fn delete_extra_data(e: &mut Engine, extra: u32) {
 
 /// The scalar deleting destructors' end: `operator delete` when bit 0 of `flags` is set.
 #[inline]
-fn free_when(e: &mut Engine, this: u32, flags: u32) -> u32 {
+pub(super) fn free_when(e: &mut Engine, this: u32, flags: u32) -> u32 {
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
