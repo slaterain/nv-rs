@@ -131,13 +131,31 @@ fn world(e: &mut Engine, control: [u32; 6]) {
     stand_in(e, CELL_TARGET, 4);
     e.register(0x00aa_14d0, |e, a| {
         log(e, 0x14d0, a);
-        e.mem.set_u8(a[0] + 0x2c, e.mem.u32(CONTROL + 20) as u8);
-        e.mem.set_u32(a[0] + 0x24, 0);
+        // As 00aa14d0 leaves it: good only with an open handle, the mode and buffer size from
+        // its words, no buffer (the access test asks for size 0).
+        let good = e.mem.u32(CONTROL + 20) as u8;
+        e.mem.set_u8(a[0] + 0x2c, good);
+        e.mem
+            .set_u32(a[0] + 0x24, if good != 0 { OPEN_HANDLE } else { 0 });
+        e.mem.set_u32(a[0] + 0x28, a[2]);
+        e.mem.set_u32(a[0] + 0x10, a[3]);
+        for field in [0x14, 0x18, 0x1c, 0x20] {
+            e.mem.set_u32(a[0] + field, 0);
+        }
         ret(a[0])
     });
     e.mem.set_u32(0x011a_c224, CELL_TARGET);
     e.mem.set_u32(0x011a_c228, CELL_TARGET);
 }
+
+/// x87 control words at 64-bit precision, one per rounding direction.
+const ROUND_NEAREST: u16 = 0x037f;
+const ROUND_DOWN: u16 = 0x077f;
+const ROUND_UP: u16 = 0x0b7f;
+const ROUND_CHOP: u16 = 0x0f7f;
+
+/// The handle the constructor's stand-in opens.
+const OPEN_HANDLE: u32 = 0x0f11_e0d0;
 
 /// The file fields from the case: mode, `m_uiPos`, read size, alloc size, good, `m_pFile`.
 fn file(e: &mut Engine, mode: u32, pos: u32, read_size: u32, alloc: u32, good: u32, f: u32) {
@@ -314,10 +332,11 @@ const BUFFERED: &[Input] = &[
     Input::Of(&[6, 0xc, 0x0e, 0x14, 0x20, 0x22]),
 ];
 
-fn buffered_setup() -> Setup {
-    Box::new(|e, c| {
+/// `mode` 0 (read) for the read, so its flush only drops the buffer; 1 (write) for the write.
+fn buffered_setup(mode: u32) -> Setup {
+    Box::new(move |e, c| {
         world(e, [c.word(4), c.word(4), 0, 0, 0, 0]);
-        file(e, 1, c.word(1), c.word(2), c.word(3), c.word(0), 0x77);
+        file(e, mode, c.word(1), c.word(2), c.word(3), c.word(0), 0x77);
         vec![THIS, DEST, c.word(5)]
     })
 }
@@ -327,13 +346,13 @@ fn buffered_read_and_write() {
     Diff::new(entry!(0x00aa_1750, ni_file::read(u32, u32, u32) -> u32))
         .family(&CRT)
         .inputs(BUFFERED)
-        .setup(buffered_setup())
+        .setup(buffered_setup(0))
         .run()
         .assert_same();
     Diff::new(entry!(0x00aa_1810, ni_file::write(u32, u32, u32) -> u32))
         .family(&CRT)
         .inputs(BUFFERED)
-        .setup(buffered_setup())
+        .setup(buffered_setup(1))
         .run()
         .assert_same();
 }
@@ -375,6 +394,18 @@ fn facts_block() {
     Diff::new(entry!(0x00aa_1920, ni_file::keep_system_facts()))
         .family(&CRT)
         .inputs(&[Input::Of(&[0, 0x0612_0c00]), Input::Of(&[0, 0x31])])
+        .setup(|e, c| {
+            world(e, [0, 0, c.word(0), c.word(1), 0, 0]);
+            vec![]
+        })
+        .run()
+        .assert_same();
+    // The frequency (2^40 and odd low bits) is inexact as a float, so each rounding direction
+    // stores another value (`FSTP dword` at 00aa1956).
+    Diff::new(entry!(0x00aa_1920, ni_file::keep_system_facts()))
+        .family(&CRT)
+        .control_words(&[ROUND_NEAREST, ROUND_DOWN, ROUND_UP, ROUND_CHOP])
+        .inputs(&[Input::Of(&[0x0612_0c00]), Input::Of(&[0, 0x31])])
         .setup(|e, c| {
             world(e, [0, 0, c.word(0), c.word(1), 0, 0]);
             vec![]

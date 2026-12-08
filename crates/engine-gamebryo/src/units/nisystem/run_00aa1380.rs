@@ -75,11 +75,13 @@ pub fn fn_00aa1920(e: &mut Engine) {
         let processors = e.mem.u32(base + 0x20);
         e.mem.set_u32(block, processors);
         e.call(API_QUERY_PERFORMANCE_FREQUENCY, &args![base + 4]);
-        // `FILD qword` then `FSTP float`: one rounding, from the exact integer.
+        // `FILD qword` then `FSTP float`: one rounding, from the exact integer, in the control word's
+        // rounding mode.
         let low = u64::from(e.mem.u32(base + 4));
         let high = u64::from(e.mem.u32(base + 8));
         let frequency = (high << 32 | low) as i64;
-        e.mem.set_u32(block + 4, (frequency as f32).to_bits());
+        let stored = engine_core::units::crt::cvt::fild64(frequency).store32();
+        e.mem.set_u32(block + 4, stored);
     });
     e.mem.set_u32(SYSTEM_FACTS_SLOT, block);
 }
@@ -800,6 +802,19 @@ mod system_facts_tests {
         assert_eq!(e.mem.u32(SYSTEM_FACTS_SLOT), block);
         assert_eq!(e.mem.u32(block), 6);
         assert_eq!(f32::from_bits(e.mem.u32(block + 4)), 4294967296.0);
+    }
+
+    /// `FSTP dword` at `00aa1956` rounds in the control word's direction: rounding up, the
+    /// frequency 2^32 + 1 becomes the next float above 2^32.
+    #[test]
+    fn the_frequency_rounds_in_the_control_words_direction() {
+        const ROUND_UP: u16 = 0x0a7f;
+        let mut e = engine();
+        let block = e.mem.alloc(8);
+        e.register_double(MEMORY_MANAGER_ALLOCATE, move |_, _| block.into_ret());
+        engine_core::units::crt::set_x87_control_word(&mut e, ROUND_UP);
+        e.call(0x00aa_1920, &args![]);
+        assert_eq!(f32::from_bits(e.mem.u32(block + 4)), 4294967296.0 + 512.0);
     }
 
     #[test]

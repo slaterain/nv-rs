@@ -439,7 +439,8 @@ pub fn keep_system_facts(e: &mut Engine) {
         let low = u64::from(e.mem.u32(frame + FACTS_FREQUENCY));
         let high = u64::from(e.mem.u32(frame + FACTS_FREQUENCY + 4));
         let frequency = (high << 32 | low) as i64;
-        e.mem.set_u32(block + 4, (frequency as f32).to_bits());
+        let stored = engine_core::units::crt::cvt::fild64(frequency).store32();
+        e.mem.set_u32(block + 4, stored);
     });
     e.mem.set_u32(SYSTEM_FACTS, block);
 }
