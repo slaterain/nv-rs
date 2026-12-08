@@ -17,7 +17,8 @@
 
 use super::{answer_of, float_ret, ret, Draw};
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Diff, Input};
+use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
+use engine_core::units::crt::set_x87_control_word;
 use engine_typed::cell_refs::{refr_ownership, CELL_REFS};
 
 const R_VT_FN: u32 = 0x00ff_c800;
@@ -476,4 +477,39 @@ fn calc_level() {
         .with(BYTES)
         .run()
         .assert_same();
+}
+
+/// A reference of the scale's smallest normal and then some (`0x00800004`) on a creature of a scale
+/// just over a half (`0x3f000001`): the exact product falls below the normal range, so the main
+/// thread's 24-bit `FMUL` rounds before `FSTP` rounds again (`0x00400002`), and the other threads'
+/// 53 bits round once (`0x00400003`).
+fn denormal_scale_reference(e: &mut Engine) -> u32 {
+    let r = world(e, 0).pool[0];
+    let mut d = Draw(7);
+    let creature = form(e, &mut d, 0x2b);
+    e.mem.set_u32(creature + F_CREATURE_SCALE, 0x3f00_0001);
+    e.mem.set_u32(r + BASE, creature);
+    e.mem.set_u32(r + SCALE, 0x0080_0004);
+    r
+}
+
+/// The Diff runs on the other threads only: the translation (`tes_object_refr_get_scale`) multiplies
+/// in plain `f64` and stores `0x00400003` under 24 bits too, where the exe's `FMUL` gives
+/// `0x00400002`.
+#[test]
+fn scale_rounds_by_thread() {
+    Diff::new(entry!(0x0056_7400, refr_ownership::scale(u32) -> f32))
+        .case()
+        .control_words(&[OTHER_THREADS])
+        .setup(|e, _| vec![denormal_scale_reference(e)])
+        .run()
+        .assert_same();
+    let [main, other] = [MAIN_THREAD, OTHER_THREADS].map(|control| {
+        let mut e = Engine::new_untyped_for_test();
+        let r = denormal_scale_reference(&mut e);
+        set_x87_control_word(&mut e, control);
+        refr_ownership::scale(&mut e, r).to_bits()
+    });
+    assert_eq!(main, 0x0040_0002);
+    assert_eq!(other, 0x0040_0003);
 }
