@@ -2731,11 +2731,11 @@ pub fn biped_anim_load_face_gen_model(e: &mut Engine, this: Ptr<BipedAnim>, slot
 /// [`biped_anim_load_face_gen_model`] that leaves the part lock once the `Meshes\<model path>`
 /// name is built, before the FaceGen manager is asked for the `.egm` file and the model: the
 /// fixes preset's part lock row (`crates/host`, #1474). The exe asks with the part lock held, so
-/// main (part lock, then the face-gen lock `011d5a9c` in `00652140`, or the model loader's map
-/// lock through `00659c70`) closes a cycle with an IO thread building a head (face-gen lock, then
-/// map lock) and a thread in `RemoveAllParts` (map lock, then part lock). Nothing after that
-/// point reads the slot or its model: the name is in this call's own buffer. The same calls in
-/// the same order; a slot without a model leaves the lock as the exe does.
+/// main (part lock, then the face-gen lock `011d5a9c` in `00652140`) closes a cycle with an IO
+/// thread building a head (face-gen lock, then the model loader's map lock) and a thread in
+/// `RemoveAllParts` (map lock, then part lock). Nothing after that point reads the slot or its
+/// model: the name is in this call's own buffer. The same calls in the same order; a slot
+/// without a model leaves the lock as the exe does.
 pub fn biped_anim_load_face_gen_model_leaving_the_part_lock_early(
     e: &mut Engine,
     this: Ptr<BipedAnim>,
