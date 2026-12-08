@@ -25,10 +25,10 @@ const IDLE_SIZE: u32 = 0x38;
 /// scene family's, `006e5cc0`, `0045cec0` the dispatch family's).
 /// The flag object (`011e07a8`) and its test (`0042ce10`).
 const FLAG_OBJECT_GLOBAL: u32 = 0x011e_07a8;
-/// `Animation::AddAnimation` (`00490400`), `PlayGroup` (`00494740`), the idle's sequence
+/// `Animation::AddAnimation` (`00490500`), `PlayGroup` (`00494740`), the idle's sequence
 /// (`00490e40`), the group byte speed (`00495520`), the sequence to group (`0048f7f0`) — not
 /// native.
-const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0400;
+const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0500;
 const ANIMATION_PLAY_GROUP: u32 = 0x0049_4740;
 const IDLE_SEQUENCE: u32 = 0x0049_0e40;
 /// The anim group's id (`0047d3b0`) and the idle form's byte and word (`005ff770`,

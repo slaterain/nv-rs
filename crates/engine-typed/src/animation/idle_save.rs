@@ -53,9 +53,9 @@ const SEQUENCE_SAVE_SIZE: u32 = 0x004e_fb10;
 const SEQUENCE_SAVE: u32 = 0x004e_fb20;
 const SEQUENCE_LOAD: u32 = 0x004e_fbc0;
 const SEQUENCE_SAVE_BASE_SIZE: u32 = 0x004e_faa0;
-/// The map's get-at (`0049c390`, this family's) and the animation group's add (`00490400`) and
-/// start (`004949a0`), not native.
-const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0400;
+/// The map's get-at (`0049c390`, this family's) and `Animation::AddAnimation` (`00490500`)
+/// and the group's start (`004949a0`), not native.
+const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0500;
 const ANIMATION_START_GROUP_OV2: u32 = 0x0049_49a0;
 /// The save buffer's field write (`00865e50`) and the load buffer's field read (`00864980`).
 const SAVE_BUFFER_FIELD: u32 = 0x0086_5e50;
@@ -145,7 +145,7 @@ pub fn idle_save_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
 // Typed from 004972a0
 /// Reads an idle's state back from the save game (the mirror of [`idle_save_state`]). Without a
 /// sequence in the save a state 0 becomes 1. With one, adds the idle's animation to
-/// `animation` (`00490400`) and then: state 2 starts the entry's sequence in the idle's section
+/// `animation` (`00490500`) and then: state 2 starts the entry's sequence in the idle's section
 /// (`cSkipNextBlend` set first) and keeps the sequence it returns; state 0 becomes 1; state 3
 /// keeps the entry's sequence without starting it. Finally loads the sequence's own data
 /// (`004efbc0(sequence, time)`) and skips the bytes the sequence's save size accounts for. The
