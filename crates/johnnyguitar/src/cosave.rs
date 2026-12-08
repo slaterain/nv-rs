@@ -13,8 +13,8 @@
 //! section is kept by xNVSE's keep row as any other plugin's. A carried record holding form ids
 //! holds the mod indexes of the co-save it came from, so (as xNVSE's keep row and JIP's carried
 //! records) it is written back only while today's files are the ones that co-save lists
-//! (`nvse::saveload::files_as_saved`); newer misc stats hold no form and always go back. The
-//! carried records are dropped at a new game and before a load.
+//! (`nvse::saveload::files_as_saved`); so is every carried record, since a layout nv-rs does not
+//! read may hold form ids. The carried records are dropped at a new game and before a load.
 
 use crate::systems::{land_remapping, misc_stats};
 use engine_core::prelude::*;
@@ -54,21 +54,17 @@ pub fn reset(e: &mut Engine) {
     }
 }
 
-/// Whether a carried record goes back whatever today's files are: the misc stats (names and
-/// values, no form).
-fn formless(c: &Chunk) -> bool {
-    c.kind == kind::MISC_STATS
-}
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/serialization.cpp:
 // SaveGameCallback.
 /// The save callback: the misc stats when a stat is made ([`misc_stats::serialize`]), then the
-/// remapped lands when there are any ([`land_remapping::serialize`]), then the carried records.
+/// remapped lands when there are any ([`land_remapping::serialize`]), then the carried records
+/// while today's files are the co-save's.
 pub fn save(e: &mut Engine, r: &mut Records) {
-    let carry = nvse::saveload::files_as_saved(e);
-    let carried: Vec<Chunk> = carried(e)
-        .map(|c| c.iter().filter(|c| carry || formless(c)).cloned().collect())
-        .unwrap_or_default();
+    let carried: Vec<Chunk> = if nvse::saveload::files_as_saved(e) {
+        carried(e).map(|c| c.to_vec()).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     misc_stats::serialize(e, r);
     if land_remapping::has_data_to_save(e) {
         r.open(kind::LAND_REMAP, VERSION);

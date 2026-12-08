@@ -192,8 +192,8 @@ fn a_record_cut_short_reads_its_whole_entries() {
 }
 
 /// What JohnnyGuitar passes over (newer misc stats; a newer land record; another type) is carried
-/// byte for byte after the lands' own record, in the order read. Under another file list only the
-/// misc stats (no form in them) go back. A new game drops them.
+/// byte for byte after the lands' own record, in the order read. Under another file list none of
+/// them goes back (a layout not read may hold form ids). A new game drops them.
 #[test]
 fn records_not_read_are_carried_to_the_next_save() {
     let mut e = game();
@@ -211,12 +211,9 @@ fn records_not_read_are_carried_to_the_next_save() {
     );
     let file = cosave(&[newer.clone(), own.clone(), other.clone(), stats.clone()]);
     load_file(&mut e, &file);
-    assert_eq!(
-        saved(&mut e),
-        vec![own.clone(), newer, other, stats.clone()]
-    );
+    assert_eq!(saved(&mut e), vec![own.clone(), newer, other, stats]);
     e.ext::<nvse::Nvse>().saveload.kept_mods = vec![b"Other.esm".to_vec()];
-    assert_eq!(saved(&mut e), vec![own, stats]);
+    assert_eq!(saved(&mut e), vec![own]);
     crate::cosave::reset(&mut e);
     crate::systems::on_message(&mut e, msg::NEW_GAME);
     assert!(saved(&mut e).is_empty());
