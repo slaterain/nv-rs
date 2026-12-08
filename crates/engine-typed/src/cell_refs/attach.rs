@@ -112,7 +112,7 @@ fn form_flags(e: &Engine, task: u32) -> u32 {
 
 /// The object a counted pointer at `at` holds (`00559450`).
 #[inline]
-fn held(e: &mut Engine, at: u32) -> u32 {
+pub(super) fn held(e: &mut Engine, at: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
 }
 

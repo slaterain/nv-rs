@@ -841,6 +841,7 @@ impl WalksCase for Diff {
                 0x0046_9860,
                 0x008d_6f30,
                 0x0093_3840,
+                0x0040_1000,
             ])
             // Read in place: the cell's list, a form's type, the reference's extra list.
             .ignore_calls(&[0x0096_04f0, 0x0040_1170, 0x005d_43c0])

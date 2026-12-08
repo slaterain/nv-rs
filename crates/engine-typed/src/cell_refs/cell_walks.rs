@@ -16,13 +16,16 @@
 //! reference's distance (`ST0`) at the running thread's precision, stored to a float; a door's
 //! radius is squared by `FMUL dword` and stored; the cell's water height is stored from `ST0`.
 
+use super::attach::held as first_word;
+use super::placeable_water::vector_new;
+use super::queue::parent_cell;
 use super::refr_members::{extra_list, form_type};
 use super::{
     base_form, is_actor, node_item, node_next, CELL_REFERENCES, FAMILY, GAME_LOADER_POINTER,
     SCRIPT_SET_ACTION_FLAG,
 };
 use crate::culling::layout::{NiNode, NiPoint3};
-use crate::{ai, ai_queries, crt, dispatch, extra_data, forms, game_update, pathing, save, scene};
+use crate::{ai, crt, dispatch, extra_data, forms, game_update, pathing, save, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_m32, x87_mul_store32, x87_quiet_bits, x87_store32, x87_sub};
@@ -170,10 +173,9 @@ const SITE_RESPAWN_EXTRA_LIST: u32 = 0x0054_e2a4;
 const SITE_KEEP_ASH_PILE: u32 = 0x0054_e421;
 const SITE_CLEAR_ASH_PILES: u32 = 0x0054_e4e1;
 /// The marker base form (a global), the player (a global), the reference's constructor and size,
-/// the game's allocator, the reference's base form and owner set, and the cell's `AddReference`.
+/// the reference's base form and owner set, and the cell's `AddReference`.
 const MARKER_FORM: u32 = 0x011c_3f40;
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
-const ALLOCATE: u32 = 0x0040_1000;
 const REFERENCE_SIZE: u32 = 0x68;
 const REFERENCE_CONSTRUCT: u32 = 0x0055_a2f0;
 const SET_BASE_FORM: u32 = 0x0057_5690;
@@ -251,18 +253,6 @@ fn form_flag_20(e: &mut Engine, reference: u32) -> bool {
 #[inline]
 fn form_flag_800(e: &mut Engine, reference: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, reference))
-}
-
-/// The word at `teleport` (`00559450`).
-#[inline]
-fn first_word(e: &mut Engine, at: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, at))
-}
-
-/// The vector constructor (`006815c0`, which answers `this`).
-#[inline]
-fn vector_new(e: &mut Engine, vector: u32) {
-    typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
 }
 
 fn copy_vector(e: &mut Engine, to: u32, from: u32) {
@@ -652,9 +642,11 @@ fn walk_through(e: &mut Engine, door: u32, ranges: Ranges, callback: u32, contex
     let at = e.call(TELEPORT_POSITION, &args![teleport]).u32();
     let target = e.call(TELEPORT_CELL, &args![teleport]).u32();
     let flt_max = pushed(e.global::<f32>(FLT_MAX_FLOAT));
-    e.call(
+    typed_call!(
+        FAMILY,
         0x0054_d4b0,
-        &args![
+        references_in_range_through_doors(
+            e,
             target,
             at,
             pushed(room),
@@ -662,9 +654,8 @@ fn walk_through(e: &mut Engine, door: u32, ranges: Ranges, callback: u32, contex
             flt_max,
             callback,
             context
-        ],
+        )
     )
-    .bool()
 }
 
 // Typed from 0054da00
@@ -1171,15 +1162,6 @@ pub fn first_marker_reference(e: &mut Engine, this: u32) -> u32 {
     found
 }
 
-#[inline]
-fn parent_cell(e: &mut Engine, reference: u32) -> u32 {
-    typed_call!(
-        ai_queries::FAMILY,
-        0x008d_6f30,
-        ai_queries::queries::word_at_40(e, reference)
-    )
-}
-
 /// The frame of [`new_marker_reference`]: the rotation at its start and the position after it.
 const MARKER_FRAME: u32 = 0x20;
 const MARKER_POSITION: u32 = 0x10;
@@ -1215,7 +1197,12 @@ pub fn new_marker_reference(e: &mut Engine, this: u32, source: u32) -> u32 {
                 determine_coc_placement(e, this, at, rotation)
             );
         }
-        let memory = e.call(ALLOCATE, &args![REFERENCE_SIZE]).u32();
+        let memory = typed_call!(
+            crt::FAMILY,
+            0x0040_1000,
+            crt::crt_a::operator_new(e, REFERENCE_SIZE)
+        )
+        .addr();
         let reference = if memory != 0 {
             e.call(REFERENCE_CONSTRUCT, &args![memory]).u32()
         } else {
