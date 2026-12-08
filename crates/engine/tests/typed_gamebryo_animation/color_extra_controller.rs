@@ -259,8 +259,7 @@ fn scalar_deleting_destructor_releases_and_deletes_on_bit_0() {
             e.mem.set_u32(this.wrapping_add(EXTRA_DATA), extra);
         }
         let name = if config & 2 != 0 {
-            let handle = e.mem.alloc(0x10).wrapping_add(8);
-            handle
+            e.mem.alloc(0x10).wrapping_add(8)
         } else {
             e.mem.u32(EMPTY_FIXED_STRING)
         };
