@@ -154,7 +154,6 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0045_0f90, false, NONE),
     (0x0056_8e50, false, MAYBE_OBJECT), // the door's teleport
     (0x0043_a2b0, false, MAYBE_OBJECT),
-    (0x0055_1480, false, NONE),
     (0x0056_7400, true, FLOATS), // the scale
     (0x0044_0490, false, NONE),
     (0x0056_59f0, false, NONE),
@@ -294,6 +293,9 @@ fn load_stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[1] + 4, a[0]);
         ret(a[1])
     });
+    // The door cell's extra data lookup (`00410220`, under `SetLowestProcessToMiddleLow`, which
+    // runs as itself): an entry of the pattern, whose count it raises.
+    e.register(0x0041_0220, |e, _| ret(object(e, 0)));
     // The rotation built for the reference (`0056fa00`): its block, a word in it.
     e.register(0x0056_fa00, |e, a| {
         e.mem.set_u32(a[1], a[0]);
@@ -562,10 +564,11 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
     r
 }
 
-const LOAD_SEEDS: std::ops::Range<u32> = 0..256;
+const LOAD_SEEDS: std::ops::Range<u32> = 0..512;
 
 /// The functions the load reaches by `typed_call!` that run in other tests: they stand in here.
 const BY_ADDRESS: &[u32] = &[
+    0x0041_0220,
     0x0042_ce10,
     0x0041_fbe0,
     0x0041_3f90,

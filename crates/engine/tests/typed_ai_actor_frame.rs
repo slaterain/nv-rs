@@ -229,7 +229,6 @@ fn stand_ins(e: &mut Engine) {
         log(e, 0x1b | 0x0010_0000, x);
         ret(e.mem.u32(ANSWERS + 4 * 0x1b))
     });
-    e.register(0x0054_ddd0, logged::<0x1c>);
     e.register(0x0057_3800, logged::<0x1d>);
     // The timed update and the magic update (`008b3230`, `008c3c40`, this family's) run on both
     // sides: their callees by address, and the other families' they call (by address here), log their
@@ -743,6 +742,8 @@ const BY_ADDRESS: &[u32] = &[
     0x007f_a950,
     0x0042_16d0,
     0x0047_cdb0,
+    // The cell's interior bit (the game update family's), under `GetWorldSpace`.
+    0x0042_5fd0,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in

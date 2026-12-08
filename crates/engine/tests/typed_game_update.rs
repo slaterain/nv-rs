@@ -6670,8 +6670,9 @@ const CF_R_LAST: u32 = 0x7c;
 /// The one-instruction readers and the getters the typed code does in place that the translations
 /// call: the cell's state (`00450fd0`), the frame timer's seconds (`0084d030`), a light's packed
 /// colour (`005e3fc0`), a form's texture (`0059bb30`), the sky's float (`00644950`), the player's
-/// emittance source (`005454d0`), with the family's list.
+/// emittance source (`005454d0`), the frustum test's word (`00552380`), with the family's list.
 const CF_IN_PLACE: &[u32] = &[
+    0x0055_2380,
     0x0045_0fd0,
     0x0084_d030,
     0x005e_3fc0,

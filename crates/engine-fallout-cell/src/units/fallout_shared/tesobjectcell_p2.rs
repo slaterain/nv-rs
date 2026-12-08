@@ -6155,13 +6155,14 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
 // Translated from 0054fb20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// cdecl `(x1, y1, x2, y2)`: the distance between two points in the plane,
 /// the square root (`004019b0`) of the sum of the squared differences, each
-/// step rounded to `float`.
+/// step an x87 instruction at the thread's precision stored to a `float` (a
+/// square below the float range is rounded twice at 24 bits).
 pub fn fn_0054fb20(e: &mut Engine, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
-    let dx = x1 - x2;
-    let dy = y1 - y2;
-    let dx = dx * dx;
-    let dy = dy * dy;
-    let sum = dx + dy;
+    let dx = x87_store32(x87_sub(x87_load32(x1.to_bits()), x87_m32(x2.to_bits())));
+    let dy = x87_store32(x87_sub(x87_load32(y1.to_bits()), x87_m32(y2.to_bits())));
+    let dx = x87_mul_store32(dx, dx);
+    let dy = x87_mul_store32(dy, dy);
+    let sum = f32::from_bits(x87_store32(x87_add(x87_load32(dx), x87_m32(dy))));
     e.call(SQUARE_ROOT, &args![sum]).f32()
 }
 
@@ -6247,10 +6248,13 @@ const REGION_TEST_IDS: u32 = 0x004f_5f80;
 const DOUBLE_ZERO: u32 = 0x0101_2060;
 const DOUBLE_ONE: u32 = 0x0101_2070;
 
-/// One area of a region: its scale at the query, clamped to 1, folded into the
-/// running maximum with [`FLOAT_LARGER`].
-fn fold_area_scale(e: &mut Engine, area: Ptr, target: u32, accumulated: f32) -> f32 {
+/// The area of the list node `area_node`: its scale at the query, clamped to
+/// 1, folded into the running maximum with [`FLOAT_LARGER`]. The node's item is
+/// asked for each use, as the exe asks it.
+fn fold_area_scale(e: &mut Engine, area_node: u32, target: u32, accumulated: f32) -> f32 {
+    let area = node_item(e, area_node);
     let id = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, area));
+    let area = node_item(e, area_node);
     let mut scale = e
         .call(REGION_AREA_SCALE, &args![area, target, id as f32])
         .f32();
@@ -6296,15 +6300,16 @@ pub fn tes_object_cell_get_scale_based_on_location(
         if node == 0 {
             break;
         }
-        let region = node_item(e, node);
-        if region.is_null() {
+        if node_item(e, node).is_null() {
             break;
         }
+        let region = node_item(e, node);
         if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, region)) {
             node = node_next(e, node);
             continue;
         }
         let mut accumulated = 0.0f32;
+        let region = node_item(e, node);
         let data_list = e.call(WORD_AT_18, &args![region]).u32();
         let data = e
             .call(REGION_DATA_LIST_FIND, &args![data_list, data_type])
@@ -6330,8 +6335,7 @@ pub fn tes_object_cell_get_scale_based_on_location(
             && !node_item(e, area_node).is_null()
             && not_greater(accumulated as f64, zero)
         {
-            let area = node_item(e, area_node);
-            accumulated = fold_area_scale(e, area, target, accumulated);
+            accumulated = fold_area_scale(e, area_node, target, accumulated);
             area_node = node_next(e, area_node);
         }
         if accumulated as f64 <= zero {
@@ -6384,8 +6388,7 @@ pub fn tes_object_cell_get_scale_based_on_location(
             }
         }
         while area_node != 0 && !node_item(e, area_node).is_null() {
-            let area = node_item(e, area_node);
-            accumulated = fold_area_scale(e, area, target, accumulated);
+            accumulated = fold_area_scale(e, area_node, target, accumulated);
             area_node = node_next(e, area_node);
         }
         best_scale = e.call(FLOAT_SMALLER, &args![best_scale, accumulated]).f32();
@@ -6746,7 +6749,7 @@ const STRING_LENGTH: u32 = 0x0044_a670;
 const WORD_AT_4: u32 = 0x0040_3df0;
 const STATIC_OBJECT_011CA130: u32 = 0x011c_a130;
 const CELL_FN_451CB0: u32 = 0x0045_1cb0;
-/// `sprintf` into a text buffer `(buffer, format, ...)` (cdecl).
+/// `sprintf` into a string object `(string, format, ...)` (cdecl).
 const FORMAT_TEXT: u32 = 0x0040_6f60;
 /// The formats of `fn_00551790`: interior cell, exterior cell in a world
 /// space, exterior cell without one.
@@ -7377,7 +7380,7 @@ pub fn fn_00551740(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u32 {
 
 // Translated from 00551790 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESObjectCELL::GetFormDetailedString` (Xbox PDB), `ret 4`: formats the
-/// cell into the text `buffer` with `00406f60`: an interior cell as
+/// cell into the string object `buffer` with `00406f60`: an interior cell as
 /// (name, form id), an exterior cell in a world space as (name, form id, x,
 /// y, world space name, world space form id), one without a world space as
 /// (name, form id, x, y). The name is the virtual slot `0x130`.

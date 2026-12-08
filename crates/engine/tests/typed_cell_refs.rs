@@ -7147,18 +7147,28 @@ const XE_NOTED: &[u32] = &[
     XE_SLOT_FN,
 ];
 
-/// `TESObjectCELL::GetWorldSpace`: none for a cell with bit 4 set, else another word.
-fn xe_world_space(_: &mut Engine, a: &[u32]) -> Ret {
-    ret(if a[0] & 0x10 != 0 { 0 } else { a[0] ^ 0x100 })
+/// The cell `SetStartingWorldOrCellForRef`'s reference answers: none (0), an exterior cell with a
+/// world space (0x2000), or an interior one, whose word at +0xc0 `GetWorldSpace` does not read
+/// (0x2010).
+fn xe_cell(e: &mut Engine, kind: u32) -> u32 {
+    if kind == 0 {
+        return 0;
+    }
+    let cell = xd_block(e, 0x100, 0x5c);
+    let interior = kind & 0x10 != 0;
+    e.mem
+        .set_u8(cell + 0x24, if interior { 0x6b } else { 0x6a });
+    let space = xe_object(e);
+    e.mem.set_u32(cell + 0xc0, space);
+    cell
 }
 
-/// The part 2 range's stand-ins (`xd_stand_ins` holds them): the counted callees, the world
-/// space, the list remove, the package's two flags and the reference's cell from the setup's words.
+/// The part 2 range's stand-ins (`xd_stand_ins` holds them): the counted callees, the list remove,
+/// the package's two flags and the reference's cell from the setup's words.
 fn xe_stand_ins(e: &mut Engine) {
     for &addr in XE_NOTED {
         e.register(addr, noted);
     }
-    e.register(0x0054_ddd0, xe_world_space);
     e.register(0x0067_4d40, |e, _| ret(e.mem.u32(XE_PACKAGE_FLAGS) & 1));
     e.register(
         0x0067_4e40,
@@ -7352,15 +7362,18 @@ impl XeShapes for Diff {
     }
 
     /// `SetStartingWorldOrCellForRef`: a reference whose `TESChildCell` answers no cell, a cell with
-    /// a world space or one without, with an extra data of type 0x49 placed or not.
+    /// a world space or one without ([`xe_cell`]), with an extra data of type 0x49 placed or not.
     fn xe_for_ref(self) -> Diff {
         self.extra_data_case()
+            // The cell's interior bit (the game update family's), under `GetWorldSpace`.
+            .goes_by_address(&[0x0042_5fd0])
             .max_cases(EXTRA_SEEDS.len() * 3)
             .inputs(&[Input::Of(EXTRA_SEEDS), Input::Of(&[0, 0x2000, 0x2010])])
             .setup(|e, case| {
                 let w = xd_world(e, case.word(0));
                 place_kind(e, &w, case.word(0), 0x49);
-                e.mem.set_u32(XE_CELL, case.word(1));
+                let cell = xe_cell(e, case.word(1));
+                e.mem.set_u32(XE_CELL, cell);
                 let reference = xe_object(e);
                 let child_vtable = e.mem.alloc(0x10);
                 e.mem.set_u32(child_vtable, XE_CELL_FN);
@@ -12627,7 +12640,7 @@ fn xs_stand_ins(e: &mut Engine) {
     }
     with!(xs_hit:
         0x0043_a8f0, 0x0043_a930, 0x0043_a9a0, 0x0083_f280, 0x0083_f3e0, 0x0083_f680, 0x0042_5ff0,
-        0x0054_ddd0, 0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0056_7490, 0x0086_5e70,
+        0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0056_7490, 0x0086_5e70,
         0x0086_5f20, 0x0086_5ff0, 0x0086_5f60, 0x0086_5db0, 0x0086_5df0, 0x0086_cf00, 0x0084_5cc0,
         0x005a_e3d0, 0x009a_5f90, 0x009a_5ff0, 0x0043_5e40, 0x005a_9db0, 0x005a_9f20, 0x005a_8b80,
         0x005a_8bc0, 0x005a_bf60, 0x005a_a090, 0x0047_5920, 0x0047_59a0, 0x0040_a1e0, 0x0082_54c0,
@@ -12856,6 +12869,11 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
                 e.mem.set_u32(x + offset, 0);
             }
         }
+        // A persistent cell's cell is a block of the pool, not a word of the payload page: the
+        // save reads its flags and world space (`GetWorldSpace`), then the world space's id.
+        if e.mem.u32(x + 4) == 0x0c && (0x1000..0x2000).contains(&e.mem.u32(x + 0xc)) {
+            e.mem.set_u32(x + 0xc, pool[0]);
+        }
         match e.mem.u32(x + 4) {
             // A list of three nodes, each holding none, a record whose first word is 0, or a record
             // whose first word is a block of the pool (as an id, the lookup finds some).
@@ -12994,6 +13012,8 @@ fn xs_save_game() {
         extra_data::save_game::save_game(u32, u32, u32)
     ))
     .xs_old()
+    // The persistent cell's interior bit (the game update family's), under `GetWorldSpace`.
+    .goes_by_address(&[0x0042_5fd0])
     .run()
     .assert_same();
 }
@@ -13300,7 +13320,6 @@ fn the_save_and_load_worlds_reach_every_branch() {
             0x0083_f680,
             0x0042_5ff0,
             0x0042_dee0,
-            0x0054_ddd0,
             0x0054_ca90,
             0x0054_8230,
             0x005f_36f0,
