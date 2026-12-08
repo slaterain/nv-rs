@@ -17,6 +17,7 @@
 //! radius is squared by `FMUL dword` and stored; the cell's water height is stored from `ST0`.
 
 use super::attach::held as first_word;
+use super::cell_file::{is_interior, lock_enter, lock_leave};
 use super::placeable_water::vector_new;
 use super::queue::parent_cell;
 use super::refr_members::{extra_list, form_type};
@@ -152,8 +153,6 @@ const REFERENCE_LOCK: u32 = 0x0056_9250;
 const REFERENCE_TEST_565450: u32 = 0x0056_5450;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
 const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
-/// The cell's world space (`TESObjectCELL::GetWorldSpace`).
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 /// The form types the reattach check treats apart: containers, the actor bases' range, the type
 /// 0x1d forms that may be reset and the type 0x26 ones that are emptied.
 const FORM_TYPE_CONTAINER: u8 = 0x1b;
@@ -197,38 +196,10 @@ const NODE_FLAG_100000: u32 = 0x0055_2470;
 const SYNCHRONIZE: u32 = 0x00c6_c3d0;
 const SYNCHRONIZE_MODE: u32 = 2;
 
-/// The cell's reference lock taken and given back (`00541ac0`, `00541ae0`).
-#[inline]
-fn lock_enter(e: &mut Engine, cell: u32) {
-    typed_call!(
-        game_update::FAMILY,
-        0x0054_1ac0,
-        game_update::cells::cell_lock_enter(e, cell)
-    );
-}
-
-#[inline]
-fn lock_leave(e: &mut Engine, cell: u32) {
-    typed_call!(
-        game_update::FAMILY,
-        0x0054_1ae0,
-        game_update::cells::cell_lock_leave(e, cell)
-    );
-}
-
 /// The list's end (`008256d0`: both of the node's words 0).
 #[inline]
 fn node_is_end(e: &mut Engine, node: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
-}
-
-#[inline]
-fn is_interior(e: &mut Engine, cell: u32) -> bool {
-    typed_call!(
-        game_update::FAMILY,
-        0x0042_5fd0,
-        game_update::frame::cell_is_interior(e, cell)
-    )
 }
 
 #[inline]
@@ -905,7 +876,12 @@ fn respawn(e: &mut Engine, cell: u32, actor: u32) {
         e.vcall(actor, SLOT_START_POSITION, &args![placed]);
         let back = e.vcall(actor, SLOT_START_CELL, &args![]).u32() == cell || {
             let world = e.vcall(actor, SLOT_START_WORLD, &args![]).u32();
-            world == e.call(CELL_WORLD_SPACE, &args![cell]).u32()
+            world
+                == typed_call!(
+                    FAMILY,
+                    0x0054_ddd0,
+                    super::cell_members::world_space(e, cell)
+                )
                 && holds_point(e, cell, placed.addr())
         };
         if back {

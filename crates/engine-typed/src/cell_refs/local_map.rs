@@ -18,6 +18,7 @@
 //! precision (`x87_add`, `x87_sub`, `x87_div`), each stored with `FSTP dword`; the float constants
 //! the exe moves with `FLD dword`/`FSTP dword` are quieted as that pair quiets them.
 
+use super::cell_file::is_interior;
 use super::load_3d::held;
 use super::FAMILY;
 use crate::native::to_float;
@@ -317,15 +318,6 @@ fn cell_child(e: &mut Engine, cell: u32, index: u32) -> u32 {
         multibound::FAMILY,
         0x0045_6fc0,
         multibound::getters::cell_child(e, Ptr::new(cell), index)
-    )
-}
-
-/// Whether the cell is an interior (`00425fd0`).
-fn is_interior(e: &mut Engine, cell: u32) -> bool {
-    typed_call!(
-        game_update::FAMILY,
-        0x0042_5fd0,
-        game_update::frame::cell_is_interior(e, cell)
     )
 }
 

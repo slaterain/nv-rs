@@ -25,9 +25,8 @@ const WORLD_LOCATION_CELL_OR_WORLD: u32 = 0x0052_7990;
 const WORLD_SPACE_KEY_FOR_COORD: u32 = 0x0058_7440;
 const WORLD_SPACE_CELL_FROM_COORD: u32 = 0x0058_7550;
 /// `TESObjectCELL` accessors: `00425fd0` (tested before the worldspace is asked for),
-/// `GetWorldSpace`, `GetDataX`, `GetDataY`; and `00587410(x, y)` builds the cell key.
+/// `GetDataX`, `GetDataY`; and `00587410(x, y)` builds the cell key.
 const CELL_TEST: u32 = 0x0042_5fd0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_DATA_X: u32 = 0x0054_4c30;
 const CELL_DATA_Y: u32 = 0x0054_4c60;
 const CELL_KEY_FROM_GRID: u32 = 0x0058_7410;
@@ -701,7 +700,11 @@ pub fn setup_data(
         let list = typed_call!(FAMILY, 0x006d_6f40, super::navmesh::potential_info(e, cell));
         e.set(this, PathingLocation::unknown_14, list);
         if cell != 0 && !e.call(CELL_TEST, &args![cell]).bool() {
-            let cell_world_space = e.call(CELL_WORLD_SPACE, &args![cell]).u32();
+            let cell_world_space = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_ddd0,
+                crate::cell_refs::cell_members::world_space(e, cell)
+            );
             e.set(this, PathingLocation::world_space, cell_world_space);
             let grid_y = e.call(CELL_DATA_Y, &args![cell]).u32();
             let grid_x = e.call(CELL_DATA_X, &args![cell]).u32();

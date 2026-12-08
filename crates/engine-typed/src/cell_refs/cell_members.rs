@@ -24,6 +24,7 @@
 //! with `FILD` and stored to floats, the far corner a sum at the thread's precision. The scale by
 //! location only loads, stores and compares floats.
 
+use super::cell_file::{form_id, is_interior};
 use super::{extra_list, node_item, node_next, FAMILY};
 use crate::native::to_float;
 use crate::{ai, crt, dispatch, draw_f, extra_data, forms, game_update, pathing};
@@ -154,22 +155,6 @@ const FORMAT_TEXT: u32 = 0x0040_6f60;
 const FORMAT_INTERIOR: u32 = 0x0102_f0d8;
 const FORMAT_EXTERIOR: u32 = 0x0102_f0a8;
 const FORMAT_NO_WORLD: u32 = 0x0102_f088;
-
-/// Whether the cell is interior (`00425fd0`).
-#[inline]
-fn is_interior(e: &mut Engine, cell: u32) -> bool {
-    typed_call!(
-        game_update::FAMILY,
-        0x0042_5fd0,
-        game_update::frame::cell_is_interior(e, cell)
-    )
-}
-
-/// A form's id (`0084e3a0`).
-#[inline]
-fn form_id(e: &mut Engine, form: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form))
-}
 
 /// A form's flags (`0044ddc0`).
 #[inline]

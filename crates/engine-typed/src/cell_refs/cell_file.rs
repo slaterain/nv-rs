@@ -86,21 +86,13 @@ const FILE_THREAD_SAFE_FILE: u32 = 0x0047_39b0;
 const FILE_FORM_WANTED: u32 = 0x0047_3ff0;
 /// `TESWorldSpace::FindCellInFile` (Xbox PDB) `(world space, file, x, y)`: overridable.
 const WORLD_SPACE_FIND_CELL_IN_FILE: u32 = 0x0058_54f0;
-/// The cell's offsets in its file (interior: `0054deb0`, `0054de40`) and its world space.
-const CELL_INTERIOR_OFFSET: u32 = 0x0054_deb0;
-const CELL_FILE_OFFSET: u32 = 0x0054_de40;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 /// `TESObjectCELL::IsFormCellChild` (Xbox PDB) `cdecl(record)`, and the cdecl test of a form type
 /// the cell holds under it.
 const IS_FORM_CELL_CHILD: u32 = 0x0055_4810;
 const CELL_CHILD_TYPE_TEST: u32 = 0x0055_48a0;
-/// The cell's temp data flag (`00551420` reads, `00551440(flag)` writes), its state, the slot it
-/// runs once its temp data is in (0x88), and the cdecl `(flag)` around the load.
-const CELL_HAS_TEMP_DATA: u32 = 0x0055_1420;
-const CELL_SET_TEMP_DATA: u32 = 0x0055_1440;
+/// The cell's state and the slot it runs once its temp data is in (0x88).
 const CELL_STATE: u32 = 0x0045_0fd0;
 const CELL_SLOT_AFTER_TEMP_DATA: u32 = 0x88;
-const LOADING_TEMP_DATA: u32 = 0x0055_16a0;
 /// The cell's state from which a file that cannot be read does not fail the load.
 const CELL_STATE_LOADED: i32 = 2;
 /// The count of a list's non-null items (`(list)`).
@@ -174,10 +166,8 @@ const SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
 /// The base form's `TESActorBaseData` (+0x30).
 const ACTOR_BASE_DATA: u32 = 0x30;
 
-/// The unit's cell pointer (a global), and the tracked cell's getter and setter (`cdecl(cell)`).
+/// The unit's cell pointer (a global).
 const CLEARED_CELL_POINTER: u32 = 0x011c_a080;
-const TRACKED_CELL: u32 = 0x0055_10f0;
-const SET_TRACKED_CELL: u32 = 0x0055_1100;
 
 /// The record header the file stands at (`00462270`).
 #[inline]
@@ -229,8 +219,9 @@ fn no_masters(e: &mut Engine, file: u32) -> bool {
     )
 }
 
+/// A form's id (`0084e3a0`).
 #[inline]
-fn form_id(e: &mut Engine, form: u32) -> u32 {
+pub(super) fn form_id(e: &mut Engine, form: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, form))
 }
 
@@ -239,8 +230,9 @@ fn is_cell_child(e: &mut Engine, record: u32) -> bool {
     e.call(IS_FORM_CELL_CHILD, &args![record]).bool()
 }
 
+/// Whether the cell is interior (`00425fd0`).
 #[inline]
-fn is_interior(e: &mut Engine, cell: u32) -> bool {
+pub(super) fn is_interior(e: &mut Engine, cell: u32) -> bool {
     typed_call!(
         game_update::FAMILY,
         0x0042_5fd0,
@@ -257,8 +249,9 @@ fn get_file(e: &mut Engine, form: u32, index: i32) -> u32 {
     )
 }
 
+/// The cell's reference lock taken and given back (`00541ac0`, `00541ae0`).
 #[inline]
-fn lock_enter(e: &mut Engine, cell: u32) {
+pub(super) fn lock_enter(e: &mut Engine, cell: u32) {
     typed_call!(
         game_update::FAMILY,
         0x0054_1ac0,
@@ -267,7 +260,7 @@ fn lock_enter(e: &mut Engine, cell: u32) {
 }
 
 #[inline]
-fn lock_leave(e: &mut Engine, cell: u32) {
+pub(super) fn lock_leave(e: &mut Engine, cell: u32) {
     typed_call!(
         game_update::FAMILY,
         0x0054_1ae0,
@@ -310,12 +303,20 @@ pub fn find_in_master_file(e: &mut Engine, this: u32, file: u32) -> bool {
         return false;
     }
     if is_interior(e, this) {
-        let offset = e.call(CELL_INTERIOR_OFFSET, &args![this]).u32();
+        let offset = typed_call!(
+            FAMILY,
+            0x0054_deb0,
+            super::cell_members::interior_data_word_28(e, this)
+        );
         if offset != 0 {
             e.call(FILE_SET_OFFSET, &args![file, offset]);
         }
     } else {
-        let world = e.call(CELL_WORLD_SPACE, &args![this]).u32();
+        let world = typed_call!(
+            FAMILY,
+            0x0054_ddd0,
+            super::cell_members::world_space(e, this)
+        );
         if world != 0 {
             let y = typed_call!(
                 game_update::FAMILY,
@@ -345,7 +346,11 @@ pub fn find_in_master_file(e: &mut Engine, this: u32, file: u32) -> bool {
 /// state is above 2 or the cell is interior. When all loaded, the cell's flag is set and its slot
 /// 0x88 runs with the save object's flag toggled around it. Whether all loaded.
 pub fn load_all_temp_data(e: &mut Engine, this: u32) -> bool {
-    if e.call(CELL_HAS_TEMP_DATA, &args![this]).bool() {
+    if typed_call!(
+        FAMILY,
+        0x0055_1420,
+        super::cell_members::has_temp_data(e, this)
+    ) {
         return true;
     }
     let mut all_loaded = true;
@@ -357,7 +362,11 @@ pub fn load_all_temp_data(e: &mut Engine, this: u32) -> bool {
         if file != 0 && is_master(e, file) {
             let mut positioned = false;
             let offset = if no_masters(e, file) {
-                e.call(CELL_FILE_OFFSET, &args![this]).u32()
+                typed_call!(
+                    FAMILY,
+                    0x0054_de40,
+                    super::cell_members::interior_word_c0(e, this)
+                )
             } else {
                 0
             };
@@ -383,7 +392,11 @@ pub fn load_all_temp_data(e: &mut Engine, this: u32) -> bool {
     if !all_loaded {
         return false;
     }
-    e.call(CELL_SET_TEMP_DATA, &args![this, 1u8]);
+    typed_call!(
+        FAMILY,
+        0x0055_1440,
+        super::cell_members::set_has_temp_data(e, this, 1)
+    );
     let save = e.global::<u32>(SAVE_GAME_POINTER);
     let flag = typed_call!(
         draw::FAMILY,
@@ -479,7 +492,11 @@ pub fn load_temp_data_from_file(e: &mut Engine, this: u32, file: u32) -> bool {
     {
         record = next_record(e, file);
     }
-    e.call(LOADING_TEMP_DATA, &args![1u8]);
+    typed_call!(
+        FAMILY,
+        0x0055_16a0,
+        super::cell_members::set_thread_byte_25d(e, 1)
+    );
     let saved = set_loader_flag(e, 0);
     let mut loaded = true;
     while record != 0 {
@@ -528,7 +545,11 @@ pub fn load_temp_data_from_file(e: &mut Engine, this: u32, file: u32) -> bool {
             record = next_record(e, file);
         }
     }
-    e.call(LOADING_TEMP_DATA, &args![0u8]);
+    typed_call!(
+        FAMILY,
+        0x0055_16a0,
+        super::cell_members::set_thread_byte_25d(e, 0)
+    );
     let loader = e.global::<u32>(GAME_LOADER_POINTER);
     e.call(LOADER_SET_FLAG, &args![loader, saved]);
     e.set_global(TEMP_DATA_CELL, 0u32);
@@ -608,7 +629,11 @@ pub fn unload_temp_data(e: &mut Engine, this: u32) {
     if nav_meshes != 0 {
         unload_nav_meshes(e, nav_meshes);
     }
-    e.call(CELL_SET_TEMP_DATA, &args![this, 0u8]);
+    typed_call!(
+        FAMILY,
+        0x0055_1440,
+        super::cell_members::set_has_temp_data(e, this, 0)
+    );
 }
 
 /// One reference of [`unload_temp_data`]'s walk, once it left the cell's list.
@@ -889,7 +914,11 @@ pub fn forget_cell(e: &mut Engine, cell: u32) {
     if cell == e.global::<u32>(CLEARED_CELL_POINTER) {
         e.set_global(CLEARED_CELL_POINTER, 0u32);
     }
-    if e.call(TRACKED_CELL, &args![]).u32() == cell {
-        e.call(SET_TRACKED_CELL, &args![0u32]);
+    if typed_call!(FAMILY, 0x0055_10f0, super::cell_members::tracked_cell(e)) == cell {
+        typed_call!(
+            FAMILY,
+            0x0055_1100,
+            super::cell_members::set_tracked_cell(e, 0)
+        );
     }
 }

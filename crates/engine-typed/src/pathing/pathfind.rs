@@ -50,7 +50,6 @@ const CELL_LIST_DESTRUCT: u32 = 0x006c_6de0;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 const CELL_GET_DATA_X: u32 = 0x0054_4c30;
 const CELL_GET_DATA_Y: u32 = 0x0054_4c60;
-const CELL_GET_WORLDSPACE: u32 = 0x0054_ddd0;
 const WORLDSPACE_GET_CELL_FROM_COORD: u32 = 0x0058_75a0;
 const FLOAT_MAXIMUM_NEGATIVE: u32 = 0x0101_5f5c;
 const CELL_WIDTH: u32 = 0x0101_7a10;
@@ -65,7 +64,6 @@ const TES_EXTERIOR_CELL_COUNT: u32 = 0x0045_3980;
 const TES_EXTERIOR_CELL_AT: u32 = 0x0045_9470;
 const FORM_TYPE: u32 = 0x0040_1170;
 const ARRAY_SET_RESERVED_SIZE: u32 = 0x0084_b5c0;
-const CELL_QUERY_FORWARD: u32 = 0x0054_dc00;
 const U16_ARRAY_ELEMENT: u32 = 0x005e_eda0;
 const SCRATCH_OBJECT_CONSTRUCT: u32 = 0x0069_af30;
 const SCRATCH_OBJECT_DESTRUCT: u32 = 0x0069_af60;
@@ -1285,7 +1283,11 @@ pub fn collect_navmeshes(
                                 p(search_maximum).cast::<NiPoint3>()
                             )
                         ) {
-                            let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
+                            let worldspace = typed_call!(
+                                crate::cell_refs::FAMILY,
+                                0x0054_ddd0,
+                                crate::cell_refs::cell_members::world_space(e, cell)
+                            );
                             let neighbour = e
                                 .call(
                                     WORLDSPACE_GET_CELL_FROM_COORD,
@@ -1486,9 +1488,19 @@ pub fn collect_navmeshes(
                                 let same_place = if e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
                                     navmesh_cell == cell
                                 } else {
-                                    let own = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
-                                    let other =
-                                        e.call(CELL_GET_WORLDSPACE, &args![navmesh_cell]).u32();
+                                    let own = typed_call!(
+                                        crate::cell_refs::FAMILY,
+                                        0x0054_ddd0,
+                                        crate::cell_refs::cell_members::world_space(e, cell)
+                                    );
+                                    let other = typed_call!(
+                                        crate::cell_refs::FAMILY,
+                                        0x0054_ddd0,
+                                        crate::cell_refs::cell_members::world_space(
+                                            e,
+                                            navmesh_cell
+                                        )
+                                    );
                                     own == other
                                 };
                                 if same_place {
@@ -1678,11 +1690,17 @@ pub fn form_cell_query(
     if cell == 0 {
         return 0;
     }
-    e.call(
-        CELL_QUERY_FORWARD,
-        &args![cell, argument, distance, results],
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_dc00,
+        crate::cell_refs::cell_walks::door_references_near(
+            e,
+            cell,
+            argument,
+            distance,
+            results.addr()
+        )
     )
-    .u32()
 }
 
 // Superseded at 006d93d0 by pathfind_misc::boxes_overlap (kept for its callers).

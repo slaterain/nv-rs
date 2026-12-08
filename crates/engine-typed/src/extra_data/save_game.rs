@@ -86,7 +86,6 @@ const TOPIC_NEW: u32 = 0x0083_da50;
 const TOPIC_LOAD: u32 = 0x0083_f680;
 const TOPIC_CHECK: u32 = 0x0096_11e0;
 const TOPIC_DELETE: u32 = 0x0042_5ff0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_REMOVE_REFERENCE: u32 = 0x0054_ca90;
 const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
@@ -420,7 +419,11 @@ pub fn save_game(e: &mut Engine, this: u32, flags: u32, reference: u32) {
                     let cell = cast_extra(e, extra, RTTI_EXTRA_PERSISTENT_CELL);
                     let data = word_at(e, cell, EXTRA_PAYLOAD);
                     let id = if data != 0 {
-                        let world = e.call(CELL_WORLD_SPACE, &args![data]).u32();
+                        let world = typed_call!(
+                            cell_refs::FAMILY,
+                            0x0054_ddd0,
+                            cell_refs::cell_members::world_space(e, data)
+                        );
                         id_of(e, world)
                     } else {
                         0

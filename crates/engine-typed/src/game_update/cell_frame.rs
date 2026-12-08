@@ -46,9 +46,7 @@ const CELL_FADING_LOW: u32 = 0xcf;
 const CELL_HIGH_DETAIL: u32 = 0xd0;
 const CELL_UPDATE_TERRAIN: u32 = 0xd2;
 const CELL_INTERIOR_DATA: u32 = 0x28;
-/// The cell's world space getter (`0054ddd0`) and its node, child 4 of its 3D (`005497a0`): by
-/// address.
-const CELL_WORLD_SPACE_GET: u32 = 0x0054_ddd0;
+/// The cell's node, child 4 of its 3D (`005497a0`): by address.
 const CELL_CHILD_4: u32 = 0x0054_97a0;
 /// The exterior world's pointer (`TESObjectCELL::spExteriorWorld`, read through `00559450` by
 /// `00451010`).
@@ -158,7 +156,11 @@ fn is_interior(e: &mut Engine, cell: u32) -> bool {
 /// The cell's world space (`TESObjectCELL::GetWorldSpace`, `0054ddd0`, by address).
 #[inline]
 fn world_space_of(e: &mut Engine, cell: u32) -> u32 {
-    e.call(CELL_WORLD_SPACE_GET, &args![cell]).u32()
+    typed_call!(
+        cell_refs::FAMILY,
+        0x0054_ddd0,
+        cell_refs::cell_members::world_space(e, cell)
+    )
 }
 
 /// The terrain manager's flag set (`00929260(manager, 1)`) of the cell's world space, asked again

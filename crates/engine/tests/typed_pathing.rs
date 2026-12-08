@@ -15,6 +15,7 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::distant_terrain::{layout, DISTANT_TERRAIN};
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
@@ -260,7 +261,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0054_4c60, |_, a| ret(a[0] & 0xff));
     e.register(0x0054_4c30, |_, a| ret(a[0] >> 8 & 0xff));
     e.register(0x0058_7410, |_, a| ret(a[0] << 16 | a[1] | 1));
-    e.register(0x0054_ddd0, |e, a| ret(e.mem.u32(a[0] + 0x20)));
     e.register(0x0042_5fd0, |e, a| ret(e.mem.u32(a[0] + 0x24) & 1));
     // The scrap heap and the open list's heap. `006dd280` (the location set-up) is
     // `location::setup_data` already, so it is not stood in.
@@ -1163,6 +1163,10 @@ trait Common {
     fn plain(self, function: u32) -> Diff;
     /// One of [`BY_THREAD`]'s settings, kept in the comparison's own chain.
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
+    /// The cell references family's cell getters and door walks run; the interior test they ask
+    /// (`00425fd0`) and the cell's reference lock (`00541ac0`, `00541ae0`), the game update family's,
+    /// stand in.
+    fn cell_refs(self) -> Diff;
 }
 
 /// Each comparison of a function with floats runs twice, split by thread as the dispatch and particles
@@ -1207,6 +1211,11 @@ fn main_thread_exact(d: Diff) -> Diff {
 impl Common for Diff {
     fn by(self, run: fn(Diff) -> Diff) -> Diff {
         run(self)
+    }
+
+    fn cell_refs(self) -> Diff {
+        self.family(&CELL_REFS)
+            .goes_by_address(&[0x0042_5fd0, 0x0054_1ac0, 0x0054_1ae0])
     }
 
     fn common(self) -> Diff {
@@ -2485,13 +2494,31 @@ fn reference_by_id() {
         .assert_same();
 }
 
-/// A cell: interior when the flag is set; its world space at +0x20.
+/// A cell's size, its reference lock (+0x80), its interior flag (bit 0 of +0x24), its references'
+/// list (+0xac) and its world space (+0xc0), which the cell references family's getter
+/// (`0054ddd0`) answers for an exterior cell.
+const CELL_SIZE: u32 = 0xc4;
+const CELL_WORLD_SPACE: u32 = 0xc0;
+
+/// The cell's reference lock taken and given back (`00541ac0`, `00541ae0`), logged with the cell.
+fn cell_lock_stand_ins(e: &mut Engine) {
+    e.register(0x0054_1ac0, |e, a| {
+        log(e, 0x1ac0, a[0]);
+        Ret::default()
+    });
+    e.register(0x0054_1ae0, |e, a| {
+        log(e, 0x1ae0, a[0]);
+        Ret::default()
+    });
+}
+
+/// A cell: interior when the flag is set; its world space, and an empty list of references.
 fn cell(e: &mut Engine, interior: bool) -> u32 {
-    let c = e.mem.alloc(0x40);
+    let c = e.mem.alloc(CELL_SIZE);
     e.mem.set_u32(c + 0x24, u32::from(interior));
     let world_space = e.mem.alloc(0x20);
     e.mem.set_u32(world_space + 0xc, 0x0000_3c01);
-    e.mem.set_u32(c + 0x20, world_space);
+    e.mem.set_u32(c + CELL_WORLD_SPACE, world_space);
     c
 }
 
@@ -2499,6 +2526,7 @@ fn cell(e: &mut Engine, interior: bool) -> u32 {
 fn info_for_cell() {
     Diff::new(entry!(0x006b_77e0, navmesh::info_for_cell(Ptr, Ptr) -> u32))
         .common()
+        .cell_refs()
         .plain(0x006b_77e0)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -2542,6 +2570,7 @@ fn info_in_world() {
 fn potential_info() {
     Diff::new(entry!(0x006d_6f40, navmesh::potential_info(u32) -> u32))
         .common()
+        .cell_refs()
         .plain(0x006d_6f40)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -4988,7 +5017,7 @@ fn location_new_at() {
         e.mem.set_u32(map + 0x2c + 0x10, inner);
         let p = point(e, [case.word(0), ONE, TWO]);
         let c = cell(e, case.word(0) & 1 == 1);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         vec![raw_location(e), p, c, ws]
     })
     .run()
@@ -21508,18 +21537,21 @@ fn pb_path_case(
     let from = request + 0xc;
     let to = request + 0x34;
     let world = e.mem.alloc(0x100);
-    let cell = e.mem.alloc(0x100);
-    for (location_cell, space) in [(cell, from_space), (cell + 0x80 * cell_delta, to_space)] {
+    let cell = e.mem.alloc(2 * CELL_SIZE);
+    let other_cell = cell + CELL_SIZE * cell_delta;
+    for (location_cell, space) in [(cell, from_space), (other_cell, to_space)] {
         e.mem.set_u32(location_cell + 0x24, u32::from(space == 0));
-        e.mem
-            .set_u32(location_cell + 0x20, if space == 0 { 0 } else { world });
+        e.mem.set_u32(
+            location_cell + CELL_WORLD_SPACE,
+            if space == 0 { 0 } else { world },
+        );
     }
     e.mem
         .set_u32(from + 0x1c, if from_space == 0 { 0 } else { world });
     e.mem
         .set_u32(to + 0x1c, if to_space == 0 { 0 } else { world });
     e.mem.set_u32(from + 0x18, cell);
-    e.mem.set_u32(to + 0x18, cell + 0x80 * cell_delta);
+    e.mem.set_u32(to + 0x18, other_cell);
     (this, request, solution)
 }
 
@@ -21643,6 +21675,7 @@ fn pb_build() {
         pathbuilder::build_between_infos(Ptr<_>, u32, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x006c_8f50)
     .translation_calls_plainly(&tds_plain(0x006f_3460))
     // `006b7850` is reached both plainly (`006b77e0`, unlogged, so its callee `0084e3a0` stays
@@ -25887,7 +25920,6 @@ fn tds_stand_ins(e: &mut Engine) {
     e.register(0x0040_fca0, |_, _| ret(0));
     e.register(0x005c_3420, |_, a| ret(a[0].wrapping_add(4)));
     e.register(0x0058_8270, |_, _| ret(0));
-    e.register(0x0054_db50, |_, _| ret(0));
     e.register(0x0056_8e50, |_, _| ret(0));
     e.register(0x0043_a320, |_, _| ret(0));
     e.register(0x0043_a2b0, |_, _| ret(0));
@@ -26587,6 +26619,9 @@ fn tds_get_node_connections() {
             teleport_door::get_node_connections(Ptr, u32, Ptr) -> bool
         ))
         .common()
+        .cell_refs()
+        // The door walk reads the cell's list in place where its translation asks `009604f0`.
+        .ignore_calls(&[0x0096_04f0])
         .by(base)
         .plain(0x006f_36d0)
         .translation_calls_plainly(&tds_plain(0x006f_36d0))
@@ -26612,10 +26647,12 @@ fn tds_get_node_connections() {
                     e.mem.set_u8(node + 8, 1);
                     e.mem.set_u32(node + 0xc, 0x4000);
                 }
-                // Gather only, cell node.
+                // Gather only, cell node: a cell without doors.
                 1 => {
+                    cell_lock_stand_ins(e);
                     e.mem.set_u8(node + 8, 0);
-                    e.mem.set_u32(node + 0x10, 0x5000);
+                    let cell = cell(e, false);
+                    e.mem.set_u32(node + 0x10, cell);
                 }
                 // A full door run in lock mode 2 (locked: the penalty applies).
                 2..=5 => {
@@ -33450,7 +33487,7 @@ fn find_closest_point_on_navmesh() {
             // Bit 0: the frame location gets an info; bit 1: resolve-closest answers yes.
             e.mem.set_u32(QFLAGS, case.word(0) & 3);
             let c = cell(e, case.word(1) & 1 == 1);
-            let ws = e.mem.u32(c + 0x20);
+            let ws = e.mem.u32(c + CELL_WORLD_SPACE);
             vec![ws, c, case_point(e, case, 2), outs(e)]
         })
         .run()
@@ -33518,7 +33555,7 @@ fn find_point_on_nav_mesh() {
             e.register_double(0x0069_7670, |e, _| ret((e.mem.u32(QFLAGS) >> 3) & 1));
             e.mem.set_u32(QFLAGS, case.word(0) & 0xf);
             let c = cell(e, case.word(0) & 8 == 0);
-            let ws = e.mem.u32(c + 0x20);
+            let ws = e.mem.u32(c + CELL_WORLD_SPACE);
             vec![ws, c, case_point(e, case, 1), bits(case, 4), outs(e)]
         })
         .run()
@@ -34920,6 +34957,7 @@ fn get_cell_list_for_obstacle() {
         obstacle_space::get_cell_list_for_obstacle(u32, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x006c_1ea0)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -34931,10 +34969,10 @@ fn get_cell_list_for_obstacle() {
     ])
     .setup(|e, case| {
         batch24c_stubs(e);
-        let cell = e.mem.alloc(0x30);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell + 0x24, case.word(1));
         let world = e.mem.alloc(8);
-        e.mem.set_u32(cell + 0x20, world);
+        e.mem.set_u32(cell + CELL_WORLD_SPACE, world);
         e.mem
             .set_u32(OM_CELL_CURRENT, if case.word(0) == 0 { 0 } else { cell });
         let coord_cell = e.mem.alloc(0x30);
@@ -38803,13 +38841,13 @@ fn navmesh_destroy() {
 fn navmesh_parent_space() {
     Diff::new(entry!(0x0068_ef70, navmesh::parent_space(Ptr<_>) -> Ptr))
         .common()
+        .cell_refs()
         .inputs(&[Input::Flag, Input::Word])
         .setup(|e, case| {
             stand_ins(e);
             let mesh = e.mem.alloc(0x108);
-            let cell = e.mem.alloc(0x28);
-            // The world space `0054ddd0` answers for the cell.
-            e.mem.set_u32(cell + 0x20, case.word(1));
+            let cell = e.mem.alloc(CELL_SIZE);
+            e.mem.set_u32(cell + CELL_WORLD_SPACE, case.word(1));
             e.mem
                 .set_u32(mesh + 0x24, if case.word(0) == 0 { 0 } else { cell });
             vec![mesh]
@@ -38974,6 +39012,7 @@ fn navmesh_check_mesh() {
         navmesh::check_mesh(Ptr<_>, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x0068_f6d0)
     .inputs(&[
         Input::Flag, // the parent cell's world space matches the portal's (0x04000000)
@@ -38990,10 +39029,10 @@ fn navmesh_check_mesh() {
             e.mem.set_u32(cell_vt + slot, VT_FN + slot);
         }
         e.register(VT_FN + 0x90, |_, _| Ret::default());
-        let cell = e.mem.alloc(0x28);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell, cell_vt);
         e.mem.set_u32(
-            cell + 0x20,
+            cell + CELL_WORLD_SPACE,
             if case.word(0) == 0 {
                 0x0400_0000
             } else {
@@ -39027,6 +39066,7 @@ fn navmesh_check_neighbour_cells() {
         navmesh::check_neighbour_cells(Ptr<_>) -> bool
     ))
     .common()
+    .cell_refs()
     .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, case| {
         stand_ins(e);
@@ -39034,9 +39074,9 @@ fn navmesh_check_neighbour_cells() {
         let w = world(e);
         // The parent cell: x = 3, y = 4 (the `00544c30`/`00544c60` stand-ins), exterior or
         // interior by the first flag, with a world space.
-        let cell = e.mem.alloc(0x28);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell, 0x304);
-        e.mem.set_u32(cell + 0x20, 0x6000);
+        e.mem.set_u32(cell + CELL_WORLD_SPACE, 0x6000);
         e.mem.set_u32(cell + 0x24, case.word(0) & 1);
         e.register_double(0x0059_bb30, move |_, _| ret(cell));
         e.mem.set_u32(w.mesh + 0x24, cell);
@@ -42767,9 +42807,11 @@ fn loc_stubs(e: &mut Engine) {
 
 /// The cell branch of `location::setup_data` reaches the info map's cell lookup
 /// (`006b77e0`), whose translation calls `006b7850`/`006b78b0` plainly, and the map's
-/// `00853130` lookup takes a stack local the native side may place differently.
+/// `00853130` lookup takes a stack local the native side may place differently; both ask the
+/// cell references family for the cell's world space.
 fn loc_cell_branch(d: Diff) -> Diff {
-    d.translation_calls_plainly(&[0x006b_7850, 0x006b_78b0])
+    d.cell_refs()
+        .translation_calls_plainly(&[0x006b_7850, 0x006b_78b0])
         .ignore_calls(&[0x006b_78b0])
         .local_at(0x0085_3130, 2, 4)
 }
@@ -42878,10 +42920,10 @@ fn loc_bounds(e: &mut Engine, holds: bool) -> u32 {
     bounds_at(e, min, max, false)
 }
 
-/// A fresh cell's worldspace (the word at the cell's +0x20).
+/// A fresh cell's worldspace.
 fn ws_of(e: &mut Engine) -> u32 {
     let c = cell(e, false);
-    e.mem.u32(c + 0x20)
+    e.mem.u32(c + CELL_WORLD_SPACE)
 }
 
 /// The exe's double constants the batch-23 location functions read, mapped and set.
@@ -42922,7 +42964,7 @@ fn loc_new_from_reference() {
         let p = point(e, [ONE, TWO, TEN]);
         let r = loc_reference(e, p);
         let c = cell(e, false);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         match case.word(0) {
             0 => {
                 e.mem.set_u32(CASE_BLK + 8, c);
@@ -42993,7 +43035,7 @@ fn loc_new_at_reference() {
         let p = point(e, [ONE, TWO, TEN]);
         let r = loc_reference(e, p);
         let c = cell(e, false);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         if case.word(0) == 0 {
             e.mem.set_u32(CASE_BLK + 8, c);
             e.mem.set_u32(CASE_BLK + 0xc, ws);
@@ -43051,7 +43093,7 @@ fn loc_new_at_world_space() {
         let ws = if case.word(0) == 0 {
             0
         } else {
-            e.mem.u32(c + 0x20)
+            e.mem.u32(c + CELL_WORLD_SPACE)
         };
         vec![raw_location(e), p, ws]
     })
@@ -43168,7 +43210,8 @@ fn loc_new_from_world_location() {
         point_at(e, wl, [ONE, TWO, TEN]);
         let c = cell(e, false);
         e.mem.set_u32(CASE_BLK + 0x18, 0);
-        e.mem.set_u32(CASE_BLK + 0x1c, e.mem.u32(c + 0x20));
+        e.mem
+            .set_u32(CASE_BLK + 0x1c, e.mem.u32(c + CELL_WORLD_SPACE));
         let _ = case;
         vec![raw_location(e), wl]
     })
@@ -59012,6 +59055,9 @@ fn solver_query_cell_form() {
         pathfind_solvers_b::query_cell_form(Ptr, u32, f32, Ptr) -> u32
     ))
     .common()
+    .cell_refs()
+    // The door query reads the cell's list in place where its translation asks `009604f0`.
+    .ignore_calls(&[0x0096_04f0])
     .plain(0x006d_9350)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 7, 8, 15, 16, 23, 31]),
@@ -59021,16 +59067,17 @@ fn solver_query_cell_form() {
     ])
     .setup(|e, case| {
         stand_ins(e);
+        cell_lock_stand_ins(e);
         let control = case.word(0);
-        let form = if control & 1 == 0 {
-            0
-        } else {
-            e.mem.alloc(0x40)
-        };
+        // The form is a cell itself, or (type 0x41) holds one at +0x34; neither has doors, so the
+        // door query answers the results' size.
+        let form = if control & 1 == 0 { 0 } else { cell(e, false) };
+        let held_cell = cell(e, false);
         let results = if control & 2 == 0 {
             0
         } else {
             let a = e.mem.alloc(0x20);
+            e.mem.set_u32(a + 8, 0x1234);
             e.mem
                 .set_u32(a + 0xc, if control & 4 != 0 { 1 } else { 0x40 });
             a
@@ -59049,19 +59096,13 @@ fn solver_query_cell_form() {
                 0
             })
         });
-        e.register(0x005f_36f0, |e, a| {
+        e.register_double(0x005f_36f0, move |e, a| {
             log(e, 0x36f0, a[0]);
             ret(if e.mem.u32(SOLVER_CONTROL) & 16 != 0 {
-                0x700
+                held_cell
             } else {
                 0
             })
-        });
-        e.register(0x0054_dc00, |e, a| {
-            for w in [a[0], a[1], a[2], a[3]] {
-                log(e, 0xdc00, w);
-            }
-            ret(0x1234)
         });
         vec![form, case.word(1), bits(case, 2), results]
     })

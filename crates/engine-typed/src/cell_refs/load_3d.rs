@@ -132,7 +132,6 @@ const NODE_STEP_1: u32 = 0x00c6_bd00;
 const NODE_SHADER_STEP: u32 = 0x00b5_5b80;
 const DOOR_TELEPORT: u32 = 0x0056_8e50;
 const TELEPORT_CELL: u32 = 0x0043_a2b0;
-const CELL_SET_DOOR_FLAG: u32 = 0x0055_1480;
 const REFERENCE_SCALE: u32 = 0x0056_7400;
 const AFTER_SCALE: u32 = 0x0056_59f0;
 const NPC_BASE_STEP: u32 = 0x0060_56f0;
@@ -625,7 +624,11 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         if e.call(TELEPORT_CELL, &args![door]).u32() != 0 {
             let door = e.call(DOOR_TELEPORT, &args![this]).u32();
             let cell = e.call(TELEPORT_CELL, &args![door]).u32();
-            e.call(CELL_SET_DOOR_FLAG, &args![cell, 1u32]);
+            typed_call!(
+                FAMILY,
+                0x0055_1480,
+                super::cell_members::set_lowest_process_to_middle_low(e, cell, 1)
+            );
         }
     }
     let scale = e.call(REFERENCE_SCALE, &args![this]).f32();
