@@ -220,6 +220,8 @@ pub(super) struct Bindings {
 #[derive(Debug, Default)]
 pub struct Resources {
     vtables: HashMap<u32, u32>,
+    /// The slots were registered with real threads on ([`register_code`]).
+    slots_threaded: bool,
     pub(super) objects: engine_core::AddrMap<u32, Object>,
     /// Each device's bindings, made at its first use: a short list (one entry a device, the
     /// game makes one), found by comparing the device, where a hash map's probe of its large
@@ -427,32 +429,39 @@ pub(super) fn bindings_in(list: &mut Vec<(u32, Bindings)>, device: u32) -> &mut 
 
 /// Registers this module's slots and makes its vtables (once).
 pub(super) fn register_code(e: &mut Engine) {
-    let buffer: [(u32, crate::AbiFn); 9] = [
-        (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
-        (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
-        (2, crate::entry!(0, release(Ptr) -> u32).1),
-        (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
-        (9, crate::entry!(0, pre_load(Ptr)).1),
-        (10, crate::entry!(0, get_type(Ptr) -> u32).1),
-        (11, crate::entry!(0, lock(Ptr, u32, u32, Ptr, u32) -> u32).1),
-        (12, crate::entry!(0, unlock(Ptr) -> u32).1),
-        (13, crate::entry!(0, buffer_get_desc(Ptr, Ptr) -> u32).1),
-    ];
-    for base in [VERTEX_BUFFER_CODE, INDEX_BUFFER_CODE] {
-        for (slot, f) in buffer {
-            e.register(base + 4 * slot, f);
+    // When this engine lacks them, and once after real threads start if they were registered before it (the start
+    // puts those behind the kernel lock alone; a registration after it, behind the device lock). With real threads
+    // each registration is a late one every thread takes in, so one at each creation would grow that list without end.
+    let threaded = e.real.is_some();
+    if !e.is_registered(VERTEX_BUFFER_CODE) || (threaded && !resources(e).slots_threaded) {
+        resources(e).slots_threaded = threaded;
+        let buffer: [(u32, crate::AbiFn); 9] = [
+            (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
+            (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
+            (2, crate::entry!(0, release(Ptr) -> u32).1),
+            (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
+            (9, crate::entry!(0, pre_load(Ptr)).1),
+            (10, crate::entry!(0, get_type(Ptr) -> u32).1),
+            (11, crate::entry!(0, lock(Ptr, u32, u32, Ptr, u32) -> u32).1),
+            (12, crate::entry!(0, unlock(Ptr) -> u32).1),
+            (13, crate::entry!(0, buffer_get_desc(Ptr, Ptr) -> u32).1),
+        ];
+        for base in [VERTEX_BUFFER_CODE, INDEX_BUFFER_CODE] {
+            for (slot, f) in buffer {
+                e.register(base + 4 * slot, f);
+            }
         }
-    }
-    let shader: [(u32, crate::AbiFn); 5] = [
-        (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
-        (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
-        (2, crate::entry!(0, release(Ptr) -> u32).1),
-        (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
-        (4, crate::entry!(0, get_bytes(Ptr, Ptr, Ptr) -> u32).1),
-    ];
-    for base in [VERTEX_SHADER_CODE, PIXEL_SHADER_CODE, DECLARATION_CODE] {
-        for (slot, f) in shader {
-            e.register(base + 4 * slot, f);
+        let shader: [(u32, crate::AbiFn); 5] = [
+            (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
+            (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
+            (2, crate::entry!(0, release(Ptr) -> u32).1),
+            (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
+            (4, crate::entry!(0, get_bytes(Ptr, Ptr, Ptr) -> u32).1),
+        ];
+        for base in [VERTEX_SHADER_CODE, PIXEL_SHADER_CODE, DECLARATION_CODE] {
+            for (slot, f) in shader {
+                e.register(base + 4 * slot, f);
+            }
         }
     }
     if resources(e).vtables.is_empty() {

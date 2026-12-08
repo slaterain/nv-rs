@@ -7527,6 +7527,36 @@ pub(crate) mod tests {
         assert!(!rt::direct_holds() && !rt::device_lock_held(&e));
     }
 
+    /// With real threads, every registration after the start goes on the list each game thread
+    /// takes in: the first buffer and the first event query register their slots, later ones nothing.
+    #[test]
+    fn buffers_and_queries_made_after_the_start_register_their_slots_once() {
+        use engine_core::real_threads as rt;
+        let (mut e, dev) = texture_device(Store::Host);
+        d3d9::load_adapter_table(&mut e, &(test_table() + "\nCreateQuery\t8\t0"));
+        rt::start(&mut e).expect("real threads on");
+        let out = e.mem.alloc(4);
+        let make = |e: &mut Engine, slot: u32, args: &[u32]| {
+            let _device = rt::device_guard(e);
+            assert_eq!(e.vcall(dev, 4 * slot, args).u32(), D3D_OK);
+            rt::late_registrations_for_tests(e)
+        };
+        let buffer = [64, 0, 0x142, 1, out, 0];
+        let query = [8, out];
+        let start = rt::late_registrations_for_tests(&e);
+        let after_buffer = make(&mut e, 26, &buffer);
+        assert!(after_buffer > start, "the first buffer registers its slots");
+        let after_query = make(&mut e, 118, &query);
+        assert!(
+            after_query > after_buffer,
+            "the first query registers its slots"
+        );
+        for _ in 0..2 {
+            assert_eq!(make(&mut e, 26, &buffer), after_query, "a later buffer");
+            assert_eq!(make(&mut e, 118, &query), after_query, "a later query");
+        }
+    }
+
     /// The scene's device state as the game can read it back: each getter's answer and the
     /// words it writes, and each object's reference count (`AddRef` then `Release`).
     #[cfg(windows)]
