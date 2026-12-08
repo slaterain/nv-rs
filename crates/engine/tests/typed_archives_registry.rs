@@ -6,20 +6,32 @@
 //! pointers at `011f8190` and the hash arrays at `011f8168` / `011f816c`.
 //!
 //! What stands in: the synchronisation imports and `DeleteThis` (as in `typed_archives.rs`), the
-//! CRT string functions the walks compare and copy with, the list and `NiPointer` methods, the
-//! memory manager, the path trim and hash, each archive's lookups (answering from words of the
-//! archive the test sets) and the invalidation file. Each logs its words; the answers vary with
-//! the case. `00af6910` runs as itself (a member of the family) over real directory tables.
+//! CRT string functions the walks compare and copy with and `_splitpath_s`, the list and
+//! `NiPointer` methods, the memory manager, each archive's lookups (answering from words of the
+//! archive the test sets), the file finder's two tests and `_access`, `NiFile`'s constructor, and
+//! the invalidation file's `Open`, `GetLine` and `ReadF` (in `BSFile`'s vtable). Each logs its
+//! words; the answers vary with the case. The path trim and hash, the file finder, the file
+//! cache singleton (already made) and `BSFile`'s constructor run natively; the archives'
+//! directory tables are keyed around the hashes the hash's translation makes of the path a case
+//! asks for. `00af6910` runs as itself (a member of the family) over real directory tables.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::archives::{self, find_file, invalidation, registry};
 
-/// The archive manager's data page and the words on it.
 /// The CRT functions the typed code calls with `typed_call!` (the CRT family is not named here,
 /// so they go by address to their translations or the stand-ins).
-const CRT_BY_ADDRESS: &[u32] = &[0x00ec_65a6, 0x00ec_68e4];
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x00ec_65a6,
+    0x00ec_68e4,
+    0x00ec_6130,
+    0x00ec_6bd2,
+    0x00ec_67aa,
+    0x00ec_8a19,
+    0x00ec_bf05,
+];
+/// The archive manager's data page and the words on it.
 const DATA_PAGE: u32 = 0x011f_8000;
 const LIST: u32 = 0x011f_8160;
 const FILE_HASHES: u32 = 0x011f_8168;
@@ -44,10 +56,26 @@ const LIST_REMOVE: u32 = 0x00af_c960;
 const LIST_REMOVE_ALL: u32 = 0x00af_caf0;
 const LIST_DESTRUCTOR: u32 = 0x00af_c7f0;
 const POINTER_ASSIGN: u32 = 0x00af_d1b0;
-const FINDER_LOOKUP: u32 = 0x00af_e0d0;
-const FINDER_GET_FILE: u32 = 0x00af_df00;
-const STATE_OWNER: u32 = 0x00af_f100;
 const STRLEN: u32 = 0x00ec_6130;
+const STRCAT_S: u32 = 0x00ec_6bd2;
+const TOLOWER: u32 = 0x00ec_67aa;
+const SPLITPATH: u32 = 0x00ec_7f1e;
+const ACCESS: u32 = 0x00ec_bf05;
+/// The file finder's tests of whether it looks in loose files and in its search paths.
+const LOOKS_IN_LOOSE_FILES: u32 = 0x00b0_1bc0;
+const LOOKS_IN_SEARCH_PATHS: u32 = 0x00b0_1be0;
+/// A finder object (never read: the search paths are not looked in).
+const FINDER: u32 = 0xf1d0_0000;
+/// The file cache singleton (`011f81e8`) and its construction guard (bit 0 at `011f824c`).
+const FILE_CACHE: u32 = 0x011f_81e8;
+const FILE_CACHE_GUARD: u32 = 0x011f_824c;
+/// The `"Data\"` and `"data\"` the trim drops.
+const DATA_PREFIX_UPPER: u32 = 0x010a_4820;
+const DATA_PREFIX_LOWER: u32 = 0x010a_4828;
+/// `BSFile`'s vtable (what its constructor stores) and the slots the invalidation reading calls:
+/// the deleting destructor, `Open`, `GetLine` and `ReadF` (which the plain read calls).
+const BSFILE_VTABLE: u32 = 0x010a_4764;
+const NI_FILE_CONSTRUCT: u32 = 0x00aa_14b0;
 /// `00afce90`, the 8-byte hash compare the translated searches call as plain Rust.
 const HASH_COMPARE: u32 = 0x00af_ce90;
 /// The `"\\"` `00af5ab0` looks for.
@@ -55,8 +83,8 @@ const TEXT_BACKSLASH: u32 = 0x010a_445c;
 const VALID_FILE: u32 = 0x00af_b2a0;
 const ON_DISK: u32 = 0x00af_b190;
 const HASH_ARRAY_CONSTRUCTOR: u32 = 0x00af_cce0;
-const HASH_CONSTRUCTOR: u32 = 0x00af_d390;
 const ARRAY_ADD: u32 = 0x00a1_1d20;
+/// The trim and the path hash, which the setup runs translated to key the archives' tables.
 const TRIM: u32 = 0x00b0_14b0;
 const HASH_PATH: u32 = 0x00af_d270;
 const FILE_BY_ENTRY: u32 = 0x00af_a750;
@@ -68,18 +96,23 @@ const DELETING_DESTRUCTOR: u32 = 0x00ff_1008;
 const FILE_OPEN: u32 = 0x00ff_100c;
 const FILE_GET_LINE: u32 = 0x00ff_1010;
 const FILE_READ: u32 = 0x00ff_1014;
-/// The log the stand-ins write (a count, then `(tag, word, word)` triples), the knobs the case
-/// sets for the stand-ins, and the state object `00aff100` answers.
+/// The log the stand-ins write (a count, then `(tag, word, word)` triples) and the knobs the case
+/// sets for the stand-ins.
 const LOG: u32 = 0x0300_0000;
 const KNOBS: u32 = 0x0301_0000;
-const STATE_OBJECT: u32 = 0x0301_0800;
 /// Knobs: 0 the stand-ins' answer seed, 1 whether the list methods null the temporary, 2 the
-/// allocation that fails (1-based, 0 none), 3 allocations so far, 4 `00afcaf0` clears the list.
+/// allocation that fails (1-based, 0 none), 3 allocations so far, 4 `00afcaf0` clears the list,
+/// 5 `_access` failing, 6 the invalidation file's `Open` answer, 7 its line count, 8 its next
+/// line's index.
 const SEED: u32 = 0;
 const NULL_TEMPORARY: u32 = 1;
 const FAILING_ALLOCATION: u32 = 2;
 const ALLOCATIONS: u32 = 3;
 const EMPTY_CLEARS_LIST: u32 = 4;
+const ACCESS_FAILS: u32 = 5;
+const OPEN_ANSWER: u32 = 6;
+const LINE_COUNT: u32 = 7;
+const NEXT_LINE: u32 = 8;
 /// The extension table `00af7db0` searches (`011ace08`, 0x1a rows of `char[4]` and a type).
 const TYPE_TABLE: u32 = 0x011a_ce08;
 const TYPE_ROWS: u32 = 0x1a;
@@ -87,10 +120,38 @@ const TYPE_ROWS: u32 = 0x1a;
 const ARCHIVE_SIZE: u32 = 0x1d0;
 const NAME: u32 = 0x1c8;
 const ANSWER: u32 = 0x1cc;
-/// The hashes `00afd270` gives every path: the directory's and the file's.
-const DIRECTORY_HASH: [u32; 2] = [0xd1, 0xd2];
-const FILE_HASH: [u32; 2] = [0xf1, 0xf2];
+/// A path's directory and file hashes as `00afd270` makes them, each as one number, its high word
+/// first (the order the archives' searches compare in).
+#[derive(Clone, Copy)]
+struct Keys {
+    directory: u64,
+    file: u64,
+}
+
+/// The hashes the tables are keyed around when no path is hashed.
+const DEFAULT_KEYS: Keys = Keys {
+    directory: (0xd2 << 32) | 0xd1,
+    file: (0xf2 << 32) | 0xf1,
+};
 const FILL: u32 = 0x6b6b_6b6b;
+
+/// Writes the hash `key` at `at`.
+fn set_hash(e: &mut Engine, at: u32, key: u64) {
+    e.mem.set_u32(at, key as u32);
+    e.mem.set_u32(at + 4, (key >> 32) as u32);
+}
+
+/// The hashes of the trimmed `path` (both run translated, as the setup runs them).
+fn path_keys(e: &mut Engine, path: u32) -> Keys {
+    let trimmed = e.call(TRIM, &args![path]).u32();
+    let hashes = e.mem.alloc(16);
+    e.call(HASH_PATH, &args![trimmed, hashes, hashes + 8]);
+    let key = |e: &Engine, at: u32| (u64::from(e.mem.u32(at + 4)) << 32) | u64::from(e.mem.u32(at));
+    Keys {
+        directory: key(e, hashes),
+        file: key(e, hashes + 8),
+    }
+}
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -216,6 +277,17 @@ fn stand_ins(e: &mut Engine) {
     e.map(TEXT_BACKSLASH & !0xfff, 0x1000);
     e.mem.set_u8(TEXT_BACKSLASH, b'\\');
     e.mem.set_u8(TEXT_BACKSLASH + 1, 0);
+    for (at, text) in [
+        (DATA_PREFIX_UPPER, b"Data\\"),
+        (DATA_PREFIX_LOWER, b"data\\"),
+    ] {
+        for (i, b) in text.iter().enumerate() {
+            e.mem.set_u8(at + i as u32, *b);
+        }
+        e.mem.set_u8(at + text.len() as u32, 0);
+    }
+    // The file cache singleton is already made.
+    e.mem.set_u32(FILE_CACHE_GUARD, 1);
     for (i, extension) in EXTENSIONS.iter().enumerate() {
         let row = TYPE_TABLE + 8 * i as u32;
         for (j, b) in extension.bytes().enumerate() {
@@ -280,10 +352,14 @@ fn stand_ins(e: &mut Engine) {
         ret(at.map_or(0, |i| a[0] + i as u32))
     });
     e.register(ALLOCATE, |e, a| {
-        let n = knob(e, ALLOCATIONS) + 1;
+        // The invalidation file's `BSFile` (0x158 bytes) is always given and not counted.
+        let n = knob(e, ALLOCATIONS) + u32::from(a[1] != 0x158);
         set_knob(e, ALLOCATIONS, n);
         // The file objects `00afa550` makes are not built here: their allocation fails.
-        let block = if knob(e, FAILING_ALLOCATION) == n || a[1] == 0x160 || a[1] == 0x178 {
+        let block = if (knob(e, FAILING_ALLOCATION) == n && a[1] != 0x158)
+            || a[1] == 0x160
+            || a[1] == 0x178
+        {
             0
         } else {
             e.mem.alloc(a[1])
@@ -322,22 +398,69 @@ fn stand_ins(e: &mut Engine) {
         log(e, 17, a[0], a[1]);
         ret(a[0])
     });
-    e.register(FINDER_LOOKUP, |e, a| {
-        log(e, 18, a[1], a[2]);
-        // The finder answers the name as found on disk: in capitals.
-        let s = c_string(e, a[2]).to_ascii_uppercase();
-        for (i, b) in s.iter().enumerate() {
-            e.mem.set_u8(a[2] + i as u32, *b);
-        }
-        ret(knob(e, SEED) & 1)
+    // The finder looks in loose files, not in its search paths; `_access` finds a path unless the
+    // knob says.
+    e.register(LOOKS_IN_LOOSE_FILES, |e, a| {
+        log(e, 18, a[0], a[1] ^ a[2]);
+        ret(1)
     });
-    e.register(STATE_OWNER, |e, _| {
-        log(e, 19, 0, 0);
-        ret(STATE_OBJECT)
+    e.register(LOOKS_IN_SEARCH_PATHS, |e, a| {
+        log(e, 19, a[0], a[1] ^ a[2]);
+        ret(0)
+    });
+    e.register(ACCESS, |e, a| {
+        log(e, 29, a[0], a[1]);
+        ret(if knob(e, ACCESS_FAILS) != 0 {
+            u32::MAX
+        } else {
+            0
+        })
     });
     e.register(STRLEN, |e, a| {
         log(e, 20, a[0], 0);
         ret(c_string(e, a[0]).len() as u32)
+    });
+    e.register(STRCAT_S, |e, a| {
+        log(e, 22, a[0], a[1]);
+        let mut s = c_string(e, a[0]);
+        s.extend(c_string(e, a[2]));
+        for (i, b) in s.iter().enumerate() {
+            e.mem.set_u8(a[0] + i as u32, *b);
+        }
+        e.mem.set_u8(a[0] + s.len() as u32, 0);
+        ret(0)
+    });
+    e.register(TOLOWER, |_, a| {
+        ret(u32::from((a[0] as u8).to_ascii_lowercase()))
+    });
+    // `_splitpath_s`: drive, directory (through the last `\`), name and extension.
+    e.register(SPLITPATH, |e, a| {
+        let path = c_string(e, a[0]);
+        let (drive, rest) = if path.get(1) == Some(&b':') {
+            (path[..2].to_vec(), path[2..].to_vec())
+        } else {
+            (Vec::new(), path.clone())
+        };
+        let (directory, file) = match rest.iter().rposition(|&c| c == b'\\') {
+            Some(i) => (rest[..=i].to_vec(), rest[i + 1..].to_vec()),
+            None => (Vec::new(), rest),
+        };
+        let (name, extension) = match file.iter().rposition(|&c| c == b'.') {
+            Some(i) => (file[..i].to_vec(), file[i..].to_vec()),
+            None => (file, Vec::new()),
+        };
+        for (at, part) in [
+            (a[1], drive),
+            (a[3], directory),
+            (a[5], name),
+            (a[7], extension),
+        ] {
+            for (i, b) in part.iter().enumerate() {
+                e.mem.set_u8(at + i as u32, *b);
+            }
+            e.mem.set_u8(at + part.len() as u32, 0);
+        }
+        ret(0)
     });
     e.register(VALID_FILE, |e, a| {
         log(e, 24, a[1], a[2]);
@@ -346,18 +469,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(ON_DISK, |e, a| {
         log(e, 25, a[1], a[2]);
         ret((knob(e, SEED) >> 4) & 1)
-    });
-    e.register(HASH_PATH, |e, a| {
-        log(e, 23, a[0], a[1] ^ a[2]);
-        for i in 0..2 {
-            e.mem.set_u32(a[1] + 4 * i, DIRECTORY_HASH[i as usize]);
-            e.mem.set_u32(a[2] + 4 * i, FILE_HASH[i as usize]);
-        }
-        ret(0)
-    });
-    e.register(TRIM, |e, a| {
-        log(e, 21, a[0], 0);
-        ret(a[0] + 1)
     });
     e.register(FILE_BY_ENTRY, |e, a| {
         log(e, 26, a[0], a[1] ^ a[2].rotate_left(16) ^ a[3]);
@@ -376,34 +487,44 @@ const DIRECTORY_ONLY: u32 = 1;
 const HAS_FILE: u32 = 2;
 const SEARCHES_OFF: u32 = 3;
 
-/// The archive's `BSArchive` tables: three directories in hash order, the middle one the path's
-/// (unless `MISSING`) with three files, the middle one the path's (with `HAS_FILE` or
-/// `SEARCHES_OFF`). Its last directory and file indices are the middle ones with seed bits 0 and
-/// 1, else out of range, so the searches run.
-fn tables(e: &mut Engine, a: u32, has: u32, seed: u32) {
+/// The archive's `BSArchive` tables: three directories in hash order around the path's (`keys`),
+/// the middle one the path's (unless `MISSING`) with three files, the middle one the path's (with
+/// `HAS_FILE` or `SEARCHES_OFF`). Its last directory and file indices are the middle ones with
+/// seed bits 0 and 1, else out of range, so the searches run.
+fn tables(e: &mut Engine, a: u32, has: u32, seed: u32, keys: Keys) {
     let directories = e.mem.alloc(0x30);
     let files = e.mem.alloc(0x30);
-    let low = if has == MISSING {
-        0xd3
+    let directory = keys.directory;
+    let middle = if has == MISSING {
+        directory.wrapping_add(2)
     } else {
-        DIRECTORY_HASH[0]
+        directory
     };
-    for (i, hash) in [0x10, low, 0xff].into_iter().enumerate() {
+    for (i, hash) in [
+        directory.wrapping_sub(0xc1),
+        middle,
+        directory.wrapping_add(0x2e),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let d = directories + 16 * i as u32;
-        e.mem.set_u32(d, hash);
-        e.mem.set_u32(d + 4, DIRECTORY_HASH[1]);
+        set_hash(e, d, hash);
         e.mem.set_u32(d + 8, 3);
         e.mem.set_u32(d + 0xc, files);
     }
-    let low = if has == DIRECTORY_ONLY {
-        0xf4
+    let file = keys.file;
+    let middle = if has == DIRECTORY_ONLY {
+        file.wrapping_add(3)
     } else {
-        FILE_HASH[0]
+        file
     };
-    for (i, hash) in [0xf0, low, 0xf5].into_iter().enumerate() {
+    for (i, hash) in [file.wrapping_sub(1), middle, file.wrapping_add(4)]
+        .into_iter()
+        .enumerate()
+    {
         let f = files + 16 * i as u32;
-        e.mem.set_u32(f, hash);
-        e.mem.set_u32(f + 4, FILE_HASH[1]);
+        set_hash(e, f, hash);
         e.mem.set_u32(f + 8, 0x100 * (i as u32 + 1));
         e.mem.set_u32(f + 0xc, 0x1000 * (i as u32 + 1));
     }
@@ -455,9 +576,15 @@ fn list(e: &mut Engine, archives: &[u32]) -> u32 {
 /// The test world: five archives and a null node. Meshes (`00afac20` answers 0), textures
 /// (answers 7), a second meshes one whose count is 0 (asking it deletes it; answers 2), sounds
 /// (answers 0x100: true only in a whole word) and one with no type bits (answers 9). With seed
-/// bit 2 the first two's answers and tables swap, so the walks stop at another archive.
+/// bit 2 the first two's answers and tables swap, so the walks stop at another archive. The
+/// tables are keyed around [`DEFAULT_KEYS`].
 fn world(e: &mut Engine, seed: u32) -> Vec<u32> {
     stand_ins(e);
+    world_keyed(e, seed, DEFAULT_KEYS)
+}
+
+/// [`world`] over the stand-ins already set, its tables keyed around `keys`.
+fn world_keyed(e: &mut Engine, seed: u32, keys: Keys) -> Vec<u32> {
     set_knob(e, SEED, seed);
     let swap = seed & 4 != 0;
     let meshes = archive(e, 1, 1, "Fallout - Meshes.bsa", if swap { 7 } else { 0 });
@@ -473,7 +600,7 @@ fn world(e: &mut Engine, seed: u32) -> Vec<u32> {
         [HAS_FILE, DIRECTORY_ONLY, HAS_FILE, SEARCHES_OFF, HAS_FILE]
     };
     for (&a, has) in world.iter().zip(has) {
-        tables(e, a, has, seed);
+        tables(e, a, has, seed, keys);
     }
     world
 }
@@ -644,8 +771,10 @@ fn remove_by_name() {
                 e.mem.set_u32(LIST, 0);
             }
             if case.word(2) != 0 {
-                e.mem.set_u32(FILE_FINDER, 0xf1d0_0000);
+                e.mem.set_u32(FILE_FINDER, FINDER);
             }
+            // The finder finds the name as a loose file with seed 1.
+            set_knob(e, ACCESS_FAILS, u32::from(case.word(3) == 0));
             vec![put_string(e, NAMES[case.word(0) as usize])]
         })
         .run()
@@ -722,7 +851,7 @@ fn build_name_tables() {
             if case.word(0) == 0 {
                 e.mem.set_u32(LIST, 0);
             }
-            e.mem.set_u32(STATE_OBJECT + 0x5c, case.word(1));
+            e.mem.set_u32(FILE_CACHE + 0x5c, case.word(1));
             vec![]
         })
         .run()
@@ -733,32 +862,38 @@ fn build_name_tables() {
 /// files, a directory that is only `\`.
 const LINES: &[&str] = &["\\textures\\a", "meshes\\b", "c.nif", "D.DDS", "\\"];
 
-/// An invalidation file object: its vtable (deleting destructor, `Open`, `GetLine`), its
-/// position word (+4), its read function (+8), its next line's index (+0xc) and its line count
-/// (+0x10).
-fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) -> u32 {
-    let file = e.mem.alloc(0x20);
-    let vtable = e.mem.alloc(0x40);
-    e.mem.set_u32(vtable, DELETING_DESTRUCTOR);
-    e.mem.set_u32(vtable + 0x20, FILE_OPEN);
-    e.mem.set_u32(vtable + 0x34, FILE_GET_LINE);
-    e.mem.set_u32(file, vtable);
-    e.mem.set_u32(file + 4, 0x40);
-    e.mem.set_u32(file + 8, FILE_READ);
-    e.mem.set_u32(file + 0xc, 0);
-    e.mem.set_u32(file + 0x10, lines);
-    e.mem.set_u32(file + 0x14, opens);
+/// The invalidation file's world: `BSFile`'s vtable slots (deleting destructor, `Open`,
+/// `GetLine`, `ReadF`) and their stand-ins, `NiFile`'s constructor, the file's `lines` and its
+/// `Open` answer, the finder and the hash array's callees. The file object is the real
+/// constructor's.
+fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) {
+    e.mem.set_u32(FILE_FINDER, FINDER);
+    for (slot, target) in [
+        (0, DELETING_DESTRUCTOR),
+        (0x20, FILE_OPEN),
+        (0x34, FILE_GET_LINE),
+        (0x44, FILE_READ),
+    ] {
+        e.mem.set_u32(BSFILE_VTABLE + slot, target);
+    }
+    set_knob(e, LINE_COUNT, lines);
+    set_knob(e, NEXT_LINE, 0);
+    set_knob(e, OPEN_ANSWER, opens);
+    e.register(NI_FILE_CONSTRUCT, |e, a| {
+        log(e, 33, a[0], 0);
+        ret(a[0])
+    });
     e.register(FILE_OPEN, |e, a| {
         log(e, 30, a[0], a[1] ^ a[2]);
-        ret(e.mem.u32(a[0] + 0x14))
+        ret(knob(e, OPEN_ANSWER))
     });
     e.register(FILE_GET_LINE, |e, a| {
         log(e, 31, a[1], a[2] ^ a[3]);
-        let next = e.mem.u32(a[0] + 0xc);
-        if next >= e.mem.u32(a[0] + 0x10) {
+        let next = knob(e, NEXT_LINE);
+        if next >= knob(e, LINE_COUNT) {
             return ret(0);
         }
-        e.mem.set_u32(a[0] + 0xc, next + 1);
+        set_knob(e, NEXT_LINE, next + 1);
         let line = LINES[next as usize % LINES.len()];
         for (i, b) in line.bytes().enumerate() {
             e.mem.set_u8(a[1] + i as u32, b);
@@ -766,14 +901,11 @@ fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) -> u32 {
         e.mem.set_u8(a[1] + line.len() as u32, 0);
         ret(line.len() as u32 + 1)
     });
+    // `ReadF` (thiscall: buffer, size), which the plain `m_pfnRead` calls: the `\n` after a line.
     e.register(FILE_READ, |e, a| {
-        log(e, 32, a[1] ^ a[3], a[2] ^ (a[4] << 8) ^ e.mem.u32(a[3]));
+        log(e, 32, a[1], a[2]);
         e.mem.set_u8(a[1], b'\n');
         ret(knob(e, SEED) & 1)
-    });
-    e.register(FINDER_GET_FILE, |e, a| {
-        log(e, 33, a[0], a[1] ^ a[2]);
-        ret(e.mem.u32(KNOBS + 0x40))
     });
     e.register(HASH_ARRAY_CONSTRUCTOR, |e, a| {
         log(e, 34, a[0], 0);
@@ -781,10 +913,6 @@ fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) -> u32 {
             e.mem.set_u32(a[0] + 4 * i, 0);
         }
         ret(a[0])
-    });
-    e.register(HASH_CONSTRUCTOR, |e, a| {
-        log(e, 35, a[1], a[2]);
-        ret(a[0] ^ 0x80)
     });
     // `00a11d20`: grows a full array (to 4, doubling up to 0x400, then by 0x400) and stores the
     // element at the end.
@@ -815,11 +943,11 @@ fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) -> u32 {
         e.mem.set_u32(a[0] + 8, size + 1);
         ret(size)
     });
-    file
 }
 
-/// `00af5ab0`: a null path, a missing file, a failed open (an answer true only in a whole word),
-/// and files of 0 to 5 lines with the arrays made already or not and each allocation failing.
+/// `00af5ab0`: a null path, a missing file (`_access` failing, so the finder finds no loose file),
+/// a failed open (an answer true only in a whole word), and files of 0 to 5 lines with the arrays
+/// made already or not and each allocation failing.
 #[test]
 fn read_invalidation_file() {
     Diff::new(entry!(0x00af_5ab0, invalidation::read_file(Ptr)))
@@ -834,10 +962,8 @@ fn read_invalidation_file() {
         .setup(|e, case| {
             world(e, case.word(1));
             let opens = if case.word(0) == 2 { 0x100 } else { 1 };
-            let file = invalidation_file(e, case.word(1), opens);
-            if case.word(0) != 1 {
-                e.mem.set_u32(KNOBS + 0x40, file);
-            }
+            invalidation_file(e, case.word(1), opens);
+            set_knob(e, ACCESS_FAILS, u32::from(case.word(0) == 1));
             if case.word(2) != 0 {
                 let files = hash_array(e, 1);
                 let directories = hash_array(e, 2);
@@ -904,29 +1030,31 @@ const PATHS: &[&str] = &[
     "\\e.kf",
 ];
 
-/// The path lookups' world: the tables of the first `hide` archives miss the path, so the walks
-/// go further down the list.
-fn lookup_world(e: &mut Engine, seed: u32, list_present: u32, hide: u32) -> u32 {
-    let world = world(e, seed);
+/// The path lookups' world: the tables keyed around the hashes of the seed's path, those of the
+/// first `hide` archives missing it, so the walks go further down the list. Answers the path and
+/// its hashes.
+fn lookup_world(e: &mut Engine, seed: u32, list_present: u32, hide: u32) -> (u32, Keys) {
+    stand_ins(e);
+    let path = put_string(e, PATHS[seed as usize % PATHS.len()]);
+    let keys = path_keys(e, path);
+    let world = world_keyed(e, seed, keys);
     for &a in world.iter().take(hide as usize) {
-        tables(e, a, MISSING, seed);
+        tables(e, a, MISSING, seed, keys);
     }
     if list_present == 0 {
         e.mem.set_u32(LIST, 0);
     }
-    put_string(e, PATHS[seed as usize % PATHS.len()])
+    (path, keys)
 }
 
-/// The hash records `00af6430` and `00af6540` pass on: the path's directory hash, and its file
+/// The hash records `00af6430` and `00af6540` pass on: the directory hash of `keys`, and its file
 /// hash or (with `other_file`) one no archive has.
-fn hash_words(e: &mut Engine, other_file: u32) -> Vec<u32> {
+fn hash_words(e: &mut Engine, keys: Keys, other_file: u32) -> Vec<u32> {
     let directory = e.mem.alloc(8);
     let file = e.mem.alloc(8);
-    e.mem.set_u32(directory, DIRECTORY_HASH[0]);
-    e.mem.set_u32(directory + 4, DIRECTORY_HASH[1]);
-    e.mem
-        .set_u32(file, if other_file != 0 { 0xf3 } else { FILE_HASH[0] });
-    e.mem.set_u32(file + 4, FILE_HASH[1]);
+    set_hash(e, directory, keys.directory);
+    let other = if other_file != 0 { 2 } else { 0 };
+    set_hash(e, file, keys.file.wrapping_add(other));
     vec![directory, file, put_string(e, "a.nif")]
 }
 
@@ -944,7 +1072,7 @@ fn archive_of_path() {
             Input::Of(&[0, 2, 5]),
         ])
         .setup(|e, case| {
-            let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
+            let (path, _) = lookup_world(e, case.word(1), case.word(2), case.word(3));
             vec![path, case.word(0)]
         })
         .run()
@@ -960,7 +1088,7 @@ fn archive_of_path() {
             Input::Of(&[0, 2, 5]),
         ])
         .setup(|e, case| {
-            let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
+            let (path, _) = lookup_world(e, case.word(1), case.word(2), case.word(3));
             vec![path, case.word(0)]
         })
         .run()
@@ -982,7 +1110,7 @@ fn get_file() {
             Input::Of(&[0, 0x1234_5678]),
         ])
         .setup(|e, case| {
-            let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
+            let (path, _) = lookup_world(e, case.word(1), case.word(2), case.word(3));
             vec![path, case.word(4), case.word(0)]
         })
         .run()
@@ -1048,7 +1176,7 @@ fn entry_in_slot() {
             let world = world(e, case.word(2));
             pointer_rows(e, &world, case.word(1));
             let mut words = vec![case.word(0)];
-            words.extend(hash_words(e, case.word(3)));
+            words.extend(hash_words(e, DEFAULT_KEYS, case.word(3)));
             words
         })
         .run()
@@ -1071,13 +1199,30 @@ fn entry_of_type() {
             Input::Flag,
         ])
         .setup(|e, case| {
-            lookup_world(e, case.word(1), case.word(3), case.word(2));
+            let (_, keys) = lookup_world(e, case.word(1), case.word(3), case.word(2));
             let mut words = vec![case.word(0)];
-            words.extend(hash_words(e, case.word(4)));
+            words.extend(hash_words(e, keys, case.word(4)));
             words
         })
         .run()
         .assert_same();
+}
+
+/// The tables are keyed around the path's own hashes, so the lookups find it: `00af6160` answers
+/// the meshes archive (the first listed) for seed 0's path, and none when every archive's tables
+/// miss it.
+#[test]
+fn lookups_find_the_hashed_path() {
+    let mut e = Engine::new_untyped_for_test();
+    let (path, _) = lookup_world(&mut e, 0, 1, 0);
+    let meshes = e.mem.u32(e.mem.u32(LIST));
+    assert_eq!(
+        find_file::archive_of(&mut e, Ptr::new(path), 0xffff),
+        meshes
+    );
+    let mut e = Engine::new_untyped_for_test();
+    let (path, _) = lookup_world(&mut e, 0, 1, 5);
+    assert_eq!(find_file::archive_of(&mut e, Ptr::new(path), 0xffff), 0);
 }
 
 /// A plain engine with the stand-ins, for the loop counts.
@@ -1113,14 +1258,13 @@ fn loop_counts() {
     let mut e = counted();
     let world_d = world(&mut e, 0);
     list(&mut e, &world_d);
-    e.mem.set_u32(STATE_OBJECT + 0x5c, 1);
+    e.mem.set_u32(FILE_CACHE + 0x5c, 1);
     registry::build_name_tables(&mut e);
-    assert_eq!(e.mem.u32(STATE_OBJECT + 0x5c), 1);
+    assert_eq!(e.mem.u32(FILE_CACHE + 0x5c), 1);
 
     let mut e = counted();
     world(&mut e, 0);
-    let file = invalidation_file(&mut e, 5, 1);
-    e.mem.set_u32(KNOBS + 0x40, file);
+    invalidation_file(&mut e, 5, 1);
     let path = put_string(&mut e, "ArchiveInvalidation.txt");
     invalidation::read_file(&mut e, Ptr::new(path));
     assert_eq!(logged(&e, 32), 5, "a byte read after each line");
@@ -1130,9 +1274,9 @@ fn loop_counts() {
     let mut e = counted();
     let world_c = world(&mut e, 0);
     for &a in &world_c {
-        tables(&mut e, a, MISSING, 0);
+        tables(&mut e, a, MISSING, 0, DEFAULT_KEYS);
     }
-    let words = hash_words(&mut e, 0);
+    let words = hash_words(&mut e, DEFAULT_KEYS, 0);
     assert_eq!(
         find_file::entry_of_type(&mut e, 0, words[0], words[1], words[2]),
         0

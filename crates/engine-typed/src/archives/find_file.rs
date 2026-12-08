@@ -4,14 +4,40 @@
 
 use super::lookup::{add_ref, release, type_matches};
 use super::registry::{archive_pointer, ARCHIVE_LIST, ARCHIVE_LIST_LOCK, NODE_NEXT};
-use super::{extension, find, lookup, FAMILY};
+use super::{extension, find, finder, lookup, search_paths, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, sync_direct, typed_call, Engine};
 
 /// `TrimFileName` (`00b014b0`, cdecl, one word): the path as the archives store it.
-pub(super) const TRIM_FILE_NAME: u32 = 0x00b0_14b0;
+pub(super) fn trimmed(e: &mut Engine, path: u32) -> u32 {
+    typed_call!(
+        FAMILY,
+        0x00b0_14b0,
+        search_paths::archive_trim_file_name(e, Ptr::new(path))
+    )
+    .addr()
+}
+
 /// `00afd270` (cdecl: path, directory hash, file hash): hashes a path's two parts.
-pub(super) const HASH_PATH: u32 = 0x00af_d270;
+pub(super) fn hash_path_parts(e: &mut Engine, path: u32, directory: u32, file: u32) {
+    typed_call!(
+        FAMILY,
+        0x00af_d270,
+        finder::hash_path(e, Ptr::new(path), Ptr::new(directory), Ptr::new(file))
+    );
+}
+
+/// The 8-byte name hash's constructor (`00afd390`, thiscall: name, mode): `this` made the hash of
+/// `path`'s name and extension (mode 0) or of its directory (1). Answers `this`.
+pub(super) fn construct_hash(e: &mut Engine, this: u32, path: u32, mode: u32) -> u32 {
+    typed_call!(
+        FAMILY,
+        0x00af_d390,
+        finder::hash_path_by_mode(e, Ptr::new(this), Ptr::new(path), mode)
+    )
+    .addr()
+}
+
 /// `00afa550` (thiscall on an `Archive`: directory index, file index, passed word, path) and
 /// `00afa750` (thiscall on an `Archive`: entry, passed word, path): the file object. Both
 /// overridable.
@@ -80,11 +106,11 @@ pub fn archive_of(e: &mut Engine, path: Ptr, types: u32) -> u32 {
     if e.mem.u32(ARCHIVE_LIST) == 0 {
         return 0;
     }
-    let path = e.call(TRIM_FILE_NAME, &args![path.addr()]).u32();
+    let path = trimmed(e, path.addr());
     let types = resolve_types(e, path, types);
     e.with_stack(LOOKUP_FRAME, |e, locals| {
         let base = locals.addr();
-        e.call(HASH_PATH, &args![path, base, base.wrapping_add(FILE_HASH)]);
+        hash_path_parts(e, path, base, base.wrapping_add(FILE_HASH));
         sync_direct::enter_critical_section(e, ARCHIVE_LIST_LOCK);
         let mut node = e.mem.u32(ARCHIVE_LIST);
         while node != 0 {
@@ -122,9 +148,9 @@ pub fn get_file(e: &mut Engine, path: Ptr, passed: u32, types: u32) -> u32 {
         let base = locals.addr();
         e.mem.set_u32(base.wrapping_add(DIRECTORY_INDEX), 0);
         e.mem.set_u32(base.wrapping_add(FILE_INDEX), 0);
-        let path = e.call(TRIM_FILE_NAME, &args![path.addr()]).u32();
+        let path = trimmed(e, path.addr());
         let types = resolve_types(e, path, types);
-        e.call(HASH_PATH, &args![path, base, base.wrapping_add(FILE_HASH)]);
+        hash_path_parts(e, path, base, base.wrapping_add(FILE_HASH));
         let mut node = e.mem.u32(ARCHIVE_LIST);
         while node != 0 {
             let archive = e.mem.u32(node);

@@ -5,9 +5,9 @@
 
 use super::file_queries::{
     ANY_TYPE, ARCHIVE_LIST, ARCHIVE_LOCK, BACKSLASH, DIRECTORIES, ENTRY_FILES, ENTRY_FILE_TABLE,
-    ENTRY_SHIFT, HASH_COMPARE, HASH_CONSTRUCTOR, NODE_NEXT, PATH_SIZE, STRCPY_S, STRLEN, STRRCHR,
-    TRIM_FILE_NAME,
+    ENTRY_SHIFT, HASH_COMPARE, NODE_NEXT, PATH_SIZE, STRCPY_S, STRLEN, STRRCHR,
 };
+use super::find_file::{construct_hash, hash_path_parts, trimmed};
 use super::lookup::{add_ref, release, type_matches};
 use super::opening::strcat_s;
 use super::FAMILY;
@@ -20,8 +20,6 @@ use engine_core::{sync_direct, typed_call};
 pub(super) const MEMORY_MANAGER: u32 = 0x011f_6238;
 pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
 pub(super) const DEALLOCATE: u32 = 0x00aa_4060;
-/// `00afd270` (cdecl: path, directory hash out, file hash out).
-const HASH_PATH: u32 = 0x00af_d270;
 /// The valid-file test (`00afb2a0`, thiscall: file entry, 0).
 const VALID_FILE: u32 = 0x00af_b2a0;
 /// The list's add of a name block (`005ae3d0`, thiscall: the block's slot).
@@ -155,7 +153,7 @@ pub fn add_archive_files(
                 let hash = if block == 0 {
                     0
                 } else {
-                    e.call(HASH_CONSTRUCTOR, &args![block, item, 0u32]).u32()
+                    construct_hash(e, block, item, 0)
                 };
                 e.mem
                     .set_u32(names.wrapping_add(index.wrapping_mul(4)), hash);
@@ -216,7 +214,7 @@ pub fn add_to_file_list(e: &mut Engine, list: u32, pattern: Ptr, path: Ptr, type
     if e.mem.u32(ARCHIVE_LIST) == 0 {
         return;
     }
-    let pattern = e.call(TRIM_FILE_NAME, &args![pattern]).u32();
+    let pattern = trimmed(e, pattern.addr());
     e.with_stack(ADD_FRAME, |e, frame| {
         let prefix = frame.addr();
         let hashes = prefix + PATH_SIZE;
@@ -234,7 +232,7 @@ pub fn add_to_file_list(e: &mut Engine, list: u32, pattern: Ptr, path: Ptr, type
             );
         }
         let mut names = 0u32;
-        e.call(HASH_PATH, &args![pattern, hashes, hashes + HASH_SIZE]);
+        hash_path_parts(e, pattern, hashes, hashes + HASH_SIZE);
         let mut count = 0u32;
         let mut node = list;
         while node != 0 {

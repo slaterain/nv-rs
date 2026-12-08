@@ -75,14 +75,12 @@ const STRSTR: u32 = 0x00ec_7750;
 const WARNING: u32 = 0x005b_5e40;
 /// `00afd1b0` (thiscall on an `NiPointer<Archive>`: archive): its assignment.
 const ASSIGN_ARCHIVE_POINTER: u32 = 0x00af_d1b0;
-/// `BSFile::SetBufferSize` (`00affd80`, thiscall: size).
-const SET_BUFFER_SIZE: u32 = 0x00af_fd80;
-/// The file finder (`011f81dc`) and its lookup (`00afe0d0`, thiscall: name, found path, 1, -1).
+/// The file finder (`011f81dc`); the opening asks its lookup (`00afe0d0`) with flags 1, any type.
 const FILE_FINDER: u32 = 0x011f_81dc;
-const FILE_FINDER_LOOKUP: u32 = 0x00af_e0d0;
-/// `00aff100` (no arguments): the object whose `00b011b0` (thiscall: path) says whether a path is
-/// redirected, and whose vtable +0x18 (path, out) redirects it.
-const REDIRECTOR: u32 = 0x00af_f100;
+const FINDER_FLAGS: u32 = 1;
+const ANY_TYPE: u32 = u32::MAX;
+/// The file cache singleton (`00aff100`) is the object whose `00b011b0` (thiscall: path) says
+/// whether a path is redirected, and whose vtable +0x18 (path, out) redirects it.
 const IS_REDIRECTED: u32 = 0x00b0_11b0;
 const REDIRECT_SLOT: u32 = 0x18;
 /// The Gamebryo allocation (`00aa13e0`, cdecl: size) of an `Archive` (0x1d0 bytes), and the
@@ -254,7 +252,11 @@ fn assign_types(e: &mut Engine, archive: u32) {
         let wanted = e.mem.u32(TYPE_BUFFER_SIZES + kind * 4);
         if wanted > e.mem.u32(archive.wrapping_add(BUFFER_ALLOC_SIZE)) {
             let wanted = e.mem.u32(TYPE_BUFFER_SIZES + kind * 4);
-            e.call(SET_BUFFER_SIZE, &args![archive, wanted]);
+            typed_call!(
+                FAMILY,
+                0x00af_fd80,
+                super::files::set_buffer_size(e, Ptr::new(archive), wanted)
+            );
         }
     }
 }
@@ -391,18 +393,32 @@ pub fn open_archive(e: &mut Engine, name: Ptr, types: u16, flag: u8) -> u32 {
         strcpy_s(e, found, PATH_SIZE, name);
         let finder = e.mem.u32(FILE_FINDER);
         let located = finder != 0
-            && e.call(
-                FILE_FINDER_LOOKUP,
-                &args![finder, name, found, 1u32, u32::MAX],
-            )
-            .u32()
-                != 0;
+            && typed_call!(
+                FAMILY,
+                0x00af_e0d0,
+                super::finder::find(
+                    e,
+                    Ptr::new(finder),
+                    Ptr::new(name),
+                    Ptr::new(found),
+                    FINDER_FLAGS,
+                    ANY_TYPE
+                )
+            ) != 0;
         if !located {
             return 0;
         }
-        let redirector = e.call(REDIRECTOR, &args![]).u32();
+        let redirector = typed_call!(
+            FAMILY,
+            0x00af_f100,
+            super::search_paths::file_cache_singleton(e)
+        );
         if e.call(IS_REDIRECTED, &args![redirector, found]).bool() {
-            let redirector = e.call(REDIRECTOR, &args![]).u32();
+            let redirector = typed_call!(
+                FAMILY,
+                0x00af_f100,
+                super::search_paths::file_cache_singleton(e)
+            );
             e.vcall(redirector, REDIRECT_SLOT, &args![found, opened]);
         } else {
             strcpy_s(e, opened, PATH_SIZE, found);

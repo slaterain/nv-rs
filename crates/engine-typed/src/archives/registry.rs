@@ -5,7 +5,7 @@
 
 use super::lookup::{add_ref, release};
 use super::opening::strcpy_s;
-use super::{tables, FAMILY};
+use super::{finder, search_paths, tables, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::{args, sync_direct, typed_call, Engine};
 
@@ -42,17 +42,16 @@ const LIST_DESTRUCTOR: u32 = 0x00af_c7f0;
 const POINTER_ASSIGN: u32 = 0x00af_d1b0;
 /// The archive's file name (`Archive` vtable +0x18).
 const FILE_NAME_SLOT: u32 = 0x18;
-/// The `FileFinder` pointer and its lookup (`00afe0d0`, thiscall: name, out, 1, -1).
+/// The `FileFinder` pointer; its lookup is `00afe0d0`.
 const FILE_FINDER: u32 = 0x011f_81dc;
-const FILE_FINDER_LOOKUP: u32 = 0x00af_e0d0;
 /// `00afe0d0`'s last two words as `00af5700` passes them.
 const LOOKUP_FLAG: u32 = 1;
 const LOOKUP_ANY: u32 = u32::MAX;
 /// `00af5700`'s frame: the `char[0x104]` name local, as the translation lays it out.
 const NAME_FRAME: u32 = 0x10c;
 const NAME_SIZE: u32 = 0x104;
-/// `00aff100` (no words): the object whose state word (+0x5c) `00af59f0` raises and lowers.
-const STATE_OWNER: u32 = 0x00af_f100;
+/// The state word (+0x5c) of the file cache singleton (`00aff100`), which `00af59f0` raises and
+/// lowers.
 const STATE: u32 = 0x5c;
 const STATE_IDLE: u32 = 1;
 const STATE_BUILDING: u32 = 2;
@@ -180,12 +179,18 @@ pub fn remove_by_name(e: &mut Engine, name: u32) -> bool {
         strcpy_s(e, local, NAME_SIZE, name);
         let finder = e.mem.u32(FILE_FINDER);
         let found = finder != 0
-            && e.call(
-                FILE_FINDER_LOOKUP,
-                &args![finder, name, local, LOOKUP_FLAG, LOOKUP_ANY],
-            )
-            .u32()
-                != 0;
+            && typed_call!(
+                FAMILY,
+                0x00af_e0d0,
+                finder::find(
+                    e,
+                    Ptr::new(finder),
+                    Ptr::new(name),
+                    Ptr::new(local),
+                    LOOKUP_FLAG,
+                    LOOKUP_ANY
+                )
+            ) != 0;
         if !found {
             return false;
         }
@@ -263,7 +268,7 @@ pub fn build_name_tables(e: &mut Engine) {
     if e.mem.u32(ARCHIVE_LIST) == 0 {
         return;
     }
-    let owner = e.call(STATE_OWNER, &args![]).u32();
+    let owner = state_owner(e);
     let busy = e.mem.u32(owner.wrapping_add(STATE)) == STATE_BUILDING
         || e.mem.u32(owner.wrapping_add(STATE)) == STATE_BUSY;
     if !busy {
@@ -284,9 +289,15 @@ pub fn build_name_tables(e: &mut Engine) {
     }
 }
 
+/// The file cache singleton (`00aff100`), the object whose state word the name tables' build
+/// raises and lowers.
+fn state_owner(e: &mut Engine) -> u32 {
+    typed_call!(FAMILY, 0x00af_f100, search_paths::file_cache_singleton(e))
+}
+
 /// `00aff100`'s object's state set to `to` when it is `from`.
 fn set_state_from(e: &mut Engine, from: u32, to: u32) {
-    let owner = e.call(STATE_OWNER, &args![]).u32();
+    let owner = state_owner(e);
     if e.mem.u32(owner.wrapping_add(STATE)) == from {
         e.mem.set_u32(owner.wrapping_add(STATE), to);
     }

@@ -10,8 +10,6 @@ use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
-/// `ArchiveManager`'s test of whether a path is in an archive (`00af6320`, cdecl: path, types).
-const ARCHIVE_CONTAINS: u32 = 0x00af_6320;
 /// The finder's two tests (thiscall: flags, types): the loose files, the search paths.
 const LOOKS_IN_LOOSE_FILES: u32 = 0x00b0_1bc0;
 const LOOKS_IN_SEARCH_PATHS: u32 = 0x00b0_1be0;
@@ -50,8 +48,6 @@ const BSFILE_SIZE: u32 = 0x158;
 const OPEN_SLOT: u32 = 0x20;
 /// The mode that makes a `BSFile` for the path without a lookup.
 const MODE_DIRECT: u32 = 1;
-/// `ArchiveManager::GetFile` (cdecl: path, passed, types).
-const ARCHIVE_GET_FILE: u32 = 0x00af_5fa0;
 /// The frame of `00afdf20` below its saved words: the found path lies at its start (0x32c below
 /// EBP, 0x310 bytes up to the cookie and the exception frame).
 const GET_FILE_FRAME: u32 = 0x310;
@@ -61,8 +57,6 @@ const PATTERN_STAR: u32 = 0x010a_46bc;
 const PATTERN_QUESTION: u32 = 0x010a_46c0;
 /// `00b01930` (cdecl: pattern, second, list): the loose files into a list.
 const ADD_LOOSE_FILES: u32 = 0x00b0_1930;
-/// `ArchiveManager::AddToFileList` (cdecl: list, pattern, second, types).
-const ARCHIVE_ADD_TO_FILE_LIST: u32 = 0x00af_6ba0;
 /// The 8-byte list's destructor (thiscall).
 const LIST_DESTRUCTOR: u32 = 0x0047_0470;
 const LIST_SIZE: u32 = 8;
@@ -97,6 +91,15 @@ const SPLIT_FRAME: u32 = 0x240;
 
 fn search_paths_on(e: &Engine) -> bool {
     e.global::<u8>(SEARCH_PATHS_ENABLED) != 0 && e.global::<u8>(SEARCH_PATHS_DISABLED) == 0
+}
+
+/// `ArchiveManager`'s test of whether a listed archive of `types` holds `path` (`00af6320`).
+fn archive_has(e: &mut Engine, path: Ptr, types: u32) -> bool {
+    typed_call!(
+        FAMILY,
+        0x00af_6320,
+        super::find_file::has_file(e, path, types)
+    )
 }
 
 /// A new 8-byte list with both words cleared, or null when the allocation fails.
@@ -163,7 +166,11 @@ pub fn get_file_ov2(e: &mut Engine, path: Ptr, mode: u32, passed: u32, types: u3
         let how = typed_call!(FAMILY, 0x00af_e0d0, find(e, finder, path, found, 0, types));
         match how {
             NOT_FOUND => 0,
-            IN_ARCHIVE => e.call(ARCHIVE_GET_FILE, &args![found, passed, types]).u32(),
+            IN_ARCHIVE => typed_call!(
+                FAMILY,
+                0x00af_5fa0,
+                super::find_file::get_file(e, found, passed, types)
+            ),
             _ => {
                 let file = new_file(e, found.addr(), mode, passed);
                 e.vcall(file, OPEN_SLOT, &args![0u32, 0u32]);
@@ -228,7 +235,7 @@ pub fn look_up_any(e: &mut Engine, this: Ptr, path: Ptr, flags: u32) -> u32 {
 /// else 0. The flags are cleared unless the search paths are on.
 pub fn look_up(e: &mut Engine, this: Ptr, path: Ptr, flags: u32, types: u32) -> u32 {
     let this = this.addr();
-    if flags & 1 == 0 && e.call(ARCHIVE_CONTAINS, &args![path, types]).bool() {
+    if flags & 1 == 0 && archive_has(e, path, types) {
         return IN_ARCHIVE;
     }
     let flags = if search_paths_on(e) { flags } else { 0 };
@@ -324,9 +331,10 @@ pub fn build_file_list(e: &mut Engine, pattern: Ptr, second: u32, types: u32, li
     if !search_paths_on(e) {
         e.call(ADD_LOOSE_FILES, &args![pattern, second, list]);
     }
-    e.call(
-        ARCHIVE_ADD_TO_FILE_LIST,
-        &args![list, pattern, second, types],
+    typed_call!(
+        FAMILY,
+        0x00af_6ba0,
+        super::file_list::add_to_file_list(e, list, pattern, Ptr::new(second), types)
     );
     kept_list(e, list)
 }
@@ -339,7 +347,7 @@ pub fn build_file_list(e: &mut Engine, pattern: Ptr, second: u32, types: u32, li
 pub fn plain_file_list(e: &mut Engine, pattern: u32, second: u32, types: u32, list: u32) -> u32 {
     let list = if list == 0 { new_list(e) } else { list };
     let found = (!search_paths_on(e) && e.call(LOOSE_FILE_EXISTS, &args![pattern]).bool())
-        || e.call(ARCHIVE_CONTAINS, &args![pattern, types]).bool();
+        || archive_has(e, Ptr::new(pattern), types);
     if found {
         let length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, second));
         let second_slash = e.call(STRRCHR, &args![second, BACKSLASH]).u32();

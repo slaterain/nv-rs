@@ -2,16 +2,16 @@
 //! (`00af5ab0`) and invalidating one file in the listed archives
 //! (`ArchiveManager::InvalidateFile`, `00af5e40`).
 
-use super::find_file::{HASH_PATH, TRIM_FILE_NAME};
+use super::find_file::{construct_hash, hash_path_parts, trimmed};
 use super::lookup::{add_ref, release};
 use super::registry::{
     ARCHIVE_LIST, DELETING_DESTRUCTOR, DIRECTORY_HASHES, FILE_HASHES, MEMORY_MANAGER, NODE_NEXT,
 };
+use super::{finder, FAMILY};
 use engine_core::ptr::Ptr;
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
-/// `FileFinder::GetFile` (`00afdf00`, cdecl: path, mode, buffer size).
-const FILE_FINDER_GET_FILE: u32 = 0x00af_df00;
+/// `FileFinder::GetFile`'s mode and buffer size.
 const GET_FILE_MODE: u32 = 0;
 const GET_FILE_BUFFER_SIZE: u32 = 0x4000;
 /// The `BSFile` slots `Open` (two words) and `GetLine` (buffer, size, end character).
@@ -35,12 +35,11 @@ const STRSTR: u32 = 0x00ec_7750;
 const TEXT_BACKSLASH: u32 = 0x010a_445c;
 /// The memory manager's `Allocate` (thiscall, one word).
 const ALLOCATE: u32 = 0x00aa_3e40;
-/// A hash array (0x10 bytes, constructor `00afcce0`), a name hash (8 bytes, constructor
-/// `00afd390`: name, directory flag) and the array's append (`00a11d20`, the element's address).
+/// A hash array (0x10 bytes, constructor `00afcce0`), a name hash (8 bytes, [`construct_hash`])
+/// and the array's append (`00a11d20`, the element's address).
 const HASH_ARRAY_SIZE: u32 = 0x10;
 const HASH_ARRAY_CONSTRUCTOR: u32 = 0x00af_cce0;
 const HASH_SIZE: u32 = 8;
-const HASH_CONSTRUCTOR: u32 = 0x00af_d390;
 const ARRAY_ADD: u32 = 0x00a1_1d20;
 /// `00afac20` (thiscall on an `Archive`: directory hash, file hash, path): invalidates the file.
 /// Overridable.
@@ -49,16 +48,9 @@ const ARCHIVE_INVALIDATE_FILE: u32 = 0x00af_ac20;
 const HASH_FRAME: u32 = 0x10;
 const FILE_HASH: u32 = 8;
 
-/// A new object of `size` bytes from `constructor` (thiscall, then `words`), or null when the
-/// allocation fails.
-fn construct(e: &mut Engine, size: u32, constructor: u32, words: &[u32]) -> u32 {
-    let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
-    if block == 0 {
-        return 0;
-    }
-    let mut all = vec![block];
-    all.extend_from_slice(words);
-    e.call(constructor, &all).u32()
+/// A block of `size` bytes from the memory manager, or null.
+fn allocate(e: &mut Engine, size: u32) -> u32 {
+    e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32()
 }
 
 // Typed from 00af5ab0
@@ -71,12 +63,11 @@ pub fn read_file(e: &mut Engine, path: Ptr) {
     if path.is_null() {
         return;
     }
-    let file = e
-        .call(
-            FILE_FINDER_GET_FILE,
-            &args![path.addr(), GET_FILE_MODE, GET_FILE_BUFFER_SIZE],
-        )
-        .u32();
+    let file = typed_call!(
+        FAMILY,
+        0x00af_df00,
+        finder::get_file(e, path, GET_FILE_MODE, GET_FILE_BUFFER_SIZE)
+    );
     if file == 0 || !e.vcall(file, OPEN_SLOT, &args![0u32, 0u32]).bool() {
         if file != 0 {
             e.vcall(file, DELETING_DESTRUCTOR, &args![1u32]);
@@ -120,7 +111,12 @@ pub fn read_file(e: &mut Engine, path: Ptr) {
                 FILE_HASHES
             };
             if e.mem.u32(holder) == 0 {
-                let array = construct(e, HASH_ARRAY_SIZE, HASH_ARRAY_CONSTRUCTOR, &[]);
+                let block = allocate(e, HASH_ARRAY_SIZE);
+                let array = if block == 0 {
+                    0
+                } else {
+                    e.call(HASH_ARRAY_CONSTRUCTOR, &args![block]).u32()
+                };
                 e.mem.set_u32(holder, array);
             }
             let name = if directory && e.mem.u8(line) == b'\\' {
@@ -128,12 +124,12 @@ pub fn read_file(e: &mut Engine, path: Ptr) {
             } else {
                 line
             };
-            let hash = construct(
-                e,
-                HASH_SIZE,
-                HASH_CONSTRUCTOR,
-                &[name, u32::from(directory)],
-            );
+            let block = allocate(e, HASH_SIZE);
+            let hash = if block == 0 {
+                0
+            } else {
+                construct_hash(e, block, name, u32::from(directory))
+            };
             e.mem.set_u32(line.wrapping_add(ELEMENT), hash);
             let array = e.mem.u32(holder);
             e.call(ARRAY_ADD, &args![array, line.wrapping_add(ELEMENT)]);
@@ -150,11 +146,11 @@ pub fn invalidate_file(e: &mut Engine, path: u32) -> bool {
     if e.mem.u32(ARCHIVE_LIST) == 0 {
         return false;
     }
-    let path = e.call(TRIM_FILE_NAME, &args![path]).u32();
+    let path = trimmed(e, path);
     e.with_stack(HASH_FRAME, |e, hashes| {
         let directory = hashes.addr();
         let file = directory.wrapping_add(FILE_HASH);
-        e.call(HASH_PATH, &args![path, directory, file]);
+        hash_path_parts(e, path, directory, file);
         let mut node = e.mem.u32(ARCHIVE_LIST);
         while node != 0 {
             let archive = e.mem.u32(node);

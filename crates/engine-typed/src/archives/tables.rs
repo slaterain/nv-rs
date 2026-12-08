@@ -67,11 +67,10 @@ const NAME_TABLE_MODE: u32 = 0x011a_ce04;
 /// by byte.
 const READ_NAMES_SINGLY: u32 = 0x00af_b170;
 
-/// `strlen`, `DeleteCriticalSection`, `InterlockedDecrement`, `BSFile::~BSFile`.
+/// `strlen`, `DeleteCriticalSection`, `InterlockedDecrement`.
 pub(super) const STRLEN: u32 = 0x00ec_6130;
 const DELETE_CRITICAL_SECTION: u32 = 0x00fd_f058;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
-const BSFILE_DESTRUCTOR: u32 = 0x00af_f240;
 
 pub(super) fn word(e: &Engine, this: u32, offset: u32) -> u32 {
     e.mem.u32(this.wrapping_add(offset))
@@ -163,7 +162,11 @@ pub fn destroy(e: &mut Engine, this: Ptr) {
     );
     set_word(e, this, REF_OBJECT, REF_OBJECT_VTABLE);
     e.call(INTERLOCKED_DECREMENT, &args![REF_OBJECT_COUNT]);
-    e.call(BSFILE_DESTRUCTOR, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x00af_f240,
+        super::files::destruct(e, Ptr::new(this))
+    );
 }
 
 // Typed from 00af8f10

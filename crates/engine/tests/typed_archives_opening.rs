@@ -4,10 +4,10 @@
 //! the code writes.
 //!
 //! What stands in: the memory manager, the Gamebryo allocation, the `Archive` constructor and
-//! destructors, the list's insertions, the `NiPointer` assignment, `SetBufferSize`, the file
-//! finder, the path redirector, `sprintf_s`, the warning, `GetTickCount`, the interlocked imports
-//! and the file reads of `Plugins.txt` (`fopen_s`, `feof`, `fgets`, `_access`). Each logs its
-//! words. The string functions run translated.
+//! destructors, the list's insertions, the `NiPointer` assignment, `sprintf_s`, the warning,
+//! `GetTickCount`, the interlocked imports and the file reads of `Plugins.txt` (`fopen_s`, `feof`,
+//! `fgets`, `_access`); in the two opening tests, which name no family, also `SetBufferSize`, the
+//! file finder and the path redirector. Each logs its words. The string functions run translated.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -182,32 +182,6 @@ fn world(e: &mut Engine) {
         log(e, 6, a[1]);
         ret(0)
     });
-    // The finder: none, one that finds every name but those holding "Gone", or one that finds none.
-    e.register(0x00af_e0d0, |e, a| {
-        for w in &a[..5] {
-            log(e, 0x20, *w);
-        }
-        let found = match e.mem.u32(CTRL + 8) {
-            1 => !contains(e, a[1], b"Gone"),
-            _ => false,
-        };
-        ret(found as u32)
-    });
-    e.register(0x00af_f100, |e, _| {
-        log(e, 0x21, 0);
-        ret(e.mem.u32(CTRL + 0x20))
-    });
-    e.register(0x00b0_11b0, |e, a| {
-        log(e, 0x22, a[0]);
-        log(e, 0x22, a[1]);
-        ret(e.mem.u32(CTRL + 0xc))
-    });
-    e.register(REDIRECT, |e, a| {
-        log(e, 0x23, a[0]);
-        log(e, 0x23, a[1]);
-        e.mem.set_cstr(a[2], b"Redirected\\Fallout - R.bsa");
-        ret(0)
-    });
     e.register(0x00aa_13e0, |e, a| {
         log(e, 0x24, a[0]);
         if e.mem.u32(CTRL + 4) != 0 {
@@ -222,11 +196,6 @@ fn world(e: &mut Engine) {
         log(e, 0x32, a[1]);
         e.mem.set_u32(a[0], a[1]);
         ret(a[0])
-    });
-    e.register(0x00af_fd80, |e, a| {
-        log(e, 0x33, a[0]);
-        log(e, 0x33, a[1]);
-        ret(0)
     });
     // Plugins.txt: opened when the case says, its lines from `CTRL + 0x40` on.
     e.register(0x00ec_9a5e, |e, a| {
@@ -604,10 +573,51 @@ fn constructor(e: &mut Engine) {
     });
 }
 
+/// The file finder's lookup, the path redirector and `SetBufferSize`, which the opening reaches
+/// through `typed_call!` into the family. Only the two opening tests have them: they name no family,
+/// so those calls go by address to these.
+fn finder_and_buffer(e: &mut Engine) {
+    // The finder: none, one that finds every name but those holding "Gone", or one that finds none.
+    e.register(0x00af_e0d0, |e, a| {
+        for w in &a[..5] {
+            log(e, 0x20, *w);
+        }
+        let found = match e.mem.u32(CTRL + 8) {
+            1 => !contains(e, a[1], b"Gone"),
+            _ => false,
+        };
+        ret(found as u32)
+    });
+    e.register(0x00af_f100, |e, _| {
+        log(e, 0x21, 0);
+        ret(e.mem.u32(CTRL + 0x20))
+    });
+    e.register(0x00b0_11b0, |e, a| {
+        log(e, 0x22, a[0]);
+        log(e, 0x22, a[1]);
+        ret(e.mem.u32(CTRL + 0xc))
+    });
+    e.register(REDIRECT, |e, a| {
+        log(e, 0x23, a[0]);
+        log(e, 0x23, a[1]);
+        e.mem.set_cstr(a[2], b"Redirected\\Fallout - R.bsa");
+        ret(0)
+    });
+    e.register(0x00af_fd80, |e, a| {
+        log(e, 0x33, a[0]);
+        log(e, 0x33, a[1]);
+        ret(0)
+    });
+}
+
+/// The family's functions the opening reaches with `typed_call!` that these two tests stand in for.
+const OPENING_BY_ADDRESS: &[u32] = &[0x00af_e0d0, 0x00af_f100, 0x00af_fd80];
+
 /// What can go wrong opening: nothing, a null constructor, an archive not good, an invalid one,
 /// a failed allocation, no finder, a finder that finds nothing, a failed list node.
 fn open_scenario(e: &mut Engine, scenario: u32) {
     constructor(e);
+    finder_and_buffer(e);
     let (ctor, alloc, finder, node) = match scenario {
         0 => (0, 0, 1, 0),
         1 => (1, 0, 1, 0),
@@ -636,6 +646,7 @@ fn open_archive() {
     Diff::new(entry!(0x00af_4be0, opening::open_archive(Ptr, u16, u8) -> u32))
         .goes_by_address(CRT_BY_ADDRESS)
         .goes_by_address(&[0x00af_7eb0, 0x00af_4be0, 0x00af_5ab0])
+        .goes_by_address(OPENING_BY_ADDRESS)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
             Input::Of(&[1, 0, 2, 3]),
@@ -724,6 +735,7 @@ fn open_master_archives() {
     Diff::new(entry!(0x00af_4550, opening::open_master_archives() -> bool))
         .goes_by_address(CRT_BY_ADDRESS)
         .goes_by_address(&[0x00af_7eb0, 0x00af_4be0, 0x00af_5ab0])
+        .goes_by_address(OPENING_BY_ADDRESS)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[1, 0, 2]),

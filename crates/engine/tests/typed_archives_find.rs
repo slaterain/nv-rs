@@ -4,7 +4,8 @@
 //! entries and name tables) and stands in for what does work outside the family: the memory
 //! manager (a bump allocator logging each block), the stream's seek and read (reading from a
 //! name table in guest memory), the CRT string calls, the warning, the overridable `00afb2a0`
-//! and `00afb190` and the file constructors.
+//! and `00afb190`, the file constructors, and under `BSFile`'s destructor (run natively)
+//! `NiFile`'s flush and destructor body and `fclose`.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -41,7 +42,11 @@ const CONSTRUCT: u32 = 0x00af_b300;
 const CONSTRUCT_COMPRESSED: u32 = 0x00af_c430;
 const DELETE_SECTION: u32 = 0x00fd_f058;
 const DECREMENT: u32 = 0x00fd_f1c4;
-const BSFILE_DESTRUCTOR: u32 = 0x00af_f240;
+/// One level under `BSFile`'s destructor (`00aff240`, run natively): `NiFile`'s flush, the CRT's
+/// `fclose` and `NiFile`'s destructor body.
+const NI_FILE_FLUSH: u32 = 0x00aa_15a0;
+const FCLOSE: u32 = 0x00ec_9907;
+const NI_FILE_DESTRUCT: u32 = 0x00aa_1690;
 /// Past `.text`: the stand-ins' seek and read.
 const SEEK: u32 = 0x00ff_1000;
 const READ: u32 = 0x00ff_1010;
@@ -178,8 +183,16 @@ fn stand_ins(e: &mut Engine, seed: u32) {
         log(e, DECREMENT, a[0]);
         ret(0)
     });
-    e.register(BSFILE_DESTRUCTOR, |e, a| {
-        log(e, BSFILE_DESTRUCTOR, a[0]);
+    e.register(NI_FILE_FLUSH, |e, a| {
+        log(e, NI_FILE_FLUSH, a[0]);
+        ret(1)
+    });
+    e.register(FCLOSE, |e, a| {
+        log(e, FCLOSE, a[0]);
+        ret(0)
+    });
+    e.register(NI_FILE_DESTRUCT, |e, a| {
+        log(e, NI_FILE_DESTRUCT, a[0]);
         ret(0)
     });
     // The stream: a seek logs its words and moves the disk cursor; a read copies from DISK.

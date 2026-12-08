@@ -62,14 +62,11 @@ const ARCHIVE_REF_OBJECT_VTABLE: u32 = 0x010a_459c;
 /// The run-time id counter (`011f81d8`) and the byte that turns the invalidation on (`011acdf9`).
 const NEXT_RUNTIME_ID: u32 = 0x011f_81d8;
 const INVALIDATE_ON_OPEN: u32 = 0x011a_cdf9;
-/// Callees: the header's constructor, `BSFile`'s constructor, `Open`, `SetEndianSwap`,
-/// `SetBufferSize`, whether the name tables are kept, the invalidation, `_stat64i32`,
-/// `InitializeCriticalSection`, `GetTickCount`; `GetSize`'s slot.
+/// Callees by address: the header's constructor, `Open` (overridable), whether the name tables are
+/// kept, the invalidation, `_stat64i32`, `InitializeCriticalSection`, `GetTickCount`; `GetSize`'s
+/// slot. `BSFile`'s constructor, `SetEndianSwap` and `SetBufferSize` are the family's.
 const HEADER_CONSTRUCTOR: u32 = 0x00af_d8b0;
-const BSFILE_CONSTRUCTOR: u32 = 0x00b0_0260;
 const BSFILE_OPEN: u32 = 0x00af_f300;
-const SET_ENDIAN_SWAP: u32 = 0x00af_f990;
-const SET_BUFFER_SIZE: u32 = 0x00af_fd80;
 const KEEPS_NAMES: u32 = 0x00af_d020;
 const INVALIDATE_AT_OPEN: u32 = 0x00af_ad00;
 const INITIALIZE_CRITICAL_SECTION: u32 = 0x00fd_f054;
@@ -300,9 +297,10 @@ pub fn construct(
     let header = this.wrapping_add(HEADER);
     e.call(HEADER_CONSTRUCTOR, &args![header]);
     e.mem.set_u32(this.wrapping_add(DIRECTORIES), 0);
-    e.call(
-        BSFILE_CONSTRUCTOR,
-        &args![this, name, 0u32, buffer_size, 0u32],
+    typed_call!(
+        FAMILY,
+        0x00b0_0260,
+        super::files::construct(e, Ptr::new(this), name, 0, buffer_size, 0)
     );
     e.mem
         .set_u32(this.wrapping_add(REF_OBJECT), REF_OBJECT_VTABLE);
@@ -339,7 +337,11 @@ pub fn construct(
     if headers_only != 0 {
         set_flag(e, this, HEADERS_ONLY);
     }
-    e.call(SET_ENDIAN_SWAP, &args![this, 0u32]);
+    typed_call!(
+        FAMILY,
+        0x00af_f990,
+        super::files::set_endian_swap(e, Ptr::new(this), false)
+    );
     let target = if this == 0 { 0 } else { header };
     read(e, this, target, HEADER_SIZE);
     let version = |e: &Engine| e.mem.u32(this.wrapping_add(VERSION));
@@ -396,7 +398,11 @@ pub fn construct(
             }
         }
     }
-    e.call(SET_BUFFER_SIZE, &args![this, OPEN_BUFFER_SIZE]);
+    typed_call!(
+        FAMILY,
+        0x00af_fd80,
+        super::files::set_buffer_size(e, Ptr::new(this), OPEN_BUFFER_SIZE)
+    );
     e.vcall(this, GET_SIZE_SLOT, &args![]);
     Ptr::new(this)
 }

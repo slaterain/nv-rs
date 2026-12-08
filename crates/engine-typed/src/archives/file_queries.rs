@@ -4,6 +4,7 @@
 //! every archive of some types (`00af7c40`) and whether a name hashes to a given hash
 //! (`00af7e80`). The same reads, writes and calls in the same order as the exe.
 
+use super::find_file::{construct_hash, trimmed};
 use super::lookup::{add_ref, release, type_matches};
 use super::opening::{strcpy_s, strlen};
 use super::FAMILY;
@@ -53,10 +54,6 @@ const RANDOM_GENERATOR_GUARD: u32 = 0x011c_4b4c;
 const RANDOM_CONSTRUCTED: u32 = 1;
 const BS_RANDOM_CONSTRUCTOR: u32 = 0x00aa_5140;
 const BS_RANDOM_UNSIGNED_INT: u32 = 0x00aa_5230;
-/// `ArchiveManager::TrimFileName` (`00b014b0`, cdecl: path).
-pub(super) const TRIM_FILE_NAME: u32 = 0x00b0_14b0;
-/// The 8-byte name hash's constructor (`00afd390`, thiscall: name, whether it is a directory).
-pub(super) const HASH_CONSTRUCTOR: u32 = 0x00af_d390;
 /// The hash comparison (`00afcf00`, thiscall: the other hash): 0 when equal.
 pub(super) const HASH_COMPARE: u32 = 0x00af_cf00;
 /// `NiPointer<Archive>` assignment from another (`00afc770`, thiscall: the other).
@@ -146,7 +143,7 @@ fn pick_file(
     types: u32,
     choose: fn(&mut Engine, u32) -> u32,
 ) -> bool {
-    let path = e.call(TRIM_FILE_NAME, &args![path]).u32();
+    let path = trimmed(e, path);
     let length = strlen(e, path);
     let mut types = types;
     if types == ANY_TYPE && e.mem.u8(path.wrapping_add(length).wrapping_sub(1)) != BACKSLASH {
@@ -162,7 +159,7 @@ fn pick_file(
         let found = hash + 0xc;
         let current = hash + 0x10;
         e.mem.set_u32(index, 0);
-        e.call(HASH_CONSTRUCTOR, &args![hash, path, 1u32]);
+        construct_hash(e, hash, path, 1);
         let mut entry = 0u32;
         e.mem.set_u32(found, 0);
         let mut node = e.mem.u32(ARCHIVE_LIST);
@@ -319,7 +316,7 @@ pub fn each_archive_per_file(e: &mut Engine, first: u32, second: u32, types: u32
 /// `cdecl(name, hash)`: whether the file hash of `name` compares equal with the hash at `hash`.
 pub fn name_has_hash(e: &mut Engine, name: u32, hash: u32) -> bool {
     e.with_stack(8, |e, local| {
-        e.call(HASH_CONSTRUCTOR, &args![local, name, 0u32]);
+        construct_hash(e, local.addr(), name, 0);
         e.call(HASH_COMPARE, &args![hash, local]).i32() == 0
     })
 }

@@ -3,10 +3,13 @@
 //! archive_object}`) against their translations. Each test builds the archive list in guest
 //! memory (archives filled with 0x6b6b6b6b, then their reference counts, type bits, flags and
 //! directory tables) and stands in for what does work outside the family: the memory manager (a
-//! bump allocator logging each size), the imports (each logging its word), the CRT string calls,
-//! the archive's own searches (`00af9c50`, `00af96d0`, `00afa6e0`, `00af9ba0`, `00afac20`,
-//! `00afb2a0`), the hash constructors, the list's add, `BSRandom` and the file's base parts.
-//! `seed` varies the stand-ins' answers.
+//! bump allocator logging each size), the imports (each logging its word), the CRT string calls
+//! and `_splitpath_s`, the overridable `00afac20` and `00afb2a0`, the list's add, `BSRandom`, and
+//! under `BSFile`'s constructor and buffer size (run natively) `NiFile`'s constructor, seek and
+//! flush, `_access`, the overridable `BSFile::Open` and the file's read. The trim and the hashes
+//! run natively too: the archives' file entries are the hashes of their names and their
+//! directories are keyed around the hash of the directory a case asks for, both made in the
+//! setup by the hash's translation. `seed` varies the stand-ins' answers.
 
 #![allow(clippy::cast_possible_truncation)]
 
@@ -23,6 +26,9 @@ const CRT_BY_ADDRESS: &[u32] = &[
     0x00ec_68e4,
     0x00ec_6bd2,
     0x00ec_923c,
+    0x00ec_67aa,
+    0x00ec_8a19,
+    0x00ec_bf05,
 ];
 const LOG: u32 = 0x0300_0000;
 const HEAP: u32 = 0x0310_0000;
@@ -31,12 +37,13 @@ const STRINGS: u32 = 0x0330_0000;
 const LIST: u32 = 0x011f_8160;
 const ROWS: u32 = 0x011f_8190;
 const TABLE: u32 = 0x011a_ce08;
-const GLOBALS: [u32; 5] = [
+const GLOBALS: [u32; 6] = [
     0x011f_8000,
     0x011a_c000,
     0x011c_4000,
     0x011f_4000,
     0x010a_4000,
+    0x010a_2000,
 ];
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
@@ -50,10 +57,15 @@ const DECREMENT: u32 = 0x00fd_f1c4;
 const DELETE_THIS: u32 = 0x00ff_1000;
 const READ: u32 = 0x00ff_1010;
 const GET_SIZE: u32 = 0x00ff_1020;
-const TRIM: u32 = 0x00b0_14b0;
+const TOLOWER: u32 = 0x00ec_67aa;
+const SPLITPATH: u32 = 0x00ec_7f1e;
+const ACCESS: u32 = 0x00ec_bf05;
+/// The `"Data\"` and `"data\"` the trim drops.
+const DATA_PREFIX_UPPER: u32 = 0x010a_4820;
+const DATA_PREFIX_LOWER: u32 = 0x010a_4828;
+/// The name hash's constructor (`00afd390`), which the setup runs translated to make the
+/// fixture's hashes.
 const HASH: u32 = 0x00af_d390;
-const HASH_PATH: u32 = 0x00af_d270;
-const HASH_FLAG: u32 = 0x00af_cfe0;
 const COMPARE: u32 = 0x00af_cf00;
 const ASSIGN: u32 = 0x00af_c770;
 const HEADER: u32 = 0x00af_d8b0;
@@ -63,14 +75,33 @@ const VALID: u32 = 0x00af_b2a0;
 const LIST_ADD: u32 = 0x005a_e3d0;
 const RANDOM_NEW: u32 = 0x00aa_5140;
 const RANDOM_UINT: u32 = 0x00aa_5230;
-const BSFILE_NEW: u32 = 0x00b0_0260;
+/// Under `BSFile`'s constructor and buffer size: `NiFile`'s constructor, seek and flush, and the
+/// overridable `BSFile::Open`; the `Archive` vtable's `ReadF` slot, which the plain read
+/// (`00aff9d0`) calls.
+const NI_FILE_CONSTRUCT: u32 = 0x00aa_14b0;
+const NI_FILE_SEEK: u32 = 0x00aa_16d0;
+const NI_FILE_FLUSH: u32 = 0x00aa_15a0;
 const BSFILE_OPEN: u32 = 0x00af_f300;
-const ENDIAN: u32 = 0x00af_f990;
-const BUFFER: u32 = 0x00af_fd80;
+const ARCHIVE_READ_SLOT: u32 = 0x010a_45ac + 0x44;
 const INVALIDATE: u32 = 0x00af_ad00;
 const STAT: u32 = 0x00ec_923c;
-/// The hash every directory path makes: the last directory of the archive that finds it.
+/// The directory the tests that pass hashes ask for, high word first: the last directory of
+/// the archive that finds it. The tests that hash a path use its directory's hash instead.
 const TARGET: (u32, u32) = (0x0011_2233, 0x4455_6677);
+const TARGET_KEY: u64 = ((TARGET.1 as u64) << 32) | TARGET.0 as u64;
+/// The names of each directory's files, in hash order (each name's middle character adds to
+/// the hash's high word); their extension is the table's `abx`.
+const FILE_NAMES: [&[u8]; 8] = [
+    b"f0ab.abx",
+    b"f1ab.abx",
+    b"f2ab.abx",
+    b"f3ab.abx",
+    b"f4ab.abx",
+    b"f5ab.abx",
+    b"f6ab.abx",
+    b"f7ab.abx",
+];
+const NAME_SLOT: u32 = 9;
 /// Where the stand-ins read the seed.
 const SEED: u32 = STRINGS + 0x1ffc;
 
@@ -211,30 +242,33 @@ fn stand_ins(e: &mut Engine, seed: u32) {
         let y = cstr(e, a[1]).to_ascii_lowercase();
         ret(x.cmp(&y) as i32 as u32)
     });
-    e.register(TRIM, |e, a| {
-        log(e, 6, a[0]);
-        ret(a[0])
+    put(e, DATA_PREFIX_UPPER, b"Data\\");
+    put(e, DATA_PREFIX_LOWER, b"data\\");
+    e.register(TOLOWER, |_, a| {
+        ret(u32::from((a[0] as u8).to_ascii_lowercase()))
     });
-    // The hash of a name: its first two words (the second's top byte the directory flag).
-    e.register(HASH, |e, a| {
-        let (low, high) = if a[2] == 0 {
-            (e.mem.u32(a[1]) & 0x00ff_ffff, e.mem.u32(a[1] + 4))
+    // `_splitpath_s`: drive, directory (through the last `\`), name and extension.
+    e.register(SPLITPATH, |e, a| {
+        let path = cstr(e, a[0]);
+        let (drive, rest) = if path.get(1) == Some(&b':') {
+            (path[..2].to_vec(), path[2..].to_vec())
         } else {
-            TARGET
+            (Vec::new(), path.clone())
         };
-        e.mem.set_u32(a[0], low);
-        e.mem.set_u32(a[0] + 4, high);
-        ret(a[0])
-    });
-    e.register(HASH_PATH, |e, a| {
-        log(e, 7, a[0]);
-        e.mem.set_u32(a[1], TARGET.0);
-        e.mem.set_u32(a[1] + 4, TARGET.1);
-        e.mem.set_u32(a[2], e.mem.u32(a[0]) & 0x00ff_ffff);
-        e.mem.set_u32(a[2] + 4, e.mem.u32(a[0] + 4));
+        let (directory, file) = match rest.iter().rposition(|&c| c == b'\\') {
+            Some(i) => (rest[..=i].to_vec(), rest[i + 1..].to_vec()),
+            None => (Vec::new(), rest),
+        };
+        let (name, extension) = match file.iter().rposition(|&c| c == b'.') {
+            Some(i) => (file[..i].to_vec(), file[i..].to_vec()),
+            None => (file, Vec::new()),
+        };
+        put(e, a[1], &drive);
+        put(e, a[3], &directory);
+        put(e, a[5], &name);
+        put(e, a[7], &extension);
         ret(0)
     });
-    e.register(HASH_FLAG, |e, a| ret(u32::from(e.mem.u8(a[0]) & 1)));
     e.register(VALID, |e, a| {
         let seed = seed_of(e);
         log(e, 8, a[1]);
@@ -283,11 +317,50 @@ fn stand_ins(e: &mut Engine, seed: u32) {
     }
 }
 
+/// An 8-byte hash at `at` as one number, its high word first (the order the archives' searches
+/// compare in).
+fn hash_key(e: &Engine, at: u32) -> u64 {
+    (u64::from(e.mem.u32(at + 4)) << 32) | u64::from(e.mem.u32(at))
+}
+
+/// Writes the hash `key` at `at`.
+fn set_hash(e: &mut Engine, at: u32, key: u64) {
+    e.mem.set_u32(at, key as u32);
+    e.mem.set_u32(at + 4, (key >> 32) as u32);
+}
+
+/// The name hash `00afd390` makes of `text` (run translated, as the setup runs it): of its name
+/// and extension (mode 0) or of its directory (mode 1).
+fn hash_of(e: &mut Engine, text: &[u8], mode: u32) -> u64 {
+    let at = e.mem.alloc(text.len() as u32 + 1);
+    put(e, at, text);
+    let hash = e.mem.alloc(8);
+    e.call(HASH, &args![hash, at, mode]);
+    hash_key(e, hash)
+}
+
+/// The hashes of [`FILE_NAMES`], which rise.
+fn file_keys(e: &mut Engine) -> [u64; 8] {
+    let keys = FILE_NAMES.map(|name| hash_of(e, name, 0));
+    assert!(keys.windows(2).all(|pair| pair[0] < pair[1]));
+    keys
+}
+
 /// One archive, filled with 0x6b6b6b6b: its type bits, count and flags; its directories'
-/// file counts, sorted directory hashes (the last one [`TARGET`] when it `finds`, all past it
-/// otherwise), each file entry's hash (rising) and size, and its file names kept in a table
-/// (`fN.nif` for file N).
-fn archive(e: &mut Engine, types: u16, refs: u32, flags: u8, finds: bool, counts: &[u32]) -> u32 {
+/// file counts, sorted directory hashes (the last one `target` when it `finds`, all past it
+/// otherwise), file N's entry the hash of [`FILE_NAMES`]` N` (from `files`) with its size, and
+/// those names kept in a table.
+#[allow(clippy::too_many_arguments)]
+fn archive(
+    e: &mut Engine,
+    types: u16,
+    refs: u32,
+    flags: u8,
+    finds: bool,
+    counts: &[u32],
+    target: u64,
+    files: &[u64; 8],
+) -> u32 {
     let a = e.mem.alloc(0x1d0);
     for i in 0..0x1d0 / 4 {
         e.mem.set_u32(a + 4 * i, 0x6b6b_6b6b);
@@ -300,40 +373,33 @@ fn archive(e: &mut Engine, types: u16, refs: u32, flags: u8, finds: bool, counts
     e.mem.set_u32(a + 0x170, counts.len() as u32);
     e.mem.set_u16(a + 0x180, types);
     e.mem.set_u8(a + 0x1b4, flags);
-    let names = e.mem.alloc(7 * 8);
-    for f in 0..8u32 {
-        put(
-            e,
-            names + 7 * f,
-            &[b'f', b'0' + f as u8, b'.', b'n', b'i', b'f'],
-        );
+    let names = e.mem.alloc(NAME_SLOT * 8);
+    for (f, name) in FILE_NAMES.iter().enumerate() {
+        put(e, names + NAME_SLOT * f as u32, name);
     }
     let rows = e.mem.alloc(4 * counts.len().max(1) as u32);
     e.mem.set_u32(a + 0x1c0, names);
     e.mem.set_u32(a + 0x1c4, rows);
     let table = e.mem.alloc(16 * counts.len().max(1) as u32);
     e.mem.set_u32(a + 0x184, table);
-    let n = counts.len() as u32;
+    let n = counts.len() as u64;
     for (d, &count) in counts.iter().enumerate() {
-        let d = d as u32;
-        let files = e.mem.alloc(16 * count.max(1));
+        let files_at = e.mem.alloc(16 * count.max(1));
         let row = e.mem.alloc(4 * count.max(1));
-        e.mem.set_u32(rows + 4 * d, row);
-        let dir = table + 16 * d;
-        e.mem.set_u32(dir, TARGET.0);
-        let high = if finds {
-            TARGET.1 - (n - 1) + d
+        e.mem.set_u32(rows + 4 * d as u32, row);
+        let dir = table + 16 * d as u32;
+        let key = if finds {
+            target.wrapping_sub(n - 1).wrapping_add(d as u64)
         } else {
-            TARGET.1 + 1 + d
+            target.wrapping_add(1 + d as u64)
         };
-        e.mem.set_u32(dir + 4, high);
+        set_hash(e, dir, key);
         e.mem.set_u32(dir + 8, count);
-        e.mem.set_u32(dir + 0xc, files);
+        e.mem.set_u32(dir + 0xc, files_at);
         for f in 0..count {
-            let entry = files + 16 * f;
-            e.mem.set_u32(row + 4 * f, 7 * f);
-            e.mem.set_u32(entry, 0x0001_0000 + (f & 1));
-            e.mem.set_u32(entry + 4, 0x100 + f / 2);
+            let entry = files_at + 16 * f;
+            e.mem.set_u32(row + 4 * f, NAME_SLOT * f);
+            set_hash(e, entry, files[f as usize]);
             e.mem
                 .set_u32(entry + 8, 0xc000_0000 | ((0x50 - 7 * f) % 0x31));
             e.mem.set_u32(entry + 0xc, f << 31);
@@ -354,17 +420,30 @@ fn list(e: &mut Engine, archives: &[u32]) {
     e.mem.set_u32(LIST, next);
 }
 
-/// Four archives and a null node: types 1, 2, 1|4 (count 0: deleted when released) and 0, the
-/// one `seed % 4` names finding the directory [`TARGET`].
-fn world(e: &mut Engine, seed: u32) -> Vec<u32> {
-    stand_ins(e, seed);
+/// Four archives and a null node over the stand-ins: types 1, 2, 1|4 (count 0: deleted when
+/// released) and 0, the one `seed % 4` names finding the directory `target`.
+fn archives(e: &mut Engine, seed: u32, target: u64) -> Vec<u32> {
+    let files = file_keys(e);
     let finder = seed % 4;
-    let a = archive(e, 1, 1, 0, finder == 0, &[3, 2]);
-    let b = archive(e, 2, 2, 0, finder == 1, &[0]);
-    let c = archive(e, 5, 0, 0x20, finder == 2, &[1, 4, 6]);
-    let d = archive(e, 0, 1, 0x20, finder == 3, &[2]);
+    let a = archive(e, 1, 1, 0, finder == 0, &[3, 2], target, &files);
+    let b = archive(e, 2, 2, 0, finder == 1, &[0], target, &files);
+    let c = archive(e, 5, 0, 0x20, finder == 2, &[1, 4, 6], target, &files);
+    let d = archive(e, 0, 1, 0x20, finder == 3, &[2], target, &files);
     list(e, &[a, 0, b, c, d]);
     vec![a, b, c, d]
+}
+
+/// The stand-ins and [`archives`] finding [`TARGET`].
+fn world(e: &mut Engine, seed: u32) -> Vec<u32> {
+    stand_ins(e, seed);
+    archives(e, seed, TARGET_KEY)
+}
+
+/// The stand-ins and [`archives`] finding the directory of `path`, as the hash makes it.
+fn world_for(e: &mut Engine, seed: u32, path: &[u8]) -> Vec<u32> {
+    stand_ins(e, seed);
+    let target = hash_of(e, path, 1);
+    archives(e, seed, target)
 }
 
 const SEEDS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7];
@@ -381,11 +460,10 @@ fn first_file_entry() {
         .inputs(&[Input::Of(SEEDS), Input::Of(TYPES)])
         .setup(|e, case| {
             world(e, case.word(0));
+            let files = file_keys(e);
             let hashes = e.mem.alloc(16);
-            e.mem.set_u32(hashes, TARGET.0);
-            e.mem.set_u32(hashes + 4, TARGET.1);
-            e.mem.set_u32(hashes + 8, 0x0001_0001);
-            e.mem.set_u32(hashes + 12, 0x100 + case.word(0) % 3);
+            set_hash(e, hashes, TARGET_KEY);
+            set_hash(e, hashes + 8, files[(2 * (case.word(0) % 3) + 1) as usize]);
             vec![case.word(1), hashes, hashes + 8, 0]
         })
         .run()
@@ -433,9 +511,10 @@ fn entry_name() {
 const PATHS: [&[u8]; 4] = [b"dir\\sub\\x.acx", b"dir\\sub\\", b"abx", b"meshes\\a.zzz"];
 
 fn pick_setup(e: &mut Engine, case: &engine_core::typed::diff::Case) -> Vec<u32> {
-    world(e, case.word(0));
+    let path = PATHS[case.word(1) as usize];
+    world_for(e, case.word(0), path);
     e.mem.set_u32(0x011c_4b4c, case.word(0) & 1);
-    let path = string(e, 0, PATHS[case.word(1) as usize]);
+    let path = string(e, 0, path);
     let out = e.mem.alloc(0x104);
     e.mem.set_u32(out, 0x6b6b_6b6b);
     vec![path, out, case.word(2)]
@@ -475,18 +554,18 @@ fn smallest_file_in_directory() {
         .assert_same();
 }
 
-/// The pick reads every file: of the 6 files of archive `c`'s last directory, the fifth (`f4`)
+/// The pick reads every file: of the 6 files of archive `c`'s last directory, the fifth (`f4ab`)
 /// is the smallest.
 #[test]
 fn smallest_file_reads_every_file() {
     let mut e = Engine::new_untyped_for_test();
-    world(&mut e, 2);
+    world_for(&mut e, 2, PATHS[0]);
     let path = string(&mut e, 0, PATHS[0]);
     let out = e.mem.alloc(0x104);
     assert!(file_queries::smallest_file_in_directory(
         &mut e, path, out, 4
     ));
-    assert_eq!(cstr(&e, out), b"dir\\sub\\f4.nif".to_vec());
+    assert_eq!(cstr(&e, out), b"dir\\sub\\f4ab.abx".to_vec());
 }
 
 /// `00af7c40` over the list, with an empty node ending it early in some seeds (a null archive
@@ -574,25 +653,28 @@ fn type_of_name() {
         .assert_same();
 }
 
-/// `00af7e80` with names whose hash matches, differs in each word, and the wildcard byte.
+/// `00af7e80` with hashes that are the name's, differ in the extension index (bit 7 of byte 0),
+/// the high word or the length byte, and wildcards (byte 3 `*`) with the same index or another.
 #[test]
 fn name_has_hash() {
     Diff::new(entry!(0x00af_7e80, file_queries::name_has_hash(u32, u32) -> bool))
         .family(&archives::ARCHIVES)
         .goes_by_address(CRT_BY_ADDRESS)
         .translation_calls_plainly(&[COMPARE])
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, case| {
             stand_ins(e, 0);
             let name = string(e, 0, b"abcdefgh");
+            let key = hash_of(e, b"abcdefgh", 0);
             let hash = e.mem.alloc(8);
-            let (low, high) = (e.mem.u32(name) & 0x00ff_ffff, e.mem.u32(name + 4));
+            let (low, high) = (key as u32, (key >> 32) as u32);
             let (low, high) = match case.word(0) {
                 0 => (low, high),
-                1 => (low ^ 1, high),
+                1 => (low ^ 0x80, high),
                 2 => (low, high + 1),
                 3 => (low ^ 0x0001_0000, high),
-                _ => (low | 0x2a00_0000, high + 5),
+                4 => ((low & 0x00ff_ffff) | 0x2a00_0000, high + 5),
+                _ => ((low & 0x00ff_ffff) | 0xaa00_0000, high),
             };
             e.mem.set_u32(hash, low);
             e.mem.set_u32(hash + 4, high);
@@ -641,8 +723,8 @@ fn sort_hashes() {
         .assert_same();
 }
 
-/// A list of `n` names and a null one after them (nodes `(name, next)`) whose hashes are some of the
-/// archive's files'.
+/// A list of `n` names and a null one after them (nodes `(name, next)`): the first `n` of
+/// [`FILE_NAMES`], so their hashes are the archives' first `n` files'.
 fn names_list(e: &mut Engine, n: u32) -> u32 {
     let mut next = 0;
     for i in (0..=n).rev() {
@@ -650,16 +732,28 @@ fn names_list(e: &mut Engine, n: u32) -> u32 {
         let name = if i == n {
             0
         } else {
-            let at = string(e, 10 + i, b"xxxxxxxx");
-            e.mem.set_u32(at, 0x0101_0000 + (i & 1));
-            e.mem.set_u32(at + 4, 0x100 + i / 2);
-            at
+            string(e, 10 + i, FILE_NAMES[i as usize])
         };
         e.mem.set_u32(node, name);
         e.mem.set_u32(node + 4, next);
         next = node;
     }
     next
+}
+
+/// The pattern hash `00af7060` is asked with: file `2 * (word - 0x100) + (seed & 1)`'s for words
+/// 0x100 to 0x102 (past the files of shorter directories), one before every file for other
+/// words; in seed 6 with another extension index (bit 7 of byte 0).
+fn pattern_key(files: &[u64; 8], seed: u32, word: u32) -> u64 {
+    let key = match word.checked_sub(0x100) {
+        Some(k) if k < 3 => files[(2 * k + (seed & 1)) as usize],
+        _ => files[0] - (1 << 32),
+    };
+    if seed == 6 {
+        key ^ 0x80
+    } else {
+        key
+    }
 }
 
 /// `00af7060` on each archive, with names to hash or given, and pattern hashes before, in and
@@ -683,12 +777,12 @@ fn add_archive_files() {
         let archive = archives[(seed % 4) as usize];
         let count = case.word(1);
         let names = names_list(e, count);
+        let files = file_keys(e);
         let given = if seed == 7 && count != 0 {
             let array = e.mem.alloc(4 * count);
             for i in 0..count {
                 let h = e.mem.alloc(8);
-                e.mem.set_u32(h, 0x0001_0000 + (i & 1));
-                e.mem.set_u32(h + 4, 0x100 + i / 2);
+                set_hash(e, h, files[i as usize]);
                 e.mem.set_u32(array + 4 * i, h);
             }
             array
@@ -700,13 +794,19 @@ fn add_archive_files() {
         // Seed 3 asks for a directory no archive has.
         e.mem
             .set_u32(hashes + 4, if seed == 3 { 0 } else { TARGET.1 });
-        e.mem.set_u32(hashes + 8, 0x0001_0000 + (seed & 1));
-        e.mem.set_u32(hashes + 12, case.word(2));
+        set_hash(e, hashes + 8, pattern_key(&files, seed, case.word(2)));
         let prefix = string(e, 1, b"meshes\\");
         vec![archive, count, given, hashes, hashes + 8, names, prefix]
     })
     .run()
     .assert_same();
+}
+
+/// The pattern `00af6ba0` is asked with: the name of file `2 * (seed & 3) + (seed & 1)`, with no
+/// directory (so `.`, the directory the world's archives are keyed around); past the files of
+/// shorter directories, and past all of them for seeds 3 and 7.
+fn pattern_name(seed: u32) -> &'static [u8] {
+    FILE_NAMES[(2 * (seed & 3) + (seed & 1)) as usize]
 }
 
 /// `00af6ba0` with and without a list, every mask, patterns whose hash falls in and past the
@@ -727,16 +827,12 @@ fn add_to_file_list() {
     ])
     .setup(|e, case| {
         let seed = case.word(0);
-        world(e, seed);
+        world_for(e, seed, pattern_name(seed));
         if seed == 5 {
             e.mem.set_u32(LIST, 0);
         }
         let names = names_list(e, case.word(1) & 3 | case.word(2));
-        let pattern = string(e, 2, b"xxxxx.abx");
-        e.mem.set_u32(pattern, 0x0001_0000 + (seed & 1));
-        e.mem
-            .set_u32(pattern + 4, 0x2e00_0100 + (seed & 3) * 0x0100_0000);
-        e.mem.set_u32(pattern + 4, 0x100 + (seed & 3));
+        let pattern = string(e, 2, pattern_name(seed));
         let path = string(
             e,
             3,
@@ -752,15 +848,13 @@ fn add_to_file_list() {
     .assert_same();
 }
 
-/// `00af6ba0` adds one name per new matching file: four files of hash high 0x100..0x101 in
-/// archive `a` (key 0 finds it), none listed.
+/// `00af6ba0` asks each file of the directory it finds (archive `a`'s last, of two files, for
+/// seed 0) up to the first past the pattern (`f0ab.abx`, the first): both, none listed.
 #[test]
 fn add_to_file_list_counts() {
     let mut e = Engine::new_untyped_for_test();
-    world(&mut e, 0);
-    let pattern = string(&mut e, 2, b"xxxxx.abx");
-    e.mem.set_u32(pattern, 0x0001_0000);
-    e.mem.set_u32(pattern + 4, 0x100);
+    world_for(&mut e, 0, pattern_name(0));
+    let pattern = string(&mut e, 2, pattern_name(0));
     let list = e.mem.alloc(8);
     file_list::add_to_file_list(&mut e, list, Ptr::new(pattern), Ptr::new(pattern), 1);
     assert_eq!(logged(&e, 8), 2);
@@ -801,14 +895,17 @@ fn disk(e: &mut Engine, seed: u32) {
     e.mem.set_u32(DISK + 0xffc, 0);
 }
 
-/// The base parts and the platform calls of `00af7eb0`; `seed` makes the file not good (6),
-/// headers only, the invalidation and the name tables' switches vary.
+/// What the base parts and the platform calls of `00af7eb0` stand on; `seed` makes the file not
+/// open (6), its position word vary (bit 1), and the invalidation and the name tables' switches
+/// vary.
 fn constructor_world(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e, seed);
     disk(e, seed);
     e.mem.set_u8(0x011a_cdf9, u8::from(seed & 1 != 0));
     e.mem.set_u8(0x011f_8154, u8::from(seed == 2));
     e.mem.set_u32(0x011f_81d8, 0x40 + seed);
+    e.mem.set_u32(ARCHIVE_READ_SLOT, READ);
+    // The `Archive`'s `ReadF` (thiscall: buffer, size): copies from the disk.
     e.register(READ, |e, a| {
         log(e, 30, a[2]);
         let cursor = e.mem.u32(DISK + 0xffc);
@@ -821,22 +918,30 @@ fn constructor_world(e: &mut Engine, seed: u32) -> u32 {
         e.mem.set_u32(DISK + 0xffc, (cursor + a[2]) & 0x7ff);
         ret(a[2] ^ 0x10)
     });
-    e.register(BSFILE_NEW, |e, a| {
-        let seed = seed_of(e);
-        for &w in &a[..5] {
-            log(e, 31, w);
-        }
-        e.mem.set_u32(a[0] + 8, READ);
-        e.mem.set_u8(a[0] + 0x2c, u8::from(seed != 6));
-        e.mem
-            .set_u32(a[0] + 0x38, if seed & 2 == 0 { u32::MAX } else { 0x99 });
-        e.mem.set_u32(a[0] + 0x150, 0x77);
-        put(e, a[0] + 0x44, b"x.bsa");
+    e.register(NI_FILE_CONSTRUCT, |e, a| {
+        log(e, 31, a[0]);
         ret(a[0])
     });
-    e.register(BSFILE_OPEN, logger!(32, 3, 0));
-    e.register(ENDIAN, logger!(33, 2, 0));
-    e.register(BUFFER, logger!(34, 2, 0));
+    e.register(ACCESS, logger!(38, 2, 0));
+    // `BSFile::Open`: a `FILE` and `m_bGood` unless seed 6, the position word (+0x38) left at
+    // 0x99 with seed bit 1, and `iTrueFilePos` (+0x150).
+    e.register(BSFILE_OPEN, |e, a| {
+        let seed = seed_of(e);
+        for &w in &a[..3] {
+            log(e, 32, w);
+        }
+        let good = seed != 6;
+        e.mem
+            .set_u32(a[0] + 0x24, if good { 0x0f11_e000 } else { 0 });
+        e.mem.set_u8(a[0] + 0x2c, u8::from(good));
+        if seed & 2 != 0 {
+            e.mem.set_u32(a[0] + 0x38, 0x99);
+        }
+        e.mem.set_u32(a[0] + 0x150, 0x77);
+        ret(u32::from(good))
+    });
+    e.register(NI_FILE_SEEK, logger!(33, 3, 0));
+    e.register(NI_FILE_FLUSH, logger!(34, 1, 1));
     e.register(INVALIDATE, logger!(35, 1, 0));
     e.register(GET_SIZE, logger!(36, 1, 0));
     e.register(STAT, |e, a| {
