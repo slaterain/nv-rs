@@ -28,6 +28,7 @@
 use super::low_process::{delete_list, list_empty, new_list, process_level};
 use super::middle_low_process::{check_for_new_package, procedure, procedure_index_running};
 use super::{mobile_object, movement, movement_step, FAMILY};
+use crate::scene;
 use crate::{cell_refs, dispatch, extra_data, process};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -1029,8 +1030,6 @@ const DEATH_TEST: u32 = 0x0057_7de0;
 const IS_DEAD: u32 = 0x0057_22c0;
 const FADE_DEAD: u32 = 0x008f_eb60;
 const LIST_CONSTRUCT: u32 = 0x0096_a2d0;
-const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const SLOT_610: u32 = 0x610;
 const SLOT_4B0: u32 = 0x4b0;
 /// The bodies `HighProcess` holds in those two slots.
@@ -1126,8 +1125,16 @@ pub fn remove_excess_dead(e: &mut Engine, this: Ptr, time: f32) {
                 }
             }
         }
-        e.call(LIST_CLEAR, &args![list]);
-        e.call(LIST_DESTRUCT, &args![list]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(list))
+        );
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(list))
+        );
     });
 }
 

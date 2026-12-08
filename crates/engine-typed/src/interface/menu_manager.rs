@@ -33,8 +33,10 @@ use super::menu_manager_p2::{
     fn_00723f80, fn_00723fa0, fn_00723fd0, fn_00723ff0, fn_00724020, fn_00724040, fn_00724070,
 };
 use crate::dispatch;
+use crate::scene;
 use engine_core::prelude::*;
 use engine_core::typed_call;
+use engine_core::Ptr;
 
 /// What this file does in place besides [`in_place::ADDRESSES`]: plain reads and stores the exe
 /// calls (the differential tests leave these out of the translation's calls).
@@ -104,7 +106,6 @@ const SURGERY_STATIC_POINTERS: [u32; 3] = [0x011d_adb4, 0x011d_ade8, 0x011d_ae5c
 const ITEM_DELETE: u32 = 0x0044_59e0;
 /// The 8-byte list's destructor and clear (thiscall; its constructor is [`empty_list`]).
 const LIST_DESTRUCT: u32 = 0x0046_ffb0;
-const LIST_CLEAR: u32 = 0x0047_0470;
 /// The text edit menu's editor destructor, and `BSString`'s set (string, text, length).
 const TEXT_EDITOR_DESTRUCT: u32 = 0x0071_6a10;
 const STRING_SET: u32 = 0x0040_37f0;
@@ -521,7 +522,11 @@ pub fn fn_0071f570(e: &mut Engine, this: Ptr) {
         0x007e_09b0,
         super::stats_menu::fn_007e09b0(e, this)
     );
-    e.call(LIST_DESTRUCT, &args![this.addr().wrapping_add(4)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(4)))
+    );
 }
 
 // Typed from 0071f5d0
@@ -542,7 +547,11 @@ pub fn fn_0071f600(e: &mut Engine, this: Ptr) {
         0x007e_07f0,
         super::stats_menu::fn_007e07f0(e, this)
     );
-    e.call(LIST_DESTRUCT, &args![this.addr().wrapping_add(4)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(4)))
+    );
 }
 
 // Typed from 0071f660
@@ -657,7 +666,11 @@ pub fn fn_0071f900(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 pub fn fn_0071f930(e: &mut Engine, this: Ptr) {
     let lists = this.addr().wrapping_add(4);
     for index in 0..6u32 {
-        e.call(LIST_CLEAR, &args![lists.wrapping_add(8 * index)]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(lists.wrapping_add(8 * index)))
+        );
     }
     e.call(VECTOR_DESTRUCT, &args![lists, 8u32, 6u32, LIST_DESTRUCT]);
 }

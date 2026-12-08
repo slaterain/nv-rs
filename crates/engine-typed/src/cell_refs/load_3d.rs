@@ -95,7 +95,6 @@ const WATER_LOG: u32 = 0x0101_9f08;
 /// name.
 const FORM_TYPE: u32 = 0x0040_1170;
 const EXTRA_LIST: u32 = 0x005d_43c0;
-const TES_WATER_STEP: u32 = 0x0045_ce40;
 const WORLD_OBJECT: u32 = 0x0059_bb30;
 const WORLD_OBJECT_SET: u32 = 0x0093_7090;
 const CREATE_LOADED_DATA: u32 = 0x0057_c180;
@@ -338,7 +337,11 @@ pub fn load_3d(e: &mut Engine, this: u32, flag: u8) -> u32 {
 /// that water's flag.
 fn touch_water(e: &mut Engine, this: u32) {
     let tes = e.global::<u32>(TES_POINTER);
-    e.call(TES_WATER_STEP, &args![tes]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_ce40,
+        game_update::tes_settings::counter_up(e, Ptr::new(tes))
+    );
     if parent_cell(e, this) == 0 {
         return;
     }

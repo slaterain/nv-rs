@@ -38,6 +38,16 @@ use engine_typed::forms::{
 use engine_typed::pathing::PATHING;
 use rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0046_ffb0,
+    0x0047_0140,
+    0x0047_0470,
+    0x0048_6b80,
+    0x0048_6c80,
+];
+
 /// The stand-in slots: `VT_FN + slot`, each answering the word at `SLOT_ANSWERS + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 const SLOT_ANSWERS: u32 = 0x0300_0000;
@@ -932,6 +942,7 @@ fn scalar_deleting_destructor() {
         let f = dying_form(e, case.word(1), case.word(2), case.word(3) != 0);
         vec![f, case.word(0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -942,6 +953,7 @@ fn destructor() {
         .forms()
         .inputs(&[Input::Of(TEMPORARY), Input::Of(&[1, 2]), Input::Flag])
         .setup(|e, case| vec![dying_form(e, case.word(0), case.word(1), case.word(2) != 0)])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1060,6 +1072,7 @@ fn remove_from_data_structures() {
         );
         vec![f]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1159,6 +1172,7 @@ fn set_temporary() {
             registries(e, true, case.word(2), true, case.word(0) != 0, f);
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1250,6 +1264,7 @@ fn set_listed_flag() {
             registries(e, false, case.word(2), false, false, f);
             vec![f, case.word(0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -2533,6 +2548,7 @@ fn string_map_scalar_deleting_destructor() {
         tesform::string_map_scalar_deleting_destructor(u32, u32) -> u32
     ))
     .map_object()
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -2546,6 +2562,7 @@ fn string_map_destructor() {
             world(e);
             vec![form(e, 0x7f, 0, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -2982,6 +2999,7 @@ fn abd_destructor() {
         .actor()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| vec![with_factions(e, case.word(0))])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5599,6 +5617,7 @@ fn names_cases(d: Diff) -> Diff {
 fn ai_clear_data_component() {
     Diff::new(entry!(0x0047_ede0, ai_form::clear_data_component(u32)))
         .ai_getter()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5850,6 +5869,7 @@ fn ai_construct() {
 fn ai_destruct() {
     Diff::new(entry!(0x0047_ecb0, ai_form::destruct(u32)))
         .ai_getter()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5910,6 +5930,7 @@ fn ai_copy_packages() {
             ai_world(e);
             vec![ai_form(e, case.word(0)), ai_form(e, 8)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5932,6 +5953,7 @@ fn ai_copy_component() {
             );
             vec![this, other]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -6163,6 +6185,7 @@ fn animation_destruct() {
             ai_world(e);
             vec![animation(e, NAME_LISTS[case.word(0) as usize])]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7088,6 +7111,7 @@ fn ob_bound_object_deleting_destructor() {
             }
             vec![f, case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7119,6 +7143,7 @@ fn ob_bound_object_destruct() {
             }
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7728,6 +7753,7 @@ fn ob_bound_anim_object_deleting_destructor() {
         }
         vec![f, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7743,6 +7769,7 @@ fn ob_bound_anim_object_destruct() {
                 ob_dying(e, case.word(0), case.word(1), false)
             }]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7807,6 +7834,7 @@ fn ob_bound_tree_object_deleting_destructor() {
         }
         vec![f, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7822,6 +7850,7 @@ fn ob_bound_tree_object_destruct() {
                 ob_dying(e, case.word(0), case.word(1), true)
             }]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7854,6 +7883,7 @@ fn ob_object_deleting_destructor() {
             }
             vec![f, case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7877,6 +7907,7 @@ fn ob_object_destruct() {
             }
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8561,6 +8592,7 @@ fn pk_list_cases(d: Diff) -> Diff {
 fn pk_list_destruct() {
     Diff::new(entry!(0x0067_e3a0, package_list::destruct(u32)))
         .pk_list()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8569,6 +8601,7 @@ fn pk_list_destruct() {
 fn pk_list_free() {
     Diff::new(entry!(0x0067_e400, package_list::free(u32)))
         .pk_list()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8597,6 +8630,7 @@ fn pk_list_copy() {
             let other = new_list(e, PK_LISTS[case.word(1) as usize]);
             vec![this, other]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -9358,6 +9392,7 @@ fn pk_conditions_destruct() {
             package_world(e);
             vec![new_list(e, PK_LISTS[case.word(0) as usize])]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -13813,6 +13848,7 @@ fn pr_set_conditions() {
             };
             vec![p, source]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

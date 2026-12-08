@@ -18,6 +18,7 @@ use super::{
     field_ptr, holder, node, FAMILY, SCOPE_BEGIN, SCOPE_CONTEXT, SCOPE_END, SCOPE_MODE, SOURCE_FILE,
 };
 use crate::crt::low_byte;
+use crate::scene;
 use engine_core::ptr::{Field, Layout, Ptr};
 use engine_core::typed::moved::Store;
 use engine_core::{args, typed_call, Engine};
@@ -1160,7 +1161,6 @@ pub fn next_in_bucket_copy(
 /// A counted pointer local's release (`thiscall`), and whether it holds `object` (`thiscall(local,
 /// object)`).
 const POINTER_RELEASE: u32 = 0x0044_cbf0;
-const POINTER_HOLDS: u32 = 0x004b_0460;
 
 // Typed from 00906820
 /// [`find_value`] for the lip task map, whose values are counted (`thiscall(bucket, wanted)`,
@@ -1232,7 +1232,11 @@ fn walk_counted(
             return None;
         }
         if !s.get(e, this, MapInterface::next).is_marked() {
-            if e.call(POINTER_HOLDS, &args![local, wanted]).bool() {
+            if typed_call!(
+                scene::FAMILY,
+                0x004b_0460,
+                scene::containers::pointer_equals(e, local, wanted.cast())
+            ) {
                 e.call(POINTER_RELEASE, &args![local]);
                 return Some(true);
             }

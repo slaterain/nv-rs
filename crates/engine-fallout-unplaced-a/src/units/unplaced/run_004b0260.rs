@@ -74,7 +74,7 @@ pub fn fn_004b02d0(e: &mut Engine, this: Ptr<NiTArray>, index: u32, element: Ptr
         let grow_by = u32::from(e.get(this, NiTArray::m_usGrowBy));
         e.call(SET_SIZE, &args![this, grow_by.wrapping_add(index)]);
     }
-    fn_004b0310(e, this, index, element);
+    e.call(0x004b_0310, &args![this, index, element]);
     index
 }
 
@@ -114,7 +114,7 @@ pub fn fn_004b0310(e: &mut Engine, this: Ptr<NiTArray>, index: u32, element: Ptr
         .bool()
     {
         let old = slot(e);
-        if fn_004b0460(e, Ptr::new(old), Ptr::new(EMPTY_ELEMENT)) {
+        if e.call(0x004b_0460, &args![old, EMPTY_ELEMENT]).bool() {
             let count = e.get(this, NiTArray::m_usESize);
             e.set(this, NiTArray::m_usESize, count.wrapping_add(1));
         }

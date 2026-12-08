@@ -9,6 +9,8 @@ use super::{
     access, first_of_kind, give_lock, head_of, kind_of, list_add, list_remove, new_object,
     next_node, next_of, setters, take_lock, word_at, EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE,
 };
+use crate::scene;
+use engine_core::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 /// The extra data types (`cEtype`) of this file.
@@ -47,8 +49,6 @@ const LIST_ADD_HEAD: u32 = 0x005a_e3d0;
 /// What the crime list's remover runs on each crime with its word (`thiscall(crime, word)`), the
 /// list's node free and its scalar deleting destructor.
 const CRIME_REMOVE_ENTRY: u32 = 0x009e_ba00;
-const SIMPLE_LIST_FREE_NODES: u32 = 0x0047_0470;
-const SIMPLE_LIST_DELETE: u32 = 0x0047_02f0;
 /// `BSSimpleList::Remove` of the item equal to the word at an address (`thiscall(list, &word)`).
 const SIMPLE_LIST_REMOVE_VALUE: u32 = 0x0090_5330;
 /// A package's type (`0041ca90`'s signed byte at +0x20) and its time stamp (+0x38, `0041d8a0`).
@@ -349,10 +349,18 @@ pub fn remove_player_crime_list(e: &mut Engine, this: u32, value: u32) {
             node = next_node(e, node);
         }
         let crimes = word_at(e, extra, EXTRA_PAYLOAD);
-        e.call(SIMPLE_LIST_FREE_NODES, &args![crimes]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(crimes))
+        );
         let crimes = word_at(e, extra, EXTRA_PAYLOAD);
         if crimes != 0 {
-            e.call(SIMPLE_LIST_DELETE, &args![crimes, 1u32]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_02f0,
+                scene::containers::list_delete(e, Ptr::new(crimes), 1u32)
+            );
         }
         e.mem.set_u32(extra.wrapping_add(EXTRA_PAYLOAD), 0);
     }

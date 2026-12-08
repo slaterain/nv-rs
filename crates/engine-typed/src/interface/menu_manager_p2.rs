@@ -26,10 +26,12 @@
 //! file's `ListBoxBase` constructor and the collection's add and remove (`007240c0`, `00721130`,
 //! `007211c0`) through `typed_call!`, as the exe calls them.
 
+use crate::scene;
 use crate::{crt, dispatch, pathing};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::fistp_chop64;
+use engine_core::Ptr;
 
 /// What this file does in place besides the interface unit's lists ([`super::interface_cpp`]'s
 /// `in_place::ADDRESSES`, [`super::interface_cpp_p2::IN_PLACE`]): plain reads and stores the exe
@@ -42,13 +44,9 @@ pub const IN_PLACE: &[u32] = &[
 
 /// The allocator's free (cdecl).
 pub(super) const FREE: u32 = 0x0040_1030;
-/// The embedded list's destructor and sort (thiscall on the list box's +4; its constructor, two
+/// The embedded list's sort (thiscall on the list box's +4; its constructor, two
 /// zero words, is done in place).
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const LIST_SORT: u32 = 0x0083_fd60;
-/// A list node's deleting destructor (thiscall, flags) and a `ListBoxItem`'s data delete
-/// (`004459e0`, thiscall with 1).
-pub(super) const NODE_DELETE: u32 = 0x0047_02f0;
 pub(super) const ITEM_DELETE: u32 = 0x0044_59e0;
 /// `ListBoxBase`'s vtable (RTTI `.?AVListBoxBase@@`).
 const LIST_BOX_BASE_VTABLE: u32 = 0x0107_0418;
@@ -676,7 +674,11 @@ pub(super) fn destruct(e: &mut Engine, of: Of, this: Ptr) {
     e.mem.set_u32(at, of.vtable());
     remove_all_of(e, of, this);
     typed_call!(super::FAMILY, 0x0072_11c0, fn_007211c0(e, at));
-    e.call(LIST_DESTRUCT, &args![at.wrapping_add(4)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(at.wrapping_add(4)))
+    );
 }
 
 /// The item `RemoveAll` deletes: the second node's (through the node the list holds at `+8` now) or
@@ -734,7 +736,11 @@ pub(super) fn remove_all(e: &mut Engine, of: Of, this: Ptr) {
         let node = e.mem.u32(second);
         e.mem.set_u32(node.wrapping_add(4), 0);
         if node != 0 {
-            e.call(NODE_DELETE, &args![node, 1u32]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_02f0,
+                scene::containers::list_delete(e, Ptr::new(node), 1u32)
+            );
         }
         e.mem.set_u32(second, next);
     }

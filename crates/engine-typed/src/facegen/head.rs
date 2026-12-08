@@ -44,6 +44,7 @@
 // The float tests are NaN-aware as the exe's compares are (a NaN takes the `else` side).
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -91,7 +92,6 @@ const GEOMETRY_DATA_MARK_AS_CHANGED: u32 = 0x00a6_7090;
 const GEOMETRY_DATA_KEEP_FLAGS: u32 = 0x0045_7b80;
 const GEOMETRY_HAS_DATA: u32 = 0x0049_ec60;
 const ITERATOR_STRIDE_WORD: u32 = 0x0071_7e50;
-const GEOMETRY_VERTEX_COUNT: u32 = 0x0045_6650;
 /// `0.0` (`double`).
 const ZERO: u32 = 0x0101_2060;
 /// `BSFaceGenManager::GetDefaultBaseModulationTexture`; the iterator's constructor step
@@ -482,7 +482,11 @@ pub fn apply_coordinates(
             .wrapping_add(set * 0x18)
             .wrapping_add(4)
     };
-    let mut count = u32::from(e.call(GEOMETRY_VERTEX_COUNT, &args![geometry]).u16());
+    let mut count = u32::from(typed_call!(
+        forms::FAMILY,
+        0x0045_6650,
+        forms::unplaced_members::member_fatigue(e, geometry)
+    ));
     for set in 0..2u32 {
         let address = egm_set(e, set);
         let morphs = vector_count(e, address, 0x1c);

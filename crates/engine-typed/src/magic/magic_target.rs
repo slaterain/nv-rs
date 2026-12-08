@@ -15,7 +15,7 @@ use super::effect_item_list::{
     HANDLE_ENTRY_POINT, ITEM_DIFFERS, ITEM_IS_HOSTILE, ITEM_IS_USAGE_MONITOR, PLAYER,
     SETTING_ARCHETYPE, SETTING_HAS_ACTOR_VALUE, ZERO_DOUBLE,
 };
-use super::effect_setting::{form_by_id, form_id, LIST_ADD, LIST_CLEAR};
+use super::effect_setting::{form_by_id, form_id, LIST_ADD};
 use super::enchantment_item::{
     as_enchantment, cast, casting_type, effect_has, MAGIC_ITEM as SPELL_MAGIC_ITEM,
     TYPE_MAGIC_ITEM, TYPE_TES_FORM, WORD_AT_3C as EFFECT_SOURCE,
@@ -764,7 +764,11 @@ pub fn dispel_queued_spells(e: &mut Engine, this: Ptr<MagicTarget>) {
         }
         node = next_node(e, node);
     }
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        crate::scene::FAMILY,
+        0x0047_0470,
+        crate::scene::containers::list_clear(e, Ptr::new(list))
+    );
 }
 
 // Typed from 00824400

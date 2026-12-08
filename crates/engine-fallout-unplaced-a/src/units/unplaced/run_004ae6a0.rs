@@ -39,7 +39,7 @@ const CALLEE_004A3A40: u32 = 0x004a_3a40;
 /// Unnamed in the engine map: the word at +0 of what `004ae700` answers, or
 /// null when it answers null.
 pub fn fn_004ae6c0(e: &mut Engine, this: Ptr) -> u32 {
-    let field = fn_004ae700(e, this);
+    let field = e.call(0x004a_e700, &args![this]).u32();
     if field == 0 {
         0
     } else {
@@ -52,7 +52,7 @@ pub fn fn_004ae6c0(e: &mut Engine, this: Ptr) -> u32 {
 /// answers its value (the exe ends on that call and leaves its `EAX`, which
 /// the callers read).
 pub fn fn_004ae6a0(e: &mut Engine, this: Ptr) -> u32 {
-    let word = fn_004ae6c0(e, this);
+    let word = e.call(0x004a_e6c0, &args![this]).u32();
     e.call(CALLEE_004A3A40, &args![word]).u32()
 }
 

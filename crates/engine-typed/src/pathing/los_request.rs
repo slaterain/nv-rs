@@ -7,6 +7,7 @@
 
 use super::layout::PathingRequestLOS;
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -32,9 +33,6 @@ const NI_POINTER_FROM_RAW: u32 = 0x0063_3c90;
 const NI_POINTER_COPY: u32 = 0x0055_9a40;
 const NI_POINTER_DESTRUCT: u32 = 0x0045_cec0;
 const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
-/// `0049f1c0` / `0049f1f0`: the `IgnoreLocations` array's constructor and destructor.
-const ARRAY_CTOR: u32 = 0x0049_f1c0;
-const ARRAY_DTOR: u32 = 0x0049_f1f0;
 /// `0069cfe0`: copies the ignore-locations array `(source, dest)`.
 const ARRAY_COPY_TO: u32 = 0x0069_cfe0;
 /// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0.
@@ -67,7 +65,11 @@ pub fn new(e: &mut Engine, this: Ptr<PathingRequestLOS>) -> Ptr<PathingRequestLO
     e.call(BASE_CTOR, &args![this]);
     e.mem.set_u32(t, VTABLE);
     e.call(NI_POINTER_FROM_RAW, &args![t + LOS_GRID_MAP, 0u32]);
-    e.call(ARRAY_CTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     typed_call!(
         leaf::FAMILY,
         0x0068_15c0,
@@ -100,7 +102,11 @@ pub fn scalar_deleting_destructor(
 /// the vtable.
 pub fn destructor(e: &mut Engine, this: Ptr<PathingRequestLOS>) {
     let t = this.addr();
-    e.call(ARRAY_DTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1f0,
+        scene::containers::point_array_destruct(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     e.call(NI_POINTER_DESTRUCT, &args![t + LOS_GRID_MAP]);
     e.call(BASE_TEARDOWN, &args![this]);
 }
@@ -121,7 +127,11 @@ pub fn copy_new(
     e.call(BASE_COPY_CTOR, &args![this, source]);
     e.mem.set_u32(t, VTABLE);
     e.call(NI_POINTER_COPY, &args![t + LOS_GRID_MAP, s + LOS_GRID_MAP]);
-    e.call(ARRAY_CTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     let radius = e.get(source, PathingRequestLOS::fIgnoreLocationRadius);
     e.set(this, PathingRequestLOS::fIgnoreLocationRadius, radius);
     typed_call!(

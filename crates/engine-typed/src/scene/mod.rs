@@ -71,6 +71,8 @@
 //! small shared helpers the render set-up, the culling walk and the update call by address (a list's
 //! emptiness, counted pointers, growing arrays, the heap context scope, the reference of a node, a
 //! rendered texture, one-word getters). [`extra`]: `NiObjectNET::GetExtraData` (`00a5bdd0`).
+//! [`containers`]: the chained list, the arrays and the `NiTArray`s the forms and menus share.
+//! [`string_maps`]: the hash maps' `SetAt`, the string map's hash and fill, and map destructors.
 //! [`frame`]: the small callees the set-up, the culling walk and the scene's helpers called by
 //! address each frame (a list position's step, getters, counted pointer stores, the culling
 //! processes' destructors, the image space textures).
@@ -104,6 +106,7 @@ use tree_node::BSTreeNode;
 
 pub mod children;
 pub mod classes;
+pub mod containers;
 pub mod extra;
 pub mod frame;
 pub mod helpers;
@@ -115,6 +118,7 @@ pub mod properties;
 pub mod queue;
 pub mod skin;
 pub mod speedtree;
+pub mod string_maps;
 pub mod tree_art;
 pub mod tree_collision;
 pub mod tree_contacts;
@@ -514,5 +518,47 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ba_3a00, frame::image_space_texture_destruct(Ptr)),
         entry!(0x00ba_3aa0, frame::texture_array_set_at(Ptr, u32, Ptr)),
         entry!(0x00ba_3cb0, frame::effect_set_texture(Ptr, u32, u32, u32)),
+        // The container templates.
+        entry!(0x0046_ffb0, containers::list_destruct(Ptr)),
+        entry!(0x0047_0470, containers::list_clear(Ptr)),
+        entry!(0x0047_02f0, containers::list_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_0440, containers::node_new(Ptr, Ptr) -> Ptr),
+        entry!(0x0046_ffd0, containers::cell_array_destruct(Ptr)),
+        entry!(0x0047_0070, containers::addon_node_array_destruct(Ptr)),
+        entry!(0x0047_0110, containers::form_large_array_destruct(Ptr)),
+        entry!(0x0047_0320, containers::cell_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_0350, containers::cell_primitive_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_0380, containers::addon_node_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_03b0, containers::addon_node_primitive_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_03e0, containers::form_large_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_0410, containers::form_large_primitive_array_delete(Ptr, u32) -> Ptr),
+        entry!(0x0047_04e0, containers::cell_array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x0047_0550, containers::addon_node_array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x004b_0260, containers::object_array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x0047_0040, containers::cell_primitive_array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x0047_00a0, containers::addon_node_primitive_array_new(Ptr, u16, u16) -> Ptr),
+        entry!(0x0047_0140, containers::words_add(Ptr, Ptr) -> u32),
+        entry!(0x0048_6b80, containers::words_remove_at(Ptr, u32) -> u32),
+        entry!(0x0047_05c0, containers::list_new_node(Ptr) -> u32),
+        entry!(0x0047_00d0, containers::list_add_head(Ptr, Ptr)),
+        entry!(0x0049_f1c0, containers::point_array_new(Ptr) -> Ptr),
+        entry!(0x0049_f1f0, containers::point_array_destruct(Ptr)),
+        entry!(0x004a_e700, containers::proxy_field(Ptr) -> u32),
+        entry!(0x004a_e6c0, containers::proxy_word(Ptr) -> u32),
+        entry!(0x004a_e6a0, containers::proxy_list_count(Ptr) -> u32),
+        entry!(0x004b_0460, containers::pointer_equals(Ptr, Ptr) -> bool),
+        entry!(0x004b_02d0, containers::object_array_set_at_grow(Ptr, u32, Ptr) -> u32),
+        entry!(0x004b_0310, containers::object_array_set_at(Ptr, u32, Ptr)),
+        // The hash maps.
+        entry!(0x0047_0200, string_maps::set_at(Ptr, u32, u32)),
+        entry!(0x0048_6df0, string_maps::key_to_hash_index(Ptr, u32) -> u32),
+        entry!(0x0048_6ae0, string_maps::set_value(Ptr, u32, u32, u32)),
+        entry!(0x0048_6c80, string_maps::string_map_destruct_outer(Ptr)),
+        entry!(0x0048_6ca0, string_maps::string_map_destruct(Ptr)),
+        entry!(0x0048_6d60, string_maps::form_map_destruct(Ptr)),
+        entry!(0x0048_6dc0, string_maps::form_map_base_destruct(Ptr)),
+        entry!(0x004a_9850, string_maps::texture_map_destruct(Ptr)),
+        entry!(0x004a_98b0, string_maps::texture_map_base_destruct(Ptr)),
+        entry!(0x004a_99d0, string_maps::cell_map_base_destruct(Ptr)),
     ]
 }

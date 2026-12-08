@@ -32,6 +32,7 @@
 //! form type's name (`00440e30`) is the form-type table's name pointer, read in place too.
 
 use super::FAMILY;
+use crate::scene;
 use crate::{crt, dispatch, save};
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -60,12 +61,8 @@ const GROUP_TAG: u32 = 0x0118_7020;
 const TES_FORM_VTABLE: u32 = 0x0101_c794;
 
 // ---- callees by address ----
-const SIMPLE_LIST_DESTROY: u32 = 0x0047_0470;
-const SIMPLE_LIST_DESTROY_WRAPPER: u32 = 0x0046_ffb0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const FORM_LIST_REMOVE_AT: u32 = 0x0048_6b80;
-const FORM_LIST_ADD: u32 = 0x0047_0140;
 const FORM_LIST_CONSTRUCT: u32 = 0x0047_01d0;
 const FORM_LIST_CLEAR: u32 = 0x0086_3db0;
 const EDITOR_ID_MAP_CONSTRUCT: u32 = 0x0048_6ab0;
@@ -237,7 +234,7 @@ fn list_next(e: &mut Engine, node: u32) -> u32 {
 }
 
 /// Whether a node holds no item and no next node.
-fn list_node_empty(e: &mut Engine, node: u32) -> bool {
+pub(super) fn list_node_empty(e: &mut Engine, node: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
 }
 
@@ -391,7 +388,11 @@ pub fn destructor(e: &mut Engine, this: u32) {
     // The script extender forgets what it kept for the form (its seam at this call).
     e.site(0x0048_3669, &[this]);
     typed_call!(FAMILY, 0x0048_3c70, remove_from_data_structures(e, this));
-    e.call(SIMPLE_LIST_DESTROY, &args![this.wrapping_add(0x10)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this.wrapping_add(0x10)))
+    );
     let save_load = e.mem.u32(SAVE_LOAD_GAME);
     if !is_temporary(e, this) && save_load != 0 {
         e.call(SAVE_LOAD_REMOVE_CHANGES, &args![save_load, this, 0u32]);
@@ -406,7 +407,11 @@ pub fn destructor(e: &mut Engine, this: u32) {
     if count == 0 {
         typed_call!(FAMILY, 0x0048_3b80, destroy_registries(e));
     }
-    e.call(SIMPLE_LIST_DESTROY_WRAPPER, &args![this.wrapping_add(0x10)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.wrapping_add(0x10)))
+    );
 }
 
 /// Whether forms of this type have no components to visit.
@@ -546,7 +551,11 @@ pub fn remove_from_data_structures(e: &mut Engine, this: u32) {
         e.call(MAP_REMOVE_AT, &args![map, id]);
     }
     if let Some((list, index)) = find_in_form_list(e, this) {
-        e.call(FORM_LIST_REMOVE_AT, &args![list, index]);
+        typed_call!(
+            scene::FAMILY,
+            0x0048_6b80,
+            scene::containers::words_remove_at(e, Ptr::new(list), index)
+        );
     }
     let handler = e.mem.u32(DATA_HANDLER);
     if handler != 0 {
@@ -692,14 +701,22 @@ pub fn set_listed_flag(e: &mut Engine, this: u32, on: bool) {
             && find_in_form_list(e, this).is_none()
         {
             with_item(e, this, |e, slot| {
-                e.call(FORM_LIST_ADD, &args![list, slot]);
+                typed_call!(
+                    scene::FAMILY,
+                    0x0047_0140,
+                    scene::containers::words_add(e, Ptr::new(list), Ptr::new(slot))
+                );
             });
         }
         set_form_flag(e, this, 2, true);
     } else {
         if has_flag_2(e, this) {
             if let Some((list, index)) = find_in_form_list(e, this) {
-                e.call(FORM_LIST_REMOVE_AT, &args![list, index]);
+                typed_call!(
+                    scene::FAMILY,
+                    0x0048_6b80,
+                    scene::containers::words_remove_at(e, Ptr::new(list), index)
+                );
             }
         }
         set_form_flag(e, this, 2, false);
@@ -1537,7 +1554,6 @@ const STRING_DESTROY: u32 = 0x0040_37d0;
 const FORMAT_STRING: u32 = 0x0040_6f60;
 const ALLOCATE_BUCKETS: u32 = 0x00aa_1070;
 const MAP_BASE_DESTROY: u32 = 0x0048_6a60;
-const STRING_MAP_BASE_DESTROY: u32 = 0x0048_6c80;
 const CHAR_KEY_MAP_BASE_DESTROY: u32 = 0x0048_6dc0;
 const NI_T_MAP_DESTROY: u32 = 0x0048_6d60;
 const STRING_TEMPLATE_MAP_DESTROY: u32 = 0x0048_6ca0;
@@ -2098,7 +2114,11 @@ pub fn string_map_scalar_deleting_destructor(e: &mut Engine, this: u32, flags: u
 /// The case-insensitive string map's destructor: its vtable, then the base's (`00486c80`).
 pub fn string_map_destructor(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, STRING_MAP_VTABLE);
-    e.call(STRING_MAP_BASE_DESTROY, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0048_6c80,
+        scene::string_maps::string_map_destruct_outer(e, Ptr::new(this))
+    );
 }
 
 // Typed from 00486e50

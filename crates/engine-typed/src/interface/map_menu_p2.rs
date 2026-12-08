@@ -49,12 +49,14 @@ use super::menu_manager_p2::{
     ENABLED_TEXT, FREE,
 };
 use super::narrow;
+use crate::scene;
 use crate::{cell_refs, dispatch, hud, multibound, pathing};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet, x87_quiet_bits, x87_store32, x87_sub,
 };
+use engine_core::Ptr;
 
 /// What this file does in place besides the other files' lists: plain reads the exe calls (the
 /// differential tests leave these out of the translation's calls).
@@ -311,8 +313,6 @@ const LIST_BOX_GET_TILE_FOR: u32 = 0x007a_22d0;
 const SET_TILE_TEXTURE: u32 = 0x00bb_7a10;
 const SOUND_LIST_CONSTRUCT: u32 = 0x0076_b930;
 const SOUND_LIST_DESTRUCT: u32 = 0x0076_b8a0;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
-const LIST_REMOVE_ALL: u32 = 0x0047_0470;
 const WAYPOINTS_CONSTRUCT: u32 = 0x0071_9b80;
 const AUDIO: u32 = 0x011f_6d98;
 const AUDIO_GET_RADIO_VOLUME: u32 = 0x00ad_7ae0;
@@ -613,8 +613,16 @@ pub fn fn_00796a80(e: &mut Engine, this: Ptr) {
         0x007a_1d60,
         map_menu::fn_007a1d60(e, Ptr::new(at.wrapping_add(QUESTS)))
     );
-    e.call(LIST_DESTRUCT, &args![at.wrapping_add(MARKERS_B)]);
-    e.call(LIST_DESTRUCT, &args![at.wrapping_add(MARKERS_A)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(at.wrapping_add(MARKERS_B)))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(at.wrapping_add(MARKERS_A)))
+    );
     typed_call!(
         super::FAMILY,
         0x007a_1aa0,
@@ -1070,13 +1078,21 @@ pub fn map_menu_clear_map_memory(e: &mut Engine) {
     let tile = map_tile(e, singleton(e), 3);
     e.call(TILE_REMOVE_FADE_CONTROL, &args![tile, 0xff5u32]);
     let list = singleton(e).wrapping_add(MARKERS_B);
-    e.call(LIST_REMOVE_ALL, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     let tile = map_tile(e, singleton(e), 4);
     e.call(TILE_DELETE_CHILDREN, &args![tile]);
     let tile = map_tile(e, singleton(e), 5);
     e.call(TILE_REMOVE_FADE_CONTROL, &args![tile, 0xff5u32]);
     let list = singleton(e).wrapping_add(MARKERS_A);
-    e.call(LIST_REMOVE_ALL, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     let waypoints = singleton(e).wrapping_add(WAYPOINTS);
     typed_call!(
         dispatch::FAMILY,
@@ -1866,8 +1882,16 @@ pub fn map_menu_update_radio_list(e: &mut Engine, this: Ptr) {
             map_menu::list_box_tes_object_refr_filter(e, Ptr::new(radio), RADIO_FILTER)
         );
         e.vcall(radio, SORT_SLOT, &args![RADIO_SORT]);
-        e.call(LIST_REMOVE_ALL, &args![in_range]);
-        e.call(LIST_DESTRUCT, &args![in_range]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(in_range))
+        );
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(in_range))
+        );
     });
 }
 

@@ -153,7 +153,6 @@ const IRON_SIGHTS: u32 = 0x008b_bc10;
 const WEAPON_DATA: u32 = 0x0050_4e60;
 const WEAPON_KEEPS_FIRST_PERSON: u32 = 0x0048_cee0;
 const MODEL_SWITCH: u32 = 0x0095_1a10;
-const MODEL_STATE: u32 = 0x0045_6610;
 const GOD_MODE: u32 = 0x0095_26b0;
 const HEALTH_VALUE: u32 = 0x008a_0c20;
 const VALUE_PART: u32 = 0x0094_c3d0;
@@ -734,7 +733,14 @@ pub fn set_first_person(e: &mut Engine, this: u32, first_person: u8) -> bool {
     }
     if !applied && e.mem.u8(VANITY_ACTIVE) == 0 {
         let model = e.mem.u32(this.wrapping_add(F_FIRST_PERSON_3D));
-        if model != 0 && e.call(MODEL_STATE, &args![model]).bool() && e.mem.u8(want_at) == 0 {
+        if model != 0
+            && typed_call!(
+                forms::FAMILY,
+                0x0045_6610,
+                forms::unplaced_members::flag_bit_0(e, model)
+            )
+            && e.mem.u8(want_at) == 0
+        {
             e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         }
     }

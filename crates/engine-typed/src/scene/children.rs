@@ -8,6 +8,7 @@
 //! goes through the node's slot is a Rust call when the slot holds `NiNode`'s body.
 
 use super::{passes, FAMILY};
+use crate::scene;
 use crate::slot_target;
 use engine_core::ptr::Ptr;
 use engine_core::sync_direct::{interlocked_decrement, interlocked_increment};
@@ -26,7 +27,6 @@ const PARENT: u32 = 0x18;
 /// The array's resize (`0060bef0`, the new capacity), store at an index (`004b0310`, the index and
 /// the address of the pointer) and remove (`00869260`, the word that gets the pointer and the index).
 const ARRAY_SET_SIZE: u32 = 0x0060_bef0;
-const ARRAY_SET_AT: u32 = 0x004b_0310;
 const ARRAY_REMOVE_AT: u32 = 0x0086_9260;
 /// The node's slots: the detach that hands the child back (+0xe4), the one by index (+0xec), the
 /// store at an index (+0xf4).
@@ -170,7 +170,11 @@ pub fn attach_child(e: &mut Engine, this: Ptr, child: u32, first_available: u32)
         } else {
             let size = child_count(e, node);
             grow_for(e, node, size);
-            e.call(ARRAY_SET_AT, &args![node + CHILDREN, size, temp]);
+            typed_call!(
+                scene::FAMILY,
+                0x004b_0310,
+                scene::containers::object_array_set_at(e, Ptr::new(node + CHILDREN), size, temp)
+            );
         }
     });
     release(e, child);
@@ -213,7 +217,11 @@ pub fn add_first_empty(e: &mut Engine, this: Ptr, element: Ptr) -> u32 {
         let grow_by = u32::from(e.mem.u16(array + (CHILDREN_GROW_BY - CHILDREN)));
         e.call(ARRAY_SET_SIZE, &args![array, grow_by.wrapping_add(size)]);
     }
-    e.call(ARRAY_SET_AT, &args![array, size, element]);
+    typed_call!(
+        scene::FAMILY,
+        0x004b_0310,
+        scene::containers::object_array_set_at(e, Ptr::new(array), size, element)
+    );
     size
 }
 
@@ -365,7 +373,11 @@ pub fn set_at(e: &mut Engine, this: Ptr, index: u32, child: u32, out: u32) {
         if !inside {
             grow_for(e, node, index);
         }
-        e.call(ARRAY_SET_AT, &args![node + CHILDREN, index, slot]);
+        typed_call!(
+            scene::FAMILY,
+            0x004b_0310,
+            scene::containers::object_array_set_at(e, Ptr::new(node + CHILDREN), index, slot)
+        );
     });
     if child != 0 {
         release(e, child);

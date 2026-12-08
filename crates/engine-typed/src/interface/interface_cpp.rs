@@ -15,9 +15,11 @@
 //! integer setter and float getter (`00700320`, `00a011b0`) and `_ftol2` (`00ec62c0`) are the
 //! dispatch and C runtime families'.
 
+use crate::scene;
 use crate::{crt, dispatch};
 use engine_core::prelude::*;
 use engine_core::typed_call;
+use engine_core::Ptr;
 
 /// Functions the exe calls that are plain reads and stores of memory, done here with no call. The
 /// differential tests leave these addresses out of the translation's calls.
@@ -271,8 +273,6 @@ const SET_NODE_FLAG: u32 = 0x0045_0f90;
 /// `00905820` on the manager's sub-object at `+0x4c4`; argument: the
 /// address of a tile pointer.
 const SUBOBJECT_ADD_TILE: u32 = 0x0090_5820;
-/// `00470470` on that sub-object, no arguments.
-const SUBOBJECT_CLEAR: u32 = 0x0047_0470;
 /// Offset of that sub-object in the manager.
 const MANAGER_SUBOBJECT: u32 = 0x4c4;
 
@@ -744,9 +744,10 @@ pub fn interface_isolate_menu_elements(e: &mut Engine, a: u8, b: u8) {
         return;
     };
     if a != 0 && b == 0 {
-        e.call(
-            SUBOBJECT_CLEAR,
-            &args![manager.wrapping_add(MANAGER_SUBOBJECT)],
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(manager.wrapping_add(MANAGER_SUBOBJECT)))
         );
     }
     let menus_root = in_place::menus_root(e, manager);

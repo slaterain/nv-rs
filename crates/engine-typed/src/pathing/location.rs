@@ -85,8 +85,6 @@ const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_CELL: u32 = 0x0118_3fb4;
 const TYPE_WORLD_SPACE: u32 = 0x0118_3fd0;
-/// `TES::GetHeight` (`0045cbc0(position, cell)`, `ST0` the ground height).
-const TES_GROUND_HEIGHT: u32 = 0x0045_cbc0;
 /// `TES` singleton pointer (`011dea10`) and the player character pointer (`011dea3c`).
 const TES_SINGLETON: u32 = 0x011d_ea10;
 const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
@@ -1108,9 +1106,16 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     let count = array_count(e, list);
     let tes: u32 = e.global(TES_SINGLETON);
     let ground_cell = e.get(this, PathingLocation::cell);
-    let ground = e
-        .call(TES_GROUND_HEIGHT, &args![tes, position(this), ground_cell])
-        .f64();
+    let ground = f64::from(typed_call!(
+        crate::game_update::FAMILY,
+        0x0045_cbc0,
+        crate::game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(position(this).addr()),
+            Ptr::new(ground_cell)
+        )
+    ));
     let margin = double_global(e, GROUND_MARGIN);
     let height = e.get(position(this), NiPoint3::z);
     let near_ground = f64::from(height) < ground + margin;

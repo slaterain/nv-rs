@@ -40,6 +40,10 @@ use engine_typed::crt::{rtti, CRT};
 mod rtti_records;
 use rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0047_02f0, 0x0047_0470];
+
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// A vtable's stand-in answers sit this far past it, at the same slot offset.
@@ -2743,6 +2747,7 @@ fn patrols_copies_and_clears() {
         low_process::clear_current_data_for_process(Ptr, u32)
     ))
     .in_world(&MANY, |w| w.process_and(1))
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // The waits' differences of two floats: SSE keeps the first NaN's payload, x87 the larger one's.
@@ -2796,6 +2801,7 @@ fn patrols_copies_and_clears() {
 fn acquire_lists_procedures_and_loads() {
     Diff::new(entry!(0x0090_70a0, low_process::release_acquire_data(Ptr)))
         .in_world(&MANY, |w| vec![w.process()])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -2905,6 +2911,7 @@ fn acquire_lists_procedures_and_loads() {
     // The translation reads the embedded package through the leaf `00559450`, the typed version in
     // place (the first part's functions call that leaf themselves, so it is not in `IN_PLACE`).
     .ignore_calls(&[0x0055_9450])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -3671,6 +3678,7 @@ fn combat_alarm_and_follow() {
             process_actor_5(&mut w)
         })
         .local_at(0x008b_06d0, 3, 4)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -3682,6 +3690,7 @@ fn combat_alarm_and_follow() {
         words.extend([0, 0x101, 0]);
         words
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -3707,6 +3716,7 @@ fn acquire_ambush_and_guard() {
     ))
     .in_world_5(&MOST_TURNS, process_actor_5)
     .local_at(0x0090_5820, 1, 4)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(0x0090_8f70, low_process::process_acquire(Ptr, Ptr)))
@@ -4240,6 +4250,7 @@ fn followers_locations_and_travels() {
         low_process::update_followers(Ptr, u32, f32)
     ))
     .in_world_6(&MOST, process_actor_time)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -4339,6 +4350,7 @@ fn escort_activate_acquire_and_missed_packages() {
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
     .in_world_6(&WIDE_TURNS, missed_words)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // `MOST_TURNS`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
@@ -4354,6 +4366,7 @@ fn escort_activate_acquire_and_missed_packages() {
         w.seed_missed_placement(e);
         missed_words(&mut w)
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

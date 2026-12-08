@@ -41,10 +41,12 @@ use super::menu_manager_p2::{
     ADD_USER_TRAIT, CONTAINER, FREE, INIT_TILE_POSITION, ITEM_DELETE, TEMPLATE_NAME,
     VALUE_ADD_ACTION, VALUE_CALCULATE,
 };
+use crate::scene;
 use crate::{crt, dispatch, draw_f, forms, pathing};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::{fistp_chop64, x87_quiet};
+use engine_core::Ptr;
 
 /// What this file does in place besides the other files' lists: plain reads and stores the exe
 /// calls (the differential tests leave these out of the translation's calls).
@@ -198,8 +200,6 @@ const ALLOCATE: u32 = 0x0040_1000;
 /// removal (`0063f7b0`), the nodes' free (`00470470`), the destructor (`0046ffb0`).
 const LIST_APPEND: u32 = 0x005a_e3d0;
 const LIST_REMOVE_FIRST: u32 = 0x0063_f7b0;
-const LIST_FREE_NODES: u32 = 0x0047_0470;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 /// The `StatusDataList` vtable.
 const STATUS_DATA_LIST_VTABLE: u32 = 0x0101_2650;
 /// The fade controls: add (`00a07c60`, thiscall: trait, target, from, over, loop) and remove.
@@ -411,7 +411,11 @@ fn show_change(e: &mut Engine, tile: u32, up: bool) {
 pub fn fn_00406de0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), STATUS_DATA_LIST_VTABLE);
     typed_call!(super::FAMILY, 0x007e_0850, fn_007e0850(e, this));
-    e.call(LIST_DESTRUCT, &args![this.addr().wrapping_add(4)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.addr().wrapping_add(4)))
+    );
 }
 
 // Typed from 007db1c0
@@ -1345,7 +1349,11 @@ pub fn fn_007e0850(e: &mut Engine, this: Ptr) {
 // Typed from 007e09b0
 /// The embedded list's nodes freed (`00470470` on `+4`).
 pub fn fn_007e09b0(e: &mut Engine, this: Ptr) {
-    e.call(LIST_FREE_NODES, &args![this.addr().wrapping_add(4)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this.addr().wrapping_add(4)))
+    );
 }
 
 /// `Register`'s `EffectItem::GetDuration` (`0x7E0C1F`, `CALL 0x4044D0`). JIP LN NVSE's G107 (a fix,

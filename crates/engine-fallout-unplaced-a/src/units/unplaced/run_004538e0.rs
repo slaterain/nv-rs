@@ -105,7 +105,7 @@ pub fn fn_004539a0(e: &mut Engine, this: Ptr, first: u8, second: u8) {
     let object = e.call(GET_FIRST_OBJECT, &args![this]).u32();
     e.call(ON_FIRST_OBJECT, &args![object]);
     if first == 0 || e.call(WORD_AT_34, &args![this]).u32() != 0 {
-        fn_00453940(e, this);
+        e.call(0x0045_3940, &args![this]);
     }
     let audio = e.call(AUDIO_INSTANCE, &[]).u32();
     e.call(ON_AUDIO, &args![audio]);

@@ -4324,6 +4324,10 @@ fn the_extra_list_seeds_reach_every_branch() {
 
 use engine_typed::extra_data::{self, EXTRA_DATA};
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0046_ffb0, 0x0047_02f0, 0x0047_0470];
+
 /// What the extra data family does in place where its translation calls: the one-instruction
 /// leaves (an extra data's type and next, the next's store, a node's item and next, a handle's word,
 /// a buffer's form), the type bitmap's test, `BSExtraData`'s constructor, a sound handle's empty
@@ -6259,6 +6263,7 @@ fn xd_add_extra_copy() {
         }
         vec![w.list, extra]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7217,6 +7222,7 @@ fn xf_init_item() {
         xf_init_classes(e, case.word(0), words[1]);
         words
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -8778,6 +8784,7 @@ fn xe_remove_player_crime_list() {
         extra_data::packages::remove_player_crime_list(u32, u32)
     ))
     .xe_crimes()
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -10730,6 +10737,7 @@ fn xp_room_compare() {
 fn xp_room_extra_delete() {
     Diff::new(entry!(0x0042_0600, extra_data::rooms::room_extra_delete(u32, u32) -> u32))
         .xp_drop(2, true)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10738,6 +10746,7 @@ fn xp_room_extra_delete() {
 fn xp_room_extra_drop() {
     Diff::new(entry!(0x0042_0630, extra_data::rooms::room_extra_drop(u32)))
         .xp_drop(2, false)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10746,6 +10755,7 @@ fn xp_room_extra_drop() {
 fn xp_room_drop_data() {
     Diff::new(entry!(0x0042_0690, extra_data::rooms::room_drop_data(u32)))
         .xp_drop(2, false)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10754,6 +10764,7 @@ fn xp_room_drop_data() {
 fn xp_room_data_delete() {
     Diff::new(entry!(0x0042_06e0, extra_data::rooms::room_data_delete(u32, u32) -> u32))
         .xd_data_delete()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10762,6 +10773,7 @@ fn xp_room_data_delete() {
 fn xp_room_data_drop() {
     Diff::new(entry!(0x0042_0710, extra_data::rooms::room_data_drop(u32)))
         .xd_on_pattern(0x20, 0x0042_0710)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -16819,6 +16831,7 @@ fn xo_follower_delete() {
         extra_data::objects::follower_delete(u32, u32) -> u32
     ))
     .xo_drop(0x0043_0e70, 0x10, &[0xc], true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -16827,6 +16840,7 @@ fn xo_follower_delete() {
 fn xo_follower_drop() {
     Diff::new(entry!(0x0043_0ea0, extra_data::objects::follower_drop(u32)))
         .xo_drop(0x0043_0ea0, 0x10, &[0xc], false)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -18296,6 +18310,7 @@ fn xr_enable_children_delete() {
         extra_data::object_refs::enable_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3410, 0x38, 0, true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18307,6 +18322,7 @@ fn xr_enable_children_drop() {
         extra_data::object_refs::enable_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3440, 0x38, 0, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18351,6 +18367,7 @@ fn xr_linked_children_delete() {
         extra_data::object_refs::linked_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_35a0, 0x52, 0, true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18362,6 +18379,7 @@ fn xr_linked_children_drop() {
         extra_data::object_refs::linked_children_drop(u32)
     ))
     .xr_list_drop(0x0043_35d0, 0x52, 0, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18417,6 +18435,7 @@ fn xr_activate_children_delete() {
         extra_data::object_refs::activate_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3800, 0x54, 8, true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18428,6 +18447,7 @@ fn xr_activate_children_drop() {
         extra_data::object_refs::activate_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3830, 0x54, 8, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18450,6 +18470,7 @@ fn xr_activate_ref_delete() {
         extra_data::object_refs::activate_ref_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3940, 0x53, 8, true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18461,6 +18482,7 @@ fn xr_activate_ref_drop() {
         extra_data::object_refs::activate_ref_drop(u32)
     ))
     .xr_list_drop(0x0043_3970, 0x53, 8, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18516,6 +18538,7 @@ fn xr_decal_delete() {
         extra_data::object_refs::decal_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3d10, 0x57, 0x1c, true)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18527,6 +18550,7 @@ fn xr_decal_drop() {
         extra_data::object_refs::decal_drop(u32)
     ))
     .xr_list_drop(0x0043_3d40, 0x57, 0x1c, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18560,6 +18584,7 @@ fn xr_lit_water_init_item() {
         extra_data::object_refs::lit_water_init_item(u32, u32)
     ))
     .xr_init_item(0x0043_4050, 0x5d, 0)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18615,6 +18640,7 @@ fn xr_reflected_drop() {
         extra_data::object_refs::reflected_drop(u32)
     ))
     .xr_list_drop(0x0043_4560, 0x5a, 8, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18659,6 +18685,7 @@ fn xr_water_light_drop() {
         extra_data::object_refs::water_light_drop(u32)
     ))
     .xr_list_drop(0x0043_4950, 0x5c, 0, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18681,6 +18708,7 @@ fn xr_water_light_copy() {
         extra_data::object_refs::water_light_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4a70, 0x5c, 0)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18692,6 +18720,7 @@ fn xr_reflector_drop() {
         extra_data::object_refs::reflector_drop(u32)
     ))
     .xr_list_drop(0x0043_4af0, 0x5b, 8, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18736,6 +18765,7 @@ fn xr_lit_water_drop() {
         extra_data::object_refs::lit_water_drop(u32)
     ))
     .xr_list_drop(0x0043_4dc0, 0x5d, 0, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18758,6 +18788,7 @@ fn xr_lit_water_copy() {
         extra_data::object_refs::lit_water_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4ee0, 0x5d, 0)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18780,6 +18811,7 @@ fn xr_water_clear() {
         extra_data::object_refs::water_clear(u32)
     ))
     .xr_list_method(0x0043_4fa0, 0x5c, 0, false)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19065,6 +19097,7 @@ fn xr_run_once_delete() {
     .xo_case(0x0043_30b0)
     .inputs(&[Input::Of(XR_SEEDS), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0)), case.word(1)])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19078,6 +19111,7 @@ fn xr_run_once_drop() {
     .xo_case(0x0043_30e0)
     .inputs(&[Input::Of(&EXTRA_SEEDS[..8])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0))])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

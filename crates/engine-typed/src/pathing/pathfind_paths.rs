@@ -22,6 +22,7 @@ use super::layout::{
 use super::{float, pathbuilder, real, FAMILY, FLOAT_MAX};
 use crate::culling::layout::NiPoint3;
 use crate::extra_data;
+use crate::forms;
 use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -168,8 +169,6 @@ const NAVMESH_LIST_B_CONSTRUCT: u32 = 0x006d_b7a0;
 const NAVMESH_LIST_B_DESTRUCT: u32 = 0x006c_6ce0;
 /// `cdecl (location, radius, navmesh list)`: fills the list.
 const NEARBY_NAVMESHES_FILL_B: u32 = 0x006d_8a20;
-/// `ECX` = navmesh: the address of its cover triangle array (+0x78).
-const NAVMESH_COVER_ARRAY: u32 = 0x0046_1110;
 /// `ECX` = triangle record, stack (edge, out class `u16`, out flag byte, out flag byte): the
 /// cover information of an edge.
 const TRIANGLE_EDGE_INFO: u32 = 0x0069_1040;
@@ -1474,7 +1473,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
                 extra_data::arrays::element_assign(e, holder, entry)
             );
             let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-            let covers = e.call(NAVMESH_COVER_ARRAY, &args![navmesh]).u32();
+            let covers = typed_call!(
+                forms::FAMILY,
+                0x0046_1110,
+                forms::unplaced_members::member_78(e, navmesh)
+            );
             #[allow(clippy::cast_possible_truncation)]
             let cover_count =
                 typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, covers)) as u16;
@@ -1482,7 +1485,11 @@ pub fn fn_006d62e0(e: &mut Engine, request: Ptr, results: Ptr) -> u32 {
             let mut cover_index = 0u16;
             while cover_index < cover_count {
                 let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
-                let covers = e.call(NAVMESH_COVER_ARRAY, &args![navmesh]).u32();
+                let covers = typed_call!(
+                    forms::FAMILY,
+                    0x0046_1110,
+                    forms::unplaced_members::member_78(e, navmesh)
+                );
                 let item = typed_call!(
                     FAMILY,
                     0x0069_dec0,

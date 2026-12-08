@@ -41,6 +41,7 @@ use engine_typed::pathing::{
 };
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
@@ -7045,6 +7046,7 @@ fn los_request_new() {
             e.mem.set_u32(t + 0xc4, case.word(0));
             vec![t]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7064,6 +7066,7 @@ fn los_request_scalar_deleting_destructor() {
         los_request_external_stubs(e);
         vec![los_request(e, 0, 0), case.word(0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7077,6 +7080,7 @@ fn los_request_destructor() {
             los_request_stubs(e);
             vec![los_request(e, 0, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7100,6 +7104,7 @@ fn los_request_copy_new() {
         point_at(e, source + 0xc8, [case.word(2), case.word(3), ONE]);
         vec![los_request(e, 0, 0), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -9953,6 +9958,7 @@ fn pathfind_compute_path() {
         });
         vec![from, to, request]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11689,6 +11695,7 @@ fn manager_pause() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -11718,6 +11725,7 @@ fn manager_resume() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -15008,6 +15016,7 @@ fn pause_control_pause() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -15038,6 +15047,7 @@ fn pause_control_resume() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -16286,8 +16296,10 @@ fn bounds_stubs(e: &mut Engine) {
     logged(
         e,
         &[
-            0x0049_f1c0,
-            0x0049_f1f0,
+            // The point array's set-up and clear, which its constructor and destructor (the scene
+            // family's) call.
+            0x0049_f990,
+            0x0084_54f0,
             0x005e_fc90,
             0x0072_ba80,
             0x0049_f8f0,
@@ -17490,6 +17502,20 @@ fn bounds_and_cutter_branches_are_reached() {
 
 use engine_typed::extra_data::EXTRA_DATA;
 use engine_typed::pathing::layout::SimpleArray;
+
+/// The game update and scene families' functions these tests reach through `typed_call!`: their own
+/// tests run them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0045_38a0,
+    0x0045_38c0,
+    0x0045_3980,
+    0x0045_cbc0,
+    0x0046_ffb0,
+    0x0047_0470,
+    0x0049_f1c0,
+    0x0049_f1f0,
+    0x004b_0460,
+];
 
 /// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
 #[test]
@@ -19962,6 +19988,7 @@ fn cm_new() {
         }
         vec![e.mem.alloc(0x10c)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -20016,6 +20043,7 @@ fn cm_delete() {
         e.mem.set_u32(this + 0x108, case.word(3));
         vec![this, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -20047,6 +20075,7 @@ fn cm_dtor() {
             e.mem.set_u32(this + 0x108, case.word(2));
             vec![this]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -20114,6 +20143,7 @@ fn cm_copy_new() {
         e.mem.set_u8(source + 0xe0, case.word(2) as u8);
         vec![e.mem.alloc(0x10c), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -23458,6 +23488,7 @@ fn ls_delete() {
             let this = e.mem.alloc(0x60);
             vec![this, case.word(0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -23501,6 +23532,7 @@ fn ls_load() {
         let file = e.mem.alloc(0x300);
         vec![this, data, file, case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -33140,6 +33172,7 @@ fn pathfind_paths_navmesh_path_5490() {
             e.mem.alloc(0x10), // an out_path array header (vtable filled below)
         ]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34456,6 +34489,7 @@ fn manager_delete() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34530,6 +34564,7 @@ fn manager_release() {
             vec![m]
         })
         .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34579,6 +34614,7 @@ fn clear_all_obstacles() {
         fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34647,6 +34683,7 @@ fn handle_queued_refs_to_remove() {
         vec![manager]
     })
     .goes_by_address(&[0x006e_5cc0])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34671,6 +34708,7 @@ fn enable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34695,6 +34733,7 @@ fn disable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34994,6 +35033,7 @@ fn handle_doors_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -35286,6 +35326,7 @@ fn manager_update() {
             batch24c_stubs(e);
             vec![update_manager(e, case)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -35307,6 +35348,7 @@ fn run_update_cycle() {
             e.mem.set_u32(pm + 0xc24, 2);
             vec![obstacle_manager(e, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -37555,6 +37597,7 @@ fn pb26_build_navmesh_part() {
         let goal = request + 0x34;
         vec![this, start, goal, case.word(2), case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -41750,6 +41793,7 @@ fn profile_pathing() {
             let _ = w;
             vec![cell, position, case.word(0), case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     }
@@ -43658,6 +43702,7 @@ fn loc_clear_triangle() {
 
 #[test]
 fn loc_resolve_closest() {
+    static GROUND_HEIGHTS: AtomicU32 = AtomicU32::new(0);
     Diff::new(entry!(
         0x006d_dc00,
         location::resolve_closest(Ptr<_>) -> bool
@@ -43665,6 +43710,8 @@ fn loc_resolve_closest() {
     .common()
     .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_dc00)
+    // The water height is the game update family's; its own tests run it.
+    .goes_by_address(&[0x0045_cbc0])
     .by(loc_cell_branch)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -43675,14 +43722,33 @@ fn loc_resolve_closest() {
         loc_double_globals(e);
         let w = world(e);
         loc_map_inner(e);
-        // The ground height 8.0; the edge record present for cases 2 and 3.
-        e.mem.set_u64(CASE_BLK + 0x40, 8.0f64.to_bits());
+        // The ground height 8.0, or 170.0 for case 3; the edge record present for cases 2 and 3.
+        let ground = if case.word(0) == 3 { 170.0f64 } else { 8.0 };
+        e.mem.set_u64(CASE_BLK + 0x40, ground.to_bits());
         e.mem.set_u32(CASE_BLK + 0x48, u32::from(case.word(0) >= 2));
         e.mem.set_u32(CASE_BLK + 0x4c, ONE);
         e.mem.set_u32(CASE_BLK + 0x50, TWO);
         e.mem.set_u32(CASE_BLK + 0x54, TEN);
         let info = loc_info(e, w.mesh, false, 0, &[]);
         let list = loc_list(e, &[info]);
+        // The set-up `006dd280` replaces the location's list with the info map's answer, and
+        // keeps it as a list only with two entries: that is what reaches the height at 006dde8b.
+        // In case 3 the second candidate, nearer but 181 units above its triangle, is taken only
+        // because the position is within 25 units of the ground height.
+        let second = if case.word(0) == 3 {
+            loc_info(e, w.other, false, 0, &[])
+        } else {
+            info
+        };
+        let two = loc_list(e, &[info, second]);
+        let map = e.mem.u32(e.mem.u32(0x011d_ea10) + 0x10);
+        let inner = e.mem.u32(map + 0x2c + 0x10);
+        e.mem.set_u32(inner + 0x10, two);
+        e.register(0x0045_cbc0, |e, a| {
+            log(e, 0x45cbc0, a[1]);
+            GROUND_HEIGHTS.fetch_add(1, Ordering::Relaxed);
+            ret_f(f64::from_bits(e.mem.u64(CASE_BLK + 0x40)))
+        });
         let (info_f, list_f, cell, ws) = match case.word(0) {
             // An info and a triangle already: true at once.
             0 => (info, 0, 0, 0),
@@ -43695,20 +43761,20 @@ fn loc_resolve_closest() {
             _ => (0, 0, 0, 0),
         };
         let triangle = if case.word(0) == 0 { 2 } else { 0xffff };
-        vec![loc_at(
-            e,
-            [ONE, TWO, HALF],
-            info_f,
-            list_f,
-            cell,
-            ws,
-            0,
-            triangle,
-            0,
-        )]
+        let p = if case.word(0) == 3 {
+            [25.0f32.to_bits(), (-5.0f32).to_bits(), 181.0f32.to_bits()]
+        } else {
+            [ONE, TWO, HALF]
+        };
+        vec![loc_at(e, p, info_f, list_f, cell, ws, 0, triangle, 0)]
     })
     .run()
     .assert_same();
+    assert_ne!(
+        GROUND_HEIGHTS.load(Ordering::Relaxed),
+        0,
+        "006dde8b's height is never reached"
+    );
 }
 
 #[test]
@@ -45175,6 +45241,7 @@ fn req_create_pathing_request() {
         e.mem.set_u32(0x0101_3d84, 500.0f32.to_bits());
         vec![cw(case, 0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48267,6 +48334,7 @@ fn undo_apply_for_key() {
         let context = e.mem.alloc(0x20);
         vec![mesh, case.word(1), context]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48290,6 +48358,7 @@ fn undo_index_of_form() {
         undo_array(e, mesh, case.word(0), 0, 0x111);
         vec![mesh, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48315,6 +48384,7 @@ fn undo_record_for_key() {
         let out = e.mem.alloc(4);
         vec![mesh, case.word(1), out]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -53625,6 +53695,7 @@ fn pov29_get_node_connections() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -53830,6 +53901,50 @@ fn pov29_link_to_goal() {
         .assert_same();
 }
 
+/// `pov29_link_to_goal` on an under-water search (+0x2078) whose last node is the start POV, so
+/// the tangents exist and 006b1c4a's water arm runs; word 10 makes the water height a NaN. A
+/// stand-in's float reaches both sides through `ST0`, so a signalling NaN arrives quiet on both.
+#[test]
+fn pov29_link_to_goal_under_water() {
+    Diff::new(entry!(0x006b_1970, smoother_pov::link_to_goal(Ptr) -> bool))
+        .common()
+        .plain(0x006b_1970)
+        .inputs(&inputs(&[
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::Of(&[0])],
+            &P3,
+            &P3,
+            &[Input::Flag],
+            &[Input::Flag],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+        ]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        // Under 007f the path past the tangents parts from the exe for a start point at
+        // `f32::MAX`, with or without the water arm, so this runs under 027f.
+        .control_words(&[0x027f])
+        // The water height is the game update family's; its own tests run it.
+        .goes_by_address(&[0x0045_cbc0])
+        .setup(|e, case| {
+            let (s, _, _) = pov29_links_args(e, case);
+            e.mem.set_u8(s + 0x2078, 1);
+            let last = e.mem.u32(s + 0x20cc + 4) + 12;
+            e.mem.set_u32(last, e.mem.u32(s + 0x20c4));
+            if case.word(10) != 0 {
+                e.register(0x0045_cbc0, |_, _| {
+                    ret_f(f64::from_bits(0x7ff0_0000_0000_0001))
+                });
+            }
+            vec![s]
+        })
+        .run()
+        .assert_same();
+}
+
 /// A search object whose `Links` array holds one `PathSmootherPOVLink` (two 8-byte angles
 /// and two 0x18-byte locations) and whose `Nodes` array holds two 12-byte records pointing at
 /// the end POVs, for the solution writer, the goal linker and the node tests.
@@ -54018,6 +54133,7 @@ fn pov29_run() {
     .float_ulps(4)
     .setup(pov29_run_args)
     .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -54557,6 +54673,7 @@ fn pov29_try_connection() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, goal_pov, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -58751,6 +58868,7 @@ fn fill_navmesh_list() {
         }
         vec![list]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

@@ -8,9 +8,11 @@
 
 use super::interface_cpp::in_place::{self, manager, ready_manager};
 use super::interface_cpp::{fn_007027b0, fn_00703960, fn_00703fe0, fn_007058c0};
+use crate::game_update;
 use crate::{crt, dispatch, multibound};
 use engine_core::prelude::*;
 use engine_core::typed_call;
+use engine_core::Ptr;
 
 /// What this file does in place besides [`in_place::ADDRESSES`]: plain reads and stores the exe
 /// calls (the differential tests leave these out of the translation's calls).
@@ -1453,7 +1455,12 @@ pub fn interface_load_model_file(e: &mut Engine, path: u32, loaded_by_loader: u3
             )
             .u32();
     }
-    if e.call(0x0045_6a20, &args![path, 0u32, 0u32, -1i32]).u32() == 0 {
+    if typed_call!(
+        game_update::FAMILY,
+        0x0045_6a20,
+        game_update::tes_helpers::file_finder_exist(e, path, 0u32, 0u32, u32::MAX)
+    ) == 0
+    {
         return 0;
     }
     e.with_stack(BS_STREAM_SIZE, |e, stream| {

@@ -4,6 +4,7 @@
 
 use super::layout::{PathingRequestCoveredMove, SimpleArray};
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -24,8 +25,6 @@ const REQUEST_LOAD_GAME: u32 = 0x006e_34f0;
 /// The `UnreachableCoverLocations` and `TargetLocations` arrays' constructors and destructors.
 const UNREACHABLE_ARRAY_CONSTRUCTOR: u32 = 0x0043_8660;
 const UNREACHABLE_ARRAY_DESTRUCTOR: u32 = 0x0043_8690;
-const TARGET_ARRAY_CONSTRUCTOR: u32 = 0x0049_f1c0;
-const TARGET_ARRAY_DESTRUCTOR: u32 = 0x0049_f1f0;
 /// The deleting destructor of `pCombatCoverLocation` (`006d3370`) and the member teardown of
 /// `pCombatCoverSearchInfo` (`006dae90`).
 const COVER_LOCATION_DELETE: u32 = 0x006d_3370;
@@ -56,7 +55,11 @@ fn construct_members(e: &mut Engine, t: u32) {
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, t + 0xc8));
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, t + 0xd4));
     e.call(UNREACHABLE_ARRAY_CONSTRUCTOR, &args![t + 0xe4]);
-    e.call(TARGET_ARRAY_CONSTRUCTOR, &args![t + 0xf4]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, Ptr::new(t + 0xf4))
+    );
 }
 
 /// Copies the three words of [`DEFAULT_POINT`] to `dest`.
@@ -161,7 +164,11 @@ pub fn covered_move_dtor(e: &mut Engine, this: Ptr<PathingRequestCoveredMove>) {
     if !search_info.is_null() {
         typed_call!(FAMILY, 0x006e_4cd0, search_info_delete(e, search_info, 1));
     }
-    e.call(TARGET_ARRAY_DESTRUCTOR, &args![t + 0xf4]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1f0,
+        scene::containers::point_array_destruct(e, Ptr::new(t + 0xf4))
+    );
     e.call(UNREACHABLE_ARRAY_DESTRUCTOR, &args![t + 0xe4]);
     e.call(REQUEST_TEARDOWN, &args![this]);
 }
