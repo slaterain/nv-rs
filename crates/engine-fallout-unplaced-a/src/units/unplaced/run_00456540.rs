@@ -57,7 +57,7 @@ pub fn fn_004565f0(e: &mut Engine, this: Ptr) -> f32 {
 /// Tests flag bit 0: `00456630` with the mask 1. The result stays in `EAX`
 /// (0 or 1) although the decompiler shows no return value.
 pub fn fn_00456610(e: &mut Engine, this: Ptr) -> bool {
-    fn_00456630(e, this, 1)
+    e.call(0x0045_6630, &args![this, 1u32]).bool()
 }
 
 // Translated from 00456630 (PC disassembly, FalloutNV.exe 1.4.0.525)

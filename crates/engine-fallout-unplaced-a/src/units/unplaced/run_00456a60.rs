@@ -153,12 +153,12 @@ pub fn fn_00456b10(e: &mut Engine, _this: Ptr, name: u32) {
 /// [`fn_00456c90`].
 pub fn fn_00456be0(e: &mut Engine, _this: Ptr) {
     let flag = u8::from(e.call(0x0045_6c70, &args![]).u8() == 0);
-    fn_00456c80(e, flag);
+    e.call(0x0045_6c80, &args![u32::from(flag)]);
     let world = current_world(e);
     if world != 0 {
         e.call(WORLD_TOGGLE_00454380, &args![world, u32::from(flag == 0)]);
     }
-    fn_00456c90(e, u8::from(flag == 0));
+    e.call(0x0045_6c90, &args![u32::from(flag == 0)]);
 }
 
 // Translated from 00456c80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -203,7 +203,7 @@ fn toggled_kind(kind: i32) -> bool {
 
 /// [`fn_00456fc0`] for `cell` and `kind`; a node found gets `00450f90` with `hide`.
 fn toggle_cell_node(e: &mut Engine, cell: u32, kind: i32, hide: u32) {
-    let node = fn_00456fc0(e, Ptr::new(cell), kind as u32);
+    let node = e.call(0x0045_6fc0, &args![cell, kind]).u32();
     if node != 0 {
         e.call(NODE_SET_HIDDEN_00450F90, &args![node, hide]);
     }
@@ -223,7 +223,7 @@ fn toggle_cell_node(e: &mut Engine, cell: u32, kind: i32, hide: u32) {
 /// a non-null cell with a kind of 0 to 5, 7 or 8 gets its node hidden or shown.
 pub fn fn_00456d00(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8) {
     let hide = u32::from(on == 0);
-    fn_00457000(e, kind as u8, u8::from(on == 0));
+    e.call(0x0045_7000, &args![kind, u32::from(on == 0)]);
     let base = this.addr();
     if kind == 0xb {
         let tes: u32 = e.global(TES);
@@ -289,7 +289,7 @@ pub fn fn_00456d00(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8)
                     break;
                 }
                 let tes: u32 = e.global(TES);
-                let slot = fn_00457050(e, Ptr::new(tes), x, y);
+                let slot = e.call(0x0045_7050, &args![tes, x, y]).u32();
                 let cell = e.mem.u32(slot);
                 if cell != 0 && toggled_kind(kind) {
                     toggle_cell_node(e, cell, kind, hide);

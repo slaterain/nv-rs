@@ -43,7 +43,7 @@ pub fn fn_00470470(e: &mut Engine, this: Ptr) {
         // call; it is the same node.
         let node = e.mem.u32(this.addr() + 4);
         if node != 0 {
-            fn_004702f0(e, Ptr::new(node), 1);
+            e.call(0x0047_02f0, &args![node, 1u32]);
         }
         e.mem.set_u32(this.addr() + 4, rest);
     }
@@ -241,7 +241,10 @@ fn ni_t_array_construct(
 /// (`004704e0`) with `max_size` and `grow_by`, then its own vtable.
 /// Returns `this`.
 pub fn fn_00470040(e: &mut Engine, this: Ptr, max_size: u16, grow_by: u16) -> Ptr {
-    fn_004704e0(e, this, max_size, grow_by);
+    e.call(
+        0x0047_04e0,
+        &args![this, u32::from(max_size), u32::from(grow_by)],
+    );
     e.mem.set_u32(this.addr(), CELL_PRIMITIVE_ARRAY_VTABLE);
     this
 }
@@ -259,7 +262,10 @@ pub fn fn_00470070(e: &mut Engine, this: Ptr) {
 /// `NiTPrimitiveArray<BGSAddonNode*>`'s constructor: the `NiTArray` one
 /// (`00470550`), then its own vtable. Returns `this`.
 pub fn fn_004700a0(e: &mut Engine, this: Ptr, max_size: u16, grow_by: u16) -> Ptr {
-    fn_00470550(e, this, max_size, grow_by);
+    e.call(
+        0x0047_0550,
+        &args![this, u32::from(max_size), u32::from(grow_by)],
+    );
     e.mem
         .set_u32(this.addr(), ADDON_NODE_PRIMITIVE_ARRAY_VTABLE);
     this
@@ -331,7 +337,7 @@ const ADD_NODE_HEAD: u32 = 0x0049_fa20;
 /// `this`), stores the word at `item` in the node's +8 and puts the node at the head of the
 /// list (`0049fa20`).
 pub fn fn_004700d0(e: &mut Engine, this: Ptr, item: Ptr) {
-    let node = fn_004705c0(e, this);
+    let node = e.call(0x0047_05c0, &args![this]).u32();
     let value = e.mem.u32(item.addr());
     e.mem.set_u32(node.wrapping_add(8), value);
     e.call(ADD_NODE_HEAD, &args![this, node]);
@@ -729,8 +735,9 @@ mod b016_tests {
         e.call_log = Some(vec![]);
         e.call(0x0047_00d0, &args![list, item]);
         let log = e.call_log.take().unwrap();
-        assert_eq!(log[1], (CALL_6F99E0, vec![list + 8]));
-        assert_eq!(log[2], (ADD_NODE_HEAD, vec![list, node]));
+        assert_eq!(log[1], (0x0047_05c0, vec![list]));
+        assert_eq!(log[2], (CALL_6F99E0, vec![list + 8]));
+        assert_eq!(log[3], (ADD_NODE_HEAD, vec![list, node]));
         assert_eq!(e.mem.u32(node + 8), 0x5151);
     }
 }

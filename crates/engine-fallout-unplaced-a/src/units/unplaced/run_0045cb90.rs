@@ -172,7 +172,7 @@ pub fn fn_0045cbc0(e: &mut Engine, this: Ptr, position: Ptr, cell: Ptr) -> f32 {
                 .ptr();
             if cell.is_null() {
                 let world_space = current_world_space(e);
-                return fn_0045cd80(e, Ptr::new(world_space));
+                return e.call(0x0045_cd80, &args![world_space]).f32();
             }
             e.call(CELL_GET_WATER_HEIGHT, &args![cell]).f32()
         };
@@ -186,7 +186,7 @@ pub fn fn_0045cbc0(e: &mut Engine, this: Ptr, position: Ptr, cell: Ptr) -> f32 {
             let tes = e.global::<u32>(TES_SINGLETON);
             let x = e.call(TES_GRID_X, &args![tes]).i32();
             let tes = e.global::<u32>(TES_SINGLETON);
-            (x, fn_0045cd60(e, Ptr::new(tes)) as i32)
+            (x, e.call(0x0045_cd60, &args![tes]).i32())
         };
         e.mem.set_f32(neighbour_height, 0.0);
         let mut x = centre_x.wrapping_sub(1);
@@ -281,7 +281,7 @@ pub fn fn_0045ce60(e: &mut Engine, this: Ptr) {
 // Translated from 0045ce80 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Runs [`fn_0045cea0`] with `value` and returns `this`.
 pub fn fn_0045ce80(e: &mut Engine, this: Ptr, value: u32) -> Ptr {
-    fn_0045cea0(e, this, value);
+    e.call(0x0045_cea0, &args![this, value]);
     this
 }
 
@@ -331,7 +331,7 @@ pub fn fn_0045cee0(e: &mut Engine, _this: Ptr, node: Ptr) {
 /// itself to the INI setting collection (`0044f560`, vtable slot `+4`);
 /// returns `this`.
 pub fn fn_0045cf30(e: &mut Engine, this: Ptr, name: Ptr, value: u8) -> Ptr {
-    fn_0045cfb0(e, this, name, value);
+    e.call(0x0045_cfb0, &args![this, name, u32::from(value)]);
     e.mem.set_u32(this.addr(), INI_SETTING_VTABLE);
     let collection = e.call(INI_COLLECTION_INSTANCE, &[]).u32();
     e.vcall(collection, COLLECTION_ADD_SLOT, &args![this]);
@@ -375,8 +375,8 @@ pub fn fn_0045d060(e: &mut Engine, this: Ptr, name: Ptr, value: f32) -> Ptr {
         &args![this, name, quiet(value).to_bits()],
     );
     e.mem.set_u32(this.addr(), RENDERER_SETTING_VTABLE);
-    let collection = fn_0045d180(e);
-    e.vcall(collection.addr(), COLLECTION_ADD_SLOT, &args![this]);
+    let collection = e.call(0x0045_d180, &[]).u32();
+    e.vcall(collection, COLLECTION_ADD_SLOT, &args![this]);
     this
 }
 
@@ -385,7 +385,7 @@ pub fn fn_0045d060(e: &mut Engine, this: Ptr, name: Ptr, value: f32) -> Ptr {
 /// [`fn_0045d110`], then frees the block when bit 0 of `flags` is set;
 /// returns `this`.
 pub fn fn_0045d0e0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0045d110(e, this);
+    e.call(0x0045_d110, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -399,8 +399,8 @@ pub fn fn_0045d0e0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// vtable slot `+8`), then the `Setting` destructor `00404950`.
 pub fn fn_0045d110(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), RENDERER_SETTING_VTABLE);
-    let collection = fn_0045d180(e);
-    e.vcall(collection.addr(), COLLECTION_REMOVE_SLOT, &args![this]);
+    let collection = e.call(0x0045_d180, &[]).u32();
+    e.vcall(collection, COLLECTION_REMOVE_SLOT, &args![this]);
     e.call(SETTING_DESTRUCT, &args![this]);
 }
 
@@ -408,7 +408,7 @@ pub fn fn_0045d110(e: &mut Engine, this: Ptr) {
 /// The renderer setting collection singleton (`011f35a4`), created by
 /// [`fn_0045d190`] on first use.
 pub fn fn_0045d180(e: &mut Engine) -> Ptr {
-    fn_0045d190(e);
+    e.call(0x0045_d190, &[]);
     Ptr::new(e.global::<u32>(RENDERER_COLLECTION_INSTANCE))
 }
 
@@ -425,7 +425,7 @@ pub fn fn_0045d190(e: &mut Engine) {
         let instance = if block == 0 {
             0
         } else {
-            fn_0045d220(e, Ptr::new(block)).addr()
+            e.call(0x0045_d220, &args![block]).u32()
         };
         e.set_global(RENDERER_COLLECTION_INSTANCE, instance);
     }

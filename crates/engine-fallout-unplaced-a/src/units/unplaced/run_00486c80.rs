@@ -24,7 +24,7 @@ const FREE: u32 = 0x00aa_10f0;
 /// Unnamed in the engine map (`ECX`, plain `RET`; called by `00486c60` and `00486f10`):
 /// runs the string map's destructor [`fn_00486ca0`] on `this`.
 pub fn fn_00486c80(e: &mut Engine, this: Ptr) {
-    fn_00486ca0(e, this);
+    e.call(0x0048_6ca0, &args![this]);
 }
 
 // Translated from 00486ca0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -50,7 +50,7 @@ pub fn fn_00486ca0(e: &mut Engine, this: Ptr) {
             bucket += 1;
         }
     }
-    fn_00486d60(e, this);
+    e.call(0x0048_6d60, &args![this]);
 }
 
 // Translated from 00486d60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -60,7 +60,7 @@ pub fn fn_00486ca0(e: &mut Engine, this: Ptr) {
 pub fn fn_00486d60(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), MAP_VTABLE);
     e.call(REMOVE_ALL, &args![this]);
-    fn_00486dc0(e, this);
+    e.call(0x0048_6dc0, &args![this]);
 }
 
 // Translated from 00486dc0 (decompiled, FalloutNV.exe 1.4.0.525)
