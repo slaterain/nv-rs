@@ -237,7 +237,7 @@ pub fn fn_00aba4f0(e: &mut Engine, this: Ptr) -> Ptr {
         0
     };
     e.mem.set_u32(this.addr(), proxy);
-    fn_00abc260(e, this, 0);
+    e.call(0x00ab_c260, &args![this, 0u32]);
     this
 }
 
@@ -248,12 +248,14 @@ pub fn fn_00aba4f0(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn fn_00aba5d0(e: &mut Engine, this: Ptr, count: u32, value: u32) {
     let shape = ResizeShape {
         size: ElementSize::Shift(2),
-        insert: |e, this, proxy, at, count, value| fn_00abc320(e, this, proxy, at, count, value),
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00ab_c320, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| {
-            fn_00ac1000(e, iterator, count);
+            e.call(0x00ac_1000, &args![iterator, count]);
         },
         erase: |e, this, result, a, b, c, d| {
-            fn_00abc180(e, this, result, a, b, c, d);
+            e.call(0x00ab_c180, &args![this, result, a, b, c, d]);
         },
     };
     with_value_slot(e, &[value], |e, slot| {
@@ -275,7 +277,9 @@ pub fn fn_00aba7b0(
 ) {
     let shape = ResizeShape {
         size: ElementSize::Divide(0xc),
-        insert: |e, this, proxy, at, count, value| fn_00abca90(e, this, proxy, at, count, value),
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00ab_ca90, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| advance_by_address(0x00ac_0dc0, e, iterator, count),
         erase: |e, this, result, a, b, c, d| {
             erase_by_address(0x00ab_a9a0, e, this, result, a, b, c, d)
@@ -313,7 +317,9 @@ pub fn fn_00abaaa0(e: &mut Engine, this: Ptr, count: u32, value: [u32; 4]) {
 pub fn fn_00abad80(e: &mut Engine, this: Ptr, count: u32, value_0: u32, value_1: u32) {
     let shape = ResizeShape {
         size: ElementSize::Shift(3),
-        insert: |e, this, proxy, at, count, value| fn_00abdb10(e, this, proxy, at, count, value),
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00ab_db10, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| advance_by_address(0x00ac_0f40, e, iterator, count),
         erase: |e, this, result, a, b, c, d| {
             erase_by_address(0x00ab_af60, e, this, result, a, b, c, d)
@@ -431,11 +437,14 @@ const VALUE_38_DESTRUCT: u32 = 0x0065_edd0;
 /// byte): buys `count` bytes (`00ac03a0`) and, when that succeeds, fills them with the byte
 /// (`00ac16e0`) and sets the last pointer to `first + count`.
 pub fn fn_00abbfc0(e: &mut Engine, this: Ptr, count: u32, value: u32) {
-    if !fn_00ac03a0(e, this, count) {
+    if !e.call(0x00ac_03a0, &args![this, count]).bool() {
         return;
     }
     let first = e.mem.u32(this.addr() + VECTOR_FIRST);
-    fn_00ac16e0(e, first, count, value, this.addr() + VECTOR_ALLOCATOR);
+    e.call(
+        0x00ac_16e0,
+        &args![first, count, value, this.addr() + VECTOR_ALLOCATOR],
+    );
     e.mem
         .set_u32(this.addr() + VECTOR_LAST, first.wrapping_add(count));
 }
@@ -488,9 +497,9 @@ pub fn fn_00abc180(
         e.mem.set_u32(begin + 4, first);
         e.mem.set_u32(end, last_proxy);
         e.mem.set_u32(end + 4, last);
-        if fn_00ac0460(e, Ptr::new(begin), Ptr::new(end)) != 0 {
+        if e.call(0x00ac_0460, &args![begin, end]).u32() != 0 {
             let old_last = e.mem.u32(vector + VECTOR_LAST);
-            let moved = fn_00ac13c0(e, last, old_last, first);
+            let moved = e.call(0x00ac_13c0, &args![last, old_last, first]).u32();
             e.mem.set_u32(vector + VECTOR_LAST, moved);
         }
     });
@@ -517,7 +526,7 @@ pub fn fn_00abc260(e: &mut Engine, this: Ptr, count: u32) -> bool {
         e.call(THROW_LENGTH_00AC0B00, &[]);
         return true;
     }
-    let block = fn_00ac1720(e, count, 0);
+    let block = e.call(0x00ac_1720, &args![count, 0u32]).u32();
     e.mem.set_u32(vector + VECTOR_FIRST, block);
     let first = e.mem.u32(vector + VECTOR_FIRST);
     e.mem.set_u32(vector + VECTOR_LAST, first);
@@ -715,16 +724,20 @@ pub fn fn_00abc320(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
         size: ElementSize::Shift(2),
         maximum: 0x3fff_ffff,
         throw_length: THROW_LENGTH_00AC0B00,
-        allocate: |e, count| fn_00ac1720(e, count, 0),
+        allocate: |e, count| e.call(0x00ac_1720, &args![count, 0u32]).u32(),
         copy: |e, first, last, destination, allocator| {
-            fn_00ac35d0(e, first, last, destination, allocator)
+            e.call(0x00ac_35d0, &args![first, last, destination, allocator])
+                .u32()
         },
-        fill: |e, _, destination, count, value| fn_00ac3450(e, destination, count, value),
+        fill: |e, _, destination, count, value| {
+            e.call(0x00ac_3450, &args![destination, count, value]);
+        },
         fill_tail: |e, vector, destination, count, value| {
             e.call(0x00ac_0ab0, &args![vector, destination, count, value]);
         },
         copy_tail: |e, first, last, destination, allocator| {
-            fn_00ac35d0(e, first, last, destination, allocator)
+            e.call(0x00ac_35d0, &args![first, last, destination, allocator])
+                .u32()
         },
         move_backward: 0x00ac_1440,
         load: load_words::<1>,
@@ -746,29 +759,34 @@ pub fn fn_00abca90(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
         throw_length: THROW_LENGTH_0065F640,
         allocate: |e, count| e.call(0x0065_e310, &args![count, 0u32]).u32(),
         copy: |e, first, last, destination, allocator| {
-            fn_00ac3580(e, first, last, destination, allocator)
+            e.call(0x00ac_3580, &args![first, last, destination, allocator])
+                .u32()
         },
         fill: |e, vector, destination, count, value| {
-            fn_00ac20d0(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_20d0,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
         fill_tail: |e, vector, destination, count, value| {
-            fn_00ac20d0(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_20d0,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
         copy_tail: |e, first, last, destination, allocator| {
             e.call(0x00ac_1af0, &args![first, last, destination, allocator])
@@ -795,29 +813,34 @@ pub fn fn_00abdb10(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
         throw_length: THROW_LENGTH_0065F640,
         allocate: |e, count| e.call(0x0065_e3a0, &args![count, 0u32]).u32(),
         copy: |e, first, last, destination, allocator| {
-            fn_00ac3690(e, first, last, destination, allocator)
+            e.call(0x00ac_3690, &args![first, last, destination, allocator])
+                .u32()
         },
         fill: |e, vector, destination, count, value| {
-            fn_00ac2290(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_2290,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
         fill_tail: |e, vector, destination, count, value| {
-            fn_00ac2290(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_2290,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
         copy_tail: |e, first, last, destination, allocator| {
             e.call(0x00ac_1c90, &args![first, last, destination, allocator])
@@ -1063,10 +1086,9 @@ pub fn fn_00ac0530(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     e.call(STRING_TIDY, &args![this, 0u32, 0u32]);
     let npos: u32 = e.global(STRING_NPOS);
     e.call(STRING_ASSIGN, &args![this, source, 0u32, npos]);
-    fn_00ac0640(
-        e,
-        Ptr::new(this.addr() + 0x1c),
-        Ptr::new(source.addr() + 0x1c),
+    e.call(
+        0x00ac_0640,
+        &args![this.addr() + 0x1c, source.addr() + 0x1c],
     );
     this
 }
@@ -1083,10 +1105,9 @@ pub fn fn_00ac05b0(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     e.call(STRING_ASSIGN, &args![this, source, 0u32, npos]);
     let word = e.mem.u32(source.addr() + 0x1c);
     e.mem.set_u32(this.addr() + 0x1c, word);
-    fn_00ac08b0(
-        e,
-        Ptr::new(this.addr() + 0x20),
-        Ptr::new(source.addr() + 0x20),
+    e.call(
+        0x00ac_08b0,
+        &args![this.addr() + 0x20, source.addr() + 0x20],
     );
     this
 }
@@ -1117,7 +1138,19 @@ pub fn fn_00ac0640(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     }
     let (_, end, _, begin) = source_range(e, source.addr());
     let destination = e.mem.u32(vector + VECTOR_FIRST);
-    let last = fn_00ac3370(e, begin, end, destination, vector + VECTOR_ALLOCATOR, 0, 0);
+    let last = e
+        .call(
+            0x00ac_3370,
+            &args![
+                begin,
+                end,
+                destination,
+                vector + VECTOR_ALLOCATOR,
+                0u32,
+                0u32
+            ],
+        )
+        .u32();
     e.mem.set_u32(vector + VECTOR_LAST, last);
     this
 }
@@ -1134,7 +1167,7 @@ pub fn fn_00ac08b0(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     let vector = this.addr();
     e.call(0x00ad_33c0, &args![vector, vector]);
     let count = vector_size(e, source.addr(), ElementSize::Shift(2));
-    if !fn_00abc260(e, this, count) {
+    if !e.call(0x00ab_c260, &args![this, count]).bool() {
         return this;
     }
     let (end_proxy, end, begin_proxy, begin) = source_range(e, source.addr());
@@ -1206,7 +1239,7 @@ pub fn fn_00ac13c0(e: &mut Engine, first: u32, last: u32, destination: u32) -> u
 /// Unnamed in the engine map (`cdecl`, four words: destination, count, the byte's address and
 /// the allocator's): fills `count` bytes with the byte (`00ac3300`).
 pub fn fn_00ac16e0(e: &mut Engine, destination: u32, count: u32, value: u32, _unused_4: u32) {
-    fn_00ac3300(e, destination, count, value);
+    e.call(0x00ac_3300, &args![destination, count, value]);
 }
 
 // Translated from 00ac1720 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1378,7 +1411,10 @@ pub fn fn_00ac2f70(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let begin_proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, result| {
-        fn_00abc180(e, this, result, begin_proxy, first, end_proxy, last);
+        e.call(
+            0x00ab_c180,
+            &args![this, result, begin_proxy, first, end_proxy, last],
+        );
     });
 }
 
@@ -1444,7 +1480,11 @@ pub fn fn_00ac3450(e: &mut Engine, destination: u32, count: u32, value: u32) {
 /// Unnamed in the engine map (`cdecl`, four words): the 12-byte elements' copy through
 /// `00ac3370` (with two tag words). Returns the destination's end.
 pub fn fn_00ac3580(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3370(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3370,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac35d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1465,7 +1505,11 @@ pub fn fn_00ac35d0(e: &mut Engine, first: u32, last: u32, destination: u32, _unu
 /// Unnamed in the engine map (`cdecl`, four words): the float pairs' copy through `00ac3900`
 /// (with two tag words). Returns the destination's end.
 pub fn fn_00ac3690(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3900(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3900,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac3780 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1627,13 +1671,13 @@ pub fn fn_00aba3c0(
         check(e, where_proxy != 0 && where_proxy == begin_proxy);
         ElementSize::Divide(0xc).count(at.wrapping_sub(first))
     };
-    fn_00abca90(e, this, where_proxy, at, 1, value);
+    e.call(0x00ab_ca90, &args![this, where_proxy, at, 1u32, value]);
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let proxy = checked_iterator(e, vector, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), proxy);
         e.mem.set_u32(iterator.addr() + 4, first);
-        fn_00ac0dc0(e, iterator, offset);
+        e.call(0x00ac_0dc0, &args![iterator, offset]);
         let proxy = e.mem.u32(iterator.addr());
         let pointer = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(result.addr(), proxy);
@@ -1663,7 +1707,7 @@ fn erase_range(
         e.mem.set_u32(begin + 4, first);
         e.mem.set_u32(end, last_proxy);
         e.mem.set_u32(end + 4, last);
-        if fn_00ac0460(e, Ptr::new(begin), Ptr::new(end)) != 0 {
+        if e.call(0x00ac_0460, &args![begin, end]).u32() != 0 {
             finish(e, vector);
         }
     });
@@ -1752,7 +1796,9 @@ pub fn fn_00aba9a0(
     last: u32,
 ) -> Ptr {
     erase_range(e, this, result, first, last, |e, vector| {
-        erase_plain_tail(e, vector, first, last, 0xc, fn_00ac1170)
+        erase_plain_tail(e, vector, first, last, 0xc, |e, a, b, c| {
+            e.call(0x00ac_1170, &args![a, b, c]).u32()
+        })
     })
 }
 
@@ -1770,7 +1816,9 @@ pub fn fn_00abac80(
     last: u32,
 ) -> Ptr {
     erase_range(e, this, result, first, last, |e, vector| {
-        erase_plain_tail(e, vector, first, last, 0x10, fn_00ac1220)
+        erase_plain_tail(e, vector, first, last, 0x10, |e, a, b, c| {
+            e.call(0x00ac_1220, &args![a, b, c]).u32()
+        })
     })
 }
 
@@ -1788,7 +1836,9 @@ pub fn fn_00abaf60(
     last: u32,
 ) -> Ptr {
     erase_range(e, this, result, first, last, |e, vector| {
-        erase_plain_tail(e, vector, first, last, 8, fn_00ac12d0)
+        erase_plain_tail(e, vector, first, last, 8, |e, a, b, c| {
+            e.call(0x00ac_12d0, &args![a, b, c]).u32()
+        })
     })
 }
 
@@ -1933,7 +1983,7 @@ pub fn fn_00ac04c0(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
 /// value's address): sets `count` words to the value (`00ac3450`); returns the destination's
 /// end.
 pub fn fn_00ac0ab0(e: &mut Engine, _this: u32, destination: u32, count: u32, value: u32) -> u32 {
-    fn_00ac3450(e, destination, count, value);
+    e.call(0x00ac_3450, &args![destination, count, value]);
     destination.wrapping_add(count.wrapping_mul(4))
 }
 
@@ -2143,7 +2193,11 @@ pub fn fn_00ac12d0(e: &mut Engine, first: u32, last: u32, destination: u32) -> u
 /// backward copy through `00ac1a50` (with two tag words the code copies from uninitialized stack
 /// bytes and a 0; the callee does not read them). Returns its result.
 pub fn fn_00ac1370(e: &mut Engine, first: u32, last: u32, destination: u32) -> u32 {
-    fn_00ac1a50(e, first, last, destination, 0, 0, 0)
+    e.call(
+        0x00ac_1a50,
+        &args![first, last, destination, 0u32, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2164,14 +2218,22 @@ pub fn fn_00ac1440(e: &mut Engine, first: u32, last: u32, destination: u32) -> u
 /// Unnamed in the engine map (`cdecl`, three words): the 16-byte elements' backward copy through
 /// `00ac1bf0`. Returns its result.
 pub fn fn_00ac14e0(e: &mut Engine, first: u32, last: u32, destination: u32) -> u32 {
-    fn_00ac1bf0(e, first, last, destination, 0, 0, 0)
+    e.call(
+        0x00ac_1bf0,
+        &args![first, last, destination, 0u32, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1530 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`cdecl`, three words): the 8-byte elements' backward copy through
 /// `00ac1d10`. Returns its result.
 pub fn fn_00ac1530(e: &mut Engine, first: u32, last: u32, destination: u32) -> u32 {
-    fn_00ac1d10(e, first, last, destination, 0, 0, 0)
+    e.call(
+        0x00ac_1d10,
+        &args![first, last, destination, 0u32, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1580 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2201,7 +2263,7 @@ pub fn fn_00ac1670(e: &mut Engine, first: u32, last: u32, value: u32) {
     let mut element = first;
     while element != last {
         assign_string(e, element, value);
-        fn_00ac27c0(e, Ptr::new(element + 0x1c), Ptr::new(value + 0x1c));
+        e.call(0x00ac_27c0, &args![element + 0x1c, value + 0x1c]);
         element = element.wrapping_add(0x34);
     }
 }
@@ -2270,7 +2332,7 @@ fn assign_2c(e: &mut Engine, to: u32, from: u32) {
 /// The 0x34-byte element's assignment: the string, then the vector at +0x1C (`00ac27c0`).
 fn assign_34(e: &mut Engine, to: u32, from: u32) {
     assign_string(e, to, from);
-    fn_00ac27c0(e, Ptr::new(to + 0x1c), Ptr::new(from + 0x1c));
+    e.call(0x00ac_27c0, &args![to + 0x1c, from + 0x1c]);
 }
 
 /// The 0x38-byte element's assignment: the string, the word at +0x1C, then the vector at +0x20
@@ -2279,7 +2341,7 @@ fn assign_38(e: &mut Engine, to: u32, from: u32) {
     assign_string(e, to, from);
     let word = e.mem.u32(from + 0x1c);
     e.mem.set_u32(to + 0x1c, word);
-    fn_00ac2ca0(e, Ptr::new(to + 0x20), Ptr::new(from + 0x20));
+    e.call(0x00ac_2ca0, &args![to + 0x20, from + 0x20]);
 }
 
 // Translated from 00ac1780 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2394,14 +2456,22 @@ pub fn fn_00ac1a50(
 /// Unnamed in the engine map (`cdecl`, four words: first, last, destination, allocator): the
 /// 12-byte elements' copy through `00ac3370`. Returns the destination's end.
 pub fn fn_00ac1af0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3370(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3370,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1b70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (`cdecl`, four words): the 16-byte elements' copy through
 /// `00ac3820`. Returns the destination's end.
 pub fn fn_00ac1b70(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3820(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3820,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1bf0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2424,7 +2494,11 @@ pub fn fn_00ac1bf0(
 /// Unnamed in the engine map (`cdecl`, four words): the float pairs' copy through `00ac3900`.
 /// Returns the destination's end.
 pub fn fn_00ac1c90(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3900(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3900,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac1d10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2740,7 +2814,11 @@ pub fn fn_00ac34c0(e: &mut Engine, destination: u32, source: u32) {
 /// Unnamed in the engine map (`cdecl`, four words): the 16-byte elements' copy through
 /// `00ac3820`. Returns the destination's end.
 pub fn fn_00ac3640(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    fn_00ac3820(e, first, last, destination, allocator, 0, 0)
+    e.call(
+        0x00ac_3820,
+        &args![first, last, destination, allocator, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ac36e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2847,30 +2925,40 @@ pub fn fn_00abd2e0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
         maximum: 0x0fff_ffff,
         throw_length: THROW_LENGTH_0065F640,
         allocate: |e, count| e.call(0x0064_e430, &args![count, 0u32]).u32(),
-        copy: fn_00ac3640,
+        copy: |e, first, last, destination, allocator| {
+            e.call(0x00ac_3640, &args![first, last, destination, allocator])
+                .u32()
+        },
         fill: |e, vector, destination, count, value| {
-            fn_00ac21b0(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_21b0,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
         fill_tail: |e, vector, destination, count, value| {
-            fn_00ac21b0(
-                e,
-                destination,
-                count,
-                value,
-                vector + VECTOR_ALLOCATOR,
-                0,
-                0,
-            )
+            e.call(
+                0x00ac_21b0,
+                &args![
+                    destination,
+                    count,
+                    value,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            );
         },
-        copy_tail: fn_00ac1b70,
+        copy_tail: |e, first, last, destination, allocator| {
+            e.call(0x00ac_1b70, &args![first, last, destination, allocator])
+                .u32()
+        },
         move_backward: 0x00ac_14e0,
         load: load_words::<4>,
         walks_old: true,
@@ -3101,7 +3189,12 @@ pub fn fn_00ac27c0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         let first = e.mem.u32(vector + VECTOR_FIRST);
         let source_last = e.mem.u32(source + VECTOR_LAST);
         let source_first = e.mem.u32(source + VECTOR_FIRST);
-        let moved = fn_00ac2c20(e, source_first, source_last, first, 0, 0, 0);
+        let moved = e
+            .call(
+                0x00ac_2c20,
+                &args![source_first, source_last, first, 0u32, 0u32, 0u32],
+            )
+            .u32();
         let end = e.mem.u32(vector + VECTOR_LAST);
         let mut element = moved;
         while element != end {
@@ -3120,18 +3213,22 @@ pub fn fn_00ac27c0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             .wrapping_add(e.mem.u32(source + VECTOR_FIRST));
         let first = e.mem.u32(vector + VECTOR_FIRST);
         let source_first = e.mem.u32(source + VECTOR_FIRST);
-        fn_00ac1170(e, source_first, middle, first);
+        e.call(0x00ac_1170, &args![source_first, middle, first]);
         let last = e.mem.u32(vector + VECTOR_LAST);
         let source_last = e.mem.u32(source + VECTOR_LAST);
-        let end = fn_00ac3370(
-            e,
-            middle,
-            source_last,
-            last,
-            vector + VECTOR_ALLOCATOR,
-            0,
-            0,
-        );
+        let end = e
+            .call(
+                0x00ac_3370,
+                &args![
+                    middle,
+                    source_last,
+                    last,
+                    vector + VECTOR_ALLOCATOR,
+                    0u32,
+                    0u32
+                ],
+            )
+            .u32();
         e.mem.set_u32(vector + VECTOR_LAST, end);
         return this;
     }
@@ -3151,15 +3248,19 @@ pub fn fn_00ac27c0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let source_last = e.mem.u32(source + VECTOR_LAST);
     let source_first = e.mem.u32(source + VECTOR_FIRST);
-    let end = fn_00ac3370(
-        e,
-        source_first,
-        source_last,
-        first,
-        vector + VECTOR_ALLOCATOR,
-        0,
-        0,
-    );
+    let end = e
+        .call(
+            0x00ac_3370,
+            &args![
+                source_first,
+                source_last,
+                first,
+                vector + VECTOR_ALLOCATOR,
+                0u32,
+                0u32
+            ],
+        )
+        .u32();
     e.mem.set_u32(vector + VECTOR_LAST, end);
     this
 }
@@ -3176,7 +3277,7 @@ pub fn fn_00ac2ca0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         return this;
     }
     if vector_size(e, source, size) == 0 {
-        fn_00ac2f70(e, this);
+        e.call(0x00ac_2f70, &args![this]);
         return this;
     }
     let wanted = vector_size(e, source, size);
@@ -3184,7 +3285,7 @@ pub fn fn_00ac2ca0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         let first = e.mem.u32(vector + VECTOR_FIRST);
         let source_last = e.mem.u32(source + VECTOR_LAST);
         let source_first = e.mem.u32(source + VECTOR_FIRST);
-        fn_00ac13c0(e, source_first, source_last, first);
+        e.call(0x00ac_13c0, &args![source_first, source_last, first]);
         let last = vector_size(e, source, size)
             .wrapping_mul(4)
             .wrapping_add(e.mem.u32(vector + VECTOR_FIRST));
@@ -3198,10 +3299,15 @@ pub fn fn_00ac2ca0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             .wrapping_add(e.mem.u32(source + VECTOR_FIRST));
         let first = e.mem.u32(vector + VECTOR_FIRST);
         let source_first = e.mem.u32(source + VECTOR_FIRST);
-        fn_00ac13c0(e, source_first, middle, first);
+        e.call(0x00ac_13c0, &args![source_first, middle, first]);
         let last = e.mem.u32(vector + VECTOR_LAST);
         let source_last = e.mem.u32(source + VECTOR_LAST);
-        let end = fn_00ac35d0(e, middle, source_last, last, vector + VECTOR_ALLOCATOR);
+        let end = e
+            .call(
+                0x00ac_35d0,
+                &args![middle, source_last, last, vector + VECTOR_ALLOCATOR],
+            )
+            .u32();
         e.mem.set_u32(vector + VECTOR_LAST, end);
         return this;
     }
@@ -3210,19 +3316,18 @@ pub fn fn_00ac2ca0(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
         e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, first]);
     }
     let wanted = vector_size(e, source, size);
-    if !fn_00abc260(e, this, wanted) {
+    if !e.call(0x00ab_c260, &args![this, wanted]).bool() {
         return this;
     }
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let source_last = e.mem.u32(source + VECTOR_LAST);
     let source_first = e.mem.u32(source + VECTOR_FIRST);
-    let end = fn_00ac35d0(
-        e,
-        source_first,
-        source_last,
-        first,
-        vector + VECTOR_ALLOCATOR,
-    );
+    let end = e
+        .call(
+            0x00ac_35d0,
+            &args![source_first, source_last, first, vector + VECTOR_ALLOCATOR],
+        )
+        .u32();
     e.mem.set_u32(vector + VECTOR_LAST, end);
     this
 }
@@ -3307,8 +3412,8 @@ pub fn fn_00ac3fe0(e: &mut Engine, this: Ptr, name: u32) -> bool {
             file = 0;
             let copy = crate::units::facegen::binaryfile::string_copy_arg(e, name);
             e.call(SET_LAST_ERROR, &args![1u32, copy]);
-            fn_00abc0a0(e, Ptr::new(buffer));
-            fn_00abc120(e, Ptr::new(buffer));
+            e.call(0x00ab_c0a0, &args![buffer]);
+            e.call(0x00ab_c120, &args![buffer]);
             close_if_open(e, file);
             return false;
         }
@@ -3336,12 +3441,12 @@ pub fn fn_00ac3fe0(e: &mut Engine, this: Ptr, name: u32) -> bool {
             )
             .u32();
         let same = compared == 0;
-        fn_00abc0a0(e, Ptr::new(buffer));
+        e.call(0x00ab_c0a0, &args![buffer]);
         if same {
             let proxy = e.mem.u32(buffer + VECTOR_PROXY);
             e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, proxy]);
         } else {
-            fn_00abc120(e, Ptr::new(buffer));
+            e.call(0x00ab_c120, &args![buffer]);
         }
         close_if_open(e, file);
         same
