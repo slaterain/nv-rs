@@ -80,6 +80,59 @@ mod cell_file;
 // The cell's small members: world space, flags, scale by location and detailed string.
 #[path = "typed_cell_refs/cell_members.rs"]
 mod cell_members;
+// The reference's lifecycle members: sequence save and load, `CreateReference`, the form flags.
+#[path = "typed_cell_refs/refr_lifecycle.rs"]
+mod refr_lifecycle;
+// The reference's persistence and animation members: `MustRefPersist`, `SetRefPersists`,
+// `InitAnimation`, `BuildKFFileList`.
+#[path = "typed_cell_refs/refr_animation.rs"]
+mod refr_animation;
+// The reference's script, scale, ownership, encounter zone and calc level members.
+#[path = "typed_cell_refs/refr_ownership.rs"]
+mod refr_ownership;
+
+/// What `TESObjectREFR::GetRefPersists` (`005653d0`, the family's) reads of a reference, so it runs
+/// as itself: its form flag `0x400` (`iFormFlags`, +8) from bit 0 of `bits`; its files
+/// (`TESForm::GetFile`'s list at +0x10): one when bit 1 is set, none else; and the answer of
+/// `TESFile::GetMaster` (`00471c20`) from bit 2, kept in the file and in the reference (a world whose
+/// `GetFile` stands in answers the reference itself). With a file whose `GetMaster` answers 0 it
+/// persists whatever its flag says.
+fn give_persistence(e: &mut Engine, reference: u32, bits: u32) {
+    let master = bits >> 2 & 1;
+    let file = if bits & 2 == 0 {
+        0
+    } else {
+        let file = e.mem.alloc(PERSIST_MASTER + 4);
+        e.mem.set_u32(file + PERSIST_MASTER, master);
+        file
+    };
+    e.mem.set_u32(reference + 0x10, file);
+    e.mem.set_u32(reference + 0x14, 0);
+    e.mem.set_u32(reference + PERSIST_MASTER, master);
+    let flags = e.mem.u32(reference + 8);
+    let flags = if bits & 1 != 0 {
+        flags | 0x400
+    } else {
+        flags & !0x400
+    };
+    e.mem.set_u32(reference + 8, flags);
+}
+
+/// Where [`give_persistence`] keeps `GetMaster`'s answer.
+const PERSIST_MASTER: u32 = 0x7c;
+/// The data handler (a global) `GetRefPersists` asks two tests of: `004516b0` (stands in, false)
+/// and `bClearingData` (+0x61d, `004226e0`, the extra data family's).
+const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
+
+/// The callees of `GetRefPersists` that have no native body, and a data handler that is not
+/// clearing its data.
+fn persistence_stand_ins(e: &mut Engine) {
+    e.register(0x0045_16b0, |_, _| ret(0));
+    e.register(0x0047_1c20, |e, a| ret(e.mem.u32(a[0] + PERSIST_MASTER)));
+    let handler = e.mem.alloc(0x620);
+    e.mem.set_u8(handler + 0x61d, 0);
+    e.set_global(DATA_HANDLER_POINTER, handler);
+}
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
@@ -1662,9 +1715,10 @@ fn cell_critical_count_goes_down() {
 // handler's answer; now and then a null reference. The reference ID's walk runs on a small scene
 // graph ([`scene_graph`]).
 
-/// A reference's words the load's stand-ins answer from (past the pass's): its scale (a float's
-/// bits), its slot 0x220, its own `Load3D`, JIP's handler.
-const ANSWER_SCALE: u32 = 0x110;
+/// A reference's `fRefScale` (+0x3c), which `TESObjectREFR::GetScale` (`00567400`, the family's)
+/// reads as itself, and the words the load's stand-ins answer from (past the pass's): its slot
+/// 0x220, its own `Load3D`, JIP's handler.
+const ANSWER_SCALE: u32 = 0x3c;
 const ANSWER_OTHER: u32 = 0x114;
 const ANSWER_LOAD_3D: u32 = 0x118;
 const ANSWER_JIP: u32 = 0x11c;
@@ -1768,9 +1822,9 @@ fn scene_stand_ins(e: &mut Engine) {
     script_stand_ins(e);
     e.register(VT_FN + 0x1a4, answer_of::<ANSWER_SCRIPT_FORM>);
     e.register(0x0057_0f70, set_3d);
-    e.register(0x0056_7400, |e, a| {
-        float_ret(e.mem.u32(a[0] + ANSWER_SCALE))
-    });
+    // `TESNPC`'s scale, which `GetScale` multiplies an NPC's by: 1.0, so the product is the
+    // reference's.
+    e.register(0x0094_4300, |_, _| float_ret(1.0f32.to_bits()));
     e.register(VT_FN + 0x1bc, |e, a| {
         float_ret(e.mem.u32(a[0] + CAST_RADIUS))
     });
@@ -4455,7 +4509,6 @@ const XD_NOTED: &[u32] = &[
     0x0043_8bf0,
     0x0058_9500,
     0x007b_3fa0,
-    0x0056_4db0,
     0x005a_bf60,
     0x005b_5e40,
     0x0043_a160,
@@ -4995,6 +5048,7 @@ trait XdGetter {
     fn xd_getter(self, kind: u32) -> Diff;
     fn xd_sound_getter(self, kind: u32) -> Diff;
     fn xd_setter(self, kind: u32, values: &'static [u32]) -> Diff;
+    fn xd_reference_setter(self, kind: u32) -> Diff;
     fn xd_sound_setter(self, kind: u32) -> Diff;
 }
 
@@ -5027,6 +5081,28 @@ impl XdGetter for Diff {
                 let w = xd_world(e, case.word(0));
                 place_kind(e, &w, case.word(0), kind);
                 vec![w.list, case.word(1)]
+            })
+    }
+
+    /// A setter of a reference: none, or a reference of `0xa5` bytes whose persistence
+    /// ([`give_persistence`]) is each of the eight the pick draws.
+    fn xd_reference_setter(self, kind: u32) -> Diff {
+        self.extra_data_case()
+            .max_cases(EXTRA_SEEDS.len() * XD_REFERENCE_PICKS.len())
+            .inputs(&[Input::Of(EXTRA_SEEDS), Input::Of(XD_REFERENCE_PICKS)])
+            .setup(move |e, case| {
+                let w = xd_world(e, case.word(0));
+                place_kind(e, &w, case.word(0), kind);
+                persistence_stand_ins(e);
+                let reference = match case.word(1) {
+                    0 => 0,
+                    pick => {
+                        let r = junk(e, 0x80);
+                        give_persistence(e, r, pick - 1);
+                        r
+                    }
+                };
+                vec![w.list, reference]
             })
     }
 
@@ -5091,6 +5167,8 @@ impl XdShapes for Diff {
 
 /// Words a setter is given: none, one, all ones, a pointer-like word, the sign bit.
 const XD_VALUES: &[u32] = &[0, 1, u32::MAX, 0x1234_5678, 0x8000_0000];
+/// A reference a setter is given: none, then one for each of [`give_persistence`]'s eight states.
+const XD_REFERENCE_PICKS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8];
 /// Floats a setter is given: 1.0, 0.0, a signalling NaN, -1.0, the quiet NaN, the float after 1.0,
 /// -0.0 (equal to 0.0 for the exe's compare, not by its bits).
 const XD_FLOATS: &[u32] = &[
@@ -5587,7 +5665,7 @@ fn xd_set_item_dropper() {
         0x0041_9dc0,
         extra_data::access::set_item_dropper(u32, u32)
     ))
-    .xd_setter(0x46, XD_VALUES)
+    .xd_reference_setter(0x46)
     .run()
     .assert_same();
 }
@@ -6804,6 +6882,12 @@ fn xf_pool(e: &mut Engine, d: &mut Draw) -> Vec<u32> {
             e.mem.set_u32(block + offset, 0);
         }
     }
+    // Its persistence, which `GetRefPersists` reads when a resolved reference is asked: its form flag
+    // `0x400`. `GetFile` stands in (it answers the block, whose word at +0x7c `GetMaster` answers).
+    for &block in &pool {
+        let flags = e.mem.u32(block + 8) & !0x400;
+        e.mem.set_u32(block + 8, flags | d.next(2) << 10);
+    }
     pool
 }
 
@@ -6860,6 +6944,7 @@ fn xf_world(e: &mut Engine, seed: u32) -> (ExtraWorld, Vec<u32>) {
     e.mem.set_u8(0x011c_54ba, u8::from(d.next(4) == 0));
     e.mem.set_u32(XF_SEED, seed);
     xf_stand_ins(e);
+    persistence_stand_ins(e);
     let pool = xf_pool(e, &mut d);
     (w, pool)
 }
@@ -7311,14 +7396,13 @@ const XE_SLOT_FN: u32 = 0x00ff_c300;
 const XE_CELL_FN: u32 = 0x00ff_c304;
 
 /// What the part 2 range calls by address in other units: each a stand-in that counts (the
-/// `NiPointer` assignment, the editor id's string, the reference's persistence, the packages' and
-/// ragdolls' callees, the list adds and frees).
+/// `NiPointer` assignment, the editor id's string, the packages' and ragdolls' callees, the list
+/// adds and frees).
 const XE_NOTED: &[u32] = &[
     0x0066_b0d0,
     0x0040_37b0,
     0x0040_37d0,
     0x0040_37f0,
-    0x0056_53d0,
     0x0067_4d70,
     0x004d_9800,
     0x004d_9670,
@@ -8508,7 +8592,7 @@ fn xe_set_reference_pointer() {
         0x0041_c7f0,
         extra_data::cell_data::set_reference_pointer(u32, u32)
     ))
-    .xd_setter(0x1c, XD_VALUES)
+    .xd_reference_setter(0x1c)
     .run()
     .assert_same();
 }
@@ -12832,7 +12916,7 @@ fn xs_stand_ins(e: &mut Engine) {
         0x004d_1440, 0x004d_1610, 0x004d_1960, 0x0067_77b0, 0x009e_b9c0, 0x0093_6a20, 0x0047_e340,
         0x0047_cdb0,
     );
-    with!(xs_coin: 0x0042_5fd0, 0x0056_53d0);
+    with!(xs_coin: 0x0042_5fd0);
     with!(xs_pick: 0x0085_a240, 0x0047_7bc0, 0x0097_24e0, 0x0066_e330, 0x004b_f220);
     with!(xs_object: 0x008c_6ca0, 0x0067_0b90, 0x0047_d130);
     with!(xs_built: 0x0043_a160, 0x0083_da50, 0x0043_7c10, 0x0060_1170, 0x005f_7230);
@@ -13508,7 +13592,6 @@ fn the_save_and_load_worlds_reach_every_branch() {
             0x0056_7490,
             0x0085_a240,
             0x0042_5fd0,
-            0x0056_53d0,
             0x0085_79e0,
             0x0085_79b0,
             0x0085_7a10,
@@ -13667,7 +13750,8 @@ const XT_NOTED: &[u32] = &[
 
 /// The range's typed calls into the pathing family (an array's buffer freed, the bound object
 /// array's body, the shrink test), the lock-free family's (the teleport data's destructor) and the
-/// forms family's lookup by id, which the extra data Diffs do not name: they go by address, to the
+/// forms family's lookup by id, and the save object's false body `TESObjectREFR::GetRefPersists`
+/// asks (the draw family's), which the extra data Diffs do not name: they go by address, to the
 /// translations or the stand-ins.
 const XT_BY_ADDRESS: &[u32] = &[
     0x0066_65a0,
@@ -13678,6 +13762,7 @@ const XT_BY_ADDRESS: &[u32] = &[
     XR_FORM_FILE,
     XR_COMPILE_INDEX,
     XR_TEXT_LENGTH,
+    0x0047_c850,
 ];
 
 /// The world's array vtable's slots (allocate, free, reallocate) and its counted objects' reference
@@ -15649,7 +15734,8 @@ const XO_FORM_BY_ID: u32 = 0x0048_39c0;
 /// The world's control words: the levels the two level getters answer, the leveled lock setting's
 /// float, the perk entry's answer.
 const XO_PLAYER_LEVEL: u32 = CONTROL + 0xa04;
-const XO_CALC_LEVEL: u32 = CONTROL + 0xa08;
+/// The default encounter zone `00546a90` answers.
+const XO_DEFAULT_ZONE: u32 = CONTROL + 0xa08;
 const XO_LOCK_SCALE: u32 = CONTROL + 0xa0c;
 const XO_PERK: u32 = CONTROL + 0xa10;
 /// The objects' vtable (its slots answer by the stand-ins below, its class one every cast finds:
@@ -15793,7 +15879,6 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     e.register(0x007c_b2e0, xo_array_add);
     e.register(0x0043_87b0, xo_same_buffer);
     e.register(0x0087_f9f0, |e, _| ret(e.mem.u32(XO_PLAYER_LEVEL)));
-    e.register(0x0056_7e10, |e, _| ret(e.mem.u32(XO_CALC_LEVEL)));
     e.register(0x0040_3e20, |_, _| ret(XO_LOCK_SCALE));
     e.register(0x005e_58f0, xo_perk);
     e.register(XO_FN_POINT, |_, a| ret(a[0] + 0x30));
@@ -15829,7 +15914,6 @@ fn xo_world(e: &mut Engine, seed: u32) -> ExtraWorld {
             .set_u32(setting + 4, XO_TOPS.get(i).copied().unwrap_or(0x7fff_ffff));
     }
     e.mem.set_u32(XO_PLAYER_LEVEL, 0x0001_000c);
-    e.mem.set_u32(XO_CALC_LEVEL, 30);
     e.mem.set_u32(XO_LOCK_SCALE, 2.5f32.to_bits());
     w
 }
@@ -16293,24 +16377,69 @@ fn xo_lock_record(e: &mut Engine, level: u32, key: u32, flags: u32, tries: u32, 
 
 /// The lock level getters: (lock record, reference): the base level, leveled or not (flag 4 among
 /// others), a reference or none, the scale's float drawn.
+/// The reference `GetCalcLevel` (`00567e10`, run as itself) is asked about: none (0); one whose
+/// extra data list holds an encounter zone with a level of 7 (1) or the default zone (2); one with
+/// no zone of its own in a cell whose zone has no level, so the zone's fallback (`00526190`, 0x0b)
+/// answers (3); one with neither cell nor world space, so the player's level answers (4).
+fn xo_calc_level_reference(e: &mut Engine, which: u32) -> u32 {
+    if which == 0 {
+        return 0;
+    }
+    e.register(0x0054_6a90, |e, _| ret(e.mem.u32(XO_DEFAULT_ZONE)));
+    e.register(0x0054_6c20, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+    e.register(0x0057_5d70, |_, _| ret(0));
+    e.register(0x0052_6190, |_, _| ret(0x0b));
+    let zone = |e: &mut Engine, level: u16| {
+        let z = xo_object(e, 0x40, 0x32 + u32::from(level));
+        e.mem.set_u16(z + 0x2c, level);
+        z
+    };
+    let r = xo_object(e, 0x80, 0x31);
+    let list = r + 0x44;
+    e.mem.set_u32(list, 0x0101_43e8);
+    e.mem.set_u32(list + 4, 0);
+    for i in 0..0x15 {
+        e.mem.set_u8(list + 8 + i, 0);
+    }
+    e.mem.set_u32(r + 0x40, 0);
+    let default = zone(e, 9);
+    e.mem.set_u32(XO_DEFAULT_ZONE, default);
+    match which {
+        1 | 2 => {
+            let own = if which == 1 { zone(e, 7) } else { default };
+            let x = xo_object(e, 0x10, 0x33);
+            e.mem.set_u8(x + 4, 0x74);
+            e.mem.set_u32(x + 8, 0);
+            e.mem.set_u32(x + 0xc, own);
+            e.mem.set_u32(list + 4, x);
+            e.mem.set_u8(list + 8 + (0x74 >> 3), 1 << (0x74 & 7));
+        }
+        3 => {
+            let cell = xo_object(e, 0x40, 0x34);
+            let empty = zone(e, 0);
+            e.mem.set_u32(cell + 0x10, empty);
+            e.mem.set_u32(r + 0x40, cell);
+        }
+        _ => {}
+    }
+    r
+}
+
 fn xo_lock_levels_shape(diff: Diff, own: u32) -> Diff {
     diff.xo_case(own)
-        .max_cases(5 * 4 * 2 * 3)
+        .family(&engine_typed::ai_queries::AI_QUERIES)
+        .max_cases(5 * 4 * 5 * 3)
         .inputs(&[
             Input::Of(&[0, 24, 26, 99, 0xff]),
             Input::Of(&[0, 1, 4, 0xfd]),
-            Input::Of(&[0, 1]),
+            Input::Of(&[0, 1, 2, 3, 4]),
             Input::Of(&[0x4020_0000, 0x7fa0_0001, 0xc0a0_0000]),
         ])
         .setup(|e, case| {
             xo_world(e, 3);
             e.mem.set_u32(XO_LOCK_SCALE, case.word(3));
             let lock = xo_lock_record(e, case.word(0), 0, case.word(1), 0, 0);
-            let reference = if case.word(2) == 0 {
-                0
-            } else {
-                xo_object(e, 0x40, 0x31)
-            };
+            let reference = xo_calc_level_reference(e, case.word(2));
             vec![lock, reference]
         })
 }
@@ -17590,7 +17719,8 @@ fn xo_persistent_cell_drop() {
 const XR_FORM_FILE: u32 = 0x0048_4e60;
 const XR_COMPILE_INDEX: u32 = 0x0048_5d50;
 const XR_TEXT_LENGTH: u32 = 0x0044_a670;
-/// The world's word for a reference's persistence: one bit per question, the low bit first.
+/// The world's bits for the persistence of the references the lookup makes ([`give_persistence`]'s,
+/// three a reference), the low bits first.
 const XR_PERSISTS: u32 = CONTROL + 0xa20;
 /// The float the distant data's normal takes as its z (`010145a8`).
 const XR_NORMAL_Z: u32 = 0x0101_45a8;
@@ -17653,13 +17783,6 @@ fn xr_count(e: &mut Engine, a: &[u32]) -> Ret {
     ret(n)
 }
 
-/// A reference's persistence (`005653d0`): the world's next bit.
-fn xr_persistence(e: &mut Engine, _: &[u32]) -> Ret {
-    let bits = e.mem.u32(XR_PERSISTS);
-    e.mem.set_u32(XR_PERSISTS, bits.rotate_right(1));
-    ret(bits & 1)
-}
-
 /// The lookup by id for the `InitItem`s: a reference (an object with an empty extra list at +0x44)
 /// for an odd id, none for an even one.
 fn xr_lookup(e: &mut Engine, a: &[u32]) -> Ret {
@@ -17670,6 +17793,10 @@ fn xr_lookup(e: &mut Engine, a: &[u32]) -> Ret {
     for at in (0x44..0x64).step_by(4) {
         e.mem.set_u32(form + at, 0);
     }
+    // Its persistence: the world's next three bits.
+    let bits = e.mem.u32(XR_PERSISTS);
+    e.mem.set_u32(XR_PERSISTS, bits.rotate_right(3));
+    give_persistence(e, form, bits);
     e.mem.set_u32(form + 0x44, 0x0101_43e8);
     ret(form)
 }
@@ -17702,7 +17829,7 @@ fn xr_strcpy(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// [`xo_world`] with the lists' add, clear and count, the rag doll data's destructor body (counted)
-/// and compare, the string length, the persistence, the lookup, the persistence
+/// and compare, the string length, the lookup, the persistence
 /// bits and the distant data's z (one of [`XO_FLOATS`] by the seed).
 fn xr_world(e: &mut Engine, seed: u32) -> ExtraWorld {
     let w = xo_world(e, seed);
@@ -17712,8 +17839,8 @@ fn xr_world(e: &mut Engine, seed: u32) -> ExtraWorld {
     e.register(0x004d_9380, noted);
     e.register(0x004d_9780, xo_data_compare);
     e.register(0x0040_48e0, |e, a| ret(u32::from(e.mem.u16(a[0] + 4))));
-    e.register(0x0056_53d0, xr_persistence);
     e.register(XO_FORM_BY_ID, xr_lookup);
+    persistence_stand_ins(e);
     let mut d = Draw(seed.wrapping_mul(0x6c07_8965) ^ 0x0043_2cb0);
     let bits = d.next(0x1_0000) | d.next(0x1_0000) << 16;
     e.mem.set_u32(XR_PERSISTS, bits);

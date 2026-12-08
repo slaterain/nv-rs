@@ -195,5 +195,7 @@ fn tree_families(d: Diff) -> Diff {
         // The cast inside `NiDynamicCast`. (`atan2`'s translation calls its dispatcher, `00ed60eb`, by
         // address, so it needs no listing.)
         .translation_calls_plainly(&[0x0065_3290])
+        // A reference's scale, the cell references' (typed_cell_refs.rs).
+        .goes_by_address(&[0x0056_7400])
         .max_calls(MAX_CALLS)
 }

@@ -1183,8 +1183,9 @@ fn set_flag_1() {
 
 #[test]
 fn set_delete() {
-    Diff::new(entry!(0x0048_4530, tesform::set_delete(u32, bool)))
+    Diff::new(entry!(0x0048_4530, tesform::set_delete(u32, u8)))
         .flag_setter()
+        .inputs(&[Input::Of(&[0, 1, 0x80, 0x100]), Input::Of(FLAGS)])
         .run()
         .assert_same();
 }
@@ -6497,6 +6498,7 @@ const OB_OWN_IN_PLACE: &[u32] = &[0x0044_a7b0, 0x0044_a7d0, 0x0050_e9c0];
 /// The other families' functions the unit calls typed that doubles stand at here: their own tests
 /// run them.
 const OB_BY_ADDRESS: &[u32] = &[
+    0x0056_7400,
     0x0043_b230,
     0x0043_b4a0,
     0x0065_3270,

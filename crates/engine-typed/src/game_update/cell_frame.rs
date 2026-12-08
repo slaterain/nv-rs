@@ -724,7 +724,6 @@ const SEQUENCE_SOUNDS: u32 = 0x004e_ef00;
 const DOOR_OPEN_CLOSE: u32 = 0x0047_ac70;
 const NAME_READ: u32 = 0x0043_b1b0;
 const NAME_COMPARE: u32 = 0x0040_4dc0;
-const ANIMATION_INIT: u32 = 0x0056_59f0;
 const ANIMATION_UPDATE: u32 = 0x0049_1180;
 const TARGET_UPDATE_MULT: u32 = 0x009c_8d60;
 const HAVOK_ACTIVATE: u32 = 0x00c6_a270;
@@ -798,7 +797,11 @@ pub fn reference_animation_step(e: &mut Engine, reference: u32) {
     );
     if animation == 0 {
         if !node.is_null() {
-            e.call(ANIMATION_INIT, &args![reference]);
+            typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0056_59f0,
+                crate::cell_refs::refr_animation::init_animation(e, reference)
+            );
         }
         return;
     }

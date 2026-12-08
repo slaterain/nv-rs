@@ -86,7 +86,6 @@ const SLOT_CREATE_ART: u32 = 0x0c;
 /// Whether a tree form's `TESModel` has a model, and a reference's tree seed and scale.
 const MODEL_PRESENT: u32 = 0x0048_cee0;
 const REFERENCE_TREE_SEED: u32 = 0x0056_92d0;
-const REFERENCE_SCALE: u32 = 0x0056_7400;
 /// Deletes a tree node a loader thread made.
 const RELEASE_TREE: u32 = 0x00c4_5830;
 
@@ -625,9 +624,11 @@ fn tree_for(
     let scale = if reference == 0 {
         1.0
     } else {
-        f32::from_bits(x87_store32(
-            e.call(REFERENCE_SCALE, &args![reference]).f64(),
-        ))
+        f32::from_bits(x87_store32(f64::from(typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_7400,
+            crate::cell_refs::refr_ownership::scale(e, reference)
+        ))))
     };
     let tree = e
         .vcall(tree_model.addr(), SLOT_CREATE_ART, &args![scale])

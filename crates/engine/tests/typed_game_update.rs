@@ -2999,6 +2999,8 @@ const PW_IN_PLACE: &[u32] = &[
 /// The other families' functions the batch's typed calls reach: by address here, standing in (the
 /// leaf family's point and bound and the C runtime's `_ftol2_sse` run their translations).
 const PW_OTHER: &[u32] = &[
+    // The reference's scale, the cell references'.
+    0x0056_7400,
     // Whether an effect on the player harms its health.
     0x0082_2e00,
     // The player's steps' (batch 4).
@@ -6703,6 +6705,7 @@ const CF_IN_PLACE: &[u32] = &[
 /// The other families' functions the cell update, the animation step and the change flags reach:
 /// by address here, standing in.
 const CF_OTHER: &[u32] = &[
+    0x0056_59f0,
     0x0045_37b0,
     0x0080_41a0,
     0x008c_7aa0,

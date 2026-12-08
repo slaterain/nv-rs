@@ -49,8 +49,6 @@ const BS_STRING_SET: u32 = 0x0040_37f0;
 /// The vtables of `ExtraTerminalState` and `ExtraEditorID`.
 const VTABLE_EXTRA_TERMINAL_STATE: u32 = 0x0101_5190;
 const VTABLE_EXTRA_EDITOR_ID: u32 = 0x0101_519c;
-/// `TESObjectREFR::GetRefPersists` (Xbox PDB).
-const GET_REF_PERSISTS: u32 = 0x0056_53d0;
 /// A terminal state's two bytes: the state (+0xc) and the lock override (+0xd).
 const TERMINAL_STATE: u32 = 0x0c;
 const TERMINAL_LOCK_OVERRIDE: u32 = 0x0d;
@@ -460,7 +458,11 @@ pub fn set_reference_pointer(e: &mut Engine, this: u32, reference: u32) {
         let fixes = e.jip_patches() & engine_core::extend::jip_patches::FIXES != 0;
         let persists = match fixes.then(|| e.site(0x0041_c833, &[reference])).flatten() {
             Some(persists) => persists != 0,
-            None => e.call(GET_REF_PERSISTS, &args![reference]).bool(),
+            None => typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0056_53d0,
+                crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+            ),
         };
         if !persists {
             return;

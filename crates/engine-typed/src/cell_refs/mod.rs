@@ -73,7 +73,10 @@ pub mod loader_members;
 pub mod local_map;
 pub mod placeable_water;
 pub mod queue;
+pub mod refr_animation;
+pub mod refr_lifecycle;
 pub mod refr_members;
+pub mod refr_ownership;
 pub mod scene;
 pub mod scenegraph;
 pub mod script;
@@ -183,6 +186,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(local_map::funcs());
     all.extend(cell_file::funcs());
     all.extend(cell_members::funcs());
+    all.extend(refr_lifecycle::funcs());
+    all.extend(refr_animation::funcs());
+    all.extend(refr_ownership::funcs());
     all
 }
 

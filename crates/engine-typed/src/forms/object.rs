@@ -102,8 +102,7 @@ const CLONE_DATA_TABLE: u32 = 0x011f_426c;
 const SCALE_ZERO_MESSAGE: u32 = 0x0102_97d0;
 const SCALE_INVALID_MESSAGE: u32 = 0x0102_9798;
 const PRINT_MESSAGE: u32 = 0x005b_5e40;
-/// The reference's scale (`ST0`), the model's scale (`ST0`).
-const REFERENCE_SCALE: u32 = 0x0056_7400;
+/// The model's scale (`ST0`).
 const MODEL_SCALE: u32 = 0x009c_dae0;
 /// The model loader's register, find and add (`thiscall` on the loader).
 const LOADER_REGISTER: u32 = 0x0045_a5e0;
@@ -205,7 +204,11 @@ fn drops_reference(e: &Engine, this: u32) -> bool {
 
 /// The reference's scale (`ST0`).
 fn reference_scale(e: &mut Engine, reference: u32) -> f64 {
-    e.call(REFERENCE_SCALE, &args![reference]).f64()
+    f64::from(typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, reference)
+    ))
 }
 
 /// The model's scale (`ST0`).
