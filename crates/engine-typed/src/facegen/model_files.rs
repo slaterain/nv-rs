@@ -27,6 +27,7 @@
 //!
 //! [`Threads::Both`]: engine_core::typed::Threads::Both
 
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_load32, x87_quiet_bits, x87_store32};
@@ -136,9 +137,6 @@ const STRCAT_S: u32 = 0x0040_6d50;
 const TEXTURE_NAME: u32 = 0x0040_8da0;
 const DEFAULT_EYES: u32 = 0x0106_5804;
 const HEAD_PART_TEXTURE: u32 = 0x0060_4310;
-const MODEL_CHECK: u32 = 0x0048_cee0;
-const FIRST_EXTRA_NAME: u32 = 0x0048_e660;
-const SECOND_EXTRA_NAME: u32 = 0x0048_e6c0;
 /// The vector's base constructor (`thiscall`: the allocator word) and destructor; the length
 /// error (none); the allocator's deallocation (`thiscall`: block, count); the iterator category
 /// (`thiscall` on the first word: the two words); `_invalid_parameter_noinfo`.
@@ -726,10 +724,18 @@ fn queue_from_data(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
                     queue_texture(e, part_buffer, a2, a3);
                 }
             }
-            e.call(FIRST_EXTRA_NAME, &args![part_buffer, first_extra]);
+            typed_call!(
+                forms::FAMILY,
+                0x0048_e660,
+                forms::component_parts::normal_map_path(e, part_buffer, first_extra)
+            );
             queue_texture(e, first_extra, a2, a3);
             if e.mem.u8(data + 0xd4) != 0 && index <= 1 {
-                e.call(SECOND_EXTRA_NAME, &args![part_buffer, second_extra]);
+                typed_call!(
+                    forms::FAMILY,
+                    0x0048_e6c0,
+                    forms::component_parts::skin_map_path(e, part_buffer, second_extra)
+                );
                 queue_texture(e, second_extra, a2, a3);
             }
             e.call(STRING_DESTRUCT, &args![string]);
@@ -737,7 +743,13 @@ fn queue_from_data(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
 
         for index in 0..8u32 {
             let part = slot(e, models, index);
-            if part != 0 && e.call(MODEL_CHECK, &args![part]).u32() != 0 {
+            if part != 0
+                && typed_call!(
+                    forms::FAMILY,
+                    0x0048_cee0,
+                    forms::component_parts::string_part_length(e, part)
+                ) != 0
+            {
                 queue_model_files(e, part, a2, a3, index);
             }
         }
@@ -746,7 +758,13 @@ fn queue_from_data(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
         while link != 0 {
             let at = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, link));
             let part = e.mem.u32(at);
-            if part != 0 && e.call(MODEL_CHECK, &args![part.wrapping_add(0x24)]).u32() != 0 {
+            if part != 0
+                && typed_call!(
+                    forms::FAMILY,
+                    0x0048_cee0,
+                    forms::component_parts::string_part_length(e, part.wrapping_add(0x24))
+                ) != 0
+            {
                 queue_model_files(e, model_of(part), a2, a3, 8);
             }
             link = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, link));

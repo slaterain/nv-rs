@@ -16,7 +16,8 @@
 //! bytes the sum's, as the exe leaves them), a save buffer's change flags (`00428110`, the word at
 //! +0x17, and `004280f0`, its bits), the base component's constructor (`00402d30`, whose vtable
 //! the class's own replaces at once) and `TESModelRDT`'s constructor inside the biped model form's.
-//! `memcpy` is the C runtime family's typed call; the vtable slot that marks a form changed is this
+//! `memcpy` is the C runtime family's typed call, and `TESModel`'s constructor (`00488f50`,
+//! [`super::component_parts`]) is this family's; the vtable slot that marks a form changed is this
 //! family's typed call when it holds one of its `AddChange`s (`TESActorBase`'s `005f1630`, which
 //! NPCs and creatures keep, or `TESForm`'s `00484b60`), and any other target is called through it.
 //! What stays a call by address: the RTTI casts, the save buffers' reads and writes, the vector
@@ -25,7 +26,7 @@
 //!
 //! No floats.
 
-use super::{actor_base, tesform, FAMILY};
+use super::{actor_base, component_parts, tesform, FAMILY};
 use crate::{crt, slot_target};
 use engine_core::{args, typed_call, Engine, Ptr};
 
@@ -59,7 +60,6 @@ const MESSAGE_ICON_CONSTRUCT: u32 = 0x0047_a130;
 const MESSAGE_ICON_DESTRUCT: u32 = 0x0047_a1a0;
 const BIPED_INITIALIZE_DATA_COMPONENT: u32 = 0x0048_04d0;
 const BIPED_CLEAR_DATA_COMPONENT: u32 = 0x0048_0570;
-const MODEL_RDT_BASE_CONSTRUCT: u32 = 0x0048_8f50;
 const MODEL_RDT_DESTRUCT: u32 = 0x0051_b950;
 /// The biped model form's members: the two model arrays, the icons, the message icons and the
 /// constraint template, with each array's element size.
@@ -245,7 +245,11 @@ pub fn load_from_buffer(e: &mut Engine, this: u32, buffer: u32) {
 
 /// `TESModelRDT`'s construction: its base, then its vtable.
 fn construct_model_rdt(e: &mut Engine, this: u32) {
-    e.call(MODEL_RDT_BASE_CONSTRUCT, &args![this]);
+    typed_call!(
+        FAMILY,
+        0x0048_8f50,
+        component_parts::model_construct(e, this)
+    );
     e.mem.set_u32(this, MODEL_RDT_VTABLE);
 }
 

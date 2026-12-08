@@ -34,6 +34,7 @@
 //! loaded exactly and stored as an `f32`; the karma read as an actor value is made an integer by
 //! `_ftol2`, the C runtime family's.
 
+use super::actor_data_factions;
 use super::{actor_base_data, ai_form, attributes, debug_string, tesform, FAMILY};
 use crate::crt;
 use engine_core::typed::leaf;
@@ -121,8 +122,6 @@ const SAVE_STRING: u32 = 0x0086_5e70;
 const LOAD_STRING: u32 = 0x0086_49a0;
 const NAME_BUFFER_SIZE: u32 = 0x104;
 /// The components' save functions the actor base's call by address.
-const DATA_SAVE_TO_BUFFER: u32 = 0x0047_ea30;
-const DATA_LOAD_FROM_BUFFER: u32 = 0x0047_ea70;
 const SPELLS_SAVE_TO_BUFFER: u32 = 0x0048_e040;
 const SPELLS_LOAD_FROM_BUFFER: u32 = 0x0048_e140;
 const SPELLS_SAVE_SIZE: u32 = 0x0048_d8f0;
@@ -665,9 +664,10 @@ pub fn should_run_init_default_worn(e: &mut Engine, _this: u32, reference: u32) 
 /// text (`SaveString`).
 pub fn save_to_buffer(e: &mut Engine, this: u32, buffer: u32) {
     typed_call!(FAMILY, 0x0048_4d60, tesform::write_flags(e, this, buffer));
-    e.call(
-        DATA_SAVE_TO_BUFFER,
-        &args![at(this, ACTOR_BASE_DATA), buffer],
+    typed_call!(
+        FAMILY,
+        0x0047_ea30,
+        actor_data_factions::save_to_buffer(e, at(this, ACTOR_BASE_DATA), buffer)
     );
     e.call(SPELLS_SAVE_TO_BUFFER, &args![at(this, SPELL_LIST), buffer]);
     typed_call!(
@@ -1014,9 +1014,10 @@ fn load_entry_form(e: &mut Engine, save_load: u32) -> (u32, u32) {
 /// into a stack buffer (`LoadString`) and set as the full name.
 pub fn load_from_buffer(e: &mut Engine, this: u32, buffer: u32) {
     typed_call!(FAMILY, 0x0048_4da0, tesform::read_flags(e, this, buffer));
-    e.call(
-        DATA_LOAD_FROM_BUFFER,
-        &args![at(this, ACTOR_BASE_DATA), buffer],
+    typed_call!(
+        FAMILY,
+        0x0047_ea70,
+        actor_data_factions::load_from_buffer(e, at(this, ACTOR_BASE_DATA), buffer)
     );
     e.call(
         SPELLS_LOAD_FROM_BUFFER,

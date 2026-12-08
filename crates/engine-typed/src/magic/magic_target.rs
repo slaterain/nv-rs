@@ -22,6 +22,7 @@ use super::enchantment_item::{
 };
 use super::FAMILY;
 use crate::dispatch::layout::{ListNode, ListNodeImage};
+use crate::forms;
 use crate::{
     ai, ai_queries, animation, crt, dispatch, draw_f, extra_data, game_update, image, interface,
     multibound, process,
@@ -133,7 +134,6 @@ const TYPE_IMAGE_SPACE_MODIFIER: u32 = 0x0118_62b8;
 /// The HUD message (cdecl: text, word, word, sound, seconds, byte), which an extender may replace.
 const SHOW_HUD_MESSAGE: u32 = 0x0070_52f0;
 /// Cdecl: the random number and the count of a misc stat.
-const RANDOM: u32 = 0x0048_7f50;
 const COUNT_MISC_STAT: u32 = 0x004d_5c60;
 /// The default object of an index, and an image space modifier's `Trigger` and `TriggerIfNotActive`
 /// (modifier, strength, word), all cdecl.
@@ -1054,7 +1054,11 @@ pub fn check_addiction(e: &mut Engine, this: Ptr<MagicTarget>, item: u32) -> boo
             HANDLE_ENTRY_POINT,
             &args![ENTRY_POINT_ADDICTION, actor, local],
         );
-        let roll = e.call(RANDOM, &[]).u32() % 100;
+        let roll = typed_call!(
+            forms::FAMILY,
+            0x0048_7f50,
+            forms::leveled_list::random_number(e)
+        ) % 100;
         let chance = x87_load32(e.mem.u32(local.addr()));
         // A chance that is no number addicts, as the exe's comparison has it.
         if f64::from(roll) >= x87_mul(chance, e.mem.f64(HUNDRED_DOUBLE)) {

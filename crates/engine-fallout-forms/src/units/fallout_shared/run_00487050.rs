@@ -39,8 +39,18 @@ pub fn fn_00487050(e: &mut Engine, component: Ptr, file: Ptr<TESFile>) {
         return;
     }
     let size = e.call(CHUNK_SIZE, &args![file]).u32();
-    // `_alloca_probe_16`: the buffer is the size rounded up to 16 bytes.
-    let reserved = size.wrapping_add(15) & !15;
+    // `_alloca_probe_16` (`00ec5ec0`): the buffer is the size rounded up to 16 bytes, all ones
+    // when that carries (`00ec5eca`-`00ec5ece`), which overflows the stack before the read.
+    let reserved = size.checked_add(15).map_or(u32::MAX, |padded| padded & !15);
+    // The stack-full stop `with_stack`'s frame makes, before the block check's heap is asked for
+    // the saturated size.
+    let (base, end) = e.thread_stack();
+    assert!(
+        reserved < end - base,
+        "game thread {}: its stack for locals ({:#x} bytes) is full",
+        e.thread_index(),
+        end - base
+    );
     e.with_stack(reserved, |e, buffer| {
         e.call(GET_CHUNK_DATA, &args![file, buffer, 0u32]);
         e.call(SET_STRING, &args![component, buffer]);
@@ -223,6 +233,17 @@ mod tests {
         assert_eq!(text.as_deref(), Some("<null>"));
         assert_eq!(calls_to(&log, SET_STRING), vec![vec![0x5000, 0]]);
         assert!(calls_to(&log, GET_CHUNK_DATA).is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "is full")]
+    fn an_oversized_full_chunk_overflows_the_stack_before_the_read() {
+        let mut e = Engine::new();
+        e.register_double(GET_TES_CHUNK, |_, _| FULL_CHUNK.into_ret());
+        e.register_double(CHUNK_SIZE, |_, _| 0xffff_fff8u32.into_ret());
+        e.register(GET_CHUNK_DATA, |_, _| panic!("the chunk was read"));
+        e.register_double(SET_STRING, |_, _| panic!("the name was set"));
+        e.call(0x0048_7050, &args![0x5000u32, 0x6000u32]);
     }
 
     #[test]

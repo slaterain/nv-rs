@@ -363,7 +363,6 @@ fn world(e: &mut Engine) {
         0x0048_2cb0,
         0x0048_e370,
         0x0048_91d0,
-        0x0048_7050,
         0x0048_2d50,
         0x0048_e3d0,
         0x0048_92d0,
@@ -652,6 +651,7 @@ fn magic_load() {
     Diff::new(entry!(0x0040_7ac0, setting::load(Ptr<_>, Ptr) -> bool))
         .settings()
         .family(&crt::CRT)
+        .goes_by_address(&[0x0048_7050])
         .inputs(&[
             Input::Of(&[0x10, 0x11]),
             Input::Flag,

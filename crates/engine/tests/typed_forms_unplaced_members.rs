@@ -41,15 +41,16 @@ const FORM_TYPE_TABLE: u32 = 0x0118_7004;
 const NO_TIME: u32 = 0x0101_2054;
 const LOAD_ERROR_SEEN: u32 = 0x0120_2d63;
 
-/// A leveled list: its vtable, the embedded list node (+4), the word at +0x10, the answers of its
-/// slots and getters, the cast's answer, and where the setters keep what they were handed.
+/// A leveled list: its vtable, the embedded list node (+4), the flags byte (+0xd; all levels 1,
+/// each item 2, use all 4), the word at +0x10, the script-added list (+0x14), the answers of its
+/// slots, the cast's answer, and where the extra data setter keeps what it was handed.
 const L_NODE: u32 = 4;
+const L_FLAGS: u32 = 0xd;
 const L_WORD_10: u32 = 0x10;
+const L_SCRIPT_ADDED: u32 = 0x14;
 const L_SLOT_10: u32 = 0x20;
 const L_SLOT_14: u32 = 0x24;
 const L_CAST: u32 = 0x28;
-const L_GET_77E0: u32 = 0x2c;
-const L_GET_78A0: u32 = 0x30;
 const L_SET: u32 = 0x34;
 const L_SIZE: u32 = 0x50;
 /// A save buffer's change flags (unaligned, +0x17).
@@ -58,9 +59,10 @@ const BUFFER_FLAGS: u32 = 0x17;
 const VT_FN: u32 = 0x00ff_e000;
 
 /// The `typed_call!`s into families these Diffs do not name: the allocator, the extra data byte
-/// setter, the save buffer's kind and mask test, the form id save, `__RTDynamicCast` (stood in).
-/// Each has its own test.
+/// setter, the save buffer's kind and mask test, the form id save, `__RTDynamicCast` (stood in),
+/// the script-added list's clear. Each has its own test.
 const BY_ADDRESS: &[u32] = &[
+    0x0047_0470,
     0x0040_1000,
     0x00ec_43fb,
     0x0042_e680,
@@ -148,14 +150,19 @@ fn stand_ins(e: &mut Engine) {
             e.mem.u32(a[0] + L_CAST)
         })
     });
-    e.register(0x0048_7900, |e, a| {
-        e.mem.set_u32(a[0] + L_NODE, 0);
-        e.mem.set_u32(a[0] + L_NODE + 4, 0);
+    // The lists' emptying (`00487900`) runs: an entry's delete, and the head's removal, which
+    // pulls the next node's item and link into the head.
+    e.register(0x0048_1760, |_, _| Ret::default());
+    e.register(0x0063_f7b0, |e, a| {
+        let next = e.mem.u32(a[0] + 4);
+        let (item, link) = if next == 0 {
+            (0, 0)
+        } else {
+            (e.mem.u32(next), e.mem.u32(next + 4))
+        };
+        e.mem.set_u32(a[0], item);
+        e.mem.set_u32(a[0] + 4, link);
         Ret::default()
-    });
-    e.register(0x0071_7e50, |e, a| {
-        e.mem.set_u32(CONTROL + 4 * C_ARMED, 0);
-        ret(a[0] + L_NODE)
     });
     e.register(0x0040_1000, |e, a| {
         // Only an extra data's block may fail: the exe writes through a failed entry's block.
@@ -168,10 +175,6 @@ fn stand_ins(e: &mut Engine) {
         } else {
             ret(block(e, a[0]))
         }
-    });
-    e.register(0x0048_7ba0, |e, a| {
-        e.mem.set_u32(a[0] + 8, 0);
-        ret(a[0])
     });
     e.register(0x0040_e690, |_, a| ret(a[0]));
     e.register(0x0040_e9c0, |e, a| {
@@ -193,12 +196,14 @@ fn stand_ins(e: &mut Engine) {
         ret((e.mem.u32(a[0] + 4) ^ e.mem.u32(a[1] + 4)) & 1)
     });
     e.register(0x005a_e3d0, |e, a| {
+        e.mem.set_u32(CONTROL + 4 * C_ARMED, 0);
         count(e, C_SET_FIRST);
         let item = e.mem.u32(a[1]);
         e.mem.set_u32(a[0], item);
         Ret::default()
     });
     e.register(0x0090_5820, |e, a| {
+        e.mem.set_u32(CONTROL + 4 * C_ARMED, 0);
         count(e, C_INSERT);
         let node = block(e, 8);
         let item = e.mem.u32(a[1]);
@@ -208,12 +213,7 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[0] + 4, node);
         Ret::default()
     });
-    e.register(0x0048_77e0, answer_at::<L_GET_77E0>);
-    e.register(0x0048_78a0, answer_at::<L_GET_78A0>);
     e.register(0x0042_e680, keep::<L_SET>);
-    e.register(0x0048_7800, keep::<{ L_SET + 4 }>);
-    e.register(0x0048_7860, keep::<{ L_SET + 8 }>);
-    e.register(0x0048_78c0, keep::<{ L_SET + 12 }>);
     e.register(0x0042_8110, |e, a| {
         let flags = e.mem.u32(a[0] + BUFFER_FLAGS);
         e.mem.set_u32(a[1], flags);
@@ -285,8 +285,9 @@ fn leveled(e: &mut Engine, d: &mut Draw, vt: u32) -> u32 {
     e.mem
         .set_u32(l + L_SLOT_10, [0, 1, 0x100][d.next(3) as usize]);
     e.mem.set_u32(l + L_SLOT_14, d.next(2));
-    e.mem.set_u32(l + L_GET_77E0, d.next(2));
-    e.mem.set_u32(l + L_GET_78A0, d.next(2));
+    e.mem.set_u8(l + L_FLAGS, d.next(8) as u8);
+    e.mem.set_u32(l + L_SCRIPT_ADDED, 0);
+    e.mem.set_u32(l + L_SCRIPT_ADDED + 4, 0);
     e.mem.set_u32(l + L_CAST, l);
     l
 }
@@ -358,16 +359,12 @@ fn world(e: &mut Engine, seed: u32) -> World {
     };
     match change {
         0 => e.mem.set_u32(other + L_CAST, 0),
-        1 => e
-            .mem
-            .set_u32(other + L_GET_77E0, 1 - e.mem.u32(this + L_GET_77E0)),
+        1 => e.mem.set_u8(other + L_FLAGS, e.mem.u8(this + L_FLAGS) ^ 1),
         2 => e
             .mem
             .set_u32(other + L_SLOT_14, 1 - e.mem.u32(this + L_SLOT_14)),
         3 => e.mem.set_u32(other + L_SLOT_10, 7),
-        4 => e
-            .mem
-            .set_u32(other + L_GET_78A0, 1 - e.mem.u32(this + L_GET_78A0)),
+        4 => e.mem.set_u8(other + L_FLAGS, e.mem.u8(this + L_FLAGS) ^ 4),
         5 => e.mem.set_u32(other + L_WORD_10, 0x00d0_0000),
         6 => {
             copies.pop();
@@ -437,6 +434,8 @@ impl Leveled for Diff {
         self.family(&FORMS)
             .family(&leaf::LEAVES)
             .goes_by_address(BY_ADDRESS)
+            // The leveled list's head (`00717e50`) is taken in place.
+            .ignore_calls(&[0x0071_7e50])
             .inputs(&[Input::Of(SEEDS)])
             .setup(|e, case| {
                 let w = world(e, case.word(0));

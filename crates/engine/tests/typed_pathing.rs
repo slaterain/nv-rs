@@ -19307,15 +19307,18 @@ fn opt_copy_new() {
         requests::opt_copy_new(Ptr<_>, Ptr) -> Ptr<_>
     ))
     .common()
+    .goes_by_address(&[0x0048_ee50])
     .plain(0x006e_5db0)
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, _| {
         stand_ins(e);
         // `006d2c20`/`006d2c40` (the min/max distance getters) are pathing members now: they run
-        // for real, reading the other's +0xb0/+0xb4.
-        e.register(0x0048_ee50, |_, _| ret_f(3.5));
+        // for real, reading the other's +0xb0/+0xb4. The +0xb8 getter (`0048ee50`) runs its
+        // translation, reading the float planted there.
         e.register(0x0099_e040, |_, _| ret_f(4.5));
-        vec![e.mem.alloc(0xc0), e.mem.alloc(0xc0)]
+        let other = e.mem.alloc(0xc0);
+        e.mem.set_u32(other + 0xb8, 3.5f32.to_bits());
+        vec![e.mem.alloc(0xc0), other]
     })
     .run()
     .assert_same();
