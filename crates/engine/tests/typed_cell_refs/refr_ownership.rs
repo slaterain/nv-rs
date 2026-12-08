@@ -335,94 +335,158 @@ impl OwnershipCase for Diff {
     }
 }
 
-macro_rules! on_reference {
-    ($($name:ident: $addr:literal $f:ident ($($t:ty),*) $(-> $r:ty)?;)*) => {$(
-        #[test]
-        fn $name() {
-            Diff::new(entry!($addr, refr_ownership::$f($($t),*) $(-> $r)?))
-                .on_reference()
-                .run()
-                .assert_same();
-        }
-    )*};
+#[test]
+fn script_pointer() {
+    Diff::new(entry!(0x0056_73c0, refr_ownership::script_pointer(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
 }
 
-on_reference! {
-    script_pointer: 0x0056_73c0 script_pointer(u32) -> u32;
-    script_variables: 0x0056_73e0 script_variables(u32) -> u32;
-    scale: 0x0056_7400 scale(u32) -> f32;
-    own_owner: 0x0056_7770 own_owner(u32) -> u32;
-    owner: 0x0056_7790 owner(u32) -> u32;
-    is_part_of_evil_faction: 0x0056_78a0 is_part_of_evil_faction(u32) -> bool;
-    ownership_global: 0x0056_7960 ownership_global(u32) -> u32;
-    ownership_rank: 0x0056_79f0 ownership_rank(u32) -> i32;
-    clear_ownership: 0x0056_7c50 clear_ownership(u32);
-    encounter_zone: 0x0056_7d20 encounter_zone(u32) -> u32;
-    cell_encounter_zone: 0x0056_7d90 cell_encounter_zone(u32) -> u32;
-    actor_cause_controller: 0x0056_7f00 actor_cause_controller(u32) -> u32;
+#[test]
+fn script_variables() {
+    Diff::new(entry!(0x0056_73e0, refr_ownership::script_variables(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn scale() {
+    Diff::new(entry!(0x0056_7400, refr_ownership::scale(u32) -> f32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn own_owner() {
+    Diff::new(entry!(0x0056_7770, refr_ownership::own_owner(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn owner() {
+    Diff::new(entry!(0x0056_7790, refr_ownership::owner(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn is_part_of_evil_faction() {
+    Diff::new(entry!(0x0056_78a0, refr_ownership::is_part_of_evil_faction(u32) -> bool))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ownership_global() {
+    Diff::new(entry!(0x0056_7960, refr_ownership::ownership_global(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn ownership_rank() {
+    Diff::new(entry!(0x0056_79f0, refr_ownership::ownership_rank(u32) -> i32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn clear_ownership() {
+    Diff::new(entry!(0x0056_7c50, refr_ownership::clear_ownership(u32)))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn encounter_zone() {
+    Diff::new(entry!(0x0056_7d20, refr_ownership::encounter_zone(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn cell_encounter_zone() {
+    Diff::new(entry!(0x0056_7d90, refr_ownership::cell_encounter_zone(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn actor_cause_controller() {
+    Diff::new(entry!(0x0056_7f00, refr_ownership::actor_cause_controller(u32) -> u32))
+        .on_reference()
+        .run()
+        .assert_same();
 }
 
 /// The field getters on the pool's forms, zones and controllers.
-fn on_object(entry: (u32, AbiFn), at: u32) -> Diff {
-    Diff::new(entry)
-        .case()
-        .inputs(&[
-            Input::Of(&[0, 1, 2, 3]),
-            Input::Of(&FLOATS),
-            Input::Of(&[0, 5, 0x80, 0xff]),
-        ])
-        .setup(move |e, case| {
-            stand_ins(e);
-            let b = block(e, 0x600);
-            e.mem.set_u32(b + at, case.word(1));
-            e.mem.set_u8(b + 0x1c, case.word(2) as u8);
-            e.mem
-                .set_u16(b + 0x2c, [0, 1, 0xffff, 9][case.word(0) as usize]);
-            e.mem.set_u32(b + Z_FALLBACK, 0x0003_0000 + case.word(0));
-            vec![b]
-        })
+trait OnObject {
+    fn on_object(self, at: u32) -> Diff;
+}
+
+impl OnObject for Diff {
+    fn on_object(self, at: u32) -> Diff {
+        self.case()
+            .inputs(&[
+                Input::Of(&[0, 1, 2, 3]),
+                Input::Of(&FLOATS),
+                Input::Of(&[0, 5, 0x80, 0xff]),
+            ])
+            .setup(move |e, case| {
+                stand_ins(e);
+                let b = block(e, 0x600);
+                e.mem.set_u32(b + at, case.word(1));
+                e.mem.set_u8(b + 0x1c, case.word(2) as u8);
+                e.mem
+                    .set_u16(b + 0x2c, [0, 1, 0xffff, 9][case.word(0) as usize]);
+                e.mem.set_u32(b + Z_FALLBACK, 0x0003_0000 + case.word(0));
+                vec![b]
+            })
+    }
 }
 
 #[test]
 fn base_scale() {
-    on_object(
-        entry!(0x0056_7470, refr_ownership::base_scale(u32) -> f32),
-        0x13c,
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0056_7470, refr_ownership::base_scale(u32) -> f32))
+        .on_object(0x13c)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn controller_floats() {
-    on_object(
-        entry!(0x0056_7730, refr_ownership::controller_float_550(u32) -> f32),
-        0x550,
-    )
-    .run()
-    .assert_same();
-    on_object(
-        entry!(0x0056_7750, refr_ownership::controller_float_554(u32) -> f32),
-        0x554,
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0056_7730, refr_ownership::controller_float_550(u32) -> f32))
+        .on_object(0x550)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0056_7750, refr_ownership::controller_float_554(u32) -> f32))
+        .on_object(0x554)
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn zone_rank_and_level() {
-    on_object(
-        entry!(0x0056_7ab0, refr_ownership::zone_rank(u32) -> i32),
-        0,
-    )
-    .run()
-    .assert_same();
-    on_object(
-        entry!(0x0056_7ec0, refr_ownership::zone_level(u32) -> u16),
-        0,
-    )
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0056_7ab0, refr_ownership::zone_rank(u32) -> i32))
+        .on_object(0)
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0056_7ec0, refr_ownership::zone_level(u32) -> u16))
+        .on_object(0)
+        .run()
+        .assert_same();
 }
 
 #[test]
