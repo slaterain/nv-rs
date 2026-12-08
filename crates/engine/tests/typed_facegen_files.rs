@@ -2203,23 +2203,22 @@ fn facegen_files_read_tri_file() {
     .translation_calls_plainly(&[0x00ab_b700, 0x00ab_bae0])
     .local_at(0x0065_ed70, 0, 0x34)
     .local_at(0x0065_edd0, 0, 0x38)
-    .max_cases(160)
     .inputs(&[
-        Input::Of(&[1, 0]),
         Input::Of(&[0, 1, 2, 3]),
+        // The whole file, cut at each mark, or no file (19).
         Input::Of(&[
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
         ]),
     ])
     .setup(on_world(|e, case| {
-        let (content, marks) = tri_file(case.word(1));
-        let k = case.word(2) as usize;
+        let (content, marks) = tri_file(case.word(0));
+        let k = case.word(1) as usize;
         let cut = if k == 0 {
             content.len()
         } else {
             marks[(k - 1).min(marks.len() - 1)].min(content.len())
         };
-        if case.word(0) == 1 {
+        if k != 19 {
             let found = stream(e, &content[..cut]);
             e.mem.set_u32(W_FINDER, found);
         }

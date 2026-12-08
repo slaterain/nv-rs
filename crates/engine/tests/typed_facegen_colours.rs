@@ -18,8 +18,7 @@
 //! The assignment's cases: a new vector (no storage), storage empty, part full, full, and larger
 //! than needed; a vector whose proxy word is 0 (the iterators' compare calls
 //! `_invalid_parameter_noinfo`); counts of none, within the storage, exactly it, one past it, past
-//! half again, more than two writes' worth (the typed side writes 4,096 copies at a time; a face's
-//! 65,536 would cost the translation that many calls a case), and past `max_size`; and a value that
+//! half again, and past `max_size`; and a value that
 //! is a colour of its own or one of the vector's own elements (copied before they are erased and
 //! freed). The erase's own cases: everything (the image's clear), the middle, the tail, the head,
 //! nothing, and iterators outside the elements (their checks call `_invalid_parameter_noinfo`).
@@ -237,9 +236,9 @@ fn facegen_colours_assign() {
         .ignore_calls(&IN_PLACE)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
-            // The count: none, within, exactly, one past, past half again, more than two writes of
-            // copies, past `max_size`.
-            Input::Of(&[3, 0, 1, 4, 5, 9, 0x2345, 0x1000_0000]),
+            // The count: none, within, exactly, one past, past half again, past `max_size`. More
+            // than one write of copies is `facegen_colours_constructions`' `_Ufill` case.
+            Input::Of(&[3, 0, 1, 4, 5, 9, 0x1000_0000]),
             // The value: a colour of its own, the vector's first element, its last.
             Input::Of(&[0, 1, 2]),
         ])
@@ -793,23 +792,27 @@ fn construct_words(e: &mut Engine, dest: u32, value: u32) -> [u32; 2] {
 
 #[test]
 fn facegen_colours_constructions() {
-    // The destination, the value and the count of copies: none, one, three, past one write of
-    // the typed side's.
+    // The destination, the value and the count of copies: none, one, three.
     let inputs = [
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
-        Input::Of(&[1, 0, 3, 0x1001]),
+        Input::Of(&[1, 0, 3]),
     ];
-    Diff::new(entry!(0x0064_e340, colours::ufill(Ptr, u32, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
-        .ignore_calls(&IN_PLACE)
-        .inputs(&inputs)
-        .setup(|e, case: &Case| {
-            let [dest, value] = construct_words(e, case.word(0), case.word(1));
-            vec![e.mem.alloc(0x18), dest, case.word(2), value]
-        })
-        .run()
-        .assert_same();
+    let ufill = |inputs: &[Input]| {
+        Diff::new(entry!(0x0064_e340, colours::ufill(Ptr, u32, u32, u32) -> u32))
+            .family(&facegen::FACEGEN)
+            .ignore_calls(&IN_PLACE)
+            .inputs(inputs)
+            .setup(|e, case: &Case| {
+                let [dest, value] = construct_words(e, case.word(0), case.word(1));
+                vec![e.mem.alloc(0x18), dest, case.word(2), value]
+            })
+            .run()
+            .assert_same();
+    };
+    ufill(&inputs);
+    // Past one write of the typed side's, which only storage and a colour of its own take.
+    ufill(&[Input::Of(&[0]), Input::Of(&[0]), Input::Of(&[0x1001])]);
     Diff::new(entry!(
         0x0064_e550,
         colours::uninitialized_fill_n(u32, u32, u32, u32)

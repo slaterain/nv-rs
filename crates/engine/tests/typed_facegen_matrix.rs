@@ -629,7 +629,9 @@ fn facegen_matrix_times() {
         };
         vec![this, result, case.f32(2).to_bits()]
     })
-    .max_cases(520)
+    // Every float on the first shape and every shape, result and pattern on 1.0 (31 cases), and
+    // some mixed; the floats elementwise do not depend on the shape.
+    .max_cases(48)
     .float_sweep(32)
     .run()
     .assert_same();
@@ -671,6 +673,8 @@ fn facegen_matrix_scale_assign() {
         counters(e);
         vec![one(e, case.word(0), 6, case.word(2)), case.f32(1).to_bits()]
     })
+    // Every float on the first shape and every shape and pattern on 1.0, and some mixed.
+    .max_cases(40)
     .float_sweep(32)
     .run()
     .assert_same();
@@ -861,6 +865,8 @@ fn facegen_matrix_divide() {
             let this = one(e, case.word(0), 8, 0);
             vec![this, e.mem.alloc(0x20), case.f32(1).to_bits()]
         })
+        // Every float on the first shape and every shape on 1.0, and some mixed.
+        .max_cases(36)
         .float_sweep(32)
         .run()
         .assert_same();

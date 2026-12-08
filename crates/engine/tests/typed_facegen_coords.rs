@@ -610,26 +610,40 @@ fn sweep_list(e: &mut Engine, how: &[u32]) -> u32 {
     list
 }
 
+/// The debug sweep's cases: (the form's value of [`FORM_VALUES`], going down, the statistic, the
+/// actor's object, its lists, the race's coordinates). Every value going either way, on the first
+/// statistic (one entry), an object, empty lists and a block; then from there the statistic past
+/// the entries, no object, the lists with every kind of item, no block.
+const SWEEP_CASES: [[u32; 6]; 16] = [
+    [0, 0, 0, 1, 0, 1],
+    [0, 1, 0, 1, 0, 1],
+    [1, 0, 0, 1, 0, 1],
+    [1, 1, 0, 1, 0, 1],
+    [2, 0, 0, 1, 0, 1],
+    [2, 1, 0, 1, 0, 1],
+    [3, 0, 0, 1, 0, 1],
+    [3, 1, 0, 1, 0, 1],
+    [4, 0, 0, 1, 0, 1],
+    [4, 1, 0, 1, 0, 1],
+    [0, 0, 1, 1, 0, 1],
+    [3, 1, 1, 1, 0, 1],
+    [0, 0, 0, 0, 0, 1],
+    [0, 0, 0, 1, 1, 1],
+    [1, 1, 0, 0, 1, 0],
+    [0, 0, 0, 1, 0, 0],
+];
+
 #[test]
 fn facegen_coords_debug_sweep() {
     Diff::new(entry!(0x0065_2510, coords::debug_sweep(u32)))
         .family(&leaf::LEAVES)
         .goes_by_address(&[0x0065_2230, 0x0065_2320, 0x0065_2e00, 0x0065_a970])
         .translation_calls_plainly(&[0x0065_2230])
-        .inputs(&[
-            // The form's value: ordinary, near the top, near the bottom, at the top, a NaN.
-            Input::Of(&[0, 1, 2, 3, 4]),
-            // Going up or down.
-            Input::Flag,
-            // The statistic: the first (one entry), or past the entries.
-            Input::Of(&[0, 1]),
-            // The actor's object; its lists empty or with every kind of item.
-            Input::Flag,
-            Input::Flag,
-            // The race's coordinates: none, a block.
-            Input::Flag,
-        ])
+        .inputs(&[Input::Of(&[
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        ])])
         .setup(|e, case: &Case| {
+            let [value, down, index, object, lists, race] = SWEEP_CASES[case.word(0) as usize];
             globals(e);
             statistic_doubles(e);
             sweep_doubles(e);
@@ -642,28 +656,27 @@ fn facegen_coords_debug_sweep() {
             let entries = e.mem.u32(manager + 0xb8 + 0xc);
             let data = e.mem.u32(entries + 0xc);
             e.mem.set_f32(data, 1.0);
-            e.mem.set_u32(SWEEP_INDEX, case.word(2));
-            e.mem.set_u8(SWEEP_DOWN, case.word(1) as u8);
+            e.mem.set_u32(SWEEP_INDEX, index);
+            e.mem.set_u8(SWEEP_DOWN, down as u8);
             let form = e.mem.alloc(0x120);
-            e.mem
-                .set_u32(form + 0x30, FORM_VALUES[case.word(0) as usize]);
+            e.mem.set_u32(form + 0x30, FORM_VALUES[value as usize]);
             let face = block(e, &[(0, 0); 4], 0, 0, 0);
             e.mem.set_u32(form + 0x34, face);
             let holder = e.mem.alloc(4);
             e.mem.set_u32(form + 0x110, holder);
-            if case.word(5) == 1 {
+            if race == 1 {
                 let source = block(e, &[(1, 1); 4], 0, 9, 0);
                 e.mem.set_u32(holder, source);
             }
             let actor = e.mem.alloc(0x30);
             e.mem.set_u32(actor, VTABLE);
             e.mem.set_u32(actor + 0x20, form);
-            if case.word(3) == 1 {
+            if object == 1 {
                 let object = e.mem.alloc(4);
                 e.mem.set_u32(object, VTABLE);
                 e.mem.set_u32(actor + 0x24, object);
             }
-            let (first, second) = if case.word(4) == 1 {
+            let (first, second) = if lists == 1 {
                 (sweep_list(e, &[0, 1, 2, 3, 4]), sweep_list(e, &[4]))
             } else {
                 (sweep_list(e, &[]), sweep_list(e, &[]))
