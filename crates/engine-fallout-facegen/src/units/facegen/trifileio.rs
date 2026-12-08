@@ -218,7 +218,7 @@ fn read_name(
     }
     if length > 1 {
         let string = slot.address(e, mesh, index);
-        fn_00aba370(e, Ptr::new(string), length - 1, 0);
+        e.call(0x00ab_a370, &args![string, length - 1, 0u32]);
         let copy = |e: &mut Engine, k: u32| {
             if k >= buffer_size(e) {
                 e.call(INVALID_INDEX, &[]);
