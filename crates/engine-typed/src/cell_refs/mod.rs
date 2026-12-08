@@ -186,10 +186,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
 
 /// `TESObjectCELL::Load3D` (Xbox PDB).
 const CELL_LOAD_3D: u32 = 0x0054_5cf0;
-/// The cell's scripts' run (`(cell, 0, 0)`) and the step the answer of the check of a cell loaded
-/// again after a detach ([`cell_walks::reattach_references`]) goes to.
+/// The cell's scripts' run (`(cell, 0, 0)`).
 const CELL_RUN_SCRIPTS: u32 = 0x0054_c740;
-const CELL_AFTER_SCRIPTS: u32 = 0x0055_0c60;
 /// The `TES` object (a global) and its test of the cell (`(tes, cell)`).
 const TES_POINTER: u32 = 0x011d_ea10;
 const TES_CELL_TEST: u32 = 0x0045_3490;
@@ -343,7 +341,11 @@ pub fn references_after_load(e: &mut Engine, this: u32, flag: u8) {
         0x0054_df30,
         cell_walks::reattach_references(e, this)
     );
-    e.call(CELL_AFTER_SCRIPTS, &args![this, u32::from(scripts)]);
+    typed_call!(
+        FAMILY,
+        0x0055_0c60,
+        cell_file::restore_leveled_bases(e, this, u32::from(scripts))
+    );
     let tes = e.global::<u32>(TES_POINTER);
     if e.call(TES_CELL_TEST, &args![tes, this]).bool() {
         if node_3d != 0 {
