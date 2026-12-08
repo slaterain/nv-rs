@@ -1129,8 +1129,9 @@ fn create_lod_property(e: &mut Engine) -> u32 {
 }
 
 /// The geometries of the block's scene node (`006f5800(block, false)`, answering as a node)
-/// other than `first`, in the node's order: its children that are not null and answer as
-/// geometry. The shapes the row `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in)
+/// other than `first`, in the node's order: its children over the child array's used length
+/// (`0043b480`, the bound `0045bc00` checks, empty slots included) that are not null and answer
+/// as geometry. The shapes the row `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in)
 /// prepares and segments with the block's mesh, at [`LOD_SHAPES_PREPARED_SITE`] and
 /// `LOD_SHAPES_SEGMENTED_SITE`; none without a node.
 pub(super) fn other_shapes(
@@ -1149,11 +1150,11 @@ pub(super) fn other_shapes(
     let node = Ptr::new(node);
     let count = typed_call!(
         dispatch::FAMILY,
-        0x0045_3470,
-        dispatch::scene::esize_of_children(e, node)
+        0x0043_b480,
+        dispatch::scene::child_count(e, node.cast())
     );
     let mut shapes = Vec::new();
-    for index in 0..count {
+    for index in 0..u32::from(count) {
         let child = typed_call!(
             multibound::FAMILY,
             0x0045_bc00,

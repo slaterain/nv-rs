@@ -228,6 +228,9 @@ const OBJECT_SLOT_C: u32 = 0xc;
 const NODE_FIND_MESH: u32 = 0x0045_bc00;
 /// thiscall (block, stinger): the block's scene node, or its stinger's (`006f5800`).
 const BLOCK_SCENE_NODE_006F5800: u32 = 0x006f_5800;
+/// thiscall (node): the used length of the node's child array (`0043b480`, its +0xA6), the
+/// bound `0045bc00` checks; empty slots count, unlike `00453470`'s occupied count.
+const CHILD_SLOTS_0043B480: u32 = 0x0043_b480;
 /// thiscall (object, 1) on the terrain node's object (`00929260`).
 const TERRAIN_929260: u32 = 0x0092_9260;
 /// The mesh's vtable slot `Finish` checks (+0x28, no words).
@@ -795,7 +798,7 @@ pub fn fn_006f66e0(e: &mut Engine, this: Ptr) {
 const EVERY_SHAPE_PREPARED_SITE: u32 = 0x006f_67d7;
 
 /// The geometries of the block's scene node (`006f5800(block, 0)`, answering as a node at its
-/// slot +0xC) other than `first`, in the node's order: its children (`00453470`, `0045bc00`)
+/// slot +0xC) other than `first`, in the node's order: its children (`0043b480` slots, `0045bc00`)
 /// that are not null and answer as geometry (slot +0x18). The shapes the row
 /// `NV_LOD_FIXES_INSTALLED` prepares and segments with the block's mesh; none without a node.
 pub(crate) fn other_shapes(e: &mut Engine, block: u32, first: u32) -> Vec<u32> {
@@ -807,7 +810,7 @@ pub(crate) fn other_shapes(e: &mut Engine, block: u32, first: u32) -> Vec<u32> {
     if node == 0 {
         return Vec::new();
     }
-    let count = e.call(CHILD_COUNT_00453470, &args![node]).u32();
+    let count = e.call(CHILD_SLOTS_0043B480, &args![node]).u32();
     let mut shapes = Vec::new();
     for index in 0..count {
         let child = e.call(NODE_FIND_MESH, &args![node, index]).u32();

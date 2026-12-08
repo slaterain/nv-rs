@@ -11,7 +11,8 @@ use engine_typed::{
 };
 
 use super::world::{
-    crt_thread, scene_object, shape, storage, take_lod_fixes_seam, DIFFUSE_PATH, NORMAL_MAP_PATH,
+    crt_thread, empty_child_slot, scene_object, shape, storage, take_lod_fixes_seam, DIFFUSE_PATH,
+    NORMAL_MAP_PATH,
 };
 
 use super::world::World;
@@ -1251,14 +1252,17 @@ fn block_visibility_merges_segments_then_updates_stingers() {
 }
 
 /// [`block_visibility_seed`]'s node inside the loaded range (cases 0 and 1) or outside it (2 and
-/// 3), its block's scene node holding a second segmented shape after the mesh; in the odd cases
+/// 3), its block's scene node holding a second segmented shape after the mesh and an empty slot
+/// (the child array's used length 3, its occupied count 2); in the odd cases
 /// the row `NV_LOD_FIXES_INSTALLED` takes the visibility update's seam (`006feeea`).
 fn every_shape_visibility_seed(e: &mut Engine, case: u32) -> Vec<u32> {
     let fixture = visibility_fixture(e, if case < 2 { 0 } else { 3 });
     let block = e.get(fixture.node, BGSTerrainNode::object_block);
     let second = shape(e);
     segments(e, second, &[4, 7, 9, 0, 13]);
-    let node = scene_object(e, &[fixture.shape, second]);
+    let spare = shape(e);
+    let node = scene_object(e, &[fixture.shape, spare, second]);
+    empty_child_slot(e, node, 1);
     e.set(block, BGSDistantObjectBlock::scene_node, node);
     if case % 2 == 1 {
         take_lod_fixes_seam(e, 0x006f_eeea);
@@ -1286,7 +1290,7 @@ fn block_visibility_segments_every_shape_only_with_lod_fixes() {
         );
         let mesh = e.get(block, BGSDistantObjectBlock::mesh).addr();
         let node = e.get(block, BGSDistantObjectBlock::scene_node).addr();
-        let second = e.mem.u32(e.mem.u32(node + 0xa0) + 4);
+        let second = e.mem.u32(e.mem.u32(node + 0xa0) + 8);
         let row = case % 2 == 1;
         let shapes = |address: u32| {
             calls(&e, address)
