@@ -41,9 +41,9 @@ const IDLE_SET_ACTOR: u32 = 0x008d_7dc0;
 /// (`00403550`).
 /// The sequence state (`008041a0`) and the controller manager's remove (`00a2ec50`).
 /// The node test `00822510` (whether a node takes an object) of the last movement sequence.
-/// The replay delay list's push (`005ae3d0`), `operator new` (`00401000`, the crt family's) and
-/// the list node's 8 bytes.
-const SIMPLE_LIST_PUSH_BACK: u32 = 0x005a_e3d0;
+/// The replay delay list's append (`00905820`; the save loader uses the head add `005ae3d0`),
+/// `operator new` (`00401000`, the crt family's) and the list node's 8 bytes.
+const SIMPLE_LIST_PUSH_BACK: u32 = 0x0090_5820;
 /// The anim action set (`008a73e0`).
 const ACTOR_SET_ANIM_ACTION: u32 = 0x008a_73e0;
 /// The log (`005b5e40`) and the two "just started" strings.
