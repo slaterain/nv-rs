@@ -651,7 +651,7 @@ fn queue_from_data(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
     );
     let value = x87_store32(value);
     let rounded = e.call(ROUND, &args![value]).f64();
-    let age = e.call(FTOL2, &args![rounded]).u8();
+    let age: u8 = e.call(FTOL2, &args![rounded]).u8();
     e.with_stack(0x104 * 6 + 8, |e, buffers| {
         let eyes_buffer = buffers.addr();
         let hair_buffer = eyes_buffer + 0x104;

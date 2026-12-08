@@ -478,7 +478,7 @@ pub fn times(e: &mut Engine, this: Ptr, result: Ptr, factor: f32) -> Ptr {
 
 // Typed from 00658500
 /// `FR2MatrixVTC<float>::operator+` (`thiscall`: the result, the other): `fr2Assert`
-/// (`matrixVT.hpp`, line 0x16D) when the sizes differ; a stack matrix of this one's size
+/// (`matrixVT`, line 0x16D) when the sizes differ; a stack matrix of this one's size
 /// ([`construct`]) gets each `this + other` float (`FLD`, `FADD`, `FSTP`) through an iterator over
 /// it (`0044a170`, `0064dbd0`, [`post_increment`]) and const iterators over the two (`0065fd10`,
 /// `0065fd40` and `0065dfd0` on this one's, `0064dda0`, [`post_increment_direct`]); `result` is
@@ -718,7 +718,7 @@ pub fn divide(e: &mut Engine, this: Ptr, result: u32, divisor: f32) -> u32 {
 
 // Typed from 00aaed70
 /// `FR2MatrixVTC<float>::operator-` (`thiscall`: the result, the other). Different sizes assert
-/// (`fr2Assert(matrixVT.hpp, 0x1ca)`). A stack matrix of this one's size gets zeros (`00449fd0`,
+/// (`fr2Assert(matrixVT, 0x1ca)`). A stack matrix of this one's size gets zeros (`00449fd0`,
 /// `0060b410`); iterators over it, this and the other (`0065da80`) walk to this one's end
 /// (`0065dfd0`), storing `this - other` (`0064dda0`; `FLD`, `FSUB`, `FSTP`) and advancing this
 /// one's, the other's and the stack matrix's ([`pre_increment`]). `result` is copy-constructed from
@@ -800,7 +800,7 @@ pub(super) fn checked_iterator(e: &mut Engine, vector: u32, pointer: u32) -> u32
 
 // Typed from 00aaef90
 /// `FR2MatrixVTC<float>::operator-=` (`thiscall`, the other). Different sizes assert
-/// (`fr2Assert(matrixVT.hpp, 0x29e)`). Iterators over this (`0065da80`) and the other (`0065fd10`)
+/// (`fr2Assert(matrixVT, 0x29e)`). Iterators over this (`0065da80`) and the other (`0065fd10`)
 /// walk until either reaches its end (each end made checked against its vector, `0065dfd0`); each
 /// float of this loses the other's (`0064dda0`; `FLD`, `FSUBR`, `FSTP`) and both advance
 /// ([`pre_increment`]). Answers `this`.
@@ -849,7 +849,7 @@ pub fn subtract_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
 // Typed from 00aaf110
 /// A block of this matrix (`thiscall`, five words: the result, the first row and column, the row
 /// and column counts). The code's "below 0" checks of the first row and column are unsigned and
-/// never assert (line 0x425); a block past the matrix asserts (`fr2Assert(matrixVT.hpp, 0x427)`).
+/// never assert (line 0x425); a block past the matrix asserts (`fr2Assert(matrixVT, 0x427)`).
 /// A stack matrix of `rows x columns` zeros (`00449fd0`, `0060b410`) gets each row's `columns`
 /// floats copied ([`row_view`] of both, `memcpy`) when both counts are above 0; `result` is
 /// copy-constructed from it ([`copy_construct`]) and it is destroyed (`00449680`). Answers
@@ -905,7 +905,7 @@ pub fn block(
 /// `top` stacked on `bottom` into `result` (`cdecl`, three words). Both empty (no rows or no
 /// columns): `result` an empty 0 x 0 matrix (`00449fd0`, `0060b410`); one empty: `result` a copy
 /// of the other ([`copy_construct`]). Otherwise different column counts assert
-/// (`fr2Assert(matrixVT.hpp, 0x4fe)`), and a stack matrix of `rows(top) + rows(bottom)` rows gets
+/// (`fr2Assert(matrixVT, 0x4fe)`), and a stack matrix of `rows(top) + rows(bottom)` rows gets
 /// `top`'s floats at its start ([`float_at`], `memcpy`) and `bottom`'s from row `rows(top)`
 /// ([`row_view`], `memcpy`); `result` is copy-constructed from it and it is destroyed
 /// (`00449680`). Answers `result`.

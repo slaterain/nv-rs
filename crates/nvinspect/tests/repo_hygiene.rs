@@ -2453,7 +2453,8 @@ fn without_test_modules(code: &str) -> String {
     out
 }
 
-/// Whether `code` has its own `fn name` or a local of that name, so a bare `name(` means that.
+/// Whether `code` has its own `fn name`, a local of that name or a parameter or field of that name
+/// holding a function, so a bare `name(` means that.
 fn defines_locally(code: &str, name: &str) -> bool {
     [
         format!("fn {name}("),
@@ -2461,9 +2462,17 @@ fn defines_locally(code: &str, name: &str) -> bool {
         format!("let {name} "),
         format!("let {name}:"),
         format!("let mut {name} "),
+        format!("{name}: impl Fn"),
+        format!("{name}: fn("),
+        format!("{name}: Option<fn("),
+        format!("{name}: &dyn Fn"),
+        format!("{name}: &mut dyn Fn"),
     ]
     .iter()
-    .any(|p| code.contains(p.as_str()))
+    .any(|p| {
+        code.match_indices(p.as_str())
+            .any(|(at, _)| at == 0 || !is_ident(code.as_bytes()[at - 1]))
+    })
 }
 
 /// The functions under typed markers in a file, as (address, name, line index).
@@ -2660,6 +2669,14 @@ fn typed_cross_file_findings(
             for call in direct_calls(code, &by_name, &imports) {
                 if !typed.get(call.line).copied().unwrap_or(false)
                     || overridable_names.contains_key(&call.called.name)
+                {
+                    continue;
+                }
+                // Through `self` or `super` it is the function only where that module registers it.
+                if !call.called.bare
+                    && !by_name[&call.called.name]
+                        .iter()
+                        .any(|r| may_be(&call.called, rel, &imports, r))
                 {
                     continue;
                 }
@@ -5576,6 +5593,9 @@ mod typed_rules {
             "fn t(x: f32) -> f32 {\n    f32::sqrt(x)\n}\n",
             "use helpers::read;\nfn t(e: &mut Engine) {\n    read(e);\n}\n",
             "use helpers::read as get;\nfn t(e: &mut Engine) {\n    get(e);\n}\n",
+            "use super::read;\nfn t(e: &mut Engine) {\n    read(e);\n}\n",
+            "fn t(e: &mut Engine, read: impl FnOnce(&mut Engine)) {\n    read(e);\n}\n",
+            "fn t(e: &mut Engine, read: fn(&mut Engine)) {\n    read(e);\n}\n",
         ] {
             assert_eq!(
                 findings("", &[("unit.rs", elsewhere), (LEAF, clean)]),
@@ -5590,6 +5610,27 @@ mod typed_rules {
             found[0].contains("plain call of registered `read`"),
             "{found:?}"
         );
+        // So it is through `super` when that module registers it, and bare beside a parameter of
+        // another name.
+        const PARENT: &str = "crates/engine-core/src/typed/mod.rs";
+        for (registers, calls) in [
+            (
+                PARENT,
+                "use super::read;\nfn t(e: &mut Engine) {\n    read(e);\n}\n",
+            ),
+            (
+                "unit.rs",
+                "fn t(e: &mut Engine, reread: impl FnOnce(&mut Engine)) {\n    read(e);\n}\n",
+            ),
+        ] {
+            let found = findings("", &[(registers, elsewhere), (LEAF, calls)]);
+            assert!(
+                found
+                    .iter()
+                    .any(|f| f.starts_with(LEAF) && f.contains("plain call of registered `read`")),
+                "{calls}: {found:?}"
+            );
+        }
     }
 
     /// The program around the engine counts too: `crates/host` and `viewer` can make direct calls.

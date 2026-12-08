@@ -85,7 +85,7 @@ const ISNAN: u32 = 0x00ec_75b1;
 const FINITE: u32 = 0x00ec_7595;
 const FABS: u32 = 0x00ec_6cde;
 
-/// `fr2Assert` (cdecl: the source file's name and the line), the name of `algs.cpp`, and the floats
+/// `fr2Assert` (cdecl: the source file's name and the line), the `algs` source file's name, and the floats
 /// a saturated sum answers: the high one when the sum is its own magnitude, else the low one.
 const FR2_ASSERT: u32 = 0x00aa_fb90;
 const ALGS_SOURCE: u32 = 0x010a_2f50;

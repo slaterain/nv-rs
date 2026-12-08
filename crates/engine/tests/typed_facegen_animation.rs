@@ -523,38 +523,55 @@ fn animation_flags_and_getters() {
     .assert_same();
 }
 
+/// The indices `animation_anim_values` sets a value at.
+const ANIM_VALUE_INDICES: &[u32] = &[0xffff_ffff, 0, 1, 14, 15, 16, 17, 0x8000_0000];
+
+/// An animated face and a value at the case's index.
+fn anim_value(e: &mut Engine, case: &Case) -> Vec<u32> {
+    stand_ins(e);
+    let this = face(e, false, 2);
+    vec![this, case.word(0), case.f32(1).to_bits()]
+}
+
 #[test]
 fn animation_anim_values() {
-    let indices: &'static [u32] = &[0xffff_ffff, 0, 1, 14, 15, 16, 17, 0x8000_0000];
-    for function in [
-        entry!(
-            0x0064_9be0,
-            animation::set_anim_expression_value(Ptr<_>, i32, f32)
-        ),
-        entry!(
-            0x0064_9c10,
-            animation::set_anim_modifier_value(Ptr<_>, i32, f32)
-        ),
-        entry!(
-            0x0064_9c40,
-            animation::set_anim_phoneme_value(Ptr<_>, i32, f32)
-        ),
-        entry!(
-            0x0064_9c70,
-            animation::set_anim_custom_morph_value(Ptr<_>, i32, f32)
-        ),
-    ] {
-        Diff::new(function)
-            .faces()
-            .inputs(&[Input::Of(indices), Input::F32])
-            .setup(|e, case: &Case| {
-                stand_ins(e);
-                let this = face(e, false, 2);
-                vec![this, case.word(0), case.f32(1).to_bits()]
-            })
-            .run()
-            .assert_same();
-    }
+    let inputs = [Input::Of(ANIM_VALUE_INDICES), Input::F32];
+    Diff::new(entry!(
+        0x0064_9be0,
+        animation::set_anim_expression_value(Ptr<_>, i32, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(anim_value)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_9c10,
+        animation::set_anim_modifier_value(Ptr<_>, i32, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(anim_value)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_9c40,
+        animation::set_anim_phoneme_value(Ptr<_>, i32, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(anim_value)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_9c70,
+        animation::set_anim_custom_morph_value(Ptr<_>, i32, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(anim_value)
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -632,61 +649,65 @@ const DEGREES: [u32; 7] = [
     0x4234_0000, // 45
 ];
 
+/// The setting's range read into two out floats.
+fn track_range(setting: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        stand_ins(e);
+        e.mem.set_u32(setting + 4, case.word(0));
+        let out = e.mem.alloc(8);
+        vec![out, out + 4]
+    }
+}
+
+/// The dead zone's range, inside the eye's, read into two out floats.
+fn track_dead_zone(zone: u32, eye: u32) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        stand_ins(e);
+        e.mem.set_u32(zone + 4, case.word(0));
+        e.mem.set_u32(eye + 4, case.word(1));
+        let out = e.mem.alloc(8);
+        vec![out, out + 4]
+    }
+}
+
 #[test]
 fn animation_track_ranges() {
-    for (function, setting) in [
-        (
-            entry!(0x0064_9f00, animation::track_eye_xy_min_max(Ptr<_>, Ptr<_>)),
-            F_TRACK_EYE_XY,
-        ),
-        (
-            entry!(0x0064_9f70, animation::track_eye_z_min_max(Ptr<_>, Ptr<_>)),
-            F_TRACK_EYE_Z,
-        ),
-    ] {
-        Diff::new(function)
-            .faces()
-            .inputs(&[Input::Of(&DEGREES)])
-            .setup(move |e, case: &Case| {
-                stand_ins(e);
-                e.mem.set_u32(setting + 4, case.word(0));
-                let out = e.mem.alloc(8);
-                vec![out, out + 4]
-            })
-            .run()
-            .assert_same();
-    }
-    for (function, zone, eye) in [
-        (
-            entry!(
-                0x0064_9fe0,
-                animation::track_dead_zone_xy_min_max(Ptr<_>, Ptr<_>)
-            ),
-            F_TRACK_DEAD_ZONE_XY,
-            F_TRACK_EYE_XY,
-        ),
-        (
-            entry!(
-                0x0064_a070,
-                animation::track_dead_zone_z_min_max(Ptr<_>, Ptr<_>)
-            ),
-            F_TRACK_DEAD_ZONE_Z,
-            F_TRACK_EYE_Z,
-        ),
-    ] {
-        Diff::new(function)
-            .faces()
-            .inputs(&[Input::Of(&DEGREES), Input::Of(&DEGREES)])
-            .setup(move |e, case: &Case| {
-                stand_ins(e);
-                e.mem.set_u32(zone + 4, case.word(0));
-                e.mem.set_u32(eye + 4, case.word(1));
-                let out = e.mem.alloc(8);
-                vec![out, out + 4]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(
+        0x0064_9f00,
+        animation::track_eye_xy_min_max(Ptr<_>, Ptr<_>)
+    ))
+    .faces()
+    .inputs(&[Input::Of(&DEGREES)])
+    .setup(track_range(F_TRACK_EYE_XY))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_9f70,
+        animation::track_eye_z_min_max(Ptr<_>, Ptr<_>)
+    ))
+    .faces()
+    .inputs(&[Input::Of(&DEGREES)])
+    .setup(track_range(F_TRACK_EYE_Z))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_9fe0,
+        animation::track_dead_zone_xy_min_max(Ptr<_>, Ptr<_>)
+    ))
+    .faces()
+    .inputs(&[Input::Of(&DEGREES), Input::Of(&DEGREES)])
+    .setup(track_dead_zone(F_TRACK_DEAD_ZONE_XY, F_TRACK_EYE_XY))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_a070,
+        animation::track_dead_zone_z_min_max(Ptr<_>, Ptr<_>)
+    ))
+    .faces()
+    .inputs(&[Input::Of(&DEGREES), Input::Of(&DEGREES)])
+    .setup(track_dead_zone(F_TRACK_DEAD_ZONE_Z, F_TRACK_EYE_Z))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -854,59 +875,62 @@ fn values(e: &mut Engine, shape: u32) -> u32 {
     v
 }
 
+/// A face with list `which` as the case says, and the keyframe's values.
+fn add_keyframe(which: usize) -> impl Fn(&mut Engine, &Case) -> Vec<u32> {
+    move |e, case| {
+        stand_ins(e);
+        let this = face(e, false, 1);
+        e.mem.set_u8(this + 0x18e, case.word(2) as u8);
+        match case.word(3) {
+            1 => queue(e, this, which, &[0.25], 3, false),
+            2 => {
+                queue(e, this, which, &[0.25], 3, false);
+                let head = e.mem.u32(e.mem.u32(this + LISTS[which].0) + 8);
+                e.mem.set_u32(head + 4, 7);
+            }
+            _ => {}
+        }
+        let v = values(e, case.word(0));
+        vec![this, v, case.word(1)]
+    }
+}
+
 #[test]
 fn animation_add_keyframes() {
     // The values; the time; dead; the list before (empty, one of the type, one of another type).
-    for (function, which) in [
-        (
-            entry!(
-                0x0064_aa00,
-                animation::add_phoneme_keyframe(Ptr<_>, Ptr<_>, f32)
-            ),
-            1usize,
-        ),
-        (
-            entry!(
-                0x0064_ab40,
-                animation::add_modifiers_keyframe(Ptr<_>, Ptr<_>, f32)
-            ),
-            0,
-        ),
-        (
-            entry!(
-                0x0064_ac30,
-                animation::add_custom_morph_keyframe(Ptr<_>, Ptr<_>, f32)
-            ),
-            2,
-        ),
-    ] {
-        Diff::new(function)
-            .faces()
-            .inputs(&[
-                Input::Of(&[1, 0, 2, 3]),
-                Input::Of(&[0x3f00_0000, 0, 0xbf00_0000, 0x7fc0_0000]),
-                Input::Flag,
-                Input::Of(&[0, 1, 2]),
-            ])
-            .setup(move |e, case: &Case| {
-                stand_ins(e);
-                let this = face(e, false, 1);
-                e.mem.set_u8(this + 0x18e, case.word(2) as u8);
-                match case.word(3) {
-                    1 => queue(e, this, which, &[0.25], 3, false),
-                    2 => {
-                        queue(e, this, which, &[0.25], 3, false);
-                        let head = e.mem.u32(e.mem.u32(this + LISTS[which].0) + 8);
-                        e.mem.set_u32(head + 4, 7);
-                    }
-                    _ => {}
-                }
-                let v = values(e, case.word(0));
-                vec![this, v, case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    let inputs = [
+        Input::Of(&[1, 0, 2, 3]),
+        Input::Of(&[0x3f00_0000, 0, 0xbf00_0000, 0x7fc0_0000]),
+        Input::Flag,
+        Input::Of(&[0, 1, 2]),
+    ];
+    Diff::new(entry!(
+        0x0064_aa00,
+        animation::add_phoneme_keyframe(Ptr<_>, Ptr<_>, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(add_keyframe(1))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_ab40,
+        animation::add_modifiers_keyframe(Ptr<_>, Ptr<_>, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(add_keyframe(0))
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0064_ac30,
+        animation::add_custom_morph_keyframe(Ptr<_>, Ptr<_>, f32)
+    ))
+    .faces()
+    .inputs(&inputs)
+    .setup(add_keyframe(2))
+    .run()
+    .assert_same();
     Diff::new(entry!(
         0x0064_ad20,
         animation::add_speech_empty_keyframe(Ptr<_>, u32, f32, u32)

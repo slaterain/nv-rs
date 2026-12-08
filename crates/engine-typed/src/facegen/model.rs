@@ -1,4 +1,4 @@
-//! `BSFaceGenModel` (Xbox PDB, `bsfacegenmodel.cpp`): a face model's two halves, the mesh data
+//! `BSFaceGenModel` (Xbox PDB source unit `bsfacegenmodel`): a face model's two halves, the mesh data
 //! (`BSFaceGenModelMeshData`, 0x24 bytes: the EGM file name, its morph data, the model, its
 //! geometry, the additional vertices and the morph data) and the texture data
 //! (`BSFaceGenModelTextureData`, 0xc bytes: the EGT file name and its data); their constructors,
@@ -116,13 +116,14 @@ const MESH_NAMES: u32 = 0x0119_b734;
 /// A child's slot that answers it as a geometry.
 const SLOT_AS_GEOMETRY: u32 = 0x1c;
 /// `NiAVObject::RemoveProperty_ov2` with the property type `004af340` answers,
-/// `NiObjectNET::RemoveAllControllers`, `00a5bfa0`, the skin instance and its root setter, the
-/// node flag setter, `NiAVObject::UpdateProperties`, the update data's constructor (0xc bytes: a
-/// `float`, two words) and the update.
+/// `NiObjectNET::RemoveAllControllers`, `NiObjectNET::RemoveAllExtraData` (`00a5bfa0`, by its
+/// body), the skin instance and its root setter, the node flag setter,
+/// `NiAVObject::UpdateProperties`, the update data's constructor (0xc bytes: a `float`, two words)
+/// and the update.
 const REMOVE_PROPERTY: u32 = 0x00a5_b230;
 const PROPERTY_TYPE: u32 = 0x004a_f340;
 const REMOVE_ALL_CONTROLLERS: u32 = 0x00a5_c050;
-const OBJECT_NET_00A5BFA0: u32 = 0x00a5_bfa0;
+const REMOVE_ALL_EXTRA_DATA: u32 = 0x00a5_bfa0;
 const SKIN_INSTANCE: u32 = 0x0043_fad0;
 const SKIN_SET_ROOT: u32 = 0x0043_7730;
 const NODE_SET_FLAG: u32 = 0x0049_02f0;
@@ -160,25 +161,26 @@ const TRI_MORPHS: u32 = 0xd8;
 const TRI_MORPH_COUNT: u32 = 0x0065_cc30;
 const TRI_MORPH: u32 = 0x0066_2890;
 const TRI_MORPH_VERTICES: u32 = 0x1c;
-/// The tri data's other member vectors: two constructors and their destructors.
-const VECTOR_CONSTRUCT_0065C630: u32 = 0x0065_c630;
-const VECTOR_CONSTRUCT_0065C750: u32 = 0x0065_c750;
-const VECTOR_DESTRUCT_0065C6A0: u32 = 0x0065_c6a0;
-const VECTOR_DESTRUCT_0065C7C0: u32 = 0x0065_c7c0;
+/// The tri data's other member vectors: the vertex-sized ones' constructor and the colour ones'
+/// (`0065c630`, `0065c750`), and their destructors (`0065c6a0`, `0065c7c0`).
+const VERTEX_VECTOR_CONSTRUCT: u32 = 0x0065_c630;
+const COLOUR_VECTOR_CONSTRUCT: u32 = 0x0065_c750;
+const VERTEX_VECTOR_DESTRUCT: u32 = 0x0065_c6a0;
+const COLOUR_VECTOR_DESTRUCT: u32 = 0x0065_c7c0;
 /// A member vector's base (constructor with the allocator by value, destructor), and the five
 /// vectors' `_Buy`s and `_Tidy`s.
 const VECTOR_BASE_CONSTRUCT: u32 = 0x0065_d3a0;
 const VECTOR_BASE_DESTRUCT: u32 = 0x0065_cfb0;
-const BUY_0065D1C0: u32 = 0x0065_d1c0;
-const BUY_0065D2B0: u32 = 0x0065_d2b0;
-const BUY_0065D3E0: u32 = 0x0065_d3e0;
-const BUY_0065D4E0: u32 = 0x0065_d4e0;
-const BUY_0065D5E0: u32 = 0x0065_d5e0;
-const TIDY_0065D240: u32 = 0x0065_d240;
-const TIDY_0065D330: u32 = 0x0065_d330;
-const TIDY_0065D460: u32 = 0x0065_d460;
-const TIDY_0065D560: u32 = 0x0065_d560;
-const TIDY_0065D660: u32 = 0x0065_d660;
+const VECTOR_48_BUY: u32 = 0x0065_d1c0;
+const VECTOR_90_BUY: u32 = 0x0065_d2b0;
+const VECTOR_A8_BUY: u32 = 0x0065_d3e0;
+const VECTOR_C0_BUY: u32 = 0x0065_d4e0;
+const MORPHS_BUY: u32 = 0x0065_d5e0;
+const VECTOR_48_TIDY: u32 = 0x0065_d240;
+const VECTOR_90_TIDY: u32 = 0x0065_d330;
+const VECTOR_A8_TIDY: u32 = 0x0065_d460;
+const VECTOR_C0_TIDY: u32 = 0x0065_d560;
+const MORPHS_TIDY: u32 = 0x0065_d660;
 
 /// The texture data's size and its load's timer kind and line; `LoadModelMesh`'s.
 const TEXTURE_DATA_SIZE: u32 = 0xc;
@@ -193,7 +195,7 @@ const STRRCHR: u32 = 0x0040_ab30;
 const STRCAT_S: u32 = 0x0040_6d50;
 const EGT_EXTENSION: u32 = 0x0106_5b90;
 const NAME_BUFFER: u32 = 0x104;
-const TEXTURE_LOAD_0065C2C0: u32 = 0x0065_c2c0;
+const LOAD_EGT_DATA: u32 = 0x0065_c2c0;
 
 /// `CreateNewMesh`: `NiObject::Clone_ov2`, `NiObject::CreateDeepCopy` (one word: the pointer to
 /// fill), the clone's slot that sets its data, the skin instance's data (+0xc) and its setter, the
@@ -213,10 +215,11 @@ const EXTRA_DATA_NAME: u32 = 0x0060_7340;
 const MODEL_EXTRA_DATA_VTABLE: u32 = 0x0106_5bf4;
 const EXTRA_DATA_MODEL: u32 = 0xc;
 
-/// The strided array's bounds check (one word) and the iterator steps.
+/// The strided array's bounds check (one word), the iterator's step (`0065dae0`) and its default
+/// constructor (`0065db40`).
 const STRIDED_CHECK: u32 = 0x0045_34f0;
-const ITERATOR_STEP_0065DAE0: u32 = 0x0065_dae0;
-const ITERATOR_STEP_0065DB40: u32 = 0x0065_db40;
+const ITERATOR_STEP: u32 = 0x0065_dae0;
+const ITERATOR_CONSTRUCT: u32 = 0x0065_db40;
 
 /// `NiPointer<T>::get` on the pointer at `slot` (the leaves').
 fn pointer_get(e: &mut Engine, slot: u32) -> u32 {
@@ -669,7 +672,7 @@ fn strip_geometry(e: &mut Engine, this: Ptr, keep_properties: u8) {
     let geometry = model_geometry(e, this);
     e.call(REMOVE_ALL_CONTROLLERS, &args![geometry]);
     let geometry = model_geometry(e, this);
-    e.call(OBJECT_NET_00A5BFA0, &args![geometry]);
+    e.call(REMOVE_ALL_EXTRA_DATA, &args![geometry]);
     let geometry = model_geometry(e, this);
     if e.call(SKIN_INSTANCE, &args![geometry]).u32() != 0 {
         let geometry = model_geometry(e, this);
@@ -817,12 +820,12 @@ fn vector_drop(e: &mut Engine, this: u32, tidy: u32) {
 pub fn tri_data_new(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     let at = |offset: u32| base.wrapping_add(offset);
-    e.call(VECTOR_CONSTRUCT_0065C630, &args![at(0)]);
-    e.call(VECTOR_CONSTRUCT_0065C630, &args![at(0x18)]);
-    e.call(VECTOR_CONSTRUCT_0065C750, &args![at(0x30)]);
+    e.call(VERTEX_VECTOR_CONSTRUCT, &args![at(0)]);
+    e.call(VERTEX_VECTOR_CONSTRUCT, &args![at(0x18)]);
+    e.call(COLOUR_VECTOR_CONSTRUCT, &args![at(0x30)]);
     typed_call!(FAMILY, 0x0065_c820, vector_48_new(e, at(0x48)));
-    e.call(VECTOR_CONSTRUCT_0065C630, &args![at(0x60)]);
-    e.call(VECTOR_CONSTRUCT_0065C750, &args![at(0x78)]);
+    e.call(VERTEX_VECTOR_CONSTRUCT, &args![at(0x60)]);
+    e.call(COLOUR_VECTOR_CONSTRUCT, &args![at(0x78)]);
     typed_call!(FAMILY, 0x0065_c8f0, vector_90_new(e, at(0x90)));
     typed_call!(FAMILY, 0x0065_c9c0, vector_a8_new(e, at(0xa8)));
     typed_call!(FAMILY, 0x0065_ca90, vector_c0_new(e, at(0xc0)));
@@ -876,12 +879,12 @@ pub fn tri_data_drop(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x0065_cb00, vector_c0_drop(e, at(0xc0)));
     typed_call!(FAMILY, 0x0065_ca30, vector_a8_drop(e, at(0xa8)));
     typed_call!(FAMILY, 0x0065_c960, vector_90_drop(e, at(0x90)));
-    e.call(VECTOR_DESTRUCT_0065C7C0, &args![at(0x78)]);
-    e.call(VECTOR_DESTRUCT_0065C6A0, &args![at(0x60)]);
+    e.call(COLOUR_VECTOR_DESTRUCT, &args![at(0x78)]);
+    e.call(VERTEX_VECTOR_DESTRUCT, &args![at(0x60)]);
     typed_call!(FAMILY, 0x0065_c890, vector_48_drop(e, at(0x48)));
-    e.call(VECTOR_DESTRUCT_0065C7C0, &args![at(0x30)]);
-    e.call(VECTOR_DESTRUCT_0065C6A0, &args![at(0x18)]);
-    e.call(VECTOR_DESTRUCT_0065C6A0, &args![at(0)]);
+    e.call(COLOUR_VECTOR_DESTRUCT, &args![at(0x30)]);
+    e.call(VERTEX_VECTOR_DESTRUCT, &args![at(0x18)]);
+    e.call(VERTEX_VECTOR_DESTRUCT, &args![at(0)]);
 }
 
 // Typed from 0065a760
@@ -935,7 +938,7 @@ pub fn texture_from_mesh_name(e: &mut Engine, this: Ptr) {
             e.mem.set_u8(dot, 0);
             e.call(STRCAT_S, &args![buffer, NAME_BUFFER, EGT_EXTENSION]);
             typed_call!(FAMILY, 0x0065_a760, load_texture_data(e, this, buffer));
-            e.call(TEXTURE_LOAD_0065C2C0, &args![this]);
+            e.call(LOAD_EGT_DATA, &args![this]);
         }
     });
 }
@@ -1095,70 +1098,70 @@ pub fn extra_data_new(e: &mut Engine, this: Ptr, model: u32) -> Ptr {
 /// The tri data's vector at +0x48: its constructor (unnamed in the engine map; `thiscall`): the
 /// base, then `_Buy(0)` (`0065d1c0`). Answers `this`.
 pub fn vector_48_new(e: &mut Engine, this: u32) -> u32 {
-    vector_new(e, this, BUY_0065D1C0)
+    vector_new(e, this, VECTOR_48_BUY)
 }
 
 // Typed from 0065c890
 /// The tri data's vector at +0x48: its destructor (unnamed in the engine map): `_Tidy`
 /// (`0065d240`), then the base's destructor.
 pub fn vector_48_drop(e: &mut Engine, this: u32) {
-    vector_drop(e, this, TIDY_0065D240);
+    vector_drop(e, this, VECTOR_48_TIDY);
 }
 
 // Typed from 0065c8f0
 /// The tri data's vector at +0x90: its constructor (unnamed in the engine map): the base, then
 /// `_Buy(0)` (`0065d2b0`). Answers `this`.
 pub fn vector_90_new(e: &mut Engine, this: u32) -> u32 {
-    vector_new(e, this, BUY_0065D2B0)
+    vector_new(e, this, VECTOR_90_BUY)
 }
 
 // Typed from 0065c960
 /// The tri data's vector at +0x90: its destructor (unnamed in the engine map): `_Tidy`
 /// (`0065d330`), then the base's destructor.
 pub fn vector_90_drop(e: &mut Engine, this: u32) {
-    vector_drop(e, this, TIDY_0065D330);
+    vector_drop(e, this, VECTOR_90_TIDY);
 }
 
 // Typed from 0065c9c0
 /// The tri data's vector at +0xa8: its constructor (unnamed in the engine map): the base, then
 /// `_Buy(0)` (`0065d3e0`). Answers `this`.
 pub fn vector_a8_new(e: &mut Engine, this: u32) -> u32 {
-    vector_new(e, this, BUY_0065D3E0)
+    vector_new(e, this, VECTOR_A8_BUY)
 }
 
 // Typed from 0065ca30
 /// The tri data's vector at +0xa8: its destructor (unnamed in the engine map): `_Tidy`
 /// (`0065d460`), then the base's destructor.
 pub fn vector_a8_drop(e: &mut Engine, this: u32) {
-    vector_drop(e, this, TIDY_0065D460);
+    vector_drop(e, this, VECTOR_A8_TIDY);
 }
 
 // Typed from 0065ca90
 /// The tri data's vector at +0xc0: its constructor (unnamed in the engine map): the base, then
 /// `_Buy(0)` (`0065d4e0`). Answers `this`.
 pub fn vector_c0_new(e: &mut Engine, this: u32) -> u32 {
-    vector_new(e, this, BUY_0065D4E0)
+    vector_new(e, this, VECTOR_C0_BUY)
 }
 
 // Typed from 0065cb00
 /// The tri data's vector at +0xc0: its destructor (unnamed in the engine map): `_Tidy`
 /// (`0065d560`), then the base's destructor.
 pub fn vector_c0_drop(e: &mut Engine, this: u32) {
-    vector_drop(e, this, TIDY_0065D560);
+    vector_drop(e, this, VECTOR_C0_TIDY);
 }
 
 // Typed from 0065cb60
 /// The tri data's morph vector (+0xd8): its constructor (unnamed in the engine map): the base, then
 /// `_Buy(0)` (`0065d5e0`). Answers `this`.
 pub fn morphs_new(e: &mut Engine, this: u32) -> u32 {
-    vector_new(e, this, BUY_0065D5E0)
+    vector_new(e, this, MORPHS_BUY)
 }
 
 // Typed from 0065cbd0
 /// The tri data's morph vector (+0xd8): its destructor (unnamed in the engine map): `_Tidy`
 /// (`0065d660`), then the base's destructor.
 pub fn morphs_drop(e: &mut Engine, this: u32) {
-    vector_drop(e, this, TIDY_0065D660);
+    vector_drop(e, this, MORPHS_TIDY);
 }
 
 // Typed from 0065cf50
@@ -1168,7 +1171,7 @@ pub fn morphs_drop(e: &mut Engine, this: u32) {
 pub fn iterator_post_step(e: &mut Engine, this: u32, result: u32, _unused: u32) -> u32 {
     let first = e.mem.u32(this);
     let second = e.mem.u32(this.wrapping_add(4));
-    e.call(ITERATOR_STEP_0065DAE0, &args![this]);
+    e.call(ITERATOR_STEP, &args![this]);
     e.mem.set_u32(result, first);
     e.mem.set_u32(result.wrapping_add(4), second);
     result
@@ -1177,7 +1180,7 @@ pub fn iterator_post_step(e: &mut Engine, this: u32, result: u32, _unused: u32) 
 // Typed from 0065cf90
 /// An iterator's pre-increment (unnamed in the engine map; `thiscall`): `0065db40`, then `this`.
 pub fn iterator_pre_step(e: &mut Engine, this: u32) -> u32 {
-    e.call(ITERATOR_STEP_0065DB40, &args![this]);
+    e.call(ITERATOR_CONSTRUCT, &args![this]);
     this
 }
 

@@ -43,7 +43,7 @@ const CONTROL_LABEL: u32 = 0x20;
 /// The most linear controls a vector holds (`max_size()`).
 const CONTROL_MAXIMUM: u32 = 0x0444_4444;
 
-/// `fr2Assert` (`00aafb90`, `cdecl`: source file name, line) and `FanControls.cpp`'s name
+/// `fr2Assert` (`00aafb90`, `cdecl`: source file name, line) and the `FanControls` source file's name
 /// (`010a2c5c`).
 const FR2_ASSERT: u32 = 0x00aa_fb90;
 const FAN_CONTROLS_SOURCE: u32 = 0x010a_2c5c;
@@ -139,7 +139,7 @@ impl Arg for ControlWords {
     }
 }
 
-/// `fr2Assert(FanControls.cpp, line)`.
+/// `fr2Assert(FanControls, line)`.
 fn assert_line(e: &mut Engine, line: u32) {
     e.call(FR2_ASSERT, &args![FAN_CONTROLS_SOURCE, line]);
 }
@@ -238,7 +238,7 @@ fn scale_assign(e: &mut Engine, this: u32, scale: u32) {
 }
 
 /// A matrix's norm through `sqrt`: the norm (`006588a0`) stored as a float, passed as a `double`
-/// to `sqrt`, and the result stored as a float; it asserts (`fr2Assert(FanControls.cpp, line)`)
+/// to `sqrt`, and the result stored as a float; it asserts (`fr2Assert(FanControls, line)`)
 /// unless the result is above 0.001.
 #[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe's flag test.
 fn checked_norm(e: &mut Engine, matrix: u32, line: u32) -> u32 {
@@ -511,8 +511,8 @@ fn divided_by_root(e: &mut Engine, numerator: u32, count: f64) -> u32 {
 
 // Typed from 00aabdb0
 /// One control's value (`thiscall`, four words: the group (below 5), two indices (below 2) and a
-/// table of 0x40-byte vectors; `ST0`). Each bound that is not met asserts (`fr2Assert(FanControls
-/// .cpp, 0xc6 / 0xc7 / 0xc8)`). An unloaded group set (byte +0 is 0) gives 0.0. Otherwise the
+/// table of 0x40-byte vectors; `ST0`). Each bound that is not met asserts (`fr2Assert(FanControls,
+/// 0xc6 / 0xc7 / 0xc8)`). An unloaded group set (byte +0 is 0) gives 0.0. Otherwise the
 /// control at `+0x324 + group * 0xA0 + i * 0x50 + j * 0x28` times `table + j * 0x40`
 /// ([`matrix::product`]) gives its first float, the product is freed (`0065f240` and the memory
 /// manager), and the control's offset (+0x24) is added.
