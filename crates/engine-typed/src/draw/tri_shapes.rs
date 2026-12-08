@@ -523,10 +523,11 @@ pub fn segmented_load_binary(e: &mut Engine, this: Ptr<BSSegmentedTriShape>, str
     if old != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, old]);
     }
-    // The shared per-segment size word (+0) and the argument word (+4).
-    e.with_stack(2 * WORD_SIZE, |e, frame| {
+    // The shared per-segment size word (+0), the return address's place (+4) and the argument
+    // word (+8), as the exe's frame has them.
+    e.with_stack(3 * WORD_SIZE, |e, frame| {
         let sizes = frame.addr();
-        let argument = frame.addr() + WORD_SIZE;
+        let argument = frame.addr() + 2 * WORD_SIZE;
         e.mem.set_u32(argument, stream.addr());
         let count_at = this.addr() + NUM_SEGMENTS;
         stream_move(e, stream, READ, count_at, WORD_SIZE, argument);

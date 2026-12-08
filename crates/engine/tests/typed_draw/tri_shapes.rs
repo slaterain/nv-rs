@@ -727,7 +727,7 @@ fn segmented_load_binary_stack_words() {
     let argument = log[0][1];
     assert_eq!(log[0][2], 4);
     let shared = log[1][1];
-    assert_ne!(argument, shared);
+    assert_eq!(argument, shared + 8);
     for (k, read) in log[1..].chunks(3).enumerate() {
         assert_eq!(read[0][0], argument, "segment {k}: the dropped byte");
         assert!(

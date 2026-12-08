@@ -252,11 +252,12 @@ pub fn bs_segmented_tri_shape_load_binary(
     if old != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, old]);
     }
-    // The exe's frame: the shared per-segment element size word (+0) and the argument
-    // word (+4, the stream; the count's element size, then the dropped byte).
-    e.with_stack(8, |e, frame| {
+    // The exe's frame: the shared per-segment element size word (+0), the return address's
+    // place (+4) and the argument word (+8: the stream, the count's element size, then the
+    // dropped byte).
+    e.with_stack(0xc, |e, frame| {
         let sizes = frame.addr();
-        let argument = frame.addr() + 4;
+        let argument = frame.addr() + 8;
         e.mem.set_u32(argument, stream.addr());
         stream_read(e, stream, this.addr() + 0xc8, 4, argument);
         let count = e.get(this, BSSegmentedTriShape::iNumSegments);
@@ -898,7 +899,7 @@ mod n014_tests {
         assert_eq!(log.len(), 1 + 3 * 2);
         let argument = log[0].1;
         let shared = log[1].1;
-        assert_ne!(argument, shared);
+        assert_eq!(argument, shared + 8);
         for segment in log[1..].chunks(3) {
             assert_eq!(segment[0].0, argument);
             assert!(segment.iter().all(|read| read.1 == shared));
