@@ -97,7 +97,7 @@ pub fn fn_0044ee40(e: &mut Engine, this: u32) {
             .mem
             .u32(pairs.wrapping_add(index.wrapping_mul(8)).wrapping_add(4));
         if object != 0 {
-            fn_0044f3b0(e, Ptr::new(object), 1);
+            e.call(0x0044_f3b0, &args![object, 1u32]);
         }
         index += 1;
     }
@@ -146,7 +146,7 @@ fn rebuild(
         e.call(SCOPE_BEGIN, &args![scope, 6u32, 1u32, 0x0101_73f8u32, line]);
         // Two words per bucket (`SHL 1`) or three (`IMUL 3`).
         let map = e.mem.u32(this);
-        let buckets = fn_0044f3e0(e, map);
+        let buckets = e.call(0x0044_f3e0, &args![map]).u32();
         let words = if triple {
             buckets.wrapping_mul(3)
         } else {
@@ -242,7 +242,7 @@ pub fn fn_0044f200(e: &mut Engine, this: u32) {
 /// `fn_0044eed0` while the count at +0xC is not zero.
 pub fn fn_0044f400(e: &mut Engine, this: u32) {
     while e.mem.u32(this + 0xc) != 0 {
-        fn_0044eed0(e, this);
+        e.call(0x0044_eed0, &args![this]);
     }
 }
 

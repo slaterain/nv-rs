@@ -10,7 +10,7 @@ use super::{
     branch, frond_leaf_geometry, geometry, idv_random, indexedgeometry, run_00b0eca0, speedtreert,
     spline, tree_file, FAMILY,
 };
-use crate::{crt, forms, image, scene};
+use crate::{crt, forms, image, lockfree, scene};
 use engine_core::abi::OneWord;
 use engine_core::abi::{Arg, Words};
 use engine_core::ptr::{Inline, Ptr};
@@ -70,8 +70,7 @@ const DEFAULT_REACHED_MESSAGE: u32 = 0x010a_55f8;
 /// The destructor the linker shares between the empty classes (`CVec`, `CIdvRandom`): it does
 /// nothing (`00aa7830`).
 const TRIVIAL_DESTRUCTOR: u32 = 0x00aa_7830;
-/// The float-vector copy and uninitialised copy helpers used by `00b1d5d0`.
-const FLOAT_COPY_RANGE: u32 = 0x0044_d600;
+/// The float-vector uninitialised copy helper used by `00b1d5d0`.
 const FLOAT_CONSTRUCT_RANGE: u32 = 0x0060_c320;
 /// The most elements the guide vector (`0xFFFFFFFF / 0x38`) and the texture vector
 /// (`0xFFFFFFFF / 0x2C`) can hold.
@@ -3308,7 +3307,11 @@ pub fn assign_float_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             e.mem.u32(o + 0x10),
             e.mem.u32(t + 0x0C),
         );
-        e.call(FLOAT_COPY_RANGE, &args![first, last, target]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_d600,
+            lockfree::library::copy_range(e, first, last, target)
+        );
         let end = e
             .mem
             .u32(t + 0x0C)
@@ -3323,7 +3326,11 @@ pub fn assign_float_vector(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
             .u32(o + 0x0C)
             .wrapping_add(vector_len(e, t, 4).wrapping_mul(4));
         let (first, target) = (e.mem.u32(o + 0x0C), e.mem.u32(t + 0x0C));
-        e.call(FLOAT_COPY_RANGE, &args![first, middle, target]);
+        typed_call!(
+            lockfree::FAMILY,
+            0x0044_d600,
+            lockfree::library::copy_range(e, first, middle, target)
+        );
         let (end, last) = (e.mem.u32(t + 0x10), e.mem.u32(o + 0x10));
         let result = e
             .call(FLOAT_CONSTRUCT_RANGE, &args![middle, last, end, t + 8])

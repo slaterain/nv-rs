@@ -18,6 +18,17 @@ use engine_typed::speedtree::{
 };
 use engine_typed::{crt, forms};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 const LOG: u32 = 0x0300_0000;
 const STATES: &[u32] = &[1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
@@ -830,6 +841,7 @@ fn strip_vectors_remap_texture_coords() {
         0x00b3_1070,
         strip_vectors::remap_texture_coords(Ptr<parts_layout::CIndexedGeometry>, u8, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1070, true)
     .run()
     .assert_same();
@@ -838,6 +850,7 @@ fn strip_vectors_remap_texture_coords() {
 #[test]
 fn strip_vectors_construct_counts() {
     Diff::new(entry!(0x00b3_11b0, strip_vectors::construct_counts(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_11b0, false)
         .run()
         .assert_same();
@@ -849,6 +862,7 @@ fn strip_vectors_word_element_at() {
         0x00b3_1230,
         strip_vectors::word_element_at(Ptr<parts_layout::StlVector>, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1230, false)
     .run()
     .assert_same();
@@ -860,6 +874,7 @@ fn strip_vectors_construct_rows() {
         0x00b3_1270,
         strip_vectors::construct_rows(Ptr<parts_layout::StlVector>) -> Ptr<parts_layout::StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1270, false)
     .run()
     .assert_same();
@@ -868,6 +883,7 @@ fn strip_vectors_construct_rows() {
 #[test]
 fn strip_vectors_construct_lengths() {
     Diff::new(entry!(0x00b3_1350, strip_vectors::construct_lengths(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_1350, false)
         .run()
         .assert_same();
@@ -879,6 +895,7 @@ fn strip_vectors_destroy_lengths() {
         0x00b3_1480,
         strip_vectors::destroy_lengths(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1480, false)
     .run()
     .assert_same();
@@ -893,6 +910,7 @@ fn strip_vectors_assign_lengths() {
             Ptr<parts_layout::StlVector>,
         ) -> Ptr<parts_layout::StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_14f0, false)
     .run()
     .assert_same();
@@ -904,6 +922,7 @@ fn strip_vectors_row_at() {
         0x00b3_19a0,
         strip_vectors::row_at(Ptr<parts_layout::StlVector>, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_19a0, false)
     .run()
     .assert_same();
@@ -915,6 +934,7 @@ fn strip_vectors_clear_lengths() {
         0x00b3_19e0,
         strip_vectors::clear_lengths(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_19e0, false)
     .run()
     .assert_same();
@@ -923,6 +943,7 @@ fn strip_vectors_clear_lengths() {
 #[test]
 fn strip_vectors_construct_strips() {
     Diff::new(entry!(0x00b3_1ad0, strip_vectors::construct_strips(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_1ad0, false)
         .run()
         .assert_same();
@@ -934,6 +955,7 @@ fn strip_vectors_destroy_strips() {
         0x00b3_1c00,
         strip_vectors::destroy_strips(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1c00, false)
     .run()
     .assert_same();
@@ -948,6 +970,7 @@ fn strip_vectors_assign_strips() {
             Ptr<parts_layout::StlVector>,
         ) -> Ptr<parts_layout::StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_1c70, false)
     .run()
     .assert_same();
@@ -959,6 +982,7 @@ fn strip_vectors_clear_strips() {
         0x00b3_2120,
         strip_vectors::clear_strips(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_2120, false)
     .run()
     .assert_same();
@@ -977,6 +1001,7 @@ fn geometry_storage_erase_elements() {
             u32,
         ) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_e250, false)
     .run()
     .assert_same();
@@ -985,6 +1010,7 @@ fn geometry_storage_erase_elements() {
 #[test]
 fn geometry_storage_advance_words() {
     Diff::new(entry!(0x00b2_e330, geometry_storage::advance_words(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b2_e330, false)
         .run()
         .assert_same();
@@ -993,6 +1019,7 @@ fn geometry_storage_advance_words() {
 #[test]
 fn geometry_storage_assign_range() {
     Diff::new(entry!(0x00b2_e3f0, geometry_storage::assign_range(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b2_e3f0, false)
         .run()
         .assert_same();
@@ -1001,6 +1028,7 @@ fn geometry_storage_assign_range() {
 #[test]
 fn geometry_storage_allocate_elements() {
     Diff::new(entry!(0x00b2_e4a0, geometry_storage::allocate_elements(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b2_e4a0, false)
         .run()
         .assert_same();
@@ -1011,6 +1039,7 @@ fn geometry_storage_copy_elements() {
     Diff::new(
         entry!(0x00b2_e500, geometry_storage::copy_elements(u32, u32, u32, u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_e500, false)
     .run()
     .assert_same();
@@ -1021,6 +1050,7 @@ fn geometry_storage_construct_range() {
     Diff::new(
         entry!(0x00b2_e570, geometry_storage::construct_range(u32, u32, u32, u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_e570, false)
     .run()
     .assert_same();
@@ -1029,6 +1059,7 @@ fn geometry_storage_construct_range() {
 #[test]
 fn geometry_storage_assign_element() {
     Diff::new(entry!(0x00b2_e680, geometry_storage::assign_element(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b2_e680, true)
         .run()
         .assert_same();
@@ -1037,6 +1068,7 @@ fn geometry_storage_assign_element() {
 #[test]
 fn geometry_storage_copy_element() {
     Diff::new(entry!(0x00b2_e740, geometry_storage::copy_leaf_texture(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b2_e740, true)
         .run()
         .assert_same();
@@ -1052,6 +1084,7 @@ fn geometry_storage_construct() {
             u8,
         ) -> Ptr<parts_layout::CIndexedGeometry>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_e810, false)
     .run()
     .assert_same();
@@ -1063,6 +1096,7 @@ fn geometry_storage_destruct() {
         0x00b2_e9c0,
         geometry_storage::destruct(Ptr<parts_layout::CIndexedGeometry>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_e9c0, false)
     .run()
     .assert_same();
@@ -1074,6 +1108,7 @@ fn geometry_storage_join_strips() {
         0x00b2_ed70,
         geometry_storage::join_strips(Ptr<parts_layout::CIndexedGeometry>, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_ed70, false)
     .run()
     .assert_same();
@@ -1085,6 +1120,7 @@ fn geometry_storage_compute_extents() {
         0x00b2_fa30,
         geometry_storage::compute_extents(Ptr<parts_layout::CIndexedGeometry>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b2_fa30, true)
     .run()
     .assert_same();
@@ -1096,6 +1132,7 @@ fn branchinfo_construct() {
         0x00b3_f310,
         branchinfo::construct(Ptr<branchinfo::SIdvBranchInfo>) -> Ptr<branchinfo::SIdvBranchInfo>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_f310, false)
     .run()
     .assert_same();
@@ -1107,6 +1144,7 @@ fn branchinfo_destructor() {
         0x00b3_f620,
         branchinfo::destructor(Ptr<branchinfo::SIdvBranchInfo>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_f620, false)
     .run()
     .assert_same();
@@ -1118,6 +1156,7 @@ fn branchinfo_set_disturbance() {
         0x00b3_fc80,
         branchinfo::set_disturbance(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_fc80, false)
     .run()
     .assert_same();
@@ -1129,6 +1168,7 @@ fn branchinfo_set_gravity() {
         0x00b3_fcf0,
         branchinfo::set_gravity(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_fcf0, false)
     .run()
     .assert_same();
@@ -1140,6 +1180,7 @@ fn branchinfo_set_flexibility() {
         0x00b3_fd60,
         branchinfo::set_flexibility(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_fd60, false)
     .run()
     .assert_same();
@@ -1151,6 +1192,7 @@ fn branchinfo_set_flexibility_scale() {
         0x00b3_fdd0,
         branchinfo::set_flexibility_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_fdd0, false)
     .run()
     .assert_same();
@@ -1162,6 +1204,7 @@ fn branchinfo_set_length() {
         0x00b3_fe40,
         branchinfo::set_length(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_fe40, false)
     .run()
     .assert_same();
@@ -1173,6 +1216,7 @@ fn branchinfo_set_radius() {
         0x00b3_feb0,
         branchinfo::set_radius(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_feb0, false)
     .run()
     .assert_same();
@@ -1184,6 +1228,7 @@ fn branchinfo_set_radius_scale() {
         0x00b3_ff20,
         branchinfo::set_radius_scale(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_ff20, false)
     .run()
     .assert_same();
@@ -1195,6 +1240,7 @@ fn branchinfo_set_start_angle() {
         0x00b3_ff90,
         branchinfo::set_start_angle(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_ff90, false)
     .run()
     .assert_same();
@@ -1206,6 +1252,7 @@ fn branchinfo_set_angle_profile() {
         0x00b4_0000,
         branchinfo::set_angle_profile(Ptr<branchinfo::SIdvBranchInfo>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_0000, false)
     .run()
     .assert_same();
@@ -1214,6 +1261,7 @@ fn branchinfo_set_angle_profile() {
 #[test]
 fn branchinfo_parse() {
     Diff::new(entry!(0x00b3_f8e0, branchinfo::parse(Ptr) -> Ptr<branchinfo::SIdvBranchInfo>))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_f8e0, false)
         .run()
         .assert_same();
@@ -1222,6 +1270,7 @@ fn branchinfo_parse() {
 #[test]
 fn basic_vectors_free_proxy() {
     Diff::new(entry!(0x00b0_e1a0, basic_vectors::free_proxy(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b0_e1a0, false)
         .run()
         .assert_same();
@@ -1233,6 +1282,7 @@ fn basic_vectors_resize_bytes() {
         0x00b0_e200,
         basic_vectors::resize_bytes(Ptr<parts_layout::StlVector>, u32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e200, false)
     .run()
     .assert_same();
@@ -1244,6 +1294,7 @@ fn basic_vectors_insert_byte() {
         0x00b0_e3e0,
         basic_vectors::insert_byte(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e3e0, false)
     .run()
     .assert_same();
@@ -1255,6 +1306,7 @@ fn basic_vectors_erase_bytes() {
         0x00b0_e510,
         basic_vectors::erase_bytes(Ptr<parts_layout::StlVector>, Ptr, u32, u32, u32, u32) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e510, false)
     .run()
     .assert_same();
@@ -1266,6 +1318,7 @@ fn basic_vectors_insert_int() {
         0x00b0_e600,
         basic_vectors::insert_int(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e600, false)
     .run()
     .assert_same();
@@ -1277,6 +1330,7 @@ fn basic_vectors_buy_ints() {
         0x00b0_e730,
         basic_vectors::buy_ints(Ptr<parts_layout::StlVector>, u32) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e730, false)
     .run()
     .assert_same();
@@ -1288,6 +1342,7 @@ fn basic_vectors_tidy_ints() {
         0x00b0_e7f0,
         basic_vectors::tidy_ints(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e7f0, false)
     .run()
     .assert_same();
@@ -1299,6 +1354,7 @@ fn basic_vectors_insert_struct() {
         0x00b0_e880,
         basic_vectors::insert_struct(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e880, false)
     .run()
     .assert_same();
@@ -1310,6 +1366,7 @@ fn basic_vectors_buy_structs() {
         0x00b0_e9c0,
         basic_vectors::buy_structs(Ptr<parts_layout::StlVector>, u32) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_e9c0, false)
     .run()
     .assert_same();
@@ -1321,6 +1378,7 @@ fn basic_vectors_tidy_structs() {
         0x00b0_ea80,
         basic_vectors::tidy_structs(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b0_ea80, false)
     .run()
     .assert_same();
@@ -1329,6 +1387,7 @@ fn basic_vectors_tidy_structs() {
 #[test]
 fn extents_construct_vtable() {
     Diff::new(entry!(0x00b3_c910, extents::construct_vtable(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_c910, false)
         .run()
         .assert_same();
@@ -1337,6 +1396,7 @@ fn extents_construct_vtable() {
 #[test]
 fn extents_construct_box() {
     Diff::new(entry!(0x00b3_c930, extents::construct_box(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_c930, false)
         .run()
         .assert_same();
@@ -1345,6 +1405,7 @@ fn extents_construct_box() {
 #[test]
 fn extents_union_boxes() {
     Diff::new(entry!(0x00b3_c9a0, extents::union_boxes(Ptr, Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_c9a0, true)
         .run()
         .assert_same();
@@ -1353,6 +1414,7 @@ fn extents_union_boxes() {
 #[test]
 fn extents_include_point() {
     Diff::new(entry!(0x00b3_caa0, extents::include_point(Ptr, Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_caa0, true)
         .run()
         .assert_same();
@@ -1361,6 +1423,7 @@ fn extents_include_point() {
 #[test]
 fn extents_reset_box() {
     Diff::new(entry!(0x00b3_cc30, extents::reset_box(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_cc30, false)
         .run()
         .assert_same();
@@ -1369,6 +1432,7 @@ fn extents_reset_box() {
 #[test]
 fn extents_construct_matrix() {
     Diff::new(entry!(0x00b3_ccb0, extents::construct_matrix(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_ccb0, false)
         .run()
         .assert_same();
@@ -1377,6 +1441,7 @@ fn extents_construct_matrix() {
 #[test]
 fn extents_identity() {
     Diff::new(entry!(0x00b3_ccd0, extents::identity(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_ccd0, false)
         .run()
         .assert_same();
@@ -1385,6 +1450,7 @@ fn extents_identity() {
 #[test]
 fn extents_construct_owner() {
     Diff::new(entry!(0x00b3_cd60, extents::construct_owner(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_cd60, false)
         .run()
         .assert_same();
@@ -1393,6 +1459,7 @@ fn extents_construct_owner() {
 #[test]
 fn extents_destroy_owner() {
     Diff::new(entry!(0x00b3_ce30, extents::destroy_owner(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_ce30, false)
         .run()
         .assert_same();
@@ -1407,6 +1474,7 @@ fn billboardleaf_scalar_deleting_destructor() {
             u32,
         ) -> Ptr<billboardleaf::CBillboardLeaf>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_f070, false)
     .run()
     .assert_same();
@@ -1420,6 +1488,7 @@ fn billboardleaf_construct() {
             Ptr<billboardleaf::CBillboardLeaf>,
         ) -> Ptr<billboardleaf::CBillboardLeaf>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_0150, false)
     .run()
     .assert_same();
@@ -1431,6 +1500,7 @@ fn billboardleaf_adjust_static_lighting() {
         0x00b4_0210,
         billboardleaf::adjust_static_lighting(Ptr<billboardleaf::CBillboardLeaf>, Ptr, Ptr, f32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_0210, true)
     .run()
     .assert_same();
@@ -1445,6 +1515,7 @@ fn billboardleaf_assign() {
             Ptr<billboardleaf::CBillboardLeaf>,
         ) -> Ptr<billboardleaf::CBillboardLeaf>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_02d0, true)
     .run()
     .assert_same();
@@ -1458,6 +1529,7 @@ fn billboardleaf_clone_leaf() {
             Ptr<billboardleaf::CBillboardLeaf>,
         ) -> Ptr<billboardleaf::CBillboardLeaf>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_03a0, true)
     .run()
     .assert_same();
@@ -1469,6 +1541,7 @@ fn billboardleaf_get_color() {
         0x00b4_0430,
         billboardleaf::get_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_0430, false)
     .run()
     .assert_same();
@@ -1480,6 +1553,7 @@ fn billboardleaf_set_color() {
         0x00b4_04c0,
         billboardleaf::set_color(Ptr<billboardleaf::CBillboardLeaf>, Ptr, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_04c0, true)
     .run()
     .assert_same();
@@ -1493,6 +1567,7 @@ fn billboardleaf_parse() {
             Ptr<billboardleaf::CTreeFileAccess>,
         ) -> Ptr<billboardleaf::CBillboardLeaf>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_05c0, false)
     .run()
     .assert_same();
@@ -1504,6 +1579,7 @@ fn billboardleaf_read_byte() {
         0x00b4_0800,
         billboardleaf::read_byte(Ptr<billboardleaf::CTreeFileAccess>) -> u8
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b4_0800, false)
     .run()
     .assert_same();
@@ -1515,6 +1591,7 @@ fn texture_vectors_tidy() {
         0x00b3_db50,
         texture_vectors::tidy(Ptr<parts_layout::StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_db50, false)
     .run()
     .assert_same();
@@ -1526,6 +1603,7 @@ fn texture_vectors_insert() {
         0x00b3_dbd0,
         texture_vectors::insert(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_dbd0, false)
     .run()
     .assert_same();
@@ -1534,6 +1612,7 @@ fn texture_vectors_insert() {
 #[test]
 fn texture_vectors_advance() {
     Diff::new(entry!(0x00b3_e390, texture_vectors::advance(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_e390, false)
         .run()
         .assert_same();
@@ -1542,6 +1621,7 @@ fn texture_vectors_advance() {
 #[test]
 fn texture_vectors_copy_head() {
     Diff::new(entry!(0x00b3_e450, texture_vectors::copy_head(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_e450, false)
         .run()
         .assert_same();
@@ -1550,6 +1630,7 @@ fn texture_vectors_copy_head() {
 #[test]
 fn texture_vectors_copy_tail() {
     Diff::new(entry!(0x00b3_e4a0, texture_vectors::copy_tail(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_e4a0, false)
         .run()
         .assert_same();
@@ -1560,6 +1641,7 @@ fn texture_vectors_copy_backward() {
     Diff::new(
         entry!(0x00b3_e520, texture_vectors::copy_backward(u32, u32, u32, u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_e520, false)
     .run()
     .assert_same();
@@ -1571,6 +1653,7 @@ fn texture_vectors_fill_elements() {
         0x00b3_e5b0,
         texture_vectors::fill_texture_elements(u32, u32, Ptr, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b3_e5b0, false)
     .run()
     .assert_same();
@@ -1579,6 +1662,7 @@ fn texture_vectors_fill_elements() {
 #[test]
 fn texture_vectors_construct_frame() {
     Diff::new(entry!(0x00b3_e6c0, texture_vectors::construct_frame(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b3_e6c0, false)
         .run()
         .assert_same();
@@ -1590,6 +1674,7 @@ fn flare_vectors_insert_word() {
         0x00b1_56b0,
         flare_vectors::insert_word(Ptr<parts_layout::StlVector>, Ptr, u32, u32, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b1_56b0, false)
     .run()
     .assert_same();
@@ -1601,6 +1686,7 @@ fn flare_vectors_insert_flares() {
         0x00b1_57e0,
         flare_vectors::insert_flares(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b1_57e0, false)
     .run()
     .assert_same();
@@ -1612,6 +1698,7 @@ fn flare_vectors_insert_words() {
         0x00b1_6070,
         flare_vectors::insert_words(Ptr<parts_layout::StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .parts(0x00b1_6070, false)
     .run()
     .assert_same();
@@ -1620,6 +1707,7 @@ fn flare_vectors_insert_words() {
 #[test]
 fn flare_vectors_fill_words() {
     Diff::new(entry!(0x00b1_67e0, flare_vectors::fill_words(Ptr, u32, u32, Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b1_67e0, false)
         .run()
         .assert_same();
@@ -1628,6 +1716,7 @@ fn flare_vectors_fill_words() {
 #[test]
 fn flare_vectors_iterators_differ() {
     Diff::new(entry!(0x00b1_6830, flare_vectors::iterators_differ(Ptr, Ptr) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b1_6830, false)
         .run()
         .assert_same();
@@ -1636,6 +1725,7 @@ fn flare_vectors_iterators_differ() {
 #[test]
 fn flare_vectors_advance_flares() {
     Diff::new(entry!(0x00b1_6890, flare_vectors::advance_flares(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .parts(0x00b1_6890, false)
         .run()
         .assert_same();
@@ -1650,6 +1740,7 @@ fn rounding_remap_subnormal_product() {
             0x00b3_1070,
             strip_vectors::remap_texture_coords(Ptr<parts_layout::CIndexedGeometry>, u8, Ptr)
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
         .family(&crt::CRT)
@@ -1691,6 +1782,7 @@ fn rounding_billboard_lighting_factor() {
                 f32,
             )
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
         .family(&crt::CRT)
@@ -1757,6 +1849,7 @@ fn rounding_parts_float_stores() {
     for control in ROUNDING_BY_THREAD {
         for (address, function) in functions {
             Diff::new((address, function))
+                .goes_by_address(LOCKFREE_HELPERS)
                 .family(&speedtree::SPEEDTREE)
                 .family(&forms::FORMS)
                 .family(&crt::CRT)
@@ -1782,6 +1875,7 @@ fn extents_equal_signed_zeros() {
         entry!(0x00b3_caa0,extents::include_point(Ptr,Ptr,Ptr)->Ptr),
     ] {
         Diff::new((address, function))
+            .goes_by_address(LOCKFREE_HELPERS)
             .family(&speedtree::SPEEDTREE)
             .family(&leaf::LEAVES)
             .inputs(&[Input::Flag])
@@ -1806,6 +1900,7 @@ fn remap_nan_operand_choice() {
         0x00b3_1070,
         strip_vectors::remap_texture_coords(Ptr<parts_layout::CIndexedGeometry>, u8, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .family(&speedtree::SPEEDTREE)
     .family(&forms::FORMS)
     .family(&crt::CRT)

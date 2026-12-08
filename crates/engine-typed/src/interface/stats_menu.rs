@@ -405,6 +405,23 @@ fn show_change(e: &mut Engine, tile: u32, up: bool) {
     tile_set_int(e, item, USER_1, 1);
 }
 
+/// `BSSimpleList<EffectItemData *>`'s constructor (`thiscall`), run on the list at +4.
+const STATUS_LIST_CONSTRUCT: u32 = 0x0096_a2d0;
+/// Where the status data list's embedded list starts.
+const STATUS_LIST: u32 = 4;
+
+// Typed from 00406db0
+/// The `StatsMenu::StatusDataList` constructor (`thiscall`): the embedded list at +4 built
+/// (`0096a2d0`), then the vtable. Returns `this`.
+pub fn status_data_list_new(e: &mut Engine, this: Ptr) -> Ptr {
+    e.call(
+        STATUS_LIST_CONSTRUCT,
+        &args![this.addr().wrapping_add(STATUS_LIST)],
+    );
+    e.mem.set_u32(this.addr(), STATUS_DATA_LIST_VTABLE);
+    this
+}
+
 // Typed from 00406de0
 /// The `StatsMenu::StatusDataList` destructor: the vtable stored, the entries freed (`007e0850`),
 /// the embedded list destroyed (`0046ffb0` on `+4`).
@@ -3914,6 +3931,7 @@ fn append_entry(e: &mut Engine, description: u32, text: u32, entry: u32) {
 pub fn funcs() -> Vec<(u32, AbiFn)> {
     use engine_core::entry;
     vec![
+        entry!(0x0040_6db0, status_data_list_new(Ptr) -> Ptr),
         entry!(0x0040_6de0, fn_00406de0(Ptr)),
         entry!(0x007d_b1c0, fn_007db1c0() -> u32),
         entry!(0x007d_b250, fn_007db250(Ptr, u32, u32)),

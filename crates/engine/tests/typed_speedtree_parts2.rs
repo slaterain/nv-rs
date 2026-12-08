@@ -22,6 +22,17 @@ use engine_typed::speedtree::{
 };
 use engine_typed::{crt, forms, scene};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 const LOG: u32 = 0x0301_0000;
 const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
 /// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
@@ -224,6 +235,7 @@ fn float_and_integer_readers() {
         0x00b3_ed20,
         file_access::parse_float(Ptr<file_access::FileAccess>) -> f32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(inputs)
     .setup(read_setup)
@@ -233,6 +245,7 @@ fn float_and_integer_readers() {
         0x00b3_ed80,
         file_access::parse_int(Ptr<file_access::FileAccess>) -> i32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(inputs)
     .setup(read_setup)
@@ -242,6 +255,7 @@ fn float_and_integer_readers() {
         0x00b3_ede0,
         file_access::parse_int_and_skip(Ptr<file_access::FileAccess>) -> i32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(inputs)
     .setup(read_setup)
@@ -251,6 +265,7 @@ fn float_and_integer_readers() {
         0x00b3_efe0,
         file_access::peek_int(Ptr<file_access::FileAccess>) -> i32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(inputs)
     .setup(read_setup)
@@ -260,6 +275,7 @@ fn float_and_integer_readers() {
         0x00b3_ef80,
         file_access::parse_vector(Ptr<file_access::FileAccess>, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1]), Input::F32])
     .setup(|e, c| {
@@ -277,6 +293,7 @@ fn counted_strings() {
         0x00b3_ee40,
         file_access::parse_string(Ptr<file_access::FileAccess>, Ptr) -> Ptr
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .inputs(&[Input::Of(&[0, 3, 21, u32::MAX])])
     .setup(|e, c| {
@@ -321,6 +338,7 @@ fn storage_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn vector_storage_counts() {
     Diff::new(entry!(0x00b1_fbe0, vector_storage::buy_triples(Ptr, u32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .inputs(&[Input::Of(&[0, 3, 0x1555_5556])])
         .setup(storage_setup)
@@ -328,6 +346,7 @@ fn vector_storage_counts() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_f590, vector_storage::buy_records(Ptr, u32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .inputs(&[Input::Of(&[0, 3, 0x0aaa_aaab])])
         .setup(storage_setup)
@@ -335,6 +354,7 @@ fn vector_storage_counts() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_eb00, vector_storage::buy_nested_records(Ptr, u32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .inputs(&[Input::Of(&[0, 3, 0x0492_4925])])
         .setup(storage_setup)
@@ -342,6 +362,7 @@ fn vector_storage_counts() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b2_e080, vector_storage::buy_string_records(Ptr, u32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .inputs(&[Input::Of(&[0, 3, 0x030c_30c4])])
         .setup(storage_setup)
@@ -361,18 +382,21 @@ fn vector_constructor(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn vector_constructors() {
     Diff::new(entry!(0x00b0_dce0, vector_storage::construct_words(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(vector_constructor)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_e3e0, vector_storage::construct_triples(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(vector_constructor)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_d830, vector_storage::construct_string_records(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(vector_constructor)
@@ -391,18 +415,21 @@ fn record_range_setup(e: &mut Engine, c: &Case, width: u32) -> Vec<u32> {
 #[test]
 fn vector_tidy() {
     Diff::new(entry!(0x00b1_fca0, vector_storage::tidy_triples(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| record_range_setup(e, c, 12))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_fe80, vector_storage::tidy_records(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| record_range_setup(e, c, 24))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_e5d0, vector_storage::destroy_records(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| record_range_setup(e, c, 24))
@@ -412,6 +439,7 @@ fn vector_tidy() {
         0x00b1_ec70,
         vector_storage::tidy_nested_records(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(FILE_TOKENS)])
     .setup(|e, c| record_range_setup(e, c, 56))
@@ -425,6 +453,7 @@ fn checked_vector_ranges() {
         0x00b1_ebc0,
         vector_storage::destroy_nested_range(Ptr, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
@@ -441,6 +470,7 @@ fn checked_vector_ranges() {
         0x00b2_e140,
         vector_storage::destroy_string_range(Ptr, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .inputs(&[Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
@@ -451,6 +481,7 @@ fn checked_vector_ranges() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b3_d800, vector_storage::destroy_string_record(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .setup(|e, _| {
             world(e);
@@ -462,6 +493,7 @@ fn checked_vector_ranges() {
         0x00b2_df90,
         vector_storage::clear_string_records(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .inputs(&[Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
@@ -511,12 +543,14 @@ fn insert_setup(e: &mut Engine, c: &Case, width: u32) -> Vec<u32> {
 #[test]
 fn vector_insert_offsets() {
     Diff::new(entry!(0x00b1_fab0, vector_storage::insert_triple(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| insert_setup(e, c, 12))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_fd50, vector_storage::insert_record(Ptr, Ptr, u32, u32, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .goes_by_address(&[0x0044_9fd0, 0x0044_a240])
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -539,18 +573,21 @@ fn push_setup(e: &mut Engine, c: &Case, width: u32) -> Vec<u32> {
 #[test]
 fn append_and_erase() {
     Diff::new(entry!(0x00b0_ddc0, vector_storage::push_word(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| push_setup(e, c, 4))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b1_e4c0, vector_storage::push_triple(Ptr, Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| push_setup(e, c, 12))
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_df00, vector_storage::erase_word(Ptr, Ptr, u32, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(FILE_TOKENS)])
         .setup(|e, c| {
@@ -588,6 +625,7 @@ fn checked_iterator_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn checked_word_iterators() {
     Diff::new(entry!(0x00b2_ab50, tree_setup::iterator_deref(Ptr) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(checked_iterator_setup)
@@ -595,6 +633,7 @@ fn checked_word_iterators() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b2_abc0, tree_setup::iterator_next(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
         .setup(checked_iterator_setup)
@@ -602,6 +641,7 @@ fn checked_word_iterators() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b2_ac30, tree_setup::iterators_equal(Ptr, Ptr) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| {
@@ -640,6 +680,7 @@ fn strip_release() {
         0x00b3_0c80,
         geometry_access::release_lod_strips(Ptr, u16)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(FILE_TOKENS), Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
@@ -653,6 +694,7 @@ fn strip_release() {
         0x00b3_0da0,
         geometry_access::release_all_strips(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(FILE_TOKENS)])
     .setup(strip_geometry)
@@ -673,12 +715,14 @@ fn coordinate_setup(e: &mut Engine, c: &Case) -> Vec<u32> {
 fn vertex_coordinate_addresses() {
     let inputs = &[Input::Flag, Input::Word];
     Diff::new(entry!(0x00b3_0f80, geometry_access::coordinates(Ptr, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(inputs)
         .setup(coordinate_setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_0fd0, geometry_access::texture_coordinates(Ptr, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(inputs)
         .setup(coordinate_setup)
@@ -689,6 +733,7 @@ fn vertex_coordinate_addresses() {
 #[test]
 fn texture_orientation() {
     Diff::new(entry!(0x00b0_d7a0, geometry_access::texture_flip() -> u8))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Word])
         .setup(|e, c| {
@@ -699,6 +744,7 @@ fn texture_orientation() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b0_d7b0, geometry_access::set_texture_flip(u8)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Word])
         .setup(|e, c| {
@@ -717,6 +763,7 @@ fn camera_setup(e: &mut Engine, _: &Case) -> Vec<u32> {
 #[test]
 fn camera_assignment_preserves_raw_position_words_and_vtable() {
     Diff::new(entry!(0x00b3_f0c0, camera::assign_camera_position(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case| {
@@ -750,11 +797,13 @@ fn camera_assignment_preserves_raw_position_words_and_vtable() {
 #[test]
 fn camera_and_leaf_constructors() {
     Diff::new(entry!(0x00b3_f030, camera::construct_camera(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .setup(camera_setup)
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_f0a0, camera::destroy_camera(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .setup(camera_setup)
         .run()
@@ -762,6 +811,7 @@ fn camera_and_leaf_constructors() {
     Diff::new(
         entry!(0x00b4_0070, camera::construct_billboard_leaf(Ptr, Ptr, u8, u8, f32, u32) -> Ptr),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .max_cases(64)
     .inputs(&[Input::F32, Input::Word, Input::Word])
@@ -780,6 +830,7 @@ fn camera_and_leaf_constructors() {
     .run()
     .assert_same();
     Diff::new(entry!(0x00b2_ac80, tree_setup::construct(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .family(&crt::CRT)
         .inputs(&[Input::Flag])
@@ -799,6 +850,7 @@ fn camera_and_leaf_constructors() {
         0x00b2_daf0,
         tree_setup::parse_tree_word(Ptr, Ptr<file_access::FileAccess>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Word])
     .setup(|e, c| {
@@ -825,17 +877,20 @@ fn exception(e: &mut Engine) -> u32 {
 #[test]
 fn file_exception_lifetimes() {
     Diff::new(entry!(0x00b3_c3b0, file_error::destruct(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .setup(|e, _| vec![exception(e)])
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_c3f0, file_error::deleting_destructor(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| vec![exception(e), c.word(0)])
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_c440, file_error::copy_construct(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .setup(|e, _| {
             let this = exception(e);
@@ -852,17 +907,20 @@ fn file_exception_lifetimes() {
 #[test]
 fn cvec_construction_and_length() {
     Diff::new(entry!(0x00b3_c470, cvec::construct(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .setup(|e, _| vec![object(e, 24, &[0xdead_beef; 6])])
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_c4b0, cvec::construct_sized(Ptr, i32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 3, 5, 6, u32::MAX])])
         .setup(|e, c| vec![object(e, 24, &[0xdead_beef; 6]), c.word(0)])
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .family(&crt::CRT)
         .ignore_calls(SQRT_IN_PLACE)
@@ -889,6 +947,7 @@ fn cvec_construction_and_length() {
 #[test]
 fn cvec_length_rounding_by_thread() {
     Diff::new(entry!(0x00b3_c5a0, cvec::length(Ptr) -> f32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .family(&crt::CRT)
         .ignore_calls(SQRT_IN_PLACE)
@@ -912,12 +971,14 @@ fn cvec_length_rounding_by_thread() {
 #[test]
 fn wind_setup() {
     Diff::new(entry!(0x00b3_7570, wind::set_local_matrices(Ptr, u32, u32)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Word, Input::Word])
         .setup(|e, c| vec![e.mem.alloc(0x30), c.word(0), c.word(1)])
         .run()
         .assert_same();
     Diff::new(entry!(0x00b4_0850, wind::construct_info(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::F32])
         .setup(|e, c| {
@@ -928,6 +989,7 @@ fn wind_setup() {
         .run()
         .assert_same();
     Diff::new(entry!(0x00b3_7590, bezier_defaults::construct_spline(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .strings()
         .setup(|e, _| {
             world(e);
@@ -956,6 +1018,7 @@ fn wind_chunk() {
         0x00b4_08b0,
         wind::parse_info(Ptr, Ptr<file_access::FileAccess>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .max_cases(32)
     .inputs(&[Input::Of(FILE_TOKENS), Input::F32])
@@ -1000,6 +1063,7 @@ fn shadow_chunk() {
         0x00b3_e750,
         projectedshadow::parse(Ptr, Ptr<file_access::FileAccess>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .family(&crt::CRT)
     .inputs(&[Input::Flag, Input::F32])
@@ -1044,6 +1108,7 @@ fn shadow_chunk() {
 #[test]
 fn closest_point_on_shadow_axis() {
     Diff::new(entry!(0x00b3_ec40, projectedshadow::closest_point(Ptr, Ptr, Ptr, Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .family(&crt::CRT)
         .ignore_calls(SQRT_IN_PLACE)
@@ -1079,6 +1144,7 @@ fn shadow_texture_projection() {
         0x00b3_ea10,
         projectedshadow::compute_tex_coords(Ptr, Ptr, u32, u32, u32, f32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .family(&scene::SCENE)
     .family(&crt::CRT)
@@ -1129,6 +1195,7 @@ fn shadow_texture_projection() {
 #[test]
 fn vector_addition_rounding() {
     Diff::new(entry!(0x00b2_a1c0, lightingengine::add_vector(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .control_words(&ROUNDING_BY_THREAD)
         .max_cases(64)
@@ -1148,6 +1215,7 @@ fn static_leaf_lighting() {
         0x00b2_a210,
         lightingengine::compute_leaf_lighting(Ptr<lightingengine::CLightingEngine>, u32, u32, i32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .family(&scene::SCENE)
     .family(&crt::CRT)
@@ -1238,6 +1306,7 @@ fn lighting_chunk() {
         0x00b2_a940,
         lightingengine::parse(Ptr<lightingengine::CLightingEngine>, Ptr<file_access::FileAccess>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .max_cases(32)
     .inputs(&[Input::Flag, Input::F32])
@@ -1275,6 +1344,7 @@ fn leaf_table_allocations() {
         0x00b3_cf40,
         leafinfo::init_tables(Ptr<leafinfo::SIdvLeafInfo>, i32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .family(&crt::CRT)
     .inputs(&[
@@ -1309,6 +1379,7 @@ fn leaf_texture_constructor() {
             Ptr<leafinfo::SIdvLeafTexture>,
         ) -> Ptr<leafinfo::SIdvLeafTexture>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .inputs(&[Input::F32])
     .setup(|e, c| {
@@ -1326,6 +1397,7 @@ fn resize_leaf_textures() {
         0x00b3_d910,
         leafinfo::resize_textures(Ptr, u32, leafinfo::LeafTextureArg)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(FILE_TOKENS)])
     .setup(|e, c| {
@@ -1363,6 +1435,7 @@ fn leaf_chunks() {
         0x00b3_d1b0,
         leafinfo::parse(Ptr<leafinfo::SIdvLeafInfo>, Ptr<file_access::FileAccess>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .strings()
     .family(&crt::CRT)
     .max_cases(32)

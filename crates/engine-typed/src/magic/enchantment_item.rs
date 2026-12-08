@@ -19,6 +19,7 @@ use crate::draw::shapes;
 use crate::forms::tesform;
 use crate::{ai, draw, forms, image};
 use engine_core::prelude::*;
+use engine_core::x87::x87_store32;
 
 use super::{effect_item_list, FAMILY};
 
@@ -439,9 +440,53 @@ pub fn is_valid_effect_for_enchantment(e: &mut Engine, form: u32, extra: u32, ef
     }
 }
 
+/// `SpellItem`'s flag test (`0040e210`, `thiscall(item, mask)`), the two callees of its level
+/// (`00639b40`, `thiscall(item)`; `006491d0`, `cdecl(float)`), and the offsets of its `MagicItem`
+/// (+0x18) and `EffectItemList` (+0x24) parts.
+const SPELL_HAS_FLAG: u32 = 0x0040_e210;
+const SPELL_LEVEL_FIXED: u32 = 0x0063_9b40;
+const SPELL_LEVEL_OF_COST: u32 = 0x0064_91d0;
+const MAGIC_ITEM_PART: u32 = 0x18;
+const EFFECT_LIST_PART: u32 = 0x24;
+/// The flags the three slots test, and the effect list's slot whose float the level is made from.
+const FLAG_LEVEL_FIXED: u32 = 1;
+const FLAG_20: u32 = 0x20;
+const FLAG_40: u32 = 0x40;
+const SLOT_COST: u32 = 8;
+
+// Typed from 0040e600
+/// `SpellItem`'s level through its `EffectItemList` part (`thiscall(part)`): `00639b40` on the item
+/// when its flag 1 is set, else `006491d0` on the part's slot 8 float (0), stored as a float. Answers
+/// the `EAX` of whichever ran.
+pub fn spell_level(e: &mut Engine, this: u32) -> u32 {
+    let item = this.wrapping_sub(EFFECT_LIST_PART);
+    if e.call(SPELL_HAS_FLAG, &args![item, FLAG_LEVEL_FIXED]).u8() != 0 {
+        return e.call(SPELL_LEVEL_FIXED, &args![item]).u32();
+    }
+    let cost = e.vcall(this, SLOT_COST, &args![0u32]).f64();
+    e.call(SPELL_LEVEL_OF_COST, &args![x87_store32(cost)]).u32()
+}
+
+// Typed from 0040e650
+/// `SpellItem`'s flag 0x20 through its `MagicItem` part (`thiscall(part)`), the test's `AL`.
+pub fn spell_flag_20(e: &mut Engine, this: u32) -> bool {
+    let item = this.wrapping_sub(MAGIC_ITEM_PART);
+    e.call(SPELL_HAS_FLAG, &args![item, FLAG_20]).bool()
+}
+
+// Typed from 0040e670
+/// `SpellItem`'s flag 0x40 through its `MagicItem` part (`thiscall(part)`), the test's `EAX`.
+pub fn spell_flag_40(e: &mut Engine, this: u32) -> u32 {
+    let item = this.wrapping_sub(MAGIC_ITEM_PART);
+    e.call(SPELL_HAS_FLAG, &args![item, FLAG_40]).u32()
+}
+
 /// The unit's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x0040_e600, spell_level(u32) -> u32),
+        entry!(0x0040_e650, spell_flag_20(u32) -> bool),
+        entry!(0x0040_e670, spell_flag_40(u32) -> u32),
         entry!(
             0x0040_9080,
             new(Ptr<EnchantmentItem>) -> Ptr<EnchantmentItem>

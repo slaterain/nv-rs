@@ -56,12 +56,7 @@ const COPIED_WORDS: [(u32, u32); 14] = [
 
 /// Copies one word: `getter` on the source, `setter` on `this` with its `EAX`.
 fn copy_word(e: &mut Engine, this: Ptr, source: u32, (getter, setter): (u32, u32)) {
-    let value = if getter == 0x0040_77e0 {
-        // Same unit: a direct call.
-        fn_004077e0(e, Ptr::new(source)).addr()
-    } else {
-        e.call(getter, &args![source]).u32()
-    };
+    let value = e.call(getter, &args![source]).u32();
     e.call(setter, &args![this, value]);
 }
 

@@ -372,3 +372,63 @@ pub fn queue_reference(e: &mut Engine, this: u32, reference: u32, priority: u32,
         typed_call!(FAMILY, 0x0044_cbf0, task_pointer_release(e, holder));
     });
 }
+
+/// The counted semaphore's wait (`004424e0`) and release (`00442550`), each `thiscall(semaphore)`
+/// and replaced by the platform's: by address.
+const SEMAPHORE_WAIT: u32 = 0x0044_24e0;
+const SEMAPHORE_RELEASE: u32 = 0x0044_2550;
+/// The semaphores held at +0xc and +0x18, and the two flag bytes at +0x38 and +0x39.
+const FIRST_SEMAPHORE: u32 = 0x0c;
+const SECOND_SEMAPHORE: u32 = 0x18;
+const FLAG_BYTE_38: u32 = 0x38;
+const FLAG_BYTE_39: u32 = 0x39;
+
+// Typed from 004410d0
+/// The byte at +0x38 set (`thiscall(this, byte)`).
+pub fn set_byte_38(e: &mut Engine, this: u32, value: u8) {
+    e.mem.set_u8(this.wrapping_add(FLAG_BYTE_38), value);
+}
+
+// Typed from 004410f0
+/// The byte at +0x39 set (`thiscall(this, byte)`).
+pub fn set_byte_39(e: &mut Engine, this: u32, value: u8) {
+    e.mem.set_u8(this.wrapping_add(FLAG_BYTE_39), value);
+}
+
+// Typed from 004424c0
+/// A wait on the semaphore at +0xc (`thiscall(this)`); the wait's `EAX` is left as its own.
+pub fn wait_first(e: &mut Engine, this: u32) -> u32 {
+    e.call(SEMAPHORE_WAIT, &args![this.wrapping_add(FIRST_SEMAPHORE)])
+        .u32()
+}
+
+// Typed from 00442510
+/// A wait on the semaphore at +0x18 (`thiscall(this)`), its `EAX`.
+pub fn wait_second(e: &mut Engine, this: u32) -> u32 {
+    e.call(SEMAPHORE_WAIT, &args![this.wrapping_add(SECOND_SEMAPHORE)])
+        .u32()
+}
+
+// Typed from 00442530
+/// A release of the semaphore at +0x18 (`thiscall(this)`), its `EAX`.
+pub fn release_second(e: &mut Engine, this: u32) -> u32 {
+    e.call(
+        SEMAPHORE_RELEASE,
+        &args![this.wrapping_add(SECOND_SEMAPHORE)],
+    )
+    .u32()
+}
+
+// Typed from 00442600
+/// The semaphore at +0xc released when its word at +0 (`00559450`) is 0 (`thiscall(this)`).
+pub fn release_first_when_clear(e: &mut Engine, this: u32) {
+    let semaphore = this.wrapping_add(FIRST_SEMAPHORE);
+    if typed_call!(
+        engine_core::typed::leaf::FAMILY,
+        0x0055_9450,
+        engine_core::typed::leaf::word_at_0(e, semaphore)
+    ) == 0
+    {
+        e.call(SEMAPHORE_RELEASE, &args![semaphore]);
+    }
+}

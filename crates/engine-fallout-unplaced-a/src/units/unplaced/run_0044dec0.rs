@@ -97,7 +97,7 @@ pub fn fn_0044dec0(e: &mut Engine, this: Ptr) -> u32 {
 // Translated from 0044df00 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Same as `0044dec0`: the pointer at `this+0` without its flag bit.
 pub fn fn_0044df00(e: &mut Engine, this: Ptr) -> u32 {
-    fn_0044dec0(e, this)
+    e.call(0x0044_dec0, &args![this]).u32()
 }
 
 // Translated from 0044df40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -146,11 +146,11 @@ pub fn fn_0044e010(e: &mut Engine, this: Ptr, flag: bool) {
 /// does, calls `004019a0` on the counter at `this[+0x54] + index * 4` and
 /// on `this+0x58`, and answers true.
 pub fn fn_0044e050(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
-    let key = fn_0044e0d0(e, item);
+    let key = e.call(0x0044_e0d0, &args![item]).u64();
     let index = e
         .vcall(this.addr(), 0x24, &args![key as u32, (key >> 32) as u32])
         .u32();
-    let key = fn_0044e0d0(e, item);
+    let key = e.call(0x0044_e0d0, &args![item]).u64();
     if e.vcall(this.addr(), 0x14, &args![key as u32, (key >> 32) as u32])
         .bool()
     {
@@ -182,7 +182,8 @@ pub fn fn_0044e0f0(e: &mut Engine, stream: Ptr, data: u32, count: u32) -> u32 {
     e.with_stack(4, |e, item_size| {
         e.mem.set_u32(item_size.addr(), 4);
         let bytes = e.mem.u32(item_size.addr()).wrapping_mul(count);
-        fn_0044e120(e, stream, data, bytes, item_size.addr(), 1)
+        e.call(0x0044_e120, &args![stream, data, bytes, item_size, 1u32])
+            .u32()
     })
 }
 
@@ -208,7 +209,7 @@ pub fn fn_0044e170(e: &mut Engine, this: Ptr, keep_empty: bool) {
         let key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, old));
         let object = e.mem.u32(this.addr() + 0x14);
         if object != 0 {
-            fn_0044ed20(e, Ptr::new(object), 1);
+            e.call(0x0044_ed20, &args![object, 1u32]);
         }
         e.mem.set_u32(this.addr() + 0x14, 0);
         e.mem.set_u32(this.addr() + 0x18, 0);
@@ -218,7 +219,7 @@ pub fn fn_0044e170(e: &mut Engine, this: Ptr, keep_empty: bool) {
             e.call(POINTER_ASSIGN, &args![head + 4, 0u32]);
             let node = e.mem.u32(this.addr() + 4);
             if node != 0 {
-                fn_0044ed50(e, Ptr::new(node), 1);
+                e.call(0x0044_ed50, &args![node, 1u32]);
             }
             e.mem.set_u32(this.addr() + 4, next);
         }
@@ -227,7 +228,7 @@ pub fn fn_0044e170(e: &mut Engine, this: Ptr, keep_empty: bool) {
             let node = if block == 0 {
                 0
             } else {
-                fn_0044dfc0(e, Ptr::new(block)).addr()
+                e.call(0x0044_dfc0, &args![block]).u32()
             };
             e.mem.set_u32(this.addr() + 4, node);
             let head = e.mem.u32(this.addr() + 4);
@@ -289,7 +290,7 @@ pub fn fn_0044e3a0(e: &mut Engine, this: Ptr, factory: Ptr) -> u32 {
         e.mem
             .set_u32(entries.wrapping_add(index.wrapping_mul(8)), thread);
         let tls_index = e.mem.u32(this.addr() + 4);
-        fn_0044e340(e, tls_index, object);
+        e.call(0x0044_e340, &args![tls_index, object]).u32();
     }
     object
 }
@@ -305,7 +306,11 @@ pub fn fn_0044e420(
     count: u32,
     _unused_4: u32,
 ) -> u32 {
-    fn_0044e440(e, destination, destination_size, source, count)
+    e.call(
+        0x0044_e440,
+        &args![destination, destination_size, source, count],
+    )
+    .u32()
 }
 
 // Translated from 0044e440 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -380,32 +385,32 @@ pub fn fn_0044e550(e: &mut Engine, this: Ptr, key: u32, argument: u32, holder: P
             e.mem.set_u32(this.addr() + 0x10, entry);
             let first = e.mem.u32(entry);
             e.mem.set_u32(this.addr() + 0x14, first);
-            let link = Ptr::new(this.addr() + 0x14);
-            let pointer = fn_0044dec0(e, link);
+            let link: Ptr = Ptr::new(this.addr() + 0x14);
+            let pointer = e.call(0x0044_dec0, &args![link]).u32();
             let slot = e.mem.u32(this.addr() + 8);
             e.mem.set_u32(slot, pointer);
-            let pointer = fn_0044dec0(e, link);
+            let pointer = e.call(0x0044_dec0, &args![link]).u32();
             e.call(LOCAL_ASSIGN, &args![local, pointer]);
-            fn_0044e010(e, local, false);
+            e.call(0x0044_e010, &args![local, 0u32]);
             let entry = e.mem.u32(this.addr() + 0x10);
             let entry_key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
             let local_key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, local));
             if entry_key != local_key {
                 continue;
             }
-            if fn_0044dec0(e, link) == 0 {
+            if e.call(0x0044_dec0, &args![link]).u32() == 0 {
                 found = false;
                 break;
             }
-            let pointer = fn_0044df00(e, link);
+            let pointer = e.call(0x0044_df00, &args![link]).u32();
             let word = e.mem.u32(pointer);
             let owner = e.mem.u32(this.addr());
             e.vcall(owner, 0x30, &args![word, argument]);
-            let pointer = fn_0044df00(e, link);
+            let pointer = e.call(0x0044_df00, &args![link]).u32();
             e.call(HOLDER_ASSIGN, &args![holder, pointer + 4]);
             found = true;
-            let pointer = fn_0044df00(e, link);
-            if !fn_0044df20(e, Ptr::new(pointer)) {
+            let pointer = e.call(0x0044_df00, &args![link]).u32();
+            if !e.call(0x0044_df20, &args![pointer]).bool() {
                 break;
             }
         }
@@ -426,12 +431,12 @@ pub fn fn_0044ea60(e: &mut Engine, this: Ptr, key: u32, argument: u32, out: Ptr)
         e.mem.set_u32(this.addr() + 0x10, entry);
         let first = e.mem.u32(entry);
         e.mem.set_u32(this.addr() + 0x14, first);
-        let link = Ptr::new(this.addr() + 0x14);
-        let pointer = fn_0044dec0(e, link);
+        let link: Ptr = Ptr::new(this.addr() + 0x14);
+        let pointer = e.call(0x0044_dec0, &args![link]).u32();
         let slot = e.mem.u32(this.addr() + 8);
         e.mem.set_u32(slot, pointer);
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
-        let pointer = fn_0044dec0(e, link);
+        let pointer = e.call(0x0044_dec0, &args![link]).u32();
         e.call(LOCAL_CONSTRUCT, &args![local, 0u32, pointer]);
         let entry = e.mem.u32(this.addr() + 0x10);
         let entry_key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, entry));
@@ -439,21 +444,21 @@ pub fn fn_0044ea60(e: &mut Engine, this: Ptr, key: u32, argument: u32, out: Ptr)
         if entry_key != local_key {
             continue;
         }
-        if fn_0044dec0(e, link) == 0 {
+        if e.call(0x0044_dec0, &args![link]).u32() == 0 {
             found = false;
             break;
         }
-        let pointer = fn_0044df00(e, link);
+        let pointer = e.call(0x0044_df00, &args![link]).u32();
         let word = e.mem.u32(pointer);
         let owner = e.mem.u32(this.addr());
         e.vcall(owner, 0x30, &args![word, argument]);
-        let pointer = fn_0044df00(e, link);
+        let pointer = e.call(0x0044_df00, &args![link]).u32();
         let value = e.mem.u32(pointer + 4);
         e.mem.set_u32(out.addr(), value);
         found = true;
         typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
-        let pointer = fn_0044df00(e, link);
-        if !fn_0044df20(e, Ptr::new(pointer)) {
+        let pointer = e.call(0x0044_df00, &args![link]).u32();
+        if !e.call(0x0044_df20, &args![pointer]).bool() {
             break;
         }
     });
@@ -470,24 +475,24 @@ fn fn_0044eb80_side(
     argument: Ptr,
     out: Ptr,
 ) -> Option<bool> {
-    let link = Ptr::new(this.addr() + offset);
-    if fn_0044dec0(e, link) == 0 {
+    let link: Ptr = Ptr::new(this.addr() + offset);
+    if e.call(0x0044_dec0, &args![link]).u32() == 0 {
         return Some(false);
     }
-    let pointer = fn_0044df00(e, link);
-    if fn_0044df20(e, Ptr::new(pointer)) {
+    let pointer = e.call(0x0044_df00, &args![link]).u32();
+    if e.call(0x0044_df20, &args![pointer]).bool() {
         return None;
     }
-    let pointer = fn_0044df00(e, link);
+    let pointer = e.call(0x0044_df00, &args![link]).u32();
     let word = e.mem.u32(pointer);
     let owner = e.mem.u32(this.addr());
     e.vcall(owner, 0x30, &args![word, argument]);
-    let pointer = fn_0044df00(e, link);
+    let pointer = e.call(0x0044_df00, &args![link]).u32();
     let value = e.mem.u32(pointer + 4);
     e.mem.set_u32(out.addr(), value);
     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
-    let pointer = fn_0044df00(e, link);
-    if fn_0044df20(e, Ptr::new(pointer)) {
+    let pointer = e.call(0x0044_df00, &args![link]).u32();
+    if e.call(0x0044_df20, &args![pointer]).bool() {
         e.mem.set_u32(out.addr(), 0);
         return None;
     }
@@ -574,7 +579,11 @@ pub fn fn_0044e460(
     count: u32,
     _unused_4: u32,
 ) -> u32 {
-    fn_0044e480(e, destination, destination_size, source, count)
+    e.call(
+        0x0044_e480,
+        &args![destination, destination_size, source, count],
+    )
+    .u32()
 }
 
 // Translated from 0044e480 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -608,22 +617,22 @@ pub fn fn_0044e680(e: &mut Engine, this: Ptr, key: u32, argument: Ptr, holder: P
     let found = loop {
         let word = e.mem.u32(argument.addr());
         let began = e.call(LOOP_BEGIN, &args![this, key, word]).u8() != 0;
-        let link = Ptr::new(this.addr() + if began { 0x18 } else { 0x14 });
-        if fn_0044dec0(e, link) == 0 {
+        let link: Ptr = Ptr::new(this.addr() + if began { 0x18 } else { 0x14 });
+        if e.call(0x0044_dec0, &args![link]).u32() == 0 {
             break false;
         }
-        let node = fn_0044df00(e, link);
-        if fn_0044df20(e, Ptr::new(node)) {
+        let node = e.call(0x0044_df00, &args![link]).u32();
+        if e.call(0x0044_df20, &args![node]).bool() {
             continue;
         }
-        let node = fn_0044df00(e, link);
+        let node = e.call(0x0044_df00, &args![link]).u32();
         let first = e.mem.u32(node);
         let owner = e.mem.u32(this.addr());
         e.vcall(owner, 0x30, &args![first, argument]);
-        let node = fn_0044df00(e, link);
+        let node = e.call(0x0044_df00, &args![link]).u32();
         e.call(HOLDER_ASSIGN, &args![holder, node.wrapping_add(4)]);
-        let node = fn_0044df00(e, link);
-        if fn_0044df20(e, Ptr::new(node)) {
+        let node = e.call(0x0044_df00, &args![link]).u32();
+        if e.call(0x0044_df20, &args![node]).bool() {
             e.call(POINTER_ASSIGN, &args![holder, 0u32]);
             continue;
         }
@@ -655,8 +664,8 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
     let base = this.addr();
     let owner = e.mem.u32(base);
     let bucket = e.call(LOOKUP, &args![owner, key]).u32();
-    let node_link = Ptr::new(base + 0x14);
-    let next_link = Ptr::new(base + 0x18);
+    let node_link: Ptr = Ptr::new(base + 0x14);
+    let next_link: Ptr = Ptr::new(base + 0x18);
     // The frame's three local copies (`EBP-0xc`, `EBP-0x10`, `EBP-0x18`).
     e.with_stack(12, |e, frame| {
         let (start_copy, node_copy, next_copy) = (frame.addr(), frame.addr() + 4, frame.addr() + 8);
@@ -664,11 +673,11 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
             e.mem.set_u32(base + 0x10, bucket);
             let first = e.mem.u32(e.mem.u32(base + 0x10));
             e.mem.set_u32(base + 0x14, first);
-            let node = fn_0044dec0(e, node_link);
+            let node = e.call(0x0044_dec0, &args![node_link]).u32();
             let hazard = e.mem.u32(base + 8);
             e.mem.set_u32(hazard, node);
             typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
-            let node = fn_0044dec0(e, node_link);
+            let node = e.call(0x0044_dec0, &args![node_link]).u32();
             copy_local(e, start_copy, node);
             let link = e.mem.u32(base + 0x10);
             let link_key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link));
@@ -676,19 +685,19 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
                 continue;
             }
             loop {
-                if fn_0044dec0(e, node_link) == 0 {
+                if e.call(0x0044_dec0, &args![node_link]).u32() == 0 {
                     return false;
                 }
-                let node = fn_0044df00(e, node_link);
+                let node = e.call(0x0044_df00, &args![node_link]).u32();
                 let next = e.mem.u32(node.wrapping_add(8));
                 e.mem.set_u32(base + 0x18, next);
-                let next = fn_0044dec0(e, next_link);
+                let next = e.call(0x0044_dec0, &args![next_link]).u32();
                 let hazard = e.mem.u32(base + 4);
                 e.mem.set_u32(hazard, next);
                 typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
                 let next_key =
                     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, next_link));
-                let node = fn_0044df00(e, node_link);
+                let node = e.call(0x0044_df00, &args![node_link]).u32();
                 if next_key
                     != typed_call!(
                         leaf::FAMILY,
@@ -698,9 +707,9 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
                 {
                     break;
                 }
-                let node = fn_0044dec0(e, node_link);
+                let node = e.call(0x0044_dec0, &args![node_link]).u32();
                 let node_value = e.mem.u32(node.wrapping_add(4));
-                let node = fn_0044dec0(e, node_link);
+                let node = e.call(0x0044_dec0, &args![node_link]).u32();
                 copy_local(e, node_copy, node);
                 let link = e.mem.u32(base + 0x10);
                 let link_key = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link));
@@ -708,18 +717,18 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
                 {
                     break;
                 }
-                if !fn_0044dff0(e, next_link) {
+                if !e.call(0x0044_dff0, &args![next_link]).bool() {
                     if node_value == e.mem.u32(value.addr()) {
                         return true;
                     }
-                    let node = fn_0044df00(e, node_link);
+                    let node = e.call(0x0044_df00, &args![node_link]).u32();
                     e.mem.set_u32(base + 0x10, node.wrapping_add(8));
-                    let node = fn_0044dec0(e, node_link);
+                    let node = e.call(0x0044_dec0, &args![node_link]).u32();
                     let hazard = e.mem.u32(base + 0xc);
                     e.mem.set_u32(hazard, node);
                     typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
                 } else {
-                    let next = fn_0044dec0(e, next_link);
+                    let next = e.call(0x0044_dec0, &args![next_link]).u32();
                     copy_local(e, next_copy, next);
                     let node_copy_key =
                         typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, node_copy));
@@ -735,12 +744,12 @@ pub fn fn_0044e820(e: &mut Engine, this: Ptr, key: u32, value: Ptr) -> bool {
                     if unlinked == 0 {
                         break;
                     }
-                    let node = fn_0044dec0(e, node_link);
+                    let node = e.call(0x0044_dec0, &args![node_link]).u32();
                     e.call(UNLINK_00666510, &args![this, node]);
                 }
                 let next = e.mem.u32(base + 0x18);
                 e.mem.set_u32(base + 0x14, next);
-                let next = fn_0044dec0(e, next_link);
+                let next = e.call(0x0044_dec0, &args![next_link]).u32();
                 let hazard = e.mem.u32(base + 8);
                 e.mem.set_u32(hazard, next);
                 typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));

@@ -19,7 +19,7 @@
 //! with `FILD` (exact) or the effect list's cost passed through `ST0`: no rounding here.
 
 use super::{effect_item_list, FAMILY};
-use crate::{cell_refs, crt, forms, image, scripts, setup};
+use crate::{cell_refs, crt, draw_f, forms, image, scripts, setup};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::leaf;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
@@ -556,9 +556,29 @@ pub fn is_water(e: &mut Engine, this: Ptr<AlchemyItem>) -> bool {
     })
 }
 
+/// The destructor [`scalar_delete`] runs (`thiscall`) and the bit of its flags that frees.
+const DESTRUCT: u32 = 0x0040_2d50;
+const DELETE_FLAG: u32 = 1;
+
+// Typed from 00402b10
+/// The scalar deleting destructor before `AlchemyItem`'s constructor (`thiscall`, `RET 4`): the
+/// destructor `00402d50`, then `operator delete` when bit 0 of `flags` is set. Returns `this`.
+pub fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.call(DESTRUCT, &args![this]);
+    if flags & DELETE_FLAG != 0 {
+        typed_call!(
+            draw_f::FAMILY,
+            0x0040_1030,
+            draw_f::memory::operator_delete(e, Ptr::new(this.addr()))
+        );
+    }
+    this
+}
+
 /// The unit's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x0040_2b10, scalar_delete(Ptr, u32) -> Ptr),
         entry!(0x0040_2b40, new(u32) -> u32),
         entry!(0x0040_2f10, save_components(u32)),
         entry!(0x0040_2f90, save_data(u32)),

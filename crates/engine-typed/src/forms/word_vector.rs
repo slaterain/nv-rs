@@ -19,6 +19,7 @@
 //! No floats.
 
 use super::FAMILY;
+use crate::lockfree;
 use engine_core::{args, typed_call, Engine};
 
 /// The allocator (+8), the first element (+0xc), the end of the elements (+0x10) and of the storage
@@ -36,9 +37,7 @@ const ITERATOR_CONSTRUCT: u32 = 0x0065_e000;
 const ITERATOR_AT: u32 = 0x0065_ded0;
 const ITERATOR_END: u32 = 0x0065_f550;
 const ITERATOR_DIFFERS: u32 = 0x0065_dfd0;
-/// The elements' move (cdecl `(from, to, destination)`, answers the new end) and destruction
-/// (`thiscall (vector, from, to)`).
-const MOVE_ELEMENTS: u32 = 0x0044_d600;
+/// The elements' destruction (`thiscall (vector, from, to)`).
 const DESTROY_ELEMENTS: u32 = 0x0065_f2b0;
 /// The base's constructor (`thiscall`, the allocator by value) and destructor, and `_Tidy`.
 const BASE_CONSTRUCT: u32 = 0x0065_d3a0;
@@ -136,7 +135,11 @@ pub fn word_vector_erase(
             let end = word_at(e, this, LAST);
             let from = e.mem.u32(last + 4);
             let to = e.mem.u32(first + 4);
-            let new_end = e.call(MOVE_ELEMENTS, &args![from, end, to]).u32();
+            let new_end = typed_call!(
+                lockfree::FAMILY,
+                0x0044_d600,
+                lockfree::library::copy_range(e, from, end, to)
+            );
             let end = word_at(e, this, LAST);
             e.call(DESTROY_ELEMENTS, &args![this, new_end, end]);
             set_word_at(e, this, LAST, new_end);

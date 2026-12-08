@@ -14,6 +14,17 @@ use engine_typed::speedtree::{
 };
 use engine_typed::{crt, forms};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
@@ -273,6 +284,7 @@ fn checked_iterator_eq_matches() {
         0x00b0_eca0,
         run_00b0eca0::checked_iterator_eq(Ptr<CheckedIterator>, Ptr<CheckedIterator>) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -317,6 +329,7 @@ fn byte_vector_insert_n_matches() {
         0x00b0_ecf0,
         run_00b0eca0::byte_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
     .expect_stops(|case| case.word(0) == 8)
@@ -390,6 +403,7 @@ fn byte_uninit_fill_n_matches() {
         0x00b0_f3c0,
         run_00b0eca0::byte_uninit_fill_n(Ptr, u32, u32, Ptr) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 5])])
     .setup(|e, case| {
@@ -409,6 +423,7 @@ fn byte_uninit_fill_n_matches() {
 fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32) {
     const BYTE_SPAN: i32 = -0x5400_0000;
     Diff::new(entry)
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .expect_stops(|c| c.word(0) == 1)
@@ -434,6 +449,7 @@ fn int_vector_insert_n_matches() {
         0x00b0_f410,
         run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -505,6 +521,7 @@ fn append_byte_keeps_spare_bytes_and_grows_a_full_vector() {
         0x00b0_dae0,
         basic_vectors::append_byte(Ptr<parts_layout::StlVector>, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, case| {
@@ -555,6 +572,7 @@ fn append_byte_keeps_spare_bytes_and_grows_a_full_vector() {
 #[test]
 fn clear_cvec_vector_checks_end_then_erases_the_whole_range() {
     Diff::new(entry!(0x00b1_e750, frond_vectors::clear_cvec_vector(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, case| {
@@ -591,6 +609,7 @@ fn tidy_frond_vertices_releases_storage_but_keeps_the_proxy() {
         0x00b1_e970,
         vector_storage::tidy_frond_vertices(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -647,6 +666,7 @@ fn bit_vector_too_long_throws_the_length_error_payload() {
         0x00b4_29d0,
         leaf_reduction::throw_bit_vector_too_long(Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .family(&forms::FORMS)
     .family(&crt::CRT)
@@ -685,6 +705,7 @@ fn bit_vector_too_long_throws_the_length_error_payload() {
 #[test]
 fn throw_vector_too_long_matches() {
     Diff::new(entry!(0x00b0_fb80, run_00b0eca0::throw_vector_too_long()))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .family(&forms::FORMS)
         .family(&crt::CRT)
@@ -707,6 +728,7 @@ fn struct_vector_insert_n_matches() {
         0x00b0_fc00,
         run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -799,6 +821,7 @@ fn checked_iterator_construct_matches() {
             Ptr<StlVector>,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
@@ -829,6 +852,7 @@ fn checked_iterator_ne_matches() {
         0x00b1_0490,
         run_00b0eca0::checked_iterator_ne(Ptr<CheckedIterator>, Ptr<CheckedIterator>) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -860,6 +884,7 @@ fn checked_iterator_advance_struct_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
@@ -897,6 +922,7 @@ fn checked_iterator_advance_int_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
@@ -927,6 +953,7 @@ fn checked_iterator_advance_byte_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
@@ -954,6 +981,7 @@ fn byte_copy_matches() {
         0x00b1_0730,
         run_00b0eca0::byte_copy(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -978,6 +1006,7 @@ fn byte_copy_backward_matches() {
         0x00b1_07a0,
         run_00b0eca0::byte_copy_backward(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -1001,6 +1030,7 @@ fn int_allocate_matches() {
         0x00b1_0830,
         run_00b0eca0::int_allocate(u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 8, 0x4000_0000])])
     .expect_stops(|case| case.word(0) == 0x4000_0000)
@@ -1018,6 +1048,7 @@ fn struct_copy_backward_forwarder_matches() {
         0x00b1_0890,
         run_00b0eca0::struct_copy_backward_forwarder(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
@@ -1039,6 +1070,7 @@ fn struct_allocate_matches() {
         0x00b1_08e0,
         run_00b0eca0::struct_allocate(u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 5, 0x0924_924a])])
     .expect_stops(|case| case.word(0) == 0x0924_924a)
@@ -1056,6 +1088,7 @@ fn struct_uninit_copy_forwarder_matches() {
         0x00b1_0940,
         run_00b0eca0::struct_uninit_copy_forwarder(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -1082,6 +1115,7 @@ fn struct_uninit_fill_n_matches() {
         0x00b1_0990,
         run_00b0eca0::struct_uninit_fill_n(u32, u32, Ptr, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1105,6 +1139,7 @@ fn byte_uninit_copy_alt_matches() {
         0x00b1_0a60,
         run_00b0eca0::byte_uninit_copy_alt(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 6])])
     .setup(|e, case| {
@@ -1124,6 +1159,7 @@ fn struct_uninit_copy_tail_forwarder_matches() {
         0x00b1_0b00,
         run_00b0eca0::struct_uninit_copy_tail_forwarder(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1148,6 +1184,7 @@ fn struct_copy_backward_matches() {
         0x00b1_0b80,
         run_00b0eca0::struct_copy_backward(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
@@ -1176,6 +1213,7 @@ fn struct_uninit_copy_matches() {
         0x00b1_0c20,
         run_00b0eca0::struct_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1201,6 +1239,7 @@ fn byte_fill_n_matches() {
         0x00b1_0cf0,
         run_00b0eca0::byte_fill_n(u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 5])])
     .setup(|e, case| {
@@ -1220,6 +1259,7 @@ fn byte_uninit_copy_matches() {
         0x00b1_0d60,
         run_00b0eca0::byte_uninit_copy(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 7])])
     .setup(|e, case| {
@@ -1243,6 +1283,7 @@ fn short_vector_push_back_matches() {
         0x00b3_2410,
         run_00b32410::short_vector_push_back(Ptr<StlVector>, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1266,6 +1307,7 @@ fn short_vector_clear_matches() {
         0x00b3_2540,
         run_00b32410::short_vector_clear(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1287,6 +1329,7 @@ fn word_vector_construct_fill_matches() {
         0x00b3_2600,
         run_00b32410::word_vector_construct_fill(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 4])])
     .setup(|e, case| {
@@ -1306,6 +1349,7 @@ fn vector_construct_proxy_matches() {
         0x00b3_26e0,
         run_00b32410::vector_construct_proxy(Ptr<StlVector>, u32) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1326,6 +1370,7 @@ fn short_vectors_construct_fill_matches() {
         0x00b3_2780,
         run_00b32410::short_vectors_construct_fill(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
@@ -1344,6 +1389,7 @@ fn short_vectors_resize_matches() {
         0x00b3_2880,
         run_00b32410::short_vectors_resize(Ptr<StlVector>, u32, u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[1, 2, 4])])
     .setup(|e, case| {
@@ -1372,6 +1418,7 @@ fn short_vectors_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1398,6 +1445,7 @@ fn short_vectors_destroy_range_matches() {
         0x00b3_2bb0,
         run_00b32410::short_vectors_destroy_range(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -1417,6 +1465,7 @@ fn short_vectors_tidy_matches() {
         0x00b3_2c60,
         run_00b32410::short_vectors_tidy(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1441,6 +1490,7 @@ fn word_vectors_construct_fill_matches() {
         0x00b3_2ce0,
         run_00b32410::word_vectors_construct_fill(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -1459,6 +1509,7 @@ fn word_vectors_resize_matches() {
         0x00b3_2de0,
         run_00b32410::word_vectors_resize(Ptr<StlVector>, u32, u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[1, 2, 4])])
     .setup(|e, case| {
@@ -1487,6 +1538,7 @@ fn word_vectors_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1513,6 +1565,7 @@ fn word_vectors_destroy_range_matches() {
         0x00b3_3110,
         run_00b32410::word_vectors_destroy_range(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -1532,6 +1585,7 @@ fn word_vectors_tidy_matches() {
         0x00b3_31c0,
         run_00b32410::word_vectors_tidy(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1562,6 +1616,7 @@ fn word_vector_insert_one_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -1598,6 +1653,7 @@ fn word_vector_destroy_matches() {
         0x00b3_3370,
         run_00b32410::word_vector_destroy(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1619,6 +1675,7 @@ fn word_vector_resize_matches() {
         0x00b3_33e0,
         run_00b32410::word_vector_resize(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[1, 3, 5])])
     .setup(|e, case| {
@@ -1643,6 +1700,7 @@ fn word_vector_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1666,6 +1724,7 @@ fn short_vector_default_construct_matches() {
         0x00b3_36a0,
         run_00b32410::short_vector_default_construct(Ptr<StlVector>) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1686,6 +1745,7 @@ fn short_vector_destroy_matches() {
         0x00b3_3780,
         run_00b32410::short_vector_destroy(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -1707,6 +1767,7 @@ fn short_vector_resize_matches() {
         0x00b3_37f0,
         run_00b32410::short_vector_resize(Ptr<StlVector>, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[1, 3, 6])])
     .setup(|e, case| {
@@ -1730,6 +1791,7 @@ fn short_vector_insert_one_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
@@ -1773,6 +1835,7 @@ fn short_vector_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -1796,6 +1859,7 @@ fn short_vectors_insert_n_matches() {
         0x00b3_3bd0,
         run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -1879,6 +1943,7 @@ fn word_vectors_insert_n_matches() {
         0x00b3_4450,
         run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -1960,6 +2025,7 @@ fn short_vector_buy_matches() {
         0x00b3_4cd0,
         run_00b32410::short_vector_buy(Ptr<StlVector>, u32) -> bool
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 5, 0x8000_0000])])
@@ -1979,6 +2045,7 @@ fn short_vector_tidy_matches() {
         0x00b3_4d90,
         run_00b32410::short_vector_tidy(Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -2000,6 +2067,7 @@ fn short_vector_insert_n_matches() {
         0x00b3_4e10,
         run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
@@ -2065,6 +2133,7 @@ fn short_uninit_fill_n_matches() {
         0x00b3_5580,
         run_00b32410::short_uninit_fill_n(Ptr<StlVector>, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
@@ -2084,6 +2153,7 @@ fn word_vector_copy_construct_matches() {
         0x00b3_55d0,
         run_00b32410::word_vector_copy_construct(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -2106,6 +2176,7 @@ fn short_vector_copy_construct_matches() {
         0x00b3_57d0,
         run_00b32410::short_vector_copy_construct(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -2131,6 +2202,7 @@ fn checked_iterator_advance_short_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
@@ -2163,6 +2235,7 @@ fn short_vectors_assign_range_matches() {
         0x00b3_5a90,
         run_00b32410::short_vectors_assign_range(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2185,6 +2258,7 @@ fn word_vectors_assign_range_matches() {
         0x00b3_5b60,
         run_00b32410::word_vectors_assign_range(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2207,6 +2281,7 @@ fn short_copy_matches() {
         0x00b3_5c30,
         run_00b32410::short_copy(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2231,6 +2306,7 @@ fn word_uninit_fill_n_alloc_matches() {
         0x00b3_5ca0,
         run_00b32410::word_uninit_fill_n_alloc(u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
@@ -2250,6 +2326,7 @@ fn short_vectors_move_backward_matches() {
         0x00b3_5ce0,
         run_00b32410::short_vectors_move_backward(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2271,6 +2348,7 @@ fn word_vectors_move_backward_matches() {
         0x00b3_5da0,
         run_00b32410::word_vectors_move_backward(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2292,6 +2370,7 @@ fn short_copy_backward_matches() {
         0x00b3_5e60,
         run_00b32410::short_copy_backward(u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2316,6 +2395,7 @@ fn short_allocate_matches() {
         0x00b3_5f00,
         run_00b32410::short_allocate(u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 4, 0x8000_0000])])
     .expect_stops(|case| case.word(0) == 0x8000_0000)
@@ -2333,6 +2413,7 @@ fn short_vectors_assign_range_tagged_matches() {
         0x00b3_5f60,
         run_00b32410::short_vectors_assign_range_tagged(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2355,6 +2436,7 @@ fn word_vectors_assign_range_tagged_matches() {
         0x00b3_6000,
         run_00b32410::word_vectors_assign_range_tagged(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2377,6 +2459,7 @@ fn short_vectors_uninit_fill_n_matches() {
         0x00b3_60a0,
         run_00b32410::short_vectors_uninit_fill_n(u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2399,6 +2482,7 @@ fn word_vectors_uninit_fill_n_matches() {
         0x00b3_61b0,
         run_00b32410::word_vectors_uninit_fill_n(u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2421,6 +2505,7 @@ fn short_uninit_copy_checked_matches() {
         0x00b3_62c0,
         run_00b32410::short_uninit_copy_checked(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
@@ -2442,6 +2527,7 @@ fn word_vector_assign_matches() {
         0x00b3_6330,
         run_00b32410::word_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
@@ -2494,6 +2580,7 @@ fn short_vector_assign_matches() {
         0x00b3_6600,
         run_00b32410::short_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
@@ -2540,6 +2627,7 @@ fn short_vectors_uninit_copy_matches() {
         0x00b3_68d0,
         run_00b32410::short_vectors_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2564,6 +2652,7 @@ fn word_vectors_uninit_copy_matches() {
         0x00b3_69f0,
         run_00b32410::word_vectors_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
@@ -2588,6 +2677,7 @@ fn word_fill_n_matches() {
         0x00b3_6b10,
         run_00b32410::word_fill_n(u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
@@ -2607,6 +2697,7 @@ fn short_fill_n_matches() {
         0x00b3_6b80,
         run_00b32410::short_fill_n(u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
@@ -2626,6 +2717,7 @@ fn short_vectors_uninit_move_matches() {
         0x00b3_6bf0,
         run_00b32410::short_vectors_uninit_move(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2646,6 +2738,7 @@ fn word_vectors_uninit_move_matches() {
         0x00b3_6d70,
         run_00b32410::word_vectors_uninit_move(u32, u32, u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
@@ -2666,6 +2759,7 @@ fn short_uninit_copy_matches() {
         0x00b3_6ef0,
         run_00b32410::short_uninit_copy(u32, u32, u32, u32) -> u32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
@@ -2687,6 +2781,7 @@ fn word_vector_swap_matches() {
         0x00b3_6f60,
         run_00b32410::word_vector_swap(Ptr<StlVector>, Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -2709,6 +2804,7 @@ fn short_vector_swap_matches() {
         0x00b3_7190,
         run_00b32410::short_vector_swap(Ptr<StlVector>, Ptr<StlVector>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
@@ -2731,6 +2827,7 @@ fn wind_engine_construct_matches() {
         0x00b3_73c0,
         run_00b32410::wind_engine_construct(Ptr<WindEngine>) -> Ptr<WindEngine>
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .inputs(&[Input::Of(&[0x3e80_0000, 0x7f80_0001])])
@@ -2750,6 +2847,7 @@ fn wind_engine_set_strength_matches() {
         0x00b3_7470,
         run_00b32410::wind_engine_set_strength(Ptr<WindEngine>, f32, f32, f32) -> f32
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .float_sweep(24)
@@ -2781,6 +2879,7 @@ fn wind_engine_set_strength_rounding_by_thread_matches() {
             0x00b3_7470,
             run_00b32410::wind_engine_set_strength(Ptr<WindEngine>, f32, f32, f32) -> f32
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .by(by_thread)
         .setup(|e, _| {
@@ -2802,6 +2901,7 @@ fn wind_engine_set_info_matches() {
         0x00b3_7510,
         run_00b32410::wind_engine_set_info(Ptr<WindEngine>, Ptr<WindInfo>)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .float_sweep(24)
@@ -2828,6 +2928,7 @@ fn wind_engine_set_info_rounding_by_thread_matches() {
             0x00b3_7510,
             run_00b32410::wind_engine_set_info(Ptr<WindEngine>, Ptr<WindInfo>)
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .by(by_thread)
         .setup(|e, _| {

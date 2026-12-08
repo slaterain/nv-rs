@@ -22,7 +22,7 @@ const STATUS_DATA_LIST_VTABLE: u32 = 0x0101_2650;
 /// (`FLD`/`FSTP`, which quiets a signalling NaN) and returns
 /// [`fn_00406ce0`]'s result, left in `ST0`.
 pub fn fn_00406cc0(e: &mut Engine, value: f32) -> f32 {
-    fn_00406ce0(e, x87_quiet(value))
+    e.call(0x0040_6ce0, &args![x87_quiet(value)]).f32()
 }
 
 // Translated from 00406ce0 (decompiled, FalloutNV.exe 1.4.0.525)

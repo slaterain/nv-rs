@@ -80,7 +80,7 @@ pub fn fn_0044d5b0(e: &mut Engine, index: u32) -> u32 {
 /// `0044e3a0(this, argument)` instead.
 pub fn fn_0044d5c0(e: &mut Engine, this: Ptr, argument: u32) -> u32 {
     let index = e.mem.u32(this.addr() + 4);
-    let value = fn_0044d5b0(e, index);
+    let value = e.call(0x0044_d5b0, &args![index]).u32();
     if value != 0 {
         return value;
     }
@@ -322,7 +322,11 @@ mod b004_tests {
         assert_eq!(e.call(0x0044_d5c0, &args![this, 0x40u32]).u32(), 0x41);
         assert_eq!(
             log_without(&mut e, 0x0044_d5c0),
-            vec![(TLS_GET_VALUE, vec![8]), (CREATE_VALUE, vec![this, 0x40])]
+            vec![
+                (0x0044_d5b0, vec![8]),
+                (TLS_GET_VALUE, vec![8]),
+                (CREATE_VALUE, vec![this, 0x40])
+            ]
         );
     }
 

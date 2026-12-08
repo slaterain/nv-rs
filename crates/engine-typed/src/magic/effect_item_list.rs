@@ -140,6 +140,11 @@ const BUFFER_APPEND: u32 = 0x0040_6d50;
 pub(super) const BUFFER_FORMAT: u32 = 0x0040_6d00;
 /// Cdecl (actor value, mask): whether the actor value has a flag of the mask.
 const VALUE_HAS_FLAG: u32 = 0x0040_6d70;
+/// The actor value infos, a pointer per actor value (`011d61c8`), and an info's flag word.
+const ACTOR_VALUE_INFOS: u32 = 0x011d_61c8;
+const ACTOR_VALUE_INFO_FLAGS: u32 = 0x44;
+/// `EffectItem::Save` (Xbox PDB, `thiscall`).
+const EFFECT_ITEM_SAVE: u32 = 0x0040_40b0;
 /// Cdecl (float): the duration's whole part as a float (`ST0`), and as an integer.
 const FLOAT_WHOLE: u32 = 0x0040_6cc0;
 const FLOAT_TO_INT: u32 = 0x0040_6d90;
@@ -1126,9 +1131,47 @@ pub fn effect_item_at(e: &mut Engine, this: Ptr<EffectItemList>, index: u8) -> u
     0
 }
 
+// Typed from 004056d0
+/// Writes the effects of the list at `list` to the open form record (`thiscall`, called by
+/// `0040c1d0` and `0040c5f0`): for each item, an `EFID` chunk (`00485910`) with its setting's form
+/// id (`00825c00`, then `0084e3a0`), then `EffectItem::Save` (`004040b0`). An empty node is passed
+/// over.
+pub fn save_items(e: &mut Engine, list: Ptr) {
+    let mut cursor = list.addr();
+    while cursor != 0 {
+        let item = cursor_item(e, cursor);
+        if item != 0 {
+            let setting = typed_call!(
+                scene::FAMILY,
+                0x0082_5c00,
+                scene::frame::word_at_14(e, Ptr::new(item))
+            );
+            let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, setting));
+            typed_call!(
+                forms::FAMILY,
+                0x0048_5910,
+                forms::tesform::add_chunk_word(e, CHUNK_EFID, id)
+            );
+            e.call(EFFECT_ITEM_SAVE, &args![item]);
+        }
+        cursor = next_cursor(e, cursor);
+    }
+}
+
+// Typed from 00406d70
+/// `cdecl(index, mask)`: whether the flag word (+0x44) of the actor value info at `index` of the
+/// table at `011d61c8` has a bit of `mask` (`NEG`, `SBB`, `NEG`: 1 or 0 in `EAX`).
+pub fn value_has_flag(e: &mut Engine, index: i32, mask: u32) -> bool {
+    let slot = ACTOR_VALUE_INFOS.wrapping_add(crt::unsigned(index).wrapping_mul(4));
+    let info = e.mem.u32(slot);
+    e.mem.u32(info.wrapping_add(ACTOR_VALUE_INFO_FLAGS)) & mask != 0
+}
+
 /// The unit's functions, by exe address.
 pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
+        entry!(0x0040_56d0, save_items(Ptr)),
+        entry!(0x0040_6d70, value_has_flag(i32, u32) -> bool),
         entry!(0x0040_2c90, magic_item_new(Ptr) -> Ptr),
         entry!(0x0040_56a0, new(Ptr<EffectItemList>) -> Ptr<EffectItemList>),
         entry!(0x0040_5760, load(Ptr<EffectItemList>, u32, u32)),

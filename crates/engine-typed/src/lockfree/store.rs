@@ -9,7 +9,7 @@
 //! block, which untyped code still reads: the vtable, the bucket count (+8), the count (+0x18) and
 //! the lock (+0x20); +0x1c, which nothing reads, holds the moved record's handle.
 
-use super::layout::LockFreeMap;
+use super::layout::{Holder, LockFreeMap};
 use super::{node, FAMILY};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::moved::{self, Store, Word, K1};
@@ -168,13 +168,11 @@ pub(crate) fn swap_link(e: &mut Engine, s: Store, link: u32, new: u32, expected:
 }
 /// `NiPointer<T>::operator=` from an object (`thiscall(holder, object)`), the object's release
 /// (`NiRefObject::DecRefCount`, Xbox PDB; `thiscall`) and its count taken (`thiscall`), a holder's
-/// release (`thiscall(holder)`) and a counted pointer local made from a holder (`thiscall(local,
-/// holder)`).
+/// release (`thiscall(holder)`).
 const HOLDER_SET: u32 = 0x006f_74f0;
 const RELEASE: u32 = 0x0044_dd60;
 const ADD_REF: u32 = 0x0092_c870;
 const HOLDER_RELEASE: u32 = 0x0044_cbf0;
-const POINTER_FROM_HOLDER: u32 = 0x0044_e370;
 
 /// Whether `holder` is a moved word, done in place rather than by address.
 #[inline(always)]
@@ -236,6 +234,10 @@ pub(crate) fn pointer_from_holder(e: &mut Engine, s: Store, local: u32, holder: 
             e.call(ADD_REF, &args![held]);
         }
     } else {
-        e.call(POINTER_FROM_HOLDER, &args![local, holder]);
+        let _: Ptr<Holder> = typed_call!(
+            FAMILY,
+            0x0044_e370,
+            super::holder::copy_pointer(e, Ptr::new(local), Ptr::new(holder))
+        );
     }
 }

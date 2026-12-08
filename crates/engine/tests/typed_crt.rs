@@ -34,6 +34,9 @@ const IN_PLACE: &[u32] = &[
 
 // Batch core-001: the rest of the runtime's own file, in four parts; batch core-013: the case and
 // multibyte routines with `_stat64i32` (stat.rs) and the reading side of the streams (in stdio.rs).
+// Batch unplaced-a-002: the game's own wrappers over runtime routines.
+#[path = "typed_crt/game_wrappers.rs"]
+mod game_wrappers;
 #[path = "typed_crt/runtime.rs"]
 mod runtime;
 #[path = "typed_crt/stat.rs"]

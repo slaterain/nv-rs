@@ -15,6 +15,17 @@ use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch_sort, frond_vectors};
 use engine_typed::{crt, forms};
 
+/// The lock-free family's helpers this file's typed code reaches with `typed_call!`; their own
+/// differential tests are in `typed_lockfree.rs`.
+const LOCKFREE_HELPERS: &[u32] = &[
+    0x0044_ccd0,
+    0x0044_cd00,
+    0x0044_d580,
+    0x0044_d600,
+    0x0044_e010,
+    0x0044_e360,
+];
+
 const LOG: u32 = 0x0300_0000;
 const NEW: u32 = 0x0040_1000;
 const PROXY: u32 = 0x0044_d670;
@@ -217,6 +228,7 @@ fn branch_array(e: &mut Engine, count: u32, pattern: u32, special: u32) -> u32 {
 #[test]
 fn copy_guide() {
     Diff::new(entry!(0x00b1_ff50, frond_vectors::copy_guide(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
@@ -244,6 +256,7 @@ fn copy_guide() {
 #[test]
 fn copy_vertex_vector() {
     Diff::new(entry!(0x00b2_00f0, frond_vectors::copy_vertex_vector(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
@@ -264,6 +277,7 @@ fn copy_vertex_vector() {
 #[test]
 fn copy_texture() {
     Diff::new(entry!(0x00b2_2f80, frond_vectors::copy_texture(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
@@ -284,6 +298,7 @@ fn copy_texture() {
 #[test]
 fn copy_float_vector() {
     Diff::new(entry!(0x00b2_2ff0, frond_vectors::copy_float_vector(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
@@ -304,6 +319,7 @@ fn copy_float_vector() {
 #[test]
 fn copy_guide_vector() {
     Diff::new(entry!(0x00b2_31f0, frond_vectors::copy_guide_vector(Ptr, Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| {
@@ -325,6 +341,7 @@ fn copy_guide_vector() {
 fn copy_guide_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b1_ff50, frond_vectors::copy_guide(Ptr, Ptr) -> Ptr))
+            .goes_by_address(LOCKFREE_HELPERS)
             .speedtree()
             .control_words(&[word])
             .inputs(&[Input::F32])
@@ -348,6 +365,7 @@ fn copy_guide_rounding_by_thread() {
 fn copy_texture_rounding_by_thread() {
     for word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b2_2f80, frond_vectors::copy_texture(Ptr, Ptr) -> Ptr))
+            .goes_by_address(LOCKFREE_HELPERS)
             .speedtree()
             .control_words(&[word])
             .inputs(&[Input::F32])
@@ -373,6 +391,7 @@ fn insert_vertices() {
         0x00b2_0360,
         frond_vectors::insert_vertices(Ptr, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
@@ -423,6 +442,7 @@ fn insert_guide_vectors() {
         0x00b2_0ce0,
         frond_vectors::insert_guide_vectors(Ptr, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
@@ -473,6 +493,7 @@ fn insert_textures() {
         0x00b2_1560,
         frond_vectors::insert_textures(Ptr, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
@@ -523,6 +544,7 @@ fn insert_vectors() {
         0x00b2_1e00,
         frond_vectors::insert_vectors(Ptr, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
@@ -573,6 +595,7 @@ fn insert_float_vectors() {
         0x00b2_2700,
         frond_vectors::insert_float_vectors(Ptr, u32, u32, u32, Ptr)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), Input::Flag])
     .expect_stops(|c| matches!(c.word(0), 1 | 10))
@@ -620,6 +643,7 @@ fn insert_float_vectors() {
 #[test]
 fn construct_proxy() {
     Diff::new(entry!(0x00b2_0ba0, frond_vectors::construct_proxy(Ptr, u32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -641,6 +665,7 @@ fn destroy_guide_vectors() {
         0x00b2_0c30,
         frond_vectors::destroy_guide_vectors(u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
@@ -659,6 +684,7 @@ fn destroy_float_vectors() {
         0x00b2_2650,
         frond_vectors::destroy_float_vectors(u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, c| {
@@ -676,6 +702,7 @@ fn erase_guide_vectors() {
     Diff::new(
         entry!(0x00b1_ffd0, frond_vectors::erase_guide_vectors(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
     )
+.goes_by_address(LOCKFREE_HELPERS)
 .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
     .setup(|e, c| {
@@ -709,6 +736,7 @@ fn erase_guide_vectors() {
 #[test]
 fn advance_vertex_iterator() {
     Diff::new(entry!(0x00b2_3460, frond_vectors::advance_vertex_iterator(Ptr, i32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
@@ -739,6 +767,7 @@ fn advance_vertex_iterator() {
 #[test]
 fn advance_texture_iterator() {
     Diff::new(entry!(0x00b2_3520, frond_vectors::advance_texture_iterator(Ptr, i32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
@@ -769,6 +798,7 @@ fn advance_texture_iterator() {
 #[test]
 fn advance_vector_iterator() {
     Diff::new(entry!(0x00b2_35e0, frond_vectors::advance_vector_iterator(Ptr, i32) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[0xffff_fffd, 0xffff_fffe, 0xffff_ffff, 0, 1, 2, 3]),
@@ -799,6 +829,7 @@ fn advance_vector_iterator() {
 #[test]
 fn allocate_vertices() {
     Diff::new(entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 56 + 1, u32::MAX])])
         .expect_stops(|c| c.word(0) > u32::MAX / 56)
@@ -813,6 +844,7 @@ fn allocate_vertices() {
 #[test]
 fn allocate_vectors() {
     Diff::new(entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 24 + 1, u32::MAX])])
         .expect_stops(|c| c.word(0) > u32::MAX / 24)
@@ -827,6 +859,7 @@ fn allocate_vectors() {
 #[test]
 fn allocate_textures() {
     Diff::new(entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 44 + 1, u32::MAX])])
         .expect_stops(|c| c.word(0) > u32::MAX / 44)
@@ -841,6 +874,7 @@ fn allocate_textures() {
 #[test]
 fn allocate_vec3s() {
     Diff::new(entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 12 + 1, u32::MAX])])
         .expect_stops(|c| c.word(0) > u32::MAX / 12)
@@ -855,6 +889,7 @@ fn allocate_vec3s() {
 #[test]
 fn allocate_words() {
     Diff::new(entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, u32::MAX / 4 + 1, u32::MAX])])
         .expect_stops(|c| c.word(0) > u32::MAX / 4)
@@ -869,6 +904,7 @@ fn allocate_words() {
 #[test]
 fn copy_six_words() {
     Diff::new(entry!(0x00b2_36a0, frond_vectors::copy_six_words(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -890,6 +926,7 @@ fn copy_six_words() {
 #[test]
 fn assign_guides() {
     Diff::new(entry!(0x00b2_3760, frond_vectors::assign_guides(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -911,6 +948,7 @@ fn assign_guides() {
 #[test]
 fn assign_textures() {
     Diff::new(entry!(0x00b2_3830, frond_vectors::assign_textures(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -932,6 +970,7 @@ fn assign_textures() {
 #[test]
 fn move_guides_backward() {
     Diff::new(entry!(0x00b2_38e0, frond_vectors::move_guides_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -953,6 +992,7 @@ fn move_guides_backward() {
 #[test]
 fn move_vertices_backward() {
     Diff::new(entry!(0x00b2_3930, frond_vectors::move_vertices_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -976,6 +1016,7 @@ fn move_guide_vectors_backward() {
     Diff::new(
         entry!(0x00b2_39e0, frond_vectors::move_guide_vectors_backward(u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
@@ -997,6 +1038,7 @@ fn move_guide_vectors_backward() {
 #[test]
 fn move_textures_backward() {
     Diff::new(entry!(0x00b2_3b00, frond_vectors::move_textures_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1020,6 +1062,7 @@ fn move_float_vectors_backward() {
     Diff::new(
         entry!(0x00b2_3c10, frond_vectors::move_float_vectors_backward(u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
@@ -1041,6 +1084,7 @@ fn move_float_vectors_backward() {
 #[test]
 fn copy_vec3s_backward() {
     Diff::new(entry!(0x00b1_69c0, branch_sort::copy_vec3s_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1062,6 +1106,7 @@ fn copy_vec3s_backward() {
 #[test]
 fn copy_six_words_backward() {
     Diff::new(entry!(0x00b1_6a10, branch_sort::copy_six_words_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1083,6 +1128,7 @@ fn copy_six_words_backward() {
 #[test]
 fn copy_words_backward() {
     Diff::new(entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1104,6 +1150,7 @@ fn copy_words_backward() {
 #[test]
 fn copy_vec3s() {
     Diff::new(entry!(0x00b1_6dc0, branch_sort::copy_vec3s(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1125,6 +1172,7 @@ fn copy_vec3s() {
 #[test]
 fn copy_vectors() {
     Diff::new(entry!(0x00b1_6e40, branch_sort::copy_vectors(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1146,6 +1194,7 @@ fn copy_vectors() {
 #[test]
 fn uninit_six_words_backward() {
     Diff::new(entry!(0x00b1_6ec0, branch_sort::uninit_six_words_backward(u32, u32, u32, u32, u32, u32) -> u32))
+.goes_by_address(LOCKFREE_HELPERS)
 .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1163,6 +1212,7 @@ fn uninit_six_words_backward() {
 #[test]
 fn relocate_vec3s() {
     Diff::new(entry!(0x00b1_7740, branch_sort::relocate_vec3s(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1184,6 +1234,7 @@ fn relocate_vec3s() {
 #[test]
 fn relocate_vectors() {
     Diff::new(entry!(0x00b1_7790, branch_sort::relocate_vectors(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1205,6 +1256,7 @@ fn relocate_vectors() {
 #[test]
 fn uninit_words() {
     Diff::new(entry!(0x00b1_77e0, branch_sort::uninit_words(u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1226,6 +1278,7 @@ fn uninit_words() {
 #[test]
 fn move_words_backward() {
     Diff::new(entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1247,6 +1300,7 @@ fn move_words_backward() {
 #[test]
 fn uninit_vec3s() {
     Diff::new(entry!(0x00b1_7b40, branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, c| {
@@ -1270,6 +1324,7 @@ fn uninit_vectors() {
     Diff::new(
         entry!(0x00b1_7c20, branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
@@ -1291,6 +1346,7 @@ fn uninit_vectors() {
 #[test]
 fn uninit_vec3s_null_destination() {
     Diff::new(entry!(0x00b1_7b40, branch_sort::uninit_vec3s(u32, u32, u32, u32, u32, u32) -> u32))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -1307,6 +1363,7 @@ fn uninit_vectors_null_destination() {
     Diff::new(
         entry!(0x00b1_7c20, branch_sort::uninit_vectors(u32, u32, u32, u32, u32, u32) -> u32),
     )
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Flag])
     .setup(|e, c| {
@@ -1324,6 +1381,7 @@ fn fill_six_words() {
         0x00b1_6cd0,
         branch_sort::fill_six_words(u32, u32, u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
     .setup(|e, c| {
@@ -1350,6 +1408,7 @@ fn sort_branches() {
         0x00b1_6b60,
         branch_sort::sort_branches(u32, u32, i32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
@@ -1370,6 +1429,7 @@ fn sort_branches() {
 #[test]
 fn make_heap() {
     Diff::new(entry!(0x00b1_74c0, branch_sort::make_heap(u32, u32, u8)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
@@ -1393,6 +1453,7 @@ fn insertion_sort() {
         0x00b1_7630,
         branch_sort::insertion_sort(u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
@@ -1413,6 +1474,7 @@ fn insertion_sort() {
 #[test]
 fn pop_heap() {
     Diff::new(entry!(0x00b1_7a60, branch_sort::pop_heap(u32, u32, u8)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 7, 8, 31, 32, 33, 40, 41, 42, 63, 96]),
@@ -1433,6 +1495,7 @@ fn pop_heap() {
 #[test]
 fn partition_branches() {
     Diff::new(entry!(0x00b1_6f70, branch_sort::partition_branches(Ptr, u32, u32, u8) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[
             Input::Of(&[1, 2, 3, 8, 33, 42, 96]),
@@ -1456,6 +1519,7 @@ fn choose_pivot() {
         0x00b1_7530,
         branch_sort::choose_pivot(u32, u32, u32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         Input::Of(&[1, 2, 3, 40, 41, 42, 96]),
@@ -1479,6 +1543,7 @@ fn median_three() {
         0x00b1_7850,
         branch_sort::median_three(u32, u32, u32, u32)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[Input::F32, Input::F32, Input::F32, Input::Of(&[0, 1, 2])])
     .float_sweep(64)
@@ -1506,6 +1571,7 @@ fn adjust_heap() {
         0x00b1_7980,
         branch_sort::adjust_heap(u32, i32, i32, u32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         // A count of 6 first, so the listed holes are not all cut to 0 by a count of 1.
@@ -1534,6 +1600,7 @@ fn push_heap() {
         0x00b1_7d10,
         branch_sort::push_heap(u32, i32, i32, u32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         Input::Of(&[1, 2, 3, 6, 7, 8]),
@@ -1558,6 +1625,7 @@ fn sort_guides() {
         0x00b2_3cd0,
         frond_vectors::sort_guides(u32, u32, i32, u8)
     ))
+    .goes_by_address(LOCKFREE_HELPERS)
     .speedtree()
     .inputs(&[
         Input::Of(&[0, 1, 2, 32, 33, 63]),
@@ -1587,6 +1655,7 @@ fn sort_guides() {
 #[test]
 fn construct_word_vector() {
     Diff::new(entry!(0x00b1_7db0, branch_sort::construct_word_vector(Ptr) -> Ptr))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
@@ -1607,6 +1676,7 @@ fn construct_word_vector() {
 #[test]
 fn buy_words() {
     Diff::new(entry!(0x00b1_7e90, branch_sort::buy_words(Ptr, u32) -> bool))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3, 0x4000_0000])])
         .expect_stops(|c| c.word(0) > 0x3fff_ffff)
@@ -1623,6 +1693,7 @@ fn buy_words() {
 #[test]
 fn tidy_words() {
     Diff::new(entry!(0x00b1_7f50, branch_sort::tidy_words(Ptr)))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .inputs(&[Input::Of(&[0, 1, 3])])
         .setup(|e, c| {
@@ -1642,6 +1713,7 @@ fn branch_comparisons_rounding_by_thread() {
             0x00b1_7850,
             branch_sort::median_three(u32, u32, u32, u32)
         ))
+        .goes_by_address(LOCKFREE_HELPERS)
         .speedtree()
         .control_words(&[word])
         .inputs(&[Input::F32, Input::F32, Input::F32])
@@ -1678,23 +1750,28 @@ fn allocation_boundary(diff: Diff, size: u32) {
 #[test]
 fn allocation_boundaries() {
     allocation_boundary(
-        Diff::new(entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32)),
+        Diff::new(entry!(0x00b2_3980, frond_vectors::allocate_vertices(u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
         56,
     );
     allocation_boundary(
-        Diff::new(entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32)),
+        Diff::new(entry!(0x00b2_3aa0, frond_vectors::allocate_vectors(u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
         24,
     );
     allocation_boundary(
-        Diff::new(entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32)),
+        Diff::new(entry!(0x00b2_3b50, frond_vectors::allocate_textures(u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
         44,
     );
     allocation_boundary(
-        Diff::new(entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32)),
+        Diff::new(entry!(0x00b2_3bb0, frond_vectors::allocate_vec3s(u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
         12,
     );
     allocation_boundary(
-        Diff::new(entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32)),
+        Diff::new(entry!(0x00b1_6b00, branch_sort::allocate_words(u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
         4,
     );
 }
@@ -1713,10 +1790,12 @@ fn reversed_word_range(diff: Diff) {
 
 #[test]
 fn reversed_word_ranges_skip_the_move() {
-    reversed_word_range(Diff::new(
-        entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32),
-    ));
-    reversed_word_range(Diff::new(
-        entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32),
-    ));
+    reversed_word_range(
+        Diff::new(entry!(0x00b1_6a60, branch_sort::copy_words_backward(u32, u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
+    );
+    reversed_word_range(
+        Diff::new(entry!(0x00b1_7ac0, branch_sort::move_words_backward(u32, u32, u32) -> u32))
+            .goes_by_address(LOCKFREE_HELPERS),
+    );
 }

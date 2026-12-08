@@ -73,7 +73,7 @@ pub fn fn_004010b0(e: &mut Engine, this: Ptr) -> Ptr {
 /// type (`u8`, AL) is that of `00401170`'s translated signature `fn_00401170(Ptr) -> u8`;
 /// the wrapper's disassembly (`CALL 00401170` then straight to `RET`) leaves EAX untouched.
 pub fn fn_00401150(e: &mut Engine, this: Ptr) -> u8 {
-    fn_00401170(e, this)
+    e.call(0x0040_1170, &args![this]).u8()
 }
 
 /// Whether the word at +8 of `this` has any bit of `mask` (`SETNZ AL`; the upper bytes of

@@ -312,7 +312,6 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     e.register(0x0048_39c0, |_, a| {
         ret(FORMS.with(|f| *f.borrow().get(&a[0]).unwrap_or(&0)))
     });
-    e.register(0x0040_1170, |e, a| ret(u32::from(e.mem.u8(a[0] + 4))));
     e.register(0x0054_6af0, |e, a| ret(e.mem.u32(a[0] + 0x20))); // detach time
                                                                  // An interior cell: the byte at +0x34 (the exe tests the cell's flags).
     e.register(0x0042_5fd0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x34))));

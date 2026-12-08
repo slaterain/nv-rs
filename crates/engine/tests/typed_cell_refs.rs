@@ -60,6 +60,9 @@ mod load_3d;
 // `TESObjectREFR::InitHavokForPlaceableWater`.
 #[path = "typed_cell_refs/placeable_water.rs"]
 mod placeable_water;
+// The batch unplaced-a-002's light setters, the saved list's fix-up and the small wrappers.
+#[path = "typed_cell_refs/unplaced_a.rs"]
+mod unplaced_a;
 // The Havok glue's small members: `bhkWorldObject`, `bhkEntity`, `bhkRigidBody` and
 // `bhkCollisionObject`.
 #[path = "typed_cell_refs/havok_members.rs"]
@@ -4538,12 +4541,11 @@ fn xd_compare(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// What the family calls by address in other units: each a stand-in that counts. The `memcpy`
-/// wrapper (the C runtime's) runs as itself.
+/// wrapper and the byte swap in place (`00401080`), both the C runtime's, run as themselves.
 const XD_NOTED: &[u32] = &[
-    0x0040_1080,
     0x0040_7a90,
     0x0043_7240,
-    0x0041_8d20,
+    0x0048_fb50,
     0x0043_8bf0,
     0x0058_9500,
     0x007b_3fa0,
@@ -15800,7 +15802,6 @@ const XO_FN_FALSE: u32 = 0x00ff_ca08;
 /// The other units' functions the objects call by address, each a counting stand-in answering its
 /// first word (none of them was reached by the family's worlds before: their callers were stood in).
 const XO_NOTED: &[u32] = &[
-    0x0041_8f10,
     0x004b_f150,
     0x0043_85a0,
     0x0043_8690,
@@ -15913,10 +15914,10 @@ fn xo_shared_stand_ins(e: &mut Engine) {
         e.register(addr, xo_array_new);
     }
     e.register(XO_FORM_BY_ID, xo_form);
-    // A form's file (its owner) and the compile index (the id's low bit turned), `strcpy_s`.
+    // A form's file (its owner) and the compile index (the id's low bit turned). The game's
+    // `strcpy_s` (`00406d30`) is the crt family's and runs as itself.
     e.register(XR_FORM_FILE, noted);
     e.register(XR_COMPILE_INDEX, xf_compile_index);
-    e.register(0x0040_6d30, xr_strcpy);
     // `BSStringT::Set(other)` (the activate reference's copy): counted.
     e.register(0x0043_8470, noted);
     // The vtables of the objects unit's classes (`01015xxx`): each slot the extra data's delete.
@@ -17866,21 +17867,31 @@ fn xr_name(e: &mut Engine, n: u32) -> u32 {
     name
 }
 
-/// The `strcpy_s` wrapper (`00406d30`, `cdecl(to, size, from)`): the C string copied, cut to the
-/// size; 22 for no buffer or size, else 0.
-fn xr_strcpy(e: &mut Engine, a: &[u32]) -> Ret {
-    let (to, size, from) = (a[0], a[1], a[2]);
-    if to == 0 || size == 0 {
-        return ret(22);
+/// The runtime's thread data as `__getptd_noexit` finds it: the FLS getter `TlsGetValue`
+/// (`00fdf044`) answers hands back a zeroed block; `GetLastError` and `SetLastError` keep no error.
+fn xr_thread_data(e: &mut Engine) {
+    const FLS_GETTER: u32 = 0x0e7f_0000;
+    for page in [0x011c_1000, 0x011c_2000] {
+        e.map(page, 0x1000);
     }
-    for i in 0..size.min(0x100) {
-        let byte = if i + 1 == size { 0 } else { e.mem.u8(from + i) };
-        e.mem.set_u8(to + i, byte);
-        if byte == 0 {
-            break;
-        }
+    let block = e.mem.alloc(0x400);
+    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
+    e.register_double(FLS_GETTER, move |_, _| ret(block));
+    e.register(0x00fd_f094, |_, _| ret(0));
+    e.register(0x00fd_f1dc, |_, _| ret(0));
+    // A copy to a null buffer reports the invalid parameter through `__invoke_watson`, which ends
+    // the process: its imports (`IsDebuggerPresent`, `SetUnhandledExceptionFilter`,
+    // `UnhandledExceptionFilter`, `GetCurrentProcess`, `TerminateProcess`) answer 0, and
+    // `__invoke_watson` stops the run as the process's end.
+    for import in [
+        0x00fd_f0f0,
+        0x00fd_f180,
+        0x00fd_f17c,
+        0x00fd_f110,
+        0x00fd_f178,
+    ] {
+        e.register(import, |_, _| ret(0));
     }
-    ret(0)
 }
 
 /// [`xo_world`] with the lists' add, clear and count, the rag doll data's destructor body (counted)
@@ -19300,9 +19311,15 @@ fn xr_last_sequence_new() {
         extra_data::object_refs::last_sequence_new(u32, u32) -> u32
     ))
     .xo_case(0x0043_51d0)
+    // Seed 0's `operator new` fails: the exe hands the null buffer to `strcpy_s` unchecked
+    // (`00435228`..`00435245`), whose invalid-parameter report ends the process.
+    .expect_stops(|case| case.word(0) == 0)
     .inputs(&[Input::Of(&EXTRA_SEEDS[..6]), Input::Of(&[0, 1, 15])])
     .setup(|e, case| {
         xr_world(e, case.word(0));
+        // The game's `strcpy_s` (`00406d30`) and the runtime's run as themselves (the crt family's):
+        // their error path finds the thread's data through the FLS getter.
+        xr_thread_data(e);
         // A name of 0, 1 or 15 characters.
         let name = xr_name(e, case.word(1));
         vec![xd_block(e, 0x10, 0x5a), name]
