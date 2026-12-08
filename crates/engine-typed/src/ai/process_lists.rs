@@ -12,7 +12,7 @@
 //! element store (the dispatch family's) and the leaf tests directly; the actors' and processes'
 //! own slots stay virtual unless they hold a known body (the character test, slot 0x100, and the
 //! excess dead's two process slots are answered in place), and the heavy callees (the profiling
-//! scope, the package and health calls, the temporary change list) stay by address. The one
+//! scope, the health calls, the temporary change list) stay by address. The one
 //! getter bodies are done in place: the process level (`00931850`), the extra data list
 //! (`005d43c0`, +0x44), the parent cell (`008d6f30`, +0x40), the package's procedure
 //! (`0041ca90`), the list's empty test (`008256d0`) and the frame time (`0084d030`).
@@ -27,9 +27,11 @@
 
 use super::low_process::{delete_list, list_empty, new_list, process_level};
 use super::middle_low_process::{check_for_new_package, procedure, procedure_index_running};
-use super::{mobile_object, movement, movement_step, FAMILY};
-use crate::scene;
-use crate::{cell_refs, dispatch, extra_data, process};
+use super::{
+    actor_ammo, actor_core_packages, actor_p2_frame, actor_p3, actor_p6b, actor_reactions,
+    mobile_object, movement, movement_step, word_as, FAMILY,
+};
+use crate::{cell_refs, dispatch, extra_data, process, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet_bits, x87_store32};
@@ -55,10 +57,8 @@ const EXTRA_LIST: u32 = 0x44;
 const PARENT_CELL: u32 = 0x40;
 const PROCESS_ME: u32 = 0xbc;
 const FOLLOWER_LIST: u32 = 0xc;
-/// By address: `Actor::GetPackageSetAsPcurrent` (`00881510`), `Calendar::GetHour` (`00867da0`),
-/// the cell's test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its
+/// By address: `Calendar::GetHour` (`00867da0`), the cell's test (`00450ff0`) and the lists' add (`00905820`, the item) and push (`005ae3d0`, its
 /// address).
-const PACKAGE_SET_AS_CURRENT: u32 = 0x0088_1510;
 const GET_HOUR: u32 = 0x0086_7da0;
 const CELL_TEST: u32 = 0x0045_0ff0;
 const LIST_ADD_ITEM: u32 = 0x0090_5820;
@@ -92,16 +92,13 @@ const TASK_MANAGER: u32 = 0x0120_2df4;
 const TASK_RUN: u32 = 0x00c4_4c90;
 const SLOT_350_TASK: u32 = 0x0096_cf60;
 /// The ragdoll pass: an actor's ragdoll controller (+0xac), its test (`00552490`), the node's test
-/// (`00552470`), the dialogue with the player (`00933840`), the ragdoll update (`00888970`); the
-/// fade-in skip (`HighProcess::SkipFadeIn`, `008ff030`).
+/// (`00552470`), the dialogue with the player (`00933840`); the fade-in skip
+/// (`HighProcess::SkipFadeIn`, `008ff030`).
 const RAGDOLL_CONTROLLER: u32 = 0xac;
 const RAGDOLL_TEST: u32 = 0x0055_2490;
 const NODE_TEST: u32 = 0x0055_2470;
-const RAGDOLL_UPDATE: u32 = 0x0088_8970;
 const SKIP_FADE_IN: u32 = 0x008f_f030;
-/// The player's followers: `Actor::EndInterruptPackage` (`00881680`) and the float the kept ones
-/// get (`01084838`).
-const END_INTERRUPT_PACKAGE: u32 = 0x0088_1680;
+/// The player's followers: the float the kept ones get (`01084838`).
 const FOLLOWER_DELAY: u32 = 0x0108_4838;
 /// The movement pass: the frame timer's milliseconds (`00825c00`), 1000.0 (a double), the process's
 /// move (`008e51b0`) and the two other objects' moves (`009bec10`, `009ae580`).
@@ -113,9 +110,8 @@ const MOVE_220: u32 = 0x009a_e580;
 /// The detection pass: the spread's upper end (5.0, a float), the call for an empty level or the
 /// first index (`008c8bb0`), `TESObjectREFR::GetDistanceFromReference` (`005723b0`), the test
 /// before a check (`00437bd0`), the fader manager and its alpha (`FaderManager::GetFaderAlpha`,
-/// `007014e0`), `RandomFloat` (`00476b70`), the detection level (`008a0d10`), `GetShouldAttackActor`
-/// (`008b06d0`), `IsInCombatWithActor` (`008bc700`), the reaction test (`00705cf0`),
-/// `ShouldSkipFallOutBehavior` (`008a78f0`), a setting's value address (`00403e20`) and the two
+/// `007014e0`), `RandomFloat` (`00476b70`), the detection level (`008a0d10`), the reaction test
+/// (`00705cf0`), a setting's value address (`00403e20`) and the two
 /// settings, the report (`00966f20`) and
 /// `PlayerCharacter::RemovePerceivedActor` (`00967350`).
 const SPREAD_CAP: u32 = 0x0101_712c;
@@ -126,10 +122,7 @@ const FADER_MANAGER: u32 = 0x011d_8804;
 const FADER_ALPHA: u32 = 0x0070_14e0;
 const RANDOM_FLOAT: u32 = 0x0047_6b70;
 const DETECTION_LEVEL: u32 = 0x008a_0d10;
-const SHOULD_ATTACK: u32 = 0x008b_06d0;
-const IN_COMBAT_WITH: u32 = 0x008b_c700;
 const REACTION_TEST: u32 = 0x0070_5cf0;
-const SKIP_BEHAVIOR: u32 = 0x008a_78f0;
 const SETTING_ADDRESS: u32 = 0x0040_3e20;
 const CLOSE_SETTING: u32 = 0x011c_cf94;
 const REPORT_SETTING: u32 = 0x011d_13c8;
@@ -165,10 +158,7 @@ const SLOT_ACCEPTS: u32 = 0x70;
 const SLOT_360: u32 = 0x360;
 const SLOT_5F8: u32 = 0x5f8;
 const SLOT_5FC: u32 = 0x5fc;
-/// The magic pass's `Actor::UpdateMagic` (`008c3c40`); the temporary change list's leader
-/// (`00881650`), `Actor::AddFollower` (`008bc790`) and the process's package (+0x27c) and +0xc8.
-const LEADER: u32 = 0x0088_1650;
-const ADD_FOLLOWER: u32 = 0x008b_c790;
+/// The magic pass's `Actor::UpdateMagic` (`008c3c40`); the process's package (+0x27c) and +0xc8.
 const SLOT_PACKAGE: u32 = 0x27c;
 const SLOT_C8: u32 = 0xc8;
 
@@ -407,7 +397,11 @@ fn level_0_followers(e: &mut Engine, actor: u32) {
             let follower = e.mem.u32(node);
             e.mem.set_u32(local.addr(), follower);
             if follower != 0 && follower != player && process_of(e, follower) != 0 {
-                let current = e.call(PACKAGE_SET_AS_CURRENT, &args![follower]).u32();
+                let current = typed_call!(
+                    FAMILY,
+                    0x0088_1510,
+                    actor_core_packages::package_set_as_current(e, Ptr::new(follower))
+                );
                 let package = match typed_call!(
                     extra_data::FAMILY,
                     0x0041_cb10,
@@ -531,7 +525,8 @@ pub fn slot_350_task(e: &mut Engine, scrap: u32, index: u32) {
 /// The ragdoll pass (`thiscall(lists)`; AI thread 2): for every character of level 0 (the end
 /// asked again each step) whose ragdoll controller (+0xac) passes `00552490`: with a 3D node
 /// (slot 0x1d0, asked again for the test) that fails `00552470` and no dialogue with the player
-/// (`00933840`), `00888970(actor, 1)`; otherwise the controller's byte +0x50 is set (`0096cc80`).
+/// (`00933840`), the ragdoll and face step ([`actor_p2_frame::ragdoll_face_step`] with 1);
+/// otherwise the controller's byte +0x50 is set (`0096cc80`).
 /// The 3D node is asked even when the controller is missing or fails.
 pub fn ragdoll_pass(e: &mut Engine, this: Ptr) {
     let mut index = level_start(e, this, 0);
@@ -551,7 +546,11 @@ pub fn ragdoll_pass(e: &mut Engine, this: Ptr) {
                     )
             };
             if handled {
-                e.call(RAGDOLL_UPDATE, &args![actor, 1u32]);
+                typed_call!(
+                    FAMILY,
+                    0x0088_8970,
+                    actor_p2_frame::ragdoll_face_step(e, Ptr::new(actor), 1)
+                );
             } else if ragdoll_ok {
                 set_ragdoll_byte(e, Ptr::new(ragdoll), 1);
             }
@@ -613,7 +612,11 @@ pub fn check_player_followers(e: &mut Engine) {
     while node != 0 && e.mem.u32(node) != 0 {
         let follower = e.mem.u32(node);
         if follower != player && process_of(e, follower) != 0 {
-            let current = e.call(PACKAGE_SET_AS_CURRENT, &args![follower]).u32();
+            let current = typed_call!(
+                FAMILY,
+                0x0088_1510,
+                actor_core_packages::package_set_as_current(e, Ptr::new(follower))
+            );
             let package = match typed_call!(
                 extra_data::FAMILY,
                 0x0041_cb10,
@@ -629,7 +632,11 @@ pub fn check_player_followers(e: &mut Engine) {
                 });
             } else if process_level(e, follower) != 0 {
                 e.vcall(follower, SLOT_434, &args![0u32]);
-                e.call(END_INTERRUPT_PACKAGE, &args![follower, 0u32]);
+                typed_call!(
+                    FAMILY,
+                    0x0088_1680,
+                    actor_core_packages::end_interrupt_package(e, Ptr::new(follower), false)
+                );
                 let delay = e.mem.u32(FOLLOWER_DELAY);
                 e.vcall(follower, SLOT_UPDATE, &args![delay]);
             }
@@ -831,14 +838,30 @@ fn detect(e: &mut Engine, actor: u32, distance: f32) {
             )
             .i32();
         e.mem.set_u32(reaction, 0);
-        let mut hostile = e
-            .call(SHOULD_ATTACK, &args![actor, player, 0u32, reaction, 0u32])
-            .bool()
-            || e.call(IN_COMBAT_WITH, &args![actor, player]).bool();
+        let mut hostile = typed_call!(
+            FAMILY,
+            0x008b_06d0,
+            actor_reactions::should_attack_actor(
+                e,
+                Ptr::new(actor),
+                Ptr::new(player),
+                false,
+                Ptr::new(reaction),
+                false
+            )
+        ) || typed_call!(
+            FAMILY,
+            0x008b_c700,
+            actor_p6b::in_combat_with_actor(e, Ptr::new(actor), player)
+        );
         if !hostile && matches!(e.mem.u32(reaction), 0 | 1) {
             let data = e.mem.u32(actor.wrapping_add(0x20)).wrapping_add(0x90);
             hostile = e.call(REACTION_TEST, &args![data]).bool()
-                && !e.call(SKIP_BEHAVIOR, &args![actor, 6u32]).bool();
+                && !typed_call!(
+                    FAMILY,
+                    0x008a_78f0,
+                    actor_ammo::should_skip_fall_out_behavior(e, Ptr::new(actor), 6u32)
+                );
         }
         let close = e.call(SETTING_ADDRESS, &args![CLOSE_SETTING]).u32();
         if f32::from_bits(e.mem.u32(close)) > distance {
@@ -996,17 +1019,29 @@ pub fn temp_list_followers(e: &mut Engine, this: Ptr) {
         {
             let process = process_of(e, object);
             if process != 0 && e.vcall(process, SLOT_PACKAGE, &[]).u32() != 0 {
-                let leader = e.call(LEADER, &args![object]).u32();
+                let leader = typed_call!(
+                    FAMILY,
+                    0x0088_1650,
+                    actor_core_packages::current_package_target(e, Ptr::new(object))
+                );
                 let process = process_of(e, object);
                 let package = e.vcall(process, SLOT_PACKAGE, &[]).u32();
                 if package != 0 && procedure(e, package) == 2 {
-                    let leader = e.call(LEADER, &args![object]).u32();
+                    let leader = typed_call!(
+                        FAMILY,
+                        0x0088_1650,
+                        actor_core_packages::current_package_target(e, Ptr::new(object))
+                    );
                     if leader != 0 && is_actor(e, leader) {
                         let process = process_of(e, object);
                         e.vcall(process, SLOT_C8, &args![object, package, 0u32]);
                     }
                 } else if leader != 0 && is_actor(e, leader) && leader != e.mem.u32(PLAYER) {
-                    e.call(ADD_FOLLOWER, &args![object, leader]);
+                    typed_call!(
+                        FAMILY,
+                        0x008b_c790,
+                        actor_p6b::add_follower(e, Ptr::new(object), leader)
+                    );
                 }
             }
         }
@@ -1191,15 +1226,14 @@ fn excess_dead(e: &mut Engine, actor: u32) -> bool {
 
 /// The actors close to the player: their array (+0x88, 50 words), their count (+0x150), the lock
 /// (+0x10300, the dispatch family's enter and leave), the integer setting that caps them
-/// (`011cde2c`, its +4: `0043d4d0` in place), the character controller (`009306d0`) and its
-/// distance (`008a3b50`), `DistanceListCompareFn` (`00970ee0`) and the move of the array's tail
+/// (`011cde2c`, its +4: `0043d4d0` in place), the character controller (`009306d0`),
+/// `DistanceListCompareFn` (`00970ee0`) and the move of the array's tail
 /// (`008661e0`, `memmove_s`).
 const CLOSE_ACTORS: u32 = 0x88;
 const CLOSE_COUNT: u32 = 0x150;
 const CLOSE_LOCK: u32 = 0x10300;
 const CLOSE_CAPACITY: i32 = 50;
 const CLOSE_CAP_SETTING: u32 = 0x011c_de2c;
-const CONTROLLER_DISTANCE: u32 = 0x008a_3b50;
 const DISTANCE_COMPARE: u32 = 0x0097_0ee0;
 const MEMMOVE: u32 = 0x0086_61e0;
 
@@ -1244,7 +1278,11 @@ fn distance_key(e: &mut Engine, actor: u32) -> Option<f32> {
         mobile_object::char_controller(e, Ptr::new(actor))
     ) {
         0 => None,
-        controller => Some(e.call(CONTROLLER_DISTANCE, &args![controller]).f32()),
+        controller => Some(typed_call!(
+            FAMILY,
+            0x008a_3b50,
+            actor_p3::fn_008a3b50(e, word_as(controller))
+        )),
     }
 }
 

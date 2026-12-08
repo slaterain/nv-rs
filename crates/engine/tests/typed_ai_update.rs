@@ -200,7 +200,6 @@ const GATE: u32 = 0x02;
 const ROOT_ARRAY: u32 = 0x11;
 const LOOSE_ARRAY: u32 = 0x12;
 const EXTRA_PACKAGE: u32 = 0x15;
-const SET_AS_CURRENT: u32 = 0x1b;
 const SOUND_DATA: u32 = 0x38;
 const BOUNDS: u32 = 0x60;
 
@@ -240,37 +239,41 @@ fn stand_ins(e: &mut Engine) {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot::<$s>); )* };
     }
     slots!(0x10 0x14 0x34 0x40 0x44 0x148 0x1d0 0x1d8 0x1dc 0x1e4 0x1f4 0x20c 0x214 0x21c 0x22c
-        0x234 0x23c 0x27c 0x280 0x28c 0x338 0x360 0x3d8 0x3dc 0x3e4 0x3e8 0x434 0x590 0x594 0x700
-        0x0 0x8);
+        0x234 0x23c 0x27c 0x280 0x28c 0x338 0x360 0x3ac 0x3d8 0x3dc 0x3e4 0x3e8 0x434 0x590 0x594 0x700
+        0x0 0x8 0x30);
     macro_rules! float_slots {
         ($($s:literal)*) => { $( e.register(VT_FN + $s, slot_float::<$s>); )* };
     }
-    float_slots!(0x4 0xc 0x334);
-    // The slot 0x14 of the owner answers a float; the mover's slot 0x14 only logs: one stand-in,
-    // its answer read as a float or a word as the caller takes it.
-    e.register(VT_FN + 0x14, |e, a| {
-        log_words(e, 0x8000 | 0x14, a);
-        let vt = e.mem.u32(a[0]);
-        let word = e.mem.u32(vt + VT_SLOTS + 0x14);
-        Ret {
-            eax: word,
-            st0: f64::from(f32::from_bits(word)),
-            ..Ret::default()
-        }
-    });
+    float_slots!(0x4 0xc 0x24 0x334);
+    // The slot 0x14 of the owner answers a float; the mover's slot 0x14 only logs; the slot 0x20 of
+    // the cached values' owner answers a float, the mover's (its flags, `008846e0`) a word: one
+    // stand-in each, its answer read as a float or a word as the caller takes it.
+    macro_rules! word_or_float_slots {
+        ($($s:literal)*) => { $( e.register(VT_FN + $s, |e, a| {
+            log_words(e, 0x8000 | $s, a);
+            let vt = e.mem.u32(a[0]);
+            let word = e.mem.u32(vt + VT_SLOTS + $s);
+            Ret {
+                eax: word,
+                st0: f64::from(f32::from_bits(word)),
+                ..Ret::default()
+            }
+        }); )* };
+    }
+    word_or_float_slots!(0x14 0x20);
     macro_rules! logged_at {
         ($($a:literal => $t:literal),* $(,)?) => { $( e.register($a, logged::<$t>); )* };
     }
     logged_at!(
         0x0087_a730 => 0x01, 0x0043_d4d0 => 0x02, 0x0040_fc90 => 0x03, 0x0044_edb0 => 0x04,
-        0x0062_1270 => 0x05, 0x0043_fcd0 => 0x06, 0x008b_3d30 => 0x07, 0x0047_02f0 => 0x08,
+        0x0062_1270 => 0x05, 0x0043_fcd0 => 0x06, 0x0047_02f0 => 0x08,
         0x0040_1030 => 0x09, 0x005c_0880 => 0x0b, 0x004b_5470 => 0x0e, 0x0057_15d0 => 0x0f,
         0x0060_07f0 => 0x10, 0x0060_0560 => 0x11, 0x0060_0630 => 0x12, 0x0041_cb10 => 0x15,
-        0x0049_8f80 => 0x16, 0x0049_85f0 => 0x17, 0x0093_44a0 => 0x19, 0x0088_1510 => 0x1b,
+        0x0049_8f80 => 0x16, 0x0049_85f0 => 0x17, 0x0093_44a0 => 0x19, 0x0067_8610 => 0x1b,
         0x0067_4dd0 => 0x1c, 0x0090_a1a0 => 0x1d, 0x0040_4eb0 => 0x1e, 0x0040_4ee0 => 0x1f,
-        0x0048_f7f0 => 0x21, 0x005f_2420 => 0x22, 0x008c_3790 => 0x23, 0x0081_8b10 => 0x24,
-        0x0082_3c40 => 0x25, 0x005e_58f0 => 0x27, 0x0088_b740 => 0x28, 0x0057_9670 => 0x29,
-        0x0059_f3a0 => 0x30, 0x005f_92d0 => 0x31, 0x0049_38e0 => 0x32, 0x008a_3b30 => 0x33,
+        0x0048_f7f0 => 0x21, 0x005f_2420 => 0x22, 0x0081_8b10 => 0x24,
+        0x0082_3c40 => 0x25, 0x005e_58f0 => 0x27, 0x0040_6d70 => 0x28, 0x0057_9670 => 0x29,
+        0x0059_f3a0 => 0x30, 0x005f_92d0 => 0x31, 0x0049_38e0 => 0x32,
         0x0041_a250 => 0x34, 0x0041_8980 => 0x35, 0x00ad_8930 => 0x36, 0x00ad_8ce0 => 0x37,
         0x004e_75d0 => 0x38, 0x005e_39b0 => 0x39, 0x0051_1840 => 0x3a, 0x0045_3a70 => 0x3b,
         0x00ad_7480 => 0x3c, 0x0041_8900 => 0x3d, 0x004f_15a0 => 0x3e, 0x0041_a280 => 0x3f,
@@ -282,9 +285,8 @@ fn stand_ins(e: &mut Engine) {
     }
     logged_float_at!(
         0x0056_7400 => 0x0a, 0x00c6_e280 => 0x0c, 0x0045_87d0 => 0x0d, 0x0057_23b0 => 0x18,
-        0x0086_7da0 => 0x1a, 0x0086_7950 => 0x20, 0x0066_dda0 => 0x26, 0x008b_e6d0 => 0x2a,
-        0x0064_8b00 => 0x2b, 0x008b_e7a0 => 0x2c, 0x0064_8050 => 0x2d, 0x009c_8d60 => 0x2e,
-        0x004e_3d00 => 0x2f,
+        0x0086_7da0 => 0x1a, 0x0086_7950 => 0x20, 0x0066_dda0 => 0x26, 0x0064_8b00 => 0x2b,
+        0x0064_8050 => 0x2d, 0x009c_8d60 => 0x2e, 0x004e_3d00 => 0x2f,
     );
     // The package's type (`MOVSX` of its byte +0x20) and the reference's extra list (+0x44), as the
     // exe's bodies answer them.
@@ -525,7 +527,9 @@ fn world(e: &mut Engine, seed: u32) -> World {
     set_answer(e, 0x17, r.pick(&[1, 1, 0]));
     set_answer(e, 0x18, r.pick(&[0x4120_0000, 0x4700_0000, 0x7fc0_0000]));
     set_answer(e, 0x1a, r.pick(&[0x4158_0000, 0, 0x7fc0_0000]));
-    set_answer(e, SET_AS_CURRENT, r.pick(&[package, other, 0]));
+    // Whether the process's package is an interrupt package (`00678610`), which
+    // `Actor::GetPackageSetAsPcurrent` (`00881510`, this family's) asks of it.
+    set_answer(e, 0x1b, r.pick(&[0, 0, 1]));
     set_answer(e, 0x1c, r.pick(&[0, 1]));
     set_answer(e, 0x1d, r.pick(&[0, 1]));
     set_answer(e, 0x20, r.pick(&[0x41f0_0000, 0, 0x7fc0_0000]));
@@ -535,11 +539,22 @@ fn world(e: &mut Engine, seed: u32) -> World {
         let value = r.pick(&FLOATS);
         set_answer(e, tag, value);
     }
+    // The cached values' owner (+0xa8): the healing rate and the endurance (`008be6d0`,
+    // `008be7a0`, this family's) answer its slots 0x20 and 0x24 (tags 0x2a and 0x2c's words),
+    // the process's cached flags never holding theirs.
+    let cached_owner = object(e, 0x10);
+    let vt = e.mem.u32(cached_owner);
+    e.mem.set_u32(actor + 0xa8, vt);
+    for (slot, tag) in [(0x20, 0x2a), (0x24, 0x2c)] {
+        let value = e.mem.u32(ANSWERS + 4 * tag);
+        answer(e, cached_owner, slot, value);
+    }
     set_answer(e, 0x29, r.pick(&[0, 1]));
     set_answer(e, 0x30, r.pick(&[6, 7, 3]));
     set_answer(e, 0x31, r.pick(&[0x0b00_0000, 0x0b00_0000, 0]));
     set_answer(e, 0x32, r.pick(&[0, 1]));
-    set_answer(e, 0x33, r.pick(&[0, 1]));
+    // The mover's flags (its slot 0x20), of which `008a3b30` (this family's) tests 0x30.
+    answer(e, mover, 0x20, r.pick(&[0, 0x10]));
     set_answer(e, 0x36, r.pick(&[0, 1]));
     set_answer(e, 0x37, r.pick(&[0, 1]));
     let sound_data = e.mem.alloc(0x10);
@@ -593,6 +608,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0041_ca90,
     0x0041_cb10,
     0x0093_44a0,
+    0x0067_8610,
     0x0067_4dd0,
     0x00ec_62c0,
     0x0096_d490,
@@ -1146,7 +1162,7 @@ fn update_branches_are_reached() {
             "008da670: the shooting action cleared",
             0x008d_a670,
             1,
-            Call(0x07),
+            Call(0x8000 | 0x434),
         ),
         (
             "008da670: the script package's procedure",
@@ -1166,7 +1182,12 @@ fn update_branches_are_reached() {
             2,
             Call(0x8000 | 0x40),
         ),
-        ("008c3c40: the caster's step", 0x008c_3c40, 2, Call(0x23)),
+        (
+            "008c3c40: the caster's step",
+            0x008c_3c40,
+            2,
+            Call(0x8000 | 0x30),
+        ),
         ("008c3c40: the caster's word", 0x008c_3c40, 2, Call(0x24)),
         ("008c3c40: the action points", 0x008c_3c40, 2, Call(0x26)),
         ("008c3c40: the health", 0x008c_3c40, 2, Call(0x29)),
@@ -1225,6 +1246,9 @@ fn update_branches_are_reached() {
             for variant in 0..2u32 {
                 let mut e = Engine::new_untyped_for_test();
                 let w = world(&mut e, seed);
+                // The healing rate and the endurance log here (no Diff may double them).
+                e.register(0x008b_e6d0, logged_float::<0x2a>);
+                e.register(0x008b_e7a0, logged_float::<0x2c>);
                 let words = match kind {
                     0 => vec![w.actor],
                     1 => vec![w.process, w.actor, variant],
@@ -1263,7 +1287,7 @@ fn update_branches_are_reached() {
             let mut e = Engine::new_untyped_for_test();
             let words = fatigue_world(&mut e, case);
             e.call(0x0088_b5a0, &words);
-            count(&e, 0x28) == 2
+            count(&e, 0x8000 | 0x3ac) == 2
         })
         .count();
     if lifted == 0 {

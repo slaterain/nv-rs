@@ -237,7 +237,7 @@ pub fn fn_008d1ef0(e: &mut Engine, this: Ptr<Character>, value: u8) {
 /// `008d2060`, then releases the block (`operator delete`, `00401030`) when
 /// bit 0 of the flags is set. Returns `this`.
 pub fn fn_008d1f10(e: &mut Engine, this: Ptr<Character>, flags: u32) -> Ptr<Character> {
-    fn_008d2060(e, this);
+    e.call(0x008d_2060, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1046,7 +1046,7 @@ fn classify_name(e: &mut Engine, name: u32) -> (i32, i32, i32) {
 // Translation incomplete: 008d3550 - SEH exception unwinding (FS:[0] frame, state 0 while the name string temporary lives) is unsupported.
 pub fn fn_008d3550(e: &mut Engine, this: Ptr<Character>, delta: f32) {
     let t = this.addr();
-    e.call(0x0088_8b50, &args![this, delta]);
+    e.call(0x0088_8b50, &args![this, x87_quiet(delta)]);
     let player = e.global::<u32>(PLAYER_SINGLETON);
     if t == player && !e.call(0x004e_af60, &args![player]).bool() {
         return;
@@ -1062,21 +1062,21 @@ pub fn fn_008d3550(e: &mut Engine, this: Ptr<Character>, delta: f32) {
     let process = process_of(e, this);
     let mut c = e.vcall(process, 0x7a0, &args![]).u32();
     if a == 0 {
-        let word = fn_008d3f70(e);
+        let word = e.call(0x008d_3f70, &args![]).u32();
         let made = e.call(0x004a_de00, &args![base_form, word]).u32();
         a = e.call(0x0065_3270, &args![0x011d_5bf8u32, made]).u32();
         let process = process_of(e, this);
         e.vcall(process, 0x794, &args![a]);
     }
     if b == 0 {
-        let word = fn_008d3f80(e);
+        let word = e.call(0x008d_3f80, &args![]).u32();
         let made = e.call(0x004a_de00, &args![base_form, word]).u32();
         b = e.call(0x0065_3270, &args![0x011d_5bf8u32, made]).u32();
         let process = process_of(e, this);
         e.vcall(process, 0x79c, &args![b]);
     }
     if c == 0 {
-        let word = fn_008d3f90(e);
+        let word = e.call(0x008d_3f90, &args![]).u32();
         c = e.call(0x004a_de00, &args![base_form, word]).u32();
         let process = process_of(e, this);
         e.vcall(process, 0x7a4, &args![c]);
@@ -1100,11 +1100,11 @@ pub fn fn_008d3550(e: &mut Engine, this: Ptr<Character>, delta: f32) {
         return;
     }
     let controllers = e.call(0x00a5_c570, &args![c, 0x011f_3728u32]).u32();
-    let count = fn_008d3ed0(e, Ptr::new(controllers));
+    let count = e.call(0x008d_3ed0, &args![controllers]).u32();
     let zero: f64 = e.global(ZERO_DOUBLE);
     let mut index = 0u32;
     while index < count {
-        let entry = fn_008d3f10(e, Ptr::new(controllers), index);
+        let entry = e.call(0x008d_3f10, &args![controllers, index]).ptr::<()>();
         let element = e.vcall(controllers, 0xc4, &args![index & 0xffff]).u32();
         let mut cast = 0;
         if e.call(0x0045_bad0, &args![0x011f_3e58u32, element]).bool() {
@@ -1173,7 +1173,7 @@ pub fn fn_008d3f10(e: &mut Engine, this: Ptr, index: u32) -> Ptr {
         0x0055_9450,
         leaf::word_at_0(e, this.addr() + 0x38)
     );
-    fn_008d3f40(e, Ptr::new(head), index)
+    e.call(0x008d_3f40, &args![head, index]).ptr()
 }
 
 // Translated from 008d3f40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1564,6 +1564,7 @@ mod tests {
         assert_eq!(
             logged(&mut e),
             [
+                (0x008d_2060, vec![c.addr()]),
                 (0x0040_77c0, vec![c.addr()]),
                 (0x0087_dcb0, vec![c.addr()]),
                 (OPERATOR_DELETE, vec![c.addr()]),
@@ -2364,6 +2365,10 @@ mod tests {
         assert!(log.contains(&(0x00a4_1590, vec![OBJ_ENTRIES])));
         assert!(log.iter().any(|(a, _)| *a == 0x0043_81b0));
         let _ = process;
+        // The step goes through `FLD`/`FSTP`: a signalling NaN arrives quiet.
+        start(&mut e);
+        e.call(0x008d_3550, &args![c, f32::from_bits(0x7f80_0001)]);
+        assert_eq!(logged(&mut e)[0], (0x0088_8b50, vec![t, 0x7fc0_0001]));
     }
 
     #[test]

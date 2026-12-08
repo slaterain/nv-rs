@@ -712,9 +712,9 @@ pub fn actor_cast_alchemy(e: &mut Engine, this: Ptr, item: Ptr, consume: bool) {
     if consume {
         if e.vcall(item.addr(), FORM_SLOT_0X18, &[]).i32() == 7 {
             let potion = dynamic_cast(e, item.addr(), TYPE_MAGIC_ITEM, TYPE_ALCHEMY_ITEM);
-            actor_drink_potion(e, this, Ptr::new(potion), Ptr::NULL, true);
+            e.call(0x008c_1f80, &args![this, potion, 0u32, true]);
         } else {
-            actor_eat(e, this, Ptr::new(bound), Ptr::NULL, true);
+            e.call(0x008c_1de0, &args![this, bound, 0u32, true]);
         }
     } else {
         caster_vcall(e, this.addr(), CASTER_SLOT_0X40, &args![item]);
@@ -955,7 +955,7 @@ pub fn actor_cast_permanent_magic(e: &mut Engine, this: Ptr, from_worn_items: bo
                             == taken[earlier];
                     earlier += 1;
                 }
-                if !seen_before && fn_008c1cd0(e, this, Ptr::new(worn)) {
+                if !seen_before && e.call(0x008c_1cd0, &args![this, worn]).bool() {
                     let form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, worn));
                     caster_vcall(
                         e,
@@ -998,7 +998,7 @@ pub fn fn_008c2b60(e: &mut Engine, this: Ptr) {
         if effect != 0 {
             let kind = e.vcall(effect + 0x18, 0x18, &[]).u32();
             if e.call(FN_00804B30, &args![kind]).bool()
-                && (second_list || !fn_008c2e30(e, Ptr::new(effect)))
+                && (second_list || !e.call(0x008c_2e30, &args![effect]).bool())
             {
                 e.call(
                     FN_00824400,
@@ -1155,8 +1155,10 @@ pub fn actor_remove_spell(e: &mut Engine, this: Ptr, spell: Ptr) -> bool {
             result = true;
         }
     }
-    if e.vcall(spell.addr() + 0x18, 0x18, &[]).i32() == 2 && fn_008c4fe0(e, this, spell) {
-        fn_008c4f90(e, this, spell);
+    if e.vcall(spell.addr() + 0x18, 0x18, &[]).i32() == 2
+        && e.call(0x008c_4fe0, &args![this, spell]).bool()
+    {
+        e.call(0x008c_4f90, &args![this, spell]);
         result = true;
     }
     result
@@ -1185,7 +1187,7 @@ pub fn fn_008c3530(e: &mut Engine, this: Ptr) {
             )
             .bool();
         if can_go_on {
-            fn_008c45a0(e, Ptr::new(actor), 1);
+            e.call(0x008c_45a0, &args![actor, 1u8]);
             return;
         }
         if actor != player(e) {
@@ -1265,7 +1267,7 @@ pub fn fn_008c3790(e: &mut Engine, this: Ptr) {
     let actor = this.addr();
     let item = e.vcall(actor + MAGIC_CASTER, CASTER_SLOT_0X30, &[]).u32();
     if item == 0 {
-        fn_008c45a0(e, this, 0);
+        e.call(0x008c_45a0, &args![this, 0u8]);
         return;
     }
     let target = e.vcall(actor + MAGIC_CASTER, CASTER_SLOT_0X34, &[]).u32();
@@ -1280,7 +1282,7 @@ pub fn fn_008c3790(e: &mut Engine, this: Ptr) {
     }
     if target != 0 {
         if e.call(FN_00453470, &args![item]).u32() == 0 && ready {
-            fn_008c39b0(e, this, Ptr::new(target));
+            e.call(0x008c_39b0, &args![this, target]);
         }
         return;
     }
@@ -1317,7 +1319,7 @@ pub fn fn_008c3790(e: &mut Engine, this: Ptr) {
         }
     }
     if e.call(FN_00453470, &args![item]).u32() == 0 {
-        fn_008c45a0(e, this, 0);
+        e.call(0x008c_45a0, &args![this, 0u8]);
     }
 }
 
@@ -1768,7 +1770,7 @@ pub fn fn_008c40e0(e: &mut Engine, this: Ptr, caster: Ptr, magic_item: Ptr, effe
 /// setting at `011d1b38`; the code is kept, it can not run.
 pub fn actor_update_alpha(e: &mut Engine, this: Ptr) {
     let actor = this.addr();
-    if e.call(FN_005B9B00, &[]).bool() && fn_008c51c0(e, this) {
+    if e.call(FN_005B9B00, &[]).bool() && e.call(0x008c_51c0, &args![this]).bool() {
         let list = e.call(REFERENCE_EXTRA_LIST, &args![this]).u32();
         let extra = e.call(FN_00422820, &args![list]).u32();
         let value = quiet(e.mem.f32(extra + 0xc));
@@ -1819,7 +1821,7 @@ pub fn fn_008c4790(e: &mut Engine, this: Ptr, value: f32) {
         let process = e.mem.u32(actor + 0x68);
         if typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0 {
             let process = e.mem.u32(actor + 0x68);
-            fn_008c47d0(e, Ptr::new(process), value);
+            e.call(0x008c_47d0, &args![process, value]);
         }
     }
 }
@@ -1839,7 +1841,7 @@ pub fn fn_008c47f0(e: &mut Engine, this: Ptr) -> f32 {
         let process = e.mem.u32(actor + 0x68);
         if typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, process)) == 0 {
             let process = e.mem.u32(actor + 0x68);
-            return fn_008c4830(e, Ptr::new(process));
+            return e.call(0x008c_4830, &args![process]).f32();
         }
     }
     1.0
@@ -2050,7 +2052,7 @@ pub fn fn_008c4cb0(e: &mut Engine, this: Ptr, effect: Ptr) {
 /// otherwise it is deleted through its virtual `+0` with 1.
 pub fn fn_008c4d10(e: &mut Engine, this: Ptr, _unused_1: u32, _unused_2: u32) {
     let actor = this.addr().wrapping_sub(MAGIC_TARGET);
-    let id = fn_008c4e00(e);
+    let id = e.call(0x008c_4e00, &[]).u32();
     let memory = e.call(FN_00AA13E0, &args![0x6cu32]).u32();
     let object = if memory != 0 {
         e.call(FN_0081F580, &args![memory, actor, id, 0.0f32]).u32()
@@ -2075,7 +2077,7 @@ pub fn fn_008c4e00(e: &mut Engine) -> u32 {
 /// The same as `fn_008c4d10`, with the id from `fn_008c4f00`.
 pub fn fn_008c4e10(e: &mut Engine, this: Ptr, _unused_1: u32, _unused_2: u32) {
     let actor = this.addr().wrapping_sub(MAGIC_TARGET);
-    let id = fn_008c4f00(e);
+    let id = e.call(0x008c_4f00, &[]).u32();
     let memory = e.call(FN_00AA13E0, &args![0x6cu32]).u32();
     let object = if memory != 0 {
         e.call(FN_0081F580, &args![memory, actor, id, 0.0f32]).u32()
@@ -2123,7 +2125,7 @@ pub fn fn_008c4f10(e: &mut Engine, this: Ptr, value: u32) {
 /// Takes the entry `fn_008c5000` finds for `key` out of the list at `+0xf4`
 /// (`00905330`) and frees it (`00401030`).
 pub fn fn_008c4f90(e: &mut Engine, this: Ptr, key: Ptr) {
-    let found = fn_008c5000(e, this, key);
+    let found = e.call(0x008c_5000, &args![this, key]).u32();
     if found == 0 {
         return;
     }
@@ -2138,7 +2140,7 @@ pub fn fn_008c4f90(e: &mut Engine, this: Ptr, key: Ptr) {
 // Translated from 008c4fe0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Whether `fn_008c5000` finds an entry for `key`.
 pub fn fn_008c4fe0(e: &mut Engine, this: Ptr, key: Ptr) -> bool {
-    fn_008c5000(e, this, key) != 0
+    e.call(0x008c_5000, &args![this, key]).u32() != 0
 }
 
 // Translated from 008c5000 (decompiled, FalloutNV.exe 1.4.0.525)

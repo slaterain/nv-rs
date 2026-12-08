@@ -701,7 +701,7 @@ pub fn actor_mover_scalar_deleting_destructor(
     this: Ptr<ActorMover>,
     flags: u32,
 ) -> Ptr<ActorMover> {
-    fn_009daef0(e, this);
+    e.call(0x009d_aef0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -716,7 +716,7 @@ pub fn actor_mover_scalar_deleting_destructor(
 pub fn fn_009daef0(e: &mut Engine, this: Ptr<ActorMover>) {
     let base = this.addr();
     e.mem.set_u32(base, VTABLE);
-    actor_mover_clear_current_data(e, this);
+    e.call(0x009d_af80, &args![this]);
     e.call(LOCATION_DESTRUCT, &args![base + 0x44]);
     e.call(QUEUE_POINTER_DESTRUCT, &args![base + 0x30]);
     e.call(NI_POINTER_DESTRUCT, &args![base + 0x20]);
@@ -772,7 +772,7 @@ fn set_request_in_frame(e: &mut Engine, this: Ptr<ActorMover>, request: Ptr, raw
     let base = this.addr();
     e.vcall(request.addr(), 0x0c, &[]);
     e.set(this, ActorMover::eState, STATE_INIT);
-    actor_mover_clear_data_for_new_pathing_request(e, this, false);
+    e.call(0x009d_b950, &args![this, false]);
 
     let shortcut = pathing_shortcut(e, this, request.addr(), frame);
     if let Some(result) = shortcut {
@@ -804,7 +804,7 @@ fn set_request_in_frame(e: &mut Engine, this: Ptr<ActorMover>, request: Ptr, raw
         .get(this, ActorMover::iContinuedFailureCount)
         .wrapping_add(3) as u32;
     let held = current_request(e, this);
-    fn_009db930(e, held, retry_count);
+    e.call(0x009d_b930, &args![held, retry_count]);
 
     let handler = e.get(this, ActorMover::pCurrentPathHandler).addr();
     if !e.get(this, ActorMover::bPathingFailed) && handler != 0 {
@@ -850,7 +850,7 @@ fn set_request_in_frame(e: &mut Engine, this: Ptr<ActorMover>, request: Ptr, raw
         e.set(this, ActorMover::bWaitingForPath, true);
         true
     } else {
-        actor_mover_clear_current_data(e, this);
+        e.call(0x009d_af80, &args![this]);
         e.set(this, ActorMover::eState, STATE_FAILED);
         e.call(SET_PATHING_FAILED, &args![this, true]);
         false
@@ -919,11 +919,11 @@ fn pathing_shortcut(
         return None;
     }
 
-    actor_mover_finish_moving(e, this, true);
+    e.call(0x009d_d1c0, &args![this, true]);
     let mut result = true;
     if e.call(REQUEST_FACE_TARGET_AT_GOAL, &args![request]).bool() {
         let angle = e.call(REQUEST_GOAL_ANGLE, &args![request]).f32();
-        result = actor_mover_request_rotate_actor_ov2(e, this, angle, 1);
+        result = e.call(0x009d_ce80, &args![this, angle, 1u32]).bool();
     }
     Some(result)
 }
@@ -968,7 +968,7 @@ pub fn actor_mover_clear_data_for_new_pathing_request(
 // Translated from 009dba30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Forwards the request to `009db090`.
 pub fn fn_009dba30(e: &mut Engine, this: Ptr<ActorMover>, request: Ptr) -> bool {
-    fn_009db090(e, this, request)
+    e.call(0x009d_b090, &args![this, request]).bool()
 }
 
 // Translated from 009dba50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -991,17 +991,19 @@ pub fn actor_mover_set_goal(
         let request = frame.addr() + 0xc;
         e.call(REQUEST_CONSTRUCT, &args![request]);
         let actor = e.get(this, ActorMover::pActor);
-        fn_009dbc90(
-            e,
-            actor,
-            Ptr::new(request),
-            position,
-            cell,
-            world_space,
-            fpu_copy(target_radius),
-            avoid_nodes,
+        e.call(
+            0x009d_bc90,
+            &args![
+                actor,
+                request,
+                position,
+                cell,
+                world_space,
+                fpu_copy(target_radius),
+                avoid_nodes
+            ],
         );
-        let result = fn_009dba30(e, this, Ptr::new(request));
+        let result = e.call(0x009d_ba30, &args![this, request]).bool();
         e.call(REQUEST_DESTRUCT, &args![request]);
         result
     })
@@ -1021,15 +1023,18 @@ pub fn fn_009dbb10(
     let world_space = e.call(GET_WORLD_SPACE, &args![target]).u32();
     let cell = e.call(GET_PARENT_CELL, &args![target]).u32();
     let position = e.vcall(target.addr(), 0x1f4, &[]).u32();
-    actor_mover_set_goal(
-        e,
-        this,
-        Ptr::new(position),
-        Ptr::new(cell),
-        Ptr::new(world_space),
-        target_radius,
-        avoid_nodes,
+    e.call(
+        0x009d_ba50,
+        &args![
+            this,
+            position,
+            cell,
+            world_space,
+            target_radius,
+            avoid_nodes
+        ],
     )
+    .bool()
 }
 
 // Translated from 009dbb60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1054,18 +1059,20 @@ pub fn fn_009dbb60(
         let request = frame.addr() + 0xc;
         e.call(REQUEST_CONSTRUCT, &args![request]);
         let actor = e.get(this, ActorMover::pActor);
-        fn_009dbc90(
-            e,
-            actor,
-            Ptr::new(request),
-            position,
-            cell,
-            world_space,
-            fpu_copy(target_radius),
-            avoid_nodes,
+        e.call(
+            0x009d_bc90,
+            &args![
+                actor,
+                request,
+                position,
+                cell,
+                world_space,
+                fpu_copy(target_radius),
+                avoid_nodes
+            ],
         );
         e.call(REQUEST_SET_FLOAT, &args![request, fpu_copy(request_float)]);
-        let result = fn_009dba30(e, this, Ptr::new(request));
+        let result = e.call(0x009d_ba30, &args![this, request]).bool();
         e.call(REQUEST_DESTRUCT, &args![request]);
         result
     })
@@ -1086,16 +1093,19 @@ pub fn fn_009dbc30(
     let world_space = e.call(GET_WORLD_SPACE, &args![target]).u32();
     let cell = e.call(GET_PARENT_CELL, &args![target]).u32();
     let position = e.vcall(target.addr(), 0x1f4, &[]).u32();
-    fn_009dbb60(
-        e,
-        this,
-        Ptr::new(position),
-        Ptr::new(cell),
-        Ptr::new(world_space),
-        fpu_copy(request_float),
-        fpu_copy(target_radius),
-        avoid_nodes,
+    e.call(
+        0x009d_bb60,
+        &args![
+            this,
+            position,
+            cell,
+            world_space,
+            fpu_copy(request_float),
+            fpu_copy(target_radius),
+            avoid_nodes
+        ],
     )
+    .bool()
 }
 
 // Translated from 009dbc90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1251,7 +1261,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
     let result = e
         .vcall(handler, 0x04, &args![0.0f32, fpu_copy(delta_time)])
         .u32();
-    fn_009dc5e0(e, this, result);
+    e.call(0x009d_c5e0, &args![this, result]);
 }
 
 // Translated from 009dc120 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1264,7 +1274,7 @@ pub fn fn_009dbdc0(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
 pub fn actor_mover_update(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
     if e.get(this, ActorMover::bStopMovementNextUpdate) {
         e.set(this, ActorMover::bStopCurrentMoveAnim, true);
-        actor_mover_finish_moving(e, this, true);
+        e.call(0x009d_d1c0, &args![this, true]);
         e.set(this, ActorMover::bStopMovementNextUpdate, false);
     }
     let actor = e.get(this, ActorMover::pActor).addr();
@@ -1276,7 +1286,7 @@ pub fn actor_mover_update(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32
     } else {
         update_movement(e, this, actor, delta_time);
     }
-    fn_009ddc00(e, this);
+    e.call(0x009d_dc00, &args![this]);
     e.call(DEBUG_STUB, &args![this]);
 }
 
@@ -1309,15 +1319,15 @@ fn update_movement(e: &mut Engine, this: Ptr<ActorMover>, actor: u32, delta_time
     }
     if e.get(this, ActorMover::bActorChangedProcessLevel) {
         e.set(this, ActorMover::bActorChangedProcessLevel, false);
-        fn_009dd2d0(e, this);
+        e.call(0x009d_d2d0, &args![this]);
     }
     if !e.get(this, ActorMover::bPathingFailed) {
         if !e.get(this, ActorMover::bWaitingForPath) {
             if current_path(e, this) != 0 {
                 let path = current_path(e, this);
-                if fn_009dc530(e, path) {
+                if e.call(0x009d_c530, &args![path]).bool() {
                     e.set(this, ActorMover::eState, STATE_MOVING);
-                    fn_009dc590(e, this, delta_time);
+                    e.call(0x009d_c590, &args![this, delta_time]);
                     return;
                 }
             }
@@ -1335,7 +1345,7 @@ fn update_movement(e: &mut Engine, this: Ptr<ActorMover>, actor: u32, delta_time
                             e.set(this, ActorMover::eState, STATE_MOVING);
                             e.set(this, ActorMover::bWaitingForPath, false);
                             e.call(0x006e_5cc0, &args![base + 0x20, message + 4]);
-                            fn_009dbdc0(e, this, delta_time);
+                            e.call(0x009d_bdc0, &args![this, delta_time]);
                         }
                         1 => {
                             e.set(this, ActorMover::bWaitingForPath, false);
@@ -1355,7 +1365,7 @@ fn update_movement(e: &mut Engine, this: Ptr<ActorMover>, actor: u32, delta_time
     }
     let path_valid = current_path(e, this) != 0 && {
         let path = current_path(e, this);
-        fn_009dc530(e, path)
+        e.call(0x009d_c530, &args![path]).bool()
     };
     if path_valid && !e.get(this, ActorMover::bPathingFailed) {
         return;
@@ -1377,11 +1387,11 @@ fn path_message_error(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
     let base = this.addr();
     if current_path(e, this) != 0 {
         let path = current_path(e, this);
-        if fn_009dc530(e, path) {
+        if e.call(0x009d_c530, &args![path]).bool() {
             let request = current_request(e, this);
             if e.call(REQUEST_ALLOW_INCOMPLETE, &args![request]).bool() {
                 e.set(this, ActorMover::eState, STATE_MOVING);
-                fn_009dbdc0(e, this, delta_time);
+                e.call(0x009d_bdc0, &args![this, delta_time]);
                 return;
             }
         }
@@ -1404,7 +1414,7 @@ fn path_message_error(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
             }
         }
     }
-    actor_mover_clear_current_data(e, this);
+    e.call(0x009d_af80, &args![this]);
 }
 
 // Translated from 009dc530 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1434,7 +1444,7 @@ pub fn fn_009dc590(e: &mut Engine, this: Ptr<ActorMover>, delta_time: f32) {
     }
     let handler = e.get(this, ActorMover::pCurrentPathHandler).addr();
     let result = e.vcall(handler, 0x0c, &args![fpu_copy(delta_time)]).u32();
-    fn_009dc5e0(e, this, result);
+    e.call(0x009d_c5e0, &args![this, result]);
 }
 
 // Translated from 009dc5e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1445,17 +1455,17 @@ pub fn fn_009dc5e0(e: &mut Engine, this: Ptr<ActorMover>, result: u32) {
     match result {
         1..=4 => {
             e.set(this, ActorMover::eState, STATE_FAILED);
-            actor_mover_do_stop_moving(e, this);
+            e.call(0x009d_d150, &args![this]);
             e.call(SET_PATHING_FAILED, &args![this, true]);
         }
         5 | 6 => {
-            let status = fn_009dc980(e, this);
+            let status = e.call(0x009d_c980, &args![this]).u32();
             let path = current_path(e, this);
             if !e.call(PATH_FLAG_40, &args![path]).bool() {
                 if result == 6 && e.get(this, ActorMover::eState) != STATE_FAILED {
                     e.set(this, ActorMover::eState, STATE_MOVING);
                 }
-                actor_mover_do_stop_moving(e, this);
+                e.call(0x009d_d150, &args![this]);
                 return;
             }
             if status == 1 {
@@ -1470,8 +1480,8 @@ pub fn fn_009dc5e0(e: &mut Engine, this: Ptr<ActorMover>, result: u32) {
             if failed {
                 e.set(this, ActorMover::eState, STATE_FAILED);
                 e.call(SET_PATHING_FAILED, &args![this, true]);
-                actor_mover_clear_current_data(e, this);
-                actor_mover_do_stop_moving(e, this);
+                e.call(0x009d_af80, &args![this]);
+                e.call(0x009d_d150, &args![this]);
             }
         }
         _ => {}
@@ -1600,7 +1610,7 @@ pub fn fn_009dc980(e: &mut Engine, this: Ptr<ActorMover>) -> u32 {
     if next == 0 {
         e.set(this, ActorMover::eState, STATE_FAILED);
         e.call(SET_PATHING_FAILED, &args![this, true]);
-        actor_mover_stop_moving(e, this);
+        e.call(0x009d_d0a0, &args![this]);
         return 2;
     }
     e.set(this, ActorMover::iPreviousNode, next);
@@ -1615,7 +1625,7 @@ pub fn fn_009dc980(e: &mut Engine, this: Ptr<ActorMover>) -> u32 {
                 if e.vcall(process, 0x610, &[]).u32() == 0 {
                     e.set(this, ActorMover::eState, STATE_FAILED);
                     e.call(SET_PATHING_FAILED, &args![this, true]);
-                    actor_mover_do_stop_moving(e, this);
+                    e.call(0x009d_d150, &args![this]);
                     return 2;
                 }
             }
@@ -1629,7 +1639,7 @@ pub fn fn_009dc980(e: &mut Engine, this: Ptr<ActorMover>) -> u32 {
     let handler_path = ni_pointer_value(e, handler + 0xc);
     let count = e.call(PATH_NODE_COUNT, &args![handler_path]).u32();
     if previous >= count.wrapping_sub(1) {
-        actor_mover_do_stop_moving(e, this);
+        e.call(0x009d_d150, &args![this]);
     }
     0
 }
@@ -1684,7 +1694,7 @@ fn handler_query_with_default(
 ) -> bool {
     if e.get(this, ActorMover::pCurrentPathHandler).addr() != 0 && current_path(e, this) != 0 {
         let path = current_path(e, this);
-        if fn_009dc530(e, path) {
+        if e.call(0x009d_c530, &args![path]).bool() {
             let handler = e.get(this, ActorMover::pCurrentPathHandler).addr();
             return e.vcall(handler, slot, &[]).bool();
         }
@@ -1746,7 +1756,7 @@ pub fn fn_009dcc80(e: &mut Engine, this: Ptr<ActorMover>, out: Ptr, value: f32) 
 pub fn fn_009dccf0(e: &mut Engine, this: Ptr<ActorMover>) -> bool {
     if current_path(e, this) != 0 {
         let path = current_path(e, this);
-        if fn_009dc530(e, path) {
+        if e.call(0x009d_c530, &args![path]).bool() {
             let handler = e.get(this, ActorMover::pCurrentPathHandler).addr();
             return e.vcall(handler, 0x44, &[]).bool();
         }
@@ -1825,7 +1835,7 @@ pub fn actor_mover_request_rotate_actor(
         e.call(POINT_SUBTRACT, &args![point, difference, position]);
         e.call(Z_ANGLE_FROM_VECTOR, &args![difference]).f32()
     });
-    actor_mover_request_rotate_actor_ov2(e, this, angle, flag)
+    e.call(0x009d_ce80, &args![this, angle, flag]).bool()
 }
 
 // Translated from 009dce80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1843,7 +1853,7 @@ pub fn actor_mover_request_rotate_actor_ov2(
     flag: u8,
 ) -> bool {
     let mut result = false;
-    actor_mover_clear_data_for_new_pathing_request(e, this, true);
+    e.call(0x009d_b950, &args![this, true]);
     let actor = e.get(this, ActorMover::pActor);
     if e.vcall(actor.addr(), 0x1e4, &[]).u32() != 0 {
         let animation = e.vcall(actor.addr(), 0x1e4, &[]).u32();
@@ -1856,7 +1866,7 @@ pub fn actor_mover_request_rotate_actor_ov2(
     if cannot_move {
         e.set(this, ActorMover::eState, STATE_FINISHED);
         result = true;
-    } else if !actor_mover_is_actor_in_loaded_area(e, this) {
+    } else if !e.call(0x009d_cae0, &args![this]).bool() {
         e.set(this, ActorMover::eState, STATE_FINISHED);
         e.vcall(actor.addr(), 0x2c4, &args![fpu_copy(angle)]);
         result = true;
@@ -1897,7 +1907,7 @@ pub fn actor_mover_request_rotate_actor_ov2(
 // Translated from 009dd0a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `ActorMover::StopMoving` (Xbox PDB): `DoStopMoving`.
 pub fn actor_mover_stop_moving(e: &mut Engine, this: Ptr<ActorMover>) {
-    actor_mover_do_stop_moving(e, this);
+    e.call(0x009d_d150, &args![this]);
     e.call(DEBUG_STUB, &args![this]);
 }
 
@@ -1906,11 +1916,11 @@ pub fn actor_mover_stop_moving(e: &mut Engine, this: Ptr<ActorMover>) {
 /// pending finishes at once, caches the last valid move mode, clears the
 /// cached move delta and marks it valid for this frame.
 pub fn actor_mover_force_stop_moving(e: &mut Engine, this: Ptr<ActorMover>) {
-    actor_mover_do_stop_moving(e, this);
+    e.call(0x009d_d150, &args![this]);
     if e.get(this, ActorMover::bStopMovementNextUpdate) {
         e.set(this, ActorMover::bStopMovementNextUpdate, false);
-        actor_mover_finish_moving(e, this, true);
-        let mode = fn_009dd130(e, this);
+        e.call(0x009d_d1c0, &args![this, true]);
+        let mode = e.call(0x009d_d130, &args![this]).u32();
         e.set(this, ActorMover::iCachedLastValidMoveMode, mode);
         copy_point(
             e,
@@ -2092,7 +2102,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr<ActorMover>) {
             let test = e.call(GLOBAL_TEST, &[]).bool();
             let scratch = frame.addr() + if test { 0x5c } else { 0x50 };
             let path = current_path(e, this);
-            let node = fn_009ddb30(e, path);
+            let node = e.call(0x009d_db30, &args![path]).u32();
             let location = e.call(NODE_LOCATION, &args![node]).u32();
             let position = e.call(GET_POSITION, &args![location, scratch]).u32();
             if test {
@@ -2102,7 +2112,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr<ActorMover>) {
                 e.vcall(actor.addr(), 0x2a8, &args![position]);
             }
         });
-        actor_mover_finish_moving(e, this, true);
+        e.call(0x009d_d1c0, &args![this, true]);
         return;
     }
     let request = current_request(e, this);
@@ -2135,7 +2145,7 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr<ActorMover>) {
         set_nodes_from_path(e, this);
     }
     if e.get(this, ActorMover::iPreviousNode) == e.get(this, ActorMover::iNextNode) {
-        actor_mover_finish_moving(e, this, true);
+        e.call(0x009d_d1c0, &args![this, true]);
         return;
     }
     let mut fraction = 0.0f32;
@@ -2159,8 +2169,8 @@ fn rebuild_detailed_handler(e: &mut Engine, this: Ptr<ActorMover>) {
     e.set(this, ActorMover::pCurrentPathHandler, Ptr::new(new));
     let result = e.vcall(new, 0x04, &args![fraction, 0.0f32]).u32();
     if result == 5 || result == 6 {
-        fn_009dc5e0(e, this, result);
-        actor_mover_finish_moving(e, this, true);
+        e.call(0x009d_c5e0, &args![this, result]);
+        e.call(0x009d_d1c0, &args![this, true]);
     }
 }
 
@@ -2510,11 +2520,11 @@ pub fn fn_009de2b0(e: &mut Engine, this: Ptr<ActorMover>, out: Ptr) -> bool {
         return false;
     }
     let path = current_path(e, this);
-    if !fn_009dc530(e, path) {
+    if !e.call(0x009d_c530, &args![path]).bool() {
         return false;
     }
     let path = current_path(e, this);
-    let node = fn_009ddb30(e, path);
+    let node = e.call(0x009d_db30, &args![path]).u32();
     if node == 0 {
         return false;
     }
@@ -2536,11 +2546,11 @@ pub fn fn_009de330(e: &mut Engine, this: Ptr<ActorMover>, target: Ptr) -> bool {
         return false;
     }
     let path = current_path(e, this);
-    if !fn_009dc530(e, path) {
+    if !e.call(0x009d_c530, &args![path]).bool() {
         return false;
     }
     let path = current_path(e, this);
-    let node = fn_009ddb30(e, path);
+    let node = e.call(0x009d_db30, &args![path]).u32();
     if node == 0 {
         return false;
     }
@@ -2569,7 +2579,7 @@ pub fn actor_mover_is_path_valid(e: &mut Engine, this: Ptr<ActorMover>) -> bool 
         return false;
     }
     let path = current_path(e, this);
-    fn_009dc530(e, path)
+    e.call(0x009d_c530, &args![path]).bool()
 }
 
 // Translated from 009de420 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2758,7 +2768,7 @@ pub fn actor_mover_set_pathing_failed(e: &mut Engine, this: Ptr<ActorMover>, fai
             let now = timer_now(e);
             e.set(this, ActorMover::iFirstFailureTimeStamp, now);
         } else if timeout <= since_first && e.get(this, ActorMover::iContinuedFailureCount) >= 2 {
-            fn_009de8b0(e, this);
+            e.call(0x009d_e8b0, &args![this]);
             e.set(this, ActorMover::iContinuedFailureCount, 0);
             let now = timer_now(e);
             e.set(this, ActorMover::iLastFailureTimeStamp, now);
@@ -2883,7 +2893,7 @@ fn unstick_in_frame(e: &mut Engine, this: Ptr<ActorMover>, frame: u32) {
     e.call(REQUEST_SET_SECOND_FLOAT, &args![request, scaled]);
     e.call(REQUEST_SET_ACTOR, &args![request, actor]);
     e.call(REQUEST_SET_BYTE_A, &args![request, 1u32]);
-    fn_009deff0(e, Ptr::new(request), 1);
+    e.call(0x009d_eff0, &args![request, 1u32]);
     e.call(REQUEST_SET_CANT_OPEN_DOORS, &args![request, 0u32]);
     let actor_base = e.call(ACTOR_BASE, &args![actor]).u32();
     let can_swim = e.call(BASE_CAN_SWIM, &args![actor_base]).u8();
@@ -2946,10 +2956,10 @@ fn unstick_in_frame(e: &mut Engine, this: Ptr<ActorMover>, frame: u32) {
                 e.call(MOVE_REF_TO_NEW_SPACE, &args![actor, cell, space]);
                 e.vcall(actor, ACTOR_SLOT_PLACE, &args![target]);
             } else {
-                actor_mover_move_actor_to_location(e, this, Ptr::new(target));
+                e.call(0x009d_f010, &args![this, target]);
             }
         } else {
-            actor_mover_move_actor_to_location(e, this, Ptr::new(target));
+            e.call(0x009d_f010, &args![this, target]);
         }
     }
     e.call(PATH_DESTRUCT, &args![path]);
@@ -3248,9 +3258,9 @@ pub fn actor_mover_load_game(e: &mut Engine, this: Ptr<ActorMover>, buffer: Ptr)
             e.vcall(handler, 0x7c, &args![buffer]);
         }
         if stale {
-            actor_mover_clear_current_data(e, this);
+            e.call(0x009d_af80, &args![this]);
             e.set(this, ActorMover::eState, STATE_FAILED);
-            actor_mover_set_pathing_failed(e, this, true);
+            e.call(0x009d_e490, &args![this, true]);
         }
     });
 }
@@ -3339,7 +3349,7 @@ pub fn actor_mover_finish_load_game(e: &mut Engine, this: Ptr<ActorMover>, _unus
             return;
         }
     }
-    actor_mover_set_pathing_failed(e, this, true);
+    e.call(0x009d_e490, &args![this, true]);
     e.set(this, ActorMover::bWaitingForPath, false);
 }
 
@@ -3362,7 +3372,7 @@ pub fn actor_mover_revert(e: &mut Engine, this: Ptr<ActorMover>, _unused_1: u32)
     delete_handler(e, handler);
     e.set(this, ActorMover::pCurrentPathHandler, Ptr::NULL);
     e.set(this, ActorMover::uiPreferredMoveMode, 0x101);
-    actor_mover_set_pathing_failed(e, this, false);
+    e.call(0x009d_e490, &args![this, false]);
     e.set(this, ActorMover::iPreviousNode, 0xffff);
     e.set(this, ActorMover::iNextNode, 0xffff);
     e.set(this, ActorMover::bActorChangedProcessLevel, false);
@@ -6993,7 +7003,7 @@ mod tests {
         let m = r.mover;
         assert_eq!(first(&log, HANDLER_FAKE).1, vec![handler, 1]);
         assert_eq!(count(&log, QUEUE_POINTER_SET), 1);
-        assert_eq!(first(&log, LOCATION_RESET).1, vec![m.addr() + 0x44]);
+        assert_eq!(first(&log, SET_PATHING_FAILED).1, vec![m.addr(), 0]);
         assert_eq!(r.e.mem.u32(m.addr() + 0x1c), 0);
         assert_eq!(r.e.mem.u32(m.addr() + 0x20), 0);
         assert_eq!(r.e.mem.u32(m.addr() + 0x24), 0);
@@ -7001,7 +7011,6 @@ mod tests {
         assert_eq!(r.e.get(m, ActorMover::uiPreferredMoveMode), 0x101);
         assert_eq!(r.e.get(m, ActorMover::iPreviousNode), 0xffff);
         assert_eq!(r.e.get(m, ActorMover::iNextNode), 0xffff);
-        assert!(!r.e.get(m, ActorMover::bPathingFailed));
         for flag in [
             ActorMover::bActorChangedProcessLevel,
             ActorMover::bStopMovementNextUpdate,
@@ -7628,18 +7637,18 @@ mod tests {
             assert_eq!(first(&log, PATH_LOAD_GAME).1, vec![path, run.buffer]);
             assert_eq!(count(&log, PATH_NODE_AT), 4);
             assert_eq!(count(&log, PRINT_LINE), stale as usize);
-            assert_eq!(count(&log, DEBUG_STUB), 2 * stale as usize);
+            assert_eq!(count(&log, DEBUG_STUB), stale as usize);
+            assert_eq!(count(&log, SET_PATHING_FAILED), stale as usize);
             if stale {
                 assert_eq!(
                     first(&log, PRINT_LINE).1,
                     vec![STALE_PATH_FORMAT, 0xaaa, 0xbbb]
                 );
                 assert_eq!(r.e.get(r.mover, ActorMover::eState), STATE_FAILED);
-                assert!(r.e.get(r.mover, ActorMover::bPathingFailed));
+                assert_eq!(first(&log, SET_PATHING_FAILED).1, vec![r.mover.addr(), 1]);
                 // ClearCurrentData dropped the path.
                 assert_eq!(r.e.mem.u32(r.mover.addr() + 0x20), 0);
             } else {
-                assert!(!r.e.get(r.mover, ActorMover::bPathingFailed));
                 assert_eq!(held, path);
             }
         }
@@ -7793,7 +7802,10 @@ mod tests {
             assert_eq!(count(&log, ALLOCATE), new_queue as usize);
             let keeps_waiting = builds && accepts == 1;
             assert_eq!(r.e.get(r.mover, ActorMover::bWaitingForPath), keeps_waiting);
-            assert_eq!(r.e.get(r.mover, ActorMover::bPathingFailed), !keeps_waiting);
+            assert_eq!(count(&log, SET_PATHING_FAILED), usize::from(!keeps_waiting));
+            if !keeps_waiting {
+                assert_eq!(first(&log, SET_PATHING_FAILED).1, vec![r.mover.addr(), 1]);
+            }
         }
     }
 

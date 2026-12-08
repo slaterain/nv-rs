@@ -133,10 +133,11 @@ fn stand_ins(e: &mut Engine) {
         log(e, 0x1850, a[0]);
         ret(e.mem.u32(a[0] + 0xf0))
     });
+    e.register(0x0092_f190, logged::<0x02>);
 }
 
-/// The stand-ins but the process type's (`00931850`, the AI family's: a Diff naming that family runs
-/// it as itself).
+/// The stand-ins but the AI family's (the process type, `00931850`, and the process's slot 0x28,
+/// `0092f190`): a Diff naming that family runs them as themselves.
 fn stand_ins_base(e: &mut Engine) {
     e.map(LOG, 0x4000);
     for page in [
@@ -189,7 +190,6 @@ fn stand_ins_base(e: &mut Engine) {
         ret(e.mem.alloc(a[0].max(4)))
     });
     e.register(0x0040_1030, logged::<0x08>);
-    e.register(0x0092_f190, logged::<0x02>);
     e.register(0x005a_c740, logged::<0x03>);
     e.register(0x0056_5870, logged::<0x04>);
     e.register(0x0049_3bb0, logged::<0x06>);
@@ -705,7 +705,11 @@ fn process_hour_rounding() {
 // ---- The clean-up when a reference goes away (`0096f600`, `00976680`) ----
 
 /// The exe functions the clean-up calls by address, each a stand-in that logs its words and answers
-/// from [`FORGET_ANSWERS`] by its index here.
+/// from [`FORGET_ANSWERS`] by its index here, but the AI family's (indexes 3, 5, 8, 15, 17, 21, 25,
+/// 33 and 34), which run as themselves: their answers are still drawn, so the others' stay. The
+/// package target (`00881650`, index 3) reads the process's +0xc, which holds its answer
+/// ([`forget_actor`]); the others answer from the stand-ins and slots they ask, and the actors here
+/// have no mover (`008b3200`) and a magic target whose list is empty (`008c4f10`).
 const FORGET_CALLEES: [u32; 38] = [
     0x0055_b980,
     0x0067_f390,
@@ -770,8 +774,7 @@ fn forget_callees(e: &mut Engine) {
     macro_rules! each {
         ($($i:literal)*) => { $( e.register(FORGET_CALLEES[$i], forget_callee::<$i>); )* };
     }
-    each!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
-        33 34 35 36 37);
+    each!(0 1 2 4 6 7 9 10 11 12 13 14 16 18 19 20 22 23 24 26 27 28 29 30 31 32 35 36 37);
     // `009c4c80` (index 36): also takes the object out of the array slot [`LEAVES_ITS_SLOT`] names,
     // once, as the array's removal (`0096aa40`) does: the level's tail one lower, the element at the
     // new tail moved into the slot (unless the slot is that last one) and the new tail's slot emptied.
@@ -831,8 +834,9 @@ fn give_extra(e: &mut Engine, object: u32, kinds: &[(u32, u32, u32)]) {
 }
 
 /// An actor of the clean-up's world: its slots answer `slot_answer`, its word at +0x70 and +0xc0
-/// the target or not (`k` bits 0 and 1), its process (unless `k` bit 2) with slots answering
-/// `process_answer` and level `level`.
+/// the target or not (`k` bits 0 and 1), its magic target (+0x94) a vtable whose slot 8 (the list
+/// `008c4f10` walks) answers 0, its process (unless `k` bit 2) with slots answering
+/// `process_answer`, level `level` and its package's target (+0xc) the answer drawn for `00881650`.
 fn forget_actor(
     e: &mut Engine,
     target: u32,
@@ -840,12 +844,17 @@ fn forget_actor(
     (slot_answer, process_answer, level, k): (u32, u32, u32, u32),
 ) -> u32 {
     let a = forget_object(e, slot_answer);
+    let magic_target = e.mem.alloc(0x10);
+    e.mem.set_u32(magic_target + 8, NOT_AN_ACTOR);
+    e.mem.set_u32(a + 0x94, magic_target);
     e.mem
         .set_u32(a + 0x70, if k & 1 != 0 { target } else { decoy });
     e.mem.set_u32(a + 0xc0, if k & 2 != 0 { target } else { 0 });
     if k & 4 == 0 {
         let p = forget_object(e, process_answer);
         e.mem.set_u32(p + 0x28, level);
+        let package_target = e.mem.u32(FORGET_ANSWERS + 4 * 3);
+        e.mem.set_u32(p + 0xc, package_target);
         e.mem.set_u32(a + 0x68, p);
     }
     a
@@ -1024,8 +1033,9 @@ fn process_null_out_target_ref() {
     .common()
     // The acquire list clear of a process whose slot 0x47c holds it (pattern bit 32).
     .family(&AI)
-    // The extra data cache's memset wrapper, a C runtime family member: translated on both sides.
-    .goes_by_address(&[0x0040_3d30])
+    // The extra data cache's memset wrapper, a C runtime family member, and the forms family's
+    // interrupt package test the AI family's package getters ask: translated on both sides.
+    .goes_by_address(&[0x0040_3d30, 0x0067_8610])
     .ignore_calls(FORGET_IN_PLACE)
     .max_cases(320)
     .inputs(&inputs)
@@ -1045,7 +1055,7 @@ fn process_reference_destructed() {
     ))
     .common()
     .family(&AI)
-    .goes_by_address(&[0x0040_3d30])
+    .goes_by_address(&[0x0040_3d30, 0x0067_8610])
     .ignore_calls(FORGET_IN_PLACE)
     // The actors close to the player, which the translation calls as a Rust function.
     .translation_calls_plainly(&[0x0096_e6f0])
