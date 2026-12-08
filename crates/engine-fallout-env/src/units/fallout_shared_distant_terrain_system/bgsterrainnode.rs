@@ -14,6 +14,7 @@
 //! code stores a `float` (docs/ENGINE_CRATE.md); floats the code copies with
 //! `FLD`/`FSTP` go through [`x87_quiet`].
 
+use super::bgsdistantobjectblock::other_shapes;
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::types::NiPoint3;
@@ -1357,6 +1358,13 @@ fn update_segments(
     e.call(SHAPE_MERGE_ENABLED_SEGMENTS, &args![shape]);
 }
 
+/// The seam in [`bgs_terrain_node_update_block_visibility`] after the shape is asked for
+/// (`006feeea`), its words the node, the block and its mesh: taken by the row
+/// `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in, `crates/host/src/lod_fixes.rs`),
+/// the segmented shapes of the block's other geometries ([`other_shapes`]) get the same
+/// segments shown and hidden as the mesh's, after it.
+const EVERY_SHAPE_SEGMENTED_SITE: u32 = 0x006f_eeea;
+
 // Translated from 006fee90 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BGSTerrainNode::UpdateBlockVisibility` (Xbox PDB): when the node's
 /// block has an object (`fn_006fe280(block, false)`), hides the segments of
@@ -1376,12 +1384,26 @@ pub fn bgs_terrain_node_update_block_visibility(
         let block = e.get(this, BGSTerrainNode::pBlock);
         let object = e.call(0x006f_e280, &args![block, false]).u32();
         let shape: Ptr = e.vcall(object, 0x28, &args![]).ptr();
-        if e.call(0x006f_ede0, &args![this]).bool() {
-            if !shape.is_null() {
-                update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
+        let mut others = Vec::new();
+        if e.site(
+            EVERY_SHAPE_SEGMENTED_SITE,
+            &[this.addr(), block.addr(), object],
+        )
+        .is_some()
+        {
+            for other in other_shapes(e, block.addr(), object) {
+                others.push(e.vcall(other, 0x28, &args![]).ptr());
             }
-        } else if !shape.is_null() {
-            e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
+        }
+        let inside = e.call(0x006f_ede0, &args![this]).bool();
+        for shape in std::iter::once(shape).chain(others) {
+            if inside {
+                if !shape.is_null() {
+                    update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
+                }
+            } else if !shape.is_null() {
+                e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
+            }
         }
     }
     let block = e.get(this, BGSTerrainNode::pBlock);

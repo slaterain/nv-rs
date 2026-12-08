@@ -33,6 +33,7 @@ pub mod grid_shift_wait;
 pub mod half_loaded_move;
 pub mod hitch_log;
 pub mod launcher;
+pub mod lod_fixes;
 pub mod mod_files;
 pub mod mod_fit_worn;
 pub mod native_inflate;

@@ -456,6 +456,16 @@ pub fn scene_object(e: &mut Engine, children: &[Ptr]) -> Ptr {
     Ptr::new(node)
 }
 
+/// The row `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in, `crates/host`'s
+/// `lod_fixes`) taking its seam at `seam`, as its install does: every shape of a block.
+pub fn take_lod_fixes_seam(e: &mut Engine, seam: u32) {
+    use engine_core::extend::{Owner, SiteSlot};
+    e.on_site(
+        SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), seam),
+        |_, _| Some(1),
+    );
+}
+
 pub fn shape(e: &mut Engine) -> Ptr {
     let shape = storage(e, 0x140);
     e.mem.set_u32(shape, SHAPE_VTABLE);
