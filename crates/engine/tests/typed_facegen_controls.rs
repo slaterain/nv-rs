@@ -58,6 +58,9 @@ const FILE_PATTERN: u32 = 0x0300_0028;
 const FILE: u32 = 0x0300_0100;
 const FILE_VTABLE: u32 = 0x0300_0200;
 const FILE_READ: u32 = 0x0300_0f00;
+/// The C runtime's thread data and the FLS getter `TlsGetValue` hands back, which answers it.
+const THREAD_DATA: u32 = 0x0300_1000;
+const FLS_GETTER: u32 = 0x0300_0f10;
 
 /// The two control sizes `n[0][0]` and `n[1][0]`.
 const SIZES: [u32; 2] = [3, 2];
@@ -134,10 +137,29 @@ fn world(e: &mut Engine, seed: u32) {
         (0x0103_1000, 0x1000),
         (0x0106_d000, 0x1000),
         (0x0107_7000, 0x1000),
+        (0x010f_2000, 0x1000),
+        (0x011c_1000, 0x1000),
         (0x011f_6000, 0x1000),
+        (THREAD_DATA, 0x1000),
     ] {
         e.map(at, len);
     }
+    // The C runtime's math (the normal draw's `log`, the square root) on the main thread's control
+    // word loads the exe's `0x027f` (`010f2a98`) for its body; its error path sets `errno` in the
+    // thread data, which `__getptd_noexit` finds through the FLS getter in the TLS slot
+    // (`TlsGetValue`; the indices at `011c1cbc` and beside it), keeping the last error
+    // (`GetLastError`, `SetLastError`).
+    e.mem.set_u16(0x010f_2a98, 0x027f);
+    e.register(0x00fd_f094, |_, _| Ret::default());
+    e.register(0x00fd_f1dc, |_, _| Ret::default());
+    e.register(0x00fd_f044, |_, _| Ret {
+        eax: FLS_GETTER,
+        ..Ret::default()
+    });
+    e.register_double(FLS_GETTER, |_, _| Ret {
+        eax: THREAD_DATA,
+        ..Ret::default()
+    });
     for (at, v) in [
         (0x0101_e788, 0.001),
         (0x0101_6408, 0.01),
