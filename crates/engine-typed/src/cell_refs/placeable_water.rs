@@ -141,7 +141,7 @@ const OWN_ROTATION: u32 = 0x320;
 
 /// The vector constructor (`006815c0`, which answers `this`).
 #[inline]
-fn vector_new(e: &mut Engine, vector: u32) {
+pub(super) fn vector_new(e: &mut Engine, vector: u32) {
     typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
 }
 

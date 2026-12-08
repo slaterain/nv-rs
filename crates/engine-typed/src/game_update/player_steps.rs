@@ -145,7 +145,6 @@ const BORDER_CONTAINS: u32 = 0x004f_8360;
 const PLAYER_WORLD_SPACE: u32 = 0x0057_5d70;
 const WORLD_HAS_BORDER: u32 = 0x0058_6260;
 const RETURN_TO_GOOD_POSITION: u32 = 0x0094_dbe0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const GROUP_IS_ALIVE: u32 = 0x005a_4320;
 const GROUP_REMOVE: u32 = 0x0098_69a0;
 const COMBATANT_COUNT: u32 = 0x0099_31c0;
@@ -561,8 +560,18 @@ pub fn set_last_good_position(e: &mut Engine, this: u32) {
             .set_u32(this.wrapping_add(F_LAST_GOOD_POSITION + 4 * word), value);
     }
     let cell = e.mem.u32(this.wrapping_add(0x40));
-    let location = if cell != 0 && e.call(CELL_WORLD_SPACE, &args![cell]).u32() != 0 {
-        e.call(CELL_WORLD_SPACE, &args![cell]).u32()
+    let location = if cell != 0
+        && typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        ) != 0
+    {
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        )
     } else {
         cell
     };

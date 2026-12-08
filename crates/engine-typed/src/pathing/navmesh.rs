@@ -60,7 +60,6 @@ const INTERIOR_INFO: u32 = 0x006b_78b0;
 const CELL_Y: u32 = 0x0054_4c60;
 const CELL_X: u32 = 0x0054_4c30;
 const CELL_KEY: u32 = 0x0058_7410;
-const CELL_WORLD: u32 = 0x0054_ddd0;
 const KEY_HASH: u32 = 0x0046_4f30;
 const PATHING_INFO_MAP: u32 = 0x0045_af00;
 /// The pathing singleton's address.
@@ -1181,7 +1180,11 @@ pub fn info_for_cell(e: &mut Engine, this: Ptr, cell: Ptr) -> u32 {
     let y = e.call(CELL_Y, &args![cell]).u32();
     let x = e.call(CELL_X, &args![cell]).u32();
     let key = e.call(CELL_KEY, &args![x, y]).u32();
-    let world = e.call(CELL_WORLD, &args![cell]).u32();
+    let world = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_ddd0,
+        crate::cell_refs::cell_members::world_space(e, cell.addr())
+    );
     typed_call!(
         FAMILY,
         0x006b_7850,
@@ -1313,7 +1316,6 @@ const OBSTACLES_DESTRUCTOR: u32 = 0x0069_1f90;
 const AVOID_NODES_DESTRUCTOR: u32 = 0x0069_1fe0;
 const INFO_SET_NAV_MESH: u32 = 0x005a_8040;
 const GET_PARENT_CELL: u32 = 0x0059_bb30;
-const CELL_GET_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 const CELL_GET_X: u32 = 0x0054_4c30;
 const CELL_GET_Y: u32 = 0x0054_4c60;
@@ -1568,9 +1570,17 @@ pub fn parent_space(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr {
     if cell == 0 {
         return Ptr::NULL;
     }
-    let world_space = e.call(CELL_GET_WORLD_SPACE, &args![cell]).u32();
+    let world_space = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_ddd0,
+        crate::cell_refs::cell_members::world_space(e, cell)
+    );
     if world_space != 0 {
-        e.call(CELL_GET_WORLD_SPACE, &args![cell]).ptr()
+        Ptr::new(typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        ))
     } else {
         Ptr::new(cell)
     }
@@ -1866,7 +1876,11 @@ pub fn check_mesh(e: &mut Engine, this: Ptr<NavMesh>, _unused_1: u32) -> bool {
             }
             if !cleared {
                 let cell = e.call(GET_PARENT_CELL, &args![this]).u32();
-                let own_space = e.call(CELL_GET_WORLD_SPACE, &args![cell]).u32();
+                let own_space = typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0054_ddd0,
+                    crate::cell_refs::cell_members::world_space(e, cell)
+                );
                 let portal_space = typed_call!(
                     FAMILY,
                     0x0069_0800,
@@ -2187,7 +2201,11 @@ pub fn check_neighbour_cells(e: &mut Engine, this: Ptr<NavMesh>) -> bool {
             (0.0f32, border)
         };
         let own_cell = e.call(GET_PARENT_CELL, &args![this]).u32();
-        let world_space = e.call(CELL_GET_WORLD_SPACE, &args![own_cell]).u32();
+        let world_space = typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, own_cell)
+        );
         let neighbour_cell = e
             .call(WORLD_SPACE_GET_CELL, &args![world_space, x + dx, y + dy])
             .u32();

@@ -1355,6 +1355,7 @@ mod references_map_tests {
             0x0085_2d20,
             references_map::load_references_for_cell(Ptr<_>, Ptr<_>, u32)
         ))
+        .family(&engine_typed::cell_refs::CELL_REFS)
         .over(
             &[
                 Input::Flag,

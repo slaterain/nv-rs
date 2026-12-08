@@ -98,7 +98,6 @@ const CURRENT_THREAD: u32 = 0x0040_fc90;
 const YIELD: u32 = 0x0040_fca0;
 const LOCATION_POINT: u32 = 0x005c_3420;
 const WORLDSPACE_DOORS: u32 = 0x0058_8270;
-const CELL_DOORS: u32 = 0x0054_db50;
 const FORM_FLAG_800: u32 = 0x0044_0da0;
 const WORD_AT_8: u32 = 0x0044_ddc0;
 const ARRAY_ELEMENT: u32 = 0x0087_7a30;
@@ -873,7 +872,11 @@ pub fn get_node_connections(e: &mut Engine, this: Ptr, node: u32, neighbours: Pt
         e.call(WORLDSPACE_DOORS, &args![worldspace, doors]);
     } else {
         let cell = e.get(node_at, DoorNode::cell);
-        e.call(CELL_DOORS, &args![cell, doors]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_db50,
+            crate::cell_refs::cell_walks::door_references(e, cell, doors)
+        );
     }
     if !(e.get(search, TeleportDoorSearch::lock_mode) == 1
         || e.get(search, TeleportDoorSearch::lock_mode) == 3

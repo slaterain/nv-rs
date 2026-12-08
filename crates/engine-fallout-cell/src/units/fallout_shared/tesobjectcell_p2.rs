@@ -3675,12 +3675,12 @@ pub fn fn_0054bc10(e: &mut Engine, this: Ptr<TESObjectCELL>) {
             let base = base_form(e, item);
             if fn_00549580(e, base)
                 && e.vcall(item.addr(), REFERENCE_SLOT_GET_3D, &args![]).u32() != 0
-                && !tes_object_cell_get_world_space(e, this).is_null()
+                && !e.call(0x0054_ddd0, &args![this]).ptr::<()>().is_null()
             {
-                let world = tes_object_cell_get_world_space(e, this);
+                let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
                 let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
                 e.call(TERRAIN_MANAGER_HIDE_TREE, &args![manager, item, 1u32]);
-                let world = tes_object_cell_get_world_space(e, this);
+                let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
                 let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
                 e.call(TERRAIN_MANAGER_SET_FLAG_28, &args![manager, 1u32]);
             }
@@ -4240,7 +4240,7 @@ pub fn tes_object_cell_remove_reference(e: &mut Engine, this: Ptr<TESObjectCELL>
     if e.call(CELL_PERSISTENT_FLAG, &args![this]).bool() {
         let list = reference_extra_list(e, reference);
         e.call(EXTRA_LIST_SET_PERSISTENT_CELL, &args![list, 0u32]);
-        let world = tes_object_cell_get_world_space(e, this);
+        let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
         if !world.is_null() {
             e.call(
                 WORLD_SPACE_REMOVE_FROM_PERSISTENT_REF_DATA,
@@ -4410,7 +4410,7 @@ pub fn tes_object_cell_get_coc_placement_info(
     let text = e.call(SETTING_TEXT, &args![COC_SETTING]).u32();
     if e.mem.u8(text) == 0 || is_interior(e, this) {
         e.call(CELL_LOAD_ALL_TEMP_DATA, &args![this]);
-        tes_object_cell_determine_coc_placement(e, this, out_position, out_rotation);
+        e.call(0x0054_d090, &args![this, out_position, out_rotation]);
     }
 }
 
@@ -4554,10 +4554,13 @@ fn limit_is_set(e: &Engine, limit: f32) -> bool {
 }
 
 /// True when the reference is out of range of `point` for `limit`: the
-/// distance test answers a value `>= 0`.
+/// distance test answers a value `>= 0`. The limit is pushed with `FLD` /
+/// `FSTP dword`, which quiets a signalling NaN.
 fn out_of_range(e: &mut Engine, item: Ptr, point: Ptr, limit: f32) -> bool {
     let position = reference_position(e, item);
-    (e.call(DISTANCE_TEST, &args![position, point, limit]).u32() as i32) >= 0
+    (e.call(DISTANCE_TEST, &args![position, point, x87_quiet(limit)])
+        .u32() as i32)
+        >= 0
 }
 
 /// True when the reference is skipped by the two range tests of the walks:
@@ -4588,7 +4591,8 @@ fn skipped_by_ranges(
 
 /// The smaller of `FLT_MAX` and the room left in the two limits: `limit -
 /// distance` for each limit that is set (the second only when it differs
-/// from the first), as `float`s.
+/// from the first), as `float`s. Each is `FSUBR dword` of the distance's
+/// `ST0` at the thread's precision, then `FSTP dword`.
 fn remaining_range(
     e: &mut Engine,
     item: Ptr,
@@ -4599,15 +4603,15 @@ fn remaining_range(
 ) -> f32 {
     let mut remaining = e.global::<f32>(FLOAT_MAX);
     if limit_is_set(e, limit_a) {
-        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_a]).f32();
-        let room = (f64::from(limit_a) - f64::from(distance)) as f32;
+        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_a]).f64();
+        let room = f32::from_bits(x87_store32(x87_sub(x87_m32(limit_a.to_bits()), distance)));
         if room < remaining {
             remaining = room;
         }
     }
     if limit_is_set(e, limit_b) && f64::from(limit_b) != f64::from(limit_a) {
-        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_b]).f32();
-        let room = (f64::from(limit_b) - f64::from(distance)) as f32;
+        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_b]).f64();
+        let room = f32::from_bits(x87_store32(x87_sub(x87_m32(limit_b.to_bits()), distance)));
         if room < remaining {
             remaining = room;
         }
@@ -4743,23 +4747,28 @@ pub fn fn_0054d4b0(
                     let target_position = e.call(TELEPORT_POSITION, &args![teleport]).u32();
                     let target_cell = e.call(TELEPORT_GET_CELL, &args![teleport]).u32();
                     let flt_max = e.global::<f32>(FLOAT_MAX);
-                    if !fn_0054d4b0(
-                        e,
-                        Ptr::new(target_cell),
-                        Ptr::new(target_position),
-                        room,
-                        point_b,
-                        flt_max,
-                        callback,
-                        context,
-                    ) {
+                    if !e
+                        .call(
+                            0x0054_d4b0,
+                            &args![
+                                target_cell,
+                                target_position,
+                                room,
+                                point_b,
+                                flt_max,
+                                callback,
+                                context
+                            ],
+                        )
+                        .bool()
+                    {
                         found = true;
                     }
                 }
             }
             let depth = e.global::<u32>(WALK_DEPTH);
             e.set_global(WALK_DEPTH, depth.wrapping_sub(1));
-            fn_0054da00(e, doors);
+            e.call(0x0054_da00, &args![doors]);
         });
     }
     if e.global::<u32>(WALK_DEPTH) == 0 {
@@ -4895,7 +4904,8 @@ pub fn fn_0054dc00(
     if list.is_null() {
         return 0;
     }
-    let radius_squared = (f64::from(radius) * f64::from(radius)) as f32;
+    // `FMUL dword` at the thread's precision, then `FSTP dword`.
+    let radius_squared = f32::from_bits(x87_mul_store32(radius.to_bits(), radius.to_bits()));
     lock_enter(e, this);
     let mut cursor = first_node(e, this);
     while cursor != 0 {
@@ -5205,7 +5215,7 @@ pub fn fn_0054df30(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u8 {
                         let world = e
                             .vcall(actor.addr(), REFERENCE_SLOT_294, &args![])
                             .ptr::<()>();
-                        if world == tes_object_cell_get_world_space(e, this)
+                        if world == e.call(0x0054_ddd0, &args![this]).ptr::<()>()
                             && e.call(CELL_POSITION_FITS, &args![this, placed]).bool()
                         {
                             back = true;
@@ -5309,9 +5319,11 @@ pub fn fn_0054df30(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u8 {
 /// slots ([`fn_0054e710`]) and puts the texture into `out` (a smart pointer
 /// assignment). Without a picture `out` is assigned an empty pointer.
 pub fn fn_0054e640(e: &mut Engine, this: Ptr<TESObjectCELL>, out: Ptr) {
-    e.with_stack(8, |e, frame| {
-        let texture = frame;
-        let picture = frame.byte_add(4);
+    e.with_stack(0x1c, |e, frame| {
+        // The game's frame: the two smart pointers at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x1c);
+        let texture = local(ebp, -0x14);
+        let picture = local(ebp, -0x18);
         e.call(SLOT_CONSTRUCT, &args![texture, 0u32]);
         if !is_interior(e, this) {
             e.call(SLOT_CONSTRUCT, &args![picture, 0u32]);
@@ -5322,7 +5334,7 @@ pub fn fn_0054e640(e: &mut Engine, this: Ptr<TESObjectCELL>, out: Ptr) {
                 .u32();
             e.call(SLOT_ASSIGN, &args![texture, target]);
             let rendered = slot_get(e, picture);
-            fn_0054e710(e, Ptr::new(rendered));
+            e.call(0x0054_e710, &args![rendered]);
             e.call(SLOT_RELEASE, &args![picture]);
         }
         e.call(SMART_POINTER_ASSIGN, &args![out, texture]);
@@ -5352,9 +5364,11 @@ pub fn tes_object_cell_get_interior_local_map_texture(
     b: u32,
     out: Ptr,
 ) {
-    e.with_stack(8, |e, frame| {
-        let texture = frame;
-        let picture = frame.byte_add(4);
+    e.with_stack(0x1c, |e, frame| {
+        // The game's frame: the two smart pointers at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x1c);
+        let texture = local(ebp, -0x14);
+        let picture = local(ebp, -0x18);
         e.call(SLOT_CONSTRUCT, &args![texture, 0u32]);
         if is_interior(e, this) {
             e.call(SLOT_CONSTRUCT, &args![picture, 0u32]);
@@ -5365,7 +5379,7 @@ pub fn tes_object_cell_get_interior_local_map_texture(
                 .u32();
             e.call(SLOT_ASSIGN, &args![texture, target]);
             let rendered = slot_get(e, picture);
-            fn_0054e710(e, Ptr::new(rendered));
+            e.call(0x0054_e710, &args![rendered]);
             e.call(SLOT_RELEASE, &args![picture]);
         }
         e.call(SMART_POINTER_ASSIGN, &args![out, texture]);
@@ -5381,7 +5395,7 @@ fn set_picture_target(e: &mut Engine, main_pass: bool, texture: Ptr) {
         let target = e.call(RENDERED_TEXTURE_TARGET, &args![texture]).u32();
         e.call(SET_RENDER_TARGET, &args![7u32, target]);
     } else {
-        fn_0054ede0(e, texture, 7);
+        e.call(0x0054_ede0, &args![texture, 7u32]);
     }
 }
 
@@ -5409,20 +5423,21 @@ pub fn tes_object_cell_take_local_map_picture(
     root: Ptr,
     out: Ptr,
 ) {
-    e.with_stack(0x1c0, |e, frame| {
-        // Local objects of the game's frame, laid out here as: the scope
-        // guard, the saved accumulator slot, the unused slot, the two
-        // textures, the shader accumulator slot, two colours and the
-        // culling process.
-        let guard = frame;
-        let saved = frame.byte_add(0x20);
-        let unused = frame.byte_add(0x24);
-        let second = frame.byte_add(0x28);
-        let first = frame.byte_add(0x2c);
-        let accumulator = frame.byte_add(0x30);
-        let color = frame.byte_add(0x40);
-        let color_2 = frame.byte_add(0x50);
-        let culling = frame.byte_add(0x60);
+    e.with_stack(0x140, |e, frame| {
+        // The game's frame: its local objects at their offsets from `ebp`
+        // (the scope guard, the saved accumulator slot, the unused slot, the
+        // two textures, the shader accumulator slot, two colours and the
+        // culling process).
+        let ebp = frame.byte_add(0x140);
+        let guard = local(ebp, -0xe4);
+        let saved = local(ebp, -0xe8);
+        let unused = local(ebp, -0xec);
+        let second = local(ebp, -0xe0);
+        let first = local(ebp, -0x10);
+        let accumulator = local(ebp, -0x110);
+        let color = local(ebp, -0x100);
+        let color_2 = local(ebp, -0x124);
+        let culling = local(ebp, -0xdc);
         e.call(
             PROFILE_SCOPE_CONSTRUCT,
             &args![guard, 0xeu32, 1u32, 0x0102_ed68u32, 0x2251u32],
@@ -5700,6 +5715,14 @@ fn construct_node_slot(e: &mut Engine, slot: Ptr) {
     e.call(SLOT_CONSTRUCT, &args![slot, node]);
 }
 
+/// The frustum's far plane as the pictures store it: the float at `top`
+/// (`FLD dword`) less the one at `lowest` (`FSUB dword`) plus `margin`
+/// (`FADD qword`), each step at the thread's precision, `FSTP dword`.
+fn frustum_far(e: &mut Engine, top: u32, lowest: u32, margin: f64) -> u32 {
+    let span = x87_sub(x87_load32(e.mem.u32(top)), x87_m32(e.mem.u32(lowest)));
+    x87_store32(x87_add(span, margin))
+}
+
 /// If `node` exists: reads its flag, sets the flag, and returns what it read
 /// (0 for no node).
 fn set_flag_remembering(e: &mut Engine, node: u32) -> u8 {
@@ -5742,9 +5765,9 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.call(SLOT_ASSIGN, &args![out, 0u32]);
         return;
     }
-    e.with_stack(0x120, |e, frame| {
+    e.with_stack(0xec, |e, frame| {
         // The game's frame: the locals sit at their offsets from `ebp`.
-        let ebp = frame.byte_add(0x100);
+        let ebp = frame.byte_add(0xec);
         let scene_root = e.call(GLOBAL_TABLE_ENTRY, &args![0u32]).u32();
 
         let min_max = local(ebp, -0x44);
@@ -5774,10 +5797,10 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let heights = e
             .call(LAND_GET_MIN_MAX_HEIGHT, &args![land, land_out])
             .u32();
-        let lowest = e.mem.f32(heights);
-        let highest = e.mem.f32(heights + 4);
-        e.mem.set_f32(min_max.addr(), lowest);
-        e.mem.set_f32(min_max.addr() + 4, highest);
+        let lowest = e.mem.u32(heights);
+        let highest = e.mem.u32(heights + 4);
+        e.mem.set_u32(min_max.addr(), lowest);
+        e.mem.set_u32(min_max.addr() + 4, highest);
         e.mem.set_u32(local(ebp, -0x78).addr(), 0x880);
 
         let cell_x = e.call(CELL_GET_DATA_X, &args![this]).i32();
@@ -5785,12 +5808,14 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.mem.set_f32(position.addr(), x as f32);
         let cell_y = e.call(CELL_GET_DATA_Y, &args![this]).i32();
         let y = (cell_y.wrapping_shl(12)).wrapping_add(0x880);
+        // `FILD`, `FSUB qword`, `FLD dword`, `FADD qword`: each step at the
+        // thread's precision, stored with `FSTP dword`.
         let y_offset: f64 = e.global(0x0102_f070);
-        e.mem
-            .set_f32(position.addr() + 4, (y as f64 - y_offset) as f32);
+        let y = x87_sub(f64::from(y), y_offset);
+        e.mem.set_u32(position.addr() + 4, x87_store32(y));
         let height_offset: f64 = e.global(0x0102_f068);
-        e.mem
-            .set_f32(position.addr() + 8, (highest as f64 + height_offset) as f32);
+        let z = x87_add(x87_load32(e.mem.u32(min_max.addr() + 4)), height_offset);
+        e.mem.set_u32(position.addr() + 8, x87_store32(z));
 
         let left_bottom: f32 = e.global(0x0102_f060);
         let right_top: f32 = e.global(0x0102_f05c);
@@ -5799,11 +5824,8 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.mem.set_f32(frustum.addr() + FRUSTUM_TOP, right_top);
         e.mem.set_f32(frustum.addr() + FRUSTUM_BOTTOM, left_bottom);
         let depth_margin: f64 = e.global(0x0102_0758);
-        let top = e.mem.f32(position.addr() + 8);
-        e.mem.set_f32(
-            frustum.addr() + FRUSTUM_FAR,
-            ((top as f64 - lowest as f64) + depth_margin) as f32,
-        );
+        let far = frustum_far(e, position.addr() + 8, min_max.addr(), depth_margin);
+        e.mem.set_u32(frustum.addr() + FRUSTUM_FAR, far);
 
         let camera_slot = local(ebp, -0x9c);
         construct_camera_slot(e, camera_slot);
@@ -5837,7 +5859,7 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let camera = slot_get(e, camera_slot);
         e.call(NODE_UPDATE, &args![camera, camera_update]);
 
-        fn_0054f4d0(e, 1);
+        e.call(0x0054_f4d0, &args![1u8]);
         let camera = slot_get(e, camera_slot);
         e.call(TREE_MANAGER_CALL_006652E0, &args![camera, 1u32]);
         e.call(CELL_REFERENCE_WALK_005570D0, &args![this]);
@@ -5852,22 +5874,22 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let sky = e.call(SKY_GET_INSTANCE, &args![]).u32();
         let sky_object = e.call(SKY_SLOT_AT_4, &args![sky]).u32();
         let sky_flag = set_flag_remembering(e, sky_object);
-        let fourth_object = fn_0054f4f0(e).addr();
+        let fourth_object = e.call(0x0054_f4f0, &args![]).u32();
         // The code tests the sky object again, not `fourth_object`.
         let mut fourth_flag = 0;
         if sky_object != 0 {
             fourth_flag = e.call(NODE_GET_FLAG, &args![fourth_object]).u8();
             e.call(NODE_SET_FLAG, &args![fourth_object, 1u32]);
         }
-        let fifth_object = fn_0054f4c0(e);
+        let fifth_object = e.call(0x0054_f4c0, &args![]).u32();
         let fifth_flag = set_flag_remembering(e, fifth_object);
-        let saved_picture_flag = fn_0054f4b0(e);
+        let saved_picture_flag = e.call(0x0054_f4b0, &args![]).u8();
 
         e.call(PICTURE_FLAG_SET, &args![0u32]);
         let picture_slot = local(ebp, -0xb0);
         e.call(SLOT_CONSTRUCT, &args![picture_slot, 0u32]);
         let camera = slot_get(e, camera_slot);
-        tes_object_cell_take_local_map_picture(e, this, Ptr::new(camera), picture_slot);
+        e.call(0x0054_e830, &args![this, camera, picture_slot]);
         e.call(PICTURE_FLAG_SET, &args![saved_picture_flag as u32]);
 
         if fifth_object != 0 {
@@ -5919,7 +5941,7 @@ pub fn fn_0054f4c0(e: &mut Engine) -> u32 {
 
 /// The local map picture's end (`0x54F413`): the trees' full-LOD flag back to 0 (`0054f4d0`).
 fn restore_tree_full_lod(e: &mut Engine) {
-    fn_0054f4d0(e, 0);
+    e.call(0x0054_f4d0, &args![0u8]);
 }
 
 // Translated from 0054f4d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5961,8 +5983,9 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.call(SLOT_ASSIGN, &args![out, 0u32]);
         return;
     }
-    e.with_stack(0x180, |e, frame| {
-        let ebp = frame.byte_add(0x140);
+    e.with_stack(0x13c, |e, frame| {
+        // The game's frame: the locals sit at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x13c);
         let scene_root = e.call(GLOBAL_TABLE_ENTRY, &args![0u32]).u32();
 
         let scratch = local(ebp, -0x40);
@@ -5974,10 +5997,10 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         }
         let matrix = local(ebp, -0x70);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, matrix));
-        let angle_source: f32 = e.global(0x0102_e964);
+        let angle_source = x87_load32(e.global::<u32>(0x0102_e964));
         let angle_divisor: f64 = e.global(0x0101_1590);
-        let angle = (angle_source as f64 / angle_divisor) as f32;
-        let angle_negative = (-(angle_source as f64) / angle_divisor) as f32;
+        let angle = f32::from_bits(x87_store32(x87_div(angle_source, angle_divisor)));
+        let angle_negative = f32::from_bits(x87_store32(x87_div(-angle_source, angle_divisor)));
         e.call(
             MATRIX_FROM_EULER_ANGLES_XYZ,
             &args![matrix, angle_negative, angle_negative, angle],
@@ -5996,16 +6019,16 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
             let word = e.mem.u32(world_bound + 4 * i);
             e.mem.set_u32(bound.addr() + 4 * i, word);
         }
+        // `FSUBR dword` and `FADD dword` on the radius in `ST0`, at the
+        // thread's precision.
         let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
-        let radius = e.call(BOUND_RADIUS, &args![bound]).f32();
-        let center_z = e.mem.f32(center + 8);
-        e.mem
-            .set_f32(scratch.addr(), (center_z as f64 - radius as f64) as f32);
+        let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
+        let lowest = x87_sub(x87_m32(e.mem.u32(center + 8)), radius);
+        e.mem.set_u32(scratch.addr(), x87_store32(lowest));
         let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
-        let radius = e.call(BOUND_RADIUS, &args![bound]).f32();
-        let center_z = e.mem.f32(center + 8);
-        e.mem
-            .set_f32(scratch.addr() + 4, (radius as f64 + center_z as f64) as f32);
+        let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
+        let highest = x87_add(radius, x87_m32(e.mem.u32(center + 8)));
+        e.mem.set_u32(scratch.addr() + 4, x87_store32(highest));
         e.mem.set_u32(local(ebp, -0x78).addr(), 0x880);
 
         let x = cell_x.wrapping_shl(12).wrapping_add(0x1080);
@@ -6013,9 +6036,8 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         let y = cell_y.wrapping_shl(12).wrapping_add(0x1080);
         e.mem.set_f32(position.addr() + 4, y as f32);
         let height_offset: f64 = e.global(0x0102_f080);
-        let highest = e.mem.f32(scratch.addr() + 4);
-        e.mem
-            .set_f32(position.addr() + 8, (highest as f64 + height_offset) as f32);
+        let z = x87_add(x87_load32(e.mem.u32(scratch.addr() + 4)), height_offset);
+        e.mem.set_u32(position.addr() + 8, x87_store32(z));
         e.call(
             CELL_ADJUST_COORD_FOR_NORTH_ROTATION,
             &args![this, position, position, 0u32],
@@ -6028,12 +6050,8 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.mem.set_f32(frustum.addr() + FRUSTUM_TOP, right_top);
         e.mem.set_f32(frustum.addr() + FRUSTUM_BOTTOM, left_bottom);
         let depth_margin: f64 = e.global(0x0102_f078);
-        let top = e.mem.f32(position.addr() + 8);
-        let lowest = e.mem.f32(scratch.addr());
-        e.mem.set_f32(
-            frustum.addr() + FRUSTUM_FAR,
-            ((top as f64 - lowest as f64) + depth_margin) as f32,
-        );
+        let far = frustum_far(e, position.addr() + 8, scratch.addr(), depth_margin);
+        e.mem.set_u32(frustum.addr() + FRUSTUM_FAR, far);
 
         let camera_slot = local(ebp, -0xac);
         construct_camera_slot(e, camera_slot);
@@ -6051,10 +6069,11 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         // A rotation of the picture by the cell's extra data float, if any.
         let mut rotation_angle = 0.0f32;
         let extra_kind: u32 = e.global(MAP_PICTURE_KIND);
-        let extra = fn_0054cf20(e, this, Ptr::new(extra_kind), 1);
+        let extra: Ptr = e.call(0x0054_cf20, &args![this, extra_kind, 1u32]).ptr();
         if !extra.is_null() {
             let address = e.call(REFERENCE_POSITION_ADDRESS, &args![extra]).u32();
-            rotation_angle = e.mem.f32(address + 8);
+            // `FLD dword`, `FSTP dword`: a signalling NaN quieted.
+            rotation_angle = x87_quiet(e.mem.f32(address + 8));
         }
         if rotation_angle != 0.0 {
             let rotation = local(ebp, -0xe4);
@@ -6103,13 +6122,13 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.call(CELL_CHILD_NODE, &args![this, 6u32]);
         let water = e.call(WATER_OBJECT, &args![]).u32();
         let water_flag = set_flag_remembering(e, water);
-        let saved_picture_flag = fn_0054f4b0(e);
+        let saved_picture_flag = e.call(0x0054_f4b0, &args![]).u8();
 
         e.call(PICTURE_FLAG_SET, &args![0u32]);
         let picture_slot = local(ebp, -0xb8);
         e.call(SLOT_CONSTRUCT, &args![picture_slot, 0u32]);
         let camera = slot_get(e, camera_slot);
-        tes_object_cell_take_local_map_picture(e, this, Ptr::new(camera), picture_slot);
+        e.call(0x0054_e830, &args![this, camera, picture_slot]);
         e.call(PICTURE_FLAG_SET, &args![saved_picture_flag as u32]);
 
         if water != 0 {
@@ -6136,13 +6155,14 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
 // Translated from 0054fb20 (decompiled, FalloutNV.exe 1.4.0.525)
 /// cdecl `(x1, y1, x2, y2)`: the distance between two points in the plane,
 /// the square root (`004019b0`) of the sum of the squared differences, each
-/// step rounded to `float`.
+/// step an x87 instruction at the thread's precision stored to a `float` (a
+/// square below the float range is rounded twice at 24 bits).
 pub fn fn_0054fb20(e: &mut Engine, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
-    let dx = x1 - x2;
-    let dy = y1 - y2;
-    let dx = dx * dx;
-    let dy = dy * dy;
-    let sum = dx + dy;
+    let dx = x87_store32(x87_sub(x87_load32(x1.to_bits()), x87_m32(x2.to_bits())));
+    let dy = x87_store32(x87_sub(x87_load32(y1.to_bits()), x87_m32(y2.to_bits())));
+    let dx = x87_mul_store32(dx, dx);
+    let dy = x87_mul_store32(dy, dy);
+    let sum = f32::from_bits(x87_store32(x87_add(x87_load32(dx), x87_m32(dy))));
     e.call(SQUARE_ROOT, &args![sum]).f32()
 }
 
@@ -6179,9 +6199,9 @@ pub fn fn_0054fb70(e: &mut Engine, this: Ptr<TESObjectCELL>, position: Ptr) -> f
     // unordered pair takes the "not greater" side; "not less" likewise.
     if left > x {
         if top < y {
-            fn_0054fb20(e, x, y, left, top)
+            e.call(0x0054_fb20, &args![x, y, left, top]).f32()
         } else if bottom > y {
-            fn_0054fb20(e, x, y, left, bottom)
+            e.call(0x0054_fb20, &args![x, y, left, bottom]).f32()
         } else {
             ((left as f64) - (x as f64)) as f32
         }
@@ -6194,9 +6214,9 @@ pub fn fn_0054fb70(e: &mut Engine, this: Ptr<TESObjectCELL>, position: Ptr) -> f
             ((bottom as f64) - (y as f64)) as f32
         }
     } else if top < y {
-        fn_0054fb20(e, x, y, right, top)
+        e.call(0x0054_fb20, &args![x, y, right, top]).f32()
     } else if bottom > y {
-        fn_0054fb20(e, x, y, right, bottom)
+        e.call(0x0054_fb20, &args![x, y, right, bottom]).f32()
     } else {
         ((left as f64) - (x as f64)) as f32
     }
@@ -6228,10 +6248,13 @@ const REGION_TEST_IDS: u32 = 0x004f_5f80;
 const DOUBLE_ZERO: u32 = 0x0101_2060;
 const DOUBLE_ONE: u32 = 0x0101_2070;
 
-/// One area of a region: its scale at the query, clamped to 1, folded into the
-/// running maximum with [`FLOAT_LARGER`].
-fn fold_area_scale(e: &mut Engine, area: Ptr, target: u32, accumulated: f32) -> f32 {
+/// The area of the list node `area_node`: its scale at the query, clamped to
+/// 1, folded into the running maximum with [`FLOAT_LARGER`]. The node's item is
+/// asked for each use, as the exe asks it.
+fn fold_area_scale(e: &mut Engine, area_node: u32, target: u32, accumulated: f32) -> f32 {
+    let area = node_item(e, area_node);
     let id = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, area));
+    let area = node_item(e, area_node);
     let mut scale = e
         .call(REGION_AREA_SCALE, &args![area, target, id as f32])
         .f32();
@@ -6277,15 +6300,16 @@ pub fn tes_object_cell_get_scale_based_on_location(
         if node == 0 {
             break;
         }
-        let region = node_item(e, node);
-        if region.is_null() {
+        if node_item(e, node).is_null() {
             break;
         }
+        let region = node_item(e, node);
         if typed_call!(leaf::FAMILY, 0x0044_0d80, leaf::form_flag_20(e, region)) {
             node = node_next(e, node);
             continue;
         }
         let mut accumulated = 0.0f32;
+        let region = node_item(e, node);
         let data_list = e.call(WORD_AT_18, &args![region]).u32();
         let data = e
             .call(REGION_DATA_LIST_FIND, &args![data_list, data_type])
@@ -6311,8 +6335,7 @@ pub fn tes_object_cell_get_scale_based_on_location(
             && !node_item(e, area_node).is_null()
             && not_greater(accumulated as f64, zero)
         {
-            let area = node_item(e, area_node);
-            accumulated = fold_area_scale(e, area, target, accumulated);
+            accumulated = fold_area_scale(e, area_node, target, accumulated);
             area_node = node_next(e, area_node);
         }
         if accumulated as f64 <= zero {
@@ -6365,8 +6388,7 @@ pub fn tes_object_cell_get_scale_based_on_location(
             }
         }
         while area_node != 0 && !node_item(e, area_node).is_null() {
-            let area = node_item(e, area_node);
-            accumulated = fold_area_scale(e, area, target, accumulated);
+            accumulated = fold_area_scale(e, area_node, target, accumulated);
             area_node = node_next(e, area_node);
         }
         best_scale = e.call(FLOAT_SMALLER, &args![best_scale, accumulated]).f32();
@@ -6419,12 +6441,12 @@ pub fn fn_00550280(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
         return false;
     }
     if is_interior(e, this) {
-        let offset = fn_0054deb0(e, this);
+        let offset = e.call(0x0054_deb0, &args![this]).u32();
         if offset != 0 {
             e.call(FILE_SET_OFFSET, &args![file, offset]);
         }
     } else {
-        let world = tes_object_cell_get_world_space(e, this);
+        let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
         if !world.is_null() {
             let y = e.call(CELL_GET_DATA_Y, &args![this]).u32();
             let x = e.call(CELL_GET_DATA_X, &args![this]).u32();
@@ -6478,15 +6500,15 @@ const TEMP_DATA_CELL: u32 = 0x011c_3f30;
 /// loaded, sets the has-temp-data flag and calls the cell's virtual slot
 /// `0x88` with the game flag at `011de45c` toggled around it.
 pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCELL>) -> bool {
-    if fn_00551420(e, this) {
+    if e.call(0x0055_1420, &args![this]).bool() {
         return true;
     }
     let mut all_loaded = true;
-    let count = fn_005504e0(e, this) as u32;
+    let count = e.call(0x0055_04e0, &args![this]).u32();
     let mut index = 0u32;
     while index < count {
         let form_file = e.call(FORM_GET_FILE, &args![this, index]).u32();
-        let file = Ptr::new(e.call(FILE_THREAD_SAFE_FILE, &args![form_file]).u32());
+        let file: Ptr = Ptr::new(e.call(FILE_THREAD_SAFE_FILE, &args![form_file]).u32());
         if !file.is_null() && e.call(FILE_IS_MASTER, &args![file]).bool() {
             let mut positioned = false;
             let master_list = e.call(FILE_MASTER_LIST, &args![file]).u32();
@@ -6495,7 +6517,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
                 0x0082_56d0,
                 leaf::both_words_zero(e, master_list)
             ) {
-                fn_0054de40(e, this)
+                e.call(0x0054_de40, &args![this]).u32()
             } else {
                 0
             };
@@ -6507,7 +6529,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
                 positioned = true;
             }
             if positioned {
-                if !fn_00550500(e, this, file) {
+                if !e.call(0x0055_0500, &args![this, file]).bool() {
                     all_loaded = false;
                 }
             } else {
@@ -6521,7 +6543,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
     if !all_loaded {
         return false;
     }
-    tes_object_cell_set_has_temp_data(e, this, 1);
+    e.call(0x0055_1440, &args![this, 1u8]);
     let loader: u32 = e.global(SAVE_GAME_POINTER);
     let flag = e.call(GAME_FLAG_READ, &args![loader]).u8();
     e.call(GAME_FLAG_WRITE, &args![loader, (flag == 0) as u32]);
@@ -6591,11 +6613,11 @@ pub fn fn_00550500(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
     record = next_record(e, file);
     e.set_global(TEMP_DATA_CELL, this.addr());
     let handler: u32 = e.global(DATA_HANDLER_POINTER);
-    fn_00550890(e, Ptr::new(handler), 1);
+    e.call(0x0055_0890, &args![handler, 1u8]);
     if record != 0 && e.mem.u32(record) == group_tag && e.mem.u32(record + 0xc) == 9 {
         record = next_record(e, file);
     }
-    fn_005516a0(e, 1);
+    e.call(0x0055_16a0, &args![1u8]);
     let loader: u32 = e.global(GAME_LOADER_POINTER);
     let saved = e.call(GAME_LOADER_FLAG_SETTER, &args![loader, 0u32]).u8();
     let mut loaded = true;
@@ -6653,12 +6675,12 @@ pub fn fn_00550500(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
             record = next_record(e, file);
         }
     }
-    fn_005516a0(e, 0);
+    e.call(0x0055_16a0, &args![0u8]);
     let loader: u32 = e.global(GAME_LOADER_POINTER);
     e.call(GAME_LOADER_FLAG_SETTER, &args![loader, saved as u32]);
     e.set_global(TEMP_DATA_CELL, 0u32);
     let handler: u32 = e.global(DATA_HANDLER_POINTER);
-    fn_00550890(e, Ptr::new(handler), 0);
+    e.call(0x0055_0890, &args![handler, 0u8]);
     loaded
 }
 
@@ -6727,7 +6749,7 @@ const STRING_LENGTH: u32 = 0x0044_a670;
 const WORD_AT_4: u32 = 0x0040_3df0;
 const STATIC_OBJECT_011CA130: u32 = 0x011c_a130;
 const CELL_FN_451CB0: u32 = 0x0045_1cb0;
-/// `sprintf` into a text buffer `(buffer, format, ...)` (cdecl).
+/// `sprintf` into a string object `(string, format, ...)` (cdecl).
 const FORMAT_TEXT: u32 = 0x0040_6f60;
 /// The formats of `fn_00551790`: interior cell, exterior cell in a world
 /// space, exterior cell without one.
@@ -6884,7 +6906,7 @@ pub fn fn_005508b0(e: &mut Engine, this: Ptr<TESObjectCELL>) {
             e.call(SCOPE_LEAVE, &args![scope]);
         });
     }
-    tes_object_cell_set_has_temp_data(e, this, 0);
+    e.call(0x0055_1440, &args![this, 0u8]);
 }
 
 // Translated from 00550c60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -7061,8 +7083,8 @@ pub fn fn_005510b0(e: &mut Engine, cell: u32) {
         if cell == e.global::<u32>(CLEARED_CELL_POINTER) {
             e.set_global(CLEARED_CELL_POINTER, 0u32);
         }
-        if fn_005510f0(e) == cell {
-            fn_00551100(e, 0);
+        if e.call(0x0055_10f0, &args![]).u32() == cell {
+            e.call(0x0055_1100, &args![0u32]);
         }
     }
 }
@@ -7135,7 +7157,7 @@ pub fn fn_00551180(e: &mut Engine, this: Ptr<TESObjectCELL>, source: Ptr) -> Ptr
         }
         if !placed {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, rotation));
-            tes_object_cell_determine_coc_placement(e, this, position, rotation);
+            e.call(0x0054_d090, &args![this, position, rotation]);
         }
         let memory = e.call(ALLOCATE, &args![0x68u32]).u32();
         let reference = if memory != 0 {
@@ -7152,8 +7174,8 @@ pub fn fn_00551180(e: &mut Engine, this: Ptr<TESObjectCELL>, source: Ptr) -> Ptr
         let player: u32 = e.global(PLAYER_POINTER);
         let player_form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, player));
         e.call(REFERENCE_SET_OWNER_FORM, &args![reference, player_form]);
-        fn_005512f0(e, this, Ptr::new(reference));
-        tes_object_cell_add_reference(e, this, Ptr::new(reference), 0);
+        e.call(0x0055_12f0, &args![this, reference]);
+        e.call(0x0054_8230, &args![this, reference, 0u32]);
         Ptr::new(reference)
     })
 }
@@ -7358,7 +7380,7 @@ pub fn fn_00551740(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u32 {
 
 // Translated from 00551790 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESObjectCELL::GetFormDetailedString` (Xbox PDB), `ret 4`: formats the
-/// cell into the text `buffer` with `00406f60`: an interior cell as
+/// cell into the string object `buffer` with `00406f60`: an interior cell as
 /// (name, form id), an exterior cell in a world space as (name, form id, x,
 /// y, world space name, world space form id), one without a world space as
 /// (name, form id, x, y). The name is the virtual slot `0x130`.
@@ -7376,7 +7398,7 @@ pub fn tes_object_cell_get_form_detailed_string(
         );
         return;
     }
-    let world = tes_object_cell_get_world_space(e, this);
+    let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
     if !world.is_null() {
         let world_id = form_id(e, world);
         let world_name = e.vcall(world.addr(), CELL_SLOT_GET_NAME, &args![]).u32();
@@ -7719,7 +7741,7 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
             }
             let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
             if e.call(FORM_TYPE, &args![base]).u32() == 0x25 {
-                let word = fn_00552380(e);
+                let word = e.call(0x0055_2380, &args![]).u32();
                 if !e.call(NODE_CHECK_004B5FC0, &args![node, word]).bool() {
                     continue;
                 }
@@ -12928,6 +12950,50 @@ mod tests {
         assert_eq!(e.global::<u32>(WALK_BEST_WORLD), 0);
     }
 
+    /// The room a door leaves is `FSUBR dword` of the distance's `ST0` at the
+    /// thread's precision: `2^24 - (0.5 + 2^-40)` is 16777215 rounded once to
+    /// 24 bits, and the tie 16777215.5 at 53 bits, which the store rounds to
+    /// 16777216.
+    #[test]
+    fn deep_range_walk_rounds_the_room_left_at_the_threads_precision() {
+        for (word, room) in [(0x007f, 16_777_215.0f32), (0x027f, 16_777_216.0)] {
+            let (mut e, _) = door_engine();
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            e.register(REFERENCE_DISTANCE, |_, _| Ret {
+                st0: 0.5 + 2f64.powi(-40),
+                ..Ret::default()
+            });
+            record(&mut e, WORLD_SPACE_WALK, 0);
+            let world = object(&mut e);
+            let door = door_to(&mut e, 5.0, world, 0);
+            let c = cell_with(&mut e, &[door]);
+            let point = e.mem.alloc(12);
+            e.call(
+                0x0054_d4b0,
+                &args![c, point, 16_777_216.0f32, point, f32::MAX, CALLBACK, 3u32],
+            );
+            crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+            assert_eq!(e.global::<f32>(WALK_BEST_DISTANCE), room, "word {word:#x}");
+        }
+    }
+
+    /// The limit reaches the distance test through `FLD` / `FSTP dword`: a
+    /// signalling NaN arrives quieted.
+    #[test]
+    fn range_walk_hands_a_signalling_nan_limit_on_quieted() {
+        let (mut e, _, _) = walk_engine();
+        let tests = record(&mut e, DISTANCE_TEST, u32::MAX);
+        let item = placed(&mut e, 5, 5.0, 0.0, 0.0);
+        let c = cell_with(&mut e, &[item]);
+        let point = e.mem.alloc(12);
+        let signalling = f32::from_bits(0x7f80_0001);
+        e.call(
+            0x0054_da20,
+            &args![c, point, signalling, point, f32::MAX, CALLBACK, 0u32],
+        );
+        assert_eq!(tests.borrow()[0][2], 0x7fc0_0001);
+    }
+
     #[test]
     fn the_door_walk_destructor_forwards() {
         let mut e = engine();
@@ -13011,6 +13077,32 @@ mod tests {
             0
         );
         assert_eq!(sequence(&take_log(&mut e)), Vec::<u32>::new());
+    }
+
+    /// The radius is squared by `FMUL dword` at the thread's precision then
+    /// stored: for `0x1c802ff7` that is 514 float denormal steps at 24 bits and
+    /// 513 at 53, so a door 513 steps away is near on the main thread only.
+    #[test]
+    fn nearby_doors_square_the_radius_at_the_threads_precision() {
+        for (word, near) in [(0x007f, true), (0x027f, false)] {
+            let mut e = vector_engine();
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            let appended = append_log(&mut e);
+            e.register(VECTOR_LENGTH_SQUARED, |_, _| f32::from_bits(513).into_ret());
+            returns(&mut e, ARRAY_COUNT, 0);
+            let (c, [with_data, ..]) = door_list_cell(&mut e);
+            let point = e.mem.alloc(12);
+            let list = e.mem.alloc(16);
+            let radius = f32::from_bits(0x1c80_2ff7);
+            e.call(0x0054_dc00, &args![c, point, radius, list]);
+            crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+            let expected = if near {
+                vec![(list, with_data)]
+            } else {
+                vec![]
+            };
+            assert_eq!(*appended.borrow(), expected, "word {word:#x}");
+        }
     }
 
     #[test]

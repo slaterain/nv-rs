@@ -160,13 +160,13 @@ const LOADED_FLAGS: u32 = 0x10;
 
 /// The reference's extra data list (`005d43c0`).
 #[inline]
-fn extra_list(reference: u32) -> u32 {
+pub(super) fn extra_list(reference: u32) -> u32 {
     reference.wrapping_add(REFERENCE_EXTRA_LIST)
 }
 
 /// A form's type byte (`00401170`).
 #[inline]
-fn form_type(e: &Engine, form: u32) -> u8 {
+pub(super) fn form_type(e: &Engine, form: u32) -> u8 {
     e.mem.u8(form.wrapping_add(4))
 }
 

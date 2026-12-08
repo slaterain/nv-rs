@@ -3371,9 +3371,6 @@ const WORLD_GET_TERRAIN_MANAGER: u32 = 0x0058_6170;
 const OBJECT_FLAG: u32 = 0x0045_6610;
 const OBJECT_SET_FLAG: u32 = 0x0045_0f90;
 const CELL_GET_INT_SEEN_SECTION: u32 = 0x0055_6ef0;
-const CELL_GET_INTERIOR_LOCAL_MAP_TEXTURE: u32 = 0x0054_e750;
-const CELL_GET_EXTERIOR_TEXTURE: u32 = 0x0054_e640;
-const CELL_ADD_MARKERS: u32 = 0x0054_dcf0;
 const RENDERER: u32 = 0x011f_4748;
 const RENDERER_BEGIN: u32 = 0x004a_0370;
 const RENDERER_END: u32 = 0x004a_03c0;
@@ -3678,14 +3675,19 @@ fn interior_texture(e: &mut Engine, position: u32, cell: u32, side: i32, offsets
     set_point_at(e, corner, point);
     e.call(CELL_GET_INT_SEEN_SECTION, &args![cell, column, row, 0u32]);
     with_renderer(e, |e| {
-        e.call(
-            CELL_GET_INTERIOR_LOCAL_MAP_TEXTURE,
-            &args![cell, column, row, texture],
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_e750,
+            crate::cell_refs::local_map::interior_local_map_texture(e, cell, column, row, texture)
         );
     });
     if offsets == (0, 0) {
         let markers = singleton(e).wrapping_add(DOOR_MARKERS);
-        e.call(CELL_ADD_MARKERS, &args![cell, markers]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_dcf0,
+            crate::cell_refs::cell_walks::usable_door_references(e, cell, markers)
+        );
     }
 }
 
@@ -3722,10 +3724,18 @@ fn exterior_texture(e: &mut Engine, position: u32, side: i32, offsets: (i32, i32
         extra_data::more_setters::seen_data_at_28(e, cell)
     );
     with_renderer(e, |e| {
-        e.call(CELL_GET_EXTERIOR_TEXTURE, &args![cell, texture]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_e640,
+            crate::cell_refs::local_map::exterior_local_map_texture(e, cell, texture)
+        );
     });
     let markers = singleton(e).wrapping_add(DOOR_MARKERS);
-    e.call(CELL_ADD_MARKERS, &args![cell, markers]);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_dcf0,
+        crate::cell_refs::cell_walks::usable_door_references(e, cell, markers)
+    );
 }
 
 /// The local map step's geometry: 17 x 17 positions, normals, texture coordinates and colours (the

@@ -1399,6 +1399,13 @@ const STEP_IN_PLACE: &[u32] = &[
     0x0043_d4d0,
 ];
 
+/// The cell references family's world space getter (`0054ddd0`), which the player's update, its
+/// last good position and border check and the cell's 3D update ask: its translation runs on the
+/// cells' interior bit and world space (+0xc0). Naming that family would forbid the shared worlds'
+/// doubles at its other members (`008d0360`, `0055d310`, `00a59d30`, `00b5d9f0`); its own tests run
+/// the getter.
+const CELL_WORLD_SPACE: &[u32] = &[0x0054_ddd0];
+
 /// The other families' functions the steps call: by address here.
 const STEP_OTHER: &[u32] = &[
     0x0070_9bc0,
@@ -1578,10 +1585,6 @@ fn step_world(e: &mut Engine) {
     e.register(0x009c_8cc0, |e, a| {
         fold(e, HASH, 0x8cc0, &[a[0]]);
         ret_f(f64::from(e.mem.f32(KNOB_VATS)))
-    });
-    e.register(0x0054_ddd0, |e, a| {
-        fold(e, HASH, 0xddd0, &[a[0]]);
-        ret(0x0350_0000)
     });
     e.register(0x0046_1bc0, |e, a| {
         fold(e, HASH, 0x1bc0, &[a[0], a[1], a[2], a[3], a[4]]);
@@ -1839,6 +1842,7 @@ impl Steps for Diff {
     fn steps(self) -> Diff {
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(STEP_OTHER)
+            .goes_by_address(CELL_WORLD_SPACE)
             .ignore_calls(STEP_IN_PLACE)
     }
 
@@ -2596,8 +2600,10 @@ fn player_scene(e: &mut Engine, knobs: u32, place: u32, found: u32, vats: u32) -
     e.mem.set_f32(player + 0x34, y);
     e.mem.set_f32(player + 0x38, 55.0);
     if place != 0 {
-        let cell = e.mem.alloc(0x80);
+        let cell = e.mem.alloc(0xc4);
         e.mem.set_u8(cell + 0x24, u8::from(place == 1) | 0x10);
+        // The world space (`0054ddd0` answers it for an exterior cell).
+        e.mem.set_u32(cell + 0xc0, 0x0350_0000);
         let data = e.mem.alloc(8);
         e.mem.set_u32(data, 2);
         e.mem.set_u32(data + 4, (-3i32) as u32);
@@ -3286,7 +3292,7 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
         e,
         0x0040_1030 Z, 0x0090_5330 Z, 0x004b_5a20 N, 0x0081_0660 N, 0x0096_2950 B, 0x0045_0f90 Z,
         0x00c6_a0b0 Z, 0x00c6_a350 Z, 0x00c6_a270 Z, 0x004f_7030 Z, 0x004f_8360 R, 0x0057_5d70 N,
-        0x0058_6260 B, 0x0054_ddd0 N, 0x005a_4320 B, 0x0098_69a0 Z, 0x0099_31c0 C, 0x0050_4e60 I,
+        0x0058_6260 B, 0x005a_4320 B, 0x0098_69a0 Z, 0x0099_31c0 C, 0x0050_4e60 I,
         0x0048_cee0 B, 0x0045_6610 B, 0x0095_26b0 R, 0x008a_0c20 F, 0x0094_c3d0 F, 0x009c_8cc0 F,
         0x009c_8d60 F, 0x0049_1180 Z, 0x005f_2630 B, 0x0089_7910 C, 0x0049_39d0 Z, 0x0057_9670 R,
         0x008b_cdf0 B, 0x0088_8970 Z, 0x0056_7400 F, 0x0049_4390 Z, 0x0057_5b70 Z, 0x0062_c430 Z,
@@ -3374,6 +3380,9 @@ fn player_world(e: &mut Engine, seed: u32) -> u32 {
     // Its cell: interior or not, two references on its list (a door of type 0x3a and another).
     e.mem.set_u32(p + 0x40, PW_CELL);
     e.mem.set_u8(PW_CELL + 0x24, (r(0x320) & 1) as u8);
+    // An exterior cell's world space (`0054ddd0`): the universal object or none.
+    e.mem
+        .set_u32(PW_CELL + 0xc0, if r(0x321) & 1 != 0 { UNI } else { 0 });
     let (first, second) = (PW_REFS, PW_REFS + 0x100);
     e.mem.set_u32(PW_CELL + 0xac, first);
     e.mem.set_u32(PW_CELL + 0xb0, PW_REFS + 0x200);
@@ -5303,6 +5312,7 @@ impl StepsPass for Diff {
         self.family(&game_update::GAME_UPDATE)
             .goes_by_address(PW_OTHER)
             .goes_by_address(&[0x0044_ddc0])
+            .goes_by_address(CELL_WORLD_SPACE)
             .ignore_calls(&in_place)
     }
 }
@@ -6670,8 +6680,9 @@ const CF_R_LAST: u32 = 0x7c;
 /// The one-instruction readers and the getters the typed code does in place that the translations
 /// call: the cell's state (`00450fd0`), the frame timer's seconds (`0084d030`), a light's packed
 /// colour (`005e3fc0`), a form's texture (`0059bb30`), the sky's float (`00644950`), the player's
-/// emittance source (`005454d0`), with the family's list.
+/// emittance source (`005454d0`), the frustum test's word (`00552380`), with the family's list.
 const CF_IN_PLACE: &[u32] = &[
+    0x0055_2380,
     0x0045_0fd0,
     0x0084_d030,
     0x005e_3fc0,
@@ -7303,6 +7314,7 @@ fn cf_standins(e: &mut Engine) {
 fn cf_common(diff: Diff) -> Diff {
     diff.common()
         .goes_by_address(CF_OTHER)
+        .goes_by_address(CELL_WORLD_SPACE)
         .ignore_calls(CF_IN_PLACE)
 }
 

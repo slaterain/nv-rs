@@ -671,7 +671,11 @@ fn move_out_of_cell(e: &mut Engine, actor: u32) {
         e.call(0x0055_0200, &args![cell, at]).bool()
     });
     if !inside {
-        let world_space = e.call(0x0054_ddd0, &args![cell]).u32();
+        let world_space = typed_call!(
+            cell_refs::FAMILY,
+            0x0054_ddd0,
+            cell_refs::cell_members::world_space(e, cell)
+        );
         e.call(0x0057_3800, &args![actor, 0u32, world_space]);
     }
 }

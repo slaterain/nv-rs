@@ -68,7 +68,6 @@ const PLAYER_MENU_UPDATE: u32 = 0x0094_81d0;
 const PLAYER_FLY_CAMERA: u32 = 0x0094_66d0;
 const VATS_TIME_MULTIPLIER: u32 = 0x009c_8cc0;
 const TES_UPDATE_CURRENT_GRID_CELL: u32 = 0x0045_2580;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const DATA_HANDLER_CELL_AT: u32 = 0x0046_1bc0;
 const CELL_IS_STATE_3: u32 = 0x0045_0fb0;
 const TES_LOAD_AREA: u32 = 0x0045_7d70;
@@ -175,7 +174,11 @@ pub fn update_player(e: &mut Engine, this: u32) {
         e.mem.set_u32(local, x);
         e.mem.set_u32(local.wrapping_add(4), y);
         e.mem.set_u32(local.wrapping_add(8), z);
-        let world_space = e.call(CELL_WORLD_SPACE, &args![cell]).u32();
+        let world_space = typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        );
         let handler = e.mem.u32(DATA_HANDLER);
         let grid_cell = e
             .call(
