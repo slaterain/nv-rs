@@ -115,13 +115,15 @@ fn install_io_wait(e: &mut Engine) {
 /// threads, where the workers take turns, nothing changes. Between the kick and the scripts no
 /// worker waits for main: the workers wait only on each other's stage events (`008c7a70`) and on
 /// the semaphore at `011dfafc`, which main releases at the end of its drawing (`008c80e0(0)` in
-/// `0086ff70`, before `008705d0`), and main holds no lock at the wait. Vanilla runs the scripts
-/// while the workers run.
+/// `0086ff70`, before `008705d0`), and main holds no lock at the wait. Only the frame's object
+/// and quest scripts wait: mod code main runs earlier in the frame, after the kick (JohnnyGuitar
+/// NVSE's render events, `e.site(0x0087_0244)` in `0086ff70`), still runs beside the workers.
+/// Vanilla runs the scripts while the workers run.
 pub const SCRIPTS_AFTER_AI_TASKS: Fix = Fix {
     name: "scripts after the AI tasks",
     env: "NV_SCRIPTS_AFTER_AI_TASKS",
     addresses: &[0x0087_05d0],
-    summary: "the frame's scripts wait for the AI threads' work of the frame, as they come after it on the original's hardware, so a script moving an object can no longer meet the physics step and freeze or stop the game",
+    summary: "the frame's object and quest scripts wait for the AI threads' work of the frame, as they come after it on the original's hardware, so such a script moving an object can no longer meet the physics step and freeze or stop the game",
     install: install_scripts_after_ai_tasks,
 };
 

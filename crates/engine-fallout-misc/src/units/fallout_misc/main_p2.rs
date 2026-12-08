@@ -5657,59 +5657,84 @@ mod tests {
         }
     }
 
-    /// The row `NV_SCRIPTS_AFTER_AI_TASKS` with real threads: one AI worker slot whose run
-    /// releases its done semaphore after a sleep (`ScriptsAfterAiTasks::SLOW`) or once main's
-    /// scripts set the gate event (`GATED`). Vanilla's `008705d0` runs the scripts while the
-    /// kicked run is unfinished; the row's runs them once it has finished and leaves the
-    /// semaphore's count to `008c7990`; with no run kicked (`011dfa19` clear) the row does not wait.
+    /// The row `NV_SCRIPTS_AFTER_AI_TASKS` with real threads and both AI worker slots: slot 0's
+    /// run ends at once, slot 1's (the one that steps the physics, `008c7f50`) only once it has
+    /// seen main waiting on its done semaphore, or once main's scripts ran
+    /// ([`ScriptsAfterAiTasks::HELD`]). Vanilla's `008705d0` runs the scripts while slot 1's run is
+    /// unfinished. The row's runs them only after both runs, with main seen waiting for slot 1
+    /// after slot 0 finished, and leaves both completions to `008c7990`, whose join takes them and
+    /// clears the running byte (`011dfa19`). With no run kicked (the byte clear) the row does not
+    /// wait. Every wait in the fixture is bounded, so a regression fails instead of hanging.
     #[test]
     fn scripts_after_ai_tasks_row_runs_the_scripts_after_the_kicked_runs() {
-        let s = ScriptsAfterAiTasks::run(false, true, ScriptsAfterAiTasks::GATED);
+        use ScriptsAfterAiTasks as S;
+        let s = S::run(false, true, [S::AT_ONCE, S::HELD]);
+        assert_eq!(s.done_at_scripts.1, 0, "vanilla: slot 1 still ran");
+        assert_eq!(s.outcomes[1], S::AFTER_SCRIPTS);
+        let s = S::run(true, true, [S::AT_ONCE, S::HELD]);
         assert_eq!(
-            s.done_at_scripts, 0,
-            "vanilla: the scripts ran during the run"
+            s.done_at_scripts,
+            (1, 1),
+            "the row: the scripts ran after both runs"
         );
         assert_eq!(
-            s.done_after,
-            (true, false),
-            "vanilla: the run's one release"
+            s.outcomes[1],
+            S::MAIN_WAITED,
+            "slot 1 saw main waiting for it after slot 0 finished"
         );
-        let s = ScriptsAfterAiTasks::run(true, true, ScriptsAfterAiTasks::SLOW);
-        assert_eq!(
-            s.done_at_scripts, 1,
-            "the row: the scripts ran after the run"
-        );
-        assert_eq!(s.done_after, (true, false), "the row took nothing");
-        let s = ScriptsAfterAiTasks::run(true, false, ScriptsAfterAiTasks::GATED);
-        assert_eq!(s.done_at_scripts, 0, "no run kicked: no wait");
-        assert_eq!(s.done_after, (true, false));
+        let s = S::run(true, false, [S::HELD, S::HELD]);
+        assert_eq!(s.done_at_scripts, (0, 0), "no run kicked: no wait");
+        assert_eq!(s.outcomes, [S::AFTER_SCRIPTS, S::AFTER_SCRIPTS]);
     }
 
     /// One frame's `008705d0` for [`scripts_after_ai_tasks_row_runs_the_scripts_after_the_kicked_runs`].
     struct ScriptsAfterAiTasks {
-        /// Whether the done semaphore had its count when the scripts (`0086f670`) ran.
-        done_at_scripts: u32,
-        /// After the run ended: whether a wait with a timeout of 0 took the done semaphore, and
-        /// whether a second one did.
-        done_after: (bool, bool),
+        /// Whether slot 0's and slot 1's done semaphores had their counts when the scripts
+        /// (`0086f670`) ran.
+        done_at_scripts: (u32, u32),
+        /// How each slot's held run ended ([`ScriptsAfterAiTasks::MAIN_WAITED`] ...; 0 for a run
+        /// that ended at once).
+        outcomes: [u32; 2],
     }
 
     impl ScriptsAfterAiTasks {
-        /// The AI manager (`00713d80`'s answer), its worker (its done semaphore's handle at
-        /// +0x40), the words the test's functions share, the setting value and the functions.
+        /// The AI manager (`00713d80`'s answer), its two workers (each `FinishedProcessing`
+        /// semaphore at +0x3c: count, handle, maximum; the run's kind at +0x60 and its outcome at
+        /// +0x64), the words the test's functions share (+0 the scripts' runs, +4 and +8 the two
+        /// semaphores' states when they ran, +0xc the event the scripts set), the setting value
+        /// and the workers' run.
         const MANAGER: u32 = 0x0300_0000;
-        const WORKER: u32 = 0x0300_0100;
+        const WORKERS: [u32; 2] = [0x0300_0100, 0x0300_0200];
         const SHARED: u32 = 0x0300_0800;
         const SETTING_VALUE: u32 = 0x0300_0900;
         const WORKER_RUN: u32 = 0x0300_0a00;
-        /// The worker's kinds (`SHARED + 0x20`).
-        const SLOW: u32 = 0;
-        const GATED: u32 = 1;
+        /// A run that ends at once, and one held until main waits on its semaphore or the
+        /// scripts ran (at most [`ScriptsAfterAiTasks::HELD_AT_MOST`]).
+        const AT_ONCE: u32 = 0;
+        const HELD: u32 = 1;
+        const HELD_AT_MOST: std::time::Duration = std::time::Duration::from_secs(10);
+        /// How a held run ended.
+        const MAIN_WAITED: u32 = 1;
+        const AFTER_SCRIPTS: u32 = 2;
+        const TIMED_OUT: u32 = 3;
+        /// The exe's import slots the frame's functions and the test call.
+        const IMPORTS: [(u32, &'static str); 10] = [
+            (0x00fd_f0b4, "CreateSemaphoreA"),
+            (0x00fd_f0cc, "CreateEventA"),
+            (0x00fd_f0d0, "SetEvent"),
+            (0x00fd_f104, "Sleep"),
+            (0x00fd_f124, "CreateThread"),
+            (0x00fd_f1b4, "ReleaseSemaphore"),
+            (0x00fd_f1c0, "InterlockedIncrement"),
+            (0x00fd_f1c4, "InterlockedDecrement"),
+            (0x00fd_f1c8, "WaitForSingleObject"),
+            (0x00fd_f1d0, "GetCurrentThreadId"),
+        ];
+        const SET_EVENT: u32 = 0x00fd_f0d0;
+        const SLEEP: u32 = 0x00fd_f104;
+        const WAIT: u32 = 0x00fd_f1c8;
 
-        /// `SHARED`: +0 the scripts' runs, +4 the done semaphore's state when they ran, +8 the
-        /// gate event, +0xc the done semaphore, +0x10.. the import slots `SetEvent`,
-        /// `WaitForSingleObject`, `ReleaseSemaphore`, `Sleep`, +0x20 the worker's kind.
-        fn run(row: bool, kicked: bool, kind: u32) -> ScriptsAfterAiTasks {
+        fn run(row: bool, kicked: bool, kinds: [u32; 2]) -> ScriptsAfterAiTasks {
             fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
                 Ret::default()
             }
@@ -5727,27 +5752,46 @@ mod tests {
             }
             fn scripts(e: &mut Engine, _: &[u32]) -> Ret {
                 let p = ScriptsAfterAiTasks::SHARED;
-                let done = e.mem.u32(p + 0xc);
-                let available = engine_core::units::platform::signalled(e, done);
-                e.mem.set_u32(p + 4, u32::from(available));
+                for (worker, at) in ScriptsAfterAiTasks::WORKERS.into_iter().zip([4, 8]) {
+                    let done = e.mem.u32(worker + 0x40);
+                    let available = engine_core::units::platform::signalled(e, done);
+                    e.mem.set_u32(p + at, u32::from(available));
+                }
                 e.mem.set_u32(p, e.mem.u32(p) + 1);
-                let (set_event, gate) = (e.mem.u32(p + 0x10), e.mem.u32(p + 8));
-                e.call(set_event, &args![gate]);
+                let gate = e.mem.u32(p + 0xc);
+                e.call(ScriptsAfterAiTasks::SET_EVENT, &args![gate]);
                 Ret::default()
             }
+            /// Whether main is in a wait on `handle` (its state in the thread list).
+            fn main_waits_on(e: &Engine, handle: u32) -> bool {
+                use engine_core::thread_host::RunState;
+                let _kernel = engine_core::real_threads::kernel_guard(e);
+                e.kernel.threads.list.first().is_some_and(|main| {
+                    matches!(&main.state, RunState::Waiting { handles, .. } if handles.contains(&handle))
+                })
+            }
+            /// A worker's run, then the release `008c7720` makes after it (`00442550`).
             fn worker_run(e: &mut Engine, a: &[u32]) -> Ret {
-                let p = a[0];
-                let (wait, release, sleep) = (
-                    e.mem.u32(p + 0x14),
-                    e.mem.u32(p + 0x18),
-                    e.mem.u32(p + 0x1c),
-                );
-                if e.mem.u32(p + 0x20) == ScriptsAfterAiTasks::GATED {
-                    e.call(wait, &args![e.mem.u32(p + 8), 0xffff_ffffu32]);
-                } else {
-                    e.call(sleep, &args![30u32]);
+                let worker = a[0];
+                if e.mem.u32(worker + 0x60) == ScriptsAfterAiTasks::HELD {
+                    let done = e.mem.u32(worker + 0x40);
+                    let gate = e.mem.u32(ScriptsAfterAiTasks::SHARED + 0xc);
+                    let until = std::time::Instant::now() + ScriptsAfterAiTasks::HELD_AT_MOST;
+                    let outcome = loop {
+                        if main_waits_on(e, done) {
+                            break ScriptsAfterAiTasks::MAIN_WAITED;
+                        }
+                        if engine_core::units::platform::signalled(e, gate) {
+                            break ScriptsAfterAiTasks::AFTER_SCRIPTS;
+                        }
+                        if std::time::Instant::now() >= until {
+                            break ScriptsAfterAiTasks::TIMED_OUT;
+                        }
+                        e.call(ScriptsAfterAiTasks::SLEEP, &args![1u32]);
+                    };
+                    e.mem.set_u32(worker + 0x64, outcome);
                 }
-                e.call(release, &args![e.mem.u32(p + 0xc), 1u32, 0u32]);
+                e.call(0x0044_2550, &args![worker + 0x3c]);
                 Ret::default()
             }
 
@@ -5756,25 +5800,13 @@ mod tests {
                 e.map(page, 0x1000);
             }
             e.map(0x0300_0000, 0x1000);
-            let names: Vec<&'static str> = engine_core::units::platform::imports()
-                .iter()
-                .map(|(_, name, _)| *name)
-                .collect();
-            let imports: Vec<engine_core::exe::Import> = engine_core::units::platform::imports()
-                .iter()
-                .zip(0u32..)
-                .map(|((dll, name, _), i)| engine_core::exe::Import {
-                    dll: dll.to_string(),
-                    name: name.to_string(),
-                    slot: 0x00fd_f000 + 4 * i,
-                })
-                .collect();
-            e.map(0x00fd_f000, 0x2000);
-            e.register_imports(&imports);
-            let slot = |name: &str| {
-                let i = names.iter().position(|n| *n == name).expect("an import");
-                0x00fd_f000 + 4 * i as u32
-            };
+            e.map(0x00fd_f000, 0x1000);
+            let imports = Self::IMPORTS.map(|(slot, name)| engine_core::exe::Import {
+                slot,
+                dll: "KERNEL32.dll".into(),
+                name: name.into(),
+            });
+            assert_eq!(e.register_imports(&imports), imports.len());
             for at in [0x0086_f640, 0x0086_f890, 0x0055_2570] {
                 e.register(at, nothing);
             }
@@ -5792,46 +5824,63 @@ mod tests {
             engine_core::real_threads::start(&mut e).expect("real threads on");
 
             let p = Self::SHARED;
-            let gate = e
-                .call(slot("CreateEventA"), &args![0u32, 1u32, 0u32, 0u32])
-                .eax;
-            let done = e
-                .call(slot("CreateSemaphoreA"), &args![0u32, 0u32, 1u32, 0u32])
-                .eax;
-            e.mem.set_u32(p + 8, gate);
-            e.mem.set_u32(p + 0xc, done);
-            for (name, i) in [
-                "SetEvent",
-                "WaitForSingleObject",
-                "ReleaseSemaphore",
-                "Sleep",
-            ]
-            .into_iter()
-            .zip(0u32..)
-            {
-                e.mem.set_u32(p + 0x10 + 4 * i, slot(name));
+            let gate = e.call(0x00fd_f0cc, &args![0u32, 1u32, 0u32, 0u32]).eax;
+            e.mem.set_u32(p + 0xc, gate);
+            for (i, (worker, kind)) in (0u32..).zip(Self::WORKERS.into_iter().zip(kinds)) {
+                let done = e.call(0x00fd_f0b4, &args![0u32, 0u32, 1u32, 0u32]).eax;
+                e.mem.set_u32(worker + 0x40, done);
+                e.mem.set_u32(worker + 0x44, 1);
+                e.mem.set_u32(worker + 0x60, kind);
+                e.mem.set_u32(Self::MANAGER + 4 * i, worker);
             }
-            e.mem.set_u32(p + 0x20, kind);
-            e.mem.set_u32(Self::MANAGER, Self::WORKER);
-            e.mem.set_u32(Self::WORKER + 0x40, done);
             e.mem.set_u32(Self::SETTING_VALUE, 1);
             e.set_global(0x011d_fa19, u8::from(kicked));
 
-            let wait = slot("WaitForSingleObject");
-            let thread = e
-                .call(
-                    slot("CreateThread"),
-                    &args![0u32, 0u32, Self::WORKER_RUN, p, 0u32, 0u32],
-                )
-                .eax;
-            assert_ne!(thread, 0);
+            let threads = Self::WORKERS.map(|worker| {
+                let thread = e
+                    .call(
+                        0x00fd_f124,
+                        &args![0u32, 0u32, Self::WORKER_RUN, worker, 0u32, 0u32],
+                    )
+                    .eax;
+                assert_ne!(thread, 0);
+                thread
+            });
             e.call(0x0087_05d0, &args![0x0300_0f00u32]);
             assert_eq!(e.mem.u32(p), 1, "the scripts ran once");
-            assert_eq!(e.call(wait, &args![thread, 0xffff_ffffu32]).eax, 0);
-            let took = |e: &mut Engine| e.call(wait, &args![done, 0u32]).eax == 0;
+            let bound = Self::HELD_AT_MOST.as_millis() as u32 * 2;
+            for thread in threads {
+                assert_eq!(
+                    e.call(Self::WAIT, &args![thread, bound]).eax,
+                    0,
+                    "a run ended"
+                );
+            }
+            let dones = Self::WORKERS.map(|worker| e.mem.u32(worker + 0x40));
+            if kicked {
+                for done in dones {
+                    assert!(
+                        engine_core::units::platform::signalled(&e, done),
+                        "the completion is left for 008c7990"
+                    );
+                }
+                e.call(0x008c_7990, &args![Self::MANAGER]);
+                assert_eq!(
+                    e.global::<u8>(0x011d_fa19),
+                    0,
+                    "008c7990 cleared the running byte"
+                );
+                for done in dones {
+                    assert_eq!(
+                        e.call(Self::WAIT, &args![done, 0u32]).eax,
+                        0x102,
+                        "008c7990 took the completion"
+                    );
+                }
+            }
             ScriptsAfterAiTasks {
-                done_at_scripts: e.mem.u32(p + 4),
-                done_after: (took(&mut e), took(&mut e)),
+                done_at_scripts: (e.mem.u32(p + 4), e.mem.u32(p + 8)),
+                outcomes: Self::WORKERS.map(|worker| e.mem.u32(worker + 0x64)),
             }
         }
     }
