@@ -352,7 +352,7 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0048_6890, |_, a| ret(tag_type(a[0])));
     e.register(0x0048_39c0, |_, a| {
-        ret(if a[0] & 0x20 != 0 {
+        ret(if a[0] & 0x08 != 0 {
             0x0c00_0000 | a[0]
         } else {
             0
