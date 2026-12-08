@@ -479,7 +479,8 @@ const SEEDS: &[u32] = &[
 ];
 /// A byte argument: 0, 1, a byte with its high bit, and a word whose low byte is 0.
 const BYTES: &[u32] = &[0, 1, 0x80, 0x100];
-/// The time or blend argument: [`TIMES`]' floats, `-1.0` that stands for the default among them.
+/// The time or blend argument: [`TIMES`]' floats, `-1.0` that stands for the default among them,
+/// and a signalling NaN that the exe's float copies quiet.
 const BLENDS: &[u32] = &[
     0x3f80_0000,
     0x4020_0000,
@@ -489,6 +490,7 @@ const BLENDS: &[u32] = &[
     0x3f80_0001,
     0x4040_0000,
     0x3f40_0000,
+    0x7fa0_0001,
 ];
 /// Which manager: the world's, or none.
 const MANAGERS: &[u32] = &[0, 1, 1, 1];

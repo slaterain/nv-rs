@@ -293,8 +293,9 @@ pub fn fn_00563d80(
         if e.call(SEQUENCE_IS_GENERIC, &args![sequence]).u32() == 0 {
             activate_sequence(e, manager, sequence);
         }
-        let mut record_time = time;
-        let mut offset = time;
+        // `FLD dword`/`FSTP dword` copies (00563e4f-00563e58): a signalling NaN arrives quiet.
+        let mut record_time = x87_quiet(time);
+        let mut offset = x87_quiet(time);
         let offset_time = e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f32();
         if time < offset_time {
             record_time = e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f32();
@@ -333,7 +334,9 @@ pub fn tes_object_refr_save_controller_manager(
 ) {
     let manager = manager.addr();
     let buffer = buffer.addr();
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let mut saved = 0u32;
     let start = e.call(SAVE_START_SIZED, &args![buffer]).u32();
     if manager != 0 && e.call(MANAGER_HAS_SEQUENCES, &args![manager]).bool() {
@@ -367,7 +370,9 @@ pub fn tes_object_refr_save_controller_manager(
 pub fn fn_00564010(e: &mut Engine, manager: Ptr, buffer: Ptr, blend: f32) {
     let manager = manager.addr();
     let buffer = buffer.addr();
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let count = e.call(LOAD_START_SIZED, &args![buffer]).u32();
     if manager != 0 {
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
@@ -5092,6 +5097,52 @@ mod tests {
         assert!(!e
             .call(0x0056_3d80, &args![refr, manager, name, 1.0f32])
             .bool());
+    }
+
+    /// The exe copies `time` and `blend` with `FLD dword`/`FSTP dword` before handing them on, so a
+    /// signalling NaN arrives quiet.
+    const SIGNALLING_NAN: u32 = 0x7fa0_0001;
+    const QUIETED_NAN: u32 = 0x7fe0_0001;
+
+    #[test]
+    fn fn_00563d80_hands_on_a_signalling_nan_time_quiet() {
+        let (mut e, refr, manager, _, walk, _) = restart_fixture();
+        e.mem.set_f32(walk + 0x2c, 0.5);
+        e.mem.set_f32(walk + 0x30, 5.0);
+        let name = cstr(&mut e, "Walk");
+        let log = logged(&mut e, |e| {
+            e.call(0x0056_3d80, &args![refr, manager, name, SIGNALLING_NAN]);
+        });
+        assert_eq!(
+            calls_to(&log, SEQUENCE_SET_OFFSET),
+            vec![vec![walk, QUIETED_NAN]]
+        );
+        assert_eq!(calls_to(&log, MAKE_VELOCITY)[0][1], QUIETED_NAN);
+    }
+
+    #[test]
+    fn save_controller_manager_hands_on_a_signalling_nan_blend_quiet() {
+        let mut e = engine();
+        sequence_api(&mut e);
+        stub(
+            &mut e,
+            &[
+                SAVE_START_SIZED,
+                SAVE_STRING,
+                SEQUENCE_SAVE_TO_BUFFER,
+                SAVE_END_SIZED,
+            ],
+        );
+        let walk = sequence(&mut e, "Walk", true);
+        let manager = manager(&mut e, &[walk]);
+        let buffer = e.mem.alloc(0x20);
+        let log = logged(&mut e, |e| {
+            e.call(0x0056_3f30, &args![manager, buffer, SIGNALLING_NAN]);
+        });
+        assert_eq!(
+            calls_to(&log, SEQUENCE_SAVE_TO_BUFFER),
+            vec![vec![walk, buffer, QUIETED_NAN]]
+        );
     }
 
     // ---- 00563f30 ---------------------------------------------------------

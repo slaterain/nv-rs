@@ -31,6 +31,7 @@ use crate::{
 };
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
+use engine_core::x87::x87_quiet;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// This module's functions, by exe address.
@@ -291,8 +292,9 @@ pub fn restart_sequence(e: &mut Engine, this: u32, manager: u32, name: u32, time
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
         set_active(e, manager, 1);
         activate_unless_generic(e, manager, sequence);
-        let mut record_time = time;
-        let mut offset = time;
+        // `FLD dword`/`FSTP dword` copies (00563e4f-00563e58): a signalling NaN arrives quiet.
+        let mut record_time = x87_quiet(time);
+        let mut offset = x87_quiet(time);
         if f64::from(time) < e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f64() {
             record_time = to_float(e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f64());
             offset = -e.global::<f32>(FLOAT_MAX);
@@ -324,7 +326,9 @@ pub fn restart_sequence(e: &mut Engine, this: u32, manager: u32, name: u32, time
 /// then the name and data of each sequence of `manager` at a generic location, as one variable
 /// sized value of the save buffer.
 pub fn save_controller_manager(e: &mut Engine, manager: u32, buffer: u32, blend: f32) {
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let mut saved = 0u32;
     let start = e.call(SAVE_START_SIZED, &args![buffer]).u32();
     if manager != 0
@@ -357,7 +361,9 @@ pub fn save_controller_manager(e: &mut Engine, manager: u32, buffer: u32, blend:
 /// without a sequence is read into one on the stack. When any was found the 3D's simulation is
 /// reset and it gets one record of `blend`.
 pub fn load_controller_manager(e: &mut Engine, manager: u32, buffer: u32, blend: f32) {
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let count = e.call(LOAD_START_SIZED, &args![buffer]).u32();
     if manager != 0 {
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
