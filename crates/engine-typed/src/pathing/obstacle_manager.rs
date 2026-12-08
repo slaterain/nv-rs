@@ -1,6 +1,7 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
+use crate::archives;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_mul};
@@ -73,11 +74,6 @@ const TASK_ARRAY_CTOR: u32 = 0x006c_6c10;
 const TASK_ARRAY_DTOR: u32 = 0x006c_6c40;
 const TASKLET_GROUP_CTOR: u32 = 0x0044_dee0;
 const TASKLET_GROUP_DTOR: u32 = 0x0048_3710;
-const TASKLET_MANAGER_INSTANCE: u32 = 0x00b0_0a00;
-const TASKLET_CREATE_TASK_GROUP: u32 = 0x00b0_0a80;
-const TASKLET_GROUP_CHECK: u32 = 0x00b0_0ae0;
-const TASKLET_GROUP_FLUSH: u32 = 0x00b0_0bc0;
-const TASKLET_DESTROY_TASK_GROUP: u32 = 0x00b0_0c20;
 const ATEXIT: u32 = 0x00ec_658f;
 const PERFORMANCE_TIMER_REGISTER: u32 = 0x0045_d260;
 const SCOPE_GUARD_CTOR: u32 = 0x0040_4eb0;
@@ -641,10 +637,16 @@ pub fn instance(e: &mut Engine) -> Ptr {
 /// (`0x4` bytes each). Returns false when the group cannot be created or checked.
 pub fn initialize(e: &mut Engine, this: Ptr) -> bool {
     let group = this.addr() + TASKLET_GROUP;
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    if !e
-        .call(TASKLET_CREATE_TASK_GROUP, &args![manager, group])
-        .bool()
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    if typed_call!(
+        archives::FAMILY,
+        0x00b0_0a80,
+        archives::tasklets::create_task_group(e, Ptr::new(manager), group)
+    ) == 0
     {
         return false;
     }
@@ -683,9 +685,16 @@ pub fn initialize(e: &mut Engine, this: Ptr) -> bool {
 /// Check of the manager's tasklet group: the result of `00b00ae0` on the tasklet manager with the
 /// group's address.
 pub fn check_tasklet_group(e: &mut Engine, this: Ptr) -> bool {
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_GROUP_CHECK, &args![manager, this.addr()])
-        .bool()
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0ae0,
+        archives::tasklets::group_slot_14(e, Ptr::new(manager), this.addr())
+    ) != 0
 }
 
 // Typed from 006c0900
@@ -703,16 +712,32 @@ pub fn release(e: &mut Engine, this: Ptr) {
     }
     let group = this.addr() + TASKLET_GROUP;
     typed_call!(FAMILY, 0x006c_09d0, flush_tasklet_group(e, Ptr::new(group)));
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_DESTROY_TASK_GROUP, &args![manager, group]);
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0c20,
+        archives::tasklets::destroy_task_group(e, Ptr::new(manager), group)
+    );
 }
 
 // Typed from 006c09d0
 /// Flush of the manager's tasklet group: `00b00bc0` on the tasklet manager with the group's
 /// address.
 pub fn flush_tasklet_group(e: &mut Engine, this: Ptr) {
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_GROUP_FLUSH, &args![manager, this.addr()]);
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0bc0,
+        archives::tasklets::group_slot_1c(e, Ptr::new(manager), this.addr())
+    );
 }
 
 // Typed from 006c09f0

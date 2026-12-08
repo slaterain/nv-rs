@@ -124,6 +124,7 @@ fn q_instance() {
             e.mem.set_u32(GUARD, case.word(0));
             vec![]
         })
+        .goes_by_address(&[0x00ec_658f])
         .run()
         .assert_same();
 }
@@ -324,6 +325,7 @@ fn add_enter_hook() {
             add_world(e, case, ENTER_COUNT);
             vec![0x0abc_0010]
         })
+        .goes_by_address(&[0x00ec_658f])
         .run()
         .assert_same();
 }
@@ -337,6 +339,7 @@ fn add_leave_hook() {
             add_world(e, case, LEAVE_COUNT);
             vec![0x0abc_0020]
         })
+        .goes_by_address(&[0x00ec_658f])
         .run()
         .assert_same();
 }

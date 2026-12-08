@@ -6,6 +6,7 @@
 //! holder's constructor (`00afd230`) and the debug text's word array constructor (`00afcde0`).
 
 use super::FAMILY;
+use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -14,17 +15,9 @@ const ARCHIVE_CONTAINS: u32 = 0x00af_6320;
 /// The finder's two tests (thiscall: flags, types): the loose files, the search paths.
 const LOOKS_IN_LOOSE_FILES: u32 = 0x00b0_1bc0;
 const LOOKS_IN_SEARCH_PATHS: u32 = 0x00b0_1be0;
-/// The CRT's `_access`, `strlen`, `strcpy_s`, `strcat_s`, `_strnicmp`, `strstr`, `strrchr`,
-/// `memcpy` and `tolower` (cdecl).
-const ACCESS: u32 = 0x00ec_bf05;
-const STRLEN: u32 = 0x00ec_6130;
-const STRCPY_S: u32 = 0x00ec_65a6;
-const STRCAT_S: u32 = 0x00ec_6bd2;
-const STRNICMP: u32 = 0x00ec_7ec0;
+/// The CRT's `strstr` and `strrchr` (cdecl).
 const STRSTR: u32 = 0x00ec_7750;
 const STRRCHR: u32 = 0x00ec_6e30;
-const MEMCPY: u32 = 0x00ec_44d0;
-const TOLOWER: u32 = 0x00ec_67aa;
 /// `NiFilename::Splitpath` (`_splitpath_s` order: path, drive, size, directory, size, name, size,
 /// extension, size).
 const SPLITPATH: u32 = 0x00ec_7f1e;
@@ -52,8 +45,6 @@ const FILE_FINDER: u32 = 0x011f_81dc;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
-/// `BSFile::BSFile` (thiscall: path, mode, passed, 0) and the `BSFile` size.
-const BSFILE_CONSTRUCTOR: u32 = 0x00b0_0260;
 const BSFILE_SIZE: u32 = 0x158;
 /// `BSFile::Open`, vtable +0x20.
 const OPEN_SLOT: u32 = 0x20;
@@ -136,8 +127,12 @@ fn new_file(e: &mut Engine, path: u32, mode: u32, passed: u32) -> u32 {
     if block == 0 {
         return 0;
     }
-    e.call(BSFILE_CONSTRUCTOR, &args![block, path, mode, passed, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00b0_0260,
+        super::files::construct(e, Ptr::new(block), Ptr::new(path), mode, passed, 0)
+    )
+    .addr()
 }
 
 // Typed from 00afdf00
@@ -199,13 +194,21 @@ pub fn find(e: &mut Engine, this: Ptr, path: Ptr, out: Ptr, flags: u32, types: u
         } else {
             path
         };
-        e.call(STRCPY_S, &args![local, PATH_SIZE, source]);
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_65a6,
+            crt::string_b::strcpy_s(e, local, PATH_SIZE, Ptr::new(source))
+        );
         let found = typed_call!(FAMILY, 0x00af_e220, look_up(e, this, local, flags, types));
         if !out.is_null() {
             if found == NOT_FOUND {
                 e.mem.set_u8(out.addr(), 0);
             } else {
-                e.call(STRCPY_S, &args![out, PATH_SIZE, local]);
+                typed_call!(
+                    crt::FAMILY,
+                    0x00ec_65a6,
+                    crt::string_b::strcpy_s(e, out, PATH_SIZE, local)
+                );
             }
         }
         found
@@ -231,7 +234,7 @@ pub fn look_up(e: &mut Engine, this: Ptr, path: Ptr, flags: u32, types: u32) -> 
     let flags = if search_paths_on(e) { flags } else { 0 };
     if e.call(LOOKS_IN_LOOSE_FILES, &args![this, flags, types])
         .bool()
-        && e.call(ACCESS, &args![path, 0u32]).i32() != -1
+        && typed_call!(crt::FAMILY, 0x00ec_bf05, crt::stdio::access(e, path, 0)) != -1
     {
         return 1;
     }
@@ -248,17 +251,39 @@ pub fn look_up(e: &mut Engine, this: Ptr, path: Ptr, flags: u32, types: u32) -> 
         if prefix == 0 {
             continue;
         }
-        let length = e.call(STRLEN, &args![prefix]).u32();
-        if e.call(STRNICMP, &args![path, prefix, length]).i32() == 0 {
+        let length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, prefix));
+        if typed_call!(
+            crt::FAMILY,
+            0x00ec_7ec0,
+            crt::string::strnicmp(e, path.addr(), prefix, length)
+        ) == 0
+        {
             continue;
         }
         let found = e.with_stack(PATH_SIZE, |e, candidate| {
-            e.call(STRCPY_S, &args![candidate, PATH_SIZE, prefix]);
-            e.call(STRCAT_S, &args![candidate, PATH_SIZE, path]);
-            if e.call(ACCESS, &args![candidate, 0u32]).i32() == -1 {
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_65a6,
+                crt::string_b::strcpy_s(e, candidate, PATH_SIZE, Ptr::new(prefix))
+            );
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_6bd2,
+                crt::string::strcat_s(e, candidate.addr(), PATH_SIZE, path.addr())
+            );
+            if typed_call!(
+                crt::FAMILY,
+                0x00ec_bf05,
+                crt::stdio::access(e, candidate, 0)
+            ) == -1
+            {
                 return false;
             }
-            e.call(STRCPY_S, &args![path, PATH_SIZE, candidate]);
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_65a6,
+                crt::string_b::strcpy_s(e, path, PATH_SIZE, candidate)
+            );
             true
         });
         if found {
@@ -316,19 +341,31 @@ pub fn plain_file_list(e: &mut Engine, pattern: u32, second: u32, types: u32, li
     let found = (!search_paths_on(e) && e.call(LOOSE_FILE_EXISTS, &args![pattern]).bool())
         || e.call(ARCHIVE_CONTAINS, &args![pattern, types]).bool();
     if found {
-        let length = e.call(STRLEN, &args![second]).u32();
+        let length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, second));
         let second_slash = e.call(STRRCHR, &args![second, BACKSLASH]).u32();
         let pattern_slash = e.call(STRRCHR, &args![pattern, BACKSLASH]).u32();
         if second_slash != 0 && pattern_slash != 0 {
-            let tail = e.call(STRLEN, &args![second_slash.wrapping_add(1)]).u32();
+            let tail = typed_call!(
+                crt::FAMILY,
+                0x00ec_6130,
+                crt::string::strlen(e, second_slash.wrapping_add(1))
+            );
             let length = length.wrapping_sub(tail);
             let name = pattern_slash.wrapping_add(1);
-            let name_length = e.call(STRLEN, &args![name]).u32();
+            let name_length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, name));
             let size = length.wrapping_add(name_length).wrapping_add(1);
             let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
-            e.call(MEMCPY, &args![block, second, length]);
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_44d0,
+                crt::mem::memcpy(e, block, second, length)
+            );
             e.mem.set_u8(block.wrapping_add(length), 0);
-            e.call(STRCAT_S, &args![block, size, name]);
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_6bd2,
+                crt::string::strcat_s(e, block, size, name)
+            );
             e.with_stack(4, |e, local| {
                 e.mem.set_u32(local.addr(), block);
                 e.call(LIST_ADD_NAME, &args![list, local]);
@@ -384,7 +421,11 @@ pub fn holder_construct(e: &mut Engine, this: Ptr) {
 
 fn lower(e: &mut Engine, at: u32) -> u32 {
     let c = e.mem.u8(at);
-    e.call(TOLOWER, &args![u32::from(c)]).u32()
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_67aa,
+        crt::string::tolower(e, u32::from(c))
+    )
 }
 
 /// `h * 0x1003f + c`, as the exe's shifts and adds.
@@ -485,13 +526,21 @@ fn split(e: &mut Engine, path: u32, drive: u32, directory: u32, name: u32, exten
 /// Drive and directory into `buffer` (`"."` when empty), one trailing `\` dropped; the length
 /// kept in the frame's word at `length`.
 fn directory_of(e: &mut Engine, buffer: u32, drive: u32, directory: u32, length: u32) {
-    e.call(STRCPY_S, &args![buffer, PATH_SIZE, drive]);
-    e.call(STRCAT_S, &args![buffer, PATH_SIZE, directory]);
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_65a6,
+        crt::string_b::strcpy_s(e, Ptr::new(buffer), PATH_SIZE, Ptr::new(drive))
+    );
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_6bd2,
+        crt::string::strcat_s(e, buffer, PATH_SIZE, directory)
+    );
     if e.mem.u8(buffer) == 0 {
         e.mem.set_u8(buffer, b'.');
         e.mem.set_u8(buffer.wrapping_add(1), 0);
     }
-    let len = e.call(STRLEN, &args![buffer]).u32();
+    let len = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, buffer));
     e.mem.set_u32(length, len);
     let last = buffer.wrapping_add(len).wrapping_sub(1);
     if e.mem.u8(last) == b'\\' {

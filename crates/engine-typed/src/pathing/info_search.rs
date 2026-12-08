@@ -11,6 +11,7 @@
 
 use super::layout::{AStarQueue, NavMeshInfo, SortNode};
 use super::{double_global, real, FAMILY};
+use crate::archives;
 use crate::culling::layout::NiPoint3;
 use crate::native::{float_precision, to_float, Real};
 use crate::{dispatch, extra_data, process};
@@ -77,7 +78,6 @@ const CURRENT_THREAD_HEAP_HOLDER: u32 = 0x0040_1020;
 const GET_THREAD_SCRAP_HEAP: u32 = 0x00aa_42e0;
 const MAP_BUCKET_INDEX: u32 = 0x0099_6840;
 const QUEUE_POP_BEST: u32 = 0x0099_6ce0;
-const TASKLET_MANAGER_INSTANCE: u32 = 0x00b0_0a00;
 const TASKLET_SLOT: u32 = 0xc;
 const BUILD_PATH: u32 = 0x0099_6ae0;
 const TASKLET_YIELD: u32 = 0x0040_fca0;
@@ -495,7 +495,11 @@ pub fn search(e: &mut Engine, this: Ptr) -> u32 {
 /// used gets `00996ae0` (node and the two words).
 pub fn run(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best: u8) -> bool {
     let base = this.addr();
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let thread = typed_call!(
         dispatch::FAMILY,
         0x0040_fc90,

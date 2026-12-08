@@ -168,30 +168,35 @@ fn byte_swaps() {
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
         .setup(swap_setup)
+        .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
     Diff::new(entry!(0x00af_d980, paths::archive_reverse_eight_bytes(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
         .setup(swap_setup)
+        .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
     Diff::new(entry!(0x00af_d9d0, paths::archive_swap_record(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
         .setup(swap_setup)
+        .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
     Diff::new(entry!(0x00af_db20, paths::archive_swap_words_8_and_c(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
         .setup(swap_setup)
+        .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
     Diff::new(entry!(0x00af_db80, paths::archive_swap_word_8(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
         .setup(swap_setup)
+        .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
 }
@@ -314,13 +319,15 @@ fn list_add() {
             e.mem.set_cstr(buffer + 1, ADDED[which]);
             vec![this, buffer + 1]
         })
+        .goes_by_address(&[0x00ec_6130, 0x00ec_65a6])
         .run()
         .assert_same();
 }
 
 /// `00afde50` without a folder (no global list; a list whose finder answers 0 or not) and with
-/// one (its finder's answer 0 or not). `00afe0d0` stands in here, so the family is not named:
-/// the function makes no `typed_call!` and is integers only.
+/// one (its finder's answer 0 or not). `00afe0d0` stands in here, so the family is not named
+/// and its `typed_call!` goes by address (`typed_archives_finder`'s `find` runs it natively);
+/// the function is integers only.
 #[test]
 fn file_exists() {
     Diff::new(entry!(0x00af_de50, paths::search_list_file_exists(u32, u32) -> u8))
@@ -350,6 +357,7 @@ fn file_exists() {
             });
             vec![0x0aa0_0000 + case.word(2), case.word(1)]
         })
+        .goes_by_address(&[0x00af_e0d0])
         .run()
         .assert_same();
 }
@@ -396,6 +404,7 @@ fn file_cache() {
             e.mem.set_u32(FILE_CACHE_GUARD, case.word(0));
             vec![]
         })
+        .goes_by_address(&[0x00ec_658f])
         .run()
         .assert_same();
 }
@@ -470,6 +479,7 @@ fn search_path() {
         let out = filled(e, 0x104);
         vec![this, out, 0x2222]
     })
+    .goes_by_address(&[0x00ec_65a6])
     .run()
     .assert_same();
     Diff::new(entry!(0x00b0_13e0, paths::search_path_always_true(Ptr, u32) -> bool))
@@ -532,6 +542,7 @@ fn trim_file_name() {
             e.mem.set_cstr(name, NAMES[case.word(0) as usize]);
             vec![name]
         })
+        .goes_by_address(&[0x00ec_8a19])
         .run()
         .assert_same();
 }

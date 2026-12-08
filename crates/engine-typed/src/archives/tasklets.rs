@@ -4,6 +4,7 @@
 //! destructors of the manager, a group and a hook. Integers, pointers and calls only.
 
 use super::FAMILY;
+use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -14,7 +15,6 @@ const GUARD: u32 = 0x011f_8ae8;
 const MANAGER: u32 = 0x011f_8270;
 const MANAGER_CONSTRUCT: u32 = 0x00b0_1d50;
 const MANAGER_DESTRUCTOR: u32 = 0x00fd_c400;
-const ATEXIT: u32 = 0x00ec_658f;
 /// `MemoryManager` (`011f6238`), its `Allocate` (`00aa3e40`) and `Deallocate` (`00aa4060`).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const ALLOCATE: u32 = 0x00aa_3e40;
@@ -75,7 +75,11 @@ pub fn q_instance(e: &mut Engine) -> u32 {
         let guard = e.mem.u32(GUARD);
         e.mem.set_u32(GUARD, guard | 1);
         e.call(MANAGER_CONSTRUCT, &args![MANAGER, 6u32]);
-        e.call(ATEXIT, &args![MANAGER_DESTRUCTOR]);
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_658f,
+            crt::runtime::atexit(e, Ptr::new(MANAGER_DESTRUCTOR))
+        );
     }
     MANAGER
 }

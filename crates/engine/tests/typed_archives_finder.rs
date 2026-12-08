@@ -288,6 +288,13 @@ fn look_up() {
             let path = text(e, LOOKUP_PATHS[case.word(5) as usize]);
             vec![this, path, case.word(0), 0x30 + case.word(0)]
         })
+        .goes_by_address(&[
+            0x00ec_6130,
+            0x00ec_7ec0,
+            0x00ec_65a6,
+            0x00ec_6bd2,
+            0x00ec_bf05,
+        ])
         .run()
         .assert_same();
 }
@@ -312,6 +319,13 @@ fn look_up_any() {
             let path = text(e, LOOKUP_PATHS[case.word(2) as usize]);
             vec![this, path, case.word(0)]
         })
+        .goes_by_address(&[
+            0x00ec_bf05,
+            0x00ec_6130,
+            0x00ec_7ec0,
+            0x00ec_65a6,
+            0x00ec_6bd2,
+        ])
         .run()
         .assert_same();
 }
@@ -346,6 +360,7 @@ fn find() {
             };
             vec![this, path, out, case.word(2), case.word(3)]
         })
+        .goes_by_address(&[0x00ec_65a6, 0x00ec_bf05])
         .run()
         .assert_same();
 }
@@ -397,6 +412,7 @@ fn get_file_ov2() {
             let path = get_file_world(e, case);
             vec![path, case.word(1), 0x500 + case.word(4), 7 + case.word(2)]
         })
+        .goes_by_address(&[0x00ec_65a6, 0x00ec_bf05, 0x00ec_6130])
         .run()
         .assert_same();
 }
@@ -412,6 +428,7 @@ fn get_file() {
             let path = get_file_world(e, case);
             vec![path, case.word(1), 0x600 + case.word(3)]
         })
+        .goes_by_address(&[0x00ec_65a6, 0x00ec_bf05, 0x00ec_6130])
         .run()
         .assert_same();
 }
@@ -475,6 +492,7 @@ fn build_file_list() {
             let (pattern, second, list) = list_world(e, case);
             vec![pattern, second, 0x21 + case.word(4), list]
         })
+        .goes_by_address(&[0x00ec_6130, 0x00ec_44d0, 0x00ec_6bd2])
         .run()
         .assert_same();
 }
@@ -491,6 +509,7 @@ fn build_new_file_list() {
             let (pattern, second, _) = list_world(e, case);
             vec![pattern, second]
         })
+        .goes_by_address(&[0x00ec_6130, 0x00ec_44d0, 0x00ec_6bd2])
         .run()
         .assert_same();
 }
@@ -514,6 +533,7 @@ fn plain_file_list() {
             let (pattern, second, list) = list_world(e, case);
             vec![pattern, second, 0x77, list]
         })
+        .goes_by_address(&[0x00ec_6130, 0x00ec_44d0, 0x00ec_6bd2])
         .run()
         .assert_same();
 }
@@ -602,6 +622,7 @@ fn hash_name() {
             let out = filled(e, 8);
             vec![name, extension, out]
         })
+        .goes_by_address(&[0x00ec_67aa])
         .run()
         .assert_same();
 }
@@ -625,6 +646,7 @@ fn hash_path() {
             let path = text(e, PATHS[case.word(0) as usize]);
             vec![path, filled(e, 8), filled(e, 8)]
         })
+        .goes_by_address(&[0x00ec_67aa, 0x00ec_65a6, 0x00ec_6bd2, 0x00ec_6130])
         .run()
         .assert_same();
 }
@@ -640,6 +662,7 @@ fn hash_path_by_mode() {
             let path = text(e, PATHS[case.word(0) as usize]);
             vec![filled(e, 8), path, case.word(1)]
         })
+        .goes_by_address(&[0x00ec_67aa, 0x00ec_65a6, 0x00ec_6bd2, 0x00ec_6130])
         .run()
         .assert_same();
 }

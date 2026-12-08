@@ -8,6 +8,7 @@
 //! called by address.
 
 use super::FAMILY;
+use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, AbiFn, Engine};
 
@@ -54,15 +55,10 @@ const SWAPPING_WRITE: u32 = 0x00af_fa60;
 /// `BSFile::Open`, overridable.
 const OPEN: u32 = 0x00af_f300;
 
-/// The C runtime: `_access`, `fclose`, `memcpy`, `memset`, `strlen`,
-/// `wcslen`, `strcpy_s` (cdecl).
-const ACCESS: u32 = 0x00ec_bf05;
+/// The C runtime's `fclose`, `strlen` and `wcslen` (cdecl).
 const FCLOSE: u32 = 0x00ec_9907;
-const MEMCPY: u32 = 0x00ec_44d0;
-const MEMSET: u32 = 0x00ec_61c0;
 const STRLEN: u32 = 0x00ec_6130;
 const WCSLEN: u32 = 0x00ec_db00;
-const STRCPY_S: u32 = 0x00ec_65a6;
 /// The KERNEL32 imports `FindFirstFileA`, `FindClose`, `FileTimeToSystemTime`,
 /// `SystemTimeToTzSpecificLocalTime`.
 const FIND_FIRST_FILE_A: u32 = 0x00fd_f070;
@@ -201,7 +197,11 @@ pub fn swapping_write(
         return 0;
     }
     let copy = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
-    e.call(MEMCPY, &args![copy, buffer, size]);
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_44d0,
+        crt::mem::memcpy(e, copy, buffer, size)
+    );
     if sizes != 0 {
         e.call(SWAP_COMPONENTS, &args![copy, size, sizes, count]);
     }
@@ -235,7 +235,11 @@ pub fn write_f(e: &mut Engine, this: Ptr, buffer: Ptr, count: u32) -> u32 {
 // Typed from 00affc60
 /// `thiscall(this)`, vtable +0x40 `Exist`: whether `_access(pFileName, 0)` is not -1.
 pub fn exist(e: &mut Engine, this: Ptr) -> bool {
-    e.call(ACCESS, &args![this.addr() + FILE_NAME, 0u32]).u32() != u32::MAX
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_bf05,
+        crt::stdio::access(e, Ptr::new(this.addr() + FILE_NAME), 0)
+    ) != -1
 }
 
 // Typed from 00affc90
@@ -508,7 +512,7 @@ pub fn write(e: &mut Engine, this: Ptr, string: Ptr, terminator: u8) -> u32 {
 pub fn wide_set(e: &mut Engine, this: Ptr, text: u32, size: u32) -> bool {
     let s = this.addr();
     let length = if text != 0 {
-        e.call(WCSLEN, &args![text]).u32()
+        typed_call!(crt::FAMILY, 0x00ec_db00, crt::misc2::wcslen(e, text))
     } else {
         0
     };
@@ -520,9 +524,10 @@ pub fn wide_set(e: &mut Engine, this: Ptr, text: u32, size: u32) -> bool {
         e.mem.set_u32(s + STRING_TEXT, buffer);
         let buffer = e.mem.u32(s + STRING_TEXT);
         if text != 0 {
-            e.call(
-                MEMCPY,
-                &args![buffer, text, length.wrapping_mul(2).wrapping_add(2)],
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_44d0,
+                crt::mem::memcpy(e, buffer, text, length.wrapping_mul(2).wrapping_add(2))
             );
         } else {
             e.mem.set_u16(buffer, 0);
@@ -534,9 +539,10 @@ pub fn wide_set(e: &mut Engine, this: Ptr, text: u32, size: u32) -> bool {
     } else if room != 0 {
         let buffer = e.mem.u32(s + STRING_TEXT);
         if text != 0 {
-            e.call(
-                MEMCPY,
-                &args![buffer, text, length.wrapping_mul(2).wrapping_add(2)],
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_44d0,
+                crt::mem::memcpy(e, buffer, text, length.wrapping_mul(2).wrapping_add(2))
             );
         } else {
             e.mem.set_u16(buffer, 0);
@@ -566,7 +572,7 @@ pub fn wide_append(e: &mut Engine, this: Ptr, text: u32) -> Ptr {
         typed_call!(FAMILY, 0x00af_ff50, wide_set(e, this, text, 0u32));
         return this;
     }
-    let added = e.call(WCSLEN, &args![text]).u32();
+    let added = typed_call!(crt::FAMILY, 0x00ec_db00, crt::misc2::wcslen(e, text));
     let total = string_length(e, s, WCSLEN).wrapping_add(added);
     if total > u32::from(e.mem.u16(s + STRING_MAX)) {
         let own = e.mem.u32(s + STRING_TEXT);
@@ -577,9 +583,10 @@ pub fn wide_append(e: &mut Engine, this: Ptr, text: u32) -> Ptr {
         .mem
         .u32(s + STRING_TEXT)
         .wrapping_add(length.wrapping_mul(2));
-    e.call(
-        MEMCPY,
-        &args![end, text, added.wrapping_mul(2).wrapping_add(2)],
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_44d0,
+        crt::mem::memcpy(e, end, text, added.wrapping_mul(2).wrapping_add(2))
     );
     e.mem.set_u16(s + STRING_LEN, length_word(total));
     this
@@ -621,11 +628,19 @@ pub fn construct(
     e.mem.set_u32(t + 0x38, u32::MAX);
     e.mem.set_u32(t + 0x3c, 0);
     e.mem.set_u32(t + 0x40, 0);
-    let length = e.call(STRLEN, &args![path]).u32();
+    let length = typed_call!(
+        crt::FAMILY,
+        0x00ec_6130,
+        crt::string::strlen(e, path.addr())
+    );
     if length >= FILE_NAME_SIZE {
         e.mem.set_u8(t + FILE_NAME, 0);
     } else {
-        e.call(STRCPY_S, &args![t + FILE_NAME, FILE_NAME_SIZE, path]);
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_65a6,
+            crt::string_b::strcpy_s(e, Ptr::new(t + FILE_NAME), FILE_NAME_SIZE, path)
+        );
         if mode == UPDATE_MODE {
             e.call(OPEN, &args![t, 0u32, u32::from(open_byte)]);
         }
@@ -727,7 +742,11 @@ pub fn last_write_time(e: &mut Engine, this: u32, out: u32) -> u32 {
         let frame = frame.addr();
         let local = frame + LOCAL_TIME;
         if e.mem.u32(this.wrapping_add(FILE)) == 0 {
-            e.call(MEMSET, &args![local, 0u32, SYSTEM_TIME_SIZE]);
+            typed_call!(
+                crt::FAMILY,
+                0x00ec_61c0,
+                crt::mem::memset(e, local, 0, SYSTEM_TIME_SIZE)
+            );
         } else {
             let name = e.vcall(this, SLOT_NAME, &args![]).u32();
             let handle = e

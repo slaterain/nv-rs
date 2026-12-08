@@ -14,6 +14,7 @@ use super::layout::{
     SimpleArray, SimpleArrayImage, SortNode,
 };
 use super::{double_global, float, float_global, real, FAMILY};
+use crate::archives;
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::image;
 use crate::native::{float_precision, Real};
@@ -93,7 +94,6 @@ const DOORS_CTOR: u32 = 0x005e_04c0;
 const DOORS_DTOR: u32 = 0x005e_04f0;
 const LOCATION_DTOR: u32 = 0x004f_f7e0;
 const MAP_DATA: u32 = 0x0058_6400;
-const TASKLET_MANAGER: u32 = 0x00b0_0a00;
 const CURRENT_THREAD: u32 = 0x0040_fc90;
 const YIELD: u32 = 0x0040_fca0;
 const LOCATION_POINT: u32 = 0x005c_3420;
@@ -628,7 +628,11 @@ pub fn is_goal_node(e: &mut Engine, this: Ptr, node: u32) -> bool {
 /// is used, answering false. The path to the node used, if any, is written (`006f4230`).
 pub fn search_run(e: &mut Engine, this: Ptr, points: Ptr, links: Ptr, partial: bool) -> bool {
     let search = this.cast::<TeleportDoorSearch>();
-    let manager = e.call(TASKLET_MANAGER, &args![]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let thread = e.call(CURRENT_THREAD, &args![]).u32();
     let sliced = e.vcall(manager, 0xc, &args![thread]).u8();
     e.set(search, TeleportDoorSearch::time_sliced, sliced);

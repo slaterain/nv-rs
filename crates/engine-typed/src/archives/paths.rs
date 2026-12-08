@@ -5,12 +5,11 @@
 //! archive headers and records.
 
 use super::FAMILY;
+use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
-/// The C runtime's byte swaps of a word (`00ec3bad`, `_byteswap_ulong`) and of a 16-bit value
-/// (`00ec3bda`), cdecl, one word.
-const BYTESWAP_ULONG: u32 = 0x00ec_3bad;
+/// The C runtime's byte swap of a 16-bit value (`00ec3bda`), cdecl, one word.
 const BYTESWAP_USHORT: u32 = 0x00ec_3bda;
 /// `00a62150` (cdecl: words, count), the byte swap of `count` words in place.
 const SWAP_WORDS: u32 = 0x00a6_2150;
@@ -19,11 +18,6 @@ const SWAP_WORDS: u32 = 0x00a6_2150;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
-/// `strlen` (`00ec6130`), `strcpy_s` (`00ec65a6`, destination, size, source) and `strncmp`
-/// (`00ec8a19`), cdecl.
-const STRLEN: u32 = 0x00ec_6130;
-const STRCPY_S: u32 = 0x00ec_65a6;
-const STRNCMP: u32 = 0x00ec_8a19;
 const BACKSLASH: u8 = b'\\';
 
 /// The search-path list: the global one (`011f81dc`, the first constructed), the byte its
@@ -44,9 +38,8 @@ const SET_CALLBACK_1B90: u32 = 0x00aa_1b90;
 const SET_CALLBACK_1A70: u32 = 0x00aa_1a70;
 const CALLBACK_DF00: u32 = 0x00af_df00;
 const EXISTS_CALLBACK: u32 = 0x00af_de50;
-/// The global list's finder (`00afe0d0`), and the 0x30-byte finder on the stack: its constructor
-/// (`00aa14d0`), its vtable slot +4 asked, its destructor (`00aa1690`).
-const LIST_FIND: u32 = 0x00af_e0d0;
+/// The 0x30-byte finder on the stack: its constructor (`00aa14d0`), its vtable slot +4 asked,
+/// its destructor (`00aa1690`).
 const FINDER_SIZE: u32 = 0x30;
 const FINDER_CONSTRUCT: u32 = 0x00aa_14d0;
 const FINDER_SLOT: u32 = 4;
@@ -58,7 +51,6 @@ const FILE_CACHE: u32 = 0x011f_81e8;
 const FILE_CACHE_GUARD: u32 = 0x011f_824c;
 const FILE_CACHE_CONSTRUCT: u32 = 0x00b0_1c00;
 const FILE_CACHE_ATEXIT: u32 = 0x00fd_c3e0;
-const ATEXIT: u32 = 0x00ec_658f;
 /// The file cache's destructor body (`00b01020`) and the word `00b01370` clears (+0x60).
 const FILE_CACHE_DESTRUCT: u32 = 0x00b0_1020;
 const CLEARED_WORD: u32 = 0x60;
@@ -107,7 +99,11 @@ const SYSTEM_FILE_SEEK: u32 = 0x00af_eef0;
 /// The word at `at` byte-swapped in place (`00ec3bad`).
 fn swap_word(e: &mut Engine, at: u32) {
     let value = e.mem.u32(at);
-    let swapped = e.call(BYTESWAP_ULONG, &args![value]).u32();
+    let swapped = typed_call!(
+        crt::FAMILY,
+        0x00ec_3bad,
+        crt::string::byteswap_ulong(e, value)
+    );
     e.mem.set_u32(at, swapped);
 }
 
@@ -214,16 +210,18 @@ pub fn search_list_add(e: &mut Engine, this: Ptr, path: u32) {
     if path == 0 {
         return;
     }
-    let length = e.call(STRLEN, &args![path]).u32();
+    let length = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, path));
     let last = e.mem.u8(path.wrapping_add(length).wrapping_sub(1));
     let needs_slash = u32::from(last != BACKSLASH);
-    let size = e
-        .call(STRLEN, &args![path])
-        .u32()
+    let size = typed_call!(crt::FAMILY, 0x00ec_6130, crt::string::strlen(e, path))
         .wrapping_add(needs_slash)
         .wrapping_add(1);
     let copy = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
-    e.call(STRCPY_S, &args![copy, size, path]);
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_65a6,
+        crt::string_b::strcpy_s(e, Ptr::new(copy), size, Ptr::new(path))
+    );
     if needs_slash != 0 {
         e.mem.set_u8(copy.wrapping_add(length), BACKSLASH);
         e.mem.set_u8(copy.wrapping_add(length).wrapping_add(1), 0);
@@ -242,8 +240,11 @@ pub fn search_list_file_exists(e: &mut Engine, name: u32, folder: u32) -> u8 {
     if folder == 0 {
         let list = e.mem.u32(GLOBAL_LIST);
         let found = if list != 0 {
-            e.call(LIST_FIND, &args![list, name, 0u32, 0u32, u32::MAX])
-                .u32()
+            typed_call!(
+                FAMILY,
+                0x00af_e0d0,
+                super::finder::find(e, Ptr::new(list), Ptr::new(name), Ptr::new(0), 0, u32::MAX)
+            )
         } else {
             0
         };
@@ -290,7 +291,11 @@ pub fn file_cache_singleton(e: &mut Engine) -> u32 {
         let guard = e.mem.u32(FILE_CACHE_GUARD);
         e.mem.set_u32(FILE_CACHE_GUARD, guard | 1);
         e.call(FILE_CACHE_CONSTRUCT, &args![FILE_CACHE]);
-        e.call(ATEXIT, &args![FILE_CACHE_ATEXIT]);
+        typed_call!(
+            crt::FAMILY,
+            0x00ec_658f,
+            crt::runtime::atexit(e, Ptr::new(FILE_CACHE_ATEXIT))
+        );
     }
     FILE_CACHE
 }
@@ -348,9 +353,15 @@ pub fn search_path_next(e: &mut Engine, this: Ptr, out: u32, _unused_2: u32) -> 
     if e.mem.u32(at.wrapping_add(SEARCH_PATH_HANDED_OUT)) != 0 {
         return false;
     }
-    e.call(
-        STRCPY_S,
-        &args![out, MAX_PATH, at.wrapping_add(SEARCH_PATH_TEXT)],
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_65a6,
+        crt::string_b::strcpy_s(
+            e,
+            Ptr::new(out),
+            MAX_PATH,
+            Ptr::new(at.wrapping_add(SEARCH_PATH_TEXT))
+        )
     );
     let count = e
         .mem
@@ -398,13 +409,17 @@ pub fn archive_trim_file_name(e: &mut Engine, name: Ptr) -> Ptr {
     if e.mem.u8(name) == BACKSLASH {
         name = name.wrapping_add(1);
     }
-    let upper = e
-        .call(STRNCMP, &args![name, DATA_PREFIX_UPPER, DATA_PREFIX_LEN])
-        .u32();
+    let upper = typed_call!(
+        crt::FAMILY,
+        0x00ec_8a19,
+        crt::string::strncmp(e, name, DATA_PREFIX_UPPER, DATA_PREFIX_LEN)
+    );
     if upper == 0
-        || e.call(STRNCMP, &args![name, DATA_PREFIX_LOWER, DATA_PREFIX_LEN])
-            .u32()
-            == 0
+        || typed_call!(
+            crt::FAMILY,
+            0x00ec_8a19,
+            crt::string::strncmp(e, name, DATA_PREFIX_LOWER, DATA_PREFIX_LEN)
+        ) == 0
     {
         name = name.wrapping_add(DATA_PREFIX_LEN);
     }
