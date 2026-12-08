@@ -371,7 +371,7 @@ pub fn bs_face_gen_animation_data_get_dead(e: &mut Engine, this: FaceData) -> u8
 /// `NiExtraData` destructor (`00a7b300`).
 pub fn bs_face_gen_animation_data_destructor(e: &mut Engine, this: FaceData) {
     e.mem.set_u32(this.addr(), FACE_GEN_ANIMATION_DATA_VTABLE);
-    bs_face_gen_animation_data_clear_keyframe_lists(e, this, 1, 1, 1, 1);
+    e.call(0x0064_ae60, &args![this, 1u32, 1u32, 1u32, 1u32]);
     // `NV_SPEECH_CHECK` (diagnostic only): the lists are no longer watched.
     speech_check::forget_face(e, this.addr());
     for (offset, destructor) in [
@@ -449,13 +449,7 @@ fn track_min_max(e: &mut Engine, setting: u32, min: Ptr, max: Ptr) {
 /// The shared body of the two dead-zone getters: as [`track_min_max`] for
 /// `setting`, then `*max` limited to the eye range's maximum (`eye_range`,
 /// one of the two eye getters, on a stack pair), and `*min = *max * -1`.
-fn dead_zone_min_max(
-    e: &mut Engine,
-    setting: u32,
-    eye_range: fn(&mut Engine, Ptr, Ptr),
-    min: Ptr,
-    max: Ptr,
-) {
+fn dead_zone_min_max(e: &mut Engine, setting: u32, eye_range: u32, min: Ptr, max: Ptr) {
     let degrees = setting_bits(e, setting);
     let radians = x87_mul(x87_load32(degrees), e.global::<f64>(DEGREES_TO_RADIANS));
     e.mem.set_u32(max.addr(), x87_store32(radians));
@@ -470,7 +464,7 @@ fn dead_zone_min_max(
         // [EBP-8] receives the minimum, [EBP-4] the maximum.
         let eye_min = locals;
         let eye_max = locals.byte_add(4);
-        eye_range(e, eye_min, eye_max);
+        e.call(eye_range, &args![eye_min, eye_max]);
         let eye_max_bits = e.mem.u32(eye_max.addr());
         if x87_load32(eye_max_bits) < x87_load32(e.mem.u32(max.addr())) {
             e.mem.set_u32(max.addr(), x87_quiet_bits(eye_max_bits));
@@ -507,13 +501,7 @@ pub fn bs_face_gen_animation_data_get_track_dead_zone_xy_min_max(
     min: Ptr,
     max: Ptr,
 ) {
-    dead_zone_min_max(
-        e,
-        F_TRACK_DEAD_ZONE_XY,
-        bs_face_gen_animation_data_get_track_eye_xy_min_max,
-        min,
-        max,
-    );
+    dead_zone_min_max(e, F_TRACK_DEAD_ZONE_XY, 0x0064_9f00, min, max);
 }
 
 // Translated from 0064a070 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -524,13 +512,7 @@ pub fn bs_face_gen_animation_data_get_track_dead_zone_z_min_max(
     min: Ptr,
     max: Ptr,
 ) {
-    dead_zone_min_max(
-        e,
-        F_TRACK_DEAD_ZONE_Z,
-        bs_face_gen_animation_data_get_track_eye_z_min_max,
-        min,
-        max,
-    );
+    dead_zone_min_max(e, F_TRACK_DEAD_ZONE_Z, 0x0064_9f70, min, max);
 }
 
 /// One angle of `GetModifierValuesAsRotation`: exactly `FLT_MAX` becomes
@@ -583,7 +565,8 @@ pub fn bs_face_gen_animation_data_get_modifier_values_as_rotation(
             x87_quiet_bits(third)
         ],
     );
-    fn_0064a290(e, result, Ptr::new(ROTATION_REFERENCE))
+    e.call(0x0064_a290, &args![result, ROTATION_REFERENCE])
+        .bool()
 }
 
 // Translated from 0064a290 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -652,9 +635,8 @@ pub fn bs_face_gen_animation_data_reset_current_morphs(
             keyframe_set_time(e, keyframe, FLOAT_ZERO);
             keyframe_clear_data(e, keyframe);
             if reset_eyes != 0 {
-                let keyframe = Ptr::new(keyframe);
-                fn_0064a4d0(e, keyframe, 0, 1.0);
-                fn_0064a4d0(e, keyframe, 1, 1.0);
+                e.call(0x0064_a4d0, &args![keyframe, 0u32, 1.0f32]);
+                e.call(0x0064_a4d0, &args![keyframe, 1u32, 1.0f32]);
             }
         }
         if phonemes != 0 {
@@ -937,7 +919,7 @@ pub fn bs_face_gen_animation_data_add_phoneme_keyframe(
         );
         for i in 0..0x10u32 {
             let value = x87_quiet_bits(e.mem.u32(values.addr().wrapping_add(4 * i)));
-            fn_0064a4d0(e, keyframe, i, f32::from_bits(value));
+            e.call(0x0064_a4d0, &args![keyframe, i, f32::from_bits(value)]);
         }
         let list = field(this, 0xbc);
         e.call(KEYFRAME_ADD_TO_LIST, &args![keyframe, list]);
@@ -971,7 +953,7 @@ pub fn bs_face_gen_animation_data_add_modifiers_keyframe(
         );
         for i in 0..0x11u32 {
             let value = x87_quiet_bits(e.mem.u32(values.addr().wrapping_add(4 * i)));
-            fn_0064a4d0(e, keyframe, i, f32::from_bits(value));
+            e.call(0x0064_a4d0, &args![keyframe, i, f32::from_bits(value)]);
         }
         let list = field(this, 0x88);
         e.call(KEYFRAME_ADD_TO_LIST, &args![keyframe, list]);
@@ -1119,11 +1101,13 @@ pub fn bs_face_gen_animation_data_set_expression_target(
         return;
     }
     let target = e.get(this, BSFaceGenAnimationData::pTargetExpressionData);
-    fn_0064a4d0(
-        e,
-        Ptr::new(target),
-        expression as u32,
-        f32::from_bits(x87_quiet_bits(value.to_bits())),
+    e.call(
+        0x0064_a4d0,
+        &args![
+            target,
+            expression as u32,
+            f32::from_bits(x87_quiet_bits(value.to_bits()))
+        ],
     );
     finish_expression_target(e, this);
 }
@@ -1148,7 +1132,7 @@ pub fn bs_face_gen_animation_data_set_expression_target_from_mood(
     // The exe's jump table at 0064b5bc: mood n sets expression n + 5.
     if mood <= 7 {
         let target = e.get(this, BSFaceGenAnimationData::pTargetExpressionData);
-        fn_0064a4d0(e, Ptr::new(target), mood + 5, 1.0);
+        e.call(0x0064_a4d0, &args![target, mood + 5, 1.0f32]);
     }
     finish_expression_target(e, this);
 }
@@ -1264,7 +1248,7 @@ pub fn bs_face_gen_animation_data_update(e: &mut Engine, this: FaceData, seconds
     let look_down = x87_store32(e.call(KEYFRAME_VALUE, &args![modifiers, 8u32]).st0);
 
     let zero = e.global::<f64>(ZERO);
-    if fn_0064bcb0(e) != 0
+    if e.call(0x0064_bcb0, &[]).u8() != 0
         && e.get(this, BSFaceGenAnimationData::bDead) == 0
         && e.call(LIST_IS_EMPTY, &args![field(this, 0x88)]).u8() != 0
         && x87_load32(setting_bits(e, F_BLINK_DOWN_TIME)) > zero
@@ -1327,13 +1311,13 @@ pub fn bs_face_gen_animation_data_update(e: &mut Engine, this: FaceData, seconds
         ] {
             // `NV_SPEECH_CHECK` (diagnostic only): this thread is inside the list.
             speech_check::enter(e, field(this, list), UPDATE_LIST_NAME);
-            let moved = fn_0064ca60(
-                e,
-                elapsed,
-                Ptr::new(field(this, list)),
-                Ptr::new(field(this, speech)),
-                0,
-            ) != 0;
+            let moved = e
+                .call(
+                    0x0064_ca60,
+                    &args![elapsed, field(this, list), field(this, speech), 0u32],
+                )
+                .u8()
+                != 0;
             speech_check::leave(e, field(this, list), UPDATE_LIST_NAME);
             let type_changed = combine_morphs(
                 e,
@@ -1413,7 +1397,7 @@ pub fn bs_face_gen_animation_data_update_eye_tracking(
     lock(e, this);
     let alive = u8::from(e.get(this, BSFaceGenAnimationData::bDead) == 0);
     if alive != 0 {
-        let expression = bs_face_gen_animation_data_get_current_expression(e, this);
+        let expression = e.call(0x0064_bda0, &args![this]).i32();
         e.with_stack(0x10, |e, locals| {
             let heading = locals;
             let pitch = locals.byte_add(4);
@@ -1425,13 +1409,15 @@ pub fn bs_face_gen_animation_data_update_eye_tracking(
                 .set_u32(heading.addr(), x87_quiet_bits(desired_heading));
             e.mem.set_u32(pitch.addr(), x87_quiet_bits(desired_pitch));
             if expression < 0xf {
-                bs_face_gen_animation_data_modify_eye_heading_and_pitch_based_on_expression(
-                    e,
-                    this,
-                    expression,
-                    heading,
-                    pitch,
-                    f32::from_bits(x87_quiet_bits(seconds.to_bits())),
+                e.call(
+                    0x0064_bf90,
+                    &args![
+                        this,
+                        expression,
+                        heading,
+                        pitch,
+                        x87_quiet_bits(seconds.to_bits())
+                    ],
                 );
             }
             let current_heading = e.get(this, BSFaceGenAnimationData::fCurrentEyeHeading);
@@ -1468,11 +1454,9 @@ pub fn bs_face_gen_animation_data_update_eye_tracking(
         });
         let heading = e.get(this, BSFaceGenAnimationData::fCurrentEyeHeading);
         let pitch = e.get(this, BSFaceGenAnimationData::fCurrentEyePitch);
-        bs_face_gen_animation_data_set_eye_position(
-            e,
-            this,
-            f32::from_bits(x87_quiet_bits(heading)),
-            f32::from_bits(x87_quiet_bits(pitch)),
+        e.call(
+            0x0064_c410,
+            &args![this, x87_quiet_bits(heading), x87_quiet_bits(pitch)],
         );
     }
     unlock(e, this);
@@ -1629,7 +1613,7 @@ pub fn bs_face_gen_animation_data_set_eye_position(
     heading: f32,
     pitch: f32,
 ) {
-    if fn_0064bcb0(e) == 0 {
+    if e.call(0x0064_bcb0, &[]).u8() == 0 {
         return;
     }
     let modifiers: Ptr<BSFaceGenKeyframeMultiple> = Ptr::new(field(this, 0xa8));
@@ -1643,8 +1627,8 @@ pub fn bs_face_gen_animation_data_set_eye_position(
         let z_max = locals.byte_add(0x14);
         e.mem.set_u32(heading_arg.addr(), heading.to_bits());
         e.mem.set_u32(pitch_arg.addr(), pitch.to_bits());
-        bs_face_gen_animation_data_get_track_eye_xy_min_max(e, xy_min, xy_max);
-        bs_face_gen_animation_data_get_track_eye_z_min_max(e, z_min, z_max);
+        e.call(0x0064_9f00, &args![xy_min, xy_max]);
+        e.call(0x0064_9f70, &args![z_min, z_max]);
         let (low, high) = (
             x87_quiet_bits(e.mem.u32(xy_min.addr())),
             x87_quiet_bits(e.mem.u32(xy_max.addr())),
@@ -1663,25 +1647,37 @@ pub fn bs_face_gen_animation_data_set_eye_position(
                 x87_load32(heading),
                 x87_m32(e.mem.u32(xy_max.addr())),
             ));
-            fn_0064a4d0(e, modifiers, 10, f32::from_bits(x87_quiet_bits(ratio)));
-            fn_0064a4d0(e, modifiers, 9, 0.0);
+            e.call(
+                0x0064_a4d0,
+                &args![modifiers, 10u32, f32::from_bits(x87_quiet_bits(ratio))],
+            );
+            e.call(0x0064_a4d0, &args![modifiers, 9u32, 0.0f32]);
         } else {
-            fn_0064a4d0(e, modifiers, 10, 0.0);
+            e.call(0x0064_a4d0, &args![modifiers, 10u32, 0.0f32]);
             let ratio = x87_store32(x87_div(
                 x87_load32(heading),
                 x87_m32(e.mem.u32(xy_min.addr())),
             ));
-            fn_0064a4d0(e, modifiers, 9, f32::from_bits(x87_quiet_bits(ratio)));
+            e.call(
+                0x0064_a4d0,
+                &args![modifiers, 9u32, f32::from_bits(x87_quiet_bits(ratio))],
+            );
         }
         let pitch = e.mem.u32(pitch_arg.addr());
         if x87_load32(pitch) >= zero {
             let ratio = x87_store32(x87_div(x87_load32(pitch), x87_m32(e.mem.u32(z_max.addr()))));
-            fn_0064a4d0(e, modifiers, 11, f32::from_bits(x87_quiet_bits(ratio)));
-            fn_0064a4d0(e, modifiers, 8, 0.0);
+            e.call(
+                0x0064_a4d0,
+                &args![modifiers, 11u32, f32::from_bits(x87_quiet_bits(ratio))],
+            );
+            e.call(0x0064_a4d0, &args![modifiers, 8u32, 0.0f32]);
         } else {
-            fn_0064a4d0(e, modifiers, 11, 0.0);
+            e.call(0x0064_a4d0, &args![modifiers, 11u32, 0.0f32]);
             let ratio = x87_store32(x87_div(x87_load32(pitch), x87_m32(e.mem.u32(z_min.addr()))));
-            fn_0064a4d0(e, modifiers, 8, f32::from_bits(x87_quiet_bits(ratio)));
+            e.call(
+                0x0064_a4d0,
+                &args![modifiers, 8u32, f32::from_bits(x87_quiet_bits(ratio))],
+            );
         }
         e.set(
             this,
@@ -1941,7 +1937,7 @@ pub fn bs_face_gen_animation_data_add_custom_morph_keyframe(
             &args![keyframe, x87_quiet_bits(time.to_bits())],
         );
         let value = x87_quiet_bits(e.mem.u32(values.addr()));
-        fn_0064a4d0(e, keyframe, 0, f32::from_bits(value));
+        e.call(0x0064_a4d0, &args![keyframe, 0u32, f32::from_bits(value)]);
         let list = field(this, 0xf0);
         e.call(KEYFRAME_ADD_TO_LIST, &args![keyframe, list]);
     });
@@ -2005,7 +2001,7 @@ pub fn bs_face_gen_animation_data_set_expression_target_values(
     for i in 0..0xfu32 {
         let value = x87_quiet_bits(e.mem.u32(values.addr().wrapping_add(4 * i)));
         let target = e.get(this, BSFaceGenAnimationData::pTargetExpressionData);
-        fn_0064a4d0(e, Ptr::new(target), i, f32::from_bits(value));
+        e.call(0x0064_a4d0, &args![target, i, f32::from_bits(value)]);
     }
     finish_expression_target(e, this);
 }
