@@ -99,7 +99,6 @@ const ANIM_DELETE: u32 = 0x0041_8d20;
 const MAP_MARKER_DATA_DROP: u32 = 0x0043_8bf0;
 const AUDIO_MARKER_DATA_DROP: u32 = 0x0058_9500;
 const AUDIO_BUOY_MARKER_DATA_DELETE: u32 = 0x007b_3fa0;
-const REFERENCE_SET_TARGETED: u32 = 0x0056_4db0;
 
 // ---- What the getters and setters share ------------------------------------------------------
 
@@ -900,7 +899,11 @@ pub fn set_item_dropper(e: &mut Engine, this: u32, dropper: u32) {
         e.mem.set_u32(extra.wrapping_add(EXTRA_PAYLOAD), dropper);
     }
     if dropper != 0 {
-        e.call(REFERENCE_SET_TARGETED, &args![dropper, 1u32]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_4db0,
+            crate::cell_refs::refr_lifecycle::set_targeted(e, dropper, 1)
+        );
     }
 }
 

@@ -192,7 +192,6 @@ const BUILD_OBJECT_ARRAY: u32 = 0x0060_5fc0;
 /// The level getters: the player's (`thiscall(actor)`, a `u16`) and a reference's calculated one
 /// (`thiscall(reference, 0)`).
 const ACTOR_LEVEL: u32 = 0x0087_f9f0;
-const REFERENCE_CALC_LEVEL: u32 = 0x0056_7e10;
 /// A float setting's value (`thiscall(setting)`: the value's address).
 const SETTING_FLOAT: u32 = 0x0040_3e20;
 /// The perk entry point handler (`cdecl(entry, actor, &result)`) and the lock-broken entry.
@@ -699,7 +698,11 @@ pub fn lock_base_level(e: &mut Engine, this: u32, reference: u32) -> i32 {
             let player = e.mem.u32(PLAYER);
             i32::from(e.call(ACTOR_LEVEL, &args![player]).u16())
         } else {
-            e.call(REFERENCE_CALC_LEVEL, &args![reference, 0u32]).i32()
+            typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0056_7e10,
+                crate::cell_refs::refr_ownership::calc_level(e, reference, 0)
+            ) as i32
         };
         let setting = e.call(SETTING_FLOAT, &args![LEVELED_LOCK_SETTING]).u32();
         let scale = f64::from(e.mem.f32(setting));

@@ -1333,6 +1333,8 @@ fn save_and_load_of_a_buffer() {
     .in_world(&MANY, |w| w.with_buffer(false))
     // The package's typed `InitLoadGame_ov2` reads flag 0 (`008c6b00`) in place.
     .ignore_calls(&[0x008c_6b00])
+    // `TESObjectREFR::SetTargeted`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_4db0])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -1714,6 +1716,8 @@ fn package_save_and_load_of_a_buffer() {
     .in_world(&MOST, |w| w.with_buffer(true))
     // The typed version reads flag 0 (`008c6b00`) in place.
     .ignore_calls(&[0x008c_6b00])
+    // `TESObjectREFR::SetTargeted`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_4db0])
     .run()
     .assert_same();
     Diff::new(entry!(

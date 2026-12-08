@@ -147,7 +147,6 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x00ba_9120, false, NONE),
     (0x0044_0460, false, NONE),
     (0x0043_fa80, false, NONE),
-    (0x0056_4cd0, false, BOOL), // the bound's step: its form flag 0x100000 (a member, run as itself)
     (0x00c6_a040, false, NONE),
     (0x00a5_9c60, false, NONE),
     (0x00c6_bd00, false, NONE),
@@ -156,9 +155,7 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0056_8e50, false, MAYBE_OBJECT), // the door's teleport
     (0x0043_a2b0, false, MAYBE_OBJECT),
     (0x0055_1480, false, NONE),
-    (0x0056_7400, true, FLOATS), // the scale: the reference's and its base form's (a member)
     (0x0044_0490, false, NONE),
-    (0x0056_59f0, false, NONE), // InitAnimation (a member, run as itself)
     (0x0060_56f0, false, NONE),
     (0x00a5_a040, false, NONE),
     (0x008b_0bd0, false, NONE),
@@ -186,7 +183,6 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x006c_0720, false, AN_OBJECT), // the obstacle manager
     (0x006c_0c30, false, NONE),
     (0x00ba_91a0, false, NONE),
-    (0x0056_5050, false, BOOL), // the extra data 0x92's flag 4 (a member, run as itself)
     (0x0056_4f00, false, BOOL),
     (0x004f_2640, false, BOOL),
     (0x004f_24e0, false, NONE),
@@ -222,9 +218,16 @@ const BASE_SCALE: u32 = 0x13c;
 const NPC_SCALE: u32 = 0x0094_4300;
 const BASE_MODEL: u32 = 0xdc;
 
-/// The callees of [`CALLEES`] that are the family's members: no double, their drawn answer decides
-/// the world's form flag 0x100000 and the extra data 0x92 that [`EXTRA_BY_TYPE`] answers.
-const RUN_AS_MEMBERS: [u32; 4] = [0x0056_4cd0, 0x0056_5050, 0x0056_7400, 0x0056_59f0];
+/// The callees that are the family's members and run as themselves: no double, their drawn answer
+/// (kept after [`CALLEES`]' in [`ANSWERS`], drawn right after the callee named second, where the
+/// load calls it) decides the reference's scale, its form flag 0x100000 and the extra data 0x92
+/// that [`EXTRA_BY_TYPE`] answers.
+const MEMBERS: &[(u32, u32, &[Pick])] = &[
+    (0x0056_4cd0, 0x0043_fa80, BOOL), // the bound's step: its form flag 0x100000
+    (0x0056_7400, 0x0055_1480, FLOATS), // the scale: the reference's and its base form's
+    (0x0056_59f0, 0x0044_0490, NONE), // InitAnimation
+    (0x0056_5050, 0x00ba_91a0, BOOL), // the extra data 0x92's flag 4
+];
 /// The extra data list's lookup by type: the face (type 0x8f) its drawn answer, the extra data 0x92
 /// the object kept at the answer word of `00565050`.
 const EXTRA_BY_TYPE: u32 = 0x0052_7080;
@@ -254,6 +257,7 @@ const INIT_ANIMATION_TYPED: &[u32] = &[
     0x008a_1710,
     0x005f_0cc0,
     0x00ec_7ec0,
+    0x0040_1000,
 ];
 const INIT_ANIMATION_CALLEES: &[u32] = &[
     0x0057_2e50,
@@ -272,7 +276,6 @@ const INIT_ANIMATION_CALLEES: &[u32] = &[
     0x0048_fef0,
     0x0047_aab0,
     0x004a_ae70,
-    0x0040_1000,
     0x0048_f810,
     0x0057_10c0,
     0x0048_ffd0,
@@ -316,10 +319,14 @@ const INIT_ANIMATION_PAGES: [u32; 6] = [
     0x011c_b000,
 ];
 
-/// The answer word of a callee in [`CALLEES`].
+/// The answer word of a callee in [`CALLEES`] or [`MEMBERS`].
 fn answer_at(addr: u32) -> u32 {
-    let i = CALLEES.iter().position(|&(a, _, _)| a == addr);
-    ANSWERS + 4 * i.expect("a callee of CALLEES") as u32
+    let i = CALLEES
+        .iter()
+        .map(|&(a, _, _)| a)
+        .chain(MEMBERS.iter().map(|&(a, _, _)| a))
+        .position(|a| a == addr);
+    ANSWERS + 4 * i.expect("a callee of CALLEES or MEMBERS") as u32
 }
 
 /// A fresh object: its words the pattern, its vtable the stand-in slots'.
@@ -340,9 +347,6 @@ fn answer(e: &mut Engine, object: u32, slot: u32, value: u32) {
 /// on.
 fn load_stand_ins(e: &mut Engine) {
     for &(addr, float, _) in CALLEES {
-        if RUN_AS_MEMBERS.contains(&addr) {
-            continue;
-        }
         let at = answer_at(addr);
         if float {
             e.register_double(addr, move |e, _| float_ret(e.mem.u32(at)));
@@ -564,7 +568,12 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
     e.set_global(FLOAT_MAX, f32::MAX);
     load_stand_ins(e);
     let vt = vtable(e, &[]);
-    for &(addr, _, picks) in CALLEES {
+    let members = |after| MEMBERS.iter().filter(move |m| m.1 == after);
+    let picks = CALLEES.iter().flat_map(|&(addr, _, picks)| {
+        std::iter::once((addr, picks))
+            .chain(members(addr).map(|&(member, _, picks)| (member, picks)))
+    });
+    for (addr, picks) in picks {
         let value = match picks[d.next(picks.len() as u32) as usize] {
             Word(w) => w,
             Object => object(e, vt),

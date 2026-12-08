@@ -1458,6 +1458,8 @@ fn interface_update_actor_value_diff() {
 fn interface_create_container_menu_diff() {
     Diff::new(engine_core::entry!(0x0070_4ed0, interface::interface_cpp::interface_create_container_menu(u32, u32) -> u32))
         .in_arena(&[Arg::Word, Arg::Word], CALLEES, &[])
+        // `TESObjectREFR::GetOwner`, the cell references' (their test runs it).
+        .goes_by_address(&[0x0056_7790])
         .run()
         .assert_same();
 }

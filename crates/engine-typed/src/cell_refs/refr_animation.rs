@@ -25,6 +25,8 @@
 //! comes out quiet), and the value `00568ad0` returns is compared with the double `0.0` at
 //! `01012060` as the exe's `fcomp` does, NaN not greater.
 
+use super::load_3d::extra_list;
+use super::scene::get_3d;
 use super::{base_form, extra_list as extra_list_mod, is_actor, slot_3d, FAMILY};
 use crate::{ai, crt, dispatch, draw, extra_data, forms, game_update, scene};
 use engine_core::ptr::Ptr;
@@ -108,7 +110,6 @@ const SPRINTF: u32 = 0x00ec_623a;
 const BOUNDED_COPY: u32 = 0x0040_6d30;
 const BOUNDED_APPEND: u32 = 0x0040_6d50;
 const ANIMATION_UPDATE: u32 = 0x0049_1180;
-const OPERATOR_NEW: u32 = 0x0040_1000;
 const ANIMATION_CONSTRUCT: u32 = 0x0048_f810;
 const ANIMATION_SIZE: u32 = 0x13c;
 /// The reference's slots: its biped (0x1e8), the two actor tests of the weapon step (0x218, 0x21c),
@@ -238,13 +239,12 @@ const PATH_MALE_LOCOMOTION: u32 = 0x0102_ffbc;
 const PATH_FULL_MALE_IDLE: u32 = 0x0102_ff94;
 /// A word on the stack: the list walk's position, the fixed string, the change flags.
 const WORD_SIZE: u32 = 4;
-/// A form's type and the reference's extra data list, called by address as `Load3D` calls them.
+/// A form's type, called by address as `Load3D` calls it.
 const FORM_TYPE: u32 = 0x0040_1170;
-const EXTRA_LIST: u32 = 0x005d_43c0;
 
 /// A form's type (`00401170`).
 #[inline]
-fn form_type(e: &mut Engine, form: u32) -> u8 {
+pub(super) fn form_type(e: &mut Engine, form: u32) -> u8 {
     e.call(FORM_TYPE, &args![form]).u8()
 }
 
@@ -298,17 +298,6 @@ fn first_controller(e: &mut Engine, object: u32) -> u32 {
         dispatch::FAMILY,
         0x0043_b230,
         dispatch::scene::first_controller(e, Ptr::new(object))
-    )
-    .addr()
-}
-
-/// The reference's loaded 3D (`0043fcd0`).
-#[inline]
-fn loaded_3d(e: &mut Engine, reference: u32) -> u32 {
-    typed_call!(
-        dispatch::FAMILY,
-        0x0043_fcd0,
-        dispatch::scene::reference_3d(e, Ptr::new(reference))
     )
     .addr()
 }
@@ -552,7 +541,7 @@ pub fn has_script_or_inventory(e: &mut Engine, this: u32) -> u8 {
 /// its weapon and animation, and a saved animation time (the extra data `00418200`) goes into the
 /// 3D.
 pub fn init_animation(e: &mut Engine, this: u32) {
-    let loaded = loaded_3d(e, this);
+    let loaded = get_3d(e, this);
     let mut node = node_of(e, loaded);
     let biped = e.vcall(this, SLOT_BIPED, &args![]).u32();
     let mut animation = 0u32;
@@ -620,7 +609,7 @@ pub fn init_animation(e: &mut Engine, this: u32) {
     if actor != 0 {
         actor_state(e, this, actor, biped, animation, node);
     }
-    let list = extra_list_of(e, this);
+    let list = extra_list(e, this);
     let saved = typed_call!(
         extra_data::FAMILY,
         0x0041_8200,
@@ -630,10 +619,10 @@ pub fn init_animation(e: &mut Engine, this: u32) {
         let time = x87_quiet(e.mem.f32(saved.wrapping_add(SAVED_TIME)));
         e.with_stack(VELOCITY_SIZE, |e, record| {
             update_data(e, record.addr(), time, 0);
-            let current = loaded_3d(e, this);
+            let current = get_3d(e, this);
             update_3d(e, current, record.addr());
         });
-        let list = extra_list_of(e, this);
+        let list = extra_list(e, this);
         typed_call!(
             extra_data::FAMILY,
             0x0041_ae10,
@@ -644,12 +633,6 @@ pub fn init_animation(e: &mut Engine, this: u32) {
 
 /// The saved animation time in its extra data (+0x10).
 const SAVED_TIME: u32 = 0x10;
-
-/// The reference's extra data list (`005d43c0`).
-#[inline]
-fn extra_list_of(e: &mut Engine, reference: u32) -> u32 {
-    e.call(EXTRA_LIST, &args![reference]).u32()
-}
 
 /// `InitAnimation`'s NPC (`creature` false, the biped's parts removed first) and creature path: a
 /// new `Animation` installed, the 3D's node read again (none: the \"moved\" line and `None`), the KF
@@ -666,14 +649,19 @@ fn character_animation(
     if !creature {
         e.call(BIPED_REMOVE_PARTS, &args![biped]);
     }
-    let block = e.call(OPERATOR_NEW, &args![ANIMATION_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_1000,
+        crate::crt::crt_a::operator_new(e, ANIMATION_SIZE)
+    )
+    .addr();
     let object = if block != 0 {
         e.call(ANIMATION_CONSTRUCT, &args![block]).u32()
     } else {
         0
     };
     let animation = e.call(SET_ANIMATION, &args![this, object]).u32();
-    let loaded = loaded_3d(e, this);
+    let loaded = get_3d(e, this);
     let node = node_of(e, loaded);
     if node == 0 {
         log_base(e, MOVED_MESSAGE, base);
@@ -770,7 +758,7 @@ fn deactivate_all(e: &mut Engine, manager: u32) {
 }
 
 /// The manager switched on or off (`0047aa40`).
-fn set_active(e: &mut Engine, manager: u32, on: u8) {
+pub(super) fn set_active(e: &mut Engine, manager: u32, on: u8) {
     typed_call!(
         game_update::FAMILY,
         0x0047_aa40,

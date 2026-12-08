@@ -26,8 +26,11 @@
 //! exe's `double` limits as its `fcomp`s do (NaN kept). The floats loaded and stored go through the
 //! x87's load (a signalling NaN comes out quiet).
 
-use super::{base_form, is_actor, FAMILY, REFERENCE_EXTRA_LIST};
-use crate::{ai, ai_queries, animation, crt, dispatch, draw_f, extra_data, forms, game_update};
+use super::queue::parent_cell;
+use super::refr_animation::form_type;
+use super::refr_members::extra_list;
+use super::{base_form, is_actor, FAMILY};
+use crate::{ai, animation, crt, dispatch, draw_f, extra_data, forms, game_update};
 use crate::{multibound, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -65,8 +68,6 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     ]
 }
 
-/// `TESForm::GetType` (`00401170`).
-const FORM_TYPE: u32 = 0x0040_1170;
 /// `TESObjectREFR::fRefScale` (+0x3c).
 const REF_SCALE: u32 = 0x3c;
 /// The base form types with a scale of their own: `TESNPC` (`00944300`) and `TESCreature` (its
@@ -150,32 +151,10 @@ const CALC_LEVEL_COUNTER: u32 = 0x011c_a420;
 const SETTING_COUNTER_LIMIT: u32 = 0x011c_a2b0;
 const SETTING_COUNTER_RESTART: u32 = 0x011c_a31c;
 
-/// The reference's extra data list (`005d43c0`).
-#[inline]
-fn extra_list(reference: u32) -> u32 {
-    reference.wrapping_add(REFERENCE_EXTRA_LIST)
-}
-
-/// A form's type byte (`00401170`), by address as the reference's callers see it.
-#[inline]
-fn form_type(e: &mut Engine, form: u32) -> u8 {
-    e.call(FORM_TYPE, &args![form]).u8()
-}
-
 /// The first word of the link (`00559450`).
 #[inline]
 fn link_target(e: &mut Engine, link: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link))
-}
-
-/// The reference's parent cell (`008d6f30`).
-#[inline]
-fn parent_cell(e: &mut Engine, reference: u32) -> u32 {
-    typed_call!(
-        ai_queries::FAMILY,
-        0x008d_6f30,
-        ai_queries::queries::word_at_40(e, reference)
-    )
 }
 
 /// The zone unless it is none or the default zone.

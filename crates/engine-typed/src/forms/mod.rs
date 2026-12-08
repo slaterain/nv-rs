@@ -189,7 +189,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_4150, tesform::goes_before_group(u32, u32) -> bool),
         entry!(0x0048_4490, tesform::set_temporary(u32)),
         entry!(0x0048_44f0, tesform::set_flag_1(u32, bool)),
-        entry!(0x0048_4530, tesform::set_delete(u32, bool)),
+        entry!(0x0048_4530, tesform::set_delete(u32, u8)),
         entry!(0x0048_4580, tesform::set_empty(u32, bool)),
         entry!(0x0048_4610, tesform::set_flag_2000(u32, bool)),
         entry!(0x0048_4650, tesform::set_flag_800000(u32, bool)),

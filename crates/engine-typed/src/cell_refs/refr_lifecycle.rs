@@ -23,6 +23,7 @@
 //! `fcomp` does, NaN in no order, and the load's run of velocity records over [`Real`]: `f32` on
 //! main, `f64` rounded at each of the exe's float stores elsewhere.
 
+use super::refr_animation::set_active;
 use super::{base_form, FAMILY};
 use crate::native::{float_precision, to_float, Real};
 use crate::{
@@ -131,9 +132,6 @@ const PROJECTILE_KIND: u32 = 0x004f_d4f0;
 const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 const GAME_LOADER_POINTER: u32 = 0x011d_df38;
 const LOADER_NOTE: u32 = 0x0084_a7c0;
-/// `TESForm::SetDelete`, called by address: the exe hands it the whole byte, which its typed `bool`
-/// would make 1.
-const FORM_SET_DELETE: u32 = 0x0048_4530;
 /// The form flags: persistent (0x200), 0x100, 0x100000 and targeted (`0x40000`), and the base form
 /// types each accessor admits or refuses.
 const FLAG_PERSISTENT: u32 = 0x200;
@@ -213,14 +211,6 @@ fn sequence_at(e: &mut Engine, manager: u32, index: u32) -> u32 {
         0x0049_5d20,
         game_update::cell_frame::manager_sequence_at(e, manager, index)
     )
-}
-
-fn set_active(e: &mut Engine, manager: u32, on: u8) {
-    typed_call!(
-        game_update::FAMILY,
-        0x0047_aa40,
-        game_update::cell_frame::manager_set_active(e, manager, on)
-    );
 }
 
 fn is_generic(e: &mut Engine, sequence: u32) -> bool {
@@ -591,7 +581,11 @@ pub fn set_delete(e: &mut Engine, this: u32, deleted: u8) {
             e.call(LOADER_NOTE, &args![loader, this]);
         }
     }
-    e.call(FORM_SET_DELETE, &args![this, u32::from(deleted)]);
+    typed_call!(
+        crate::forms::FAMILY,
+        0x0048_4530,
+        crate::forms::tesform::set_delete(e, this, deleted)
+    );
 }
 
 /// Whether the data handler is clearing its data (`004226e0`, a byte).

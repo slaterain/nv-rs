@@ -32330,6 +32330,8 @@ fn safe_straight_line_path_point() {
     .family(&EXTRA_DATA)
     .plain(0x006d_3780)
     .ignore_calls(&[0x0042_fd70])
+    // `TESObjectREFR::GetScale`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_7400])
     .inputs(&inputs1(&[Input::F32, Input::Of(&[0, 1])]))
     .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {

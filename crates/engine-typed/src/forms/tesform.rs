@@ -636,9 +636,10 @@ pub fn set_flag_1(e: &mut Engine, this: u32, on: bool) {
 }
 
 // Typed from 00484530
-/// `TESForm::SetDelete` (Xbox PDB): the deleted flag (0x20), then the changed call.
-pub fn set_delete(e: &mut Engine, this: u32, on: bool) {
-    set_form_flag(e, this, FLAG_DELETED, on);
+/// `TESForm::SetDelete` (Xbox PDB): the deleted flag (0x20), then the changed call. It takes the
+/// whole byte its callers pass (`TESObjectREFR::SetDelete` hands on its own) and tests it for 0.
+pub fn set_delete(e: &mut Engine, this: u32, on: u8) {
+    set_form_flag(e, this, FLAG_DELETED, on != 0);
     notify_changed(e, this);
 }
 

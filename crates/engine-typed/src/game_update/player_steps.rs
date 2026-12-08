@@ -173,7 +173,6 @@ const PICK_COUNT_OVERRIDE: u32 = 0x0088_8960;
 const SET_PICK_COUNT_OVERRIDE: u32 = 0x00c6_6230;
 const MOVEMENT_STEP: u32 = 0x008b_cdf0;
 const RAGDOLL_FACE_STEP: u32 = 0x0088_8970;
-const REFERENCE_SCALE: u32 = 0x0056_7400;
 const SCALE_ANIMATION_VECTOR: u32 = 0x0049_4390;
 const SET_POSITION_Z: u32 = 0x0057_5b70;
 
@@ -1001,7 +1000,11 @@ fn animation_movement(e: &mut Engine, this: u32, anim: u32, player: u32) {
     if anim == typed_call!(FAMILY, 0x0095_0a60, animation(e, player, 1)) {
         return;
     }
-    let scale = e.call(REFERENCE_SCALE, &args![this]).f32();
+    let scale = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, this)
+    );
     if scale == 1.0 {
         return;
     }

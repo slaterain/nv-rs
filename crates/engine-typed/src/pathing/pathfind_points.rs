@@ -38,8 +38,6 @@ const SAFE_STRAIGHT_LINE_FIND: u32 = 0x006d_3b40;
 const FIND_EDGES: u32 = 0x006d_4120;
 /// `ECX` = location: its destructor.
 const LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
-/// `ECX` = reference: `TESObjectREFR::GetScale` (Xbox PDB), in `ST0`.
-const REFERENCE_GET_SCALE: u32 = 0x0056_7400;
 /// `ECX` = request, stack (value): stores the `float` at +0xB0.
 const REQUEST_SET_MINIMUM_DISTANCE: u32 = 0x0050_7610;
 /// `ECX` = request: the address of its `Origin` location (+0x0C).
@@ -269,7 +267,11 @@ fn reference_radius(e: &mut Engine, reference: u32, ebp: u32) -> f32 {
     let width = e.mem.f32(at(-0xf0)) - e.mem.f32(at(-0xe0));
     let depth = e.mem.f32(at(-0xec)) - e.mem.f32(at(-0xdc));
     let larger = e.call(0x0040_4010, &args![width, depth]).f32();
-    let scale = e.call(REFERENCE_GET_SCALE, &args![reference]).f64();
+    let scale = f64::from(typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, reference)
+    ));
     // A double times a float, stored to a float: not exact in an `f32` on main (24 bits), so the
     // product goes through the x87 model there.
     let size = if float_precision() {

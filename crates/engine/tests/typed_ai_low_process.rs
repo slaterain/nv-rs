@@ -399,7 +399,7 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0067_2930, &[0, 1, 3]),            // GetInitialTargetCount
     (0x0067_4e70, UNREAD),                // SetNeverRun
     (0x008b_3b90, BOOLS),                 // the actor's test
-    (0x0056_7790, &[0, 0, FORM, RECORD]), // TESObjectREFR::GetOwner
+    (0x0041_8660, &[0, 0, FORM, RECORD]), // the extra data list's owner (GetOwner runs as itself)
     (0x0048_e8a0, &[0, 5, 0x8000_0000]),  // a form's value
     (0x0089_1d70, &[0, 10, 0xffff_ffff]), // Actor::GetGoldAmount
     (0x0097_0a20, &[0, OTHER]),           // ProcessLists::GetActorRefInHigh
@@ -409,9 +409,20 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0042_1310, UNREAD),                // ExtraDataList::AddGuard
     (0x0090_7650, UNREAD),                // ComputeLastTimeProcessed (the dispatch family's)
 ];
+/// What `TESObjectREFR::GetOwner` (run as itself) calls past the extra data list's owner, with the
+/// words each may answer: drawn last from the fifth stream, their blocks after [`DOUBLES_5`]'.
+const OWNER_DOUBLES_5: &[(u32, &[u32])] = &[
+    (0x0042_1c30, &[0, 0, FORM]), // the extra data list's encounter zone
+    (0x0054_6c20, &[0, FORM]),    // the cell's encounter zone
+    (0x0045_8400, &[0, FORM]),    // the world space's encounter zone
+    (0x0054_6a90, &[0, FORM]),    // the default zone
+    (0x0054_6a40, &[0, FORM, RECORD]), // the cell's owner
+];
 /// The fifth part's typed callees of families its tests do not run (`00418b70`, the extra data
 /// list's package start location, under the start location's point).
 const BY_ADDRESS_5: &[u32] = &[
+    0x0041_8660,
+    0x0042_1c30,
     0x0041_c8d0,
     0x0042_1310,
     0x0090_7650,
@@ -1811,6 +1822,18 @@ impl World {
             e.mem.set_u32(entry + 4, form);
             let state = self.pick5(&[0, 1, 1, 2]);
             e.mem.set_u32(entry + 0x18, state);
+        }
+        for (k, (addr, answers)) in OWNER_DOUBLES_5.iter().enumerate() {
+            let block = block_5(DOUBLES_5.len() + k);
+            for i in 0..8 {
+                let answer = self.one_of5(answers);
+                e.mem.set_u32(block + 4 + 4 * i, answer);
+            }
+            e.register_double(*addr, move |e, _| {
+                let n = e.mem.u32(block);
+                e.mem.set_u32(block, n + 1);
+                ret(e.mem.u32(block + 4 + 4 * (n % 8)))
+            });
         }
     }
 

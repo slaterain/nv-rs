@@ -30,7 +30,6 @@ const FORM_TYPE_OF: u32 = 0x0040_1170;
 const FORM_FLAG_BIT_3: u32 = 0x0040_13e0;
 const GLOBAL_VALUE_OF: u32 = 0x0052_6ac0;
 const QUEST_SCRIPT_LOCALS: u32 = 0x0059_e300;
-const REFERENCE_SCRIPT_VARIABLES: u32 = 0x0056_73e0;
 const EXTRA_LIST_REFERENCE_POINTER: u32 = 0x0041_c8d0;
 const INVENTORY_ITEM_OF: u32 = 0x0057_6260;
 const ITEM_SCRIPT_LOCALS: u32 = 0x004b_dea0;
@@ -293,8 +292,11 @@ pub fn read_operand(
                                 e.call(RELEASE_ITEM, &args![item, 1u32]);
                             }
                         } else {
-                            locals_to_use =
-                                e.call(REFERENCE_SCRIPT_VARIABLES, &args![holder]).u32();
+                            locals_to_use = typed_call!(
+                                crate::cell_refs::FAMILY,
+                                0x0056_73e0,
+                                crate::cell_refs::refr_ownership::script_variables(e, holder)
+                            );
                         }
                     }
                 }

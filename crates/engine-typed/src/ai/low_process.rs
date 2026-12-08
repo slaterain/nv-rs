@@ -4589,12 +4589,11 @@ const ACQUIRE_STATE: u32 = 0x18;
 const ACQUIRE_SELLS: u16 = 0x100;
 const ACQUIRE_WANTED: u16 = 0x400;
 const ACQUIRE_DANGEROUS: u16 = 0x200;
-/// `TESObjectREFR::GetOwner` (`00567790`), a form's value (`0048e8a0`), `Actor::GetGoldAmount`
+/// A form's value (`0048e8a0`), `Actor::GetGoldAmount`
 /// (`00891d70`), the process lists and their actor in high (`00970a20`, two stack words), the base
 /// object (`004181e0`, in place: the base form), the AI form's sell-buys test (`0047f600`, at +0x90
 /// of the base object, one stack word), the key form (the global `011ca268`) and the deleting
 /// destructor `007b3fa0`.
-const REFERENCE_GET_OWNER: u32 = 0x0056_7790;
 const FORM_VALUE: u32 = 0x0048_e8a0;
 const ACTOR_GOLD_AMOUNT: u32 = 0x0089_1d70;
 const PROCESS_LISTS: u32 = 0x011e_0e80;
@@ -4649,7 +4648,11 @@ fn evaluate_acquire_entry(
         let seller = if e.vcall(object, 0x218, &[]).bool() {
             object
         } else {
-            let owner = e.call(REFERENCE_GET_OWNER, &args![object]).u32();
+            let owner = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0056_7790,
+                crate::cell_refs::refr_ownership::owner(e, object)
+            );
             let npc = base_process::runtime_cast(e, owner, TYPE_FORM, TYPE_NPC);
             if npc != 0 {
                 e.call(
@@ -4737,7 +4740,11 @@ fn evaluate_acquire_entry(
     if !e.vcall(object, 0x100, &[]).bool() || e.vcall(object, 0x218, &[]).bool() {
         return false;
     }
-    let owner = e.call(REFERENCE_GET_OWNER, &args![object]).u32();
+    let owner = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7790,
+        crate::cell_refs::refr_ownership::owner(e, object)
+    );
     if owner == e.mem.u32(actor.wrapping_add(BASE_FORM)) || byte_18d(e, actor) {
         return false;
     }
@@ -4778,10 +4785,19 @@ pub fn evaluate_order_acquire_list(e: &mut Engine, this: Ptr, actor: u32) {
             0
         };
         let mut keep = !flagged_actor(e, owner_actor);
-        let own = e.call(REFERENCE_GET_OWNER, &args![object]).u32() == 0 || {
-            let owner = e.call(REFERENCE_GET_OWNER, &args![object]).u32();
-            owner == e.mem.u32(actor.wrapping_add(BASE_FORM))
-        };
+        let own = typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_7790,
+            crate::cell_refs::refr_ownership::owner(e, object)
+        ) == 0
+            || {
+                let owner = typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0056_7790,
+                    crate::cell_refs::refr_ownership::owner(e, object)
+                );
+                owner == e.mem.u32(actor.wrapping_add(BASE_FORM))
+            };
         if own && !e.vcall(object, 0x100, &[]).bool() {
             let distance = whole_distance(e, actor, object);
             e.mem

@@ -329,6 +329,7 @@ fn world(e: &mut Engine, seed: u32) -> World {
 
 /// The other families' typed callees, by address in these tests (stand-ins).
 const BY_ADDRESS: &[u32] = &[
+    0x0056_7400,
     0x0041_81e0,
     0x005f_0bf0,
     0x005f_0b50,

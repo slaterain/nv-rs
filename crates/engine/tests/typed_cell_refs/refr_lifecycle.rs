@@ -78,6 +78,7 @@ const MIN_STEP_FLOAT: u32 = 0x0102_fc64;
 /// The `typed_call!`s into families these Diffs do not name; each has its own test, here they go to
 /// their stand-ins or translations.
 const BY_ADDRESS: &[u32] = &[
+    0x0048_4530,
     0x0043_fcd0,
     0x0049_5d00,
     0x0049_5d20,

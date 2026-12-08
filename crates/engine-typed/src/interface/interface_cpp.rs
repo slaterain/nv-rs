@@ -2089,9 +2089,8 @@ const CONTAINER_MENU_FIELD: u32 = 0x80;
 /// `ContainerMenu::Create` (`cdecl`) and `ContainerMenu::Close` (Xbox PDB).
 const CONTAINER_MENU_CREATE: u32 = 0x0075_b310;
 const CONTAINER_MENU_CLOSE: u32 = 0x0075_b750;
-/// `TESObjectREFR::GetOwner` and `TESObjectREFR::IsAnOwner` (Xbox PDB) on a
-/// reference; the latter takes the word at `011dea3c` and a flag.
-const REFR_GET_OWNER: u32 = 0x0056_7790;
+/// `TESObjectREFR::IsAnOwner` (Xbox PDB) on a reference; it takes the word at `011dea3c` and a
+/// flag.
 const REFR_IS_AN_OWNER: u32 = 0x0057_85e0;
 const OWNER_GLOBAL: u32 = 0x011d_ea3c;
 /// Slot `0x100` of a reference (a getter answering a byte).
@@ -2294,7 +2293,11 @@ pub fn interface_create_container_menu(e: &mut Engine, reference: u32, mode: u32
     let mut mode = mode;
     if mode == 1
         && e.vcall(reference, REFR_SLOT_100, &[]).u8() == 0
-        && e.call(REFR_GET_OWNER, &args![reference]).u32() != 0
+        && typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_7790,
+            crate::cell_refs::refr_ownership::owner(e, reference)
+        ) != 0
     {
         let player = e.global::<u32>(OWNER_GLOBAL);
         if e.call(REFR_IS_AN_OWNER, &args![reference, player, 1u32])

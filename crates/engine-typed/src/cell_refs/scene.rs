@@ -99,7 +99,6 @@ const REMOVE_PARTICLE_ADDON_NODES: u32 = 0x0057_8170;
 const ADD_PARTICLE_ADDON_NODES: u32 = 0x0057_8060;
 const CELL_LARGE_STEP: u32 = 0x0054_7ad0;
 const ACTOR_UPDATE_ALPHA: u32 = 0x008c_4640;
-const REFERENCE_GET_SCALE: u32 = 0x0056_7400;
 /// The form types this tests: two whose node is only handed to its parent, the one with its own
 /// step, the one of the large cell's step.
 const FORM_TYPE_2C: u8 = 0x2c;
@@ -160,7 +159,7 @@ fn other_test(e: &mut Engine, reference: u32) -> bool {
 
 /// `TESObjectREFR::Get3D` (`0043fcd0`) by address, as the exe calls it here (not through the slot).
 #[inline]
-fn get_3d(e: &mut Engine, reference: u32) -> u32 {
+pub(super) fn get_3d(e: &mut Engine, reference: u32) -> u32 {
     typed_call!(
         dispatch::FAMILY,
         0x0043_fcd0,
@@ -382,7 +381,11 @@ fn large_cell_step(e: &mut Engine, reference: u32, cell: u32) {
         return;
     }
     let radius = e.vcall(cast, SLOT_RADIUS, &args![]).f64();
-    let scale = e.call(REFERENCE_GET_SCALE, &args![reference]).f64();
+    let scale = f64::from(typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, reference)
+    ));
     let [b0, b1, b2, b3, ..] = fistp_chop64(x87_mul(scale, radius)).to_le_bytes();
     let count = u32::from_le_bytes([b0, b1, b2, b3]);
     let position = e.vcall(reference, SLOT_POSITION, &args![]).u32();

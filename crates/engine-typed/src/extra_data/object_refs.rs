@@ -154,9 +154,7 @@ const EMPTY_STRING: u32 = 0x0101_1584;
 /// The rag doll data's destructor body and compare (`thiscall(data, other)`).
 const RAG_DOLL_DATA_DROP: u32 = 0x004d_9380;
 const RAG_DOLL_DATA_COMPARE: u32 = 0x004d_9780;
-/// A reference's persistence (`thiscall(reference)`) and the master file log (`cdecl(format, id)`)
-/// with its four messages.
-const REFERENCE_PERSISTS: u32 = 0x0056_53d0;
+/// The master file log (`cdecl(format, id)`) with its four messages.
 const LOG_MESSAGE: u32 = 0x005b_5e40;
 const MESSAGE_DECAL_NOT_FOUND: u32 = 0x0101_5cf8;
 const MESSAGE_REFLECTOR_NOT_FOUND: u32 = 0x0101_5d8c;
@@ -889,7 +887,13 @@ pub fn reflector_init_item(e: &mut Engine, this: u32, owner: u32) {
             let id = e.mem.u32(item);
             e.mem.set_u32(id_slot, id);
             let reference = resolve_reference(e, owner, id_slot);
-            if reference == 0 || !e.call(REFERENCE_PERSISTS, &args![reference]).bool() {
+            if reference == 0
+                || !typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0056_53d0,
+                    crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+                )
+            {
                 let id = e.mem.u32(id_slot);
                 let message = if reference == 0 {
                     MESSAGE_REFLECTOR_NOT_FOUND
@@ -941,7 +945,13 @@ pub fn lit_water_init_item(e: &mut Engine, this: u32, owner: u32) {
             e.mem.set_u32(id_slot, id);
             let reference = resolve_reference(e, owner, id_slot);
             e.mem.set_u32(reference_slot, reference);
-            if reference == 0 || !e.call(REFERENCE_PERSISTS, &args![reference]).bool() {
+            if reference == 0
+                || !typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0056_53d0,
+                    crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+                )
+            {
                 let id = e.mem.u32(id_slot);
                 let message = if reference == 0 {
                     MESSAGE_LIT_WATER_NOT_FOUND

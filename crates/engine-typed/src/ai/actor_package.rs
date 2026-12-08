@@ -67,8 +67,6 @@ const CALENDAR_GET_HOUR: u32 = 0x0086_7da0;
 const CREATE_ACTOR_PACKAGE_DATA: u32 = 0x008c_6ca0;
 /// `TESPackage::CalculateProcedureType` (`thiscall`, one word).
 const CALCULATE_PROCEDURE_TYPE: u32 = 0x0067_77b0;
-/// `TESObjectREFR::SetTargeted` (`thiscall`, one word).
-const SET_TARGETED: u32 = 0x0056_4db0;
 /// The save/load game's `SaveNumericID`, byte writer, `LoadNumericID` (a byte answer) and byte
 /// reader (`thiscall`, an address and a size).
 const SAVE_NUMERIC_ID: u32 = 0x0085_7a10;
@@ -645,7 +643,11 @@ pub fn init_load_game_buffer(e: &mut Engine, this: Ptr, buffer: Ptr) {
     let target = cast_id(e, target, TYPE_TES_OBJECT_REFR);
     set_word(e, this, TARGET, target);
     if target != 0 {
-        e.call(SET_TARGETED, &args![target, 1u32]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_4db0,
+            crate::cell_refs::refr_lifecycle::set_targeted(e, target, 1)
+        );
     }
 }
 
