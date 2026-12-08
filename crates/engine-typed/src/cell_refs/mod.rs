@@ -62,10 +62,14 @@
 //! word) but for one product in [`scene`], which keeps the x87's exact helpers.
 
 pub mod attach;
+pub mod cell_file;
+pub mod cell_members;
+pub mod cell_walks;
 pub mod extra_list;
 pub mod havok_members;
 pub mod lighting;
 pub mod load_3d;
+pub mod local_map;
 pub mod placeable_water;
 pub mod queue;
 pub mod refr_members;
@@ -173,6 +177,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(load_3d::funcs());
     all.extend(placeable_water::funcs());
     all.extend(havok_members::funcs());
+    all.extend(cell_walks::funcs());
+    all.extend(local_map::funcs());
+    all.extend(cell_file::funcs());
+    all.extend(cell_members::funcs());
     all
 }
 

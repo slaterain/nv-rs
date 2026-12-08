@@ -62,6 +62,18 @@ mod placeable_water;
 // `bhkCollisionObject`.
 #[path = "typed_cell_refs/havok_members.rs"]
 mod havok_members;
+// The cell's walks over its references and doors, and the centre-on-cell placement.
+#[path = "typed_cell_refs/cell_walks.rs"]
+mod cell_walks;
+// The cell's local map pictures.
+#[path = "typed_cell_refs/local_map.rs"]
+mod local_map;
+// The cell's records in the master files and its temp data's load and unload.
+#[path = "typed_cell_refs/cell_file.rs"]
+mod cell_file;
+// The cell's small members: world space, flags, scale by location and detailed string.
+#[path = "typed_cell_refs/cell_members.rs"]
+mod cell_members;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;

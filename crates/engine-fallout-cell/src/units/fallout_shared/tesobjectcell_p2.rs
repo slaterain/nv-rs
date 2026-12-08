@@ -3675,12 +3675,12 @@ pub fn fn_0054bc10(e: &mut Engine, this: Ptr<TESObjectCELL>) {
             let base = base_form(e, item);
             if fn_00549580(e, base)
                 && e.vcall(item.addr(), REFERENCE_SLOT_GET_3D, &args![]).u32() != 0
-                && !tes_object_cell_get_world_space(e, this).is_null()
+                && !e.call(0x0054_ddd0, &args![this]).ptr::<()>().is_null()
             {
-                let world = tes_object_cell_get_world_space(e, this);
+                let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
                 let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
                 e.call(TERRAIN_MANAGER_HIDE_TREE, &args![manager, item, 1u32]);
-                let world = tes_object_cell_get_world_space(e, this);
+                let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
                 let manager = e.call(WORLD_SPACE_GET_TERRAIN_MANAGER, &args![world]).u32();
                 e.call(TERRAIN_MANAGER_SET_FLAG_28, &args![manager, 1u32]);
             }
@@ -4240,7 +4240,7 @@ pub fn tes_object_cell_remove_reference(e: &mut Engine, this: Ptr<TESObjectCELL>
     if e.call(CELL_PERSISTENT_FLAG, &args![this]).bool() {
         let list = reference_extra_list(e, reference);
         e.call(EXTRA_LIST_SET_PERSISTENT_CELL, &args![list, 0u32]);
-        let world = tes_object_cell_get_world_space(e, this);
+        let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
         if !world.is_null() {
             e.call(
                 WORLD_SPACE_REMOVE_FROM_PERSISTENT_REF_DATA,
@@ -4410,7 +4410,7 @@ pub fn tes_object_cell_get_coc_placement_info(
     let text = e.call(SETTING_TEXT, &args![COC_SETTING]).u32();
     if e.mem.u8(text) == 0 || is_interior(e, this) {
         e.call(CELL_LOAD_ALL_TEMP_DATA, &args![this]);
-        tes_object_cell_determine_coc_placement(e, this, out_position, out_rotation);
+        e.call(0x0054_d090, &args![this, out_position, out_rotation]);
     }
 }
 
@@ -4743,23 +4743,28 @@ pub fn fn_0054d4b0(
                     let target_position = e.call(TELEPORT_POSITION, &args![teleport]).u32();
                     let target_cell = e.call(TELEPORT_GET_CELL, &args![teleport]).u32();
                     let flt_max = e.global::<f32>(FLOAT_MAX);
-                    if !fn_0054d4b0(
-                        e,
-                        Ptr::new(target_cell),
-                        Ptr::new(target_position),
-                        room,
-                        point_b,
-                        flt_max,
-                        callback,
-                        context,
-                    ) {
+                    if !e
+                        .call(
+                            0x0054_d4b0,
+                            &args![
+                                target_cell,
+                                target_position,
+                                room,
+                                point_b,
+                                flt_max,
+                                callback,
+                                context
+                            ],
+                        )
+                        .bool()
+                    {
                         found = true;
                     }
                 }
             }
             let depth = e.global::<u32>(WALK_DEPTH);
             e.set_global(WALK_DEPTH, depth.wrapping_sub(1));
-            fn_0054da00(e, doors);
+            e.call(0x0054_da00, &args![doors]);
         });
     }
     if e.global::<u32>(WALK_DEPTH) == 0 {
@@ -5205,7 +5210,7 @@ pub fn fn_0054df30(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u8 {
                         let world = e
                             .vcall(actor.addr(), REFERENCE_SLOT_294, &args![])
                             .ptr::<()>();
-                        if world == tes_object_cell_get_world_space(e, this)
+                        if world == e.call(0x0054_ddd0, &args![this]).ptr::<()>()
                             && e.call(CELL_POSITION_FITS, &args![this, placed]).bool()
                         {
                             back = true;
@@ -5322,7 +5327,7 @@ pub fn fn_0054e640(e: &mut Engine, this: Ptr<TESObjectCELL>, out: Ptr) {
                 .u32();
             e.call(SLOT_ASSIGN, &args![texture, target]);
             let rendered = slot_get(e, picture);
-            fn_0054e710(e, Ptr::new(rendered));
+            e.call(0x0054_e710, &args![rendered]);
             e.call(SLOT_RELEASE, &args![picture]);
         }
         e.call(SMART_POINTER_ASSIGN, &args![out, texture]);
@@ -5365,7 +5370,7 @@ pub fn tes_object_cell_get_interior_local_map_texture(
                 .u32();
             e.call(SLOT_ASSIGN, &args![texture, target]);
             let rendered = slot_get(e, picture);
-            fn_0054e710(e, Ptr::new(rendered));
+            e.call(0x0054_e710, &args![rendered]);
             e.call(SLOT_RELEASE, &args![picture]);
         }
         e.call(SMART_POINTER_ASSIGN, &args![out, texture]);
@@ -5381,7 +5386,7 @@ fn set_picture_target(e: &mut Engine, main_pass: bool, texture: Ptr) {
         let target = e.call(RENDERED_TEXTURE_TARGET, &args![texture]).u32();
         e.call(SET_RENDER_TARGET, &args![7u32, target]);
     } else {
-        fn_0054ede0(e, texture, 7);
+        e.call(0x0054_ede0, &args![texture, 7u32]);
     }
 }
 
@@ -5837,7 +5842,7 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let camera = slot_get(e, camera_slot);
         e.call(NODE_UPDATE, &args![camera, camera_update]);
 
-        fn_0054f4d0(e, 1);
+        e.call(0x0054_f4d0, &args![1u8]);
         let camera = slot_get(e, camera_slot);
         e.call(TREE_MANAGER_CALL_006652E0, &args![camera, 1u32]);
         e.call(CELL_REFERENCE_WALK_005570D0, &args![this]);
@@ -5852,22 +5857,22 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let sky = e.call(SKY_GET_INSTANCE, &args![]).u32();
         let sky_object = e.call(SKY_SLOT_AT_4, &args![sky]).u32();
         let sky_flag = set_flag_remembering(e, sky_object);
-        let fourth_object = fn_0054f4f0(e).addr();
+        let fourth_object = e.call(0x0054_f4f0, &args![]).u32();
         // The code tests the sky object again, not `fourth_object`.
         let mut fourth_flag = 0;
         if sky_object != 0 {
             fourth_flag = e.call(NODE_GET_FLAG, &args![fourth_object]).u8();
             e.call(NODE_SET_FLAG, &args![fourth_object, 1u32]);
         }
-        let fifth_object = fn_0054f4c0(e);
+        let fifth_object = e.call(0x0054_f4c0, &args![]).u32();
         let fifth_flag = set_flag_remembering(e, fifth_object);
-        let saved_picture_flag = fn_0054f4b0(e);
+        let saved_picture_flag = e.call(0x0054_f4b0, &args![]).u8();
 
         e.call(PICTURE_FLAG_SET, &args![0u32]);
         let picture_slot = local(ebp, -0xb0);
         e.call(SLOT_CONSTRUCT, &args![picture_slot, 0u32]);
         let camera = slot_get(e, camera_slot);
-        tes_object_cell_take_local_map_picture(e, this, Ptr::new(camera), picture_slot);
+        e.call(0x0054_e830, &args![this, camera, picture_slot]);
         e.call(PICTURE_FLAG_SET, &args![saved_picture_flag as u32]);
 
         if fifth_object != 0 {
@@ -5919,7 +5924,7 @@ pub fn fn_0054f4c0(e: &mut Engine) -> u32 {
 
 /// The local map picture's end (`0x54F413`): the trees' full-LOD flag back to 0 (`0054f4d0`).
 fn restore_tree_full_lod(e: &mut Engine) {
-    fn_0054f4d0(e, 0);
+    e.call(0x0054_f4d0, &args![0u8]);
 }
 
 // Translated from 0054f4d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6103,13 +6108,13 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.call(CELL_CHILD_NODE, &args![this, 6u32]);
         let water = e.call(WATER_OBJECT, &args![]).u32();
         let water_flag = set_flag_remembering(e, water);
-        let saved_picture_flag = fn_0054f4b0(e);
+        let saved_picture_flag = e.call(0x0054_f4b0, &args![]).u8();
 
         e.call(PICTURE_FLAG_SET, &args![0u32]);
         let picture_slot = local(ebp, -0xb8);
         e.call(SLOT_CONSTRUCT, &args![picture_slot, 0u32]);
         let camera = slot_get(e, camera_slot);
-        tes_object_cell_take_local_map_picture(e, this, Ptr::new(camera), picture_slot);
+        e.call(0x0054_e830, &args![this, camera, picture_slot]);
         e.call(PICTURE_FLAG_SET, &args![saved_picture_flag as u32]);
 
         if water != 0 {
@@ -6179,9 +6184,9 @@ pub fn fn_0054fb70(e: &mut Engine, this: Ptr<TESObjectCELL>, position: Ptr) -> f
     // unordered pair takes the "not greater" side; "not less" likewise.
     if left > x {
         if top < y {
-            fn_0054fb20(e, x, y, left, top)
+            e.call(0x0054_fb20, &args![x, y, left, top]).f32()
         } else if bottom > y {
-            fn_0054fb20(e, x, y, left, bottom)
+            e.call(0x0054_fb20, &args![x, y, left, bottom]).f32()
         } else {
             ((left as f64) - (x as f64)) as f32
         }
@@ -6194,9 +6199,9 @@ pub fn fn_0054fb70(e: &mut Engine, this: Ptr<TESObjectCELL>, position: Ptr) -> f
             ((bottom as f64) - (y as f64)) as f32
         }
     } else if top < y {
-        fn_0054fb20(e, x, y, right, top)
+        e.call(0x0054_fb20, &args![x, y, right, top]).f32()
     } else if bottom > y {
-        fn_0054fb20(e, x, y, right, bottom)
+        e.call(0x0054_fb20, &args![x, y, right, bottom]).f32()
     } else {
         ((left as f64) - (x as f64)) as f32
     }
@@ -6419,12 +6424,12 @@ pub fn fn_00550280(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
         return false;
     }
     if is_interior(e, this) {
-        let offset = fn_0054deb0(e, this);
+        let offset = e.call(0x0054_deb0, &args![this]).u32();
         if offset != 0 {
             e.call(FILE_SET_OFFSET, &args![file, offset]);
         }
     } else {
-        let world = tes_object_cell_get_world_space(e, this);
+        let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
         if !world.is_null() {
             let y = e.call(CELL_GET_DATA_Y, &args![this]).u32();
             let x = e.call(CELL_GET_DATA_X, &args![this]).u32();
@@ -6478,15 +6483,15 @@ const TEMP_DATA_CELL: u32 = 0x011c_3f30;
 /// loaded, sets the has-temp-data flag and calls the cell's virtual slot
 /// `0x88` with the game flag at `011de45c` toggled around it.
 pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCELL>) -> bool {
-    if fn_00551420(e, this) {
+    if e.call(0x0055_1420, &args![this]).bool() {
         return true;
     }
     let mut all_loaded = true;
-    let count = fn_005504e0(e, this) as u32;
+    let count = e.call(0x0055_04e0, &args![this]).u32();
     let mut index = 0u32;
     while index < count {
         let form_file = e.call(FORM_GET_FILE, &args![this, index]).u32();
-        let file = Ptr::new(e.call(FILE_THREAD_SAFE_FILE, &args![form_file]).u32());
+        let file: Ptr = Ptr::new(e.call(FILE_THREAD_SAFE_FILE, &args![form_file]).u32());
         if !file.is_null() && e.call(FILE_IS_MASTER, &args![file]).bool() {
             let mut positioned = false;
             let master_list = e.call(FILE_MASTER_LIST, &args![file]).u32();
@@ -6495,7 +6500,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
                 0x0082_56d0,
                 leaf::both_words_zero(e, master_list)
             ) {
-                fn_0054de40(e, this)
+                e.call(0x0054_de40, &args![this]).u32()
             } else {
                 0
             };
@@ -6507,7 +6512,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
                 positioned = true;
             }
             if positioned {
-                if !fn_00550500(e, this, file) {
+                if !e.call(0x0055_0500, &args![this, file]).bool() {
                     all_loaded = false;
                 }
             } else {
@@ -6521,7 +6526,7 @@ pub fn tes_object_cell_load_all_temp_data(e: &mut Engine, this: Ptr<TESObjectCEL
     if !all_loaded {
         return false;
     }
-    tes_object_cell_set_has_temp_data(e, this, 1);
+    e.call(0x0055_1440, &args![this, 1u8]);
     let loader: u32 = e.global(SAVE_GAME_POINTER);
     let flag = e.call(GAME_FLAG_READ, &args![loader]).u8();
     e.call(GAME_FLAG_WRITE, &args![loader, (flag == 0) as u32]);
@@ -6591,11 +6596,11 @@ pub fn fn_00550500(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
     record = next_record(e, file);
     e.set_global(TEMP_DATA_CELL, this.addr());
     let handler: u32 = e.global(DATA_HANDLER_POINTER);
-    fn_00550890(e, Ptr::new(handler), 1);
+    e.call(0x0055_0890, &args![handler, 1u8]);
     if record != 0 && e.mem.u32(record) == group_tag && e.mem.u32(record + 0xc) == 9 {
         record = next_record(e, file);
     }
-    fn_005516a0(e, 1);
+    e.call(0x0055_16a0, &args![1u8]);
     let loader: u32 = e.global(GAME_LOADER_POINTER);
     let saved = e.call(GAME_LOADER_FLAG_SETTER, &args![loader, 0u32]).u8();
     let mut loaded = true;
@@ -6653,12 +6658,12 @@ pub fn fn_00550500(e: &mut Engine, this: Ptr<TESObjectCELL>, file: Ptr) -> bool 
             record = next_record(e, file);
         }
     }
-    fn_005516a0(e, 0);
+    e.call(0x0055_16a0, &args![0u8]);
     let loader: u32 = e.global(GAME_LOADER_POINTER);
     e.call(GAME_LOADER_FLAG_SETTER, &args![loader, saved as u32]);
     e.set_global(TEMP_DATA_CELL, 0u32);
     let handler: u32 = e.global(DATA_HANDLER_POINTER);
-    fn_00550890(e, Ptr::new(handler), 0);
+    e.call(0x0055_0890, &args![handler, 0u8]);
     loaded
 }
 
@@ -6884,7 +6889,7 @@ pub fn fn_005508b0(e: &mut Engine, this: Ptr<TESObjectCELL>) {
             e.call(SCOPE_LEAVE, &args![scope]);
         });
     }
-    tes_object_cell_set_has_temp_data(e, this, 0);
+    e.call(0x0055_1440, &args![this, 0u8]);
 }
 
 // Translated from 00550c60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -7061,8 +7066,8 @@ pub fn fn_005510b0(e: &mut Engine, cell: u32) {
         if cell == e.global::<u32>(CLEARED_CELL_POINTER) {
             e.set_global(CLEARED_CELL_POINTER, 0u32);
         }
-        if fn_005510f0(e) == cell {
-            fn_00551100(e, 0);
+        if e.call(0x0055_10f0, &args![]).u32() == cell {
+            e.call(0x0055_1100, &args![0u32]);
         }
     }
 }
@@ -7135,7 +7140,7 @@ pub fn fn_00551180(e: &mut Engine, this: Ptr<TESObjectCELL>, source: Ptr) -> Ptr
         }
         if !placed {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, rotation));
-            tes_object_cell_determine_coc_placement(e, this, position, rotation);
+            e.call(0x0054_d090, &args![this, position, rotation]);
         }
         let memory = e.call(ALLOCATE, &args![0x68u32]).u32();
         let reference = if memory != 0 {
@@ -7152,7 +7157,7 @@ pub fn fn_00551180(e: &mut Engine, this: Ptr<TESObjectCELL>, source: Ptr) -> Ptr
         let player: u32 = e.global(PLAYER_POINTER);
         let player_form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, player));
         e.call(REFERENCE_SET_OWNER_FORM, &args![reference, player_form]);
-        fn_005512f0(e, this, Ptr::new(reference));
+        e.call(0x0055_12f0, &args![this, reference]);
         tes_object_cell_add_reference(e, this, Ptr::new(reference), 0);
         Ptr::new(reference)
     })
@@ -7376,7 +7381,7 @@ pub fn tes_object_cell_get_form_detailed_string(
         );
         return;
     }
-    let world = tes_object_cell_get_world_space(e, this);
+    let world = e.call(0x0054_ddd0, &args![this]).ptr::<()>();
     if !world.is_null() {
         let world_id = form_id(e, world);
         let world_name = e.vcall(world.addr(), CELL_SLOT_GET_NAME, &args![]).u32();
@@ -7719,7 +7724,7 @@ pub fn fn_00551890(e: &mut Engine, this: Ptr<TESObjectCELL>, time: f32, large_on
             }
             let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, reference));
             if e.call(FORM_TYPE, &args![base]).u32() == 0x25 {
-                let word = fn_00552380(e);
+                let word = e.call(0x0055_2380, &args![]).u32();
                 if !e.call(NODE_CHECK_004B5FC0, &args![node, word]).bool() {
                     continue;
                 }
