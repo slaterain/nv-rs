@@ -58,6 +58,7 @@ const NO_ACCUMULATOR: u32 = MAP + 0x30;
 /// The camera the constructor made last, and the buffer the land answers elsewhere.
 const CAMERA_MADE: u32 = MAP + 0x34;
 const ELSEWHERE: u32 = MAP + 0x40;
+const NO_NODE: u32 = MAP + 0x48;
 /// The Euler angles the camera's rotation was made from.
 const EULER_ANGLES: u32 = MAP + 0x50;
 /// The objects destroyed, in order: their count, then each.
@@ -325,6 +326,8 @@ struct Picture {
     grass: bool,
     no_camera: bool,
     no_accumulator: bool,
+    /// The temporary node's allocation refused (never drawn: set by the test of that stop).
+    no_node: bool,
     elsewhere: bool,
     heights: usize,
     bound: usize,
@@ -361,6 +364,7 @@ impl Picture {
             grass: d.next(3) != 0,
             no_camera: d.next(6) == 0,
             no_accumulator: d.next(6) == 0,
+            no_node: false,
             elsewhere: d.next(2) != 0,
             heights: d.next(HEIGHTS.len() as u32) as usize,
             bound: d.next(BOUNDS.len() as u32) as usize,
@@ -508,6 +512,7 @@ fn stand_ins(e: &mut Engine, parents: bool) {
         let refused = match a[0] {
             0x114 => e.mem.u32(NO_CAMERA) != 0,
             0x280 => e.mem.u32(NO_ACCUMULATOR) != 0,
+            0xac => e.mem.u32(NO_NODE) != 0,
             _ => false,
         };
         ret(if refused { 0 } else { junk(e, a[0]) })
@@ -748,6 +753,7 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     e.mem.set_u32(RESTORE_ANSWER, restore);
     e.mem.set_u32(NO_CAMERA, u32::from(p.no_camera));
     e.mem.set_u32(NO_ACCUMULATOR, u32::from(p.no_accumulator));
+    e.mem.set_u32(NO_NODE, u32::from(p.no_node));
     // Where the exe reads or writes through a null pointer, the page is there for both sides, its
     // first word the shared vtable: the refused camera's members and its update's downward pass, the
     // null precipitation node culled when the sky has a node, and the texture slots of an empty
@@ -1022,6 +1028,55 @@ fn the_picture_seeds_reach_every_branch() {
         "refusals {no_camera} {no_accumulator}"
     );
     assert!(destroyed > 0, "no object destroyed");
+}
+
+/// The seed's picture with the temporary node's allocation refused and nothing else that maps page
+/// 0: the camera and accumulator made, both textures, the sky's precipitation node there and an
+/// interior's 3D loaded.
+fn refused_node(seed: u32, interior: bool) -> Picture {
+    Picture {
+        interior,
+        loaded: true,
+        root: true,
+        textures: [true, true],
+        sky_node: true,
+        precipitation: true,
+        no_camera: false,
+        no_accumulator: false,
+        no_node: true,
+        ..Picture::draw(seed)
+    }
+}
+
+/// Both pictures with the temporary node's allocation refused (`0054f07b` to `0054f0b0` and
+/// `0054f793` to `0054f7c8`): the node constructor is skipped and the null node is kept, so both
+/// sides stop alike at its vtable read (`0054f0ff` and `0054f817`), with page 0 unmapped.
+#[test]
+fn a_refused_node_stops_at_the_null_node() {
+    Diff::new(entry!(
+        0x0054_ee80,
+        local_map::take_exterior_local_map_picture(u32, u32)
+    ))
+    .whole_picture_case()
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(|e, case| picture_world(e, refused_node(case.word(0), false), true).to_vec())
+    .expect_stops(|_| true)
+    .run()
+    .assert_same();
+    Diff::new(entry!(
+        0x0054_f500,
+        local_map::take_interior_local_map_picture(u32, i32, i32, u32)
+    ))
+    .whole_picture_case()
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(|e, case| {
+        let p = refused_node(case.word(0), true);
+        let [cell, out] = picture_world(e, p, true);
+        vec![cell, p.grid[0], p.grid[1], out]
+    })
+    .expect_stops(|_| true)
+    .run()
+    .assert_same();
 }
 
 /// The far plane of the camera of one picture on the translation, under `control`.
