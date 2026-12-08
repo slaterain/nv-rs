@@ -17,10 +17,11 @@ use engine_typed::process;
 
 const SEEDS: &[u32] = &[0, 1, 2, 3];
 const FLAGS: &[u32] = &[0, 1, 2, 3, 0xffff_fffe, 0xffff_ffff];
-/// The callees by address (`NiBound::Update`, `00a7fdd0`, is the culling family's and runs), each answering the table word at `RETS + 0x800 + 4·i`.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const STRINGS_SET_SIZE: u32 = 0x0096_ad30;
+/// The callees by address (`NiBound::Update`, `00a7fdd0`, is the culling family's and runs), each
+/// answering the table word at `RETS + 0x800 + 4·i`. Gamebryo's allocate and sized free
+/// (`00aa13e0`, `00aa1460`) are the CRT family's and run; the allocator's vtable under them stands in.
 const MARKED: &[u32] = &[
     0x00a9_8eb0,
     0x00a7_4500,
@@ -34,7 +35,6 @@ const MARKED: &[u32] = &[
     0x00a7_1d10,
     0x00a9_8ea0,
     0x00a5_d3d0,
-    0x00aa_1460,
     0x00aa_4060,
     0x00a7_d330,
     0x00a7_d510,
@@ -71,10 +71,23 @@ fn allocate(e: &mut Engine, a: &[u32], size: u32) -> Ret {
 /// The stand-ins of a seed. `null_alloc` makes both allocators answer null.
 fn world(e: &mut Engine, seed: u32, null_alloc: bool) {
     stand_ins(e);
+    // The Gamebryo heap under the CRT family's allocate and sized free: allocate's first word
+    // after the allocator points at the size; the free marks the allocator, block, 3 and size.
+    super::gamebryo_heap(
+        e,
+        |e, a| {
+            let size = e.mem.u32(a[1]);
+            allocate(e, &[size], size)
+        },
+        |e, a| {
+            mark(e, a);
+            ret(0)
+        },
+    );
     macro_rules! reg {
         ($($i:literal),*) => { $( e.register(MARKED[$i], answer_at::<{ 0x800 + 4 * $i }>); )* };
     }
-    reg!(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+    reg!(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
     for i in 0..MARKED.len() as u32 {
         set(
             e,
@@ -83,7 +96,6 @@ fn world(e: &mut Engine, seed: u32, null_alloc: bool) {
         );
     }
     set(e, RETS + 0x904, u32::from(null_alloc));
-    e.register(NI_ALLOCATE, |e, a| allocate(e, a, a[0]));
     e.register(MEMORY_ALLOCATE, |e, a| allocate(e, a, a[1]));
     // The string array's `SetSize`: grown as the real one does (its `SetAt` is the process
     // family's, which runs).

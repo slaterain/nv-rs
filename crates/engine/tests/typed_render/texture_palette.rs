@@ -7,10 +7,11 @@
 //! recursion count. `BSTexMap::Remove` (`00a61890`) runs as its translation on both sides.
 //!
 //! What stands in: the memory manager (blocks of `0x6b` handed out from a page of the test's own, a
-//! seed's allocation failing; a freed block marked), `tolower`, `memset`, `FindTexturePathOffset`
-//! (past the last backslash), the spin lock's entry, the vector constructor (a mark), the texture's
-//! file entry (a word of the texture) and the texture's virtual slots (`DeleteThis` marks the
-//! texture, the sides and the name holder from its words).
+//! seed's allocation failing; a freed block marked), `tolower` (the C locale's, on the whole
+//! sign-extended word), `memset`, `FindTexturePathOffset` (past the last backslash), the spin
+//! lock's entry, the vector constructor (a mark), the texture's file entry (a word of the texture)
+//! and the texture's virtual slots (`DeleteThis` marks the texture, the sides and the name holder
+//! from its words).
 
 use super::ret;
 use engine_core::prelude::*;
@@ -88,8 +89,13 @@ fn patterned(e: &mut Engine, n: u32) -> u32 {
 }
 
 fn string(e: &mut Engine, text: &str) -> u32 {
+    bytes(e, text.as_bytes())
+}
+
+/// A C string of raw bytes (high bytes as they are, not UTF-8).
+fn bytes(e: &mut Engine, text: &[u8]) -> u32 {
     let at = patterned(e, text.len() as u32 + 8);
-    e.mem.set_cstr(at, text.as_bytes());
+    e.mem.set_cstr(at, text);
     at
 }
 
@@ -139,8 +145,14 @@ fn stand_ins(e: &mut Engine, seed: u32) {
         e.mem.set_u32(a[1], FREED);
         ret(0)
     });
+    // The C locale's `tolower` on the whole word it is handed, as the exe's does: `A` to `Z` get
+    // 0x20 added, anything else (a sign-extended high byte, EOF) comes back unchanged.
     e.register(TOLOWER, |_, a| {
-        ret(u32::from((a[0] as u8).to_ascii_lowercase()))
+        ret(if a[0].wrapping_sub(0x41) <= 0x19 {
+            a[0] + 0x20
+        } else {
+            a[0]
+        })
     });
     e.register(MEMSET, |e, a| {
         e.mem.write(a[0], &vec![a[1] as u8; a[2] as usize]);
@@ -290,16 +302,21 @@ fn the_world_has_chains_shared_keys_and_shared_entry_buckets() {
     assert_eq!(e.mem.u32(w.entry_map + ENTRY_COUNT), 6);
 }
 
-const KEY_PAIRS: &[(&str, &str)] = &[
-    ("", "wall.dds"),
-    ("Wall.DDS", "wall.dds"),
-    ("wall.dds", "wall.ddx"),
-    ("wall.dds", "wallxdds"),
-    ("a.bc", "a.bc"),
-    ("a.bcde", "a.bcdf"),
-    ("wa", "wall.dds"),
-    ("wall", "wa"),
-    ("wbll", "wall"),
+/// Key pairs; the last ones have high bytes (Latin-1 names), which the exe hands `tolower`
+/// sign-extended and the C locale does not fold.
+const KEY_PAIRS: &[(&[u8], &[u8])] = &[
+    (b"", b"wall.dds"),
+    (b"Wall.DDS", b"wall.dds"),
+    (b"wall.dds", b"wall.ddx"),
+    (b"wall.dds", b"wallxdds"),
+    (b"a.bc", b"a.bc"),
+    (b"a.bcde", b"a.bcdf"),
+    (b"wa", b"wall.dds"),
+    (b"wall", b"wa"),
+    (b"wbll", b"wall"),
+    (b"CAF\xc9.DDS", b"caf\xc9.dds"),
+    (b"caf\xc9.dds", b"caf\xe9.dds"),
+    (b"\xff\x80x", b"\xff\x80X"),
 ];
 
 #[test]
@@ -307,11 +324,11 @@ fn keys_match() {
     Diff::new(entry!(0x00a6_14d0, texture_palette::keys_match(u32, u32) -> bool))
         .family(&render::RENDER)
         .goes_by_address(NATIVE_STAND_INS)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])])
         .setup(|e, case| {
             stand_ins(e, 0);
             let (a, b) = KEY_PAIRS[case.word(0) as usize];
-            vec![string(e, a), string(e, b)]
+            vec![bytes(e, a), bytes(e, b)]
         })
         .run()
         .assert_same();
@@ -319,22 +336,26 @@ fn keys_match() {
 
 #[test]
 fn key_to_hash_index() {
-    const KEYS: &[&str] = &[
-        "",
-        "aa.dds",
-        "B@",
-        "wall.ddsx",
-        "w.a",
-        "a.b.cde",
-        "ZZtop.tga",
+    // The last keys have high bytes: the hash adds the whole sign-extended word `tolower` answers
+    // for them (0xff is EOF to it), so a zero-extended character files them in another bucket.
+    const KEYS: &[&[u8]] = &[
+        b"",
+        b"aa.dds",
+        b"B@",
+        b"wall.ddsx",
+        b"w.a",
+        b"a.b.cde",
+        b"ZZtop.tga",
+        b"caf\xc9.dds",
+        b"\xff\x80Xa",
     ];
     Diff::new(entry!(0x00a6_1530, texture_palette::key_to_hash_index(u32) -> u32))
         .family(&render::RENDER)
         .goes_by_address(NATIVE_STAND_INS)
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
+        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, case| {
             stand_ins(e, 0);
-            vec![string(e, KEYS[case.word(0) as usize])]
+            vec![bytes(e, KEYS[case.word(0) as usize])]
         })
         .run()
         .assert_same();
