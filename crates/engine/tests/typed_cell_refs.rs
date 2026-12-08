@@ -89,6 +89,9 @@ const TES_ACCEPTS: u32 = CONTROL + 8;
 const PRIORITY: u32 = CONTROL + 0xc;
 /// The cell's list head while it is out of sight ([`stand_ins`]).
 const LIST_ASIDE: u32 = CONTROL + 0x10;
+/// The cell's detach time (`00546af0`) where the reattach check and the restore see the list
+/// ([`walked_world`]).
+const DETACH_TIME: u32 = CONTROL + 0x18;
 /// What the script run manager's instance answers (never read).
 const MANAGER: u32 = 0x0123_4560;
 
@@ -154,6 +157,15 @@ const ACTION_FLAGS: u32 = 2;
 const ACTOR_STEPS: u32 = 3;
 const KIND_STEPS: u32 = 4;
 const ACTION_LISTS: u32 = 5;
+/// The reattach check's and the restore's steps where they see the list ([`walked_world`]): the
+/// persistence asks, the encounter zone asks, the actors' time checks, the detach time cleared, the
+/// base forms' actor base tests and the references' slot 0x22c.
+const PERSIST_ASKS: u32 = 6;
+const ZONE_ASKS: u32 = 7;
+const TIME_CHECKS: u32 = 8;
+const DETACH_CLEARED: u32 = 9;
+const BASE_TESTS: u32 = 10;
+const SLOT_22C: u32 = 11;
 
 fn counted<const K: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     let count = e.mem.u32(COUNTS + 4 * K);
@@ -369,6 +381,91 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
     cell
 }
 
+/// The game's time and the encounter zones' delay where the reattach check sees the list: a detach
+/// time of 950 is not long enough, one of 0 is none.
+const NOW: u32 = 1000;
+const ZONE_DELAY: u32 = 100;
+const DETACHES: &[u32] = &[0, 950];
+/// A base form's word its actor base test (slot 0xf8) answers.
+const BASE_TEST_ANSWER: u32 = 0x4c;
+
+/// The seed's world with its list in sight of the reattach check (`0054df30`) and the leveled
+/// bases' restore (`00550c60`): the cell's scripts and `TES`'s test leave the list alone, `TES`
+/// does not accept the cell, the game loader's flag is clear for every ask, the null references and
+/// those without a base form are taken out of the list (the walks read every base form), the base
+/// forms get a vtable whose actor base test answers 0 or 1 in turn and the references' slot 0x22c
+/// answers 1. The detach time `detach` makes the check answer 1 (none: the persistence walk) or 0
+/// (not long enough: every reference skipped by its zone or its time check), which the pass hands
+/// to the restore.
+fn walked_world(e: &mut Engine, seed: u32, detach: u32) -> u32 {
+    let cell = world(e, seed);
+    e.register(0x0054_c740, nothing);
+    e.register(0x0045_3490, |_, _| ret(0));
+    e.mem.set_u32(TES_ACCEPTS, 0);
+    let loader = e.global::<u32>(GAME_LOADER_POINTER);
+    let word = e.mem.u32(loader + 0x244);
+    e.mem.set_u32(loader + 0x244, word & !2);
+    e.register(0x0042_ce10, |e, a| {
+        ret(u32::from(e.mem.u32(a[0] + 0x244) & 2 != 0))
+    });
+    e.mem.set_u32(DETACH_TIME, detach);
+    e.register(0x0086_7e30, |_, _| ret(NOW));
+    e.register(0x0054_6af0, |e, _| ret(e.mem.u32(DETACH_TIME)));
+    e.register(0x0054_6c20, |_, _| ret(0));
+    e.register(0x0052_6100, |_, _| ret(ZONE_DELAY));
+    e.register(0x0054_6b10, counted::<DETACH_CLEARED>);
+    e.register(0x0056_53d0, |e, a| {
+        counted::<PERSIST_ASKS>(e, a);
+        ret(0)
+    });
+    e.register(0x0056_7d20, |e, a| {
+        counted::<ZONE_ASKS>(e, a);
+        ret(0)
+    });
+    e.register(0x0088_1c90, |e, a| {
+        counted::<TIME_CHECKS>(e, a);
+        ret(0)
+    });
+    e.register(VT_FN + 0xf8, |e, a| {
+        counted::<BASE_TESTS>(e, a);
+        ret(e.mem.u32(a[0] + BASE_TEST_ANSWER))
+    });
+    e.register(VT_FN + 0x22c, |e, a| {
+        counted::<SLOT_22C>(e, a);
+        ret(1)
+    });
+    let base_vt = e.mem.alloc(0x100);
+    e.mem.set_u32(base_vt + 0xf8, VT_FN + 0xf8);
+    let mut items = vec![];
+    let mut node = cell + 0xac;
+    while node != 0 {
+        let item = e.mem.u32(node);
+        if item != 0 && e.mem.u32(item + 0x20) != 0 {
+            items.push(item);
+        }
+        node = e.mem.u32(node + 4);
+    }
+    let mut node = cell + 0xac;
+    for (i, item) in items.iter().enumerate() {
+        e.mem.set_u32(node, *item);
+        let base = e.mem.u32(item + 0x20);
+        e.mem.set_u32(base, base_vt);
+        e.mem.set_u32(base + BASE_TEST_ANSWER, (i % 2) as u32);
+        let vt = e.mem.u32(*item);
+        e.mem.set_u32(vt + 0x22c, VT_FN + 0x22c);
+        if i + 1 == items.len() {
+            e.mem.set_u32(node + 4, 0);
+        } else {
+            node = e.mem.u32(node + 4);
+        }
+    }
+    if items.is_empty() {
+        e.mem.set_u32(node, 0);
+        e.mem.set_u32(node + 4, 0);
+    }
+    cell
+}
+
 const SEEDS: &[u32] = &[
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
     26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
@@ -409,6 +506,87 @@ fn references_after_load() {
     .setup(|e, case| vec![world(e, case.word(0)), case.word(1)])
     .run()
     .assert_same();
+}
+
+/// The pass against its translation where the reattach check and the restore see the list: the
+/// check answers 1 and 0, and the pass hands each on to the restore.
+#[test]
+fn references_after_load_with_the_list_in_sight() {
+    Diff::new(entry!(
+        0x0054_bcf0,
+        cell_refs::references_after_load(u32, u8)
+    ))
+    .family(&CELL_REFS)
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
+    .goes_by_address(&[0x0054_1ac0, 0x0054_1ae0])
+    .goes_by_address(&[0x0040_b460, 0x008d_6f30])
+    .goes_by_address(&[0x0042_ce10])
+    .ignore_calls(QUEUE_INLINED)
+    .ignore_calls(&[
+        0x0042_ce10,
+        0x005d_43c0,
+        0x0040_1170,
+        0x0045_2440,
+        0x0045_2460,
+        0x0062_4700,
+        0x0096_04f0,
+    ])
+    .inputs(&[Input::Of(SEEDS), Input::Of(DETACHES), Input::Flag])
+    .max_cases(SEEDS.len() * 4)
+    .setup(|e, case| vec![walked_world(e, case.word(0), case.word(1)), case.word(2)])
+    .run()
+    .assert_same();
+}
+
+/// Where the list is in sight, the seeds' cells hold references, the reattach check walks them
+/// (asking persistence with no detach time; zones and time checks with one), answers 1 and 0, and
+/// the pass hands that answer to the restore (`00550c60`'s word), whose walk tests base forms that
+/// are actor bases and ones that are not.
+#[test]
+fn the_list_in_sight_reaches_both_answers_and_the_walks() {
+    let mut handed = [0u32; 2];
+    let (mut persist, mut zones, mut times, mut cleared, mut tests, mut slot_22c) =
+        (0, 0, 0, 0, 0, 0);
+    for &seed in SEEDS {
+        for (i, &detach) in DETACHES.iter().enumerate() {
+            let mut e = Engine::new_untyped_for_test();
+            let cell = walked_world(&mut e, seed, detach);
+            e.register(0x0044_4850, queue_reference);
+            e.call_log = Some(vec![]);
+            e.call(0x0054_bcf0, &args![cell, 0u32]);
+            let log = e.call_log.take().unwrap_or_default();
+            let expected = u32::from(i == 0);
+            let words: Vec<u32> = log
+                .iter()
+                .filter(|(a, _)| *a == 0x0055_0c60)
+                .map(|(_, w)| w[1])
+                .collect();
+            assert_eq!(words, [expected], "seed {seed}, detach {detach}");
+            if e.mem.u32(cell + 0xac) != 0 {
+                handed[i] += 1;
+            }
+            let n = |k: u32| e.mem.u32(COUNTS + 4 * k);
+            persist += n(PERSIST_ASKS);
+            zones += n(ZONE_ASKS);
+            times += n(TIME_CHECKS);
+            cleared += n(DETACH_CLEARED);
+            tests += n(BASE_TESTS);
+            slot_22c += n(SLOT_22C);
+        }
+    }
+    assert!(
+        handed.iter().all(|n| *n > 0),
+        "non-empty cells handed 1 and 0: {handed:?}"
+    );
+    assert!(
+        persist > 0 && zones > 0 && times > 0 && cleared > 0,
+        "persist {persist}, zones {zones}, time checks {times}, cleared {cleared}"
+    );
+    assert!(
+        tests > slot_22c && slot_22c > 0,
+        "base tests {tests}, slot 0x22c {slot_22c}"
+    );
 }
 
 /// The worlds the seeds make reach every branch the pass has, checked on the translation (so a
