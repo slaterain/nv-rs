@@ -493,6 +493,31 @@ fn denormal_scale_reference(e: &mut Engine) -> u32 {
     r
 }
 
+/// `GetScale` of a creature of a quiet NaN scale (`0x7fc00000`) on a reference of a signalling NaN
+/// scale (`0x7fa00001`): the reference's is quieted by its `FLD dword` and is the product's NaN
+/// (`0x7fe00001`).
+#[test]
+fn scale_of_two_nans() {
+    Diff::new(entry!(0x0056_7400, refr_ownership::scale(u32) -> f32))
+        .case()
+        .allow_nan_payloads()
+        .setup(|e, _| {
+            let r = denormal_scale_reference(e);
+            let creature = e.mem.u32(r + BASE);
+            e.mem.set_u32(creature + F_CREATURE_SCALE, 0x7fc0_0000);
+            e.mem.set_u32(r + SCALE, 0x7fa0_0001);
+            vec![r]
+        })
+        .run()
+        .assert_same();
+    let mut e = Engine::new_untyped_for_test();
+    let r = denormal_scale_reference(&mut e);
+    let creature = e.mem.u32(r + BASE);
+    e.mem.set_u32(creature + F_CREATURE_SCALE, 0x7fc0_0000);
+    e.mem.set_u32(r + SCALE, 0x7fa0_0001);
+    assert_eq!(refr_ownership::scale(&mut e, r).to_bits(), 0x7fe0_0001);
+}
+
 /// `GetScale` on [`denormal_scale_reference`] against its translation under both threads' control
 /// words, and the native result's bits under each.
 #[test]

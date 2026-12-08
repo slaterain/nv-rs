@@ -1855,7 +1855,8 @@ pub fn tes_object_refr_get_script_variables(e: &mut Engine, this: Ptr<TESObjectR
 /// times the base form's own scale for the base form types 0x2a
 /// (`00944300`) and 0x2b (`00567470`); the plain `fRefScale` otherwise.
 pub fn tes_object_refr_get_scale(e: &mut Engine, this: Ptr<TESObjectREFR>) -> f32 {
-    let mut scale = e.get(this, TESObjectREFR::fRefScale);
+    // `FLD dword` then `FSTP dword` into a local: a signalling NaN comes out quiet.
+    let mut scale = engine_core::x87::x87_quiet(e.get(this, TESObjectREFR::fRefScale));
     let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
     if base != 0 {
         let own = match e.call(FORM_TYPE, &args![base]).u32() {
@@ -8045,6 +8046,17 @@ mod tests {
             let scale = e.call(0x0056_7400, &args![refr]).f32();
             assert_eq!(scale.to_bits(), expected, "control word {word:04x}");
         }
+        // Two NaNs: the reference's signalling NaN comes out of `FLD dword` quiet and is the
+        // product's (`0x7fe00001`), not the creature's quiet NaN.
+        let mut e = ownership_engine();
+        let refr = ownership_refr(&mut e, 0x2b);
+        let base = e.mem.alloc(0x140);
+        e.mem.set_u8(base + 4, 0x2b);
+        e.mem.set_u32(base + 0x13c, 0x7fc0_0000);
+        e.mem.set_u32(refr.addr() + 0x20, base);
+        e.mem.set_u32(refr.addr() + 0x3c, 0x7fa0_0001);
+        let scale = e.call(0x0056_7400, &args![refr]).f32();
+        assert_eq!(scale.to_bits(), 0x7fe0_0001);
     }
 
     // ---- 00567770, 00567790, 005678a0 -------------------------------------
