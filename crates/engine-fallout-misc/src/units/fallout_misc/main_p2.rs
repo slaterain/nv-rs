@@ -178,6 +178,9 @@ const WORLD_OBJECT: u32 = 0x011d_ea10;
 const PLAYER_OBJECT: u32 = 0x011d_ea3c;
 /// Integer setting; above 1, the extra worker threads run.
 const SETTING_THREADS: u32 = 0x011c_3ea4;
+/// `00713d80`: the AI linear task threads' manager (its two worker slots, the running byte's
+/// owner; `run_008c7790`).
+const AI_TASK_THREADS: u32 = 0x0071_3d80;
 /// The `NiPointer` holding the root object (`0x011deb7c`).
 const ROOT_POINTER: u32 = 0x011d_eb7c;
 /// The `NiPointer` holding the menu-background render target (`0x011ded3c`).
@@ -299,6 +302,27 @@ pub fn fn_008705d0(e: &mut Engine, this: Ptr) {
     e.call(0x0086_f890, &args![this]);
     if setting_dword(e, SETTING_THREADS) > 1 {
         e.call(0x0055_2570, &args![]);
+    }
+    e.call(0x0086_f670, &args![this]);
+}
+
+/// [`fn_008705d0`] with the fixes preset's `NV_SCRIPTS_AFTER_AI_TASKS` (`host::fixes`): with real
+/// threads, before the frame's scripts (`0086f670`, every object and quest script through
+/// `00455490`) main waits until the AI linear task threads it kicked this frame (`008c78c0`, from
+/// `0086e650`) have finished their runs, and leaves their done semaphores to `008c7990`
+/// (`run_008c7790::wait_for_threads_leaving_their_counts`, on the manager `00713d80` answers). The
+/// exe waits for them only after the scripts and relies on their being done long before. Stepped
+/// threads take turns already: there it runs as [`fn_008705d0`].
+pub fn fn_008705d0_scripts_after_ai_tasks(e: &mut Engine, this: Ptr) {
+    use crate::units::fallout_ai::run_008c7790::wait_for_threads_leaving_their_counts;
+    e.call(0x0086_f640, &args![this]);
+    e.call(0x0086_f890, &args![this]);
+    if setting_dword(e, SETTING_THREADS) > 1 {
+        e.call(0x0055_2570, &args![]);
+    }
+    if e.real.is_some() {
+        let manager = e.call(AI_TASK_THREADS, &args![]).u32();
+        wait_for_threads_leaving_their_counts(e, manager);
     }
     e.call(0x0086_f670, &args![this]);
 }
@@ -5612,6 +5636,204 @@ mod tests {
             addrs(&log),
             vec![0x0086_f640, 0x0086_f890, SETTING_DWORD_PTR, 0x0086_f670]
         );
+    }
+
+    /// The row `NV_SCRIPTS_AFTER_AI_TASKS` on stepped threads: `008705d0`'s calls, with the AI
+    /// threads kicked (`011dfa19` set) and with one thread or several.
+    #[test]
+    fn scripts_after_ai_tasks_row_makes_the_exe_s_calls_on_stepped_threads() {
+        const ROW: u32 = 0x0300_0000;
+        let mut r = Rig::new();
+        let (_, f) = entry!(0x0300_0000, fn_008705d0_scripts_after_ai_tasks(Ptr));
+        r.e.register(ROW, f);
+        let this = r.object(0x10);
+        r.e.set_global(0x011d_fa19, 1u8);
+        for threads in [2, 1] {
+            r.setting(SETTING_DWORD_PTR, &[threads]);
+            let (_, exe) = r.run(0x008705d0, &args![this]);
+            r.setting(SETTING_DWORD_PTR, &[threads]);
+            let (_, row) = r.run(ROW, &args![this]);
+            assert_eq!(row, exe, "{threads} threads");
+        }
+    }
+
+    /// The row `NV_SCRIPTS_AFTER_AI_TASKS` with real threads: one AI worker slot whose run
+    /// releases its done semaphore after a sleep (`ScriptsAfterAiTasks::SLOW`) or once main's
+    /// scripts set the gate event (`GATED`). Vanilla's `008705d0` runs the scripts while the
+    /// kicked run is unfinished; the row's runs them once it has finished and leaves the
+    /// semaphore's count to `008c7990`; with no run kicked (`011dfa19` clear) the row does not wait.
+    #[test]
+    fn scripts_after_ai_tasks_row_runs_the_scripts_after_the_kicked_runs() {
+        let s = ScriptsAfterAiTasks::run(false, true, ScriptsAfterAiTasks::GATED);
+        assert_eq!(
+            s.done_at_scripts, 0,
+            "vanilla: the scripts ran during the run"
+        );
+        assert_eq!(
+            s.done_after,
+            (true, false),
+            "vanilla: the run's one release"
+        );
+        let s = ScriptsAfterAiTasks::run(true, true, ScriptsAfterAiTasks::SLOW);
+        assert_eq!(
+            s.done_at_scripts, 1,
+            "the row: the scripts ran after the run"
+        );
+        assert_eq!(s.done_after, (true, false), "the row took nothing");
+        let s = ScriptsAfterAiTasks::run(true, false, ScriptsAfterAiTasks::GATED);
+        assert_eq!(s.done_at_scripts, 0, "no run kicked: no wait");
+        assert_eq!(s.done_after, (true, false));
+    }
+
+    /// One frame's `008705d0` for [`scripts_after_ai_tasks_row_runs_the_scripts_after_the_kicked_runs`].
+    struct ScriptsAfterAiTasks {
+        /// Whether the done semaphore had its count when the scripts (`0086f670`) ran.
+        done_at_scripts: u32,
+        /// After the run ended: whether a wait with a timeout of 0 took the done semaphore, and
+        /// whether a second one did.
+        done_after: (bool, bool),
+    }
+
+    impl ScriptsAfterAiTasks {
+        /// The AI manager (`00713d80`'s answer), its worker (its done semaphore's handle at
+        /// +0x40), the words the test's functions share, the setting value and the functions.
+        const MANAGER: u32 = 0x0300_0000;
+        const WORKER: u32 = 0x0300_0100;
+        const SHARED: u32 = 0x0300_0800;
+        const SETTING_VALUE: u32 = 0x0300_0900;
+        const WORKER_RUN: u32 = 0x0300_0a00;
+        /// The worker's kinds (`SHARED + 0x20`).
+        const SLOW: u32 = 0;
+        const GATED: u32 = 1;
+
+        /// `SHARED`: +0 the scripts' runs, +4 the done semaphore's state when they ran, +8 the
+        /// gate event, +0xc the done semaphore, +0x10.. the import slots `SetEvent`,
+        /// `WaitForSingleObject`, `ReleaseSemaphore`, `Sleep`, +0x20 the worker's kind.
+        fn run(row: bool, kicked: bool, kind: u32) -> ScriptsAfterAiTasks {
+            fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
+                Ret::default()
+            }
+            fn setting(_: &mut Engine, _: &[u32]) -> Ret {
+                Ret {
+                    eax: ScriptsAfterAiTasks::SETTING_VALUE,
+                    ..Ret::default()
+                }
+            }
+            fn manager(_: &mut Engine, _: &[u32]) -> Ret {
+                Ret {
+                    eax: ScriptsAfterAiTasks::MANAGER,
+                    ..Ret::default()
+                }
+            }
+            fn scripts(e: &mut Engine, _: &[u32]) -> Ret {
+                let p = ScriptsAfterAiTasks::SHARED;
+                let done = e.mem.u32(p + 0xc);
+                let available = engine_core::units::platform::signalled(e, done);
+                e.mem.set_u32(p + 4, u32::from(available));
+                e.mem.set_u32(p, e.mem.u32(p) + 1);
+                let (set_event, gate) = (e.mem.u32(p + 0x10), e.mem.u32(p + 8));
+                e.call(set_event, &args![gate]);
+                Ret::default()
+            }
+            fn worker_run(e: &mut Engine, a: &[u32]) -> Ret {
+                let p = a[0];
+                let (wait, release, sleep) = (
+                    e.mem.u32(p + 0x14),
+                    e.mem.u32(p + 0x18),
+                    e.mem.u32(p + 0x1c),
+                );
+                if e.mem.u32(p + 0x20) == ScriptsAfterAiTasks::GATED {
+                    e.call(wait, &args![e.mem.u32(p + 8), 0xffff_ffffu32]);
+                } else {
+                    e.call(sleep, &args![30u32]);
+                }
+                e.call(release, &args![e.mem.u32(p + 0xc), 1u32, 0u32]);
+                Ret::default()
+            }
+
+            let mut e = Engine::new();
+            for page in (0x0100_0000u32..0x0130_0000).step_by(0x1000) {
+                e.map(page, 0x1000);
+            }
+            e.map(0x0300_0000, 0x1000);
+            let names: Vec<&'static str> = engine_core::units::platform::imports()
+                .iter()
+                .map(|(_, name, _)| *name)
+                .collect();
+            let imports: Vec<engine_core::exe::Import> = engine_core::units::platform::imports()
+                .iter()
+                .zip(0u32..)
+                .map(|((dll, name, _), i)| engine_core::exe::Import {
+                    dll: dll.to_string(),
+                    name: name.to_string(),
+                    slot: 0x00fd_f000 + 4 * i,
+                })
+                .collect();
+            e.map(0x00fd_f000, 0x2000);
+            e.register_imports(&imports);
+            let slot = |name: &str| {
+                let i = names.iter().position(|n| *n == name).expect("an import");
+                0x00fd_f000 + 4 * i as u32
+            };
+            for at in [0x0086_f640, 0x0086_f890, 0x0055_2570] {
+                e.register(at, nothing);
+            }
+            e.register(SETTING_DWORD_PTR, setting);
+            e.register(AI_TASK_THREADS, manager);
+            e.register(0x0086_f670, scripts);
+            e.register(Self::WORKER_RUN, worker_run);
+            let (at, f) = if row {
+                entry!(0x008705d0, fn_008705d0_scripts_after_ai_tasks(Ptr))
+            } else {
+                entry!(0x008705d0, fn_008705d0(Ptr))
+            };
+            e.register(at, f);
+            e.start_real_clock();
+            engine_core::real_threads::start(&mut e).expect("real threads on");
+
+            let p = Self::SHARED;
+            let gate = e
+                .call(slot("CreateEventA"), &args![0u32, 1u32, 0u32, 0u32])
+                .eax;
+            let done = e
+                .call(slot("CreateSemaphoreA"), &args![0u32, 0u32, 1u32, 0u32])
+                .eax;
+            e.mem.set_u32(p + 8, gate);
+            e.mem.set_u32(p + 0xc, done);
+            for (name, i) in [
+                "SetEvent",
+                "WaitForSingleObject",
+                "ReleaseSemaphore",
+                "Sleep",
+            ]
+            .into_iter()
+            .zip(0u32..)
+            {
+                e.mem.set_u32(p + 0x10 + 4 * i, slot(name));
+            }
+            e.mem.set_u32(p + 0x20, kind);
+            e.mem.set_u32(Self::MANAGER, Self::WORKER);
+            e.mem.set_u32(Self::WORKER + 0x40, done);
+            e.mem.set_u32(Self::SETTING_VALUE, 1);
+            e.set_global(0x011d_fa19, u8::from(kicked));
+
+            let wait = slot("WaitForSingleObject");
+            let thread = e
+                .call(
+                    slot("CreateThread"),
+                    &args![0u32, 0u32, Self::WORKER_RUN, p, 0u32, 0u32],
+                )
+                .eax;
+            assert_ne!(thread, 0);
+            e.call(0x0087_05d0, &args![0x0300_0f00u32]);
+            assert_eq!(e.mem.u32(p), 1, "the scripts ran once");
+            assert_eq!(e.call(wait, &args![thread, 0xffff_ffffu32]).eax, 0);
+            let took = |e: &mut Engine| e.call(wait, &args![done, 0u32]).eax == 0;
+            ScriptsAfterAiTasks {
+                done_at_scripts: e.mem.u32(p + 4),
+                done_after: (took(&mut e), took(&mut e)),
+            }
+        }
     }
 
     #[test]

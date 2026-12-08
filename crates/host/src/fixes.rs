@@ -67,6 +67,7 @@ pub static FIXES: &[Fix] = &[
     crate::grid_shift_wait::FIX,
     TEXTURE_READ_FIRST,
     crate::cell_entry_wait::FIX,
+    SCRIPTS_AFTER_AI_TASKS,
     crate::cell_offsets::FIX,
     FACIAL_HAIR_BY_RACE_FOLDER,
     crate::patch_data::STRIP_LOD_WATER,
@@ -94,6 +95,39 @@ pub const IO_WAIT_ENDS_ON_COMPLETION: Fix = Fix {
 fn install_io_wait(e: &mut Engine) {
     use engine::units::bsmain::iomanager::fn_00c3dfa0_waking_early;
     let (at, f) = engine::entry!(0x00c3_dfa0, fn_00c3dfa0_waking_early(Ptr, i32));
+    e.register(at, f);
+}
+
+/// Scripts after the AI tasks: with real threads the main loop body (`0086e650`) kicks the two AI
+/// linear task threads (`008c78c0` at `0086ec87`), renders, and runs every object and quest script
+/// (`008705d0` -> `0086f670` -> `00455490`) before it waits for the threads (`008c7990` at
+/// `0086ee4e`). On Windows their few milliseconds are done long before main's scripts; here they
+/// overlap them, and the second thread's physics step (`008c7f50` -> `00453550` ->
+/// `hkpWorld::stepDeltaTime`) and a script moving a node (360 Movement's `SetNifBlockRotation`:
+/// `00c65b00` -> `bhkRigidBody::SetPosRot` `00c8d1d0` -> `00ca8700`) change the Havok world's
+/// critical-operation count (`hkpWorld` +0x94) at once without a lock. A lost update leaves the
+/// count held by nobody, and the world's pending operations then queue themselves again for good:
+/// the guest stack fills in `00cf7c10`, or `00cb5570`'s merges loop forever. With the row,
+/// `008705d0` waits before `0086f670` until each worker kicked this frame has released its done
+/// semaphore, without taking it, so `008c7990` goes on as before
+/// (`engine::units::fallout_misc::main_p2::fn_008705d0_scripts_after_ai_tasks`): the order the
+/// game relies on. A frame that kicked none does not wait (`011dfa19` clear), and with stepped
+/// threads, where the workers take turns, nothing changes. Between the kick and the scripts no
+/// worker waits for main: the workers wait only on each other's stage events (`008c7a70`) and on
+/// the semaphore at `011dfafc`, which main releases at the end of its drawing (`008c80e0(0)` in
+/// `0086ff70`, before `008705d0`), and main holds no lock at the wait. Vanilla runs the scripts
+/// while the workers run.
+pub const SCRIPTS_AFTER_AI_TASKS: Fix = Fix {
+    name: "scripts after the AI tasks",
+    env: "NV_SCRIPTS_AFTER_AI_TASKS",
+    addresses: &[0x0087_05d0],
+    summary: "the frame's scripts wait for the AI threads' work of the frame, as they come after it on the original's hardware, so a script moving an object can no longer meet the physics step and freeze or stop the game",
+    install: install_scripts_after_ai_tasks,
+};
+
+fn install_scripts_after_ai_tasks(e: &mut Engine) {
+    use engine::units::fallout_misc::main_p2::fn_008705d0_scripts_after_ai_tasks;
+    let (at, f) = engine::entry!(0x0087_05d0, fn_008705d0_scripts_after_ai_tasks(Ptr));
     e.register(at, f);
 }
 
