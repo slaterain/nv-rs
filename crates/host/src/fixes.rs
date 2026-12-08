@@ -251,7 +251,10 @@ fn install_texture_read_first(e: &mut Engine) {
 /// `engine::units::fallout_shared_facegen::bsfacegenmanager::fn_00651b50_rechecking_before_insert`,
 /// which looks the key up again under the face-gen lock before it inserts and answers the entry
 /// already there, if any; it holds that lock across the look-up and the insert only (which take it
-/// anyway), never across the build, and adds no lock order. Vanilla asks the FaceGen manager under
+/// anyway), never across the build, and adds no lock order. It also makes a missing model map (the
+/// manager's +0x1194, null until the first face load) under that lock and hands it over only once
+/// it is set up, so two first loads at once make one map rather than each storing its own and
+/// dropping the other's entries. Vanilla asks the FaceGen manager under
 /// the part lock and inserts without looking again.
 pub const PART_LOCK_BEFORE_FACE_GEN: Fix = Fix {
     name: "part lock left before face-gen loads",

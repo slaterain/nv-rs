@@ -1175,7 +1175,9 @@ pub fn fn_00651b50(
 /// `BipedAnim::LoadFaceGenModel` (`004ae790`) no longer holds the biped part lock here, so two
 /// threads can build the same key at once, and the exe's insert (`0064ffd0`) would replace the
 /// first thread's entry and drop the model that thread was answered. The lock is held across
-/// the look-up and the insert only (both take it themselves), never across the build.
+/// the look-up and the insert only (both take it themselves), never across the build. A missing
+/// model map is likewise tested for, made and handed to the manager under the lock, its words
+/// set first, and the lock is left before the look-up.
 #[allow(clippy::too_many_arguments)]
 pub fn fn_00651b50_rechecking_before_insert(
     e: &mut Engine,
@@ -1208,7 +1210,9 @@ fn find_or_make(
                 return 0;
             }
             let manager = bs_face_gen_manager_get_instance(e);
-            if e.mem.u32(manager.wrapping_add(0x1194)) == 0 {
+            if recheck {
+                make_the_map_under_the_lock(e, manager);
+            } else if e.mem.u32(manager.wrapping_add(0x1194)) == 0 {
                 let block = e.call(ALLOCATE_PLAIN, &args![0x24u32]).u32();
                 let map = if block != 0 {
                     fn_0064fd80(e, Ptr::new(block)).addr()
@@ -1273,6 +1277,30 @@ fn find_or_make(
             pointer_get(e, model)
         })
     })
+}
+
+/// The model map made as [`fn_00651b50`] makes it when the manager has none, but under the
+/// face-gen lock, the null test included, and handed to the manager (+0x1194) only once its two
+/// words are set, so two threads that both find none make one map between them (the exe stores
+/// the new map first and tests without the lock: the second store would drop the first map and
+/// the entries already in it).
+fn make_the_map_under_the_lock(e: &mut Engine, manager: u32) {
+    e.call(FACE_GEN_SECTION_ENTER, &args![]);
+    if e.mem.u32(manager.wrapping_add(0x1194)) == 0 {
+        let block = e.call(ALLOCATE_PLAIN, &args![0x24u32]).u32();
+        let map = if block != 0 {
+            fn_0064fd80(e, Ptr::new(block)).addr()
+        } else {
+            0
+        };
+        for (index, source) in [(0u32, 0x011d_59f4u32), (1, 0x011d_5afc)] {
+            let value = e.call(0x0045_03f0, &args![source]).u32();
+            fn_006508e0(e, Ptr::new(map), index, value);
+        }
+        let manager = bs_face_gen_manager_get_instance(e);
+        e.mem.set_u32(manager.wrapping_add(0x1194), map);
+    }
+    e.call(FACE_GEN_SECTION_LEAVE, &args![]);
 }
 
 /// A found model without a second name gets `0065a760` with `second_key` (when there is one).
@@ -5081,38 +5109,47 @@ mod b049_tests {
         assert!(calls_to(&e, 0x0065_9c70).is_empty());
     }
 
+    /// What a part lock row test saw, in order: a name, a value and the face-gen lock's depth
+    /// at that moment.
+    type Seen = std::rc::Rc<std::cell::RefCell<Vec<(&'static str, u32, u32)>>>;
+
+    fn depth(e: &Engine) -> u32 {
+        e.mem.u32(FACE_GEN_LOCK_DEPTH)
+    }
+
     /// `NiPointer` helpers that count references at +4 of the object; an entry
-    /// (`MODEL_MAP_ENTRY_VTABLE`) whose count reaches 0 lets go of its model (+8). The answer
-    /// lists every object whose count reached 0, in order.
-    fn counted_pointers(e: &mut Engine) -> std::rc::Rc<std::cell::RefCell<Vec<u32>>> {
-        type Released = std::rc::Rc<std::cell::RefCell<Vec<u32>>>;
+    /// (`MODEL_MAP_ENTRY_VTABLE`) whose count reaches 0 lets go of its model (+8). `seen` gets
+    /// `("released", object)` for each object whose count reaches 0, `("lookup", key)` for
+    /// each look-up of the map (which assigns the found entry to the `NiPointer` it is given)
+    /// and `("left", 0)` each time the face-gen lock is left for good.
+    fn counted_pointers(e: &mut Engine) -> Seen {
         fn hold(e: &mut Engine, object: u32) {
             if object != 0 {
                 let count = e.mem.u32(object + 4);
                 e.mem.set_u32(object + 4, count + 1);
             }
         }
-        fn let_go(e: &mut Engine, object: u32, released: &Released) {
+        fn let_go(e: &mut Engine, object: u32, seen: &Seen) {
             if object == 0 {
                 return;
             }
             let count = e.mem.u32(object + 4) - 1;
             e.mem.set_u32(object + 4, count);
             if count == 0 {
-                released.borrow_mut().push(object);
+                seen.borrow_mut().push(("released", object, depth(e)));
                 if e.mem.u32(object) == MODEL_MAP_ENTRY_VTABLE {
                     let model = e.mem.u32(object + 8);
-                    let_go(e, model, released);
+                    let_go(e, model, seen);
                 }
             }
         }
-        fn assign(e: &mut Engine, slot: u32, object: u32, released: &Released) {
+        fn assign(e: &mut Engine, slot: u32, object: u32, seen: &Seen) {
             let old = e.mem.u32(slot);
             hold(e, object);
             e.mem.set_u32(slot, object);
-            let_go(e, old, released);
+            let_go(e, old, seen);
         }
-        let released: Released = Default::default();
+        let seen: Seen = Default::default();
         e.register(POINTER_CONSTRUCT, |e, a| {
             hold(e, a[1]);
             e.mem.set_u32(a[0], a[1]);
@@ -5124,25 +5161,26 @@ mod b049_tests {
             e.mem.set_u32(a[0], object);
             Ret::default()
         });
-        let r = released.clone();
+        let s = seen.clone();
         e.register_double(POINTER_ASSIGN, move |e, a| {
-            assign(e, a[0], a[1], &r);
+            assign(e, a[0], a[1], &s);
             Ret::default()
         });
-        let r = released.clone();
+        let s = seen.clone();
         e.register_double(POINTER_ASSIGN_POINTER, move |e, a| {
             let object = e.mem.u32(a[1]);
-            assign(e, a[0], object, &r);
+            assign(e, a[0], object, &s);
             Ret::default()
         });
-        let r = released.clone();
+        let s = seen.clone();
         e.register_double(POINTER_DESTRUCT, move |e, a| {
             let object = e.mem.u32(a[0]);
-            let_go(e, object, &r);
+            let_go(e, object, &s);
             Ret::default()
         });
-        // The look-up assigns the found entry to the `NiPointer` it is given.
+        let s = seen.clone();
         e.register_double(MAP_LOOKUP, move |e, a| {
+            s.borrow_mut().push(("lookup", a[1], depth(e)));
             let mut item = e.mem.u32(e.mem.u32(a[0] + 8));
             while item != 0 {
                 if e.mem.u32(item + 4) == a[1] {
@@ -5154,31 +5192,46 @@ mod b049_tests {
             }
             0u32.into_ret()
         });
-        released
+        let s = seen.clone();
+        e.register_double(LOCK_RELEASE, move |e, _| {
+            if depth(e) == 1 {
+                s.borrow_mut().push(("left", 0, 0));
+            }
+            Ret::default()
+        });
+        seen
+    }
+
+    /// An engine for the part lock row's tests: a model map in the manager, the map's callees
+    /// stubbed, counted `NiPointer`s ([`counted_pointers`]).
+    fn part_lock_row_engine() -> (Engine, u32, Seen) {
+        let mut e = engine();
+        stub(
+            &mut e,
+            &[
+                MODEL_MAP_TOUCH,
+                MODEL_ATTACH_0065BF80,
+                MODEL_ATTACH_0065C2C0,
+                ENTRY_BASE_CONSTRUCT,
+            ],
+        );
+        answer(&mut e, FRAME_COUNTER, 1);
+        let seen = counted_pointers(&mut e);
+        let map = model_map(&mut e);
+        with_manager(&mut e, map);
+        (e, map, seen)
     }
 
     /// The part lock row (#1474): two threads miss the same key and both build. Here the build
     /// (`00659c70`) stands for the other thread putting its model into the map meanwhile (an
     /// entry held by the map, its model held by the entry). With the row the second caller
-    /// answers that model, which stays in the map, and drops only its own new one; the exe's
-    /// insert replaces the entry and lets go of the model the other thread was answered.
+    /// answers that model, which stays in the map, and drops only its own new one, after the
+    /// face-gen lock is left; the exe's insert replaces the entry and lets go of the model the
+    /// other thread was answered.
     #[test]
     fn part_lock_row_answers_the_model_another_thread_put_in_the_map_meanwhile() {
         for row in [false, true] {
-            let mut e = engine();
-            stub(
-                &mut e,
-                &[
-                    MODEL_MAP_TOUCH,
-                    MODEL_ATTACH_0065BF80,
-                    MODEL_ATTACH_0065C2C0,
-                    ENTRY_BASE_CONSTRUCT,
-                ],
-            );
-            answer(&mut e, FRAME_COUNTER, 1);
-            let released = counted_pointers(&mut e);
-            let map = model_map(&mut e);
-            with_manager(&mut e, map);
+            let (mut e, map, seen) = part_lock_row_engine();
             let theirs = e.mem.alloc(0x10);
             e.mem.set_u32(theirs, 0x0106_5af4);
             e.mem.set_u32(theirs + 4, 1);
@@ -5187,9 +5240,9 @@ mod b049_tests {
             e.mem.set_u32(their_entry + 4, 1);
             e.mem.set_u32(their_entry + 8, theirs);
             let built = std::rc::Rc::new(std::cell::Cell::new(0u32));
-            let seen = built.clone();
+            let made = built.clone();
             e.register_double(0x0065_9c70, move |e, a| {
-                seen.set(a[0]);
+                made.set(a[0]);
                 let item = e.mem.alloc(12);
                 e.mem.set_u32(item + 4, 0x55);
                 e.mem.set_u32(item + 8, their_entry);
@@ -5203,23 +5256,112 @@ mod b049_tests {
             };
             let ours = built.get();
             assert_ne!(ours, 0);
-            let released = released.borrow().clone();
-            let mut once = released.clone();
+            let released: Vec<(u32, u32)> = seen
+                .borrow()
+                .iter()
+                .filter(|(what, _, _)| *what == "released")
+                .map(|(_, object, depth)| (*object, *depth))
+                .collect();
+            let mut once: Vec<u32> = released.iter().map(|(object, _)| *object).collect();
             once.sort_unstable();
             once.dedup();
             assert_eq!(once.len(), released.len(), "released twice: {released:x?}");
-            assert_eq!(e.mem.u32(FACE_GEN_LOCK_DEPTH), 0);
+            assert_eq!(depth(&e), 0);
             let item = e.mem.u32(e.mem.u32(map + 0xc));
             if row {
                 assert_eq!(answered, theirs);
-                assert_eq!(released, vec![ours]);
+                assert_eq!(released, vec![(ours, 0)]);
                 assert_eq!(e.mem.u32(item + 8), their_entry);
                 assert_eq!(e.mem.u32(theirs + 4), 1);
             } else {
                 assert_eq!(answered, ours);
-                assert_eq!(released, vec![their_entry, theirs]);
+                let objects: Vec<u32> = released.iter().map(|(object, _)| *object).collect();
+                assert_eq!(objects, vec![their_entry, theirs]);
             }
         }
+    }
+
+    /// The part lock row: with no other thread's model, the look-up made again after the build
+    /// and the insert happen within one hold of the face-gen lock (the exe leaves it between
+    /// them), and the built model goes into the map.
+    #[test]
+    fn part_lock_row_looks_up_again_and_inserts_in_one_hold_of_the_face_gen_lock() {
+        let (mut e, map, seen) = part_lock_row_engine();
+        answer(&mut e, 0x0065_9c70, 1);
+        let s = seen.clone();
+        e.register_double(0x710c, move |e, a| {
+            s.borrow_mut().push(("store", a[2], depth(e)));
+            e.mem.set_u32(a[1] + 4, a[2]);
+            e.mem.set_u32(a[1] + 8, a[3]);
+            Ret::default()
+        });
+        let answered =
+            fn_00651b50_rechecking_before_insert(&mut e, 0x55, 0, 0, 0, 1, 0xffff_ffff, 0);
+        assert_ne!(answered, 0);
+        assert_eq!(
+            *seen.borrow(),
+            vec![
+                ("lookup", 0x55, 1),
+                ("left", 0, 0),
+                ("lookup", 0x55, 2),
+                ("store", 0x55, 2),
+                ("left", 0, 0),
+            ]
+        );
+        let entry = e.mem.u32(e.mem.u32(e.mem.u32(map + 0xc)) + 8);
+        assert_eq!(e.mem.u32(entry + 8), answered);
+        assert_eq!(depth(&e), 0);
+    }
+
+    /// The part lock row: a manager without a model map gets one made under the face-gen lock,
+    /// its two words set before the manager holds it, and the lock is left only after that.
+    #[test]
+    fn part_lock_row_makes_a_missing_model_map_under_the_face_gen_lock() {
+        let mut e = engine();
+        stub(&mut e, &[MAP_CONSTRUCT]);
+        answer(&mut e, 0x0045_03f0, 0x31);
+        answer(&mut e, MAP_LOOKUP, 0);
+        let manager = with_manager(&mut e, 0);
+        let seen: Seen = Default::default();
+        let s = seen.clone();
+        e.register_double(ALLOCATE_PLAIN, move |e, a| {
+            s.borrow_mut().push(("allocate", a[0], depth(e)));
+            e.mem.alloc(a[0].max(4)).into_ret()
+        });
+        let s = seen.clone();
+        e.register_double(MODEL_MAP_TOUCH, move |e, a| {
+            let words = e.mem.u32(a[0] + 0x18) + e.mem.u32(a[0] + 0x1c);
+            let held = e.mem.u32(manager + 0x1194);
+            s.borrow_mut().push(("touch, held", held, depth(e)));
+            s.borrow_mut().push(("touch, words", words, depth(e)));
+            Ret::default()
+        });
+        let s = seen.clone();
+        e.register_double(LOCK_RELEASE, move |e, _| {
+            if depth(e) == 1 {
+                let held = e.mem.u32(manager + 0x1194);
+                s.borrow_mut().push(("left, held", held, 0));
+            }
+            Ret::default()
+        });
+        fn_00651b50_rechecking_before_insert(&mut e, 0x55, 0, 0, 0, 0, 0, 0);
+        let map = e.mem.u32(manager + 0x1194);
+        assert_ne!(map, 0);
+        assert_eq!(e.mem.u32(map), MODEL_MAP_VTABLE);
+        assert_eq!(e.mem.u32(map + 0x18), 0x31);
+        assert_eq!(e.mem.u32(map + 0x1c), 0x31);
+        assert_eq!(
+            seen.borrow()[..6],
+            [
+                ("allocate", 0x24, 1),
+                ("touch, held", 0, 1),
+                ("touch, words", 0x31 + 0x1000_0000, 1),
+                ("touch, held", 0, 1),
+                ("touch, words", 0x31 + 0x31, 1),
+                ("left, held", map, 0),
+            ]
+        );
+        assert_eq!(depth(&e), 0);
     }
 
     #[test]
