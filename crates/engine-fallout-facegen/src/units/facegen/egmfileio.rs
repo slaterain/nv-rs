@@ -13,8 +13,7 @@ use crate::units::facegen::binaryfile::{
     BSFaceGenBinaryFile, StringArg, MEMORY_MANAGER_FREE, MEMORY_MANAGER_OBJECT, STRING_ASSIGN,
     STRING_NPOS, STRING_TIDY, VECTOR_FIRST, VECTOR_LAST,
 };
-use crate::units::facegen::run_00ab0a80::fn_00ab0a80;
-use crate::units::facegen::run_00ab0d50::{fn_00ab0fd0, resize_from_slot};
+use crate::units::facegen::run_00ab0d50::resize_from_slot;
 use crate::units::facegen::run_00aba3c0::{
     advance_by_address, check, erase_by_address, resize_with_value, with_value_slot, ElementSize,
     ResizeShape,
@@ -181,9 +180,9 @@ pub fn fff_read_egm_file(
         e.call(MORPH_VECTOR_CLEAR, &args![symmetric]);
         e.call(MORPH_VECTOR_CLEAR, &args![asymmetric]);
         let count = e.mem.u32(header + 4);
-        fn_00ab0a30(e, symmetric, count);
+        e.call(0x00ab_0a30, &args![symmetric, count]);
         let count = e.mem.u32(header + 8);
-        fn_00ab0a30(e, asymmetric, count);
+        e.call(0x00ab_0a30, &args![asymmetric, count]);
         let bytes = e.mem.u32(header).wrapping_mul(6);
         let buffer = e
             .call(
@@ -204,7 +203,10 @@ pub fn fff_read_egm_file(
             let ok = index < morph_count(e, vector);
             check(e, ok);
             let vertices = e.mem.u32(header);
-            fn_00ab0b60(e, Ptr::new(morph + MORPH_ELEMENTS), vertices, 0, 0);
+            e.call(
+                0x00ab_0b60,
+                &args![morph + MORPH_ELEMENTS, vertices, 0u32, 0u32],
+            );
             if e.call(BINARY_FILE_READ, &args![file_ptr, scale, 4u32, 1u32])
                 .u8()
                 == 0
@@ -239,7 +241,10 @@ pub fn fff_read_egm_file(
                 .wrapping_mul(MORPH_SIZE)
                 .wrapping_add(e.mem.u32(vector + VECTOR_FIRST));
             let vertices = e.mem.u32(header);
-            fn_00ab0b60(e, Ptr::new(morph + MORPH_ELEMENTS), vertices, 0, 0);
+            e.call(
+                0x00ab_0b60,
+                &args![morph + MORPH_ELEMENTS, vertices, 0u32, 0u32],
+            );
             if e.call(BINARY_FILE_READ, &args![file_ptr, scale, 4u32, 1u32])
                 .u8()
                 == 0
@@ -276,7 +281,7 @@ pub fn fff_read_egm_file(
 pub fn fn_00ab0a30(e: &mut Engine, this: Ptr, count: u32) {
     e.with_stack(MORPH_SIZE, |e, slot| {
         let slot = slot.addr();
-        fn_00ab0a80(e, Ptr::new(slot + MORPH_ELEMENTS));
+        e.call(0x00ab_0a80, &args![slot + MORPH_ELEMENTS]);
         resize_from_slot(e, this, count, slot);
     });
 }
@@ -288,7 +293,9 @@ pub fn fn_00ab0a30(e: &mut Engine, this: Ptr, count: u32) {
 pub fn fn_00ab0b60(e: &mut Engine, this: Ptr, count: u32, value_0: u32, value_1: u32) {
     let shape = ResizeShape {
         size: ElementSize::Divide(6),
-        insert: fn_00ab0fd0,
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00ab_0fd0, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| advance_by_address(ADVANCE_6, e, iterator, count),
         erase: |e, this, result, a, b, c, d| {
             erase_by_address(ERASE_6, e, this, result, a, b, c, d);

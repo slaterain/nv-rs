@@ -57,6 +57,22 @@ fn fill_bytes(
     e.call(FILL_BYTES, &args![destination, count, value]);
 }
 
+/// The 0x58-byte fill `00ab45f0` (`cdecl`, six words), by address.
+fn fill_58(
+    e: &mut Engine,
+    destination: u32,
+    count: u32,
+    value: u32,
+    allocator: u32,
+    a: u32,
+    b: u32,
+) {
+    e.call(
+        0x00ab_45f0,
+        &args![destination, count, value, allocator, a, b],
+    );
+}
+
 /// The 0x58-byte reallocation's destruction of an old element (`0065eb50`, `cdecl`).
 fn destruct_58(e: &mut Engine, element: u32) {
     e.call(DESTRUCT_58, &args![element]);
@@ -181,7 +197,7 @@ pub fn fn_00ab3a40(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             maximum,
             ALLOCATE_58,
             COPY_58,
-            fn_00ab45f0,
+            fill_58,
             COPY_AFTER_58,
             Some(destruct_58),
         );
@@ -204,7 +220,7 @@ pub fn fn_00ab3a40(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             e.call(COPY_58, &args![at, last, at.wrapping_add(span), allocator]);
             let last = e.mem.u32(vector + VECTOR_LAST);
             let missing = count.wrapping_sub(size.count(last.wrapping_sub(at)));
-            fn_00ab45f0(e, last, missing, temporary, allocator, 0, 0);
+            fill_58(e, last, missing, temporary, allocator, 0, 0);
             let last = span.wrapping_add(e.mem.u32(vector + VECTOR_LAST));
             e.mem.set_u32(vector + VECTOR_LAST, last);
             set(e, at, last.wrapping_sub(span));

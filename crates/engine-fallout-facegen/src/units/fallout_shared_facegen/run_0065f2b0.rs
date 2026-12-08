@@ -50,7 +50,10 @@ const BAD_ALLOC_THROW_INFO_01140EF8: u32 = 0x0114_0ef8;
 /// Unnamed: `vector::_Destroy(first, last)` for the 6-byte vector (thiscall, two words, `RET
 /// 8`): [`fn_0065f960`] with the range and the allocator at `+8`.
 pub fn fn_0065f2b0(e: &mut Engine, this: Ptr, first: u32, last: u32) {
-    fn_0065f960(e, first, last, this.addr() + VECTOR_ALLOCATOR);
+    e.call(
+        0x0065_f960,
+        &args![first, last, this.addr() + VECTOR_ALLOCATOR],
+    );
 }
 
 // Translated from 0065f380 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -68,7 +71,7 @@ pub fn fn_0065f380(e: &mut Engine, this: Ptr, count: u32) -> bool {
     if count == 0 {
         return false;
     }
-    if fn_0065f580(e, this) < count {
+    if e.call(0x0065_f580, &args![this]).u32() < count {
         e.call(0x0065_f640, &args![]);
     } else {
         let block = e
@@ -88,7 +91,10 @@ pub fn fn_0065f380(e: &mut Engine, this: Ptr, count: u32) -> bool {
 /// Unnamed: the second 6-byte vector's `_Destroy(first, last)` (thiscall, two words, `RET 8`):
 /// [`fn_0065f9a0`] with the range and the allocator at `+8`.
 pub fn fn_0065f400(e: &mut Engine, this: Ptr, first: u32, last: u32) {
-    fn_0065f9a0(e, first, last, this.addr() + VECTOR_ALLOCATOR);
+    e.call(
+        0x0065_f9a0,
+        &args![first, last, this.addr() + VECTOR_ALLOCATOR],
+    );
 }
 
 // Translated from 0065f430 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -101,7 +107,7 @@ pub fn fn_0065f430(e: &mut Engine, this: Ptr) {
     if e.mem.u32(base + VECTOR_FIRST) != 0 {
         let first = e.mem.u32(base + VECTOR_FIRST);
         let last = e.mem.u32(base + VECTOR_LAST);
-        fn_0065f400(e, this, first, last);
+        e.call(0x0065_f400, &args![this, first, last]);
         let bytes = e
             .mem
             .u32(base + VECTOR_END)
@@ -129,7 +135,7 @@ pub fn fn_0065f550(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 /// Unnamed: the byte allocator's `allocate(count)` (thiscall, one word, `RET 4`; `this` is not
 /// read): [`fn_0065fa30`] with the count and 0, its result returned.
 pub fn fn_0065f7a0(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
-    fn_0065fa30(e, count, 0)
+    e.call(0x0065_fa30, &args![count, 0u32]).u32()
 }
 
 // Translated from 0065f7f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -192,7 +198,7 @@ pub fn fn_0065f9a0(e: &mut Engine, first: u32, last: u32, allocator: u32) {
         last,
         allocator,
         &|e, first, last, allocator, tag| {
-            fn_0065ff00(e, first, last, allocator, tag);
+            e.call(0x0065_ff00, &args![first, last, allocator, tag]);
         },
     );
 }
@@ -283,8 +289,10 @@ fn vector_copy(
     if buy(e, this, count) {
         e.with_stack(0x10, |e, iterators| {
             // `begin()` at +0 (EBP-0x24), `end()` at +8 (EBP-0x1c).
-            let end = fn_0065fd40(e, other, Ptr::new(iterators.addr() + 8)).addr();
-            let begin = fn_0065fd10(e, other, iterators).addr();
+            let end = e
+                .call(0x0065_fd40, &args![other, iterators.addr() + 8])
+                .u32();
+            let begin = e.call(0x0065_fd10, &args![other, iterators]).u32();
             let first = e.mem.u32(base + VECTOR_FIRST);
             let (begin_base, begin_pointer) = (e.mem.u32(begin), e.mem.u32(begin + 4));
             let (end_base, end_pointer) = (e.mem.u32(end), e.mem.u32(end + 4));
@@ -312,7 +320,14 @@ fn vector_copy(
 /// Unnamed: the first 6-byte vector's copy constructor (thiscall, one word, `RET 4`): see
 /// [`vector_copy`] with `size` `00657bc0`, `buy` [`fn_0065f380`] and `copy` `0065ff30`.
 pub fn fn_0065fb10(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
-    vector_copy(e, this, other, 0x0065_7bc0, &fn_0065f380, 0x0065_ff30)
+    vector_copy(
+        e,
+        this,
+        other,
+        0x0065_7bc0,
+        &|e, this, count| e.call(0x0065_f380, &args![this, count]).bool(),
+        0x0065_ff30,
+    )
 }
 
 // Translated from 0065fc10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -404,8 +419,8 @@ fn checked_forward(
         let tag = e.mem.u8(ebp - 2) as u32;
         let allocator = e.mem.u32(allocator_at);
         let destination = e.mem.u32(destination_at);
-        let last = fn_0065fe40(e, last_at);
-        let first = fn_0065fe40(e, first_at);
+        let last = e.call(0x0065_fe40, &args![last_at]).u32();
+        let first = e.call(0x0065_fe40, &args![first_at]).u32();
         next(e, first, last, destination, allocator, tag, zero)
     })
 }
@@ -414,14 +429,24 @@ fn checked_forward(
 /// Unnamed: `_Uninitialized_copy` for the first 6-byte vector (cdecl, four words): see
 /// [`checked_forward`] (two pushes), then [`fn_00660070`].
 pub fn fn_0065fde0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], false, fn_00660070)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        false,
+        |e, a, b, c, d, f, g| e.call(0x0066_0070, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 // Translated from 0065fea0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: the plain-data copy wrapper for the second 6-byte vector (cdecl, four words): see
 /// [`checked_forward`] (two pushes), then [`fn_00660270`].
 pub fn fn_0065fea0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], false, fn_00660270)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        false,
+        |e, a, b, c, d, f, g| e.call(0x0066_0270, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 // Translated from 0065ff00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -440,14 +465,24 @@ pub fn fn_0065ff00(e: &mut Engine, first: u32, last: u32, allocator: u32, _unuse
 /// Unnamed: a checked uninitialized copy wrapper (cdecl, four words): see [`checked_forward`]
 /// (one push), then [`fn_00660210`].
 pub fn fn_0065ff90(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], true, fn_00660210)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        true,
+        |e, a, b, c, d, f, g| e.call(0x0066_0210, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 // Translated from 0065ffe0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: a checked uninitialized copy wrapper (cdecl, four words): see [`checked_forward`]
 /// (one push), then [`fn_00660230`].
 pub fn fn_0065ffe0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], true, fn_00660230)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        true,
+        |e, a, b, c, d, f, g| e.call(0x0066_0230, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 /// The element loop of `_Uninitialized_copy` for one element size (cdecl, six words; the tag
@@ -500,7 +535,8 @@ pub fn fn_00660210(
     _unused_5: u32,
     _unused_6: u32,
 ) -> u32 {
-    fn_00660340(e, first, last, destination, allocator)
+    e.call(0x0066_0340, &args![first, last, destination, allocator])
+        .u32()
 }
 
 // Translated from 00660230 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -515,7 +551,8 @@ pub fn fn_00660230(
     _unused_5: u32,
     _unused_6: u32,
 ) -> u32 {
-    fn_006603a0(e, first, last, destination, allocator)
+    e.call(0x0066_03a0, &args![first, last, destination, allocator])
+        .u32()
 }
 
 // Translated from 00660270 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -543,14 +580,24 @@ pub fn fn_00660270(
 /// Unnamed: `_Uninitialized_copy` for 0x1c-byte elements (cdecl, four words): see
 /// [`checked_forward`] (two pushes), then [`fn_00660510`].
 pub fn fn_00660340(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], false, fn_00660510)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        false,
+        |e, a, b, c, d, f, g| e.call(0x0066_0510, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 // Translated from 006603a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: `_Uninitialized_copy` for 0x58-byte elements (cdecl, four words): see
 /// [`checked_forward`] (two pushes), then [`fn_006605d0`].
 pub fn fn_006603a0(e: &mut Engine, first: u32, last: u32, destination: u32, allocator: u32) -> u32 {
-    checked_forward(e, [first, last, destination, allocator], false, fn_006605d0)
+    checked_forward(
+        e,
+        [first, last, destination, allocator],
+        false,
+        |e, a, b, c, d, f, g| e.call(0x0066_05d0, &args![a, b, c, d, f, g]).u32(),
+    )
 }
 
 // Translated from 00660510 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -633,18 +680,13 @@ pub fn fn_0065f2e0(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_0065f320(e: &mut Engine, this: Ptr) {
     e.with_stack(0x2c, |e, frame| {
         let ebp = frame.addr() + 0x2c;
-        let at = fn_0065f550(e, this, Ptr::new(ebp - 0x10)).addr();
+        let at = e.call(0x0065_f550, &args![this, ebp - 0x10]).u32();
         let (end_owner, end) = (e.mem.u32(at), e.mem.u32(at + 4));
         let at = e.call(BEGIN_0044A170, &args![this, ebp - 0x20]).u32();
         let (begin_owner, begin) = (e.mem.u32(at), e.mem.u32(at.wrapping_add(4)));
-        fn_0065f5a0(
-            e,
-            this,
-            Ptr::new(ebp - 0x28),
-            begin_owner,
-            begin,
-            end_owner,
-            end,
+        e.call(
+            0x0065_f5a0,
+            &args![this, ebp - 0x28, begin_owner, begin, end_owner, end],
         );
     });
 }
@@ -669,18 +711,13 @@ pub fn fn_0065f4b0(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_0065f4f0(e: &mut Engine, this: Ptr) {
     e.with_stack(0x2c, |e, frame| {
         let ebp = frame.addr() + 0x2c;
-        let at = fn_0065f550(e, this, Ptr::new(ebp - 0x10)).addr();
+        let at = e.call(0x0065_f550, &args![this, ebp - 0x10]).u32();
         let (end_owner, end) = (e.mem.u32(at), e.mem.u32(at + 4));
         let at = e.call(BEGIN_0044A170, &args![this, ebp - 0x20]).u32();
         let (begin_owner, begin) = (e.mem.u32(at), e.mem.u32(at.wrapping_add(4)));
-        fn_0065f700(
-            e,
-            this,
-            Ptr::new(ebp - 0x28),
-            begin_owner,
-            begin,
-            end_owner,
-            end,
+        e.call(
+            0x0065_f700,
+            &args![this, ebp - 0x28, begin_owner, begin, end_owner, end],
         );
     });
 }
@@ -741,8 +778,10 @@ pub fn fn_0065f5a0(
         out,
         [first_owner, first],
         [last_owner, last],
-        fn_0065f820,
-        fn_0065f400,
+        |e, a, b, c| e.call(0x0065_f820, &args![a, b, c]).u32(),
+        |e, this, a, b| {
+            e.call(0x0065_f400, &args![this, a, b]);
+        },
     )
 }
 
@@ -768,7 +807,7 @@ pub fn fn_0065f640(e: &mut Engine) {
 /// Unnamed: the 6-byte allocator's `allocate(count)` (thiscall, one word, `RET 4`; `this` is
 /// not read): [`fn_0065f9e0`] with the count and 0.
 pub fn fn_0065f6c0(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
-    fn_0065f9e0(e, count, 0)
+    e.call(0x0065_f9e0, &args![count, 0u32]).u32()
 }
 
 // Translated from 0065f700 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -790,8 +829,10 @@ pub fn fn_0065f700(
         out,
         [first_owner, first],
         [last_owner, last],
-        fn_0065f8c0,
-        fn_0065f2b0,
+        |e, a, b, c| e.call(0x0065_f8c0, &args![a, b, c]).u32(),
+        |e, this, a, b| {
+            e.call(0x0065_f2b0, &args![this, a, b]);
+        },
     )
 }
 
@@ -833,11 +874,13 @@ fn checked_copy(e: &mut Engine, first: u32, last: u32, destination: u32, next: C
         e.mem.set_u8(tag, pointer_tag);
         let checked = u32::from(e.mem.u8(checked));
         let pointer_tag = u32::from(e.mem.u8(tag));
-        let at = fn_0065fd70(e, category, first_at, destination_at);
+        let at = e
+            .call(0x0065_fd70, &args![category, first_at, destination_at])
+            .u32();
         let iterator_tag = u32::from(e.mem.u8(at));
         let destination = e.mem.u32(destination_at);
-        let last = fn_0065fe40(e, last_at);
-        let first = fn_0065fe40(e, first_at);
+        let last = e.call(0x0065_fe40, &args![last_at]).u32();
+        let first = e.call(0x0065_fe40, &args![first_at]).u32();
         next(
             e,
             first,
@@ -854,28 +897,36 @@ fn checked_copy(e: &mut Engine, first: u32, last: u32, destination: u32, next: C
 /// Unnamed: `std::copy` for the second 6-byte vector (cdecl, three words): see
 /// [`checked_copy`], then [`fn_0065fd80`].
 pub fn fn_0065f820(e: &mut Engine, first: u32, last: u32, destination: u32) -> u32 {
-    checked_copy(e, first, last, destination, fn_0065fd80)
+    checked_copy(e, first, last, destination, |e, a, b, c, d, f, g| {
+        e.call(0x0065_fd80, &args![a, b, c, d, f, g]).u32()
+    })
 }
 
 // Translated from 0065f890 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: `vector::_Ucopy(first, last, destination)` for the first 6-byte vector
 /// (thiscall, three words, `RET 0xc`): [`fn_0065fde0`] with them and the allocator at `+8`.
 pub fn fn_0065f890(e: &mut Engine, this: Ptr, first: u32, last: u32, destination: u32) -> u32 {
-    fn_0065fde0(e, first, last, destination, this.addr() + VECTOR_ALLOCATOR)
+    let allocator = this.addr() + VECTOR_ALLOCATOR;
+    e.call(0x0065_fde0, &args![first, last, destination, allocator])
+        .u32()
 }
 
 // Translated from 0065f8c0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: `std::copy` for the first 6-byte vector (cdecl, three words): see
 /// [`checked_copy`], then [`fn_0065fe60`].
 pub fn fn_0065f8c0(e: &mut Engine, first: u32, last: u32, destination: u32) -> u32 {
-    checked_copy(e, first, last, destination, fn_0065fe60)
+    checked_copy(e, first, last, destination, |e, a, b, c, d, f, g| {
+        e.call(0x0065_fe60, &args![a, b, c, d, f, g]).u32()
+    })
 }
 
 // Translated from 0065f930 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: `vector::_Ucopy(first, last, destination)` for the second 6-byte vector
 /// (thiscall, three words, `RET 0xc`): [`fn_0065fea0`] with them and the allocator at `+8`.
 pub fn fn_0065f930(e: &mut Engine, this: Ptr, first: u32, last: u32, destination: u32) -> u32 {
-    fn_0065fea0(e, first, last, destination, this.addr() + VECTOR_ALLOCATOR)
+    let allocator = this.addr() + VECTOR_ALLOCATOR;
+    e.call(0x0065_fea0, &args![first, last, destination, allocator])
+        .u32()
 }
 
 // Translated from 0065fa80 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -885,7 +936,7 @@ pub fn fn_0065f930(e: &mut Engine, this: Ptr, first: u32, last: u32, destination
 pub fn fn_0065fa80(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     let value = x87_quiet_bits(e.mem.u32(source.addr()));
     e.mem.set_u32(this.addr(), value);
-    fn_0065fb10(e, Ptr::new(this.addr() + 4), Ptr::new(source.addr() + 4));
+    e.call(0x0065_fb10, &args![this.addr() + 4, source.addr() + 4]);
     this
 }
 
@@ -910,8 +961,8 @@ pub fn fn_0065fd80(
         let (destination_at, unset_tag) = (frame.addr(), frame.addr() + 4);
         e.mem.set_u32(destination_at, destination);
         let unset = u32::from(e.mem.u8(unset_tag));
-        let target = fn_0065fe40(e, destination_at);
-        fn_00660030(e, first, last, target, unset, 0, 0);
+        let target = e.call(0x0065_fe40, &args![destination_at]).u32();
+        e.call(0x0066_0030, &args![first, last, target, unset, 0u32, 0u32]);
     });
     end
 }
@@ -952,15 +1003,11 @@ pub fn fn_0065ff30(
     destination: u32,
 ) -> u32 {
     let allocator = this.addr() + VECTOR_ALLOCATOR;
-    fn_00660130(
-        e,
-        first_owner,
-        first,
-        last_owner,
-        last,
-        destination,
-        allocator,
+    e.call(
+        0x0066_0130,
+        &args![first_owner, first, last_owner, last, destination, allocator],
     )
+    .u32()
 }
 
 // Translated from 0065ff60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -976,15 +1023,11 @@ pub fn fn_0065ff60(
     destination: u32,
 ) -> u32 {
     let allocator = this.addr() + VECTOR_ALLOCATOR;
-    fn_00660190(
-        e,
-        first_owner,
-        first,
-        last_owner,
-        last,
-        destination,
-        allocator,
+    e.call(
+        0x0066_0190,
+        &args![first_owner, first, last_owner, last, destination, allocator],
     )
+    .u32()
 }
 
 // Translated from 00660030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1041,8 +1084,8 @@ fn checked_record_copy(e: &mut Engine, words: [u32; 6], next: CopyStep) -> u32 {
         let pointer_tag = u32::from(e.mem.u8(tag));
         let allocator = e.mem.u32(allocator_at);
         let destination = e.mem.u32(destination_at);
-        let last = fn_00660250(e, last_at);
-        let first = fn_00660250(e, first_at);
+        let last = e.call(0x0066_0250, &args![last_at]).u32();
+        let first = e.call(0x0066_0250, &args![first_at]).u32();
         next(e, first, last, destination, allocator, pointer_tag, checked)
     })
 }
@@ -1060,7 +1103,9 @@ pub fn fn_00660130(
     allocator: u32,
 ) -> u32 {
     let words = [first_owner, first, last_owner, last, destination, allocator];
-    checked_record_copy(e, words, fn_00660070)
+    checked_record_copy(e, words, |e, a, b, c, d, f, g| {
+        e.call(0x0066_0070, &args![a, b, c, d, f, g]).u32()
+    })
 }
 
 // Translated from 00660190 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1076,14 +1121,16 @@ pub fn fn_00660190(
     allocator: u32,
 ) -> u32 {
     let words = [first_owner, first, last_owner, last, destination, allocator];
-    checked_record_copy(e, words, fn_00660270)
+    checked_record_copy(e, words, |e, a, b, c, d, f, g| {
+        e.call(0x0066_0270, &args![a, b, c, d, f, g]).u32()
+    })
 }
 
 // Translated from 006601f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: the 6-byte allocator's `construct(place, value)` (thiscall, two words, `RET 8`;
 /// `this` is not read): [`fn_006602b0`] with them.
 pub fn fn_006601f0(e: &mut Engine, _this: Ptr, place: u32, value: u32) {
-    fn_006602b0(e, place, value);
+    e.call(0x0066_02b0, &args![place, value]);
 }
 
 // Translated from 00660250 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1092,7 +1139,7 @@ pub fn fn_006601f0(e: &mut Engine, _this: Ptr, place: u32, value: u32) {
 /// `ECX`, which the frame's `PUSH ECX` left there); [`fn_00660400`] reads only its first word,
 /// so the byte is passed as 0 here.
 pub fn fn_00660250(e: &mut Engine, iterator: u32) -> u32 {
-    fn_00660400(e, iterator, 0)
+    e.call(0x0066_0400, &args![iterator, 0u32]).u32()
 }
 
 // Translated from 006602b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1114,14 +1161,14 @@ pub fn fn_006602b0(e: &mut Engine, place: u32, value: u32) -> u32 {
 /// Unnamed: the 0x1c-byte record allocator's `construct(place, value)` (thiscall, two words,
 /// `RET 8`; `this` is not read): [`fn_00660410`] with them.
 pub fn fn_00660300(e: &mut Engine, _this: Ptr, place: u32, value: u32) {
-    fn_00660410(e, place, value);
+    e.call(0x0066_0410, &args![place, value]);
 }
 
 // Translated from 00660320 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed: the 0x58-byte record allocator's `construct(place, value)` (thiscall, two
 /// words, `RET 8`; `this` is not read): [`fn_00660490`] with them.
 pub fn fn_00660320(e: &mut Engine, _this: Ptr, place: u32, value: u32) {
-    fn_00660490(e, place, value);
+    e.call(0x0066_0490, &args![place, value]);
 }
 
 // Translated from 00660400 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1141,7 +1188,7 @@ pub fn fn_00660410(e: &mut Engine, place: u32, value: u32) -> u32 {
     if at == 0 {
         return 0;
     }
-    fn_0065fa80(e, Ptr::new(at), Ptr::new(value)).addr()
+    e.call(0x0065_fa80, &args![at, value]).u32()
 }
 
 // Translated from 00660490 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1154,7 +1201,7 @@ pub fn fn_00660490(e: &mut Engine, place: u32, value: u32) -> u32 {
     if at == 0 {
         return 0;
     }
-    fn_0065fab0(e, Ptr::new(at), Ptr::new(value)).addr()
+    e.call(0x0065_fab0, &args![at, value]).u32()
 }
 
 /// This unit's translated functions, by exe address.
