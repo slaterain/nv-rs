@@ -102,7 +102,6 @@ const FULL_NAME_SAVE: u32 = 0x0048_7010;
 const DESCRIPTION_SAVE: u32 = 0x0048_2cb0;
 const TEXTURE_SAVE: u32 = 0x0048_e370;
 const MODEL_SAVE: u32 = 0x0048_91d0;
-const FULL_NAME_LOAD: u32 = 0x0048_7050;
 const DESCRIPTION_LOAD: u32 = 0x0048_2d50;
 const TEXTURE_LOAD: u32 = 0x0048_e3d0;
 const MODEL_LOAD: u32 = 0x0048_92d0;
@@ -461,7 +460,15 @@ pub fn load(e: &mut Engine, this: Ptr<EffectSetting>, file: Ptr) -> bool {
                 e.call(MODEL_LOAD, &args![component(this, MODEL), file]);
             }
             SIG_FULL => {
-                e.call(FULL_NAME_LOAD, &args![component(this, FULL_NAME), file]);
+                typed_call!(
+                    forms::FAMILY,
+                    0x0048_7050,
+                    forms::form_components::load_full_name(
+                        e,
+                        component(this, FULL_NAME).addr(),
+                        file.addr()
+                    )
+                );
             }
             _ => {}
         }

@@ -18,7 +18,7 @@ const VTABLE: u32 = 0x0101_d518;
 pub fn fn_0048cc50(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(BASE_COMPONENT_CONSTRUCT, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE);
-    fn_0048cc80(e, this);
+    e.call(0x0048_cc80, &args![this]);
     this
 }
 

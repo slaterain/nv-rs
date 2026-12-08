@@ -983,6 +983,8 @@ fn move_actor() {
         movement::actor_move(Ptr<_>, f32, u32, u32) -> u32
     ))
     .common()
+    // The forms family's random number (`00487f50`), its double logged.
+    .goes_by_address(&[0x0048_7f50])
     .inputs(&[
         Input::Of(&SEEDS),
         Input::Of(&TIMES[..2]),

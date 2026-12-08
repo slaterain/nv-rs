@@ -8,7 +8,8 @@ use crate::prelude::*;
 const BASE_COMPONENT_CONSTRUCT: u32 = 0x0040_2d30;
 /// This class's vtable (RTTI `.?AVTESValueForm@@`).
 const VTABLE: u32 = 0x0101_d81c;
-/// The `InitializeDataComponent` body the constructor calls (`008c6060`: a shared empty body; the engine map names it ActorPackage::NullInstanceData because the linker folded it).
+/// The `InitializeDataComponent` body the constructor calls (`008c6060`: a body shared by several
+/// classes that clears the word at +4; the engine map names it `ActorPackage::NullInstanceData`).
 const INITIALIZE_DATA: u32 = 0x008c_6060;
 
 // Translated from 0048e7a0 (decompiled, FalloutNV.exe 1.4.0.525)

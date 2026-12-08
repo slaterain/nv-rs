@@ -27,7 +27,7 @@ pub fn fn_0048e270(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(BASE_COMPONENT_CONSTRUCT, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE);
     e.call(STRING_CONSTRUCT, &args![this.byte_add(4)]);
-    fn_0048e340(e, this);
+    e.call(0x0048_e340, &args![this]);
     this
 }
 
@@ -111,6 +111,7 @@ mod tests {
             [
                 (BASE_COMPONENT_CONSTRUCT, vec![object]),
                 (STRING_CONSTRUCT, vec![object + 4]),
+                (0x0048_e340, vec![object]),
                 (TEXT_POINTER, vec![object + 4]),
             ]
         );

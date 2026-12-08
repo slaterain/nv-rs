@@ -29,7 +29,7 @@ pub fn fn_0048a010(e: &mut Engine, this: Ptr) {
                 .mem
                 .u32(e.mem.u32(base + 4).wrapping_add(index.wrapping_mul(4)));
             if element != 0 {
-                fn_0048a0a0(e, Ptr::new(element), 1);
+                e.call(0x0048_a0a0, &args![element, 1u32]);
             }
             index = index.wrapping_add(1);
         }
@@ -105,8 +105,10 @@ mod b025_tests {
         assert_eq!(
             log,
             vec![
+                (0x0048_a0a0, vec![0x500, 1]),
                 (0x0048_8ff0, vec![0x500]),
                 (0x0040_1030, vec![0x500]),
+                (0x0048_a0a0, vec![0x700, 1]),
                 (0x0048_8ff0, vec![0x700]),
                 (0x0040_1030, vec![0x700]),
                 (0x0040_1030, vec![block]),

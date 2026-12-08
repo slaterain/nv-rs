@@ -18,6 +18,7 @@ use super::{
     base_form, is_actor, refr_members, slot_3d, FAMILY, FORM_TYPE_23, GAME_LOADER_POINTER,
     RT_DYNAMIC_CAST, TES_POINTER,
 };
+use crate::forms;
 use crate::{
     ai_queries, animation, dispatch, extra_data, game_update, magic, multibound, pathing, scene,
     scene_node,
@@ -119,7 +120,6 @@ const CREATURE_NODE_FLAG: u32 = 0x008d_4ab0;
 const ADDON_CHOICE: u32 = 0x0044_8a20;
 const ADDON_STEP_FALSE: u32 = 0x0057_7e20;
 const ADDON_STEP_TRUE: u32 = 0x0057_8300;
-const RANDOM: u32 = 0x0048_7f50;
 const ADDON_SET_VALUE: u32 = 0x0057_84f0;
 const NODE_TYPE_28_STEP: u32 = 0x004b_5b20;
 const NODE_SET_BYTE: u32 = 0x00ba_9120;
@@ -568,7 +568,11 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         e.call(step, &args![node]);
     }
     if e.vcall(this, SLOT_ADDON_VALUE_TEST, &args![]).bool() {
-        let value = e.call(RANDOM, &args![]).u32();
+        let value = typed_call!(
+            forms::FAMILY,
+            0x0048_7f50,
+            forms::leveled_list::random_number(e)
+        );
         let time = x87_store32(x87_div(
             f64::from(value % RANDOM_MODULUS),
             e.global::<f64>(RANDOM_DIVISOR),

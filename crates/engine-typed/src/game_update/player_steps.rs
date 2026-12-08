@@ -151,7 +151,6 @@ const COMBATANT_COUNT: u32 = 0x0099_31c0;
 const PIPBOY_ACTIVE: u32 = 0x0096_7ae0;
 const IRON_SIGHTS: u32 = 0x008b_bc10;
 const WEAPON_DATA: u32 = 0x0050_4e60;
-const WEAPON_KEEPS_FIRST_PERSON: u32 = 0x0048_cee0;
 const MODEL_SWITCH: u32 = 0x0095_1a10;
 const GOD_MODE: u32 = 0x0095_26b0;
 const HEALTH_VALUE: u32 = 0x008a_0c20;
@@ -659,7 +658,12 @@ pub fn update_temp_first_person(e: &mut Engine, this: u32) {
             let item = e.vcall(process, 0x148, &args![]).u32();
             let form = e.mem.u32(item.wrapping_add(8));
             let data = e.call(WEAPON_DATA, &args![form]).u32();
-            if e.call(WEAPON_KEEPS_FIRST_PERSON, &args![data]).u32() != 0 {
+            if typed_call!(
+                forms::FAMILY,
+                0x0048_cee0,
+                forms::component_parts::string_part_length(e, data)
+            ) != 0
+            {
                 return;
             }
         }

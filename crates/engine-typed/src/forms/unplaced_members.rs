@@ -13,7 +13,7 @@
 //! **Which thread.** Main and the loaders' threads. Floats: the float at +0xa0 and the keyframe's
 //! time go through the x87's load and store (a signalling NaN comes out quiet); no arithmetic.
 
-use super::{actor_base_data, tesform, FAMILY};
+use super::{actor_base_data, leveled_list, tesform, FAMILY};
 use crate::{crt, extra_data, save};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_quiet_bits, x87_store32};
@@ -42,9 +42,8 @@ const BYTE_24: u32 = 0x24;
 /// `__RTDynamicCast(object, 0, BaseFormComponent, TESLeveledList, 0)`.
 const RTTI_FORM_COMPONENT: u32 = 0x0118_3040;
 const RTTI_LEVELED_LIST: u32 = 0x0118_6c1c;
-/// The leveled list's clear, its first node and the word at +0x10.
-const LIST_CLEAR: u32 = 0x0048_7900;
-const LIST_HEAD: u32 = 0x0071_7e50;
+/// The leveled list's first node (`00717e50`, taken in place) and the word at +0x10.
+const LIST_HEAD: u32 = 4;
 const LIST_WORD_10: u32 = 0x10;
 /// An entry (0xc bytes, `00487ba0`): its form (+0), two 16-bit fields (+4, +6), its extra data
 /// (+8; a `ContainerItemExtra` of 0xc bytes, `0040e690`).
@@ -65,11 +64,6 @@ const LIST_INSERT_AFTER: u32 = 0x0090_5820;
 /// setters `00487800`, `00487860` and `004878c0` (`0042e680` is the extra data family's).
 const SLOT_FLAG_10: u32 = 0x10;
 const SLOT_FLAG_14: u32 = 0x14;
-const FLAG_GET_77E0: u32 = 0x0048_77e0;
-const FLAG_GET_78A0: u32 = 0x0048_78a0;
-const FLAG_SET_7800: u32 = 0x0048_7800;
-const FLAG_SET_7860: u32 = 0x0048_7860;
-const FLAG_SET_78C0: u32 = 0x0048_78c0;
 /// The save: change flag bit 31, the list at +0x14, the byte writes, the counted value's start and
 /// finish, the keyframe's time and the `-1.0` (`01012054`) saved without a keyframe.
 const CHANGED_LIST: u32 = 0x8000_0000;
@@ -235,10 +229,6 @@ fn construct(e: &mut Engine, size: u32, constructor: u32) -> u32 {
 }
 
 /// The flag a getter (by address) answers for `list`.
-fn flag_of(e: &mut Engine, getter: u32, list: u32) -> u8 {
-    e.call(getter, &args![list]).u8()
-}
-
 /// The entry a node holds.
 fn item(e: &mut Engine, node: u32) -> u32 {
     let at = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
@@ -253,9 +243,9 @@ pub fn copy_leveled_list(e: &mut Engine, this: u32, source: u32) {
     if list == 0 {
         return;
     }
-    e.call(LIST_CLEAR, &args![this]);
-    let mut from = e.call(LIST_HEAD, &args![list]).u32();
-    let mut to = e.call(LIST_HEAD, &args![this]).u32();
+    typed_call!(FAMILY, 0x0048_7900, leveled_list::empty_lists(e, this));
+    let mut from = list.wrapping_add(LIST_HEAD);
+    let mut to = this.wrapping_add(LIST_HEAD);
     e.with_stack(WORD, |e, copy_slot| {
         let copy_slot = copy_slot.addr();
         while from != 0 {
@@ -279,7 +269,7 @@ pub fn copy_leveled_list(e: &mut Engine, this: u32, source: u32) {
                 let new_extra = e.mem.u32(copy.wrapping_add(ENTRY_EXTRA));
                 e.call(EXTRA_COPY, &args![new_extra, extra]);
             }
-            let head = e.call(LIST_HEAD, &args![this]).u32();
+            let head = this.wrapping_add(LIST_HEAD);
             if tesform::list_node_empty(e, head) {
                 e.call(LIST_SET_FIRST, &args![to, copy_slot]);
             } else {
@@ -297,12 +287,32 @@ pub fn copy_leveled_list(e: &mut Engine, this: u32, source: u32) {
         0x0042_e680,
         extra_data::more_setters::set_byte_c(e, this, flag)
     );
-    let flag = flag_of(e, FLAG_GET_77E0, list);
-    e.call(FLAG_SET_7800, &args![this, u32::from(flag)]);
+    let flag = u8::from(typed_call!(
+        FAMILY,
+        0x0048_77e0,
+        leveled_list::all_levels(e, list)
+    ));
+    typed_call!(
+        FAMILY,
+        0x0048_7800,
+        leveled_list::set_all_levels(e, this, flag)
+    );
     let flag = e.vcall(list, SLOT_FLAG_14, &args![]).u8();
-    e.call(FLAG_SET_7860, &args![this, u32::from(flag)]);
-    let flag = flag_of(e, FLAG_GET_78A0, list);
-    e.call(FLAG_SET_78C0, &args![this, u32::from(flag)]);
+    typed_call!(
+        FAMILY,
+        0x0048_7860,
+        leveled_list::set_each_item(e, this, flag)
+    );
+    let flag = u8::from(typed_call!(
+        FAMILY,
+        0x0048_78a0,
+        leveled_list::use_all(e, list)
+    ));
+    typed_call!(
+        FAMILY,
+        0x0048_78c0,
+        leveled_list::set_use_all(e, this, flag)
+    );
 }
 
 /// Whether two entries differ in form, the fields at +6 and +4, or their extra data.
@@ -346,7 +356,15 @@ pub fn compare_leveled_list(e: &mut Engine, this: u32, other: u32) -> bool {
     if list == 0 {
         return true;
     }
-    if flag_of(e, FLAG_GET_77E0, this) != flag_of(e, FLAG_GET_77E0, list) {
+    if u8::from(typed_call!(
+        FAMILY,
+        0x0048_77e0,
+        leveled_list::all_levels(e, this)
+    )) != u8::from(typed_call!(
+        FAMILY,
+        0x0048_77e0,
+        leveled_list::all_levels(e, list)
+    )) {
         return true;
     }
     for slot in [SLOT_FLAG_14, SLOT_FLAG_10] {
@@ -355,14 +373,22 @@ pub fn compare_leveled_list(e: &mut Engine, this: u32, other: u32) -> bool {
             return true;
         }
     }
-    if flag_of(e, FLAG_GET_78A0, this) != flag_of(e, FLAG_GET_78A0, list) {
+    if u8::from(typed_call!(
+        FAMILY,
+        0x0048_78a0,
+        leveled_list::use_all(e, this)
+    )) != u8::from(typed_call!(
+        FAMILY,
+        0x0048_78a0,
+        leveled_list::use_all(e, list)
+    )) {
         return true;
     }
     if e.mem.u32(this.wrapping_add(LIST_WORD_10)) != e.mem.u32(list.wrapping_add(LIST_WORD_10)) {
         return true;
     }
-    let mut node = e.call(LIST_HEAD, &args![this]).u32();
-    let mut other_node = e.call(LIST_HEAD, &args![list]).u32();
+    let mut node = this.wrapping_add(LIST_HEAD);
+    let mut other_node = list.wrapping_add(LIST_HEAD);
     if tesform::list_node_empty(e, node) != tesform::list_node_empty(e, other_node) {
         return true;
     }

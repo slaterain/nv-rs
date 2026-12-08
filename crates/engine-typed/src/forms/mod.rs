@@ -80,6 +80,28 @@
 //! - [`package_flags`]: a package's flag accessors (the unit after `TESPackage`'s): the getters and
 //!   setters of the bits of its flags and behaviour flags, their copy from another package, and the
 //!   package type's entry in the table at `0119bcb0`.
+//! - [`component_collection`]: the four walks over a form's 38-slot component collection
+//!   (initialize, clear, copy and compare each present component through its vtable).
+//! - [`actor_data_factions`]: the functions after `TESActorBaseData`'s unit: the actor data
+//!   block's buffered save and load, the player's factions' flag walk, the three faction flag
+//!   wrappers and the faction list's membership test.
+//! - [`component_members`]: small component members after it: the attack damage's, attributes',
+//!   description's and enchantable form's constructors and destructors, the attack damage setter,
+//!   the biped model form's icon and message icon text by sex, the `strstr` wrapper, the container
+//!   list's unique copy, the map base's destructor body and a scalar deleting destructor.
+//! - [`form_components`]: the small components in the run after `TESForm`'s unit: `TESFullName`'s
+//!   `FULL` chunk, copy and compare, `TESHealthForm`'s constructor and destructor, the texture
+//!   folders' getters, and `TESImageSpaceModifiableForm`'s constructor and save.
+//! - [`leveled_list`]: `TESLeveledList`'s functions and its entries': the constructors and
+//!   destructors, the flags, the chance of none, the entries' add, remove and pick, the fill of a
+//!   container for a level and for a reference, and the record's save.
+//! - [`component_parts`]: the form components' units after `TESForm`'s: `TESModel`'s,
+//!   `TESModelList`'s, `TESModelTextureSwap`'s, `TESProduceForm`'s, `TESRaceForm`'s,
+//!   `TESReactionForm`'s, `TESScriptableForm`'s, `TESSpellList`'s, `TESTexture`'s,
+//!   `TESValueForm`'s and `TESWeightForm`'s constructors and destructors, the counted word array's
+//!   functions, the race's and a string component's chunks, the weight's save game functions, a
+//!   form list's resolve after a load, the texture paths, the leveled list's revert step and
+//!   `AnimSequenceBase`'s constructor.
 //!
 //! Reached: each function stays registered at its exe address, so the translations' calls by
 //! address and the vtable slots that hold them (`TESForm`'s vtable `0101c794` and the form classes
@@ -88,7 +110,8 @@
 //! `tesactorbasedata.rs`, `tesactorbase.rs`, `tesattributes.rs`, `run_004801e0.rs`, `tesaiform.rs`,
 //! `run_0047f940.rs`, `tesobject.rs`, `packagelist.rs`, `run_0067ad20.rs`, `run_0067c330.rs`,
 //! `run_0067ec40.rs`, `run_0067fcb0.rs`, `run_0044a880.rs`, `run_0044a170.rs`, `package.rs`,
-//! `run_0067a1b0.rs`, `run_006730a0.rs` and `run_00673420.rs` themselves) call it by address now,
+//! `run_0067a1b0.rs`, `run_006730a0.rs`, `run_00673420.rs`, `run_0048a010.rs`, `run_0048cb40.rs`,
+//! `run_0048ce80.rs` and `run_0048e270.rs` themselves) call it by address now,
 //! so the game reaches the typed function from there too.
 //!
 //! Native: the one-line bodies the exe calls (the form type, its flag tests, the byte swaps, the
@@ -105,8 +128,9 @@
 //! script extender's in the destructor (`00483669`), JohnnyGuitar NVSE's after `SetTemporary`'s
 //! removal (`0048449a`) and at `GetFormDetailedString`'s name (`00486903`), JIP LN's G45 mask in the
 //! flags' load (`00484e03`, under its fix bit) and its clone of a model with lights of its own in
-//! `Clone3D` (`0050ef46`, while JIP LN is installed), and JIP LN's H16 combat controller size
-//! in `CreatePackage` (`00670c30`, while JIP LN is installed). A seam is a check inside the
+//! `Clone3D` (`0050ef46`, while JIP LN is installed), JIP LN's H16 combat controller size
+//! in `CreatePackage` (`00670c30`, while JIP LN is installed), and JIP LN's G83 icon path in a form's
+//! texture path (`0048e761`, under its fix bit). A seam is a check inside the
 //! function, not a registration over it, so it costs the family nothing; no extender or fix row
 //! registers over any of this family's addresses (`GetFormByEditorID`, which JohnnyGuitar NVSE
 //! replaces, and `TESObject::IsMarker`, which JIP LN rewrites, stay out), so the family's calls
@@ -133,11 +157,17 @@ use engine_core::{entry, AbiFn};
 
 pub mod actor_base;
 pub mod actor_base_data;
+pub mod actor_data_factions;
 pub mod ai_form;
 pub mod animation;
 pub mod attributes;
+pub mod component_collection;
+pub mod component_members;
+pub mod component_parts;
 pub mod conditions;
 pub mod debug_string;
+pub mod form_components;
+pub mod leveled_list;
 pub mod object;
 pub mod package;
 pub mod package_data;
@@ -762,6 +792,103 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
         entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
+        entry!(0x0047_c560, component_collection::initialize_all(u32)),
+        entry!(0x0047_c5b0, component_collection::clear_all(u32)),
+        entry!(0x0047_c600, component_collection::copy_all(u32, u32)),
+        entry!(0x0047_c670, component_collection::differs(u32, u32) -> bool),
+        entry!(0x0047_ea30, actor_data_factions::save_to_buffer(u32, u32)),
+        entry!(0x0047_ea70, actor_data_factions::load_from_buffer(u32, u32)),
+        entry!(0x0047_ead0, actor_data_factions::flag_player_factions(u32, u32)),
+        entry!(0x0047_eb90, actor_data_factions::set_flag_10(u32, u8)),
+        entry!(0x0047_ebb0, actor_data_factions::set_flag_40(u32, u8)),
+        entry!(0x0047_ebd0, actor_data_factions::set_flag_20(u32, u8)),
+        entry!(0x0047_ebf0, actor_data_factions::has_faction(u32, u32) -> bool),
+        entry!(0x0047_fdc0, component_members::construct_attack_damage(u32) -> u32),
+        entry!(0x0047_fdf0, component_members::destruct_attack_damage(u32)),
+        entry!(0x0047_ff50, component_members::set_attack_damage(u32, u16)),
+        entry!(0x0047_ff70, component_members::construct_attributes(u32) -> u32),
+        entry!(0x0047_ffa0, component_members::destruct_attributes(u32)),
+        entry!(0x0048_1230, component_members::icon_text(u32, u32) -> u32),
+        entry!(0x0048_1280, component_members::message_icon_text(u32, u32) -> u32),
+        entry!(0x0048_12d0, component_members::message_icon_has_name(u32) -> u32),
+        entry!(0x0048_12f0, component_members::find_substring(u32, u32) -> u32),
+        entry!(0x0048_2b00, component_members::unique_items(u32) -> u32),
+        entry!(0x0048_2c50, component_members::construct_description(u32) -> u32),
+        entry!(0x0048_30a0, component_members::construct_enchantable(u32) -> u32),
+        entry!(0x0048_6a60, component_members::destruct_map_base(u32)),
+        entry!(0x0048_6f10, component_members::string_map_base_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0048_7050, form_components::load_full_name(u32, u32)),
+        entry!(0x0048_70f0, form_components::copy_full_name(u32, u32)),
+        entry!(0x0048_7140, form_components::full_name_differs(u32, u32) -> bool),
+        entry!(0x0048_71d0, form_components::construct_health_form(u32) -> u32),
+        entry!(0x0048_7200, form_components::destruct_health_form(u32)),
+        entry!(0x0048_7400, form_components::textures_folder(u32) -> u32),
+        entry!(0x0048_7410, form_components::leaves_folder(u32) -> u32),
+        entry!(0x0048_7420, form_components::construct_image_space_form(u32) -> u32),
+        entry!(0x0048_7450, form_components::save_image_space_form(u32)),
+        entry!(0x0048_7620, leveled_list::destruct_object(u32)),
+        entry!(0x0048_7650, leveled_list::construct(u32) -> u32),
+        entry!(0x0048_76d0, leveled_list::destruct(u32)),
+        entry!(0x0048_7740, leveled_list::clear_fields(u32)),
+        entry!(0x0048_7770, leveled_list::clear_data_component(u32)),
+        entry!(0x0048_7790, leveled_list::chance_none(u32) -> u8),
+        entry!(0x0048_77e0, leveled_list::all_levels(u32) -> bool),
+        entry!(0x0048_7800, leveled_list::set_all_levels(u32, u8)),
+        entry!(0x0048_7840, leveled_list::each_item(u32) -> bool),
+        entry!(0x0048_7860, leveled_list::set_each_item(u32, u8)),
+        entry!(0x0048_78a0, leveled_list::use_all(u32) -> bool),
+        entry!(0x0048_78c0, leveled_list::set_use_all(u32, u8)),
+        entry!(0x0048_7900, leveled_list::empty_lists(u32)),
+        entry!(0x0048_7980, leveled_list::remove_script_added(u32)),
+        entry!(0x0048_7a00, leveled_list::add_script_object(u32, u32, u16, u16, u32, u32)),
+        entry!(0x0048_7a60, leveled_list::add_object(u32, u16, u16, u32, u32) -> u32),
+        entry!(0x0048_7ba0, leveled_list::construct_object(u32) -> u32),
+        entry!(0x0048_7be0, leveled_list::leveled_list_of(u32) -> u32),
+        entry!(0x0048_7d00, leveled_list::pick(u32, u16, u32, u32, u32, u8, i32)),
+        entry!(0x0048_7f50, leveled_list::random_number() -> u32),
+        entry!(0x0048_7f70, leveled_list::add_to_container(u32, u16, u16, u32, i32)),
+        entry!(0x0048_8350, leveled_list::add_for_reference(u32, u32, u32)),
+        entry!(0x0048_8400, leveled_list::save(u32)),
+        entry!(0x0048_8510, leveled_list::swap_record(u32)),
+        entry!(0x0048_8f10, component_parts::leveled_list_revert(u32, u32)),
+        entry!(0x0048_8f50, component_parts::model_construct(u32) -> u32),
+        entry!(0x0048_8fd0, component_parts::counted_words_construct(u32) -> u32),
+        entry!(0x0048_8ff0, component_parts::counted_words_destruct(u32) -> bool),
+        entry!(0x0048_9010, component_parts::model_delete(u32, u32) -> u32),
+        entry!(0x0048_99f0, component_parts::counted_words_copy(u32, u32)),
+        entry!(0x0048_9a60, component_parts::model_list_construct(u32) -> u32),
+        entry!(0x0048_9ae0, component_parts::model_list_destruct(u32)),
+        entry!(0x0048_a010, component_parts::pointer_array_clear(u32)),
+        entry!(0x0048_a0a0, component_parts::counted_words_delete(u32, u32) -> u32),
+        entry!(0x0048_a3d0, component_parts::texture_swap_construct(u32) -> u32),
+        entry!(0x0048_b560, component_parts::produce_form_construct(u32) -> u32),
+        entry!(0x0048_b800, component_parts::race_form_construct(u32) -> u32),
+        entry!(0x0048_b830, component_parts::race_form_save(u32)),
+        entry!(0x0048_ba00, component_parts::reaction_form_construct(u32) -> u32),
+        entry!(0x0048_ba70, component_parts::reaction_form_destruct(u32)),
+        entry!(0x0048_cb40, component_parts::resolve_form_list(u32, u32)),
+        entry!(0x0048_cc50, component_parts::scriptable_form_construct(u32) -> u32),
+        entry!(0x0048_cc80, component_parts::scriptable_form_initialize(u32)),
+        entry!(0x0048_ce80, component_parts::string_part_clear(u32)),
+        entry!(0x0048_cea0, component_parts::string_part_save(u32)),
+        entry!(0x0048_cee0, component_parts::string_part_length(u32) -> u32),
+        entry!(0x0048_cfe0, component_parts::spell_list_construct(u32) -> u32),
+        entry!(0x0048_d060, component_parts::spell_list_destruct(u32)),
+        entry!(0x0048_e270, component_parts::texture_construct(u32) -> u32),
+        entry!(0x0048_e2e0, component_parts::texture_destruct(u32)),
+        entry!(0x0048_e340, component_parts::texture_initialize(u32)),
+        entry!(0x0048_e660, component_parts::normal_map_path(u32, u32)),
+        entry!(0x0048_e6c0, component_parts::skin_map_path(u32, u32)),
+        entry!(0x0048_e720, component_parts::textures_folder(u32) -> u32),
+        entry!(0x0048_e730, component_parts::form_texture_path(u32, u32) -> u32),
+        entry!(0x0048_e7a0, component_parts::value_form_construct(u32) -> u32),
+        entry!(0x0048_e7d0, component_parts::value_form_destruct(u32)),
+        entry!(0x0048_ea40, component_parts::weight_form_save_game(u32, u32)),
+        entry!(0x0048_ea80, component_parts::weight_form_load_game(u32, u32)),
+        entry!(0x0048_eac0, component_parts::weight_form_construct(u32) -> u32),
+        entry!(0x0048_eaf0, component_parts::weight_form_destruct(u32)),
+        entry!(0x0048_ee50, component_parts::float_at_b8(u32) -> f32),
+        entry!(0x0048_ef40, component_parts::anim_sequence_base_construct(u32) -> u32),
     ]
 }
 
@@ -787,6 +914,7 @@ mod tests {
             0x0048_6903,
             0x0050_ef46,
             0x0067_0c30,
+            0x0048_e761,
         ] {
             assert!(engine_core::extend::all_sites().any(|row| row.addr == seam));
             assert!(!members.contains(&seam));

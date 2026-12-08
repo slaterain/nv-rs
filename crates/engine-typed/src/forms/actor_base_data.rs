@@ -31,6 +31,7 @@
 //! float made an integer through `x87::fistp_chop` (the exe's `FISTP` under the truncating control
 //! word it sets around it). Comparisons are of the values the exe compares.
 
+use super::leveled_list;
 use super::{tesform, FAMILY};
 use crate::scene;
 use crate::{cell_refs, crt, extra_data};
@@ -71,7 +72,6 @@ const TEXT_LOAD_OVERRUN_FORM: u32 = 0x0101_5588;
 const TEXT_LOAD_UNDERRUN_PLAIN: u32 = 0x0101_5440;
 const TEXT_LOAD_UNDERRUN_FORM: u32 = 0x0101_5500;
 const LEVEL_SOURCE_OBJECT: u32 = 0x011d_ea3c;
-const BUILD_TEMPLATE_CONTAINER: u32 = 0x0048_8350;
 const CLEAR_ACTOR_PROCESS_FLAGS: u32 = 0x0088_4f80;
 const SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
 const GET_INVENTORY_CHANGES: u32 = 0x004b_f220;
@@ -214,12 +214,12 @@ fn buffer_position(e: &mut Engine, save_load: u32) -> u32 {
 }
 
 /// The head node of the faction list (`005d8a70`, `this + 0x2c`).
-fn faction_list_head(this: u32) -> u32 {
+pub(super) fn faction_list_head(this: u32) -> u32 {
     at(this, FACTION_LIST)
 }
 
 /// The item of a list node.
-fn node_item(e: &mut Engine, node: u32) -> u32 {
+pub(super) fn node_item(e: &mut Engine, node: u32) -> u32 {
     let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
     e.mem.u32(slot)
 }
@@ -547,9 +547,10 @@ pub fn apply_template(e: &mut Engine, this: u32, actor: u32) {
     }
     e.with_stack(TES_CONTAINER_SIZE, |e, container| {
         e.call(TES_CONTAINER_CONSTRUCT, &args![container]);
-        e.call(
-            BUILD_TEMPLATE_CONTAINER,
-            &args![component, actor, container],
+        typed_call!(
+            FAMILY,
+            0x0048_8350,
+            leveled_list::add_for_reference(e, component, actor, container.addr())
         );
         let list = container.addr().wrapping_add(4);
         let first = node_item(e, list);
