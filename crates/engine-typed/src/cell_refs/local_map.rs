@@ -18,6 +18,7 @@
 //! precision (`x87_add`, `x87_sub`, `x87_div`), each stored with `FSTP dword`; the float constants
 //! the exe moves with `FLD dword`/`FSTP dword` are quieted as that pair quiets them.
 
+use super::load_3d::held;
 use super::FAMILY;
 use crate::native::to_float;
 use crate::{
@@ -165,7 +166,8 @@ const ACCUMULATOR_SET_MODE: u32 = 0x004a_1040;
 const ACCUMULATOR_MODE: u32 = 9;
 const ACCUMULATOR_SET_FLAG: u32 = 0x008a_5cf0;
 /// `AccumulateScene` (`cdecl(camera, node, culling)`), and the scene's draw (`cdecl(camera,
-/// accumulator, 0)`, the draw family's, by address: it takes two of the three words the exe pushes).
+/// accumulator, 0)`): the draw family's typed body takes the two words `00b6c0d0` reads, so the call
+/// goes by address with the three the exe pushes.
 const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
 const SCENE_DRAW: u32 = 0x00b6_c0d0;
 /// The cell's child node the picture also draws.
@@ -262,11 +264,6 @@ const TREES_RESTORE_CAMERA: u32 = 0x0052_4c90;
 /// A local of a frame of `size` bytes by its `ebp` offset.
 fn local(frame: Ptr, size: u32, ebp_offset: u32) -> u32 {
     frame.addr() + size - ebp_offset
-}
-
-/// What the counted pointer at `slot` holds (`00559450`).
-fn held(e: &mut Engine, slot: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
 /// The counted pointer at `slot` made holding `object` (`00633c90`).

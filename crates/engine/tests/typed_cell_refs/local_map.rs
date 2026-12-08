@@ -164,14 +164,18 @@ const FIRST_REFERENCE_OF: u32 = 0x0054_cf20;
 const CELL_TREE_WALK: u32 = 0x0055_70d0;
 const TREES_RESTORE_CAMERA: u32 = 0x0052_4c90;
 /// The other families' functions that stand in where the pictures run: `NiNode`'s and `NiCamera`'s
-/// constructors, the update and the trees' update.
+/// constructors, which give their objects the exe's vtables in `.rdata` (and the camera its world
+/// data), and the trees' update, which hands the camera to SpeedTree; and the update, which runs as
+/// its translation on the stand-in vtable's downward pass.
 const NODE_NEW: u32 = 0x00a5_ecb0;
 const CAMERA_NEW: u32 = 0x00a7_12f0;
 const NODE_UPDATE: u32 = 0x00a5_9c60;
 const TREES_UPDATE: u32 = 0x0066_52e0;
 
-/// The typed calls into the scene and culling families, which go by address where those stand in:
-/// their direct branches run in the tests that name the two families.
+/// The typed calls into the scene and culling families, which go by address where their
+/// constructors and the trees' update stand in: the counted pointers', groups' and trees' direct
+/// branches run in `take_local_map_picture` and the small functions' tests, which name the two
+/// families, and the constructors' and updates' in their own families' tests.
 const SCENE_AND_CULLING: &[u32] = &[
     0x0066_b0d0,
     0x004b_c320,
@@ -209,9 +213,9 @@ const TEXTURE_INDEX: u32 = 0x48;
 const INDEXED_TARGET: u32 = 0x0127_08e4;
 /// The holder's clear colour (four floats).
 const HOLDER_COLOR: u32 = 0x40;
-/// The vtable slots the functions call: destroy, the type, the holder's colour get and set, attach
-/// and detach.
-const SLOTS: [u32; 6] = [4, 8, 0xb4, 0xac, 0xdc, 0xe8];
+/// The vtable slots the functions and the update (`00a59c60`) call: destroy, the type, the update's
+/// downward pass, the holder's colour get and set, attach and detach.
+const SLOTS: [u32; 7] = [4, 8, 0xa4, 0xb4, 0xac, 0xdc, 0xe8];
 const PATTERN: u32 = 0x6b6b_6b6b;
 /// The `NiCamera`'s far plane, as `NiCamera::SetViewFrustum` copies it.
 const CAMERA_FAR: u32 = 0xf0;
@@ -450,6 +454,7 @@ fn stand_ins(e: &mut Engine, parents: bool) {
         }
         Ret::default()
     });
+    e.register(VT_FN + 0xa4, count::<UPDATED>);
     e.register(VT_FN + 0xdc, count::<ATTACHED>);
     e.register(VT_FN + 0xe8, count::<DETACHED>);
     e.register(CULLING_PROCESS_NEW, |e, a| {
@@ -570,7 +575,6 @@ fn stand_ins(e: &mut Engine, parents: bool) {
             e.mem.set_u32(CAMERA_MADE, a[0]);
             construct(e, a)
         });
-        e.register(NODE_UPDATE, count::<UPDATED>);
         e.register(TREES_UPDATE, count::<TREES_UPDATED>);
     }
 }
@@ -699,13 +703,14 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     e.mem.set_u32(RESTORE_ANSWER, 0x071c_0000);
     e.mem.set_u32(NO_CAMERA, u32::from(p.no_camera));
     e.mem.set_u32(NO_ACCUMULATOR, u32::from(p.no_accumulator));
-    // Where the exe reads or writes through a null pointer, the page is there for both sides: the
-    // refused camera's members, the null precipitation node culled when the sky has a node, and the
-    // texture slots of an empty picture (no second texture, or an interior without a 3D) emptied
-    // by the getters.
+    // Where the exe reads or writes through a null pointer, the page is there for both sides, its
+    // first word the shared vtable: the refused camera's members and its update's downward pass, the
+    // null precipitation node culled when the sky has a node, and the texture slots of an empty
+    // picture (no second texture, or an interior without a 3D) emptied by the getters.
     let empty_picture = !p.textures[1] || (p.interior && !(p.loaded && p.root));
     if p.no_camera || (p.sky_node && !p.precipitation) || empty_picture {
         e.map(0, 0x1000);
+        e.mem.set_u32(0, vtable);
     }
 
     let cell = junk(e, 0xe0);
