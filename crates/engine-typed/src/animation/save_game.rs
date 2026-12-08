@@ -15,10 +15,10 @@ use super::helpers::{
     SAVE_GAME_OBJECT, SLOT_FORM_TYPE_NAME, SLOT_NODE_AS_NODE, SOURCE_FILE,
 };
 use super::FAMILY;
+use crate::multibound;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::multibound;
 
 /// The save game's position (`00825c00`, the word at +0x14), writes (`008579b0`,
 /// `008579e0`), skip (`00857bd0`), the save's byte 80 (the version, `008df040`), the block tag
@@ -682,9 +682,10 @@ pub fn fn_0049aa20(e: &mut Engine, actor: Ptr, animation: Ptr<Animation>) -> u16
 }
 
 // Typed from 0049aa80
-/// `Animation::SaveAnimation` (Xbox PDB), `__cdecl(actor, animation)`: writes the 16-bit save
-/// size (`fn_004997f0`, 0 without an animation or when the actor's virtual slot 0x22c says yes)
-/// and then the animation (`animation_save_game`).
+/// Recorded as `Animation::SaveAnimation` in the Xbox symbols, called `__cdecl(actor,
+/// animation)`: first stores the 16-bit length from `fn_004997f0` — but only when there is no
+/// animation or the actor's virtual slot 0x22c approves — then stores the animation through
+/// [`animation_save_game`].
 pub fn animation_save_animation(e: &mut Engine, actor: Ptr, animation: Ptr<Animation>) {
     let mut size: u16 = 0;
     if !animation.is_null()

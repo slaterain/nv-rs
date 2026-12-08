@@ -13,10 +13,10 @@ use super::sequence_map;
 use super::FAMILY;
 use crate::dispatch;
 use crate::image;
+use crate::{ai, extra_data, multibound, scene};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::{ai, extra_data, multibound, scene};
 
 image! {
     /// `Animation` (Xbox PDB), 0x13c bytes on PC as on the Xbox. The `[[n]]` arrays of the PDB

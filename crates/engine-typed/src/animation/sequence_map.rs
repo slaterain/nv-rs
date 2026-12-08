@@ -5,10 +5,10 @@
 //! instance, so every read and write runs through the vtable of the object in memory, native or
 //! not.
 
+use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::types::NiTPointerMap;
 use engine_core::{args, typed_call, Engine};
-use crate::crt;
 
 /// The map classes' vtables: the derived `NiTPointerMap` instance's (`0049c050` sets it) and the
 /// `NiTMapBase` one (`0049c100` and `0049c570` set it).
@@ -34,9 +34,9 @@ pub fn map_new(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
 }
 
 // Typed from 0049c080
-/// `NiTPointerMap<unsigned short, AnimSequenceBase*>::scalar deleting destructor` (Xbox PDB):
-/// the destructor `0049c510`, then `operator delete` when bit 0 of `flags` is set. Returns
-/// `this`.
+/// Scalar-delete entry for the `NiTPointerMap<unsigned short, AnimSequenceBase*>` destructor
+/// (Xbox symbols): the object is first torn down through `0049c510`, and when the lowest bit
+/// of `flags` is set its memory then goes to `operator delete`. `this` is handed back.
 pub fn map_scalar_deleting_destructor(
     e: &mut Engine,
     this: Ptr<NiTPointerMap>,
@@ -54,9 +54,10 @@ pub fn map_scalar_deleting_destructor(
 }
 
 // Typed from 0049c0b0
-/// `NiTList::Remove` by item address: looks the list node holding a value equal to the word at
-/// `item` up (`0049c680(item, 0)`) and removes it (`0049c5d0`, which returns the removed value);
-/// without such a node the result is the word at `item` itself.
+/// Removes from the list by comparing item addresses: the node whose stored value matches
+/// the word at `item` is found through `0049c680` (reading `item`+0) and unlinked by
+/// `0049c5d0`, which hands back the value it removed. When no node matches, the word at
+/// `item` is returned unchanged instead.
 pub fn list_remove_item(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     let node = typed_call!(
         crate::dispatch::FAMILY,
@@ -74,9 +75,9 @@ pub fn list_remove_item(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
 }
 
 // Typed from 0049c100
-/// The base constructor of the `NiTPointerMap<unsigned short, AnimSequenceBase*>`: the base
-/// vtable, the bucket count, an empty item count, and a bucket array of `hash_size` words,
-/// zeroed. Returns `this`.
+/// Base-class construction for `NiTPointerMap<unsigned short, AnimSequenceBase*>`: installs
+/// the base vtable, records how many buckets were requested, zeroes the item count, and
+/// allocates `hash_size` bucket words cleared to zero. `this` is the result.
 pub fn map_base_construct(
     e: &mut Engine,
     this: Ptr<NiTPointerMap>,
@@ -127,9 +128,10 @@ pub fn set_at(e: &mut Engine, this: Ptr<NiTPointerMap>, key: u16, value: u32) {
 }
 
 // Typed from 0049c390
-/// `NiTMapBase<NiTPointerAllocator<unsigned int>, unsigned short, AnimSequenceBase*>::GetAt`
-/// (Xbox PDB): the value (+8) of the node in the key's bucket whose key the comparison (vtable
-/// slot 8) accepts is stored at `value_out`; false when there is none.
+/// Map lookup, Xbox symbol `NiTMapBase<NiTPointerAllocator<unsigned int>, unsigned short,
+/// AnimSequenceBase*>::GetAt`: walks the bucket for `key`, and when the equality check in
+/// vtable slot 8 accepts a node's key, writes that node's value (+8) to `value_out` and
+/// reports success; without a match the call reports failure.
 pub fn get_at(e: &mut Engine, this: Ptr<NiTPointerMap>, key: u16, value_out: Ptr) -> bool {
     let index = e.vcall(this.addr(), 4, &args![key]).u32();
     let table = e.get(this, NiTPointerMap::m_ppkHashTable);
@@ -147,10 +149,10 @@ pub fn get_at(e: &mut Engine, this: Ptr<NiTPointerMap>, key: u16, value_out: Ptr
 }
 
 // Typed from 0049c410
-/// `NiTMapBase<..., unsigned short, AnimSequenceBase*>::GetNext`: gives the key (`u16`) and
-/// value of the node at the position `*position`, then moves the position to the next node of
-/// its bucket, or to the first node of the next non-empty bucket (the hash of the key plus one
-/// onwards), or to null.
+/// Iterator step for `NiTMapBase<unsigned short, AnimSequenceBase*>`: copies out the key
+/// (`u16`) and value stored at `position`, then advances — along the same bucket while nodes
+/// remain, otherwise to the first node found from the next nonempty bucket onward (the key's
+/// hash plus one), ending at null once the map is exhausted.
 pub fn get_next(
     e: &mut Engine,
     this: Ptr<NiTPointerMap>,
@@ -185,17 +187,18 @@ pub fn get_next(
 }
 
 // Typed from 0049c4e0
-/// `NiTMapBase<..., unsigned short, AnimSequenceBase*>::SetValue` (Xbox PDB): fills a map node
-/// (`node`, the first stack word; `ECX` is not read) with its key (+4, `u16`) and value (+8).
+/// Writes a map node in place, Xbox symbol `NiTMapBase<unsigned short,
+/// AnimSequenceBase*>::SetValue`: the node arrives as the first stack word (`ECX` plays no
+/// part) and receives its key as a `u16` at +4 and its value at +8.
 pub fn set_value(e: &mut Engine, _this: Ptr, node: Ptr, key: u16, value: u32) {
     e.mem.set_u16(node.addr() + 4, key);
     e.mem.set_u32(node.addr() + 8, value);
 }
 
 // Typed from 0049c510
-/// The destructor of `NiTPointerMap<unsigned short, AnimSequenceBase*>`: its vtable, `RemoveAll`
-/// (`00438af0`), then the base destructor (`0049c570`). The exception-unwinding frame is not
-/// translated.
+/// Destructor for `NiTPointerMap<unsigned short, AnimSequenceBase*>`: installs its own
+/// vtable, empties the map through `RemoveAll` (`00438af0`), and finishes with the base
+/// destructor (`0049c570`). The unwinding frame the compiler emitted around it is left out.
 pub fn map_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), VTABLE_ANIM_SEQUENCE_MAP);
     e.call(MAP_REMOVE_ALL, &args![this]);
@@ -203,8 +206,8 @@ pub fn map_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
 }
 
 // Typed from 0049c570
-/// The base destructor of the map (`NiTMapBase`): the base vtable, `RemoveAll` (`00438af0`), and
-/// the release of the bucket array.
+/// The `NiTMapBase` half of the map's destruction: points the vtable at the base class,
+/// clears every entry via `RemoveAll` (`00438af0`), and frees the bucket array.
 pub fn map_base_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), VTABLE_MAP_BASE);
     e.call(MAP_REMOVE_ALL, &args![this]);
@@ -213,9 +216,10 @@ pub fn map_base_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
 }
 
 // Typed from 0049c5a0
-/// `NiTMapBase<NiTPointerAllocator<unsigned int>, unsigned short, AnimSequenceBase*>::scalar
-/// deleting destructor` (Xbox PDB): the base destructor `0049c570`, then `operator delete` when
-/// bit 0 of `flags` is set. Returns `this`.
+/// Scalar-delete path for the `NiTMapBase<NiTPointerAllocator<unsigned int>, unsigned
+/// short, AnimSequenceBase*>` destructor (Xbox symbols): teardown runs via the base
+/// destructor (`0049c570`), and bit 0 of `flags` decides whether `operator delete` then
+/// reclaims the memory. The object pointer is returned.
 pub fn map_base_scalar_deleting_destructor(
     e: &mut Engine,
     this: Ptr<NiTPointerMap>,

@@ -12,10 +12,10 @@ use super::helpers::{
 };
 use super::idle::{anim_idle_constructor, idle_begin, idle_detach};
 use super::FAMILY;
+use crate::ai;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::ai;
 
 /// The virtual slot a process sets the idle form with (+0x390).
 const SLOT_PROCESS_SET_IDLE: u32 = 0x390;
@@ -197,7 +197,11 @@ pub fn idle_queue_for_process(
                 Ptr::new(this.addr()),
             );
         }
-        pointer_assign(e, this.addr() + Animation::spAnimIdleQueued.off, idle.addr());
+        pointer_assign(
+            e,
+            this.addr() + Animation::spAnimIdleQueued.off,
+            idle.addr(),
+        );
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         e.vcall(process, SLOT_PROCESS_SET_IDLE, &args![idle_form]);
         typed_call!(FAMILY, 0x0049_8290, idle_start(e, this));
@@ -247,7 +251,11 @@ pub fn special_idle_replace(
                 animation,
             );
         }
-        pointer_assign(e, this.addr() + Animation::spAnimIdleQueued.off, idle.addr());
+        pointer_assign(
+            e,
+            this.addr() + Animation::spAnimIdleQueued.off,
+            idle.addr(),
+        );
         special_idle_replace_ov2(e, this);
     });
 }
@@ -750,10 +758,10 @@ pub fn idle_sequence_of(e: &mut Engine, this: Ptr<Animation>) -> Ptr {
 }
 
 // Typed from 00498d30
-/// `Animation::SpecialIdleWorking` (Xbox PDB): whether an idle of the idle form `form` is at
-/// work: the current or the queued idle with that form that is not loaded (state other than 1),
-/// or one of the two parking places holding an idle with that form, or (while the `VATS_OBJECT`
-/// word at +8 is 4) holding any sequence.
+/// Xbox symbol `Animation::SpecialIdleWorking`. Answers whether some idle whose form is
+/// `form` is currently in play: either the idle being run or the queued one that still needs
+/// loading (any state but 1), either parked slot still holding such an idle, or — for as long
+/// as the `VATS_OBJECT` word at +8 reads 4 — any sequence at all.
 pub fn special_idle_working(e: &mut Engine, this: Ptr<Animation>, form: Ptr) -> bool {
     for offset in [Animation::spAnimIdle.off, Animation::spAnimIdleQueued.off] {
         if idle_in(e, this, offset).addr() != 0 {
@@ -787,8 +795,8 @@ pub fn special_idle_working(e: &mut Engine, this: Ptr<Animation>, form: Ptr) -> 
 }
 
 // Typed from 00498ea0
-/// `Animation::SpecialIdleWorking_ov2` (Xbox PDB): whether one of the four idles (current,
-/// queued and the two parking places) holds `sequence`.
+/// The `_ov2` variant from the Xbox symbols: reports whether any of the four tracked idles
+/// — the one running, the queued one, or either parked slot — still carries a sequence.
 pub fn special_idle_working_ov2(e: &mut Engine, this: Ptr<Animation>, sequence: Ptr) -> bool {
     for offset in [
         Animation::spAnimIdle.off,
@@ -807,9 +815,10 @@ pub fn special_idle_working_ov2(e: &mut Engine, this: Ptr<Animation>, sequence: 
 }
 
 // Typed from 00498f80
-/// `Animation::SpecialIdleWorking_ov3` (Xbox PDB): whether the special idles are busy: the
-/// current idle has no sequence yet and is not done (state 3), or its sequence just started
-/// (state 2 or 5); or the queued idle has no sequence, or its sequence just started.
+/// The `_ov3` variant from the Xbox symbols, covering the remaining busy states: the current
+/// idle stuck at state 3 with no sequence and playback unfinished, a sequence on the current
+/// idle that has only just begun (states 2 and 5), or a queued idle that either lacks a
+/// sequence or has barely started playing one.
 pub fn special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let current = Animation::spAnimIdle.off;
     let queued = Animation::spAnimIdleQueued.off;

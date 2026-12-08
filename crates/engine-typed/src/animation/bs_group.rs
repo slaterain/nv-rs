@@ -12,10 +12,10 @@ use super::helpers::{
     Animation, BSAnimGroupSequence,
 };
 use super::FAMILY;
+use crate::{ai, crt, game_update};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::{ai, crt, game_update};
 
 /// The `BSAnimGroupSequence` vtable (`0101de3c`), its run-time type (`011c7d74`) and size
 /// (0x78).
@@ -218,11 +218,13 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
         }
     }
     let sequence = e.mem.u32(slot_3);
-    if sequence != 0 && typed_call!(
-        crate::ai::FAMILY,
-        0x0080_41a0,
-        ai::actor_frame::generic_location(e, Ptr::new(sequence))
-    ) == 1 {
+    if sequence != 0
+        && typed_call!(
+            crate::ai::FAMILY,
+            0x0080_41a0,
+            ai::actor_frame::generic_location(e, Ptr::new(sequence))
+        ) == 1
+    {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
         let span = (end - begin as f64) as f32;
@@ -249,10 +251,11 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
     let sequence = sequence.addr();
     if weight == 0.0 {
         if typed_call!(
-        crate::ai::FAMILY,
-        0x0080_41a0,
-        ai::actor_frame::generic_location(e, Ptr::new(sequence))
-    ) == 1 {
+            crate::ai::FAMILY,
+            0x0080_41a0,
+            ai::actor_frame::generic_location(e, Ptr::new(sequence))
+        ) == 1
+        {
             sequence_set_phase(e, sequence, 0.0);
             sequence_update_to(e, sequence, 0.0);
         }
@@ -262,7 +265,8 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
         crate::ai::FAMILY,
         0x0080_41a0,
         ai::actor_frame::generic_location(e, Ptr::new(sequence))
-    ) == 0 {
+    ) == 0
+    {
         super::helpers::manager_set_active(e, manager.addr(), 1);
         e.call(
             MANAGER_ACTIVATE,
@@ -278,7 +282,8 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
         crate::ai::FAMILY,
         0x0080_41a0,
         ai::actor_frame::generic_location(e, Ptr::new(sequence))
-    ) == 1 {
+    ) == 1
+    {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
         let span = (end - begin as f64) as f32;

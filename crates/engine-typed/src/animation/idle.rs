@@ -10,10 +10,10 @@ use super::helpers::{
     ref_object_drop, with_scope_guard, AnimIdle,
 };
 use super::FAMILY;
+use crate::{ai, crt};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::{ai, crt};
 
 /// The idle's vtable and the `NiRefObject` count its constructor and destructor keep, the
 /// pointer helpers of the KF model and the vector of add-on objects, and the two-byte strings.
@@ -251,9 +251,10 @@ pub fn anim_idle_scalar_deleting_destructor(
 }
 
 // Typed from 004968e0
-/// `NiRefObject::_scalar_deleting_destructor_` (Xbox PDB), as this unit emitted it for an
-/// 8-byte object: the destructor body, then `NiMemObject::operator delete(this, 8)` when bit 0
-/// of `flags` is set. Returns `this`.
+/// The scalar-deleting entry point of `NiRefObject` (Xbox symbols) as emitted for this
+/// unit's 8-byte allocations: the uncount-and-teardown body runs first, and then
+/// `NiMemObject::operator delete(this, 8)` fires when `flags` has its lowest bit set. The
+/// object pointer comes back.
 pub fn ref_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     ref_object_drop(e, this);
     delete_when_asked(e, this, flags, 8);
@@ -489,7 +490,8 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
             crate::ai::FAMILY,
             0x0080_41a0,
             ai::actor_frame::generic_location(e, Ptr::new(sequence))
-        ) != 0 {
+        ) != 0
+        {
             return;
         }
     }

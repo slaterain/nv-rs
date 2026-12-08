@@ -11,10 +11,10 @@ use super::helpers::{
     SAVE_GAME_OBJECT, SLOT_FORM_TYPE_NAME, SOURCE_FILE,
 };
 use super::FAMILY;
+use crate::multibound;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
-use crate::multibound;
 
 /// The save game's writer, reader and skip (`008579b0`, `008579e0`, `00857bd0`), the form id
 /// write and read (`00857a10`, `00857aa0`), the block test (`00862110`), the record being
