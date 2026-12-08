@@ -5,8 +5,9 @@
 //! the storage's resize, `memcpy`, the limit's length and scale) but the square root, a double:
 //! its CRT error path for a NaN or a negative length reads CRT words not mapped here.
 //!
-//! Both sides take each element through the float vector's checked element (`006578b0`) and append
-//! (`006578e0`), the typed sum by `typed_call!` into the face family. Every call, every byte of
+//! The translation asks the float vector's size (`00662820`), capacity (`0060b860`) and one-float
+//! fill (`0060b8a0`) for each element; the typed sum reads and stores those words itself, so those
+//! three are left out of the call comparison (`ignore_calls`). Every other call, every byte of
 //! memory and the heap compare; `_invalid_parameter_noinfo` is a counter of the test's own (the
 //! CRT's handler words are not mapped here). The cases take the shapes a face's blocks have (50 by
 //! 1 and 30 by 1, as `InitFaceGenCoord` sizes them, and their transposes), matrices with one
@@ -30,6 +31,9 @@ use engine_typed::facegen::{self, coords};
 /// `FR2MatrixVTC<float>`'s constructor (`thiscall`) and resize (`thiscall`: rows, columns).
 const MATRIX_CONSTRUCT: u32 = 0x0044_9610;
 const MATRIX_RESIZE: u32 = 0x0060_b340;
+
+/// The per-element callees the typed sum does not call (see the module's words).
+const IGNORED: [u32; 3] = [0x0066_2820, 0x0060_b860, 0x0060_b8a0];
 
 /// The first block's four matrices' dimensions, by shape.
 const SHAPES: [[(u32, u32); 4]; 5] = [
@@ -104,6 +108,9 @@ fn facegen_coords_sum() {
     ))
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
+    .ignore_calls(&IGNORED)
+    // The translation copies a single source plainly; the typed sum through `typed_call!`.
+    .translation_calls_plainly(&[0x0065_29a0])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         // The second block's length against the first's: the same, 3 or 20 longer, one shorter.

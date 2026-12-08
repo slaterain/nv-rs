@@ -677,9 +677,9 @@ pub fn update_to_target(e: &mut Engine, this: Ptr, time: f32, target: u32) -> bo
     if !differs {
         return false;
     }
-    // Floats loaded (`ST0`), so these narrowings are exact.
-    let offset = to_float(typed_call!(FAMILY, 0x0064_fb10, offset_setting(e)));
-    let scale = to_float(typed_call!(FAMILY, 0x0064_fb50, scale_setting(e)));
+    // `0064fb10` and `0064fb50` (their bodies in place).
+    let offset = positive_setting(e, SETTING_OFFSET);
+    let scale = positive_setting(e, SETTING_SCALE);
     // A strength is a float loaded (`ST0`), so this narrowing is exact.
     let strength = to_float(
         if crate::slot_target(e, target, SLOT_GET_STRENGTH) == OWN_GET_STRENGTH {

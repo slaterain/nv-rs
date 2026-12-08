@@ -1990,6 +1990,21 @@ fn facegen_files_point_add() {
     .assert_same();
 }
 
+/// [`POINT_FLOATS`] and a product that is a denormal: the main thread's x87 rounds it to 24 bits
+/// before the float store rounds it again.
+const SCALED_FLOATS: [u32; 10] = [
+    0x3f80_0000,
+    0xc020_0000,
+    0x0000_0000,
+    0x8000_0000,
+    0x0000_0001,
+    0x7f7f_ffff,
+    0x7fc0_0000,
+    0x7f80_0000,
+    0x0080_0001,
+    0x3f00_0004,
+];
+
 #[test]
 fn facegen_files_point_scale() {
     Diff::new(entry!(
@@ -1998,7 +2013,7 @@ fn facegen_files_point_scale() {
     ))
     .common()
     .allow_nan_payloads()
-    .inputs(&[Input::Of(&POINT_FLOATS), Input::Of(&POINT_FLOATS)])
+    .inputs(&[Input::Of(&SCALED_FLOATS), Input::Of(&SCALED_FLOATS)])
     .setup(on_world(|e, case| {
         e.mem
             .write(BUFFER, &le(&[case.word(0), 0x3e80_0000, 0x0000_0000]));
