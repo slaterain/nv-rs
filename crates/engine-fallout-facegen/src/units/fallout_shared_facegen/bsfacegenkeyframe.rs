@@ -543,8 +543,8 @@ pub fn bs_face_gen_keyframe_multiple_update_to_target(
     {
         return false;
     }
-    let offset = e.call(0x0064_fb10, &[]).f64();
-    let scale = e.call(0x0064_fb50, &[]).f64();
+    let offset = fn_0064fb10(e);
+    let scale = fn_0064fb50(e);
     let strength = e.vcall(target, SLOT_GET_STRENGTH, &[]).f64();
     let step = x87_mul(
         x87_add(x87_mul(strength, scale), offset),

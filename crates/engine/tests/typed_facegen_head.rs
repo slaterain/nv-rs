@@ -50,7 +50,7 @@ const PIXEL_DELETE: u32 = TEST + 0x800;
 const PIXEL_VTABLE: u32 = TEST + 0x900;
 
 /// The getters, iterators and steps `0065a970`'s translation calls per morph or vertex.
-const MESH_IGNORED: [u32; 14] = [
+const MESH_IGNORED: [u32; 11] = [
     0x0065_7c00, // the EGM morph set's count
     0x0065_7c20, // its checked element
     0x0065_7bc0, // a morph's vertex count
@@ -62,9 +62,6 @@ const MESH_IGNORED: [u32; 14] = [
     0x0053_4570, // the strided array's read
     0x0045_34f0, // its bounds check (does nothing)
     0x0068_15c0, // the stack point's constructor (a leaf that answers its `this`)
-    0x0065_cf50, // the iterator's post-increment (the step above)
-    0x0065_b390, // the strided array's write (the bounds check above)
-    0x0065_b3e0, // the morph extra data's count
 ];
 
 /// What `0065b410`'s translation calls per morph and channel between its texel sums.
@@ -77,12 +74,10 @@ const TINT_IGNORED: [u32; 6] = [
     0x00ec_62c0, // `_ftol2`
 ];
 
-/// What `0064ceb0`'s translation calls per pixel and channel, and the debug flag's getter.
-const IMAGE_IGNORED: [u32; 5] = [
+/// What `0064ceb0`'s translation calls per pixel and channel.
+const IMAGE_IGNORED: [u32; 3] = [
     0x0064_dbd0, // the values iterator's element (its checked read)
-    0x0064_dbf0, // its post-increment
     0x0064_ddf0, // its sixteen-byte step
-    0x0064_d870, // the debug texture flag (a byte read)
     0x0040_4040, // the float floor (with its `_ftol2`)
 ];
 
@@ -592,8 +587,6 @@ fn facegen_head_apply_coordinate_texturing() {
         head::apply_coordinate_texturing(Ptr<_>, u32, u32, u32) -> bool
     ))
     .family(&leaf::LEAVES)
-    // The iterator's pre-step, run in `facegen_model_strided_and_iterators`.
-    .goes_by_address(&[0x0065_cf90])
     .ignore_calls(&TINT_IGNORED)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6]),

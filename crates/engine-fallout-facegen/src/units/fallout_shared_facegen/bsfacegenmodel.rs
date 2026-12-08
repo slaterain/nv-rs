@@ -1188,7 +1188,7 @@ fn offset_at(e: &mut Engine, iterator: u32) -> [i16; 3] {
 /// The morph iterator's post-increment (`0065cf50` into a dropped local).
 fn advance(e: &mut Engine, iterator: u32) {
     e.with_stack(8, |e, old| {
-        e.call(0x0065_cf50, &args![iterator, old.addr(), 0u32]);
+        fn_0065cf50(e, iterator, old.addr(), 0);
     });
 }
 
@@ -1404,10 +1404,7 @@ fn apply_morph(
             }
         }
         for point in 0..4 {
-            e.call(
-                0x0065_b390,
-                &args![iterator, vertex + point, points + 0xc * point],
-            );
+            fn_0065b390(e, iterator, vertex + point, points + 0xc * point);
         }
         if extra != 0 {
             for word in 0..12 {
@@ -1434,7 +1431,7 @@ fn apply_morph(
             let value = morphed(delta, weight, e.mem.u32(points + 4 * axis));
             e.mem.set_u32(points + 4 * axis, value);
         }
-        e.call(0x0065_b390, &args![iterator, vertex, points]);
+        fn_0065b390(e, iterator, vertex, points);
         if extra != 0 {
             for word in 0..3 {
                 let value = e.mem.u32(points + 4 * word);
@@ -1446,7 +1443,7 @@ fn apply_morph(
         advance(e, offsets);
     }
     if extra != 0 {
-        let total = e.call(0x0065_b3e0, &args![extra_data, 0u32]).u32();
+        let total = fn_0065b3e0(e, extra_data, false);
         let mut vertex = count;
         while vertex < total {
             for axis in 0..3u32 {
@@ -1490,7 +1487,7 @@ pub fn bs_face_gen_model_apply_coordinate_texturing_to_mesh(
     let image_pointer = locals;
     let iterator = locals + 4;
     e.call(NI_POINTER_FROM_RAW, &args![image_pointer, 0u32]);
-    e.call(0x0065_cf90, &args![iterator]);
+    fn_0065cf90(e, iterator);
     let default = e.call(DEFAULT_MODULATION_TEXTURE, &args![]).u32();
     pointer_assign(e, texture, default);
     let done = |e: &mut Engine, answer: bool| {

@@ -1482,11 +1482,11 @@ pub fn fn_00652af0(
         return;
     }
     if first == 0 {
-        e.call(0x0065_29a0, &args![second, destination, 0u8, 0u8]);
+        bs_face_gen_manager_copy_face_gen_coord(e, second, destination, 0, 0);
         return;
     }
     if second == 0 {
-        e.call(0x0065_29a0, &args![first, destination, 0u8, 0u8]);
+        bs_face_gen_manager_copy_face_gen_coord(e, first, destination, 0, 0);
         return;
     }
     let limit = limit.to_bits();
@@ -1504,20 +1504,20 @@ pub fn fn_00652af0(
             }
             e.call(MATRIX_RESIZE, &args![to, rows, columns]);
             if row == 1 && copy_row_1 != 0 {
-                e.call(0x0065_81e0, &args![to, from]);
+                fr2_matrix_vtc_operator_assign(e, Ptr::new(to), Ptr::new(from));
                 limit_matrix(e, to, rows, limit);
             } else {
                 let count = rows.wrapping_mul(columns);
                 e.call(0x0044_a0a0, &args![to]);
                 for index in 0..count {
-                    let a = e.call(0x0065_78b0, &args![from, index]).u32();
+                    let a = fn_006578b0(e, Ptr::new(from), index);
                     let a = x87_quiet_bits(e.mem.u32(a));
-                    let b = e.call(0x0065_78b0, &args![other, index]).u32();
+                    let b = fn_006578b0(e, Ptr::new(other), index);
                     let b = x87_quiet_bits(e.mem.u32(b));
                     let sum = x87_store32(x87_add(x87_load32(a), x87_m32(b)));
                     e.with_stack(4, |e, slot| {
                         e.mem.set_u32(slot.addr(), sum);
-                        e.call(0x0065_78e0, &args![to, slot]);
+                        fn_006578e0(e, Ptr::new(to), slot);
                     });
                 }
                 limit_matrix(e, to, rows, limit);

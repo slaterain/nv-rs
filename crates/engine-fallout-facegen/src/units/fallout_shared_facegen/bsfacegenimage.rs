@@ -193,7 +193,7 @@ pub fn bs_face_gen_image_get_compressed_image(
                     e.mem.set_u8(bytes + channel, byte);
                 }
                 bytes = bytes.wrapping_add(channels);
-                e.call(0x0064_dbf0, &args![iterator, scratch, 0u32]);
+                fn_0064dbf0(e, Ptr::new(iterator), scratch, 0);
                 pixel = pixel.wrapping_add(1);
             }
             if super::bsfacegenmodel::face_check::enabled() {
@@ -215,7 +215,7 @@ pub fn bs_face_gen_image_get_compressed_image(
             } else {
                 pixel_data
             };
-            if e.call(0x0064_d870, &[]).u8() != 0 {
+            if fn_0064d870(e) != 0 {
                 e.call(DEBUG_TEXTURE, &args![source]);
             }
             let created = e

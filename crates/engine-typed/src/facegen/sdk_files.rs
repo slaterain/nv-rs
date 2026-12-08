@@ -2186,11 +2186,19 @@ pub fn point_add(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
 
 // Typed from 00ac1120
 /// An `NiPoint3` scaled by a float (`thiscall`: the result, the scale): each coordinate `scale *
-/// this`, stored as a float, written to the result. Returns `result`.
+/// this`, stored as a float, written to the result. Returns `result`. On main the x87 rounds the
+/// product to 24 bits with its own exponent before the store rounds it to a float, so a denormal
+/// product rounds twice there.
 pub fn point_scale(e: &mut Engine, this: Ptr, result: Ptr, scale: f32) -> Ptr {
+    let single = float_precision();
     let mut product = [0f32; 3];
     for (value, i) in product.iter_mut().zip(0u32..) {
-        *value = scale * e.mem.f32(this.addr().wrapping_add(4 * i));
+        let exact = f64::from(scale) * f64::from(e.mem.f32(this.addr().wrapping_add(4 * i)));
+        *value = to_float(if single {
+            round_to_24_bits(exact)
+        } else {
+            exact
+        });
     }
     for (value, i) in product.iter().zip(0u32..) {
         e.mem.set_f32(result.addr().wrapping_add(4 * i), *value);
