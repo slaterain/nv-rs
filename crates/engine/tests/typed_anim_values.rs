@@ -245,9 +245,10 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(0x0101_2054, 0xbf80_0000);
     e.mem.set_u32(0x0101_5f5c, LOWEST);
     e.mem.set_u32(0x0101_6248, HALF);
-    // The length a point must be above to be normalised (a double), and for `CalcRefFrame` the
-    // matrix its frame starts as (the identity) and the up axis it crosses the tangent with.
-    e.mem.set_u64(0x0101_7cf8, 0.001f64.to_bits());
+    // The length a point must be above to be normalised (the exe's double, 1e-6 as a float), and
+    // for `CalcRefFrame` the matrix its frame starts as (the identity) and the up axis it crosses
+    // the tangent with.
+    words(e, 0x0101_7cf8, &[0xa000_0000, 0x3eb0_c6f7]);
     words(e, 0x011a_9448, &[ONE, 0, 0, 0, ONE, 0, 0, 0, ONE]);
     words(e, 0x011a_9484, &[0, 0, ONE]);
     e.mem.set_u64(0x0102_1928, 3.0f64.to_bits());
