@@ -38,6 +38,7 @@ const W_GROUPS: u32 = WORLD + 0x1c;
 const W_MODEL: u32 = WORLD + 0x20;
 const W_SEED: u32 = WORLD + 0x24;
 const W_TIME: u32 = WORLD + 0x28;
+const W_STRAYS: u32 = WORLD + 0x2c;
 const STREAM_VTABLE: u32 = WORLD + 0x100;
 const CUSTOM_VTABLE: u32 = WORLD + 0x180;
 const TABLE: u32 = WORLD + 0x200;
@@ -251,6 +252,17 @@ fn vector(e: &mut Engine, vector: u32, bytes: &[u8]) {
     let first = e.mem.alloc(bytes.len() as u32);
     e.mem.write(first, bytes);
     set_vector(e, vector, first, bytes.len() as u32);
+}
+
+/// A destructor stand-in's look at the vector at `vector` it is given: when its proxy names another
+/// vector (a copy of the one the proxy was made for), the strays word counts it, and that word
+/// compares. So a destructor handed a copy of a value instead of the value itself shows.
+fn check_owner(e: &mut Engine, vector: u32) {
+    let proxy = e.mem.u32(vector);
+    if proxy != 0 && e.mem.u32(proxy) != vector {
+        let strays = e.mem.u32(W_STRAYS);
+        e.mem.set_u32(W_STRAYS, strays + 1);
+    }
 }
 
 /// A vector resized to `count` elements of `size` bytes, the new ones `value`.
@@ -582,8 +594,15 @@ fn runtime_doubles(e: &mut Engine) {
     e.register_double(0x00ec_a920, |_, a| ret_f64(f64_of(a).ln()));
     e.register_double(0x00ec_6054, |_, a| ret_f64(f64_of(a).sqrt()));
     e.register_double(0x00ec_6940, |_, a| ret_f64(f64_of(a).floor()));
-    // The C runtime's vector destructor iterator.
-    e.register_double(0x00ec_5fce, |_, _| ret(0));
+    // The C runtime's vector destructor iterator: byte vectors (`0065f060`) are checked.
+    e.register_double(0x00ec_5fce, |e, a| {
+        if a[3] == 0x0065_f060 {
+            for k in 0..a[2] {
+                check_owner(e, a[0] + k * a[1]);
+            }
+        }
+        ret(0)
+    });
     // The memory manager's allocate and free; `fr2Assert`'s printer.
     e.register_double(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
     e.register_double(0x00aa_4060, |_, _| ret(0));
@@ -794,13 +813,25 @@ fn vector_doubles(e: &mut Engine) {
             ret(a[0])
         });
     }
-    // The model vertex count; the 0x34- and 0x38-byte elements' destructors; the texture morph's
-    // constructor.
+    // The model vertex count; the 0x34- and 0x38-byte elements' destructors (their vectors at
+    // +0x1c and +0x20 checked); the texture morph's constructor (its three byte vectors from +0x10
+    // with proxies).
     e.register_double(0x0065_a5a0, |e, _| ret(e.mem.u32(W_MODEL)));
-    e.register_double(0x0065_ed70, |_, _| ret(0));
-    e.register_double(0x0065_edd0, |_, _| ret(0));
+    e.register_double(0x0065_ed70, |e, a| {
+        check_owner(e, a[0] + 0x1c);
+        ret(0)
+    });
+    e.register_double(0x0065_edd0, |e, a| {
+        check_owner(e, a[0] + 0x20);
+        ret(0)
+    });
     e.register_double(0x00ab_2e40, |e, a| {
         e.mem.zero(a[0], 0x58);
+        for k in 0..3 {
+            let plane = a[0] + 0x10 + 0x18 * k;
+            proxy(e, plane);
+            set_vector(e, plane, 0, 0);
+        }
         ret(a[0])
     });
 }
