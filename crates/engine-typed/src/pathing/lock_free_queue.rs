@@ -276,8 +276,7 @@ pub fn interface_push(e: &mut Engine, this: Ptr, value: u32) {
                 compare_and_swap(e, tail_slot, next, tail);
                 continue;
             }
-            if compare_and_swap(e, tail + NODE_NEXT, node, 0u32)
-            {
+            if compare_and_swap(e, tail + NODE_NEXT, node, 0u32) {
                 e.vcall(queue, INCREMENT_COUNT_SLOT, &args![]);
                 break;
             }
@@ -326,8 +325,7 @@ pub fn interface_pop(e: &mut Engine, this: Ptr, out: u32) -> bool {
         }
         let value = e.mem.u32(next + NODE_VAL);
         e.mem.set_u32(out, value);
-        if compare_and_swap(e, head_slot, next, head)
-        {
+        if compare_and_swap(e, head_slot, next, head) {
             e.vcall(queue, DECREMENT_COUNT_SLOT, &args![]);
             e.mem.set_u32(next + NODE_VAL, 0);
             break head;

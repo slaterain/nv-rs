@@ -87,17 +87,6 @@ const STATE_DONE: u32 = 5;
 const STATE_CANCELLED: u32 = 6;
 const STATE_STARTED: i32 = 4;
 
-/// A 64-bit word of the timer.
-fn timer_word(e: &Engine, at: u32) -> u64 {
-    u64::from(e.mem.u32(at)) | u64::from(e.mem.u32(at.wrapping_add(4))) << 32
-}
-
-/// Stores a 64-bit word of the timer.
-fn set_timer_word(e: &mut Engine, at: u32, value: u64) {
-    e.mem.set_u32(at, value as u32);
-    e.mem.set_u32(at.wrapping_add(4), (value >> 32) as u32);
-}
-
 // Typed from 00448bf0
 /// Whether bit 0 of the add-on node's flags is set (`thiscall`, `AL`).
 pub fn addon_flag_0(e: &mut Engine, this: u32) -> bool {
@@ -157,11 +146,11 @@ pub fn timer_new(e: &mut Engine, this: u32) -> u32 {
 /// limit `seconds` times the timer scale, the product truncated to 64 bits by `_ftol2`.
 pub fn timer_reset(e: &mut Engine, this: u32, seconds: f32) {
     let now = e.call(GET_TIMER, &args![]).u64();
-    set_timer_word(e, this.wrapping_add(TIMER_START), now);
+    e.mem.set_u64(this.wrapping_add(TIMER_START), now);
     let scale = e.mem.u32(TIMER_SCALE);
     let product = x87_mul(f64::from(seconds), f64::from(f32::from_bits(scale)));
     let ticks = typed_call!(crt::FAMILY, 0x00ec_62f6, crt::math::ftol2_x87(e, product));
-    set_timer_word(e, this.wrapping_add(TIMER_LIMIT), ticks);
+    e.mem.set_u64(this.wrapping_add(TIMER_LIMIT), ticks);
 }
 
 // Typed from 00448e70
@@ -169,8 +158,8 @@ pub fn timer_reset(e: &mut Engine, this: u32, seconds: f32) {
 /// limit, both signed 64-bit words (`00448e98`: the high words signed, then the low ones unsigned).
 pub fn timer_expired(e: &mut Engine, this: u32) -> bool {
     let now = e.call(GET_TIMER, &args![]).u64();
-    let elapsed = now.wrapping_sub(timer_word(e, this.wrapping_add(TIMER_START)));
-    let limit = timer_word(e, this.wrapping_add(TIMER_LIMIT));
+    let elapsed = now.wrapping_sub(e.mem.u64(this.wrapping_add(TIMER_START)));
+    let limit = e.mem.u64(this.wrapping_add(TIMER_LIMIT));
     (elapsed as i64) > (limit as i64)
 }
 
@@ -181,9 +170,7 @@ pub fn texture_map_add(e: &mut Engine, this: u32, name: u32, texture: u32) -> u8
     e.with_stack(4, |e, pointer| {
         e.call(TASK_POINTER_CONSTRUCT, &args![pointer, texture]);
         let map = e.mem.u32(this.wrapping_add(TEXTURE_MAP));
-        let added = e
-            .vcall(map, MAP_ADD_SLOT, &args![name, pointer, 0u32])
-            .u8();
+        let added = e.vcall(map, MAP_ADD_SLOT, &args![name, pointer, 0u32]).u8();
         typed_call!(
             FAMILY,
             0x0044_cbf0,
@@ -295,7 +282,8 @@ pub fn task_set_state_5(e: &mut Engine, this: u32) {
 // Typed from 00449170
 /// The task's state set to 6, cancelled (`thiscall`).
 pub fn task_set_state_6(e: &mut Engine, this: u32) {
-    e.mem.set_u32(this.wrapping_add(TASK_STATE), STATE_CANCELLED);
+    e.mem
+        .set_u32(this.wrapping_add(TASK_STATE), STATE_CANCELLED);
 }
 
 // Typed from 00449190

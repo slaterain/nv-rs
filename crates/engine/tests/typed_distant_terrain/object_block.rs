@@ -28,7 +28,7 @@ use engine_typed::distant_terrain::calls::{
     QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
     QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE,
     SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, TASK_MANAGER_CANCEL_TASK,
-    TASK_PRIORITY, TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
+    TASK_PRIORITY, WORLD_GET_CELL_FROM_WORLD_COORD,
 };
 use engine_typed::distant_terrain::layout::{
     SLOT_AS_SEGMENTED_TRI_SHAPE, SLOT_ATTACH_CHILD, SLOT_CLONE_PROPERTY, SLOT_DETACH_CHILD,
@@ -36,6 +36,11 @@ use engine_typed::distant_terrain::layout::{
 };
 
 const NOT_SEGMENTED_SHAPE: u32 = 0x0302_0008;
+/// `IOTask::IsStateAtLeast4` (`thiscall`, `AL`), the cell refs family's.
+const TASK_STATE_AT_LEAST_4: u32 = 0x0044_9110;
+/// The cell refs members the task tests reach, by address: the state check, which their setup
+/// doubles to replace the task mid-call, and the task pointer's assignment. Their own tests run them.
+const CELL_REFS_DOUBLED: &[u32] = &[TASK_STATE_AT_LEAST_4, 0x006f_74f0];
 
 #[test]
 fn selects_normal_or_stinger_node() {
@@ -578,8 +583,8 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
     .family(&DISTANT_TERRAIN)
     .family(&leaf::LEAVES)
     .family(&ai::AI)
-    .family(&cell_refs::CELL_REFS)
     .family(&dispatch::DISPATCH)
+    .goes_by_address(CELL_REFS_DOUBLED)
     .inputs(&[Input::Of(&[0, 3, 4, 5]), Input::Of(&[0, 3, 4]), Input::Flag])
     .setup(move |e, case| {
         let world = World::new(e);
@@ -1358,8 +1363,8 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)
     .family(&ai::AI)
-    .family(&cell_refs::CELL_REFS)
     .family(&game_update::GAME_UPDATE)
+    .goes_by_address(CELL_REFS_DOUBLED)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(move |e, case| {
         let world = World::new(e);

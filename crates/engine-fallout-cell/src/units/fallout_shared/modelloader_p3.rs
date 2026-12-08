@@ -2618,8 +2618,11 @@ pub fn fn_00449170(e: &mut Engine, this: Ptr) {
 /// Changes the task's state (the dword at +0xC) from `expected` to `new`
 /// with [`fn_004491c0`]; returns whether it succeeded.
 pub fn fn_00449190(e: &mut Engine, this: Ptr, expected: u32, new: u32) -> bool {
-    e.call(STATE_COMPARE_AND_SWAP, &args![this.addr() + 0xc, new, expected])
-        .bool()
+    e.call(
+        STATE_COMPARE_AND_SWAP,
+        &args![this.addr() + 0xc, new, expected],
+    )
+    .bool()
 }
 
 // Translated from 004491c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2788,8 +2791,11 @@ pub fn fn_004493d0(e: &mut Engine, this: Ptr, text: u32, argument: u32) -> u8 {
 /// call and keeps its `AL` through the cookie check and the epilogue.
 pub fn fn_00449460(e: &mut Engine, this: Ptr, text: u32, argument: u32, flag: u8) -> u8 {
     lowercase_into_buffer(e, text, |e, buffer| {
-        e.call(MAP_ADD_WORD, &args![this, buffer, argument, u32::from(flag)])
-            .u8()
+        e.call(
+            MAP_ADD_WORD,
+            &args![this, buffer, argument, u32::from(flag)],
+        )
+        .u8()
     })
 }
 

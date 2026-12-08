@@ -156,14 +156,22 @@ pub fn copy_key_into(e: &mut Engine, _this: u32, source: u32, destination: u32) 
 /// Whether the first key is not below the second (`thiscall(first, second)`, `RET 8`, `AL`;
 /// `this` not read): `strcmp` not negative.
 pub fn key_not_below(e: &mut Engine, _this: u32, first: u32, second: u32) -> bool {
-    typed_call!(crt::FAMILY, 0x00ec_6da0, crt::string::strcmp(e, first, second)) >= 0
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_6da0,
+        crt::string::strcmp(e, first, second)
+    ) >= 0
 }
 
 // Typed from 00449880
 /// Whether two keys are equal (`thiscall(first, second)`, `RET 8`, `EAX` 1 or 0; `this` not read):
 /// `strcmp` is 0.
 pub fn keys_equal(e: &mut Engine, _this: u32, first: u32, second: u32) -> bool {
-    typed_call!(crt::FAMILY, 0x00ec_6da0, crt::string::strcmp(e, first, second)) == 0
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_6da0,
+        crt::string::strcmp(e, first, second)
+    ) == 0
 }
 
 // Typed from 00449750

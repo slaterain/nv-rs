@@ -11,7 +11,7 @@ use super::store::{free, store};
 use super::FAMILY;
 use engine_core::{args, typed_call, Engine};
 
-/// The three maps' base constructors (`thiscall(buckets, threads, delete batch)`; they call
+/// The three maps' base constructors (`thiscall(max threads, buckets, delete batch)`; they call
 /// `0044c040`, `0044c270` and `0044c920`) and vtables.
 const MODEL_MAP_BASE: u32 = 0x0044_9f50;
 const MODEL_MAP_VTABLE: u32 = 0x0101_7154;
@@ -35,8 +35,8 @@ const KF_ITERATOR_DROP: u32 = 0x0044_3220;
 
 /// A map's constructor: its base's with the three words, then its vtable. Answers `this`.
 fn map_new(e: &mut Engine, this: u32, base: u32, vtable: u32, words: [u32; 3]) -> u32 {
-    let [buckets, threads, batch] = words;
-    e.call(base, &args![this, buckets, threads, batch]);
+    let [threads, buckets, batch] = words;
+    e.call(base, &args![this, threads, buckets, batch]);
     e.mem.set_u32(this, vtable);
     this
 }
@@ -52,23 +52,29 @@ fn free_when(e: &mut Engine, this: u32, flags: u32) -> u32 {
 }
 
 // Typed from 004492c0
-/// The model map's constructor (`thiscall(buckets, threads, delete batch)`, `RET 0xc`).
-pub fn model_map_new(e: &mut Engine, this: u32, buckets: u32, threads: u32, batch: u32) -> u32 {
-    let words = [buckets, threads, batch];
+/// The model map's constructor (`thiscall(max threads, buckets, delete batch)`, `RET 0xc`).
+pub fn model_map_new(e: &mut Engine, this: u32, threads: u32, buckets: u32, batch: u32) -> u32 {
+    let words = [threads, buckets, batch];
     map_new(e, this, MODEL_MAP_BASE, MODEL_MAP_VTABLE, words)
 }
 
 // Typed from 004496a0
-/// The KF model map's constructor (`thiscall(buckets, threads, delete batch)`, `RET 0xc`).
-pub fn kf_model_map_new(e: &mut Engine, this: u32, buckets: u32, threads: u32, batch: u32) -> u32 {
-    let words = [buckets, threads, batch];
+/// The KF model map's constructor (`thiscall(max threads, buckets, delete batch)`, `RET 0xc`).
+pub fn kf_model_map_new(e: &mut Engine, this: u32, threads: u32, buckets: u32, batch: u32) -> u32 {
+    let words = [threads, buckets, batch];
     map_new(e, this, KF_MODEL_MAP_BASE, KF_MODEL_MAP_VTABLE, words)
 }
 
 // Typed from 004497c0
-/// The loaded file map's constructor (`thiscall(buckets, threads, delete batch)`, `RET 0xc`).
-pub fn loaded_file_map_new(e: &mut Engine, this: u32, buckets: u32, threads: u32, batch: u32) -> u32 {
-    let words = [buckets, threads, batch];
+/// The loaded file map's constructor (`thiscall(max threads, buckets, delete batch)`, `RET 0xc`).
+pub fn loaded_file_map_new(
+    e: &mut Engine,
+    this: u32,
+    threads: u32,
+    buckets: u32,
+    batch: u32,
+) -> u32 {
+    let words = [threads, buckets, batch];
     map_new(e, this, LOADED_FILE_MAP_BASE, LOADED_FILE_MAP_VTABLE, words)
 }
 
