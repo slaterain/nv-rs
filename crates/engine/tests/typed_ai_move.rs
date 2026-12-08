@@ -13,9 +13,11 @@
 //! (the physics steps and periods, the warp distance, the no-water double, the timers, VATS, the
 //! head targets). Now and then the actor's, its owner's, its process's and its mover's slots hold
 //! the exe's real bodies, so the typed side's answers in place and typed calls are compared too.
-//! Every other callee is a stand-in that logs its words and answers the seed's word (vectors and
-//! matrices are written where the callee writes them); the points' and matrices' maths run as the
-//! translations on both sides.
+//! The AI family's callees run as themselves (the world stops the deep ones early: the pain at its
+//! first test, the speed at the actor's speed slots, the dropped weapon at the process's empty
+//! hand, the contacts at the controller's empty list); every other callee is a stand-in that logs
+//! its words and answers the seed's word (vectors and matrices are written where the callee writes
+//! them); the points' and matrices' maths run as the translations on both sides.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -242,8 +244,11 @@ fn stand_ins(e: &mut Engine) {
     }
     slots!(0x0 0x8 0x10 0x1b8 0x20 0x24 0x28 0x44 0x48 0x94 0x100 0x130 0x1d0 0x1e4 0x1f4 0x214
         0x218 0x220 0x224 0x22c 0x230 0x250 0x28c 0x2a0 0x2a8 0x2c4 0x2d8 0x2e8 0x338 0x360 0x38c
-        0x398 0x3ac 0x40c 0x4b4 0x6fc);
+        0x398 0x3ac 0x40c 0x4b4 0x6fc 0x148 0x428 0x534 0x610);
+    e.register(VT_FN + 0x2c, slot_float::<0x2c>);
     e.register(VT_FN + 0x2bc, slot_float::<0x2bc>);
+    e.register(VT_FN + 0x458, slot_float::<0x458>);
+    e.register(VT_FN + 0x45c, slot_float::<0x45c>);
     // `MobileObject::Move`'s callees.
     e.register(0x005b_5e40, logged::<0x01>);
     e.register(0x0057_5700, logged::<0x02>);
@@ -262,7 +267,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x005c_0880, logged::<0x0b>);
     e.register(0x0045_cbc0, logged_float::<0x0c>);
     e.register(0x0057_b0a0, logged_float::<0x0d>);
-    e.register(0x0087_f390, logged::<0x0e>);
     e.register(0x0062_1ad0, logged::<0x0f>);
     e.register(0x006d_cd70, logged::<0x10>);
     e.register(0x006d_9100, writes::<0x11, 1, 3>);
@@ -273,14 +277,12 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00cb_2450, logged::<0x16>);
     e.register(0x00c6_e420, logged::<0x17>);
     e.register(0x004f_f7e0, logged::<0x18>);
-    e.register(0x008e_2680, logged::<0x19>);
     e.register(0x0057_5830, logged::<0x1a>);
     e.register(0x0052_4ac0, writes::<0x1b, 0, 9>);
     e.register(0x004a_0c90, writes::<0x1c, 0, 9>);
     e.register(0x0080_f790, logged_float::<0x1d>);
     e.register(0x00b4_e030, logged::<0x1e>);
     e.register(0x0081_2b00, writes::<0x1f, 1, 3>);
-    e.register(0x008a_0b10, logged_float::<0x20>);
     e.register(0x00c7_0b60, |e, a| {
         flip_step(e, a[0]);
         logged::<0x21>(e, a)
@@ -297,7 +299,6 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(a[2], height);
         ret(0)
     });
-    e.register(0x008b_8f90, logged::<0x25>);
     // `Actor::Move`'s callees.
     e.register(0x0070_50d0, logged::<0x26>);
     e.register(0x0087_cee0, logged::<0x27>);
@@ -312,7 +313,11 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00ad_8830, logged::<0x30>);
     e.register(0x0062_96b0, logged::<0x31>);
     e.register(0x0048_7f50, logged::<0x32>);
-    e.register(0x008a_7d50, logged::<0x33>);
+    // `Actor::TriggerPain`'s (`008a7d50`, this family's) first test outside the family: it holds,
+    // so the pain stops there.
+    e.register(0x0060_8d80, logged::<0x3f>);
+    // `Actor::GetCurrentSpeed`'s (`008a0b10`, this family's) heavy armor test.
+    e.register(0x008d_8270, logged::<0x5f>);
     // The slots' real bodies' callees: the location set's, the heading's, the actor value's, the
     // immobile base's and the move mode's.
     e.register(0x0056_20e0, logged::<0x34>);
@@ -325,7 +330,6 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x005f_0c80, logged::<0x39>);
     e.register(0x0040_6d70, logged::<0x3a>);
-    e.register(0x009d_d130, logged::<0x3b>);
     // The other families' typed bodies the slots hold, as stand-ins: the 3D, the location, the
     // state test.
     e.register(0x0043_fcd0, |e, a| {
@@ -350,13 +354,10 @@ fn stand_ins(e: &mut Engine) {
     });
     // The movement step's callees.
     e.register(0x009c_8d60, logged_float::<0x40>);
-    e.register(0x008b_00c0, logged::<0x41>);
     e.register(0x0052_5420, logged::<0x42>);
     e.register(0x0081_0610, logged::<0x43>);
-    e.register(0x0087_e9a0, logged::<0x44>);
     e.register(0x0049_4390, writes::<0x45, 1, 3>);
     e.register(0x004e_af60, logged::<0x46>);
-    e.register(0x008b_e940, logged_float::<0x47>);
     e.register(0x007d_1d00, logged_float::<0x48>);
     e.register(0x006d_2c20, logged_float::<0x49>);
     e.register(0x00b4_f5c0, logged::<0x4a>);
@@ -366,7 +367,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00c7_c150, logged::<0x4e>);
     e.register(0x004a_3a20, logged::<0x4f>);
     e.register(0x00ca_2ad0, logged::<0x50>);
-    e.register(0x008a_1800, logged::<0x51>);
     e.register(0x00c9_b670, logged::<0x52>);
     e.register(0x0049_4710, logged::<0x53>);
     e.register(0x0049_55c0, logged::<0x54>);
@@ -375,7 +375,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0098_adb0, logged::<0x57>);
     e.register(0x0049_1180, logged::<0x58>);
     e.register(0x0049_3900, logged::<0x59>);
-    e.register(0x0089_f580, logged::<0x5a>);
     e.register(0x004a_de00, logged::<0x5b>);
     e.register(0x0068_38b0, logged::<0x5c>);
     e.register(0x0065_3270, |e, a| {
@@ -482,7 +481,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ ((u64::from(seed) << 20) | u64::from(seed)));
     let actor = object(e, 0x400);
     let process = object(e, 0x300);
-    let controller = object(e, 0x600);
+    let controller = object(e, 0x700);
     let node = object(e, 0x100);
     let fade = object(e, 0x40);
     let mover = object(e, 0x100);
@@ -553,7 +552,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     answer(e, process, 0x6fc, r.pick(&[0, 1]));
     answer(e, process, 0x2d8, r.pick(&[0, 1]));
     answer(e, process, 0x398, r.pick(&[0, 1, 5]));
-    // The controller: its flag word and its +0x410 neighbours.
+    // The controller: its flag word, its +0x410 neighbours and its contact list (+0x648, empty).
     let mut flags = 0;
     for bit in CONTROLLER_FLAGS {
         if r.pick(&[0, 1]) == 1 {
@@ -659,7 +658,11 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         set_answer(e, tag, r.pick(&[0x3f80_0000, 0x3f00_0000, 0]));
     }
     set_answer(e, 0x1d, r.pick(&FLOATS));
-    set_answer(e, 0x20, r.pick(&[0, 0x4000_0000]));
+    // The walk and run speeds (the actor's slots 0x458 and 0x45c, which `Actor::GetCurrentSpeed`
+    // reaches with no process holding cached values).
+    let speed = r.pick(&[0, 0x4000_0000]);
+    answer(e, actor, 0x458, speed);
+    answer(e, actor, 0x45c, speed);
     set_answer(e, 0x22, r.pick(&[0x3f00_0000, 0x4000_0000]));
     set_answer(e, 0x23, r.pick(&[0x3f00_0000, 0x3e80_0000]));
     set_answer(e, 0x24, r.pick(&[0x4120_0000, 0, 0x7fc0_0000]));
@@ -679,6 +682,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     set_answer(e, 0x2a, r.pick(&[0, 0, 1]));
     set_answer(e, 0x2e, 0x0bad_002e);
     set_answer(e, 0x32, r.pick(&[0, 37, 99, 150]));
+    set_answer(e, 0x3f, 1);
     e.mem
         .set_u32(0x011c_ff94 + 4, r.pick(&[0x4120_0000, 0x4040_0000]));
     e.mem.set_u32(0x011d_1410 + 4, r.pick(&[0x3f80_0000, 0]));
@@ -697,6 +701,15 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
             r.pick(&[0x3f80_0000, 0x4000_0000, 0x3f00_0000, 0xbf80_0000]),
         );
     }
+    // The cached values' owner (+0xa8) of the actor and the player: the eye level (`008be940`,
+    // this family's) answers its slot 0x2c (tag 0x47's word), neither process holding cached
+    // values.
+    let cached_owner = object(e, 4);
+    let table = e.mem.u32(cached_owner);
+    e.mem.set_u32(actor + 0xa8, table);
+    e.mem.set_u32(player + 0xa8, table);
+    let eye = e.mem.u32(ANSWERS + 4 * 0x47);
+    answer(e, cached_owner, 0x2c, eye);
     let accumulator = e.mem.alloc(0x10);
     set_answer(e, 0x4a, r.pick(&[0, accumulator]));
     let animation = e.mem.alloc(0x10);
@@ -831,7 +844,8 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
 /// timer rate and the frame timer's step, the period index, the zero vector and the controller's
 /// part, the C runtime's tests, the empty scope marks, the new points, the getters of the process,
 /// the base form, the form type, the form id, the cell's load state, the combat byte, the turret
-/// byte, the player's sleep time, the list's node and next; and the slots' constant bodies.
+/// byte, the player's sleep time, the list's node and next; the slots' constant bodies; and the
+/// failed destination's reset (`ActorMover`'s, in place).
 const IN_PLACE: &[u32] = &[
     0x004f_8960,
     0x0045_cd60,
@@ -886,6 +900,7 @@ const IN_PLACE: &[u32] = &[
     0x008d_0360,
     0x0047_c850,
     0x00ac_bb70,
+    0x006d_2c00,
 ];
 
 /// The other families' typed callees, by address in these tests.
@@ -918,6 +933,10 @@ const BY_ADDRESS: &[u32] = &[
     0x0065_3270,
     0x0043_b4f0,
     0x0053_30e0,
+    0x0062_1270,
+    0x0040_8d60,
+    0x0041_81e0,
+    0x0049_3bb0,
 ];
 
 /// The common part of every test here.
@@ -1409,13 +1428,13 @@ fn move_bodies_reach_their_branches() {
         ("0092f260: the controller can move", 0x0092_f260, 0x05),
         ("0092f260: the warp's navmesh", 0x0092_f260, 0x09),
         ("0092f260: the warp's water height", 0x0092_f260, 0x0c),
-        ("0092f260: the warp's no-water kind", 0x0092_f260, 0x0e),
+        ("0092f260: the warp's no-water kind", 0x0092_f260, 0x2a),
         ("0092f260: the warp's ground sync", 0x0092_f260, 0x10),
         ("0092f260: the warp's location", 0x0092_f260, 0x8000 | 0x2a8),
         ("0092f260: the looking matrix", 0x0092_f260, 0x1b),
         ("0092f260: the fade test", 0x0092_f260, 0x1e),
         ("0092f260: the controller's position", 0x0092_f260, 0x1f),
-        ("0092f260: the speed", 0x0092_f260, 0x20),
+        ("0092f260: the speed", 0x0092_f260, 0x8000 | 0x458),
         ("0092f260: an immobile step", 0x0092_f260, 0x21),
         (
             "0092f260: the step through the slot",
@@ -1458,6 +1477,14 @@ fn move_bodies_reach_their_branches() {
             for (row, t) in rows.iter().chain(more.iter()).zip(taken.iter_mut()) {
                 let mut e = Engine::new_untyped_for_test();
                 let w = world(&mut e, seed, real_slots);
+                // The eye level logs here (this family's, so no Diff may double it).
+                e.register(0x008b_e940, logged_float::<0x47>);
+                // The controller flag's sync (the AI family's, run by the Diffs) as a logged
+                // stand-in here, where no family is on: it shows the branch.
+                e.register(0x008b_00c0, logged::<0x41>);
+                // The can-move flag's setter and the contacts (the AI family's) likewise.
+                e.register(0x008e_2680, logged::<0x19>);
+                e.register(0x008b_8f90, logged::<0x25>);
                 let words = if row.1 == 0x0092_f260 {
                     vec![w.actor, 0x3c88_8889, w.input, 0x21]
                 } else {
@@ -1485,7 +1512,7 @@ fn move_bodies_reach_their_branches() {
         ("008a62b0: the damage slot", 0x21, 0x8000 | 0x338, true),
         ("008a62b0: the landing", 0x21, 0x30, true),
         ("008a62b0: a leg hurt", 0x21, 0x8000 | 0x3ac, true),
-        ("008a62b0: the pain", 0x21, 0x33, true),
+        ("008a62b0: the pain", 0x21, 0x3f, true),
     ];
     let mut moved = [0u32; 10];
     for &seed in &SEEDS {

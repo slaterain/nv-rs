@@ -197,7 +197,8 @@ pub fn fn_008b0670(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>) -> bool 
         return true;
     }
     e.with_stack(4, |e, out| {
-        actor_get_should_attack_actor(e, this, other, true, out, false)
+        e.call(0x008b_06d0, &args![this, other, true, out, false])
+            .bool()
     })
 }
 
@@ -244,7 +245,8 @@ pub fn actor_get_should_attack_actor(
         follower = true;
     } else if e.call(ACTOR_IS_PLAYER_TEAMMATE, &args![target]).bool() {
         return e.with_stack(4, |e, ignored| {
-            actor_get_should_attack_actor(e, this, Ptr::new(player), engaged, ignored, false)
+            e.call(0x008b_06d0, &args![this, player, engaged, ignored, false])
+                .bool()
         });
     }
     let aggression = if follower {
@@ -345,10 +347,10 @@ pub fn actor_get_should_help(e: &mut Engine, this: Ptr<Actor>, other: Ptr<Actor>
         {
             return false;
         }
-        return actor_get_should_help(e, Ptr::new(player), other);
+        return e.call(0x008b_0970, &args![player, other]).bool();
     }
     if e.call(ACTOR_IS_PLAYER_TEAMMATE, &args![other]).bool() {
-        return actor_get_should_help(e, this, Ptr::new(player));
+        return e.call(0x008b_0970, &args![this, player]).bool();
     }
     if e.call(ACTOR_GET_ACTOR_AGGRESSION, &args![other]).i32() == 3 {
         return false;
@@ -1083,7 +1085,7 @@ pub fn fn_008b19c0(e: &mut Engine, this: Ptr<Actor>, source: u32) -> bool {
     }
     // TESPackage::SetPackType (Xbox PDB)
     e.call(0x0067_0fc0, &args![package, 0x1cu32]);
-    let flag = fn_008b1ff0(e, Ptr::new(source));
+    let flag = e.call(0x008b_1ff0, &args![source]).bool();
     e.call(0x0082_6b40, &args![package, flag]);
     let flag = e.call(0x0067_efd0, &args![source]).u8();
     e.call(0x0082_6b90, &args![package, flag]);
@@ -1180,7 +1182,7 @@ const CONVERSATION_CONSTRUCTOR: u32 = 0x0083_b850;
 /// partner (not the player) is not given the package. `location` and
 /// `second_location` (null or `PackageLocation`s) are copied into the
 /// package's locations; the second one gets its radius from `00676280` plus
-/// a game setting. `topic` is stored in the package (+0x8C) and set as its
+/// a game setting, added and truncated as the exe's x87 code does. `topic` is stored in the package (+0x8C) and set as its
 /// dialogue topic. The compiler's exception frame is not translated.
 #[allow(clippy::too_many_arguments)]
 pub fn fn_008b2170(
@@ -1265,11 +1267,11 @@ pub fn fn_008b2170(
     e.call(0x0082_6b40, &args![package, 1u32]);
     e.call(0x0082_6b90, &args![package, 1u32]);
     e.call(0x0067_29d0, &args![package, topic]);
-    fn_008b2860(e, Ptr::new(package), option_a as u8);
-    fn_008b2880(e, Ptr::new(package), option_c as u8);
+    e.call(0x008b_2860, &args![package, option_a as u8]);
+    e.call(0x008b_2880, &args![package, option_c as u8]);
     e.call(0x0067_2aa0, &args![package, option_c]);
     e.call(0x0067_a6b0, &args![package, !head_track]);
-    fn_008b28a0(e, Ptr::new(package), option_d as u8);
+    e.call(0x008b_28a0, &args![package, option_d as u8]);
     // Two `PackageLocation`s on the stack, 0xC bytes each: the exe's frame (`SUB ESP,0xb4`
     // under the exception record, then the record link) has them at `EBP-0x34` (+0x90) and
     // `EBP-0x28` (+0x9c).
@@ -1288,8 +1290,11 @@ pub fn fn_008b2170(
         let result = 'conversation: {
             let distance = e.call(0x0067_6280, &args![package, this]).u32();
             let setting = e.call(0x0040_3e20, &args![0x011c_cf38u32]).u32();
-            let setting = e.mem.f32(setting);
-            let radius = (setting as f64 + distance as f64) as i64 as u32;
+            // `FILD qword` of the count, `FADD` of the float at the running precision, then
+            // `FISTP qword` under the chop mode: its low word.
+            let sum = x87_add(x87_load32(e.mem.u32(setting)), f64::from(distance));
+            let [b0, b1, b2, b3, ..] = crate::x87::fistp_chop64(sum).to_le_bytes();
+            let radius = u32::from_le_bytes([b0, b1, b2, b3]);
             e.call(0x0067_f1f0, &args![second, radius]);
             e.call(0x0067_1e10, &args![package, second]);
             let memory = e.call(OPERATOR_NEW, &args![0x10u32]).u32();
@@ -1382,11 +1387,11 @@ pub fn fn_008b2b60(e: &mut Engine, _unused_this: Ptr, animation: u32, base: i32,
     }
     let player: u32 = e.global(PLAYER_CHARACTER);
     let first_person = e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32();
-    if animation == first_person && (item.is_null() || fn_008b2bf0(e, item)) {
+    if animation == first_person && (item.is_null() || e.call(0x008b_2bf0, &args![item]).bool()) {
         return base.wrapping_add(3);
     }
     let first_person = e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32();
-    if animation != first_person && (item.is_null() || fn_008b2c10(e, item)) {
+    if animation != first_person && (item.is_null() || e.call(0x008b_2c10, &args![item]).bool()) {
         return base.wrapping_add(3);
     }
     base
@@ -1439,13 +1444,12 @@ pub fn fn_008b28c0(e: &mut Engine, this: Ptr<Actor>, anim_group: u32, animation:
         };
         if group != 0xff {
             if attack_or_aim && e.call(ACTOR_GET_IRON_SIGHTS, &args![this]).bool() {
-                group = fn_008b2b60(
-                    e,
-                    this.cast(),
-                    animation.addr(),
-                    anim_group as i32,
-                    Ptr::new(item_value),
-                ) as u32;
+                group = e
+                    .call(
+                        0x008b_2b60,
+                        &args![this, animation, anim_group as i32, item_value],
+                    )
+                    .i32() as u32;
                 group = group.wrapping_add(i as u32);
             } else {
                 group = anim_group.wrapping_add(i as u32);
@@ -1485,13 +1489,15 @@ pub fn fn_008b28c0(e: &mut Engine, this: Ptr<Actor>, anim_group: u32, animation:
                 )
                 .u32();
             if animation.addr() != first_person(e) {
-                process_call(e, this.addr(), 0x424, &args![i, played]);
+                let process = e.get(this, Actor::pCurrentProcess);
+                e.vcall(process.addr(), 0x424, &args![i, played]);
             }
         } else {
             // Animation::ClearGroup (Xbox PDB)
             e.call(0x0049_6080, &args![animation, i + 4, 0.0f32]);
             if animation.addr() != first_person(e) {
-                process_call(e, this.addr(), 0x424, &args![i, 0u32]);
+                let process = e.get(this, Actor::pCurrentProcess);
+                e.vcall(process.addr(), 0x424, &args![i, 0u32]);
             }
         }
         i += 1;
@@ -1558,10 +1564,11 @@ pub fn fn_008b2c30(e: &mut Engine, this: Ptr<Actor>) {
         if node == 0 {
             return;
         }
-        let mut scale = fn_008b0dd0(e, this, 2);
+        let mut scale = e.call(0x008b_0dd0, &args![this, 2i32]).f32().to_bits();
         if !e.call(0x0089_4900, &args![this]).bool() {
             let setting = e.call(0x0040_3e20, &args![0x011c_ec34u32]).u32();
-            scale = (scale as f64 * e.mem.f32(setting) as f64) as f32;
+            // `FLD`, `FMUL dword`, `FSTP dword` at the running thread's precision.
+            scale = x87_mul_store32(scale, e.mem.u32(setting));
         }
         let collision = e.call(0x0068_38b0, &args![node]).u32();
         if collision == 0 {
@@ -1586,9 +1593,8 @@ pub fn fn_008b2c30(e: &mut Engine, this: Ptr<Actor>) {
             e.mem.set_u32(constant + 4 * word, value);
         }
         e.call(0x00a5_92c0, &args![matrix, angles, angles + 4, angles + 8]);
-        let first = (e.mem.f32(angles) as f64 * scale as f64) as f32;
-        let second = (e.mem.f32(angles + 4) as f64 * scale as f64) as f32;
-        let third = (e.mem.f32(angles + 8) as f64 * scale as f64) as f32;
+        let [first, second, third] =
+            [0, 4, 8].map(|at| f32::from_bits(x87_mul_store32(e.mem.u32(angles + at), scale)));
         e.call(0x00a5_9540, &args![matrix, first, second, third]);
         let result = e.call(0x0043_f8d0, &args![constant, product, matrix]).u32();
         for word in 0..9 {
@@ -2055,15 +2061,9 @@ pub fn actor_build_request_ov2(
     } else if e.call(0x0040_1170, &args![place]).u32() == 0x41 {
         second_place = place;
     }
-    actor_build_request(
-        e,
-        this,
-        target,
-        second,
-        first_place,
-        second_place,
-        value,
-        last,
+    e.call(
+        0x008b_3880,
+        &args![this, target, second, first_place, second_place, value, last],
     );
 }
 
@@ -2145,7 +2145,7 @@ pub fn actor_force_stop_moving(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 /// Runs [`fn_008b3b10`] on the actor's `ActorMover`.
 pub fn fn_008b3af0(e: &mut Engine, this: Ptr<Actor>) {
     let mover = actor_mover(e, this);
-    fn_008b3b10(e, mover);
+    e.call(0x008b_3b10, &args![mover]);
 }
 
 // Translated from 008b3b10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2201,7 +2201,7 @@ pub fn actor_is_pathing(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 /// `ActorMover`.
 pub fn actor_is_waiting_on_path(e: &mut Engine, this: Ptr<Actor>) -> u8 {
     let mover = actor_mover(e, this);
-    fn_008b3c10(e, mover)
+    e.call(0x008b_3c10, &args![mover]).u8()
 }
 
 // Translated from 008b3c10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2228,7 +2228,7 @@ pub fn fn_008b3c50(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 /// [`fn_008b3c90`] on the actor's `ActorMover`.
 pub fn fn_008b3c70(e: &mut Engine, this: Ptr<Actor>) -> u8 {
     let mover = actor_mover(e, this);
-    fn_008b3c90(e, mover)
+    e.call(0x008b_3c90, &args![mover]).u8()
 }
 
 // Translated from 008b3c90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2423,7 +2423,7 @@ pub fn fn_008b3fe0(
         return clone;
     }
     let part = e.call(0x005e_50f0, &args![body_parts, part_index]).u32();
-    if part == 0 || !fn_008b4360(e, Ptr::new(part)) {
+    if part == 0 || !e.call(0x008b_4360, &args![part]).bool() {
         return clone;
     }
     if spawn_effects {
@@ -2441,11 +2441,11 @@ pub fn fn_008b3fe0(
             e.call(0x009a_c9c0, &words);
         }
         let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, part));
-        if object != 0 && fn_008b4380(e, Ptr::new(part)) != 0 {
+        if object != 0 && e.call(0x008b_4380, &args![part]).u8() != 0 {
             let scale = e.call(0x0056_7400, &args![this]).f64();
             let factor = e.call(0x009b_0bd0, &args![part]).f64();
             let value = (factor * scale) as f32;
-            let count = fn_008b4380(e, Ptr::new(part)) as u32;
+            let count = u32::from(e.call(0x008b_4380, &args![part]).u8());
             let place = e.call(0x008d_6f30, &args![this]).u32();
             let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, part));
             e.call(
@@ -2596,8 +2596,8 @@ fn dismember_push(frame: &mut [u32; 0x37], count: u32, entry: [u32; 4]) {
 /// `BGSBodyPartData` entry test of `008b43a0`: the entry has flag `0x08`,
 /// flag `0x40` and a byte `008b4cf0` of at least 100.
 fn body_part_is_severable(e: &mut Engine, part: u32) -> bool {
-    fn_008b4360(e, Ptr::new(part))
-        && fn_008b4cd0(e, Ptr::new(part))
+    e.call(0x008b_4360, &args![part]).bool()
+        && e.call(0x008b_4cd0, &args![part]).bool()
         && e.call(0x008b_4cf0, &args![part]).u8() >= 100
 }
 
@@ -2681,7 +2681,7 @@ pub fn fn_008b43a0(
         let mut severable: bool;
         if part != 0 {
             let flag_set = e.call(0x0058_cba0, &args![hit, 0x40u32]).bool();
-            severable = if flag_set && fn_008b4360(e, Ptr::new(part)) {
+            severable = if flag_set && e.call(0x008b_4360, &args![part]).bool() {
                 true
             } else {
                 body_part_is_severable(e, part)
@@ -2690,7 +2690,7 @@ pub fn fn_008b43a0(
             if value == 0x1a {
                 let take = if severable {
                     true
-                } else if fn_008b4360(e, Ptr::new(part)) {
+                } else if e.call(0x008b_4360, &args![part]).bool() {
                     let roll = e.call(0x0048_7f50, &args![]).u32() % 100;
                     roll < setting_value(e, DISMEMBER_SETTING_LIMB_CHANCE)
                 } else {
@@ -2946,9 +2946,9 @@ pub fn actor_dismember(
     if body_parts != 0 {
         let part = e.call(0x005e_50f0, &args![body_parts, part_index]).u32();
         if part != 0 {
-            part_flag = fn_008b4cd0(e, Ptr::new(part));
-            if fn_008b4360(e, Ptr::new(part)) {
-                part_chance = u32::from(fn_008b4cf0(e, Ptr::new(part)));
+            part_flag = e.call(0x008b_4cd0, &args![part]).bool();
+            if e.call(0x008b_4360, &args![part]).bool() {
+                part_chance = u32::from(e.call(0x008b_4cf0, &args![part]).u8());
             }
             if part_flag && part_chance as i32 >= 100 {
                 severable = true;
@@ -3029,10 +3029,12 @@ pub fn actor_dismember(
             if limb == 0 || e.call(0x0045_6610, &args![limb]).bool() {
                 break 'part;
             }
-            if outcome_40 != 0 && !fn_008b4360(e, Ptr::new(part)) {
+            if outcome_40 != 0 && !e.call(0x008b_4360, &args![part]).bool() {
                 outcome_40 = 0;
             }
-            if !fn_008b5190(e, Ptr::new(part)) && !fn_008b4360(e, Ptr::new(part)) {
+            if !e.call(0x008b_5190, &args![part]).bool()
+                && !e.call(0x008b_4360, &args![part]).bool()
+            {
                 break 'part;
             }
             e.call(
@@ -3047,15 +3049,17 @@ pub fn actor_dismember(
                 ],
             );
             if !e.call(0x008c_7aa0, &args![]).bool() {
-                fn_008b52a0(
-                    e,
-                    this,
-                    actor_value,
-                    index as u32,
-                    outcome_40,
-                    (rolled == 0) as u8,
-                    1,
-                    0,
+                e.call(
+                    0x008b_52a0,
+                    &args![
+                        this,
+                        actor_value,
+                        index as u32,
+                        outcome_40,
+                        (rolled == 0) as u8,
+                        1u8,
+                        0u8
+                    ],
                 );
             } else {
                 let queue = e.call(0x0045_37b0, &args![]).u32();
@@ -3121,17 +3125,19 @@ pub fn actor_script_dismember(
         let doubled = (current + current) as f32;
         e.vcall(this.addr(), 0x3ac, &args![value as u32, doubled, third]);
     }
-    actor_dismember(
-        e,
-        this,
-        0,
-        value,
-        part_index,
-        0,
-        second_extra,
-        0,
-        1000,
-        (part_index == 0) as u8,
+    e.call(
+        0x008b_4d10,
+        &args![
+            this,
+            0u32,
+            value,
+            part_index,
+            0u32,
+            second_extra,
+            0u32,
+            1000u32,
+            (part_index == 0) as u8
+        ],
     );
 }
 
@@ -3283,7 +3289,10 @@ fn limb_piece(
             if node != 0 {
                 let node_name = e.call(0x0041_3f40, &args![node]).u32();
                 if e.call(0x009a_3830, &args![node_name, name]).bool() {
-                    actor_hide_dismembered_limb(e, this, part_index, limb, node, hide_only);
+                    e.call(
+                        0x008b_6290,
+                        &args![this, part_index, limb, node, u32::from(hide_only)],
+                    );
                     e.call(0x0043_81b0, &args![name]);
                     return;
                 }
@@ -3297,13 +3306,13 @@ fn limb_piece(
     } else {
         0
     };
-    actor_fill_bone_array(e, this, limb, 0);
+    e.call(0x008b_6ff0, &args![this, limb, 0u32]);
     let group = new_limb_node(e);
     e.call(0x00a5_b950, &args![group, name]);
     e.vcall(root, 0xdc, &args![group, 1u32]);
     e.call(0x0043_d410, &args![zero_vector, 0.0f32, 0u32, 0u32]);
     e.vcall(group, 0xb8, &args![zero_vector]);
-    let path = fn_008b6200(e, Ptr::new(part_data));
+    let path = e.call(0x008b_6200, &args![part_data]).u32();
     e.call(0x0043_8170, &args![second_name, path]);
     let mut parent = e.vcall(root, 0x9c, &args![second_name]).u32();
     e.call(0x0043_81b0, &args![second_name]);
@@ -3315,9 +3324,9 @@ fn limb_piece(
         e.call(0x0047_6a80, &args![transform_b]);
         e.call(0x0047_6a80, &args![transform_a]);
         // The part's offset and rotation (degrees) from the body part data.
-        let offset = fn_008b6260(e, Ptr::new(part_data), Ptr::new(part_offset));
+        let offset = e.call(0x008b_6260, &args![part_data, part_offset]).u32();
         for word in 0..3 {
-            let value = e.mem.u32(offset.addr() + 4 * word);
+            let value = e.mem.u32(offset + 4 * word);
             e.mem.set_u32(transform_a + 0x24 + 4 * word, value);
         }
         let factor: f64 = e.global(DEGREES_TO_RADIANS);
@@ -3325,8 +3334,10 @@ fn limb_piece(
         for (slot, source_word) in [(2usize, 2u32), (1, 1), (0, 0)] {
             let out = angle_out + 12 * slot as u32;
             let at = e.call(0x009f_8300, &args![part_data, out]).u32();
-            let degrees = e.mem.f32(at + 4 * source_word);
-            angles[slot] = (f64::from(degrees) * factor) as f32;
+            // `FLD dword`, `FMUL qword` at the running thread's precision, `FSTP dword`.
+            let degrees = x87_load32(e.mem.u32(at + 4 * source_word));
+            let radians = x87_quiet_bits(x87_store32(x87_mul(degrees, factor)));
+            angles[slot] = f32::from_bits(radians);
         }
         typed_call!(
             leaf::FAMILY,
@@ -3422,12 +3433,13 @@ fn limb_piece(
                     e.call(0x009a_c9c0, &words);
                 }
                 if e.call(0x0040_7840, &args![part_data]).u32() != 0
-                    && fn_008b6220(e, Ptr::new(part_data)) > 0
+                    && e.call(0x008b_6220, &args![part_data]).u8() > 0
                 {
                     let actor_scale = e.call(0x0056_7400, &args![this]).f64();
                     let part_scale = e.call(0x0064_47b0, &args![part_data]).f64();
-                    let scale = (part_scale * actor_scale) as f32;
-                    let count = fn_008b6220(e, Ptr::new(part_data));
+                    let scale = x87_quiet_bits(x87_store32(x87_mul(part_scale, actor_scale)));
+                    let scale = f32::from_bits(scale);
+                    let count = e.call(0x008b_6220, &args![part_data]).u8();
                     let place = e.call(0x008d_6f30, &args![this]).u32();
                     let object = e.call(0x0040_7840, &args![part_data]).u32();
                     e.call(
@@ -3438,7 +3450,12 @@ fn limb_piece(
             }
             e.call(0x004a_d270, &args![cloning]);
         } else {
-            clone = fn_008b3fe0(e, this, part_index, parent, transform_b, flag_18 != 0);
+            clone = e
+                .call(
+                    0x008b_3fe0,
+                    &args![this, part_index, parent, transform_b, u32::from(flag_18)],
+                )
+                .u32();
         }
     }
     if clone == 0 {
@@ -3534,7 +3551,7 @@ fn limb_piece(
                     e.call(0x0068_a8d0, &args![created, sound]);
                     let block = e.call(0x0040_1000, &args![0x10u32]).u32();
                     let object = if block != 0 {
-                        let extra = fn_008b6240(e, Ptr::new(part_data));
+                        let extra = e.call(0x008b_6240, &args![part_data]).u8();
                         e.call(0x004a_2c70, &args![block, created, sound, u32::from(extra)])
                             .u32()
                     } else {
@@ -3554,7 +3571,10 @@ fn limb_piece(
             &args![part_index, limb, clone, u32::from(hide_only)],
         );
     } else {
-        actor_hide_dismembered_limb(e, this, part_index, limb, clone, hide_only);
+        e.call(
+            0x008b_6290,
+            &args![this, part_index, limb, clone, u32::from(hide_only)],
+        );
     }
     if hide_only == 0
         && typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, VATS_INSTANCE)) == 4
@@ -3661,7 +3681,7 @@ pub fn actor_hide_dismembered_limb(
         if node != 0
             && e.call(0x0049_10d0, &args![node]).bool()
             && node != world
-            && actor_is_skinned_to_limb(e, this, node, limb)
+            && e.call(0x008b_6e80, &args![this, node, limb]).bool()
         {
             if hide_only != 0 {
                 e.call(0x005e_4730, &args![part_index, node]);
@@ -3721,7 +3741,7 @@ pub fn actor_unhide_dismembered_limb(e: &mut Engine, this: Ptr<Actor>, part_inde
         let node = e.call(0x0043_b4a0, &args![root, index]).u32();
         if node != 0
             && e.call(0x0049_10d0, &args![node]).bool()
-            && actor_is_skinned_to_limb(e, this, node, limb)
+            && e.call(0x008b_6e80, &args![this, node, limb]).bool()
         {
             if part_index == 0 {
                 e.call(0x0045_0f90, &args![node, 0u32]);
@@ -3861,7 +3881,7 @@ pub fn actor_clear_dismembered_limbs(e: &mut Engine, this: Ptr<Actor>) {
     if mask == 0 {
         return;
     }
-    actor_reload_targets(e, this, 0);
+    e.call(0x008b_0b00, &args![this, 0u32]);
     let form = e.call(0x0041_81e0, &args![this]).u32();
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
     let body_parts = e.vcall(form, 0x180, &args![]).u32();
@@ -3877,9 +3897,9 @@ pub fn actor_clear_dismembered_limbs(e: &mut Engine, this: Ptr<Actor>) {
         if limb == 0 {
             continue;
         }
-        actor_fill_bone_array(e, this, limb, 0);
+        e.call(0x008b_6ff0, &args![this, limb, 0u32]);
         e.call(0x0045_0f90, &args![limb, 0u32]);
-        actor_unhide_dismembered_limb(e, this, part_index, limb);
+        e.call(0x008b_64e0, &args![this, part_index, limb]);
         if e.call(0x0068_38b0, &args![limb]).u32() != 0
             && e.call(0x0045_3470, &args![limb]).u32() != 0
         {
@@ -3984,19 +4004,22 @@ pub fn actor_create_dismembered_limbs(e: &mut Engine, this: Ptr<Actor>) {
                         applied = true;
                     }
                 }
-                actor_fill_bone_array(e, this, limb, 0);
-                actor_unhide_dismembered_limb(e, this, part_index, limb);
+                e.call(0x008b_6ff0, &args![this, limb, 0u32]);
+                e.call(0x008b_64e0, &args![this, part_index, limb]);
                 let value = i32::from(e.call(0x005e_5190, &args![part]).u8() as i8);
                 let second = e.mem.u8(entry + 1);
-                fn_008b52a0(e, this, value, part_index, second, 0, 0, 1);
+                e.call(
+                    0x008b_52a0,
+                    &args![this, value, part_index, u32::from(second), 0u32, 0u32, 1u32],
+                );
                 if e.mem.u8(entry + 3) != 0 {
-                    fn_008b6df0(e, this, part_index);
+                    e.call(0x008b_6df0, &args![this, part_index]);
                 }
             }
         });
     }
     if applied {
-        actor_reload_targets(e, this, 0);
+        e.call(0x008b_0b00, &args![this, 0u32]);
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, this));
         e.vcall(process, 0x468, &args![1u32]);
     }
@@ -4034,7 +4057,7 @@ pub fn fn_008b6df0(e: &mut Engine, this: Ptr<Actor>, part_index: u32) -> bool {
 /// skinned node's skin (`0043fad0`) gives the bone list (`005585e0`, count
 /// `008041a0`, list `00825c00`) that is searched in the table. `limb` is
 /// only passed on to the recursion.
-pub fn actor_is_skinned_to_limb(e: &mut Engine, _this: Ptr<Actor>, node: u32, _limb: u32) -> bool {
+pub fn actor_is_skinned_to_limb(e: &mut Engine, this: Ptr<Actor>, node: u32, limb: u32) -> bool {
     if node == 0 {
         return false;
     }
@@ -4046,7 +4069,7 @@ pub fn actor_is_skinned_to_limb(e: &mut Engine, _this: Ptr<Actor>, node: u32, _l
         let mut index = 0;
         while index < e.call(0x0043_b480, &args![children]).u32() {
             let child = e.call(0x0043_b4a0, &args![children, index]).u32();
-            if actor_is_skinned_to_limb(e, _this, child, _limb) {
+            if e.call(0x008b_6e80, &args![this, child, limb]).bool() {
                 return true;
             }
             index += 1;
@@ -4105,7 +4128,7 @@ pub fn actor_fill_bone_array(e: &mut Engine, this: Ptr<Actor>, node: u32, keep: 
     let mut index = 0;
     while index < e.call(0x0043_b480, &args![node]).u32() {
         let child = e.call(0x0043_b4a0, &args![node, index]).u32();
-        actor_fill_bone_array(e, this, child, 1);
+        e.call(0x008b_6ff0, &args![this, child, 1u32]);
         index += 1;
     }
 }
@@ -4128,8 +4151,9 @@ pub fn actor_get_animation(e: &mut Engine, this: Ptr<Actor>) -> u32 {
 /// (`0094df60`) `out` is the default location at `011f426c` and the result is
 /// false. Otherwise, when slot `0x230` or slot `0x22c(0)` answers true, the
 /// position comes from `bhkBlendCollisionObject::SetBipTransform`
-/// (`00c821b0`) turned by a rotation about the actor's height
-/// (`004a0c90`, `004b3ae0`); else the default location is used for an actor
+/// (`00c821b0`) turned by the z rotation of the actor's z angle (the third
+/// float of `00430830`, loaded with `FLD`: a signalling NaN quieted;
+/// `004a0c90`, `004b3ae0`); else the default location is used for an actor
 /// whose process has a state (slot `0x28c` + `0x410`) that [`fn_008b7320`]
 /// accepts or without slot `0x1e4`, and `00494390` of the `0x1e4` object
 /// otherwise.
@@ -4142,7 +4166,7 @@ pub fn fn_008b7100(e: &mut Engine, this: Ptr<Actor>, out: Ptr) -> bool {
         }
     };
     if e.vcall(this_addr, 0x1d0, &args![]).u32() == 0
-        || !actor_is_visible(e, this, 7)
+        || !e.call(0x008b_0190, &args![this, 7u32]).bool()
         || e.call(0x0094_df60, &args![e.global::<u32>(PLAYER_CHARACTER)])
             .bool()
     {
@@ -4155,7 +4179,7 @@ pub fn fn_008b7100(e: &mut Engine, this: Ptr<Actor>, out: Ptr) -> bool {
         let root = e.call(0x0043_fcd0, &args![this]).u32();
         e.call(0x00c8_21b0, &args![root, out, flag as u32]);
         let position = e.call(0x0043_0830, &args![this]).u32();
-        let height = e.mem.f32(position + 8);
+        let height = x87_quiet_bits(e.mem.u32(position + 8));
         e.with_stack(0x40, |e, scratch| {
             let rotation = scratch.addr();
             let result_scratch = rotation + 0x30;
@@ -4178,7 +4202,7 @@ pub fn fn_008b7100(e: &mut Engine, this: Ptr<Actor>, out: Ptr) -> bool {
     } else {
         controller + 0x410
     };
-    if state != 0 && fn_008b7320(e, Ptr::new(state)) {
+    if state != 0 && e.call(0x008b_7320, &args![state]).bool() {
         default_location(e, out.addr());
         return true;
     }
@@ -4211,14 +4235,23 @@ pub fn fn_008b7360(e: &mut Engine, this: Ptr<Actor>, hurt: u8, replacement: u32)
     let player = e.global::<u32>(PLAYER_CHARACTER);
     if this.addr() == player {
         let animation = e.call(PLAYER_GET_ANIMATION, &args![player, 0u32]).u32();
-        fn_008b73f0(e, this, hurt, animation, 0, replacement);
+        e.call(
+            0x008b_73f0,
+            &args![this, hurt, animation, 0u32, replacement],
+        );
         let pooled = e.call(0x0040_3df0, &args![0x011c_dd78u32]).u32();
         let path = e.call(0x0046_4f30, &args![pooled]).u32();
         let animation = e.call(PLAYER_GET_ANIMATION, &args![player, 1u32]).u32();
-        fn_008b73f0(e, this, hurt, animation, path, replacement);
+        e.call(
+            0x008b_73f0,
+            &args![this, hurt, animation, path, replacement],
+        );
     } else {
         let animation = e.call(0x008b_70d0, &args![this]).u32();
-        fn_008b73f0(e, this, hurt, animation, 0, replacement);
+        e.call(
+            0x008b_73f0,
+            &args![this, hurt, animation, 0u32, replacement],
+        );
     }
 }
 
@@ -4430,7 +4463,7 @@ pub fn fn_008b78c0(e: &mut Engine, this: Ptr<Actor>, force: u8) {
             has_female = 1;
         }
     }
-    let hurt = fn_008b7b70(e, this) as u8;
+    let hurt = e.call(0x008b_7b70, &args![this]).u8();
     let mut toddler: u8 = 0;
     let female = (e.call(0x0087_f4c0, &args![this]).u32() == 1) as u8;
     if this.addr() == player {
@@ -4500,7 +4533,8 @@ fn collect_factions_and_changes(e: &mut Engine, actor: Ptr<Actor>, buffer: u32) 
         e.mem.u32(changes + 0xc)
     };
     (
-        actor_integrate_faction_lists(e, actor, buffer, 0x80, head, extra),
+        e.call(0x008b_8ca0, &args![actor, buffer, 0x80u32, head, extra])
+            .u32(),
         changes,
     )
 }
@@ -4515,7 +4549,7 @@ pub fn actor_add_faction_minor_crime(e: &mut Engine, this: Ptr<Actor>, first: u3
         let count = collect_factions(e, this, buffer);
         for index in 0..count {
             let faction = e.mem.u32(buffer + 4 * index);
-            if faction != 0 && fn_008b7d00(e, Ptr::new(faction)) {
+            if faction != 0 && e.call(0x008b_7d00, &args![faction]).bool() {
                 e.call(0x005f_da00, &args![faction, first, u32::from(second)]);
             }
         }
@@ -4538,7 +4572,7 @@ pub fn actor_add_faction_major_crime(e: &mut Engine, this: Ptr<Actor>, first: u3
         let count = collect_factions(e, this, buffer);
         for index in 0..count {
             let faction = e.mem.u32(buffer + 4 * index);
-            if faction != 0 && fn_008b7d00(e, Ptr::new(faction)) {
+            if faction != 0 && e.call(0x008b_7d00, &args![faction]).bool() {
                 e.call(0x005f_da50, &args![faction, first, u32::from(second)]);
             }
         }
@@ -4614,13 +4648,23 @@ pub fn fn_008b7fe0(
         } else {
             e.mem.u32(changes_a + 0xc)
         };
-        let count_a = actor_integrate_faction_lists(e, this, buffer_a, 0x80, head_a, extra_a);
+        let count_a = e
+            .call(
+                0x008b_8ca0,
+                &args![this, buffer_a, 0x80u32, head_a, extra_a],
+            )
+            .u32();
         let extra_b = if changes_b == 0 {
             0
         } else {
             e.mem.u32(changes_b + 0xc)
         };
-        let count_b = actor_integrate_faction_lists(e, this, buffer_b, 0x80, head_b, extra_b);
+        let count_b = e
+            .call(
+                0x008b_8ca0,
+                &args![this, buffer_b, 0x80u32, head_b, extra_b],
+            )
+            .u32();
         for i in 0..count_a {
             let faction_a = e.mem.u32(buffer_a + 4 * i);
             if faction_a == 0 {
@@ -4702,7 +4746,7 @@ pub fn actor_set_factions_that_care_about_crime(
         for index in 0..count {
             let faction = e.mem.u32(buffer + 4 * index);
             if faction != 0
-                && fn_008b7d00(e, Ptr::new(faction))
+                && e.call(0x008b_7d00, &args![faction]).bool()
                 && e.call(0x008b_8e90, &args![other, faction]).bool()
             {
                 e.call(0x0047_eb90, &args![faction, 1u32]);
@@ -4725,7 +4769,7 @@ pub fn actor_has_faction_that_cares_about_crime(e: &mut Engine, this: Ptr<Actor>
         let mut any: u8 = 0;
         for index in 0..count {
             let faction = e.mem.u32(buffer + 4 * index);
-            if faction != 0 && fn_008b7d00(e, Ptr::new(faction)) {
+            if faction != 0 && e.call(0x008b_7d00, &args![faction]).bool() {
                 any = 1;
                 break;
             }
@@ -4781,13 +4825,15 @@ pub fn fn_008b86e0(e: &mut Engine, this: Ptr<Actor>, faction: u32, delta: u8, th
     if faction == 0 {
         return;
     }
-    let rank = actor_get_faction_rank(e, this, faction, u32::from(third));
+    let rank = e
+        .call(0x008b_8290, &args![this, faction, u32::from(third)])
+        .i32();
     if rank > -1 {
         let mut rank = rank + i32::from(delta as i8);
         if rank < 0 {
             rank = 0;
         }
-        fn_008b8580(e, this, faction, rank as u8);
+        e.call(0x008b_8580, &args![this, faction, rank as u8]);
     }
 }
 
@@ -4857,7 +4903,7 @@ pub fn actor_get_faction_fight_reaction(
                         if let Some(entry_b) = faction_of(e, node_b) {
                             let fa = e.mem.u32(entry_a);
                             let fb = e.mem.u32(entry_b);
-                            result = fn_008b8740(e, result, Ptr::new(fa), fb);
+                            result = e.call(0x008b_8740, &args![result, fa, fb]).i32();
                             if result == 2 {
                                 return 2;
                             }
@@ -4873,7 +4919,9 @@ pub fn actor_get_faction_fight_reaction(
         let done = e.with_stack(0x86c, |e, frame| {
             let buffer = frame.addr() + 0x644;
             let extra = e.mem.u32(changes_a + 0xc);
-            let count = actor_integrate_faction_lists(e, this, buffer, 0x80, head_a, extra);
+            let count = e
+                .call(0x008b_8ca0, &args![this, buffer, 0x80u32, head_a, extra])
+                .u32();
             let mut done = None;
             'outer: for i in 0..count {
                 let faction_a = e.mem.u32(buffer + 4 * i);
@@ -4889,7 +4937,7 @@ pub fn actor_get_faction_fight_reaction(
                 while node_b != 0 {
                     if let Some(entry_b) = faction_of(e, node_b) {
                         let fb = e.mem.u32(entry_b);
-                        result = fn_008b8740(e, result, Ptr::new(faction_a), fb);
+                        result = e.call(0x008b_8740, &args![result, faction_a, fb]).i32();
                         if result == 2 {
                             done = Some(2);
                             break 'outer;
@@ -4908,7 +4956,9 @@ pub fn actor_get_faction_fight_reaction(
         let done = e.with_stack(0x86c, |e, frame| {
             let buffer = frame.addr() + 0x42c;
             let extra = e.mem.u32(changes_b + 0xc);
-            let count = actor_integrate_faction_lists(e, this, buffer, 0x80, head_b, extra);
+            let count = e
+                .call(0x008b_8ca0, &args![this, buffer, 0x80u32, head_b, extra])
+                .u32();
             let mut done = None;
             let mut node_a = head_a;
             'outer_b: while node_a != 0 {
@@ -4921,7 +4971,9 @@ pub fn actor_get_faction_fight_reaction(
                         for j in 0..count {
                             let faction_b = e.mem.u32(buffer + 4 * j);
                             if faction_b != 0 {
-                                result = fn_008b8740(e, result, Ptr::new(faction_a), faction_b);
+                                result = e
+                                    .call(0x008b_8740, &args![result, faction_a, faction_b])
+                                    .i32();
                                 if result == 2 {
                                     done = Some(2);
                                     break 'outer_b;
@@ -4944,9 +4996,19 @@ pub fn actor_get_faction_fight_reaction(
             let buffer_a = frame.addr() + 0x14;
             let buffer_b = frame.addr() + 0x21c;
             let extra_a = e.mem.u32(changes_a + 0xc);
-            let count_a = actor_integrate_faction_lists(e, this, buffer_a, 0x80, head_a, extra_a);
+            let count_a = e
+                .call(
+                    0x008b_8ca0,
+                    &args![this, buffer_a, 0x80u32, head_a, extra_a],
+                )
+                .u32();
             let extra_b = e.mem.u32(changes_b + 0xc);
-            let count_b = actor_integrate_faction_lists(e, this, buffer_b, 0x80, head_b, extra_b);
+            let count_b = e
+                .call(
+                    0x008b_8ca0,
+                    &args![this, buffer_b, 0x80u32, head_b, extra_b],
+                )
+                .u32();
             let mut done = None;
             'outer_c: for i in 0..count_a {
                 let faction_a = e.mem.u32(buffer_a + 4 * i);
@@ -4960,7 +5022,9 @@ pub fn actor_get_faction_fight_reaction(
                 for j in 0..count_b {
                     let faction_b = e.mem.u32(buffer_b + 4 * j);
                     if faction_b != 0 {
-                        result = fn_008b8740(e, result, Ptr::new(faction_a), faction_b);
+                        result = e
+                            .call(0x008b_8740, &args![result, faction_a, faction_b])
+                            .i32();
                         if result == 2 {
                             done = Some(2);
                             break 'outer_c;
@@ -7012,6 +7076,24 @@ mod tests {
     }
 
     #[test]
+    fn a_second_location_radius_out_of_range_is_the_integer_indefinites_low_word() {
+        // Past 2^63: `FISTP qword` stores the integer indefinite, whose low word is 0 (a
+        // saturating conversion would give 0xffffffff).
+        let (mut w, this, _, partner, _) = talk_world();
+        w.e.register(0x0083_b9a0, |_, _| int(1));
+        w.e.register_double(DIALOGUE_PACKAGE_CONSTRUCTOR, |_, a| int(a[0]));
+        w.e.mem.set_f32(0x011c_cf3c, 1.0e30);
+        w.e.call_log = Some(vec![]);
+        talk(&mut w, this, partner, [true, true, false, false, false]);
+        let log = w.e.call_log.take().unwrap();
+        let radius = log
+            .iter()
+            .find(|(address, _)| *address == 0x0067_f1f0)
+            .unwrap();
+        assert_eq!(radius.1[1], 0);
+    }
+
+    #[test]
     fn a_conversation_builds_and_configures_the_package() {
         let (w, result, log, this, partner, this_process, partner_process) =
             run_conversation([true, true, false, false, false], 0);
@@ -7239,6 +7321,8 @@ mod tests {
                 (0x428, vec![this.addr()])
             ]
         );
+        // The process is read from the actor (+0x68) every time, never through `008d8520`.
+        assert!(!log.iter().any(|(address, _)| *address == ACTOR_GET_PROCESS));
     }
 
     #[test]
@@ -7406,6 +7490,25 @@ mod tests {
         assert_eq!(f32::from_bits(euler[3]), 0.3f32 * 6.0);
         // The product (starting at 100.0) is what the collision object receives.
         assert_eq!(calls[1], (0x004f_0110, vec![collision, 100.0f32.to_bits()]));
+    }
+
+    /// At the main thread's 24-bit precision `FMUL` rounds the product to 24 bits before `FSTP`
+    /// rounds it again into the float's subnormal range: 0x3f000001 times 0x00800004 stores
+    /// 0x00400002, where one rounding of the exact product gives 0x00400003.
+    #[test]
+    fn the_recoil_angles_are_scaled_as_the_x87_rounds_them() {
+        let (mut w, player, _, calls) = recoil_world();
+        crate::units::crt::set_x87_control_word(&mut w.e, 0x007f);
+        w.e.mem.set_u32(0x011c_ec38, 0x0040_0002);
+        w.e.register(0x00a5_92c0, |e, a| {
+            e.mem.set_u32(a[1], 0x3f00_0001);
+            e.mem.set_f32(a[2], 0.2);
+            e.mem.set_f32(a[3], 0.3);
+            Ret::default()
+        });
+        w.e.call(0x008b_2c30, &args![player]);
+        let calls = calls.borrow();
+        assert_eq!(calls[0].1[1], 0x0040_0002);
     }
 
     #[test]
@@ -8685,14 +8788,17 @@ mod tests {
                 0x0f30_0180,
                 0x008d_6f30,
                 0x005e_50f0,
+                0x008b_4360,
                 0x005e_3fa0,
                 0x0046_1130,
                 0x008d_6f30,
                 0x005e_3fa0,
                 0x009a_c9c0,
                 ACTOR_GET_PROCESS,
+                0x008b_4380,
                 0x0056_7400,
                 0x009b_0bd0,
+                0x008b_4380,
                 0x008d_6f30,
                 ACTOR_GET_PROCESS,
                 0x004f_a6f0,
@@ -8757,6 +8863,7 @@ mod tests {
                 0x0f30_0180,
                 0x008d_6f30,
                 0x005e_50f0,
+                0x008b_4360,
                 0x005d_8a70,
                 0x0048_cee0
             ]
@@ -8768,7 +8875,7 @@ mod tests {
             0x008b_3fe0,
             &args![w.actor, 5u32, w.reference, w.impact, true],
         );
-        assert_eq!(e.call_log.take().unwrap().len(), 5);
+        assert_eq!(e.call_log.take().unwrap().len(), 6);
         // No cell: nothing after the body part data.
         e.register(0x008d_6f30, |_, _| int(0));
         e.call_log = Some(vec![]);
@@ -9593,6 +9700,25 @@ mod tests {
             );
         })
         .1
+    }
+
+    /// At the main thread's 24-bit precision `FMUL` rounds the exact product of the angle and the
+    /// double once: 0x3f800001 degrees times 0x3ff000000fffffe0 stores 0x3f800001, where the product
+    /// rounded to a double first, then to a float, gives 0x3f800002.
+    #[test]
+    fn limb_piece_angles_are_rounded_once_at_24_bit_precision() {
+        let mut w = limb_stage();
+        crate::units::crt::set_x87_control_word(&mut w.s.e, 0x007f);
+        w.s.e
+            .set_global::<f64>(DEGREES_TO_RADIANS, f64::from_bits(0x3ff0_0000_0fff_ffe0));
+        w.s.e.register(0x009f_8300, |e, a| {
+            for word in 0..3 {
+                e.mem.set_u32(a[1] + 4 * word, 0x3f80_0001);
+            }
+            int(a[1])
+        });
+        let log = limb_piece_run(&mut w, 0, 0, 0, 0);
+        assert_eq!(args_of(&log, 0x00a5_9540)[0][1..], [0x3f80_0001; 3]);
     }
 
     #[test]

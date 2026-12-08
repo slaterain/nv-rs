@@ -152,7 +152,6 @@ const ALLOCATE: u32 = 0x00aa_13e0;
 const ACCUMULATOR_NEW: u32 = 0x00b6_60d0;
 const ACCUMULATOR_SET_SCENE_NODE: u32 = 0x004a_1020;
 const ACCUMULATOR_SET_MODE: u32 = 0x004a_1040;
-const ACCUMULATOR_SET_FLAG: u32 = 0x008a_5cf0;
 const CULLING_BEGIN: u32 = 0x00c4_f270;
 const CULLING_END: u32 = 0x00c4_f2d0;
 const ACCUMULATE_SCENE: u32 = 0x00b6_bee0;
@@ -537,12 +536,6 @@ fn stand_ins(e: &mut Engine, parents: bool) {
         }
         count::<MODE_SET>(e, a)
     });
-    e.register(ACCUMULATOR_SET_FLAG, |e, a| {
-        if a[0] != 0 {
-            e.mem.set_u32(a[0] + 0x58, a[1]);
-        }
-        Ret::default()
-    });
     e.register(CULLING_BEGIN, |e, a| {
         e.mem.set_u32(a[0] + 0x10, a[1]);
         Ret::default()
@@ -690,6 +683,11 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     let accumulator = if p.accumulator {
         object(e, vtable, 1)
     } else {
+        // With no accumulator the emotion byte's setter (`008a5cf0`, run as itself) writes to the
+        // null page, as the exe does; a refused node stops first, at its vtable read on page 0.
+        if !p.no_node {
+            e.map(0, 0x1000);
+        }
         0
     };
     e.mem.set_u32(SHADER_ACCUMULATOR, accumulator);

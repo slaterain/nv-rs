@@ -5522,6 +5522,21 @@ fn scan_split(text: &str, by: u8) -> Vec<&str> {
     parts
 }
 
+/// [`scan_split`]'s first part, found without splitting the rest: `text` up to its first `by`
+/// outside brackets.
+fn scan_split_first(text: &str, by: u8) -> &str {
+    let mut depth = 0i32;
+    for (i, b) in text.bytes().enumerate() {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ if b == by && depth == 0 => return &text[..i],
+            _ => {}
+        }
+    }
+    text
+}
+
 fn scan_rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -5597,7 +5612,7 @@ fn scan_consts(text: &str, global: &std::collections::HashMap<String, Vec<u32>>)
     for _ in 0..2 {
         for (name, kind, at) in &decls {
             if kind == "u32" {
-                let token = scan_split(&text[*at..], b';')[0];
+                let token = scan_split_first(&text[*at..], b';');
                 if let Some(v) = lookup(&values, token) {
                     values.insert(name.clone(), v);
                 }
@@ -5626,7 +5641,12 @@ fn scan_consts(text: &str, global: &std::collections::HashMap<String, Vec<u32>>)
     }
     let texts = decls
         .iter()
-        .map(|(name, _, at)| (name.clone(), scan_split(&text[*at..], b';')[0].to_string()))
+        .map(|(name, _, at)| {
+            (
+                name.clone(),
+                scan_split_first(&text[*at..], b';').to_string(),
+            )
+        })
         .collect();
     ScanConsts { values, bad, texts }
 }
@@ -5702,7 +5722,9 @@ fn scan_ident_before(text: &str, at: usize) -> (&str, usize) {
 
 /// Uses of a slot's or a vtable's word that compare nothing (file, line): the downward pass's census
 /// key and its log line, the RTTI locator before a vtable (`FindCompleteObject`'s and
-/// `__RTDynamicCast`'s), and the render probe's record of the `OnVisible` slot's word.
+/// `__RTDynamicCast`'s), the render probe's record of the `OnVisible` slot's word, and the actor
+/// value owner's slot 0x28 that JIP LN's detection level seam (`0x8A147C`) has called on the owner
+/// it answers.
 const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
     (
         "process/bones.rs",
@@ -5718,6 +5740,10 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
+    (
+        "ai/actor_p3.rs",
+        "let function = e.mem.u32(vtable.wrapping_add(0x28));",
+    ),
 ];
 
 /// The scan of the typed sources for [`bodies_answered_in_place`].
@@ -5835,7 +5861,7 @@ impl SlotScan<'_> {
         }
         let (start, _) = self.fns[file][f].body;
         if let Some(init) = scan_let(&text, start, at, &last) {
-            let end = init + scan_split(&text[init..], b';')[0].len();
+            let end = init + scan_split_first(&text[init..], b';').len();
             let mut any = false;
             for word in text[init..end]
                 .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
@@ -5954,7 +5980,7 @@ impl SlotScan<'_> {
             // `=>` at depth 0: the first `=` followed by `>`.
             let mut j = i + arrow;
             while j + 1 < inner.len() && !(bytes[j] == b'=' && bytes[j + 1] == b'>') {
-                j += 1 + scan_split(&inner[j + 1..], b'=')[0].len();
+                j += 1 + scan_split_first(&inner[j + 1..], b'=').len();
             }
             if j + 1 >= inner.len() {
                 break;
@@ -5968,7 +5994,7 @@ impl SlotScan<'_> {
             if k < inner.len() && bytes[k] == b'{' {
                 k += scan_group(inner, k).len();
             } else {
-                k += scan_split(&inner[k..], b',')[0].len();
+                k += scan_split_first(&inner[k..], b',').len();
             }
             i = k;
         }
@@ -6368,7 +6394,7 @@ fn scan_test_list(
         .min_by_key(|f| f.body.1 - f.body.0)
         .ok_or_else(|| arg.to_string())?;
     if let Some(init) = scan_let(text, f.body.0, at, last) {
-        let end = init + scan_split(&text[init..], b';')[0].len();
+        let end = init + scan_split_first(&text[init..], b';').len();
         let mut values = Vec::new();
         for word in text[init..end]
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
@@ -6525,6 +6551,8 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
         ("scripts", 0x0059_3870),
         ("scripts", 0x005a_c1e0),
         ("scripts", 0x005a_c7a0),
+        ("ai", 0x008a_06c0),
+        ("ai", 0x008b_39f0),
     ];
     let rows: Vec<(u32, &str)> = include_str!("../../engine-core/data/overridable.tsv")
         .lines()
@@ -6576,21 +6604,23 @@ fn no_family_past_its_gate_holds_an_overridable_address() {
     }
 }
 
+/// The Rust files under `dir`, at every depth.
+fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|x| x == "rs") {
+            out.push(path);
+        }
+    }
+}
+
 /// The text of a family's sources: `engine-typed`'s module of that name, or a crate's
 /// `<family>.rs` (the forms crate's families, the core's leaves).
 fn family_sources(name: &str) -> Vec<String> {
-    fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.is_dir() {
-                rust_files(&path, out);
-            } else if path.extension().is_some_and(|x| x == "rs") {
-                out.push(path);
-            }
-        }
-    }
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
     for root in [
@@ -6610,78 +6640,166 @@ fn family_sources(name: &str) -> Vec<String> {
         .collect()
 }
 
+/// The calls the translations mark as a hooked function's caller (`e.mark_caller(hook, seam)` in
+/// the translated crates' sources), as the hook's name and the seam as written there.
+fn translation_marks() -> &'static [(String, String)] {
+    static MARKS: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    MARKS.get_or_init(|| {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&crates)
+            .expect("the crates folder")
+            .flatten()
+        {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("engine-fallout-")
+            {
+                rust_files(&entry.path().join("src"), &mut files);
+            }
+        }
+        let mut marks = Vec::new();
+        for file in files {
+            let text =
+                std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file:?}: {why}"));
+            if !text.contains(".mark_caller(") {
+                continue;
+            }
+            let code: String = text
+                .lines()
+                .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+                .flat_map(str::chars)
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            for call in code.split(".mark_caller(").skip(1) {
+                if let Some((hook, seam)) = call.split(')').next().and_then(|w| w.rsplit_once(','))
+                {
+                    marks.push((hook_name(hook).to_string(), seam.to_string()));
+                }
+            }
+        }
+        marks
+    })
+}
+
+/// A hook's name without its path (`Hook::RemoveAmmo`, `engine_core::extend::Hook::RemoveAmmo`).
+fn hook_name(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
+}
+
+/// Text with no comments and no whitespace: each line's code up to its `//`.
+fn bare_code(s: &str) -> String {
+    s.lines()
+        .map(|line| line.find("//").map_or(line, |at| &line[..at]))
+        .flat_map(str::chars)
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+/// A family's sources as [`body_calls_site`] reads them, scanned once for all its seams: the
+/// texts, their `u32` constants (name and value as [`bare_code`] reads them) and their functions
+/// that call `e.site` (name and [`bare_code`] text).
+struct SiteScan {
+    sources: Vec<String>,
+    consts: Vec<(String, String)>,
+    helpers: Vec<(String, String)>,
+}
+
+impl SiteScan {
+    fn new(sources: Vec<String>) -> SiteScan {
+        let mut consts = Vec::new();
+        for line in sources.iter().flat_map(|text| text.lines()).map(bare_code) {
+            if let (Some(at), Some(eq)) = (line.find("const"), line.find(":u32=")) {
+                if at + 5 <= eq {
+                    consts.push((line[at + 5..eq].to_string(), line[eq + 5..].to_string()));
+                }
+            }
+        }
+        let mut helpers = Vec::new();
+        for text in &sources {
+            let lines: Vec<&str> = text.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                let code = line.find("//").map_or(*line, |at| &line[..at]);
+                let Some(at) = code.find("fn ") else {
+                    continue;
+                };
+                let Some(open) = code[at..].find('(') else {
+                    continue;
+                };
+                let name = &code[at + 3..at + open];
+                if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let close = format!("{}}}", &line[..line.len() - line.trim_start().len()]);
+                let end = lines[i..]
+                    .iter()
+                    .position(|l| *l == close)
+                    .map_or(lines.len(), |n| i + n);
+                let helper = bare_code(&lines[i..end].join("\n"));
+                if helper.contains(".site(") {
+                    helpers.push((name.to_string(), helper));
+                }
+            }
+        }
+        SiteScan {
+            sources,
+            consts,
+            helpers,
+        }
+    }
+}
+
 /// Whether the typed body of `start` (its text from its `Typed from` mark to the next mark) calls
-/// `e.site` at `seam`: with the address or a constant holding it, or through a function of the
-/// family's sources that calls `e.site` and is given the address or holds it. Comments don't count:
-/// the text read is each line's code up to its `//`.
-fn body_calls_site(sources: &[String], start: u32, seam: u32) -> bool {
-    let bare = |s: &str| {
-        s.lines()
-            .map(|line| line.find("//").map_or(line, |at| &line[..at]))
-            .flat_map(str::chars)
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>()
-    };
+/// `e.site` at `seam`, or marks its call there as the caller of a hooked function
+/// (`e.mark_caller(hook, seam)`, a seam around a call) with the hook the seam's translation marks
+/// it with ([`translation_marks`]): with the address or a constant holding it, or through a
+/// function of the family's sources that calls `e.site` and is given the address or holds it.
+/// Comments don't count: the text read is each line's code up to its `//`.
+fn body_calls_site(scan: &SiteScan, start: u32, seam: u32) -> bool {
     let mut names = vec![
         format!("0x{:04x}_{:04x}", seam >> 16, seam & 0xffff),
         format!("0x{seam:08x}"),
     ];
-    for line in sources.iter().flat_map(|text| text.lines()).map(bare) {
-        if let (Some(at), Some(eq)) = (line.find("const"), line.find(":u32=")) {
-            if at + 5 <= eq && names[..2].iter().any(|n| line[eq + 5..] == format!("{n};")) {
-                names.push(line[at + 5..eq].to_string());
-            }
+    for (name, value) in &scan.consts {
+        if names[..2].iter().any(|n| *value == format!("{n};")) {
+            names.push(name.clone());
         }
     }
     let calls_site = |text: &str| {
-        names
-            .iter()
-            .any(|n| text.contains(&format!(".site({n},")) || text.contains(&format!(".site({n})")))
+        names.iter().any(|n| {
+            text.contains(&format!(".site({n},"))
+                || text.contains(&format!(".site({n})"))
+                || text.split(".mark_caller(").skip(1).any(|call| {
+                    call.split(')')
+                        .next()
+                        .and_then(|words| words.rsplit_once(','))
+                        .is_some_and(|(hook, at)| {
+                            at == n
+                                && translation_marks().iter().any(|(marked, seam)| {
+                                    marked == hook_name(hook) && names[..2].contains(seam)
+                                })
+                        })
+                })
+        })
     };
     let mark = format!("Typed from {start:08x}");
-    let Some(body) = sources.iter().find_map(|text| {
+    let Some(body) = scan.sources.iter().find_map(|text| {
         let rest = &text[text.find(&mark)? + mark.len()..];
-        Some(bare(
+        Some(bare_code(
             &rest[..rest.find("Typed from ").unwrap_or(rest.len())],
         ))
     }) else {
         return false;
     };
-    if calls_site(&body) {
-        return true;
-    }
-    for text in sources {
-        let lines: Vec<&str> = text.lines().collect();
-        for (i, line) in lines.iter().enumerate() {
-            let code = line.find("//").map_or(*line, |at| &line[..at]);
-            let Some(at) = code.find("fn ") else {
-                continue;
-            };
-            let Some(open) = code[at..].find('(') else {
-                continue;
-            };
-            let name = &code[at + 3..at + open];
-            if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                continue;
-            }
-            let close = format!("{}}}", &line[..line.len() - line.trim_start().len()]);
-            let end = lines[i..]
-                .iter()
-                .position(|l| *l == close)
-                .map_or(lines.len(), |n| i + n);
-            let helper = bare(&lines[i..end].join("\n"));
-            if helper.contains(".site(")
-                && body.contains(&format!("{name}("))
-                && (calls_site(&helper)
+    calls_site(&body)
+        || scan.helpers.iter().any(|(name, helper)| {
+            body.contains(&format!("{name}("))
+                && (calls_site(helper)
                     || names
                         .iter()
                         .any(|n| body.contains(&format!("{name}(e,{n}"))))
-            {
-                return true;
-            }
-        }
-    }
-    false
+        })
 }
 
 /// A seam (`extend.rs`'s SITES and the game patches' rows: an instruction inside a translated
@@ -6755,6 +6873,42 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x005e_1a23, "script_lines"),
         (0x005e_1f0b, "script_lines"),
         (0x005e_2329, "script_lines"),
+        (0x0087_de3f, "ai"),
+        (0x0087_f427, "ai"),
+        (0x0088_1a9c, "ai"),
+        (0x008a_7549, "ai"),
+        (0x008a_7551, "ai"),
+        (0x008a_86b0, "ai"),
+        (0x008a_b6d9, "ai"),
+        (0x008a_d471, "ai"),
+        (0x0089_abdc, "ai"),
+        (0x0089_b455, "ai"),
+        (0x0089_d2ff, "ai"),
+        (0x0089_dc0e, "ai"),
+        (0x0089_e790, "ai"),
+        (0x0089_f351, "ai"),
+        (0x0089_f4a4, "ai"),
+        (0x008a_04b2, "ai"),
+        (0x008a_0963, "ai"),
+        (0x008a_0dab, "ai"),
+        (0x008a_1291, "ai"),
+        (0x008a_131d, "ai"),
+        (0x008a_147c, "ai"),
+        (0x008a_152d, "ai"),
+        (0x008a_19cf, "ai"),
+        (0x008b_0fbf, "ai"),
+        (0x0088_c74e, "ai"),
+        (0x0088_c87a, "ai"),
+        (0x0088_caeb, "ai"),
+        (0x0088_cb97, "ai"),
+        (0x0088_cd11, "ai"),
+        (0x0088_dcdc, "ai"),
+        (0x0088_ebaa, "ai"),
+        (0x0089_1c86, "ai"),
+        (0x008c_227f, "ai"),
+        (0x008c_17d9, "ai"),
+        (0x008c_1959, "ai"),
+        (0x008c_49b7, "ai"),
     ];
     let e = Engine::new_untyped_for_test();
     let mut members = std::collections::HashMap::new();
@@ -6784,17 +6938,20 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         unkept.is_empty(),
         "seams inside members of families on by default (seam, family, member): {unkept:x?}"
     );
+    let mut scans: std::collections::HashMap<&str, SiteScan> = std::collections::HashMap::new();
     for &(seam, family) in KEPT {
         let Some(&(_, _, start)) = found.iter().find(|f| (f.0, f.1) == (seam, family)) else {
             panic!("{seam:08x} in `{family}` is no member's seam any more");
         };
-        let sources = family_sources(family);
+        let scan = scans
+            .entry(family)
+            .or_insert_with(|| SiteScan::new(family_sources(family)));
         assert!(
-            !sources.is_empty(),
+            !scan.sources.is_empty(),
             "no sources found for the family `{family}`"
         );
         assert!(
-            body_calls_site(&sources, start, seam),
+            body_calls_site(scan, start, seam),
             "`{family}`'s typed {start:08x} holds the seam {seam:08x}, but its body no longer \
              calls `e.site` there"
         );

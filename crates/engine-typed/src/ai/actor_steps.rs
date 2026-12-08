@@ -31,7 +31,10 @@
 //! sums), stored as the exe stores it; a moved float is loaded as `FLD` loads it (a signalling NaN
 //! quieted) and compared as the exe's `FCOMP` and flag tests compare it.
 
-use super::{actor_frame, actor_update, movement, FAMILY};
+use super::{
+    actor_alert, actor_core_packages, actor_core_values, actor_frame, actor_p3, actor_p6b,
+    actor_update, movement, word_as, FAMILY,
+};
 use crate::{ai_queries, extra_data, forms};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -214,14 +217,22 @@ pub fn set_block(e: &mut Engine, this: Ptr, blocking: u8) -> bool {
     if e.vcall(actor, 0x1e4, &[]).u32() == 0 {
         if e.vcall(actor, 0x428, &[]).u32() != 0 {
             let blocked = typed_call!(FAMILY, 0x0089_4d60, is_blocking(e, this));
-            let object = e.call(0x008a_0330, &args![actor]).u32();
+            let object = typed_call!(
+                FAMILY,
+                0x008a_0330,
+                actor_p3::fn_008a0330(e, Ptr::new(actor))
+            );
             e.call(0x0098_18e0, &args![object, u32::from(blocked)]);
         }
         return false;
     }
     e.mem.set_u8(actor.wrapping_add(BLOCKING), blocking);
     if actor == e.mem.u32(PLAYER) {
-        e.call(0x0089_4940, &args![actor]);
+        typed_call!(
+            FAMILY,
+            0x0089_4940,
+            actor_p3::fn_00894940(e, Ptr::new(actor))
+        );
     } else {
         let process = process(e, actor);
         e.vcall(process, 0x614, &args![0x8000u32]);
@@ -305,7 +316,11 @@ pub fn base_flag_10(e: &mut Engine, this: Ptr) -> bool {
 pub fn swims_only(e: &mut Engine, this: Ptr) -> bool {
     !typed_call!(FAMILY, 0x0087_f370, base_flag_40(e, this))
         && typed_call!(FAMILY, 0x0087_f350, base_flag_10(e, this))
-        && e.call(0x0087_f390, &args![this]).u8() == 0
+        && !typed_call!(
+            FAMILY,
+            0x0087_f390,
+            actor_core_values::base_flag_20(e, this)
+        )
 }
 
 // Typed from 0087f5c0
@@ -425,7 +440,11 @@ pub fn would_talk_to_player(e: &mut Engine, _player: Ptr, actor: Ptr) -> bool {
     {
         return false;
     }
-    let package = e.call(0x0088_1510, &args![a]).u32();
+    let package = typed_call!(
+        FAMILY,
+        0x0088_1510,
+        actor_core_packages::package_set_as_current(e, Ptr::new(a))
+    );
     if package == 0 {
         return false;
     }
@@ -443,7 +462,7 @@ pub fn would_talk_to_player(e: &mut Engine, _player: Ptr, actor: Ptr) -> bool {
     if e.vcall(process, 0x128, &[]).u32() != e.mem.u32(PLAYER) {
         return false;
     }
-    e.call(0x008a_6210, &args![a]).u8() == 0
+    !typed_call!(FAMILY, 0x008a_6210, actor_alert::is_waiting(e, Ptr::new(a)))
 }
 
 // Typed from 0093acb0
@@ -493,7 +512,11 @@ pub fn value_above_zero(e: &mut Engine, this: Ptr) -> bool {
                 0
             };
             let process = process_of(e, actor);
-            let value = e.call(0x008b_e5a0, &args![process, owner]).f64();
+            let value = f64::from(typed_call!(
+                FAMILY,
+                0x008b_e5a0,
+                actor_p6b::process_paralysis(e, Ptr::new(process), word_as(owner))
+            ));
             return value > zero;
         }
     }

@@ -216,7 +216,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00ad_8830, logged::<0x21>);
     e.register(0x0062_96b0, logged::<0x22>);
     e.register(0x0048_7f50, logged::<0x23>);
-    e.register(0x008a_7d50, logged::<0x24>);
     // The map lookup (the dispatch family's): the value 0x26's word through `out` on a hit.
     e.register(0x0085_3130, |e, a| {
         log_words(e, 0x25, a);
@@ -240,9 +239,7 @@ fn stand_ins(e: &mut Engine) {
         ret(answer_of(e, 0x27))
     });
     e.register(0x0040_f6e0, logged::<0x28>);
-    // The mover's path test, the actor value flags test, the base form's immobile test (the forms
-    // family's).
-    e.register(0x009d_c530, logged::<0x29>);
+    // The actor value flags test, the base form's immobile test (the forms family's).
     e.register(0x0040_6d70, logged::<0x2a>);
     e.register(0x005f_0c80, logged::<0x2b>);
 }
@@ -372,7 +369,7 @@ fn world(e: &mut Engine, seed: u32) -> World {
         e.mem.set_u32(ANSWERS + 4 * tag, 0x4000_0000 + tag);
     }
     // Picked last, so the picks above keep their streams: the turret behaviour byte, the answers
-    // of tags 0x29-0x2b, the process's run-once package and procedure indexes, its sit/sleep state
+    // of tags 0x29-0x2b (0x29's still drawn, though nothing answers it now), the process's run-once package and procedure indexes, its sit/sleep state
     // and post-animation actions, its slots' answers and (half the seeds) the real bodies in its
     // slots 0x20c, 0x21c, 0x23c and 0x618; the actor's value owner (+0xa4, the actor's vtable).
     e.mem.set_u8(actor + 0x1b0, r.pick(&[0, 1, 2]) as u8);
@@ -452,8 +449,9 @@ const SLOT_BODIES: &[u32] = &[
 ];
 
 /// An `ActorMover` of seed `seed`: its state (+0x6c), its path (+0x20) or none, its bytes (the
-/// path failed +0x70, the forced move mode +0x71, waiting for a path +0x74) and the path test's
-/// answer (tag 0x29; 0x100 is false in `AL`).
+/// path failed +0x70, the forced move mode +0x71, waiting for a path +0x74) and what the path test
+/// (`009dc530`, this family's) reads of the path: its node count (+0x10), its two loaded indexes
+/// (+0x18, +0x1c) and its second count (+0x28).
 fn mover(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e);
     let mut r = Rng(0x6a09_e667_f3bc_c908 ^ ((u64::from(seed) << 24) | u64::from(seed)));
@@ -464,7 +462,11 @@ fn mover(e: &mut Engine, seed: u32) -> u32 {
     }
     let path = e.mem.alloc(0x40);
     e.mem.set_u32(m + 0x20, r.pick(&[0, path, path]));
-    e.mem.set_u32(ANSWERS + 4 * 0x29, r.pick(&[0, 1, 1, 0x100]));
+    e.mem.set_u32(path + 0x10, r.pick(&[0, 1, 1, 2]));
+    for at in [0x18, 0x1c] {
+        e.mem.set_u32(path + at, r.pick(&[0xffff_ffff, 0]));
+    }
+    e.mem.set_u32(path + 0x28, r.pick(&[0, 1]));
     m
 }
 
@@ -521,7 +523,8 @@ fn modifiers(e: &mut Engine, seed: u32) -> u32 {
 
 /// The callees the translations call and the typed bodies do in place: the base form, a
 /// setting's value (two getters), the angles, the loaded 3D's node word, the empty sound
-/// handle destructor and the actor's process (+0x68).
+/// handle destructor, the actor's process (+0x68) and the path's tests (`ActorMover`'s path
+/// test does them in place).
 const IN_PLACE: &[u32] = &[
     0x008d_0360,
     0x008d_8800,
@@ -534,6 +537,8 @@ const IN_PLACE: &[u32] = &[
     0x0055_9450,
     0x0048_3710,
     0x008d_8520,
+    0x0076_b610,
+    0x006b_05d0,
 ];
 
 /// The other families' typed callees, by address in these tests.
@@ -1063,9 +1068,10 @@ fn movement_slots_mover_and_modifiers_reach_their_branches() {
     }
     assert!(bumped[0] > 0 && bumped[1] > 0, "008d8b20: {bumped:?}");
     assert!(zero_body > 0, "008d8b20: no seed holds 00acbb70");
-    // The movers: both answers of each test, and the path test asked by some.
+    // The movers: both answers of each test, and a path the path test (`009dc530`) accepts in
+    // some.
     let mut answers = [[0u32; 2]; 2];
-    let mut asked = 0u32;
+    let mut accepted = 0u32;
     for &seed in &SEEDS[..64] {
         let mut e = Engine::new_untyped_for_test();
         let m = mover(&mut e, seed);
@@ -1073,13 +1079,14 @@ fn movement_slots_mover_and_modifiers_reach_their_branches() {
         let pathing = e.call(0x009d_cdb0, &[m]).bool();
         answers[0][usize::from(complete)] += 1;
         answers[1][usize::from(pathing)] += 1;
-        if count(&e, 0x29) > 0 {
-            asked += 1;
+        let path = e.mem.u32(m + 0x20);
+        if path != 0 && e.call(0x009d_c530, &[path]).bool() {
+            accepted += 1;
         }
     }
     assert!(
-        answers.iter().all(|a| a[0] > 0 && a[1] > 0) && asked > 0,
-        "009dcd40/009dcdb0: {answers:?}, path asked {asked}"
+        answers.iter().all(|a| a[0] > 0 && a[1] > 0) && accepted > 0,
+        "009dcd40/009dcdb0: {answers:?}, path accepted {accepted}"
     );
     // The modifier lookup: a fast slot's word, a fast slot past the table (the list walked), an
     // item found in the list, and none.

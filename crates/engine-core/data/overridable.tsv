@@ -100,16 +100,16 @@
 00883240	1	nv-rs half-loaded actor's level change
 00883800	1	nv-rs half-loaded actor's level change
 008a06c0	0	ITR
-008a8dd0	2	JIP
+008a8dd0	0	JIP
 008b39f0	0	ITR
 008bca90	0	JIP
-008c1f80	2	nv-rs crash and leak fixes
+008c1f80	1	nv-rs crash and leak fixes
 008d4e80	0	ITR
 008d9300	0	JIP (H01, its muzzle flash hook: a wrap reached through HighProcess' vtable word 01087f1c)
 00903180	0	kNVSE
 00932a00	0	nv-rs half-loaded actor's level change
 00932b70	1	nv-rs half-loaded actor's level change
-009334b0	4	nv-rs the player keeps the high process
+009334b0	2	nv-rs the player keeps the high process
 0095d3f0	0	xNVSE (the player's reload: a wrap reached through PlayerCharacter's vtable word 0108ae28)
 0095f6c0	1	nv-rs dragged bodies by time
 00960520	3	nv-rs dragged bodies by time
