@@ -2156,7 +2156,7 @@ mod forms {
     }
 
     impl Run {
-        fn new(spec: &str) -> Run {
+        fn start(spec: &str) -> Run {
             let mut e = engine(spec);
             let objects = (0..8).map(|_| ref_object(&mut e, 1)).collect();
             let map = e.mem.alloc(0x40);
@@ -2246,7 +2246,7 @@ mod forms {
 
     /// The queued-reference map's life (counted values): `0044b750` .. `0044d8f0`.
     fn counted_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0044_b750, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2305,7 +2305,7 @@ mod forms {
 
     /// The KF model map's life (plain words): `0044c270` .. `0044c3f0`.
     fn words_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0044_c270, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2356,7 +2356,7 @@ mod forms {
     /// node's deleting destructor (`0044ed50`), as the queue's scan `0044eed0` and its clear
     /// `0044e170` do: the same in every form, its holder released and its block freed by address.
     fn queue_node_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let node = r.call(NEW, &[8]);
         let object = r.objects[0];
         r.e.mem.set_u32(node, 0);
@@ -2385,7 +2385,7 @@ mod forms {
     /// `009064e0`, with its value find and remove (`00906820`, `009066d0`) and its iteration
     /// (`00906570`, through `00906af0` and `00906c10`).
     fn lip_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0090_6160, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2437,7 +2437,7 @@ mod forms {
     /// The tree node map's life (plain words; its `AllocateInterface` is `00665e30`): `00665cb0` ..
     /// `006661e0`, with the find and remove by value (`0044e820`, `0044d3f0`).
     fn tree_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0066_5cb0, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
