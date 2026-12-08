@@ -14,7 +14,7 @@
 //! The row view, which `operator[]` writes into the caller's frame and the element reads back,
 //! stays in host locals. Everything else is called by address as the exe calls it: the product
 //! matrix's constructor (`00659000`), the copy into the result (`00658f30`), the destructor
-//! (`00449680`), `fr2Assert` for mismatched sizes; the statistic's manager (`BSFaceGenManager::
+//! (`00449680`, typed here with the default constructor `00449610`), `fr2Assert` for mismatched sizes; the statistic's manager (`BSFaceGenManager::
 //! GetInstance`, `00651b30`, when there is none yet), its entry count and checked entry
 //! (`00657a30`, `00657a50`, in place: they only read the vector's words, the entry's check calls
 //! `_invalid_parameter_noinfo` as it does).
@@ -26,6 +26,7 @@
 //!
 //! [`Threads::Both`]: engine_core::typed::Threads::Both
 
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
@@ -35,11 +36,10 @@ const FIRST: u32 = 0xc;
 const LAST: u32 = 0x10;
 const ROWS: u32 = 0x18;
 const COLUMNS: u32 = 0x1c;
-/// The product matrix's constructor from a row and a column count (`thiscall`, two words), the
-/// copy constructor (`thiscall`, the source) and the destructor (`thiscall`).
+/// The product matrix's constructor from a row and a column count (`thiscall`, two words) and the
+/// copy constructor (`thiscall`, the source).
 const MATRIX_CONSTRUCT: u32 = 0x0065_9000;
 const MATRIX_COPY: u32 = 0x0065_8f30;
-const MATRIX_DESTRUCT: u32 = 0x0044_9680;
 /// `fr2Assert` (cdecl: the file name, the line) with the matrix header's name and its line 0x113.
 const FR2_ASSERT: u32 = 0x00aa_fb90;
 const MATRIX_FILE: u32 = 0x0106_5830;
@@ -106,7 +106,7 @@ pub fn product(e: &mut Engine, this: Ptr, result: Ptr, other: Ptr) -> Ptr {
             row += 1;
         }
         e.call(MATRIX_COPY, &args![result, product]);
-        e.call(MATRIX_DESTRUCT, &args![product]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, product));
     });
     result
 }
@@ -166,9 +166,38 @@ pub fn shape_statistic(e: &mut Engine, block: u32, row: u32, column: u32, index:
                 );
                 let at = element(e, made.addr(), 0, 0);
                 result = x87_quiet_bits(e.mem.u32(at));
-                e.call(MATRIX_DESTRUCT, &args![made]);
+                typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, made.addr()));
             });
         }
     }
     f32::from_bits(result)
+}
+
+// Typed from 00449610
+/// A matrix's default constructor (`thiscall`): its vector's (`00449fd0`), no rows and no columns,
+/// then the vector's `clear()` (`0044a0a0`). Answers `this`.
+pub fn matrix_new(e: &mut Engine, this: u32) -> u32 {
+    typed_call!(
+        forms::FAMILY,
+        0x0044_9fd0,
+        forms::word_vector::word_vector_construct(e, this)
+    );
+    e.mem.set_u32(this.wrapping_add(ROWS), 0);
+    e.mem.set_u32(this.wrapping_add(COLUMNS), 0);
+    typed_call!(
+        forms::FAMILY,
+        0x0044_a0a0,
+        forms::word_vector::word_vector_clear(e, this)
+    );
+    this
+}
+
+// Typed from 00449680
+/// A matrix's destructor (`thiscall`): its vector's (`0044a040`).
+pub fn matrix_drop(e: &mut Engine, this: u32) {
+    typed_call!(
+        forms::FAMILY,
+        0x0044_a040,
+        forms::word_vector::word_vector_destruct(e, this)
+    );
 }

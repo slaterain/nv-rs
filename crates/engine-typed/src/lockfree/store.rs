@@ -10,10 +10,10 @@
 //! the lock (+0x20); +0x1c, which nothing reads, holds the moved record's handle.
 
 use super::layout::LockFreeMap;
-use super::FAMILY;
+use super::{node, FAMILY};
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::moved::{self, Store, Word, K1};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// The map object's K1 stub: the record is the map's layout in the slab, its moved fields the
 /// node slots (+4), the buckets (+0xc), the delete batch size (+0x10) and the interface manager
@@ -159,12 +159,13 @@ pub(crate) fn construct_array(
 /// `expected` and now holds `new`.
 pub(crate) fn swap_link(e: &mut Engine, s: Store, link: u32, new: u32, expected: u32) -> bool {
     s.cas(e, link, expected, new, |e| {
-        e.call(SWAP_LINK, &args![link, new, expected]).bool()
+        typed_call!(
+            FAMILY,
+            0x0044_91c0,
+            node::compare_and_swap(e, Ptr::new(link), new, expected)
+        )
     })
 }
-
-/// The link compare-and-swap (`cdecl(link, new, expected)`).
-const SWAP_LINK: u32 = 0x0044_91c0;
 /// `NiPointer<T>::operator=` from an object (`thiscall(holder, object)`), the object's release
 /// (`NiRefObject::DecRefCount`, Xbox PDB; `thiscall`) and its count taken (`thiscall`), a holder's
 /// release (`thiscall(holder)`) and a counted pointer local made from a holder (`thiscall(local,

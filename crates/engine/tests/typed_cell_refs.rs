@@ -62,6 +62,10 @@ mod placeable_water;
 // `bhkCollisionObject`.
 #[path = "typed_cell_refs/havok_members.rs"]
 mod havok_members;
+// The model loader's small members: the add-on flag, the drain, the timer, the texture map's
+// forwarders and the IO task base.
+#[path = "typed_cell_refs/loader_members.rs"]
+mod loader_members;
 
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;

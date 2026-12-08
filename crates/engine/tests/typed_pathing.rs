@@ -16,6 +16,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
 use engine_typed::distant_terrain::{layout, DISTANT_TERRAIN};
+use engine_typed::lockfree;
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
     builder_accessors, builder_arrays, builder_build, builder_detail, builder_nodes, builder_path,
@@ -116,6 +117,10 @@ thread_local! {
     /// Each comparison is built and run on one thread, one after the other, so the setup it runs
     /// reads the setting its own chain made.
     static AS_PLAY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the comparison being run lets the queues' lock-free callees run ([`Common::queues`]):
+    /// their thread-interface lookup (`00449f80`) and compare-and-swap (`004491c0`), the lock-free
+    /// family's, with `TlsGetValue` and `InterlockedCompareExchange` standing in below them.
+    static REAL_QUEUES: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The case's float `i`, as the comparison feeds it: a NaN is the quiet NaN 0x7fc00000 (the exe quiets
@@ -151,12 +156,14 @@ fn play(bits: u32) -> u32 {
     (bits & 0x807f_ffff) | ((115 + exponent % 24) << 23)
 }
 
+/// The FLS getter [`thread_data`] puts in the TLS slot.
+const FLS_GETTER: u32 = 0x0e7f_0000;
+
 /// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
 /// the TLS slot (`TlsGetValue`, which `___set_flsgetvalue`, the crt family's, reads) hands it back,
 /// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
 /// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
 fn thread_data(e: &mut Engine, block: u32) {
-    const FLS_GETTER: u32 = 0x0e7f_0000;
     e.map(0x011c_1000, 0x1000);
     e.register(0x00fd_f094, |_, _| ret(0));
     e.register(0x00fd_f1dc, |_, _| ret(0));
@@ -1163,6 +1170,9 @@ trait Common {
     fn plain(self, function: u32) -> Diff;
     /// One of [`BY_THREAD`]'s settings, kept in the comparison's own chain.
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
+    /// The queues' lock-free callees run ([`REAL_QUEUES`]): the lock-free family named, the
+    /// interlocked compare-exchange under its swap (`0043b460`, the dispatch family's) by address.
+    fn queues(self) -> Diff;
 }
 
 /// Each comparison of a function with floats runs twice, split by thread as the dispatch and particles
@@ -1209,14 +1219,24 @@ impl Common for Diff {
         run(self)
     }
 
+    fn queues(self) -> Diff {
+        REAL_QUEUES.with(|p| p.set(true));
+        self.family(&lockfree::LOCKFREE)
+            .goes_by_address(&[0x0043_b460])
+    }
+
     fn common(self) -> Diff {
         AS_PLAY.with(|p| p.set(false));
+        REAL_QUEUES.with(|p| p.set(false));
         self.family(&pathing::PATHING)
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
             // The array clear the pathing family's typed calls reach is in the dispatch family.
             .goes_by_address(&[0x0084_54f0])
+            // The queues' lock-free callees (the thread interface, the compare-and-swap and the
+            // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
+            .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
             .max_calls(MAX_CALLS)
     }
 
@@ -11198,6 +11218,7 @@ fn queue_obstacle_add() {
         obstacle_listeners::queue_obstacle_add(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_1c70)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -11218,6 +11239,7 @@ fn queue_obstacle_remove() {
         obstacle_listeners::queue_obstacle_remove(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_1c90)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -12348,12 +12370,36 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0xfba0, a[0]);
         ret(0)
     });
-    e.register(0x0044_9f80, |e, a| {
-        log(e, 0x9f80, a[0]);
-        let interface = e.mem.u32(OM_CELL_IFACE);
-        e.mem.set_u32(interface, a[0]);
-        ret(interface)
-    });
+    if REAL_QUEUES.with(Cell::get) {
+        // `TlsGetValue`: the queue's TLS slot holds the interface in [`OM_CELL_IFACE`]; any other
+        // slot is the C runtime's, as [`thread_data`] answers it.
+        e.register(0x00fd_f044, |e, a| {
+            if a[0] == QUEUE_TLS_INDEX {
+                log(e, 0xf044, a[0]);
+                ret(e.mem.u32(OM_CELL_IFACE))
+            } else {
+                ret(FLS_GETTER)
+            }
+        });
+        // `InterlockedCompareExchange(target, new, expected)`, under the compare-and-swap.
+        e.register(0x00fd_f1bc, |e, a| {
+            log(e, 0xf1bc, a[0]);
+            log(e, 0xf1bc + 1, a[1]);
+            log(e, 0xf1bc + 2, a[2]);
+            let old = e.mem.u32(a[0]);
+            if old == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+            }
+            ret(old)
+        });
+    } else {
+        e.register(0x0044_9f80, |e, a| {
+            log(e, 0x9f80, a[0]);
+            let interface = e.mem.u32(OM_CELL_IFACE);
+            e.mem.set_u32(interface, a[0]);
+            ret(interface)
+        });
+    }
     e.register(0x0096_a2d0, |e, a| {
         log(e, 0xa2d0, a[0]);
         e.mem.set_u32(a[0], 0);
@@ -12371,29 +12417,35 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x4ee0, a[0]);
         ret(0)
     });
-    e.register(0x0044_91c0, |e, a| {
-        log(e, 0x91c0, a[0]);
-        log(e, 0x91c0 + 1, a[1]);
-        log(e, 0x91c0 + 2, a[2]);
-        if e.mem.u32(a[0]) == a[2] {
-            e.mem.set_u32(a[0], a[1]);
-            ret(1)
-        } else {
-            ret(0)
-        }
-    });
+    if !REAL_QUEUES.with(Cell::get) {
+        e.register(0x0044_91c0, |e, a| {
+            log(e, 0x91c0, a[0]);
+            log(e, 0x91c0 + 1, a[1]);
+            log(e, 0x91c0 + 2, a[2]);
+            if e.mem.u32(a[0]) == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+                ret(1)
+            } else {
+                ret(0)
+            }
+        });
+    }
     // The interface manager constructor, the interface destroy, the batch free, the manager
     // release and the tasklet data store.
-    e.register(0x006c_73b0, |e, a| {
-        log(e, 0x73b0, a[0]);
-        log(e, 0x73b0 + 1, a[1]);
-        e.mem.set_u32(a[0], a[1]);
-        // A capacity near 2^31 (the wrap cases) would overflow the byte count; the entries the
-        // tests read are the first few, so cap the fixture allocation.
-        let entries = e.mem.alloc(a[1].saturating_mul(8).min(0x10000));
-        e.mem.set_u32(a[0] + 8, entries);
-        ret(a[0])
-    });
+    // The interface manager's constructor is the lock-free family's: it runs when the queues'
+    // lock-free callees do, and the queue tests never reach it.
+    if !REAL_QUEUES.with(Cell::get) {
+        e.register(0x006c_73b0, |e, a| {
+            log(e, 0x73b0, a[0]);
+            log(e, 0x73b0 + 1, a[1]);
+            e.mem.set_u32(a[0], a[1]);
+            // A capacity near 2^31 (the wrap cases) would overflow the byte count; the entries the
+            // tests read are the first few, so cap the fixture allocation.
+            let entries = e.mem.alloc(a[1].saturating_mul(8).min(0x10000));
+            e.mem.set_u32(a[0] + 8, entries);
+            ret(a[0])
+        });
+    }
     e.register(0x006c_75c0, |e, a| {
         log(e, 0x75c0, a[0]);
         log(e, 0x75c0 + 1, a[1]);
@@ -34599,6 +34651,7 @@ fn disable_queued_navmeshes() {
 fn drain_add_queue() {
     Diff::new(entry!(0x006c_49e0, obstacle_manager::drain_add_queue(Ptr)))
         .common()
+        .queues()
         .plain(0x006c_49e0)
         .inputs(&[
             Input::Of(&[0, 1, 2]),
@@ -34645,11 +34698,7 @@ fn moved_setup(e: &mut Engine, pos_x: u32) -> (u32, u32) {
 /// [`OM_CELL_IFACE`] owning `q`.
 fn queue_values_at(e: &mut Engine, q: u32, count: u32, value: u32) {
     om_queue_at(e, q);
-    let interface = e.mem.alloc(0x14);
-    let slots = e.mem.alloc(8);
-    e.mem.set_u32(interface + 4, slots);
-    e.mem.set_u32(interface + 8, slots + 4);
-    e.mem.set_u32(OM_CELL_IFACE, interface);
+    queue_interface(e, q);
     let mut node = e.mem.u32(q + 4);
     for _ in 0..count {
         let next = e.mem.alloc(8);
@@ -34667,6 +34716,7 @@ fn drain_remove_queue() {
         obstacle_manager::drain_remove_queue(Ptr)
     ))
     .common()
+    .queues()
     .plain(0x006c_4ad0)
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::Word])
     .setup(|e, case| {
@@ -36325,12 +36375,27 @@ fn scrap_cell_array_scalar_deleting_dtor() {
 fn queue_test_block(e: &mut Engine) -> u32 {
     let q = e.mem.alloc(0x40);
     om_queue_at(e, q);
+    queue_interface(e, q);
+    q
+}
+
+/// The TLS slot of the queues' interface managers when their lock-free callees run.
+const QUEUE_TLS_INDEX: u32 = 0x2a;
+
+/// The thread interface of the queue at `q`, in [`OM_CELL_IFACE`], with its protected-node slots.
+/// When the queues' lock-free callees run ([`REAL_QUEUES`]), its first word is the queue and the
+/// queue's interface manager names [`QUEUE_TLS_INDEX`], where `TlsGetValue` finds it.
+fn queue_interface(e: &mut Engine, q: u32) {
     let interface = e.mem.alloc(0x14);
     let slots = e.mem.alloc(8);
     e.mem.set_u32(interface + 4, slots);
     e.mem.set_u32(interface + 8, slots + 4);
     e.mem.set_u32(OM_CELL_IFACE, interface);
-    q
+    if REAL_QUEUES.with(Cell::get) {
+        e.mem.set_u32(interface, q);
+        let manager = e.mem.u32(q + 0x14);
+        e.mem.set_u32(manager + 4, QUEUE_TLS_INDEX);
+    }
 }
 
 #[test]
@@ -36373,6 +36438,7 @@ fn queue_allocate_interface() {
 fn queue_push() {
     Diff::new(entry!(0x006c_5ff0, lock_free_queue::push(Ptr, u32)))
         .common()
+        .queues()
         .plain(0x006c_5ff0)
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -36406,6 +36472,7 @@ fn queue_pop_setup(e: &mut Engine, full: bool) -> (u32, u32) {
 fn queue_pop() {
     Diff::new(entry!(0x006c_6030, lock_free_queue::pop(Ptr, u32) -> bool))
         .common()
+        .queues()
         .plain(0x006c_6030)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
@@ -36455,6 +36522,7 @@ fn queue_interface_push() {
         lock_free_queue::interface_push(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_6e60)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -36475,6 +36543,7 @@ fn queue_interface_push() {
 fn queue_interface_pop() {
     Diff::new(entry!(0x006c_6fe0, lock_free_queue::interface_pop(Ptr, u32) -> bool))
         .common()
+        .queues()
         .plain(0x006c_6fe0)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {

@@ -66,6 +66,7 @@ pub mod extra_list;
 pub mod havok_members;
 pub mod lighting;
 pub mod load_3d;
+pub mod loader_members;
 pub mod placeable_water;
 pub mod queue;
 pub mod refr_members;
@@ -173,6 +174,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(load_3d::funcs());
     all.extend(placeable_water::funcs());
     all.extend(havok_members::funcs());
+    all.extend(loader_members::funcs());
     all
 }
 

@@ -110,6 +110,8 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_dc50, colours::erase(Ptr, u32, u32, u32, u32, u32) -> u32),
         entry!(0x0065_8360, matrix::product(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x0065_2230, matrix::shape_statistic(u32, u32, u32, u32) -> f32),
+        entry!(0x0044_9610, matrix::matrix_new(u32) -> u32),
+        entry!(0x0044_9680, matrix::matrix_drop(u32)),
         entry!(0x0065_f430, vectors::tidy(Ptr)),
         entry!(0x0065_c110, sizes::egm_size(Ptr) -> u32),
         entry!(0x0065_c490, sizes::egt_size(Ptr) -> u32),

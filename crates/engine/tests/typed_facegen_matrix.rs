@@ -1,8 +1,9 @@
 //! The differential test of the face family's matrix product (`engine_typed::facegen::matrix`,
 //! `00658360`) and the face shape statistic on it (`00652230`) against their translations, on real
 //! `FR2MatrixVTC<float>` matrices: made by their constructor (`00449610`) and sized by the game's
-//! resize (`0060b340`); the product's own matrix, its copy into the result and its destructor are
-//! the game's translations on both sides.
+//! resize (`0060b340`); the product's own matrix and its copy into the result are the game's
+//! translations on both sides, its destructor (`00449680`) the family's own, its vector's
+//! destructor the forms family's.
 //!
 //! The translation reaches every element through `operator[]` (`0060b370`, with the checked first
 //! element `006578b0`, the vector's size `00662820` and the row view `004b0680`) and the row's
@@ -27,17 +28,21 @@ use engine_core::typed::diff::{
 };
 use engine_core::typed::leaf;
 use engine_typed::facegen::{self, matrix};
+use engine_typed::forms::FORMS;
 
 /// `FR2MatrixVTC<float>`'s constructor (`thiscall`) and resize (`thiscall`: rows, columns).
 const MATRIX_CONSTRUCT: u32 = 0x0044_9610;
 const MATRIX_RESIZE: u32 = 0x0060_b340;
 /// The per-element callees the typed product does not call (see the module's words).
-const IGNORED: [u32; 5] = [
+const IGNORED: [u32; 8] = [
     0x0060_b370, // operator[]
     0x0062_9ab0, // the row's element
     0x0065_78b0, // the checked element
     0x0066_2820, // the vector's size
     0x004b_0680, // the row view
+    0x0068_15c0, // the vector's allocator, made in place by the forms family
+    0x0044_a2c0, // the vector's max_size, made in place by the forms family
+    0x0044_abf0, // the allocator's max_size, likewise
 ];
 /// The test's counters: `_invalid_parameter_noinfo` and `fr2Assert`.
 const INVALID: u32 = 0x0300_0000;
@@ -129,6 +134,7 @@ fn facegen_matrix_product() {
         matrix::product(Ptr<_>, Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .family(&facegen::FACEGEN)
+    .family(&FORMS)
     .family(&leaf::LEAVES)
     .ignore_calls(&IGNORED)
     .inputs(&[
@@ -213,6 +219,7 @@ fn facegen_matrix_shape_statistic() {
         matrix::shape_statistic(u32, u32, u32, u32) -> f32
     ))
     .family(&facegen::FACEGEN)
+    .family(&FORMS)
     .family(&leaf::LEAVES)
     .ignore_calls(&IGNORED)
     .translation_calls_plainly(&[0x0065_8360])
@@ -329,4 +336,42 @@ fn facegen_matrix_failing_checks() {
             vec![block, 0, 1, 2]
         },
     );
+}
+
+/// The constructor on a stale block: the vector made, no rows or columns, the vector cleared.
+#[test]
+fn facegen_matrix_new() {
+    Diff::new(entry!(0x0044_9610, matrix::matrix_new(u32) -> u32))
+        .family(&facegen::FACEGEN)
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&IGNORED)
+        .inputs(&[])
+        .setup(|e, _| {
+            let at = e.mem.alloc(0x20);
+            for k in 0..8 {
+                e.mem.set_u32(at + 4 * k, 0x6b6b_6b6b);
+            }
+            vec![at]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The destructor on matrices of no elements, one, and fifty.
+#[test]
+fn facegen_matrix_drop() {
+    Diff::new(entry!(0x0044_9680, matrix::matrix_drop(u32)))
+        .family(&facegen::FACEGEN)
+        .family(&FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&IGNORED)
+        .inputs(&[Input::Of(&[0, 1, 50])])
+        .setup(|e, case| {
+            let at = e.mem.alloc(0x20);
+            matrix_at(e, at, 1, case.word(0), 0, 0, 0);
+            vec![at]
+        })
+        .run()
+        .assert_same();
 }
