@@ -2,6 +2,7 @@
 //! one shader declaration, and its data blocks (`NiBSPackedAGDDataBlock`), whose buffers the renderer
 //! (the object at `011f4748`) allocates, protects and frees through its virtual slots.
 
+use super::dismember::add_viewer_string;
 use super::layout::{PackedAdditionalGeometryData, PackedDataBlock};
 use crate::shader::layout::NiTArray;
 use engine_core::ptr::Ptr;
@@ -36,8 +37,6 @@ const BINARY_POSITION: u32 = 4;
 const BINARY_READ: u32 = 8;
 const BINARY_WRITE: u32 = 0xc;
 /// The viewer strings' callees and texts.
-const STRING_ARRAY_SET_SIZE: u32 = 0x0096_ad30;
-const STRING_ARRAY_SET_AT: u32 = 0x0096_ae90;
 const VIEWER_STRING_NAME: u32 = 0x00a7_d330;
 const VIEWER_STRING_UNSIGNED: u32 = 0x00a7_d510;
 const CLASS_NAME: u32 = 0x011f_4aac;
@@ -94,19 +93,6 @@ fn transfer_words(e: &mut Engine, this: This, stream: Ptr, object_field: u32, sl
             );
         }
     });
-}
-
-/// The string word at `slot` added at the array's end (`SetSize` when full, then `SetAt`).
-fn add_viewer_string(e: &mut Engine, strings: Ptr<NiTArray>, slot: u32) {
-    let index = u32::from(e.get(strings, NiTArray::m_usSize));
-    if index >= u32::from(e.get(strings, NiTArray::m_usMaxSize)) {
-        let grow = u32::from(e.get(strings, NiTArray::m_usGrowBy));
-        e.call(
-            STRING_ARRAY_SET_SIZE,
-            &args![strings, grow.wrapping_add(index)],
-        );
-    }
-    e.call(STRING_ARRAY_SET_AT, &args![strings, index, slot]);
 }
 
 // Typed from 00a7f560

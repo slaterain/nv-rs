@@ -170,7 +170,7 @@ fn unlock(e: &mut Engine) {
     let count = e.mem.u32(ADD_CRIT + 4).wrapping_sub(1);
     e.mem.set_u32(ADD_CRIT + 4, count);
     if count == 0 {
-        e.mem.set_u32(ADD_CRIT, 0);
+        e.mem.set_u32_release(ADD_CRIT, 0);
     }
 }
 

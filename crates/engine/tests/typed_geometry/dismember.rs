@@ -364,6 +364,7 @@ fn dismember_get_viewer_strings() {
         dismember::get_viewer_strings(Ptr<DismemberSkinInstance>, Ptr<NiTArray>)
     ))
     .family(&geometry::GEOMETRY)
+    .goes_by_address(&[0x0096_ae90])
     .inputs(&[Input::Of(COUNTS), Input::Of(SEEDS), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let seed = case.word(1);

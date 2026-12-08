@@ -4,8 +4,9 @@
 //! `NiAccumulator`'s RTTI getter and scalar deleting destructor.
 //!
 //! Every read, store and call stays the exe's, in its order. Typed calls: the triangle shape's
-//! `OnlyRenderImmediate` (`00a74600`), the segment merge (`00a87040`) and this module's own member
-//! copy (`00a871a0`). The callees outside the family go by address; the virtual call in
+//! `OnlyRenderImmediate` (`00a74600`), the segment merge (`00a87040`), this module's own member
+//! copy (`00a871a0`), the process family's array `SetAt` (`0096ae90`) and the culling family's
+//! `NiBound::Update` (`00a7fdd0`). The callees outside the family go by address; the virtual call in
 //! `UpdateWorldBound` (slot 0x78) stays virtual. The only floats are bound radii moved through
 //! `FLD`/`FST`, which quiet a signalling NaN and round nothing.
 
@@ -76,9 +77,7 @@ const NI_FREE_SIZED: u32 = 0x00aa_1460;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
-/// `NiBound::Update` (`thiscall(bound, local bound, transform)`), the default bound's centre and
-/// the object's slot that takes a new world bound block.
-const BOUND_UPDATE: u32 = 0x00a7_fdd0;
+/// The default bound's centre and the object's slot that takes a new world bound block.
 const DEFAULT_BOUND_CENTER: u32 = 0x011f_426c;
 const SLOT_SET_WORLD_BOUND: u32 = 0x78;
 /// `NiStream`'s input (+0x24c) and output (+0x250); a binary stream's position (+4), read (+8) and
@@ -92,13 +91,12 @@ const BINARY_WRITE: u32 = 0xc;
 type Side = (u32, u32);
 const READ: Side = (STREAM_INPUT, BINARY_READ);
 const WRITE: Side = (STREAM_OUTPUT, BINARY_WRITE);
-/// The string array's capacity (+8), count (+0xa) and growth (+0xe), its `SetSize` and `SetAt`;
+/// The string array's capacity (+8), count (+0xa) and growth (+0xe) and its `SetSize`;
 /// `NiGetViewerString` (a name) and its unsigned overload (a label and a word).
 const STRINGS_CAPACITY: u32 = 8;
 const STRINGS_COUNT: u32 = 0xa;
 const STRINGS_GROWTH: u32 = 0xe;
 const STRINGS_SET_SIZE: u32 = 0x0096_ad30;
-const STRINGS_SET_AT: u32 = 0x0096_ae90;
 const VIEWER_STRING_NAME: u32 = 0x00a7_d330;
 const VIEWER_STRING_UNSIGNED: u32 = 0x00a7_d510;
 /// `"Num Active Primitives"`, `"Num Segments"`, `"Enabled Segment"`, `"Disabled Segment"`,
@@ -272,7 +270,11 @@ fn add_viewer_string(e: &mut Engine, strings: u32, slot: u32) {
         let grow = u32::from(e.mem.u16(strings + STRINGS_GROWTH));
         e.call(STRINGS_SET_SIZE, &args![strings, grow.wrapping_add(index)]);
     }
-    e.call(STRINGS_SET_AT, &args![strings, index, slot]);
+    typed_call!(
+        crate::process::FAMILY,
+        0x0096_ae90,
+        crate::process::array::set_element(e, Ptr::new(strings), index, Ptr::new(slot))
+    );
 }
 
 /// A viewer string made by `NiGetViewerString_ov8` from `label` and `word`, held in `slot` and added.
@@ -340,9 +342,15 @@ pub fn resizable_update_world_bound(e: &mut Engine, this: Ptr) {
         e.mem.set_u32(bound + BOUND_RADIUS, 0.0f32.to_bits());
     }
     let bound = e.mem.u32(base + WORLD_BOUND);
-    e.call(
-        BOUND_UPDATE,
-        &args![bound, base + LOCAL_BOUND, base + WORLD_TRANSFORM],
+    typed_call!(
+        crate::culling::FAMILY,
+        0x00a7_fdd0,
+        crate::culling::update::bound_update(
+            e,
+            Ptr::new(bound),
+            Ptr::new(base + LOCAL_BOUND),
+            Ptr::new(base + WORLD_TRANSFORM)
+        )
     );
 }
 
@@ -503,50 +511,48 @@ pub fn segmented_create_clone(e: &mut Engine, this: Ptr<BSSegmentedTriShape>, cl
     block
 }
 
-/// One element read with its element size in a stack word of its own.
-fn read_element(e: &mut Engine, stream: Ptr, buffer: u32, size: u32) {
-    e.with_stack(WORD_SIZE, |e, sizes| {
-        stream_move(e, stream, READ, buffer, size, sizes.addr());
-    });
-}
-
 // Typed from 00a873b0
 /// `BSSegmentedTriShape::LoadBinary` (Xbox PDB), `thiscall(this, stream)`, `RET 4`: the base load,
 /// the old segments given back, the count and a new array; per segment a byte read and dropped
 /// (into the argument's stack word), the start index and primitive count, off, the merged count
-/// its own (and the start 0 with no primitives). Marked changed. The stack words are laid out as
-/// the translation's (each element size in a word of its own).
+/// its own (and the start 0 with no primitives). Marked changed. The count's element size is held
+/// in the argument word; the three per-segment reads share one local size word.
 pub fn segmented_load_binary(e: &mut Engine, this: Ptr<BSSegmentedTriShape>, stream: Ptr) {
     e.call(BASE_LOAD_BINARY, &args![this, stream]);
     let old = e.get(this, BSSegmentedTriShape::pSegments);
     if old != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, old]);
     }
-    let count_at = this.addr() + NUM_SEGMENTS;
-    read_element(e, stream, count_at, WORD_SIZE);
-    let size = segments_size(e.get(this, BSSegmentedTriShape::iNumSegments));
-    let segments = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
-    e.set(this, BSSegmentedTriShape::pSegments, segments);
-    let mut index = 0u32;
-    while index < e.get(this, BSSegmentedTriShape::iNumSegments) {
-        e.with_stack(WORD_SIZE, |e, dropped| {
-            read_element(e, stream, dropped.addr(), BYTE_SIZE);
-        });
-        let at = segment(e, this, index).addr();
-        read_element(e, stream, at, WORD_SIZE);
-        let at = segment(e, this, index).addr();
-        read_element(e, stream, at.wrapping_add(SEGMENT_PRIMITIVES), WORD_SIZE);
-        let at = segment(e, this, index);
-        e.set(at, Segment::bEnabled, 0);
-        let at = segment(e, this, index);
-        let primitives = e.get(at, Segment::iNumPrimitives);
-        e.set(at, Segment::iNumPrimitivesMerged, primitives);
-        if primitives == 0 {
+    // The shared per-segment size word (+0) and the argument word (+4).
+    e.with_stack(2 * WORD_SIZE, |e, frame| {
+        let sizes = frame.addr();
+        let argument = frame.addr() + WORD_SIZE;
+        e.mem.set_u32(argument, stream.addr());
+        let count_at = this.addr() + NUM_SEGMENTS;
+        stream_move(e, stream, READ, count_at, WORD_SIZE, argument);
+        let size = segments_size(e.get(this, BSSegmentedTriShape::iNumSegments));
+        let segments = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
+        e.set(this, BSSegmentedTriShape::pSegments, segments);
+        let mut index = 0u32;
+        while index < e.get(this, BSSegmentedTriShape::iNumSegments) {
+            stream_move(e, stream, READ, argument, BYTE_SIZE, sizes);
+            let at = segment(e, this, index).addr();
+            stream_move(e, stream, READ, at, WORD_SIZE, sizes);
+            let at = segment(e, this, index).addr();
+            let primitives_at = at.wrapping_add(SEGMENT_PRIMITIVES);
+            stream_move(e, stream, READ, primitives_at, WORD_SIZE, sizes);
             let at = segment(e, this, index);
-            e.set(at, Segment::iStartIndex, 0);
+            e.set(at, Segment::bEnabled, 0);
+            let at = segment(e, this, index);
+            let primitives = e.get(at, Segment::iNumPrimitives);
+            e.set(at, Segment::iNumPrimitivesMerged, primitives);
+            if primitives == 0 {
+                let at = segment(e, this, index);
+                e.set(at, Segment::iStartIndex, 0);
+            }
+            index += 1;
         }
-        index += 1;
-    }
+    });
     e.set(this, BSSegmentedTriShape::bSegmentsChanged, 1);
 }
 

@@ -316,6 +316,7 @@ fn packed_get_viewer_strings() {
         packed_agd::get_viewer_strings(Ptr<PackedAdditionalGeometryData>, Ptr<NiTArray>)
     ))
     .family(&geometry::GEOMETRY)
+    .goes_by_address(&[0x0096_ae90])
     .inputs(&[Input::Of(SEEDS), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         world(e, case.word(0));

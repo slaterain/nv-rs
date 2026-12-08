@@ -70,6 +70,10 @@ const TEXTURES: &[(&str, u32, u32, u32, u32)] = &[
 ];
 const STRANGER: u32 = 7;
 
+/// The native callees that stand in here (`tolower`, `memset`, the spin lock's entry, the vector
+/// constructor): their own families' tests run them.
+const NATIVE_STAND_INS: &[u32] = &[TOLOWER, MEMSET, SPIN_LOCK_ENTER, VECTOR_CONSTRUCTOR];
+
 const SEEDS: &[u32] = &[0, 1, 2, 3, 4, 5];
 /// The seed with no palette.
 const NO_PALETTE: u32 = 5;
@@ -302,6 +306,8 @@ const KEY_PAIRS: &[(&str, &str)] = &[
 fn keys_match() {
     Diff::new(entry!(0x00a6_14d0, texture_palette::keys_match(u32, u32) -> bool))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, case| {
             stand_ins(e, 0);
@@ -325,6 +331,8 @@ fn key_to_hash_index() {
     ];
     Diff::new(entry!(0x00a6_1530, texture_palette::key_to_hash_index(u32) -> u32))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
         .setup(|e, case| {
             stand_ins(e, 0);
@@ -338,6 +346,8 @@ fn key_to_hash_index() {
 fn tex_map_new() {
     Diff::new(entry!(0x00a6_1590, texture_palette::tex_map_new(Ptr) -> Ptr))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _| {
             stand_ins(e, 0);
@@ -354,6 +364,7 @@ fn entry_map_clear() {
         texture_palette::entry_map_clear(Ptr<_>)
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[Input::Of(SEEDS)])
     .setup(|e, case| {
         let w = world(e, case.word(0));
@@ -371,6 +382,7 @@ fn entry_map_add() {
         texture_palette::entry_map_add(Ptr<_>, u32, u32)
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(&[0x100, 0x4440, 0xffff_fff0]),
@@ -394,6 +406,7 @@ fn entry_map_remove() {
         texture_palette::entry_map_remove(Ptr<_>, u32) -> u32
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(&[0x100, 0x108, 0x5550, 0x80, 0x3f10, 0x104, 0x9990]),
@@ -414,6 +427,7 @@ fn iterator_begin() {
         texture_palette::iterator_begin(Ptr<_>) -> bool
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[Input::Of(SEEDS), Input::Of(&[7, 6, 4, 0])])
     .setup(|e, case| {
         let w = world(e, case.word(0));
@@ -443,6 +457,8 @@ fn size_class() {
     ];
     Diff::new(entry!(0x00a6_1750, texture_palette::size_class(u32) -> u32))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(SIDES), Input::Of(SIDES)])
         .setup(|e, case| {
             let w = world(e, 0);
@@ -464,6 +480,7 @@ fn find_or_add() {
         texture_palette::find_or_add(Ptr<_>, u32) -> u32
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(TEXTURE_INDEXES),
@@ -496,6 +513,7 @@ fn bucket_find() {
         texture_palette::bucket_find(Ptr<_>, u32, u32, u32) -> bool
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(&[0, 1, 2, 7]),
@@ -536,6 +554,7 @@ fn iterator_next() {
         texture_palette::iterator_next(Ptr<_>, Ptr<_>, u32) -> bool
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(&[0, 1, 2, 3]),
@@ -584,6 +603,8 @@ fn create() {
     // The allocation that fails: none, the entry map's, the maps' block.
     Diff::new(entry!(0x00a6_1ad0, texture_palette::create()))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 0x77])])
         .setup(|e, case| {
             stand_ins(e, 0);
@@ -605,6 +626,7 @@ fn get_texture_by_path() {
         texture_palette::get_texture_by_path(u32, u32) -> bool
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[
         Input::Of(SEEDS),
         Input::Of(TEXTURE_INDEXES),
@@ -626,6 +648,8 @@ fn set_texture() {
     // 0 (then `00c5d560`'s, which odd seeds answer 0).
     Diff::new(entry!(0x00a6_1c50, texture_palette::set_texture(u32, u32)))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[
             Input::Of(SEEDS),
             Input::Of(TEXTURE_INDEXES),
@@ -648,6 +672,7 @@ fn purge_unused_textures() {
         texture_palette::purge_unused_textures()
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[Input::Of(SEEDS), Input::Of(&[7, 3, 0])])
     .setup(|e, case| {
         let w = world(e, case.word(0));
@@ -679,6 +704,8 @@ fn purge_removes_textures_on_the_seeds() {
 fn get_item_for() {
     Diff::new(entry!(0x00a6_1e60, texture_palette::get_item_for(u32) -> u32))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(SEEDS), Input::Of(TEXTURE_INDEXES)])
         .setup(|e, case| {
             let w = world(e, case.word(0));
@@ -692,6 +719,8 @@ fn get_item_for() {
 fn tex_map_clear() {
     Diff::new(entry!(0x00a6_1ec0, texture_palette::tex_map_clear(Ptr<_>)))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(SEEDS), Input::Of(&[0, 2, 6])])
         .setup(|e, case| {
             let w = world(e, case.word(0));
@@ -705,6 +734,8 @@ fn tex_map_clear() {
 fn remove_texture() {
     Diff::new(entry!(0x00a6_1f30, texture_palette::remove_texture(u32) -> bool))
         .family(&render::RENDER)
+        .goes_by_address(NATIVE_STAND_INS)
+        .goes_by_address(NATIVE_STAND_INS)
         .inputs(&[Input::Of(SEEDS), Input::Of(TEXTURE_INDEXES)])
         .setup(|e, case| {
             let w = world(e, case.word(0));
@@ -721,6 +752,7 @@ fn remove_texture_by_path() {
         texture_palette::remove_texture_by_path(u32) -> bool
     ))
     .family(&render::RENDER)
+    .goes_by_address(NATIVE_STAND_INS)
     .inputs(&[Input::Of(SEEDS), Input::Of(TEXTURE_INDEXES)])
     .setup(|e, case| {
         world(e, case.word(0));

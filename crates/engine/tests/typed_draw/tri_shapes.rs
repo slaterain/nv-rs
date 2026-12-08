@@ -13,6 +13,7 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::{entry, Engine};
 use engine_typed::draw::tri_shapes;
+use engine_typed::process;
 
 const SEEDS: &[u32] = &[0, 1, 2, 3];
 const FLAGS: &[u32] = &[0, 1, 2, 3, 0xffff_fffe, 0xffff_ffff];
@@ -20,7 +21,6 @@ const FLAGS: &[u32] = &[0, 1, 2, 3, 0xffff_fffe, 0xffff_ffff];
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const STRINGS_SET_SIZE: u32 = 0x0096_ad30;
-const STRINGS_SET_AT: u32 = 0x0096_ae90;
 const MARKED: &[u32] = &[
     0x00a9_8eb0,
     0x00a7_4500,
@@ -41,6 +41,12 @@ const MARKED: &[u32] = &[
 ];
 /// The stream functions and the sequence state their reads write from.
 const STREAM_FN: u32 = 0x00ff_3100;
+/// The stream's write function: it records what it is handed and changes nothing it reads.
+const WRITE_FN: u32 = 0x00ff_3120;
+/// The transfers' log: its count, then per transfer the buffer, the size word's address, the size
+/// word and the bytes moved (a word, or a byte for one-byte elements).
+const TRANSFERS: u32 = RETS + 0xa00;
+const TRANSFER_WORDS: u32 = 4;
 const SEQUENCE: u32 = RETS + 0x900;
 /// An object's slot 0x78 stand-in: stores its block as the world bound.
 const SET_BOUND_FN: u32 = 0x00ff_3110;
@@ -79,7 +85,8 @@ fn world(e: &mut Engine, seed: u32, null_alloc: bool) {
     set(e, RETS + 0x904, u32::from(null_alloc));
     e.register(NI_ALLOCATE, |e, a| allocate(e, a, a[0]));
     e.register(MEMORY_ALLOCATE, |e, a| allocate(e, a, a[1]));
-    // The string array: grown and stored as the real ones do.
+    // The string array's `SetSize`: grown as the real one does (its `SetAt` is the process
+    // family's, which runs).
     e.register(STRINGS_SET_SIZE, |e, a| {
         mark(e, a);
         let base = e.mem.alloc(4 * a[1].max(1));
@@ -87,17 +94,20 @@ fn world(e: &mut Engine, seed: u32, null_alloc: bool) {
         e.mem.set_u16(a[0] + 8, a[1] as u16);
         ret(0)
     });
-    e.register(STRINGS_SET_AT, |e, a| {
-        mark(e, a);
-        let base = e.mem.u32(a[0] + 4);
-        let value = e.mem.u32(a[2]);
-        set(e, base + 4 * a[1], value);
-        e.mem.set_u16(a[0] + 0xa, a[1] as u16 + 1);
-        ret(0)
+    e.register(WRITE_FN, |e, a| {
+        let size_word = e.mem.u32(a[3]);
+        mark(e, &[a[0], a[1], a[2], size_word, a[4]]);
+        let moved = match a[2] {
+            1 => u32::from(e.mem.u8(a[1])),
+            _ => e.mem.u32(a[1]),
+        };
+        log_transfer(e, [a[1], a[3], size_word, moved]);
+        ret(a[2] + e.mem.u32(RETS + 0x908))
     });
     e.register(STREAM_FN, |e, a| {
         let size_word = e.mem.u32(a[3]);
         mark(e, &[a[0], a[1], a[2], size_word, a[4]]);
+        log_transfer(e, [a[1], a[3], size_word, 0]);
         let state = e.mem.u32(SEQUENCE);
         match a[2] {
             1 => e.mem.set_u8(a[1], state as u8 | 0x80),
@@ -114,12 +124,32 @@ fn world(e: &mut Engine, seed: u32, null_alloc: bool) {
     });
 }
 
-/// A stream whose input and output use [`STREAM_FN`]; the read sequence starts at `first`.
+/// One transfer appended to [`TRANSFERS`].
+fn log_transfer(e: &mut Engine, words: [u32; TRANSFER_WORDS as usize]) {
+    let n = e.mem.u32(TRANSFERS);
+    for (i, w) in (0..).zip(words) {
+        set(e, TRANSFERS + 4 + 4 * (TRANSFER_WORDS * n + i), w);
+    }
+    set(e, TRANSFERS, n + 1);
+}
+
+fn transfers(e: &Engine) -> Vec<[u32; TRANSFER_WORDS as usize]> {
+    (0..e.mem.u32(TRANSFERS))
+        .map(|n| {
+            std::array::from_fn(|i| {
+                e.mem
+                    .u32(TRANSFERS + 4 + 4 * (TRANSFER_WORDS * n + i as u32))
+            })
+        })
+        .collect()
+}
+
+/// A stream whose input reads through [`STREAM_FN`] and whose output writes through [`WRITE_FN`]; the read sequence starts at `first`.
 fn stream(e: &mut Engine, first: u32) -> u32 {
     let binary = patterned(e, 0x10);
     set(e, binary + 4, 0x40);
     set(e, binary + 8, STREAM_FN);
-    set(e, binary + 0xc, STREAM_FN);
+    set(e, binary + 0xc, WRITE_FN);
     let s = patterned(e, 0x260);
     set(e, s + 0x24c, binary);
     set(e, s + 0x250, binary);
@@ -508,6 +538,7 @@ fn resizable_viewer_strings() {
         tri_shapes::resizable_viewer_strings(Ptr<_>, Ptr<_>)
     ))
     .common()
+    .family(&process::PROCESS)
     .inputs(&[Input::Of(SEEDS), Input::Of(&[1, 2, 8])])
     .setup(|e, c| {
         world(e, c.word(0), false);
@@ -680,6 +711,59 @@ fn segmented_save_binary() {
     .assert_same();
 }
 
+/// The load's stack words, natively: the count's size word is the word each dropped byte is read
+/// into, and the three per-segment reads share one other size word (00a873e3, 00a87452, 00a8744b,
+/// 00a87476, 00a8749f).
+#[test]
+fn segmented_load_binary_stack_words() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e, 0, false);
+    let s = stream(&mut e, 3);
+    let this = segmented(&mut e, 2, 1, 3, 0);
+    tri_shapes::segmented_load_binary(&mut e, Ptr::new(this), Ptr::new(s));
+    let log = transfers(&e);
+    // The sequence from 3 reads a count of 3 segments.
+    assert_eq!(log.len(), 1 + 3 * 3);
+    let argument = log[0][1];
+    assert_eq!(log[0][2], 4);
+    let shared = log[1][1];
+    assert_ne!(argument, shared);
+    for (k, read) in log[1..].chunks(3).enumerate() {
+        assert_eq!(read[0][0], argument, "segment {k}: the dropped byte");
+        assert!(
+            read.iter().all(|r| r[1] == shared),
+            "segment {k}: {read:x?}"
+        );
+        assert_eq!([read[0][2], read[1][2], read[2][2]], [1, 4, 4]);
+    }
+}
+
+/// The save writes the count, then per segment a zero byte, the start index and the primitive count.
+#[test]
+fn segmented_save_binary_writes_each_segment() {
+    let mut e = Engine::new_untyped_for_test();
+    world(&mut e, 0, false);
+    let s = stream(&mut e, 0);
+    let this = segmented(&mut e, 3, 0b101, 0b011, 1);
+    tri_shapes::segmented_save_binary(&mut e, Ptr::new(this), Ptr::new(s));
+    let moved: Vec<(u32, u32)> = transfers(&e).iter().map(|t| (t[2], t[3])).collect();
+    assert_eq!(
+        moved,
+        vec![
+            (4, 3),
+            (1, 0),
+            (4, 0x100),
+            (4, 3),
+            (1, 0),
+            (4, 0x101),
+            (4, 4),
+            (1, 0),
+            (4, 0x102),
+            (4, 0),
+        ]
+    );
+}
+
 #[test]
 fn segmented_viewer_strings() {
     Diff::new(entry!(
@@ -687,6 +771,7 @@ fn segmented_viewer_strings() {
         tri_shapes::segmented_viewer_strings(Ptr<_>, Ptr<_>)
     ))
     .common()
+    .family(&process::PROCESS)
     .inputs(&[
         Input::Of(&[0, 1, 4, 6, u32::MAX]),
         Input::Of(&[0b100101, 0b011010]),

@@ -389,6 +389,8 @@ fn get_viewer_strings() {
     // (capacity, size): room left, full, past full.
     Diff::new(entry!(0x00a8_f380, buffer_2d::get_viewer_strings(Ptr, Ptr)))
         .family(&render::RENDER)
+        // The array store (`0096ae90`) is the process family's; its tests run it.
+        .goes_by_address(&[STRINGS_SET_AT])
         .inputs(&[
             Input::Of(SEEDS),
             Input::Of(&[0x0004_0002, 0x0003_0003, 0x0002_0005]),

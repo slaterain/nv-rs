@@ -51,7 +51,6 @@ const VIEWER_STRING_NAME: u32 = 0x00a7_d330;
 const VIEWER_STRING_BOOL: u32 = 0x00a7_d370;
 const VIEWER_STRING_UNSIGNED: u32 = 0x00a7_d510;
 const STRING_ARRAY_SET_SIZE: u32 = 0x0096_ad30;
-const STRING_ARRAY_SET_AT: u32 = 0x0096_ae90;
 const FORMAT_BOUNDED: u32 = 0x0040_6d00;
 const CLASS_NAME: u32 = 0x011f_49d8;
 const TEXT_NUM_PARTITIONS: u32 = 0x0109_c7f8;
@@ -134,7 +133,7 @@ fn swap_dword(e: &mut Engine, at: u32) {
 }
 
 /// The string word at `slot` added at the array's end (`SetSize` when full, then `SetAt`).
-fn add_viewer_string(e: &mut Engine, strings: Ptr<NiTArray>, slot: u32) {
+pub(super) fn add_viewer_string(e: &mut Engine, strings: Ptr<NiTArray>, slot: u32) {
     let index = u32::from(e.get(strings, NiTArray::m_usSize));
     if index >= u32::from(e.get(strings, NiTArray::m_usMaxSize)) {
         let grow = u32::from(e.get(strings, NiTArray::m_usGrowBy));
@@ -143,7 +142,11 @@ fn add_viewer_string(e: &mut Engine, strings: Ptr<NiTArray>, slot: u32) {
             &args![strings, grow.wrapping_add(index)],
         );
     }
-    e.call(STRING_ARRAY_SET_AT, &args![strings, index, slot]);
+    typed_call!(
+        crate::process::FAMILY,
+        0x0096_ae90,
+        crate::process::array::set_element(e, strings.cast(), index, Ptr::new(slot))
+    );
 }
 
 // Typed from 00a6c670
@@ -232,7 +235,7 @@ pub fn copy_members(e: &mut Engine, this: This, clone: This, cloning: Ptr) {
 
 // Typed from 00a6c7c0
 /// `BSDismemberSkinInstance::CreateClone` (Xbox PDB; `thiscall`, `RET 4`: cloning process): a new
-/// instance (null when `operator new` fails), the members copied, then the root parent and each
+/// instance, the members copied, then the root parent and each
 /// bone mapped through the cloning process (the clone found, else the original). The bone array
 /// (`00aa1070`) is sized by the skin data's bone count; the lookup's result word is cleared once.
 pub fn create_clone(e: &mut Engine, this: This, cloning: Ptr) -> This {

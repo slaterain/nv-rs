@@ -60,7 +60,6 @@ const NI_OBJECT_IS_EQUAL: u32 = 0x00a5_d470;
 const NI_OBJECT_VIEWER_STRINGS: u32 = 0x00a5_d6e0;
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
 const STRINGS_GROW: u32 = 0x0096_ad30;
-const STRINGS_SET_AT: u32 = 0x0096_ae90;
 const NEW_OBJECT: u32 = 0x00aa_13e0;
 const SIZED_DELETE: u32 = 0x00aa_1460;
 const POINTER_ASSIGN: u32 = 0x00a5_f860;
@@ -288,6 +287,10 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
     }
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), text);
-        e.call(STRINGS_SET_AT, &args![strings, size, slot]);
+        typed_call!(
+            crate::process::FAMILY,
+            0x0096_ae90,
+            crate::process::array::set_element(e, Ptr::new(strings), size, slot)
+        );
     });
 }

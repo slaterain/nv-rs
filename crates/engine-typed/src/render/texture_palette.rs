@@ -41,11 +41,7 @@ const PALETTE_CONTEXT: u32 = 0xf;
 
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
-const TOLOWER: u32 = 0x00ec_67aa;
-const MEMSET: u32 = 0x00ec_61c0;
 const FIND_TEXTURE_PATH_OFFSET: u32 = 0x00af_4170;
-const SPIN_LOCK_ENTER: u32 = 0x0040_fbf0;
-const VECTOR_CONSTRUCTOR: u32 = 0x0040_1050;
 const TEX_MAP_CONSTRUCTOR: u32 = 0x00a6_1590;
 const FILE_ENTRY_OF_TEXTURE: u32 = 0x00c5_d560;
 /// Overridable (`overridable.tsv`): always by address.
@@ -192,11 +188,20 @@ fn heap_allocate(e: &mut Engine, size: u32) -> u32 {
 }
 
 fn tolower(e: &mut Engine, byte: u8) -> i32 {
-    e.call(TOLOWER, &args![i32::from(byte as i8)]).i32()
+    let c = i32::from(byte as i8) as u32;
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_67aa,
+        crate::crt::string::tolower(e, c)
+    ) as i32
 }
 
 fn lock(e: &mut Engine) {
-    e.call(SPIN_LOCK_ENTER, &args![ADD_CRIT, 0u32]);
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_fbf0,
+        crate::dispatch::refs::lock(e, Ptr::new(ADD_CRIT), 0u32)
+    );
 }
 
 /// The inlined leave of the spin lock.
@@ -204,7 +209,7 @@ fn unlock(e: &mut Engine) {
     let count = e.mem.u32(ADD_CRIT_COUNT).wrapping_sub(1);
     e.mem.set_u32(ADD_CRIT_COUNT, count);
     if count == 0 {
-        e.mem.set_u32(ADD_CRIT, 0);
+        e.mem.set_u32_release(ADD_CRIT, 0);
     }
 }
 
@@ -291,7 +296,11 @@ pub fn key_to_hash_index(e: &mut Engine, key: u32) -> u32 {
 /// The `BSTexMap` constructor (thiscall): `memset` of the buckets, the count cleared; answers
 /// `this`.
 pub fn tex_map_new(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(MEMSET, &args![this, 0u32, MAP_COUNT_FIELD]);
+    let _: u32 = typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_61c0,
+        crate::crt::mem::memset(e, this.addr(), 0u32, MAP_COUNT_FIELD)
+    );
     e.mem.set_u32(this.addr().wrapping_add(MAP_COUNT_FIELD), 0);
     this
 }
@@ -510,7 +519,11 @@ pub fn create(e: &mut Engine) {
     e.mem.set_u32(context_at, PALETTE_CONTEXT);
     let entry_map = heap_allocate(e, BSEntryMap::SIZE);
     if entry_map != 0 {
-        e.call(MEMSET, &args![entry_map, 0u32, ENTRY_COUNT_FIELD]);
+        let _: u32 = typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_61c0,
+            crate::crt::mem::memset(e, entry_map, 0u32, ENTRY_COUNT_FIELD)
+        );
         e.mem.set_u32(entry_map.wrapping_add(ENTRY_COUNT_FIELD), 0);
     }
     e.mem.set_u32(ENTRY_MAP, entry_map);
@@ -519,9 +532,16 @@ pub fn create(e: &mut Engine) {
     if block != 0 {
         e.mem.set_u32(block, MAP_COUNT);
         maps = block.wrapping_add(4);
-        e.call(
-            VECTOR_CONSTRUCTOR,
-            &args![maps, MAP_SIZE, MAP_COUNT, TEX_MAP_CONSTRUCTOR],
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_1050,
+            crate::dispatch::math::construct_array(
+                e,
+                maps,
+                MAP_SIZE,
+                MAP_COUNT as i32,
+                TEX_MAP_CONSTRUCTOR
+            )
         );
         e.mem.set_u32(TEX_MAP_ARRAY, maps);
     }
