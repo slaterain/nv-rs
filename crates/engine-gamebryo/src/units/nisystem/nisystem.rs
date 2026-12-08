@@ -18,7 +18,7 @@ pub fn ni_stricmp(e: &mut Engine, a: u32, b: u32) -> i32 {
 /// ledger files it under `BSMovie/movieplayer_xenon.obj`): whether the two
 /// keys are equal ignoring case ([`ni_stricmp`] answers 0), as 1 or 0.
 pub fn fn_00ec1c90(e: &mut Engine, _this: Ptr, a: u32, b: u32) -> bool {
-    ni_stricmp(e, a, b) == 0
+    e.call(0x00aa_1360, &args![a, b]).u32() == 0
 }
 
 /// `00ec7ec0`: the jump target of `00aa1370`.

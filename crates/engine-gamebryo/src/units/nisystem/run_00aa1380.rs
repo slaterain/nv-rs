@@ -303,7 +303,7 @@ pub fn fn_00aa15a0(e: &mut Engine, this: Ptr<NiFile>) -> bool {
 pub fn fn_00aa1690(e: &mut Engine, this: Ptr<NiFile>) {
     e.mem.set_u32(this.addr(), NI_FILE_VTABLE);
     if e.get(this, NiFile::m_bGood) != 0 && e.get(this, NiFile::m_pFile) != 0 {
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let file = e.get(this, NiFile::m_pFile);
         e.call(FCLOSE, &args![file]);
     }
@@ -345,7 +345,7 @@ pub fn fn_00aa16d0(e: &mut Engine, this: Ptr<NiFile>, offset: i32, origin: i32) 
             offset = offset.wrapping_add(position.wrapping_sub(read_size) as i32);
         }
     }
-    fn_00aa15a0(e, this);
+    e.call(0x00aa_15a0, &args![this]);
     let file = e.get(this, NiFile::m_pFile);
     let failed = e.call(FILE_SEEK, &args![file, offset, origin]).u32();
     let good = failed == 0;
@@ -387,7 +387,7 @@ pub fn fn_00aa1750(e: &mut Engine, this: Ptr<NiFile>, buffer: Ptr, count: u32) -
             count = count.wrapping_sub(available);
             delivered = available;
         }
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let alloc_size = e.get(this, NiFile::m_uiBufferAllocSize);
         let file = e.get(this, NiFile::m_pFile);
         if count > alloc_size {
@@ -456,7 +456,7 @@ pub fn fn_00aa1810(e: &mut Engine, this: Ptr<NiFile>, buffer: Ptr, count: u32) -
             taken = room;
             e.set(this, NiFile::m_uiPos, alloc_size);
         }
-        if !fn_00aa15a0(e, this) {
+        if !e.call(0x00aa_15a0, &args![this]).bool() {
             return 0;
         }
         if count >= e.get(this, NiFile::m_uiBufferAllocSize) {
@@ -604,7 +604,7 @@ pub fn fn_00aa1670(e: &mut Engine, path: Ptr) -> bool {
 pub fn fn_00aa18c0(e: &mut Engine, this: Ptr<NiFile>, flags: u32) -> Ptr<NiFile> {
     e.mem.set_u32(this.addr(), NI_FILE_VTABLE);
     if e.get(this, NiFile::m_bGood) != 0 && e.get(this, NiFile::m_pFile) != 0 {
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let file = e.get(this, NiFile::m_pFile);
         e.call(FCLOSE, &args![file]);
     }
@@ -634,7 +634,7 @@ pub fn fn_00aa19a0(
     _sizes: Ptr,
     _size_count: u32,
 ) -> u32 {
-    fn_00aa1750(e, file, buffer, count)
+    e.call(0x00aa_1750, &args![file, buffer, count]).u32()
 }
 
 // Translated from 00aa19c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -650,7 +650,7 @@ pub fn fn_00aa19c0(
     _unused_4: u32,
     _unused_5: u32,
 ) -> u32 {
-    fn_00aa1810(e, file, buffer, count)
+    e.call(0x00aa_1810, &args![file, buffer, count]).u32()
 }
 
 // Translated from 00aa19e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -671,7 +671,7 @@ pub fn fn_00aa19e0(
     if count == 0 {
         return 0;
     }
-    let read = fn_00aa1750(e, file, buffer, count);
+    let read = e.call(0x00aa_1750, &args![file, buffer, count]).u32();
     e.call(SWAP_COMPONENTS, &args![buffer, count, sizes, size_count]);
     read
 }

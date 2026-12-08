@@ -153,7 +153,7 @@ pub fn ni_standard_allocator_allocate(
     {
         let small = e.mem.u32(SMALL_ALLOCATOR);
         let wanted = e.mem.u32(size);
-        fn_00aa3810(e, Ptr::new(small), wanted).addr()
+        e.call(0x00aa_3810, &args![small, wanted]).u32()
     } else {
         let wanted = e.mem.u32(size);
         let align = e.mem.u32(alignment);
@@ -187,11 +187,11 @@ pub fn ni_standard_allocator_deallocate(
     let mut size = size;
     if event != 10 && event != 8 && size == 0xffff_ffff {
         block = block.wrapping_sub(4);
-        size = ni_standard_allocator_get_size_from_address(e, Ptr::new(block));
+        size = e.call(0x00aa_3090, &args![block]).u32();
     }
     if size <= 0x100 {
         let small = e.mem.u32(SMALL_ALLOCATOR);
-        fn_00aa3830(e, Ptr::new(small), Ptr::new(block), size);
+        e.call(0x00aa_3830, &args![small, block, size]);
         return;
     }
     e.call(LARGE_FREE, &args![block]);
@@ -200,7 +200,8 @@ pub fn ni_standard_allocator_deallocate(
 // Translated from 00aa31b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `NiStandardAllocator::Reallocate` (Xbox PDB), `thiscall`, `RET 0x24`: the
 /// block, the size and the alignment by address, the event type, whether
-/// the caller gives sizes back, the previous size (-1 when not known) and
+/// the caller gives sizes back (a whole word: its low byte is tested, the
+/// word goes on to `Allocate` as pushed), the previous size (-1 when not known) and
 /// the file, line and function. For event types other than 10 and 8 with an
 /// unknown previous size and no size given back, the block moves back to its
 /// header and the previous size is read from it. With an alignment of 4, no
@@ -223,7 +224,7 @@ pub fn ni_standard_allocator_reallocate(
     size: Ptr,
     alignment: Ptr,
     event: u32,
-    accurate_size: u8,
+    accurate_size: u32,
     previous_size: u32,
     file: u32,
     line: u32,
@@ -232,12 +233,12 @@ pub fn ni_standard_allocator_reallocate(
     let mut block = block.addr();
     let size = size.addr();
     let mut previous = previous_size;
-    if event != 10 && event != 8 && previous == 0xffff_ffff && accurate_size == 0 {
+    if event != 10 && event != 8 && previous == 0xffff_ffff && accurate_size as u8 == 0 {
         block = block.wrapping_sub(4);
-        previous = ni_standard_allocator_get_size_from_address(e, Ptr::new(block));
+        previous = e.call(0x00aa_3090, &args![block]).u32();
     }
     let mut header = false;
-    if e.mem.u32(alignment.addr()) == 4 && accurate_size == 0 && event != 7 && event != 8 {
+    if e.mem.u32(alignment.addr()) == 4 && accurate_size as u8 == 0 && event != 7 && event != 8 {
         let grown = e.mem.u32(size).wrapping_add(4);
         e.mem.set_u32(size, grown);
         header = true;
@@ -257,15 +258,7 @@ pub fn ni_standard_allocator_reallocate(
             .vcall(
                 this.addr(),
                 ALLOCATE_SLOT,
-                &args![
-                    size,
-                    alignment,
-                    event,
-                    u32::from(accurate_size),
-                    file,
-                    line,
-                    function
-                ],
+                &args![size, alignment, event, accurate_size, file, line, function],
             )
             .u32();
         header = false;
@@ -434,7 +427,7 @@ pub fn ni_standard_allocator_initialize(e: &mut Engine, _this: Ptr) {
         e.mem.set_u32(SMALL_ALLOCATOR, 0);
         return;
     }
-    let small = fn_00aa3760(e, Ptr::new(block), 0x6400);
+    let small = e.call(0x00aa_3760, &args![block, 0x6400u32]).ptr::<()>();
     e.mem.set_u32(SMALL_ALLOCATOR, small.addr());
 }
 
@@ -450,7 +443,7 @@ pub fn ni_standard_allocator_shutdown(e: &mut Engine, _this: Ptr) {
         let mut fixed = small.wrapping_add(0x10000);
         for _ in 0..0x100 {
             fixed = fixed.wrapping_sub(0x100);
-            fn_00aa3560(e, Ptr::new(fixed));
+            e.call(0x00aa_3560, &args![fixed]);
         }
         e.call(
             MEMORY_MANAGER_DEALLOCATE,
@@ -571,7 +564,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         ),
         entry!(
             0x00aa_31b0,
-            ni_standard_allocator_reallocate(Ptr, Ptr, Ptr, Ptr, u32, u8, u32, u32, u32, u32) -> Ptr
+            ni_standard_allocator_reallocate(Ptr, Ptr, Ptr, Ptr, u32, u32, u32, u32, u32, u32) -> Ptr
         ),
         entry!(
             0x00aa_3300,
@@ -786,6 +779,41 @@ mod tests {
         );
         assert_eq!(calls(&e, MEMCPY), vec![vec![0x5800, 0x5004, 0x1c]]);
         assert_eq!(calls(&e, 0x00ab_0008), vec![vec![this, 0x5000, 1, 0x20]]);
+    }
+
+    /// The exe tests the size flag's low byte but pushes its whole word to `Allocate`.
+    #[test]
+    fn ni_standard_allocator_reallocate_passes_the_whole_size_flag_word() {
+        let mut e = engine();
+        let this = e.mem.alloc(4);
+        let vtable = e.mem.alloc(0x10);
+        e.mem.set_u32(this, vtable);
+        e.mem.set_u32(vtable + 4, 0x00ab_0004);
+        e.mem.set_u32(vtable + 8, 0x00ab_0008);
+        e.register(0x00ab_0004, |_, _| 0x5800u32.into_ret());
+        e.register(0x00ab_0008, |_, _| Ret::default());
+        let (size, align) = request(&mut e, 0x40, 4);
+        e.mem.set_u32(0x5000, 0x20);
+        e.call(
+            0x00aa_31b0,
+            &args![
+                this,
+                0x5004u32,
+                size,
+                align,
+                1u32,
+                0x1200u32,
+                0xffff_ffffu32,
+                9u32,
+                8u32,
+                7u32
+            ],
+        );
+        assert_eq!(calls(&e, 0x00aa_3090), vec![vec![0x5000]]);
+        assert_eq!(
+            calls(&e, 0x00ab_0004),
+            vec![vec![this, size, align, 1, 0x1200, 9, 8, 7]]
+        );
     }
 
     #[test]
