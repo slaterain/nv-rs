@@ -66,6 +66,7 @@ pub static FIXES: &[Fix] = &[
     crate::player_high_process::FIX,
     crate::grid_shift_wait::FIX,
     TEXTURE_READ_FIRST,
+    PART_LOCK_BEFORE_FACE_GEN,
     crate::cell_entry_wait::FIX,
     crate::cell_offsets::FIX,
     FACIAL_HAIR_BY_RACE_FOLDER,
@@ -224,6 +225,41 @@ fn install_texture_read_first(e: &mut Engine) {
     let (at, f) = engine::entry!(0x00e6_dc40, fn_00e6dc40_reading_first(Ptr, Ptr) -> bool);
     e.register(at, f);
     let (at, f) = engine::entry!(0x00a5_fe30, fn_00a5fe30_reading_first(u32, Ptr, Ptr, u8) -> Ptr);
+    e.register(at, f);
+}
+
+/// Loading a save could hang three game threads on each other for good (#1474): main, loading a
+/// character's face (`BipedAnim::LoadFaceGenModel`, `004ae790`), holds the biped part lock
+/// (`011c5cf0`) while it asks the FaceGen manager, which takes the face-gen lock (`011d5a9c`, in
+/// `00652140`) and, building the model, the model loader's map lock (through `00659c70` and
+/// `ModelLoader::LoadFile`); an IO thread building a head (`QueuedHead::Run`, `0043ecb0`) holds
+/// the face-gen lock and looks a model up under the map lock; a thread in `RemoveAllParts`
+/// (`004aae70`, the background clone thread's character animation) holds the map lock and waits
+/// for the part lock. With the row `004ae790` leaves the part lock once the `Meshes\<model path>`
+/// name is built, before the FaceGen manager is asked
+/// (`engine::units::fallout_shared::bipedanim::biped_anim_load_face_gen_model_leaving_the_part_lock_early`):
+/// nothing then waits for anything while holding the part lock, so no cycle runs through it, and
+/// main's own part-then-map order against `RemoveAllParts` goes too. `RemoveAllParts` keeps the
+/// exe's map-then-part order: the garbage collector holds the map lock (tried, `00868250`) while it
+/// destroys bipeds through `RemoveAllParts` (`GarbageCollector::Update` `00868850` every frame on
+/// main, `Add` `00868560`, `ClearAll` `00868d70`), so taking the part lock first there would hang
+/// it against the collector. Vanilla asks the FaceGen manager under the part lock.
+pub const PART_LOCK_BEFORE_FACE_GEN: Fix = Fix {
+    name: "part lock left before face-gen loads",
+    env: "NV_PART_LOCK_FACE_GEN",
+    addresses: &[0x004a_e790],
+    summary: "a character's face is loaded without the biped part lock held, so a load can no longer hang three game threads on each other",
+    install: install_part_lock_before_face_gen,
+};
+
+fn install_part_lock_before_face_gen(e: &mut Engine) {
+    use engine::units::fallout_shared::bipedanim::{
+        biped_anim_load_face_gen_model_leaving_the_part_lock_early, BipedAnim,
+    };
+    let (at, f) = engine::entry!(
+        0x004a_e790,
+        biped_anim_load_face_gen_model_leaving_the_part_lock_early(Ptr<BipedAnim>, u32) -> Ptr
+    );
     e.register(at, f);
 }
 

@@ -292,8 +292,7 @@ const LOCK_TAKE: u32 = 0x0045_38e0;
 const LOCK_TRY: u32 = 0x0044_b130;
 const LOCK_RELEASE: u32 = 0x0082_f1f0;
 /// `00652140` (take the face-gen lock, count the depth up) and `00652190` (release it, count
-/// down), called by address: the fixes preset's thread-race row registers over both
-/// (`crates/engine-core/data/overridable.tsv`).
+/// down).
 const FACE_GEN_SECTION_ENTER: u32 = 0x0065_2140;
 const FACE_GEN_SECTION_LEAVE: u32 = 0x0065_2190;
 /// `NiPointer<T>` helpers (`thiscall` on the pointer): the constructor from a raw pointer
