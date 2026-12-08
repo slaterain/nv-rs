@@ -652,7 +652,7 @@ fn names_list(e: &mut Engine, n: u32) -> u32 {
         } else {
             let at = string(e, 10 + i, b"xxxxxxxx");
             e.mem.set_u32(at, 0x0101_0000 + (i & 1));
-            e.mem.set_u32(at + 4, 0x100 + i);
+            e.mem.set_u32(at + 4, 0x100 + i / 2);
             at
         };
         e.mem.set_u32(node, name);
@@ -687,8 +687,8 @@ fn add_archive_files() {
             let array = e.mem.alloc(4 * count);
             for i in 0..count {
                 let h = e.mem.alloc(8);
-                e.mem.set_u32(h, 0x0001_0000 + i);
-                e.mem.set_u32(h + 4, 0x100 + i);
+                e.mem.set_u32(h, 0x0001_0000 + (i & 1));
+                e.mem.set_u32(h + 4, 0x100 + i / 2);
                 e.mem.set_u32(array + 4 * i, h);
             }
             array
@@ -696,7 +696,10 @@ fn add_archive_files() {
             0
         };
         let hashes = e.mem.alloc(16);
-        e.mem.set_u32(hashes, 0x0011_2233);
+        e.mem.set_u32(hashes, TARGET.0);
+        // Seed 3 asks for a directory no archive has.
+        e.mem
+            .set_u32(hashes + 4, if seed == 3 { 0 } else { TARGET.1 });
         e.mem.set_u32(hashes + 8, 0x0001_0000 + (seed & 1));
         e.mem.set_u32(hashes + 12, case.word(2));
         let prefix = string(e, 1, b"meshes\\");
