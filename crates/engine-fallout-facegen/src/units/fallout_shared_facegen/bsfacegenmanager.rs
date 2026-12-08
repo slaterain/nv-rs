@@ -5301,6 +5301,7 @@ mod b049_tests {
         assert_eq!(
             *seen.borrow(),
             vec![
+                ("left", 0, 0),
                 ("lookup", 0x55, 1),
                 ("left", 0, 0),
                 ("lookup", 0x55, 2),
