@@ -224,6 +224,9 @@ fn facegen_matrix_shape_statistic() {
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
     .ignore_calls(&IGNORED)
+    // The statistics' count, which the checked entry (`00657a50`) calls and the typed version
+    // reads in place.
+    .ignore_calls(&[0x0065_7a30])
     .translation_calls_plainly(&[0x0065_8360])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
