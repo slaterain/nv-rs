@@ -1353,9 +1353,14 @@ pub fn bs_face_gen_manager_get_model_cache(e: &mut Engine) -> u32 {
 }
 
 /// The manager's statistics vector for row `row`, column `column` (+0xb8, `row * 0x30 +
-/// column * 0x18`).
+/// column * 0x18`), the manager by address (`00651b30`).
 fn statistics(e: &mut Engine, row: u32, column: u32) -> Ptr {
-    let manager = bs_face_gen_manager_get_instance(e);
+    let manager = e.call(FACE_GEN_GET_INSTANCE, &[]).u32();
+    statistics_of(manager, row, column)
+}
+
+/// [`statistics`] of `manager`.
+fn statistics_of(manager: u32, row: u32, column: u32) -> Ptr {
     Ptr::new(
         manager
             .wrapping_add(row.wrapping_mul(0x30))
@@ -1409,12 +1414,12 @@ fn matrix_element(e: &mut Engine, matrix: u32, row: u32, column: u32) -> u32 {
 pub fn fn_00652230(e: &mut Engine, block: u32, row: u32, column: u32, index: u32) -> f32 {
     let mut result = 0.0f32.to_bits();
     if block != 0 {
-        let entries = statistics(e, row, column);
+        let entries = statistics_of(bs_face_gen_manager_get_instance(e), row, column);
         if index < fn_00657a30(e, entries) as u32 {
             let matrix = block
                 .wrapping_add(row.wrapping_mul(0x40))
                 .wrapping_add(column.wrapping_mul(0x20));
-            let entries = statistics(e, row, column);
+            let entries = statistics_of(bs_face_gen_manager_get_instance(e), row, column);
             let entry = fn_00657a50(e, entries, index);
             e.with_stack(0x20, |e, product| {
                 let product = fn_00658360(e, Ptr::new(entry), product, Ptr::new(matrix));
@@ -1431,7 +1436,7 @@ pub fn fn_00652230(e: &mut Engine, block: u32, row: u32, column: u32, index: u32
 /// Unnamed in the engine map: `00aabdb0` on the manager's +0x118 with 0, `a2`, `a3` and
 /// `a1` (cdecl, three words), whose `ST0` it leaves as its result.
 pub fn fn_00652440(e: &mut Engine, a1: u32, a2: u32, a3: u32) -> f64 {
-    let manager = bs_face_gen_manager_get_instance(e);
+    let manager = e.call(FACE_GEN_GET_INSTANCE, &[]).u32();
     e.call(
         0x00aa_bdb0,
         &args![manager.wrapping_add(0x118), 0u32, a2, a3, a1],
@@ -3106,7 +3111,7 @@ pub fn fn_00652470(e: &mut Engine, first: u32, slot: u32, second: u32, value: f3
 /// and the first (cdecl, three words; the engine map has no name); its
 /// `EAX` is the answer.
 pub fn fn_006524e0(e: &mut Engine, first: u32, second: u32, third: u32) -> u32 {
-    let manager = bs_face_gen_manager_get_instance(e);
+    let manager = e.call(FACE_GEN_GET_INSTANCE, &[]).u32();
     e.call(
         0x00aa_c170,
         &args![manager.wrapping_add(0x118), 0u32, second, third, first],
@@ -3305,7 +3310,7 @@ pub fn fn_00652fc0(e: &mut Engine, value: f32, first: u32, second: u32) {
     if second == 0 || first == 0 {
         return;
     }
-    let manager = bs_face_gen_manager_get_instance(e);
+    let manager = e.call(FACE_GEN_GET_INSTANCE, &[]).u32();
     e.call(
         0x00aa_d6b0,
         &args![

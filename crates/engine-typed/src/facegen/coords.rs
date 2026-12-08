@@ -357,9 +357,8 @@ fn limit_matrix(e: &mut Engine, matrix: u32, rows: u32, limit: u32) {
     }
 }
 
-/// `BSFaceGenManager::GetInstance` and the manager it answers.
+/// `BSFaceGenManager::GetInstance`.
 const GET_INSTANCE: u32 = 0x0065_1b30;
-const MANAGER: u32 = 0x011d_59e8;
 /// The manager's controls (`FanGenCtlsGrpC`, +0x118): a control's value (`thiscall`: 0, two
 /// indices, a table; `ST0`), the set of a column's controls (`thiscall`: 0, the column, the
 /// values, the table) and the random step (`thiscall`: a float, two tables).
@@ -405,15 +404,9 @@ const ONE: u32 = 0x0101_2070;
 const FILL: u32 = 0x0040_3d30;
 const FILL_VALUE: u32 = 0x0101_6970;
 
-/// The manager (`BSFaceGenManager::GetInstance`, which the translations run plainly): the word at
-/// `011d59e8`, or the call that makes it when there is none yet.
+/// The manager (`BSFaceGenManager::GetInstance`).
 fn manager(e: &mut Engine) -> u32 {
-    let manager = e.mem.u32(MANAGER);
-    if manager != 0 {
-        manager
-    } else {
-        e.call(GET_INSTANCE, &args![]).u32()
-    }
+    typed_call!(super::FAMILY, 0x0065_1b30, super::manager::get_instance(e))
 }
 
 /// The manager's statistics vector for `row`, `column` (+0xb8, `row * 0x30 + column * 0x18`).
