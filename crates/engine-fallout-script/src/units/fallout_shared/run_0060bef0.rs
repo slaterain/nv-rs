@@ -535,6 +535,11 @@ pub fn fn_0060ca30(e: &mut Engine, this: Ptr, on: u8) {
         e.mem.set_u8(at, flags);
         e.vcall(this.addr(), ADD_CHANGE_SLOT, &args![CHANGE_QUEST_FLAGS]);
         e.call(MISC_STAT_INCREMENT, &args![0u32]);
+        // Seam (JohnnyGuitar's `HandleQuestComplete`, `WriteRelCall(0x60CA78, ..)` over the name
+        // shown): words the quest; no answer read. Asked only while JG's events are in.
+        if e.jg_events() {
+            e.site(0x0060_ca78, &[this.addr()]);
+        }
         e.call(SHOW_QUEST_NAME, &args![this]);
     } else if on == 0 && e.mem.u8(at) & 2 != 0 {
         let flags = e.mem.u8(at) & 0xfd;
@@ -1364,6 +1369,37 @@ mod b008_tests {
         e.call_log = Some(vec![]);
         e.call(0x0060_ca30, &args![quest, 0u32]);
         assert_eq!(e.mem.u8(quest + DATA), 0);
+        assert_eq!(
+            calls(&mut e),
+            vec![(CHANGE, vec![quest, 2]), (QUEST_DONE_0060CAD0, vec![0])]
+        );
+
+        // With JohnnyGuitar's events in, its `HandleQuestComplete` seam (0x60CA78) is asked with
+        // the quest right before the name is shown; clearing the bit does not ask it.
+        e.set_jg_events(true);
+        e.on_site(
+            engine_core::extend::SiteSlot::new(
+                engine_core::extend::Owner::JohnnyGuitar,
+                0x0060_ca78,
+            ),
+            |e, a| {
+                e.call_log.as_mut().unwrap().push((0x0060_ca78, a.to_vec()));
+                None
+            },
+        );
+        e.call_log = Some(vec![]);
+        e.call(0x0060_ca30, &args![quest, 1u32]);
+        assert_eq!(
+            calls(&mut e),
+            vec![
+                (CHANGE, vec![quest, 2]),
+                (MISC_STAT_INCREMENT, vec![0]),
+                (0x0060_ca78, vec![quest]),
+                (SHOW_QUEST_NAME, vec![quest]),
+            ]
+        );
+        e.call_log = Some(vec![]);
+        e.call(0x0060_ca30, &args![quest, 0u32]);
         assert_eq!(
             calls(&mut e),
             vec![(CHANGE, vec![quest, 2]), (QUEST_DONE_0060CAD0, vec![0])]

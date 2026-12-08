@@ -1,8 +1,10 @@
-//! `JG/functions/fn_ui.cpp` (JohnnyGuitar NVSE 5.28), the interface setters built so far: a map
-//! marker's own icon (`SetCustomMapMarkerIcon`, [`crate::systems::marker_icons`]) and a
-//! reputation's icon per tier (`SetCustomReputationChangeIcon`,
-//! [`crate::systems::reputation_icons`]). The other interface commands are built by topic in its
-//! submodules.
+//! `JG/functions/fn_ui.cpp` (JohnnyGuitar NVSE 5.28), the commands built so far: a map marker's own
+//! icon (`SetCustomMapMarkerIcon`, [`crate::systems::marker_icons`]), a reputation's icon per tier
+//! (`SetCustomReputationChangeIcon`, [`crate::systems::reputation_icons`]), an armour's inventory
+//! icon (`SetBipedIconPathAlt`), the extra misc stats (`InitExtraMiscStat`, `ModExtraMiscStat`,
+//! `GetExtraMiscStat`, [`crate::systems::misc_stats`]) and the parts of the HUD allowed to show
+//! (`SetHUDVisibilityOverride`, `GetHUDVisibilityOverride`). The other interface
+//! commands are built by topic in its submodules.
 
 pub mod map;
 pub mod menus;
@@ -10,20 +12,32 @@ pub mod scope;
 pub mod text;
 
 use super::{console_echo, Handlers};
-use crate::systems::{marker_icons, reputation_icons};
+use crate::systems::{marker_icons, misc_stats, reputation_icons};
 use engine_core::prelude::*;
-use nvse::commands::Read;
+use nvse::commands::{dynamic_cast, rtti, Read};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
 pub static COMMANDS: Handlers = &[
+    (SET_BIPED_ICON_PATH_ALT, set_biped_icon_path_alt, None),
     (SET_CUSTOM_MAP_MARKER_ICON, set_custom_map_marker_icon, None),
     (SET_CUSTOM_REPUTATION_CHANGE_ICON, set_custom_reputation_change_icon, None),
+    (GET_EXTRA_MISC_STAT, get_extra_misc_stat, None),
+    (MOD_EXTRA_MISC_STAT, mod_extra_misc_stat, None),
+    (INIT_EXTRA_MISC_STAT, init_extra_misc_stat, None),
+    (SET_HUD_VISIBILITY_OVERRIDE, set_hud_visibility_override, None),
+    (GET_HUD_VISIBILITY_OVERRIDE, get_hud_visibility_override, None),
 ];
 
 // The opcodes (each pinned to its slot's name by a test).
+pub(crate) const SET_BIPED_ICON_PATH_ALT: u32 = 0x313a;
 pub(crate) const SET_CUSTOM_MAP_MARKER_ICON: u32 = 0x3150;
 pub(crate) const SET_CUSTOM_REPUTATION_CHANGE_ICON: u32 = 0x31d8;
+pub(crate) const GET_EXTRA_MISC_STAT: u32 = 0x31e4;
+pub(crate) const MOD_EXTRA_MISC_STAT: u32 = 0x31e5;
+pub(crate) const INIT_EXTRA_MISC_STAT: u32 = 0x31ee;
+pub(crate) const SET_HUD_VISIBILITY_OVERRIDE: u32 = 0x324a;
+pub(crate) const GET_HUD_VISIBILITY_OVERRIDE: u32 = 0x324b;
 
 /// `MAX_PATH`: the commands' path buffers.
 const MAX_PATH: usize = 260;
@@ -114,6 +128,134 @@ fn set_custom_reputation_change_icon(e: &mut Engine, w: &[u32]) -> Ret {
         reputation_icons::set(e, reputation, (tier - 1) as usize, &path);
         a.set_result(e, 1.0);
     }
+    handled(true)
+}
+
+// ---- the biped icon ----
+
+/// `TESBipedModelForm::icon` (+0x8C: the male's, then the female's `TESIcon`, 0xC each) and a
+/// `TESTexture`'s path (+4).
+const BIPED_ICONS: u32 = 0x8c;
+const ICON_SIZE: u32 = 0xc;
+const TEXTURE_PATH: u32 = 4;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_SetBipedIconPathAlt_Execute.
+/// The inventory icon of a form with biped data, the male's (0) or the female's (1): the result 1
+/// when set, else 0. nv-rs sets nothing for another number, which 5.28 writes past the two icons.
+fn set_biped_icon_path_alt(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let path = nvse::commands::arg_in_buffer(e, &read, 0, MAX_PATH, "SetBipedIconPathAlt");
+    let female = read.int(1, 0);
+    let form = read.form(2);
+    if !read.ok || form == 0 {
+        return handled(true);
+    }
+    let biped = dynamic_cast(e, form, rtti::TES_FORM, rtti::TES_BIPED_MODEL_FORM);
+    if biped != 0 && female <= 1 {
+        let string = biped + BIPED_ICONS + ICON_SIZE * female + TEXTURE_PATH;
+        crate::systems::string_set(e, string, &path);
+        a.set_result(e, 1.0);
+    }
+    handled(true)
+}
+
+// ---- the extra misc stats ----
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_InitExtraMiscStat_Execute.
+/// Makes the named stat: the result 1 when it is new, else 0.
+fn init_extra_misc_stat(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let name = nvse::commands::arg_in_buffer(e, &read, 0, MAX_PATH, "InitExtraMiscStat");
+    if read.ok {
+        let new = misc_stats::init(e, &name);
+        a.set_result(e, f64::from(u8::from(new)));
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_ModExtraMiscStat_Execute.
+/// Adds to the named stat: the result 1 when there is one, else 0 (not the value).
+fn mod_extra_misc_stat(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let name = nvse::commands::arg_in_buffer(e, &read, 0, MAX_PATH, "ModExtraMiscStat");
+    if read.ok {
+        let changed = misc_stats::modify(e, &name, read.int(1, 0) as i32);
+        a.set_result(e, f64::from(u8::from(changed)));
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_GetExtraMiscStat_Execute.
+/// The named stat's value, -1 for none, echoed `GetExtraMiscStat "%s": %.f` in console mode.
+fn get_extra_misc_stat(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    let name = nvse::commands::arg_in_buffer(e, &read, 0, MAX_PATH, "GetExtraMiscStat");
+    if read.ok {
+        let value = f64::from(misc_stats::get(e, &name));
+        a.set_result(e, value);
+        let size = (name.len() as u32 + 1).next_multiple_of(4);
+        e.with_stack(size, |e, text| {
+            e.mem.write(text.addr(), &name);
+            e.mem.set_u8(text.addr() + name.len() as u32, 0);
+            let words = args![text, value];
+            console_echo(e, "GetExtraMiscStat \"%s\": %.f", &words);
+        });
+    }
+    handled(true)
+}
+
+// ---- the HUD's visibility ----
+
+/// `HUDMainMenu::GetSingleton` (`*011D96C0`), its `visibilityOverrides` (+0x1C0: the parts allowed
+/// to show, which `SetMenuMode` ands into the ones it picks), and `HUDMainMenu::SetMenuMode`
+/// (`00771700`, `cdecl`) with the state that recalculates (`kHUDState_RECALCULATE`).
+const HUD_MAIN_MENU: u32 = 0x011d_96c0;
+const VISIBILITY_OVERRIDES: u32 = 0x1c0;
+const SET_MENU_MODE: u32 = 0x0077_1700;
+const HUD_RECALCULATE: u32 = 1;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_SetHUDVisibilityOverride_Execute.
+/// The HUD's allowed parts, and the HUD recalculated: the result 1 with a HUD, else untouched.
+fn set_hud_visibility_override(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    let read = Read::of(e, &a);
+    let flags = read.int(0, 0);
+    if read.ok {
+        let hud = e.mem.u32(HUD_MAIN_MENU);
+        if hud != 0 {
+            e.mem.set_u32(hud + VISIBILITY_OVERRIDES, flags);
+            e.call(SET_MENU_MODE, &args![HUD_RECALCULATE]);
+            a.set_result(e, 1.0);
+        }
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_ui.cpp:
+// Cmd_GetHUDVisibilityOverride_Execute.
+/// The HUD's allowed parts, 0 without a HUD.
+fn get_hud_visibility_override(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    let hud = e.mem.u32(HUD_MAIN_MENU);
+    let flags = if hud != 0 {
+        e.mem.u32(hud + VISIBILITY_OVERRIDES)
+    } else {
+        0
+    };
+    a.set_result(e, f64::from(flags));
     handled(true)
 }
 

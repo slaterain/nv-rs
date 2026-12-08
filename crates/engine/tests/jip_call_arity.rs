@@ -423,6 +423,20 @@ const UNREAD: &[Row] = &[
         "the scene tests' fixture: a command's execute from its record, called with line()'s \
          eight words",
     ),
+    (
+        "johnnyguitar",
+        "commands/fn_gameplay.rs",
+        "HIGHLIGHT_BODY_PART",
+        N(8),
+        "the command's own words, handed to the game's HighlightBodyPart routine",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_gameplay.rs",
+        "DEACTIVATE_ALL_HIGHLIGHTS",
+        N(8),
+        "the command's own words, handed to the game's DeactivateAllHighlights routine",
+    ),
 ];
 
 /// The source folder of extender crate `name` (`jip`, `nvse`, ...); `NV_<NAME>_SRC=FOLDER`

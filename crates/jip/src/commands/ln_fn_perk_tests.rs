@@ -386,3 +386,54 @@ fn setting_an_actors_rank() {
     assert_eq!(call_on(&mut e, 0x223b, ACTOR, &[r(1), n(2)]).1, 0.0);
     assert!(to(0x0050_2000).is_empty() && to(SET_FN).is_empty());
 }
+
+/// SetPerkRank goes into the game's AddPerk body, so JohnnyGuitar's OnAddPerk seam (0x5D4E5B)
+/// sees it: with JG's events in, a rank raised from 1 to 2 asks it with the actor, the perk, the
+/// new rank and the alt byte, right before SetPerkRank (+0x498); the same rank does not ask it;
+/// with the events out it is not asked and the rank is set as before.
+#[test]
+fn setting_a_rank_asks_johnnyguitars_add_perk_seam() {
+    use engine_core::extend::{Owner, SiteSlot};
+    const SEAM: u32 = 0x005d_4e5b;
+    const SET_FN: u32 = 0x0050_2100;
+    for on in [false, true] {
+        let mut e = setup();
+        e.mem.set_u32(ACTOR, ACTOR_VTBL);
+        e.mem.set_u32(ACTOR_VTBL + 0x100, 0x008d_0360);
+        e.mem.set_u32(ACTOR_VTBL + 0x4a0, 0x0050_2000);
+        e.mem.set_u32(ACTOR_VTBL + 0x498, SET_FN);
+        e.register(0x0050_2000, |_, _| Ret {
+            eax: 1,
+            ..Ret::default()
+        });
+        e.register(SET_FN, |_, w| {
+            CALLS.with(|c| c.borrow_mut().push((SET_FN, w.to_vec())));
+            Ret::default()
+        });
+        e.mem.set_u8(PERK + 0x3a, 5);
+        e.set_jg_events(on);
+        e.on_site(SiteSlot::new(Owner::JohnnyGuitar, SEAM), |_, w| {
+            CALLS.with(|c| c.borrow_mut().push((SEAM, w.to_vec())));
+            None
+        });
+        CALLS.with(|c| c.borrow_mut().clear());
+        assert_eq!(
+            call_on(&mut e, 0x223b, ACTOR, &[r(1), n(2), n(0x101)]).1,
+            2.0
+        );
+        let mut expected = vec![(SET_FN, vec![ACTOR, PERK, 2, 1])];
+        if on {
+            expected.insert(0, (SEAM, vec![ACTOR, PERK, 2, 1]));
+        }
+        let ours = || -> Vec<(u32, Vec<u32>)> {
+            calls()
+                .into_iter()
+                .filter(|c| c.0 == SEAM || c.0 == SET_FN)
+                .collect()
+        };
+        assert_eq!(ours(), expected);
+        CALLS.with(|c| c.borrow_mut().clear());
+        assert_eq!(call_on(&mut e, 0x223b, ACTOR, &[r(1), n(1)]).1, 0.0);
+        assert!(ours().is_empty(), "the same rank");
+    }
+}

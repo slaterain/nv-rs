@@ -8,11 +8,12 @@
 //! Where JohnnyGuitar reads through a null (a region without a data list, a data or weather node
 //! without an item, a missing global or weather), these read nothing there instead.
 
-use crate::commands::fn_form::{heap_allocate, heap_free, NODE_SIZE};
+use crate::commands::fn_form::NODE_SIZE;
 use crate::commands::{
     append_element, assign_array_result, console_echo, create_array, Element, Handlers,
     CONSOLE_OUTPUT,
 };
+use crate::systems::{heap_alloc, heap_free};
 use engine_core::prelude::*;
 use nvse::commands::Read;
 use nvse::{handled, CommandArgs};
@@ -276,13 +277,13 @@ fn add_region_weather(e: &mut Engine, w: &[u32]) -> Ret {
     if find_weather(e, data, weather).is_some() {
         return handled(true);
     }
-    let entry = heap_allocate(e, ENTRY_SIZE);
+    let entry = heap_alloc(e, ENTRY_SIZE);
     e.mem.set_u32(entry + ENTRY_WEATHER, weather);
     e.mem.set_u32(entry + ENTRY_CHANCE, chance);
     e.mem.set_u32(entry + ENTRY_GLOBAL, global);
     let head = data + DATA_WEATHERS;
     if e.mem.u32(head) != 0 {
-        let node = heap_allocate(e, NODE_SIZE);
+        let node = heap_alloc(e, NODE_SIZE);
         e.mem.set_u32(node, e.mem.u32(head));
         e.mem.set_u32(node + 4, e.mem.u32(head + 4));
         e.mem.set_u32(head + 4, node);

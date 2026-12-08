@@ -1,9 +1,13 @@
 //! `JG/functions/fn_event.cpp` (JohnnyGuitar NVSE 5.28), the event handlers built so far: a
 //! script registered to (or removed from) one of JohnnyGuitar's events ([`events`]): a dying actor
-//! (`SetJohnnyOnDyingEventHandler`), the crosshair's reference (`SetJohnnyOnCrosshairEventHandler`),
-//! the player's actor values (`SetOnActorValueChangeEventHandler`), the keyboard or controller
-//! selection (`SetJohnnyOnKeyboardControllerSelectionChangeEventHandler`), the sleep/wait menu's
-//! button (`SetJohnnyOnSleepWaitEventHandler`) and the render updates
+//! (`SetJohnnyOnDyingEventHandler`), a completed challenge
+//! (`SetJohnnyOnChallengeCompleteEventHandler`), the crosshair's reference
+//! (`SetJohnnyOnCrosshairEventHandler`), a completed quest (`SetJohnnyOnCompleteQuestEventHandler`),
+//! the settings saved (`SetJohnnyOnSettingsUpdateEventHandler`), a perk added or removed
+//! (`SetJohnnyOnAddPerkEventHandler`, `SetJohnnyOnRemovePerkEventHandler`), the player's actor
+//! values (`SetOnActorValueChangeEventHandler`), the keyboard or controller selection
+//! (`SetJohnnyOnKeyboardControllerSelectionChangeEventHandler`), the sleep/wait menu's button
+//! (`SetJohnnyOnSleepWaitEventHandler`) and the render updates
 //! (`SetJohnnyOnRenderUpdateEventHandler`).
 //!
 //! The other events' commands are in [`quests`], [`world`], [`actors`] and [`dialogue`].
@@ -27,7 +31,12 @@ use nvse::{handled, CommandArgs};
 #[rustfmt::skip]
 pub static COMMANDS: Handlers = &[
     (SET_ON_DYING, set_on_dying, None),
+    (SET_ON_CHALLENGE_COMPLETE, set_on_challenge_complete, None),
     (SET_ON_CROSSHAIR, set_on_crosshair, None),
+    (SET_ON_COMPLETE_QUEST, set_on_complete_quest, None),
+    (SET_ON_SETTINGS_UPDATE, set_on_settings_update, None),
+    (SET_ON_ADD_PERK, set_on_add_perk, None),
+    (SET_ON_REMOVE_PERK, set_on_remove_perk, None),
     (SET_ON_RENDER_UPDATE, set_on_render_update, None),
     (SET_ON_ACTOR_VALUE_CHANGE, set_on_actor_value_change, None),
     (SET_ON_SELECTION_CHANGE, set_on_selection_change, None),
@@ -36,7 +45,12 @@ pub static COMMANDS: Handlers = &[
 
 // The opcodes (each pinned to its slot's name by a test).
 pub(crate) const SET_ON_DYING: u32 = 0x314c;
+pub(crate) const SET_ON_CHALLENGE_COMPLETE: u32 = 0x3166;
 pub(crate) const SET_ON_CROSSHAIR: u32 = 0x316e;
+pub(crate) const SET_ON_COMPLETE_QUEST: u32 = 0x317c;
+pub(crate) const SET_ON_SETTINGS_UPDATE: u32 = 0x317f;
+pub(crate) const SET_ON_ADD_PERK: u32 = 0x318d;
+pub(crate) const SET_ON_REMOVE_PERK: u32 = 0x318e;
 pub(crate) const SET_ON_RENDER_UPDATE: u32 = 0x319f;
 pub(crate) const SET_ON_ACTOR_VALUE_CHANGE: u32 = 0x31c4;
 pub(crate) const SET_ON_SELECTION_CHANGE: u32 = 0x3203;
@@ -80,11 +94,56 @@ fn set_on_form(e: &mut Engine, w: &[u32], event: Event) -> Ret {
 // Cmd_SetJohnnyOnDyingEventHandler_Execute.
 /// OnDying with the form filter (none: every actor passes).
 fn set_on_dying(e: &mut Engine, w: &[u32]) -> Ret {
+    set_with_form_filter(e, w, Event::Dying)
+}
+
+/// The handlers whose only filter is a form (none: every form passes).
+fn set_with_form_filter(e: &mut Engine, w: &[u32], event: Event) -> Ret {
     let a = CommandArgs::new(w);
     if let Some(read) = read_script(e, &a) {
         let filter = [read.form(3)];
         let toggle = read.int(0, 0) != 0;
-        events::set(e, Event::Dying, read.form(1), &filter, toggle, 0);
+        events::set(e, event, read.form(1), &filter, toggle, 0);
+    }
+    handled(true)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
+// Cmd_SetJohnnyOnChallengeCompleteEventHandler_Execute.
+/// OnChallengeComplete with the challenge filter.
+fn set_on_challenge_complete(e: &mut Engine, w: &[u32]) -> Ret {
+    set_with_form_filter(e, w, Event::ChallengeComplete)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
+// Cmd_SetJohnnyOnCompleteQuestEventHandler_Execute.
+/// OnCompleteQuest with the quest filter.
+fn set_on_complete_quest(e: &mut Engine, w: &[u32]) -> Ret {
+    set_with_form_filter(e, w, Event::CompleteQuest)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
+// Cmd_SetJohnnyOnAddPerkEventHandler_Execute.
+/// OnAddPerk with the perk filter.
+fn set_on_add_perk(e: &mut Engine, w: &[u32]) -> Ret {
+    set_with_form_filter(e, w, Event::AddPerk)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
+// Cmd_SetJohnnyOnRemovePerkEventHandler_Execute.
+/// OnRemovePerk with the perk filter.
+fn set_on_remove_perk(e: &mut Engine, w: &[u32]) -> Ret {
+    set_with_form_filter(e, w, Event::RemovePerk)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_event.cpp:
+// Cmd_SetJohnnyOnSettingsUpdateEventHandler_Execute.
+/// OnSettingsUpdate, no filter.
+fn set_on_settings_update(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    if let Some(read) = read_script(e, &a) {
+        let toggle = read.int(0, 0) != 0;
+        events::set(e, Event::SettingsUpdate, read.form(1), &[], toggle, 0);
     }
     handled(true)
 }

@@ -249,6 +249,8 @@ fn the_opcodes_are_the_slots() {
         (GET_RGB_COLOR, "GetRGBColor"),
         (GET_PACKED_PLAYER_FOV, "GetPackedPlayerFOV"),
         (GET_PLAYER_CAM_FOV, "GetPlayerCamFOV"),
+        (GET_3D_DISTANCE_TO_NI_NODE, "Get3DDistanceToNiNode"),
+        (GET_CAMERA_TRANSLATION, "GetCameraTranslation"),
     ] {
         assert_eq!(crate::table::slot(opcode).unwrap().name, name);
     }
@@ -516,4 +518,116 @@ fn rgb_to_hsv_takes_each_branch() {
     let [h, s, v] = six_vars(&mut e, RGB_TO_HSV, [255.0, 0.0, f64::NAN]);
     assert_eq!((h, s), (0.0, 0.0));
     assert!(v.is_nan());
+}
+
+/// Calls `opcode` with `this` as the calling reference: the result.
+fn result_on(e: &mut Engine, opcode: u32, this: u32, args: &[Vec<u8>]) -> f64 {
+    let mut words = line(e, opcode, args);
+    words[2] = this;
+    let execute = e.mem.u32(nvse::table::record_of(e, opcode) + 0x18);
+    assert_eq!(e.call(execute, &words).eax & 0xff, 1);
+    e.mem.f64(RESULT)
+}
+
+/// The stand-in of a reference's `Get3D` (vtable +0x1D0).
+const GET_3D_FN: u32 = 0x0f20_0000;
+
+/// A reference whose 3D holds a node named `Bip01 L Clavicle` at world position (1, 2, 3), with
+/// the string table, the lookup and the release stood in: the reference and the fixed strings
+/// released.
+fn clavicle(e: &mut Engine) -> (u32, std::rc::Rc<std::cell::RefCell<Vec<u32>>>) {
+    let root = e.mem.alloc(0x100);
+    let node = e.mem.alloc(0x100);
+    for (i, v) in [1.0f32, 2.0, 3.0].into_iter().enumerate() {
+        e.mem.set_f32(node + WORLD_TRANSLATE + 4 * i as u32, v);
+    }
+    let vtable = e.mem.alloc(0x200);
+    e.mem.set_u32(vtable + GET_3D, GET_3D_FN);
+    let refr = e.mem.alloc(0x100);
+    e.mem.set_u32(refr, vtable);
+    e.register_double(GET_3D_FN, move |_, _| root.into_ret());
+    e.register_double(ADD_STRING, |e, a| {
+        let text = e.mem.cstr(a[0]);
+        let handle = e.mem.alloc(text.len() as u32 + 1);
+        e.mem.write(handle, &text);
+        handle.into_ret()
+    });
+    e.register_double(OBJECT_BY_NAME, move |e, a| {
+        let name = e.mem.cstr(e.mem.u32(a[1]));
+        let found = a[0] == root && a[2] == 1 && name == b"Bip01 L Clavicle";
+        (if found { node } else { 0 }).into_ret()
+    });
+    let released = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = released.clone();
+    e.register_double(RELEASE_STRING, move |e, a| {
+        log.borrow_mut().push(e.mem.u32(a[0]));
+        Ret::default()
+    });
+    (refr, released)
+}
+
+/// Get3DDistanceToNiNode (as `Player.Get3DDistanceToNiNode "Bip01 L Clavicle" xmI xmJ xmK`): the
+/// distance from the named node's world position to the point, the name's fixed string released
+/// after the lookup; a name the 3D does not hold answers 0.
+#[test]
+fn the_distance_to_a_named_node() {
+    let mut e = engine(true);
+    let (refr, released) = clavicle(&mut e);
+    let point = [num(4.0), num(6.0), num(3.0)];
+    let args = |name: &[u8]| [vec![s(name)], point.to_vec()].concat();
+    let opcode = GET_3D_DISTANCE_TO_NI_NODE;
+    assert_eq!(
+        result_on(&mut e, opcode, refr, &args(b"Bip01 L Clavicle")),
+        5.0
+    );
+    assert_eq!(released.borrow().len(), 1);
+    assert_eq!(e.mem.cstr(released.borrow()[0]), b"Bip01 L Clavicle");
+    assert_eq!(result_on(&mut e, opcode, refr, &args(b"Bip01 Head")), 0.0);
+    assert_eq!(released.borrow().len(), 2);
+}
+
+/// The script's variables (its list at +0x4C, first node inline), each an id and a name.
+fn script_vars(e: &mut Engine, vars: &[(u32, &[u8])]) {
+    let mut node = SCRIPT + 0x4c;
+    for (i, &(id, name)) in vars.iter().enumerate() {
+        let info = e.mem.alloc(0x20);
+        e.mem.set_u32(info, id);
+        let text = e.mem.alloc(name.len() as u32 + 1);
+        e.mem.write(text, name);
+        e.mem.set_u32(info + 0x18, text);
+        e.mem.set_u16(info + 0x1c, name.len() as u16);
+        e.mem.set_u32(node, info);
+        let next = if i + 1 < vars.len() {
+            e.mem.alloc(8)
+        } else {
+            0
+        };
+        e.mem.set_u32(node + 4, next);
+        node = next;
+    }
+}
+
+/// GetCameraTranslation writes the camera copy's world position (or its local one with the
+/// integer not 0) into the variables named; a variable of the name that the event list does not
+/// hold is passed over for the next one of that name.
+#[test]
+fn the_camera_position_goes_to_the_named_variables() {
+    let mut e = engine(true);
+    let camera = world_camera(&mut e);
+    for (i, v) in [7.0f32, 8.0, 9.0].into_iter().enumerate() {
+        e.mem.set_f32(camera + 0x58 + 4 * i as u32, v);
+    }
+    e.site(0x00c5_244a, &[camera, 75.0f32.to_bits()]);
+    set_locals(&mut e, 3);
+    script_vars(
+        &mut e,
+        &[(9, b"fCamX"), (1, b"fCamX"), (2, b"fCamY"), (3, b"fCamZ")],
+    );
+    let names = [s(b"fCamX"), s(b"fCamY"), s(b"fCamZ")];
+    let args = |local: i32| [names.to_vec(), vec![int(local)]].concat();
+    assert_eq!(result(&mut e, GET_CAMERA_TRANSLATION, &args(0)), 0.0);
+    let values = |e: &Engine| [local_value(e, 1), local_value(e, 2), local_value(e, 3)];
+    assert_eq!(values(&e), [1.0, 2.0, 3.0]);
+    result(&mut e, GET_CAMERA_TRANSLATION, &args(1));
+    assert_eq!(values(&e), [7.0, 8.0, 9.0]);
 }

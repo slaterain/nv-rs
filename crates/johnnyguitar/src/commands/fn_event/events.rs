@@ -1,8 +1,9 @@
 //! JohnnyGuitar's event framework (`JG/events/EventFramework.cpp`) and the events of its
-//! `JohnnyEvents.cpp` that the built commands register to: OnDying, OnCrosshair,
-//! OnActorValueChange (the player's and an NPC's), OnKeyboardControllerSelectionChange,
-//! OnSleepWaitEvent and the three render updates here, and the events of [`super::quests`],
-//! [`super::actors`], [`super::world`] and [`super::dialogue`].
+//! `JohnnyEvents.cpp` that the built commands register to: OnDying, OnChallengeComplete,
+//! OnCrosshair, OnCompleteQuest, OnSettingsUpdate, OnAddPerk, OnRemovePerk, OnActorValueChange
+//! (the player's and an NPC's), OnKeyboardControllerSelectionChange, OnSleepWaitEvent and the
+//! three render updates here, and the events of [`super::quests`], [`super::actors`],
+//! [`super::world`] and [`super::dialogue`].
 //!
 //! An event keeps its callbacks and a queue of the ones registered since the last frame: a
 //! registration goes to the queue (none for the same script with the same filter words), a
@@ -11,8 +12,9 @@
 //! registered (xNVSE's `SaveLambdaVariables`). A filter index whose set is empty lets every value
 //! through (`FilterBase::IsInFilter`). The game's seams call the scripts as user functions
 //! (xNVSE's `CallFunctionAlt`), with no calling reference, the event's arguments, and only where
-//! the callback's filter takes them. A new game or a load ([`reset`]) drops OnDying's,
-//! OnLimbGone's, OnCrosshair's and OnProcessLevelChange's callbacks (not their queues).
+//! the callback's filter takes them (OnAddPerk and OnRemovePerk with the actor as the calling
+//! reference). A new game or a load ([`reset`]) drops OnDying's, OnLimbGone's, OnCrosshair's and
+//! OnProcessLevelChange's callbacks (not their queues).
 //!
 //! The NVSE messages JohnnyGuitar sends other plugins at each event (`SendNVSEMessage`) are left
 //! out: no built-in listens to them.
@@ -32,8 +34,13 @@ pub enum Event {
     StopQuest,
     SeenDataUpdate,
     LimbGone,
+    ChallengeComplete,
     Crosshair,
+    CompleteQuest,
     FailQuest,
+    SettingsUpdate,
+    AddPerk,
+    RemovePerk,
     ActorValueChange,
     ProcessLevelChange,
     RadioPostSoundAttach,
@@ -50,7 +57,7 @@ pub enum Event {
 }
 
 /// How many events there are.
-const COUNT: usize = 20;
+const COUNT: usize = 25;
 
 /// The kind of filter an event makes (`JGCreateEvent`'s creator).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,8 +77,13 @@ impl Event {
         Event::StopQuest,
         Event::SeenDataUpdate,
         Event::LimbGone,
+        Event::ChallengeComplete,
         Event::Crosshair,
+        Event::CompleteQuest,
         Event::FailQuest,
+        Event::SettingsUpdate,
+        Event::AddPerk,
+        Event::RemovePerk,
         Event::ActorValueChange,
         Event::ProcessLevelChange,
         Event::RadioPostSoundAttach,
@@ -92,9 +104,15 @@ impl Event {
     /// Its filter count (`numMaxFilters`) and filter kind.
     fn filters(self) -> (usize, Kind) {
         match self {
-            Event::Dying => (1, Kind::Form),
-            Event::StartQuest | Event::StopQuest | Event::FailQuest => (1, Kind::Form),
-            Event::SeenDataUpdate => (1, Kind::Form),
+            Event::Dying
+            | Event::StartQuest
+            | Event::StopQuest
+            | Event::SeenDataUpdate
+            | Event::ChallengeComplete
+            | Event::CompleteQuest
+            | Event::FailQuest
+            | Event::AddPerk
+            | Event::RemovePerk => (1, Kind::Form),
             Event::LimbGone => (2, Kind::FormInt),
             Event::Crosshair => (2, Kind::FormInt),
             Event::ActorValueChange => (2, Kind::FormInt),
@@ -107,7 +125,10 @@ impl Event {
             Event::GeneralSubtitle => (1, Kind::FormInt),
             Event::ReputationChange => (1, Kind::Form),
             Event::NpcActorValueChange => (2, Kind::FormInt),
-            Event::RenderPre | Event::RenderGameMode | Event::RenderMenu => (0, Kind::Form),
+            Event::SettingsUpdate
+            | Event::RenderPre
+            | Event::RenderGameMode
+            | Event::RenderMenu => (0, Kind::Form),
         }
     }
 }
@@ -424,27 +445,41 @@ pub fn message(e: &mut Engine, m: &nvse::plugins::Message) {
 
 /// Calls `script` as a user function with no calling reference and `args` (xNVSE's
 /// `CallFunctionAlt`, an `InternalFunctionCaller` with the arguments as raw words).
-#[cfg(not(test))]
 pub(super) fn call(e: &mut Engine, script: u32, args: Vec<u32>) {
-    nvse::functions::call(e, nvse::functions::Caller::internal(script, 0, 0, args));
+    call_on(e, script, 0, args);
+}
+
+/// [`call`] with `this_obj` as the calling reference.
+#[cfg(not(test))]
+fn call_on(e: &mut Engine, script: u32, this_obj: u32, args: Vec<u32>) {
+    nvse::functions::call(
+        e,
+        nvse::functions::Caller::internal(script, this_obj, 0, args),
+    );
 }
 
 #[cfg(test)]
 thread_local! {
-    static CALLS: std::cell::RefCell<Vec<(u32, Vec<u32>)>> =
+    static CALLS: std::cell::RefCell<Vec<(u32, u32, Vec<u32>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The tests' stand-in: the call recorded.
 #[cfg(test)]
-pub(super) fn call(_: &mut Engine, script: u32, args: Vec<u32>) {
-    CALLS.with(|c| c.borrow_mut().push((script, args)));
+fn call_on(_: &mut Engine, script: u32, this_obj: u32, args: Vec<u32>) {
+    CALLS.with(|c| c.borrow_mut().push((script, this_obj, args)));
 }
 
-/// The calls recorded since the last look (script, arguments).
+/// The calls recorded since the last look (script, calling reference, arguments).
+#[cfg(test)]
+pub fn calls_on() -> Vec<(u32, u32, Vec<u32>)> {
+    CALLS.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
+/// [`calls_on`] without the calling references (script, arguments).
 #[cfg(test)]
 pub fn calls() -> Vec<(u32, Vec<u32>)> {
-    CALLS.with(|c| std::mem::take(&mut *c.borrow_mut()))
+    calls_on().into_iter().map(|(s, _, a)| (s, a)).collect()
 }
 
 // ---- the dispatches ----
@@ -504,6 +539,66 @@ fn crosshair(e: &mut Engine, reference: u32) {
             && cb.has(1, u32::from(e.mem.u8(base + FORM_TYPE)))
         {
             call(e, cb.script, vec![reference]);
+        }
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleChallengeCompleteEvent (its callbacks).
+/// A completed challenge: each callback whose filter has it, with the challenge.
+fn challenge_complete(e: &mut Engine, challenge: u32) {
+    for cb in callbacks(e, Event::ChallengeComplete) {
+        if cb
+            .filter
+            .as_ref()
+            .is_some_and(|f| f.has_base(e, 0, challenge))
+        {
+            call(e, cb.script, vec![challenge]);
+        }
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleQuestComplete (its callbacks).
+/// A completed quest: each callback whose filter has it, with the quest.
+fn complete_quest(e: &mut Engine, quest: u32) {
+    for cb in callbacks(e, Event::CompleteQuest) {
+        if cb.filter.as_ref().is_some_and(|f| f.has_base(e, 0, quest)) {
+            call(e, cb.script, vec![quest]);
+        }
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleSettingsUpdate (its callbacks).
+/// The settings saved: every callback, with no arguments.
+fn settings_update(e: &mut Engine) {
+    for cb in callbacks(e, Event::SettingsUpdate) {
+        call(e, cb.script, Vec::new());
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleAddPerkEvent (its callbacks).
+/// A perk about to be set to `rank` on `actor`: each callback whose filter has the perk, on the
+/// actor, with the perk, the rank less one and the rank (the byte's, promoted to ints).
+fn add_perk(e: &mut Engine, actor: u32, perk: u32, rank: u8) {
+    let previous = (i32::from(rank) - 1) as u32;
+    for cb in callbacks(e, Event::AddPerk) {
+        if cb.filter.as_ref().is_some_and(|f| f.has_base(e, 0, perk)) {
+            call_on(e, cb.script, actor, vec![perk, previous, u32::from(rank)]);
+        }
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleRemovePerkEvent (its callbacks).
+/// A perk about to be removed from `actor`: each callback whose filter has the perk, on the
+/// actor, with the perk.
+fn remove_perk(e: &mut Engine, actor: u32, perk: u32) {
+    for cb in callbacks(e, Event::RemovePerk) {
+        if cb.filter.as_ref().is_some_and(|f| f.has_base(e, 0, perk)) {
+            call_on(e, cb.script, actor, vec![perk]);
         }
     }
 }
@@ -587,7 +682,27 @@ fn selection_change(e: &mut Engine, menu: u32) {
 // ---- the seams ----
 
 /// The seams (`JohnnyEvents::Install`), each with its handler.
-const SITES: [(SiteSlot, SiteFn); 8] = [
+const SITES: [(SiteSlot, SiteFn); 16] = [
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x005d_4e5b),
+        add_perk_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x005d_4f89),
+        remove_perk_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x005f_5c78),
+        challenge_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x005f_6222),
+        challenge_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x0060_ca78),
+        complete_quest_site,
+    ),
     (SiteSlot::new(Owner::JohnnyGuitar, 0x0066_ee50), av_site),
     (
         SiteSlot::new(Owner::JohnnyGuitar, 0x0071_5cd5),
@@ -600,6 +715,18 @@ const SITES: [(SiteSlot, SiteFn); 8] = [
     (
         SiteSlot::new(Owner::JohnnyGuitar, 0x0077_6010),
         crosshair_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x0078_65bd),
+        add_perk_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x007d_6d73),
+        settings_site,
+    ),
+    (
+        SiteSlot::new(Owner::JohnnyGuitar, 0x007e_772d),
+        add_perk_site,
     ),
     (
         SiteSlot::new(Owner::JohnnyGuitar, 0x0087_0244),
@@ -653,6 +780,56 @@ fn selection_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
         selection_change(e, frontmost);
     }
     Some(0)
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleAddPerkEvent.
+/// Before a perk's rank is set (the script command's, the level-up menu's and the trait menu's;
+/// words: the actor, the perk, the rank, the teammate flag): the event with the rank's byte. The
+/// exe sets the rank after it.
+fn add_perk_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
+    add_perk(e, w[0], w[1], w[2] as u8);
+    None
+}
+
+/// `Actor::GetPerkRank` (vtable +0x4A0: the perk, the teammate flag; a byte).
+const GET_PERK_RANK_SLOT: u32 = 0x4a0;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleRemovePerkEvent.
+/// In place of the RemovePerk command's removal (words: the actor, the perk, the teammate flag):
+/// a perk the actor has no rank of is not removed (the call taken); otherwise the event, and the
+/// exe removes it after.
+fn remove_perk_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
+    if e.vcall(w[0], GET_PERK_RANK_SLOT, &[w[1], w[2]]).u8() == 0 {
+        return Some(0);
+    }
+    remove_perk(e, w[0], w[1]);
+    None
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleChallengeCompleteEvent.
+/// A challenge completed, before its kind is read (words: the challenge): the event.
+fn challenge_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
+    challenge_complete(e, w[0]);
+    None
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleQuestComplete.
+/// A quest completed, before its name is shown (words: the quest): the event.
+fn complete_quest_site(e: &mut Engine, w: &[u32]) -> Option<u32> {
+    complete_quest(e, w[0]);
+    None
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
+// HandleSettingsUpdate.
+/// The settings saved, before the first singleton is taken: the event.
+fn settings_site(e: &mut Engine, _: &[u32]) -> Option<u32> {
+    settings_update(e);
+    None
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:

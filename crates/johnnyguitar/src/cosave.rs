@@ -4,19 +4,19 @@
 //!
 //! | Record | Holds |
 //! | --- | --- |
-//! | `JGMS` | the misc stats JohnnyGuitar adds (`ExtraMiscStats`): names and values |
+//! | `JGMS` | the misc stats JohnnyGuitar adds (`ExtraMiscStats`, [`crate::systems::misc_stats`]): names and values |
 //! | `JGLR` | the remapped lands (`LandRemapping`, [`crate::systems::land_remapping`]) |
 //!
-//! The misc stats are not built here: their record, and whatever else JohnnyGuitar would pass over
-//! unread (another record type, a version newer than its 1), is carried byte for byte to the next
-//! save instead, so a co-save of a real JohnnyGuitar installation loses nothing in nv-rs; while
-//! JohnnyGuitar does not answer "installed" its whole section is kept by xNVSE's keep row as any
-//! other plugin's. A carried record holding form ids holds the mod indexes of the co-save it came
-//! from, so (as xNVSE's keep row and JIP's carried records) it is written back only while today's
-//! files are the ones that co-save lists (`nvse::saveload::files_as_saved`); the misc stats hold no
-//! form and always go back. The carried records are dropped at a new game and before a load.
+//! Whatever JohnnyGuitar would pass over unread (another record type, a version newer than its 1)
+//! is carried byte for byte to the next save instead, so a co-save of a real JohnnyGuitar
+//! installation loses nothing in nv-rs; while JohnnyGuitar does not answer "installed" its whole
+//! section is kept by xNVSE's keep row as any other plugin's. A carried record holding form ids
+//! holds the mod indexes of the co-save it came from, so (as xNVSE's keep row and JIP's carried
+//! records) it is written back only while today's files are the ones that co-save lists
+//! (`nvse::saveload::files_as_saved`); newer misc stats hold no form and always go back. The
+//! carried records are dropped at a new game and before a load.
 
-use crate::systems::land_remapping;
+use crate::systems::{land_remapping, misc_stats};
 use engine_core::prelude::*;
 use nvse::cosave::{Chunk, OutOfRange, Reader};
 use nvse::plugins::Records;
@@ -54,40 +54,42 @@ pub fn reset(e: &mut Engine) {
     }
 }
 
-/// Whether a carried record goes back whatever today's files are: the misc stats of a version
-/// JohnnyGuitar reads (names and values, no form).
+/// Whether a carried record goes back whatever today's files are: the misc stats (names and
+/// values, no form).
 fn formless(c: &Chunk) -> bool {
-    c.kind == kind::MISC_STATS && c.version <= VERSION
+    c.kind == kind::MISC_STATS
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/serialization.cpp:
 // SaveGameCallback.
-/// The save callback: the misc stats (carried), then the remapped lands when there are any
-/// ([`land_remapping::serialize`]), then the other carried records.
+/// The save callback: the misc stats when a stat is made ([`misc_stats::serialize`]), then the
+/// remapped lands when there are any ([`land_remapping::serialize`]), then the carried records.
 pub fn save(e: &mut Engine, r: &mut Records) {
     let carry = nvse::saveload::files_as_saved(e);
     let carried: Vec<Chunk> = carried(e)
         .map(|c| c.iter().filter(|c| carry || formless(c)).cloned().collect())
         .unwrap_or_default();
-    for c in carried.iter().filter(|c| c.kind == kind::MISC_STATS) {
-        r.record(c.kind, c.version, &c.data);
-    }
+    misc_stats::serialize(e, r);
     if land_remapping::has_data_to_save(e) {
         r.open(kind::LAND_REMAP, VERSION);
         land_remapping::serialize(e, r);
     }
-    for c in carried.iter().filter(|c| c.kind != kind::MISC_STATS) {
+    for c in &carried {
         r.record(c.kind, c.version, &c.data);
     }
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/serialization.cpp:
 // LoadGameCallback.
-/// The load callback: each record of JohnnyGuitar's section; the remapped lands read
-/// ([`land_remapping::deserialize`]), every other record (the misc stats, another type, a newer
-/// version, which JohnnyGuitar skips) carried.
+/// The load callback: each record of JohnnyGuitar's section; the misc stats
+/// ([`misc_stats::deserialize`]) and the remapped lands ([`land_remapping::deserialize`]) read,
+/// every other record (another type, a newer version, which JohnnyGuitar skips) carried.
 pub fn load(e: &mut Engine, r: &mut Reader) -> Result<(), OutOfRange> {
     while let Some((kind, version, length)) = r.next_record()? {
+        if kind == kind::MISC_STATS && version <= VERSION {
+            misc_stats::deserialize(e, r)?;
+            continue;
+        }
         if kind == kind::LAND_REMAP && version <= VERSION {
             land_remapping::deserialize(e, r)?;
             continue;

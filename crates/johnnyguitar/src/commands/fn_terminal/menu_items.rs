@@ -4,9 +4,10 @@
 //! — and the open terminal menu drawn again (`RefreshTerminalMenu`). An item index counts from 0;
 //! -2 is the last item (`tList`'s `eListEnd`).
 
-use crate::commands::fn_form::{append, heap_allocate, heap_free};
+use crate::commands::fn_form::append;
 use crate::commands::{console_echo, Handlers};
 use crate::systems::{form_id, vtable};
+use crate::systems::{heap_alloc, heap_free};
 use engine_core::prelude::*;
 use nvse::commands::string::assign_to_string_var;
 use nvse::commands::Read;
@@ -145,7 +146,7 @@ fn add_terminal_menu_item(e: &mut Engine, w: &[u32]) -> Ret {
     let read = Read::of(e, &a);
     let terminal = read.form(0);
     if read.ok && is_terminal(e, terminal) {
-        let item = heap_allocate(e, ENTRY_SIZE);
+        let item = heap_alloc(e, ENTRY_SIZE);
         if item != 0 {
             e.call(ENTRY_CONSTRUCT, &args![item]);
             append(e, terminal + MENU_ENTRIES, item);
