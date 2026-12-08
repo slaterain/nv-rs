@@ -1217,6 +1217,9 @@ impl Common for Diff {
             .ignore_calls(&[0x00ec_6054])
             // The array clear the pathing family's typed calls reach is in the dispatch family.
             .goes_by_address(&[0x0084_54f0])
+            // The queue's compare-and-swap is the lock-free family's, which `typed_lockfree` runs; naming
+            // it here would also run the queue's thread interface (`00449f80`), which stands in.
+            .goes_by_address(&[0x0044_91c0])
             .max_calls(MAX_CALLS)
     }
 

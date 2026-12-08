@@ -7,12 +7,12 @@
 //! and queue at +0x1c. The queue holds 0 to 3 counted tasks, and a task's finish may point the
 //! loader at a second queue, which the drain must read again.
 //!
-//! What stands in: `GetTimer` (its time from the control page), the queue's pop (`00449280`, the
-//! lock-free family's, which its own test runs; here it hands out the queue's tasks), the texture
-//! map's slots, the tasks' finish slot, the clone thread's call (`00442630`), the interlocked
-//! increment, decrement and compare-exchange (the dispatch family's, which its own tests run), and
-//! a counted object's deleting destructor. The task pointer's constructor and release and `_ftol2`
-//! run as themselves.
+//! What stands in: `GetTimer` (its time from the control page), under the queue's pop (`00449280`,
+//! which runs) its lock, `TlsGetValue` and the interface's pop (`0044cec0`, which hands out the
+//! queue's tasks), the texture map's slots, the tasks' finish slot, the clone thread's call
+//! (`00442630`), the interlocked increment, decrement and compare-exchange and the lock's entry and
+//! exit (the dispatch family's, which its own tests run), and a counted object's deleting
+//! destructor. The task pointer's constructor and release and `_ftol2` run as themselves.
 
 use super::{ret, Draw};
 use engine_core::prelude::*;
@@ -50,10 +50,14 @@ const TEXTURE_MAP: u32 = 0x20;
 const CLONE_THREAD: u32 = 0x28;
 const MANAGER_MODE: u32 = 0x68;
 const TASK_STATE: u32 = 0xc;
-/// A queue's words: the next task's index, the count, then the tasks.
-const Q_NEXT: u32 = 0;
-const Q_COUNT: u32 = 4;
-const Q_TASKS: u32 = 8;
+/// A queue's words: its interface manager (`pInterfaceManager`) and lock (+0x20), as the lock-free
+/// queue's pop reads them, then the stand-in pop's: the next task's index, the count, the tasks.
+const Q_MANAGER: u32 = 0x14;
+const Q_NEXT: u32 = 0x30;
+const Q_COUNT: u32 = 0x34;
+const Q_TASKS: u32 = 0x38;
+/// An interface manager's TLS slot (`+4`).
+const MANAGER_TLS_INDEX: u32 = 4;
 /// A task's words the stand-ins read: the second queue its finish points the loader at (or none),
 /// the loader, and its count (+8, as a counted object's).
 const T_SWITCH_TO: u32 = 0x10;
@@ -68,14 +72,24 @@ const M_OBJECT: u32 = 0x48;
 const GET_TIMER: u32 = 0x00aa_4d80;
 const TIMER_SCALE: u32 = 0x011a_c39c;
 const LIVE_TASKS: u32 = 0x011c_3b38;
-const QUEUE_POP: u32 = 0x0044_9280;
+const INTERFACE_POP: u32 = 0x0044_cec0;
+const TLS_GET_VALUE: u32 = 0x00fd_f044;
+const LOCK_ENTER: u32 = 0x0040_fbf0;
+const LOCK_LEAVE: u32 = 0x0040_fba0;
 const CLONE_THREAD_CALL: u32 = 0x0044_2630;
 const INCREMENT: u32 = 0x0040_b460;
 const DECREMENT: u32 = 0x0040_19a0;
 const COMPARE_EXCHANGE: u32 = 0x0043_b460;
 
-/// The dispatch family's interlocked calls and the queue's pop: each runs in its family's own test.
-const BY_ADDRESS: &[u32] = &[INCREMENT, DECREMENT, COMPARE_EXCHANGE, QUEUE_POP];
+/// The dispatch family's interlocked calls and the queue lock's entry and exit: each runs in its
+/// family's own test.
+const BY_ADDRESS: &[u32] = &[
+    INCREMENT,
+    DECREMENT,
+    COMPARE_EXCHANGE,
+    LOCK_ENTER,
+    LOCK_LEAVE,
+];
 
 fn bump(e: &mut Engine, at: u32) {
     let n = e.mem.u32(at);
@@ -153,14 +167,20 @@ fn stand_ins(e: &mut Engine) {
     });
 }
 
-/// The queue's pop (`00449280`): the queue's next task into the pointer, or 0 once none is left;
-/// the byte says which.
+/// Under the queue's pop (`00449280`, which runs): its lock, the thread's interface, whose TLS slot
+/// is the interface's own address, and the interface's pop (`0044cec0`), which hands the queue's
+/// next task into the pointer, or 0 once none is left; the byte says which. An interface's first
+/// word is its queue.
 fn queue_pop(e: &mut Engine) {
-    e.register(QUEUE_POP, |e, a| {
-        let next = e.mem.u32(a[0] + Q_NEXT);
-        let task = if next < e.mem.u32(a[0] + Q_COUNT) {
-            e.mem.set_u32(a[0] + Q_NEXT, next + 1);
-            e.mem.u32(a[0] + Q_TASKS + 4 * next)
+    e.register(LOCK_ENTER, |_, _| ret(0));
+    e.register(LOCK_LEAVE, |_, _| ret(0));
+    e.register(TLS_GET_VALUE, |_, a| ret(a[0]));
+    e.register(INTERFACE_POP, |e, a| {
+        let queue = e.mem.u32(a[0]);
+        let next = e.mem.u32(queue + Q_NEXT);
+        let task = if next < e.mem.u32(queue + Q_COUNT) {
+            e.mem.set_u32(queue + Q_NEXT, next + 1);
+            e.mem.u32(queue + Q_TASKS + 4 * next)
         } else {
             0
         };
@@ -199,6 +219,11 @@ fn counted(e: &mut Engine, vt: u32, count: u32) -> u32 {
 /// A queue of `n` tasks of the loader, the `switch`th (if any) pointing it at `other`.
 fn queue(e: &mut Engine, vt: u32, loader: u32, n: u32, switch: u32, other: u32) -> u32 {
     let q = block(e, Q_TASKS + 4 * 4);
+    let face = block(e, 0x24);
+    e.mem.set_u32(face, q);
+    let manager = block(e, 0x10);
+    e.mem.set_u32(manager + MANAGER_TLS_INDEX, face);
+    e.mem.set_u32(q + Q_MANAGER, manager);
     e.mem.set_u32(q + Q_NEXT, 0);
     e.mem.set_u32(q + Q_COUNT, n);
     for i in 0..n {
@@ -268,6 +293,7 @@ trait LoaderCase {
 impl LoaderCase for Diff {
     fn loader_case(self) -> Diff {
         self.family(&CELL_REFS)
+            .family(&LOCKFREE)
             .family(&leaf::LEAVES)
             .family(&CRT)
             .goes_by_address(BY_ADDRESS)
@@ -576,7 +602,6 @@ fn task_change_state() {
         loader_members::task_change_state(u32, u32, u32) -> bool
     ))
     .loader_case()
-    .family(&LOCKFREE)
     .inputs(&[Input::Of(STATES), Input::Of(STATES), Input::Of(WORDS)])
     .max_cases(STATES.len() * STATES.len() * WORDS.len())
     .setup(|e, case| vec![task(e, case.word(0)), case.word(1), case.word(2)])

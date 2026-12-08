@@ -570,10 +570,61 @@ fn removes_all_loaded_list_occurrences() {
     .assert_same();
 }
 
-#[test]
-fn takes_or_discards_finished_regular_and_stinger_results() {
+/// A world for [`take_loaded_objects`](object_block::take_loaded_objects): the load and stinger
+/// tasks in the states of the case's first two words. With `race`, another thread replaces the
+/// load task while the first task's state is read.
+fn take_world(e: &mut Engine, case: &Case, race: bool, seen: &Rc<Cell<usize>>) -> Vec<u32> {
     const DELETE_OLD_MESH: u32 = 0x0302_002c;
     const REF_COUNT: u32 = 4;
+    let world = World::new(e);
+    let block = world.blocks[0];
+    e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
+    for (i, holder) in [
+        BGSDistantObjectBlock::load_task,
+        BGSDistantObjectBlock::stinger_task,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let task = e.get(world.blocks[i], BGSDistantObjectBlock::load_task);
+        let state = case.word(i);
+        e.mem.set_u32(task.addr() + 0xc, state);
+        e.set(block, holder, if state == 0 { Ptr::NULL } else { task });
+        let mesh = shape(e);
+        let node = scene_object(e, &[]);
+        e.set(task, BGSDistantObjectBlockLoadTask::mesh, mesh);
+        e.set(task, BGSDistantObjectBlockLoadTask::scene_node, node);
+    }
+    if case.words() == [4, 0, 1] {
+        let old = shape(e);
+        e.mem.set_u32(old.addr() + REF_COUNT, 1);
+        e.set(block, BGSDistantObjectBlock::mesh, old);
+        with_slot(e, old, SLOT_DELETE_THIS, DELETE_OLD_MESH);
+        let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
+        let seen = seen.clone();
+        e.register_double(DELETE_OLD_MESH, move |e, words| {
+            assert_eq!(words, [old.addr()]);
+            e.set(block, BGSDistantObjectBlock::load_task, replacement);
+            e.mem.free(old.addr());
+            seen.set(seen.get() + 1);
+            Ret::default()
+        });
+    }
+    if race {
+        let task = e.get(block, BGSDistantObjectBlock::load_task);
+        let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
+        e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
+            if words[0] == task.addr() {
+                e.set(block, BGSDistantObjectBlock::load_task, replacement);
+            }
+            (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
+        });
+    }
+    vec![block.addr(), case.word(2)]
+}
+
+#[test]
+fn takes_or_discards_finished_regular_and_stinger_results() {
     let deletions = Rc::new(Cell::new(0));
     let seen = deletions.clone();
     Diff::new(entry!(
@@ -583,59 +634,33 @@ fn takes_or_discards_finished_regular_and_stinger_results() {
     .family(&DISTANT_TERRAIN)
     .family(&leaf::LEAVES)
     .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
     .family(&dispatch::DISPATCH)
-    .goes_by_address(CELL_REFS_DOUBLED)
     .inputs(&[Input::Of(&[0, 3, 4, 5]), Input::Of(&[0, 3, 4]), Input::Flag])
-    .setup(move |e, case| {
-        let world = World::new(e);
-        let block = world.blocks[0];
-        e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
-        for (i, holder) in [
-            BGSDistantObjectBlock::load_task,
-            BGSDistantObjectBlock::stinger_task,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let task = e.get(world.blocks[i], BGSDistantObjectBlock::load_task);
-            let state = case.word(i);
-            e.mem.set_u32(task.addr() + 0xc, state);
-            e.set(block, holder, if state == 0 { Ptr::NULL } else { task });
-            let mesh = shape(e);
-            let node = scene_object(e, &[]);
-            e.set(task, BGSDistantObjectBlockLoadTask::mesh, mesh);
-            e.set(task, BGSDistantObjectBlockLoadTask::scene_node, node);
-        }
-        if case.words() == [4, 0, 1] {
-            let old = shape(e);
-            e.mem.set_u32(old.addr() + REF_COUNT, 1);
-            e.set(block, BGSDistantObjectBlock::mesh, old);
-            with_slot(e, old, SLOT_DELETE_THIS, DELETE_OLD_MESH);
-            let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
-            let seen = seen.clone();
-            e.register_double(DELETE_OLD_MESH, move |e, words| {
-                assert_eq!(words, [old.addr()]);
-                e.set(block, BGSDistantObjectBlock::load_task, replacement);
-                e.mem.free(old.addr());
-                seen.set(seen.get() + 1);
-                Ret::default()
-            });
-        }
-        if case.words() == [5, 0, 1] {
-            let task = e.get(block, BGSDistantObjectBlock::load_task);
-            let replacement = e.get(world.blocks[2], BGSDistantObjectBlock::load_task);
-            e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
-                if words[0] == task.addr() {
-                    e.set(block, BGSDistantObjectBlock::load_task, replacement);
-                }
-                (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
-            });
-        }
-        vec![block.addr(), case.word(2)]
-    })
+    .setup(move |e, case| take_world(e, case, false, &seen))
     .run()
     .assert_same();
     assert!(deletions.get() > 0);
+}
+
+/// A finished load task taken while another thread replaces the block's load task during the state
+/// read (`00449110` doubled, so the cell refs family goes by address).
+#[test]
+fn takes_a_load_task_replaced_during_its_state_read() {
+    let seen = Rc::new(Cell::new(0));
+    Diff::new(entry!(
+        0x006f_6150,
+        object_block::take_loaded_objects(Ptr<BGSDistantObjectBlock>, bool)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&ai::AI)
+    .family(&dispatch::DISPATCH)
+    .goes_by_address(CELL_REFS_DOUBLED)
+    .inputs(&[Input::Of(&[5]), Input::Of(&[0]), Input::Of(&[1])])
+    .setup(move |e, case| take_world(e, case, true, &seen))
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -1350,6 +1375,69 @@ fn runs_load_task_with_file_lookup_failures_and_both_root_object_types() {
     assert_eq!(checked.get(), [3 * report.control_words.len(); 7]);
 }
 
+/// A world for [`finish_load_task`](object_block::finish_load_task) by the case's seed: a mesh or
+/// none, cancelled or not, the block gone (5), a mesh that is no segmented shape (1). With `race`,
+/// another thread hands the task another block and mesh while its state is read.
+fn finish_world(e: &mut Engine, case: &Case, race: bool, seen: &Rc<Cell<usize>>) -> Vec<u32> {
+    let world = World::new(e);
+    let block = world.blocks[0];
+    let task = e.get(block, BGSDistantObjectBlock::load_task);
+    let seed = case.word(0);
+    let mesh = shape(e);
+    e.set(
+        task,
+        BGSDistantObjectBlockLoadTask::mesh,
+        if seed < 3 { mesh } else { Ptr::NULL },
+    );
+    e.set(
+        task,
+        BGSDistantObjectBlockLoadTask::canceled,
+        u8::from(seed == 2 || seed == 4),
+    );
+    if seed == 5 {
+        e.set(task, BGSDistantObjectBlockLoadTask::block, Ptr::NULL);
+    }
+    e.set(task, BGSDistantObjectBlockLoadTask::level, 16);
+    e.set(task, BGSDistantObjectBlockLoadTask::x, (-31i32) as u32);
+    e.set(task, BGSDistantObjectBlockLoadTask::y, 83);
+    e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
+    e.set(
+        world.manager,
+        BGSTerrainManager::needs_immediate_update,
+        0x6b,
+    );
+    if race {
+        let replacement = world.blocks[1];
+        let manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
+        let replacement_mesh = shape(e);
+        e.set(world.children[1], BGSTerrainNode::manager, manager);
+        e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
+            if words[0] == task.addr() {
+                e.set(task, BGSDistantObjectBlockLoadTask::block, replacement);
+                e.set(task, BGSDistantObjectBlockLoadTask::mesh, replacement_mesh);
+            }
+            (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
+        });
+    }
+    if seed == 1 {
+        with_slot(e, mesh, SLOT_AS_SEGMENTED_TRI_SHAPE, NOT_SEGMENTED_SHAPE);
+    }
+    e.register(NOT_SEGMENTED_SHAPE, |_, _| 0u32.into_ret());
+    let seen = seen.clone();
+    e.register_double(PRINT_WARNING, move |e, a| {
+        assert_eq!(seed, 1);
+        assert_eq!(a, &[0x0106_dc70, 16, (-31i32) as u32, 83]);
+        assert_eq!(
+            e.get(world.manager, BGSTerrainManager::needs_immediate_update),
+            1
+        );
+        assert_eq!(e.get(block, BGSDistantObjectBlock::mesh), mesh);
+        seen.set(seen.get() + 1);
+        Ret::default()
+    });
+    vec![task.addr()]
+}
+
 #[test]
 fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
     let messages = Rc::new(Cell::new(0));
@@ -1363,71 +1451,35 @@ fn finishes_tasks_with_meshes_empty_files_and_cancellations() {
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)
     .family(&ai::AI)
+    .family(&cell_refs::CELL_REFS)
     .family(&game_update::GAME_UPDATE)
-    .goes_by_address(CELL_REFS_DOUBLED)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
-    .setup(move |e, case| {
-        let world = World::new(e);
-        let block = world.blocks[0];
-        let task = e.get(block, BGSDistantObjectBlock::load_task);
-        let seed = case.word(0);
-        let mesh = shape(e);
-        e.set(
-            task,
-            BGSDistantObjectBlockLoadTask::mesh,
-            if seed < 3 { mesh } else { Ptr::NULL },
-        );
-        e.set(
-            task,
-            BGSDistantObjectBlockLoadTask::canceled,
-            u8::from(seed == 2 || seed == 4),
-        );
-        if seed == 5 {
-            e.set(task, BGSDistantObjectBlockLoadTask::block, Ptr::NULL);
-        }
-        e.set(task, BGSDistantObjectBlockLoadTask::level, 16);
-        e.set(task, BGSDistantObjectBlockLoadTask::x, (-31i32) as u32);
-        e.set(task, BGSDistantObjectBlockLoadTask::y, 83);
-        e.set(block, BGSDistantObjectBlock::done_loading, 0x6b);
-        e.set(
-            world.manager,
-            BGSTerrainManager::needs_immediate_update,
-            0x6b,
-        );
-        if seed == 0 {
-            let replacement = world.blocks[1];
-            let manager = Ptr::new(storage(e, BGSTerrainManager::SIZE));
-            let replacement_mesh = shape(e);
-            e.set(world.children[1], BGSTerrainNode::manager, manager);
-            e.register_double(TASK_STATE_AT_LEAST_4, move |e, words| {
-                if words[0] == task.addr() {
-                    e.set(task, BGSDistantObjectBlockLoadTask::block, replacement);
-                    e.set(task, BGSDistantObjectBlockLoadTask::mesh, replacement_mesh);
-                }
-                (e.mem.u32(words[0] + 0xc) as i32 >= 4).into_ret()
-            });
-        }
-        if seed == 1 {
-            with_slot(e, mesh, SLOT_AS_SEGMENTED_TRI_SHAPE, NOT_SEGMENTED_SHAPE);
-        }
-        e.register(NOT_SEGMENTED_SHAPE, |_, _| 0u32.into_ret());
-        let seen = seen.clone();
-        e.register_double(PRINT_WARNING, move |e, a| {
-            assert_eq!(seed, 1);
-            assert_eq!(a, &[0x0106_dc70, 16, (-31i32) as u32, 83]);
-            assert_eq!(
-                e.get(world.manager, BGSTerrainManager::needs_immediate_update),
-                1
-            );
-            assert_eq!(e.get(block, BGSDistantObjectBlock::mesh), mesh);
-            seen.set(seen.get() + 1);
-            Ret::default()
-        });
-        vec![task.addr()]
-    })
+    .setup(move |e, case| finish_world(e, case, false, &seen))
     .run();
     report.assert_same();
     assert_eq!(messages.get(), 3 * report.control_words.len());
+}
+
+/// A finished task whose block and mesh another thread replaces during its state read (`00449110`
+/// doubled, so the cell refs family goes by address).
+#[test]
+fn finishes_a_task_replaced_during_its_state_read() {
+    let seen = Rc::new(Cell::new(0));
+    Diff::new(entry!(
+        0x006f_73d0,
+        object_block::finish_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&scene::SCENE)
+    .family(&dispatch::DISPATCH)
+    .family(&ai::AI)
+    .family(&game_update::GAME_UPDATE)
+    .goes_by_address(CELL_REFS_DOUBLED)
+    .inputs(&[Input::Of(&[0])])
+    .setup(move |e, case| finish_world(e, case, true, &seen))
+    .run()
+    .assert_same();
 }
 
 const ATTACH_CHILD: u32 = 0x0302_000c;

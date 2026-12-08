@@ -19,10 +19,10 @@
 //! rounds to the running thread's precision (24 bits on main) and nowhere else.
 
 use super::{extra_list, queue, FAMILY};
+use crate::native::{float_precision, round_to_24_bits};
 use crate::{crt, dispatch, lockfree};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
-use engine_core::x87::x87_mul;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// This module's functions, by exe address.
@@ -148,7 +148,13 @@ pub fn timer_reset(e: &mut Engine, this: u32, seconds: f32) {
     let now = e.call(GET_TIMER, &args![]).u64();
     e.mem.set_u64(this.wrapping_add(TIMER_START), now);
     let scale = e.mem.u32(TIMER_SCALE);
-    let product = x87_mul(f64::from(seconds), f64::from(f32::from_bits(scale)));
+    // Two floats' product is exact in a double; `FMUL` then rounds it to the thread's precision.
+    let product = f64::from(seconds) * f64::from(f32::from_bits(scale));
+    let product = if float_precision() {
+        round_to_24_bits(product)
+    } else {
+        product
+    };
     let ticks = typed_call!(crt::FAMILY, 0x00ec_62f6, crt::math::ftol2_x87(e, product));
     e.mem.set_u64(this.wrapping_add(TIMER_LIMIT), ticks);
 }

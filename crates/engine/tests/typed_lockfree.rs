@@ -16,6 +16,8 @@ use engine_typed::lockfree::{
     self, holder, iface, instances, manager, map, node, queue, string_map, task_map,
 };
 use engine_typed::{ai, crt};
+use std::cell::Cell;
+use std::rc::Rc;
 
 /// Where the test's map functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_1000;
@@ -3139,6 +3141,83 @@ fn name(e: &mut Engine, k: u32) -> u32 {
     at
 }
 
+/// Where the string world's key slots stand in (`STRING_VT_FN + slot`).
+const STRING_VT_FN: u32 = 0x00ff_3000;
+/// The names in the string world's buckets, lower case as the maps keep them: two the test names
+/// reach in another case (1, 2) and one no test name reaches.
+const STORED_NAMES: &[&[u8]] = &[
+    b"meshes\\a.nif\0",
+    b"meshes\\armor\\helmet.nif\0",
+    b"textures\\b.dds\0",
+];
+
+/// The text at `at`, without its terminator.
+fn text_at(e: &Engine, at: u32) -> Vec<u8> {
+    (at..)
+        .map(|a| e.mem.u8(a))
+        .take_while(|&b| b != 0)
+        .collect()
+}
+
+/// The bucket of a text in the string world: its bytes' sum by the bucket count.
+fn text_bucket(text: &[u8], buckets: u32) -> u32 {
+    text.iter().map(|&b| u32::from(b)).sum::<u32>() % buckets
+}
+
+/// The world with text keys: its map's key slots read the texts (the bucket of a text, a new
+/// node's own copy of it, the order and equality of two texts), and its buckets hold
+/// [`STORED_NAMES`] in order. `hits` counts the keys found equal.
+fn string_world(e: &mut Engine, tls_set: bool, hits: &Rc<Cell<u32>>) -> World {
+    let w = world(e, tls_set);
+    let vt = e.mem.alloc(0x88);
+    for slot in (0..0x88).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+    }
+    for slot in [0x24, 0x2c, 0x34, 0x38] {
+        e.mem.set_u32(vt + slot, STRING_VT_FN + slot);
+    }
+    e.mem.set_u32(w.map, vt);
+    e.register(STRING_VT_FN + 0x24, |e, a| {
+        let buckets = e.mem.u32(a[0] + 8);
+        ret(text_bucket(&text_at(e, a[1]), buckets))
+    });
+    e.register(STRING_VT_FN + 0x2c, |e, a| {
+        let text = text_at(e, a[1]);
+        let copy = e.mem.alloc(text.len() as u32 + 1);
+        for (i, b) in (0u32..).zip(&text) {
+            e.mem.set_u8(copy + i, *b);
+        }
+        ret(copy)
+    });
+    e.register(STRING_VT_FN + 0x34, |e, a| {
+        ret(u32::from(text_at(e, a[1]) >= text_at(e, a[2])))
+    });
+    let hits = hits.clone();
+    e.register_double(STRING_VT_FN + 0x38, move |e, a| {
+        let equal = text_at(e, a[1]) == text_at(e, a[2]);
+        if equal {
+            hits.set(hits.get() + 1);
+        }
+        ret(u32::from(equal))
+    });
+    for b in 0..NUM_BUCKETS {
+        e.mem.set_u32(w.buckets + 4 * b, 0);
+    }
+    let mut stored: Vec<&[u8]> = STORED_NAMES.to_vec();
+    stored.sort();
+    for bytes in stored.into_iter().rev() {
+        let key = e.mem.alloc(bytes.len() as u32);
+        for (i, b) in (0u32..).zip(bytes) {
+            e.mem.set_u8(key + i, *b);
+        }
+        let slot = w.buckets + 4 * text_bucket(&bytes[..bytes.len() - 1], NUM_BUCKETS);
+        let head = e.mem.u32(slot);
+        let n = node(e, key, head);
+        e.mem.set_u32(slot, n);
+    }
+    w
+}
+
 /// The string maps' members: the C runtime's `tolower`, `strcmp` and `strlen` and `operator new`
 /// native too, as in play.
 trait StringCase {
@@ -3169,10 +3248,12 @@ fn string_copy_key() {
         .assert_same();
 }
 
-/// Each name, and a key of the world's buckets written lower case: the lower-cased copy reaches
-/// the map's lookup whatever the case.
+/// Each name against the string world: the lower-cased copy finds the stored name whatever the
+/// case (1, and 2 written in mixed case), and misses the rest.
 #[test]
 fn string_find_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
     Diff::new(entry!(
         0x0044_93d0,
         string_map::find_lowercase(Ptr<_>, u32, u32) -> u8
@@ -3180,8 +3261,8 @@ fn string_find_lowercase() {
     .string_case()
     .translation_calls_plainly(&[0x006e_c9b0])
     .inputs(&[Input::Of(NAME_INDICES), Input::Flag])
-    .setup(|e, case| {
-        let w = world(e, case.word(1) != 0);
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(1) != 0, &seen);
         let text = name(e, case.word(0));
         let out = e.mem.alloc(4);
         e.mem.set_u32(out, 0x5a5a_5a5a);
@@ -3189,18 +3270,23 @@ fn string_find_lowercase() {
     })
     .run()
     .assert_same();
+    assert!(hits.get() > 0, "no name was found");
 }
 
+/// Each name added to the string world, replacing or not: a stored name (1, 2) is there already,
+/// the rest are new.
 #[test]
 fn string_add_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
     Diff::new(entry!(
         0x0044_9460,
         string_map::add_lowercase(Ptr<_>, u32, u32, u8) -> u8
     ))
     .string_case()
     .inputs(&[Input::Of(NAME_INDICES), Input::Flag, Input::Flag])
-    .setup(|e, case| {
-        let w = world(e, case.word(2) != 0);
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(2) != 0, &seen);
         let text = name(e, case.word(0));
         let word = e.mem.alloc(4);
         e.mem.set_u32(word, 0x1234_5678);
@@ -3208,22 +3294,27 @@ fn string_add_lowercase() {
     })
     .run()
     .assert_same();
+    assert!(hits.get() > 0, "no name was there already");
 }
 
+/// Each name removed from the string world: the stored names (1, 2) go, the rest miss.
 #[test]
 fn string_remove_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
     Diff::new(entry!(
         0x0044_97f0,
         string_map::remove_lowercase(Ptr<_>, u32) -> u8
     ))
     .string_case()
     .inputs(&[Input::Of(NAME_INDICES), Input::Flag])
-    .setup(|e, case| {
-        let w = world(e, case.word(1) != 0);
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(1) != 0, &seen);
         vec![w.map, name(e, case.word(0))]
     })
     .run()
     .assert_same();
+    assert!(hits.get() > 0, "no name was removed");
 }
 
 #[test]
