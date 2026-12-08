@@ -3755,6 +3755,7 @@ fn task_group_initialize() {
             e.register_double(0x00b0_0ae0, move |_, _| ret(start));
             vec![task]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0a80, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -3770,6 +3771,7 @@ fn task_group_destroy() {
             e.register(0x00b0_0c20, |_, _| ret(0));
             vec![0x4567]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
         .run()
         .assert_same();
 }
@@ -21785,6 +21787,7 @@ fn pb_build() {
         e.map(0, 0x1000);
         vec![this, case.word(0), case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -26604,6 +26607,7 @@ fn tds_search_run() {
         let (search, points, links) = tds_loop_case(e, case, case.word(0));
         vec![search, points, links, u32::from(case.word(1) != 0)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -26659,6 +26663,7 @@ fn tds_build_node_path() {
                 case.word(4),
             ]
         })
+        .goes_by_address(&[0x00b0_0a00])
         .run()
         .assert_same();
     }
@@ -29666,6 +29671,7 @@ fn infos_run() {
         e.mem.set_u32(this + 0x2048, best);
         vec![this, case.word(0), case.word(1), case.word(2)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -29724,6 +29730,7 @@ fn infos_run_from_locations() {
             case.word(11),
         ]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -31692,6 +31699,7 @@ fn fn_006d2c80_covered_move() {
         e.mem.set_u32(node + 4, request + 0x34); // the node's location: the destination
         vec![request, solution]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -32910,6 +32918,7 @@ fn pathfind_paths_build_low_path() {
         embed_array(e, path + 0x10, 0, 0, 0);
         vec![from, to, path, case.word(3), case.word(4)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -34485,6 +34494,7 @@ fn manager_initialize() {
             });
             vec![e.mem.alloc(0x1a4)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0a80, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -34501,6 +34511,7 @@ fn check_tasklet_group() {
             e.register_double(0x00b0_0ae0, move |_, _| ret(check));
             vec![e.mem.alloc(0x20)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -34518,6 +34529,7 @@ fn manager_release() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
         .run()
         .assert_same();
 }
@@ -34535,6 +34547,7 @@ fn flush_tasklet_group() {
         batch24c_stubs(e);
         vec![e.mem.alloc(0x20)]
     })
+    .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0])
     .run()
     .assert_same();
 }
@@ -34909,6 +34922,7 @@ fn hand_tasks_on() {
             e.mem.set_u32(manager + 0x128, 0x5678);
             vec![manager]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -35600,6 +35614,7 @@ fn queue_task() {
             e.mem.set_u32(task, vt);
             vec![obstacle_manager(e, 0), task]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -35675,6 +35690,7 @@ fn tasklet_group_add() {
             });
             vec![e.mem.alloc(8), case.word(0), u32::from(case.word(1) as u8)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -37056,6 +37072,7 @@ fn pb26_build_nav_mesh_info_path() {
         }
         vec![this, case.word(0), case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -37083,6 +37100,7 @@ fn pb26_build_teleport_door_path() {
         }
         vec![this]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -37163,6 +37181,7 @@ fn pb26_build_nav_mesh_info_path_in_space() {
         };
         vec![this, start, goal, space, door]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -52137,6 +52156,7 @@ fn b28_run_pov_search() {
             e.call(0x006a_18b0, &[this + 0x20e8]);
             vec![this, start, goal, triangles, request, solution]
         })
+        .goes_by_address(&[0x00b0_0a00])
         .run()
         .assert_same();
     }
@@ -52195,6 +52215,7 @@ fn b28_run_search() {
         let links = array(e, links_data, 1, 0x40);
         vec![this, nodes, links, case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -53996,6 +54017,7 @@ fn pov29_run() {
     // once where the x87 kept a wider result) is ADR-0014's tolerated ulp.
     .float_ulps(4)
     .setup(pov29_run_args)
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -55503,6 +55525,7 @@ fn smoother_run_search() {
         let links = link_array(e, 0, 4);
         vec![s, nodes, links, case.word(3)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }

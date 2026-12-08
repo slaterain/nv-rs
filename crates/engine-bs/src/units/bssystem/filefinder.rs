@@ -141,7 +141,7 @@ pub fn fn_00afe0d0(
             path
         };
         e.call(STRCPY_S, &args![local, PATH_BUFFER_SIZE, source]);
-        let found = fn_00afe220(e, this, local, flags, extra);
+        let found = e.call(0x00af_e220, &args![this, local, flags, extra]).u32();
         if !out.is_null() {
             if found == 0 {
                 e.mem.set_u8(out.addr(), 0);
@@ -177,8 +177,9 @@ const FOUND_PATH_SIZE: u32 = 0x310;
 /// `FileFinder::GetFile_ov2` (Xbox PDB; cdecl, four words): answers a file
 /// object for `path`, or null; null too while there is no `FileFinder`
 /// (`011f81dc`). Open mode 1 constructs a `BSFile` for `path` directly
-/// (0x158 bytes from the memory manager; null when that fails) without
-/// opening it. Any other mode looks the path up ([`fn_00afe0d0`] with
+/// (0x158 bytes from the memory manager; null when that fails); its
+/// constructor still opens a short name (`00afdf9e` -> `00aff300` at
+/// `00b00389`), only the vtable +0x20 open of the other modes is skipped. Any other mode looks the path up ([`fn_00afe0d0`] with
 /// flags 0): in an archive (2) the answer is
 /// `ArchiveManager::GetFile(found, passed, extra)`; a loose file (1) gets a
 /// `BSFile` for the found path, opened through vtable +0x20 with `(0, 0)`;
@@ -211,7 +212,9 @@ pub fn file_finder_get_file_ov2(
         return result;
     }
     e.with_stack(FOUND_PATH_SIZE, |e, found_path| {
-        let found = fn_00afe0d0(e, Ptr::new(finder), path, found_path, 0, extra);
+        let found = e
+            .call(0x00af_e0d0, &args![finder, path, found_path, 0u32, extra])
+            .u32();
         if found == 0 {
             return;
         }
@@ -244,7 +247,8 @@ pub fn file_finder_get_file_ov2(
 /// `FileFinder::GetFile` (Xbox PDB; cdecl, three words):
 /// [`file_finder_get_file_ov2`] with `extra` 0xffff.
 pub fn file_finder_get_file(e: &mut Engine, path: Ptr, mode: u32, passed: u32) -> u32 {
-    file_finder_get_file_ov2(e, path, mode, passed, 0xffff)
+    e.call(0x00af_df20, &args![path, mode, passed, 0xffffu32])
+        .u32()
 }
 
 /// `strstr` (`00ec7750`, cdecl) and the one-character patterns `"*"` and
@@ -334,14 +338,16 @@ const LIST_ADD_NAME: u32 = 0x005a_e3d0;
 /// Unnamed in the engine map (thiscall on the finder, two words): [`fn_00afe220`] with
 /// `path`, `flags` and 0xFFFF, whose answer it passes on.
 pub fn fn_00afe1f0(e: &mut Engine, this: Ptr<FileFinder>, path: Ptr, flags: u32) -> u32 {
-    fn_00afe220(e, this, path, flags, 0xffff)
+    e.call(0x00af_e220, &args![this, path, flags, 0xffffu32])
+        .u32()
 }
 
 // Translated from 00afe400 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (cdecl, two words): `FileFinder::BuildFileList` with
 /// `pattern`, `second`, 0xFFFF and no list, whose answer it passes on.
 pub fn fn_00afe400(e: &mut Engine, pattern: Ptr, second: u32) -> u32 {
-    file_finder_build_file_list(e, pattern, second, 0xffff, 0)
+    e.call(0x00af_e420, &args![pattern, second, 0xffffu32, 0u32])
+        .u32()
 }
 
 // Translated from 00afe5b0 (decompiled, FalloutNV.exe 1.4.0.525)

@@ -8,6 +8,7 @@
 
 use super::layout::NavMeshTriangle;
 use super::{double_global, float, float_global, real, FAMILY};
+use crate::archives;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -182,7 +183,6 @@ const EMPTY_DTOR: u32 = 0x0048_3710;
 const NODE_HEAP_DTOR: u32 = 0x0098_2610;
 const NODE_MAP_CTOR: u32 = 0x006b_3de0;
 const QUEUE_CTOR: u32 = 0x006b_9470;
-const TASKLET_MANAGER: u32 = 0x00b0_0a00;
 const THREAD_ID: u32 = 0x0040_fc90;
 const BUILD_PATH: u32 = 0x006b_3cb0;
 const ARRAY_RESIZE: u32 = 0x009f_6540;
@@ -1204,7 +1204,11 @@ pub fn set_size(e: &mut Engine, this: Ptr, count: u32, shrink: u8) {
 /// (`006b3cb0(this, node, first, second)`).
 pub fn run_search(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best: u8) -> bool {
     let base = this.addr();
-    let manager = e.call(TASKLET_MANAGER, &args![]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let word = e.call(THREAD_ID, &args![]).u32();
     let tasklet = e.vcall(manager, 0xc, &args![word]).u8();
     e.mem.set_u8(base + RUNNING_IN_TASKLET, tasklet);

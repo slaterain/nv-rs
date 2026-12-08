@@ -7,6 +7,11 @@
 //!
 //! - [`lookup`]: the walk (`00af6910`), an archive's test of its directories (`00afdc00`) and a
 //!   directory's test of its file entries (`00afdbc0`).
+//! - [`files`]: `BSFile`, the buffered file stream (construct, read, write, seek, close).
+//! - [`finder`]: the file finder (`GetFile`, the search-path walk, file lists, path hashes).
+//! - [`search_paths`]: search paths and lists, the file cache, the system file's members and the
+//!   archive record byte swaps.
+//! - [`tasklets`]: the tasklet manager's task groups and hooks.
 //!
 //! Reached: `00af6910` by address from the two `GetFileIndex` virtuals (`0043bfe0`, `006fc440`),
 //! the model loader and the distant terrain chunks, and from `00af6340` (`GetFile`'s step);
@@ -24,15 +29,19 @@ pub mod archive_object;
 pub mod extension;
 pub mod file_list;
 pub mod file_queries;
+pub mod files;
 pub mod find;
 pub mod find_file;
+pub mod finder;
 pub mod invalidation;
 pub mod lookup;
 pub mod opening;
 pub mod paths;
 pub mod registry;
+pub mod search_paths;
 pub mod settings;
 pub mod tables;
+pub mod tasklets;
 
 /// This family's bit: what each `typed_call!` of it names (32, the first id of the widened flag
 /// word; the ids below it are taken or held).
@@ -52,7 +61,7 @@ pub static ARCHIVES: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x00af_dbc0, lookup::directory_holds(u32, u32) -> bool),
         entry!(0x00af_dc00, lookup::archive_holds(Ptr, u32) -> bool),
         entry!(0x00af_6910, lookup::owner_of(Ptr, u32) -> u32),
@@ -111,5 +120,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_9c50, find::find_directory(Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x00af_a120, find::find_file(Ptr, u32, Ptr, Ptr, Ptr, bool) -> bool),
         entry!(0x00af_a6e0, find::find_entry(Ptr, Ptr, Ptr, Ptr) -> u32),
-    ]
+    ];
+    all.extend(files::funcs());
+    all.extend(finder::funcs());
+    all.extend(search_paths::funcs());
+    all.extend(tasklets::funcs());
+    all
 }
