@@ -1,7 +1,7 @@
-//! The differential tests of `engine_typed::archives::paths` against the translations: the byte
-//! swaps of archive records, the search-path list and the single search path, the file cache, the
-//! `BSFile` constructor, the `BSSystemFile` wrappers and the `DeleteFileA`/`CopyFileA` answers, and
-//! the archive manager's trim of a file name.
+//! The differential tests of `engine_typed::archives::search_paths` against the translations: the
+//! byte swaps of archive records, the search-path list and the single search path, the file cache,
+//! the `BSFile` constructor, the `BSSystemFile` wrappers and the `DeleteFileA`/`CopyFileA` answers,
+//! and the archive manager's trim of a file name.
 //!
 //! What stands in: every callee, each answering the word the case puts in its slot of the answer
 //! page (so the answers vary across cases), and the C runtime's string functions, which do their
