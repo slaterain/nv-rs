@@ -83,6 +83,8 @@ const NODE_3D: u32 = CONTROL;
 const SCRIPTS_ANSWER: u32 = CONTROL + 4;
 const TES_ACCEPTS: u32 = CONTROL + 8;
 const PRIORITY: u32 = CONTROL + 0xc;
+/// The cell's list head while it is out of sight ([`stand_ins`]).
+const LIST_ASIDE: u32 = CONTROL + 0x10;
 /// What the script run manager's instance answers (never read).
 const MANAGER: u32 = 0x0123_4560;
 
@@ -105,7 +107,7 @@ const DOUBLES: [u32; 19] = [
     0x0054_5cf0, // TESObjectCELL::Load3D
     0x0054_c740, // the cell's scripts
     0x0054_df30, // the test after them
-    0x0055_0c60, // its answer's step
+    0x0086_7e30, // the game's time, which 00550c60 reads
     0x0045_3490, // TES's test of the cell
     0x0043_d410, // the vector constructor
     0x00a5_9c60, // the 3D's translation
@@ -178,7 +180,24 @@ fn stand_ins(e: &mut Engine) {
     }
     e.register(0x0054_5cf0, |e, _| ret(e.mem.u32(NODE_3D)));
     e.register(0x0054_df30, |e, _| ret(e.mem.u32(SCRIPTS_ANSWER)));
-    e.register(0x0045_3490, |e, _| ret(e.mem.u32(TES_ACCEPTS)));
+    // The cell's scripts put the cell's list head aside and `TES`'s test puts it back, so the steps
+    // between, `0054df30` and `00550c60` (which walks the list and has its own test), see an empty
+    // cell.
+    e.register(0x0054_c740, |e, a| {
+        for i in 0..2 {
+            let word = e.mem.u32(a[0] + 0xac + 4 * i);
+            e.mem.set_u32(LIST_ASIDE + 4 * i, word);
+            e.mem.set_u32(a[0] + 0xac + 4 * i, 0);
+        }
+        Ret::default()
+    });
+    e.register(0x0045_3490, |e, a| {
+        for i in 0..2 {
+            let word = e.mem.u32(LIST_ASIDE + 4 * i);
+            e.mem.set_u32(a[1] + 0xac + 4 * i, word);
+        }
+        ret(e.mem.u32(TES_ACCEPTS))
+    });
     e.register(0x0045_8be0, |e, _| ret(e.mem.u32(PRIORITY)));
     // The cast: the word its object keeps (null for none, as the exe's).
     e.register(0x00ec_43fb, |e, a| {
@@ -359,6 +378,8 @@ fn references_after_load() {
     .family(&CELL_REFS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
+    // `00550c60`'s cell lock (the game update family's), a stand-in here.
+    .goes_by_address(&[0x0054_1ac0, 0x0054_1ae0])
     // The model loader's queue runs as itself: its other families' calls by address, its in-place
     // calls ignored.
     .goes_by_address(&[0x0040_b460, 0x008d_6f30])
