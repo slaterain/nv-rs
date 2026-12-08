@@ -565,7 +565,7 @@ fn script(d: &mut Draw, id: u32, closed: bool) -> Vec<Record> {
         if d.next(3) == 0 {
             s.push(group(0x300, id, 9));
         }
-        for _ in 0..d.next(7) {
+        for _ in 0..d.next(10) {
             let form_id = (0x0100_0000 + 0x100 * d.next(4)) | d.next(0x80);
             let flags = [0, 0x20, 0x6b6b_6b6b, 0x6b6b_6b4b][d.next(4) as usize];
             let size = 0x20 + d.next(0x40);
@@ -607,7 +607,7 @@ fn file(e: &mut Engine, d: &mut Draw, id: u32, closed: bool) -> u32 {
         if kind == 1 { 0x6b6b_6b6a } else { 0x6b6b_6b6b },
     );
     e.mem.set_u32(f + F_NO_THREAD, u32::from(d.next(6) == 0));
-    let masters = if d.next(3) == 0 { 0x0a00_0001 } else { 0 };
+    let masters = if d.next(2) == 0 { 0x0a00_0001 } else { 0 };
     e.mem.set_u32(f + F_MASTERS, masters);
     e.mem.set_u32(f + F_MASTERS + 4, 0);
     e.mem.set_u32(f + F_OFFSET_OK, u32::from(d.next(3) != 0));
