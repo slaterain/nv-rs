@@ -46,7 +46,8 @@ const IGNORED: [u32; 25] = [
     0x0064_db20,
 ];
 
-/// The test's words: the counters of `_invalid_parameter_noinfo`, the length error and the frees.
+/// The test's words: the counters of `_invalid_parameter_noinfo`, the length error's throw
+/// (`0065f640` is the face family's, through `_CxxThrowException`) and the frees.
 const TEST: u32 = 0x0300_0000;
 const INVALID: u32 = TEST;
 const LENGTH_ERRORS: u32 = TEST + 4;
@@ -76,7 +77,7 @@ fn counted(e: &mut Engine, at: u32) -> Ret {
 fn stand_ins(e: &mut Engine) {
     e.map(TEST, 0x1000);
     e.register(0x00ec_7c56, |e, _| counted(e, INVALID));
-    e.register(0x0065_f640, |e, _| counted(e, LENGTH_ERRORS));
+    e.register(0x00ec_7894, |e, _| counted(e, LENGTH_ERRORS));
     e.register(0x0049_68b0, |e, a| {
         e.mem.set_u32(a[0] + 4, 0);
         ret(a[0])

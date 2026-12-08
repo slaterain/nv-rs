@@ -11,11 +11,36 @@
 //! file and the virtuals it meets; the converter's `in`, `out` and `unshift` take their result and
 //! how much they produce and consume from it too (an empty queue answers -1: an end of file, a
 //! failed conversion). The `.rdata` and `.data` words the code reads are mapped and given values.
+//!
+//! The string helpers and the character allocation doubled here are the face family's own
+//! ([`STOOD_IN`]): the tests name the family without them ([`FACE`]), so their doubles run on both
+//! sides.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
+use engine_core::typed::{Family, Threads};
 use engine_typed::facegen::{self, streambuf};
+
+/// The face family's functions of other units this test doubles: the character allocation
+/// (`0065f7a0`), the string's append of copies (`00aadeb0`) and its fill (`00ad0360`).
+const STOOD_IN: [u32; 3] = [0x0065_f7a0, 0x00aa_deb0, 0x00ad_0360];
+
+/// The face family but [`STOOD_IN`], under the family's id.
+static FACE: Family = Family {
+    name: "facegen",
+    id: facegen::FAMILY,
+    past_gate: true,
+    threads: Threads::Both,
+    stage2: false,
+    funcs: face_but_stood_in,
+};
+
+fn face_but_stood_in() -> Vec<(u32, AbiFn)> {
+    let mut funcs = (facegen::FACEGEN.funcs)();
+    funcs.retain(|(addr, _)| !STOOD_IN.contains(addr));
+    funcs
+}
 
 const EOF: u32 = 0xffff_ffff;
 
@@ -453,7 +478,7 @@ fn writing(e: &mut Engine, room: i32) -> u32 {
 #[test]
 fn streambuf_init_points_the_areas_at_the_buffer() {
     Diff::new(entry!(0x00ad_0720, streambuf::streambuf_init(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case: &Case| {
             world(e);
@@ -476,7 +501,7 @@ fn streambuf_init_points_the_areas_at_the_buffer() {
 #[test]
 fn streambuf_construct_makes_the_locale() {
     Diff::new(entry!(0x00ad_0630, streambuf::streambuf_construct(Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, EOF])])
         .setup(|e, case: &Case| {
             world(e);
@@ -511,7 +536,7 @@ fn with_holder(e: &mut Engine, kind: u32) -> u32 {
 #[test]
 fn streambuf_destroy_releases_the_locale() {
     Diff::new(entry!(0x00ac_b6b0, streambuf::streambuf_destroy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| vec![with_holder(e, case.word(0))])
         .run()
@@ -524,7 +549,7 @@ fn streambuf_deleting_destructor_frees_by_the_flag() {
         0x00ac_e030,
         streambuf::streambuf_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 3])])
     .setup(|e, case: &Case| vec![with_holder(e, case.word(0)), case.word(1)])
     .run()
@@ -534,7 +559,7 @@ fn streambuf_deleting_destructor_frees_by_the_flag() {
 #[test]
 fn streambuf_sgetc_reads_or_underflows() {
     Diff::new(entry!(0x00ac_a9f0, streambuf::sgetc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| {
             let b = reading(e, [-1, 3, 0, 0][case.word(0) as usize]);
@@ -551,7 +576,7 @@ fn streambuf_sgetc_reads_or_underflows() {
 #[test]
 fn streambuf_eof_of_one() {
     Diff::new(entry!(0x00ac_b7d0, streambuf::eof_of_one(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 0x41])])
         .setup(|e, case: &Case| {
             world(e);
@@ -564,7 +589,7 @@ fn streambuf_eof_of_one() {
 #[test]
 fn streambuf_eof_of_none() {
     Diff::new(entry!(0x00ac_b7e0, streambuf::eof_of_none(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             world(e);
             vec![buffer(e, 0x50)]
@@ -576,7 +601,7 @@ fn streambuf_eof_of_none() {
 #[test]
 fn streambuf_uflow_underflows_then_takes() {
     Diff::new(entry!(0x00ac_b7f0, streambuf::uflow(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[EOF, 0x61])])
         .setup(|e, case: &Case| {
             let b = reading(e, 2);
@@ -590,7 +615,7 @@ fn streambuf_uflow_underflows_then_takes() {
 #[test]
 fn streambuf_xsgetn_forwards_to_its_slot() {
     Diff::new(entry!(0x00ac_b850, streambuf::xsgetn(Ptr, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             let b = reading(e, 2);
             queue(e, &[7]);
@@ -603,7 +628,7 @@ fn streambuf_xsgetn_forwards_to_its_slot() {
 #[test]
 fn streambuf_xsgetn_s_copies_then_takes_one_at_a_time() {
     Diff::new(entry!(0x00ac_b880, streambuf::xsgetn_s(Ptr, u32, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The characters in the get area: none (no read pointer), none, three.
             Input::Of(&[3, 0, 0xffff_ffff]),
@@ -624,7 +649,7 @@ fn streambuf_xsgetn_s_copies_then_takes_one_at_a_time() {
 #[test]
 fn streambuf_xsputn_copies_then_overflows() {
     Diff::new(entry!(0x00ac_b9b0, streambuf::xsputn(Ptr, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The room in the put area: three, none, no write pointer.
             Input::Of(&[3, 0, 0xffff_ffff]),
@@ -649,7 +674,7 @@ fn streambuf_default_seekoff_is_the_bad_position() {
         0x00ac_bae0,
         streambuf::default_seekoff(Ptr, Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         world(e);
         let b = buffer(e, 0x50);
@@ -666,7 +691,7 @@ fn streambuf_default_seekpos_is_the_bad_position() {
         0x00ac_bb20,
         streambuf::default_seekpos(Ptr, Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         world(e);
         let b = buffer(e, 0x50);
@@ -680,7 +705,7 @@ fn streambuf_default_seekpos_is_the_bad_position() {
 #[test]
 fn streambuf_default_setbuf_is_this() {
     Diff::new(entry!(0x00ac_bb60, streambuf::default_setbuf(Ptr, u32, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             world(e);
             vec![buffer(e, 0x50), 1, 2]
@@ -692,7 +717,7 @@ fn streambuf_default_setbuf_is_this() {
 #[test]
 fn streambuf_snextc_moves_on_or_takes_one() {
     Diff::new(entry!(0x00ac_e7d0, streambuf::snextc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // Three left, one left (taken, then `underflow`), none (`uflow` gives -1 or a
             // character, then `underflow`).
@@ -716,7 +741,7 @@ fn streambuf_snextc_moves_on_or_takes_one() {
 #[test]
 fn streambuf_sbumpc_takes_or_uflows() {
     Diff::new(entry!(0x00ac_e860, streambuf::sbumpc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[2, 0, 0xffff_ffff])])
         .setup(|e, case: &Case| {
             let b = reading(e, case.word(0) as i32);
@@ -730,7 +755,7 @@ fn streambuf_sbumpc_takes_or_uflows() {
 #[test]
 fn streambuf_sputc_stores_or_overflows() {
     Diff::new(entry!(0x00ac_e8c0, streambuf::sputc(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[2, 0, 0xffff_ffff]), Input::Of(&[0x41, 0x1ff])])
         .setup(|e, case: &Case| {
             let b = writing(e, case.word(0) as i32);
@@ -744,7 +769,7 @@ fn streambuf_sputc_stores_or_overflows() {
 #[test]
 fn streambuf_gndec_steps_back() {
     Diff::new(entry!(0x00ac_e930, streambuf::gndec(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             let b = reading(e, 2);
             let next = e.mem.u32(b + 0x18);
@@ -758,7 +783,7 @@ fn streambuf_gndec_steps_back() {
 #[test]
 fn streambuf_gninc_steps_on_and_answers_the_old() {
     Diff::new(entry!(0x00ac_e970, streambuf::gninc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 2])])
         .setup(|e, case: &Case| vec![reading(e, case.word(0) as i32)])
         .run()
@@ -768,7 +793,7 @@ fn streambuf_gninc_steps_on_and_answers_the_old() {
 #[test]
 fn streambuf_gnpreinc_steps_on_and_answers_the_new() {
     Diff::new(entry!(0x00ac_e9c0, streambuf::gnpreinc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 2])])
         .setup(|e, case: &Case| vec![reading(e, case.word(0) as i32)])
         .run()
@@ -778,7 +803,7 @@ fn streambuf_gnpreinc_steps_on_and_answers_the_new() {
 #[test]
 fn streambuf_pninc_steps_the_put_area_on() {
     Diff::new(entry!(0x00ac_ea00, streambuf::pninc(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 2])])
         .setup(|e, case: &Case| vec![writing(e, case.word(0) as i32)])
         .run()
@@ -788,7 +813,7 @@ fn streambuf_pninc_steps_the_put_area_on() {
 #[test]
 fn streambuf_getloc_copies_and_references_the_locale() {
     Diff::new(entry!(0x00ad_06e0, streambuf::streambuf_getloc(Ptr, Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, EOF])])
         .setup(|e, case: &Case| {
             world(e);
@@ -806,7 +831,7 @@ fn streambuf_getloc_copies_and_references_the_locale() {
 #[test]
 fn streambuf_ios_getloc_copies_and_references_the_locale() {
     Diff::new(entry!(0x00ac_e750, streambuf::ios_getloc(Ptr, Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, EOF])])
         .setup(|e, case: &Case| {
             world(e);
@@ -863,7 +888,7 @@ fn streambuf_stringbuf_construct_turns_the_mode_into_the_state() {
         0x00ac_f900,
         streambuf::stringbuf_construct(Ptr, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         // The string: short (inline), long (on the heap), empty.
         Input::Of(&[0, 1, 2]),
@@ -889,7 +914,7 @@ fn streambuf_stringbuf_init_copies_the_characters() {
         0x00ad_2500,
         streambuf::stringbuf_init(Ptr, u32, u32, u32)
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         Input::Of(&[5, 0]),
         Input::Of(&[0, 2, 4, 6, 0x10, 0x12, 0x14, 8]),
@@ -907,7 +932,7 @@ fn streambuf_stringbuf_init_copies_the_characters() {
 #[test]
 fn streambuf_stringbuf_tidy_frees_an_owned_buffer() {
     Diff::new(entry!(0x00ac_f9e0, streambuf::stringbuf_tidy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, 0, 3])])
         .setup(|e, case: &Case| {
             let areas = Areas {
@@ -931,7 +956,7 @@ fn streambuf_stringbuf_deleting_destructor_tidies_and_frees() {
         0x00ac_e0d0,
         streambuf::stringbuf_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case: &Case| {
         let areas = Areas {
@@ -1049,7 +1074,7 @@ const OVERFLOW_STATES: [Areas; 9] = [
 #[test]
 fn streambuf_stringbuf_overflow_stores_or_grows() {
     Diff::new(entry!(0x00ac_bb80, streambuf::stringbuf_overflow(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
             Input::Of(&[0x2a, EOF]),
@@ -1065,7 +1090,7 @@ fn streambuf_stringbuf_overflow_stores_or_grows() {
 #[test]
 fn streambuf_stringbuf_pbackfail_gives_back_or_fails() {
     Diff::new(entry!(0x00ac_bf60, streambuf::stringbuf_pbackfail(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The read pointer: none, at the start, after "0".
             Input::Of(&[0, 1, 2]),
@@ -1098,7 +1123,7 @@ fn streambuf_stringbuf_pbackfail_gives_back_or_fails() {
 #[test]
 fn streambuf_stringbuf_underflow_reads_or_reaches_the_mark() {
     Diff::new(entry!(0x00ac_c070, streambuf::stringbuf_underflow(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
         .setup(|e, case: &Case| {
             let areas = |read: Option<u32>, write: Option<u32>, mark: u32, mode: u32| Areas {
@@ -1150,7 +1175,7 @@ fn streambuf_stringbuf_seekoff_moves_the_pointers() {
         0x00ac_c1b0,
         streambuf::stringbuf_seekoff(Ptr, Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         // The offset: within, past the mark, negative.
@@ -1175,7 +1200,7 @@ fn streambuf_stringbuf_seekpos_moves_the_pointers() {
         0x00ac_c490,
         streambuf::stringbuf_seekpos(Ptr, Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         Input::Of(&[0, 1, 2]),
         // The position's offset (its file position's low word is 1): within, past the mark,
@@ -1200,7 +1225,7 @@ fn streambuf_iterator_construct_checks_the_pointer() {
         0x00ad_3550,
         streambuf::iterator_construct(Ptr, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         // The string: none, short, long.
         Input::Of(&[0, 1, 2]),
@@ -1235,7 +1260,7 @@ fn streambuf_iterator_construct_checks_the_pointer() {
 #[test]
 fn streambuf_iterator_deref_checks_the_pointer() {
     Diff::new(entry!(0x00ad_2f30, streambuf::iterator_deref(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The string word: -4 (unchecked), short, long.
             Input::Of(&[0, 2, 3]),
@@ -1311,7 +1336,7 @@ fn file_get(e: &mut Engine, b: u32, at: u32, count: u32) {
 #[test]
 fn streambuf_filebuf_init_points_the_areas_at_the_file() {
     Diff::new(entry!(0x00ac_fc10, streambuf::filebuf_init(Ptr, u32, u32)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag, Input::Of(&[1, 2])])
         .setup(|e, case: &Case| {
             let b = file_buffer(e, false, true, true);
@@ -1329,7 +1354,7 @@ fn streambuf_filebuf_init_points_the_areas_at_the_file() {
 #[test]
 fn streambuf_filebuf_destroy_closes_what_it_opened() {
     Diff::new(entry!(0x00ac_c970, streambuf::filebuf_destroy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case: &Case| {
             let b = file_buffer(e, case.word(0) == 1, false, false);
@@ -1347,7 +1372,7 @@ fn streambuf_filebuf_deleting_destructor_closes_and_frees() {
         0x00ac_e1c0,
         streambuf::filebuf_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, case: &Case| {
         let b = file_buffer(e, true, false, false);
@@ -1362,7 +1387,7 @@ fn streambuf_filebuf_deleting_destructor_closes_and_frees() {
 #[test]
 fn streambuf_filebuf_open_takes_the_converter() {
     Diff::new(entry!(0x00ac_fab0, streambuf::filebuf_open(Ptr, u32, u32, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // A file already open; `_Fiopen` failing; opened with no conversion needed, or a converter
         // kept.
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
@@ -1384,7 +1409,7 @@ fn streambuf_filebuf_open_takes_the_converter() {
 #[test]
 fn streambuf_filebuf_imbue_takes_the_converter() {
     Diff::new(entry!(0x00ac_da10, streambuf::filebuf_imbue(Ptr, u32)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // The facet: found with no conversion needed, found and kept, or not in the locale and
         // the cached one taken.
         .inputs(&[Input::Of(&[0, 1, 2])])
@@ -1406,7 +1431,7 @@ fn streambuf_filebuf_imbue_takes_the_converter() {
 #[test]
 fn streambuf_filebuf_close_finishes_and_closes() {
     Diff::new(entry!(0x00ac_fb90, streambuf::filebuf_close(Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // No file; nothing to finish and `fclose` working or failing; the finish failing.
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| {
@@ -1425,7 +1450,7 @@ fn streambuf_filebuf_close_finishes_and_closes() {
 #[test]
 fn streambuf_filebuf_end_write_writes_the_closing_sequence() {
     Diff::new(entry!(0x00ac_fcd0, streambuf::filebuf_end_write(Ptr) -> u8))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
         .setup(|e, case: &Case| {
             let (with_converter, written) = match case.word(0) {
@@ -1455,7 +1480,7 @@ fn streambuf_filebuf_end_write_writes_the_closing_sequence() {
 #[test]
 fn streambuf_filebuf_overflow_writes_or_converts() {
     Diff::new(entry!(0x00ac_c9f0, streambuf::filebuf_overflow(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
             Input::Of(&[0x1c1, EOF]),
@@ -1492,7 +1517,7 @@ fn streambuf_filebuf_overflow_writes_or_converts() {
 #[test]
 fn streambuf_filebuf_pbackfail_steps_back_or_ungets() {
     Diff::new(entry!(0x00ac_cef0, streambuf::filebuf_pbackfail(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The read pointer after "a" (a file, with a converter, no file), at the start (a
             // file, with a converter), none.
@@ -1520,7 +1545,7 @@ fn streambuf_filebuf_pbackfail_steps_back_or_ungets() {
 #[test]
 fn streambuf_filebuf_underflow_reads_or_takes_and_gives_back() {
     Diff::new(entry!(0x00ac_d060, streambuf::filebuf_underflow(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case: &Case| {
             let b = file_buffer(e, true, false, false);
@@ -1535,7 +1560,7 @@ fn streambuf_filebuf_underflow_reads_or_takes_and_gives_back() {
 #[test]
 fn streambuf_filebuf_uflow_reads_or_converts() {
     Diff::new(entry!(0x00ac_d100, streambuf::filebuf_uflow(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
         .setup(|e, case: &Case| {
             let kind = case.word(0);
@@ -1568,7 +1593,7 @@ fn streambuf_filebuf_seekoff_seeks_the_file() {
         0x00ac_d5b0,
         streambuf::filebuf_seekoff(Ptr, Ptr, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         // No file; a put-back character in the buffer's own byte; the finish failing; `fseek`
         // failing; `fgetpos` failing; working.
@@ -1604,7 +1629,7 @@ fn streambuf_filebuf_seekpos_sets_the_file_position() {
         0x00ac_d760,
         streambuf::filebuf_seekpos(Ptr, Ptr, u32, u32, u32, u32, u32, u32, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[
         // No file; working (the put-back byte reset); the finish failing; `fsetpos`, `fseek`
         // or `fgetpos` failing.
@@ -1638,7 +1663,7 @@ fn streambuf_filebuf_seekpos_sets_the_file_position() {
 #[test]
 fn streambuf_filebuf_setbuf_gives_the_file_a_buffer() {
     Diff::new(entry!(0x00ac_d930, streambuf::filebuf_setbuf(Ptr, u32, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // No file; `setvbuf` failing; unbuffered (no buffer, no size); a buffer.
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| {
@@ -1658,7 +1683,7 @@ fn streambuf_filebuf_setbuf_gives_the_file_a_buffer() {
 #[test]
 fn streambuf_filebuf_sync_flushes() {
     Diff::new(entry!(0x00ac_d9a0, streambuf::filebuf_sync(Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // No file; `overflow` failing; `fflush` negative; working.
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| {
@@ -1680,7 +1705,7 @@ fn streambuf_filebuf_sync_flushes() {
 #[test]
 fn streambuf_locale_release_deletes_the_last_reference() {
     Diff::new(entry!(0x00ac_b720, streambuf::locale_release(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         // No facet; a facet of 1, 2 or 0 references.
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, case: &Case| {
@@ -1700,7 +1725,7 @@ fn streambuf_locale_release_deletes_the_last_reference() {
 #[test]
 fn streambuf_facet_decref_keeps_zero_and_the_immortal_count() {
     Diff::new(entry!(0x00ac_b770, streambuf::facet_decref(Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2, 0xffff_fffe, EOF])])
         .setup(|e, case: &Case| {
             world(e);
@@ -1713,7 +1738,7 @@ fn streambuf_facet_decref_keeps_zero_and_the_immortal_count() {
 #[test]
 fn streambuf_facet_incref_keeps_the_immortal_count() {
     Diff::new(entry!(0x00ac_e790, streambuf::facet_incref(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 5, 0xffff_fffe, EOF])])
         .setup(|e, case: &Case| {
             world(e);
@@ -1726,7 +1751,7 @@ fn streambuf_facet_incref_keeps_the_immortal_count() {
 #[test]
 fn streambuf_locale_getfacet_looks_in_the_locale_then_the_global_one() {
     Diff::new(entry!(0x00ad_3a10, streambuf::locale_getfacet(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[
             // The id: an entry, an empty entry, past the table, past the global one's too.
             Input::Of(&[1, 0, 2, 5]),
@@ -1765,7 +1790,7 @@ fn use_facet_setup(e: &mut Engine, case: &Case, id_at: u32, cached_at: u32) -> V
 #[test]
 fn streambuf_use_ctype_finds_caches_or_makes_the_facet() {
     Diff::new(entry!(0x00ad_38d0, streambuf::use_ctype(Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case: &Case| use_facet_setup(e, case, CTYPE_ID, CACHED_CTYPE))
         .run()
@@ -1775,7 +1800,7 @@ fn streambuf_use_ctype_finds_caches_or_makes_the_facet() {
 #[test]
 fn streambuf_use_codecvt_finds_caches_or_makes_the_facet() {
     Diff::new(entry!(0x00ad_4fd0, streambuf::use_codecvt(Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case: &Case| use_facet_setup(e, case, CODECVT_ID, CACHED_CODECVT))
         .run()
@@ -1801,7 +1826,7 @@ fn getcat_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
 #[test]
 fn streambuf_ctype_getcat_makes_a_ctype_facet() {
     Diff::new(entry!(0x00ad_3aa0, streambuf::ctype_getcat(Ptr, Ptr) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(getcat_setup)
         .run()
@@ -1811,7 +1836,7 @@ fn streambuf_ctype_getcat_makes_a_ctype_facet() {
 #[test]
 fn streambuf_codecvt_getcat_makes_a_codecvt_facet() {
     Diff::new(entry!(0x00ad_5500, streambuf::codecvt_getcat(u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(getcat_setup)
         .run()
@@ -1821,7 +1846,7 @@ fn streambuf_codecvt_getcat_makes_a_codecvt_facet() {
 #[test]
 fn streambuf_locinfo_construct_makes_the_strings() {
     Diff::new(entry!(0x00ad_3ca0, streambuf::locinfo_construct(Ptr, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             world(e);
             let name = text(e, b"C");
@@ -1834,7 +1859,7 @@ fn streambuf_locinfo_construct_makes_the_strings() {
 #[test]
 fn streambuf_locinfo_destroy_destroys_the_strings() {
     Diff::new(entry!(0x00ad_3db0, streambuf::locinfo_destroy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| {
             world(e);
             let info = e.mem.alloc(0x74);
@@ -1851,7 +1876,7 @@ fn streambuf_locinfo_destroy_destroys_the_strings() {
 #[test]
 fn streambuf_locale_name_copies_the_name() {
     Diff::new(entry!(0x00ad_3e60, streambuf::locale_name(Ptr, Ptr) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag])
         .setup(|e, case: &Case| {
             world(e);
@@ -1879,7 +1904,7 @@ fn ctype_block(e: &mut Engine, flag: u32) -> u32 {
 #[test]
 fn streambuf_facet_deleting_destructor_frees_by_the_flag() {
     Diff::new(entry!(0x00ad_3eb0, streambuf::facet_deleting_destructor(Ptr, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag])
         .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
         .run()
@@ -1892,7 +1917,7 @@ fn streambuf_ctype_base_deleting_destructor_frees_by_the_flag() {
         0x00ad_3ee0,
         streambuf::ctype_base_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Flag])
     .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
     .run()
@@ -1902,7 +1927,7 @@ fn streambuf_ctype_base_deleting_destructor_frees_by_the_flag() {
 #[test]
 fn streambuf_ctype_base_destroy_stores_the_vtables() {
     Diff::new(entry!(0x00ad_41a0, streambuf::ctype_base_destroy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .setup(|e, _| vec![ctype_block(e, 0)])
         .run()
         .assert_same();
@@ -1911,7 +1936,7 @@ fn streambuf_ctype_base_destroy_stores_the_vtables() {
 #[test]
 fn streambuf_ctype_deleting_destructor_frees_the_table_and_this() {
     Diff::new(entry!(0x00ad_4110, streambuf::ctype_deleting_destructor(Ptr, u32) -> Ptr))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, EOF, 0]), Input::Flag])
         .setup(|e, case: &Case| vec![ctype_block(e, case.word(0)), case.word(1)])
         .run()
@@ -1921,7 +1946,7 @@ fn streambuf_ctype_deleting_destructor_frees_the_table_and_this() {
 #[test]
 fn streambuf_ctype_tidy_frees_the_table_by_its_flag() {
     Diff::new(entry!(0x00ad_41c0, streambuf::ctype_tidy(Ptr)))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[1, EOF, 0, 0x8000_0000])])
         .setup(|e, case: &Case| vec![ctype_block(e, case.word(0))])
         .run()
@@ -1931,7 +1956,7 @@ fn streambuf_ctype_tidy_frees_the_table_by_its_flag() {
 #[test]
 fn streambuf_ctype_tolower_lowers() {
     Diff::new(entry!(0x00ad_3f20, streambuf::ctype_tolower(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0x41, 0x7a, 0x31, 0x1c1])])
         .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
         .run()
@@ -1941,7 +1966,7 @@ fn streambuf_ctype_tolower_lowers() {
 #[test]
 fn streambuf_ctype_toupper_raises() {
     Diff::new(entry!(0x00ad_3f90, streambuf::ctype_toupper(Ptr, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Of(&[0x41, 0x7a, 0x31, 0x1e1])])
         .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
         .run()
@@ -1959,7 +1984,7 @@ fn range_setup(e: &mut Engine, case: &Case) -> Vec<u32> {
 #[test]
 fn streambuf_ctype_tolower_range_lowers_in_place() {
     Diff::new(entry!(0x00ad_3f50, streambuf::ctype_tolower_range(Ptr, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag])
         .setup(range_setup)
         .run()
@@ -1969,7 +1994,7 @@ fn streambuf_ctype_tolower_range_lowers_in_place() {
 #[test]
 fn streambuf_ctype_toupper_range_raises_in_place() {
     Diff::new(entry!(0x00ad_3fc0, streambuf::ctype_toupper_range(Ptr, u32, u32) -> u32))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Flag])
         .setup(range_setup)
         .run()
@@ -1979,7 +2004,7 @@ fn streambuf_ctype_toupper_range_raises_in_place() {
 #[test]
 fn streambuf_ctype_widen_is_the_low_byte() {
     Diff::new(entry!(0x00ad_4000, streambuf::ctype_widen(Ptr, u32) -> u8))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Word])
         .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
         .run()
@@ -1989,7 +2014,7 @@ fn streambuf_ctype_widen_is_the_low_byte() {
 #[test]
 fn streambuf_ctype_narrow_is_the_low_byte() {
     Diff::new(entry!(0x00ad_4080, streambuf::ctype_narrow(Ptr, u32, u32) -> u8))
-        .family(&facegen::FACEGEN)
+        .family(&FACE)
         .inputs(&[Input::Word])
         .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0), 0x3f])
         .run()
@@ -2010,7 +2035,7 @@ fn streambuf_ctype_widen_range_calls_its_checked_widen() {
         0x00ad_4010,
         streambuf::ctype_widen_range(Ptr, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         let this = ctype_facet(e);
         let first = text(e, b"wide");
@@ -2027,7 +2052,7 @@ fn streambuf_ctype_narrow_range_calls_its_checked_narrow() {
         0x00ad_4090,
         streambuf::ctype_narrow_range(Ptr, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         let this = ctype_facet(e);
         let first = text(e, b"thin");
@@ -2044,7 +2069,7 @@ fn streambuf_ctype_widen_s_checks_the_size() {
         0x00ad_4040,
         streambuf::ctype_widen_s(Ptr, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Of(&[8, 4, 3])])
     .setup(|e, case: &Case| {
         let this = ctype_block(e, 0);
@@ -2062,7 +2087,7 @@ fn streambuf_ctype_narrow_s_checks_the_size() {
         0x00ad_40d0,
         streambuf::ctype_narrow_s(Ptr, u32, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Of(&[8, 4, 3])])
     .setup(|e, case: &Case| {
         let this = ctype_block(e, 0);
@@ -2080,7 +2105,7 @@ fn streambuf_codecvt_base_deleting_destructor_frees_by_the_flag() {
         0x00ad_5670,
         streambuf::codecvt_base_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Flag])
     .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
     .run()
@@ -2093,7 +2118,7 @@ fn streambuf_codecvt_deleting_destructor_frees_by_the_flag() {
         0x00ad_5730,
         streambuf::codecvt_deleting_destructor(Ptr, u32) -> Ptr
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Flag])
     .setup(|e, case: &Case| vec![ctype_block(e, 0), case.word(0)])
     .run()
@@ -2117,7 +2142,7 @@ fn streambuf_codecvt_in_converts_nothing() {
         0x00ad_56b0,
         streambuf::codecvt_in(Ptr, u32, u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         let (this, from, to, from_next, to_next) = conversion(e);
         vec![this, 0x0505, from, from + 4, from_next, to, to + 8, to_next]
@@ -2132,7 +2157,7 @@ fn streambuf_codecvt_unshift_writes_nothing() {
         0x00ad_56e0,
         streambuf::codecvt_unshift(Ptr, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .setup(|e, _| {
         let (this, _, to, _, to_next) = conversion(e);
         vec![this, 0x0505, to, to + 8, to_next]
@@ -2147,7 +2172,7 @@ fn streambuf_codecvt_length_is_the_smaller() {
         0x00ad_5700,
         streambuf::codecvt_length(Ptr, u32, u32, u32, u32) -> u32
     ))
-    .family(&facegen::FACEGEN)
+    .family(&FACE)
     .inputs(&[Input::Of(&[0, 3, 4, 9]), Input::Of(&[0, 0x100])])
     .setup(|e, case: &Case| {
         let this = ctype_block(e, 0);

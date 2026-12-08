@@ -8,8 +8,10 @@
 //! viewer strings call are doubles answering the case's words; the actor's process likewise. The
 //! morph pass the update runs is the real one (native on the typed side) over a node without
 //! children. Doubles stand in for the scene and the engine around the node: `NiNode`'s own parts,
-//! the allocator, the settings, the timer's frame time, the tests and lookups. Three bodies are
-//! folded with other classes (`00439920`, `0097ce70`, `009a0240`); their tests use a plain block.
+//! the allocator, the settings, the timer's frame time, the tests and lookups. Two of those are the
+//! face family's own (the eye tracking and the coordinate cycle, [`STOOD_IN`]): the tests name the
+//! family without them ([`FACE`]), so their doubles run on both sides. Three bodies are folded with
+//! other classes (`00439920`, `0097ce70`, `009a0240`); their tests use a plain block.
 //!
 //! Floats: the distance limits and the scaled frame time run at the thread's precision (both
 //! control words run); the frame time, the scale, the distances and `fLastTime` try the awkward
@@ -18,8 +20,28 @@
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
-use engine_core::typed::leaf;
+use engine_core::typed::{leaf, Family, Threads};
 use engine_typed::facegen::{self, ninode};
+
+/// The face family's functions of other units this test doubles: the animation data's eye
+/// tracking (`0064be40`) and the actor's facegen coordinate cycle (`00652510`).
+const STOOD_IN: [u32; 2] = [0x0064_be40, 0x0065_2510];
+
+/// The face family but [`STOOD_IN`], under the family's id.
+static FACE: Family = Family {
+    name: "facegen",
+    id: facegen::FAMILY,
+    past_gate: true,
+    threads: Threads::Both,
+    stage2: false,
+    funcs: face_but_stood_in,
+};
+
+fn face_but_stood_in() -> Vec<(u32, AbiFn)> {
+    let mut funcs = (facegen::FACEGEN.funcs)();
+    funcs.retain(|(addr, _)| !STOOD_IN.contains(addr));
+    funcs
+}
 
 const TEST: u32 = 0x0300_0000;
 /// The case's words the doubles answer, one word each (`knob`).
@@ -390,7 +412,7 @@ trait Common {
 
 impl Common for Diff {
     fn common(self) -> Diff {
-        self.family(&facegen::FACEGEN)
+        self.family(&FACE)
             .family(&engine_typed::multibound::MULTIBOUND)
             .family(&leaf::LEAVES)
             .allow_nan_payloads()

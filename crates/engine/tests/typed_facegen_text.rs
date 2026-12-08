@@ -3,20 +3,15 @@
 //! the string library's own constructor (`0044a4c0`), vectors of characters, strings, string pairs
 //! and string vectors with storage on the heap and their proxies pointing back, string-keyed trees
 //! filled by the tree's own insert, and streams over text in memory or over a `FILE` the test
-//! models. Every helper they reach is the game's own translation: the string library, the vectors'
-//! and the tree's library helpers, the stream library, `futSetLastError` (its globals mapped) and
-//! `operator new` and `operator delete`. The doubles are the C runtime's and the library's leaves:
+//! models. Every helper they reach is the game's own translation (on the typed runs the face
+//! family's native code where it has some): the string library, the vectors' and the tree's
+//! library helpers, the stream library, `futSetLastError` (its globals mapped) and `operator new`
+//! and `operator delete`. The doubles are the C runtime's and the library's leaves:
 //! `_invalid_parameter_noinfo`, `_Xlen` and `_Xran` (`00ec30b0`, `00ec30e8`), the exception
 //! constructors and `_CxxThrowException` (counters: the throws do not return in the game, the code
 //! after them goes on here), the print `fr2Assert` reaches (`005b5e40`), and the stream world's
 //! mutexes, locale and `FILE` functions (`fopen`, `getc`, `ungetc`, `fputc`, `fflush`, `fclose`,
 //! `memcpy_s`) over the test's own models.
-//!
-//! The stream functions of the FaceGen units not yet typed (fgB's readers, writers, constructors
-//! and destructors, the string compare `00ac9da0`, and fgA's file close `00acfb90`) are called
-//! plainly by the translations and by address by the typed functions: they are left out of the
-//! typed side's calls ([`STREAM_PLAIN`], [`FILE_CLOSE`], [`COMPARE_STRINGS`]) until their units'
-//! step moves those sites to `e.call`.
 //!
 //! Cases: each container's states (no storage, storage empty, part full, full, room to spare),
 //! positions at the start, middle and end, iterators of another container
@@ -72,33 +67,6 @@ const TEXTS: [(u32, &[u8]); 12] = [
     (0x0101_73c4, b"vector too long"),
     (0x010a_2f50, b"algs.cpp"),
 ];
-
-/// The stream functions of fgB the translations call plainly.
-const STREAM_PLAIN: [u32; 18] = [
-    0x00ac_9df0,
-    0x00ac_a3c0,
-    0x00ac_a4b0,
-    0x00ac_a4e0,
-    0x00ac_a560,
-    0x00ac_a7a0,
-    0x00ac_b4d0,
-    0x00ac_b610,
-    0x00ac_c6c0,
-    0x00ac_c8c0,
-    0x00ac_dc90,
-    0x00ac_deb0,
-    0x00ad_30c0,
-    0x00ad_43a0,
-    0x00ad_47f0,
-    0x00ad_4ba0,
-    0x00ad_5770,
-    0x00ac_9da0,
-];
-/// fgA's file close (`00acfb90`), which the CSV writer's translation calls plainly; the file
-/// buffer's destructor calls it by address, so it is listed only where the typed side calls it.
-const FILE_CLOSE: [u32; 1] = [0x00ac_fb90];
-/// The string compare (`00ac9da0`) the tree's functions order keys with.
-const COMPARE_STRINGS: [u32; 1] = [0x00ac_9da0];
 
 /// One more on the counter at `at`.
 fn counted(e: &mut Engine, at: u32) -> Ret {
@@ -1499,7 +1467,6 @@ fn facegen_text_make_proxy() {
 fn facegen_text_map_insert() {
     Diff::new(entry!(0x00ac_af50, text::map_insert(Ptr, Ptr, u32) -> Ptr))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&COMPARE_STRINGS)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[1, 2, 3, 4, 5])])
         .setup(|e, case: &Case| {
             world(e);
@@ -1529,7 +1496,6 @@ fn facegen_text_map_clear() {
 fn facegen_text_map_find() {
     Diff::new(entry!(0x00ac_b200, text::map_find(Ptr, Ptr, u32) -> Ptr))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&COMPARE_STRINGS)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, case: &Case| {
             world(e);
@@ -1546,7 +1512,6 @@ fn facegen_text_map_find() {
 fn facegen_text_map_lower_bound() {
     Diff::new(entry!(0x00ad_1790, text::map_lower_bound(Ptr, u32) -> u32))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&COMPARE_STRINGS)
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, case: &Case| {
             world(e);
@@ -1885,7 +1850,6 @@ fn parser_case(e: &mut Engine, case: &Case, container: u32) -> Vec<u32> {
 fn facegen_text_pair_parser() {
     Diff::new(entry!(0x00ac_7aa0, text::pair_parser(u32, u32, u32, u32) -> u8))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&STREAM_PLAIN)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Flag,
@@ -1910,7 +1874,6 @@ fn facegen_text_pair_parser_to_vector() {
         text::pair_parser_to_vector(u32, u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
-    .translation_calls_plainly(&STREAM_PLAIN)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Flag,
@@ -1974,7 +1937,6 @@ fn facegen_text_buffer_pair_parser() {
         text::buffer_pair_parser(u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
-    .translation_calls_plainly(&STREAM_PLAIN)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 1])])
     .setup(|e, case: &Case| {
         world(e);
@@ -2092,7 +2054,6 @@ fn file_parser_case(e: &mut Engine, case: &Case, container: u32) -> Vec<u32> {
 fn facegen_text_file_pair_parser() {
     Diff::new(entry!(0x00ac_87b0, text::file_pair_parser(u32, u32, u32) -> u8))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&STREAM_PLAIN)
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 2])])
         .setup(|e, case: &Case| {
             world(e);
@@ -2110,7 +2071,6 @@ fn facegen_text_file_pair_parser_to_vector() {
         text::file_pair_parser_to_vector(u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
-    .translation_calls_plainly(&STREAM_PLAIN)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 2])])
     .setup(|e, case: &Case| {
         world(e);
@@ -2129,7 +2089,6 @@ const CSV_FILES: [&[u8]; 4] = [b"", b"a,\"b,c\" ,d\n  \t\nx\n", b"\n", b"q,\n\"o
 fn facegen_text_read_csv_file() {
     Diff::new(entry!(0x00ac_9120, text::read_csv_file(u32, u32) -> u8))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&STREAM_PLAIN)
         // The file (missing for the file-exists test, or not opening), the table's state.
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag, Input::Of(&[0, 2])])
         .setup(|e, case: &Case| {
@@ -2151,8 +2110,6 @@ fn facegen_text_read_csv_file() {
 fn facegen_text_save_csv_file() {
     Diff::new(entry!(0x00ac_9790, text::save_csv_file(u32, u32) -> u8))
         .family(&facegen::FACEGEN)
-        .translation_calls_plainly(&STREAM_PLAIN)
-        .translation_calls_plainly(&FILE_CLOSE)
         // The table: empty, rows of none to two cells; the file opening or not.
         .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::Flag])
         .setup(|e, case: &Case| {
