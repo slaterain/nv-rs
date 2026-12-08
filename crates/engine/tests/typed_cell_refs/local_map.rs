@@ -18,8 +18,10 @@
 //! the render target holder and texture manager, the accumulator, the scene's accumulation and draw,
 //! the render targets, the image space effect, the matrices, the land, the north reference,
 //! `AdjustCoordForNorthRotation`, the cell's tree walk, the water's pass and node), and, where the
-//! pictures' callers run, the scene family's node constructor and update, the trees' update and the
-//! culling family's camera constructor. They count their calls in the control page.
+//! pictures' callers run, the culling family's camera constructor and SpeedTree's camera. They count
+//! their calls in the control page. The scene family's node constructor, node update and trees'
+//! update run as their translations: the `NiNode` vtable's place in `.rdata` holds the world's
+//! vtable.
 
 use super::{ret, Draw, VT_FN};
 use engine_core::prelude::*;
@@ -93,15 +95,16 @@ const PRECIPITATION_NODE: u32 = 0x011d_eda4;
 const TREE_MANAGER: u32 = 0x011d_5c48;
 const TREES_SETTING: u32 = 0x011d_5cec;
 const SKY_SINGLETON: u32 = 0x011c_cb78;
-const FLOATS: [(u32, f32); 6] = [
+const FLOATS: [(u32, f32); 7] = [
     (0x0101_6b78, -std::f32::consts::FRAC_PI_2),
     (0x0101_ff38, std::f32::consts::FRAC_PI_2),
     (0x0101_6410, 100.0),
     (0x0102_f05c, 2176.0),
     (0x0102_f060, -2176.0),
     (0x0102_e964, std::f32::consts::PI),
+    (0x0101_2054, -1.0),
 ];
-const DOUBLES: [(u32, f64); 7] = [
+const DOUBLES: [(u32, f64); 8] = [
     (0x0102_f070, 32.0),
     (0x0102_f068, 20000.0),
     (0x0102_0758, 10.0),
@@ -109,6 +112,7 @@ const DOUBLES: [(u32, f64); 7] = [
     (0x0102_f080, 40000.0),
     (0x0102_f078, 10000.0),
     (0x0101_2060, 0.0),
+    (0x0101_2070, 1.0),
 ];
 const PAGES: [u32; 15] = [
     0x011f_4000,
@@ -163,19 +167,34 @@ const ADJUST_FOR_NORTH: u32 = 0x0055_5b10;
 const FIRST_REFERENCE_OF: u32 = 0x0054_cf20;
 const CELL_TREE_WALK: u32 = 0x0055_70d0;
 const TREES_RESTORE_CAMERA: u32 = 0x0052_4c90;
-/// The other families' functions that stand in where the pictures run: `NiNode`'s and `NiCamera`'s
-/// constructors, which give their objects the exe's vtables in `.rdata` (and the camera its world
-/// data), and the trees' update, which hands the camera to SpeedTree; and the update, which runs as
-/// its translation on the stand-in vtable's downward pass.
+/// The other families' functions where the pictures run: `NiCamera`'s constructor (the culling
+/// family's) stands in, since it gives the camera the exe's vtable in `.rdata` and its world data;
+/// `NiNode`'s constructor, the node update and the trees' update (the scene family's) run as their
+/// translations. The node constructor stores the exe's `NiNode` vtable (`0109b5ac`), whose page
+/// holds the world's shared vtable there, and the word `NiObjectNET`'s constructor copies into the
+/// name (`0109b220`, 0 in the exe).
 const NODE_NEW: u32 = 0x00a5_ecb0;
 const CAMERA_NEW: u32 = 0x00a7_12f0;
 const NODE_UPDATE: u32 = 0x00a5_9c60;
 const TREES_UPDATE: u32 = 0x0066_52e0;
+const NI_NODE_VTABLE: u32 = 0x0109_b5ac;
+const NET_EMPTY_NAME: u32 = 0x0109_b220;
+const RDATA_VTABLES: u32 = 0x0109_b000;
+/// SpeedTree's camera (`cdecl(position, direction)`), which the trees' update hands the picture's
+/// camera to, and the page of the shader's copy of `iCanopyShadowScale` the update sets.
+const SPEEDTREE_SET_CAMERA: u32 = 0x00b0_6c10;
+const SHADER_SETTINGS: u32 = 0x011f_d000;
+/// `fCanopyShadowGrassMult:SpeedTree` and `iCanopyShadowScale` (their values at +4), which the trees'
+/// update gives the shader: a multiplier inside 0..1, above, below and a NaN, and two scales.
+const CANOPY_SHADOW_GRASS: u32 = 0x011d_5d4c;
+const CANOPY_SHADOW_SCALE: u32 = 0x011d_5d98;
+const GRASS_MULTIPLIERS: [u32; 4] = [0x3f40_0000, 0x4010_0000, 0xbe80_0000, 0x7fc0_0001];
 
-/// The typed calls into the scene and culling families, which go by address where their
-/// constructors and the trees' update stand in: the counted pointers', groups' and trees' direct
-/// branches run in `take_local_map_picture` and the small functions' tests, which name the two
-/// families, and the constructors' and updates' in their own families' tests.
+/// The typed calls into the scene and culling families, which go by address where the
+/// constructors and the updates run as their translations or stand in: the counted pointers',
+/// groups' and trees' direct branches run in `take_local_map_picture` and the small functions'
+/// tests, which name the two families, and the constructors' and updates' in their own families'
+/// tests.
 const SCENE_AND_CULLING: &[u32] = &[
     0x0066_b0d0,
     0x004b_c320,
@@ -217,8 +236,12 @@ const HOLDER_COLOR: u32 = 0x40;
 /// downward pass, the holder's colour get and set, attach and detach.
 const SLOTS: [u32; 7] = [4, 8, 0xa4, 0xb4, 0xac, 0xdc, 0xe8];
 const PATTERN: u32 = 0x6b6b_6b6b;
-/// The `NiCamera`'s far plane, as `NiCamera::SetViewFrustum` copies it.
+const VTABLE_SIZE: u32 = 0x100;
+/// The `NiCamera`'s far plane, as `NiCamera::SetViewFrustum` copies it, and its world rotation and
+/// translate (+0x68 to +0x98), which the trees' update hands SpeedTree.
 const CAMERA_FAR: u32 = 0xf0;
+const CAMERA_WORLD: u32 = 0x68;
+const CAMERA_WORLD_END: u32 = 0x98;
 
 /// The grid words the seeds pick from: zero, small of both signs, and ones whose camera position
 /// (`x << 12` plus the offset) has more than a float's 24 bits or wraps.
@@ -310,6 +333,9 @@ struct Picture {
     out: bool,
     accumulator: bool,
     scene_node_flag: u8,
+    /// The index of the canopy shadow's grass multiplier, and the canopy shadow's scale.
+    grass_multiplier: usize,
+    canopy_scale: u32,
 }
 
 impl Picture {
@@ -342,6 +368,8 @@ impl Picture {
             out: d.next(2) != 0,
             accumulator: d.next(3) != 0,
             scene_node_flag: [0, 1, 0x40][d.next(3) as usize],
+            grass_multiplier: d.next(GRASS_MULTIPLIERS.len() as u32) as usize,
+            canopy_scale: [3, 0x0100_0001][d.next(2) as usize],
         }
     }
 }
@@ -362,7 +390,7 @@ fn junk(e: &mut Engine, size: u32) -> u32 {
 
 /// The vtable every object of the world shares: its slots the stand-ins at `VT_FN + slot`.
 fn object_vtable(e: &mut Engine) -> u32 {
-    let vtable = junk(e, 0x100);
+    let vtable = junk(e, VTABLE_SIZE);
     for slot in SLOTS {
         e.mem.set_u32(vtable + slot, VT_FN + slot);
     }
@@ -570,12 +598,11 @@ fn stand_ins(e: &mut Engine, parents: bool) {
     e.register(CELL_TREE_WALK, count::<TREE_WALK>);
     e.register(TREES_RESTORE_CAMERA, answer::<RESTORE_ANSWER>);
     if parents {
-        e.register(NODE_NEW, construct);
         e.register(CAMERA_NEW, |e, a| {
             e.mem.set_u32(CAMERA_MADE, a[0]);
             construct(e, a)
         });
-        e.register(TREES_UPDATE, count::<TREES_UPDATED>);
+        e.register(SPEEDTREE_SET_CAMERA, count::<TREES_UPDATED>);
     }
 }
 
@@ -629,6 +656,18 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
     constants(e);
     let vtable = object_vtable(e);
     e.mem.set_u32(MAP + 0x3c, vtable);
+    e.map(RDATA_VTABLES, 0x1000);
+    for at in (0..VTABLE_SIZE).step_by(4) {
+        let word = e.mem.u32(vtable + at);
+        e.mem.set_u32(NI_NODE_VTABLE + at, word);
+    }
+    e.mem.set_u32(NET_EMPTY_NAME, 0);
+    e.map(SHADER_SETTINGS, 0x1000);
+    e.mem.set_u32(
+        CANOPY_SHADOW_GRASS + 4,
+        GRASS_MULTIPLIERS[p.grass_multiplier],
+    );
+    e.mem.set_u32(CANOPY_SHADOW_SCALE + 4, p.canopy_scale);
     let holder = object(e, vtable, 1);
     for (i, w) in [0x3f10_0001u32, 0x3e20_0003, 0x3d30_0005, 0x3f40_0007]
         .iter()
@@ -700,7 +739,13 @@ fn picture_world(e: &mut Engine, p: Picture, parents: bool) -> [u32; 2] {
         r
     };
     e.mem.set_u32(NORTH_ANSWER, north);
-    e.mem.set_u32(RESTORE_ANSWER, 0x071c_0000);
+    // The camera the trees' update gets back: its world rotation and translate distinct floats.
+    let restore = object(e, vtable, 1);
+    for (word, at) in (0u16..).zip((CAMERA_WORLD..CAMERA_WORLD_END).step_by(4)) {
+        e.mem
+            .set_f32(restore + at, f32::from(word).mul_add(1.25, -3.5));
+    }
+    e.mem.set_u32(RESTORE_ANSWER, restore);
     e.mem.set_u32(NO_CAMERA, u32::from(p.no_camera));
     e.mem.set_u32(NO_ACCUMULATOR, u32::from(p.no_accumulator));
     // Where the exe reads or writes through a null pointer, the page is there for both sides, its
@@ -781,8 +826,9 @@ impl PictureCase for Diff {
             .family(&scripts::SCRIPTS)
     }
 
-    /// The pictures and their callers: the scene and culling families' constructors and updates
-    /// stand in, so the typed calls into those two families go by address.
+    /// The pictures and their callers: the scene family's node constructor and updates run as
+    /// their translations and the culling family's camera constructor stands in, so the typed calls
+    /// into those two families go by address.
     fn whole_picture_case(self) -> Diff {
         self.picture_families()
             .goes_by_address(SCENE_AND_CULLING)
