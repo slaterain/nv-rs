@@ -500,7 +500,7 @@ pub fn times(e: &mut Engine, this: Ptr, result: Ptr, factor: f32) -> Ptr {
             0x0065_8f30,
             copy_construct(e, result, Ptr::new(copy))
         );
-        e.call(MATRIX_DESTRUCT, &args![copy]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, copy));
     });
     result
 }
@@ -565,7 +565,7 @@ pub fn add(e: &mut Engine, this: Ptr, result: u32, other: u32) -> u32 {
             0x0065_8f30,
             copy_construct(e, Ptr::new(result), Ptr::new(sum))
         );
-        e.call(MATRIX_DESTRUCT, &args![sum]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, sum));
     });
     result
 }
@@ -809,7 +809,7 @@ pub fn subtract(e: &mut Engine, this: Ptr, result: u32, other: Ptr) -> u32 {
             0x0065_8f30,
             copy_construct(e, Ptr::new(result), Ptr::new(temporary))
         );
-        e.call(MATRIX_DESTRUCT, &args![temporary]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, temporary));
     });
     result
 }
@@ -925,7 +925,7 @@ pub fn block(
             0x0065_8f30,
             copy_construct(e, Ptr::new(result), Ptr::new(part))
         );
-        e.call(MATRIX_DESTRUCT, &args![part]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, part));
     });
     result
 }
@@ -1017,7 +1017,7 @@ pub fn stack(e: &mut Engine, result: u32, top: u32, bottom: u32) -> u32 {
             0x0065_8f30,
             copy_construct(e, Ptr::new(result), Ptr::new(stacked))
         );
-        e.call(MATRIX_DESTRUCT, &args![stacked]);
+        typed_call!(super::FAMILY, 0x0044_9680, matrix_drop(e, stacked));
     });
     result
 }

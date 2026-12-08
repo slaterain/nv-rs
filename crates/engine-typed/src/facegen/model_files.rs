@@ -155,9 +155,8 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const BAD_ALLOC_CONSTRUCT: u32 = 0x0044_d6c0;
 const THROW: u32 = 0x00ec_7894;
 const BAD_ALLOC_INFO: u32 = 0x0114_0ef8;
-/// The element's string (+0x20) destructor and its matrix's destructor (`thiscall`).
+/// The element's string (+0x20) destructor (`thiscall`); its matrix's (`00449680`) is typed.
 const STRING_DESTRUCT_STD: u32 = 0x0044_a540;
-const MATRIX_DESTRUCT: u32 = 0x0044_9680;
 /// The statistics vector's words: the allocator (+8), first, last and end of storage; an element's
 /// size and the largest count.
 const ALLOCATOR: u32 = 8;
@@ -996,7 +995,11 @@ pub fn statistic_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> P
 /// (`00449680`).
 pub fn statistic_destructor(e: &mut Engine, this: Ptr) {
     e.call(STRING_DESTRUCT_STD, &args![this.addr().wrapping_add(0x20)]);
-    e.call(MATRIX_DESTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_9680,
+        super::matrix::matrix_drop(e, this.addr())
+    );
 }
 
 /// This module's functions, by exe address.

@@ -799,7 +799,11 @@ fn destruct_matrix_pair(e: &mut Engine, at: u32) {
 pub fn element_a0_construct(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     construct_matrix_pair(e, base);
-    e.call(MATRIX_CONSTRUCT, &args![base.wrapping_add(0x40)]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_9610,
+        super::matrix::matrix_new(e, base.wrapping_add(0x40))
+    );
     construct_matrix_pair(e, base.wrapping_add(0x60));
     this
 }
@@ -810,21 +814,33 @@ pub fn element_a0_construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn element_a0_destruct(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     destruct_matrix_pair(e, base.wrapping_add(0x60));
-    e.call(MATRIX_DESTRUCT, &args![base.wrapping_add(0x40)]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_9680,
+        super::matrix::matrix_drop(e, base.wrapping_add(0x40))
+    );
     destruct_matrix_pair(e, base);
 }
 
 // Typed from 00651630
 /// The 0x28-byte element's constructor (`thiscall`): a matrix at +0. Answers `this`.
 pub fn element_28_construct(e: &mut Engine, this: Ptr) -> Ptr {
-    e.call(MATRIX_CONSTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_9610,
+        super::matrix::matrix_new(e, this.addr())
+    );
     this
 }
 
 // Typed from 00651650
 /// The 0x28-byte element's destructor (`thiscall`): its matrix.
 pub fn element_28_destruct(e: &mut Engine, this: Ptr) {
-    e.call(MATRIX_DESTRUCT, &args![this]);
+    typed_call!(
+        super::FAMILY,
+        0x0044_9680,
+        super::matrix::matrix_drop(e, this.addr())
+    );
 }
 
 // Typed from 00651670

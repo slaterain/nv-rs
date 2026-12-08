@@ -60,13 +60,12 @@ const STRING_COPY: u32 = 0x0044_a500;
 const STRING_NPOS: u32 = 0x0101_73f0;
 /// The matrix's vector constructor (`00449fd0`), its resize with a float (`0060b410`), the
 /// control's matrix init after the counts (`0044a0a0`), the zeroing of a matrix (`0060b3b0`), the
-/// matrix destructor (`00449680`), the float vector's tidy (`0065f240`) and its proxy's free
-/// (`0065d6e0`), all `thiscall`.
+/// float vector's tidy (`0065f240`) and its proxy's free (`0065d6e0`), all `thiscall`. The matrix
+/// destructor (`00449680`) is typed: `matrix::matrix_drop`.
 const VECTOR_CONSTRUCT: u32 = 0x0044_9fd0;
 const VECTOR_RESIZE_WITH: u32 = 0x0060_b410;
 const CONTROL_MATRIX_INIT: u32 = 0x0044_a0a0;
 const MATRIX_CLEAR: u32 = 0x0060_b3b0;
-const MATRIX_DESTRUCT: u32 = 0x0044_9680;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
 const VECTOR_FREE_PROXY: u32 = 0x0065_d6e0;
 /// `run_006586c0`'s matrix helpers: the element-wise `+=` (`006586c0`: the other), the transpose
@@ -757,8 +756,16 @@ pub fn table_value(
         let two: f64 = e.global(DOUBLE_TWO);
         let count = x87_store32(x87_sub(f64::from(rows), two));
         let value = divided_by_root(e, root, x87_load32(count));
-        e.call(MATRIX_DESTRUCT, &args![deviation]);
-        e.call(MATRIX_DESTRUCT, &args![rest]);
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, deviation)
+        );
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, rest)
+        );
         f32::from_bits(value)
     })
 }
@@ -878,7 +885,11 @@ pub fn set_table_value(
         release_temporary(e, total);
         release_temporary(e, partial);
         release_temporary(e, projection);
-        e.call(MATRIX_DESTRUCT, &args![rest]);
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, rest)
+        );
     });
 }
 
@@ -1039,7 +1050,11 @@ pub fn randomize(e: &mut Engine, this: Ptr, group: i32, table: u32) {
         assign(e, table.wrapping_add(0x40), whole);
         free_temporary(e, lower_sum);
         free_temporary(e, lower);
-        e.call(MATRIX_DESTRUCT, &args![stacked]);
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, stacked)
+        );
     });
 }
 
@@ -1597,7 +1612,11 @@ pub fn insert_copies(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32
             let end = count.wrapping_mul(CONTROL_SIZE).wrapping_add(at);
             typed_call!(super::FAMILY, 0x00aa_f6f0, fill_assign(e, at, end, copy));
             e.call(STRING_TIDY, &args![copy + CONTROL_LABEL, 1u32, 0u32]);
-            e.call(MATRIX_DESTRUCT, &args![copy]);
+            typed_call!(
+                super::FAMILY,
+                0x0044_9680,
+                super::matrix::matrix_drop(e, copy)
+            );
         }
     });
 }

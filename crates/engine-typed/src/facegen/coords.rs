@@ -516,8 +516,16 @@ pub fn set_statistic(e: &mut Engine, block: u32, row: u32, column: u32, index: u
             )
             .u32();
         e.call(MATRIX_ADD, &args![matrix_of(block, row, column), scaled]);
-        e.call(MATRIX_DESTRUCT, &args![product]);
-        e.call(MATRIX_DESTRUCT, &args![statistic]);
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, product)
+        );
+        typed_call!(
+            super::FAMILY,
+            0x0044_9680,
+            super::matrix::matrix_drop(e, statistic)
+        );
     });
 }
 
