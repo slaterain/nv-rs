@@ -54,6 +54,15 @@ const D_RESET: u32 = TEST + 0xa04;
 const D_GEOMETRY_OF: u32 = TEST + 0xa08;
 const D_OTHER_APPLY: u32 = TEST + 0xa0c;
 const D_PARENT_ANSWER: u32 = TEST + 0xa10;
+/// The morph data's look-up (`00653230`, native): the geometry's owner (`00607310`), its slot
+/// 0x94 (the double `D_HOLDER`) answering the holder, whose +8 is the owner of the `NiPointer` at
+/// +0x1c that the owner's double points at the geometry's morph data; the class check
+/// (`00653270`) a double answering the object.
+const D_HOLDER: u32 = TEST + 0xa14;
+const OWNER: u32 = TEST + 0xa20;
+const HOLDER: u32 = TEST + 0xa30;
+const POINTER_OWNER: u32 = TEST + 0xa40;
+const OWNER_VTABLE: u32 = TEST + 0xb00;
 
 const PER_VERTEX: [u32; 11] = [
     0x0053_4550,
@@ -120,7 +129,16 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0043_b480, |e, _| ret(e.mem.u32(CHILDREN)));
     e.register(0x0043_b4a0, |e, a| ret(e.mem.u32(CHILDREN + 4 + 4 * a[1])));
     e.register(D_GEOMETRY_OF, |e, a| ret(e.mem.u32(a[0] + 4)));
-    e.register(0x0065_3230, |e, a| ret(e.mem.u32(a[0] + 0x10)));
+    e.register(0x0060_7310, |e, a| {
+        let data = e.mem.u32(a[0] + 0x10);
+        e.mem.set_u32(POINTER_OWNER + 0x1c, data);
+        ret(if data != 0 { OWNER } else { 0 })
+    });
+    e.mem.set_u32(OWNER, OWNER_VTABLE);
+    e.mem.set_u32(OWNER_VTABLE + 0x94, D_HOLDER);
+    e.register(D_HOLDER, |_, _| ret(HOLDER));
+    e.mem.set_u32(HOLDER + 8, POINTER_OWNER);
+    e.register(0x0065_3270, |_, a| ret(a[1]));
     e.register(0x00a6_7360, |e, a| {
         count(e, LOCKS);
         ret(u32::from(e.mem.u32(a[0] + 0x30) == 0))

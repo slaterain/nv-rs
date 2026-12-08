@@ -71,7 +71,7 @@ const READ_EGT_FILE: u32 = 0x00ab_2640;
 /// Unnamed in the engine map (`thiscall`, one word; `this` is not read): deletes `element`
 /// through `00659360`. Returns what that leaves in `EAX` (the element).
 pub fn fn_006592f0(e: &mut Engine, _this: Ptr, element: Ptr) -> Ptr {
-    fn_00659360(e, element)
+    e.call(0x0065_9360, &args![element]).ptr()
 }
 
 // Translated from 00659330 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -89,14 +89,14 @@ pub fn fn_00659330(e: &mut Engine, this: Ptr, hash_size: u32, copy_keys: u8) -> 
 /// Unnamed in the engine map (`cdecl`, one word): runs the scalar deleting destructor
 /// `00659380` on `element` with flag 0 (no free). Returns `element`.
 pub fn fn_00659360(e: &mut Engine, element: Ptr) -> Ptr {
-    fn_00659380(e, element, 0)
+    e.call(0x0065_9380, &args![element, 0u32]).ptr()
 }
 
 // Translated from 00659380 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: a scalar deleting destructor (`thiscall`, the flags): the
 /// destructor `006593e0`, then `operator delete` with bit 0 of `flags`. Returns `this`.
 pub fn fn_00659380(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006593e0(e, this);
+    e.call(0x0065_93e0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
