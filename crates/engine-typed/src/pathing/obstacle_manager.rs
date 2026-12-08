@@ -6,6 +6,7 @@ use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_mul};
 use engine_core::{args, typed_call, Engine};
 
+use super::obstacle_ops::map_get;
 use super::{low_word, FAMILY};
 
 /// Callees.
@@ -22,7 +23,6 @@ const LIST_CLEAR: u32 = 0x0047_0470;
 const LIST_CONTAINS_ADDR: u32 = 0x005f_65d0;
 const LIST_IS_EMPTY_ADDR: u32 = 0x004a_4460;
 const UPDATE_LIST_CLEAR_ADDR: u32 = 0x004e_e920;
-const MAP_GET: u32 = 0x006c_62d0;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
@@ -211,12 +211,6 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
         e.mem.set_u32(slot.addr(), value);
         e.call(operation, &args![list, slot]);
     })
-}
-
-/// `map.GetAt(key, &out)`: true when the key is present; the value is put in the `NiPointer` at
-/// `out`.
-fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
-    e.call(MAP_GET, &args![map, key, out]).bool()
 }
 
 /// `map.SetAt(key, value)` with the value a fresh copy of the `NiPointer` at `source`.

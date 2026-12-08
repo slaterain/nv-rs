@@ -2,14 +2,13 @@
 
 use super::layout::SimpleArray;
 use super::{search, FAMILY};
+use crate::{ai, scene};
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
-/// Callees: the free slot index (`00761540`), the slot preparation (`00822780`), the `NiPointer`
-/// assignment (`006e5cc0`), the map's empty step (`00438af0`) and the block free (`00aa10f0`).
-const FREE_SLOT_INDEX: u32 = 0x0076_1540;
+/// Callees: the slot preparation (`00822780`), the map's empty step (`00438af0`) and the block
+/// free (`00aa10f0`).
 const PREPARE_SLOT: u32 = 0x0082_2780;
-const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
 const EMPTY_MAP: u32 = 0x0043_8af0;
 const FREE_BLOCK: u32 = 0x00aa_10f0;
 /// The map's vtable (`0106c654`).
@@ -19,7 +18,11 @@ const MAP_VTABLE: u32 = 0x0106_c654;
 /// Adds `object` to the array of `NiPointer`s: a free slot index (`00761540`), the slot prepared
 /// (`00822780(slot, 1)`), `object` assigned to it (`006e5cc0`). Returns the index.
 pub fn array_add(e: &mut Engine, this: Ptr<SimpleArray>, object: u32) -> u32 {
-    let index = e.call(FREE_SLOT_INDEX, &args![this]).u32();
+    let index = typed_call!(
+        scene::FAMILY,
+        0x0076_1540,
+        scene::helpers::array_add_slot(e, this.cast())
+    );
     let slot = e
         .get(this, SimpleArray::data)
         .wrapping_add(index.wrapping_mul(4));
@@ -27,7 +30,11 @@ pub fn array_add(e: &mut Engine, this: Ptr<SimpleArray>, object: u32) -> u32 {
     let slot = e
         .get(this, SimpleArray::data)
         .wrapping_add(index.wrapping_mul(4));
-    e.call(NI_POINTER_ASSIGN, &args![slot, object]);
+    typed_call!(
+        ai::FAMILY,
+        0x006e_5cc0,
+        ai::movement::ni_pointer_assign(e, Ptr::new(slot), Ptr::new(object))
+    );
     index
 }
 
@@ -43,7 +50,11 @@ pub fn map_get(e: &mut Engine, this: Ptr, key: u32, value_out: Ptr) -> bool {
     while item != 0 {
         let item_key = e.mem.u32(item.wrapping_add(4));
         if e.vcall(t, 8, &args![key, item_key]).bool() {
-            e.call(NI_POINTER_ASSIGN, &args![value_out, item.wrapping_add(8)]);
+            typed_call!(
+                ai::FAMILY,
+                0x006e_5cc0,
+                ai::movement::ni_pointer_assign(e, value_out, Ptr::new(item.wrapping_add(8)))
+            );
             return true;
         }
         item = e.mem.u32(item);

@@ -4,6 +4,7 @@
 
 use super::layout::{EdgePair, SimpleArray};
 use super::FAMILY;
+use crate::dispatch;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -13,7 +14,6 @@ const EDGE_VERT_ARRAY_VTABLE: u32 = 0x0106_ba58;
 const NAVMESH_ARRAY_VTABLE: u32 = 0x0106_ba6c;
 
 /// Callees.
-const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const FREE: u32 = 0x0040_1030;
 const EDGE_VERT_INIT: u32 = 0x006b_4190;
 const LINK_INDEX_OF_NEW: u32 = 0x006b_3fd0;
@@ -47,7 +47,11 @@ fn construct_array(
 /// The shape shared by the arrays' destructors: the vtable, then `008454f0` with 1.
 pub(super) fn destroy_array(e: &mut Engine, this: Ptr<SimpleArray>, vtable: u32) {
     e.set(this, SimpleArray::vtable, vtable);
-    e.call(ARRAY_CLEAR, &args![this, 1u32]);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0084_54f0,
+        dispatch::refs::array_clear(e, this.cast(), 1)
+    );
 }
 
 // Typed from 006b36e0

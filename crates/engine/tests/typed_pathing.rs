@@ -7119,7 +7119,7 @@ fn los_request_save_game() {
 fn los_request_load_game() {
     Diff::new(entry!(0x006e_5c00, los_request::load_game(Ptr<_>, Ptr)))
         .by(los_common)
-        .goes_by_address(&[0x0084_54f0])
+        .goes_by_address(&[0x0084_54f0, 0x0069_cea0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
@@ -13377,6 +13377,7 @@ fn remove_reference_obstacles() {
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, navmeshes), (0, 2 - navmeshes)]);
         vec![manager, 0x44]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -13751,6 +13752,7 @@ fn door_opened() {
             e.mem.set_u32(OP_MAP, case.word(3));
             vec![ops_manager(e, 0), ops_reference(e)]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -13813,6 +13815,7 @@ fn replace_reference_obstacles() {
         ops_prepared_array(e, case.word(3));
         vec![manager, 0x44, ops_reference(e)]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -13858,6 +13861,7 @@ fn collect_node_obstacles() {
         e.mem.set_u32(array_slot, parr);
         vec![node, array_slot]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -15294,6 +15298,7 @@ fn edge_new() {
             }
             vec![this, case.word(0), case.word(1), case.word(2)]
         })
+        .goes_by_address(&[0x0063_3c90])
         .run()
         .assert_same();
 }
@@ -15315,6 +15320,7 @@ fn edge_alloc() {
             scrap_block(e, this, case.word(0));
             vec![this, case.word(1), case.word(2), case.word(3)]
         })
+        .goes_by_address(&[0x0063_3c90])
         .run()
         .assert_same();
 }
@@ -15405,6 +15411,7 @@ fn portal_edge_swap_reallocate() {
             });
             vec![0, case.word(0), case.word(1)]
         })
+        .goes_by_address(&[0x0042_f5d0])
         .run()
         .assert_same();
 }
@@ -15496,6 +15503,7 @@ fn pointer_array_add() {
         });
         vec![array(e, 0x5000, case.word(0), 0), case.word(1)]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -15547,6 +15555,7 @@ fn pointer_map_get() {
             e.mem.set_u32(out, 0x1111);
             vec![this, case.word(0), out]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -16584,6 +16593,7 @@ fn bounds_offset() {
             let (b, p) = swept_bounds(e, case);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16605,6 +16615,7 @@ fn bounds_offset_fixed() {
             let (b, p) = fixed_bounds(e, case.word(0), case.word(1) != 0);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16695,6 +16706,7 @@ fn bounds_save() {
             let b = bounds_at(e, [ONE, TWO, 0], [TEN, TEN, FOUR], case.word(1) != 0);
             vec![b, e.mem.alloc(0x80)]
         })
+        .goes_by_address(&[0x0040_1460, 0x0040_1050])
         .run()
         .assert_same();
 }
@@ -34025,6 +34037,7 @@ fn entity_removed() {
         Input::Of(&[0, 1, 2, 3]),
     ])
     .setup(|e, case| callback_setup(e, case, true))
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34125,6 +34138,7 @@ fn remove_obstacle_for_reference() {
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(3)), (0, 1)]);
         vec![manager, ops_reference(e)]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34156,6 +34170,7 @@ fn on_door_close() {
             map_stand_in(e, manager + 0x110, MAP_HASH_OM, case.word(2) & 1 != 0);
             vec![manager, ops_reference(e)]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -34194,6 +34209,7 @@ fn on_obstacle_lost3d() {
         map_stand_in_keyed(e, manager + 0xe0, MAP_HASH_OM, case.word(0) != 0, 0x5000);
         vec![manager, 0x5000]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34493,6 +34509,7 @@ fn handle_queued_refs_to_add() {
         }
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34524,6 +34541,7 @@ fn handle_queued_refs_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34603,6 +34621,7 @@ fn drain_add_queue() {
             queue_values_at(e, manager + 0x60, case.word(0), e.mem.u32(OM_POP));
             vec![manager]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -34661,6 +34680,7 @@ fn drain_remove_queue() {
         queue_values_at(e, manager + 0xa0, case.word(0), e.mem.u32(OM_POP));
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -47219,6 +47239,7 @@ fn add_obstacle() {
         }
         vec![w.mesh, obstacle, data]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -48079,6 +48100,7 @@ fn obstacle_map_copy() {
         undo_array(e, this, case.word(0), 0, 0);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -49250,6 +49272,7 @@ fn oc_cutter_add_obstacle() {
             ];
             vec![cutter_world(e, case, &points)]
         })
+        .family(&engine_typed::animation::ANIMATION)
         .run()
         .assert_same();
     }
@@ -50068,6 +50091,7 @@ fn oc_join_flagged_vertices() {
         oc_set_words(e, this + 0x1c, &words);
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50142,6 +50166,7 @@ fn oc_close_triangles() {
         oc_set_words(e, this + 0x30, &edges);
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50239,6 +50264,7 @@ fn oc_build_border_edges() {
         let _ = case;
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50534,6 +50560,7 @@ fn oc_split_edges() {
                 // run for real, from the cutter's scrap heap.
                 vec![this]
             })
+            .family(&engine_typed::animation::ANIMATION)
             .run()
             .assert_same();
     }

@@ -35,10 +35,8 @@ const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
 /// `0049f1c0` / `0049f1f0`: the `IgnoreLocations` array's constructor and destructor.
 const ARRAY_CTOR: u32 = 0x0049_f1c0;
 const ARRAY_DTOR: u32 = 0x0049_f1f0;
-/// `0069cfe0`: copies the ignore-locations array `(source, dest)`; `0069cea0(array, size, keep)`:
-/// sizes it on load.
+/// `0069cfe0`: copies the ignore-locations array `(source, dest)`.
 const ARRAY_COPY_TO: u32 = 0x0069_cfe0;
-const ARRAY_SET_SIZE: u32 = 0x0069_cea0;
 /// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0.
 const SEARCH_CENTER_RADIUS: u32 = 0x0097_9260;
 /// `00aa1460(block, size)` (cdecl): frees a block through the memory manager.
@@ -247,7 +245,11 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
     e.call(BASE_LOAD, &args![this, buffer]);
     let count = e.call(LOAD_VARIABLE, &args![buffer]).u32();
     let array = t.wrapping_add(IGNORE_LOCATIONS);
-    e.call(ARRAY_SET_SIZE, &args![array, count, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_cea0,
+        super::navmesh_bounds::vertex_array_set_size(e, Ptr::new(array), count, 1)
+    );
     let mut index = 0u32;
     while index < count {
         let item = typed_call!(
