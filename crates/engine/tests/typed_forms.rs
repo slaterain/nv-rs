@@ -13571,6 +13571,9 @@ const PR_FILE_TYPE: u32 = 0x10;
 const PR_FILE_CHUNKS: u32 = 0x14;
 const PR_FILE_AT: u32 = 0x18;
 const PR_FILE_COUNT: u32 = 0x1c;
+/// The package's data object, and the last of its three event actions.
+const PR_DATA_AT: u32 = 0x28;
+const PR_LAST_EVENT_ACTION: u32 = 0x6c;
 
 /// The data doubles: the copy marks +0x10 with the other's word, the compare tells +0x10 apart,
 /// the save flips +0x18.
@@ -13858,10 +13861,10 @@ fn pr_copy() {
         .assert_same();
 }
 
-/// What `Compare`'s cases change in one of the packages (0 nothing).
+/// What `Compare`'s cases change in the pair of packages (0 nothing).
 const PR_CHANGES: &[u32] = &[
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-    26, 27, 28, 29, 30,
+    26, 27, 28, 29, 30, 31, 32,
 ];
 
 #[test]
@@ -13916,6 +13919,14 @@ fn pr_compare() {
                             e.mem.set_u32(p + at, 0);
                         }
                         pr_data_locations(e, p, false);
+                    }
+                }
+                31 | 32 => {
+                    e.mem.set_u32(t + PR_DATA_AT, 0);
+                    e.mem.set_u32(q + PR_DATA_AT, 0);
+                    if case.word(2) == 32 {
+                        let w = e.mem.u32(q + PR_LAST_EVENT_ACTION);
+                        e.mem.set_u32(q + PR_LAST_EVENT_ACTION, w ^ 1);
                     }
                 }
                 _ => {}
@@ -13984,7 +13995,7 @@ fn pr_save() {
             Input::Of(PR_TYPES),
             Input::Of(&[0, 1, 2, 3]),
             Input::Flag,
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4, 8, 0xc]),
         ])
         .setup(|e, case| {
             pr_world(e);
@@ -14012,6 +14023,12 @@ fn pr_save() {
             }
             if parts & 2 != 0 {
                 e.mem.set_u32(p + 0x48, 0);
+            }
+            if parts & 4 != 0 {
+                e.mem.set_u32(p + PK_TARGET_AT, 0);
+            }
+            if parts & 8 != 0 {
+                e.mem.set_u32(p + PR_DATA_AT, 0);
             }
             vec![p]
         })
@@ -14227,7 +14244,7 @@ fn pr_load() {
             Input::Of(&[0xff, 0, 1, 0xc, 0xf, 0x10, 0x1c]),
             Input::Of(&[0, 1, 2]),
             Input::Flag,
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4]),
         ])
         .setup(|e, case| {
             pr_load_world(e);
@@ -14248,10 +14265,16 @@ fn pr_load() {
                 0 => pr_file(e, 0x49, &pr_record(kind, seed), swapped),
                 1 => pr_file(e, 0x48, &pr_record(kind, seed), swapped),
                 2 => pr_file(e, 0x149, &[], swapped),
-                _ => {
+                3 => {
                     e.mem.set_u32(NEW_FAILS, 1);
                     e.mem.set_u32(p + 0x34, 0);
                     pr_file(e, 0x49, &pr_record_without_memory(kind), swapped)
+                }
+                // Only the patrol data's allocation fails, over the data installed above.
+                _ => {
+                    e.mem.set_u32(NEW_FAILS, 1);
+                    let pkpt = u32::from_le_bytes(*b"PKPT");
+                    pr_file(e, 0x49, &[(pkpt, pr_bytes(5, 2))], swapped)
                 }
             };
             vec![p, file]
