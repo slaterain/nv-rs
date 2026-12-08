@@ -71,10 +71,12 @@ const TINT_IGNORED: [u32; 6] = [
     0x00ec_62c0, // `_ftol2`
 ];
 
-/// What `0064ceb0`'s translation calls per pixel and channel.
-const IMAGE_IGNORED: [u32; 3] = [
+/// What `0064ceb0`'s translation calls per pixel and channel, and the debug flag's getter.
+const IMAGE_IGNORED: [u32; 5] = [
     0x0064_dbd0, // the values iterator's element (its checked read)
+    0x0064_dbf0, // its post-increment
     0x0064_ddf0, // its sixteen-byte step
+    0x0064_d870, // the debug texture flag (a byte read)
     0x0040_4040, // the float floor (with its `_ftol2`)
 ];
 
