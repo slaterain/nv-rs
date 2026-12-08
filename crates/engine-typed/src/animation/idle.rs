@@ -489,6 +489,8 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
         return;
     }
     if pointer_get(e, a + AnimIdle::pSeq.off) != 0 {
+        // The exe reads the slot once more before the state's (`00497069`).
+        pointer_get(e, a + AnimIdle::pSeq.off);
         let sequence = pointer_get(e, a + AnimIdle::pSeq.off);
         if typed_call!(
             crate::ai::FAMILY,

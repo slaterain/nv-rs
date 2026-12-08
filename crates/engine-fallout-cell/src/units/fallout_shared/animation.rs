@@ -277,6 +277,18 @@ const SEQUENCE_ACTIVATE: u32 = 0x00a3_4f20;
 /// `Animation::SpecialIdleFree(bool, bool)` and `AnimIdleFree(&idle)`.
 const SPECIAL_IDLE_FREE: u32 = 0x0049_8910;
 const ANIM_IDLE_FREE: u32 = 0x0049_8670;
+/// The sequence an idle holds (`00490e40`).
+const IDLE_SEQUENCE: u32 = 0x0049_0e40;
+/// `Animation::ClearGroup` (`00496080`).
+const ANIMATION_CLEAR_GROUP: u32 = 0x0049_6080;
+/// `Animation::KillGroups` (`00496280`).
+const ANIMATION_KILL_GROUPS: u32 = 0x0049_6280;
+/// The controller manager deactivate-all (`0048fef0`).
+const MANAGER_DEACTIVATE_ALL: u32 = 0x0048_fef0;
+/// The sequence of a saved group (`0048f7f0`).
+const SEQUENCE_OF_GROUP: u32 = 0x0048_f7f0;
+/// The byte speed of an anim group (`00495520`).
+const GROUP_BYTE_SPEED: u32 = 0x0049_5520;
 
 /// `Interface::IsMenuIDVisible(id, 0)` and `Interface::IsInMenuMode`.
 const IS_MENU_ID_VISIBLE: u32 = 0x0070_2680;
@@ -646,6 +658,12 @@ const SLOT_PROCESS_HELD_OBJECT: u32 = 0x3e8;
 /// `00498170(animation)` and the idle check `00498290(animation)`.
 const SPECIAL_IDLE_REPLACE_OV2: u32 = 0x0049_8170;
 const SPECIAL_IDLE_CHECK: u32 = 0x0049_8290;
+/// `Animation::AddAnimation`, `PlayGroup` and `StartGroup_ov2` (`00490500`,
+/// `00494740`, `004949a0`), which the idle functions the batch reaches by
+/// address.
+const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0500;
+const ANIMATION_PLAY_GROUP: u32 = 0x0049_4740;
+const ANIMATION_START_GROUP_OV2: u32 = 0x0049_49a0;
 /// The virtual slot of a process that takes the idle form `fn_00497f20` hands
 /// it.
 const SLOT_PROCESS_SET_IDLE: u32 = 0x390;
@@ -5179,7 +5197,7 @@ pub fn animation_get_tes_anim_group(e: &mut Engine, this: Ptr<Animation>, key: u
         return Ptr::NULL;
     };
     let sequence = e.vcall(entry, 0x10, &args![0xffff_ffffu32]).u32();
-    fn_0048f7f0(e, Ptr::new(sequence))
+    e.call(0x0048_f7f0, &args![sequence]).ptr::<()>()
 }
 
 // Translated from 00496550 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5233,7 +5251,7 @@ pub fn fn_00496910(e: &mut Engine, this: Ptr) {
 /// `NiMemObject::operator delete(this, 8)` when bit 0 of `flags` is set.
 /// Returns `this`.
 pub fn ni_ref_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00496910(e, this);
+    e.call(0x0049_6910, &args![this]);
     if flags & 1 != 0 {
         e.call(NI_OPERATOR_DELETE, &args![this, 8u32]);
     }
@@ -5278,7 +5296,7 @@ pub fn anim_idle_constructor(
     animation: Ptr,
 ) -> Ptr<AnimIdle> {
     let a = this.addr();
-    fn_004968b0(e, Ptr::new(a));
+    e.call(0x0049_68b0, &args![a]);
     e.mem.set_u32(a, VTABLE_ANIM_IDLE);
     e.call(
         KF_MODEL_POINTER_INIT,
@@ -5322,8 +5340,8 @@ pub fn anim_idle_constructor(
             &args![path, PATH_FORMAT, MESHES_FOLDER, name],
         );
         let loader = model_loader(e);
+        let text = ni_pointer_get(e, path.addr());
         if load_kf == 0 {
-            let text = ni_pointer_get(e, path.addr());
             let kf = e
                 .call(
                     MODEL_LOADER_LOAD_IDLE_KF,
@@ -5335,7 +5353,6 @@ pub fn anim_idle_constructor(
                 &args![a + AnimIdle::spKFModel.off, kf],
             );
         } else {
-            let text = ni_pointer_get(e, path.addr());
             let kf = e.call(MODEL_LOADER_LOAD_KF, &args![loader, text]).u32();
             e.call(
                 KF_MODEL_POINTER_SET,
@@ -5406,7 +5423,7 @@ pub fn fn_004969b0(e: &mut Engine, this: Ptr<AnimIdle>) {
         KF_MODEL_POINTER_RELEASE,
         &args![a + AnimIdle::spKFModel.off],
     );
-    fn_00496910(e, Ptr::new(a));
+    e.call(0x0049_6910, &args![a]);
 }
 
 // Translated from 00496980 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5735,7 +5752,9 @@ pub fn fn_004972a0(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation: Pt
         }
         e.call(SAVE_READ, &args![save, selector, 1u32]);
         let kf = ni_pointer_get(e, a + AnimIdle::spKFModel.off);
-        if animation_add_animation(e, animation, kf, false) {
+        if e.call(ANIMATION_ADD_ANIMATION, &args![animation, kf, 0u32])
+            .bool()
+        {
             let state = e.get(this, AnimIdle::eFlags);
             if state == 2 {
                 if let Some(entry) = idle_map_entry(e, this, animation) {
@@ -5746,13 +5765,12 @@ pub fn fn_004972a0(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation: Pt
                     let group_type = e.call(ANIM_GROUP_SEQUENCE_TYPE, &args![group]).u16();
                     let wanted = e.mem.u8(selector) as u32;
                     let sequence = e.vcall(entry, 0x10, &args![wanted]).u32();
-                    let started = animation_start_group_ov2(
-                        e,
-                        animation,
-                        Ptr::new(sequence),
-                        group_type,
-                        slot as i32,
-                    );
+                    let started = e
+                        .call(
+                            ANIMATION_START_GROUP_OV2,
+                            &args![animation, sequence, group_type, slot],
+                        )
+                        .u32();
                     e.call(NI_POINTER_SET, &args![a + AnimIdle::pSeq.off, started]);
                 }
             } else if state == 0 {
@@ -6087,7 +6105,7 @@ pub fn fn_00497c10(e: &mut Engine, this: Ptr<AnimIdle>, buffer: Ptr, animation: 
         let kf = ni_pointer_get(e, this.addr() + AnimIdle::spKFModel.off);
         if kf != 0 {
             let kf = ni_pointer_get(e, this.addr() + AnimIdle::spKFModel.off);
-            animation_add_animation(e, animation, kf, false);
+            e.call(ANIMATION_ADD_ANIMATION, &args![animation, kf, 0u32]);
         }
     }
 }
@@ -6122,16 +6140,16 @@ pub fn animation_special_idle_queue(
                 slot = 4;
             }
             let idle = ni_pointer_get(e, current_field);
-            if fn_00490e40(e, Ptr::new(idle)).addr() != 0 {
+            if e.call(IDLE_SEQUENCE, &args![idle]).u32() != 0 {
                 let idle = ni_pointer_get(e, current_field);
-                let sequence = fn_00490e40(e, Ptr::new(idle)).addr();
+                let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                 if e.mem.u32(current_sequence_at(this, slot as u32)) == sequence {
                     let idle = ni_pointer_get(e, current_field);
-                    let sequence = fn_00490e40(e, Ptr::new(idle)).addr();
+                    let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                     let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
                     if state == 2 || state == 5 {
                         let idle = ni_pointer_get(e, current_field);
-                        let sequence = fn_00490e40(e, Ptr::new(idle)).addr();
+                        let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                         let name = object_name(e, sequence);
                         e.call(LOG, &args![LOG_QUEUE_JUST_STARTED, name]);
                         return false;
@@ -6285,7 +6303,9 @@ pub fn animation_special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) 
         if idle_state(e, idle) == 1 {
             let idle = idle_in(e, this, queued);
             let kf = e.call(IDLE_KF_MODEL, &args![idle]).u32();
-            if animation_add_animation(e, this, kf, false) {
+            if e.call(ANIMATION_ADD_ANIMATION, &args![this, kf, 0u32])
+                .bool()
+            {
                 e.call(NI_POINTER_SET, &args![idle_field(this, queued), 0u32]);
                 return true;
             }
@@ -6319,7 +6339,7 @@ pub fn fn_00498230(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) -> bool {
     let idle = idle_in(e, this, current);
     e.call(IDLE_SET_ACTOR, &args![idle, actor]);
     let idle = idle_in(e, this, current);
-    let sequence = fn_00490e40(e, idle.cast()).addr();
+    let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
     e.call(ACTOR_SET_ANIM_ACTION, &args![actor, 0xdu32, sequence]);
     true
 }
@@ -6360,7 +6380,10 @@ pub fn fn_00498290(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let kf = e.call(IDLE_KF_MODEL, &args![idle]).u32();
     let mut started = 0u32;
     let mut loaded = false;
-    if kf != 0 && animation_add_animation(e, this, kf, false) {
+    if kf != 0
+        && e.call(ANIMATION_ADD_ANIMATION, &args![this, kf, 0u32])
+            .bool()
+    {
         loaded = e.call(KF_MODEL_ANIM_GROUP, &args![kf]).u32() != 0;
     }
     if loaded {
@@ -6375,7 +6398,12 @@ pub fn fn_00498290(e: &mut Engine, this: Ptr<Animation>) -> bool {
                 let section = e.call(WORD_AT_14, &args![idle]).i32();
                 let group = e.call(KF_MODEL_ANIM_GROUP, &args![kf]).u32();
                 let group_type = e.call(ANIM_GROUP_SEQUENCE_TYPE, &args![group]).u16();
-                started = animation_play_group(e, this, group_type, 1, -1, section);
+                started = e
+                    .call(
+                        ANIMATION_PLAY_GROUP,
+                        &args![this, group_type, 1u32, 0xffff_ffffu32, section],
+                    )
+                    .u32();
                 played = true;
             }
         }
@@ -6387,7 +6415,12 @@ pub fn fn_00498290(e: &mut Engine, this: Ptr<Animation>) -> bool {
             let loops = e.call(IDLE_FORM_BYTE, &args![form]).u8();
             let group = e.call(KF_MODEL_ANIM_GROUP, &args![kf]).u32();
             let group_type = e.call(ANIM_GROUP_SEQUENCE_TYPE, &args![group]).u16();
-            started = animation_play_group(e, this, group_type, 1, loops as i32, section);
+            started = e
+                .call(
+                    ANIMATION_PLAY_GROUP,
+                    &args![this, group_type, 1u32, loops as u32, section],
+                )
+                .u32();
         }
     }
     if started != 0 {
@@ -6456,7 +6489,7 @@ pub fn animation_special_idle_done_playing(e: &mut Engine, this: Ptr<Animation>)
         return true;
     }
     let idle = idle_in(e, this, current);
-    if fn_00490e40(e, idle.cast()).addr() == 0 {
+    if e.call(IDLE_SEQUENCE, &args![idle]).u32() == 0 {
         return false;
     }
     let idle = idle_in(e, this, current);
@@ -6497,7 +6530,7 @@ pub fn animation_anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: 
             if entry != 0 {
                 let sequence = e.vcall(entry, 0x10, &args![0xffff_ffffu32]).u32();
                 let idle = ni_pointer_get(e, idle_ref.addr());
-                if sequence != fn_00490e40(e, Ptr::new(idle)).addr() {
+                if sequence != e.call(IDLE_SEQUENCE, &args![idle]).u32() {
                     entry = 0;
                     mismatch = true;
                 }
@@ -6506,17 +6539,17 @@ pub fn animation_anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: 
                 let idle = ni_pointer_get(e, idle_ref.addr());
                 let slot = e.call(WORD_AT_14, &args![idle]).u32();
                 let idle = ni_pointer_get(e, idle_ref.addr());
-                let sequence = fn_00490e40(e, Ptr::new(idle)).addr();
+                let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                 if e.mem.u32(current_sequence_at(this, slot)) == sequence {
                     let idle = ni_pointer_get(e, idle_ref.addr());
                     let slot = e.call(WORD_AT_14, &args![idle]).i32();
-                    animation_clear_group(e, this, slot, 0.0);
+                    e.call(0x0049_6080, &args![this, slot, 0.0f32]);
                 }
             }
         }
         if entry == 0 {
             let idle = ni_pointer_get(e, idle_ref.addr());
-            let sequence = fn_00490e40(e, Ptr::new(idle));
+            let sequence = e.call(IDLE_SEQUENCE, &args![idle]).ptr::<()>();
             e.call(NI_POINTER_SET, &args![held, sequence]);
         }
         if !e.get(this, Animation::bShutDown) {
@@ -6578,19 +6611,19 @@ fn special_idle_blend_out(
         slot = 4;
     }
     let idle = idle_in(e, this, field);
-    if fn_00490e40(e, idle.cast()).addr() != 0 {
+    if e.call(IDLE_SEQUENCE, &args![idle]).u32() != 0 {
         let idle = idle_in(e, this, field);
-        let sequence = fn_00490e40(e, idle.cast()).addr();
+        let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
         if e.mem.u32(current_sequence_at(this, slot as u32)) == sequence {
             if immediate != 0 {
                 e.mem.set_u32(current_sequence_at(this, slot as u32), 0);
             } else {
                 let idle = idle_in(e, this, field);
-                let sequence = fn_00490e40(e, idle.cast()).addr();
+                let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                 let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
                 if state == 2 || state == 5 {
                     let idle = idle_in(e, this, field);
-                    let sequence = fn_00490e40(e, idle.cast()).addr();
+                    let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
                     let name = object_name(e, sequence);
                     e.call(LOG, &args![LOG_IDLE_FREE_JUST_STARTED, name]);
                     return false;
@@ -6673,7 +6706,7 @@ pub fn fn_00498cf0(e: &mut Engine, this: Ptr<Animation>) -> Ptr {
         return Ptr::NULL;
     }
     let idle = idle_in(e, this, current);
-    fn_00490e40(e, idle.cast())
+    e.call(IDLE_SEQUENCE, &args![idle]).ptr::<()>()
 }
 
 // Translated from 00498d30 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6705,7 +6738,7 @@ pub fn animation_special_idle_working(e: &mut Engine, this: Ptr<Animation>, form
             }
             if typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, VATS_OBJECT)) == 4 {
                 let idle = idle_in(e, this, offset);
-                if fn_00490e40(e, idle.cast()).addr() != 0 {
+                if e.call(IDLE_SEQUENCE, &args![idle]).u32() != 0 {
                     return true;
                 }
             }
@@ -6730,7 +6763,7 @@ pub fn animation_special_idle_working_ov2(
     ] {
         if idle_in(e, this, offset).addr() != 0 {
             let idle = idle_in(e, this, offset);
-            if fn_00490e40(e, idle.cast()) == sequence {
+            if e.call(IDLE_SEQUENCE, &args![idle]).ptr::<()>() == sequence {
                 return true;
             }
         }
@@ -6748,12 +6781,12 @@ pub fn animation_special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) 
     let queued = Animation::spAnimIdleQueued.off;
     if idle_in(e, this, current).addr() != 0 {
         let idle = idle_in(e, this, current);
-        if fn_00490e40(e, idle.cast()).addr() == 0 {
+        if e.call(IDLE_SEQUENCE, &args![idle]).u32() == 0 {
             let idle = idle_in(e, this, current);
             return idle_state(e, idle) != 3;
         }
         let idle = idle_in(e, this, current);
-        let sequence = fn_00490e40(e, idle.cast()).addr();
+        let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
         let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
         if state == 2 || state == 5 {
             return true;
@@ -6761,11 +6794,11 @@ pub fn animation_special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) 
     }
     if idle_in(e, this, queued).addr() != 0 {
         let idle = idle_in(e, this, queued);
-        if fn_00490e40(e, idle.cast()).addr() == 0 {
+        if e.call(IDLE_SEQUENCE, &args![idle]).u32() == 0 {
             return true;
         }
         let idle = idle_in(e, this, queued);
-        let sequence = fn_00490e40(e, idle.cast()).addr();
+        let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
         let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
         if state == 2 || state == 5 {
             return true;
@@ -6778,7 +6811,7 @@ pub fn animation_special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) 
 
 /// The controller manager of an animation (the `NiPointer` at +0xd8).
 fn manager_of(e: &mut Engine, this: Ptr<Animation>) -> Ptr<NiControllerManager> {
-    Ptr::new(ni_pointer_get(e, this.addr() + Animation::spManager.off))
+    Ptr::new(e.call(0x0049_6940, &args![this]).u32())
 }
 
 // Translated from 00499080 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6893,7 +6926,7 @@ pub fn animation_reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: 
         e.call(REMOVE_CONTROLLER, &args![root, second]);
     }
     let manager = manager_of(e, this);
-    ni_controller_manager_deactivate_all(e, manager, 0.0);
+    e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     let mut largest = 0u32;
     let mut index = 0u32;
     loop {
@@ -6988,8 +7021,8 @@ pub fn animation_blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag
     let sequence = e.mem.u32(current_sequence_at(this, mapped as u32));
     if sequence != 0 && e.get(this, Animation::cSkipNextBlend) as i8 == 0 {
         time = float_setting(e, SETTING_BLEND_TIME);
-        let group = fn_0048f7f0(e, Ptr::new(sequence));
-        let speed = fn_00495520(e, group) as i8;
+        let group = e.call(SEQUENCE_OF_GROUP, &args![sequence]).u32();
+        let speed = e.call(GROUP_BYTE_SPEED, &args![group]).u8() as i8;
         if speed != 0 {
             time = (speed as f64 / double_constant(e, DOUBLE_THIRTY)) as f32;
         }
@@ -7027,7 +7060,7 @@ pub fn animation_blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag
                 && actor != player
                 && (time as f64) < double_constant(e, DOUBLE_HALF)
             {
-                let group = fn_0048f7f0(e, Ptr::new(sequence));
+                let group = e.call(SEQUENCE_OF_GROUP, &args![sequence]).u32();
                 let move_type = e.call(GROUP_MOVE_TYPE, &args![group]).i32();
                 let weapon_flag = e.call(0x0049_97b0, &args![actor]).bool();
                 if move_type == 1 {
@@ -7038,17 +7071,17 @@ pub fn animation_blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag
                     time = e.global::<f32>(FLOAT_HALF);
                 }
             }
-            animation_clear_group(e, this, 5, time);
-            animation_clear_group(e, this, 6, time);
+            e.call(ANIMATION_CLEAR_GROUP, &args![this, 5i32, time]);
+            e.call(ANIMATION_CLEAR_GROUP, &args![this, 6i32, time]);
         }
     }
     if clear_slot {
-        animation_clear_group(e, this, slot, time);
+        e.call(ANIMATION_CLEAR_GROUP, &args![this, slot, time]);
     }
     if start_held {
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         let held = e.vcall(process, SLOT_PROCESS_HELD_OBJECT, &args![]).u32();
-        let group = fn_0048f7f0(e, Ptr::new(held));
+        let group = e.call(SEQUENCE_OF_GROUP, &args![held]).u32();
         let mut group_type = e.call(ANIM_GROUP_SEQUENCE_TYPE, &args![group]).u16() as u32;
         if e.call(GROUP_TYPE_IS_IRON_SIGHTS, &args![group_type]).bool() {
             group_type = group_type.wrapping_sub(3);
@@ -7487,12 +7520,15 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
                 let action = e.mem.i32(action_at(this, index));
                 let time = e.get(this, Animation::time);
                 let chosen = e.mem.u8(selector);
-                animation_force_section(e, this, index as i32, group, action, time, chosen);
+                e.call(
+                    0x0049_55c0,
+                    &args![this, index as i32, group, action, time, chosen],
+                );
                 let sequence = e.mem.u32(current_sequence_at(this, index));
                 if sequence == 0 {
                     let skip = e.call(SEQUENCE_SAVE_BASE_SIZE, &args![]).u16() as u32;
                     e.call(SAVE_SKIP, &args![save, skip]);
-                    animation_clear_group(e, this, index as i32, 0.0);
+                    e.call(ANIMATION_CLEAR_GROUP, &args![this, index as i32, 0.0f32]);
                 } else {
                     let time = e.get(this, Animation::time);
                     e.call(SEQUENCE_LOAD, &args![sequence, time]);
@@ -7535,7 +7571,7 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
             let mut found = false;
             let (controller, sequence) = saved_sequence(e, this, owner);
             if sequence != 0 {
-                ni_controller_manager_deactivate_all(e, Ptr::new(controller), 0.0);
+                e.call(MANAGER_DEACTIVATE_ALL, &args![controller, 0.0f32]);
                 e.call(
                     MANAGER_ACTIVATE,
                     &args![controller, sequence, 0u32, 0u32, 1.0f32, 0.0f32, 0u32],
@@ -7636,8 +7672,8 @@ pub fn fn_0049a1c0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
 /// way `fn_0049a920` and `fn_0049bb70` begin: `ClearGroup(0x14, 0)`,
 /// [`fn_00496280`], frees and empties both idle fields and clears slot 7.
 fn clear_idles_and_slot_7(e: &mut Engine, this: Ptr<Animation>) {
-    animation_clear_group(e, this, 0x14, 0.0);
-    fn_00496280(e, this);
+    e.call(ANIMATION_CLEAR_GROUP, &args![this, 0x14i32, 0.0f32]);
+    e.call(ANIMATION_KILL_GROUPS, &args![this]);
     for offset in [Animation::spAnimIdle.off, Animation::spAnimIdleQueued.off] {
         if idle_in(e, this, offset).addr() != 0 {
             e.call(0x0049_8670, &args![this, idle_field(this, offset)]);
@@ -7645,10 +7681,10 @@ fn clear_idles_and_slot_7(e: &mut Engine, this: Ptr<Animation>) {
         e.call(NI_POINTER_SET, &args![idle_field(this, offset), 0u32]);
     }
     e.mem.set_u32(current_sequence_at(this, 7), 0);
-    animation_clear_group(e, this, 7, 0.0);
+    e.call(ANIMATION_CLEAR_GROUP, &args![this, 7i32, 0.0f32]);
     if manager_of(e, this).addr() != 0 {
         let manager = manager_of(e, this);
-        ni_controller_manager_deactivate_all(e, manager, 0.0);
+        e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     }
 }
 
@@ -7803,7 +7839,7 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         && ni_pointer_get(e, idle_field(this, Animation::spAnimIdle.off)) != 0
     {
         let current = ni_pointer_get(e, idle_field(this, Animation::spAnimIdle.off));
-        idle_sequence = fn_00490e40(e, Ptr::new(current)).addr();
+        idle_sequence = e.call(IDLE_SEQUENCE, &args![current]).u32();
     }
     let included = |e: &Engine, index: u32| {
         !(idle_sequence != 0 && e.mem.u32(current_sequence_at(this, index)) == idle_sequence)
@@ -7831,7 +7867,7 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         let held = e.vcall(process, SLOT_PROCESS_HELD_OBJECT, &args![]).u32();
         e.mem.set_u8(idle_slot, 0xff);
         let own_sequence = if idle != 0 {
-            fn_00490e40(e, Ptr::new(idle)).addr()
+            e.call(IDLE_SEQUENCE, &args![idle]).u32()
         } else {
             0
         };
@@ -7908,7 +7944,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
     while !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list)) {
         let cell = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, list));
         let model = e.mem.u32(cell);
-        animation_add_animation(e, this, model, false);
+        e.call(ANIMATION_ADD_ANIMATION, &args![this, model, false]);
         e.call(KF_MODEL_RELEASE, &args![model]);
         e.call(SIMPLE_LIST_POP_FRONT, &args![list]);
     }
@@ -7917,7 +7953,10 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
     if e.vcall(actor, SLOT_ACTOR_FLAG_22C, &args![0u32]).bool()
         || e.vcall(actor, SLOT_ACTOR_FLAG_2E8, &args![]).bool()
     {
-        animation_force_section(e, this, 0x14, 0xe0, -1, 0.0, 0xff);
+        e.call(
+            0x0049_55c0,
+            &args![this, 0x14i32, 0xe0u16, -1i32, 0.0f32, 0xffu8],
+        );
     }
     let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
     let byte = e.vcall(process, SLOT_PROCESS_BYTE, &args![]).u8();
@@ -7985,16 +8024,16 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         let root = ni_pointer_get(e, a + Animation::pAnimRoot.off);
         e.call(SET_CO_USE_VEL, &args![0u32, root]);
     }
-    animation_update_scene_graph_no_controller(e, this);
+    e.call(0x0049_3bd0, &args![this]);
     if flagged != 0 {
         let root = ni_pointer_get(e, a + Animation::pAnimRoot.off);
         e.call(SET_CO_USE_VEL, &args![flagged as u32, root]);
     }
-    animation_clear_group(e, this, 0x14, 0.0);
-    fn_00496280(e, this);
+    e.call(ANIMATION_CLEAR_GROUP, &args![this, 0x14i32, 0.0f32]);
+    e.call(ANIMATION_KILL_GROUPS, &args![this]);
     if manager_of(e, this).addr() != 0 {
         let manager = manager_of(e, this);
-        ni_controller_manager_deactivate_all(e, manager, 0.0);
+        e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     }
     for (offset, size) in [
         (0x10cu32, 4u32),
@@ -8109,7 +8148,10 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
                 let action = e.mem.i32(action_at(this, index));
                 let time = e.get(this, Animation::time);
                 let chosen = e.mem.u8(selector);
-                animation_force_section(e, this, index as i32, group, action, time, chosen);
+                e.call(
+                    0x0049_55c0,
+                    &args![this, index as i32, group, action, time, chosen],
+                );
                 let sequence = e.mem.u32(current_sequence_at(this, index));
                 let time = e.get(this, Animation::time);
                 if sequence != 0 {
@@ -8118,7 +8160,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
                     e.with_stack(ANIM_GROUP_SEQUENCE_SIZE, |e, temporary| {
                         e.call(0x0049_baa0, &args![temporary]);
                         e.call(SEQUENCE_LOAD_FROM_BUFFER, &args![temporary, buffer, time]);
-                        animation_clear_group(e, this, index as i32, 0.0);
+                        e.call(ANIMATION_CLEAR_GROUP, &args![this, index as i32, 0.0f32]);
                         e.call(SEQUENCE_DESTRUCT, &args![temporary]);
                     });
                 }
@@ -8314,12 +8356,15 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
         let sequence = e.mem.u32(slot_3);
         if sequence != 0 {
             e.call(SEQUENCE_UPDATE, &args![sequence, 0.0f32, 1u32]);
-            animation_clear_group(e, this, 3, 0.0);
+            e.call(ANIMATION_CLEAR_GROUP, &args![this, 3i32, 0.0f32]);
         }
         return;
     }
     if e.mem.u32(slot_3) == 0 {
-        animation_play_group(e, this, 0xe1, 1, -1, -1);
+        e.call(
+            ANIMATION_PLAY_GROUP,
+            &args![this, 0xe1u16, 1i32, -1i32, -1i32],
+        );
         let sequence = e.mem.u32(slot_3);
         if sequence != 0 {
             let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
@@ -13691,7 +13736,9 @@ mod tests {
         e.register(NI_OPERATOR_DELETE, |_, _| Ret::default());
         start_log(&mut e);
         assert_eq!(e.call(0x0049_68e0, &args![this, 0u32]).ptr::<()>(), this);
-        assert_eq!(called(&mut e), [INTERLOCKED_DECREMENT]);
+        // The deleting destructor reaches the body by address (`00496910`), so the
+        // dispatch is logged before the count's decrement.
+        assert_eq!(called(&mut e), [0x0049_6910, INTERLOCKED_DECREMENT]);
         start_log(&mut e);
         e.call(0x0049_68e0, &args![this, 1u32]);
         let log = end_log(&mut e);
@@ -17022,6 +17069,17 @@ mod tests {
         let (this, sequence) = (f.this, f.sequence);
         let e = &mut f.e;
         let a = this.addr();
+        // The fixture no-ops the clear (`00496080`) for the StartGroup tests; the
+        // throw-away sequence below needs the real body, reached by address.
+        e.register(ANIMATION_CLEAR_GROUP, |e, a| {
+            animation_clear_group(
+                e,
+                Ptr::<Animation>::new(a[0]),
+                a[1] as i32,
+                f32::from_bits(a[2]),
+            );
+            Ret::default()
+        });
         let map = map_for(e, this);
         let entry = map_entry(e, sequence, true);
         map_add(e, map, 1, entry);
