@@ -13,7 +13,7 @@
 //! **Which thread.** Main and the loaders' threads. Floats: the float at +0xa0 and the keyframe's
 //! time go through the x87's load and store (a signalling NaN comes out quiet); no arithmetic.
 
-use super::{actor_base_data, FAMILY};
+use super::{actor_base_data, tesform, FAMILY};
 use crate::{crt, extra_data, save};
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_quiet, x87_quiet_bits, x87_store32};
@@ -36,11 +36,10 @@ const FORM_TYPE_ROW: u32 = 12;
 const FORM_TYPE_COUNT: u32 = 0x79;
 const EMPTY_STRING: u32 = 0x0101_1584;
 /// The byte `00461300` sets and the byte `00461310` stores at.
-const FLAG_01202D63: u32 = 0x0120_2d63;
+const LOAD_ERROR_SEEN: u32 = 0x0120_2d63;
 const BYTE_24: u32 = 0x24;
 
 /// `__RTDynamicCast(object, 0, BaseFormComponent, TESLeveledList, 0)`.
-const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const RTTI_FORM_COMPONENT: u32 = 0x0118_3040;
 const RTTI_LEVELED_LIST: u32 = 0x0118_6c1c;
 /// The leveled list's clear, its first node and the word at +0x10.
@@ -197,9 +196,10 @@ pub fn form_type_name(e: &mut Engine, form_type: u8) -> u32 {
 }
 
 // Typed from 00461300
-/// Sets the byte at `01202d63`; no arguments.
-pub fn set_flag_01202d63(e: &mut Engine) {
-    e.mem.set_u8(FLAG_01202D63, 1);
+/// Notes that a load met an error: sets the byte at `01202d63` (`TESDataHandler::CleanUpBadForms`
+/// and the file loads set it before they report); no arguments.
+pub fn set_load_error_seen(e: &mut Engine) {
+    e.mem.set_u8(LOAD_ERROR_SEEN, 1);
 }
 
 // Typed from 00461310
@@ -210,11 +210,18 @@ pub fn set_byte_24(e: &mut Engine, this: u32, value: u8) {
 
 /// `source` cast to a `TESLeveledList`, or null.
 fn as_leveled_list(e: &mut Engine, source: u32) -> u32 {
-    e.call(
-        RT_DYNAMIC_CAST,
-        &args![source, 0u32, RTTI_FORM_COMPONENT, RTTI_LEVELED_LIST, 0u32],
+    typed_call!(
+        crt::FAMILY,
+        0x00ec_43fb,
+        crt::rtti::rt_dyn_cast(
+            e,
+            source,
+            0u32,
+            RTTI_FORM_COMPONENT,
+            RTTI_LEVELED_LIST,
+            0u32
+        )
     )
-    .u32()
 }
 
 /// A block of `size` bytes from `operator new`, built by `constructor`, or null.
@@ -232,19 +239,10 @@ fn flag_of(e: &mut Engine, getter: u32, list: u32) -> u8 {
     e.call(getter, &args![list]).u8()
 }
 
-/// The empty-list test of a node.
-fn is_empty(e: &mut Engine, node: u32) -> bool {
-    typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
-}
-
 /// The entry a node holds.
 fn item(e: &mut Engine, node: u32) -> u32 {
     let at = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
     e.mem.u32(at)
-}
-
-fn next(e: &mut Engine, node: u32) -> u32 {
-    typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node))
 }
 
 // Typed from 004887a0
@@ -282,13 +280,13 @@ pub fn copy_leveled_list(e: &mut Engine, this: u32, source: u32) {
                 e.call(EXTRA_COPY, &args![new_extra, extra]);
             }
             let head = e.call(LIST_HEAD, &args![this]).u32();
-            if is_empty(e, head) {
+            if tesform::list_node_empty(e, head) {
                 e.call(LIST_SET_FIRST, &args![to, copy_slot]);
             } else {
                 e.call(LIST_INSERT_AFTER, &args![to, copy_slot]);
-                to = next(e, to);
+                to = actor_base_data::node_next(e, to);
             }
-            from = next(e, from);
+            from = actor_base_data::node_next(e, from);
         }
     });
     let word = e.mem.u32(list.wrapping_add(LIST_WORD_10));
@@ -365,11 +363,11 @@ pub fn compare_leveled_list(e: &mut Engine, this: u32, other: u32) -> bool {
     }
     let mut node = e.call(LIST_HEAD, &args![this]).u32();
     let mut other_node = e.call(LIST_HEAD, &args![list]).u32();
-    if is_empty(e, node) != is_empty(e, other_node) {
+    if tesform::list_node_empty(e, node) != tesform::list_node_empty(e, other_node) {
         return true;
     }
-    if is_empty(e, node) {
-        return !is_empty(e, other_node);
+    if tesform::list_node_empty(e, node) {
+        return !tesform::list_node_empty(e, other_node);
     }
     while node != 0 && other_node != 0 {
         let entry = item(e, node);
@@ -377,8 +375,8 @@ pub fn compare_leveled_list(e: &mut Engine, this: u32, other: u32) -> bool {
         if entry != 0 && other_entry != 0 && entries_differ(e, entry, other_entry) {
             return true;
         }
-        node = next(e, node);
-        other_node = next(e, other_node);
+        node = actor_base_data::node_next(e, node);
+        other_node = actor_base_data::node_next(e, other_node);
     }
     node != 0 || other_node != 0
 }
@@ -430,7 +428,7 @@ pub fn save_leveled_list(e: &mut Engine, this: u32, buffer: u32) {
             });
             count = count.wrapping_add(1);
         }
-        node = next(e, node);
+        node = actor_base_data::node_next(e, node);
     }
     e.call(FINISH_VARIABLE_SIZED_VALUE, &args![buffer, count, start]);
 }

@@ -10,6 +10,7 @@
 use super::effect_setting::{self, EffectSetting};
 use super::FAMILY;
 use crate::forms;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -19,9 +20,6 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 const EFFECT_SETTINGS: u32 = 0x011c_3400;
 /// The usage monitor effect setting (`CreateDefaultEffects` stores the last effect it makes here).
 const USAGE_MONITOR_EFFECT: u32 = 0x011c_33f4;
-/// `BSSimpleList`: removing every item, and the list's destructor (`thiscall`).
-const LIST_REMOVE_ALL: u32 = 0x0047_0470;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 /// The allocator (`cdecl(size)`) and the `EffectSetting` constructor (`thiscall`, 0xb0 bytes).
 const ALLOCATE: u32 = 0x0040_1000;
 const EFFECT_SETTING_SIZE: u32 = 0xb0;
@@ -69,7 +67,11 @@ pub fn usage_monitor_effect(e: &mut Engine) -> u32 {
 /// (`0046ffb0`).
 pub fn destroy(e: &mut Engine, this: Ptr) {
     typed_call!(FAMILY, 0x0040_8bc0, clear_data(e, this));
-    e.call(LIST_DESTRUCT, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, this)
+    );
 }
 
 // Typed from 00408bc0
@@ -86,7 +88,11 @@ pub fn clear_data(e: &mut Engine, this: Ptr) {
         e.vcall(item, SLOT_DELETE, &args![1u32]);
         node = node_next(e, node);
     }
-    e.call(LIST_REMOVE_ALL, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, this)
+    );
 }
 
 // Typed from 00408de0

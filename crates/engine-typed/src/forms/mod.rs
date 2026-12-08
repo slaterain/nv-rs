@@ -757,7 +757,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0046_1150, unplaced_members::member_98(u32) -> u32),
         entry!(0x0046_1190, unplaced_members::member_e8(u32) -> u32),
         entry!(0x0046_12b0, unplaced_members::form_type_name(u8) -> u32),
-        entry!(0x0046_1300, unplaced_members::set_flag_01202d63()),
+        entry!(0x0046_1300, unplaced_members::set_load_error_seen()),
         entry!(0x0046_1310, unplaced_members::set_byte_24(u32, u8)),
         entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
         entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),

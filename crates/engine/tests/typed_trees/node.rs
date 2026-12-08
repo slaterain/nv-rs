@@ -280,18 +280,13 @@ pub(super) fn construct_world(e: &mut Engine) {
         e.mem.set_u32(node + 0x18, 0);
         node.into_ret()
     });
-    // `NiTArray::SetAt`.
-    stand_in(e, 0x004b_0310, 2, |e, a| {
-        let child = e.mem.u32(a[2]);
-        log(e, 0x004b_0310, child);
-        let at = e.mem.u32(a[0] + 4) + 4 * a[1];
-        e.mem.set_u32(at, child);
-        e.mem.set_u16(a[0] + 0xa, a[1] as u16 + 1);
-        if child != 0 {
-            let count = e.mem.u32(child + 4);
-            e.mem.set_u32(child + 4, count + 1);
-        }
-        Ret::default()
+    // `NiTArray::SetAt` (the scene family's) runs, its empty pointer already made (`011c5f38`, its
+    // guard's bit 0 set); the pointer test it calls (`00631820`) stands in: whether two differ.
+    e.map(0x011c_5000, 0x1000);
+    e.mem.set_u32(0x011c_5f38, 0);
+    e.mem.set_u32(0x011c_5f3c, 1);
+    stand_in(e, 0x0063_1820, 0, |e, a| {
+        u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])).into_ret()
     });
     // The vector iterator leaves objects on their last reference, which the node then drops.
     stand_in(e, 0x00ec_782f, 5, |e, a| {

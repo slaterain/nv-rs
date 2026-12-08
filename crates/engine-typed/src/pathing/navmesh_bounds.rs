@@ -38,8 +38,6 @@ const VERTICAL_MARGIN: u32 = 0x0104_ed58;
 const ZERO_VECTOR: u32 = 0x011f_426c;
 
 /// Callees.
-const VERTEX_ARRAY_NEW: u32 = 0x0049_f1c0;
-const VERTEX_ARRAY_DROP: u32 = 0x0049_f1f0;
 const TRIANGLE_ARRAY_INIT: u32 = 0x0069_d140;
 const EDGE_POINT: u32 = 0x006b_9c20;
 const CONSTRUCT_VECTOR: u32 = 0x0040_1050;
@@ -182,7 +180,11 @@ pub fn new(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds> {
         0x0069_cd10,
         triangle_array_new(e, this.at(NavMeshBounds::triangles))
     );
-    e.call(VERTEX_ARRAY_NEW, &args![this.at(NavMeshBounds::vertices)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, this.at(NavMeshBounds::vertices).cast())
+    );
     this
 }
 
@@ -190,7 +192,11 @@ pub fn new(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds> {
 /// The destructor (`thiscall(bounds)`): the vertex array (`0049f1f0`), then the triangle array
 /// ([`triangle_array_drop`]).
 pub fn destroy(e: &mut Engine, this: Ptr<NavMeshBounds>) {
-    e.call(VERTEX_ARRAY_DROP, &args![this.at(NavMeshBounds::vertices)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1f0,
+        scene::containers::point_array_destruct(e, this.at(NavMeshBounds::vertices).cast())
+    );
     typed_call!(
         FAMILY,
         0x0069_cd40,

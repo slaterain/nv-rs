@@ -199,8 +199,10 @@ pub(super) fn manager_world(e: &mut Engine) {
         &[
             (0x0066_6050, 2),
             (0x00aa_10f0, 1),
-            (0x0045_38a0, 2),
-            (0x0045_38c0, 1),
+            // The lock's enter and leave (the game update family's) run: `EnterCriticalSection`
+            // and the leave they call stand in.
+            (0x00fd_f05c, 1),
+            (0x0082_f1f0, 1),
         ],
     );
     stand_in(e, 0x00aa_1070, 1, |e, a| dirty(e, a[0]).into_ret());

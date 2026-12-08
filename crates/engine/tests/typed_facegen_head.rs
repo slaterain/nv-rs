@@ -24,6 +24,10 @@ use engine_core::typed::diff::{
 use engine_core::typed::leaf;
 use engine_typed::facegen::{self, head};
 
+/// The forms family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0045_6650];
+
 /// The case's words the stand-ins read.
 const TEST: u32 = 0x0300_0000;
 const ARRAY: u32 = TEST;
@@ -410,6 +414,7 @@ fn facegen_head_apply_coordinates() {
     })
     .max_cases(220)
     .max_calls(100_000)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

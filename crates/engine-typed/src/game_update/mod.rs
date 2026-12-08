@@ -417,7 +417,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_d190, tes_settings::make_renderer_collection()),
         entry!(0x0045_d220, tes_settings::renderer_collection_construct(Ptr) -> Ptr),
         entry!(0x0045_d240, tes_settings::renderer_collection_destruct(Ptr)),
-        entry!(0x0045_3850, tes_helpers::float_global() -> f32),
+        entry!(0x0045_3850, tes_helpers::scaled_frame_seconds() -> f32),
         entry!(0x0045_3860, tes_helpers::lock_step(Ptr, u8)),
         entry!(0x0045_38a0, tes_helpers::enter_lock(Ptr, u32)),
         entry!(0x0045_38c0, tes_helpers::leave_lock(Ptr)),

@@ -20,11 +20,13 @@ use crate::world::{
 };
 use engine_typed::distant_terrain::calls::BYTE_AT_29;
 use engine_typed::distant_terrain::calls::{
-    BYTE_AT_20, CELL_ALL_3D_FADING_IN, CLEAR_TREES_QUEUED_TO_HIDE, FILE_EXISTS,
-    FILE_FINDER_GET_FILE, LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING,
-    SPRINTF_S, TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
+    BYTE_AT_20, CELL_ALL_3D_FADING_IN, CLEAR_TREES_QUEUED_TO_HIDE, FILE_FINDER_GET_FILE,
+    LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING, SPRINTF_S,
+    TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
 };
 
+/// The file finder (`011f81dc`).
+const FILE_FINDER: u32 = 0x011f_81dc;
 const ARCHIVE_LOOKUP: u32 = 0x00af_6540;
 const GET_LAST_ERROR: u32 = 0x00fd_f094;
 const SET_LAST_ERROR: u32 = 0x00fd_f1dc;
@@ -1617,7 +1619,9 @@ fn loading_services(e: &mut Engine) {
     e.register(ARCHIVE_LOOKUP, |_, _| 0u32.into_ret());
     e.map(0x011c_16bc, 4);
     e.set_global(0x011c_16bc, 0x27e4_109du32);
-    e.register(FILE_EXISTS, |_, _| 0u32.into_ret());
+    // `FileFinder::Exist` (the game update family's) runs: without the finder it answers 0.
+    e.map(FILE_FINDER, 4);
+    e.set_global(FILE_FINDER, 0u32);
     e.register(TASK_MANAGER_CANCEL_TASK, |e, a| {
         e.vcall(a[1], TASK_CANCEL_SLOT, &args![0u32, 0u32])
     });

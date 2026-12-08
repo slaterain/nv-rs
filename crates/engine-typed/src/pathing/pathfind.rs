@@ -2,6 +2,8 @@
 //! nearby-navmesh collection (`006d7a20` on), the first-tangent builders (`006d99a0`,
 //! `006da420`), the profiler (`006da7c0`) and the unit's concrete arrays (`006dae00` on).
 
+use crate::game_update;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_mul, x87_sub};
@@ -61,7 +63,6 @@ const INFO_ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 const TES_GLOBAL: u32 = 0x011d_ea10;
 const WORD_AT_OFFSET_0X34: u32 = 0x005f_36f0;
-const TES_EXTERIOR_CELL_COUNT: u32 = 0x0045_3980;
 const TES_EXTERIOR_CELL_AT: u32 = 0x0045_9470;
 const FORM_TYPE: u32 = 0x0040_1170;
 const ARRAY_SET_RESERVED_SIZE: u32 = 0x0084_b5c0;
@@ -89,7 +90,6 @@ const COVER_REQUEST_CONSTRUCT: u32 = 0x006e_4080;
 const PROFILE_INTERIOR_HALF_WIDTH: u32 = 0x0101_3d84;
 const PROFILE_POINT_SEARCH_RADIUS: u32 = 0x0101_3970;
 const POINT_ARRAY_CONSTRUCT: u32 = 0x006a_65e0;
-const POINT_ARRAY_DESTRUCT: u32 = 0x0049_f1f0;
 const DEBUG_PRINT: u32 = 0x005b_5e40;
 const PROFILE_MISMATCH_MESSAGE: u32 = 0x0106_cbd0;
 const RANDOM_FLOAT: u32 = 0x0047_6b70;
@@ -1632,7 +1632,11 @@ pub fn loaded_cells_navmeshes(e: &mut Engine, list: Ptr) -> bool {
                 add_cell_navmeshes(e, list, navmeshes, f.wrapping_sub(0x2c));
             }
         } else {
-            let count = e.call(TES_EXTERIOR_CELL_COUNT, &args![tes]).u32();
+            let count = typed_call!(
+                game_update::FAMILY,
+                0x0045_3980,
+                game_update::tes_helpers::loaded_cells_count(e, Ptr::new(tes))
+            );
             let mut index = 0u32;
             while index < count {
                 let cell = e.call(TES_EXTERIOR_CELL_AT, &args![tes, index]).u32();
@@ -2951,7 +2955,11 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
             }
             index += 1;
         }
-        e.call(POINT_ARRAY_DESTRUCT, &args![points]);
+        typed_call!(
+            scene::FAMILY,
+            0x0049_f1f0,
+            scene::containers::point_array_destruct(e, Ptr::new(points))
+        );
         e.call(LOCATION_DESTRUCT, &args![location]);
         e.call(NAV_HOLDER_RELEASE, &args![holder]);
         0.0

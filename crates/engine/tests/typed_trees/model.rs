@@ -536,8 +536,13 @@ fn create_setup(e: &mut Engine, case: u32, path: u32, height: u32, width: u32) -
         e.mem.write(a[0], &[0x5d; 0x40]);
         a[0].into_ret()
     });
-    stand_in(e, 0x0045_6a20, 0, move |e, a| {
-        for &word in &a[1..4] {
+    // `FileFinder::Exist` (the game update family's) runs: the finder (`011f81dc`) is set and its
+    // `Exist` (`00afe0d0`, the finder first) stands in.
+    e.map(0x011f_8000, 0x1000);
+    let finder = dirty(e, 4);
+    e.mem.set_u32(0x011f_81dc, finder);
+    stand_in(e, 0x00af_e0d0, 0, move |e, a| {
+        for &word in &a[2..5] {
             log(e, 0x0045_6a20, word);
         }
         (if case == NO_FILE { 0 } else { 0x100u32 }).into_ret()

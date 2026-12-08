@@ -14,6 +14,10 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::forms::{queued_maps, FORMS};
 use engine_typed::lockfree::{self, holder, iface, manager, map, node, queue, task_map};
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x004b_0460];
+
 /// Where the test's map functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_1000;
 /// The words the stand-ins read, at fixed guest addresses: the interface `AllocateInterface`
@@ -1956,6 +1960,7 @@ fn find_counted_value() {
         let wanted = wanted_holder(e, &w, case.word(0), case.word(1));
         vec![w.face, case.word(0), wanted]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1988,6 +1993,7 @@ fn remove_counted_value_in_bucket() {
         let wanted = wanted_holder(e, &w, case.word(0), case.word(1));
         vec![w.face, case.word(0), wanted]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

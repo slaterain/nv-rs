@@ -38,7 +38,7 @@ const LOG_END: u32 = CONTROL + 0x80;
 const DEFAULT_TRIPLE: u32 = 0x011f_426c;
 const FORM_TYPE_TABLE: u32 = 0x0118_7004;
 const NO_TIME: u32 = 0x0101_2054;
-const FLAG_01202D63: u32 = 0x0120_2d63;
+const LOAD_ERROR_SEEN: u32 = 0x0120_2d63;
 
 /// A leveled list: its vtable, the embedded list node (+4), the word at +0x10, the answers of its
 /// slots and getters, the cast's answer, and where the setters keep what they were handed.
@@ -57,9 +57,11 @@ const BUFFER_FLAGS: u32 = 0x17;
 const VT_FN: u32 = 0x00ff_e000;
 
 /// The `typed_call!`s into families these Diffs do not name: the allocator, the extra data byte
-/// setter, the save buffer's kind and mask test, the form id save. Each has its own test.
+/// setter, the save buffer's kind and mask test, the form id save, `__RTDynamicCast` (stood in).
+/// Each has its own test.
 const BY_ADDRESS: &[u32] = &[
     0x0040_1000,
+    0x00ec_43fb,
     0x0042_e680,
     0x0042_8110,
     0x0042_80f0,
@@ -130,8 +132,8 @@ fn globals(e: &mut Engine) {
             .set_u32(FORM_TYPE_TABLE + 12 * t, 0x0101_0000 + t * 0x10);
     }
     e.mem.set_u32(NO_TIME, (-1.0f32).to_bits());
-    e.mem.set_u32(FLAG_01202D63 - 3, 0x6b6b_6b6b);
-    e.mem.set_u32(FLAG_01202D63 + 1, 0x6b6b_6b6b);
+    e.mem.set_u32(LOAD_ERROR_SEEN - 3, 0x6b6b_6b6b);
+    e.mem.set_u32(LOAD_ERROR_SEEN + 1, 0x6b6b_6b6b);
 }
 
 fn stand_ins(e: &mut Engine) {
@@ -423,15 +425,22 @@ const SEEDS: &[u32] = &[
 /// A save buffer with change flags: bit 31 alone, all but bit 31, all bits.
 const BUFFER_FLAG_WORDS: &[u32] = &[0x8000_0000, 0x7fff_ffff, u32::MAX];
 
-fn leveled_diff(d: Diff) -> Diff {
-    d.family(&FORMS)
-        .family(&leaf::LEAVES)
-        .goes_by_address(BY_ADDRESS)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(|e, case| {
-            let w = world(e, case.word(0));
-            vec![w.this, w.other]
-        })
+/// The settings the tests of a leveled list share.
+trait Leveled {
+    fn leveled(self) -> Diff;
+}
+
+impl Leveled for Diff {
+    fn leveled(self) -> Diff {
+        self.family(&FORMS)
+            .family(&leaf::LEAVES)
+            .goes_by_address(BY_ADDRESS)
+            .inputs(&[Input::Of(SEEDS)])
+            .setup(|e, case| {
+                let w = world(e, case.word(0));
+                vec![w.this, w.other]
+            })
+    }
 }
 
 /// A block of `0x6b` with distinct words at the fields the getters and flag test read.
@@ -450,68 +459,126 @@ fn object(e: &mut Engine, case: &engine_core::typed::diff::Case) -> Vec<u32> {
 /// Words for the object's fields: bit 0 alone, all but bit 0, a signalling NaN, a denormal, -1.0.
 const OBJECT_WORDS: &[u32] = &[1, 0xffff_fffe, 0x7f80_0001, 0x0000_0001, 0xbf80_0000, 0];
 
-fn object_diff(d: Diff) -> Diff {
-    d.family(&FORMS)
-        .family(&leaf::LEAVES)
-        .inputs(&[Input::Of(OBJECT_WORDS)])
-        .setup(object)
+/// The settings the tests of an object's members share.
+trait OnObject {
+    fn on_object(self) -> Diff;
+}
+
+impl OnObject for Diff {
+    fn on_object(self) -> Diff {
+        self.family(&FORMS)
+            .family(&leaf::LEAVES)
+            .inputs(&[Input::Of(OBJECT_WORDS)])
+            .setup(object)
+    }
 }
 
 #[test]
 fn construct_record() {
-    object_diff(Diff::new(
-        entry!(0x0045_6540, unplaced_members::construct_record(u32) -> u32),
-    ))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_6540, unplaced_members::construct_record(u32) -> u32))
+        .on_object()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn float_a0() {
-    object_diff(Diff::new(
-        entry!(0x0045_65f0, unplaced_members::float_a0(u32) -> f32),
-    ))
-    .allow_nan_payloads()
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_65f0, unplaced_members::float_a0(u32) -> f32))
+        .on_object()
+        .allow_nan_payloads()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn flag_bit_0() {
-    object_diff(Diff::new(
-        entry!(0x0045_6610, unplaced_members::flag_bit_0(u32) -> bool),
-    ))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_6610, unplaced_members::flag_bit_0(u32) -> bool))
+        .on_object()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn member_fatigue() {
-    object_diff(Diff::new(
-        entry!(0x0045_6650, unplaced_members::member_fatigue(u32) -> u16),
-    ))
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_6650, unplaced_members::member_fatigue(u32) -> u16))
+        .on_object()
+        .run()
+        .assert_same();
+}
+
+/// The getters' receivers: null, low, near the top of memory and all ones.
+const RECEIVERS: &[u32] = &[0, 0x1000, 0xffff_ff00, u32::MAX];
+
+#[test]
+fn member_178() {
+    Diff::new(entry!(0x0046_0fb0, unplaced_members::member_178(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
 }
 
 #[test]
-fn member_getters() {
-    for (addr, typed) in [
-        entry!(0x0046_0fb0, unplaced_members::member_178(u32) -> u32),
-        entry!(0x0046_1070, unplaced_members::member_128(u32) -> u32),
-        entry!(0x0046_10d0, unplaced_members::member_28(u32) -> u32),
-        entry!(0x0046_10f0, unplaced_members::member_70(u32) -> u32),
-        entry!(0x0046_1110, unplaced_members::member_78(u32) -> u32),
-        entry!(0x0046_1130, unplaced_members::member_68(u32) -> u32),
-        entry!(0x0046_1150, unplaced_members::member_98(u32) -> u32),
-        entry!(0x0046_1190, unplaced_members::member_e8(u32) -> u32),
-    ] {
-        Diff::new((addr, typed))
-            .family(&FORMS)
-            .inputs(&[Input::Of(&[0, 0x1000, 0xffff_ff00, u32::MAX])])
-            .run()
-            .assert_same();
-    }
+fn member_128() {
+    Diff::new(entry!(0x0046_1070, unplaced_members::member_128(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_28() {
+    Diff::new(entry!(0x0046_10d0, unplaced_members::member_28(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_70() {
+    Diff::new(entry!(0x0046_10f0, unplaced_members::member_70(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_78() {
+    Diff::new(entry!(0x0046_1110, unplaced_members::member_78(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_68() {
+    Diff::new(entry!(0x0046_1130, unplaced_members::member_68(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_98() {
+    Diff::new(entry!(0x0046_1150, unplaced_members::member_98(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn member_e8() {
+    Diff::new(entry!(0x0046_1190, unplaced_members::member_e8(u32) -> u32))
+        .family(&FORMS)
+        .inputs(&[Input::Of(RECEIVERS)])
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -528,8 +595,8 @@ fn form_type_name() {
 }
 
 #[test]
-fn set_flag_01202d63() {
-    Diff::new(entry!(0x0046_1300, unplaced_members::set_flag_01202d63()))
+fn set_load_error_seen() {
+    Diff::new(entry!(0x0046_1300, unplaced_members::set_load_error_seen()))
         .family(&FORMS)
         .setup(|e, _| {
             globals(e);
@@ -554,20 +621,22 @@ fn set_byte_24() {
 
 #[test]
 fn copy_leveled_list() {
-    leveled_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x0048_87a0,
         unplaced_members::copy_leveled_list(u32, u32)
-    )))
+    ))
+    .leveled()
     .run()
     .assert_same();
 }
 
 #[test]
 fn compare_leveled_list() {
-    leveled_diff(Diff::new(entry!(
+    Diff::new(entry!(
         0x0048_89d0,
         unplaced_members::compare_leveled_list(u32, u32) -> bool
-    )))
+    ))
+    .leveled()
     .run()
     .assert_same();
 }

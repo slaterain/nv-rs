@@ -50,9 +50,11 @@ use super::menu_manager_p2::{
     TOTAL_HEIGHT, TRAIT_HEIGHT, TRAIT_INDEX, TRAIT_Y, VALUE_ADD_ACTION, VALUE_CALCULATE,
 };
 use crate::dispatch;
+use crate::scene;
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::fistp_chop64;
+use engine_core::Ptr;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 
@@ -89,8 +91,6 @@ const LIST_INSERT_AFTER: u32 = 0x007a_7eb0;
 const LIST_APPEND: u32 = 0x0090_5820;
 /// The local list's append of the word at an address, its remove-all and destructor (thiscall).
 const LOCAL_APPEND: u32 = 0x005a_e3d0;
-const LOCAL_REMOVE_ALL: u32 = 0x0047_0470;
-const LOCAL_DESTRUCT: u32 = 0x0046_ffb0;
 /// `InterfaceManager::SetCurrentFocusTarget` (thiscall: tile, trait, 1).
 const SET_FOCUS_TARGET: u32 = 0x0071_5860;
 
@@ -196,8 +196,16 @@ pub fn list_box_remove_item_group(e: &mut Engine, this: Ptr, group: u32) {
             );
             node = e.mem.u32(node.wrapping_add(4));
         }
-        e.call(LOCAL_REMOVE_ALL, &args![local]);
-        e.call(LOCAL_DESTRUCT, &args![local]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(local))
+        );
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(local))
+        );
     });
 }
 

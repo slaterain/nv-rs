@@ -67,14 +67,21 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(LOWEST_HEIGHT, 0xff7f_ffff);
 }
 
-fn family(d: Diff) -> Diff {
-    d.family(&game_update::GAME_UPDATE)
-        .family(&multibound::MULTIBOUND)
-        .family(&dispatch::DISPATCH)
-        .family(&draw_f::DRAW_F)
-        .family(&crt::CRT)
-        .family(&leaf::LEAVES)
-        .ignore_calls(IN_PLACE)
+/// The families every test here turns on, and the bodies run in place.
+trait Families {
+    fn families(self) -> Diff;
+}
+
+impl Families for Diff {
+    fn families(self) -> Diff {
+        self.family(&game_update::GAME_UPDATE)
+            .family(&multibound::MULTIBOUND)
+            .family(&dispatch::DISPATCH)
+            .family(&draw_f::DRAW_F)
+            .family(&crt::CRT)
+            .family(&leaf::LEAVES)
+            .ignore_calls(IN_PLACE)
+    }
 }
 
 /// A cell at (x, y): exterior data at +0x48, flags at +0x24 (bit 0 set when `interior`); the
@@ -96,10 +103,11 @@ fn cell(e: &mut Engine, x: i32, y: i32, water: u32, height: f32, interior: bool)
 fn tes_settings_water_height() {
     // Word 0: how the cell comes (0 given, 1 interior in TES, 2 under the position, 3 none
     // anywhere); 1: which block cell has water (9 none, 4 the cell itself); 2: the cell's flag.
-    family(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_cbc0,
         tes_settings::water_height(Ptr, Ptr, Ptr) -> f32
-    )))
+    ))
+    .families()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[9, 4, 0, 5, 8, 7]),
@@ -171,10 +179,11 @@ fn tes_settings_water_height() {
 
 #[test]
 fn tes_settings_world_space_height_and_held_word() {
-    family(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_cd80,
         tes_settings::world_space_water_height(Ptr) -> f32
-    )))
+    ))
+    .families()
     .inputs(&[Input::F32])
     .setup(|e, case| {
         let s = junk(e, 0x80);
@@ -184,10 +193,11 @@ fn tes_settings_world_space_height_and_held_word() {
     .allow_nan_payloads()
     .run()
     .assert_same();
-    family(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_cb90,
         tes_settings::held_word_set(Ptr) -> bool
-    )))
+    ))
+    .families()
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 0x8000_0000])])
     .setup(|e, case| {
         let this = junk(e, 0x30);
@@ -208,37 +218,35 @@ fn tes_settings_world_space_height_and_held_word() {
 #[test]
 fn tes_settings_visit_loaded_cells() {
     // Word 0: interior; 1: uGridsToLoad (0, 1, 3).
-    family(Diff::new(entry!(
-        0x0045_cda0,
-        tes_settings::visit_loaded_cells(Ptr)
-    )))
-    .inputs(&[Input::Flag, Input::Of(&[0, 1, 3])])
-    .setup(|e, case| {
-        world(e);
-        let side = case.word(1);
-        e.mem.set_u32(GRIDS_TO_LOAD + 4, side);
-        let grid = junk(e, 0x28);
-        e.mem.set_u32(grid + 0xc, side);
-        let slots = e.mem.alloc(4 * 9 + 4);
-        for i in 0..9 {
-            let c = if i % 4 == 1 { 0 } else { 0x0420_0000 + i };
-            e.mem.set_u32(slots + 4 * i, c);
-        }
-        e.mem.set_u32(grid + 0x10, slots);
-        e.register(0x0055_8c90, |e, a| {
-            fold(e, 0x8c90, &a[..1]);
-            let n = e.mem.u32(HASH + 4) + 1;
-            e.mem.set_u32(HASH + 4, n);
-            ret(0)
-        });
-        let tes = junk(e, 0xc4);
-        e.mem.set_u32(tes + 8, grid);
-        e.mem
-            .set_u32(tes + 0x34, if case.word(0) != 0 { 0x0430_0000 } else { 0 });
-        vec![tes]
-    })
-    .run()
-    .assert_same();
+    Diff::new(entry!(0x0045_cda0, tes_settings::visit_loaded_cells(Ptr)))
+        .families()
+        .inputs(&[Input::Flag, Input::Of(&[0, 1, 3])])
+        .setup(|e, case| {
+            world(e);
+            let side = case.word(1);
+            e.mem.set_u32(GRIDS_TO_LOAD + 4, side);
+            let grid = junk(e, 0x28);
+            e.mem.set_u32(grid + 0xc, side);
+            let slots = e.mem.alloc(4 * 9 + 4);
+            for i in 0..9 {
+                let c = if i % 4 == 1 { 0 } else { 0x0420_0000 + i };
+                e.mem.set_u32(slots + 4 * i, c);
+            }
+            e.mem.set_u32(grid + 0x10, slots);
+            e.register(0x0055_8c90, |e, a| {
+                fold(e, 0x8c90, &a[..1]);
+                let n = e.mem.u32(HASH + 4) + 1;
+                e.mem.set_u32(HASH + 4, n);
+                ret(0)
+            });
+            let tes = junk(e, 0xc4);
+            e.mem.set_u32(tes + 8, grid);
+            e.mem
+                .set_u32(tes + 0x34, if case.word(0) != 0 { 0x0430_0000 } else { 0 });
+            vec![tes]
+        })
+        .run()
+        .assert_same();
 }
 
 /// The visit count of the 3 x 3 grid (two of nine slots empty), on the Diff's own world.
@@ -269,33 +277,47 @@ fn tes_settings_visit_count() {
 
 #[test]
 fn tes_settings_counters_and_setters() {
-    for d in [
-        entry!(0x0045_ce40, tes_settings::counter_up(Ptr)),
-        entry!(0x0045_ce60, tes_settings::counter_down(Ptr)),
-    ] {
-        family(Diff::new(d))
-            .inputs(&[Input::Of(&[0, 1, 0xffff_ffff, 0x8000_0000])])
-            .setup(|e, case| {
-                let t = junk(e, 0xc0);
-                e.mem.set_u32(t + 0xb8, case.word(0));
-                vec![t]
-            })
-            .run()
-            .assert_same();
-    }
-    for d in [
-        entry!(0x0045_ce80, tes_settings::set_word_4_through(Ptr, u32) -> Ptr),
-        entry!(0x0045_cea0, tes_settings::set_word_4(Ptr, u32) -> Ptr),
-    ] {
-        family(Diff::new(d))
-            .inputs(&[Input::Flag, Input::Of(&[0x1234_5678, 0])])
-            .setup(|e, case| {
-                let t = if case.word(0) != 0 { junk(e, 8) } else { 0 };
-                vec![t, case.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0045_ce40, tes_settings::counter_up(Ptr)))
+        .families()
+        .inputs(&[Input::Of(&[0, 1, 0xffff_ffff, 0x8000_0000])])
+        .setup(|e, case| {
+            let t = junk(e, 0xc0);
+            e.mem.set_u32(t + 0xb8, case.word(0));
+            vec![t]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x0045_ce60, tes_settings::counter_down(Ptr)))
+        .families()
+        .inputs(&[Input::Of(&[0, 1, 0xffff_ffff, 0x8000_0000])])
+        .setup(|e, case| {
+            let t = junk(e, 0xc0);
+            e.mem.set_u32(t + 0xb8, case.word(0));
+            vec![t]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x0045_ce80, tes_settings::set_word_4_through(Ptr, u32) -> Ptr))
+        .families()
+        .inputs(&[Input::Flag, Input::Of(&[0x1234_5678, 0])])
+        .setup(|e, case| {
+            let t = if case.word(0) != 0 { junk(e, 8) } else { 0 };
+            vec![t, case.word(1)]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x0045_cea0, tes_settings::set_word_4(Ptr, u32) -> Ptr))
+        .families()
+        .inputs(&[Input::Flag, Input::Of(&[0x1234_5678, 0])])
+        .setup(|e, case| {
+            let t = if case.word(0) != 0 { junk(e, 8) } else { 0 };
+            vec![t, case.word(1)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -374,25 +396,44 @@ fn settings_world(e: &mut Engine, singleton: bool) -> u32 {
 
 #[test]
 fn tes_settings_setting_constructors() {
-    for d in [
-        entry!(0x0045_cf30, tes_settings::ini_setting_byte(Ptr, Ptr, u8) -> Ptr),
-        entry!(0x0045_cfb0, tes_settings::setting_byte(Ptr, Ptr, u8) -> Ptr),
-        entry!(0x0045_cfe0, tes_settings::ini_setting_word(Ptr, Ptr, u32) -> Ptr),
-    ] {
-        family(Diff::new(d))
-            .inputs(&[Input::Of(&[0x1ff, 0, 0x8000_0001])])
-            .setup(|e, case| {
-                settings_world(e, true);
-                let s = junk(e, 12);
-                vec![s, 0x0100_0030, case.word(0)]
-            })
-            .run()
-            .assert_same();
-    }
-    family(Diff::new(entry!(
+    Diff::new(entry!(0x0045_cf30, tes_settings::ini_setting_byte(Ptr, Ptr, u8) -> Ptr))
+        .families()
+        .inputs(&[Input::Of(&[0x1ff, 0, 0x8000_0001])])
+        .setup(|e, case| {
+            settings_world(e, true);
+            let s = junk(e, 12);
+            vec![s, 0x0100_0030, case.word(0)]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x0045_cfb0, tes_settings::setting_byte(Ptr, Ptr, u8) -> Ptr))
+        .families()
+        .inputs(&[Input::Of(&[0x1ff, 0, 0x8000_0001])])
+        .setup(|e, case| {
+            settings_world(e, true);
+            let s = junk(e, 12);
+            vec![s, 0x0100_0030, case.word(0)]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(0x0045_cfe0, tes_settings::ini_setting_word(Ptr, Ptr, u32) -> Ptr))
+        .families()
+        .inputs(&[Input::Of(&[0x1ff, 0, 0x8000_0001])])
+        .setup(|e, case| {
+            settings_world(e, true);
+            let s = junk(e, 12);
+            vec![s, 0x0100_0030, case.word(0)]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(
         0x0045_d060,
         tes_settings::renderer_setting_float(Ptr, Ptr, f32) -> Ptr
-    )))
+    ))
+    .families()
     .inputs(&[Input::Flag, Input::F32])
     .setup(|e, case| {
         settings_world(e, case.word(0) != 0);
@@ -410,10 +451,11 @@ fn tes_settings_setting_constructors() {
 
 #[test]
 fn tes_settings_renderer_destructors_and_singleton() {
-    family(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_d0e0,
         tes_settings::renderer_setting_delete(Ptr, u32) -> Ptr
-    )))
+    ))
+    .families()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         settings_world(e, true);
@@ -421,10 +463,11 @@ fn tes_settings_renderer_destructors_and_singleton() {
     })
     .run()
     .assert_same();
-    family(Diff::new(entry!(
+    Diff::new(entry!(
         0x0045_d110,
         tes_settings::renderer_setting_destruct(Ptr)
-    )))
+    ))
+    .families()
     .setup(|e, _| {
         settings_world(e, true);
         vec![junk(e, 12)]
@@ -432,34 +475,57 @@ fn tes_settings_renderer_destructors_and_singleton() {
     .run()
     .assert_same();
     // Word 0: the singleton exists; 1: the allocation fails.
-    for d in [
-        entry!(0x0045_d180, tes_settings::renderer_collection() -> Ptr),
-        entry!(0x0045_d190, tes_settings::make_renderer_collection()),
-    ] {
-        family(Diff::new(d))
-            .inputs(&[Input::Flag, Input::Flag])
-            .setup(|e, case| {
-                settings_world(e, case.word(0) != 0);
-                let fails = case.word(1) != 0;
-                e.register_double(0x00aa_3e40, move |e, a| {
-                    fold(e, 0x3e40, &a[..2]);
-                    ret(if fails { 0 } else { junk(e, a[1]) })
-                });
-                vec![]
-            })
-            .run()
-            .assert_same();
-    }
-    for d in [
-        entry!(0x0045_d220, tes_settings::renderer_collection_construct(Ptr) -> Ptr),
-        entry!(0x0045_d240, tes_settings::renderer_collection_destruct(Ptr)),
-    ] {
-        family(Diff::new(d))
-            .setup(|e, _| {
-                settings_world(e, true);
-                vec![junk(e, 0x114)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0045_d180, tes_settings::renderer_collection() -> Ptr))
+        .families()
+        .inputs(&[Input::Flag, Input::Flag])
+        .setup(|e, case| {
+            settings_world(e, case.word(0) != 0);
+            let fails = case.word(1) != 0;
+            e.register_double(0x00aa_3e40, move |e, a| {
+                fold(e, 0x3e40, &a[..2]);
+                ret(if fails { 0 } else { junk(e, a[1]) })
+            });
+            vec![]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(
+        0x0045_d190,
+        tes_settings::make_renderer_collection()
+    ))
+    .families()
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        settings_world(e, case.word(0) != 0);
+        let fails = case.word(1) != 0;
+        e.register_double(0x00aa_3e40, move |e, a| {
+            fold(e, 0x3e40, &a[..2]);
+            ret(if fails { 0 } else { junk(e, a[1]) })
+        });
+        vec![]
+    })
+    .run()
+    .assert_same();
+
+    Diff::new(entry!(0x0045_d220, tes_settings::renderer_collection_construct(Ptr) -> Ptr))
+        .families()
+        .setup(|e, _| {
+            settings_world(e, true);
+            vec![junk(e, 0x114)]
+        })
+        .run()
+        .assert_same();
+
+    Diff::new(entry!(
+        0x0045_d240,
+        tes_settings::renderer_collection_destruct(Ptr)
+    ))
+    .families()
+    .setup(|e, _| {
+        settings_world(e, true);
+        vec![junk(e, 0x114)]
+    })
+    .run()
+    .assert_same();
 }

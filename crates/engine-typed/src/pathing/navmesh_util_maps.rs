@@ -8,6 +8,7 @@
 
 use super::layout::NavMesh;
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -19,7 +20,6 @@ const MAP_DTOR: u32 = 0x0069_af60;
 const TOKEN_NEW: u32 = 0x0063_3c90;
 const ARRAY_OP: u32 = 0x006c_61b0;
 const TOKEN_DROP: u32 = 0x0045_cec0;
-const FORM_MATCH: u32 = 0x004b_0460;
 
 /// The vertex map's vtable, an immediate address (`MOV dword ptr [ECX], 0x0106b184`).
 const VERTEX_MAP_VTABLE: u32 = 0x0106_b184;
@@ -130,12 +130,11 @@ pub fn undo_index_of_form(e: &mut Engine, this: Ptr<NavMesh>, form: Ptr) -> u32 
             leaf::array_element(e, array, index)
         );
         let pointer = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, element));
-        if e.call(
-            FORM_MATCH,
-            &args![Ptr::<()>::new(pointer + FORM_WORD), form],
-        )
-        .bool()
-        {
+        if typed_call!(
+            scene::FAMILY,
+            0x004b_0460,
+            scene::containers::pointer_equals(e, Ptr::<()>::new(pointer + FORM_WORD), form)
+        ) {
             return index;
         }
         index += 1;

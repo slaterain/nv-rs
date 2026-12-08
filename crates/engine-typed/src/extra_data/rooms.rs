@@ -15,6 +15,8 @@ use super::{
     access, arrays, cell_refs, extra_init, first_of_kind, free_when, list_add, list_remove,
     new_object, read_word, records, setters, word_at, EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE,
 };
+use crate::scene;
+use engine_core::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 /// The extra data types (`cEtype`, Xbox PDB `EXTRA_DATA_TYPE`) of this file.
@@ -53,8 +55,6 @@ const GUARDED_REF_DATA_INIT: u32 = 0x0043_0f30;
 /// body (`thiscall(data)`).
 const PATROL_DATA_COMPARE: u32 = 0x0067_c720;
 const PATROL_DATA_DROP: u32 = 0x0067_c670;
-/// A `BSSimpleList`'s destructor body (`thiscall(list)`).
-const LIST_DROP: u32 = 0x0046_ffb0;
 /// `NiPointer<T>::operator=(T*)` (`thiscall(at, object)`).
 const NI_POINTER_ASSIGN: u32 = 0x0066_b0d0;
 /// The master room search's visited set (`NiTMap<TESObjectREFR *, bool>`, 0x10 bytes; its
@@ -813,8 +813,16 @@ pub fn room_data_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
 /// `RoomLinkedRefData`'s destructor: the room list (+8), then the portal list (+0), each destroyed
 /// (`0046ffb0`).
 pub fn room_data_drop(e: &mut Engine, this: u32) {
-    e.call(LIST_DROP, &args![this.wrapping_add(ROOM_ROOM_LIST)]);
-    e.call(LIST_DROP, &args![this.wrapping_add(ROOM_PORTAL_LIST)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.wrapping_add(ROOM_ROOM_LIST)))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.wrapping_add(ROOM_PORTAL_LIST)))
+    );
 }
 
 // Typed from 00420770

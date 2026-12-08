@@ -29,7 +29,7 @@ const PAGES: &[(u32, u32)] = &[
     (0x0126_f000, 0x1000),
 ];
 /// The globals read.
-const FLOAT_GLOBAL: u32 = 0x011d_ea30;
+const SCALED_FRAME_SECONDS: u32 = 0x011d_ea30;
 const LOCK_SKIP_VALUE: u32 = 0x011c_3ea8;
 const DATA_HANDLER: u32 = 0x011c_3f2c;
 const LOADED_CELLS_VALUE: u32 = 0x011c_3c94;
@@ -192,8 +192,8 @@ fn tes(e: &mut Engine, interior: u32) -> u32 {
 }
 
 #[test]
-fn tes_float_011dea30() {
-    Diff::new(entry!(0x0045_3850, tes_helpers::float_global() -> f32))
+fn scaled_frame_seconds() {
+    Diff::new(entry!(0x0045_3850, tes_helpers::scaled_frame_seconds() -> f32))
         .common()
         .inputs(&[Input::Of(&[
             0x3fc0_0000,
@@ -204,7 +204,7 @@ fn tes_float_011dea30() {
         ])])
         .setup(|e, case| {
             world(e, 0);
-            e.mem.set_u32(FLOAT_GLOBAL, case.word(0));
+            e.mem.set_u32(SCALED_FRAME_SECONDS, case.word(0));
             vec![]
         })
         .allow_nan_payloads()

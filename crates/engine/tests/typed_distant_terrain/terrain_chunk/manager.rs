@@ -12,9 +12,9 @@ use crate::world::free_allocation;
 use crate::world::{MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
 use engine_typed::distant_terrain::calls::{
     ARRAY_REMOVE_AT, ARRAY_SET_AT, ARRAY_SET_SIZE, BS_FILE_READ, CLEAR_NODE_EFFECTS,
-    DESTROY_ELEMENTS, FILE_EXISTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING,
-    LOADED_GRID_WORLD_RECT, NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT,
-    SCENE_GRAPH_FINISH, SET_VIEWPORT_CENTER_AND_EXTENTS,
+    DESTROY_ELEMENTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING, LOADED_GRID_WORLD_RECT,
+    NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT, SCENE_GRAPH_FINISH,
+    SET_VIEWPORT_CENTER_AND_EXTENTS,
 };
 
 const CHILD_ARRAY_CONSTRUCT: u32 = 0x004a_ff00;
@@ -23,6 +23,9 @@ const NET_CONSTRUCT: u32 = 0x00a5_c200;
 /// The format of the settings file's path.
 const SETTINGS_PATH: u32 = 0x0106_e310;
 const FIXTURE: u32 = 0x0301_8000;
+/// The file finder (`011f81dc`) and its `Exist` (`00afe0d0`).
+const FILE_FINDER: u32 = 0x011f_81dc;
+const FINDER_EXIST: u32 = 0x00af_e0d0;
 const DELETE_SETTINGS_FILE: u32 = 0x0301_9000;
 const ATTACH_ROOT: u32 = 0x0301_9004;
 const TREE_POSITION: u32 = 0x0301_9008;
@@ -134,8 +137,12 @@ fn file_fixture(e: &mut Engine, mode: u32) {
         Ret::default()
     });
     crt_thread(e, &[(SETTINGS_PATH, b"settings %x")]);
-    e.register(FILE_EXISTS, |e, a| {
-        assert!(e.mem.cstr(a[0]).starts_with(b"settings "));
+    // `FileFinder::Exist` (the game update family's) runs: the finder's own `Exist` stands in.
+    let finder = storage(e, 4);
+    e.map(FILE_FINDER, 4);
+    e.set_global(FILE_FINDER, finder);
+    e.register(FINDER_EXIST, |e, a| {
+        assert!(e.mem.cstr(a[1]).starts_with(b"settings "));
         (e.mem.u32(FIXTURE) != 0).into_ret()
     });
     e.register(FILE_FINDER_GET_FILE, |e, _| {

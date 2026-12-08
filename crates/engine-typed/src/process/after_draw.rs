@@ -11,6 +11,7 @@
 //! NaN quieted) to the explosions' step, the actors' slot +0x34c and the muzzle flashes.
 
 use super::{array, FAMILY};
+use crate::scene;
 use crate::{ai, collision, dispatch, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -44,7 +45,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const DETECTION_STATE_CONSTRUCTOR: u32 = 0x0066_e590;
 const DETECTION_STATE_COPY: u32 = 0x008d_6fc0;
 const LIST_APPEND: u32 = 0x005a_e3d0;
-const LIST_CLEAR: u32 = 0x0047_0470;
 /// The actor's slot of its package of type 0x12 (+0x428) and the package's flag store (`008f6630`).
 const SLOT_PACKAGE_0X12: u32 = 0x428;
 const PACKAGE_FLAG: u32 = 0x008f_6630;
@@ -200,7 +200,11 @@ fn merge_list(e: &mut Engine, this: Ptr, from: u32, into: u32, which: u32) -> bo
         node = list_next(e, node);
     }
     let list = e.mem.u32(this.addr() + from);
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     merged
 }
 

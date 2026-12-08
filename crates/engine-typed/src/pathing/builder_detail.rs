@@ -11,6 +11,7 @@ use super::builder_build::{
 use super::layout::{MeshEdge, SimpleArray};
 use super::pathbuilder::PathBuilder;
 use super::FAMILY;
+use crate::game_update;
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -60,7 +61,6 @@ const SETTING_FLOAT_ADDRESS: u32 = 0x0040_3e20;
 const SETTING_RADIUS: u32 = 0x011d_6ef0;
 const NAV_HOLDER_CONSTRUCT: u32 = 0x0042_fb00;
 const NAV_HOLDER_RELEASE: u32 = 0x0042_fa40;
-const TES_GROUND_HEIGHT: u32 = 0x0045_cbc0;
 
 /// The point the game passes with every node it appends (`0069f920`); `00568fa0` also returns
 /// it when a door has no linked position.
@@ -155,8 +155,11 @@ fn below_ground(e: &mut Engine, location: u32, point_out: u32, height_out: u32) 
     );
     let point = location_point(e, location, point_out);
     let tes = e.global::<u32>(TES_POINTER);
-    let ground =
-        e.call(TES_GROUND_HEIGHT, &args![tes, point, cell]).f64() + e.global::<f64>(GROUND_OFFSET);
+    let ground = f64::from(typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(e, Ptr::new(tes), Ptr::new(point), Ptr::new(cell))
+    )) + e.global::<f64>(GROUND_OFFSET);
     let point = location_point(e, location, height_out);
     f64::from(e.mem.f32(point + 8)) < ground
 }
@@ -1150,7 +1153,11 @@ fn lift_to_ground(e: &mut Engine, holder: u32, point: u32, height_slot: u32) {
     let navmesh = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.global::<u32>(TES_POINTER);
-    let ground = e.call(TES_GROUND_HEIGHT, &args![tes, point, cell]).f32();
+    let ground = typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(e, Ptr::new(tes), Ptr::new(point), Ptr::new(cell))
+    );
     e.mem.set_f32(height_slot, ground);
     let limit = f64::from(e.mem.f32(height_slot)) + e.global::<f64>(GROUND_OFFSET);
     if f64::from(e.mem.f32(point + 8)) < limit {

@@ -63,6 +63,10 @@ enum Pick {
 
 use Pick::{Object, Word};
 
+/// The game update family's functions these tests reach through `typed_call!`: their own tests run
+/// them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0045_ce40];
+
 /// The answers of a test: false, true, and two words whose low byte decides (`AL`).
 const BOOL: &[Pick] = &[Word(0), Word(1), Word(0x100), Word(0xab01)];
 /// Mostly true, for the tests the deep branches need.
@@ -628,6 +632,7 @@ fn tes_object_refr_load_3d() {
         ])
         .max_cases(LOAD_SEEDS.len() * 3)
         .setup(|e, case| vec![load_world(e, case.word(0)), case.word(1)])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

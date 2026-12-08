@@ -18,8 +18,8 @@ use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet;
 use engine_core::{args, typed_call, Engine};
 
-/// The float `00453850` answers.
-const FLOAT_GLOBAL: u32 = 0x011d_ea30;
+/// The frame's scaled seconds, which `00453850` answers.
+const SCALED_FRAME_SECONDS: u32 = 0x011d_ea30;
 /// The integer setting whose value 1 makes `00453860` leave the lock alone (`011c3ea4`), and the
 /// critical section it enters or leaves.
 const LOCK_SKIP_SETTING: u32 = 0x011c_3ea4;
@@ -105,9 +105,9 @@ fn tes_grid(e: &Engine, tes: u32) -> u32 {
 }
 
 // Typed from 00453850
-/// The float at `011dea30`, through the x87.
-pub fn float_global(e: &mut Engine) -> f32 {
-    x87_quiet(e.global::<f32>(FLOAT_GLOBAL))
+/// The frame's scaled seconds (`011dea30`: the seconds times the time scale setting), through the x87.
+pub fn scaled_frame_seconds(e: &mut Engine) -> f32 {
+    x87_quiet(e.global::<f32>(SCALED_FRAME_SECONDS))
 }
 
 // Typed from 00453860

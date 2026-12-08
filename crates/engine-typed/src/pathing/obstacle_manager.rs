@@ -1,6 +1,7 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_mul};
@@ -18,7 +19,6 @@ const LIST_REMOVE: u32 = 0x0090_5330;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
-const LIST_CLEAR: u32 = 0x0047_0470;
 const LIST_CONTAINS_ADDR: u32 = 0x005f_65d0;
 const LIST_IS_EMPTY_ADDR: u32 = 0x004a_4460;
 const UPDATE_LIST_CLEAR_ADDR: u32 = 0x004e_e920;
@@ -64,7 +64,6 @@ const TASK_MAP_DTOR: u32 = 0x006c_6b80;
 const RIGID_BODY_MAP_CTOR: u32 = 0x006c_6070;
 const RIGID_BODY_MAP_DTOR: u32 = 0x006c_6a80;
 const REFS_LIST_CTOR: u32 = 0x0096_a2d0;
-const REFS_LIST_DTOR: u32 = 0x0046_ffb0;
 const UPDATE_LIST_CTOR: u32 = 0x004e_e810;
 const UPDATE_LIST_DTOR: u32 = 0x004e_e840;
 const QUEUE_CTOR: u32 = 0x006c_6450;
@@ -591,16 +590,32 @@ pub fn manager_delete(e: &mut Engine, this: Ptr) {
     }
     let base = this.addr();
     e.call(NI_POINTER_RELEASE, &args![base + SP_OBSTACLE_ROOT_NODE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_NAVMESHES_TO_DISABLE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_NAVMESHES_TO_ENABLE]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_NAVMESHES_TO_DISABLE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_NAVMESHES_TO_ENABLE))
+    );
     e.call(TASK_ARRAY_DTOR, &args![base + PROCESSED_TASKS]);
     e.call(TASK_ARRAY_DTOR, &args![base + BACKGROUND_TASKS]);
     e.call(TASK_MAP_DTOR, &args![base + TASK_MAP]);
     e.call(TASKLET_GROUP_DTOR, &args![base + TASKLET_GROUP]);
     e.call(MAP_DTOR, &args![base + CLOSED_DOOR_MAP]);
     e.call(MAP_DTOR, &args![base + OPEN_DOOR_MAP]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_DOORS_TO_REMOVE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_DOORS_TO_ADD]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_DOORS_TO_REMOVE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_DOORS_TO_ADD))
+    );
     e.call(
         RIGID_BODY_MAP_DTOR,
         &args![base + RIGID_BODY_TO_OBSTACLE_MAP],
@@ -608,8 +623,16 @@ pub fn manager_delete(e: &mut Engine, this: Ptr) {
     e.call(QUEUE_DTOR, &args![base + QUEUE_REMOVE]);
     e.call(QUEUE_DTOR, &args![base + QUEUE_ADD]);
     e.call(UPDATE_LIST_DTOR, &args![base + OBSTACLES_UPDATE_LIST]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_REFS_TO_REMOVE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_REFS_TO_ADD]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_REFS_TO_REMOVE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_REFS_TO_ADD))
+    );
     e.call(MAP_DTOR, &args![base + FORM_ID_MAP]);
     e.call(CRITICAL_SECTION_DTOR, &args![this]);
 }
@@ -794,7 +817,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
             QUEUED_REFS_TO_ADD,
             QUEUED_REFS_TO_REMOVE,
         ] {
-            e.call(LIST_CLEAR, &args![base + field]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_0470,
+                scene::containers::list_clear(e, Ptr::new(base + field))
+            );
         }
         e.call(UPDATE_LIST_CLEAR_ADDR, &args![base + OBSTACLES_UPDATE_LIST]);
         e.call(QUEUE_CLEAR, &args![base + QUEUE_ADD, 0u32]);
@@ -925,7 +952,11 @@ pub fn handle_queued_refs_to_remove(e: &mut Engine, this: Ptr) {
             pointer_release(e, array_slot);
         }
     });
-    e.call(LIST_CLEAR, &args![manager + QUEUED_REFS_TO_REMOVE]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(manager + QUEUED_REFS_TO_REMOVE))
+    );
 }
 
 /// Applies `SetDisableNavMesh(id, disable)` (`00694500`, `cdecl`) to every id of the queued list
@@ -938,7 +969,11 @@ fn apply_queued_navmeshes(e: &mut Engine, list: u32, disable: u32) {
         e.call(SET_DISABLE_NAVMESH, &args![id, disable]);
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
 }
 
 // Typed from 006c4900
@@ -1260,7 +1295,11 @@ pub fn handle_doors_to_remove(e: &mut Engine, this: Ptr) -> bool {
             pointer_release(e, array);
         }
     });
-    e.call(LIST_CLEAR, &args![queue]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(queue))
+    );
     true
 }
 

@@ -13,6 +13,7 @@
 //! stores `fabs`'s result back as a float ([`x87_store32`]).
 
 use super::{effect_item_list, FAMILY};
+use crate::scene;
 use crate::{animation, crt, forms, image, multibound};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -716,7 +717,11 @@ pub fn set_full_name(e: &mut Engine, this: Ptr<EffectSetting>, name: Ptr) {
 /// of a stack copy) and counted (a 16-bit increment).
 pub fn set_counter_effects(e: &mut Engine, this: Ptr<EffectSetting>, node: Ptr) {
     let list = this.byte_add(COUNTER_EFFECTS);
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, list)
+    );
     e.set(this, EffectSetting::iNumCounterEffects, 0);
     let mut node = node.addr();
     while node != 0 {

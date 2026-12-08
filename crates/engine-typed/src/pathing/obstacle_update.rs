@@ -3,6 +3,7 @@
 //! portal reconnection after a round of obstacle tasks (`006c3ba0`, with the two linkers `006c4390`
 //! and `006c4460`).
 
+use crate::game_update;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -10,8 +11,6 @@ use engine_core::{args, typed_call, Engine};
 use super::FAMILY;
 
 /// Callees.
-const CRITICAL_SECTION_ENTER: u32 = 0x0045_38a0;
-const CRITICAL_SECTION_LEAVE: u32 = 0x0045_38c0;
 const PERFORMANCE_TIMER_STEP: u32 = 0x0048_3710;
 const CLOCK_FRAME_SECONDS: u32 = 0x0084_d030;
 const CLOCK_OBJECT: u32 = 0x011f_6394;
@@ -187,7 +186,11 @@ pub fn update(e: &mut Engine, this: Ptr) {
             return;
         }
         let manager = this.addr();
-        e.call(CRITICAL_SECTION_ENTER, &args![this, UPDATE_LOCK_NAME]);
+        typed_call!(
+            game_update::FAMILY,
+            0x0045_38a0,
+            game_update::tes_helpers::enter_lock(e, this, UPDATE_LOCK_NAME)
+        );
         e.call(PERFORMANCE_TIMER_STEP, &args![manager + MAIN_TIMER]);
         let mut changed = false;
         let frame_time = e.call(CLOCK_FRAME_SECONDS, &args![CLOCK_OBJECT]).f32();
@@ -299,7 +302,11 @@ pub fn update(e: &mut Engine, this: Ptr) {
             _ => {}
         }
         e.call(PERFORMANCE_TIMER_STEP, &args![manager + MAIN_TIMER]);
-        e.call(CRITICAL_SECTION_LEAVE, &args![this]);
+        typed_call!(
+            game_update::FAMILY,
+            0x0045_38c0,
+            game_update::tes_helpers::leave_lock(e, this)
+        );
     })
 }
 
@@ -314,7 +321,11 @@ pub fn update(e: &mut Engine, this: Ptr) {
 /// path manager (`006ebcd0`).
 pub fn run_update_cycle(e: &mut Engine, this: Ptr) {
     let manager = this.addr();
-    e.call(CRITICAL_SECTION_ENTER, &args![this, FLUSH_LOCK_NAME]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38a0,
+        game_update::tes_helpers::enter_lock(e, this, FLUSH_LOCK_NAME)
+    );
     wait_for_tasks(e, this);
     path_manager_call(e, PATH_MANAGER_START);
     while !path_manager_call(e, PATH_MANAGER_IS_READY).bool() {
@@ -380,7 +391,11 @@ pub fn run_update_cycle(e: &mut Engine, this: Ptr) {
         e.call(NAVMESH_RENDER_REDRAW, &args![render]);
     }
     path_manager_call(e, PATH_MANAGER_FINISH);
-    e.call(CRITICAL_SECTION_LEAVE, &args![this]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38c0,
+        game_update::tes_helpers::leave_lock(e, this)
+    );
 }
 
 // Typed from 006c44d0

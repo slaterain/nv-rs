@@ -5,6 +5,7 @@
 
 use super::layout::{NavMeshInfo, SimpleArray};
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -25,8 +26,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const POINTER_INIT: u32 = 0x0063_3c90;
 const POINTER_ASSIGN: u32 = 0x006e_5cc0;
 const POINTER_RELEASE: u32 = 0x0045_cec0;
-/// Whether the `NiPointer` slot holds the same pointer as the slot at the argument (`004b0460`).
-const SAME_OBSTACLE: u32 = 0x004b_0460;
 /// The message of the removed add: `"Removing previous operation ADD for Task on Navmesh 0x%08x
 /// (srcptr = 0x%08x)"`.
 const REMOVING_ADD_MESSAGE: u32 = 0x0106_c828;
@@ -263,7 +262,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) & 0x30 == 0x10 {
                         return false;
@@ -277,7 +280,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) & 0x30 == 0x10 {
                         let info = e.mem.u32(task + P_INFO);
@@ -305,7 +312,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) == operation {
                         return false;

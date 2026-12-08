@@ -6994,6 +6994,7 @@ fn los_request_new() {
             e.mem.set_u32(t + 0xc4, case.word(0));
             vec![t]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7013,6 +7014,7 @@ fn los_request_scalar_deleting_destructor() {
         los_request_external_stubs(e);
         vec![los_request(e, 0, 0), case.word(0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7026,6 +7028,7 @@ fn los_request_destructor() {
             los_request_stubs(e);
             vec![los_request(e, 0, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7049,6 +7052,7 @@ fn los_request_copy_new() {
         point_at(e, source + 0xc8, [case.word(2), case.word(3), ONE]);
         vec![los_request(e, 0, 0), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -9902,6 +9906,7 @@ fn pathfind_compute_path() {
         });
         vec![from, to, request]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11636,6 +11641,7 @@ fn manager_pause() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -11665,6 +11671,7 @@ fn manager_resume() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -14921,6 +14928,7 @@ fn pause_control_pause() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -14951,6 +14959,7 @@ fn pause_control_resume() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -16191,8 +16200,10 @@ fn bounds_stubs(e: &mut Engine) {
     logged(
         e,
         &[
-            0x0049_f1c0,
-            0x0049_f1f0,
+            // The point array's set-up and clear, which its constructor and destructor (the scene
+            // family's) call.
+            0x0049_f990,
+            0x0084_54f0,
             0x005e_fc90,
             0x0072_ba80,
             0x0049_f8f0,
@@ -17384,6 +17395,20 @@ fn bounds_and_cutter_branches_are_reached() {
 
 use engine_typed::extra_data::EXTRA_DATA;
 use engine_typed::pathing::layout::SimpleArray;
+
+/// The game update and scene families' functions these tests reach through `typed_call!`: their own
+/// tests run them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0045_38a0,
+    0x0045_38c0,
+    0x0045_3980,
+    0x0045_cbc0,
+    0x0046_ffb0,
+    0x0047_0470,
+    0x0049_f1c0,
+    0x0049_f1f0,
+    0x004b_0460,
+];
 
 /// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
 #[test]
@@ -19856,6 +19881,7 @@ fn cm_new() {
         }
         vec![e.mem.alloc(0x10c)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19910,6 +19936,7 @@ fn cm_delete() {
         e.mem.set_u32(this + 0x108, case.word(3));
         vec![this, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19941,6 +19968,7 @@ fn cm_dtor() {
             e.mem.set_u32(this + 0x108, case.word(2));
             vec![this]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -20008,6 +20036,7 @@ fn cm_copy_new() {
         e.mem.set_u8(source + 0xe0, case.word(2) as u8);
         vec![e.mem.alloc(0x10c), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -23347,6 +23376,7 @@ fn ls_delete() {
             let this = e.mem.alloc(0x60);
             vec![this, case.word(0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -23390,6 +23420,7 @@ fn ls_load() {
         let file = e.mem.alloc(0x300);
         vec![this, data, file, case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -33016,6 +33047,7 @@ fn pathfind_paths_navmesh_path_5490() {
             e.mem.alloc(0x10), // an out_path array header (vtable filled below)
         ]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34328,6 +34360,7 @@ fn manager_delete() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34399,6 +34432,7 @@ fn manager_release() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34447,6 +34481,7 @@ fn clear_all_obstacles() {
         fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34513,6 +34548,7 @@ fn handle_queued_refs_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34537,6 +34573,7 @@ fn enable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34561,6 +34598,7 @@ fn disable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34859,6 +34897,7 @@ fn handle_doors_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -35150,6 +35189,7 @@ fn manager_update() {
             batch24c_stubs(e);
             vec![update_manager(e, case)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -35171,6 +35211,7 @@ fn run_update_cycle() {
             e.mem.set_u32(pm + 0xc24, 2);
             vec![obstacle_manager(e, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -37395,6 +37436,7 @@ fn pb26_build_navmesh_part() {
         let goal = request + 0x34;
         vec![this, start, goal, case.word(2), case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -41588,6 +41630,7 @@ fn profile_pathing() {
             let _ = w;
             vec![cell, position, case.word(0), case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     }
@@ -45010,6 +45053,7 @@ fn req_create_pathing_request() {
         e.mem.set_u32(0x0101_3d84, 500.0f32.to_bits());
         vec![cw(case, 0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48100,6 +48144,7 @@ fn undo_apply_for_key() {
         let context = e.mem.alloc(0x20);
         vec![mesh, case.word(1), context]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48123,6 +48168,7 @@ fn undo_index_of_form() {
         undo_array(e, mesh, case.word(0), 0, 0x111);
         vec![mesh, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48148,6 +48194,7 @@ fn undo_record_for_key() {
         let out = e.mem.alloc(4);
         vec![mesh, case.word(1), out]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -53451,6 +53498,7 @@ fn pov29_get_node_connections() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -53843,6 +53891,7 @@ fn pov29_run() {
     // once where the x87 kept a wider result) is ADR-0014's tolerated ulp.
     .float_ulps(4)
     .setup(pov29_run_args)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -54382,6 +54431,7 @@ fn pov29_try_connection() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, goal_pov, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -58575,6 +58625,7 @@ fn fill_navmesh_list() {
         }
         vec![list]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

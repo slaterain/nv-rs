@@ -13,6 +13,10 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::enchantment_item::{self as ench, EnchantmentItem};
 use engine_typed::{ai, draw, forms, magic, scene};
 
+/// The C runtime's `operator delete` (`00401030`), which the scene family's list delete reaches
+/// through `typed_call!`; the C runtime's own tests run it, so here it goes by address.
+const CRT_DELETE: &[u32] = &[0x0040_1030];
+
 /// `TESForm`'s globals: the live form count and the form-type table's checked flag.
 const FORM_COUNT: u32 = 0x011c_54bc;
 const FORM_TABLE_CHECKED: u32 = 0x011c_54b8;
@@ -221,6 +225,7 @@ fn magic_enchantment_destroy() {
         .form_life()
         .inputs(&[Input::Of(LISTS), Input::Of(&[0, 0x4000])])
         .setup(|e, c| vec![dying(e, c.word(0), c.word(1))])
+        .goes_by_address(CRT_DELETE)
         .run()
         .assert_same();
 }
@@ -234,6 +239,7 @@ fn magic_enchantment_deleting_destructor() {
     .form_life()
     .inputs(&[Input::Of(DELETE_FLAGS), Input::Of(&[0, 2])])
     .setup(|e, c| vec![dying(e, c.word(1), 0), c.word(0)])
+    .goes_by_address(CRT_DELETE)
     .run()
     .assert_same();
 }
@@ -276,6 +282,7 @@ fn magic_enchantment_remove_effects() {
     .ench()
     .inputs(&[Input::Of(LISTS)])
     .setup(|e, c| vec![dying(e, c.word(0), 0)])
+    .goes_by_address(CRT_DELETE)
     .run()
     .assert_same();
 }

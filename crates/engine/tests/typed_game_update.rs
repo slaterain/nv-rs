@@ -23,6 +23,10 @@ use engine_typed::game_update::{
 };
 use engine_typed::magic;
 
+/// The forms and scene families' functions these tests reach through `typed_call!`: their own tests
+/// run them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0045_6610, 0x0046_1130, 0x0046_ffb0];
+
 /// Knobs and the stand-ins' hashes.
 const CONFIG: u32 = 0x0300_0000;
 const MENU_MODE: u32 = CONFIG;
@@ -1252,11 +1256,11 @@ fn game_update_quadrant_marking() {
 #[test]
 fn game_update_registrations() {
     let funcs = (game_update::GAME_UPDATE.funcs)();
-    assert_eq!(funcs.len(), 226);
+    assert_eq!(funcs.len(), 267);
     let mut addrs: Vec<u32> = funcs.iter().map(|(a, _)| *a).collect();
     addrs.sort_unstable();
     addrs.dedup();
-    assert_eq!(addrs.len(), 226);
+    assert_eq!(addrs.len(), 267);
     // The script pass (`00455490`) is in `overridable.tsv` (a script or frame function may replace
     // it): every caller goes by address and no family registers it.
     assert!(!addrs.contains(&0x0045_5490));
@@ -3605,6 +3609,7 @@ fn game_update_player_update() {
             let p = player_world(e, case.word(0));
             vec![p, case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -3618,6 +3623,7 @@ fn game_update_auto_aim() {
             let p = player_world(e, case.word(0));
             vec![p]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -3881,6 +3887,7 @@ fn game_update_auto_aim_candidates() {
             let p = aim_world(e, case.word(0), case.word(1));
             vec![p]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -3903,6 +3910,7 @@ fn game_update_player_update_aims() {
             let p = aim_world(e, case.word(0), case.word(1));
             vec![p, 0x3d88_8889]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -4123,6 +4131,7 @@ fn game_update_player_update_activation() {
             let p = activation_world(e, case.word(0), case.word(1), case.word(2));
             vec![p, 0x3d88_8889]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -4242,6 +4251,7 @@ fn game_update_player_update_waits() {
             let p = wait_world(e, case.word(0), case.word(1));
             vec![p, 0x3d88_8889]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -4385,6 +4395,7 @@ fn game_update_player_update_extenders() {
             let p = pressed_world(e, case.word(0), case.word(1));
             vec![p, 0x3d88_8889]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -4414,6 +4425,7 @@ fn game_update_player_update_asks_the_jg_pre_update_seam() {
             e.on_site_for_test(0x0094_3748, jg_pre_update_seam);
             vec![p, 0x3d88_8889]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     for on in [false, true] {
@@ -4496,6 +4508,7 @@ fn game_update_player_update_through_its_slot() {
             e.mem.set_u8(PW_CELL + 0x24, 1);
             vec![e.mem.alloc(0x40)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5484,6 +5497,7 @@ fn game_update_steps_views() {
     .player_steps()
     .inputs(&[Input::Of(PW_SEEDS)])
     .setup(|e, case| vec![steps_world(e, case.word(0))])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -5493,18 +5507,21 @@ fn game_update_steps_views() {
     .player_steps()
     .inputs(&[Input::Of(PW_SEEDS)])
     .setup(|e, case| vec![steps_world(e, case.word(0))])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(0x0095_0110, player_steps::set_first_person(u32, u8) -> bool))
         .player_steps()
         .inputs(&[Input::Of(PW_SEEDS), Input::Of(&[0, 1])])
         .setup(|e, case| vec![steps_world(e, case.word(0)), case.word(1)])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(0x0095_0930, player_steps::update_animations(u32)))
         .player_steps()
         .inputs(&[Input::Of(PW_SEEDS)])
         .setup(|e, case| vec![steps_world(e, case.word(0))])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

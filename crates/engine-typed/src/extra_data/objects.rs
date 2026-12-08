@@ -37,6 +37,7 @@
 use super::classes::{self, extra_with_vtable};
 use super::{access, arrays, cell_refs, dispatch, free_when, word_at};
 use super::{EXTRA_PAYLOAD, FAMILY, OPERATOR_DELETE, OPERATOR_NEW};
+use crate::scene;
 use crate::{crt, forms, multibound};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -165,8 +166,7 @@ const ACTOR_LIST_DELETE: u32 = 0x0047_02f0;
 const AUDIO_BUOY_DATA_DELETE: u32 = 0x007b_3fa0;
 const SCRIPT_LOCALS_DELETE: u32 = 0x0041_af70;
 const MENU_TOPIC_DELETE: u32 = 0x0042_5ff0;
-/// The actor list's clear (`thiscall(list)`) and the inventory changes' destructor body.
-const ACTOR_LIST_CLEAR: u32 = 0x0047_0470;
+/// The inventory changes' destructor body.
 const INVENTORY_CHANGES_DROP: u32 = 0x004b_f150;
 /// Other units' constructors and destructors of members (`thiscall(member)`): the limbs' array, the
 /// guards' array, the starting position's `FILE_POS_ROT`, the menu topic.
@@ -827,10 +827,18 @@ pub fn follower_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
 pub fn follower_drop(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, VTABLE_FOLLOWER);
     let list = word_at(e, this, EXTRA_PAYLOAD);
-    e.call(ACTOR_LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     let list = word_at(e, this, EXTRA_PAYLOAD);
     if list != 0 {
-        e.call(ACTOR_LIST_DELETE, &args![list, 1u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_02f0,
+            scene::containers::list_delete(e, Ptr::new(list), 1u32)
+        );
     }
     extra_drop(e, this);
 }
