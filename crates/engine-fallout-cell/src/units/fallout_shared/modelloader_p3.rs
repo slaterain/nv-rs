@@ -1543,6 +1543,22 @@ const MODEL_LOADER_LOAD_FILE: u32 = 0x0044_7080;
 const QUEUE_NEXT_TASK: u32 = 0x0044_9280;
 /// The object at +0x28 of the loader gets `00442630` called on it.
 const LOADER_CLONE_THREAD_CALL: u32 = 0x0044_2630;
+/// The members below that the translation calls by address, so their native versions run: the
+/// add-on node's flag, the IO manager's mode test, the timer's constructor, reset and expiry, the
+/// IO task's destructor and state swap, the queue's push, the string maps' locked add and removal
+/// and the two iterator destructors.
+const ADDON_LOADS_NOW: u32 = 0x0044_8bf0;
+const NOT_IN_PLAY: u32 = 0x0044_8de0;
+const TIMER_CONSTRUCT: u32 = 0x0044_8e00;
+const TIMER_RESET: u32 = 0x0044_8e30;
+const TIMER_EXPIRED: u32 = 0x0044_8e70;
+const TASK_DESTRUCT: u32 = 0x0044_90e0;
+const STATE_COMPARE_AND_SWAP: u32 = 0x0044_91c0;
+const QUEUE_PUSH: u32 = 0x0044_9240;
+const MAP_ADD_WORD: u32 = 0x0044_9580;
+const MAP_REMOVE_STRING: u32 = 0x0044_95d0;
+const MODEL_ITERATOR_BASE_DESTRUCT: u32 = 0x0044_9940;
+const KF_ITERATOR_BASE_DESTRUCT: u32 = 0x0044_99a0;
 /// `BSPrecisionTimer::GetTimer` (Xbox PDB, `00aa4d80`) returns the current
 /// time in `EDX:EAX`; `00ec62f6` converts the `ST0` value to a 64-bit integer
 /// the same way; the scale `00448e30` multiplies the seconds by is the float
@@ -2271,7 +2287,7 @@ pub fn model_loader_load_addons(e: &mut Engine, this: Ptr, node: u32) {
         let addon = e
             .call(DATA_HANDLER_GET_ADDON_NODE, &args![handler, index])
             .u32();
-        if addon != 0 && !fn_00448bf0(e, Ptr::new(addon)) {
+        if addon != 0 && !e.call(ADDON_LOADS_NOW, &args![addon]).bool() {
             let models = e.mem.u32(this.addr());
             e.with_stack(4, |e, found| {
                 let name = e.vcall(addon + 0x30, 0x14, &args![]).u32();
@@ -2315,13 +2331,14 @@ pub fn fn_00448bf0(e: &mut Engine, this: Ptr) -> bool {
 // Translated from 00448c10 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Drains the queue at the dword `this + 0x1c`: while `00449280(queue, slot)`
 /// leaves a task in the slot, virtual function `0x14` of that task is
-/// called. Always returns true.
+/// called. Always returns true. The queue's word is read again before each
+/// pop (`00448c50`, `00448c83`).
 pub fn fn_00448c10(e: &mut Engine, this: Ptr) -> bool {
     // The hitch log's timer (main only; no effect on the game).
     let _timed = engine_core::hitch::Timed::main(engine_core::hitch::Count::LoaderDrainNs);
-    let queue = e.mem.u32(this.addr() + 0x1c);
     e.with_stack(4, |e, slot| {
         e.call(TASK_POINTER_CONSTRUCT, &args![slot, 0u32]);
+        let queue = e.mem.u32(this.addr() + 0x1c);
         e.call(QUEUE_NEXT_TASK, &args![queue, slot]);
         loop {
             let task = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
@@ -2330,6 +2347,7 @@ pub fn fn_00448c10(e: &mut Engine, this: Ptr) -> bool {
             }
             let task = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot));
             e.vcall(task, 0x14, &args![]);
+            let queue = e.mem.u32(this.addr() + 0x1c);
             e.call(QUEUE_NEXT_TASK, &args![queue, slot]);
         }
         e.call(TASK_POINTER_DESTRUCT, &args![slot]);
@@ -2359,17 +2377,19 @@ pub static LOADER_WALK_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::Ato
 pub fn fn_00448cc0_limited(e: &mut Engine, this: Ptr) -> bool {
     let limit_ms = LOADER_WALK_MS.load(std::sync::atomic::Ordering::Relaxed);
     let manager = e.global::<u32>(TASK_MANAGER);
-    if limit_ms == 0 || manager == 0 || fn_00448de0(e, Ptr::new(manager)) {
+    if limit_ms == 0 || manager == 0 || e.call(NOT_IN_PLAY, &args![manager]).bool() {
         return fn_00448cc0(e, this);
     }
     let _timed = engine_core::hitch::Timed::main(engine_core::hitch::Count::LoaderWalkNs);
     e.with_stack(0x10, |e, timer| {
-        fn_00448e00(e, timer);
-        bs_precision_timer_reset(e, timer, limit_ms as f32);
+        e.call(TIMER_CONSTRUCT, &args![timer]);
+        e.call(TIMER_RESET, &args![timer, limit_ms as f32]);
         e.with_stack(0x10, |e, iterator| {
             e.call(MAP_ITERATOR_CONSTRUCT, &args![iterator]);
             let map = e.mem.u32(this.addr() + 0xc);
-            while !e.call(MAP_ITERATOR_IS_DONE, &args![iterator]).bool() && !fn_00448e70(e, timer) {
+            while !e.call(MAP_ITERATOR_IS_DONE, &args![iterator]).bool()
+                && !e.call(TIMER_EXPIRED, &args![timer]).bool()
+            {
                 e.with_stack(4, |e, key| {
                     e.with_stack(4, |e, task| {
                         e.call(TASK_POINTER_CONSTRUCT, &args![task, 0u32]);
@@ -2405,18 +2425,20 @@ pub fn fn_00448cc0(e: &mut Engine, this: Ptr) -> bool {
     // The hitch log's timer (main only; no effect on the game).
     let _timed = engine_core::hitch::Timed::main(engine_core::hitch::Count::LoaderWalkNs);
     e.with_stack(0x10, |e, timer| {
-        fn_00448e00(e, timer);
+        e.call(TIMER_CONSTRUCT, &args![timer]);
         let manager = e.global::<u32>(TASK_MANAGER);
-        let seconds = if fn_00448de0(e, Ptr::new(manager)) {
+        let seconds = if e.call(NOT_IN_PLAY, &args![manager]).bool() {
             e.global::<f32>(LONG_TIMEOUT)
         } else {
             e.global::<f32>(SHORT_TIMEOUT)
         };
-        bs_precision_timer_reset(e, timer, seconds);
+        e.call(TIMER_RESET, &args![timer, seconds]);
         e.with_stack(0x10, |e, iterator| {
             e.call(MAP_ITERATOR_CONSTRUCT, &args![iterator]);
             let map = e.mem.u32(this.addr() + 0xc);
-            while !e.call(MAP_ITERATOR_IS_DONE, &args![iterator]).bool() && !fn_00448e70(e, timer) {
+            while !e.call(MAP_ITERATOR_IS_DONE, &args![iterator]).bool()
+                && !e.call(TIMER_EXPIRED, &args![timer]).bool()
+            {
                 e.with_stack(4, |e, key| {
                     e.with_stack(4, |e, task| {
                         e.call(TASK_POINTER_CONSTRUCT, &args![task, 0u32]);
@@ -2459,18 +2481,15 @@ pub fn fn_00448e00(e: &mut Engine, this: Ptr) -> Ptr {
 // Translated from 00448e30 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSPrecisionTimer::Reset` (Xbox PDB): stores the current time
 /// (`GetTimer`, 64 bits) at +0 and the 64-bit integer of `seconds` times the
-/// float at `011ac39c` (`00ec62f6`) at +8.
+/// float at `011ac39c` (`00ec62f6`) at +8. The product is the x87's `FMUL`
+/// (`00448e47`), rounded to the thread's precision before `_ftol2`.
 pub fn bs_precision_timer_reset(e: &mut Engine, this: Ptr, seconds: f32) {
     let now = e.call(TIMER_GET_TIME, &args![]).u64();
     e.mem.set_u32(this.addr(), now as u32);
     e.mem.set_u32(this.addr() + 4, (now >> 32) as u32);
     let scale = e.global::<f32>(TIMER_SCALE);
-    let ticks = e
-        .call(
-            FLOAT_TO_INT64,
-            &args![f64::from(seconds) * f64::from(scale)],
-        )
-        .u64();
+    let product = engine_core::x87::x87_mul(f64::from(seconds), f64::from(scale));
+    let ticks = e.call(FLOAT_TO_INT64, &args![product]).u64();
     e.mem.set_u32(this.addr() + 8, ticks as u32);
     e.mem.set_u32(this.addr() + 0xc, (ticks >> 32) as u32);
 }
@@ -2599,7 +2618,11 @@ pub fn fn_00449170(e: &mut Engine, this: Ptr) {
 /// Changes the task's state (the dword at +0xC) from `expected` to `new`
 /// with [`fn_004491c0`]; returns whether it succeeded.
 pub fn fn_00449190(e: &mut Engine, this: Ptr, expected: u32, new: u32) -> bool {
-    fn_004491c0(e, Ptr::new(this.addr() + 0xc), new, expected)
+    e.call(
+        STATE_COMPARE_AND_SWAP,
+        &args![this.addr() + 0xc, new, expected],
+    )
+    .bool()
 }
 
 // Translated from 004491c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2694,7 +2717,7 @@ pub fn fn_004491f0(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_00449210(e: &mut Engine, this: Ptr, index: u32, argument: u32) {
     let elements = e.mem.u32(this.addr() + 4);
     let element = e.mem.u32(elements + index * 4);
-    fn_00449240(e, Ptr::new(element), argument);
+    e.call(QUEUE_PUSH, &args![element, argument]);
     e.vcall(this.addr(), 4, &args![]);
 }
 
@@ -2768,7 +2791,11 @@ pub fn fn_004493d0(e: &mut Engine, this: Ptr, text: u32, argument: u32) -> u8 {
 /// call and keeps its `AL` through the cookie check and the epilogue.
 pub fn fn_00449460(e: &mut Engine, this: Ptr, text: u32, argument: u32, flag: u8) -> u8 {
     lowercase_into_buffer(e, text, |e, buffer| {
-        fn_00449580(e, this, buffer, argument, flag)
+        e.call(
+            MAP_ADD_WORD,
+            &args![this, buffer, argument, u32::from(flag)],
+        )
+        .u8()
     })
 }
 
@@ -2892,7 +2919,9 @@ pub fn fn_004497c0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 /// `LockFreeCaseInsensitiveStringMap` vtables, whose `LockFreeMap` base
 /// implementation (`004495d0`) answers that byte too.
 pub fn fn_004497f0(e: &mut Engine, this: Ptr, text: u32) -> u8 {
-    lowercase_into_buffer(e, text, |e, buffer| fn_004495d0(e, this, buffer))
+    lowercase_into_buffer(e, text, |e, buffer| {
+        e.call(MAP_REMOVE_STRING, &args![this, buffer]).u8()
+    })
 }
 
 // Translated from 00449880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2982,7 +3011,7 @@ fn free_when_flagged(e: &mut Engine, this: Ptr, flags: u32) {
 /// Scalar deleting destructor: [`fn_004490e0`], then frees the block when
 /// bit 0 of `flags` is set; returns `this`.
 pub fn fn_00449a20(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_004490e0(e, this);
+    e.call(TASK_DESTRUCT, &args![this]);
     free_when_flagged(e, this, flags);
     this
 }
@@ -3027,7 +3056,7 @@ pub fn fn_00449ae0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// Scalar deleting destructor: [`fn_00449940`], then frees the block when
 /// bit 0 of `flags` is set; returns `this`.
 pub fn fn_00449b10(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00449940(e, this);
+    e.call(MODEL_ITERATOR_BASE_DESTRUCT, &args![this]);
     free_when_flagged(e, this, flags);
     this
 }
@@ -3045,7 +3074,7 @@ pub fn fn_00449b40(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// Scalar deleting destructor: [`fn_004499a0`], then frees the block when
 /// bit 0 of `flags` is set; returns `this`.
 pub fn fn_00449b70(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_004499a0(e, this);
+    e.call(KF_ITERATOR_BASE_DESTRUCT, &args![this]);
     free_when_flagged(e, this, flags);
     this
 }
@@ -3059,7 +3088,7 @@ pub fn lock_free_map_reference_iterator_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_004499c0(e, this);
+    e.call(MAP_ITERATOR_DESTRUCT, &args![this]);
     free_when_flagged(e, this, flags);
     this
 }
@@ -3073,7 +3102,7 @@ pub fn lock_free_map_anim_idle_iterator_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_004499e0(e, this);
+    e.call(MAP_ITERATOR_DESTRUCT_SECOND, &args![this]);
     free_when_flagged(e, this, flags);
     this
 }
@@ -6091,6 +6120,7 @@ mod tests {
             call_order(&e),
             vec![
                 0x0044_9210,
+                0x0044_9240,
                 LOCK_ENTER,
                 MAP_TARGET,
                 callee,

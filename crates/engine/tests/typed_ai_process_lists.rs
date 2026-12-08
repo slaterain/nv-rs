@@ -21,6 +21,10 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{process_lists, AI};
 use engine_typed::cell_refs::CELL_REFS;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0046_ffb0, 0x0047_02f0, 0x0047_0470];
+
 const VT_FN: u32 = 0x00ff_4000;
 const VT_SLOTS: u32 = 0x800;
 /// The log (a count, then tag and word pairs) and the stand-ins' answers (one word a tag).
@@ -835,6 +839,7 @@ fn process_lists_update_high() {
         process_lists::update_high(Ptr<_>, f32, u32)
     ))
     .level_0(&SEEDS, 256)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -842,6 +847,7 @@ fn process_lists_update_high() {
         process_lists::update_high(Ptr<_>, f32, u32)
     ))
     .level_0(&SEEDS[..16], 48)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1030,6 +1036,7 @@ fn process_lists_check_player_followers() {
             give_player_followers(e, lists);
             vec![]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1302,6 +1309,7 @@ fn process_lists_remove_excess_dead() {
         }
         vec![lists, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // At the minimum: every level-0 character collected (five or six, or five times that in the
@@ -1335,6 +1343,7 @@ fn process_lists_remove_excess_dead() {
         }
         vec![lists, 0x3c88_8889]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

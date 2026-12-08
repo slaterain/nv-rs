@@ -53,12 +53,8 @@ const SLOT_SAVE_LINK_ID: u32 = 0x30;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const ARRAY_NEW: u32 = 0x00aa_1420;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
-const ARRAY_DELETE: u32 = 0x00aa_1490;
 const MEMSET: u32 = 0x00ec_61c0;
 const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
 const BLEND_INTERPOLATOR_CONSTRUCTOR: u32 = 0x00a4_09b0;
@@ -139,7 +135,11 @@ fn new_blend_interpolators(e: &mut Engine, count: u32) -> u32 {
         e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, 4u32]).u32()
     } else {
         let size = count.saturating_mul(INTERPOLATOR_SIZE).saturating_add(4);
-        e.call(ARRAY_NEW, &args![size]).u32()
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1420,
+            crate::crt::ni_file::allocate_kind_2(e, size)
+        )
     };
     if block == 0 {
         return 0;
@@ -448,7 +448,10 @@ pub fn blend_vector_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
             remaining = remaining.wrapping_sub(1);
         }
         if flags & 1 != 0 {
-            e.call(ARRAY_DELETE, &args![block, INTERPOLATOR_SIZE]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1490,
+                crate::crt::ni_file::free(e, block); words block, INTERPOLATOR_SIZE);
         }
         Ptr::new(block)
     } else {
@@ -458,7 +461,11 @@ pub fn blend_vector_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
             blend_interp::destruct(e, Ptr::new(this.addr()))
         );
         if flags & 1 != 0 {
-            e.call(SIZED_DELETE, &args![this, INTERPOLATOR_SIZE]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1460,
+                crate::crt::ni_file::free_sized(e, this.addr(), INTERPOLATOR_SIZE)
+            );
         }
         this
     }
@@ -495,9 +502,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, index: u16) -> Ptr {
             .u32(target.wrapping_add(AV_LOCAL_TRANSLATE).wrapping_add(8)),
     ];
     let scale = x87_quiet_bits(e.mem.u32(target.wrapping_add(AV_LOCAL_SCALE)));
-    let object = e
-        .call(OPERATOR_NEW, &args![TRANSFORM_INTERPOLATOR_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, TRANSFORM_INTERPOLATOR_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -677,7 +686,11 @@ pub fn get_interpolator_index_fx(e: &mut Engine, this: Ptr, id: Ptr) -> u16 {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a2_fb70, destructor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -707,7 +720,11 @@ pub fn target_is_required_type(e: &mut Engine, this: Ptr) -> bool {
 /// interpolators, targets and count; then runs the member copy `00a30070` from this controller
 /// into it (into address 0 when there was no memory) and answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, process: Ptr) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         typed_call!(
             FAMILY,

@@ -46,7 +46,6 @@ const COMPOUND_SET_STATE: u32 = 0x00c4_9100;
 /// The holder of the default accumulator, at +8 (`011f4748` holds its address).
 const DEFAULT_ACCUMULATOR_HOLDER: u32 = 0x011f_4748;
 /// The debug print (empty in this build) and what `AppendVirtual` prints with it.
-const DEBUG_PRINT: u32 = 0x00a2_9680;
 const APPEND_FAILED_FORMAT: u32 = 0x0109_c2e0;
 const EMPTY_TEXT: u32 = 0x0101_f7a8;
 /// The `double` zero the box test compares its third half extent with.
@@ -301,7 +300,7 @@ pub fn append_virtual(e: &mut Engine, this: Ptr<BSCullingProcess>, geometry: Ptr
         } else {
             EMPTY_TEXT
         };
-        e.call(DEBUG_PRINT, &args![APPEND_FAILED_FORMAT, name]);
+        typed_call!(crate::crt::FAMILY, 0x00a2_9680, crate::crt::ni_alloc::empty(e); words APPEND_FAILED_FORMAT, name);
     }
 }
 

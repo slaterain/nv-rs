@@ -66,7 +66,7 @@ pub fn fn_00afd9d0(e: &mut Engine, this: u32) {
     for offset in [0u32, 4, 8] {
         swap_word(e, this.wrapping_add(offset));
     }
-    fn_00afd920(e, this.wrapping_add(0xc));
+    e.call(0x00af_d920, &args![this.wrapping_add(0xc)]);
     for offset in [0x10u32, 0x14, 0x18, 0x1c] {
         swap_word(e, this.wrapping_add(offset));
     }

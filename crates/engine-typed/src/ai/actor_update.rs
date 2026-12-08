@@ -463,7 +463,11 @@ fn scaled_bounds_height(e: &mut Engine, actor: u32) -> u32 {
             x87_m32(e.mem.u32(lower.wrapping_add(8))),
         )
     });
-    let scale = e.call(0x0056_7400, &args![actor]).f64();
+    let scale = f64::from(typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, actor)
+    ));
     x87_store32(x87_mul(scale, difference))
 }
 

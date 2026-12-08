@@ -110,6 +110,7 @@ fn deleting_destructor_deletes_only_on_bit_0() {
         let this = e.mem.alloc(0x60);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -155,6 +156,7 @@ fn create_clone_constructs_copies_and_keeps_the_scalars() {
         }
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -187,6 +189,7 @@ fn create_object_constructs_an_interpolator() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

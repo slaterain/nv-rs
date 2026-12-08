@@ -15,6 +15,10 @@ use engine_typed::ai::AI;
 use engine_typed::process::{self, array, forget, levels, update};
 use engine_typed::{dispatch, multibound};
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0047_02f0, 0x0047_0470];
+
 const VT_FN: u32 = 0x00ff_2000;
 const VT_SLOTS: u32 = 0x400;
 const LOG: u32 = 0x0300_0000;
@@ -594,6 +598,7 @@ fn process_update_low() {
             set_logged_answer(e, 0x03, 1);
             vec![lists, case.word(5), case.word(2)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -630,6 +635,7 @@ fn process_update_middle_low() {
     .inputs(&middle_inputs())
     .max_cases(256)
     .setup(|e, case| middle_setup(e, case, 2))
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -644,6 +650,7 @@ fn process_update_middle_high() {
     .inputs(&middle_inputs())
     .max_cases(256)
     .setup(|e, case| middle_setup(e, case, 1))
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -689,6 +696,7 @@ fn process_hour_rounding() {
                 set_logged_answer(e, 0x03, 0);
                 vec![lists, 0, 1]
             })
+            .goes_by_address(NATIVES_BY_ADDRESS)
             .run()
             .assert_same();
     }
@@ -1411,6 +1419,7 @@ fn process_update_process_lists() {
             set_logged_answer(e, 0x03, 1);
             vec![lists]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

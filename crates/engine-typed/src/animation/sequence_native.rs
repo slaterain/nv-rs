@@ -91,7 +91,6 @@ const CHAR_ALLOCATE: u32 = 0x00aa_1070;
 const CHAR_FREE: u32 = 0x00aa_10f0;
 const STRCPY_S: u32 = 0x00ec_65a6;
 /// The sized delete (`00aa1460`, `cdecl`, (block, size)).
-const MEMORY_DEALLOCATE_SIZED: u32 = 0x00aa_1460;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
 /// `NiObject`'s constructor (`00a5d3a0`), destructor body (`00a5d3d0`) and `LoadBinary`
@@ -516,7 +515,11 @@ pub fn fn_00a47bd0(
 pub fn ni_sequence_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a4_78f0, &args![this]);
     if flags & 1 != 0 {
-        e.call(MEMORY_DEALLOCATE_SIZED, &args![this, 0x34u32]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x34u32)
+        );
     }
     this
 }

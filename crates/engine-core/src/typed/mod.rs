@@ -790,6 +790,18 @@ macro_rules! typed_call {
             $crate::abi::RetVal::from_ret($e.call($addr, &words))
         }
     }};
+    ($family:expr, $addr:expr, $($f:ident)::+ ($e:ident $(, $a:expr)+) ; words $($w:expr),+ $(,)?) => {{
+        let words = $crate::args![$($w),+];
+        if $e.typed_direct($family, $addr) {
+            if cfg!(debug_assertions) && $e.typed_noting_direct() {
+                $e.typed_note_direct($addr, &words);
+            }
+            $e.typed_slice_step($addr);
+            $($f)::+($e $(, $a)+)
+        } else {
+            $crate::abi::RetVal::from_ret($e.call($addr, &words))
+        }
+    }};
     ($family:expr, $addr:expr, $($f:ident)::+ ($e:ident $(, $a:expr)* $(,)?)) => {
         $crate::typed_call!(@bind $family, $addr, [$($f)::+], $e, [], $($a,)*)
     };

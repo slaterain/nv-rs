@@ -5,6 +5,7 @@
 
 use super::layout::{NavMeshInfo, SimpleArray};
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -25,8 +26,6 @@ const OPERATOR_DELETE: u32 = 0x0040_1030;
 const POINTER_INIT: u32 = 0x0063_3c90;
 const POINTER_ASSIGN: u32 = 0x006e_5cc0;
 const POINTER_RELEASE: u32 = 0x0045_cec0;
-/// Whether the `NiPointer` slot holds the same pointer as the slot at the argument (`004b0460`).
-const SAME_OBSTACLE: u32 = 0x004b_0460;
 /// The message of the removed add: `"Removing previous operation ADD for Task on Navmesh 0x%08x
 /// (srcptr = 0x%08x)"`.
 const REMOVING_ADD_MESSAGE: u32 = 0x0106_c828;
@@ -42,7 +41,6 @@ const PERFORMANCE_TIMER_STEP: u32 = 0x0048_3710;
 const ADD_PROCESSED_TASK: u32 = 0x006c_4f70;
 /// The allocator (`00aa13e0`, `cdecl`, size), the `NavMesh` constructor (`0068eb80`) and
 /// `00464fc0(&holder, mesh)` building a holder for a new mesh.
-const ALLOCATE: u32 = 0x00aa_13e0;
 const NAV_MESH_SIZE: u32 = 0x108;
 const NAV_MESH_CONSTRUCTOR: u32 = 0x0068_eb80;
 const HOLDER_FROM_MESH: u32 = 0x0046_4fc0;
@@ -263,7 +261,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) & 0x30 == 0x10 {
                         return false;
@@ -277,7 +279,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) & 0x30 == 0x10 {
                         let info = e.mem.u32(task + P_INFO);
@@ -305,7 +311,11 @@ pub fn add_operation(e: &mut Engine, this: Ptr, obstacle: u32, operation: u32) -
             let mut index = 0u32;
             while index < array_size(e, operations) {
                 let element = operation_at(e, operations, index);
-                if e.call(SAME_OBSTACLE, &args![element, obstacle]).bool() {
+                if typed_call!(
+                    scene::FAMILY,
+                    0x004b_0460,
+                    scene::containers::pointer_equals(e, Ptr::new(element), Ptr::new(obstacle))
+                ) {
                     let element = operation_at(e, operations, index);
                     if e.mem.u32(element + OP_E_TYPE) == operation {
                         return false;
@@ -482,7 +492,11 @@ pub fn process(e: &mut Engine, this: Ptr) {
             0x0069_ad00,
             super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(source_mesh))
         ) {
-            let allocation = e.call(ALLOCATE, &args![NAV_MESH_SIZE]).u32();
+            let allocation = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, NAV_MESH_SIZE)
+            );
             let mesh = if allocation != 0 {
                 e.call(NAV_MESH_CONSTRUCTOR, &args![allocation]).u32()
             } else {

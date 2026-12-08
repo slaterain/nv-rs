@@ -109,10 +109,9 @@ const SHADOW_SCENE_NODE_RTTI: u32 = 0x011f_9e80;
 /// drop (`00b6d130`).
 pub(super) const RENDERER: u32 = 0x011f_91a8;
 const RENDERER_MAPS_DROPPED: u32 = 0x00b6_d130;
-/// By address: the allocation (`cdecl`, a size), `NiLight`'s constructor (`00a7d670`), the light
+/// By address: `NiLight`'s constructor (`00a7d670`), the light
 /// update (`00b5d300`) and cull (`00b9ef30`), the lighting property's light walk (`00b70490`, its
 /// iterator a word the caller holds).
-pub(super) const NEW_OBJECT: u32 = 0x00aa_13e0;
 const NI_LIGHT_CONSTRUCT: u32 = 0x00a7_d670;
 /// The size of the `NiLight` `00b5cd00` makes (its `PUSH 0xFC`; JIP's H03 answers its own size at
 /// the seam `00b5cd2a` inside that push).
@@ -800,7 +799,11 @@ pub fn add_light(e: &mut Engine, this: Ptr, light: u32, dynamic: u8) -> u32 {
         return 0;
     }
     lock_queues(e);
-    let memory = e.call(NEW_OBJECT, &args![SHADOW_SCENE_LIGHT_SIZE]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SHADOW_SCENE_LIGHT_SIZE)
+    );
     let shadow_light = if memory != 0 {
         typed_call!(
             lights::FAMILY,
@@ -950,7 +953,11 @@ pub fn make_dynamic(e: &mut Engine, this: Ptr, light: u32) -> u32 {
     } else {
         NI_LIGHT_SIZE
     };
-    let memory = e.call(NEW_OBJECT, &args![size]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    );
     let ni_light = if memory != 0 {
         e.call(NI_LIGHT_CONSTRUCT, &args![memory]).u32()
     } else {

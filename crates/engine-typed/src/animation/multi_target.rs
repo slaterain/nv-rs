@@ -39,7 +39,6 @@ const INVALID_LINK_INDEX: u32 = 0x0109_6320;
 const SLOT_IS_TRANSFORM_VALUE_SUPPORTED: u32 = 0xb8;
 const SLOT_GUARANTEE_TIME_RANGE: u32 = 0xc4;
 /// The Ni allocator, the base constructor and the base member copy.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const BASE_CONSTRUCTOR: u32 = 0x00a2_f8c0;
 const BASE_COPY_MEMBERS: u32 = 0x00a2_f8a0;
 /// `NiTimeController`'s flags byte (+8).
@@ -52,11 +51,8 @@ const FLAGS: u32 = 0x8;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER_FREE: u32 = 0x00aa_4060;
-const ARRAY_ALLOCATE: u32 = 0x00aa_1420;
 const ALLOCATE: u32 = 0x00aa_1070;
 const FREE: u32 = 0x00aa_10f0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
-const ARRAY_SIZED_DELETE: u32 = 0x00aa_1490;
 const MEMSET: u32 = 0x00ec_61c0;
 const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
@@ -208,7 +204,11 @@ fn init_controller(e: &mut Engine, object: u32) {
 /// The class factory: 0x44 bytes from the Ni allocator, the base constructor (`00a2f8c0`),
 /// then no interpolators, no links and the class's vtable. Null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![MULTI_TARGET_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, MULTI_TARGET_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -222,7 +222,11 @@ pub fn create(e: &mut Engine) -> Ptr {
 /// then the base member copy (`00a2f8a0`) into it; when the allocation fails the copy still
 /// runs, into address 0, and 0 is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![MULTI_TARGET_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, MULTI_TARGET_SIZE)
+    );
     if object == 0 {
         e.call(BASE_COPY_MEMBERS, &args![this, 0u32, cloning]);
         return Ptr::NULL;
@@ -262,11 +266,11 @@ pub fn create_interps_and_links(e: &mut Engine, this: Ptr, interps: u16, links: 
         e.call(MEMORY_MANAGER_ALLOCATE, &args![MEMORY_MANAGER, 4u32])
             .u32()
     } else {
-        e.call(
-            ARRAY_ALLOCATE,
-            &args![array_bytes(count, BLEND_INTERPOLATOR_SIZE)],
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1420,
+            crate::crt::ni_file::allocate_kind_2(e, array_bytes(count, BLEND_INTERPOLATOR_SIZE))
         )
-        .u32()
     };
     let array = if block != 0 {
         e.mem.set_u32(block, count);
@@ -331,13 +335,20 @@ pub fn blend_vector_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -
             remaining = remaining.wrapping_sub(1);
         }
         if flags & 1 != 0 {
-            e.call(ARRAY_SIZED_DELETE, &args![block, BLEND_INTERPOLATOR_SIZE]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1490,
+                crate::crt::ni_file::free(e, block); words block, BLEND_INTERPOLATOR_SIZE);
         }
         return Ptr::new(block);
     }
     typed_call!(FAMILY, 0x00a4_2f80, tread::destruct(e, Ptr::new(object)));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![object, BLEND_INTERPOLATOR_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, object, BLEND_INTERPOLATOR_SIZE)
+        );
     }
     this
 }
@@ -645,7 +656,11 @@ pub fn fill_link(e: &mut Engine, this: Ptr, target: Ptr, blend_index: u16, info:
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a3_5960, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, MULTI_TARGET_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), MULTI_TARGET_SIZE)
+        );
     }
     this
 }

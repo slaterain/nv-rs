@@ -25,12 +25,14 @@ use layout::{
 
 pub mod holder;
 pub mod iface;
+pub mod instances;
 pub mod layout;
 pub mod manager;
 pub mod map;
 pub mod node;
 pub mod queue;
 pub(crate) mod store;
+pub mod string_map;
 pub mod task_map;
 
 /// The memory-context scope the family's allocating functions run in (`thiscall(scope, context,
@@ -370,6 +372,79 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             manager::delete_counted(Ptr<InterfaceManager>, u32) -> Ptr
         ),
         entry!(0x0052_8e40, map::clear_counted(Ptr<LockFreeMap>, u8)),
+        entry!(0x0044_91f0, map::count(Ptr<LockFreeMap>) -> u32),
+        entry!(
+            0x0044_9580,
+            map::add_word(Ptr<LockFreeMap>, u32, u32, u8) -> u8
+        ),
+        entry!(0x0044_95d0, map::remove_string(Ptr<LockFreeMap>, u32) -> u8),
+        entry!(
+            0x0044_9700,
+            map::remove_value(Ptr<LockFreeMap>, u32, u32) -> u8
+        ),
+        entry!(
+            0x0044_98b0,
+            map::find_word_unlocked(Ptr<LockFreeMap>, u32, u32) -> u8
+        ),
+        entry!(0x0044_9210, queue::push_at(u32, u32, u32)),
+        entry!(0x0044_9240, queue::push(Ptr<LockFreeQueue>, u32)),
+        entry!(0x0044_9280, queue::pop(Ptr<LockFreeQueue>, u32) -> u8),
+        entry!(0x0044_91c0, node::compare_and_swap(Ptr, u32, u32) -> bool),
+        entry!(0x0044_92f0, string_map::copy_key(u32, u32) -> u32),
+        entry!(
+            0x0044_93d0,
+            string_map::find_lowercase(Ptr<LockFreeMap>, u32, u32) -> u8
+        ),
+        entry!(
+            0x0044_9460,
+            string_map::add_lowercase(Ptr<LockFreeMap>, u32, u32, u8) -> u8
+        ),
+        entry!(
+            0x0044_97f0,
+            string_map::remove_lowercase(Ptr<LockFreeMap>, u32) -> u8
+        ),
+        entry!(0x0044_9500, string_map::copy_key_into(u32, u32, u32)),
+        entry!(0x0044_96d0, string_map::key_not_below(u32, u32, u32) -> bool),
+        entry!(0x0044_9880, string_map::keys_equal(u32, u32, u32) -> bool),
+        entry!(0x0044_9750, string_map::hash(u32, u32) -> u32),
+        entry!(0x0044_98e0, string_map::model_iterator_new(u32) -> u32),
+        entry!(0x0044_9920, string_map::clear_key(u32)),
+        entry!(0x0044_9960, string_map::kf_iterator_new(u32) -> u32),
+        entry!(
+            0x0044_92c0,
+            instances::model_map_new(u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_96a0,
+            instances::kf_model_map_new(u32, u32, u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_97c0,
+            instances::loaded_file_map_new(u32, u32, u32, u32) -> u32
+        ),
+        entry!(0x0044_9940, instances::model_iterator_drop(u32)),
+        entry!(0x0044_99a0, instances::kf_iterator_drop(u32)),
+        entry!(0x0044_99c0, instances::reference_iterator_drop(u32)),
+        entry!(0x0044_99e0, instances::anim_idle_iterator_drop(u32)),
+        entry!(0x0044_9a00, instances::map_18_iterator_drop(u32)),
+        entry!(0x0044_9a50, instances::model_map_delete(u32, u32) -> u32),
+        entry!(0x0044_9a80, instances::kf_model_map_delete(u32, u32) -> u32),
+        entry!(0x0044_9ab0, instances::loaded_file_map_delete(u32, u32) -> u32),
+        entry!(
+            0x0044_9ae0,
+            instances::model_key_iterator_delete(u32, u32) -> u32
+        ),
+        entry!(0x0044_9b10, instances::model_iterator_delete(u32, u32) -> u32),
+        entry!(0x0044_9b40, instances::kf_key_iterator_delete(u32, u32) -> u32),
+        entry!(0x0044_9b70, instances::kf_iterator_delete(u32, u32) -> u32),
+        entry!(
+            0x0044_9ba0,
+            instances::reference_iterator_delete(u32, u32) -> u32
+        ),
+        entry!(
+            0x0044_9bd0,
+            instances::anim_idle_iterator_delete(u32, u32) -> u32
+        ),
         // The task manager's map with 64-bit keys: its bucket search and the key compare it calls.
         entry!(
             0x00c4_16a0,

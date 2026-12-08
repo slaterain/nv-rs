@@ -22,7 +22,6 @@ const GET_WORD_AT_8: u32 = 0x0062_0b80;
 const BOX_OVERLAP: u32 = 0x006d_93d0;
 const TES_GET_CURRENT_CELL: u32 = 0x0045_7070;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
-const CELL_GET_WORLD_SPACE: u32 = 0x0054_ddd0;
 const WORLD_SPACE_GET_CELL_FROM_CELL_COORD: u32 = 0x0058_75a0;
 const CELL_IS_IN_STATE_SIX: u32 = 0x0045_0ff0;
 const FLOAT_TO_INT: u32 = 0x00ec_62c0;
@@ -175,7 +174,11 @@ pub fn get_cell_list_for_obstacle(e: &mut Engine, obstacle: u32, cells: u32) -> 
     while cell_x <= around_x + 1 {
         let mut cell_y = around_y - 1;
         while cell_y <= around_y + 1 {
-            let world_space = e.call(CELL_GET_WORLD_SPACE, &args![current]).u32();
+            let world_space = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_ddd0,
+                crate::cell_refs::cell_members::world_space(e, current)
+            );
             let cell = e
                 .call(
                     WORLD_SPACE_GET_CELL_FROM_CELL_COORD,

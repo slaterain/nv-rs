@@ -6,15 +6,15 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 use super::calls::{
     ALPHA_PROPERTY_TYPE, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_FUNCTION,
     ALPHA_SET_THRESHOLD, BS_SHADER_MANAGER_GET_SHADER, BS_SHADER_PROPERTY_SET_FLAG,
-    BS_STREAM_DESTRUCT, BS_STREAM_LOAD, BYTE_AT_24, CELL_ALL_3D_FADING_IN, FILE_EXISTS,
+    BS_STREAM_DESTRUCT, BS_STREAM_LOAD, BYTE_AT_24, CELL_ALL_3D_FADING_IN,
     GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
     GEOMETRY_SET_CONSISTENCY, LIST_APPEND, LIST_REMOVE_ITEM, LOD_OBJECTS_OBJECT,
     LOD_PATH_HOOK_SITE, NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY,
-    NI_AV_OBJECT_REMOVE_PROPERTY, NI_OPERATOR_NEW, NI_POINTER_DIFFERS, PRINT_WARNING,
-    QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
-    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    RENDERER, RENDERER_AFTER_QUEUE, SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT,
-    TASK_MANAGER_CANCEL_TASK, TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
+    NI_AV_OBJECT_REMOVE_PROPERTY, NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER, RENDERER_AFTER_QUEUE,
+    SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, TASK_MANAGER_CANCEL_TASK,
+    WORLD_GET_CELL_FROM_WORLD_COORD,
 };
 use super::layout::*;
 use super::{call_loaded_list, init_update_data, world_names};
@@ -410,7 +410,11 @@ pub fn take_loaded_objects(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>, tak
             continue;
         }
         let task = held(e, Ptr::new(holder));
-        if !e.call(TASK_STATE_AT_LEAST_4, &args![task]).bool() {
+        if !typed_call!(
+            cell_refs::FAMILY,
+            0x0044_9110,
+            cell_refs::loader_members::task_state_at_least_4(e, task)
+        ) {
             continue;
         }
         if take {
@@ -672,12 +676,17 @@ pub fn construct_load_task(
             && e.site(LOD_PATH_HOOK_SITE, &[world_space, level, x, y, name])
                 .is_some();
         if swapped {
-            if e.call(
-                FILE_EXISTS,
-                &args![name, NO_PATH_OUTPUT, DEFAULT_FILE_SEARCH_FLAGS, u32::MAX],
-            )
-            .u32()
-                == 0
+            if typed_call!(
+                crate::game_update::FAMILY,
+                0x0045_6a20,
+                crate::game_update::tes_helpers::file_finder_exist(
+                    e,
+                    name,
+                    NO_PATH_OUTPUT,
+                    DEFAULT_FILE_SEARCH_FLAGS,
+                    u32::MAX
+                )
+            ) == 0
             {
                 let world_space = e.get(this, Task::world).addr();
                 typed_call!(
@@ -707,12 +716,17 @@ pub fn construct_load_task(
                     0x006f_5690,
                     post_apocalypse_block_path(e, name, world_space, level, x16, y16)
                 );
-                if e.call(
-                    FILE_EXISTS,
-                    &args![name, NO_PATH_OUTPUT, DEFAULT_FILE_SEARCH_FLAGS, u32::MAX],
-                )
-                .u32()
-                    == 0
+                if typed_call!(
+                    crate::game_update::FAMILY,
+                    0x0045_6a20,
+                    crate::game_update::tes_helpers::file_finder_exist(
+                        e,
+                        name,
+                        NO_PATH_OUTPUT,
+                        DEFAULT_FILE_SEARCH_FLAGS,
+                        u32::MAX
+                    )
+                ) == 0
                 {
                     let world_space = e.get(this, Task::world).addr();
                     typed_call!(
@@ -838,12 +852,17 @@ pub fn run_load_task(e: &mut Engine, this: Ptr<BGSDistantObjectBlockLoadTask>) {
             .u32();
         let found = file != 0 || {
             let name = task_name(e, this);
-            e.call(
-                FILE_EXISTS,
-                &args![name, NO_PATH_OUTPUT, FILE_CHECK_SEARCH_FLAGS, 1u32],
-            )
-            .u32()
-                != 0
+            typed_call!(
+                crate::game_update::FAMILY,
+                0x0045_6a20,
+                crate::game_update::tes_helpers::file_finder_exist(
+                    e,
+                    name,
+                    NO_PATH_OUTPUT,
+                    FILE_CHECK_SEARCH_FLAGS,
+                    1u32
+                )
+            ) != 0
         };
         e.with_stack(OBJECT_STREAM_STORAGE_SIZE, |e, stream| {
             e.call(STREAM_CONSTRUCT, &args![stream]);
@@ -1099,9 +1118,11 @@ fn flush_renderer(e: &mut Engine) {
 }
 
 fn create_lod_property(e: &mut Engine) -> u32 {
-    let allocation = e
-        .call(NI_OPERATOR_NEW, &args![NI_ALPHA_PROPERTY_SIZE])
-        .u32();
+    let allocation = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_ALPHA_PROPERTY_SIZE)
+    );
     let property = if allocation == 0 {
         0
     } else {

@@ -85,7 +85,6 @@ const MAP_SET_AT: u32 = 0x0084_4700;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_FREE: u32 = 0x00aa_4060;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const RENDERER_CONSTRUCT: u32 = 0x00b9_a5b0;
 const ACTIVE_INSERT_FIRST: u32 = 0x00b9_8e20;
 const SETUP_TYPES_FC_FD: u32 = 0x00b7_dde0;
@@ -1426,7 +1425,11 @@ pub fn add_pass(e: &mut Engine, this: Ptr<PassHolder>, pass: Ptr<RenderPass>, pr
         });
     } else {
         if e.get(this, PassHolder::pRenderer).is_null() {
-            let block = e.call(OPERATOR_NEW, &args![0x98u32]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x98u32)
+            );
             let renderer = if block != 0 {
                 let size = e.get(this, PassHolder::uiRendererSize);
                 e.call(RENDERER_CONSTRUCT, &args![block, size, 100u32])

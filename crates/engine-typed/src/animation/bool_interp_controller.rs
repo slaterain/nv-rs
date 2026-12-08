@@ -19,7 +19,6 @@ const SINGLE_INTERP_CONTROLLER_VTABLE: u32 = 0x0109_6bd4;
 /// `NiInterpController`'s base constructor (`00a2f8c0`, `thiscall`, no words).
 const INTERP_CONTROLLER_CONSTRUCT: u32 = 0x00a2_f8c0;
 /// The game's `operator new` (`00aa13e0`, cdecl, the size) and the bool interpolator's size.
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const BOOL_INTERPOLATOR_SIZE: u32 = 0x18;
 /// `NiBoolInterpolator::ms_RTTI` (`011f404c`) and the class cast (`00653290`: the object when it
 /// is of the class, else null).
@@ -65,7 +64,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused_1: u32) -> Pt
         let value = value.addr();
         e.mem.set_u32(value, this.addr());
         e.vcall(this.addr(), TARGET_VALUE_SLOT, &args![value]);
-        let block = e.call(OPERATOR_NEW, &args![BOOL_INTERPOLATOR_SIZE]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, BOOL_INTERPOLATOR_SIZE)
+        );
         if block == 0 {
             return Ptr::NULL;
         }

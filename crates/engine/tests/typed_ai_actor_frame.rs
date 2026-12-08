@@ -229,7 +229,6 @@ fn stand_ins(e: &mut Engine) {
         log(e, 0x1b | 0x0010_0000, x);
         ret(e.mem.u32(ANSWERS + 4 * 0x1b))
     });
-    e.register(0x0054_ddd0, logged::<0x1c>);
     e.register(0x0057_3800, logged::<0x1d>);
     // The timed update and the magic update (`008b3230`, `008c3c40`, this family's) run on both
     // sides: their callees by address, and the other families' they call (by address here), log their
@@ -367,7 +366,7 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
         .set_u32(actor + 0x20, if given == 0 { 0 } else { base });
     let cell = match r.pick(&[0, 1, 1]) {
         0 => 0,
-        _ => e.mem.alloc(0x40),
+        _ => e.mem.alloc(CELL_SIZE),
     };
     e.mem.set_u32(actor + 0x40, cell);
     let owner = object(e, 4);
@@ -614,6 +613,15 @@ fn world(e: &mut Engine, seed: u32, real_slots: bool) -> World {
     // the parent cell's load state, the stand-ins' word for `TES::IsCellLoaded` (tag 0x09).
     e.mem.set_u8(base + 4, e.mem.u32(ANSWERS + 4 * 0x2c) as u8);
     set_cell_loaded(e, actor, e.mem.u32(ANSWERS + 4 * 0x09) != 0, &mut r);
+    // Picked last: the parent cell's world space, none or one (`0054ddd0` reads it for an exterior
+    // cell and the actor's move to the world space is handed it).
+    let cell = e.mem.u32(actor + 0x40);
+    if cell != 0 {
+        e.mem.set_u32(
+            cell + CELL_WORLD_SPACE,
+            r.pick(&[0, WORLD_SPACE, WORLD_SPACE]),
+        );
+    }
     World {
         actor,
         process,
@@ -637,6 +645,10 @@ const REFERENCE_EXTRA: u32 = 0x44;
 /// A cell's load state (+0x26), which `TES::IsCellLoaded` reads: 5 and 6 are loaded, so are 2 to 4
 /// with the flag 0 the actor's update gives; 0, 1 and 7 are not.
 const CELL_STATE: u32 = 0x26;
+/// A cell's size through its world space (+0xc0), and the world space the seeds give some cells.
+const CELL_SIZE: u32 = 0xc4;
+const CELL_WORLD_SPACE: u32 = 0xc0;
+const WORLD_SPACE: u32 = 0x0712_5ac0;
 
 /// The merchant container's base form (none for some seeds): a container, NPC, creature or another
 /// type, its base test (slot 0xf8), respawn flag and template, and the extra data list's leveled
@@ -743,6 +755,8 @@ const BY_ADDRESS: &[u32] = &[
     0x007f_a950,
     0x0042_16d0,
     0x0047_cdb0,
+    // The cell's interior bit (the game update family's), under `GetWorldSpace`.
+    0x0042_5fd0,
 ];
 
 /// The common part of every test here, and of those whose bodies make calls the typed side does in
@@ -1329,6 +1343,46 @@ fn actor_frame_bodies_reach_their_branches() {
         alarm_at_zero > 0,
         "00886360: no seed's dead body alarm runs out at exactly 0.0"
     );
+}
+
+/// The move to the world space (`00573800`, tag 0x1d) of the two bodies that make it is handed the
+/// parent cell's world space as `0054ddd0` answers it: 0 for an interior cell (the stand-in's tag
+/// 0x1a word) or one without, else the word at +0xc0. Some seeds hand on each.
+#[test]
+fn actor_frame_move_out_of_cell_hands_on_the_world_space() {
+    let (mut none, mut some) = (0, 0);
+    for seed in 1..=512 {
+        for (function, words) in [
+            (0x0088_6360u32, &[0x3c88_8889u32][..]),
+            (0x0088_7b90, &[0x3c88_8889, 0]),
+        ] {
+            let mut e = Engine::new_untyped_for_test();
+            let w = world(&mut e, seed, false);
+            let cell = e.mem.u32(w.actor + 0x40);
+            let interior = e.mem.u32(ANSWERS + 4 * 0x1a) != 0;
+            let mut all = vec![w.actor];
+            all.extend_from_slice(words);
+            e.call(function, &all);
+            if count(&e, 0x1d) == 0 {
+                continue;
+            }
+            let expected = if cell == 0 || interior {
+                0
+            } else {
+                e.mem.u32(cell + CELL_WORLD_SPACE)
+            };
+            assert!(
+                logged_word(&e, 0x1d, 2, expected),
+                "seed {seed}, {function:08x}: the world space {expected:08x} not handed on"
+            );
+            if expected == 0 {
+                none += 1;
+            } else {
+                some += 1;
+            }
+        }
+    }
+    assert!(none > 0 && some > 0, "handed on: none {none}, some {some}");
 }
 
 /// The real slot bodies, on the translations: some seed reaches each (the typed side's answers in

@@ -5,8 +5,10 @@
 //! calls by address (the strided cursor's read, write and step, the point's scale and add); here each
 //! is a loop over the locked vertex array with direct loads and stores.
 //!
-//! - [`keyframe`]: `BSFaceGenKeyframeMultiple`'s weight array: its getter and setter, the copy, compare,
-//!   strength, availability, the move toward a target and the merge (`0064f5b0`..`0064f900`, `0064eea0`).
+//! - [`keyframe`]: `BSFaceGenKeyframe` and `BSFaceGenKeyframeMultiple` (`0064ea80`..`0064fcd0`, the
+//!   folded `GetTime` `00488d50`): the weight array's getter, setter and count (`005dd4e0`,
+//!   `0064a4d0`, `0044edb0`), the constructors, destructors and assignment, the copy, compare,
+//!   strength, availability, the move toward a target and the two merges.
 //! - [`morph`]: `BSFaceGenMorphDifferential::ApplyMorph` (`00660860`),
 //!   `BSFaceGenMorphStatistical::ApplyMorph` (`00660a90`) and the base copy (`00653340`).
 //! - [`head`]: making a head on a loading thread under the face generation lock: the EGM morphs moved
@@ -15,9 +17,9 @@
 //!   (`BSFaceGenImage::GetCompressedImage`, `0064ceb0`).
 //! - [`coords`]: the sum of two face coordinate blocks (`00652af0`), which the race menu runs once
 //!   a slider at every click.
-//! - [`colours`]: the face image's colour vector's `assign` (`0064dcf0`) and range `erase` (`0064dc50`),
-//!   which fill a new tint image with a copy a texel (65,536 for a face) and empty it again, every
-//!   click in the race menu.
+//! - [`colours`]: the face image's colour vector and its library helpers (`0064db00`..`0064e9c0`):
+//!   among them its `assign` (`0064dcf0`) and range `erase` (`0064dc50`), which fill a new tint image
+//!   with a copy a texel (65,536 for a face) and empty it again, every click in the race menu.
 //! - [`matrix`]: the face matrices' product (`00658360`) and the face shape statistic on it
 //!   (`00652230`), which the race menu's slider refresh reads every slider's value with.
 //! - [`vectors`]: the 6-byte element vector's `_Tidy` (`0065f430`) without its empty per-element
@@ -26,6 +28,22 @@
 //!   the face model map adds up over every model it holds when it checks its memory budget.
 //! - [`apply`]: the head's morph pass (`00663050`) with its appliers, the morph data's apply and tables,
 //!   the animation data's weight getters, and the exact skip of a reshape that would change nothing.
+//!
+//! Converted with facegen-001..015 (#1483):
+//! - [`streambuf`]: the FaceGen SDK's C++ stream buffers and locale facets.
+//! - [`iostream`]: the FaceGen SDK's C++ iostreams.
+//! - [`text`]: the FaceGen SDK's text utilities, strings and string containers.
+//! - [`mesh_vectors`]: the FaceGen SDK's plain mesh vectors.
+//! - [`record_vectors`]: the FaceGen SDK's vectors of mesh records.
+//! - [`sdk_files`]: the FaceGen SDK's binary files, TRI/EGM/EGT readers and utilities.
+//! - [`controls`]: the FaceGen controls (`FanCtl` files, FanGen controls).
+//! - [`manager`]: the class `BSFaceGenManager`: its core, the face model map, the face generation lock and
+//!   the string map.
+//! - [`model_files`]: the face model file names and the statistics vector.
+//! - [`model`]: the class `BSFaceGenModel`.
+//! - [`ninode`]: the class `BSFaceGenNiNode`.
+//! - [`animation`]: the class `BSFaceGenAnimationData`.
+//! - [`image`]: the class `BSFaceGenImage`.
 //!
 //! What stays by address (a call a morph, not a vertex): the geometry's data and vertex count
 //! getters, the locked array's start (`00a67410`), the morph extra data's getter, the data's
@@ -46,14 +64,27 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod animation;
 pub mod apply;
 pub mod colours;
+pub mod controls;
 pub mod coords;
 pub mod head;
+pub mod image;
+pub mod iostream;
 pub mod keyframe;
+pub mod manager;
 pub mod matrix;
+pub mod mesh_vectors;
+pub mod model;
+pub mod model_files;
 pub mod morph;
+pub mod ninode;
+pub mod record_vectors;
+pub mod sdk_files;
 pub mod sizes;
+pub mod streambuf;
+pub mod text;
 pub mod vectors;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -73,7 +104,7 @@ pub static FACEGEN: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x0066_0860, morph::differential_apply(Ptr, u32, u32, f32)),
         entry!(0x0066_0a90, morph::statistical_apply(Ptr, u32, u32, f32)),
         entry!(0x0065_3340, morph::copy_base(u32, u32)),
@@ -110,8 +141,30 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_dc50, colours::erase(Ptr, u32, u32, u32, u32, u32) -> u32),
         entry!(0x0065_8360, matrix::product(Ptr, Ptr, Ptr) -> Ptr),
         entry!(0x0065_2230, matrix::shape_statistic(u32, u32, u32, u32) -> f32),
+        entry!(0x0044_9610, matrix::matrix_new(u32) -> u32),
+        entry!(0x0044_9680, matrix::matrix_drop(u32)),
         entry!(0x0065_f430, vectors::tidy(Ptr)),
         entry!(0x0065_c110, sizes::egm_size(Ptr) -> u32),
         entry!(0x0065_c490, sizes::egt_size(Ptr) -> u32),
-    ]
+    ];
+    all.extend(animation::funcs());
+    all.extend(colours::funcs());
+    all.extend(controls::funcs());
+    all.extend(coords::funcs());
+    all.extend(image::funcs());
+    all.extend(iostream::funcs());
+    all.extend(keyframe::funcs());
+    all.extend(manager::funcs());
+    all.extend(matrix::funcs());
+    all.extend(mesh_vectors::funcs());
+    all.extend(model::funcs());
+    all.extend(model_files::funcs());
+    all.extend(morph::funcs());
+    all.extend(ninode::funcs());
+    all.extend(record_vectors::funcs());
+    all.extend(sdk_files::funcs());
+    all.extend(streambuf::funcs());
+    all.extend(text::funcs());
+    all.extend(vectors::funcs());
+    all
 }

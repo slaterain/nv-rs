@@ -22,6 +22,9 @@ use engine_typed::draw_f;
 use engine_typed::render::{self, stream};
 use engine_typed::{crt, culling, dispatch, pathing, shader};
 
+#[path = "typed_draw/tri_shapes.rs"]
+mod tri_shapes;
+
 /// The stand-in virtual functions, one per slot, and the table of what each answers.
 const VT_FN: u32 = 0x00ff_2000;
 const RETS: u32 = 0x0300_0000;
@@ -43,6 +46,25 @@ const TWO_WAYS: &[u32] = &[0, 1];
 /// draw_f's helpers (`engine_typed::draw_f`): the float maximum and minimum, the class test, the list
 /// node pool's allocation.
 const DRAW_F_HELPERS: &[u32] = &[0x0040_4010, 0x0040_ebd0, 0x0043_b300, 0x0043_a010];
+
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -114,7 +136,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x00e8_f040, answer_at::<0x604>);
     e.register(0x00e8_f360, answer_at::<0x608>);
     e.register(0x00e8_fc50, answer_at::<0x60c>);
-    e.register(0x00a2_9680, answer_at::<0x610>);
     e.register(0x00e8_bf90, answer_at::<0x614>);
     e.register(0x00e6_b8f0, answer_at::<0x618>);
     e.register(0x00a9_0180, answer_at::<0x61c>);
@@ -161,10 +182,15 @@ fn stand_ins(e: &mut Engine) {
         mark(e, a);
         ret(e.mem.alloc(a[0].clamp(4, 0x4000)))
     });
-    e.register(0x00aa_13e0, |e, a| {
-        mark(e, a);
-        ret(e.mem.alloc(a[0].clamp(4, 0x4000)))
-    });
+    gamebryo_heap(
+        e,
+        |e, a| {
+            let size = e.mem.u32(a[1]);
+            mark(e, &[size]);
+            ret(e.mem.alloc(size.clamp(4, 0x4000)))
+        },
+        |_, _| ret(0),
+    );
     e.register(0x00aa_3e40, |e, a| {
         mark(e, a);
         ret(e.mem.alloc(a[1].clamp(4, 0x4000)))

@@ -460,7 +460,6 @@ pub fn throw_world(e: &mut Engine, typed: bool) {
         }
         Ret::default()
     });
-    stub(e, 0x0064_df10, 0);
     // `vsprintf` runs (the CRT's) in the thread's data block, over formats that are the message
     // itself.
     let ptd = thread_block(e);

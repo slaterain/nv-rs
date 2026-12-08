@@ -18,7 +18,7 @@
 
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_load32, x87_quiet, x87_quiet_bits};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiTimeController` fields: the flags byte, the key times, the scaled time and the target.
 const FLAGS: u32 = 0x08;
@@ -83,8 +83,6 @@ const SLOT_GEOMETRY_DATA_A0: u32 = 0xa0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER_DEALLOCATE: u32 = 0x00aa_4060;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 const MARK_AS_CHANGED: u32 = 0x00a6_7090;
@@ -94,7 +92,6 @@ const TIME_CONTROLLER_PROCESS_CLONE: u32 = 0x00a6_d0c0;
 const INTERPOLATOR_COUNT: u32 = 0x008d_3ed0;
 const MORPH_TARGET_NAME: u32 = 0x00a4_1590;
 const MORPH_TARGET_INTERPOLATOR: u32 = 0x00cc_0760;
-const NI_STRICMP: u32 = 0x00aa_1360;
 const TIME_CONTROLLER_DESTRUCT: u32 = 0x00a6_d290;
 const TIME_CONTROLLER_SET_TARGET: u32 = 0x00a6_d450;
 const INTERP_CONTROLLER_LOAD_BINARY: u32 = 0x00a2_f910;
@@ -529,7 +526,11 @@ pub fn set_interpolator(e: &mut Engine, this: Ptr, interpolator: u32, index: u16
 /// allocation fails.
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, index: u16) -> u32 {
     let weight = item_weight(e, this.addr(), index);
-    let block = e.call(NI_ALLOCATE, &args![0x18u32]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x18u32)
+    );
     if block == 0 {
         return 0;
     }
@@ -789,7 +790,12 @@ pub fn get_interpolator_index(e: &mut Engine, this: Ptr, name: u32) -> u16 {
                 let target = morph_target(e, data, index);
                 let target_name = e.call(MORPH_TARGET_NAME, &args![target]).u32();
                 let text = e.mem.u32(target_name);
-                if e.call(NI_STRICMP, &args![text, name]).u32() == 0 {
+                if engine_core::typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_1360,
+                    crate::crt::ni_system::ni_stricmp(e, text, name)
+                ) == 0
+                {
                     return low_half(counter);
                 }
                 counter = counter.wrapping_add(1);
@@ -1008,7 +1014,11 @@ pub fn rebuild_items(e: &mut Engine, this: Ptr) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a3_af10, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x44u32]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x44u32)
+        );
     }
     this
 }
@@ -1018,9 +1028,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// `"NiGeomMorpherController"` at `00a2daaf`; Ghidra has no function here): allocates 0x44 bytes
 /// and, when that succeeds, constructs an empty controller in it. Returns it, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_GEOM_MORPHER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_GEOM_MORPHER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -1269,9 +1281,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
 /// succeeds, constructs an empty controller in it; then the member copy into it, and returns it.
 /// When the allocation fails the member copy still runs, into address 0, and 0 is returned.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_GEOM_MORPHER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_GEOM_MORPHER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         copy_members_in(e, this.addr(), 0, cloning);
         return Ptr::new(0);

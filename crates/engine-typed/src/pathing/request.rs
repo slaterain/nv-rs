@@ -12,8 +12,6 @@ use engine_core::{args, typed_call, Engine};
 const VTABLE: u32 = 0x0106_d414;
 /// `006d3b20`: the destructor body (the `PathingRequestClosePoint` chain).
 const DTOR_BODY: u32 = 0x006d_3b20;
-/// `00aa1460` (cdecl, two words): frees the 0xbc-byte object.
-const FREE: u32 = 0x00aa_1460;
 /// `006e3f30` / `006e3fb0`: the `PathingRequestClosePoint` constructor and copy constructor.
 /// `006e2750`: `PathingRequest::CopyTo` (Xbox PDB).
 const REQUEST_COPY_TO: u32 = 0x006e_2750;
@@ -35,7 +33,11 @@ const TYPE_TES_OBJECT_REFR: u32 = 0x0118_41cc;
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(FREE, &args![this, 0xbcu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xbcu32)
+        );
     }
     this
 }

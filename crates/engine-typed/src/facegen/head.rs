@@ -44,6 +44,7 @@
 // The float tests are NaN-aware as the exe's compares are (a NaN takes the `else` side).
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use crate::forms;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -72,7 +73,6 @@ const EGT_DATA_LOAD: u32 = 0x0065_9780;
 /// `operator new`, `operator delete`, the game's allocation (`00aa13e0`) and `memset`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMSET: u32 = 0x0040_3d30;
 /// `NiPointer`: constructor from a raw pointer, destructor, assignment.
 const NI_POINTER_FROM_RAW: u32 = 0x0063_3c90;
@@ -91,7 +91,6 @@ const GEOMETRY_DATA_MARK_AS_CHANGED: u32 = 0x00a6_7090;
 const GEOMETRY_DATA_KEEP_FLAGS: u32 = 0x0045_7b80;
 const GEOMETRY_HAS_DATA: u32 = 0x0049_ec60;
 const ITERATOR_STRIDE_WORD: u32 = 0x0071_7e50;
-const GEOMETRY_VERTEX_COUNT: u32 = 0x0045_6650;
 /// `0.0` (`double`).
 const ZERO: u32 = 0x0101_2060;
 /// `BSFaceGenManager::GetDefaultBaseModulationTexture`; the iterator's constructor step
@@ -482,7 +481,11 @@ pub fn apply_coordinates(
             .wrapping_add(set * 0x18)
             .wrapping_add(4)
     };
-    let mut count = u32::from(e.call(GEOMETRY_VERTEX_COUNT, &args![geometry]).u16());
+    let mut count = u32::from(typed_call!(
+        forms::FAMILY,
+        0x0045_6650,
+        forms::unplaced_members::member_fatigue(e, geometry)
+    ));
     for set in 0..2u32 {
         let address = egm_set(e, set);
         let morphs = vector_count(e, address, 0x1c);
@@ -968,7 +971,11 @@ pub fn apply_coordinate_texturing(
     for word in 0..4 {
         e.mem.set_f32(zero + 4 * word, 0.0);
     }
-    let block = e.call(NI_ALLOCATE, &args![0x2cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x2cu32)
+    );
     let image = if block != 0 {
         e.call(IMAGE_CONSTRUCT, &args![block, 0u32]).u32()
     } else {
@@ -1514,7 +1521,11 @@ pub fn get_compressed_image(
             } else {
                 (FORMAT_FOUR_CHANNELS, 4u32)
             };
-            let block = e.call(NI_ALLOCATE, &args![0x74u32]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x74u32)
+            );
             let pixel_data = if block == 0 {
                 0
             } else {

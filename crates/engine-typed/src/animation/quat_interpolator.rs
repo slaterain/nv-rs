@@ -69,7 +69,6 @@ const OBJECT_IS_EQUAL: u32 = 0x00c8_5800;
 const BASE_GET_SEQUENCE_INTERPOLATOR: u32 = 0x00a5_7050;
 const KEY_BASED_CONSTRUCT: u32 = 0x00a3_ca10;
 const KEY_BASED_GET_VIEWER_STRINGS: u32 = 0x00a3_cbf0;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const VIEWER_STRING: u32 = 0x00a7_d330;
 const VIEWER_STRING_POINTER: u32 = 0x00a7_d5a0;
 const QUATERNION_GET_VIEWER_STRING: u32 = 0x00a6_e190;
@@ -387,7 +386,11 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32, _target: u32, value: Ptr) ->
 /// `010986f4`, the value from `011f4208`, no data, index 0) given this one's members
 /// (`00a3c0a0`, also run with a null clone when the allocation fails). Answers the clone or null.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object != 0 {
         e.call(KEY_BASED_CONSTRUCT, &args![object]);
         e.mem.set_u32(object, VTABLE);

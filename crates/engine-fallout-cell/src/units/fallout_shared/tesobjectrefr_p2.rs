@@ -293,8 +293,9 @@ pub fn fn_00563d80(
         if e.call(SEQUENCE_IS_GENERIC, &args![sequence]).u32() == 0 {
             activate_sequence(e, manager, sequence);
         }
-        let mut record_time = time;
-        let mut offset = time;
+        // `FLD dword`/`FSTP dword` copies (00563e4f-00563e58): a signalling NaN arrives quiet.
+        let mut record_time = x87_quiet(time);
+        let mut offset = x87_quiet(time);
         let offset_time = e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f32();
         if time < offset_time {
             record_time = e.call(SEQUENCE_OFFSET_TIME, &args![sequence]).f32();
@@ -333,7 +334,9 @@ pub fn tes_object_refr_save_controller_manager(
 ) {
     let manager = manager.addr();
     let buffer = buffer.addr();
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let mut saved = 0u32;
     let start = e.call(SAVE_START_SIZED, &args![buffer]).u32();
     if manager != 0 && e.call(MANAGER_HAS_SEQUENCES, &args![manager]).bool() {
@@ -367,7 +370,9 @@ pub fn tes_object_refr_save_controller_manager(
 pub fn fn_00564010(e: &mut Engine, manager: Ptr, buffer: Ptr, blend: f32) {
     let manager = manager.addr();
     let buffer = buffer.addr();
-    let blend = resolve_blend(e, blend);
+    // Every use of `blend` is an `FLD dword`/`FSTP dword` copy or x87 arithmetic: a
+    // signalling NaN arrives quiet.
+    let blend = x87_quiet(resolve_blend(e, blend));
     let count = e.call(LOAD_START_SIZED, &args![buffer]).u32();
     if manager != 0 {
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
@@ -791,7 +796,7 @@ pub fn tes_object_refr_get_ref_persists(e: &mut Engine, this: Ptr<TESObjectREFR>
             return true;
         }
     }
-    fn_00565450(e, this)
+    e.call(0x0056_5450, &args![this]).bool()
 }
 
 // Translated from 00565450 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -865,7 +870,7 @@ pub fn tes_object_refr_has_time_controllers(e: &mut Engine, node: Ptr) -> bool {
             let count = e.call(0x0043_b480, &args![children]).u32();
             for index in 0..count {
                 let child = e.call(0x0043_b4a0, &args![children, index]).u32();
-                if tes_object_refr_has_time_controllers(e, Ptr::new(child)) {
+                if e.call(0x0056_5580, &args![child]).bool() {
                     return true;
                 }
             }
@@ -1151,8 +1156,9 @@ pub fn tes_object_refr_init_animation(e: &mut Engine, this: Ptr<TESObjectREFR>) 
     let list = e.call(GET_EXTRA_LIST, &args![me]).u32();
     let saved = e.call(0x0041_8200, &args![list]).u32();
     if saved != 0 && animation != 0 {
-        // the saved animation time, a `float` at +0x10 of the extra data
-        let time = e.mem.f32(saved + 0x10);
+        // the saved animation time, a `float` at +0x10 of the extra data, copied through the x87
+        // (`FLD` / `FSTP`), which quiets a signalling NaN
+        let time = x87_quiet(e.mem.f32(saved + 0x10));
         e.with_stack(0xc, |e, record| {
             e.call(MAKE_VELOCITY, &args![record, time, 0u32, 0u32]);
             let current = e.call(GET_LOADED_3D, &args![me]).u32();
@@ -1207,7 +1213,7 @@ fn init_character_animation(
         return None;
     }
     e.call(0x0057_10c0, &args![me]);
-    let list = tes_object_refr_build_kf_file_list(e, Ptr::new(me), skeleton);
+    let list = e.call(0x0056_6970, &args![me, skeleton]).u32();
     if !e
         .call(0x0048_ffd0, &args![animation, list, node, me, 1u32])
         .bool()
@@ -1275,7 +1281,7 @@ fn init_controller_manager(e: &mut Engine, this: Ptr<TESObjectREFR>, base: u32, 
         return;
     }
     e.call(0x0048_4b90, &args![this, 0x1000_0000u32]);
-    if fn_00566910(e, Ptr::new(manager)) != 0 {
+    if e.call(0x0056_6910, &args![manager]).u8() != 0 {
         let model = e.call(GET_MODEL, &args![this]).u32();
         let kind = e.call(FORM_TYPE, &args![base]).u32();
         let type_name = e.global::<u32>(TYPE_NAME_TABLE.wrapping_add(kind.wrapping_mul(12)));
@@ -1452,7 +1458,7 @@ fn init_actor_state(e: &mut Engine, me: u32, actor: u32, biped: u32, animation: 
     }
     let controller = e.call(0x00a5_c570, &args![node, CONTROLLER_RECORD]).u32();
     if controller != 0 {
-        fn_00566930(e, Ptr::new(controller), 1);
+        e.call(0x0056_6930, &args![controller, 1u32]);
     }
 }
 
@@ -1637,6 +1643,8 @@ pub fn tes_object_refr_build_kf_file_list(
             });
         }
     } else if kind == 0x2a {
+        // The exe reads the base form a third time here (`00566cca`).
+        let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
         if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, base)) == 7
             || !e.vcall(me, 0x22c, &args![1u32]).bool()
         {
@@ -1847,16 +1855,20 @@ pub fn tes_object_refr_get_script_variables(e: &mut Engine, this: Ptr<TESObjectR
 /// times the base form's own scale for the base form types 0x2a
 /// (`00944300`) and 0x2b (`00567470`); the plain `fRefScale` otherwise.
 pub fn tes_object_refr_get_scale(e: &mut Engine, this: Ptr<TESObjectREFR>) -> f32 {
-    let mut scale = e.get(this, TESObjectREFR::fRefScale);
+    // `FLD dword` then `FSTP dword` into a local: a signalling NaN comes out quiet.
+    let mut scale = engine_core::x87::x87_quiet(e.get(this, TESObjectREFR::fRefScale));
     let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this));
     if base != 0 {
         let own = match e.call(FORM_TYPE, &args![base]).u32() {
             0x2a => Some(e.call(0x0094_4300, &args![base]).f64()),
-            0x2b => Some(f64::from(fn_00567470(e, Ptr::new(base)))),
+            0x2b => Some(e.call(0x0056_7470, &args![base]).f64()),
             _ => None,
         };
+        // `FMUL dword` then `FSTP dword`: rounded at the thread's precision, then to a float.
         if let Some(own) = own {
-            scale = (own * f64::from(scale)) as f32;
+            let product =
+                engine_core::x87::x87_mul(own, engine_core::x87::x87_m32(scale.to_bits()));
+            scale = f32::from_bits(engine_core::x87::x87_store32(product));
         }
     }
     scale
@@ -2084,7 +2096,7 @@ pub fn fn_00567490(e: &mut Engine, this: Ptr<TESObjectREFR>, value: f32) {
     };
     e.set(this, TESObjectREFR::fRefScale, value);
     e.vcall(me, 0x48, &args![0x10u32]);
-    let scale = tes_object_refr_get_scale(e, this);
+    let scale = e.call(0x0056_7400, &args![this]).f32();
     let player = e.global::<u32>(GLOBAL_PLAYER);
     let node = if me == player {
         let first_person = e.call(PLAYER_3D, &args![player, 1u32]).u32();
@@ -2092,6 +2104,7 @@ pub fn fn_00567490(e: &mut Engine, this: Ptr<TESObjectREFR>, value: f32) {
             e.call(SET_NODE_SCALE, &args![first_person, scale]);
             set_velocity(e, first_person, 0.0, 0, 0);
         }
+        let player = e.global::<u32>(GLOBAL_PLAYER);
         e.call(PLAYER_3D, &args![player, 0u32]).u32()
     } else {
         e.vcall(me, 0x1d0, &args![]).u32()
@@ -2104,8 +2117,8 @@ pub fn fn_00567490(e: &mut Engine, this: Ptr<TESObjectREFR>, value: f32) {
             let mut first = 0.0f32;
             let mut second = 0.0f32;
             if controller != 0 {
-                first = fn_00567730(e, Ptr::new(controller));
-                second = fn_00567750(e, Ptr::new(controller));
+                first = e.call(0x0056_7730, &args![controller]).f32();
+                second = e.call(0x0056_7750, &args![controller]).f32();
             }
             e.vcall(me, 0x2a0, &args![]);
             if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, me)) != 0 {
@@ -2122,6 +2135,8 @@ pub fn fn_00567490(e: &mut Engine, this: Ptr<TESObjectREFR>, value: f32) {
                 e.mem.set_f32(controller + 0x550, first);
                 e.mem.set_f32(controller + 0x554, second);
             }
+            // The player is read again after the controller's rebuild.
+            let player = e.global::<u32>(GLOBAL_PLAYER);
             if me == player {
                 e.call(REFRESH_PLAYER, &args![player]);
             }
@@ -2186,7 +2201,7 @@ pub fn fn_00567770(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// that link (`00559450`); 0 as soon as one of them is. The exe asks for the
 /// dword twice (`if (f(x)) { use f(x) }`).
 fn linked_reference(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
-    let link = fn_00568e50(e, this);
+    let link = e.call(0x0056_8e50, &args![this]).u32();
     if link == 0 || typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link)) == 0 {
         return 0;
     }
@@ -2201,26 +2216,26 @@ fn linked_reference(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// of its parent cell. An actor answers its own extra only.
 pub fn tes_object_refr_get_owner(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
     let me = this.addr();
-    let mut owner = fn_00567770(e, this);
+    let mut owner = e.call(0x0056_7770, &args![this]).u32();
     if e.vcall(me, 0x100, &args![]).bool() {
         return owner;
     }
     if owner == 0 {
-        let link = fn_00568e50(e, this);
+        let link = e.call(0x0056_8e50, &args![this]).u32();
         if link != 0 && typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link)) != 0 {
             let target = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link));
-            owner = fn_00567770(e, Ptr::new(target));
+            owner = e.call(0x0056_7770, &args![target]).u32();
         }
     }
     if owner == 0
-        && !tes_object_refr_is_furniture(e, this)
+        && !e.call(0x0056_8680, &args![this]).bool()
         && typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, me)) != 0
     {
         let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, me));
         if e.call(FORM_TYPE, &args![base]).u32() != 0x1c {
             let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, me));
             if e.call(FORM_TYPE, &args![base]).u32() != 0x15 {
-                let zone = tes_object_refr_get_encounter_zone(e, this);
+                let zone = e.call(0x0056_7d20, &args![this]).u32();
                 if zone != 0 && zone != e.call(DEFAULT_ZONE, &args![]).u32() {
                     owner = e.call(ZONE_OWNER, &args![zone]).u32();
                 }
@@ -2242,7 +2257,7 @@ pub fn tes_object_refr_get_owner(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u3
 /// 0x2a and evil in that same way.
 pub fn tes_object_refr_is_partof_evil_faction(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u8 {
     let me = this.addr();
-    let owner = tes_object_refr_get_owner(e, this);
+    let owner = e.call(0x0056_7790, &args![this]).u32();
     let mut evil = 0u8;
     if owner != 0 {
         if e.call(FORM_TYPE, &args![owner]).u32() == 8 {
@@ -2305,9 +2320,9 @@ pub fn tes_object_refr_get_ownership_rank(e: &mut Engine, this: Ptr<TESObjectREF
         }
     }
     if rank == -1 {
-        let zone = tes_object_refr_get_encounter_zone(e, this);
+        let zone = e.call(0x0056_7d20, &args![this]).u32();
         if zone != 0 && zone != e.call(DEFAULT_ZONE, &args![]).u32() {
-            rank = fn_00567ab0(e, Ptr::new(zone));
+            rank = e.call(0x0056_7ab0, &args![zone]).i32();
         }
         if rank == -1 && e.call(GET_PARENT_CELL, &args![me]).u32() != 0 {
             let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
@@ -2337,7 +2352,7 @@ fn mirror_on_linked(
     this: Ptr<TESObjectREFR>,
     apply: impl FnOnce(&mut Engine, u32),
 ) {
-    let link = fn_00568e50(e, this);
+    let link = e.call(0x0056_8e50, &args![this]).u32();
     if link != 0 && typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link)) != 0 {
         apply(e, link);
         let target = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, link));
@@ -2477,10 +2492,10 @@ pub fn tes_object_refr_set_encounter_zone(e: &mut Engine, this: Ptr<TESObjectREF
 /// counter at `011ca420` is stepped (and wrapped to minus the restart
 /// setting when it passes the limit setting) and added. At least 1.
 pub fn tes_object_refr_get_calc_level(e: &mut Engine, this: Ptr<TESObjectREFR>, vary: u8) -> u32 {
-    let zone = tes_object_refr_get_encounter_zone(e, this);
+    let zone = e.call(0x0056_7d20, &args![this]).u32();
     let mut level: u32;
     if zone != 0 && zone != e.call(DEFAULT_ZONE, &args![]).u32() {
-        level = u32::from(fn_00567ec0(e, Ptr::new(zone)));
+        level = e.call(0x0056_7ec0, &args![zone]).u32() & 0xffff;
     } else {
         let player = e.global::<u32>(GLOBAL_PLAYER);
         level = e.call(PLAYER_LEVEL, &args![player]).u32() & 0xffff;
@@ -3989,7 +4004,7 @@ pub fn fn_00569b20(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// Not named in the Xbox PDB: stores `other` with the list's setter
 /// (`0041e250`) unless it is not null and does not persist.
 pub fn fn_00569b40(e: &mut Engine, this: Ptr<TESObjectREFR>, other: Ptr<TESObjectREFR>) {
-    if other.addr() != 0 && !tes_object_refr_get_ref_persists(e, other) {
+    if other.addr() != 0 && !e.call(0x0056_53d0, &args![other]).bool() {
         return;
     }
     let list = extra_list(e, this.addr());
@@ -4008,7 +4023,7 @@ pub fn fn_00569b80(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// Not named in the Xbox PDB: stores `other` with the list's setter
 /// (`0041e440`) unless it is not null and does not persist.
 pub fn fn_00569ba0(e: &mut Engine, this: Ptr<TESObjectREFR>, other: Ptr<TESObjectREFR>) {
-    if other.addr() != 0 && !tes_object_refr_get_ref_persists(e, other) {
+    if other.addr() != 0 && !e.call(0x0056_53d0, &args![other]).bool() {
         return;
     }
     let list = extra_list(e, this.addr());
@@ -4173,7 +4188,7 @@ pub fn tes_object_refr_draw_activate_ref_link(e: &mut Engine, this: Ptr<TESObjec
                     .call(MATRIX_TIMES_VECTOR, &args![inverse, result_a, offset])
                     .u32();
                 copy_vector(e, rotated, offset);
-                let scale = tes_object_refr_get_scale(e, this);
+                let scale = e.call(0x0056_7400, &args![this]).f32();
                 let factor = (1.0f64 / f64::from(scale)) as f32;
                 let scaled = e.call(VECTOR_SCALE, &args![offset, result_b, factor]).u32();
                 copy_vector(e, scaled, offset);
@@ -4433,7 +4448,7 @@ pub fn fn_0056a4a0(e: &mut Engine, this: Ptr<TESObjectREFR>, _unused: u32) {
                 let height = e.vcall(model, 0x94, &args![]).u32();
                 // A zero divisor faults in the exe; here it panics.
                 let cells = (width / height) as f32;
-                let scale = tes_object_refr_get_scale(e, Ptr::new(decal_reference));
+                let scale = e.call(0x0056_7400, &args![decal_reference]).f32();
                 let factor: f64 = e.global(DECAL_SIZE_FACTOR);
                 let size = ((f64::from(cells) * factor) * f64::from(scale)) as f32;
                 e.mem.set_f32(data + DECAL_FLOAT_38, size);
@@ -5086,6 +5101,52 @@ mod tests {
         assert!(!e
             .call(0x0056_3d80, &args![refr, manager, name, 1.0f32])
             .bool());
+    }
+
+    /// The exe copies `time` and `blend` with `FLD dword`/`FSTP dword` before handing them on, so a
+    /// signalling NaN arrives quiet.
+    const SIGNALLING_NAN: u32 = 0x7fa0_0001;
+    const QUIETED_NAN: u32 = 0x7fe0_0001;
+
+    #[test]
+    fn fn_00563d80_hands_on_a_signalling_nan_time_quiet() {
+        let (mut e, refr, manager, _, walk, _) = restart_fixture();
+        e.mem.set_f32(walk + 0x2c, 0.5);
+        e.mem.set_f32(walk + 0x30, 5.0);
+        let name = cstr(&mut e, "Walk");
+        let log = logged(&mut e, |e| {
+            e.call(0x0056_3d80, &args![refr, manager, name, SIGNALLING_NAN]);
+        });
+        assert_eq!(
+            calls_to(&log, SEQUENCE_SET_OFFSET),
+            vec![vec![walk, QUIETED_NAN]]
+        );
+        assert_eq!(calls_to(&log, MAKE_VELOCITY)[0][1], QUIETED_NAN);
+    }
+
+    #[test]
+    fn save_controller_manager_hands_on_a_signalling_nan_blend_quiet() {
+        let mut e = engine();
+        sequence_api(&mut e);
+        stub(
+            &mut e,
+            &[
+                SAVE_START_SIZED,
+                SAVE_STRING,
+                SEQUENCE_SAVE_TO_BUFFER,
+                SAVE_END_SIZED,
+            ],
+        );
+        let walk = sequence(&mut e, "Walk", true);
+        let manager = manager(&mut e, &[walk]);
+        let buffer = e.mem.alloc(0x20);
+        let log = logged(&mut e, |e| {
+            e.call(0x0056_3f30, &args![manager, buffer, SIGNALLING_NAN]);
+        });
+        assert_eq!(
+            calls_to(&log, SEQUENCE_SAVE_TO_BUFFER),
+            vec![vec![walk, buffer, QUIETED_NAN]]
+        );
     }
 
     // ---- 00563f30 ---------------------------------------------------------
@@ -7966,6 +8027,36 @@ mod tests {
             .collect();
         assert_eq!(nodes, vec![0x6000, 0x5000]);
         assert_eq!(calls_to(&log, REFRESH_PLAYER), vec![vec![me]]);
+    }
+
+    /// `GetScale` of a creature (scale `0x3f000001`) on a reference of scale `0x00800004`: the exact
+    /// product is below the normal range, so the main thread's 24-bit `FMUL` rounds before `FSTP`
+    /// rounds again (`0x00400002`); the other threads' 53 bits round once (`0x00400003`).
+    #[test]
+    fn get_scale_rounds_a_denormal_product_by_thread() {
+        for (word, expected) in [(0x007fu16, 0x0040_0002u32), (0x027f, 0x0040_0003)] {
+            let mut e = ownership_engine();
+            let refr = ownership_refr(&mut e, 0x2b);
+            let base = e.mem.alloc(0x140);
+            e.mem.set_u8(base + 4, 0x2b);
+            e.mem.set_u32(base + 0x13c, 0x3f00_0001);
+            e.mem.set_u32(refr.addr() + 0x20, base);
+            e.mem.set_u32(refr.addr() + 0x3c, 0x0080_0004);
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            let scale = e.call(0x0056_7400, &args![refr]).f32();
+            assert_eq!(scale.to_bits(), expected, "control word {word:04x}");
+        }
+        // Two NaNs: the reference's signalling NaN comes out of `FLD dword` quiet and is the
+        // product's (`0x7fe00001`), not the creature's quiet NaN.
+        let mut e = ownership_engine();
+        let refr = ownership_refr(&mut e, 0x2b);
+        let base = e.mem.alloc(0x140);
+        e.mem.set_u8(base + 4, 0x2b);
+        e.mem.set_u32(base + 0x13c, 0x7fc0_0000);
+        e.mem.set_u32(refr.addr() + 0x20, base);
+        e.mem.set_u32(refr.addr() + 0x3c, 0x7fa0_0001);
+        let scale = e.call(0x0056_7400, &args![refr]).f32();
+        assert_eq!(scale.to_bits(), 0x7fe0_0001);
     }
 
     // ---- 00567770, 00567790, 005678a0 -------------------------------------

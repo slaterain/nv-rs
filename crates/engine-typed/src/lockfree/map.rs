@@ -13,6 +13,7 @@ use super::{
     field_ptr, iface, manager, node, FAMILY, OPERATOR_DELETE, SCOPE_BEGIN, SCOPE_CONTEXT,
     SCOPE_END, SCOPE_MODE, SOURCE_FILE,
 };
+use crate::{ai, dispatch};
 use engine_core::ptr::{Field, Layout, Ptr};
 use engine_core::{args, typed_call, Engine};
 
@@ -267,6 +268,95 @@ pub fn find_word(e: &mut Engine, this: Ptr<LockFreeMap>, key: u32, value_out: Pt
     );
     e.call(LOCK_LEAVE, &args![lock(this)]);
     found
+}
+
+/// Runs `body` on the current thread's interface to `this` ([`interface_of`]) with the map's lock
+/// taken (`0040fbf0`) and given back after (`0040fba0`), as the map's locked members do.
+pub(super) fn locked<R>(
+    e: &mut Engine,
+    this: Ptr<LockFreeMap>,
+    body: impl FnOnce(&mut Engine, Ptr<MapInterface>) -> R,
+) -> R {
+    typed_call!(
+        dispatch::FAMILY,
+        0x0040_fbf0,
+        dispatch::refs::lock(e, lock(this).cast(), 0)
+    );
+    let face = interface(e, this);
+    let answer = body(e, face);
+    typed_call!(
+        dispatch::FAMILY,
+        0x0040_fba0,
+        dispatch::refs::unlock(e, lock(this).cast())
+    );
+    answer
+}
+
+// Typed from 004491f0
+/// The map's count (`thiscall`): `009611e0`, the word at +0x18 (`iCount`), whose `EAX` the exe
+/// answers as it is.
+pub fn count(e: &mut Engine, this: Ptr<LockFreeMap>) -> u32 {
+    typed_call!(
+        ai::FAMILY,
+        0x0096_11e0,
+        ai::actor_frame::word_at_18(e, this.cast())
+    )
+}
+
+// Typed from 00449580
+/// The virtual add of the maps of plain values (`thiscall(key, value, replace)`, `RET 0xc`, the
+/// added byte): under the map's lock, the current thread's interface inserts the word at `value`
+/// (`0044a130`).
+pub fn add_word(e: &mut Engine, this: Ptr<LockFreeMap>, key: u32, value: u32, replace: u8) -> u8 {
+    locked(e, this, |e, face| {
+        typed_call!(
+            FAMILY,
+            0x0044_a130,
+            iface::insert_word(e, face, key, Ptr::new(value), replace)
+        )
+    })
+}
+
+// Typed from 004495d0
+/// The string maps' virtual removal (`thiscall(key)`, `RET 4`, the removed byte): under the map's
+/// lock, the current thread's interface removes the key (`00665f20`).
+pub fn remove_string(e: &mut Engine, this: Ptr<LockFreeMap>, key: u32) -> u8 {
+    locked(e, this, |e, face| {
+        u8::from(typed_call!(
+            FAMILY,
+            0x0066_5f20,
+            iface::remove_string_map(e, face, key)
+        ))
+    })
+}
+
+// Typed from 00449700
+/// The removal of a value from a bucket (`thiscall(bucket, value)`, `RET 8`, the removed byte):
+/// under the map's lock, the current thread's interface removes it (`0044d3f0`), handed the
+/// address of the value's argument word.
+pub fn remove_value(e: &mut Engine, this: Ptr<LockFreeMap>, bucket: u32, value: u32) -> u8 {
+    locked(e, this, |e, face| {
+        e.with_stack(4, |e, word| {
+            e.mem.set_u32(word.addr(), value);
+            u8::from(typed_call!(
+                FAMILY,
+                0x0044_d3f0,
+                iface::remove_value_in_bucket(e, face, bucket, word.cast())
+            ))
+        })
+    })
+}
+
+// Typed from 004498b0
+/// [`find_word`] without the lock (`thiscall(key, value out)`, `RET 8`, the found byte): the
+/// current thread's interface finds the key (`006ec830`).
+pub fn find_word_unlocked(e: &mut Engine, this: Ptr<LockFreeMap>, key: u32, value_out: u32) -> u8 {
+    let face = interface(e, this);
+    typed_call!(
+        FAMILY,
+        0x006e_c830,
+        iface::lookup_word(e, face, key, Ptr::new(value_out))
+    )
 }
 
 // Typed from 00528b60

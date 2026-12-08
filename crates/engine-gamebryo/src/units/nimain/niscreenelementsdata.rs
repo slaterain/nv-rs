@@ -79,7 +79,7 @@ fn guarded_size(count: u32, size: u32) -> u32 {
 }
 
 /// `MemoryManager::Allocate` on the singleton.
-fn allocate(e: &mut Engine, size: u32) -> u32 {
+fn memory_allocate(e: &mut Engine, size: u32) -> u32 {
     e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32()
 }
 
@@ -144,12 +144,12 @@ pub fn ni_screen_elements_data_ni_screen_elements_data(
     };
     e.set(this, Data::m_usVGrowBy, vertex_grow_by as u16);
     e.set(this, Data::m_usVertices, 0);
-    let vertices = allocate(e, guarded_size(u32::from(max_vertices as u16), 0xc));
+    let vertices = memory_allocate(e, guarded_size(u32::from(max_vertices as u16), 0xc));
     e.set(this, Data::m_pkVertex, vertices);
 
     if with_normals != 0 {
         let count = e.get(this, Data::m_usMaxVQuantity);
-        let normals = allocate(e, guarded_size(u32::from(count), 0xc));
+        let normals = memory_allocate(e, guarded_size(u32::from(count), 0xc));
         e.set(this, Data::m_pkNormal, normals);
         let mut index = 0u16;
         while index < e.get(this, Data::m_usMaxVQuantity) {
@@ -170,7 +170,7 @@ pub fn ni_screen_elements_data_ni_screen_elements_data(
     let mut colors = 0;
     if with_colors != 0 {
         let count = u32::from(e.get(this, Data::m_usMaxVQuantity));
-        let block = allocate(e, guarded_size(count, 0x10));
+        let block = memory_allocate(e, guarded_size(count, 0x10));
         if block != 0 {
             // `count - 1` down to 0 (signed): one cleared colour per vertex.
             let mut left = count as i32 - 1;
@@ -190,7 +190,7 @@ pub fn ni_screen_elements_data_ni_screen_elements_data(
     if texture_sets != 0 {
         let count = u32::from(e.get(this, Data::m_usMaxVQuantity));
         let per_set = count.wrapping_mul(u32::from(texture_sets));
-        let texture = allocate(e, guarded_size(per_set, 8));
+        let texture = memory_allocate(e, guarded_size(per_set, 8));
         e.set(this, Data::m_pkTexture, texture);
         let flags = e.get(this, Data::m_usDataFlags);
         e.set(
@@ -398,7 +398,7 @@ pub fn ni_screen_elements_data_insert(
         let grow_by = e.get(this, D::m_usVGrowBy);
         let capacity = grown_capacity(e, excess, grow_by, maximum);
         let count = u32::from(capacity);
-        let block = allocate(e, guarded_size(count, 0xc));
+        let block = memory_allocate(e, guarded_size(count, 0xc));
         let old_bytes = u32::from(e.get(this, D::m_usMaxVQuantity)) * 0xc;
         let old = e.get(this, D::m_pkVertex);
         copy(e, block, old, old_bytes);
@@ -406,7 +406,7 @@ pub fn ni_screen_elements_data_insert(
         memory_free(e, old);
         e.set(this, D::m_pkVertex, block);
         if e.get(this, D::m_pkNormal) != 0 {
-            let block = allocate(e, guarded_size(count, 0xc));
+            let block = memory_allocate(e, guarded_size(count, 0xc));
             let old = e.get(this, D::m_pkNormal);
             copy(e, block, old, old_bytes);
             let old = e.get(this, D::m_pkNormal);
@@ -433,7 +433,7 @@ pub fn ni_screen_elements_data_insert(
             }
         }
         if e.get(this, D::m_pkColor) != 0 {
-            let block = allocate(e, guarded_size(count, 0x10));
+            let block = memory_allocate(e, guarded_size(count, 0x10));
             if block != 0 {
                 let zero = 0.0f32.to_bits();
                 for index in 0..count {
@@ -451,7 +451,7 @@ pub fn ni_screen_elements_data_insert(
         }
         let sets = u32::from(e.get(this, D::m_usDataFlags) & 1);
         if sets != 0 {
-            let block = allocate(e, guarded_size(sets.wrapping_mul(count), 8));
+            let block = memory_allocate(e, guarded_size(sets.wrapping_mul(count), 8));
             let set_bytes = u32::from(e.get(this, D::m_usMaxVQuantity)) * 8;
             for set in 0..sets {
                 let offset = u32::from(e.get(this, D::m_usVertices))

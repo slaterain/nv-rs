@@ -89,8 +89,6 @@ const SLOT_NOT_DROPPABLE: u32 = 0x160;
 const SLOT_AS_NODE: u32 = 0xc;
 const SLOT_SET_CHILD: u32 = 0xf8;
 const DECAL_NODE_RTTI: u32 = 0x011c_7d34;
-/// `TESObjectREFR::GetRefPersists` (Xbox PDB).
-const GET_REF_PERSISTS: u32 = 0x0056_53d0;
 /// The global whose reference never holds dropped items (the player).
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
 /// The dropped item's changed flag.
@@ -160,20 +158,25 @@ const LOADED_FLAGS: u32 = 0x10;
 
 /// The reference's extra data list (`005d43c0`).
 #[inline]
-fn extra_list(reference: u32) -> u32 {
+pub(super) fn extra_list(reference: u32) -> u32 {
     reference.wrapping_add(REFERENCE_EXTRA_LIST)
 }
 
 /// A form's type byte (`00401170`).
 #[inline]
-fn form_type(e: &Engine, form: u32) -> u8 {
+pub(super) fn form_type(e: &Engine, form: u32) -> u8 {
     e.mem.u8(form.wrapping_add(4))
 }
 
 /// `GetRefPersists` of a non-null `other`: whether a setter may hand it on (always for null).
 #[inline]
 fn may_link(e: &mut Engine, other: u32) -> bool {
-    other == 0 || e.call(GET_REF_PERSISTS, &args![other]).bool()
+    other == 0
+        || typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_53d0,
+            crate::cell_refs::refr_animation::get_ref_persists(e, other)
+        )
 }
 
 // Typed from 0056a860
@@ -425,7 +428,11 @@ pub fn add_dropped_item(e: &mut Engine, holder: u32, item: u32) {
     if item == 0 || holder == 0 || holder == e.global::<u32>(PLAYER_POINTER) {
         return;
     }
-    if e.call(GET_REF_PERSISTS, &args![item]).bool() {
+    if typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_53d0,
+        crate::cell_refs::refr_animation::get_ref_persists(e, item)
+    ) {
         return;
     }
     if e.vcall(item, SLOT_NOT_DROPPABLE, &args![]).bool() {

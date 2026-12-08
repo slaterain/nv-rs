@@ -33,10 +33,6 @@ const CONTROLLER_ID: u32 = 0x44;
 const VTABLE: u32 = 0x0109_928c;
 const SIZE: u32 = 0x48;
 
-/// The Ni allocator (`00aa13e0`, `cdecl`, one word) and the sized delete (`00aa1460`, block and
-/// size).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiExtraDataController`'s constructor (`00a572a0`) and destructor (`00a572d0`), its `IsEqual`
 /// (`00a571e0`) and `GetViewerStrings` (`00a57420`).
 const EXTRA_DATA_CONTROLLER_CONSTRUCT: u32 = 0x00a5_72a0;
@@ -185,7 +181,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// (`00a3c390`) holding the extra data's float at the floats index (`NiFloatsExtraData::GetValue`,
 /// stored as a float). Answers the constructor's result, 0 when the allocation fails.
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused: u32) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![0x18u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x18u32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -207,7 +207,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused: u32) -> Ptr 
 /// member copy (`00c312f0`) into it, then the floats index copied (also through a null clone, at
 /// address 0x40).
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block != 0 {
         construct_inline(e, block);
     }
@@ -223,7 +227,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 /// `NiExtraDataController`'s constructor, stores the vtable, index -1 and the empty controller
 /// ID. Returns the object, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -245,7 +253,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(EXTRA_DATA_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }

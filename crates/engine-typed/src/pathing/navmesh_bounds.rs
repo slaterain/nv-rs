@@ -11,7 +11,7 @@ use super::layout::{SimpleArray, SimpleArrayImage};
 use super::{copy_point, double_global, float_global, navmesh, point, pov, FAMILY, FLOAT_MAX};
 use crate::culling::layout::{NiPoint3, NiPoint3Image};
 use crate::native::{float_precision, round_to_24_bits};
-use crate::{dispatch, image, scene};
+use crate::{crt, dispatch, image, scene};
 use engine_core::ptr::{Inline, Ptr};
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -38,15 +38,11 @@ const VERTICAL_MARGIN: u32 = 0x0104_ed58;
 const ZERO_VECTOR: u32 = 0x011f_426c;
 
 /// Callees.
-const VERTEX_ARRAY_NEW: u32 = 0x0049_f1c0;
-const VERTEX_ARRAY_DROP: u32 = 0x0049_f1f0;
 const TRIANGLE_ARRAY_INIT: u32 = 0x0069_d140;
 const EDGE_POINT: u32 = 0x006b_9c20;
-const CONSTRUCT_VECTOR: u32 = 0x0040_1050;
 const POINT_NEW: u32 = 0x0068_15c0;
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
-const MEMCPY: u32 = 0x0040_1460;
 const MEMCPY_S: u32 = 0x004b_7580;
 const SWAP_WORD: u32 = 0x0040_1080;
 const SWAP_HALF: u32 = 0x0040_7a90;
@@ -182,7 +178,11 @@ pub fn new(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds> {
         0x0069_cd10,
         triangle_array_new(e, this.at(NavMeshBounds::triangles))
     );
-    e.call(VERTEX_ARRAY_NEW, &args![this.at(NavMeshBounds::vertices)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, this.at(NavMeshBounds::vertices).cast())
+    );
     this
 }
 
@@ -190,7 +190,11 @@ pub fn new(e: &mut Engine, this: Ptr<NavMeshBounds>) -> Ptr<NavMeshBounds> {
 /// The destructor (`thiscall(bounds)`): the vertex array (`0049f1f0`), then the triangle array
 /// ([`triangle_array_drop`]).
 pub fn destroy(e: &mut Engine, this: Ptr<NavMeshBounds>) {
-    e.call(VERTEX_ARRAY_DROP, &args![this.at(NavMeshBounds::vertices)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1f0,
+        scene::containers::point_array_destruct(e, this.at(NavMeshBounds::vertices).cast())
+    );
     typed_call!(
         FAMILY,
         0x0069_cd40,
@@ -317,7 +321,11 @@ pub fn offset(
         let triangles = this.at(NavMeshBounds::triangles);
         let mut index = 0u32;
         while index < count(e, triangles) {
-            e.call(CONSTRUCT_VECTOR, &args![points, 0xcu32, 3u32, POINT_NEW]);
+            typed_call!(
+                dispatch::FAMILY,
+                0x0040_1050,
+                dispatch::math::construct_array(e, points, 0xc, 3, POINT_NEW)
+            );
             copy_triangle(e, this, index, points);
             let height = height(e, this);
             if over_triangle(e, points, position, output, height) {
@@ -382,7 +390,7 @@ pub fn save(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
             if swaps(e) {
                 swap_words(e, vector);
             }
-            e.call(MEMCPY, &args![out, vector, 0xcu32]);
+            memcpy(e, out, vector, 0xc);
             out = out.wrapping_add(0xc);
         }
         for array in [NavMeshBounds::vertices, NavMeshBounds::triangles] {
@@ -392,7 +400,7 @@ pub fn save(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
             if swaps(e) {
                 swap_half(e, held);
             }
-            e.call(MEMCPY, &args![out, held, 2u32]);
+            memcpy(e, out, held, 2);
             out = out.wrapping_add(2);
         }
     });
@@ -404,16 +412,20 @@ pub fn save(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
     let bytes = n.wrapping_mul(0xc);
     let block = e.call(ALLOCATE, &args![allocation_size(n, 0xc)]).u32();
     if block != 0 {
-        e.call(CONSTRUCT_VECTOR, &args![block, 0xcu32, n, POINT_NEW]);
+        typed_call!(
+            dispatch::FAMILY,
+            0x0040_1050,
+            dispatch::math::construct_array(e, block, 0xc, n as i32, POINT_NEW)
+        );
     }
     let first = vertex(e, vertices, 0);
-    e.call(MEMCPY, &args![block, first, bytes]);
+    memcpy(e, block, first, bytes);
     if swaps(e) {
         for index in 0..n {
             swap_words(e, index.wrapping_mul(0xc).wrapping_add(block));
         }
     }
-    e.call(MEMCPY, &args![out, block, bytes]);
+    memcpy(e, out, block, bytes);
     out = out.wrapping_add(bytes);
     e.call(FREE, &args![block]);
 
@@ -422,7 +434,7 @@ pub fn save(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
     let bytes = n.wrapping_mul(6);
     let block = e.call(ALLOCATE, &args![allocation_size(n, 6)]).u32();
     let first = typed_call!(FAMILY, 0x0069_ccf0, triangle_at(e, triangles, 0));
-    e.call(MEMCPY, &args![block, first, bytes]);
+    memcpy(e, block, first, bytes);
     if swaps(e) {
         for index in 0..n {
             for corner in 0..3u32 {
@@ -434,8 +446,17 @@ pub fn save(e: &mut Engine, this: Ptr<NavMeshBounds>, buffer: u32) {
             }
         }
     }
-    e.call(MEMCPY, &args![out, block, bytes]);
+    memcpy(e, out, block, bytes);
     e.call(FREE, &args![block]);
+}
+
+/// `00401460(to, from, n)`: the game's `memcpy` wrapper.
+fn memcpy(e: &mut Engine, to: u32, from: u32, n: u32) {
+    typed_call!(
+        crt::FAMILY,
+        0x0040_1460,
+        crt::mem::memcpy_wrapper(e, Ptr::new(to), Ptr::new(from), n)
+    );
 }
 
 // Typed from 0069c8f0

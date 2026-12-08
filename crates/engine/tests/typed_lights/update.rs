@@ -296,6 +296,7 @@ fn lights_set_up_fence() {
             }
             vec![l]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -551,6 +552,7 @@ fn lights_delete() {
             let l = dying_light(e, case);
             vec![l, case.word(2)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -779,6 +781,7 @@ fn lights_update_light() {
             e.mem.set_u32(node + 0x1e0, graph);
             vec![node, l]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

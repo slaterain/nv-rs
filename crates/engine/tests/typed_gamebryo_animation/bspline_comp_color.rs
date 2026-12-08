@@ -209,6 +209,7 @@ fn the_deleting_destructor_deletes_only_on_bit_0() {
         let this = block(e, 0x3c, &[0; 15]);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -348,6 +349,7 @@ fn create_clone_copies_the_scalars() {
         e.mem.set_u32(this + 0x38, c.word(3));
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -378,6 +380,7 @@ fn create_object_builds_a_new_interpolator() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -431,7 +434,6 @@ fn save_binary_writes_the_scalars_through_the_writer() {
     const COLOR_SAVE: u32 = 0x00a6_98a0;
     const WRITE: u32 = 0x0300_0200;
     const LINK_ID: u32 = 0x0300_0001;
-    const VT: u32 = 0x0200_0000;
     Diff::new(entry!(
         0x00a5_1970,
         bspline_comp_color::save_binary(Ptr, Ptr)

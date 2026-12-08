@@ -51,6 +51,10 @@ use engine_typed::save::SAVE;
 mod rtti_records;
 use rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0046_ffb0, 0x0047_0470];
+
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// A vtable's stand-in answers sit this far past it, at the same slot offset.
@@ -1333,6 +1337,8 @@ fn save_and_load_of_a_buffer() {
     .in_world(&MANY, |w| w.with_buffer(false))
     // The package's typed `InitLoadGame_ov2` reads flag 0 (`008c6b00`) in place.
     .ignore_calls(&[0x008c_6b00])
+    // `TESObjectREFR::SetTargeted`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_4db0])
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -1384,6 +1390,7 @@ fn low_process_values_and_life() {
     Diff::new(entry!(0x0090_6fe0, low_process::destructor(Ptr)))
         .in_world(&MANY, |w| w.process_and(0))
         .ignore_calls(LOW_IN_PLACE)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1395,6 +1402,7 @@ fn low_process_values_and_life() {
         vec![w.process(), flags]
     })
     .ignore_calls(LOW_IN_PLACE)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // `MiddleLowProcess`'s, which call them first.
@@ -1418,6 +1426,7 @@ fn low_process_values_and_life() {
     Diff::new(entry!(0x0092_ca00, middle_low_process::destructor(Ptr)))
         .in_world(&MANY, |w| w.process_and(0))
         .ignore_calls(LOW_IN_PLACE)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1426,6 +1435,7 @@ fn low_process_values_and_life() {
     ))
     .in_world(&MANY, |w| w.process_and(1))
     .ignore_calls(LOW_IN_PLACE)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1469,6 +1479,7 @@ fn low_process_save_and_load() {
     Diff::new(entry!(0x0091_0310, low_process::revert(Ptr, u32, u32)))
         .in_world(&MANY, revert_words)
         .ignore_calls(LOW_IN_PLACE)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1494,6 +1505,7 @@ fn low_process_save_and_load() {
     ))
     .in_world(&MANY, revert_words)
     .ignore_calls(LOW_IN_PLACE)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1568,6 +1580,7 @@ fn low_process_save_and_load_of_a_buffer() {
     Diff::new(entry!(0x0091_0a60, low_process::revert_buffer(Ptr, u32)))
         .in_world(&MANY, World::low_buffer)
         .ignore_calls(LOW_IN_PLACE)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -1592,6 +1605,7 @@ fn low_process_save_and_load_of_a_buffer() {
     ))
     .in_world(&MANY, World::low_buffer)
     .ignore_calls(LOW_IN_PLACE)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1714,6 +1728,8 @@ fn package_save_and_load_of_a_buffer() {
     .in_world(&MOST, |w| w.with_buffer(true))
     // The typed version reads flag 0 (`008c6b00`) in place.
     .ignore_calls(&[0x008c_6b00])
+    // `TESObjectREFR::SetTargeted`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_4db0])
     .run()
     .assert_same();
     Diff::new(entry!(

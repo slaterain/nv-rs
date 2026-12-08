@@ -65,9 +65,6 @@ const DEFAULT_TRANSLATE: u32 = 0x011a_8400;
 const DEFAULT_ROTATE: u32 = 0x011f_3704;
 const DEFAULT_SCALE: u32 = 0x0109_6b8c;
 
-/// `operator new` (`cdecl`, the size) and the sized delete (`cdecl`, (block, size)).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiKeyBasedInterpolator`'s constructor and destructor body (`thiscall`, no stack words), its
 /// `LoadBinary` (`00aa0ac0`, the stream) and its member copy (`00aa0ab0`, (clone, cloning process)).
 const KEY_BASED_CONSTRUCT: u32 = 0x00a3_ca10;
@@ -740,7 +737,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning_process: Ptr)
 /// Ghidra did not make): allocates 0x48 bytes (`operator new`) and, when that succeeds, runs the
 /// constructor from data (`00a3fa30`) with no data on them, answering its result; null otherwise.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -758,7 +759,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(KEY_BASED_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -768,7 +773,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// `operator new`, the constructor from data `00a3fa30` with no data; null when the allocation
 /// fails) given this one's members (`00a40360`, which runs on null too). Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning_process: Ptr) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     let clone = if block != 0 {
         e.call(CONSTRUCT_FROM_DATA, &args![block, 0u32]).u32()
     } else {

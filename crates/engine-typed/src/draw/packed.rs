@@ -245,7 +245,6 @@ const NEW_INDEX_BUFFER: u32 = 0x00e8_fc50;
 const SET_STREAM_COUNT: u32 = 0x00e8_ef10;
 const SET_DECLARATION: u32 = 0x00e8_f040;
 const ROTATE_POINT: u32 = 0x004b_3ae0;
-const REPORT: u32 = 0x00a2_9680;
 /// The message the index buffer's failed lock prints (`010eddd0`, the index buffer manager's "Failed to
 /// lock index buffer").
 const LOCK_FAILED_MESSAGE: u32 = 0x010e_ddd0;
@@ -359,7 +358,7 @@ pub fn draw_points(e: &mut Engine, this: Ptr, geometry: Ptr) {
                 engine_core::native_draw::lock(e, index_buffer, 0u32, count * 12, f + 0x1c, 0u32)
                     .u32() as i32;
             if locked < 0 {
-                e.call(REPORT, &args![LOCK_FAILED_MESSAGE]);
+                typed_call!(crate::crt::FAMILY, 0x00a2_9680, crate::crt::ni_alloc::empty(e); words LOCK_FAILED_MESSAGE);
                 engine_core::native_draw::unlock(e, index_buffer);
                 own::release(e, index_buffer);
                 return;

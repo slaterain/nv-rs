@@ -34,7 +34,6 @@ const KEY_SAVERS: u32 = 0x011f_3a68;
 /// `NiNew` (`00aa13e0`), the `NiObject` constructor, destructor and members (`00a5d3a0`,
 /// `00a5d3d0`, `00a5d610`, `00a5d470`, `00a5d510`, `00a5d6e0`), and the base `SaveBinary`
 /// (`00a89af0`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const NI_OBJECT_CONSTRUCT: u32 = 0x00a5_d3a0;
 const NI_OBJECT_DESTRUCT: u32 = 0x00a5_d3d0;
 const NI_OBJECT_LOAD_BINARY: u32 = 0x00a5_d610;
@@ -136,7 +135,11 @@ fn add_viewer_string(e: &mut Engine, strings: u32, slot: u32, text: u32) {
 /// runs the `NiObject` constructor, clears the key fields and stores the vtable; null when the
 /// allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }

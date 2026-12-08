@@ -25,9 +25,6 @@ const OBJECT_SIZE: u32 = 0x2c;
 const DEFAULT_SCALAR: u32 = 0x0109_9b24;
 /// The class's `NiRTTI` record (`011f401c`: its first word is the name pointer).
 const RTTI: u32 = 0x011f_401c;
-/// The allocator and the sized delete (`cdecl`: `(size)`, `(block, size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiBSplineInterpolator`'s destructor body (`00a57f80`).
 const DESTRUCTOR_BODY: u32 = 0x00a5_7f80;
 /// `NiBSplineFloatInterpolator`'s constructor (`00a509f0`, `thiscall`: data, handle, basis data),
@@ -72,7 +69,11 @@ const STREAM_COUNT: u32 = 4;
 /// with no data, handle 0xFFFF and no basis data, the class's vtable, and both scalars the
 /// default (one float loaded through the x87 and stored twice). 0 when the allocation fails.
 fn new_comp_float(e: &mut Engine) -> u32 {
-    let object = e.call(ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }
@@ -94,7 +95,11 @@ fn new_comp_float(e: &mut Engine) -> u32 {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

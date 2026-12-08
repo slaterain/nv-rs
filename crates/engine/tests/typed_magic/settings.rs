@@ -20,6 +20,10 @@ use engine_typed::{animation, crt, multibound, pathing};
 
 use crate::rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0046_ffb0, 0x0047_0470];
+
 /// The stand-ins' log: a count, then `(tag, word)` pairs.
 const LOG: u32 = 0x0300_0000;
 /// Strings, tables and the stand-ins' state.
@@ -950,6 +954,7 @@ fn magic_set_counter_effects() {
         };
         vec![this, node]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1225,6 +1230,7 @@ fn magic_clear_data() {
             list(e, head, c.word(0));
             vec![head]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1240,6 +1246,7 @@ fn magic_destroy() {
             list(e, head, c.word(0));
             vec![head]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1254,6 +1261,7 @@ fn magic_reset() {
             list(e, EFFECT_SETTINGS, c.word(0));
             vec![]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

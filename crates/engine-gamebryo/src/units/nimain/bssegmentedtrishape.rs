@@ -66,16 +66,15 @@ fn segment(e: &Engine, this: Ptr<BSSegmentedTriShape>, index: u32) -> Ptr<Segmen
 
 /// Reads `size` bytes from the stream's input (`NiStream::m_pkIstr` +0x24C) into
 /// `destination`: the input's read function (`NiBinaryStream::m_pfnRead` +0x08) is called
-/// as `function(input, destination, size, &count, 1)` with `count` set to `size`, and the
-/// byte count it answers is added to the input's position (+0x04).
-fn stream_read(e: &mut Engine, stream: Ptr, destination: u32, size: u32) {
+/// as `function(input, destination, size, sizes, 1)` with the stack word `sizes` set to
+/// `size`, and the byte count it answers is added to the input's position (+0x04).
+fn stream_read(e: &mut Engine, stream: Ptr, destination: u32, size: u32, sizes: u32) {
     let input = e.mem.u32(stream.addr().wrapping_add(0x24c));
     let function = e.mem.u32(input.wrapping_add(8));
-    let done = e.with_stack(4, |e, count| {
-        e.mem.set_u32(count.addr(), size);
-        e.call(function, &args![input, destination, size, count, 1u32])
-            .u32()
-    });
+    e.mem.set_u32(sizes, size);
+    let done = e
+        .call(function, &args![input, destination, size, sizes, 1u32])
+        .u32();
     let position = e.mem.u32(input.wrapping_add(4));
     e.mem
         .set_u32(input.wrapping_add(4), position.wrapping_add(done));
@@ -238,10 +237,11 @@ pub fn bs_segmented_tri_shape_enable_all_segments(e: &mut Engine, this: Ptr<BSSe
 // Translated from 00a873b0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `BSSegmentedTriShape::LoadBinary` (Xbox PDB): the base `LoadBinary`, the old segments
 /// freed when present, the segment count (4 bytes) read and `count * 0x14` bytes allocated
-/// (all ones when the product overflows); for each segment a byte read into a local and
-/// dropped, the start index and primitive count (4 bytes each), the segment disabled, and
-/// its merged count its primitive count (both the merged count and the start index 0
-/// without primitives). The segments are marked changed.
+/// (all ones when the product overflows); for each segment a byte read into the argument's
+/// stack word and dropped, the start index and primitive count (4 bytes each), the segment
+/// disabled, and its merged count its primitive count (both the merged count and the start
+/// index 0 without primitives). The segments are marked changed. The count's element size
+/// is held in the argument word; the three per-segment reads share one local size word.
 pub fn bs_segmented_tri_shape_load_binary(
     e: &mut Engine,
     this: Ptr<BSSegmentedTriShape>,
@@ -252,34 +252,42 @@ pub fn bs_segmented_tri_shape_load_binary(
     if old != 0 {
         e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, old]);
     }
-    stream_read(e, stream, this.addr() + 0xc8, 4);
-    let count = e.get(this, BSSegmentedTriShape::iNumSegments);
-    let bytes = count.checked_mul(0x14).unwrap_or(u32::MAX);
-    let segments = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, bytes]).u32();
-    e.set(this, BSSegmentedTriShape::pSegments, segments);
-    let mut index = 0u32;
-    if e.get(this, BSSegmentedTriShape::iNumSegments) != 0 {
-        loop {
-            e.with_stack(4, |e, local| stream_read(e, stream, local.addr(), 1));
-            let current = segment(e, this, index);
-            stream_read(e, stream, current.addr(), 4);
-            let current = segment(e, this, index);
-            stream_read(e, stream, current.addr() + 4, 4);
-            let current = segment(e, this, index);
-            e.set(current, Segment::bEnabled, 0);
-            let current = segment(e, this, index);
-            let primitives = e.get(current, Segment::iNumPrimitives);
-            e.set(current, Segment::iNumPrimitivesMerged, primitives);
-            if primitives == 0 {
+    // The exe's frame: the shared per-segment element size word (+0), the return address's
+    // place (+4) and the argument word (+8: the stream, the count's element size, then the
+    // dropped byte).
+    e.with_stack(0xc, |e, frame| {
+        let sizes = frame.addr();
+        let argument = frame.addr() + 8;
+        e.mem.set_u32(argument, stream.addr());
+        stream_read(e, stream, this.addr() + 0xc8, 4, argument);
+        let count = e.get(this, BSSegmentedTriShape::iNumSegments);
+        let bytes = count.checked_mul(0x14).unwrap_or(u32::MAX);
+        let segments = e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, bytes]).u32();
+        e.set(this, BSSegmentedTriShape::pSegments, segments);
+        let mut index = 0u32;
+        if e.get(this, BSSegmentedTriShape::iNumSegments) != 0 {
+            loop {
+                stream_read(e, stream, argument, 1, sizes);
                 let current = segment(e, this, index);
-                e.set(current, Segment::iStartIndex, 0);
-            }
-            index += 1;
-            if index >= e.get(this, BSSegmentedTriShape::iNumSegments) {
-                break;
+                stream_read(e, stream, current.addr(), 4, sizes);
+                let current = segment(e, this, index);
+                stream_read(e, stream, current.addr() + 4, 4, sizes);
+                let current = segment(e, this, index);
+                e.set(current, Segment::bEnabled, 0);
+                let current = segment(e, this, index);
+                let primitives = e.get(current, Segment::iNumPrimitives);
+                e.set(current, Segment::iNumPrimitivesMerged, primitives);
+                if primitives == 0 {
+                    let current = segment(e, this, index);
+                    e.set(current, Segment::iStartIndex, 0);
+                }
+                index += 1;
+                if index >= e.get(this, BSSegmentedTriShape::iNumSegments) {
+                    break;
+                }
             }
         }
-    }
+    });
     e.set(this, BSSegmentedTriShape::bSegmentsChanged, 1);
 }
 
@@ -364,7 +372,7 @@ pub fn bs_segmented_tri_shape_render_immediate(
     this: Ptr<BSSegmentedTriShape>,
     renderer: Ptr,
 ) {
-    bs_segmented_tri_shape_merge_enabled_segments(e, this);
+    e.call(0x00a8_7040, &args![this]);
     e.call(TRI_SHAPE_RENDER_IMMEDIATE, &args![this, renderer]);
 }
 
@@ -430,7 +438,7 @@ pub fn bs_segmented_tri_shape_create_clone(
 ) -> Ptr<BSSegmentedTriShape> {
     let block = e.call(OPERATOR_NEW, &args![0xd0u32]).u32();
     if block == 0 {
-        fn_00a871a0(e, this, Ptr::new(0), cloning);
+        e.call(0x00a8_71a0, &args![this, 0u32, cloning]);
         return Ptr::new(0);
     }
     let clone = Ptr::<BSSegmentedTriShape>::new(block);
@@ -439,7 +447,7 @@ pub fn bs_segmented_tri_shape_create_clone(
     e.set(clone, BSSegmentedTriShape::pSegments, 0);
     e.set(clone, BSSegmentedTriShape::iNumSegments, 0);
     e.set(clone, BSSegmentedTriShape::bSegmentsChanged, 0);
-    fn_00a871a0(e, this, clone, cloning);
+    e.call(0x00a8_71a0, &args![this, clone, cloning]);
     clone
 }
 
@@ -855,6 +863,48 @@ mod tests {
 #[cfg(test)]
 mod n014_tests {
     use super::*;
+
+    /// 00a873b0's frame: the count's element size in the argument word (00a873e3), which
+    /// then receives each dropped byte (00a87452); the three per-segment reads share one
+    /// size word (00a8744b, 00a87476, 00a8749f).
+    #[test]
+    fn load_binary_uses_the_exe_stack_words() {
+        const READ: u32 = 0x0372_0000;
+        const LOG: u32 = 0x0373_0000;
+        let mut e = Engine::new();
+        e.mem.map(LOG, 0x1000);
+        e.register(BASE_LOAD_BINARY, |_, _| Ret::default());
+        e.register(MEMORY_DEALLOCATE, |_, _| Ret::default());
+        e.register(MEMORY_ALLOCATE, |e, a| e.mem.alloc(a[1].max(4)).into_ret());
+        e.register(READ, |e, a| {
+            let n = e.mem.u32(LOG);
+            e.mem.set_u32(LOG + 4 + 8 * n, a[1]);
+            e.mem.set_u32(LOG + 8 + 8 * n, a[3]);
+            e.mem.set_u32(LOG, n + 1);
+            match a[2] {
+                1 => e.mem.set_u8(a[1], 0x77),
+                _ => e.mem.set_u32(a[1], if n == 0 { 2 } else { 5 }),
+            }
+            a[2].into_ret()
+        });
+        let input = e.mem.alloc(0x10);
+        e.mem.set_u32(input + 8, READ);
+        let stream = e.mem.alloc(0x260);
+        e.mem.set_u32(stream + 0x24c, input);
+        let this = e.mem.alloc(0xd0);
+        e.call(0x00a8_73b0, &args![this, stream]);
+        let log: Vec<(u32, u32)> = (0..e.mem.u32(LOG))
+            .map(|n| (e.mem.u32(LOG + 4 + 8 * n), e.mem.u32(LOG + 8 + 8 * n)))
+            .collect();
+        assert_eq!(log.len(), 1 + 3 * 2);
+        let argument = log[0].1;
+        let shared = log[1].1;
+        assert_eq!(argument, shared + 8);
+        for segment in log[1..].chunks(3) {
+            assert_eq!(segment[0].0, argument);
+            assert!(segment.iter().all(|read| read.1 == shared));
+        }
+    }
 
     fn calls_to(e: &Engine, addr: u32) -> Vec<Vec<u32>> {
         e.call_log

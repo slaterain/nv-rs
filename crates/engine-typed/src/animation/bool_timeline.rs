@@ -25,8 +25,6 @@ const PREVIOUS_VALUE: u32 = 0x1c;
 /// released object's vtable, and `NiGetViewerString` (`00a7d330`) with the viewer-string array's
 /// grow and store (`0096ad30`, `0096ae90`).
 const KEY_BASED_DESTRUCT: u32 = 0x00a3_ca30;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 const SLOT_DELETE_THIS: u32 = 4;
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
@@ -66,7 +64,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(KEY_BASED_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -90,7 +92,11 @@ fn construct_in(e: &mut Engine, object: u32) {
 /// runs the `NiBoolInterpolator` member copy (`00a53480`) into it; answers it. When the allocation
 /// fails the member copy still runs, into address 0, and 0 is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         typed_call!(
             FAMILY,
@@ -113,7 +119,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
 /// here): allocates 0x20 bytes and, when that succeeds, constructs it (as [`construct_in`]);
 /// answers it, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }

@@ -269,6 +269,7 @@ fn the_deleting_destructor_deletes_only_on_bit_0() {
         let this = block(e, 0x34, &[0x5555_5555; 13]);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -411,6 +412,7 @@ fn create_clone_copies_the_color_and_handle() {
         e.mem.set_u32(this + 0x2c, c.word(2) ^ 0xffff);
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -439,6 +441,7 @@ fn create_object_builds_a_new_interpolator() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

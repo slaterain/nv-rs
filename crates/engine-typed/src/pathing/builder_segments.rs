@@ -12,6 +12,7 @@ use super::layout::{MeshEdge, PathingLocation, SimpleArray};
 use super::pathbuilder::{PathBuilder, PathingSolution};
 use super::raycast::{RayCastPath, RayCastPathRequest};
 use super::{builder_detail, FAMILY};
+use crate::archives;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -54,7 +55,6 @@ const LOCATION_ARRAY_COPY_TO: u32 = 0x006c_f940;
 const APPEND_LOCATION: u32 = 0x006c_f1b0;
 const SETTING_BOOL_ADDRESS: u32 = 0x0040_8d60;
 const SETTING_RAY_CAST: u32 = 0x011d_7404;
-const TASKLET_MANAGER_INSTANCE: u32 = 0x00b0_0a00;
 const TASKLET_MANAGER_SLOT_0C: u32 = 0x0c;
 const CURRENT_THREAD_QUERY: u32 = 0x0040_fc90;
 const PATH_MANAGER_INSTANCE: u32 = 0x0047_d0b0;
@@ -87,7 +87,11 @@ fn setting_bool(e: &mut Engine, setting: u32) -> bool {
 
 /// Whether the tasklet manager reports the current thread.
 fn on_tasklet_thread(e: &mut Engine) -> bool {
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let thread = e.call(CURRENT_THREAD_QUERY, &args![]).u32();
     e.vcall(manager, TASKLET_MANAGER_SLOT_0C, &[thread]).bool()
 }

@@ -34,28 +34,28 @@ when a folder ends with fewer than 30; a crate's last few can be fewer than 30).
   the batch and the file: change that batch's files here to where its functions are now, then run
   it again.
 
-At the last refresh: 47,770 translated functions, 9,518 of them native, 38,252 left, in 628 batches (52 done).
+At the last refresh: 47,770 translated functions, 11,009 of them native, 36,761 left, in 628 batches (66 done).
 
 | Crate | Translated | Native | Left | Batches | Done |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [`engine-bs`](#engine-bs) | 4,274 | 499 | 3,775 | 55 | 0 |
+| [`engine-bs`](#engine-bs) | 4,274 | 639 | 3,635 | 55 | 0 |
 | [`engine-core`](#engine-core) | 840 | 832 | 8 | 13 | 8 |
 | [`engine-fallout-ai`](#engine-fallout-ai) | 4,856 | 504 | 4,352 | 67 | 0 |
-| [`engine-fallout-cell`](#engine-fallout-cell) | 4,173 | 1,159 | 3,014 | 50 | 1 |
+| [`engine-fallout-cell`](#engine-fallout-cell) | 4,173 | 1,330 | 2,843 | 50 | 2 |
 | [`engine-fallout-env`](#engine-fallout-env) | 1,134 | 345 | 789 | 17 | 6 |
-| [`engine-fallout-facegen`](#engine-fallout-facegen) | 949 | 38 | 911 | 15 | 0 |
+| [`engine-fallout-facegen`](#engine-fallout-facegen) | 949 | 945 | 4 | 15 | 12 |
 | [`engine-fallout-forms`](#engine-fallout-forms) | 4,811 | 678 | 4,133 | 61 | 0 |
 | [`engine-fallout-interface`](#engine-fallout-interface) | 2,718 | 744 | 1,974 | 34 | 0 |
 | [`engine-fallout-magic`](#engine-fallout-magic) | 1,153 | 151 | 1,002 | 17 | 2 |
 | [`engine-fallout-misc`](#engine-fallout-misc) | 1,275 | 111 | 1,164 | 18 | 1 |
 | [`engine-fallout-pathfinding`](#engine-fallout-pathfinding) | 1,792 | 1,595 | 197 | 23 | 13 |
 | [`engine-fallout-script`](#engine-fallout-script) | 1,553 | 77 | 1,476 | 24 | 0 |
-| [`engine-fallout-unplaced-a`](#engine-fallout-unplaced-a) | 1,070 | 166 | 904 | 12 | 1 |
+| [`engine-fallout-unplaced-a`](#engine-fallout-unplaced-a) | 1,070 | 265 | 805 | 12 | 2 |
 | [`engine-fallout-unplaced-b`](#engine-fallout-unplaced-b) | 2,269 | 56 | 2,213 | 34 | 0 |
-| [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 1,404 | 3,745 | 64 | 11 |
+| [`engine-gamebryo`](#engine-gamebryo) | 5,149 | 1,578 | 3,571 | 64 | 11 |
 | [`engine-havok`](#engine-havok) | 9,022 | 427 | 8,595 | 116 | 1 |
 | [`engine-speedtree`](#engine-speedtree) | 732 | 732 | 0 | 8 | 8 |
-| All | 47,770 | 9,518 | 38,252 | 628 | 52 |
+| All | 47,770 | 11,009 | 36,761 | 628 | 66 |
 
 ## Start here
 
@@ -157,9 +157,9 @@ Files are under `crates/engine-bs/src/`.
 | bs-047 | `units/bsshader/run_00bca070.rs`, `run_00bcb180.rs`, `run_00bcb460.rs`, `run_00bd2b60.rs`, `run_00bd3f80.rs`, `run_00bd4d00.rs`, `run_00bd5d70.rs`, `run_00bd8480.rs`, `run_00bd93d0.rs`, `run_00bd9840.rs`, `run_00bd9bc0.rs` | 88 / 88 | 0 |  |
 | bs-048 | `units/bsshader/run_00be2290.rs`, `run_00c02ce0.rs`, `run_00c04030.rs`, `shadowlightshader.rs`, `shadowscenenode.rs`, `skyshader.rs`, `skyshaderproperty.rs`, `speedtreefrondshader.rs`, `speedtreeleafshader.rs`, `speedtreeshader.rs` | 98 / 98 | 0 |  |
 | bs-049 | `units/bsshader/tallgrassshader.rs`, `tallgrassshaderproperty.rs`, `tileshader.rs`, `tileshaderproperty.rs`, `volumetricfogshader.rs`, `watershader.rs`, `watershaderproperty.rs` | 33 / 33 | 0 |  |
-| bs-050 | `units/bssystem/archive.rs` 00af4170-00afa6e0 | 56 / 56 | 1 |  |
+| bs-050 | `units/bssystem/archive.rs` 00af4170-00afa6e0 | 1 / 56 | 1 |  |
 | bs-051 | `units/bssystem/archive.rs` 00afa750-00afd8b0 | 56 / 56 | 6 |  |
-| bs-052 | `units/bssystem/archive_xenon.rs`, `bsfile.rs`, `bsfile_xenon.rs`, `bsfilecache.rs`, `bssearchpath.rs`, `bssystemfile_xenon.rs`, `bstaskletmanager.rs`, `bstaskletmanager_xenon.rs`, `bsxenontaskletgroupdata.rs`, `bsxenontaskletmanager.rs`, `filefinder.rs`, `run_00afcde0.rs`, `run_00afcfe0.rs`, `run_00afd230.rs`, `run_00afd920.rs`, `run_00afdc60.rs`, `run_00aff0d0.rs`, `run_00affd80.rs`, `run_00afff50.rs` | 87 / 87 | 2 |  |
+| bs-052 | `units/bssystem/archive_xenon.rs`, `bsfile.rs`, `bsfile_xenon.rs`, `bsfilecache.rs`, `bssearchpath.rs`, `bssystemfile_xenon.rs`, `bstaskletmanager.rs`, `bstaskletmanager_xenon.rs`, `bsxenontaskletgroupdata.rs`, `bsxenontaskletmanager.rs`, `filefinder.rs`, `run_00afcde0.rs`, `run_00afcfe0.rs`, `run_00afd230.rs`, `run_00afd920.rs`, `run_00afdc60.rs`, `run_00aff0d0.rs`, `run_00affd80.rs`, `run_00afff50.rs` | 2 / 87 | 2 |  |
 | bs-053 | `units/bssystem/run_00b01510.rs` | 40 / 40 | 0 |  |
 | bs-054 | `units/bssystem/run_00b006b0.rs`, `run_00b00ec0.rs`, `run_00b027c0.rs` | 33 / 33 | 0 |  |
 | bs-055 | `units/bssystemutilities/bsawardssystemutility_xenon.rs`, `bscachedrivesystemutility.rs`, `bsdiscbootsystemutility.rs`, `bsdlcsystemutility_xenon.rs`, `bsgamedatasystemutility.rs`, `bsmsgdialogsystemutility.rs`, `bssavedatasystemutility.rs`, `bssysinfosystemutility.rs`, `bssystemutilitiesstrings.rs`, `bssystemutility.rs`, `run_00af25b0.rs`, `run_00af2d20.rs`, `run_00af2d60.rs`, `run_00af2f80.rs`, `run_00af3020.rs`, `run_00af33f0.rs`, `run_00af3470.rs`, `run_00af37d0.rs`, `run_00af3980.rs`, `run_00af3a40.rs`, `run_00af3b20.rs` | 75 / 75 | 0 |  |
@@ -281,7 +281,7 @@ Files are under `crates/engine-fallout-cell/src/`.
 | cell-015 | `units/fallout_shared/modelloader_p2.rs` 0043fed0-00441e10 | 54 / 54 | 0 |  |
 | cell-016 | `units/fallout_shared/modelloader_p2.rs` 00441e40-00445750 | 53 / 53 | 0 |  |
 | cell-017 | `units/fallout_shared/modelloader_p3.rs` 004457d0-00448a90 | 60 / 60 | 1 |  |
-| cell-018 | `units/fallout_shared/modelloader_p3.rs` 00448bf0-00449bd0 | 59 / 59 | 1 |  |
+| cell-018 | `units/fallout_shared/modelloader_p3.rs` 00448bf0-00449bd0 | 1 / 59 | 1 |  |
 | cell-019 | `units/fallout_shared/modelloader_p4.rs` | 71 / 71 | 0 |  |
 | cell-020 | `units/fallout_shared/renderer.rs` | 77 / 78 | 2 |  |
 | cell-021 | `units/fallout_shared/run_004a3c20.rs` | 36 / 36 | 0 |  |
@@ -296,13 +296,13 @@ Files are under `crates/engine-fallout-cell/src/`.
 | cell-030 | `units/fallout_shared/tesobjectcell.rs` 005415b0-00544ce0 | 57 / 57 | 0 |  |
 | cell-031 | `units/fallout_shared/tesobjectcell.rs` 00544f60-00547610 | 56 / 56 | 0 |  |
 | cell-032 | `units/fallout_shared/tesobjectcell_p2.rs` 00547650-0054cfd0 | 57 / 58 | 0 |  |
-| cell-033 | `units/fallout_shared/tesobjectcell_p2.rs` 0054d090-00552390 | 57 / 58 | 0 |  |
+| cell-033 | `units/fallout_shared/tesobjectcell_p2.rs` 0054d090-00552390 | done (0 / 58) | 0 |  |
 | cell-034 | `units/fallout_shared/tesobjectcell_p3.rs` 00552470-00554fd0 | 51 / 52 | 0 |  |
 | cell-035 | `units/fallout_shared/tesobjectcell_p3.rs` 00555570-00558df0 | 48 / 51 | 0 |  |
 | cell-036 | `units/fallout_shared/tesobjectcell_p4.rs` | 54 / 54 | 0 |  |
 | cell-037 | `units/fallout_shared/tesobjectrefr.rs` 00426720-00560350 | 53 / 53 | 0 |  |
 | cell-038 | `units/fallout_shared/tesobjectrefr.rs` 005604b0-00563890 | 53 / 53 | 0 |  |
-| cell-039 | `units/fallout_shared/tesobjectrefr_p2.rs` 00563d80-00567f40 | 57 / 59 | 0 |  |
+| cell-039 | `units/fallout_shared/tesobjectrefr_p2.rs` 00563d80-00567f40 | 1 / 59 | 0 |  |
 | cell-040 | `units/fallout_shared/tesobjectrefr_p2.rs` 00567f80-0056a4a0 | 57 / 58 | 0 |  |
 | cell-041 | `units/fallout_shared/tesobjectrefr_p3.rs` 0056a860-0056d5c0 | done (0 / 60) | 0 |  |
 | cell-042 | `units/fallout_shared/tesobjectrefr_p3.rs` 0056d5f0-0056ea00 | 59 / 59 | 0 |  |
@@ -345,21 +345,21 @@ Files are under `crates/engine-fallout-facegen/src/`.
 
 | Batch | Files | Left / at creation | Overridable | Earlier claim |
 | --- | --- | --- | ---: | --- |
-| facegen-001 | `units/facegen/algs.rs` 00ac79e0-00acd5b0 | 70 / 70 | 0 |  |
-| facegen-002 | `units/facegen/algs.rs` 00acd760-00ad2640 | 70 / 70 | 0 |  |
-| facegen-003 | `units/facegen/algs.rs` 00ad26f0-00ad6b60 | 69 / 69 | 0 |  |
-| facegen-004 | `units/facegen/fancontrols.rs` | 36 / 36 | 0 |  |
-| facegen-005 | `units/facegen/run_00aba3c0.rs` 00aba3c0-00ac1580 | 60 / 60 | 0 |  |
-| facegen-006 | `units/facegen/run_00aba3c0.rs` 00ac1600-00ac3fe0, `run_00ac68e0.rs`, `trifileio.rs` | 80 / 80 | 0 |  |
-| facegen-007 | `units/facegen/assert.rs`, `binaryfile.rs`, `egmfileio.rs`, `egtfileio_sdk.rs`, `fanctlfile.rs`, `lasterror.rs`, `run_00aaf9a0.rs`, `run_00aafa80.rs`, `run_00aafbe0.rs`, `run_00ab0a80.rs`, `run_00ab0d50.rs`, `run_00ab2e70.rs`, `run_00ab3370.rs`, `run_00ab46f0.rs`, `run_00ab9bc0.rs`, `run_00ab9eb0.rs`, `run_00ac6220.rs` | 88 / 88 | 0 |  |
-| facegen-008 | `units/fallout_shared_facegen/bsfacegenmanager.rs` 00486b50-00653520 | 67 / 67 | 0 |  |
-| facegen-009 | `units/fallout_shared_facegen/bsfacegenmanager.rs` 00653620-00659ae0 | 67 / 67 | 0 |  |
-| facegen-010 | `units/fallout_shared_facegen/bsfacegenmodel.rs` | 35 / 35 | 0 |  |
-| facegen-011 | `units/fallout_shared_facegen/bsfacegenninode.rs` | 31 / 31 | 0 |  |
-| facegen-012 | `units/fallout_shared_facegen/run_0064dc30.rs` | 35 / 35 | 0 |  |
-| facegen-013 | `units/fallout_shared_facegen/run_0065f2b0.rs` | 61 / 61 | 0 |  |
-| facegen-014 | `units/fallout_shared_facegen/bsfacegenimage.rs`, `bsfacegenkeyframe.rs`, `bsfacegenmorph.rs`, `bsfacegenmorphdata.rs`, `run_0064d880.rs`, `run_0064dbd0.rs`, `run_0064fcd0.rs`, `run_00658f30.rs`, `run_00659230.rs`, `run_006592c0.rs`, `run_006599d0.rs`, `run_00659ab0.rs`, `run_00662760.rs`, `run_00662890.rs` | 99 / 99 | 0 |  |
-| facegen-015 | `units/unplaced/run_00649ba0.rs` | 43 / 43 | 0 |  |
+| facegen-001 | `units/facegen/algs.rs` 00ac79e0-00acd5b0 | done (0 / 70) | 0 |  |
+| facegen-002 | `units/facegen/algs.rs` 00acd760-00ad2640 | done (0 / 70) | 0 |  |
+| facegen-003 | `units/facegen/algs.rs` 00ad26f0-00ad6b60 | done (0 / 69) | 0 |  |
+| facegen-004 | `units/facegen/fancontrols.rs` | done (0 / 36) | 0 |  |
+| facegen-005 | `units/facegen/run_00aba3c0.rs` 00aba3c0-00ac1580 | done (0 / 60) | 0 |  |
+| facegen-006 | `units/facegen/run_00aba3c0.rs` 00ac1600-00ac3fe0, `run_00ac68e0.rs`, `trifileio.rs` | done (0 / 80) | 0 |  |
+| facegen-007 | `units/facegen/assert.rs`, `binaryfile.rs`, `egmfileio.rs`, `egtfileio_sdk.rs`, `fanctlfile.rs`, `lasterror.rs`, `run_00aaf9a0.rs`, `run_00aafa80.rs`, `run_00aafbe0.rs`, `run_00ab0a80.rs`, `run_00ab0d50.rs`, `run_00ab2e70.rs`, `run_00ab3370.rs`, `run_00ab46f0.rs`, `run_00ab9bc0.rs`, `run_00ab9eb0.rs`, `run_00ac6220.rs` | done (0 / 88) | 0 |  |
+| facegen-008 | `units/fallout_shared_facegen/bsfacegenmanager.rs` 00486b50-00653520 | 1 / 67 | 0 |  |
+| facegen-009 | `units/fallout_shared_facegen/bsfacegenmanager.rs` 00653620-00659ae0 | 2 / 67 | 0 |  |
+| facegen-010 | `units/fallout_shared_facegen/bsfacegenmodel.rs` | done (0 / 35) | 0 |  |
+| facegen-011 | `units/fallout_shared_facegen/bsfacegenninode.rs` | done (0 / 31) | 0 |  |
+| facegen-012 | `units/fallout_shared_facegen/run_0064dc30.rs` | done (0 / 35) | 0 |  |
+| facegen-013 | `units/fallout_shared_facegen/run_0065f2b0.rs` | 1 / 61 | 0 |  |
+| facegen-014 | `units/fallout_shared_facegen/bsfacegenimage.rs`, `bsfacegenkeyframe.rs`, `bsfacegenmorph.rs`, `bsfacegenmorphdata.rs`, `run_0064d880.rs`, `run_0064dbd0.rs`, `run_0064fcd0.rs`, `run_00658f30.rs`, `run_00659230.rs`, `run_006592c0.rs`, `run_006599d0.rs`, `run_00659ab0.rs`, `run_00662760.rs`, `run_00662890.rs` | done (0 / 99) | 0 |  |
+| facegen-015 | `units/unplaced/run_00649ba0.rs` | done (0 / 43) | 0 |  |
 
 ## engine-fallout-forms
 
@@ -588,7 +588,7 @@ Files are under `crates/engine-fallout-unplaced-a/src/`.
 | --- | --- | --- | ---: | --- |
 | unplaced-a-001 | `units/unplaced/run_004019b0.rs` | 35 / 35 | 0 |  |
 | unplaced-a-002 | `units/unplaced/run_00401000.rs`, `run_00402b10.rs`, `run_00405570.rs`, `run_004056d0.rs`, `run_00406cc0.rs`, `run_00407600.rs`, `run_00407820.rs`, `run_00408c30.rs`, `run_0040e600.rs`, `run_00418d20.rs`, `run_00418e30.rs`, `run_00426020.rs`, `run_00439680.rs`, `run_004410d0.rs`, `run_004424c0.rs`, `run_00442600.rs`, `run_0044bd60.rs`, `run_0044c000.rs`, `run_0044c8e0.rs`, `run_0044ccd0.rs`, `run_0044d510.rs`, `run_0044dec0.rs`, `run_0044edd0.rs` | 97 / 98 | 0 |  |
-| unplaced-a-003 | `units/unplaced/run_00453850.rs`, `run_004538e0.rs`, `run_004564f0.rs`, `run_00456540.rs`, `run_00456a20.rs`, `run_00456a60.rs`, `run_0045cb90.rs`, `run_00460fb0.rs`, `run_00461070.rs`, `run_004610d0.rs`, `run_00461190.rs`, `run_004612b0.rs`, `run_0046ffb0.rs`, `run_00470040.rs`, `run_00486ab0.rs`, `run_00486b80.rs`, `run_00486c80.rs`, `run_004887a0.rs`, `run_0049f1c0.rs`, `run_004a9850.rs`, `run_004a99d0.rs`, `run_004ae6a0.rs`, `run_004b0260.rs` | 99 / 99 | 0 |  |
+| unplaced-a-003 | `units/unplaced/run_00453850.rs`, `run_004538e0.rs`, `run_004564f0.rs`, `run_00456540.rs`, `run_00456a20.rs`, `run_00456a60.rs`, `run_0045cb90.rs`, `run_00460fb0.rs`, `run_00461070.rs`, `run_004610d0.rs`, `run_00461190.rs`, `run_004612b0.rs`, `run_0046ffb0.rs`, `run_00470040.rs`, `run_00486ab0.rs`, `run_00486b80.rs`, `run_00486c80.rs`, `run_004887a0.rs`, `run_0049f1c0.rs`, `run_004a9850.rs`, `run_004a99d0.rs`, `run_004ae6a0.rs`, `run_004b0260.rs` | done (0 / 99) | 0 |  |
 | unplaced-a-004 | `units/unplaced/run_004b0530.rs`, `run_004b4a10.rs`, `run_004b5510.rs`, `run_004b5570.rs`, `run_004b61d0.rs`, `run_004deb30.rs`, `run_004e0050.rs`, `run_004ed8c0.rs`, `run_004ed9d0.rs`, `run_004edad0.rs`, `run_004edbd0.rs`, `run_004edcc0.rs`, `run_004f05a0.rs`, `run_004f10d0.rs`, `run_004f12b0.rs`, `run_004f7ca0.rs`, `run_004f8a30.rs`, `run_004f8a90.rs`, `run_00502180.rs`, `run_00502cd0.rs`, `run_00505cf0.rs`, `run_00505dd0.rs`, `run_00507610.rs`, `run_005076c0.rs`, `run_00507700.rs` | 98 / 100 | 0 |  |
 | unplaced-a-005 | `units/unplaced/run_00507780.rs`, `run_0051f4d0.rs`, `run_0051f570.rs`, `run_0051f5f0.rs`, `run_00521480.rs`, `run_005215a0.rs`, `run_00522020.rs`, `run_005224c0.rs`, `run_00526410.rs`, `run_00526ae0.rs`, `run_00537d60.rs`, `run_005380d0.rs`, `run_00558f80.rs`, `run_00559080.rs`, `run_00559230.rs`, `run_00559490.rs`, `run_005594e0.rs`, `run_0056e690.rs`, `run_00574900.rs`, `run_0059bb30.rs`, `run_005a8080.rs`, `run_005ae270.rs`, `run_005ae3d0.rs`, `run_005c8740.rs`, `run_005eeb70.rs`, `run_005eefc0.rs`, `run_005f2b60.rs`, `run_005f3710.rs`, `run_005f7460.rs`, `run_005f75b0.rs`, `run_005f8bb0.rs`, `run_005f8bf0.rs` | 95 / 95 | 0 |  |
 | unplaced-a-006 | `units/unplaced/run_005f9820.rs`, `run_005f9b70.rs`, `run_00600ab0.rs`, `run_00600b90.rs`, `run_00601370.rs`, `run_00602170.rs`, `run_00619a70.rs`, `run_00619b60.rs`, `run_00619f20.rs`, `run_0061b9d0.rs`, `run_0061ba10.rs`, `run_0061bf50.rs`, `run_0061c090.rs`, `run_0061f220.rs`, `run_00621480.rs`, `run_006214d0.rs`, `run_00624210.rs`, `run_00624bb0.rs`, `run_006286f0.rs`, `run_00631180.rs`, `run_00632f90.rs`, `run_0063fa10.rs`, `run_00642660.rs` | 98 / 98 | 0 |  |
@@ -666,7 +666,7 @@ Files are under `crates/engine-gamebryo/src/`.
 | gamebryo-018 | `units/nicollision/niboundingvolume.rs`, `nibox.rs`, `niboxbv.rs`, `niboxcapsuleintersector.rs`, `niboxsphereintersector.rs`, `nicapsule.rs`, `nicapsulebv.rs`, `nicapsulecapsuleintersector.rs`, `nicapsulesphereintersector.rs`, `nicapsuletriintersector.rs`, `nicollision.rs`, `nicollisiondata.rs`, `nidistpntseg.rs`, `nidistpnttri.rs`, `nidistsegseg.rs`, `nidistsegtri.rs` | 87 / 87 | 0 |  |
 | gamebryo-019 | `units/nicollision/nihalfspacebv.rs`, `niintersector.rs`, `niobbleaf.rs`, `niobbnode.rs`, `niobbox.rs`, `niobbroot.rs`, `nipick.rs`, `nisegment.rs`, `nisphere.rs`, `nispherebv.rs`, `nispheretriintersector.rs`, `nitrigon.rs` | 83 / 83 | 0 |  |
 | gamebryo-020 | `units/nicollision/niunionbv.rs`, `run_00e99300.rs`, `run_00e9c8c0.rs`, `run_00eab9d0.rs`, `run_00eada70.rs`, `run_00eae6d0.rs`, `run_00eae9e0.rs`, `run_00eaedc0.rs`, `run_00eaff20.rs`, `run_00eb3230.rs`, `run_00eb3750.rs`, `run_00eb3890.rs`, `run_00eb3c40.rs`, `run_00eb42e0.rs`, `run_00eb5e30.rs`, `run_00eb6150.rs`, `run_00eb8dc0.rs`, `run_00eb9fa0.rs` | 63 / 63 | 0 |  |
-| gamebryo-021 | `units/nimain/bsdismemberskininstance.rs`, `bspackedadditionalgeometrydata.rs`, `bsresizabletrishape.rs`, `bssegmentedtrishape.rs`, `bstexturepalette.rs`, `ni2dbuffer.rs`, `niaccumulator.rs` | 81 / 81 | 2 |  |
+| gamebryo-021 | `units/nimain/bsdismemberskininstance.rs`, `bspackedadditionalgeometrydata.rs`, `bsresizabletrishape.rs`, `bssegmentedtrishape.rs`, `bstexturepalette.rs`, `ni2dbuffer.rs`, `niaccumulator.rs` | 2 / 81 | 2 |  |
 | gamebryo-022 | `units/nimain/niadditionalgeometrydata.rs`, `nialphaaccumulator.rs`, `nialphaproperty.rs`, `niambientlight.rs`, `niavobject.rs`, `niavobjectpalette.rs`, `nibacktofrontaccumulator.rs`, `nibillboardnode.rs`, `nibinaryextradata.rs` | 99 / 99 | 0 |  |
 | gamebryo-023 | `units/nimain/nidevimageconverter.rs` | 55 / 55 | 0 |  |
 | gamebryo-024 | `units/nimain/nibooleanextradata.rs`, `nibound.rs`, `nibspnode.rs`, `nicamera.rs`, `nicollisionobject.rs`, `nicolor.rs`, `nicolorextradata.rs`, `nicullingproperty.rs`, `niddsreader.rs`, `nidefaultavobjectpalette.rs`, `nidepthstencilbuffer.rs` | 97 / 97 | 0 |  |
@@ -694,7 +694,7 @@ Files are under `crates/engine-gamebryo/src/`.
 | gamebryo-046 | `units/niparticle/nipsysmeshupdatemodifier.rs`, `nipsysmodifier.rs`, `nipsysmodifieractivectlr.rs`, `nipsysmodifierboolctlr.rs`, `nipsysmodifierctlr.rs`, `nipsysmodifierfloatctlr.rs`, `nipsysplanarcollider.rs`, `nipsyspositionmodifier.rs`, `nipsysradialfieldmodifier.rs` | 99 / 99 | 0 |  |
 | gamebryo-047 | `units/niparticle/nipsysresetonloopctlr.rs`, `nipsysrotationmodifier.rs`, `nipsysspawnmodifier.rs`, `nipsyssphereemitter.rs`, `nipsyssphericalcollider.rs`, `nipsysturbulencefieldmodifier.rs`, `nipsysupdatectlr.rs`, `nipsysupdatetask.rs`, `nipsysvolumeemitter.rs`, `nipsysvortexfieldmodifier.rs`, `run_00c21910.rs`, `run_00c21f00.rs`, `run_00c23b20.rs`, `run_00c24c90.rs`, `run_00c25850.rs`, `run_00c25c40.rs`, `run_00c26790.rs`, `run_00c270f0.rs` | 100 / 100 | 0 |  |
 | gamebryo-048 | `units/niparticle/run_00c27350.rs`, `run_00c283b0.rs`, `run_00c28570.rs`, `run_00c28b20.rs`, `run_00c29d00.rs`, `run_00c29e50.rs`, `run_00c29f50.rs`, `run_00c2a050.rs`, `run_00c2a090.rs`, `run_00c2a160.rs`, `run_00c2a2b0.rs`, `run_00c2a870.rs`, `run_00c2b010.rs`, `run_00c2b110.rs`, `run_00c2b200.rs`, `run_00c2b330.rs`, `run_00c2b420.rs`, `run_00c2b520.rs`, `run_00c2b620.rs`, `run_00c2b720.rs`, `run_00c2b870.rs`, `run_00c2b970.rs`, `run_00c2ba60.rs`, `run_00c2c7b0.rs`, `run_00c2d690.rs`, `run_00c2e4c0.rs`, `run_00c2ef20.rs`, `run_00c2f3a0.rs`, `run_00c30600.rs`, `run_00c30790.rs`, `run_00c31260.rs`, `run_00c31640.rs`, `run_00c31af0.rs`, `run_00c31e50.rs`, `run_00c31ff0.rs`, `run_00c32b60.rs`, `run_00c32d80.rs`, `run_00c32de0.rs` | 40 / 40 | 0 |  |
-| gamebryo-049 | `units/nisystem/allocator_support.rs`, `bsniallocator.rs`, `nibinarystream.rs`, `nifile.rs`, `nifilename.rs`, `nimemstream.rs`, `nipath.rs`, `nipath_xenon.rs`, `nisearchpath.rs`, `nistandardallocator.rs`, `nisystem.rs`, `nithread_xenon.rs`, `run_00aa1380.rs`, `run_00aa1de0.rs`, `run_00aa24a0.rs`, `run_00aa2710.rs`, `run_00aa2820.rs`, `run_00aa2ff0.rs` | 98 / 98 | 3 |  |
+| gamebryo-049 | `units/nisystem/allocator_support.rs`, `bsniallocator.rs`, `nibinarystream.rs`, `nifile.rs`, `nifilename.rs`, `nimemstream.rs`, `nipath.rs`, `nipath_xenon.rs`, `nisearchpath.rs`, `nistandardallocator.rs`, `nisystem.rs`, `nithread_xenon.rs`, `run_00aa1380.rs`, `run_00aa1de0.rs`, `run_00aa24a0.rs`, `run_00aa2710.rs`, `run_00aa2820.rs`, `run_00aa2ff0.rs` | 3 / 98 | 3 |  |
 | gamebryo-050 | `units/nixenonrenderer/nid3dshaderconstantmap.rs` | 43 / 43 | 0 |  |
 | gamebryo-051 | `units/nixenonrenderer/nid3ddefaultshader.rs`, `nid3dgeometrygroupmanager.rs`, `nid3dgpuprogramcache.rs`, `nid3dhlslpixelshader.rs`, `nid3dhlslvertexshader.rs`, `nid3dpass.rs`, `nid3dpixelshader.rs`, `nid3drenderstategroup.rs`, `nid3dshader.rs`, `nid3dshaderconstantmanager.rs` | 95 / 95 | 0 |  |
 | gamebryo-052 | `units/nixenonrenderer/nid3dshaderfactory.rs` | 47 / 47 | 0 |  |

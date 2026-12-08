@@ -90,7 +90,11 @@ pub fn interpolator_is_correct_type(e: &mut Engine, _this: Ptr, interpolator: u3
 /// (`00aa13e0`) constructed as [`construct_in`] does (the base constructor, the vtable, the default
 /// quaternion), or null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -128,7 +132,11 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// `NiBlendInterpolator::CopyMembers` (`00a37510`) into it and the quaternion value copied as
 /// words (into address 0x30 when the allocation failed, as the exe does). Answers the new object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object != 0 {
         construct_in(e, object);
     }

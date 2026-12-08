@@ -15,7 +15,9 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::typed::{MAIN_THREAD, OTHER_THREADS};
+use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::distant_terrain::{layout, DISTANT_TERRAIN};
+use engine_typed::lockfree;
 use engine_typed::pathing::{
     self, activation_listener, area_point_test, array_destructors, arrays, avoid_node,
     builder_accessors, builder_arrays, builder_build, builder_detail, builder_nodes, builder_path,
@@ -39,6 +41,7 @@ use engine_typed::pathing::{
 };
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
@@ -56,6 +59,25 @@ const HALF: u32 = 0x3f00_0000;
 const MINUS_ONE: u32 = 0xbf80_0000;
 const FOUR: u32 = 0x4080_0000;
 const EIGHT: u32 = 0x4100_0000;
+
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
 
 /// The request or path object (`0x60` bytes, empty) and the case's flags. The destructors run for
 /// real (`006cb410`, `006cb4a0` and its `006abfc0` are pathing members); their array, location and
@@ -116,6 +138,10 @@ thread_local! {
     /// Each comparison is built and run on one thread, one after the other, so the setup it runs
     /// reads the setting its own chain made.
     static AS_PLAY: Cell<bool> = const { Cell::new(false) };
+    /// Whether the comparison being run lets the queues' lock-free callees run ([`Common::queues`]):
+    /// their thread-interface lookup (`00449f80`) and compare-and-swap (`004491c0`), the lock-free
+    /// family's, with `TlsGetValue` and `InterlockedCompareExchange` standing in below them.
+    static REAL_QUEUES: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The case's float `i`, as the comparison feeds it: a NaN is the quiet NaN 0x7fc00000 (the exe quiets
@@ -151,12 +177,14 @@ fn play(bits: u32) -> u32 {
     (bits & 0x807f_ffff) | ((115 + exponent % 24) << 23)
 }
 
+/// The FLS getter [`thread_data`] puts in the TLS slot.
+const FLS_GETTER: u32 = 0x0e7f_0000;
+
 /// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
 /// the TLS slot (`TlsGetValue`, which `___set_flsgetvalue`, the crt family's, reads) hands it back,
 /// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
 /// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
 fn thread_data(e: &mut Engine, block: u32) {
-    const FLS_GETTER: u32 = 0x0e7f_0000;
     e.map(0x011c_1000, 0x1000);
     e.register(0x00fd_f094, |_, _| ret(0));
     e.register(0x00fd_f1dc, |_, _| ret(0));
@@ -260,7 +288,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0054_4c60, |_, a| ret(a[0] & 0xff));
     e.register(0x0054_4c30, |_, a| ret(a[0] >> 8 & 0xff));
     e.register(0x0058_7410, |_, a| ret(a[0] << 16 | a[1] | 1));
-    e.register(0x0054_ddd0, |e, a| ret(e.mem.u32(a[0] + 0x20)));
     e.register(0x0042_5fd0, |e, a| ret(e.mem.u32(a[0] + 0x24) & 1));
     // The scrap heap and the open list's heap. `006dd280` (the location set-up) is
     // `location::setup_data` already, so it is not stood in.
@@ -1163,6 +1190,13 @@ trait Common {
     fn plain(self, function: u32) -> Diff;
     /// One of [`BY_THREAD`]'s settings, kept in the comparison's own chain.
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
+    /// The queues' lock-free callees run ([`REAL_QUEUES`]): the lock-free family named, the
+    /// interlocked compare-exchange under its swap (`0043b460`, the dispatch family's) by address.
+    fn queues(self) -> Diff;
+    /// The cell references family's cell getters and door walks run; the interior test they ask
+    /// (`00425fd0`) and the cell's reference lock (`00541ac0`, `00541ae0`), the game update family's,
+    /// stand in.
+    fn cell_refs(self) -> Diff;
 }
 
 /// Each comparison of a function with floats runs twice, split by thread as the dispatch and particles
@@ -1209,14 +1243,29 @@ impl Common for Diff {
         run(self)
     }
 
+    fn queues(self) -> Diff {
+        REAL_QUEUES.with(|p| p.set(true));
+        self.family(&lockfree::LOCKFREE)
+            .goes_by_address(&[0x0043_b460])
+    }
+
+    fn cell_refs(self) -> Diff {
+        self.family(&CELL_REFS)
+            .goes_by_address(&[0x0042_5fd0, 0x0054_1ac0, 0x0054_1ae0])
+    }
+
     fn common(self) -> Diff {
         AS_PLAY.with(|p| p.set(false));
+        REAL_QUEUES.with(|p| p.set(false));
         self.family(&pathing::PATHING)
             .family(&leaf::LEAVES)
             // The native square root takes `FSQRT` where the translation calls the C runtime's `sqrt`.
             .ignore_calls(&[0x00ec_6054])
             // The array clear the pathing family's typed calls reach is in the dispatch family.
             .goes_by_address(&[0x0084_54f0])
+            // The queues' lock-free callees (the thread interface, the compare-and-swap and the
+            // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
+            .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
             .max_calls(MAX_CALLS)
     }
 
@@ -2485,13 +2534,31 @@ fn reference_by_id() {
         .assert_same();
 }
 
-/// A cell: interior when the flag is set; its world space at +0x20.
+/// A cell's size, its reference lock (+0x80), its interior flag (bit 0 of +0x24), its references'
+/// list (+0xac) and its world space (+0xc0), which the cell references family's getter
+/// (`0054ddd0`) answers for an exterior cell.
+const CELL_SIZE: u32 = 0xc4;
+const CELL_WORLD_SPACE: u32 = 0xc0;
+
+/// The cell's reference lock taken and given back (`00541ac0`, `00541ae0`), logged with the cell.
+fn cell_lock_stand_ins(e: &mut Engine) {
+    e.register(0x0054_1ac0, |e, a| {
+        log(e, 0x1ac0, a[0]);
+        Ret::default()
+    });
+    e.register(0x0054_1ae0, |e, a| {
+        log(e, 0x1ae0, a[0]);
+        Ret::default()
+    });
+}
+
+/// A cell: interior when the flag is set; its world space, and an empty list of references.
 fn cell(e: &mut Engine, interior: bool) -> u32 {
-    let c = e.mem.alloc(0x40);
+    let c = e.mem.alloc(CELL_SIZE);
     e.mem.set_u32(c + 0x24, u32::from(interior));
     let world_space = e.mem.alloc(0x20);
     e.mem.set_u32(world_space + 0xc, 0x0000_3c01);
-    e.mem.set_u32(c + 0x20, world_space);
+    e.mem.set_u32(c + CELL_WORLD_SPACE, world_space);
     c
 }
 
@@ -2499,6 +2566,7 @@ fn cell(e: &mut Engine, interior: bool) -> u32 {
 fn info_for_cell() {
     Diff::new(entry!(0x006b_77e0, navmesh::info_for_cell(Ptr, Ptr) -> u32))
         .common()
+        .cell_refs()
         .plain(0x006b_77e0)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -2542,6 +2610,7 @@ fn info_in_world() {
 fn potential_info() {
     Diff::new(entry!(0x006d_6f40, navmesh::potential_info(u32) -> u32))
         .common()
+        .cell_refs()
         .plain(0x006d_6f40)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
@@ -3706,6 +3775,7 @@ fn task_group_initialize() {
             e.register_double(0x00b0_0ae0, move |_, _| ret(start));
             vec![task]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0a80, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -3721,6 +3791,7 @@ fn task_group_destroy() {
             e.register(0x00b0_0c20, |_, _| ret(0));
             vec![0x4567]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
         .run()
         .assert_same();
 }
@@ -4988,7 +5059,7 @@ fn location_new_at() {
         e.mem.set_u32(map + 0x2c + 0x10, inner);
         let p = point(e, [case.word(0), ONE, TWO]);
         let c = cell(e, case.word(0) & 1 == 1);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         vec![raw_location(e), p, c, ws]
     })
     .run()
@@ -6748,6 +6819,7 @@ fn ssl_scalar_deleting_destructor() {
         e.register(0x00fd_f1c4, |_, _| Ret::default());
         vec![safe_straight_line(e, 0x1234), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -6994,6 +7066,7 @@ fn los_request_new() {
             e.mem.set_u32(t + 0xc4, case.word(0));
             vec![t]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7013,6 +7086,8 @@ fn los_request_scalar_deleting_destructor() {
         los_request_external_stubs(e);
         vec![los_request(e, 0, 0), case.word(0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -7026,6 +7101,7 @@ fn los_request_destructor() {
             los_request_stubs(e);
             vec![los_request(e, 0, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7049,6 +7125,7 @@ fn los_request_copy_new() {
         point_at(e, source + 0xc8, [case.word(2), case.word(3), ONE]);
         vec![los_request(e, 0, 0), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7119,7 +7196,7 @@ fn los_request_save_game() {
 fn los_request_load_game() {
     Diff::new(entry!(0x006e_5c00, los_request::load_game(Ptr<_>, Ptr)))
         .by(los_common)
-        .goes_by_address(&[0x0084_54f0])
+        .goes_by_address(&[0x0084_54f0, 0x0069_cea0])
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             stand_ins(e);
@@ -7157,6 +7234,7 @@ fn cover_scalar_deleting_destructor() {
         e.map(0x011f_4000, 0x1000);
         vec![cover_request(e), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -9902,6 +9980,7 @@ fn pathfind_compute_path() {
         });
         vec![from, to, request]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -11198,6 +11277,7 @@ fn queue_obstacle_add() {
         obstacle_listeners::queue_obstacle_add(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_1c70)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -11218,6 +11298,7 @@ fn queue_obstacle_remove() {
         obstacle_listeners::queue_obstacle_remove(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_1c90)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -11636,6 +11717,7 @@ fn manager_pause() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -11665,6 +11747,7 @@ fn manager_resume() {
             lock_stubs(e);
             vec![impl_block(e, case.word(0))]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -12032,6 +12115,7 @@ fn obstacle_data_scalar_delete() {
         e.mem.set_u32(o, case.word(0));
         vec![o, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -12348,12 +12432,36 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0xfba0, a[0]);
         ret(0)
     });
-    e.register(0x0044_9f80, |e, a| {
-        log(e, 0x9f80, a[0]);
-        let interface = e.mem.u32(OM_CELL_IFACE);
-        e.mem.set_u32(interface, a[0]);
-        ret(interface)
-    });
+    if REAL_QUEUES.with(Cell::get) {
+        // `TlsGetValue`: the queue's TLS slot holds the interface in [`OM_CELL_IFACE`]; any other
+        // slot is the C runtime's, as [`thread_data`] answers it.
+        e.register(0x00fd_f044, |e, a| {
+            if a[0] == QUEUE_TLS_INDEX {
+                log(e, 0xf044, a[0]);
+                ret(e.mem.u32(OM_CELL_IFACE))
+            } else {
+                ret(FLS_GETTER)
+            }
+        });
+        // `InterlockedCompareExchange(target, new, expected)`, under the compare-and-swap.
+        e.register(0x00fd_f1bc, |e, a| {
+            log(e, 0xf1bc, a[0]);
+            log(e, 0xf1bc + 1, a[1]);
+            log(e, 0xf1bc + 2, a[2]);
+            let old = e.mem.u32(a[0]);
+            if old == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+            }
+            ret(old)
+        });
+    } else {
+        e.register(0x0044_9f80, |e, a| {
+            log(e, 0x9f80, a[0]);
+            let interface = e.mem.u32(OM_CELL_IFACE);
+            e.mem.set_u32(interface, a[0]);
+            ret(interface)
+        });
+    }
     e.register(0x0096_a2d0, |e, a| {
         log(e, 0xa2d0, a[0]);
         e.mem.set_u32(a[0], 0);
@@ -12371,29 +12479,35 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x4ee0, a[0]);
         ret(0)
     });
-    e.register(0x0044_91c0, |e, a| {
-        log(e, 0x91c0, a[0]);
-        log(e, 0x91c0 + 1, a[1]);
-        log(e, 0x91c0 + 2, a[2]);
-        if e.mem.u32(a[0]) == a[2] {
-            e.mem.set_u32(a[0], a[1]);
-            ret(1)
-        } else {
-            ret(0)
-        }
-    });
+    if !REAL_QUEUES.with(Cell::get) {
+        e.register(0x0044_91c0, |e, a| {
+            log(e, 0x91c0, a[0]);
+            log(e, 0x91c0 + 1, a[1]);
+            log(e, 0x91c0 + 2, a[2]);
+            if e.mem.u32(a[0]) == a[2] {
+                e.mem.set_u32(a[0], a[1]);
+                ret(1)
+            } else {
+                ret(0)
+            }
+        });
+    }
     // The interface manager constructor, the interface destroy, the batch free, the manager
     // release and the tasklet data store.
-    e.register(0x006c_73b0, |e, a| {
-        log(e, 0x73b0, a[0]);
-        log(e, 0x73b0 + 1, a[1]);
-        e.mem.set_u32(a[0], a[1]);
-        // A capacity near 2^31 (the wrap cases) would overflow the byte count; the entries the
-        // tests read are the first few, so cap the fixture allocation.
-        let entries = e.mem.alloc(a[1].saturating_mul(8).min(0x10000));
-        e.mem.set_u32(a[0] + 8, entries);
-        ret(a[0])
-    });
+    // The interface manager's constructor is the lock-free family's: it runs when the queues'
+    // lock-free callees do, and the queue tests never reach it.
+    if !REAL_QUEUES.with(Cell::get) {
+        e.register(0x006c_73b0, |e, a| {
+            log(e, 0x73b0, a[0]);
+            log(e, 0x73b0 + 1, a[1]);
+            e.mem.set_u32(a[0], a[1]);
+            // A capacity near 2^31 (the wrap cases) would overflow the byte count; the entries the
+            // tests read are the first few, so cap the fixture allocation.
+            let entries = e.mem.alloc(a[1].saturating_mul(8).min(0x10000));
+            e.mem.set_u32(a[0] + 8, entries);
+            ret(a[0])
+        });
+    }
     e.register(0x006c_75c0, |e, a| {
         log(e, 0x75c0, a[0]);
         log(e, 0x75c0 + 1, a[1]);
@@ -13338,6 +13452,7 @@ fn add_reference_obstacles() {
         let reference = ops_reference(e);
         vec![manager, reference]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -13377,6 +13492,7 @@ fn remove_reference_obstacles() {
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, navmeshes), (0, 2 - navmeshes)]);
         vec![manager, 0x44]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -13751,6 +13867,7 @@ fn door_opened() {
             e.mem.set_u32(OP_MAP, case.word(3));
             vec![ops_manager(e, 0), ops_reference(e)]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -13813,6 +13930,7 @@ fn replace_reference_obstacles() {
         ops_prepared_array(e, case.word(3));
         vec![manager, 0x44, ops_reference(e)]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -13858,6 +13976,8 @@ fn collect_node_obstacles() {
         e.mem.set_u32(array_slot, parr);
         vec![node, array_slot]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -14921,6 +15041,7 @@ fn pause_control_pause() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -14951,6 +15072,7 @@ fn pause_control_resume() {
         .family(&pathing::PATHING)
         .inputs(&[Input::Of(&[0, 1, 2, 3, u32::MAX])])
         .setup(pause_control_args)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -14984,6 +15106,7 @@ fn delete_from_secondary_base() {
             e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
             vec![w.mesh + 0x1c, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -15249,22 +15372,25 @@ fn obstacle_vertex_new() {
 }
 
 /// The vertex record of the cutter mesh's vertex 0 or 4, its flags at +3 and +4 unset (settled by the triangle
-/// list) or either set.
+/// list) or either set, or no block from the scrap heap (word 4), whose settled check reads the
+/// null block and stops.
 #[test]
 fn vertex_alloc() {
     Diff::new(entry!(0x006b_f3c0, scrap_records::vertex_alloc(Ptr, u16, u8, u8, u8) -> Ptr))
         .common()
         .reached()
         .plain(0x006b_f3c0)
+        .expect_stops(|case| case.word(4) != 0)
         .inputs(&[
             Input::Of(&[0, 4]),
             Input::Of(&[0, 0xff]),
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 2]),
+            Input::Flag,
         ])
         .setup(|e, case| {
             let c = cutter(e, [0, 0, 0], 0, [0; 4], LISTS[case.word(3) as usize]);
-            scrap_block(e, c.this, 0);
+            scrap_block(e, c.this, case.word(4));
             let (flag_3, flag_4) = [(0, 0), (7, 0), (0, 3)][case.word(2) as usize];
             vec![c.this, case.word(0), case.word(1), flag_3, flag_4]
         })
@@ -15291,6 +15417,7 @@ fn edge_new() {
             }
             vec![this, case.word(0), case.word(1), case.word(2)]
         })
+        .goes_by_address(&[0x0063_3c90])
         .run()
         .assert_same();
 }
@@ -15312,6 +15439,7 @@ fn edge_alloc() {
             scrap_block(e, this, case.word(0));
             vec![this, case.word(1), case.word(2), case.word(3)]
         })
+        .goes_by_address(&[0x0063_3c90])
         .run()
         .assert_same();
 }
@@ -15402,6 +15530,7 @@ fn portal_edge_swap_reallocate() {
             });
             vec![0, case.word(0), case.word(1)]
         })
+        .goes_by_address(&[0x0042_f5d0])
         .run()
         .assert_same();
 }
@@ -15493,6 +15622,7 @@ fn pointer_array_add() {
         });
         vec![array(e, 0x5000, case.word(0), 0), case.word(1)]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -15544,6 +15674,7 @@ fn pointer_map_get() {
             e.mem.set_u32(out, 0x1111);
             vec![this, case.word(0), out]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -16191,8 +16322,10 @@ fn bounds_stubs(e: &mut Engine) {
     logged(
         e,
         &[
-            0x0049_f1c0,
-            0x0049_f1f0,
+            // The point array's set-up and clear, which its constructor and destructor (the scene
+            // family's) call.
+            0x0049_f990,
+            0x0084_54f0,
             0x005e_fc90,
             0x0072_ba80,
             0x0049_f8f0,
@@ -16581,6 +16714,7 @@ fn bounds_offset() {
             let (b, p) = swept_bounds(e, case);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16602,6 +16736,7 @@ fn bounds_offset_fixed() {
             let (b, p) = fixed_bounds(e, case.word(0), case.word(1) != 0);
             vec![b, e.mem.alloc(0xc), p]
         })
+        .goes_by_address(&[0x0040_1050])
         .run()
         .assert_same();
     }
@@ -16692,6 +16827,7 @@ fn bounds_save() {
             let b = bounds_at(e, [ONE, TWO, 0], [TEN, TEN, FOUR], case.word(1) != 0);
             vec![b, e.mem.alloc(0x80)]
         })
+        .goes_by_address(&[0x0040_1460, 0x0040_1050])
         .run()
         .assert_same();
 }
@@ -16972,6 +17108,10 @@ fn hand_range_mesh(e: &mut Engine) -> u32 {
     mesh
 }
 
+/// The cutter's edge list, an array whose size is at [`ARRAY_SIZE_AT`].
+const CUTTER_EDGES: u32 = 0x30;
+const ARRAY_SIZE_AT: u32 = 8;
+
 /// An obstacle cutter and its vertex records.
 struct Cutter {
     this: u32,
@@ -17043,7 +17183,7 @@ fn cutter(
     e.mem.set_u32(this + 4, data);
     e.mem.set_u32(this + 8, holder);
     bounds_array(e, this + 0x1c, record_words, 5, 5);
-    bounds_array(e, this + 0x30, edges, 3, 3);
+    bounds_array(e, this + CUTTER_EDGES, edges, 3, 3);
     let c = Cutter { this, records };
     cutter_point_passes(e, &c, 0);
     c
@@ -17209,7 +17349,8 @@ const EDGE_FOURTHS: [[u32; 3]; 4] = [
 
 /// The edge cases' words: the pair (word 0: records 0 and 1, 1 and 0, 0 and 2, 0 and 3, 3 and 0),
 /// record 0's flags (word 1: none, +2, +6, both), the other record's (word 2: none, +2, +6), vertex
-/// 3 (word 3, [`EDGE_FOURTHS`]) and the triangle list (word 4).
+/// 3 (word 3, [`EDGE_FOURTHS`]), the triangle list (word 4) and the edge list's size (word 5: the
+/// cutter's three edges, or empty).
 fn edge_case_args(e: &mut Engine, case: &Case) -> Vec<u32> {
     let fourth = EDGE_FOURTHS[case.word(3) as usize];
     let pairs = [(0, 1), (1, 0), (0, 2), (0, 3), (3, 0)];
@@ -17228,6 +17369,8 @@ fn edge_case_args(e: &mut Engine, case: &Case) -> Vec<u32> {
         2 => e.mem.set_u8(other + 6, 1),
         _ => {}
     }
+    e.mem
+        .set_u32(c.this + CUTTER_EDGES + ARRAY_SIZE_AT, case.word(5));
     vec![c.this, c.records[a], c.records[b]]
 }
 
@@ -17243,8 +17386,9 @@ fn obstacle_edge_is_clear() {
             Input::Of(&[0, 1, 2]),
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[1, 2]),
+            Input::Of(&[3, 0]),
         ])
-        .max_cases(512)
+        .max_cases(5 * 4 * 3 * 4 * 2 * 2)
         .setup(edge_case_args)
         .run()
         .assert_same();
@@ -17384,6 +17528,20 @@ fn bounds_and_cutter_branches_are_reached() {
 
 use engine_typed::extra_data::EXTRA_DATA;
 use engine_typed::pathing::layout::SimpleArray;
+
+/// The game update and scene families' functions these tests reach through `typed_call!`: their own
+/// tests run them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0045_38a0,
+    0x0045_38c0,
+    0x0045_3980,
+    0x0045_cbc0,
+    0x0046_ffb0,
+    0x0047_0470,
+    0x0049_f1c0,
+    0x0049_f1f0,
+    0x004b_0460,
+];
 
 /// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
 #[test]
@@ -17653,6 +17811,7 @@ fn delete_fwd_3a50() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -17668,6 +17827,7 @@ fn delete_fwd_3880() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -18773,6 +18933,7 @@ fn close_point_delete() {
         e.map(0x011f_4000, 0x1000);
         vec![e.mem.alloc(0xb8), case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -18834,6 +18995,7 @@ fn flee_delete() {
             e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xb4), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -18967,6 +19129,7 @@ fn hide_delete() {
             e.register(0x00aa_1460, |_, _| Ret::default());
             vec![e.mem.alloc(0xdc), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -19096,6 +19259,7 @@ fn opt_delete() {
             e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xc0), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -19856,6 +20020,7 @@ fn cm_new() {
         }
         vec![e.mem.alloc(0x10c)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19910,6 +20075,8 @@ fn cm_delete() {
         e.mem.set_u32(this + 0x108, case.word(3));
         vec![this, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -19941,6 +20108,7 @@ fn cm_dtor() {
             e.mem.set_u32(this + 0x108, case.word(2));
             vec![this]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -20008,6 +20176,7 @@ fn cm_copy_new() {
         e.mem.set_u8(source + 0xe0, case.word(2) as u8);
         vec![e.mem.alloc(0x10c), source]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -20218,6 +20387,7 @@ fn cm_load() {
         e.mem.set_u32(buffer, buffer_vt);
         vec![this, buffer]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -21508,18 +21678,21 @@ fn pb_path_case(
     let from = request + 0xc;
     let to = request + 0x34;
     let world = e.mem.alloc(0x100);
-    let cell = e.mem.alloc(0x100);
-    for (location_cell, space) in [(cell, from_space), (cell + 0x80 * cell_delta, to_space)] {
+    let cell = e.mem.alloc(2 * CELL_SIZE);
+    let other_cell = cell + CELL_SIZE * cell_delta;
+    for (location_cell, space) in [(cell, from_space), (other_cell, to_space)] {
         e.mem.set_u32(location_cell + 0x24, u32::from(space == 0));
-        e.mem
-            .set_u32(location_cell + 0x20, if space == 0 { 0 } else { world });
+        e.mem.set_u32(
+            location_cell + CELL_WORLD_SPACE,
+            if space == 0 { 0 } else { world },
+        );
     }
     e.mem
         .set_u32(from + 0x1c, if from_space == 0 { 0 } else { world });
     e.mem
         .set_u32(to + 0x1c, if to_space == 0 { 0 } else { world });
     e.mem.set_u32(from + 0x18, cell);
-    e.mem.set_u32(to + 0x18, cell + 0x80 * cell_delta);
+    e.mem.set_u32(to + 0x18, other_cell);
     (this, request, solution)
 }
 
@@ -21643,6 +21816,7 @@ fn pb_build() {
         pathbuilder::build_between_infos(Ptr<_>, u32, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x006c_8f50)
     .translation_calls_plainly(&tds_plain(0x006f_3460))
     // `006b7850` is reached both plainly (`006b77e0`, unlogged, so its callee `0084e3a0` stays
@@ -21677,6 +21851,7 @@ fn pb_build() {
         e.map(0, 0x1000);
         vec![this, case.word(0), case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -23347,6 +23522,7 @@ fn ls_delete() {
             let this = e.mem.alloc(0x60);
             vec![this, case.word(0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -23390,6 +23566,7 @@ fn ls_load() {
         let file = e.mem.alloc(0x300);
         vec![this, data, file, case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -24324,11 +24501,15 @@ fn sol_stubs(e: &mut Engine) {
         log(e, 0x401030, a[0]);
         ret(0)
     });
-    e.register(0x00aa_1460, |e, a| {
-        log(e, 0xaa1460, a[0]);
-        log(e, 0xaa1460 + 1, a[1]);
-        ret(0)
-    });
+    gamebryo_heap(
+        e,
+        |_, _| ret(0),
+        |e, a| {
+            log(e, 0xaa1460, a[1]);
+            log(e, 0xaa1460 + 1, a[3]);
+            ret(0)
+        },
+    );
     // Placement new answers its second word.
     e.register(0x004f_f7e0, |e, a| {
         log(e, 0x4ff7e0, a[0]);
@@ -24470,6 +24651,7 @@ fn sol_scalar_delete() {
             case.word(0),
         ]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -25887,7 +26069,6 @@ fn tds_stand_ins(e: &mut Engine) {
     e.register(0x0040_fca0, |_, _| ret(0));
     e.register(0x005c_3420, |_, a| ret(a[0].wrapping_add(4)));
     e.register(0x0058_8270, |_, _| ret(0));
-    e.register(0x0054_db50, |_, _| ret(0));
     e.register(0x0056_8e50, |_, _| ret(0));
     e.register(0x0043_a320, |_, _| ret(0));
     e.register(0x0043_a2b0, |_, _| ret(0));
@@ -26497,6 +26678,7 @@ fn tds_search_run() {
         let (search, points, links) = tds_loop_case(e, case, case.word(0));
         vec![search, points, links, u32::from(case.word(1) != 0)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -26552,6 +26734,7 @@ fn tds_build_node_path() {
                 case.word(4),
             ]
         })
+        .goes_by_address(&[0x00b0_0a00])
         .run()
         .assert_same();
     }
@@ -26587,6 +26770,9 @@ fn tds_get_node_connections() {
             teleport_door::get_node_connections(Ptr, u32, Ptr) -> bool
         ))
         .common()
+        .cell_refs()
+        // The door walk reads the cell's list in place where its translation asks `009604f0`.
+        .ignore_calls(&[0x0096_04f0])
         .by(base)
         .plain(0x006f_36d0)
         .translation_calls_plainly(&tds_plain(0x006f_36d0))
@@ -26612,10 +26798,12 @@ fn tds_get_node_connections() {
                     e.mem.set_u8(node + 8, 1);
                     e.mem.set_u32(node + 0xc, 0x4000);
                 }
-                // Gather only, cell node.
+                // Gather only, cell node: a cell without doors.
                 1 => {
+                    cell_lock_stand_ins(e);
                     e.mem.set_u8(node + 8, 0);
-                    e.mem.set_u32(node + 0x10, 0x5000);
+                    let cell = cell(e, false);
+                    e.mem.set_u32(node + 0x10, cell);
                 }
                 // A full door run in lock mode 2 (locked: the penalty applies).
                 2..=5 => {
@@ -27063,6 +27251,7 @@ fn r6f5_distant_block_dtor() {
         .common()
         .family(&DISTANT_TERRAIN)
         .plain(0x006f_5370)
+        .goes_by_address(&[0x00a6_1cd0])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]), Input::Flag])
         .setup(|e, case| {
             r6f5_stand_ins(e);
@@ -27821,6 +28010,7 @@ fn losm_scalar_deleting_dtor() {
         e.mem.set_u32(map + 8 + 8, table);
         vec![map, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -28019,6 +28209,7 @@ fn losm_debug_geometry() {
             e.mem.set_u32(map + 0x48, case.word(0));
             vec![map]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -28434,6 +28625,7 @@ fn losg_grid_map_scalar_deleting_dtor() {
         let map = los22_grid_map(e, &[(0x41, grid)]);
         vec![map, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -29553,6 +29745,7 @@ fn infos_run() {
         e.mem.set_u32(this + 0x2048, best);
         vec![this, case.word(0), case.word(1), case.word(2)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -29611,6 +29804,7 @@ fn infos_run_from_locations() {
             case.word(11),
         ]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -31579,6 +31773,7 @@ fn fn_006d2c80_covered_move() {
         e.mem.set_u32(node + 4, request + 0x34); // the node's location: the destination
         vec![request, solution]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -32330,6 +32525,8 @@ fn safe_straight_line_path_point() {
     .family(&EXTRA_DATA)
     .plain(0x006d_3780)
     .ignore_calls(&[0x0042_fd70])
+    // `TESObjectREFR::GetScale`, the cell references' (their test runs it).
+    .goes_by_address(&[0x0056_7400])
     .inputs(&inputs1(&[Input::F32, Input::Of(&[0, 1])]))
     .float_sweep(FLOAT_SWEEP)
     .setup(|e, case| {
@@ -32795,6 +32992,7 @@ fn pathfind_paths_build_low_path() {
         embed_array(e, path + 0x10, 0, 0, 0);
         vec![from, to, path, case.word(3), case.word(4)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -33016,6 +33214,7 @@ fn pathfind_paths_navmesh_path_5490() {
             e.mem.alloc(0x10), // an out_path array header (vtable filled below)
         ]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -33450,7 +33649,7 @@ fn find_closest_point_on_navmesh() {
             // Bit 0: the frame location gets an info; bit 1: resolve-closest answers yes.
             e.mem.set_u32(QFLAGS, case.word(0) & 3);
             let c = cell(e, case.word(1) & 1 == 1);
-            let ws = e.mem.u32(c + 0x20);
+            let ws = e.mem.u32(c + CELL_WORLD_SPACE);
             vec![ws, c, case_point(e, case, 2), outs(e)]
         })
         .run()
@@ -33518,7 +33717,7 @@ fn find_point_on_nav_mesh() {
             e.register_double(0x0069_7670, |e, _| ret((e.mem.u32(QFLAGS) >> 3) & 1));
             e.mem.set_u32(QFLAGS, case.word(0) & 0xf);
             let c = cell(e, case.word(0) & 8 == 0);
-            let ws = e.mem.u32(c + 0x20);
+            let ws = e.mem.u32(c + CELL_WORLD_SPACE);
             vec![ws, c, case_point(e, case, 1), bits(case, 4), outs(e)]
         })
         .run()
@@ -34014,6 +34213,7 @@ fn entity_removed() {
         Input::Of(&[0, 1, 2, 3]),
     ])
     .setup(|e, case| callback_setup(e, case, true))
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34051,6 +34251,7 @@ fn reference_obstacle_array_scalar_delete() {
         let this = e.mem.alloc(0x1c);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -34114,6 +34315,7 @@ fn remove_obstacle_for_reference() {
         reference_obstacle_array(e, OM_CELL_PREPARED, [(1, case.word(3)), (0, 1)]);
         vec![manager, ops_reference(e)]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34145,6 +34347,7 @@ fn on_door_close() {
             map_stand_in(e, manager + 0x110, MAP_HASH_OM, case.word(2) & 1 != 0);
             vec![manager, ops_reference(e)]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -34183,6 +34386,7 @@ fn on_obstacle_lost3d() {
         map_stand_in_keyed(e, manager + 0xe0, MAP_HASH_OM, case.word(0) != 0, 0x5000);
         vec![manager, 0x5000]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34328,6 +34532,7 @@ fn manager_delete() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34366,6 +34571,7 @@ fn manager_initialize() {
             });
             vec![e.mem.alloc(0x1a4)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0a80, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -34382,6 +34588,7 @@ fn check_tasklet_group() {
             e.register_double(0x00b0_0ae0, move |_, _| ret(check));
             vec![e.mem.alloc(0x20)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0ae0])
         .run()
         .assert_same();
 }
@@ -34399,6 +34606,8 @@ fn manager_release() {
             fill_form_id_map(e, m + 0x1c, parr, case.word(1) != 0);
             vec![m]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0, 0x00b0_0c20])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -34416,6 +34625,7 @@ fn flush_tasklet_group() {
         batch24c_stubs(e);
         vec![e.mem.alloc(0x20)]
     })
+    .goes_by_address(&[0x00b0_0a00, 0x00b0_0bc0])
     .run()
     .assert_same();
 }
@@ -34447,6 +34657,7 @@ fn clear_all_obstacles() {
         fill_form_id_map(e, manager + 0x1c, parr, case.word(0) != 0);
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34482,6 +34693,7 @@ fn handle_queued_refs_to_add() {
         }
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34513,6 +34725,8 @@ fn handle_queued_refs_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34537,6 +34751,7 @@ fn enable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34561,6 +34776,7 @@ fn disable_queued_navmeshes() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34569,6 +34785,7 @@ fn disable_queued_navmeshes() {
 fn drain_add_queue() {
     Diff::new(entry!(0x006c_49e0, obstacle_manager::drain_add_queue(Ptr)))
         .common()
+        .queues()
         .plain(0x006c_49e0)
         .inputs(&[
             Input::Of(&[0, 1, 2]),
@@ -34592,6 +34809,7 @@ fn drain_add_queue() {
             queue_values_at(e, manager + 0x60, case.word(0), e.mem.u32(OM_POP));
             vec![manager]
         })
+        .goes_by_address(&[0x006e_5cc0])
         .run()
         .assert_same();
 }
@@ -34614,11 +34832,7 @@ fn moved_setup(e: &mut Engine, pos_x: u32) -> (u32, u32) {
 /// [`OM_CELL_IFACE`] owning `q`.
 fn queue_values_at(e: &mut Engine, q: u32, count: u32, value: u32) {
     om_queue_at(e, q);
-    let interface = e.mem.alloc(0x14);
-    let slots = e.mem.alloc(8);
-    e.mem.set_u32(interface + 4, slots);
-    e.mem.set_u32(interface + 8, slots + 4);
-    e.mem.set_u32(OM_CELL_IFACE, interface);
+    queue_interface(e, q);
     let mut node = e.mem.u32(q + 4);
     for _ in 0..count {
         let next = e.mem.alloc(8);
@@ -34636,6 +34850,7 @@ fn drain_remove_queue() {
         obstacle_manager::drain_remove_queue(Ptr)
     ))
     .common()
+    .queues()
     .plain(0x006c_4ad0)
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1]), Input::Word])
     .setup(|e, case| {
@@ -34650,6 +34865,7 @@ fn drain_remove_queue() {
         queue_values_at(e, manager + 0xa0, case.word(0), e.mem.u32(OM_POP));
         vec![manager]
     })
+    .goes_by_address(&[0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -34788,6 +35004,7 @@ fn hand_tasks_on() {
             e.mem.set_u32(manager + 0x128, 0x5678);
             vec![manager]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -34859,6 +35076,7 @@ fn handle_doors_to_remove() {
         }
         vec![manager]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -34920,6 +35138,7 @@ fn get_cell_list_for_obstacle() {
         obstacle_space::get_cell_list_for_obstacle(u32, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x006c_1ea0)
     .inputs(&[
         Input::Of(&[0, 1]),
@@ -34931,10 +35150,10 @@ fn get_cell_list_for_obstacle() {
     ])
     .setup(|e, case| {
         batch24c_stubs(e);
-        let cell = e.mem.alloc(0x30);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell + 0x24, case.word(1));
         let world = e.mem.alloc(8);
-        e.mem.set_u32(cell + 0x20, world);
+        e.mem.set_u32(cell + CELL_WORLD_SPACE, world);
         e.mem
             .set_u32(OM_CELL_CURRENT, if case.word(0) == 0 { 0 } else { cell });
         let coord_cell = e.mem.alloc(0x30);
@@ -35150,6 +35369,7 @@ fn manager_update() {
             batch24c_stubs(e);
             vec![update_manager(e, case)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -35171,6 +35391,7 @@ fn run_update_cycle() {
             e.mem.set_u32(pm + 0xc24, 2);
             vec![obstacle_manager(e, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -35374,6 +35595,7 @@ fn draw_obstacles() {
             }
             vec![manager, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -35478,6 +35700,7 @@ fn queue_task() {
             e.mem.set_u32(task, vt);
             vec![obstacle_manager(e, 0), task]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -35553,6 +35776,7 @@ fn tasklet_group_add() {
             });
             vec![e.mem.alloc(8), case.word(0), u32::from(case.word(1) as u8)]
         })
+        .goes_by_address(&[0x00b0_0a00, 0x00b0_0b40])
         .run()
         .assert_same();
 }
@@ -36293,12 +36517,27 @@ fn scrap_cell_array_scalar_deleting_dtor() {
 fn queue_test_block(e: &mut Engine) -> u32 {
     let q = e.mem.alloc(0x40);
     om_queue_at(e, q);
+    queue_interface(e, q);
+    q
+}
+
+/// The TLS slot of the queues' interface managers when their lock-free callees run.
+const QUEUE_TLS_INDEX: u32 = 0x2a;
+
+/// The thread interface of the queue at `q`, in [`OM_CELL_IFACE`], with its protected-node slots.
+/// When the queues' lock-free callees run ([`REAL_QUEUES`]), its first word is the queue and the
+/// queue's interface manager names [`QUEUE_TLS_INDEX`], where `TlsGetValue` finds it.
+fn queue_interface(e: &mut Engine, q: u32) {
     let interface = e.mem.alloc(0x14);
     let slots = e.mem.alloc(8);
     e.mem.set_u32(interface + 4, slots);
     e.mem.set_u32(interface + 8, slots + 4);
     e.mem.set_u32(OM_CELL_IFACE, interface);
-    q
+    if REAL_QUEUES.with(Cell::get) {
+        e.mem.set_u32(interface, q);
+        let manager = e.mem.u32(q + 0x14);
+        e.mem.set_u32(manager + 4, QUEUE_TLS_INDEX);
+    }
 }
 
 #[test]
@@ -36341,6 +36580,7 @@ fn queue_allocate_interface() {
 fn queue_push() {
     Diff::new(entry!(0x006c_5ff0, lock_free_queue::push(Ptr, u32)))
         .common()
+        .queues()
         .plain(0x006c_5ff0)
         .inputs(&[Input::Word])
         .setup(|e, case| {
@@ -36374,6 +36614,7 @@ fn queue_pop_setup(e: &mut Engine, full: bool) -> (u32, u32) {
 fn queue_pop() {
     Diff::new(entry!(0x006c_6030, lock_free_queue::pop(Ptr, u32) -> bool))
         .common()
+        .queues()
         .plain(0x006c_6030)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
@@ -36423,6 +36664,7 @@ fn queue_interface_push() {
         lock_free_queue::interface_push(Ptr, u32)
     ))
     .common()
+    .queues()
     .plain(0x006c_6e60)
     .inputs(&[Input::Word])
     .setup(|e, case| {
@@ -36443,6 +36685,7 @@ fn queue_interface_push() {
 fn queue_interface_pop() {
     Diff::new(entry!(0x006c_6fe0, lock_free_queue::interface_pop(Ptr, u32) -> bool))
         .common()
+        .queues()
         .plain(0x006c_6fe0)
         .inputs(&[Input::Of(&[0, 1])])
         .setup(|e, case| {
@@ -36915,6 +37158,7 @@ fn pb26_build_nav_mesh_info_path() {
         }
         vec![this, case.word(0), case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -36942,6 +37186,7 @@ fn pb26_build_teleport_door_path() {
         }
         vec![this]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -37022,6 +37267,7 @@ fn pb26_build_nav_mesh_info_path_in_space() {
         };
         vec![this, start, goal, space, door]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -37395,6 +37641,7 @@ fn pb26_build_navmesh_part() {
         let goal = request + 0x34;
         vec![this, start, goal, case.word(2), case.word(3)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -38780,6 +39027,7 @@ fn navmesh_scalar_delete() {
         e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
         vec![w.mesh, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -38803,13 +39051,13 @@ fn navmesh_destroy() {
 fn navmesh_parent_space() {
     Diff::new(entry!(0x0068_ef70, navmesh::parent_space(Ptr<_>) -> Ptr))
         .common()
+        .cell_refs()
         .inputs(&[Input::Flag, Input::Word])
         .setup(|e, case| {
             stand_ins(e);
             let mesh = e.mem.alloc(0x108);
-            let cell = e.mem.alloc(0x28);
-            // The world space `0054ddd0` answers for the cell.
-            e.mem.set_u32(cell + 0x20, case.word(1));
+            let cell = e.mem.alloc(CELL_SIZE);
+            e.mem.set_u32(cell + CELL_WORLD_SPACE, case.word(1));
             e.mem
                 .set_u32(mesh + 0x24, if case.word(0) == 0 { 0 } else { cell });
             vec![mesh]
@@ -38974,6 +39222,7 @@ fn navmesh_check_mesh() {
         navmesh::check_mesh(Ptr<_>, u32) -> bool
     ))
     .common()
+    .cell_refs()
     .plain(0x0068_f6d0)
     .inputs(&[
         Input::Flag, // the parent cell's world space matches the portal's (0x04000000)
@@ -38990,10 +39239,10 @@ fn navmesh_check_mesh() {
             e.mem.set_u32(cell_vt + slot, VT_FN + slot);
         }
         e.register(VT_FN + 0x90, |_, _| Ret::default());
-        let cell = e.mem.alloc(0x28);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell, cell_vt);
         e.mem.set_u32(
-            cell + 0x20,
+            cell + CELL_WORLD_SPACE,
             if case.word(0) == 0 {
                 0x0400_0000
             } else {
@@ -39027,6 +39276,7 @@ fn navmesh_check_neighbour_cells() {
         navmesh::check_neighbour_cells(Ptr<_>) -> bool
     ))
     .common()
+    .cell_refs()
     .inputs(&[Input::Flag, Input::Flag, Input::Flag])
     .setup(|e, case| {
         stand_ins(e);
@@ -39034,9 +39284,9 @@ fn navmesh_check_neighbour_cells() {
         let w = world(e);
         // The parent cell: x = 3, y = 4 (the `00544c30`/`00544c60` stand-ins), exterior or
         // interior by the first flag, with a world space.
-        let cell = e.mem.alloc(0x28);
+        let cell = e.mem.alloc(CELL_SIZE);
         e.mem.set_u32(cell, 0x304);
-        e.mem.set_u32(cell + 0x20, 0x6000);
+        e.mem.set_u32(cell + CELL_WORLD_SPACE, 0x6000);
         e.mem.set_u32(cell + 0x24, case.word(0) & 1);
         e.register_double(0x0059_bb30, move |_, _| ret(cell));
         e.mem.set_u32(w.mesh + 0x24, cell);
@@ -40985,6 +41235,7 @@ fn refresh_los_grid_map() {
             let locations = array(e, w.location, 1, 1);
             vec![slot, locations, 0]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -41588,6 +41839,7 @@ fn profile_pathing() {
             let _ = w;
             vec![cell, position, case.word(0), case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     }
@@ -42767,9 +43019,11 @@ fn loc_stubs(e: &mut Engine) {
 
 /// The cell branch of `location::setup_data` reaches the info map's cell lookup
 /// (`006b77e0`), whose translation calls `006b7850`/`006b78b0` plainly, and the map's
-/// `00853130` lookup takes a stack local the native side may place differently.
+/// `00853130` lookup takes a stack local the native side may place differently; both ask the
+/// cell references family for the cell's world space.
 fn loc_cell_branch(d: Diff) -> Diff {
-    d.translation_calls_plainly(&[0x006b_7850, 0x006b_78b0])
+    d.cell_refs()
+        .translation_calls_plainly(&[0x006b_7850, 0x006b_78b0])
         .ignore_calls(&[0x006b_78b0])
         .local_at(0x0085_3130, 2, 4)
 }
@@ -42878,10 +43132,10 @@ fn loc_bounds(e: &mut Engine, holds: bool) -> u32 {
     bounds_at(e, min, max, false)
 }
 
-/// A fresh cell's worldspace (the word at the cell's +0x20).
+/// A fresh cell's worldspace.
 fn ws_of(e: &mut Engine) -> u32 {
     let c = cell(e, false);
-    e.mem.u32(c + 0x20)
+    e.mem.u32(c + CELL_WORLD_SPACE)
 }
 
 /// The exe's double constants the batch-23 location functions read, mapped and set.
@@ -42922,7 +43176,7 @@ fn loc_new_from_reference() {
         let p = point(e, [ONE, TWO, TEN]);
         let r = loc_reference(e, p);
         let c = cell(e, false);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         match case.word(0) {
             0 => {
                 e.mem.set_u32(CASE_BLK + 8, c);
@@ -42993,7 +43247,7 @@ fn loc_new_at_reference() {
         let p = point(e, [ONE, TWO, TEN]);
         let r = loc_reference(e, p);
         let c = cell(e, false);
-        let ws = e.mem.u32(c + 0x20);
+        let ws = e.mem.u32(c + CELL_WORLD_SPACE);
         if case.word(0) == 0 {
             e.mem.set_u32(CASE_BLK + 8, c);
             e.mem.set_u32(CASE_BLK + 0xc, ws);
@@ -43051,7 +43305,7 @@ fn loc_new_at_world_space() {
         let ws = if case.word(0) == 0 {
             0
         } else {
-            e.mem.u32(c + 0x20)
+            e.mem.u32(c + CELL_WORLD_SPACE)
         };
         vec![raw_location(e), p, ws]
     })
@@ -43168,7 +43422,8 @@ fn loc_new_from_world_location() {
         point_at(e, wl, [ONE, TWO, TEN]);
         let c = cell(e, false);
         e.mem.set_u32(CASE_BLK + 0x18, 0);
-        e.mem.set_u32(CASE_BLK + 0x1c, e.mem.u32(c + 0x20));
+        e.mem
+            .set_u32(CASE_BLK + 0x1c, e.mem.u32(c + CELL_WORLD_SPACE));
         let _ = case;
         vec![raw_location(e), wl]
     })
@@ -43493,6 +43748,7 @@ fn loc_clear_triangle() {
 
 #[test]
 fn loc_resolve_closest() {
+    static GROUND_HEIGHTS: AtomicU32 = AtomicU32::new(0);
     Diff::new(entry!(
         0x006d_dc00,
         location::resolve_closest(Ptr<_>) -> bool
@@ -43500,6 +43756,8 @@ fn loc_resolve_closest() {
     .common()
     .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_dc00)
+    // The water height is the game update family's; its own tests run it.
+    .goes_by_address(&[0x0045_cbc0])
     .by(loc_cell_branch)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -43510,14 +43768,33 @@ fn loc_resolve_closest() {
         loc_double_globals(e);
         let w = world(e);
         loc_map_inner(e);
-        // The ground height 8.0; the edge record present for cases 2 and 3.
-        e.mem.set_u64(CASE_BLK + 0x40, 8.0f64.to_bits());
+        // The ground height 8.0, or 170.0 for case 3; the edge record present for cases 2 and 3.
+        let ground = if case.word(0) == 3 { 170.0f64 } else { 8.0 };
+        e.mem.set_u64(CASE_BLK + 0x40, ground.to_bits());
         e.mem.set_u32(CASE_BLK + 0x48, u32::from(case.word(0) >= 2));
         e.mem.set_u32(CASE_BLK + 0x4c, ONE);
         e.mem.set_u32(CASE_BLK + 0x50, TWO);
         e.mem.set_u32(CASE_BLK + 0x54, TEN);
         let info = loc_info(e, w.mesh, false, 0, &[]);
         let list = loc_list(e, &[info]);
+        // The set-up `006dd280` replaces the location's list with the info map's answer, and
+        // keeps it as a list only with two entries: that is what reaches the height at 006dde8b.
+        // In case 3 the second candidate, nearer but 181 units above its triangle, is taken only
+        // because the position is within 25 units of the ground height.
+        let second = if case.word(0) == 3 {
+            loc_info(e, w.other, false, 0, &[])
+        } else {
+            info
+        };
+        let two = loc_list(e, &[info, second]);
+        let map = e.mem.u32(e.mem.u32(0x011d_ea10) + 0x10);
+        let inner = e.mem.u32(map + 0x2c + 0x10);
+        e.mem.set_u32(inner + 0x10, two);
+        e.register(0x0045_cbc0, |e, a| {
+            log(e, 0x45cbc0, a[1]);
+            GROUND_HEIGHTS.fetch_add(1, Ordering::Relaxed);
+            ret_f(f64::from_bits(e.mem.u64(CASE_BLK + 0x40)))
+        });
         let (info_f, list_f, cell, ws) = match case.word(0) {
             // An info and a triangle already: true at once.
             0 => (info, 0, 0, 0),
@@ -43530,20 +43807,20 @@ fn loc_resolve_closest() {
             _ => (0, 0, 0, 0),
         };
         let triangle = if case.word(0) == 0 { 2 } else { 0xffff };
-        vec![loc_at(
-            e,
-            [ONE, TWO, HALF],
-            info_f,
-            list_f,
-            cell,
-            ws,
-            0,
-            triangle,
-            0,
-        )]
+        let p = if case.word(0) == 3 {
+            [25.0f32.to_bits(), (-5.0f32).to_bits(), 181.0f32.to_bits()]
+        } else {
+            [ONE, TWO, HALF]
+        };
+        vec![loc_at(e, p, info_f, list_f, cell, ws, 0, triangle, 0)]
     })
     .run()
     .assert_same();
+    assert_ne!(
+        GROUND_HEIGHTS.load(Ordering::Relaxed),
+        0,
+        "006dde8b's height is never reached"
+    );
 }
 
 #[test]
@@ -44661,6 +44938,7 @@ fn req_scalar_delete() {
             req_base_stubs(e);
             vec![e.mem.alloc(0xb0), cw(case, 1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -45010,6 +45288,8 @@ fn req_create_pathing_request() {
         e.mem.set_u32(0x0101_3d84, 500.0f32.to_bits());
         vec![cw(case, 0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -45080,6 +45360,7 @@ fn req_load_game() {
             e.mem.write(buffer + 0x40, &[0xa5; 0xc0]);
             vec![this, buffer]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -45149,6 +45430,7 @@ fn req_avoid_array_derived_delete() {
         req_base_stubs(e);
         vec![e.mem.alloc(0x18), cw(case, 1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -45209,6 +45491,7 @@ fn req_scalar_delete_3a50() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18), cw(case, 1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -45565,6 +45848,7 @@ fn slos_build_node_path() {
         point_at(e, request + 0x38, [TWO, TWO, TWO]);
         vec![this, request, start, cw(case, 0), cw(case, 1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -47208,6 +47492,8 @@ fn add_obstacle() {
         }
         vec![w.mesh, obstacle, data]
     })
+    .family(&engine_typed::animation::ANIMATION)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -48068,6 +48354,7 @@ fn obstacle_map_copy() {
         undo_array(e, this, case.word(0), 0, 0);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
     .run()
     .assert_same();
 }
@@ -48100,6 +48387,7 @@ fn undo_apply_for_key() {
         let context = e.mem.alloc(0x20);
         vec![mesh, case.word(1), context]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48123,6 +48411,7 @@ fn undo_index_of_form() {
         undo_array(e, mesh, case.word(0), 0, 0x111);
         vec![mesh, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -48148,6 +48437,7 @@ fn undo_record_for_key() {
         let out = e.mem.alloc(4);
         vec![mesh, case.word(1), out]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -49239,6 +49529,7 @@ fn oc_cutter_add_obstacle() {
             ];
             vec![cutter_world(e, case, &points)]
         })
+        .family(&engine_typed::animation::ANIMATION)
         .run()
         .assert_same();
     }
@@ -49473,6 +49764,7 @@ fn oc_undo_scalar_delete() {
         let undo = oc_undo(e);
         vec![undo, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -50057,6 +50349,7 @@ fn oc_join_flagged_vertices() {
         oc_set_words(e, this + 0x1c, &words);
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50131,6 +50424,7 @@ fn oc_close_triangles() {
         oc_set_words(e, this + 0x30, &edges);
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50228,6 +50522,7 @@ fn oc_build_border_edges() {
         let _ = case;
         vec![this]
     })
+    .family(&engine_typed::animation::ANIMATION)
     .run()
     .assert_same();
 }
@@ -50523,6 +50818,7 @@ fn oc_split_edges() {
                 // run for real, from the cutter's scrap heap.
                 vec![this]
             })
+            .family(&engine_typed::animation::ANIMATION)
             .run()
             .assert_same();
     }
@@ -50684,6 +50980,7 @@ fn oc_split_nav_mesh() {
             });
             vec![this, mesh, obstacle_slot, portals]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -51984,6 +52281,7 @@ fn b28_run_pov_search() {
             e.call(0x006a_18b0, &[this + 0x20e8]);
             vec![this, start, goal, triangles, request, solution]
         })
+        .goes_by_address(&[0x00b0_0a00])
         .run()
         .assert_same();
     }
@@ -52042,6 +52340,7 @@ fn b28_run_search() {
         let links = array(e, links_data, 1, 0x40);
         vec![this, nodes, links, case.word(1)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -53451,6 +53750,7 @@ fn pov29_get_node_connections() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -53656,6 +53956,50 @@ fn pov29_link_to_goal() {
         .assert_same();
 }
 
+/// `pov29_link_to_goal` on an under-water search (+0x2078) whose last node is the start POV, so
+/// the tangents exist and 006b1c4a's water arm runs; word 10 makes the water height a NaN. A
+/// stand-in's float reaches both sides through `ST0`, so a signalling NaN arrives quiet on both.
+#[test]
+fn pov29_link_to_goal_under_water() {
+    Diff::new(entry!(0x006b_1970, smoother_pov::link_to_goal(Ptr) -> bool))
+        .common()
+        .plain(0x006b_1970)
+        .inputs(&inputs(&[
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::Of(&[0])],
+            &P3,
+            &P3,
+            &[Input::Flag],
+            &[Input::Flag],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+        ]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        // Under 007f the path past the tangents parts from the exe for a start point at
+        // `f32::MAX`, with or without the water arm, so this runs under 027f.
+        .control_words(&[0x027f])
+        // The water height is the game update family's; its own tests run it.
+        .goes_by_address(&[0x0045_cbc0])
+        .setup(|e, case| {
+            let (s, _, _) = pov29_links_args(e, case);
+            e.mem.set_u8(s + 0x2078, 1);
+            let last = e.mem.u32(s + 0x20cc + 4) + 12;
+            e.mem.set_u32(last, e.mem.u32(s + 0x20c4));
+            if case.word(10) != 0 {
+                e.register(0x0045_cbc0, |_, _| {
+                    ret_f(f64::from_bits(0x7ff0_0000_0000_0001))
+                });
+            }
+            vec![s]
+        })
+        .run()
+        .assert_same();
+}
+
 /// A search object whose `Links` array holds one `PathSmootherPOVLink` (two 8-byte angles
 /// and two 0x18-byte locations) and whose `Nodes` array holds two 12-byte records pointing at
 /// the end POVs, for the solution writer, the goal linker and the node tests.
@@ -53843,6 +54187,8 @@ fn pov29_run() {
     // once where the x87 kept a wider result) is ADR-0014's tolerated ulp.
     .float_ulps(4)
     .setup(pov29_run_args)
+    .goes_by_address(&[0x00b0_0a00])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -54382,6 +54728,7 @@ fn pov29_try_connection() {
         let connections = pov29_array(e, 4, 8);
         vec![s, node, goal_pov, connections]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -55350,6 +55697,7 @@ fn smoother_run_search() {
         let links = link_array(e, 0, 4);
         vec![s, nodes, links, case.word(3)]
     })
+    .goes_by_address(&[0x00b0_0a00])
     .run()
     .assert_same();
 }
@@ -58575,6 +58923,7 @@ fn fill_navmesh_list() {
         }
         vec![list]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -59012,6 +59361,9 @@ fn solver_query_cell_form() {
         pathfind_solvers_b::query_cell_form(Ptr, u32, f32, Ptr) -> u32
     ))
     .common()
+    .cell_refs()
+    // The door query reads the cell's list in place where its translation asks `009604f0`.
+    .ignore_calls(&[0x0096_04f0])
     .plain(0x006d_9350)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 7, 8, 15, 16, 23, 31]),
@@ -59021,16 +59373,17 @@ fn solver_query_cell_form() {
     ])
     .setup(|e, case| {
         stand_ins(e);
+        cell_lock_stand_ins(e);
         let control = case.word(0);
-        let form = if control & 1 == 0 {
-            0
-        } else {
-            e.mem.alloc(0x40)
-        };
+        // The form is a cell itself, or (type 0x41) holds one at +0x34; neither has doors, so the
+        // door query answers the results' size.
+        let form = if control & 1 == 0 { 0 } else { cell(e, false) };
+        let held_cell = cell(e, false);
         let results = if control & 2 == 0 {
             0
         } else {
             let a = e.mem.alloc(0x20);
+            e.mem.set_u32(a + 8, 0x1234);
             e.mem
                 .set_u32(a + 0xc, if control & 4 != 0 { 1 } else { 0x40 });
             a
@@ -59049,19 +59402,13 @@ fn solver_query_cell_form() {
                 0
             })
         });
-        e.register(0x005f_36f0, |e, a| {
+        e.register_double(0x005f_36f0, move |e, a| {
             log(e, 0x36f0, a[0]);
             ret(if e.mem.u32(SOLVER_CONTROL) & 16 != 0 {
-                0x700
+                held_cell
             } else {
                 0
             })
-        });
-        e.register(0x0054_dc00, |e, a| {
-            for w in [a[0], a[1], a[2], a[3]] {
-                log(e, 0xdc00, w);
-            }
-            ret(0x1234)
         });
         vec![form, case.word(1), bits(case, 2), results]
     })

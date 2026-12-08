@@ -38,6 +38,16 @@ use engine_typed::forms::{
 use engine_typed::pathing::PATHING;
 use rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[
+    0x0046_ffb0,
+    0x0047_0140,
+    0x0047_0470,
+    0x0048_6b80,
+    0x0048_6c80,
+];
+
 /// The stand-in slots: `VT_FN + slot`, each answering the word at `SLOT_ANSWERS + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 const SLOT_ANSWERS: u32 = 0x0300_0000;
@@ -932,6 +942,7 @@ fn scalar_deleting_destructor() {
         let f = dying_form(e, case.word(1), case.word(2), case.word(3) != 0);
         vec![f, case.word(0)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -942,6 +953,7 @@ fn destructor() {
         .forms()
         .inputs(&[Input::Of(TEMPORARY), Input::Of(&[1, 2]), Input::Flag])
         .setup(|e, case| vec![dying_form(e, case.word(0), case.word(1), case.word(2) != 0)])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1060,6 +1072,7 @@ fn remove_from_data_structures() {
         );
         vec![f]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1159,6 +1172,7 @@ fn set_temporary() {
             registries(e, true, case.word(2), true, case.word(0) != 0, f);
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -1183,8 +1197,9 @@ fn set_flag_1() {
 
 #[test]
 fn set_delete() {
-    Diff::new(entry!(0x0048_4530, tesform::set_delete(u32, bool)))
+    Diff::new(entry!(0x0048_4530, tesform::set_delete(u32, u8)))
         .flag_setter()
+        .inputs(&[Input::Of(&[0, 1, 0x80, 0x100]), Input::Of(FLAGS)])
         .run()
         .assert_same();
 }
@@ -1249,6 +1264,7 @@ fn set_listed_flag() {
             registries(e, false, case.word(2), false, false, f);
             vec![f, case.word(0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -2532,6 +2548,7 @@ fn string_map_scalar_deleting_destructor() {
         tesform::string_map_scalar_deleting_destructor(u32, u32) -> u32
     ))
     .map_object()
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -2545,6 +2562,7 @@ fn string_map_destructor() {
             world(e);
             vec![form(e, 0x7f, 0, 0)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -2981,6 +2999,7 @@ fn abd_destructor() {
         .actor()
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, case| vec![with_factions(e, case.word(0))])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5598,6 +5617,7 @@ fn names_cases(d: Diff) -> Diff {
 fn ai_clear_data_component() {
     Diff::new(entry!(0x0047_ede0, ai_form::clear_data_component(u32)))
         .ai_getter()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5849,6 +5869,7 @@ fn ai_construct() {
 fn ai_destruct() {
     Diff::new(entry!(0x0047_ecb0, ai_form::destruct(u32)))
         .ai_getter()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5909,6 +5930,7 @@ fn ai_copy_packages() {
             ai_world(e);
             vec![ai_form(e, case.word(0)), ai_form(e, 8)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -5931,6 +5953,7 @@ fn ai_copy_component() {
             );
             vec![this, other]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -6162,6 +6185,7 @@ fn animation_destruct() {
             ai_world(e);
             vec![animation(e, NAME_LISTS[case.word(0) as usize])]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -6497,6 +6521,7 @@ const OB_OWN_IN_PLACE: &[u32] = &[0x0044_a7b0, 0x0044_a7d0, 0x0050_e9c0];
 /// The other families' functions the unit calls typed that doubles stand at here: their own tests
 /// run them.
 const OB_BY_ADDRESS: &[u32] = &[
+    0x0056_7400,
     0x0043_b230,
     0x0043_b4a0,
     0x0065_3270,
@@ -6515,6 +6540,23 @@ fn ob_answer_at(addr: u32) -> u32 {
 
 fn ob_answer<const A: u32>(e: &mut Engine, _: &[u32]) -> Ret {
     ret(e.mem.u32(ob_answer_at(A)))
+}
+
+/// `00aa13e0` (native in `crt`) allocates through the allocator its reference `011f6080` names:
+/// that allocator's allocate (vtable +4) answers `00aa13e0`'s word, so both sides run it.
+const OB_ALLOCATOR_REFERENCE: u32 = 0x011f_6080;
+const OB_ALLOCATOR_ALLOCATE: u32 = 0x0ff0_0004;
+
+fn ob_allocator(e: &mut Engine) {
+    let holder = e.mem.alloc(4);
+    let allocator = e.mem.alloc(4);
+    let vtable = e.mem.alloc(0xc);
+    e.map(OB_ALLOCATOR_REFERENCE, 4);
+    e.mem.set_u32(OB_ALLOCATOR_REFERENCE, holder);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(allocator, vtable);
+    e.mem.set_u32(vtable + 4, OB_ALLOCATOR_ALLOCATE);
+    e.register(OB_ALLOCATOR_ALLOCATE, ob_answer::<0x00aa_13e0>);
 }
 
 fn set_ob_answer(e: &mut Engine, addr: u32, value: u32) {
@@ -6613,7 +6655,6 @@ fn ob_world(e: &mut Engine) {
         0x004a_d050,
         0x004a_d270,
         0x0045_7ba0,
-        0x00aa_13e0,
         0x00a5_ecb0,
         0x00a5_d2c0,
         0x0044_0490,
@@ -6626,6 +6667,7 @@ fn ob_world(e: &mut Engine) {
         0x0044_0460,
         0x0096_11e0,
     );
+    ob_allocator(e);
     e.register(0x0056_7400, ob_scale);
     e.register(0x009c_dae0, ob_scale);
     // The string allocator's `allocate(count)`: a heap block (at most 0x100 bytes: a count near
@@ -7086,6 +7128,7 @@ fn ob_bound_object_deleting_destructor() {
             }
             vec![f, case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7117,6 +7160,7 @@ fn ob_bound_object_destruct() {
             }
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7726,6 +7770,7 @@ fn ob_bound_anim_object_deleting_destructor() {
         }
         vec![f, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7741,6 +7786,7 @@ fn ob_bound_anim_object_destruct() {
                 ob_dying(e, case.word(0), case.word(1), false)
             }]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7805,6 +7851,7 @@ fn ob_bound_tree_object_deleting_destructor() {
         }
         vec![f, case.word(1)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7820,6 +7867,7 @@ fn ob_bound_tree_object_destruct() {
                 ob_dying(e, case.word(0), case.word(1), true)
             }]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7852,6 +7900,7 @@ fn ob_object_deleting_destructor() {
             }
             vec![f, case.word(1)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -7875,6 +7924,7 @@ fn ob_object_destruct() {
             }
             vec![f]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8559,6 +8609,7 @@ fn pk_list_cases(d: Diff) -> Diff {
 fn pk_list_destruct() {
     Diff::new(entry!(0x0067_e3a0, package_list::destruct(u32)))
         .pk_list()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8567,6 +8618,7 @@ fn pk_list_destruct() {
 fn pk_list_free() {
     Diff::new(entry!(0x0067_e400, package_list::free(u32)))
         .pk_list()
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -8595,6 +8647,7 @@ fn pk_list_copy() {
             let other = new_list(e, PK_LISTS[case.word(1) as usize]);
             vec![this, other]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -9356,6 +9409,7 @@ fn pk_conditions_destruct() {
             package_world(e);
             vec![new_list(e, PK_LISTS[case.word(0) as usize])]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -13571,6 +13625,9 @@ const PR_FILE_TYPE: u32 = 0x10;
 const PR_FILE_CHUNKS: u32 = 0x14;
 const PR_FILE_AT: u32 = 0x18;
 const PR_FILE_COUNT: u32 = 0x1c;
+/// The package's data object, and the last of its three event actions.
+const PR_DATA_AT: u32 = 0x28;
+const PR_LAST_EVENT_ACTION: u32 = 0x6c;
 
 /// The data doubles: the copy marks +0x10 with the other's word, the compare tells +0x10 apart,
 /// the save flips +0x18.
@@ -13808,6 +13865,7 @@ fn pr_set_conditions() {
             };
             vec![p, source]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -13858,10 +13916,10 @@ fn pr_copy() {
         .assert_same();
 }
 
-/// What `Compare`'s cases change in one of the packages (0 nothing).
+/// What `Compare`'s cases change in the pair of packages (0 nothing).
 const PR_CHANGES: &[u32] = &[
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-    26, 27, 28, 29, 30,
+    26, 27, 28, 29, 30, 31, 32,
 ];
 
 #[test]
@@ -13916,6 +13974,14 @@ fn pr_compare() {
                             e.mem.set_u32(p + at, 0);
                         }
                         pr_data_locations(e, p, false);
+                    }
+                }
+                31 | 32 => {
+                    e.mem.set_u32(t + PR_DATA_AT, 0);
+                    e.mem.set_u32(q + PR_DATA_AT, 0);
+                    if case.word(2) == 32 {
+                        let w = e.mem.u32(q + PR_LAST_EVENT_ACTION);
+                        e.mem.set_u32(q + PR_LAST_EVENT_ACTION, w ^ 1);
                     }
                 }
                 _ => {}
@@ -13984,7 +14050,7 @@ fn pr_save() {
             Input::Of(PR_TYPES),
             Input::Of(&[0, 1, 2, 3]),
             Input::Flag,
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4, 8, 0xc]),
         ])
         .setup(|e, case| {
             pr_world(e);
@@ -14012,6 +14078,12 @@ fn pr_save() {
             }
             if parts & 2 != 0 {
                 e.mem.set_u32(p + 0x48, 0);
+            }
+            if parts & 4 != 0 {
+                e.mem.set_u32(p + PK_TARGET_AT, 0);
+            }
+            if parts & 8 != 0 {
+                e.mem.set_u32(p + PR_DATA_AT, 0);
             }
             vec![p]
         })
@@ -14227,7 +14299,7 @@ fn pr_load() {
             Input::Of(&[0xff, 0, 1, 0xc, 0xf, 0x10, 0x1c]),
             Input::Of(&[0, 1, 2]),
             Input::Flag,
-            Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1, 2, 3, 4]),
         ])
         .setup(|e, case| {
             pr_load_world(e);
@@ -14248,10 +14320,16 @@ fn pr_load() {
                 0 => pr_file(e, 0x49, &pr_record(kind, seed), swapped),
                 1 => pr_file(e, 0x48, &pr_record(kind, seed), swapped),
                 2 => pr_file(e, 0x149, &[], swapped),
-                _ => {
+                3 => {
                     e.mem.set_u32(NEW_FAILS, 1);
                     e.mem.set_u32(p + 0x34, 0);
                     pr_file(e, 0x49, &pr_record_without_memory(kind), swapped)
+                }
+                // Only the patrol data's allocation fails, over the data installed above.
+                _ => {
+                    e.mem.set_u32(NEW_FAILS, 1);
+                    let pkpt = u32::from_le_bytes(*b"PKPT");
+                    pr_file(e, 0x49, &[(pkpt, pr_bytes(5, 2))], swapped)
                 }
             };
             vec![p, file]

@@ -131,13 +131,16 @@ fn add_reference(e: &mut Engine, object: u32) {
     e.call(INTERLOCKED_INCREMENT, &args![object + 4]);
 }
 
-/// `NiPointer<NiTexture>::operator=` on the holder at `holder`.
-fn assign_texture(e: &mut Engine, holder: u32, value: u32) {
+/// `NiPointer<NiTexture>::operator=` on the holder at `holder` with the texture of `item`: the
+/// item's texture is read again after the old one's release (`00a61988`, `00a61aad`), whose
+/// destructor can change it.
+fn assign_texture(e: &mut Engine, holder: u32, item: u32) {
     let old = e.mem.u32(holder);
-    if old != value {
+    if old != e.mem.u32(item) {
         if old != 0 {
             release(e, old);
         }
+        let value = e.mem.u32(item);
         e.mem.set_u32(holder, value);
         if value != 0 {
             add_reference(e, value);
@@ -167,7 +170,7 @@ fn unlock(e: &mut Engine) {
     let count = e.mem.u32(ADD_CRIT + 4).wrapping_sub(1);
     e.mem.set_u32(ADD_CRIT + 4, count);
     if count == 0 {
-        e.mem.set_u32(ADD_CRIT, 0);
+        e.mem.set_u32_release(ADD_CRIT, 0);
     }
 }
 
@@ -384,11 +387,11 @@ pub fn fn_00a61750(e: &mut Engine, texture: u32) -> u32 {
 /// kept. Unnamed in the engine map.
 pub fn fn_00a617c0(e: &mut Engine, this: Ptr<BSTexMap>, texture: u32) -> u32 {
     let (offset, key) = texture_key(e, texture);
-    let bucket = bs_tex_map_key_to_hash_index(e, key);
+    let bucket = e.call(0x00a6_1530, &args![key]).u32();
     let mut item = e.mem.u32(this.addr() + bucket * 4);
     while item != 0 {
         let stored = item_key(e, item);
-        if fn_00a614d0(e, key, stored) {
+        if e.call(0x00a6_14d0, &args![key, stored]).bool() {
             return item;
         }
         item = e.mem.u32(item + 8);
@@ -418,7 +421,7 @@ pub fn fn_00a617c0(e: &mut Engine, this: Ptr<BSTexMap>, texture: u32) -> u32 {
 pub fn bs_tex_map_remove(e: &mut Engine, this: Ptr<BSTexMap>, item: u32) {
     let texture = e.mem.u32(item);
     let (_, key) = texture_key(e, texture);
-    let bucket = this.addr() + bs_tex_map_key_to_hash_index(e, key) * 4;
+    let bucket = this.addr() + e.call(0x00a6_1530, &args![key]).u32() * 4;
     let mut current = e.mem.u32(bucket);
     if current == 0 {
         return;
@@ -494,9 +497,8 @@ pub fn fn_00a61920(e: &mut Engine, this: Ptr<BSTexMap>, bucket: u32, key: u32, o
     let mut item = e.mem.u32(this.addr() + bucket * 4);
     while item != 0 {
         let stored = item_key(e, item);
-        if fn_00a614d0(e, key, stored) {
-            let texture = e.mem.u32(item);
-            assign_texture(e, out, texture);
+        if e.call(0x00a6_14d0, &args![key, stored]).bool() {
+            assign_texture(e, out, item);
             return true;
         }
         item = e.mem.u32(item + 8);
@@ -573,8 +575,7 @@ pub fn fn_00a61a60(
     while node != 0 {
         let item = e.mem.u32(node);
         if e.mem.u32(item + 4) == file_entry {
-            let texture = e.mem.u32(item);
-            assign_texture(e, out, texture);
+            assign_texture(e, out, item);
             return true;
         }
         node = e.mem.u32(node + 4);
@@ -650,7 +651,7 @@ pub fn bs_texture_palette_get_texture_ov2(e: &mut Engine, path: u32, out: u32) -
     lock(e);
     let offset = e.call(FIND_TEXTURE_PATH_OFFSET, &args![path, 1u32]).u32();
     let key = path.wrapping_add(offset);
-    let bucket = bs_tex_map_key_to_hash_index(e, key);
+    let bucket = e.call(0x00a6_1530, &args![key]).u32();
     let held = e.mem.u32(out);
     if held != 0 {
         release(e, held);
@@ -659,7 +660,7 @@ pub fn bs_texture_palette_get_texture_ov2(e: &mut Engine, path: u32, out: u32) -
     let mut found = false;
     for priority in (0..MAP_COUNT).rev() {
         let map = tex_map(e, priority);
-        found = fn_00a61920(e, Ptr::new(map), bucket, key, out);
+        found = e.call(0x00a6_1920, &args![map, bucket, key, out]).bool();
         if found {
             break;
         }
@@ -679,9 +680,9 @@ pub fn bs_texture_palette_set_texture(e: &mut Engine, texture: u32, file_entry: 
         return;
     }
     lock(e);
-    let priority = fn_00a61750(e, texture);
+    let priority = e.call(0x00a6_1750, &args![texture]).u32();
     let map = tex_map(e, priority);
-    let item = fn_00a617c0(e, Ptr::new(map), texture);
+    let item = e.call(0x00a6_17c0, &args![map, texture]).u32();
     let item_ptr = Ptr::<BSTexMapItem>::new(item);
     let had_entry = e.get(item_ptr, BSTexMapItem::pFileEntry) != 0;
     e.set(item_ptr, BSTexMapItem::sPriority, priority as u16);
@@ -692,7 +693,7 @@ pub fn bs_texture_palette_set_texture(e: &mut Engine, texture: u32, file_entry: 
         }
         if entry != 0 {
             let entry_map = e.mem.u32(ENTRY_MAP);
-            fn_00a61610(e, Ptr::new(entry_map), entry, item);
+            e.call(0x00a6_1610, &args![entry_map, entry, item]);
         }
     }
     unlock(e);
@@ -720,7 +721,7 @@ pub fn bs_texture_palette_purge_unused_textures(e: &mut Engine) {
         let iterator_block = base + 0x14;
         let out = base + 0x8;
         let iterator = Ptr::<BSTexMapIterator>::new(iterator_block);
-        if fn_00a616e0(e, iterator) {
+        if e.call(0x00a6_16e0, &args![iterator]).bool() {
             loop {
                 let class = e.get(iterator, BSTexMapIterator::iPriority);
                 let item = e.get(iterator, BSTexMapIterator::pItem);
@@ -728,7 +729,7 @@ pub fn bs_texture_palette_purge_unused_textures(e: &mut Engine) {
                     .mem
                     .u32(TEX_MAP_ARRAY)
                     .wrapping_add(class.wrapping_mul(MAP_SIZE));
-                let mut more = fn_00a619b0(e, Ptr::new(map), iterator, out);
+                let mut more = e.call(0x00a6_19b0, &args![map, iterator, out]).bool();
                 if !more {
                     // Move to the next lower class that has items.
                     loop {
@@ -768,7 +769,7 @@ pub fn bs_texture_palette_purge_unused_textures(e: &mut Engine) {
                     let file_entry = e.mem.u32(item + 4);
                     if file_entry != 0 {
                         let entry_map = e.mem.u32(ENTRY_MAP);
-                        bs_entry_map_remove(e, Ptr::new(entry_map), file_entry);
+                        e.call(0x00a6_1670, &args![entry_map, file_entry]);
                     }
                     e.call(TEX_MAP_REMOVE, &args![map, item]);
                     removed += 1;
@@ -792,7 +793,7 @@ pub fn bs_texture_palette_purge_unused_textures(e: &mut Engine) {
 /// size classes (smallest class first); 0 when there is none.
 pub fn bs_texture_palette_get_item_for(e: &mut Engine, texture: u32) -> u32 {
     let (_, key) = texture_key(e, texture);
-    let bucket = bs_tex_map_key_to_hash_index(e, key);
+    let bucket = e.call(0x00a6_1530, &args![key]).u32();
     for priority in 0..MAP_COUNT {
         let map = tex_map(e, priority);
         let mut item = e.mem.u32(map + bucket * 4);
@@ -836,13 +837,13 @@ pub fn bs_texture_palette_remove_texture(e: &mut Engine, texture: u32) -> bool {
         return false;
     }
     lock(e);
-    let item = bs_texture_palette_get_item_for(e, texture);
+    let item = e.call(0x00a6_1e60, &args![texture]).u32();
     let mut removed = false;
     if item != 0 {
         let file_entry = e.mem.u32(item + 4);
         if file_entry != 0 {
             let entry_map = e.mem.u32(ENTRY_MAP);
-            bs_entry_map_remove(e, Ptr::new(entry_map), file_entry);
+            e.call(0x00a6_1670, &args![entry_map, file_entry]);
         }
         let priority = e.get(Ptr::<BSTexMapItem>::new(item), BSTexMapItem::sPriority);
         let map = tex_map(e, priority as u32);
@@ -868,9 +869,9 @@ pub fn bs_texture_palette_remove_texture_ov2(e: &mut Engine, path: u32) -> bool 
         let out = frame.addr() + 8;
         lock(e);
         let mut removed = false;
-        if bs_texture_palette_get_texture_ov2(e, path, out) {
+        if e.call(0x00a6_1b90, &args![path, out]).bool() {
             let texture = e.mem.u32(out);
-            removed = bs_texture_palette_remove_texture(e, texture);
+            removed = e.call(0x00a6_1f30, &args![texture]).bool();
         }
         unlock(e);
         let texture = e.mem.u32(out);
@@ -1339,6 +1340,38 @@ mod tests {
         assert_eq!(f.e.mem.u32(out), second);
         assert_eq!((f.refs(old), f.refs(first), f.refs(second)), (0, 1, 2));
         assert_eq!(f.e.mem.u32(iterator), 0x0600_0010);
+    }
+
+    #[test]
+    fn lookups_read_the_item_s_texture_again_after_the_old_one_s_release() {
+        // 00a61988 and 00a61aad: the found item's texture is loaded again after the release of
+        // the texture the pointer held, whose destructor here replaces it.
+        for by_entry in [false, true] {
+            let mut f = Fixture::new();
+            f.init();
+            let wall = f.add("wall.dds", 64, 0x5550);
+            let replacement = f.texture("other.dds", 64, 64);
+            let old = f.texture("old.dds", 64, 64);
+            let item = f.e.mem.u32(f.map(0) + reference_hash("wall") * 4);
+            let out = f.e.mem.alloc(4);
+            f.e.mem.set_u32(out, old);
+            f.e.register_double(DOUBLE_DELETE, move |e, a| {
+                assert_eq!(a[0], old);
+                e.mem.set_u32(item, replacement);
+                Ret::default()
+            });
+            let found = if by_entry {
+                let entry_map = Ptr::new(f.entry_map());
+                fn_00a61a60(&mut f.e, entry_map, 0x555 % 0x3e9, 0x5550, out)
+            } else {
+                let key = f.string("wall.dds");
+                let map = Ptr::new(f.map(0));
+                fn_00a61920(&mut f.e, map, reference_hash("wall"), key, out)
+            };
+            assert!(found);
+            assert_eq!(f.e.mem.u32(out), replacement, "by entry: {by_entry}");
+            assert_eq!((f.refs(replacement), f.refs(wall)), (2, 2));
+        }
     }
 
     #[test]

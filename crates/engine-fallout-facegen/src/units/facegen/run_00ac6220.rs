@@ -61,8 +61,8 @@ fn polar_pair(e: &mut Engine) -> (f64, f64) {
     let two: f64 = e.global(TWO);
     let minus_one: f64 = e.global(MINUS_ONE);
     loop {
-        let a = x87_add(x87_mul(fn_00ac6220(e), two), minus_one);
-        let b = x87_add(x87_mul(fn_00ac6220(e), two), minus_one);
+        let a = x87_add(x87_mul(e.call(0x00ac_6220, &[]).f64(), two), minus_one);
+        let b = x87_add(x87_mul(e.call(0x00ac_6220, &[]).f64(), two), minus_one);
         let s = x87_add(x87_mul(a, a), x87_mul(b, b));
         // FLD1; FCOMP s; TEST AH,5; JNP: again while 1 < s.
         if 1.0 < s {

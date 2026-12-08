@@ -164,8 +164,17 @@ pub fn query_cell_form(
     if cell == 0 {
         return 0;
     }
-    e.call(0x0054_dc00, &args![cell, argument, distance, results])
-        .u32()
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_dc00,
+        crate::cell_refs::cell_walks::door_references_near(
+            e,
+            cell,
+            argument,
+            distance,
+            results.addr()
+        )
+    )
 }
 
 // Typed from 006d97b0

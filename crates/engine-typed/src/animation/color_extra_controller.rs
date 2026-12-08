@@ -39,9 +39,6 @@ const SCALED_TIME_RESET: u32 = 0x0109_6324;
 const STREAM_FILE_VERSION: u32 = 0xd8;
 const VERSION_10_1_0_104: u32 = 0x0a01_0068;
 
-/// `NiNew` (`00aa13e0`, `cdecl`, one word) and the sized `NiDelete` (`00aa1460`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `LinkObject`'s base (`00a57630`, `thiscall`) and `NiStream::GetObjectFromLinkID`
 /// (`00a63430`, `thiscall` on the stream).
 const BASE_LINK_OBJECT: u32 = 0x00a5_7630;
@@ -90,7 +87,11 @@ pub fn create_blend_interpolator(
     threshold: u32,
     count: u32,
 ) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![0x44u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x44u32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -126,7 +127,11 @@ pub fn interpolator_is_correct_type(
 /// bytes and, when that succeeds, runs `NiExtraDataController`'s constructor and stores the
 /// vtable. Returns the object, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -150,7 +155,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
         extra_data_controller::destructor(e, this)
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -161,7 +170,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// colour (`00a3bd80`, the four words by value). Answers the constructor's result, 0 when the
 /// allocation fails.
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused_1: u32) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![0x24u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x24u32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -179,7 +192,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused_1: u32) -> Pt
 /// by the member copy (`00c312f0`; also called with a null clone when the allocation fails).
 /// Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         typed_call!(
             FAMILY,
@@ -215,7 +232,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
     }
     let object = this.addr();
     let data = e.call(STREAM_GET_OBJECT_FROM_LINK_ID, &args![stream]).u32();
-    let block = e.call(NI_ALLOCATE, &args![0x24u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x24u32)
+    );
     let interpolator = if block == 0 {
         0
     } else {

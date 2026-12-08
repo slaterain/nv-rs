@@ -10,6 +10,7 @@
 //! they are.
 
 use super::{float, real};
+use crate::game_update;
 use crate::native::{float_precision, Real};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -105,7 +106,11 @@ pub fn fill_navmesh_list(e: &mut Engine, list: Ptr) -> bool {
                 add_cell_navmeshes(e, list, navmeshes, f.at(-0x2c));
             }
         } else {
-            let count = e.call(0x0045_3980, &args![tes]).u32();
+            let count = typed_call!(
+                game_update::FAMILY,
+                0x0045_3980,
+                game_update::tes_helpers::loaded_cells_count(e, Ptr::new(tes))
+            );
             let mut index = 0u32;
             while index < count {
                 let cell = e.call(0x0045_9470, &args![tes, index]).u32();

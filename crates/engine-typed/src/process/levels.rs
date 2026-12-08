@@ -6,6 +6,7 @@
 
 use super::array;
 use super::FAMILY;
+use crate::scene;
 use crate::{dispatch, multibound};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -136,9 +137,17 @@ fn remove_collected(e: &mut Engine, this: Ptr, list: u32, level: u32, use_slot_2
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
-    e.call(0x0047_0470, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     if list != 0 {
-        e.call(0x0047_02f0, &args![list, 1u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_02f0,
+            scene::containers::list_delete(e, Ptr::new(list), 1u32)
+        );
     }
 }
 

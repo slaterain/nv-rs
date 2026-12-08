@@ -15,7 +15,6 @@ use engine_core::{args, typed_call, Engine};
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const FREE: u32 = 0x00aa_4060;
 const GROUP_DESTRUCT: u32 = 0x00a8_a670;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 
 /// The data's slots: 0x80 its group (`GetGroup`), 0x90 its active vertex count.
 const SLOT_GET_GROUP: u32 = 0x80;
@@ -28,7 +27,11 @@ pub(crate) fn release_group(e: &mut Engine, group: u32) {
     e.mem.set_u32(group.wrapping_add(0xc), count);
     if count == 0 {
         e.call(GROUP_DESTRUCT, &args![group]);
-        e.call(SIZED_DELETE, &args![group, 0x10u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, group, 0x10u32)
+        );
     }
 }
 

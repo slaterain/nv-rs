@@ -164,7 +164,7 @@ pub fn bs_dismember_skin_instance_create_clone(
         construct_in_place(e, block);
     }
     let clone = Ptr::<BSDismemberSkinInstance>::new(block);
-    bs_dismember_skin_instance_copy_members(e, this, clone, cloning);
+    e.call(0x00a6_c720, &args![this, clone, cloning]);
     e.with_stack(4, |e, found| {
         e.mem.set_u32(found.addr(), 0);
         let root = e.get(this, BSDismemberSkinInstance::m_pkRootParent);

@@ -95,7 +95,6 @@ const WATER_LOG: u32 = 0x0101_9f08;
 /// name.
 const FORM_TYPE: u32 = 0x0040_1170;
 const EXTRA_LIST: u32 = 0x005d_43c0;
-const TES_WATER_STEP: u32 = 0x0045_ce40;
 const WORLD_OBJECT: u32 = 0x0059_bb30;
 const WORLD_OBJECT_SET: u32 = 0x0093_7090;
 const CREATE_LOADED_DATA: u32 = 0x0057_c180;
@@ -126,15 +125,11 @@ const NODE_TYPE_28_STEP: u32 = 0x004b_5b20;
 const NODE_SET_BYTE: u32 = 0x00ba_9120;
 const ORIENTATION_OF: u32 = 0x0056_fa00;
 const NODE_SET_ROTATE: u32 = 0x0043_fa80;
-const BOUND_TEST: u32 = 0x0056_4cd0;
 const NODE_UPDATE_SWITCH: u32 = 0x00c6_a040;
 const NODE_STEP_1: u32 = 0x00c6_bd00;
 const NODE_SHADER_STEP: u32 = 0x00b5_5b80;
 const DOOR_TELEPORT: u32 = 0x0056_8e50;
 const TELEPORT_CELL: u32 = 0x0043_a2b0;
-const CELL_SET_DOOR_FLAG: u32 = 0x0055_1480;
-const REFERENCE_SCALE: u32 = 0x0056_7400;
-const AFTER_SCALE: u32 = 0x0056_59f0;
 const NPC_BASE_STEP: u32 = 0x0060_56f0;
 const ACTOR_SET_3D: u32 = 0x008b_0bd0;
 const ACQUIRED_SET_ACTOR: u32 = 0x008d_a1a0;
@@ -156,7 +151,6 @@ const NAVMESH_OBSTACLE_STEP: u32 = 0x0057_7330;
 const AFTER_ANIMATION: u32 = 0x0056_a4a0;
 const AFTER_ALL: u32 = 0x0057_6d50;
 const SET_FLAG_RECURSE: u32 = 0x00ba_91a0;
-const SHADER_FLAG_37_TEST: u32 = 0x0056_5050;
 const SHADER_FLAG_22_TEST: u32 = 0x0056_4f00;
 const SHADER_22_TEST: u32 = 0x004f_2640;
 const SHADER_22_SET: u32 = 0x004f_24e0;
@@ -223,7 +217,7 @@ fn local(frame: Ptr, ebp_offset: u32) -> u32 {
 }
 
 /// What the `NiPointer` at `slot` holds (`00559450`).
-fn held(e: &mut Engine, slot: u32) -> u32 {
+pub(super) fn held(e: &mut Engine, slot: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, slot))
 }
 
@@ -240,7 +234,7 @@ fn base_form_is(e: &mut Engine, reference: u32, kind: u32) -> bool {
     form_type(e, base) == kind
 }
 
-fn extra_list(e: &mut Engine, reference: u32) -> u32 {
+pub(super) fn extra_list(e: &mut Engine, reference: u32) -> u32 {
     e.call(EXTRA_LIST, &args![reference]).u32()
 }
 
@@ -343,7 +337,11 @@ pub fn load_3d(e: &mut Engine, this: u32, flag: u8) -> u32 {
 /// that water's flag.
 fn touch_water(e: &mut Engine, this: u32) {
     let tes = e.global::<u32>(TES_POINTER);
-    e.call(TES_WATER_STEP, &args![tes]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_ce40,
+        game_update::tes_settings::counter_up(e, Ptr::new(tes))
+    );
     if parent_cell(e, this) == 0 {
         return;
     }
@@ -593,7 +591,11 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         .u32();
     let node = held(e, slot);
     e.call(NODE_SET_ROTATE, &args![node, orientation]);
-    if e.call(BOUND_TEST, &args![this]).bool() {
+    if typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_4cd0,
+        crate::cell_refs::refr_lifecycle::form_flag_100000(e, this)
+    ) {
         move_to_bound(e, this, frame);
     }
     let node = held(e, slot);
@@ -625,17 +627,29 @@ fn set_up_3d(e: &mut Engine, this: u32, addon: u8, loading: bool, frame: Ptr, en
         if e.call(TELEPORT_CELL, &args![door]).u32() != 0 {
             let door = e.call(DOOR_TELEPORT, &args![this]).u32();
             let cell = e.call(TELEPORT_CELL, &args![door]).u32();
-            e.call(CELL_SET_DOOR_FLAG, &args![cell, 1u32]);
+            typed_call!(
+                FAMILY,
+                0x0055_1480,
+                super::cell_members::set_lowest_process_to_middle_low(e, cell, 1)
+            );
         }
     }
-    let scale = e.call(REFERENCE_SCALE, &args![this]).f32();
+    let scale = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, this)
+    );
     let node = held(e, slot);
     typed_call!(
         animation::FAMILY,
         0x0044_0490,
         animation::bone::set_scale(e, Ptr::new(node), scale)
     );
-    e.call(AFTER_SCALE, &args![this]);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_59f0,
+        crate::cell_refs::refr_animation::init_animation(e, this)
+    );
     if is_actor(e, this) && {
         let base = e.mem.u32(this + BASE_FORM);
         form_type(e, base) == FORM_TYPE_NPC
@@ -859,7 +873,11 @@ fn set_shader_flags(e: &mut Engine, this: u32, slot: u32) {
         let node = held(e, slot);
         e.call(SET_FLAG_RECURSE, &args![node, SHADER_FLAG_32, 1u32]);
     }
-    if e.call(SHADER_FLAG_37_TEST, &args![this]).bool() {
+    if typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_5050,
+        crate::cell_refs::refr_lifecycle::extra_92_flag_4(e, this)
+    ) {
         let node = held(e, slot);
         e.call(SET_FLAG_RECURSE, &args![node, SHADER_FLAG_37, 1u32]);
     }

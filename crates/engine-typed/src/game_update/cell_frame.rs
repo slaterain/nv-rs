@@ -25,7 +25,9 @@ use super::{
     form_type, frame, node_is_end, node_item, node_next, readers, ref_3d, CELL_LOADED_DATA,
     CELL_STATE, FAMILY, REFERENCE_EXTRA_LIST,
 };
-use crate::{ai, animation, cell_refs, dispatch, draw, extra_data, forms, multibound, scene};
+use crate::{
+    ai, animation, cell_refs, dispatch, draw, extra_data, forms, multibound, pathing, scene,
+};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -46,9 +48,7 @@ const CELL_FADING_LOW: u32 = 0xcf;
 const CELL_HIGH_DETAIL: u32 = 0xd0;
 const CELL_UPDATE_TERRAIN: u32 = 0xd2;
 const CELL_INTERIOR_DATA: u32 = 0x28;
-/// The cell's world space getter (`0054ddd0`) and its node, child 4 of its 3D (`005497a0`): by
-/// address.
-const CELL_WORLD_SPACE_GET: u32 = 0x0054_ddd0;
+/// The cell's node, child 4 of its 3D (`005497a0`): by address.
 const CELL_CHILD_4: u32 = 0x0054_97a0;
 /// The exterior world's pointer (`TESObjectCELL::spExteriorWorld`, read through `00559450` by
 /// `00451010`).
@@ -130,12 +130,10 @@ const TERRAIN_FLAG: u32 = 0x28;
 const PENDING_LOCK: u32 = 0x011c_a1a0;
 const PENDING_LIST: u32 = 0x011c_a174;
 const PENDING_LIST_ADD: u32 = 0x0063_1540;
-/// The task queue's enable byte (`readers::setting_byte` of `011df1b8`), its queue (`011df1c4`)
-/// and push (`006c61b0`, by address); the queueing of a task (`0087d160`, by address) and the
-/// second task's tag.
+/// The task queue's enable byte (`readers::setting_byte` of `011df1b8`) and its queue
+/// (`011df1c4`); the queueing of a task (`0087d160`, by address) and the second task's tag.
 const QUEUE_ENABLED: u32 = 0x011d_f1b8;
 const QUEUE: u32 = 0x011d_f1c4;
-const QUEUE_PUSH: u32 = 0x006c_61b0;
 const QUEUE_IF_ACTIVE: u32 = 0x0087_d160;
 const TASK_FRAME: u32 = 0x20;
 const TASK_SECOND: u32 = 6;
@@ -158,7 +156,11 @@ fn is_interior(e: &mut Engine, cell: u32) -> bool {
 /// The cell's world space (`TESObjectCELL::GetWorldSpace`, `0054ddd0`, by address).
 #[inline]
 fn world_space_of(e: &mut Engine, cell: u32) -> u32 {
-    e.call(CELL_WORLD_SPACE_GET, &args![cell]).u32()
+    typed_call!(
+        cell_refs::FAMILY,
+        0x0054_ddd0,
+        cell_refs::cell_members::world_space(e, cell)
+    )
 }
 
 /// The terrain manager's flag set (`00929260(manager, 1)`) of the cell's world space, asked again
@@ -592,7 +594,11 @@ pub fn queue_update(e: &mut Engine, _queue: u32, node: u32) {
                 0x0063_3c90,
                 animation::queued::pointer_init(e, slot, Ptr::new(node))
             );
-            e.call(QUEUE_PUSH, &args![QUEUE, slot]);
+            typed_call!(
+                pathing::FAMILY,
+                0x006c_61b0,
+                pathing::ni_pointer_map::array_add(e, Ptr::new(QUEUE), slot.addr())
+            );
             typed_call!(
                 dispatch::FAMILY,
                 0x0045_cec0,
@@ -718,7 +724,6 @@ const SEQUENCE_SOUNDS: u32 = 0x004e_ef00;
 const DOOR_OPEN_CLOSE: u32 = 0x0047_ac70;
 const NAME_READ: u32 = 0x0043_b1b0;
 const NAME_COMPARE: u32 = 0x0040_4dc0;
-const ANIMATION_INIT: u32 = 0x0056_59f0;
 const ANIMATION_UPDATE: u32 = 0x0049_1180;
 const TARGET_UPDATE_MULT: u32 = 0x009c_8d60;
 const HAVOK_ACTIVATE: u32 = 0x00c6_a270;
@@ -792,7 +797,11 @@ pub fn reference_animation_step(e: &mut Engine, reference: u32) {
     );
     if animation == 0 {
         if !node.is_null() {
-            e.call(ANIMATION_INIT, &args![reference]);
+            typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0056_59f0,
+                crate::cell_refs::refr_animation::init_animation(e, reference)
+            );
         }
         return;
     }

@@ -24,6 +24,7 @@
 //! bounds, the radius, the range into a local) are copied as they are, as the translation does.
 
 use super::{readers, FAMILY};
+use crate::forms;
 use crate::{dispatch, draw, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -84,7 +85,6 @@ const LIFT: u32 = 0x0070_c3b0;
 const Z_ROTATION: u32 = 0x004a_0c90;
 const LOOKING: u32 = 0x0093_1d70;
 const X_ROTATION: u32 = 0x0052_4ac0;
-const CAMERA_MATRIX: u32 = 0x0046_1130;
 const MATRIX_ROW: u32 = 0x005d_f560;
 const MATRIX_SET_COLUMN: u32 = 0x005d_f510;
 const CAMERA_POSITION: u32 = 0x005d_f5b0;
@@ -422,7 +422,11 @@ fn in_frame(e: &mut Engine, f: Frame, this: u32) {
         let sum = add(e, rotated, f.at(0xffff_fd90), origin);
         copy_words(e, sum, direction, 3);
     } else {
-        let matrix = e.call(CAMERA_MATRIX, &args![camera]).u32();
+        let matrix = typed_call!(
+            forms::FAMILY,
+            0x0046_1130,
+            forms::unplaced_members::member_68(e, camera)
+        );
         copy_words(e, matrix, f.at(0xffff_fd60), 9);
         for axis in 0..3u32 {
             e.call(

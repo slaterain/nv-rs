@@ -467,7 +467,11 @@ pub fn scalar_deleting_destructor(
 ) -> Ptr<NiBSplineInterpolator> {
     e.call(0x00a5_7f80, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }

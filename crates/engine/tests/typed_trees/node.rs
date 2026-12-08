@@ -28,7 +28,6 @@ const SLOT_SET_SCENE_NODE: u32 = 0x8c;
 
 const TREE_MANAGER: u32 = 0x011d_5c48;
 const ALLOCATE: u32 = 0x00aa_3e40;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 
 /// The constants the trees' code reads, with the exe's values.
 const DOUBLES: &[(u32, f64)] = &[
@@ -124,17 +123,17 @@ pub(super) fn slot(
 /// Makes the `nth` allocation of either allocator fail (counted from 1, none for 0).
 pub(super) fn fail_allocation(e: &mut Engine, nth: u32) {
     let made = e.mem.alloc(4);
-    for (allocator, size) in [(ALLOCATE, 1), (NI_ALLOCATE, 0)] {
-        stand_in(e, allocator, size + 1, move |e, a| {
-            let n = e.mem.u32(made) + 1;
-            e.mem.set_u32(made, n);
-            if n == nth {
-                Ret::default()
-            } else {
-                dirty(e, a[size]).into_ret()
-            }
-        });
-    }
+    let answer = move |e: &mut Engine, size: u32| {
+        let n = e.mem.u32(made) + 1;
+        e.mem.set_u32(made, n);
+        if n == nth {
+            Ret::default()
+        } else {
+            dirty(e, size).into_ret()
+        }
+    };
+    stand_in(e, ALLOCATE, 2, move |e, a| answer(e, a[1]));
+    crate::ni_allocate(e, answer);
 }
 
 /// What the stand-in at `at` logged.
@@ -280,18 +279,13 @@ pub(super) fn construct_world(e: &mut Engine) {
         e.mem.set_u32(node + 0x18, 0);
         node.into_ret()
     });
-    // `NiTArray::SetAt`.
-    stand_in(e, 0x004b_0310, 2, |e, a| {
-        let child = e.mem.u32(a[2]);
-        log(e, 0x004b_0310, child);
-        let at = e.mem.u32(a[0] + 4) + 4 * a[1];
-        e.mem.set_u32(at, child);
-        e.mem.set_u16(a[0] + 0xa, a[1] as u16 + 1);
-        if child != 0 {
-            let count = e.mem.u32(child + 4);
-            e.mem.set_u32(child + 4, count + 1);
-        }
-        Ret::default()
+    // `NiTArray::SetAt` (the scene family's) runs, its empty pointer already made (`011c5f38`, its
+    // guard's bit 0 set); the pointer test it calls (`00631820`) stands in: whether two differ.
+    e.map(0x011c_5000, 0x1000);
+    e.mem.set_u32(0x011c_5f38, 0);
+    e.mem.set_u32(0x011c_5f3c, 1);
+    stand_in(e, 0x0063_1820, 0, |e, a| {
+        u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])).into_ret()
     });
     // The vector iterator leaves objects on their last reference, which the node then drops.
     stand_in(e, 0x00ec_782f, 5, |e, a| {

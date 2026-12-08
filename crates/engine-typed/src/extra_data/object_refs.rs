@@ -53,6 +53,7 @@ use super::{
     free_when, next_node, read_word, records, rooms, simple_list_init, word_at, EXTRA_PAYLOAD,
     FAMILY, OPERATOR_DELETE, OPERATOR_NEW,
 };
+use crate::scene;
 use crate::{crt, forms};
 use engine_core::ptr::Ptr;
 use engine_core::x87::x87_quiet_bits;
@@ -129,13 +130,8 @@ const TYPE_REFERENCE: u32 = 0x0118_41cc;
 
 // ---- What the functions call ----------------------------------------------------------------
 
-/// The simple list's clear (`thiscall(list)`: the nodes after the head freed, the head emptied),
-/// destructor body, scalar deleting destructor, head removal, add at the head (`thiscall(list,
-/// &item)`), count of the nodes with an item, and removal of the item at the address given from the
+/// The simple list's head removal, add at the head (`thiscall(list, &item)`), count of the nodes with an item, and removal of the item at the address given from the
 /// nodes after `this` (`thiscall(node, &item)`).
-const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_DROP: u32 = 0x0046_ffb0;
-const LIST_DELETE: u32 = 0x0047_02f0;
 const LIST_REMOVE_HEAD: u32 = 0x0063_f7b0;
 const LIST_ADD_HEAD: u32 = 0x005a_e3d0;
 const LIST_COUNT: u32 = 0x005a_e380;
@@ -154,9 +150,7 @@ const EMPTY_STRING: u32 = 0x0101_1584;
 /// The rag doll data's destructor body and compare (`thiscall(data, other)`).
 const RAG_DOLL_DATA_DROP: u32 = 0x004d_9380;
 const RAG_DOLL_DATA_COMPARE: u32 = 0x004d_9780;
-/// A reference's persistence (`thiscall(reference)`) and the master file log (`cdecl(format, id)`)
-/// with its four messages.
-const REFERENCE_PERSISTS: u32 = 0x0056_53d0;
+/// The master file log (`cdecl(format, id)`) with its four messages.
 const LOG_MESSAGE: u32 = 0x005b_5e40;
 const MESSAGE_DECAL_NOT_FOUND: u32 = 0x0101_5cf8;
 const MESSAGE_REFLECTOR_NOT_FOUND: u32 = 0x0101_5d8c;
@@ -224,8 +218,16 @@ fn with_list(e: &mut Engine, this: u32, kind: u8, vtable: u32) -> u32 {
 fn drop_list(e: &mut Engine, this: u32, vtable: u32) {
     e.mem.set_u32(this, vtable);
     let list = this.wrapping_add(OWN_LIST);
-    e.call(LIST_CLEAR, &args![list]);
-    e.call(LIST_DROP, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(list))
+    );
     extra_drop(e, this);
 }
 
@@ -242,8 +244,16 @@ fn drop_owned_entries(e: &mut Engine, this: u32, vtable: u32) {
         e.call(OPERATOR_DELETE, &args![item]);
         node = next_node(e, node);
     }
-    e.call(LIST_CLEAR, &args![list]);
-    e.call(LIST_DROP, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(list))
+    );
     extra_drop(e, this);
 }
 
@@ -433,10 +443,18 @@ pub fn run_once_drop(e: &mut Engine, this: u32) {
         node = next_node(e, node);
     }
     let list = word_at(e, this, EXTRA_PAYLOAD);
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
     let list = word_at(e, this, EXTRA_PAYLOAD);
     if list != 0 {
-        e.call(LIST_DELETE, &args![list, 1u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_02f0,
+            scene::containers::list_delete(e, Ptr::new(list), 1u32)
+        );
     }
     extra_drop(e, this);
 }
@@ -649,7 +667,11 @@ pub fn activate_children_drop(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, VTABLE_ACTIVATE_REF_CHILDREN);
     let list = this.wrapping_add(OWN_LIST);
     typed_call!(FAMILY, 0x0043_3750, delete_entries(e, list));
-    e.call(LIST_DROP, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(list))
+    );
     extra_drop(e, this);
 }
 
@@ -684,7 +706,11 @@ pub fn activate_ref_drop(e: &mut Engine, this: u32) {
     let list = this.wrapping_add(OWN_LIST);
     typed_call!(FAMILY, 0x0043_3750, delete_entries(e, list));
     e.call(STRING_CLEAR, &args![this.wrapping_add(ACTIVATE_TEXT)]);
-    e.call(LIST_DROP, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(list))
+    );
     extra_drop(e, this);
 }
 
@@ -794,7 +820,11 @@ pub fn decal_delete(e: &mut Engine, this: u32, flags: u32) -> u32 {
 pub fn decal_drop(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, VTABLE_DECAL_REFS);
     typed_call!(FAMILY, 0x0043_43c0, decal_clear(e, this));
-    e.call(LIST_DROP, &args![this.wrapping_add(OWN_LIST)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this.wrapping_add(OWN_LIST)))
+    );
     extra_drop(e, this);
 }
 
@@ -889,7 +919,13 @@ pub fn reflector_init_item(e: &mut Engine, this: u32, owner: u32) {
             let id = e.mem.u32(item);
             e.mem.set_u32(id_slot, id);
             let reference = resolve_reference(e, owner, id_slot);
-            if reference == 0 || !e.call(REFERENCE_PERSISTS, &args![reference]).bool() {
+            if reference == 0
+                || !typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0056_53d0,
+                    crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+                )
+            {
                 let id = e.mem.u32(id_slot);
                 let message = if reference == 0 {
                     MESSAGE_REFLECTOR_NOT_FOUND
@@ -941,7 +977,13 @@ pub fn lit_water_init_item(e: &mut Engine, this: u32, owner: u32) {
             e.mem.set_u32(id_slot, id);
             let reference = resolve_reference(e, owner, id_slot);
             e.mem.set_u32(reference_slot, reference);
-            if reference == 0 || !e.call(REFERENCE_PERSISTS, &args![reference]).bool() {
+            if reference == 0
+                || !typed_call!(
+                    crate::cell_refs::FAMILY,
+                    0x0056_53d0,
+                    crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+                )
+            {
                 let id = e.mem.u32(id_slot);
                 let message = if reference == 0 {
                     MESSAGE_LIT_WATER_NOT_FOUND
@@ -960,15 +1002,27 @@ pub fn lit_water_init_item(e: &mut Engine, this: u32, owner: u32) {
             }
             node = next_node(e, node);
         }
-        e.call(LIST_CLEAR, &args![list]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(list))
+        );
         let mut walk = temporary;
         while walk != 0 && item_of(e, walk) != 0 {
             // The node is its own item slot.
             e.call(LIST_ADD_HEAD, &args![list, walk]);
             walk = next_node(e, walk);
         }
-        e.call(LIST_CLEAR, &args![temporary]);
-        e.call(LIST_DROP, &args![temporary]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(temporary))
+        );
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(temporary))
+        );
     });
 }
 
@@ -1270,7 +1324,11 @@ pub fn water_add(e: &mut Engine, this: u32, reference: u32) {
 // Typed from 00434fa0
 /// The list cleared (`00470470`; the water light and lit water classes share the body).
 pub fn water_clear(e: &mut Engine, this: u32) {
-    e.call(LIST_CLEAR, &args![this.wrapping_add(OWN_LIST)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this.wrapping_add(OWN_LIST)))
+    );
 }
 
 // ---- The merchant container, the modifier, the poison, the sequence, the target -----------------

@@ -62,12 +62,10 @@ const REF_OBJECT_COUNT: u32 = 0x011f_4400;
 /// setter (`00a5b950`, `thiscall(object, &name)`), the sized free (`00aa1460`, `cdecl(block,
 /// size)`) and the memory manager (`011f6238`) with its `Deallocate` (`00aa4060`, overridable).
 /// The renderer (`011f91a8`), whose shadow map release is the shader family's (`00b6d4c0`).
-const ALLOCATE: u32 = 0x00aa_13e0;
 const TRI_SHAPE_CONSTRUCT: u32 = 0x00a7_4480;
 const FIXED_STRING: u32 = 0x00a5_b690;
 const SET_NAME: u32 = 0x00a5_b950;
 const RENDERER: u32 = 0x011f_91a8;
-const SIZED_FREE: u32 = 0x00aa_1460;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const DEALLOCATE: u32 = 0x00aa_4060;
 /// The marker shape's name (`010b7ec0`) and the pooled empty string, never counted (`0109b220`).
@@ -156,7 +154,11 @@ pub fn set_up_fence(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
     let light = this.addr();
     let slot = light.wrapping_add(FENCE_SHAPE);
     if e.mem.u32(slot) == 0 {
-        let block = e.call(ALLOCATE, &args![0xc4u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0xc4u32)
+        );
         let shape = if block != 0 {
             e.call(TRI_SHAPE_CONSTRUCT, &args![block, 0u32]).u32()
         } else {
@@ -447,7 +449,11 @@ pub fn destruct(e: &mut Engine, this: Ptr<ShadowSceneLight>) {
 pub fn delete(e: &mut Engine, this: Ptr<ShadowSceneLight>, flags: u32) -> Ptr<ShadowSceneLight> {
     typed_call!(FAMILY, 0x00b9_f0c0, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_FREE, &args![this, 0x250u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x250u32)
+        );
     }
     this
 }

@@ -18,7 +18,6 @@ use engine_core::{args, typed_call, Engine};
 /// The controller's `GetTargetPoint3Value` slot.
 const SLOT_GET_TARGET_POINT_VALUE: u32 = 0xec;
 /// `00aa13e0` (`cdecl`, one word): allocates from the Ni allocator; a `NiPoint3Interpolator`'s size.
-const ALLOCATE: u32 = 0x00aa_13e0;
 const POINT3_INTERPOLATOR_SIZE: u32 = 0x20;
 /// `NiPoint3Interpolator`'s `NiRTTI` record.
 const POINT3_INTERPOLATOR_RTTI: u32 = 0x011f_3f70;
@@ -53,7 +52,11 @@ fn push_viewer_string(e: &mut Engine, strings: u32, text: u32) {
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _index: u32) -> Ptr {
     e.with_stack(0xc, |e, point| {
         e.vcall(this.addr(), SLOT_GET_TARGET_POINT_VALUE, &args![point]);
-        let block = e.call(ALLOCATE, &args![POINT3_INTERPOLATOR_SIZE]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, POINT3_INTERPOLATOR_SIZE)
+        );
         if block == 0 {
             return Ptr::new(0);
         }

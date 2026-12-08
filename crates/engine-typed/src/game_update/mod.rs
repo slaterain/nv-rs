@@ -138,6 +138,8 @@ pub mod player_steps;
 pub mod readers;
 pub mod script_blocks;
 pub mod scripts;
+pub mod tes_helpers;
+pub mod tes_settings;
 
 /// This family's bit: what each `typed_call!` of it names. Id 48: the next free after the families
 /// in main (up to 47) and the open pull requests (none adds one).
@@ -396,6 +398,47 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0057_0f40, changes::flag_244_clear(u32) -> bool),
         entry!(0x0046_2480, changes::thread_not_loading(u32) -> bool),
         entry!(0x0040_77c0, changes::form_temporary(u32) -> bool),
+        entry!(0x0045_cb90, tes_settings::held_word_set(Ptr) -> bool),
+        entry!(0x0045_cbc0, tes_settings::water_height(Ptr, Ptr, Ptr) -> f32),
+        entry!(0x0045_cd80, tes_settings::world_space_water_height(Ptr) -> f32),
+        entry!(0x0045_cda0, tes_settings::visit_loaded_cells(Ptr)),
+        entry!(0x0045_ce40, tes_settings::counter_up(Ptr)),
+        entry!(0x0045_ce60, tes_settings::counter_down(Ptr)),
+        entry!(0x0045_ce80, tes_settings::set_word_4_through(Ptr, u32) -> Ptr),
+        entry!(0x0045_cea0, tes_settings::set_word_4(Ptr, u32) -> Ptr),
+        entry!(0x0045_cee0, tes_settings::free_node(Ptr, Ptr)),
+        entry!(0x0045_cf30, tes_settings::ini_setting_byte(Ptr, Ptr, u8) -> Ptr),
+        entry!(0x0045_cfb0, tes_settings::setting_byte(Ptr, Ptr, u8) -> Ptr),
+        entry!(0x0045_cfe0, tes_settings::ini_setting_word(Ptr, Ptr, u32) -> Ptr),
+        entry!(0x0045_d060, tes_settings::renderer_setting_float(Ptr, Ptr, f32) -> Ptr),
+        entry!(0x0045_d0e0, tes_settings::renderer_setting_delete(Ptr, u32) -> Ptr),
+        entry!(0x0045_d110, tes_settings::renderer_setting_destruct(Ptr)),
+        entry!(0x0045_d180, tes_settings::renderer_collection() -> Ptr),
+        entry!(0x0045_d190, tes_settings::make_renderer_collection()),
+        entry!(0x0045_d220, tes_settings::renderer_collection_construct(Ptr) -> Ptr),
+        entry!(0x0045_d240, tes_settings::renderer_collection_destruct(Ptr)),
+        entry!(0x0045_3850, tes_helpers::scaled_frame_seconds() -> f32),
+        entry!(0x0045_3860, tes_helpers::lock_step(Ptr, u8)),
+        entry!(0x0045_38a0, tes_helpers::enter_lock(Ptr, u32)),
+        entry!(0x0045_38c0, tes_helpers::leave_lock(Ptr)),
+        entry!(0x0045_38e0, tes_helpers::enter_critical_section(Ptr, u32)),
+        entry!(0x0045_3900, tes_helpers::node_updates(Ptr)),
+        entry!(0x0045_3940, tes_helpers::grid_reset(Ptr)),
+        entry!(0x0045_3980, tes_helpers::loaded_cells_count(Ptr) -> u32),
+        entry!(0x0045_39a0, tes_helpers::reset(Ptr, u8, u8)),
+        entry!(0x0045_64f0, tes_helpers::strnicmp(Ptr, Ptr, u32) -> i32),
+        entry!(0x0045_6510, tes_helpers::dump_word() -> u32),
+        entry!(0x0045_6a20, tes_helpers::file_finder_exist(u32, u32, u32, u32) -> u32),
+        entry!(0x0045_6a60, tes_helpers::cell_or_grid_query(Ptr) -> u32),
+        entry!(0x0045_6aa0, tes_helpers::toggle_cell_setting(Ptr) -> u32),
+        entry!(0x0045_6b10, tes_helpers::save_world(Ptr, u32)),
+        entry!(0x0045_6be0, tes_helpers::toggle_world(Ptr)),
+        entry!(0x0045_6c80, tes_helpers::set_world_flag(u8)),
+        entry!(0x0045_6c90, tes_helpers::set_ragdoll_byte(u8)),
+        entry!(0x0045_6cb0, tes_helpers::set_byte_60(Ptr, u8)),
+        entry!(0x0045_6d00, tes_helpers::show_kind(Ptr, i32, u8, u8)),
+        entry!(0x0045_7000, tes_helpers::set_kind_flag(u32, u8)),
+        entry!(0x0045_7050, tes_helpers::grid_cell(Ptr, u32, u32) -> u32),
     ]
 }
 

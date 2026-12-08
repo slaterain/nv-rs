@@ -89,11 +89,11 @@ fn entry_bytes(count: u32) -> u32 {
     count.checked_mul(4).unwrap_or(u32::MAX)
 }
 
-fn allocate(e: &mut Engine, size: u32) -> u32 {
+fn memory_allocate(e: &mut Engine, size: u32) -> u32 {
     e.call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, size]).u32()
 }
 
-fn deallocate(e: &mut Engine, block: u32) {
+fn memory_deallocate(e: &mut Engine, block: u32) {
     e.call(MEMORY_DEALLOCATE, &args![MEMORY_MANAGER, block]);
 }
 
@@ -204,7 +204,7 @@ pub fn ni_palette_ni_palette(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr {
     let count = e.mem.u32(source + ENTRIES);
     e.mem.set_u32(palette + ENTRIES, count);
     e.mem.set_u32(palette + REVISION, 1);
-    let block = allocate(e, entry_bytes(count));
+    let block = memory_allocate(e, entry_bytes(count));
     e.mem.set_u32(palette + PALETTE, block);
     let bytes = e.mem.u32(source + ENTRIES).wrapping_mul(4);
     let entries = e.mem.u32(source + PALETTE);
@@ -228,7 +228,7 @@ pub fn fn_00a8b110(e: &mut Engine, this: Ptr, alpha: u32, count: u32, entries: P
     e.mem.set_u32(palette + ENTRIES, count);
     e.mem.set_u32(palette, NI_PALETTE_VTABLE);
     e.mem.set_u32(palette + REVISION, 1);
-    let block = allocate(e, entry_bytes(count));
+    let block = memory_allocate(e, entry_bytes(count));
     e.mem.set_u32(palette + PALETTE, block);
     let bytes = e.mem.u32(palette + ENTRIES).wrapping_mul(4);
     e.call(MEMCPY, &args![block, entries, bytes]);
@@ -259,10 +259,10 @@ pub fn ni_palette_operator_assign(e: &mut Engine, this: Ptr, other: Ptr) -> Ptr 
     e.mem.set_u32(palette + REVISION, 1);
     if count != e.mem.u32(source + ENTRIES) {
         let old = e.mem.u32(palette + PALETTE);
-        deallocate(e, old);
+        memory_deallocate(e, old);
         let count = e.mem.u32(source + ENTRIES);
         e.mem.set_u32(palette + ENTRIES, count);
-        let block = allocate(e, entry_bytes(count));
+        let block = memory_allocate(e, entry_bytes(count));
         e.mem.set_u32(palette + PALETTE, block);
     }
     let bytes = e.mem.u32(source + ENTRIES).wrapping_mul(4);
@@ -302,7 +302,7 @@ pub fn ni_palette_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u
     let palette = this.addr();
     let block = e.mem.u32(palette + PALETTE);
     e.mem.set_u32(palette, NI_PALETTE_VTABLE);
-    deallocate(e, block);
+    memory_deallocate(e, block);
     let data = e.mem.u32(palette + RENDERER_DATA);
     if data != 0 {
         e.vcall(data, 0, &args![1u32]);
@@ -357,9 +357,9 @@ pub fn ni_palette_load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
         let entries = e.mem.u32(count);
         if entries != e.mem.u32(palette + ENTRIES) {
             let old = e.mem.u32(palette + PALETTE);
-            deallocate(e, old);
+            memory_deallocate(e, old);
             e.mem.set_u32(palette + ENTRIES, entries);
-            let block = allocate(e, entry_bytes(entries));
+            let block = memory_allocate(e, entry_bytes(entries));
             e.mem.set_u32(palette + PALETTE, block);
         }
         let bytes = e.mem.u32(palette + ENTRIES).wrapping_mul(4);

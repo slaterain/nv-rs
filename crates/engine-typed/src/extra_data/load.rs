@@ -53,7 +53,6 @@ const MULTIBOUND_MARKER_DATA_INIT: u32 = 0x0043_8f50;
 const NAVMESH_PORTAL_INIT: u32 = 0x0069_2870;
 const OCCLUSION_PLANE_INIT: u32 = 0x00c3_35d0;
 const PATROL_REF_DATA_INIT: u32 = 0x0067_c690;
-const ALLOCATE_ALIGNED: u32 = 0x00aa_13e0;
 /// Other units' loaders and the objects' own calls.
 const DOOR_TELEPORT_DATA_LOAD: u32 = 0x0043_a4e0;
 const MAP_MARKER_DATA_LOAD: u32 = 0x0043_8ca0;
@@ -1005,7 +1004,11 @@ fn load_plane(e: &mut Engine, this: u32, file: u32) {
         if file_swaps(e, file) {
             typed_call!(FAMILY, 0x0041_40f0, records::swap_plane(e, at));
         }
-        let block = e.call(ALLOCATE_ALIGNED, &args![0xfcu32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0xfcu32)
+        );
         let plane = if block == 0 {
             0
         } else {

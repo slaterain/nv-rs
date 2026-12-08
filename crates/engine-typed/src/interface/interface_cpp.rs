@@ -15,9 +15,11 @@
 //! integer setter and float getter (`00700320`, `00a011b0`) and `_ftol2` (`00ec62c0`) are the
 //! dispatch and C runtime families'.
 
+use crate::scene;
 use crate::{crt, dispatch};
 use engine_core::prelude::*;
 use engine_core::typed_call;
+use engine_core::Ptr;
 
 /// Functions the exe calls that are plain reads and stores of memory, done here with no call. The
 /// differential tests leave these addresses out of the translation's calls.
@@ -271,8 +273,6 @@ const SET_NODE_FLAG: u32 = 0x0045_0f90;
 /// `00905820` on the manager's sub-object at `+0x4c4`; argument: the
 /// address of a tile pointer.
 const SUBOBJECT_ADD_TILE: u32 = 0x0090_5820;
-/// `00470470` on that sub-object, no arguments.
-const SUBOBJECT_CLEAR: u32 = 0x0047_0470;
 /// Offset of that sub-object in the manager.
 const MANAGER_SUBOBJECT: u32 = 0x4c4;
 
@@ -744,9 +744,10 @@ pub fn interface_isolate_menu_elements(e: &mut Engine, a: u8, b: u8) {
         return;
     };
     if a != 0 && b == 0 {
-        e.call(
-            SUBOBJECT_CLEAR,
-            &args![manager.wrapping_add(MANAGER_SUBOBJECT)],
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(manager.wrapping_add(MANAGER_SUBOBJECT)))
         );
     }
     let menus_root = in_place::menus_root(e, manager);
@@ -2089,9 +2090,8 @@ const CONTAINER_MENU_FIELD: u32 = 0x80;
 /// `ContainerMenu::Create` (`cdecl`) and `ContainerMenu::Close` (Xbox PDB).
 const CONTAINER_MENU_CREATE: u32 = 0x0075_b310;
 const CONTAINER_MENU_CLOSE: u32 = 0x0075_b750;
-/// `TESObjectREFR::GetOwner` and `TESObjectREFR::IsAnOwner` (Xbox PDB) on a
-/// reference; the latter takes the word at `011dea3c` and a flag.
-const REFR_GET_OWNER: u32 = 0x0056_7790;
+/// `TESObjectREFR::IsAnOwner` (Xbox PDB) on a reference; it takes the word at `011dea3c` and a
+/// flag.
 const REFR_IS_AN_OWNER: u32 = 0x0057_85e0;
 const OWNER_GLOBAL: u32 = 0x011d_ea3c;
 /// Slot `0x100` of a reference (a getter answering a byte).
@@ -2294,7 +2294,11 @@ pub fn interface_create_container_menu(e: &mut Engine, reference: u32, mode: u32
     let mut mode = mode;
     if mode == 1
         && e.vcall(reference, REFR_SLOT_100, &[]).u8() == 0
-        && e.call(REFR_GET_OWNER, &args![reference]).u32() != 0
+        && typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_7790,
+            crate::cell_refs::refr_ownership::owner(e, reference)
+        ) != 0
     {
         let player = e.global::<u32>(OWNER_GLOBAL);
         if e.call(REFR_IS_AN_OWNER, &args![reference, player, 1u32])

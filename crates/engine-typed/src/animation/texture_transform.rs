@@ -54,9 +54,7 @@ const VTABLE: u32 = 0x0109_8184;
 const OBJECT_SIZE: u32 = 0x50;
 /// The `NiNew`-style allocation and the matching frees (`cdecl`), and the `char` allocation the
 /// control-ID string uses.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const NI_FREE: u32 = 0x00aa_10f0;
-const NI_FREE_SIZED: u32 = 0x00aa_1460;
 const NI_ALLOCATE_CHARS: u32 = 0x00aa_1070;
 /// The memory manager and its allocate (`thiscall`, size).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
@@ -561,7 +559,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_FREE_SIZED, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -573,7 +575,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// With a failed allocation the copies write through the null pointer as in the exe.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
     let at = this.addr();
-    let block = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     let clone = if block == 0 {
         Ptr::new(0)
     } else {
@@ -595,7 +601,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
 /// `NiTextureTransformController::CreateObject`: a new controller (0x50 bytes, `00aa13e0`)
 /// constructed with no target, map or member, or null when the allocation fails.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }

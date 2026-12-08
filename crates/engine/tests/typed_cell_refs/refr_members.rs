@@ -9,17 +9,19 @@
 //! as enable state parents (with the cast and form-by-id answers each link gives), the first has a
 //! tree of enable state children two deep, and a 3D whose node holds decal nodes and other
 //! children. Its class is `TESObjectREFR`'s actor test (`0047c850`), the actors' (`008d0360`) or a
-//! stand-in's.
+//! stand-in's. Each reference's persistence is the state `GetRefPersists` (`005653d0`, which runs
+//! as itself) reads: its form flag `0x400` and its file, or none.
 //!
 //! What stands in: the extra data list's getters (each answers its word of the list) and setters
-//! (each keeps the words it was handed in the list), `GetRefPersists`, the visited set of
+//! (each keeps the words it was handed in the list), the visited set of
 //! `CheckEnableParentLoop` (a link is seen on its second test), `SetDisabled` (it sets the flag),
 //! `ForceChange`, the form lookup by id, the cast, the template, respawn flag and exact type tests,
 //! the bound size, the two large object tests, the `NiPointer` and the joined list's add, and every
-//! virtual slot but the actor test's two exe bodies. A node's children (`0043b480`, `0043b4a0`)
+//! virtual slot but the actor test's two exe bodies, and `GetRefPersists`' two callees with no
+//! native body (the data handler's test and `TESFile::GetMaster`). A node's children (`0043b480`, `0043b4a0`)
 //! and the parent list's clear (`0050f5a0`) run as their translations.
 
-use super::{answer_of, float_ret, ret, Draw};
+use super::{answer_of, float_ret, give_persistence, persistence_stand_ins, ret, Draw};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::{refr_members, CELL_REFS};
@@ -60,7 +62,6 @@ const L_ORIGINAL: u32 = 0x68;
 const L_RADIO: u32 = 0x6c;
 const L_SET: u32 = 0x70;
 /// The words the stand-ins answer from their object.
-const A_PERSISTS: u32 = 0x100;
 const A_NOT_DROPPABLE: u32 = 0x104;
 const A_3D: u32 = 0x108;
 const A_AS_NODE: u32 = 0x10c;
@@ -90,14 +91,14 @@ const NODE_COUNT: u32 = 0xa6;
 
 /// The globals and constants the members read.
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
-const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 const LARGE_SIZE: u32 = 0x0103_00a8;
 const DECAL_NODE_RTTI: u32 = 0x011c_7d34;
 
 /// The `typed_call!`s into families these Diffs do not name: the extra data list's getters and
 /// setters, the forms family's, the dispatch family's node children and `NiPointer` release, the
-/// exact type test, the created-id test, the `NiPointer` constructor and `TESObjectREFR`'s actor
-/// test. Each has its own test; here they go to their stand-ins or translations.
+/// exact type test, the created-id test, the `NiPointer` constructor, `TESObjectREFR`'s actor
+/// test, and what `GetRefPersists` asks of other families (`TESForm::GetFile`, `bClearingData`).
+/// Each has its own test; here they go to their stand-ins or translations.
 const BY_ADDRESS: &[u32] = &[
     0x0042_1400,
     0x0042_1430,
@@ -128,6 +129,8 @@ const BY_ADDRESS: &[u32] = &[
     0x0046_9860,
     0x0063_3c90,
     0x0047_c850,
+    0x0048_4e60,
+    0x0042_26e0,
 ];
 
 /// Read in place: the reference's extra data list and a form's type.
@@ -192,6 +195,7 @@ fn stand_ins(e: &mut Engine) {
         e.map(page, 0x1000);
     }
     e.mem.set_f64(LARGE_SIZE, 700.0);
+    persistence_stand_ins(e);
     e.register(R_VT_FN + 0xc, answer_of::<A_AS_NODE>);
     e.register(R_VT_FN + 0x10, counted::<C_BASE_10>);
     e.register(R_VT_FN + 0x48, counted::<C_SLOT_48>);
@@ -202,7 +206,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(R_VT_FN + 0x1d0, answer_of::<A_3D>);
     e.register(R_VT_FN + 0x1f4, answer_of::<A_POSITION>);
     e.register(R_VT_FN + 0x1f8, set_child);
-    e.register(0x0056_53d0, answer_of::<A_PERSISTS>);
     e.register(0x0041_da10, list_word::<L_PARENT>);
     e.register(0x0041_dca0, list_word::<L_CHILDREN>);
     e.register(0x0042_1400, list_word::<L_MERCHANT>);
@@ -473,7 +476,8 @@ fn reference(e: &mut Engine, d: &mut Draw, vt: &Vtables) -> u32 {
     );
     let radio = if d.next(4) == 0 { 0 } else { radio(e, d) };
     e.mem.set_u32(list + L_RADIO, radio);
-    e.mem.set_u32(r + A_PERSISTS, d.next(2));
+    // Its persistence, which `GetRefPersists` reads as itself.
+    give_persistence(e, r, d.next(8));
     e.mem
         .set_u32(r + A_NOT_DROPPABLE, u32::from(d.next(4) == 0));
     e.mem.set_u32(r + A_3D, 0);
@@ -543,7 +547,6 @@ fn world(e: &mut Engine, seed: u32) -> World {
     ];
     let w = World { pool };
     e.set_global(PLAYER_POINTER, pool[3]);
-    e.set_global(DATA_HANDLER_POINTER, 0x0f00_0000 + seed);
     // The enable state parents: each one of the pool or none, with its form by id and cast.
     for &r in &pool {
         let parent = w.pick(d.next(5));

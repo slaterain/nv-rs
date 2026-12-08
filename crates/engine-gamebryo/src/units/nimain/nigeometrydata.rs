@@ -201,7 +201,7 @@ fn checked_size(count: u32, element: u32) -> u32 {
 }
 
 /// The memory manager's allocate (`00aa3e40`).
-fn allocate(e: &mut Engine, size: u32) -> u32 {
+fn memory_allocate(e: &mut Engine, size: u32) -> u32 {
     e.call(MEMORY_MANAGER_ALLOCATE, &args![MEMORY_MANAGER_OBJECT, size])
         .u32()
 }
@@ -213,10 +213,10 @@ fn free(e: &mut Engine, block: u32) {
 
 /// The block for one array of `bytes` bytes: from the object's group (`GetGroup`, slot
 /// +0x80, asked twice as the exe does), whose `m_pvFree` (+8) moves on by `bytes` and whose
-/// `m_uiRefCount` (+0xc) is raised, or else from `allocate(size)`.
+/// `m_uiRefCount` (+0xc) is raised, or else from `memory_allocate(size)`.
 fn group_or_allocate(e: &mut Engine, this: u32, bytes: u32, size: u32) -> u32 {
     if e.vcall(this, SLOT_GET_GROUP, &args![]).u32() == 0 {
-        return allocate(e, size);
+        return memory_allocate(e, size);
     }
     let group = e.vcall(this, SLOT_GET_GROUP, &args![]).u32();
     let block = e.mem.u32(group.wrapping_add(8));
@@ -782,7 +782,7 @@ pub fn ni_geometry_data_load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
             block
         } else {
             let count = u32::from(e.mem.u16(base + 8));
-            let block = allocate(e, checked_size(count, 0x10));
+            let block = memory_allocate(e, checked_size(count, 0x10));
             if block != 0 {
                 e.call(
                     VECTOR_CONSTRUCTOR_ITERATOR,
@@ -838,7 +838,7 @@ pub fn ni_geometry_data_load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
             stream_read(e, stream, textures, count.wrapping_mul(8), 4);
             if sets as u16 > 1 {
                 let extra = u32::from(sets as u16 - 1).wrapping_mul(u32::from(e.mem.u16(base + 8)));
-                let scratch = allocate(e, checked_size(extra, 8));
+                let scratch = memory_allocate(e, checked_size(extra, 8));
                 e.call(
                     READ_EXTRA_TEXTURE_SETS_00A67AA0,
                     &args![stream, scratch, extra],
@@ -1074,7 +1074,7 @@ pub fn ni_geometry_data_create_normals(e: &mut Engine, this: Ptr, initialize: u3
     };
     if e.mem.u32(base + NORMALS) == 0 {
         let count = u32::from(e.mem.u16(base + VERTEX_COUNT)).wrapping_mul(per_vertex);
-        let normals = allocate(e, checked_size(count, 12));
+        let normals = memory_allocate(e, checked_size(count, 12));
         e.mem.set_u32(base + NORMALS, normals);
     }
     if initialize as u8 != 0 {
@@ -1104,7 +1104,7 @@ pub fn fn_00a66a60(e: &mut Engine, this: Ptr, method: u32) {
     }
     let per_vertex = if method != 0 { 3 } else { 1 };
     let count = u32::from(e.mem.u16(base + VERTEX_COUNT)).wrapping_mul(per_vertex);
-    let normals = allocate(e, checked_size(count, 12));
+    let normals = memory_allocate(e, checked_size(count, 12));
     let mut index = 0u32;
     while index < u32::from(e.mem.u16(base + VERTEX_COUNT)) {
         let old = e.mem.u32(base + NORMALS).wrapping_add(12 * index);

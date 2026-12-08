@@ -13,6 +13,10 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::process::{self, after_draw};
 use engine_typed::{animation, collision, dispatch, scene};
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0047_0470];
+
 const LOG: u32 = 0x0300_0000;
 /// Where the stand-in slot functions live, one per slot.
 const SLOT_FN: u32 = 0x00ff_4000;
@@ -350,6 +354,7 @@ fn after_draw_merge_detection_lists() {
         let actor = character(e, case.word(0), &others);
         vec![e.mem.u32(actor + 0x68), actor]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -383,6 +388,7 @@ fn after_draw_merge_detection() {
             e.mem.set_u32(PLAYER, player);
             vec![lists(e, &objects)]
         })
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }

@@ -159,18 +159,18 @@ fn part(e: &mut Engine, model: u32, word: u32, [data, properties]: [u32; 2]) -> 
 /// The allocators, with room behind a block for a constructor that answers another address.
 fn art_allocators(e: &mut Engine, failing: (u32, u32)) {
     let made = e.mem.alloc(4);
-    for (allocator, size) in [(0x00aa_3e40, 1), (0x00aa_13e0, 0)] {
-        stand_in(e, allocator, size + 1, move |e, a| {
-            if a[size] == failing.0 {
-                let n = e.mem.u32(made) + 1;
-                e.mem.set_u32(made, n);
-                if n == failing.1 {
-                    return Ret::default();
-                }
+    let answer = move |e: &mut Engine, size: u32| {
+        if size == failing.0 {
+            let n = e.mem.u32(made) + 1;
+            e.mem.set_u32(made, n);
+            if n == failing.1 {
+                return Ret::default();
             }
-            dirty(e, a[size] + 0x10).into_ret()
-        });
-    }
+        }
+        dirty(e, size + 0x10).into_ret()
+    };
+    stand_in(e, 0x00aa_3e40, 2, move |e, a| answer(e, a[1]));
+    crate::ni_allocate(e, answer);
 }
 
 /// The node's real virtual functions, and a parent that logs its children.

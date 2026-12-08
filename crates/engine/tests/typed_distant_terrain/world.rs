@@ -1,5 +1,5 @@
 use engine_core::prelude::*;
-use engine_typed::distant_terrain::calls::{LIST_APPEND, LIST_REMOVE_ITEM, NI_OPERATOR_NEW};
+use engine_typed::distant_terrain::calls::{LIST_APPEND, LIST_REMOVE_ITEM};
 use engine_typed::distant_terrain::layout::*;
 
 pub const GET_CURRENT_THREAD_ID: u32 = 0x00fd_f1d0;
@@ -53,6 +53,28 @@ pub fn crt_thread(e: &mut Engine, formats: &[(u32, &[u8])]) {
         e.map(at, text.len() as u32 + 1);
         e.mem.set_cstr(at, text);
     }
+}
+
+/// The reference `00aa13e0` (native in `crt`) reads its allocator through, and where its stand-in
+/// allocate (vtable +4, `thiscall(size*, align*, kind, kind, 0, -1, 0)`) is registered.
+const NI_ALLOCATOR_REFERENCE: u32 = 0x011f_6080;
+pub const NI_ALLOCATOR_ALLOCATE: u32 = 0x0ff0_0004;
+
+/// Puts an allocator behind `00aa13e0` whose allocate answers `answer(e, size)`, so the native
+/// and the translated `00aa13e0` both run and reach the same stand-in.
+pub fn ni_allocator(e: &mut Engine, answer: impl Fn(&mut Engine, u32) -> u32 + 'static) {
+    let holder = e.mem.alloc(4);
+    let allocator = e.mem.alloc(4);
+    let vtable = e.mem.alloc(0xc);
+    e.map(NI_ALLOCATOR_REFERENCE, 4);
+    e.mem.set_u32(NI_ALLOCATOR_REFERENCE, holder);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(allocator, vtable);
+    e.mem.set_u32(vtable + 4, NI_ALLOCATOR_ALLOCATE);
+    e.register_double(NI_ALLOCATOR_ALLOCATE, move |e, a| {
+        let size = e.mem.u32(a[1]);
+        answer(e, size).into_ret()
+    });
 }
 
 pub fn storage(e: &mut Engine, size: u32) -> u32 {
@@ -590,7 +612,7 @@ fn install_services(e: &mut Engine) {
         old.into_ret()
     });
     e.register(MEMORY_MANAGER_ALLOCATE, |e, a| storage(e, a[1]).into_ret());
-    e.register(NI_OPERATOR_NEW, |e, a| storage(e, a[0]).into_ret());
+    ni_allocator(e, storage);
     e.register(LIST_APPEND, |e, a| {
         append_list(e, a[0], e.mem.u32(a[1]));
         Ret::default()

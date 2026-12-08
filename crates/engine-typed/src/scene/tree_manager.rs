@@ -86,7 +86,6 @@ const SLOT_CREATE_ART: u32 = 0x0c;
 /// Whether a tree form's `TESModel` has a model, and a reference's tree seed and scale.
 const MODEL_PRESENT: u32 = 0x0048_cee0;
 const REFERENCE_TREE_SEED: u32 = 0x0056_92d0;
-const REFERENCE_SCALE: u32 = 0x0056_7400;
 /// Deletes a tree node a loader thread made.
 const RELEASE_TREE: u32 = 0x00c4_5830;
 
@@ -451,7 +450,11 @@ pub fn model_array(e: &mut Engine, this: Ptr<BSTreeManager>, form: u32) -> u32 {
 /// the `NiPointer` at `out`. A form keeps one model, so `seed` only matters for a missing one: a new
 /// model is the caller's to initialise, and a model of another seed is given out as it is.
 pub fn model(e: &mut Engine, this: Ptr<BSTreeManager>, form: u32, seed: u32, out: u32) {
-    e.call(LOCK_ENTER, &args![MODEL_LOCK, 0u32]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38a0,
+        game_update::tes_helpers::enter_lock(e, Ptr::new(MODEL_LOCK), 0u32)
+    );
     e.with_stack(4, |e, found| {
         let found = found.addr();
         hold(e, found, 0);
@@ -476,7 +479,11 @@ pub fn model(e: &mut Engine, this: Ptr<BSTreeManager>, form: u32, seed: u32, out
                 }
             }
         }
-        e.call(LOCK_LEAVE, &args![MODEL_LOCK]);
+        typed_call!(
+            game_update::FAMILY,
+            0x0045_38c0,
+            game_update::tes_helpers::leave_lock(e, Ptr::new(MODEL_LOCK))
+        );
         copy_pointer(e, out, found);
         release_pointer(e, found);
     });
@@ -520,7 +527,11 @@ pub fn clear_models(e: &mut Engine, only_unreferenced: u8) {
     if model_map(e).is_null() {
         return;
     }
-    e.call(LOCK_ENTER, &args![MODEL_LOCK, 0u32]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38a0,
+        game_update::tes_helpers::enter_lock(e, Ptr::new(MODEL_LOCK), 0u32)
+    );
     e.with_stack(0xc, |e, locals| {
         let (iterator, key, value) = (locals, locals.byte_add(4), locals.byte_add(8));
         let first = first_item(e);
@@ -568,7 +579,11 @@ pub fn clear_models(e: &mut Engine, only_unreferenced: u8) {
         let manager = manager(e);
         e.set(manager, BSTreeManager::pModelMap, Ptr::NULL);
     });
-    e.call(LOCK_LEAVE, &args![MODEL_LOCK]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38c0,
+        game_update::tes_helpers::leave_lock(e, Ptr::new(MODEL_LOCK))
+    );
 }
 
 // Typed from 00664f50
@@ -625,9 +640,11 @@ fn tree_for(
     let scale = if reference == 0 {
         1.0
     } else {
-        f32::from_bits(x87_store32(
-            e.call(REFERENCE_SCALE, &args![reference]).f64(),
-        ))
+        f32::from_bits(x87_store32(f64::from(typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0056_7400,
+            crate::cell_refs::refr_ownership::scale(e, reference)
+        ))))
     };
     let tree = e
         .vcall(tree_model.addr(), SLOT_CREATE_ART, &args![scale])

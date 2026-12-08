@@ -92,6 +92,13 @@ thread_local! {
 }
 
 const WORLD: u32 = 0x000d_a726;
+/// A form's size: through a cell's world space (+0xc0).
+const FORM_SIZE: u32 = 0xc4;
+const CELL_WORLD_SPACE: u32 = 0xc0;
+/// `TESObjectCELL::GetWorldSpace`, the cell references family's: native in the typed run, where it
+/// goes direct and leaves no entry in the call log, but its call of the interior test (`00425fd0`)
+/// does.
+const GET_WORLD_SPACE: u32 = 0x0054_ddd0;
 const SLOT_FNS: u32 = 0x00fe_0000;
 
 /// A place's float inside grid square `square` (the square's i32 bits): 100 units in from its
@@ -102,9 +109,10 @@ fn in_square(square: u32) -> f32 {
 
 /// A form object: vtable with every slot at `SLOT_FNS + slot`, type at +4, id at +0xc, the detach
 /// time at +0x20, grid x and y at +0x24 and +0x28 (i32 bits), a place at +0x2c (floats in that grid
-/// square) and its worldspace at +0x30.
+/// square) and its worldspace at +0x30, and for a cell at +0xc0 too, where the cell references
+/// family's `TESObjectCELL::GetWorldSpace` (`0054ddd0`) reads it.
 fn form(e: &mut Engine, vtable: u32, id: u32, f: Form, world: u32) -> u32 {
-    let o = e.mem.alloc(0x40);
+    let o = e.mem.alloc(FORM_SIZE);
     e.mem.set_u32(o, vtable);
     e.mem.set_u8(o + 4, f.kind);
     e.mem.set_u32(o + 0xc, id);
@@ -116,6 +124,7 @@ fn form(e: &mut Engine, vtable: u32, id: u32, f: Form, world: u32) -> u32 {
     e.mem.set_f32(place + 4, in_square(f.y));
     e.mem.set_u32(o + 0x2c, place);
     e.mem.set_u32(o + 0x30, world);
+    e.mem.set_u32(o + CELL_WORLD_SPACE, world);
     o
 }
 
@@ -298,10 +307,8 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     e.register(0x0052_6100, |_, _| ret(72)); // the expiry limit
     e.register(0x0058_7410, |_, a| ret((a[0] << 16) | a[1]));
     e.register(0x0040_6d90, |_, a| ret(f32::from_bits(a[0]) as i32 as u32));
-    // The reference form types (`00564900`).
-    e.register(0x0056_4900, |_, a| {
-        ret(u32::from((0x3a..=0x3c).contains(&a[0])))
-    });
+    // The reference form types (`00564900`, the cell references family's) run as themselves: the
+    // cells' type 0x39 is refused, the references' 0x3a taken.
     e.register(0x0048_39c0, |_, a| {
         ret(FORMS.with(|f| *f.borrow().get(&a[0]).unwrap_or(&0)))
     });
@@ -309,7 +316,6 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     e.register(0x0054_6af0, |e, a| ret(e.mem.u32(a[0] + 0x20))); // detach time
                                                                  // An interior cell: the byte at +0x34 (the exe tests the cell's flags).
     e.register(0x0042_5fd0, |e, a| ret(u32::from(e.mem.u8(a[0] + 0x34))));
-    e.register(0x0054_ddd0, |e, a| ret(e.mem.u32(a[0] + 0x30)));
     e.register(0x0054_4c30, |e, a| ret(e.mem.u32(a[0] + 0x24)));
     e.register(0x0054_4c60, |e, a| ret(e.mem.u32(a[0] + 0x28)));
     // A reference's parent cell: the word at +0x38 (0: placed by its worldspace).
@@ -657,7 +663,7 @@ fn cleanup_run(mut e: Engine, w: World) -> Run {
         .collect();
     let log = log
         .into_iter()
-        .filter(|(a, _)| !QUEUE_CALLS.contains(a) && !IN_PLACE.contains(a))
+        .filter(|(a, _)| !QUEUE_CALLS.contains(a) && !IN_PLACE.contains(a) && *a != GET_WORLD_SPACE)
         .collect();
     let held = held_references(&e, game);
     (log, changes_map(&e, game), queue, frees, held)
@@ -909,8 +915,10 @@ fn cleanup_expired_data_diff() {
     .family(&engine_typed::pathing::PATHING)
     .family(&engine_typed::save::SAVE)
     .family(&leaf::LEAVES)
-    // The flag compare (`00822510`) is the scene family's, off here: by address on both sides.
-    .goes_by_address(&[0x0082_2510])
+    .family(&engine_typed::cell_refs::CELL_REFS)
+    // The flag compare (`00822510`) is the scene family's, and the interior test (`00425fd0`) the
+    // world space getter asks the game update family's, off here: by address on both sides.
+    .goes_by_address(&[0x0082_2510, 0x0042_5fd0])
     // The expiry queue: its construction, inserts, finds, flush and destruction.
     .ignore_calls(&[0x0084_b8b0, IN_PLACE[0], IN_PLACE[1]])
     .inputs(&[Input::Of(&[0, 1])])

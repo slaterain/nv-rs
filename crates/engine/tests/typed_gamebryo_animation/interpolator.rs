@@ -160,6 +160,7 @@ fn animation_interpolator_scalar_deleting_destructor() {
         let this = e.mem.alloc(0x0c);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

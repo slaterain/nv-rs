@@ -20,7 +20,9 @@
 //! No floats.
 
 use super::{debug_string, FAMILY};
+use crate::scene;
 use crate::slot_target;
+use engine_core::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 const OPERATOR_NEW: u32 = 0x0040_1000;
@@ -34,9 +36,8 @@ const ANIMATION_VTABLE: u32 = 0x0101_bf50;
 const SLOT_CLEAR_DATA_COMPONENT: u32 = 4;
 /// The KF file names' list head.
 const NAMES: u32 = 4;
-/// The list's operations: its destructor, the first item's removal, the append of the item a
+/// The list's operations: the first item's removal, the append of the item a
 /// word holds (`ECX` = the list).
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
 const LIST_APPEND: u32 = 0x0090_5820;
 /// `strcpy_s` (cdecl: destination, size, source) and the case-blind compare (cdecl: zero when
@@ -99,7 +100,11 @@ pub fn construct(e: &mut Engine, this: u32) -> u32 {
 pub fn destruct(e: &mut Engine, this: u32) {
     e.mem.set_u32(this, ANIMATION_VTABLE);
     typed_call!(FAMILY, 0x0047_fa50, clear_data_component(e, this));
-    e.call(LIST_DESTRUCT, &args![at(this, NAMES)]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(at(this, NAMES)))
+    );
 }
 
 // Typed from 0047fa50

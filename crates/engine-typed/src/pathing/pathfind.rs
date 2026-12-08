@@ -2,6 +2,8 @@
 //! nearby-navmesh collection (`006d7a20` on), the first-tangent builders (`006d99a0`,
 //! `006da420`), the profiler (`006da7c0`) and the unit's concrete arrays (`006dae00` on).
 
+use crate::game_update;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{x87_mul, x87_sub};
@@ -25,7 +27,6 @@ const LOCATION_COPY_POSITION: u32 = 0x005c_3420;
 const MAX_COST_SEARCH_FIND_POINT: u32 = 0x006a_b670;
 const LOCATION_SET_POSITION: u32 = 0x006d_d460;
 const LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
-const OBJECT_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMORY_ALLOCATE: u32 = 0x0040_1000;
 const LOS_GRID_MAP_RADIUS: u32 = 0x0050_8050;
 const LOS_GRID_MAP_FILL_LOS_MAP: u32 = 0x006e_07a0;
@@ -50,7 +51,6 @@ const CELL_LIST_DESTRUCT: u32 = 0x006c_6de0;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 const CELL_GET_DATA_X: u32 = 0x0054_4c30;
 const CELL_GET_DATA_Y: u32 = 0x0054_4c60;
-const CELL_GET_WORLDSPACE: u32 = 0x0054_ddd0;
 const WORLDSPACE_GET_CELL_FROM_COORD: u32 = 0x0058_75a0;
 const FLOAT_MAXIMUM_NEGATIVE: u32 = 0x0101_5f5c;
 const CELL_WIDTH: u32 = 0x0101_7a10;
@@ -61,11 +61,9 @@ const INFO_ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
 const TES_GLOBAL: u32 = 0x011d_ea10;
 const WORD_AT_OFFSET_0X34: u32 = 0x005f_36f0;
-const TES_EXTERIOR_CELL_COUNT: u32 = 0x0045_3980;
 const TES_EXTERIOR_CELL_AT: u32 = 0x0045_9470;
 const FORM_TYPE: u32 = 0x0040_1170;
 const ARRAY_SET_RESERVED_SIZE: u32 = 0x0084_b5c0;
-const CELL_QUERY_FORWARD: u32 = 0x0054_dc00;
 const U16_ARRAY_ELEMENT: u32 = 0x005e_eda0;
 const SCRATCH_OBJECT_CONSTRUCT: u32 = 0x0069_af30;
 const SCRATCH_OBJECT_DESTRUCT: u32 = 0x0069_af60;
@@ -89,7 +87,6 @@ const COVER_REQUEST_CONSTRUCT: u32 = 0x006e_4080;
 const PROFILE_INTERIOR_HALF_WIDTH: u32 = 0x0101_3d84;
 const PROFILE_POINT_SEARCH_RADIUS: u32 = 0x0101_3970;
 const POINT_ARRAY_CONSTRUCT: u32 = 0x006a_65e0;
-const POINT_ARRAY_DESTRUCT: u32 = 0x0049_f1f0;
 const DEBUG_PRINT: u32 = 0x005b_5e40;
 const PROFILE_MISMATCH_MESSAGE: u32 = 0x0106_cbd0;
 const RANDOM_FLOAT: u32 = 0x0047_6b70;
@@ -305,7 +302,11 @@ pub fn refresh_los_grid_map(
         ) {
             return false;
         }
-        let memory = e.call(OBJECT_ALLOCATE, &args![0x50u32]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x50u32)
+        );
         let los_map = if memory != 0 {
             let grid_map = held(e, slot);
             let radius = e.call(LOS_GRID_MAP_RADIUS, &args![grid_map]).f32();
@@ -1285,7 +1286,11 @@ pub fn collect_navmeshes(
                                 p(search_maximum).cast::<NiPoint3>()
                             )
                         ) {
-                            let worldspace = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
+                            let worldspace = typed_call!(
+                                crate::cell_refs::FAMILY,
+                                0x0054_ddd0,
+                                crate::cell_refs::cell_members::world_space(e, cell)
+                            );
                             let neighbour = e
                                 .call(
                                     WORLDSPACE_GET_CELL_FROM_COORD,
@@ -1486,9 +1491,19 @@ pub fn collect_navmeshes(
                                 let same_place = if e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
                                     navmesh_cell == cell
                                 } else {
-                                    let own = e.call(CELL_GET_WORLDSPACE, &args![cell]).u32();
-                                    let other =
-                                        e.call(CELL_GET_WORLDSPACE, &args![navmesh_cell]).u32();
+                                    let own = typed_call!(
+                                        crate::cell_refs::FAMILY,
+                                        0x0054_ddd0,
+                                        crate::cell_refs::cell_members::world_space(e, cell)
+                                    );
+                                    let other = typed_call!(
+                                        crate::cell_refs::FAMILY,
+                                        0x0054_ddd0,
+                                        crate::cell_refs::cell_members::world_space(
+                                            e,
+                                            navmesh_cell
+                                        )
+                                    );
                                     own == other
                                 };
                                 if same_place {
@@ -1632,7 +1647,11 @@ pub fn loaded_cells_navmeshes(e: &mut Engine, list: Ptr) -> bool {
                 add_cell_navmeshes(e, list, navmeshes, f.wrapping_sub(0x2c));
             }
         } else {
-            let count = e.call(TES_EXTERIOR_CELL_COUNT, &args![tes]).u32();
+            let count = typed_call!(
+                game_update::FAMILY,
+                0x0045_3980,
+                game_update::tes_helpers::loaded_cells_count(e, Ptr::new(tes))
+            );
             let mut index = 0u32;
             while index < count {
                 let cell = e.call(TES_EXTERIOR_CELL_AT, &args![tes, index]).u32();
@@ -1678,11 +1697,17 @@ pub fn form_cell_query(
     if cell == 0 {
         return 0;
     }
-    e.call(
-        CELL_QUERY_FORWARD,
-        &args![cell, argument, distance, results],
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_dc00,
+        crate::cell_refs::cell_walks::door_references_near(
+            e,
+            cell,
+            argument,
+            distance,
+            results.addr()
+        )
     )
-    .u32()
 }
 
 // Superseded at 006d93d0 by pathfind_misc::boxes_overlap (kept for its callers).
@@ -2951,7 +2976,11 @@ pub fn profile_pathing(e: &mut Engine, cell: Ptr, position: Ptr, mode: u32, coun
             }
             index += 1;
         }
-        e.call(POINT_ARRAY_DESTRUCT, &args![points]);
+        typed_call!(
+            scene::FAMILY,
+            0x0049_f1f0,
+            scene::containers::point_array_destruct(e, Ptr::new(points))
+        );
         e.call(LOCATION_DESTRUCT, &args![location]);
         e.call(NAV_HOLDER_RELEASE, &args![holder]);
         0.0

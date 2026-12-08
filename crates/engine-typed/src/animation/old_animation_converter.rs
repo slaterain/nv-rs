@@ -26,8 +26,6 @@ const NI_TRANSFORM_CONTROLLER_RTTI: u32 = 0x011f_36ec;
 const GET_CONTROLLER: u32 = 0x00a5_c570;
 const REMOVE_CONTROLLER: u32 = 0x00a5_c480;
 const SET_CONTROLLERS: u32 = 0x00a5_c000;
-/// `00aa13e0` (cdecl, one word): allocates from the Ni allocator.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `00a424e0` (cdecl, `(old controller, new controller)`): copies the time controller settings
 /// across.
 const COPY_CONTROLLER_SETTINGS: u32 = 0x00a4_24e0;
@@ -97,7 +95,11 @@ pub fn convert_path_controller(e: &mut Engine, old: Ptr) {
     if controller != 0 {
         e.call(INTERLOCKED_INCREMENT, &args![controller.wrapping_add(4)]);
     }
-    let block = e.call(NI_ALLOCATE, &args![0x5cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x5cu32)
+    );
     let interpolator = if block != 0 {
         let path = e.mem.u32(old.wrapping_add(OLD_PATH_DATA));
         let percent = e.mem.u32(old.wrapping_add(OLD_PERCENT_DATA));
@@ -147,7 +149,11 @@ pub fn convert_path_controller(e: &mut Engine, old: Ptr) {
         );
         e.call(COPY_CONTROLLER_SETTINGS, &args![old, controller]);
     } else {
-        let block = e.call(NI_ALLOCATE, &args![0x38u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x38u32)
+        );
         let made = if block != 0 {
             typed_call!(
                 FAMILY,

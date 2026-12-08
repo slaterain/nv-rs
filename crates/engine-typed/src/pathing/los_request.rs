@@ -7,6 +7,7 @@
 
 use super::layout::PathingRequestLOS;
 use super::FAMILY;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
@@ -32,17 +33,10 @@ const NI_POINTER_FROM_RAW: u32 = 0x0063_3c90;
 const NI_POINTER_COPY: u32 = 0x0055_9a40;
 const NI_POINTER_DESTRUCT: u32 = 0x0045_cec0;
 const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
-/// `0049f1c0` / `0049f1f0`: the `IgnoreLocations` array's constructor and destructor.
-const ARRAY_CTOR: u32 = 0x0049_f1c0;
-const ARRAY_DTOR: u32 = 0x0049_f1f0;
-/// `0069cfe0`: copies the ignore-locations array `(source, dest)`; `0069cea0(array, size, keep)`:
-/// sizes it on load.
+/// `0069cfe0`: copies the ignore-locations array `(source, dest)`.
 const ARRAY_COPY_TO: u32 = 0x0069_cfe0;
-const ARRAY_SET_SIZE: u32 = 0x0069_cea0;
 /// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0.
 const SEARCH_CENTER_RADIUS: u32 = 0x0097_9260;
-/// `00aa1460(block, size)` (cdecl): frees a block through the memory manager.
-const DEALLOCATE: u32 = 0x00aa_1460;
 /// `00865e50(buffer, data, size, 0)` / `00865f60(buffer, value)`: write bytes / a variable-sized
 /// value to the save buffer.
 const SAVE_DATA: u32 = 0x0086_5e50;
@@ -69,7 +63,11 @@ pub fn new(e: &mut Engine, this: Ptr<PathingRequestLOS>) -> Ptr<PathingRequestLO
     e.call(BASE_CTOR, &args![this]);
     e.mem.set_u32(t, VTABLE);
     e.call(NI_POINTER_FROM_RAW, &args![t + LOS_GRID_MAP, 0u32]);
-    e.call(ARRAY_CTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     typed_call!(
         leaf::FAMILY,
         0x0068_15c0,
@@ -91,7 +89,11 @@ pub fn scalar_deleting_destructor(
 ) -> Ptr<PathingRequestLOS> {
     typed_call!(FAMILY, 0x006e_58d0, destructor(e, this));
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this, 0xd8u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xd8u32)
+        );
     }
     this
 }
@@ -102,7 +104,11 @@ pub fn scalar_deleting_destructor(
 /// the vtable.
 pub fn destructor(e: &mut Engine, this: Ptr<PathingRequestLOS>) {
     let t = this.addr();
-    e.call(ARRAY_DTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1f0,
+        scene::containers::point_array_destruct(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     e.call(NI_POINTER_DESTRUCT, &args![t + LOS_GRID_MAP]);
     e.call(BASE_TEARDOWN, &args![this]);
 }
@@ -123,7 +129,11 @@ pub fn copy_new(
     e.call(BASE_COPY_CTOR, &args![this, source]);
     e.mem.set_u32(t, VTABLE);
     e.call(NI_POINTER_COPY, &args![t + LOS_GRID_MAP, s + LOS_GRID_MAP]);
-    e.call(ARRAY_CTOR, &args![t + IGNORE_LOCATIONS]);
+    typed_call!(
+        scene::FAMILY,
+        0x0049_f1c0,
+        scene::containers::point_array_new(e, Ptr::new(t + IGNORE_LOCATIONS))
+    );
     let radius = e.get(source, PathingRequestLOS::fIgnoreLocationRadius);
     e.set(this, PathingRequestLOS::fIgnoreLocationRadius, radius);
     typed_call!(
@@ -247,7 +257,11 @@ pub fn load_game(e: &mut Engine, this: Ptr<PathingRequestLOS>, buffer: Ptr) {
     e.call(BASE_LOAD, &args![this, buffer]);
     let count = e.call(LOAD_VARIABLE, &args![buffer]).u32();
     let array = t.wrapping_add(IGNORE_LOCATIONS);
-    e.call(ARRAY_SET_SIZE, &args![array, count, 1u32]);
+    typed_call!(
+        FAMILY,
+        0x0069_cea0,
+        super::navmesh_bounds::vertex_array_set_size(e, Ptr::new(array), count, 1)
+    );
     let mut index = 0u32;
     while index < count {
         let item = typed_call!(

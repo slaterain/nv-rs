@@ -195,7 +195,7 @@ pub fn bs_file_close(e: &mut Engine, this: Ptr<BSFile>) {
 /// (`00aa1690`).
 pub fn bs_file_destructor(e: &mut Engine, this: Ptr<BSFile>) {
     e.mem.set_u32(this.addr(), BSFILE_VTABLE);
-    bs_file_close(e, this);
+    e.call(0x00af_fd10, &args![this]);
     e.call(NI_FILE_DESTRUCTOR, &args![this]);
 }
 
@@ -204,7 +204,7 @@ pub fn bs_file_destructor(e: &mut Engine, this: Ptr<BSFile>) {
 /// destructor. Runs [`bs_file_destructor`], then with bit 0 of `flags`
 /// frees `this` through the memory manager. Returns `this`.
 pub fn fn_00afff20(e: &mut Engine, this: Ptr<BSFile>, flags: u32) -> Ptr<BSFile> {
-    bs_file_destructor(e, this);
+    e.call(0x00af_f240, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -300,7 +300,7 @@ pub fn bs_file_open(e: &mut Engine, this: Ptr<BSFile>, _unused_1: u32, text: boo
         e.set(file, NiFile::m_pFile, 0);
         e.call(FOPEN_S, &args![slot, name, mode]);
     }
-    bs_file_check_is_good(e, this);
+    e.call(0x00af_f490, &args![this]);
     e.get(file, NiFile::m_bGood) != 0
 }
 
@@ -370,7 +370,7 @@ pub fn fn_00aff2a0(e: &mut Engine, this: Ptr<BSFile>, file: u32) -> u8 {
     e.set(stream, NiFile::m_uiBufferReadSize, 0);
     e.set(stream, NiFile::m_pBuffer, 0);
     e.set(stream, NiFile::m_pFile, file);
-    bs_file_check_is_good(e, this);
+    e.call(0x00af_f490, &args![this]);
     e.get(stream, NiFile::m_bGood)
 }
 
@@ -387,15 +387,26 @@ pub fn fn_00aff640(e: &mut Engine, this: Ptr<BSFile>, string: u32, limit: u32) -
     if e.get(ni_file(this), NiFile::m_pFile) == 0 {
         e.vcall(this.addr(), OPEN_SLOT, &args![0u32, 0u32]);
     }
-    e.with_stack(0x20c, |e, locals| {
+    // The frame from `EBP - 0x21c` to `EBP - 4`: the character, the 0x104-character local,
+    // the /GS cookie (`EBP - 0x10`), the characters already handed off (`EBP - 0xc`), the
+    // bytes read (`EBP - 8`) and the local's index (`EBP - 4`). A full local has no
+    // terminator, so the string handed off runs on into the cookie and the count. `EBP` is
+    // taken as `character + 0x21c`; the exe's own `EBP` differs.
+    e.with_stack(0x21c, |e, locals| {
         let character = locals.addr();
         let text = character + 4;
-        let mut index = 0u32;
-        let mut handed = 0u32;
-        let mut read = 0u32;
+        let cookie = e.mem.u32(0x011c_16bc) ^ character.wrapping_add(0x21c);
+        e.mem.set_u32(character + 0x20c, cookie);
+        let index_at = character + 0x218;
+        let handed_at = character + 0x210;
+        let read_at = character + 0x214;
+        e.mem.set_u32(index_at, 0);
+        e.mem.set_u32(handed_at, 0);
+        e.mem.set_u32(read_at, 0);
         loop {
             let got = read_through_pointer(e, this, character, 2);
-            read = read.wrapping_add(got);
+            let read = e.mem.u32(read_at).wrapping_add(got);
+            e.mem.set_u32(read_at, read);
             if got != 2 {
                 e.mem.set_u16(character, 0);
             }
@@ -403,22 +414,25 @@ pub fn fn_00aff640(e: &mut Engine, this: Ptr<BSFile>, string: u32, limit: u32) -
                 e.mem.set_u16(character, 0);
             }
             let c = e.mem.u16(character);
+            let index = e.mem.u32(index_at);
             e.mem.set_u16(text.wrapping_add(index.wrapping_mul(2)), c);
-            index = index.wrapping_add(1);
+            let index = index.wrapping_add(1);
+            e.mem.set_u32(index_at, index);
             if index == 0x104 || c == 0 {
-                if handed != 0 {
-                    fn_00b00120(e, Ptr::new(string), text);
+                if e.mem.u32(handed_at) != 0 {
+                    e.call(0x00b0_0120, &args![string, text]);
                 } else {
                     e.call(WIDE_STRING_SET, &args![string, text, 0u32]);
                 }
-                handed = handed.wrapping_add(index);
+                let handed = e.mem.u32(handed_at).wrapping_add(e.mem.u32(index_at));
+                e.mem.set_u32(handed_at, handed);
                 if e.mem.u16(character) == 0 {
                     break;
                 }
-                index = 0;
+                e.mem.set_u32(index_at, 0);
             }
         }
-        read >> 1
+        e.mem.u32(read_at) >> 1
     })
 }
 
@@ -1217,6 +1231,7 @@ mod n083_tests {
     #[test]
     fn wide_string_is_read_up_to_its_end_or_the_limit() {
         let mut e = Engine::new();
+        e.map(0x011c_1000, 0x1000);
         let this = file(&mut e, wide("hi\0rest"));
         e.register(WIDE_STRING_SET, |_, _| Ret::default());
         let string = e.mem.alloc(8);
@@ -1238,6 +1253,52 @@ mod n083_tests {
         });
         assert_eq!(e.call(0x00af_f640, &args![this, string, 2u32]).u32(), 2);
         assert_eq!(calls_to(&e, OPEN), vec![vec![this.addr(), 0, 0]]);
+    }
+
+    #[test]
+    fn a_full_wide_local_is_followed_by_the_cookie_not_a_terminator() {
+        let mut e = Engine::new();
+        e.map(0x011c_1000, 0x1000);
+        e.mem.set_u32(0x011c_16bc, 0xbb40_e64e);
+        let this = file(&mut e, wide(&"a".repeat(0x105)));
+        let string = e.mem.alloc(8);
+        let after = Rc::new(RefCell::new(Vec::new()));
+        let seen = after.clone();
+        e.register_double(WIDE_STRING_SET, move |e, w| {
+            assert_eq!(e.mem.u16(w[1] + 2 * 0x103), u16::from(b'a'));
+            let character = w[1] - 4;
+            let cookie = e.mem.u32(w[1] + 2 * 0x104);
+            seen.borrow_mut().push(cookie ^ (character + 0x21c));
+            Ret::default()
+        });
+        e.register(0x00b0_0120, |_, _| Ret::default());
+        e.call(0x00af_f640, &args![this, string, 0x1000u32]);
+        assert_eq!(*after.borrow(), [0xbb40_e64e]);
+    }
+
+    #[test]
+    fn a_full_wide_local_runs_on_into_the_count_handed_off() {
+        let mut e = Engine::new();
+        e.map(0x011c_1000, 0x1000);
+        let this = file(&mut e, wide(&"a".repeat(0x20c)));
+        let string = e.mem.alloc(8);
+        e.register(WIDE_STRING_SET, |_, _| Ret::default());
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let appends = seen.clone();
+        e.register_double(0x00b0_0120, move |e, w| {
+            let after: Vec<u32> = (0..3).map(|i| e.mem.u32(w[1] + 0x20c + 4 * i)).collect();
+            appends.borrow_mut().push(after);
+            Ret::default()
+        });
+        assert_eq!(
+            e.call(0x00af_f640, &args![this, string, 0x1000u32]).u32(),
+            0x20c
+        );
+        // The count, the bytes read and the index the exe keeps after the cookie.
+        assert_eq!(
+            *seen.borrow(),
+            [vec![0x104, 0x410, 0x104], vec![0x208, 0x418, 5]]
+        );
     }
 
     #[test]

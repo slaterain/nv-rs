@@ -13,9 +13,7 @@ use engine_core::ptr::{Inline, Ptr};
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine};
 use tree_geometry::ATTACH_PROPERTY;
-use tree_model::{
-    assign, hold, new_object, new_pointer_array, release_pointer, BSTreeModel, NI_FREE,
-};
+use tree_model::{assign, hold, new_object, new_pointer_array, release_pointer, BSTreeModel};
 
 /// `BSFadeNode`'s constructor, destructor and `SetLODMultType`.
 const FADE_NODE_CONSTRUCT: u32 = 0x00b4_e150;
@@ -253,7 +251,11 @@ pub fn havok_flags(e: &mut Engine) -> u32 {
 pub fn delete(e: &mut Engine, this: Ptr<BSTreeNode>, flags: u32) -> Ptr<BSTreeNode> {
     typed_call!(FAMILY, 0x0066_b6c0, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(NI_FREE, &args![this, TREE_NODE_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), TREE_NODE_SIZE)
+        );
     }
     this
 }

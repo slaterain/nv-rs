@@ -13,6 +13,7 @@ use super::{
     word_at, EXTRA_PAYLOAD, FAMILY, LIST_HEAD,
 };
 use crate::crt;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -826,7 +827,11 @@ fn copy_by_arm(e: &mut Engine, list: u32, extra: u32, kind: u8) {
             let first = word_at(e, extra, 0x0c);
             e.mem.set_u32(target.wrapping_add(0x0c), first);
             let into = target.wrapping_add(0x20);
-            e.call(0x0047_0470, &args![into]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_0470,
+                scene::containers::list_clear(e, Ptr::new(into))
+            );
             let mut node = extra.wrapping_add(0x20);
             while node != 0 {
                 if e.mem.u32(node) != 0 {

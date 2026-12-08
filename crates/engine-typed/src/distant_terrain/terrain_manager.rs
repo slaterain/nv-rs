@@ -2,9 +2,9 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
 use super::calls::{
     ARRAY_APPEND_WORD, ARRAY_REMOVE_AT, ARRAY_SET_AT, ARRAY_SET_SIZE, BS_FILE_READ,
-    CLEAR_NODE_EFFECTS, FILE_EXISTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING,
-    LOADED_GRID_WORLD_RECT, NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT,
-    SCENE_GRAPH_FINISH, SET_VIEWPORT_CENTER_AND_EXTENTS, SPRINTF,
+    CLEAR_NODE_EFFECTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING,
+    LOADED_GRID_WORLD_RECT, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT, SCENE_GRAPH_FINISH,
+    SET_VIEWPORT_CENTER_AND_EXTENTS, SPRINTF,
 };
 use super::layout::*;
 use super::read_world_name;
@@ -49,17 +49,17 @@ pub fn read_settings_word(e: &mut Engine, this: Ptr, out: Ptr) -> Ptr {
 fn open_settings(e: &mut Engine, world_name: u32) -> Ptr {
     e.with_stack(PADDED_PATH_SIZE, |e, path| {
         e.call(SPRINTF, &args![path, SETTINGS_PATH, world_name]);
-        if e.call(
-            FILE_EXISTS,
-            &args![
-                path,
+        if typed_call!(
+            crate::game_update::FAMILY,
+            0x0045_6a20,
+            crate::game_update::tes_helpers::file_finder_exist(
+                e,
+                path.addr(),
                 NO_PATH_OUTPUT,
                 FILE_CHECK_SEARCH_FLAGS,
                 SETTINGS_FILE_LOOKUP_LIMIT
-            ],
-        )
-        .u32()
-            == 0
+            )
+        ) == 0
         {
             Ptr::NULL
         } else {
@@ -115,7 +115,11 @@ fn make_root(e: &mut Engine, this: Ptr<BGSTerrainManager>) -> Ptr<BGSTerrainNode
 }
 
 fn attach_lod_node(e: &mut Engine, parent: Ptr, slot: Ptr) {
-    let storage = e.call(NI_OPERATOR_NEW, &args![NiNode::SIZE]).ptr::<()>();
+    let storage = Ptr::<()>::new(typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NiNode::SIZE)
+    ));
     let node = if storage.is_null() {
         Ptr::NULL
     } else {

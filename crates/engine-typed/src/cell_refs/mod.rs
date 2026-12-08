@@ -62,13 +62,21 @@
 //! word) but for one product in [`scene`], which keeps the x87's exact helpers.
 
 pub mod attach;
+pub mod cell_file;
+pub mod cell_members;
+pub mod cell_walks;
 pub mod extra_list;
 pub mod havok_members;
 pub mod lighting;
 pub mod load_3d;
+pub mod loader_members;
+pub mod local_map;
 pub mod placeable_water;
 pub mod queue;
+pub mod refr_animation;
+pub mod refr_lifecycle;
 pub mod refr_members;
+pub mod refr_ownership;
 pub mod scene;
 pub mod scenegraph;
 pub mod script;
@@ -173,16 +181,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(load_3d::funcs());
     all.extend(placeable_water::funcs());
     all.extend(havok_members::funcs());
+    all.extend(loader_members::funcs());
+    all.extend(cell_walks::funcs());
+    all.extend(local_map::funcs());
+    all.extend(cell_file::funcs());
+    all.extend(cell_members::funcs());
+    all.extend(refr_lifecycle::funcs());
+    all.extend(refr_animation::funcs());
+    all.extend(refr_ownership::funcs());
     all
 }
 
 /// `TESObjectCELL::Load3D` (Xbox PDB).
 const CELL_LOAD_3D: u32 = 0x0054_5cf0;
-/// The cell's scripts' run (`(cell, 0, 0)`), the check of a cell loaded again after a detach
-/// (`0054df30`: whether the detach lasted long enough) and the step its answer goes to.
+/// The cell's scripts' run (`(cell, 0, 0)`).
 const CELL_RUN_SCRIPTS: u32 = 0x0054_c740;
-const CELL_REATTACH_CHECK: u32 = 0x0054_df30;
-const CELL_AFTER_SCRIPTS: u32 = 0x0055_0c60;
 /// The `TES` object (a global) and its test of the cell (`(tes, cell)`).
 const TES_POINTER: u32 = 0x011d_ea10;
 const TES_CELL_TEST: u32 = 0x0045_3490;
@@ -331,8 +344,16 @@ fn slot_3d(e: &mut Engine, reference: u32) -> u32 {
 pub fn references_after_load(e: &mut Engine, this: u32, flag: u8) {
     let node_3d = e.call(CELL_LOAD_3D, &args![this]).u32();
     e.call(CELL_RUN_SCRIPTS, &args![this, 0u32, 0u32]);
-    let scripts = e.call(CELL_REATTACH_CHECK, &args![this]).u8();
-    e.call(CELL_AFTER_SCRIPTS, &args![this, u32::from(scripts)]);
+    let scripts = typed_call!(
+        FAMILY,
+        0x0054_df30,
+        cell_walks::reattach_references(e, this)
+    );
+    typed_call!(
+        FAMILY,
+        0x0055_0c60,
+        cell_file::restore_leveled_bases(e, this, u32::from(scripts))
+    );
     let tes = e.global::<u32>(TES_POINTER);
     if e.call(TES_CELL_TEST, &args![tes, this]).bool() {
         if node_3d != 0 {

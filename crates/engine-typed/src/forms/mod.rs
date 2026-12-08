@@ -151,6 +151,7 @@ pub mod queued_maps;
 pub mod schedule;
 pub mod std_exceptions;
 pub mod tesform;
+pub mod unplaced_members;
 pub mod word_vector;
 
 /// This family's bit: what each `typed_call!` of it names. Id 45: past the families in main
@@ -189,7 +190,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0048_4150, tesform::goes_before_group(u32, u32) -> bool),
         entry!(0x0048_4490, tesform::set_temporary(u32)),
         entry!(0x0048_44f0, tesform::set_flag_1(u32, bool)),
-        entry!(0x0048_4530, tesform::set_delete(u32, bool)),
+        entry!(0x0048_4530, tesform::set_delete(u32, u8)),
         entry!(0x0048_4580, tesform::set_empty(u32, bool)),
         entry!(0x0048_4610, tesform::set_flag_2000(u32, bool)),
         entry!(0x0048_4650, tesform::set_flag_800000(u32, bool)),
@@ -743,6 +744,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0067_ac50, package_flags::behavior_flag_100(u32) -> bool),
         entry!(0x0067_ac70, package_flags::set_behavior_flag_100(u32, u8)),
         entry!(0x0067_acd0, package_flags::type_table_entry(u32) -> u32),
+        entry!(0x0045_6540, unplaced_members::construct_record(u32) -> u32),
+        entry!(0x0045_65f0, unplaced_members::float_a0(u32) -> f32),
+        entry!(0x0045_6610, unplaced_members::flag_bit_0(u32) -> bool),
+        entry!(0x0045_6650, unplaced_members::member_fatigue(u32) -> u16),
+        entry!(0x0046_0fb0, unplaced_members::member_178(u32) -> u32),
+        entry!(0x0046_1070, unplaced_members::member_128(u32) -> u32),
+        entry!(0x0046_10d0, unplaced_members::member_28(u32) -> u32),
+        entry!(0x0046_10f0, unplaced_members::member_70(u32) -> u32),
+        entry!(0x0046_1110, unplaced_members::member_78(u32) -> u32),
+        entry!(0x0046_1130, unplaced_members::member_68(u32) -> u32),
+        entry!(0x0046_1150, unplaced_members::member_98(u32) -> u32),
+        entry!(0x0046_1190, unplaced_members::member_e8(u32) -> u32),
+        entry!(0x0046_12b0, unplaced_members::form_type_name(u8) -> u32),
+        entry!(0x0046_1300, unplaced_members::set_load_error_seen()),
+        entry!(0x0046_1310, unplaced_members::set_byte_24(u32, u8)),
+        entry!(0x0048_87a0, unplaced_members::copy_leveled_list(u32, u32)),
+        entry!(0x0048_89d0, unplaced_members::compare_leveled_list(u32, u32) -> bool),
+        entry!(0x0048_8c50, unplaced_members::save_leveled_list(u32, u32)),
     ]
 }
 

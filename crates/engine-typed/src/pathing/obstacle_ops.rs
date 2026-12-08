@@ -19,11 +19,8 @@ const LIST_REMOVE: u32 = 0x0090_5330;
 const LIST_CONTAINS: u32 = 0x005f_65d0;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
-const MAP_GET: u32 = 0x006c_62d0;
 const MAP_REMOVE: u32 = 0x0040_5430;
-const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const OBSTACLE_ARRAY_EMPTY: u32 = 0x006c_6200;
-const OBSTACLE_ARRAY_ADD: u32 = 0x006c_61b0;
 const FORM_TYPE: u32 = 0x0040_1170;
 const IS_SLIDING_DOOR: u32 = 0x0051_8080;
 const FORM_LOOKUP_BY_ID: u32 = 0x0048_39c0;
@@ -151,8 +148,12 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
 
 /// `map.GetAt(key, &out)`: true when the key is present; the value is put in the `NiPointer` at
 /// `out`.
-fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
-    e.call(MAP_GET, &args![map, key, out]).bool()
+pub(super) fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
+    typed_call!(
+        FAMILY,
+        0x006c_62d0,
+        super::ni_pointer_map::map_get(e, Ptr::new(map), key, Ptr::new(out))
+    )
 }
 
 /// `ObstacleTaskData::AddOperation` on the task of `nav_mesh_info`.
@@ -432,7 +433,11 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
             distant_terrain::runs::held_at_10(e, Ptr::new(collision_object))
         );
         if rigid_body != 0 && rigid_body_has_motion_type(e, rigid_body, &[2, 4, 0x0a, 0x14, 0x1c]) {
-            let memory = e.call(OPERATOR_NEW_SIZED, &args![OBSTACLE_DATA_SIZE]).u32();
+            let memory = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, OBSTACLE_DATA_SIZE)
+            );
             let created = if memory != 0 {
                 let memory = Ptr::new(memory);
                 let created: Ptr = typed_call!(
@@ -459,7 +464,11 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
                     super::obstacle_space::prepare_obstacle(e, data)
                 );
                 let parent = pointer_get(e, array);
-                e.call(OBSTACLE_ARRAY_ADD, &args![parent + OBSTACLES, slot]);
+                typed_call!(
+                    FAMILY,
+                    0x006c_61b0,
+                    super::ni_pointer_map::array_add(e, Ptr::new(parent + OBSTACLES), slot)
+                );
                 pointer_release(e, slot);
             });
         }

@@ -59,6 +59,7 @@ fn create_clone_builds_the_controller_or_copies_into_nothing() {
         let this = e.mem.alloc(0x38);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -88,6 +89,7 @@ fn create_object_builds_the_controller() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

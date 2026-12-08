@@ -422,6 +422,7 @@ fn create_clone_builds_a_copy_or_copies_into_null() {
             e.mem.set_u32(source + 0x14, 5);
             vec![source, case.word(2)]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

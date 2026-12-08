@@ -19,6 +19,7 @@
 //! thread's precision); everything else is moved, compared or quieted.
 
 use super::{actor_frame, movement, FAMILY};
+use crate::game_update;
 use crate::{ai_queries, dispatch, interface, pathing, slot_target};
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_sub};
@@ -532,7 +533,16 @@ fn warp_to_navmesh(
         if f64::from(e.mem.f32(loaded.wrapping_add(8))) == e.mem.f64(NO_WATER) {
             let location = actor_frame::position_of(e, object);
             let tes = e.mem.u32(TES);
-            let water = e.call(0x0045_cbc0, &args![tes, location, 0u32]).f32();
+            let water = typed_call!(
+                game_update::FAMILY,
+                0x0045_cbc0,
+                game_update::tes_settings::water_height(
+                    e,
+                    Ptr::new(tes),
+                    Ptr::new(location),
+                    Ptr::new(0u32)
+                )
+            );
             let loaded = e.mem.u32(object.wrapping_add(LOADED_DATA));
             e.mem.set_f32(loaded.wrapping_add(8), quiet(water));
         }

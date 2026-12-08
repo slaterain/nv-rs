@@ -47,12 +47,14 @@ use super::map_menu;
 use super::map_menu_p2;
 use super::menu_manager_p2::{child_by_name, ftol2, trait_by_name, ADD_USER_TRAIT};
 use super::stats_menu;
+use crate::game_update;
 use crate::{crt, dispatch, draw_f, extra_data, forms, hud, multibound, pathing, scene};
 use engine_core::prelude::*;
 use engine_core::typed_call;
 use engine_core::x87::{
     x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
 };
+use engine_core::Ptr;
 
 /// What this file does in place besides the other files' lists: plain reads and stores the exe
 /// calls (the differential tests leave these out of the translation's calls).
@@ -292,7 +294,6 @@ const SET_MESSAGE_CALLBACK: u32 = 0x0070_f690;
 const SET_PLAYER_MAP_MARKER: u32 = 0x0095_2e60;
 const REMOVE_PLAYER_MAP_MARKER: u32 = 0x0095_2f90;
 const REQUEST_POSITION_PLAYER: u32 = 0x0093_be30;
-const POSITION_REQUEST_CONSTRUCT: u32 = 0x0045_6540;
 const ALLOCATE: u32 = 0x0040_1000;
 const BS_STRISTR: u32 = 0x004b_75a0;
 const REFERENCE_SKIPPED: u32 = 0x0058_6210;
@@ -300,7 +301,6 @@ const ADJUST_MAP_MARKER_COORD: u32 = 0x0058_8e40;
 const ADJUST_FOR_NORTH_ROTATION: u32 = 0x0055_5b10;
 const PATHING_LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
 const FORM_TEXT: u32 = 0x0058_6440;
-const TEXT_COMPARE_N: u32 = 0x0045_64f0;
 const QUEST_TARGET_GET_REFERENCE: u32 = 0x0061_01b0;
 const OBJECTIVE_TARGETS: u32 = 0x007d_6bb0;
 const CONDITION_IS_TRUE: u32 = 0x0068_0c30;
@@ -328,8 +328,6 @@ const TARGET_TYPE: u32 = 0x0118_3fd0;
 const TILE_SET_COUNT: u32 = 0x0071_5c60;
 const TILE_GET_CHILD_BY_ID: u32 = 0x00a0_3eb0;
 const WORLD_BUILD_MAP_MARKER_LIST: u32 = 0x0058_82a0;
-const LIST_REMOVE_ALL: u32 = 0x0047_0470;
-const NODE_DELETE: u32 = 0x0047_02f0;
 const REFR_GET_WORLD_SPACE: u32 = 0x0057_5d70;
 const WORLD_GET_PARENT_OFFSET: u32 = 0x70;
 const REFR_GET_MAP_MARKER_DATA: u32 = 0x0056_9060;
@@ -367,7 +365,6 @@ const SPRINTF: u32 = 0x00ec_623a;
 const TILE_ADD_NEEDS_UPDATE: u32 = 0x00a0_7530;
 const FLOAT_POWER: u32 = 0x0068_5d20;
 const ATAN2: u32 = 0x004b_5550;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 
 // ---- Helpers --------------------------------------------------------------------------------
 
@@ -984,12 +981,16 @@ fn texts_agree(e: &mut Engine, at: u32, marker: u32) -> bool {
     }
     let text = e.call(FORM_TEXT, &args![marker]).u32();
     let root_text = e.call(FORM_TEXT, &args![field(e, at, ROOT_SPACE)]).u32();
-    e.call(
-        TEXT_COMPARE_N,
-        &args![root_text.wrapping_add(0x1d), text.wrapping_add(0x1d), 3u32],
-    )
-    .u32()
-        == 0
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_64f0,
+        game_update::tes_helpers::strnicmp(
+            e,
+            Ptr::new(root_text.wrapping_add(0x1d)),
+            Ptr::new(text.wrapping_add(0x1d)),
+            3u32
+        )
+    ) == 0
 }
 
 /// The block `00798710` and `SetPlayerMarkerCallback` end with: unless the manager is busy, tile 6
@@ -1105,7 +1106,11 @@ pub fn fn_00798a00(e: &mut Engine) {
     }
     let memory = e.call(ALLOCATE, &args![0x34u32]).u32();
     let request = if memory != 0 {
-        e.call(POSITION_REQUEST_CONSTRUCT, &args![memory]).u32()
+        typed_call!(
+            forms::FAMILY,
+            0x0045_6540,
+            forms::unplaced_members::construct_record(e, memory)
+        )
     } else {
         0
     };
@@ -2239,9 +2244,17 @@ pub fn map_menu_update_world_map(e: &mut Engine, this: Ptr) {
             add_world_map_marker(e, at, item(e, node));
             node = next(e, node);
         }
-        e.call(LIST_REMOVE_ALL, &args![list]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_0470,
+            scene::containers::list_clear(e, Ptr::new(list))
+        );
         if list != 0 {
-            e.call(NODE_DELETE, &args![list, 1u32]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_02f0,
+                scene::containers::list_delete(e, Ptr::new(list), 1u32)
+            );
         }
     }
     e.call(ADD_MAP_ICONS, &args![at]);
@@ -3305,7 +3318,11 @@ pub fn map_menu_create_waypoint_path(
         let scale_x = scale(e, 0xfcd);
         let scale_y = scale(e, 0xfce);
         join_waypoints(e, list, id, (scale_x, scale_y));
-        e.call(LIST_DESTRUCT, &args![list]);
+        typed_call!(
+            scene::FAMILY,
+            0x0046_ffb0,
+            scene::containers::list_destruct(e, Ptr::new(list))
+        );
     });
 }
 
@@ -3368,12 +3385,8 @@ const RENDER_FLAG: u32 = 0x011f_f103;
 const SYSTEM_COLOR_MANAGER_GET_INSTANCE: u32 = 0x0071_8b60;
 const SYSTEM_COLOR_MANAGER_GET_COLOR: u32 = 0x0071_9060;
 const WORLD_GET_TERRAIN_MANAGER: u32 = 0x0058_6170;
-const OBJECT_FLAG: u32 = 0x0045_6610;
 const OBJECT_SET_FLAG: u32 = 0x0045_0f90;
 const CELL_GET_INT_SEEN_SECTION: u32 = 0x0055_6ef0;
-const CELL_GET_INTERIOR_LOCAL_MAP_TEXTURE: u32 = 0x0054_e750;
-const CELL_GET_EXTERIOR_TEXTURE: u32 = 0x0054_e640;
-const CELL_ADD_MARKERS: u32 = 0x0054_dcf0;
 const RENDERER: u32 = 0x011f_4748;
 const RENDERER_BEGIN: u32 = 0x004a_0370;
 const RENDERER_END: u32 = 0x004a_03c0;
@@ -3389,7 +3402,6 @@ const SAVE_TEXTURE_JUMP: u32 = 0x00ee_6dc2;
 const SELF_CONSTRUCTOR: u32 = 0x0068_15c0;
 const COLOR_CONSTRUCTOR: u32 = 0x004a_7800;
 const ALLOCATE_GEOMETRY: u32 = 0x00aa_1070;
-const ALLOCATE_OBJECT: u32 = 0x00aa_13e0;
 const FOG_ALPHA_FLOAT: u32 = 0x0101_e570;
 const FULL_ALPHA_DOUBLE: u32 = 0x0101_e568;
 const SCREEN_WIDTH: u32 = 0x0071_5d40;
@@ -3540,12 +3552,20 @@ fn local_map_step(e: &mut Engine, save: u8, position: u32) {
     let mut terrain_flag = 1u8;
     if player_world_space(e) != 0 && terrain_object(e) != 0 {
         let object = terrain_object(e);
-        terrain_flag = e.call(OBJECT_FLAG, &args![object]).u8();
+        terrain_flag = u8::from(typed_call!(
+            forms::FAMILY,
+            0x0045_6610,
+            forms::unplaced_members::flag_bit_0(e, object)
+        ));
         let object = terrain_object(e);
         e.call(OBJECT_SET_FLAG, &args![object, 1u32]);
     }
     let other = typed_call!(super::FAMILY, 0x007a_1480, map_menu_p2::fn_007a1480(e));
-    let other_flag = e.call(OBJECT_FLAG, &args![other]).u8();
+    let other_flag = u8::from(typed_call!(
+        forms::FAMILY,
+        0x0045_6610,
+        forms::unplaced_members::flag_bit_0(e, other)
+    ));
     if other_flag == 0 {
         e.call(OBJECT_SET_FLAG, &args![other, 1u32]);
     }
@@ -3678,14 +3698,19 @@ fn interior_texture(e: &mut Engine, position: u32, cell: u32, side: i32, offsets
     set_point_at(e, corner, point);
     e.call(CELL_GET_INT_SEEN_SECTION, &args![cell, column, row, 0u32]);
     with_renderer(e, |e| {
-        e.call(
-            CELL_GET_INTERIOR_LOCAL_MAP_TEXTURE,
-            &args![cell, column, row, texture],
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_e750,
+            crate::cell_refs::local_map::interior_local_map_texture(e, cell, column, row, texture)
         );
     });
     if offsets == (0, 0) {
         let markers = singleton(e).wrapping_add(DOOR_MARKERS);
-        e.call(CELL_ADD_MARKERS, &args![cell, markers]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_dcf0,
+            crate::cell_refs::cell_walks::usable_door_references(e, cell, markers)
+        );
     }
 }
 
@@ -3722,10 +3747,18 @@ fn exterior_texture(e: &mut Engine, position: u32, side: i32, offsets: (i32, i32
         extra_data::more_setters::seen_data_at_28(e, cell)
     );
     with_renderer(e, |e| {
-        e.call(CELL_GET_EXTERIOR_TEXTURE, &args![cell, texture]);
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_e640,
+            crate::cell_refs::local_map::exterior_local_map_texture(e, cell, texture)
+        );
     });
     let markers = singleton(e).wrapping_add(DOOR_MARKERS);
-    e.call(CELL_ADD_MARKERS, &args![cell, markers]);
+    typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0054_dcf0,
+        crate::cell_refs::cell_walks::usable_door_references(e, cell, markers)
+    );
 }
 
 /// The local map step's geometry: 17 x 17 positions, normals, texture coordinates and colours (the
@@ -3846,7 +3879,11 @@ fn make_shape(e: &mut Engine, position: u32, cell_size: i32, uv_scale: u32) -> u
             }
         }
     }
-    let memory = e.call(ALLOCATE_OBJECT, &args![0xd4u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0xd4u32)
+    );
     if memory == 0 {
         return 0;
     }
@@ -3880,7 +3917,11 @@ fn make_shape(e: &mut Engine, position: u32, cell_size: i32, uv_scale: u32) -> u
 /// colour, the flags), the texture pointer cleared, and an alpha property (6, 0, 1), both attached
 /// to the shape, which the shader manager prepares.
 fn make_properties(e: &mut Engine, shape: u32, texture: u32, color: u32) {
-    let memory = e.call(ALLOCATE_OBJECT, &args![0xb0u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0xb0u32)
+    );
     let property = if memory != 0 {
         e.call(TILE_SHADER_PROPERTY_CONSTRUCT, &args![memory, 0u32])
             .u32()
@@ -3902,7 +3943,11 @@ fn make_properties(e: &mut Engine, shape: u32, texture: u32, color: u32) {
     );
     e.call(TEXTURE_POINTER_SET, &args![texture, 0u32]);
     e.call(AV_OBJECT_ATTACH_PROPERTY, &args![shape, property]);
-    let memory = e.call(ALLOCATE_OBJECT, &args![0x1cu32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     let alpha = if memory != 0 {
         e.call(ALPHA_PROPERTY_CONSTRUCT, &args![memory]).u32()
     } else {

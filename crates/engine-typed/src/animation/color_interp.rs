@@ -59,9 +59,6 @@ const COLOR_GET_VIEWER_STRING: u32 = 0x00a6_9720;
 /// `NiColorData::GuaranteeKeysAtStartAndEnd` (`00a3d0e0`) and `GetSequenceData` (`00a3d270`).
 const COLOR_DATA_GUARANTEE_KEYS: u32 = 0x00a3_d0e0;
 const COLOR_DATA_GET_SEQUENCE_DATA: u32 = 0x00a3_d270;
-/// `NiNew` and the sized `NiDelete` (`00aa13e0`, `00aa1460`).
-const NI_NEW: u32 = 0x00aa_13e0;
-const NI_DELETE: u32 = 0x00aa_1460;
 /// `NiGetViewerString` (`00a7d330`) and its pointer overload (`00a7d5a0`); the viewer-string
 /// array's grow (`0096ad30`) and store (`0096ae90`).
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
@@ -447,7 +444,11 @@ fn construct_inline(e: &mut Engine, object: u32) {
 /// `NiNew` (`00aa13e0`) set up as a default `NiColorInterpolator` (the color at `011a9430`, no
 /// color data, index 0), or null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -496,7 +497,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// interpolator set up as [`create`] does (the copy still runs, into address 0, when the allocation
 /// fails), with this one's members copied in by [`copy_members`]. Answers the clone, or null.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(NI_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         copy_members(e, this, Ptr::NULL, cloning);
         return Ptr::NULL;
@@ -561,7 +566,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(KEY_BASED_INTERPOLATOR_DESTRUCTOR, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

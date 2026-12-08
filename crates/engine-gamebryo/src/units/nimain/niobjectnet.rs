@@ -202,7 +202,7 @@ fn unlock(e: &mut Engine) {
     e.call(LEAVE_CRITICAL_SECTION, &args![CRITICAL_SECTION]);
 }
 
-fn allocate(e: &mut Engine, bytes: u32) -> u32 {
+fn ni_allocate(e: &mut Engine, bytes: u32) -> u32 {
     e.call(ALLOCATE, &args![bytes]).u32()
 }
 
@@ -409,7 +409,7 @@ pub fn fn_00a5ba40(e: &mut Engine, this: Ptr<NiObjectNET>, extra: Ptr) -> bool {
     if capacity < 1 {
         e.set(this, NiObjectNET::m_usMaxSize, 1);
         e.set(this, NiObjectNET::m_usExtraDataSize, 1);
-        let block = allocate(e, 4);
+        let block = ni_allocate(e, 4);
         e.set(this, NiObjectNET::m_ppkExtra, Ptr::new(block));
         e.mem.set_u32(block, extra.addr());
         unlock(e);
@@ -418,7 +418,7 @@ pub fn fn_00a5ba40(e: &mut Engine, this: Ptr<NiObjectNET>, extra: Ptr) -> bool {
     if extra_count(e, this) == capacity {
         let new_capacity = (capacity as u32 * 2 + 1) as u16;
         e.set(this, NiObjectNET::m_usMaxSize, new_capacity);
-        let block = allocate(e, new_capacity as u32 * 4);
+        let block = ni_allocate(e, new_capacity as u32 * 4);
         let bytes = extra_count(e, this) as u32 * 4;
         let old = e.get(this, NiObjectNET::m_ppkExtra).addr();
         e.call(MEMCPY, &args![block, old, bytes]);
@@ -490,13 +490,13 @@ pub fn ni_object_net_set_extra_data_size(
     let old_capacity = e.get(this, NiObjectNET::m_usMaxSize);
     e.set(this, NiObjectNET::m_usMaxSize, size);
     if old_capacity == 0 {
-        let block = allocate(e, size as u32 * 4);
+        let block = ni_allocate(e, size as u32 * 4);
         e.set(this, NiObjectNET::m_ppkExtra, Ptr::new(block));
         e.set(this, NiObjectNET::m_usExtraDataSize, 0);
         unlock(e);
         return true;
     }
-    let block = allocate(e, size as u32 * 4);
+    let block = ni_allocate(e, size as u32 * 4);
     let old = e.get(this, NiObjectNET::m_ppkExtra).addr();
     let bytes = extra_count(e, this) as u32 * 4;
     e.call(MEMCPY, &args![block, old, bytes]);
@@ -569,7 +569,7 @@ pub fn ni_object_net_add_extra_data_ov2(
                 let found = e.call(STRSTR, &args![class_name, EXTRA_DATA_TEXT]).u32();
                 let prefix = found.saturating_sub(class_name);
                 let size = e.mem.cstr(buffer).len() as u32 + prefix + 1;
-                let text = allocate(e, size);
+                let text = ni_allocate(e, size);
                 e.call(STRNCPY_S, &args![text, size, class_name, prefix]);
                 e.call(STRCAT_S, &args![text, size, buffer]);
                 e.call(FIXED_STRING_CONSTRUCT, &args![handle_slot, text]);
@@ -874,7 +874,7 @@ pub fn fn_00a5c290(e: &mut Engine, this: Ptr<NiObjectNET>, clone: Ptr<NiObjectNE
         let name = e.get(this, NiObjectNET::m_kName);
         if name != 0 {
             let size = e.mem.cstr(name).len() as u32 + 2;
-            let text = allocate(e, size);
+            let text = ni_allocate(e, size);
             let source = e.get(this, NiObjectNET::m_kName);
             e.call(STRCPY_S, &args![text, size, source]);
             let append = e.mem.u8(process.addr() + PROCESS_APPEND_CHAR);

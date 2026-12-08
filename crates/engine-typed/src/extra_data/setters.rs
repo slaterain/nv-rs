@@ -49,10 +49,8 @@ const EXTRA_SEED_INIT: u32 = 0x0043_25b0;
 const EXTRA_STARTING_WORLD_OR_CELL_INIT: u32 = 0x0043_08c0;
 const EXTRA_SOUND_INIT: u32 = 0x0043_60c0;
 const EXTRA_ACTIVATE_LOOP_SOUND_INIT: u32 = 0x0043_6660;
-/// `TESObjectCELL::GetWorldSpace` (Xbox PDB), the log (`overridable.tsv`) and the message it is
-/// given for a reference with no cell to save in, and the reference's virtual whose result the
-/// message prints for `%s`.
-const CELL_GET_WORLD_SPACE: u32 = 0x0054_ddd0;
+/// The log (`overridable.tsv`) and the message it is given for a reference with no cell to save in,
+/// and the reference's virtual whose result the message prints for `%s`.
 const LOG_MESSAGE: u32 = 0x005b_5e40;
 const MESSAGE_NO_PARENT_SAVE_CELL: u32 = 0x0101_5140;
 const REFERENCE_NAME_SLOT: u32 = 0x130;
@@ -414,7 +412,11 @@ pub fn set_starting_world_or_cell_for_ref(e: &mut Engine, this: u32, reference: 
     let child_cell = reference.wrapping_add(0x18);
     let cell = e.vcall(child_cell, 0, &args![]).u32();
     if cell != 0 {
-        let world = e.call(CELL_GET_WORLD_SPACE, &args![cell]).u32();
+        let world = typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        );
         let form = if world != 0 { world } else { cell };
         typed_call!(
             FAMILY,

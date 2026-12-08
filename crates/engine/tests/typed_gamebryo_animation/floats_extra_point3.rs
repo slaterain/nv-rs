@@ -115,6 +115,7 @@ fn create_pose_interpolator_poses_at_the_extra_data_floats() {
         e.mem.set_u32(this + 0x40, 2);
         vec![this, 0]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -188,6 +189,7 @@ fn create_clone_copies_the_members() {
         e.mem.set_u32(this + 0x40, case.word(1));
         vec![this, 0x9000]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -211,6 +213,7 @@ fn create_object_builds_the_controller() {
         e.register(0x00a5_72a0, |_, _| Ret::default());
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -237,6 +240,7 @@ fn scalar_deleting_destructor_uncounts_the_id() {
         e.mem.set_u32(this + 0x44, id);
         vec![this, case.word(0) & 1]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

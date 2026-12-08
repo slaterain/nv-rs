@@ -23,6 +23,10 @@ use engine_core::typed::diff::{Diff, Input};
 use engine_typed::ai::{mobile_object, movement, movement_step, AI};
 use engine_typed::distant_terrain::DISTANT_TERRAIN;
 
+/// The game update family's functions these tests reach through `typed_call!`: their own tests run
+/// them, so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0045_cbc0];
+
 const VT_FN: u32 = 0x00ff_4000;
 const VT_SLOTS: u32 = 0x800;
 /// The log (a count, then tag and word pairs) and the stand-ins' answers (one word a tag).
@@ -967,6 +971,7 @@ fn move_mobile_object() {
         let w = world(e, case.word(0), case.word(3) != 0);
         vec![w.actor, case.word(1), w.input, case.word(2)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -989,6 +994,7 @@ fn move_actor() {
         let w = world(e, case.word(0), case.word(3) != 0);
         vec![w.actor, case.word(1), w.input, case.word(2)]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

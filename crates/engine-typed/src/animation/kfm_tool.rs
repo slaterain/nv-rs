@@ -10,8 +10,6 @@ use engine_core::{args, Engine};
 
 /// `_strcpy_s` (`00ec65a6`, cdecl: buffer, size, source).
 const STRCPY_S: u32 = 0x00ec_65a6;
-/// `NiPath::Standardize` (`00aa2a00`, cdecl, one word).
-const PATH_STANDARDIZE: u32 = 0x00aa_2a00;
 /// `00a5b690` (cdecl, one word: a C string): the fixed-string handle for it.
 const GET_FIXED_STRING: u32 = 0x00a5_b690;
 /// The handle of the empty `NiFixedString` (`0109b220`); a handle's count is 8 bytes before
@@ -33,7 +31,11 @@ pub fn standardize_file_path(e: &mut Engine, string: Ptr) {
         let buffer = buffer.addr();
         let text = e.mem.u32(slot);
         e.call(STRCPY_S, &args![buffer, 0x104u32, text]);
-        e.call(PATH_STANDARDIZE, &args![buffer]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_2a00,
+            crate::crt::ni_path::standardize(e, Ptr::new(buffer))
+        );
         let old = e.mem.u32(slot);
         if old == buffer {
             return;

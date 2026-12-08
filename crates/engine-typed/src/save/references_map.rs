@@ -324,8 +324,6 @@ pub fn delete_bucket_table_c8(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 /// `00587410` (cdecl: x, y): the key of the cell at a grid position.
 const KEY_FOR_GRID: u32 = 0x0058_7410;
-/// `TESObjectCELL::GetWorldSpace` (`0054ddd0`, `thiscall`).
-const CELL_WORLD: u32 = 0x0054_ddd0;
 /// `NiTMapBase::RemoveAt` (`00405430`, `thiscall`, `RET 4`: the key).
 const MAP_REMOVE_KEY: u32 = 0x0040_5430;
 
@@ -358,7 +356,11 @@ pub fn load_references_for_cell(e: &mut Engine, this: Ptr, cell: Ptr, reconstruc
                 game_update::frame::cell_grid_x(e, cell.addr())
             );
             let key = e.call(KEY_FOR_GRID, &args![x, y]).u32();
-            let world = e.call(CELL_WORLD, &args![cell]).u32();
+            let world = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_ddd0,
+                crate::cell_refs::cell_members::world_space(e, cell.addr())
+            );
             let world_key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, world));
             typed_call!(
                 dispatch::FAMILY,

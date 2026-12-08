@@ -71,7 +71,11 @@ pub fn interpolator_is_correct_type(e: &mut Engine, _this: Ptr, interpolator: Pt
 /// from the allocator (`00aa13e0`) constructed as [`construct_in`] does, or null when the
 /// allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![OBJECT_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -98,7 +102,11 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a3_7170, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -110,7 +118,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// the "has value" byte (into 0x30 and 0x3c when the allocation failed, as the exe does). Answers
 /// the new object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![OBJECT_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object != 0 {
         construct_in(e, object);
     }

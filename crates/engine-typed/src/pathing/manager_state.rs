@@ -1,12 +1,12 @@
 //! The path manager's state machine accessors: pause, resume, the state predicates, the
 //! cancellation-object poke, and the task read lock's try (`006eb790`).
 
+use crate::game_update;
 use engine_core::ptr::Ptr;
+use engine_core::typed_call;
 use engine_core::{args, Engine};
 
 /// Callees.
-const LOCK_ENTER: u32 = 0x0045_38a0;
-const LOCK_LEAVE: u32 = 0x0045_38c0;
 const TRY_READ_LOCK: u32 = 0x00aa_6120;
 const CANCELLATION_COMPLETE: u32 = 0x004f_1540;
 
@@ -21,12 +21,20 @@ const TASK_READ_LOCK: u32 = 0x0c2c;
 
 /// The lock guard's entry: `004538a0(lock, tag)`.
 fn lock_enter(e: &mut Engine, this: Ptr, tag: u32) {
-    e.call(LOCK_ENTER, &args![this.addr() + LOCK, tag]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38a0,
+        game_update::tes_helpers::enter_lock(e, Ptr::new(this.addr() + LOCK), tag)
+    );
 }
 
 /// The lock guard's exit: `004538c0(lock)`.
 fn lock_leave(e: &mut Engine, this: Ptr) {
-    e.call(LOCK_LEAVE, &args![this.addr() + LOCK]);
+    typed_call!(
+        game_update::FAMILY,
+        0x0045_38c0,
+        game_update::tes_helpers::leave_lock(e, Ptr::new(this.addr() + LOCK))
+    );
 }
 
 // Typed from 006eb310

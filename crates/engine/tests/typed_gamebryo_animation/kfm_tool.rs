@@ -70,6 +70,7 @@ fn kfm_tool_standardize_file_path() {
             );
             vec![slot]
         })
+        .goes_by_address(&[0x00aa_2a00])
         .run()
         .assert_same();
 }

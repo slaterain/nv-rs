@@ -75,11 +75,13 @@ pub fn fn_00aa1920(e: &mut Engine) {
         let processors = e.mem.u32(base + 0x20);
         e.mem.set_u32(block, processors);
         e.call(API_QUERY_PERFORMANCE_FREQUENCY, &args![base + 4]);
-        // `FILD qword` then `FSTP float`: one rounding, from the exact integer.
+        // `FILD qword` then `FSTP float`: one rounding, from the exact integer, in the control word's
+        // rounding mode.
         let low = u64::from(e.mem.u32(base + 4));
         let high = u64::from(e.mem.u32(base + 8));
         let frequency = (high << 32 | low) as i64;
-        e.mem.set_u32(block + 4, (frequency as f32).to_bits());
+        let stored = engine_core::units::crt::cvt::fild64(frequency).store32();
+        e.mem.set_u32(block + 4, stored);
     });
     e.mem.set_u32(SYSTEM_FACTS_SLOT, block);
 }
@@ -303,7 +305,7 @@ pub fn fn_00aa15a0(e: &mut Engine, this: Ptr<NiFile>) -> bool {
 pub fn fn_00aa1690(e: &mut Engine, this: Ptr<NiFile>) {
     e.mem.set_u32(this.addr(), NI_FILE_VTABLE);
     if e.get(this, NiFile::m_bGood) != 0 && e.get(this, NiFile::m_pFile) != 0 {
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let file = e.get(this, NiFile::m_pFile);
         e.call(FCLOSE, &args![file]);
     }
@@ -345,7 +347,7 @@ pub fn fn_00aa16d0(e: &mut Engine, this: Ptr<NiFile>, offset: i32, origin: i32) 
             offset = offset.wrapping_add(position.wrapping_sub(read_size) as i32);
         }
     }
-    fn_00aa15a0(e, this);
+    e.call(0x00aa_15a0, &args![this]);
     let file = e.get(this, NiFile::m_pFile);
     let failed = e.call(FILE_SEEK, &args![file, offset, origin]).u32();
     let good = failed == 0;
@@ -387,7 +389,7 @@ pub fn fn_00aa1750(e: &mut Engine, this: Ptr<NiFile>, buffer: Ptr, count: u32) -
             count = count.wrapping_sub(available);
             delivered = available;
         }
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let alloc_size = e.get(this, NiFile::m_uiBufferAllocSize);
         let file = e.get(this, NiFile::m_pFile);
         if count > alloc_size {
@@ -456,7 +458,7 @@ pub fn fn_00aa1810(e: &mut Engine, this: Ptr<NiFile>, buffer: Ptr, count: u32) -
             taken = room;
             e.set(this, NiFile::m_uiPos, alloc_size);
         }
-        if !fn_00aa15a0(e, this) {
+        if !e.call(0x00aa_15a0, &args![this]).bool() {
             return 0;
         }
         if count >= e.get(this, NiFile::m_uiBufferAllocSize) {
@@ -604,7 +606,7 @@ pub fn fn_00aa1670(e: &mut Engine, path: Ptr) -> bool {
 pub fn fn_00aa18c0(e: &mut Engine, this: Ptr<NiFile>, flags: u32) -> Ptr<NiFile> {
     e.mem.set_u32(this.addr(), NI_FILE_VTABLE);
     if e.get(this, NiFile::m_bGood) != 0 && e.get(this, NiFile::m_pFile) != 0 {
-        fn_00aa15a0(e, this);
+        e.call(0x00aa_15a0, &args![this]);
         let file = e.get(this, NiFile::m_pFile);
         e.call(FCLOSE, &args![file]);
     }
@@ -634,7 +636,7 @@ pub fn fn_00aa19a0(
     _sizes: Ptr,
     _size_count: u32,
 ) -> u32 {
-    fn_00aa1750(e, file, buffer, count)
+    e.call(0x00aa_1750, &args![file, buffer, count]).u32()
 }
 
 // Translated from 00aa19c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -650,7 +652,7 @@ pub fn fn_00aa19c0(
     _unused_4: u32,
     _unused_5: u32,
 ) -> u32 {
-    fn_00aa1810(e, file, buffer, count)
+    e.call(0x00aa_1810, &args![file, buffer, count]).u32()
 }
 
 // Translated from 00aa19e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -671,7 +673,7 @@ pub fn fn_00aa19e0(
     if count == 0 {
         return 0;
     }
-    let read = fn_00aa1750(e, file, buffer, count);
+    let read = e.call(0x00aa_1750, &args![file, buffer, count]).u32();
     e.call(SWAP_COMPONENTS, &args![buffer, count, sizes, size_count]);
     read
 }
@@ -800,6 +802,19 @@ mod system_facts_tests {
         assert_eq!(e.mem.u32(SYSTEM_FACTS_SLOT), block);
         assert_eq!(e.mem.u32(block), 6);
         assert_eq!(f32::from_bits(e.mem.u32(block + 4)), 4294967296.0);
+    }
+
+    /// `FSTP dword` at `00aa1956` rounds in the control word's direction: rounding up, the
+    /// frequency 2^32 + 1 becomes the next float above 2^32.
+    #[test]
+    fn the_frequency_rounds_in_the_control_words_direction() {
+        const ROUND_UP: u16 = 0x0a7f;
+        let mut e = engine();
+        let block = e.mem.alloc(8);
+        e.register_double(MEMORY_MANAGER_ALLOCATE, move |_, _| block.into_ret());
+        engine_core::units::crt::set_x87_control_word(&mut e, ROUND_UP);
+        e.call(0x00aa_1920, &args![]);
+        assert_eq!(f32::from_bits(e.mem.u32(block + 4)), 4294967296.0 + 512.0);
     }
 
     #[test]

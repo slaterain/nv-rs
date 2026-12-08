@@ -8,6 +8,7 @@
 
 use super::layout::NavMeshTriangle;
 use super::{double_global, float, float_global, real, FAMILY};
+use crate::archives;
 use engine_core::ptr::Ptr;
 use engine_core::{args, typed_call, Engine};
 
@@ -182,7 +183,6 @@ const EMPTY_DTOR: u32 = 0x0048_3710;
 const NODE_HEAP_DTOR: u32 = 0x0098_2610;
 const NODE_MAP_CTOR: u32 = 0x006b_3de0;
 const QUEUE_CTOR: u32 = 0x006b_9470;
-const TASKLET_MANAGER: u32 = 0x00b0_0a00;
 const THREAD_ID: u32 = 0x0040_fc90;
 const BUILD_PATH: u32 = 0x006b_3cb0;
 const ARRAY_RESIZE: u32 = 0x009f_6540;
@@ -214,7 +214,6 @@ const NODE_FOR_KEY: u32 = 0x006b_3420;
 const ROOT_TEST: u32 = 0x0052_aa80;
 const PATH_MANAGER_INSTANCE: u32 = 0x0047_d0b0;
 const PATH_MANAGER_DEBUG: u32 = 0x006e_bbd0;
-const ALLOCATE: u32 = 0x00aa_13e0;
 const NODE_CTOR: u32 = 0x00a5_ecb0;
 const ROOT_SET: u32 = 0x0066_b0d0;
 const COLOUR: u32 = 0x0041_4430;
@@ -1204,7 +1203,11 @@ pub fn set_size(e: &mut Engine, this: Ptr, count: u32, shrink: u8) {
 /// (`006b3cb0(this, node, first, second)`).
 pub fn run_search(e: &mut Engine, this: Ptr, first: u32, second: u32, use_best: u8) -> bool {
     let base = this.addr();
-    let manager = e.call(TASKLET_MANAGER, &args![]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let word = e.call(THREAD_ID, &args![]).u32();
     let tasklet = e.vcall(manager, 0xc, &args![word]).u8();
     e.mem.set_u8(base + RUNNING_IN_TASKLET, tasklet);
@@ -1738,7 +1741,11 @@ fn draw_pov(e: &mut Engine, ebp: u32, lists: u32, list: u32, index: u32) {
     let pov = pov_at(e, lists, list, index);
     let object = e.call(FIRST_WORD, &args![pointer]).u32();
     e.call(SET_TRANSLATE, &args![object, pov + 4]);
-    let block = e.call(ALLOCATE, &args![0x1cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     let property = if block != 0 {
         e.call(PROPERTY_CTOR, &args![block]).u32()
     } else {
@@ -1832,7 +1839,11 @@ pub fn run_pov_search(
                 let manager = e.call(PATH_MANAGER_INSTANCE, &args![]).u32();
                 e.call(PATH_MANAGER_DEBUG, &args![manager, DEBUG_ROOT, 0u32]);
             }
-            let block = e.call(ALLOCATE, &args![0xacu32]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0xacu32)
+            );
             let node = if block != 0 {
                 e.call(NODE_CTOR, &args![block, 0u32]).u32()
             } else {

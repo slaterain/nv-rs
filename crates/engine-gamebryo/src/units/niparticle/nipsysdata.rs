@@ -153,7 +153,7 @@ const BS_VERSION_NO_PARTICLE_INFO: u32 = 0x13;
 
 /// `MemoryManager::Allocate` of `count * size` bytes (all ones when the
 /// product overflows, as the code's `SETO`/`NEG`/`OR`).
-fn allocate(e: &mut Engine, count: u32, size: u32) -> u32 {
+fn memory_allocate(e: &mut Engine, count: u32, size: u32) -> u32 {
     let bytes = count.checked_mul(size).unwrap_or(u32::MAX);
     e.call(ALLOCATE, &args![MEMORY_MANAGER, bytes]).u32()
 }
@@ -340,7 +340,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
     let capacity = |e: &Engine| u32::from(e.get(this, NiPSysData::m_usVertices));
 
     let n = capacity(e);
-    let vertices = allocate(e, n, 0xc);
+    let vertices = memory_allocate(e, n, 0xc);
     let point_bytes = capacity(e) * 0xc;
     let source = e.get(this, NiPSysData::m_pkVertex);
     memcpy(e, vertices, source, point_bytes);
@@ -348,7 +348,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
     let mut normals = 0;
     if e.get(this, NiPSysData::m_pkNormal) != 0 {
         let n = capacity(e);
-        normals = allocate(e, n, 0xc);
+        normals = memory_allocate(e, n, 0xc);
         let source = e.get(this, NiPSysData::m_pkNormal);
         memcpy(e, normals, source, point_bytes);
     }
@@ -356,7 +356,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
     let mut colors = 0;
     if e.get(this, NiPSysData::m_pkColor) != 0 {
         let n = capacity(e);
-        colors = allocate(e, n, 0x10);
+        colors = memory_allocate(e, n, 0x10);
         if colors != 0 {
             e.call(
                 VECTOR_CONSTRUCTOR,
@@ -377,7 +377,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
     let mut rotations = 0;
     if e.get(this, NiPSysData::m_pkRotations) != 0 {
         let n = capacity(e);
-        rotations = allocate(e, n, 0x10);
+        rotations = memory_allocate(e, n, 0x10);
         let source = e.get(this, NiPSysData::m_pkRotations);
         let bytes = capacity(e) << 4;
         memcpy(e, rotations, source, bytes);
@@ -410,7 +410,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
 
     if e.get(this, NiPSysData::m_pkRotationAxes) != 0 {
         let n = capacity(e);
-        let axes = allocate(e, n, 0xc);
+        let axes = memory_allocate(e, n, 0xc);
         let source = e.get(this, NiPSysData::m_pkRotationAxes);
         let bytes = capacity(e) * 0xc;
         memcpy(e, axes, source, bytes);
@@ -439,7 +439,7 @@ pub fn fn_00c24f20(e: &mut Engine, this: Ptr<NiPSysData>, dest: Ptr<NiPSysData>,
     let mut info = 0;
     if e.get(this, NiPSysData::m_pkParticleInfo) != 0 {
         let n = capacity(e);
-        info = allocate(e, n, PARTICLE_INFO_SIZE);
+        info = memory_allocate(e, n, PARTICLE_INFO_SIZE);
         if info != 0 {
             e.call(
                 VECTOR_CONSTRUCTOR,
@@ -553,7 +553,7 @@ pub fn ni_p_sys_data_load_binary(e: &mut Engine, this: Ptr<NiPSysData>, stream: 
         let angles = e.call(ARRAY_ALLOCATE, &args![bytes]).u32();
         e.set(this, NiPSysData::m_pfRotationAngles, angles);
         let n = u32::from(e.get(this, NiPSysData::m_usVertices));
-        let axes = allocate(e, n, 0xc);
+        let axes = memory_allocate(e, n, 0xc);
         e.set(this, NiPSysData::m_pkRotationAxes, axes);
         let mut i: u16 = 0;
         while i < e.get(this, NiPSysData::m_usVertices) {
@@ -568,7 +568,7 @@ pub fn ni_p_sys_data_load_binary(e: &mut Engine, this: Ptr<NiPSysData>, stream: 
     }
 
     let n = u32::from(e.get(this, NiPSysData::m_usVertices));
-    let block = allocate(e, n, PARTICLE_INFO_SIZE);
+    let block = memory_allocate(e, n, PARTICLE_INFO_SIZE);
     e.with_stack(8, |e, frame| {
         let size_slot = frame.addr();
         let argument_slot = frame.addr() + 4;

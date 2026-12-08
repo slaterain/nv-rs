@@ -1,11 +1,14 @@
 //! The `NavMeshObstacleManager`'s navmesh queues, the update flag and the reference/obstacle
 //! bookkeeping (`006c1190`, `006c1590`, `006c1760`).
 
+use crate::archives;
+use crate::scene;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop64, x87_mul};
 use engine_core::{args, typed_call, Engine};
 
+use super::obstacle_ops::map_get;
 use super::{low_word, FAMILY};
 
 /// Callees.
@@ -18,16 +21,13 @@ const LIST_REMOVE: u32 = 0x0090_5330;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const ARRAY_IS_EMPTY: u32 = 0x0076_b610;
-const LIST_CLEAR: u32 = 0x0047_0470;
 const LIST_CONTAINS_ADDR: u32 = 0x005f_65d0;
 const LIST_IS_EMPTY_ADDR: u32 = 0x004a_4460;
 const UPDATE_LIST_CLEAR_ADDR: u32 = 0x004e_e920;
-const MAP_GET: u32 = 0x006c_62d0;
 const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
-const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const RIGID_BODY_IS_ACTIVE: u32 = 0x0056_09b0;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
@@ -64,7 +64,6 @@ const TASK_MAP_DTOR: u32 = 0x006c_6b80;
 const RIGID_BODY_MAP_CTOR: u32 = 0x006c_6070;
 const RIGID_BODY_MAP_DTOR: u32 = 0x006c_6a80;
 const REFS_LIST_CTOR: u32 = 0x0096_a2d0;
-const REFS_LIST_DTOR: u32 = 0x0046_ffb0;
 const UPDATE_LIST_CTOR: u32 = 0x004e_e810;
 const UPDATE_LIST_DTOR: u32 = 0x004e_e840;
 const QUEUE_CTOR: u32 = 0x006c_6450;
@@ -73,11 +72,6 @@ const TASK_ARRAY_CTOR: u32 = 0x006c_6c10;
 const TASK_ARRAY_DTOR: u32 = 0x006c_6c40;
 const TASKLET_GROUP_CTOR: u32 = 0x0044_dee0;
 const TASKLET_GROUP_DTOR: u32 = 0x0048_3710;
-const TASKLET_MANAGER_INSTANCE: u32 = 0x00b0_0a00;
-const TASKLET_CREATE_TASK_GROUP: u32 = 0x00b0_0a80;
-const TASKLET_GROUP_CHECK: u32 = 0x00b0_0ae0;
-const TASKLET_GROUP_FLUSH: u32 = 0x00b0_0bc0;
-const TASKLET_DESTROY_TASK_GROUP: u32 = 0x00b0_0c20;
 const ATEXIT: u32 = 0x00ec_658f;
 const PERFORMANCE_TIMER_REGISTER: u32 = 0x0045_d260;
 const SCOPE_GUARD_CTOR: u32 = 0x0040_4eb0;
@@ -213,12 +207,6 @@ fn list_operation(e: &mut Engine, operation: u32, list: u32, value: u32) {
     })
 }
 
-/// `map.GetAt(key, &out)`: true when the key is present; the value is put in the `NiPointer` at
-/// `out`.
-fn map_get(e: &mut Engine, map: u32, key: u32, out: u32) -> bool {
-    e.call(MAP_GET, &args![map, key, out]).bool()
-}
-
 /// `map.SetAt(key, value)` with the value a fresh copy of the `NiPointer` at `source`.
 fn map_set_copy(e: &mut Engine, map: u32, key: u32, source: u32) {
     e.with_stack(4, |e, temporary| {
@@ -349,7 +337,11 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
         pointer_init(e, array, 0);
         let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
         if !map_get(e, form_id_map, form_id, array) {
-            let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
+            let memory = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x1cu32)
+            );
             let created = if memory != 0 {
                 typed_call!(
                     FAMILY,
@@ -591,16 +583,32 @@ pub fn manager_delete(e: &mut Engine, this: Ptr) {
     }
     let base = this.addr();
     e.call(NI_POINTER_RELEASE, &args![base + SP_OBSTACLE_ROOT_NODE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_NAVMESHES_TO_DISABLE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_NAVMESHES_TO_ENABLE]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_NAVMESHES_TO_DISABLE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_NAVMESHES_TO_ENABLE))
+    );
     e.call(TASK_ARRAY_DTOR, &args![base + PROCESSED_TASKS]);
     e.call(TASK_ARRAY_DTOR, &args![base + BACKGROUND_TASKS]);
     e.call(TASK_MAP_DTOR, &args![base + TASK_MAP]);
     e.call(TASKLET_GROUP_DTOR, &args![base + TASKLET_GROUP]);
     e.call(MAP_DTOR, &args![base + CLOSED_DOOR_MAP]);
     e.call(MAP_DTOR, &args![base + OPEN_DOOR_MAP]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_DOORS_TO_REMOVE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_DOORS_TO_ADD]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_DOORS_TO_REMOVE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_DOORS_TO_ADD))
+    );
     e.call(
         RIGID_BODY_MAP_DTOR,
         &args![base + RIGID_BODY_TO_OBSTACLE_MAP],
@@ -608,8 +616,16 @@ pub fn manager_delete(e: &mut Engine, this: Ptr) {
     e.call(QUEUE_DTOR, &args![base + QUEUE_REMOVE]);
     e.call(QUEUE_DTOR, &args![base + QUEUE_ADD]);
     e.call(UPDATE_LIST_DTOR, &args![base + OBSTACLES_UPDATE_LIST]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_REFS_TO_REMOVE]);
-    e.call(REFS_LIST_DTOR, &args![base + QUEUED_REFS_TO_ADD]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_REFS_TO_REMOVE))
+    );
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(base + QUEUED_REFS_TO_ADD))
+    );
     e.call(MAP_DTOR, &args![base + FORM_ID_MAP]);
     e.call(CRITICAL_SECTION_DTOR, &args![this]);
 }
@@ -641,10 +657,16 @@ pub fn instance(e: &mut Engine) -> Ptr {
 /// (`0x4` bytes each). Returns false when the group cannot be created or checked.
 pub fn initialize(e: &mut Engine, this: Ptr) -> bool {
     let group = this.addr() + TASKLET_GROUP;
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    if !e
-        .call(TASKLET_CREATE_TASK_GROUP, &args![manager, group])
-        .bool()
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    if typed_call!(
+        archives::FAMILY,
+        0x00b0_0a80,
+        archives::tasklets::create_task_group(e, Ptr::new(manager), group)
+    ) == 0
     {
         return false;
     }
@@ -683,9 +705,16 @@ pub fn initialize(e: &mut Engine, this: Ptr) -> bool {
 /// Check of the manager's tasklet group: the result of `00b00ae0` on the tasklet manager with the
 /// group's address.
 pub fn check_tasklet_group(e: &mut Engine, this: Ptr) -> bool {
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_GROUP_CHECK, &args![manager, this.addr()])
-        .bool()
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0ae0,
+        archives::tasklets::group_slot_14(e, Ptr::new(manager), this.addr())
+    ) != 0
 }
 
 // Typed from 006c0900
@@ -703,16 +732,32 @@ pub fn release(e: &mut Engine, this: Ptr) {
     }
     let group = this.addr() + TASKLET_GROUP;
     typed_call!(FAMILY, 0x006c_09d0, flush_tasklet_group(e, Ptr::new(group)));
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_DESTROY_TASK_GROUP, &args![manager, group]);
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0c20,
+        archives::tasklets::destroy_task_group(e, Ptr::new(manager), group)
+    );
 }
 
 // Typed from 006c09d0
 /// Flush of the manager's tasklet group: `00b00bc0` on the tasklet manager with the group's
 /// address.
 pub fn flush_tasklet_group(e: &mut Engine, this: Ptr) {
-    let manager = e.call(TASKLET_MANAGER_INSTANCE, &args![]).u32();
-    e.call(TASKLET_GROUP_FLUSH, &args![manager, this.addr()]);
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
+    typed_call!(
+        archives::FAMILY,
+        0x00b0_0bc0,
+        archives::tasklets::group_slot_1c(e, Ptr::new(manager), this.addr())
+    );
 }
 
 // Typed from 006c09f0
@@ -794,7 +839,11 @@ pub fn clear_all_obstacles(e: &mut Engine, this: Ptr) {
             QUEUED_REFS_TO_ADD,
             QUEUED_REFS_TO_REMOVE,
         ] {
-            e.call(LIST_CLEAR, &args![base + field]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_0470,
+                scene::containers::list_clear(e, Ptr::new(base + field))
+            );
         }
         e.call(UPDATE_LIST_CLEAR_ADDR, &args![base + OBSTACLES_UPDATE_LIST]);
         e.call(QUEUE_CLEAR, &args![base + QUEUE_ADD, 0u32]);
@@ -925,7 +974,11 @@ pub fn handle_queued_refs_to_remove(e: &mut Engine, this: Ptr) {
             pointer_release(e, array_slot);
         }
     });
-    e.call(LIST_CLEAR, &args![manager + QUEUED_REFS_TO_REMOVE]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(manager + QUEUED_REFS_TO_REMOVE))
+    );
 }
 
 /// Applies `SetDisableNavMesh(id, disable)` (`00694500`, `cdecl`) to every id of the queued list
@@ -938,7 +991,11 @@ fn apply_queued_navmeshes(e: &mut Engine, list: u32, disable: u32) {
         e.call(SET_DISABLE_NAVMESH, &args![id, disable]);
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
     }
-    e.call(LIST_CLEAR, &args![list]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(list))
+    );
 }
 
 // Typed from 006c4900
@@ -1260,7 +1317,11 @@ pub fn handle_doors_to_remove(e: &mut Engine, this: Ptr) -> bool {
             pointer_release(e, array);
         }
     });
-    e.call(LIST_CLEAR, &args![queue]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(queue))
+    );
     true
 }
 
@@ -1288,7 +1349,11 @@ pub fn handle_doors_to_add(e: &mut Engine, this: Ptr) -> bool {
             let reference = e.mem.u32(item);
             e.mem.set_u32(reference_slot, reference);
             if e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32() != 0 {
-                let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
+                let memory = typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0x1cu32)
+                );
                 let created = if memory != 0 {
                     typed_call!(
                         FAMILY,

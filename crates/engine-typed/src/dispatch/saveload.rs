@@ -48,7 +48,6 @@ const LOOKUP_FORM: u32 = 0x0048_39c0;
 const FORM_GET_TYPE: u32 = 0x0040_1170;
 const CELL_DETACH_TIME: u32 = 0x0054_6af0;
 const CELL_FLAG_ZERO_TEST: u32 = 0x0042_5fd0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_DATA_X: u32 = 0x0054_4c30;
 const CELL_DATA_Y: u32 = 0x0054_4c60;
 const EXPIRY_LIMIT: u32 = 0x0052_6100;
@@ -192,7 +191,11 @@ fn body(e: &mut Engine, this: u32, queue: u32, frame: u32) {
             if cell != 0 && e.call(FORM_GET_TYPE, &args![cell]).u32() == 0x39 {
                 detach_time = e.call(CELL_DETACH_TIME, &args![cell]).u32();
                 if !e.call(CELL_FLAG_ZERO_TEST, &args![cell]).bool() {
-                    let world_space = e.call(CELL_WORLD_SPACE, &args![cell]).u32();
+                    let world_space = typed_call!(
+                        crate::cell_refs::FAMILY,
+                        0x0054_ddd0,
+                        crate::cell_refs::cell_members::world_space(e, cell)
+                    );
                     area = form_id(e, world_space);
                     x = e.call(CELL_DATA_X, &args![cell]).u32();
                     y = e.call(CELL_DATA_Y, &args![cell]).u32();

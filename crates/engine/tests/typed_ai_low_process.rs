@@ -40,6 +40,10 @@ use engine_typed::crt::{rtti, CRT};
 mod rtti_records;
 use rtti_records::Rtti;
 
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x0047_02f0, 0x0047_0470];
+
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// A vtable's stand-in answers sit this far past it, at the same slot offset.
@@ -399,7 +403,7 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0067_2930, &[0, 1, 3]),            // GetInitialTargetCount
     (0x0067_4e70, UNREAD),                // SetNeverRun
     (0x008b_3b90, BOOLS),                 // the actor's test
-    (0x0056_7790, &[0, 0, FORM, RECORD]), // TESObjectREFR::GetOwner
+    (0x0041_8660, &[0, 0, FORM, RECORD]), // the extra data list's owner (GetOwner runs as itself)
     (0x0048_e8a0, &[0, 5, 0x8000_0000]),  // a form's value
     (0x0089_1d70, &[0, 10, 0xffff_ffff]), // Actor::GetGoldAmount
     (0x0097_0a20, &[0, OTHER]),           // ProcessLists::GetActorRefInHigh
@@ -409,9 +413,20 @@ const DOUBLES_5: &[(u32, &[u32])] = &[
     (0x0042_1310, UNREAD),                // ExtraDataList::AddGuard
     (0x0090_7650, UNREAD),                // ComputeLastTimeProcessed (the dispatch family's)
 ];
+/// What `TESObjectREFR::GetOwner` (run as itself) calls past the extra data list's owner, with the
+/// words each may answer: drawn last from the fifth stream, their blocks after [`DOUBLES_5`]'.
+const OWNER_DOUBLES_5: &[(u32, &[u32])] = &[
+    (0x0042_1c30, &[0, 0, FORM]), // the extra data list's encounter zone
+    (0x0054_6c20, &[0, FORM]),    // the cell's encounter zone
+    (0x0045_8400, &[0, FORM]),    // the world space's encounter zone
+    (0x0054_6a90, &[0, FORM]),    // the default zone
+    (0x0054_6a40, &[0, FORM, RECORD]), // the cell's owner
+];
 /// The fifth part's typed callees of families its tests do not run (`00418b70`, the extra data
 /// list's package start location, under the start location's point).
 const BY_ADDRESS_5: &[u32] = &[
+    0x0041_8660,
+    0x0042_1c30,
     0x0041_c8d0,
     0x0042_1310,
     0x0090_7650,
@@ -1812,6 +1827,18 @@ impl World {
             let state = self.pick5(&[0, 1, 1, 2]);
             e.mem.set_u32(entry + 0x18, state);
         }
+        for (k, (addr, answers)) in OWNER_DOUBLES_5.iter().enumerate() {
+            let block = block_5(DOUBLES_5.len() + k);
+            for i in 0..8 {
+                let answer = self.one_of5(answers);
+                e.mem.set_u32(block + 4 + 4 * i, answer);
+            }
+            e.register_double(*addr, move |e, _| {
+                let n = e.mem.u32(block);
+                e.mem.set_u32(block, n + 1);
+                ret(e.mem.u32(block + 4 + 4 * (n % 8)))
+            });
+        }
     }
 
     /// The alarm package's list in place (`006130e0`: its first node at +0x80 of the package): the
@@ -2720,6 +2747,7 @@ fn patrols_copies_and_clears() {
         low_process::clear_current_data_for_process(Ptr, u32)
     ))
     .in_world(&MANY, |w| w.process_and(1))
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // The waits' differences of two floats: SSE keeps the first NaN's payload, x87 the larger one's.
@@ -2773,6 +2801,7 @@ fn patrols_copies_and_clears() {
 fn acquire_lists_procedures_and_loads() {
     Diff::new(entry!(0x0090_70a0, low_process::release_acquire_data(Ptr)))
         .in_world(&MANY, |w| vec![w.process()])
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -2882,6 +2911,7 @@ fn acquire_lists_procedures_and_loads() {
     // The translation reads the embedded package through the leaf `00559450`, the typed version in
     // place (the first part's functions call that leaf themselves, so it is not in `IN_PLACE`).
     .ignore_calls(&[0x0055_9450])
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -3648,6 +3678,7 @@ fn combat_alarm_and_follow() {
             process_actor_5(&mut w)
         })
         .local_at(0x008b_06d0, 3, 4)
+        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
     Diff::new(entry!(
@@ -3659,6 +3690,7 @@ fn combat_alarm_and_follow() {
         words.extend([0, 0x101, 0]);
         words
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -3684,6 +3716,7 @@ fn acquire_ambush_and_guard() {
     ))
     .in_world_5(&MOST_TURNS, process_actor_5)
     .local_at(0x0090_5820, 1, 4)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(0x0090_8f70, low_process::process_acquire(Ptr, Ptr)))
@@ -4217,6 +4250,7 @@ fn followers_locations_and_travels() {
         low_process::update_followers(Ptr, u32, f32)
     ))
     .in_world_6(&MOST, process_actor_time)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     Diff::new(entry!(
@@ -4316,6 +4350,7 @@ fn escort_activate_acquire_and_missed_packages() {
         low_process::update_missed_packages(Ptr, Ptr, u8)
     ))
     .in_world_6(&WIDE_TURNS, missed_words)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
     // `MOST_TURNS`, as its reach rows: one missed package of procedure 0 or 1 placed at its target.
@@ -4331,6 +4366,7 @@ fn escort_activate_acquire_and_missed_packages() {
         w.seed_missed_placement(e);
         missed_words(&mut w)
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

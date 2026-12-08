@@ -387,6 +387,7 @@ fn havok_world_object_delete() {
         havok_members::world_object_delete(Ptr, u32) -> Ptr
     ))
     .deleted()
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -398,6 +399,7 @@ fn havok_entity_delete() {
         havok_members::entity_delete(Ptr, u32) -> Ptr
     ))
     .deleted()
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -409,6 +411,7 @@ fn havok_rigid_body_delete() {
         havok_members::rigid_body_delete(Ptr, u32) -> Ptr
     ))
     .deleted()
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -421,6 +424,7 @@ fn havok_collision_object_delete() {
     ))
     .deleted()
     .family(&scene::SCENE)
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

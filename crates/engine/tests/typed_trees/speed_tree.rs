@@ -4,7 +4,6 @@
 use super::*;
 
 pub const ALLOCATE: u32 = 0x00aa_3e40;
-pub const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// The list of the library's trees, left empty.
 const UNIQUE_TREES: u32 = 0x011f_8bdc;
 pub const CAMERA_POSITION: u32 = 0x011f_8e9c;
@@ -405,11 +404,11 @@ pub fn fail_allocation(e: &mut Engine, size: u32) {
     e.mem.write(0, &[DIRTY; 0x200]);
     let null = object(e, 0x10, 7);
     e.mem.set_u32(0, e.mem.u32(null));
-    stand_in(e, NI_ALLOCATE, 1, move |e, a| {
-        if a[0] == size {
+    crate::ni_allocate(e, move |e, n| {
+        if n == size {
             Ret::default()
         } else {
-            dirty(e, a[0]).into_ret()
+            dirty(e, n).into_ret()
         }
     });
 }

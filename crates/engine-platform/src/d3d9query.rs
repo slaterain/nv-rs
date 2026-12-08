@@ -68,6 +68,8 @@ struct Query {
 #[derive(Debug, Default)]
 pub struct Queries {
     vtable: u32,
+    /// The slots were registered with real threads on ([`register_code`]).
+    slots_threaded: bool,
     queries: HashMap<u32, Query>,
 }
 
@@ -84,18 +86,24 @@ fn query(e: &mut Engine, this: Ptr) -> &mut Query {
 
 /// Registers the query's slots and makes its vtable (once).
 pub(super) fn register_code(e: &mut Engine) {
-    let slots: [(u32, crate::AbiFn); 8] = [
-        (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
-        (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
-        (2, crate::entry!(0, release(Ptr) -> u32).1),
-        (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
-        (4, crate::entry!(0, get_type(Ptr) -> u32).1),
-        (5, crate::entry!(0, get_data_size(Ptr) -> u32).1),
-        (6, crate::entry!(0, issue(Ptr, u32) -> u32).1),
-        (7, crate::entry!(0, get_data(Ptr, Ptr, u32, u32) -> u32).1),
-    ];
-    for (slot, f) in slots {
-        e.register(QUERY_CODE + 4 * slot, f);
+    // When this engine lacks them, and once after real threads start if they were registered before it, which puts
+    // them behind the device lock: with real threads each registration is a late one every thread takes in.
+    let threaded = e.real.is_some();
+    if !e.is_registered(QUERY_CODE) || (threaded && !queries(e).slots_threaded) {
+        queries(e).slots_threaded = threaded;
+        let slots: [(u32, crate::AbiFn); 8] = [
+            (0, crate::entry!(0, query_interface(Ptr, Ptr, Ptr) -> u32).1),
+            (1, crate::entry!(0, add_ref(Ptr) -> u32).1),
+            (2, crate::entry!(0, release(Ptr) -> u32).1),
+            (3, crate::entry!(0, get_device(Ptr, Ptr) -> u32).1),
+            (4, crate::entry!(0, get_type(Ptr) -> u32).1),
+            (5, crate::entry!(0, get_data_size(Ptr) -> u32).1),
+            (6, crate::entry!(0, issue(Ptr, u32) -> u32).1),
+            (7, crate::entry!(0, get_data(Ptr, Ptr, u32, u32) -> u32).1),
+        ];
+        for (slot, f) in slots {
+            e.register(QUERY_CODE + 4 * slot, f);
+        }
     }
     if queries(e).vtable == 0 {
         let table = e.mem.alloc(4 * QUERY_SLOTS.len() as u32);

@@ -53,9 +53,9 @@ pub fn fn_00453860(e: &mut Engine, _this: Ptr, enter: u8) {
         return;
     }
     if enter != 0 {
-        fn_004538a0(e, Ptr::new(LOCK), 0);
+        e.call(0x0045_38a0, &args![LOCK, 0u32]);
     } else {
-        fn_004538c0(e, Ptr::new(LOCK));
+        e.call(0x0045_38c0, &args![LOCK]);
     }
 }
 

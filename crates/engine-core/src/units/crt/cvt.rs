@@ -1213,7 +1213,7 @@ pub fn atof_l(e: &mut Engine, string: Ptr, locale: u32) -> f64 {
 
 /// `FILD qword`: the 64-bit integer `n` in a register, exact (the 64-bit significand holds it).
 /// The x87 module has no helper for it.
-fn fild64(n: i64) -> X87Ext {
+pub fn fild64(n: i64) -> X87Ext {
     if n == 0 {
         return X87Ext::from_parts(0, 0);
     }

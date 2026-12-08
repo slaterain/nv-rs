@@ -5,7 +5,9 @@
 use super::layout::{HashListNode, Holder, LockFreeMap};
 use super::store::{clear_word, free, holder_release, store};
 use super::{holder, FAMILY};
+use crate::dispatch;
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
 /// `NiPointer<T>` made from an object (Xbox PDB name of the template; `thiscall(holder, object)`,
@@ -105,4 +107,19 @@ pub fn delete_counted(e: &mut Engine, map: Ptr<LockFreeMap>, node: Ptr<HashListN
     if !node.is_null() {
         let _: Ptr<HashListNode> = typed_call!(FAMILY, 0x0044_ed50, delete(e, node, 1));
     }
+}
+
+// Typed from 004491c0
+/// The link compare-and-swap (`cdecl(link, new, expected)`, `AL`): the interlocked exchange
+/// (`0043b460`) of `expected` for `new` at `link`, the fence call (`0040fbe0`) after it; whether the
+/// link held `expected`.
+pub fn compare_and_swap(e: &mut Engine, link: Ptr, new: u32, expected: u32) -> bool {
+    let held = typed_call!(
+        dispatch::FAMILY,
+        0x0043_b460,
+        dispatch::refs::compare_exchange(e, link, expected as i32, new as i32)
+    );
+    let swapped = held as u32 == expected;
+    typed_call!(leaf::FAMILY, 0x0040_fbe0, leaf::nothing(e));
+    swapped
 }

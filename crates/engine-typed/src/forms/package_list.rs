@@ -40,16 +40,15 @@
 //! exe stores (`FSTP`).
 
 use super::{package_place, schedule, tesform, FAMILY};
+use crate::scene;
 use crate::{ai, ai_queries, crt, extra_data, interface};
 use core::cmp::Ordering::Greater;
 use engine_core::x87::{x87_add, x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine, Ptr};
 
-/// The list's clear (`00470470`), its destructor (`0046ffb0`), its append of the item a word
+/// The list's append of the item a word
 /// holds (`00905820`), its first node's removal (`0063f7b0`) and the removal after a node of the
 /// item a word holds (`00905330`), each with `ECX` = the list or node.
-const LIST_CLEAR: u32 = 0x0047_0470;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 const LIST_APPEND: u32 = 0x0090_5820;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
 const LIST_REMOVE_AFTER: u32 = 0x0090_5330;
@@ -204,13 +203,21 @@ fn truncate(e: &mut Engine, value: f64) -> i32 {
 /// A package list's destructor: [`free`], then the list's destructor.
 pub fn destruct(e: &mut Engine, this: u32) {
     typed_call!(FAMILY, 0x0067_e400, free(e, this));
-    e.call(LIST_DESTRUCT, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this))
+    );
 }
 
 // Typed from 0067e400
 /// `PackageList::FreePackageList` (Xbox PDB): the list cleared (its head is the object itself).
 pub fn free(e: &mut Engine, this: u32) {
-    e.call(LIST_CLEAR, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0047_0470,
+        scene::containers::list_clear(e, Ptr::new(this))
+    );
 }
 
 // Typed from 0067e420

@@ -207,17 +207,19 @@ fn split(e: &mut Engine, path: &mut u32, drive: Part, dir: Part, fname: Part, ex
 pub fn ni_filename_ni_filename(e: &mut Engine, this: Ptr, path: Ptr) -> Ptr {
     let t = this.addr();
     e.mem.set_u8(t + 0x303, 0);
-    fn_00ec7f1e(
-        e,
-        path.addr(),
-        t + 0x100,
-        3,
-        t,
-        0x100,
-        t + 0x203,
-        0x100,
-        t + 0x103,
-        0x100,
+    e.call(
+        0x00ec_7f1e,
+        &args![
+            path,
+            t + 0x100,
+            3u32,
+            t,
+            0x100u32,
+            t + 0x203,
+            0x100u32,
+            t + 0x103,
+            0x100u32
+        ],
     );
     this
 }

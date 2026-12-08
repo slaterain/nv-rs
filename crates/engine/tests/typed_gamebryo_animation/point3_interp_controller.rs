@@ -92,6 +92,7 @@ fn create_pose_interpolator_builds_one_at_the_target_point() {
         e.register(POINT3_CONSTRUCT, |_, a| a[0].into_ret());
         vec![this, 0]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

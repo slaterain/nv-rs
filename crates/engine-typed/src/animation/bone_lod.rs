@@ -81,8 +81,6 @@ const SET_REALLOC: u32 = 0x00a3_11e0;
 /// sized delete (`00aa1460`).
 const ALLOCATE: u32 = 0x00aa_1070;
 const FREE: u32 = 0x00aa_10f0;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// The allocator at `011f6238` whose `00aa3e40` hands out the sets and skin infos and whose
 /// `00aa4060` takes them back.
 const SMALL_ALLOCATOR: u32 = 0x011f_6238;
@@ -980,7 +978,11 @@ pub fn free_sets(e: &mut Engine, this: Ptr) {
 /// `NiTimeController` member copy (`00a6cfe0`) into it, then the LOD and the LOD count (into
 /// address 0 when the allocation failed, as the exe does). Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     let clone = if block != 0 {
         let clone = Ptr::new(block);
         e.call(0x00a5_50b0, &args![clone]);
@@ -1001,7 +1003,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
 /// `00a2d8a0`; Ghidra has no function here and the engine map no name): a 0x68-byte block
 /// constructed by [`construct`] (a tail jump), null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -1051,7 +1057,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     e.call(FREE, &args![bones]);
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

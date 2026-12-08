@@ -17,14 +17,15 @@
 //! tests give it.
 
 use super::FAMILY;
+use crate::scene;
 use core::cmp::Ordering::{Equal, Greater, Less};
+use engine_core::Ptr;
 use engine_core::{args, typed_call, Engine};
 
 /// An item's deleting destructor (`007b3fa0`: flags), the list's first node's removal
 /// (`0063f7b0`) and the list's destructor (`0046ffb0`), each with `ECX` = the item or list.
 const ITEM_DELETING_DESTRUCTOR: u32 = 0x007b_3fa0;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
-const LIST_DESTRUCT: u32 = 0x0046_ffb0;
 
 fn at(this: u32, offset: u32) -> u32 {
     this.wrapping_add(offset)
@@ -43,7 +44,11 @@ pub fn construct(e: &mut Engine, this: u32) -> u32 {
 /// [`clear`], then the list's destructor.
 pub fn destruct(e: &mut Engine, this: u32) {
     typed_call!(FAMILY, 0x0068_0fe0, clear(e, this));
-    e.call(LIST_DESTRUCT, &args![this]);
+    typed_call!(
+        scene::FAMILY,
+        0x0046_ffb0,
+        scene::containers::list_destruct(e, Ptr::new(this))
+    );
 }
 
 // Typed from 00680fe0

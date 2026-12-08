@@ -56,10 +56,8 @@ const FORCED_TIME: u32 = 0x0109_6324;
 /// `00aa13e0` (cdecl, one word): allocates from the Ni allocator; `00aa1070` / `00aa10f0`
 /// (cdecl: allocate / free); the sized delete (`00aa1460`); `NiSprintf` (`00a305b0`, cdecl) and
 /// its format `"%s[%d]"` (`01099268`); `00a5b690` (cdecl): the fixed-string handle for a C string.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const NI_ALLOC: u32 = 0x00aa_1070;
 const NI_FREE: u32 = 0x00aa_10f0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const NI_SPRINTF: u32 = 0x00a3_05b0;
 const FORMAT_NAME_INDEX: u32 = 0x0109_9268;
 const GET_FIXED_STRING: u32 = 0x00a5_b690;
@@ -122,7 +120,11 @@ fn floats(e: &mut Engine, this: u32) -> [u32; 3] {
 /// floats from the controller's index; 0 when the allocation fails.
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused_1: u32) -> u32 {
     let point = floats(e, this.addr());
-    let block = e.call(NI_ALLOCATE, &args![0x20u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x20u32)
+    );
     if block == 0 {
         return 0;
     }
@@ -196,7 +198,11 @@ fn construct_in(e: &mut Engine, object: u32) {
 /// the base constructor `00a572a0`, the vtable, index -1, the empty string's handle as the ID),
 /// the base's `CopyMembers` (`00c312f0`, also for a null clone, as the exe does) and the index.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object != 0 {
         construct_in(e, object);
     }
@@ -212,7 +218,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
 /// allocates 0x48 bytes and, when that succeeds, constructs an empty controller in it. Returns
 /// it, or 0.
 pub fn create_object(e: &mut Engine) -> u32 {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }
@@ -234,7 +244,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(BASE_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

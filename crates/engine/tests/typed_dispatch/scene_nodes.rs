@@ -77,21 +77,22 @@ fn array_set_size(e: &mut Engine, a: &[u32]) -> Ret {
     ret(0)
 }
 
-/// The child array's store at an index: the pointer counted, the used size raised past it.
-fn array_set_at(e: &mut Engine, a: &[u32]) -> Ret {
-    log(e, 0x0310, a[1]);
-    let value = e.mem.u32(a[2]);
+/// The child array's `SetAt` (the scene family's, which runs) stores through `NiPointer`'s assign
+/// (`006e5cc0`, the AI family's): the pointer stored and counted. `SetAt` tests an element against
+/// the empty pointer with `00631820`: whether the two pointers differ.
+fn pointer_assign(e: &mut Engine, a: &[u32]) -> Ret {
+    let value = e.mem.u32(a[1]);
     log(e, 0x8310, value);
-    let base = e.mem.u32(a[0] + 4);
-    e.mem.set_u32(base + 4 * a[1], value);
+    e.mem.set_u32(a[0], value);
     if value != 0 {
         let n = e.mem.u32(value + 4) + 1;
         e.mem.set_u32(value + 4, n);
     }
-    if a[1] >= u32::from(e.mem.u16(a[0] + 0xa)) {
-        e.mem.set_u16(a[0] + 0xa, a[1] as u16 + 1);
-    }
-    ret(0)
+    ret(a[0])
+}
+
+fn pointers_differ(e: &mut Engine, a: &[u32]) -> Ret {
+    ret(u32::from(e.mem.u32(a[0]) != e.mem.u32(a[1])))
 }
 
 /// The child array's remove: the pointer moved into the word, its slot cleared, the used size down
@@ -130,6 +131,10 @@ fn world(e: &mut Engine) {
     ] {
         e.map(page, 0x1000);
     }
+    // `SetAt`'s empty pointer (`011c5f38`), already made: its guard's bit 0 set.
+    e.map(0x011c_5000, 0x1000);
+    e.mem.set_u32(0x011c_5f38, 0);
+    e.mem.set_u32(0x011c_5f3c, 1);
     // The camera's doubles 0.5 and 2.0, the planes' 1.0.
     e.mem.set_u64(0x0101_1588, 0.5f64.to_bits());
     e.mem.set_u64(0x0101_1590, 2.0f64.to_bits());
@@ -168,7 +173,8 @@ fn world(e: &mut Engine) {
     e.register(0x004a_ff00, this_back::<0xff00>);
     e.register(0x004e_9bb0, this_back::<0x9bb0>);
     e.register(0x0060_bef0, array_set_size);
-    e.register(0x004b_0310, array_set_at);
+    e.register(0x006e_5cc0, pointer_assign);
+    e.register(0x0063_1820, pointers_differ);
     e.register(0x0086_9260, array_remove_at);
     e.register(PROPERTY_KIND_FN, property_kind);
     e.register(CHILD_BY_NAME_FN, child_by_name);
@@ -182,7 +188,9 @@ trait Nodes {
 impl Nodes for Diff {
     fn nodes(self, function: u32) -> Diff {
         // The renderer's camera hand-over (the draw family's) stands in.
-        self.common(function).goes_by_address(&[0x004e_9bb0])
+        // So does `NiPointer`'s assign (the AI family's), which the child array's `SetAt` calls.
+        self.common(function)
+            .goes_by_address(&[0x004e_9bb0, 0x006e_5cc0])
     }
 }
 
@@ -1174,6 +1182,7 @@ fn scene_node_delete() {
         let n = parent_node(e, 3, 3);
         vec![n, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1390,6 +1399,7 @@ fn camera_delete() {
         }
         vec![c, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

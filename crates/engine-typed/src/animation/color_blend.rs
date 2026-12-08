@@ -95,7 +95,11 @@ pub fn interpolator_is_correct_type(e: &mut Engine, _this: Ptr, interpolator: Pt
 /// constructor, the vtable, the "no color" value and no valid value. Null when the allocation
 /// fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -122,7 +126,11 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a3_7170, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

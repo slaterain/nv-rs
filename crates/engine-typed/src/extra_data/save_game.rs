@@ -86,12 +86,10 @@ const TOPIC_NEW: u32 = 0x0083_da50;
 const TOPIC_LOAD: u32 = 0x0083_f680;
 const TOPIC_CHECK: u32 = 0x0096_11e0;
 const TOPIC_DELETE: u32 = 0x0042_5ff0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_REMOVE_REFERENCE: u32 = 0x0054_ca90;
 const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 const CELL_IS_INTERIOR: u32 = 0x0042_5fd0;
 const WORLD_PERSISTENT_CELL: u32 = 0x005f_36f0;
-const REFERENCE_PERSISTS: u32 = 0x0056_53d0;
 const REFERENCE_SET_SCALE: u32 = 0x0056_7490;
 const LOAD_PACKAGE: u32 = 0x0085_a240;
 /// The sequence names of save versions 0x15 and 0x16 (0x24 bytes each, 0xf5 of them).
@@ -420,7 +418,11 @@ pub fn save_game(e: &mut Engine, this: u32, flags: u32, reference: u32) {
                     let cell = cast_extra(e, extra, RTTI_EXTRA_PERSISTENT_CELL);
                     let data = word_at(e, cell, EXTRA_PAYLOAD);
                     let id = if data != 0 {
-                        let world = e.call(CELL_WORLD_SPACE, &args![data]).u32();
+                        let world = typed_call!(
+                            cell_refs::FAMILY,
+                            0x0054_ddd0,
+                            cell_refs::cell_members::world_space(e, data)
+                        );
                         id_of(e, world)
                     } else {
                         0
@@ -870,7 +872,11 @@ fn load_persistent_cell(e: &mut Engine, this: u32, reference: u32) {
         e.call(CELL_REMOVE_REFERENCE, &args![cell, reference]);
     }
     let id = read_id(e);
-    if !e.call(REFERENCE_PERSISTS, &args![reference]).bool() {
+    if !typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_53d0,
+        crate::cell_refs::refr_animation::get_ref_persists(e, reference)
+    ) {
         return;
     }
     let world = form_as(e, id, RTTI_TES_WORLD_SPACE);

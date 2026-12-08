@@ -12,7 +12,16 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::forms::{queued_maps, FORMS};
-use engine_typed::lockfree::{self, holder, iface, manager, map, node, queue, task_map};
+use engine_typed::lockfree::{
+    self, holder, iface, instances, manager, map, node, queue, string_map, task_map,
+};
+use engine_typed::{ai, crt};
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
+/// so here they go by address.
+const NATIVES_BY_ADDRESS: &[u32] = &[0x004b_0460];
 
 /// Where the test's map functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_1000;
@@ -111,6 +120,25 @@ const NUM_BUCKETS: u32 = 4;
 
 /// The most calls one run makes here is a few hundred: a version that loops stops at this many.
 const MAX_CALLS: usize = 5_000;
+
+/// The interlocked compare-exchange (`0043b460`, the dispatch family's): by address here, so the
+/// import it calls stands in and a test can make a swap fail ([`fail_cas`]).
+const COMPARE_EXCHANGE_BODY: u32 = 0x0043_b460;
+
+/// What nearly every Diff here names, leaves out and limits.
+trait LockfreeCase {
+    fn lockfree_case(self) -> Diff;
+}
+
+impl LockfreeCase for Diff {
+    fn lockfree_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .family(&leaf::LEAVES)
+            .ignore_calls(INLINED)
+            .max_calls(MAX_CALLS)
+            .goes_by_address(&[COMPARE_EXCHANGE_BODY])
+    }
+}
 
 /// A counted object with a do-nothing deleting destructor.
 fn ref_object(e: &mut Engine, count: u32) -> u32 {
@@ -328,11 +356,8 @@ impl Cases for Diff {
     // destructor case with the flags word (bit 0 frees the block), the forms family named with the
     // lock-free family, so each runs the lock-free body it names, as in play.
     fn deleting_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
+        self.lockfree_case()
             .family(&FORMS)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
             .translation_calls_plainly(&[0x0066_65c0, 0x0052_9300, 0x0052_9330, 0x0052_93c0])
             .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 0x8000_0000, 0xffff_ffff])])
             .setup(|e, case| {
@@ -349,10 +374,7 @@ impl Cases for Diff {
 
     // With an interface manager or none.
     fn destructor_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             // The translations empty the map through functions that call the manager's and the
             // interfaces' destructor bodies as plain Rust calls.
             .translation_calls_plainly(&[0x0066_65c0, 0x0052_9300, 0x0052_9330, 0x0052_93c0])
@@ -373,10 +395,7 @@ impl Cases for Diff {
 
     // 0: null, 1: one object, 2: another.
     fn assign_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 2])])
             .setup(|e, case| {
                 let w = world(e, true);
@@ -393,10 +412,7 @@ impl Cases for Diff {
     }
 
     fn iterate_words_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[
                 Input::Of(&[0, 1, 2, 3]),
                 Input::Of(&[0, 1, 2]),
@@ -416,10 +432,7 @@ impl Cases for Diff {
     }
 
     fn map_find_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[Input::Of(KEYS), Input::Flag])
             .setup(|e, case| {
                 let w = world(e, case.word(1) != 0);
@@ -429,10 +442,7 @@ impl Cases for Diff {
     }
 
     fn remove_from_bucket_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(KEYS), Input::Flag])
             .setup(|e, case| {
                 let w = world(e, true);
@@ -445,10 +455,7 @@ impl Cases for Diff {
 
     // A waiting list of three nodes; none, the middle one, or all named by a referenced-node slot.
     fn scan_deleted_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[Input::Of(&[0, 1, 2])])
             .setup(|e, case| {
                 let w = world(e, true);
@@ -477,10 +484,7 @@ impl Cases for Diff {
     // Every bucket and key; with the interface's waiting list one short of a full batch, or not, so
     // the retirement of the deleted node in bucket 3 also scans.
     fn search_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
             .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(KEYS), Input::Flag])
             .setup(|e, case| {
                 let w = world(e, true);
@@ -507,10 +511,7 @@ fn interface_for_thread() {
         0x0044_d5c0,
         manager::interface_for_thread(Ptr<_>, Ptr<_>) -> Ptr
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Flag, Input::Of(&[0, 1, 2, 0xffff_ffff])])
     .setup(|e, case| {
         let w = world(e, case.word(0) != 0);
@@ -527,10 +528,7 @@ fn make_interface() {
         0x0044_e3a0,
         manager::make_interface(Ptr<_>, Ptr<_>) -> Ptr
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 0xffff_ffff]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let w = world(e, false);
@@ -550,10 +548,7 @@ fn first_in_bucket() {
         0x0044_e550,
         iface::first_in_bucket(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let w = world(e, true);
@@ -580,10 +575,7 @@ fn iterate() {
         0x0044_b8d0,
         map::iterate(Ptr<_>, Ptr<_>, Ptr<_>, Ptr<_>, u8) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 2]),
@@ -630,10 +622,7 @@ fn search_string_map() {
 fn retire() {
     // The waiting list empty or not; the count well below, one short of, or past the batch.
     Diff::new(entry!(0x0052_92a0, iface::retire(Ptr<_>, Ptr<_>)))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Flag, Input::Of(&[0, 99, 100])])
         .setup(|e, case| {
             let w = world(e, true);
@@ -660,10 +649,7 @@ fn next_in_bucket() {
         0x0044_e680,
         iface::next_in_bucket(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -702,10 +688,7 @@ fn remove_from_bucket_string_map() {
 #[test]
 fn remove() {
     Diff::new(entry!(0x0052_8bb0, iface::remove(Ptr<_>, u32) -> bool))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Of(KEYS), Input::Flag])
         .setup(|e, case| {
             let w = world(e, true);
@@ -724,10 +707,7 @@ fn first_word_in_bucket() {
         0x0044_ea60,
         iface::first_word_in_bucket(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         let w = world(e, true);
@@ -746,10 +726,7 @@ fn next_word_in_bucket() {
         0x0044_eb80,
         iface::next_word_in_bucket(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(KEYS)])
     .setup(|e, case| {
         let w = world(e, true);
@@ -770,10 +747,7 @@ fn find_value() {
         0x0044_e820,
         iface::find_value(Ptr<_>, u32, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 2, 3]),
@@ -808,10 +782,7 @@ fn find_value() {
 #[test]
 fn find() {
     Diff::new(entry!(0x0044_c8e0, iface::find(Ptr<_>, u32, Ptr<_>) -> u8))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Of(KEYS), Input::Flag])
         .setup(|e, case| {
             let w = world(e, true);
@@ -830,10 +801,7 @@ fn insert() {
         0x0044_c000,
         iface::insert(Ptr<_>, u32, u32, u8) -> u32
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -872,10 +840,7 @@ fn map_add() {
     // Every key (new, present, deleted), a plain or counted value, replacing or not, the thread's
     // interface made already or not.
     Diff::new(entry!(0x0052_8b60, map::add(Ptr<_>, u32, u32, u8) -> u8))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .scope_local()
         .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -892,10 +857,7 @@ fn map_add() {
 fn map_remove() {
     // Every key (new, present, deleted), the thread's interface made already or not.
     Diff::new(entry!(0x0090_62e0, map::remove(Ptr<_>, u32) -> u8))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .scope_local()
         .inputs(&[Input::Of(KEYS), Input::Flag])
         .setup(|e, case| {
@@ -914,10 +876,7 @@ fn insert_in_bucket() {
         0x0044_d070,
         iface::insert_in_bucket(Ptr<_>, u32, u32, Ptr<_>, u8) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag])
     .setup(|e, case| {
@@ -942,10 +901,7 @@ fn insert_word_in_bucket() {
         0x0044_d240,
         iface::insert_word_in_bucket(Ptr<_>, u32, u32, Ptr<_>, u8) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
@@ -990,10 +946,7 @@ fn iterate_lip_task_map() {
 fn clear() {
     // With an interface manager or none; keeping none or making a new one.
     Diff::new(entry!(0x0044_c480, map::clear(Ptr<_>, u8)))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         // The manager's deleting destructor's translation calls its body as a plain Rust call.
         .translation_calls_plainly(&[0x0066_65c0])
         .inputs(&[Input::Flag, Input::Flag])
@@ -1011,10 +964,7 @@ fn clear() {
 #[test]
 fn construct_interface_manager() {
     Diff::new(entry!(0x006c_73b0, manager::construct(Ptr<_>, u32) -> Ptr))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Of(&[0, 1, 2, 5])])
         .setup(|e, case| {
             register_map_functions(e);
@@ -1196,10 +1146,7 @@ fn queue_allocate_interface() {
         0x0044_b660,
         queue::allocate_interface(Ptr<_>, u32) -> u32
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 0x8000_0001])])
     .setup(|e, case| {
         let queue = e.mem.alloc(0x1c);
@@ -1333,10 +1280,7 @@ fn destroy_lip_task_map() {
 fn interface_of() {
     // The TLS slot holds the interface, or not (one is made).
     Diff::new(entry!(0x0044_9f80, map::interface_of(Ptr<_>) -> Ptr))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Flag])
         .setup(|e, case| {
             let w = world(e, case.word(0) != 0);
@@ -1357,10 +1301,7 @@ fn find_in_bucket() {
         0x0044_d510,
         iface::find_in_bucket(Ptr<_>, u32, u32, Ptr<_>) -> u8
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(KEYS),
@@ -1386,10 +1327,7 @@ fn find_word_in_bucket() {
         0x006e_c9b0,
         iface::find_word_in_bucket(Ptr<_>, u32, u32, Ptr<_>) -> u8
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(KEYS)])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1407,10 +1345,7 @@ fn lookup_word() {
         0x006e_c830,
         iface::lookup_word(Ptr<_>, u32, Ptr<_>) -> u8
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     // Its translation calls the bucket find as a plain Rust call.
     .translation_calls_plainly(&[0x006e_c9b0])
     .inputs(&[Input::Of(KEYS)])
@@ -1431,10 +1366,7 @@ fn insert_word() {
         0x0044_a130,
         iface::insert_word(Ptr<_>, u32, Ptr<_>, u8) -> u8
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .scope_local()
     .inputs(&[Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
@@ -1454,10 +1386,7 @@ fn remove_string_map() {
         0x0066_5f20,
         iface::remove_string_map(Ptr<_>, u32) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(KEYS), Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1474,10 +1403,7 @@ fn remove_string_map() {
 fn retire_other() {
     // The waiting list empty or not; the count well below, one short of, or past the batch.
     Diff::new(entry!(0x0066_6510, iface::retire_other(Ptr<_>, Ptr<_>)))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .inputs(&[Input::Flag, Input::Of(&[0, 99, 100])])
         .setup(|e, case| {
             let w = world(e, true);
@@ -1505,10 +1431,7 @@ fn remove_value_in_bucket() {
         0x0044_d3f0,
         iface::remove_value_in_bucket(Ptr<_>, u32, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 2, 3]),
@@ -1572,10 +1495,7 @@ fn node_construct() {
         0x0044_df40,
         node::construct(Ptr<_>, u32, Ptr<_>) -> Ptr
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Flag])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1594,10 +1514,7 @@ fn node_construct_word() {
         0x006e_cbd0,
         node::construct_word(Ptr<_>, u32, Ptr<_>) -> Ptr
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 0x1234_5678])])
     .setup(|e, case| {
         let _ = world(e, true);
@@ -1623,10 +1540,7 @@ trait Kinds {
 
 impl Kinds for Diff {
     fn node_case(self) -> Diff {
-        self.family(&lockfree::LOCKFREE)
-            .family(&leaf::LEAVES)
-            .ignore_calls(INLINED)
-            .max_calls(MAX_CALLS)
+        self.lockfree_case()
     }
 
     fn manager_case(self) -> Diff {
@@ -1858,10 +1772,7 @@ fn first_in_bucket_copy() {
         0x0090_6af0,
         iface::first_in_bucket_copy(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         let w = world(e, true);
@@ -1887,10 +1798,7 @@ fn next_in_bucket_copy() {
         0x0090_6c10,
         iface::next_in_bucket_copy(Ptr<_>, u32, Ptr<_>, Ptr<_>) -> bool
     ))
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(KEYS),
@@ -1937,10 +1845,7 @@ fn find_counted_value() {
         iface::find_counted_value(Ptr<_>, u32, Ptr<_>) -> bool
     ))
     .counted_local()
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3]),
         Input::Of(&[0, 1, 2, 3]),
@@ -1956,6 +1861,7 @@ fn find_counted_value() {
         let wanted = wanted_holder(e, &w, case.word(0), case.word(1));
         vec![w.face, case.word(0), wanted]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -1967,10 +1873,7 @@ fn remove_counted_value_in_bucket() {
         iface::remove_counted_value_in_bucket(Ptr<_>, u32, Ptr<_>) -> bool
     ))
     .counted_local()
-    .family(&lockfree::LOCKFREE)
-    .family(&leaf::LEAVES)
-    .ignore_calls(INLINED)
-    .max_calls(MAX_CALLS)
+    .lockfree_case()
     // Its translation calls the find as a plain Rust call.
     .translation_calls_plainly(&[0x0090_6820])
     .inputs(&[
@@ -1988,6 +1891,7 @@ fn remove_counted_value_in_bucket() {
         let wanted = wanted_holder(e, &w, case.word(0), case.word(1));
         vec![w.face, case.word(0), wanted]
     })
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -2073,10 +1977,7 @@ fn clear_counted() {
     // the manager's deleting destructor as a plain Rust call (and that, its body and the
     // interfaces' deleting destructor).
     Diff::new(entry!(0x0052_8e40, map::clear_counted(Ptr<_>, u8)))
-        .family(&lockfree::LOCKFREE)
-        .family(&leaf::LEAVES)
-        .ignore_calls(INLINED)
-        .max_calls(MAX_CALLS)
+        .lockfree_case()
         .translation_calls_plainly(&[0x0052_9300, 0x0052_9330, 0x0052_93c0])
         .inputs(&[Input::Flag, Input::Flag])
         .setup(|e, case| {
@@ -2263,7 +2164,7 @@ mod forms {
     }
 
     impl Run {
-        fn new(spec: &str) -> Run {
+        fn start(spec: &str) -> Run {
             let mut e = engine(spec);
             let objects = (0..8).map(|_| ref_object(&mut e, 1)).collect();
             let map = e.mem.alloc(0x40);
@@ -2353,7 +2254,7 @@ mod forms {
 
     /// The queued-reference map's life (counted values): `0044b750` .. `0044d8f0`.
     fn counted_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0044_b750, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2412,7 +2313,7 @@ mod forms {
 
     /// The KF model map's life (plain words): `0044c270` .. `0044c3f0`.
     fn words_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0044_c270, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2463,7 +2364,7 @@ mod forms {
     /// node's deleting destructor (`0044ed50`), as the queue's scan `0044eed0` and its clear
     /// `0044e170` do: the same in every form, its holder released and its block freed by address.
     fn queue_node_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let node = r.call(NEW, &[8]);
         let object = r.objects[0];
         r.e.mem.set_u32(node, 0);
@@ -2492,7 +2393,7 @@ mod forms {
     /// `009064e0`, with its value find and remove (`00906820`, `009066d0`) and its iteration
     /// (`00906570`, through `00906af0` and `00906c10`).
     fn lip_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0090_6160, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2544,7 +2445,7 @@ mod forms {
     /// The tree node map's life (plain words; its `AllocateInterface` is `00665e30`): `00665cb0` ..
     /// `006661e0`, with the find and remove by value (`0044e820`, `0044d3f0`).
     fn tree_life(spec: &str) -> Life {
-        let mut r = Run::new(spec);
+        let mut r = Run::start(spec);
         let map = r.map;
         let made = r.call(0x0066_5cb0, &[map, 2, 4, 3]);
         r.answers.push(u32::from(made == map));
@@ -2999,4 +2900,623 @@ fn delete_tree_node_map() {
     .deleting_case()
     .run()
     .assert_same();
+}
+
+/// The map lock's entry and exit (the dispatch family's): stand-ins here, their bodies in their
+/// family's tests.
+const LOCK: &[u32] = &[LOCK_ENTER, LOCK_LEAVE];
+/// `operator new`'s getter of the memory manager, which the native does in place.
+const MANAGER_GETTER: u32 = 0x0040_1020;
+/// The scope's entry and exit (the scene family's), by address on both sides.
+const SCOPE: &[u32] = &[0x0040_4eb0, 0x0040_4ee0];
+
+/// The locked members of the model loader's maps: the world's map, its interface the thread's or
+/// not yet made.
+trait LockedCase {
+    fn locked_case(self) -> Diff;
+}
+
+impl LockedCase for Diff {
+    fn locked_case(self) -> Diff {
+        self.lockfree_case().goes_by_address(LOCK).scope_local()
+    }
+}
+
+/// The count read through `009611e0` (the AI family's word at +0x18): 0, a count, one with the
+/// high bit.
+#[test]
+fn map_count() {
+    Diff::new(entry!(0x0044_91f0, map::count(Ptr<_>) -> u32))
+        .family(&lockfree::LOCKFREE)
+        .family(&ai::AI)
+        .inputs(&[Input::Of(&[0, 5, 0x8000_0003])])
+        .setup(|e, case| {
+            let w = world(e, true);
+            e.mem.set_u32(w.map + 0x18, case.word(0));
+            vec![w.map]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn map_add_word() {
+    // Every key (new, present, deleted), replacing or not, the thread's interface made or not.
+    Diff::new(entry!(
+        0x0044_9580,
+        map::add_word(Ptr<_>, u32, u32, u8) -> u8
+    ))
+    .locked_case()
+    .inputs(&[Input::Of(KEYS), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let w = world(e, case.word(2) != 0);
+        let word = e.mem.alloc(4);
+        e.mem.set_u32(word, 0x1234_5678);
+        vec![w.map, case.word(0), word, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn map_remove_string() {
+    Diff::new(entry!(0x0044_95d0, map::remove_string(Ptr<_>, u32) -> u8))
+        .locked_case()
+        .inputs(&[Input::Of(KEYS), Input::Flag])
+        .setup(|e, case| {
+            let w = world(e, case.word(1) != 0);
+            vec![w.map, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Each bucket, the value of its first, second or third node or none, the thread's interface made
+/// or not.
+#[test]
+fn map_remove_value() {
+    Diff::new(entry!(
+        0x0044_9700,
+        map::remove_value(Ptr<_>, u32, u32) -> u8
+    ))
+    .locked_case()
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        let w = world(e, case.word(2) != 0);
+        let mut n = e.mem.u32(w.buckets + case.word(0) * 4) & !1;
+        for _ in 0..case.word(1) {
+            if n != 0 {
+                n = e.mem.u32(n + 8) & !1;
+            }
+        }
+        let value = if n == 0 { w.spare } else { e.mem.u32(n + 4) };
+        vec![w.map, case.word(0), value]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn map_find_word_unlocked() {
+    Diff::new(entry!(
+        0x0044_98b0,
+        map::find_word_unlocked(Ptr<_>, u32, u32) -> u8
+    ))
+    .locked_case()
+    .translation_calls_plainly(&[0x006e_c9b0])
+    .inputs(&[Input::Of(KEYS), Input::Flag])
+    .setup(|e, case| {
+        let w = world(e, case.word(1) != 0);
+        let out = e.mem.alloc(4);
+        e.mem.set_u32(out, 0x5a5a_5a5a);
+        vec![w.map, case.word(0), out]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The swap of a word that holds the expected value, one that holds another, and the edges of a
+/// signed compare.
+#[test]
+fn node_compare_and_swap() {
+    const HELD: &[u32] = &[0, 1, 0x7fff_ffff, 0x8000_0000, u32::MAX];
+    Diff::new(entry!(
+        0x0044_91c0,
+        node::compare_and_swap(Ptr, u32, u32) -> bool
+    ))
+    .family(&lockfree::LOCKFREE)
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0043_b460])
+    .inputs(&[Input::Of(HELD), Input::Of(HELD), Input::Of(HELD)])
+    .max_cases(HELD.len().pow(3))
+    .setup(|e, case| {
+        register_map_functions(e);
+        let link = e.mem.alloc(4);
+        e.mem.set_u32(link, case.word(0));
+        vec![link, case.word(1), case.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The queue interface's push and pop (`0044cd40`, `0044cec0`; not native yet) as stand-ins: the
+/// push keeps the words it was handed, the pop hands out the word at `POPPED` and answers whether
+/// it was not 0.
+const PUSHED: u32 = WORLD + 0x10;
+const POPPED: u32 = WORLD + 0x18;
+/// The array of queues' slot 4, counted.
+const AFTER_PUSH: u32 = WORLD + 0x1c;
+
+fn queue_interface_stand_ins(e: &mut Engine) {
+    e.register(0x0044_cd40, |e, a| {
+        e.mem.set_u32(PUSHED, a[0]);
+        e.mem.set_u32(PUSHED + 4, a[1]);
+        ret(0)
+    });
+    e.register(0x0044_cec0, |e, a| {
+        let popped = e.mem.u32(POPPED);
+        e.mem.set_u32(a[1], popped);
+        ret(0xab00 | u32::from(popped != 0))
+    });
+    e.register(VT_FN + 0x44, |e, _| {
+        let n = e.mem.u32(AFTER_PUSH);
+        e.mem.set_u32(AFTER_PUSH, n + 1);
+        ret(0)
+    });
+}
+
+#[test]
+fn queue_push() {
+    Diff::new(entry!(0x0044_9240, queue::push(Ptr<_>, u32)))
+        .locked_case()
+        .inputs(&[Input::Of(&[0, 0x1234_5678]), Input::Flag])
+        .setup(|e, case| {
+            let w = world(e, case.word(1) != 0);
+            queue_interface_stand_ins(e);
+            vec![w.map, case.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn queue_pop() {
+    Diff::new(entry!(0x0044_9280, queue::pop(Ptr<_>, u32) -> u8))
+        .locked_case()
+        .inputs(&[Input::Of(&[0, 0x1234_5678]), Input::Flag])
+        .setup(|e, case| {
+            let w = world(e, case.word(1) != 0);
+            queue_interface_stand_ins(e);
+            e.mem.set_u32(POPPED, case.word(0));
+            let out = e.mem.alloc(4);
+            e.mem.set_u32(out, 0x6b6b_6b6b);
+            vec![w.map, out]
+        })
+        .run()
+        .assert_same();
+}
+
+/// An array of three queues, the world's map the one at each index; the array's slot 4 after.
+#[test]
+fn queue_push_at() {
+    Diff::new(entry!(0x0044_9210, queue::push_at(u32, u32, u32)))
+        .locked_case()
+        .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 0x1234_5678])])
+        .setup(|e, case| {
+            let w = world(e, true);
+            queue_interface_stand_ins(e);
+            let vt = e.mem.alloc(8);
+            e.mem.set_u32(vt + 4, VT_FN + 0x44);
+            let other = ref_object(e, 1);
+            let queues = e.mem.alloc(12);
+            for k in 0..3 {
+                let queue = if k == case.word(0) { w.map } else { other };
+                e.mem.set_u32(queues + 4 * k, queue);
+            }
+            let array = e.mem.alloc(8);
+            e.mem.set_u32(array, vt);
+            e.mem.set_u32(array + 4, queues);
+            vec![array, case.word(0), case.word(1)]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Names: empty, all lower case, upper case letters, a character above 0x7f (sign-extended for
+/// `tolower`), digits and punctuation.
+const NAMES: &[&[u8]] = &[
+    b"\0",
+    b"meshes\\a.nif\0",
+    b"Meshes\\Armor\\HELMET.NIF\0",
+    b"caf\xc9 \xff\x80\0",
+    b"0123_-./Z@[`{\0",
+];
+const NAME_INDICES: &[u32] = &[0, 1, 2, 3, 4];
+
+/// The name `k` in a fresh block.
+fn name(e: &mut Engine, k: u32) -> u32 {
+    let bytes = NAMES[k as usize];
+    let at = e.mem.alloc(bytes.len() as u32 + 4);
+    for (i, b) in (0u32..).zip(bytes) {
+        e.mem.set_u8(at + i, *b);
+    }
+    at
+}
+
+/// Where the string world's key slots stand in (`STRING_VT_FN + slot`).
+const STRING_VT_FN: u32 = 0x00ff_3000;
+/// The names in the string world's buckets, lower case as the maps keep them: two the test names
+/// reach in another case (1, 2) and one no test name reaches.
+const STORED_NAMES: &[&[u8]] = &[
+    b"meshes\\a.nif\0",
+    b"meshes\\armor\\helmet.nif\0",
+    b"textures\\b.dds\0",
+];
+
+/// The text at `at`, without its terminator.
+fn text_at(e: &Engine, at: u32) -> Vec<u8> {
+    (at..)
+        .map(|a| e.mem.u8(a))
+        .take_while(|&b| b != 0)
+        .collect()
+}
+
+/// The bucket of a text in the string world: its bytes' sum by the bucket count.
+fn text_bucket(text: &[u8], buckets: u32) -> u32 {
+    text.iter().map(|&b| u32::from(b)).sum::<u32>() % buckets
+}
+
+/// The world with text keys: its map's key slots read the texts (the bucket of a text, a new
+/// node's own copy of it, the order and equality of two texts), and its buckets hold
+/// [`STORED_NAMES`] in order. `hits` counts the keys found equal.
+fn string_world(e: &mut Engine, tls_set: bool, hits: &Rc<Cell<u32>>) -> World {
+    let w = world(e, tls_set);
+    let vt = e.mem.alloc(0x88);
+    for slot in (0..0x88).step_by(4) {
+        e.mem.set_u32(vt + slot, VT_FN + slot);
+    }
+    for slot in [0x24, 0x2c, 0x34, 0x38] {
+        e.mem.set_u32(vt + slot, STRING_VT_FN + slot);
+    }
+    e.mem.set_u32(w.map, vt);
+    e.register(STRING_VT_FN + 0x24, |e, a| {
+        let buckets = e.mem.u32(a[0] + 8);
+        ret(text_bucket(&text_at(e, a[1]), buckets))
+    });
+    e.register(STRING_VT_FN + 0x2c, |e, a| {
+        let text = text_at(e, a[1]);
+        let copy = e.mem.alloc(text.len() as u32 + 1);
+        for (i, b) in (0u32..).zip(&text) {
+            e.mem.set_u8(copy + i, *b);
+        }
+        ret(copy)
+    });
+    e.register(STRING_VT_FN + 0x34, |e, a| {
+        ret(u32::from(text_at(e, a[1]) >= text_at(e, a[2])))
+    });
+    let hits = hits.clone();
+    e.register_double(STRING_VT_FN + 0x38, move |e, a| {
+        let equal = text_at(e, a[1]) == text_at(e, a[2]);
+        if equal {
+            hits.set(hits.get() + 1);
+        }
+        ret(u32::from(equal))
+    });
+    for b in 0..NUM_BUCKETS {
+        e.mem.set_u32(w.buckets + 4 * b, 0);
+    }
+    let mut stored: Vec<&[u8]> = STORED_NAMES.to_vec();
+    stored.sort();
+    for bytes in stored.into_iter().rev() {
+        let key = e.mem.alloc(bytes.len() as u32);
+        for (i, b) in (0u32..).zip(bytes) {
+            e.mem.set_u8(key + i, *b);
+        }
+        let slot = w.buckets + 4 * text_bucket(&bytes[..bytes.len() - 1], NUM_BUCKETS);
+        let head = e.mem.u32(slot);
+        let n = node(e, key, head);
+        e.mem.set_u32(slot, n);
+    }
+    w
+}
+
+/// The string maps' members: the C runtime's `tolower`, `strcmp` and `strlen` and `operator new`
+/// native too, as in play.
+trait StringCase {
+    fn string_case(self) -> Diff;
+    /// A key member (`this` not read) on every pair of names.
+    fn on_name_pair(self) -> Diff;
+    /// A key iterator's member on a stale block.
+    fn on_stale_iterator(self) -> Diff;
+}
+
+impl StringCase for Diff {
+    fn string_case(self) -> Diff {
+        self.locked_case()
+            .family(&crt::CRT)
+            .family(&FORMS)
+            .goes_by_address(SCOPE)
+            .ignore_calls(&[MANAGER_GETTER])
+    }
+
+    fn on_name_pair(self) -> Diff {
+        self.string_case()
+            .inputs(&[Input::Of(NAME_INDICES), Input::Of(NAME_INDICES)])
+            .setup(|e, case| {
+                register_map_functions(e);
+                let first = name(e, case.word(0));
+                let second = name(e, case.word(1));
+                vec![0x6b6b_6b6b, first, second]
+            })
+    }
+
+    fn on_stale_iterator(self) -> Diff {
+        self.string_case()
+            .inputs(&[])
+            .setup(|e, _| vec![stale_block(e, 0x120)])
+    }
+}
+
+/// The map iterators' destructors and scalar deleting destructors, on a stale iterator.
+trait IteratorCase {
+    fn iterator_drop_case(self) -> Diff;
+    /// Every flags word.
+    fn iterator_delete_case(self) -> Diff;
+}
+
+impl IteratorCase for Diff {
+    fn iterator_drop_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .inputs(&[])
+            .setup(|e, _| vec![stale_block(e, 0x20)])
+    }
+
+    fn iterator_delete_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
+            .setup(|e, case| {
+                register_map_functions(e);
+                vec![stale_block(e, 0x120), case.word(0)]
+            })
+    }
+}
+
+#[test]
+fn string_copy_key() {
+    Diff::new(entry!(0x0044_92f0, string_map::copy_key(u32, u32) -> u32))
+        .string_case()
+        .inputs(&[Input::Of(NAME_INDICES)])
+        .setup(|e, case| {
+            register_map_functions(e);
+            let text = name(e, case.word(0));
+            vec![0x6b6b_6b6b, text]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Each name against the string world: the lower-cased copy finds the stored name whatever the
+/// case (1, and 2 written in mixed case), and misses the rest.
+#[test]
+fn string_find_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
+    Diff::new(entry!(
+        0x0044_93d0,
+        string_map::find_lowercase(Ptr<_>, u32, u32) -> u8
+    ))
+    .string_case()
+    .translation_calls_plainly(&[0x006e_c9b0])
+    .inputs(&[Input::Of(NAME_INDICES), Input::Flag])
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(1) != 0, &seen);
+        let text = name(e, case.word(0));
+        let out = e.mem.alloc(4);
+        e.mem.set_u32(out, 0x5a5a_5a5a);
+        vec![w.map, text, out]
+    })
+    .run()
+    .assert_same();
+    assert!(hits.get() > 0, "no name was found");
+}
+
+/// Each name added to the string world, replacing or not: a stored name (1, 2) is there already,
+/// the rest are new.
+#[test]
+fn string_add_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
+    Diff::new(entry!(
+        0x0044_9460,
+        string_map::add_lowercase(Ptr<_>, u32, u32, u8) -> u8
+    ))
+    .string_case()
+    .inputs(&[Input::Of(NAME_INDICES), Input::Flag, Input::Flag])
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(2) != 0, &seen);
+        let text = name(e, case.word(0));
+        let word = e.mem.alloc(4);
+        e.mem.set_u32(word, 0x1234_5678);
+        vec![w.map, text, word, case.word(1)]
+    })
+    .run()
+    .assert_same();
+    assert!(hits.get() > 0, "no name was there already");
+}
+
+/// Each name removed from the string world: the stored names (1, 2) go, the rest miss.
+#[test]
+fn string_remove_lowercase() {
+    let hits = Rc::new(Cell::new(0));
+    let seen = hits.clone();
+    Diff::new(entry!(
+        0x0044_97f0,
+        string_map::remove_lowercase(Ptr<_>, u32) -> u8
+    ))
+    .string_case()
+    .inputs(&[Input::Of(NAME_INDICES), Input::Flag])
+    .setup(move |e, case| {
+        let w = string_world(e, case.word(1) != 0, &seen);
+        vec![w.map, name(e, case.word(0))]
+    })
+    .run()
+    .assert_same();
+    assert!(hits.get() > 0, "no name was removed");
+}
+
+#[test]
+fn string_copy_key_into() {
+    Diff::new(entry!(
+        0x0044_9500,
+        string_map::copy_key_into(u32, u32, u32)
+    ))
+    .string_case()
+    .inputs(&[Input::Of(NAME_INDICES)])
+    .setup(|e, case| {
+        register_map_functions(e);
+        let source = name(e, case.word(0));
+        let buffer = stale_block(e, 0x100);
+        let destination = e.mem.alloc(4);
+        e.mem.set_u32(destination, buffer);
+        vec![0x6b6b_6b6b, source, destination]
+    })
+    .run()
+    .assert_same();
+}
+
+/// Every pair of names: equal, below and above, and a byte above 0x7f against a lower one.
+#[test]
+fn string_key_compares() {
+    Diff::new(entry!(0x0044_96d0, string_map::key_not_below(u32, u32, u32) -> bool))
+        .on_name_pair()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9880, string_map::keys_equal(u32, u32, u32) -> bool))
+        .on_name_pair()
+        .run()
+        .assert_same();
+}
+
+/// Each name over 1, 4, 7 and 0x8000_0001 buckets: the hash wraps past 32 bits on the long names,
+/// so a signed remainder would differ.
+#[test]
+fn string_hash() {
+    Diff::new(entry!(0x0044_9750, string_map::hash(u32, u32) -> u32))
+        .string_case()
+        .translation_calls_plainly(&[0x0044_ddc0])
+        .inputs(&[Input::Of(NAME_INDICES), Input::Of(&[1, 4, 7, 0x8000_0001])])
+        .setup(|e, case| {
+            let w = world(e, true);
+            e.mem.set_u32(w.map + 8, case.word(1));
+            vec![w.map, name(e, case.word(0))]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn string_key_iterators() {
+    Diff::new(entry!(0x0044_98e0, string_map::model_iterator_new(u32) -> u32))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9920, string_map::clear_key(u32)))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9960, string_map::kf_iterator_new(u32) -> u32))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn instance_map_constructors() {
+    Diff::new(entry!(0x0044_92c0, instances::model_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_96a0, instances::kf_model_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_97c0, instances::loaded_file_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn instance_iterator_destructors() {
+    Diff::new(entry!(0x0044_9940, instances::model_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99a0, instances::kf_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99c0, instances::reference_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99e0, instances::anim_idle_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9a00, instances::map_18_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+}
+
+/// The iterators' scalar deleting destructors, on a stale iterator, every flags word.
+#[test]
+fn instance_iterator_deletes() {
+    Diff::new(entry!(0x0044_9ae0, instances::model_key_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b10, instances::model_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b40, instances::kf_key_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b70, instances::kf_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9ba0, instances::reference_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9bd0, instances::anim_idle_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+}
+
+/// The maps' scalar deleting destructors, on the world's map emptied, with an interface manager or
+/// none, every flags word.
+#[test]
+fn instance_map_deletes() {
+    Diff::new(entry!(0x0044_9a50, instances::model_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9a80, instances::kf_model_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9ab0, instances::loaded_file_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
 }

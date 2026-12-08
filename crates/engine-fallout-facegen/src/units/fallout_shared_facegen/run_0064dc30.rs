@@ -112,9 +112,9 @@ pub fn fn_0064dc50(
         if e.call(ITERATORS_DIFFER_0065DFD0, &args![from, to]).bool() {
             let old_last = e.mem.u32(vector.wrapping_add(LAST));
             let (source, dest) = (e.mem.u32(to + 4), e.mem.u32(from + 4));
-            let new_last = fn_0064e380(e, source, old_last, dest);
+            let new_last = e.call(0x0064_e380, &args![source, old_last, dest]).u32();
             let old_last = e.mem.u32(vector.wrapping_add(LAST));
-            fn_0064dee0(e, this, new_last, old_last);
+            e.call(0x0064_dee0, &args![this, new_last, old_last]);
             e.mem.set_u32(vector.wrapping_add(LAST), new_last);
         }
         let owner = e.mem.u32(from);
@@ -143,11 +143,14 @@ pub fn fn_0064dcf0(e: &mut Engine, this: Ptr, count: u32, value: u32) {
         let at = e.call(ITERATOR_0044A170, &args![vector, begin_slot]).u32();
         let (begin_owner, begin) = (e.mem.u32(at), e.mem.u32(at.wrapping_add(4)));
         let erased = frame + 0x20;
-        fn_0064dc50(e, this, erased, begin_owner, begin, end_owner, end);
+        e.call(
+            0x0064_dc50,
+            &args![this, erased, begin_owner, begin, end_owner, end],
+        );
         let where_slot = frame + 0x28;
         let at = e.call(ITERATOR_0044A170, &args![vector, where_slot]).u32();
         let (where_owner, place) = (e.mem.u32(at), e.mem.u32(at.wrapping_add(4)));
-        fn_0064deb0(e, this, where_owner, place, count, copy);
+        e.call(0x0064_deb0, &args![this, where_owner, place, count, copy]);
     });
 }
 
@@ -187,7 +190,7 @@ pub fn fn_0064ddf0(e: &mut Engine, this: Ptr) -> Ptr {
 // Translated from 0064de50 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: a constructor that runs [`fn_0064de70`] and answers `this`.
 pub fn fn_0064de50(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_0064de70(e, this);
+    e.call(0x0064_de70, &args![this]);
     this
 }
 
@@ -204,14 +207,17 @@ pub fn fn_0064de70(e: &mut Engine, this: Ptr) -> Ptr {
 /// words: the iterator's two words, the count, the value's address), passed on to
 /// [`fn_0064df50`].
 pub fn fn_0064deb0(e: &mut Engine, this: Ptr, owner: u32, place: u32, count: u32, value: u32) {
-    fn_0064df50(e, this, owner, place, count, value);
+    e.call(0x0064_df50, &args![this, owner, place, count, value]);
 }
 
 // Translated from 0064dee0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: the vector's `_Destroy(first, last)`: [`fn_0064e3f0`] with the
 /// allocator at `+8`.
 pub fn fn_0064dee0(e: &mut Engine, this: Ptr, first: u32, last: u32) {
-    fn_0064e3f0(e, first, last, this.addr().wrapping_add(ALLOCATOR));
+    e.call(
+        0x0064_e3f0,
+        &args![first, last, this.addr().wrapping_add(ALLOCATOR)],
+    );
 }
 
 // Translated from 0064df10 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -225,7 +231,7 @@ pub fn fn_0064df10(e: &mut Engine, _this: Ptr, pointer: u32, _unused_2: u32) {
 /// Unnamed in the engine map: the allocator's `allocate(count)`: [`fn_0064e430`] with the
 /// count and 0.
 pub fn fn_0064df30(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
-    fn_0064e430(e, count, 0)
+    e.call(0x0064_e430, &args![count, 0u32]).u32()
 }
 
 // Translated from 0064df50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -245,37 +251,45 @@ pub fn fn_0064df30(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
 pub fn fn_0064df50(e: &mut Engine, this: Ptr, _unused_1: u32, place: u32, count: u32, value: u32) {
     let vector = this.addr();
     let field = |offset: u32| vector.wrapping_add(offset);
-    let capacity = fn_0064e300(e, this);
+    let capacity = e.call(0x0064_e300, &args![this]).u32();
     if count == 0 {
         return;
     }
-    let size = fn_0064dc30(e, this);
-    if fn_0064de90(e, this).wrapping_sub(size) < count {
+    let size = e.call(0x0064_dc30, &args![this]).u32();
+    if e.call(0x0064_de90, &args![this]).u32().wrapping_sub(size) < count {
         e.call(LENGTH_ERROR_0065F640, &[]);
         return;
     }
-    if capacity < fn_0064dc30(e, this).wrapping_add(count) {
+    if capacity < e.call(0x0064_dc30, &args![this]).u32().wrapping_add(count) {
         let half = capacity >> 1;
-        let mut new_capacity = if fn_0064de90(e, this).wrapping_sub(half) < capacity {
-            0
-        } else {
-            (capacity >> 1).wrapping_add(capacity)
-        };
-        if new_capacity < fn_0064dc30(e, this).wrapping_add(count) {
-            new_capacity = fn_0064dc30(e, this).wrapping_add(count);
+        let mut new_capacity =
+            if e.call(0x0064_de90, &args![this]).u32().wrapping_sub(half) < capacity {
+                0
+            } else {
+                (capacity >> 1).wrapping_add(capacity)
+            };
+        if new_capacity < e.call(0x0064_dc30, &args![this]).u32().wrapping_add(count) {
+            new_capacity = e.call(0x0064_dc30, &args![this]).u32().wrapping_add(count);
         }
-        let storage = fn_0064df30(e, Ptr::new(field(ALLOCATOR)), new_capacity);
+        let storage = e
+            .call(0x0064_df30, &args![field(ALLOCATOR), new_capacity])
+            .u32();
         let first = e.mem.u32(field(FIRST));
-        let next = fn_0064e480(e, this, first, place, storage);
-        let next = fn_0064e340(e, this, next, count, value);
+        let next = e
+            .call(0x0064_e480, &args![this, first, place, storage])
+            .u32();
+        let next = e.call(0x0064_e340, &args![this, next, count, value]).u32();
         let last = e.mem.u32(field(LAST));
-        fn_0064e480(e, this, place, last, next);
-        let total = fn_0064dc30(e, this).wrapping_add(count);
+        e.call(0x0064_e480, &args![this, place, last, next]);
+        let total = e.call(0x0064_dc30, &args![this]).u32().wrapping_add(count);
         if e.mem.u32(field(FIRST)) != 0 {
             let (first, last) = (e.mem.u32(field(FIRST)), e.mem.u32(field(LAST)));
-            fn_0064dee0(e, this, first, last);
+            e.call(0x0064_dee0, &args![this, first, last]);
             let (first, end) = (e.mem.u32(field(FIRST)), e.mem.u32(field(END)));
-            fn_0064df10(e, Ptr::new(field(ALLOCATOR)), first, elements(first, end));
+            e.call(
+                0x0064_df10,
+                &args![field(ALLOCATOR), first, elements(first, end)],
+            );
         }
         e.mem
             .set_u32(field(END), (new_capacity << 4).wrapping_add(storage));
@@ -290,10 +304,13 @@ pub fn fn_0064df50(e: &mut Engine, this: Ptr, _unused_1: u32, place: u32, count:
         if elements(place, last) < count {
             copy_element(e, copy, value);
             let last = e.mem.u32(field(LAST));
-            fn_0064e480(e, this, place, last, (count << 4).wrapping_add(place));
+            e.call(
+                0x0064_e480,
+                &args![this, place, last, (count << 4).wrapping_add(place)],
+            );
             let last = e.mem.u32(field(LAST));
             let extra = count.wrapping_sub(elements(place, last));
-            fn_0064e340(e, this, last, extra, copy);
+            e.call(0x0064_e340, &args![this, last, extra, copy]);
             let last = e.mem.u32(field(LAST));
             e.mem.set_u32(field(LAST), (count << 4).wrapping_add(last));
             let last = e.mem.u32(field(LAST));
@@ -306,7 +323,9 @@ pub fn fn_0064df50(e: &mut Engine, this: Ptr, _unused_1: u32, place: u32, count:
             let old_last = e.mem.u32(field(LAST));
             let last = e.mem.u32(field(LAST));
             let moved = old_last.wrapping_sub(count << 4);
-            let new_last = fn_0064e480(e, this, moved, old_last, last);
+            let new_last = e
+                .call(0x0064_e480, &args![this, moved, old_last, last])
+                .u32();
             e.mem.set_u32(field(LAST), new_last);
             e.call(COPY_BACKWARD_0064E4E0, &args![place, moved, old_last]);
             e.call(
@@ -345,7 +364,10 @@ pub fn fn_0064e300(e: &mut Engine, this: Ptr) -> u32 {
 /// Unnamed in the engine map: the vector's `_Ufill(first, count, value)` (`thiscall`, three
 /// words): [`fn_0064e550`] with the allocator, answering `first + count * 16`.
 pub fn fn_0064e340(e: &mut Engine, this: Ptr, first: u32, count: u32, value: u32) -> u32 {
-    fn_0064e550(e, first, count, value, this.addr().wrapping_add(ALLOCATOR));
+    e.call(
+        0x0064_e550,
+        &args![first, count, value, this.addr().wrapping_add(ALLOCATOR)],
+    );
     (count << 4).wrapping_add(first)
 }
 
@@ -382,15 +404,18 @@ pub fn fn_0064e380(e: &mut Engine, first: u32, last: u32, dest: u32) -> u32 {
         let last = e.call(UNCHECKED_0065FE40, &args![last_slot]).u32();
         let first = e.call(UNCHECKED_0065FE40, &args![first_slot]).u32();
         let checked = e.mem.u8(checked);
-        fn_0064e5a0(
-            e,
-            first,
-            last,
-            dest,
-            u32::from(iterator_tag),
-            u32::from(pointer_tag),
-            u32::from(checked),
+        e.call(
+            0x0064_e5a0,
+            &args![
+                first,
+                last,
+                dest,
+                u32::from(iterator_tag),
+                u32::from(pointer_tag),
+                u32::from(checked)
+            ],
         )
+        .u32()
     })
 }
 
@@ -407,7 +432,7 @@ pub fn fn_0064e3f0(e: &mut Engine, first: u32, last: u32, allocator: u32) {
             .call(POINTER_CATEGORY_0065E750, &args![frame, frame, frame + 4])
             .u32() as u8;
         let (first, last) = (e.mem.u32(frame), e.mem.u32(frame + 4));
-        fn_0064e600(e, first, last, allocator, u32::from(tag));
+        e.call(0x0064_e600, &args![first, last, allocator, u32::from(tag)]);
     });
 }
 
@@ -431,7 +456,11 @@ pub fn fn_0064e430(e: &mut Engine, count: u32, _unused_1: u32) -> u32 {
 /// Unnamed in the engine map: the vector's `_Ucopy(first, last, dest)` (`thiscall`, three
 /// words): [`fn_0064e630`] with the allocator; answers the end of the copies.
 pub fn fn_0064e480(e: &mut Engine, this: Ptr, first: u32, last: u32, dest: u32) -> u32 {
-    fn_0064e630(e, first, last, dest, this.addr().wrapping_add(ALLOCATOR))
+    e.call(
+        0x0064_e630,
+        &args![first, last, dest, this.addr().wrapping_add(ALLOCATOR)],
+    )
+    .u32()
 }
 
 // Translated from 0064e550 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -446,7 +475,10 @@ pub fn fn_0064e550(e: &mut Engine, first: u32, count: u32, value: u32, allocator
             .call(POINTER_CATEGORY_0065E750, &args![slot, slot, slot])
             .u32() as u8;
         let first = e.mem.u32(slot.addr());
-        fn_0064e710(e, first, count, value, allocator, u32::from(tag), 0);
+        e.call(
+            0x0064_e710,
+            &args![first, count, value, allocator, u32::from(tag), 0u32],
+        );
     });
 }
 
@@ -475,7 +507,10 @@ pub fn fn_0064e5a0(
         let scalar = 0u32;
         let unset = u32::from(e.mem.u8(unset_tag));
         let unchecked = e.call(UNCHECKED_0065FE40, &args![dest_slot]).u32();
-        fn_0064e7f0(e, first, last, unchecked, unset, scalar, checked);
+        e.call(
+            0x0064_e7f0,
+            &args![first, last, unchecked, unset, scalar, checked],
+        );
     });
     end
 }
@@ -519,7 +554,11 @@ pub fn fn_0064e630(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: 
         let dest = e.mem.u32(dest_slot);
         let last = e.call(UNCHECKED_0065FE40, &args![last_slot]).u32();
         let first = e.call(UNCHECKED_0065FE40, &args![first_slot]).u32();
-        fn_0064e840(e, first, last, dest, allocator, u32::from(tag), 0)
+        e.call(
+            0x0064_e840,
+            &args![first, last, dest, allocator, u32::from(tag), 0u32],
+        )
+        .u32()
     })
 }
 
@@ -541,7 +580,7 @@ pub fn fn_0064e710(
 ) {
     let (mut element, mut left) = (first, count);
     while left != 0 {
-        fn_0064e7d0(e, Ptr::new(allocator), element, value);
+        e.call(0x0064_e7d0, &args![allocator, element, value]);
         left -= 1;
         element = element.wrapping_add(0x10);
     }
@@ -551,7 +590,7 @@ pub fn fn_0064e710(
 /// Unnamed in the engine map: the allocator's `construct(pointer, value)` (`thiscall`, two
 /// words): [`fn_0064e8c0`]; answers what it answers.
 pub fn fn_0064e7d0(e: &mut Engine, _this: Ptr, pointer: u32, value: u32) -> u32 {
-    fn_0064e8c0(e, pointer, value)
+    e.call(0x0064_e8c0, &args![pointer, value]).u32()
 }
 
 // Translated from 0064e7f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -588,7 +627,8 @@ pub fn fn_0064e840(
     _unused_4: u32,
     _unused_5: u32,
 ) -> u32 {
-    fn_0064e920(e, first, last, dest, allocator)
+    e.call(0x0064_e920, &args![first, last, dest, allocator])
+        .u32()
 }
 
 // Translated from 0064e8c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -626,7 +666,11 @@ pub fn fn_0064e920(e: &mut Engine, first: u32, last: u32, dest: u32, allocator: 
         let dest = e.mem.u32(dest_slot);
         let last = e.call(UNCHECKED_0065FE40, &args![last_slot]).u32();
         let first = e.call(UNCHECKED_0065FE40, &args![first_slot]).u32();
-        fn_0064e9c0(e, first, last, dest, allocator, u32::from(tag), 0)
+        e.call(
+            0x0064_e9c0,
+            &args![first, last, dest, allocator, u32::from(tag), 0u32],
+        )
+        .u32()
     })
 }
 
@@ -648,7 +692,7 @@ pub fn fn_0064e9c0(
 ) -> u32 {
     let (mut source, mut target) = (first, dest);
     while source != last {
-        fn_0064e7d0(e, Ptr::new(allocator), target, source);
+        e.call(0x0064_e7d0, &args![allocator, target, source]);
         target = target.wrapping_add(0x10);
         source = source.wrapping_add(0x10);
     }
@@ -667,7 +711,7 @@ pub fn fn_0064e4b0(e: &mut Engine, first: u32, last: u32, value: u32) {
         e.mem.set_u32(last_slot, last);
         let last = e.call(UNCHECKED_0065FE40, &args![last_slot]).u32();
         let first = e.call(UNCHECKED_0065FE40, &args![first_slot]).u32();
-        fn_0064e680(e, first, last, value);
+        e.call(0x0064_e680, &args![first, last, value]);
     });
 }
 
@@ -709,14 +753,16 @@ pub fn fn_0064e4e0(e: &mut Engine, first: u32, last: u32, dest: u32) {
         let last = e.call(UNCHECKED_0065FE40, &args![last_slot]).u32();
         let first = e.call(UNCHECKED_0065FE40, &args![first_slot]).u32();
         let checked = e.mem.u8(checked);
-        fn_0064e6c0(
-            e,
-            first,
-            last,
-            dest,
-            u32::from(iterator_tag),
-            u32::from(pointer_tag),
-            u32::from(checked),
+        e.call(
+            0x0064_e6c0,
+            &args![
+                first,
+                last,
+                dest,
+                u32::from(iterator_tag),
+                u32::from(pointer_tag),
+                u32::from(checked)
+            ],
         );
     });
 }
@@ -760,7 +806,10 @@ pub fn fn_0064e6c0(
             )
             .u32() as u8;
         let (first, dest) = (e.mem.u32(first_slot), e.mem.u32(dest_slot));
-        fn_0064e860(e, first, last, dest, category & 0xff, u32::from(tag), 0);
+        e.call(
+            0x0064_e860,
+            &args![first, last, dest, category & 0xff, u32::from(tag), 0u32],
+        );
     });
 }
 
@@ -788,7 +837,7 @@ pub fn fn_0064e860(
         e.mem.set_u32(dest_slot, dest);
         let unset = u32::from(e.mem.u8(unset_tag));
         let target = e.call(UNCHECKED_0065FE40, &args![dest_slot]).u32();
-        fn_0064e980(e, first, last, target, unset, 0, 0);
+        e.call(0x0064_e980, &args![first, last, target, unset, 0u32, 0u32]);
     });
     start
 }

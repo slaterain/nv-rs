@@ -3,6 +3,8 @@
 //! and destructor.
 
 use super::FAMILY;
+use crate::archives;
+use crate::game_update;
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -438,7 +440,6 @@ const EDGE_ARRAY_AT: u32 = 0x006a_7af0;
 const TRIANGLE_ARRAY_AT: u32 = 0x006d_ad90;
 const TRIANGLE_ELEMENT_TRIANGLE: u32 = 0x006a_78d0;
 const TRIANGLE_ELEMENT_POINT: u32 = 0x006a_6eb0;
-const WATER_HEIGHT: u32 = 0x0045_cbc0;
 const TES_SINGLETON: u32 = 0x011d_ea10;
 const REQUEST_RADIUS: u32 = 0x0069_ef80;
 const REQUEST_OBSTACLES: u32 = 0x0069_e390;
@@ -1210,7 +1211,11 @@ fn under_water(
     let navmesh = e.mem.u32(first);
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.mem.u32(TES_SINGLETON);
-    let water = e.call(WATER_HEIGHT, &args![tes, point, cell]).f64();
+    let water = f64::from(typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(e, Ptr::new(tes), Ptr::new(point), Ptr::new(cell))
+    ));
     let limit = water + f64_at(e, D_50);
     f64::from(e.mem.f32(p + 8)) < limit
 }
@@ -1566,7 +1571,16 @@ fn clamp_to_water(e: &mut Engine, s: u32, index: u32, mesh: u32, point: u32) {
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let link = link_at(e, Ptr::new(s + LINKS), index).addr();
     let tes = e.mem.u32(TES_SINGLETON);
-    let water = e.call(WATER_HEIGHT, &args![tes, link + point, cell]).f64() as f32;
+    let water = typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(link + point),
+            Ptr::new(cell)
+        )
+    );
     let link = link_at(e, Ptr::new(s + LINKS), index).addr();
     let z = f64::from(e.mem.f32(link + point + 8));
     if z <= f64::from(water) {
@@ -1802,7 +1816,16 @@ fn add_crossing(e: &mut Engine, s: u32, l: Frame) {
         let field = e.call(LAST_NODE_FIELD, &args![node]).u32();
         let cell = e.call(PATHING_LOCATION_GET_CELL, &args![field]).u32();
         let tes = e.mem.u32(TES_SINGLETON);
-        let water = e.call(WATER_HEIGHT, &args![tes, crossing, cell]).f64() as f32;
+        let water = typed_call!(
+            game_update::FAMILY,
+            0x0045_cbc0,
+            game_update::tes_settings::water_height(
+                e,
+                Ptr::new(tes),
+                Ptr::new(crossing),
+                Ptr::new(cell)
+            )
+        );
         let z = f64::from(e.mem.f32(crossing + 8));
         if z <= f64::from(water) {
             e.mem.set_f32(crossing + 8, x87_quiet(water));
@@ -2238,7 +2261,16 @@ fn try_way(
     let navmesh = e.mem.u32(l.at(0xd8));
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.mem.u32(TES_SINGLETON);
-    let water = e.call(WATER_HEIGHT, &args![tes, l.at(0xcc), cell]).f64();
+    let water = f64::from(typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(l.at(0xcc)),
+            Ptr::new(cell)
+        )
+    ));
     let z = f64::from(e.mem.f32(l.at(0xc4)));
     let rise = f64::from(rise);
     if !less(z, water) && !less(e.mem.f64(ABOVE_WATER), rise) {
@@ -2448,10 +2480,17 @@ fn raise_location_to_water(e: &mut Engine, location: u32, slot: u32) {
     let navmesh = e.mem.u32(location);
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.mem.u32(TES_SINGLETON);
-    let water = e
-        .call(WATER_HEIGHT, &args![tes, location + 0xc, cell])
-        .f64() as f32;
-    e.mem.set_f32(slot, water);
+    let water = typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(location + 0xc),
+            Ptr::new(cell)
+        )
+    );
+    e.mem.set_f32(slot, x87_quiet(water));
     let z = f64::from(e.mem.f32(location + 0x14));
     if z <= f64::from(water) {
         e.mem.set_f32(location + 0x14, x87_quiet(water));
@@ -3417,7 +3456,6 @@ const NODE_DATA_SLOT: u32 = 0x006a_1440;
 const LINK_PART_COPY: u32 = 0x0069_85f0;
 const EDGE_VERT_ARRAY_DTOR_BODY: u32 = 0x006b_3710;
 const NAVMESH_ARRAY_DTOR_BODY: u32 = 0x006b_3830;
-const TASKLET_MANAGER: u32 = 0x00b0_0a00;
 const THREAD_VALUE: u32 = 0x0040_fc90;
 const SLEEP: u32 = 0x0040_fca0;
 const MEMORY_MANAGER: u32 = 0x0040_1020;
@@ -3608,7 +3646,11 @@ pub fn add_start_node(e: &mut Engine, this: Ptr, key: u32, data: Ptr, estimate: 
 /// path from the goal node it returns into `nodes` and `links` (`006b3cb0`); without one and with
 /// `use_best`, from `BestNodeSoFar`. Returns whether the goal was reached.
 pub fn run_search(e: &mut Engine, this: Ptr, nodes: Ptr, links: Ptr, use_best: u8) -> bool {
-    let manager = e.call(TASKLET_MANAGER, &[]).u32();
+    let manager = typed_call!(
+        archives::FAMILY,
+        0x00b0_0a00,
+        archives::tasklets::q_instance(e)
+    );
     let value = e.call(THREAD_VALUE, &[]).u32();
     let in_tasklet = e.vcall(manager, 0xc, &args![value]).u8();
     e.mem.set_u8(this.addr() + IN_TASKLET, in_tasklet);

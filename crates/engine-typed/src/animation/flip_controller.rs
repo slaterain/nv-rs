@@ -60,7 +60,6 @@ const FORMAT_DECIMAL: u32 = 0x0102_0764;
 
 /// `00aa13e0` (`cdecl`, one word): allocates from the Ni allocator; `00aa1070` and `00aa10f0`
 /// allocate and free through the allocator at `011f6080`; `NiSprintf` (`00a305b0`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const NI_MALLOC: u32 = 0x00aa_1070;
 const NI_FREE: u32 = 0x00aa_10f0;
 const NI_SPRINTF: u32 = 0x00a3_05b0;
@@ -216,7 +215,11 @@ pub fn create_blend_interpolator(
     threshold: u32,
     count: u32,
 ) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![0x34u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x34u32)
+    );
     let interpolator = if block == 0 {
         0
     } else {
@@ -527,7 +530,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
             argument_word,
         );
         let count = e.call(STREAM_READ_MULTIPLE_LINK_IDS, &args![stream]).u32();
-        let data = e.call(NI_ALLOCATE, &args![0x18u32]).u32();
+        let data = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x18u32)
+        );
         let data = if data == 0 {
             0
         } else {
@@ -576,7 +583,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
             let end = x87_quiet_bits(e.mem.u32(argument_word));
             e.mem.set_u32(object.wrapping_add(HI_KEY_TIME), end);
         }
-        let block = e.call(NI_ALLOCATE, &args![0x18u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x18u32)
+        );
         let interpolator = if block == 0 {
             0
         } else {
@@ -631,7 +642,11 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -708,7 +723,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
 /// body): allocates 0x54 bytes and, when that succeeds, runs the constructor ([`construct`], a
 /// tail jump). Returns the object, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -749,7 +768,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// 0x54-byte controller ([`construct`]), filled by the member copy ([`copy_members`]; also
 /// called with a null clone when the allocation fails). Returns the clone, or 0.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         e.call(0x00a4_f920, &args![this, 0u32, cloning]);
         return Ptr::new(0);

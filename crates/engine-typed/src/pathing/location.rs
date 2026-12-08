@@ -25,9 +25,8 @@ const WORLD_LOCATION_CELL_OR_WORLD: u32 = 0x0052_7990;
 const WORLD_SPACE_KEY_FOR_COORD: u32 = 0x0058_7440;
 const WORLD_SPACE_CELL_FROM_COORD: u32 = 0x0058_7550;
 /// `TESObjectCELL` accessors: `00425fd0` (tested before the worldspace is asked for),
-/// `GetWorldSpace`, `GetDataX`, `GetDataY`; and `00587410(x, y)` builds the cell key.
+/// `GetDataX`, `GetDataY`; and `00587410(x, y)` builds the cell key.
 const CELL_TEST: u32 = 0x0042_5fd0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const CELL_DATA_X: u32 = 0x0054_4c30;
 const CELL_DATA_Y: u32 = 0x0054_4c60;
 const CELL_KEY_FROM_GRID: u32 = 0x0058_7410;
@@ -86,8 +85,6 @@ const DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_CELL: u32 = 0x0118_3fb4;
 const TYPE_WORLD_SPACE: u32 = 0x0118_3fd0;
-/// `TES::GetHeight` (`0045cbc0(position, cell)`, `ST0` the ground height).
-const TES_GROUND_HEIGHT: u32 = 0x0045_cbc0;
 /// `TES` singleton pointer (`011dea10`) and the player character pointer (`011dea3c`).
 const TES_SINGLETON: u32 = 0x011d_ea10;
 const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
@@ -701,7 +698,11 @@ pub fn setup_data(
         let list = typed_call!(FAMILY, 0x006d_6f40, super::navmesh::potential_info(e, cell));
         e.set(this, PathingLocation::unknown_14, list);
         if cell != 0 && !e.call(CELL_TEST, &args![cell]).bool() {
-            let cell_world_space = e.call(CELL_WORLD_SPACE, &args![cell]).u32();
+            let cell_world_space = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x0054_ddd0,
+                crate::cell_refs::cell_members::world_space(e, cell)
+            );
             e.set(this, PathingLocation::world_space, cell_world_space);
             let grid_y = e.call(CELL_DATA_Y, &args![cell]).u32();
             let grid_x = e.call(CELL_DATA_X, &args![cell]).u32();
@@ -1105,9 +1106,16 @@ pub fn resolve_closest(e: &mut Engine, this: Ptr<PathingLocation>) -> bool {
     let count = array_count(e, list);
     let tes: u32 = e.global(TES_SINGLETON);
     let ground_cell = e.get(this, PathingLocation::cell);
-    let ground = e
-        .call(TES_GROUND_HEIGHT, &args![tes, position(this), ground_cell])
-        .f64();
+    let ground = f64::from(typed_call!(
+        crate::game_update::FAMILY,
+        0x0045_cbc0,
+        crate::game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(position(this).addr()),
+            Ptr::new(ground_cell)
+        )
+    ));
     let margin = double_global(e, GROUND_MARGIN);
     let height = e.get(position(this), NiPoint3::z);
     let near_ground = f64::from(height) < ground + margin;

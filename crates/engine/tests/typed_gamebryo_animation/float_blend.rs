@@ -90,6 +90,7 @@ fn factory_builds_the_object() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -138,6 +139,7 @@ fn clone_copies_the_members_and_the_value() {
         e.mem.set_u32(this + 0x30, case.f32(1).to_bits());
         vec![this, 0x9876]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

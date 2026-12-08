@@ -145,7 +145,6 @@ const BORDER_CONTAINS: u32 = 0x004f_8360;
 const PLAYER_WORLD_SPACE: u32 = 0x0057_5d70;
 const WORLD_HAS_BORDER: u32 = 0x0058_6260;
 const RETURN_TO_GOOD_POSITION: u32 = 0x0094_dbe0;
-const CELL_WORLD_SPACE: u32 = 0x0054_ddd0;
 const GROUP_IS_ALIVE: u32 = 0x005a_4320;
 const GROUP_REMOVE: u32 = 0x0098_69a0;
 const COMBATANT_COUNT: u32 = 0x0099_31c0;
@@ -154,7 +153,6 @@ const IRON_SIGHTS: u32 = 0x008b_bc10;
 const WEAPON_DATA: u32 = 0x0050_4e60;
 const WEAPON_KEEPS_FIRST_PERSON: u32 = 0x0048_cee0;
 const MODEL_SWITCH: u32 = 0x0095_1a10;
-const MODEL_STATE: u32 = 0x0045_6610;
 const GOD_MODE: u32 = 0x0095_26b0;
 const HEALTH_VALUE: u32 = 0x008a_0c20;
 const VALUE_PART: u32 = 0x0094_c3d0;
@@ -173,7 +171,6 @@ const PICK_COUNT_OVERRIDE: u32 = 0x0088_8960;
 const SET_PICK_COUNT_OVERRIDE: u32 = 0x00c6_6230;
 const MOVEMENT_STEP: u32 = 0x008b_cdf0;
 const RAGDOLL_FACE_STEP: u32 = 0x0088_8970;
-const REFERENCE_SCALE: u32 = 0x0056_7400;
 const SCALE_ANIMATION_VECTOR: u32 = 0x0049_4390;
 const SET_POSITION_Z: u32 = 0x0057_5b70;
 
@@ -561,8 +558,18 @@ pub fn set_last_good_position(e: &mut Engine, this: u32) {
             .set_u32(this.wrapping_add(F_LAST_GOOD_POSITION + 4 * word), value);
     }
     let cell = e.mem.u32(this.wrapping_add(0x40));
-    let location = if cell != 0 && e.call(CELL_WORLD_SPACE, &args![cell]).u32() != 0 {
-        e.call(CELL_WORLD_SPACE, &args![cell]).u32()
+    let location = if cell != 0
+        && typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        ) != 0
+    {
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0054_ddd0,
+            crate::cell_refs::cell_members::world_space(e, cell)
+        )
     } else {
         cell
     };
@@ -726,7 +733,14 @@ pub fn set_first_person(e: &mut Engine, this: u32, first_person: u8) -> bool {
     }
     if !applied && e.mem.u8(VANITY_ACTIVE) == 0 {
         let model = e.mem.u32(this.wrapping_add(F_FIRST_PERSON_3D));
-        if model != 0 && e.call(MODEL_STATE, &args![model]).bool() && e.mem.u8(want_at) == 0 {
+        if model != 0
+            && typed_call!(
+                forms::FAMILY,
+                0x0045_6610,
+                forms::unplaced_members::flag_bit_0(e, model)
+            )
+            && e.mem.u8(want_at) == 0
+        {
             e.mem.set_u8(this.wrapping_add(F_THIRD_PERSON), 1);
         }
     }
@@ -1001,7 +1015,11 @@ fn animation_movement(e: &mut Engine, this: u32, anim: u32, player: u32) {
     if anim == typed_call!(FAMILY, 0x0095_0a60, animation(e, player, 1)) {
         return;
     }
-    let scale = e.call(REFERENCE_SCALE, &args![this]).f32();
+    let scale = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x0056_7400,
+        crate::cell_refs::refr_ownership::scale(e, this)
+    );
     if scale == 1.0 {
         return;
     }

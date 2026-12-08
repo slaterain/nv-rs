@@ -22,6 +22,13 @@ use engine_core::{entry, Engine};
 use engine_typed::render::{self, draw, pass, passes, stage, stream};
 use engine_typed::{crt, culling, dispatch, pathing, shader};
 
+// The texture palette's maps and members.
+#[path = "typed_render/texture_palette.rs"]
+mod texture_palette;
+// `Ni2DBuffer`'s members.
+#[path = "typed_render/buffer_2d.rs"]
+mod buffer_2d;
+
 /// The stand-in virtual functions, one per slot, and the table of what each answers.
 const VT_FN: u32 = 0x00ff_2000;
 const RETS: u32 = 0x0300_0000;

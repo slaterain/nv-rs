@@ -160,6 +160,7 @@ fn deleting_destructor_deletes_only_on_bit_0() {
         e.mem.set_u32(this + 0x18, 0);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -328,6 +329,7 @@ fn clone_copies_the_value_and_handle() {
         let this = block(e, 0x24, &[0x5555_0000; 9]);
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

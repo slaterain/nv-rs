@@ -73,7 +73,6 @@ const REMOVE: u32 = 0x00ff_5120;
 const DELETE: u32 = 0x00ff_5130;
 
 pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const DEALLOCATE: u32 = 0x00aa_4060;
 
 pub(super) trait Managers {
@@ -137,7 +136,7 @@ pub(super) fn translated(
 /// The allocators, with nothing for a request of `size` bytes.
 pub(super) fn no_block_of(e: &mut Engine, size: u32) {
     stand_in(e, ALLOCATE, 2, move |e, a| block_or_none(e, a[1], size));
-    stand_in(e, NI_ALLOCATE, 1, move |e, a| block_or_none(e, a[0], size));
+    crate::ni_allocate(e, move |e, n| block_or_none(e, n, size));
 }
 
 fn block_or_none(e: &mut Engine, size: u32, refused: u32) -> Ret {
@@ -199,8 +198,10 @@ pub(super) fn manager_world(e: &mut Engine) {
         &[
             (0x0066_6050, 2),
             (0x00aa_10f0, 1),
-            (0x0045_38a0, 2),
-            (0x0045_38c0, 1),
+            // The lock's enter and leave (the game update family's) run: `EnterCriticalSection`
+            // and the leave they call stand in.
+            (0x00fd_f05c, 1),
+            (0x0082_f1f0, 1),
         ],
     );
     stand_in(e, 0x00aa_1070, 1, |e, a| dirty(e, a[0]).into_ret());
@@ -799,12 +800,32 @@ fn manager_remove_background_loaded_tree() {
     .assert_same();
 }
 
+/// A counted pixel data object of one level whose level 0 of face 0 (`0064dac0`) is `pixels`: the
+/// pixels at +0x50, the offset table at +0x5c (level 0 at 0, the face's size after it) and the
+/// level count at +0x60.
+fn pixel_data(e: &mut Engine, pixels: u32) -> u32 {
+    let counted = counted(e, 3);
+    let data = dirty(e, 0x74);
+    e.mem.set_u32(data, e.mem.u32(counted));
+    e.mem.set_u32(data + 4, 3);
+    let offsets = e.mem.alloc(8);
+    e.mem.set_u32(offsets, 0);
+    e.mem.set_u32(offsets + 4, 0x300);
+    e.mem.set_u32(data + 0x50, pixels);
+    e.mem.set_u32(data + 0x5c, offsets);
+    e.mem.set_u32(data + 0x60, 1);
+    data
+}
+
 /// How the canopy shadow comes about: kept, loaded by `TES`, not loaded by it, or without a `TES`.
 const SHADOWS: &[u32] = &[0, 1, 2, 3];
 
 fn canopy_world(e: &mut Engine, shadow: u32, refused: u32) {
     manager_world(e);
     no_block_of(e, refused);
+    if refused != 0 {
+        e.map(0, 0x1000);
+    }
     let manager = manager(e);
     let kept = if shadow == 0 { counted(e, 4) } else { 0 };
     e.mem.set_u32(manager + 4, kept);
@@ -820,9 +841,10 @@ fn canopy_world(e: &mut Engine, shadow: u32, refused: u32) {
         Ret::default()
     });
     stand_ins(e, &[(0x0045_6800, 3), (0x004f_31b0, 1), (0x0043_81b0, 1)]);
-    constructor(e, 0x00a7_c190, 6);
     let pixels = dirty(e, 0x310);
-    stand_in(e, 0x0064_dac0, 3, move |_, _| pixels.into_ret());
+    stand_in(e, 0x00a7_c190, 6, move |e, _| {
+        pixel_data(e, pixels).into_ret()
+    });
     stand_in(e, 0x0043_8170, 2, |e, _| dirty(e, 8).into_ret());
     stand_in(e, 0x0043_b1b0, 1, |_, _| 0x0555_4444.into_ret());
     constructor(e, 0x00a5_ff10, 3);

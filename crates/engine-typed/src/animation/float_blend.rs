@@ -31,7 +31,6 @@ const BASE_LOAD_BINARY: u32 = 0x00a3_7980;
 const BASE_IS_EQUAL: u32 = 0x00a3_6fd0;
 const BASE_SAVE_BINARY: u32 = 0x00a3_7ec0;
 const BASE_GET_VIEWER_STRINGS: u32 = 0x00a3_8080;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// The object size.
 const SIZE: u32 = 0x34;
 /// `NiInterpolator::IsFloatValueSupported` (vtable +0xa8).
@@ -52,7 +51,11 @@ fn finish(e: &mut Engine, at: u32) {
 /// default constructor, the class's vtable and the invalid float value; null when the allocation
 /// fails. Both the factory and the clone inline this, as the exe does.
 fn allocate(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }

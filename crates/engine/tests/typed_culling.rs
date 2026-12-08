@@ -788,6 +788,7 @@ fn append_virtual() {
             e.mem.set_u32(s.geometry + 8, name);
             vec![s.process, s.geometry]
         })
+        .goes_by_address(&[0x00a2_9680])
         .run()
         .assert_same();
 }
@@ -879,6 +880,7 @@ fn bs_process_scene() {
             if case.word(2) != 0 { visible_set } else { 0 },
         ]
     })
+    .goes_by_address(&[0x00a2_9680])
     .run()
     .assert_same();
 }
@@ -1516,6 +1518,7 @@ fn geometry_on_visible() {
         };
         vec![s.geometry, process]
     })
+    .goes_by_address(&[0x00a2_9680])
     .run()
     .assert_same();
 }

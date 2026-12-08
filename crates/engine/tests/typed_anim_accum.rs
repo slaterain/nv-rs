@@ -1360,6 +1360,7 @@ fn anim8_sequence_update() {
         ))
         .sequence()
         .control_words(&[word])
+        .goes_by_address(&[0x00aa_1360, 0x00aa_1370])
         .run()
         .assert_same();
     });
