@@ -20,6 +20,7 @@
 004a0370	1	NVTF
 004a03c0	1	NVTF
 004ab400	0	JIP
+004ae790	0	nv-rs part lock left before face-gen loads
 004bd570	2	ITR
 004bd820	1	JIP
 004bda70	4	JIP
@@ -68,6 +69,7 @@
 00646260	0	JIP
 00646360	0	JIP
 00646d00	0	JIP
+00651b50	0	nv-rs part lock left before face-gen loads
 0068f320	0	ITR
 007006c0	1	nv-rs screen fades cover wide screens
 007052f0	0	xNVSE

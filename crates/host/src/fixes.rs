@@ -66,6 +66,7 @@ pub static FIXES: &[Fix] = &[
     crate::player_high_process::FIX,
     crate::grid_shift_wait::FIX,
     TEXTURE_READ_FIRST,
+    PART_LOCK_BEFORE_FACE_GEN,
     crate::cell_entry_wait::FIX,
     crate::cell_offsets::FIX,
     FACIAL_HAIR_BY_RACE_FOLDER,
@@ -224,6 +225,59 @@ fn install_texture_read_first(e: &mut Engine) {
     let (at, f) = engine::entry!(0x00e6_dc40, fn_00e6dc40_reading_first(Ptr, Ptr) -> bool);
     e.register(at, f);
     let (at, f) = engine::entry!(0x00a5_fe30, fn_00a5fe30_reading_first(u32, Ptr, Ptr, u8) -> Ptr);
+    e.register(at, f);
+}
+
+/// Loading a save could hang three game threads on each other for good (#1474): main, loading a
+/// character's face (`BipedAnim::LoadFaceGenModel`, `004ae790`), holds the biped part lock
+/// (`011c5cf0`) while it asks the FaceGen manager (`00651b50`), which takes the face-gen lock
+/// (`011d5a9c`, in `00652140`); an IO thread building a head (`QueuedHead::Run`, `0043ecb0`) holds
+/// the face-gen lock and looks a model up under the model loader's map lock
+/// (`ModelLoader::LoadFile`); a thread in `RemoveAllParts` (`004aae70`, the background clone
+/// thread's character animation) holds the map lock and waits for the part lock: part, face-gen,
+/// map, part. With the row `004ae790` leaves the part lock once the `Meshes\<model path>` name is
+/// built, before the FaceGen manager is asked
+/// (`engine::units::fallout_shared::bipedanim::biped_anim_load_face_gen_model_leaving_the_part_lock_early`):
+/// nothing then waits for anything while holding the part lock, so no cycle runs through it.
+/// `RemoveAllParts` keeps the exe's map-then-part order: the garbage collector holds the map lock
+/// (tried, `00868250`) while it destroys bipeds through `RemoveAllParts`
+/// (`GarbageCollector::Update` `00868850` every frame on main, `Add` `00868560`, `ClearAll`
+/// `00868d70`), so taking the part lock first there would hang it against the collector.
+///
+/// The part lock also kept two biped face loads (main's and a `QueuedHelmet::Run`'s) of the same
+/// `.egm` from building at once: `00651b50` looks the key up and puts the built model in under
+/// separate holds of the face-gen lock, and the second insert would replace the first's entry and
+/// let go of the model the first caller was answered. So the row also registers
+/// `engine::units::fallout_shared_facegen::bsfacegenmanager::fn_00651b50_rechecking_before_insert`,
+/// which looks the key up again under the face-gen lock before it inserts and answers the entry
+/// already there, if any; it holds that lock across the look-up and the insert only (which take it
+/// anyway), never across the build, and adds no lock order. It also makes a missing model map (the
+/// manager's +0x1194, null until the first face load) under that lock and hands it over only once
+/// it is set up, so two first loads at once make one map rather than each storing its own and
+/// dropping the other's entries. Vanilla asks the FaceGen manager under
+/// the part lock and inserts without looking again.
+pub const PART_LOCK_BEFORE_FACE_GEN: Fix = Fix {
+    name: "part lock left before face-gen loads",
+    env: "NV_PART_LOCK_FACE_GEN",
+    addresses: &[0x004a_e790, 0x0065_1b50],
+    summary: "a character's face is loaded without the biped part lock held, so a load can no longer hang three game threads on each other",
+    install: install_part_lock_before_face_gen,
+};
+
+fn install_part_lock_before_face_gen(e: &mut Engine) {
+    use engine::units::fallout_shared::bipedanim::{
+        biped_anim_load_face_gen_model_leaving_the_part_lock_early, BipedAnim,
+    };
+    use engine::units::fallout_shared_facegen::bsfacegenmanager::fn_00651b50_rechecking_before_insert;
+    let (at, f) = engine::entry!(
+        0x004a_e790,
+        biped_anim_load_face_gen_model_leaving_the_part_lock_early(Ptr<BipedAnim>, u32) -> Ptr
+    );
+    e.register(at, f);
+    let (at, f) = engine::entry!(
+        0x0065_1b50,
+        fn_00651b50_rechecking_before_insert(u32, u32, u32, u32, u8, u32, u8) -> u32
+    );
     e.register(at, f);
 }
 
