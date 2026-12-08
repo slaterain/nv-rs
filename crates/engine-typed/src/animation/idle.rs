@@ -13,6 +13,7 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::{ai, crt};
 
 /// The idle's vtable and the `NiRefObject` count its constructor and destructor keep, the
 /// pointer helpers of the KF model and the vector of add-on objects, and the two-byte strings.
@@ -23,8 +24,6 @@ const KF_MODEL_POINTER_SET: u32 = 0x0044_b070;
 const KF_MODEL_POINTER_RELEASE: u32 = 0x0044_b030;
 /// `NiPointer`'s constructor from a pointer (`00633c90`, this family's) and set (`0066b0d0`,
 /// the scene family's).
-const NI_POINTER_INIT: u32 = 0x0063_3c90;
-const NI_POINTER_SET: u32 = 0x0066_b0d0;
 /// `BSFixedString`'s constructor, destructor and format (`004037b0`, `004037d0`, `00406f60`),
 /// the `"Meshes\\%s"` format and the folder name.
 const STRING_CONSTRUCT: u32 = 0x0040_37b0;
@@ -34,11 +33,9 @@ const STRING_LOCAL_SIZE: u32 = 8;
 const PATH_FORMAT: u32 = 0x0101_dcc4;
 const MESHES_FOLDER: u32 = 0x0101_dccc;
 /// `BSFixedString::Get` (`00559450`, a leaf: the string's pointer).
-const STRING_GET: u32 = 0x0055_9450;
 /// The vector constructor and destructor of `spAddOnObj` (`ec782f`, `ec5fce`), its element
 /// default (`006694e0`) and element release (`NiPointer::~NiPointer`, `0045cec0`).
 const VECTOR_CONSTRUCT: u32 = 0x00ec_782f;
-const VECTOR_DESTRUCT: u32 = 0x00ec_5fce;
 const NI_POINTER_DEFAULT_CONSTRUCT: u32 = 0x0066_94e0;
 const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 /// `ModelLoader::LoadKF` (`004471c0`), the idle path (`00445200`), `DropModel` (`0045a5e0`),
@@ -61,41 +58,29 @@ const PALETTE_REMOVE: u32 = 0x00a6_e8e0;
 /// The task queue test (`008c7aa0`), the queue itself (`004537b0`), its attach and detach
 /// (`0087ad00`, `0087ac60`), and the shadow scene's node (`00450b80`) and its remove
 /// (`00b5b1c0`).
-const TASK_QUEUE_ACTIVE: u32 = 0x008c_7aa0;
-const TASK_QUEUE: u32 = 0x0045_37b0;
 const TASK_QUEUE_ATTACH: u32 = 0x0087_ad00;
 const TASK_QUEUE_DETACH: u32 = 0x0087_ac60;
-const SHADOW_SCENE_NODE: u32 = 0x0045_0b80;
-const SHADOW_SCENE_NODE_REMOVE: u32 = 0x00b5_b1c0;
 /// An object's parent (`009611e0`).
-const OBJECT_PARENT: u32 = 0x0096_11e0;
 /// `NiRefObject`'s releasing helper for the idle's sequence (`004eecb0`).
 const SEQUENCE_RELEASE_HELPER: u32 = 0x004e_ecb0;
 /// The pipboy query (`0047c850`) of `011de45c`, the anim action set (`008a73e0`) and the
 /// process of an actor (`008d8520`, a leaf).
-const PIPBOY_QUERY: u32 = 0x0047_c850;
 const PIPBOY_QUERY_OBJECT: u32 = 0x011d_e45c;
 const ACTOR_SET_ANIM_ACTION: u32 = 0x008a_73e0;
-const ACTOR_PROCESS: u32 = 0x008d_8520;
 /// The idle's size, what its deleting destructor frees.
 const IDLE_SIZE: u32 = 0x38;
 /// The special idle checks on the animation (`00498290`, `00498170`, `00498910`, `00498670`,
 /// all this family's).
-const SPECIAL_IDLE_CHECK: u32 = 0x0049_8290;
-const SPECIAL_IDLE_REPLACE_OV2: u32 = 0x0049_8170;
-const SPECIAL_IDLE_FREE: u32 = 0x0049_8910;
 /// The idle's state getter (`008041a0`).
-const SEQUENCE_STATE: u32 = 0x0080_41a0;
 
 // Typed from 004965d0
-/// `AnimIdle::AnimIdle` (Xbox PDB): builds an idle for `idle_form`, playing in section
-/// `section` with play type `play_type` for `actor`'s `animation`. Makes the idle's members
-/// empty, looks up the idle form's two animation objects, builds the model path
-/// `"Meshes\<model name>"` and loads the KF (`load_kf` set: `ModelLoader::LoadKF`; clear:
-/// `ModelLoader` `00445200`, which takes the idle and the actor). When a KF came back, attaches
-/// each animation object to the actor's 3D and adds it to the controller manager's palette, adds
-/// a reference to the model when `load_kf` is clear and sets the state (+8) to 1; otherwise the
-/// state is 0. The compiler's exception frame is not translated. Returns `this`.
+/// `AnimIdle::AnimIdle` (Xbox PDB): builds an idle for `idle_form` playing in `section` with
+/// play type `play_type` for `actor`'s `animation`: empty members, the idle form's two
+/// animation objects, the model path, the KF load (`load_kf` set: `ModelLoader::LoadKF`; clear:
+/// `00445200`, which takes the idle and the actor), attaching each animation object to the
+/// actor's 3D and the manager's palette, a model reference when `load_kf` is clear, and the
+/// state (+8): 1 with a KF, 0 without. The compiler's exception frame is not translated.
+/// Returns `this`.
 // The game's constructor takes this and six words; `e` makes eight.
 #[allow(clippy::too_many_arguments)]
 pub fn anim_idle_constructor(
@@ -117,7 +102,7 @@ pub fn anim_idle_constructor(
     );
     typed_call!(
         FAMILY,
-        NI_POINTER_INIT,
+        0x0063_3c90,
         super::queued::pointer_init(e, Ptr::new(a + AnimIdle::pSeq.off), Ptr::NULL)
     );
     e.call(
@@ -140,10 +125,7 @@ pub fn anim_idle_constructor(
             .call(IDLE_FORM_ANIM_OBJECT, &args![handler, idle_form, i])
             .u32();
         e.mem.set_u32(a + AnimIdle::pAnimObj.off + 4 * i, object);
-        e.call(
-            NI_POINTER_SET,
-            &args![a + AnimIdle::spAddOnObj.off + 4 * i, 0u32],
-        );
+        pointer_assign(e, a + AnimIdle::spAddOnObj.off + 4 * i, 0);
     }
     e.set(this, AnimIdle::pAnimation, animation);
     e.set(this, AnimIdle::pActor, actor);
@@ -161,7 +143,7 @@ pub fn anim_idle_constructor(
             &args![path, PATH_FORMAT, MESHES_FOLDER, name],
         );
         let loader = e.global::<u32>(0x011c_3b3c);
-        let text = typed_call!(leaf::FAMILY, STRING_GET, leaf::word_at_0(e, path.addr()));
+        let text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, path.addr()));
         if load_kf == 0 {
             let kf = e
                 .call(
@@ -211,10 +193,7 @@ fn anim_idle_attach_add_ons(e: &mut Engine, this: Ptr<AnimIdle>, actor: Ptr) {
                     &args![object, node, 0xffff_ffffu32, actor, 0u32],
                 )
                 .u32();
-            e.call(
-                NI_POINTER_SET,
-                &args![a + AnimIdle::spAddOnObj.off + 4 * i, add_on],
-            );
+            pointer_assign(e, a + AnimIdle::spAddOnObj.off + 4 * i, add_on);
             let animation = e
                 .vcall(actor.addr(), super::helpers::SLOT_ACTOR_ANIMATION, &args![])
                 .u32();
@@ -235,13 +214,20 @@ pub fn anim_idle_destruct(e: &mut Engine, this: Ptr<AnimIdle>) {
     let a = this.addr();
     e.mem.set_u32(a, VTABLE_ANIM_IDLE);
     idle_detach(e, this);
-    e.call(
-        VECTOR_DESTRUCT,
-        &args![a + AnimIdle::spAddOnObj.off, 4u32, 2u32, NI_POINTER_RELEASE],
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_5fce,
+        crt::runtime::eh_vector_destructor_iterator(
+            e,
+            Ptr::new(a + AnimIdle::spAddOnObj.off),
+            4u32,
+            2i32,
+            0x0045_cec0,
+        )
     );
     typed_call!(
         crate::dispatch::FAMILY,
-        NI_POINTER_RELEASE,
+        0x0045_cec0,
         crate::dispatch::refs::release_held(e, Ptr::new(a + AnimIdle::pSeq.off))
     );
     e.call(
@@ -275,12 +261,11 @@ pub fn ref_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u
 }
 
 // Typed from 00496a50
-/// Detaches an idle from its actor (`__cdecl(idle)`; the map has no name for it): for each
-/// attached add-on object it hands the object to the task queue or the shadow scene for removal,
-/// takes it out of the controller manager's palette, tells the actor's animation, detaches it
-/// from its parent and unloads the model of its animation object, then drops the pointer. Then
-/// drops the idle from the model loader while its state is 0, and clears the actor's anim action
-/// when it is the idle's sequence. Finally forgets the actor. Does nothing for a null idle.
+/// Detaches an idle from its actor (`__cdecl(idle)`; the map has no name for it): each add-on
+/// object goes to the task queue or the shadow scene for removal, out of the manager's palette,
+/// is told to the actor's animation, detached from its parent and unloaded, then dropped. The
+/// model loader drops the idle while its state is 0, and the actor's anim action is cleared when
+/// it holds the idle's sequence. Finally forgets the actor; a null idle does nothing.
 pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
     if idle.is_null() {
         return;
@@ -295,13 +280,13 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
         if !actor.is_null() {
             if typed_call!(
                 crate::ai::FAMILY,
-                TASK_QUEUE_ACTIVE,
+                0x008c_7aa0,
                 crate::ai::actor_update::thread_is_special(e)
             ) {
                 let add_on = pointer_get(e, slot);
                 let queue = typed_call!(
                     crate::ai::FAMILY,
-                    TASK_QUEUE,
+                    0x0045_37b0,
                     crate::ai::actor_update::current_object(e)
                 );
                 e.call(TASK_QUEUE_ATTACH, &args![queue, add_on, 0u32]);
@@ -309,12 +294,12 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
                 let add_on = pointer_get(e, slot);
                 let scene = typed_call!(
                     crate::multibound::FAMILY,
-                    SHADOW_SCENE_NODE,
+                    0x0045_0b80,
                     crate::multibound::getters::shadow_scene_node(e, 0u32)
                 );
                 typed_call!(
                     crate::scene_node::FAMILY,
-                    SHADOW_SCENE_NODE_REMOVE,
+                    0x00b5_b1c0,
                     crate::scene_node::lists::remove_object(e, Ptr::new(scene), add_on)
                 );
             }
@@ -339,13 +324,13 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
         }
         if typed_call!(
             crate::ai::FAMILY,
-            TASK_QUEUE_ACTIVE,
+            0x008c_7aa0,
             crate::ai::actor_update::thread_is_special(e)
         ) {
             let add_on = pointer_get(e, slot);
             let queue = typed_call!(
                 crate::ai::FAMILY,
-                TASK_QUEUE,
+                0x0045_37b0,
                 crate::ai::actor_update::current_object(e)
             );
             e.call(TASK_QUEUE_DETACH, &args![queue, add_on]);
@@ -353,7 +338,7 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
             let add_on = pointer_get(e, slot);
             let parent = typed_call!(
                 crate::ai::FAMILY,
-                OBJECT_PARENT,
+                0x0096_11e0,
                 crate::ai::actor_frame::word_at_18(e, Ptr::new(add_on))
             );
             let add_on = pointer_get(e, slot);
@@ -380,12 +365,12 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
     let actor = e.get(idle, AnimIdle::pActor);
     if !typed_call!(
         crate::draw::FAMILY,
-        PIPBOY_QUERY,
+        0x0047_c850,
         crate::draw::shapes::answers_false(e, object)
     ) && !actor.is_null()
         && anim_action(e, actor.addr()) == 0xd
     {
-        let process = typed_call!(leaf::FAMILY, ACTOR_PROCESS, leaf::word_at_68(e, actor));
+        let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         let held = e
             .vcall(process, super::helpers::SLOT_PROCESS_HELD_OBJECT, &args![])
             .u32();
@@ -400,13 +385,13 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
 // Typed from 00496cd0
 /// `AnimIdle::Loaded` (Xbox PDB): the model loader hands the idle its KF (`kf_model`, null when
 /// loading failed). Stores it in `spKFModel`; without one the state (+8) becomes 0. With one,
-/// attaches the add-on objects ([`anim_idle_attach_add_ons`]), adds a reference to the model and
-/// sets the state to 1. Then, for an idle of an actor: with play type 2 or 3 it needs the idle's
-/// animation (`pAnimation`, else the actor's); when there is none the idle deletes itself, when
-/// `00498290` says no idle is active it frees the animation's special idle
-/// (`SpecialIdleFree(1, 0)`), else type 3 tells the actor to play the sequence (anim action
-/// 0xd); with play type 0 it has the animation replace the idle (`00498170`) or deletes itself
-/// without one. The compiler's exception frame is not translated.
+/// the add-on objects attach ([`anim_idle_attach_add_ons`]), a model reference is added and the
+/// state becomes 1. Then, for an idle of an actor: play type 2 or 3 needs the idle's animation
+/// (`pAnimation`, else the actor's) — none and the idle deletes itself; `00498290` saying no
+/// idle is active frees the animation's special idle (`SpecialIdleFree(1, 0)`); type 3 tells
+/// the actor to play the sequence (anim action 0xd); play type 0 has the animation replace the
+/// idle (`00498170`) or deletes the idle without one. The compiler's exception frame is not
+/// translated.
 pub fn anim_idle_loaded(e: &mut Engine, this: Ptr<AnimIdle>, kf_model: Ptr) {
     with_scope_guard(e, 0x1101, |e| {
         let a = this.addr();
@@ -436,7 +421,7 @@ pub fn anim_idle_loaded(e: &mut Engine, this: Ptr<AnimIdle>, kf_model: Ptr) {
             }
             if typed_call!(
                 FAMILY,
-                SPECIAL_IDLE_CHECK,
+                0x0049_8290,
                 super::special::idle_start(e, Ptr::new(animation))
             ) {
                 if play_type == 3 {
@@ -446,7 +431,7 @@ pub fn anim_idle_loaded(e: &mut Engine, this: Ptr<AnimIdle>, kf_model: Ptr) {
             } else {
                 typed_call!(
                     FAMILY,
-                    SPECIAL_IDLE_FREE,
+                    0x0049_8910,
                     super::special::special_idle_free(e, Ptr::new(animation), 1u8, 0u8)
                 );
             }
@@ -463,7 +448,7 @@ pub fn anim_idle_loaded(e: &mut Engine, this: Ptr<AnimIdle>, kf_model: Ptr) {
             }
             typed_call!(
                 FAMILY,
-                SPECIAL_IDLE_REPLACE_OV2,
+                0x0049_8170,
                 super::special::special_idle_replace_ov2(e, Ptr::new(animation))
             );
         }
@@ -471,17 +456,14 @@ pub fn anim_idle_loaded(e: &mut Engine, this: Ptr<AnimIdle>, kf_model: Ptr) {
 }
 
 // Typed from 00496fe0
-/// Moves an idle from state 1 (loaded) to state 2 (playing): returns 0 in any other state;
-/// otherwise stores `sequence` in `pSeq`, sets the state and, for play type 3, tells the actor
-/// to play the sequence (anim action 0xd), and returns 1. The map has no name for it.
+/// Moves an idle from state 1 (loaded) to state 2 (playing): 0 in any other state; otherwise
+/// `sequence` goes into `pSeq`, the state is set and, for play type 3, the actor is told to
+/// play the sequence (anim action 0xd). Returns 1.
 pub fn idle_begin(e: &mut Engine, this: Ptr<AnimIdle>, sequence: Ptr) -> u8 {
     if e.get(this, AnimIdle::eFlags) != 1 {
         return 0;
     }
-    e.call(
-        NI_POINTER_SET,
-        &args![this.addr() + AnimIdle::pSeq.off, sequence],
-    );
+    pointer_assign(e, this.addr() + AnimIdle::pSeq.off, sequence.addr());
     e.set(this, AnimIdle::eFlags, 2u32);
     if e.get(this, AnimIdle::eType) == 3 {
         let held = pointer_get(e, this.addr() + AnimIdle::pSeq.off);
@@ -503,7 +485,11 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
     }
     if pointer_get(e, a + AnimIdle::pSeq.off) != 0 {
         let sequence = pointer_get(e, a + AnimIdle::pSeq.off);
-        if e.call(SEQUENCE_STATE, &args![sequence]).u32() != 0 {
+        if typed_call!(
+            crate::ai::FAMILY,
+            0x0080_41a0,
+            ai::actor_frame::generic_location(e, Ptr::new(sequence))
+        ) != 0 {
             return;
         }
     }
@@ -516,7 +502,7 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
     if (play_type == 2 || play_type == 3) && !animation.is_null() {
         typed_call!(
             FAMILY,
-            SPECIAL_IDLE_FREE,
+            0x0049_8910,
             super::special::special_idle_free(e, animation.cast(), 1u8, 0u8)
         );
     }
@@ -525,8 +511,5 @@ pub fn idle_done(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr) {
 // Typed from 004970e0
 /// Sets `pSeq` (+0x18) of an idle to `sequence`; the map has no name for it.
 pub fn idle_set_sequence(e: &mut Engine, this: Ptr<AnimIdle>, sequence: Ptr) {
-    e.call(
-        NI_POINTER_SET,
-        &args![this.addr() + AnimIdle::pSeq.off, sequence],
-    );
+    pointer_assign(e, this.addr() + AnimIdle::pSeq.off, sequence.addr());
 }

@@ -163,7 +163,6 @@ const IS_AIM_GROUP: u32 = 0x005f_2630;
 const ANIMATION_SEQUENCE: u32 = 0x0049_1040;
 const ANIMATION_GROUP: u32 = 0x0089_7910;
 const SEQUENCE_DATA: u32 = 0x0048_f7f0;
-const BLEND_OUT: u32 = 0x0049_94f0;
 const UPDATE_MOVEMENT_NO_WORLD: u32 = 0x0049_39d0;
 const ACTOR_BLOCKED: u32 = 0x0043_7bd0;
 const SITS_OR_SLEEPS: u32 = 0x0057_9670;
@@ -875,7 +874,11 @@ fn blend_out_unless_playing(e: &mut Engine, player: u32, which: u8, group: u32) 
             return;
         }
     }
-    e.call(BLEND_OUT, &args![animation, 4u32, 0u32]);
+    typed_call!(
+        crate::animation::FAMILY,
+        0x0049_94f0,
+        animation::clear::blend_out(e, Ptr::new(animation), 4, 0u8)
+    );
 }
 
 // Typed from 009ea3e0

@@ -16,6 +16,7 @@ use crate::image;
 use engine_core::ptr::{Field, Ptr};
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::{ai, extra_data, multibound, scene};
 
 image! {
     /// `Animation` (Xbox PDB), 0x13c bytes on PC as on the Xbox. The `[[n]]` arrays of the PDB
@@ -157,8 +158,6 @@ pub(super) const SLOT_NODE_AS_NODE: u32 = 0xc;
 
 /// The scope guard (`___EH_TRACE`, `00404eb0` and `00404ee0`): 4 bytes of stack, the tag `0x33`
 /// and the source file. Not native; the trace log records them.
-const SCOPE_GUARD_CTOR: u32 = 0x0040_4eb0;
-const SCOPE_GUARD_DTOR: u32 = 0x0040_4ee0;
 const SCOPE_GUARD_SIZE: u32 = 4;
 const SCOPE_GUARD_TAG: u32 = 0x33;
 
@@ -178,7 +177,11 @@ pub(super) fn pointer_get(e: &mut Engine, pointer: u32) -> u32 {
 
 /// The file name of an `NiObjectNET`: `GetName()` then its `const char*`.
 pub(super) fn object_name(e: &mut Engine, object: u32) -> u32 {
-    let name = e.call(0x0041_3f40, &args![object]).u32();
+    let name = typed_call!(
+        crate::extra_data::FAMILY,
+        0x0041_3f40,
+        extra_data::records::plane_center(e, object)
+    );
     e.call(0x0043_b1b0, &args![name]).u32()
 }
 
@@ -190,12 +193,17 @@ pub(super) fn with_scope_guard<R>(
     body: impl FnOnce(&mut Engine) -> R,
 ) -> R {
     e.with_stack(SCOPE_GUARD_SIZE, |e, guard| {
-        e.call(
-            SCOPE_GUARD_CTOR,
-            &args![guard, SCOPE_GUARD_TAG, 1u32, SOURCE_FILE, line],
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0040_4eb0,
+            scene::helpers::scope_enter(e, guard, SCOPE_GUARD_TAG, 1u8, SOURCE_FILE, line)
         );
         let result = body(e);
-        e.call(SCOPE_GUARD_DTOR, &args![guard]);
+        typed_call!(
+            crate::scene::FAMILY,
+            0x0040_4ee0,
+            scene::helpers::scope_leave(e, guard)
+        );
         result
     })
 }
@@ -300,8 +308,7 @@ pub fn rotation_invalidate(e: &mut Engine, this: Ptr, valid: u8) {
 }
 
 // Typed from 004964a0
-/// Marks the scale of the `NiQuatTransform` at `this` (+0x1c) invalid when `valid` is 0
-/// (`-FLT_MAX`); the map has no name for it.
+/// Sets the `NiQuatTransform` scale at +0x1c to `-FLT_MAX` when `valid` is 0.
 pub fn scale_invalidate(e: &mut Engine, this: Ptr, valid: u8) {
     if valid == 0 {
         let lowest = -e.global::<f32>(0x0101_d890);
@@ -310,9 +317,8 @@ pub fn scale_invalidate(e: &mut Engine, this: Ptr, valid: u8) {
 }
 
 // Typed from 00496500
-/// `Animation::GetTESAnimGroup` (Xbox PDB): the animation group of the sequence the map entry
-/// for `key` currently offers (virtual slot 0x10 with -1), or null when the animation has no
-/// entry for `key`.
+/// The animation group of the sequence the map entry for `key` offers (virtual slot 0x10),
+/// or null when there is no entry for `key`.
 pub fn get_tes_anim_group(e: &mut Engine, this: Ptr<Animation>, key: u16) -> Ptr {
     let Some(entry) = sequence_map_get(e, this, key) else {
         return Ptr::NULL;
@@ -334,7 +340,11 @@ pub fn lowest_parent_value(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
             lowest = value;
         }
         if object.addr() != e.mem.u32(this.addr() + Animation::pAccumRoot.off) {
-            let parent = e.call(0x0096_11e0, &args![object]).ptr::<()>();
+            let parent = Ptr::new(typed_call!(
+                crate::ai::FAMILY,
+                0x0096_11e0,
+                ai::actor_frame::word_at_18(e, object)
+            ));
             let value = lowest_parent_value(e, this, parent);
             if value < lowest {
                 lowest = value;
@@ -345,13 +355,13 @@ pub fn lowest_parent_value(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
 }
 
 // Typed from 00496940
-/// The controller manager (`spManager`, +0xd8) of an `Animation`; the map has no name for it.
+/// The controller manager (`spManager`, +0xd8) of an `Animation`.
 pub fn manager_of(e: &mut Engine, this: Ptr<Animation>) -> u32 {
     pointer_get(e, this.addr() + Animation::spManager.off)
 }
 
 // Typed from 00496960
-/// Stores `value` in the byte at +0x14e of `this` (an actor); the map has no name for it.
+/// Stores `value` in the byte at +0x14e of `this`.
 pub fn actor_add_on_flag(e: &mut Engine, this: Ptr, value: u8) {
     e.mem.set_u8(this.addr() + 0x14e, value);
 }
@@ -387,11 +397,9 @@ pub(super) fn delete_when_asked(e: &mut Engine, this: Ptr, flags: u32, size: u32
 }
 
 // Typed from 0049bd90
-/// Hands `object` to the animation root (`004f05c0(root, object)`) when the animation has a
-/// root (`pAnimRoot`, read through `005585e0`); the linker folded the body with
-/// `CHtmlView::OnStatusTextChange`, whose name the map gives it.
+/// Hands `object` to the animation root (`004f05c0`) when there is one (`005585e0`).
 pub fn add_on_removed(e: &mut Engine, this: Ptr<Animation>, object: Ptr) {
-    let root = e.call(0x0055_85e0, &args![this]).u32();
+    let root = held_at_8(e, this.addr());
     if root != 0 {
         e.call(0x004f_05c0, &args![root, object]);
     }
@@ -403,7 +411,6 @@ pub fn add_on_removed(e: &mut Engine, this: Ptr<Animation>, object: Ptr) {
 /// (`00857a10`, `00857aa0`), the log (`005b5e40`) and the block tag `"KOLB"`.
 pub(super) const SAVE_GAME_OBJECT: u32 = 0x011d_e45c;
 const SAVE_USES_BLOCKS: u32 = 0x0086_2110;
-const SAVE_RECORD_WRITTEN: u32 = 0x004f_d3e0;
 const SAVE_DIAGNOSTICS_OBJECT: u32 = 0x011d_e4e8;
 const LOG: u32 = 0x005b_5e40;
 const LOG_SAVE_BLOCK_TOO_BIG: u32 = 0x0101_5318;
@@ -424,7 +431,11 @@ pub(super) fn log_written_since(
     let save = e.global::<u32>(SAVE_GAME_OBJECT);
     let end = word_at_14(e, save);
     let save = e.global::<u32>(SAVE_GAME_OBJECT);
-    let record = e.call(SAVE_RECORD_WRITTEN, &args![save]).u32();
+    let record = typed_call!(
+        crate::multibound::FAMILY,
+        0x004f_d3e0,
+        multibound::getters::world_space(e, Ptr::new(save))
+    );
     let written = end.wrapping_sub(start);
     if record != 0 {
         let form_id = e.mem.u32(record);

@@ -63,7 +63,9 @@
 use super::{aim, controls, frame, image_space, player_steps, readers, FAMILY};
 use crate::magic::{self, magic_target};
 use crate::scene;
-use crate::{ai, cell_refs, dispatch, draw_f, extra_data, forms, interface, multibound, pathing};
+use crate::{
+    ai, animation, cell_refs, dispatch, draw_f, extra_data, forms, interface, multibound, pathing,
+};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -1426,7 +1428,11 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     }
                 }
                 let node = e.vcall(this, 0x1e4, &args![]).u32();
-                if e.call(0x0049_85f0, &args![node]).bool() {
+                if typed_call!(
+                    crate::animation::FAMILY,
+                    0x0049_85f0,
+                    animation::special::special_idle_done_playing(e, Ptr::new(node))
+                ) {
                     let process = process_of(e, this);
                     if e.vcall(process, 0x3e4, &args![]).i32() == -1 {
                         let process = process_of(e, this);
@@ -2733,11 +2739,41 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                     if !(0xc4..0xc7).contains(&id) {
                         pipboy_ok = true;
                     } else if a != 0 {
-                        e.call(0x0049_74a0, &args![animation_third_person]);
-                        e.call(0x0049_94f0, &args![animation_third_person, 4u32, 0u32]);
+                        typed_call!(
+                            crate::animation::FAMILY,
+                            0x0049_74a0,
+                            animation::idle_save::skip_next_blend(e, Ptr::new(
+                                animation_third_person
+                            ))
+                        );
+                        typed_call!(
+                            crate::animation::FAMILY,
+                            0x0049_94f0,
+                            animation::clear::blend_out(
+                                e,
+                                Ptr::new(animation_third_person),
+                                4,
+                                0u8,
+                            )
+                        );
                         if b != 0 {
-                            e.call(0x0049_74a0, &args![animation_first_person]);
-                            e.call(0x0049_94f0, &args![animation_first_person, 4u32, 0u32]);
+                            typed_call!(
+                                crate::animation::FAMILY,
+                                0x0049_74a0,
+                                animation::idle_save::skip_next_blend(e, Ptr::new(
+                                    animation_first_person
+                                ))
+                            );
+                            typed_call!(
+                                crate::animation::FAMILY,
+                                0x0049_94f0,
+                                animation::clear::blend_out(
+                                    e,
+                                    Ptr::new(animation_first_person),
+                                    4,
+                                    0u8,
+                                )
+                            );
                         }
                     }
                 }

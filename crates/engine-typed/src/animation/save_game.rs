@@ -18,6 +18,7 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::multibound;
 
 /// The save game's position (`00825c00`, the word at +0x14), writes (`008579b0`,
 /// `008579e0`), skip (`00857bd0`), the save's byte 80 (the version, `008df040`), the block tag
@@ -31,7 +32,6 @@ const SAVE_BLOCK_TAG: u32 = 0x424c_4f4b;
 const SAVE_GAME_CONSUME: u32 = 0x0085_f010;
 /// The record the save game is writing (`004fd3e0`) and reading (`004fd3c0`): the word at
 /// +0x88 and +0x84 of the save game object.
-const SAVE_RECORD_WRITTEN: u32 = 0x004f_d3e0;
 const SAVE_RECORD_READ: u32 = 0x004f_d3c0;
 /// The diagnostics setting (`011de4e8`), the log (`005b5e40`) and its formats.
 const SAVE_DIAGNOSTICS_OBJECT: u32 = 0x011d_e4e8;
@@ -191,7 +191,11 @@ pub fn fn_004997f0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) -> u16 {
     let diagnostics = setting_byte(e, SAVE_DIAGNOSTICS_OBJECT);
     if e.mem.u8(diagnostics) != 0 {
         let save = e.global::<u32>(SAVE_GAME_OBJECT);
-        let record = e.call(SAVE_RECORD_WRITTEN, &args![save]).u32();
+        let record = typed_call!(
+            crate::multibound::FAMILY,
+            0x004f_d3e0,
+            multibound::getters::world_space(e, Ptr::new(save))
+        );
         let written = size as u32;
         if record != 0 {
             let form_id = e.mem.u32(record);
@@ -706,9 +710,9 @@ pub fn animation_save_animation(e: &mut Engine, actor: Ptr, animation: Ptr<Anima
 
 // Typed from 0049ab00
 /// Reads a 16-bit length from the save game (`__cdecl`) and, when it is not 0, has the save game
-/// object consume that many bytes into `destination` (`0085f010`); the map has no name for it.
-/// The exe's callers push two words (the object, then a word from it); the body reads only the
-/// first (`[EBP+8]`) and returns with a plain `RET`, so `_unused` is the second.
+/// object consume that many bytes into `destination` (`0085f010`). The exe's callers push two
+/// words (the object, then a word from it); the body reads only the first (`[EBP+8]`) and
+/// returns with a plain `RET`, so `_unused` is the second.
 pub fn fn_0049ab00(e: &mut Engine, destination: Ptr, _unused: u32) {
     e.with_stack(4, |e, cell| {
         let save = e.global::<u32>(SAVE_GAME_OBJECT);

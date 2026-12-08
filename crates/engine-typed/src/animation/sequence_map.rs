@@ -8,6 +8,7 @@
 use engine_core::ptr::Ptr;
 use engine_core::types::NiTPointerMap;
 use engine_core::{args, typed_call, Engine};
+use crate::crt;
 
 /// The map classes' vtables: the derived `NiTPointerMap` instance's (`0049c050` sets it) and the
 /// `NiTMapBase` one (`0049c100` and `0049c570` set it).
@@ -17,20 +18,17 @@ const VTABLE_MAP_BASE: u32 = 0x0101_def0;
 const ARRAY_ALLOC: u32 = 0x00aa_1070;
 const ARRAY_FREE: u32 = 0x00aa_10f0;
 /// `operator delete` (`00401030`, the draw family's).
-const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// `NiTMapBase::RemoveAll` (`00438af0`).
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
 /// The list helpers `0049c0b0` runs on the map's node lists: `NiTList::Find` (`0049c680`, the
 /// dispatch family's) and `NiTList::Remove` (`0049c5d0`, not native).
-const LIST_FIND_NODE: u32 = 0x0049_c680;
 const LIST_REMOVE_NODE: u32 = 0x0049_c5d0;
 
 // Typed from 0049c050
 /// The constructor of `NiTPointerMap<unsigned short, AnimSequenceBase*>` (`pAnimSequenceMap`'s
-/// class): the base constructor with the hash size (`0049c100`), then the class's vtable.
-/// Returns `this`.
+/// class): the base constructor with the hash size, then the class's vtable. Returns `this`.
 pub fn map_new(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
-    e.call(0x0049_c100, &args![this, hash_size]);
+    map_base_construct(e, this.cast(), hash_size);
     e.mem.set_u32(this.addr(), VTABLE_ANIM_SEQUENCE_MAP);
     this
 }
@@ -48,7 +46,7 @@ pub fn map_scalar_deleting_destructor(
     if flags & 1 != 0 {
         typed_call!(
             crate::draw_f::FAMILY,
-            OPERATOR_DELETE,
+            0x0040_1030,
             crate::draw_f::memory::operator_delete(e, this.cast())
         );
     }
@@ -62,7 +60,7 @@ pub fn map_scalar_deleting_destructor(
 pub fn list_remove_item(e: &mut Engine, this: Ptr, item: Ptr) -> u32 {
     let node = typed_call!(
         crate::dispatch::FAMILY,
-        LIST_FIND_NODE,
+        0x0049_c680,
         crate::dispatch::refs::list_find(e, this, item.cast(), 0u32)
     );
     if node != 0 {
@@ -90,15 +88,19 @@ pub fn map_base_construct(
     let bytes = hash_size.wrapping_shl(2);
     let table = e.call(ARRAY_ALLOC, &args![bytes]).u32();
     e.set(this, NiTPointerMap::m_ppkHashTable, table);
-    e.call(0x0040_3d30, &args![table, 0u32, bytes]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_3d30,
+        crt::mem::memset_wrapper(e, Ptr::new(table), 0, bytes)
+    );
     this
 }
 
 // Typed from 0049c170
 /// `NiTMapBase<NiTPointerAllocator<unsigned int>, unsigned short, AnimSequenceBase*>::SetAt`:
 /// walks the bucket the hash (vtable slot 4) picks; a node whose key the comparison (slot 8)
-/// calls equal gets the new value (+8); otherwise a node from the allocator (slot 0x14) is
-/// filled (`SetValue`, slot 0xc), linked at the head of the bucket, and counted.
+/// accepts gets the new value (+8); otherwise a node from the allocator (slot 0x14) is filled
+/// (`SetValue`, slot 0xc), linked at the head of the bucket, and counted.
 pub fn set_at(e: &mut Engine, this: Ptr<NiTPointerMap>, key: u16, value: u32) {
     let index = e.vcall(this.addr(), 4, &args![key]).u32();
     let table = e.get(this, NiTPointerMap::m_ppkHashTable);
@@ -191,9 +193,9 @@ pub fn set_value(e: &mut Engine, _this: Ptr, node: Ptr, key: u16, value: u32) {
 }
 
 // Typed from 0049c510
-/// The destructor of `NiTPointerMap<unsigned short, AnimSequenceBase*>`: its vtable,
-/// `RemoveAll` (`00438af0`), then the base destructor (`0049c570`). The exception-unwinding
-/// frame is not translated.
+/// The destructor of `NiTPointerMap<unsigned short, AnimSequenceBase*>`: its vtable, `RemoveAll`
+/// (`00438af0`), then the base destructor (`0049c570`). The exception-unwinding frame is not
+/// translated.
 pub fn map_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), VTABLE_ANIM_SEQUENCE_MAP);
     e.call(MAP_REMOVE_ALL, &args![this]);
@@ -223,7 +225,7 @@ pub fn map_base_scalar_deleting_destructor(
     if flags & 1 != 0 {
         typed_call!(
             crate::draw_f::FAMILY,
-            OPERATOR_DELETE,
+            0x0040_1030,
             crate::draw_f::memory::operator_delete(e, this.cast())
         );
     }

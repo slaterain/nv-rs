@@ -15,6 +15,7 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::{ai, crt, game_update};
 
 /// The `BSAnimGroupSequence` vtable (`0101de3c`), its run-time type (`011c7d74`) and size
 /// (0x78).
@@ -34,7 +35,6 @@ const ZERO_VECTOR: u32 = 0x011a_9ea0;
 /// animation group play (`00494740`) and clear (`00496080`).
 const SEQUENCE_BEGIN_TIME: u32 = 0x0075_9450;
 const SEQUENCE_END_TIME: u32 = 0x0050_8100;
-const SEQUENCE_STATE: u32 = 0x0080_41a0;
 const ANIMATION_PLAY_GROUP: u32 = 0x0049_4740;
 const ANIMATION_CLEAR_GROUP: u32 = 0x0049_6080;
 /// The controller manager's activate (`0047aab0`).
@@ -47,8 +47,6 @@ const DOUBLE_THOUSAND: u32 = 0x0101_7b70;
 /// (`00fc8470`).
 const SETTING_OBJECT: u32 = 0x011c_4c64;
 const SETTING_NAME: u32 = 0x0101_abb4;
-const SETTING_CONSTRUCT: u32 = 0x0045_cf30;
-const ATEXIT: u32 = 0x00ec_658f;
 const SETTING_DESTRUCTOR: u32 = 0x00fc_8470;
 
 // Typed from 0049baa0
@@ -220,7 +218,11 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
         }
     }
     let sequence = e.mem.u32(slot_3);
-    if sequence != 0 && e.call(SEQUENCE_STATE, &args![sequence]).i32() == 1 {
+    if sequence != 0 && typed_call!(
+        crate::ai::FAMILY,
+        0x0080_41a0,
+        ai::actor_frame::generic_location(e, Ptr::new(sequence))
+    ) == 1 {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
         let span = (end - begin as f64) as f32;
@@ -234,25 +236,33 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
 }
 
 // Typed from 0049bf10
-/// Drives a sequence on a controller manager by `weight` (`__cdecl(weight, manager,
-/// sequence)`; the map has no name for it). Does nothing without both. A weight of exactly 0
-/// resets a sequence in state 1 (phase 0, update to time 0). Otherwise a sequence in state 0 is
-/// activated and updated to its begin time plus the time in seconds `TIME_SCALE_OBJECT` keeps in
-/// milliseconds at +0x14, and a sequence in state 1 gets the phase begin + (end - begin) *
-/// weight minus that time.
+/// Drives a sequence on a controller manager by `weight` (`__cdecl(weight, manager, sequence)`;
+/// the map has no name for it); nothing without both. A weight of exactly 0 resets a sequence
+/// in state 1 (phase 0, update to time 0). Otherwise a sequence in state 0 is activated and
+/// updated to its begin time plus the time in seconds `TIME_SCALE_OBJECT` keeps in milliseconds
+/// at +0x14, and a sequence in state 1 gets the phase begin + (end - begin) * weight minus that
+/// time.
 pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
     if manager.is_null() || sequence.is_null() {
         return;
     }
     let sequence = sequence.addr();
     if weight == 0.0 {
-        if e.call(SEQUENCE_STATE, &args![sequence]).i32() == 1 {
+        if typed_call!(
+        crate::ai::FAMILY,
+        0x0080_41a0,
+        ai::actor_frame::generic_location(e, Ptr::new(sequence))
+    ) == 1 {
             sequence_set_phase(e, sequence, 0.0);
             sequence_update_to(e, sequence, 0.0);
         }
         return;
     }
-    if e.call(SEQUENCE_STATE, &args![sequence]).i32() == 0 {
+    if typed_call!(
+        crate::ai::FAMILY,
+        0x0080_41a0,
+        ai::actor_frame::generic_location(e, Ptr::new(sequence))
+    ) == 0 {
         super::helpers::manager_set_active(e, manager.addr(), 1);
         e.call(
             MANAGER_ACTIVATE,
@@ -264,7 +274,11 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
         let moment = (begin as f64 + seconds) as f32;
         sequence_update_to(e, sequence, moment);
     }
-    if e.call(SEQUENCE_STATE, &args![sequence]).i32() == 1 {
+    if typed_call!(
+        crate::ai::FAMILY,
+        0x0080_41a0,
+        ai::actor_frame::generic_location(e, Ptr::new(sequence))
+    ) == 1 {
         let end = e.call(SEQUENCE_END_TIME, &args![sequence]).f64();
         let begin = e.call(SEQUENCE_BEGIN_TIME, &args![sequence]).f32();
         let span = (end - begin as f64) as f32;
@@ -285,12 +299,22 @@ pub fn animation_skip_update(e: &mut Engine, this: Ptr<Animation>, value: u8) {
 
 // Typed from 00f39c20
 /// `Animation::SpecialIdleAuto` (Xbox PDB name of the slot; the body is a static initializer):
-/// constructs the `bAnimateDoorPhysics:General` setting object at `011c4c64` (name string at
+/// builds the `bAnimateDoorPhysics:General` setting object at `011c4c64` (name string at
 /// `0101abb4`, value 1) and registers its destructor (`00fc8470`) with `atexit`.
 pub fn animation_special_idle_auto(e: &mut Engine) {
-    e.call(
-        SETTING_CONSTRUCT,
-        &args![SETTING_OBJECT, SETTING_NAME, 1u32],
+    typed_call!(
+        crate::game_update::FAMILY,
+        0x0045_cf30,
+        game_update::tes_settings::ini_setting_byte(
+            e,
+            Ptr::new(SETTING_OBJECT),
+            Ptr::new(SETTING_NAME),
+            1u8,
+        )
     );
-    e.call(ATEXIT, &args![SETTING_DESTRUCTOR]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_658f,
+        crt::runtime::atexit(e, Ptr::new(SETTING_DESTRUCTOR))
+    );
 }

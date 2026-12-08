@@ -24,7 +24,6 @@ use engine_core::{args, typed_call, Engine};
 const SAVE_BUFFER_FIELD: u32 = 0x0086_5e50;
 const SAVE_BUFFER_START_VARIABLE: u32 = 0x0086_5f20;
 const SAVE_BUFFER_END_VARIABLE: u32 = 0x0086_5ff0;
-const SAVE_BUFFER_FORM_ID: u32 = 0x0086_5df0;
 const LOAD_BUFFER_FIELD: u32 = 0x0086_4980;
 const LOAD_BUFFER_VARIABLE: u32 = 0x0086_4a60;
 const LOAD_BUFFER_FORM_ID: u32 = 0x0086_48a0;
@@ -61,7 +60,6 @@ const SLOT_SAVE_BUFFER_OWNER: u32 = 0x8;
 const SLOT_LOAD_BUFFER_OWNER: u32 = 0xc;
 /// The player's animation (`00950a60`, native) and biped (`00950b00`), and the player
 /// singleton (`011dea3c`).
-const PLAYER_GET_ANIMATION: u32 = 0x0095_0a60;
 const PLAYER_BIPED: u32 = 0x0095_0b00;
 const PLAYER_SINGLETON: u32 = 0x011d_ea3c;
 /// The scene's next collision object (`00c802d0`), its flagged byte (`0047b470`) and the
@@ -120,7 +118,7 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
             let form = e.mem.u32(item);
             typed_call!(
                 crate::save::FAMILY,
-                SAVE_BUFFER_FORM_ID,
+                0x0086_5df0,
                 crate::save::refs::save_form_id(e, buffer, Ptr::new(form), 0u32)
             );
             e.call(SAVE_BUFFER_FIELD, &args![buffer, item + 4, 4u32, 0u32]);
@@ -139,7 +137,7 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
     let form = if idle != 0 { word_at_2c(e, idle) } else { 0 };
     typed_call!(
         crate::save::FAMILY,
-        SAVE_BUFFER_FORM_ID,
+        0x0086_5df0,
         crate::save::refs::save_form_id(e, buffer, Ptr::new(form), 0u32)
     );
     if idle != 0 && word_at_2c(e, idle) != 0 {
@@ -286,7 +284,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
     if actor == player {
         if typed_call!(
             crate::game_update::FAMILY,
-            PLAYER_GET_ANIMATION,
+            0x0095_0a60,
             crate::game_update::player_steps::animation(e, player, 1u8)
         ) == a
         {

@@ -14,6 +14,7 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::multibound;
 
 /// The save game's writer, reader and skip (`008579b0`, `008579e0`, `00857bd0`), the form id
 /// write and read (`00857a10`, `00857aa0`), the block test (`00862110`), the record being
@@ -26,7 +27,6 @@ const SAVE_SKIP: u32 = 0x0085_7bd0;
 const SAVE_FORM_ID: u32 = 0x0085_7a10;
 const LOAD_FORM_ID: u32 = 0x0085_7aa0;
 const SAVE_USES_BLOCKS: u32 = 0x0086_2110;
-const SAVE_RECORD_WRITTEN: u32 = 0x004f_d3e0;
 const SAVE_RECORD_READ: u32 = 0x004f_d3c0;
 const SAVE_BYTE_80: u32 = 0x008d_f040;
 const SETTING_BYTE_ADDRESS: u32 = 0x0040_8d60;
@@ -56,7 +56,6 @@ const SEQUENCE_LOAD: u32 = 0x004e_fbc0;
 const SEQUENCE_SAVE_BASE_SIZE: u32 = 0x004e_faa0;
 /// The map's get-at (`0049c390`, this family's) and the animation group's add (`00490400`) and
 /// start (`004949a0`), not native.
-const MAP_GET_AT: u32 = 0x0049_c390;
 const ANIMATION_ADD_ANIMATION: u32 = 0x0049_0400;
 const ANIMATION_START_GROUP_OV2: u32 = 0x0049_49a0;
 /// The save buffer's field write (`00865e50`) and the load buffer's field read (`00864980`).
@@ -64,9 +63,8 @@ const SAVE_BUFFER_FIELD: u32 = 0x0086_5e50;
 const LOAD_BUFFER_FIELD: u32 = 0x0086_4980;
 
 // Typed from 00497100
-/// The number of bytes an idle's state takes in a save: 13 (the state, the play type, the
-/// section and a flag byte), plus the sequence's own save size (`004efb10`) and 1 more when the
-/// idle holds a sequence. The map has no name for it.
+/// The bytes an idle's state takes in a save: 13 (state, play type, section, flag byte) plus
+/// the sequence's own save size (`004efb10`) and 1 more when the idle holds a sequence.
 pub fn idle_save_size(e: &mut Engine, this: Ptr<AnimIdle>) -> u16 {
     let a = this.addr();
     let mut size: u16 = 0;
@@ -104,7 +102,7 @@ fn idle_map_entry(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr<Animation>
         e.mem.set_u32(cell.addr(), 0);
         if typed_call!(
             FAMILY,
-            MAP_GET_AT,
+            0x0049_c390,
             super::sequence_map::get_at(e, Ptr::new(map), key, cell)
         ) {
             Some(e.mem.u32(cell.addr()))
@@ -115,10 +113,10 @@ fn idle_map_entry(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr<Animation>
 }
 
 // Typed from 00497180
-/// Writes an idle's state to the save game: its state, play type and section (4 bytes each), a
-/// flag byte for "holds a sequence" and, when it does, a selector byte (the sequence's index
-/// within its map entry, asked of the entry with virtual slot 0x18; 0xff without an entry) and
-/// the sequence itself (`004efb20(sequence, time)`). The map has no name for it.
+/// Writes an idle's state to the save game: state, play type and section (4 bytes each), a flag
+/// byte for "holds a sequence" and, when it does, a selector byte (the sequence's index within
+/// its map entry, asked with virtual slot 0x18; 0xff without an entry) and the sequence itself
+/// (`004efb20(sequence, time)`).
 pub fn idle_save_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation: Ptr<Animation>) {
     let a = this.addr();
     let save = e.global::<u32>(SAVE_GAME_OBJECT);
@@ -235,7 +233,11 @@ pub fn idle_save_size_of(e: &mut Engine, _unused_0: u32, idle: Ptr<AnimIdle>) ->
         .u32();
     if e.mem.u8(diagnostics) != 0 {
         let save = e.global::<u32>(SAVE_GAME_OBJECT);
-        let record = e.call(SAVE_RECORD_WRITTEN, &args![save]).u32();
+        let record = typed_call!(
+            crate::multibound::FAMILY,
+            0x004f_d3e0,
+            multibound::getters::world_space(e, Ptr::new(save))
+        );
         let written = size as u32;
         if record != 0 {
             let form_id = e.mem.u32(record);
@@ -488,8 +490,8 @@ pub fn idle_load(
 }
 
 // Typed from 00497bc0
-/// Writes an idle's state, play type and section (4 bytes each, at +0x8, +0xc and +0x14) to a
-/// `BGSSaveGameBuffer` (`buffer`). The second word is never read. The map has no name for it.
+/// Writes an idle's state, play type and section (4 bytes each, at +0x8, +0xc and +0x14) to the
+/// `BGSSaveGameBuffer` `buffer`. The second word is never read.
 pub fn idle_save_buffer(e: &mut Engine, this: Ptr<AnimIdle>, buffer: Ptr, _unused_1: u32) {
     for offset in [0x8u32, 0xc, 0x14] {
         e.call(
@@ -500,9 +502,8 @@ pub fn idle_save_buffer(e: &mut Engine, this: Ptr<AnimIdle>, buffer: Ptr, _unuse
 }
 
 // Typed from 00497c10
-/// Reads an idle's state, play type and section from a `BGSLoadGameBuffer` (`buffer`); a state 0
-/// becomes 1 and, in state 2 with a KF model, adds the idle's animation to `animation`. The map
-/// has no name for it.
+/// Reads an idle's state, play type and section from the `BGSLoadGameBuffer` `buffer`; a state 0
+/// becomes 1 and, in state 2 with a KF model, the idle's animation joins `animation`.
 pub fn idle_load_buffer(
     e: &mut Engine,
     this: Ptr<AnimIdle>,

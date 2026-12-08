@@ -54,7 +54,6 @@ const ANIMATION_CLEAR_GROUP: u32 = 0x0049_6080;
 const SEQUENCE_CLEAR_INTERPOLATORS: u32 = 0x004e_fa50;
 const SEQUENCE_RETARGET: u32 = 0x004e_edd0;
 const SEQUENCE_PREPARE: u32 = 0x004e_ee00;
-const SEQUENCE_ATTACH: u32 = 0x00a3_2c70;
 /// The KF model release (`0043bac0`), the queued model list test (`00493830`) and its pop front
 /// (`0063f7b0`).
 const KF_MODEL_RELEASE: u32 = 0x0043_bac0;
@@ -75,7 +74,6 @@ const SLOT_CONTROLLER_CLEAR: u32 = 0xc8;
 const ACTOR_IS_WEAPON_DRAWN: u32 = 0x008a_16d0;
 const ACTOR_START_ANIMATION: u32 = 0x008b_28c0;
 const DATA_HANDLER: u32 = 0x011c_3f2c;
-const ACTOR_PROCESS: u32 = 0x008d_8520;
 const SLOT_PROCESS_HELD_OBJECT: u32 = 0x3e8;
 /// The player singleton (`011dea3c`).
 const PLAYER_SINGLETON: u32 = 0x011d_ea3c;
@@ -118,9 +116,9 @@ pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
 
 // Typed from 00499160
 /// `Animation::ClearControllersInterpolators` (Xbox PDB), `__cdecl(node)`: for every controller
-/// of `node` (and recursively of its children), a controller of the `RTTI_CONTROLLER_KIND` kind
-/// gets its virtual slot 0xc8 called with (0, 0), and otherwise one of the
-/// `RTTI_CONTROLLER_FIRST` kind gets `00a30160`.
+/// of `node` and, recursively, its children, one of the `RTTI_CONTROLLER_KIND` kind gets its
+/// virtual slot 0xc8 called with (0, 0), and otherwise one of the `RTTI_CONTROLLER_FIRST` kind
+/// gets `00a30160`.
 pub fn clear_controllers_interpolators(e: &mut Engine, node: Ptr) {
     if node.is_null() {
         return;
@@ -242,7 +240,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
                     let root = pointer_get(e, a + Animation::pAnimRoot.off);
                     typed_call!(
                         FAMILY,
-                        SEQUENCE_ATTACH,
+                        0x00a3_2c70,
                         super::controller_sequence::fn_00a32c70(
                             e,
                             Ptr::new(sequence),
@@ -323,7 +321,7 @@ pub fn blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag: u8) {
     if drawn {
         let mut held = false;
         if flag != 0 && anim_action(e, actor) == 2 {
-            let process = typed_call!(leaf::FAMILY, ACTOR_PROCESS, leaf::word_at_68(e, actor));
+            let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
             if e.vcall(process, SLOT_PROCESS_HELD_OBJECT, &args![]).u32() != 0 {
                 held = true;
             }
@@ -363,7 +361,7 @@ pub fn blend_out(e: &mut Engine, this: Ptr<Animation>, slot: i32, flag: u8) {
         e.call(ANIMATION_CLEAR_GROUP, &args![this, slot, time]);
     }
     if start_held {
-        let process = typed_call!(leaf::FAMILY, ACTOR_PROCESS, leaf::word_at_68(e, actor));
+        let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         let held = e.vcall(process, SLOT_PROCESS_HELD_OBJECT, &args![]).u32();
         let group = e.call(SEQUENCE_OF_GROUP, &args![held]).u32();
         let mut group_type = group_kind(e, group);

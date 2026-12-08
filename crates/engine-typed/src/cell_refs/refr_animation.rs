@@ -28,7 +28,7 @@
 use super::load_3d::extra_list;
 use super::scene::get_3d;
 use super::{base_form, extra_list as extra_list_mod, is_actor, slot_3d, FAMILY};
-use crate::{ai, crt, dispatch, draw, extra_data, forms, game_update, scene};
+use crate::{ai, animation, crt, dispatch, draw, extra_data, forms, game_update, scene};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet;
@@ -201,7 +201,6 @@ const PLAYER_REFERENCE: u32 = 0x0047_b200;
 const MANAGER_ATTACH_WEAPON: u32 = 0x0087_b360;
 const ACTOR_ATTACH_WEAPON: u32 = 0x0057_1760;
 const ACTOR_NAME_TEXT: u32 = 0x0055_d520;
-const ANIMATION_SECOND: u32 = 0x0049_6940;
 const ACTOR_WEAPON_TEST: u32 = 0x008a_6970;
 const PLAYER_BIPED: u32 = 0x0095_0b00;
 const ACTOR_WEAPON_DRAWN: u32 = 0x008a_16d0;
@@ -970,7 +969,11 @@ fn actor_state(e: &mut Engine, this: u32, actor: u32, biped: u32, animation: u32
         if animation != 0 && held_at_8(e, animation) != 0 {
             let actor_process = process_of(e, actor);
             let first = held_at_8(e, animation);
-            let second = e.call(ANIMATION_SECOND, &args![animation]).u32();
+            let second = typed_call!(
+                crate::animation::FAMILY,
+                0x0049_6940,
+                animation::helpers::manager_of(e, Ptr::new(animation))
+            );
             e.vcall(actor_process, SLOT_PROCESS_ANIMATION, &args![second, first]);
         }
         if !loading(e) {

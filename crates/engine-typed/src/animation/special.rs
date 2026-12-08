@@ -15,21 +15,16 @@ use super::FAMILY;
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
+use crate::ai;
 
 /// The virtual slot a process sets the idle form with (+0x390).
 const SLOT_PROCESS_SET_IDLE: u32 = 0x390;
 /// `NiMemObject::operator new` (`00aa13e0`, the crt family's) and the idle's size.
-const NI_OPERATOR_NEW: u32 = 0x00aa_13e0;
 const IDLE_SIZE: u32 = 0x38;
 /// `NiPointer`'s constructor, set, copy and release (`00633c90` this family's, `0066b0d0` the
 /// scene family's, `006e5cc0`, `0045cec0` the dispatch family's).
-const NI_POINTER_INIT: u32 = 0x0063_3c90;
-const NI_POINTER_SET: u32 = 0x0066_b0d0;
-const NI_POINTER_COPY: u32 = 0x006e_5cc0;
-const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 /// The flag object (`011e07a8`) and its test (`0042ce10`).
 const FLAG_OBJECT_GLOBAL: u32 = 0x011e_07a8;
-const FLAG_OBJECT_CHECK: u32 = 0x0042_ce10;
 /// `Animation::AddAnimation` (`00490400`), `PlayGroup` (`00494740`), the idle's sequence
 /// (`00490e40`), the group byte speed (`00495520`), the sequence to group (`0048f7f0`) — not
 /// native.
@@ -38,25 +33,17 @@ const ANIMATION_PLAY_GROUP: u32 = 0x0049_4740;
 const IDLE_SEQUENCE: u32 = 0x0049_0e40;
 /// The anim group's id (`0047d3b0`) and the idle form's byte and word (`005ff770`,
 /// `004d8a00`).
-const ANIM_GROUP_ID: u32 = 0x0047_d3b0;
 const IDLE_FORM_BYTE: u32 = 0x005f_f770;
 const IDLE_FORM_WORD: u32 = 0x004d_8a00;
 /// The idle form an idle plays (`0055b980`) and the idle's actor set (`008d7dc0`).
-const IDLE_FORM_OF: u32 = 0x0055_b980;
 const IDLE_SET_ACTOR: u32 = 0x008d_7dc0;
 /// The idle's play type (`0084e3a0`, a leaf) and the word the idle's state is set with
 /// (`00403550`).
-const WORD_AT_C: u32 = 0x0084_e3a0;
-const IDLE_SET_WORD_8: u32 = 0x0040_3550;
 /// The sequence state (`008041a0`) and the controller manager's remove (`00a2ec50`).
-const SEQUENCE_STATE: u32 = 0x0080_41a0;
-const MANAGER_REMOVE_SEQUENCE: u32 = 0x00a2_ec50;
 /// The node test `00822510` (whether a node takes an object) of the last movement sequence.
-const NODE_ACCEPTS_OBJECT: u32 = 0x0082_2510;
 /// The replay delay list's push (`005ae3d0`), `operator new` (`00401000`, the crt family's) and
 /// the list node's 8 bytes.
 const SIMPLE_LIST_PUSH_BACK: u32 = 0x005a_e3d0;
-const OPERATOR_NEW: u32 = 0x0040_1000;
 /// The anim action set (`008a73e0`).
 const ACTOR_SET_ANIM_ACTION: u32 = 0x008a_73e0;
 /// The log (`005b5e40`) and the two "just started" strings.
@@ -66,19 +53,16 @@ const LOG_IDLE_FREE_JUST_STARTED: u32 = 0x0101_dd78;
 /// The map's operations (this family's `0049c390` and `0049c250`'s remove is the pathing
 /// family's obstacle cutter) and the animation's blend out, clear, special idle frees (this
 /// family's).
-const MAP_GET_AT: u32 = 0x0049_c390;
-const MAP_REMOVE_AT: u32 = 0x0049_c250;
 /// The VATS object (`011f2250`), read through the leaf `0044ddc0`.
 const VATS_OBJECT: u32 = 0x011f_2250;
 
 // Typed from 00497ca0
-/// `Animation::SpecialIdleQueue` (Xbox PDB): queues the idle form `idle_form` to play in
-/// section `section`. When an idle is already queued (`spAnimIdleQueued`, +0x124): maps section
-/// 0x14 to slot 1 and 0x15 to slot 4; when that idle's sequence is the current sequence of the
-/// slot, a sequence in state 2 or 5 means it just started (logs and gives up), otherwise blends
-/// the slot out; then moves the queued idle into the first free `spAnimIdleFreeWhenInactiveA`
-/// entry, or frees it (`AnimIdleFree`) when both are taken. Then builds the new idle (play type
-/// 1, no `load_kf` flag) and queues it. The compiler's exception frame is not translated.
+/// `Animation::SpecialIdleQueue` (Xbox PDB): queues the idle form `idle_form` in `section`.
+/// When an idle is already queued (+0x124): section 0x14 maps to slot 1 and 0x15 to slot 4; a
+/// sequence in state 2 or 5 that just started is logged and given up on, otherwise the slot
+/// blends out; then the queued idle moves into the first free `spAnimIdleFreeWhenInactiveA`
+/// entry, or is freed (`AnimIdleFree`) when both are taken. Then builds the new idle (play
+/// type 1, no `load_kf` flag) and queues it. The compiler's exception frame is not translated.
 pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, section: u32) {
     let a = this.addr();
     with_scope_guard(e, 0x125d, |e| {
@@ -101,7 +85,11 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
                 {
                     let idle = idle_in(e, this, Animation::spAnimIdle.off);
                     let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
-                    let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
+                    let state = typed_call!(
+                        crate::ai::FAMILY,
+                        0x0080_41a0,
+                        ai::actor_frame::generic_location(e, Ptr::new(sequence))
+                    );
                     if state == 2 || state == 5 {
                         let idle = idle_in(e, this, Animation::spAnimIdle.off);
                         let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
@@ -122,7 +110,7 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
             if pointer_get(e, first) == 0 {
                 typed_call!(
                     crate::ai::FAMILY,
-                    NI_POINTER_COPY,
+                    0x006e_5cc0,
                     crate::ai::movement::ni_pointer_assign(
                         e,
                         Ptr::new(first),
@@ -133,7 +121,7 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
             } else if pointer_get(e, first + 4) == 0 {
                 typed_call!(
                     crate::ai::FAMILY,
-                    NI_POINTER_COPY,
+                    0x006e_5cc0,
                     crate::ai::movement::ni_pointer_assign(
                         e,
                         Ptr::new(first + 4),
@@ -151,7 +139,7 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
         }
         let block = typed_call!(
             crate::crt::FAMILY,
-            NI_OPERATOR_NEW,
+            0x00aa_13e0,
             crate::crt::ni_file::allocate(e, IDLE_SIZE)
         );
         let mut idle = Ptr::<AnimIdle>::NULL;
@@ -168,20 +156,16 @@ pub fn special_idle_queue(e: &mut Engine, this: Ptr<Animation>, idle_form: Ptr, 
                 Ptr::NULL,
             );
         }
-        e.call(
-            NI_POINTER_SET,
-            &args![a + Animation::spAnimIdleQueued.off, idle],
-        );
+        pointer_assign(e, a + Animation::spAnimIdleQueued.off, idle.addr());
         true
     });
 }
 
 // Typed from 00497f20
-/// Builds an idle for `idle_form` and `actor` in section `section` as the animation's queued
-/// idle (`spAnimIdleQueued`, +0x128), with the play type `play_type`, which is forced to 3 for
-/// the sections 0, 1 and 0x14. Hands the idle form to the actor's process (virtual slot 0x390)
-/// and runs `00498290` on the animation. The map has no name for it. The compiler's exception
-/// frame is not translated.
+/// Builds an idle for `idle_form` and `actor` in `section` as the animation's queued idle
+/// (+0x128) with the play type `play_type`, forced to 3 for the sections 0, 1 and 0x14. Hands
+/// the idle form to the actor's process (virtual slot 0x390) and runs `00498290` on the
+/// animation. The compiler's exception frame is not translated.
 pub fn idle_queue_for_process(
     e: &mut Engine,
     this: Ptr<Animation>,
@@ -197,7 +181,7 @@ pub fn idle_queue_for_process(
         }
         let block = typed_call!(
             crate::crt::FAMILY,
-            NI_OPERATOR_NEW,
+            0x00aa_13e0,
             crate::crt::ni_file::allocate(e, IDLE_SIZE)
         );
         let mut idle = Ptr::<AnimIdle>::NULL;
@@ -213,10 +197,7 @@ pub fn idle_queue_for_process(
                 Ptr::new(this.addr()),
             );
         }
-        e.call(
-            NI_POINTER_SET,
-            &args![this.addr() + Animation::spAnimIdleQueued.off, idle],
-        );
+        pointer_assign(e, this.addr() + Animation::spAnimIdleQueued.off, idle.addr());
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         e.vcall(process, SLOT_PROCESS_SET_IDLE, &args![idle_form]);
         typed_call!(FAMILY, 0x0049_8290, idle_start(e, this));
@@ -241,7 +222,7 @@ pub fn special_idle_replace(
         let flag_object: u32 = e.global(FLAG_OBJECT_GLOBAL);
         let (load_kf, animation) = if typed_call!(
             crate::extra_data::FAMILY,
-            FLAG_OBJECT_CHECK,
+            0x0042_ce10,
             crate::extra_data::classes::flag_2_of_244(e, flag_object)
         ) {
             (1u8, Ptr::NULL)
@@ -250,7 +231,7 @@ pub fn special_idle_replace(
         };
         let block = typed_call!(
             crate::crt::FAMILY,
-            NI_OPERATOR_NEW,
+            0x00aa_13e0,
             crate::crt::ni_file::allocate(e, IDLE_SIZE)
         );
         let mut idle = Ptr::<AnimIdle>::NULL;
@@ -266,18 +247,15 @@ pub fn special_idle_replace(
                 animation,
             );
         }
-        e.call(
-            NI_POINTER_SET,
-            &args![this.addr() + Animation::spAnimIdleQueued.off, idle],
-        );
+        pointer_assign(e, this.addr() + Animation::spAnimIdleQueued.off, idle.addr());
         special_idle_replace_ov2(e, this);
     });
 }
 
 // Typed from 00498170
-/// `Animation::SpecialIdleReplace_ov2` (Xbox PDB): when the queued idle (`spAnimIdleQueued`) is
-/// loaded (state 1), adds its KF model to the animation (`AddAnimation(model, 0)`); if that
-/// worked, drops the queued idle and returns true, otherwise false.
+/// `Animation::SpecialIdleReplace_ov2` (Xbox PDB): when the queued idle (+0x124) is loaded
+/// (state 1), adds its KF model to the animation (`AddAnimation(model, 0)`); if that worked,
+/// drops the queued idle and answers true, otherwise false.
 pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let queued = Animation::spAnimIdleQueued.off;
     if idle_in(e, this, queued).addr() != 0 {
@@ -286,7 +264,7 @@ pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {
             let idle = idle_in(e, this, queued);
             let kf = typed_call!(
                 crate::distant_terrain::FAMILY,
-                IDLE_KF_MODEL,
+                0x006f_a820,
                 crate::distant_terrain::runs::held_at_10(e, idle.cast())
             );
             if e.call(ANIMATION_ADD_ANIMATION, &args![this, kf, 0u32])
@@ -301,11 +279,10 @@ pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {
 }
 
 /// `KFModel` the idle holds (`006fa820`).
-const IDLE_KF_MODEL: u32 = 0x006f_a820;
 
 // Typed from 004981f0
-/// `Animation::SpecialIdleLoaded` (Xbox PDB): whether the current idle (`spAnimIdle`, +0x124)
-/// exists and is loaded (state 1).
+/// `Animation::SpecialIdleLoaded` (Xbox PDB): the current idle (+0x124) exists and is loaded
+/// (state 1).
 pub fn special_idle_loaded(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let current = Animation::spAnimIdle.off;
     if idle_in(e, this, current).addr() == 0 {
@@ -364,7 +341,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let idle = idle_in(e, this, current);
     let kf = typed_call!(
         crate::distant_terrain::FAMILY,
-        IDLE_KF_MODEL,
+        0x006f_a820,
         crate::distant_terrain::runs::held_at_10(e, idle.cast())
     );
     let mut started = 0u32;
@@ -382,7 +359,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
             let idle = idle_in(e, this, current);
             let model = typed_call!(
                 crate::distant_terrain::FAMILY,
-                IDLE_KF_MODEL,
+                0x006f_a820,
                 crate::distant_terrain::runs::held_at_10(e, idle.cast())
             );
             let group = held_at_8(e, model);
@@ -423,17 +400,17 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
         if delay > 0 {
             let item = typed_call!(
                 crate::crt::FAMILY,
-                OPERATOR_NEW,
+                0x0040_1000,
                 crate::crt::crt_a::operator_new(e, 8u32)
             )
             .addr();
             e.with_stack(4, |e, cell| {
                 e.mem.set_u32(cell.addr(), item);
                 let idle = idle_in(e, this, current);
-                let form = e.call(IDLE_FORM_OF, &args![idle]).u32();
+                let form = word_at_2c(e, idle.addr());
                 e.mem.set_u32(item, form);
                 let idle = idle_in(e, this, current);
-                let form = e.call(IDLE_FORM_OF, &args![idle]).u32();
+                let form = word_at_2c(e, idle.addr());
                 let delay = e.call(IDLE_FORM_WORD, &args![form]).u16();
                 e.mem.set_f32(item + 4, delay as f32);
                 e.call(
@@ -450,16 +427,16 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let idle = idle_in(e, this, current);
     typed_call!(
         crate::cell_refs::FAMILY,
-        IDLE_SET_WORD_8,
+        0x0040_3550,
         crate::cell_refs::extra_list::set_next(e, idle.addr(), 3u32)
     );
     let idle = idle_in(e, this, current);
-    let play_type = typed_call!(leaf::FAMILY, WORD_AT_C, leaf::word_at_c(e, idle));
+    let play_type = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, idle));
     if play_type == 2 {
         special_idle_free(e, this, 1, 0);
     } else {
         let idle = idle_in(e, this, current);
-        if typed_call!(leaf::FAMILY, WORD_AT_C, leaf::word_at_c(e, idle)) == 3 {
+        if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, idle)) == 3 {
             special_idle_free(e, this, 1, 0);
         }
     }
@@ -467,8 +444,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
 }
 
 // Typed from 004985b0
-/// `Animation::SpecialIdlePlaying` (Xbox PDB): whether the current idle exists and is playing
-/// (state 2).
+/// `Animation::SpecialIdlePlaying` (Xbox PDB): the current idle exists and is playing (state 2).
 pub fn special_idle_playing(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let current = Animation::spAnimIdle.off;
     if idle_in(e, this, current).addr() == 0 {
@@ -479,8 +455,8 @@ pub fn special_idle_playing(e: &mut Engine, this: Ptr<Animation>) -> bool {
 }
 
 // Typed from 004985f0
-/// `Animation::SpecialIdleDonePlaying` (Xbox PDB): true when no idle is queued and either there
-/// is no current idle or it holds a sequence and is done (state 3).
+/// `Animation::SpecialIdleDonePlaying` (Xbox PDB): no idle is queued, and either there is no
+/// current idle or it holds a sequence that is done (state 3).
 pub fn special_idle_done_playing(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let current = Animation::spAnimIdle.off;
     if idle_in(e, this, Animation::spAnimIdleQueued.off).addr() != 0 {
@@ -513,7 +489,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
     let idle = pointer_get(e, idle_ref.addr());
     let kf = typed_call!(
         crate::distant_terrain::FAMILY,
-        IDLE_KF_MODEL,
+        0x006f_a820,
         crate::distant_terrain::runs::held_at_10(e, Ptr::new(idle))
     );
     let mut entry = 0u32;
@@ -524,20 +500,20 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
         e.mem.set_u32(cell, 0);
         typed_call!(
             FAMILY,
-            NI_POINTER_INIT,
+            0x0063_3c90,
             super::queued::pointer_init(e, Ptr::new(held), Ptr::NULL)
         );
         if kf != 0 && held_at_8(e, kf) != 0 {
             let group = held_at_8(e, kf);
             key = typed_call!(
                 crate::forms::FAMILY,
-                ANIM_GROUP_ID,
+                0x0047_d3b0,
                 crate::forms::actor_base_data::calc_level_max(e, group)
             );
             let map = e.get(this, Animation::pAnimSequenceMap).addr();
             typed_call!(
                 FAMILY,
-                MAP_GET_AT,
+                0x0049_c390,
                 super::sequence_map::get_at(e, Ptr::new(map), key, Ptr::new(cell))
             );
             entry = e.mem.u32(cell);
@@ -577,7 +553,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
                 let manager = pointer_get(e, a + Animation::spManager.off);
                 typed_call!(
                     FAMILY,
-                    MANAGER_REMOVE_SEQUENCE,
+                    0x00a2_ec50,
                     super::controller_manager::controller_manager_remove_sequence(
                         e,
                         Ptr::new(manager),
@@ -588,7 +564,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
                 let last = e.get(this, Animation::pLastMovementSequence).addr();
                 if typed_call!(
                     crate::scene::FAMILY,
-                    NODE_ACCEPTS_OBJECT,
+                    0x0082_2510,
                     crate::scene::frame::word_equals(e, Ptr::new(held), last)
                 ) != 0
                 {
@@ -598,7 +574,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
                 let manager = pointer_get(e, a + Animation::spManager.off);
                 typed_call!(
                     FAMILY,
-                    MANAGER_REMOVE_SEQUENCE,
+                    0x00a2_ec50,
                     super::controller_manager::controller_manager_remove_sequence(
                         e,
                         Ptr::new(manager),
@@ -614,7 +590,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
             let map = e.get(this, Animation::pAnimSequenceMap).addr();
             typed_call!(
                 crate::pathing::FAMILY,
-                MAP_REMOVE_AT,
+                0x0049_c250,
                 crate::pathing::obstacle_cutter::obstacle_map_remove_at(e, Ptr::new(map), key)
             );
             // The entry's scalar deleting destructor (slot 0, flags 1).
@@ -625,13 +601,13 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
             let map = e.get(this, Animation::pAnimSequenceMap).addr();
             typed_call!(
                 crate::pathing::FAMILY,
-                MAP_REMOVE_AT,
+                0x0049_c250,
                 crate::pathing::obstacle_cutter::obstacle_map_remove_at(e, Ptr::new(map), key)
             );
         }
         typed_call!(
             crate::dispatch::FAMILY,
-            NI_POINTER_RELEASE,
+            0x0045_cec0,
             crate::dispatch::refs::release_held(e, Ptr::new(held))
         );
     });
@@ -671,7 +647,11 @@ fn special_idle_blend_out(
             } else {
                 let idle = idle_in(e, this, field);
                 let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
-                let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
+                let state = typed_call!(
+                    crate::ai::FAMILY,
+                    0x0080_41a0,
+                    ai::actor_frame::generic_location(e, Ptr::new(sequence))
+                );
                 if state == 2 || state == 5 {
                     let idle = idle_in(e, this, field);
                     let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
@@ -709,7 +689,7 @@ fn special_idle_park_or_free(e: &mut Engine, this: Ptr<Animation>, field: u32, i
         if immediate == 0 && idle_in(e, this, place).addr() == 0 {
             typed_call!(
                 crate::ai::FAMILY,
-                NI_POINTER_COPY,
+                0x006e_5cc0,
                 crate::ai::movement::ni_pointer_assign(
                     e,
                     Ptr::new(this.addr() + place),
@@ -725,11 +705,11 @@ fn special_idle_park_or_free(e: &mut Engine, this: Ptr<Animation>, field: u32, i
 
 // Typed from 00498910
 /// `Animation::SpecialIdleFree` (Xbox PDB), `(free_queued, immediate)`: ends the current idle
-/// (`spAnimIdle`): blends its section out, or with `immediate` just forgets its sequence, and
-/// then parks it to wait for its sequence to stop or frees it. Stops (frees nothing more) with
-/// a log message when the idle's sequence just started. Then, when `free_queued` is set and an
-/// idle is queued, does the same for the queued idle (blending out with the slot instead of the
-/// raw section); otherwise the queued idle (or none) becomes the current idle.
+/// (`spAnimIdle`): blends its section out, or with `immediate` just forgets its sequence, then
+/// parks it to wait for its sequence to stop or frees it. Stops (frees nothing more) with a log
+/// message when the idle's sequence just started. Then, with `free_queued` and an idle queued,
+/// the same for the queued idle (blending out with the slot instead of the raw section);
+/// otherwise the queued idle (or none) becomes the current idle.
 pub fn special_idle_free(e: &mut Engine, this: Ptr<Animation>, free_queued: u8, immediate: u8) {
     let current = Animation::spAnimIdle.off;
     let queued = Animation::spAnimIdleQueued.off;
@@ -745,17 +725,21 @@ pub fn special_idle_free(e: &mut Engine, this: Ptr<Animation>, free_queued: u8, 
         }
         special_idle_park_or_free(e, this, queued, immediate);
     } else {
-        e.call(
-            NI_POINTER_COPY,
-            &args![this.addr() + current, this.addr() + queued],
+        typed_call!(
+            crate::ai::FAMILY,
+            0x006e_5cc0,
+            crate::ai::movement::ni_pointer_assign(
+                e,
+                Ptr::new(this.addr() + current),
+                Ptr::new(this.addr() + queued),
+            )
         );
-        e.call(NI_POINTER_SET, &args![this.addr() + queued, 0u32]);
+        pointer_assign(e, this.addr() + queued, 0);
     }
 }
 
 // Typed from 00498cf0
-/// The sequence of the current idle (`spAnimIdle`), or 0 without an idle; the map has no name
-/// for it.
+/// The sequence of the current idle (`spAnimIdle`), or 0 without an idle.
 pub fn idle_sequence_of(e: &mut Engine, this: Ptr<Animation>) -> Ptr {
     let current = Animation::spAnimIdle.off;
     if idle_in(e, this, current).addr() == 0 {
@@ -837,7 +821,11 @@ pub fn special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) -> bool {
         }
         let idle = idle_in(e, this, current);
         let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
-        let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
+        let state = typed_call!(
+            crate::ai::FAMILY,
+            0x0080_41a0,
+            ai::actor_frame::generic_location(e, Ptr::new(sequence))
+        );
         if state == 2 || state == 5 {
             return true;
         }
@@ -849,7 +837,11 @@ pub fn special_idle_working_ov3(e: &mut Engine, this: Ptr<Animation>) -> bool {
         }
         let idle = idle_in(e, this, queued);
         let sequence = e.call(IDLE_SEQUENCE, &args![idle]).u32();
-        let state = e.call(SEQUENCE_STATE, &args![sequence]).i32();
+        let state = typed_call!(
+            crate::ai::FAMILY,
+            0x0080_41a0,
+            ai::actor_frame::generic_location(e, Ptr::new(sequence))
+        );
         if state == 2 || state == 5 {
             return true;
         }
