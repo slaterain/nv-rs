@@ -6,6 +6,7 @@
 //! (`PlayerCharacter::compassTargets`) is walked in one place, `hostile_compass_actors`, which
 //! JohnnyGuitar's `IsHostileCompassTarget` (`hostile_compass_target`) reads too.
 
+use super::PLAYER;
 use crate::commands::{append_element, assign_array_result, create_array, Element, Handlers};
 use crate::systems::{form_id, list_items};
 use engine_core::prelude::*;
@@ -30,12 +31,11 @@ pub(crate) const IS_HOSTILES_NEARBY: u32 = 0x318f;
 pub(crate) const GET_COMPASS_HOSTILES: u32 = 0x319d;
 pub(crate) const SEND_TRESPASS_ALARM_ALT: u32 = 0x31a4;
 
-/// The player (`PlayerCharacter::GetSingleton`, `*011DEA3C`) and its compass's list
-/// (`PlayerCharacter::compassTargets`, +0xD48, a `tList<CompassTarget>*`).
-const PLAYER: u32 = 0x011d_ea3c;
-const COMPASS_TARGETS: u32 = 0xd48;
+/// The player's compass's list (`PlayerCharacter::compassTargets`, +0xD48, a
+/// `tList<CompassTarget>*`).
+pub(crate) const COMPASS_TARGETS: u32 = 0xd48;
 /// `PlayerCharacter::CompassTarget::isHostile` (+4; the actor is its first word).
-const TARGET_IS_HOSTILE: u32 = 4;
+pub(crate) const TARGET_IS_HOSTILE: u32 = 4;
 /// `ProcessLists::GetSingleton` (`0x11E0E80`).
 const PROCESS_LISTS: u32 = 0x011e_0e80;
 
@@ -95,7 +95,6 @@ const DEGREES_PER_RADIAN: f64 = 57.295_779_513;
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_gameplay.cpp:
 // IsHostileCompassTarget.
 /// Whether the actor is a hostile on the player's compass ([`hostile_compass_actors`]).
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn hostile_compass_target(e: &mut Engine, actor: u32) -> bool {
     hostile_compass_actors(e).contains(&actor)
 }
@@ -105,9 +104,12 @@ pub(crate) fn hostile_compass_target(e: &mut Engine, actor: u32) -> bool {
 // nvse/nvse/GameTypes.h: tList::Iterator.
 /// The actors of the player's compass targets marked hostile, in the list's order: from its head
 /// node up to the node `End` answers for (no node, or no item and no next; none for no list). A
-/// null entry is skipped (5.28 reads its `isHostile` unchecked).
+/// null entry is skipped (5.28 reads its `isHostile` unchecked), and so is a missing player.
 fn hostile_compass_actors(e: &Engine) -> Vec<u32> {
     let player = e.mem.u32(PLAYER);
+    if player == 0 {
+        return Vec::new();
+    }
     list_items(e, e.mem.u32(player + COMPASS_TARGETS))
         .into_iter()
         .filter(|&target| target != 0 && e.mem.u8(target + TARGET_IS_HOSTILE) != 0)

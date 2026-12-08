@@ -260,40 +260,13 @@ fn deactivate_all_highlights_alt(e: &mut Engine, w: &[u32]) -> Ret {
     e.call(DEACTIVATE_ALL_HIGHLIGHTS, w)
 }
 
-/// `PlayerCharacter::compassTargets` (+0xD48, a `tList<CompassTarget>*`); a `CompassTarget`'s
-/// actor (+0) and its hostile byte (+4).
-const COMPASS_TARGETS: u32 = 0xd48;
-const TARGET_HOSTILE: u32 = 4;
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_gameplay.cpp:
 // Cmd_IsCompassHostile_Execute.
-/// 1 when the player's compass holds the calling reference as a hostile target, else 0; echoed
-/// `IsCompassHostile >> %.f` in the console. The walk ends at a node with neither target nor next
-/// (`tList::Iterator::End`); JG reads through an empty target before a next node, which here is
-/// passed over, and through a missing player, which here answers 0.
+/// 1 when the player's compass holds the calling reference as a hostile target
+/// ([`compass::hostile_compass_target`]), else 0; echoed `IsCompassHostile >> %.f` in the console.
 fn is_compass_hostile(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
-    let player = e.mem.u32(PLAYER);
-    let mut hostile = false;
-    let mut node = if player == 0 {
-        0
-    } else {
-        e.mem.u32(player + COMPASS_TARGETS)
-    };
-    let mut walked = 0;
-    while node != 0 && nvse::invref::list_step(e, &mut walked) {
-        let (target, next) = (e.mem.u32(node), e.mem.u32(node + 4));
-        if target == 0 && next == 0 {
-            break;
-        }
-        if target != 0 && e.mem.u8(target + TARGET_HOSTILE) != 0 && e.mem.u32(target) == a.this_obj
-        {
-            hostile = true;
-            break;
-        }
-        node = next;
-    }
-    let result = f64::from(u8::from(hostile));
+    let result = f64::from(u8::from(compass::hostile_compass_target(e, a.this_obj)));
     a.set_result(e, result);
     console_echo(e, "IsCompassHostile >> %.f", &args![result]);
     handled(true)

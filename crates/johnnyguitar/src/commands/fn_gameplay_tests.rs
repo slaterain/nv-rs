@@ -3,6 +3,7 @@
 use super::*;
 use crate::systems::test_forms::*;
 use crate::test_support::{call, int, line, num, RESULT, SCRIPT};
+use compass::{COMPASS_TARGETS, TARGET_IS_HOSTILE};
 use npc_accuracy::{ACTOR_BASE, ACTOR_REF, COMBAT_STYLE, FACTION};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -299,7 +300,7 @@ fn the_highlights_are_the_games() {
 fn target(e: &mut Engine, actor: u32, hostile: bool) -> u32 {
     let t = e.mem.alloc(8);
     e.mem.set_u32(t, actor);
-    e.mem.set_u8(t + TARGET_HOSTILE, u8::from(hostile));
+    e.mem.set_u8(t + TARGET_IS_HOSTILE, u8::from(hostile));
     t
 }
 
