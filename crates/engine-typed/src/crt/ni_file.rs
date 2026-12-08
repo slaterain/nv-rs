@@ -12,7 +12,8 @@
 //!
 //! **Which thread.** The main thread and the loaders' threads, which read files. Integers, but for
 //! the performance counter frequency, which the exe loads with `FILD` and stores with `FSTP` as a
-//! float: one rounding from the exact 64-bit integer, which `i64 as f32` gives.
+//! float: one rounding from the exact 64-bit integer under the thread's control word, which
+//! `fild64(..).store32()` gives.
 
 use super::FAMILY;
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};

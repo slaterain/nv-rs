@@ -1,4 +1,4 @@
-//! TODO(scaffold) The differential tests of Gamebryo's system library natives in the C runtime family.
+//! The differential tests of Gamebryo's system library natives in the C runtime family.
 
 use engine as _;
 
