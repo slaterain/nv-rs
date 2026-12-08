@@ -33,10 +33,10 @@ use engine_core::abi::{Arg, Words};
 use engine_core::ptr::Ptr;
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
+use super::mesh_vectors::{capacity_of, check, checked, container, grown_capacity, size_of, Size};
 use super::FAMILY;
 
-/// The vector's container proxy, allocator, first, last and end pointers.
-const PROXY: u32 = 0;
+/// The vector's allocator, first, last and end pointers.
 const ALLOCATOR: u32 = 8;
 const FIRST: u32 = 0xc;
 const LAST: u32 = 0x10;
@@ -96,77 +96,10 @@ impl<const N: usize> Arg for ValueWords<N> {
     }
 }
 
-/// How an element count comes from a byte span: a signed shift for a power of two, a signed
-/// division otherwise.
-#[derive(Clone, Copy)]
-enum Span {
-    Shift(u32),
-    Divide(u32),
-}
-
-impl Span {
-    fn bytes(self) -> u32 {
-        match self {
-            Span::Shift(shift) => 1 << shift,
-            Span::Divide(size) => size,
-        }
-    }
-
-    fn count(self, span: u32) -> u32 {
-        match self {
-            Span::Shift(shift) => ((span as i32) >> shift) as u32,
-            Span::Divide(size) => ((span as i32) / size as i32) as u32,
-        }
-    }
-}
-
-const SPAN_20: Span = Span::Shift(5);
-const SPAN_2C: Span = Span::Divide(0x2c);
-const SPAN_34: Span = Span::Divide(0x34);
-const SPAN_38: Span = Span::Divide(0x38);
-
-/// A failed debug check when `ok` is false.
-fn check(e: &mut Engine, ok: bool) {
-    if !ok {
-        e.call(INVALID_PARAMETER, &[]);
-    }
-}
-
-/// The checked iterator made for `pointer` in the vector at `vector`: the vector not null and
-/// `first <= pointer <= last`. Answers the vector's proxy word.
-fn checked_iterator(e: &mut Engine, vector: u32, pointer: u32) -> u32 {
-    let ok = vector != 0
-        && e.mem.u32(vector.wrapping_add(FIRST)) <= pointer
-        && pointer <= e.mem.u32(vector.wrapping_add(LAST));
-    check(e, ok);
-    e.mem.u32(vector.wrapping_add(PROXY))
-}
-
-/// The vector's element count (last - first).
-fn size_of(e: &Engine, vector: u32, span: Span) -> u32 {
-    let last = e.mem.u32(vector.wrapping_add(LAST));
-    span.count(last.wrapping_sub(e.mem.u32(vector.wrapping_add(FIRST))))
-}
-
-/// The vector's capacity (end - first), 0 without storage.
-fn capacity_of(e: &Engine, vector: u32, span: Span) -> u32 {
-    let first = e.mem.u32(vector.wrapping_add(FIRST));
-    if first == 0 {
-        return 0;
-    }
-    span.count(e.mem.u32(vector.wrapping_add(END)).wrapping_sub(first))
-}
-
-/// The capacity `_Insert_n` grows to: half as much again, 0 when that passes `maximum`, and at
-/// least `needed`.
-fn grown_capacity(capacity: u32, maximum: u32, needed: u32) -> u32 {
-    let grown = if maximum.wrapping_sub(capacity >> 1) < capacity {
-        0
-    } else {
-        (capacity >> 1).wrapping_add(capacity)
-    };
-    grown.max(needed)
-}
+const SIZE_20: Size = Size::Shift(5);
+const SIZE_2C: Size = Size::Divide(0x2c);
+const SIZE_34: Size = Size::Divide(0x34);
+const SIZE_38: Size = Size::Divide(0x38);
 
 /// `std::string::assign(other, 0, npos)` of the string at `to` from the one at `from`.
 fn assign_string(e: &mut Engine, to: u32, from: u32) {
@@ -179,14 +112,6 @@ fn copy_words(e: &mut Engine, to: u32, from: u32, count: u32) {
     for at in (0..count).map(|i| 4 * i) {
         let word = e.mem.u32(from.wrapping_add(at));
         e.mem.set_u32(to.wrapping_add(at), word);
-    }
-}
-
-/// The container a checked iterator's proxy names (its first word), 0 without a proxy.
-fn container(e: &Engine, iterator: u32) -> u32 {
-    match e.mem.u32(iterator) {
-        0 => 0,
-        proxy => e.mem.u32(proxy),
     }
 }
 
@@ -273,7 +198,7 @@ pub fn advance_34(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// proxy, where pointer, count, the value's address), the iterator's `+=` (iterator, count) and
 /// the range `erase` (vector, result, first proxy, first pointer, last proxy, last pointer).
 struct Resize {
-    span: Span,
+    span: Size,
     insert: fn(&mut Engine, Ptr, u32, u32, u32, u32),
     advance: fn(&mut Engine, Ptr, u32),
     erase: fn(&mut Engine, Ptr, Ptr, u32, u32, u32, u32),
@@ -286,7 +211,7 @@ fn resize_with(e: &mut Engine, this: Ptr, count: u32, value: u32, shape: &Resize
     let vector = this.addr();
     if size_of(e, vector, shape.span) < count {
         let last = e.mem.u32(vector.wrapping_add(LAST));
-        let proxy = checked_iterator(e, vector, last);
+        let proxy = checked(e, vector, last);
         let missing = count.wrapping_sub(size_of(e, vector, shape.span));
         (shape.insert)(e, this, proxy, last, missing, value);
         return;
@@ -295,9 +220,9 @@ fn resize_with(e: &mut Engine, this: Ptr, count: u32, value: u32, shape: &Resize
         return;
     }
     let last = e.mem.u32(vector.wrapping_add(LAST));
-    let end_proxy = checked_iterator(e, vector, last);
+    let end_proxy = checked(e, vector, last);
     let first = e.mem.u32(vector.wrapping_add(FIRST));
-    let begin_proxy = checked_iterator(e, vector, first);
+    let begin_proxy = checked(e, vector, first);
     e.with_stack(0x10, |e, frame| {
         let iterator = frame.addr();
         let result = iterator + 8;
@@ -347,7 +272,7 @@ pub fn resize_20_default(e: &mut Engine, this: Ptr, count: u32) {
 /// (`00ac0b80`) and the erase (`00abb280`); then the value's string is destroyed.
 pub fn resize_20(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<8>) {
     let shape = Resize {
-        span: SPAN_20,
+        span: SIZE_20,
         insert: |e, this, proxy, at, count, value| {
             typed_call!(
                 FAMILY,
@@ -374,7 +299,7 @@ pub fn resize_20(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<8>) {
 /// destroyed.
 pub fn resize_2c(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<11>) {
     let shape = Resize {
-        span: SPAN_2C,
+        span: SIZE_2C,
         insert: |e, this, proxy, at, count, value| {
             typed_call!(
                 FAMILY,
@@ -401,7 +326,7 @@ pub fn resize_2c(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<11>) {
 /// where it lies.
 pub fn resize_34(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<13>) {
     let shape = Resize {
-        span: SPAN_34,
+        span: SIZE_34,
         insert: |e, this, proxy, at, count, value| {
             typed_call!(
                 FAMILY,
@@ -428,7 +353,7 @@ pub fn resize_34(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<13>) {
 /// where it lies.
 pub fn resize_38(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<14>) {
     let shape = Resize {
-        span: SPAN_38,
+        span: SIZE_38,
         insert: |e, this, proxy, at, count, value| {
             typed_call!(
                 FAMILY,
@@ -461,8 +386,8 @@ fn erase_range(
     finish: impl FnOnce(&mut Engine, u32),
 ) -> Ptr {
     let vector = this.addr();
-    let first_proxy = checked_iterator(e, vector, first);
-    let last_proxy = checked_iterator(e, vector, last);
+    let first_proxy = checked(e, vector, first);
+    let last_proxy = checked(e, vector, last);
     e.with_stack(0x10, |e, frame| {
         let from = frame.addr();
         let to = from + 8;
@@ -654,7 +579,7 @@ type FillFn = fn(&mut Engine, u32, u32, u32, u32);
 /// backward assignment (first, last, end) and the assignment of the value's temporary over a
 /// range (first, last, temporary).
 struct Insert {
-    span: Span,
+    span: Size,
     maximum: u32,
     allocate: u32,
     copy: CopyFn,
@@ -809,7 +734,7 @@ fn destroy_old(e: &mut Engine, vector: u32, bytes: u32, elements: &Elements) {
 /// value's word and a copy of its string, assigned to each element in place.
 pub fn insert_20(e: &mut Engine, this: Ptr, _where_proxy: u32, at: u32, count: u32, value: u32) {
     let shape = Insert {
-        span: SPAN_20,
+        span: SIZE_20,
         maximum: 0x07ff_ffff,
         allocate: ALLOCATE_20,
         copy: |e, first, last, to, allocator| {
@@ -875,7 +800,7 @@ pub fn insert_20(e: &mut Engine, this: Ptr, _where_proxy: u32, at: u32, count: u
 /// copy-constructed (`00ac04c0`), assigned over the range (`00ac1600`) and its string destroyed.
 pub fn insert_2c(e: &mut Engine, this: Ptr, _where_proxy: u32, at: u32, count: u32, value: u32) {
     let shape = Insert {
-        span: SPAN_2C,
+        span: SIZE_2C,
         maximum: 0x05d1_745d,
         allocate: ALLOCATE_2C,
         copy: |e, first, last, to, allocator| {
@@ -951,7 +876,7 @@ pub fn insert_34(e: &mut Engine, this: Ptr, _where_proxy: u32, at: u32, count: u
         )
     };
     let shape = Insert {
-        span: SPAN_34,
+        span: SIZE_34,
         maximum: 0x04ec_4ec4,
         allocate: ALLOCATE_34,
         copy: |e, first, last, to, allocator| {
@@ -1012,7 +937,7 @@ pub fn insert_38(e: &mut Engine, this: Ptr, _where_proxy: u32, at: u32, count: u
         )
     };
     let shape = Insert {
-        span: SPAN_38,
+        span: SIZE_38,
         maximum: 0x0492_4924,
         allocate: ALLOCATE_38,
         copy: |e, first, last, to, allocator| {
@@ -1190,7 +1115,7 @@ pub fn assign_all_34(e: &mut Engine, first: u32, last: u32, value: u32) {
 fn assign_forward(
     e: &mut Engine,
     (first, last, destination): (u32, u32, u32),
-    span: Span,
+    span: Size,
     assign: fn(&mut Engine, u32, u32),
 ) -> u32 {
     let bytes = span.bytes();
@@ -1212,7 +1137,7 @@ fn assign_forward(
 fn assign_backward(
     e: &mut Engine,
     (first, last, destination): (u32, u32, u32),
-    span: Span,
+    span: Size,
     assign: fn(&mut Engine, u32, u32),
 ) -> u32 {
     let bytes = span.bytes();
@@ -1238,7 +1163,7 @@ pub fn assign_forward_20(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_forward(e, (first, last, destination), SPAN_20, assign_element_20)
+    assign_forward(e, (first, last, destination), SIZE_20, assign_element_20)
 }
 
 // Typed from 00ac1810
@@ -1252,7 +1177,7 @@ pub fn assign_forward_2c(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_forward(e, (first, last, destination), SPAN_2C, assign_element_2c)
+    assign_forward(e, (first, last, destination), SIZE_2C, assign_element_2c)
 }
 
 // Typed from 00ac18c0
@@ -1266,7 +1191,7 @@ pub fn assign_forward_34(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_forward(e, (first, last, destination), SPAN_34, assign_element_34)
+    assign_forward(e, (first, last, destination), SIZE_34, assign_element_34)
 }
 
 // Typed from 00ac1980
@@ -1280,7 +1205,7 @@ pub fn assign_forward_38(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_forward(e, (first, last, destination), SPAN_38, assign_element_38)
+    assign_forward(e, (first, last, destination), SIZE_38, assign_element_38)
 }
 
 // Typed from 00ac3030
@@ -1295,7 +1220,7 @@ pub fn assign_backward_20(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_backward(e, (first, last, destination), SPAN_20, assign_element_20)
+    assign_backward(e, (first, last, destination), SIZE_20, assign_element_20)
 }
 
 // Typed from 00ac30c0
@@ -1309,7 +1234,7 @@ pub fn assign_backward_2c(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_backward(e, (first, last, destination), SPAN_2C, assign_element_2c)
+    assign_backward(e, (first, last, destination), SIZE_2C, assign_element_2c)
 }
 
 // Typed from 00ac3170
@@ -1323,7 +1248,7 @@ pub fn assign_backward_34(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_backward(e, (first, last, destination), SPAN_34, assign_element_34)
+    assign_backward(e, (first, last, destination), SIZE_34, assign_element_34)
 }
 
 // Typed from 00ac3230
@@ -1337,7 +1262,7 @@ pub fn assign_backward_38(
     _tag_5: u32,
     _tag_6: u32,
 ) -> u32 {
-    assign_backward(e, (first, last, destination), SPAN_38, assign_element_38)
+    assign_backward(e, (first, last, destination), SIZE_38, assign_element_38)
 }
 
 // Typed from 00ac1580

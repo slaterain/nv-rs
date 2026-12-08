@@ -81,7 +81,7 @@ const LENGTH_ERROR_THROW_INFO: u32 = 0x0114_0cb0;
 
 /// How an element count comes from a byte span: a signed shift or a signed division.
 #[derive(Clone, Copy)]
-enum Size {
+pub(super) enum Size {
     Shift(u32),
     Divide(u32),
 }
@@ -92,14 +92,14 @@ const TRIPLES: Size = Size::Divide(0xc);
 const QUADS: Size = Size::Shift(4);
 
 impl Size {
-    fn bytes(self) -> u32 {
+    pub(super) fn bytes(self) -> u32 {
         match self {
             Size::Shift(shift) => 1 << shift,
             Size::Divide(size) => size,
         }
     }
 
-    fn count(self, span: u32) -> u32 {
+    pub(super) fn count(self, span: u32) -> u32 {
         match self {
             Size::Shift(shift) => ((span as i32) >> shift) as u32,
             Size::Divide(size) => (span as i32).wrapping_div(size as i32) as u32,
@@ -124,7 +124,7 @@ fn clear_pointers(e: &mut Engine, vector: u32) {
 }
 
 /// A failed debug check when `ok` is false.
-fn check(e: &mut Engine, ok: bool) {
+pub(super) fn check(e: &mut Engine, ok: bool) {
     if !ok {
         e.call(INVALID_PARAMETER, &[]);
     }
@@ -132,19 +132,19 @@ fn check(e: &mut Engine, ok: bool) {
 
 /// The checked iterator the exe makes for `pointer` in the vector at `vector`: the pointer must lie
 /// within its elements (`first <= pointer <= last`, the vector not null). Answers the proxy word.
-fn checked(e: &mut Engine, vector: u32, pointer: u32) -> u32 {
+pub(super) fn checked(e: &mut Engine, vector: u32, pointer: u32) -> u32 {
     let ok = vector != 0 && field(e, vector, FIRST) <= pointer && pointer <= field(e, vector, LAST);
     check(e, ok);
     field(e, vector, PROXY)
 }
 
 /// The vector's size (last minus first, in elements).
-fn size_of(e: &Engine, vector: u32, size: Size) -> u32 {
+pub(super) fn size_of(e: &Engine, vector: u32, size: Size) -> u32 {
     size.count(field(e, vector, LAST).wrapping_sub(field(e, vector, FIRST)))
 }
 
 /// The vector's capacity (end minus first, in elements), 0 without storage.
-fn capacity_of(e: &Engine, vector: u32, size: Size) -> u32 {
+pub(super) fn capacity_of(e: &Engine, vector: u32, size: Size) -> u32 {
     let first = field(e, vector, FIRST);
     if first == 0 {
         return 0;
@@ -154,7 +154,7 @@ fn capacity_of(e: &Engine, vector: u32, size: Size) -> u32 {
 
 /// The capacity the insert grows to: half as much again, none when that passes the maximum, and
 /// at least `needed`.
-fn grown_capacity(capacity: u32, maximum: u32, needed: u32) -> u32 {
+pub(super) fn grown_capacity(capacity: u32, maximum: u32, needed: u32) -> u32 {
     let grown = if maximum.wrapping_sub(capacity >> 1) < capacity {
         0
     } else {
@@ -299,7 +299,7 @@ pub fn iterators_differ(e: &mut Engine, this: Ptr, other: Ptr) -> u32 {
 }
 
 /// The container a checked iterator's proxy names: the word the proxy points at, 0 without one.
-fn container(e: &Engine, iterator: u32) -> u32 {
+pub(super) fn container(e: &Engine, iterator: u32) -> u32 {
     let proxy = e.mem.u32(iterator);
     if proxy != 0 {
         e.mem.u32(proxy)
