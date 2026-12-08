@@ -10,11 +10,11 @@
 //! the texture calls in the recordings of Doc's house). The caller says which ([`Precision`]).
 //!
 //! The pieces, each translated from the 32-bit DLL (internal; `dxt`, `filter`, `num` are public
-//! only for the verification tools): reading a DDS file (`dds`), the texture format D3DX picks
-//! from what the device takes (`device`), a format's pixels to and from D3DX's working colour
-//! (`pixel`), D3DX's DXT1/3/5 block decoder and encoder (`dxt`), its box filter for the mip
-//! levels it makes (`filter`), what the create calls do with all of it (`load`), and the DLL's
-//! arithmetic: x87 at either precision, what it keeps in registers and what it stores, its
+//! only for the verification tools): reading a DDS file (`dds`) and a TGA file (`tga`), the texture
+//! format D3DX picks from what the device takes (`device`), a format's pixels to and from D3DX's
+//! working colour (`pixel`), D3DX's DXT1/3/5 block decoder and encoder (`dxt`), its box filter for
+//! the mip levels it makes (`filter`), what the create calls do with all of it (`load`), and the
+//! DLL's arithmetic: x87 at either precision, what it keeps in registers and what it stores, its
 //! operation order, and the truncating rounding its encoders run under (`num`).
 //!
 //! Checked (2026-11-08): all 21,776 textures of the game's archives give the bytes the 32-bit DLL
@@ -41,13 +41,27 @@
 //! wrapped, mirrored in a cube map); checked against the DLL at both precisions
 //! (`data/npot_32bit*.tsv`, 12 of whose 16 files the DLL makes differently at 24 and 53 bits).
 //!
-//! What D3DX also does and this crate does not (yet) is [`Error::NotProvided`]: image files
-//! other than DDS, volume textures, and DDS pixel formats other than DXT1/3/5, A8R8G8B8,
-//! X8R8G8B8, R8G8B8, A4R4G4B4 and the ones above, each with its kind ([`Untranslated`]). None of
-//! the game's textures needs them. DDS files whose FourCC D3DX's DDS table does not have (ATI1,
-//! ATI2/BC5, DX10) are refused by the DLL itself (`D3DXERR_INVALIDDATA`), and so here. Cube maps
-//! whose faces are not square (no real one; D3DX would square them into cubes of gigabytes) and
-//! textures past 2 GiB (more than the 32-bit DLL can allocate) are [`Untranslated::Size`].
+//! Mods' TGA files and A8B8G8R8 (2026-12-06): D3DX reads a TGA file whatever its name, so a TGA
+//! named `.dds` is one; its TGA reader (`tga`) takes uncompressed and RLE files of true colour at
+//! 32, 24, 16 and 15 bits (A8R8G8B8 whatever the attribute bits say, R8G8B8, A1R5G5B5 or
+//! X1R5G5B5) and grey (L8), either origin and direction, into one level the create calls treat as
+//! a DDS file's; and DDS files of A8B8G8R8 (its codec and the box filter's integer path), which the
+//! reference GPU does not take: D3DX reads them into A8R8G8B8. Checked against the DLL at both
+//! precisions on synthetic files (`data/tga_32bit*.tsv`, `data/abgr_32bit*.tsv`: image info,
+//! levels, formats and bytes; A8B8G8R8 on the reference device and on one that takes it), captured
+//! under Wine with the 32-bit DLL through `d3dx-measure serve proxy` on the reference device's
+//! formats (the same captures reproduce `formats_32bit*.tsv`, `npot_32bit*.tsv` and
+//! `synthetic_32bit*.tsv` byte for byte); and by hand on a mod list's 760 TGA files and 204
+//! A8B8G8R8 ones, all the DLL's at both precisions.
+//!
+//! What D3DX also does and this crate does not (yet) is [`Error::NotProvided`]: image files other
+//! than DDS and TGA, colour-mapped TGA files (D3DX's palette), volume textures, and DDS pixel
+//! formats other than DXT1/3/5, A8R8G8B8, X8R8G8B8, R8G8B8, A4R4G4B4, A8B8G8R8 and the ones above,
+//! each with its kind ([`Untranslated`]). None of the game's textures needs them. DDS files whose
+//! FourCC D3DX's DDS table does not have (ATI1, ATI2/BC5, DX10) are refused by the DLL itself
+//! (`D3DXERR_INVALIDDATA`), and so here. Cube maps whose faces are not square (no real one; D3DX
+//! would square them into cubes of gigabytes) and textures past 2 GiB (more than the 32-bit DLL can
+//! allocate) are [`Untranslated::Size`].
 //!
 //! Speed (2026-11-08, all the game's textures, `d3dx-tex-verify --time` against the 64-bit DLL
 //! creating on a real device and reading back): on one core about 10% faster than the 64-bit DLL
@@ -69,6 +83,7 @@ pub mod num;
 pub(crate) mod pixel;
 #[doc(hidden)]
 pub mod synthetic;
+mod tga;
 mod triangle;
 
 #[doc(hidden)]
