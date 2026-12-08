@@ -3007,8 +3007,10 @@ mod tests {
         }
     }
 
-    /// An exact operation leaves the precision flag clear even when the host's FPU has its own
-    /// precision flag set (here by storing pi as a float), and an inexact one raises it.
+    /// A clear also clears the host FPU's own precision flag (raised here by storing pi as a
+    /// float); exact operations leave the flag clear and an inexact one raises it. The flag then
+    /// survives the FPU's reinitialisation in `FPREM`'s clean run and in an out-of-range sine's
+    /// reset.
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn the_precision_flag_is_the_operations_own() {
@@ -3024,11 +3026,24 @@ mod tests {
             )
         }
         x87_set_precision_flag(false);
+        assert!(!x87_precision_flag(), "the clear left the host's flag set");
         assert_eq!(x87_fadd(ext(1.0), ext(2.0)).store64(), 3.0);
         assert_eq!(X87Ext::load64(0.25).store64(), 0.25);
         assert!(!x87_precision_flag());
         x87_fdiv(ext(1.0), ext(3.0)).store64();
         assert!(x87_precision_flag());
+        let _ = x87_fprem(ext(7.0), ext(3.0));
+        assert!(
+            x87_precision_flag(),
+            "FPREM's reinitialisation lost the flag"
+        );
+        x87_set_precision_flag(false);
+        x87_fdiv(ext(1.0), ext(3.0)).store64();
+        assert_eq!(x87_fsincos32(0x5f80_0000), (0xffc0_0000, 0x5f80_0000));
+        assert!(
+            x87_precision_flag(),
+            "the out-of-range sine's reset lost the flag"
+        );
         x87_set_precision_flag(false);
     }
 }
