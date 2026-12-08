@@ -842,7 +842,6 @@ const IN_PLACE: &[u32] = &[
 
 /// The other families' typed callees, by address in these tests (stand-ins or their translations).
 const BY_ADDRESS: &[u32] = &[
-    0x0056_7490,
     0x0043_d4d0,
     0x0040_fc90,
     0x0044_edb0,

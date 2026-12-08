@@ -12605,13 +12605,6 @@ fn xs_remove_head(e: &mut Engine, a: &[u32]) -> Ret {
 /// The forms, save and magic families' functions the save and load functions call as typed calls, which
 /// stand in here (so by address).
 const XS_TYPED_STAND_INS: &[u32] = &[
-    0x0040_1020,
-    0x0095_0bb0,
-    0x0044_0490,
-    0x0043_d410,
-    0x00a5_9c60,
-    0x0093_06d0,
-    0x0063_3c90,
     0x0048_39c0,
     0x0044_a670,
     0x004f_d3e0,
@@ -12650,64 +12643,6 @@ const XS_IN_PLACE: &[u32] = &[
 ];
 
 /// The save and load world's stand-ins.
-/// The C runtime's thread block `atof` finds (as `typed_forms.rs` builds it): `TlsGetValue` answers
-/// an FLS getter that hands out the block; `GetLastError` and `SetLastError` keep nothing; its
-/// locale info is the global one.
-fn xs_crt_thread(e: &mut Engine) {
-    const AREA: u32 = 0x0304_0000;
-    const LOCALE: u32 = AREA + 0x400;
-    const FLS_GETTER: u32 = 0x00ff_e000;
-    for page in [0x011c_1000, 0x011c_2000, AREA] {
-        e.map(page, 0x1000);
-    }
-    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
-    e.register(FLS_GETTER, |_, _| ret(AREA));
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.mem.set_u32(AREA + 0x6c, LOCALE);
-    e.mem.set_u32(AREA + 0x70, 2);
-    e.mem.set_u32(0x011c_23f8, LOCALE);
-    e.mem.set_u32(LOCALE + 0xc8, LOCALE + 0x100);
-}
-
-/// What the reference's scale setter (`00567490`, run as itself on a loaded scale) calls: its gate
-/// (`00444ed0`, a coin, so it stops early or goes on), the scrap heap's text block, `sprintf` doing what the C
-/// library does for `"%.2f"` (`atof` runs as itself), the node and controller calls marked, and the
-/// exe's limits (0.01 and 10.0, as doubles and floats) and alignment.
-fn xs_set_scale_stand_ins(e: &mut Engine) {
-    for page in [0x0101_6000, 0x0101_7000, 0x0102_0000, 0x010a_2000] {
-        e.map(page, 0x1000);
-    }
-    e.mem.set_u64(0x0101_6408, 0x3f84_7ae1_4000_0000);
-    e.mem.set_u32(0x0101_3ea4, 0x3c23_d70a);
-    e.mem.set_f64(0x0102_0758, 10.0);
-    e.mem.set_u32(0x0101_7b78, 10.0f32.to_bits());
-    e.mem.set_u32(0x010a_2720, 4);
-    macro_rules! with {
-        ($f:ident: $($a:expr),* $(,)?) => { $( e.register($a, $f::<$a>); )* };
-    }
-    with!(xs_hit:
-        0x0040_1020, 0x00aa_42e0, 0x00aa_5610, 0x0044_0490, 0x0043_d410, 0x00a5_9c60, 0x0096_2450,
-        0x0063_3c90,
-    );
-    with!(xs_pick: 0x0095_0bb0, 0x0093_06d0);
-    e.register(0x00aa_54a0, |e, _| {
-        xs_mark(e, 0x00aa_54a0);
-        let b = e.mem.alloc(0x20);
-        for i in 0..0x20 {
-            e.mem.set_u8(b + i, 0x6b);
-        }
-        ret(b)
-    });
-    xs_crt_thread(e);
-    e.register(0x0040_6d00, |e, a| {
-        xs_mark(e, 0x0040_6d00);
-        let value = f64::from_bits(u64::from(a[3]) | u64::from(a[4]) << 32);
-        e.mem.set_cstr(a[0], format!("{value:.2}").as_bytes());
-        Ret::default()
-    });
-}
-
 fn xs_stand_ins(e: &mut Engine) {
     e.register(XS_SLOT_FN, xs_slot);
     e.register(XS_BUFFER_FNS[0], answer_of::<0x40>);
@@ -12733,7 +12668,7 @@ fn xs_stand_ins(e: &mut Engine) {
     }
     with!(xs_hit:
         0x0043_a8f0, 0x0043_a930, 0x0043_a9a0, 0x0083_f280, 0x0083_f3e0, 0x0083_f680, 0x0042_5ff0,
-        0x0054_ddd0, 0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0086_5e70,
+        0x0054_ddd0, 0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0056_7490, 0x0086_5e70,
         0x0086_5f20, 0x0086_5ff0, 0x0086_5f60, 0x0086_5db0, 0x0086_5df0, 0x0086_cf00, 0x0084_5cc0,
         0x005a_e3d0, 0x009a_5f90, 0x009a_5ff0, 0x0043_5e40, 0x005a_9db0, 0x005a_9f20, 0x005a_8b80,
         0x005a_8bc0, 0x005a_bf60, 0x005a_a090, 0x0047_5920, 0x0047_59a0, 0x0040_a1e0, 0x0082_54c0,
@@ -12743,8 +12678,7 @@ fn xs_stand_ins(e: &mut Engine) {
         0x004d_1440, 0x004d_1610, 0x004d_1960, 0x0067_77b0, 0x009e_b9c0, 0x0093_6a20, 0x0047_e340,
         0x0047_cdb0,
     );
-    with!(xs_coin: 0x0042_5fd0, 0x0044_4ed0);
-    xs_set_scale_stand_ins(e);
+    with!(xs_coin: 0x0042_5fd0);
     with!(xs_pick: 0x0085_a240, 0x0047_7bc0, 0x0097_24e0, 0x0066_e330, 0x004b_f220);
     with!(xs_object: 0x008c_6ca0, 0x0067_0b90, 0x0047_d130);
     with!(xs_built: 0x0043_a160, 0x0083_da50, 0x0043_7c10, 0x0060_1170, 0x005f_7230);
@@ -13411,9 +13345,7 @@ fn the_save_and_load_worlds_reach_every_branch() {
             0x0054_ca90,
             0x0054_8230,
             0x005f_36f0,
-            0x0044_4ed0,
-            0x00aa_54a0,
-            0x0040_6d00,
+            0x0056_7490,
             0x0085_a240,
             0x0042_5fd0,
             0x0085_79e0,

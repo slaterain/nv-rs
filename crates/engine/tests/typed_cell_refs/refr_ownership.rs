@@ -5,16 +5,15 @@
 //! with a base form (none, an NPC, a creature, a faction, types 0x1c, 0x15, 4 or another), a scale,
 //! a parent cell or none, a link to another of the three (or an empty link, or none), the words its
 //! extra data list's getters answer (script, locals, owner, global, rank, zone, actor cause), and
-//! the answers of its slots and stand-ins (actor, actor base, 3D, furniture, world space, the scale
-//! gate, the character controller, the player's two 3Ds and level). Two encounter zones (owner,
+//! the answers of its slots and stand-ins (actor, actor base, furniture, world space, the player's
+//! level). Two encounter zones (owner,
 //! signed rank byte, level word and its fallback), cells and world spaces with their owner, global,
 //! rank and zone, the default zone, the player (one of the three) and `GetCalcLevel`'s counter and
 //! settings around its limit vary by seed.
 //!
 //! What stands in: the extra data list's getters and setters (a setter keeps its word where the
-//! getter reads it), every function with no native body, the forms' faction tests, the scale
-//! setter's scrap heap, text and node calls, and every virtual slot but the actor test's two exe
-//! bodies.
+//! getter reads it), every function with no native body, the forms' faction tests, and every
+//! virtual slot but the actor test's two exe bodies.
 
 use super::{answer_of, float_ret, ret, Draw};
 use engine_core::prelude::*;
@@ -26,15 +25,12 @@ const R_CONTROL: u32 = 0x0341_0000;
 const DEFAULT_ZONE_AT: u32 = R_CONTROL;
 const SETTING_LIMIT: u32 = R_CONTROL + 0x10;
 const SETTING_RESTART: u32 = R_CONTROL + 0x20;
-const MANAGER: u32 = R_CONTROL + 0x40;
-const HEAP: u32 = R_CONTROL + 0x80;
 
 const SIZE: u32 = 0x140;
 const BASE: u32 = 0x20;
 const SCALE: u32 = 0x3c;
 const CELL: u32 = 0x40;
 const LIST: u32 = 0x44;
-const PROCESS: u32 = 0x68;
 /// The extra data list's words (from the list).
 const L_SCRIPT: u32 = 0x60;
 const L_LOCALS: u32 = 0x64;
@@ -46,14 +42,9 @@ const L_CAUSE: u32 = 0x78;
 /// The answers of the reference's slots and stand-ins.
 const A_IS_ACTOR: u32 = 0x100;
 const A_ACTOR_BASE: u32 = 0x104;
-const A_3D: u32 = 0x108;
 const A_LINK: u32 = 0x10c;
 const A_FURNITURE: u32 = 0x110;
 const A_WORLD: u32 = 0x114;
-const A_GATE: u32 = 0x118;
-const A_CONTROLLER: u32 = 0x11c;
-const A_3D_THIRD: u32 = 0x120;
-const A_3D_FIRST: u32 = 0x124;
 const A_LEVEL: u32 = 0x128;
 /// A form's type, faction flags (+0x34), its NPC data's evil answer (+0x38), the NPC scale (+0x10)
 /// and the creature scale (+0x13c).
@@ -67,9 +58,7 @@ const C_OWNER: u32 = 0;
 const C_GLOBAL: u32 = 4;
 const C_RANK: u32 = 8;
 const C_ZONE: u32 = 0xc;
-/// A controller's two floats and a zone's level fallback.
-const CONTROLLER_550: u32 = 0x550;
-const CONTROLLER_554: u32 = 0x554;
+/// A zone's level fallback.
 const Z_FALLBACK: u32 = 0x30;
 
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
@@ -95,14 +84,6 @@ const BY_ADDRESS: &[u32] = &[
     0x0043_d4d0,
     0x0047_d7c0,
     0x0047_d740,
-    0x0044_0490,
-    0x0063_3c90,
-    0x0043_d410,
-    0x00a5_9c60,
-    0x0040_1020,
-    0x00ec_a573,
-    0x0093_06d0,
-    0x0095_0bb0,
     0x0047_c850,
 ];
 
@@ -124,39 +105,12 @@ fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
 
 fn stand_ins(e: &mut Engine) {
     e.map(R_CONTROL, 0x1000);
-    for page in [
-        0x011c_a000,
-        0x011d_e000,
-        0x0101_3000,
-        0x0101_6000,
-        0x0101_7000,
-        0x0102_0000,
-        0x010a_2000,
-        0x0103_0000,
-    ] {
+    for page in [0x011c_a000, 0x011d_e000] {
         e.map(page, 0x1000);
     }
-    e.mem.set_u64(0x0101_6408, 0x3f84_7ae1_4000_0000);
-    e.mem.set_u32(0x0101_3ea4, 0x3c23_d70a);
-    e.mem.set_f64(0x0102_0758, 10.0);
-    e.mem.set_u32(0x0101_7b78, 10.0f32.to_bits());
-    e.mem.set_u32(0x010a_2720, 4);
-    e.mem.set_cstr(0x0103_0018, b"%.2f");
     e.register(R_VT_FN + 0x48, nothing);
     e.register(R_VT_FN + 0x100, answer_of::<A_IS_ACTOR>);
     e.register(R_VT_FN + 0x1a4, answer_of::<A_ACTOR_BASE>);
-    e.register(R_VT_FN + 0x1d0, answer_of::<A_3D>);
-    e.register(R_VT_FN + 0x1c4, nothing);
-    e.register(R_VT_FN + 0x290, nothing);
-    // The rebuild clobbers the controller's floats.
-    e.register(R_VT_FN + 0x2a0, |e, a| {
-        let c = e.mem.u32(a[0] + A_CONTROLLER);
-        if c != 0 {
-            e.mem.set_u32(c + CONTROLLER_550, 0x6b6b_6b6b);
-            e.mem.set_u32(c + CONTROLLER_554, 0x6c6c_6c6c);
-        }
-        Ret::default()
-    });
     e.register(0x0041_8800, list_word::<L_SCRIPT>);
     e.register(0x0041_8830, list_word::<L_LOCALS>);
     e.register(0x0041_8660, list_word::<L_OWNER>);
@@ -173,17 +127,7 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0056_8e50, answer_of::<A_LINK>);
     e.register(0x0056_8680, answer_of::<A_FURNITURE>);
     e.register(0x0057_5d70, answer_of::<A_WORLD>);
-    e.register(0x0044_4ed0, answer_of::<A_GATE>);
-    e.register(0x0093_06d0, answer_of::<A_CONTROLLER>);
     e.register(0x0087_f9f0, answer_of::<A_LEVEL>);
-    e.register(0x0095_0bb0, |e, a| {
-        let at = if a[1] & 0xff != 0 {
-            A_3D_FIRST
-        } else {
-            A_3D_THIRD
-        };
-        ret(e.mem.u32(a[0] + at))
-    });
     e.register(0x008d_6f30, |e, a| ret(e.mem.u32(a[0] + CELL)));
     e.register(0x0054_6a40, |e, a| ret(e.mem.u32(a[0] + C_OWNER)));
     e.register(0x0054_6aa0, |e, a| ret(e.mem.u32(a[0] + C_GLOBAL)));
@@ -199,33 +143,6 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0047_d740, |e, a| ret(e.mem.u32(a[0] - 0x30 + F_EVIL) & 1));
     e.register(0x0094_4300, |e, a| float_ret(e.mem.u32(a[0] + F_NPC_SCALE)));
-    e.register(0x0040_1020, |_, _| ret(MANAGER));
-    e.register(0x00aa_42e0, |_, _| ret(HEAP));
-    e.register(0x00aa_54a0, |e, _| ret(block(e, 0x20)));
-    e.register(0x00aa_5610, nothing);
-    e.register(0x0040_6d00, |e, a| {
-        let value = f64::from_bits(u64::from(a[3]) | u64::from(a[4]) << 32);
-        e.mem.set_cstr(a[0], format!("{value:.2}").as_bytes());
-        Ret::default()
-    });
-    e.register(0x00ec_a573, |e, a| {
-        let text = String::from_utf8(e.mem.cstr(a[0])).unwrap();
-        Ret {
-            st0: text.parse::<f64>().unwrap(),
-            ..Ret::default()
-        }
-    });
-    e.register(0x0044_0490, nothing);
-    e.register(0x0043_d410, |e, a| {
-        e.mem.set_u32(a[0], a[1]);
-        ret(a[0])
-    });
-    e.register(0x00a5_9c60, nothing);
-    e.register(0x0063_3c90, |e, a| {
-        e.mem.set_u32(a[0], a[1]);
-        ret(a[0])
-    });
-    e.register(0x0096_2450, nothing);
 }
 
 fn block(e: &mut Engine, n: u32) -> u32 {
@@ -238,7 +155,7 @@ fn block(e: &mut Engine, n: u32) -> u32 {
 
 fn vtable(e: &mut Engine, actor_slot: u32) -> u32 {
     let vt = e.mem.alloc(0x300);
-    for slot in [0x48, 0x100, 0x1a4, 0x1c4, 0x1d0, 0x290, 0x2a0] {
+    for slot in [0x48, 0x100, 0x1a4] {
         e.mem.set_u32(vt + slot, R_VT_FN + slot);
     }
     e.mem.set_u32(vt + 0x100, actor_slot);
@@ -348,30 +265,13 @@ fn world(e: &mut Engine, seed: u32) -> World {
             e.mem.set_u32(world_space, zone(&mut d));
         }
         e.mem.set_u32(b + A_WORLD, world_space);
-        e.mem.set_u32(b + A_GATE, u32::from(d.next(3) == 0));
-        let controller = if d.next(3) == 0 { 0 } else { block(e, 0x560) };
-        if controller != 0 {
-            e.mem
-                .set_u32(controller + CONTROLLER_550, FLOATS[d.next(4) as usize]);
-            e.mem.set_u32(
-                controller + CONTROLLER_554,
-                FLOATS[d.next(4) as usize] ^ 0x8000_0000,
-            );
-        }
-        e.mem.set_u32(b + A_CONTROLLER, controller);
-        e.mem
-            .set_u32(b + A_3D_THIRD, [0, 0x0d00_0010][d.next(2) as usize]);
-        e.mem
-            .set_u32(b + A_3D_FIRST, [0, 0x0d00_0020][d.next(2) as usize]);
-        e.mem
-            .set_u32(b + A_3D, [0, 0x0d00_0030][d.next(4).min(1) as usize]);
         e.mem.set_u32(
             b + A_LEVEL,
             [0x0001_0014, 0, 0xffff_0002][d.next(3) as usize],
         );
         *r = b;
     }
-    // The links, and the acquire object of the process word.
+    // The links.
     for &r in &pool {
         let link = match d.next(4) {
             0 => 0,
@@ -386,14 +286,6 @@ fn world(e: &mut Engine, seed: u32) -> World {
             e.mem.set_u32(link, 0);
         }
         e.mem.set_u32(r + A_LINK, link);
-        let acquire = if d.next(2) == 0 {
-            0
-        } else {
-            let a = block(e, 8);
-            e.mem.set_u32(a, vts[0]);
-            a
-        };
-        e.mem.set_u32(r + PROCESS, acquire);
     }
     e.set_global(PLAYER_POINTER, pool[d.next(3) as usize]);
     // The counter just below, at and past its limit.
@@ -414,20 +306,6 @@ const SEEDS: &[u32] = &[
 const WORDS: &[u32] = &[0, 1, 0x1234_5678, u32::MAX];
 const RANKS: &[u32] = &[0, 3, u32::MAX, 0x80];
 const BYTES: &[u32] = &[0, 1, 0x80, 0x100];
-/// Scales: rounded down and up through text, below 0.01, at 0.01 and 10.00, above 10, negative.
-const SCALES: &[u32] = &[
-    0x3f9e_04b6, // 1.2345
-    0x3a83_126f, // 0.001
-    0x3c23_d70a, // 0.01
-    0x3c74_bc6a, // 0.0149
-    0x4248_0000, // 50.0
-    0x4120_0831, // 10.002
-    0x4120_189d, // 10.006
-    0x4040_0000, // 3.0
-    0xc000_0000, // -2.0
-    0x0000_0000,
-];
-
 trait OwnershipCase {
     fn case(self) -> Diff;
     fn on_reference(self) -> Diff;
@@ -544,14 +422,6 @@ fn zone_rank_and_level() {
     )
     .run()
     .assert_same();
-}
-
-#[test]
-fn set_scale() {
-    Diff::new(entry!(0x0056_7490, refr_ownership::set_scale(u32, f32)))
-        .with(SCALES)
-        .run()
-        .assert_same();
 }
 
 #[test]

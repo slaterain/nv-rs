@@ -851,6 +851,7 @@ const UPDATE_ALPHA: u32 = 0x008c_4640;
 const FIRST_PERSON: u32 = 0x004e_af60;
 const INIT_LIGHTING: u32 = 0x008b_0bd0;
 const SCALE_VALUE: u32 = 0x0059_8040;
+const SET_SCALE_VALUE: u32 = 0x0056_7490;
 
 /// The process's 3D update flags (slot 0x478): the byte at +0x18c for `008d87e0`, false for
 /// `0047c850`.
@@ -914,11 +915,7 @@ pub fn update_3d_model(e: &mut Engine, this: Ptr, actor: Ptr) {
     }
     if flags & 0x10 != 0 {
         let value = e.call(SCALE_VALUE, &args![actor]).f32();
-        typed_call!(
-            crate::cell_refs::FAMILY,
-            0x0056_7490,
-            crate::cell_refs::refr_ownership::set_scale(e, actor, value)
-        );
+        e.call(SET_SCALE_VALUE, &args![actor, value]);
     }
     clear_update_flags_slot(e, process);
     if actor != player {
