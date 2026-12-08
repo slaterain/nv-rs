@@ -547,7 +547,7 @@ fn pair(e: &mut Engine, pair: u32, k: u32, pattern: u32) -> (u32, u32) {
 
 #[test]
 fn facegen_matrix_equal() {
-    Diff::new(entry!(0x0065_8160, matrix::equal(Ptr<_>, u32) -> bool))
+    Diff::new(entry!(0x0065_8160, matrix::equals(Ptr<_>, u32) -> bool))
         .face()
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5]),
@@ -566,7 +566,7 @@ fn facegen_matrix_equal() {
 
 #[test]
 fn facegen_matrix_differ() {
-    Diff::new(entry!(0x0065_7880, matrix::differ(Ptr<_>, u32) -> bool))
+    Diff::new(entry!(0x0065_7880, matrix::differs(Ptr<_>, u32) -> bool))
         .face()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 5]), Input::Of(&[1, 2])])
         .setup(|e, case: &Case| {

@@ -74,9 +74,9 @@ const IN_PLACE: [u32; 24] = [
     0x0064_e980,
 ];
 
-/// [`IN_PLACE`] but `own`, the function under test.
-fn in_place_but(own: u32) -> Vec<u32> {
-    IN_PLACE.iter().copied().filter(|a| *a != own).collect()
+/// `in_place` but `own`, the function under test.
+fn in_place_but(in_place: &[u32], own: u32) -> Vec<u32> {
+    in_place.iter().copied().filter(|a| *a != own).collect()
 }
 
 /// The counters of `_invalid_parameter_noinfo` and of the length error's throw.
@@ -191,7 +191,7 @@ fn facegen_colours_sizes() {
         .assert_same();
     Diff::new(entry!(0x0064_de90, colours::max_size(Ptr) -> u32))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_de90))
+        .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
         .setup(raw)
         .run()
@@ -261,7 +261,7 @@ fn facegen_colours_assign() {
 
 #[test]
 fn facegen_colours_resize_and_clear() {
-    Diff::new(entry!(0x0064_db50, colours::resize(Ptr, u32, u32)))
+    Diff::new(entry!(0x0064_db50, colours::resize_to(Ptr, u32, u32)))
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&[Input::Of(&[0, 2, 3, 5]), Input::Of(&[3, 0, 9])])
@@ -373,7 +373,7 @@ const INSERT_INPUTS: [Input; 4] = [
 fn facegen_colours_insert() {
     Diff::new(entry!(
         0x0064_df50,
-        colours::insert_n(Ptr, u32, u32, u32, u32)
+        colours::insert_copies(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
     .family(&leaf::LEAVES)
@@ -601,19 +601,21 @@ fn facegen_colours_copies() {
         words.extend([e.mem.alloc(4), 0x0700_0002, 0x0700_0003]);
         words
     };
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e380);
     Diff::new(entry!(0x0064_e380, colours::copy(u32, u32, u32) -> u32))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_e380))
+        .ignore_calls(&ignored)
         .inputs(&kinds)
         .setup(three)
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e5a0);
     Diff::new(entry!(
         0x0064_e5a0,
         colours::copy_random_access(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e5a0))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(six)
     .run()
@@ -638,42 +640,46 @@ fn facegen_colours_copies() {
         })
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e630);
     Diff::new(entry!(
         0x0064_e630,
         colours::uninitialized_copy(u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e630))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(with_allocator)
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e840);
     Diff::new(entry!(
         0x0064_e840,
         colours::uninitialized_copy_dispatch(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e840))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(with_allocator_and_tags)
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e920);
     Diff::new(entry!(
         0x0064_e920,
         colours::uninitialized_copy_checked(u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e920))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(with_allocator)
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e9c0);
     Diff::new(entry!(
         0x0064_e9c0,
         colours::uninitialized_copy_loop(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e9c0))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(with_allocator_and_tags)
     .run()
@@ -696,22 +702,24 @@ fn facegen_colours_backward_copies() {
         .setup(|e, case: &Case| copy_words(e, &BACKWARD_RANGES, case.word(0)).to_vec())
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e6c0);
     Diff::new(entry!(
         0x0064_e6c0,
         colours::copy_backward_dispatch(u32, u32, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e6c0))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(six)
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e860);
     Diff::new(entry!(
         0x0064_e860,
         colours::copy_backward_random_access(u32, u32, u32, u32, u32, u32) -> u32
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e860))
+    .ignore_calls(&ignored)
     .inputs(&kinds)
     .setup(six)
     .run()
@@ -752,7 +760,7 @@ fn fill_words(e: &mut Engine, kind: u32) -> Vec<u32> {
 #[test]
 fn facegen_colours_fills() {
     let kinds = [Input::Of(&[0, 1, 2, 3])];
-    Diff::new(entry!(0x0064_e4b0, colours::fill(u32, u32, u32)))
+    Diff::new(entry!(0x0064_e4b0, colours::fill_range(u32, u32, u32)))
         .family(&facegen::FACEGEN)
         .ignore_calls(&IN_PLACE)
         .inputs(&kinds)
@@ -813,12 +821,13 @@ fn facegen_colours_constructions() {
     ufill(&inputs);
     // Past one write of the typed side's, which only storage and a colour of its own take.
     ufill(&[Input::Of(&[0]), Input::Of(&[0]), Input::Of(&[0x1001])]);
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e550);
     Diff::new(entry!(
         0x0064_e550,
         colours::uninitialized_fill_n(u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e550))
+    .ignore_calls(&ignored)
     .inputs(&inputs)
     .setup(|e, case: &Case| {
         let [dest, value] = construct_words(e, case.word(0), case.word(1));
@@ -826,12 +835,13 @@ fn facegen_colours_constructions() {
     })
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e710);
     Diff::new(entry!(
         0x0064_e710,
         colours::fill_n_loop(u32, u32, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e710))
+    .ignore_calls(&ignored)
     .inputs(&inputs)
     .setup(|e, case: &Case| {
         let [dest, value] = construct_words(e, case.word(0), case.word(1));
@@ -839,9 +849,10 @@ fn facegen_colours_constructions() {
     })
     .run()
     .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e7d0);
     Diff::new(entry!(0x0064_e7d0, colours::construct(Ptr, u32, u32) -> u32))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_e7d0))
+        .ignore_calls(&ignored)
         .inputs(&inputs[..2])
         .setup(|e, case: &Case| {
             let [dest, value] = construct_words(e, case.word(0), case.word(1));
@@ -849,9 +860,10 @@ fn facegen_colours_constructions() {
         })
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e8c0);
     Diff::new(entry!(0x0064_e8c0, colours::construct_at(u32, u32) -> u32))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_e8c0))
+        .ignore_calls(&ignored)
         .inputs(&inputs[..2])
         .setup(|e, case: &Case| construct_words(e, case.word(0), case.word(1)).to_vec())
         .run()
@@ -862,9 +874,10 @@ fn facegen_colours_constructions() {
 fn facegen_colours_destroys() {
     // A range of three elements, or none; the destroys call only the empty destructor.
     let inputs = [Input::Of(&[0x30, 0])];
+    let ignored = in_place_but(&IN_PLACE, 0x0064_dee0);
     Diff::new(entry!(0x0064_dee0, colours::destroy(Ptr, u32, u32)))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_dee0))
+        .ignore_calls(&ignored)
         .inputs(&inputs)
         .setup(|e, case: &Case| {
             let at = block(e);
@@ -872,9 +885,10 @@ fn facegen_colours_destroys() {
         })
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e3f0);
     Diff::new(entry!(0x0064_e3f0, colours::destroy_range(u32, u32, u32)))
         .family(&facegen::FACEGEN)
-        .ignore_calls(&in_place_but(0x0064_e3f0))
+        .ignore_calls(&ignored)
         .inputs(&inputs)
         .setup(|e, case: &Case| {
             let at = block(e);
@@ -882,12 +896,13 @@ fn facegen_colours_destroys() {
         })
         .run()
         .assert_same();
+    let ignored = in_place_but(&IN_PLACE, 0x0064_e600);
     Diff::new(entry!(
         0x0064_e600,
         colours::destroy_loop(u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
-    .ignore_calls(&in_place_but(0x0064_e600))
+    .ignore_calls(&ignored)
     .inputs(&inputs)
     .setup(|e, case: &Case| {
         let at = block(e);

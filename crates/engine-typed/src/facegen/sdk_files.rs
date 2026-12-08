@@ -3150,36 +3150,43 @@ fn polar_factor<R: Real>(e: &mut Engine, s: R) -> f64 {
     e.call(SQRT, &double_words(ratio.wide())).f64()
 }
 
-/// A polar draw at the running precision and its factor: `(factor(s), b)`.
-fn polar_draw(e: &mut Engine) -> (f64, f64) {
-    fn draw<R: Real>(e: &mut Engine) -> (f64, f64) {
+/// A polar draw at the running precision: `s` and `b`, then `before_factor(b)` (what a caller does
+/// before the factor's `log` and `sqrt`), then the factor: `(factor(s), before_factor(b))`.
+fn polar_draw<T>(e: &mut Engine, before_factor: impl FnOnce(&mut Engine, f64) -> T) -> (f64, T) {
+    fn draw<R: Real, T>(
+        e: &mut Engine,
+        before_factor: impl FnOnce(&mut Engine, f64) -> T,
+    ) -> (f64, T) {
         let (s, b) = polar_pair::<R>(e);
-        (polar_factor(e, s), b.wide())
+        let before = before_factor(e, b.wide());
+        (polar_factor(e, s), before)
     }
     if float_precision() {
-        draw::<f32>(e)
+        draw::<f32, T>(e, before_factor)
     } else {
-        draw::<f64>(e)
+        draw::<f64, T>(e, before_factor)
     }
 }
 
 // Typed from 00ac6360
 /// A normal draw (`cdecl`, no arguments): a polar draw (`s`, `b`), then `factor(s) * b`, in `ST0`.
 pub fn normal_draw(e: &mut Engine) -> f64 {
-    let (factor, b) = polar_draw(e);
+    let (factor, b) = polar_draw(e, |_, b| b);
     x87_mul(factor, b)
 }
 
 // Typed from 00ac62b0
 /// A normal draw with a mean (`thiscall` on a block of `double`s, no stack words): a polar draw
 /// (`s`, `b`), then `factor(s) * ((1 / this[2]) * b) + this[0]` (the `double`s at +0 and +0x10), in
-/// `ST0`. The steps on the doubles are the x87's at the running precision (see the module's
-/// words); the rest is [`Real`].
+/// `ST0`. The mean and the deviation are read, and `(1 / this[2]) * b` made, before the factor's
+/// `log` and `sqrt`. The steps on the doubles are the x87's at the running precision (see the
+/// module's words); the rest is [`Real`].
 pub fn normal_draw_about(e: &mut Engine, this: Ptr) -> f64 {
-    let (factor, b) = polar_draw(e);
-    let offset = x87_load64(e.mem.u64(this.addr()));
-    let inverse = x87_div(1.0, x87_load64(e.mem.u64(this.addr().wrapping_add(0x10))));
-    let scaled = x87_mul(inverse, b);
+    let (factor, (offset, scaled)) = polar_draw(e, |e, b| {
+        let offset = x87_load64(e.mem.u64(this.addr()));
+        let inverse = x87_div(1.0, x87_load64(e.mem.u64(this.addr().wrapping_add(0x10))));
+        (offset, x87_mul(inverse, b))
+    });
     x87_add(x87_mul(factor, scaled), offset)
 }
 

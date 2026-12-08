@@ -1635,8 +1635,7 @@ fn seen_call(e: &Engine, addr: u32, words: &[u32], recording: &mut Recording) ->
     let mut seen_words = Vec::with_capacity(words.len());
     let mut float_words = Vec::new();
     for (i, (canonical, word)) in plain.iter().zip(words).enumerate() {
-        let nan_half = canonical != word;
-        let on_stack = !nan_half && stack.is_some_and(|(lo, hi)| (lo..hi).contains(word));
+        let on_stack = stack.is_some_and(|(lo, hi)| (lo..hi).contains(word));
         let local = recording
             .local_words
             .iter()

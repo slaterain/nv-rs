@@ -200,9 +200,13 @@ pub fn capacity_six(e: &mut Engine, this: Ptr) -> u32 {
 }
 
 /// The shape of `clear()` (`0065f320`, `0065f4f0`), in the exe's frame of 0x2c bytes: `end()`
-/// (`0065f550`) into the local at -0x10, `begin()` (`0044a170`) into -0x20, and `erase` of the two
+/// (`0065f550`) into the local at -0x10, `begin()` (`0044a170`) into -0x20, and `erase_between` of the two
 /// into the result at -0x28.
-fn clear_with(e: &mut Engine, this: Ptr, erase: fn(&mut Engine, Ptr, Ptr, u32, u32, u32, u32)) {
+fn clear_with(
+    e: &mut Engine,
+    this: Ptr,
+    erase_between: fn(&mut Engine, Ptr, Ptr, u32, u32, u32, u32),
+) {
     e.with_stack(0x2c, |e, frame| {
         let ebp = at(frame.addr(), 0x2c);
         let end = typed_call!(
@@ -214,7 +218,7 @@ fn clear_with(e: &mut Engine, this: Ptr, erase: fn(&mut Engine, Ptr, Ptr, u32, u
         let (end_owner, end) = (e.mem.u32(end), e.mem.u32(at(end, 4)));
         let begin = e.call(BEGIN, &args![this, ebp - 0x20]).u32();
         let (begin_owner, begin) = (e.mem.u32(begin), e.mem.u32(at(begin, 4)));
-        erase(
+        erase_between(
             e,
             this,
             Ptr::new(ebp - 0x28),
@@ -319,7 +323,7 @@ pub fn max_size_six(e: &mut Engine, this: Ptr) -> u32 {
 /// The shape of the range `erase(first, last)` (`0065f5a0`, `0065f700`), in the exe's frame of
 /// 0x10 bytes (the last iterator at +0, the first at +8): both iterators made again (`0065ded0`);
 /// when they differ (`0065dfd0`), the elements from `last` copied down to `first` (`copy`), the
-/// ones past the new last destroyed (`destroy`) and the last pointer moved. The result is the first
+/// ones past the new last destroyed (`destroy_tail`) and the last pointer moved. The result is the first
 /// iterator; answers its address.
 fn erase_with(
     e: &mut Engine,
@@ -328,7 +332,7 @@ fn erase_with(
     first: [u32; 2],
     last: [u32; 2],
     copy: fn(&mut Engine, u32, u32, u32) -> u32,
-    destroy: fn(&mut Engine, Ptr, u32, u32),
+    destroy_tail: fn(&mut Engine, Ptr, u32, u32),
 ) -> Ptr {
     let vector = this.addr();
     e.with_stack(0x10, |e, frame| {
@@ -340,7 +344,7 @@ fn erase_with(
             let (source, target) = (e.mem.u32(at(to, 4)), e.mem.u32(at(from, 4)));
             let new_last = copy(e, source, old_last, target);
             let old_last = e.mem.u32(at(vector, LAST));
-            destroy(e, this, new_last, old_last);
+            destroy_tail(e, this, new_last, old_last);
             e.mem.set_u32(at(vector, LAST), new_last);
         }
         let (owner, pointer) = (e.mem.u32(from), e.mem.u32(at(from, 4)));
@@ -548,13 +552,13 @@ pub fn ucopy_b(e: &mut Engine, this: Ptr, first: u32, last: u32, destination: u3
 
 /// The range destructor's shape (`0065f960`, `0065f9a0`): the range in a frame of 8 bytes, the
 /// iterator tag (`0065e750`, its `this` and first word the first word's address, its second the
-/// last's), then `destroy` with the range, the allocator and the tag byte.
+/// last's), then `destroy_span` with the range, the allocator and the tag byte.
 fn destroy_range_with(
     e: &mut Engine,
     first: u32,
     last: u32,
     allocator: u32,
-    destroy: fn(&mut Engine, u32, u32, u32, u32),
+    destroy_span: fn(&mut Engine, u32, u32, u32, u32),
 ) {
     e.with_stack(8, |e, frame| {
         let (first_at, last_at) = (frame.addr(), at(frame.addr(), 4));
@@ -565,7 +569,7 @@ fn destroy_range_with(
             .u8();
         let last = e.mem.u32(last_at);
         let first = e.mem.u32(first_at);
-        destroy(e, first, last, allocator, u32::from(tag));
+        destroy_span(e, first, last, allocator, u32::from(tag));
     });
 }
 
@@ -666,7 +670,7 @@ fn copy_construct_with(
     e: &mut Engine,
     this: Ptr,
     other: Ptr,
-    size: fn(&mut Engine, Ptr) -> u32,
+    size_of_other: fn(&mut Engine, Ptr) -> u32,
     buy: fn(&mut Engine, Ptr, u32) -> bool,
     copy: fn(&mut Engine, Ptr, u32, u32, u32, u32, u32) -> u32,
 ) -> Ptr {
@@ -677,7 +681,7 @@ fn copy_construct_with(
         let word = e.mem.u32(slot.addr());
         e.call(VECTOR_BASE_CONSTRUCT, &args![vector, word]);
     });
-    let count = size(e, other);
+    let count = size_of_other(e, other);
     if buy(e, this, count) {
         e.with_stack(0x10, |e, iterators| {
             let end_at = Ptr::new(at(iterators.addr(), 8));
@@ -1029,7 +1033,7 @@ fn copy_six(e: &mut Engine, source: u32, target: u32) {
     e.mem.set_u16(at(target, 4), half);
 }
 
-/// The element loop of `_Uninitialized_copy` (`00660070`, `00660510`, `006605d0`): `construct`
+/// The element loop of `_Uninitialized_copy` (`00660070`, `00660510`, `006605d0`): `copy_construct_one`
 /// (the allocator, the place, the source) for each element of `element` bytes. Answers the
 /// destination's end.
 fn construct_each(
@@ -1039,11 +1043,11 @@ fn construct_each(
     destination: u32,
     allocator: u32,
     element: u32,
-    construct: fn(&mut Engine, u32, u32, u32),
+    copy_construct_one: fn(&mut Engine, u32, u32, u32),
 ) -> u32 {
     let (mut source, mut target) = (first, destination);
     while source != last {
-        construct(e, allocator, target, source);
+        copy_construct_one(e, allocator, target, source);
         target = target.wrapping_add(element);
         source = source.wrapping_add(element);
     }
@@ -1695,11 +1699,11 @@ fn reallocate(e: &mut Engine, vector: u32, place: u32, count: u32, value: u32, s
     let new_size = size_of(e, vector, shape.size).wrapping_add(count);
     let first = e.mem.u32(at(vector, FIRST));
     if first != 0 {
-        if let Some(destroy) = shape.destroy {
+        if let Some(destroy_one) = shape.destroy {
             let last = e.mem.u32(at(vector, LAST));
             let mut element = first;
             while element != last {
-                destroy(e, element);
+                destroy_one(e, element);
                 element = element.wrapping_add(shape.size);
             }
         }

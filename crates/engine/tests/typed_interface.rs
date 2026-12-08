@@ -6018,27 +6018,18 @@ impl SlotScan<'_> {
             }
         }
         if let Some(open) = open {
-            let (path, _) = scan_ident_before(&text, open);
-            let name = path.rsplit("::").next().unwrap_or(path).to_string();
+            let (name, _) = scan_ident_before(&text, open);
+            let name = name.rsplit("::").next().unwrap_or(name).to_string();
             if !name.is_empty() && !text[..open].ends_with('!') {
                 let args = scan_group(&text, open);
                 let index = scan_split(&args[1..at - open], b',').len() - 1;
                 // A method call: its `self` is not among the words written.
                 let method = text[..open - name.len()].ends_with('.');
-                let free = |f: &ScanFn| !f.params.first().is_some_and(|p| p.contains("self"));
-                // A bare call of a function its own file defines is that function, not a namesake
-                // in another file.
-                let local = !method
-                    && !path.contains("::")
-                    && self.fns[file].iter().any(|f| f.name == name && free(f));
                 let mut defined = false;
                 for other in 0..self.files.len() {
-                    if local && other != file {
-                        continue;
-                    }
                     let targets: Vec<(usize, String)> = self.fns[other]
                         .iter()
-                        .filter(|f| f.name == name && (!local || free(f)))
+                        .filter(|f| f.name == name)
                         .filter_map(|f| {
                             let own = f.params.first().is_some_and(|p| p.contains("self"));
                             let shift = usize::from(method && own);
@@ -6103,17 +6094,15 @@ impl SlotScan<'_> {
 /// the scan fails). A slot's word is a `slot_target(..)` call, a raw read of a vtable's word
 /// (`e.mem.u32(vtable..)`), a `let` holding one, or a parameter a function is handed one in; each use
 /// is followed into `==` and `!=`, `match` arms (patterns up to their `=>`, alternatives and `if`
-/// guards), `matches!`, a list's `contains`, a `let` and a function's parameter (of the file's own
-/// function, for a bare call of one the file defines; else of every function of that name). A
-/// compared token is a literal, a constant of the file or of any typed source (imported or a path),
-/// a list's elements, a local's initializer or the arguments a parameter is given; anything it can't
-/// resolve fails the test, as does a use of a slot's word it can't follow (except the logging uses
-/// listed).
+/// guards), `matches!`, a list's `contains`, a `let` and a function's parameter. A compared token
+/// is a literal, a constant of the file or of any typed source (imported or a path), a list's
+/// elements, a local's initializer or the arguments a parameter is given; anything it can't resolve
+/// fails the test, as does a use of a slot's word it can't follow (except the logging uses listed).
 ///
 /// Tests: every address of every `ignore_calls(..)` of the `typed_*.rs` files (inline lists, list
-/// constants, path-qualified ones, calls of the file's functions, locals and parameters followed to
-/// the constants they are built from) and every list constant named `*IN_PLACE*`, `*INLINED*` or
-/// `SLOT_BODIES`; a token that resolves to nothing fails the test.
+/// constants, path-qualified ones, locals and parameters followed to the constants they are built
+/// from) and every list constant named `*IN_PLACE*`, `*INLINED*` or `SLOT_BODIES`; a token that
+/// resolves to nothing fails the test.
 fn bodies_answered_in_place() -> Vec<(u32, String)> {
     use std::collections::HashMap;
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -6288,36 +6277,10 @@ fn scan_let(text: &str, from: usize, at: usize, name: &str) -> Option<usize> {
     best
 }
 
-/// Every literal and constant (a list's elements) among the words of `text`; `arg`, the token they
-/// stand for, is the error when there are none.
-fn scan_words(text: &str, consts: &ScanConsts, arg: &str) -> Result<Vec<u32>, String> {
-    let mut values = Vec::new();
-    for word in text
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
-        .filter(|w| !w.is_empty())
-    {
-        let word_last = word.rsplit("::").next().unwrap_or(word);
-        if let Some(v) = scan_literal(word) {
-            values.push(v);
-        } else if let Some(v) = consts.values.get(word_last) {
-            if let Some(bad) = consts.bad.get(word_last) {
-                return Err(format!("{word}: elements {bad:?}"));
-            }
-            values.extend(v);
-        }
-    }
-    if values.is_empty() {
-        Err(arg.to_string())
-    } else {
-        Ok(values)
-    }
-}
-
 /// The addresses an `ignore_calls(..)` argument names: an inline list's elements, a list constant
-/// (a path or `&` allowed), a call of one of the file's functions followed to every constant and
-/// literal of the call and of that function's body, a local followed to every constant and literal
-/// of its initializer, a parameter to what its function's callers pass there. A token that resolves
-/// to nothing is the error.
+/// (a path or `&` allowed), a local followed to every constant and literal of its initializer, a
+/// parameter to what its function's callers pass there. A token that resolves to nothing is the
+/// error.
 fn scan_test_list(
     text: &str,
     fns: &[ScanFn],
@@ -6355,17 +6318,6 @@ fn scan_test_list(
     if depth > 3 || !last.starts_with(|c: char| c.is_ascii_lowercase()) {
         return Err(arg.to_string());
     }
-    // A call of one of the file's functions (`in_place_but(own)`): every constant and literal of its
-    // arguments and its body.
-    if let Some(open) = arg.find('(') {
-        let callee = arg[..open].rsplit("::").next().unwrap_or(&arg[..open]);
-        let callee = fns
-            .iter()
-            .find(|f| f.name == callee)
-            .ok_or_else(|| arg.to_string())?;
-        let words = format!("{arg} {}", &text[callee.body.0..callee.body.1]);
-        return scan_words(&words, consts, arg);
-    }
     let f = fns
         .iter()
         .filter(|f| f.body.0 <= at && at < f.body.1)
@@ -6373,7 +6325,26 @@ fn scan_test_list(
         .ok_or_else(|| arg.to_string())?;
     if let Some(init) = scan_let(text, f.body.0, at, last) {
         let end = init + scan_split(&text[init..], b';')[0].len();
-        return scan_words(&text[init..end], consts, arg);
+        let mut values = Vec::new();
+        for word in text[init..end]
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+            .filter(|w| !w.is_empty())
+        {
+            let word_last = word.rsplit("::").next().unwrap_or(word);
+            if let Some(v) = scan_literal(word) {
+                values.push(v);
+            } else if let Some(v) = consts.values.get(word_last) {
+                if let Some(bad) = consts.bad.get(word_last) {
+                    return Err(format!("{word}: elements {bad:?}"));
+                }
+                values.extend(v);
+            }
+        }
+        return if values.is_empty() {
+            Err(arg.to_string())
+        } else {
+            Ok(values)
+        };
     }
     let index = f
         .params
