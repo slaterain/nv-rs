@@ -180,11 +180,6 @@ fn stand_ins(e: &mut Engine) {
         e.register(addr, nothing);
     }
     e.register(0x0054_5cf0, |e, _| ret(e.mem.u32(NODE_3D)));
-    e.register(0x0042_ce10, |e, a| {
-        let first = e.mem.u32(LOADER_ASKED) == 0;
-        e.mem.set_u32(LOADER_ASKED, 1);
-        ret(u32::from(first || e.mem.u32(a[0] + 0x244) & 2 != 0))
-    });
     e.register(0x0045_3490, |e, _| ret(e.mem.u32(TES_ACCEPTS)));
     e.register(0x0045_8be0, |e, _| ret(e.mem.u32(PRIORITY)));
     // The cast: the word its object keeps (null for none, as the exe's).
@@ -306,6 +301,11 @@ fn reference(e: &mut Engine, d: &mut Draw, vtables: [u32; 2], markers: [u32; 2])
 /// The world of a seed: its cell.
 fn world(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e);
+    e.register(0x0042_ce10, |e, a| {
+        let first = e.mem.u32(LOADER_ASKED) == 0;
+        e.mem.set_u32(LOADER_ASKED, 1);
+        ret(u32::from(first || e.mem.u32(a[0] + 0x244) & 2 != 0))
+    });
     let mut d = Draw(seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1);
     e.mem
         .set_u32(NODE_3D, if d.next(2) == 0 { 0 } else { 0x0700_0000 });
