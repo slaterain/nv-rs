@@ -5,8 +5,10 @@
 //! calls by address (the strided cursor's read, write and step, the point's scale and add); here each
 //! is a loop over the locked vertex array with direct loads and stores.
 //!
-//! - [`keyframe`]: `BSFaceGenKeyframeMultiple`'s weight array: its getter and setter, the copy, compare,
-//!   strength, availability, the move toward a target and the merge (`0064f5b0`..`0064f900`, `0064eea0`).
+//! - [`keyframe`]: `BSFaceGenKeyframe` and `BSFaceGenKeyframeMultiple` (`0064ea80`..`0064fcd0`, the
+//!   folded `GetTime` `00488d50`): the weight array's getter, setter and count (`005dd4e0`,
+//!   `0064a4d0`, `0044edb0`), the constructors, destructors and assignment, the copy, compare,
+//!   strength, availability, the move toward a target and the two merges.
 //! - [`morph`]: `BSFaceGenMorphDifferential::ApplyMorph` (`00660860`),
 //!   `BSFaceGenMorphStatistical::ApplyMorph` (`00660a90`) and the base copy (`00653340`).
 //! - [`head`]: making a head on a loading thread under the face generation lock: the EGM morphs moved
@@ -15,9 +17,9 @@
 //!   (`BSFaceGenImage::GetCompressedImage`, `0064ceb0`).
 //! - [`coords`]: the sum of two face coordinate blocks (`00652af0`), which the race menu runs once
 //!   a slider at every click.
-//! - [`colours`]: the face image's colour vector's `assign` (`0064dcf0`) and range `erase` (`0064dc50`),
-//!   which fill a new tint image with a copy a texel (65,536 for a face) and empty it again, every
-//!   click in the race menu.
+//! - [`colours`]: the face image's colour vector and its library helpers (`0064db00`..`0064e9c0`):
+//!   among them its `assign` (`0064dcf0`) and range `erase` (`0064dc50`), which fill a new tint image
+//!   with a copy a texel (65,536 for a face) and empty it again, every click in the race menu.
 //! - [`matrix`]: the face matrices' product (`00658360`) and the face shape statistic on it
 //!   (`00652230`), which the race menu's slider refresh reads every slider's value with.
 //! - [`vectors`]: the 6-byte element vector's `_Tidy` (`0065f430`) without its empty per-element
