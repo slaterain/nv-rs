@@ -200,13 +200,16 @@ fn byte_swaps() {
         .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00af_d980, search_paths::archive_reverse_eight_bytes(u32)))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(swap_setup)
-        .goes_by_address(&[0x00ec_3bad])
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00af_d980,
+        search_paths::archive_reverse_eight_bytes(u32)
+    ))
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(swap_setup)
+    .goes_by_address(&[0x00ec_3bad])
+    .run()
+    .assert_same();
     Diff::new(entry!(0x00af_d9d0, search_paths::archive_swap_record(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
@@ -214,13 +217,16 @@ fn byte_swaps() {
         .goes_by_address(&[0x00ec_3bad])
         .run()
         .assert_same();
-    Diff::new(entry!(0x00af_db20, search_paths::archive_swap_words_8_and_c(u32)))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(swap_setup)
-        .goes_by_address(&[0x00ec_3bad])
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00af_db20,
+        search_paths::archive_swap_words_8_and_c(u32)
+    ))
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(swap_setup)
+    .goes_by_address(&[0x00ec_3bad])
+    .run()
+    .assert_same();
     Diff::new(entry!(0x00af_db80, search_paths::archive_swap_word_8(u32)))
         .family(&archives::ARCHIVES)
         .inputs(&[Input::Of(SEEDS)])
@@ -487,15 +493,18 @@ fn deleting_destructors() {
 /// `00b01370` on a filled block.
 #[test]
 fn clear_word_60() {
-    Diff::new(entry!(0x00b0_1370, search_paths::file_cache_clear_word_60(Ptr)))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(|e, case| {
-            stand_ins(e, case.word(0));
-            vec![filled(e, 0x68)]
-        })
-        .run()
-        .assert_same();
+    Diff::new(entry!(
+        0x00b0_1370,
+        search_paths::file_cache_clear_word_60(Ptr)
+    ))
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(|e, case| {
+        stand_ins(e, case.word(0));
+        vec![filled(e, 0x68)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// `00b01390` with the count handed out 0, 1 and all bits set, and `00b013e0`.
@@ -609,22 +618,28 @@ fn system_file_wrappers() {
         })
         .run()
         .assert_same();
-    Diff::new(entry!(0x0085_26d0, search_paths::system_file_do_read(u32, u32, u32, u32, u32) -> u32))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(wrapper_setup)
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x0085_6350, search_paths::system_file_do_write(u32, u32, u32, u32, u32) -> u32))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(wrapper_setup)
-        .run()
-        .assert_same();
-    Diff::new(entry!(0x0087_85e0, search_paths::system_file_do_seek(u32, u32, u32, u32, u32) -> u32))
-        .family(&archives::ARCHIVES)
-        .inputs(&[Input::Of(SEEDS)])
-        .setup(wrapper_setup)
-        .run()
-        .assert_same();
+    Diff::new(
+        entry!(0x0085_26d0, search_paths::system_file_do_read(u32, u32, u32, u32, u32) -> u32),
+    )
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(wrapper_setup)
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x0085_6350, search_paths::system_file_do_write(u32, u32, u32, u32, u32) -> u32),
+    )
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(wrapper_setup)
+    .run()
+    .assert_same();
+    Diff::new(
+        entry!(0x0087_85e0, search_paths::system_file_do_seek(u32, u32, u32, u32, u32) -> u32),
+    )
+    .family(&archives::ARCHIVES)
+    .inputs(&[Input::Of(SEEDS)])
+    .setup(wrapper_setup)
+    .run()
+    .assert_same();
 }
