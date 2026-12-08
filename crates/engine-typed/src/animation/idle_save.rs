@@ -31,7 +31,6 @@ const SAVE_RECORD_READ: u32 = 0x004f_d3c0;
 const SAVE_BYTE_80: u32 = 0x008d_f040;
 const SETTING_BYTE_ADDRESS: u32 = 0x0040_8d60;
 const SAVE_DIAGNOSTICS_OBJECT: u32 = 0x011d_e4e8;
-const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const TYPE_DESCRIPTOR_FORM: u32 = 0x0118_3028;
 const TYPE_DESCRIPTOR_IDLE_FORM: u32 = 0x0118_6a18;
 const LOG: u32 = 0x005b_5e40;
@@ -228,9 +227,11 @@ pub fn idle_save_size_of(e: &mut Engine, _unused_0: u32, idle: Ptr<AnimIdle>) ->
         let own = typed_call!(FAMILY, 0x0049_7100, idle_save_size(e, idle));
         size = size.wrapping_add(own);
     }
-    let diagnostics = e
-        .call(SETTING_BYTE_ADDRESS, &args![SAVE_DIAGNOSTICS_OBJECT])
-        .u32();
+    let diagnostics = typed_call!(
+        crate::game_update::FAMILY,
+        SETTING_BYTE_ADDRESS,
+        crate::game_update::readers::setting_byte(e, SAVE_DIAGNOSTICS_OBJECT)
+    );
     if e.mem.u8(diagnostics) != 0 {
         let save = e.global::<u32>(SAVE_GAME_OBJECT);
         let record = typed_call!(
@@ -275,9 +276,11 @@ pub fn idle_save(
     let save = e.global::<u32>(SAVE_GAME_OBJECT);
     let mut block_start = 0u32;
     let start = word_at_14(e, save);
-    let diagnostics = e
-        .call(SETTING_BYTE_ADDRESS, &args![SAVE_DIAGNOSTICS_OBJECT])
-        .u32();
+    let diagnostics = typed_call!(
+        crate::game_update::FAMILY,
+        SETTING_BYTE_ADDRESS,
+        crate::game_update::readers::setting_byte(e, SAVE_DIAGNOSTICS_OBJECT)
+    );
     let mut start = start;
     if e.mem.u8(diagnostics) != 0 {
         let save = e.global::<u32>(SAVE_GAME_OBJECT);
@@ -386,18 +389,12 @@ pub fn idle_load(
                 let mut idle_form = 0u32;
                 if e.mem.u32(form_id) != 0 {
                     let form = form_by_id(e, e.mem.u32(form_id));
-                    idle_form = e
-                        .call(
-                            RT_DYNAMIC_CAST,
-                            &args![
-                                form,
-                                0u32,
-                                TYPE_DESCRIPTOR_FORM,
-                                TYPE_DESCRIPTOR_IDLE_FORM,
-                                0u32
-                            ],
-                        )
-                        .u32();
+                    idle_form = super::helpers::rt_dynamic_cast(
+                        e,
+                        form,
+                        TYPE_DESCRIPTOR_FORM,
+                        TYPE_DESCRIPTOR_IDLE_FORM,
+                    );
                 }
                 if idle_form != 0 {
                     let block = ni_allocate(e, 0x38);
