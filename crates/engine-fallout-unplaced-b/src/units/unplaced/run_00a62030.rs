@@ -60,7 +60,7 @@ pub fn fn_00a62030(e: &mut Engine) {
     let count = e.mem.u32(PALETTE_LOCK + 4).wrapping_sub(1);
     e.mem.set_u32(PALETTE_LOCK + 4, count);
     if count == 0 {
-        e.mem.set_u32(PALETTE_LOCK, 0);
+        e.mem.set_u32_release(PALETTE_LOCK, 0);
     }
 }
 

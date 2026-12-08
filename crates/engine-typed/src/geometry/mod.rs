@@ -17,6 +17,9 @@
 //!   makes its heads with), the save, the destructor body, the normals' own allocation and release;
 //! - [`tangent`]: the tangent space a lit geometry gets at load (the binormals and tangents after the
 //!   normals, read from the positions, texture coordinates and normals);
+//! - [`dismember`]: `BSDismemberSkinInstance`'s members: the partitions a dismembered skin shows,
+//!   their load, save, copy, comparison and viewer strings;
+//! - [`packed_agd`]: `BSPackedAdditionalGeometryData` and its data blocks' renderer buffers;
 //! - [`pick`]: the pick of a geometry's triangles (the ray tests of the crosshair, VATS and decals read the
 //!   positions, and for a hit the texture coordinates, normals and colours).
 //!
@@ -30,16 +33,20 @@
 //! channels' products are exact in an `f64` under either control word (see `pack`'s channel), and the
 //! float to integer stores go through `fistp` and `fistp_chop` or the exe's own `_ftol2`.
 
+use crate::shader::layout::NiTArray;
 use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
+use layout::{DismemberSkinInstance, PackedAdditionalGeometryData, PackedDataBlock};
 
 pub mod bound;
 pub mod data;
+pub mod dismember;
 pub mod layout;
 pub mod lifecycle;
 pub mod morph;
 pub mod pack;
+pub mod packed_agd;
 pub mod pick;
 pub mod tangent;
 
@@ -121,5 +128,26 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e9_b4f0, pick::pick_geometry(Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x00e9_93d0, pick::pick_strips(Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x00e9_a280, pick::pick_shape(Ptr, Ptr, Ptr, Ptr) -> bool),
+        // BSDismemberSkinInstance.
+        entry!(0x00a6_c670, dismember::link_object(Ptr, Ptr)),
+        entry!(0x00a6_c680, dismember::register_streamables(Ptr<DismemberSkinInstance>, Ptr) -> bool),
+        entry!(0x00a6_c6a0, dismember::is_equal(Ptr<DismemberSkinInstance>, Ptr<DismemberSkinInstance>) -> bool),
+        entry!(0x00a6_c720, dismember::copy_members(Ptr<DismemberSkinInstance>, Ptr<DismemberSkinInstance>, Ptr)),
+        entry!(0x00a6_c7c0, dismember::create_clone(Ptr<DismemberSkinInstance>, Ptr) -> Ptr<DismemberSkinInstance>),
+        entry!(0x00a6_c8a0, dismember::create_object() -> Ptr<DismemberSkinInstance>),
+        entry!(0x00a6_c900, dismember::load_binary(Ptr<DismemberSkinInstance>, Ptr)),
+        entry!(0x00a6_c9c0, dismember::save_binary(Ptr<DismemberSkinInstance>, Ptr)),
+        entry!(0x00a6_cac0, dismember::get_viewer_strings(Ptr<DismemberSkinInstance>, Ptr<NiTArray>)),
+        // BSPackedAdditionalGeometryData and its data blocks.
+        entry!(0x00a7_f560, packed_agd::allocate_buffer(Ptr<PackedDataBlock>, u32) -> u32),
+        entry!(0x00a7_f570, packed_agd::protect_buffer(Ptr<PackedDataBlock>, u32, u32)),
+        entry!(0x00a7_f5b0, packed_agd::unprotect_buffer(Ptr<PackedDataBlock>, u32, u32)),
+        entry!(0x00a7_f5f0, packed_agd::free_buffer(Ptr<PackedDataBlock>, u32)),
+        entry!(0x00a7_f620, packed_agd::is_equal(Ptr<PackedAdditionalGeometryData>, Ptr<PackedAdditionalGeometryData>) -> bool),
+        entry!(0x00a7_f650, packed_agd::create_agd_data_block() -> Ptr<PackedDataBlock>),
+        entry!(0x00a7_f680, packed_agd::save_binary(Ptr<PackedAdditionalGeometryData>, Ptr)),
+        entry!(0x00a7_f6e0, packed_agd::load_binary(Ptr<PackedAdditionalGeometryData>, Ptr)),
+        entry!(0x00a7_f740, packed_agd::create_object() -> Ptr<PackedAdditionalGeometryData>),
+        entry!(0x00a7_f780, packed_agd::get_viewer_strings(Ptr<PackedAdditionalGeometryData>, Ptr<NiTArray>)),
     ]
 }

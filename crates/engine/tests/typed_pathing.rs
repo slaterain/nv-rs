@@ -27086,6 +27086,7 @@ fn r6f5_distant_block_dtor() {
         .common()
         .family(&DISTANT_TERRAIN)
         .plain(0x006f_5370)
+        .goes_by_address(&[0x00a6_1cd0])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]), Input::Flag])
         .setup(|e, case| {
             r6f5_stand_ins(e);
