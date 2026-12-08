@@ -38,10 +38,11 @@ const RECORD_ANSWER: u32 = 0x5f4;
 const OWNER_ANSWER: u32 = 0x5f8;
 const PATTERN: u32 = 0x6b6b_6b6b;
 
-/// The slots the load calls on its objects.
-const SLOTS: [u32; 23] = [
-    4, 8, 0xc, 0x10, 0x48, 0x58, 0x8c, 0xac, 0xb8, 0xbc, 0xd8, 0x100, 0x130, 0x150, 0x15c, 0x178,
-    0x1b8, 0x1d0, 0x1d4, 0x1e4, 0x22c, 0x388, 0x38c,
+/// The slots the load and `InitAnimation` call on their objects.
+const SLOTS: [u32; 35] = [
+    4, 8, 0xc, 0x10, 0x14, 0x48, 0x58, 0x8c, 0xa4, 0xac, 0xb8, 0xbc, 0xd8, 0x100, 0x130, 0x148,
+    0x150, 0x15c, 0x160, 0x178, 0x18c, 0x1a0, 0x1b8, 0x1cc, 0x1d0, 0x1d4, 0x1e4, 0x1e8, 0x218,
+    0x21c, 0x22c, 0x388, 0x38c, 0x458, 0x474,
 ];
 
 /// The globals: the game loader and `TES`, the base forms compared with the reference's, and the
@@ -146,7 +147,7 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x00ba_9120, false, NONE),
     (0x0044_0460, false, NONE),
     (0x0043_fa80, false, NONE),
-    (0x0056_4cd0, false, BOOL), // the bound's step
+    (0x0056_4cd0, false, BOOL), // the bound's step: its form flag 0x100000 (a member, run as itself)
     (0x00c6_a040, false, NONE),
     (0x00a5_9c60, false, NONE),
     (0x00c6_bd00, false, NONE),
@@ -155,9 +156,9 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0056_8e50, false, MAYBE_OBJECT), // the door's teleport
     (0x0043_a2b0, false, MAYBE_OBJECT),
     (0x0055_1480, false, NONE),
-    (0x0056_7400, true, FLOATS), // the scale
+    (0x0056_7400, true, FLOATS), // the scale: the reference's and its base form's (a member)
     (0x0044_0490, false, NONE),
-    (0x0056_59f0, false, NONE),
+    (0x0056_59f0, false, NONE), // InitAnimation (a member, run as itself)
     (0x0060_56f0, false, NONE),
     (0x00a5_a040, false, NONE),
     (0x008b_0bd0, false, NONE),
@@ -185,7 +186,7 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x006c_0720, false, AN_OBJECT), // the obstacle manager
     (0x006c_0c30, false, NONE),
     (0x00ba_91a0, false, NONE),
-    (0x0056_5050, false, BOOL),
+    (0x0056_5050, false, BOOL), // the extra data 0x92's flag 4 (a member, run as itself)
     (0x0056_4f00, false, BOOL),
     (0x004f_2640, false, BOOL),
     (0x004f_24e0, false, NONE),
@@ -215,6 +216,106 @@ const CALLEES: &[(u32, bool, &[Pick])] = &[
     (0x0055_d6d0, false, NONE),
 ];
 
+/// The reference's scale and a creature base form's (`GetScale` reads both), and `TESNPC`'s scale.
+const REF_SCALE: u32 = 0x3c;
+const BASE_SCALE: u32 = 0x13c;
+const NPC_SCALE: u32 = 0x0094_4300;
+const BASE_MODEL: u32 = 0xdc;
+
+/// The callees of [`CALLEES`] that are the family's members: no double, their drawn answer decides
+/// the world's form flag 0x100000 and the extra data 0x92 that [`EXTRA_BY_TYPE`] answers.
+const RUN_AS_MEMBERS: [u32; 4] = [0x0056_4cd0, 0x0056_5050, 0x0056_7400, 0x0056_59f0];
+/// The extra data list's lookup by type: the face (type 0x8f) its drawn answer, the extra data 0x92
+/// the object kept at the answer word of `00565050`.
+const EXTRA_BY_TYPE: u32 = 0x0052_7080;
+const EXTRA_92: u32 = 0x92;
+
+/// `InitAnimation`'s callees, which the load reaches through it (it runs as itself): none answers,
+/// so an animation is never made here and its own test covers what follows. The first are the
+/// `typed_call!`s into other families; they go by address.
+const INIT_ANIMATION_TYPED: &[u32] = &[
+    0x0043_b230,
+    0x0065_3270,
+    0x0048_4b90,
+    0x0057_2d30,
+    0x008c_71b0,
+    0x0047_aa40,
+    0x0049_5d20,
+    0x008c_7aa0,
+    0x0045_37b0,
+    0x0055_85e0,
+    0x0095_0a60,
+    0x008b_70d0,
+    0x0056_6950,
+    0x00a5_c570,
+    0x0047_aa60,
+    0x0041_8200,
+    0x0041_ae10,
+    0x008a_1710,
+    0x005f_0cc0,
+    0x00ec_7ec0,
+];
+const INIT_ANIMATION_CALLEES: &[u32] = &[
+    0x0057_2e50,
+    0x0057_15d0,
+    0x00ec_6e30,
+    0x008a_1760,
+    0x004c_0bf0,
+    0x0057_26e0,
+    0x0047_a490,
+    0x0056_1d90,
+    0x0084_a6d0,
+    0x0047_aec0,
+    0x0043_8170,
+    0x0043_81b0,
+    0x0047_a520,
+    0x0048_fef0,
+    0x0047_aab0,
+    0x004a_ae70,
+    0x0040_1000,
+    0x0048_f810,
+    0x0057_10c0,
+    0x0048_ffd0,
+    0x0047_fd90,
+    0x0071_7e50,
+    0x0049_0330,
+    0x005f_bdd0,
+    0x0040_6d30,
+    0x0040_6d50,
+    0x0040_ab30,
+    0x00ec_623a,
+    0x00ec_7750,
+    0x0055_d520,
+    0x0047_b200,
+    0x0087_b360,
+    0x0057_1760,
+    0x0049_6940,
+    0x008a_6970,
+    0x0095_0b00,
+    0x008a_16d0,
+    0x004b_f220,
+    0x004c_8c10,
+    0x0044_6390,
+    0x0044_7330,
+    0x0044_7300,
+    0x0044_7850,
+    0x0060_0700,
+];
+/// Those that answer a float in `ST0` (0.0).
+const INIT_ANIMATION_FLOATS: &[u32] = &[0x0075_9450, 0x0056_8ad0];
+/// The `.rdata` and `.data` words `InitAnimation` reads: `-1.0`, `FLT_MAX`, and the pages of the type
+/// names, the weapon tables, the idle names, the model loader and the idle manager.
+const MINUS_ONE_FLOAT: u32 = 0x0101_2054;
+const FLOAT_MAX: u32 = 0x0102_f510;
+const INIT_ANIMATION_PAGES: [u32; 6] = [
+    0x0102_f000,
+    0x0118_7000,
+    0x0118_a000,
+    0x0119_7000,
+    0x011c_3000,
+    0x011c_b000,
+];
+
 /// The answer word of a callee in [`CALLEES`].
 fn answer_at(addr: u32) -> u32 {
     let i = CALLEES.iter().position(|&(a, _, _)| a == addr);
@@ -239,6 +340,9 @@ fn answer(e: &mut Engine, object: u32, slot: u32, value: u32) {
 /// on.
 fn load_stand_ins(e: &mut Engine) {
     for &(addr, float, _) in CALLEES {
+        if RUN_AS_MEMBERS.contains(&addr) {
+            continue;
+        }
         let at = answer_at(addr);
         if float {
             e.register_double(addr, move |e, _| float_ret(e.mem.u32(at)));
@@ -254,6 +358,21 @@ fn load_stand_ins(e: &mut Engine) {
     // `TESObjectREFR::Get3D`: the object's slot 0x1d0 answer, so either class answers alike.
     e.register(0x0043_fcd0, |e, a| {
         ret(e.mem.u32(a[0] + SLOT_ANSWERS + 0x1d0))
+    });
+    for &addr in INIT_ANIMATION_TYPED.iter().chain(INIT_ANIMATION_CALLEES) {
+        e.register_double(addr, |_, _| ret(0));
+    }
+    for &addr in INIT_ANIMATION_FLOATS {
+        e.register_double(addr, |_, _| float_ret(0));
+    }
+    e.register_double(NPC_SCALE, |e, a| float_ret(e.mem.u32(a[0] + BASE_SCALE)));
+    e.register_double(EXTRA_BY_TYPE, |e, a| {
+        let member = if a[1] == EXTRA_92 {
+            0x0056_5050
+        } else {
+            EXTRA_BY_TYPE
+        };
+        ret(e.mem.u32(answer_at(member)))
     });
     e.register(0x0057_25f0, |e, a| ret(e.mem.u32(a[0] + LIGHT_ANSWER)));
     e.register(0x004e_8030, |e, a| ret(e.mem.u32(a[1] + RECORD_ANSWER)));
@@ -438,6 +557,11 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
     ] {
         e.map(page, 0x1000);
     }
+    for page in INIT_ANIMATION_PAGES {
+        e.map(page, 0x1000);
+    }
+    e.set_global(MINUS_ONE_FLOAT, -1.0f32);
+    e.set_global(FLOAT_MAX, f32::MAX);
     load_stand_ins(e);
     let vt = vtable(e, &[]);
     for &(addr, _, picks) in CALLEES {
@@ -463,13 +587,29 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
         _ => vtable(e, &[(0x100, 0x008d_0360), (0x1d0, 0x0043_fcd0)]),
     };
     let r = object(e, class);
+    // `GetScale` reads the reference's scale (+0x3c) and its base form's.
+    let scale = e.mem.u32(answer_at(0x0056_7400));
+    e.mem.set_u32(r + REF_SCALE, scale);
     let flags = match d.next(12) {
         0 => 0x800,
         1 => 0x20,
         n => 0x0400 | if n % 2 == 0 { 0x0800_0000 } else { 0 },
     };
-    e.mem.set_u32(r + 8, flags);
+    let bound = e.mem.u32(answer_at(0x0056_4cd0)) & 0xff != 0;
+    e.mem
+        .set_u32(r + 8, flags | if bound { 0x0010_0000 } else { 0 });
     e.mem.set_u32(r + 0xc, 0x0012_3400 + seed);
+    // The extra data 0x92: none, or one whose flag 4 (its word at +0xc) the drawn answer sets.
+    let shader_37 = e.mem.u32(answer_at(0x0056_5050));
+    let extra_92 = if shader_37 == 0 {
+        0
+    } else {
+        let x = object(e, vt);
+        e.mem
+            .set_u32(x + 0xc, PATTERN | if shader_37 & 0xff != 0 { 4 } else { 0 });
+        x
+    };
+    e.mem.set_u32(answer_at(0x0056_5050), extra_92);
     let base = if d.next(10) == 0 {
         0
     } else {
@@ -483,6 +623,10 @@ fn load_world(e: &mut Engine, seed: u32) -> u32 {
         };
         answer(e, b, 0x178, loaded);
         answer(e, b, 0xac, [0, 1, 0x100][d.next(3) as usize]);
+        // The creature's scale (+0x13c), which the NPC scale's stand-in answers too.
+        e.mem.set_u32(b + BASE_SCALE, scale);
+        // An NPC's model (`TESModel`, +0xdc), whose path `BuildKFFileList` asks its slot 0x14 for.
+        e.mem.set_u32(b + BASE_MODEL, vt);
         b
     };
     e.mem.set_u32(r + 0x20, base);
@@ -622,6 +766,7 @@ fn tes_object_refr_load_3d() {
         .family(&CELL_REFS)
         .family(&leaf::LEAVES)
         .goes_by_address(BY_ADDRESS)
+        .goes_by_address(INIT_ANIMATION_TYPED)
         .inputs(&[
             Input::Of(Box::leak(seeds.into_boxed_slice())),
             Input::Of(&[0, 1, 0x100]),

@@ -68,7 +68,10 @@ pub mod lighting;
 pub mod load_3d;
 pub mod placeable_water;
 pub mod queue;
+pub mod refr_animation;
+pub mod refr_lifecycle;
 pub mod refr_members;
+pub mod refr_ownership;
 pub mod scene;
 pub mod scenegraph;
 pub mod script;
@@ -173,6 +176,9 @@ fn funcs() -> Vec<(u32, AbiFn)> {
     all.extend(load_3d::funcs());
     all.extend(placeable_water::funcs());
     all.extend(havok_members::funcs());
+    all.extend(refr_lifecycle::funcs());
+    all.extend(refr_animation::funcs());
+    all.extend(refr_ownership::funcs());
     all
 }
 
