@@ -1,4 +1,4 @@
-//! Gamebryo's allocators as the PC build links them (batch gamebryo-049, part a): the translation's
+//! Gamebryo's allocators as the PC build links them: the translation's
 //! `nisystem/allocator_support.rs` (the start-up's allocator holder, its getter and constructor,
 //! `BSNiAllocator`'s constructor and the bare `RET` the release build folds empty functions into),
 //! `nisystem/bsniallocator.rs` (`BSNiAllocator`, which hands every request to the game's memory
