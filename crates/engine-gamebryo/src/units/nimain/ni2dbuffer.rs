@@ -208,7 +208,7 @@ pub fn fn_00a8f2c0(e: &mut Engine, width: u32, height: u32, data: Ptr) -> Ptr<Ni
     e.set(buffer, Ni2DBuffer::m_uiHeight, height);
     e.set(buffer, Ni2DBuffer::m_uiWidth, width);
     e.call(POINTER_ASSIGN, &args![buffer.addr() + 0x10, data]);
-    fn_00a8f140(e, buffer, data);
+    e.call(0x00a8_f140, &args![buffer, data]);
     buffer
 }
 

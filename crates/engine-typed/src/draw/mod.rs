@@ -22,6 +22,9 @@
 //!   groups' begins and per-geometry set-ups, the tail of the pass kinds 1 to 5, the pass constants, the
 //!   land toggles, the lighting property's fade) and [`constants`] (the vertex shader's constant
 //!   setters);
+//! - [`tri_shapes`]: the other members of `BSResizableTriShape` and `BSSegmentedTriShape` (their RTTI,
+//!   constructors, destructors, clones, stream loads and saves, viewer strings, bounds and segment
+//!   switches) and `NiAccumulator`'s RTTI and scalar deleting destructor;
 //! - the D3DX import thunks the typed families call (group E): [`thunks`] (each calls its import slot,
 //!   which the platform layer answers; the typed callers reach them directly);
 //! - [`packet`] and [`own`]: the accessors. Everything the draw reads that the rest of the frame
@@ -98,6 +101,7 @@ pub mod speedtree;
 pub mod statics;
 pub mod tall_grass;
 pub mod thunks;
+pub mod tri_shapes;
 pub mod water;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -181,6 +185,36 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a7_5f30, shapes::strips_data_rtti() -> u32),
         entry!(0x00a9_2470, shapes::strips_dynamic_data_rtti() -> u32),
         entry!(0x0047_c850, shapes::answers_false(u32) -> bool),
+        // The tri shapes' other members and NiAccumulator's.
+        entry!(0x00a8_6d20, tri_shapes::resizable_rtti() -> u32),
+        entry!(0x00a8_6d30, tri_shapes::resizable_world_bound(Ptr<_>) -> u32),
+        entry!(0x00a8_6d40, tri_shapes::resizable_link_object(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_6d50, tri_shapes::resizable_set_local_bound(Ptr<_>, u32, u32, u32, u32)),
+        entry!(0x00a8_6da0, tri_shapes::resizable_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00a8_6dd0, tri_shapes::resizable_new_with_data(Ptr<_>, Ptr<_>) -> Ptr<_>),
+        entry!(0x00a8_6e00, tri_shapes::resizable_render_immediate(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_6e40, tri_shapes::resizable_only_render_immediate(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_6e80, tri_shapes::resizable_create_clone(Ptr<_>, Ptr<_>) -> u32),
+        entry!(0x00a8_6ed0, tri_shapes::resizable_save_binary(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_6f10, tri_shapes::resizable_load_binary(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_6f50, tri_shapes::resizable_viewer_strings(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_7190, tri_shapes::resizable_register_streamables(Ptr<_>, Ptr<_>) -> bool),
+        entry!(0x00a8_77f0, tri_shapes::resizable_is_equal(Ptr<_>, Ptr<_>) -> bool),
+        entry!(0x00c1_a4a0, tri_shapes::resizable_update_world_bound(Ptr<_>)),
+        entry!(0x00a8_6fe0, tri_shapes::segmented_rtti() -> u32),
+        entry!(0x00a8_6ff0, tri_shapes::enable_segment(Ptr<_>, u32)),
+        entry!(0x00a8_7020, tri_shapes::disable_segment(Ptr<_>, u32)),
+        entry!(0x00a8_7120, tri_shapes::segmented_render_immediate(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_7140, tri_shapes::segmented_new() -> u32),
+        entry!(0x00a8_71a0, tri_shapes::segmented_copy_members(Ptr<_>, Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_7290, tri_shapes::segmented_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00a8_72d0, tri_shapes::enable_all_segments(Ptr<_>)),
+        entry!(0x00a8_7340, tri_shapes::segmented_create_clone(Ptr<_>, Ptr<_>) -> u32),
+        entry!(0x00a8_73b0, tri_shapes::segmented_load_binary(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_7520, tri_shapes::segmented_save_binary(Ptr<_>, Ptr<_>)),
+        entry!(0x00a8_7620, tri_shapes::segmented_viewer_strings(Ptr<_>, Ptr<_>)),
+        entry!(0x00aa_0b00, tri_shapes::accumulator_rtti() -> u32),
+        entry!(0x00aa_0b10, tri_shapes::accumulator_delete(Ptr<_>, u32) -> Ptr<_>),
         // The renderer's draws of a shape, a skin partition and points, with the quads and declarations.
         entry!(0x00e7_45a0, packed::draw_shape(Ptr<_>, Ptr<_>)),
         entry!(0x00e6_d310, packed::draw_partition(Ptr<_>, u32, u32, u32)),

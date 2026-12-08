@@ -214,6 +214,65 @@ image! {
 }
 
 image! {
+    /// `BSDismemberSkinInstance` (Xbox PDB): `NiSkinInstance` (0x34 bytes) and its partitions.
+    pub struct DismemberSkinInstance / DismemberSkinInstanceImage: 0x40 {
+        0x00 vtable: u32,
+        0x04 m_uiRefCount: u32,
+        /// `m_spSkinData` (Xbox PDB): its word at +0x44 is the bone count.
+        0x08 m_spSkinData: u32,
+        /// `m_spSkinPartition` (Xbox PDB).
+        0x0c m_spSkinPartition: u32,
+        /// `m_pkRootParent` (Xbox PDB).
+        0x10 m_pkRootParent: u32,
+        /// `m_ppkBones` (Xbox PDB): a pointer a bone.
+        0x14 m_ppkBones: u32,
+        /// `m_uiFrameID` (Xbox PDB), -1 when constructed.
+        0x18 m_uiFrameID: u32,
+        /// Words the constructor clears.
+        0x1c unknown_1c: u32,
+        0x20 unknown_20: u32,
+        0x24 unknown_24: u32,
+        0x28 unknown_28: u32,
+        /// The one word the constructor leaves as it was.
+        0x2c unknown_2c: u32,
+        0x30 unknown_30: u32,
+        /// `uiPartitionDataArraySize` (Xbox PDB).
+        0x34 uiPartitionDataArraySize: u32,
+        /// `pPartitionDataArray` (Xbox PDB): 4 bytes a partition (enabled byte, state change byte,
+        /// body part word).
+        0x38 pPartitionDataArray: u32,
+        /// `bVisiblePartitions` (Xbox PDB).
+        0x3c bVisiblePartitions: u8,
+        0x3d padding_3d: [u8; 3],
+    }
+
+    /// `BSPackedAdditionalGeometryData` (Xbox PDB): `NiAdditionalGeometryData` (0x2c bytes) and two
+    /// words.
+    pub struct PackedAdditionalGeometryData / PackedAdditionalGeometryDataImage: 0x34 {
+        0x00 vtable: u32,
+        0x04 unknown_04: [u32; 10],
+        /// `m_uiShaderDeclarationIndex` (Xbox PDB).
+        0x2c m_uiShaderDeclarationIndex: u32,
+        /// `m_uiVertexStride` (Xbox PDB).
+        0x30 m_uiVertexStride: u32,
+    }
+
+    /// `NiBSPackedAGDDataBlock` (Xbox PDB), `NiAGDDataBlock`'s layout.
+    pub struct PackedDataBlock / PackedDataBlockImage: 0x10 {
+        0x00 vtable: u32,
+        /// `m_uiDataBlockSize` (Xbox PDB).
+        0x04 m_uiDataBlockSize: u32,
+        /// `m_pucDataBlock` (Xbox PDB).
+        0x08 m_pucDataBlock: u32,
+        /// `m_bOwnData` (Xbox PDB).
+        0x0c m_bOwnData: u8,
+        /// `m_bBSHeap` (Xbox PDB): the buffer is on the BS heap, not the renderer's.
+        0x0d m_bBSHeap: u8,
+        0x0e padding_0e: [u8; 2],
+    }
+}
+
+image! {
     /// `NiStream` (Xbox PDB), as far as `NiGeometryData`'s load and save read it.
     pub struct Stream / StreamImage: 0x254 {
         0x000 vtable: u32,

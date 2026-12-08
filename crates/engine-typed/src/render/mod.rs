@@ -10,7 +10,10 @@
 //! - [`passes`]: the lighting property's render passes (`GetRenderPasses`) and the small getters it
 //!   calls;
 //! - [`stream`]: preparing a draw's shader and streams with the geometry packing it calls;
-//! - [`draw`]: the renderer's packed-geometry draw (the Direct3D draw calls) with its skinned test.
+//! - [`draw`]: the renderer's packed-geometry draw (the Direct3D draw calls) with its skinned test;
+//! - [`texture_palette`]: the texture palette's maps, its lookups, `SetTexture`, the purge and the
+//!   removals (its two overridable members stay translations);
+//! - [`buffer_2d`]: `Ni2DBuffer`'s members.
 //!
 //! A call the exe makes through a vtable or a function pointer stays one, except where the typed
 //! caller finds the slot holding a typed function ([`crate::slot_target`]): then it is a
@@ -27,12 +30,14 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod buffer_2d;
 pub mod draw;
 pub mod layout;
 pub mod pass;
 pub mod passes;
 pub mod stage;
 pub mod stream;
+pub mod texture_palette;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(10);
@@ -79,5 +84,38 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00e7_4840, draw::draw_packed(Ptr, Ptr)),
         entry!(0x00e7_2c20, draw::is_skinned(Ptr, Ptr, u32) -> bool),
         entry!(0x00e8_0580, draw::pass_is_set(u32) -> u32),
+        // The texture palette.
+        entry!(0x00a6_14d0, texture_palette::keys_match(u32, u32) -> bool),
+        entry!(0x00a6_1530, texture_palette::key_to_hash_index(u32) -> u32),
+        entry!(0x00a6_1590, texture_palette::tex_map_new(Ptr) -> Ptr),
+        entry!(0x00a6_15c0, texture_palette::entry_map_clear(Ptr<_>)),
+        entry!(0x00a6_1610, texture_palette::entry_map_add(Ptr<_>, u32, u32)),
+        entry!(0x00a6_1670, texture_palette::entry_map_remove(Ptr<_>, u32) -> u32),
+        entry!(0x00a6_16e0, texture_palette::iterator_begin(Ptr<_>) -> bool),
+        entry!(0x00a6_1750, texture_palette::size_class(u32) -> u32),
+        entry!(0x00a6_17c0, texture_palette::find_or_add(Ptr<_>, u32) -> u32),
+        entry!(0x00a6_1920, texture_palette::bucket_find(Ptr<_>, u32, u32, u32) -> bool),
+        entry!(0x00a6_19b0, texture_palette::iterator_next(Ptr<_>, Ptr<_>, u32) -> bool),
+        entry!(0x00a6_1ad0, texture_palette::create()),
+        entry!(0x00a6_1b90, texture_palette::get_texture_by_path(u32, u32) -> bool),
+        entry!(0x00a6_1c50, texture_palette::set_texture(u32, u32)),
+        entry!(0x00a6_1cd0, texture_palette::purge_unused_textures()),
+        entry!(0x00a6_1e60, texture_palette::get_item_for(u32) -> u32),
+        entry!(0x00a6_1ec0, texture_palette::tex_map_clear(Ptr<_>)),
+        entry!(0x00a6_1f30, texture_palette::remove_texture(u32) -> bool),
+        entry!(0x00a6_1fb0, texture_palette::remove_texture_by_path(u32) -> bool),
+        // `Ni2DBuffer`.
+        entry!(0x00a8_8a50, buffer_2d::is_equal(Ptr<_>, Ptr) -> bool),
+        entry!(0x00a8_f0a0, buffer_2d::fast_copy(Ptr<_>, Ptr<_>, u32, u32, u32) -> bool),
+        entry!(0x00a8_f0f0, buffer_2d::copy(Ptr<_>, Ptr<_>, u32, u32, u32) -> bool),
+        entry!(0x00a8_f140, buffer_2d::set_renderer_data(Ptr<_>, Ptr)),
+        entry!(0x00a8_f190, buffer_2d::construct(Ptr<_>) -> Ptr<_>),
+        entry!(0x00a8_f1b0, buffer_2d::get_rtti() -> Ptr),
+        entry!(0x00a8_f1c0, buffer_2d::destructor(Ptr<_>)),
+        entry!(0x00a8_f200, buffer_2d::create_renderer_data(Ptr<_>, u32, u32) -> bool),
+        entry!(0x00a8_f260, buffer_2d::create(u32, u32) -> Ptr<_>),
+        entry!(0x00a8_f2c0, buffer_2d::create_with_data(u32, u32, Ptr) -> Ptr<_>),
+        entry!(0x00a8_f330, buffer_2d::scalar_deleting_destructor(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00a8_f380, buffer_2d::get_viewer_strings(Ptr, Ptr)),
     ]
 }

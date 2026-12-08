@@ -13,6 +13,11 @@
 //! real translations on both sides.
 
 use engine as _;
+
+#[path = "typed_geometry/dismember.rs"]
+mod dismember;
+#[path = "typed_geometry/packed_agd.rs"]
+mod packed_agd;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::{entry, Engine};

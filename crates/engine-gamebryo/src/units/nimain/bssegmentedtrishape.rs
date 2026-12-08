@@ -364,7 +364,7 @@ pub fn bs_segmented_tri_shape_render_immediate(
     this: Ptr<BSSegmentedTriShape>,
     renderer: Ptr,
 ) {
-    bs_segmented_tri_shape_merge_enabled_segments(e, this);
+    e.call(0x00a8_7040, &args![this]);
     e.call(TRI_SHAPE_RENDER_IMMEDIATE, &args![this, renderer]);
 }
 
@@ -430,7 +430,7 @@ pub fn bs_segmented_tri_shape_create_clone(
 ) -> Ptr<BSSegmentedTriShape> {
     let block = e.call(OPERATOR_NEW, &args![0xd0u32]).u32();
     if block == 0 {
-        fn_00a871a0(e, this, Ptr::new(0), cloning);
+        e.call(0x00a8_71a0, &args![this, 0u32, cloning]);
         return Ptr::new(0);
     }
     let clone = Ptr::<BSSegmentedTriShape>::new(block);
@@ -439,7 +439,7 @@ pub fn bs_segmented_tri_shape_create_clone(
     e.set(clone, BSSegmentedTriShape::pSegments, 0);
     e.set(clone, BSSegmentedTriShape::iNumSegments, 0);
     e.set(clone, BSSegmentedTriShape::bSegmentsChanged, 0);
-    fn_00a871a0(e, this, clone, cloning);
+    e.call(0x00a8_71a0, &args![this, clone, cloning]);
     clone
 }
 
