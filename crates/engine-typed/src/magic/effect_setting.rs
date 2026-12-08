@@ -132,8 +132,7 @@ const RTTI_SOUND: u32 = 0x0118_32fc;
 const RTTI_EFFECT_SHADER: u32 = 0x0118_3918;
 /// The formatted warning (`cdecl`, variadic; an extender may replace it).
 const WARNING: u32 = 0x005b_5e40;
-/// `BSSimpleList`: emptying a list, adding an item (by its address) and counting the items.
-pub(super) const LIST_CLEAR: u32 = 0x0047_0470;
+/// `BSSimpleList`: adding an item (by its address) and counting the items.
 pub(super) const LIST_ADD: u32 = 0x005a_e3d0;
 const LIST_COUNT: u32 = 0x005a_e380;
 /// `InitItem`'s first test (`thiscall`, bool: true skips it all).

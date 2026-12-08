@@ -45,9 +45,9 @@ use super::menu_manager_p2::{
     static_trait, tile_float, tile_set_float, tile_set_int, trait_by_name, ACTION_COPY,
     ADD_USER_TRAIT, CONTAINER, EDGE_TEXTS, FIRST_ITEM, FREE, HIGHLIGHTED, HIGHLIGHT_BOX_TEXT,
     HIGHLIGHT_Y_TEXT, INIT_TILE_POSITION, ITEM_DATA, ITEM_DELETE, ITEM_FILTERED, NEXT_INDEX,
-    NODE_DELETE, NUMBER_OF_ITEMS_TEXT, NUM_FILTERED_TEXT, ROUND_FLOAT, SCROLL_BAR,
-    SCROLL_DELTA_TEXT, SECOND_NODE, SELECTED_HEIGHT_TEXT, TEMPLATE_NAME, TILE_BYTE_35, TOP_TEXT,
-    TOTAL_HEIGHT, TRAIT_HEIGHT, TRAIT_INDEX, TRAIT_Y, VALUE_ADD_ACTION, VALUE_CALCULATE,
+    NUMBER_OF_ITEMS_TEXT, NUM_FILTERED_TEXT, ROUND_FLOAT, SCROLL_BAR, SCROLL_DELTA_TEXT,
+    SECOND_NODE, SELECTED_HEIGHT_TEXT, TEMPLATE_NAME, TILE_BYTE_35, TOP_TEXT, TOTAL_HEIGHT,
+    TRAIT_HEIGHT, TRAIT_INDEX, TRAIT_Y, VALUE_ADD_ACTION, VALUE_CALCULATE,
 };
 use crate::dispatch;
 use crate::scene;
@@ -554,13 +554,21 @@ pub fn fn_0071aaa0(e: &mut Engine, this: Ptr, node: u32, previous: u32) -> bool 
             e.mem.set_u32(at.wrapping_add(FIRST_ITEM), moved);
             // `006ecd40`, in place: the node's next stored.
             e.mem.set_u32(second.wrapping_add(4), 0);
-            e.call(NODE_DELETE, &args![second, 1u32]);
+            typed_call!(
+                scene::FAMILY,
+                0x0047_02f0,
+                scene::containers::list_delete(e, Ptr::new(second), 1u32)
+            );
         }
     } else {
         let after = e.mem.u32(node.wrapping_add(4));
         e.mem.set_u32(previous.wrapping_add(4), after);
         e.mem.set_u32(node.wrapping_add(4), 0);
-        e.call(NODE_DELETE, &args![node, 1u32]);
+        typed_call!(
+            scene::FAMILY,
+            0x0047_02f0,
+            scene::containers::list_delete(e, Ptr::new(node), 1u32)
+        );
     }
     if flag(e, this, 0) {
         typed_call!(super::FAMILY, 0x0071_a670, list_box_synchronize(e, this));

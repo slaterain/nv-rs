@@ -736,6 +736,7 @@ fn constructs_load_tasks_with_and_without_the_path_hook() {
         ) -> Ptr
     ))
     .family(&DISTANT_TERRAIN)
+    .goes_by_address(&[FILE_EXISTS])
     .family(&animation::ANIMATION)
     .family(&dispatch::DISPATCH)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])])
@@ -1081,6 +1082,7 @@ fn reloads_a_regular_block_and_cancels_both_existing_tasks() {
         object_block::reload(Ptr<BGSDistantObjectBlock>, u32, u32, u32, u32)
     ))
     .family(&DISTANT_TERRAIN)
+    .goes_by_address(&[FILE_EXISTS])
     .family(&animation::ANIMATION)
     .family(&ai::AI)
     .family(&cell_refs::CELL_REFS)
@@ -1250,6 +1252,7 @@ fn runs_load_task_with_file_lookup_failures_and_both_root_object_types() {
         object_block::run_load_task(Ptr<BGSDistantObjectBlockLoadTask>)
     ))
     .family(&DISTANT_TERRAIN)
+    .goes_by_address(&[FILE_EXISTS])
     .family(&leaf::LEAVES)
     .family(&scene::SCENE)
     .family(&dispatch::DISPATCH)

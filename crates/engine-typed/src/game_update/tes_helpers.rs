@@ -197,7 +197,10 @@ pub fn reset(e: &mut Engine, this: Ptr, first: u8, second: u8) {
     );
     e.call(RESET_STEP_A, &args![this, u32::from(first), 0u32]);
     let cell = interior_cell(e, this.addr());
-    if cell != 0 && first == 0 && e.call(KEEPS_CELL, &args![this, cell]).u8() == 0 {
+    if cell != 0 && first == 0 && {
+        let cell = interior_cell(e, this.addr());
+        e.call(KEEPS_CELL, &args![this, cell]).u8() == 0
+    } {
         let cell = interior_cell(e, this.addr());
         let handler = e.global::<u32>(DATA_HANDLER);
         e.call(UNLOAD_CELL, &args![handler, cell]);
@@ -368,12 +371,11 @@ pub fn show_kind(e: &mut Engine, this: Ptr, kind: i32, on: u8, everything: u8) {
     let base = this.addr();
     if kind == KIND_WATER {
         let tes = e.global::<u32>(TES);
-        let cell = interior_cell(e, tes);
-        if cell != 0
+        if interior_cell(e, tes) != 0
             && typed_call!(
                 scene::FAMILY,
                 0x0045_18e0,
-                scene::frame::cell_has_water(e, Ptr::new(cell))
+                scene::frame::cell_has_water(e, Ptr::new(interior_cell(e, e.global::<u32>(TES))))
             )
         {
             return;

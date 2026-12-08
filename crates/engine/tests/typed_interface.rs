@@ -7032,6 +7032,7 @@ fn item_list_box_remove_item_diff() {
         interface::item_list_box::list_box_remove_item(Ptr, Ptr) -> bool
     ))
     .in_item_list(&[Arg::Ptr, Arg::ListTile], 56)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -7087,6 +7088,7 @@ fn item_list_box_fn_0071aaa0_diff() {
         interface::item_list_box::fn_0071aaa0(Ptr, u32, u32) -> bool
     ))
     .in_item_list(&[Arg::Ptr, Arg::ListNode, Arg::ListNode], 64)
+    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

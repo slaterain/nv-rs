@@ -107,6 +107,7 @@ pub fn water_height(e: &mut Engine, this: Ptr, position: Ptr, cell: Ptr) -> f32 
         } else {
             let interior = e.mem.u32(this.addr().wrapping_add(TES_INTERIOR_CELL));
             if interior != 0 {
+                let interior = e.mem.u32(this.addr().wrapping_add(TES_INTERIOR_CELL));
                 water_height_at(e, interior, position, interior_height);
                 return e.mem.f32(interior_height);
             }

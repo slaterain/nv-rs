@@ -87,8 +87,6 @@ pub(super) const GET_MODEL: u32 = 0x14;
 /// The folder of the collision files and `".NIF"`.
 const COLLISION_FOLDER: u32 = 0x0106_6818;
 const COLLISION_EXTENSION: u32 = 0x0106_6810;
-/// `FileFinder::Exist(name, 0, 6, 1)`.
-const FILE_EXISTS: u32 = 0x0045_6a20;
 /// `BSStream`: constructor, `Load(name, 0)`, object count, object at an index, destructor.
 const STREAM_CONSTRUCT: u32 = 0x0043_cfd0;
 const STREAM_LOAD: u32 = 0x00c3_a8a0;
@@ -613,9 +611,11 @@ pub fn create_geometry(e: &mut Engine, this: Ptr<BSTreeModel>, form: Ptr) {
         copy_path(e, collision_path, COLLISION_FOLDER);
         append_path(e, collision_path, path);
         append_path(e, collision_path, COLLISION_EXTENSION);
-        let exists = e
-            .call(FILE_EXISTS, &args![collision_path, 0u32, 6u32, 1u32])
-            .u32();
+        let exists = typed_call!(
+            crate::game_update::FAMILY,
+            0x0045_6a20,
+            crate::game_update::tes_helpers::file_finder_exist(e, collision_path, 0u32, 6u32, 1u32)
+        );
         if exists != 0
             && e.call(STREAM_LOAD, &args![stream, collision_path, 0u32])
                 .bool()

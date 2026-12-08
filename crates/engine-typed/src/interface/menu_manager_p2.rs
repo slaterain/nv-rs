@@ -47,9 +47,6 @@ pub(super) const FREE: u32 = 0x0040_1030;
 /// The embedded list's sort (thiscall on the list box's +4; its constructor, two
 /// zero words, is done in place).
 const LIST_SORT: u32 = 0x0083_fd60;
-/// A list node's deleting destructor (thiscall, flags) and a `ListBoxItem`'s data delete
-/// (`004459e0`, thiscall with 1).
-pub(super) const NODE_DELETE: u32 = 0x0047_02f0;
 pub(super) const ITEM_DELETE: u32 = 0x0044_59e0;
 /// `ListBoxBase`'s vtable (RTTI `.?AVListBoxBase@@`).
 const LIST_BOX_BASE_VTABLE: u32 = 0x0107_0418;

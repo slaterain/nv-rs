@@ -33,6 +33,7 @@ const C_FAILED: u32 = 8;
 /// The save log: each written byte run appended here.
 const LOG: u32 = CONTROL + 0x100;
 const LOG_END: u32 = CONTROL + 0x80;
+const KEYFRAME_TIME: u32 = 8;
 
 /// The exe's globals the members read.
 const DEFAULT_TRIPLE: u32 = 0x011f_426c;
@@ -238,8 +239,9 @@ fn stand_ins(e: &mut Engine) {
         log_bytes(e, a[1], a[2]);
         Ret::default()
     });
+    // The exe's getter loads the keyframe's +8 field; widened to a double so the store rounds it.
     e.register(0x0048_8d50, |e, a| Ret {
-        st0: e.mem.f64(a[0]),
+        st0: e.mem.f64(a[0] + KEYFRAME_TIME),
         ..Ret::default()
     });
 }
@@ -265,7 +267,7 @@ fn entry(e: &mut Engine, d: &mut Draw) -> u32 {
             let x = block(e, 0x10);
             e.mem.set_u32(x, d.next(2));
             e.mem.set_u32(x + 4, d.next(2));
-            e.mem.set_u64(x + 8, TIMES[d.next(4) as usize]);
+            e.mem.set_u64(x + KEYFRAME_TIME, TIMES[d.next(4) as usize]);
             x
         }
     };

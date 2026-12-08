@@ -439,7 +439,6 @@ const EDGE_ARRAY_AT: u32 = 0x006a_7af0;
 const TRIANGLE_ARRAY_AT: u32 = 0x006d_ad90;
 const TRIANGLE_ELEMENT_TRIANGLE: u32 = 0x006a_78d0;
 const TRIANGLE_ELEMENT_POINT: u32 = 0x006a_6eb0;
-const WATER_HEIGHT: u32 = 0x0045_cbc0;
 const TES_SINGLETON: u32 = 0x011d_ea10;
 const REQUEST_RADIUS: u32 = 0x0069_ef80;
 const REQUEST_OBSTACLES: u32 = 0x0069_e390;
@@ -2480,9 +2479,16 @@ fn raise_location_to_water(e: &mut Engine, location: u32, slot: u32) {
     let navmesh = e.mem.u32(location);
     let cell = e.call(NAVMESH_CELL, &args![navmesh]).u32();
     let tes = e.mem.u32(TES_SINGLETON);
-    let water = e
-        .call(WATER_HEIGHT, &args![tes, location + 0xc, cell])
-        .f64() as f32;
+    let water = typed_call!(
+        game_update::FAMILY,
+        0x0045_cbc0,
+        game_update::tes_settings::water_height(
+            e,
+            Ptr::new(tes),
+            Ptr::new(location + 0xc),
+            Ptr::new(cell)
+        )
+    );
     e.mem.set_f32(slot, water);
     let z = f64::from(e.mem.f32(location + 0x14));
     if z <= f64::from(water) {
