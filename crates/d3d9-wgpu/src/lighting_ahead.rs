@@ -44,10 +44,15 @@ pub(crate) enum Made {
 
 /// The thread and what it was asked for and has not answered yet.
 pub(crate) struct Worker {
-    jobs: mpsc::Sender<Job>,
+    jobs: Option<mpsc::Sender<Job>>,
+    thread: Option<std::thread::JoinHandle<Held>>,
     made: mpsc::Receiver<(Job, Made)>,
     asked: HashSet<Job>,
 }
+
+/// What the thread was given, handed back at its end so that the last reference to the device is
+/// dropped by whoever drops the [`Worker`], not by a thread the process may be leaving.
+type Held = (wgpu::Device, wgpu::Queue, Option<wgpu::PipelineCache>);
 
 /// The notes the window shows after a switch (all four states').
 fn notes() -> [&'static str; 4] {
@@ -116,20 +121,22 @@ impl Worker {
     ) -> Option<Worker> {
         let (jobs, asked) = mpsc::channel::<Job>();
         let (tx, made) = mpsc::channel();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("nv-wgpu-lighting".into())
             .spawn(move || {
-                // Ends with the device (its sender dropped).
+                // Ends with the worker (its sender dropped).
                 for job in asked {
                     let m = make(&device, &queue, cache.as_ref(), job);
                     if tx.send((job, m)).is_err() {
                         break;
                     }
                 }
+                (device, queue, cache)
             })
             .ok()?;
         Some(Worker {
-            jobs,
+            jobs: Some(jobs),
+            thread: Some(thread),
             made,
             asked: HashSet::new(),
         })
@@ -137,7 +144,7 @@ impl Worker {
 
     /// Asks for `job` unless it is on its way.
     pub(crate) fn ask(&mut self, job: Job) {
-        if self.asked.insert(job) && self.jobs.send(job).is_err() {
+        if self.asked.insert(job) && !matches!(&self.jobs, Some(j) if j.send(job).is_ok()) {
             self.asked.remove(&job);
         }
     }
@@ -167,5 +174,16 @@ impl Worker {
             done.push((job, m));
         }
         done
+    }
+}
+
+impl Drop for Worker {
+    /// Ends the thread and waits for it (the job it is on is finished first), then drops what it
+    /// held here.
+    fn drop(&mut self) {
+        self.jobs = None;
+        if let Some(t) = self.thread.take() {
+            drop(t.join());
+        }
     }
 }
