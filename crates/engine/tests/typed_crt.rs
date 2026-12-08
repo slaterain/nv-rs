@@ -14,10 +14,11 @@ use engine_core::typed::diff::{Case, Diff, Input};
 use engine_core::units::crt::fdiv as fdiv_core;
 use engine_typed::crt::{self, crt_a, crt_b, crt_c, crt_e, fdiv, glue, math, mem, string};
 
-/// What the family's natives run in place rather than call, for `typed_interface`'s check that
-/// no extender wraps and no game patch changes them: `__SEH_epilog4` (`00ed1759`, the `__except`
-/// and filter blocks' leave), the x87 trig bodies the loaders fall into (`00ec9fc8`, `00eca0f8`,
-/// `00eca628`) and the SSE2 cores the `cos`, `sin` and `tan` bodies fall into (`00ed979e`,
+/// What the exception and trig natives (`seh.rs`, `trig.rs`) run in place rather than call, for
+/// `typed_interface`'s check that no extender wraps them, no fix overrides them and no game patch
+/// changes them: `__SEH_epilog4` (`00ed1759`, the `__except` blocks' leave), the x87 trig bodies
+/// the loaders fall into (`00ec9fc8`, `00eca0f8`, `00eca628`) and the fast exit they jump to
+/// (`00ed281e`), and the SSE2 cores the `cos`, `sin` and `tan` bodies fall into (`00ed979e`,
 /// `00ed994e`, `00edb89e`).
 #[allow(dead_code)]
 const IN_PLACE: &[u32] = &[
@@ -25,6 +26,7 @@ const IN_PLACE: &[u32] = &[
     0x00ec_9fc8,
     0x00ec_a0f8,
     0x00ec_a628,
+    0x00ed_281e,
     0x00ed_979e,
     0x00ed_994e,
     0x00ed_b89e,
