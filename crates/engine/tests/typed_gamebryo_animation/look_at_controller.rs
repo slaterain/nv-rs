@@ -341,6 +341,7 @@ fn look_at_controller_create_clone() {
         }
         vec![this, 0x9000]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -370,6 +371,7 @@ fn look_at_controller_create_object() {
             }
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

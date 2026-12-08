@@ -53,7 +53,6 @@ const SLOT_SAVE_LINK_ID: u32 = 0x30;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
 const MEMSET: u32 = 0x00ec_61c0;
@@ -503,9 +502,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, index: u16) -> Ptr {
             .u32(target.wrapping_add(AV_LOCAL_TRANSLATE).wrapping_add(8)),
     ];
     let scale = x87_quiet_bits(e.mem.u32(target.wrapping_add(AV_LOCAL_SCALE)));
-    let object = e
-        .call(OPERATOR_NEW, &args![TRANSFORM_INTERPOLATOR_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, TRANSFORM_INTERPOLATOR_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }

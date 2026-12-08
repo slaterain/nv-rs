@@ -32,9 +32,6 @@ const NI_LIGHT_RTTI: u32 = 0x011f_4a28;
 /// `00653290` (thiscall on an object, an `NiRTTI` record): the object when it is of that class,
 /// else 0.
 const DYNAMIC_CAST: u32 = 0x0065_3290;
-/// `00aa13e0` (cdecl, one word): allocates from the Ni allocator; the sized delete
-/// (`00aa1460`, cdecl).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// The base `CopyMembers` (`00a57620`), `GetViewerStrings` (`00a576c0`) and the
 /// `NiFloatInterpController` constructor (`00a57640`), all thiscall; the `NiTimeController`
 /// destructor (`00a6d290`).
@@ -173,9 +170,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// vtable) and the base's `CopyMembers` (`00a57620`) into it; when the allocation fails the
 /// member copy runs into address 0 and 0 is returned.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LIGHT_DIMMER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LIGHT_DIMMER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         e.call(BASE_COPY_MEMBERS, &args![this, 0u32, cloning]);
         return 0;
@@ -191,9 +190,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
 /// `00a2bde0`): allocates 0x38 bytes and, when that succeeds, runs the
 /// `NiFloatInterpController` constructor (`00a57640`) and stores the vtable. Returns it, or 0.
 pub fn create_object(e: &mut Engine) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LIGHT_DIMMER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LIGHT_DIMMER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         return 0;
     }

@@ -419,6 +419,7 @@ fn create_pose_interpolator_builds_the_transform_from_the_target() {
         e.mem.set_u32(this + 0x38, table);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

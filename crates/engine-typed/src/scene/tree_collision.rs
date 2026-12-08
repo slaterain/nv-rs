@@ -1,7 +1,7 @@
 //! The collision of a tree's leaves: the phantom `MakeHavokLeaves` makes from the collision objects of
 //! the SpeedTree, and the Havok wrapper classes (`bhk*`) and construction infos only trees use.
 
-use super::tree_model::{new_object, NI_FREE};
+use super::tree_model::new_object;
 use super::tree_node::{BSTreeNode, SET_WORLD_OBJECT};
 use super::trees::{pointer, SLOT_LEAF_NODE};
 use super::{tree_manager, FAMILY};
@@ -164,7 +164,11 @@ pub fn sp_collision_object_rtti(_e: &mut Engine, _this: Ptr) -> u32 {
 /// A scalar deleting destructor's end: bit 0 of `flags` frees the wrapper.
 fn free_wrapper(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     if flags & 1 != 0 {
-        e.call(NI_FREE, &args![this, WRAPPER_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), WRAPPER_SIZE)
+        );
     }
     this
 }

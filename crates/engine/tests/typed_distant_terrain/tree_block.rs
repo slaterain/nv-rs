@@ -19,7 +19,9 @@ use engine_typed::{
     pathing, scene, scripts,
 };
 
-use super::world::{append_word, decrement, shape, storage, World, APPEND_WORD, TREE_ID};
+use super::world::{
+    append_word, decrement, ni_allocator, shape, storage, World, APPEND_WORD, TREE_ID,
+};
 use crate::world::slot_index;
 use crate::world::{
     GET_CURRENT_THREAD_ID, INTERLOCKED_DECREMENT, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE,
@@ -32,13 +34,12 @@ use engine_typed::distant_terrain::calls::{
     ADDITIONAL_DATA_SET_STREAM, ALPHA_SET_BLENDING, ALPHA_SET_TESTING, ALPHA_SET_TEST_FUNCTION,
     ALPHA_SET_THRESHOLD, BOUND_CONSTRUCT, BS_FILE_READ, DISTANT_TREE_CONSTRUCT,
     FILE_FINDER_GET_FILE, FILE_FINDER_GET_FILE_OV2, GEOMETRY_DATA_SET_SHARED,
-    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_OPERATOR_NEW,
-    NI_TRI_SHAPE_DATA_CONSTRUCT, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED,
-    QUEUED_FILE_DONE, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
-    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    RESIZABLE_TRI_SHAPE_CONSTRUCT, SECURITY_CHECK_COOKIE, SET_DATA_STREAM_COUNT,
-    SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S, TES_CREATE_TEXTURE_IMAGE,
-    TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
+    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_TRI_SHAPE_DATA_CONSTRUCT,
+    PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_DONE,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, RESIZABLE_TRI_SHAPE_CONSTRUCT, SECURITY_CHECK_COOKIE,
+    SET_DATA_STREAM_COUNT, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S,
+    TES_CREATE_TEXTURE_IMAGE, TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
 };
 use engine_typed::distant_terrain::layout::{
     SLOT_ATTACH_CHILD, SLOT_DETACH_CHILD, SLOT_FORM_NAME, SLOT_GET_GEOMETRY_BOUND,
@@ -1747,13 +1748,12 @@ fn geometry_services(e: &mut Engine, max: u32, allocation_fails: bool, builds: R
         }
         .into_ret()
     });
-    e.register_double(NI_OPERATOR_NEW, move |e, a| {
+    ni_allocator(e, move |e, size| {
         if allocation_fails {
             0
         } else {
-            storage(e, a[0])
+            storage(e, size)
         }
-        .into_ret()
     });
     install_free(e);
     e.register(ADDITIONAL_DATA_CONSTRUCT, |e, a| {
@@ -2185,13 +2185,12 @@ fn allocates_static_data_with_world_specific_atlas_and_optional_type_file() {
             World::new(e);
             geometry_services(e, 3, false, seen.0.clone());
             let failed_size = case.word(3);
-            e.register_double(NI_OPERATOR_NEW, move |e, a| {
-                if a[0] == failed_size {
+            ni_allocator(e, move |e, size| {
+                if size == failed_size {
                     0
                 } else {
-                    storage(e, a[0])
+                    storage(e, size)
                 }
-                .into_ret()
             });
             install_formatter(e);
             e.map(0x011c_16bc, 4);
@@ -2759,11 +2758,11 @@ fn attaches_tree_geometry_and_shader_buffers_once_then_hides_queued_ids() {
         e.map(0x011f_4000, 0x2000);
         e.register(GET_CURRENT_THREAD_ID, |_, _| 7u32.into_ret());
         e.register(MAX_TREE_INSTANCES, |_, _| 4u32.into_ret());
-        e.register_double(NI_OPERATOR_NEW, move |e, a| {
-            if (mode == 4 && a[0] == 0xd8) || (mode == 5 && a[0] == 0x68) {
-                0u32.into_ret()
+        ni_allocator(e, move |e, size| {
+            if (mode == 4 && size == 0xd8) || (mode == 5 && size == 0x68) {
+                0
             } else {
-                storage(e, a[0]).into_ret()
+                storage(e, size)
             }
         });
         let node = e.get(this, BGSDistantTreeBlock::node);

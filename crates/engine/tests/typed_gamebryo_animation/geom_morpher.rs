@@ -877,6 +877,7 @@ fn create_object_constructs_a_controller() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1149,6 +1150,7 @@ fn create_clone_copies_the_members() {
         e.mem.set_u32(this + 0x3c, array);
         vec![this, 0x9000]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

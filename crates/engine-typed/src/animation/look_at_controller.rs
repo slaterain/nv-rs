@@ -19,7 +19,7 @@ use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
 };
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiLookAtController::ms_RTTI` (the class's `NiRTTI` record).
 const NI_LOOK_AT_CONTROLLER_RTTI: u32 = 0x011f_3f98;
@@ -53,7 +53,6 @@ const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 const STREAM_READ_LINK_ID: u32 = 0x00a6_45b0;
 const SLOT_SAVE_LINK_ID: u32 = 0x30;
 const CLONE_MAP_GET_AT: u32 = 0x00a5_3c30;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// Virtual slots on other objects: `RegisterStreamables` (`0x54`) and `IsEqual` (`0x5c`).
 const SLOT_REGISTER_STREAMABLES: u32 = 0x54;
 const SLOT_IS_EQUAL: u32 = 0x5c;
@@ -438,9 +437,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// vtable, no look-at object, flags 0), `NiTimeController`'s member copy (`00a6cfe0`, also
 /// for a null clone, as the exe does), the flags and the look-at object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LOOK_AT_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LOOK_AT_CONTROLLER_SIZE)
+    );
     if object != 0 {
         e.call(TIME_CONTROLLER_CONSTRUCT, &args![object]);
         let flags = e.mem.u16(object.wrapping_add(TIME_FLAGS));
@@ -463,9 +464,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
 /// runs the `NiTimeController` constructor, clears the flags and flag bit 6 of the time
 /// flags, stores the vtable and clears the look-at object. Returns it, or 0.
 pub fn create_object(e: &mut Engine) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LOOK_AT_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LOOK_AT_CONTROLLER_SIZE)
+    );
     if object == 0 {
         return 0;
     }

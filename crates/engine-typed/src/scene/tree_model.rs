@@ -13,7 +13,6 @@ use engine_core::ptr::{Field, Ptr};
 use engine_core::x87::{x87_div, x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
-pub(super) const NI_FREE: u32 = 0x00aa_1460;
 /// `CSpeedTreeRT::~CSpeedTreeRT`.
 const SPEED_TREE_DESTRUCT: u32 = 0x00b0_3b30;
 /// The vector constructor iterator with a destructor (`stdcall(array, size, count, constructor,

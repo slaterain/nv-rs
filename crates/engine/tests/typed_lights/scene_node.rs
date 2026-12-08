@@ -1446,6 +1446,7 @@ fn scene_node_set_sun_light() {
             set_allocations(e, &answers);
             vec![w.node, light]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1772,6 +1773,7 @@ fn scene_node_update_dynamic_shadows() {
         e.mem.set_u32(tls + 0x2b4, 0x55);
         vec![w.node, 0x1234]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

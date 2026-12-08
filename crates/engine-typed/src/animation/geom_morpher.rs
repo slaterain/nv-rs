@@ -18,7 +18,7 @@
 
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_load32, x87_quiet, x87_quiet_bits};
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiTimeController` fields: the flags byte, the key times, the scaled time and the target.
 const FLAGS: u32 = 0x08;
@@ -83,7 +83,6 @@ const SLOT_GEOMETRY_DATA_A0: u32 = 0xa0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER_DEALLOCATE: u32 = 0x00aa_4060;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
 const MARK_AS_CHANGED: u32 = 0x00a6_7090;
@@ -1029,9 +1028,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// `"NiGeomMorpherController"` at `00a2daaf`; Ghidra has no function here): allocates 0x44 bytes
 /// and, when that succeeds, constructs an empty controller in it. Returns it, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_GEOM_MORPHER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_GEOM_MORPHER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -1280,9 +1281,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
 /// succeeds, constructs an empty controller in it; then the member copy into it, and returns it.
 /// When the allocation fails the member copy still runs, into address 0, and 0 is returned.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_GEOM_MORPHER_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_GEOM_MORPHER_CONTROLLER_SIZE)
+    );
     if object == 0 {
         copy_members_in(e, this.addr(), 0, cloning);
         return Ptr::new(0);

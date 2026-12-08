@@ -12,13 +12,13 @@ use super::calls::{
     ALPHA_SET_THRESHOLD, ARRAY_APPEND_WORD, BOUND_CONSTRUCT, BS_FILE_READ,
     CLEAR_TREES_QUEUED_TO_HIDE, DESTROY_ELEMENTS, DISTANT_TREE_CONSTRUCT, FILE_FINDER_GET_FILE,
     FILE_FINDER_GET_FILE_OV2, GEOMETRY_DATA_SET_SHARED, LOD_TREES_OBJECT, MAP_REMOVE_ALL,
-    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_OPERATOR_NEW,
-    NI_TRI_SHAPE_DATA_CONSTRUCT, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED,
-    QUEUED_FILE_DONE, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
-    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    RESIZABLE_TRI_SHAPE_CONSTRUCT, SAME_WORD, SECURITY_CHECK_COOKIE, SET_DATA_STREAM_COUNT,
-    SET_TREE_SHADER_INSTANCE, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S,
-    TES_CREATE_TEXTURE_IMAGE, TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
+    NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_TRI_SHAPE_DATA_CONSTRUCT,
+    PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_DONE,
+    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, RESIZABLE_TRI_SHAPE_CONSTRUCT, SAME_WORD,
+    SECURITY_CHECK_COOKIE, SET_DATA_STREAM_COUNT, SET_TREE_SHADER_INSTANCE,
+    SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S, TES_CREATE_TEXTURE_IMAGE,
+    TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
 };
 use super::layout::*;
 use super::FAMILY;
@@ -1156,9 +1156,11 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
                 );
             }
             let vertex_count = vertices & u32::from(u16::MAX);
-            let block = e
-                .call(NI_OPERATOR_NEW, &args![ADDITIONAL_GEOMETRY_DATA_SIZE])
-                .u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, ADDITIONAL_GEOMETRY_DATA_SIZE)
+            );
             let additional = if block == 0 {
                 0
             } else {
@@ -1183,7 +1185,11 @@ pub fn allocate_static_data_for_tree_type(e: &mut Engine, tree_type: Ptr<TreeTyp
             );
             delete_terrain_allocation(e, Ptr::<()>::new(tree_indices));
 
-            let block = e.call(NI_OPERATOR_NEW, &args![TRI_SHAPE_DATA_SIZE]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, TRI_SHAPE_DATA_SIZE)
+            );
             let shape = if block == 0 {
                 Ptr::NULL
             } else {
@@ -1296,9 +1302,11 @@ pub fn allocate_static_data(e: &mut Engine, world: u32) {
     typed_call!(FAMILY, 0x006f_7a60, set_shader_texture(e, texture));
     e.set_global(TREE_STATIC_DATA_LOADED, 1u8);
     let stencil = Ptr::new(TREE_SHARED_STENCIL);
-    let block = e
-        .call(NI_OPERATOR_NEW, &args![TWO_SIDED_PROPERTY_SIZE])
-        .u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, TWO_SIDED_PROPERTY_SIZE)
+    );
     let object = if block != 0 {
         e.call(TWO_SIDED_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
@@ -1308,9 +1316,11 @@ pub fn allocate_static_data(e: &mut Engine, world: u32) {
     let object = held(e, stencil);
     e.call(TWO_SIDED_SET_MODE, &args![object, 3u32]);
     let alpha = Ptr::new(TREE_SHARED_ALPHA);
-    let block = e
-        .call(NI_OPERATOR_NEW, &args![NI_ALPHA_PROPERTY_SIZE])
-        .u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_ALPHA_PROPERTY_SIZE)
+    );
     let object = if block != 0 {
         e.call(NI_ALPHA_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
@@ -1551,9 +1561,11 @@ pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
                 while index < array_len(e, groups) {
                     let group = Ptr::new(array_word(e, groups, index));
                     let slot = group.byte_add(TreeGroup::geometry.off);
-                    let buffer = e
-                        .call(NI_OPERATOR_NEW, &args![RESIZABLE_TRI_SHAPE_SIZE])
-                        .u32();
+                    let buffer = typed_call!(
+                        crate::crt::FAMILY,
+                        0x00aa_13e0,
+                        crate::crt::ni_file::allocate(e, RESIZABLE_TRI_SHAPE_SIZE)
+                    );
                     let geometry = if buffer != 0 {
                         let group = Ptr::new(array_word(e, groups, index));
                         let tree_type = e.get(group, TreeGroup::tree_type);
@@ -1571,9 +1583,11 @@ pub fn attach_tree_block(e: &mut Engine, this: Ptr<BGSDistantTreeBlock>) {
                         0x0070_5b10,
                         interface::interface_cpp_p2::fn_00705b10(e, geometry, active)
                     );
-                    let buffer = e
-                        .call(NI_OPERATOR_NEW, &args![DISTANT_TREE_SHADER_PROPERTY_SIZE])
-                        .u32();
+                    let buffer = typed_call!(
+                        crate::crt::FAMILY,
+                        0x00aa_13e0,
+                        crate::crt::ni_file::allocate(e, DISTANT_TREE_SHADER_PROPERTY_SIZE)
+                    );
                     let property = if buffer != 0 {
                         e.call(DISTANT_TREE_CONSTRUCT, &args![buffer]).u32()
                     } else {

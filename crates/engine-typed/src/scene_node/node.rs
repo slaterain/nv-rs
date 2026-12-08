@@ -27,8 +27,7 @@
 use super::lists::{
     self, add_tail_held, assign, cull_light, element_of, head_of, next_of, ni_light_of, release,
     update_light, AV_FLAGS, LIGHT_LIST, LIGHT_QUEUE_ADD, LIGHT_QUEUE_REMOVE, LIGHT_QUEUE_UPDATE,
-    NEW_OBJECT, PORTAL_GRAPH, RENDERER, SHADOW_LIGHT_LIST, SHADOW_SCENE_LIGHT_SIZE,
-    WORLD_TRANSLATE,
+    PORTAL_GRAPH, RENDERER, SHADOW_LIGHT_LIST, SHADOW_SCENE_LIGHT_SIZE, WORLD_TRANSLATE,
 };
 use super::FAMILY;
 use crate::lights::{self, scene_frustum, scene_light, ShadowSceneLight};
@@ -100,7 +99,11 @@ const LIGHT_REVISION: u32 = 0xa8;
 
 /// A new `ShadowSceneLight` (0x250 bytes, constructed), or 0 when the allocation fails.
 fn new_shadow_light(e: &mut Engine) -> u32 {
-    let memory = e.call(NEW_OBJECT, &args![SHADOW_SCENE_LIGHT_SIZE]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SHADOW_SCENE_LIGHT_SIZE)
+    );
     if memory == 0 {
         return 0;
     }
@@ -136,7 +139,11 @@ pub fn set_sun_light(e: &mut Engine, this: Ptr, light: u32) {
     let light = if light != 0 {
         light
     } else {
-        let memory = e.call(NEW_OBJECT, &args![DIRECTIONAL_LIGHT_SIZE]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, DIRECTIONAL_LIGHT_SIZE)
+        );
         let directional = if memory != 0 {
             e.call(DIRECTIONAL_LIGHT_CONSTRUCT, &args![memory]).u32()
         } else {
@@ -580,7 +587,11 @@ fn update_dynamic_shadows_in(e: &mut Engine, this: Ptr, word: u32) {
     let saved = e.mem.u32(tls + TLS_WORD);
     e.mem.set_u32(tls + TLS_WORD, 0x20);
     if e.mem.u32(node.wrapping_add(CUBE_MAP_CAMERA)) == 0 {
-        let memory = e.call(NEW_OBJECT, &args![CUBE_CAMERA_SIZE]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, CUBE_CAMERA_SIZE)
+        );
         let camera = if memory != 0 {
             e.call(CUBE_CAMERA_CONSTRUCT, &args![memory, 0u32]).u32()
         } else {

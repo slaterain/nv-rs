@@ -489,6 +489,7 @@ fn create_clone_copies_the_flags() {
         e.mem.set_u32(this.wrapping_add(0x38), case.word(1));
         vec![this, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -519,6 +520,7 @@ fn create_object_builds_the_controller() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
