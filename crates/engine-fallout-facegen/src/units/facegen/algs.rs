@@ -778,7 +778,7 @@ pub fn fn_00ac9cb0(e: &mut Engine, this: Ptr) {
 /// Unnamed: a container destructor (thiscall): empties it ([`fn_00acede0`]) and frees its
 /// proxy, the word at `+0` (`operator delete`).
 pub fn fn_00ac9cf0(e: &mut Engine, this: Ptr) {
-    fn_00acede0(e, this);
+    e.call(0x00ac_ede0, &args![this]);
     let proxy = e.mem.u32(this.addr());
     e.call(OPERATOR_DELETE, &args![proxy]);
 }
@@ -1086,7 +1086,7 @@ pub fn fn_00acaa50(e: &mut Engine, this: Ptr) -> Ptr {
         0
     };
     e.mem.set_u32(this.addr(), stored);
-    fn_00aced20(e, this, 0);
+    e.call(0x00ac_ed20, &args![this, 0u32]);
     this
 }
 
@@ -1108,13 +1108,13 @@ pub fn fn_00acab30(e: &mut Engine, this: Ptr, value: u32) {
     };
     if size < capacity {
         let last = e.mem.u32(base + 0x10);
-        fn_00ad5b00(e, last, 1, value, base + 8, 0, 0);
+        e.call(0x00ad_5b00, &args![last, 1u32, value, base + 8, 0u32, 0u32]);
         e.mem.set_u32(base + 0x10, last.wrapping_add(0x1c));
     } else {
         let last = e.mem.u32(base + 0x10);
         let (proxy, at) = vector_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00acea50(e, this, out, proxy, at, value);
+            e.call(0x00ac_ea50, &args![this, out, proxy, at, value]);
         });
     }
 }
@@ -1130,7 +1130,10 @@ pub fn fn_00acac40(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(base + 0xc);
     let begin = vector_iterator(e, base, first);
     e.with_stack(8, |e, out| {
-        fn_00aceb80(e, this, out, begin.0, begin.1, end.0, end.1);
+        e.call(
+            0x00ac_eb80,
+            &args![this, out, begin.0, begin.1, end.0, end.1],
+        );
     });
 }
 
@@ -1167,7 +1170,7 @@ pub fn fn_00acad60(e: &mut Engine, this: Ptr, value: u32) {
         let last = e.mem.u32(base + 0x10);
         let (proxy, at) = vector_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00aceeb0(e, this, out, proxy, at, value);
+            e.call(0x00ac_eeb0, &args![this, out, proxy, at, value]);
         });
     }
 }
@@ -1182,7 +1185,10 @@ pub fn fn_00acae90(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(base + 0xc);
     let begin = vector_iterator(e, base, first);
     e.with_stack(8, |e, out| {
-        fn_00acefd0(e, this, out, begin.0, begin.1, end.0, end.1);
+        e.call(
+            0x00ac_efd0,
+            &args![this, out, begin.0, begin.1, end.0, end.1],
+        );
     });
 }
 
@@ -1234,42 +1240,43 @@ pub fn fn_00acaf50(e: &mut Engine, this: Ptr, out: Ptr, value: u32) -> Ptr {
         let leftmost = frame.addr() + 8;
         // `XOR EDX,EDX; JZ`: the multi-key branch is compiled out (the constant 0).
         if std::hint::black_box(0u32) != 0 {
-            let made = fn_00acf120(
-                e,
-                this,
-                Ptr::new(frame.addr() + 0x10),
-                less as u32,
-                parent,
-                value,
-            );
-            return write(e, made.addr(), true);
+            let made = e
+                .call(
+                    0x00ac_f120,
+                    &args![this, frame.addr() + 0x10, less as u32, parent, value],
+                )
+                .u32();
+            return write(e, made, true);
         }
-        fn_00ad1a50(e, Ptr::new(iterator), parent, this);
+        e.call(0x00ad_1a50, &args![iterator, parent, this]);
         if less {
             let head = e.mem.u32(base + 0x18);
             let first = e.mem.u32(head);
-            fn_00ad1a50(e, Ptr::new(leftmost), first, this);
+            e.call(0x00ad_1a50, &args![leftmost, first, this]);
             let proxy = e.mem.u32(iterator);
             if proxy == 0 || proxy != e.mem.u32(leftmost) {
                 e.call(INVALID_PARAMETER, &args![]);
             }
             if e.mem.u32(iterator + 4) == e.mem.u32(leftmost + 4) {
-                let made = fn_00acf120(e, this, Ptr::new(frame.addr() + 0x18), 1, parent, value);
-                return write(e, made.addr(), true);
+                let made = e
+                    .call(
+                        0x00ac_f120,
+                        &args![this, frame.addr() + 0x18, 1u32, parent, value],
+                    )
+                    .u32();
+                return write(e, made, true);
             }
-            fn_00ad3450(e, Ptr::new(iterator));
+            e.call(0x00ad_3450, &args![iterator]);
         }
         let found = e.mem.u32(iterator + 4);
         if (fn_00ac9da0(e, Ptr::new(found + 0xc), Ptr::new(value)) as i32) < 0 {
-            let made = fn_00acf120(
-                e,
-                this,
-                Ptr::new(frame.addr() + 0x20),
-                less as u32,
-                parent,
-                value,
-            );
-            return write(e, made.addr(), true);
+            let made = e
+                .call(
+                    0x00ac_f120,
+                    &args![this, frame.addr() + 0x20, less as u32, parent, value],
+                )
+                .u32();
+            return write(e, made, true);
         }
         write(e, iterator, false)
     })
@@ -1282,7 +1289,7 @@ pub fn fn_00acaf50(e: &mut Engine, this: Ptr, out: Ptr, value: u32) -> Ptr {
 pub fn fn_00acb1a0(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let root = e.mem.u32(e.mem.u32(base + 0x18) + 4);
-    fn_00acf0b0(e, this, root);
+    e.call(0x00ac_f0b0, &args![this, root]);
     let head = e.mem.u32(base + 0x18);
     e.mem.set_u32(head + 4, head);
     e.mem.set_u32(base + 0x1c, 0);
@@ -1300,13 +1307,13 @@ pub fn fn_00acb1a0(e: &mut Engine, this: Ptr) {
 /// key is less than its key ([`fn_00ac9da0`]), else a fresh end iterator. Returns `out`.
 pub fn fn_00acb200(e: &mut Engine, this: Ptr, out: Ptr, key: u32) -> Ptr {
     let base = this.addr();
-    let bound = fn_00ad1790(e, this, key);
+    let bound = e.call(0x00ad_1790, &args![this, key]).u32();
     e.with_stack(0x18, |e, frame| {
         // Frame: the bound iterator at +0, the end iterator at +8, the second end at +0x10.
         let iterator = frame.addr();
         let end = frame.addr() + 8;
         let second_end = frame.addr() + 0x10;
-        fn_00ad1a50(e, Ptr::new(iterator), bound, this);
+        e.call(0x00ad_1a50, &args![iterator, bound, this]);
         let head = e.mem.u32(base + 0x18);
         e.mem.set_u32(end + 4, head);
         if base == 0 {
@@ -1350,9 +1357,9 @@ pub fn fn_00acf0b0(e: &mut Engine, this: Ptr, node: u32) {
     let mut node = node;
     while !tree_is_nil(e, node) {
         let right = e.mem.u32(node + 8);
-        fn_00acf0b0(e, this, right);
+        e.call(0x00ac_f0b0, &args![this, right]);
         let next = e.mem.u32(node);
-        fn_00ad5490(e, Ptr::new(node));
+        e.call(0x00ad_5490, &args![node]);
         // `XOR EDX,EDX; AND EDX,1; JZ`: the first delete is compiled out (the constant 0).
         if std::hint::black_box(0u32) & 1 != 0 {
             e.call(OPERATOR_DELETE, &args![node]);
@@ -1489,13 +1496,13 @@ pub fn fn_00acb3c0(e: &mut Engine, this: Ptr, value: u32) {
     };
     if size < capacity {
         let last = e.mem.u32(base + 0x10);
-        fn_00ad5bd0(e, last, 1, value, base + 8, 0, 0);
+        e.call(0x00ad_5bd0, &args![last, 1u32, value, base + 8, 0u32, 0u32]);
         e.mem.set_u32(base + 0x10, last.wrapping_add(0x38));
     } else {
         let last = e.mem.u32(base + 0x10);
         let (proxy, at) = vector_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00acf7d0(e, this, out, proxy, at, value);
+            e.call(0x00ac_f7d0, &args![this, out, proxy, at, value]);
         });
     }
 }
@@ -2341,7 +2348,7 @@ pub fn fn_00acc9f0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
         e.mem.set_u32(frame + 0x54, 8);
         e.mem.set_u8(source, character as u8);
         e.call(STRING_TIDY_0044A730, &args![string, 0u32, 0u32]);
-        fn_00ad0360(e, Ptr::new(string), 8, 0);
+        e.call(0x00ad_0360, &args![string, 8u32, 0u32]);
         let result = loop {
             let iterator: Ptr = Ptr::new(frame + 0x18);
             let data = string_chars(e, string);
@@ -2896,13 +2903,13 @@ pub fn fn_00acda90(e: &mut Engine, this: Ptr, value: u32) {
     };
     if size < capacity {
         let last = e.mem.u32(base + 0x10);
-        fn_00ad5cc0(e, last, 1, value, base + 8, 0, 0);
+        e.call(0x00ad_5cc0, &args![last, 1u32, value, base + 8, 0u32, 0u32]);
         e.mem.set_u32(base + 0x10, last.wrapping_add(0x18));
     } else {
         let last = e.mem.u32(base + 0x10);
         let (proxy, at) = vector_iterator(e, base, last);
         e.with_stack(8, |e, out| {
-            fn_00acffe0(e, this, out, proxy, at, value);
+            e.call(0x00ac_ffe0, &args![this, out, proxy, at, value]);
         });
     }
 }
@@ -2917,7 +2924,10 @@ pub fn fn_00acdba0(e: &mut Engine, this: Ptr) {
     let first = e.mem.u32(base + 0xc);
     let begin = vector_iterator(e, base, first);
     e.with_stack(8, |e, out| {
-        fn_00ad0110(e, this, out, begin.0, begin.1, end.0, end.1);
+        e.call(
+            0x00ad_0110,
+            &args![this, out, begin.0, begin.1, end.0, end.1],
+        );
     });
 }
 
@@ -3363,8 +3373,8 @@ const COPY_STRINGS_00AD5A80: u32 = 0x00ad_5a80;
 /// The insert shape shared by [`fn_00acea50`] and [`fn_00aceeb0`]: the element index of the
 /// position (0 for an empty vector; otherwise a checked start iterator, the position's proxy
 /// checked against it, and the signed distance divided by `element`), the insertion of one
-/// copy of the value (`insert_n`), then a checked start iterator moved on by that index
-/// (`advance`) written to `out`.
+/// copy of the value (`insert_n`, called by address), then a checked start iterator moved on by
+/// that index (`advance`, called by address) written to `out`.
 #[allow(clippy::too_many_arguments)]
 fn vector_insert_one(
     e: &mut Engine,
@@ -3374,8 +3384,8 @@ fn vector_insert_one(
     at: u32,
     value: u32,
     element: i32,
-    insert_n: fn(&mut Engine, Ptr, u32, u32, u32, u32),
-    advance: fn(&mut Engine, Ptr, u32) -> Ptr,
+    insert_n: u32,
+    advance: u32,
 ) -> Ptr {
     let base = this.addr();
     let used = e.mem.u32(base + 0x10).wrapping_sub(e.mem.u32(base + 0xc)) as i32 / element;
@@ -3389,13 +3399,13 @@ fn vector_insert_one(
         }
         (at.wrapping_sub(begin.1) as i32 / element) as u32
     };
-    insert_n(e, this, proxy, at, 1, value);
+    e.call(insert_n, &args![this, proxy, at, 1u32, value]);
     let first = e.mem.u32(base + 0xc);
     let begin = vector_iterator(e, base, first);
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), begin.0);
         e.mem.set_u32(iterator.addr() + 4, begin.1);
-        advance(e, iterator, index);
+        e.call(advance, &args![iterator, index]);
         let first = e.mem.u32(iterator.addr());
         let second = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), first);
@@ -3418,8 +3428,8 @@ pub fn fn_00acea50(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, val
         at,
         value,
         0x1c,
-        fn_00ad07c0,
-        fn_00ad35e0,
+        0x00ad_07c0,
+        0x00ad_35e0,
     )
 }
 
@@ -3498,7 +3508,7 @@ pub fn fn_00aced20(e: &mut Engine, this: Ptr, count: u32) -> u8 {
         e.call(VECTOR_TOO_LONG_00AC0B00, &args![]);
         return 1;
     }
-    let block = fn_00ad5310(e, count, 0);
+    let block = e.call(0x00ad_5310, &args![count, 0u32]).u32();
     e.mem.set_u32(base + 0xc, block);
     e.mem.set_u32(base + 0x10, block);
     e.mem
@@ -3538,7 +3548,7 @@ pub fn fn_00acede0(e: &mut Engine, this: Ptr) {
 /// fills, the position's two words and a pointer to the character, `RET 0x10`): as
 /// [`fn_00acea50`] with one-byte elements, [`fn_00ad10e0`] and [`fn_00ad36a0`].
 pub fn fn_00aceeb0(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, value: u32) -> Ptr {
-    vector_insert_one(e, this, out, proxy, at, value, 1, fn_00ad10e0, fn_00ad36a0)
+    vector_insert_one(e, this, out, proxy, at, value, 1, 0x00ad_10e0, 0x00ad_36a0)
 }
 
 // Translated from 00acefd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3570,7 +3580,7 @@ pub fn fn_00acefd0(
             .bool()
         {
             let old_last = e.mem.u32(base + 0x10);
-            let new_last = fn_00ad5110(e, end.1, old_last, start.1);
+            let new_last = e.call(0x00ad_5110, &args![end.1, old_last, start.1]).u32();
             e.mem.set_u32(base + 0x10, new_last);
         }
     });
@@ -3629,7 +3639,9 @@ pub fn fn_00acf120(
         return out;
     }
     let head = e.mem.u32(base + 0x18);
-    let node = fn_00ad1960(e, this, head, parent, head, value, 0);
+    let node = e
+        .call(0x00ad_1960, &args![this, head, parent, head, value, 0u32])
+        .u32();
     let size = e.mem.u32(base + 0x1c).wrapping_add(1);
     e.mem.set_u32(base + 0x1c, size);
     let head = e.mem.u32(base + 0x18);
@@ -3664,13 +3676,13 @@ pub fn fn_00acf120(
             } else {
                 if current == e.mem.u32(e.mem.u32(current + 4) + 8) {
                     current = e.mem.u32(current + 4);
-                    fn_00ad1800(e, this, current);
+                    e.call(0x00ad_1800, &args![this, current]);
                 }
                 e.mem.set_u8(e.mem.u32(current + 4) + 0x44, 1);
                 e.mem
                     .set_u8(e.mem.u32(e.mem.u32(current + 4) + 4) + 0x44, 0);
                 let pivot = e.mem.u32(e.mem.u32(current + 4) + 4);
-                fn_00ad18b0(e, this, pivot);
+                e.call(0x00ad_18b0, &args![this, pivot]);
             }
         } else {
             let uncle = e.mem.u32(e.mem.u32(e.mem.u32(current + 4) + 4));
@@ -3683,13 +3695,13 @@ pub fn fn_00acf120(
             } else {
                 if current == e.mem.u32(e.mem.u32(current + 4)) {
                     current = e.mem.u32(current + 4);
-                    fn_00ad18b0(e, this, current);
+                    e.call(0x00ad_18b0, &args![this, current]);
                 }
                 e.mem.set_u8(e.mem.u32(current + 4) + 0x44, 1);
                 e.mem
                     .set_u8(e.mem.u32(e.mem.u32(current + 4) + 4) + 0x44, 0);
                 let pivot = e.mem.u32(e.mem.u32(current + 4) + 4);
-                fn_00ad1800(e, this, pivot);
+                e.call(0x00ad_1800, &args![this, pivot]);
             }
         }
     }
@@ -3733,7 +3745,10 @@ pub fn fn_00acf580(e: &mut Engine, this: Ptr, count: u32, value: u32) {
         let at = vector_iterator(e, base, last);
         let size =
             ((e.mem.u32(base + 0x10).wrapping_sub(e.mem.u32(base + 0xc))) as i32 / 0x38) as u32;
-        fn_00ad1c10(e, this, at.0, at.1, count.wrapping_sub(size), value);
+        e.call(
+            0x00ad_1c10,
+            &args![this, at.0, at.1, count.wrapping_sub(size), value],
+        );
     } else {
         let size =
             ((e.mem.u32(base + 0x10).wrapping_sub(e.mem.u32(base + 0xc))) as i32 / 0x38) as u32;
@@ -3747,9 +3762,9 @@ pub fn fn_00acf580(e: &mut Engine, this: Ptr, count: u32, value: u32) {
                 let out = frame.addr() + 8;
                 e.mem.set_u32(iterator, begin.0);
                 e.mem.set_u32(iterator + 4, begin.1);
-                fn_00ad3750(e, Ptr::new(iterator), count);
+                e.call(0x00ad_3750, &args![iterator, count]);
                 let from = (e.mem.u32(iterator), e.mem.u32(iterator + 4));
-                fn_00ad1a90(e, this, Ptr::new(out), from.0, from.1, end.0, end.1);
+                e.call(0x00ad_1a90, &args![this, out, from.0, from.1, end.0, end.1]);
             });
         }
     }
@@ -3786,8 +3801,8 @@ pub fn fn_00acf7d0(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, val
         at,
         value,
         0x38,
-        fn_00ad1c10,
-        fn_00ad3750,
+        0x00ad_1c10,
+        0x00ad_3750,
     )
 }
 
@@ -3877,7 +3892,7 @@ pub fn fn_00acfcd0(e: &mut Engine, this: Ptr) -> u8 {
         let string = frame + 0x2c;
         let to_next = frame + 0x4c;
         e.call(STRING_TIDY_0044A730, &args![string, 0u32, 0u32]);
-        fn_00ad0360(e, Ptr::new(string), 8, 0);
+        e.call(0x00ad_0360, &args![string, 8u32, 0u32]);
         let result = loop {
             let iterator: Ptr = Ptr::new(frame + 0x18);
             let data = string_chars(e, string);
@@ -3948,8 +3963,8 @@ pub fn fn_00acffe0(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, val
         at,
         value,
         0x18,
-        fn_00ad26f0,
-        fn_00ad3810,
+        0x00ad_26f0,
+        0x00ad_3810,
     )
 }
 
@@ -3982,9 +3997,9 @@ pub fn fn_00ad0110(
             .bool()
         {
             let old_last = e.mem.u32(base + 0x10);
-            let new_last = fn_00ad5180(e, end.1, old_last, start.1);
+            let new_last = e.call(0x00ad_5180, &args![end.1, old_last, start.1]).u32();
             let old_last = e.mem.u32(base + 0x10);
-            fn_00ad2640(e, this, new_last, old_last);
+            e.call(0x00ad_2640, &args![this, new_last, old_last]);
             e.mem.set_u32(base + 0x10, new_last);
         }
     });
@@ -4113,7 +4128,7 @@ pub fn fn_00ad07c0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
         if new_capacity < vector_count(e, base, 0x10, 0x1c).wrapping_add(count) {
             new_capacity = vector_count(e, base, 0x10, 0x1c).wrapping_add(count);
         }
-        let block = fn_00ad5310(e, new_capacity, 0);
+        let block = e.call(0x00ad_5310, &args![new_capacity, 0u32]).u32();
         let first = e.mem.u32(base + 0xc);
         let mut next = e
             .call(
@@ -4121,10 +4136,13 @@ pub fn fn_00ad07c0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
                 &args![first, at, block, allocator, 0u32, 0u32],
             )
             .u32();
-        fn_00ad5b00(e, next, count, value, allocator, 0, 0);
+        e.call(
+            0x00ad_5b00,
+            &args![next, count, value, allocator, 0u32, 0u32],
+        );
         next = count.wrapping_mul(0x1c).wrapping_add(next);
         let last = e.mem.u32(base + 0x10);
-        fn_00ad5dd0(e, at, last, next, allocator);
+        e.call(0x00ad_5dd0, &args![at, last, next, allocator]);
         let new_size = vector_count(e, base, 0x10, 0x1c).wrapping_add(count);
         if e.mem.u32(base + 0xc) != 0 {
             let last = e.mem.u32(base + 0x10);
@@ -4172,7 +4190,10 @@ pub fn fn_00ad07c0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
             );
             let last = e.mem.u32(base + 0x10);
             let after = (last.wrapping_sub(at) as i32 / 0x1c) as u32;
-            fn_00ad5b00(e, last, count.wrapping_sub(after), copy, allocator, 0, 0);
+            e.call(
+                0x00ad_5b00,
+                &args![last, count.wrapping_sub(after), copy, allocator, 0u32, 0u32],
+            );
             let last = count
                 .wrapping_mul(0x1c)
                 .wrapping_add(e.mem.u32(base + 0x10));
@@ -4198,11 +4219,13 @@ pub fn fn_00ad07c0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
                 )
                 .u32();
             e.mem.set_u32(base + 0x10, new_last);
-            fn_00ad5250(
-                e,
-                at,
-                old_last.wrapping_sub(count.wrapping_mul(0x1c)),
-                old_last,
+            e.call(
+                0x00ad_5250,
+                &args![
+                    at,
+                    old_last.wrapping_sub(count.wrapping_mul(0x1c)),
+                    old_last
+                ],
             );
             let stop = count.wrapping_mul(0x1c).wrapping_add(at);
             let mut element = at;
@@ -4270,11 +4293,13 @@ pub fn fn_00ad10e0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
             .call(ALLOCATE_CHARACTERS, &args![allocator, new_capacity])
             .u32();
         let first = e.mem.u32(base + 0xc);
-        let mut next = fn_00ad6ab0(e, first, at, block, allocator);
+        let mut next = e
+            .call(0x00ad_6ab0, &args![first, at, block, allocator])
+            .u32();
         e.call(FILL_BYTES_00AC3300, &args![next, count, value]);
         next = next.wrapping_add(count);
         let last = e.mem.u32(base + 0x10);
-        fn_00ad6ab0(e, at, last, next, allocator);
+        e.call(0x00ad_6ab0, &args![at, last, next, allocator]);
         let new_size = size(e).wrapping_add(count);
         if e.mem.u32(base + 0xc) != 0 {
             // The capacity the exe computes here is never used.
@@ -4299,7 +4324,7 @@ pub fn fn_00ad10e0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
             );
             let last = e.mem.u32(base + 0x10);
             let rest = count.wrapping_sub(e.mem.u32(base + 0x10).wrapping_sub(at));
-            fn_00ad1740(e, this, last, rest, local);
+            e.call(0x00ad_1740, &args![this, last, rest, local]);
             let last = e.mem.u32(base + 0x10).wrapping_add(count);
             e.mem.set_u32(base + 0x10, last);
             let stop = e.mem.u32(base + 0x10).wrapping_sub(count);
@@ -4419,12 +4444,12 @@ pub fn fn_00ad1960(
     value: u32,
     colour: u32,
 ) -> u32 {
-    let node = fn_00ad5370(e, 1, 0);
+    let node = e.call(0x00ad_5370, &args![1u32, 0u32]).u32();
     if node != 0 {
         e.mem.set_u32(node, left);
         e.mem.set_u32(node + 4, parent);
         e.mem.set_u32(node + 8, right);
-        fn_00ad3000(e, Ptr::new(node + 0xc), value);
+        e.call(0x00ad_3000, &args![node + 0xc, value]);
         e.mem.set_u8(node + 0x44, colour as u8);
         e.mem.set_u8(node + 0x45, 0);
     }
@@ -4464,11 +4489,16 @@ pub fn fn_00ad1a90(
             .bool()
         {
             let old_last = e.mem.u32(base + 0x10);
-            let new_last = fn_00ad5ec0(e, end.1, old_last, start.1, 0, 0, 0);
+            let new_last = e
+                .call(
+                    0x00ad_5ec0,
+                    &args![end.1, old_last, start.1, 0u32, 0u32, 0u32],
+                )
+                .u32();
             let old_last = e.mem.u32(base + 0x10);
             let mut element = new_last;
             while element != old_last {
-                fn_00ad6a30(e, Ptr::new(element), 0);
+                e.call(0x00ad_6a30, &args![element, 0u32]);
                 element = element.wrapping_add(0x38);
             }
             e.mem.set_u32(base + 0x10, new_last);
@@ -4536,7 +4566,7 @@ pub fn fn_00ad2500(e: &mut Engine, this: Ptr, characters: u32, count: u32, state
 pub fn fn_00ad2640(e: &mut Engine, _this: Ptr, first: u32, last: u32) {
     let mut element = first;
     while element != last {
-        fn_00acede0(e, Ptr::new(element));
+        e.call(0x00ac_ede0, &args![element]);
         let proxy = e.mem.u32(element);
         e.call(OPERATOR_DELETE, &args![proxy]);
         // `XOR ECX,ECX; AND ECX,1; JZ`: this free is compiled out (the constant 0).
@@ -4591,19 +4621,24 @@ pub fn fn_00ad1c10(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
         if new_capacity < vector_count(e, base, 0x10, 0x38).wrapping_add(count) {
             new_capacity = vector_count(e, base, 0x10, 0x38).wrapping_add(count);
         }
-        let block = fn_00ad53d0(e, new_capacity, 0);
+        let block = e.call(0x00ad_53d0, &args![new_capacity, 0u32]).u32();
         let first = e.mem.u32(base + 0xc);
-        let mut next = fn_00ad6b10(e, first, at, block, allocator);
-        fn_00ad5bd0(e, next, count, value, allocator, 0, 0);
+        let mut next = e
+            .call(0x00ad_6b10, &args![first, at, block, allocator])
+            .u32();
+        e.call(
+            0x00ad_5bd0,
+            &args![next, count, value, allocator, 0u32, 0u32],
+        );
         next = count.wrapping_mul(0x38).wrapping_add(next);
         let last = e.mem.u32(base + 0x10);
-        fn_00ad5f80(e, at, last, next, allocator);
+        e.call(0x00ad_5f80, &args![at, last, next, allocator]);
         let new_size = vector_count(e, base, 0x10, 0x38).wrapping_add(count);
         if e.mem.u32(base + 0xc) != 0 {
             let last = e.mem.u32(base + 0x10);
             let mut element = e.mem.u32(base + 0xc);
             while element != last {
-                fn_00ad6a30(e, Ptr::new(element), 0);
+                e.call(0x00ad_6a30, &args![element, 0u32]);
                 element = element.wrapping_add(0x38);
             }
             // The capacity the exe computes here is never used.
@@ -4622,20 +4657,25 @@ pub fn fn_00ad1c10(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
     }
     e.with_stack(0x38, |e, copy| {
         let copy = copy.addr();
-        fn_00ad3000(e, Ptr::new(copy), value);
+        e.call(0x00ad_3000, &args![copy, value]);
         let after = (e.mem.u32(base + 0x10).wrapping_sub(at) as i32 / 0x38) as u32;
         if after < count {
             let last = e.mem.u32(base + 0x10);
-            fn_00ad6b10(
-                e,
-                at,
-                last,
-                count.wrapping_mul(0x38).wrapping_add(at),
-                allocator,
+            e.call(
+                0x00ad_6b10,
+                &args![
+                    at,
+                    last,
+                    count.wrapping_mul(0x38).wrapping_add(at),
+                    allocator
+                ],
             );
             let last = e.mem.u32(base + 0x10);
             let after = (last.wrapping_sub(at) as i32 / 0x38) as u32;
-            fn_00ad5bd0(e, last, count.wrapping_sub(after), copy, allocator, 0, 0);
+            e.call(
+                0x00ad_5bd0,
+                &args![last, count.wrapping_sub(after), copy, allocator, 0u32, 0u32],
+            );
             let last = count
                 .wrapping_mul(0x38)
                 .wrapping_add(e.mem.u32(base + 0x10));
@@ -4646,28 +4686,32 @@ pub fn fn_00ad1c10(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
                 .wrapping_sub(count.wrapping_mul(0x38));
             let mut element = at;
             while element != stop {
-                fn_00ad6190(e, Ptr::new(element), copy);
+                e.call(0x00ad_6190, &args![element, copy]);
                 element = element.wrapping_add(0x38);
             }
         } else {
             let old_last = e.mem.u32(base + 0x10);
             let last = e.mem.u32(base + 0x10);
             let moved = old_last.wrapping_sub(count.wrapping_mul(0x38));
-            let new_last = fn_00ad5f80(e, moved, old_last, last, allocator);
+            let new_last = e
+                .call(0x00ad_5f80, &args![moved, old_last, last, allocator])
+                .u32();
             e.mem.set_u32(base + 0x10, new_last);
-            fn_00ad6000(
-                e,
-                at,
-                old_last.wrapping_sub(count.wrapping_mul(0x38)),
-                old_last,
-                0,
-                0,
-                0,
+            e.call(
+                0x00ad_6000,
+                &args![
+                    at,
+                    old_last.wrapping_sub(count.wrapping_mul(0x38)),
+                    old_last,
+                    0u32,
+                    0u32,
+                    0u32
+                ],
             );
             let stop = count.wrapping_mul(0x38).wrapping_add(at);
             let mut element = at;
             while element != stop {
-                fn_00ad6190(e, Ptr::new(element), copy);
+                e.call(0x00ad_6190, &args![element, copy]);
                 element = element.wrapping_add(0x38);
             }
         }
@@ -4714,18 +4758,23 @@ pub fn fn_00ad26f0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
         if new_capacity < vector_count(e, base, 0x10, 0x18).wrapping_add(count) {
             new_capacity = vector_count(e, base, 0x10, 0x18).wrapping_add(count);
         }
-        let block = fn_00ad5430(e, new_capacity, 0);
+        let block = e.call(0x00ad_5430, &args![new_capacity, 0u32]).u32();
         let first = e.mem.u32(base + 0xc);
-        let mut next = fn_00ad6b60(e, first, at, block, allocator);
-        fn_00ad5cc0(e, next, count, value, allocator, 0, 0);
+        let mut next = e
+            .call(0x00ad_6b60, &args![first, at, block, allocator])
+            .u32();
+        e.call(
+            0x00ad_5cc0,
+            &args![next, count, value, allocator, 0u32, 0u32],
+        );
         next = count.wrapping_mul(0x18).wrapping_add(next);
         let last = e.mem.u32(base + 0x10);
-        fn_00ad6040(e, at, last, next, allocator);
+        e.call(0x00ad_6040, &args![at, last, next, allocator]);
         let new_size = vector_count(e, base, 0x10, 0x18).wrapping_add(count);
         if e.mem.u32(base + 0xc) != 0 {
             let first = e.mem.u32(base + 0xc);
             let last = e.mem.u32(base + 0x10);
-            fn_00ad2640(e, this, first, last);
+            e.call(0x00ad_2640, &args![this, first, last]);
             // The capacity the exe computes here is never used.
             let _old_capacity = vector_count(e, base, 0x14, 0x18);
             let storage = e.mem.u32(base + 0xc);
@@ -4742,20 +4791,25 @@ pub fn fn_00ad26f0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
     }
     e.with_stack(0x18, |e, copy| {
         let copy = copy.addr();
-        fn_00ad3150(e, Ptr::new(copy), value);
+        e.call(0x00ad_3150, &args![copy, value]);
         let after = (e.mem.u32(base + 0x10).wrapping_sub(at) as i32 / 0x18) as u32;
         if after < count {
             let last = e.mem.u32(base + 0x10);
-            fn_00ad6b60(
-                e,
-                at,
-                last,
-                count.wrapping_mul(0x18).wrapping_add(at),
-                allocator,
+            e.call(
+                0x00ad_6b60,
+                &args![
+                    at,
+                    last,
+                    count.wrapping_mul(0x18).wrapping_add(at),
+                    allocator
+                ],
             );
             let last = e.mem.u32(base + 0x10);
             let after = (last.wrapping_sub(at) as i32 / 0x18) as u32;
-            fn_00ad5cc0(e, last, count.wrapping_sub(after), copy, allocator, 0, 0);
+            e.call(
+                0x00ad_5cc0,
+                &args![last, count.wrapping_sub(after), copy, allocator, 0u32, 0u32],
+            );
             let last = count
                 .wrapping_mul(0x18)
                 .wrapping_add(e.mem.u32(base + 0x10));
@@ -4769,22 +4823,26 @@ pub fn fn_00ad26f0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
                 e.call(ASSIGN_STRING_VECTOR_00AD61E0, &args![element, copy]);
                 element = element.wrapping_add(0x18);
             }
-            fn_00acede0(e, Ptr::new(copy));
+            e.call(0x00ac_ede0, &args![copy]);
             e.call(FREE_PROXY_00702220, &args![copy]);
         } else {
             let old_last = e.mem.u32(base + 0x10);
             let last = e.mem.u32(base + 0x10);
             let moved = old_last.wrapping_sub(count.wrapping_mul(0x18));
-            let new_last = fn_00ad6040(e, moved, old_last, last, allocator);
+            let new_last = e
+                .call(0x00ad_6040, &args![moved, old_last, last, allocator])
+                .u32();
             e.mem.set_u32(base + 0x10, new_last);
-            fn_00ad60c0(
-                e,
-                at,
-                old_last.wrapping_sub(count.wrapping_mul(0x18)),
-                old_last,
-                0,
-                0,
-                0,
+            e.call(
+                0x00ad_60c0,
+                &args![
+                    at,
+                    old_last.wrapping_sub(count.wrapping_mul(0x18)),
+                    old_last,
+                    0u32,
+                    0u32,
+                    0u32
+                ],
             );
             let stop = count.wrapping_mul(0x18).wrapping_add(at);
             let mut element = at;
@@ -4792,7 +4850,7 @@ pub fn fn_00ad26f0(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, 
                 e.call(ASSIGN_STRING_VECTOR_00AD61E0, &args![element, copy]);
                 element = element.wrapping_add(0x18);
             }
-            fn_00acede0(e, Ptr::new(copy));
+            e.call(0x00ac_ede0, &args![copy]);
             let proxy = e.mem.u32(copy);
             e.call(OPERATOR_DELETE, &args![proxy]);
         }
@@ -4828,7 +4886,10 @@ pub fn fn_00ad2fa0(e: &mut Engine, this: Ptr, stream: Ptr) -> Ptr {
 /// `RET 4`): each of the strings at `+0` and `+0x1c` is initialised (`0044a730(0, 0)`) and
 /// assigned the source's (`0044a580(source, 0, npos)`). Returns `this`.
 pub fn fn_00ad3000(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
-    fn_00acb310(e, this, source, source.wrapping_add(0x1c))
+    Ptr::new(
+        e.call(0x00ac_b310, &args![this, source, source.wrapping_add(0x1c)])
+            .u32(),
+    )
 }
 
 // Translated from 00ad3150 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4841,9 +4902,9 @@ pub fn fn_00ad3000(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
 /// does not read), storing the end at `+0x10`. Returns `this`.
 pub fn fn_00ad3150(e: &mut Engine, this: Ptr, source: u32) -> Ptr {
     let base = this.addr();
-    fn_00ad33c0(e, this, base);
+    e.call(0x00ad_33c0, &args![this, base]);
     let count = vector_count(e, source, 0x10, 0x1c);
-    if fn_00aced20(e, this, count) != 0 {
+    if e.call(0x00ac_ed20, &args![this, count]).u8() != 0 {
         let last = e.mem.u32(source + 0x10);
         let end = vector_iterator(e, source, last);
         let first = e.mem.u32(source + 0xc);
@@ -5802,7 +5863,7 @@ pub fn fn_00ad5bd0(
     let mut count = count;
     while count > 0 {
         if destination != 0 {
-            fn_00ad3000(e, Ptr::new(destination), value);
+            e.call(0x00ad_3000, &args![destination, value]);
         }
         count -= 1;
         destination = destination.wrapping_add(0x38);
@@ -5827,7 +5888,7 @@ pub fn fn_00ad5cc0(
     let mut count = count;
     while count > 0 {
         if destination != 0 {
-            fn_00ad3150(e, Ptr::new(destination), value);
+            e.call(0x00ad_3150, &args![destination, value]);
         }
         count -= 1;
         destination = destination.wrapping_add(0x18);
@@ -6191,7 +6252,7 @@ fn insert_into_map(e: &mut Engine, map: u32, key: u32, value: u32) {
         e.call(STRING_COPY_0044A500, &args![first + 0x1c, value]);
         e.call(STRING_COPY_0044A500, &args![second, first]);
         e.call(STRING_COPY_0044A500, &args![second + 0x1c, first + 0x1c]);
-        fn_00acaf50(e, Ptr::new(map), Ptr::new(result), second);
+        e.call(0x00ac_af50, &args![map, result, second]);
         for string in [second + 0x1c, second, first + 0x1c, first] {
             e.call(STRING_TIDY_0044A730, &args![string, 1u32, 0u32]);
         }
@@ -6202,9 +6263,9 @@ fn insert_into_map(e: &mut Engine, map: u32, key: u32, value: u32) {
 /// ([`fn_00acb310`]) appended to the vector ([`fn_00acb3c0`]); its two strings destroyed.
 fn insert_into_vector(e: &mut Engine, vector: u32, key: u32, value: u32) {
     e.with_stack(0x38, |e, pair| {
-        let pair = fn_00acb310(e, pair, key, value);
-        fn_00acb3c0(e, Ptr::new(vector), pair.addr());
-        e.call(STRING_TIDY_0044A730, &args![pair.addr() + 0x1c, 1u32, 0u32]);
+        let pair = e.call(0x00ac_b310, &args![pair, key, value]).u32();
+        e.call(0x00ac_b3c0, &args![vector, pair]);
+        e.call(STRING_TIDY_0044A730, &args![pair + 0x1c, 1u32, 0u32]);
         e.call(STRING_TIDY_0044A730, &args![pair, 1u32, 0u32]);
     });
 }
@@ -6235,21 +6296,24 @@ pub fn fut_pair_parser_ov2(
 }
 
 /// Runs `parse` (one of the pair parsers) on `stream` with a `"//"` terminator string built
-/// for the call (`0044a4c0`, destroyed after it) and the maximum count; answers whether it
-/// failed.
+/// for the call (`0044a4c0`, destroyed after it) and the maximum count, called by address;
+/// answers whether it failed.
 fn parse_with_comment_terminator(
     e: &mut Engine,
     stream: u32,
     container: u32,
     maximum: u32,
-    parse: fn(&mut Engine, u32, u32, u32, u32) -> u8,
+    parse: u32,
 ) -> bool {
     e.with_stack(0x1c, |e, terminator| {
         e.call(
             STRING_FROM_C_0044A4C0,
             &args![terminator, COMMENT_CHARS_010A2FE0],
         );
-        let failed = parse(e, stream, container, terminator.addr(), maximum) == 0;
+        let failed = e
+            .call(parse, &args![stream, container, terminator, maximum])
+            .u8()
+            == 0;
         e.call(STRING_TIDY_0044A730, &args![terminator, 1u32, 0u32]);
         failed
     })
@@ -6263,8 +6327,8 @@ fn map_lacks(e: &mut Engine, map: u32, key: u32) -> bool {
         let end = frame.addr();
         let found = frame.addr() + 8;
         let head = e.mem.u32(map + 0x18);
-        fn_00ad1a50(e, Ptr::new(end), head, Ptr::new(map));
-        let found = fn_00acb200(e, Ptr::new(map), Ptr::new(found), key).addr();
+        e.call(0x00ad_1a50, &args![end, head, map]);
+        let found = e.call(0x00ac_b200, &args![map, found, key]).u32();
         let proxy = e.mem.u32(found);
         if proxy == 0 || proxy != e.mem.u32(end) {
             e.call(INVALID_PARAMETER, &args![]);
@@ -6317,7 +6381,7 @@ pub fn fut_buffer_pair_parser(e: &mut Engine, buffer: u32, header: u32, map: u32
             destroy_istringstream(e, ios);
             return 0;
         }
-        fn_00acb1a0(e, Ptr::new(map));
+        e.call(0x00ac_b1a0, &args![map]);
         let length = e.call(CRT_STRLEN, &args![EMPTY_CHARS_01011584]).u32();
         let own = e.mem.u32(header + 0x14);
         let compared = e
@@ -6327,7 +6391,7 @@ pub fn fut_buffer_pair_parser(e: &mut Engine, buffer: u32, header: u32, map: u32
             )
             .u32();
         if compared != 0 {
-            if parse_with_comment_terminator(e, stream, map, 1, fut_pair_parser) {
+            if parse_with_comment_terminator(e, stream, map, 1, 0x00ac_7aa0) {
                 set_last_error_text(e, 0xb, MESSAGE_PARSE_FAILED_010A2FC0);
                 destroy_istringstream(e, ios);
                 return 0;
@@ -6338,8 +6402,8 @@ pub fn fut_buffer_pair_parser(e: &mut Engine, buffer: u32, header: u32, map: u32
                 return 0;
             }
         }
-        fn_00acb1a0(e, Ptr::new(map));
-        if parse_with_comment_terminator(e, stream, map, 0, fut_pair_parser) {
+        e.call(0x00ac_b1a0, &args![map]);
+        if parse_with_comment_terminator(e, stream, map, 0, 0x00ac_7aa0) {
             set_last_error_text(e, 4, MESSAGE_STRING_STREAM_BUFFER_010A2FA8);
             destroy_istringstream(e, ios);
             return 0;
@@ -6379,8 +6443,8 @@ pub fn fn_00ac87b0(e: &mut Engine, path: u32, header: u32, map: u32) -> u8 {
                 set_last_error_copy(e, 4, path);
                 break 'parse 0;
             }
-            fn_00acb1a0(e, Ptr::new(map));
-            if parse_with_comment_terminator(e, stream, map, 1, fut_pair_parser) {
+            e.call(0x00ac_b1a0, &args![map]);
+            if parse_with_comment_terminator(e, stream, map, 1, 0x00ac_7aa0) {
                 set_last_error_copy(e, 4, path);
                 break 'parse 0;
             }
@@ -6388,8 +6452,8 @@ pub fn fn_00ac87b0(e: &mut Engine, path: u32, header: u32, map: u32) -> u8 {
                 set_last_error_copy(e, 2, path);
                 break 'parse 0;
             }
-            fn_00acb1a0(e, Ptr::new(map));
-            if parse_with_comment_terminator(e, stream, map, 0, fut_pair_parser) {
+            e.call(0x00ac_b1a0, &args![map]);
+            if parse_with_comment_terminator(e, stream, map, 0, 0x00ac_7aa0) {
                 set_last_error_copy_constructed(e, 4, path);
                 break 'parse 0;
             }
@@ -6402,11 +6466,14 @@ pub fn fn_00ac87b0(e: &mut Engine, path: u32, header: u32, map: u32) -> u8 {
 }
 
 /// Empties the vector of string pairs: `resize(0, <a default pair>)` ([`fn_00acf500`] builds
-/// the pair in the argument area, [`fn_00acf580`] destroys it).
+/// the pair in a block, passed by value, its fourteen words, to [`fn_00acf580`], which destroys
+/// its copy).
 fn clear_pair_vector(e: &mut Engine, vector: u32) {
     e.with_stack(0x38, |e, pair| {
-        fn_00acf500(e, pair);
-        fn_00acf580(e, Ptr::new(vector), 0, pair.addr());
+        e.call(0x00ac_f500, &args![pair]);
+        let mut words = vec![vector, 0];
+        words.extend((0..14).map(|i| e.mem.u32(pair.addr() + 4 * i)));
+        e.call(0x00ac_f580, &words);
     });
 }
 
@@ -6431,7 +6498,7 @@ pub fn fn_00ac8c50(e: &mut Engine, path: u32, header: u32, vector: u32) -> u8 {
                 break 'parse 0;
             }
             clear_pair_vector(e, vector);
-            if parse_with_comment_terminator(e, stream, vector, 1, fut_pair_parser_ov2) {
+            if parse_with_comment_terminator(e, stream, vector, 1, 0x00ac_7f50) {
                 set_last_error_copy(e, 4, path);
                 break 'parse 0;
             }
@@ -6444,7 +6511,7 @@ pub fn fn_00ac8c50(e: &mut Engine, path: u32, header: u32, vector: u32) -> u8 {
                 break 'parse 0;
             }
             clear_pair_vector(e, vector);
-            if parse_with_comment_terminator(e, stream, vector, 0, fut_pair_parser_ov2) {
+            if parse_with_comment_terminator(e, stream, vector, 0, 0x00ac_7f50) {
                 set_last_error_copy(e, 4, path);
                 break 'parse 0;
             }
@@ -6467,7 +6534,7 @@ fn split_csv_line(e: &mut Engine, row: u32, line: u32, character: u32) -> bool {
     e.mem.set_u8(character + 1, 0);
     let mut cursor = string_chars(e, line);
     let mut blank = true;
-    fn_00acac40(e, Ptr::new(row));
+    e.call(0x00ac_ac40, &args![row]);
     e.with_stack(0x1c, |e, field| {
         let field = field.addr();
         while e.mem.u8(cursor) as i8 != 0xa && e.mem.u8(cursor) != 0 {
@@ -6500,7 +6567,7 @@ fn split_csv_line(e: &mut Engine, row: u32, line: u32, character: u32) -> bool {
             if e.mem.u8(cursor) != 0 {
                 cursor = cursor.wrapping_add(1);
             }
-            fn_00acab30(e, Ptr::new(row), field);
+            e.call(0x00ac_ab30, &args![row, field]);
             e.call(STRING_TIDY_0044A730, &args![field, 1u32, 0u32]);
         }
     });
@@ -6519,7 +6586,7 @@ fn split_csv_line(e: &mut Engine, row: u32, line: u32, character: u32) -> bool {
 /// [`fn_00acede0`], its proxy freed with `00702220`) are destroyed on every way out. Every
 /// error message is a copy of the path. Returns 1 on success.
 pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
-    fn_00acdba0(e, Ptr::new(table));
+    e.call(0x00ac_dba0, &args![table]);
     e.with_stack(0xd0, |e, frame| {
         // Frame: the row at +0 (0x18 bytes), the line at +0x18, the one-character text at
         // +0x34, the input file stream at +0x38 (its `basic_ios` at +0x58 within it).
@@ -6528,9 +6595,9 @@ pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
         let character = frame.addr() + 0x34;
         let stream = frame.addr() + 0x38;
         let ios = stream + 0x58;
-        fn_00acaa50(e, Ptr::new(row));
+        e.call(0x00ac_aa50, &args![row]);
         let destroy_row = |e: &mut Engine| {
-            fn_00acede0(e, Ptr::new(row));
+            e.call(0x00ac_ede0, &args![row]);
             e.call(FREE_PROXY_00702220, &args![row]);
         };
         if !e.call(FILE_EXISTS_00AC6E10, &args![path]).bool() {
@@ -6551,7 +6618,7 @@ pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
             let newline = fn_00ad30c0(e, Ptr::new(base), 0xa) & 0xff;
             fn_00ad5770(e, stream, line, newline);
             if stream_state(e, stream) & 6 == 0 && !split_csv_line(e, row, line, character) {
-                fn_00acda90(e, Ptr::new(table), row);
+                e.call(0x00ac_da90, &args![table, row]);
             }
             e.call(STRING_TIDY_0044A730, &args![line, 1u32, 0u32]);
         }

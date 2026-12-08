@@ -332,7 +332,12 @@ pub fn bs_face_gen_binary_file_open_for_read(
             let copy_first = e.mem.u32(copy + VECTOR_FIRST);
             let copy_length = e.call(STRLEN, &args![copy_first]).u32();
             let id_length = e.mem.u32(id + STRING_LENGTH);
-            let compare = fn_00ac6100(e, Ptr::new(id), 0, id_length, copy_first, copy_length);
+            let compare = e
+                .call(
+                    0x00ac_6100,
+                    &args![id, 0u32, id_length, copy_first, copy_length],
+                )
+                .i32();
             let destroy_vectors = |e: &mut Engine| {
                 e.call(BYTE_VECTOR_TIDY, &args![copy]);
                 e.call(BYTE_VECTOR_FREE_PROXY, &args![copy]);
@@ -637,7 +642,8 @@ fn compare_with_id(e: &mut Engine, this: u32, vector: u32) -> i32 {
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let length = e.call(STRLEN, &args![first]).u32();
     let id_length = e.mem.u32(id + STRING_LENGTH);
-    fn_00ac6100(e, Ptr::new(id), 0, id_length, first, length)
+    e.call(0x00ac_6100, &args![id, 0u32, id_length, first, length])
+        .i32()
 }
 
 /// Makes the header vector (the id's length plus one bytes, `00aba0d0`) and reads the header

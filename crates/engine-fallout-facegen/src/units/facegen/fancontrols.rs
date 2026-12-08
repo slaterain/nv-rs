@@ -252,7 +252,7 @@ pub fn fn_00aadeb0(e: &mut Engine, this: Ptr, count: u32, character: u8) -> Ptr 
         return this;
     }
     let length = e.mem.u32(string + STRING_LENGTH);
-    fn_00aae180(e, this, length, count, character);
+    e.call(0x00aa_e180, &args![this, length, count, character]);
     e.mem.set_u32(string + STRING_LENGTH, new_length);
     let chars = string_chars(e, string);
     e.mem.set_u8(chars.wrapping_add(new_length), 0);
