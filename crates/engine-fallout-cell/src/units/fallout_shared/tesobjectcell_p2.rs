@@ -4554,10 +4554,13 @@ fn limit_is_set(e: &Engine, limit: f32) -> bool {
 }
 
 /// True when the reference is out of range of `point` for `limit`: the
-/// distance test answers a value `>= 0`.
+/// distance test answers a value `>= 0`. The limit is pushed with `FLD` /
+/// `FSTP dword`, which quiets a signalling NaN.
 fn out_of_range(e: &mut Engine, item: Ptr, point: Ptr, limit: f32) -> bool {
     let position = reference_position(e, item);
-    (e.call(DISTANCE_TEST, &args![position, point, limit]).u32() as i32) >= 0
+    (e.call(DISTANCE_TEST, &args![position, point, x87_quiet(limit)])
+        .u32() as i32)
+        >= 0
 }
 
 /// True when the reference is skipped by the two range tests of the walks:
@@ -4588,7 +4591,8 @@ fn skipped_by_ranges(
 
 /// The smaller of `FLT_MAX` and the room left in the two limits: `limit -
 /// distance` for each limit that is set (the second only when it differs
-/// from the first), as `float`s.
+/// from the first), as `float`s. Each is `FSUBR dword` of the distance's
+/// `ST0` at the thread's precision, then `FSTP dword`.
 fn remaining_range(
     e: &mut Engine,
     item: Ptr,
@@ -4599,15 +4603,15 @@ fn remaining_range(
 ) -> f32 {
     let mut remaining = e.global::<f32>(FLOAT_MAX);
     if limit_is_set(e, limit_a) {
-        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_a]).f32();
-        let room = (f64::from(limit_a) - f64::from(distance)) as f32;
+        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_a]).f64();
+        let room = f32::from_bits(x87_store32(x87_sub(x87_m32(limit_a.to_bits()), distance)));
         if room < remaining {
             remaining = room;
         }
     }
     if limit_is_set(e, limit_b) && f64::from(limit_b) != f64::from(limit_a) {
-        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_b]).f32();
-        let room = (f64::from(limit_b) - f64::from(distance)) as f32;
+        let distance = e.call(REFERENCE_DISTANCE, &args![item, point_b]).f64();
+        let room = f32::from_bits(x87_store32(x87_sub(x87_m32(limit_b.to_bits()), distance)));
         if room < remaining {
             remaining = room;
         }
@@ -4900,7 +4904,8 @@ pub fn fn_0054dc00(
     if list.is_null() {
         return 0;
     }
-    let radius_squared = (f64::from(radius) * f64::from(radius)) as f32;
+    // `FMUL dword` at the thread's precision, then `FSTP dword`.
+    let radius_squared = f32::from_bits(x87_mul_store32(radius.to_bits(), radius.to_bits()));
     lock_enter(e, this);
     let mut cursor = first_node(e, this);
     while cursor != 0 {
@@ -7158,7 +7163,7 @@ pub fn fn_00551180(e: &mut Engine, this: Ptr<TESObjectCELL>, source: Ptr) -> Ptr
         let player_form = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, player));
         e.call(REFERENCE_SET_OWNER_FORM, &args![reference, player_form]);
         e.call(0x0055_12f0, &args![this, reference]);
-        tes_object_cell_add_reference(e, this, Ptr::new(reference), 0);
+        e.call(0x0054_8230, &args![this, reference, 0u32]);
         Ptr::new(reference)
     })
 }
@@ -12933,6 +12938,50 @@ mod tests {
         assert_eq!(e.global::<u32>(WALK_BEST_WORLD), 0);
     }
 
+    /// The room a door leaves is `FSUBR dword` of the distance's `ST0` at the
+    /// thread's precision: `2^24 - (0.5 + 2^-40)` is 16777215 rounded once to
+    /// 24 bits, and the tie 16777215.5 at 53 bits, which the store rounds to
+    /// 16777216.
+    #[test]
+    fn deep_range_walk_rounds_the_room_left_at_the_threads_precision() {
+        for (word, room) in [(0x007f, 16_777_215.0f32), (0x027f, 16_777_216.0)] {
+            let (mut e, _) = door_engine();
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            e.register(REFERENCE_DISTANCE, |_, _| Ret {
+                st0: 0.5 + 2f64.powi(-40),
+                ..Ret::default()
+            });
+            record(&mut e, WORLD_SPACE_WALK, 0);
+            let world = object(&mut e);
+            let door = door_to(&mut e, 5.0, world, 0);
+            let c = cell_with(&mut e, &[door]);
+            let point = e.mem.alloc(12);
+            e.call(
+                0x0054_d4b0,
+                &args![c, point, 16_777_216.0f32, point, f32::MAX, CALLBACK, 3u32],
+            );
+            crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+            assert_eq!(e.global::<f32>(WALK_BEST_DISTANCE), room, "word {word:#x}");
+        }
+    }
+
+    /// The limit reaches the distance test through `FLD` / `FSTP dword`: a
+    /// signalling NaN arrives quieted.
+    #[test]
+    fn range_walk_hands_a_signalling_nan_limit_on_quieted() {
+        let (mut e, _, _) = walk_engine();
+        let tests = record(&mut e, DISTANCE_TEST, u32::MAX);
+        let item = placed(&mut e, 5, 5.0, 0.0, 0.0);
+        let c = cell_with(&mut e, &[item]);
+        let point = e.mem.alloc(12);
+        let signalling = f32::from_bits(0x7f80_0001);
+        e.call(
+            0x0054_da20,
+            &args![c, point, signalling, point, f32::MAX, CALLBACK, 0u32],
+        );
+        assert_eq!(tests.borrow()[0][2], 0x7fc0_0001);
+    }
+
     #[test]
     fn the_door_walk_destructor_forwards() {
         let mut e = engine();
@@ -13016,6 +13065,32 @@ mod tests {
             0
         );
         assert_eq!(sequence(&take_log(&mut e)), Vec::<u32>::new());
+    }
+
+    /// The radius is squared by `FMUL dword` at the thread's precision then
+    /// stored: for `0x1c802ff7` that is 514 float denormal steps at 24 bits and
+    /// 513 at 53, so a door 513 steps away is near on the main thread only.
+    #[test]
+    fn nearby_doors_square_the_radius_at_the_threads_precision() {
+        for (word, near) in [(0x007f, true), (0x027f, false)] {
+            let mut e = vector_engine();
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            let appended = append_log(&mut e);
+            e.register(VECTOR_LENGTH_SQUARED, |_, _| f32::from_bits(513).into_ret());
+            returns(&mut e, ARRAY_COUNT, 0);
+            let (c, [with_data, ..]) = door_list_cell(&mut e);
+            let point = e.mem.alloc(12);
+            let list = e.mem.alloc(16);
+            let radius = f32::from_bits(0x1c80_2ff7);
+            e.call(0x0054_dc00, &args![c, point, radius, list]);
+            crate::units::crt::set_x87_control_word(&mut e, 0x027f);
+            let expected = if near {
+                vec![(list, with_data)]
+            } else {
+                vec![]
+            };
+            assert_eq!(*appended.borrow(), expected, "word {word:#x}");
+        }
     }
 
     #[test]

@@ -12,7 +12,9 @@
 //!
 //! What stands in: the work the pass hands on (`Load3D`, the cell's scripts and the steps after
 //! them, the lock, `TES`'s test and priority, `SetActionFlag`, the cast, the process lists, the
-//! attach, the cell's state) and `Script::InitActionList`'s callees. The model loader's queue
+//! attach, the cell's state) and `Script::InitActionList`'s callees; the reattach check
+//! (`0054df30`, this family's) runs as itself and stops at the game loader's flag, which the stand-in
+//! answers set at its first ask. The model loader's queue
 //! (`00444850`, this family's) runs as itself on a loader with two stand-in maps, its own callees
 //! standing in as in its test below.
 //!
@@ -80,7 +82,9 @@ const VT_FN: u32 = 0x00ff_4000;
 /// The answers the doubles give, at fixed words of a page of their own.
 const CONTROL: u32 = 0x0300_0000;
 const NODE_3D: u32 = CONTROL;
-const SCRIPTS_ANSWER: u32 = CONTROL + 4;
+/// Whether the game loader's flag (`0042ce10`) was asked yet: the first ask is the reattach
+/// check's (`0054df30`), which it stops at once.
+const LOADER_ASKED: u32 = CONTROL + 4;
 const TES_ACCEPTS: u32 = CONTROL + 8;
 const PRIORITY: u32 = CONTROL + 0xc;
 /// What the script run manager's instance answers (never read).
@@ -101,10 +105,9 @@ const ANSWER_3D: u32 = 0x108;
 const ANSWER_CAST: u32 = 0x10c;
 
 /// The callees that stand in.
-const DOUBLES: [u32; 19] = [
+const DOUBLES: [u32; 18] = [
     0x0054_5cf0, // TESObjectCELL::Load3D
     0x0054_c740, // the cell's scripts
-    0x0054_df30, // the test after them
     0x0055_0c60, // its answer's step
     0x0045_3490, // TES's test of the cell
     0x0043_d410, // the vector constructor
@@ -177,7 +180,11 @@ fn stand_ins(e: &mut Engine) {
         e.register(addr, nothing);
     }
     e.register(0x0054_5cf0, |e, _| ret(e.mem.u32(NODE_3D)));
-    e.register(0x0054_df30, |e, _| ret(e.mem.u32(SCRIPTS_ANSWER)));
+    e.register(0x0042_ce10, |e, a| {
+        let first = e.mem.u32(LOADER_ASKED) == 0;
+        e.mem.set_u32(LOADER_ASKED, 1);
+        ret(u32::from(first || e.mem.u32(a[0] + 0x244) & 2 != 0))
+    });
     e.register(0x0045_3490, |e, _| ret(e.mem.u32(TES_ACCEPTS)));
     e.register(0x0045_8be0, |e, _| ret(e.mem.u32(PRIORITY)));
     // The cast: the word its object keeps (null for none, as the exe's).
@@ -302,7 +309,8 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
     let mut d = Draw(seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1);
     e.mem
         .set_u32(NODE_3D, if d.next(2) == 0 { 0 } else { 0x0700_0000 });
-    e.mem.set_u32(SCRIPTS_ANSWER, 0xab00 + d.next(2));
+    // The draw that once chose the reattach check's answer, kept so the seeds' worlds stay as they were.
+    d.next(2);
     e.mem.set_u32(TES_ACCEPTS, u32::from(seed % 8 == 5));
     e.mem.set_u32(PRIORITY, 0x30 + d.next(4));
     let loader = e.mem.alloc(0x250);
@@ -362,6 +370,8 @@ fn references_after_load() {
     // The model loader's queue runs as itself: its other families' calls by address, its in-place
     // calls ignored.
     .goes_by_address(&[0x0040_b460, 0x008d_6f30])
+    // The reattach check's ask of the game loader's flag (the extra data family's).
+    .goes_by_address(&[0x0042_ce10])
     .ignore_calls(QUEUE_INLINED)
     // Read in place: the game loader's flag, the extra list, the form type, the base form's flag
     // test and its two steps, the cell's list.
