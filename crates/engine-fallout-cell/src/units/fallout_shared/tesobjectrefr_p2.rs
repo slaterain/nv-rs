@@ -1863,8 +1863,11 @@ pub fn tes_object_refr_get_scale(e: &mut Engine, this: Ptr<TESObjectREFR>) -> f3
             0x2b => Some(e.call(0x0056_7470, &args![base]).f64()),
             _ => None,
         };
+        // `FMUL dword` then `FSTP dword`: rounded at the thread's precision, then to a float.
         if let Some(own) = own {
-            scale = (own * f64::from(scale)) as f32;
+            let product =
+                engine_core::x87::x87_mul(own, engine_core::x87::x87_m32(scale.to_bits()));
+            scale = f32::from_bits(engine_core::x87::x87_store32(product));
         }
     }
     scale
@@ -8023,6 +8026,25 @@ mod tests {
             .collect();
         assert_eq!(nodes, vec![0x6000, 0x5000]);
         assert_eq!(calls_to(&log, REFRESH_PLAYER), vec![vec![me]]);
+    }
+
+    /// `GetScale` of a creature (scale `0x3f000001`) on a reference of scale `0x00800004`: the exact
+    /// product is below the normal range, so the main thread's 24-bit `FMUL` rounds before `FSTP`
+    /// rounds again (`0x00400002`); the other threads' 53 bits round once (`0x00400003`).
+    #[test]
+    fn get_scale_rounds_a_denormal_product_by_thread() {
+        for (word, expected) in [(0x007fu16, 0x0040_0002u32), (0x027f, 0x0040_0003)] {
+            let mut e = ownership_engine();
+            let refr = ownership_refr(&mut e, 0x2b);
+            let base = e.mem.alloc(0x140);
+            e.mem.set_u8(base + 4, 0x2b);
+            e.mem.set_u32(base + 0x13c, 0x3f00_0001);
+            e.mem.set_u32(refr.addr() + 0x20, base);
+            e.mem.set_u32(refr.addr() + 0x3c, 0x0080_0004);
+            crate::units::crt::set_x87_control_word(&mut e, word);
+            let scale = e.call(0x0056_7400, &args![refr]).f32();
+            assert_eq!(scale.to_bits(), expected, "control word {word:04x}");
+        }
     }
 
     // ---- 00567770, 00567790, 005678a0 -------------------------------------

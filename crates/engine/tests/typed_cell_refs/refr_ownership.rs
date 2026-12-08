@@ -493,14 +493,13 @@ fn denormal_scale_reference(e: &mut Engine) -> u32 {
     r
 }
 
-/// The Diff runs on the other threads only: the translation (`tes_object_refr_get_scale`) multiplies
-/// in plain `f64` and stores `0x00400003` under 24 bits too, where the exe's `FMUL` gives
-/// `0x00400002`.
+/// `GetScale` on [`denormal_scale_reference`] against its translation under both threads' control
+/// words, and the native result's bits under each.
 #[test]
 fn scale_rounds_by_thread() {
     Diff::new(entry!(0x0056_7400, refr_ownership::scale(u32) -> f32))
         .case()
-        .control_words(&[OTHER_THREADS])
+        .control_words(&[MAIN_THREAD, OTHER_THREADS])
         .setup(|e, _| vec![denormal_scale_reference(e)])
         .run()
         .assert_same();
