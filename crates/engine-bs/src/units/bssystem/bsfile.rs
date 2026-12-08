@@ -195,7 +195,7 @@ pub fn bs_file_close(e: &mut Engine, this: Ptr<BSFile>) {
 /// (`00aa1690`).
 pub fn bs_file_destructor(e: &mut Engine, this: Ptr<BSFile>) {
     e.mem.set_u32(this.addr(), BSFILE_VTABLE);
-    bs_file_close(e, this);
+    e.call(0x00af_fd10, &args![this]);
     e.call(NI_FILE_DESTRUCTOR, &args![this]);
 }
 
@@ -204,7 +204,7 @@ pub fn bs_file_destructor(e: &mut Engine, this: Ptr<BSFile>) {
 /// destructor. Runs [`bs_file_destructor`], then with bit 0 of `flags`
 /// frees `this` through the memory manager. Returns `this`.
 pub fn fn_00afff20(e: &mut Engine, this: Ptr<BSFile>, flags: u32) -> Ptr<BSFile> {
-    bs_file_destructor(e, this);
+    e.call(0x00af_f240, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_DEALLOCATE, &args![MEMORY_MANAGER, this]);
     }
@@ -300,7 +300,7 @@ pub fn bs_file_open(e: &mut Engine, this: Ptr<BSFile>, _unused_1: u32, text: boo
         e.set(file, NiFile::m_pFile, 0);
         e.call(FOPEN_S, &args![slot, name, mode]);
     }
-    bs_file_check_is_good(e, this);
+    e.call(0x00af_f490, &args![this]);
     e.get(file, NiFile::m_bGood) != 0
 }
 
@@ -370,7 +370,7 @@ pub fn fn_00aff2a0(e: &mut Engine, this: Ptr<BSFile>, file: u32) -> u8 {
     e.set(stream, NiFile::m_uiBufferReadSize, 0);
     e.set(stream, NiFile::m_pBuffer, 0);
     e.set(stream, NiFile::m_pFile, file);
-    bs_file_check_is_good(e, this);
+    e.call(0x00af_f490, &args![this]);
     e.get(stream, NiFile::m_bGood)
 }
 
@@ -407,7 +407,7 @@ pub fn fn_00aff640(e: &mut Engine, this: Ptr<BSFile>, string: u32, limit: u32) -
             index = index.wrapping_add(1);
             if index == 0x104 || c == 0 {
                 if handed != 0 {
-                    fn_00b00120(e, Ptr::new(string), text);
+                    e.call(0x00b0_0120, &args![string, text]);
                 } else {
                     e.call(WIDE_STRING_SET, &args![string, text, 0u32]);
                 }

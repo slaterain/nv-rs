@@ -268,9 +268,9 @@ pub fn fn_00b00da0(e: &mut Engine, hook: u32) -> u8 {
 pub fn fn_00b00e40(e: &mut Engine, this: u32, leave: u32) -> u32 {
     e.mem.set_u32(this, CALLBACK_VTABLE_010A47B8);
     if leave == 0 {
-        fn_00b00d50(e, this);
+        e.call(0x00b0_0d50, &args![this]);
     } else {
-        fn_00b00da0(e, this);
+        e.call(0x00b0_0da0, &args![this]);
     }
     this
 }
@@ -606,20 +606,20 @@ mod callback_tests {
         assert_eq!(e.mem.u32(a), CALLBACK_VTABLE_010A47B8);
         assert_eq!((e.mem.u32(ENTER_COUNT), e.mem.u32(ENTER_HOOKS)), (1, a));
         let b = e.mem.alloc(4);
-        fn_00b00e40(&mut e, b, 7);
+        e.call(0x00b0_0e40, &args![b, 7u32]);
         assert_eq!((e.mem.u32(LEAVE_COUNT), e.mem.u32(LEAVE_HOOKS)), (1, b));
         // Full at 16 (and a negative count is below 16).
         e.mem.set_u32(ENTER_COUNT, 0x10);
         assert_eq!(e.call(0x00b0_0d50, &args![0x55u32]).u8(), 0);
         e.mem.set_u32(LEAVE_COUNT, 0xffff_ffff);
         e.mem.set_u32(LEAVE_HOOKS - 4, 0);
-        assert_eq!(fn_00b00da0(&mut e, 0x66), 1);
+        assert_eq!(e.call(0x00b0_0da0, &args![0x66u32]).u8(), 1);
         assert_eq!(e.mem.u32(LEAVE_HOOKS - 4), 0x66);
         assert_eq!(e.mem.u32(LEAVE_COUNT), 0);
         // A manager with its word at +8 set takes none.
         e.mem.set_u32(manager + 8, 1);
         e.mem.set_u32(ENTER_COUNT, 0);
-        assert_eq!(fn_00b00d50(&mut e, 0x77), 0);
+        assert_eq!(e.call(0x00b0_0d50, &args![0x77u32]).u8(), 0);
         assert_eq!(e.mem.u32(ENTER_COUNT), 0);
     }
 

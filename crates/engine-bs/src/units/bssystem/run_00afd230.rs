@@ -218,9 +218,9 @@ pub fn fn_00afd270(e: &mut Engine, path: Ptr, directory_hash: Ptr, name_hash: Pt
         let (name, drive, length, directory, extension) =
             (base, base + 0x10c, base + 0x11c, base + 0x120, base + 0x22c);
         split(e, path.addr(), drive, directory, name, extension);
-        fn_00afd4e0(e, Ptr::new(name), Ptr::new(extension), name_hash);
+        e.call(0x00af_d4e0, &args![name, extension, name_hash]);
         directory_of(e, name, drive, directory, length);
-        fn_00afd4e0(e, Ptr::new(name), Ptr::new(0), directory_hash);
+        e.call(0x00af_d4e0, &args![name, 0u32, directory_hash]);
     });
 }
 
@@ -250,7 +250,7 @@ pub fn fn_00afd390(e: &mut Engine, this: Ptr, path: Ptr, mode: u32) -> Ptr {
                 hashed = name;
             }
         }
-        fn_00afd4e0(e, Ptr::new(hashed), Ptr::new(hashed_extension), this);
+        e.call(0x00af_d4e0, &args![hashed, hashed_extension, this]);
     });
     this
 }
