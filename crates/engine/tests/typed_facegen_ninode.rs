@@ -311,7 +311,14 @@ fn world(e: &mut Engine) {
     e.register(0x0096_11e0, |_, a| ret(a[0] + 0x10));
     e.register(0x0064_be40, |e, _| ret(knob(e, K_EYES)));
     e.register(0x0096_e7d0, |e, _| ret(knob(e, K_LISTS)));
-    e.register(0x0093_1850, |e, _| ret(knob(e, K_PROCESS_TYPE)));
+    // `GetCurrentProcessType`: -1 for an actor without a process (+0x68), as the exe's.
+    e.register(0x0093_1850, |e, a| {
+        if e.mem.u32(a[0] + 0x68) == 0 {
+            ret(u32::MAX)
+        } else {
+            ret(knob(e, K_PROCESS_TYPE))
+        }
+    });
     e.register(0x0070_2360, |e, _| ret(knob(e, K_MENU)));
     // The children: the count, then the list.
     e.register(0x0043_b480, |e, _| ret(e.mem.u32(CHILDREN)));

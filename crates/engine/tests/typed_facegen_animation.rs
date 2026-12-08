@@ -9,8 +9,9 @@
 //! where they are this module's (and doubles in the slots that are not) or doubles in every slot,
 //! so both the calls into the module and the virtual calls compare. The keyframes' functions, the
 //! lock, the settings' address, the clamp and the list getters run as they do in play; `operator
-//! new` and `delete`, the list's node helpers, the random numbers, the chance test, the quaternion
-//! and the points' compares are doubles of the test's own, which answer the same on both sides.
+//! new` and `delete`, the list's node helpers, the random numbers, the chance test, the quaternion,
+//! the points' compares and the lock's two imports are doubles of the test's own, which answer the
+//! same on both sides.
 //!
 //! Floats: the face runs on main and on loading threads, so each case runs under both control
 //! words; floats compare bit for bit but for NaN payloads (`allow_nan_payloads`).
@@ -348,6 +349,16 @@ fn stand_ins(e: &mut Engine) {
     });
     e.register(0x0043_90c0, |e, a| ret(u32::from(points_equal(e, a))));
     e.register(0x0043_9090, |e, a| ret(u32::from(!points_equal(e, a))));
+    // The imports the lock reaches: `InterlockedCompareExchange` (`00fdf1bc`) and
+    // `GetCurrentThreadId` (`00fdf1d0`, one thread).
+    e.register(0x00fd_f1bc, |e, a| {
+        let old = e.mem.u32(a[0]);
+        if old == a[2] {
+            e.mem.set_u32(a[0], a[1]);
+        }
+        ret(old)
+    });
+    e.register(0x00fd_f1d0, |_, _| ret(0x1234));
     // The list's node helpers: the head's element address, remove-head, add-to-tail.
     e.register(0x0073_ac90, head_element);
     e.register(0x007b_5370, head_element);
@@ -452,6 +463,20 @@ fn target(e: &mut Engine, this: u32, pattern: u32) {
     let k = e.mem.alloc(0x14);
     keyframe_at(e, k, 1, 15, 0.0, pattern);
     e.mem.set_u32(this + 0xc, k);
+}
+
+/// [`target`] without NaN weights (each one 0.3), for `Update`'s `UpdateToTarget`: the exe's `fabs`
+/// of a NaN difference goes on into the C runtime's error path (`errno`), which these engines lack
+/// and which the native version leaves out.
+fn finite_target(e: &mut Engine, this: u32, pattern: u32) {
+    target(e, this, pattern);
+    let k = e.mem.u32(this + 0xc);
+    let array = e.mem.u32(k + 0xc);
+    for i in 0..e.mem.u32(k + 0x10) {
+        if e.mem.f32(array + 4 * i).is_nan() {
+            e.mem.set_f32(array + 4 * i, 0.3);
+        }
+    }
 }
 
 #[test]
@@ -1096,6 +1121,8 @@ fn animation_update() {
     // vtable.
     Diff::new(entry!(0x0064_b630, animation::update(Ptr<_>, f32) -> u8))
         .faces()
+        // `UpdateToTarget`'s `fabs` (`00408860`) of the difference is done in place.
+        .ignore_calls(&[0x0040_8860])
         .inputs(&[
             Input::Of(&TIMES),
             Input::Flag,
@@ -1115,7 +1142,7 @@ fn animation_update() {
                     for which in 0..3 {
                         queue(e, this, which, &[0.01, 0.2, 1.0], which as u32, false);
                     }
-                    target(e, this, 2);
+                    finite_target(e, this, 2);
                 }
                 2 => {
                     e.mem.set_u8(this + 0x18f, 1);
@@ -1124,7 +1151,7 @@ fn animation_update() {
                 3 => {
                     e.mem.set_u8(this + 0x18f, 1);
                     e.mem.set_u8(this + 0x190, 1);
-                    target(e, this, 3);
+                    finite_target(e, this, 3);
                 }
                 4 => set_setting(e, F_BLINK_DELAY_MIN, 9.0),
                 5 => {
