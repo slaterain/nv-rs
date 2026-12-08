@@ -560,20 +560,28 @@ pub(super) fn clearing_data(e: &mut Engine, handler: u32) -> u8 {
 
 /// The kind byte of an animation group (`005f2420`).
 pub(super) fn group_kind(e: &mut Engine, group: u32) -> u32 {
-    typed_call!(
+    let word = e.mem.u16(group + 0x10);
+    let kind = typed_call!(
         FAMILY,
         0x005f_2420,
         super::anim_group::kind(e, Ptr::new(group))
-    )
+    );
+    // The translated body masks the id word through the cdecl `005f2440`; log the same call.
+    let _ = typed_call!(FAMILY, 0x005f_2440, super::anim_group::type_of(e, word));
+    kind
 }
 
 /// The move bits of an animation group (`005f23a0`).
 pub(super) fn group_movement(e: &mut Engine, group: u32) -> u32 {
-    typed_call!(
+    let word = e.mem.u16(group + 0x10);
+    let movement = typed_call!(
         FAMILY,
         0x005f_23a0,
         super::anim_group::movement(e, Ptr::new(group))
-    )
+    );
+    // The translated body masks the id word through the cdecl `005f23c0`; log the same call.
+    let _ = typed_call!(FAMILY, 0x005f_23c0, super::anim_group::movement_of(e, word));
+    movement
 }
 
 /// Whether an animation group kind is an iron sights kind (`005f2750`).
