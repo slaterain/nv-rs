@@ -5269,6 +5269,13 @@ mod b049_tests {
             assert_eq!(depth(&e), 0);
             let item = e.mem.u32(e.mem.u32(map + 0xc));
             if row {
+                let lookups: Vec<u32> = seen
+                    .borrow()
+                    .iter()
+                    .filter(|(what, _, _)| *what == "lookup")
+                    .map(|(_, _, depth)| *depth)
+                    .collect();
+                assert_eq!(lookups, vec![1, 2]);
                 assert_eq!(answered, theirs);
                 assert_eq!(released, vec![(ours, 0)]);
                 assert_eq!(e.mem.u32(item + 8), their_entry);
