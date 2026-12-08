@@ -49,20 +49,23 @@ fn round_to_int() {
 }
 
 #[test]
-fn round_to_int_ties_go_to_even() {
-    // Halves of both parities, both signs, and the edges of a word.
+fn round_to_int_under_each_rounding_mode() {
+    // Halves of both parities, both signs, and the edges of a word, under the four rounding modes
+    // (nearest, down, up, chop) at both precisions.
     const TIES: &[u32] = &[
         0x3f00_0000, // 0.5
         0x3fc0_0000, // 1.5
         0x4020_0000, // 2.5
         0xc020_0000, // -2.5
         0xbfc0_0000, // -1.5
+        0xbf00_0000, // -0.5
         0x4f00_0000, // 2^31
         0xcf00_0000, // -2^31
         0x7fc0_0000, // NaN
     ];
     Diff::new(entry!(0x0040_6d90, game_wrappers::round_to_int(f32) -> i32))
         .common()
+        .control_words(&[0x027f, 0x067f, 0x0a7f, 0x0e7f, 0x007f, 0x087f])
         .inputs(&[Input::Of(TIES)])
         .setup(|_, case| vec![case.word(0)])
         .run()

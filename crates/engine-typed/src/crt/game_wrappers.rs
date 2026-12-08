@@ -5,12 +5,12 @@
 //!
 //! **Floats.** `00406cc0` and `00406ce0` copy their float through the x87 stack (a signalling NaN
 //! comes out quiet) and store `floor`'s double as a float ([`x87_store32`]); `00406d90` rounds with
-//! the control word's default mode, to nearest ([`fistp`]).
+//! the running thread's control word's rounding mode ([`x87_fistp32`]).
 
 use super::{printf, signed, string, string_b, FAMILY};
 use engine_core::abi::{Ret, RetVal};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{fistp, x87_quiet, x87_store32};
+use engine_core::x87::{x87_fistp32, x87_quiet, x87_store32};
 use engine_core::{entry, typed_call, AbiFn, Engine};
 
 // Typed from 00401080
@@ -79,10 +79,10 @@ pub fn strcat_s(e: &mut Engine, destination: Ptr, size: u32, source: Ptr) -> i32
 }
 
 // Typed from 00406d90
-/// `cdecl(value)`: `FLD`, `FISTP dword`: `value` rounded to nearest, ties to even; the integer
-/// indefinite `0x80000000` for NaN and values out of range.
+/// `cdecl(value)`: `FLD`, `FISTP dword`: `value` rounded as the thread's control word says; the
+/// integer indefinite `0x80000000` for NaN and values out of range.
 pub fn round_to_int(_e: &mut Engine, value: f32) -> i32 {
-    fistp(f64::from(value))
+    x87_fistp32(f64::from(value))
 }
 
 /// This file's functions, by exe address.

@@ -97,25 +97,11 @@ pub fn fn_00406d70(e: &mut Engine, index: i32, mask: u32) -> bool {
 }
 
 // Translated from 00406d90 (decompiled, FalloutNV.exe 1.4.0.525)
-/// Rounds a `float` to the nearest integer (`fld` / `fistp`), ties to even
-/// as the x87 does with its default rounding mode. A value that does not fit
+/// Rounds a `float` to an integer (`fld` / `fistp`) with the thread's x87
+/// control word's rounding mode (nearest-even, down, up or toward zero). A value that does not fit
 /// (or NaN) gives the "integer indefinite" `0x80000000`.
 pub fn fn_00406d90(_e: &mut Engine, value: f32) -> i32 {
-    // Round half to even by hand (`f64::round_ties_even` needs a newer Rust
-    // than the crate supports).
-    let value = value as f64;
-    let floor = value.floor();
-    let fraction = value - floor;
-    let rounded = if fraction < 0.5 || (fraction == 0.5 && floor % 2.0 == 0.0) {
-        floor
-    } else {
-        floor + 1.0
-    };
-    if rounded.is_nan() || !(-2147483648.0..2147483648.0).contains(&rounded) {
-        i32::MIN
-    } else {
-        rounded as i32
-    }
+    engine_core::x87::x87_fistp32(f64::from(value))
 }
 
 // Translated from 00406db0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -279,5 +265,32 @@ mod tests {
         assert_eq!(round(&mut e, -0.4), 0);
         assert_eq!(round(&mut e, 3.0e10), i32::MIN);
         assert_eq!(round(&mut e, f32::NAN), i32::MIN);
+    }
+
+    #[test]
+    fn rounds_by_the_control_words_rounding_mode() {
+        // Expected values worked out by hand per mode: nearest (ties to even),
+        // down (floor), up (ceiling), chop (toward zero).
+        const VALUES: [f32; 5] = [0.5, -0.5, 1.5, -1.5, 2.5];
+        let modes: [(u16, [i32; 5]); 4] = [
+            (0x027f, [0, 0, 2, -2, 2]),
+            (0x067f, [0, -1, 1, -2, 2]),
+            (0x0a7f, [1, 0, 2, -1, 3]),
+            (0x0e7f, [0, 0, 1, -1, 2]),
+        ];
+        let saved = engine_core::x87::control_word();
+        let mut e = Engine::new();
+        for (word, expected) in modes {
+            engine_core::x87::set_control_word(word);
+            let got: Vec<i32> = VALUES
+                .iter()
+                .map(|v| e.call(0x0040_6d90, &args![*v]).i32())
+                .collect();
+            let nan = e.call(0x0040_6d90, &args![f32::NAN]).i32();
+            let huge = e.call(0x0040_6d90, &args![3.0e10f32]).i32();
+            engine_core::x87::set_control_word(saved);
+            assert_eq!(got, expected, "control word {word:04x}");
+            assert_eq!((nan, huge), (i32::MIN, i32::MIN), "control word {word:04x}");
+        }
     }
 }
