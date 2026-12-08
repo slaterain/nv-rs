@@ -93,8 +93,9 @@ fn new_matrix(e: &mut Engine, rows: u32, columns: u32, extra: i32, k: u32, patte
     at
 }
 
-/// The globals and counters both tests need: `fr2Assert` and `_invalid_parameter_noinfo` as
-/// counters of the test's own (the CRT's handler words and the assert's log are not mapped here).
+/// The globals and counters both tests need: `fr2Assert`'s printer (`005b5e40`; `fr2Assert` is
+/// native in this family) and `_invalid_parameter_noinfo` as counters of the test's own (the CRT's
+/// handler words and the assert's log are not mapped here).
 fn counters(e: &mut Engine) {
     e.map(0x0300_0000, 0x1000);
     e.register(0x00ec_7c56, |e, _| {
@@ -102,7 +103,7 @@ fn counters(e: &mut Engine) {
         e.mem.set_u32(INVALID, n + 1);
         Ret::default()
     });
-    e.register(0x00aa_fb90, |e, _| {
+    e.register(0x005b_5e40, |e, _| {
         let n = e.mem.u32(ASSERTS);
         e.mem.set_u32(ASSERTS, n + 1);
         Ret::default()

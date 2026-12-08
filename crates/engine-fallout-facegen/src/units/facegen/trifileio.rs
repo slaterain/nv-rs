@@ -306,7 +306,7 @@ pub fn fff_read_tri_file(e: &mut Engine, name: Ptr, mesh: u32) -> bool {
         {
             return give_up(e, file);
         }
-        fn_00ab46e0(e, header);
+        e.call(0x00ab_46e0, &args![header]);
         let vertices = h(e, 0).wrapping_add(h(e, 0x24));
         e.call(
             RESIZE_POINTS,
@@ -706,7 +706,7 @@ pub fn fff_write_tri_file(e: &mut Engine, name: Ptr, mesh: u32) -> bool {
             e.call(FILE_DESTRUCT_BASE, &args![file]);
             return false;
         }
-        let written = fff_write_tri_file_ov2(e, file, mesh);
+        let written = e.call(0x00ab_7f40, &args![file, mesh]).bool();
         e.call(FILE_DESTRUCT_BASE, &args![file]);
         written
     })

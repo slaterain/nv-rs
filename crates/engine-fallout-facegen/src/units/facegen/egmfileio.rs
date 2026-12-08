@@ -174,7 +174,7 @@ pub fn fff_read_egm_file(
             destroy_binary_file(e, file);
             return false;
         }
-        fn_00aafbd0(e, Ptr::new(header));
+        e.call(0x00aa_fbd0, &args![header]);
         let word = e.mem.u32(header + 0xc);
         e.mem.set_u32(out, word);
         e.call(MORPH_VECTOR_CLEAR, &args![symmetric]);

@@ -252,7 +252,7 @@ pub fn fff_read_egt_file(
             destroy_binary_file(e, file);
             return false;
         }
-        fn_00ab2630(e, Ptr::new(header.address));
+        e.call(0x00ab_2630, &args![header.address]);
         let word = e.mem.u32(header.address + 0x10);
         e.mem.set_u32(out, word);
         e.call(MORPH_VECTOR_CLEAR, &args![symmetric]);
