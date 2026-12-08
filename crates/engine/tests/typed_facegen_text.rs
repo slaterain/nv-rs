@@ -46,6 +46,22 @@ const EXCEPTION_FROM_MESSAGE: u32 = 0x00ec_78f1;
 const PRINT: u32 = 0x005b_5e40;
 /// The counters: `_invalid_parameter_noinfo`, `_Xlen`, `_Xran`, the throws.
 const COUNTERS: u32 = 0x0500_0000;
+/// The leaf answering its `this` (`006815c0`): the string constructor's translation (the forms
+/// family's, not named here) makes its allocator with it by address; `typed_leaves` runs it.
+const SAME_WORD: u32 = 0x0068_15c0;
+
+/// The thread data the C runtime's `fabs` sets `errno` in on a NaN, as `__getptd_noexit` (the crt
+/// family's) finds it: the FLS getter in the TLS slot (`TlsGetValue`) hands it back, and
+/// `GetLastError` and `SetLastError` keep the last error.
+const GET_LAST_ERROR: u32 = 0x00fd_f094;
+const SET_LAST_ERROR: u32 = 0x00fd_f1dc;
+const TLS_GET_VALUE: u32 = 0x00fd_f044;
+const FLS_INDEX_PAGE: u32 = 0x011c_1000;
+const FLS_GETTER: u32 = 0x0e7f_0000;
+const THREAD_DATA: u32 = 0x0500_1000;
+/// `_ctrlfp` (`00ed5abb`), the leaf the C runtime's NaN handling sets the control word with by
+/// address; `typed_leaves` runs it.
+const CTRLFP: u32 = 0x00ed_5abb;
 
 /// The exe's data the functions read: `npos`, the saturation bounds, the last error and its message,
 /// and the texts.
@@ -89,6 +105,12 @@ fn world(e: &mut Engine) {
     e.register(LENGTH_ERROR_CONSTRUCT, |_, a| a[0].into_ret());
     e.register(EXCEPTION_FROM_MESSAGE, |_, a| a[0].into_ret());
     e.register(PRINT, quiet);
+    e.register(GET_LAST_ERROR, quiet);
+    e.register(SET_LAST_ERROR, quiet);
+    e.register(TLS_GET_VALUE, |_, _| FLS_GETTER.into_ret());
+    e.register(FLS_GETTER, |_, _| THREAD_DATA.into_ret());
+    e.map(FLS_INDEX_PAGE, 0x1000);
+    e.map(THREAD_DATA, 0x214);
     e.map(NPOS, 4);
     e.set_global(NPOS, u32::MAX);
     e.map(SATURATED_HIGH, 4);
@@ -516,6 +538,7 @@ fn facegen_text_compare() {
 fn facegen_text_add_saturated() {
     Diff::new(entry!(0x00ac_79e0, text::add_saturated(f32, f32) -> f64))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[CTRLFP])
         .allow_nan_payloads()
         .inputs(&[Input::F32, Input::F32])
         .setup(|e, case: &Case| {
@@ -673,6 +696,7 @@ fn facegen_text_strings_erase() {
 fn facegen_text_strings_buy() {
     Diff::new(entry!(0x00ac_ed20, text::strings_buy(Ptr, u32) -> u8))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[SAME_WORD])
         // None, one, some, past the largest count (`_Xlen`).
         .inputs(&[Input::Of(&[0, 1, 5, 0x0924_924a])])
         .setup(|e, case: &Case| {
@@ -707,6 +731,7 @@ fn facegen_text_strings_insert_n() {
         text::strings_insert_n(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2]),
@@ -895,6 +920,7 @@ fn facegen_text_chars_insert_n_past_the_largest_count() {
         text::chars_insert_n(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[Input::Of(&[2, 3, 4]), Input::Of(&[u32::MAX, u32::MAX - 1])])
     .setup(|e, case: &Case| {
         world(e);
@@ -1151,6 +1177,7 @@ fn facegen_text_pairs_insert_n() {
         text::pairs_insert_n(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2]),
@@ -1340,6 +1367,7 @@ fn facegen_text_table_insert_n() {
         text::table_insert_n(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Of(&[0, 1, 2]),
@@ -1559,6 +1587,7 @@ fn facegen_text_map_insert_at() {
         text::map_insert_at(Ptr, Ptr, u32, u32, u32) -> Ptr
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9])])
     .setup(|e, case: &Case| {
         world(e);
@@ -1850,6 +1879,7 @@ fn parser_case(e: &mut Engine, case: &Case, container: u32) -> Vec<u32> {
 fn facegen_text_pair_parser() {
     Diff::new(entry!(0x00ac_7aa0, text::pair_parser(u32, u32, u32, u32) -> u8))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[SAME_WORD])
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4]),
             Input::Flag,
@@ -1874,6 +1904,7 @@ fn facegen_text_pair_parser_to_vector() {
         text::pair_parser_to_vector(u32, u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4]),
         Input::Flag,
@@ -1937,6 +1968,7 @@ fn facegen_text_buffer_pair_parser() {
         text::buffer_pair_parser(u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 1])])
     .setup(|e, case: &Case| {
         world(e);
@@ -2054,6 +2086,7 @@ fn file_parser_case(e: &mut Engine, case: &Case, container: u32) -> Vec<u32> {
 fn facegen_text_file_pair_parser() {
     Diff::new(entry!(0x00ac_87b0, text::file_pair_parser(u32, u32, u32) -> u8))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[SAME_WORD])
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 2])])
         .setup(|e, case: &Case| {
             world(e);
@@ -2071,7 +2104,11 @@ fn facegen_text_file_pair_parser_to_vector() {
         text::file_pair_parser_to_vector(u32, u32, u32) -> u8
     ))
     .family(&facegen::FACEGEN)
+    .goes_by_address(&[SAME_WORD])
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4]), Input::Flag, Input::Of(&[0, 2])])
+    // A file of no pairs into a vector without storage: past `_invalid_parameter_noinfo` (which
+    // does not return in the game) the header is compared with the first pair's key at address 0.
+    .expect_stops(|case| case.word(0) == 3 && case.word(2) == 0)
     .setup(|e, case: &Case| {
         world(e);
         let pairs = vector(e, Kind::Pairs, case.word(2));
@@ -2089,6 +2126,7 @@ const CSV_FILES: [&[u8]; 4] = [b"", b"a,\"b,c\" ,d\n  \t\nx\n", b"\n", b"q,\n\"o
 fn facegen_text_read_csv_file() {
     Diff::new(entry!(0x00ac_9120, text::read_csv_file(u32, u32) -> u8))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[SAME_WORD])
         // The file (missing for the file-exists test, or not opening), the table's state.
         .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Flag, Input::Of(&[0, 2])])
         .setup(|e, case: &Case| {
@@ -2110,6 +2148,7 @@ fn facegen_text_read_csv_file() {
 fn facegen_text_save_csv_file() {
     Diff::new(entry!(0x00ac_9790, text::save_csv_file(u32, u32) -> u8))
         .family(&facegen::FACEGEN)
+        .goes_by_address(&[SAME_WORD])
         // The table: empty, rows of none to two cells; the file opening or not.
         .inputs(&[Input::Of(&[0, 1, 2, 4]), Input::Flag])
         .setup(|e, case: &Case| {
