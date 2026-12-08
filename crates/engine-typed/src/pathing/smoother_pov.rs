@@ -2489,7 +2489,7 @@ fn raise_location_to_water(e: &mut Engine, location: u32, slot: u32) {
             Ptr::new(cell)
         )
     );
-    e.mem.set_f32(slot, water);
+    e.mem.set_f32(slot, x87_quiet(water));
     let z = f64::from(e.mem.f32(location + 0x14));
     if z <= f64::from(water) {
         e.mem.set_f32(location + 0x14, x87_quiet(water));

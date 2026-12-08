@@ -39,6 +39,7 @@ use engine_typed::pathing::{
 };
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Where the test's virtual functions are registered: past `.text`, one per vtable slot.
 const VT_FN: u32 = 0x00ff_2000;
@@ -43536,6 +43537,7 @@ fn loc_clear_triangle() {
 
 #[test]
 fn loc_resolve_closest() {
+    static GROUND_HEIGHTS: AtomicU32 = AtomicU32::new(0);
     Diff::new(entry!(
         0x006d_dc00,
         location::resolve_closest(Ptr<_>) -> bool
@@ -43543,6 +43545,8 @@ fn loc_resolve_closest() {
     .common()
     .translation_calls_plainly(&[0x006d_d280])
     .plain(0x006d_dc00)
+    // The water height is the game update family's; its own tests run it.
+    .goes_by_address(&[0x0045_cbc0])
     .by(loc_cell_branch)
     .by(loc_mesh_branch)
     .family(&EXTRA_DATA)
@@ -43553,14 +43557,33 @@ fn loc_resolve_closest() {
         loc_double_globals(e);
         let w = world(e);
         loc_map_inner(e);
-        // The ground height 8.0; the edge record present for cases 2 and 3.
-        e.mem.set_u64(CASE_BLK + 0x40, 8.0f64.to_bits());
+        // The ground height 8.0, or 170.0 for case 3; the edge record present for cases 2 and 3.
+        let ground = if case.word(0) == 3 { 170.0f64 } else { 8.0 };
+        e.mem.set_u64(CASE_BLK + 0x40, ground.to_bits());
         e.mem.set_u32(CASE_BLK + 0x48, u32::from(case.word(0) >= 2));
         e.mem.set_u32(CASE_BLK + 0x4c, ONE);
         e.mem.set_u32(CASE_BLK + 0x50, TWO);
         e.mem.set_u32(CASE_BLK + 0x54, TEN);
         let info = loc_info(e, w.mesh, false, 0, &[]);
         let list = loc_list(e, &[info]);
+        // The set-up `006dd280` replaces the location's list with the info map's answer, and
+        // keeps it as a list only with two entries: that is what reaches the height at 006dde8b.
+        // In case 3 the second candidate, nearer but 181 units above its triangle, is taken only
+        // because the position is within 25 units of the ground height.
+        let second = if case.word(0) == 3 {
+            loc_info(e, w.other, false, 0, &[])
+        } else {
+            info
+        };
+        let two = loc_list(e, &[info, second]);
+        let map = e.mem.u32(e.mem.u32(0x011d_ea10) + 0x10);
+        let inner = e.mem.u32(map + 0x2c + 0x10);
+        e.mem.set_u32(inner + 0x10, two);
+        e.register(0x0045_cbc0, |e, a| {
+            log(e, 0x45cbc0, a[1]);
+            GROUND_HEIGHTS.fetch_add(1, Ordering::Relaxed);
+            ret_f(f64::from_bits(e.mem.u64(CASE_BLK + 0x40)))
+        });
         let (info_f, list_f, cell, ws) = match case.word(0) {
             // An info and a triangle already: true at once.
             0 => (info, 0, 0, 0),
@@ -43573,20 +43596,20 @@ fn loc_resolve_closest() {
             _ => (0, 0, 0, 0),
         };
         let triangle = if case.word(0) == 0 { 2 } else { 0xffff };
-        vec![loc_at(
-            e,
-            [ONE, TWO, HALF],
-            info_f,
-            list_f,
-            cell,
-            ws,
-            0,
-            triangle,
-            0,
-        )]
+        let p = if case.word(0) == 3 {
+            [25.0f32.to_bits(), (-5.0f32).to_bits(), 181.0f32.to_bits()]
+        } else {
+            [ONE, TWO, HALF]
+        };
+        vec![loc_at(e, p, info_f, list_f, cell, ws, 0, triangle, 0)]
     })
     .run()
     .assert_same();
+    assert_ne!(
+        GROUND_HEIGHTS.load(Ordering::Relaxed),
+        0,
+        "006dde8b's height is never reached"
+    );
 }
 
 #[test]
@@ -53698,6 +53721,50 @@ fn pov29_link_to_goal() {
         .float_sweep(FLOAT_SWEEP)
         .setup(|e, case| {
             let (s, _, _) = pov29_links_args(e, case);
+            vec![s]
+        })
+        .run()
+        .assert_same();
+}
+
+/// `pov29_link_to_goal` on an under-water search (+0x2078) whose last node is the start POV, so
+/// the tangents exist and 006b1c4a's water arm runs; word 10 makes the water height a NaN. A
+/// stand-in's float reaches both sides through `ST0`, so a signalling NaN arrives quiet on both.
+#[test]
+fn pov29_link_to_goal_under_water() {
+    Diff::new(entry!(0x006b_1970, smoother_pov::link_to_goal(Ptr) -> bool))
+        .common()
+        .plain(0x006b_1970)
+        .inputs(&inputs(&[
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::Of(&[0])],
+            &P3,
+            &P3,
+            &[Input::Flag],
+            &[Input::Flag],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+            &[Input::F32],
+        ]))
+        .max_cases(64)
+        .float_sweep(FLOAT_SWEEP)
+        // Under 007f the path past the tangents parts from the exe for a start point at
+        // `f32::MAX`, with or without the water arm, so this runs under 027f.
+        .control_words(&[0x027f])
+        // The water height is the game update family's; its own tests run it.
+        .goes_by_address(&[0x0045_cbc0])
+        .setup(|e, case| {
+            let (s, _, _) = pov29_links_args(e, case);
+            e.mem.set_u8(s + 0x2078, 1);
+            let last = e.mem.u32(s + 0x20cc + 4) + 12;
+            e.mem.set_u32(last, e.mem.u32(s + 0x20c4));
+            if case.word(10) != 0 {
+                e.register(0x0045_cbc0, |_, _| {
+                    ret_f(f64::from_bits(0x7ff0_0000_0000_0001))
+                });
+            }
             vec![s]
         })
         .run()
