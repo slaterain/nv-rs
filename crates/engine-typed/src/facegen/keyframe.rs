@@ -483,7 +483,7 @@ pub fn reset_quantity_array(e: &mut Engine, this: Ptr, count: u32, flag: u8) {
         }
         e.mem.set_u32(count_field, count);
         if count != 0 {
-            let size = count.checked_mul(4).unwrap_or(u32::MAX);
+            let size = count.saturating_mul(4);
             let block = e.call(OPERATOR_NEW, &args![size]).u32();
             e.mem.set_u32(array_field, block);
             e.call(FILL, &args![block, count, u32::from(flag)]);

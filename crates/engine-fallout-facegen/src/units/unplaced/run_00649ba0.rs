@@ -2538,8 +2538,9 @@ mod tests {
             ]
         );
         // `ClearKeyframeLists(1, 1, 1, 1)` ran first.
+        assert_eq!(log[1], (0x0064_ae60, vec![this.addr(), 1, 1, 1, 1]));
         assert_eq!(
-            log[1],
+            log[2],
             (
                 FACE_SLOTS + VT_CLEAR_SPEECH_KEYFRAME_LISTS,
                 vec![this.addr(), 1, 1, 1, 1]

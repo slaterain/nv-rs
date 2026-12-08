@@ -14,12 +14,12 @@
 //! +0x18e, `bAnimHeadCulled` +0x18f and `bAnimHeadCulledLastFrame` +0x190; the eye angles at
 //! +0x140.. and the expression's eye drift at +0x17c..; the `AnimLock` (PC +0x1a0).
 //!
-//! The keyframe weights are read and set through the keyframe module's typed getter and setter, the
-//! lock through the dispatch family's, and the settings, the clamp and the list helpers through
-//! their families'; in `Update` the keyframes' `UpdateToTarget`, `IsTargetAvailable`, `CopyFrom`
-//! and `MergeMorphDataFrom` are called directly when the slot holds the class's own function, and
-//! the expression getter in `GetCurrentExpression` likewise. Every other virtual call, and the
-//! keyframes' constructor, `SetTime`, `AddToList` and destructor, go by address as in the exe.
+//! The keyframes' weights, constructors, destructor, `SetTime`, `AddToList` and assignment are the
+//! keyframe module's, called directly; the lock is the dispatch family's, and the settings, the
+//! clamp and the list helpers their families'. In `Update` and `UpdateKeyframeList` the keyframes'
+//! `UpdateToTarget`, `IsTargetAvailable`, `CopyFrom` and `MergeMorphDataFrom` are called directly
+//! when the slot holds the class's own function, and the expression getter in
+//! `GetCurrentExpression` likewise. Every other virtual call goes through the vtable as in the exe.
 //!
 //! Floats: the face runs on main and on loading threads ([`super::FACEGEN`]'s `Threads::Both`). The
 //! compares are exact in any width; the angle, eye and time steps are the exe's x87 steps at the
@@ -115,15 +115,6 @@ const OWN_COPY_FROM: u32 = 0x0064_f5b0;
 const OWN_UPDATE_TO_TARGET: u32 = 0x0064_f900;
 const OWN_IS_TARGET_AVAILABLE: u32 = 0x0064_f880;
 
-/// The keyframes' constructor (`0064eb60`, `(type, count)`), copy constructor (`0064ec10`),
-/// `SetTime` (`0064eb30`), `AddToList` (`0064ed60`), destructor body (`0064ed00`) and assignment
-/// (`0064fcd0`), by address.
-const KEYFRAME_CONSTRUCT: u32 = 0x0064_eb60;
-const KEYFRAME_COPY_CONSTRUCT: u32 = 0x0064_ec10;
-const KEYFRAME_SET_TIME: u32 = 0x0064_eb30;
-const KEYFRAME_ADD_TO_LIST: u32 = 0x0064_ed60;
-const KEYFRAME_DESTRUCT: u32 = 0x0064_ed00;
-const KEYFRAME_ASSIGN: u32 = 0x0064_fcd0;
 /// `00649a50` (`thiscall(keyframe, index, value)`): the weight stored unchecked.
 const KEYFRAME_STORE_VALUE: u32 = 0x0064_9a50;
 /// `operator new` (`00401000`), the `NiNew` allocation (`00aa13e0`) and free (`00aa1460`).
@@ -225,7 +216,7 @@ fn byte(e: &Engine, this: Ptr, offset: u32) -> u8 {
     e.mem.u8(at(this, offset))
 }
 
-fn lock(e: &mut Engine, this: Ptr) {
+fn lock_refs(e: &mut Engine, this: Ptr) {
     let lock = Ptr::<LightLock>::new(at(this, ANIM_LOCK));
     typed_call!(
         dispatch::FAMILY,
@@ -234,7 +225,7 @@ fn lock(e: &mut Engine, this: Ptr) {
     );
 }
 
-fn unlock(e: &mut Engine, this: Ptr) {
+fn unlock_refs(e: &mut Engine, this: Ptr) {
     let lock = Ptr::<LightLock>::new(at(this, ANIM_LOCK));
     typed_call!(
         dispatch::FAMILY,
@@ -404,24 +395,29 @@ pub fn destructor(e: &mut Engine, this: Ptr) {
         0x0064_ae60,
         clear_keyframe_lists(e, this, 1, 1, 1, 1)
     );
-    for (offset, destroy) in [
-        (0x110, KEYFRAME_DESTRUCT),
-        (0xfc, KEYFRAME_DESTRUCT),
-        (SPEECH_CUSTOM_LIST, LIST_DESTRUCT),
-        (0xdc, KEYFRAME_DESTRUCT),
-        (0xc8, KEYFRAME_DESTRUCT),
-        (SPEECH_PHONEME_LIST, LIST_DESTRUCT),
-        (MODIFIERS, KEYFRAME_DESTRUCT),
-        (0x94, KEYFRAME_DESTRUCT),
-        (SPEECH_MODIFIER_LIST, LIST_DESTRUCT),
-        (EXPRESSION, KEYFRAME_DESTRUCT),
-        (0x60, KEYFRAME_DESTRUCT),
-        (0x4c, KEYFRAME_DESTRUCT),
-        (0x38, KEYFRAME_DESTRUCT),
-        (ANIM_EXPRESSION, KEYFRAME_DESTRUCT),
-        (CURRENT_TARGET, KEYFRAME_DESTRUCT),
+    for (offset, list) in [
+        (0x110, false),
+        (0xfc, false),
+        (SPEECH_CUSTOM_LIST, true),
+        (0xdc, false),
+        (0xc8, false),
+        (SPEECH_PHONEME_LIST, true),
+        (MODIFIERS, false),
+        (0x94, false),
+        (SPEECH_MODIFIER_LIST, true),
+        (EXPRESSION, false),
+        (0x60, false),
+        (0x4c, false),
+        (0x38, false),
+        (ANIM_EXPRESSION, false),
+        (CURRENT_TARGET, false),
     ] {
-        e.call(destroy, &args![at(this, offset)]);
+        let member = at(this, offset);
+        if list {
+            e.call(LIST_DESTRUCT, &args![member]);
+        } else {
+            typed_call!(FAMILY, 0x0064_ed00, keyframe::destroy(e, Ptr::new(member)));
+        }
     }
     e.call(EXTRA_DATA_DESTRUCT, &args![this]);
 }
@@ -592,7 +588,7 @@ pub fn reset_current_morphs(
     custom: u8,
     eyes: u8,
 ) {
-    lock(e, this);
+    lock_refs(e, this);
     let time_bits = x87_quiet_bits(time.to_bits());
     let flags = [expression, phonemes, modifiers, custom].map(u32::from);
     e.vcall(
@@ -638,7 +634,7 @@ pub fn reset_current_morphs(
             keyframe_clear_data(e, keyframe);
         }
     }
-    unlock(e, this);
+    unlock_refs(e, this);
 }
 
 // Typed from 0064a520
@@ -808,26 +804,53 @@ pub fn set_dead(e: &mut Engine, this: Ptr, dead: u8, immediately: u8) {
 /// destructor (`0064ed00`).
 fn with_stack_keyframe(e: &mut Engine, kind: u32, count: u32, body: impl FnOnce(&mut Engine, u32)) {
     e.with_stack(0x14, |e, keyframe| {
-        e.call(KEYFRAME_CONSTRUCT, &args![keyframe, kind, count]);
+        typed_call!(
+            FAMILY,
+            0x0064_eb60,
+            keyframe::construct(e, keyframe, kind, count)
+        );
         body(e, keyframe.addr());
-        e.call(KEYFRAME_DESTRUCT, &args![keyframe]);
+        typed_call!(FAMILY, 0x0064_ed00, keyframe::destroy(e, keyframe));
     });
 }
 
 /// Whether a keyframe can be queued: alive, with values, at a time not below 0 (a NaN passes).
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe.
 fn can_queue(e: &Engine, this: Ptr, values: Ptr, time: f32) -> bool {
     byte(e, this, DEAD) == 0 && !values.is_null() && !(time < 0.0)
 }
 
 /// The stack keyframe at `time` with `count` weights from `values`, added to the list at `list`.
 fn queue(e: &mut Engine, this: Ptr, keyframe: u32, values: Ptr, time: f32, count: u32, list: u32) {
-    let time = x87_quiet_bits(time.to_bits());
-    e.call(KEYFRAME_SET_TIME, &args![keyframe, time]);
-    for i in 0..count {
-        let value = x87_quiet(e.mem.f32(values.addr().wrapping_add(4 * i)));
-        set_weight(e, keyframe, i, value);
-    }
-    e.call(KEYFRAME_ADD_TO_LIST, &args![keyframe, at(this, list)]);
+    set_time_and_add(e, keyframe, time, at(this, list), |e| {
+        for i in 0..count {
+            let value = x87_quiet(e.mem.f32(values.addr().wrapping_add(4 * i)));
+            set_weight(e, keyframe, i, value);
+        }
+    });
+}
+
+/// The stack keyframe's `SetTime` (`0064eb30`, the time quieted), `fill`, then its `AddToList`
+/// (`0064ed60`) on `list`.
+fn set_time_and_add(
+    e: &mut Engine,
+    keyframe: u32,
+    time: f32,
+    list: u32,
+    fill: impl FnOnce(&mut Engine),
+) {
+    let time = x87_quiet(time);
+    typed_call!(
+        FAMILY,
+        0x0064_eb30,
+        keyframe::set_time(e, Ptr::new(keyframe), time)
+    );
+    fill(e);
+    typed_call!(
+        FAMILY,
+        0x0064_ed60,
+        keyframe::add_to_list(e, Ptr::new(keyframe), list)
+    );
 }
 
 // Typed from 0064aa00
@@ -888,9 +911,7 @@ pub fn add_speech_empty_keyframe(e: &mut Engine, this: Ptr, kind: u32, time: f32
         _ => return,
     };
     with_stack_keyframe(e, kind, count, |e, keyframe| {
-        let time = x87_quiet_bits(time.to_bits());
-        e.call(KEYFRAME_SET_TIME, &args![keyframe, time]);
-        e.call(KEYFRAME_ADD_TO_LIST, &args![keyframe, at(this, list)]);
+        set_time_and_add(e, keyframe, time, at(this, list), |_| {});
     });
 }
 
@@ -974,8 +995,12 @@ fn new_expression_keyframe(e: &mut Engine) -> u32 {
     if block == 0 {
         0
     } else {
-        e.call(KEYFRAME_CONSTRUCT, &args![block, 1u32, 0xfu32])
-            .u32()
+        typed_call!(
+            FAMILY,
+            0x0064_eb60,
+            keyframe::construct(e, Ptr::new(block), 1, 0xf)
+        )
+        .addr()
     }
 }
 
@@ -1126,7 +1151,7 @@ fn anim_available(e: &mut Engine, this: Ptr, anim: u32) -> bool {
 }
 
 /// `CopyFrom` (+0x28) of `source` into `keyframe`.
-fn copy_from(e: &mut Engine, keyframe: u32, source: u32) {
+fn copy_keyframe_from(e: &mut Engine, keyframe: u32, source: u32) {
     if slot_target(e, keyframe, KF_COPY_FROM) == OWN_COPY_FROM {
         typed_call!(
             FAMILY,
@@ -1139,7 +1164,14 @@ fn copy_from(e: &mut Engine, keyframe: u32, source: u32) {
 }
 
 /// `MergeMorphDataFrom(source, weight, skip_unset, keep_unset)` (+0x1c) into `keyframe`.
-fn merge(e: &mut Engine, keyframe: u32, source: u32, weight: u32, skip: u8, keep: u8) -> bool {
+fn merge_keyframes(
+    e: &mut Engine,
+    keyframe: u32,
+    source: u32,
+    weight: u32,
+    skip: u8,
+    keep: u8,
+) -> bool {
     if slot_target(e, keyframe, KF_MERGE) == OWN_MERGE {
         typed_call!(
             FAMILY,
@@ -1169,12 +1201,12 @@ fn merge(e: &mut Engine, keyframe: u32, source: u32, weight: u32, skip: u8, keep
 fn combine(e: &mut Engine, this: Ptr, moved: bool, from: u32, anim: u32, combined: u32) -> bool {
     let available = anim_available(e, this, anim);
     if moved {
-        copy_from(e, combined, from);
+        copy_keyframe_from(e, combined, from);
         if available {
-            merge(e, combined, anim, FLOAT_ONE, 0, 0);
+            merge_keyframes(e, combined, anim, FLOAT_ONE, 0, 0);
         }
     } else if available {
-        copy_from(e, combined, anim);
+        copy_keyframe_from(e, combined, anim);
     }
     moved || available
 }
@@ -1188,7 +1220,7 @@ fn combine(e: &mut Engine, this: Ptr, moved: bool, from: u32, anim: u32, combine
 /// combined with its anim keyframe, and `bChangedLastUpdate` set to whether anything moved. Always
 /// `bAnimHeadCulled` copied to `bAnimHeadCulledLastFrame`; answers `bChangedLastUpdate`.
 pub fn update(e: &mut Engine, this: Ptr, seconds: f32) -> u8 {
-    lock(e, this);
+    lock_refs(e, this);
     let elapsed = x87_quiet(seconds);
     let look_down = weight(e, at(this, MODIFIERS), 8);
     if typed_call!(FAMILY, 0x0064_bcb0, eye_tracking_on(e)) != 0
@@ -1236,12 +1268,12 @@ pub fn update(e: &mut Engine, this: Ptr, seconds: f32) -> u8 {
         }
         let expression = at(this, EXPRESSION);
         if moved {
-            copy_from(e, expression, current);
+            copy_keyframe_from(e, expression, current);
             if available {
-                merge(e, expression, anim, FLOAT_ONE, 0, 0);
+                merge_keyframes(e, expression, anim, FLOAT_ONE, 0, 0);
             }
         } else if available {
-            copy_from(e, expression, anim);
+            copy_keyframe_from(e, expression, anim);
         }
         let mut any = moved || available;
         for (list, speech, anim, combined) in SPEECH_TYPES {
@@ -1270,7 +1302,7 @@ pub fn update(e: &mut Engine, this: Ptr, seconds: f32) -> u8 {
     }
     let culled = byte(e, this, ANIM_HEAD_CULLED);
     e.mem.set_u8(at(this, ANIM_HEAD_CULLED_LAST_FRAME), culled);
-    unlock(e, this);
+    unlock_refs(e, this);
     byte(e, this, CHANGED_LAST_UPDATE)
 }
 
@@ -1358,7 +1390,7 @@ pub fn current_expression(e: &mut Engine, this: Ptr) -> i32 {
 /// expression below 15) by at most `fTrackSpeed * seconds` each, and applied (`SetEyePosition`).
 /// Whether it ran (alive).
 pub fn update_eye_tracking(e: &mut Engine, this: Ptr, seconds: f32, _unused: u32) -> u8 {
-    lock(e, this);
+    lock_refs(e, this);
     let alive = u8::from(byte(e, this, DEAD) == 0);
     if alive != 0 {
         let expression = typed_call!(FAMILY, 0x0064_bda0, current_expression(e, this));
@@ -1422,7 +1454,7 @@ pub fn update_eye_tracking(e: &mut Engine, this: Ptr, seconds: f32, _unused: u32
             set_eye_position(e, this, heading, pitch)
         );
     }
-    unlock(e, this);
+    unlock_refs(e, this);
     alive
 }
 
@@ -1613,8 +1645,12 @@ fn copy_keyframe(e: &mut Engine, keyframe: u32) -> u32 {
     if block == 0 {
         0
     } else {
-        e.call(KEYFRAME_COPY_CONSTRUCT, &args![block, keyframe])
-            .u32()
+        typed_call!(
+            FAMILY,
+            0x0064_ec10,
+            keyframe::construct_copy(e, Ptr::new(block), keyframe)
+        )
+        .addr()
     }
 }
 
@@ -1646,9 +1682,14 @@ pub fn copy(e: &mut Engine, this: Ptr) -> Ptr {
         0x60,
         0x110,
     ] {
-        e.call(
-            KEYFRAME_ASSIGN,
-            &args![copy.wrapping_add(offset), at(this, offset)],
+        typed_call!(
+            FAMILY,
+            0x0064_fcd0,
+            keyframe::assign(
+                e,
+                Ptr::new(copy.wrapping_add(offset)),
+                Ptr::new(at(this, offset))
+            )
         );
     }
     for offset in [
@@ -1718,6 +1759,7 @@ pub fn copy(e: &mut Engine, this: Ptr) -> Ptr {
 /// merged in fully (+0x1c at 1.0), its time taken off `current`'s, and deleted; a remaining head is
 /// merged in by the fraction of its time reached, else `current`'s time set to 0. Whether any merge
 /// changed something.
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe.
 pub fn update_keyframe_list(e: &mut Engine, seconds: f32, list: Ptr, current: Ptr, flag: u8) -> u8 {
     let (list, current) = (list.addr(), current.addr());
     if current == 0 || list == 0 {
@@ -1751,7 +1793,7 @@ pub fn update_keyframe_list(e: &mut Engine, seconds: f32, list: Ptr, current: Pt
         if !(its_time <= own_time) {
             break;
         }
-        changed |= u8::from(merge(e, current, keyframe, FLOAT_ONE, 1, flag));
+        changed |= u8::from(merge_keyframes(e, current, keyframe, FLOAT_ONE, 1, flag));
         let own_time = e.vcall(current, KF_GET_TIME, &[]).st0;
         let its_time = e.vcall(keyframe, KF_GET_TIME, &[]).st0;
         let rest = x87_store32(x87_sub(own_time, its_time));
@@ -1764,7 +1806,7 @@ pub fn update_keyframe_list(e: &mut Engine, seconds: f32, list: Ptr, current: Pt
         let own_time = e.vcall(current, KF_GET_TIME, &[]).st0;
         let its_time = e.vcall(keyframe, KF_GET_TIME, &[]).st0;
         let fraction = x87_quiet_bits(x87_store32(x87_div(own_time, its_time)));
-        changed |= u8::from(merge(e, current, keyframe, fraction, 1, flag));
+        changed |= u8::from(merge_keyframes(e, current, keyframe, fraction, 1, flag));
     } else {
         keyframe_set_time_zero(e, current);
     }
