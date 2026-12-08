@@ -30,7 +30,8 @@ const ARRAY: u32 = TEST;
 const STRIDE: u32 = TEST + 4;
 const VERTICES: u32 = TEST + 8;
 const EXTRA_DATA: u32 = TEST + 0xc;
-const DEFAULT_COORDS: u32 = TEST + 0x10;
+/// The face generation manager's word: `GetFaceGenCoord` (`006521e0`) answers it plus 8.
+const MANAGER: u32 = 0x011d_59e8;
 const LOADED: u32 = TEST + 0x14;
 const HAS_TEXT: u32 = TEST + 0x18;
 const LOADED_DATA: u32 = TEST + 0x1c;
@@ -117,6 +118,12 @@ fn constants(e: &mut Engine, sse2: u32, coefficient_scale: f64, color_scale: u32
     e.map(0x011d_5000, 0x1000);
 }
 
+/// The default coordinates `GetFaceGenCoord` answers (the real one, native: the manager's word
+/// plus 8, wrapping, so a manager word of -8 answers none).
+fn default_coordinates(e: &mut Engine, coords: u32) {
+    e.mem.set_u32(MANAGER, coords.wrapping_sub(8));
+}
+
 /// The callees outside the loops, over the case's words.
 fn stand_ins(e: &mut Engine) {
     e.map(TEST, 0x1000);
@@ -130,7 +137,7 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u32(LOCKS, n.wrapping_sub(1));
         ret(0)
     });
-    e.register(0x0065_21e0, |e, _| ret(e.mem.u32(DEFAULT_COORDS)));
+    default_coordinates(e, 0);
     e.register(0x0065_1f70, |e, _| ret(e.mem.u32(LOADED)));
     e.register(0x0065_2040, |e, _| ret(e.mem.u32(LOADED)));
     e.register(0x0040_48e0, |e, _| ret(e.mem.u32(HAS_TEXT)));
@@ -307,7 +314,9 @@ fn mesh_stand_ins(e: &mut Engine) {
     });
     e.register(0x0071_7e50, |_, a| ret(a[0] + 4));
     e.register(0x0045_6650, |e, _| ret(e.mem.u32(VERTICES) & 0xffff));
-    e.register(0x0065_3430, |e, _| ret(e.mem.u32(EXTRA_DATA)));
+    // The morph extra data (`00653430`, native): `GetExtraData` with the name at `011d5b8c`.
+    e.mem.set_u32(0x011d_5b8c, 0x0700_0000);
+    e.register(0x00a5_bdd0, |e, _| ret(e.mem.u32(EXTRA_DATA)));
     e.register(0x0049_ec60, |e, _| ret(e.mem.u32(HAS_DATA) >> 1));
     e.register(0x0045_7b80, |e, _| ret(e.mem.u32(KEEP_FLAGS)));
     e.register(0x00a6_7090, |e, _| {
@@ -404,8 +413,7 @@ fn facegen_head_apply_coordinates() {
             5 | 6 => 0,
             _ => coords,
         };
-        e.mem
-            .set_u32(DEFAULT_COORDS, if how == 6 { coords } else { 0 });
+        default_coordinates(e, if how == 6 { coords } else { 0 });
         vec![model, given, geometry, apply_all]
     })
     .max_cases(220)
@@ -586,8 +594,7 @@ fn facegen_head_apply_coordinate_texturing() {
             5 | 6 => 0,
             _ => coords,
         };
-        e.mem
-            .set_u32(DEFAULT_COORDS, if how == 6 { coords } else { 0 });
+        default_coordinates(e, if how == 6 { coords } else { 0 });
         vec![model, given, texture, case.word(2)]
     })
     .max_cases(240)

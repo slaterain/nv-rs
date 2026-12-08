@@ -100,7 +100,7 @@ const MATRIX_ASSIGN: u32 = 0x0065_81e0;
 /// of the coordinate block, 8 bytes into the manager singleton
 /// (`BSFaceGenManager::GetInstance`, `00651b30`).
 pub fn bs_face_gen_manager_get_face_gen_coord(e: &mut Engine) -> u32 {
-    e.call(FACE_GEN_GET_INSTANCE, &[]).u32() + 8
+    e.call(FACE_GEN_GET_INSTANCE, &[]).u32().wrapping_add(8)
 }
 
 // Translated from 006529a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -871,10 +871,10 @@ pub fn bs_face_gen_manager_bs_face_gen_manager(e: &mut Engine, this: Ptr) -> Ptr
         }
         for row in 0..2u32 {
             for column in 0..2u32 {
-                let entries = Ptr::new(base.wrapping_add(0xb8 + row * 0x30 + column * 0x18));
+                let entries = base.wrapping_add(0xb8 + row * 0x30 + column * 0x18);
                 let matrix = base.wrapping_add(8 + row * 0x40 + column * 0x20);
-                if fn_00657a30(e, entries) != 0 {
-                    let entry = fn_00657a50(e, entries, 0);
+                if e.call(0x0065_7a30, &args![entries]).i32() != 0 {
+                    let entry = e.call(0x0065_7a50, &args![entries, 0u32]).u32();
                     if entry != 0 {
                         let first = e.call(MATRIX_FIRST_DIMENSION, &args![entry]).u32();
                         let second = e.call(MATRIX_SECOND_DIMENSION, &args![entry]).u32();
@@ -1363,7 +1363,7 @@ fn statistics(e: &mut Engine, row: u32, column: u32) -> Ptr {
 /// two words; `00657a30` on the manager's vector) minus one.
 pub fn fn_006521b0(e: &mut Engine, row: u32, column: u32) -> i32 {
     let entries = statistics(e, row, column);
-    fn_00657a30(e, entries).wrapping_sub(1)
+    e.call(0x0065_7a30, &args![entries]).i32().wrapping_sub(1)
 }
 
 // Translated from 006521f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1471,11 +1471,11 @@ pub fn fn_00652af0(
         return;
     }
     if first == 0 {
-        bs_face_gen_manager_copy_face_gen_coord(e, second, destination, 0, 0);
+        e.call(0x0065_29a0, &args![second, destination, 0u8, 0u8]);
         return;
     }
     if second == 0 {
-        bs_face_gen_manager_copy_face_gen_coord(e, first, destination, 0, 0);
+        e.call(0x0065_29a0, &args![first, destination, 0u8, 0u8]);
         return;
     }
     let limit = limit.to_bits();
@@ -1582,7 +1582,7 @@ pub fn fn_00653120(e: &mut Engine, form: u32) -> u32 {
         return 0;
     }
     let inner = e.vcall(object, 0x94, &args![]).u32();
-    fn_00653180(e, Ptr::new(inner))
+    e.call(0x0065_3180, &args![inner]).u32()
 }
 
 // Translated from 00653180 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1607,11 +1607,11 @@ pub fn fn_00653180(e: &mut Engine, this: Ptr) -> u32 {
 /// Unnamed in the engine map: whether the list at `011d5bb8` holds `00653120`'s object for
 /// `form` (`00653270`; cdecl, one word); 0 without one.
 pub fn fn_00653230(e: &mut Engine, form: u32) -> u32 {
-    let object = fn_00653120(e, form);
+    let object = e.call(0x0065_3120, &args![form]).u32();
     if object == 0 {
         return 0;
     }
-    fn_00653270(e, LIST_011D5BB8, object)
+    e.call(0x0065_3270, &args![LIST_011D5BB8, object]).u32()
 }
 
 // Translated from 00653270 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1641,11 +1641,11 @@ pub fn fn_006532c0(e: &mut Engine, this: Ptr, wanted: u32) -> bool {
 // Translated from 00653300 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: `00653230` with the list at `011d5ba8` (cdecl, one word).
 pub fn fn_00653300(e: &mut Engine, form: u32) -> u32 {
-    let object = fn_00653120(e, form);
+    let object = e.call(0x0065_3120, &args![form]).u32();
     if object == 0 {
         return 0;
     }
-    fn_00653270(e, LIST_011D5BA8, object)
+    e.call(0x0065_3270, &args![LIST_011D5BA8, object]).u32()
 }
 
 // Translated from 00653340 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1707,7 +1707,7 @@ pub fn fn_00653430(e: &mut Engine, object: u32) -> u32 {
     if object == 0 {
         return 0;
     }
-    let name = fn_00653460(e);
+    let name = e.call(0x0065_3460, &args![]).u32();
     e.call(GET_EXTRA_DATA, &args![object, name]).u32()
 }
 
@@ -1732,7 +1732,7 @@ pub fn fn_00653470(e: &mut Engine, geometry: u32, weight: f32) {
     if x87_load32(weight.to_bits()) < zero {
         return;
     }
-    let object = fn_00653300(e, geometry);
+    let object = e.call(0x0065_3300, &args![geometry]).u32();
     if object == 0 {
         return;
     }
@@ -1745,7 +1745,7 @@ pub fn fn_00653470(e: &mut Engine, geometry: u32, weight: f32) {
         e.call(0x0053_4550, &args![cursor]);
         let data = e.call(GEOMETRY_DATA, &args![geometry]).u32();
         e.call(0x00a6_7410, &args![data, cursor]);
-        fn_00653340(e, geometry, cursor);
+        e.call(0x0065_3340, &args![geometry, cursor]);
         if pointer_get(e, cursor) != 0 {
             let weight = x87_quiet_bits(weight.to_bits());
             e.call(0x0066_2460, &args![object, geometry, 0u32, weight]);
@@ -2100,7 +2100,7 @@ fn model_of(form: u32) -> u32 {
 
 /// The body of `00657150` once the face-gen data is read.
 fn queue_face(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
-    let value = fn_00652440(e, data, 0, 0);
+    let value = e.call(0x0065_2440, &args![data, 0u32, 0u32]).f64();
     let value = x87_store32(value);
     let rounded = e.call(0x0040_6ce0, &args![value]).f64();
     let age = e.call(0x00ec_62c0, &args![rounded]).u8();
@@ -2171,9 +2171,7 @@ fn queue_face(e: &mut Engine, npc: u32, data: u32, a2: u32, a3: u32) {
                 let texture = slot(e, textures, index);
                 let name = e.call(TEXTURE_NAME, &args![texture]).u32();
                 let sex = e.mem.u32(data + 0x90) as i32;
-                if bs_face_gen_manager_get_as_nearest_detail_dds_file(e, string, sex, age, name)
-                    != 0
-                {
+                if e.call(0x0065_3880, &args![string, sex, age, name]).u32() != 0 {
                     let text = pointer_get(e, string);
                     e.call(STRCPY_S, &args![part_buffer, 0x104u32, text]);
                     queue_texture(e, part_buffer, a2, a3);
@@ -2297,7 +2295,9 @@ fn construct_vector(e: &mut Engine, this: Ptr, reserve: fn(&mut Engine, Ptr, u32
 /// allocator (`006815c0` into the argument word, `0065d3a0`) and `00657cd0` with 0. Answers
 /// `this`.
 pub fn fn_00657960(e: &mut Engine, this: Ptr) -> Ptr {
-    construct_vector(e, this, fn_00657cd0)
+    construct_vector(e, this, |e, this, count| {
+        e.call(0x0065_7cd0, &args![this, count]).u8()
+    })
 }
 
 // Translated from 006579d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2305,7 +2305,7 @@ pub fn fn_00657960(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed in the engine map: the destructor of `00657960`'s vector (`thiscall`, no stack
 /// words): `00657d50`, then `0065cfb0`.
 pub fn fn_006579d0(e: &mut Engine, this: Ptr) {
-    fn_00657d50(e, this);
+    e.call(0x0065_7d50, &args![this]);
     e.call(0x0065_cfb0, &args![this]);
 }
 
@@ -2327,7 +2327,7 @@ pub fn fn_00657a30(e: &mut Engine, this: Ptr) -> i32 {
 /// Unnamed in the engine map: the address of 0x3c-byte element `index` (`thiscall`, one word);
 /// an index past the count first reports `_invalid_parameter_noinfo`.
 pub fn fn_00657a50(e: &mut Engine, this: Ptr, index: u32) -> u32 {
-    if index >= fn_00657a30(e, this) as u32 {
+    if index >= e.call(0x0065_7a30, &args![this]).u32() {
         e.call(INVALID_PARAMETER, &args![]);
     }
     index
@@ -2477,7 +2477,7 @@ pub fn fn_00657cd0(e: &mut Engine, this: Ptr, count: u32) -> u8 {
     if count == 0 {
         return 0;
     }
-    let max_size = fn_00657fd0(e, this);
+    let max_size = e.call(0x0065_7fd0, &args![this]).u32();
     reserve(e, this, count, max_size, 0x0065_8020, 0x3c)
 }
 
@@ -2519,7 +2519,9 @@ pub fn fn_00657d50(e: &mut Engine, this: Ptr) {
     release_vector(
         e,
         this,
-        |e, first, last| fn_00657ff0(e, this, first, last),
+        |e, first, last| {
+            e.call(0x0065_7ff0, &args![this, first, last]);
+        },
         0x3c,
     );
 }
@@ -2580,7 +2582,10 @@ pub fn fn_00657f60(e: &mut Engine, this: Ptr) {
 /// Unnamed in the engine map: destroys the range `first`..`last` with the vector's allocator
 /// (+8) (`00658bd0`; `thiscall`, two words).
 pub fn fn_00657ff0(e: &mut Engine, this: Ptr, first: u32, last: u32) {
-    fn_00658bd0(e, first, last, this.addr().wrapping_add(8));
+    e.call(
+        0x0065_8bd0,
+        &args![first, last, this.addr().wrapping_add(8)],
+    );
 }
 
 // Translated from 006580b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2825,7 +2830,10 @@ pub fn fn_00658bd0(e: &mut Engine, first: u32, last: u32, allocator: u32) {
         let category = e.call(0x0065_e750, &args![words, words, words + 4]).u8();
         let first = e.mem.u32(words);
         let last = e.mem.u32(words + 4);
-        fn_00659260(e, first, last, allocator, u32::from(category));
+        e.call(
+            0x0065_9260,
+            &args![first, last, allocator, u32::from(category)],
+        );
     });
 }
 
@@ -3035,7 +3043,7 @@ pub fn fn_00652320(e: &mut Engine, block: u32, row: u32, column: u32, index: u32
     }
     let entries = statistics(e, row, column);
     // JNC: an unsigned compare.
-    if index >= fn_00657a30(e, entries) as u32 {
+    if index >= e.call(0x0065_7a30, &args![entries]).u32() {
         return;
     }
     let current = fn_00652230(e, block, row, column, index).to_bits();
@@ -3045,14 +3053,14 @@ pub fn fn_00652320(e: &mut Engine, block: u32, row: u32, column: u32, index: u32
         let product = matrices.addr();
         let statistic = product + 0x20;
         let entries = statistics(e, row, column);
-        let entry = fn_00657a50(e, entries, index);
+        let entry = e.call(0x0065_7a50, &args![entries, index]).u32();
         let made = e.call(0x0065_87a0, &args![entry, statistic]).u32();
-        let scaled = fn_00658260(
-            e,
-            Ptr::new(made),
-            Ptr::new(product),
-            f32::from_bits(x87_quiet_bits(difference)),
-        );
+        let scaled = e
+            .call(
+                0x0065_8260,
+                &args![made, product, x87_quiet_bits(difference)],
+            )
+            .u32();
         let matrix = block
             .wrapping_add(row.wrapping_shl(6))
             .wrapping_add(column.wrapping_shl(5));
@@ -3074,11 +3082,12 @@ pub fn fn_00652470(e: &mut Engine, first: u32, slot: u32, second: u32, value: f3
             let word = if index == slot {
                 x87_quiet_bits(value.to_bits())
             } else {
-                x87_store32(fn_00652440(e, first, index, second))
+                x87_store32(e.call(0x0065_2440, &args![first, index, second]).f64())
             };
             e.mem.set_u32(values.addr() + 4 * index, word);
         }
-        fn_006524e0(e, first, second, values.addr())
+        e.call(0x0065_24e0, &args![first, second, values.addr()])
+            .u32()
     })
 }
 
@@ -3152,15 +3161,11 @@ pub fn fn_00652510(e: &mut Engine, actor: u32) {
             }
         }
         let index = e.global::<u32>(SWEEP_INDEX);
-        fn_00652320(
-            e,
-            second,
-            0,
-            0,
-            index,
-            f32::from_bits(x87_quiet_bits(value)),
+        e.call(
+            0x0065_2320,
+            &args![second, 0u32, 0u32, index, x87_quiet_bits(value)],
         );
-        fn_00652e00(e, first, second, third, 0);
+        e.call(0x0065_2e00, &args![first, second, third, 0u8]);
         let mut list = e.vcall(actor, 0x1ac, &args![0u32]).u32();
         for _ in 0..2 {
             let count = e.call(0x0043_b480, &args![list]).u32();
@@ -3195,7 +3200,7 @@ pub fn fn_00652510(e: &mut Engine, actor: u32) {
             leaf::word_at_4(e, form.wrapping_add(0x10c))
         );
         let source = e.call(0x005d_9fb0, &args![holder, sex]).u32();
-        fn_00652e00(e, source, second, face, 0);
+        e.call(0x0065_2e00, &args![source, second, face, 0u8]);
         for block in [third, second, first] {
             e.call(
                 VECTOR_DESTRUCT,
@@ -3220,8 +3225,10 @@ pub fn fn_00652900(e: &mut Engine, first: u32, second: u32) -> bool {
     for row in 0..2u32 {
         for column in 0..2u32 {
             let offset = row.wrapping_shl(6).wrapping_add(column.wrapping_shl(5));
-            let this = Ptr::new(first.wrapping_add(offset));
-            if fn_00657880(e, this, second.wrapping_add(offset)) {
+            let this = first.wrapping_add(offset);
+            if e.call(0x0065_7880, &args![this, second.wrapping_add(offset)])
+                .bool()
+            {
                 return true;
             }
         }
@@ -3257,21 +3264,21 @@ pub fn fn_00652e00(e: &mut Engine, first: u32, second: u32, result: u32, flag: u
             }
             e.call(MATRIX_RESIZE, &args![out, rows, columns]);
             if row == 1 && flag != 0 {
-                fr2_matrix_vtc_operator_assign(e, Ptr::new(out), Ptr::new(a));
+                e.call(0x0065_81e0, &args![out, a]);
                 continue;
             }
             let count = rows.wrapping_mul(columns);
             e.call(0x0044_a0a0, &args![out]);
             let mut index = 0u32;
             while index < count {
-                let from = fn_006578b0(e, Ptr::new(a), index);
+                let from = e.call(0x0065_78b0, &args![a, index]).u32();
                 let low = x87_quiet_bits(e.mem.u32(from));
-                let to = fn_006578b0(e, Ptr::new(b), index);
+                let to = e.call(0x0065_78b0, &args![b, index]).u32();
                 let high = x87_quiet_bits(e.mem.u32(to));
                 let difference = x87_store32(x87_sub(x87_load32(high), x87_m32(low)));
                 e.with_stack(4, |e, slot| {
                     e.mem.set_u32(slot.addr(), difference);
-                    fn_006578e0(e, Ptr::new(out), slot);
+                    e.call(0x0065_78e0, &args![out, slot]);
                 });
                 index = index.wrapping_add(1);
             }
@@ -3458,7 +3465,7 @@ pub fn fn_00657880(e: &mut Engine, this: Ptr, other: u32) -> bool {
 /// engine map has no name): [`fn_00658c10`] with the count and 0; its
 /// `EAX` is the answer.
 pub fn fn_00658020(e: &mut Engine, _this: Ptr, count: u32) -> u32 {
-    fn_00658c10(e, count)
+    e.call(0x0065_8c10, &args![count]).u32()
 }
 
 // Translated from 00658060 (decompiled, FalloutNV.exe 1.4.0.525)
