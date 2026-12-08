@@ -1141,7 +1141,7 @@ pub fn bs_face_gen_manager_get_instance(e: &mut Engine) -> u32 {
 
 /// The manager's model map (+0x1194).
 fn model_map(e: &mut Engine) -> u32 {
-    let manager = bs_face_gen_manager_get_instance(e);
+    let manager = e.call(0x0065_1b30, &args![]).u32();
     e.mem.u32(manager.wrapping_add(0x1194))
 }
 
@@ -1173,25 +1173,25 @@ pub fn fn_00651b50(
             if first_key == 0 && second_key == 0 {
                 return 0;
             }
-            let manager = bs_face_gen_manager_get_instance(e);
+            let manager = e.call(0x0065_1b30, &args![]).u32();
             if e.mem.u32(manager.wrapping_add(0x1194)) == 0 {
                 let block = e.call(ALLOCATE_PLAIN, &args![0x24u32]).u32();
                 let map = if block != 0 {
-                    fn_0064fd80(e, Ptr::new(block)).addr()
+                    e.call(0x0064_fd80, &args![block]).u32()
                 } else {
                     0
                 };
-                let manager = bs_face_gen_manager_get_instance(e);
+                let manager = e.call(0x0065_1b30, &args![]).u32();
                 e.mem.set_u32(manager.wrapping_add(0x1194), map);
                 for (index, source) in [(0u32, 0x011d_59f4u32), (1, 0x011d_5afc)] {
                     let value = e.call(0x0045_03f0, &args![source]).u32();
                     let map = model_map(e);
-                    fn_006508e0(e, Ptr::new(map), index, value);
+                    e.call(0x0065_08e0, &args![map, index, value]);
                 }
             }
             if first_key != 0 {
                 let map = model_map(e);
-                if fn_00650200(e, Ptr::new(map), first_key, model) {
+                if e.call(0x0065_0200, &args![map, first_key, model]).bool() {
                     if second_key != 0 {
                         let object = pointer_get(e, model);
                         if e.call(NAME_SECOND, &args![object]).u32() == 0 {
@@ -1203,7 +1203,7 @@ pub fn fn_00651b50(
                 }
             } else if second_key != 0 {
                 let map = model_map(e);
-                if fn_00650200(e, Ptr::new(map), second_key, model) {
+                if e.call(0x0065_0200, &args![map, second_key, model]).bool() {
                     return pointer_get(e, model);
                 }
             }
@@ -1230,7 +1230,7 @@ pub fn fn_00651b50(
                     };
                     let object = pointer_get(e, model);
                     let map = model_map(e);
-                    fn_0064ffd0(e, Ptr::new(map), key, object);
+                    e.call(0x0064_ffd0, &args![map, key, object]);
                 } else {
                     e.call(POINTER_ASSIGN, &args![model, 0u32]);
                 }
