@@ -19,8 +19,8 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-/// The memory context of the key's copy: its number, mode, source file (`ThreadSafeStructures.h`)
-/// and line.
+/// The memory context of the key's copy: its number, mode, source file name (at `010171a0`) and
+/// line.
 const COPY_CONTEXT: u32 = 6;
 const COPY_MODE: u8 = 1;
 const COPY_SOURCE: u32 = 0x0101_71a0;

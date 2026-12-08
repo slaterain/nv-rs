@@ -6120,6 +6120,7 @@ mod tests {
             call_order(&e),
             vec![
                 0x0044_9210,
+                0x0044_9240,
                 LOCK_ENTER,
                 MAP_TARGET,
                 callee,

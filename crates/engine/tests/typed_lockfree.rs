@@ -3222,6 +3222,10 @@ fn string_world(e: &mut Engine, tls_set: bool, hits: &Rc<Cell<u32>>) -> World {
 /// native too, as in play.
 trait StringCase {
     fn string_case(self) -> Diff;
+    /// A key member (`this` not read) on every pair of names.
+    fn on_name_pair(self) -> Diff;
+    /// A key iterator's member on a stale block.
+    fn on_stale_iterator(self) -> Diff;
 }
 
 impl StringCase for Diff {
@@ -3231,6 +3235,47 @@ impl StringCase for Diff {
             .family(&FORMS)
             .goes_by_address(SCOPE)
             .ignore_calls(&[MANAGER_GETTER])
+    }
+
+    fn on_name_pair(self) -> Diff {
+        self.string_case()
+            .inputs(&[Input::Of(NAME_INDICES), Input::Of(NAME_INDICES)])
+            .setup(|e, case| {
+                register_map_functions(e);
+                let first = name(e, case.word(0));
+                let second = name(e, case.word(1));
+                vec![0x6b6b_6b6b, first, second]
+            })
+    }
+
+    fn on_stale_iterator(self) -> Diff {
+        self.string_case()
+            .inputs(&[])
+            .setup(|e, _| vec![stale_block(e, 0x120)])
+    }
+}
+
+/// The map iterators' destructors and scalar deleting destructors, on a stale iterator.
+trait IteratorCase {
+    fn iterator_drop_case(self) -> Diff;
+    /// Every flags word.
+    fn iterator_delete_case(self) -> Diff;
+}
+
+impl IteratorCase for Diff {
+    fn iterator_drop_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .inputs(&[])
+            .setup(|e, _| vec![stale_block(e, 0x20)])
+    }
+
+    fn iterator_delete_case(self) -> Diff {
+        self.family(&lockfree::LOCKFREE)
+            .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
+            .setup(|e, case| {
+                register_map_functions(e);
+                vec![stale_block(e, 0x120), case.word(0)]
+            })
     }
 }
 
@@ -3340,22 +3385,14 @@ fn string_copy_key_into() {
 /// Every pair of names: equal, below and above, and a byte above 0x7f against a lower one.
 #[test]
 fn string_key_compares() {
-    for (at, f) in [
-        entry!(0x0044_96d0, string_map::key_not_below(u32, u32, u32) -> bool),
-        entry!(0x0044_9880, string_map::keys_equal(u32, u32, u32) -> bool),
-    ] {
-        Diff::new((at, f))
-            .string_case()
-            .inputs(&[Input::Of(NAME_INDICES), Input::Of(NAME_INDICES)])
-            .setup(|e, case| {
-                register_map_functions(e);
-                let first = name(e, case.word(0));
-                let second = name(e, case.word(1));
-                vec![0x6b6b_6b6b, first, second]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0044_96d0, string_map::key_not_below(u32, u32, u32) -> bool))
+        .on_name_pair()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9880, string_map::keys_equal(u32, u32, u32) -> bool))
+        .on_name_pair()
+        .run()
+        .assert_same();
 }
 
 /// Each name over 1, 4, 7 and 0x8000_0001 buckets: the hash wraps past 32 bits on the long names,
@@ -3377,81 +3414,103 @@ fn string_hash() {
 
 #[test]
 fn string_key_iterators() {
-    for (at, f) in [
-        entry!(0x0044_98e0, string_map::model_iterator_new(u32) -> u32),
-        entry!(0x0044_9920, string_map::clear_key(u32)),
-        entry!(0x0044_9960, string_map::kf_iterator_new(u32) -> u32),
-    ] {
-        Diff::new((at, f))
-            .string_case()
-            .inputs(&[])
-            .setup(|e, _| vec![stale_block(e, 0x120)])
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0044_98e0, string_map::model_iterator_new(u32) -> u32))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9920, string_map::clear_key(u32)))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9960, string_map::kf_iterator_new(u32) -> u32))
+        .on_stale_iterator()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn instance_map_constructors() {
-    for (at, f) in [
-        entry!(0x0044_92c0, instances::model_map_new(u32, u32, u32, u32) -> u32),
-        entry!(0x0044_96a0, instances::kf_model_map_new(u32, u32, u32, u32) -> u32),
-        entry!(0x0044_97c0, instances::loaded_file_map_new(u32, u32, u32, u32) -> u32),
-    ] {
-        Diff::new((at, f)).constructor_case().run().assert_same();
-    }
+    Diff::new(entry!(0x0044_92c0, instances::model_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_96a0, instances::kf_model_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_97c0, instances::loaded_file_map_new(u32, u32, u32, u32) -> u32))
+        .constructor_case()
+        .run()
+        .assert_same();
 }
 
 #[test]
 fn instance_iterator_destructors() {
-    for (at, f) in [
-        entry!(0x0044_9940, instances::model_iterator_drop(u32)),
-        entry!(0x0044_99a0, instances::kf_iterator_drop(u32)),
-        entry!(0x0044_99c0, instances::reference_iterator_drop(u32)),
-        entry!(0x0044_99e0, instances::anim_idle_iterator_drop(u32)),
-        entry!(0x0044_9a00, instances::map_18_iterator_drop(u32)),
-    ] {
-        Diff::new((at, f))
-            .family(&lockfree::LOCKFREE)
-            .inputs(&[])
-            .setup(|e, _| vec![stale_block(e, 0x20)])
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0044_9940, instances::model_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99a0, instances::kf_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99c0, instances::reference_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_99e0, instances::anim_idle_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9a00, instances::map_18_iterator_drop(u32)))
+        .iterator_drop_case()
+        .run()
+        .assert_same();
 }
 
 /// The iterators' scalar deleting destructors, on a stale iterator, every flags word.
 #[test]
 fn instance_iterator_deletes() {
-    for (at, f) in [
-        entry!(0x0044_9ae0, instances::model_key_iterator_delete(u32, u32) -> u32),
-        entry!(0x0044_9b10, instances::model_iterator_delete(u32, u32) -> u32),
-        entry!(0x0044_9b40, instances::kf_key_iterator_delete(u32, u32) -> u32),
-        entry!(0x0044_9b70, instances::kf_iterator_delete(u32, u32) -> u32),
-        entry!(0x0044_9ba0, instances::reference_iterator_delete(u32, u32) -> u32),
-        entry!(0x0044_9bd0, instances::anim_idle_iterator_delete(u32, u32) -> u32),
-    ] {
-        Diff::new((at, f))
-            .family(&lockfree::LOCKFREE)
-            .inputs(&[Input::Of(&[0, 1, 2, 3, 0xffff_fffe])])
-            .setup(|e, case| {
-                register_map_functions(e);
-                vec![stale_block(e, 0x120), case.word(0)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0044_9ae0, instances::model_key_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b10, instances::model_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b40, instances::kf_key_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9b70, instances::kf_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9ba0, instances::reference_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9bd0, instances::anim_idle_iterator_delete(u32, u32) -> u32))
+        .iterator_delete_case()
+        .run()
+        .assert_same();
 }
 
 /// The maps' scalar deleting destructors, on the world's map emptied, with an interface manager or
 /// none, every flags word.
 #[test]
 fn instance_map_deletes() {
-    for (at, f) in [
-        entry!(0x0044_9a50, instances::model_map_delete(u32, u32) -> u32),
-        entry!(0x0044_9a80, instances::kf_model_map_delete(u32, u32) -> u32),
-        entry!(0x0044_9ab0, instances::loaded_file_map_delete(u32, u32) -> u32),
-    ] {
-        Diff::new((at, f)).deleting_case().run().assert_same();
-    }
+    Diff::new(entry!(0x0044_9a50, instances::model_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9a80, instances::kf_model_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9ab0, instances::loaded_file_map_delete(u32, u32) -> u32))
+        .deleting_case()
+        .run()
+        .assert_same();
 }

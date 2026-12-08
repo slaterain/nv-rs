@@ -1,4 +1,4 @@
-//! The model loader's map classes and their iterators, as far as `modelloader.cpp` makes and drops
+//! The model loader's map classes and their iterators, as far as the model loader makes and drops
 //! them: three maps' constructors (their base's, then their own vtable), the iterators' destructors
 //! (each stores its base's vtable), and the scalar deleting destructors of the maps and iterators.
 //!

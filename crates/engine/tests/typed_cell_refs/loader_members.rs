@@ -288,6 +288,8 @@ trait LoaderCase {
     fn loader_case(self) -> Diff;
     /// The member on the world's `this`, over the seeds.
     fn on_loader(self) -> Diff;
+    /// The member on a task of each state.
+    fn on_task(self) -> Diff;
 }
 
 impl LoaderCase for Diff {
@@ -303,6 +305,12 @@ impl LoaderCase for Diff {
         self.loader_case()
             .inputs(&[Input::Of(SEEDS)])
             .setup(|e, case| vec![world(e, case.word(0))])
+    }
+
+    fn on_task(self) -> Diff {
+        self.loader_case()
+            .inputs(&[Input::Of(STATES)])
+            .setup(|e, case| vec![task(e, case.word(0))])
     }
 }
 
@@ -579,19 +587,22 @@ fn task_drop() {
 /// `00449110` to `00449170` on a task of each state.
 #[test]
 fn task_states() {
-    for (at, f) in [
-        entry!(0x0044_9110, loader_members::task_state_at_least_4(u32) -> bool),
-        entry!(0x0044_9130, loader_members::task_state_is_6(u32) -> bool),
-        entry!(0x0044_9150, loader_members::task_set_state_5(u32)),
-        entry!(0x0044_9170, loader_members::task_set_state_6(u32)),
-    ] {
-        Diff::new((at, f))
-            .loader_case()
-            .inputs(&[Input::Of(STATES)])
-            .setup(|e, case| vec![task(e, case.word(0))])
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x0044_9110, loader_members::task_state_at_least_4(u32) -> bool))
+        .on_task()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9130, loader_members::task_state_is_6(u32) -> bool))
+        .on_task()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9150, loader_members::task_set_state_5(u32)))
+        .on_task()
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x0044_9170, loader_members::task_set_state_6(u32)))
+        .on_task()
+        .run()
+        .assert_same();
 }
 
 /// The swap from each expected state to another, the state matching or not.
