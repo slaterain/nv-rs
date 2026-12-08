@@ -449,6 +449,9 @@ fn keyframe_merge_morph_data_from_two() {
         Input::Of(&[0, 1]),
         // Each source weight scaled by this (full mantissas in the sweep).
         Input::F32Swept(1.0f32.to_bits()),
+        // Both sources' weights the smallest denormal, blended at 0.5: the x87 keeps the two half
+        // products, below a float's range, until the store rounds their sum back to it.
+        Input::Of(&[0, 1]),
     ])
     .float_sweep(64)
     .setup(|e, case: &Case| {
@@ -467,6 +470,11 @@ fn keyframe_merge_morph_data_from_two() {
                 e.mem.set_f32(array + 4 * i, w);
             }
         }
+        let denormal = case.word(6) == 1;
+        if denormal {
+            fill(e, a, f32::from_bits(1));
+            fill(e, b, f32::from_bits(1));
+        }
         let (first, second) = match case.word(0) {
             0 => (a, b),
             1 => (this, b),
@@ -477,7 +485,8 @@ fn keyframe_merge_morph_data_from_two() {
             6 => (a, keyframe_of(e, SINGLE_VTABLE, 4, count, pattern, 3)),
             _ => (a, keyframe_of(e, vtable, 4, count / 2, pattern, 3)),
         };
-        vec![this, first, second, case.f32(3).to_bits()]
+        let weight = if denormal { 0.5 } else { case.f32(3) };
+        vec![this, first, second, weight.to_bits()]
     })
     .run()
     .assert_same();

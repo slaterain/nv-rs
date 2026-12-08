@@ -16,7 +16,7 @@
 //! the extra data is found by. These copy words and pointers only: the coordinates go through
 //! `FLD`/`FSTP` pairs (a signalling NaN quieted) as the exe passes them.
 
-use super::FAMILY;
+use super::{model_files, FAMILY};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -28,8 +28,8 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 const OBJECT_GEOMETRY: u32 = 0x0054_95f0;
 const GEOMETRY_BEGIN: u32 = 0x00a6_7410;
 /// The morph extra data (`NiObjectNET::GetExtraData`, `00a5bdd0`, by address as `00653430` calls
-/// it) with the extra data's name (`011d5b8c`), the data's test (`0049ec60`) and `MarkAsChanged`
-/// (`00a67090`).
+/// it) with the extra data's name (`00653460`, the word at `011d5b8c`), the data's test
+/// (`0049ec60`) and `MarkAsChanged` (`00a67090`).
 const GET_EXTRA_DATA: u32 = 0x00a5_bdd0;
 const EXTRA_DATA_NAME: u32 = 0x011d_5b8c;
 const HAS_DATA: u32 = 0x0049_ec60;
@@ -158,7 +158,7 @@ pub fn copy_base(e: &mut Engine, geometry: u32, cursor: u32) {
     if geometry == 0 {
         return;
     }
-    let name = e.mem.u32(EXTRA_DATA_NAME);
+    let name = typed_call!(FAMILY, 0x0065_3460, model_files::extra_data_name(e));
     let extra = e.call(GET_EXTRA_DATA, &args![geometry, name]).u32();
     if extra == 0 {
         return;
@@ -213,13 +213,12 @@ const MEMCPY: u32 = 0x0040_1460;
 const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
 const POINT_CONSTRUCT: u32 = 0x0068_15c0;
 const INVALID_INDEX: u32 = 0x00ec_7c56;
-/// The morph data's base constructor and destructor bodies (`004968b0`, `00496910`), the extra
-/// data's (`00a7b440` with its name, `00a7b300`) and the extra data's name (`00653460`).
+/// The morph data's base constructor and destructor bodies (`004968b0`, `00496910`) and the extra
+/// data's (`00a7b440` with its name, from `00653460`, and `00a7b300`).
 const MORPH_DATA_BASE_CONSTRUCT: u32 = 0x0049_68b0;
 const MORPH_DATA_BASE_DESTRUCT: u32 = 0x0049_6910;
 const EXTRA_DATA_BASE_CONSTRUCT: u32 = 0x00a7_b440;
 const EXTRA_DATA_BASE_DESTRUCT: u32 = 0x00a7_b300;
-const EXTRA_DATA_NAME_OF: u32 = 0x0065_3460;
 /// The custom morph names (`char *[]`, `0119b49c`).
 const CUSTOM_MORPH_NAMES: u32 = 0x0119_b49c;
 /// The statistical collection's size (`0065cc30`), an entry's name (`0044a560`), a differential
@@ -797,7 +796,7 @@ pub fn extra_data_construct(
 ) -> Ptr {
     let t = this.addr();
     let field = |offset: u32| t.wrapping_add(offset);
-    let name = e.call(EXTRA_DATA_NAME_OF, &[]).u32();
+    let name = typed_call!(FAMILY, 0x0065_3460, model_files::extra_data_name(e));
     e.call(EXTRA_DATA_BASE_CONSTRUCT, &args![this, name]);
     e.mem.set_u32(t, BASE_MORPH_EXTRA_DATA_VTABLE);
     e.with_stack(0xc, |e, cursor| {

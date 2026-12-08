@@ -22,11 +22,11 @@
 //!
 //! Native floats (ADR-0014's float rule): the compares are exact in any width; a result that is one
 //! operation on two floats, stored, is plain `f32`; the three chains (`UpdateToTarget`'s step and the
-//! two merges' blends) run in [`Real`] at the running thread's precision and are stored once, where
-//! the exe stores them.
+//! two merges' blends) run in `f64`, each step rounded to the running thread's precision with the
+//! x87's exponent range ([`x87_step`]), and are stored once, where the exe stores them.
 
 use super::FAMILY;
-use crate::native::{float_precision, to_float, Real};
+use crate::native::{float_precision, round_to_24_bits, to_float};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
@@ -635,11 +635,23 @@ pub fn scale_setting(e: &mut Engine) -> f64 {
     f64::from(positive_setting(e, SETTING_SCALE))
 }
 
-/// `(strength * scale + offset) * time` in `R`, stored as a float.
+/// One x87 step's rounding on the running thread ([`float_precision`]): to 24 bits under the main
+/// thread's word, the exponent kept as the x87 keeps it (in a float's own range a product below the
+/// smallest denormal would be lost, or a large one overflow, before the store); nothing beyond the
+/// `f64`'s 53 bits under the other threads'.
+fn x87_step() -> fn(f64) -> f64 {
+    if float_precision() {
+        round_to_24_bits
+    } else {
+        |value| value
+    }
+}
+
+/// `(strength * scale + offset) * time`, each step rounded by `round`, stored as a float.
 #[inline(always)]
-fn step_in<R: Real>(strength: f32, scale: f32, offset: f32, time: f32) -> f32 {
-    let r = |v: f32| R::load(v.to_bits());
-    f32::from_bits(((r(strength) * r(scale) + r(offset)) * r(time)).store())
+fn step_of(round: fn(f64) -> f64, strength: f32, scale: f32, offset: f32, time: f32) -> f32 {
+    let product = round(f64::from(strength) * f64::from(scale));
+    to_float(round(round(product + f64::from(offset)) * f64::from(time)))
 }
 
 // Typed from 0064f900
@@ -676,11 +688,7 @@ pub fn update_to_target(e: &mut Engine, this: Ptr, time: f32, target: u32) -> bo
             e.vcall(target, SLOT_GET_STRENGTH, &[]).f64()
         },
     );
-    let step = if float_precision() {
-        step_in::<f32>(strength, scale, offset, time)
-    } else {
-        step_in::<f64>(strength, scale, offset, time)
-    };
+    let step = step_of(x87_step(), strength, scale, offset, time);
     let mut i = 0u32;
     while i < count(e, base) {
         if !valid(e, base, i) {
@@ -707,12 +715,12 @@ pub fn update_to_target(e: &mut Engine, this: Ptr, time: f32, target: u32) -> bo
     true
 }
 
-/// `from * w + current * (1 - w)` in `R`, stored as a float.
+/// `from * w + current * (1 - w)`, each step rounded by `round`, stored as a float.
 #[inline(always)]
-fn blend_in<R: Real>(from: f32, current: f32, w: f32) -> f32 {
-    let r = |v: f32| R::load(v.to_bits());
-    let kept = r(current) * (R::ONE - r(w));
-    f32::from_bits((r(from) * r(w) + kept).store())
+fn blend(round: fn(f64) -> f64, from: f32, current: f32, w: f32) -> f32 {
+    let w = f64::from(w);
+    let kept = round(f64::from(current) * round(1.0 - w));
+    to_float(round(round(f64::from(from) * w) + kept))
 }
 
 // Typed from 0064eea0
@@ -744,7 +752,7 @@ pub fn merge_morph_data_from(
     } else {
         1.0
     };
-    let single = float_precision();
+    let round = x87_step();
     let mut i = 0u32;
     while i < e.mem.u32(base.wrapping_add(COUNT)) {
         if skip_unset == 0 {
@@ -765,11 +773,7 @@ pub fn merge_morph_data_from(
             } else {
                 let current = get(e, base, i);
                 let from = get(e, source, i);
-                if single {
-                    blend_in::<f32>(from, current, clamped)
-                } else {
-                    blend_in::<f64>(from, current, clamped)
-                }
+                blend(round, from, current, clamped)
             };
             changed |= set(e, base, i, value);
         } else if keep_unset != 0 {
@@ -835,7 +839,7 @@ pub fn merge_morph_data_from_two(
     );
     let kind = e.vcall(from_first, SLOT_GET_TYPE, &[]).u32();
     set_type_of(e, base, kind);
-    let single = float_precision();
+    let round = x87_step();
     let mut changed = 0u8;
     let mut i = 0u32;
     while i < e.mem.u32(base.wrapping_add(COUNT)) {
@@ -852,11 +856,7 @@ pub fn merge_morph_data_from_two(
         } else if valid(e, from_first, i) && valid(e, from_second, i) {
             let current = get(e, from_first, i);
             let from = get(e, from_second, i);
-            let value = if single {
-                blend_in::<f32>(from, current, w)
-            } else {
-                blend_in::<f64>(from, current, w)
-            };
+            let value = blend(round, from, current, w);
             changed = set(e, base, i, value);
         }
         i += 1;
