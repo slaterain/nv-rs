@@ -241,7 +241,7 @@ pub fn fn_00659780(e: &mut Engine, name: u32) -> Ptr {
     if block.is_null() {
         return Ptr::NULL;
     }
-    fn_00659670(e, block, name)
+    e.call(0x0065_9670, &args![block, name]).ptr()
 }
 
 /// `00658d30` (`thiscall`, no stack words): the destructor `006592c0` runs.

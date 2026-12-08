@@ -255,11 +255,11 @@ pub fn fn_00659b50(e: &mut Engine, this: Ptr<BSFaceGenModel>) {
     e.mem.set_u32(this.addr(), FACE_GEN_MODEL_VTABLE);
     let mesh = e.get(this, BSFaceGenModel::pMeshData);
     if mesh != 0 {
-        fn_00659c10(e, Ptr::new(mesh), 1);
+        e.call(0x0065_9c10, &args![mesh, 1u32]);
     }
     let texture = e.get(this, BSFaceGenModel::pTextureData);
     if texture != 0 {
-        fn_00659c40(e, Ptr::new(texture), 1);
+        e.call(0x0065_9c40, &args![texture, 1u32]);
     }
     e.call(REF_OBJECT_DESTRUCT, &args![this]);
 }
@@ -272,7 +272,7 @@ pub fn fn_00659c10(
     this: Ptr<BSFaceGenModelMeshData>,
     flags: u32,
 ) -> Ptr<BSFaceGenModelMeshData> {
-    fn_006598d0(e, this);
+    e.call(0x0065_98d0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -287,7 +287,7 @@ pub fn fn_00659c40(
     this: Ptr<BSFaceGenModelTextureData>,
     flags: u32,
 ) -> Ptr<BSFaceGenModelTextureData> {
-    fn_00659a20(e, this);
+    e.call(0x0065_9a20, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -312,9 +312,13 @@ pub fn fn_00659c70(
     if e.call(FACE_GEN_ENABLED, &args![]).u8() == 0 {
         return false;
     }
-    let mut loaded =
-        bs_face_gen_model_load_model_mesh(e, this, egm, model, tri, kind, keep_properties);
-    loaded |= fn_0065a760(e, this, egt);
+    let mut loaded = e
+        .call(
+            0x0065_9ce0,
+            &args![this, egm, model, tri, kind, keep_properties],
+        )
+        .bool();
+    loaded |= e.call(0x0065_a760, &args![this, egt]).bool();
     loaded
 }
 
@@ -437,7 +441,7 @@ fn load_model_mesh_body(
 ) -> bool {
     let block = e.call(OPERATOR_NEW, &args![0x24u32]).u32();
     let mesh = if block != 0 {
-        fn_00659800(e, Ptr::new(block)).addr()
+        e.call(0x0065_9800, &args![block]).u32()
     } else {
         0
     };
@@ -464,7 +468,7 @@ fn load_model_mesh_body(
     let mesh = e.get(this, BSFaceGenModel::pMeshData);
     if mesh != 0 && pointer_get(e, mesh + 0x10) != 0 {
         let geometry = pointer_get(e, mesh + 0x10);
-        fn_0065a620(e, geometry, 0);
+        e.call(0x0065_a620, &args![geometry, 0u32]);
     }
     true
 }
@@ -569,7 +573,7 @@ fn load_model(
 fn load_tri(e: &mut Engine, this: Ptr<BSFaceGenModel>, path: u32, kind: i32) {
     let block = e.call(OPERATOR_NEW, &args![0xf0u32]).u32();
     let tri = if block != 0 {
-        fn_0065a4c0(e, Ptr::new(block)).addr()
+        e.call(0x0065_a4c0, &args![block]).u32()
     } else {
         0
     };
@@ -583,7 +587,7 @@ fn load_tri(e: &mut Engine, this: Ptr<BSFaceGenModel>, path: u32, kind: i32) {
             let geometry = pointer_get(e, data + 0x10);
             e.call(GEOMETRY_VERTEX_COUNT, &args![geometry]).u16() as u32
         };
-        vertices == fff_tri_file_data_s_num_model_vtx(e, Ptr::new(tri))
+        vertices == e.call(0x0065_a5a0, &args![tri]).u32()
     };
     e.call(TRI_STREAM_DESTRUCT, &args![stream]);
     e.mem.free(stream);
@@ -616,7 +620,7 @@ fn load_tri(e: &mut Engine, this: Ptr<BSFaceGenModel>, path: u32, kind: i32) {
         }
     }
     if tri != 0 {
-        fn_0065a650(e, Ptr::new(tri), 1);
+        e.call(0x0065_a650, &args![tri, 1u32]);
     }
 }
 
@@ -654,7 +658,7 @@ fn keep_additional_vertices(e: &mut Engine, this: Ptr<BSFaceGenModel>, tri: u32)
         }
         let mut words = [0u32; 3];
         for word in [2u32, 1, 0] {
-            let first = fff_tri_file_data_s_num_model_vtx(e, Ptr::new(tri));
+            let first = e.call(0x0065_a5a0, &args![tri]).u32();
             let vertex = e
                 .call(TRI_VERTEX, &args![tri, first.wrapping_add(index)])
                 .u32();
@@ -687,13 +691,13 @@ pub fn fn_0065a4c0(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(VECTOR_CONSTRUCT_0065C630, &args![base]);
     e.call(VECTOR_CONSTRUCT_0065C630, &args![base + 0x18]);
     e.call(VECTOR_CONSTRUCT_0065C750, &args![base + 0x30]);
-    fn_0065c820(e, base + 0x48);
+    e.call(0x0065_c820, &args![base + 0x48]);
     e.call(VECTOR_CONSTRUCT_0065C630, &args![base + 0x60]);
     e.call(VECTOR_CONSTRUCT_0065C750, &args![base + 0x78]);
-    fn_0065c8f0(e, base + 0x90);
-    fn_0065c9c0(e, base + 0xa8);
-    fn_0065ca90(e, base + 0xc0);
-    fn_0065cb60(e, base + 0xd8);
+    e.call(0x0065_c8f0, &args![base + 0x90]);
+    e.call(0x0065_c9c0, &args![base + 0xa8]);
+    e.call(0x0065_ca90, &args![base + 0xc0]);
+    e.call(0x0065_cb60, &args![base + 0xd8]);
     this
 }
 
@@ -728,7 +732,7 @@ pub fn fn_0065a620(e: &mut Engine, geometry: u32, consistency: u32) {
 /// The tri file data's scalar deleting destructor (unnamed in the engine map): the
 /// destructor (`0065a680`), then `operator delete` when `flags & 1`. Answers `this`.
 pub fn fn_0065a650(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0065a680(e, this);
+    e.call(0x0065_a680, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -741,13 +745,13 @@ pub fn fn_0065a650(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translation incomplete: 0065a680 - the C++ exception frame (FS:[0] chain, unwind states 8 to 0 for the members) is not translated.
 pub fn fn_0065a680(e: &mut Engine, this: Ptr) {
     let base = this.addr();
-    fn_0065cbd0(e, base + 0xd8);
-    fn_0065cb00(e, base + 0xc0);
-    fn_0065ca30(e, base + 0xa8);
-    fn_0065c960(e, base + 0x90);
+    e.call(0x0065_cbd0, &args![base + 0xd8]);
+    e.call(0x0065_cb00, &args![base + 0xc0]);
+    e.call(0x0065_ca30, &args![base + 0xa8]);
+    e.call(0x0065_c960, &args![base + 0x90]);
     e.call(VECTOR_DESTRUCT_0065C7C0, &args![base + 0x78]);
     e.call(VECTOR_DESTRUCT_0065C6A0, &args![base + 0x60]);
-    fn_0065c890(e, base + 0x48);
+    e.call(0x0065_c890, &args![base + 0x48]);
     e.call(VECTOR_DESTRUCT_0065C7C0, &args![base + 0x30]);
     e.call(VECTOR_DESTRUCT_0065C6A0, &args![base + 0x18]);
     e.call(VECTOR_DESTRUCT_0065C6A0, &args![base]);
@@ -770,7 +774,7 @@ pub fn fn_0065a760(e: &mut Engine, this: Ptr<BSFaceGenModel>, egt: u32) -> bool 
     );
     let block = e.call(OPERATOR_NEW, &args![0xcu32]).u32();
     let texture = if block != 0 {
-        fn_00659a00(e, Ptr::new(block)).addr()
+        e.call(0x0065_9a00, &args![block]).u32()
     } else {
         0
     };
@@ -791,7 +795,7 @@ pub fn fn_0065a910(e: &mut Engine, this: Ptr<BSFaceGenModel>, coordinates: u32, 
     if coordinates == 0 {
         return false;
     }
-    if !bs_face_gen_model_create_new_mesh(e, this, mesh) {
+    if !e.call(0x0065_bbc0, &args![this, mesh]).bool() {
         return false;
     }
     let geometry = pointer_get(e, mesh);
@@ -910,7 +914,7 @@ pub fn bs_face_gen_model_create_new_mesh(
     }
     let block = e.call(NI_ALLOCATE, &args![0x10u32]).u32();
     let extra = if block != 0 {
-        fn_0065be60(e, Ptr::new(block), this.addr()).addr()
+        e.call(0x0065_be60, &args![block, this]).u32()
     } else {
         0
     };
@@ -1184,7 +1188,7 @@ fn offset_at(e: &mut Engine, iterator: u32) -> [i16; 3] {
 /// The morph iterator's post-increment (`0065cf50` into a dropped local).
 fn advance(e: &mut Engine, iterator: u32) {
     e.with_stack(8, |e, old| {
-        fn_0065cf50(e, iterator, old.addr(), 0);
+        e.call(0x0065_cf50, &args![iterator, old.addr(), 0u32]);
     });
 }
 
@@ -1400,7 +1404,10 @@ fn apply_morph(
             }
         }
         for point in 0..4 {
-            fn_0065b390(e, iterator, vertex + point, points + 0xc * point);
+            e.call(
+                0x0065_b390,
+                &args![iterator, vertex + point, points + 0xc * point],
+            );
         }
         if extra != 0 {
             for word in 0..12 {
@@ -1427,7 +1434,7 @@ fn apply_morph(
             let value = morphed(delta, weight, e.mem.u32(points + 4 * axis));
             e.mem.set_u32(points + 4 * axis, value);
         }
-        fn_0065b390(e, iterator, vertex, points);
+        e.call(0x0065_b390, &args![iterator, vertex, points]);
         if extra != 0 {
             for word in 0..3 {
                 let value = e.mem.u32(points + 4 * word);
@@ -1439,7 +1446,7 @@ fn apply_morph(
         advance(e, offsets);
     }
     if extra != 0 {
-        let total = fn_0065b3e0(e, extra_data, false);
+        let total = e.call(0x0065_b3e0, &args![extra_data, 0u32]).u32();
         let mut vertex = count;
         while vertex < total {
             for axis in 0..3u32 {
@@ -1483,7 +1490,7 @@ pub fn bs_face_gen_model_apply_coordinate_texturing_to_mesh(
     let image_pointer = locals;
     let iterator = locals + 4;
     e.call(NI_POINTER_FROM_RAW, &args![image_pointer, 0u32]);
-    fn_0065cf90(e, iterator);
+    e.call(0x0065_cf90, &args![iterator]);
     let default = e.call(DEFAULT_MODULATION_TEXTURE, &args![]).u32();
     pointer_assign(e, texture, default);
     let done = |e: &mut Engine, answer: bool| {
@@ -1750,7 +1757,7 @@ pub fn fn_0065a840(e: &mut Engine, this: Ptr<BSFaceGenModel>) {
         if dot != 0 {
             e.mem.set_u8(dot, 0);
             e.call(STRCAT_S_00406D50, &args![buffer, 0x104u32, EGT_EXTENSION]);
-            fn_0065a760(e, this, buffer);
+            e.call(0x0065_a760, &args![this, buffer]);
             e.call(TEXTURE_LOAD_0065C2C0, &args![this]);
         }
     });
