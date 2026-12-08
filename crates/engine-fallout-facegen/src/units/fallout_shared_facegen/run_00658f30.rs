@@ -106,7 +106,7 @@ pub fn fn_00659080(e: &mut Engine, _this: Ptr, element: Ptr) -> Ptr {
     if element.is_null() {
         return element;
     }
-    fn_00659140(e, element, 1)
+    Ptr::new(e.call(0x0065_9140, &args![element, 1u32]).u32())
 }
 
 // Translated from 006590c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -116,7 +116,7 @@ pub fn fn_00659080(e: &mut Engine, _this: Ptr, element: Ptr) -> Ptr {
 pub fn fn_006590c0(e: &mut Engine, this: Ptr, result: Ptr, _unused_2: u32) -> Ptr {
     let first = e.mem.u32(this.addr());
     let second = e.mem.u32(this.addr() + 4);
-    fn_00659170(e, this);
+    e.call(0x0065_9170, &args![this]);
     e.mem.set_u32(result.addr(), first);
     e.mem.set_u32(result.addr() + 4, second);
     result
@@ -128,7 +128,7 @@ pub fn fn_006590c0(e: &mut Engine, this: Ptr, result: Ptr, _unused_2: u32) -> Pt
 pub fn fn_00659100(e: &mut Engine, this: Ptr, result: Ptr, _unused_2: u32) -> Ptr {
     let first = e.mem.u32(this.addr());
     let second = e.mem.u32(this.addr() + 4);
-    fn_00659190(e, this);
+    e.call(0x0065_9190, &args![this]);
     e.mem.set_u32(result.addr(), first);
     e.mem.set_u32(result.addr() + 4, second);
     result
@@ -148,7 +148,7 @@ pub fn fn_00659140(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 // Translated from 00659170 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map: the iterator's pre-increment (`00659190`), returning `this`.
 pub fn fn_00659170(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_00659190(e, this);
+    e.call(0x0065_9190, &args![this]);
     this
 }
 

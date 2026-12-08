@@ -1493,20 +1493,20 @@ pub fn fn_00652af0(
             }
             e.call(MATRIX_RESIZE, &args![to, rows, columns]);
             if row == 1 && copy_row_1 != 0 {
-                fr2_matrix_vtc_operator_assign(e, Ptr::new(to), Ptr::new(from));
+                e.call(0x0065_81e0, &args![to, from]);
                 limit_matrix(e, to, rows, limit);
             } else {
                 let count = rows.wrapping_mul(columns);
                 e.call(0x0044_a0a0, &args![to]);
                 for index in 0..count {
-                    let a = fn_006578b0(e, Ptr::new(from), index);
+                    let a = e.call(0x0065_78b0, &args![from, index]).u32();
                     let a = x87_quiet_bits(e.mem.u32(a));
-                    let b = fn_006578b0(e, Ptr::new(other), index);
+                    let b = e.call(0x0065_78b0, &args![other, index]).u32();
                     let b = x87_quiet_bits(e.mem.u32(b));
                     let sum = x87_store32(x87_add(x87_load32(a), x87_m32(b)));
                     e.with_stack(4, |e, slot| {
                         e.mem.set_u32(slot.addr(), sum);
-                        fn_006578e0(e, Ptr::new(to), slot);
+                        e.call(0x0065_78e0, &args![to, slot]);
                     });
                 }
                 limit_matrix(e, to, rows, limit);
@@ -2275,7 +2275,7 @@ pub fn fn_006578e0(e: &mut Engine, this: Ptr, value: Ptr) {
         let end = e.call(0x0065_f550, &args![this, end_slot]).u32();
         let first = e.mem.u32(end);
         let second = e.mem.u32(end.wrapping_add(4));
-        fn_00657c50(e, this, Ptr::new(result), first, second, value.addr());
+        e.call(0x0065_7c50, &args![this, result, first, second, value]);
     });
 }
 
@@ -2419,7 +2419,7 @@ pub fn fn_00657c50(
             0
         } else {
             let begin = e.call(0x0044_a170, &args![this, begin_slot]).u32();
-            fn_006580b0(e, Ptr::new(place), Ptr::new(begin))
+            e.call(0x0065_80b0, &args![place, begin]).i32()
         };
         let where_first = e.mem.u32(place);
         let where_second = e.mem.u32(place + 4);
@@ -2622,8 +2622,8 @@ pub fn fr2_matrix_vtc_operator_assign(e: &mut Engine, this: Ptr, source: Ptr) ->
         .u32(base.wrapping_add(0x18))
         .wrapping_mul(e.mem.u32(base.wrapping_add(0x1c)))
         << 2;
-    let from = fn_006578b0(e, source, 0);
-    let to = fn_006578b0(e, this, 0);
+    let from = e.call(0x0065_78b0, &args![source, 0u32]).u32();
+    let to = e.call(0x0065_78b0, &args![this, 0u32]).u32();
     e.call(0x0040_1460, &args![to, from, bytes]);
     this
 }
@@ -3047,12 +3047,12 @@ pub fn fn_00652320(e: &mut Engine, block: u32, row: u32, column: u32, index: u32
         let entries = statistics(e, row, column);
         let entry = fn_00657a50(e, entries, index);
         let made = e.call(0x0065_87a0, &args![entry, statistic]).u32();
-        let scaled = fn_00658260(
-            e,
-            Ptr::new(made),
-            Ptr::new(product),
-            f32::from_bits(x87_quiet_bits(difference)),
-        );
+        let scaled = e
+            .call(
+                0x0065_8260,
+                &args![made, product, x87_quiet_bits(difference)],
+            )
+            .u32();
         let matrix = block
             .wrapping_add(row.wrapping_shl(6))
             .wrapping_add(column.wrapping_shl(5));
@@ -3220,8 +3220,10 @@ pub fn fn_00652900(e: &mut Engine, first: u32, second: u32) -> bool {
     for row in 0..2u32 {
         for column in 0..2u32 {
             let offset = row.wrapping_shl(6).wrapping_add(column.wrapping_shl(5));
-            let this = Ptr::new(first.wrapping_add(offset));
-            if fn_00657880(e, this, second.wrapping_add(offset)) {
+            let this = first.wrapping_add(offset);
+            if e.call(0x0065_7880, &args![this, second.wrapping_add(offset)])
+                .bool()
+            {
                 return true;
             }
         }
@@ -3257,21 +3259,21 @@ pub fn fn_00652e00(e: &mut Engine, first: u32, second: u32, result: u32, flag: u
             }
             e.call(MATRIX_RESIZE, &args![out, rows, columns]);
             if row == 1 && flag != 0 {
-                fr2_matrix_vtc_operator_assign(e, Ptr::new(out), Ptr::new(a));
+                e.call(0x0065_81e0, &args![out, a]);
                 continue;
             }
             let count = rows.wrapping_mul(columns);
             e.call(0x0044_a0a0, &args![out]);
             let mut index = 0u32;
             while index < count {
-                let from = fn_006578b0(e, Ptr::new(a), index);
+                let from = e.call(0x0065_78b0, &args![a, index]).u32();
                 let low = x87_quiet_bits(e.mem.u32(from));
-                let to = fn_006578b0(e, Ptr::new(b), index);
+                let to = e.call(0x0065_78b0, &args![b, index]).u32();
                 let high = x87_quiet_bits(e.mem.u32(to));
                 let difference = x87_store32(x87_sub(x87_load32(high), x87_m32(low)));
                 e.with_stack(4, |e, slot| {
                     e.mem.set_u32(slot.addr(), difference);
-                    fn_006578e0(e, Ptr::new(out), slot);
+                    e.call(0x0065_78e0, &args![out, slot]);
                 });
                 index = index.wrapping_add(1);
             }
@@ -3450,7 +3452,7 @@ pub fn fn_00653c40(e: &mut Engine, out: u32, name: u32) -> u32 {
 /// Whether two matrices differ (`RET 4`: the other; the engine map has no
 /// name): not [`fn_00658160`].
 pub fn fn_00657880(e: &mut Engine, this: Ptr, other: u32) -> bool {
-    !fn_00658160(e, this, other)
+    !e.call(0x0065_8160, &args![this, other]).bool()
 }
 
 // Translated from 00658020 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3522,8 +3524,8 @@ pub fn fn_00658160(e: &mut Engine, this: Ptr, other: u32) -> bool {
         .u32(base + 0x18)
         .wrapping_shl(2)
         .wrapping_mul(e.mem.u32(base + 0x1c));
-    let theirs = fn_006578b0(e, Ptr::new(other), 0);
-    let own = fn_006578b0(e, this, 0);
+    let theirs = e.call(0x0065_78b0, &args![other, 0u32]).u32();
+    let own = e.call(0x0065_78b0, &args![this, 0u32]).u32();
     e.call(0x00ec_4835, &args![own, theirs, size]).u32() == 0
 }
 
