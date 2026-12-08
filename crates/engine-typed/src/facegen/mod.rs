@@ -27,6 +27,22 @@
 //! - [`apply`]: the head's morph pass (`00663050`) with its appliers, the morph data's apply and tables,
 //!   the animation data's weight getters, and the exact skip of a reshape that would change nothing.
 //!
+//! Converted with facegen-001..015 (#1483):
+//! - [`streambuf`]: the FaceGen SDK's C++ stream buffers and locale facets.
+//! - [`iostream`]: the FaceGen SDK's C++ iostreams.
+//! - [`text`]: the FaceGen SDK's text utilities, strings and string containers.
+//! - [`mesh_vectors`]: the FaceGen SDK's plain mesh vectors.
+//! - [`record_vectors`]: the FaceGen SDK's vectors of mesh records.
+//! - [`sdk_files`]: the FaceGen SDK's binary files, TRI/EGM/EGT readers and utilities.
+//! - [`controls`]: the FaceGen controls (`FanCtl` files, FanGen controls).
+//! - [`manager`]: the class `BSFaceGenManager`: its core, the face model map, the face generation lock and
+//!   the string map.
+//! - [`model_files`]: the face model file names and the statistics vector.
+//! - [`model`]: the class `BSFaceGenModel`.
+//! - [`ninode`]: the class `BSFaceGenNiNode`.
+//! - [`animation`]: the class `BSFaceGenAnimationData`.
+//! - [`image`]: the class `BSFaceGenImage`.
+//!
 //! What stays by address (a call a morph, not a vertex): the geometry's data and vertex count
 //! getters, the locked array's start (`00a67410`), the morph extra data's getter, the data's
 //! `MarkAsChanged`, the settings and the nearly-equal test; every virtual call whose slot does not
@@ -46,14 +62,27 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod animation;
 pub mod apply;
 pub mod colours;
+pub mod controls;
 pub mod coords;
 pub mod head;
+pub mod image;
+pub mod iostream;
 pub mod keyframe;
+pub mod manager;
 pub mod matrix;
+pub mod mesh_vectors;
+pub mod model;
+pub mod model_files;
 pub mod morph;
+pub mod ninode;
+pub mod record_vectors;
+pub mod sdk_files;
 pub mod sizes;
+pub mod streambuf;
+pub mod text;
 pub mod vectors;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -73,7 +102,7 @@ pub static FACEGEN: Family = Family {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut all = vec![
         entry!(0x0066_0860, morph::differential_apply(Ptr, u32, u32, f32)),
         entry!(0x0066_0a90, morph::statistical_apply(Ptr, u32, u32, f32)),
         entry!(0x0065_3340, morph::copy_base(u32, u32)),
@@ -113,5 +142,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0065_f430, vectors::tidy(Ptr)),
         entry!(0x0065_c110, sizes::egm_size(Ptr) -> u32),
         entry!(0x0065_c490, sizes::egt_size(Ptr) -> u32),
-    ]
+    ];
+    all.extend(animation::funcs());
+    all.extend(colours::funcs());
+    all.extend(controls::funcs());
+    all.extend(coords::funcs());
+    all.extend(image::funcs());
+    all.extend(iostream::funcs());
+    all.extend(keyframe::funcs());
+    all.extend(manager::funcs());
+    all.extend(matrix::funcs());
+    all.extend(mesh_vectors::funcs());
+    all.extend(model::funcs());
+    all.extend(model_files::funcs());
+    all.extend(morph::funcs());
+    all.extend(ninode::funcs());
+    all.extend(record_vectors::funcs());
+    all.extend(sdk_files::funcs());
+    all.extend(streambuf::funcs());
+    all.extend(text::funcs());
+    all.extend(vectors::funcs());
+    all
 }

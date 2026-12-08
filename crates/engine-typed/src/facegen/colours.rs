@@ -237,6 +237,12 @@ fn construct_copies(e: &mut Engine, first: u32, count: u32, value: u32, read_onc
     false
 }
 
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

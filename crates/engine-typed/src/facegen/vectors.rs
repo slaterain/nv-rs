@@ -45,3 +45,9 @@ pub fn tidy(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(field(LAST), 0);
     e.mem.set_u32(field(END), 0);
 }
+
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}

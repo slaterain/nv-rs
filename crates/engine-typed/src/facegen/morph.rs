@@ -172,3 +172,9 @@ pub fn copy_base(e: &mut Engine, geometry: u32, cursor: u32) {
         e.call(MARK_AS_CHANGED, &args![data, 1u32]);
     }
 }
+
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}

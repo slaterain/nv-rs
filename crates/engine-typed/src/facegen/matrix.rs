@@ -172,3 +172,9 @@ pub fn shape_statistic(e: &mut Engine, block: u32, row: u32, column: u32, index:
     }
     f32::from_bits(result)
 }
+
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}

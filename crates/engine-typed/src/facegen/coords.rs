@@ -334,6 +334,12 @@ fn limit_matrix(e: &mut Engine, matrix: u32, rows: u32, limit: u32) {
     }
 }
 
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

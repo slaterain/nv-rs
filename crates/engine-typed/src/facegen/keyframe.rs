@@ -386,3 +386,9 @@ pub fn merge_morph_data_from(
     }
     changed != 0
 }
+
+/// This module's functions, by exe address.
+#[rustfmt::skip]
+pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
+    Vec::new()
+}
