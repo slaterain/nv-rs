@@ -3402,7 +3402,6 @@ const SAVE_TEXTURE_JUMP: u32 = 0x00ee_6dc2;
 const SELF_CONSTRUCTOR: u32 = 0x0068_15c0;
 const COLOR_CONSTRUCTOR: u32 = 0x004a_7800;
 const ALLOCATE_GEOMETRY: u32 = 0x00aa_1070;
-const ALLOCATE_OBJECT: u32 = 0x00aa_13e0;
 const FOG_ALPHA_FLOAT: u32 = 0x0101_e570;
 const FULL_ALPHA_DOUBLE: u32 = 0x0101_e568;
 const SCREEN_WIDTH: u32 = 0x0071_5d40;
@@ -3880,7 +3879,11 @@ fn make_shape(e: &mut Engine, position: u32, cell_size: i32, uv_scale: u32) -> u
             }
         }
     }
-    let memory = e.call(ALLOCATE_OBJECT, &args![0xd4u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0xd4u32)
+    );
     if memory == 0 {
         return 0;
     }
@@ -3914,7 +3917,11 @@ fn make_shape(e: &mut Engine, position: u32, cell_size: i32, uv_scale: u32) -> u
 /// colour, the flags), the texture pointer cleared, and an alpha property (6, 0, 1), both attached
 /// to the shape, which the shader manager prepares.
 fn make_properties(e: &mut Engine, shape: u32, texture: u32, color: u32) {
-    let memory = e.call(ALLOCATE_OBJECT, &args![0xb0u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0xb0u32)
+    );
     let property = if memory != 0 {
         e.call(TILE_SHADER_PROPERTY_CONSTRUCT, &args![memory, 0u32])
             .u32()
@@ -3936,7 +3943,11 @@ fn make_properties(e: &mut Engine, shape: u32, texture: u32, color: u32) {
     );
     e.call(TEXTURE_POINTER_SET, &args![texture, 0u32]);
     e.call(AV_OBJECT_ATTACH_PROPERTY, &args![shape, property]);
-    let memory = e.call(ALLOCATE_OBJECT, &args![0x1cu32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     let alpha = if memory != 0 {
         e.call(ALPHA_PROPERTY_CONSTRUCT, &args![memory]).u32()
     } else {

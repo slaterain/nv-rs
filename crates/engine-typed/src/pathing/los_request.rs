@@ -37,8 +37,6 @@ const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
 const ARRAY_COPY_TO: u32 = 0x0069_cfe0;
 /// `00979260(request)`: `fSearchCenterRadius` (`+0xD4`), in ST0.
 const SEARCH_CENTER_RADIUS: u32 = 0x0097_9260;
-/// `00aa1460(block, size)` (cdecl): frees a block through the memory manager.
-const DEALLOCATE: u32 = 0x00aa_1460;
 /// `00865e50(buffer, data, size, 0)` / `00865f60(buffer, value)`: write bytes / a variable-sized
 /// value to the save buffer.
 const SAVE_DATA: u32 = 0x0086_5e50;
@@ -91,7 +89,11 @@ pub fn scalar_deleting_destructor(
 ) -> Ptr<PathingRequestLOS> {
     typed_call!(FAMILY, 0x006e_58d0, destructor(e, this));
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this, 0xd8u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xd8u32)
+        );
     }
     this
 }

@@ -73,7 +73,6 @@ const REMOVE: u32 = 0x00ff_5120;
 const DELETE: u32 = 0x00ff_5130;
 
 pub(super) const ALLOCATE: u32 = 0x00aa_3e40;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const DEALLOCATE: u32 = 0x00aa_4060;
 
 pub(super) trait Managers {
@@ -137,7 +136,7 @@ pub(super) fn translated(
 /// The allocators, with nothing for a request of `size` bytes.
 pub(super) fn no_block_of(e: &mut Engine, size: u32) {
     stand_in(e, ALLOCATE, 2, move |e, a| block_or_none(e, a[1], size));
-    stand_in(e, NI_ALLOCATE, 1, move |e, a| block_or_none(e, a[0], size));
+    crate::ni_allocate(e, move |e, n| block_or_none(e, n, size));
 }
 
 fn block_or_none(e: &mut Engine, size: u32, refused: u32) -> Ret {

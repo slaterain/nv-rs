@@ -423,6 +423,7 @@ fn deleting_destructor_deletes_on_bit_0() {
         e.register(SIZED_DELETE, |_, _| Ret::default());
         vec![0x5000, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

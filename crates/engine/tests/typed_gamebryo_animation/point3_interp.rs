@@ -469,6 +469,7 @@ fn point3_interp_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -526,6 +527,7 @@ fn point3_interp_scalar_deleting_destructor() {
         let this = interpolator(e, if case.word(0) == 1 { data } else { 0 });
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -560,6 +562,7 @@ fn point3_interp_create_clone() {
         e.mem.set_u32(source + 0x1c, 5);
         vec![source, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

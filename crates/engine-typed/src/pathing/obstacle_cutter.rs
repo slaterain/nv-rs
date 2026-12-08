@@ -362,9 +362,6 @@ const EDGE_SIMPLE_ARRAY_DESTRUCT: u32 = 0x006b_fab0;
 /// `00401030`: `MemoryManager` deallocation (cdecl, the block).
 const DEALLOCATE: u32 = 0x0040_1030;
 
-/// `00aa1460`: sized `operator delete`.
-const SIZED_DEALLOCATE: u32 = 0x00aa_1460;
-
 /// `006bc870` (`RET 4`): copies the word at +0, the half-word at +4 and the word at +8.
 const COPY_EDGE_HANDLE: u32 = 0x006b_c870;
 
@@ -488,7 +485,11 @@ fn construct_scrap_array(
 pub fn obstacle_undo_data_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x006b_c330, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DEALLOCATE, &args![this, 0x70u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x70u32)
+        );
     }
     this
 }
@@ -1803,7 +1804,11 @@ pub fn split_nav_mesh_from_obstacle(
         index += 1;
     }
     e.call(ARRAY_RELEASE, &args![base + 0x30, 0u32]);
-    let block = e.call(0x00aa_13e0, &args![0x70u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x70u32)
+    );
     let undo = if block == 0 {
         0
     } else {

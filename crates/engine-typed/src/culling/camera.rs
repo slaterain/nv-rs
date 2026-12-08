@@ -419,7 +419,6 @@ const DEFAULT_NEGATIVE_HALF_EXTENT: u32 = 0x0102_295c;
 const DEFAULT_MIN_NEAR: u32 = 0x0101_e2bc;
 const DEFAULT_MAX_FAR_NEAR_RATIO: u32 = 0x0102_2958;
 /// The sized delete (`00aa1460`).
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const ONE: u32 = 0x3f80_0000;
 
 // Typed from 00a712f0
@@ -488,7 +487,11 @@ pub fn camera_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
         crate::scene::node::object_drop(e, this)
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, NI_CAMERA_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_CAMERA_SIZE)
+        );
     }
     this
 }

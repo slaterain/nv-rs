@@ -49,7 +49,6 @@ const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
 /// `NiObject`'s `LoadBinary` and destructor body, and the sized delete.
 const NI_OBJECT_LOAD_BINARY: u32 = 0x00a5_d610;
 const NI_OBJECT_DESTRUCT: u32 = 0x00a5_d3d0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiStream::LoadCStringAsFixedString` and `NiStream::LoadFixedString`.
 const LOAD_CSTRING_AS_FIXED_STRING: u32 = 0x00a6_4ea0;
 const LOAD_FIXED_STRING: u32 = 0x00a6_4df0;
@@ -61,7 +60,6 @@ const FLOAT_KEY_AFTER_LOAD_TABLE: u32 = 0x011f_3780;
 /// The Ni allocator, the `NiFloatInterpolator` constructor taking float data, its
 /// `ReplaceKeys`, `NiSprintf` and its `"MT %d"` format, the fixed-string handle for a C string
 /// and `NiColor::LoadBinary`.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const FLOAT_INTERPOLATOR_CONSTRUCT: u32 = 0x00a3_c340;
 const FLOAT_INTERPOLATOR_REPLACE_KEYS: u32 = 0x0052_ce40;
 const NI_SPRINTF: u32 = 0x00a3_05b0;
@@ -471,7 +469,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(NI_OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, NI_MORPH_DATA_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_MORPH_DATA_SIZE)
+        );
     }
     this
 }
@@ -563,7 +565,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
                         .mem
                         .u32(FLOAT_KEY_AFTER_LOAD_TABLE.wrapping_add(key_type.wrapping_mul(4)));
                     e.call(after_load, &args![keys, key_count, u32::from(key_size)]);
-                    let made = e.call(NI_ALLOCATE, &args![0x18u32]).u32();
+                    let made = engine_core::typed_call!(
+                        crate::crt::FAMILY,
+                        0x00aa_13e0,
+                        crate::crt::ni_file::allocate(e, 0x18u32)
+                    );
                     let interpolator = if made == 0 {
                         0
                     } else {

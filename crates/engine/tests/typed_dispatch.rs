@@ -4813,6 +4813,7 @@ fn master_destructors() {
     .master(0x00c5_eb20)
     .inputs(&[CHILDREN[0], Input::Of(&[0, 1, 3])])
     .setup(move |e, case| vec![world(e, case), case.word(1)])
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

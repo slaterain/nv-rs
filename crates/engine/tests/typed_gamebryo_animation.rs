@@ -173,3 +173,20 @@ mod transform_interp;
 mod tread;
 #[path = "typed_gamebryo_animation/tread_transf.rs"]
 mod tread_transf;
+
+/// The Gamebryo heap behind `00aa1460` and `00aa1490` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +8 is `free`.
+pub(crate) fn gamebryo_heap(e: &mut engine_core::prelude::Engine) {
+    use engine_core::prelude::*;
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e104, |_, _| Ret::default());
+}

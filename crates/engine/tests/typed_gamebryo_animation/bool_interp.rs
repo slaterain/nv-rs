@@ -430,6 +430,7 @@ fn bool_interp_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -450,6 +451,7 @@ fn bool_interp_scalar_deleting_destructor() {
         let this = interpolator(e, if case.word(0) == 1 { data } else { 0 });
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -487,6 +489,7 @@ fn bool_interp_create_clone() {
     })
     // A failed allocation leaves the clone null, and the member copy writes through it.
     .expect_stops(|case| case.word(0) == 0)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

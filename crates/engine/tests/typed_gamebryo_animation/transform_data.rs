@@ -274,6 +274,7 @@ fn create_builds_empty_transform_data() {
             e.register(OBJECT_CONSTRUCT, |_, _| Ret::default());
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -530,6 +531,7 @@ fn scalar_deleting_destructor_deletes_on_bit_0() {
         e.mem.set_u32(this + 0x14, case.word(4));
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -646,6 +648,7 @@ fn load_binary_reads_the_three_key_lists() {
         let this = data(e);
         vec![this, stream]
     })
+    .goes_by_address(&[0x00a2_9680])
     .run()
     .assert_same();
 }

@@ -72,6 +72,7 @@ fn bspline_comp_float_scalar_deleting_destructor() {
         let this = e.mem.alloc(0x2c);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -193,6 +194,7 @@ fn bspline_comp_float_create_clone() {
         e.mem.set_u32(this + COMP_HALF_RANGE, case.f32(2).to_bits());
         vec![this, case.word(3)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -214,6 +216,7 @@ fn bspline_comp_float_create_object() {
         }
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

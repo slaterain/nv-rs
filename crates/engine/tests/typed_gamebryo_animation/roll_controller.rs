@@ -46,6 +46,7 @@ fn roll_controller_scalar_deleting_destructor() {
         vec![this, case.word(0)]
     })
     .control_words(&[MAIN_THREAD, OTHER_THREADS])
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -140,6 +141,7 @@ fn roll_controller_create_clone() {
         vec![this, case.word(1)]
     })
     .control_words(&[MAIN_THREAD, OTHER_THREADS])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -160,6 +162,7 @@ fn roll_controller_create() {
             vec![]
         })
         .control_words(&[MAIN_THREAD, OTHER_THREADS])
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

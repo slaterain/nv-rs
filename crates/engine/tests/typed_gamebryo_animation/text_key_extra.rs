@@ -74,6 +74,7 @@ fn create_builds_an_empty_object() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -270,6 +271,7 @@ fn create_clone_builds_and_copies() {
         e.register(0x00a5_7890, |_, _| Ret::default());
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -325,6 +327,7 @@ fn scalar_deleting_destructor_deletes_on_bit_0() {
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![this.addr(), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

@@ -55,8 +55,6 @@ const NI_FREE: u32 = 0x00aa_10f0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER_DEALLOCATE: u32 = 0x00aa_4060;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const MEMSET: u32 = 0x00ec_61c0;
 /// `NiTimeController`'s constructor (`00a6d220`), destructor (`00a6d290`), `LinkObject`
 /// (`00a6d500`) and `LoadBinary` (`00a6d5e0`), thiscall.
@@ -257,7 +255,11 @@ pub fn ni_keyframe_manager_link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
     while index < count {
         let names = e.mem.u32(table.wrapping_add(0x14));
         let name = e.mem.u32(names.wrapping_add(index.wrapping_mul(4)));
-        let block = e.call(NI_ALLOCATE, &args![0x34u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x34u32)
+        );
         let sequence = if block != 0 {
             e.call(SEQUENCE_CONSTRUCT, &args![block, name, 0xcu32, 0xcu32])
                 .u32()
@@ -374,7 +376,11 @@ pub fn ni_keyframe_manager_scalar_deleting_destructor(
     );
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, NI_KEYFRAME_MANAGER_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_KEYFRAME_MANAGER_SIZE)
+        );
     }
     this
 }
@@ -419,7 +425,11 @@ pub fn fn_00a4dac0(e: &mut Engine, this: Ptr, first: u32, second: u32, third: u3
 /// `00a2bde0`; the engine map has no function here): allocates 0x48 bytes and, when that
 /// succeeds, runs the constructor (`00a4da20`) on it. Returns it, or 0.
 pub fn ni_keyframe_manager_create_object(e: &mut Engine) -> u32 {
-    let block = e.call(NI_ALLOCATE, &args![NI_KEYFRAME_MANAGER_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_KEYFRAME_MANAGER_SIZE)
+    );
     if block == 0 {
         return 0;
     }

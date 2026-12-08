@@ -100,6 +100,7 @@ fn bool_interp_controller_create_pose_interpolator() {
         let this = controller(e, VALUE_SLOT);
         vec![this, 0]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

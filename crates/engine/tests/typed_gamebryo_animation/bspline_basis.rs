@@ -55,6 +55,7 @@ fn factory_builds_a_basis_with_its_defaults() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -82,6 +83,7 @@ fn a_clone_copies_the_eight_words() {
             }
             vec![this, case.word(2)]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -127,6 +129,7 @@ fn the_deleting_destructor_deletes_only_on_bit_0() {
         e.mem.set_u32(this, 0xdead_beef);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

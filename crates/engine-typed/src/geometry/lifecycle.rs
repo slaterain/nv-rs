@@ -43,7 +43,6 @@ const MEMSET: u32 = 0x00ec_61c0;
 const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
 const COLOUR_CONSTRUCT: u32 = 0x004a_7800;
 const READ_EXTRA_SETS: u32 = 0x00a6_7aa0;
-const WARNING: u32 = 0x00a2_9680;
 const EXTRA_SETS_FORMAT: u32 = 0x0109_c040;
 
 /// The data's slot 0x80: its group (`GetGroup`).
@@ -303,14 +302,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
                 let scratch = allocate(e, extra.saturating_mul(8));
                 e.call(READ_EXTRA_SETS, &args![stream, scratch, extra]);
                 free(e, scratch);
-                e.call(
-                    WARNING,
-                    &args![
-                        EXTRA_SETS_FORMAT,
-                        stream.addr() + 0xe0,
-                        extra.wrapping_mul(8) >> 10
-                    ],
-                );
+                typed_call!(crate::crt::FAMILY, 0x00a2_9680, crate::crt::ni_alloc::empty(e); words EXTRA_SETS_FORMAT, stream.addr() + 0xe0, extra.wrapping_mul(8) >> 10);
             }
         }
     }

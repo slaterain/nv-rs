@@ -18,9 +18,6 @@ const SIZE: u32 = 0x28;
 const BASIS: u32 = 8;
 const PARAMETER: u32 = 0x1c;
 const WORDS: u32 = 8;
-/// The allocator and the sized delete (`cdecl`: `(size)`, `(block, size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiObject`'s constructor, destructor body, member copy and `LoadBinary`.
 const OBJECT_CONSTRUCTOR: u32 = 0x00a5_d3a0;
 const OBJECT_DESTRUCTOR: u32 = 0x00a5_d3d0;
@@ -56,7 +53,11 @@ const STRINGS_SET_AT: u32 = 0x0096_ae90;
 /// allocation fails), the `NiObject` constructor, the class's vtable, the initial parameter (moved
 /// through the x87) at +0x1c, and 0 at +8, +0x20 and 3 at +0x24.
 fn construct(e: &mut Engine) -> Ptr {
-    let block = e.call(ALLOCATE, &args![SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -111,7 +112,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     e.mem.set_u32(this.addr(), VTABLE);
     e.call(OBJECT_DESTRUCTOR, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }

@@ -6542,6 +6542,23 @@ fn ob_answer<const A: u32>(e: &mut Engine, _: &[u32]) -> Ret {
     ret(e.mem.u32(ob_answer_at(A)))
 }
 
+/// `00aa13e0` (native in `crt`) allocates through the allocator its reference `011f6080` names:
+/// that allocator's allocate (vtable +4) answers `00aa13e0`'s word, so both sides run it.
+const OB_ALLOCATOR_REFERENCE: u32 = 0x011f_6080;
+const OB_ALLOCATOR_ALLOCATE: u32 = 0x0ff0_0004;
+
+fn ob_allocator(e: &mut Engine) {
+    let holder = e.mem.alloc(4);
+    let allocator = e.mem.alloc(4);
+    let vtable = e.mem.alloc(0xc);
+    e.map(OB_ALLOCATOR_REFERENCE, 4);
+    e.mem.set_u32(OB_ALLOCATOR_REFERENCE, holder);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(allocator, vtable);
+    e.mem.set_u32(vtable + 4, OB_ALLOCATOR_ALLOCATE);
+    e.register(OB_ALLOCATOR_ALLOCATE, ob_answer::<0x00aa_13e0>);
+}
+
 fn set_ob_answer(e: &mut Engine, addr: u32, value: u32) {
     e.mem.set_u32(ob_answer_at(addr), value);
 }
@@ -6638,7 +6655,6 @@ fn ob_world(e: &mut Engine) {
         0x004a_d050,
         0x004a_d270,
         0x0045_7ba0,
-        0x00aa_13e0,
         0x00a5_ecb0,
         0x00a5_d2c0,
         0x0044_0490,
@@ -6651,6 +6667,7 @@ fn ob_world(e: &mut Engine) {
         0x0044_0460,
         0x0096_11e0,
     );
+    ob_allocator(e);
     e.register(0x0056_7400, ob_scale);
     e.register(0x009c_dae0, ob_scale);
     // The string allocator's `allocate(count)`: a heap block (at most 0x100 bytes: a count near

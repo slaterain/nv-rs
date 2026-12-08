@@ -268,6 +268,7 @@ fn create_pose_interpolator_poses_at_the_item_weight() {
         e.register_double(0x00a3_c390, |_, a| ret(a[0]));
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -543,6 +544,7 @@ fn get_interpolator_index_finds_the_named_target() {
         e.register_double(0x008d_3ed0, move |_, _| ret(count));
         vec![this, if case.word(0) != 0 { 0x1234 } else { 0 }]
     })
+    .goes_by_address(&[0x00aa_1360])
     .run()
     .assert_same();
 }
@@ -853,6 +855,7 @@ fn scalar_deleting_destructor_deletes_on_bit_0() {
         e.register_double(0x00aa_1460, |_, _| Ret::default());
         vec![e.mem.alloc(0x44), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -874,6 +877,7 @@ fn create_object_constructs_a_controller() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1146,6 +1150,7 @@ fn create_clone_copies_the_members() {
         e.mem.set_u32(this + 0x3c, array);
         vec![this, 0x9000]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

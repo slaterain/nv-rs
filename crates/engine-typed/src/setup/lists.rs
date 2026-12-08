@@ -50,7 +50,6 @@ const QUEUE_LOCK: u32 = 0x011f_9ea0;
 const QUEUE_LOCK_COUNT: u32 = 0x011f_9ea4;
 const LOCK_ACQUIRE: u32 = 0x0040_fbf0;
 /// The allocation (`00aa13e0`, a size) and the `ShadowSceneLight` constructor (`00b9fda0`).
-const NEW_OBJECT: u32 = 0x00aa_13e0;
 const SHADOW_SCENE_LIGHT_CONSTRUCT: u32 = 0x00b9_fda0;
 /// The sort's limits: `low` and `high` (`double`s) and the fade time (`float`).
 const FADE_LOW: u32 = 0x0101_ffa0;
@@ -212,7 +211,11 @@ pub fn shadow_light_of(e: &mut Engine, this: Ptr, object: u32) -> u32 {
         }
     }
     e.call(LOCK_ACQUIRE, &args![QUEUE_LOCK, 0u32]);
-    let memory = e.call(NEW_OBJECT, &args![0x250u32]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x250u32)
+    );
     let light = if memory != 0 {
         e.call(SHADOW_SCENE_LIGHT_CONSTRUCT, &args![memory]).u32()
     } else {

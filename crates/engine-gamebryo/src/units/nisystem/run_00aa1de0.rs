@@ -214,7 +214,7 @@ pub fn fn_00aa20b0(e: &mut Engine, holder: u32) {
         }
     };
     e.mem.set_u32(HOLDER, chosen);
-    fn_00aa3050(e);
+    e.call(0x00aa_3050, &args![]);
     let hook = e.mem.u32(START_HOOK);
     if hook != 0 {
         e.call(hook, &args![]);

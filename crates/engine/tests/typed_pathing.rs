@@ -60,6 +60,25 @@ const MINUS_ONE: u32 = 0xbf80_0000;
 const FOUR: u32 = 0x4080_0000;
 const EIGHT: u32 = 0x4100_0000;
 
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
+
 /// The request or path object (`0x60` bytes, empty) and the case's flags. The destructors run for
 /// real (`006cb410`, `006cb4a0` and its `006abfc0` are pathing members); their array, location and
 /// array-clear callees and the delete stand in.
@@ -6800,6 +6819,7 @@ fn ssl_scalar_deleting_destructor() {
         e.register(0x00fd_f1c4, |_, _| Ret::default());
         vec![safe_straight_line(e, 0x1234), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -7067,6 +7087,7 @@ fn los_request_scalar_deleting_destructor() {
         vec![los_request(e, 0, 0), case.word(0)]
     })
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -7213,6 +7234,7 @@ fn cover_scalar_deleting_destructor() {
         e.map(0x011f_4000, 0x1000);
         vec![cover_request(e), case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -12093,6 +12115,7 @@ fn obstacle_data_scalar_delete() {
         e.mem.set_u32(o, case.word(0));
         vec![o, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -13429,6 +13452,7 @@ fn add_reference_obstacles() {
         let reference = ops_reference(e);
         vec![manager, reference]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -13953,6 +13977,7 @@ fn collect_node_obstacles() {
         vec![node, array_slot]
     })
     .goes_by_address(&[0x0076_1540, 0x006e_5cc0])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -15081,6 +15106,7 @@ fn delete_from_secondary_base() {
             e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
             vec![w.mesh + 0x1c, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -17785,6 +17811,7 @@ fn delete_fwd_3a50() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -17800,6 +17827,7 @@ fn delete_fwd_3880() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18) + 0x10, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -18905,6 +18933,7 @@ fn close_point_delete() {
         e.map(0x011f_4000, 0x1000);
         vec![e.mem.alloc(0xb8), case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -18966,6 +18995,7 @@ fn flee_delete() {
             e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xb4), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -19099,6 +19129,7 @@ fn hide_delete() {
             e.register(0x00aa_1460, |_, _| Ret::default());
             vec![e.mem.alloc(0xdc), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -19228,6 +19259,7 @@ fn opt_delete() {
             e.map(0x011f_4000, 0x1000);
             vec![e.mem.alloc(0xc0), case.word(1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -20044,6 +20076,7 @@ fn cm_delete() {
         vec![this, case.word(1)]
     })
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -20354,6 +20387,7 @@ fn cm_load() {
         e.mem.set_u32(buffer, buffer_vt);
         vec![this, buffer]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -24467,11 +24501,15 @@ fn sol_stubs(e: &mut Engine) {
         log(e, 0x401030, a[0]);
         ret(0)
     });
-    e.register(0x00aa_1460, |e, a| {
-        log(e, 0xaa1460, a[0]);
-        log(e, 0xaa1460 + 1, a[1]);
-        ret(0)
-    });
+    gamebryo_heap(
+        e,
+        |_, _| ret(0),
+        |e, a| {
+            log(e, 0xaa1460, a[1]);
+            log(e, 0xaa1460 + 1, a[3]);
+            ret(0)
+        },
+    );
     // Placement new answers its second word.
     e.register(0x004f_f7e0, |e, a| {
         log(e, 0x4ff7e0, a[0]);
@@ -24613,6 +24651,7 @@ fn sol_scalar_delete() {
             case.word(0),
         ]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -27971,6 +28010,7 @@ fn losm_scalar_deleting_dtor() {
         e.mem.set_u32(map + 8 + 8, table);
         vec![map, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -28169,6 +28209,7 @@ fn losm_debug_geometry() {
             e.mem.set_u32(map + 0x48, case.word(0));
             vec![map]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -28584,6 +28625,7 @@ fn losg_grid_map_scalar_deleting_dtor() {
         let map = los22_grid_map(e, &[(0x41, grid)]);
         vec![map, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -34209,6 +34251,7 @@ fn reference_obstacle_array_scalar_delete() {
         let this = e.mem.alloc(0x1c);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -35552,6 +35595,7 @@ fn draw_obstacles() {
             }
             vec![manager, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -38983,6 +39027,7 @@ fn navmesh_scalar_delete() {
         e.mem.set_u32(w.mesh + 0xa8 + 0x24, 0);
         vec![w.mesh, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -41190,6 +41235,7 @@ fn refresh_los_grid_map() {
             let locations = array(e, w.location, 1, 1);
             vec![slot, locations, 0]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -44892,6 +44938,7 @@ fn req_scalar_delete() {
             req_base_stubs(e);
             vec![e.mem.alloc(0xb0), cw(case, 1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -45242,6 +45289,7 @@ fn req_create_pathing_request() {
         vec![cw(case, 0)]
     })
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -45312,6 +45360,7 @@ fn req_load_game() {
             e.mem.write(buffer + 0x40, &[0xa5; 0xc0]);
             vec![this, buffer]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -45381,6 +45430,7 @@ fn req_avoid_array_derived_delete() {
         req_base_stubs(e);
         vec![e.mem.alloc(0x18), cw(case, 1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -45441,6 +45491,7 @@ fn req_scalar_delete_3a50() {
             req_base_stubs(e);
             vec![e.mem.alloc(0x18), cw(case, 1)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -45797,6 +45848,7 @@ fn slos_build_node_path() {
         point_at(e, request + 0x38, [TWO, TWO, TWO]);
         vec![this, request, start, cw(case, 0), cw(case, 1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -47441,6 +47493,7 @@ fn add_obstacle() {
         vec![w.mesh, obstacle, data]
     })
     .family(&engine_typed::animation::ANIMATION)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -49711,6 +49764,7 @@ fn oc_undo_scalar_delete() {
         let undo = oc_undo(e);
         vec![undo, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -50926,6 +50980,7 @@ fn oc_split_nav_mesh() {
             });
             vec![this, mesh, obstacle_slot, portals]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }

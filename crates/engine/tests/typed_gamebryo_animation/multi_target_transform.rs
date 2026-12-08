@@ -360,6 +360,7 @@ fn array_set_up_builds_the_interpolators_and_targets() {
         let this = e.mem.alloc(0x40);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1420])
     .run()
     .assert_same();
 }
@@ -377,10 +378,10 @@ fn vector_deleting_destructor_destroys_arrays_back_to_front() {
         let block = e.mem.alloc(4 + 0x30 * count);
         e.mem.set_u32(block, count);
         e.register(0x00a3_7170, |_, _| Ret::default());
-        e.register(0x00aa_1490, |_, _| Ret::default());
-        e.register(0x00aa_1460, |_, _| Ret::default());
+        crate::gamebryo_heap(e);
         vec![block + 4, case.word(0)]
     })
+    .family(&engine_typed::crt::CRT)
     .run()
     .assert_same();
 }
@@ -418,6 +419,7 @@ fn create_pose_interpolator_builds_the_transform_from_the_target() {
         e.mem.set_u32(this + 0x38, table);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -514,6 +516,7 @@ fn rebuild_replaces_the_interpolators_and_clears_the_targets() {
         }
         vec![this]
     })
+    .goes_by_address(&[0x00aa_1420])
     .run()
     .assert_same();
 }
@@ -562,6 +565,7 @@ fn scalar_deleting_destructor_deletes_only_with_bit_0() {
         let this = e.mem.alloc(0x40);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -626,6 +630,7 @@ fn create_clone_makes_an_empty_controller_and_copies_into_it() {
         let (this, _) = controller(e, 2, vtable);
         vec![this, 0x7777]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

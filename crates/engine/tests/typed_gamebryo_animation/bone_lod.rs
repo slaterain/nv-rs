@@ -607,6 +607,7 @@ fn bone_lod_create_clone() {
         e.mem.set_u32(this + NUM_LODS, 4);
         vec![this, 0x900]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -630,6 +631,7 @@ fn bone_lod_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -684,6 +686,7 @@ fn bone_lod_scalar_deleting_destructor() {
         let this = controller(e, 1, 0, &[bones, 0], &[skins], &[3]);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

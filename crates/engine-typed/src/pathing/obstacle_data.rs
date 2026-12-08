@@ -16,7 +16,6 @@ const OBSTACLE_NAVMESH_ARRAY_CTOR: u32 = 0x0069_aee0;
 const OBSTACLE_NAVMESH_ARRAY_DTOR: u32 = 0x0069_af10;
 const OBSTACLE_ARRAY_CTOR: u32 = 0x006c_6160;
 const OBSTACLE_ARRAY_DTOR: u32 = 0x006c_6190;
-const OPERATOR_DELETE_SIZED: u32 = 0x00aa_1460;
 const OBSTACLE_DATA_VTABLE: u32 = 0x0106_c490;
 const REFERENCE_OBSTACLE_ARRAY_VTABLE: u32 = 0x0106_c484;
 /// The record's size (`operator delete` frees `0x8c` bytes).
@@ -77,7 +76,11 @@ pub fn obstacle_data_drop(e: &mut Engine, this: Ptr) {
 pub fn obstacle_data_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006c_24d0, obstacle_data_drop(e, this));
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE_SIZED, &args![this, OBSTACLE_DATA_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBSTACLE_DATA_SIZE)
+        );
     }
     this
 }
@@ -104,7 +107,11 @@ pub fn reference_obstacle_array_new(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn reference_obstacle_array_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006c_1520, reference_obstacle_array_drop(e, this));
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE_SIZED, &args![this, REFERENCE_ARRAY_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), REFERENCE_ARRAY_SIZE)
+        );
     }
     this
 }

@@ -146,6 +146,7 @@ fn link_object_replaces_the_interpolator_for_old_files() {
             }
             vec![this, stream]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -222,6 +223,7 @@ fn create_clone_builds_the_controller() {
             e.register(0x00a5_7620, |_, _| Ret::default());
             vec![0x100, 0x200]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -246,6 +248,7 @@ fn factory_builds_the_controller() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -309,6 +312,7 @@ fn scalar_deleting_destructor_releases_and_deletes() {
         }
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

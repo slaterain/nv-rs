@@ -110,7 +110,6 @@ const STREAM_READ_LINK_ID: u32 = 0x00a6_45b0;
 const STREAM_GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const MEMCPY: u32 = 0x00ec_44d0;
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
 const STRINGS_SET_SIZE: u32 = 0x0096_ad30;
@@ -224,7 +223,11 @@ pub fn get_key_content(_e: &mut Engine, _this: Ptr, channel: u16) -> u32 {
 pub fn pos_data_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a4_8fb0, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, 0x18u32]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x18u32)
+        );
     }
     this
 }
@@ -950,7 +953,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a3_dd40, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -1170,7 +1177,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: Ptr) {
 /// The `NiPathInterpolator` factory (Ghidra made no function here; no engine-map name): a
 /// 0x5C-byte block (`operator new`) constructed without data, or null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -1209,7 +1220,11 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: Ptr) {
 /// into it (`00a3f2f0`, also run with a null destination when the allocation fails). Answers the
 /// clone (null when the allocation failed).
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     let clone = if block != 0 {
         Ptr::new(
             e.call(

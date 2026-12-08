@@ -27,7 +27,6 @@ const LOCATION_COPY_POSITION: u32 = 0x005c_3420;
 const MAX_COST_SEARCH_FIND_POINT: u32 = 0x006a_b670;
 const LOCATION_SET_POSITION: u32 = 0x006d_d460;
 const LOCATION_DESTRUCT: u32 = 0x004f_f7e0;
-const OBJECT_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMORY_ALLOCATE: u32 = 0x0040_1000;
 const LOS_GRID_MAP_RADIUS: u32 = 0x0050_8050;
 const LOS_GRID_MAP_FILL_LOS_MAP: u32 = 0x006e_07a0;
@@ -303,7 +302,11 @@ pub fn refresh_los_grid_map(
         ) {
             return false;
         }
-        let memory = e.call(OBJECT_ALLOCATE, &args![0x50u32]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x50u32)
+        );
         let los_map = if memory != 0 {
             let grid_map = held(e, slot);
             let radius = e.call(LOS_GRID_MAP_RADIUS, &args![grid_map]).f32();

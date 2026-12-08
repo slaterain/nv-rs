@@ -38,7 +38,6 @@ const ZERO_POINT: u32 = 0x011f_426c;
 /// itself is native in the CRT family).
 const ALLOCATE: u32 = 0x00aa_3e40;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const LOG: u32 = 0x005b_5e40;
 const SEQUENCE_PRIORITY: u32 = 0x004e_f9a0;
 const REALLOCATE: u32 = 0x0042_f5d0;
@@ -109,6 +108,25 @@ const SMALL: Input = Input::Of(&[
     0x7fff_ffff,
     0x100,
 ]);
+
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
 
 fn words(e: &mut Engine, at: u32, w: &[u32]) {
     for (i, v) in (0u32..).zip(w) {
@@ -191,7 +209,7 @@ fn world(e: &mut Engine) {
         }
     });
     e.register(OPERATOR_DELETE, |_, _| Ret::default());
-    e.register(SIZED_DELETE, |_, _| Ret::default());
+    gamebryo_heap(e, |_, _| Ret::default(), |_, _| Ret::default());
     e.register(LOG, |_, _| Ret::default());
     // A bone's priority: from the name's address and the sequence.
     e.register(SEQUENCE_PRIORITY, |_, a| Ret {

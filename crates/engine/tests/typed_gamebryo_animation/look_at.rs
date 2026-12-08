@@ -695,6 +695,7 @@ fn look_at_create_object() {
             vec![]
         })
         .translation_calls_plainly(&[0x00a4_bcf0])
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -712,6 +713,7 @@ fn look_at_scalar_deleting_destructor() {
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![0x5000, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -756,6 +758,7 @@ fn look_at_create_clone() {
         vec![this, 0x9000]
     })
     .translation_calls_plainly(&[0x00a4_bcf0, 0x00a4_c4b0])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

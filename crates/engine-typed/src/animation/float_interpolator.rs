@@ -49,7 +49,6 @@ const INTERPOLATOR_GET_SEQUENCE_INTERPOLATOR: u32 = 0x00a5_7050;
 const SET_POINTER_AT_0X10: u32 = 0x007f_c2b0;
 /// `NiStream::ResolveLinkID` (`00a64620`) and `NiNew` (`00aa13e0`).
 const STREAM_RESOLVE_LINK_ID: u32 = 0x00a6_4620;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `InterlockedIncrement` and `InterlockedDecrement` (import slots).
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -386,7 +385,11 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// copy into it, and answers it. When the allocation fails the member copy still runs, into address
 /// 0, and 0 is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         copy_members(e, this, Ptr::new(0), cloning);
         return Ptr::new(0);

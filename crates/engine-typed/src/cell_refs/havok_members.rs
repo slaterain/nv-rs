@@ -75,8 +75,6 @@ const COLLISION_OBJECT_BASE_NEW: u32 = 0x00c6_b950;
 const COLLISION_OBJECT_VTABLE: u32 = 0x0103_046c;
 const COLLISION_OBJECT_RTTI: u32 = 0x0120_43f8;
 const COLLISION_OBJECT_SIZE: u32 = 0x14;
-/// The game's sized free (`cdecl(block, size)`).
-const FREE_SIZED: u32 = 0x00aa_1460;
 /// The scalar deleting destructors' flag that frees the object.
 const DELETE_FREES: u32 = 1;
 
@@ -117,7 +115,11 @@ fn count_up(e: &mut Engine, counter: u32) {
 /// A scalar deleting destructor's end: the flag frees the `size` bytes of `this`.
 fn free_if_asked(e: &mut Engine, this: Ptr, flags: u32, size: u32) -> Ptr {
     if flags & DELETE_FREES != 0 {
-        e.call(FREE_SIZED, &args![this, size]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), size)
+        );
     }
     this
 }

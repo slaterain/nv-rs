@@ -1182,6 +1182,7 @@ fn scene_node_delete() {
         let n = parent_node(e, 3, 3);
         vec![n, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1398,6 +1399,7 @@ fn camera_delete() {
         }
         vec![c, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

@@ -171,6 +171,7 @@ fn create_blend_interpolator_builds_a_colour_blend() {
             case.word(3),
         ]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -228,6 +229,7 @@ fn create_object_builds_a_controller_or_answers_null() {
         e.register(BASE_CONSTRUCTOR, |_, _| Ret::default());
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -276,6 +278,7 @@ fn scalar_deleting_destructor_releases_and_deletes_on_bit_0() {
         }
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -319,6 +322,7 @@ fn create_pose_interpolator_holds_the_extra_data_colour() {
         e.mem.set_u32(this.wrapping_add(EXTRA_DATA), extra);
         vec![this, 7]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -364,6 +368,7 @@ fn create_clone_builds_and_copies() {
         e.mem.set_u32(this.wrapping_add(EXTRA_DATA_NAME), name);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -446,6 +451,7 @@ fn link_object_of_an_old_file_wraps_the_colour_data() {
         );
         vec![this, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

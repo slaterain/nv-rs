@@ -10,8 +10,6 @@ use engine_core::{args, typed_call, Engine};
 /// destructor, the base link and the identity quaternion (4 words, `011a9ea4`).
 const VTABLE: u32 = 0x0109_7af4;
 const SIZE: u32 = 0x58;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const TRANSFORM_INTERPOLATOR_CONSTRUCTOR: u32 = 0x00a3_fa30;
 const TRANSFORM_INTERPOLATOR_COPY_MEMBERS: u32 = 0x00a4_0360;
 const KEY_BASED_DESTRUCTOR: u32 = 0x00a3_ca30;
@@ -64,7 +62,11 @@ fn init_rot_accum(e: &mut Engine, object: u32) {
 /// The class factory: `operator new(0x58)`, the `NiTransformInterpolator` constructor (with 0),
 /// the class's vtable and the identity rotation in `PrevKeyRot`. Null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -300,7 +302,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(KEY_BASED_DESTRUCTOR, &args![object]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![object, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, object, SIZE)
+        );
     }
     this
 }
@@ -311,7 +317,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// (`00a40360`) and its `PrevKeyRot` set to this one's (into address 0 when the allocation
 /// failed, as the exe does). Answers the new object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object != 0 {
         e.call(TRANSFORM_INTERPOLATOR_CONSTRUCTOR, &args![object, 0u32]);
         init_rot_accum(e, object);

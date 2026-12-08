@@ -297,6 +297,7 @@ fn animation_flip_create_blend_interpolator() {
         }
         vec![0x5000, 1, case.word(1), 2, case.word(2), 3]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -622,6 +623,7 @@ fn animation_flip_load_binary() {
         counts(e);
         vec![this, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -682,6 +684,7 @@ fn animation_flip_scalar_deleting_destructor() {
         e.mem.set_u32(this + INTERPOLATOR, interpolator);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -767,6 +770,7 @@ fn animation_flip_create_object() {
             e.register_double(POINTER_ARRAY_ALLOCATE, move |_, _| ret(base));
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -846,6 +850,7 @@ fn animation_flip_create_clone() {
         let _destination_capacity = case.word(2);
         vec![this, 0x4000]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

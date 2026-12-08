@@ -3375,6 +3375,7 @@ mod scene_light {
                 e.mem.set_u32(0x011f_91b0, case.word(15));
                 vec![l, 0x7777, case.word(13) + 2]
             })
+            .goes_by_address(&[0x00aa_13e0])
             .run()
             .assert_same();
         }

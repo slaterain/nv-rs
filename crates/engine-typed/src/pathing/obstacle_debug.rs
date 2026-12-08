@@ -14,7 +14,6 @@ const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 const NI_POINTER_COPY: u32 = 0x0055_9a40;
 const NI_POINTER_SET: u32 = 0x0066_b0d0;
 const NI_POINTER_ASSIGN: u32 = 0x006e_5cc0;
-const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
 const NODE_CONSTRUCT: u32 = 0x00a5_ecb0;
 const ALPHA_PROPERTY_CONSTRUCT: u32 = 0x0043_91c0;
@@ -225,7 +224,11 @@ pub fn draw_obstacles(e: &mut Engine, this: Ptr, draw: u8) {
 /// The part of `DrawObstacles` that makes the obstacle root node: see [`draw_obstacles`].
 fn make_obstacle_root(e: &mut Engine, this: Ptr) {
     let root_slot = this.addr() + SP_OBSTACLE_ROOT_NODE;
-    let memory = e.call(OPERATOR_NEW_SIZED, &args![NODE_SIZE]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NODE_SIZE)
+    );
     let node = if memory != 0 {
         e.call(NODE_CONSTRUCT, &args![memory, 0u32]).u32()
     } else {
@@ -237,9 +240,11 @@ fn make_obstacle_root(e: &mut Engine, this: Ptr) {
         let material_slot = frame.addr() + 4;
         let color = frame.addr() + 8;
         let update_data = frame.addr() + 0x18;
-        let memory = e
-            .call(OPERATOR_NEW_SIZED, &args![ALPHA_PROPERTY_SIZE])
-            .u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, ALPHA_PROPERTY_SIZE)
+        );
         let alpha = if memory != 0 {
             e.call(ALPHA_PROPERTY_CONSTRUCT, &args![memory]).u32()
         } else {
@@ -248,9 +253,11 @@ fn make_obstacle_root(e: &mut Engine, this: Ptr) {
         pointer_init(e, alpha_slot, alpha);
         let alpha = pointer_get(e, alpha_slot);
         e.call(ALPHA_PROPERTY_ENABLE, &args![alpha, 1u32]);
-        let memory = e
-            .call(OPERATOR_NEW_SIZED, &args![MATERIAL_PROPERTY_SIZE])
-            .u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, MATERIAL_PROPERTY_SIZE)
+        );
         let material = if memory != 0 {
             e.call(MATERIAL_PROPERTY_CONSTRUCT, &args![memory]).u32()
         } else {

@@ -56,7 +56,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 
 // Typed from 00a44940
 pub fn create_collection(e: &mut Engine) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![16u32]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 16u32)
+    );
     if object != 0 {
         e.call(0x00a5_d3a0, &args![object]);
         e.mem.set_u32(object, 0x0109_7dd4);
@@ -98,7 +102,11 @@ pub fn destruct_collection(e: &mut Engine, this: Ptr) {
 pub fn delete_collection(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a4_4970, destruct_collection(e, this));
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, 16u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 16u32)
+        );
     }
     this
 }

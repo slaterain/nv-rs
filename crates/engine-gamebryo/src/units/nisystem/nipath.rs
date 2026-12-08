@@ -91,8 +91,8 @@ pub fn ni_path_remove_slash_dot_slash(e: &mut Engine, path: Ptr) {
 /// from the start, past the `\..\`, when there is none) is replaced by what follows the
 /// `\..`, byte by byte up to the end of the original text.
 pub fn ni_path_remove_dot_dots(e: &mut Engine, path: Ptr) {
-    ni_path_standardize(e, path);
-    ni_path_remove_slash_dot_slash(e, path);
+    e.call(0x00aa_2a00, &args![path]);
+    e.call(0x00aa_2a70, &args![path]);
     let mut start = path.addr();
     if e.call(IS_RELATIVE, &args![path]).bool() {
         if start == 0 {
@@ -177,7 +177,7 @@ pub fn ni_path_convert_to_absolute(
         e.call(STRCAT_S, &args![out, size, BACKSLASH_TEXT]);
     }
     e.call(STRCAT_S, &args![out, size, relative]);
-    ni_path_remove_dot_dots(e, out);
+    e.call(0x00aa_2ac0, &args![out]);
     inline_length(e, out.addr())
 }
 

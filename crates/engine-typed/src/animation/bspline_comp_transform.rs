@@ -31,9 +31,6 @@ const SCALAR_DEFAULT: u32 = 0x0109_9908;
 const COMP_SCALARS: u32 = 0x48;
 /// The control point handle that means "no curve".
 const NO_CURVE: u32 = 0xffff;
-/// The allocator and the sized delete (`cdecl`: `(size)`, `(block, size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiGetViewerString` (`00a7d330`); the viewer-string array's grow (`0096ad30`) and store
 /// (`0096ae90`).
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
@@ -119,7 +116,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
         bspline_interpolator::destructor(e, this.cast())
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -130,7 +131,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// copy (`00a4fec0`, from `this`), then the six compact scalars (`+0x48`..`+0x5c`, x87 copies).
 /// Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block != 0 {
         construct_in_place(e, block);
     }
@@ -152,7 +157,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 /// `NiBSplineCompTransformInterpolator` in them ([`construct_in_place`]). Answers the object, null
 /// when the allocation failed.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }

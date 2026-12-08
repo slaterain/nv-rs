@@ -735,7 +735,11 @@ pub fn bound_object_clone_3d(e: &mut Engine, this: u32, reference: u32, flag: u8
             if copy != 0 && e.vcall(copy, 0xc, &[]).u32() != 0 {
                 clone = e.vcall(copy, 0xc, &[]).u32();
             } else {
-                let block = e.call(0x00aa_13e0, &args![0xacu32]).u32();
+                let block = typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0xacu32)
+                );
                 let node = if block != 0 {
                     e.call(0x00a5_ecb0, &args![block, 0u32]).u32()
                 } else {

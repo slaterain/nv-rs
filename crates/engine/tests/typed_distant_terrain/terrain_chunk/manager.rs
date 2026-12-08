@@ -5,15 +5,14 @@ use engine_typed::{
     ai, animation, cell_refs, crt, dispatch, facegen, forms, game_update, pathing, scene,
 };
 
-use super::super::world::{crt_thread, scene_object, TREE_ID};
+use super::super::world::{crt_thread, ni_allocator, scene_object, TREE_ID};
 use super::lifecycle::put_lighting;
 use super::{storage, World};
 use crate::world::free_allocation;
 use crate::world::{MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
 use engine_typed::distant_terrain::calls::{
     ARRAY_REMOVE_AT, ARRAY_SET_AT, ARRAY_SET_SIZE, BS_FILE_READ, CLEAR_NODE_EFFECTS,
-    DESTROY_ELEMENTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING, LOADED_GRID_WORLD_RECT,
-    NI_OPERATOR_NEW, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT, SCENE_GRAPH_FINISH,
+    DESTROY_ELEMENTS, FILE_FINDER_GET_FILE, INIT_DISTANT_TEXTURE_BLENDING, LOADED_GRID_WORLD_RECT, POINTER_ARRAY_CONSTRUCT, POINTER_ARRAY_DESTRUCT, SCENE_GRAPH_FINISH, 
     SET_VIEWPORT_CENTER_AND_EXTENTS,
 };
 
@@ -202,7 +201,7 @@ fn manager_loads_settings_and_creates_only_the_missing_roots() {
             e.set_global(0x011d_86a8, parent.addr());
         }
         if case.word(1) == 3 {
-            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
+            ni_allocator(e, |_, _| 0);
         }
         e.register(ATTACH_ROOT, |e, a| {
             assert_eq!(a[2], 1);

@@ -15,7 +15,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
 
 // Both the factory and CreateClone inline this allocation and construction sequence.
 fn allocate(e: &mut Engine) -> Ptr {
-    let object = e.call(0x00aa_13e0, &args![0x34u32]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x34u32)
+    );
     if object != 0 {
         e.call(0x00a3_6890, &args![object]);
         e.mem.set_u32(object.wrapping_add(CURRENT_LERP), 0);
@@ -188,18 +192,17 @@ fn wrap_lerp(e: &mut Engine, position: u32, sum: u32) {
 // Typed from 00a432d0
 pub fn update(e: &mut Engine, this: Ptr, time: f32, target: Ptr, value: Ptr) -> bool {
     use super::FAMILY;
-    use engine_core::typed_call;
     let time = f32::from_bits(x87_quiet_bits(time.to_bits()));
     let updated = match e.mem.u8(this.addr().wrapping_add(14)) {
         0 => false,
-        1 => typed_call!(
+        1 => engine_core::typed_call!(
             FAMILY,
             0x00a4_3040,
             store_single(e, this, time, target, value)
         ),
         _ => {
             e.call(0x00a3_7260, &args![this]);
-            typed_call!(FAMILY, 0x00a4_3160, blend(e, this, time, target, value))
+            engine_core::typed_call!(FAMILY, 0x00a4_3160, blend(e, this, time, target, value))
         }
     };
     e.mem.set_f32(this.addr().wrapping_add(8), time);

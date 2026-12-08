@@ -39,9 +39,6 @@ const DELETE_SLOT: u32 = 4;
 const SLOT_REGISTER_STREAMABLES: u32 = 0x54;
 const SLOT_DATA_IS_EQUAL: u32 = 0x5c;
 const SLOT_SAVE_LINK_ID: u32 = 0x30;
-/// `NiNew` and the sized `NiDelete` (`00aa13e0`, `00aa1460`).
-const NI_NEW: u32 = 0x00aa_13e0;
-const NI_DELETE: u32 = 0x00aa_1460;
 /// `InterlockedIncrement` and `InterlockedDecrement` (import slots).
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -386,7 +383,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, clone: Ptr, cloning: Ptr) {
 /// block from the allocator (`00aa13e0`), `NiKeyBasedInterpolator`'s constructor, then the members
 /// (vtable, the "no value" point, no data, index 0); null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -438,7 +439,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(KEY_BASED_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -448,7 +453,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// new interpolator set up as [`create`] does (null when the allocation fails), with this one's
 /// members copied in by [`copy_members`] (also called, on null, when the allocation fails).
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(NI_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block != 0 {
         e.call(KEY_BASED_CONSTRUCT, &args![block]);
         init_members(e, block);

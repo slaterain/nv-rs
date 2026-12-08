@@ -1245,6 +1245,7 @@ fn replace() {
             c.word(6),
         ]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1641,6 +1642,7 @@ fn load_binary() {
         ])
         .max_cases(700)
         .setup(load_world)
+        .goes_by_address(&[0x00a2_9680])
         .run()
         .assert_same();
 }
@@ -1668,6 +1670,7 @@ fn load_binary_short_reads() {
             set(e, SHORT_READS, 1);
             args
         })
+        .goes_by_address(&[0x00a2_9680])
         .run()
         .assert_same();
 }
@@ -1927,6 +1930,7 @@ fn destruct() {
             }
             vec![data]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -2127,6 +2131,7 @@ fn create_tangent_space() {
             let geometry = tangent_world(e, c);
             vec![geometry]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -2244,6 +2249,7 @@ fn create_tangent_space_second_shape() {
             }
             vec![geometry]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

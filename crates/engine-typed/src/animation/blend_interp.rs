@@ -678,7 +678,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: Ptr) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a3_7170, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, 0x30u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x30u32)
+        );
     }
     this
 }

@@ -20,8 +20,6 @@ const VTABLE: u32 = 0x0109_750c;
 const OBJECT_SIZE: u32 = 0x30;
 /// `NiBlendInterpolator`'s default constructor (`00a36890`).
 const BLEND_CONSTRUCT: u32 = 0x00a3_6890;
-/// `operator new` (`00aa13e0`, `cdecl (size)`).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 /// `NiQuatTransform::LoadBinary` (`00a38bb0`, `thiscall (transform; stream)`).
 const QUAT_TRANSFORM_LOAD_BINARY: u32 = 0x00a3_8bb0;
 /// `NiStream::m_uiNifFileVersion` (+0xD8, as the PC code reads it) and the first file version that
@@ -55,7 +53,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 /// (`00a36890`) with this class's vtable, then `CopyMembers` (`00a37510`) into it. When the
 /// allocation fails `CopyMembers` still runs, into address 0, and null is the answer.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         typed_call!(
             FAMILY,

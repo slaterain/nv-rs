@@ -492,6 +492,7 @@ fn scalar_deleting_destructor_destroys_the_targets() {
         }
         vec![this, flags]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -636,6 +637,7 @@ fn load_binary_loads_targets_from_new_and_old_files() {
         ])
         .max_cases(1024)
         .setup(load_binary_setup)
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

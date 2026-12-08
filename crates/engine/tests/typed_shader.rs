@@ -43,6 +43,25 @@ const ONE: u32 = 0x3f80_0000;
 const TWO: u32 = 0x4000_0000;
 const HALF: u32 = 0x3f00_0000;
 
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
+
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
@@ -228,7 +247,14 @@ fn stand_ins_all(e: &mut Engine, render: bool, dispatch: bool, draw: bool) {
     // The node allocator, memory manager, operator new, frees and clears.
     e.register(0x0043_a010, |e, _| ret(e.mem.alloc(0xc)));
     e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
-    e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0].max(4))));
+    gamebryo_heap(
+        e,
+        |e, a| {
+            let size = e.mem.u32(a[1]);
+            ret(e.mem.alloc(size.max(4)))
+        },
+        |_, _| ret(0),
+    );
     e.register(0x00aa_4060, |_, _| ret(0));
     // The node pool's lock: taken once more.
     if !dispatch {
@@ -3226,6 +3252,7 @@ fn append_virtual_registers_through_the_typed_slot() {
         set(e, process + 0xc4, w.acc);
         vec![process, w.geometry]
     })
+    .goes_by_address(&[0x00a2_9680])
     .run()
     .assert_same();
 }

@@ -165,6 +165,7 @@ fn factory_builds_the_controller() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -184,6 +185,7 @@ fn clone_copies_the_base_members() {
             e.register(0x00a2_f8a0, |_, _| Ret::default());
             vec![0x100, 0x200]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -407,6 +409,7 @@ fn array_set_up_builds_interpolators_and_links() {
         e.register(0x00a4_2f60, |_, _| Ret::default());
         vec![e.mem.alloc(0x44), case.word(0), case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1420])
     .run()
     .assert_same();
 }
@@ -425,10 +428,10 @@ fn blend_vector_deleting_destructor_handles_arrays_and_singles() {
         let block = e.mem.alloc(4 + count * 0x34);
         e.mem.set_u32(block, count);
         e.register(0x00a3_7170, |_, _| Ret::default());
-        e.register(0x00aa_1490, |_, _| Ret::default());
-        e.register(0x00aa_1460, |_, _| Ret::default());
+        crate::gamebryo_heap(e);
         vec![block + 4, case.word(0)]
     })
+    .family(&engine_typed::crt::CRT)
     .run()
     .assert_same();
 }
@@ -547,6 +550,7 @@ fn scalar_deleting_destructor_deletes_only_with_bit_0() {
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

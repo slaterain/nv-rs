@@ -44,7 +44,6 @@ const ONE: u32 = 0x3f80_0000;
 /// sized free (`00aa1460`, `cdecl(block, size)`) and the `DebugBreak` import (`00fdf0c8`).
 const SHADER_PROPERTY_CONSTRUCT: u32 = 0x00ba_8e50;
 const SHADER_PROPERTY_DESTRUCT: u32 = 0x00ba_a0e0;
-const SIZED_FREE: u32 = 0x00aa_1460;
 const DEBUG_BREAK: u32 = 0x00fd_f0c8;
 
 /// The light list's `RemoveAll` (the draw family's `00b71300`).
@@ -246,14 +245,17 @@ pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     remove_all(e, list);
     e.call(SHADER_PROPERTY_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_FREE, &args![this, 0x7cu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x7cu32)
+        );
     }
     this
 }
 
 /// The clone's allocation (`00aa13e0`, `cdecl(size)`), the shader property's member copy
 /// (`00ba8b10`, `thiscall(this, copy, process)`) and the property's slot +0xc8 (the copy).
-const ALLOCATE: u32 = 0x00aa_13e0;
 const SHADER_PROPERTY_COPY: u32 = 0x00ba_8b10;
 const SLOT_COPY_MEMBERS: u32 = 0xc8;
 
@@ -262,7 +264,11 @@ const SLOT_COPY_MEMBERS: u32 = 0xc8;
 /// allocation fails) made as the constructor makes one (inlined, in the exe's order), then the
 /// shader property's member copy into it and the property's slot +0xc8 with it. Answers the copy.
 pub fn clone(e: &mut Engine, this: Ptr, process: u32) -> u32 {
-    let block = e.call(ALLOCATE, &args![0x7cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x7cu32)
+    );
     if block != 0 {
         e.call(SHADER_PROPERTY_CONSTRUCT, &args![block]);
         e.mem.set_u32(block, VTABLE);

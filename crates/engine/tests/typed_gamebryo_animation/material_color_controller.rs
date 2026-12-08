@@ -92,6 +92,7 @@ fn create_builds_the_controller() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -325,6 +326,7 @@ fn link_object_makes_the_interpolator_of_old_files() {
         );
         vec![this, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -377,6 +379,7 @@ fn create_clone_copies_the_selector() {
         e.mem.set_u16(this + 0x38, case.word(1) as u16);
         vec![this, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -407,6 +410,7 @@ fn scalar_deleting_destructor_releases_and_deletes_on_bit_0() {
         }
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

@@ -70,7 +70,6 @@ const NONE: u16 = 0xff;
 
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const STRCHR: u32 = 0x0043_b9d0;
 const STRRCHR: u32 = 0x00ec_6e30;
 /// The game's log of invalid actions (xNVSE and YUP replace it: by address).
@@ -161,7 +160,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
 pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x005f_22d0, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }

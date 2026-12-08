@@ -13,9 +13,6 @@ use engine_core::ptr::{Field, Ptr};
 use engine_core::x87::{x87_div, x87_load32, x87_quiet_bits, x87_store32};
 use engine_core::{args, typed_call, Engine};
 
-/// The Ni allocator (`cdecl(size)`) and its sized free (`cdecl(block, size)`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-pub(super) const NI_FREE: u32 = 0x00aa_1460;
 /// `CSpeedTreeRT::~CSpeedTreeRT`.
 const SPEED_TREE_DESTRUCT: u32 = 0x00b0_3b30;
 /// The vector constructor iterator with a destructor (`stdcall(array, size, count, constructor,
@@ -222,7 +219,11 @@ pub(super) fn new_object(
     size: u32,
     make: impl FnOnce(&mut Engine, u32) -> u32,
 ) -> u32 {
-    let block = e.call(NI_ALLOCATE, &args![size]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    );
     if block == 0 {
         0
     } else {
@@ -265,7 +266,11 @@ pub(super) fn drop_array(e: &mut Engine, this: Ptr<BSTreeModel>, field: Field<BS
 pub fn delete(e: &mut Engine, this: Ptr<BSTreeModel>, flags: u32) -> Ptr<BSTreeModel> {
     typed_call!(FAMILY, 0x0066_6800, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(NI_FREE, &args![this, 0x50u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x50u32)
+        );
     }
     this
 }
@@ -671,7 +676,11 @@ pub fn construct_pointer(e: &mut Engine, this: Ptr) -> Ptr {
 /// `BSTreeModel::CreateAlphaProperty` (`cdecl`, no words): alpha testing without blending. The exe
 /// sets up the property even when its allocation failed.
 pub fn create_alpha_property(e: &mut Engine) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![0x1cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     let property = if block == 0 {
         0
     } else {

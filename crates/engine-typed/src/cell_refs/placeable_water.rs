@@ -52,8 +52,6 @@ const SLOT_BODY_FLAG: u32 = 0xe4;
 const BODY_FLAG: u32 = 1;
 /// Whether the base object is a water type whose body is the cell's box (`thiscall(form)`, `AL`).
 const BASE_IS_CELL_WATER: u32 = 0x0045_2440;
-/// The game's allocator (`cdecl(size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
 /// `bhkBoxShape`'s constructor (`thiscall(this, half extents, radius)`) and its size.
 const BOX_SHAPE_NEW: u32 = 0x00c9_ddb0;
 const BOX_SHAPE_SIZE: u32 = 0x30;
@@ -209,7 +207,11 @@ fn water_body(e: &mut Engine, me: u32, cinfo: u32, position: u32, rotation: u32)
         havok_members::cinfo_set_rotation(e, Ptr::new(cinfo), Ptr::new(rotation))
     );
     e.mem.set_u32(cinfo + CINFO_FILTER_INFO, WATER_FILTER_INFO);
-    let raw = e.call(ALLOCATE, &args![BODY_SIZE]).u32();
+    let raw = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, BODY_SIZE)
+    );
     let body = if raw != 0 {
         typed_call!(
             FAMILY,
@@ -220,7 +222,11 @@ fn water_body(e: &mut Engine, me: u32, cinfo: u32, position: u32, rotation: u32)
     } else {
         0
     };
-    let raw = e.call(ALLOCATE, &args![COLLISION_SIZE]).u32();
+    let raw = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, COLLISION_SIZE)
+    );
     let collision = if raw != 0 {
         let node = slot_3d(e, me);
         typed_call!(
@@ -241,7 +247,11 @@ fn water_body(e: &mut Engine, me: u32, cinfo: u32, position: u32, rotation: u32)
     )
     .addr();
     if flags == 0 {
-        let raw = e.call(ALLOCATE, &args![BSX_FLAGS_SIZE]).u32();
+        let raw = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, BSX_FLAGS_SIZE)
+        );
         flags = if raw != 0 {
             e.call(BSX_FLAGS_NEW, &args![raw]).u32()
         } else {

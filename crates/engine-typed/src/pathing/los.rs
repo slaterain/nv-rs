@@ -85,8 +85,6 @@ const CLOSEST_NODE_DISTANCE_SQUARED: u32 = 0x209c;
 
 /// `00984230`: the request's target location (here its LOS map holder).
 const REQUEST_TARGET: u32 = 0x0098_4230;
-/// `00aa13e0` (cdecl, a size): an allocation.
-const ALLOCATE: u32 = 0x00aa_13e0;
 /// `00508050`: a float of the target (ST0).
 const TARGET_VALUE: u32 = 0x0050_8050;
 /// `0066b0d0` (`RET 4`): sets a smart pointer.
@@ -259,7 +257,11 @@ pub fn los_build_node_path(
         if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, target)) == 0 {
             return false;
         }
-        let block = e.call(ALLOCATE, &args![0x50u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x50u32)
+        );
         let map = if block != 0 {
             let target = e.call(REQUEST_TARGET, &args![request]).u32();
             let object = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, target));

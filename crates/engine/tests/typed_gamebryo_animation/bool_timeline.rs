@@ -128,6 +128,7 @@ fn bool_timeline_scalar_deleting_destructor() {
         e.mem.set_u32(this + DATA, data);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -166,6 +167,7 @@ fn bool_timeline_create_clone() {
         e.mem.set_u32(this + DATA, data);
         vec![this, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -190,6 +192,7 @@ fn bool_timeline_create_object() {
             e.register(KEY_BASED_CONSTRUCT, |_, _| Ret::default());
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

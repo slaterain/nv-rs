@@ -28,7 +28,6 @@ const MAP_REMOVE: u32 = 0x0040_5430;
 const MAP_CLEAR: u32 = 0x0043_8af0;
 const MAP_FIRST_ITEM: u32 = 0x004b_9ba0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
-const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const RIGID_BODY_IS_ACTIVE: u32 = 0x0056_09b0;
 const NAVMESH_ARRAY_CTOR: u32 = 0x006c_6c60;
 const OBSTACLE_TASK_ADD_OPERATION: u32 = 0x006c_7a30;
@@ -338,7 +337,11 @@ pub fn add_reference_obstacles(e: &mut Engine, this: Ptr, reference: u32) {
         pointer_init(e, array, 0);
         let form_id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
         if !map_get(e, form_id_map, form_id, array) {
-            let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
+            let memory = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x1cu32)
+            );
             let created = if memory != 0 {
                 typed_call!(
                     FAMILY,
@@ -1346,7 +1349,11 @@ pub fn handle_doors_to_add(e: &mut Engine, this: Ptr) -> bool {
             let reference = e.mem.u32(item);
             e.mem.set_u32(reference_slot, reference);
             if e.vcall(reference, REFERENCE_NODE_SLOT, &args![]).u32() != 0 {
-                let memory = e.call(OPERATOR_NEW_SIZED, &args![0x1cu32]).u32();
+                let memory = typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0x1cu32)
+                );
                 let created = if memory != 0 {
                     typed_call!(
                         FAMILY,

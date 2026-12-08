@@ -45,9 +45,6 @@ const COPY_SOURCE: u32 = 0x011a_9420;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_MANAGER_DEALLOCATE: u32 = 0x00aa_4060;
-const NI_ALLOCATE_ARRAY: u32 = 0x00aa_1420;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
-const NI_ARRAY_DELETE: u32 = 0x00aa_1490;
 const VECTOR_CONSTRUCTOR_ITERATOR: u32 = 0x0040_1050;
 /// The task constructor, destructor body and array allocation (`00a56be0`, `00a56c10`,
 /// `00a56ce0`), `NiObject`'s constructor and destructor, and the set's `Realloc`.
@@ -165,7 +162,11 @@ pub fn allocate_task_array(e: &mut Engine, count: u32) -> u32 {
     } else {
         let bytes = count.saturating_mul(TASK_SIZE);
         let bytes = bytes.saturating_add(4);
-        e.call(NI_ALLOCATE_ARRAY, &args![bytes]).u32()
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1420,
+            crate::crt::ni_file::allocate_kind_2(e, bytes)
+        )
     };
     if block == 0 {
         return 0;
@@ -192,7 +193,11 @@ pub fn vector_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> u32 
     if flags & 2 == 0 {
         e.call(TASK_DESTRUCT, &args![this]);
         if flags & 1 != 0 {
-            e.call(NI_SIZED_DELETE, &args![this, TASK_SIZE]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1460,
+                crate::crt::ni_file::free_sized(e, this.addr(), TASK_SIZE)
+            );
         }
         return array;
     }
@@ -210,7 +215,10 @@ pub fn vector_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> u32 
         e.call(NI_OBJECT_DESTRUCT, &args![task]);
     }
     if flags & 1 != 0 {
-        e.call(NI_ARRAY_DELETE, &args![block, TASK_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1490,
+            crate::crt::ni_file::free(e, block); words block, TASK_SIZE);
     }
     block
 }

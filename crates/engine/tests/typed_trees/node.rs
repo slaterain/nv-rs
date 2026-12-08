@@ -28,7 +28,6 @@ const SLOT_SET_SCENE_NODE: u32 = 0x8c;
 
 const TREE_MANAGER: u32 = 0x011d_5c48;
 const ALLOCATE: u32 = 0x00aa_3e40;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 
 /// The constants the trees' code reads, with the exe's values.
 const DOUBLES: &[(u32, f64)] = &[
@@ -124,17 +123,17 @@ pub(super) fn slot(
 /// Makes the `nth` allocation of either allocator fail (counted from 1, none for 0).
 pub(super) fn fail_allocation(e: &mut Engine, nth: u32) {
     let made = e.mem.alloc(4);
-    for (allocator, size) in [(ALLOCATE, 1), (NI_ALLOCATE, 0)] {
-        stand_in(e, allocator, size + 1, move |e, a| {
-            let n = e.mem.u32(made) + 1;
-            e.mem.set_u32(made, n);
-            if n == nth {
-                Ret::default()
-            } else {
-                dirty(e, a[size]).into_ret()
-            }
-        });
-    }
+    let answer = move |e: &mut Engine, size: u32| {
+        let n = e.mem.u32(made) + 1;
+        e.mem.set_u32(made, n);
+        if n == nth {
+            Ret::default()
+        } else {
+            dirty(e, size).into_ret()
+        }
+    };
+    stand_in(e, ALLOCATE, 2, move |e, a| answer(e, a[1]));
+    crate::ni_allocate(e, answer);
 }
 
 /// What the stand-in at `at` logged.

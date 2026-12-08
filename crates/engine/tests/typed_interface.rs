@@ -11486,6 +11486,7 @@ fn map_menu_do_idle_diff() {
     .in_map_world(&[Arg::MapMenu], &[8, 9, 10, 0, 1, 3, 4, 6, 7], 12000)
     .max_cases(96)
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -11845,6 +11846,7 @@ fn map_menu_fn_0079ffb0_diff() {
     ))
     .in_map_world(&[Arg::Byte], &[0, 7, 5], 6000)
     .goes_by_address(NATIVES_BY_ADDRESS)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

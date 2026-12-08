@@ -47,7 +47,6 @@ const PHANTOM_CONSTRUCT: u32 = 0x0056_e550;
 /// The collision filter's next system group, and a filter word's constructor (layer, group, flags).
 const NEXT_SYSTEM_GROUP: u32 = 0x005d_be10;
 const FILTER_CONSTRUCT: u32 = 0x0062_2290;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `bhkWorld`'s `hkpWorld`, an island's bodies and a world's broad phase.
 const WORLD_HAVOK: u32 = 0x0054_1c80;
 const ISLAND_BODIES: u32 = 0x0062_4700;
@@ -606,7 +605,11 @@ pub fn build_walls(e: &mut Engine, this: Ptr<LoadedAreaBound>, cell: u32, bounds
             let word = e.call(FILTER_CONSTRUCT, &args![filter_word, 0u32, group, 0u32]);
             let word = e.mem.u32(word.u32());
             e.mem.set_u32(info, word);
-            let memory = e.call(NI_ALLOCATE, &args![PHANTOM_SIZE]).u32();
+            let memory = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, PHANTOM_SIZE)
+            );
             let phantom = if memory == 0 {
                 0
             } else {

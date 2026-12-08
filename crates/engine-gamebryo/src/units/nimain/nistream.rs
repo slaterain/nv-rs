@@ -402,7 +402,7 @@ fn release(e: &mut Engine, object: u32) {
     }
 }
 
-fn allocate(e: &mut Engine, size: u32) -> u32 {
+fn ni_allocate(e: &mut Engine, size: u32) -> u32 {
     e.call(ALLOCATE, &args![size]).u32()
 }
 
@@ -1032,7 +1032,7 @@ pub fn ni_t_string_template_map_set_value(
             length += 1;
         }
         let size = length.wrapping_add(1);
-        let copy = allocate(e, size);
+        let copy = ni_allocate(e, size);
         e.mem.set_u32(item.addr().wrapping_add(4), copy);
         e.call(STRCPY_S, &args![copy, size, key]);
         e.mem.set_u16(item.addr().wrapping_add(8), value);
@@ -1847,7 +1847,7 @@ fn reset_link_data(e: &mut Engine, this: Ptr<NiStream>) {
 pub fn ni_stream_load_c_string(e: &mut Engine, this: Ptr<NiStream>, out: Ptr) {
     let length = read_u32(e, this) as i32;
     if length > 0 {
-        let text = allocate(e, (length as u32).wrapping_add(1));
+        let text = ni_allocate(e, (length as u32).wrapping_add(1));
         e.mem.set_u32(out.addr(), text);
         read_into(e, this, text, length as u32, 1);
         e.mem.set_u8(text.wrapping_add(length as u32), 0);
@@ -1915,7 +1915,7 @@ pub fn ni_stream_load_fixed_string(e: &mut Engine, this: Ptr<NiStream>, out: Ptr
 pub fn ni_stream_load_c_string_as_fixed_string(e: &mut Engine, this: Ptr<NiStream>, out: Ptr) {
     let length = read_u32(e, this) as i32;
     if length >= 0x400 {
-        let buffer = allocate(e, (length as u32).wrapping_add(1));
+        let buffer = ni_allocate(e, (length as u32).wrapping_add(1));
         read_into(e, this, buffer, length as u32, 1);
         e.mem.set_u8(buffer.wrapping_add(length as u32), 0);
         let old = e.mem.u32(out.addr());
@@ -2286,7 +2286,7 @@ pub fn ni_stream_load_top_level_objects(e: &mut Engine, this: Ptr<NiStream>) {
 /// stores null.
 pub fn ni_stream_load_rtti(e: &mut Engine, this: Ptr<NiStream>) -> bool {
     let count = read_u16(e, this) as u32;
-    let table = allocate(e, count.wrapping_mul(4));
+    let table = ni_allocate(e, count.wrapping_mul(4));
     let mut index = 0u32;
     while index < count {
         let length = read_u32(e, this);
@@ -2370,7 +2370,7 @@ pub fn fn_00a65b00(e: &mut Engine, this: Ptr<NiStream>) -> bool {
     let count = read_u32(e, this);
     fn_00a65140(e, strings, count);
     let longest = read_u32(e, this);
-    let buffer = allocate(e, longest.wrapping_add(1));
+    let buffer = ni_allocate(e, longest.wrapping_add(1));
     let mut counter = 0u32;
     if count != 0 {
         let mut index = 0u32;
@@ -2643,7 +2643,7 @@ pub fn fn_00a660a0(e: &mut Engine) {
         e.mem.set_u32(map, LOADER_MAP_ROOT_VTABLE_109BC84);
         e.mem.set_u32(map.wrapping_add(4), 0x3b);
         e.mem.set_u32(map.wrapping_add(0xc), 0);
-        let buckets = allocate(e, 0xec);
+        let buckets = ni_allocate(e, 0xec);
         e.mem.set_u32(map.wrapping_add(8), buckets);
         let count = e.mem.u32(map.wrapping_add(4));
         e.call(MEMSET, &args![buckets, 0u32, count.wrapping_mul(4)]);
@@ -2718,7 +2718,7 @@ pub fn ni_stream_constructor(e: &mut Engine, this: Ptr<NiStream>) -> Ptr<NiStrea
     put(e, 0x274, REGISTER_MAP_BASE_VTABLE_109BC64);
     put(e, 0x278, 0x25);
     put(e, 0x280, 0);
-    let buckets = allocate(e, 0x94);
+    let buckets = ni_allocate(e, 0x94);
     put(e, 0x27c, buckets);
     e.call(MEMSET, &args![buckets, 0u32, 0x25u32 * 4]);
     put(e, 0x274, REGISTER_MAP_VTABLE_109BD54);
@@ -2861,7 +2861,7 @@ pub fn fn_00a665f0(e: &mut Engine, this: Ptr<NiStream>) {
         e.mem.set_u32(map.addr(), NAME_MAP_ROOT_VTABLE_109BCEC);
         e.set(map, NiTPointerMap::m_uiHashSize, 0x25);
         e.set(map, NiTPointerMap::m_uiCount, 0);
-        let buckets = allocate(e, 0x94);
+        let buckets = ni_allocate(e, 0x94);
         e.set(map, NiTPointerMap::m_ppkHashTable, buckets);
         e.call(MEMSET, &args![buckets, 0u32, 0x25u32 * 4]);
         e.mem.set_u8(map.addr().wrapping_add(MAP_COPY_KEYS), 0);
@@ -2887,7 +2887,7 @@ pub fn fn_00a665f0(e: &mut Engine, this: Ptr<NiStream>) {
             }
         }
         let total = e.get(map, NiTPointerMap::m_uiCount) & 0xffff;
-        let names = allocate(e, total.wrapping_mul(4));
+        let names = ni_allocate(e, total.wrapping_mul(4));
         let hash_size = e.get(map, NiTPointerMap::m_uiHashSize);
         let table = e.get(map, NiTPointerMap::m_ppkHashTable);
         let mut node = 0u32;

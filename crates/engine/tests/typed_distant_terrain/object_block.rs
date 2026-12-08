@@ -14,7 +14,7 @@ use engine_typed::{
     ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
 };
 
-use super::world::{scene_object, shape, storage, World};
+use super::world::{ni_allocator, scene_object, shape, storage, World};
 use crate::world::free_allocation;
 use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
 use crate::world::{
@@ -24,11 +24,7 @@ use engine_typed::distant_terrain::calls::{
     ALPHA_PROPERTY_TYPE, BS_SHADER_MANAGER_GET_SHADER, BS_STREAM_DESTRUCT, BS_STREAM_LOAD,
     BYTE_AT_24, FILE_EXISTS, LOD_OBJECTS_OBJECT, MODEL_LOADER_QUEUE_TEXTURE,
     NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_AV_OBJECT_REMOVE_PROPERTY,
-    NI_OPERATOR_NEW, NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL,
-    QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
-    QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE,
-    SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, TASK_MANAGER_CANCEL_TASK,
-    TASK_PRIORITY, WORLD_GET_CELL_FROM_WORLD_COORD,
+    NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, STREAM_ROOT, TASK_MANAGER_CANCEL_TASK, TASK_PRIORITY, WORLD_GET_CELL_FROM_WORLD_COORD, 
 };
 use engine_typed::distant_terrain::layout::{
     SLOT_AS_SEGMENTED_TRI_SHAPE, SLOT_ATTACH_CHILD, SLOT_CLONE_PROPERTY, SLOT_DETACH_CHILD,
@@ -1816,7 +1812,7 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
         install_prepare_services(e, seen.clone());
         let seed = case.word(0);
         if seed == 6 {
-            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
+            ni_allocator(e, |_, _| 0);
         }
         let mesh = if seed == 1 {
             Ptr::NULL
@@ -1841,11 +1837,11 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
                 }
                 0u32.into_ret()
             });
-            e.register_double(NI_OPERATOR_NEW, move |e, words| {
-                if words[0] == 0x1c && e.get(block, field) == without_property {
+            ni_allocator(e, move |e, size| {
+                if size == 0x1c && e.get(block, field) == without_property {
                     e.set(block, field, with_lod_property);
                 }
-                storage(e, words[0]).into_ret()
+                storage(e, size)
             });
             e.register_double(SHADER_PROPERTY_TYPE, move |e, _| {
                 if e.get(block, field) == with_lod_property {
@@ -1907,6 +1903,7 @@ fn prepares_regular_and_stinger_geometry_when_needed() {
         vec![block.addr()]
     })
     .expect_stops(|case| case.word(0) == 6)
+    .goes_by_address(&[0x00aa_13e0])
     .run();
     report.assert_same();
     assert_eq!(rendered.get(), 18 * report.control_words.len());
@@ -1940,7 +1937,7 @@ fn prepares_stinger_leaf_geometry_and_skips_empty_children() {
         install_prepare_services(e, seen.clone());
         let seed = case.word(0);
         if seed == 4 {
-            e.register(NI_OPERATOR_NEW, |_, _| 0u32.into_ret());
+            ni_allocator(e, |_, _| 0);
         }
         let object = match seed {
             0 => Ptr::NULL,
@@ -1961,6 +1958,7 @@ fn prepares_stinger_leaf_geometry_and_skips_empty_children() {
         vec![block.addr(), object.addr()]
     })
     .expect_stops(|case| case.word(0) == 4)
+    .goes_by_address(&[0x00aa_13e0])
     .run();
     report.assert_same();
     assert_eq!(rendered.get(), 9 * report.control_words.len());

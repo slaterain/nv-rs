@@ -198,6 +198,7 @@ fn convert_path_controller_links_the_interpolator() {
         e.mem.set_u32(old.wrapping_add(0x60), 0x5678);
         vec![old]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

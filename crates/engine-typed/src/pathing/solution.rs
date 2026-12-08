@@ -111,7 +111,6 @@ const SEGMENT_DESTRUCT: u32 = 0x0052_d240;
 const CLAMP: u32 = 0x0053_30e0;
 const LAST_CURRENT_NODE: u32 = 0x006b_05a0;
 const CURRENT_ARRAY_REALLOCATE: u32 = 0x006a_21c0;
-const OPERATOR_DELETE_SIZED: u32 = 0x00aa_1460;
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const SAVE_BYTES: u32 = 0x0086_5e50;
@@ -186,7 +185,11 @@ pub fn scalar_deleting_destructor(
 ) -> Ptr<PathingSolution> {
     typed_call!(FAMILY, 0x006e_7720, destructor(e, this));
     if flags & 1 != 0 {
-        e.call(OPERATOR_DELETE_SIZED, &args![this, SOLUTION_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SOLUTION_SIZE)
+        );
     }
     this
 }

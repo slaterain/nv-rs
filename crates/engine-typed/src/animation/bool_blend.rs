@@ -37,9 +37,6 @@ const BLEND_LOAD_BINARY: u32 = 0x00a3_7980;
 const BLEND_SAVE_BINARY: u32 = 0x00a3_7ec0;
 const BLEND_GET_VIEWER_STRINGS: u32 = 0x00a3_8080;
 const DESTRUCTOR_BODY: u32 = 0x00a3_7170;
-/// The Gamebryo allocator and the sized delete (`00aa13e0`, `00aa1460`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const DELETE: u32 = 0x00aa_1460;
 /// `NiGetViewerString` (`00a7d330`) and its byte form (`00a7d410`); the viewer-string array's
 /// grow (`0096ad30`) and store (`0096ae90`).
 const VIEWER_STRING: u32 = 0x00a7_d330;
@@ -95,7 +92,11 @@ pub fn interpolator_is_correct_type(e: &mut Engine, _this: Ptr, interpolator: Pt
 /// it): a new 0x34-byte object from the Gamebryo allocator with the default `NiBlendInterpolator`
 /// constructor, the class's vtable and the unset bool byte; null when the allocation fails.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let object = e.call(ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -122,7 +123,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

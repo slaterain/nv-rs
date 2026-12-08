@@ -67,6 +67,7 @@ fn animation_bspline_data_scalar_deleting_destructor() {
         e.mem.set_u32(this + 0xc, compact);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

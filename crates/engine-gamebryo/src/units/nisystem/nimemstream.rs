@@ -283,7 +283,7 @@ pub fn fn_00aa2f20(
     let copy = e.call(ALLOCATE, &args![count]).u32();
     e.call(MEMCPY, &args![copy, source, count]);
     e.call(SWAP_COMPONENTS, &args![copy, count, sizes, components]);
-    let written = fn_00aa2dd0(e, this, copy, count);
+    let written = e.call(0x00aa_2dd0, &args![this, copy, count]).u32();
     e.call(FREE, &args![copy]);
     written
 }

@@ -20,7 +20,6 @@ const LIST_CONTAINS: u32 = 0x005f_65d0;
 const ARRAY_ADD: u32 = 0x007c_b2e0;
 const ARRAY_CLEAR: u32 = 0x0084_54f0;
 const MAP_REMOVE: u32 = 0x0040_5430;
-const OPERATOR_NEW_SIZED: u32 = 0x00aa_13e0;
 const OBSTACLE_ARRAY_EMPTY: u32 = 0x006c_6200;
 const FORM_TYPE: u32 = 0x0040_1170;
 const IS_SLIDING_DOOR: u32 = 0x0051_8080;
@@ -434,7 +433,11 @@ pub fn collect_node_obstacles(e: &mut Engine, node: u32, array: u32) -> bool {
             distant_terrain::runs::held_at_10(e, Ptr::new(collision_object))
         );
         if rigid_body != 0 && rigid_body_has_motion_type(e, rigid_body, &[2, 4, 0x0a, 0x14, 0x1c]) {
-            let memory = e.call(OPERATOR_NEW_SIZED, &args![OBSTACLE_DATA_SIZE]).u32();
+            let memory = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, OBSTACLE_DATA_SIZE)
+            );
             let created = if memory != 0 {
                 let memory = Ptr::new(memory);
                 let created: Ptr = typed_call!(

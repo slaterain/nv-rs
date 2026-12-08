@@ -138,6 +138,7 @@ fn av_object_palette_scalar_deleting_destructor_deletes_on_bit_0() {
         let this = e.mem.alloc(0x10);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -641,6 +642,7 @@ fn default_av_object_palette_scalar_deleting_destructor_clears_the_map() {
     })
     .goes_by_address(&[0x00aa_01f0])
     .translation_calls_plainly(&[0x00aa_01f0])
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -984,6 +986,7 @@ fn controller_manager_scalar_deleting_destructor_runs_the_body_and_deletes() {
     })
     .goes_by_address(&[0x00a2_ebb0, 0x00a2_e620, 0x00a2_e460])
     .translation_calls_plainly(&[0x00a2_e620, 0x00a2_e460])
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1021,6 +1024,7 @@ fn controller_manager_construct_with_target_sets_the_target_and_makes_a_palette(
     })
     .goes_by_address(&[0x00a2_ed80])
     .translation_calls_plainly(&[0x00a2_ed80])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1148,6 +1152,7 @@ fn get_temp_blend_sequence_makes_or_reuses_one() {
     })
     .goes_by_address(&[0x00a2_ec90, 0x00a2_e680, 0x00a4_7770])
     .translation_calls_plainly(&[0x00a2_ec90, 0x00a2_e680, 0x00a4_7770])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1300,6 +1305,7 @@ fn controller_manager_register_streamables_registers_sequences_and_palette() {
     })
     .goes_by_address(&[0x00a2_ed80])
     .translation_calls_plainly(&[0x00a2_ed80])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1327,6 +1333,7 @@ fn controller_manager_create_makes_a_manager_or_null() {
     })
     .goes_by_address(&[0x00a2_eed0])
     .translation_calls_plainly(&[0x00a2_eed0])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1403,6 +1410,7 @@ fn controller_manager_create_clone_makes_and_copies_a_manager() {
         0x00a2_e680,
         0x00a4_7770,
     ])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

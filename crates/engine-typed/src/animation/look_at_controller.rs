@@ -19,7 +19,7 @@ use engine_core::ptr::Ptr;
 use engine_core::x87::{
     x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
 };
-use engine_core::{args, Engine};
+use engine_core::{args, typed_call, Engine};
 
 /// `NiLookAtController::ms_RTTI` (the class's `NiRTTI` record).
 const NI_LOOK_AT_CONTROLLER_RTTI: u32 = 0x011f_3f98;
@@ -46,8 +46,6 @@ const TIME_CONTROLLER_PROCESS_CLONE: u32 = 0x00a6_d0c0;
 const TIME_CONTROLLER_LOAD_BINARY: u32 = 0x00a6_d5e0;
 const TIME_CONTROLLER_SAVE_BINARY: u32 = 0x00a6_d730;
 const TIME_CONTROLLER_GET_VIEWER_STRINGS: u32 = 0x00a6_d830;
-/// The sized delete (`00aa1460`, `(this, size)`) of a deleting destructor.
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiStream::GetObjectFromLinkID` (`00a63430`) and `00a645b0` (thiscall on the stream); the
 /// stream's `SaveLinkID` (virtual slot `0x30`); the clone map's lookup (`00a53c30`, `(key,
 /// &value)`); `00aa13e0` (cdecl, one word): allocates from the Ni allocator.
@@ -55,7 +53,6 @@ const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 const STREAM_READ_LINK_ID: u32 = 0x00a6_45b0;
 const SLOT_SAVE_LINK_ID: u32 = 0x30;
 const CLONE_MAP_GET_AT: u32 = 0x00a5_3c30;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// Virtual slots on other objects: `RegisterStreamables` (`0x54`) and `IsEqual` (`0x5c`).
 const SLOT_REGISTER_STREAMABLES: u32 = 0x54;
 const SLOT_IS_EQUAL: u32 = 0x5c;
@@ -425,7 +422,11 @@ fn copy_look_at_flags(e: &mut Engine, source: u32, copy: u32) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, NI_LOOK_AT_CONTROLLER_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_LOOK_AT_CONTROLLER_SIZE)
+        );
     }
     this
 }
@@ -436,9 +437,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// vtable, no look-at object, flags 0), `NiTimeController`'s member copy (`00a6cfe0`, also
 /// for a null clone, as the exe does), the flags and the look-at object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LOOK_AT_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LOOK_AT_CONTROLLER_SIZE)
+    );
     if object != 0 {
         e.call(TIME_CONTROLLER_CONSTRUCT, &args![object]);
         let flags = e.mem.u16(object.wrapping_add(TIME_FLAGS));
@@ -461,9 +464,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
 /// runs the `NiTimeController` constructor, clears the flags and flag bit 6 of the time
 /// flags, stores the vtable and clears the look-at object. Returns it, or 0.
 pub fn create_object(e: &mut Engine) -> u32 {
-    let object = e
-        .call(NI_ALLOCATE, &args![NI_LOOK_AT_CONTROLLER_SIZE])
-        .u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_LOOK_AT_CONTROLLER_SIZE)
+    );
     if object == 0 {
         return 0;
     }

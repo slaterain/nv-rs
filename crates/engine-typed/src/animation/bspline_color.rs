@@ -22,9 +22,6 @@ use engine_core::{args, typed_call, Engine};
 /// destructor frees.
 const VTABLE: u32 = 0x0109_9d3c;
 const OBJECT_SIZE: u32 = 0x34;
-/// The allocator and the sized delete (`cdecl`: `(size)`, `(block, size)`).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// The base `NiBSplineInterpolator`'s constructor (`00a57f20`), destructor body (`00a57f80`),
 /// member copy (`00a57fd0`), `RegisterStreamables` (`00a57e50`), `IsEqual` (`00a57e90`),
 /// `LoadBinary` (`00a58080`), `SaveBinary` (`00a58160`) and `GetViewerStrings` (`00a58200`).
@@ -95,7 +92,11 @@ fn set_up(e: &mut Engine, object: u32, handle: u32) {
 /// fails), the base constructor with no data and no basis data, then [`set_up`] with the handle
 /// 0xFFFF.
 fn new_color(e: &mut Engine) -> u32 {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }
@@ -185,7 +186,11 @@ pub fn construct(e: &mut Engine, this: Ptr, data: u32, handle: u32, basis_data: 
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

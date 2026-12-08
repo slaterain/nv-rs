@@ -66,9 +66,6 @@ const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
 /// The compiler's array constructor iterator (`stdcall`, (array, element size, count,
 /// constructor)).
 const VECTOR_CONSTRUCT: u32 = 0x0040_1050;
-/// `operator new` (`cdecl`, the size) and the sized delete (`cdecl`, (block, size)).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiExtraData`'s constructor (`00a7b2e0`), destructor body (`00a7b300`), member copy
 /// (`00a7b330`, (clone, cloning process)), `RegisterStreamables` (`00a7b290`, a bool),
 /// `SaveBinary` (`00a7b2c0`), `LoadBinary` (`00a7b4a0`) and `GetViewerStrings`
@@ -225,7 +222,11 @@ pub fn text_key_construct(e: &mut Engine, this: Ptr) -> Ptr {
 /// that succeeds, the `NiExtraData` constructor, the class's vtable, no keys. Answers the
 /// object, or null.
 pub fn create(e: &mut Engine) -> Ptr<NiTextKeyExtraData> {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -378,7 +379,11 @@ pub fn create_clone(
     this: Ptr<NiTextKeyExtraData>,
     cloning_process: Ptr,
 ) -> Ptr<NiTextKeyExtraData> {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block != 0 {
         e.call(EXTRA_DATA_CONSTRUCT, &args![block]);
         e.mem.set_u32(block, VTABLE);
@@ -438,7 +443,11 @@ pub fn scalar_deleting_destructor(
 ) -> Ptr<NiTextKeyExtraData> {
     e.call(0x00a4_6d50, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
