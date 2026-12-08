@@ -102,11 +102,14 @@ fn counted(e: &mut Engine, at: u32) -> Ret {
     Ret::default()
 }
 
-/// The counters, and `_invalid_parameter_noinfo` and the length error's throw counting.
+/// The counters, `_invalid_parameter_noinfo` and the length error's throw counting, and the length
+/// error's text.
 fn counters(e: &mut Engine) {
     e.map(COUNTERS, 0x1000);
     e.register(0x00ec_7c56, |e, _| counted(e, COUNTERS));
     e.register(0x00ec_7894, |e, _| counted(e, COUNTERS + 4));
+    e.map(0x0101_7000, 0x1000);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
 }
 
 /// A colour's words: floats, a NaN, a negative zero and a subnormal among them (copied as words).
@@ -374,6 +377,7 @@ fn facegen_colours_insert() {
         colours::insert_n(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .family(&leaf::LEAVES)
     .ignore_calls(&IN_PLACE)
     .inputs(&INSERT_INPUTS)
     .setup(|e, case: &Case| insert_words(e, case.word(0), case.word(1), case.word(3), case.word(2)))
@@ -384,6 +388,7 @@ fn facegen_colours_insert() {
         colours::insert(Ptr, u32, u32, u32, u32)
     ))
     .family(&facegen::FACEGEN)
+    .family(&leaf::LEAVES)
     .ignore_calls(&IN_PLACE)
     .inputs(&[
         Input::Of(&[4, 0, 5]),
