@@ -29,6 +29,7 @@ const K_NI_ANSWER: u32 = 9;
 const K_FTELL: u32 = 10;
 const K_FIND: u32 = 11;
 const K_OPEN_FILE: u32 = 12;
+const K_CHUNKS: u32 = 13;
 /// The heap the allocation stand-in hands out.
 const HEAP: u32 = 0x0320_0000;
 const HEAP_SIZE: u32 = 0x10000;
@@ -39,6 +40,11 @@ const WRITE_FN: u32 = 0x00ff_1104;
 /// `.rdata`'s seek origins and `.data`'s fallback buffer size, as the exe holds them.
 const SEEK_WORDS: u32 = 0x010a_2480;
 const FALLBACK: u32 = 0x011a_cff8;
+/// `__security_cookie`, which `00aff640`'s frame holds XORed with `EBP` after its local.
+const SECURITY_COOKIE: u32 = 0x011c_16bc;
+/// Where the `BSStringT<char>` set and append stand-ins copy each part they are handed.
+const CHUNKS: u32 = KNOBS + 0x1000;
+const NARROW_CHUNK: u32 = 0x104;
 const FILL: u32 = 0x6b6b_6b6b;
 const BSFILE_SIZE: u32 = 0x158;
 
@@ -80,6 +86,14 @@ fn allocate(e: &mut Engine, _: &[u32]) -> Ret {
     ret(block)
 }
 
+/// Copies the part `a[1]` hands to the next place in [`CHUNKS`]; answers the string.
+fn keep_chunk(e: &mut Engine, a: &[u32]) -> u32 {
+    let at = knob(e, K_CHUNKS);
+    copy(e, at, a[1], NARROW_CHUNK);
+    set_knob(e, K_CHUNKS, at + NARROW_CHUNK);
+    a[0]
+}
+
 fn length(e: &Engine, at: u32, width: u32) -> u32 {
     let mut n = 0;
     while if width == 2 {
@@ -101,7 +115,7 @@ fn copy(e: &mut Engine, to: u32, from: u32, n: u32) {
 
 /// Every stand-in, the knobs and the exe's constants.
 fn stand_ins(e: &mut Engine) {
-    e.map(KNOBS, 0x1000);
+    e.map(KNOBS, 0x3000);
     e.map(HEAP, HEAP_SIZE);
     for i in 0..HEAP_SIZE / 4 {
         e.mem.set_u32(HEAP + 4 * i, 0x5a5a_5a5a);
@@ -113,6 +127,9 @@ fn stand_ins(e: &mut Engine) {
     }
     e.map(FALLBACK & !0xfff, 0x1000);
     e.mem.set_u32(FALLBACK, 0x0001_0000);
+    e.map(SECURITY_COOKIE & !0xfff, 0x1000);
+    e.mem.set_u32(SECURITY_COOKIE, 0xbb40_e64e);
+    set_knob(e, K_CHUNKS, CHUNKS);
     // Slots: +0x18 name, +0x1c GetFileSize, +0x20 Open, +0x28 size, +0x44 ReadF, +0x48 WriteF.
     e.register(SLOTS + 0x18, |e, _| ret(knob(e, K_SOURCE)));
     e.register(SLOTS + 0x1c, |e, _| ret(knob(e, K_FILE_SIZE)));
@@ -206,9 +223,9 @@ fn stand_ins(e: &mut Engine) {
         e.mem.set_u8(a[0], b);
         ret(0)
     });
-    // BSStringT<char>'s set and append.
-    e.register(0x0040_37f0, |_, a| ret(a[0]));
-    e.register(0x0040_4820, |_, a| ret(a[0]));
+    // BSStringT<char>'s set and append, each keeping the whole part with its terminator.
+    e.register(0x0040_37f0, |e, a| ret(keep_chunk(e, a)));
+    e.register(0x0040_4820, |e, a| ret(keep_chunk(e, a)));
 }
 
 /// A `BSFile` filled with 0x6b over the stand-ins' vtable, its stream functions the stand-ins.

@@ -147,9 +147,9 @@ pub fn get_file(e: &mut Engine, path: Ptr, mode: u32, passed: u32) -> u32 {
 
 // Typed from 00afdf20
 /// `FileFinder::GetFile_ov2` (cdecl: path, mode, passed, types): a file object for `path`, or
-/// null (also with no finder). Mode 1 makes a `BSFile` without opening it; other modes look the
-/// path up ([`find`]): from the archive manager for an archived one, a `BSFile` opened through
-/// vtable +0x20 for a loose one (the exe calls the slot even on a null file).
+/// null (also with no finder). Mode 1 makes a `BSFile` with no lookup and no open through vtable
+/// +0x20 (its constructor still opens a short name); other modes look the path up ([`find`]):
+/// from the archive manager for an archived one, a `BSFile` opened through vtable +0x20 for a loose one (the exe calls the slot even on a null file).
 pub fn get_file_ov2(e: &mut Engine, path: Ptr, mode: u32, passed: u32, types: u32) -> u32 {
     let finder = e.global::<u32>(FILE_FINDER);
     if finder == 0 {
@@ -438,7 +438,7 @@ fn fold(hash: u32, character: u32) -> u32 {
 
 // Typed from 00afd4e0
 /// Cdecl (name, extension or null, out): the 8-byte hash of a name. Byte 3 is the lower-cased
-/// first character, byte 2 the length (capped at a byte), bytes 1 and 0 the last two characters,
+/// first character, byte 2 the length's low byte, bytes 1 and 0 the last two characters,
 /// +4 the fold of the middle ones plus the extension's; bit 7 of bytes 3, 0 and 1 get the index
 /// of the extension in the table at `011acfbc` (its first word compared). The exe's branch for
 /// names of five or more characters ends in `XOR EAX,EAX; JZ` and never runs, so it is absent.

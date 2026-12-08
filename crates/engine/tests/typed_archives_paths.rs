@@ -32,6 +32,8 @@ const STRLEN: u32 = 0x00ec_6130;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const STRNCMP: u32 = 0x00ec_8a19;
 const ALLOCATE: u32 = 0x00aa_3e40;
+const ARRAY_REMOVE: u32 = 0x00af_ea20;
+const ARRAY_ADD: u32 = 0x007c_b2e0;
 /// A finder's vtable and its slot +4's stand-in (past `.text`).
 const FINDER_VTABLE: u32 = 0x0300_1000;
 const FINDER_ASK: u32 = 0x00ff_2000;
@@ -125,6 +127,30 @@ fn stand_ins(e: &mut Engine, seed: u32) {
             }
         }
         0u32.into_ret()
+    });
+}
+
+/// The list's base array remove (`00afea20`: index `a[1]`, count `a[2]`) and add (`007cb2e0`:
+/// the word at `a[1]`), which move the entries of `+4` and keep the count at `+8` as the exe's do.
+fn array_stand_ins(e: &mut Engine) {
+    e.register_double(ARRAY_REMOVE, |e, a| {
+        let (this, index, removed) = (a[0], a[1], a[2]);
+        let storage = e.mem.u32(this + 4);
+        let count = e.mem.u32(this + 8);
+        for i in index..count - removed {
+            let next = e.mem.u32(storage + 4 * (i + removed));
+            e.mem.set_u32(storage + 4 * i, next);
+        }
+        e.mem.set_u32(this + 8, count - removed);
+        e.mem.u32(slot(5)).into_ret()
+    });
+    e.register_double(ARRAY_ADD, |e, a| {
+        let storage = e.mem.u32(a[0] + 4);
+        let count = e.mem.u32(a[0] + 8);
+        let word = e.mem.u32(a[1]);
+        e.mem.set_u32(storage + 4 * count, word);
+        e.mem.set_u32(a[0] + 8, count + 1);
+        count.into_ret()
     });
 }
 
@@ -258,6 +284,7 @@ fn list_destruct() {
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Flag])
         .setup(|e, case| {
             stand_ins(e, case.word(0));
+            array_stand_ins(e);
             let this = filled(e, 0x10);
             let count = case.word(0);
             let storage = filled(e, 4 * count.max(1));
@@ -279,6 +306,7 @@ fn list_destruct() {
 fn the_destructor_frees_every_path() {
     let mut e = Engine::new();
     stand_ins(&mut e, 0);
+    array_stand_ins(&mut e);
     let this = filled(&mut e, 0x10);
     let storage = filled(&mut e, 12);
     e.mem.set_u32(this + 4, storage);
@@ -287,6 +315,7 @@ fn the_destructor_frees_every_path() {
     e.call(0x00af_dcf0, &[this]);
     assert_eq!(calls(&e, 0x00aa_4060), 3);
     assert_eq!(calls(&e, 0x00af_ea20), 3);
+    assert_eq!(e.mem.u32(this + 8), 0);
 }
 
 /// The paths `00afdda0` is given: null, one without and one with a trailing backslash, one
@@ -308,7 +337,11 @@ fn list_add() {
                 }
                 at.into_ret()
             });
+            array_stand_ins(e);
             let this = filled(e, 0x10);
+            let storage = filled(e, 0x10);
+            e.mem.set_u32(this + 4, storage);
+            e.mem.set_u32(this + 8, 1 + case.word(1));
             let which = case.word(0) as usize;
             if which == 0 {
                 return vec![this, 0];

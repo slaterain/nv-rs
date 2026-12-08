@@ -387,9 +387,14 @@ pub fn fn_00aff640(e: &mut Engine, this: Ptr<BSFile>, string: u32, limit: u32) -
     if e.get(ni_file(this), NiFile::m_pFile) == 0 {
         e.vcall(this.addr(), OPEN_SLOT, &args![0u32, 0u32]);
     }
-    e.with_stack(0x20c, |e, locals| {
+    // The frame from `EBP - 0x21c`: the character, the 0x104-character local and the /GS
+    // cookie at `EBP - 0x10`, which a full local runs into as it has no terminator. `EBP` is
+    // taken as `character + 0x21c`; the exe's own `EBP` differs.
+    e.with_stack(0x210, |e, locals| {
         let character = locals.addr();
         let text = character + 4;
+        let cookie = e.mem.u32(0x011c_16bc) ^ character.wrapping_add(0x21c);
+        e.mem.set_u32(character + 0x20c, cookie);
         let mut index = 0u32;
         let mut handed = 0u32;
         let mut read = 0u32;
@@ -1217,6 +1222,7 @@ mod n083_tests {
     #[test]
     fn wide_string_is_read_up_to_its_end_or_the_limit() {
         let mut e = Engine::new();
+        e.map(0x011c_1000, 0x1000);
         let this = file(&mut e, wide("hi\0rest"));
         e.register(WIDE_STRING_SET, |_, _| Ret::default());
         let string = e.mem.alloc(8);
@@ -1238,6 +1244,27 @@ mod n083_tests {
         });
         assert_eq!(e.call(0x00af_f640, &args![this, string, 2u32]).u32(), 2);
         assert_eq!(calls_to(&e, OPEN), vec![vec![this.addr(), 0, 0]]);
+    }
+
+    #[test]
+    fn a_full_wide_local_is_followed_by_the_cookie_not_a_terminator() {
+        let mut e = Engine::new();
+        e.map(0x011c_1000, 0x1000);
+        e.mem.set_u32(0x011c_16bc, 0xbb40_e64e);
+        let this = file(&mut e, wide(&"a".repeat(0x105)));
+        let string = e.mem.alloc(8);
+        let after = Rc::new(RefCell::new(Vec::new()));
+        let seen = after.clone();
+        e.register_double(WIDE_STRING_SET, move |e, w| {
+            assert_eq!(e.mem.u16(w[1] + 2 * 0x103), u16::from(b'a'));
+            let character = w[1] - 4;
+            let cookie = e.mem.u32(w[1] + 2 * 0x104);
+            seen.borrow_mut().push(cookie ^ (character + 0x21c));
+            Ret::default()
+        });
+        e.register(0x00b0_0120, |_, _| Ret::default());
+        e.call(0x00af_f640, &args![this, string, 0x1000u32]);
+        assert_eq!(*after.borrow(), [0xbb40_e64e]);
     }
 
     #[test]

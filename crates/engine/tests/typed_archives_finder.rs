@@ -46,6 +46,8 @@ const DEALLOCATE: u32 = 0x00aa_4060;
 /// the test points at [`OPEN`].
 const BSFILE_OPEN_SLOT: u32 = 0x010a_4764 + 0x20;
 const BSFILE_SIZE: u32 = 0x158;
+const NI_FILE_CONSTRUCT: u32 = 0x00aa_14b0;
+const BSFILE_OPEN: u32 = 0x00af_f300;
 const LIST_SIZE: u32 = 8;
 const ARCHIVE_GET_FILE: u32 = 0x00af_5fa0;
 const PATTERN_STAR: u32 = 0x010a_46bc;
@@ -184,6 +186,17 @@ fn stand_ins(e: &mut Engine) {
     e.register(LIST_DESTRUCTOR, |e, a| {
         e.mem.set_u32(a[0], 0x0d0d_0d0d);
         ret(0)
+    });
+    // The constructor's callees: `NiFile`'s constructor and `BSFile::Open`, which mode 1's
+    // constructor calls for a short name.
+    e.register(NI_FILE_CONSTRUCT, |e, a| {
+        e.mem.set_u32(a[0] + 4, 0x0c00_0000 + a[0]);
+        ret(a[0])
+    });
+    e.register(BSFILE_OPEN, |e, a| {
+        e.mem.set_u32(a[0] + 0x24, 0x0f00_0000 + (a[1] << 8) + a[2]);
+        e.mem.set_u8(a[0] + 0x30, a[2] as u8 ^ 0x5a);
+        ret(1)
     });
     e.register(OPEN, |e, a| {
         e.mem.set_u32(a[0] + 0xc, 0x0e00_0000 + a[1] + a[2]);
@@ -375,12 +388,7 @@ fn get_file_world(e: &mut Engine, case: &Case) -> u32 {
     }
     e.mem.set_u32(ARCHIVE_ANSWER, case.word(2));
     e.mem.set_u32(LOOSE_TEST_ANSWER, 1);
-    // Mode 1's constructor opens the file through the kernel, which the test cannot stand in
-    // for (the constructor is this family's own): its allocation fails, so null is compared.
-    e.mem.set_u32(
-        ALLOCATION_WORKS,
-        case.word(3) & u32::from(case.word(1) != 1),
-    );
+    e.mem.set_u32(ALLOCATION_WORKS, case.word(3));
     search_paths(e, 1);
     text(e, if case.word(4) == 1 { b"ok.x" } else { b"no.x" })
 }
@@ -401,7 +409,8 @@ const GET_FILE_INPUTS: &[Input] = &[
     Input::Flag,
 ];
 
-/// `00afdf20`: no finder, mode 1, archived, loose, missing, a failed allocation.
+/// `00afdf20`: no finder, mode 1 (its `BSFile` made and opened by the constructor), archived,
+/// loose, missing, a failed allocation.
 #[test]
 fn get_file_ov2() {
     Diff::new(entry!(0x00af_df20, finder::get_file_ov2(Ptr, u32, u32, u32) -> u32))

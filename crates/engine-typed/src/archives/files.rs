@@ -105,6 +105,12 @@ const UPDATE_MODE: u32 = 1;
 /// The wide read's local: 0x104 characters; the narrow one's: 0x103 characters and a terminator.
 const WIDE_PART: u32 = 0x104;
 const NARROW_PART: u32 = 0x103;
+/// `00aff640`'s frame from `EBP - 0x21c`: the character, the local (+4) and the /GS cookie
+/// (+0x20c, `EBP - 0x10`), which a full local runs into as it has no terminator.
+const WIDE_FRAME: u32 = 0x210;
+const WIDE_COOKIE: u32 = 0x20c;
+/// `__security_cookie`, which the frame's cookie holds XORed with `EBP`.
+const SECURITY_COOKIE: u32 = 0x011c_16bc;
 
 /// `00b003c0`'s frame, a block for `EBP - 0x174`: the `WIN32_FIND_DATAA` (+4, `ftLastWriteTime`
 /// at +0x18), the local `SYSTEMTIME` (+0x148), the UTC one (+0x158) and the `FILETIME` (+0x16c).
@@ -389,9 +395,12 @@ fn write_through_pointer(e: &mut Engine, t: u32, buffer: u32, size: u32) -> u32 
 pub fn read_wide(e: &mut Engine, this: Ptr, string: u32, limit: u32) -> u32 {
     let t = this.addr();
     open_if_closed(e, t);
-    e.with_stack(0x20c, |e, locals| {
+    e.with_stack(WIDE_FRAME, |e, locals| {
         let character = locals.addr();
         let text = character + 4;
+        // `EBP` is taken as the guest frame's `character + 0x21c`; the exe's own `EBP` differs.
+        let cookie = e.mem.u32(SECURITY_COOKIE) ^ character.wrapping_add(0x21c);
+        e.mem.set_u32(character + WIDE_COOKIE, cookie);
         let mut index = 0u32;
         let mut handed = 0u32;
         let mut read = 0u32;
