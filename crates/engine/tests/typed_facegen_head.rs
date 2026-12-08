@@ -592,6 +592,8 @@ fn facegen_head_apply_coordinate_texturing() {
         head::apply_coordinate_texturing(Ptr<_>, u32, u32, u32) -> bool
     ))
     .family(&leaf::LEAVES)
+    // The iterator's pre-step, run in `facegen_model_strided_and_iterators`.
+    .goes_by_address(&[0x0065_cf90])
     .ignore_calls(&TINT_IGNORED)
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6]),

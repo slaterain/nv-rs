@@ -341,7 +341,9 @@ fn world(e: &mut Engine) {
     // The iterator tag: the top byte of the `ECX` its caller leaves.
     e.register(0x0065_e750, |_, a| ret(a[0] >> 24));
     // The semaphore's imports.
-    e.register(0x00fd_f0b4, |_, a| ret(0x770 + a[1] + (a[2] << 8)));
+    e.register(0x00fd_f0b4, |_, a| {
+        ret(0x770u32.wrapping_add(a[1]).wrapping_add(a[2] << 8))
+    });
     e.register(0x00fd_f07c, |_, a| ret(a[0] ^ 1));
     // The rest: notes.
     for at in [

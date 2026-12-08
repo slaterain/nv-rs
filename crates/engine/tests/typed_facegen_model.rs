@@ -71,6 +71,8 @@ const SET_DATA: u32 = TEST + 0xf10;
 const MESH_NAMES: u32 = 0x0119_b734;
 const MODEL_LOADER: u32 = 0x011c_3b3c;
 const TES: u32 = 0x011d_ea10;
+/// The `".egt"` the mesh's name takes in `0065a840` (`.rdata`).
+const EGT_EXTENSION: u32 = 0x0106_5b90;
 /// The geometry's vertex count each case's model has.
 const V: u32 = 5;
 
@@ -127,6 +129,8 @@ fn world(e: &mut Engine) {
     e.map(0x0119_b000, 0x1000);
     e.map(0x011c_3000, 0x1000);
     e.map(0x011d_e000, 0x1000);
+    e.map(0x0106_5000, 0x1000);
+    e.mem.write(EGT_EXTENSION, b".egt\0");
     e.mem.set_u32(MESH_NAMES, NAME_KIND_0);
     e.mem.set_u32(MESH_NAMES + 4, NAME_KIND_1);
     e.mem.set_u32(MODEL_LOADER, 0x0300_0200);
