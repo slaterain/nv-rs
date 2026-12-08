@@ -916,8 +916,9 @@ fn cleanup_expired_data_diff() {
     .family(&leaf::LEAVES)
     .family(&engine_typed::cell_refs::CELL_REFS)
     // The flag compare (`00822510`) is the scene family's, and the interior test (`00425fd0`) the
-    // world space getter asks the game update family's, off here: by address on both sides.
-    .goes_by_address(&[0x0082_2510, 0x0042_5fd0])
+    // world space getter asks the game update family's, off here; the float round (`00406d90`) is
+    // ours: by address on both sides.
+    .goes_by_address(&[0x0082_2510, 0x0042_5fd0, 0x0040_6d90])
     // The expiry queue: its construction, inserts, finds, flush and destruction.
     .ignore_calls(&[0x0084_b8b0, IN_PLACE[0], IN_PLACE[1]])
     .inputs(&[Input::Of(&[0, 1])])
