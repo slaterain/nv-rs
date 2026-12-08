@@ -12,8 +12,9 @@
 //! own: `_invalid_parameter_noinfo`, `_CxxThrowException` (it returns here, as the translations go
 //! on after it), the exceptions' and the length error's string constructors, the memory manager's
 //! allocation (from the test heap; nothing past 1 MB) and free, and `memmove_s` (a move of at most
-//! 64 KB that fits its destination, else nothing). Page 0 is mapped, so an iterator without a
-//! proxy reads its container's fields there as the exe does.
+//! 64 KB that fits its destination, else nothing). Page 0 is mapped only in the cases that hand the
+//! code a null proxy, container or destination ([`null_page`]): the exe reads and writes through it
+//! there as the translations do, and without it both stop alike.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -40,9 +41,15 @@ fn counted(e: &mut Engine, at: u32) -> Ret {
     Ret::default()
 }
 
-/// The stand-ins and page 0.
-fn world(e: &mut Engine) {
+/// Page 0, for a case that hands the code a null proxy, container or destination: the exe reads
+/// and writes through it there as the translations do. Mapped nowhere else, so a native that
+/// reads through a null the exe never reads stops.
+fn null_page(e: &mut Engine) {
     e.map(0, 0x1000);
+}
+
+/// The stand-ins.
+fn world(e: &mut Engine) {
     e.map(COUNTERS, 0x1000);
     e.register(0x00ec_7c56, |e, _| counted(e, COUNTERS));
     e.register(0x00ec_7894, |e, _| counted(e, COUNTERS + 4));
@@ -127,6 +134,9 @@ const STATE: Input = Input::Of(&[2, 0, 1, 3, 4, 5, 6, 7]);
 /// A vector of `bytes`-sized elements in the state `state`.
 fn vector(e: &mut Engine, bytes: u32, state: u32) -> u32 {
     let (size, capacity, proxy) = STATES[state as usize];
+    if !proxy {
+        null_page(e);
+    }
     let this = e.mem.alloc(0x18);
     let back = e.mem.alloc(4);
     e.mem.set_u32(back, this);
@@ -180,7 +190,10 @@ fn mesh_vectors_iterators() {
         .setup(|e, case: &Case| {
             world(e);
             let vector = match case.word(0) {
-                8 => 0,
+                8 => {
+                    null_page(e);
+                    0
+                }
                 state => vector(e, WORDS, state),
             };
             let (first, last) = if vector == 0 {
@@ -426,7 +439,10 @@ fn span(e: &mut Engine, case: &Case, bytes: u32, backward: bool) -> (u32, u32, u
         (1, true) => last.wrapping_add(bytes),
         (2, false) => first - bytes,
         (2, true) => last.wrapping_sub(bytes),
-        (_, false) => 0,
+        (_, false) => {
+            null_page(e);
+            0
+        }
         (_, true) => apart,
     };
     (first, last, destination)
@@ -672,7 +688,12 @@ fn fill(e: &mut Engine, case: &Case, bytes: u32) -> (u32, u32, u32) {
     world(e);
     let block = e.mem.alloc(0x200);
     pattern(e, block, 0x200, 5);
-    let destination = if case.word(2) == 0 { block + 0x40 } else { 0 };
+    let destination = if case.word(2) == 0 {
+        block + 0x40
+    } else {
+        null_page(e);
+        0
+    };
     let value = match case.word(1) {
         0 => block + 0x180,
         1 => destination + bytes,
