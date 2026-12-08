@@ -267,7 +267,8 @@ fn manager(e: &mut Engine, count: u32, length: u32, pattern: u32) -> u32 {
 
 /// The doubles of a statistic's set: the entry's matrix (`006587a0`: the entry's words into the
 /// stack matrix), its product with the difference (`00658260`), the add into the block
-/// (`006586c0`, noted) and the destructor (`00449680`, counted).
+/// (`006586c0`, noted) and the destructor (`00449680`, counted; the face family's since #1485, it goes
+/// by address here, where the test names no face family).
 fn statistic_doubles(e: &mut Engine) {
     e.register(0x0065_87a0, |e, a| {
         for word in 0..8 {
@@ -387,7 +388,13 @@ fn facegen_coords_set_statistic() {
         coords::set_statistic(u32, u32, u32, u32, f32)
     ))
     .family(&leaf::LEAVES)
-    .goes_by_address(&[0x0065_1b30, 0x0065_7a30, 0x0065_2230, 0x0065_7a50])
+    .goes_by_address(&[
+        0x0065_1b30,
+        0x0065_7a30,
+        0x0065_2230,
+        0x0065_7a50,
+        0x0044_9680,
+    ])
     .translation_calls_plainly(&[0x0065_2230])
     .inputs(&[
         Input::Flag,

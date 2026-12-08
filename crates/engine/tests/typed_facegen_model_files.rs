@@ -1341,6 +1341,8 @@ fn facegen_model_files_statistic_deleting_destructor() {
 #[test]
 fn facegen_model_files_statistic_destructor() {
     Diff::new(entry!(0x0065_93e0, model_files::statistic_destructor(Ptr)))
+        // The matrix destructor (`00449680`, the face family's) goes by address to its double.
+        .goes_by_address(&[0x0044_9680])
         .inputs(&[Input::Of(&[0])])
         .setup(|e, _: &Case| {
             vector_doubles(e);

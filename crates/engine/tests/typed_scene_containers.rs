@@ -6,9 +6,9 @@
 //! the index boundaries, counted objects behind `NiPointer`s, and a character proxy or none. What
 //! stands in: the memory manager's allocate and free, the `NiTMallocInterface` and `NiTNewInterface`
 //! allocators and release, the large array's `SetAtGrow`, the list's head insert, the destructor
-//! bodies with no native version, the simple array's set-up and its element clean-up and free, the
-//! proxy's lock, `004a3a40`, `NiTArray::SetSize` and the `NiPointer` compare `00631820`. The C
-//! runtime's exit table runs as itself ([`exit_fixture`]).
+//! bodies with no native version, the simple array's set-up and its element clean-up and free,
+//! `004a3a40`, `NiTArray::SetSize` and the `NiPointer` compare `00631820`. The C runtime's exit table
+//! and the proxy's lock (`00a29680`, an empty body) run as themselves ([`exit_fixture`]).
 
 use engine as _;
 use engine_core::prelude::*;
@@ -37,7 +37,6 @@ const BODIES: [u32; 3] = [0x0045_d930, 0x0045_d950, 0x0046_4f40];
 const SIMPLE_ARRAY_SET_UP: u32 = 0x0049_f990;
 const DESTROY_ELEMENTS: u32 = 0x0072_ba80;
 const FREE_BUFFER: u32 = 0x006a_8500;
-const PROXY_LOCK: u32 = 0x00a2_9680;
 const LIST_COUNT_OR_ZERO: u32 = 0x004a_3a40;
 const SET_SIZE: u32 = 0x0060_bef0;
 const ELEMENT_DIFFERS: u32 = 0x0063_1820;
@@ -85,7 +84,6 @@ fn stand_ins(e: &mut Engine) {
         SIMPLE_ARRAY_SET_UP,
         DESTROY_ELEMENTS,
         FREE_BUFFER,
-        PROXY_LOCK,
         SET_SIZE,
         OBJECT_DELETE,
     ] {

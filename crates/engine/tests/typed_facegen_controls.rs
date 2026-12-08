@@ -278,10 +278,16 @@ trait Face {
     fn face_products(self) -> Diff;
 }
 
+/// The forms family's word vector made, cleared and destroyed (`00449fd0`, `0044a0a0`, `0044a040`):
+/// the face family's matrix constructor and destructor (`00449610`, `00449680`, since #1485) reach
+/// them by address, as they run in the forms family's own tests.
+const MATRIX_VECTOR: &[u32] = &[0x0044_9fd0, 0x0044_a0a0, 0x0044_a040];
+
 impl Face for Diff {
     fn face(self) -> Diff {
         self.family(&facegen::FACEGEN)
             .family(&leaf::LEAVES)
+            .goes_by_address(MATRIX_VECTOR)
             .max_calls(400_000)
     }
     fn face_products(self) -> Diff {
