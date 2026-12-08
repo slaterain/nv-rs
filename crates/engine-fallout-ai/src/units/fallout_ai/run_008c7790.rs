@@ -309,6 +309,26 @@ pub fn fn_008c7990(e: &mut Engine, this: u32) {
     e.set_global::<u8>(WORKERS_RUNNING, 0);
 }
 
+/// [`fn_008c7990`]'s wait without its takes (nv-rs's own, for the fixes preset's
+/// `NV_SCRIPTS_AFTER_AI_TASKS`): while the running byte is set (`011dfa19`: `008c78c0` kicked the
+/// workers and `008c7990` has not waited for them since), waits until every slot's worker has
+/// released its `FinishedProcessing` semaphore (worker +0x3c, its handle at +4: released by
+/// `BSLinearTaskThread::ThreadProc`, `008c7720`, after the run), and leaves each count for
+/// `008c7990`'s wait, which then goes on at once. Nothing while the byte is clear: no run is
+/// owed (a frame that kicked none, the first frame).
+pub fn wait_for_threads_leaving_their_counts(e: &mut Engine, this: u32) {
+    if e.global::<u8>(WORKERS_RUNNING) == 0 {
+        return;
+    }
+    for i in 0..2 {
+        let worker = e.mem.u32(this + i * 4);
+        if worker != 0 {
+            let handle = e.mem.u32(worker + 0x3c + 4);
+            engine_core::units::platform::wait_without_taking(e, handle);
+        }
+    }
+}
+
 // Translated from 008c79e0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// When `slot` is below 2 (signed) and the slot has a worker: sets the
 /// event of `stage` in the slot's event array (`+0x8c`) and records `stage`

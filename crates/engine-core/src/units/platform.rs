@@ -1756,6 +1756,23 @@ pub fn signalled(e: &Engine, handle: u32) -> bool {
     }
 }
 
+/// Waits until `handle` would let a waiter go on ([`signalled`]) and leaves it as it is: a
+/// semaphore keeps its count and an auto-reset event stays set for the waiter that takes it
+/// later. nv-rs's own, not an import (the fixes preset's `NV_SCRIPTS_AFTER_AI_TASKS`). The wait
+/// is the imports' (`crate::thread_host`), under the kernel lock with real threads as theirs is;
+/// one nothing can satisfy stops the engine.
+pub fn wait_without_taking(e: &mut Engine, handle: u32) {
+    let _kernel = crate::real_threads::kernel_guard(e);
+    while !signalled(e, handle) {
+        if !crate::thread_host::host_for(e).block(e, &[handle], false, None, signalled) {
+            let what = describe(e, handle);
+            stop_blocked(format!(
+                "waiting for handle {handle:#x} without taking it would block forever on a {what}"
+            ));
+        }
+    }
+}
+
 /// Takes an object a waiter goes on with: resets an auto-reset event, counts a
 /// semaphore down; an ended thread stays signalled. `None` for a handle that
 /// is not open.
