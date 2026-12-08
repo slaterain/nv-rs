@@ -256,7 +256,7 @@ pub fn special_idle_replace(
             this.addr() + Animation::spAnimIdleQueued.off,
             idle.addr(),
         );
-        special_idle_replace_ov2(e, this);
+        typed_call!(FAMILY, 0x0049_8170, special_idle_replace_ov2(e, this));
     });
 }
 
@@ -337,7 +337,7 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
         if idle_state(e, idle) != 1 {
             return false;
         }
-        special_idle_free(e, this, 0, 1);
+        typed_call!(FAMILY, 0x0049_8910, special_idle_free(e, this, 0, 1));
     }
     if idle_in(e, this, current).addr() == 0 {
         return false;
@@ -441,11 +441,11 @@ pub fn idle_start(e: &mut Engine, this: Ptr<Animation>) -> bool {
     let idle = idle_in(e, this, current);
     let play_type = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, idle));
     if play_type == 2 {
-        special_idle_free(e, this, 1, 0);
+        typed_call!(FAMILY, 0x0049_8910, special_idle_free(e, this, 1, 0));
     } else {
         let idle = idle_in(e, this, current);
         if typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, idle)) == 3 {
-            special_idle_free(e, this, 1, 0);
+            typed_call!(FAMILY, 0x0049_8910, special_idle_free(e, this, 1, 0));
         }
     }
     false
@@ -592,7 +592,7 @@ pub fn anim_idle_free(e: &mut Engine, this: Ptr<Animation>, idle_ref: Ptr) {
             }
         }
         let idle = pointer_get(e, idle_ref.addr());
-        idle_detach(e, Ptr::new(idle));
+        typed_call!(FAMILY, 0x0049_6a50, idle_detach(e, Ptr::new(idle)));
         pointer_assign(e, idle_ref.addr(), 0);
         if entry != 0 {
             let map = e.get(this, Animation::pAnimSequenceMap).addr();
@@ -708,7 +708,11 @@ fn special_idle_park_or_free(e: &mut Engine, this: Ptr<Animation>, field: u32, i
             return;
         }
     }
-    anim_idle_free(e, this, Ptr::new(source));
+    typed_call!(
+        FAMILY,
+        0x0049_8670,
+        anim_idle_free(e, this, Ptr::new(source))
+    );
 }
 
 // Typed from 00498910

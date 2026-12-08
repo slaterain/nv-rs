@@ -197,11 +197,15 @@ fn anim_idle_attach_add_ons(e: &mut Engine, this: Ptr<AnimIdle>, actor: Ptr) {
             let animation = e
                 .vcall(actor.addr(), super::helpers::SLOT_ACTOR_ANIMATION, &args![])
                 .u32();
-            let manager = manager_of(e, Ptr::new(animation));
+            let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, Ptr::new(animation)));
             let palette = e.call(MANAGER_PALETTE, &args![manager]).u32();
             let held = pointer_get(e, a + AnimIdle::spAddOnObj.off + 4 * i);
             e.call(PALETTE_ADD, &args![held, palette]);
-            super::helpers::actor_add_on_flag(e, actor, 1);
+            typed_call!(
+                FAMILY,
+                0x0049_6960,
+                super::helpers::actor_add_on_flag(e, actor, 1)
+            );
         }
     }
 }
@@ -213,7 +217,7 @@ fn anim_idle_attach_add_ons(e: &mut Engine, this: Ptr<AnimIdle>, actor: Ptr) {
 pub fn anim_idle_destruct(e: &mut Engine, this: Ptr<AnimIdle>) {
     let a = this.addr();
     e.mem.set_u32(a, VTABLE_ANIM_IDLE);
-    idle_detach(e, this);
+    typed_call!(FAMILY, 0x0049_6a50, idle_detach(e, this));
     typed_call!(
         crate::crt::FAMILY,
         0x00ec_5fce,
@@ -245,7 +249,7 @@ pub fn anim_idle_scalar_deleting_destructor(
     this: Ptr<AnimIdle>,
     flags: u32,
 ) -> Ptr<AnimIdle> {
-    anim_idle_destruct(e, this);
+    typed_call!(FAMILY, 0x0049_69b0, anim_idle_destruct(e, this));
     delete_when_asked(e, this.cast(), flags, IDLE_SIZE);
     this
 }
@@ -307,7 +311,7 @@ pub fn idle_detach(e: &mut Engine, idle: Ptr<AnimIdle>) {
             let animation = e
                 .vcall(actor.addr(), super::helpers::SLOT_ACTOR_ANIMATION, &args![])
                 .u32();
-            let manager = manager_of(e, Ptr::new(animation));
+            let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, Ptr::new(animation)));
             let palette = e.call(MANAGER_PALETTE, &args![manager]).u32();
             let add_on = pointer_get(e, slot);
             e.call(PALETTE_REMOVE, &args![add_on, palette]);

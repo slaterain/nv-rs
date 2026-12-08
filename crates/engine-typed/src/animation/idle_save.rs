@@ -97,7 +97,7 @@ fn idle_map_entry(e: &mut Engine, this: Ptr<AnimIdle>, animation: Ptr<Animation>
     let kf = pointer_get(e, this.addr() + AnimIdle::spKFModel.off);
     let group = held_at_8(e, kf);
     let key = group_kind(e, group) as u16;
-    let map = sequence_map_of(e, animation).addr();
+    let map = typed_call!(FAMILY, 0x0049_7280, sequence_map_of(e, animation)).addr();
     e.with_stack(4, |e, cell| {
         e.mem.set_u32(cell.addr(), 0);
         if typed_call!(
@@ -175,7 +175,7 @@ pub fn idle_load_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
             let state = e.get(this, AnimIdle::eFlags);
             if state == 2 {
                 if let Some(entry) = idle_map_entry(e, this, animation) {
-                    skip_next_blend(e, animation);
+                    typed_call!(FAMILY, 0x0049_74a0, skip_next_blend(e, animation));
                     let slot = e.get(this, AnimIdle::eSection);
                     let kf = pointer_get(e, a + AnimIdle::spKFModel.off);
                     let group = held_at_8(e, kf);
@@ -225,7 +225,7 @@ pub fn idle_save_size_of(e: &mut Engine, _unused_0: u32, idle: Ptr<AnimIdle>) ->
     size = size.wrapping_add(4);
     if !idle.is_null() && word_at_2c(e, idle.addr()) != 0 {
         size = size.wrapping_add(2);
-        let own = idle_save_size(e, idle);
+        let own = typed_call!(FAMILY, 0x0049_7100, idle_save_size(e, idle));
         size = size.wrapping_add(own);
     }
     let diagnostics = e
@@ -307,11 +307,15 @@ pub fn idle_save(
         let save = e.global::<u32>(SAVE_GAME_OBJECT);
         e.call(SAVE_FORM_ID, &args![save, form_id, 4u32]);
         if e.mem.u32(form_id) != 0 {
-            let size = idle_save_size(e, idle);
+            let size = typed_call!(FAMILY, 0x0049_7100, idle_save_size(e, idle));
             e.mem.set_u16(own_size, size);
             let save = e.global::<u32>(SAVE_GAME_OBJECT);
             e.call(SAVE_WRITE, &args![save, own_size, 2u32]);
-            idle_save_state(e, idle, time, animation);
+            typed_call!(
+                FAMILY,
+                0x0049_7180,
+                idle_save_state(e, idle, time, animation)
+            );
         }
     });
     log_saved_size(e, start);
@@ -409,7 +413,11 @@ pub fn idle_load(
                             Ptr::NULL,
                         );
                     }
-                    idle_load_state(e, idle, time, animation);
+                    typed_call!(
+                        FAMILY,
+                        0x0049_72a0,
+                        idle_load_state(e, idle, time, animation)
+                    );
                 } else {
                     let name = e.vcall(actor.addr(), SLOT_FORM_TYPE_NAME, &args![]).u32();
                     let id = e.mem.u32(form_id);

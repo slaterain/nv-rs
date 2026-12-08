@@ -345,7 +345,7 @@ pub fn lowest_parent_value(e: &mut Engine, this: Ptr, object: Ptr) -> f32 {
                 0x0096_11e0,
                 ai::actor_frame::word_at_18(e, object)
             ));
-            let value = lowest_parent_value(e, this, parent);
+            let value = typed_call!(FAMILY, 0x0049_6550, lowest_parent_value(e, this, parent));
             if value < lowest {
                 lowest = value;
             }

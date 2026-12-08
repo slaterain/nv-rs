@@ -113,9 +113,9 @@ fn saved_sequence(e: &mut Engine, this: Ptr<Animation>, owner: Ptr) -> (u32, u32
     if e.vcall(sub, SLOT_SUB_OBJECT_CHECK, &args![]).u32() == 0 {
         return (0, 0);
     }
-    let manager = manager_of(e, this);
+    let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
     let palette = e.call(MANAGER_PALETTE, &args![manager]).u32();
-    let key = fn_00499b70(e);
+    let key = typed_call!(FAMILY, 0x0049_9b70, fn_00499b70(e));
     let object = e.vcall(palette, 0x8c, &args![key]).u32();
     if object == 0 {
         return (0, 0);
@@ -133,7 +133,7 @@ fn saved_sequence(e: &mut Engine, this: Ptr<Animation>, owner: Ptr) -> (u32, u32
     if cast == 0 {
         return (0, 0);
     }
-    let lookup = fn_00499b80(e);
+    let lookup = typed_call!(FAMILY, 0x0049_9b80, fn_00499b80(e));
     let sequence = e.call(SEQUENCE_LOOKUP, &args![cast, lookup]).u32();
     (cast, sequence)
 }
@@ -633,8 +633,8 @@ pub(super) fn clear_idles_and_slot_7(e: &mut Engine, this: Ptr<Animation>) {
     }
     e.mem.set_u32(current_sequence_at(this, 7), 0);
     e.call(ANIMATION_CLEAR_GROUP, &args![this, 7i32, 0.0f32]);
-    if manager_of(e, this) != 0 {
-        let manager = manager_of(e, this);
+    if typed_call!(FAMILY, 0x0049_6940, manager_of(e, this)) != 0 {
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     }
 }
@@ -675,7 +675,7 @@ pub fn fn_0049aa20(e: &mut Engine, actor: Ptr, animation: Ptr<Animation>) -> u16
             .vcall(actor.addr(), SLOT_ACTOR_FLAG_22C, &args![0u32])
             .bool()
     {
-        let own = fn_004997f0(e, animation, actor);
+        let own = typed_call!(FAMILY, 0x0049_97f0, fn_004997f0(e, animation, actor));
         size = size.wrapping_add(own);
     }
     size
@@ -693,7 +693,7 @@ pub fn animation_save_animation(e: &mut Engine, actor: Ptr, animation: Ptr<Anima
             .vcall(actor.addr(), SLOT_ACTOR_FLAG_22C, &args![0u32])
             .bool()
     {
-        size = fn_004997f0(e, animation, actor);
+        size = typed_call!(FAMILY, 0x0049_97f0, fn_004997f0(e, animation, actor));
     }
     e.with_stack(4, |e, cell| {
         e.mem.set_u16(cell.addr(), size);
@@ -705,7 +705,11 @@ pub fn animation_save_animation(e: &mut Engine, actor: Ptr, animation: Ptr<Anima
             .vcall(actor.addr(), SLOT_ACTOR_FLAG_22C, &args![0u32])
             .bool()
     {
-        animation_save_game(e, animation, actor);
+        typed_call!(
+            FAMILY,
+            0x0049_9b90,
+            animation_save_game(e, animation, actor)
+        );
     }
 }
 

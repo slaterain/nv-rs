@@ -83,17 +83,17 @@ const PLAYER_SINGLETON: u32 = 0x011d_ea3c;
 /// the interpolators of every `BSAnimGroupSequence` it holds (`004efa50`); then releases the
 /// models still queued in `kfModelList` (twice each, as the game does) and empties the list.
 pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
-    if manager_of(e, this) == 0 {
+    if typed_call!(FAMILY, 0x0049_6940, manager_of(e, this)) == 0 {
         return;
     }
-    let manager = manager_of(e, this);
+    let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
     let count = typed_call!(
         FAMILY,
         0x0049_5d00,
         super::controllers::sequence_count(e, Ptr::new(manager))
     );
     for index in 0..count {
-        let manager = manager_of(e, this);
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
             FAMILY,
             0x0049_5d20,
@@ -141,7 +141,11 @@ pub fn clear_controllers_interpolators(e: &mut Engine, node: Ptr) {
         let mut index = 0u32;
         while index < child_count(e, as_node) {
             let child = Ptr::new(child_at(e, as_node, index));
-            clear_controllers_interpolators(e, child);
+            typed_call!(
+                FAMILY,
+                0x0049_9160,
+                clear_controllers_interpolators(e, child)
+            );
             index += 1;
         }
     }
@@ -158,10 +162,10 @@ pub fn clear_controllers_interpolators(e: &mut Engine, node: Ptr) {
 /// re-aimed. Finally activates the sequence of every slot that has one.
 pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
     let a = this.addr();
-    if manager_of(e, this) == 0 {
+    if typed_call!(FAMILY, 0x0049_6940, manager_of(e, this)) == 0 {
         return;
     }
-    let manager = manager_of(e, this);
+    let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
     let palette = e.call(MANAGER_PALETTE, &args![manager]).u32();
     if palette != 0 {
         let cast = dynamic_cast(e, RTTI_PALETTE_KIND, palette);
@@ -181,12 +185,12 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
         let root = pointer_get(e, a + Animation::pAnimRoot.off);
         e.call(REMOVE_CONTROLLER, &args![root, second]);
     }
-    let manager = manager_of(e, this);
+    let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
     e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     let mut largest = 0u32;
     let mut index = 0u32;
     loop {
-        let manager = manager_of(e, this);
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         if index
             >= typed_call!(
                 FAMILY,
@@ -196,7 +200,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
         {
             break;
         }
-        let manager = manager_of(e, this);
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
             FAMILY,
             0x0049_5d20,
@@ -211,7 +215,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
     }
     index = 0;
     loop {
-        let manager = manager_of(e, this);
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         if index
             >= typed_call!(
                 FAMILY,
@@ -221,7 +225,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
         {
             break;
         }
-        let manager = manager_of(e, this);
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
             FAMILY,
             0x0049_5d20,
@@ -259,7 +263,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
     for slot in 0..8u32 {
         let sequence = e.mem.u32(current_sequence_at(this, slot));
         if sequence != 0 {
-            let manager = manager_of(e, this);
+            let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
             e.call(
                 MANAGER_ACTIVATE,
                 &args![manager, sequence, 0u32, 0u32, 1.0f32, 0.0f32, 0u32],

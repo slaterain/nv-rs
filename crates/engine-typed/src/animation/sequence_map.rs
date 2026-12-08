@@ -5,6 +5,7 @@
 //! instance, so every read and write runs through the vtable of the object in memory, native or
 //! not.
 
+use super::FAMILY;
 use crate::crt;
 use engine_core::ptr::Ptr;
 use engine_core::types::NiTPointerMap;
@@ -28,7 +29,11 @@ const LIST_REMOVE_NODE: u32 = 0x0049_c5d0;
 /// The constructor of `NiTPointerMap<unsigned short, AnimSequenceBase*>` (`pAnimSequenceMap`'s
 /// class): the base constructor with the hash size, then the class's vtable. Returns `this`.
 pub fn map_new(e: &mut Engine, this: Ptr, hash_size: u32) -> Ptr {
-    map_base_construct(e, this.cast(), hash_size);
+    typed_call!(
+        FAMILY,
+        0x0049_c100,
+        map_base_construct(e, this.cast(), hash_size)
+    );
     e.mem.set_u32(this.addr(), VTABLE_ANIM_SEQUENCE_MAP);
     this
 }
@@ -42,7 +47,7 @@ pub fn map_scalar_deleting_destructor(
     this: Ptr<NiTPointerMap>,
     flags: u32,
 ) -> Ptr<NiTPointerMap> {
-    map_destruct(e, this);
+    typed_call!(FAMILY, 0x0049_c510, map_destruct(e, this));
     if flags & 1 != 0 {
         typed_call!(
             crate::draw_f::FAMILY,
@@ -202,7 +207,7 @@ pub fn set_value(e: &mut Engine, _this: Ptr, node: Ptr, key: u16, value: u32) {
 pub fn map_destruct(e: &mut Engine, this: Ptr<NiTPointerMap>) {
     e.mem.set_u32(this.addr(), VTABLE_ANIM_SEQUENCE_MAP);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    map_base_destruct(e, this);
+    typed_call!(FAMILY, 0x0049_c570, map_base_destruct(e, this));
 }
 
 // Typed from 0049c570
@@ -225,7 +230,7 @@ pub fn map_base_scalar_deleting_destructor(
     this: Ptr<NiTPointerMap>,
     flags: u32,
 ) -> Ptr<NiTPointerMap> {
-    map_base_destruct(e, this);
+    typed_call!(FAMILY, 0x0049_c570, map_base_destruct(e, this));
     if flags & 1 != 0 {
         typed_call!(
             crate::draw_f::FAMILY,

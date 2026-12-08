@@ -359,8 +359,8 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
     }
     e.call(ANIMATION_CLEAR_GROUP, &args![this, 0x14i32, 0.0f32]);
     e.call(ANIMATION_KILL_GROUPS, &args![this]);
-    if manager_of(e, this) != 0 {
-        let manager = manager_of(e, this);
+    if typed_call!(FAMILY, 0x0049_6940, manager_of(e, this)) != 0 {
+        let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         e.call(MANAGER_DEACTIVATE_ALL, &args![manager, 0.0f32]);
     }
     for (offset, size) in [
