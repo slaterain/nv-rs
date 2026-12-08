@@ -453,6 +453,14 @@ fn scale_weights(e: &mut Engine, keyframe: u32, by: f32) {
     }
 }
 
+/// Every weight of `keyframe` set to `value`.
+fn fill(e: &mut Engine, keyframe: u32, value: f32) {
+    let array = e.mem.u32(keyframe + 0xc);
+    for i in 0..e.mem.u32(keyframe + 0x10) {
+        e.mem.set_f32(array + 4 * i, value);
+    }
+}
+
 /// Each NaN or infinite weight of `keyframe` (when there is one) set to 0.3.
 fn finite_only(e: &mut Engine, keyframe: u32) {
     if keyframe == 0 {
@@ -729,6 +737,29 @@ fn facegen_keyframe_update_to_target() {
     })
     .run()
     .assert_same();
+    // The step at the x87's exponent range: the offset and scale the smallest denormal, a target of
+    // strength 0.5, a time of 1: the exe keeps `0.5 * 2^-149` until it adds the offset, and the
+    // store rounds the sum to two denormal steps (a float's range would have lost the product).
+    Diff::new(entry!(
+        0x0064_f900,
+        keyframe::update_to_target(Ptr<_>, f32, u32) -> bool
+    ))
+    .keyframes()
+    .ignore_calls(&[0x0040_8860])
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, case: &Case| {
+        keyframe_stand_ins(e);
+        let vtable = VTABLES[case.word(0) as usize];
+        let first = keyframe_of(e, vtable, 3, COUNTS[0], 0, 0);
+        finite_only(e, first);
+        let second = keyframe_of(e, vtable, 3, COUNTS[0], 1, 3);
+        fill(e, second, 0.5);
+        e.mem.set_f32(0x011d_57c8, f32::from_bits(1));
+        e.mem.set_f32(0x011d_5780, f32::from_bits(1));
+        vec![first, 1.0f32.to_bits(), second]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -747,6 +778,9 @@ fn facegen_keyframe_merge_morph_data_from() {
         Input::Flag,
         // Each weight of both keyframes scaled by this (full mantissas in the sweep).
         Input::F32Swept(1.0f32.to_bits()),
+        // Both keyframes' weights the smallest denormal, blended at 0.5: the x87 keeps the two half
+        // products, below a float's range, until the store rounds their sum back to it.
+        Input::Of(&[0, 1]),
     ])
     .float_sweep(256)
     .setup(|e, case: &Case| {
@@ -764,13 +798,15 @@ fn facegen_keyframe_merge_morph_data_from() {
         if second != 0 && second != first {
             scale_weights(e, second, case.f32(6));
         }
-        vec![
-            first,
-            second,
-            case.f32(3).to_bits(),
-            case.word(4),
-            case.word(5),
-        ]
+        let denormal = case.word(7) == 1;
+        if denormal {
+            fill(e, first, f32::from_bits(1));
+            if second != 0 {
+                fill(e, second, f32::from_bits(1));
+            }
+        }
+        let weight = if denormal { 0.5 } else { case.f32(3) };
+        vec![first, second, weight.to_bits(), case.word(4), case.word(5)]
     })
     .run()
     .assert_same();

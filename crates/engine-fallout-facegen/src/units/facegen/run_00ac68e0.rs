@@ -112,11 +112,11 @@ pub fn fn_00ac6900(e: &mut Engine, value: u32) -> u32 {
 /// up to a power of two: `fn_00ac6900`, plus one unless `value` is that power (the shift by
 /// the low five bits of the index, as `SHL` does).
 pub fn fn_00ac6950(e: &mut Engine, value: u32) -> u32 {
-    let bit = fn_00ac6900(e, value);
+    let bit = e.call(0x00ac_6900, &args![value]).u32();
     if value == 1u32.wrapping_shl(bit & 0x1f) {
-        fn_00ac6900(e, value)
+        e.call(0x00ac_6900, &args![value]).u32()
     } else {
-        fn_00ac6900(e, value).wrapping_add(1)
+        e.call(0x00ac_6900, &args![value]).u32().wrapping_add(1)
     }
 }
 
@@ -331,7 +331,7 @@ pub fn fn_00ac6fa0(e: &mut Engine, result: u32, directory: u32, name: u32, exten
             let path = e
                 .call(STRING_PLUS_STRING, &args![full, directory, candidate])
                 .u32();
-            let exists = fn_00ac6e10(e, path);
+            let exists = e.call(0x00ac_6e10, &args![path]).bool();
             destroy_string(e, full);
             if !exists {
                 break;

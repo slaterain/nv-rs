@@ -213,7 +213,7 @@ pub fn fn_00aadde0(e: &mut Engine, this: Ptr, count: u32) {
     // 00aaddef: `SUB ESP,0x3C; MOV ECX,ESP`: the control is built in the outgoing argument
     // area, which stays in place as `00aadf50`'s own `[EBP+0xC]` (its `RET 0x40` frees it).
     e.with_stack(CONTROL_SIZE, |e, outgoing| {
-        fn_00aade20(e, outgoing); // 00aaddf7
+        e.call(0x00aa_de20, &args![outgoing]); // 00aaddf7
         resize_from_area(e, this, count, outgoing.addr()); // 00aade0c: the area itself
     });
 }
@@ -252,7 +252,7 @@ pub fn fn_00aadeb0(e: &mut Engine, this: Ptr, count: u32, character: u8) -> Ptr 
         return this;
     }
     let length = e.mem.u32(string + STRING_LENGTH);
-    fn_00aae180(e, this, length, count, character);
+    e.call(0x00aa_e180, &args![this, length, count, character]);
     e.mem.set_u32(string + STRING_LENGTH, new_length);
     let chars = string_chars(e, string);
     e.mem.set_u8(chars.wrapping_add(new_length), 0);
@@ -274,7 +274,9 @@ pub fn fn_00aadf50(e: &mut Engine, this: Ptr, count: u32, value: [u32; 15]) {
 fn resize_from_area(e: &mut Engine, this: Ptr, count: u32, value: u32) {
     let shape = ResizeShape {
         size: ElementSize::Divide(CONTROL_SIZE),
-        insert: |e, this, proxy, at, count, value| fn_00aae3a0(e, this, proxy, at, count, value),
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00aa_e3a0, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| advance_by_address(CONTROL_ADVANCE, e, iterator, count),
         erase: |e, this, result, a, b, c, d| {
             erase_by_address(CONTROL_ERASE, e, this, result, a, b, c, d)
@@ -332,11 +334,16 @@ pub fn fn_00aae3a0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
         let new_capacity = grown_capacity(capacity, 0x0444_4444, needed);
         let block = e.call(CONTROL_ALLOCATE, &args![new_capacity, 0u32]).u32();
         let first = e.mem.u32(vector + VECTOR_FIRST);
-        let mut cursor = fn_00aafa30(e, first, at, block, allocator);
-        fn_00aaf8a0(e, cursor, count, value, allocator, 0, 0);
+        let mut cursor = e
+            .call(0x00aa_fa30, &args![first, at, block, allocator])
+            .u32();
+        e.call(
+            0x00aa_f8a0,
+            &args![cursor, count, value, allocator, 0u32, 0u32],
+        );
         cursor = count.wrapping_mul(CONTROL_SIZE).wrapping_add(cursor);
         let last = e.mem.u32(vector + VECTOR_LAST);
-        fn_00aaf7e0(e, at, last, cursor, allocator);
+        e.call(0x00aa_f7e0, &args![at, last, cursor, allocator]);
         let new_size = vector_size(e, vector, size).wrapping_add(count);
         let first = e.mem.u32(vector + VECTOR_FIRST);
         if first != 0 {
@@ -364,18 +371,23 @@ pub fn fn_00aae3a0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
     e.with_stack(CONTROL_SIZE, |e, temporary| {
         let copy = temporary.addr();
         if after < count {
-            fn_00aaec10(e, temporary, Ptr::new(value));
+            e.call(0x00aa_ec10, &args![temporary, value]);
             let last = e.mem.u32(vector + VECTOR_LAST);
-            fn_00aafa30(
-                e,
-                at,
-                last,
-                count.wrapping_mul(CONTROL_SIZE).wrapping_add(at),
-                allocator,
+            e.call(
+                0x00aa_fa30,
+                &args![
+                    at,
+                    last,
+                    count.wrapping_mul(CONTROL_SIZE).wrapping_add(at),
+                    allocator
+                ],
             );
             let last = e.mem.u32(vector + VECTOR_LAST);
             let missing = count.wrapping_sub(size.count(last.wrapping_sub(at)));
-            fn_00aaf8a0(e, last, missing, copy, allocator, 0, 0);
+            e.call(
+                0x00aa_f8a0,
+                &args![last, missing, copy, allocator, 0u32, 0u32],
+            );
             let last = count
                 .wrapping_mul(CONTROL_SIZE)
                 .wrapping_add(e.mem.u32(vector + VECTOR_LAST));
@@ -392,7 +404,9 @@ pub fn fn_00aae3a0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             let old_last = e.mem.u32(vector + VECTOR_LAST);
             let last = e.mem.u32(vector + VECTOR_LAST);
             let tail = old_last.wrapping_sub(count.wrapping_mul(CONTROL_SIZE));
-            let new_last = fn_00aaf7e0(e, tail, old_last, last, allocator);
+            let new_last = e
+                .call(0x00aa_f7e0, &args![tail, old_last, last, allocator])
+                .u32();
             e.mem.set_u32(vector + VECTOR_LAST, new_last);
             let tail = old_last.wrapping_sub(count.wrapping_mul(CONTROL_SIZE));
             e.call(
@@ -519,7 +533,7 @@ pub fn fn_00aaf8a0(
     let mut count = count;
     while count > 0 {
         if destination != 0 {
-            fn_00aaec10(e, Ptr::new(destination), Ptr::new(value));
+            e.call(0x00aa_ec10, &args![destination, value]);
         }
         count -= 1;
         destination = destination.wrapping_add(CONTROL_SIZE);
@@ -719,8 +733,9 @@ pub fn fan_gen_ctls_grp_c_read_from_file(e: &mut Engine, this: Ptr, file: Ptr, t
                 let control = base + ATTRIBUTES + group * 0xa0 + control_index * 0x28;
                 let basis = base + BASIS + group * 0x80 + control_index * 0x40;
                 let norm = checked_norm(e, control, 0x90);
-                let divided =
-                    fn_00aadda0(e, Ptr::new(control), first_temporary, f32::from_bits(norm));
+                let divided = e
+                    .call(0x00aa_dda0, &args![control, first_temporary, norm])
+                    .u32();
                 e.call(MATRIX_ASSIGN, &args![basis, divided]);
                 e.call(FLOAT_VECTOR_TIDY, &args![first_temporary]);
                 e.call(VECTOR_FREE_PROXY, &args![first_temporary]);
@@ -743,21 +758,17 @@ pub fn fan_gen_ctls_grp_c_read_from_file(e: &mut Engine, this: Ptr, file: Ptr, t
                         &args![basis, fourth_temporary, x87_quiet_bits(projection)],
                     )
                     .u32();
-                let difference = fn_00aaed70(
-                    e,
-                    Ptr::new(control + 0x50),
-                    fifth_temporary,
-                    Ptr::new(scaled),
-                );
+                let difference = e
+                    .call(0x00aa_ed70, &args![control + 0x50, fifth_temporary, scaled])
+                    .u32();
                 e.call(MATRIX_ASSIGN, &args![basis + 0x20, difference]);
                 free_temporary(e, fifth_temporary);
                 free_temporary(e, fourth_temporary);
                 let norm = checked_norm(e, basis + 0x20, 0x98);
                 let reciprocal = x87_store32(x87_div(1.0, x87_load32(norm)));
-                fn_00658650(
-                    e,
-                    Ptr::new(basis + 0x20),
-                    f32::from_bits(x87_quiet_bits(reciprocal)),
+                e.call(
+                    0x0065_8650,
+                    &args![basis + 0x20, x87_quiet_bits(reciprocal)],
                 );
             }
         }
@@ -795,7 +806,7 @@ pub fn fan_gen_ctls_grp_c_read_from_file(e: &mut Engine, this: Ptr, file: Ptr, t
                         free_temporary(e, first_temporary);
                     }
                 }
-                let result = fn_00aadd20(e, inverse, covariance);
+                let result = e.call(0x00aa_dd20, &args![inverse, covariance]).u32();
                 for i in 0..4u32 {
                     let word = e.mem.u32(result + 4 * i);
                     e.mem.set_u32(covariance + 4 * i, word);
@@ -986,15 +997,17 @@ pub fn fn_00aabf30(
         if x87_load32(upper) < clamped {
             e.mem.set_u32(at(0x1c), x87_quiet_bits(upper));
         }
-        let current = fn_00aabdb0(e, this, group, first, second, table);
-        let difference = x87_sub(x87_m32(e.mem.u32(at(0x1c))), f64::from(current));
+        let current = e
+            .call(0x00aa_bdb0, &args![this, group, first, second, table])
+            .f64();
+        let difference = x87_sub(x87_m32(e.mem.u32(at(0x1c))), current);
         e.mem.set_u32(at(0x10), x87_store32(difference));
         e.mem.set_u32(at(0x24), x87_store32(0.0));
         e.mem.set_u32(at(0x20), x87_store32(0.0));
         let difference = e.mem.u32(at(0x10));
         e.mem.set_u32(slot(0x24), x87_quiet_bits(difference));
         let covariance = inverse_covariance(this.addr(), group, second);
-        fn_00aaf2b0(e, at(0x2c), covariance, at(0x24));
+        e.call(0x00aa_f2b0, &args![at(0x2c), covariance, at(0x24)]);
         let control = attribute_control(this.addr(), group, first, second);
         let scale = x87_quiet_bits(e.mem.u32(slot(0x2c)));
         let target = table.wrapping_add((second as u32).wrapping_shl(6));
@@ -1042,12 +1055,14 @@ pub fn fn_00aac170(e: &mut Engine, this: Ptr, group: i32, second: i32, values: u
             if x87_load32(upper[k as usize]) < x87_load32(clamped) {
                 clamped = upper[k as usize];
             }
-            let current = fn_00aabdb0(e, this, group, k as i32, second, table);
-            let difference = x87_sub(x87_m32(clamped), f64::from(current));
+            let current = e
+                .call(0x00aa_bdb0, &args![this, group, k, second, table])
+                .f64();
+            let difference = x87_sub(x87_m32(clamped), current);
             e.mem.set_u32(differences + 4 * k, x87_store32(difference));
         }
         let covariance = inverse_covariance(this.addr(), group, second);
-        fn_00aaf2b0(e, product, covariance, differences);
+        e.call(0x00aa_f2b0, &args![product, covariance, differences]);
         let target = table.wrapping_add((second as u32).wrapping_shl(6));
         for k in 0..2u32 {
             let control = attribute_control(this.addr(), group, k as i32, second);
@@ -1109,7 +1124,7 @@ pub fn fn_00aac3f0(
         let transposed = locals.addr() + 0x68;
         let scaled = locals.addr() + 0x88;
         let mean = distribution(this.addr(), group, first as u32);
-        fn_00aaed70(e, Ptr::new(matrix), difference, Ptr::new(mean));
+        e.call(0x00aa_ed70, &args![matrix, difference, mean]);
         for index in 0..2u32 {
             let direction = basis(this.addr(), group, first, index);
             let result = e
@@ -1124,7 +1139,7 @@ pub fn fn_00aac3f0(
             let times = e
                 .call(MATRIX_TIMES_FLOAT, &args![transpose, scaled, projection])
                 .u32();
-            fn_00aaef90(e, Ptr::new(difference), Ptr::new(times));
+            e.call(0x00aa_ef90, &args![difference, times]);
             release_temporary(e, scaled);
             release_temporary(e, transposed);
         }
@@ -1191,7 +1206,7 @@ pub fn fn_00aac820(
         let current = divided_by_root(e, root, f64::from(rows));
         if x87_load32(current) > zero {
             let scale = x87_store32(x87_div(x87_load32(value), x87_m32(current)));
-            fn_00658650(e, Ptr::new(matrix), f32::from_bits(x87_quiet_bits(scale)));
+            e.call(0x0065_8650, &args![matrix, x87_quiet_bits(scale)]);
         }
         return;
     }
@@ -1208,7 +1223,7 @@ pub fn fn_00aac820(
         let sum = locals.addr() + 0xa8;
         let total = locals.addr() + 0xc8;
         let mean = distribution(this.addr(), group, first as u32);
-        fn_00aaed70(e, Ptr::new(matrix), difference, Ptr::new(mean));
+        e.call(0x00aa_ed70, &args![matrix, difference, mean]);
         let columns = e.mem.u32(matrix.wrapping_add(MATRIX_COLUMNS));
         let rows = e.mem.u32(matrix.wrapping_add(MATRIX_ROWS));
         e.call(VECTOR_CONSTRUCT, &args![projection]);
@@ -1241,19 +1256,18 @@ pub fn fn_00aac820(
             release_temporary(e, scaled);
             release_temporary(e, transposed);
         }
-        fn_00aaef90(e, Ptr::new(difference), Ptr::new(projection));
-        let current = fn_00aac3f0(e, this, group, first, second, table).to_bits();
+        e.call(0x00aa_ef90, &args![difference, projection]);
+        let current = x87_store32(
+            e.call(0x00aa_c3f0, &args![this, group, first, second, table])
+                .f64(),
+        );
         if !(x87_load32(current) > zero) {
             release_temporary(e, projection);
             release_temporary(e, difference);
             return;
         }
         let scale = x87_store32(x87_div(x87_load32(value), x87_m32(current)));
-        fn_00658650(
-            e,
-            Ptr::new(difference),
-            f32::from_bits(x87_quiet_bits(scale)),
-        );
+        e.call(0x0065_8650, &args![difference, x87_quiet_bits(scale)]);
         let partial = e
             .call(MATRIX_SUM, &args![difference, sum, projection])
             .u32();
@@ -1327,9 +1341,9 @@ pub fn fn_00aacf40(e: &mut Engine, this: Ptr, group: i32, other: i32, value: f32
     if e.mem.u8(this.addr()) == 0 {
         return;
     }
-    let current = fn_00aacdb0(e, this, group, other, table);
+    let current = e.call(0x00aa_cdb0, &args![this, group, other, table]).f64();
     let control = race_offset(this.addr(), group, other);
-    let difference = x87_sub(x87_m32(value.to_bits()), f64::from(current));
+    let difference = x87_sub(x87_m32(value.to_bits()), current);
     let weight = e.mem.u32(control.wrapping_add(0x40));
     let step = x87_quiet_bits(x87_store32(x87_mul(difference, x87_m32(weight))));
     e.with_stack(0x40, |e, locals| {
@@ -1384,7 +1398,10 @@ pub fn fn_00aad140(e: &mut Engine, this: Ptr, group: i32, table: u32) {
                 }
             }
         }
-        fn_00aaf330(e, stacked, table, table.wrapping_add(0x40));
+        e.call(
+            0x00aa_f330,
+            &args![stacked, table, table.wrapping_add(0x40)],
+        );
         let covariance = this
             .addr()
             .wrapping_add((group as u32).wrapping_mul(0xa0))
@@ -1396,13 +1413,23 @@ pub fn fn_00aad140(e: &mut Engine, this: Ptr, group: i32, table: u32) {
         release_temporary(e, product);
         let first_rows = e.mem.u32(table.wrapping_add(MATRIX_ROWS));
         let second_rows = e.mem.u32(table.wrapping_add(0x40 + MATRIX_ROWS));
-        let part = fn_00aaf110(e, Ptr::new(stacked), upper, 0, 0, first_rows, 1);
+        let part = e
+            .call(
+                0x00aa_f110,
+                &args![stacked, upper, 0u32, 0u32, first_rows, 1u32],
+            )
+            .u32();
         let mean = distribution(this.addr(), group, 0);
         let sum = e.call(MATRIX_SUM, &args![part, upper_sum, mean]).u32();
         e.call(MATRIX_ASSIGN, &args![table, sum]);
         free_temporary(e, upper_sum);
         free_temporary(e, upper);
-        let part = fn_00aaf110(e, Ptr::new(stacked), lower, first_rows, 0, second_rows, 1);
+        let part = e
+            .call(
+                0x00aa_f110,
+                &args![stacked, lower, first_rows, 0u32, second_rows, 1u32],
+            )
+            .u32();
         let mean = distribution(this.addr(), group, 1);
         let sum = e.call(MATRIX_SUM, &args![part, lower_sum, mean]).u32();
         e.call(MATRIX_ASSIGN, &args![table.wrapping_add(0x40), sum]);
@@ -1543,7 +1570,7 @@ pub fn fan_gen_ctls_grp_c_reflect(e: &mut Engine, this: Ptr, group: i32, table: 
             let two = x87_quiet_bits(e.global(FLOAT_TWO));
             let twice = e.call(MATRIX_TIMES_FLOAT, &args![mean, doubled, two]).u32();
             let first = table_matrix(table, k, 0);
-            let result = fn_00aaed70(e, Ptr::new(twice), reflected, Ptr::new(first));
+            let result = e.call(0x00aa_ed70, &args![twice, reflected, first]).u32();
             e.call(MATRIX_ASSIGN, &args![first, result]);
             free_temporary(e, reflected);
             free_temporary(e, doubled);
@@ -1570,8 +1597,14 @@ pub fn fan_gen_ctls_grp_c_tween(
     b: u32,
     out: u32,
 ) {
-    let value_a = x87_store32(f64::from(fn_00aac3f0(e, this, 0, first, second, a)));
-    let value_b = x87_store32(f64::from(fn_00aac3f0(e, this, 0, first, second, b)));
+    let value_a = x87_store32(
+        e.call(0x00aa_c3f0, &args![this, 0u32, first, second, a])
+            .f64(),
+    );
+    let value_b = x87_store32(
+        e.call(0x00aa_c3f0, &args![this, 0u32, first, second, b])
+            .f64(),
+    );
     let t = weight.to_bits();
     let zero: f64 = e.global(DOUBLE_ZERO);
     let one: f64 = e.global(DOUBLE_ONE);
@@ -1607,14 +1640,9 @@ pub fn fan_gen_ctls_grp_c_tween(
         free_temporary(e, scaled_a);
         free_temporary(e, scaled_b);
     });
-    fn_00aac820(
-        e,
-        this,
-        0,
-        first,
-        second,
-        f32::from_bits(x87_quiet_bits(wanted)),
-        out,
+    e.call(
+        0x00aa_c820,
+        &args![this, 0u32, first, second, x87_quiet_bits(wanted), out],
     );
 }
 
@@ -1653,7 +1681,9 @@ pub fn fn_00aae200(
         if differ != 0 {
             let end = e.mem.u32(vector + VECTOR_LAST);
             // The three tag words are bytes the callee never reads.
-            let new_last = fn_00aaf750(e, last, end, first, 0, 0, 0);
+            let new_last = e
+                .call(0x00aa_f750, &args![last, end, first, 0u32, 0u32, 0u32])
+                .u32();
             let end = e.mem.u32(vector + VECTOR_LAST);
             let mut element = new_last;
             while element != end {

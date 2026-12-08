@@ -84,7 +84,7 @@ const TEXTURE_RESIZE: u32 = 0x00b6_bbd0;
 // Translation incomplete: 0064ce20 - the C++ exception-unwinding frame (FS:[0] chain, handler 00efe77e, state variable) and the security-cookie bookkeeping are not translated.
 pub fn fn_0064ce20(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), BS_FACE_GEN_IMAGE_VTABLE);
-    fn_0064db70(e, Ptr::new(this.addr() + 0xc));
+    e.call(0x0064_db70, &args![this.addr() + 0xc]);
     e.call(TEXTURE_SET, &args![this.addr() + 8, 0u32]);
     e.call(VALUES_DESTRUCT, &args![this.addr() + 0xc]);
     e.call(TEXTURE_DESTRUCT, &args![this.addr() + 8]);
@@ -383,6 +383,7 @@ mod tests {
         assert_eq!(
             order,
             vec![
+                0x0064_db70,
                 VALUES_END,
                 VALUES_BEGIN,
                 VALUES_ERASE,

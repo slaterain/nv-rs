@@ -618,7 +618,7 @@ pub fn bs_face_gen_ni_node_update_morphing(
     let mut changed: u8;
     let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
     e.vcall(animation, 0xd4, &[]);
-    if fn_00663a30(e) != 0 && !e.call(TEST_009D7C60, &args![this]).bool() {
+    if e.call(0x0066_3a30, &[]).u8() != 0 && !e.call(TEST_009D7C60, &args![this]).bool() {
         let zero: f64 = e.global(ZERO);
         // FCOMP; TEST AH,0x41; JNZ: only above zero.
         if x87_load32(e.mem.u32(update)) > zero {
@@ -639,7 +639,7 @@ pub fn bs_face_gen_ni_node_update_morphing(
     if e.get(this, BSFaceGenNiNode::bAnimationUpdate) != 0 {
         let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
         e.vcall(animation, 0xd0, &args![0u32]);
-        if fn_00663a50(e, Ptr::new(TIMER)) != 0 {
+        if e.call(0x0066_3a50, &args![TIMER]).u8() != 0 {
             let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
             changed = e.vcall(animation, 0x128, &args![x87_store32(0.0)]).u8();
         } else {
@@ -665,12 +665,12 @@ pub fn bs_face_gen_ni_node_update_morphing(
         let process = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
         if e.vcall(process, 0x678, &[]).u32() != 0 {
             let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
-            if fn_006639f0(e, Ptr::new(animation)) != 0
+            if e.call(0x0066_39f0, &args![animation]).u8() != 0
                 && e.get(this, BSFaceGenNiNode::bApplyRotationToParent) != 0
                 && setting_byte(e, SETTING_011DF6D0) == 0
                 && e.call(NODE_TEST_004F0140, &args![this]).bool()
             {
-                let speaking = if fn_00663a50(e, Ptr::new(TIMER)) != 0 {
+                let speaking = if e.call(0x0066_3a50, &args![TIMER]).u8() != 0 {
                     let parent = e.call(PARENT_009611E0, &args![this]).u32();
                     let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
                     e.call(
@@ -732,7 +732,7 @@ pub fn bs_face_gen_ni_node_update_morphing(
         }
     }
     let animation = e.vcall(base, SLOT_GET_ANIMATION_DATA, &[]).u32();
-    fn_00663a10(e, Ptr::new(animation), 1);
+    e.call(0x0066_3a10, &args![animation, 1u32]);
     let actor = e.get(this, BSFaceGenNiNode::pActor);
     if e.get(this, BSFaceGenNiNode::bCycleFaceGenCoord) != 0 && actor != 0 {
         e.call(MANAGER_00652510, &args![actor]);
@@ -749,7 +749,7 @@ pub fn bs_face_gen_ni_node_update_downward_pass(
     flags: u32,
 ) {
     if !e.call(IS_APP_CULLED_00456610, &args![this]).bool() {
-        bs_face_gen_ni_node_update_morphing(e, this, update);
+        e.call(0x0066_3510, &args![this, update]);
     }
     e.call(NI_NODE_UPDATE_DOWNWARD_PASS, &args![this, update, flags]);
 }
@@ -760,9 +760,9 @@ pub fn bs_face_gen_ni_node_update_downward_pass(
 /// around the `NiNode` visit (`StartGroupingAlphas` with the world bound and 0,
 /// `StopGroupingAlphas` after).
 pub fn bs_face_gen_ni_node_on_visible(e: &mut Engine, this: Ptr<BSFaceGenNiNode>, culler: u32) {
-    let accumulator = fn_00663b40(e, Ptr::new(culler));
-    let current = fn_00663b40(e, Ptr::new(culler));
-    let grouping = fn_00663b60(e, Ptr::new(current));
+    let accumulator = e.call(0x0066_3b40, &args![culler]).u32();
+    let current = e.call(0x0066_3b40, &args![culler]).u32();
+    let grouping = e.call(0x0066_3b60, &args![current]).u32();
     if grouping == 0 {
         let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, this));
         e.call(START_GROUPING_ALPHAS, &args![accumulator, bound, 0u32]);
@@ -926,7 +926,7 @@ pub fn bs_face_gen_ni_node_set_base_rotation(
 /// `+ 10` without the byte `008d8660` reads, or for `mode` 0, `00653e50(this, 0)`;
 /// otherwise within `- 10` with that byte, or for `mode` 1, `00653e50(this, 1)`.
 pub fn fn_00663450(e: &mut Engine, this: Ptr<BSFaceGenNiNode>, mode: u32) {
-    let source = fn_006633f0(e);
+    let source = e.call(0x0066_33f0, &[]).u32();
     let ten = x87_quiet_bits(e.mem.u32(TEN));
     e.with_stack(0x18, |e, locals| {
         let position = locals.addr();
@@ -943,14 +943,14 @@ pub fn fn_00663450(e: &mut Engine, this: Ptr<BSFaceGenNiNode>, mode: u32) {
             )
             .u32();
         let distance = x87_store32(e.call(LENGTH_00457990, &args![vector]).f64());
-        let far = x87_add(fn_006633d0(e), x87_m32(ten));
+        let far = x87_add(e.call(0x0066_33d0, &[]).f64(), x87_m32(ten));
         // FLD distance; FCOMPP; TEST AH,0x41; JNZ: only beyond the far limit.
         let off = x87_load32(distance) > far && e.call(BYTE_AT_E0_008D8660, &args![this]).u8() == 0;
         if off || mode == 0 {
             e.call(NODE_00653E50, &args![this, 0u32]);
             return;
         }
-        let near = x87_sub(fn_006633d0(e), x87_m32(ten));
+        let near = x87_sub(e.call(0x0066_33d0, &[]).f64(), x87_m32(ten));
         // FLD distance; FCOMPP; TEST AH,5; JP: only within the near limit.
         let on = x87_load32(distance) < near && e.call(BYTE_AT_E0_008D8660, &args![this]).u8() != 0;
         if on || mode == 1 {
@@ -968,7 +968,7 @@ pub fn bs_face_gen_ni_node_update_transform_and_bounds(
     this: Ptr<BSFaceGenNiNode>,
     update: u32,
 ) {
-    bs_face_gen_ni_node_update_morphing(e, this, update);
+    e.call(0x0066_3510, &args![this, update]);
     e.call(NI_NODE_UPDATE_TRANSFORM_AND_BOUNDS, &args![this, update]);
 }
 
@@ -989,7 +989,7 @@ pub fn bs_face_gen_ni_node_create_clone(
     } else {
         0
     };
-    bs_face_gen_ni_node_copy_members(e, this, clone, cloning);
+    e.call(0x0066_3c30, &args![this, clone, cloning]);
     e.vcall(this.addr(), SLOT_0068, &args![cloning]);
     clone
 }

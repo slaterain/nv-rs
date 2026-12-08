@@ -34,7 +34,8 @@ const ARRAY: u32 = TEST;
 const STRIDE: u32 = TEST + 4;
 const VERTICES: u32 = TEST + 8;
 const EXTRA_DATA: u32 = TEST + 0xc;
-const DEFAULT_COORDS: u32 = TEST + 0x10;
+/// The face generation manager's word: `GetFaceGenCoord` (`006521e0`) answers it plus 8.
+const MANAGER: u32 = 0x011d_59e8;
 const LOADED: u32 = TEST + 0x14;
 const HAS_TEXT: u32 = TEST + 0x18;
 const LOADED_DATA: u32 = TEST + 0x1c;
@@ -46,6 +47,8 @@ const MIPMAPS: u32 = TEST + 0x30;
 const PRINTS: u32 = TEST + 0x34;
 const ASSERTS: u32 = TEST + 0x38;
 const DEBUG_SEEN: u32 = TEST + 0x3c;
+const MAP_ENTRY: u32 = TEST + 0x48;
+const MODEL_NAME: u32 = TEST + 0x4c;
 /// The pixel data's virtual destructor (a double) and its table.
 const PIXEL_DELETE: u32 = TEST + 0x800;
 const PIXEL_VTABLE: u32 = TEST + 0x900;
@@ -121,26 +124,71 @@ fn constants(e: &mut Engine, sse2: u32, coefficient_scale: f64, color_scale: u32
     e.map(0x011d_5000, 0x1000);
 }
 
+/// The default coordinates `GetFaceGenCoord` answers (the real one, native: the block 8 bytes
+/// into the manager [`face_model_map`] makes): the case's coordinates copied there, or none for a
+/// manager word of -8 (the applies stop before the manager's model map is read).
+fn default_coordinates(e: &mut Engine, coords: Option<u32>) {
+    match coords {
+        Some(coords) => {
+            let block = e.mem.u32(MANAGER) + 8;
+            for k in (0..0x80).step_by(4) {
+                let word = e.mem.u32(coords + k);
+                e.mem.set_u32(block + k, word);
+            }
+        }
+        None => e.mem.set_u32(MANAGER, 0xffff_fff8),
+    }
+}
+
+/// The "already loaded" tests (`00651f70` mesh, `00652040` texture) run as themselves (the face
+/// family's) on a manager (`011d59e8`) with a model map (+0x1194) whose look-up finds the model's
+/// name when `LOADED` says so; the memory-context scope, the name source's two names and their
+/// length, the look-up (on a hit, the entry at `MAP_ENTRY` in its `NiPointer`), the frame counter,
+/// the map's touch and the found model's calls stand in.
+fn face_model_map(e: &mut Engine) {
+    let manager = e.mem.alloc(0x11a4);
+    let map = e.mem.alloc(0x24);
+    e.mem.set_u32(manager + 0x1194, map);
+    e.mem.set_u32(MANAGER, manager);
+    let entry = e.mem.alloc(0x10);
+    e.mem.set_u32(entry + 8, entry);
+    e.mem.set_u32(MAP_ENTRY, entry);
+    e.mem.write(MODEL_NAME, b"h\0");
+    e.register(0x0040_4eb0, |_, a| ret(a[0]));
+    e.register(0x0040_4ee0, |_, _| ret(0));
+    e.register(0x0065_05d0, |_, _| ret(MODEL_NAME));
+    e.register(0x0065_0600, |_, _| ret(MODEL_NAME));
+    e.register(0x0044_a670, |_, _| ret(1));
+    e.register(0x006c_62d0, |e, a| {
+        let hit = e.mem.u32(LOADED) & 1;
+        if hit != 0 {
+            let entry = e.mem.u32(MAP_ENTRY);
+            e.mem.set_u32(a[2], entry);
+        }
+        ret(hit)
+    });
+    e.register(0x0045_7fe0, |_, _| ret(0x1234));
+    for at in [0x0065_0ba0u32, 0x0065_bf80, 0x0065_c2c0] {
+        e.register(at, |_, _| ret(0));
+    }
+}
+
 /// The callees outside the loops, over the case's words.
 fn stand_ins(e: &mut Engine) {
     e.map(TEST, 0x1000);
-    // The face generation lock and unlock: counted.
-    e.register(0x0065_2140, |e, _| {
+    // The face generation lock and unlock run as themselves (the face family's): the lock's own
+    // take and release, counted.
+    e.register(0x0045_38e0, |e, _| {
         counted(e, LOCKS);
         ret(0)
     });
-    e.register(0x0065_2190, |e, _| {
+    e.register(0x0082_f1f0, |e, _| {
         let n = e.mem.u32(LOCKS);
         e.mem.set_u32(LOCKS, n.wrapping_sub(1));
         ret(0)
     });
-    e.register(0x0065_21e0, |e, _| ret(e.mem.u32(DEFAULT_COORDS)));
-    e.register(0x0065_1f70, |e, _| ret(e.mem.u32(LOADED)));
-    e.register(0x0065_2040, |e, _| ret(e.mem.u32(LOADED)));
+    face_model_map(e);
     e.register(0x0040_48e0, |e, _| ret(e.mem.u32(HAS_TEXT)));
-    // The EGM data's constructor and the EGT data's loader: the case's data.
-    e.register(0x0065_9560, |e, _| ret(e.mem.u32(LOADED_DATA)));
-    e.register(0x0065_9780, |e, _| ret(e.mem.u32(LOADED_DATA)));
     // `operator new`, `operator delete`, the game's allocation, `memset`.
     e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
     e.register(0x0040_1030, |e, a| {
@@ -168,13 +216,10 @@ fn stand_ins(e: &mut Engine) {
         ret(a[0])
     });
     e.register(0x0045_cec0, |_, _| ret(0));
-    // Messages and asserts: counted.
-    e.register(0x005b_5e40, |e, _| {
-        counted(e, PRINTS);
-        ret(0)
-    });
-    e.register(0x00aa_fb90, |e, _| {
-        counted(e, ASSERTS);
+    // Messages and asserts (`fr2Assert`, native in this family, prints its format `010a2c9c`):
+    // counted.
+    e.register(0x005b_5e40, |e, a| {
+        counted(e, if a[0] == 0x010a_2c9c { ASSERTS } else { PRINTS });
         ret(0)
     });
 }
@@ -311,7 +356,9 @@ fn mesh_stand_ins(e: &mut Engine) {
     });
     e.register(0x0071_7e50, |_, a| ret(a[0] + 4));
     e.register(0x0045_6650, |e, _| ret(e.mem.u32(VERTICES) & 0xffff));
-    e.register(0x0065_3430, |e, _| ret(e.mem.u32(EXTRA_DATA)));
+    // The morph extra data (`00653430`, native): `GetExtraData` with the name at `011d5b8c`.
+    e.mem.set_u32(0x011d_5b8c, 0x0700_0000);
+    e.register(0x00a5_bdd0, |e, _| ret(e.mem.u32(EXTRA_DATA)));
     e.register(0x0049_ec60, |e, _| ret(e.mem.u32(HAS_DATA) >> 1));
     e.register(0x0045_7b80, |e, _| ret(e.mem.u32(KEEP_FLAGS)));
     e.register(0x00a6_7090, |e, _| {
@@ -319,6 +366,15 @@ fn mesh_stand_ins(e: &mut Engine) {
         ret(0)
     });
     e.register(0x00a6_73d0, |_, _| ret(0));
+    // The EGM data's block (0x34 bytes) not allocated: its constructor (`00659560`, the face
+    // family's own) reads the file, which no stand-in may replace.
+    e.register(0x0040_1000, |e, a| {
+        ret(if a[0] == 0x34 {
+            0
+        } else {
+            e.mem.alloc(a[0].max(1))
+        })
+    });
 }
 
 #[test]
@@ -338,7 +394,7 @@ fn facegen_head_apply_coordinates() {
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
         Input::Flag,
-        // How the mesh comes: 0 loaded; 1 the data made from its file; 2 no data; 3 no file name;
+        // How the mesh comes: 0 loaded; 1 and 2 no data (its block not allocated); 3 no file name;
         // 4 no mesh data; 5 no coordinates; 6 the default coordinates; 7 no vertices.
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
         // The geometry's data test and keep flags: marked, not marked twice.
@@ -408,8 +464,11 @@ fn facegen_head_apply_coordinates() {
             5 | 6 => 0,
             _ => coords,
         };
-        e.mem
-            .set_u32(DEFAULT_COORDS, if how == 6 { coords } else { 0 });
+        match how {
+            5 => default_coordinates(e, None),
+            6 => default_coordinates(e, Some(coords)),
+            _ => {}
+        }
         vec![model, given, geometry, apply_all]
     })
     .max_cases(220)
@@ -480,6 +539,8 @@ fn egt(
 }
 
 fn tint_stand_ins(e: &mut Engine) {
+    // The EGT data's loader: the case's data.
+    e.register(0x0065_9780, |e, _| ret(e.mem.u32(LOADED_DATA)));
     // The iterator's start: two zero words.
     e.register(0x0065_db40, |e, a| {
         e.mem.set_u32(a[0], 0);
@@ -591,8 +652,11 @@ fn facegen_head_apply_coordinate_texturing() {
             5 | 6 => 0,
             _ => coords,
         };
-        e.mem
-            .set_u32(DEFAULT_COORDS, if how == 6 { coords } else { 0 });
+        match how {
+            5 => default_coordinates(e, None),
+            6 => default_coordinates(e, Some(coords)),
+            _ => {}
+        }
         vec![model, given, texture, case.word(2)]
     })
     .max_cases(240)

@@ -434,7 +434,6 @@ fn save_binary_writes_the_scalars_through_the_writer() {
     const COLOR_SAVE: u32 = 0x00a6_98a0;
     const WRITE: u32 = 0x0300_0200;
     const LINK_ID: u32 = 0x0300_0001;
-    const VT: u32 = 0x0200_0000;
     Diff::new(entry!(
         0x00a5_1970,
         bspline_comp_color::save_binary(Ptr, Ptr)

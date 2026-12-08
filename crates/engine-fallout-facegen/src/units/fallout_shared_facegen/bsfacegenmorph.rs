@@ -77,7 +77,7 @@ pub fn fn_006606e0(e: &mut Engine, this: Ptr) {
 /// null when the allocation failed or for no count).
 // Translation incomplete: 00660700 - SEH exception frame (FS:[0]) that frees the array on unwinding is not modelled.
 pub fn fn_00660700(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
-    fn_00660690(e, this);
+    e.call(0x0066_0690, &args![this]);
     e.mem.set_u32(this.addr(), DIFFERENTIAL_VTABLE);
     e.mem.set_u32(this.addr().wrapping_add(8), count);
     if e.mem.u32(this.addr().wrapping_add(8)) == 0 {
@@ -108,7 +108,7 @@ pub fn bs_face_gen_morph_differential_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00660820(e, this);
+    e.call(0x0066_0820, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -124,7 +124,7 @@ pub fn fn_00660820(e: &mut Engine, this: Ptr) {
     if array != 0 {
         e.call(OPERATOR_DELETE, &args![array]);
     }
-    fn_006606e0(e, this);
+    e.call(0x0066_06e0, &args![this]);
 }
 
 // Translated from 00660860 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -187,7 +187,7 @@ pub fn fn_00660940(_e: &mut Engine, a: u16, b: u32) -> u32 {
 /// count (+8), the basis (+0xC) and, for a count, an index array (+4).
 // Translation incomplete: 00660970 - SEH exception frame (FS:[0]) for the base part's unwinding is not modelled.
 pub fn fn_00660970(e: &mut Engine, this: Ptr, count: u32, basis: u32) -> Ptr {
-    fn_00660690(e, this);
+    e.call(0x0066_0690, &args![this]);
     e.mem.set_u32(this.addr(), STATISTICAL_VTABLE);
     e.mem.set_u32(this.addr().wrapping_add(8), count);
     e.mem.set_u32(this.addr().wrapping_add(0xc), basis);
@@ -209,7 +209,7 @@ pub fn bs_face_gen_morph_statistical_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00660a50(e, this);
+    e.call(0x0066_0a50, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -225,7 +225,7 @@ pub fn fn_00660a50(e: &mut Engine, this: Ptr) {
     if array != 0 {
         e.call(OPERATOR_DELETE, &args![array]);
     }
-    fn_006606e0(e, this);
+    e.call(0x0066_06e0, &args![this]);
 }
 
 // Translated from 00660a90 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -284,7 +284,7 @@ pub fn bs_face_gen_morph_statistical_apply_morph(
 /// `BSFaceGenMorph::_scalar_deleting_destructor_` (Xbox PDB, `RET 4`): the destructor
 /// body (`fn_006606e0`), then `operator delete` with bit 0 of `flags`. Returns `this`.
 pub fn bs_face_gen_morph_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_006606e0(e, this);
+    e.call(0x0066_06e0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

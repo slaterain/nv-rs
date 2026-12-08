@@ -122,6 +122,37 @@ pub(crate) fn reallocate(
     e.mem.set_u32(vector + VECTOR_FIRST, block);
 }
 
+/// The fills `00ab23c0` and `00ab2490` (`cdecl`, six words), by address.
+fn fill_six(
+    e: &mut Engine,
+    destination: u32,
+    count: u32,
+    value: u32,
+    allocator: u32,
+    a: u32,
+    b: u32,
+) {
+    e.call(
+        0x00ab_23c0,
+        &args![destination, count, value, allocator, a, b],
+    );
+}
+
+fn fill_1c(
+    e: &mut Engine,
+    destination: u32,
+    count: u32,
+    value: u32,
+    allocator: u32,
+    a: u32,
+    b: u32,
+) {
+    e.call(
+        0x00ab_2490,
+        &args![destination, count, value, allocator, a, b],
+    );
+}
+
 /// The 6-byte reallocation's walk over the old elements (an empty loop body).
 fn walk_only(_e: &mut Engine, _element: u32) {}
 
@@ -148,7 +179,9 @@ pub fn fn_00ab0d50(e: &mut Engine, this: Ptr, count: u32, value: WordsArg<7>) {
 pub(crate) fn resize_from_slot(e: &mut Engine, this: Ptr, count: u32, slot: u32) {
     let shape = ResizeShape {
         size: ElementSize::Divide(0x1c),
-        insert: fn_00ab1800,
+        insert: |e, this, proxy, at, count, value| {
+            e.call(0x00ab_1800, &args![this, proxy, at, count, value]);
+        },
         advance: |e, iterator, count| advance_by_address(ADVANCE_1C, e, iterator, count),
         erase: |e, this, result, a, b, c, d| {
             erase_by_address(ERASE_1C, e, this, result, a, b, c, d);
@@ -198,7 +231,7 @@ pub fn fn_00ab0fd0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             maximum,
             ALLOCATE_6,
             COPY_6,
-            fn_00ab23c0,
+            fill_six,
             COPY_6,
             Some(walk_only),
         );
@@ -214,7 +247,7 @@ pub fn fn_00ab0fd0(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             e.call(COPY_6, &args![at, last, at.wrapping_add(span), allocator]);
             let last = e.mem.u32(vector + VECTOR_LAST);
             let missing = count.wrapping_sub(size.count(last.wrapping_sub(at)));
-            fn_00ab23c0(e, last, missing, local.addr(), allocator, 0, 0);
+            fill_six(e, last, missing, local.addr(), allocator, 0, 0);
         });
         let last = span.wrapping_add(e.mem.u32(vector + VECTOR_LAST));
         e.mem.set_u32(vector + VECTOR_LAST, last);
@@ -276,7 +309,7 @@ pub fn fn_00ab1800(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             maximum,
             ALLOCATE_1C,
             COPY_1C,
-            fn_00ab2490,
+            fill_1c,
             COPY_AFTER_1C,
             Some(destruct_1c),
         );
@@ -303,7 +336,7 @@ pub fn fn_00ab1800(e: &mut Engine, this: Ptr, _unused_1: u32, at: u32, count: u3
             e.call(COPY_1C, &args![at, last, at.wrapping_add(span), allocator]);
             let last = e.mem.u32(vector + VECTOR_LAST);
             let missing = count.wrapping_sub(size.count(last.wrapping_sub(at)));
-            fn_00ab2490(e, last, missing, temporary, allocator, 0, 0);
+            fill_1c(e, last, missing, temporary, allocator, 0, 0);
             let last = span.wrapping_add(e.mem.u32(vector + VECTOR_LAST));
             e.mem.set_u32(vector + VECTOR_LAST, last);
             set(e, at, last.wrapping_sub(span));
@@ -429,7 +462,8 @@ pub fn fn_00ab2150(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
 /// through `00ab22e0`, with two tag bytes and 0 (one of them an uninitialized stack byte;
 /// `00ab22e0` reads none). Answers what `00ab22e0` answers (left in `EAX`).
 pub fn fn_00ab2210(e: &mut Engine, first: u32, last: u32, end: u32) -> u32 {
-    fn_00ab22e0(e, first, last, end, 0, 0, 0)
+    e.call(0x00ab_22e0, &args![first, last, end, 0u32, 0u32, 0u32])
+        .u32()
 }
 
 // Translated from 00ab2260 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -483,7 +517,11 @@ pub fn fn_00ab2380(
     _unused_5: u32,
 ) -> u32 {
     // The second tag pushed is an uninitialized stack byte; `00ab2580` reads none of the three.
-    fn_00ab2580(e, first, last, end, tag & 0xff, 0, 0)
+    e.call(
+        0x00ab_2580,
+        &args![first, last, end, tag & 0xff, 0u32, 0u32],
+    )
+    .u32()
 }
 
 // Translated from 00ab2580 (decompiled, FalloutNV.exe 1.4.0.525)

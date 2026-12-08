@@ -66,7 +66,7 @@ pub fn fn_00aaa720(_e: &mut Engine, _this: Ptr) {}
 fn destroy_binary_file(e: &mut Engine, file: Ptr<BSFaceGenBinaryFile>) {
     e.mem.set_u32(file.addr(), BS_FACE_GEN_BINARY_FILE_VTABLE);
     e.call(CLOSE_GAME_FILE, &args![file]);
-    fn_00aaaa80(e, file);
+    e.call(0x00aa_aa80, &args![file]);
 }
 
 // Translated from 00aaa7d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -117,7 +117,7 @@ pub fn fan_read_ctl_file(
             destroy_binary_file(e, file);
             return false;
         }
-        fn_00aaa720(e, Ptr::new(header));
+        e.call(0x00aa_a720, &args![header]);
         let word = e.mem.u32(header);
         e.mem.set_u32(first, word);
         let word = e.mem.u32(header + 4);
@@ -128,7 +128,7 @@ pub fn fan_read_ctl_file(
                 e.mem.set_u32(table + row * 8 + column * 4, value);
             }
         }
-        if !fn_00aaac10(e, Ptr::new(linear), file, table) {
+        if !e.call(0x00aa_ac10, &args![linear, file, table]).bool() {
             destroy_binary_file(e, file);
             return false;
         }
@@ -159,7 +159,7 @@ pub fn fn_00aaaa80(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>) {
 pub fn fn_00aaab30(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>) {
     e.mem.set_u32(this.addr(), BS_FACE_GEN_BINARY_FILE_VTABLE);
     e.call(CLOSE_GAME_FILE, &args![this]);
-    fn_00aaaa80(e, this);
+    e.call(0x00aa_aa80, &args![this]);
 }
 
 // Translated from 00aaab00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -171,7 +171,7 @@ pub fn fut_binary_file_c_scalar_deleting_destructor(
     this: Ptr<BSFaceGenBinaryFile>,
     flags: u32,
 ) -> Ptr<BSFaceGenBinaryFile> {
-    fn_00aaaa80(e, this);
+    e.call(0x00aa_aa80, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, this]);
     }
@@ -191,7 +191,7 @@ pub fn bs_face_gen_binary_file_scalar_deleting_destructor(
 ) -> Ptr<BSFaceGenBinaryFile> {
     e.mem.set_u32(this.addr(), BS_FACE_GEN_BINARY_FILE_VTABLE);
     e.call(CLOSE_GAME_FILE, &args![this]);
-    fn_00aaaa80(e, this);
+    e.call(0x00aa_aa80, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, this]);
     }
