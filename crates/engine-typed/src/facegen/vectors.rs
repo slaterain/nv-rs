@@ -2210,6 +2210,15 @@ pub fn resize_bytes(e: &mut Engine, this: Ptr, count: u32, value: u32) {
 /// morph by value): grows with `00ab3a40`, or shrinks with the `+=` `00ab4310` and the erase
 /// `0065d8e0`; then the value's byte vectors are destroyed (`00ec5fce` with `0065f060`).
 pub fn resize_texture_morphs(e: &mut Engine, this: Ptr, count: u32, value: ByValue<22>) {
+    with_value_slot(e, &value.0, |e, slot| {
+        resize_texture_morphs_from_slot(e, this, count, slot);
+    });
+}
+
+/// `00ab3130`'s body over the morph value in its argument slot at `slot`: what `fffReadEgtFile`
+/// (`00ab2640`) runs on the default morph it builds in its outgoing argument area, so the proxies of
+/// the morph's byte vectors still name the vectors the resize copies and destroys.
+pub(super) fn resize_texture_morphs_from_slot(e: &mut Engine, this: Ptr, count: u32, slot: u32) {
     let shape = Resize {
         size: 0x58,
         insert: |e, this, proxy, place, count, value| {
@@ -2230,10 +2239,8 @@ pub fn resize_texture_morphs(e: &mut Engine, this: Ptr, count: u32, value: ByVal
             e.call(ERASE_58, &args![this, result, a, b, c, d]);
         },
     };
-    with_value_slot(e, &value.0, |e, slot| {
-        resize_with(e, this, count, slot, &shape);
-        destroy_planes(e, slot);
-    });
+    resize_with(e, this, count, slot, &shape);
+    destroy_planes(e, slot);
 }
 
 /// An EGT morph's three byte vectors destroyed (`00ec5fce` with `0065f060`).

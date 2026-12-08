@@ -24,22 +24,24 @@
 //! units of the face family), the memory manager, the file finder and the loaded files. A virtual
 //! call stays one unless its slot holds this module's own function. Three resizes take their value
 //! in the argument area the caller builds it in (`00abb700`, `00abbae0`, `00ab3130`): the value is
-//! built in a local and passed by address as its words, which the resize keeps in its own area.
+//! built in a local and their bodies (in [`record_vectors`] and [`vectors`]) run over that local
+//! itself, as the translations do, so the proxies of the value's vectors still name it.
 //!
 //! **Floats.** Only the random draws, the points' sum and scale and the TRI files' morph offsets
 //! have float maths; they run on whichever thread reads or makes a face. A result that is one
 //! operation on two floats, stored, is plain `f32` (the same float at either precision); a chain is
 //! written over [`Real`] at the running thread's precision, with its double constants (32768, 2,
 //! -1, -2, 32767, 0.5) floats exactly. The normal draw with a mean (`00ac62b0`) works on doubles the
-//! caller holds, which no float can stand for at a float's precision, so its three steps on them are
-//! the x87's own operations at the running precision.
+//! caller holds, and both normal draws multiply by the square root's double as `sqrt` leaves it in
+//! `ST0`; no float can stand for those at a float's precision, so the steps on them are the x87's
+//! own operations at the running precision.
 
 use engine_core::abi::Arg;
 use engine_core::ptr::Ptr;
 use engine_core::x87::{x87_add, x87_div, x87_load64, x87_mul, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
-use super::FAMILY;
+use super::{record_vectors, vectors, FAMILY};
 use crate::native::{float_precision, round_to_24_bits, to_float, Real};
 
 /// The string's length (+0x14) and capacity (+0x18).
@@ -1691,13 +1693,11 @@ pub fn fff_read_egm_file(
 pub fn egt_header_done(_e: &mut Engine, _this: Ptr) {}
 
 /// The texture morph vector's clear (`0065cef0`), a texture morph's constructor (`00ab2e40`), the
-/// texture morph vector's resize with a value (`00ab3130`: the count and the 0x58-byte value), the
 /// byte vector's resize with a value (`00ab2f50`: count, value) and its checked element address
 /// (`0065cc70`: the index), all `thiscall`. A texture morph (0x58 bytes): its scale word, the row
 /// width, the row count and the row padding, then three byte vectors (0x18 bytes each) from +0x10.
 const TEXTURE_MORPH_VECTOR_CLEAR: u32 = 0x0065_cef0;
 const TEXTURE_MORPH_CONSTRUCT: u32 = 0x00ab_2e40;
-const TEXTURE_MORPH_VECTOR_RESIZE: u32 = 0x00ab_3130;
 const BYTE_VECTOR_RESIZE: u32 = 0x00ab_2f50;
 const BYTE_ADDRESS: u32 = 0x0065_cc70;
 const TEXTURE_MORPH_SIZE: u32 = 0x58;
@@ -1782,9 +1782,9 @@ fn read_texture_morphs(
 /// header and passes it to `00ab2630`; stores its word at +0x10 in the out word and clears both
 /// vectors (`0065cef0`). The padding rounds the row width (+4) up to a multiple of 8, the padded row
 /// is `width + padding` and the plane `padded row * rows` (+0). Each vector is resized to its count
-/// (+8, +0xc) with a default morph built in a local (`00ab2e40`, then `00ab3130`), then its morphs
-/// are read. The successful end runs the destructor (`00aaab30`). The answer is whether all of it
-/// was read.
+/// (+8, +0xc) with a default morph built in a local (`00ab2e40`, then `00ab3130` over that
+/// local), then its morphs are read. The successful end runs the destructor (`00aaab30`). The
+/// answer is whether all of it was read.
 pub fn fff_read_egt_file(
     e: &mut Engine,
     name: u32,
@@ -1817,13 +1817,7 @@ pub fn fff_read_egt_file(
             let count = e.mem.u32(count_at);
             e.with_stack(TEXTURE_MORPH_SIZE, |e, value| {
                 e.call(TEXTURE_MORPH_CONSTRUCT, &args![value]);
-                let mut words = [0u32; 2 + 22];
-                words[0] = vector;
-                words[1] = count;
-                for (word, i) in words[2..].iter_mut().zip(0u32..) {
-                    *word = e.mem.u32(value.addr() + 4 * i);
-                }
-                e.call(TEXTURE_MORPH_VECTOR_RESIZE, &words);
+                vectors::resize_texture_morphs_from_slot(e, Ptr::new(vector), count, value.addr());
             });
             let layout = (padding, stride, plane);
             if !read_texture_morphs(e, file, header, count_at, vector, layout, set_symmetric) {
@@ -1839,17 +1833,16 @@ pub fn fff_read_egt_file(
 
 /// The mesh's resizes with a value (`thiscall`: the count and the value's words): 12-byte
 /// elements (`00aba7b0`, three words), 16-byte (`00abaaa0`, four), 8-byte (`00abad80`, two), 4-byte
-/// (`00aba5d0`, one), 0x2c-byte (`00abb3c0`, eleven), 0x34-byte (`00abb700`, thirteen) and
-/// 0x38-byte (`00abbae0`, fourteen); the 0x20-byte element vector's `resize(count)` (`00ab9eb0`);
-/// the clears of the 12- and 16-byte vectors (`00ab9cd0`, `00ab9dc0`) and the 12-byte `push_back`
-/// (`00ab9bc0`, the value's address); a word vector's element address (`006578b0`: the index).
+/// (`00aba5d0`, one) and 0x2c-byte (`00abb3c0`, eleven), the 0x34- and 0x38-byte ones (`00abb700`,
+/// `00abbae0`) running in place ([`Pass::InPlace`]); the 0x20-byte element vector's
+/// `resize(count)` (`00ab9eb0`); the clears of the 12- and 16-byte vectors (`00ab9cd0`,
+/// `00ab9dc0`) and the 12-byte `push_back` (`00ab9bc0`, the value's address); a word vector's
+/// element address (`006578b0`: the index).
 const RESIZE_12: u32 = 0x00ab_a7b0;
 const RESIZE_16: u32 = 0x00ab_aaa0;
 const RESIZE_8: u32 = 0x00ab_ad80;
 const RESIZE_4: u32 = 0x00ab_a5d0;
 const RESIZE_2C: u32 = 0x00ab_b3c0;
-const RESIZE_34: u32 = 0x00ab_b700;
-const RESIZE_38: u32 = 0x00ab_bae0;
 const RESIZE_20: u32 = 0x00ab_9eb0;
 const CLEAR_12: u32 = 0x00ab_9cd0;
 const CLEAR_16: u32 = 0x00ab_9dc0;
@@ -1915,35 +1908,43 @@ pub fn construct_named_38(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
-/// When a default element's resize is called: while the local it was built in is still there, or
-/// after it is given back.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Built {
-    StillThere,
-    GivenBack,
+/// How a default element reaches its vector's resize: by its words, to the resize at that address,
+/// while the local it was built in is still there or after it is given back; or in place, where the
+/// exe builds it in its outgoing argument area (`SUB ESP; MOV ECX,ESP`) and that area stays the
+/// resize's own (`00abb700`, `00abbae0`): the resize's body over the local itself, so the proxy of
+/// the element's vector still names the value the resize copies and destroys.
+#[derive(Clone, Copy)]
+enum Pass {
+    StillThere(u32),
+    GivenBack(u32),
+    InPlace(fn(&mut Engine, Ptr, u32, u32)),
 }
 
-/// A default element made by `construct` (one of the three above, `00aba220`, `00aba270`,
-/// `00aba2f0`) in a local of `words` words and passed by its words to `resize` with `vector` and
-/// `count`.
+/// A default element made by `make` (one of the three above, `00aba220`, `00aba270`, `00aba2f0`)
+/// in a local of `words` words and passed to its resize with `vector` and `count` as `pass` says.
 fn resize_with_default(
     e: &mut Engine,
     (vector, count): (u32, u32),
-    construct: fn(&mut Engine, u32),
-    (resize, words, built): (u32, u32, Built),
+    make: fn(&mut Engine, u32),
+    (words, pass): (u32, Pass),
 ) {
     let call = e.with_stack(4 * words, |e, value| {
-        construct(e, value.addr());
+        make(e, value.addr());
+        if let Pass::InPlace(resize_in_place) = pass {
+            resize_in_place(e, Ptr::new(vector), count, value.addr());
+            return None;
+        }
         let mut call = vec![vector, count];
         for i in 0..words {
             call.push(e.mem.u32(value.addr() + 4 * i));
         }
-        if built == Built::StillThere {
+        if let Pass::StillThere(resize) = pass {
             e.call(resize, &call);
+            return None;
         }
-        call
+        Some(call)
     });
-    if built == Built::GivenBack {
+    if let (Pass::GivenBack(resize), Some(call)) = (pass, call) {
         e.call(resize, &call);
     }
 }
@@ -2119,7 +2120,7 @@ pub fn assign_mesh(e: &mut Engine, this: Ptr, source: Ptr) {
         e,
         (vector, count),
         make_weighted,
-        (RESIZE_2C, 11, Built::StillThere),
+        (11, Pass::StillThere(RESIZE_2C)),
     );
     for_each_pair(e, vector, from, INCREMENT_2C, |e, target, from| {
         let target = deref(e, target);
@@ -2138,7 +2139,7 @@ pub fn assign_mesh(e: &mut Engine, this: Ptr, source: Ptr) {
         e,
         (vector, count),
         make_named_34,
-        (RESIZE_34, 13, Built::StillThere),
+        (13, Pass::InPlace(record_vectors::resize_34_from_slot)),
     );
     for_each_pair(e, vector, from, INCREMENT_34, |e, target, from| {
         let source = deref(e, from);
@@ -2154,7 +2155,7 @@ pub fn assign_mesh(e: &mut Engine, this: Ptr, source: Ptr) {
         e,
         (vector, count),
         make_named_38,
-        (RESIZE_38, 14, Built::StillThere),
+        (14, Pass::InPlace(record_vectors::resize_38_from_slot)),
     );
     for_each_pair(e, vector, from, INCREMENT_38, |e, target, from| {
         let source = deref(e, from);
@@ -2490,21 +2491,21 @@ pub fn fff_read_tri_file(e: &mut Engine, name: Ptr, mesh: u32) -> bool {
             e,
             (mesh + WEIGHTED_POINTS, n),
             make_weighted,
-            (RESIZE_2C, 11, Built::GivenBack),
+            (11, Pass::GivenBack(RESIZE_2C)),
         );
         let n = h(e, 0x1c);
         resize_with_default(
             e,
             (mesh + NAMED_34, n),
             make_named_34,
-            (RESIZE_34, 13, Built::StillThere),
+            (13, Pass::InPlace(record_vectors::resize_34_from_slot)),
         );
         let n = h(e, 0x20);
         resize_with_default(
             e,
             (mesh + NAMED_38, n),
             make_named_38,
-            (RESIZE_38, 14, Built::StillThere),
+            (14, Pass::InPlace(record_vectors::resize_38_from_slot)),
         );
         let all = h(e, 0).wrapping_add(h(e, 0x24));
         if all != 0 && !read_elements(e, file, mesh, count_12, 0xc, all) {
@@ -3132,51 +3133,45 @@ fn polar_pair<R: Real>(e: &mut Engine) -> (R, R) {
     }
 }
 
-/// `sqrt(log(s) * -2 / s)` (`00ec6054`, `00eca920`).
-fn polar_factor<R: Real>(e: &mut Engine, s: R) -> R {
+/// `sqrt(log(s) * -2 / s)` (`00eca920`, `00ec6054`): the square root as it answers in `ST0`, a
+/// double the x87 holds unrounded at either precision.
+fn polar_factor<R: Real>(e: &mut Engine, s: R) -> f64 {
     let first = R::narrow(e.call(LOG, &double_words(s.wide())).f64());
     let minus_two = R::narrow(e.global::<f64>(MINUS_TWO));
     let ratio = first * minus_two / s;
-    R::narrow(e.call(SQRT, &double_words(ratio.wide())).f64())
+    e.call(SQRT, &double_words(ratio.wide())).f64()
 }
 
-/// [`normal_draw`] at the running precision.
-fn normal_in<R: Real>(e: &mut Engine) -> R {
-    let (s, b) = polar_pair::<R>(e);
-    polar_factor(e, s) * b
+/// A polar draw at the running precision and its factor: `(factor(s), b)`.
+fn polar_draw(e: &mut Engine) -> (f64, f64) {
+    fn draw<R: Real>(e: &mut Engine) -> (f64, f64) {
+        let (s, b) = polar_pair::<R>(e);
+        (polar_factor(e, s), b.wide())
+    }
+    if float_precision() {
+        draw::<f32>(e)
+    } else {
+        draw::<f64>(e)
+    }
 }
 
 // Typed from 00ac6360
 /// A normal draw (`cdecl`, no arguments): a polar draw (`s`, `b`), then `factor(s) * b`, in `ST0`.
 pub fn normal_draw(e: &mut Engine) -> f64 {
-    if float_precision() {
-        normal_in::<f32>(e).wide()
-    } else {
-        normal_in::<f64>(e)
-    }
+    let (factor, b) = polar_draw(e);
+    x87_mul(factor, b)
 }
 
 // Typed from 00ac62b0
 /// A normal draw with a mean (`thiscall` on a block of `double`s, no stack words): a polar draw
 /// (`s`, `b`), then `factor(s) * ((1 / this[2]) * b) + this[0]` (the `double`s at +0 and +0x10), in
-/// `ST0`. The steps on the two doubles are the x87's at the running precision (see the module's
+/// `ST0`. The steps on the doubles are the x87's at the running precision (see the module's
 /// words); the rest is [`Real`].
 pub fn normal_draw_about(e: &mut Engine, this: Ptr) -> f64 {
-    let single = float_precision();
-    let (s, b) = if single {
-        let (s, b) = polar_pair::<f32>(e);
-        (s.wide(), b.wide())
-    } else {
-        polar_pair::<f64>(e)
-    };
+    let (factor, b) = polar_draw(e);
     let offset = x87_load64(e.mem.u64(this.addr()));
     let inverse = x87_div(1.0, x87_load64(e.mem.u64(this.addr().wrapping_add(0x10))));
     let scaled = x87_mul(inverse, b);
-    let factor = if single {
-        polar_factor::<f32>(e, f32::narrow(s)).wide()
-    } else {
-        polar_factor::<f64>(e, s)
-    };
     x87_add(x87_mul(factor, scaled), offset)
 }
 

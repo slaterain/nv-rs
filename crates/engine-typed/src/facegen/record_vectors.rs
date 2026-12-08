@@ -325,6 +325,16 @@ pub fn resize_2c(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<11>) {
 /// `00abf210` or shrinks with `00ac0d00` and `00abb930`; then the value is destroyed (`0065ed70`)
 /// where it lies.
 pub fn resize_34(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<13>) {
+    with_value_slot(e, &value.0, |e, slot| {
+        resize_34_from_slot(e, this, count, slot)
+    });
+}
+
+/// `00abb700`'s body over the value in its argument slot at `slot`: what the mesh's TRI reader and
+/// its assignment (`00ab5ec0`, `00ab46f0`) run on the default element they build in their outgoing
+/// argument area, so the proxy of the element's 12-byte vector (+0x1c) still names the vector the
+/// resize copies and destroys.
+pub(super) fn resize_34_from_slot(e: &mut Engine, this: Ptr, count: u32, slot: u32) {
     let shape = Resize {
         span: SIZE_34,
         insert: |e, this, proxy, at, count, value| {
@@ -341,10 +351,8 @@ pub fn resize_34(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<13>) {
             typed_call!(FAMILY, 0x00ab_b930, erase_34(e, this, result, a, b, c, d));
         },
     };
-    with_value_slot(e, &value.0, |e, slot| {
-        resize_with(e, this, count, slot, &shape);
-        e.call(DESTRUCT_34, &args![slot]);
-    });
+    resize_with(e, this, count, slot, &shape);
+    e.call(DESTRUCT_34, &args![slot]);
 }
 
 // Typed from 00abbae0
@@ -352,6 +360,16 @@ pub fn resize_34(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<13>) {
 /// `00abfa90` or shrinks with `00ad3750` and `00abbd10`; then the value is destroyed (`0065edd0`)
 /// where it lies.
 pub fn resize_38(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<14>) {
+    with_value_slot(e, &value.0, |e, slot| {
+        resize_38_from_slot(e, this, count, slot)
+    });
+}
+
+/// `00abbae0`'s body over the value in its argument slot at `slot`: what the mesh's TRI reader and
+/// its assignment (`00ab5ec0`, `00ab46f0`) run on the default element they build in their outgoing
+/// argument area, so the proxy of the element's word vector (+0x20) still names the vector the
+/// resize copies and destroys.
+pub(super) fn resize_38_from_slot(e: &mut Engine, this: Ptr, count: u32, slot: u32) {
     let shape = Resize {
         span: SIZE_38,
         insert: |e, this, proxy, at, count, value| {
@@ -368,10 +386,8 @@ pub fn resize_38(e: &mut Engine, this: Ptr, count: u32, value: ValueWords<14>) {
             typed_call!(FAMILY, 0x00ab_bd10, erase_38(e, this, result, a, b, c, d));
         },
     };
-    with_value_slot(e, &value.0, |e, slot| {
-        resize_with(e, this, count, slot, &shape);
-        e.call(DESTRUCT_38, &args![slot]);
-    });
+    resize_with(e, this, count, slot, &shape);
+    e.call(DESTRUCT_38, &args![slot]);
 }
 
 /// The range `erase(first, last)`: both iterators checked and made again on this vector's proxy
