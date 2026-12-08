@@ -16,8 +16,8 @@ const ARCHIVES_ON: u32 = 0x011a_cdf8;
 const INVALIDATION_ON: u32 = 0x011a_cdf9;
 /// Three words `00af4470` sets (`011acdfc`), the second and third at +4 and +8.
 const THREE_WORDS: u32 = 0x011a_cdfc;
-/// A byte `00af4460` sets (`011f8154`).
-const BYTE_011F8154: u32 = 0x011f_8154;
+/// The byte that turns on the hash collision checks of the finds (`011f8154`), set by `00af4460`.
+const COLLISION_CHECKS: u32 = 0x011f_8154;
 /// The invalidation file's name (`011f8158`) and the master archive list (`011f815c`), each a
 /// copy in a block of the memory manager's.
 pub const INVALIDATION_FILE: u32 = 0x011f_8158;
@@ -69,9 +69,9 @@ pub fn set_archive_settings(e: &mut Engine, on: u8, path: Ptr, list: Ptr, size: 
 }
 
 // Typed from 00af4460
-/// cdecl(value): sets the byte `011f8154`.
-pub fn set_byte_011f8154(e: &mut Engine, value: u8) {
-    e.mem.set_u8(BYTE_011F8154, value);
+/// cdecl(value): turns the finds' hash collision checks on or off.
+pub fn set_collision_checks(e: &mut Engine, value: u8) {
+    e.mem.set_u8(COLLISION_CHECKS, value);
 }
 
 // Typed from 00af4470

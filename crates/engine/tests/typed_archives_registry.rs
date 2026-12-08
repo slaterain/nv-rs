@@ -141,14 +141,64 @@ fn put_string(e: &mut Engine, s: &str) -> u32 {
     at
 }
 
-/// The list's append or remove: logs the archive in the temporary and nulls it when the knob
-/// says.
+/// The list's append (`00afcc10`, tag 12) or remove (`00afc960`): logs the archive in the
+/// temporary, appends or removes it, and nulls the temporary when the knob says.
 fn list_method(e: &mut Engine, tag: u32, a: &[u32]) -> Ret {
-    log(e, tag, a[0], e.mem.u32(a[1]));
+    let held = e.mem.u32(a[1]);
+    log(e, tag, a[0], held);
+    if held != 0 {
+        if tag == 12 {
+            append(e, a[0], held);
+        } else {
+            unlink(e, a[0], held);
+        }
+    }
     if knob(e, NULL_TEMPORARY) != 0 {
         e.mem.set_u32(a[1], 0);
     }
     ret(0)
+}
+
+/// `00afcc10`: the archive into the last node when it is empty (`00afccce`), else into a new node
+/// after it (`00afccc2`).
+fn append(e: &mut Engine, list: u32, held: u32) {
+    let mut node = list;
+    while e.mem.u32(node + 4) != 0 {
+        node = e.mem.u32(node + 4);
+    }
+    if e.mem.u32(node) == 0 {
+        e.mem.set_u32(node, held);
+        return;
+    }
+    let added = e.mem.alloc(8);
+    e.mem.set_u32(added, held);
+    e.mem.set_u32(added + 4, 0);
+    e.mem.set_u32(node + 4, added);
+}
+
+/// `00afc960`: unlinks the first node holding the archive; the head takes its next node's archive
+/// and link (`00afca1d`), or holds none when it is the only node.
+fn unlink(e: &mut Engine, list: u32, held: u32) {
+    let mut previous = list;
+    let mut node = list;
+    while node != 0 && e.mem.u32(node) != held {
+        previous = node;
+        node = e.mem.u32(node + 4);
+    }
+    if node == 0 {
+        return;
+    }
+    if node != list {
+        e.mem.set_u32(previous + 4, e.mem.u32(node + 4));
+        return;
+    }
+    let next = e.mem.u32(list + 4);
+    if next == 0 {
+        e.mem.set_u32(list, 0);
+    } else {
+        e.mem.set_u32(list + 4, e.mem.u32(next + 4));
+        e.mem.set_u32(list, e.mem.u32(next));
+    }
 }
 
 /// The extension table's rows, in `_stricmp` order.
@@ -460,7 +510,7 @@ fn hash_array(e: &mut Engine, count: u32) -> u32 {
     e.mem.set_u32(array, vtable);
     e.mem.set_u32(array + 4, buffer);
     e.mem.set_u32(array + 8, count);
-    e.mem.set_u32(array + 0xc, FILL);
+    e.mem.set_u32(array + 0xc, count);
     array
 }
 
@@ -527,31 +577,46 @@ const ROW_MASKS: &[u32] = &[0, 0x7_ffff, 0x5_5555, 0x2_aaaa, (1 << 8) | (1 << 17
 /// pointer-row masks.
 #[test]
 fn remove() {
-    for entry in [
-        entry!(0x00af_5550, registry::remove(u32) -> bool),
-        entry!(0x00af_56d0, registry::remove_if_listed(u32) -> bool),
-    ] {
-        Diff::new(entry)
-            .family(&archives::ARCHIVES)
-            .goes_by_address(CRT_BY_ADDRESS)
-            .inputs(&[
-                Input::Of(&[0, 2, 4, 5]),
-                Input::Flag,
-                Input::Of(ROW_MASKS),
-                Input::Flag,
-            ])
-            .setup(|e, case| {
-                let world = world(e, 0);
-                pointer_rows(e, &world, case.word(2));
-                if case.word(1) == 0 {
-                    e.mem.set_u32(LIST, 0);
-                }
-                set_knob(e, NULL_TEMPORARY, case.word(3));
-                vec![pick(&world, case.word(0))]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x00af_5550, registry::remove(u32) -> bool))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[0, 2, 4, 5]),
+            Input::Flag,
+            Input::Of(ROW_MASKS),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            let world = world(e, 0);
+            pointer_rows(e, &world, case.word(2));
+            if case.word(1) == 0 {
+                e.mem.set_u32(LIST, 0);
+            }
+            set_knob(e, NULL_TEMPORARY, case.word(3));
+            vec![pick(&world, case.word(0))]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00af_56d0, registry::remove_if_listed(u32) -> bool))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .inputs(&[
+            Input::Of(&[0, 2, 4, 5]),
+            Input::Flag,
+            Input::Of(ROW_MASKS),
+            Input::Flag,
+        ])
+        .setup(|e, case| {
+            let world = world(e, 0);
+            pointer_rows(e, &world, case.word(2));
+            if case.word(1) == 0 {
+                e.mem.set_u32(LIST, 0);
+            }
+            set_knob(e, NULL_TEMPORARY, case.word(3));
+            vec![pick(&world, case.word(0))]
+        })
+        .run()
+        .assert_same();
 }
 
 /// `00af5700` for each name, with and without a list or a finder, the finder answering by seed.
@@ -712,15 +777,43 @@ fn invalidation_file(e: &mut Engine, lines: u32, opens: u32) -> u32 {
     });
     e.register(HASH_ARRAY_CONSTRUCTOR, |e, a| {
         log(e, 34, a[0], 0);
+        for i in 1..4 {
+            e.mem.set_u32(a[0] + 4 * i, 0);
+        }
         ret(a[0])
     });
     e.register(HASH_CONSTRUCTOR, |e, a| {
         log(e, 35, a[1], a[2]);
         ret(a[0] ^ 0x80)
     });
+    // `00a11d20`: grows a full array (to 4, doubling up to 0x400, then by 0x400) and stores the
+    // element at the end.
     e.register(ARRAY_ADD, |e, a| {
         log(e, 36, a[0], e.mem.u32(a[1]));
-        ret(0)
+        // A null array (its allocation failed) would fault in the exe; nothing is added.
+        if a[0] == 0 {
+            return ret(0);
+        }
+        let size = e.mem.u32(a[0] + 8);
+        let capacity = e.mem.u32(a[0] + 0xc);
+        if size == capacity {
+            let grown = match capacity {
+                0 => 4,
+                c if c > 0x400 => c + 0x400,
+                c => 2 * c,
+            };
+            let buffer = e.mem.alloc(4 * grown);
+            let old = e.mem.u32(a[0] + 4);
+            for i in 0..size {
+                e.mem.set_u32(buffer + 4 * i, e.mem.u32(old + 4 * i));
+            }
+            e.mem.set_u32(a[0] + 4, buffer);
+            e.mem.set_u32(a[0] + 0xc, grown);
+        }
+        let buffer = e.mem.u32(a[0] + 4);
+        e.mem.set_u32(buffer + 4 * size, e.mem.u32(a[1]));
+        e.mem.set_u32(a[0] + 8, size + 1);
+        ret(size)
     });
     file
 }
@@ -840,27 +933,38 @@ fn hash_words(e: &mut Engine, other_file: u32) -> Vec<u32> {
 /// `00af6160` and `00af6320` under each mask, seed, list or none, and depth.
 #[test]
 fn archive_of_path() {
-    for entry in [
-        entry!(0x00af_6160, find_file::archive_of(Ptr, u32) -> u32),
-        entry!(0x00af_6320, find_file::has_file(Ptr, u32) -> bool),
-    ] {
-        Diff::new(entry)
-            .family(&archives::ARCHIVES)
-            .goes_by_address(CRT_BY_ADDRESS)
-            .translation_calls_plainly(&[HASH_COMPARE])
-            .inputs(&[
-                Input::Of(TYPES),
-                Input::Of(SEEDS),
-                Input::Flag,
-                Input::Of(&[0, 2, 5]),
-            ])
-            .setup(|e, case| {
-                let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
-                vec![path, case.word(0)]
-            })
-            .run()
-            .assert_same();
-    }
+    Diff::new(entry!(0x00af_6160, find_file::archive_of(Ptr, u32) -> u32))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .translation_calls_plainly(&[HASH_COMPARE])
+        .inputs(&[
+            Input::Of(TYPES),
+            Input::Of(SEEDS),
+            Input::Flag,
+            Input::Of(&[0, 2, 5]),
+        ])
+        .setup(|e, case| {
+            let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
+            vec![path, case.word(0)]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00af_6320, find_file::has_file(Ptr, u32) -> bool))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .translation_calls_plainly(&[HASH_COMPARE])
+        .inputs(&[
+            Input::Of(TYPES),
+            Input::Of(SEEDS),
+            Input::Flag,
+            Input::Of(&[0, 2, 5]),
+        ])
+        .setup(|e, case| {
+            let path = lookup_world(e, case.word(1), case.word(2), case.word(3));
+            vec![path, case.word(0)]
+        })
+        .run()
+        .assert_same();
 }
 
 /// `00af5fa0` under each mask, seed, list or none, depth and passed word.

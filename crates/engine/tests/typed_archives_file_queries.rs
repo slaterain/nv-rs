@@ -240,9 +240,21 @@ fn stand_ins(e: &mut Engine, seed: u32) {
         log(e, 8, a[1]);
         ret(u32::from((a[1] >> 4) % 5 != seed % 5))
     });
+    // `005ae3d0`: the name into the head, the head's old one into a new node after it.
     e.register(LIST_ADD, |e, a| {
         log(e, 9, a[0]);
-        log(e, 9, e.mem.u32(a[1]));
+        let held = e.mem.u32(a[1]);
+        log(e, 9, held);
+        if held != 0 {
+            let item = e.mem.u32(a[0]);
+            if item != 0 {
+                let added = e.mem.alloc(8);
+                e.mem.set_u32(added, item);
+                e.mem.set_u32(added + 4, e.mem.u32(a[0] + 4));
+                e.mem.set_u32(a[0] + 4, added);
+            }
+            e.mem.set_u32(a[0], held);
+        }
         ret(0)
     });
     e.register(RANDOM_NEW, |e, a| {
@@ -746,7 +758,8 @@ fn add_to_file_list_counts() {
     let pattern = string(&mut e, 2, b"xxxxx.abx");
     e.mem.set_u32(pattern, 0x0001_0000);
     e.mem.set_u32(pattern + 4, 0x100);
-    file_list::add_to_file_list(&mut e, 0, Ptr::new(pattern), Ptr::new(pattern), 1);
+    let list = e.mem.alloc(8);
+    file_list::add_to_file_list(&mut e, list, Ptr::new(pattern), Ptr::new(pattern), 1);
     assert_eq!(logged(&e, 8), 2);
 }
 

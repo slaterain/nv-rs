@@ -22,7 +22,7 @@ const HEADER_SIZE: u32 = 0x24;
 const DIRECTORY_NAMES_STORED: u32 = 1;
 const FILE_NAMES_STORED: u32 = 2;
 const OLD_VERSION_CLEARS: u32 = 0x100;
-/// `"BSA\0"` and the newest version read.
+/// The tag (the bytes `BSA` and a zero) and the newest version read.
 const BSA_TAG: u32 = 0x0041_5342;
 const BSA_VERSION: u32 = 0x68;
 /// `Archive` fields past the header: `ArchiveFileTime`, `iFileNameArrayOffset`,

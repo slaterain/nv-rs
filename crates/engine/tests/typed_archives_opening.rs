@@ -264,22 +264,34 @@ fn insertion(e: &mut Engine, tag: u32, a: &[u32]) -> Ret {
     log(e, tag, a[1]);
     let held = e.mem.u32(a[1]);
     log(e, tag, held);
+    // A null node (its allocation failed) would fault in the exe; nothing is inserted.
+    if held == 0 || a[0] == 0 {
+        return ret(0);
+    }
+    // `00afc880` puts the archive at the head, `00afcc10` at the tail: a filled node gets a new
+    // node after it (`00afc926`/`00afc92f`, `00afccc2`), an empty one the archive itself.
+    let mut node = a[0];
+    if tag == 0x31 {
+        while e.mem.u32(node + 4) != 0 {
+            node = e.mem.u32(node + 4);
+        }
+    }
+    let item = e.mem.u32(node);
+    if item == 0 {
+        e.mem.set_u32(node, held);
+        return ret(0);
+    }
+    let added = e.mem.alloc(8);
+    if tag == 0x31 {
+        e.mem.set_u32(added, held);
+        e.mem.set_u32(added + 4, 0);
+    } else {
+        e.mem.set_u32(added, item);
+        e.mem.set_u32(added + 4, e.mem.u32(node + 4));
+        e.mem.set_u32(node, held);
+    }
+    e.mem.set_u32(node + 4, added);
     ret(0)
-}
-
-/// The opening tests stand in for the constructor (`00af7eb0`), a member of the family, so they
-/// name no family: their calls into it (`00af7eb0`, `00af4be0`, `00af5ab0`) go by address, and
-/// those members' direct runs are in their own tests.
-fn opening_diff(entry: (u32, AbiFn)) -> Diff {
-    Diff::new(entry)
-        .goes_by_address(CRT_BY_ADDRESS)
-        .goes_by_address(&[0x00af_7eb0, 0x00af_4be0, 0x00af_5ab0])
-}
-
-fn diff(entry: (u32, AbiFn)) -> Diff {
-    Diff::new(entry)
-        .family(&archives::ARCHIVES)
-        .goes_by_address(CRT_BY_ADDRESS)
 }
 
 /// Paths of every prefix: a drive, a `\`, `data\` in any case, `textures\`, a `.spt` name,
@@ -308,7 +320,9 @@ const WHICH_PATH: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 #[test]
 fn texture_path_offset() {
-    diff(entry!(0x00af_4170, paths::texture_path_offset(Ptr, bool) -> u32))
+    Diff::new(entry!(0x00af_4170, paths::texture_path_offset(Ptr, bool) -> u32))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(WHICH_PATH), Input::Flag])
         .setup(|e, case| vec![path_case(e, case.word(0)), case.word(1)])
         .run()
@@ -325,7 +339,9 @@ fn copy_case(e: &mut Engine, case: &engine_core::typed::diff::Case) -> Vec<u32> 
 /// `_strlwr_s` stands in (its translation reaches the locale's imports): ASCII lower-case, logged.
 #[test]
 fn data_relative_path() {
-    diff(entry!(0x00af_4200, paths::data_relative_path(Ptr, Ptr, u32) -> bool))
+    Diff::new(entry!(0x00af_4200, paths::data_relative_path(Ptr, Ptr, u32) -> bool))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(WHICH_PATH), Input::Of(&[0x104, 0x40])])
         .setup(|e, case| {
             let words = copy_case(e, case);
@@ -343,7 +359,9 @@ fn data_relative_path() {
 
 #[test]
 fn model_path() {
-    diff(entry!(0x00af_4250, paths::model_path(Ptr, Ptr, u32)))
+    Diff::new(entry!(0x00af_4250, paths::model_path(Ptr, Ptr, u32)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(WHICH_PATH), Input::Of(&[0x104, 0x40])])
         .setup(copy_case)
         .run()
@@ -352,7 +370,9 @@ fn model_path() {
 
 #[test]
 fn without_data() {
-    diff(entry!(0x00af_4310, paths::without_data(Ptr, Ptr, u32)))
+    Diff::new(entry!(0x00af_4310, paths::without_data(Ptr, Ptr, u32)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(WHICH_PATH), Input::Of(&[0x104, 0x40])])
         .setup(copy_case)
         .run()
@@ -361,7 +381,9 @@ fn without_data() {
 
 #[test]
 fn profiling() {
-    diff(entry!(0x00af_4390, settings::profiling() -> bool))
+    Diff::new(entry!(0x00af_4390, settings::profiling() -> bool))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .setup(|e, _| {
             world(e);
             vec![]
@@ -379,10 +401,12 @@ fn settings_world(e: &mut Engine) {
 
 #[test]
 fn set_archive_settings() {
-    diff(entry!(
+    Diff::new(entry!(
         0x00af_43a0,
         settings::set_archive_settings(u8, Ptr, Ptr, u32)
     ))
+    .family(&archives::ARCHIVES)
+    .goes_by_address(CRT_BY_ADDRESS)
     .inputs(&[
         Input::Of(&[0, 1, 0x80]),
         Input::Of(&[0, 1, 2]),
@@ -405,8 +429,10 @@ fn set_archive_settings() {
 }
 
 #[test]
-fn set_byte_011f8154() {
-    diff(entry!(0x00af_4460, settings::set_byte_011f8154(u8)))
+fn set_collision_checks() {
+    Diff::new(entry!(0x00af_4460, settings::set_collision_checks(u8)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(&[0, 1, 0xfe])])
         .setup(|e, case| {
             settings_world(e);
@@ -418,10 +444,12 @@ fn set_byte_011f8154() {
 
 #[test]
 fn set_three_words() {
-    diff(entry!(
+    Diff::new(entry!(
         0x00af_4470,
         settings::set_three_words(u32, u32, u32)
     ))
+    .family(&archives::ARCHIVES)
+    .goes_by_address(CRT_BY_ADDRESS)
     .inputs(&[
         Input::Of(&[0, 0x1111_2222]),
         Input::Of(&[0x3333_4444, 7]),
@@ -437,7 +465,9 @@ fn set_three_words() {
 
 #[test]
 fn set_invalidation() {
-    diff(entry!(0x00af_4490, settings::set_invalidation(u8, Ptr)))
+    Diff::new(entry!(0x00af_4490, settings::set_invalidation(u8, Ptr)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(&[0, 1, 0x80]), Input::Of(&[0, 1, 2])])
         .setup(|e, case| {
             settings_world(e);
@@ -454,7 +484,9 @@ fn set_invalidation() {
 
 #[test]
 fn free_strings() {
-    diff(entry!(0x00af_44f0, settings::free_strings()))
+    Diff::new(entry!(0x00af_44f0, settings::free_strings()))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .inputs(&[Input::Of(&[0, 0x0400_1000]), Input::Of(&[0, 0x0400_2000])])
         .setup(|e, case| {
             settings_world(e);
@@ -468,7 +500,9 @@ fn free_strings() {
 
 #[test]
 fn default_buffer_size() {
-    diff(entry!(0x00af_4540, settings::default_buffer_size()))
+    Diff::new(entry!(0x00af_4540, settings::default_buffer_size()))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
         .setup(|e, _| {
             settings_world(e);
             vec![]
@@ -599,7 +633,9 @@ fn open_scenario(e: &mut Engine, scenario: u32) {
 
 #[test]
 fn open_archive() {
-    opening_diff(entry!(0x00af_4be0, opening::open_archive(Ptr, u16, u8) -> u32))
+    Diff::new(entry!(0x00af_4be0, opening::open_archive(Ptr, u16, u8) -> u32))
+        .goes_by_address(CRT_BY_ADDRESS)
+        .goes_by_address(&[0x00af_7eb0, 0x00af_4be0, 0x00af_5ab0])
         .inputs(&[
             Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
             Input::Of(&[1, 0, 2, 3]),
@@ -685,7 +721,9 @@ fn type_table(e: &mut Engine) {
 
 #[test]
 fn open_master_archives() {
-    opening_diff(entry!(0x00af_4550, opening::open_master_archives() -> bool))
+    Diff::new(entry!(0x00af_4550, opening::open_master_archives() -> bool))
+        .goes_by_address(CRT_BY_ADDRESS)
+        .goes_by_address(&[0x00af_7eb0, 0x00af_4be0, 0x00af_5ab0])
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
             Input::Of(&[1, 0, 2]),

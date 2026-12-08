@@ -330,30 +330,44 @@ fn build_file_names() {
 
 #[test]
 fn free_names_and_directories() {
-    for (addr, f) in [
-        entry!(0x00af_9230, tables::free_directory_names(Ptr)),
-        entry!(0x00af_9410, tables::free_directories(Ptr)),
-    ] {
-        Diff::new((addr, f))
-            .family(&archives::ARCHIVES)
-            .goes_by_address(CRT_BY_ADDRESS)
-            .inputs(&[Input::Of(FLAGS), Input::Of(&[0, 1, 2, 3])])
-            .setup(|e, case| {
-                let a = setup_archive(e, case, 0, true);
-                match case.word(1) {
-                    1 => e.mem.set_u32(a + 0x1b8, 0),
-                    2 => {
-                        e.mem.set_u32(a + 0x1bc, 0);
-                        e.mem.set_u32(a + 0x184, 0);
-                    }
-                    3 => e.mem.set_u32(a + 0x170, 0),
-                    _ => {}
+    Diff::new(entry!(0x00af_9230, tables::free_directory_names(Ptr)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .inputs(&[Input::Of(FLAGS), Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            let a = setup_archive(e, case, 0, true);
+            match case.word(1) {
+                1 => e.mem.set_u32(a + 0x1b8, 0),
+                2 => {
+                    e.mem.set_u32(a + 0x1bc, 0);
+                    e.mem.set_u32(a + 0x184, 0);
                 }
-                vec![a]
-            })
-            .run()
-            .assert_same();
-    }
+                3 => e.mem.set_u32(a + 0x170, 0),
+                _ => {}
+            }
+            vec![a]
+        })
+        .run()
+        .assert_same();
+    Diff::new(entry!(0x00af_9410, tables::free_directories(Ptr)))
+        .family(&archives::ARCHIVES)
+        .goes_by_address(CRT_BY_ADDRESS)
+        .inputs(&[Input::Of(FLAGS), Input::Of(&[0, 1, 2, 3])])
+        .setup(|e, case| {
+            let a = setup_archive(e, case, 0, true);
+            match case.word(1) {
+                1 => e.mem.set_u32(a + 0x1b8, 0),
+                2 => {
+                    e.mem.set_u32(a + 0x1bc, 0);
+                    e.mem.set_u32(a + 0x184, 0);
+                }
+                3 => e.mem.set_u32(a + 0x170, 0),
+                _ => {}
+            }
+            vec![a]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -623,38 +637,6 @@ fn find_and_find_entry() {
         .setup(move |e, case| {
             let (a, dh, fh, path) = setup(e, case);
             vec![a, dh, fh, path]
-        })
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn open_file() {
-    Diff::new(entry!(0x00af_a550, find::open_file(Ptr, u32, u32, u32, u32) -> u32))
-        .family(&archives::ARCHIVES)
-        .goes_by_address(CRT_BY_ADDRESS)
-        .inputs(&[
-            Input::Of(&[0, 4]),
-            Input::Of(&[0, (2 << 8) | 1, (2 << 8) | 2, (1 << 8) | 1]),
-            Input::Of(&[0, 1, 2, 3]),
-            Input::Of(&[0, 1, 2]),
-        ])
-        .setup(|e, case| {
-            stand_ins(e, case.word(3) << 4);
-            let a = archive(e, 0, case.word(0), true);
-            let table = e.mem.u32(a + 0x184);
-            let files = e.mem.u32(table + 0x20 + 0xc);
-            match case.word(2) {
-                1 => e.mem.set_u32(files + 0x10 + 8, 0x4000_0123),
-                2 => e.mem.set_u32(files + 0x10 + 0xc, 0x8000_0000),
-                3 => e.mem.set_u32(files + 0x10 + 0xc, 0xffff_ffff),
-                _ => {}
-            }
-            if case.word(3) == 2 {
-                e.mem.set_u32(table + 0x10 + 0xc, 0xffff_fff0);
-            }
-            let at = case.word(1);
-            vec![a, at >> 8, at & 0xff, 0x5a5a_0001, 0x5a5a_0002]
         })
         .run()
         .assert_same();

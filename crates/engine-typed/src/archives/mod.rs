@@ -62,7 +62,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_4310, paths::without_data(Ptr, Ptr, u32)),
         entry!(0x00af_4390, settings::profiling() -> bool),
         entry!(0x00af_43a0, settings::set_archive_settings(u8, Ptr, Ptr, u32)),
-        entry!(0x00af_4460, settings::set_byte_011f8154(u8)),
+        entry!(0x00af_4460, settings::set_collision_checks(u8)),
         entry!(0x00af_4470, settings::set_three_words(u32, u32, u32)),
         entry!(0x00af_4490, settings::set_invalidation(u8, Ptr)),
         entry!(0x00af_44f0, settings::free_strings()),
@@ -110,7 +110,6 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_9bf0, find::find(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x00af_9c50, find::find_directory(Ptr, Ptr, Ptr, Ptr) -> bool),
         entry!(0x00af_a120, find::find_file(Ptr, u32, Ptr, Ptr, Ptr, bool) -> bool),
-        entry!(0x00af_a550, find::open_file(Ptr, u32, u32, u32, u32) -> u32),
         entry!(0x00af_a6e0, find::find_entry(Ptr, Ptr, Ptr, Ptr) -> u32),
     ]
 }

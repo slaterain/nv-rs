@@ -1,6 +1,5 @@
 //! Finding a file in an archive: by its directory and file name hashes (`00af9c50`, `00afa120`,
-//! `00af9bf0`, `00afa6e0`), by a file entry's address (`00af9ad0`, `00af9b60`, `00af9ba0`), and
-//! the file object for a directory and file index (`00afa550`).
+//! `00af9bf0`, `00afa6e0`), by a file entry's address (`00af9ad0`, `00af9b60`, `00af9ba0`).
 
 use super::file_list::{allocate, free};
 use super::opening::{strcpy_s, strtok_s};
@@ -36,20 +35,6 @@ const TEXT_DIRECTORY_COLLISION: u32 = 0x010a_4518;
 const TEXT_FILE_COLLISION: u32 = 0x010a_4550;
 /// `_MAX_PATH`, the split path's buffer.
 const PATH_SIZE: u32 = 0x104;
-/// A file entry: its size word (+8; bit 30 compressed, low 30 bits the size) and its offset word
-/// (+0xc; low 31 bits).
-const ENTRY_SIZE: u32 = 0x8;
-const ENTRY_OFFSET: u32 = 0xc;
-const COMPRESSED_BIT: u32 = 0x4000_0000;
-const SIZE_MASK: u32 = 0x3fff_ffff;
-const OFFSET_MASK: u32 = 0x7fff_ffff;
-/// `oFlags` bit 2: the archive's files compressed by default.
-const COMPRESSED_BY_DEFAULT: u32 = 0x4;
-/// `ArchiveFile` and `CompressedArchiveFile`: their sizes and constructors.
-const ARCHIVE_FILE_SIZE: u32 = 0x160;
-const COMPRESSED_ARCHIVE_FILE_SIZE: u32 = 0x178;
-const ARCHIVE_FILE_CONSTRUCTOR: u32 = 0x00af_b300;
-const COMPRESSED_ARCHIVE_FILE_CONSTRUCTOR: u32 = 0x00af_c430;
 /// No directory.
 const NONE: u32 = u32::MAX;
 
@@ -70,14 +55,14 @@ fn halve(
     e: &mut Engine,
     count: u32,
     entries: impl Fn(&Engine) -> u32,
-    mut compare: impl FnMut(&mut Engine, u32) -> i32,
+    mut order: impl FnMut(&mut Engine, u32) -> i32,
 ) -> (u32, i32) {
     let (mut low, mut high, mut middle, mut step, mut compared) = (0u32, count, 0u32, 1u32, 0i32);
     while step != 0 {
         step = high.wrapping_sub(low) >> 1;
         middle = low.wrapping_add(step);
         let entry = (middle << DIRECTORY_SIZE_SHIFT).wrapping_add(entries(e));
-        compared = compare(e, entry);
+        compared = order(e, entry);
         if compared > 0 {
             low = middle;
         } else if compared < 0 {
@@ -382,43 +367,4 @@ pub fn name_of(e: &mut Engine, this: Ptr, entry: u32) -> u32 {
         0x00af_96d0,
         tables::file_name(e, this, directory, file)
     )
-}
-
-// Typed from 00afa550
-/// `thiscall(archive, directory, file, passed, path)` (`RET 0x10`): the file object of file
-/// `file` of directory `directory`, an `ArchiveFile` or, when the entry's compressed bit differs
-/// from `oFlags`', a `CompressedArchiveFile`; null for a null entry, one without data
-/// (`00afb2a0`) or a failed allocation.
-pub fn open_file(
-    e: &mut Engine,
-    this: Ptr,
-    directory: u32,
-    file: u32,
-    passed: u32,
-    path: u32,
-) -> u32 {
-    let this = this.addr();
-    let record = directory_entry(e, this, directory);
-    let entry = (file << DIRECTORY_SIZE_SHIFT).wrapping_add(word(e, record, DIRECTORY_FILES));
-    if entry == 0 || !e.call(HAS_DATA, &args![this, entry, false]).bool() {
-        return 0;
-    }
-    let offset = word(e, entry, ENTRY_OFFSET) & OFFSET_MASK;
-    let archive_bit = word(e, this, HEADER_FLAGS) & COMPRESSED_BY_DEFAULT != 0;
-    let entry_bit = word(e, entry, ENTRY_SIZE) & COMPRESSED_BIT != 0;
-    let (size, constructor) = if archive_bit == entry_bit {
-        (ARCHIVE_FILE_SIZE, ARCHIVE_FILE_CONSTRUCTOR)
-    } else {
-        (
-            COMPRESSED_ARCHIVE_FILE_SIZE,
-            COMPRESSED_ARCHIVE_FILE_CONSTRUCTOR,
-        )
-    };
-    let block = allocate(e, size);
-    if block == 0 {
-        return 0;
-    }
-    let size = word(e, entry, ENTRY_SIZE) & SIZE_MASK;
-    e.call(constructor, &args![block, path, this, offset, size, passed])
-        .u32()
 }
