@@ -36,6 +36,10 @@ const OPERATOR_NEW: u32 = 0x0040_1000;
 /// The floats of the morphs: 1, a signalling NaN, -0 and a quiet NaN with a payload.
 const SCALES: [u32; 4] = [0x3f80_0000, 0x7f80_0001, 0x8000_0000, 0x7fc1_2345];
 
+/// The 6-byte vector's range destroy (`0065f400`), which the typed `_Tidy` (`0065f430`) does in
+/// place: its elements' destroy is empty.
+const TIDY_DESTROY: [u32; 1] = [0x0065_f400];
+
 /// The families every test has on.
 trait Vectors {
     fn vectors(self) -> Diff;
@@ -56,7 +60,7 @@ fn counted(e: &mut Engine, at: u32) -> Ret {
     Ret::default()
 }
 
-/// The doubles every test has (see the module's words).
+/// The doubles every test has (see the module's words), and the length error's text.
 fn world(e: &mut Engine) {
     e.map(COUNTERS, 0x1000);
     e.register(0x00ec_7c56, |e, _| counted(e, COUNTERS));
@@ -65,6 +69,8 @@ fn world(e: &mut Engine) {
         e.mem.set_u32(COUNTERS + 0xc, a[1]);
         counted(e, COUNTERS + 8)
     });
+    e.map(0x0101_7000, 0x1000);
+    e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
 }
 
 /// [`world`] with `operator new` answering a block of 0x20 bytes of its own.
@@ -231,7 +237,10 @@ const STATES: [(u32, u32); 6] = [(0, 0), (0, 4), (2, 4), (4, 4), (1, 8), (3, 3)]
 /// pointer.
 fn iterator(e: &Engine, vector: u32, index: u32, size: u32) -> (u32, u32) {
     let first = e.mem.u32(vector + 0xc);
-    (e.mem.u32(vector), first.wrapping_add(size * index))
+    (
+        e.mem.u32(vector),
+        first.wrapping_add(size.wrapping_mul(index)),
+    )
 }
 
 /// A range of a vector of `count` elements by kind: everything, the middle (1 to 3), the tail
@@ -713,9 +722,12 @@ fn copy_world(e: &mut Engine, kind: u32, size: u32) -> (u32, u32, u32) {
 
 #[test]
 fn facegen_vectors_copies() {
+    // A backward range runs the element loop (`00660030`) on until it writes past memory, as the
+    // exe's does.
     Diff::new(entry!(0x0065_f820, vectors::copy_b(u32, u32, u32) -> u32))
         .vectors()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+        .expect_stops(|case| case.word(0) == 5)
         .setup(|e, case: &Case| {
             let (first, last, destination) = copy_world(e, case.word(0), 6);
             vec![first, last, destination]
@@ -1185,8 +1197,9 @@ fn facegen_vectors_record_copies() {
 
 // ---- Fills and backward copies -----------------------------------------------------------------
 
-/// A fill's words: the place (a block of `count` records of `size` bytes, or 0), the count, the
-/// value, the allocator and two tags.
+/// A fill's words: the place (a block of `count` records of `size` bytes, or 0 with page 0 mapped:
+/// the copy at 0 is left out, the ones after it land there), the count, the value, the allocator
+/// and two tags.
 fn fill_world(e: &mut Engine, size: u32, place: bool, count: u32) -> Vec<u32> {
     world(e);
     let value = match size {
@@ -1194,7 +1207,12 @@ fn fill_world(e: &mut Engine, size: u32, place: bool, count: u32) -> Vec<u32> {
         0x1c => morph(e, 1),
         _ => texture_morph(e, 2),
     };
-    let place = if place { block(e, size * count, 8) } else { 0 };
+    let place = if place {
+        block(e, size * count, 8)
+    } else {
+        e.map(0, 0x1000);
+        0
+    };
     vec![place, count, value, 0x0700_0008, 0x5a, 0]
 }
 
@@ -1429,6 +1447,9 @@ fn facegen_vectors_inserts() {
         vectors::insert_bytes(Ptr, u32, u32, u32, u32)
     ))
     .vectors()
+    // Into an empty byte vector every count fits under `max_size`, so the largest asks
+    // `operator new` for 4 GiB, past what the heap here can give: both sides stop there.
+    .expect_stops(|case| case.word(0) <= 1 && case.word(2) == u32::MAX)
     .inputs(&[
         Input::Of(&[2, 0, 1, 3, 4, 5]),
         Input::Of(&[0, 1, 2]),
@@ -1443,6 +1464,7 @@ fn facegen_vectors_inserts() {
         vectors::insert_morphs(Ptr, u32, u32, u32, u32)
     ))
     .vectors()
+    .ignore_calls(&TIDY_DESTROY)
     .inputs(&[
         Input::Of(&[2, 0, 1, 3, 4, 5]),
         Input::Of(&[0, 1, 2]),
@@ -1457,6 +1479,7 @@ fn facegen_vectors_inserts() {
         vectors::insert_texture_morphs(Ptr, u32, u32, u32, u32)
     ))
     .vectors()
+    .ignore_calls(&TIDY_DESTROY)
     .inputs(&[
         Input::Of(&[2, 0, 1, 3, 4, 5]),
         Input::Of(&[0, 1, 2]),
@@ -1513,6 +1536,7 @@ fn facegen_vectors_resizes() {
         .assert_same();
     Diff::new(entry!(0x00ab_0a30, vectors::resize_morphs(Ptr, u32)))
         .vectors()
+        .ignore_calls(&TIDY_DESTROY)
         .inputs(&[Input::Of(&[2, 0, 1, 3, 4, 5]), Input::Of(&RESIZES)])
         .setup(|e, case: &Case| {
             world(e);
@@ -1527,6 +1551,7 @@ fn facegen_vectors_resizes() {
         vectors::resize_morphs_by_value(Ptr, u32, vectors::ByValue<7>)
     ))
     .vectors()
+    .ignore_calls(&TIDY_DESTROY)
     .inputs(&[
         Input::Of(&[2, 0, 1, 3, 4, 5]),
         Input::Of(&RESIZES),
@@ -1547,6 +1572,7 @@ fn facegen_vectors_resizes() {
         vectors::resize_texture_morphs(Ptr, u32, vectors::ByValue<22>)
     ))
     .vectors()
+    .ignore_calls(&TIDY_DESTROY)
     .inputs(&[
         Input::Of(&[2, 0, 1, 3, 4, 5]),
         Input::Of(&RESIZES),
