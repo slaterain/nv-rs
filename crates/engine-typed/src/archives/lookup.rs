@@ -60,17 +60,17 @@ pub fn archive_holds(e: &mut Engine, this: Ptr, address: u32) -> bool {
 }
 
 /// Whether the archive's type bits meet `mask`.
-fn type_matches(e: &Engine, archive: u32, mask: u32) -> bool {
+pub(super) fn type_matches(e: &Engine, archive: u32, mask: u32) -> bool {
     u32::from(e.mem.u16(archive.wrapping_add(ARCHIVE_TYPE))) & mask & 0xffff != 0
 }
 
 /// A reference added to `archive` (`InterlockedIncrement` of its count).
-fn add_ref(e: &mut Engine, archive: u32) {
+pub(super) fn add_ref(e: &mut Engine, archive: u32) {
     sync_direct::interlocked_increment(e, archive.wrapping_add(REF_COUNT));
 }
 
 /// A reference released: `InterlockedDecrement` of the count, `DeleteThis` at 0.
-fn release(e: &mut Engine, archive: u32) {
+pub(super) fn release(e: &mut Engine, archive: u32) {
     if sync_direct::interlocked_decrement(e, archive.wrapping_add(REF_COUNT)) == 0 {
         e.vcall(archive.wrapping_add(REF_OBJECT), DELETE_THIS, &[]);
     }

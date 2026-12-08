@@ -347,7 +347,7 @@ pub fn find_texture_path_offset(e: &mut Engine, path: Ptr, textures: bool) -> u3
 /// `00ec8feb(out, size)` on it and answers true.
 pub fn fn_00af4200(e: &mut Engine, path: Ptr, out: Ptr, size: u32) -> bool {
     e.mem.set_u8(out.addr(), 0);
-    let offset = find_texture_path_offset(e, path, false);
+    let offset = e.call(0x00af_4170, &args![path, false]).u32();
     let rest = path.addr().wrapping_add(offset);
     e.call(STRCAT_S, &args![out, size, rest]);
     e.call(STRING_IN_PLACE, &args![out, size]);
@@ -438,14 +438,14 @@ pub fn fn_00af7db0(e: &mut Engine, extension: Ptr) -> u32 {
 pub fn archive_manager_get_archive_type_from_file_extension(e: &mut Engine, name: Ptr) -> u32 {
     let length = e.call(STRLEN, &args![name]).u32();
     let extension = name.addr().wrapping_add(length).wrapping_sub(3);
-    fn_00af7db0(e, Ptr::new(extension))
+    e.call(0x00af_7db0, &args![extension]).u32()
 }
 
 // Translated from 00af6320 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (cdecl, two words): whether `00af6160(path,
 /// types)` (the archive lookup of this unit) answers non-null.
 pub fn fn_00af6320(e: &mut Engine, path: Ptr, types: u32) -> bool {
-    fn_00af6160(e, path, types) != 0
+    e.call(0x00af_6160, &args![path, types]).u32() != 0
 }
 
 // Translated from 00afb170 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -721,11 +721,20 @@ pub fn fn_00afa6e0(
     e.with_stack(8, |e, locals| {
         let directory_index = locals.addr() + 4;
         let file_index = locals.addr();
-        if !fn_00af9c50(e, this, directory, Ptr::new(directory_index), name) {
+        if !e
+            .call(0x00af_9c50, &args![this, directory, directory_index, name])
+            .bool()
+        {
             return 0;
         }
         let index = e.mem.u32(directory_index);
-        if !fn_00afa120(e, this, index, file, Ptr::new(file_index), name, true) {
+        if !e
+            .call(
+                0x00af_a120,
+                &args![this, index, file, file_index, name, true],
+            )
+            .bool()
+        {
             return 0;
         }
         let index = e.mem.u32(directory_index);
@@ -750,11 +759,18 @@ pub fn fn_00af9bf0(
     file_index_out: Ptr,
     name: Ptr,
 ) -> bool {
-    if !fn_00af9c50(e, this, directory, index_out, name) {
+    if !e
+        .call(0x00af_9c50, &args![this, directory, index_out, name])
+        .bool()
+    {
         return false;
     }
     let index = e.mem.u32(index_out.addr());
-    fn_00afa120(e, this, index, file, file_index_out, name, false)
+    e.call(
+        0x00af_a120,
+        &args![this, index, file, file_index_out, name, false],
+    )
+    .bool()
 }
 
 // Translated from 00af9230 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -861,9 +877,9 @@ pub fn fn_00af9410(e: &mut Engine, this: Ptr<Archive>) {
 pub fn fn_00af8e60(e: &mut Engine, this: Ptr<Archive>) {
     e.mem.set_u32(this.addr(), ARCHIVE_VTABLE);
     e.set(this, Archive::ref_object_vtable, ARCHIVE_REF_OBJECT_VTABLE);
-    fn_00af9230(e, this);
-    fn_00af92f0(e, this, false);
-    fn_00af9410(e, this);
+    e.call(0x00af_9230, &args![this]);
+    e.call(0x00af_92f0, &args![this, false]);
+    e.call(0x00af_9410, &args![this]);
     let section = this.addr() + Archive::ArchiveCriticalSection.off;
     e.call(DELETE_CRITICAL_SECTION, &args![section]);
     e.set(this, Archive::ref_object_vtable, REF_OBJECT_VTABLE);
@@ -877,7 +893,7 @@ pub fn fn_00af8e60(e: &mut Engine, this: Ptr<Archive>) {
 /// through `00aa1460(this, 0x1d0)` (the Gamebryo allocator's free with the
 /// size). Returns `this`.
 pub fn fn_00afc680(e: &mut Engine, this: Ptr<Archive>, flags: u32) -> Ptr<Archive> {
-    fn_00af8e60(e, this);
+    e.call(0x00af_8e60, &args![this]);
     if flags & 1 != 0 {
         e.call(GAMEBRYO_FREE_SIZED, &args![this, 0x1d0u32]);
     }
@@ -1078,7 +1094,7 @@ pub fn fn_00af59f0(e: &mut Engine) {
     let mut node = e.global::<u32>(ARCHIVE_LIST);
     while node != 0 {
         let archive = e.mem.u32(node);
-        fn_00af8f10(e, Ptr::new(archive));
+        e.call(0x00af_8f10, &args![archive]);
         node = e.mem.u32(node + 4);
     }
     if !busy {
@@ -1307,7 +1323,7 @@ pub fn fn_00afa120(
             SPLITPATH_S,
             &args![name, 0u32, 0u32, 0u32, 0u32, file_name, 0x104u32, 0u32, 0u32],
         );
-        let stored = fn_00af96d0(e, this, directory, index);
+        let stored = e.call(0x00af_96d0, &args![this, directory, index]).u32();
         let size = e.call(STRLEN, &args![stored]).u32().wrapping_add(1);
         let first = allocate(e, size);
         let size = e.call(STRLEN, &args![file_name]).u32().wrapping_add(1);
@@ -2174,7 +2190,7 @@ pub fn fn_00af6160(e: &mut Engine, path: Ptr, types: u32) -> u32 {
     let path = e.call(TRIM_FILE_NAME, &args![path]).u32();
     let mut types = types;
     if types == ANY_ARCHIVE_TYPE {
-        types = archive_manager_get_archive_type_from_file_extension(e, Ptr::new(path));
+        types = e.call(0x00af_7d80, &args![path]).u32();
     }
     e.with_stack(LOOKUP_LOCALS, |e, locals| {
         let base = locals.addr();
@@ -2188,15 +2204,11 @@ pub fn fn_00af6160(e: &mut Engine, path: Ptr, types: u32) -> u32 {
             }
             if archive != 0
                 && type_matches(e, archive, types)
-                && fn_00af9bf0(
-                    e,
-                    Ptr::new(archive),
-                    Ptr::new(base),
-                    Ptr::new(base + 8),
-                    Ptr::new(base + 0x10),
-                    Ptr::new(base + 0x14),
-                    Ptr::new(path),
+                && e.call(
+                    0x00af_9bf0,
+                    &args![archive, base, base + 8, base + 0x10, base + 0x14, path],
                 )
+                .bool()
             {
                 e.call(LEAVE_CRITICAL_SECTION, &args![ARCHIVE_LIST_LOCK]);
                 release(e, archive);
@@ -2227,7 +2239,7 @@ pub fn archive_manager_get_file(e: &mut Engine, path: Ptr, passed: u32, types: u
         let path = e.call(TRIM_FILE_NAME, &args![path]).u32();
         let mut types = types;
         if types == ANY_ARCHIVE_TYPE {
-            types = archive_manager_get_archive_type_from_file_extension(e, Ptr::new(path));
+            types = e.call(0x00af_7d80, &args![path]).u32();
         }
         e.call(HASH_PATH, &args![path, base, base + 8]);
         let mut node = e.global::<u32>(ARCHIVE_LIST);
@@ -2238,15 +2250,11 @@ pub fn archive_manager_get_file(e: &mut Engine, path: Ptr, passed: u32, types: u
             }
             if archive != 0
                 && type_matches(e, archive, types)
-                && fn_00af9bf0(
-                    e,
-                    Ptr::new(archive),
-                    Ptr::new(base),
-                    Ptr::new(base + 8),
-                    Ptr::new(base + 0x10),
-                    Ptr::new(base + 0x14),
-                    Ptr::new(path),
+                && e.call(
+                    0x00af_9bf0,
+                    &args![archive, base, base + 8, base + 0x10, base + 0x14, path],
                 )
+                .bool()
             {
                 let directory = e.mem.u32(base + 0x10);
                 let file = e.mem.u32(base + 0x14);
@@ -2295,32 +2303,22 @@ fn make_file(
             return 0;
         }
         let size = e.mem.u32(entry + 8) & 0x3fff_ffff;
-        fn_00afb300(
-            e,
-            Ptr::new(block),
-            Ptr::new(path),
-            archive.addr(),
-            offset,
-            size,
-            passed,
+        e.call(
+            0x00af_b300,
+            &args![block, path, archive, offset, size, passed],
         )
-        .addr()
+        .u32()
     } else {
         let block = allocate(e, COMPRESSED_ARCHIVE_FILE_SIZE);
         if block == 0 {
             return 0;
         }
         let size = e.mem.u32(entry + 8) & 0x3fff_ffff;
-        fn_00afc430(
-            e,
-            Ptr::new(block),
-            Ptr::new(path),
-            archive.addr(),
-            offset,
-            size,
-            passed,
+        e.call(
+            0x00af_c430,
+            &args![block, path, archive, offset, size, passed],
         )
-        .addr()
+        .u32()
     }
 }
 
@@ -2524,7 +2522,9 @@ pub fn fn_00af6540(e: &mut Engine, type_index: u8, directory: Ptr, file: Ptr, na
         if archive != 0 {
             let bit = 1u32 << (u32::from(type_index) & 0x1f);
             if type_matches(e, archive, bit) {
-                let found = fn_00afa6e0(e, Ptr::new(archive), directory, file, name);
+                let found = e
+                    .call(0x00af_a6e0, &args![archive, directory, file, name])
+                    .u32();
                 if found != 0 {
                     release(e, archive);
                     return found;
@@ -2663,10 +2663,10 @@ const ARCHIVE_POINTER_ROW_SIZE: u32 = 0x24;
 pub fn fn_00af5820(e: &mut Engine) {
     if e.global::<u32>(ARCHIVE_LIST) != 0 {
         let list = e.global::<u32>(ARCHIVE_LIST);
-        fn_00afcaf0(e, Ptr::new(list));
+        e.call(0x00af_caf0, &args![list]);
         let list = e.global::<u32>(ARCHIVE_LIST);
         if list != 0 {
-            fn_00afc7f0(e, Ptr::new(list));
+            e.call(0x00af_c7f0, &args![list]);
             free(e, list);
         }
         e.set_global(ARCHIVE_LIST, 0u32);
@@ -2694,9 +2694,9 @@ pub fn fn_00af5820(e: &mut Engine) {
     }
     for index in 0..9u32 {
         let first = ARCHIVE_POINTER_ROWS + index * 4;
-        fn_00afd1b0(e, Ptr::new(first), 0);
+        e.call(0x00af_d1b0, &args![first, 0u32]);
         let second = ARCHIVE_POINTER_ROWS + ARCHIVE_POINTER_ROW_SIZE + index * 4;
-        fn_00afd1b0(e, Ptr::new(second), 0);
+        e.call(0x00af_d1b0, &args![second, 0u32]);
     }
 }
 
@@ -3028,10 +3028,10 @@ pub fn fn_00af6e50(e: &mut Engine, array: Ptr, low: i32, high: i32) {
     e.mem.set_u32(slot(low), pivot);
     let middle = low;
     if first < middle {
-        fn_00af6e50(e, array, first, middle - 1);
+        e.call(0x00af_6e50, &args![array, first, middle - 1]);
     }
     if last > middle {
-        fn_00af6e50(e, array, middle + 1, last);
+        e.call(0x00af_6e50, &args![array, middle + 1, last]);
     }
 }
 
@@ -3064,13 +3064,13 @@ pub fn fn_00af7060(
     e.with_stack(8, |e, locals| {
         let directory_index = locals.addr();
         let block_slot = locals.addr() + 4;
-        if !fn_00af9c50(
-            e,
-            archive,
-            directory_hash,
-            Ptr::new(directory_index),
-            Ptr::new(0),
-        ) {
+        if !e
+            .call(
+                0x00af_9c50,
+                &args![archive, directory_hash, directory_index, 0u32],
+            )
+            .bool()
+        {
             return;
         }
         if names == 0 && count != 0 {
@@ -3090,7 +3090,7 @@ pub fn fn_00af7060(
                     .set_u32(names.wrapping_add(index.wrapping_mul(4)), hash);
                 node = e.mem.u32(node + 4);
             }
-            fn_00af6e50(e, Ptr::new(names), 0, count.wrapping_sub(1) as i32);
+            e.call(0x00af_6e50, &args![names, 0u32, count.wrapping_sub(1)]);
         }
         let index = e.mem.u32(directory_index);
         let directory = (index << 4).wrapping_add(e.get(archive, Archive::pDirectories));
@@ -3122,7 +3122,7 @@ pub fn fn_00af7060(
                     }
                     if !listed {
                         let index = e.mem.u32(directory_index);
-                        let name = fn_00af96d0(e, archive, index, file);
+                        let name = e.call(0x00af_96d0, &args![archive, index, file]).u32();
                         let prefix_length = e.call(STRLEN, &args![prefix]).u32();
                         let name_length = e.call(STRLEN, &args![name]).u32();
                         let size = prefix_length.wrapping_add(name_length).wrapping_add(1);
@@ -3174,7 +3174,7 @@ pub fn archive_manager_add_to_file_list(
         }
         let mut types = types;
         if types == ANY_ARCHIVE_TYPE {
-            types = archive_manager_get_archive_type_from_file_extension(e, Ptr::new(pattern));
+            types = e.call(0x00af_7d80, &args![pattern]).u32();
         }
         let mut names = 0u32;
         e.call(HASH_PATH, &args![pattern, hashes, hashes + 8]);
@@ -3193,16 +3193,12 @@ pub fn archive_manager_add_to_file_list(
                 add_ref(e, archive);
             }
             if archive != 0 && type_matches(e, archive, types) {
-                names = fn_00af7060(
-                    e,
-                    Ptr::new(archive),
-                    count,
-                    names,
-                    Ptr::new(hashes),
-                    Ptr::new(hashes + 8),
-                    list,
-                    Ptr::new(prefix),
-                );
+                names = e
+                    .call(
+                        0x00af_7060,
+                        &args![archive, count, names, hashes, hashes + 8, list, prefix],
+                    )
+                    .u32();
             }
             node = e.mem.u32(node + 4);
             if archive != 0 {
@@ -3260,7 +3256,7 @@ pub fn archive_manager_open_master_archives(e: &mut Engine) -> bool {
         return opened_all;
     }
     let invalidation = e.global::<u32>(STRING_011F8158);
-    fn_00af5ab0(e, Ptr::new(invalidation));
+    e.call(0x00af_5ab0, &args![invalidation]);
     for index in 0..0x19u32 {
         let mut smallest = index;
         let mut other = index + 1;
@@ -3353,7 +3349,7 @@ pub fn archive_manager_open_master_archives(e: &mut Engine) -> bool {
             while matches!(e.mem.u8(name), b' ' | b'\t' | b'\n') {
                 name = name.wrapping_add(1);
             }
-            let archive = archive_manager_open_archive(e, Ptr::new(name), 0, 0);
+            let archive = e.call(0x00af_4be0, &args![name, 0u32, 0u32]).u32();
             if archive != 0 {
                 add_ref(e, archive);
             }
@@ -3366,7 +3362,7 @@ pub fn archive_manager_open_master_archives(e: &mut Engine) -> bool {
                     if (types & (1 << kind)) & 0xffff == 0 || e.mem.u32(slot) != 0 {
                         continue;
                     }
-                    fn_00afd1b0(e, Ptr::new(slot), archive);
+                    e.call(0x00af_d1b0, &args![slot, archive]);
                     let wanted = e.mem.u32(TYPE_BUFFER_SIZES + kind * 4);
                     if wanted > e.mem.u32(archive + NiFile::m_uiBufferAllocSize.off) {
                         let wanted = e.mem.u32(TYPE_BUFFER_SIZES + kind * 4);
@@ -3465,7 +3461,8 @@ pub fn archive_manager_open_archive(e: &mut Engine, name: Ptr, types: u16, flag:
         let archive = if block == 0 {
             0
         } else {
-            fn_00af7eb0(e, Ptr::new(block), Ptr::new(path), 0x40000, 0, flag).addr()
+            e.call(0x00af_7eb0, &args![block, path, 0x40000u32, 0u8, flag])
+                .u32()
         };
         if archive == 0
             || e.mem.u8(archive + NiFile::m_bGood.off) == 0
@@ -3513,9 +3510,9 @@ pub fn archive_manager_open_archive(e: &mut Engine, name: Ptr, types: u16, flag:
                 add_ref(e, archive);
             }
             if tail {
-                fn_00afcc10(e, Ptr::new(node), Ptr::new(temporary));
+                e.call(0x00af_cc10, &args![node, temporary]);
             } else {
-                fn_00afc880(e, Ptr::new(node), Ptr::new(temporary));
+                e.call(0x00af_c880, &args![node, temporary]);
             }
             let held = e.mem.u32(temporary);
             if held != 0 {
@@ -3982,7 +3979,7 @@ pub fn fn_00af5480(e: &mut Engine, archive: u32) {
                 add_ref(e, held);
             }
             let head = e.global::<u32>(ARCHIVE_LIST);
-            fn_00afcc10(e, Ptr::new(head), temporary);
+            e.call(0x00af_cc10, &args![head, temporary.addr()]);
             let held = e.mem.u32(temporary.addr());
             if held != 0 {
                 release(e, held);
@@ -4010,7 +4007,7 @@ pub fn fn_00af5550(e: &mut Engine, archive: u32) -> bool {
             add_ref(e, held);
         }
         let head = e.global::<u32>(ARCHIVE_LIST);
-        fn_00afc960(e, Ptr::new(head), temporary);
+        e.call(0x00af_c960, &args![head, temporary.addr()]);
         let held = e.mem.u32(temporary.addr());
         if held != 0 {
             release(e, held);
@@ -4018,14 +4015,14 @@ pub fn fn_00af5550(e: &mut Engine, archive: u32) -> bool {
     });
     for i in 0..9u32 {
         if e.mem.u32(archive_pointer(0, i)) == archive {
-            fn_00afd1b0(e, Ptr::new(archive_pointer(0, i)), 0);
+            e.call(0x00af_d1b0, &args![archive_pointer(0, i), 0u32]);
         }
         if e.mem.u32(archive_pointer(1, i)) == archive {
-            fn_00afd1b0(e, Ptr::new(archive_pointer(1, i)), 0);
+            e.call(0x00af_d1b0, &args![archive_pointer(1, i), 0u32]);
         }
     }
     if e.global::<u32>(ARCHIVE_POINTER_011F8188) == archive {
-        fn_00afd1b0(e, Ptr::new(ARCHIVE_POINTER_011F8188), 0);
+        e.call(0x00af_d1b0, &args![ARCHIVE_POINTER_011F8188, 0u32]);
     }
     e.call(LEAVE_CRITICAL_SECTION, &args![ARCHIVE_LIST_LOCK]);
     true
@@ -4038,7 +4035,7 @@ pub fn fn_00af56d0(e: &mut Engine, archive: u32) -> bool {
     if e.global::<u32>(ARCHIVE_LIST) == 0 || archive == 0 {
         return false;
     }
-    fn_00af5550(e, archive);
+    e.call(0x00af_5550, &args![archive]);
     true
 }
 
@@ -4075,7 +4072,7 @@ pub fn fn_00af5700(e: &mut Engine, name: u32) -> bool {
             if archive != 0 {
                 let own = e.vcall(archive, NAME_SLOT, &args![]).u32();
                 if e.call(STRICMP, &args![own, local]).i32() == 0 {
-                    fn_00af5550(e, archive);
+                    e.call(0x00af_5550, &args![archive]);
                     return true;
                 }
             }
@@ -4141,13 +4138,9 @@ pub fn fn_00af6430(e: &mut Engine, index: u32, directory: u32, file: u32, name: 
         add_ref(e, archive);
     }
     if archive != 0 {
-        result = fn_00afa6e0(
-            e,
-            Ptr::new(archive),
-            Ptr::new(directory),
-            Ptr::new(file),
-            Ptr::new(name),
-        );
+        result = e
+            .call(0x00af_a6e0, &args![archive, directory, file, name])
+            .u32();
     }
     if archive != 0 {
         release(e, archive);
@@ -4171,13 +4164,9 @@ pub fn fn_00af6690(e: &mut Engine, types: u32, directory: u32, file: u32, name: 
         if archive != 0 {
             let kind = u32::from(e.get(Ptr::<Archive>::new(archive), Archive::iArchiveType));
             if kind & types & 0xffff != 0 {
-                let entry = fn_00afa6e0(
-                    e,
-                    Ptr::new(archive),
-                    Ptr::new(directory),
-                    Ptr::new(file),
-                    Ptr::new(name),
-                );
+                let entry = e
+                    .call(0x00af_a6e0, &args![archive, directory, file, name])
+                    .u32();
                 if entry != 0 {
                     if archive != 0 {
                         release(e, archive);
@@ -4210,7 +4199,7 @@ pub fn fn_00af67d0(e: &mut Engine, index: u32, entry: u32, out: u32) -> bool {
     }
     if archive != 0 {
         e.call(ENTER_CRITICAL_SECTION, &args![archive + 0x19c]);
-        let name = fn_00af9ba0(e, Ptr::new(archive), entry);
+        let name = e.call(0x00af_9ba0, &args![archive, entry]).u32();
         if name != 0 {
             e.call(STRCPY_S, &args![out, 0x104u32, name]);
             found = true;
@@ -4242,7 +4231,7 @@ fn pick_file_in_directory(
     let length = e.call(STRLEN, &args![path]).u32();
     let mut types = types;
     if types == 0xffff && e.mem.u8(path.wrapping_add(length).wrapping_sub(1)) != b'\\' {
-        types = archive_manager_get_archive_type_from_file_extension(e, Ptr::new(path));
+        types = e.call(0x00af_7d80, &args![path]).u32();
     }
     // Locals: the hash (+0), the directory index (+8), the found archive (+0xc) and the
     // archive being asked (+0x10), both `NiPointer`s.
@@ -4271,13 +4260,8 @@ fn pick_file_in_directory(
                     let kind =
                         u32::from(e.get(Ptr::<Archive>::new(archive), Archive::iArchiveType));
                     kind & types & 0xffff != 0
-                        && fn_00af9c50(
-                            e,
-                            Ptr::new(archive),
-                            Ptr::new(hash),
-                            Ptr::new(index),
-                            Ptr::NULL,
-                        )
+                        && e.call(0x00af_9c50, &args![archive, hash, index, 0u32])
+                            .bool()
                 };
                 if matches {
                     fn_00afc770(e, Ptr::new(found), Ptr::new(current));
@@ -4314,7 +4298,7 @@ fn pick_file_in_directory(
         }
         let file = choose(e, entry);
         let directory = e.mem.u32(index);
-        let name = fn_00af96d0(e, Ptr::new(archive), directory, file);
+        let name = e.call(0x00af_96d0, &args![archive, directory, file]).u32();
         e.call(STRCPY_S, &args![out, 0x104u32, path]);
         let slash = e.call(STRRCHR, &args![out, 0x5cu32]).u32();
         if slash == 0 {
@@ -4482,12 +4466,12 @@ pub fn fn_00af9b60(e: &mut Engine, this: Ptr<Archive>, directory: u32, entry: u3
 /// `entry` ([`fn_00af96d0`] with its directory, [`fn_00af9ad0`], and its index there,
 /// [`fn_00af9b60`]); null when no directory holds the entry.
 pub fn fn_00af9ba0(e: &mut Engine, this: Ptr<Archive>, entry: u32) -> u32 {
-    let directory = fn_00af9ad0(e, this, entry);
+    let directory = e.call(0x00af_9ad0, &args![this, entry]).u32();
     if directory == 0xffff_ffff {
         return 0;
     }
-    let file = fn_00af9b60(e, this, directory, entry);
-    fn_00af96d0(e, this, directory, file)
+    let file = e.call(0x00af_9b60, &args![this, directory, entry]).u32();
+    e.call(0x00af_96d0, &args![this, directory, file]).u32()
 }
 
 // Translated from 00afa8e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4535,22 +4519,22 @@ pub fn fn_00afa8e0(
                 0u32
             ],
         );
-        if !fn_00af9bf0(
-            e,
-            this,
-            Ptr::new(directory),
-            Ptr::new(file),
-            Ptr::new(first_index),
-            Ptr::new(second_index),
-            Ptr::NULL,
-        ) {
+        if !e
+            .call(
+                0x00af_9bf0,
+                &args![this, directory, file, first_index, second_index, 0u32],
+            )
+            .bool()
+        {
             return 0;
         }
         let directory_index = e.mem.u32(first_index);
-        let own_directory = fn_00af94c0(e, this, directory_index);
+        let own_directory = e.call(0x00af_94c0, &args![this, directory_index]).u32();
         let file_index = e.mem.u32(second_index);
         let directory_index = e.mem.u32(first_index);
-        let own_name = fn_00af96d0(e, this, directory_index, file_index);
+        let own_name = e
+            .call(0x00af_96d0, &args![this, directory_index, file_index])
+            .u32();
         let length = e.call(STRLEN, &args![own_directory]).u32();
         let directory_copy = allocate(e, length.wrapping_add(1));
         let length = e.call(STRLEN, &args![own_name]).u32();
@@ -4616,15 +4600,13 @@ fn invalidate_by_hashes(
     e.with_stack(8, |e, indices| {
         let directory_index = indices.addr();
         let file_index = directory_index + 4;
-        if !fn_00af9bf0(
-            e,
-            this,
-            directory,
-            file,
-            Ptr::new(directory_index),
-            Ptr::new(file_index),
-            Ptr::NULL,
-        ) {
+        if !e
+            .call(
+                0x00af_9bf0,
+                &args![this, directory, file, directory_index, file_index, 0u32],
+            )
+            .bool()
+        {
             return false;
         }
         let record =
@@ -4669,7 +4651,13 @@ fn invalidate_in_directory(
     full: bool,
 ) -> bool {
     e.with_stack(4, |e, index| {
-        if !fn_00afa120(e, this, directory, file, index, Ptr::NULL, false) {
+        if !e
+            .call(
+                0x00af_a120,
+                &args![this, directory, file, index, 0u32, false],
+            )
+            .bool()
+        {
             return false;
         }
         let record = (directory << 4).wrapping_add(e.get(this, Archive::pDirectories));
