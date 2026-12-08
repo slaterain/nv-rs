@@ -37,6 +37,12 @@ const CHILD_COUNT: u32 = 0x6e4;
 const CHILDREN: u32 = 0x6e8;
 const PATTERN: u32 = 0x6b6b_6b6b;
 
+/// The base form's ids: ones that persist (all eleven of `MustRefPersist`'s table) and ones that
+/// do not.
+const BASE_IDS: [u32; 16] = [
+    7, 4, 0x3b, 0x3c, 0x1_2345, 3, 7, 0x10, 5, 6, 0x12, 0x15, 0x1f, 0x23, 0x24, 0x34,
+];
+
 const SLOTS: [u32; 26] = [
     0, 0xc, 0x14, 0x48, 0x94, 0xa4, 0xc8, 0x100, 0x130, 0x148, 0x160, 0x18c, 0x1a0, 0x1cc, 0x1d0,
     0x1e8, 0x218, 0x21c, 0x22c, 0x458, 0x474, 0x10, 0x4, 0x8, 0x88, 0x1e4,
@@ -107,8 +113,6 @@ const CALLEES: &[(u32, Kind)] = &[
     (0x0042_26e0, Bits),
     (0x0047_1c20, Bits),
     (0x0042_5fd0, Bits),
-    (0x0055_16c0, Bits),
-    (0x0054_ddd0, Fixed(&[Word(0x0d00_0010), Word(0x0d00_0020)])),
     (0x0058_7ff0, Fixed(NONE)),
     (0x0058_8030, Fixed(NONE)),
     (0x0040_5430, Bits),
@@ -484,10 +488,8 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
         let kind =
             [0x2a, 0x2b, 0x28, 0x1c, 0x16, 0x23, 0x04, 0x15, 0x2a, 0x2b][d.next(10) as usize];
         e.mem.set_u8(b + 4, kind);
-        e.mem.set_u32(
-            b + 0xc,
-            [7, 4, 0x3b, 0x3c, 0x0001_2345, 3, 7, 0x10][d.next(8) as usize],
-        );
+        e.mem
+            .set_u32(b + 0xc, BASE_IDS[d.next(BASE_IDS.len() as u32) as usize]);
         e.mem.set_u32(b + 0xdc, vt);
         e.mem.set_u32(b + 0xdc + SLOT_ANSWERS + 0x14, 0x0c00_3000);
         answer(e, b, 0x94, [0, 1, 0x100, 0x2ff][d.next(4) as usize]);
@@ -521,9 +523,19 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
         answer(e, process, 0x474, u32::from(d.next(4) == 0));
     }
     e.mem.set_u32(r + 0x68, process);
-    // The child cell (+0x18) and its parent cell.
+    // The child cell (+0x18) and its parent cell: none, or a cell persistent or not (form flag
+    // 0x400 at +8, which `005516c0` reads) with a world space at +0xc0 (`0054ddd0` reads it when
+    // the interior test `00425fd0` says exterior).
     e.mem.set_u32(r + 0x18, vt);
-    let cell = [0, 0x0c50_0000, 0x0c60_0000][d.next(3) as usize];
+    let cell = if d.next(3) == 0 {
+        0
+    } else {
+        let c = object(e, vt);
+        e.mem.set_u32(c + 8, [0, 0x400][d.next(2) as usize]);
+        e.mem
+            .set_u32(c + 0xc0, [0x0d00_0010, 0x0d00_0020][d.next(2) as usize]);
+        c
+    };
     e.mem.set_u32(r + 0x18 + SLOT_ANSWERS, cell);
     let biped = [0, 0x0c70_0000, 0x0c80_0000][d.next(3) as usize];
     answer(e, r, 0x1e8, biped);

@@ -134,23 +134,21 @@ const CELL_ENCOUNTER_ZONE: u32 = 0x0054_6c20;
 const ZONE_DELAY: u32 = 0x0052_6100;
 const ZONE_TEST: u32 = 0x0052_62a0;
 const ZONE_TEST_CELL: u32 = 0x0052_6120;
-/// The reference's tests and steps there: persistence, the actor's time check (`(actor, now)`),
-/// `00577de0`, the destruction flag, its form and its apply (`(destruction, reference)`), the
-/// encounter zone, the death test, the deletion, the position and rotation set, the lock, the test
-/// of a type 0x1d form and the data handler (a global).
-const REFERENCE_PERSISTS: u32 = 0x0056_53d0;
+/// The reference's tests and steps there: the actor's time check (`(actor, now)`), `00577de0`, the
+/// destruction flag, its form and its apply (`(destruction, reference)`), the death test, the
+/// deletion, the position and rotation set, the lock and the data handler (a global). Its
+/// persistence (`005653d0`), encounter zone (`00567d20`) and persistent flag (`00565450`, the test
+/// of a type 0x1d form) are this family's.
 const ACTOR_TIME_CHECK: u32 = 0x0088_1c90;
 const REFERENCE_TEST_577DE0: u32 = 0x0057_7de0;
 const REFERENCE_DESTRUCTIBLE: u32 = 0x0045_2370;
 const BASE_DESTRUCTION: u32 = 0x0047_5400;
 const DESTRUCTION_APPLY: u32 = 0x0047_7090;
-const REFERENCE_ENCOUNTER_ZONE: u32 = 0x0056_7d20;
 const ACTOR_IS_DEAD: u32 = 0x0087_f4a0;
 const MARK_AS_DELETED: u32 = 0x0057_2270;
 const SET_LOCATION: u32 = 0x0057_5830;
 const SET_ROTATION: u32 = 0x0057_5700;
 const REFERENCE_LOCK: u32 = 0x0056_9250;
-const REFERENCE_TEST_565450: u32 = 0x0056_5450;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
 const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 /// The form types the reattach check treats apart: containers, the actor bases' range, the type
@@ -172,13 +170,13 @@ const SITE_RESPAWN_EXTRA_LIST: u32 = 0x0054_e2a4;
 const SITE_KEEP_ASH_PILE: u32 = 0x0054_e421;
 const SITE_CLEAR_ASH_PILES: u32 = 0x0054_e4e1;
 /// The marker base form (a global), the player (a global), the reference's constructor and size,
-/// the reference's base form and owner set, and the cell's `AddReference`.
+/// the reference's base form set and the cell's `AddReference`. The owner set (`00567ad0`) is
+/// this family's.
 const MARKER_FORM: u32 = 0x011c_3f40;
 const PLAYER_POINTER: u32 = 0x011d_ea3c;
 const REFERENCE_SIZE: u32 = 0x68;
 const REFERENCE_CONSTRUCT: u32 = 0x0055_a2f0;
 const SET_BASE_FORM: u32 = 0x0057_5690;
-const SET_OWNER: u32 = 0x0056_7ad0;
 const CELL_ADD_REFERENCE: u32 = 0x0054_8230;
 /// The marker's take of the cell's items: the test of a type 0x1e form, the container's test of a
 /// type (`cdecl(type)`), the take (`thiscall(target, item, count, 0, 0)`) and the pick-up mark.
@@ -792,6 +790,16 @@ fn set_persistent_unless_respawning(e: &mut Engine, item: u32) {
     e.vcall(item, SLOT_SET_PERSISTENT, &args![u32::from(!respawns)]);
 }
 
+/// `TESObjectREFR::GetRefPersists` (`005653d0`).
+#[inline]
+fn persists(e: &mut Engine, item: u32) -> bool {
+    typed_call!(
+        FAMILY,
+        0x0056_53d0,
+        super::refr_animation::get_ref_persists(e, item)
+    )
+}
+
 #[inline]
 fn actor_time_check(e: &mut Engine, actor: u32, now: u32) -> bool {
     e.call(ACTOR_TIME_CHECK, &args![actor, now]).bool()
@@ -808,12 +816,12 @@ fn mark_persistent(e: &mut Engine, this: u32, now: u32) {
         let base = base_form(e, item);
         let kind = form_type(e, base);
         if kind == FORM_TYPE_CONTAINER {
-            if e.call(REFERENCE_PERSISTS, &args![item]).bool() {
+            if persists(e, item) {
                 set_persistent_unless_respawning(e, item);
             }
         } else if kind > FORM_TYPE_ACTOR_BELOW
             && kind <= FORM_TYPE_ACTOR_LAST
-            && e.call(REFERENCE_PERSISTS, &args![item]).bool()
+            && persists(e, item)
             && actor_time_check(e, item, now)
         {
             set_persistent_unless_respawning(e, item);
@@ -947,7 +955,11 @@ fn reset_object(e: &mut Engine, item: u32) {
         // JIP LN's ash pile handler replaces the type tests and goes on past them.
     } else if kind == FORM_TYPE_RESETTABLE {
         if form_flag_20(e, item)
-            && !e.call(REFERENCE_TEST_565450, &args![item]).bool()
+            && !typed_call!(
+                FAMILY,
+                0x0056_5450,
+                super::refr_animation::persistent_flag(e, item)
+            )
             && !e.vcall(item, SLOT_IS_DELETED, &args![]).bool()
         {
             let base = base_form(e, item);
@@ -1094,7 +1106,11 @@ fn reset_reference(e: &mut Engine, cell: u32, item: u32, now: u32, zone: u32, d:
                 );
             }
         }
-        let item_zone = e.call(REFERENCE_ENCOUNTER_ZONE, &args![item]).u32();
+        let item_zone = typed_call!(
+            FAMILY,
+            0x0056_7d20,
+            super::refr_ownership::encounter_zone(e, item)
+        );
         let skipped = if item_zone == zone {
             d.answer == 0
         } else {
@@ -1189,7 +1205,11 @@ pub fn new_marker_reference(e: &mut Engine, this: u32, source: u32) -> u32 {
         e.call(SET_BASE_FORM, &args![reference, marker]);
         let player = e.global::<u32>(PLAYER_POINTER);
         let owner = base_form(e, player);
-        e.call(SET_OWNER, &args![reference, owner]);
+        typed_call!(
+            FAMILY,
+            0x0056_7ad0,
+            super::refr_ownership::set_owner(e, reference, owner)
+        );
         typed_call!(FAMILY, 0x0055_12f0, marker_takes_items(e, this, reference));
         e.call(CELL_ADD_REFERENCE, &args![this, reference, 0u32]);
         reference

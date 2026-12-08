@@ -234,10 +234,9 @@ const ACTOR_STEPS: u32 = 3;
 const KIND_STEPS: u32 = 4;
 const ACTION_LISTS: u32 = 5;
 /// The reattach check's and the restore's steps where they see the list ([`walked_world`]): the
-/// persistence asks, the encounter zone asks, the actors' time checks, the detach time cleared, the
-/// base forms' actor base tests and the references' slot 0x22c.
-const PERSIST_ASKS: u32 = 6;
-const ZONE_ASKS: u32 = 7;
+/// actors' time checks, the detach time cleared, the base forms' actor base tests and the
+/// references' slot 0x22c. (Its persistence and encounter zone asks are the family's: the call log
+/// counts them.)
 const TIME_CHECKS: u32 = 8;
 const DETACH_CLEARED: u32 = 9;
 const BASE_TESTS: u32 = 10;
@@ -473,6 +472,12 @@ const BASE_TEST_ANSWER: u32 = 0x4c;
 /// answers 1. The detach time `detach` makes the check answer 1 (none: the persistence walk) or 0
 /// (not long enough: every reference skipped by its zone or its time check), which the pass hands
 /// to the restore.
+///
+/// `GetRefPersists` (`005653d0`) and `GetEncounterZone` (`00567d20`) run as themselves: each
+/// reference's persistence is one of [`give_persistence`]'s eight in turn from the seed (a
+/// persistent actor then fails its time check, so no slot 0x208 is asked); the zone's extra data
+/// and world space stand in with none and the cell's zone is none, so every reference's zone is
+/// the cell's.
 fn walked_world(e: &mut Engine, seed: u32, detach: u32) -> u32 {
     let cell = world(e, seed);
     e.register(0x0054_c740, nothing);
@@ -490,14 +495,9 @@ fn walked_world(e: &mut Engine, seed: u32, detach: u32) -> u32 {
     e.register(0x0054_6c20, |_, _| ret(0));
     e.register(0x0052_6100, |_, _| ret(ZONE_DELAY));
     e.register(0x0054_6b10, counted::<DETACH_CLEARED>);
-    e.register(0x0056_53d0, |e, a| {
-        counted::<PERSIST_ASKS>(e, a);
-        ret(0)
-    });
-    e.register(0x0056_7d20, |e, a| {
-        counted::<ZONE_ASKS>(e, a);
-        ret(0)
-    });
+    persistence_stand_ins(e);
+    e.register(0x0042_1c30, |_, _| ret(0));
+    e.register(0x0057_5d70, |_, _| ret(0));
     e.register(0x0088_1c90, |e, a| {
         counted::<TIME_CHECKS>(e, a);
         ret(0)
@@ -524,6 +524,7 @@ fn walked_world(e: &mut Engine, seed: u32, detach: u32) -> u32 {
     let mut node = cell + 0xac;
     for (i, item) in items.iter().enumerate() {
         e.mem.set_u32(node, *item);
+        give_persistence(e, *item, (seed + i as u32) % 8);
         let base = e.mem.u32(item + 0x20);
         e.mem.set_u32(base, base_vt);
         e.mem.set_u32(base + BASE_TEST_ANSWER, (i % 2) as u32);
@@ -598,6 +599,8 @@ fn references_after_load_with_the_list_in_sight() {
     .goes_by_address(&[0x0054_1ac0, 0x0054_1ae0])
     .goes_by_address(&[0x0040_b460, 0x008d_6f30])
     .goes_by_address(&[0x0042_ce10])
+    // `GetRefPersists`' file and data handler test, `GetEncounterZone`'s extra data zone.
+    .goes_by_address(&[0x0048_4e60, 0x0042_26e0, 0x0042_1c30])
     .ignore_calls(QUEUE_INLINED)
     .ignore_calls(&[
         0x0042_ce10,
@@ -616,14 +619,17 @@ fn references_after_load_with_the_list_in_sight() {
 }
 
 /// Where the list is in sight, the seeds' cells hold references, the reattach check walks them
-/// (asking persistence with no detach time; zones and time checks with one), answers 1 and 0, and
-/// the pass hands that answer to the restore (`00550c60`'s word), whose walk tests base forms that
-/// are actor bases and ones that are not.
+/// (asking persistence with no detach time, where actors that persist and ones that do not go on to
+/// their time check or not; zones and time checks with one), answers 1 and 0, and the pass hands
+/// that answer to the restore (`00550c60`'s word), whose walk tests base forms that are actor
+/// bases and ones that are not.
 #[test]
 fn the_list_in_sight_reaches_both_answers_and_the_walks() {
     let mut handed = [0u32; 2];
     let (mut persist, mut zones, mut times, mut cleared, mut tests, mut slot_22c) =
         (0, 0, 0, 0, 0, 0);
+    // With no detach time: the actors' persistence asks, and the time checks of those that persist.
+    let (mut actors_asked, mut actors_persisting) = (0, 0);
     for &seed in SEEDS {
         for (i, &detach) in DETACHES.iter().enumerate() {
             let mut e = Engine::new_untyped_for_test();
@@ -643,8 +649,13 @@ fn the_list_in_sight_reaches_both_answers_and_the_walks() {
                 handed[i] += 1;
             }
             let n = |k: u32| e.mem.u32(COUNTS + 4 * k);
-            persist += n(PERSIST_ASKS);
-            zones += n(ZONE_ASKS);
+            let calls = |at: u32| log.iter().filter(|(a, _)| *a == at).count() as u32;
+            persist += calls(0x0056_53d0);
+            zones += calls(0x0056_7d20);
+            if i == 0 {
+                actors_asked += calls(0x0056_53d0);
+                actors_persisting += n(TIME_CHECKS);
+            }
             times += n(TIME_CHECKS);
             cleared += n(DETACH_CLEARED);
             tests += n(BASE_TESTS);
@@ -658,6 +669,10 @@ fn the_list_in_sight_reaches_both_answers_and_the_walks() {
     assert!(
         persist > 0 && zones > 0 && times > 0 && cleared > 0,
         "persist {persist}, zones {zones}, time checks {times}, cleared {cleared}"
+    );
+    assert!(
+        actors_persisting > 0 && actors_persisting < actors_asked,
+        "actors asked {actors_asked}, persisting {actors_persisting}"
     );
     assert!(
         tests > slot_22c && slot_22c > 0,

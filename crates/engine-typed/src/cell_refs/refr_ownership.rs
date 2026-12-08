@@ -352,12 +352,12 @@ pub fn zone_rank(e: &mut Engine, this: u32) -> i32 {
     i32::from(e.mem.u8(this.wrapping_add(ZONE_RANK)) as i8)
 }
 
-/// The linked reference of the ownership setters: `apply` on its extra data list, then it is marked
-/// changed (0x40). The link's word is asked once per use, as the exe does.
-fn on_linked(e: &mut Engine, this: u32, apply: impl FnOnce(&mut Engine, u32)) {
+/// The linked reference of the ownership setters: `for_link` on its extra data list, then it is
+/// marked changed (0x40). The link's word is asked once per use, as the exe does.
+fn on_linked(e: &mut Engine, this: u32, for_link: impl FnOnce(&mut Engine, u32)) {
     let link = e.call(LINK, &args![this]).u32();
     if link != 0 && link_target(e, link) != 0 {
-        apply(e, link);
+        for_link(e, link);
         let target = link_target(e, link);
         e.vcall(target, SLOT_SET_CHANGED, &args![CHANGED_OWNERSHIP]);
     }

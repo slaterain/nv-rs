@@ -125,8 +125,6 @@ const FORM_FLAG_40000000_TEST: u32 = 0x0045_2440;
 /// The list's removal of an item (`(node, &item)`) and of its head.
 const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
 const LIST_POP_FRONT: u32 = 0x0063_f7b0;
-/// `TESObjectREFR::GetRefPersists` (Xbox PDB).
-const GET_REF_PERSISTS: u32 = 0x0056_53d0;
 /// The loaded references (a global) and their removal of one.
 const LOADED_REFERENCES: u32 = 0x011c_95c8;
 const LOADED_REFERENCES_REMOVE: u32 = 0x0052_70b0;
@@ -589,7 +587,11 @@ pub fn unload_temp_data(e: &mut Engine, this: u32) {
     let mut previous = 0u32;
     while live_node(e, node) {
         let reference = node_item(e, node);
-        let mut keep = e.call(GET_REF_PERSISTS, &args![reference]).bool();
+        let mut keep = typed_call!(
+            FAMILY,
+            0x0056_53d0,
+            super::refr_animation::get_ref_persists(e, reference)
+        );
         if !keep && get_file(e, reference, ANY_FILE) != 0 {
             let file = get_file(e, reference, ANY_FILE);
             keep = !is_master(e, file);

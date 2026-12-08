@@ -80,10 +80,9 @@ const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
 const SAVE_GAME_POINTER: u32 = 0x011d_e45c;
 const HANDLER_TEST: u32 = 0x0045_16b0;
 const FILE_TEST: u32 = 0x0047_1c20;
-/// `SetRefPersists`' calls: the cell's tests (`005516c0`), its persistent list (`0054ddd0`) and the
-/// list's add and remove; the reference's slots 0x48 and 0xc8 (each with 1).
-const CELL_TEST: u32 = 0x0055_16c0;
-const CELL_PERSISTENT_LIST: u32 = 0x0054_ddd0;
+/// `SetRefPersists`' calls by address: the world space's add and remove (the world from the cell's
+/// `GetWorldSpace`, `0054ddd0`, after its persistent flag, `005516c0`, both this family's); the
+/// reference's slots 0x48 and 0xc8 (each with 1).
 const LIST_ADD: u32 = 0x0058_7ff0;
 const LIST_REMOVE: u32 = 0x0058_8030;
 const SLOT_SET_CHANGED: u32 = 0x48;
@@ -431,14 +430,32 @@ pub fn set_ref_persists(e: &mut Engine, this: u32, persists: u8) {
                 0x0042_5fd0,
                 game_update::frame::cell_is_interior(e, cell)
             )
-            && !e.call(CELL_TEST, &args![cell]).bool()
+            && !typed_call!(
+                FAMILY,
+                0x0055_16c0,
+                super::cell_members::is_persistent(e, cell)
+            )
         {
-            let list = e.call(CELL_PERSISTENT_LIST, &args![cell]).u32();
-            e.call(LIST_ADD, &args![list, this]);
+            let world = typed_call!(
+                FAMILY,
+                0x0054_ddd0,
+                super::cell_members::world_space(e, cell)
+            );
+            e.call(LIST_ADD, &args![world, this]);
         }
-    } else if cell != 0 && e.call(CELL_TEST, &args![cell]).bool() {
-        let list = e.call(CELL_PERSISTENT_LIST, &args![cell]).u32();
-        e.call(LIST_REMOVE, &args![list, this]);
+    } else if cell != 0
+        && typed_call!(
+            FAMILY,
+            0x0055_16c0,
+            super::cell_members::is_persistent(e, cell)
+        )
+    {
+        let world = typed_call!(
+            FAMILY,
+            0x0054_ddd0,
+            super::cell_members::world_space(e, cell)
+        );
+        e.call(LIST_REMOVE, &args![world, this]);
         e.vcall(this, SLOT_C8, &args![1u32]);
     }
 }

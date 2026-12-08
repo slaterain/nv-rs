@@ -307,10 +307,8 @@ fn cleanup_world(e: &mut Engine, w: World) -> u32 {
     e.register(0x0052_6100, |_, _| ret(72)); // the expiry limit
     e.register(0x0058_7410, |_, a| ret((a[0] << 16) | a[1]));
     e.register(0x0040_6d90, |_, a| ret(f32::from_bits(a[0]) as i32 as u32));
-    // The reference form types (`00564900`).
-    e.register(0x0056_4900, |_, a| {
-        ret(u32::from((0x3a..=0x3c).contains(&a[0])))
-    });
+    // The reference form types (`00564900`, the cell references family's) run as themselves: the
+    // cells' type 0x39 is refused, the references' 0x3a taken.
     e.register(0x0048_39c0, |_, a| {
         ret(FORMS.with(|f| *f.borrow().get(&a[0]).unwrap_or(&0)))
     });

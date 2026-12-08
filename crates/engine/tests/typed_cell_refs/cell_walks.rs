@@ -14,8 +14,15 @@
 //! space (`0054ddd0`), the reference's parent cell (`008d6f30`), the rotation's address
 //! (`00430830`), the list step (`0057cbe0`), the point maths (`00439ef0`, `004a7290`), the
 //! game loader's flag (`0042ce10`) and the data handler's id test (`00469860`).
+//!
+//! The reference's members the walks call run as themselves, on each reference's state: its
+//! persistence (`005653d0`: its form flag `0x400`, its file and the file's master, from
+//! [`super::give_persistence`]; `TESForm::GetFile` and the save object's and data handler's tests
+//! as their translations), its persistent flag (`00565450`), its encounter zone (`00567d20`: the
+//! extra data's zone, the parent cell's and the world space's stand in) and the marker's owner set
+//! (`00567ad0`: the extra data's owner set stands in and counts, the reference's slot 0x48 too).
 
-use super::{ret, Draw, VT_FN};
+use super::{give_persistence, persistence_stand_ins, ret, Draw, VT_FN};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -30,6 +37,8 @@ const NOW: u32 = W + 0x400;
 const DELAY: u32 = W + 0x404;
 const JIP_LIST: u32 = W + 0x408;
 const BLOCKS: u32 = W + 0x40c;
+/// The vtable every reference shares, which the reference's constructor gives a new one.
+const REF_VT: u32 = W + 0x410;
 
 /// What the counts are kept for.
 const LOCKED: u32 = 0;
@@ -64,7 +73,8 @@ const CLEARS: u32 = 28;
 const DISTANCES: u32 = 29;
 const ADDED: u32 = 30;
 const OWNED: u32 = 31;
-const STEPS: usize = 32;
+const MARKED_CHANGED: u32 = 32;
+const STEPS: usize = 33;
 
 /// The exe's globals the walks read.
 const FLT_MAX_DOUBLE: u32 = 0x0102_31b0;
@@ -76,7 +86,6 @@ const WALK_DEPTH: u32 = 0x011c_a1e8;
 const WALK_VISITED: u32 = 0x011c_a1f8;
 const ORIGIN: u32 = 0x011f_426c;
 const MARKER_FORM: u32 = 0x011c_3f40;
-const DATA_HANDLER: u32 = 0x011c_3f2c;
 const GAME_LOADER: u32 = 0x011d_df38;
 const PLAYER: u32 = 0x011d_ea3c;
 const PAGES: [u32; 9] = [
@@ -119,13 +128,12 @@ const R_START_WORLD: u32 = 0x110;
 const R_SHOULD_DELETE: u32 = 0x114;
 const R_TELEPORT: u32 = 0x118;
 const R_DISTANCE: u32 = 0x120;
-const R_PERSISTS: u32 = 0x128;
 const R_TIME_OK: u32 = 0x12c;
 const R_HELD: u32 = 0x130;
 const R_DESTRUCTIBLE: u32 = 0x134;
 const R_ZONE: u32 = 0x138;
 const R_DEAD: u32 = 0x13c;
-const R_565450: u32 = 0x140;
+const R_WORLD_SPACE: u32 = 0x140;
 const R_DIALOGUE: u32 = 0x144;
 const R_POSITION: u32 = 0x150;
 const R_START: u32 = 0x160;
@@ -379,7 +387,8 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0052_6100, |e, _| ret(e.mem.u32(DELAY)));
     e.register(0x0052_62a0, at::<0>);
     e.register(0x0052_6120, at::<4>);
-    e.register(0x0056_53d0, at::<R_PERSISTS>);
+    // `GetRefPersists`' callees with no native body, and a data handler that is not clearing.
+    persistence_stand_ins(e);
     e.register(0x0088_1c90, |e, a| {
         ret(e.mem.u32(a[0] + R_TIME_OK) & u32::from(a[1] == e.mem.u32(NOW)))
     });
@@ -387,7 +396,12 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0045_2370, at::<R_DESTRUCTIBLE>);
     e.register(0x0047_5400, at::<B_DESTRUCTION>);
     e.register(0x0047_7090, count::<DESTROYED>);
-    e.register(0x0056_7d20, at::<R_ZONE>);
+    // `GetEncounterZone`'s callees: the extra data's zone (the reference's word), the reference's
+    // world space (its word) and the world space's zone (the world space's first word). The parent
+    // cell's runs as its translation, the cell's zone stands in above.
+    e.register(0x0042_1c30, of_list::<R_ZONE>);
+    e.register(0x0057_5d70, at::<R_WORLD_SPACE>);
+    e.register(0x0045_8400, at::<0>);
     e.register(0x0087_f4a0, at::<R_DEAD>);
     e.register(0x0057_2270, count::<DELETED>);
     e.register(0x0057_5830, |e, a| {
@@ -402,7 +416,6 @@ fn stand_ins(e: &mut Engine) {
         Ret::default()
     });
     e.register(0x0056_9250, count::<LOCKED_AGAIN>);
-    e.register(0x0056_5450, at::<R_565450>);
     // The dropped item list's pop: the next node's words into the head, or the head emptied.
     e.register(0x0063_f7b0, |e, a| {
         count::<POPPED>(e, a);
@@ -433,21 +446,31 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0041_8770, of_list::<R_COUNT>);
     e.register(0x0048_4610, count::<FLAGGED_2000>);
     e.register(0x0048_4580, count::<EMPTIED>);
-    // The marker reference.
+    // The marker reference: its block (one a test reference fills, as the stand-ins keep their
+    // words past the exe's 0x68 bytes), its constructor (the shared vtable, no teleport data or
+    // link), its base form set, the owner set on its extra data list (the owner kept) and its
+    // slot 0x48 (the owner set's mark of the change).
     e.register(0x0040_1000, |e, a| {
         let n = e.mem.u32(BLOCKS);
         e.mem.set_u32(BLOCKS, n + 1);
-        ret(if n % 3 == 2 { 0 } else { junk(e, a[0]) })
+        ret(if n % 3 == 2 {
+            0
+        } else {
+            junk(e, a[0].max(REF_SIZE))
+        })
     });
     e.register(0x0055_a2f0, |e, a| {
-        e.mem.set_u32(a[0], 0x0055_a2f0);
+        let vt = e.mem.u32(REF_VT);
+        e.mem.set_u32(a[0], vt);
+        e.mem.set_u32(a[0] + R_TELEPORT, 0);
         ret(a[0])
     });
     e.register(0x0057_5690, |e, a| {
         e.mem.set_u32(LAST + 4 * OWNED + 0x80, a[1]);
         Ret::default()
     });
-    e.register(0x0056_7ad0, count::<OWNED>);
+    e.register(0x0041_9700, count::<OWNED>);
+    e.register(VT_FN + 0x48, count::<MARKED_CHANGED>);
     e.register(0x0054_8230, count::<ADDED>);
     e.register(0x0046_f070, at::<B_TEST>);
     e.register(0x0048_1f30, |_, a| ret(a[0] & 1));
@@ -483,6 +506,8 @@ fn cell(e: &mut Engine, interior: bool, world: u32) -> u32 {
     words(e, data, &[1, 2]);
     e.mem.set_u32(c + CELL_DATA, data);
     e.mem.set_u32(c + CELL_WORLD, world);
+    // No encounter zone ([`world`] gives the main cell one).
+    e.mem.set_u32(c + CELL_ZONE, 0);
     words(e, c + CELL_LIST, &[0, 0]);
     c
 }
@@ -568,21 +593,26 @@ fn reference(e: &mut Engine, d: &mut Draw, vt: u32, markers: &[u32], cells: [u32
         0
     };
     e.mem.set_u32(r + R_EXTRA + 4, locals);
-    for (offset, n) in [
-        (R_YES, 6),
-        (R_DELETED, 4),
-        (R_SHOULD_DELETE, 2),
-        (R_PERSISTS, 3),
-        (R_TIME_OK, 4),
-        (R_HELD, 5),
-        (R_DESTRUCTIBLE, 2),
-        (R_DEAD, 2),
-        (R_565450, 4),
-        (R_DIALOGUE, 4),
+    let v = [6, 4, 2, 3, 4, 5, 2, 2, 4, 4].map(|n| d.next(n));
+    for (offset, v) in [
+        (R_YES, v[0]),
+        (R_DELETED, v[1]),
+        (R_SHOULD_DELETE, v[2]),
+        (R_TIME_OK, v[4]),
+        (R_HELD, v[5]),
+        (R_DESTRUCTIBLE, v[6]),
+        (R_DEAD, v[7]),
+        (R_DIALOGUE, v[9]),
     ] {
-        let v = d.next(n);
         e.mem.set_u32(r + offset, u32::from(v == 1));
     }
+    // What `GetRefPersists` (`005653d0`) and the persistent flag (`00565450`) read: the form flag
+    // `0x400` (one in four), and no file, a file whose master is none (it persists by its file) or
+    // one whose master is set (its flag decides).
+    let file = [0, 2, 6][v[3] as usize];
+    give_persistence(e, r, file | u32::from(v[8] == 1));
+    // No world space of its own ([`world`] gives the cell's references theirs).
+    e.mem.set_u32(r + R_WORLD_SPACE, 0);
     e.mem.set_u32(r + R_IS_ACTOR, u32::from(d.next(3) == 0));
     e.mem
         .set_u32(r + R_START_CELL, [cells[0], 0][d.next(2) as usize]);
@@ -688,6 +718,7 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
     e.mem.set_u32(NOW, 1000);
     e.mem.set_u32(DELAY, 100);
     let vt = ref_vtable(e);
+    e.mem.set_u32(REF_VT, vt);
     let markers: Vec<u32> = (0..5)
         .map(|i| {
             let kind = [0x20, 0x1c, 0x1e, 0x1c, 0x20][i];
@@ -699,7 +730,6 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
     }
     e.set_global(EXCLUDED_DOOR, markers[3]);
     e.set_global(MARKER_FORM, markers[4]);
-    e.set_global(DATA_HANDLER, 0x0716_0000u32);
     let loader = junk(e, 0x250);
     e.mem
         .set_u32(loader + 0x244, [0, 1, 4, 2][d.next(4) as usize] | 0x100);
@@ -779,6 +809,11 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
     // A zone of the references' own, whose test fails or holds by seed.
     let own_zone = junk(e, 8);
     e.mem.set_u32(own_zone, d.next(2));
+    // A world space `GetEncounterZone` falls back to when a reference's extra data and cell give no
+    // zone: its zone the references' own or none.
+    let world_space = junk(e, 8);
+    e.mem
+        .set_u32(world_space, [own_zone, 0][d.next(2) as usize]);
     for r in refs.iter().filter(|r| **r != 0) {
         let picked = match e.mem.u32(r + R_ZONE) {
             0x0714_0100 => zone,
@@ -786,6 +821,8 @@ fn world(e: &mut Engine, seed: u32, interior: bool) -> World {
             _ => 0,
         };
         e.mem.set_u32(r + R_ZONE, picked);
+        e.mem
+            .set_u32(r + R_WORLD_SPACE, [0, world_space][d.next(2) as usize]);
     }
     World {
         cell: main,
@@ -842,6 +879,13 @@ impl WalksCase for Diff {
                 0x008d_6f30,
                 0x0093_3840,
                 0x0040_1000,
+                // `GetRefPersists`' file, save object test and data handler test.
+                0x0048_4e60,
+                0x0047_c850,
+                0x0042_26e0,
+                // `GetEncounterZone`'s extra data zone and `SetOwner`'s owner set.
+                0x0042_1c30,
+                0x0041_9700,
             ])
             // Read in place: the cell's list, a form's type, the reference's extra list.
             .ignore_calls(&[0x0096_04f0, 0x0040_1170, 0x005d_43c0])
@@ -1397,7 +1441,9 @@ fn first_marker_reference() {
 const SOURCES: &[u32] = &[0, 1, 2];
 
 /// `00551180` against its translation: the seeds' cells, a source in the cell, elsewhere or none,
-/// the player in the cell or not, and the allocator's block or none.
+/// the player in the cell or not, and the allocator's block or none. With no block (the seeds whose
+/// remainder by 3 is 2) the exe goes on with a null reference, and `SetOwner` (`00567ad0`, run as
+/// itself) reads its vtable: both sides stop there, as the exe would crash.
 #[test]
 fn new_marker_reference() {
     Diff::new(entry!(
@@ -1406,6 +1452,7 @@ fn new_marker_reference() {
     ))
     .walks_case()
     .inputs(&[Input::Of(SEEDS), Input::Of(SOURCES), Input::Flag])
+    .expect_stops(|case| case.word(0) % 3 == 2)
     .setup(|e, case| {
         let w = world(e, case.word(0), case.word(2) != 0);
         without_nulls(e, &w);

@@ -13,8 +13,9 @@
 //! record flags 0x20 or none; the script ends with a record the cell does not hold or runs out.
 //! The children group's size counts exactly some of the records after it, or one byte more or less.
 //!
-//! The reference world of a seed: a cell whose list holds none to six references (each with a
-//! persists answer, a file that is none, a master or not, an actor answer and process type, the
+//! The reference world of a seed: a cell whose list holds none to six references (each with the
+//! form flag `0x400` that makes it persist or not, a file that is none, a master or not, which
+//! `GetRefPersists` (`005653d0`, the family's) also reads, an actor answer and process type, the
 //! loader's answers, the flag 0x20, a base form of type 0x23 or an actor's with flag `0x40000000`
 //! or not, and a leveled creature's original base that is none, its base or another), the player
 //! among them now and then, its land (none, or with a file of either kind) and its nav meshes (none,
@@ -22,7 +23,8 @@
 //!
 //! What stands in: `TESFile`'s calls (the script's), the form type of a tag, the cell child tests,
 //! the form lookup, the loader's tests, flag and unload, the data handler's load (an answer bit
-//! per call from a seed), the save object's flag and its setter, the cell's lock, state and slot
+//! per call from a seed) and its test `004516b0` (false; its `bClearingData` at +0x61d is clear
+//! and read as itself), the save object's flag and its setter, the cell's lock, state and slot
 //! 0x88, the form's files, the list's removals (doing them), the loaded references, the actor's
 //! process, the garbage collector, the land's setter, the nav mesh array's element, release and
 //! removal (doing it), the profile scope, the leveled creature's getter and setter, the time
@@ -148,7 +150,6 @@ const CELL_LAND: u32 = 0x10c;
 const R_FLAGS: u32 = 8;
 const R_BASE: u32 = 0x20;
 const R_LIST: u32 = 0x44;
-const R_PERSISTS: u32 = 0x100;
 const R_IS_ACTOR: u32 = 0x104;
 const R_PROCESS: u32 = 0x108;
 const R_TEST: u32 = 0x10c;
@@ -165,6 +166,7 @@ const B_TEMPLATE: u32 = 0x104;
 const ACTOR_BASE_DATA: u32 = 0x30;
 /// The data handler's answer bits for its loads, and the loader's word and flag byte.
 const H_ANSWERS: u32 = 0x10;
+const H_CLEARING_DATA: u32 = 0x61d;
 const LOADER_WORD: u32 = 0x244;
 const LOADER_FLAG: u32 = 0x100;
 const SAVE_FLAG: u32 = 4;
@@ -190,6 +192,7 @@ const BY_ADDRESS: &[u32] = &[
     0x0047_cdb0,
     0x0047_ce10,
     0x0047_c850,
+    0x0042_26e0,
     0x0045_34f0,
     0x0046_0140,
     0x008c_71b0,
@@ -395,7 +398,8 @@ fn stand_ins(e: &mut Engine) {
     e.register(F_VT_FN + 0x88, counted::<C_SLOT_88>);
     // The unload.
     e.register(0x0055_76c0, counted::<C_BEFORE_UNLOAD>);
-    e.register(0x0056_53d0, answer_of::<R_PERSISTS>);
+    // The data handler's test `GetRefPersists` asks first.
+    e.register(0x0045_16b0, |_, _| ret(0));
     e.register(0x0090_5330, remove_item);
     e.register(0x0063_f7b0, pop_front);
     e.register(0x0052_70b0, counted::<C_LOADED_REMOVE>);
@@ -487,6 +491,8 @@ fn globals(e: &mut Engine, d: &mut Draw) {
     let handler = block(e, 0x700);
     e.mem
         .set_u32(handler + H_ANSWERS, d.next(0x1_0000) * 0x1_0001);
+    // Not clearing its data (`bClearingData`, which `GetRefPersists` reads).
+    e.mem.set_u8(handler + H_CLEARING_DATA, 0);
     e.set_global(DATA_HANDLER_POINTER, handler);
     e.set_global(TEMP_DATA_CELL, 0x6b6b_6b6bu32);
     let loader = block(e, 0x300);
@@ -975,7 +981,11 @@ fn ref_world(e: &mut Engine, seed: u32) -> u32 {
         let own = bases[d.next(3) as usize];
         e.mem.set_u32(r + R_BASE, own);
         e.mem.set_u32(r + GF_ANY, files[d.next(3) as usize]);
-        e.mem.set_u32(r + R_PERSISTS, u32::from(d.next(4) == 0));
+        // Persistent by its form flag `0x400` (`GetRefPersists` reads it after the file's master).
+        if d.next(4) == 0 {
+            let flags = e.mem.u32(r + R_FLAGS);
+            e.mem.set_u32(r + R_FLAGS, flags | 0x400);
+        }
         e.mem.set_u32(r + R_IS_ACTOR, d.next(2));
         e.mem.set_u32(r + R_PROCESS, [0, 1, 3][d.next(3) as usize]);
         e.mem.set_u32(r + R_TEST, d.next(2));
