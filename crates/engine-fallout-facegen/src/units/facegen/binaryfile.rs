@@ -313,14 +313,16 @@ pub fn bs_face_gen_binary_file_open_for_read(
             let length = e.get(this, BSFaceGenBinaryFile::fileIdLength);
             check(e, vector_size(e, header) != 0);
             let first = e.mem.u32(header + VECTOR_FIRST);
-            let read_ok = bs_face_gen_binary_file_read_header(e, this, first, length, 1);
+            let read_ok = e
+                .call(0x00ac_5e00, &args![this, first, length, 1u32])
+                .bool();
             if !read_ok {
                 e.call(BYTE_VECTOR_TIDY, &args![header]);
                 e.call(BYTE_VECTOR_FREE_PROXY, &args![header]);
                 release_and_destroy(e);
                 return false;
             }
-            fn_00ac5f00(e, Ptr::new(copy), Ptr::new(header));
+            e.call(0x00ac_5f00, &args![copy, header]);
             let id = this.addr() + 0x20;
             check(e, e.mem.u32(id + STRING_LENGTH) >= 5);
             let id_chars = string_chars(e, id);
@@ -332,7 +334,12 @@ pub fn bs_face_gen_binary_file_open_for_read(
             let copy_first = e.mem.u32(copy + VECTOR_FIRST);
             let copy_length = e.call(STRLEN, &args![copy_first]).u32();
             let id_length = e.mem.u32(id + STRING_LENGTH);
-            let compare = fn_00ac6100(e, Ptr::new(id), 0, id_length, copy_first, copy_length);
+            let compare = e
+                .call(
+                    0x00ac_6100,
+                    &args![id, 0u32, id_length, copy_first, copy_length],
+                )
+                .i32();
             let destroy_vectors = |e: &mut Engine| {
                 e.call(BYTE_VECTOR_TIDY, &args![copy]);
                 e.call(BYTE_VECTOR_FREE_PROXY, &args![copy]);
@@ -341,7 +348,7 @@ pub fn bs_face_gen_binary_file_open_for_read(
             };
             if compare != 0 {
                 set_last_error(e, 2, name);
-                fn_00ac5c00(e, this);
+                e.call(0x00ac_5c00, &args![this]);
                 destroy_vectors(e);
                 release_and_destroy(e);
                 return false;
@@ -355,7 +362,7 @@ pub fn bs_face_gen_binary_file_open_for_read(
                 let header_first = e.mem.u32(header + VECTOR_FIRST);
                 if e.mem.i8(id_chars.wrapping_add(5)) != e.mem.i8(header_first.wrapping_add(5)) {
                     set_last_error(e, 4, name);
-                    fn_00ac5c00(e, this);
+                    e.call(0x00ac_5c00, &args![this]);
                     destroy_vectors(e);
                     release_and_destroy(e);
                     return false;
@@ -501,7 +508,7 @@ pub fn bs_face_gen_binary_file_read_header(
         return true;
     }
     set_last_error(e, 1, this.addr() + 4);
-    fn_00ac5c00(e, this);
+    e.call(0x00ac_5c00, &args![this]);
     false
 }
 
@@ -535,7 +542,12 @@ pub fn fn_00ac5f00(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
     check(e, ok);
     let begin_proxy = e.mem.u32(source + VECTOR_PROXY);
     let destination = e.mem.u32(base + VECTOR_FIRST);
-    let last = fn_00ac61c0(e, begin_proxy, begin, end_proxy, end, destination, base + 8);
+    let last = e
+        .call(
+            0x00ac_61c0,
+            &args![begin_proxy, begin, end_proxy, end, destination, base + 8],
+        )
+        .u32();
     e.mem.set_u32(base + VECTOR_LAST, last);
     this
 }
@@ -637,7 +649,8 @@ fn compare_with_id(e: &mut Engine, this: u32, vector: u32) -> i32 {
     let first = e.mem.u32(vector + VECTOR_FIRST);
     let length = e.call(STRLEN, &args![first]).u32();
     let id_length = e.mem.u32(id + STRING_LENGTH);
-    fn_00ac6100(e, Ptr::new(id), 0, id_length, first, length)
+    e.call(0x00ac_6100, &args![id, 0u32, id_length, first, length])
+        .i32()
 }
 
 /// Makes the header vector (the id's length plus one bytes, `00aba0d0`) and reads the header
@@ -652,7 +665,8 @@ fn read_header_into(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, header: u32)
     let length = e.get(this, BSFaceGenBinaryFile::fileIdLength);
     check(e, vector_size(e, header) != 0);
     let first = e.mem.u32(header + VECTOR_FIRST);
-    fut_binary_file_c_read_header(e, this, first, length, 1)
+    e.call(0x00ac_52b0, &args![this, first, length, 1u32])
+        .bool()
 }
 
 /// Frees a byte vector: its elements (`00abc0a0`), then its proxy through the memory manager.
@@ -685,7 +699,7 @@ pub fn fut_binary_file_c_open_for_read(
     name: StringArg,
 ) -> bool {
     with_string_arg(e, name, |e, name| {
-        fut_binary_file_c_close(e, this);
+        e.call(0x00ac_5430, &args![this]);
         let chars = string_chars(e, name);
         let file = e.call(FOPEN, &args![chars, MODE_READ]).u32();
         e.set(this, BSFaceGenBinaryFile::fptr, file);
@@ -702,10 +716,10 @@ pub fn fut_binary_file_c_open_for_read(
                 e.call(STRING_TIDY, &args![name, 1u32, 0u32]);
                 return false;
             }
-            fn_00ac5f00(e, Ptr::new(copy), Ptr::new(header));
+            e.call(0x00ac_5f00, &args![copy, header]);
             let fail = |e: &mut Engine, code: u32| {
                 set_last_error(e, code, name);
-                fut_binary_file_c_close(e, this);
+                e.call(0x00ac_5430, &args![this]);
                 tidy_byte_vector(e, copy);
                 tidy_byte_vector(e, header);
                 e.call(STRING_TIDY, &args![name, 1u32, 0u32]);
@@ -756,7 +770,7 @@ pub fn fut_binary_file_c_open_for_overwrite(
     name: StringArg,
 ) -> bool {
     with_string_arg(e, name, |e, name| {
-        fut_binary_file_c_close(e, this);
+        e.call(0x00ac_5430, &args![this]);
         let chars = string_chars(e, name);
         let file = e.call(FOPEN, &args![chars, MODE_WRITE]).u32();
         e.set(this, BSFaceGenBinaryFile::fptr, file);
@@ -767,9 +781,12 @@ pub fn fut_binary_file_c_open_for_overwrite(
         }
         let length = e.get(this, BSFaceGenBinaryFile::fileIdLength);
         let id_chars = string_chars(e, this.addr() + FILE_ID);
-        if !fut_binary_file_c_write_header(e, this, id_chars, length, 1) {
+        if !e
+            .call(0x00ac_5220, &args![this, id_chars, length, 1u32])
+            .bool()
+        {
             set_last_error(e, 5, name);
-            fut_binary_file_c_close(e, this);
+            e.call(0x00ac_5430, &args![this]);
             e.call(STRING_TIDY, &args![name, 1u32, 0u32]);
             return false;
         }
@@ -789,7 +806,7 @@ pub fn fut_binary_file_c_open_for_overwrite(
 /// a C string, else `futSetLastError(2, name)`, `close`, false. Otherwise the id's character 5
 /// becomes `'0'`, the name becomes `m_fname` and the answer is true.
 pub fn fn_00ac4b00(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, name: u32) -> bool {
-    fut_binary_file_c_close(e, this);
+    e.call(0x00ac_5430, &args![this]);
     let chars = string_chars(e, name);
     let file = e.call(FOPEN, &args![chars, MODE_UPDATE]).u32();
     e.set(this, BSFaceGenBinaryFile::fptr, file);
@@ -804,10 +821,10 @@ pub fn fn_00ac4b00(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, name: u32) ->
             free_byte_vector(e, header);
             return false;
         }
-        fn_00ac5f00(e, Ptr::new(copy), Ptr::new(header));
+        e.call(0x00ac_5f00, &args![copy, header]);
         if compare_with_id(e, this.addr(), copy) != 0 {
             set_last_error(e, 2, name);
-            fut_binary_file_c_close(e, this);
+            e.call(0x00ac_5430, &args![this]);
             free_byte_vector(e, copy);
             free_byte_vector(e, header);
             return false;
@@ -833,7 +850,7 @@ pub fn fn_00ac4b00(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, name: u32) ->
 /// else `futSetLastError(2, name)`, `close`, false. Otherwise the name becomes `m_fname` and
 /// the answer is true.
 pub fn fn_00ac4f00(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, name: u32) -> bool {
-    fut_binary_file_c_close(e, this);
+    e.call(0x00ac_5430, &args![this]);
     let chars = string_chars(e, name);
     let file = e.call(FOPEN, &args![chars, MODE_APPEND]).u32();
     e.set(this, BSFaceGenBinaryFile::fptr, file);
@@ -849,7 +866,7 @@ pub fn fn_00ac4f00(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, name: u32) ->
         }
         if compare_with_id(e, this.addr(), header) != 0 {
             set_last_error(e, 2, name);
-            fut_binary_file_c_close(e, this);
+            e.call(0x00ac_5430, &args![this]);
             tidy_byte_vector(e, header);
             return false;
         }
@@ -881,7 +898,7 @@ fn transfer(
         return true;
     }
     set_last_error(e, code, this.addr() + 4);
-    fut_binary_file_c_close(e, this);
+    e.call(0x00ac_5430, &args![this]);
     false
 }
 
@@ -922,7 +939,8 @@ pub fn fut_binary_file_c_write(
     size: u32,
     count: u32,
 ) -> bool {
-    fut_binary_file_c_write_header(e, this, buffer, size, count)
+    e.call(0x00ac_5220, &args![this, buffer, size, count])
+        .bool()
 }
 
 // Translated from 00ac5370 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -934,7 +952,8 @@ pub fn fut_binary_file_c_read(
     size: u32,
     count: u32,
 ) -> bool {
-    fut_binary_file_c_read_header(e, this, buffer, size, count)
+    e.call(0x00ac_52b0, &args![this, buffer, size, count])
+        .bool()
 }
 
 // Translated from 00ac53a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -949,7 +968,7 @@ pub fn fut_binary_file_c_seek(e: &mut Engine, this: Ptr<BSFaceGenBinaryFile>, of
         return true;
     }
     set_last_error(e, 7, this.addr() + 4);
-    fut_binary_file_c_close(e, this);
+    e.call(0x00ac_5430, &args![this]);
     false
 }
 

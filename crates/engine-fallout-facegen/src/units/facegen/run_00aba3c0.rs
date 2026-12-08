@@ -3307,8 +3307,8 @@ pub fn fn_00ac3fe0(e: &mut Engine, this: Ptr, name: u32) -> bool {
             file = 0;
             let copy = crate::units::facegen::binaryfile::string_copy_arg(e, name);
             e.call(SET_LAST_ERROR, &args![1u32, copy]);
-            fn_00abc0a0(e, Ptr::new(buffer));
-            fn_00abc120(e, Ptr::new(buffer));
+            e.call(0x00ab_c0a0, &args![buffer]);
+            e.call(0x00ab_c120, &args![buffer]);
             close_if_open(e, file);
             return false;
         }
@@ -3336,12 +3336,12 @@ pub fn fn_00ac3fe0(e: &mut Engine, this: Ptr, name: u32) -> bool {
             )
             .u32();
         let same = compared == 0;
-        fn_00abc0a0(e, Ptr::new(buffer));
+        e.call(0x00ab_c0a0, &args![buffer]);
         if same {
             let proxy = e.mem.u32(buffer + VECTOR_PROXY);
             e.call(MEMORY_MANAGER_FREE, &args![MEMORY_MANAGER_OBJECT, proxy]);
         } else {
-            fn_00abc120(e, Ptr::new(buffer));
+            e.call(0x00ab_c120, &args![buffer]);
         }
         close_if_open(e, file);
         same

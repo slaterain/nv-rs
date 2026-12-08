@@ -156,7 +156,7 @@ fn read_morphs(
         for plane in 0..3u32 {
             let morph = checked_morph(e, vector, index);
             let bytes = morph + MORPH_PLANES + plane * PLANE_SIZE;
-            fn_00ab2f50(e, Ptr::new(bytes), layout.plane, 0);
+            e.call(0x00ab_2f50, &args![bytes, layout.plane, 0u32]);
             let morph = checked_morph(e, vector, index);
             let offset = layout.plane.wrapping_sub(layout.stride);
             let bytes = morph + MORPH_PLANES + plane * PLANE_SIZE;
@@ -253,7 +253,7 @@ pub fn fff_read_egt_file(
             destroy_binary_file(e, file);
             return false;
         }
-        fn_00ab2630(e, Ptr::new(header.address));
+        e.call(0x00ab_2630, &args![header.address]);
         let word = e.mem.u32(header.address + 0x10);
         e.mem.set_u32(out, word);
         e.call(MORPH_VECTOR_CLEAR, &args![symmetric]);
@@ -276,7 +276,7 @@ pub fn fff_read_egt_file(
             let count = e.mem.u32(count_at);
             e.with_stack(MORPH_SIZE, |e, slot| {
                 let slot = slot.addr();
-                fn_00ab2e40(e, Ptr::new(slot));
+                e.call(0x00ab_2e40, &args![slot]);
                 resize_from_slot(e, vector, count, slot);
             });
             if !read_morphs(e, file, &header, count_at, vector.addr(), &layout, set) {

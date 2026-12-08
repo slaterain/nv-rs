@@ -175,15 +175,15 @@ pub fn fff_read_egm_file(
             destroy_binary_file(e, file);
             return false;
         }
-        fn_00aafbd0(e, Ptr::new(header));
+        e.call(0x00aa_fbd0, &args![header]);
         let word = e.mem.u32(header + 0xc);
         e.mem.set_u32(out, word);
         e.call(MORPH_VECTOR_CLEAR, &args![symmetric]);
         e.call(MORPH_VECTOR_CLEAR, &args![asymmetric]);
         let count = e.mem.u32(header + 4);
-        fn_00ab0a30(e, symmetric, count);
+        e.call(0x00ab_0a30, &args![symmetric, count]);
         let count = e.mem.u32(header + 8);
-        fn_00ab0a30(e, asymmetric, count);
+        e.call(0x00ab_0a30, &args![asymmetric, count]);
         let bytes = e.mem.u32(header).wrapping_mul(6);
         let buffer = e
             .call(
@@ -204,7 +204,10 @@ pub fn fff_read_egm_file(
             let ok = index < morph_count(e, vector);
             check(e, ok);
             let vertices = e.mem.u32(header);
-            fn_00ab0b60(e, Ptr::new(morph + MORPH_ELEMENTS), vertices, 0, 0);
+            e.call(
+                0x00ab_0b60,
+                &args![morph + MORPH_ELEMENTS, vertices, 0u32, 0u32],
+            );
             if e.call(BINARY_FILE_READ, &args![file_ptr, scale, 4u32, 1u32])
                 .u8()
                 == 0
@@ -239,7 +242,10 @@ pub fn fff_read_egm_file(
                 .wrapping_mul(MORPH_SIZE)
                 .wrapping_add(e.mem.u32(vector + VECTOR_FIRST));
             let vertices = e.mem.u32(header);
-            fn_00ab0b60(e, Ptr::new(morph + MORPH_ELEMENTS), vertices, 0, 0);
+            e.call(
+                0x00ab_0b60,
+                &args![morph + MORPH_ELEMENTS, vertices, 0u32, 0u32],
+            );
             if e.call(BINARY_FILE_READ, &args![file_ptr, scale, 4u32, 1u32])
                 .u8()
                 == 0

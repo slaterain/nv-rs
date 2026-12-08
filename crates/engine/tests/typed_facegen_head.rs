@@ -164,13 +164,10 @@ fn stand_ins(e: &mut Engine) {
         ret(a[0])
     });
     e.register(0x0045_cec0, |_, _| ret(0));
-    // Messages and asserts: counted.
-    e.register(0x005b_5e40, |e, _| {
-        counted(e, PRINTS);
-        ret(0)
-    });
-    e.register(0x00aa_fb90, |e, _| {
-        counted(e, ASSERTS);
+    // Messages and asserts (`fr2Assert`, native in this family, prints its format `010a2c9c`):
+    // counted.
+    e.register(0x005b_5e40, |e, a| {
+        counted(e, if a[0] == 0x010a_2c9c { ASSERTS } else { PRINTS });
         ret(0)
     });
 }

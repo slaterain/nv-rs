@@ -140,7 +140,7 @@ pub fn fut_print_last_error(e: &mut Engine) {
     e.with_stack(0x1c, |e, string| {
         let string = string.addr();
         e.call(STRING_TIDY, &args![string, 0u32, 0u32]);
-        fut_get_last_error_message(e, string);
+        e.call(0x00ac_6540, &args![string]);
         e.call(FR2_ERROR, &args![FUT_SYSTEM, 0u32, ERROR_TEXT]);
         e.call(STRING_TIDY, &args![string, 1u32, 0u32]);
     });
