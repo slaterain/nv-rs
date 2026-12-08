@@ -55,7 +55,7 @@ pub fn fn_00564e00(e: &mut Engine, this: Ptr) -> bool {
         let related = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this))
             .into_ret()
             .ptr::<()>();
-        if fn_00564e40(e, related) {
+        if e.call(0x0056_4e40, &args![related]).bool() {
             result = true;
         }
     }
@@ -82,7 +82,7 @@ pub fn fn_00564e60(e: &mut Engine, this: Ptr) -> bool {
         let related = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, this))
             .into_ret()
             .ptr::<()>();
-        if fn_00564e40(e, related) {
+        if e.call(0x0056_4e40, &args![related]).bool() {
             return true;
         }
     }

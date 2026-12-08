@@ -210,7 +210,7 @@ pub fn bgs_unloaded_form_buffer_get_size(e: &mut Engine, this: Ptr<BGSUnloadedFo
     if buffer(e, this) == 0 {
         return 0;
     }
-    let size_type = fn_00866430(e, this);
+    let size_type = e.call(0x0086_6430, &args![this]).u32();
     let sized = buffer(e, this).wrapping_add(2);
     e.with_stack(4, |e, size| {
         e.call(LOAD_SIZE_FROM_BUFFER, &args![sized, size, size_type]);
@@ -230,7 +230,7 @@ pub fn fn_00866430(e: &mut Engine, this: Ptr<BGSUnloadedFormBuffer>) -> u32 {
 /// Unnamed in the engine map: the bytes of the header's size type plus 9
 /// (the record `Save` writes before the size).
 pub fn fn_00866450(e: &mut Engine, this: Ptr<BGSUnloadedFormBuffer>) -> u32 {
-    let size_type = fn_00866430(e, this);
+    let size_type = e.call(0x0086_6430, &args![this]).u32();
     let size_bytes = e.call(SIZE_TYPE_SIZE, &args![size_type]).u32();
     size_bytes.wrapping_add(9)
 }
@@ -255,7 +255,7 @@ pub fn bgs_unloaded_form_buffer_create_load_form_buffer(
     };
     let version = e.call(VERSION_BYTE, &args![this]).u8();
     e.call(LOAD_FORM_BUFFER_SET_BYTE, &args![load, version as u32]);
-    let size_type = fn_00866430(e, this);
+    let size_type = e.call(0x0086_6430, &args![this]).u32();
     let sized = buffer(e, this).wrapping_add(2);
     let (taken, count) = e.with_stack(4, |e, size| {
         let taken = e
@@ -279,10 +279,13 @@ pub fn bgs_unloaded_form_buffer_create_load_form_buffer(
 /// size (`0084e3a0`) and the data (`00726070`), read in that order. `RET 4`.
 pub fn fn_00866570(e: &mut Engine, this: Ptr<BGSUnloadedFormBuffer>, load: u32) {
     let version = e.call(LOAD_FORM_BUFFER_GET_VERSION, &args![load]).u8();
-    let form_type = fn_008665b0(e, Ptr::new(load));
+    let form_type = e.call(0x0086_65b0, &args![load]).u32();
     let size = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, load));
     let data = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, load));
-    bgs_unloaded_form_buffer_initialize(e, this, data, size, form_type, version);
+    e.call(
+        0x0086_65d0,
+        &args![this, data, size, form_type, u32::from(version)],
+    );
 }
 
 // Translated from 008665b0 (decompiled, FalloutNV.exe 1.4.0.525)

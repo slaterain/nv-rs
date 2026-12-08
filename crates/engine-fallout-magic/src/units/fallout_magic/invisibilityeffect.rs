@@ -145,7 +145,8 @@ pub fn invisibility_effect_copy(e: &mut Engine, this: Ptr<ActiveEffect>) -> u32 
         let caster = e.get(this, ActiveEffect::pCaster);
         let spell = e.get(this, ActiveEffect::pSpell);
         let effect = e.get(this, ActiveEffect::pEffect);
-        fn_0080e030(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0080_e030, &args![block, caster, spell, effect])
+            .u32()
     } else {
         0
     };
@@ -273,7 +274,8 @@ pub fn invisibility_effect_finish(e: &mut Engine, this: Ptr) {
 pub fn fn_0080e4c0(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> u32 {
     let block = e.call(ALLOCATE, &args![0x4cu32]).u32();
     if block != 0 {
-        fn_0080e030(e, Ptr::new(block), caster, spell, effect).addr()
+        e.call(0x0080_e030, &args![block, caster, spell, effect])
+            .u32()
     } else {
         0
     }

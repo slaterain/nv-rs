@@ -72,7 +72,7 @@ pub fn read_data(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>, destination: Ptr,
 pub fn load_form_id(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>) -> u32 {
     e.with_stack(4, |e, index| {
         e.call(0x0084eaf0, &args![index]);
-        read_data(e, this, index, 3);
+        e.call(0x00864820, &args![this, index, 3u32]);
         e.call(0x00853500, &args![index]).u32()
     })
 }
@@ -83,10 +83,10 @@ pub fn load_form_id(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>) -> u32 {
 pub fn load_form_id_into(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>, output: Ptr) -> bool {
     e.with_stack(4, |e, index| {
         e.call(0x0084eaf0, &args![index]);
-        read_data(e, this, index, 3);
+        e.call(0x00864820, &args![this, index, 3u32]);
         let form = e.call(0x00853500, &args![index]).u32();
         e.mem.set_u32(output.addr(), form);
-        !compact_id_is_zero(e, index) && e.mem.u32(output.addr()) == 0
+        !e.call(0x00864940, &args![index]).bool() && e.mem.u32(output.addr()) == 0
     })
 }
 
@@ -101,7 +101,7 @@ pub fn compact_id_is_zero(e: &mut Engine, this: Ptr) -> bool {
 // Translated from 00864980 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Two-word raw-data wrapper (RET 8).
 pub fn load_raw(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>, destination: Ptr, size: u32) {
-    read_data(e, this, destination, size);
+    e.call(0x00864820, &args![this, destination, size]);
 }
 
 // Translated from 00864a60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -124,7 +124,7 @@ pub fn load_variable(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>) -> u32 {
             2 => e.mem.set_u16(value.addr(), 0),
             _ => e.mem.set_u32(value.addr(), 0),
         }
-        read_data(e, this, value, size);
+        e.call(0x00864820, &args![this, value, size]);
         let encoded = match size {
             1 => u32::from(e.mem.u8(value.addr())),
             2 => u32::from(e.mem.u16(value.addr())),
@@ -163,7 +163,7 @@ pub fn fn_008646f0(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>) {
 pub fn bgs_load_game_buffer_load(e: &mut Engine, this: Ptr<BGSLoadGameBuffer>, file: u32) -> u32 {
     e.call(LOAD_FROM_FILE, &args![file, this.addr() + 8, 4u32]);
     let size = e.get(this, BGSLoadGameBuffer::iBufferSize);
-    let read = bgs_load_game_buffer_load_ov2(e, this, file, size);
+    let read = e.call(0x00864790, &args![this, file, size]).u32();
     if read == e.get(this, BGSLoadGameBuffer::iBufferSize) {
         read
     } else {
@@ -210,13 +210,13 @@ pub fn bgs_load_game_buffer_load_string(
     let mut output = output;
     e.with_stack(4, |e, length| {
         e.mem.set_u16(length.addr(), 0);
-        read_data(e, this, length, 2);
+        e.call(0x00864820, &args![this, length, 2u32]);
         let count = u32::from(e.mem.u16(length.addr()));
         if count != 0 {
             if output == 0 {
                 output = e.call(ALLOCATE, &args![count + 1]).u32();
             }
-            read_data(e, this, Ptr::new(output), count);
+            e.call(0x00864820, &args![this, output, count]);
             e.mem.set_u8(output.wrapping_add(count), 0);
         } else if output != 0 {
             e.mem.set_u8(output, 0);
@@ -258,7 +258,7 @@ pub fn bgs_load_game_buffer_load_data(
 ) {
     e.with_stack(0x10, |e, quaternion| {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, quaternion));
-        load_raw(e, this, quaternion, 0x10);
+        e.call(0x00864980, &args![this, quaternion, 0x10u32]);
         e.call(QUATERNION_TO_ROTATION, &args![quaternion, rotation]);
     });
 }

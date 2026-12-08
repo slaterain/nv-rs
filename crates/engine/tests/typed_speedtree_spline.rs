@@ -1,9 +1,6 @@
 //! SpeedTree splines, their cache and the generators they use, against their translations.
 
 use engine as _;
-
-#[path = "speedtree/crt_fixture.rs"]
-mod crt_fixture;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
@@ -22,11 +19,8 @@ const DENSITY_CALLS: u32 = 0x0301_0000;
 const DENSITY_LIMIT: u32 = DENSITY_CALLS + 4;
 const DENSITY_VALUE: u32 = DENSITY_CALLS + 8;
 const CLOCK: u32 = DENSITY_CALLS + 12;
-/// The thread data the FLS getter hands back.
+/// The thread data `__getptd_noexit` and `_getptd` hand back.
 const THREAD_DATA: u32 = DENSITY_CALLS + 0x800;
-/// The FLS getter `TlsGetValue` answers.
-const FLS_GETTER: u32 = 0x0e7f_0000;
-const ONEXIT: u32 = 0x00ec_6553;
 
 const ROUNDING_BY_THREAD: [u32; 4] = [
     0x3eaa_aaab, // 1/3 rounded to a float.
@@ -45,13 +39,14 @@ trait SpeedtreeCases {
 
 impl SpeedtreeCases for Diff {
     fn speedtree(self) -> Diff {
-        // `atof` and `atol` stand in (`spline_world`), so the C runtime's members go by address.
         self.family(&SPEEDTREE)
-            .goes_by_address(&(CRT.funcs)().iter().map(|f| f.0).collect::<Vec<_>>())
+            .family(&CRT)
             .family(&FORMS)
             .family(&leaf::LEAVES)
             // The Forms natives inline these string and allocator members.
             .ignore_calls(&[
+                0x0044_a2c0,
+                0x0044_abd0,
                 0x0044_a7b0,
                 0x0044_a7d0,
                 0x0044_a880,
@@ -63,9 +58,6 @@ impl SpeedtreeCases for Diff {
                 0x0065_f7f0,
                 0x0068_15c0,
                 0x0082_5c00,
-                // The CRT sqrt's dispatcher and body, which its native answers in place.
-                0x00ed_27c5,
-                0x00ec_605d,
             ])
     }
 }
@@ -84,10 +76,16 @@ fn ret_f(st0: f64) -> Ret {
     }
 }
 
-/// `MemoryManager::allocate` (`00aa3e40`), which `operator new` calls: `operator new` itself is
-/// native in the CRT family. The size is its second word, after the manager.
-fn allocate(e: &mut Engine, a: &[u32]) -> Ret {
-    ret(e.mem.alloc(a[1].max(4)))
+/// The `GetSystemTimeAsFileTime` the real `_time64` reads.
+const CLOCK_SOURCE: u32 = 0x0301_0304;
+
+/// Answers the FILETIME 1000 seconds after 1970, so `_time64` is the 1000 the tests clock at.
+fn clock_source(e: &mut Engine, a: &[u32]) -> Ret {
+    // The 1601-to-1970 offset plus 1000 s, in 100 ns units.
+    let filetime = 116_444_736_000_000_000u64 + 10_000_000_000;
+    e.mem.set_u32(a[0], filetime as u32);
+    e.mem.set_u32(a[0] + 4, (filetime >> 32) as u32);
+    Ret::default()
 }
 
 fn delete(e: &mut Engine, a: &[u32]) -> Ret {
@@ -105,31 +103,6 @@ fn density(e: &mut Engine, _: &[u32]) -> Ret {
     }
 }
 
-/// What the C runtime's `exp` (a CRT native) reads on its x87 path, `__use_sse2_mathfcns` being
-/// clear: the math-error switch, set so a NaN's error is not reported, the Pentium flag (0), the
-/// `FXAM` class table, `exp`'s descriptor with its handlers, its range bound and the extended
-/// +infinity, as the CRT's own test writes them.
-fn exp_world(e: &mut Engine) {
-    for page in [0x0126_f000, 0x011c_1000, 0x011c_2000] {
-        e.map(page, 0x1000);
-    }
-    e.mem.set_u32(0x0126_fd90, 1);
-    e.mem.write(
-        0x011c_1d1c,
-        &[8, 4, 8, 8, 8, 4, 8, 8, 0, 4, 0xc, 8, 0, 4, 0xc, 8],
-    );
-    e.mem.set_u64(0x011c_1d14, 1.0f64.to_bits());
-    e.mem.set_u64(0x011c_274e, 0xffff_0000_0000_0000);
-    e.mem.set_u16(0x011c_2756, 0x400d);
-    e.mem.set_u64(0x011c_2730, 0x8000_0000_0000_0000);
-    e.mem.set_u16(0x011c_2738, 0x7fff);
-    e.mem.write(0x011c_276a, b"\x03exp");
-    e.mem.write(0x011c_276a + 0xd, &[1, 0x14]);
-    for (k, target) in (0u32..).zip([0x00ed_9301u32, 0x00ed_265d, 0x00ed_2662, 0x00ed_9441]) {
-        e.mem.set_u32(0x011c_276a + 0x10 + 4 * k, target);
-    }
-}
-
 fn random_world(e: &mut Engine) {
     for page in [
         0x0101_1000,
@@ -143,7 +116,6 @@ fn random_world(e: &mut Engine) {
         0x0102_e000,
         0x0107_d000,
         0x010a_5000,
-        0x011c_1000,
         0x011f_8000,
         0x011f_9000,
         0x0127_0000,
@@ -183,17 +155,20 @@ fn random_world(e: &mut Engine) {
     e.put_vtable(DENSITY_VTABLE, &[0, 0, 0, DENSITY_SLOT]);
     e.put_vtable(NORMAL_VTABLE, &[0, 0, 0, DENSITY_SLOT]);
     e.register(DENSITY_SLOT, density);
-    e.register(0x00aa_3e40, allocate);
-    e.register(0x0040_1030, delete);
-    crt_fixture::install_clock(e, |e| e.mem.u32(CLOCK));
-    exp_world(e);
-    // The thread data the C runtime's `fabs` sets `errno` in on a NaN, as `__getptd_noexit` (the
-    // crt family's) finds it: the FLS getter in the TLS slot (`TlsGetValue`) hands it back, and
-    // `GetLastError` and `SetLastError` keep the last error.
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
-    e.register_double(FLS_GETTER, |_, _| ret(THREAD_DATA));
+    // `operator new`/`delete` (`00401000`, `00401030`) and `_time64` (`00ecadda`) are crt
+    // family members now: the allocator and the clock they read are doubled instead.
+    e.register(0x00aa_3e40, |e, a| ret(e.mem.alloc(a[1].max(4))));
+    e.register(0x00aa_4060, |e, a| {
+        e.mem.free(a[1]);
+        Ret::default()
+    });
+    e.map(0x00fd_f000, 0x1000);
+    e.mem.set_u32(0x00fd_f184, CLOCK_SOURCE);
+    e.register(CLOCK_SOURCE, clock_source);
+    e.register(0x00ec_ae30, |_, a| ret_f(f64::take(a, &mut 0).exp()));
+    // `__getptd_noexit` and `_getptd`: the thread data the C runtime's `fabs` sets `errno` in on a NaN.
+    e.register(0x00ed_1165, |_, _| ret(THREAD_DATA));
+    e.register(0x00ed_11de, |_, _| ret(THREAD_DATA));
     for (address, message) in [
         (0x010a_5968, "Random number generator not initialised"),
         (0x010a_5998, "Newran: illegal combination"),
@@ -206,6 +181,9 @@ fn random_world(e: &mut Engine) {
     e.register(0x00ec_78e0, |_, a| ret(a[0]));
     e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
     e.register(0x0064_df10, |e, a| delete(e, &a[1..]));
+    // `_atexit` (`00ec658f`) is a crt family member now: the exit-function table is left
+    // alone by doubling `__onexit`, what it calls.
+    e.register(0x00ec_6553, |_, _| Ret::default());
     e.register(0x0044_ccd0, |e, a| {
         let bytes = e.mem.bytes(a[2], a[3]);
         e.mem.write(a[0], &bytes);
@@ -713,6 +691,48 @@ fn push_back_float(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
+fn construct_sized_cvec(e: &mut Engine, a: &[u32]) -> Ret {
+    for i in 0..5 {
+        e.mem.set_u32(a[0] + 4 * i, 0);
+    }
+    let size = (a[1] as i32).min(5);
+    e.mem.set_i32(a[0] + 0x14, size);
+    ret(a[0])
+}
+
+fn cvec_length(e: &mut Engine, a: &[u32]) -> Ret {
+    let size = e.mem.i32(a[0] + 0x14);
+    let mut sum = 0.0f64;
+    for i in 0..size.max(0) as u32 {
+        let x = e.mem.f32(a[0] + 4 * i) as f64;
+        sum += x * x;
+    }
+    Ret {
+        st0: (sum.sqrt() as f32) as f64,
+        ..Ret::default()
+    }
+}
+
+fn erase_cvecs(e: &mut Engine, a: &[u32]) -> Ret {
+    let (this, out, position, last) = (a[0], a[1], a[3], a[5]);
+    let end = e.mem.u32(this + 0x10);
+    let removed = last - position;
+    let mut from = last;
+    let mut to = position;
+    while from != end {
+        for i in 0..6 {
+            let word = e.mem.u32(from + 4 * i);
+            e.mem.set_u32(to + 4 * i, word);
+        }
+        from += 0x18;
+        to += 0x18;
+    }
+    e.mem.set_u32(this + 0x10, end - removed);
+    e.mem.set_u32(out, a[2]);
+    e.mem.set_u32(out + 4, position);
+    ret(out)
+}
+
 fn put_string(e: &mut Engine, text: &str) -> u32 {
     let string = e.mem.alloc(0x1c);
     write_string(e, string, text);
@@ -813,45 +833,6 @@ fn fixture_string_data(e: &Engine, string: u32) -> u32 {
     }
 }
 
-/// The C locale that `isspace` and `sscanf` (natives of the CRT family) read: `_pctype`
-/// (`011c23e8`) and the locale info's ctype table, one table with the C locale's white space,
-/// digits, letters and hex digits and no lead bytes; `__locale_changed` 0; and the thread's locale
-/// and multibyte infos, which are the global ones (`011c23f8`, `011c2218`), so `_LocaleUpdate`
-/// updates neither.
-fn c_locale(e: &mut Engine) {
-    e.map(0x011c_2000, 0x1000);
-    e.map(0x0126_f000, 0x1000);
-    let table = e.mem.alloc(0x200);
-    for c in 0..=255u8 {
-        let mut bits = 0u16;
-        if c.is_ascii_uppercase() {
-            bits |= 1;
-        }
-        if c.is_ascii_lowercase() {
-            bits |= 2;
-        }
-        if c.is_ascii_digit() {
-            bits |= 4;
-        }
-        if c == b' ' || (9..=13).contains(&c) {
-            bits |= 8;
-        }
-        if c.is_ascii_hexdigit() {
-            bits |= 0x80;
-        }
-        e.mem.set_u16(table + 2 * u32::from(c), bits);
-    }
-    e.mem.set_u32(0x011c_23e8, table);
-    e.mem.set_u32(0x0126_fdf4, 0);
-    let info = e.mem.alloc(0x100);
-    e.mem.set_u32(info + 0xac, 1);
-    e.mem.set_u32(info + 0xc8, table);
-    e.mem.set_u32(THREAD_DATA + 0x6c, info);
-    e.mem.set_u32(0x011c_23f8, info);
-    e.mem.set_u32(THREAD_DATA + 0x68, 0);
-    e.mem.set_u32(0x011c_2218, 0);
-}
-
 fn spline_world(e: &mut Engine) {
     random_world(e);
     for page in [0x0101_9000, 0x010a_3000] {
@@ -867,7 +848,7 @@ fn spline_world(e: &mut Engine) {
         if a[1] != 0 && a[1] == e.mem.u32(ALLOCATE_FAIL_SIZE) {
             ret(0)
         } else {
-            allocate(e, a)
+            ret(e.mem.alloc(a[1].max(4)))
         }
     });
     e.register(0x0044_d670, |e, _| {
@@ -881,12 +862,29 @@ fn spline_world(e: &mut Engine) {
         e.mem.set_u32(INVALID_COUNT, e.mem.u32(INVALID_COUNT) + 1);
         Ret::default()
     });
+    e.register(0x00ec_78f1, |_, a| ret(a[0]));
+    e.register(VECTOR_CVEC_CONSTRUCT, construct_vector);
     e.register(0x0065_d3a0, construct_vector);
     e.register(0x0065_f240, tidy_float_vector);
     e.register(0x0065_78e0, push_back_float);
+    e.register(0x00b1_ffd0, erase_cvecs);
+    e.register(0x00b3_c4b0, construct_sized_cvec);
+    e.register(0x00b3_c470, |e, a| construct_sized_cvec(e, &[a[0], 3]));
+    e.register(0x00b3_c5a0, cvec_length);
     e.register(0x00aa_7830, |_, _| Ret::default());
-    e.register(ONEXIT, |_, a| ret(a[0]));
-    c_locale(e);
+    e.register(0x00b2_3aa0, |e, a| ret(e.mem.alloc(0x18 * a[0])));
+    e.register(0x00ec_8965, |_, a| {
+        ret(u32::from(matches!(a[0], 9..=13 | 32)))
+    });
+    e.register(0x00ec_a4a6, |e, a| {
+        let text = e.mem.cstr(a[0]);
+        let end = text
+            .iter()
+            .position(u8::is_ascii_whitespace)
+            .unwrap_or(text.len());
+        e.mem.set_cstr(a[2], &text[..end]);
+        ret(1)
+    });
     e.register(0x00ec_a573, |e, a| {
         let text = e.mem.cstr(a[0]);
         ret_f(String::from_utf8_lossy(&text).parse().unwrap_or(0.0))
@@ -897,6 +895,9 @@ fn spline_world(e: &mut Engine) {
     });
     e.register(0x00ac_9da0, |e, a| {
         ret(string_text(e, a[0]).cmp(&string_text(e, a[1])) as i32 as u32)
+    });
+    e.register(0x00b2_ac30, |e, a| {
+        ret(u32::from(e.mem.u32(a[0] + 4) == e.mem.u32(a[1] + 4)))
     });
 }
 
@@ -1105,8 +1106,6 @@ fn prepare_cache(e: &mut Engine) {
 
 #[test]
 fn spline_cache_constructs_copies_and_drops_objects() {
-    // The native spline assignment reaches Forms' inline word-vector capacity checks.
-    const WORD_VECTOR_CAPACITY_CHECKS: &[u32] = &[0x0044_a2c0, 0x0044_abf0];
     Diff::new(entry!(
         0x00b3_7660,
         spline::cidv_bezier_spline_constructor(
@@ -1115,7 +1114,6 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
-    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, c| {
         spline_world(e);
@@ -1144,7 +1142,6 @@ fn spline_cache_constructs_copies_and_drops_objects() {
         ) -> Ptr<spline::CIdvBezierSpline>
     ))
     .speedtree()
-    .ignore_calls(WORD_VECTOR_CAPACITY_CHECKS)
     .setup(|e, _| {
         spline_world(e);
         let from = new_spline(e);
@@ -1349,9 +1346,13 @@ fn cvec_operators_skip_writes_past_the_six_word_local() {
     fn setup(e: &mut Engine) -> (u32, u32, u32) {
         const SENTINEL: u32 = 0xcafe_babe;
         spline_world(e);
-        // The guest frame starts zeroed. The seventh word must stay untouched.
+        e.register(0x00b3_c4b0, |e, a| {
+            let returned = construct_sized_cvec(e, a);
+            e.mem.set_u32(a[0] + 0x18, SENTINEL);
+            returned
+        });
         e.register(0x00aa_7830, |e, a| {
-            assert_eq!(e.mem.u32(a[0] + 0x18), 0);
+            assert_eq!(e.mem.u32(a[0] + 0x18), SENTINEL);
             Ret::default()
         });
         let lhs = e.mem.alloc(7 * 4);
@@ -1359,11 +1360,10 @@ fn cvec_operators_skip_writes_past_the_six_word_local() {
         for at in [lhs, rhs] {
             e.mem.set_f32(at, 2.0);
             e.mem.set_u32(at + 0x14, 7);
+            e.mem.set_f32(at + 0x18, 123.0);
         }
-        e.mem.set_f32(lhs + 0x18, 123.0);
-        e.mem.set_f32(rhs + 0x18, 17.0);
         let out = e.mem.alloc(7 * 4);
-        e.mem.set_u32(out + 0x18, SENTINEL);
+        e.mem.set_u32(out + 0x18, 0xcafe_babe);
         (lhs, rhs, out)
     }
 
@@ -2209,13 +2209,10 @@ fn scale_subnormal_world(e: &mut Engine) -> Vec<u32> {
 
 fn normalize_subnormal_world(e: &mut Engine) -> Vec<u32> {
     spline_world(e);
-    // The tiny component does not change the stored sum of squares. The second component
-    // supplies the previous divisor through the real length computation.
-    let this = cvec(
-        e,
-        &[f32::from_bits(0x0091_e064), f32::from_bits(0x3ff0_f737)],
-    );
-    args![this].to_vec()
+    e.register(0x00b3_c5a0, |_, _| {
+        ret_f(f64::from(f32::from_bits(0x3ff0_f737)))
+    });
+    args![cvec(e, &[f32::from_bits(0x0091_e064)])].to_vec()
 }
 
 fn variance_subnormal_world(e: &mut Engine) -> Vec<u32> {

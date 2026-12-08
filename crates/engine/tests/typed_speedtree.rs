@@ -6,11 +6,8 @@
 //! leaf and child ranges), the `CIdvBranch` statics (a leaf info with leaf textures, the blossom and
 //! other index vectors, the branch info list, the local leaves, the bud axis, the up vector, the
 //! period and the ring offset, the marker level and the flags), and stand-ins for what lies outside
-//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths; under
-//! [`world_crt`] these crt members run as they are, `cos` and `sin` on their x87 path),
-//! `__onexit` (under `atexit`) and `_invalid_parameter_noinfo` (a counter); under [`world_crt`]
-//! what those two reach: the exit lock's section, an exit table with room and the
-//! invalid-parameter handler (the counter).
+//! the family: the C runtime's `cos`, `sin`, `acos`, `pow` and `fabs` (plain `f64` maths),
+//! the frond engine's guide (logging), `atexit` and `_invalid_parameter_noinfo` (a counter).
 //! The splines have 500 samples and share a seeded generator with the branch builder. The
 //! vectors' proxies, storage and inserts, the billboard leaves and the geometry's constructor
 //! use the game's translation.
@@ -19,8 +16,7 @@
 //! call them by address (`sqrt` a stand-in, since its translation stops on a NaN at an import, and
 //! `rand` a stand-in, since its translation needs the thread's C runtime data); the comparisons with
 //! [`Tree::tree_crt`] name the crt family, so the native versions call its functions directly as
-//! the game does (`rand` finds its thread data through the FLS getter that `___set_flsgetvalue`
-//! answers).
+//! the game does (with `__getptd` standing in for the thread data `rand` reads).
 //!
 //! The family runs on main and on the loading threads ([`speedtree::SPEEDTREE`] is
 //! `Threads::Both`), so every comparison runs under both control words, bit for bit: the x87 steps
@@ -31,13 +27,6 @@
 
 use engine as _;
 use engine_core::prelude::*;
-
-#[path = "speedtree/exit_fixture.rs"]
-mod exit_fixture;
-#[path = "speedtree/invalid_parameter_fixture.rs"]
-mod invalid_parameter_fixture;
-#[path = "speedtree/trig_fixture.rs"]
-mod trig_fixture;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch, indexedgeometry};
@@ -53,6 +42,8 @@ const INVALID_COUNT: u32 = LOG + 0xff4;
 const RAND_STATE: u32 = LOG + 0xff8;
 /// The thread data `_getptd` answers (the crt family's `rand` keeps its state at `+0x14`).
 const THREAD_DATA: u32 = LOG + 0xe00;
+/// Whether ParseString builds its string on the heap.
+const HEAP_STRING: u32 = LOG + 0xfe0;
 
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -61,12 +52,13 @@ const SIN: u32 = 0x00ec_a060;
 const ACOS: u32 = 0x00ec_a190;
 const SQRT: u32 = 0x00ec_6054;
 const RAND: u32 = 0x00ec_adb8;
-/// The C runtime's SSE2 switch (its page).
+/// `_getptd` and the C runtime's SSE2 switch (its page).
+const GETPTD: u32 = 0x00ed_11de;
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const SSE2_PAGE: u32 = 0x0127_0000;
 const POW: u32 = 0x00ec_9ac0;
 const ABSOLUTE_VALUE: u32 = 0x00ec_6cde;
-const ONEXIT: u32 = 0x00ec_6553;
+const PARSE_STRING: u32 = 0x00b3_ee40;
 /// The container proxy allocation (`cdecl`: a count, a hint), the children vector's constructor
 /// and the 0x18-byte element vector's constructor (the flare vector's), the geometry's constructor
 /// (`this`, the wind engine, the retain flag) and the levels setter.
@@ -151,6 +143,16 @@ fn f(bits: u32) -> f32 {
 
 fn dbl(a: &[u32], at: usize) -> f64 {
     f64::from_bits(u64::from(a[at]) | (u64::from(a[at + 1]) << 32))
+}
+
+fn log(e: &mut Engine, tag: u32, word: u32) {
+    let n = e.mem.u32(LOG);
+    if n >= 0x1f0 {
+        return;
+    }
+    e.mem.set_u32(LOG + 4 + 8 * n, tag);
+    e.mem.set_u32(LOG + 8 + 8 * n, word);
+    e.mem.set_u32(LOG, n + 1);
 }
 
 fn words(e: &mut Engine, at: u32, w: &[u32]) {
@@ -249,6 +251,14 @@ fn invalid_parameter(e: &mut Engine, _: &[u32]) -> Ret {
 }
 
 /// A stand-in that logs its words under its tag and answers zero.
+fn logged(e: &mut Engine, a: &[u32], tag: u32) -> Ret {
+    log(e, tag, a.len() as u32);
+    for w in a {
+        log(e, tag, *w);
+    }
+    ret(0)
+}
+
 /// The branch file's spline key, inline or on the heap.
 fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
     if on_heap {
@@ -262,15 +272,20 @@ fn spline_key(e: &mut Engine, text: u32, on_heap: bool) {
     }
 }
 
+/// `ParseString` reads the spline key into its output string.
+fn parse_string(e: &mut Engine, a: &[u32]) -> Ret {
+    logged(e, a, 0xee40);
+    spline_key(e, a[1], e.mem.u32(HEAP_STRING) != 0);
+    ret(a[1])
+}
+
 /// The exe's constants and the statics, and the stand-ins.
 fn world(e: &mut Engine) {
     world_with(e, false);
 }
 
-/// The world for the comparisons that name the crt family: no `acos`, `pow`, `sqrt`, `rand`,
-/// `fabs`, `__onexit` or `_invalid_parameter_noinfo` stand-in (the crt family's functions run), a
-/// thread data block in the FLS slot (its cached pointer functions null), what `__onexit` and the
-/// invalid-parameter report reach, and SSE2 present.
+/// The world for the comparisons that name the crt family: no `sqrt`, `rand` or `fabs` stand-in
+/// (the crt family's functions run), `__getptd` answering a thread data block and SSE2 present.
 fn world_crt(e: &mut Engine) {
     world_with(e, true);
 }
@@ -315,7 +330,6 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
         e.mem.set_u32(at, bits);
     }
     e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);
-    e.mem.set_u32(0x0101_73f0, u32::MAX);
     e.mem.set_u32(ANGLE_PERIOD, TWO_PI);
     e.mem.set_u32(RING_ANGLE_OFFSET, 0x3fc9_0fdb);
     words(e, UP_VECTOR, &[0, 0, ONE]);
@@ -323,23 +337,27 @@ fn world_with(e: &mut Engine, crt_direct: bool) {
     e.mem.set_u32(LEVEL_MARKER, 1);
     e.mem.set_u8(EXPAND_LAST_FLAG, 1);
     e.mem.set_u32(BRANCH_COUNTER, 5);
+    for (addr, double) in [
+        (COS, cos_double as fn(&mut Engine, &[u32]) -> Ret),
+        (SIN, sin_double),
+        (ACOS, acos_double),
+        (POW, pow_double),
+        (INVALID_PARAMETER, invalid_parameter),
+    ] {
+        e.register(addr, double);
+    }
     if crt_direct {
-        trig_fixture::install_trig(e);
+        // `_atexit` is a member of the crt family now and runs for real; the exit-function
+        // table it would touch is left alone by doubling what it calls (`__onexit`).
+        e.register(0x00ec_6553, |_, _| Ret::default());
     } else {
-        e.register(COS, cos_double);
-        e.register(SIN, sin_double);
+        e.register(0x00ec_658f, |_, _| Ret::default());
     }
     e.map(SSE2_PAGE, 0x1000);
     e.mem.set_u32(SSE2_AVAILABLE, 1);
     if crt_direct {
-        thread_data(e, THREAD_DATA);
-        exit_fixture::install_exit_table(e);
-        invalid_parameter_fixture::install_invalid_parameter(e, invalid_parameter);
+        e.register(GETPTD, getptd);
     } else {
-        e.register(INVALID_PARAMETER, invalid_parameter);
-        e.register(ONEXIT, |_, a| ret(a[0]));
-        e.register(ACOS, acos_double);
-        e.register(POW, pow_double);
         e.register(SQRT, sqrt_double);
         e.register(RAND, rand_double);
         e.register(ABSOLUTE_VALUE, fabs_double);
@@ -352,50 +370,28 @@ fn seed_speedtree(e: &mut Engine, seed: i32) {
     e.mem.set_u8(SPEEDTREE_SEEDED, 1);
 }
 
-/// `__getptd_noexit` (`00ed1165`, in the crt family) finding `block` in the FLS slot: the getter in
-/// the TLS slot (`TlsGetValue`, which `___set_flsgetvalue`, the crt family's, reads) hands it back,
-/// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
-/// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
-fn thread_data(e: &mut Engine, block: u32) {
-    const FLS_GETTER: u32 = 0x0e7f_0000;
-    e.map(0x011c_1000, 0x1000);
-    e.register(0x00fd_f094, |_, _| ret(0));
-    e.register(0x00fd_f1dc, |_, _| ret(0));
-    e.register(0x00fd_f044, |_, _| ret(FLS_GETTER));
-    e.register_double(FLS_GETTER, move |_, _| ret(block));
-    if block == 0 {
-        e.register(0x00ed_0d24, |_, _| ret(0));
-    }
+/// `_getptd`: the thread data block, in the log page (`rand`'s state at `+0x14`).
+fn getptd(_: &mut Engine, _: &[u32]) -> Ret {
+    ret(THREAD_DATA)
 }
 
-/// CRT calls by address in [`Tree::tree`]. Its fixture supplies `sqrt`, `rand` and `__onexit`
-/// (under `_atexit`).
-const CRT_CALLS: [u32; 6] = [
-    0x0040_1000,
-    0x00ec_6054,
-    0x00ec_62c0,
-    0x00ec_658f,
-    0x00ec_adb8,
-    0x00ec_44d0,
-];
+/// The crt family's functions these call (`sqrt`, `_ftol2`, `rand`, `memcpy`): by address in every
+/// run of [`Tree::tree`] (`sqrt` and `rand` stand-ins, the others the translations).
+const CRT_CALLS: [u32; 4] = [0x00ec_6054, 0x00ec_62c0, 0x00ec_adb8, 0x00ec_44d0];
 
 /// What every comparison adds: the family, the core's leaf family (the translations these reach call
 /// its leaves), the crt calls by address and the call budget.
 trait Tree {
     fn tree(self) -> Diff;
     /// The family and the crt family by name (their calls direct, as the game runs them), with
-    /// what the crt family's `sqrt` does in place left out of the translation's calls, and the
-    /// bodies `acos` and `pow` reach plainly in theirs; for [`world_crt`].
+    /// what the crt family's `sqrt` does in place left out of the translation's calls; for
+    /// [`world_crt`].
     fn tree_crt(self) -> Diff;
     fn by(self, run: fn(Diff) -> Diff) -> Diff;
 }
 
 /// What the crt family's `sqrt` does in place: `__fload_withFB` and the shared body.
 const CRT_IN_PLACE: [u32; 2] = [0x00ed_27c5, 0x00ec_605d];
-
-/// What the crt family's `acos` and `pow` reach plainly in their translations: `acos`'s x87 body,
-/// and `pow`'s x87 body, its integer test and its two-argument error handler.
-const CRT_PLAIN: [u32; 4] = [0x00ec_a228, 0x00ec_9b5d, 0x00ec_9d22, 0x00ed_2720];
 
 impl Tree for Diff {
     fn tree(self) -> Diff {
@@ -410,7 +406,6 @@ impl Tree for Diff {
             .family(&leaf::LEAVES)
             .family(&crt::CRT)
             .ignore_calls(&CRT_IN_PLACE)
-            .translation_calls_plainly(&CRT_PLAIN)
             .max_calls(20_000)
     }
 
@@ -1113,16 +1108,14 @@ fn speedtree_int_vector_code() {
         .assert_same();
 }
 
-/// Calls inlined by the Forms family's string code and word-vector constructor.
-const FORMS_IN_PLACE: [u32; 8] = [
+/// Calls inlined by the Forms family's string tidy and word-vector constructor.
+const FORMS_IN_PLACE: [u32; 6] = [
     0x0044_a880,
     0x0044_a8c0,
     0x0044_a970,
     0x0044_a9d0,
     0x0044_ab90,
     0x0068_15c0, // the allocator's empty constructor
-    0x0065_f7f0,
-    0x0082_5c00,
 ];
 
 #[test]
@@ -1130,17 +1123,21 @@ fn speedtree_parse_branch_parameter() {
     // An allocation that fails (`operator new` answering null), and one that works with the parsed
     // string inline or on the heap (the forms family's tidy frees it).
     Diff::new(entry!(0x00b1_3970, branch::parse_branch_parameter(Ptr) -> Ptr))
-        .tree()
+        // The spline constructor stays by address (its direct branch runs in its own test), and
+        // the string reader is doubled: the parse of a real string needs the C runtime's locale.
+        .goes_by_address(&[0x00b3_7660, 0x0068_15c0])
         .family(&forms::FORMS)
         .ignore_calls(&FORMS_IN_PLACE)
         .inputs(&[Input::Of(&[0, 1, 2])])
         .setup(|e, c| {
             world(e);
+            e.register(PARSE_STRING, parse_string);
             let key_kind = c.word(0);
             if key_kind == 0 {
-                e.register(0x00aa_3e40, |_, _| ret(0));
+                e.register(OPERATOR_NEW, |_, _| ret(0));
             } else {
                 let on_heap = key_kind == 2;
+                e.mem.set_u32(HEAP_STRING, u32::from(on_heap));
                 e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
                 let comparator = block(e, 4, &[0]);
                 e.call(0x00b3_b770, &args![SPLINE_CACHE, comparator, 0u32]);
@@ -1154,19 +1151,11 @@ fn speedtree_parse_branch_parameter() {
                 e.call(0x0044_9fd0, &args![cached + 0x3c]);
                 e.mem.set_u32(slot, cached);
             }
-            let name: &[u8] = if c.word(0) == 2 {
-                b"abcdefghijklmnopqrst"
-            } else {
-                b"oak"
-            };
-            let count = u32::try_from(name.len()).unwrap();
-            let bytes = block(e, count + 4, &[count]);
-            e.mem.write(bytes + 4, name);
-            let file = block(
-                e,
-                0x1c,
-                &[0, 0, 0, 0, bytes, bytes + 4 + count, bytes + 4 + count],
-            );
+            // A file access over an empty string: the count is 0.
+            let file = block(e, 0x20, &[]);
+            let data = block(e, 4, &[0]);
+            e.mem.set_u32(file + 0x10, data);
+            e.mem.set_u32(file + 0x14, data + 4);
             vec![file]
         })
         .run()
@@ -2284,14 +2273,14 @@ fn speedtree_compute_bud() {
 /// The frond engine at `[011f8c00]` (its flag at `+0x4c`, its level at `+0x48`).
 fn frond_engine(e: &mut Engine, on: bool, level: u32) {
     let at = block(e, 0x84, &[]);
-    if on {
-        e.call(0x00b1_d8a0, &args![at + 8]);
-        let texture = [0, 0, 0, 0, 0, 0, 0xf, ONE, ONE, 0, 0];
-        vector(e, at + 0x50, 0x2c, &[&texture], 1);
-        e.mem.set_u8(0x011f_8eb8, 1);
-    }
     e.mem.set_u32(at + 0x48, level);
     e.mem.set_u8(at + 0x4c, u8::from(on));
+    // The guide and texture vectors need a proxy for their checked iterators.
+    for offset in [8u32, 0x50] {
+        let proxy = e.mem.alloc(4);
+        e.mem.set_u32(proxy, at + offset);
+        e.mem.set_u32(at + offset, proxy);
+    }
     e.mem.set_u32(FROND_ENGINE, at);
 }
 

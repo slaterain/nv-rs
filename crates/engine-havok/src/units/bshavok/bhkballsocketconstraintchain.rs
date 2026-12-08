@@ -455,7 +455,7 @@ pub fn fn_00cc94b0(e: &mut Engine, this: Ptr) {
     }
     e.mem.set_u32(me + 0x20, 0);
     e.mem.set_u32(me + 0x28, EMPTY_CAPACITY);
-    fn_00cc9410(e, this);
+    e.call(0x00cc9410, &args![this]);
 }
 
 // Translated from 00cc9540 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -467,7 +467,7 @@ pub fn hk_ball_socket_chain_cinfo_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_00cc94b0(e, this);
+    e.call(0x00cc94b0, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![MEMORY_MANAGER, this]);
     }
@@ -515,7 +515,7 @@ pub fn bhk_ball_socket_constraint_chain_create_cinfo(
         e.mem.set_u32(this.addr() + 0xc, cinfo);
         if e.mem.u32(this.addr() + 8) != 0 {
             let argument = if cinfo == 0 { 0 } else { cinfo - 4 };
-            bhk_ball_socket_constraint_chain_copy_cinfo(e, this, Ptr::new(argument));
+            e.call(0x00cc91c0, &args![this, argument]);
         }
     }
     let cinfo = e.mem.u32(this.addr() + 0xc);

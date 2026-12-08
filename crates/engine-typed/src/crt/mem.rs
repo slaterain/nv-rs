@@ -3,7 +3,7 @@
 //! direction (see the family's notes); the paths, their tests and every call stay the exe's.
 
 use super::{
-    chunk, fill, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
+    chunk, low_byte, move_down, move_up, overlaps_above, pair_room, signed, small, unsigned,
     FAMILY, SCAN, SSE2_AVAILABLE,
 };
 use engine_core::{typed_call, Engine, Ptr};
@@ -61,7 +61,7 @@ pub fn memset(e: &mut Engine, dst: u32, value: u32, count: u32) -> u32 {
     if byte == 0 && count >= 0x100 && sse2_available(e) {
         return typed_call!(FAMILY, 0x00ed_2cd5, vec_memzero(e, dst, value, count));
     }
-    fill(e, dst, byte, count);
+    crate::crt::fill(e, dst, byte, count);
     dst
 }
 
@@ -310,4 +310,40 @@ pub fn memcpy_s(e: &mut Engine, destination: Ptr, size: u32, source: Ptr, count:
         return EINVAL;
     }
     invalid(e, ERANGE)
+}
+
+/// `free` (`00ecd291`), the CRT heap's release.
+const FREE: u32 = 0x00ec_d291;
+
+// Typed from 00ec8660
+/// The stack probe the compiler calls before a large frame: `size` is `EAX` (the bytes
+/// wanted) and `esp` the value of `ESP` at entry (it points at the return address). Touches
+/// each page between the current stack page and the new top (a read of `[page]`), moves the
+/// return address to the new top and returns the `ESP` the caller continues with
+/// (`esp - size + 4`; when `size` is above `esp` the new top is address 0 and the return
+/// address is stored there). `EAX` on return holds the return address (the word at `esp`).
+pub fn alloca_probe(e: &mut Engine, size: u32, esp: u32) -> u32 {
+    // `LEA ECX, [ESP + 4]` after the `PUSH ECX`, minus `EAX`; zero when that borrows.
+    let top = esp.saturating_sub(size);
+    let mut page = esp.wrapping_sub(4) & 0xffff_f000;
+    while top < page {
+        page = page.wrapping_sub(0x1000);
+        // `TEST [EAX], EAX`: a read that commits the guard page.
+        let _ = e.mem.u32(page);
+    }
+    let return_address = e.mem.u32(esp);
+    e.mem.set_u32(top, return_address);
+    top.wrapping_add(4)
+}
+
+// Typed from 00ec8e14
+/// `__freea`, cdecl: buffer. Frees a non-null `_malloca` buffer whose marker (8 bytes before
+/// it) is 0xDDDD (a heap block); a stack block (0xCCCC) is left alone.
+pub fn freea(e: &mut Engine, buffer: u32) {
+    if buffer != 0 {
+        let block = buffer.wrapping_sub(8);
+        if e.mem.u32(block) == 0xdddd {
+            e.call(FREE, &args![block]);
+        }
+    }
 }

@@ -412,8 +412,8 @@ pub fn magic_fog_projectile_constructor(
     } else {
         e.call(PROJECTILE_WITHOUT_LOCATION, &args![this, 0u32]);
     }
-    magic_fog_projectile_init_3d(e, this);
-    fn_00819ca0(e, this);
+    e.call(0x0081_9a90, &args![this]);
+    e.call(0x0081_9ca0, &args![this]);
     e.with_stack(0x10, |e, velocity| {
         let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
         e.call(
@@ -456,7 +456,7 @@ pub fn fn_008196e0(e: &mut Engine, this: Ptr) {
     e.mem
         .set_u32(base.wrapping_add(0x18), MAGIC_FOG_PROJECTILE_SECOND_VTABLE);
     count_projectile(e, this, false);
-    fn_00819830(e, this);
+    e.call(0x0081_9830, &args![this]);
     let handle = base.wrapping_add(0xbc);
     if e.call(SOUND_HANDLE_IS_VALID, &args![handle]).bool() {
         e.call(SOUND_HANDLE_STOP, &args![handle]);
@@ -511,7 +511,7 @@ pub fn fn_00819890(e: &mut Engine, this: Ptr, node: u32) {
             if emitter != 0 {
                 let value = e.call(EMITTER_RATE, &args![emitter]).f64();
                 let value = x87_store32(x87_mul(value, x87_m32(rate)));
-                fn_00819a70(e, Ptr::new(emitter), f32::from_bits(value));
+                e.call(0x0081_9a70, &args![emitter, f32::from_bits(value)]);
             }
             let spawner = e
                 .call(CONTROLLER_OF_KIND, &args![SPAWNER_KIND, controller])
@@ -522,7 +522,7 @@ pub fn fn_00819890(e: &mut Engine, this: Ptr, node: u32) {
                 e.call(SPAWNER_SET_RATE, &args![spawner, value]);
                 let value = e.call(SPAWNER_SIZE, &args![spawner]).f64();
                 let value = x87_store32(x87_mul(value, x87_m32(size)));
-                fn_00819a50(e, Ptr::new(spawner), f32::from_bits(value));
+                e.call(0x0081_9a50, &args![spawner, f32::from_bits(value)]);
                 let value = e.call(SPAWNER_SPREAD, &args![spawner]).f64();
                 let value = x87_store32(x87_mul(value, x87_m32(spread)));
                 e.call(SPAWNER_SET_SPREAD, &args![spawner, value]);
@@ -533,7 +533,7 @@ pub fn fn_00819890(e: &mut Engine, this: Ptr, node: u32) {
         let mut index = 0u32;
         while index < e.call(CHILD_COUNT, &args![node]).u32() {
             let child = e.call(CHILD_AT, &args![node, index]).u32();
-            fn_00819890(e, this, child);
+            e.call(0x0081_9890, &args![this, child]);
             index = index.wrapping_add(1);
         }
     }
@@ -590,7 +590,7 @@ pub fn magic_fog_projectile_init_3d(e: &mut Engine, this: Ptr) {
         child
     });
     if child != 0 {
-        fn_00819890(e, this, child);
+        e.call(0x0081_9890, &args![this, child]);
     }
     let manager = ball::controller_manager(e, node);
     if manager == 0 {
@@ -1029,7 +1029,7 @@ pub fn magic_fog_projectile_save_game(e: &mut Engine, this: Ptr, buffer: u32) {
 /// of +0xC8).
 pub fn fn_0081afa0(e: &mut Engine, this: Ptr, buffer: u32, version: u32) {
     let base = this.addr();
-    fn_00819830(e, this);
+    e.call(0x0081_9830, &args![this]);
     e.vcall(base, 0x1c4, &[]);
     e.call(MAGIC_PROJECTILE_LOAD_GAME, &args![this, buffer, version]);
     for offset in [0xa8u32, 0x88, 0xac] {
@@ -1088,7 +1088,7 @@ pub fn magic_fog_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u3
         MAGIC_PROJECTILE_INIT_LOAD_GAME,
         &args![this, buffer, version],
     );
-    magic_fog_projectile_init_3d(e, this);
+    e.call(0x0081_9a90, &args![this]);
     let cell = e.call(PARENT_CELL, &args![this]).u32();
     e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
     if e.mem.u32(base.wrapping_add(0xb4)) != 1 && has_flight_sound(e, this) {

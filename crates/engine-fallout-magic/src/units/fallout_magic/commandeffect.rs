@@ -100,7 +100,7 @@ pub fn command_effect_copy(e: &mut Engine, this: Ptr) -> u32 {
 pub fn command_effect_start(e: &mut Engine, this: Ptr) {
     let (actor, commander) = actor_and_commander(e, this.addr());
     if actor != 0 && commander != 0 {
-        command_effect_init_commanded_actor(e, actor, commander);
+        e.call(0x0080_b850, &args![actor, commander]);
     }
 }
 
@@ -116,7 +116,7 @@ pub fn command_effect_update(e: &mut Engine, this: Ptr, _unused_1: u32) {
     if e.vcall(actor, 0x22c, &args![0u32]).bool() || e.vcall(actor, 0x2e8, &[]).bool() {
         e.call(ACTIVE_EFFECT_DISPEL, &args![this, 0u32]);
     } else {
-        fn_0080b8f0(e, actor, commander);
+        e.call(0x0080_b8f0, &args![actor, commander]);
     }
 }
 
@@ -126,7 +126,7 @@ pub fn command_effect_update(e: &mut Engine, this: Ptr, _unused_1: u32) {
 pub fn command_effect_finish(e: &mut Engine, this: Ptr) {
     let (actor, commander) = actor_and_commander(e, this.addr());
     if actor != 0 && commander != 0 {
-        command_effect_cleanup_commanded_actor(e, actor, commander, 1);
+        e.call(0x0080_b9e0, &args![actor, commander, 1u32]);
     }
 }
 

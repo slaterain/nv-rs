@@ -137,7 +137,7 @@ fn guarded_bytes(count: u32, size: u32) -> u32 {
 // Translation incomplete: 0057cd10 - the C++ exception frame (FS:[0] chain, unwind state 0) and the /GS cookie word are not translated.
 pub fn fn_0057cd10(e: &mut Engine, this: Ptr) -> Ptr {
     if e.mem.u32(USER_COUNT) == 0 {
-        let size = fn_0057ce60(e);
+        let size = e.call(0x0057_ce60, &args![]).u32();
         let scaled = (size << 8) as i32;
         let divisor_at = e.call(DIVISOR_OF, &args![DIVISOR_OWNER]).u32();
         let side = scaled / e.mem.i32(divisor_at);
@@ -166,7 +166,7 @@ pub fn fn_0057cd10(e: &mut Engine, this: Ptr) -> Ptr {
     let second_word = x87_quiet_bits(e.mem.u32(first));
     let second = e.call(FLOAT_OF, &args![SECOND_FLOAT_OWNER]).u32();
     let first_word = x87_quiet_bits(e.mem.u32(second));
-    fn_0057ce70(e, first_word, second_word);
+    e.call(0x0057_ce70, &args![first_word, second_word]);
     this
 }
 

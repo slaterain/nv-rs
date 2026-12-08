@@ -940,3 +940,249 @@ pub fn srand(e: &mut Engine, seed: u32) {
     let ptd = typed_call!(FAMILY, 0x00ed_11de, threads::getptd(e));
     e.mem.set_u32(ptd.wrapping_add(0x14), seed);
 }
+
+// ---- `_gcvt`, `ceil`, `_CIasin` and `__aulldvrm` -------------------------------------------
+
+/// `__gcvt_s` (`00ecdbf6`, cdecl: buffer, size, the double's two words, digits) and
+/// `_ctrlfp` (`00ed5abb`, cdecl: the new control word, the mask).
+const GCVT_S: u32 = 0x00ec_dbf6;
+const CTRLFP: u32 = 0x00ed_5abb;
+
+// Typed from 00ecdd16
+/// `_gcvt`, cdecl: (value, digits, buffer): `__gcvt_s(buffer, -1 (no size limit), value, digits)`;
+/// the buffer when it answers 0, else null. The value goes through `FLD`/`FSTP double` (a
+/// signalling NaN comes out quiet).
+pub fn gcvt(e: &mut Engine, value: f64, digits: i32, buffer: Ptr) -> Ptr {
+    let value = x87_load64(value.to_bits());
+    let failed = e
+        .call(GCVT_S, &args![buffer, 0xffff_ffffu32, value, digits])
+        .u32();
+    if failed == 0 {
+        buffer
+    } else {
+        Ptr::new(0)
+    }
+}
+
+/// `ceil`'s SSE2 constants: the shift base (`010f2000`), the 1.0 mask (`010f1ff0`), zero
+/// (`010f2010`), the exponent mask (`010f2020`) and minus zero (`010f2030`); its x87 control
+/// word (`011c278c`, round up) and the 1.0 it adds to an infinity or NaN (`01012070`).
+const CEIL_SHIFT_BASE: u32 = 0x010f_2000;
+const CEIL_ONE_MASK: u32 = 0x010f_1ff0;
+const CEIL_ZERO: u32 = 0x010f_2010;
+const CEIL_EXPONENT_MASK: u32 = 0x010f_2020;
+const CEIL_MINUS_ZERO: u32 = 0x010f_2030;
+const CEIL_CONTROL_WORD: u32 = 0x011c_278c;
+const ONE_DOUBLE: u32 = 0x0101_2070;
+/// `__frnd` (`00ee23bc`: the double, result in `ST0`).
+const FRND: u32 = 0x00ee_23bc;
+
+// Typed from 00ec9e10
+/// `ceil`, cdecl, the double on the stack, the result in `ST0`. With the SSE2 routines
+/// available it computes the result with integer shifts on the bit pattern; without them it
+/// loads the round-up control word through `ctrlfp` (keeping the old one) and rounds through
+/// the x87 body.
+pub fn ceil(e: &mut Engine, x: f64) -> f64 {
+    if sse2_math_available(e) {
+        ceil_sse2(e, x)
+    } else {
+        ceil_x87(e, x)
+    }
+}
+
+/// The SSE2 body of `ceil` (`00ec9e50`).
+#[allow(clippy::neg_cmp_op_on_partial_ord)] // NaN-aware as the exe.
+fn ceil_sse2(e: &mut Engine, x: f64) -> f64 {
+    let bits = x.to_bits();
+    let shifted = bits >> 52;
+    let sign_and_exponent = low_word(shifted);
+    let exponent_mask = e.mem.u64(CEIL_EXPONENT_MASK);
+    let exponent = shifted & exponent_mask;
+    let base = e.mem.u64(CEIL_SHIFT_BASE);
+    // PSUBD: the two dwords of the low qword subtract separately; the qword is the shift count.
+    let count_low = low_word(base).wrapping_sub(low_word(exponent));
+    let count_high = low_word(base >> 32).wrapping_sub(low_word(exponent >> 32));
+    let count = u64::from(count_low) | (u64::from(count_high) << 32);
+    // PSRLQ / PSLLQ by a count above 63 give zero.
+    let shift_right = |value: u64| if count > 63 { 0 } else { value >> count };
+    let shift_left = |value: u64| if count > 63 { 0 } else { value << count };
+    let one_mask = e.mem.u64(CEIL_ONE_MASK);
+    if sign_and_exponent & 0x800 == 0 {
+        let truncated = f64::from_bits(shift_left(shift_right(bits)));
+        let not_le = !(x <= truncated);
+        if signed(sign_and_exponent) < 0x3ff {
+            let zero = f64::from_bits(e.mem.u64(CEIL_ZERO));
+            let mask = if !(x <= zero) { u64::MAX } else { 0 };
+            return x87_load64(mask & one_mask);
+        }
+        if signed(sign_and_exponent) > 0x432 {
+            return ceil_out_of_range(e, x);
+        }
+        let addend = if not_le { one_mask } else { 0 };
+        return x87_load64((truncated + f64::from_bits(addend)).to_bits());
+    }
+    if signed(sign_and_exponent) < 0xbff {
+        return x87_load64(e.mem.u64(CEIL_MINUS_ZERO));
+    }
+    let truncated = shift_left(shift_right(bits));
+    if signed(sign_and_exponent) > 0xc32 {
+        return ceil_out_of_range(e, x);
+    }
+    x87_load64(truncated)
+}
+
+/// `ceil`'s exit for a value whose exponent is at least `0x433` (`00ec9ea3`): a number comes
+/// back as it is; a NaN is first given to `___libm_error_support`, which may rewrite the slot
+/// the value sits in (all three pointers are that slot), and the slot is the result.
+fn ceil_out_of_range(e: &mut Engine, x: f64) -> f64 {
+    if !x.is_nan() {
+        return x87_load64(x.to_bits());
+    }
+    e.with_stack(8, |e, slot| {
+        e.mem.set_u64(slot.addr(), x.to_bits());
+        e.call(LIBM_ERROR_SUPPORT, &args![slot, slot, slot, 0x3ecu32]);
+        x87_load64(e.mem.u64(slot.addr()))
+    })
+}
+
+/// The x87 body of `ceil` (`00ed969d`).
+fn ceil_x87(e: &mut Engine, x: f64) -> f64 {
+    let new_control = e.mem.u32(CEIL_CONTROL_WORD);
+    let old_control = unsigned(e.call(CTRLFP, &args![new_control, 0xffffu32]).i32());
+    let bits = x.to_bits();
+    let exponent_word = low_word(bits >> 48) & 0x7ff0;
+    let quiet = x87_load64(bits).to_bits();
+    let (quiet_low, quiet_high) = words(quiet);
+    if exponent_word == 0x7ff0 {
+        let class = e.call(SPTYPE, &args![quiet_low, quiet_high]).i32();
+        if class > 0 {
+            if class <= 2 {
+                e.call(CTRLFP, &args![old_control, 0xffffu32]);
+                return x87_load64(bits);
+            }
+            if class == 3 {
+                return e
+                    .call(
+                        HANDLE_QNAN1,
+                        &args![0xcu32, quiet_low, quiet_high, old_control],
+                    )
+                    .f64();
+            }
+        }
+        let one = f64::from_bits(e.mem.u64(ONE_DOUBLE));
+        let result = x87_add(x87_load64(bits), one).to_bits();
+        return e
+            .call(
+                EXCEPT1,
+                &args![
+                    8u32,
+                    0xcu32,
+                    quiet_low,
+                    quiet_high,
+                    low_word(result),
+                    low_word(result >> 32),
+                    old_control
+                ],
+            )
+            .f64();
+    }
+    let rounded = e.call(FRND, &args![quiet_low, quiet_high]).f64();
+    let (rounded_low, rounded_high) = words(rounded.to_bits());
+    if x87_load64(bits) == rounded || old_control & 0x20 != 0 {
+        e.call(CTRLFP, &args![old_control, 0xffffu32]);
+        return rounded;
+    }
+    e.call(
+        EXCEPT1,
+        &args![
+            0x10u32,
+            0xcu32,
+            quiet_low,
+            quiet_high,
+            rounded_low,
+            rounded_high,
+            old_control
+        ],
+    )
+    .f64()
+}
+
+/// `_CIasin`'s SSE2 body (`00ed7720`, `ST0`) and its x87 body (`00ec96a8`: `ZF`, `EAX`, `ST0`,
+/// the stack double).
+const ASIN_SSE2: u32 = 0x00ed_7720;
+const ASIN_X87: u32 = 0x00ec_96a8;
+
+// Typed from 00ec9650
+/// `_CIasin`: `ST0` in, `ST0` out. With the SSE2 routines available it jumps to the SSE2 body
+/// `00ed7720`. Otherwise it stores the double on the stack (`FST`), runs `00ed2808` (which
+/// leaves `ZF` set when the exponent is all ones) and runs the x87 body `00ec96a8` on it,
+/// returning its `ST0`.
+pub fn ci_asin(e: &mut Engine, st0: f64) -> f64 {
+    if sse2_math_available(e) {
+        return e.call(ASIN_SSE2, &args![st0]).f64();
+    }
+    let st0 = x87_load64(st0.to_bits());
+    let bits = st0.to_bits();
+    let (low, high) = words(bits);
+    let eax = typed_call!(
+        leaf::FAMILY,
+        0x00ed_2808,
+        leaf::double_exponent(e, low, high)
+    );
+    let zf = high & 0x7ff0_0000 == 0x7ff0_0000;
+    e.call(ASIN_X87, &args![zf, eax, st0, low, high]).f64()
+}
+
+/// `__aulldvrm`: unsigned 64-bit division with remainder, two 64-bit stack arguments. A zero
+/// divisor faults (`DIV`), as Rust's division does here. Answers the exact quotient and
+/// remainder (the exe answers the quotient in `EDX:EAX` and the remainder in `EBX:ECX`).
+pub fn aulldvrm(_e: &mut Engine, dividend: u64, divisor: u64) -> (u64, u64) {
+    (dividend / divisor, dividend % divisor)
+}
+
+// Typed from 00ecc4f0
+/// The registry entry of [`aulldvrm`]: the quotient in `EDX:EAX` (the remainder is not carried).
+pub fn aulldvrm_entry(e: &mut Engine, words: &[u32]) -> Ret {
+    let dividend = u64::from(words[0]) | u64::from(words[1]) << 32;
+    let divisor = u64::from(words[2]) | u64::from(words[3]) << 32;
+    aulldvrm(e, dividend, divisor).0.into_ret()
+}
+
+/// The `GetSystemTimeAsFileTime` import slot (`00fdf184`).
+const GET_SYSTEM_TIME_AS_FILE_TIME_SLOT: u32 = 0x00fd_f184;
+
+// Typed from 00ecadda
+/// `__time64(__time64_t *)`, cdecl: the seconds since 1970-01-01. The `FILETIME` from
+/// `GetSystemTimeAsFileTime` (100 ns units since 1601) has 116444736000000000 added (as the exe
+/// does, `0xfe624e212ac18000` modulo 2^64) and is divided by 10000000 through `__aulldiv`. A
+/// result above 0x793406fff (the year 3000) becomes -1. The result is stored to `out` when it is
+/// not null and returned (`EDX:EAX`).
+pub fn time64(e: &mut Engine, out: Ptr) -> u64 {
+    let (low, high) = e.with_stack(8, |e, filetime| {
+        let function = e.mem.u32(GET_SYSTEM_TIME_AS_FILE_TIME_SLOT);
+        e.call(function, &args![filetime]);
+        (e.mem.u32(filetime.addr()), e.mem.u32(filetime.addr() + 4))
+    });
+    let (low, carry) = low.overflowing_add(0x2ac1_8000);
+    let high = high
+        .wrapping_add(0xfe62_4e21)
+        .wrapping_add(u32::from(carry));
+    let quotient = typed_call!(
+        FAMILY,
+        0x00ec_c590,
+        aulldiv(e, low, high, 0x0098_9680u32, 0u32)
+    );
+    let (quotient_low, quotient_high) = words(quotient);
+    let result = if signed(quotient_high) < 7 {
+        quotient
+    } else if signed(quotient_high) > 7 || quotient_low > 0x9340_6fff {
+        u64::MAX
+    } else {
+        quotient
+    };
+    if out.addr() != 0 {
+        e.mem.set_u32(out.addr(), low_word(result));
+        e.mem.set_u32(out.addr() + 4, low_word(result >> 32));
+    }
+    result
+}

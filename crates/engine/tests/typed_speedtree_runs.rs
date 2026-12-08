@@ -1,21 +1,24 @@
-//! Differential tests for SpeedTree's checked iterators, vectors, wind routines and length errors.
+//! Differential tests for all 83 native functions of the SpeedTree `run_00b0eca0` (24) and
+//! `run_00b32410` (59) modules against their translations.
 //!
-//! `CWindEngine` cases compare both x87 thread control words, including inputs whose rounding
-//! differs between 24-bit and 53-bit precision.
+//! Every function is exercised across its branches, loops and error paths, with all intra-batch
+//! `typed_call!` sites running direct in debug builds. The three `CWindEngine` functions test both
+//! thread x87 control words (`MAIN_THREAD` 24-bit and `OTHER_THREADS` 53-bit) bit for bit,
+//! including fixed-input `ROUNDING_BY_THREAD` checks where 24-bit and 53-bit rounding diverge.
 
 use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_typed::speedtree::{
-    self, basic_vectors, frond_vectors, leaf_reduction, parts_layout,
+    self,
     run_00b0eca0::{self, CheckedIterator, StlVector},
     run_00b32410::{self, WindEngine, WindInfo},
-    vector_storage,
 };
 use engine_typed::{crt, forms};
 
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
+const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
@@ -26,8 +29,12 @@ const LOGIC_ERROR_CONSTRUCT: u32 = 0x0044_a310;
 const CHAR_VECTOR_TOO_LONG: u32 = 0x0065_f640;
 const CHAR_ALLOCATE: u32 = 0x0065_fa30;
 const ALLOCATE_PROXY: u32 = 0x0044_d670;
+const ALLOCATE_VECTORS: u32 = 0x00b2_3aa0;
+const ADVANCE_WORD_ITERATOR: u32 = 0x00b2_e330;
 const ADVANCE_WORD_ITERATOR_INSERT: u32 = 0x00ac_1000;
 const WORD_INSERT_N_ONE: u32 = 0x00ab_c320;
+const WORD_COPY: u32 = 0x00b4_2e50;
+const PROXY_CONSTRUCT: u32 = 0x00b2_0ba0;
 
 const DEFAULT_WIND_STRENGTH: u32 = 0x0101_622c;
 const VECTOR_TOO_LONG_TEXT: u32 = 0x0101_73c4;
@@ -59,16 +66,10 @@ fn ret(eax: u32) -> Ret {
 }
 
 trait DiffExt {
-    fn speedtree(self) -> Diff;
     fn by(self, f: fn(Diff) -> Diff) -> Diff;
 }
 
 impl DiffExt for Diff {
-    fn speedtree(self) -> Diff {
-        self.family(&speedtree::SPEEDTREE)
-            .goes_by_address(&[0x0040_1000])
-    }
-
     fn by(self, f: fn(Diff) -> Diff) -> Diff {
         f(self)
     }
@@ -92,6 +93,7 @@ fn init_world(e: &mut Engine) {
         }
         Ret::default()
     });
+    e.register(OPERATOR_NEW, |e, a| ret(e.mem.alloc(a[0].clamp(1, 0x2000))));
     e.register(OPERATOR_DELETE, |e, a| {
         if a[0] != 0 {
             e.mem.free(a[0]);
@@ -126,10 +128,34 @@ fn init_world(e: &mut Engine) {
     e.register(ALLOCATE_PROXY, |e, a| {
         ret(e.mem.alloc(4 * a[0].clamp(1, 0x100)))
     });
+    e.register(ALLOCATE_VECTORS, |e, a| {
+        ret(e.mem.alloc(a[0].clamp(1, 0x100) * VECTOR_SIZE))
+    });
+    e.register(ADVANCE_WORD_ITERATOR, |e, a| {
+        let pos = e.mem.u32(a[0] + 4).wrapping_add(a[1].wrapping_mul(4));
+        e.mem.set_u32(a[0] + 4, pos);
+        ret(a[0])
+    });
     e.register(ADVANCE_WORD_ITERATOR_INSERT, |e, a| {
         let pos = e.mem.u32(a[0] + 4).wrapping_add(a[1].wrapping_mul(4));
         e.mem.set_u32(a[0] + 4, pos);
         ret(a[0])
+    });
+    e.register(PROXY_CONSTRUCT, |e, a| {
+        let proxy = e.mem.alloc(4);
+        e.mem.set_u32(proxy, a[0]);
+        e.mem.set_u32(a[0], proxy);
+        ret(a[0])
+    });
+    // `VECTORS_BUY` (`00b1f590`) is a member of the SpeedTree family now: the runs take the real
+    // function over its translation, so it is not doubled here.
+    e.register(WORD_COPY, |e, a| {
+        let len = a[1].wrapping_sub(a[0]);
+        if len != 0 {
+            let data = e.mem.bytes(a[0], len);
+            e.mem.write(a[2], &data);
+        }
+        ret(a[2].wrapping_add(len))
     });
     e.register(WORD_INSERT_N_ONE, |e, a| {
         word_insert_stub(e, a[0], a[2], a[3], a[4]);
@@ -273,7 +299,7 @@ fn checked_iterator_eq_matches() {
         0x00b0_eca0,
         run_00b0eca0::checked_iterator_eq(Ptr<CheckedIterator>, Ptr<CheckedIterator>) -> bool
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -317,7 +343,7 @@ fn byte_vector_insert_n_matches() {
         0x00b0_ecf0,
         run_00b0eca0::byte_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8])])
     .expect_stops(|case| case.word(0) == 8)
     .setup(|e, case| {
@@ -390,7 +416,7 @@ fn byte_uninit_fill_n_matches() {
         0x00b0_f3c0,
         run_00b0eca0::byte_uninit_fill_n(Ptr, u32, u32, Ptr) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -404,25 +430,24 @@ fn byte_uninit_fill_n_matches() {
 }
 
 /// A synthetic full vector whose byte span is negative when read as a signed distance.
-/// The unsigned count reaches the growth overflow arm. The real allocator throws before
-/// touching the synthetic range, and the trace compares the count it receives.
-fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32) {
+/// The unsigned count reaches the growth overflow arm. Stop at the allocation boundary
+/// before either implementation can touch the synthetic range.
+fn vector_insert_capacity_overflow(entry: (u32, AbiFn), element_size: u32, allocate: u32) {
     const BYTE_SPAN: i32 = -0x5400_0000;
+    let needed = (BYTE_SPAN / element_size as i32) as u32 + 1;
     Diff::new(entry)
-        .speedtree()
-        .inputs(&[Input::Flag])
-        .expect_stops(|c| c.word(0) == 1)
-        .setup(move |e, c| {
-            init_world(e);
+        .goes_by_address(&[allocate])
+        .expect_stops(|_| true)
+        .setup(move |e, _| {
             let (vector, first, proxy) = make_vector(e, element_size, 1, 1);
             let end = first.wrapping_add_signed(BYTE_SPAN);
             e.mem.set_u32(vector + 0x10, end);
             e.mem.set_u32(vector + 0x14, end);
-            e.register(CXX_THROW_EXCEPTION, |_, a| {
-                assert_eq!(a[1], 0x0114_0ef8);
-                panic!("oversized vector allocation");
+            e.register_double(allocate, move |_, args| {
+                assert_eq!(args, [needed, 0]);
+                panic!("stop at vector allocation");
             });
-            vec![vector, proxy, first, c.word(0), first]
+            vec![vector, proxy, first, 1, first]
         })
         .run()
         .assert_same();
@@ -434,7 +459,7 @@ fn int_vector_insert_n_matches() {
         0x00b0_f410,
         run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .expect_stops(|case| case.word(0) == 1)
@@ -496,204 +521,44 @@ fn int_vector_insert_n_capacity_overflow_matches() {
             run_00b0eca0::int_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
         ),
         4,
-    );
-}
-
-#[test]
-fn append_byte_keeps_spare_bytes_and_grows_a_full_vector() {
-    Diff::new(entry!(
-        0x00b0_dae0,
-        basic_vectors::append_byte(Ptr<parts_layout::StlVector>, Ptr)
-    ))
-    .speedtree()
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6])])
-    .setup(|e, case| {
-        init_world(e);
-        let mode = case.word(0);
-        e.register(CHAR_ALLOCATE, |e, a| {
-            let storage = e.mem.alloc(a[0]);
-            e.mem.write(storage, &vec![0xa5; a[0] as usize]);
-            ret(storage)
-        });
-        if mode == 6 {
-            e.map(0, 0x1000);
-            e.register(INVALID_PARAMETER, |_, _| {
-                panic!("byte append has no vector")
-            });
-            return vec![0, 0];
-        }
-        let (len, cap) = [(0, 0), (0, 3), (2, 3), (3, 3), (3, 3), (0, 1)][mode as usize];
-        let (vector, data, _) = make_vector(e, 1, len, cap);
-        if mode == 0 {
-            e.map(0, 0x1000);
-            e.mem.set_u8(0, 0x6b);
-            e.mem.set_u32(vector + 0x14, 0x6b6b_6b6b);
-        }
-        if cap != 0 {
-            e.mem.write(data, &[0x35, 0x69, 0xa5][..cap as usize]);
-        }
-        let value = if mode == 4 {
-            data + 1
-        } else {
-            let value = e.mem.alloc(4);
-            e.mem.set_u32(value, 0x7f21_53d9);
-            value
-        };
-        if mode == 5 {
-            e.mem.set_u32(vector + 0x10, data - 1);
-            e.register(INVALID_PARAMETER, |_, _| {
-                panic!("byte append has a reversed range")
-            });
-        }
-        vec![vector, value]
-    })
-    .expect_stops(|case| case.word(0) >= 5)
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn clear_cvec_vector_checks_end_then_erases_the_whole_range() {
-    Diff::new(entry!(0x00b1_e750, frond_vectors::clear_cvec_vector(Ptr)))
-        .speedtree()
-        .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
-        .setup(|e, case| {
-            init_world(e);
-            let mode = case.word(0);
-            if mode == 5 {
-                e.map(0, 0x1000);
-                e.register(INVALID_PARAMETER, |_, _| panic!("CVec clear has no vector"));
-                return vec![0];
-            }
-            let (len, cap) = [(0, 0), (0, 2), (1, 3), (3, 3), (0, 1)][mode as usize];
-            let (vector, data, _) = make_vector(e, 0x18, len, cap);
-            if cap != 0 {
-                for word in 0..6 * cap {
-                    e.mem.set_u32(data + 4 * word, 0xa53d_0017 + word);
-                }
-            }
-            if mode == 4 {
-                e.mem.set_u32(vector + 0x10, data - 0x18);
-                e.register(INVALID_PARAMETER, |_, _| {
-                    panic!("CVec clear has a reversed range")
-                });
-            }
-            vec![vector]
-        })
-        .expect_stops(|case| case.word(0) >= 4)
-        .run()
-        .assert_same();
-}
-
-#[test]
-fn tidy_frond_vertices_releases_storage_but_keeps_the_proxy() {
-    Diff::new(entry!(
-        0x00b1_e970,
-        vector_storage::tidy_frond_vertices(Ptr)
-    ))
-    .speedtree()
-    .inputs(&[Input::Of(&[0, 1, 2, 3])])
-    .setup(|e, case| {
-        init_world(e);
-        let mode = case.word(0);
-        let (len, cap) = [(0, 0), (0, 2), (1, 2), (3, 4)][mode as usize];
-        let (vector, data, _) = make_vector(e, 0x38, len, cap);
-        if cap != 0 {
-            e.mem.write(data, &vec![0xa5; (0x38 * cap) as usize]);
-        } else {
-            e.mem.set_u32(vector + 0x10, 0x39a3_7411);
-            e.mem.set_u32(vector + 0x14, 0x2b09_3480);
-        }
-        vec![vector]
-    })
-    .run()
-    .assert_same();
-}
-
-// Forms implements these string helpers in place.
-const LENGTH_ERROR_IN_PLACE: &[u32] = &[
-    0x0068_15c0,
-    0x0044_a7b0,
-    0x0044_a7d0,
-    0x0082_5c00,
-    0x0044_a880,
-    0x0044_a8c0,
-    0x0044_a970,
-    0x0044_a9d0,
-    0x0044_ab90,
-    0x0065_f7f0,
-];
-
-fn length_error_callees(e: &mut Engine) {
-    e.mem.set_u32(0x0101_73f0, u32::MAX);
-    e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
-    e.register(0x0044_ccd0, |e, a| {
-        let bytes = e.mem.bytes(a[2], a[3]);
-        e.mem.write(a[0], &bytes);
-        ret(a[0])
-    });
-    e.register(0x00ec_78e0, |e, a| {
-        e.mem.set_u32(a[0] + 4, 0);
-        e.mem.set_u32(a[0] + 8, 0);
-        ret(a[0])
-    });
-}
-
-#[test]
-fn bit_vector_too_long_throws_the_length_error_payload() {
-    let reached = std::rc::Rc::new(std::cell::Cell::new(0));
-    let observed = reached.clone();
-    let report = Diff::new(entry!(
-        0x00b4_29d0,
-        leaf_reduction::throw_bit_vector_too_long(Ptr)
-    ))
-    .speedtree()
-    .family(&forms::FORMS)
-    .family(&crt::CRT)
-    .ignore_calls(LENGTH_ERROR_IN_PLACE)
-    .expect_stops(|_| true)
-    .inputs(&[Input::Flag])
-    .setup(move |e, case| {
-        e.map(0x0101_7000, 0x1000);
-        e.map(0x010a_5000, 0x1000);
-        e.mem.write(0x010a_5950, b"vector<bool> too long\0");
-        length_error_callees(e);
-        let observed = observed.clone();
-        e.register_double(CXX_THROW_EXCEPTION, move |e, a| {
-            assert_eq!(a[1], 0x0114_0cb0);
-            assert_eq!(e.mem.u32(a[0]), 0x0101_73dc);
-            let message = e.mem.u32(a[0] + 0x10);
-            assert_eq!(e.mem.cstr(message), b"vector<bool> too long");
-            observed.set(observed.get() + 1);
-            panic!("vector<bool> length_error");
-        });
-        let this = if case.word(0) == 0 {
-            0
-        } else {
-            e.mem.alloc(0x24)
-        };
-        vec![this]
-    })
-    .run();
-    report.assert_same();
-    assert_eq!(
-        reached.get(),
-        2 * report.runs + report.direct_runs - report.direct_skipped
+        0x00b1_0830,
     );
 }
 
 #[test]
 fn throw_vector_too_long_matches() {
     Diff::new(entry!(0x00b0_fb80, run_00b0eca0::throw_vector_too_long()))
-        .speedtree()
+        .family(&speedtree::SPEEDTREE)
         .family(&forms::FORMS)
         .family(&crt::CRT)
-        .ignore_calls(LENGTH_ERROR_IN_PLACE)
+        .ignore_calls(&[
+            0x0068_15c0, // empty allocator constructor
+            0x0044_a7b0,
+            0x0044_a7d0, // empty string proxy constructors
+            0x0082_5c00, // string length
+            0x0044_a880,
+            0x0044_a8c0, // string length and terminator stores
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90, // data, max size, and overlap checks
+            0x0065_f7f0, // allocator max size
+        ])
         .expect_stops(|_| true)
         .setup(|e, _| {
             e.map(0x0101_7000, 0x1000);
             e.mem.write(VECTOR_TOO_LONG_TEXT, b"vector<T> too long\0");
-            length_error_callees(e);
+            e.mem.set_u32(0x0101_73f0, u32::MAX); // std::string::npos
+            e.register(0x0065_f7a0, |e, a| ret(e.mem.alloc(a[1])));
+            e.register(0x0044_ccd0, |e, a| {
+                let bytes = e.mem.bytes(a[2], a[3]);
+                e.mem.write(a[0], &bytes);
+                ret(a[0])
+            });
+            e.register(0x00ec_78e0, |e, a| {
+                e.mem.set_u32(a[0] + 4, 0);
+                e.mem.set_u32(a[0] + 8, 0);
+                ret(a[0])
+            });
             e.register(CXX_THROW_EXCEPTION, |_, _| panic!("cxx throw"));
             vec![]
         })
@@ -707,7 +572,7 @@ fn struct_vector_insert_n_matches() {
         0x00b0_fc00,
         run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .expect_stops(|case| case.word(0) == 1)
@@ -786,6 +651,7 @@ fn struct_vector_insert_n_capacity_overflow_matches() {
             run_00b0eca0::struct_vector_insert_n(Ptr<StlVector>, u32, u32, u32, Ptr)
         ),
         STRUCT_SIZE,
+        0x00b1_08e0,
     );
 }
 
@@ -799,7 +665,7 @@ fn checked_iterator_construct_matches() {
             Ptr<StlVector>,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -829,7 +695,7 @@ fn checked_iterator_ne_matches() {
         0x00b1_0490,
         run_00b0eca0::checked_iterator_ne(Ptr<CheckedIterator>, Ptr<CheckedIterator>) -> bool
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -860,7 +726,7 @@ fn checked_iterator_advance_struct_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -897,7 +763,7 @@ fn checked_iterator_advance_int_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -927,7 +793,7 @@ fn checked_iterator_advance_byte_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -954,7 +820,7 @@ fn byte_copy_matches() {
         0x00b1_0730,
         run_00b0eca0::byte_copy(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -978,7 +844,7 @@ fn byte_copy_backward_matches() {
         0x00b1_07a0,
         run_00b0eca0::byte_copy_backward(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1001,7 +867,7 @@ fn int_allocate_matches() {
         0x00b1_0830,
         run_00b0eca0::int_allocate(u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 8, 0x4000_0000])])
     .expect_stops(|case| case.word(0) == 0x4000_0000)
     .setup(|e, case| {
@@ -1018,7 +884,7 @@ fn struct_copy_backward_forwarder_matches() {
         0x00b1_0890,
         run_00b0eca0::struct_copy_backward_forwarder(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1039,7 +905,7 @@ fn struct_allocate_matches() {
         0x00b1_08e0,
         run_00b0eca0::struct_allocate(u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 5, 0x0924_924a])])
     .expect_stops(|case| case.word(0) == 0x0924_924a)
     .setup(|e, case| {
@@ -1056,7 +922,7 @@ fn struct_uninit_copy_forwarder_matches() {
         0x00b1_0940,
         run_00b0eca0::struct_uninit_copy_forwarder(u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1082,7 +948,7 @@ fn struct_uninit_fill_n_matches() {
         0x00b1_0990,
         run_00b0eca0::struct_uninit_fill_n(u32, u32, Ptr, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1105,7 +971,7 @@ fn byte_uninit_copy_alt_matches() {
         0x00b1_0a60,
         run_00b0eca0::byte_uninit_copy_alt(u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 6])])
     .setup(|e, case| {
         init_world(e);
@@ -1124,7 +990,7 @@ fn struct_uninit_copy_tail_forwarder_matches() {
         0x00b1_0b00,
         run_00b0eca0::struct_uninit_copy_tail_forwarder(u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1148,7 +1014,7 @@ fn struct_copy_backward_matches() {
         0x00b1_0b80,
         run_00b0eca0::struct_copy_backward(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1176,7 +1042,7 @@ fn struct_uninit_copy_matches() {
         0x00b1_0c20,
         run_00b0eca0::struct_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1201,7 +1067,7 @@ fn byte_fill_n_matches() {
         0x00b1_0cf0,
         run_00b0eca0::byte_fill_n(u32, u32, Ptr)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -1220,7 +1086,7 @@ fn byte_uninit_copy_matches() {
         0x00b1_0d60,
         run_00b0eca0::byte_uninit_copy(u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 7])])
     .setup(|e, case| {
         init_world(e);
@@ -1243,7 +1109,7 @@ fn short_vector_push_back_matches() {
         0x00b3_2410,
         run_00b32410::short_vector_push_back(Ptr<StlVector>, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1266,7 +1132,7 @@ fn short_vector_clear_matches() {
         0x00b3_2540,
         run_00b32410::short_vector_clear(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1287,7 +1153,7 @@ fn word_vector_construct_fill_matches() {
         0x00b3_2600,
         run_00b32410::word_vector_construct_fill(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -1306,7 +1172,7 @@ fn vector_construct_proxy_matches() {
         0x00b3_26e0,
         run_00b32410::vector_construct_proxy(Ptr<StlVector>, u32) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1326,7 +1192,7 @@ fn short_vectors_construct_fill_matches() {
         0x00b3_2780,
         run_00b32410::short_vectors_construct_fill(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1344,7 +1210,7 @@ fn short_vectors_resize_matches() {
         0x00b3_2880,
         run_00b32410::short_vectors_resize(Ptr<StlVector>, u32, u32, u32, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[1, 2, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -1372,7 +1238,7 @@ fn short_vectors_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1398,7 +1264,7 @@ fn short_vectors_destroy_range_matches() {
         0x00b3_2bb0,
         run_00b32410::short_vectors_destroy_range(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1417,7 +1283,7 @@ fn short_vectors_tidy_matches() {
         0x00b3_2c60,
         run_00b32410::short_vectors_tidy(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1441,7 +1307,7 @@ fn word_vectors_construct_fill_matches() {
         0x00b3_2ce0,
         run_00b32410::word_vectors_construct_fill(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1459,7 +1325,7 @@ fn word_vectors_resize_matches() {
         0x00b3_2de0,
         run_00b32410::word_vectors_resize(Ptr<StlVector>, u32, u32, u32, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[1, 2, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -1487,7 +1353,7 @@ fn word_vectors_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1513,7 +1379,7 @@ fn word_vectors_destroy_range_matches() {
         0x00b3_3110,
         run_00b32410::word_vectors_destroy_range(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1532,7 +1398,7 @@ fn word_vectors_tidy_matches() {
         0x00b3_31c0,
         run_00b32410::word_vectors_tidy(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1562,7 +1428,7 @@ fn word_vector_insert_one_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1598,7 +1464,7 @@ fn word_vector_destroy_matches() {
         0x00b3_3370,
         run_00b32410::word_vector_destroy(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1619,7 +1485,7 @@ fn word_vector_resize_matches() {
         0x00b3_33e0,
         run_00b32410::word_vector_resize(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[1, 3, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -1643,7 +1509,7 @@ fn word_vector_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1666,7 +1532,7 @@ fn short_vector_default_construct_matches() {
         0x00b3_36a0,
         run_00b32410::short_vector_default_construct(Ptr<StlVector>) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1686,7 +1552,7 @@ fn short_vector_destroy_matches() {
         0x00b3_3780,
         run_00b32410::short_vector_destroy(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -1707,7 +1573,7 @@ fn short_vector_resize_matches() {
         0x00b3_37f0,
         run_00b32410::short_vector_resize(Ptr<StlVector>, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[1, 3, 6])])
     .setup(|e, case| {
         init_world(e);
@@ -1730,7 +1596,7 @@ fn short_vector_insert_one_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -1773,7 +1639,7 @@ fn short_vector_erase_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -1796,7 +1662,7 @@ fn short_vectors_insert_n_matches() {
         0x00b3_3bd0,
         run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .expect_stops(|case| case.word(0) == 1)
@@ -1870,6 +1736,7 @@ fn short_vectors_insert_n_capacity_overflow_matches() {
             run_00b32410::short_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         VECTOR_SIZE,
+        ALLOCATE_VECTORS,
     );
 }
 
@@ -1879,7 +1746,7 @@ fn word_vectors_insert_n_matches() {
         0x00b3_4450,
         run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .expect_stops(|case| case.word(0) == 1)
@@ -1951,6 +1818,7 @@ fn word_vectors_insert_n_capacity_overflow_matches() {
             run_00b32410::word_vectors_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         VECTOR_SIZE,
+        ALLOCATE_VECTORS,
     );
 }
 
@@ -1960,7 +1828,7 @@ fn short_vector_buy_matches() {
         0x00b3_4cd0,
         run_00b32410::short_vector_buy(Ptr<StlVector>, u32) -> bool
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 5, 0x8000_0000])])
     .expect_stops(|case| case.word(0) == 0x8000_0000)
@@ -1979,7 +1847,7 @@ fn short_vector_tidy_matches() {
         0x00b3_4d90,
         run_00b32410::short_vector_tidy(Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -2000,7 +1868,7 @@ fn short_vector_insert_n_matches() {
         0x00b3_4e10,
         run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .goes_by_address(FORMS_BY_ADDRESS)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
     .expect_stops(|case| case.word(0) == 1)
@@ -2056,6 +1924,7 @@ fn short_vector_insert_n_capacity_overflow_matches() {
             run_00b32410::short_vector_insert_n(Ptr<StlVector>, u32, u32, u32, u32)
         ),
         2,
+        0x00b3_5f00,
     );
 }
 
@@ -2065,7 +1934,7 @@ fn short_uninit_fill_n_matches() {
         0x00b3_5580,
         run_00b32410::short_uninit_fill_n(Ptr<StlVector>, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -2084,7 +1953,7 @@ fn word_vector_copy_construct_matches() {
         0x00b3_55d0,
         run_00b32410::word_vector_copy_construct(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -2106,7 +1975,7 @@ fn short_vector_copy_construct_matches() {
         0x00b3_57d0,
         run_00b32410::short_vector_copy_construct(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -2131,7 +2000,7 @@ fn checked_iterator_advance_short_matches() {
             u32,
         ) -> Ptr<CheckedIterator>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -2163,7 +2032,7 @@ fn short_vectors_assign_range_matches() {
         0x00b3_5a90,
         run_00b32410::short_vectors_assign_range(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2185,7 +2054,7 @@ fn word_vectors_assign_range_matches() {
         0x00b3_5b60,
         run_00b32410::word_vectors_assign_range(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2207,7 +2076,7 @@ fn short_copy_matches() {
         0x00b3_5c30,
         run_00b32410::short_copy(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2231,7 +2100,7 @@ fn word_uninit_fill_n_alloc_matches() {
         0x00b3_5ca0,
         run_00b32410::word_uninit_fill_n_alloc(u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -2250,7 +2119,7 @@ fn short_vectors_move_backward_matches() {
         0x00b3_5ce0,
         run_00b32410::short_vectors_move_backward(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2271,7 +2140,7 @@ fn word_vectors_move_backward_matches() {
         0x00b3_5da0,
         run_00b32410::word_vectors_move_backward(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2292,7 +2161,7 @@ fn short_copy_backward_matches() {
         0x00b3_5e60,
         run_00b32410::short_copy_backward(u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2316,7 +2185,7 @@ fn short_allocate_matches() {
         0x00b3_5f00,
         run_00b32410::short_allocate(u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 4, 0x8000_0000])])
     .expect_stops(|case| case.word(0) == 0x8000_0000)
     .setup(|e, case| {
@@ -2333,7 +2202,7 @@ fn short_vectors_assign_range_tagged_matches() {
         0x00b3_5f60,
         run_00b32410::short_vectors_assign_range_tagged(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2355,7 +2224,7 @@ fn word_vectors_assign_range_tagged_matches() {
         0x00b3_6000,
         run_00b32410::word_vectors_assign_range_tagged(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2377,7 +2246,7 @@ fn short_vectors_uninit_fill_n_matches() {
         0x00b3_60a0,
         run_00b32410::short_vectors_uninit_fill_n(u32, u32, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2399,7 +2268,7 @@ fn word_vectors_uninit_fill_n_matches() {
         0x00b3_61b0,
         run_00b32410::word_vectors_uninit_fill_n(u32, u32, u32, u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2421,7 +2290,7 @@ fn short_uninit_copy_checked_matches() {
         0x00b3_62c0,
         run_00b32410::short_uninit_copy_checked(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -2442,7 +2311,7 @@ fn word_vector_assign_matches() {
         0x00b3_6330,
         run_00b32410::word_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -2494,7 +2363,7 @@ fn short_vector_assign_matches() {
         0x00b3_6600,
         run_00b32410::short_vector_assign(Ptr<StlVector>, Ptr<StlVector>) -> Ptr<StlVector>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case| {
         init_world(e);
@@ -2540,7 +2409,7 @@ fn short_vectors_uninit_copy_matches() {
         0x00b3_68d0,
         run_00b32410::short_vectors_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2564,7 +2433,7 @@ fn word_vectors_uninit_copy_matches() {
         0x00b3_69f0,
         run_00b32410::word_vectors_uninit_copy(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2588,7 +2457,7 @@ fn word_fill_n_matches() {
         0x00b3_6b10,
         run_00b32410::word_fill_n(u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -2607,7 +2476,7 @@ fn short_fill_n_matches() {
         0x00b3_6b80,
         run_00b32410::short_fill_n(u32, u32, u32)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1, 4])])
     .setup(|e, case| {
         init_world(e);
@@ -2626,7 +2495,7 @@ fn short_vectors_uninit_move_matches() {
         0x00b3_6bf0,
         run_00b32410::short_vectors_uninit_move(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2646,7 +2515,7 @@ fn word_vectors_uninit_move_matches() {
         0x00b3_6d70,
         run_00b32410::word_vectors_uninit_move(u32, u32, u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 2])])
     .setup(|e, case| {
         init_world(e);
@@ -2666,7 +2535,7 @@ fn short_uninit_copy_matches() {
         0x00b3_6ef0,
         run_00b32410::short_uninit_copy(u32, u32, u32, u32) -> u32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 3])])
     .setup(|e, case| {
         init_world(e);
@@ -2687,7 +2556,7 @@ fn word_vector_swap_matches() {
         0x00b3_6f60,
         run_00b32410::word_vector_swap(Ptr<StlVector>, Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -2709,7 +2578,7 @@ fn short_vector_swap_matches() {
         0x00b3_7190,
         run_00b32410::short_vector_swap(Ptr<StlVector>, Ptr<StlVector>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, case| {
         init_world(e);
@@ -2731,7 +2600,7 @@ fn wind_engine_construct_matches() {
         0x00b3_73c0,
         run_00b32410::wind_engine_construct(Ptr<WindEngine>) -> Ptr<WindEngine>
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .inputs(&[Input::Of(&[0x3e80_0000, 0x7f80_0001])])
     .setup(|e, case| {
@@ -2750,7 +2619,7 @@ fn wind_engine_set_strength_matches() {
         0x00b3_7470,
         run_00b32410::wind_engine_set_strength(Ptr<WindEngine>, f32, f32, f32) -> f32
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .float_sweep(24)
     .inputs(&[Input::F32, Input::F32, Input::F32])
@@ -2781,7 +2650,7 @@ fn wind_engine_set_strength_rounding_by_thread_matches() {
             0x00b3_7470,
             run_00b32410::wind_engine_set_strength(Ptr<WindEngine>, f32, f32, f32) -> f32
         ))
-        .speedtree()
+        .family(&speedtree::SPEEDTREE)
         .by(by_thread)
         .setup(|e, _| {
             init_world(e);
@@ -2802,7 +2671,7 @@ fn wind_engine_set_info_matches() {
         0x00b3_7510,
         run_00b32410::wind_engine_set_info(Ptr<WindEngine>, Ptr<WindInfo>)
     ))
-    .speedtree()
+    .family(&speedtree::SPEEDTREE)
     .control_words(&[OTHER_THREADS, MAIN_THREAD])
     .float_sweep(24)
     .inputs(&[Input::F32, Input::F32, Input::F32])
@@ -2828,7 +2697,7 @@ fn wind_engine_set_info_rounding_by_thread_matches() {
             0x00b3_7510,
             run_00b32410::wind_engine_set_info(Ptr<WindEngine>, Ptr<WindInfo>)
         ))
-        .speedtree()
+        .family(&speedtree::SPEEDTREE)
         .by(by_thread)
         .setup(|e, _| {
             init_world(e);

@@ -12,9 +12,7 @@
 //!
 //! What stands in: the work the pass hands on (`Load3D`, the cell's scripts and the steps after
 //! them, the lock, `TES`'s test and priority, `SetActionFlag`, the cast, the process lists, the
-//! attach, the cell's state) and `Script::InitActionList`'s callees; the reattach check
-//! (`0054df30`, this family's) runs as itself and stops at the game loader's flag, which the stand-in
-//! answers set at its first ask. The model loader's queue
+//! attach, the cell's state) and `Script::InitActionList`'s callees. The model loader's queue
 //! (`00444850`, this family's) runs as itself on a loader with two stand-in maps, its own callees
 //! standing in as in its test below.
 //!
@@ -46,109 +44,14 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::cell_refs::{self, CELL_REFS};
 
-#[path = "rtti/records.rs"]
-mod rtti_records;
-use rtti_records::Rtti;
-
-// The reference's small members: enable parents, package start location, leveled base, talking
-// activator and the loaded data's flags.
-#[path = "typed_cell_refs/refr_members.rs"]
-mod refr_members;
-// `TESObjectREFR::Load3D`.
-#[path = "typed_cell_refs/load_3d.rs"]
-mod load_3d;
-// `TESObjectREFR::InitHavokForPlaceableWater`.
-#[path = "typed_cell_refs/placeable_water.rs"]
-mod placeable_water;
-// The Havok glue's small members: `bhkWorldObject`, `bhkEntity`, `bhkRigidBody` and
-// `bhkCollisionObject`.
-#[path = "typed_cell_refs/havok_members.rs"]
-mod havok_members;
-// The model loader's small members: the add-on flag, the drain, the timer, the texture map's
-// forwarders and the IO task base.
-#[path = "typed_cell_refs/loader_members.rs"]
-mod loader_members;
-// The cell's walks over its references and doors, and the centre-on-cell placement.
-#[path = "typed_cell_refs/cell_walks.rs"]
-mod cell_walks;
-// The cell's local map pictures.
-#[path = "typed_cell_refs/local_map.rs"]
-mod local_map;
-// The cell's records in the master files and its temp data's load and unload.
-#[path = "typed_cell_refs/cell_file.rs"]
-mod cell_file;
-// The cell's small members: world space, flags, scale by location and detailed string.
-#[path = "typed_cell_refs/cell_members.rs"]
-mod cell_members;
-// The reference's lifecycle members: sequence save and load, `CreateReference`, the form flags.
-#[path = "typed_cell_refs/refr_lifecycle.rs"]
-mod refr_lifecycle;
-// The reference's persistence and animation members: `MustRefPersist`, `SetRefPersists`,
-// `InitAnimation`, `BuildKFFileList`.
-#[path = "typed_cell_refs/refr_animation.rs"]
-mod refr_animation;
-// The reference's script, scale, ownership, encounter zone and calc level members.
-#[path = "typed_cell_refs/refr_ownership.rs"]
-mod refr_ownership;
-
-/// What `TESObjectREFR::GetRefPersists` (`005653d0`, the family's) reads of a reference, so it runs
-/// as itself: its form flag `0x400` (`iFormFlags`, +8) from bit 0 of `bits`; its files
-/// (`TESForm::GetFile`'s list at +0x10): one when bit 1 is set, none else; and the answer of
-/// `TESFile::GetMaster` (`00471c20`) from bit 2, kept in the file and in the reference (a world whose
-/// `GetFile` stands in answers the reference itself). With a file whose `GetMaster` answers 0 it
-/// persists whatever its flag says.
-fn give_persistence(e: &mut Engine, reference: u32, bits: u32) {
-    let master = bits >> 2 & 1;
-    let file = if bits & 2 == 0 {
-        0
-    } else {
-        let file = e.mem.alloc(PERSIST_MASTER + 4);
-        e.mem.set_u32(file + PERSIST_MASTER, master);
-        file
-    };
-    e.mem.set_u32(reference + 0x10, file);
-    e.mem.set_u32(reference + 0x14, 0);
-    e.mem.set_u32(reference + PERSIST_MASTER, master);
-    let flags = e.mem.u32(reference + 8);
-    let flags = if bits & 1 != 0 {
-        flags | 0x400
-    } else {
-        flags & !0x400
-    };
-    e.mem.set_u32(reference + 8, flags);
-}
-
-/// Where [`give_persistence`] keeps `GetMaster`'s answer.
-const PERSIST_MASTER: u32 = 0x7c;
-/// The data handler (a global) `GetRefPersists` asks two tests of: `004516b0` (stands in, false)
-/// and `bClearingData` (+0x61d, `004226e0`, the extra data family's).
-const DATA_HANDLER_POINTER: u32 = 0x011c_3f2c;
-
-/// The callees of `GetRefPersists` that have no native body, and a data handler that is not
-/// clearing its data.
-fn persistence_stand_ins(e: &mut Engine) {
-    e.register(0x0045_16b0, |_, _| ret(0));
-    e.register(0x0047_1c20, |e, a| ret(e.mem.u32(a[0] + PERSIST_MASTER)));
-    let handler = e.mem.alloc(0x620);
-    e.mem.set_u8(handler + 0x61d, 0);
-    e.set_global(DATA_HANDLER_POINTER, handler);
-}
-
 /// Where the stand-in slots are registered: `VT_FN + slot`.
 const VT_FN: u32 = 0x00ff_4000;
 /// The answers the doubles give, at fixed words of a page of their own.
 const CONTROL: u32 = 0x0300_0000;
 const NODE_3D: u32 = CONTROL;
-/// Whether the game loader's flag (`0042ce10`) was asked yet: the first ask is the reattach
-/// check's (`0054df30`), which it stops at once.
-const LOADER_ASKED: u32 = CONTROL + 4;
+const SCRIPTS_ANSWER: u32 = CONTROL + 4;
 const TES_ACCEPTS: u32 = CONTROL + 8;
 const PRIORITY: u32 = CONTROL + 0xc;
-/// The cell's list head while it is out of sight ([`stand_ins`]).
-const LIST_ASIDE: u32 = CONTROL + 0x10;
-/// The cell's detach time (`00546af0`) where the reattach check and the restore see the list
-/// ([`walked_world`]).
-const DETACH_TIME: u32 = CONTROL + 0x18;
 /// What the script run manager's instance answers (never read).
 const MANAGER: u32 = 0x0123_4560;
 
@@ -167,17 +70,16 @@ const ANSWER_3D: u32 = 0x108;
 const ANSWER_CAST: u32 = 0x10c;
 
 /// The callees that stand in.
-const DOUBLES: [u32; 18] = [
+const DOUBLES: [u32; 17] = [
     0x0054_5cf0, // TESObjectCELL::Load3D
     0x0054_c740, // the cell's scripts
-    0x0086_7e30, // the game's time, which 00550c60 reads
-    0x0045_3490, // TES's test of the cell
+    0x0054_df30, // the test after them
+    0x0055_0c60, // its answer's step
     0x0043_d410, // the vector constructor
     0x00a5_9c60, // the 3D's translation
     0x0054_bc10, // the accepted cell's pass
     0x0054_1ac0, // the cell's lock
     0x0054_1ae0,
-    0x0045_8be0, // TES's priority for the cell
     0x005a_c750, // Script::SetActionFlag
     0x00ec_43fb, // __RTDynamicCast
     0x0096_f400, // ProcessLists::RemoveActorFromTempChangeList
@@ -187,25 +89,6 @@ const DOUBLES: [u32; 18] = [
     0x0041_8830, // the extra list's ScriptLocals
     0x005e_24d0, // the script run manager's instance
 ];
-
-/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
-/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
-/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
-fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
-    if !e.mem.is_mapped(0x011f_6080) {
-        e.map(0x011f_6000, 0x1000);
-    }
-    let vtable = e.mem.alloc(0xc);
-    e.mem.set_u32(vtable + 4, 0x00ff_e100);
-    e.mem.set_u32(vtable + 8, 0x00ff_e104);
-    let allocator = e.mem.alloc(4);
-    e.mem.set_u32(allocator, vtable);
-    let holder = e.mem.alloc(4);
-    e.mem.set_u32(holder, allocator);
-    e.mem.set_u32(0x011f_6080, holder);
-    e.register(0x00ff_e100, allocate);
-    e.register(0x00ff_e104, free);
-}
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -233,14 +116,6 @@ const ACTION_FLAGS: u32 = 2;
 const ACTOR_STEPS: u32 = 3;
 const KIND_STEPS: u32 = 4;
 const ACTION_LISTS: u32 = 5;
-/// The reattach check's and the restore's steps where they see the list ([`walked_world`]): the
-/// actors' time checks, the detach time cleared, the base forms' actor base tests and the
-/// references' slot 0x22c. (Its persistence and encounter zone asks are the family's: the call log
-/// counts them.)
-const TIME_CHECKS: u32 = 8;
-const DETACH_CLEARED: u32 = 9;
-const BASE_TESTS: u32 = 10;
-const SLOT_22C: u32 = 11;
 
 fn counted<const K: u32>(e: &mut Engine, a: &[u32]) -> Ret {
     let count = e.mem.u32(COUNTS + 4 * K);
@@ -262,32 +137,31 @@ fn queue_reference(e: &mut Engine, a: &[u32]) -> Ret {
 
 fn stand_ins(e: &mut Engine) {
     e.map(CONTROL, 0x1000);
-    for page in [0x011c_3000, 0x011c_a000, 0x011d_d000, 0x011d_e000] {
+    for page in [
+        0x011c_3000,
+        0x011c_6000,
+        0x011c_a000,
+        0x011d_d000,
+        0x011d_e000,
+    ] {
         e.map(page, 0x1000);
     }
+    // The cell buffer test (`00453490`) runs as itself: one interior and one exterior slot, and
+    // the setting that counts them.
+    e.mem.set_u32(0x011c_3c90 + 4, 1);
+    // `TES::GetCellPriority` runs as itself too: it reads `uGridsToLoad`.
+    e.mem.set_u32(0x011c_63d0, 2);
+    let tes = e.mem.alloc(0xc4);
+    let interior = e.mem.alloc(0x10);
+    let exterior = e.mem.alloc(0x10);
+    e.mem.set_u32(tes + 0x38, interior);
+    e.mem.set_u32(tes + 0x3c, exterior);
+    e.set_global(TES_POINTER, tes);
     for addr in DOUBLES {
         e.register(addr, nothing);
     }
     e.register(0x0054_5cf0, |e, _| ret(e.mem.u32(NODE_3D)));
-    // The cell's scripts put the cell's list head aside and `TES`'s test puts it back, so the steps
-    // between, `0054df30` and `00550c60` (which walks the list and has its own test), see an empty
-    // cell.
-    e.register(0x0054_c740, |e, a| {
-        for i in 0..2 {
-            let word = e.mem.u32(a[0] + 0xac + 4 * i);
-            e.mem.set_u32(LIST_ASIDE + 4 * i, word);
-            e.mem.set_u32(a[0] + 0xac + 4 * i, 0);
-        }
-        Ret::default()
-    });
-    e.register(0x0045_3490, |e, a| {
-        for i in 0..2 {
-            let word = e.mem.u32(LIST_ASIDE + 4 * i);
-            e.mem.set_u32(a[1] + 0xac + 4 * i, word);
-        }
-        ret(e.mem.u32(TES_ACCEPTS))
-    });
-    e.register(0x0045_8be0, |e, _| ret(e.mem.u32(PRIORITY)));
+    e.register(0x0054_df30, |e, _| ret(e.mem.u32(SCRIPTS_ANSWER)));
     // The cast: the word its object keeps (null for none, as the exe's).
     e.register(0x00ec_43fb, |e, a| {
         ret(if a[0] == 0 {
@@ -407,23 +281,22 @@ fn reference(e: &mut Engine, d: &mut Draw, vtables: [u32; 2], markers: [u32; 2])
 /// The world of a seed: its cell.
 fn world(e: &mut Engine, seed: u32) -> u32 {
     stand_ins(e);
-    e.register(0x0042_ce10, |e, a| {
-        let first = e.mem.u32(LOADER_ASKED) == 0;
-        e.mem.set_u32(LOADER_ASKED, 1);
-        ret(u32::from(first || e.mem.u32(a[0] + 0x244) & 2 != 0))
-    });
     let mut d = Draw(seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1);
     e.mem
         .set_u32(NODE_3D, if d.next(2) == 0 { 0 } else { 0x0700_0000 });
-    // The draw that once chose the reattach check's answer, kept so the seeds' worlds stay as they were.
-    d.next(2);
+    e.mem.set_u32(SCRIPTS_ANSWER, 0xab00 + d.next(2));
     e.mem.set_u32(TES_ACCEPTS, u32::from(seed % 8 == 5));
     e.mem.set_u32(PRIORITY, 0x30 + d.next(4));
     let loader = e.mem.alloc(0x250);
     e.mem
         .set_u32(loader + 0x244, [0, 0, 1, 2, 3, 4, 6][d.next(7) as usize]);
     e.set_global(GAME_LOADER_POINTER, loader);
-    e.set_global(TES_POINTER, 0x7000u32);
+    let tes = e.mem.alloc(0xc4);
+    let interior = e.mem.alloc(0x10);
+    let exterior = e.mem.alloc(0x10);
+    e.mem.set_u32(tes + 0x38, interior);
+    e.mem.set_u32(tes + 0x3c, exterior);
+    e.set_global(TES_POINTER, tes);
     e.set_global(SAVE_GAME_POINTER, 0x7100u32);
     // The model loader with two stand-in maps, so its queue (`00444850`) runs as itself.
     queue_doubles(e);
@@ -453,92 +326,8 @@ fn world(e: &mut Engine, seed: u32) -> u32 {
             node = next;
         }
     }
-    cell
-}
-
-/// The game's time and the encounter zones' delay where the reattach check sees the list: a detach
-/// time of 950 is not long enough, one of 0 is none.
-const NOW: u32 = 1000;
-const ZONE_DELAY: u32 = 100;
-const DETACHES: &[u32] = &[0, 950];
-/// A base form's word its actor base test (slot 0xf8) answers.
-const BASE_TEST_ANSWER: u32 = 0x4c;
-
-/// The seed's world with its list in sight of the reattach check (`0054df30`) and the leveled
-/// bases' restore (`00550c60`): the cell's scripts and `TES`'s test leave the list alone, `TES`
-/// does not accept the cell, the game loader's flag is clear for every ask, the null references and
-/// those without a base form are taken out of the list (the walks read every base form), the base
-/// forms get a vtable whose actor base test answers 0 or 1 in turn and the references' slot 0x22c
-/// answers 1. The detach time `detach` makes the check answer 1 (none: the persistence walk) or 0
-/// (not long enough: every reference skipped by its zone or its time check), which the pass hands
-/// to the restore.
-///
-/// `GetRefPersists` (`005653d0`) and `GetEncounterZone` (`00567d20`) run as themselves: each
-/// reference's persistence is one of [`give_persistence`]'s eight in turn from the seed (a
-/// persistent actor then fails its time check, so no slot 0x208 is asked); the zone's extra data
-/// and world space stand in with none and the cell's zone is none, so every reference's zone is
-/// the cell's.
-fn walked_world(e: &mut Engine, seed: u32, detach: u32) -> u32 {
-    let cell = world(e, seed);
-    e.register(0x0054_c740, nothing);
-    e.register(0x0045_3490, |_, _| ret(0));
-    e.mem.set_u32(TES_ACCEPTS, 0);
-    let loader = e.global::<u32>(GAME_LOADER_POINTER);
-    let word = e.mem.u32(loader + 0x244);
-    e.mem.set_u32(loader + 0x244, word & !2);
-    e.register(0x0042_ce10, |e, a| {
-        ret(u32::from(e.mem.u32(a[0] + 0x244) & 2 != 0))
-    });
-    e.mem.set_u32(DETACH_TIME, detach);
-    e.register(0x0086_7e30, |_, _| ret(NOW));
-    e.register(0x0054_6af0, |e, _| ret(e.mem.u32(DETACH_TIME)));
-    e.register(0x0054_6c20, |_, _| ret(0));
-    e.register(0x0052_6100, |_, _| ret(ZONE_DELAY));
-    e.register(0x0054_6b10, counted::<DETACH_CLEARED>);
-    persistence_stand_ins(e);
-    e.register(0x0042_1c30, |_, _| ret(0));
-    e.register(0x0057_5d70, |_, _| ret(0));
-    e.register(0x0088_1c90, |e, a| {
-        counted::<TIME_CHECKS>(e, a);
-        ret(0)
-    });
-    e.register(VT_FN + 0xf8, |e, a| {
-        counted::<BASE_TESTS>(e, a);
-        ret(e.mem.u32(a[0] + BASE_TEST_ANSWER))
-    });
-    e.register(VT_FN + 0x22c, |e, a| {
-        counted::<SLOT_22C>(e, a);
-        ret(1)
-    });
-    let base_vt = e.mem.alloc(0x100);
-    e.mem.set_u32(base_vt + 0xf8, VT_FN + 0xf8);
-    let mut items = vec![];
-    let mut node = cell + 0xac;
-    while node != 0 {
-        let item = e.mem.u32(node);
-        if item != 0 && e.mem.u32(item + 0x20) != 0 {
-            items.push(item);
-        }
-        node = e.mem.u32(node + 4);
-    }
-    let mut node = cell + 0xac;
-    for (i, item) in items.iter().enumerate() {
-        e.mem.set_u32(node, *item);
-        give_persistence(e, *item, (seed + i as u32) % 8);
-        let base = e.mem.u32(item + 0x20);
-        e.mem.set_u32(base, base_vt);
-        e.mem.set_u32(base + BASE_TEST_ANSWER, (i % 2) as u32);
-        let vt = e.mem.u32(*item);
-        e.mem.set_u32(vt + 0x22c, VT_FN + 0x22c);
-        if i + 1 == items.len() {
-            e.mem.set_u32(node + 4, 0);
-        } else {
-            node = e.mem.u32(node + 4);
-        }
-    }
-    if items.is_empty() {
-        e.mem.set_u32(node, 0);
-        e.mem.set_u32(node + 4, 0);
+    if e.mem.u32(TES_ACCEPTS) != 0 {
+        e.mem.set_u32(exterior, cell);
     }
     cell
 }
@@ -560,13 +349,9 @@ fn references_after_load() {
     .family(&CELL_REFS)
     .family(&leaf::LEAVES)
     .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
-    // `00550c60`'s cell lock (the game update family's), a stand-in here.
-    .goes_by_address(&[0x0054_1ac0, 0x0054_1ae0])
     // The model loader's queue runs as itself: its other families' calls by address, its in-place
     // calls ignored.
     .goes_by_address(&[0x0040_b460, 0x008d_6f30])
-    // The reattach check's ask of the game loader's flag (the extra data family's).
-    .goes_by_address(&[0x0042_ce10])
     .ignore_calls(QUEUE_INLINED)
     // Read in place: the game loader's flag, the extra list, the form type, the base form's flag
     // test and its two steps, the cell's list.
@@ -583,101 +368,6 @@ fn references_after_load() {
     .setup(|e, case| vec![world(e, case.word(0)), case.word(1)])
     .run()
     .assert_same();
-}
-
-/// The pass against its translation where the reattach check and the restore see the list: the
-/// check answers 1 and 0, and the pass hands each on to the restore.
-#[test]
-fn references_after_load_with_the_list_in_sight() {
-    Diff::new(entry!(
-        0x0054_bcf0,
-        cell_refs::references_after_load(u32, u8)
-    ))
-    .family(&CELL_REFS)
-    .family(&leaf::LEAVES)
-    .goes_by_address(&[0x0047_c850, 0x0043_fcd0])
-    .goes_by_address(&[0x0054_1ac0, 0x0054_1ae0])
-    .goes_by_address(&[0x0040_b460, 0x008d_6f30])
-    .goes_by_address(&[0x0042_ce10])
-    // `GetRefPersists`' file and data handler test, `GetEncounterZone`'s extra data zone.
-    .goes_by_address(&[0x0048_4e60, 0x0042_26e0, 0x0042_1c30])
-    .ignore_calls(QUEUE_INLINED)
-    .ignore_calls(&[
-        0x0042_ce10,
-        0x005d_43c0,
-        0x0040_1170,
-        0x0045_2440,
-        0x0045_2460,
-        0x0062_4700,
-        0x0096_04f0,
-    ])
-    .inputs(&[Input::Of(SEEDS), Input::Of(DETACHES), Input::Flag])
-    .max_cases(SEEDS.len() * 4)
-    .setup(|e, case| vec![walked_world(e, case.word(0), case.word(1)), case.word(2)])
-    .run()
-    .assert_same();
-}
-
-/// Where the list is in sight, the seeds' cells hold references, the reattach check walks them
-/// (asking persistence with no detach time, where actors that persist and ones that do not go on to
-/// their time check or not; zones and time checks with one), answers 1 and 0, and the pass hands
-/// that answer to the restore (`00550c60`'s word), whose walk tests base forms that are actor
-/// bases and ones that are not.
-#[test]
-fn the_list_in_sight_reaches_both_answers_and_the_walks() {
-    let mut handed = [0u32; 2];
-    let (mut persist, mut zones, mut times, mut cleared, mut tests, mut slot_22c) =
-        (0, 0, 0, 0, 0, 0);
-    // With no detach time: the actors' persistence asks, and the time checks of those that persist.
-    let (mut actors_asked, mut actors_persisting) = (0, 0);
-    for &seed in SEEDS {
-        for (i, &detach) in DETACHES.iter().enumerate() {
-            let mut e = Engine::new_untyped_for_test();
-            let cell = walked_world(&mut e, seed, detach);
-            e.register(0x0044_4850, queue_reference);
-            e.call_log = Some(vec![]);
-            e.call(0x0054_bcf0, &args![cell, 0u32]);
-            let log = e.call_log.take().unwrap_or_default();
-            let expected = u32::from(i == 0);
-            let words: Vec<u32> = log
-                .iter()
-                .filter(|(a, _)| *a == 0x0055_0c60)
-                .map(|(_, w)| w[1])
-                .collect();
-            assert_eq!(words, [expected], "seed {seed}, detach {detach}");
-            if e.mem.u32(cell + 0xac) != 0 {
-                handed[i] += 1;
-            }
-            let n = |k: u32| e.mem.u32(COUNTS + 4 * k);
-            let calls = |at: u32| log.iter().filter(|(a, _)| *a == at).count() as u32;
-            persist += calls(0x0056_53d0);
-            zones += calls(0x0056_7d20);
-            if i == 0 {
-                actors_asked += calls(0x0056_53d0);
-                actors_persisting += n(TIME_CHECKS);
-            }
-            times += n(TIME_CHECKS);
-            cleared += n(DETACH_CLEARED);
-            tests += n(BASE_TESTS);
-            slot_22c += n(SLOT_22C);
-        }
-    }
-    assert!(
-        handed.iter().all(|n| *n > 0),
-        "non-empty cells handed 1 and 0: {handed:?}"
-    );
-    assert!(
-        persist > 0 && zones > 0 && times > 0 && cleared > 0,
-        "persist {persist}, zones {zones}, time checks {times}, cleared {cleared}"
-    );
-    assert!(
-        actors_persisting > 0 && actors_persisting < actors_asked,
-        "actors asked {actors_asked}, persisting {actors_persisting}"
-    );
-    assert!(
-        tests > slot_22c && slot_22c > 0,
-        "base tests {tests}, slot 0x22c {slot_22c}"
-    );
 }
 
 /// The worlds the seeds make reach every branch the pass has, checked on the translation (so a
@@ -923,16 +613,13 @@ fn queue_doubles(e: &mut Engine) {
     e.register(0x0044_1440, constructor::<2>);
     e.register(0x0044_1920, constructor::<3>);
     e.register(0x0043_fd40, constructor::<4>);
-    // The memory manager's allocation: a block, or none when the world says so. `operator new`
-    // (`00401000`) is native in the CRT family, so its allocation stands in (its getter runs as
-    // itself on both sides).
-    e.register(0x00aa_3e40, |e, a| {
-        let size = a[1];
+    // The memory manager: a block, or none when the world says so.
+    e.register(0x0040_1000, |e, a| {
         if e.mem.u32(Q_ALLOC_FAILS) != 0 {
             return ret(0);
         }
-        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + size);
-        ret(e.mem.alloc(size))
+        e.mem.set_u32(Q_ALLOCATED, e.mem.u32(Q_ALLOCATED) + a[0]);
+        ret(e.mem.alloc(a[0]))
     });
     // The memory contexts: their depth kept, each scope given the context it entered.
     e.register(0x0040_4eb0, |e, a| {
@@ -1749,10 +1436,9 @@ fn cell_critical_count_goes_down() {
 // handler's answer; now and then a null reference. The reference ID's walk runs on a small scene
 // graph ([`scene_graph`]).
 
-/// A reference's `fRefScale` (+0x3c), which `TESObjectREFR::GetScale` (`00567400`, the family's)
-/// reads as itself, and the words the load's stand-ins answer from (past the pass's): its slot
-/// 0x220, its own `Load3D`, JIP's handler.
-const ANSWER_SCALE: u32 = 0x3c;
+/// A reference's words the load's stand-ins answer from (past the pass's): its scale (a float's
+/// bits), its slot 0x220, its own `Load3D`, JIP's handler.
+const ANSWER_SCALE: u32 = 0x110;
 const ANSWER_OTHER: u32 = 0x114;
 const ANSWER_LOAD_3D: u32 = 0x118;
 const ANSWER_JIP: u32 = 0x11c;
@@ -1856,9 +1542,9 @@ fn scene_stand_ins(e: &mut Engine) {
     script_stand_ins(e);
     e.register(VT_FN + 0x1a4, answer_of::<ANSWER_SCRIPT_FORM>);
     e.register(0x0057_0f70, set_3d);
-    // `TESNPC`'s scale, which `GetScale` multiplies an NPC's by: 1.0, so the product is the
-    // reference's.
-    e.register(0x0094_4300, |_, _| float_ret(1.0f32.to_bits()));
+    e.register(0x0056_7400, |e, a| {
+        float_ret(e.mem.u32(a[0] + ANSWER_SCALE))
+    });
     e.register(VT_FN + 0x1bc, |e, a| {
         float_ret(e.mem.u32(a[0] + CAST_RADIUS))
     });
@@ -2123,6 +1809,8 @@ fn scene_world(e: &mut Engine, seed: u32, flag: u32) -> Vec<u32> {
 /// source's node, the node's parent.
 const SCENE_INLINED: &[u32] = &[
     0x0040_1170,
+    // The loaded data's flags (`00452420`), which `004523e0` now calls by address.
+    0x0045_2420,
     // The cell's loaded test (`00450ff0`), which the translation now calls by address.
     0x0045_0ff0,
     0x0042_ce10,
@@ -4358,10 +4046,6 @@ fn the_extra_list_seeds_reach_every_branch() {
 
 use engine_typed::extra_data::{self, EXTRA_DATA};
 
-/// The scene family's functions these tests reach through `typed_call!`: their own tests run them,
-/// so here they go by address.
-const NATIVES_BY_ADDRESS: &[u32] = &[0x0046_ffb0, 0x0047_02f0, 0x0047_0470];
-
 /// What the extra data family does in place where its translation calls: the one-instruction
 /// leaves (an extra data's type and next, the next's store, a node's item and next, a handle's word,
 /// a buffer's form), the type bitmap's test, `BSExtraData`'s constructor, a sound handle's empty
@@ -4504,16 +4188,13 @@ fn noted(e: &mut Engine, a: &[u32]) -> Ret {
     ret(a.first().copied().unwrap_or(0))
 }
 
-/// `operator new`'s allocation: a block of junk, or none when the world says so. The size is the
-/// last word, whether the caller passes the memory manager (the allocator's own form) or only the
-/// size (the one-argument allocation some units call).
+/// `operator new`: a block of junk, or none when the world says so.
 fn xd_new(e: &mut Engine, a: &[u32]) -> Ret {
-    let size = a.last().copied().unwrap_or(0);
     if e.mem.u32(XD_NEW_FAILS) != 0 {
         return ret(0);
     }
-    let block = e.mem.alloc(size.max(0x20));
-    for i in 0..size.max(0x20) {
+    let block = e.mem.alloc(a[0].max(0x20));
+    for i in 0..a[0].max(0x20) {
         e.mem.set_u8(block + i, 0xa5);
     }
     ret(block)
@@ -4544,11 +4225,14 @@ const XD_NOTED: &[u32] = &[
     0x0040_7a90,
     0x0043_7240,
     0x0041_8d20,
+    0x0066_65a0,
     0x0043_8bf0,
     0x0058_9500,
     0x007b_3fa0,
+    0x0056_4db0,
     0x005a_bf60,
     0x005b_5e40,
+    0x00ec_43fb,
     0x0043_a160,
     0x0043_a810,
     0x0043_8bb0,
@@ -4570,8 +4254,8 @@ const XD_NOTED: &[u32] = &[
     XD_SLOT_3_FN,
 ];
 
-/// The family's stand-ins: `operator new`'s callees, the constructors (each giving its type), the
-/// callees of other units, the world vtable's slots.
+/// The family's stand-ins: `operator new`, the constructors (each giving its type), the callees
+/// of other units, the world vtable's slots.
 fn xd_stand_ins(e: &mut Engine) {
     xd_stand_ins_with(e, true);
 }
@@ -4580,7 +4264,7 @@ fn xd_stand_ins(e: &mut Engine) {
 /// false) not. A test that names the pathing family leaves the step to it: the family holds it.
 fn xd_stand_ins_with(e: &mut Engine, map_step: bool) {
     e.map(CONTROL, 0x1000);
-    e.register(0x00aa_3e40, xd_new);
+    e.register(0x0040_1000, xd_new);
     for &addr in XD_NOTED {
         e.register(addr, noted);
     }
@@ -4604,154 +4288,9 @@ fn xd_stand_ins_with(e: &mut Engine, map_step: bool) {
     xo_shared_stand_ins(e);
 }
 
-/// The type descriptors the family casts from (`__RTDynamicCast`, the C runtime's): `BSExtraData`,
-/// `TESForm`, `TESObjectREFR` and `01183140`'s class.
-const XD_CAST_SOURCES: [u32; 4] = [0x0118_3b2c, 0x0118_3028, 0x0118_41cc, 0x0118_3140];
-/// Every type descriptor the family casts from or to.
-const XD_CAST_TYPES: [u32; 76] = [
-    0x0118_3028,
-    0x0118_30cc,
-    0x0118_3108,
-    0x0118_3140,
-    0x0118_3254,
-    0x0118_3ad4,
-    0x0118_3b2c,
-    0x0118_3fb4,
-    0x0118_3fd0,
-    0x0118_3fec,
-    0x0118_4010,
-    0x0118_4034,
-    0x0118_4058,
-    0x0118_4078,
-    0x0118_40c4,
-    0x0118_40dc,
-    0x0118_40fc,
-    0x0118_4118,
-    0x0118_4134,
-    0x0118_4154,
-    0x0118_4170,
-    0x0118_418c,
-    0x0118_41b4,
-    0x0118_41cc,
-    0x0118_4208,
-    0x0118_43e4,
-    0x0118_4408,
-    0x0118_4430,
-    0x0118_4470,
-    0x0118_448c,
-    0x0118_44b4,
-    0x0118_44f8,
-    0x0118_4514,
-    0x0118_4530,
-    0x0118_4550,
-    0x0118_4574,
-    0x0118_4594,
-    0x0118_45b8,
-    0x0118_45dc,
-    0x0118_45fc,
-    0x0118_461c,
-    0x0118_4680,
-    0x0118_46a0,
-    0x0118_46bc,
-    0x0118_46d4,
-    0x0118_46e8,
-    0x0118_4704,
-    0x0118_4720,
-    0x0118_4738,
-    0x0118_4754,
-    0x0118_476c,
-    0x0118_478c,
-    0x0118_47a8,
-    0x0118_47c0,
-    0x0118_47dc,
-    0x0118_47f8,
-    0x0118_4810,
-    0x0118_482c,
-    0x0118_4848,
-    0x0118_4864,
-    0x0118_48d8,
-    0x0118_4920,
-    0x0118_493c,
-    0x0118_4b10,
-    0x0118_4bc0,
-    0x0118_4c00,
-    0x0118_4c98,
-    0x0118_4cd4,
-    0x0118_4cf4,
-    0x0118_4d7c,
-    0x0118_4dcc,
-    0x0118_4e1c,
-    0x0118_4e84,
-    0x0118_4ea4,
-    0x0118_4ec4,
-    0x0118_4eec,
-];
-/// The worlds' RTTI records, then the two classes' complete object locators ([`xd_rtti`]) and the
-/// vtables that carry them: the world's extra data vtable, the objects' vtable refused, the save and
-/// load world's objects' vtable found and refused, the list world's pool's found and refused and
-/// its reference's.
-const XD_RTTI: u32 = 0x0340_0000;
-const XD_CLASSES: u32 = XD_RTTI + 0x2000;
-const XD_WORLD_VT: u32 = XD_RTTI + 0x2010;
-const XO_VT_REFUSED: u32 = XD_RTTI + 0x2100;
-const XS_VTS: [u32; 2] = [XD_RTTI + 0x2600, XD_RTTI + 0x2b00];
-const XF_POOL_VTS: [u32; 2] = [XD_RTTI + 0x3010, XD_RTTI + 0x3110];
-const XF_REFERENCE_VT: u32 = XD_RTTI + 0x3210;
-
-/// The records of the two classes the worlds' objects are of: one every cast of the family finds
-/// at the object itself (as the stand-in cast once answered), one no cast finds. The objects'
-/// vtable ([`XO_VT`]) is of the first, its copy [`XO_VT_REFUSED`] of the second.
-fn xd_rtti(e: &mut Engine) {
-    let mut rtti = Rtti::new(e, XD_RTTI, 0x2000);
-    Rtti::name_types(e, &XD_CAST_TYPES);
-    // `01184118`'s name would end at the save kind table's word of type 0xff (`01183d30` + 0x3fc,
-    // which the loaders read for the worlds' type 0xff): a short one keeps that word 0.
-    e.mem.write(
-        0x0118_4118 + 8,
-        &[b'T', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    );
-    let finds: Vec<(u32, u32)> = XD_CAST_TYPES.iter().map(|&ty| (ty, 0)).collect();
-    let found = rtti.class(e, &finds, &XD_CAST_SOURCES);
-    let refused = rtti.class(e, &[], &[]);
-    e.map(XD_CLASSES, 0x2000);
-    e.mem.set_u32(XD_CLASSES, found);
-    e.mem.set_u32(XD_CLASSES + 4, refused);
-    Rtti::give(e, XO_VT, found);
-    for slot in (0..0x400).step_by(4) {
-        e.mem.set_u32(XO_VT_REFUSED + slot, XO_FN_POINT);
-    }
-    Rtti::give(e, XO_VT_REFUSED, refused);
-}
-
-/// The complete object locator of the class every cast finds (`refused` false) or none does.
-fn xd_class(e: &Engine, refused: bool) -> u32 {
-    e.mem.u32(XD_CLASSES + 4 * u32::from(refused))
-}
-
-/// The world's extra data vtable moved to [`XD_WORLD_VT`], of the class every cast finds (the word
-/// before the heap's vtable is another block's): the chain, the loose extra data and the thread
-/// cache's decoy take it. Answers it.
-fn xd_world_vtable(e: &mut Engine, w: &ExtraWorld) -> u32 {
-    xd_rtti(e);
-    let heap_vt = e.mem.u32(w.loose);
-    for slot in (0..0x10).step_by(4) {
-        let word = e.mem.u32(heap_vt + slot);
-        e.mem.set_u32(XD_WORLD_VT + slot, word);
-    }
-    let found = xd_class(e, false);
-    Rtti::give(e, XD_WORLD_VT, found);
-    let tls = e.tls();
-    let decoy = e.mem.u32(tls + 0x10 + 4 * 0x93);
-    for &x in w.chain.iter().chain([&w.loose, &decoy]) {
-        e.mem.set_u32(x, XD_WORLD_VT);
-    }
-    XD_WORLD_VT
-}
-
 /// The extra list's world (`extra_world`) for the family: page 0 mapped (a failed allocation's
 /// null extra data is read and added as the exe does), the read-only floats the getters and the
-/// scale setter read, the world vtable (of the class every cast finds: [`xd_world_vtable`]) with
-/// its `Compare` and slot 3, the type 0x92 copy's slot 3,
+/// scale setter read, the world vtable's `Compare` and slot 3, the type 0x92 copy's slot 3,
 /// `operator new` failing for some seeds, the thread's word at +0x294 in four forms, JIP's patch
 /// word in three forms where it is on, and JIP's sites of the family with its head site.
 fn xd_world(e: &mut Engine, seed: u32) -> ExtraWorld {
@@ -4773,7 +4312,7 @@ fn xd_world_with(e: &mut Engine, seed: u32, map_step: bool) -> ExtraWorld {
     e.mem.set_u32(0x0101_2054, (-1.0f32).to_bits());
     e.mem.set_f64(0x0101_2070, 1.0);
     e.mem.set_u32(0x0101_4458 + 0xc, XD_SLOT_3_FN);
-    let vt = xd_world_vtable(e, &w);
+    let vt = e.mem.u32(w.loose);
     e.mem.set_u32(vt + 4, XD_COMPARE_FN);
     e.mem.set_u32(vt + 0xc, XD_SLOT_3_FN);
     e.mem.set_u32(XD_VT, vt);
@@ -5086,7 +4625,6 @@ trait XdGetter {
     fn xd_getter(self, kind: u32) -> Diff;
     fn xd_sound_getter(self, kind: u32) -> Diff;
     fn xd_setter(self, kind: u32, values: &'static [u32]) -> Diff;
-    fn xd_reference_setter(self, kind: u32) -> Diff;
     fn xd_sound_setter(self, kind: u32) -> Diff;
 }
 
@@ -5119,28 +4657,6 @@ impl XdGetter for Diff {
                 let w = xd_world(e, case.word(0));
                 place_kind(e, &w, case.word(0), kind);
                 vec![w.list, case.word(1)]
-            })
-    }
-
-    /// A setter of a reference: none, or a reference of `0xa5` bytes whose persistence
-    /// ([`give_persistence`]) is each of the eight the pick draws.
-    fn xd_reference_setter(self, kind: u32) -> Diff {
-        self.extra_data_case()
-            .max_cases(EXTRA_SEEDS.len() * XD_REFERENCE_PICKS.len())
-            .inputs(&[Input::Of(EXTRA_SEEDS), Input::Of(XD_REFERENCE_PICKS)])
-            .setup(move |e, case| {
-                let w = xd_world(e, case.word(0));
-                place_kind(e, &w, case.word(0), kind);
-                persistence_stand_ins(e);
-                let reference = match case.word(1) {
-                    0 => 0,
-                    pick => {
-                        let r = junk(e, 0x80);
-                        give_persistence(e, r, pick - 1);
-                        r
-                    }
-                };
-                vec![w.list, reference]
             })
     }
 
@@ -5205,8 +4721,6 @@ impl XdShapes for Diff {
 
 /// Words a setter is given: none, one, all ones, a pointer-like word, the sign bit.
 const XD_VALUES: &[u32] = &[0, 1, u32::MAX, 0x1234_5678, 0x8000_0000];
-/// A reference a setter is given: none, then one for each of [`give_persistence`]'s eight states.
-const XD_REFERENCE_PICKS: &[u32] = &[0, 1, 2, 3, 4, 5, 6, 7, 8];
 /// Floats a setter is given: 1.0, 0.0, a signalling NaN, -1.0, the quiet NaN, the float after 1.0,
 /// -0.0 (equal to 0.0 for the exe's compare, not by its bits).
 const XD_FLOATS: &[u32] = &[
@@ -5558,16 +5072,6 @@ fn xd_set_lock_ptr() {
 fn xd_set_teleport() {
     Diff::new(entry!(0x0041_9120, extra_data::access::set_teleport(u32, u32) -> u32))
         .xd_setter(0x2b, XD_VALUES)
-        .setup(|e, case| {
-            let w = xd_world(e, case.word(0));
-            let extra = place_kind(e, &w, case.word(0), 0x2b);
-            // The old data's destructor writes to it.
-            if extra != 0 && e.mem.u32(extra + 0xc) != 0 {
-                let data = junk(e, 0x10);
-                e.mem.set_u32(extra + 0xc, data);
-            }
-            vec![w.list, case.word(1)]
-        })
         .run()
         .assert_same();
 }
@@ -5703,7 +5207,7 @@ fn xd_set_item_dropper() {
         0x0041_9dc0,
         extra_data::access::set_item_dropper(u32, u32)
     ))
-    .xd_reference_setter(0x46)
+    .xd_setter(0x46, XD_VALUES)
     .run()
     .assert_same();
 }
@@ -6214,7 +5718,6 @@ fn xd_plane_set_linked() {
 fn xd_teleport_data_delete() {
     Diff::new(entry!(0x0041_9220, extra_data::access::teleport_data_delete(u32, u32) -> u32))
         .xd_data_delete()
-        .family(&engine_typed::lockfree::LOCKFREE)
         .run()
         .assert_same();
 }
@@ -6292,12 +5795,11 @@ fn xd_add_extra_copy() {
             }
         }
         if case.word(0) == 0x18 && extra != 0 {
-            // The package start location's object none, so both casts of it answer none.
+            // `__RTDynamicCast` stands in; its object none, as the world has no RTTI.
             e.mem.set_u32(extra + 0xc, 0);
         }
         vec![w.list, extra]
     })
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -6794,6 +6296,12 @@ fn xf_lookup(e: &mut Engine, a: &[u32]) -> Ret {
     ret(pool)
 }
 
+/// `__RTDynamicCast`: the form, or none for some forms and targets.
+fn xf_cast(e: &mut Engine, a: &[u32]) -> Ret {
+    let none = xf_draw(e, 4) == 0;
+    ret(if none { 0 } else { a[0] })
+}
+
 /// `BSSimpleList::Count`: the nodes of the list.
 fn xf_list_count(e: &mut Engine, a: &[u32]) -> Ret {
     let (mut node, mut n) = (a[0], 0u32);
@@ -6848,8 +6356,8 @@ const XF_NOTED: &[u32] = &[
     0x0040_37d0,
 ];
 
-/// The stand-ins of the extra data world and these three's: the file, the forms, the log and chunk
-/// adds, the coins.
+/// The stand-ins of the extra data world and these three's: the file, the forms, the casts, the
+/// log and chunk adds, the coins.
 fn xf_stand_ins(e: &mut Engine) {
     for &addr in XF_NOTED {
         e.register(addr, noted);
@@ -6859,15 +6367,9 @@ fn xf_stand_ins(e: &mut Engine) {
     e.register(0x0047_2890, xf_chunk_data);
     e.register(0x0048_5d50, xf_compile_index);
     e.register(0x0048_39c0, xf_lookup);
+    e.register(0x00ec_43fb, xf_cast);
     e.register(0x005a_e380, xf_list_count);
-    gamebryo_heap(
-        e,
-        |e, a| {
-            let size = e.mem.u32(a[1]);
-            xd_new(e, &[size])
-        },
-        |_, _| ret(0),
-    );
+    e.register(0x00aa_13e0, xd_new);
     for addr in [
         0x005b_5e40,
         0x0048_5910,
@@ -6879,19 +6381,10 @@ fn xf_stand_ins(e: &mut Engine) {
     ] {
         e.register(addr, xf_logged);
     }
-    // `CheckEnableParentLoop` (`0056aac0`, this family's) runs as itself: its visited set stands
-    // in, its answer the byte it writes, a coin.
-    for addr in [0x0057_c470, 0x0084_d310, 0x0057_c8d0] {
-        e.register(addr, nothing);
-    }
-    e.register(0x0057_c850, |e, a| {
-        let seen = xf_draw(e, 2);
-        e.mem.set_u8(a[2], seen as u8);
-        ret(1)
-    });
     for addr in [
         0x004d_94a0,
         0x0043_a590,
+        0x0056_aac0,
         0x0057_5d10,
         0x005f_0b00,
         XF_COIN_FN,
@@ -6928,45 +6421,7 @@ fn xf_pool(e: &mut Engine, d: &mut Draw) -> Vec<u32> {
             e.mem.set_u32(block + offset, 0);
         }
     }
-    // Its persistence, which `GetRefPersists` reads when a resolved reference is asked: its form flag
-    // `0x400`. `GetFile` stands in (it answers the block, whose word at +0x7c `GetMaster` answers).
-    for &block in &pool {
-        let flags = e.mem.u32(block + 8) & !0x400;
-        e.mem.set_u32(block + 8, flags | d.next(2) << 10);
-    }
     pool
-}
-
-/// Whether the pool's block `i` is of the class no cast finds in the seed's world (one block in four
-/// across the seeds; the others of the class every cast finds), as the stand-in cast once answered
-/// none for some forms.
-fn xf_refused(seed: u32, i: usize) -> bool {
-    (seed + i as u32) % 4 == 0
-}
-
-/// `InitItem`'s casts' classes: the pool's blocks (the forms the lookup answers) given vtables with
-/// no slots, and the list's `reference` a copy of its vtable, each of its class ([`xf_refused`];
-/// the reference as a block past the pool).
-fn xf_init_classes(e: &mut Engine, seed: u32, reference: u32) {
-    for (i, at) in XF_POOL_VTS.into_iter().enumerate() {
-        let class = xd_class(e, i == 1);
-        Rtti::give(e, at, class);
-    }
-    for i in 0..XF_POOL {
-        let block = e.mem.u32(XF_POOL_AT + 4 * i);
-        e.mem.set_u32(
-            block,
-            XF_POOL_VTS[usize::from(xf_refused(seed, i as usize))],
-        );
-    }
-    let heap_vt = e.mem.u32(reference);
-    for offset in (0..0x200).step_by(4) {
-        let slot = e.mem.u32(heap_vt + offset);
-        e.mem.set_u32(XF_REFERENCE_VT + offset, slot);
-    }
-    let class = xd_class(e, xf_refused(seed, XF_POOL as usize));
-    Rtti::give(e, XF_REFERENCE_VT, class);
-    e.mem.set_u32(reference, XF_REFERENCE_VT);
 }
 
 /// A word of an extra data's fields: 0, a small id or a block of the pool.
@@ -6990,7 +6445,6 @@ fn xf_world(e: &mut Engine, seed: u32) -> (ExtraWorld, Vec<u32>) {
     e.mem.set_u8(0x011c_54ba, u8::from(d.next(4) == 0));
     e.mem.set_u32(XF_SEED, seed);
     xf_stand_ins(e);
-    persistence_stand_ins(e);
     let pool = xf_pool(e, &mut d);
     (w, pool)
 }
@@ -7258,12 +6712,7 @@ fn xf_init_item() {
     ))
     .xf_case()
     .inputs(&[Input::Of(XF_LIST_SEEDS)])
-    .setup(|e, case| {
-        let words = xf_list_world(e, case.word(0));
-        xf_init_classes(e, case.word(0), words[1]);
-        words
-    })
-    .goes_by_address(NATIVES_BY_ADDRESS)
+    .setup(|e, case| xf_list_world(e, case.word(0)))
     .run()
     .assert_same();
 }
@@ -7291,7 +6740,6 @@ fn the_list_load_worlds_reach_every_branch() {
             let (words, plane) = xf_list_world_and_plane(&mut e, seed);
             facts.insert(format!("big-endian {}", e.mem.u8(0x011c_54ba)));
             if function == 0x0041_6be0 {
-                xf_init_classes(&mut e, seed, words[1]);
                 e.call(function, &args![words[0], words[1]]);
                 // The found-plane branch: 004181c0 set one of the plane's linked planes (+0xec).
                 if plane != 0 && (0..4).any(|i| e.mem.u32(plane + 0xec + 4 * i) != XF_PLANE_FILL) {
@@ -7443,13 +6891,14 @@ const XE_SLOT_FN: u32 = 0x00ff_c300;
 const XE_CELL_FN: u32 = 0x00ff_c304;
 
 /// What the part 2 range calls by address in other units: each a stand-in that counts (the
-/// `NiPointer` assignment, the editor id's string, the packages' and ragdolls' callees, the list
-/// adds and frees).
+/// `NiPointer` assignment, the editor id's string, the reference's persistence, the packages' and
+/// ragdolls' callees, the list adds and frees).
 const XE_NOTED: &[u32] = &[
     0x0066_b0d0,
     0x0040_37b0,
     0x0040_37d0,
     0x0040_37f0,
+    0x0056_53d0,
     0x0067_4d70,
     0x004d_9800,
     0x004d_9670,
@@ -7460,28 +6909,18 @@ const XE_NOTED: &[u32] = &[
     XE_SLOT_FN,
 ];
 
-/// The cell `SetStartingWorldOrCellForRef`'s reference answers: none (0), an exterior cell with a
-/// world space (0x2000), or an interior one, whose word at +0xc0 `GetWorldSpace` does not read
-/// (0x2010).
-fn xe_cell(e: &mut Engine, kind: u32) -> u32 {
-    if kind == 0 {
-        return 0;
-    }
-    let cell = xd_block(e, 0x100, 0x5c);
-    let interior = kind & 0x10 != 0;
-    e.mem
-        .set_u8(cell + 0x24, if interior { 0x6b } else { 0x6a });
-    let space = xe_object(e);
-    e.mem.set_u32(cell + 0xc0, space);
-    cell
+/// `TESObjectCELL::GetWorldSpace`: none for a cell with bit 4 set, else another word.
+fn xe_world_space(_: &mut Engine, a: &[u32]) -> Ret {
+    ret(if a[0] & 0x10 != 0 { 0 } else { a[0] ^ 0x100 })
 }
 
-/// The part 2 range's stand-ins (`xd_stand_ins` holds them): the counted callees, the list remove,
-/// the package's two flags and the reference's cell from the setup's words.
+/// The part 2 range's stand-ins (`xd_stand_ins` holds them): the counted callees, the world
+/// space, the list remove, the package's two flags and the reference's cell from the setup's words.
 fn xe_stand_ins(e: &mut Engine) {
     for &addr in XE_NOTED {
         e.register(addr, noted);
     }
+    e.register(0x0054_ddd0, xe_world_space);
     e.register(0x0067_4d40, |e, _| ret(e.mem.u32(XE_PACKAGE_FLAGS) & 1));
     e.register(
         0x0067_4e40,
@@ -7675,18 +7114,15 @@ impl XeShapes for Diff {
     }
 
     /// `SetStartingWorldOrCellForRef`: a reference whose `TESChildCell` answers no cell, a cell with
-    /// a world space or one without ([`xe_cell`]), with an extra data of type 0x49 placed or not.
+    /// a world space or one without, with an extra data of type 0x49 placed or not.
     fn xe_for_ref(self) -> Diff {
         self.extra_data_case()
-            // The cell's interior bit (the game update family's), under `GetWorldSpace`.
-            .goes_by_address(&[0x0042_5fd0])
             .max_cases(EXTRA_SEEDS.len() * 3)
             .inputs(&[Input::Of(EXTRA_SEEDS), Input::Of(&[0, 0x2000, 0x2010])])
             .setup(|e, case| {
                 let w = xd_world(e, case.word(0));
                 place_kind(e, &w, case.word(0), 0x49);
-                let cell = xe_cell(e, case.word(1));
-                e.mem.set_u32(XE_CELL, cell);
+                e.mem.set_u32(XE_CELL, case.word(1));
                 let reference = xe_object(e);
                 let child_vtable = e.mem.alloc(0x10);
                 e.mem.set_u32(child_vtable, XE_CELL_FN);
@@ -8639,7 +8075,7 @@ fn xe_set_reference_pointer() {
         0x0041_c7f0,
         extra_data::cell_data::set_reference_pointer(u32, u32)
     ))
-    .xd_reference_setter(0x1c)
+    .xd_setter(0x1c, XD_VALUES)
     .run()
     .assert_same();
 }
@@ -8825,7 +8261,6 @@ fn xe_remove_player_crime_list() {
         extra_data::packages::remove_player_crime_list(u32, u32)
     ))
     .xe_crimes()
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -9938,9 +9373,9 @@ fn xp_parent_flags_bit_0() {
 fn xp_set_parent_flag_0() {
     Diff::new(entry!(
         0x0041_db50,
-        extra_data::links::set_parent_flag_0(u32, u8)
+        extra_data::links::set_parent_flag_0(u32, bool)
     ))
-    .xd_setter(0x37, XE_BYTES)
+    .xd_setter(0x37, XE_FLAGS)
     .run()
     .assert_same();
 }
@@ -10778,7 +10213,6 @@ fn xp_room_compare() {
 fn xp_room_extra_delete() {
     Diff::new(entry!(0x0042_0600, extra_data::rooms::room_extra_delete(u32, u32) -> u32))
         .xp_drop(2, true)
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10787,7 +10221,6 @@ fn xp_room_extra_delete() {
 fn xp_room_extra_drop() {
     Diff::new(entry!(0x0042_0630, extra_data::rooms::room_extra_drop(u32)))
         .xp_drop(2, false)
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10796,7 +10229,6 @@ fn xp_room_extra_drop() {
 fn xp_room_drop_data() {
     Diff::new(entry!(0x0042_0690, extra_data::rooms::room_drop_data(u32)))
         .xp_drop(2, false)
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10805,7 +10237,6 @@ fn xp_room_drop_data() {
 fn xp_room_data_delete() {
     Diff::new(entry!(0x0042_06e0, extra_data::rooms::room_data_delete(u32, u32) -> u32))
         .xd_data_delete()
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -10814,7 +10245,6 @@ fn xp_room_data_delete() {
 fn xp_room_data_drop() {
     Diff::new(entry!(0x0042_0710, extra_data::rooms::room_data_drop(u32)))
         .xd_on_pattern(0x20, 0x0042_0710)
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -12023,15 +11453,6 @@ fn xq_teleport_extra_new() {
 fn xq_teleport_extra_delete() {
     Diff::new(entry!(0x0042_c5b0, extra_data::classes::teleport_extra_delete(u32, u32) -> u32))
         .xd_data_delete()
-        .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1, 2, 3])])
-        .setup(|e, case| {
-            xd_stand_ins(e);
-            e.register(0x0040_1030, nothing);
-            let extra = junk(e, 0x10);
-            let data = if case.word(0) == 0 { 0 } else { junk(e, 0x10) };
-            e.mem.set_u32(extra + 0xc, data);
-            vec![extra, case.word(1)]
-        })
         .run()
         .assert_same();
 }
@@ -12893,7 +12314,7 @@ fn xs_remove_head(e: &mut Engine, a: &[u32]) -> Ret {
     Ret::default()
 }
 
-/// The forms, save and magic families' functions the save and load functions call as typed calls, which
+/// The forms and save families' functions the save and load functions call as typed calls, which
 /// stand in here (so by address).
 const XS_TYPED_STAND_INS: &[u32] = &[
     0x0048_39c0,
@@ -12904,8 +12325,6 @@ const XS_TYPED_STAND_INS: &[u32] = &[
     0x0047_cdb0,
     0x0047_d130,
     0x0047_e340,
-    0x0082_54c0,
-    0x0082_5550,
 ];
 
 /// What the save and load functions do in place where their translations call (on top of the
@@ -12959,7 +12378,7 @@ fn xs_stand_ins(e: &mut Engine) {
     }
     with!(xs_hit:
         0x0043_a8f0, 0x0043_a930, 0x0043_a9a0, 0x0083_f280, 0x0083_f3e0, 0x0083_f680, 0x0042_5ff0,
-        0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0056_7490, 0x0086_5e70,
+        0x0054_ddd0, 0x0054_ca90, 0x0054_8230, 0x005f_36f0, 0x0056_7490, 0x0086_5e70,
         0x0086_5f20, 0x0086_5ff0, 0x0086_5f60, 0x0086_5db0, 0x0086_5df0, 0x0086_cf00, 0x0084_5cc0,
         0x005a_e3d0, 0x009a_5f90, 0x009a_5ff0, 0x0043_5e40, 0x005a_9db0, 0x005a_9f20, 0x005a_8b80,
         0x005a_8bc0, 0x005a_bf60, 0x005a_a090, 0x0047_5920, 0x0047_59a0, 0x0040_a1e0, 0x0082_54c0,
@@ -12969,7 +12388,7 @@ fn xs_stand_ins(e: &mut Engine) {
         0x004d_1440, 0x004d_1610, 0x004d_1960, 0x0067_77b0, 0x009e_b9c0, 0x0093_6a20, 0x0047_e340,
         0x0047_cdb0,
     );
-    with!(xs_coin: 0x0042_5fd0);
+    with!(xs_coin: 0x0042_5fd0, 0x0056_53d0);
     with!(xs_pick: 0x0085_a240, 0x0047_7bc0, 0x0097_24e0, 0x0066_e330, 0x004b_f220);
     with!(xs_object: 0x008c_6ca0, 0x0067_0b90, 0x0047_d130);
     with!(xs_built: 0x0043_a160, 0x0083_da50, 0x0043_7c10, 0x0060_1170, 0x005f_7230);
@@ -12988,10 +12407,10 @@ fn xs_stand_ins(e: &mut Engine) {
     e.register(0x0096_11e0, xs_none_or_all::<0x0096_11e0>);
 }
 
-/// The save and load world: [`xf_world`]'s pool (each block an object with the world's vtable at +0,
-/// of its class: [`xf_refused`]), the save-load object (its stream, version, record being loaded
-/// and record being saved drawn), the save kind table's masks, the sequence names, the debug
-/// switch, the object manager and the player, a buffer (its version, reference, flag or reference, owner, save kind, flag word and
+/// The save and load world: [`xf_world`]'s pool (each block an object with the world's vtable at +0),
+/// the save-load object (its stream, version, record being loaded and record being saved drawn),
+/// the save kind table's masks, the sequence names, the debug switch, the object manager and the
+/// player, a buffer (its version, reference, flag or reference, owner, save kind, flag word and
 /// flags drawn; its own stream), and a list of 3 to 5 extra data of the format's types (their fields from the
 /// pool; the arrays of types 0x45, 0x7c and 0x5f with small counts), each type at the head in turn. Answers (list, the buffer's first object word, the buffer).
 fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
@@ -13003,10 +12422,8 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
     } else {
         XS_OLD_KINDS
     };
-    // The objects' vtable: the world's first four slots where they are set, else the stand-in; in
-    // two copies, of the class every cast finds and of the one none does (the block stays, so the
-    // blocks after it are where they were).
-    let block = e.mem.alloc(0x400);
+    // The objects' vtable: the world's first four slots where they are set, else the stand-in.
+    let vt = e.mem.alloc(0x400);
     let world_vt = e.mem.u32(XD_VT);
     for offset in (0..0x400).step_by(4) {
         let world = if offset < 0x10 {
@@ -13015,17 +12432,8 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
             0
         };
         let slot = if world != 0 { world } else { XS_SLOT_FN };
-        e.mem.set_u32(block + offset, slot);
+        e.mem.set_u32(vt + offset, slot);
     }
-    for (i, at) in XS_VTS.into_iter().enumerate() {
-        for offset in (0..0x400).step_by(4) {
-            let slot = e.mem.u32(block + offset);
-            e.mem.set_u32(at + offset, slot);
-        }
-        let class = xd_class(e, i == 1);
-        Rtti::give(e, at, class);
-    }
-    let vt = XS_VTS[0];
     e.mem.set_u32(XS_VT, vt);
     e.mem.set_u32(0, vt);
     // The extra data built from here on (the chain, the constructors' stand-ins) take it too, the
@@ -13036,16 +12444,14 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
         e.mem.set_u32(0x1000 + offset, vt);
     }
     e.mem.set_u32(XD_NEW_FAILS, 0);
-    // Each pool block an object, some of the class no cast finds ([`xf_refused`]); no small ids
-    // (page 0 holds no objects).
-    for (i, &block) in pool.iter().enumerate() {
+    // Each pool block an object; no small ids (page 0 holds no objects).
+    for &block in &pool {
         for offset in (4..0x100).step_by(4) {
             if XF_SMALL.contains(&e.mem.u32(block + offset)) {
                 e.mem.set_u32(block + offset, 0);
             }
         }
-        e.mem
-            .set_u32(block, XS_VTS[usize::from(xf_refused(seed, i))]);
+        e.mem.set_u32(block, vt);
     }
     xs_stand_ins(e);
     let array_vt = e.mem.alloc(0x10);
@@ -13091,10 +12497,8 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
     for page in [0x3f80_0000, 0x424c_4000, 0x7fa0_0000] {
         e.map(page, 0x1000);
     }
-    // The thread cache's decoy's payload (`xd_world`) is an object too, and so is the created id
-    // read as a form (the poison's magic item).
+    // The thread cache's decoy's payload (`xd_world`) is an object too.
     e.mem.set_u32(0xeec0, vt);
-    e.mem.set_u32(0xff00_0001, vt);
     // ... and its payload none, so a list and an object reached through it are not the same block.
     let tls = e.tls();
     let decoy = e.mem.u32(tls + 0x10);
@@ -13188,11 +12592,6 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
                 e.mem.set_u32(x + offset, 0);
             }
         }
-        // A persistent cell's cell is a block of the pool, not a word of the payload page: the
-        // save reads its flags and world space (`GetWorldSpace`), then the world space's id.
-        if e.mem.u32(x + 4) == 0x0c && (0x1000..0x2000).contains(&e.mem.u32(x + 0xc)) {
-            e.mem.set_u32(x + 0xc, pool[0]);
-        }
         match e.mem.u32(x + 4) {
             // A list of three nodes, each holding none, a record whose first word is 0, or a record
             // whose first word is a block of the pool (as an id, the lookup finds some).
@@ -13257,21 +12656,6 @@ fn xs_world(e: &mut Engine, seed: u32, buffered: bool) -> [u32; 3] {
             }
         }
     }
-    // A lock's data a copy of its pool block: its load writes the level byte at +0, over the
-    // block's vtable, which a cast of the block as a form reads.
-    let mut x = e.mem.u32(w.list + 4);
-    while x != 0 {
-        let lock = e.mem.u32(x + 0xc);
-        if e.mem.u32(x + 4) == 0x2a && pool.contains(&lock) {
-            let copy = e.mem.alloc(0x20);
-            for offset in (0..0x20).step_by(4) {
-                let word = e.mem.u32(lock + offset);
-                e.mem.set_u32(copy + offset, word);
-            }
-            e.mem.set_u32(x + 0xc, copy);
-        }
-        x = e.mem.u32(x + 8);
-    }
     let first = e.mem.u32(buffer + 0x44);
     [w.list, first, buffer]
 }
@@ -13331,8 +12715,6 @@ fn xs_save_game() {
         extra_data::save_game::save_game(u32, u32, u32)
     ))
     .xs_old()
-    // The persistent cell's interior bit (the game update family's), under `GetWorldSpace`.
-    .goes_by_address(&[0x0042_5fd0])
     .run()
     .assert_same();
 }
@@ -13639,12 +13021,14 @@ fn the_save_and_load_worlds_reach_every_branch() {
             0x0083_f680,
             0x0042_5ff0,
             0x0042_dee0,
+            0x0054_ddd0,
             0x0054_ca90,
             0x0054_8230,
             0x005f_36f0,
             0x0056_7490,
             0x0085_a240,
             0x0042_5fd0,
+            0x0056_53d0,
             0x0085_79e0,
             0x0085_79b0,
             0x0085_7a10,
@@ -13802,12 +13186,9 @@ const XT_NOTED: &[u32] = &[
 ];
 
 /// The range's typed calls into the pathing family (an array's buffer freed, the bound object
-/// array's body, the shrink test), the lock-free family's (the teleport data's destructor) and the
-/// forms family's lookup by id, and the save object's false body `TESObjectREFR::GetRefPersists`
-/// asks (the draw family's), which the extra data Diffs do not name: they go by address, to the
-/// translations or the stand-ins.
+/// array's body, the shrink test) and the forms family's lookup by id, which the extra data Diffs do
+/// not name: they go by address, to the translations or the stand-ins.
 const XT_BY_ADDRESS: &[u32] = &[
-    0x0066_65a0,
     0x006a_8500,
     0x006b_3eb0,
     0x006f_3170,
@@ -13815,7 +13196,6 @@ const XT_BY_ADDRESS: &[u32] = &[
     XR_FORM_FILE,
     XR_COMPILE_INDEX,
     XR_TEXT_LENGTH,
-    0x0047_c850,
 ];
 
 /// The world's array vtable's slots (allocate, free, reallocate) and its counted objects' reference
@@ -15784,15 +15164,14 @@ fn xt_lock_data_at_44() {
 /// The forms family's lookup by id, which the guards' notice calls: stood in (the worlds have no
 /// form map), by address in the extra data Diffs.
 const XO_FORM_BY_ID: u32 = 0x0048_39c0;
-/// The world's control words: the levels the two level getters answer, the leveled lock setting's
-/// float, the perk entry's answer.
+/// The world's control words: whether the dynamic cast fails, the levels the two level getters
+/// answer, the leveled lock setting's float, the perk entry's answer.
+const XO_CAST_FAILS: u32 = CONTROL + 0xa00;
 const XO_PLAYER_LEVEL: u32 = CONTROL + 0xa04;
-/// The default encounter zone `00546a90` answers.
-const XO_DEFAULT_ZONE: u32 = CONTROL + 0xa08;
+const XO_CALC_LEVEL: u32 = CONTROL + 0xa08;
 const XO_LOCK_SCALE: u32 = CONTROL + 0xa0c;
 const XO_PERK: u32 = CONTROL + 0xa10;
-/// The objects' vtable (its slots answer by the stand-ins below, its class one every cast finds:
-/// [`xd_rtti`]) and the stand-ins' addresses.
+/// The objects' vtable (its slots answer by the stand-ins below) and the stand-ins' addresses.
 const XO_VT: u32 = CONTROL + 0xb00;
 const XO_FN_POINT: u32 = 0x00ff_ca00;
 const XO_FN_TRUE: u32 = 0x00ff_ca04;
@@ -15812,8 +15191,7 @@ const XO_WORDS: &[u32] = &[0, 1, 0x8000_0000];
 const XO_FLOATS: &[u32] = &[0x3f80_0000, 0x7fa0_0001, 0x8000_0000, 0, 0x7fc0_0000];
 const XO_BYTES: &[u32] = &[0, 1, 0x80, 0x1ff];
 const XO_HALVES: &[u32] = &[0, 1, 0x8000, 0x1_ffff];
-/// Which other a `Compare` gets: none, one the cast refuses ([`xo_refuse`]), one of another type, one
-/// of the type.
+/// Which other a `Compare` gets: none, one the cast refuses, one of another type, one of the type.
 const XO_WHICH: &[u32] = &[0, 1, 2, 3];
 /// The five lock level settings' tops (very easy to very hard) and the levels drawn against them.
 const XO_TOPS: [u32; 5] = [0, 25, 50, 75, 100];
@@ -15826,9 +15204,14 @@ const XO_LOCK_SETTINGS: [u32; 6] = [
     0x011c_3a24,
 ];
 
-/// `object` one the cast refuses: the objects' slots, of the class no cast finds.
-fn xo_refuse(e: &mut Engine, object: u32) {
-    e.mem.set_u32(object, XO_VT_REFUSED);
+fn xo_cast(e: &mut Engine, a: &[u32]) -> Ret {
+    let n = e.mem.u32(XD_NOTES);
+    e.mem.set_u32(XD_NOTES, n.wrapping_add(1));
+    ret(if e.mem.u32(XO_CAST_FAILS) != 0 {
+        0
+    } else {
+        a[0]
+    })
 }
 
 /// An array's constructor: an empty array (no buffer, no items, no room). Answers it.
@@ -15932,6 +15315,7 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     e.register(0x007c_b2e0, xo_array_add);
     e.register(0x0043_87b0, xo_same_buffer);
     e.register(0x0087_f9f0, |e, _| ret(e.mem.u32(XO_PLAYER_LEVEL)));
+    e.register(0x0056_7e10, |e, _| ret(e.mem.u32(XO_CALC_LEVEL)));
     e.register(0x0040_3e20, |_, _| ret(XO_LOCK_SCALE));
     e.register(0x005e_58f0, xo_perk);
     e.register(XO_FN_POINT, |_, a| ret(a[0] + 0x30));
@@ -15942,8 +15326,8 @@ fn xo_shared_stand_ins(e: &mut Engine) {
     }
 }
 
-/// The objects' own world's stand-ins besides: the form lookup, and counting stand-ins where other
-/// worlds have their own.
+/// The objects' own world's stand-ins besides: the dynamic cast that fails when the world says, the
+/// form lookup, and counting stand-ins where other worlds have their own.
 fn xo_stand_ins(e: &mut Engine) {
     for addr in [
         0x0047_02f0,
@@ -15955,6 +15339,7 @@ fn xo_stand_ins(e: &mut Engine) {
     ] {
         e.register(addr, noted);
     }
+    e.register(0x00ec_43fb, xo_cast);
 }
 
 /// [`xd_world`] with the objects' stand-ins, the lock level settings' tops, the levels, the lock
@@ -15967,6 +15352,7 @@ fn xo_world(e: &mut Engine, seed: u32) -> ExtraWorld {
             .set_u32(setting + 4, XO_TOPS.get(i).copied().unwrap_or(0x7fff_ffff));
     }
     e.mem.set_u32(XO_PLAYER_LEVEL, 0x0001_000c);
+    e.mem.set_u32(XO_CALC_LEVEL, 30);
     e.mem.set_u32(XO_LOCK_SCALE, 2.5f32.to_bits());
     w
 }
@@ -16115,9 +15501,7 @@ impl XoShapes for Diff {
                         kind as u8
                     },
                 );
-                if which == 1 {
-                    xo_refuse(e, other);
-                }
+                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
                 match width {
                     1 => {
                         e.mem.set_u8(this + 0xc, a as u8);
@@ -16430,69 +15814,24 @@ fn xo_lock_record(e: &mut Engine, level: u32, key: u32, flags: u32, tries: u32, 
 
 /// The lock level getters: (lock record, reference): the base level, leveled or not (flag 4 among
 /// others), a reference or none, the scale's float drawn.
-/// The reference `GetCalcLevel` (`00567e10`, run as itself) is asked about: none (0); one whose
-/// extra data list holds an encounter zone with a level of 7 (1) or the default zone (2); one with
-/// no zone of its own in a cell whose zone has no level, so the zone's fallback (`00526190`, 0x0b)
-/// answers (3); one with neither cell nor world space, so the player's level answers (4).
-fn xo_calc_level_reference(e: &mut Engine, which: u32) -> u32 {
-    if which == 0 {
-        return 0;
-    }
-    e.register(0x0054_6a90, |e, _| ret(e.mem.u32(XO_DEFAULT_ZONE)));
-    e.register(0x0054_6c20, |e, a| ret(e.mem.u32(a[0] + 0x10)));
-    e.register(0x0057_5d70, |_, _| ret(0));
-    e.register(0x0052_6190, |_, _| ret(0x0b));
-    let zone = |e: &mut Engine, level: u16| {
-        let z = xo_object(e, 0x40, 0x32 + u32::from(level));
-        e.mem.set_u16(z + 0x2c, level);
-        z
-    };
-    let r = xo_object(e, 0x80, 0x31);
-    let list = r + 0x44;
-    e.mem.set_u32(list, 0x0101_43e8);
-    e.mem.set_u32(list + 4, 0);
-    for i in 0..0x15 {
-        e.mem.set_u8(list + 8 + i, 0);
-    }
-    e.mem.set_u32(r + 0x40, 0);
-    let default = zone(e, 9);
-    e.mem.set_u32(XO_DEFAULT_ZONE, default);
-    match which {
-        1 | 2 => {
-            let own = if which == 1 { zone(e, 7) } else { default };
-            let x = xo_object(e, 0x10, 0x33);
-            e.mem.set_u8(x + 4, 0x74);
-            e.mem.set_u32(x + 8, 0);
-            e.mem.set_u32(x + 0xc, own);
-            e.mem.set_u32(list + 4, x);
-            e.mem.set_u8(list + 8 + (0x74 >> 3), 1 << (0x74 & 7));
-        }
-        3 => {
-            let cell = xo_object(e, 0x40, 0x34);
-            let empty = zone(e, 0);
-            e.mem.set_u32(cell + 0x10, empty);
-            e.mem.set_u32(r + 0x40, cell);
-        }
-        _ => {}
-    }
-    r
-}
-
 fn xo_lock_levels_shape(diff: Diff, own: u32) -> Diff {
     diff.xo_case(own)
-        .family(&engine_typed::ai_queries::AI_QUERIES)
-        .max_cases(5 * 4 * 5 * 3)
+        .max_cases(5 * 4 * 2 * 3)
         .inputs(&[
             Input::Of(&[0, 24, 26, 99, 0xff]),
             Input::Of(&[0, 1, 4, 0xfd]),
-            Input::Of(&[0, 1, 2, 3, 4]),
+            Input::Of(&[0, 1]),
             Input::Of(&[0x4020_0000, 0x7fa0_0001, 0xc0a0_0000]),
         ])
         .setup(|e, case| {
             xo_world(e, 3);
             e.mem.set_u32(XO_LOCK_SCALE, case.word(3));
             let lock = xo_lock_record(e, case.word(0), 0, case.word(1), 0, 0);
-            let reference = xo_calc_level_reference(e, case.word(2));
+            let reference = if case.word(2) == 0 {
+                0
+            } else {
+                xo_object(e, 0x40, 0x31)
+            };
             vec![lock, reference]
         })
 }
@@ -16609,6 +15948,7 @@ fn xo_lock_compare() {
     .setup(|e, case| {
         xo_world(e, 3);
         let (which, field) = (case.word(0), case.word(1));
+        e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
         // The two records the same, or one field different: the flags, the key, the level within
         // its bracket, the level in another bracket, the tries, the times unlocked, all.
         let mine = xo_lock_record(e, 30, 0x1234, 1, 2, 3);
@@ -16624,9 +15964,6 @@ fn xo_lock_compare() {
         };
         let this = xo_object(e, 0x10, 0x2a);
         let other = xo_object(e, 0x10, 0x2a);
-        if which == 1 {
-            xo_refuse(e, other);
-        }
         e.mem.set_u8(this + 4, 0x2a);
         e.mem
             .set_u8(other + 4, if which == 2 { 0x2b } else { 0x2a });
@@ -16872,7 +16209,6 @@ fn xo_follower_delete() {
         extra_data::objects::follower_delete(u32, u32) -> u32
     ))
     .xo_drop(0x0043_0e70, 0x10, &[0xc], true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -16881,7 +16217,6 @@ fn xo_follower_delete() {
 fn xo_follower_drop() {
     Diff::new(entry!(0x0043_0ea0, extra_data::objects::follower_drop(u32)))
         .xo_drop(0x0043_0ea0, 0x10, &[0xc], false)
-        .goes_by_address(NATIVES_BY_ADDRESS)
         .run()
         .assert_same();
 }
@@ -17774,8 +17109,7 @@ fn xo_persistent_cell_drop() {
 const XR_FORM_FILE: u32 = 0x0048_4e60;
 const XR_COMPILE_INDEX: u32 = 0x0048_5d50;
 const XR_TEXT_LENGTH: u32 = 0x0044_a670;
-/// The world's bits for the persistence of the references the lookup makes ([`give_persistence`]'s,
-/// three a reference), the low bits first.
+/// The world's word for a reference's persistence: one bit per question, the low bit first.
 const XR_PERSISTS: u32 = CONTROL + 0xa20;
 /// The float the distant data's normal takes as its z (`010145a8`).
 const XR_NORMAL_Z: u32 = 0x0101_45a8;
@@ -17838,6 +17172,13 @@ fn xr_count(e: &mut Engine, a: &[u32]) -> Ret {
     ret(n)
 }
 
+/// A reference's persistence (`005653d0`): the world's next bit.
+fn xr_persistence(e: &mut Engine, _: &[u32]) -> Ret {
+    let bits = e.mem.u32(XR_PERSISTS);
+    e.mem.set_u32(XR_PERSISTS, bits.rotate_right(1));
+    ret(bits & 1)
+}
+
 /// The lookup by id for the `InitItem`s: a reference (an object with an empty extra list at +0x44)
 /// for an odd id, none for an even one.
 fn xr_lookup(e: &mut Engine, a: &[u32]) -> Ret {
@@ -17848,10 +17189,6 @@ fn xr_lookup(e: &mut Engine, a: &[u32]) -> Ret {
     for at in (0x44..0x64).step_by(4) {
         e.mem.set_u32(form + at, 0);
     }
-    // Its persistence: the world's next three bits.
-    let bits = e.mem.u32(XR_PERSISTS);
-    e.mem.set_u32(XR_PERSISTS, bits.rotate_right(3));
-    give_persistence(e, form, bits);
     e.mem.set_u32(form + 0x44, 0x0101_43e8);
     ret(form)
 }
@@ -17884,7 +17221,7 @@ fn xr_strcpy(e: &mut Engine, a: &[u32]) -> Ret {
 }
 
 /// [`xo_world`] with the lists' add, clear and count, the rag doll data's destructor body (counted)
-/// and compare, the string length, the lookup, the persistence
+/// and compare, the string length, the persistence, the lookup, the persistence
 /// bits and the distant data's z (one of [`XO_FLOATS`] by the seed).
 fn xr_world(e: &mut Engine, seed: u32) -> ExtraWorld {
     let w = xo_world(e, seed);
@@ -17894,8 +17231,8 @@ fn xr_world(e: &mut Engine, seed: u32) -> ExtraWorld {
     e.register(0x004d_9380, noted);
     e.register(0x004d_9780, xo_data_compare);
     e.register(0x0040_48e0, |e, a| ret(u32::from(e.mem.u16(a[0] + 4))));
+    e.register(0x0056_53d0, xr_persistence);
     e.register(XO_FORM_BY_ID, xr_lookup);
-    persistence_stand_ins(e);
     let mut d = Draw(seed.wrapping_mul(0x6c07_8965) ^ 0x0043_2cb0);
     let bits = d.next(0x1_0000) | d.next(0x1_0000) << 16;
     e.mem.set_u32(XR_PERSISTS, bits);
@@ -18141,9 +17478,7 @@ impl XrShapes for Diff {
                 if which == 2 {
                     e.mem.set_u8(other + 4, kind as u8 ^ 1);
                 }
-                if which == 1 {
-                    xo_refuse(e, other);
-                }
+                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
                 vec![this, if which == 0 { 0 } else { other }]
             })
     }
@@ -18168,9 +17503,7 @@ impl XrShapes for Diff {
                     e.mem.set_u8(other + 0x14, theirs as u8);
                     xr_text(e, other, theirs);
                 }
-                if which == 1 {
-                    xo_refuse(e, other);
-                }
+                e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
                 vec![this, if which == 0 { 0 } else { other }]
             })
     }
@@ -18351,7 +17684,6 @@ fn xr_enable_children_delete() {
         extra_data::object_refs::enable_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3410, 0x38, 0, true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18363,7 +17695,6 @@ fn xr_enable_children_drop() {
         extra_data::object_refs::enable_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3440, 0x38, 0, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18408,7 +17739,6 @@ fn xr_linked_children_delete() {
         extra_data::object_refs::linked_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_35a0, 0x52, 0, true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18420,7 +17750,6 @@ fn xr_linked_children_drop() {
         extra_data::object_refs::linked_children_drop(u32)
     ))
     .xr_list_drop(0x0043_35d0, 0x52, 0, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18476,7 +17805,6 @@ fn xr_activate_children_delete() {
         extra_data::object_refs::activate_children_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3800, 0x54, 8, true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18488,7 +17816,6 @@ fn xr_activate_children_drop() {
         extra_data::object_refs::activate_children_drop(u32)
     ))
     .xr_list_drop(0x0043_3830, 0x54, 8, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18511,7 +17838,6 @@ fn xr_activate_ref_delete() {
         extra_data::object_refs::activate_ref_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3940, 0x53, 8, true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18523,7 +17849,6 @@ fn xr_activate_ref_drop() {
         extra_data::object_refs::activate_ref_drop(u32)
     ))
     .xr_list_drop(0x0043_3970, 0x53, 8, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18579,7 +17904,6 @@ fn xr_decal_delete() {
         extra_data::object_refs::decal_delete(u32, u32) -> u32
     ))
     .xr_list_drop(0x0043_3d10, 0x57, 0x1c, true)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18591,7 +17915,6 @@ fn xr_decal_drop() {
         extra_data::object_refs::decal_drop(u32)
     ))
     .xr_list_drop(0x0043_3d40, 0x57, 0x1c, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18625,7 +17948,6 @@ fn xr_lit_water_init_item() {
         extra_data::object_refs::lit_water_init_item(u32, u32)
     ))
     .xr_init_item(0x0043_4050, 0x5d, 0)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18681,7 +18003,6 @@ fn xr_reflected_drop() {
         extra_data::object_refs::reflected_drop(u32)
     ))
     .xr_list_drop(0x0043_4560, 0x5a, 8, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18726,7 +18047,6 @@ fn xr_water_light_drop() {
         extra_data::object_refs::water_light_drop(u32)
     ))
     .xr_list_drop(0x0043_4950, 0x5c, 0, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18749,7 +18069,6 @@ fn xr_water_light_copy() {
         extra_data::object_refs::water_light_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4a70, 0x5c, 0)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18761,7 +18080,6 @@ fn xr_reflector_drop() {
         extra_data::object_refs::reflector_drop(u32)
     ))
     .xr_list_drop(0x0043_4af0, 0x5b, 8, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18806,7 +18124,6 @@ fn xr_lit_water_drop() {
         extra_data::object_refs::lit_water_drop(u32)
     ))
     .xr_list_drop(0x0043_4dc0, 0x5d, 0, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18829,7 +18146,6 @@ fn xr_lit_water_copy() {
         extra_data::object_refs::lit_water_copy(u32, u32)
     ))
     .xr_lists_copy(0x0043_4ee0, 0x5d, 0)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -18852,7 +18168,6 @@ fn xr_water_clear() {
         extra_data::object_refs::water_clear(u32)
     ))
     .xr_list_method(0x0043_4fa0, 0x5c, 0, false)
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19069,9 +18384,7 @@ fn xr_rag_doll_compare() {
         e.mem.set_u8(this + 4, 0x14);
         e.mem
             .set_u8(other + 4, if which == 2 { 0x15 } else { 0x14 });
-        if which == 1 {
-            xo_refuse(e, other);
-        }
+        e.mem.set_u32(XO_CAST_FAILS, u32::from(which == 1));
         // The data: none, or one whose first word's low bit is 0 or 1 (the data compare's answer).
         let data = [0, xo_object(e, 0x40, 0), xo_object(e, 0x40, 0)];
         e.mem.set_u32(data[1], 0);
@@ -19138,7 +18451,6 @@ fn xr_run_once_delete() {
     .xo_case(0x0043_30b0)
     .inputs(&[Input::Of(XR_SEEDS), Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0)), case.word(1)])
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }
@@ -19152,7 +18464,6 @@ fn xr_run_once_drop() {
     .xo_case(0x0043_30e0)
     .inputs(&[Input::Of(&EXTRA_SEEDS[..8])])
     .setup(|e, case| vec![xr_run_once(e, case.word(0))])
-    .goes_by_address(NATIVES_BY_ADDRESS)
     .run()
     .assert_same();
 }

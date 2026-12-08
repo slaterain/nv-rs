@@ -126,7 +126,7 @@ pub fn fn_0066df40(e: &mut Engine, this: Ptr<ActorCause>) {
 pub fn fn_0066e2b0(e: &mut Engine, this: Ptr<ActorCause>) {
     let count = this.addr().wrapping_add(0x18);
     if e.call(RELEASE_REFERENCE, &args![count]).u32() == 0 && !this.is_null() {
-        fn_0066e300(e, this, 1);
+        e.call(0x0066_e300, &args![this, 1u32]);
     }
 }
 
@@ -135,7 +135,7 @@ pub fn fn_0066e2b0(e: &mut Engine, this: Ptr<ActorCause>) {
 /// the destructor body (`0066df40`), then `00401030` when `flags & 1`.
 /// Returns `this`.
 pub fn fn_0066e300(e: &mut Engine, this: Ptr<ActorCause>, flags: u32) -> Ptr<ActorCause> {
-    fn_0066df40(e, this);
+    e.call(0x0066_df40, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -213,7 +213,7 @@ pub fn actor_cause_save_actor_causes_list(e: &mut Engine, buffer: u32) {
         let item_address = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let item = e.mem.u32(item_address);
         if item != 0 {
-            actor_cause_save_game(e, Ptr::new(item), buffer);
+            e.call(0x0066_e390, &args![item, buffer]);
             count = count.wrapping_add(1);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -281,7 +281,7 @@ pub fn actor_cause_clear_actor(e: &mut Engine, actor: u32) {
             continue;
         }
         if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, cause)) == actor {
-            fn_0066e200(e, Ptr::new(cause));
+            e.call(0x0066_e200, &args![cause]);
         }
         let mut witness = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, cause));
         let mut done = false;
@@ -407,7 +407,7 @@ fn load_game(e: &mut Engine, this: Ptr<ActorCause>, buffer: u32) {
         let state = if block == 0 {
             0
         } else {
-            fn_0066e590(e, Ptr::new(block)).addr()
+            e.call(0x0066_e590, &args![block]).u32()
         };
         e.call(DETECTION_STATE_LOAD, &args![state, buffer]);
         e.with_stack(4, |e, slot| {
@@ -459,9 +459,9 @@ pub fn actor_cause_load_actor_causes_list(e: &mut Engine, buffer: u32) {
     for _ in 0..count {
         let block = e.call(OPERATOR_NEW, &args![0x1cu32]).u32();
         let cause = if block == 0 {
-            Ptr::NULL
+            0
         } else {
-            fn_0066deb0(e, Ptr::new(block))
+            e.call(0x0066_deb0, &args![block]).u32()
         };
         e.call(ACTOR_CAUSE_LOAD_GAME, &args![cause, buffer]);
     }
@@ -488,11 +488,11 @@ pub fn actor_cause_init_load_actor_causes_list(e: &mut Engine, word: u32) {
         if cause != 0 {
             let cause: Ptr<ActorCause> = Ptr::new(cause);
             if i32::from(e.call(0x0047_d3d0, &args![cause]).u16()) > 0 {
-                actor_cause_init_load_game(e, cause, word);
+                e.call(0x0066_e640, &args![cause, word]);
             } else {
                 e.set(cause, ActorCause::iActorCauseID, -1);
                 if !cause.is_null() {
-                    fn_0066e300(e, cause, 1);
+                    e.call(0x0066_e300, &args![cause, 1u32]);
                 }
                 remove = true;
             }
@@ -595,6 +595,15 @@ mod tests {
         e.register(LIST_DELETE, nothing);
         e.register_double(GAME_STATE_TEST, move |_, _| word(u32::from(state_test)));
         e.register(LIST_REMOVE_ITEM, |e, a| word(e.mem.u32(a[1])));
+        // The functions of this unit its callers now call by address.
+        e.register(0x0066_df40, |e, a| {
+            fn_0066df40(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x0066_e300, |e, a| Ret {
+            eax: fn_0066e300(e, Ptr::new(a[0]), a[1]).addr(),
+            ..Ret::default()
+        });
         e
     }
 
@@ -673,6 +682,10 @@ mod tests {
         // Nodes of two words: item, next.
         e.register(LIST_ITEM, |_, a| word(a[0]));
         e.register(NODE_NEXT, |e, a| word(e.mem.u32(a[0] + 4)));
+        e.register(0x0066_e390, |e, a| {
+            actor_cause_save_game(e, Ptr::new(a[0]), a[1]);
+            Ret::default()
+        });
         e
     }
 
@@ -792,6 +805,27 @@ mod n036_tests {
         for callee in [OPERATOR_DELETE, LIST_DELETE, LIST_REMOVE_ITEM, LIST_APPEND] {
             e.register(callee, |_, _| Ret::default());
         }
+        // The functions of this unit its callers now call by address.
+        e.register(0x0066_e200, |e, a| {
+            fn_0066e200(e, Ptr::new(a[0]));
+            Ret::default()
+        });
+        e.register(0x0066_e590, |e, a| Ret {
+            eax: fn_0066e590(e, Ptr::new(a[0])).addr(),
+            ..Ret::default()
+        });
+        e.register(0x0066_e300, |e, a| Ret {
+            eax: fn_0066e300(e, Ptr::new(a[0]), a[1]).addr(),
+            ..Ret::default()
+        });
+        e.register(0x0066_deb0, |e, a| Ret {
+            eax: fn_0066deb0(e, Ptr::new(a[0])).addr(),
+            ..Ret::default()
+        });
+        e.register(0x0066_e640, |e, a| {
+            actor_cause_init_load_game(e, Ptr::new(a[0]), a[1]);
+            Ret::default()
+        });
         e
     }
 

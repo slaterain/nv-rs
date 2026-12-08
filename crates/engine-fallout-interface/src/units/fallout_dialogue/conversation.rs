@@ -87,7 +87,7 @@ pub fn conversation_conversation_ov2(
 /// `Conversation::~Conversation` (unnamed in the engine map; the body is
 /// the destructor): deletes the items (`0083b930`) and destroys the list.
 pub fn fn_0083b8d0(e: &mut Engine, this: Ptr) {
-    fn_0083b930(e, this);
+    e.call(0x0083_b930, &args![this]);
     e.call(LIST_DESTROY, &args![this]);
 }
 
@@ -163,7 +163,7 @@ pub fn conversation_save_game(e: &mut Engine, this: Ptr, buffer: u32) {
     let index = if e.mem.u32(base + CURRENT_ITEM) != 0 {
         let current = e.mem.u32(base + CURRENT_ITEM);
         let item = node_item(e, current);
-        conversation_get_dialogue_item_index(e, this, item)
+        e.call(0x0083_ba50, &args![this, item]).u16()
     } else {
         0xffff
     };
@@ -642,7 +642,7 @@ pub fn fn_0083bc80(e: &mut Engine, this: Ptr) {
         if e.mem.u32(this.addr() + CURRENT_ITEM) != 0 {
             let current = e.mem.u32(this.addr() + CURRENT_ITEM);
             let item = node_item(e, current);
-            let at = conversation_get_dialogue_item_index(e, this, item);
+            let at = e.call(0x0083_ba50, &args![this, item]).u16();
             e.mem.set_u16(index, at);
         }
         let game = save_load(e);
@@ -758,7 +758,7 @@ pub fn conversation_load_game(e: &mut Engine, this: Ptr) {
         e.call(SAVE_LOAD_READ, &args![game, index, 2u32]);
         if e.mem.u16(index) as i16 != -1 {
             let at = u32::from(e.mem.u16(index));
-            let item = conversation_get_dialogue_item_by_index(e, this, at);
+            let item = e.call(0x0083_bac0, &args![this, at]).u32();
             e.call(SET_CURRENT_ITEM, &args![this, item]);
         } else {
             e.mem.set_u32(this.addr() + CURRENT_ITEM, 0);
@@ -845,7 +845,7 @@ pub fn conversation_load_game_ov2(e: &mut Engine, this: Ptr, buffer: u32) {
         e.call(BUFFER_READ, &args![buffer, index, 2u32]);
         if e.mem.u16(index) as i16 != -1 {
             let at = u32::from(e.mem.u16(index));
-            let item = conversation_get_dialogue_item_by_index(e, this, at);
+            let item = e.call(0x0083_bac0, &args![this, at]).u32();
             e.call(SET_CURRENT_ITEM, &args![this, item]);
         }
     });

@@ -140,7 +140,7 @@ pub fn concussion_effect_update(e: &mut Engine, this: Ptr<ConcussionEffect>, sec
         0
     };
     if actor != 0 {
-        concussion_effect_check_apply_concussion(e, this, actor);
+        e.call(0x0080_be40, &args![this, actor]);
     }
 }
 

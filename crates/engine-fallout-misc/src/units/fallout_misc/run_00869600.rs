@@ -172,7 +172,7 @@ pub fn fn_00869640(e: &mut Engine, this: Ptr<NiTArray>, index: u32, element: u32
     let max = u32::from(e.get(this, NiTArray::m_usMaxSize));
     if index >= max {
         let grow_by = u32::from(e.get(this, NiTArray::m_usGrowBy));
-        fn_008696e0(e, this, grow_by.wrapping_add(index));
+        e.call(0x0086_96e0, &args![this, grow_by.wrapping_add(index)]);
     }
     e.call(ARRAY_SET_AT, &args![this, index, element]);
     index
@@ -192,7 +192,7 @@ pub fn fn_00869680(e: &mut Engine, this: Ptr<NiTArray>, index: u32, element: Ptr
             &args![this, grow_by.wrapping_add(index)],
         );
     }
-    fn_00869870(e, this, index, element);
+    e.call(0x0086_9870, &args![this, index, element]);
     index
 }
 
@@ -237,7 +237,7 @@ pub fn fn_008696e0(e: &mut Engine, this: Ptr<NiTArray>, new_max: u32) {
     e.set(this, NiTArray::m_usMaxSize, new_max as u16);
     if new_max != 0 {
         let max = u32::from(e.get(this, NiTArray::m_usMaxSize));
-        let base = fn_00869840(e, max);
+        let base = e.call(0x0086_9840, &args![max]).u32();
         e.set(this, NiTArray::m_pBase, base);
         let mut index = 0u16;
         while index < e.get(this, NiTArray::m_usSize) {
@@ -257,7 +257,7 @@ pub fn fn_008696e0(e: &mut Engine, this: Ptr<NiTArray>, new_max: u32) {
     } else {
         e.set(this, NiTArray::m_pBase, 0);
     }
-    fn_008696c0(e, old);
+    e.call(0x0086_96c0, &args![old]);
 }
 
 // Translated from 00869840 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -332,7 +332,7 @@ fn construct_array(
     max_size: u32,
     grow_by: u32,
     vtable: u32,
-    allocate: fn(&mut Engine, u32) -> u32,
+    allocate: u32,
 ) -> Ptr<NiTArray> {
     e.mem.set_u32(this.addr(), vtable);
     e.set(this, NiTArray::m_usMaxSize, max_size as u16);
@@ -341,7 +341,7 @@ fn construct_array(
     e.set(this, NiTArray::m_usESize, 0);
     if e.get(this, NiTArray::m_usMaxSize) != 0 {
         let max = u32::from(e.get(this, NiTArray::m_usMaxSize));
-        let base = allocate(e, max);
+        let base = e.call(allocate, &args![max]).u32();
         e.set(this, NiTArray::m_pBase, base);
     } else {
         e.set(this, NiTArray::m_pBase, 0);
@@ -358,7 +358,7 @@ fn allocate_pointer_array(e: &mut Engine, count: u32) -> u32 {
 fn destruct_array(e: &mut Engine, this: Ptr, vtable: u32) {
     e.mem.set_u32(this.addr(), vtable);
     let base = e.mem.u32(this.addr().wrapping_add(4));
-    fn_008696c0(e, base);
+    e.call(0x0086_96c0, &args![base]);
 }
 
 // Translated from 00869a40 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -384,7 +384,7 @@ pub fn fn_00869aa0(
         max_size,
         grow_by,
         ARRAY_VTABLE_REFERENCES,
-        fn_00869840,
+        0x00869840,
     )
 }
 
@@ -410,7 +410,7 @@ pub fn fn_00869bf0(
         max_size,
         grow_by,
         ARRAY_VTABLE_BIPED_ANIMS,
-        fn_00869840,
+        0x00869840,
     )
 }
 
@@ -436,7 +436,7 @@ pub fn fn_00869d40(
         max_size,
         grow_by,
         ARRAY_VTABLE_ANIMATIONS,
-        fn_00869840,
+        0x00869840,
     )
 }
 
@@ -466,7 +466,7 @@ pub fn fn_00869e90(
         max_size,
         grow_by,
         ARRAY_VTABLE_TEMP_EFFECTS,
-        allocate_pointer_array,
+        0x005e0ba0,
     )
 }
 
@@ -707,8 +707,8 @@ fn deactivate(e: &mut Engine) {
 /// The shared body of the eight scalar deleting destructors: `destroy` on
 /// `this`, then `operator delete` (`00401030`) on flag bit 0. Answers
 /// `this`.
-fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine, Ptr)) -> Ptr {
-    destroy(e, this);
+fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: u32) -> Ptr {
+    e.call(destroy, &args![this]);
     if flags & 1 != 0 {
         e.call(MEMORY_FREE, &args![this]);
     }
@@ -719,56 +719,56 @@ fn scalar_delete(e: &mut Engine, this: Ptr, flags: u32, destroy: fn(&mut Engine,
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869a20`, then
 /// deleted on flag bit 0.
 pub fn fn_008699f0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869a20)
+    scalar_delete(e, this, flags, 0x00869a20)
 }
 
 // Translated from 00869a70 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869a40`, then
 /// deleted on flag bit 0.
 pub fn fn_00869a70(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869a40)
+    scalar_delete(e, this, flags, 0x00869a40)
 }
 
 // Translated from 00869b40 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869b70`, then
 /// deleted on flag bit 0.
 pub fn fn_00869b40(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869b70)
+    scalar_delete(e, this, flags, 0x00869b70)
 }
 
 // Translated from 00869bc0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869b90`, then
 /// deleted on flag bit 0.
 pub fn fn_00869bc0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869b90)
+    scalar_delete(e, this, flags, 0x00869b90)
 }
 
 // Translated from 00869c90 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869cc0`, then
 /// deleted on flag bit 0.
 pub fn fn_00869c90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869cc0)
+    scalar_delete(e, this, flags, 0x00869cc0)
 }
 
 // Translated from 00869d10 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869ce0`, then
 /// deleted on flag bit 0.
 pub fn fn_00869d10(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869ce0)
+    scalar_delete(e, this, flags, 0x00869ce0)
 }
 
 // Translated from 00869de0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869e10`, then
 /// deleted on flag bit 0.
 pub fn fn_00869de0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869e10)
+    scalar_delete(e, this, flags, 0x00869e10)
 }
 
 // Translated from 00869e60 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Scalar deleting destructor (`thiscall`, `RET 4`): `00869e30`, then
 /// deleted on flag bit 0.
 pub fn fn_00869e60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    scalar_delete(e, this, flags, fn_00869e30)
+    scalar_delete(e, this, flags, 0x00869e30)
 }
 
 /// The callees of the shut-down callback `00869f30`, in its order.

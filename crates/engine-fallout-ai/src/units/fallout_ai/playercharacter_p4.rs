@@ -575,7 +575,7 @@ fn force_next_update(e: &mut Engine, actor: u32) -> bool {
 /// with 0).
 pub fn fn_00967aa0(e: &mut Engine) {
     let this = player(e);
-    fn_00967ac0(e, this, 0);
+    e.call(0x00967ac0, &args![this, 0u32]);
 }
 
 // Translated from 00967ac0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -732,7 +732,7 @@ pub fn fn_00967da0(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
         created = e.call(CREATE_COMBAT_GROUP, &args![manager]).u32();
         e.call(GROUP_COPY_TARGETS, &args![created, group]);
     }
-    let group_total = fn_00968650(e, Ptr::new(manager));
+    let group_total = e.call(0x00968650, &args![manager]).u32();
     for group_index in 0..group_total {
         let other = fn_00968670(e, Ptr::new(manager), group_index);
         if other == 0 || other == group || other == created {
@@ -816,7 +816,7 @@ pub fn fn_00967da0(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
             }
             let mut target_index = 0u32;
             while target_index < e.call(GROUP_TARGET_COUNT, &args![other]).u32() {
-                let target = fn_00968630(e, Ptr::new(other), target_index);
+                let target = e.call(0x00968630, &args![other, target_index]).u32();
                 if target != 0
                     && force_next_update(e, target)
                     && !e.call(IS_ANGRY_WITH_PLAYER, &args![target]).bool()
@@ -894,7 +894,7 @@ pub fn fn_00967da0(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
             member_index += 1;
         }
         while e.call(GROUP_TARGET_COUNT, &args![group]).u32() != 0 {
-            let target = fn_00968630(e, Ptr::new(group), 0);
+            let target = e.call(0x00968630, &args![group, 0u32]).u32();
             e.call(GROUP_REMOVE_TARGET, &args![group, target]);
         }
     }
@@ -954,8 +954,8 @@ pub fn fn_00967da0(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
 /// The actor of target `index` of a combat group: the first word of the
 /// 0x68-byte `CombatTarget` at `index` of the group's `TargetArray` (+8).
 pub fn fn_00968630(e: &mut Engine, this: Ptr, index: u32) -> u32 {
-    let target = fn_0096a2b0(e, this.byte_add(8), index);
-    e.mem.u32(target.addr())
+    let target = e.call(0x0096a2b0, &args![this.byte_add(8), index]).u32();
+    e.mem.u32(target)
 }
 
 // Translated from 00968650 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1237,7 +1237,8 @@ pub fn fn_00968f90(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
     let list = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, item));
     let extra = if list != 0 { node_item(e, list) } else { 0 };
     let form = typed_call!(leaf::FAMILY, 0x0044_ddc0, leaf::word_at_8(e, item));
-    player_character_remove_rock_it_ammo(e, this, form, extra, 1, 1)
+    e.call(0x00968be0, &args![this, form, extra, 1u32, 1u32])
+        .u32()
 }
 
 // Translated from 00969040 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1267,7 +1268,7 @@ pub fn player_character_clear_rock_it_ammo(e: &mut Engine, this: Ptr<PlayerChara
         index += 1;
     }
     e.call(ARRAY_CLEAR, &args![array, 1u32]);
-    player_character_reset_rock_it_ammo_weight(e, this, 0);
+    e.call(0x00969110, &args![this, 0u32]);
 }
 
 // Translated from 00969110 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1313,7 +1314,7 @@ pub fn player_character_return_rock_it_ammo(e: &mut Engine, this: Ptr<PlayerChar
         index += 1;
     }
     e.call(ARRAY_CLEAR, &args![array, 1u32]);
-    player_character_reset_rock_it_ammo_weight(e, this, 0);
+    e.call(0x00969110, &args![this, 0u32]);
 }
 
 /// The package set-up the two package starters share: a package of type
@@ -1476,12 +1477,12 @@ pub fn fn_009698a0(e: &mut Engine, this: Ptr<PlayerCharacter>) -> u32 {
     let cached = e.get(this, PlayerCharacter::pClosestAudioMarkerInfo);
     if !cached.is_null() && e.mem.u32(cached.addr() + 4) != 0 {
         let info = e.mem.u32(cached.addr() + 4);
-        return fn_00969910(e, Ptr::new(info));
+        return e.call(0x00969910, &args![info]).u32();
     }
-    let closest = Ptr::<()>::new(fn_00969930(e, this));
+    let closest = Ptr::<()>::new(e.call(0x00969930, &args![this]).u32());
     if !closest.is_null() && e.mem.u32(closest.addr() + 4) != 0 {
         let info = e.mem.u32(closest.addr() + 4);
-        return fn_00969910(e, Ptr::new(info));
+        return e.call(0x00969910, &args![info]).u32();
     }
     0
 }
@@ -1616,11 +1617,11 @@ pub fn fn_00969b40(e: &mut Engine, _this: Ptr) -> i32 {
 /// and `00969b40` is above zero, else it clears the start second and the
 /// flag and answers false.
 pub fn fn_00969b80(e: &mut Engine, this: Ptr) -> bool {
-    if e.global::<u8>(TIMER_ACTIVE_FLAG) != 0 && fn_00969b40(e, this) > 0 {
+    if e.global::<u8>(TIMER_ACTIVE_FLAG) != 0 && e.call(0x00969b40, &args![this]).i32() > 0 {
         return true;
     }
-    fn_00969b00(e, this);
-    fn_00969ae0(e, this);
+    e.call(0x00969b00, &args![this]);
+    e.call(0x00969ae0, &args![this]);
     false
 }
 
@@ -1692,7 +1693,7 @@ pub fn player_character_update_hardcore_mode(e: &mut Engine, this: Ptr<PlayerCha
     let now: f32 = e.global(NOW_VALUE_4A);
     e.set_global(NOW_VALUE_49, now);
     if e.global::<f32>(LAST_VALUE_49) as f64 == e.global::<f64>(DOUBLE_ZERO)
-        || fn_00969e70(e, this) != 0
+        || e.call(0x00969e70, &args![this]).u8() != 0
     {
         let value: f32 = e.global(NOW_VALUE_49);
         e.set_global(LAST_VALUE_49, value);
@@ -1871,7 +1872,7 @@ pub fn fn_00969fa0(e: &mut Engine, this: Ptr<PlayerCharacter>) {
 /// Constructor: runs the base initialiser `0096a390(size)` and installs the
 /// vtable `0108b474`. Returns `this`.
 pub fn fn_0096a280(e: &mut Engine, this: Ptr, size: u32) -> Ptr {
-    fn_0096a390(e, this, size);
+    e.call(0x0096a390, &args![this, size]);
     e.mem.set_u32(this.addr(), VTABLE_0096A280);
     this
 }
@@ -1880,7 +1881,7 @@ pub fn fn_0096a280(e: &mut Engine, this: Ptr, size: u32) -> Ptr {
 /// The address of element `index` of a `BSSimpleArray` of 0x68-byte
 /// elements (`0096a330`).
 pub fn fn_0096a2b0(e: &mut Engine, this: Ptr, index: u32) -> Ptr {
-    Ptr::new(fn_0096a330(e, this, index))
+    Ptr::new(e.call(0x0096a330, &args![this, index]).u32())
 }
 
 // Translated from 0096a2d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1898,7 +1899,7 @@ pub fn fn_0096a2d0(e: &mut Engine, this: Ptr) -> Ptr {
 /// PDB): runs the destructor `0096a4b0`; when bit 0 of `flags` is set, frees
 /// the object (`00401030`). Returns `this`.
 pub fn fn_0096a300(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0096a4b0(e, this);
+    e.call(0x0096a4b0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_OBJECT, &args![this]);
     }
@@ -1986,7 +1987,7 @@ pub fn fn_0096a400(e: &mut Engine, this: Ptr, position: Ptr, key: Ptr, value: Pt
 pub fn fn_0096a4b0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), MAP_VTABLE);
     e.call(HASH_TABLE_EMPTY, &args![this]);
-    fn_0096a510(e, this);
+    e.call(0x0096a510, &args![this]);
 }
 
 // Translated from 0096a510 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2054,7 +2055,7 @@ pub fn fn_0096a610(e: &mut Engine, this: Ptr, value: u32) {
 /// Constructor: runs `0096a7b0(first, second)` and installs vtable
 /// `0108b4dc`. Returns `this`.
 pub fn fn_0096a640(e: &mut Engine, this: Ptr, first: u32, second: u32) -> Ptr {
-    fn_0096a7b0(e, this, first, second);
+    e.call(0x0096a7b0, &args![this, first, second]);
     e.mem.set_u32(this.addr(), TABLE_ARRAY_DERIVED_VTABLE);
     this
 }
@@ -2064,7 +2065,7 @@ pub fn fn_0096a640(e: &mut Engine, this: Ptr, first: u32, second: u32) -> Ptr {
 /// (Xbox PDB): runs the hash table base destructor `0096a510`; when bit 0 of
 /// `flags` is set, frees the object (`00401030`). Returns `this`.
 pub fn fn_0096a670(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0096a510(e, this);
+    e.call(0x0096a510, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_OBJECT, &args![this]);
     }
@@ -2076,7 +2077,7 @@ pub fn fn_0096a670(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// runs the destructor `0096a5a0`; when bit 0 of `flags` is set, frees the
 /// object (`00401030`). Returns `this`.
 pub fn fn_0096a6a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0096a5a0(e, this);
+    e.call(0x0096a5a0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_OBJECT, &args![this]);
     }
@@ -2088,7 +2089,7 @@ pub fn fn_0096a6a0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// the destructor `0096a5f0`; when bit 0 of `flags` is set, frees the object
 /// (`00401030`). Returns `this`.
 pub fn fn_0096a6d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0096a5f0(e, this);
+    e.call(0x0096a5f0, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE_OBJECT, &args![this]);
     }

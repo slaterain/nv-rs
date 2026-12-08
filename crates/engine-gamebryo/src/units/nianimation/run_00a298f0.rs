@@ -265,13 +265,9 @@ fn key_array_bytes(count: u32, size: u32) -> u32 {
         .unwrap_or(u32::MAX)
 }
 
-/// How the keys of a create function are read.
-enum KeyReader {
-    /// A reader of another unit, called by address (`thiscall` on the key, the stream).
-    Call(u32),
-    /// A reader of this unit.
-    Direct(fn(&mut Engine, Ptr, Ptr)),
-}
+/// How the keys of a create function are read: the key reader, called by address (`thiscall` on the
+/// key, the stream).
+type KeyReader = u32;
 
 /// The create functions' shared body: `count` keys of `size` bytes from the memory manager
 /// (the count in the word before them; null when the allocation fails), built by the array
@@ -305,12 +301,7 @@ fn create_keys(
     };
     let mut key = keys;
     for _ in 0..count {
-        match reader {
-            KeyReader::Call(read) => {
-                e.call(read, &args![key, stream]);
-            }
-            KeyReader::Direct(read) => read(e, Ptr::new(key), stream),
-        }
+        e.call(reader, &args![key, stream]);
         key = key.wrapping_add(size);
     }
     keys
@@ -497,14 +488,7 @@ pub fn fn_00a29f00(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// the Euler rotation keys' create function: `count` keys of 0x48 bytes built by `00a29a70`
 /// and read by `00a29f00`. Answers the keys.
 pub fn fn_00a2a070(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
-    create_keys(
-        e,
-        stream,
-        count,
-        0x48,
-        Some(0x00a2_9a70),
-        KeyReader::Direct(fn_00a29f00),
-    )
+    create_keys(e, stream, count, 0x48, Some(0x00a2_9a70), 0x00a2_9f00)
 }
 
 // Translated from 00a2a200 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -563,7 +547,7 @@ pub fn fn_00a2a560(e: &mut Engine, time: f32, first: Ptr, second: Ptr, result: P
 /// Unnamed in the engine map (a function Ghidra did not create; `cdecl`, (stream, count)):
 /// the 8-byte float keys' create function: `count` keys read by `00a26eb0`. Answers the keys.
 pub fn fn_00a2a5a0(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
-    create_keys(e, stream, count, 8, None, KeyReader::Call(READ_FLOAT_KEY))
+    create_keys(e, stream, count, 8, None, READ_FLOAT_KEY)
 }
 
 // Translated from 00a2a600 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -608,7 +592,7 @@ pub fn fn_00a2a7f0(e: &mut Engine, time: f32, first: Ptr, second: Ptr, result: P
 /// the 16-byte position keys' create function: `count` keys read by `00a27430`. Answers the
 /// keys.
 pub fn fn_00a2a8e0(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
-    create_keys(e, stream, count, 0x10, None, KeyReader::Call(READ_POS_KEY))
+    create_keys(e, stream, count, 0x10, None, READ_POS_KEY)
 }
 
 // Translated from 00a2ab90 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -629,14 +613,7 @@ pub fn fn_00a2ab90(e: &mut Engine, time: f32, first: Ptr, second: Ptr, result: P
 /// the 20-byte keys' create function: `count` keys built by `00a2bdb0` and read by
 /// `00a29640`. Answers the keys.
 pub fn fn_00a2abc0(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
-    create_keys(
-        e,
-        stream,
-        count,
-        0x14,
-        Some(0x00a2_bdb0),
-        KeyReader::Call(READ_KEY_00A29640),
-    )
+    create_keys(e, stream, count, 0x14, Some(0x00a2_bdb0), READ_KEY_00A29640)
 }
 
 // Translated from 00a2b1d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -764,13 +741,9 @@ pub fn fn_00a2b410(e: &mut Engine, keys: Ptr, count: u32, _unused_2: u32) {
                 x87_store32(x87_sub(x87_load32(w2), x87_m32(e.mem.u32(k1 + 0xc)))),
             ];
             let reflected = put3(e, local, z);
-            fn_00a2b1d0(
-                e,
-                Ptr::new(k0),
-                Ptr::new(reflected),
-                Ptr::new(k1 + 4),
-                one_value,
-                one_value,
+            e.call(
+                0x00a2_b1d0,
+                &args![k0, reflected, k1 + 4, one_value, one_value],
             );
             if last > 1 {
                 let mut value = base + 4;
@@ -784,13 +757,15 @@ pub fn fn_00a2b410(e: &mut Engine, keys: Ptr, count: u32, _unused_2: u32) {
                         x87_load32(e.mem.u32(key)),
                         x87_m32(e.mem.u32(value.wrapping_sub(4))),
                     ));
-                    fn_00a2b1d0(
-                        e,
-                        Ptr::new(key),
-                        Ptr::new(value),
-                        Ptr::new(value + 0x98),
-                        f32::from_bits(x87_store32(x87_load32(span_previous))),
-                        f32::from_bits(x87_store32(x87_load32(span_next))),
+                    e.call(
+                        0x00a2_b1d0,
+                        &args![
+                            key,
+                            value,
+                            value + 0x98,
+                            f32::from_bits(x87_store32(x87_load32(span_previous))),
+                            f32::from_bits(x87_store32(x87_load32(span_next)))
+                        ],
                     );
                     value += 0x4c;
                 }
@@ -808,13 +783,9 @@ pub fn fn_00a2b410(e: &mut Engine, keys: Ptr, count: u32, _unused_2: u32) {
                 x87_store32(x87_sub(x87_load32(m2), x87_m32(e.mem.u32(prior + 8)))),
             ];
             let reflected = put3(e, local, y);
-            fn_00a2b1d0(
-                e,
-                Ptr::new(kl),
-                Ptr::new(prior),
-                Ptr::new(reflected),
-                one_value,
-                one_value,
+            e.call(
+                0x00a2_b1d0,
+                &args![kl, prior, reflected, one_value, one_value],
             );
         }
     });
@@ -894,7 +865,7 @@ pub fn fn_00a2b980(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// the TCB position keys' create function: `count` keys of 0x4c bytes read by `00a2b980`.
 /// Answers the keys.
 pub fn fn_00a2bb00(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
-    create_keys(e, stream, count, 0x4c, None, KeyReader::Direct(fn_00a2b980))
+    create_keys(e, stream, count, 0x4c, None, 0x00a2_b980)
 }
 
 // Translated from 00a2bc60 (PC disassembly, FalloutNV.exe 1.4.0.525)
@@ -1333,7 +1304,7 @@ pub fn fn_00a29fe0(e: &mut Engine, stream: Ptr, key: Ptr) {
 pub fn fn_00a2a0e0(e: &mut Engine, stream: Ptr, keys: Ptr, count: u32) {
     let mut key = keys.addr();
     for _ in 0..count {
-        fn_00a29fe0(e, stream, Ptr::new(key));
+        e.call(0x00a2_9fe0, &args![stream, key]);
         key = key.wrapping_add(0x48);
     }
 }
@@ -1341,7 +1312,7 @@ pub fn fn_00a2a0e0(e: &mut Engine, stream: Ptr, keys: Ptr, count: u32) {
 // Translated from 00a2a1a0 (PC disassembly, FalloutNV.exe 1.4.0.525)
 /// Unnamed in the engine map (a function Ghidra did not create; a jump to `00a299c0`).
 pub fn fn_00a2a1a0(e: &mut Engine, first: Ptr, second: Ptr) -> u32 {
-    fn_00a299c0(e, first, second)
+    e.call(0x00a2_99c0, &args![first, second]).u32()
 }
 
 // Translated from 00a2a1b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1362,7 +1333,7 @@ pub fn fn_00a2a320(e: &mut Engine, stream: Ptr, count: u32) -> u32 {
         count,
         0x14,
         Some(COLOR_KEY_CONSTRUCT),
-        KeyReader::Call(READ_KEY_00A29640),
+        READ_KEY_00A29640,
     )
 }
 
@@ -1380,15 +1351,7 @@ pub fn fn_00a2a390(e: &mut Engine, time: f32, keys_at: Ptr, count_at: Ptr) -> bo
         Some(COLOR_KEY_CONSTRUCT),
         16,
         &mut |e, time, old, count, value| {
-            fn_00a298f0(
-                e,
-                Ptr::new(value),
-                f32::from_bits(time),
-                Ptr::new(old),
-                1,
-                count,
-                0x14,
-            );
+            e.call(0x00a2_98f0, &args![value, time, old, 1u32, count, 0x14u32]);
         },
     )
 }
@@ -1676,8 +1639,8 @@ pub fn fn_00a2b6d0(e: &mut Engine, keys: Ptr, count: u32) -> f32 {
                     let scale = e.mem.u32(CURVE_STEP);
                     let u = st(x87_mul(f64::from(step), x87_m32(scale)));
                     let u = f32::from_bits(x87_quiet_bits(u));
-                    fn_00a2b050(e, u, Ptr::new(key), next, Ptr::new(first));
-                    fn_00a2b130(e, u, Ptr::new(key), next, Ptr::new(second));
+                    e.call(0x00a2_b050, &args![u, key, next, first]);
+                    e.call(0x00a2_b130, &args![u, key, next, second]);
                     let ld = |e: &Engine, at: u32| x87_load32(e.mem.u32(at));
                     let (p0, p1, p2) = (ld(e, first), ld(e, first + 4), ld(e, first + 8));
                     let (q0, q1, q2) = (ld(e, second), ld(e, second + 4), ld(e, second + 8));
@@ -1741,7 +1704,7 @@ pub fn fn_00a2b850(e: &mut Engine, time: f32, keys_at: Ptr, count_at: Ptr) -> bo
     }
     let keys = e.mem.u32(keys_at.addr());
     let count = e.mem.u32(count_at.addr());
-    fn_00a2b410(e, Ptr::new(keys), count, 0x4c);
+    e.call(0x00a2_b410, &args![keys, count, 0x4cu32]);
     true
 }
 
@@ -1764,7 +1727,7 @@ pub fn fn_00a2ba10(e: &mut Engine, stream: Ptr, key: Ptr) {
 pub fn fn_00a2bb60(e: &mut Engine, stream: Ptr, keys: Ptr, count: u32) {
     let mut key = keys.addr();
     for _ in 0..count {
-        fn_00a2ba10(e, stream, Ptr::new(key));
+        e.call(0x00a2_ba10, &args![stream, key]);
         key = key.wrapping_add(0x4c);
     }
 }

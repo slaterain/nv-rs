@@ -43,11 +43,18 @@ use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn, Engine};
 
 pub mod bool_keys;
+pub mod colour_keys;
+pub mod euler_keys;
 pub mod float_keys;
+pub mod key_math;
+pub mod key_ops;
+pub mod key_tables;
 pub mod pos_keys;
 pub mod quaternion;
 pub mod rot_keys;
+pub mod run_00a2bde0;
 pub mod search;
+pub mod tcb_keys;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(27);
@@ -144,7 +151,7 @@ pub(crate) fn runs_in_place(e: &mut Engine, addr: u32, words: &[u32]) -> bool {
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut funcs = vec![
         entry!(0x00a6_db50, quaternion::from_floats(Ptr<NiQuaternion>, f32, f32, f32, f32) -> Ptr<NiQuaternion>),
         entry!(0x00a6_dbd0, quaternion::negate(Ptr<NiQuaternion>, Ptr<NiQuaternion>) -> Ptr<NiQuaternion>),
         entry!(0x00a6_dc30, quaternion::counter_warp(f32, f32) -> f64),
@@ -178,5 +185,63 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00a6_dc00, quaternion::unit_inverse(Ptr<NiQuaternion>, Ptr<NiQuaternion>) -> Ptr<NiQuaternion>),
         entry!(0x00a2_bcf0, quaternion::product(Ptr<NiQuaternion>, Ptr<NiQuaternion>, Ptr<NiQuaternion>) -> Ptr<NiQuaternion>),
         entry!(0x00a3_9120, quaternion::scaled(Ptr<NiQuaternion>, Ptr<NiQuaternion>, f32) -> Ptr<NiQuaternion>),
-    ]
+        // The unit at 00a298f0: the key tables' registrations, the Euler and colour keys, the key
+        // arrays' operations and the TCB position keys' maths.
+        entry!(0x00a2_98f0, colour_keys::colour_value(Ptr, f32, Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x00a2_99c0, colour_keys::equal_20(Ptr, Ptr) -> u32),
+        entry!(0x00a2_99f0, key_tables::register_colour_key_tables() -> u32),
+        entry!(0x00a2_9a70, euler_keys::construct(Ptr) -> Ptr),
+        entry!(0x00a2_9ad0, euler_keys::release(Ptr)),
+        entry!(0x00a2_9c20, euler_keys::keys_equal(Ptr, Ptr) -> bool),
+        entry!(0x00a2_9cf0, euler_keys::copy(Ptr, Ptr)),
+        entry!(0x00a2_9db0, euler_keys::array(u32) -> u32),
+        entry!(0x00a2_9e00, euler_keys::fill(Ptr)),
+        entry!(0x00a2_9e40, euler_keys::insert(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_9f00, euler_keys::load(Ptr, Ptr)),
+        entry!(0x00a2_9fe0, euler_keys::save_key(Ptr, Ptr)),
+        entry!(0x00a2_a070, euler_keys::create(Ptr, u32) -> u32),
+        entry!(0x00a2_a0e0, euler_keys::save_keys(Ptr, Ptr, u32)),
+        entry!(0x00a2_a110, key_tables::register_euler_key_tables() -> u32),
+        entry!(0x00a2_a1a0, colour_keys::equal_20_jump(Ptr, Ptr) -> u32),
+        entry!(0x00a2_a1b0, colour_keys::array(u32) -> u32),
+        entry!(0x00a2_a200, key_math::quat_lerp(f32, Ptr, Ptr, Ptr)),
+        entry!(0x00a2_a320, colour_keys::create(Ptr, u32) -> u32),
+        entry!(0x00a2_a390, colour_keys::insert(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_a4d0, key_tables::register_20_byte_key_tables() -> u32),
+        entry!(0x00a2_a5a0, key_ops::create_float_keys(Ptr, u32) -> u32),
+        entry!(0x00a2_a600, key_ops::delete_keys(u32)),
+        entry!(0x00a2_a620, key_ops::insert_float_key(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_a720, key_tables::register_float_key_tables() -> u32),
+        entry!(0x00a2_a7b0, key_ops::copy_position_key(Ptr, Ptr)),
+        entry!(0x00a2_a7e0, key_ops::equal_position_keys(Ptr, Ptr) -> u32),
+        entry!(0x00a2_a890, key_math::position_derivative(u32, Ptr, Ptr, Ptr)),
+        entry!(0x00a2_a8e0, key_ops::create_position_keys(Ptr, u32) -> u32),
+        entry!(0x00a2_a940, key_ops::insert_position_key(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_aa50, key_tables::store_position_key_row(u32, u32)),
+        entry!(0x00a2_aab0, key_tables::register_position_key_tables() -> u32),
+        entry!(0x00a2_ab10, key_ops::copy_key20(Ptr, Ptr)),
+        entry!(0x00a2_ab40, key_ops::array_rotation_keys(u32) -> u32),
+        entry!(0x00a2_abc0, key_ops::create_rotation_keys(Ptr, u32) -> u32),
+        entry!(0x00a2_ac30, key_ops::insert_rotation_key(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_ad80, key_tables::register_rotation_key_tables() -> u32),
+        entry!(0x00a2_ae10, key_ops::copy_tcb_position_key(Ptr, Ptr)),
+        entry!(0x00a2_ae90, key_ops::equal_tcb_position_keys(Ptr, Ptr) -> u32),
+        entry!(0x00a2_af30, key_ops::array_tcb_position_keys(u32) -> u32),
+        entry!(0x00a2_b050, tcb_keys::first_derivative(f32, Ptr, u32, Ptr)),
+        entry!(0x00a2_b130, tcb_keys::second_derivative(f32, Ptr, u32, Ptr)),
+        entry!(0x00a2_b1d0, tcb_keys::tangents(Ptr, Ptr, Ptr, f32, f32)),
+        entry!(0x00a2_b410, tcb_keys::fill(Ptr, u32, u32)),
+        entry!(0x00a2_b6d0, tcb_keys::curve_measure(Ptr, u32) -> f32),
+        entry!(0x00a2_b850, tcb_keys::insert(f32, Ptr, Ptr) -> bool),
+        entry!(0x00a2_b980, key_ops::load_tcb_position_key(Ptr, Ptr)),
+        entry!(0x00a2_ba10, key_ops::save_tcb_position_key(Ptr, Ptr)),
+        entry!(0x00a2_baa0, key_tables::store_tcb_position_key_row(u32, u32)),
+        entry!(0x00a2_bb00, key_ops::create_tcb_position_keys(Ptr, u32) -> u32),
+        entry!(0x00a2_bb60, key_ops::save_tcb_position_keys(Ptr, Ptr, u32)),
+        entry!(0x00a2_bb90, key_tables::register_tcb_position_key_tables() -> u32),
+        entry!(0x00a2_bbf0, key_ops::copy_tcb_rotation_key(Ptr, Ptr)),
+        entry!(0x00a2_bc90, key_math::scaled_quaternion(Ptr, f32, Ptr) -> Ptr),
+    ];
+    funcs.extend(run_00a2bde0::funcs());
+    funcs
 }

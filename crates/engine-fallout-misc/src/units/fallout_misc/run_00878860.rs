@@ -140,7 +140,7 @@ pub fn fn_00878860(e: &mut Engine, name: u32) {
         e.call(PIXEL_FORMAT_CONSTRUCT, &args![format]);
         let device = e.call(RENDERER_DEVICE, &args![renderer]).u32();
         let holder = e.vcall(renderer, 0xd4, &args![]).u32();
-        let source = fn_00878f20(e, Ptr::new(holder));
+        let source = e.call(0x0087_8f20, &args![holder]).u32();
         for word in 0..PIXEL_FORMAT_WORDS {
             let value = e.mem.u32(source.wrapping_add(4 * word));
             e.mem.set_u32(format + 4 * word, value);

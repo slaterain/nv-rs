@@ -197,7 +197,7 @@ pub fn magic_caster_cast_ability(e: &mut Engine, this: Ptr, spell: u32, flag: u8
             spell.wrapping_add(0x18)
         };
         e.vcall(this.addr(), 0x40, &args![item]);
-        magic_caster_find_targets(e, this, 0.0, 0, flag, 1.0, 0);
+        e.call(0x0081_5d00, &args![this, 0.0f32, 0u32, flag, 1.0f32, 0u32]);
     }
 }
 
@@ -219,7 +219,10 @@ pub fn magic_caster_cast_spell_immediate(
     }
     e.vcall(this.addr(), 0x40, &args![spell]);
     let effectiveness = f32::from_bits(x87_quiet_bits(effectiveness.to_bits()));
-    magic_caster_find_targets(e, this, 0.0, 0, flag, effectiveness, hostile_only);
+    e.call(
+        0x0081_5d00,
+        &args![this, 0.0f32, 0u32, flag, effectiveness, hostile_only],
+    );
 }
 
 // Translated from 008157a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -234,7 +237,7 @@ pub fn magic_caster_transfer_disease(e: &mut Engine, this: Ptr, spell: u32, targ
             spell.wrapping_add(0x18)
         };
         e.vcall(this.addr(), 0x40, &args![item]);
-        magic_caster_find_targets(e, this, 0.0, 0, flag, 1.0, 0);
+        e.call(0x0081_5d00, &args![this, 0.0f32, 0u32, flag, 1.0f32, 0u32]);
     }
 }
 
@@ -253,7 +256,10 @@ pub fn magic_caster_cast_worn_enchantment(
         return;
     }
     e.vcall(this.addr(), 0x40, &args![enchantment]);
-    magic_caster_find_targets(e, this, 0.0, source, flag, 1.0, 0);
+    e.call(
+        0x0081_5d00,
+        &args![this, 0.0f32, source, flag, 1.0f32, 0u32],
+    );
 }
 
 // Translated from 00815b00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -264,7 +270,7 @@ pub fn magic_caster_cast_worn_enchantment(
 /// releases the spell's actor-value effect model when the node was stopped,
 /// and clears the current spell and desired target.
 pub fn magic_caster_interrupt_cast(e: &mut Engine, this: Ptr) {
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let mut stopped = false;
     if actor != 0 {
         let caster = actor.wrapping_add(0x88);
@@ -283,7 +289,7 @@ pub fn magic_caster_interrupt_cast(e: &mut Engine, this: Ptr) {
     if e.vcall(this.addr(), 0x34, &[]).u32() == 0 {
         return;
     }
-    fn_00818af0(e, this, 7, TEXT_CANNOT_CAST);
+    e.call(0x0081_8af0, &args![this, 7u32, TEXT_CANNOT_CAST]);
     let spell = e.vcall(this.addr(), 0x34, &[]).u32();
     e.vcall(this.addr(), 0x24, &args![spell, 0u32]);
     if stopped {
@@ -313,7 +319,9 @@ pub fn magic_caster_target_self(e: &mut Engine, this: Ptr, effect: u32) -> bool 
     let x = e.global::<u32>(DEFAULT_POINT);
     let y = e.global::<u32>(DEFAULT_POINT + 4);
     let z = e.global::<u32>(DEFAULT_POINT + 8);
-    fn_00817940(e, this, target, x, y, z, spell, effect, 0) as u8 != 0
+    e.call(0x0081_7940, &args![this, target, x, y, z, spell, effect, 0])
+        .u32() as u8
+        != 0
 }
 
 // Translated from 00815cd0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -446,9 +454,9 @@ pub fn magic_caster_find_targets(
     if spell == 0 {
         return;
     }
-    fn_00818af0(e, this, 4, TEXT_FIND_TARGETS);
+    e.call(0x0081_8af0, &args![this, 4u32, TEXT_FIND_TARGETS]);
     let caster_ref = e.vcall(this.addr(), 0x2c, &[]).u32();
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let mut touch_target = 0u32;
     let is_alchemy = e.vcall(spell, 0x18, &[]).u32() == 7;
     let poison = is_alchemy
@@ -761,7 +769,12 @@ pub fn magic_caster_find_targets(
                         let x = e.global::<u32>(DEFAULT_POINT);
                         let y = e.global::<u32>(DEFAULT_POINT + 4);
                         let z = e.global::<u32>(DEFAULT_POINT + 8);
-                        if fn_00817940(e, this, touch_target, x, y, z, spell, active, 0) as u8 != 0
+                        if e.call(
+                            0x0081_7940,
+                            &args![this, touch_target, x, y, z, spell, active, 0],
+                        )
+                        .u32() as u8
+                            != 0
                         {
                             hit = true;
                         }
@@ -893,7 +906,7 @@ pub fn magic_caster_find_targets(
         }
         e.vcall(this.addr(), 0x40, &args![0u32]);
         e.vcall(this.addr(), 0x48, &args![0u32]);
-        fn_00818af0(e, this, 0, 0);
+        e.call(0x0081_8af0, &args![this, 0u32, 0]);
         if is_alchemy && actor != 0 {
             let alchemy = dynamic_cast(e, spell, TYPE_MAGIC_ITEM, TYPE_ALCHEMY_ITEM);
             if alchemy != 0 {
@@ -1019,7 +1032,7 @@ pub fn fn_00818af0(e: &mut Engine, this: Ptr, state: u32, _unused_2: u32) {
 /// `NonActorMagicCaster` holds (slot +0x2C of its part at +0xC); 0
 /// otherwise.
 pub fn magic_caster_get_magic_caster_form_id(e: &mut Engine, this: Ptr) -> u32 {
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let non_actor = dynamic_cast(
         e,
         this.addr(),
@@ -1963,7 +1976,7 @@ fn setting_load(e: &mut Engine, setting: u32) -> f64 {
 // Translated from 00815380 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `MagicCaster::StartCast` (Xbox PDB): [`magic_caster_release_cast`] with 0.
 pub fn magic_caster_start_cast(e: &mut Engine, this: Ptr) {
-    magic_caster_release_cast(e, this, 0);
+    e.call(0x0081_5870, &args![this, 0u32]);
 }
 
 // Translated from 008153a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1990,7 +2003,7 @@ pub fn magic_caster_cast_spell(
     if e.call(SPELL_DISABLED, &args![spell.wrapping_add(0xc)])
         .bool()
     {
-        fn_00818af0(e, this, 5, TEXT_SPELL_DISABLED);
+        e.call(0x0081_8af0, &args![this, 5u32, TEXT_SPELL_DISABLED]);
         return false;
     }
     match e.vcall(spell, 0x18, &[]).u32() {
@@ -2011,7 +2024,7 @@ pub fn magic_caster_cast_spell(
         }
         _ => {
             if e.vcall(base, 0x34, &[]).u32() != 0 {
-                fn_00818af0(e, this, 6, TEXT_ALREADY_CASTING);
+                e.call(0x0081_8af0, &args![this, 6u32, TEXT_ALREADY_CASTING]);
                 return false;
             }
             e.vcall(base, 0x40, &args![spell]);
@@ -2040,7 +2053,7 @@ pub fn magic_caster_cast_addiction(e: &mut Engine, this: Ptr, spell: u32, flag: 
             0
         };
         e.vcall(this.addr(), 0x40, &args![item]);
-        magic_caster_find_targets(e, this, 0.0, 0, flag, 1.0, 0);
+        e.call(0x0081_5d00, &args![this, 0.0f32, 0u32, flag, 1.0f32, 0u32]);
     }
 }
 
@@ -2054,7 +2067,7 @@ pub fn magic_caster_cast_radiation(e: &mut Engine, this: Ptr, spell: u32, flag: 
         0
     };
     e.vcall(this.addr(), 0x40, &args![item]);
-    magic_caster_find_targets(e, this, 0.0, 0, flag, 1.0, 0);
+    e.call(0x0081_5d00, &args![this, 0.0f32, 0u32, flag, 1.0f32, 0u32]);
 }
 
 // Translated from 00815870 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2083,10 +2096,13 @@ pub fn magic_caster_release_cast(e: &mut Engine, this: Ptr, source: u32) -> bool
         e.mem.set_u32(word, 0);
         let spell = e.vcall(base, 0x34, &[]).u32();
         if e.vcall(base, 0x28, &args![spell, value, word, 0u32]).bool() {
-            fn_00818af0(e, this, 3, TEXT_RELEASE_CAST);
+            e.call(0x0081_8af0, &args![this, 3u32, TEXT_RELEASE_CAST]);
             let spell = e.vcall(base, 0x34, &[]).u32();
             let amount = f32::from_bits(x87_quiet_bits(e.mem.u32(value)));
-            magic_caster_find_targets(e, this, amount, source, 0, 1.0, 0);
+            e.call(
+                0x0081_5d00,
+                &args![this, amount, source, 0u32, 1.0f32, 0u32],
+            );
             e.vcall(base, 0x24, &args![spell, 1u32]);
             let light = e.mem.u32(base.wrapping_add(4));
             if light != 0 {
@@ -2095,7 +2111,7 @@ pub fn magic_caster_release_cast(e: &mut Engine, this: Ptr, source: u32) -> bool
             }
             return true;
         }
-        let actor = magic_caster_get_caster_as_actor(e, this).addr();
+        let actor = e.call(0x0081_5410, &args![this]).u32();
         let spell = e.vcall(base, 0x34, &[]).u32();
         let effect = e.call(GET_AV_EFFECT, &args![spell, 0u32]).u32();
         if actor != 0 && effect != 0 {
@@ -2126,7 +2142,7 @@ pub fn magic_caster_release_cast(e: &mut Engine, this: Ptr, source: u32) -> bool
             e.call(SHOW_MESSAGE, &args![text, 0u32, 0u32, 0u32, time, 0u32]);
         }
         let text = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, name));
-        fn_00818af0(e, this, 7, text);
+        e.call(0x0081_8af0, &args![this, 7u32, text]);
         let spell = e.vcall(base, 0x34, &[]).u32();
         e.vcall(base, 0x24, &args![spell, 0u32]);
         e.vcall(base, 0x40, &args![0u32]);
@@ -2172,7 +2188,7 @@ pub fn magic_caster_find_targets_in_area(
     }
     let factor = x87_mul(setting_load(e, AREA_FACTOR), x87_m32(scale.to_bits()));
     area = (ftol(e, factor) as i32).wrapping_mul(area);
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let mut already_found = e.mem.u8(found) != 0;
     e.with_stack(0x0c, |e, point| {
         let point = point.addr();
@@ -2208,7 +2224,9 @@ pub fn magic_caster_find_targets_in_area(
                             && e.call(ACTOR_EXCLUDED, &args![target_actor]).bool())
                         && (projectile == 0
                             || e.vcall(projectile, 0x318, &args![target, effect]).bool())
-                        && fn_00817940(e, this, target, x, y, z, spell, effect, 1) as u8 != 0
+                        && e.call(0x0081_7940, &args![this, target, x, y, z, spell, effect, 1])
+                            .u32() as u8
+                            != 0
                     {
                         if projectile != 0 {
                             e.vcall(projectile, 0x308, &args![target, effect]);
@@ -2291,7 +2309,7 @@ pub fn magic_caster_find_targets_ov2(
         let found = list.wrapping_add(8);
         e.call(LOCAL_LIST_CONSTRUCT, &args![list]);
         e.call(LOCAL_LIST_REMOVE_ALL, &args![list]);
-        fn_00818ce0(e, this, spell, 2, x, y, z, list);
+        e.call(0x0081_8ce0, &args![this, spell, 2u32, x, y, z, list]);
         e.mem.set_u8(found, 0);
         while entry != 0 {
             let item_slot = typed_call!(
@@ -2319,10 +2337,13 @@ pub fn magic_caster_find_targets_ov2(
                     };
                     if accepted {
                         let target = e.vcall(reference, 0x19c, &[]).u32();
-                        if fn_00817940(e, this, target, x, y, z, spell, effect, 0) as u8 != 0 {
+                        if e.call(0x0081_7940, &args![this, target, x, y, z, spell, effect, 0])
+                            .u32() as u8
+                            != 0
+                        {
                             let caster = e.call(PROJECTILE_CASTER, &args![projectile]).u32();
                             let actor = if caster != 0 {
-                                magic_caster_get_caster_as_actor(e, Ptr::new(caster)).addr()
+                                e.call(0x0081_5410, &args![caster]).u32()
                             } else {
                                 0
                             };
@@ -2349,20 +2370,22 @@ pub fn magic_caster_find_targets_ov2(
                 } else {
                     0
                 };
-                magic_caster_find_targets_in_area(
-                    e,
-                    this,
-                    spell,
-                    effect,
-                    location,
-                    x,
-                    y,
-                    z,
-                    target,
-                    projectile,
-                    list,
-                    found,
-                    f32::from_bits(x87_quiet_bits(scale.to_bits())),
+                e.call(
+                    0x0081_6f10,
+                    &args![
+                        this,
+                        spell,
+                        effect,
+                        location,
+                        x,
+                        y,
+                        z,
+                        target,
+                        projectile,
+                        list,
+                        found,
+                        f32::from_bits(x87_quiet_bits(scale.to_bits()))
+                    ],
                 );
                 if effect != 0 {
                     e.vcall(effect, 0, &args![1u32]);
@@ -2385,18 +2408,20 @@ pub fn magic_caster_find_targets_ov2(
             .u32();
         if !no_explosion {
             if area_effect != 0 {
-                magic_caster_do_explosion(
-                    e,
-                    this,
-                    x,
-                    y,
-                    z,
-                    location,
-                    spell,
-                    area_effect,
-                    list,
-                    f32::from_bits(x87_quiet_bits(effectiveness.to_bits())),
-                    f32::from_bits(x87_quiet_bits(scale.to_bits())),
+                e.call(
+                    0x0081_7b90,
+                    &args![
+                        this,
+                        x,
+                        y,
+                        z,
+                        location,
+                        spell,
+                        area_effect,
+                        list,
+                        f32::from_bits(x87_quiet_bits(effectiveness.to_bits())),
+                        f32::from_bits(x87_quiet_bits(scale.to_bits()))
+                    ],
                 );
             } else if reference != 0 && e.vcall(reference, 0x100, &[]).bool() && costliest != 0 {
                 let setting = e.call(EFFECT_ITEM_SETTING, &args![costliest]).u32();
@@ -2408,18 +2433,12 @@ pub fn magic_caster_find_targets_ov2(
                     } else {
                         0
                     };
-                    if magic_caster_check_will_kill(e, this, target, spell) {
+                    if e.call(0x0081_7970, &args![this, target, spell]).bool() {
                         let cost =
                             x87_store32(e.call(EFFECT_ITEM_GET_RAW_COST, &args![costliest]).f64());
-                        magic_caster_explode_actor(
-                            e,
-                            this,
-                            reference,
-                            x,
-                            y,
-                            z,
-                            costliest,
-                            f32::from_bits(cost),
+                        e.call(
+                            0x0081_8310,
+                            &args![this, reference, x, y, z, costliest, cost],
                         );
                     }
                 }
@@ -2481,7 +2500,7 @@ fn consider_touch_candidate(
 /// (`009a6ae0`) nearer than the best so far. Answers the best's magic target (+0x94), or
 /// null. (An inner walk over a list the exe starts empty is translated as the exe has it.)
 pub fn magic_caster_get_touch_target(e: &mut Engine, this: Ptr) -> u32 {
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let reach = if actor != 0 {
         let own = e.vcall(actor, 0x380, &[]).f64();
         let scale = e.call(GET_SCALE, &args![actor]).f64();
@@ -2605,7 +2624,7 @@ pub fn magic_caster_check_will_kill(e: &mut Engine, this: Ptr, target: u32, spel
     {
         return false;
     }
-    let caster_actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let caster_actor = e.call(0x0081_5410, &args![this]).u32();
     let actor = e.vcall(target, 4, &[]).u32();
     let health = x87_store32(e.call(ACTOR_HEALTH, &args![actor]).f64());
     let mut node = e.vcall(target, 8, &[]).u32();
@@ -2787,7 +2806,7 @@ pub fn magic_caster_do_explosion(
         e.call(AABB_PHANTOM_CONSTRUCT, &args![phantom, info]);
         let world = e.call(CELL_HAVOK_WORLD, &args![cell]).u32();
         e.call(WORLD_OBJECT_ADD, &args![phantom, world]);
-        let bodies = fn_00818110(e, Ptr::new(phantom));
+        let bodies = e.call(0x0081_8110, &args![phantom]).u32();
         let mut index = 0i32;
         while index
             < typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, bodies))
@@ -2798,12 +2817,12 @@ pub fn magic_caster_do_explosion(
             let item = e.mem.u32(entry);
             let body = e.call(ENTRY_REFERENCE, &args![item]).u32();
             if body != 0 {
-                fn_00818150(e, this, body, x, y, z, effect, f32::from_bits(cost));
+                e.call(0x0081_8150, &args![this, body, x, y, z, effect, cost]);
             }
             index = index.wrapping_add(1);
         }
         e.call(PHANTOM_REMOVE, &args![phantom]);
-        let caster_actor = magic_caster_get_caster_as_actor(e, this).addr();
+        let caster_actor = e.call(0x0081_5410, &args![this]).u32();
         let mut node = list;
         while node != 0 {
             let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
@@ -2862,8 +2881,8 @@ fn explode_if_killed(
     } else {
         0
     };
-    if magic_caster_check_will_kill(e, this, target, spell) {
-        magic_caster_explode_actor(e, this, actor, x, y, z, effect, f32::from_bits(cost));
+    if e.call(0x0081_7970, &args![this, target, spell]).bool() {
+        e.call(0x0081_8310, &args![this, actor, x, y, z, effect, cost]);
     }
 }
 
@@ -2982,7 +3001,7 @@ pub fn fn_00818150(
         e.call(MASS_VECTOR, &args![factor, mass]);
         e.call(VECTOR_MULTIPLY, &args![impulse, factor]);
         e.call(HKP_ENTITY_ACTIVATE, &args![body]);
-        hkp_rigid_body_apply_linear_impulse(e, Ptr::new(body), impulse);
+        e.call(0x0081_82d0, &args![body, impulse]);
     });
 }
 
@@ -3079,7 +3098,7 @@ pub fn magic_caster_explode_actor(
                 &args![actor, x, y, z, x87_quiet_bits(force)],
             );
         } else if x87_load32(force) > e.mem.f64(ZERO) {
-            let caster_actor = magic_caster_get_caster_as_actor(e, this).addr();
+            let caster_actor = e.call(0x0081_5410, &args![this]).u32();
             if caster_actor != 0 {
                 let offset = at(0x40);
                 let origin = at(0x34);
@@ -3149,7 +3168,7 @@ pub fn magic_caster_fire_projectile(e: &mut Engine, this: Ptr) {
         return;
     }
     let reference = e.vcall(base, 0x2c, &[]).u32();
-    let actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let actor = e.call(0x0081_5410, &args![this]).u32();
     let target = if e.vcall(base, 0x44, &[]).u32() != 0 {
         let desired = e.vcall(base, 0x44, &[]).u32();
         e.vcall(desired, 4, &[]).u32()
@@ -3301,7 +3320,7 @@ pub fn fn_00818b10(e: &mut Engine, this: Ptr, time: f32) {
         return;
     }
     let light = e.mem.u32(base.wrapping_add(4));
-    if fn_00818ba0(e, Ptr::new(light)) {
+    if e.call(0x0081_8ba0, &args![light]).bool() {
         return;
     }
     let light = e.mem.u32(base.wrapping_add(4));
@@ -3412,7 +3431,7 @@ pub fn fn_00818ce0(
     let spell_item = dynamic_cast(e, spell, TYPE_MAGIC_ITEM, TYPE_SPELL_ITEM);
     let no_sight = spell_item != 0 && e.call(SPELL_HAS_FLAG, &args![spell_item, 0x10u32]).bool();
     let radius = x87_store32(x87_mul(setting_load(e, AREA_FACTOR), f64::from(largest)));
-    let caster_actor = magic_caster_get_caster_as_actor(e, this).addr();
+    let caster_actor = e.call(0x0081_5410, &args![this]).u32();
     let actors = e.call(HIGH_ACTORS, &args![PROCESS_LISTS]).u32();
     e.with_stack(0x10, |e, locals| {
         let point = locals.addr();
@@ -3433,8 +3452,7 @@ pub fn fn_00818ce0(
                     // not below.
                     if x87_load32(radius) >= x87_load32(distance)
                         && !(actor != 0 && e.call(ACTOR_EXCLUDED, &args![actor]).bool())
-                        && (no_sight
-                            || magic_caster_run_explosion_los_pick(e, this, x, y, z, actor))
+                        && (no_sight || e.call(0x0081_90d0, &args![this, x, y, z, actor]).bool())
                     {
                         e.mem.set_u32(slot, actor);
                         e.call(LIST_ADD, &args![list, slot]);
@@ -3458,7 +3476,7 @@ pub fn fn_00818ce0(
             return;
         }
         let player = e.mem.u32(PLAYER);
-        if no_sight || magic_caster_run_explosion_los_pick(e, this, x, y, z, player) {
+        if no_sight || e.call(0x0081_90d0, &args![this, x, y, z, player]).bool() {
             let player = e.mem.u32(PLAYER);
             e.mem.set_u32(slot, player);
             e.call(LIST_ADD, &args![list, slot]);

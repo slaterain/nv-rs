@@ -50,6 +50,7 @@ use layout::{
     Sphere, TeleportPath,
 };
 use navmesh_bounds::NavMeshBounds;
+use navmeshrender::NavMeshRender;
 use raycast::{PathingSearchRayCast, RayCastPath, RayCastPathRequest};
 use smoother_pov::{walk_arc_entry, walk_arc_fits_entry};
 
@@ -96,7 +97,9 @@ pub mod navmesh_bounds;
 pub mod navmesh_members;
 pub mod navmesh_misc;
 pub mod navmesh_records;
+pub mod navmesh_search;
 pub mod navmeshmath;
+pub mod navmeshrender;
 pub mod navsearch;
 pub mod ni_pointer_map;
 pub mod obstacle;
@@ -2427,6 +2430,81 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x006b_f170, obstacle_geometry::record_index(Ptr, u16) -> u32),
         entry!(0x006b_f1d0, obstacle_geometry::record_is_settled(Ptr, Ptr) -> bool),
         entry!(0x006b_f220, obstacle_geometry::on_listed_triangle(Ptr, Ptr) -> bool),
+        // The navmesh renderer (navmeshrender.rs): its constructors and destructors, drawing
+        // switches, triangle helpers, maps and arrays, and the draw-only navmesh builder.
+        entry!(0x006a_2920, navmeshrender::init_sdm()),
+        entry!(0x006a_29a0, navmeshrender::shutdown()),
+        entry!(0x006a_29f0, navmeshrender::render_scalar_deleting_dtor(Ptr<NavMeshRender>, u32) -> Ptr<NavMeshRender>),
+        entry!(0x006a_2a20, navmeshrender::nav_mesh_render_new(Ptr<NavMeshRender>) -> Ptr<NavMeshRender>),
+        entry!(0x006a_3580, navmeshrender::render_dtor(Ptr<NavMeshRender>)),
+        entry!(0x006a_36e0, navmeshrender::set_draw(Ptr<NavMeshRender>, u8)),
+        entry!(0x006a_37a0, navmeshrender::add_draw_only_nav_meshes(Ptr<NavMeshRender>, Ptr, bool)),
+        entry!(0x006a_5af0, navmeshrender::cover_height(u32) -> f32),
+        entry!(0x006a_5b30, navmeshrender::triangle_vertices(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x006a_5b70, navmeshrender::triangle_links(Ptr, Ptr, Ptr, Ptr)),
+        entry!(0x006a_5bb0, navmeshrender::remove_draw_only_nav_meshes(Ptr<NavMeshRender>, Ptr)),
+        entry!(0x006a_5ca0, navmeshrender::redraw(Ptr<NavMeshRender>)),
+        entry!(0x006a_5da0, navmeshrender::triangle_style(Ptr<NavMeshRender>, Ptr) -> u32),
+        entry!(0x006a_5ee0, navmeshrender::set_transparent_overlay(Ptr<NavMeshRender>, bool)),
+        entry!(0x006a_61b0, navmeshrender::detach_geometry(Ptr<NavMeshRender>)),
+        entry!(0x006a_6290, navmeshrender::nav_mesh_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_62c0, navmeshrender::cell_map_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_62f0, navmeshrender::byte_array_at(Ptr, u32) -> u32),
+        entry!(0x006a_6310, navmeshrender::nav_mesh_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6340, navmeshrender::cell_map_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6370, navmeshrender::nav_mesh_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_6450, navmeshrender::nav_mesh_map_dtor(Ptr)),
+        entry!(0x006a_64e0, navmeshrender::cell_map_base_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_6550, navmeshrender::cell_map_dtor(Ptr)),
+        entry!(0x006a_65e0, navmeshrender::point_array_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_6610, navmeshrender::colour_array_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_6640, navmeshrender::colour_array_dtor(Ptr)),
+        entry!(0x006a_6660, navmeshrender::colour_array_set_size(Ptr, u32, bool)),
+        entry!(0x006a_67a0, navmeshrender::byte_array_new(Ptr, u32) -> Ptr),
+        entry!(0x006a_67d0, navmeshrender::byte_array_dtor(Ptr)),
+        entry!(0x006a_67f0, navmeshrender::nav_mesh_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6820, navmeshrender::cell_map_base_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6850, navmeshrender::colour_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_6880, navmeshrender::byte_array_scalar_deleting_dtor(Ptr, u32) -> Ptr),
+        entry!(0x006a_69b0, navmeshrender::colour_array_base_new(Ptr, u32, u32)),
+        entry!(0x006a_78f0, navmesh_search::center_radius(Ptr) -> f32),
+        entry!(0x006a_7910, navmesh_search::request_center(Ptr, Ptr) -> Ptr),
+        entry!(0x006a_7940, navmesh_search::can_swim(Ptr) -> u8),
+        entry!(0x006a_7960, navmesh_search::can_fly(Ptr) -> u8),
+        entry!(0x006a_7980, navmesh_search::try_curved_path(Ptr) -> u8),
+        entry!(0x006a_79a0, navmesh_search::ignore_locks(Ptr) -> u8),
+        entry!(0x006a_7d30, navmesh_search::set_max_fitness(Ptr<navmesh_search::NavMeshSearch>, f32)),
+        entry!(0x006a_7f60, navmesh_search::static_avoid_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006a_7f90, navmesh_search::static_avoid_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006a_7fe0, navmesh_search::static_avoid_array_deleting_dtor(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006a_8380, navmesh_search::node_heap_new(Ptr) -> Ptr),
+        entry!(0x006a_8490, navmesh_search::unlink_node(Ptr<AStarQueue>, Ptr<navmesh_search::AStarNode>)),
+        entry!(0x006a_84e0, navmesh_search::queue_clear(Ptr<AStarQueue>)),
+        entry!(0x006a_8660, navmesh_search::queue_pop(Ptr<AStarQueue>) -> Ptr<navmesh_search::AStarNode>),
+        entry!(0x006a_8700, navmesh_search::node_new(Ptr<navmesh_search::AStarNode>) -> Ptr<navmesh_search::AStarNode>),
+        entry!(0x006a_85b0, navmesh_search::node_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006a_85d0, navmesh_search::node_array_deleting_dtor(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006a_8600, navmesh_search::scrap_array_dtor(Ptr<SimpleArray>)),
+        entry!(0x006a_89d0, navmesh_search::scrap_array_deleting_dtor(Ptr<SimpleArray>, u32) -> Ptr<SimpleArray>),
+        entry!(0x006a_7bc0, navmesh_search::search_dtor(Ptr<navmesh_search::NavMeshSearch>)),
+        entry!(0x006a_7fb0, navmesh_search::search_deleting_dtor(Ptr<navmesh_search::NavMeshSearch>, u32) -> Ptr<navmesh_search::NavMeshSearch>),
+        entry!(0x006a_6b00, navmesh_search::nav_search_dtor(Ptr<navmesh_search::NavMeshSearch>)),
+        entry!(0x006a_6ad0, navmesh_search::nav_search_deleting_dtor(Ptr<navmesh_search::NavMeshSearch>, u32) -> Ptr<navmesh_search::NavMeshSearch>),
+        entry!(0x006a_8530, navmesh_search::scrap_array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006a_8a00, navmesh_search::array_new(Ptr<SimpleArray>) -> Ptr<SimpleArray>),
+        entry!(0x006a_83a0, navmesh_search::node_allocate(Ptr) -> Ptr<navmesh_search::AStarNode>),
+        entry!(0x006a_83f0, navmesh_search::queue_add_node(Ptr<AStarQueue>, Ptr<navmesh_search::AStarNode>)),
+        entry!(0x006a_7c40, navmesh_search::search_reset(Ptr<navmesh_search::NavMeshSearch>)),
+        entry!(0x006a_7c90, navmesh_search::add_start_node(Ptr<navmesh_search::NavMeshSearch>, u32, Ptr, f32) -> Ptr<navmesh_search::AStarNode>),
+        entry!(0x006a_7e00, navmesh_search::get_or_create_node(Ptr<navmesh_search::NavMeshSearch>, u32, f32, Ptr) -> u32),
+        entry!(0x006a_7d60, navmesh_search::search(Ptr<navmesh_search::NavMeshSearch>, Ptr, Ptr, bool) -> bool),
+        entry!(0x006a_8010, navmesh_search::search_loop(Ptr<navmesh_search::NavMeshSearch>) -> Ptr<navmesh_search::AStarNode>),
+        entry!(0x006a_8290, navmesh_search::build_path(Ptr<navmesh_search::NavMeshSearch>, Ptr<navmesh_search::AStarNode>, Ptr, Ptr) -> bool),
+        entry!(0x006a_8750, navmesh_search::node_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x006a_8890, navmesh_search::link_array_set_size(Ptr<SimpleArray>, u32, u8)),
+        entry!(0x006a_6ef0, navmesh_search::set_node_data(Ptr<navmesh_search::NavMeshSearch>, Ptr<navmesh_search::AStarNode>, Ptr, u16)),
+        entry!(0x006a_6fa0, navmesh_search::get_node_connections(Ptr<navmesh_search::NavMeshSearch>, Ptr<navmesh_search::AStarNode>, Ptr) -> bool),
+        entry!(0x006a_6b70, navmesh_search::run_search(Ptr<navmesh_search::NavMeshSearch>, Ptr, Ptr, Ptr, Ptr, Ptr, Ptr) -> bool),
     ]
 }
 

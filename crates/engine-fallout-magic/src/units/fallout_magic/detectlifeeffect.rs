@@ -34,7 +34,7 @@ const CLEAR_0080CEC0: u32 = 0x0080_cec0;
 /// `DetectLifeEffect::__scalar_deleting_destructor` (Xbox PDB): the destructor
 /// (`fn_0080cd90`), then `operator delete` when bit 0 of `flags` is set; returns `this`.
 pub fn detect_life_effect_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> u32 {
-    fn_0080cd90(e, this);
+    e.call(0x0080_cd90, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }

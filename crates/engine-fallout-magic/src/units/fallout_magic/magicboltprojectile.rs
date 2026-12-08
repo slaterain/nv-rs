@@ -713,8 +713,8 @@ pub fn magic_bolt_projectile_constructor(
     }
     e.call(SOUND_HANDLE_CONSTRUCT, &args![base.wrapping_add(0xc8)]);
     let value = setting_int(e, GLOBAL_SETTING);
-    fn_00811e00(e, value);
-    fn_008133d0(e, this, 0);
+    e.call(0x0081_1e00, &args![value]);
+    e.call(0x0081_33d0, &args![this, 0u32]);
     let form = e.call(BASE_FORM, &args![this]).u32();
     let speed = e.call(PROJECTILE_SPEED, &args![form]).f64();
     let scale = e.call(SETTING_VALUE, &args![SPEED_SETTING]).u32();
@@ -745,14 +745,14 @@ pub fn magic_bolt_projectile_constructor(
         let cloned = e.call(MAGIC_PROJECTILE_CLONE_3D, &args![form]).u32();
         e.call(POINTER_CONSTRUCT, &args![clone, cloned]);
         e.call(POINTER_ASSIGN, &args![clone, 0u32]);
-        magic_bolt_projectile_init_3d(e, this);
+        e.call(0x0081_2220, &args![this]);
         let node = typed_call!(
             leaf::FAMILY,
             0x0055_9450,
             leaf::word_at_0(e, base.wrapping_add(0xb4))
         );
         e.call(SET_3D, &args![this, node]);
-        fn_00813f30(e, this);
+        e.call(0x0081_3f30, &args![this]);
         e.with_stack(0x10, |e, velocity| {
             let lowest = x87_store32(-x87_load32(e.mem.u32(FLOAT_MAX)));
             e.call(
@@ -764,7 +764,7 @@ pub fn magic_bolt_projectile_constructor(
         });
         let cell = e.call(PARENT_CELL, &args![this]).u32();
         e.call(CELL_ADD_REFERENCE, &args![cell, this, 0u32]);
-        fn_008133d0(e, this, 0);
+        e.call(0x0081_33d0, &args![this, 0u32]);
         let form = e.call(BASE_FORM, &args![this]).u32();
         if e.call(PROJECTILE_FLIGHT_SOUND, &args![form]).u32() != 0 {
             let form = e.call(BASE_FORM, &args![this]).u32();
@@ -869,7 +869,7 @@ pub fn magic_bolt_projectile_destructor(e: &mut Engine, this: Ptr) {
         }
         let segment = e.mem.u32(base.wrapping_add(0xb0));
         if segment != 0 {
-            fn_00812170(e, Ptr::new(segment), 1);
+            e.call(0x0081_2170, &args![segment, 1u32]);
         }
         e.mem.set_u32(base.wrapping_add(0xb0), next);
     }
@@ -890,7 +890,7 @@ pub fn magic_bolt_projectile_destructor(e: &mut Engine, this: Ptr) {
 /// `RET 4`): [`fn_008121a0`], then `operator delete` when bit 0 of the flags is set.
 /// Returns `this`.
 pub fn fn_00812170(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008121a0(e, this);
+    e.call(0x0081_21a0, &args![this]);
     if flags & 1 != 0 {
         e.call(DEALLOCATE, &args![this]);
     }
@@ -1154,11 +1154,7 @@ pub fn magic_bolt_projectile_post_process(e: &mut Engine, this: Ptr) -> bool {
                 0x0068_15c0,
                 leaf::same_word(e, controller_position)
             );
-            bhk_character_controller_get_position(
-                e,
-                Ptr::new(controller),
-                Ptr::new(controller_position),
-            );
+            e.call(0x0081_2b00, &args![controller, controller_position]);
             e.call(
                 POINT_DIFFERENCE,
                 &args![controller_position, difference, start],
@@ -1190,8 +1186,8 @@ fn controller_position(e: &mut Engine, this: Ptr, out: u32) {
     let words = read_point(e, DEFAULT_POINT);
     write_point(e, out, words);
     if e.call(GET_CHAR_CONTROLLER, &args![this]).u32() != 0 {
-        let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-        bhk_character_controller_get_position(e, controller, Ptr::new(out));
+        let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr::<()>();
+        e.call(0x0081_2b00, &args![controller, out]);
     }
 }
 
@@ -1221,7 +1217,7 @@ fn update_main_shader(
             0x0055_9450,
             leaf::word_at_0(e, base.wrapping_add(0xa8))
         );
-        let per = fn_008133b0(e, Ptr::new(shader));
+        let per = e.call(0x0081_33b0, &args![shader]).f64();
         // FCOMP / TEST AH,5 / JP: on when strictly below.
         x87_mul(per, f64::from(count)) < reach
     } else {
@@ -1313,7 +1309,7 @@ pub fn fn_00812b60(e: &mut Engine, this: Ptr, time: f32) {
         0x0055_9450,
         leaf::word_at_0(e, base.wrapping_add(0xa8))
     );
-    let finished = if fn_00813370(e, Ptr::new(shader)) {
+    let finished = if e.call(0x0081_3370, &args![shader]).bool() {
         true
     } else {
         if e.mem.u32(base.wrapping_add(0xac)) != 1 {
@@ -1397,10 +1393,10 @@ fn update_segments(e: &mut Engine, this: Ptr, time: f32) {
     let mut previous = 0u32;
     let mut segment = e.mem.u32(base.wrapping_add(0xb0));
     while segment != 0 {
-        fn_00812700(e, this, time, segment);
+        e.call(0x0081_2700, &args![this, time, segment]);
         let next = e.mem.u32(segment.wrapping_add(0x1c));
         let shader = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, segment));
-        if fn_00813370(e, Ptr::new(shader)) {
+        if e.call(0x0081_3370, &args![shader]).bool() {
             let node = typed_call!(
                 leaf::FAMILY,
                 0x0055_9450,
@@ -1424,7 +1420,7 @@ fn update_segments(e: &mut Engine, this: Ptr, time: f32) {
             for offset in [4u32, 0, 0x14, 0x18] {
                 e.call(POINTER_ASSIGN, &args![segment.wrapping_add(offset), 0u32]);
             }
-            fn_00812170(e, Ptr::new(segment), 1);
+            e.call(0x0081_2170, &args![segment, 1u32]);
         } else {
             previous = segment;
         }
@@ -1467,8 +1463,8 @@ fn aim_bolt(e: &mut Engine, this: Ptr, time: f32, head: [u32; 3]) {
             e.call(NODE_SET_ROTATE, &args![node, matrix]);
         } else if e.call(GET_CHAR_CONTROLLER, &args![this]).u32() != 0 {
             typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, other));
-            let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-            bhk_character_controller_get_position(e, controller, Ptr::new(other));
+            let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr::<()>();
+            e.call(0x0081_2b00, &args![controller, other]);
             let out = e
                 .call(POINT_DIFFERENCE, &args![start, difference, other])
                 .u32();
@@ -1480,7 +1476,7 @@ fn aim_bolt(e: &mut Engine, this: Ptr, time: f32, head: [u32; 3]) {
                 leaf::word_at_0(e, base.wrapping_add(0xa8))
             );
             if e.call(SHADER_DONE, &args![shader]).bool() {
-                fn_008133d0(e, this, 2);
+                e.call(0x0081_33d0, &args![this, 2u32]);
                 flag_controller_filter(e, this);
             }
         }
@@ -1551,7 +1547,7 @@ pub fn fn_008133f0(
         }
         flag_controller_filter(e, this);
     }
-    fn_008133d0(e, this, 1);
+    e.call(0x0081_33d0, &args![this, 1u32]);
     let flag = flag != 0;
     // The point argument lives in the caller's stack; the difference below takes its
     // address.
@@ -1707,8 +1703,8 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
     }
     let position = e.with_stack(0x0c, |e, out| {
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, out));
-        let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr();
-        bhk_character_controller_get_position(e, controller, out);
+        let controller = e.call(GET_CHAR_CONTROLLER, &args![this]).ptr::<()>();
+        e.call(0x0081_2b00, &args![controller, out]);
         read_point(e, out.addr())
     });
     let current = e.mem.u32(base.wrapping_add(0xc4));
@@ -1733,7 +1729,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
     }
     let block = e.call(ALLOCATE, &args![0x20u32]).u32();
     let segment = if block != 0 {
-        fn_00813ea0(e, Ptr::new(block)).addr()
+        e.call(0x0081_3ea0, &args![block]).u32()
     } else {
         0
     };
@@ -1747,7 +1743,7 @@ pub fn fn_008139f0(e: &mut Engine, this: Ptr, target: u32, item: u32) {
     write_point(e, segment.wrapping_add(8), position);
     let first = e.mem.u32(base.wrapping_add(0xb0));
     e.mem.set_u32(segment.wrapping_add(0x1c), first);
-    fn_00812700(e, this, 0.0, segment);
+    e.call(0x0081_2700, &args![this, 0.0f32, segment]);
     e.mem.set_u32(base.wrapping_add(0xb0), segment);
 }
 
@@ -2053,7 +2049,7 @@ pub fn fn_00814870(e: &mut Engine, this: Ptr, buffer: u32, version: u32) {
     e.call(LOAD_DATA, &args![this, base.wrapping_add(0x88), 4u32]);
     let block = e.call(ALLOCATE, &args![0x24u32]).u32();
     let record = if block != 0 {
-        fn_00814aa0(e, Ptr::new(block)).addr()
+        e.call(0x0081_4aa0, &args![block]).u32()
     } else {
         0
     };
@@ -2152,7 +2148,7 @@ pub fn magic_bolt_projectile_init_load_game(e: &mut Engine, this: Ptr, buffer: u
             }
         }
     }
-    magic_bolt_projectile_init_3d(e, this);
+    e.call(0x0081_2220, &args![this]);
     let node = typed_call!(
         leaf::FAMILY,
         0x0055_9450,

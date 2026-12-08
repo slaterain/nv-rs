@@ -64,6 +64,7 @@ use crate::culling::layout::{NiAVObject, NiMatrix3, NiNode, NiPoint3, NiTransfor
 pub mod extra;
 pub mod layout;
 pub mod math;
+pub mod misc_018;
 pub mod ray;
 pub mod refs;
 pub mod saveload;
@@ -100,7 +101,7 @@ pub(crate) fn copy_words(e: &mut engine_core::Engine, from: u32, to: u32, count:
 /// The family's functions, by exe address.
 #[rustfmt::skip]
 fn funcs() -> Vec<(u32, AbiFn)> {
-    vec![
+    let mut funcs = vec![
         // The arithmetic.
         entry!(0x0062_c250, math::compose(Ptr<NiTransform>, Ptr<NiTransform>, Ptr<NiTransform>) -> Ptr<NiTransform>),
         entry!(0x004b_4880, math::invert_non_uniform(Ptr<NiTransform>, Ptr<NiTransform>)),
@@ -250,5 +251,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0085_3130, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
         // The same function at a second address: instruction for instruction the same body.
         entry!(0x00a1_e380, refs::map_lookup(Ptr, u32, Ptr<u32>) -> u8),
-    ]
+    ];
+    funcs.extend(misc_018::funcs());
+    funcs
 }

@@ -121,6 +121,8 @@ const SKIN_INSTANCE: u32 = 0x0043_fad0;
 const DYNAMIC_CAST: u32 = 0x0065_3270;
 /// `BSDismemberSkinInstance`'s `NiRTTI`.
 const DISMEMBER_SKIN_RTTI: u32 = 0x011f_49d8;
+/// `BSDismemberSkinInstance::SetBodyPartEnabled` (`005e4810`), overridable: called by address.
+const SET_BODY_PART_ENABLED: u32 = 0x005e_4810;
 
 const CHUNK_BPTN: u32 = u32::from_le_bytes(*b"BPTN");
 const CHUNK_PNAM: u32 = u32::from_le_bytes(*b"PNAM");
@@ -264,11 +266,11 @@ fn load_chunks(e: &mut Engine, base: u32, file: Ptr, buffers: &mut Vec<u32>) -> 
     }
     let data: Ptr<PartData> = Ptr::new(base + 0x5c);
     if e.call(IS_BYTE_SWAPPED, &args![file]).bool() {
-        fn_005e3fe0(e, data);
+        e.call(0x005e_3fe0, &args![data]);
     }
     e.call(CHUNK_DATA, &args![file, data, 0x54u32]);
     if e.call(IS_BYTE_SWAPPED, &args![file]).bool() {
-        fn_005e3fe0(e, data);
+        e.call(0x005e_3fe0, &args![data]);
     }
     let mut replaced = false;
     for field in [
@@ -382,18 +384,18 @@ fn set_limb(e: &mut Engine, part: u32, object: Ptr, part_enabled: u8, cap_enable
             .call(DYNAMIC_CAST, &args![DISMEMBER_SKIN_RTTI, skin])
             .u32();
         if dismember != 0 {
-            let dismember = Ptr::new(dismember);
-            bs_dismember_skin_instance_set_body_part_enabled(
-                e,
-                dismember,
-                part as u16,
-                part_enabled,
+            let dismember: Ptr = Ptr::new(dismember);
+            e.call(
+                SET_BODY_PART_ENABLED,
+                &args![dismember, u32::from(part as u16), u32::from(part_enabled)],
             );
-            bs_dismember_skin_instance_set_body_part_enabled(
-                e,
-                dismember,
-                part.wrapping_add(200) as u16,
-                cap_enabled,
+            e.call(
+                SET_BODY_PART_ENABLED,
+                &args![
+                    dismember,
+                    u32::from(part.wrapping_add(200) as u16),
+                    u32::from(cap_enabled)
+                ],
             );
         }
     }
@@ -453,7 +455,7 @@ pub fn bgs_body_part_scalar_deleting_destructor(
     this: Ptr<BGSBodyPart>,
     flags: u32,
 ) -> Ptr<BGSBodyPart> {
-    fn_005e3c60(e, this);
+    e.call(0x005e_3c60, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -530,6 +532,7 @@ mod tests {
         assert_eq!(
             calls,
             vec![
+                (0x005e_3c60, vec![p]),
                 (CLEAR_MODELS, vec![p]),
                 (MODEL_PSA_DESTRUCT, vec![p + 0x44]),
                 (MODEL_DESTRUCT, vec![p + 0x2c]),

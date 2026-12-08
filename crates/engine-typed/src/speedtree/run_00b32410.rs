@@ -108,7 +108,7 @@ fn vector_capacity(e: &Engine, vector: Ptr<StlVector>, element_size: i32) -> u32
 }
 
 /// Zeroes a vector's `first`, `last` and `end` pointers.
-fn clear_pointers(e: &mut Engine, vector: Ptr<StlVector>) {
+pub(super) fn clear_pointers(e: &mut Engine, vector: Ptr<StlVector>) {
     e.set(vector, StlVector::first, 0);
     e.set(vector, StlVector::last, 0);
     e.set(vector, StlVector::end, 0);
@@ -139,7 +139,7 @@ fn throw_bad_alloc(e: &mut Engine) -> ! {
 }
 
 /// Allocates `count * size` bytes via `operator new`, throwing `std::bad_alloc` on overflow.
-fn allocate_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
+pub(super) fn allocate_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
     if count != 0 && 0xffff_ffffu32 / count < size {
         throw_bad_alloc(e);
     }
@@ -147,12 +147,12 @@ fn allocate_elements(e: &mut Engine, count: u32, size: u32) -> u32 {
 }
 
 /// Calls `memmove_s(destination, bytes, source, bytes)`.
-fn move_bytes(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
+pub(super) fn move_bytes(e: &mut Engine, destination: u32, source: u32, bytes: u32) {
     e.call(MEMMOVE_S, &args![destination, bytes, source, bytes]);
 }
 
 /// Allocates a container proxy block and links it back to `this`.
-fn construct_proxy(e: &mut Engine, this: Ptr<StlVector>) {
+pub(super) fn construct_proxy(e: &mut Engine, this: Ptr<StlVector>) {
     let block = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
     let proxy = if block != 0 {
         e.mem.set_u32(block, this.addr());

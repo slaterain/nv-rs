@@ -48,7 +48,7 @@ pub fn fn_008656c0(e: &mut Engine, this: Ptr, bucket_count: u32) -> Ptr {
 /// Unnamed in the engine map: `008656c0(this, word)`, then the vtable
 /// `01082288`. Returns `this`.
 pub fn fn_00865660(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
-    fn_008656c0(e, this, word);
+    e.call(0x008656c0, &args![this, word]);
     e.mem.set_u32(this.addr(), 0x0108_2288);
     this
 }
@@ -57,7 +57,7 @@ pub fn fn_00865660(e: &mut Engine, this: Ptr, word: u32) -> Ptr {
 /// Unnamed in the engine map: `00865660(this, 0x25)`; `EAX` is whatever that
 /// returns (it returns `this`).
 pub fn fn_00865200(e: &mut Engine, this: Ptr) -> u32 {
-    fn_00865660(e, this, 0x25).addr()
+    e.call(0x00865660, &args![this, 0x25u32]).u32()
 }
 
 // Translated from 00865840 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -78,7 +78,7 @@ pub fn fn_00865840(e: &mut Engine, this: Ptr) -> u32 {
 pub fn fn_008657e0(e: &mut Engine, this: Ptr) -> u32 {
     e.mem.set_u32(this.addr(), 0x0108_2288);
     e.call(BASE_TEARDOWN, &args![this]);
-    fn_00865840(e, this)
+    e.call(0x00865840, &args![this]).u32()
 }
 
 // Translated from 008651d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -286,9 +286,9 @@ pub fn load_queued_sub_buffers(e: &mut Engine, this: Ptr, kind: i32) {
 /// Unnamed in the engine map: loads the queued sub-buffers of all three
 /// kinds (`00865390` with 0, 1, 2).
 pub fn fn_00865360(e: &mut Engine, this: Ptr) {
-    load_queued_sub_buffers(e, this, 0);
-    load_queued_sub_buffers(e, this, 1);
-    load_queued_sub_buffers(e, this, 2);
+    e.call(0x00865390, &args![this, 0u32]);
+    e.call(0x00865390, &args![this, 1u32]);
+    e.call(0x00865390, &args![this, 2u32]);
 }
 
 // Translated from 00865120 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -331,7 +331,7 @@ pub fn bgs_load_game_sub_buffer_save_game(e: &mut Engine, this: Ptr, save_buffer
         e.mem.u32(value.addr())
     });
     e.call(SAVE_GAME_VARIABLE_SIZED_VALUE, &args![save_buffer, size]);
-    append_bytes(e, save_buffer, Ptr::new(cursor), size, 1);
+    e.call(0x00865570, &args![save_buffer, cursor, size, 1u8]);
 }
 
 /// The body `00864f20` and `00865020` share: when `form` is a reference
@@ -361,7 +361,7 @@ fn save_reference_data(e: &mut Engine, this: Ptr, form: Ptr, save: u32) {
             );
             e.call(SAVE_FORM_BUFFER_SET_FORM, &args![buffer, form]);
             e.call(save, &args![reference, buffer]);
-            fn_00865120(e, this, buffer);
+            e.call(0x00865120, &args![this, buffer]);
             e.call(SAVE_FORM_BUFFER_DESTRUCT, &args![buffer]);
         });
     } else {
@@ -510,7 +510,7 @@ pub fn bgs_load_game_sub_buffer_load_animation(e: &mut Engine, this: Ptr, form: 
         is_player = 1;
         form = e.global::<u32>(PLAYER);
     }
-    let buffer = bgs_load_game_sub_buffer_create_load_form_buffer(e, this, form);
+    let buffer = e.call(0x00864e20, &args![this, form]).u32();
     if e.vcall(form, 0xf0, &args![]).bool() {
         if e.vcall(form, 0x100, &args![]).bool() {
             let animation = if form == e.global::<u32>(PLAYER) {
@@ -542,7 +542,7 @@ pub fn bgs_load_game_sub_buffer_load_animation(e: &mut Engine, this: Ptr, form: 
 /// without one, a reference that is no actor, or a form that is no
 /// reference. The buffer is deleted.
 pub fn bgs_load_game_sub_buffer_load_char_controller(e: &mut Engine, this: Ptr, form: u32) {
-    let buffer = bgs_load_game_sub_buffer_create_load_form_buffer(e, this, form);
+    let buffer = e.call(0x00864e20, &args![this, form]).u32();
     if e.vcall(form, 0xf0, &args![]).bool() {
         if e.vcall(form, 0xfc, &args![]).bool() {
             if e.call(GET_CHAR_CONTROLLER, &args![form]).u32() != 0 {
@@ -566,7 +566,7 @@ pub fn bgs_load_game_sub_buffer_load_char_controller(e: &mut Engine, this: Ptr, 
 /// (`00864e20`, `TESObjectREFR::LoadHavokData`); otherwise a warning. The
 /// buffer is deleted.
 pub fn bgs_load_game_sub_buffer_load_havok_data(e: &mut Engine, this: Ptr, form: u32) {
-    let buffer = bgs_load_game_sub_buffer_create_load_form_buffer(e, this, form);
+    let buffer = e.call(0x00864e20, &args![this, form]).u32();
     if e.vcall(form, 0xf0, &args![]).bool() {
         e.call(REFERENCE_LOAD_HAVOK_DATA, &args![form, buffer]);
     } else {
@@ -634,7 +634,7 @@ pub fn bgs_save_load_queued_sub_buffer_map_queue_sub_buffer(
 ) {
     e.with_stack(4, |e, sub_buffer| {
         e.call(SUB_BUFFER_CONSTRUCT, &args![sub_buffer]);
-        bgs_load_game_sub_buffer_load_game(e, sub_buffer, buffer);
+        e.call(0x008655a0, &args![sub_buffer, buffer]);
         if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, sub_buffer)) == 0 {
             return;
         }
@@ -680,7 +680,7 @@ pub fn bgs_load_game_sub_buffer_load_game(e: &mut Engine, this: Ptr, buffer: u32
 /// BGSLoadGameSubBuffer>`; `RET 4`): `008657e0`, then `operator delete` on
 /// flag bit 0. Answers `this`.
 pub fn fn_00865690(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_008657e0(e, this);
+    e.call(0x008657e0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -737,7 +737,7 @@ pub fn fn_00865890(e: &mut Engine, this: Ptr, item: u32) {
 /// map name; `RET 4`): `00865840`, then `operator delete` on flag bit 0.
 /// Answers `this`.
 pub fn fn_008658d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00865840(e, this);
+    e.call(0x00865840, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -887,7 +887,10 @@ mod tests {
             .skip(1)
             .map(|c| c.0)
             .collect();
-        assert_eq!(order, vec![BASE_TEARDOWN, BASE_TEARDOWN, FREE_BLOCK]);
+        assert_eq!(
+            order,
+            vec![BASE_TEARDOWN, 0x0086_5840, BASE_TEARDOWN, FREE_BLOCK]
+        );
         assert_eq!(e.mem.u32(this), 0x0108_22a8);
     }
 

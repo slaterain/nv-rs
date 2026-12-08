@@ -128,7 +128,7 @@ pub fn black_jack_menu_attach_tile_by_id(e: &mut Engine, this: Ptr, id: i32, til
 /// (`00731800`), then the block freed (`00401030`) when bit 0 of `flags` is set. Returns
 /// `this`.
 pub fn black_jack_menu_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00731800(e, this);
+    e.call(0x00731800, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }
@@ -278,7 +278,10 @@ pub fn fn_00738ff0(e: &mut Engine, this: Ptr, hand: u32) -> i32 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let card = e.mem.u32(slot);
         let rank = e.mem.i32(card);
-        total = fn_00738fb0(e, this, rank).wrapping_add(total);
+        total = e
+            .call(0x00738fb0, &args![this, rank])
+            .i32()
+            .wrapping_add(total);
         if e.mem.u32(card) == 0xc {
             aces += 1;
         }
@@ -324,7 +327,7 @@ pub fn fn_007395a0(e: &mut Engine, this: Ptr) -> bool {
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
         index += 1;
     }
-    fn_00734d50(e, this, 4, u8::from(split));
+    e.call(0x00734d50, &args![this, 4, u8::from(split)]);
     split
 }
 
@@ -346,7 +349,7 @@ pub fn fn_00739650(e: &mut Engine, this: Ptr, split: u8) -> bool {
         allowed = false;
     }
     let mask = if split != 0 { 0x200 } else { 0x40 };
-    fn_00734d50(e, this, mask, u8::from(allowed));
+    e.call(0x00734d50, &args![this, mask, u8::from(allowed)]);
     allowed
 }
 
@@ -389,7 +392,7 @@ fn set_table_object_culled(e: &mut Engine, this: Ptr, name: u32, culled: u32) {
 /// arrow (`"Hand1_Arrow:0@#2..."`) and hides the hand's (`"Hand1_Arrow:0"`), else the
 /// other way round; then updates the table model's node (`0043b4a0(1)` of `011d9098`).
 pub fn fn_007399f0(e: &mut Engine, this: Ptr) {
-    if fn_00734d30(e, this, 0x10) {
+    if e.call(0x00734d30, &args![this, 0x10]).bool() {
         set_table_object_culled(e, this, HAND_ARROW_NAME, 1);
         set_table_object_culled(e, this, SPLIT_HAND_ARROW_NAME, 0);
     } else {
@@ -763,8 +766,8 @@ pub fn black_jack_menu_set_bet_tiles(e: &mut Engine, playing: u8) {
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
         if playing != 0 {
             let alpha = f32::from_bits(x87_quiet_bits(e.global::<u32>(FULL_ALPHA)));
-            let me = Ptr::new(blackjack_menu(e));
-            black_jack_menu_set_tile_text_alpha(e, me, 4 + i as i32, alpha);
+            let me = blackjack_menu(e);
+            e.call(0x00738c30, &args![me, 4 + i as i32, alpha]);
         }
     }
     let tile = e.mem.u32(blackjack_menu(e) + 0x40);
@@ -793,7 +796,7 @@ pub fn fn_007393f0(e: &mut Engine, this: Ptr) -> i32 {
     e.mem.set_u32(base + 0x2c, 0);
     e.mem.set_u32(base + 0x30, 0);
     for (hand, other) in [(0xd90u32, 0xd90u32), (0xd94, 0xd90)] {
-        let index = fn_00739090(e, this, 0, 0, 0);
+        let index = e.call(0x00739090, &args![this, 0, 0, 0]).u32();
         let list = e.mem.u32(base + hand);
         let fresh =
             list == 0 || typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, list));
@@ -806,15 +809,15 @@ pub fn fn_007393f0(e: &mut Engine, this: Ptr) -> i32 {
         }
     }
     let dealer = e.mem.u32(base + 0xd90);
-    let index = fn_00739090(e, this, dealer, 1, 1);
+    let index = e.call(0x00739090, &args![this, dealer, 1, 1]).u32();
     let dealer = e.mem.u32(base + 0xd90);
     add_card(e, this, dealer, index, LIST_APPEND_00905820);
     let player = e.mem.u32(base + 0xd94);
-    let index = fn_00739090(e, this, player, 1, 0);
+    let index = e.call(0x00739090, &args![this, player, 1, 0]).u32();
     let player = e.mem.u32(base + 0xd94);
     add_card(e, this, player, index, LIST_APPEND_00905820);
     let player = e.mem.u32(base + 0xd94);
-    fn_00738ff0(e, this, player)
+    e.call(0x00738ff0, &args![this, player]).i32()
 }
 
 // Translated from 00739090 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -839,11 +842,11 @@ pub fn fn_00739090(e: &mut Engine, this: Ptr, hand: u32, luck: u8, dealer: u8) -
         let local = |offset: u32| ebp - offset;
         let (picks, low_index, count, best) = (local(0x50), local(0x3c), local(0x38), local(0x34));
         let (swap_out, swap_in, chosen) = (local(0x30), local(0x20), local(0x10));
-        fn_00731710(e, Ptr::new(swap_out));
-        fn_00731710(e, Ptr::new(swap_in));
+        e.call(0x00731710, &args![swap_out]).u32();
+        e.call(0x00731710, &args![swap_in]).u32();
         e.mem.set_u32(chosen, 0);
         if e.mem.i32(base + 0xda0) < 5 {
-            fn_007399d0(e, this);
+            e.call(0x007399d0, &args![this]);
         }
         let skill = |e: &Engine| e.mem.i32(base + 0x68);
         let lucky = hand != 0
@@ -855,7 +858,7 @@ pub fn fn_00739090(e: &mut Engine, this: Ptr, hand: u32, luck: u8, dealer: u8) -
             let index = e.call(RANDOM_INDEX_00944460, &args![0u32, remaining]).u32();
             e.mem.set_u32(chosen, index);
         } else {
-            let current = fn_00738ff0(e, this, hand);
+            let current = e.call(0x00738ff0, &args![this, hand]).i32();
             let mut best_index = 0i32;
             e.mem.set_u32(low_index, 0);
             e.mem.set_i32(best, current);
@@ -875,7 +878,7 @@ pub fn fn_00739090(e: &mut Engine, this: Ptr, hand: u32, luck: u8, dealer: u8) -
             let mut j = 0i32;
             while j < e.mem.i32(count) {
                 let rank = e.mem.i32(card_at(this, pick(e, j)));
-                let mut points = fn_00738fb0(e, this, rank);
+                let mut points = e.call(0x00738fb0, &args![this, rank]).i32();
                 if points == 0xb {
                     points = if points.wrapping_add(current) <= 0x15 {
                         0xb
@@ -926,13 +929,17 @@ pub fn fn_00739090(e: &mut Engine, this: Ptr, hand: u32, luck: u8, dealer: u8) -
             }
         }
         let picked = e.mem.u32(chosen);
-        fn_007324f0(e, Ptr::new(swap_in), card_at(this, picked));
+        e.call(0x007324f0, &args![swap_in, card_at(this, picked)])
+            .u32();
         let last = e.mem.u32(base + 0xda0);
-        fn_007324f0(e, Ptr::new(swap_out), card_at(this, last));
+        e.call(0x007324f0, &args![swap_out, card_at(this, last)])
+            .u32();
         let last = e.mem.u32(base + 0xda0);
-        fn_007324f0(e, Ptr::new(card_at(this, last)), swap_in);
+        e.call(0x007324f0, &args![card_at(this, last), swap_in])
+            .u32();
         let picked = e.mem.u32(chosen);
-        fn_007324f0(e, Ptr::new(card_at(this, picked)), swap_out);
+        e.call(0x007324f0, &args![card_at(this, picked), swap_out])
+            .u32();
         let drawn = e.mem.u32(base + 0xda0);
         e.mem.set_u32(base + 0xda0, drawn.wrapping_sub(1));
         e.call(CARD_DESTRUCTOR_00914AE0, &args![swap_in]);
@@ -1258,7 +1265,7 @@ pub fn black_jack_menu_init_casino_data(e: &mut Engine, this: Ptr) -> bool {
             e.mem.set_u32(base + 0x64, value);
         }
         let card = local(0x14c);
-        fn_00731710(e, Ptr::new(card));
+        e.call(0x00731710, &args![card]).u32();
         let suits = local(0x388);
         e.mem.write(suits, b"hcds");
         let path = local(0x11c);
@@ -1351,7 +1358,7 @@ pub fn black_jack_menu_init_casino_data(e: &mut Engine, this: Ptr) -> bool {
                 );
                 e.call(NI_POINTER_COPY_006E5CC0, &args![card + 0xc, texture]);
                 let slot = (deck.wrapping_mul(0x34).wrapping_add(i)) as u32;
-                fn_007324f0(e, Ptr::new(card_at(this, slot)), card);
+                e.call(0x007324f0, &args![card_at(this, slot), card]).u32();
                 units = units.wrapping_add(1);
                 if units as i8 as i32 > 0x39 {
                     units = b'0';
@@ -1393,9 +1400,9 @@ pub fn black_jack_menu_update_tile_alpha(e: &mut Engine, this: Ptr, tile: i32) {
     }
     let dim = f32::from_bits(x87_quiet_bits(e.global::<u32>(DIM_ALPHA)));
     let full = f32::from_bits(x87_quiet_bits(e.global::<u32>(FULL_ALPHA)));
-    let flag = |e: &mut Engine, mask: u32| fn_00734d30(e, this, mask);
+    let flag = |e: &mut Engine, mask: u32| e.call(0x00734d30, &args![this, mask]).bool();
     let set = |e: &mut Engine, index: i32, alpha: f32| {
-        black_jack_menu_set_tile_text_alpha(e, this, index, alpha);
+        e.call(0x00738c30, &args![this, index, alpha]);
     };
     let pick = |lit: bool| if lit { full } else { dim };
     match tile {
@@ -1884,9 +1891,9 @@ pub fn black_jack_menu_prepare_3d_elements(e: &mut Engine, this: Ptr) {
         attach(e, 0xdc4 + 4 * i);
         attach(e, 0xddc + 4 * i);
     }
-    black_jack_menu_set_bet_chips(e, this);
-    fn_00739970(e, this, 0);
-    fn_00739ad0(e, this);
+    e.call(0x00739b30, &args![this]);
+    e.call(0x00739970, &args![this, 0]);
+    e.call(0x00739ad0, &args![this]);
     // The frame below `EBP`: the update data at `EBP - 0x2c` and `EBP - 0x1c`, the
     // fixed strings at `EBP - 0x54` downwards.
     e.with_stack(0xc0, |e, frame| {
@@ -2111,7 +2118,7 @@ pub fn black_jack_menu_create(
         if e.global::<u32>(BET_DATA_011D9054) == 0 {
             let block = e.call(ALLOCATE_00401000, &args![0xcu32]).u32();
             let record = if block != 0 {
-                fn_00733f50(e, Ptr::new(block)).addr()
+                e.call(0x00733f50, &args![block]).u32()
             } else {
                 0
             };
@@ -2181,9 +2188,9 @@ pub fn black_jack_menu_create(
         let me = |e: &Engine| blackjack_menu(e);
         if me(e) != 0 {
             let class = e.vcall(me(e), 0x34, &args![]).u32();
-            if class == fn_00733f80(e) {
+            if class == e.call(0x00733f80, &args![]).u32() {
                 e.call(MENU_SET_MENU_TILE, &args![me(e), tile, 0u32]);
-                if !fn_00733f90(e, Ptr::new(me(e))) {
+                if !e.call(0x00733f90, &args![me(e)]).bool() {
                     e.call(PRINT_FAILURE_005B5E40, &args![CREATION_FAILED_TEXT]);
                     return 0;
                 }
@@ -2284,17 +2291,17 @@ fn set_up_menu(e: &mut Engine, tile: u32, handle: u32, name: u32) -> u32 {
         .call(CHILD_TILE_00A08B20, &args![label_tile, EARNINGS_TILE_NAME])
         .u32();
     e.call(TILE_SET_INT, &args![earnings_tile, 0xfa3u32, 0u32]);
-    fn_0073ab40(e, Ptr::new(me(e)));
+    e.call(0x0073ab40, &args![me(e)]);
     let message = e.mem.u32(me(e) + 0x40);
     e.call(TILE_POKE, &args![message, 0xfc4u32, x87_store32(1.0)]);
     let text = e.call(SETTING_STRING, &args![0x011d_4c84u32]).u32();
     let message = e.mem.u32(me(e) + 0x40);
     e.call(TILE_SET_STRING, &args![message, 0xfc4u32, text, 1u32]);
-    if !black_jack_menu_init_casino_data(e, Ptr::new(me(e))) {
+    if !e.call(0x00731d70, &args![me(e)]).bool() {
         return 0;
     }
-    black_jack_menu_set_bet_tiles(e, 1);
-    black_jack_menu_prepare_3d_elements(e, Ptr::new(me(e)));
+    e.call(0x00738cc0, &args![1]);
+    e.call(0x00732540, &args![me(e)]);
     e.call(MENU_PREP_FOR_VISIBILITY, &args![me(e), 0u32]);
     let message = e.mem.u32(me(e) + 0x40);
     e.call(TILE_SET_INT, &args![message, 0xfa3u32, 0u32]);
@@ -2344,22 +2351,22 @@ fn hand_size(e: &mut Engine, mut node: u32) -> i32 {
 fn hit_hand(e: &mut Engine, this: Ptr, hand: u32, result: u32, bust: u32, double: u32, local: u32) {
     let base = this.addr();
     let list = e.mem.u32(base + hand);
-    let index = fn_00739090(e, this, list, 1, 0);
+    let index = e.call(0x00739090, &args![this, list, 1, 0]).u32();
     e.mem.set_u32(local, card_at(this, index));
     let list = e.mem.u32(base + hand);
     e.call(LIST_APPEND_00905820, &args![list, local]);
     let list = e.mem.u32(base + hand);
-    let value = fn_00738ff0(e, this, list);
+    let value = e.call(0x00738ff0, &args![this, list]).i32();
     if value >= 0x15 {
-        fn_00734d50(e, this, bust, 1);
+        e.call(0x00734d50, &args![this, bust, 1]);
         if value > 0x15 {
             e.mem.set_u32(base + result, 4);
         }
     }
-    fn_00734d50(e, this, double, 0);
+    e.call(0x00734d50, &args![this, double, 0]);
     let list = e.mem.u32(base + hand);
     if hand_size(e, list) >= 7 {
-        fn_00734d50(e, this, bust, 1);
+        e.call(0x00734d50, &args![this, bust, 1]);
         let tile = e.mem.u32(base + 0x58);
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, MAX_HAND_TEXT, 1u32]);
     }
@@ -2394,8 +2401,8 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
     if state(e) != 0xa && state(e) != 4 {
         return;
     }
-    let flag = |e: &mut Engine, mask: u32| fn_00734d30(e, this, mask);
-    let set = |e: &mut Engine, mask: u32, on: u8| fn_00734d50(e, this, mask, on);
+    let flag = |e: &mut Engine, mask: u32| e.call(0x00734d30, &args![this, mask]).bool();
+    let set = |e: &mut Engine, mask: u32, on: u8| e.call(0x00734d50, &args![this, mask, on]);
     let bet = |e: &Engine| e.mem.i32(base + 0x6c);
     // The frame below `EBP`: the card holders at `EBP - 0x4c`..`EBP - 0x68` and the
     // sound handles at `EBP - 0x60` and `EBP - 0x74`.
@@ -2408,7 +2415,7 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                 }
                 e.mem.set_u32(base + 0x28, 2);
                 set(e, 1, 1);
-                black_jack_menu_update_tile_alpha(e, this, 7);
+                e.call(0x00738560, &args![this, 7]);
                 set(e, 0x100, 0);
                 set(e, 0x40, 0);
                 set(e, 4, 0);
@@ -2417,7 +2424,7 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                 } else if !flag(e, 0x10) && !flag(e, 0x400) {
                     hit_hand(e, this, 0xd94, 0x2c, 0x400, 0x40, ebp - 0x50);
                 }
-                black_jack_menu_update_tile_alpha(e, this, 0xa);
+                e.call(0x00738560, &args![this, 0xa]);
             }
             4 => {
                 if state(e) == 0xa {
@@ -2429,9 +2436,9 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                     set(e, 0x40, 1);
                     for index in 4..=8 {
                         let dim = f32::from_bits(x87_quiet_bits(e.global::<u32>(DIM_ALPHA)));
-                        black_jack_menu_set_tile_text_alpha(e, this, index, dim);
+                        e.call(0x00738c30, &args![this, index, dim]);
                     }
-                    fn_007393f0(e, this);
+                    e.call(0x007393f0, &args![this]).i32();
                 } else if state(e) == 4 {
                     let split_doubled = flag(e, 0x10) && flag(e, 0x100);
                     if !split_doubled && flag(e, 0x40) {
@@ -2439,13 +2446,13 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                         set(e, 0x80, 1);
                         set(e, 0x400, 1);
                         let list = e.mem.u32(base + 0xd94);
-                        let index = fn_00739090(e, this, list, 1, 0);
+                        let index = e.call(0x00739090, &args![this, list, 1, 0]).u32();
                         let holder = ebp - 0x54;
                         e.mem.set_u32(holder, card_at(this, index));
                         let list = e.mem.u32(base + 0xd94);
                         e.call(LIST_APPEND_00905820, &args![list, holder]);
                         if !flag(e, 0x400) && flag(e, 0x40) {
-                            fn_00739650(e, this, 0);
+                            e.call(0x00739650, &args![this, 0]).bool();
                         }
                         e.mem.set_u32(base + 0x28, 2);
                         set(e, 1, 1);
@@ -2453,12 +2460,12 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                             e.mem.u32(base + 0x70).wrapping_add(e.mem.u32(base + 0x6c))
                         });
                         let list = e.mem.u32(base + 0xd94);
-                        if fn_00738ff0(e, this, list) > 0x15 {
+                        if e.call(0x00738ff0, &args![this, list]).i32() > 0x15 {
                             e.mem.set_u32(base + 0x2c, 4);
                         }
                         set(e, 0x40, 0);
                     }
-                    black_jack_menu_update_tile_alpha(e, this, 0xa);
+                    e.call(0x00738560, &args![this, 0xa]);
                 }
             }
             5 => {
@@ -2489,7 +2496,7 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                     if old < bet(e) {
                         play_sound(e, ebp - 0x60, INCREASE_BET_SOUND);
                     }
-                    black_jack_menu_set_bet_chips(e, this);
+                    e.call(0x00739b30, &args![this]);
                     show_bet_value(e, |e| e.mem.u32(base + 0x6c));
                 } else if state(e) == 4 && flag(e, 4) {
                     split_hand(e, this, ebp);
@@ -2526,7 +2533,7 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                     if old > bet(e) {
                         play_sound(e, ebp - 0x74, DECREASE_BET_SOUND);
                     }
-                    black_jack_menu_set_bet_chips(e, this);
+                    e.call(0x00739b30, &args![this]);
                     show_bet_value(e, |e| e.mem.u32(base + 0x6c));
                 } else if state(e) == 4 && flag(e, 8) {
                     if flag(e, 0x10) && !flag(e, 0x400) {
@@ -2534,13 +2541,13 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                     } else if !flag(e, 0x10) && !flag(e, 0x800) {
                         set(e, 0x10, 1);
                     }
-                    fn_007399f0(e, this);
+                    e.call(0x007399f0, &args![this]);
                     let tile = e.mem.u32(base + 0x58);
                     e.call(
                         TILE_SET_STRING,
                         &args![tile, 0xfc4u32, EMPTY_STRING_01011584, 1u32],
                     );
-                    black_jack_menu_update_tile_alpha(e, this, 0xa);
+                    e.call(0x00738560, &args![this, 0xa]);
                 }
             }
             7 => {
@@ -2551,22 +2558,22 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
                         let chips = e.mem.u32(base + 0x74);
                         e.mem.set_u32(base + 0x6c, chips);
                     }
-                    black_jack_menu_set_bet_chips(e, this);
+                    e.call(0x00739b30, &args![this]);
                     show_bet_value(e, |e| e.mem.u32(base + 0x6c));
                 }
                 if state(e) == 4 && !flag(e, 1) {
                     set(e, 0x400, 1);
                     e.mem.set_u32(base + 0x2c, 6);
                     e.mem.set_u32(base + 0x28, 8);
-                    black_jack_menu_update_tile_alpha(e, this, 0xa);
+                    e.call(0x00738560, &args![this, 0xa]);
                 }
             }
             8 => {
                 if state(e) == 0xa {
-                    fn_00731d30(e);
+                    e.call(0x00731d30, &args![]);
                 } else if state(e) == 4 {
                     e.mem.set_u32(base + 0x28, 8);
-                    black_jack_menu_update_tile_alpha(e, this, 0xa);
+                    e.call(0x00738560, &args![this, 0xa]);
                 }
             }
             _ => {}
@@ -2579,7 +2586,7 @@ pub fn black_jack_menu_do_click(e: &mut Engine, this: Ptr, id: i32, _unused_2: u
 /// `EBP - 0x64` and `EBP - 0x68`).
 fn split_hand(e: &mut Engine, this: Ptr, ebp: u32) {
     let base = this.addr();
-    let set = |e: &mut Engine, mask: u32, on: u8| fn_00734d50(e, this, mask, on);
+    let set = |e: &mut Engine, mask: u32, on: u8| e.call(0x00734d50, &args![this, mask, on]);
     set(e, 0x100, 0);
     set(e, 0x40, 0);
     e.mem.set_u32(base + 0x28, 3);
@@ -2601,37 +2608,37 @@ fn split_hand(e: &mut Engine, this: Ptr, ebp: u32) {
         e.call(LIST_ADD_005AE3D0, &args![split, card]);
     }
     let moved = e.mem.u32(card);
-    black_jack_menu_swap_card_textures(e, this, 1, 1, moved);
+    e.call(0x007396e0, &args![this, 1, 1, moved]);
     let list = e.mem.u32(base + 0xd94);
-    let index = fn_00739090(e, this, list, 0, 0);
+    let index = e.call(0x00739090, &args![this, list, 0, 0]).u32();
     let holder = ebp - 0x64;
     e.mem.set_u32(holder, card_at(this, index));
     e.call(LIST_ADD_00726C60, &args![second, holder]);
     let list = e.mem.u32(base + 0xd98);
-    let index = fn_00739090(e, this, list, 0, 0);
+    let index = e.call(0x00739090, &args![this, list, 0, 0]).u32();
     let holder = ebp - 0x68;
     e.mem.set_u32(holder, card_at(this, index));
     let list = e.mem.u32(base + 0xd98);
     e.call(LIST_APPEND_00905820, &args![list, holder]);
     // Both values are of the player's hand (+0xd94), as the code reads them.
     let list = e.mem.u32(base + 0xd94);
-    let first_value = fn_00738ff0(e, this, list);
+    let first_value = e.call(0x00738ff0, &args![this, list]).i32();
     let list = e.mem.u32(base + 0xd94);
-    let second_value = fn_00738ff0(e, this, list);
+    let second_value = e.call(0x00738ff0, &args![this, list]).i32();
     if first_value == 0x15 {
         e.mem.set_u32(base + 0x2c, 5);
         set(e, 0x400, 1);
     }
-    fn_00739650(e, this, 0);
+    e.call(0x00739650, &args![this, 0]).bool();
     if second_value == 0x15 {
         e.mem.set_u32(base + 0x30, 5);
         set(e, 0x800, 1);
     }
-    fn_00739650(e, this, 1);
+    e.call(0x00739650, &args![this, 1]).bool();
     set(e, 8, 1);
     set(e, 4, 0);
-    fn_007399f0(e, this);
-    black_jack_menu_update_tile_alpha(e, this, 0xa);
+    e.call(0x007399f0, &args![this]);
+    e.call(0x00738560, &args![this, 0xa]);
     show_bet_value(e, |e| {
         e.mem.u32(base + 0x70).wrapping_add(e.mem.u32(base + 0x6c))
     });
@@ -2926,15 +2933,15 @@ fn idle_deal(e: &mut Engine, this: Ptr, ebp: u32) {
         let mut player = e.mem.u32(base + 0xd94);
         let mut house = e.mem.u32(base + 0xd90);
         let card = card_of(e, player);
-        black_jack_menu_swap_card_textures(e, this, 0, 1, card);
+        e.call(0x007396e0, &args![this, 0, 1, card]);
         player = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, player));
         let card = card_of(e, player);
-        black_jack_menu_swap_card_textures(e, this, 0, 2, card);
+        e.call(0x007396e0, &args![this, 0, 2, card]);
         let card = card_of(e, house);
-        black_jack_menu_swap_card_textures(e, this, 2, 1, card);
+        e.call(0x007396e0, &args![this, 2, 1, card]);
         house = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, house));
         let card = card_of(e, house);
-        black_jack_menu_swap_card_textures(e, this, 2, 2, card);
+        e.call(0x007396e0, &args![this, 2, 2, card]);
         play_sequence(e, this, 0xdf8, 0xe10);
         play_sequence(e, this, 0xe00, 0xe50);
         let sequence = e.mem.u32(base + 0xe10);
@@ -3031,36 +3038,40 @@ fn idle_deal(e: &mut Engine, this: Ptr, ebp: u32) {
         e.set_global(NEXT_STEP_011D90D8, x87_store32(next));
     } else {
         let list = e.mem.u32(base + 0xd94);
-        let player = fn_00738ff0(e, this, list);
+        let player = e.call(0x00738ff0, &args![this, list]).i32();
         if player == 0x15 {
             e.mem.set_u32(base + 0x2c, 5);
-            fn_00734d50(e, this, 0x20, 1);
+            e.call(0x00734d50, &args![this, 0x20, 1]);
         }
         let list = e.mem.u32(base + 0xd90);
-        if fn_00738ff0(e, this, list) == 0x15 {
-            fn_00734d50(e, this, 0x20, 1);
+        if e.call(0x00738ff0, &args![this, list]).i32() == 0x15 {
+            e.call(0x00734d50, &args![this, 0x20, 1]);
             let result = if e.mem.u32(base + 0x2c) == 5 { 2 } else { 1 };
             e.mem.set_u32(base + 0x2c, result);
         }
-        if !fn_00734d30(e, this, 0x20) {
-            black_jack_menu_set_bet_tiles(e, 0);
+        if !e.call(0x00734d30, &args![this, 0x20]).bool() {
+            e.call(0x00738cc0, &args![0]);
         }
         let doubled = e.mem.i32(base + 0x6c).wrapping_shl(1);
         if e.mem.i32(base + 0x74) < doubled {
-            fn_00734d50(e, this, 0x40, 0);
-            fn_00734d50(e, this, 0x100, 0);
-            fn_00734d50(e, this, 4, 0);
+            e.call(0x00734d50, &args![this, 0x40, 0]);
+            e.call(0x00734d50, &args![this, 0x100, 0]);
+            e.call(0x00734d50, &args![this, 4, 0]);
         } else if player == 0xb {
-            fn_00734d50(e, this, 0x40, 1);
+            e.call(0x00734d50, &args![this, 0x40, 1]);
         } else {
-            fn_007395a0(e, this);
+            e.call(0x007395a0, &args![this]).bool();
         }
-        black_jack_menu_update_tile_alpha(e, this, 0xa);
+        e.call(0x00738560, &args![this, 0xa]);
         e.set_global(NEXT_STEP_011D90D8, x87_store32(0.0));
         let count = e.mem.u32(base + 0x8c).wrapping_add(1);
         e.mem.set_u32(base + 0x8c, count);
         stop_sequence(e, this, 0xe00, indexed(0xe4c, dealer));
-        let state = if fn_00734d30(e, this, 0x20) { 8 } else { 4 };
+        let state = if e.call(0x00734d30, &args![this, 0x20]).bool() {
+            8
+        } else {
+            4
+        };
         e.mem.set_u32(base + 0x28, state);
     }
 }
@@ -3069,7 +3080,7 @@ fn idle_deal(e: &mut Engine, this: Ptr, ebp: u32) {
 /// split hand.
 fn idle_hit(e: &mut Engine, this: Ptr, ebp: u32) {
     let base = this.addr();
-    let split = fn_00734d30(e, this, 0x10);
+    let split = e.call(0x00734d30, &args![this, 0x10]).bool();
     // The hand's controller, its sequences, its card count and its list.
     let (controller, sequences, count, list) = if split {
         (0xdfcu32, 0xe2cu32, 0x88u32, 0xd98u32)
@@ -3112,7 +3123,7 @@ fn idle_hit(e: &mut Engine, this: Ptr, ebp: u32) {
             node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
             place = place.wrapping_add(1);
         }
-        black_jack_menu_swap_card_textures(e, this, hand as i32, place as i32, card);
+        e.call(0x007396e0, &args![this, hand as i32, place as i32, card]);
     }
     let time = x87_quiet_bits(e.global::<u32>(IDLE_TIME_011D90E0));
     init_update_data(e, ebp - 0xa4, time);
@@ -3127,7 +3138,7 @@ fn idle_hit(e: &mut Engine, this: Ptr, ebp: u32) {
     stop_sequence(e, this, controller, at);
     let placed = e.mem.u32(base + count).wrapping_add(1);
     e.mem.set_u32(base + count, placed);
-    let flag = |e: &mut Engine, mask: u32| fn_00734d30(e, this, mask);
+    let flag = |e: &mut Engine, mask: u32| e.call(0x00734d30, &args![this, mask]).bool();
     let state = if flag(e, 0x4000) {
         3
     } else if flag(e, 0x1000)
@@ -3149,10 +3160,10 @@ fn idle_split(e: &mut Engine, this: Ptr, ebp: u32) {
     {
         return;
     }
-    let set = |e: &mut Engine, mask: u32, on: u8| fn_00734d50(e, this, mask, on);
+    let set = |e: &mut Engine, mask: u32, on: u8| e.call(0x00734d50, &args![this, mask, on]);
     if e.mem.u32(base + 0x88) == 1 {
         set(e, 0x4000, 1);
-        fn_00739970(e, this, 1);
+        e.call(0x00739970, &args![this, 1]);
         play_sequence(e, this, 0xdf8, 0xe14);
         init_update_data(e, ebp - 0xdc, x87_store32(0.0));
         init_update_data(e, ebp - 0xd0, x87_store32(0.0));
@@ -3180,7 +3191,7 @@ fn idle_split(e: &mut Engine, this: Ptr, ebp: u32) {
 /// (both on a split, 0x400 and 0x800) is done.
 fn idle_play(e: &mut Engine, this: Ptr) {
     let base = this.addr();
-    let flag = |e: &mut Engine, mask: u32| fn_00734d30(e, this, mask);
+    let flag = |e: &mut Engine, mask: u32| e.call(0x00734d30, &args![this, mask]).bool();
     if e.mem.u32(base + 0x2c) != 0 && (!flag(e, 8) || e.mem.u32(base + 0x30) != 0) {
         e.mem.set_u32(base + 0x28, 8);
     }
@@ -3207,7 +3218,7 @@ fn idle_collect(e: &mut Engine, this: Ptr, ebp: u32) {
         play_sequence(e, this, 0xdf4, 0xe04);
         play_sequence(e, this, 0xdf8, 0xe0c);
         play_sequence(e, this, 0xdfc, 0xe2c);
-        fn_00737e50(e, this);
+        e.call(0x00737e50, &args![this]);
     }
     // The time less the collection start (+0xda8), as a `double` local.
     let since_start = |e: &Engine| {
@@ -3270,11 +3281,11 @@ fn idle_collect(e: &mut Engine, this: Ptr, ebp: u32) {
         let controller = e.mem.u32(base + controller);
         e.call(DEACTIVATE_ALL, &args![controller, x87_store32(0.0)]);
     }
-    fn_00738270(e, this);
+    e.call(0x00738270, &args![this]);
     e.call(MENU_007316F0, &args![this]);
-    fn_00739970(e, this, 0);
+    e.call(0x00739970, &args![this, 0]);
     e.mem.set_u8(base + 0xda4, 0);
-    black_jack_menu_set_bet_tiles(e, 1);
+    e.call(0x00738cc0, &args![1]);
     let casino = e.global::<u32>(CASINO_011D9058);
     let data = e.call(CASINO_DATA_00504E60, &args![casino]).u32();
     let limit = e.mem.i32(data + 0x28);
@@ -3299,7 +3310,7 @@ fn idle_collect(e: &mut Engine, this: Ptr, ebp: u32) {
     if e.mem.u8(base + 0x80) == 0 {
         e.mem.set_u32(base + 0x28, 0xa);
     } else {
-        fn_00731d30(e);
+        e.call(0x00731d30, &args![]);
     }
     for i in 0..3 {
         e.mem.set_u32(base + 0x84 + 4 * i, 1);
@@ -3318,9 +3329,9 @@ fn idle_reveal(e: &mut Engine, this: Ptr, ebp: u32) {
     init_update_data(e, ebp - 0x15c, time);
     update_model_node(e, ebp - 0x15c, 0);
     if idle_time(e) == e.global::<f64>(ZERO_DOUBLE) {
-        fn_00734d50(e, this, 0x400, 1);
-        fn_00734d50(e, this, 0x800, 1);
-        fn_00739ad0(e, this);
+        e.call(0x00734d50, &args![this, 0x400, 1]);
+        e.call(0x00734d50, &args![this, 0x800, 1]);
+        e.call(0x00739ad0, &args![this]);
         play_sound(e, ebp - 0x43c, FLIP_SOUND);
         play_sequence(e, this, 0xe00, 0xe6c);
     }
@@ -3341,7 +3352,9 @@ fn idle_reveal(e: &mut Engine, this: Ptr, ebp: u32) {
 /// 0x2000 is clear, else 12.
 fn dealer_next_state(e: &mut Engine, this: Ptr) -> u32 {
     let list = e.mem.u32(this.addr() + 0xd90);
-    if fn_00738ff0(e, this, list) <= 0x15 && !fn_00734d30(e, this, 0x2000) {
+    if e.call(0x00738ff0, &args![this, list]).i32() <= 0x15
+        && !e.call(0x00734d30, &args![this, 0x2000]).bool()
+    {
         0xb
     } else {
         0xc
@@ -3364,7 +3377,7 @@ fn idle_dealer_draw(e: &mut Engine, this: Ptr, ebp: u32) {
     update_model_node(e, ebp - 0x174, 0);
     if idle_time(e) == e.global::<f64>(ZERO_DOUBLE) {
         play_sound(e, ebp - 0x448, FLIP_SOUND);
-        fn_00739ad0(e, this);
+        e.call(0x00739ad0, &args![this]);
         let mut node = e.mem.u32(base + 0xd90);
         let mut card = 0u32;
         let mut place = 0i32;
@@ -3379,7 +3392,7 @@ fn idle_dealer_draw(e: &mut Engine, this: Ptr, ebp: u32) {
             place = place.wrapping_add(1);
         }
         if card != 0 {
-            black_jack_menu_swap_card_textures(e, this, 2, place, card);
+            e.call(0x007396e0, &args![this, 2, place, card]);
         }
         let at = sequence_at(e);
         play_sequence(e, this, 0xe00, at);
@@ -3409,7 +3422,7 @@ fn idle_bet(e: &mut Engine, this: Ptr, ebp: u32) {
     let point = x87_mul(cards, x87_m32(e.mem.u32(base + 0x64)));
     // FCOMPP of the shuffle point against the cards left; TEST AH,0x41: on above.
     if point > remaining {
-        fn_007399d0(e, this);
+        e.call(0x007399d0, &args![this]);
     }
     hide_message_after_a_second(e, this);
     if e.mem.i32(base + 0x74) < e.mem.i32(base + 0x6c) {
@@ -3422,7 +3435,7 @@ fn idle_bet(e: &mut Engine, this: Ptr, ebp: u32) {
         let buffer = ebp - 0x3c4;
         e.call(FORMAT_TEXT, &args![buffer, 0x104u32, text]);
         show_popup(e, buffer, ebp - 0x470);
-        fn_00731d30(e);
+        e.call(0x00731d30, &args![]);
     }
 }
 
@@ -3432,23 +3445,23 @@ fn idle_bet(e: &mut Engine, this: Ptr, ebp: u32) {
 /// clear) with fewer than seven cards, else 12.
 fn idle_dealer_turn(e: &mut Engine, this: Ptr, ebp: u32) {
     let base = this.addr();
-    fn_00734d50(e, this, 0x1000, 1);
-    let lost = if fn_00734d30(e, this, 8) {
+    e.call(0x00734d50, &args![this, 0x1000, 1]);
+    let lost = if e.call(0x00734d30, &args![this, 8]).bool() {
         e.mem.u32(base + 0x2c) == 4 && e.mem.u32(base + 0x30) == 4
     } else {
         e.mem.u32(base + 0x2c) == 4 || e.mem.u32(base + 0x2c) == 6
     };
     if lost {
-        fn_00734d50(e, this, 0x2000, 1);
+        e.call(0x00734d50, &args![this, 0x2000, 1]);
         e.mem.set_u32(base + 0x28, 0xc);
         return;
     }
-    if fn_00734d30(e, this, 0x20) {
+    if e.call(0x00734d30, &args![this, 0x20]).bool() {
         e.mem.set_u32(base + 0x28, 0xc);
         return;
     }
     let list = e.mem.u32(base + 0xd90);
-    let value = fn_00738ff0(e, this, list);
+    let value = e.call(0x00738ff0, &args![this, list]).i32();
     let mut cards = 0i32;
     let mut ace = false;
     let mut node = e.mem.u32(base + 0xd90);
@@ -3468,7 +3481,7 @@ fn idle_dealer_turn(e: &mut Engine, this: Ptr, ebp: u32) {
     let draws = value < 0x11 || (value == 0x11 && ace && e.mem.u8(base + 0xdac) == 0);
     if draws && cards < 7 {
         let list = e.mem.u32(base + 0xd90);
-        let index = fn_00739090(e, this, list, 1, 1);
+        let index = e.call(0x00739090, &args![this, list, 1, 1]).u32();
         let holder = ebp - 0x44c;
         e.mem.set_u32(holder, card_at(this, index));
         let list = e.mem.u32(base + 0xd90);
@@ -3506,16 +3519,16 @@ fn idle_settle(e: &mut Engine, this: Ptr, ebp: u32) {
     let base = this.addr();
     e.call(MISC_STAT_INCREMENT, &args![0x29u32]);
     let list = e.mem.u32(base + 0xd94);
-    let mut hand = fn_00738ff0(e, this, list);
+    let mut hand = e.call(0x00738ff0, &args![this, list]).i32();
     let list = e.mem.u32(base + 0xd90);
-    let dealer = fn_00738ff0(e, this, list);
+    let dealer = e.call(0x00738ff0, &args![this, list]).i32();
     let mut net = 0i32;
     if e.mem.u32(base + 0x2c) == 0 {
         e.mem.set_u32(base + 0x2c, hand_result(hand, dealer));
     }
-    if fn_00734d30(e, this, 8) {
+    if e.call(0x00734d30, &args![this, 8]).bool() {
         let list = e.mem.u32(base + 0xd98);
-        hand = fn_00738ff0(e, this, list);
+        hand = e.call(0x00738ff0, &args![this, list]).i32();
         if e.mem.u32(base + 0x30) == 0 {
             e.mem.set_u32(base + 0x30, hand_result(hand, dealer));
         }
@@ -3563,7 +3576,7 @@ fn idle_settle(e: &mut Engine, this: Ptr, ebp: u32) {
     let earnings = e.mem.i32(record + 4).wrapping_add(net);
     let record = e.global::<u32>(BET_DATA_011D9054);
     e.mem.set_i32(record + 4, earnings);
-    fn_0073ab40(e, this);
+    e.call(0x0073ab40, &args![this]);
     let buffer = ebp - 0x2b4;
     let result = |e: &mut Engine, setting: u32, amount: i32| {
         let coins = e.call(SETTING_STRING, &args![0x011d_3114u32]).u32();
@@ -3607,13 +3620,13 @@ fn idle_settle(e: &mut Engine, this: Ptr, ebp: u32) {
         let list = e.mem.u32(base + offset);
         e.call(LIST_CLEAR_00470470, &args![list]);
     }
-    if fn_00734d30(e, this, 8) {
+    if e.call(0x00734d30, &args![this, 8]).bool() {
         let list = e.mem.u32(base + 0xd98);
         e.call(LIST_CLEAR_00470470, &args![list]);
         show_bet_value(e, |e| e.mem.u32(base + 0x6c));
         e.mem.set_u32(base + 0x70, 0);
     }
-    if fn_00734d30(e, this, 0x80) {
+    if e.call(0x00734d30, &args![this, 0x80]).bool() {
         let halved = e.mem.i32(base + 0x6c) / 2;
         e.mem.set_i32(base + 0x6c, halved);
         show_bet_value(e, |e| e.mem.u32(base + 0x6c));
@@ -3697,7 +3710,7 @@ fn idle_close(e: &mut Engine, this: Ptr, ebp: u32) {
             &args![container, chip, change, 0u32],
         );
         let casino = e.global::<u32>(CASINO_011D9058);
-        let cap = fn_00737e30(e, Ptr::new(casino)) as i32;
+        let cap = e.call(0x00737e30, &args![casino]).u32() as i32;
         let record = e.global::<u32>(BET_DATA_011D9054);
         let player = e.global::<u32>(PLAYER);
         if e.mem.i32(record + 4) < cap {

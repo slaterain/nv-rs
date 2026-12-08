@@ -304,7 +304,7 @@ pub fn active_effect_finalize(e: &mut Engine, this: Ptr<ActiveEffect>) {
     if e.call(EFFECT_TEST_007DF210, &args![this]).bool()
         || e.call(EFFECT_VALUE_008041A0, &args![this]).u32() != 0
     {
-        fn_008043f0(e, this, 0.0, true);
+        e.call(0x0080_43f0, &args![this, 0.0f32, true]);
     }
 }
 
@@ -315,7 +315,7 @@ pub fn active_effect_dispel(e: &mut Engine, this: Ptr<ActiveEffect>, now: bool) 
     e.set(this, ActiveEffect::bDone, 1);
     e.call(EFFECT_FLAG_00803E80, &args![this, 0x200u32]);
     if now {
-        fn_00804560(e, this, 0.0);
+        e.call(0x0080_4560, &args![this, 0.0f32]);
     }
 }
 
@@ -434,7 +434,7 @@ pub fn fn_008043f0(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32, force:
     let holds = e
         .call(TES_CONDITION_IS_TRUE, &args![condition, value, 0u32])
         .u8();
-    let blocked = fn_00804250(e, this);
+    let blocked = e.call(0x0080_4250, &args![this]).bool();
     let active = holds & u8::from(!blocked);
     if active != 0
         && e.get(this, ActiveEffect::bActive) == 0
@@ -488,7 +488,7 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
     if e.call(EFFECT_TEST_007DF210, &args![this]).bool()
         || e.call(EFFECT_VALUE_008041A0, &args![this]).u32() != 0
     {
-        fn_008043f0(e, this, seconds, false);
+        e.call(0x0080_43f0, &args![this, seconds, false]);
     }
     'update: {
         let zero: f64 = e.global(ZERO);
@@ -500,7 +500,7 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
         let target_object = e.call(EFFECT_TARGET_0059BB30, &args![this]).u32();
         let target_reference = e.vcall(target_object, 4, &[]).u32();
         let spell_type = e.get(this, ActiveEffect::eSpellType) as i32;
-        let no_duration = fn_00804b30(e, spell_type);
+        let no_duration = e.call(0x0080_4b30, &args![spell_type]).bool();
         if e.get(this, ActiveEffect::bStarted) == 0
             && e.get(this, ActiveEffect::bFinished) == 0
             && e.get(this, ActiveEffect::bActive) != 0
@@ -508,12 +508,12 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
             if player_in_menu_mode(e, target_reference) {
                 e.call(EFFECT_FLAG_00803E80, &args![this, 0x20u32]);
             } else {
-                fn_00804cd0(e, this);
+                e.call(0x0080_4cd0, &args![this]);
             }
             e.vcall(base, 0x50, &[]);
             if e.get(this, ActiveEffect::bDone) == 0 && e.get(this, ActiveEffect::bFinished) == 0 {
                 'start: {
-                    if fn_00804b80(e, this, 1) {
+                    if e.call(0x0080_4b80, &args![this, 1u32]).bool() {
                         break 'start;
                     }
                     let setting = e.call(EFFECT_POINTER_007DF1D0, &args![this]).u32();
@@ -586,7 +586,7 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
         }
         let mut step = x87_quiet_bits(seconds.to_bits());
         let mut clamped = false;
-        if !no_duration && !fn_00804b60(e, this) {
+        if !no_duration && !e.call(0x0080_4b60, &args![this]).bool() {
             let now = e.call(EFFECT_REAL_006B9130, &args![this]).f64();
             let later = x87_add(now, x87_m32(step));
             let duration = e.call(EFFECT_REAL_007DF1F0, &args![this]).f64();
@@ -606,8 +606,8 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
             e.mem.set_u32(base + 4, x87_store32(elapsed));
         }
         if e.get(this, ActiveEffect::bActive) != 0 {
-            let hit_effects_due = fn_00804b80(e, this, 0x40);
-            let sound_due = fn_00804b80(e, this, 0x20);
+            let hit_effects_due = e.call(0x0080_4b80, &args![this, 0x40u32]).bool();
+            let sound_due = e.call(0x0080_4b80, &args![this, 0x20u32]).bool();
             if (hit_effects_due || sound_due)
                 && target_reference == e.global::<u32>(PLAYER_POINTER)
                 && !e.call(INTERFACE_IS_IN_MENU_MODE, &[]).bool()
@@ -616,16 +616,16 @@ pub fn fn_00804560(e: &mut Engine, this: Ptr<ActiveEffect>, seconds: f32) {
                     release_hit_effects(e, this);
                     let hit_effects = e.call(MAGIC_HIT_EFFECT_INSTANTIATE, &args![this]).u32();
                     e.set(this, ActiveEffect::pHitEffects, hit_effects);
-                    fn_00804ba0(e, this, 0x40);
+                    e.call(0x0080_4ba0, &args![this, 0x40u32]);
                 }
                 if sound_due {
-                    fn_00804cd0(e, this);
-                    fn_00804ba0(e, this, 0x20);
+                    e.call(0x0080_4cd0, &args![this]);
+                    e.call(0x0080_4ba0, &args![this, 0x20u32]);
                 }
             }
             e.vcall(base, 0xc, &args![x87_quiet_bits(step)]);
         }
-        if !no_duration && !fn_00804b60(e, this) {
+        if !no_duration && !e.call(0x0080_4b60, &args![this]).bool() {
             let effect = e.get(this, ActiveEffect::pEffect);
             let setting = e.call(GETTER_00825C00, &args![effect]).u32();
             if e.call(FLAG_TEST_00403E60, &args![setting, 0x80u32]).bool() {
@@ -732,7 +732,10 @@ pub fn active_effect_adjust_effectiveness(e: &mut Engine, this: Ptr<ActiveEffect
             .f64();
         x87_store32(result)
     };
-    fn_00804cb0(e, this, f32::from_bits(x87_quiet_bits(magnitude)));
+    e.call(
+        0x0080_4cb0,
+        &args![this, f32::from_bits(x87_quiet_bits(magnitude))],
+    );
 }
 
 // Translated from 00804cb0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -978,7 +981,7 @@ pub fn active_effect_save_active_effect_list(e: &mut Engine, buffer: u32, list: 
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let effect = e.mem.u32(slot);
         if effect != 0 {
-            fn_00806840(e, buffer, Ptr::new(effect));
+            e.call(0x0080_6840, &args![buffer, Ptr::<()>::new(effect)]);
             count = count.wrapping_add(1);
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -1440,7 +1443,7 @@ pub fn active_effect_save_game(e: &mut Engine, this: Ptr<ActiveEffect>, argument
         if save_version(e) >= 0x48 {
             save_bytes(e, base + 0x18, 4);
         } else if save_version(e) >= 0x41 {
-            let flag = fn_00804b80(e, this, 1);
+            let flag = e.call(0x0080_4b80, &args![this, 1u32]).bool();
             e.mem.set_u8(local(0x1e), u8::from(flag));
             save_bytes(e, local(0x1e), 1);
         }
@@ -1496,7 +1499,7 @@ pub fn active_effect_load_game(e: &mut Engine, this: Ptr<ActiveEffect>, argument
         } else if save_version(e) >= 0x41 {
             load_bytes(e, local(0x26), 1);
             if e.mem.u8(local(0x26)) != 0 {
-                fn_00805650(e, this);
+                e.call(0x0080_5650, &args![this]);
             }
         }
     });
@@ -1560,7 +1563,7 @@ pub fn active_effect_finish_init_load_game(e: &mut Engine, this: Ptr<ActiveEffec
     }
     let setting = e.call(EFFECT_POINTER_007DF1D0, &args![this]).u32();
     if e.call(FLAG_TEST_00403E60, &args![setting, 0x400u32]).bool() {
-        fn_00804cd0(e, this);
+        e.call(0x0080_4cd0, &args![this]);
     }
 }
 
@@ -1665,7 +1668,9 @@ pub fn fn_00805a00(e: &mut Engine, list: u32, argument: u32) -> u16 {
     }
     size += 2;
     for_each_until_empty(e, list, |e, effect| {
-        let own = fn_00805810(e, Ptr::new(effect), argument);
+        let own = e
+            .call(0x0080_5810, &args![Ptr::<()>::new(effect), argument])
+            .u16();
         size = size.wrapping_add(own);
     });
     if size_reports_enabled(e) {
@@ -1697,7 +1702,7 @@ pub fn fn_00805b40(e: &mut Engine, list: u32, argument: u32) {
         let count_at = save_position(e);
         save_bytes(e, local(0x14), 2);
         for_each_until_empty(e, list, |e, effect| {
-            active_effect_save_active_effect(e, Ptr::new(effect), argument);
+            e.call(0x0080_5880, &args![Ptr::<()>::new(effect), argument]);
             let count = e.mem.u16(local(0x14)).wrapping_add(1);
             e.mem.set_u16(local(0x14), count);
         });
@@ -1749,7 +1754,7 @@ pub fn fn_00805d40(e: &mut Engine, list: u32, argument: u32) {
         load_bytes(e, local(0x14), 2);
         let mut index = 0i32;
         while index < i32::from(e.mem.u16(local(0x14))) {
-            let effect = active_effect_load_active_effect(e, argument);
+            let effect = e.call(0x0080_5920, &args![argument]).u32();
             let cast = e
                 .call(
                     RT_DYNAMIC_CAST,
@@ -1766,11 +1771,9 @@ pub fn fn_00805d40(e: &mut Engine, list: u32, argument: u32) {
                 typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, argument));
             }
             if effect != 0 {
-                bs_simple_list_active_effect_insert(
-                    e,
-                    Ptr::new(list),
-                    effect,
-                    EFFECT_COMPARE_00825270,
+                e.call(
+                    0x007a_7eb0,
+                    &args![Ptr::<()>::new(list), effect, EFFECT_COMPARE_00825270],
                 );
             }
             index += 1;
@@ -1905,7 +1908,7 @@ pub fn active_effect_init_load_game_ov2(e: &mut Engine, this: Ptr<ActiveEffect>,
 pub fn active_effect_finish_load_game(e: &mut Engine, this: Ptr<ActiveEffect>, argument: u32) {
     let setting = e.call(EFFECT_POINTER_007DF1D0, &args![this]).u32();
     if e.call(FLAG_TEST_00403E60, &args![setting, 0x400u32]).bool() {
-        fn_00804cd0(e, this);
+        e.call(0x0080_4cd0, &args![this]);
     }
     let list = e.get(this, ActiveEffect::pHitEffects);
     for_each_item(e, list, |e, hit_effect| {
@@ -1967,12 +1970,15 @@ pub fn active_effect_load_active_effect_ov2(e: &mut Engine, buffer: u32) -> u32 
 /// list (`RevertActiveEffectList`), then inserts each of the count effects
 /// (`LoadActiveEffect_ov2`, nulls skipped) with `00825270`.
 pub fn active_effect_load_active_effect_list(e: &mut Engine, buffer: u32, list: u32) {
-    active_effect_revert_active_effect_list(e, buffer, list);
+    e.call(0x0080_6ba0, &args![buffer, list]);
     let count = e.call(LOAD_VARIABLE_SIZED_VALUE, &args![buffer]).u32();
     for _ in 0..count {
-        let effect = active_effect_load_active_effect_ov2(e, buffer);
+        let effect = e.call(0x0080_6910, &args![buffer]).u32();
         if effect != 0 {
-            bs_simple_list_active_effect_insert(e, Ptr::new(list), effect, EFFECT_COMPARE_00825270);
+            e.call(
+                0x007a_7eb0,
+                &args![Ptr::<()>::new(list), effect, EFFECT_COMPARE_00825270],
+            );
         }
     }
 }

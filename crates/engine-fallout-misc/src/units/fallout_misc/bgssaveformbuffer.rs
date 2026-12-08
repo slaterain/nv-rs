@@ -86,9 +86,12 @@ pub fn get_actor(e: &mut Engine, this: Ptr<BGSSaveFormBuffer>) -> Ptr {
 pub fn bgs_save_form_buffer_save(e: &mut Engine, this: Ptr<BGSSaveFormBuffer>, file: Ptr) {
     let size = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, this));
     let size_type = e.call(GET_SIZE_TYPE_FOR_SIZE, &args![size]).u32();
-    fn_00865aa0(e, this.byte_add(0x1b), size_type);
     e.call(
-        SAVE_LOAD_FILE_WRITE,
+        0x00865aa0,
+        &args![this.addr().wrapping_add(0x1b), size_type],
+    );
+    e.call(
+        0x0084_6330,
         &args![file, this.addr().wrapping_add(0x14), HEADER_SIZE],
     );
     e.call(SAVE_GAME_SIZE_TO_FILE, &args![file, size, size_type]);
@@ -325,6 +328,7 @@ mod tests {
                 (0x0086_5a30, vec![b, 0x7000]),
                 (0x0084_e3a0, vec![b]),
                 (0x0084_5d40, vec![0x1234]),
+                (0x0086_5aa0, vec![b + 0x1b, 1]),
                 (0x0084_6330, vec![0x7000, b + 0x14, 9]),
                 (0x0084_5d80, vec![0x7000, 0x1234, 1]),
                 (0x0086_5c80, vec![b, 0x7000, 0x1234]),

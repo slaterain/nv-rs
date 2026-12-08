@@ -206,7 +206,7 @@ fn new_breakable_data(e: &mut Engine) -> u32 {
     let allocator = e.mem.u32(router + 0x10);
     let data = e.vcall(allocator, 4, &args![0x28u32]).u32();
     e.mem.set_u16(data + 4, 0x28);
-    ahkp_breakable_constraint_data_constructor(e, Ptr::new(data), Ptr::new(0));
+    e.call(0x00d4_df30, &args![data, 0u32]);
     copy_float(e, data + 0x20, DEFAULT_THRESHOLD);
     e.mem.set_u32(data, DATA_VTABLE);
     e.mem.set_u8(data + 0x24, 0);
@@ -390,7 +390,7 @@ pub fn hk_breakable_constraint_cinfo_clone_data(
     if child != 0 {
         let cloned = e.call(MANAGER_CLONE, &args![child, process]).u32();
         if cloned != 0 {
-            ahkp_breakable_constraint_data_set_child(e, Ptr::new(data), Ptr::new(cloned));
+            e.call(0x00cc_49b0, &args![data, cloned]);
             e.call(REMOVE_REFERENCE, &args![cloned]);
         }
     }
@@ -494,7 +494,7 @@ pub fn hk_breakable_constraint_cinfo_load_binary(
     e.call(CINFO_LOAD_BINARY, &args![this, stream]);
     let data = e.get(this, HkBreakableConstraintCinfo::pData).addr();
     let child = e.call(MANAGER_LOAD_BINARY, &args![stream]).u32();
-    ahkp_breakable_constraint_data_set_child(e, Ptr::new(data), Ptr::new(child));
+    e.call(0x00cc_49b0, &args![data, child]);
     e.call(REMOVE_REFERENCE, &args![child]);
     read_from_stream(e, stream.addr(), data + 0x20, 4);
     read_from_stream(e, stream.addr(), data + 0x24, 1);

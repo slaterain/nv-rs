@@ -68,18 +68,18 @@ const FORMAT_SET_VARIABLE_REF: u32 = 0x0103_6fa0;
 const FORMAT_SET_VARIABLE_IN_SCRIPT: u32 = 0x0103_7040;
 
 #[inline]
-fn list_item(e: &mut Engine, node: u32) -> u32 {
+pub(crate) fn list_item(e: &mut Engine, node: u32) -> u32 {
     let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
     e.mem.u32(slot)
 }
 
 #[inline]
-fn list_next(e: &mut Engine, node: u32) -> u32 {
+pub(crate) fn list_next(e: &mut Engine, node: u32) -> u32 {
     typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node))
 }
 
 #[inline]
-fn list_is_empty(e: &mut Engine, node: u32) -> bool {
+pub(crate) fn list_is_empty(e: &mut Engine, node: u32) -> bool {
     typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
 }
 

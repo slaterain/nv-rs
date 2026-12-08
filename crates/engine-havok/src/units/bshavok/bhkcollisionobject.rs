@@ -311,7 +311,7 @@ pub fn bhk_collision_object_create_clone(
     process: Ptr,
 ) -> Ptr {
     let scope = enter_scope(e);
-    let clone = fn_00c65830(e);
+    let clone = e.call(0x00c6_5830, &args![]).ptr::<()>();
     e.call(COPY_MEMBERS, &args![this, clone, process]);
     leave_scope(e, scope);
     clone

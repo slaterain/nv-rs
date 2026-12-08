@@ -33,7 +33,7 @@ const HANDLE: u32 = 0x04;
 /// destructor body (`0055a290`), then `00401030(this)` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn fn_0055a240(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_0055a290(e, this);
+    e.call(0x0055_a290, &args![this]);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
     }

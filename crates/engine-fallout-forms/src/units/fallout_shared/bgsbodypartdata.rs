@@ -275,7 +275,7 @@ pub fn fn_005e4af0(e: &mut Engine, this: Ptr) -> Ptr {
 /// (`005e4bc0`) and, when bit 0 of `flags` is set, frees the object. Returns
 /// `this`.
 pub fn fn_005e4b90(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_005e4bc0(e, this);
+    e.call(0x005e_4bc0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -292,7 +292,7 @@ pub fn fn_005e4bc0(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(object, VTABLE);
     e.mem.set_u32(object + MODEL, MODEL_VTABLE);
     e.mem.set_u32(object + 0x30, PRELOADABLE_VTABLE);
-    fn_005e4c70(e, this);
+    e.call(0x005e_4c70, &args![this]);
     e.call(MODEL_DESTRUCTOR, &args![object + MODEL]);
     e.call(FORM_DESTRUCTOR, &args![this]);
 }
@@ -313,7 +313,7 @@ pub fn fn_005e4c40(e: &mut Engine, this: Ptr) {
 /// Vtable slot `0x18` (`ClearData` in the Xbox PDB): deletes the body parts
 /// (`005e51b0`).
 pub fn fn_005e4c70(e: &mut Engine, this: Ptr) {
-    fn_005e51b0(e, this);
+    e.call(0x005e_51b0, &args![this]);
 }
 
 // ---- InitItem, Load --------------------------------------------------------------------
@@ -408,7 +408,7 @@ pub fn bgs_body_part_data_load(e: &mut Engine, this: Ptr, file: Ptr) -> bool {
                         &args![MESSAGE_PART_WARNINGS, part_name, name, id],
                     );
                 }
-                bgs_body_part_data_add_body_part(e, this, Ptr::new(part));
+                e.call(0x005e_5220, &args![this, part]);
             }
             CHUNK_OBND => {
                 e.vcall(object, FORM_LOAD_OBJECT_BOUND_SLOT, &args![file]);
@@ -466,7 +466,7 @@ pub fn bgs_body_part_data_get_body_part(e: &mut Engine, this: Ptr, index: i32) -
 pub fn bgs_body_part_data_get_body_part_ov2(e: &mut Engine, this: Ptr, actor_value: i32) -> u32 {
     for index in 0..PART_COUNT {
         let part = e.mem.u32(part_slot(this, index));
-        if part != 0 && fn_005e5190(e, Ptr::new(part)) as i8 as i32 == actor_value {
+        if part != 0 && e.call(0x005e_5190, &args![part]).u8() as i8 as i32 == actor_value {
             return part;
         }
     }
@@ -503,7 +503,7 @@ pub fn bgs_body_part_data_add_body_part(e: &mut Engine, this: Ptr, part: Ptr) {
     if part.is_null() {
         return;
     }
-    let index = fn_005e5300(e, part) as i32;
+    let index = e.call(0x005e_5300, &args![part]).u32() as i32;
     if index >= 0 && index < PART_COUNT as i32 {
         let slot = part_slot(this, index as u32);
         if e.mem.u32(slot) != 0 {
@@ -541,7 +541,7 @@ pub fn fn_005e5320(e: &mut Engine, this: Ptr, list: u32) {
         if part == 0 {
             continue;
         }
-        if fn_005e5380(e, Ptr::new(part)) {
+        if e.call(0x005e_5380, &args![part]).bool() {
             e.with_stack(4, |e, slot| {
                 e.mem.set_u32(slot.addr(), part);
                 e.call(LIST_APPEND, &args![list, slot]);
@@ -585,7 +585,7 @@ pub fn bgs_body_part_data_generate_default_body_part_data(e: &mut Engine) {
         }
         let memory = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
         let made = if memory != 0 {
-            fn_005e4af0(e, Ptr::new(memory)).addr()
+            e.call(0x005e_4af0, &args![memory]).u32()
         } else {
             0
         };
@@ -902,6 +902,8 @@ mod tests {
         assert_eq!(
             log,
             vec![
+                (0x005e_4c70, vec![a]),
+                (0x005e_51b0, vec![a]),
                 (BODY_PART_DELETE, vec![0x5000, 1]),
                 (MODEL_DESTRUCTOR, vec![a + 0x18]),
                 (FORM_DESTRUCTOR, vec![a]),

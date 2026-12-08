@@ -2056,7 +2056,8 @@ pub fn fn_004523e0(e: &mut Engine, refr: Ptr, mask: u32) -> bool {
     if loaded_data == 0 {
         false
     } else {
-        fn_00452420(e, Ptr::new(loaded_data), mask)
+        e.call(0x0045_2420, &args![Ptr::<()>::new(loaded_data), mask])
+            .bool()
     }
 }
 
@@ -2303,7 +2304,7 @@ pub(crate) fn apply_location_image(
 /// Whether bit `0x40000000` of the flags word of `form` is set
 /// (`00452460` with that mask). `00451ef0` asks it of a type 0x23 form.
 pub fn fn_00452440(e: &mut Engine, form: Ptr) -> bool {
-    fn_00452460(e, form, 0x4000_0000)
+    e.call(0x0045_2460, &args![form, 0x4000_0000]).bool()
 }
 
 // Translated from 00452460 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2327,16 +2328,16 @@ pub fn fn_00452480(e: &mut Engine) -> u8 {
 /// `00a61cd0`) when `bAllowUnusedPurge` (`004524f0`) or `force` is set,
 /// flushes again and releases the lock (`00452530`).
 pub fn tes_clean_up_unused_textures(e: &mut Engine, this: Ptr<TES>, force: u8) {
-    if fn_00452540(e, this) == 0 {
+    if e.call(0x0045_2540, &args![this]).u8() == 0 {
         return;
     }
-    fn_00452510(e);
+    e.call(0x0045_2510, &args![]);
     e.call(0x0066_4cd0, &args![1u32]);
-    if fn_004524f0(e, this) != 0 || force != 0 {
+    if e.call(0x0045_24f0, &args![this]).u8() != 0 || force != 0 {
         e.call(0x00a6_1cd0, &args![]);
     }
     e.call(0x0066_4cd0, &args![1u32]);
-    fn_00452530(e);
+    e.call(0x0045_2530, &args![]);
 }
 
 // Translated from 004524f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2487,7 +2488,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
                 if setting_byte(e, SETTING_PREEMPTIVELY_UNLOAD_CELLS) != 0
                     && e.call(0x0045_4d50, &args![this, 1u32]).u32() != 0
                 {
-                    tes_clean_up_unused_textures(e, this, 0);
+                    e.call(0x0045_2490, &args![this, 0]);
                 }
                 let half = setting_uint(e, SETTING_GRIDS_TO_LOAD) >> 1;
                 let reach = half as i32;
@@ -2545,7 +2546,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
     // The position left the cell: move the grid.
     // The "cell borders in steps" row: what the last shift left pending comes up before this one starts.
     grid_steps_finish(e);
-    fn_00452e40(e, 0);
+    e.call(0x0045_2e40, &args![0]);
     let mut loading_menu = e.call(0x0070_5e80, &args![]).u8();
     let loader = exterior_cell_loader(e);
     if loading_menu == 0
@@ -2561,7 +2562,8 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
     let mut new_x = position_x >> 12;
     let mut new_y = position_y >> 12;
     if e.call(0x0042_ce10, &args![script_context]).bool()
-        && fn_00452e90(e, Ptr::new(script_context))
+        && e.call(0x0045_2e90, &args![Ptr::<()>::new(script_context)])
+            .bool()
     {
         new_x = e.get(this, TES::iCurrentGridX);
         new_y = e.get(this, TES::iCurrentGridY);
@@ -2576,15 +2578,19 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
     e.set(this, TES::iCurrentQueuedY, grid_y);
     copy_grid_centre_to_previous(e);
     store_grid_centre(e, this);
-    if fn_00452df0(
-        e,
-        Ptr::new(GRID_PREVIOUS_CENTRE),
-        Ptr::new(GRID_CENTRE_REFERENCE),
-    ) || grid_moved_far(e, moved_x, moved_y)
+    if e.call(
+        0x0045_2df0,
+        &args![
+            Ptr::<()>::new(GRID_PREVIOUS_CENTRE),
+            Ptr::<()>::new(GRID_CENTRE_REFERENCE)
+        ],
+    )
+    .bool()
+        || grid_moved_far(e, moved_x, moved_y)
     {
         copy_grid_centre_to_previous(e);
     }
-    let wind = fn_00452e70(e, 0);
+    let wind = e.call(0x0045_2e70, &args![0]).f32();
     e.set_global(GRID_FLOAT_011F94AC, wind);
     e.set_global(GRID_FLAG_MOVED, 1u8);
     let moved: u8 = e.global(GRID_FLAG_MOVED);
@@ -2608,7 +2614,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
             && e.call(0x0045_4d50, &args![this, 1u32]).u32() != 0
         {
             let _timed = Timed::main(Hitch::GridTexturesNs);
-            tes_clean_up_unused_textures(e, this, 0);
+            e.call(0x0045_2490, &args![this, 0]);
         }
         if e.call(GET_WORLD_SPACE, &args![this]).u32() == 0 {
             let data_handler: u32 = e.global(DATA_HANDLER);
@@ -2650,7 +2656,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
         }
         drop(havok);
         if loading_menu == 0
-            && !tes_all_cells_in_grid_loaded(e, this)
+            && !e.call(0x0045_2ed0, &args![this]).bool()
             && !e.call(0x0042_ce10, &args![script_context]).bool()
         {
             e.call(
@@ -2667,9 +2673,9 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
         }
         {
             let _timed = Timed::main(Hitch::GridLoadNs);
-            tes_grid_array_load(e, this);
+            e.call(0x0045_2ff0, &args![this]);
         }
-        fn_00452e50(e, this);
+        e.call(0x0045_2e50, &args![this]);
         let _havok = Timed::main(Hitch::GridHavokNs);
         if fn_00451010(e) != 0 {
             if far {
@@ -2683,7 +2689,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
     }
     {
         let _timed = Timed::main(Hitch::GridTexturesNs);
-        tes_clean_up_unused_textures(e, this, 0);
+        e.call(0x0045_2490, &args![this, 0]);
     }
     e.call(0x0062_f460, &args![]);
     let terrain_timed = Timed::main(Hitch::GridTerrainNs);
@@ -2699,7 +2705,7 @@ pub fn tes_update_current_grid_cell(e: &mut Engine, this: Ptr<TES>, pos: Ptr, fl
         );
     }
     drop(terrain_timed);
-    fn_00452e40(e, 1);
+    e.call(0x0045_2e40, &args![1]);
     true
 }
 
@@ -3058,7 +3064,7 @@ pub fn tes_grid_array_load(e: &mut Engine, this: Ptr<TES>) {
         let save_load: u32 = e.global(SAVE_LOAD_GAME);
         let script_context: u32 = e.global(SCRIPT_CONTEXT);
         fn_004534f0(e, save_load, 1);
-        fn_00453500(e, Ptr::new(script_context), 1);
+        e.call(0x0045_3500, &args![Ptr::<()>::new(script_context), 1]);
         if fn_00451010(e) != 0 {
             let world = fn_00451010(e);
             e.call(HAVOK_WORLD_ADD_COUNT_18, &args![world]);
@@ -3093,7 +3099,13 @@ pub fn tes_grid_array_load(e: &mut Engine, this: Ptr<TES>) {
                     )
                     .u32();
                 let tes_singleton: u32 = e.global(TES_SINGLETON);
-                if fn_00453490(e, Ptr::new(tes_singleton), Ptr::new(cell)) != 0 {
+                if e.call(
+                    0x0045_3490,
+                    &args![Ptr::<()>::new(tes_singleton), Ptr::<()>::new(cell)],
+                )
+                .u8()
+                    != 0
+                {
                     e.call(TES_ADD_TO_BUFFER, &args![this, cell]);
                 }
                 let save_load: u32 = e.global(SAVE_LOAD_GAME);
@@ -3141,7 +3153,7 @@ pub fn tes_grid_array_load(e: &mut Engine, this: Ptr<TES>) {
             fn_004534f0(e, save_load, second as u32);
             fn_004534f0(e, save_load, first as u32);
         }
-        fn_00453500(e, Ptr::new(script_context), 0);
+        e.call(0x0045_3500, &args![Ptr::<()>::new(script_context), 0]);
         if !e.call(0x0042_ce10, &args![script_context]).bool() {
             e.call(0x0084_92b0, &args![script_context, 0u32]);
         }
@@ -3269,9 +3281,9 @@ pub fn fn_00453550(e: &mut Engine, this: Ptr<TES>, delta: f32) {
     let interior = e.call(GET_INTERIOR_CELL, &args![this]).u32();
     if interior == 0 {
         let sky = e.get(this, TES::pSky);
-        let wind_speed = fn_004536e0(e, sky);
+        let wind_speed = e.call(0x0045_36e0, &args![sky]).f32();
         let sky = e.get(this, TES::pSky);
-        let wind_angle = fn_00453700(e, sky);
+        let wind_angle = e.call(0x0045_3700, &args![sky]).f32();
         // 004535bd / 00453576: the cdecl `00c468c0` reads two words (speed, angle) and
         // pops one (ADD ESP,4); the angle's slot is then reused for `00c74550`.
         e.call(0x00c4_68c0, &args![wind_speed, wind_angle]);
@@ -3296,7 +3308,7 @@ pub fn fn_00453550(e: &mut Engine, this: Ptr<TES>, delta: f32) {
         let object = e.call(0x0045_37b0, &[]).u32();
         e.call(0x0087_aa90, &args![object]);
     }
-    let listener = fn_00453720(e);
+    let listener = e.call(0x0045_3720, &args![]).u32();
     e.call(0x0062_3640, &args![listener]);
     if setting_uint(e, SETTING_NUM_HW_THREADS) as i32 == 1 {
         let mut seconds = delta as f64;
@@ -3308,7 +3320,7 @@ pub fn fn_00453550(e: &mut Engine, this: Ptr<TES>, delta: f32) {
         e.call(0x0063_ac70, &args![sky, seconds as f32]);
     }
     if setting_uint(e, SETTING_NUM_HW_THREADS) as i32 == 1 {
-        tes_update_cell_main_thread(e, this);
+        e.call(0x0045_37c0, &args![this]);
     }
     e.call(0x0097_5080, &args![OBJECT_011E0E80]);
 }
@@ -3541,12 +3553,12 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         e.call(0x0087_1dc0, &args![main]);
     }
     let world = fn_00451010(e);
-    fn_00454380(e, Ptr::new(world), 0);
+    e.call(0x0045_4380, &args![Ptr::<()>::new(world), 0]);
     let world = fn_00451010(e);
     e.call(HAVOK_WORLD_SET_VISUAL_DEBUGGER, &args![world, 0u32]);
     let mut current = e.call(GET_INTERIOR_CELL, &args![this]).u32();
     if current == cell.addr() {
-        tes_update_current_grid_cell(e, this, pos, 0);
+        e.call(0x0045_2580, &args![this, pos, 0]).bool();
         return;
     }
     let accumulator = e.call(0x00b4_f5c0, &args![]).u32();
@@ -3557,12 +3569,12 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
     if setting_byte(e, SETTING_PREEMPTIVELY_UNLOAD_CELLS) != 0 {
         if current == 0 {
             if e.call(0x0045_5200, &args![this, 1u32, 0u32]).u32() != 0 {
-                tes_clean_up_unused_textures(e, this, 0);
+                e.call(0x0045_2490, &args![this, 0]);
             }
         } else {
             e.call(0x0045_3940, &args![this]);
             if e.call(0x0045_5200, &args![this, 1u32, 0u32]).u32() != 0 {
-                tes_clean_up_unused_textures(e, this, 0);
+                e.call(0x0045_2490, &args![this, 0]);
             }
         }
     }
@@ -3599,14 +3611,14 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
     }
     if !e.call(0x0045_4bd0, &args![this, cell]).bool() {
         let last = setting_uint(e, SETTING_INTERIOR_CELL_BUFFER).wrapping_sub(1);
-        let buffered = fn_00454420(e, this, last as i32);
+        let buffered = e.call(0x0045_4420, &args![this, last as i32]).u32();
         if buffered != 0 {
             e.call(0x0045_5330, &args![this, buffered]);
         }
     }
     current = cell.addr();
     e.call(0x008d_7dc0, &args![this, cell]);
-    fn_00454440(e, 1);
+    e.call(0x0045_4440, &args![1]);
     if current != 0 {
         if e.get(this, TES::iSaveGridX) == 0x7fff_ffff && !left_interior {
             let grid_x = e.get(this, TES::iCurrentGridX);
@@ -3626,7 +3638,9 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
         let save_load: u32 = e.global(SAVE_LOAD_GAME);
         // The save/load answer is stored in a local the code never reads.
         e.call(0x0047_c850, &args![save_load]);
-        if fn_00454400(e, Ptr::new(current)) != 0 && !fn_00450fb0(e, Ptr::new(current)) {
+        if e.call(0x0045_4400, &args![Ptr::<()>::new(current)]).u32() != 0
+            && !fn_00450fb0(e, Ptr::<()>::new(current))
+        {
             e.call(0x0045_7d70, &args![this, 1u32, current, 0u32]);
         }
         let object_root = e.get(this, TES::pObjRoot);
@@ -3676,7 +3690,7 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
             e.call(0x0097_2d30, &args![OBJECT_011E0E80]);
             e.call(0x0097_2bb0, &args![OBJECT_011E0E80]);
         }
-        tes_clean_up_unused_textures(e, this, 0);
+        e.call(0x0045_2490, &args![this, 0]);
         let data_handler: u32 = e.global(DATA_HANDLER);
         e.call(0x0046_0360, &args![data_handler]);
         let node = e.call(CELL_LOAD_3D, &args![current]).u32();
@@ -3702,11 +3716,13 @@ pub fn fn_00453dc0(e: &mut Engine, this: Ptr<TES>, cell: Ptr, pos: Ptr) {
     if e.call(0x0045_1530, &args![this]).bool() {
         e.call(0x0045_7d70, &args![this, 0u32, 0u32, 0u32]);
     }
-    tes_clean_up_unused_textures(e, this, 0);
+    e.call(0x0045_2490, &args![this, 0]);
     e.call(0x0070_38b0, &args![0u32]);
-    let name = fn_004543a0(e, Ptr::new(current));
+    let name = e.call(0x0045_43a0, &args![Ptr::<()>::new(current)]).u32();
     let named = e.mem.u8(name) as i8 != 0;
-    apply_location_image(e, 0xc74, named, |e| fn_004543a0(e, Ptr::new(current)));
+    apply_location_image(e, 0xc74, named, |e| {
+        e.call(0x0045_43a0, &args![Ptr::<()>::new(current)]).u32()
+    });
     if !e.call(0x0042_ce10, &args![script_context]).bool() {
         let first = e.call(0x006c_0720, &args![]).u32();
         e.call(0x006c_39c0, &args![first]);
@@ -3780,7 +3796,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
         let terrain = e.call(GET_TERRAIN_MANAGER, &args![world_space]).u32();
         e.call(0x006f_cdb0, &args![terrain, pos]);
     }
-    fn_00454440(e, 0);
+    e.call(0x0045_4440, &args![0]);
     let world_space = e.get(this, TES::pWorldSpace);
     if !world_space.is_null() {
         let value = e.call(0x0067_33e0, &args![world_space]).u32();
@@ -3788,7 +3804,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     }
     e.call(0x00b5_8070, &args![0u32]);
     let world = fn_00451010(e);
-    fn_00454380(e, Ptr::new(world), 1);
+    e.call(0x0045_4380, &args![Ptr::<()>::new(world), 1]);
     let interior = e.call(GET_INTERIOR_CELL, &args![this]).u32();
     if interior != 0 {
         let shadow_scene_node = fn_00450b80(e, 0);
@@ -3859,7 +3875,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
         e.call(0x006f_d1f0, &args![1u32]);
     }
     fn_00451010(e);
-    let debugger = fn_00454ae0(e);
+    let debugger = e.call(0x0045_4ae0, &args![]).u8();
     let world = fn_00451010(e);
     e.call(
         HAVOK_WORLD_SET_VISUAL_DEBUGGER,
@@ -3868,7 +3884,11 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     let script_running = e.call(0x0042_ce10, &args![script_context]).bool();
     let save_load: u32 = e.global(SAVE_LOAD_GAME);
     let save_load_answer = e.call(0x0047_c850, &args![save_load]).u8();
-    tes_update_current_grid_cell(e, this, pos, (save_load_answer == 0) as u8);
+    e.call(
+        0x0045_2580,
+        &args![this, pos, (save_load_answer == 0) as u8],
+    )
+    .bool();
     let grid_x = e.get(this, TES::iCurrentGridX);
     let grid_y = e.get(this, TES::iCurrentGridY);
     let centre_cell = fn_00451900(e, this, grid_x, grid_y);
@@ -3967,7 +3987,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     if e.call(0x0045_1530, &args![this]).bool() {
         e.call(0x0045_7d70, &args![this, 0u32, 0u32, 0u32]);
     }
-    tes_clean_up_unused_textures(e, this, 0);
+    e.call(0x0045_2490, &args![this, 0]);
     let mut named = false;
     let world_space = e.get(this, TES::pWorldSpace);
     if !world_space.is_null() {
@@ -3981,7 +4001,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
     e.set_global(FLAG_01189625, 1u8);
     store_grid_centre(e, this);
     copy_grid_centre_to_previous(e);
-    let wind = fn_00452e70(e, 0);
+    let wind = e.call(0x0045_2e70, &args![0]).f32();
     e.set_global(GRID_FLOAT_011F94AC, wind);
     e.set_global(GRID_FLAG_MOVED, 0u8);
     let moved: u8 = e.global(GRID_FLAG_MOVED);
@@ -3999,7 +4019,7 @@ pub fn fn_00454450(e: &mut Engine, this: Ptr<TES>, pos: Ptr) {
 // Translated from 00454ae0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `bHavokDebug:HAVOK`'s value (`00454af0` on the setting at `01267b28`).
 pub fn fn_00454ae0(e: &mut Engine) -> u8 {
-    fn_00454af0(e, SETTING_HAVOK_DEBUG)
+    e.call(0x0045_4af0, &args![SETTING_HAVOK_DEBUG]).u8()
 }
 
 // Translated from 00454af0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4276,9 +4296,9 @@ pub fn tes_add_to_buffer(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
         return;
     }
     if e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
-        fn_00454c20(e, this, cell);
+        e.call(0x0045_4c20, &args![this, cell]);
     } else {
-        fn_00454e70(e, this, cell);
+        e.call(0x0045_4e70, &args![this, cell]);
     }
 }
 
@@ -4304,7 +4324,7 @@ pub fn fn_00454bd0(e: &mut Engine, this: Ptr<TES>, cell: Ptr) -> bool {
 /// unloaded (`TESDataHandler::UnloadCell`, `00462290`) and lost, then
 /// `cell` takes slot 0.
 pub fn fn_00454c20(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
-    if fn_00454bd0(e, this, cell) {
+    if e.call(0x0045_4bd0, &args![this, cell]).bool() {
         let mut index = 0u32;
         while index < setting_uint(e, SETTING_INTERIOR_CELL_BUFFER) {
             let slot = interior_slot(e, this, index);
@@ -4410,7 +4430,7 @@ pub fn fn_00454e20(e: &mut Engine, this: Ptr<TES>, cell: Ptr) -> bool {
 /// `cell` is overwritten, and a cell pushed off the end is unloaded
 /// (`00462290`) and the grid string flag is set (`00452e50`).
 pub fn fn_00454e70(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
-    tes_sort_exterior_buffer(e, this);
+    e.call(0x0045_4fc0, &args![this]);
     let mut pinned = e.call(0x0045_0ff0, &args![cell]).bool() || fn_004523c0(e, cell);
     let squared = grids_squared(e);
     let before_end = exterior_slot(e, this, squared.wrapping_sub(1));
@@ -4440,7 +4460,7 @@ pub fn fn_00454e70(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
     }
     if carry != 0 {
         unload_cell(e, carry);
-        fn_00452e50(e, this);
+        e.call(0x0045_2e50, &args![this]);
     }
 }
 
@@ -4598,7 +4618,7 @@ pub fn fn_00455330(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
     let count = setting_uint(e, SETTING_INTERIOR_CELL_BUFFER);
     let last = interior_slot(e, this, count.wrapping_sub(1));
     e.mem.set_u32(last, 0);
-    fn_00452e50(e, this);
+    e.call(0x0045_2e50, &args![this]);
 }
 
 // Translated from 00455400 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4613,7 +4633,7 @@ pub fn fn_00455400(e: &mut Engine, this: Ptr<TES>, cell: Ptr) {
     }
     let mode = if cell.is_null() || !e.call(CELL_IS_INTERIOR, &args![cell]).bool() {
         3u32
-    } else if fn_00454b10(e, cell) {
+    } else if e.call(0x0045_4b10, &args![cell]).bool() {
         2
     } else {
         1
@@ -4640,12 +4660,14 @@ pub fn fn_00455490(e: &mut Engine, this: Ptr<TES>) {
     e.set_global(SCRIPT_PASS_RUNNING, 1u8);
     e.call(0x0040_fbf0, &args![SCRIPT_PASS_OBJECT, 0u32]);
     let data_handler: u32 = e.global(DATA_HANDLER);
-    let mut node = fn_00455600(e, Ptr::new(data_handler));
+    let mut node = e
+        .call(0x0045_5600, &args![Ptr::<()>::new(data_handler)])
+        .u32();
     while node != 0 {
         let item_slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let quest = e.mem.u32(item_slot);
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
-        if quest != 0 && fn_00455620(e, Ptr::new(quest)) {
+        if quest != 0 && e.call(0x0045_5620, &args![Ptr::<()>::new(quest)]).bool() {
             e.call(QUEST_RUN, &args![quest]);
         }
     }
@@ -4930,7 +4952,7 @@ pub fn tes_test_all_cells(e: &mut Engine, this: Ptr<TES>, mode: i32) {
                     .call(WORLD_SPACE_LOAD_CELL, &args![world_space, x, y])
                     .u32();
                 if cell != 0 {
-                    fn_00454e70(e, this, Ptr::new(cell));
+                    e.call(0x0045_4e70, &args![this, Ptr::<()>::new(cell)]);
                 }
                 let next_y = e.global::<i32>(TEST_CELL_Y).wrapping_add(1);
                 e.set_global(TEST_CELL_Y, next_y);
@@ -5063,14 +5085,18 @@ pub(crate) fn test_visit_cell(e: &mut Engine, this: Ptr<TES>, cell: u32, started
             CELL_GET_COC_PLACEMENT_INFO,
             &args![cell, position, rotation],
         );
-        fn_00453dc0(e, this, Ptr::new(cell), Ptr::new(position));
+        e.call(
+            0x0045_3dc0,
+            &args![this, Ptr::<()>::new(cell), Ptr::<()>::new(position)],
+        );
         e.mem.free(rotation);
     } else {
         let height = e.mem.alloc(4);
         if e.call(GET_INTERIOR_CELL, &args![this]).u32() != 0 {
-            fn_00454450(e, this, Ptr::new(position));
+            e.call(0x0045_4450, &args![this, Ptr::<()>::new(position)]);
         } else {
-            tes_update_current_grid_cell(e, this, Ptr::new(position), 0);
+            e.call(0x0045_2580, &args![this, Ptr::<()>::new(position), 0])
+                .bool();
         }
         let land = e.call(CELL_GET_LAND, &args![cell]).u32();
         e.call(LAND_GET_LAND_HEIGHT, &args![land, position, height]);
@@ -5291,7 +5317,9 @@ pub fn tes_get_face_count(e: &mut Engine, _this: Ptr<TES>, node: Ptr, all: u8) -
                 if e.vcall(object, 0xc, &args![]).u32() != 0 {
                     let inner = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder))
                         .into_ret();
-                    let faces = tes_get_face_count(e, _this, Ptr::new(inner.u32()), all);
+                    let faces = e
+                        .call(0x0045_6670, &args![_this, Ptr::<()>::new(inner.u32()), all])
+                        .i32();
                     total = total.wrapping_add(faces);
                 } else {
                     let object = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
@@ -5299,7 +5327,7 @@ pub fn tes_get_face_count(e: &mut Engine, _this: Ptr<TES>, node: Ptr, all: u8) -
                         let geometry =
                             typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, holder));
                         if all != 0 || !e.call(0x0045_6610, &args![geometry]).bool() {
-                            let faces = fn_004567b0(e, Ptr::new(geometry));
+                            let faces = e.call(0x0045_67b0, &args![Ptr::<()>::new(geometry)]).u16();
                             total = total.wrapping_add(faces as i32);
                         }
                     }
@@ -5321,7 +5349,7 @@ pub fn fn_004567b0(e: &mut Engine, this: Ptr) -> u16 {
         0x0055_9450,
         leaf::word_at_0(e, this.addr() + 0xb8)
     );
-    fn_004567e0(e, Ptr::new(data))
+    e.call(0x0045_67e0, &args![Ptr::<()>::new(data)]).u16()
 }
 
 // Translated from 004567e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5699,7 +5727,7 @@ pub(crate) fn rounded_down_to_128(value: i32) -> i32 {
 /// it finds nothing.
 pub fn fn_00457880(e: &mut Engine, this: Ptr<TES>, pos: Ptr) -> u32 {
     let mut result = 2u32;
-    let found = fn_00457720(e, this, pos);
+    let found = e.call(0x0045_7720, &args![this, pos]).u32();
     if found != 0 {
         result = e.call(0x0054_1570, &args![found]).u32();
     }
@@ -8324,6 +8352,8 @@ mod tests {
                 FORM_GET_TYPE,
                 0x0054_8880,
                 0x0056_f700,
+                // The loaded data's flags, by address.
+                0x0045_2420,
                 // The cell's loaded test, now by address.
                 0x0045_0ff0,
                 // The master particle addon nodes (loaded-data flag 2, state 6).
@@ -9044,7 +9074,7 @@ mod tests {
         let log = run_logged(&mut e, |e| {
             e.call(0x0045_2490, &args![tes, 1u8]);
         });
-        assert_eq!(addresses(&log), vec![0x0045_2490, 0x005d_4a40]);
+        assert_eq!(addresses(&log), vec![0x0045_2490, 0x0045_2540, 0x005d_4a40]);
     }
 
     #[test]
@@ -9057,9 +9087,13 @@ mod tests {
             addresses(&log),
             vec![
                 0x0045_2490,
+                0x0045_2540,
+                0x0045_2510,
                 0x0040_fbf0,
                 0x0066_4cd0,
+                0x0045_24f0,
                 0x0066_4cd0,
+                0x0045_2530,
                 0x0040_fba0
             ]
         );
@@ -9074,10 +9108,14 @@ mod tests {
             addresses(&log),
             vec![
                 0x0045_2490,
+                0x0045_2540,
+                0x0045_2510,
                 0x0040_fbf0,
                 0x0066_4cd0,
+                0x0045_24f0,
                 0x00a6_1cd0,
                 0x0066_4cd0,
+                0x0045_2530,
                 0x0040_fba0
             ]
         );
@@ -13262,7 +13300,7 @@ mod tests {
                 model,
                 &s,
                 &model_callees(&log),
-                &[Callee::Direct(0x0045_3dc0)],
+                &[Callee::Direct(0x0045_3dc0), Callee::Direct(0x0045_2580)],
             )
             .unwrap_or_else(|why| panic!("logging {logging}: {why}"));
         }
