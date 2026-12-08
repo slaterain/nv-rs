@@ -84,7 +84,7 @@ const TEXTURE_RESIZE: u32 = 0x00b6_bbd0;
 // Translation incomplete: 0064ce20 - the C++ exception-unwinding frame (FS:[0] chain, handler 00efe77e, state variable) and the security-cookie bookkeeping are not translated.
 pub fn fn_0064ce20(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), BS_FACE_GEN_IMAGE_VTABLE);
-    fn_0064db70(e, Ptr::new(this.addr() + 0xc));
+    e.call(0x0064_db70, &args![this.addr() + 0xc]);
     e.call(TEXTURE_SET, &args![this.addr() + 8, 0u32]);
     e.call(VALUES_DESTRUCT, &args![this.addr() + 0xc]);
     e.call(TEXTURE_DESTRUCT, &args![this.addr() + 8]);
@@ -193,7 +193,7 @@ pub fn bs_face_gen_image_get_compressed_image(
                     e.mem.set_u8(bytes + channel, byte);
                 }
                 bytes = bytes.wrapping_add(channels);
-                fn_0064dbf0(e, Ptr::new(iterator), scratch, 0);
+                e.call(0x0064_dbf0, &args![iterator, scratch, 0u32]);
                 pixel = pixel.wrapping_add(1);
             }
             if super::bsfacegenmodel::face_check::enabled() {
@@ -215,7 +215,7 @@ pub fn bs_face_gen_image_get_compressed_image(
             } else {
                 pixel_data
             };
-            if fn_0064d870(e) != 0 {
+            if e.call(0x0064_d870, &[]).u8() != 0 {
                 e.call(DEBUG_TEXTURE, &args![source]);
             }
             let created = e
@@ -383,6 +383,7 @@ mod tests {
         assert_eq!(
             order,
             vec![
+                0x0064_db70,
                 VALUES_END,
                 VALUES_BEGIN,
                 VALUES_ERASE,

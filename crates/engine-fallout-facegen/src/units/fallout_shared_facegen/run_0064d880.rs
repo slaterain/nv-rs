@@ -35,12 +35,13 @@ const VECTOR_RESIZE: u32 = 0x0064_dcf0;
 /// (`this + 0xc`). When it is empty and a texture is held, converts the texture
 /// (`00b6bbd0` with `011aa2a0`) into a local `NiPointer`; with a result, resizes the vector
 /// to width * height of the result's pixel data (filled with `(0, 0, 0, 0)`) and stores
-/// each pixel's four bytes of level 0 as `float`s into its colour.
+/// each pixel's four bytes of level 0 as `float`s into its colour. The local `NiPointer` is a
+/// frame of 4 bytes, the fill value one of 16.
 // Translation incomplete: 0064d880 - the C++ exception frame (FS:[0] chain, unwind state 0 for the local NiPointer) is not translated.
 pub fn fn_0064d880(e: &mut Engine, this: Ptr) -> u32 {
     let base = this.addr();
     let colors = base + 0xc;
-    if !fn_0064db00(e, Ptr::new(colors)) {
+    if !e.call(0x0064_db00, &args![colors]).bool() {
         return colors;
     }
     if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, base + 8)) == 0 {
@@ -50,36 +51,37 @@ pub fn fn_0064d880(e: &mut Engine, this: Ptr) -> u32 {
     let converted = e
         .call(CONVERT_TEXTURE_00B6BBD0, &args![texture, FORMAT_011AA2A0])
         .u32();
-    let pointer = e.mem.alloc(4);
-    e.call(NI_POINTER_FROM_RAW, &args![pointer, converted]);
-    if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, pointer)) != 0 {
-        let texture = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, pointer));
-        let data = e.call(PIXEL_DATA, &args![texture]).u32();
-        let pixels = fn_0064dac0(e, data, 0, 0);
-        let width = e.call(PIXEL_WIDTH, &args![data, 0u32, 0u32]).u32();
-        let height = e.call(PIXEL_HEIGHT, &args![data, 0u32, 0u32]).u32();
-        let count = width.wrapping_mul(height);
-        e.with_stack(16, |e, zero| {
-            for word in 0..4 {
-                e.mem.set_f32(zero.addr() + 4 * word, 0.0);
+    e.with_stack(4, |e, pointer| {
+        let pointer = pointer.addr();
+        e.call(NI_POINTER_FROM_RAW, &args![pointer, converted]);
+        if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, pointer)) != 0 {
+            let texture = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, pointer));
+            let data = e.call(PIXEL_DATA, &args![texture]).u32();
+            let pixels = e.call(0x0064_dac0, &args![data, 0u32, 0u32]).u32();
+            let width = e.call(PIXEL_WIDTH, &args![data, 0u32, 0u32]).u32();
+            let height = e.call(PIXEL_HEIGHT, &args![data, 0u32, 0u32]).u32();
+            let count = width.wrapping_mul(height);
+            e.with_stack(16, |e, zero| {
+                for word in 0..4 {
+                    e.mem.set_f32(zero.addr() + 4 * word, 0.0);
+                }
+                e.call(0x0064_db50, &args![colors, count, zero.addr()]);
+            });
+            let mut index = 0u32;
+            while index < count {
+                for channel in 0..4u32 {
+                    let byte = e.mem.u8(pixels
+                        .wrapping_add(index.wrapping_mul(4))
+                        .wrapping_add(channel));
+                    let value = x87_store32(f64::from(byte));
+                    let element = e.call(VECTOR_ELEMENT, &args![colors, index]).u32();
+                    e.mem.set_u32(element + 4 * channel, value);
+                }
+                index += 1;
             }
-            fn_0064db50(e, Ptr::new(colors), count, zero.addr());
-        });
-        let mut index = 0u32;
-        while index < count {
-            for channel in 0..4u32 {
-                let byte = e.mem.u8(pixels
-                    .wrapping_add(index.wrapping_mul(4))
-                    .wrapping_add(channel));
-                let value = x87_store32(f64::from(byte));
-                let element = e.call(VECTOR_ELEMENT, &args![colors, index]).u32();
-                e.mem.set_u32(element + 4 * channel, value);
-            }
-            index += 1;
         }
-    }
-    e.call(NI_POINTER_DESTRUCT, &args![pointer]);
-    e.mem.free(pointer);
+        e.call(NI_POINTER_DESTRUCT, &args![pointer]);
+    });
     colors
 }
 
