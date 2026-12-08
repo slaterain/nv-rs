@@ -297,18 +297,11 @@ const MINUS_FIVE: u32 = 0xc0a0_0000;
 const HALF: u32 = 0x3f00_0000;
 const NAN: u32 = 0x7fc0_0000;
 
-/// (the read that fails, the file's pattern, the sizes) for a read: a whole read; one whose first
-/// control has norm 0 (pattern 1); one at sizes 1 and 2 (the matrices resized down, else 3 and
-/// 2); and the second read (a control's offset), the first race read and the first distribution
-/// read failing.
-const READ_CASES: [(u32, u32, u32); 6] = [
-    (0, 0, 0),
-    (0, 1, 0),
-    (0, 0, 1),
-    (2, 0, 0),
-    (41, 0, 0),
-    (101, 0, 0),
-];
+/// (the read that fails, the file's pattern, the sizes) for a read: a whole read; one at sizes 1
+/// and 2 (the matrices resized down, else 3 and 2) whose first control has norm 0 (pattern 1:
+/// the inverse of 0, then the basis' assert); and the second read (a control's offset), the first
+/// race read and the first distribution read failing. A whole read is most of the test's time.
+const READ_CASES: [(u32, u32, u32); 5] = [(0, 0, 0), (0, 1, 1), (2, 0, 0), (41, 0, 0), (101, 0, 0)];
 
 #[test]
 fn facegen_controls_read_from_file() {
@@ -317,7 +310,7 @@ fn facegen_controls_read_from_file() {
         controls::read_from_file(Ptr<_>, Ptr<_>, u32) -> bool
     ))
     .face_products()
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case: &Case| {
         world(e, 1);
         let (fail_at, pattern, smaller) = READ_CASES[case.word(0) as usize];
