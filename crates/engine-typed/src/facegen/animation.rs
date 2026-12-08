@@ -830,14 +830,14 @@ fn queue(e: &mut Engine, this: Ptr, keyframe: u32, values: Ptr, time: f32, count
     });
 }
 
-/// The stack keyframe's `SetTime` (`0064eb30`, the time quieted), `fill`, then its `AddToList`
+/// The stack keyframe's `SetTime` (`0064eb30`, the time quieted), `fill_frame`, then its `AddToList`
 /// (`0064ed60`) on `list`.
 fn set_time_and_add(
     e: &mut Engine,
     keyframe: u32,
     time: f32,
     list: u32,
-    fill: impl FnOnce(&mut Engine),
+    fill_frame: impl FnOnce(&mut Engine),
 ) {
     let time = x87_quiet(time);
     typed_call!(
@@ -845,7 +845,7 @@ fn set_time_and_add(
         0x0064_eb30,
         keyframe::set_time(e, Ptr::new(keyframe), time)
     );
-    fill(e);
+    fill_frame(e);
     typed_call!(
         FAMILY,
         0x0064_ed60,

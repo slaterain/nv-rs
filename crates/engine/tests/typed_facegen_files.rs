@@ -2359,6 +2359,7 @@ fn facegen_files_normal_draw_about() {
         .inputs(&[
             Input::Of(&[1, 12345, 0xdead_beef]),
             Input::Of(&[0, 1, 2, 3]),
+            Input::Of(&[0, 1]),
         ])
         .setup(on_world(|e, case| {
             generator(e, 1, case.word(0));
@@ -2367,6 +2368,14 @@ fn facegen_files_normal_draw_about() {
             e.mem.set_f64(BUFFER, mean);
             e.mem.set_f64(BUFFER + 8, 7.0);
             e.mem.set_f64(BUFFER + 0x10, deviation);
+            // A `log` that rewrites the mean and the deviation: the exe reads both before it.
+            if case.word(2) == 1 {
+                e.register_double(0x00ec_a920, |e, a| {
+                    e.mem.set_f64(BUFFER, -42.25);
+                    e.mem.set_f64(BUFFER + 0x10, 8.0);
+                    ret_f64(f64_of(a).ln())
+                });
+            }
             vec![BUFFER]
         }))
         .run()

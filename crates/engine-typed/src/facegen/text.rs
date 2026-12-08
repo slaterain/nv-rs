@@ -274,7 +274,7 @@ pub fn chassign(e: &mut Engine, this: Ptr, offset: u32, count: u32, character: u
 /// `std::string::resize(size, character)` (`thiscall`, two words): a size up to the length erases
 /// from it to the end (`erase(size, npos)`), a larger one appends the difference in copies of the
 /// character ([`append_fill`]).
-pub fn resize(e: &mut Engine, this: Ptr, size: u32, fill: u8) {
+pub fn resize_to(e: &mut Engine, this: Ptr, size: u32, fill: u8) {
     let length = e.mem.u32(this.addr().wrapping_add(STRING_LENGTH));
     if size <= length {
         let npos = e.global::<u32>(STRING_NPOS);
@@ -1061,21 +1061,21 @@ fn vector_iterator(e: &mut Engine, vector: u32, at: u32) -> (u32, u32) {
 }
 
 /// The `push_back(value)` every vector here shares, with elements of `element` bytes: with room
-/// (size below capacity, signed division) the value is constructed at the end (`construct`, on
+/// (size below capacity, signed division) the value is constructed at the end (`construct_last`, on
 /// the last pointer) and the end moves on; otherwise the value is inserted at a checked end
 /// iterator (`insert`, with the result's block, the iterator's two words).
 fn push_back(
     e: &mut Engine,
     this: Ptr,
     element: i32,
-    construct: impl FnOnce(&mut Engine, u32),
+    construct_last: impl FnOnce(&mut Engine, u32),
     insert: impl FnOnce(&mut Engine, Ptr, u32, u32),
 ) {
     let vector = this.addr();
     let size = element_count(e, vector, LAST, element);
     if size < capacity(e, vector, element) {
         let last = e.mem.u32(vector + LAST);
-        construct(e, last);
+        construct_last(e, last);
         e.mem
             .set_u32(vector + LAST, last.wrapping_add(element as u32));
     } else {
@@ -1448,7 +1448,7 @@ pub fn table_clear(e: &mut Engine, this: Ptr) {
 /// The `insert(position, value)` every vector here shares, with elements of `element` bytes: the
 /// position's index (0 for an empty vector; otherwise from a checked start iterator, the
 /// position's proxy checked against it, by signed division), one copy inserted there (`insert_n`),
-/// and a checked start iterator moved on by the index (`advance`, on a block of its own) written
+/// and a checked start iterator moved on by the index (`advance_by`, on a block of its own) written
 /// to `out`. Answers `out`.
 #[allow(clippy::too_many_arguments)]
 fn insert_one(
@@ -1459,7 +1459,7 @@ fn insert_one(
     at: u32,
     element: i32,
     insert_n: impl FnOnce(&mut Engine),
-    advance: impl FnOnce(&mut Engine, Ptr, u32),
+    advance_by: impl FnOnce(&mut Engine, Ptr, u32),
 ) -> Ptr {
     let vector = this.addr();
     let index = if element_count(e, vector, LAST, element) == 0 {
@@ -1478,7 +1478,7 @@ fn insert_one(
     e.with_stack(8, |e, iterator| {
         e.mem.set_u32(iterator.addr(), begin.0);
         e.mem.set_u32(iterator.addr() + 4, begin.1);
-        advance(e, iterator, index);
+        advance_by(e, iterator, index);
         let proxy = e.mem.u32(iterator.addr());
         let at = e.mem.u32(iterator.addr() + 4);
         e.mem.set_u32(out.addr(), proxy);
@@ -1517,7 +1517,7 @@ pub fn strings_insert(e: &mut Engine, this: Ptr, out: Ptr, proxy: u32, at: u32, 
 }
 
 /// The range `erase(first, last)` every vector here shares: both iterators checked against the
-/// vector and written to a block of their own; when they differ (`00ac0460`), `remove` moves the
+/// vector and written to a block of their own; when they differ (`00ac0460`), `remove_range` moves the
 /// tail down over the range and destroys what is left (it gets the two pointers and the old last,
 /// and answers the new last), and the last pointer is set. Answers `out`, the first iterator.
 fn erase(
@@ -1526,7 +1526,7 @@ fn erase(
     out: Ptr,
     first: u32,
     last: u32,
-    remove: impl FnOnce(&mut Engine, u32, u32, u32) -> u32,
+    remove_range: impl FnOnce(&mut Engine, u32, u32, u32) -> u32,
 ) -> Ptr {
     let vector = this.addr();
     let start = vector_iterator(e, vector, first);
@@ -1540,7 +1540,7 @@ fn erase(
         e.mem.set_u32(end_at + 4, end.1);
         if e.call(ITERATORS_DIFFER, &args![start_at, end_at]).bool() {
             let old_last = e.mem.u32(vector + LAST);
-            let new_last = remove(e, start.1, end.1, old_last);
+            let new_last = remove_range(e, start.1, end.1, old_last);
             e.mem.set_u32(vector + LAST, new_last);
         }
     });
@@ -2842,21 +2842,21 @@ pub fn table_iterator_advance(e: &mut Engine, this: Ptr, count: u32) -> Ptr {
     iterator_advance(e, this, count, 0x18)
 }
 
-/// The `operator+` both shapes share: a copy of `left` (made empty and assigned), `append` applied
+/// The `operator+` both shapes share: a copy of `left` (made empty and assigned), `append_right` applied
 /// to it (answering the string it answers), that assigned to `out` (made empty first) and the copy
 /// destroyed. Answers `out`.
 fn concatenate(
     e: &mut Engine,
     out: u32,
     left: u32,
-    append: impl FnOnce(&mut Engine, u32) -> u32,
+    append_right: impl FnOnce(&mut Engine, u32) -> u32,
 ) -> u32 {
     e.with_stack(0x1c, |e, copy| {
         let copy = copy.addr();
         e.call(STRING_TIDY, &args![copy, 0u32, 0u32]);
         let npos = e.global::<u32>(STRING_NPOS);
         e.call(STRING_ASSIGN, &args![copy, left, 0u32, npos]);
-        let joined = append(e, copy);
+        let joined = append_right(e, copy);
         e.call(STRING_TIDY, &args![out, 0u32, 0u32]);
         let npos = e.global::<u32>(STRING_NPOS);
         e.call(STRING_ASSIGN, &args![out, joined, 0u32, npos]);
@@ -3264,7 +3264,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
     vec![
         entry!(0x00aa_deb0, append_fill(Ptr, u32, u8) -> Ptr),
         entry!(0x00aa_e180, chassign(Ptr, u32, u32, u8)),
-        entry!(0x00ab_a370, resize(Ptr, u32, u8)),
+        entry!(0x00ab_a370, resize_to(Ptr, u32, u8)),
         entry!(0x00ac_6100, compare(Ptr, u32, u32, u32, u32) -> i32),
         entry!(0x00ac_79e0, add_saturated(f32, f32) -> f64),
         entry!(0x00ac_7aa0, pair_parser(u32, u32, u32, u32) -> u8),

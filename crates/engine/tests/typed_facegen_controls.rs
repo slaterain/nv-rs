@@ -784,7 +784,7 @@ const VECTORS: [(u32, u32); 3] = [(0, 0), (3, 0), (3, 4)];
 
 #[test]
 fn facegen_controls_resize() {
-    Diff::new(entry!(0x00aa_dde0, controls::resize(Ptr<_>, u32)))
+    Diff::new(entry!(0x00aa_dde0, controls::resize_to(Ptr<_>, u32)))
         .face()
         .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 1, 3, 5])])
         .setup(|e, case: &Case| {
@@ -877,7 +877,7 @@ fn facegen_controls_erase() {
 fn facegen_controls_insert_n() {
     Diff::new(entry!(
         0x00aa_e3a0,
-        controls::insert_n(Ptr<_>, u32, u32, u32, u32)
+        controls::insert_copies(Ptr<_>, u32, u32, u32, u32)
     ))
     .face()
     .inputs(&[

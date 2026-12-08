@@ -165,7 +165,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ac_a3c0, flush(Ptr) -> Ptr),
         entry!(0x00ac_a4b0, basic_ios_destructor(Ptr)),
         entry!(0x00ac_a4e0, setstate(Ptr, u32, u32)),
-        entry!(0x00ac_a560, get(Ptr) -> u32),
+        entry!(0x00ac_a560, get_char(Ptr) -> u32),
         entry!(0x00ac_a780, sentry_destructor(Ptr)),
         entry!(0x00ac_a7a0, peek(Ptr) -> u32),
         entry!(0x00ac_a9a0, sentry_base_destructor(Ptr)),
@@ -193,7 +193,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ad_0550, ios_base_init(Ptr)),
         entry!(0x00ad_2fa0, sentry_base(Ptr, Ptr) -> Ptr),
         entry!(0x00ad_30c0, widen(Ptr, u32) -> u32),
-        entry!(0x00ad_43a0, read_word(u32, u32) -> u32),
+        entry!(0x00ad_43a0, extract_word(u32, u32) -> u32),
         entry!(0x00ad_47f0, write_text(u32, u32) -> u32),
         entry!(0x00ad_4ba0, write_string(u32, u32) -> u32),
         entry!(0x00ad_5770, getline(u32, u32, u32) -> u32),
@@ -522,10 +522,14 @@ pub fn setstate(e: &mut Engine, this: Ptr, state: u32, reraise: u32) {
 }
 
 /// The single-character input `get` and `peek` share: the count cleared, an input sentry with
-/// `_Ipfx(noskip)`; a bad sentry answers -1, a good one `read`'s character and state bits from
+/// `_Ipfx(noskip)`; a bad sentry answers -1, a good one `read_char`'s character and state bits from
 /// the buffer (a C++ exception there goes to the catch block, the answer staying 0). The state
 /// goes to the stream and the sentry goes.
-fn get_character(e: &mut Engine, this: Ptr, read: fn(&mut Engine, u32, u32) -> (u32, u32)) -> u32 {
+fn get_character(
+    e: &mut Engine,
+    this: Ptr,
+    read_char: fn(&mut Engine, u32, u32) -> (u32, u32),
+) -> u32 {
     let stream = this.addr();
     e.with_stack(8, |e, sentry| {
         let mut state = 0u32;
@@ -536,7 +540,7 @@ fn get_character(e: &mut Engine, this: Ptr, read: fn(&mut Engine, u32, u32) -> (
                 e,
                 |e| {
                     let buffer = buffer_of(e, stream);
-                    let (character, bits) = read(e, stream, buffer);
+                    let (character, bits) = read_char(e, stream, buffer);
                     state |= bits;
                     result = character;
                 },
@@ -568,7 +572,7 @@ fn input_sentry(e: &mut Engine, sentry: u32, stream: u32, noskip: u32) -> bool {
 // Typed from 00aca560
 /// `basic_istream<char>::get()` (thiscall): a character taken (`sbumpc`) and counted; an end of
 /// file sets `eofbit | failbit`. Returns the character, or -1.
-pub fn get(e: &mut Engine, this: Ptr) -> u32 {
+pub fn get_char(e: &mut Engine, this: Ptr) -> u32 {
     get_character(e, this, |e, stream, buffer| {
         let character = e.call(SBUMPC, &args![buffer]).u32();
         if character == EOF {
@@ -1099,7 +1103,7 @@ pub fn widen(e: &mut Engine, this: Ptr, character: u32) -> u32 {
 /// until an end of file (`eofbit`) or white space. The width is cleared, nothing read is
 /// `failbit`, the state goes to the stream and the sentry goes. A C++ exception while reading
 /// goes to the catch block. Returns the stream.
-pub fn read_word(e: &mut Engine, stream: u32, string: u32) -> u32 {
+pub fn extract_word(e: &mut Engine, stream: u32, string: u32) -> u32 {
     e.with_stack(0xc, |e, frame| {
         // The sentry at +0 (8 bytes), the locale local at +8.
         let sentry = frame.addr();
@@ -1168,7 +1172,7 @@ fn write_fill(e: &mut Engine, stream: u32, count: &mut u32, signed: bool) -> u32
     0
 }
 
-/// The output operators' body under a good sentry: the pad before unless left-adjusted, `write`
+/// The output operators' body under a good sentry: the pad before unless left-adjusted, `write_out`
 /// (its state), the pad after, the width cleared. A C++ exception goes to the catch block (the
 /// width then stays).
 fn write_padded(
@@ -1176,7 +1180,7 @@ fn write_padded(
     stream: u32,
     pad: &mut u32,
     signed: bool,
-    write: impl FnOnce(&mut Engine) -> u32,
+    write_out: impl FnOnce(&mut Engine) -> u32,
 ) -> u32 {
     let mut state = 0u32;
     try_catch(
@@ -1186,7 +1190,7 @@ fn write_padded(
                 state |= write_fill(e, stream, pad, signed);
             }
             if state == 0 {
-                state |= write(e);
+                state |= write_out(e);
             }
             if state == 0 {
                 state |= write_fill(e, stream, pad, signed);

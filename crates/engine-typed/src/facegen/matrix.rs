@@ -358,7 +358,7 @@ pub fn iterator_distance(e: &mut Engine, this: Ptr, other: Ptr) -> i32 {
 /// Whether two matrices are equal (`thiscall`, the other): the same row and column counts and,
 /// when both are set, the same `rows * 4 * columns` bytes from each one's float 0 ([`float_at`],
 /// the other's first; `memcmp`).
-pub fn equal(e: &mut Engine, this: Ptr, other: u32) -> bool {
+pub fn equals(e: &mut Engine, this: Ptr, other: u32) -> bool {
     let base = this.addr();
     if e.mem.u32(other.wrapping_add(ROWS)) != e.mem.u32(base.wrapping_add(ROWS))
         || e.mem.u32(other.wrapping_add(COLUMNS)) != e.mem.u32(base.wrapping_add(COLUMNS))
@@ -383,9 +383,9 @@ pub fn equal(e: &mut Engine, this: Ptr, other: u32) -> bool {
 }
 
 // Typed from 00657880
-/// Whether two matrices differ (`thiscall`, the other): not [`equal`].
-pub fn differ(e: &mut Engine, this: Ptr, other: u32) -> bool {
-    !typed_call!(super::FAMILY, 0x0065_8160, equal(e, this, other))
+/// Whether two matrices differ (`thiscall`, the other): not [`equals`].
+pub fn differs(e: &mut Engine, this: Ptr, other: u32) -> bool {
+    !typed_call!(super::FAMILY, 0x0065_8160, equals(e, this, other))
 }
 
 // Typed from 006581e0
@@ -997,12 +997,12 @@ pub fn stack(e: &mut Engine, result: u32, top: u32, bottom: u32) -> u32 {
 #[rustfmt::skip]
 pub(super) fn funcs() -> Vec<(u32, engine_core::AbiFn)> {
     vec![
-        entry!(0x0065_7880, differ(Ptr, u32) -> bool),
+        entry!(0x0065_7880, differs(Ptr, u32) -> bool),
         entry!(0x0065_78b0, float_at(Ptr, u32) -> u32),
         entry!(0x0065_78e0, push_back(Ptr, Ptr)),
         entry!(0x0065_7c50, insert(Ptr, Ptr, u32, u32, u32) -> Ptr),
         entry!(0x0065_80b0, iterator_distance(Ptr, Ptr) -> i32),
-        entry!(0x0065_8160, equal(Ptr, u32) -> bool),
+        entry!(0x0065_8160, equals(Ptr, u32) -> bool),
         entry!(0x0065_81e0, assign(Ptr, Ptr) -> Ptr),
         entry!(0x0065_8260, times(Ptr, Ptr, f32) -> Ptr),
         entry!(0x0065_8500, add(Ptr, u32, u32) -> u32),

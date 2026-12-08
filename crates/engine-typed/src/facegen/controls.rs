@@ -1328,8 +1328,8 @@ fn grown_capacity(capacity: u32, needed: u32) -> u32 {
     }
 }
 
-/// `00aadf50`'s body over the control in its argument area at `value` (where [`resize`] builds
-/// it): grows with [`insert_n`] at the end, or shrinks by erasing from `begin + count`
+/// `00aadf50`'s body over the control in its argument area at `value` (where [`resize_to`] builds
+/// it): grows with [`insert_copies`] at the end, or shrinks by erasing from `begin + count`
 /// ([`advance`], [`erase`]); then the control there is destroyed in place (`006593e0`).
 fn resize_from_area(e: &mut Engine, this: Ptr, count: u32, value: u32) {
     let vector = this.addr();
@@ -1340,7 +1340,7 @@ fn resize_from_area(e: &mut Engine, this: Ptr, count: u32, value: u32) {
         typed_call!(
             super::FAMILY,
             0x00aa_e3a0,
-            insert_n(e, this, proxy, last, missing, value)
+            insert_copies(e, this, proxy, last, missing, value)
         );
     } else if count < vector_size(e, vector) {
         let last = e.mem.u32(vector + VECTOR_LAST);
@@ -1382,7 +1382,7 @@ fn resize_from_area(e: &mut Engine, this: Ptr, count: u32, value: u32) {
 /// ([`default_construct`]) built in the outgoing argument area and passed by value to the resize
 /// with a value (`00aadf50`'s body), which works on it and destroys it there: the matrix's proxy
 /// names that area.
-pub fn resize(e: &mut Engine, this: Ptr, count: u32) {
+pub fn resize_to(e: &mut Engine, this: Ptr, count: u32) {
     e.with_stack(CONTROL_SIZE, |e, outgoing| {
         typed_call!(super::FAMILY, 0x00aa_de20, default_construct(e, outgoing));
         resize_from_area(e, this, count, outgoing.addr());
@@ -1403,7 +1403,7 @@ pub fn default_construct(e: &mut Engine, this: Ptr) -> Ptr {
 
 // Typed from 00aadf50
 /// The linear control vector's `resize(count, value)` (`thiscall`, sixteen words: the count and
-/// the control by value): grows with [`insert_n`], or shrinks with [`advance`] and [`erase`]; then
+/// the control by value): grows with [`insert_copies`], or shrinks with [`advance`] and [`erase`]; then
 /// the value is destroyed where it lies (`006593e0`).
 pub fn resize_with(e: &mut Engine, this: Ptr, count: u32, value: ControlWords) {
     e.with_stack(CONTROL_SIZE, |e, slot| {
@@ -1478,7 +1478,7 @@ pub fn erase(
 /// the last `count` controls are copied past the end ([`uninitialized_copy`]), the others move up
 /// ([`move_backward`]) and `count` controls from `where` are assigned. The copy is destroyed
 /// after.
-pub fn insert_n(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, value: u32) {
+pub fn insert_copies(e: &mut Engine, this: Ptr, _proxy: u32, at: u32, count: u32, value: u32) {
     let vector = this.addr();
     let allocator = vector + VECTOR_ALLOCATOR;
     let capacity = vector_capacity(e, vector);
@@ -1866,11 +1866,11 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00aa_d890, reflect(Ptr, i32, u32)),
         entry!(0x00aa_dac0, tween(Ptr, i32, i32, f32, u32, u32, u32)),
         entry!(0x00aa_dd20, inverse_2x2(u32, u32) -> u32),
-        entry!(0x00aa_dde0, resize(Ptr, u32)),
+        entry!(0x00aa_dde0, resize_to(Ptr, u32)),
         entry!(0x00aa_de20, default_construct(Ptr) -> Ptr),
         entry!(0x00aa_df50, resize_with(Ptr, u32, ControlWords)),
         entry!(0x00aa_e200, erase(Ptr, Ptr, u32, u32, u32, u32) -> Ptr),
-        entry!(0x00aa_e3a0, insert_n(Ptr, u32, u32, u32, u32)),
+        entry!(0x00aa_e3a0, insert_copies(Ptr, u32, u32, u32, u32)),
         entry!(0x00aa_ec10, copy_construct(Ptr, Ptr) -> Ptr),
         entry!(0x00aa_ecb0, advance(Ptr, u32) -> Ptr),
         entry!(0x00aa_f2b0, times_vector_2x2(u32, u32, u32) -> u32),

@@ -161,7 +161,7 @@ pub fn colour_vector(e: &mut Engine, this: Ptr) -> u32 {
                 typed_call!(
                     super::FAMILY,
                     0x0064_db50,
-                    colours::resize(e, Ptr::new(vector), count, zero.addr())
+                    colours::resize_to(e, Ptr::new(vector), count, zero.addr())
                 );
             });
             fill_colours(e, vector, pixels, count);

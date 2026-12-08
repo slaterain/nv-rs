@@ -803,7 +803,7 @@ fn facegen_iostream_ipfx() {
 fn facegen_iostream_get_and_peek() {
     // The text, the shape, the buffer's `uflow`/`underflow` ending or throwing, the mask (with
     // `badbit` the catch block's `clear` rethrows; `_CxxThrowException` is a double here).
-    Diff::new(entry!(0x00ac_a560, iostream::get(Ptr) -> u32))
+    Diff::new(entry!(0x00ac_a560, iostream::get_char(Ptr) -> u32))
         .family(&facegen::FACEGEN)
         .inputs(&[
             Input::Of(&[2, 1]),
@@ -843,7 +843,7 @@ fn facegen_iostream_get_and_peek() {
 fn facegen_iostream_read_word_and_getline() {
     // The text, the width (none, 2, negative, the most negative), the shape, the underflow ending,
     // throwing, or answering once and then throwing (past `_Ipfx`'s skip).
-    Diff::new(entry!(0x00ad_43a0, iostream::read_word(u32, u32) -> u32))
+    Diff::new(entry!(0x00ad_43a0, iostream::extract_word(u32, u32) -> u32))
         .family(&facegen::FACEGEN)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),

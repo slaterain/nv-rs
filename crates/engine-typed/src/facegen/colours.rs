@@ -236,7 +236,7 @@ pub fn element(e: &mut Engine, this: Ptr, index: u32) -> u32 {
 // Typed from 0064db50
 /// The image's resize of its colour vector (`thiscall`, two words: the count and the fill value's
 /// address): the vector's `assign` (`0064dcf0`) with them.
-pub fn resize(e: &mut Engine, this: Ptr, count: u32, value: u32) {
+pub fn resize_to(e: &mut Engine, this: Ptr, count: u32, value: u32) {
     typed_call!(super::FAMILY, 0x0064_dcf0, assign(e, this, count, value));
 }
 
@@ -405,7 +405,7 @@ pub fn insert(e: &mut Engine, this: Ptr, owner: u32, place: u32, count: u32, val
     typed_call!(
         super::FAMILY,
         0x0064_df50,
-        insert_n(e, this, owner, place, count, value)
+        insert_copies(e, this, owner, place, count, value)
     );
 }
 
@@ -456,7 +456,7 @@ pub fn allocate_elements(e: &mut Engine, count: u32, _unused: u32) -> u32 {
 /// last are made (`0064e340`), the last pointer moves, and the copies' place before it is filled
 /// (`0064e4b0`); else the last `count` elements are copied past the end (`0064e480`), the last
 /// pointer moves, the rest moves back (`0064e4e0`) and the gap is filled (`0064e4b0`).
-pub fn insert_n(e: &mut Engine, this: Ptr, _owner: u32, place: u32, count: u32, value: u32) {
+pub fn insert_copies(e: &mut Engine, this: Ptr, _owner: u32, place: u32, count: u32, value: u32) {
     let vector = this.addr();
     let field = |offset: u32| vector.wrapping_add(offset);
     let room = typed_call!(super::FAMILY, 0x0064_e300, capacity(e, this));
@@ -543,7 +543,7 @@ pub fn insert_n(e: &mut Engine, this: Ptr, _owner: u32, place: u32, count: u32, 
             typed_call!(
                 super::FAMILY,
                 0x0064_e4b0,
-                fill(e, place, last.wrapping_sub(span), copy)
+                fill_range(e, place, last.wrapping_sub(span), copy)
             );
         } else {
             let moved = last.wrapping_sub(span);
@@ -561,7 +561,7 @@ pub fn insert_n(e: &mut Engine, this: Ptr, _owner: u32, place: u32, count: u32, 
             typed_call!(
                 super::FAMILY,
                 0x0064_e4b0,
-                fill(e, place, span.wrapping_add(place), copy)
+                fill_range(e, place, span.wrapping_add(place), copy)
             );
         }
     });
@@ -729,7 +729,7 @@ pub fn uninitialized_copy_loop(
 // Typed from 0064e4b0
 /// `std::fill(first, last, value)` of the checked library (cdecl, three words): after the unchecked
 /// pointers, its loop (`0064e680`).
-pub fn fill(e: &mut Engine, first: u32, last: u32, value: u32) {
+pub fn fill_range(e: &mut Engine, first: u32, last: u32, value: u32) {
     fill_elements(e, first, last, value);
 }
 
@@ -806,7 +806,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_e2d0, allocator_max_size(Ptr) -> u32),
         entry!(0x0064_db00, is_empty(Ptr) -> bool),
         entry!(0x0064_db20, element(Ptr, u32) -> u32),
-        entry!(0x0064_db50, resize(Ptr, u32, u32)),
+        entry!(0x0064_db50, resize_to(Ptr, u32, u32)),
         entry!(0x0064_db70, clear(Ptr)),
         entry!(0x0064_dda0, iterator_read(Ptr) -> u32),
         entry!(0x0064_ddf0, iterator_step(Ptr) -> Ptr),
@@ -819,7 +819,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_df10, deallocate(Ptr, u32, u32)),
         entry!(0x0064_df30, allocate(Ptr, u32) -> u32),
         entry!(0x0064_e430, allocate_elements(u32, u32) -> u32),
-        entry!(0x0064_df50, insert_n(Ptr, u32, u32, u32, u32)),
+        entry!(0x0064_df50, insert_copies(Ptr, u32, u32, u32, u32)),
         entry!(0x0064_e340, ufill(Ptr, u32, u32, u32) -> u32),
         entry!(0x0064_e550, uninitialized_fill_n(u32, u32, u32, u32)),
         entry!(0x0064_e710, fill_n_loop(u32, u32, u32, u32, u32, u32)),
@@ -835,7 +835,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0064_e840, uninitialized_copy_dispatch(u32, u32, u32, u32, u32, u32) -> u32),
         entry!(0x0064_e920, uninitialized_copy_checked(u32, u32, u32, u32) -> u32),
         entry!(0x0064_e9c0, uninitialized_copy_loop(u32, u32, u32, u32, u32, u32) -> u32),
-        entry!(0x0064_e4b0, fill(u32, u32, u32)),
+        entry!(0x0064_e4b0, fill_range(u32, u32, u32)),
         entry!(0x0064_e680, fill_loop(u32, u32, u32)),
         entry!(0x0064_e4e0, copy_backward(u32, u32, u32)),
         entry!(0x0064_e6c0, copy_backward_dispatch(u32, u32, u32, u32, u32, u32)),

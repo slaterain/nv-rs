@@ -480,7 +480,7 @@ fn facegen_text_chassign() {
 
 #[test]
 fn facegen_text_resize() {
-    Diff::new(entry!(0x00ab_a370, text::resize(Ptr, u32, u8)))
+    Diff::new(entry!(0x00ab_a370, text::resize_to(Ptr, u32, u8)))
         .family(&facegen::FACEGEN)
         .inputs(&[
             Input::Of(&[0, 1, 2, 3]),
@@ -543,10 +543,21 @@ fn facegen_text_add_saturated() {
         .inputs(&[Input::F32, Input::F32])
         .setup(|e, case: &Case| {
             world(e);
-            case.words()
+            case.words().into_iter().map(payload_in_high_half).collect()
         })
         .run()
         .assert_same();
+}
+
+/// A NaN float with its payload moved off the mantissa's low three bits, which become the top of
+/// the widened double's low word: there `0x7f80_0001`'s is `0x2000_0000`, a heap word (the guest
+/// stack's range), which the comparison would read as a stack pointer. Every other float as it is.
+fn payload_in_high_half(bits: u32) -> u32 {
+    if f32::from_bits(bits).is_nan() && bits & 7 != 0 {
+        bits & !7 | (bits & 7) << 3
+    } else {
+        bits
+    }
 }
 
 #[test]

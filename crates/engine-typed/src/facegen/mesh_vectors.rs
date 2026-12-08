@@ -1506,7 +1506,7 @@ struct Resize {
 fn resize(e: &mut Engine, this: Ptr, count: u32, value: u32, shape: &Resize) {
     let Resize {
         size,
-        insert,
+        insert: grow_by_copies,
         advance,
         erase,
     } = *shape;
@@ -1515,7 +1515,7 @@ fn resize(e: &mut Engine, this: Ptr, count: u32, value: u32, shape: &Resize) {
         let last = field(e, vector, LAST);
         let proxy = checked(e, vector, last);
         let missing = count.wrapping_sub(size_of(e, vector, size));
-        insert(e, this, proxy, last, missing, value);
+        grow_by_copies(e, this, proxy, last, missing, value);
         return;
     }
     if count >= size_of(e, vector, size) {

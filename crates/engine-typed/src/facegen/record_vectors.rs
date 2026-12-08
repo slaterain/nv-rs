@@ -391,7 +391,7 @@ pub(super) fn resize_38_from_slot(e: &mut Engine, this: Ptr, count: u32, slot: u
 }
 
 /// The range `erase(first, last)`: both iterators checked and made again on this vector's proxy
-/// (in a 0x10-byte frame); when they differ (`00ac0460`), `finish` moves the tail down and ends
+/// (in a 0x10-byte frame); when they differ (`00ac0460`), `finish_erase` moves the tail down and ends
 /// the vector. The result is the first iterator; returns `result`.
 fn erase_range(
     e: &mut Engine,
@@ -399,7 +399,7 @@ fn erase_range(
     result: Ptr,
     first: u32,
     last: u32,
-    finish: impl FnOnce(&mut Engine, u32),
+    finish_erase: impl FnOnce(&mut Engine, u32),
 ) -> Ptr {
     let vector = this.addr();
     let first_proxy = checked(e, vector, first);
@@ -412,7 +412,7 @@ fn erase_range(
         e.mem.set_u32(to, last_proxy);
         e.mem.set_u32(to + 4, last);
         if e.call(ITERATORS_DIFFER, &args![from, to]).u32() != 0 {
-            finish(e, vector);
+            finish_erase(e, vector);
         }
     });
     e.mem.set_u32(result.addr(), first_proxy);
@@ -676,7 +676,10 @@ fn insert_n(
         let temporary = temporary.addr();
         match elements {
             Elements::Strings { make_temporary, .. } => make_temporary(e, temporary, value),
-            Elements::Objects { construct, .. } => construct(e, temporary, value),
+            Elements::Objects {
+                construct: make_copy,
+                ..
+            } => make_copy(e, temporary, value),
         }
         if after < count {
             let last = e.mem.u32(vector.wrapping_add(LAST));
@@ -1132,7 +1135,7 @@ fn assign_forward(
     e: &mut Engine,
     (first, last, destination): (u32, u32, u32),
     span: Size,
-    assign: fn(&mut Engine, u32, u32),
+    assign_one: fn(&mut Engine, u32, u32),
 ) -> u32 {
     let bytes = span.bytes();
     let end = span
@@ -1141,7 +1144,7 @@ fn assign_forward(
         .wrapping_add(destination);
     let (mut to, mut from) = (destination, first);
     while from != last {
-        assign(e, to, from);
+        assign_one(e, to, from);
         to = to.wrapping_add(bytes);
         from = from.wrapping_add(bytes);
     }
@@ -1154,7 +1157,7 @@ fn assign_backward(
     e: &mut Engine,
     (first, last, destination): (u32, u32, u32),
     span: Size,
-    assign: fn(&mut Engine, u32, u32),
+    assign_one: fn(&mut Engine, u32, u32),
 ) -> u32 {
     let bytes = span.bytes();
     let start = destination.wrapping_sub(span.count(last.wrapping_sub(first)).wrapping_mul(bytes));
@@ -1162,7 +1165,7 @@ fn assign_backward(
     while first != from {
         to = to.wrapping_sub(bytes);
         from = from.wrapping_sub(bytes);
-        assign(e, to, from);
+        assign_one(e, to, from);
     }
     start
 }
