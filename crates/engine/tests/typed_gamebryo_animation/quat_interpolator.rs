@@ -489,6 +489,7 @@ fn quat_interpolator_create_clone() {
         e.mem.set_u32(this + LAST_INDEX, 5);
         vec![this, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

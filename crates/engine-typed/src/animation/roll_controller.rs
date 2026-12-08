@@ -30,9 +30,6 @@ const TARGET_ROTATION: u32 = 0x34;
 const SIZE: u32 = 0x3c;
 const VTABLE: u32 = 0x0109_8634;
 const RTTI: u32 = 0x011f_3f58;
-/// The Ni allocator (`00aa13e0`, cdecl, size) and the sized delete (`00aa1460`, `(this, size)`).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiTimeController`'s constructor (`00a6d220`), `GetViewerStrings` (`00a6d830`) and the
 /// viewer-string array's `SetSize` (`0096ad30`) and `SetAt` (`0096ae90`); `NiGetViewerString`
 /// (`00a7d330`, cdecl, the text).
@@ -71,7 +68,11 @@ fn init_roll_controller(e: &mut Engine, object: u32) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a5_7990, float_controller::destructor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -169,7 +170,11 @@ pub fn update(e: &mut Engine, this: Ptr, update: Ptr) {
 /// (`NiFloatController::copy_members`, also run with a null clone when the allocation fails).
 /// Answers the clone, or null.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object != 0 {
         init_roll_controller(e, object);
     }
@@ -186,7 +191,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
 /// 0x3c-byte controller built as `CreateClone` builds one ([`init_roll_controller`]), or null
 /// when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }

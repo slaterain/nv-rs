@@ -50,8 +50,6 @@ const SLOT_CHANNEL_QUERY: u32 = 0xe0;
 /// (`00a3ca10`) and destructor (`00a3ca30`), its `CopyMembers` (`00aa0ab0`), its
 /// `RegisterStreamables` (`00aa0ad0`) and `SaveBinary` (`00a95ca0`, a folded thunk the family
 /// holds as [`forwarding::bs_grab_ik_note_link_object`]).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const BASE_CONSTRUCTOR: u32 = 0x00a3_ca10;
 const BASE_DESTRUCTOR: u32 = 0x00a3_ca30;
 const BASE_COPY_MEMBERS: u32 = 0x00aa_0ab0;
@@ -218,7 +216,11 @@ pub fn get_key_content(_e: &mut Engine, _this: Ptr, channel: u16) -> u32 {
 /// links, both lerp floats 0.0, no lerp data and the class's vtable. Null when the allocation
 /// fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -545,7 +547,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// copied into it ([`copy_members`]); when the allocation fails the copy still runs, into null,
 /// and null is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object != 0 {
         e.call(BASE_CONSTRUCTOR, &args![object]);
         init_fields(e, object);
@@ -564,7 +570,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a4_3840, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

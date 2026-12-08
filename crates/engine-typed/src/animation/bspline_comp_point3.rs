@@ -26,8 +26,6 @@ use engine_core::{args, typed_call, Engine};
 const VTABLE: u32 = 0x0109_9a24;
 const OBJECT_SIZE: u32 = 0x34;
 const DEFAULT_SCALAR: u32 = 0x0109_9a1c;
-/// The allocator (`00aa13e0`, `cdecl (size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
 /// `NiBSplinePoint3Interpolator`'s constructor (`00a506c0`), member copy (`00a50680`),
 /// `LoadBinary` (`00a50910`), `IsEqual` (`00a508d0`), `SaveBinary` (`00a50880`) and
 /// `GetViewerStrings` (`00a50960`).
@@ -69,7 +67,11 @@ const STREAM_COUNT: u32 = 4;
 /// scalars the default (one float loaded through the x87 and stored twice). 0 when the
 /// allocation fails.
 fn new_comp_point3(e: &mut Engine) -> u32 {
-    let object = e.call(ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }

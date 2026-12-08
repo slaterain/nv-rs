@@ -46,8 +46,6 @@ const TIME_CONTROLLER_PROCESS_CLONE: u32 = 0x00a6_d0c0;
 const TIME_CONTROLLER_LOAD_BINARY: u32 = 0x00a6_d5e0;
 const TIME_CONTROLLER_SAVE_BINARY: u32 = 0x00a6_d730;
 const TIME_CONTROLLER_GET_VIEWER_STRINGS: u32 = 0x00a6_d830;
-/// The sized delete (`00aa1460`, `(this, size)`) of a deleting destructor.
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiStream::GetObjectFromLinkID` (`00a63430`) and `00a645b0` (thiscall on the stream); the
 /// stream's `SaveLinkID` (virtual slot `0x30`); the clone map's lookup (`00a53c30`, `(key,
 /// &value)`); `00aa13e0` (cdecl, one word): allocates from the Ni allocator.
@@ -425,7 +423,11 @@ fn copy_look_at_flags(e: &mut Engine, source: u32, copy: u32) {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, NI_LOOK_AT_CONTROLLER_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_LOOK_AT_CONTROLLER_SIZE)
+        );
     }
     this
 }

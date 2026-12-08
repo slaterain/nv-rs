@@ -40,7 +40,6 @@ const IDENTITY_MATRIX: u32 = 0x011a_9448;
 /// The class's vtable (`01096784`), its size and the Ni allocator (`00aa13e0`).
 const VTABLE: u32 = 0x0109_6784;
 const OBJECT_SIZE: u32 = 0x58;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// The memory manager (`011f6238`) with its allocate (`00aa3e40`) and free (`00aa4060`), both
 /// `thiscall`, one word, and the compiler's vector constructor iterator (`00401050`, `stdcall
 /// (array, element size, count, constructor)`) with the accumulation item's constructor
@@ -328,7 +327,11 @@ pub fn get_value(e: &mut Engine, this: Ptr, value: Ptr) -> bool {
 /// it): 0x58 bytes from the Ni allocator and, when that succeeds, the default constructor (a tail
 /// jump). Null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -479,7 +482,11 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// the default constructor and the member copy into it; when the allocation fails the copy still
 /// runs, into address 0, and 0 is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         copy_members(e, this, Ptr::NULL, cloning);
         return Ptr::NULL;

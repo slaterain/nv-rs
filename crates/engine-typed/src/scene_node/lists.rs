@@ -800,7 +800,11 @@ pub fn add_light(e: &mut Engine, this: Ptr, light: u32, dynamic: u8) -> u32 {
         return 0;
     }
     lock_queues(e);
-    let memory = e.call(NEW_OBJECT, &args![SHADOW_SCENE_LIGHT_SIZE]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SHADOW_SCENE_LIGHT_SIZE)
+    );
     let shadow_light = if memory != 0 {
         typed_call!(
             lights::FAMILY,
@@ -950,7 +954,11 @@ pub fn make_dynamic(e: &mut Engine, this: Ptr, light: u32) -> u32 {
     } else {
         NI_LIGHT_SIZE
     };
-    let memory = e.call(NEW_OBJECT, &args![size]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    );
     let ni_light = if memory != 0 {
         e.call(NI_LIGHT_CONSTRUCT, &args![memory]).u32()
     } else {

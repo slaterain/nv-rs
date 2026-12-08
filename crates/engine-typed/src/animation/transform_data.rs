@@ -38,9 +38,6 @@ const RTTI: u32 = 0x011f_3fbc;
 /// The rotation key type whose keys are three axis key lists (Euler keys).
 const EULER_KEYS: u32 = 4;
 
-/// `operator new` (`cdecl`, the size) and the sized delete (`cdecl`, (block, size)).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiObject`'s constructor and destructor body (`thiscall`, no stack words), its `LoadBinary`
 /// (`thiscall`, the stream), `IsEqual`, `CreateDeepCopy` (the `NiPointer` slot to fill) and
 /// `GetViewerStrings`; the base `SaveBinary` this class calls.
@@ -54,8 +51,6 @@ const BASE_SAVE_BINARY: u32 = 0x00a8_9af0;
 /// `00a29ad0` (`thiscall` on the keys): what the rotation keys of type 4 go through before they
 /// are deleted.
 const EULER_KEYS_RELEASE: u32 = 0x00a2_9ad0;
-/// `00a29680` (`cdecl`, the message): the warning the loader gives for more than 65535 keys.
-const WARNING: u32 = 0x00a2_9680;
 /// The animation key function tables, one word per key type: the delete functions (`cdecl`, the
 /// keys) of the rotation (`011f38d0`), position (`011f38b8`) and scale (`011f38a0`) keys; the
 /// create functions (`cdecl`, (stream, count), answer the keys) at `011f3de0`, `011f3dc8` and
@@ -260,7 +255,11 @@ pub fn guarantee_keys_at_start_and_end(e: &mut Engine, this: Ptr, begin: f32, en
 /// empty (counts, types, sizes and key pointers 0) and the vtable `01099004`. Answers the object,
 /// or null.
 pub fn create(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -454,7 +453,11 @@ pub fn get_sequence_data(e: &mut Engine, this: Ptr, begin: f32, end: f32, data: 
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a4_e270, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -516,7 +519,7 @@ fn load_key_list(e: &mut Engine, this: Ptr, stream: Ptr, count_word: u32, list: 
     e.call(load, &args![keys, count, size_word]);
     if e.mem.u32(count_word) > 0xffff {
         e.mem.set_u32(count_word, 0xffff);
-        e.call(WARNING, &args![list.message]);
+        typed_call!(crate::crt::FAMILY, 0x00a2_9680, crate::crt::ni_alloc::empty(e); words list.message);
     }
     let count = e.mem.u32(count_word);
     (list.replace_keys)(e, this, keys, count, kind);

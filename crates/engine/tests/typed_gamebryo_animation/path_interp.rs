@@ -165,6 +165,7 @@ fn path_interp_pos_data_scalar_deleting_destructor() {
         let this = block(e, 0x18, &[0x5555_5555; 6]);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -700,6 +701,7 @@ fn path_interp_scalar_deleting_destructor() {
         let this = object(e, 0x5c, &[0; 22]);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -943,6 +945,7 @@ fn path_interp_create() {
             words(e, 0x011f_4208, &[ONE, 0, 0, 0]);
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1032,6 +1035,7 @@ fn path_interp_create_clone() {
         e.mem.set_u32(this + 0x24, c.word(1));
         vec![this, 0x5555]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

@@ -633,6 +633,7 @@ fn controller_sequence_create_object() {
         e.register(0x00a3_16a0, |_, a| a[0].into_ret());
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1048,6 +1049,7 @@ fn controller_sequence_morph_keys_correspond() {
         }
         vec![this, other]
     })
+    .goes_by_address(&[0x00aa_1370])
     .run()
     .assert_same();
 }
@@ -1173,6 +1175,7 @@ fn controller_sequence_is_equal() {
         }
         vec![this, other]
     })
+    .goes_by_address(&[0x00aa_1360])
     .run()
     .assert_same();
 }
@@ -1384,6 +1387,7 @@ fn controller_sequence_create_clone() {
         let this = sequence(e, 0);
         vec![this, 0x1111]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -1457,6 +1461,7 @@ fn controller_sequence_scalar_deleting_destructor() {
         e.mem.set_u32(this.wrapping_add(0x5c), 0x9000);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1728,6 +1733,7 @@ fn controller_sequence_morph_frame() {
         e.mem.set_u32(this.wrapping_add(0x20), keys);
         vec![this, other, time.to_bits()]
     })
+    .goes_by_address(&[0x00aa_1360, 0x00aa_1370])
     .run()
     .assert_same();
 }
@@ -2159,6 +2165,7 @@ fn controller_sequence_from_source_object() {
         let out = e.mem.alloc(4);
         vec![source, out]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

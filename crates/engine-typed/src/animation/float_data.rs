@@ -40,8 +40,6 @@ const KEY_AFTER_LOAD_TABLE: u32 = 0x011f_3780;
 const KEY_EQUAL_TABLE: u32 = 0x011f_3ae0;
 const KEY_SAVE_TABLE: u32 = 0x011f_3a50;
 
-/// `00aa13e0` (`cdecl`, one word): allocates from the Ni allocator.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `NiObject`'s constructor, destructor body, `LoadBinary`, `IsEqual`, `CreateDeepCopy` and
 /// `GetViewerStrings` (the base `NiObject`'s).
 const NI_OBJECT_CONSTRUCT: u32 = 0x00a5_d3a0;
@@ -169,7 +167,11 @@ pub fn fn_00a3ccb0(e: &mut Engine, this: Ptr, keys: u32, num_keys: u32, key_type
 /// constructor, clears the key count, keys and type and the key size byte, and stores the vtable.
 /// Returns the object, or 0.
 pub fn ni_float_data_create_object(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![NI_FLOAT_DATA_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NI_FLOAT_DATA_SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }

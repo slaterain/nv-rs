@@ -189,10 +189,8 @@ const HOLDER_OBJECT_VTABLE: u32 = 0x010a_24fc;
 const HOLDER_OWNS: u32 = 4;
 /// The allocator set-up (`00aa2020`), the timer set-up (`00aa1920`), `OEI::IO::initialize`
 /// (`00aa7eb0`) and the shut-down steps (`00aa81d0`, `00aa1980`, `00a29680`).
-const ALLOCATOR_INITIALIZE: u32 = 0x00aa_2020;
-const TIMER_INITIALIZE: u32 = 0x00aa_1920;
 const OEI_IO_INITIALIZE: u32 = 0x00aa_7eb0;
-const SHUTDOWN_CALLS: [u32; 3] = [0x00aa_81d0, 0x00aa_1980, 0x00a2_9680];
+const SHUTDOWN_FIRST: u32 = 0x00aa_81d0;
 
 // Typed from 00aa2060
 /// Sets the start-up hook and its shut-down word (`cdecl`, two words); answers the hook (`EAX`).
@@ -329,8 +327,16 @@ pub fn startup_once(e: &mut Engine) {
         return;
     }
     e.mem.set_u8(START_UP_DONE, 1);
-    e.call(ALLOCATOR_INITIALIZE, &args![]);
-    e.call(TIMER_INITIALIZE, &args![]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_2020,
+        crate::crt::ni_alloc::initialize_allocator(e)
+    );
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1920,
+        crate::crt::ni_file::keep_system_facts(e)
+    );
     e.call(OEI_IO_INITIALIZE, &args![]);
 }
 
@@ -341,9 +347,9 @@ pub fn shutdown_once(e: &mut Engine) {
         return;
     }
     e.mem.set_u8(START_UP_DONE, 0);
-    for step in SHUTDOWN_CALLS {
-        e.call(step, &args![]);
-    }
+    e.call(SHUTDOWN_FIRST, &args![]);
+    typed_call!(FAMILY, 0x00aa_1980, super::ni_file::free_system_facts(e));
+    typed_call!(FAMILY, 0x00a2_9680, super::ni_alloc::empty(e));
 }
 
 /// The `NiAllocator` and `NiSearchPath` vtables (by their RTTI).

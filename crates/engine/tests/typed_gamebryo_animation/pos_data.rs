@@ -129,6 +129,7 @@ fn pos_data_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

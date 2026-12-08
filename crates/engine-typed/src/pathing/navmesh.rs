@@ -1293,7 +1293,6 @@ const REF_OBJECT_DESTRUCTOR: u32 = 0x0049_6910;
 const SET_FORM_TYPE: u32 = 0x004f_15a0;
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const FREE_BLOCK: u32 = 0x00aa_1460;
 const ARRAY_CONSTRUCTOR_VERTICES: u32 = 0x0069_1a60;
 const ARRAY_CONSTRUCTOR_TRIANGLES: u32 = 0x0069_1b10;
 const ARRAY_CONSTRUCTOR_EXTRA_INFO: u32 = 0x0069_1bc0;
@@ -1472,7 +1471,11 @@ pub fn mesh_new(e: &mut Engine, this: Ptr<NavMesh>) -> Ptr<NavMesh> {
 pub fn mesh_delete(e: &mut Engine, this: Ptr<NavMesh>, flags: u32) -> Ptr<NavMesh> {
     typed_call!(FAMILY, 0x0068_ed70, mesh_destroy(e, this));
     if flags & 1 != 0 {
-        e.call(FREE_BLOCK, &args![this, NAV_MESH_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NAV_MESH_SIZE)
+        );
     }
     this
 }

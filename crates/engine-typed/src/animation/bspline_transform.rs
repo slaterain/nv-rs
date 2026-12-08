@@ -47,9 +47,6 @@ const VTABLE: u32 = 0x0109_957c;
 const INVALID_TRANSLATE: u32 = 0x011a_8400;
 const INVALID_ROTATE: u32 = 0x011f_3704;
 const INVALID_SCALE: u32 = 0x0109_6b8c;
-/// The allocator and sized delete (`cdecl`: `(size)`, `(block, size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiBSplineTransformInterpolator`'s destructor body (`00a57f80`).
 const DESTRUCTOR_BODY: u32 = 0x00a5_7f80;
 /// `NiBSplineInterpolator`'s constructor (`00a57f20`, `thiscall`: data, basis data), member copy
@@ -201,7 +198,11 @@ pub fn constructor(
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -251,7 +252,11 @@ fn construct_empty(e: &mut Engine, block: u32) -> u32 {
 /// fails), the `NiBSplineInterpolator` copy into it, then the transform value (eight words) and
 /// the three handles copied (also through a null clone).
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     let clone = if block == 0 {
         0
     } else {
@@ -278,7 +283,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 /// its body): allocates 0x48 bytes and runs the constructor on them (no data, handles 0xFFFF,
 /// no basis data). Answers the object, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let block = e.call(ALLOCATE, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }

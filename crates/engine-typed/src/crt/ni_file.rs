@@ -15,7 +15,7 @@
 //! float: one rounding from the exact 64-bit integer, which `i64 as f32` gives.
 
 use super::FAMILY;
-use engine_core::{args, entry, typed_call, AbiFn, Engine};
+use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
 /// The Gamebryo allocator reference (`011f6080`): a word pointing to the word holding the
 /// allocator; its allocate and deallocate methods (vtable +4, +8).
@@ -70,11 +70,8 @@ const FILE_READ: u32 = 0x00aa_8610;
 const FILE_WRITE: u32 = 0x00aa_8660;
 /// `fclose` (`00ec9907`) and `memcpy` (`00ec44d0`: destination, source, size), cdecl.
 const FCLOSE: u32 = 0x00ec_9907;
-const MEMCPY: u32 = 0x00ec_44d0;
 /// `00aa10f0` (cdecl, one word): frees a buffer.
 const FREE_BUFFER: u32 = 0x00aa_10f0;
-/// `00aa1de0` (cdecl: buffer, byte count, component sizes, their count): swaps byte order.
-const SWAP_COMPONENTS: u32 = 0x00aa_1de0;
 /// The cells `NiFile::GetFile` (`011ac224`) and `NiFile::Access` (`011ac228`) jump through.
 const GET_FILE_CELL: u32 = 0x011a_c224;
 const ACCESS_CELL: u32 = 0x011a_c228;
@@ -316,7 +313,11 @@ pub fn read(e: &mut Engine, this: u32, buffer: u32, count: u32) -> u32 {
     if count > available {
         if available != 0 {
             let source = e.mem.u32(this + BUFFER).wrapping_add(position);
-            e.call(MEMCPY, &args![destination, source, available]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_44d0,
+                crate::crt::mem::memcpy(e, destination, source, available)
+            );
             destination = destination.wrapping_add(available);
             count = count.wrapping_sub(available);
             delivered = available;
@@ -344,7 +345,11 @@ pub fn read(e: &mut Engine, this: u32, buffer: u32, count: u32) -> u32 {
         }
     }
     let source = e.mem.u32(this + BUFFER).wrapping_add(e.mem.u32(this + POS));
-    e.call(MEMCPY, &args![destination, source, count]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_44d0,
+        crate::crt::mem::memcpy(e, destination, source, count)
+    );
     let position = e.mem.u32(this + POS);
     e.mem.set_u32(this + POS, position.wrapping_add(count));
     delivered.wrapping_add(count)
@@ -366,7 +371,11 @@ pub fn write(e: &mut Engine, this: u32, buffer: u32, count: u32) -> u32 {
     if count > room {
         if room != 0 {
             let destination = e.mem.u32(this + BUFFER).wrapping_add(position);
-            e.call(MEMCPY, &args![destination, source, room]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_44d0,
+                crate::crt::mem::memcpy(e, destination, source, room)
+            );
             let alloc_size = e.mem.u32(this + BUFFER_ALLOC_SIZE);
             source = source.wrapping_add(room);
             count = count.wrapping_sub(room);
@@ -383,7 +392,11 @@ pub fn write(e: &mut Engine, this: u32, buffer: u32, count: u32) -> u32 {
         }
     }
     let destination = e.mem.u32(this + BUFFER).wrapping_add(e.mem.u32(this + POS));
-    e.call(MEMCPY, &args![destination, source, count]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_44d0,
+        crate::crt::mem::memcpy(e, destination, source, count)
+    );
     let position = e.mem.u32(this + POS);
     e.mem.set_u32(this + POS, position.wrapping_add(count));
     taken.wrapping_add(count)
@@ -483,7 +496,17 @@ pub fn stream_read_swapped(
         return 0;
     }
     let read = typed_call!(FAMILY, 0x00aa_1750, read(e, file, buffer, count));
-    e.call(SWAP_COMPONENTS, &args![buffer, count, sizes, size_count]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1de0,
+        crate::crt::ni_system::swap_components(
+            e,
+            Ptr::new(buffer),
+            count,
+            Ptr::new(sizes),
+            size_count
+        )
+    );
     read
 }
 

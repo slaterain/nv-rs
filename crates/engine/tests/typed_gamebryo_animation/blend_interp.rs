@@ -685,6 +685,7 @@ fn deleting_destructor_deletes_on_bit_0() {
         put_item(e, this, 1, second, 1.0, 0, 1.0);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

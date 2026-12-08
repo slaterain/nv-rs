@@ -77,7 +77,6 @@ const PARTITION: u32 = 0x08;
 const SKIN_PARTITION: u32 = 0x0c;
 const SKIN_DATA: u32 = 0x08;
 const SKIN_BONES: u32 = 0x44;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const PARTITION_CONSTRUCT: u32 = 0x00a8_1f90;
 const PARTITION_MAKE: u32 = 0x00a8_4980;
 
@@ -856,7 +855,11 @@ pub fn skinned_refresh(e: &mut Engine, this: Ptr, geometry: Ptr) -> bool {
             // The exe adds 4 to the partition register, which is 0 here.
             bones = partition + 4;
         }
-        let block = e.call(NI_ALLOCATE, &args![0x10u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x10u32)
+        );
         partition = if block == 0 {
             0
         } else {

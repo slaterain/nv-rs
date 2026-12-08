@@ -116,6 +116,7 @@ fn create_pose_interpolator_holds_the_extra_data_value() {
         e.mem.set_u32(this.wrapping_add(EXTRA_DATA), extra);
         vec![this, 9]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -161,6 +162,7 @@ fn create_clone_builds_and_copies() {
         e.mem.set_u32(this.wrapping_add(0x38), name);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

@@ -171,6 +171,7 @@ fn create_pose_interpolator_builds_from_the_target() {
         e.register(TRANSFORM_INTERPOLATOR_CONSTRUCT, |_, a| a[0].into_ret());
         vec![this, 0]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -266,6 +267,7 @@ fn link_object_replaces_the_interpolator() {
         );
         vec![this, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -334,6 +336,7 @@ fn scalar_deleting_destructor_deletes_on_bit_0() {
         e.mem.set_u32(this.wrapping_add(0x50), 0x7000);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -496,6 +499,7 @@ fn create_blend_interpolator_makes_the_right_kind() {
             case.word(4),
         ]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -522,6 +526,7 @@ fn create_clone_copies_the_members() {
         let this = e.mem.alloc(0x38);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -545,6 +550,7 @@ fn transform_controller_factory_makes_an_object() {
         e.register(SINGLE_INTERP_CONSTRUCT, |_, _| Ret::default());
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

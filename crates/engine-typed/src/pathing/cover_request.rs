@@ -45,8 +45,6 @@ image! {
 
 /// `006dad70`: the destructor body (the `PathingRequest` chain).
 const DTOR_BODY: u32 = 0x006d_ad70;
-/// `00aa1460(block, size)` (cdecl): frees a block through the memory manager.
-const DEALLOCATE: u32 = 0x00aa_1460;
 
 /// The `PathingRequestCover` vtable (by its RTTI).
 const COVER_VTABLE: u32 = 0x0106_d29c;
@@ -88,7 +86,11 @@ fn float_copy(e: &Engine, address: u32) -> u32 {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(DEALLOCATE, &args![this, 0xecu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xecu32)
+        );
     }
     this
 }

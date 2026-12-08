@@ -421,6 +421,7 @@ fn link_object_makes_the_interpolator_of_old_files() {
         );
         vec![this, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -452,6 +453,7 @@ fn scalar_deleting_destructor_releases_and_deletes_on_bit_0() {
         }
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

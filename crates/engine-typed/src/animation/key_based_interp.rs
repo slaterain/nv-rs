@@ -18,8 +18,6 @@ const OBJECT_SIZE: u32 = 0x0c;
 /// `NiInterpolator`'s constructor (`00a56ff0`) and destructor (`00a57010`).
 const NI_INTERPOLATOR_CONSTRUCT: u32 = 0x00a5_6ff0;
 const NI_INTERPOLATOR_DESTRUCT: u32 = 0x00a5_7010;
-/// The sized delete (`00aa1460`, cdecl, `(block, size)`).
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 
 /// Virtual slots of key-based interpolators: the channel count (`0xdc`, no arguments, 16 bits),
 /// a channel's key count (`0xe0`), key array (`0xec`) and key size (`0xf0`, a byte), each with
@@ -54,7 +52,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     e.mem.set_u32(this.addr(), VTABLE);
     e.call(NI_INTERPOLATOR_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

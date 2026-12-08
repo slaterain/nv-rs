@@ -32,18 +32,6 @@ const EMPTY_TEXT: u32 = 0x0101_1584;
 const STRSTR: u32 = 0x00ec_7750;
 const STRRCHR: u32 = 0x00ec_6e30;
 const STRCHR: u32 = 0x00ec_7690;
-const TOUPPER: u32 = 0x00ec_a7f4;
-const STRCPY_S: u32 = 0x00ec_65a6;
-const STRCAT_S: u32 = 0x00ec_6bd2;
-const STRNCPY_S: u32 = 0x00ec_8d5f;
-const ISMBBLEAD: u32 = 0x00ed_5c8d;
-const GETCWD: u32 = 0x00ec_cbdc;
-const ERRNO: u32 = 0x00ec_85e3;
-const INVALID_PARAMETER: u32 = 0x00ec_7c30;
-/// `NiStrnicmp` (`cdecl`: two texts and a count).
-const NI_STRNICMP: u32 = 0x00aa_1370;
-/// `NiFilename`'s join of its parts into a buffer (`thiscall`: the buffer and its size).
-const NI_FILENAME_JOIN: u32 = 0x00aa_29d0;
 /// The memory manager and its deallocate (`thiscall`, the block).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
@@ -148,7 +136,16 @@ pub fn remove_slash_dot_slash(e: &mut Engine, path: Ptr) {
         let mut found = e.call(STRSTR, &args![path, pattern]).u32();
         while found != 0 {
             let size = length(e, found);
-            e.call(STRCPY_S, &args![found, size, found.wrapping_add(2)]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_65a6,
+                crate::crt::string_b::strcpy_s(
+                    e,
+                    Ptr::new(found),
+                    size,
+                    Ptr::new(found.wrapping_add(2))
+                )
+            );
             found = e.call(STRSTR, &args![path, pattern]).u32();
         }
     });
@@ -227,11 +224,23 @@ pub fn convert_to_absolute(e: &mut Engine, out: Ptr, size: u32, relative: u32, b
         }
         return 0;
     }
-    e.call(STRCPY_S, &args![out, size, base]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_65a6,
+        crate::crt::string_b::strcpy_s(e, out, size, Ptr::new(base))
+    );
     if needs_slash {
-        e.call(STRCAT_S, &args![out, size, BACKSLASH_TEXT]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_6bd2,
+            crate::crt::string::strcat_s(e, out.addr(), size, BACKSLASH_TEXT)
+        );
     }
-    e.call(STRCAT_S, &args![out, size, relative]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_6bd2,
+        crate::crt::string::strcat_s(e, out.addr(), size, relative)
+    );
     typed_call!(FAMILY, 0x00aa_2ac0, remove_dot_dots(e, out));
     length(e, out.addr())
 }
@@ -240,25 +249,35 @@ pub fn convert_to_absolute(e: &mut Engine, out: Ptr, size: u32, relative: u32, b
 /// less `'A'`.
 fn letter_index(e: &mut Engine, path: u32) -> u8 {
     let c = e.mem.u8(path) as i8 as i32;
-    e.call(TOUPPER, &args![c]).u8().wrapping_sub(b'A')
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_a7f4,
+        crate::crt::string::toupper(e, c as u32)
+    )
+    .to_le_bytes()[0]
+        .wrapping_sub(b'A')
 }
 
 // Typed from 00aa2c50
 /// `NiPath::StripAbsoluteBase` (`cdecl`): the path past its network share, root or drive.
 pub fn strip_absolute_base(e: &mut Engine, path: Ptr) -> Ptr {
     let path = path.addr();
-    if e.call(NI_STRNICMP, &args![path, DOUBLE_BACKSLASH_TEXT, 2u32])
-        .u32()
-        == 0
+    if typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1370,
+        crate::crt::ni_system::ni_strnicmp(e, path, DOUBLE_BACKSLASH_TEXT, 2u32)
+    ) == 0
     {
         let found = e
             .call(STRCHR, &args![path.wrapping_add(2), u32::from(BACKSLASH)])
             .u32();
         return Ptr::new(found.wrapping_add(1));
     }
-    if e.call(NI_STRNICMP, &args![path, BACKSLASH_TEXT, 1u32])
-        .u32()
-        == 0
+    if typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1370,
+        crate::crt::ni_system::ni_strnicmp(e, path, BACKSLASH_TEXT, 1u32)
+    ) == 0
     {
         return Ptr::new(path.wrapping_add(1));
     }
@@ -293,7 +312,13 @@ pub fn is_relative(e: &mut Engine, path: Ptr) -> bool {
 /// `NiPath::GetCurrentWorkingDirectory` (`cdecl`: the buffer and its size): 1 when `_getcwd`
 /// answers a pointer.
 pub fn get_current_working_directory(e: &mut Engine, buffer: Ptr, size: u32) -> u32 {
-    u32::from(e.call(GETCWD, &args![buffer, size]).u32() != 0)
+    u32::from(
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_cbdc,
+            crate::crt::misc3::getcwd(e, buffer.addr(), size)
+        ) != 0,
+    )
 }
 
 // Typed from 00aa2500
@@ -317,9 +342,16 @@ pub fn search_path_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: 
 pub fn search_path_set_file_path(e: &mut Engine, this: Ptr, path: Ptr) {
     let file_path = this.addr().wrapping_add(FILE_PATH);
     if path.addr() != 0 && e.mem.u8(path.addr()) != 0 {
-        e.call(
-            STRNCPY_S,
-            &args![file_path, FILE_PATH_SIZE, path, FILE_PATH_SIZE - 1],
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_8d5f,
+            crate::crt::string::strncpy_s(
+                e,
+                file_path,
+                FILE_PATH_SIZE,
+                path.addr(),
+                FILE_PATH_SIZE - 1
+            )
         );
         typed_call!(FAMILY, 0x00aa_2a00, standardize(e, Ptr::new(file_path)));
         return;
@@ -346,41 +378,108 @@ pub fn search_path_get_next_search_path(e: &mut Engine, this: Ptr, out: Ptr, siz
             filename_construct(e, Ptr::new(first), Ptr::new(file_path))
         );
         let empty_drive = |e: &mut Engine| {
-            e.call(STRCPY_S, &args![first + DRIVE, DRIVE_SIZE, EMPTY_TEXT]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00ec_65a6,
+                crate::crt::string_b::strcpy_s(
+                    e,
+                    Ptr::new(first + DRIVE),
+                    DRIVE_SIZE,
+                    Ptr::new(EMPTY_TEXT)
+                )
+            );
         };
         let found = match e.mem.u32(t.wrapping_add(NEXT_PATH)) {
             0 => true,
             1 => {
                 empty_drive(e);
-                e.call(STRCPY_S, &args![first + DIR, PART_SIZE, EMPTY_TEXT]);
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + DIR),
+                        PART_SIZE,
+                        Ptr::new(EMPTY_TEXT)
+                    )
+                );
                 true
             }
             2 => {
                 empty_drive(e);
-                e.call(STRCPY_S, &args![first + DIR, PART_SIZE, reference]);
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + DIR),
+                        PART_SIZE,
+                        Ptr::new(reference)
+                    )
+                );
                 typed_call!(
                     FAMILY,
                     0x00aa_27d0,
                     filename_construct(e, Ptr::new(second), Ptr::new(file_path))
                 );
-                e.call(STRCPY_S, &args![first + SUB_DIR, PART_SIZE, second + DIR]);
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + SUB_DIR),
+                        PART_SIZE,
+                        Ptr::new(second + DIR)
+                    )
+                );
                 true
             }
             3 => {
                 empty_drive(e);
-                e.call(STRCPY_S, &args![first + DIR, PART_SIZE, reference]);
-                e.call(STRCPY_S, &args![first + SUB_DIR, PART_SIZE, EMPTY_TEXT]);
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + DIR),
+                        PART_SIZE,
+                        Ptr::new(reference)
+                    )
+                );
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + SUB_DIR),
+                        PART_SIZE,
+                        Ptr::new(EMPTY_TEXT)
+                    )
+                );
                 true
             }
             4 if e.mem.u8(DEFAULT_PATH) != 0 => {
                 empty_drive(e);
-                e.call(STRCPY_S, &args![first + DIR, PART_SIZE, DEFAULT_PATH]);
+                typed_call!(
+                    crate::crt::FAMILY,
+                    0x00ec_65a6,
+                    crate::crt::string_b::strcpy_s(
+                        e,
+                        Ptr::new(first + DIR),
+                        PART_SIZE,
+                        Ptr::new(DEFAULT_PATH)
+                    )
+                );
                 true
             }
             _ => false,
         };
         if found {
-            e.call(NI_FILENAME_JOIN, &args![first, out, size]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_29d0,
+                crate::crt::ni_system::join_filename_jump(e, Ptr::new(first), out, size)
+            );
             typed_call!(FAMILY, 0x00aa_2a00, standardize(e, out));
             let next = e.mem.u32(t.wrapping_add(NEXT_PATH)).wrapping_add(1);
             e.mem.set_u32(t.wrapping_add(NEXT_PATH), next);
@@ -435,7 +534,11 @@ impl Part {
         if self.size <= count {
             return false;
         }
-        e.call(STRNCPY_S, &args![self.buffer, self.size, source, count]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_8d5f,
+            crate::crt::string::strncpy_s(e, self.buffer, self.size, source, count)
+        );
         true
     }
 
@@ -491,10 +594,14 @@ pub fn splitpath_s(
             e.mem.set_u8(part.buffer, 0);
         }
     }
-    let errno = e.call(ERRNO, &args![]).u32();
+    let errno = typed_call!(crate::crt::FAMILY, 0x00ec_85e3, crate::crt::math::errno(e)).addr();
     if current == 0 || invalid {
         e.mem.set_i32(errno, EINVAL);
-        e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_7c30,
+            crate::crt::runtime::fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
+        );
         EINVAL
     } else {
         e.mem.set_i32(errno, ERANGE);
@@ -526,7 +633,12 @@ fn split(e: &mut Engine, path: &mut u32, [drive, dir, fname, ext]: [Part; 4]) ->
     if e.mem.u8(cursor) != 0 {
         loop {
             let c = e.mem.u8(cursor) as i8 as i32;
-            if e.call(ISMBBLEAD, &args![c]).u32() != 0 {
+            if typed_call!(
+                crate::crt::FAMILY,
+                0x00ed_5c8d,
+                crate::crt::stat::ismbblead(e, c as u32)
+            ) != 0
+            {
                 // A double-byte character: its second byte is skipped, even a terminator.
                 cursor = cursor.wrapping_add(1);
             } else {

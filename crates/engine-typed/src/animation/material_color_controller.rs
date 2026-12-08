@@ -47,8 +47,6 @@ const NAME_EMISSIVE: u32 = 0x0109_89f0;
 /// increment/decrement imports (`00fdf1c0`, `00fdf1c4`), the parent's `GetViewerStrings`
 /// (`00a57d10`), `NiGetViewerString` (`00a7d330`) and the viewer-string array's grow
 /// (`0096ad30`) and store (`0096ae90`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const TIME_CONTROLLER_DESTRUCT: u32 = 0x00a6_d290;
 const BASE_COPY_MEMBERS: u32 = 0x00a5_7620;
 const BASE_LINK_OBJECT: u32 = 0x00a5_7630;
@@ -87,7 +85,11 @@ fn release(e: &mut Engine, object: u32) {
 /// 0x3C bytes and, when that succeeds, runs the `NiPoint3InterpController` constructor
 /// (`00a57c80`), clears the color selector and stores the vtable. Returns the object, or 0.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -222,7 +224,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
         return;
     }
     let data = e.call(GET_OBJECT_FROM_LINK_ID, &args![stream]).u32();
-    let block = e.call(NI_ALLOCATE, &args![0x20u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x20u32)
+    );
     let interpolator = if block != 0 {
         typed_call!(
             FAMILY,
@@ -267,7 +273,11 @@ pub fn get_ctlr_id(e: &mut Engine, this: Ptr) -> u32 {
 /// selector 0), the base's `CopyMembers` (`00a57620`, also for a null clone, as the exe does) and
 /// the selector.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> u32 {
-    let object = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object != 0 {
         typed_call!(
             FAMILY,
@@ -295,7 +305,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }

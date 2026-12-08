@@ -29,7 +29,6 @@ const NI_OBJECT_CONSTRUCT: u32 = 0x00a5_d3a0;
 const NI_OBJECT_DESTRUCT: u32 = 0x00a5_d3d0;
 const NI_OBJECT_CLONE: u32 = 0x00a5_d680;
 const NI_OBJECT_GET_VIEWER_STRINGS: u32 = 0x00a5_d6e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
 const VIEWER_STRINGS_GROW: u32 = 0x0096_ad30;
 const VIEWER_STRINGS_SET_AT: u32 = 0x0096_ae90;
@@ -93,7 +92,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     e.mem.set_u32(this.addr(), VTABLE);
     e.call(NI_OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

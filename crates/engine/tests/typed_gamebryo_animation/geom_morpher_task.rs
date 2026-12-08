@@ -24,8 +24,6 @@ const LEAVE: u32 = 0x00fd_f100;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
 const ARRAY_ALLOCATE: u32 = 0x00aa_1420;
-const SIZED_DELETE: u32 = 0x00aa_1460;
-const ARRAY_DELETE: u32 = 0x00aa_1490;
 const VECTOR_ITERATOR: u32 = 0x0040_1050;
 const OBJECT_CONSTRUCT: u32 = 0x00a5_d3a0;
 const OBJECT_DESTRUCT: u32 = 0x00a5_d3d0;
@@ -215,6 +213,7 @@ fn allocate_task_array_makes_and_constructs_tasks() {
         });
         vec![count]
     })
+    .goes_by_address(&[0x00aa_1420])
     .run()
     .assert_same();
 }
@@ -236,8 +235,7 @@ fn vector_deleting_destructor_destroys_one_or_an_array() {
         interlocked(e);
         e.register(DELETE_THIS, |_, _| Ret::default());
         e.register(OBJECT_DESTRUCT, |_, _| Ret::default());
-        e.register(SIZED_DELETE, |_, _| Ret::default());
-        e.register(ARRAY_DELETE, |_, _| Ret::default());
+        crate::gamebryo_heap(e);
         if flags & 2 == 0 {
             let task = e.mem.alloc(0x14);
             if flags & 4 != 0 {
@@ -267,6 +265,7 @@ fn vector_deleting_destructor_destroys_one_or_an_array() {
             vec![block + 4, flags]
         }
     })
+    .family(&engine_typed::crt::CRT)
     .run()
     .assert_same();
 }
@@ -348,6 +347,7 @@ fn pool_add_block_appends_tasks_to_the_pool() {
     })
     // A failed header allocation leaves a null block the exe reads and writes through.
     .expect_stops(|case| case.word(3) == 0)
+    .goes_by_address(&[0x00aa_1420])
     .run()
     .assert_same();
 }

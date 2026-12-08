@@ -115,6 +115,7 @@ fn bool_blend_create_object() {
             e.register(0x00a3_6890, |_, a| a[0].into_ret());
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -152,6 +153,7 @@ fn bool_blend_scalar_deleting_destructor() {
         let this = e.mem.alloc(0x34);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

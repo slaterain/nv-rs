@@ -669,7 +669,6 @@ const ACCUMULATOR_SCENE_NODE: u32 = 0x194;
 const RENDERER_RELEASE_REFLECTION: u32 = 0x00b6_da10;
 const COMPOUND_FRUSTUM_DESTRUCT: u32 = 0x00c4_7770;
 const NI_NODE_DESTRUCT: u32 = 0x00a5_e930;
-const SIZED_FREE: u32 = 0x00aa_1460;
 const SHADOW_SCENE_NODE_SIZE: u32 = 0x200;
 
 /// The shader accumulator (`BSShaderManager::GetAccumulator`, the render family's).
@@ -782,7 +781,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
 pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00b5_e5a0, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_FREE, &args![this.addr(), SHADOW_SCENE_NODE_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SHADOW_SCENE_NODE_SIZE)
+        );
     }
     this
 }

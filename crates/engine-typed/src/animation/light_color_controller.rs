@@ -67,7 +67,6 @@ const LIGHT_SET_DIFFUSE: u32 = 0x004b_c2e0;
 const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 const STREAM_READ_LINK_ID: u32 = 0x00a6_45b0;
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 const TIME_CONTROLLER_DESTRUCT: u32 = 0x00a6_d290;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
@@ -327,7 +326,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
     if data != 0 {
         e.call(INTERLOCKED_INCREMENT, &args![data.wrapping_add(4)]);
     }
-    let block = e.call(NI_ALLOCATE, &args![0x20u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x20u32)
+    );
     let interpolator = if block != 0 {
         typed_call!(
             FAMILY,
@@ -368,9 +371,10 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(
-            NI_SIZED_DELETE,
-            &args![this, NI_LIGHT_COLOR_CONTROLLER_SIZE],
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_LIGHT_COLOR_CONTROLLER_SIZE)
         );
     }
     this

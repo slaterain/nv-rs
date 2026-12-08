@@ -102,6 +102,7 @@ fn point3_blend_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -144,6 +145,7 @@ fn point3_blend_scalar_deleting_destructor() {
         e.register(0x00aa_1460, |_, _| Ret::default());
         vec![c.word(0), c.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -186,6 +188,7 @@ fn point3_blend_create_clone() {
         e.mem.set_u8(this + 0x3c, c.word(2) as u8);
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

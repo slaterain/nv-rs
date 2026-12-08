@@ -276,6 +276,7 @@ fn blend_transform_create_clone() {
             .set_u8(this + 0xc, if case.word(2) != 0 { 1 } else { 0 });
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

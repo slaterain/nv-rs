@@ -158,8 +158,6 @@ pub fn children_set_size(e: &mut Engine, this: Ptr, count: u32) {
 const NAV_MESHES: u32 = 0x1c;
 /// The `PathingLOSMap` vtable (by its RTTI).
 const LOS_MAP_VTABLE: u32 = 0x0106_cf5c;
-/// The heap free (`00aa1460`, `cdecl`: block, size).
-const FREE_SIZED: u32 = 0x00aa_1460;
 /// `MemoryManager` allocation (`00401000`, `cdecl`: size).
 const ALLOCATE: u32 = 0x0040_1000;
 /// The `BSSimpleArray<NavMeshPtr,1024>` destructor (`0042f830`) and add (`0042f850`, `RET 4`:
@@ -190,9 +188,6 @@ const SET_TRIANGLE_SCORE: u32 = 0x006d_8970;
 const UINT_ARRAY_CONSTRUCT: u32 = 0x0043_8660;
 const UINT_ARRAY_ADD: u32 = 0x007c_b2e0;
 
-/// The debug geometry's callees.
-/// `00aa13e0` (`cdecl`: size): the allocation the Gamebryo objects use.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// `00a5ecb0` (`thiscall`, `RET 4`): the `NiNode` constructor (child count).
 const NODE_CONSTRUCT: u32 = 0x00a5_ecb0;
 /// `004391c0` (`thiscall`): the constructor of the first property (0x1C bytes).
@@ -275,7 +270,11 @@ fn pushed_float(e: &Engine, address: u32) -> u32 {
 pub fn scalar_deleting_dtor(e: &mut Engine, this: Ptr<LosMap>, flags: u32) -> Ptr<LosMap> {
     typed_call!(FAMILY, 0x006e_1470, dtor(e, this));
     if flags & 1 != 0 {
-        e.call(FREE_SIZED, &args![this, 0x50u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x50u32)
+        );
     }
     this
 }
@@ -510,13 +509,21 @@ fn geometry<R: Real>(e: &mut Engine, this: Ptr<LosMap>) -> u32 {
     let local = |offset: u32| frame + FRAME - offset;
     let (first, material) = (local(0x18), local(0x14));
 
-    let block = e.call(NI_ALLOCATE, &args![0xacu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0xacu32)
+    );
     let node = if block != 0 {
         e.call(NODE_CONSTRUCT, &args![block, 0u32]).u32()
     } else {
         0
     };
-    let block = e.call(NI_ALLOCATE, &args![0x1cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     let property = if block != 0 {
         e.call(FIRST_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
@@ -525,7 +532,11 @@ fn geometry<R: Real>(e: &mut Engine, this: Ptr<LosMap>) -> u32 {
     e.call(NI_POINTER_FROM, &args![first, property]);
     let target = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, first));
     e.call(FIRST_PROPERTY_SET, &args![target, 1u32]);
-    let block = e.call(NI_ALLOCATE, &args![0x4cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x4cu32)
+    );
     let property = if block != 0 {
         e.call(MATERIAL_PROPERTY_CONSTRUCT, &args![block]).u32()
     } else {
@@ -644,7 +655,11 @@ fn geometry<R: Real>(e: &mut Engine, this: Ptr<LosMap>) -> u32 {
     let no_sight = double_global(e, NO_SIGHT_RADIUS);
     let radius = e.get(this, LosMap::fRadius);
     if f64::from(radius) != no_sight {
-        let block = e.call(NI_ALLOCATE, &args![0xacu32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0xacu32)
+        );
         let circles = if block != 0 {
             e.call(NODE_CONSTRUCT, &args![block, 0u32]).u32()
         } else {

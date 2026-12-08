@@ -25,7 +25,6 @@ const MATERIAL_PROPERTY_RTTI: u32 = 0x011f_4a5c;
 /// the Ni allocator.
 const FLOAT_INTERP_CONTROLLER_CONSTRUCT: u32 = 0x00a5_7640;
 const COPY_MEMBERS: u32 = 0x00a5_7620;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 /// The viewer-string calls: the parent class's `GetViewerStrings`, `NiGetViewerString`, and the
 /// string array's grow and set-at.
 const PARENT_GET_VIEWER_STRINGS: u32 = 0x00a5_76c0;
@@ -49,7 +48,11 @@ pub fn get_target_float_value(e: &mut Engine, this: Ptr, value: Ptr) {
 /// then the member copy (`00a57620`) into it, and returns it. When the allocation fails the member
 /// copy still runs, into address 0, and 0 is returned.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         e.call(COPY_MEMBERS, &args![this, 0u32, cloning]);
         return Ptr::new(0);
@@ -66,7 +69,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
 /// when that succeeds, runs the constructor body `00a57640` and stores the vtable. Returns the
 /// object, or 0.
 pub fn create_object(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }

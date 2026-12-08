@@ -48,7 +48,6 @@ const OBJECT_SAVE_BINARY: u32 = 0x00a8_9af0;
 /// The `cdecl` allocate (size), free (block) and sized delete (block, size).
 const ALLOCATE: u32 = 0x00aa_1070;
 const FREE: u32 = 0x00aa_10f0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiGetViewerString` (`cdecl`, the text) and its unsigned overload (`cdecl`, name, value).
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
 const NI_GET_VIEWER_STRING_UNSIGNED: u32 = 0x00a7_d510;
@@ -133,7 +132,11 @@ pub fn scalar_deleting_destructor(
     e.call(FREE, &args![compact]);
     e.call(OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

@@ -72,7 +72,6 @@ const EGT_DATA_LOAD: u32 = 0x0065_9780;
 /// `operator new`, `operator delete`, the game's allocation (`00aa13e0`) and `memset`.
 const OPERATOR_NEW: u32 = 0x0040_1000;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const MEMSET: u32 = 0x0040_3d30;
 /// `NiPointer`: constructor from a raw pointer, destructor, assignment.
 const NI_POINTER_FROM_RAW: u32 = 0x0063_3c90;
@@ -968,7 +967,11 @@ pub fn apply_coordinate_texturing(
     for word in 0..4 {
         e.mem.set_f32(zero + 4 * word, 0.0);
     }
-    let block = e.call(NI_ALLOCATE, &args![0x2cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x2cu32)
+    );
     let image = if block != 0 {
         e.call(IMAGE_CONSTRUCT, &args![block, 0u32]).u32()
     } else {
@@ -1514,7 +1517,11 @@ pub fn get_compressed_image(
             } else {
                 (FORMAT_FOUR_CHANNELS, 4u32)
             };
-            let block = e.call(NI_ALLOCATE, &args![0x74u32]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x74u32)
+            );
             let pixel_data = if block == 0 {
                 0
             } else {

@@ -88,12 +88,10 @@ const TEXT_TEMP_BLEND_SEQUENCE: u32 = 0x0101_dca8;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 
 /// The callees, by exe address.
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const MEMSET: u32 = 0x00ec_61c0;
 const ATEXIT: u32 = 0x00ec_658f;
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
@@ -302,7 +300,11 @@ fn construct_listener(e: &mut Engine, this: Ptr) {
 /// `operator new(0x1c)` and, when that gives memory, the `NiDefaultAVObjectPalette`
 /// constructor. Answers the palette or 0.
 fn new_palette(e: &mut Engine, scene: u32, hash_size: u32) -> u32 {
-    let object = e.call(OPERATOR_NEW, &args![0x1cu32]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x1cu32)
+    );
     if object == 0 {
         return 0;
     }
@@ -346,7 +348,11 @@ pub fn av_object_palette_scalar_deleting_destructor(e: &mut Engine, this: Ptr, f
     e.mem.set_u32(this.addr(), NI_AV_OBJECT_PALETTE_VTABLE);
     e.call(OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 8u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 8u32)
+        );
     }
     this
 }
@@ -1193,7 +1199,11 @@ pub fn default_av_object_palette_scalar_deleting_destructor(
     e.mem.set_u32(this.addr(), NI_AV_OBJECT_PALETTE_VTABLE);
     e.call(OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x1cu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x1cu32)
+        );
     }
     this
 }
@@ -1216,7 +1226,11 @@ pub fn controller_manager_construct(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn controller_manager_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a2_ebb0, controller_manager_destructor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x7cu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x7cu32)
+        );
     }
     this
 }
@@ -1322,7 +1336,11 @@ pub fn get_temp_blend_sequence(e: &mut Engine, this: Ptr, source: Ptr, extra: u3
     }
     let mut flag = 0u32;
     if temp == 0 {
-        let object = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
+        let object = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x74u32)
+        );
         if object != 0 {
             let handle = e
                 .call(FIXED_STRING_FROM_CHARS, &args![TEXT_TEMP_BLEND_SEQUENCE])
@@ -1577,7 +1595,11 @@ pub fn controller_manager_register_streamables(e: &mut Engine, this: Ptr, stream
 /// bytes (`operator new`) and, when that succeeds, runs the default constructor on them.
 /// Answers the object, or null.
 pub fn controller_manager_create(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![0x7cu32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x7cu32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -1642,7 +1664,11 @@ pub fn controller_manager_link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// memory, constructs a manager in it; runs the member copy from this manager into it (into
 /// address 0 when there was no memory, as the exe does) and answers the clone.
 pub fn controller_manager_create_clone(e: &mut Engine, this: Ptr, process: Ptr) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![0x7cu32]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x7cu32)
+    );
     if object == 0 {
         typed_call!(
             FAMILY,

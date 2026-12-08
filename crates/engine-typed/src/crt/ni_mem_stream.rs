@@ -47,10 +47,6 @@ const BASE_DESTRUCTOR: u32 = 0x00aa_1d30;
 /// The `cdecl` allocate (size) and free (block).
 const ALLOCATE: u32 = 0x00aa_1070;
 const FREE: u32 = 0x00aa_10f0;
-/// `memcpy` (`cdecl`: destination, source, count).
-const MEMCPY: u32 = 0x00ec_44d0;
-/// The component byte swap (`cdecl`: buffer, size, the component sizes, their count).
-const SWAP_COMPONENTS: u32 = 0x00aa_1de0;
 /// The memory manager and its deallocate (`thiscall`, the block).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
@@ -154,7 +150,11 @@ pub fn write_body(e: &mut Engine, this: Ptr<NiMemStream>, source: u32, count: u3
         let grown = e.call(ALLOCATE, &args![size]).u32();
         let old = e.get(this, NiMemStream::m_pBuffer);
         let end = e.get(this, NiMemStream::m_uiEnd);
-        e.call(MEMCPY, &args![grown, old, end]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_44d0,
+            crate::crt::mem::memcpy(e, grown, old, end)
+        );
         let old = e.get(this, NiMemStream::m_pBuffer);
         e.call(FREE, &args![old]);
         e.set(this, NiMemStream::m_pBuffer, grown);
@@ -163,7 +163,11 @@ pub fn write_body(e: &mut Engine, this: Ptr<NiMemStream>, source: u32, count: u3
     let at = e
         .get(this, NiMemStream::m_pBuffer)
         .wrapping_add(e.get(this, NiMemStream::m_uiPos));
-    e.call(MEMCPY, &args![at, source, count]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_44d0,
+        crate::crt::mem::memcpy(e, at, source, count)
+    );
     let position = e.get(this, NiMemStream::m_uiPos).wrapping_add(count);
     e.set(this, NiMemStream::m_uiPos, position);
     if position > e.get(this, NiMemStream::m_uiEnd) {
@@ -177,7 +181,11 @@ fn copy_out(e: &mut Engine, this: Ptr<NiMemStream>, destination: u32, count: u32
     let position = e.get(this, NiMemStream::m_uiPos);
     let copied = count.min(e.get(this, NiMemStream::m_uiEnd).wrapping_sub(position));
     let from = e.get(this, NiMemStream::m_pBuffer).wrapping_add(position);
-    e.call(MEMCPY, &args![destination, from, copied]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_44d0,
+        crate::crt::mem::memcpy(e, destination, from, copied)
+    );
     let position = e.get(this, NiMemStream::m_uiPos).wrapping_add(copied);
     e.set(this, NiMemStream::m_uiPos, position);
     copied
@@ -212,9 +220,16 @@ pub fn swap_read(
         return 0;
     }
     let copied = copy_out(e, this, destination, count);
-    e.call(
-        SWAP_COMPONENTS,
-        &args![destination, count, sizes, components],
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1de0,
+        crate::crt::ni_system::swap_components(
+            e,
+            Ptr::new(destination),
+            count,
+            Ptr::new(sizes),
+            components
+        )
     );
     copied
 }
@@ -234,8 +249,22 @@ pub fn swap_write(
         return 0;
     }
     let copy = e.call(ALLOCATE, &args![count]).u32();
-    e.call(MEMCPY, &args![copy, source, count]);
-    e.call(SWAP_COMPONENTS, &args![copy, count, sizes, components]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_44d0,
+        crate::crt::mem::memcpy(e, copy, source, count)
+    );
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1de0,
+        crate::crt::ni_system::swap_components(
+            e,
+            Ptr::new(copy),
+            count,
+            Ptr::new(sizes),
+            components
+        )
+    );
     let written = typed_call!(FAMILY, 0x00aa_2dd0, write_body(e, this, copy, count));
     e.call(FREE, &args![copy]);
     written

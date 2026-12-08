@@ -240,6 +240,7 @@ fn color_blend_create() {
             e.register(0x00a3_6890, |_, _| Ret::default());
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -288,6 +289,7 @@ fn color_blend_scalar_deleting_destructor() {
         let this = block(e, 0x44, &[0x5555_5555; 17]);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

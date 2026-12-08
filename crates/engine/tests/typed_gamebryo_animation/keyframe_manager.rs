@@ -272,6 +272,7 @@ fn link_object_builds_sequences_or_maps_linked_ones() {
         }
         vec![manager, stream]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -351,6 +352,7 @@ fn keyframe_manager_scalar_deleting_destructor_tears_down_the_map() {
     })
     .goes_by_address(&[0x00a4_d660])
     .translation_calls_plainly(&[0x00a4_d660])
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -414,6 +416,7 @@ fn create_object_allocates_and_constructs() {
     })
     .goes_by_address(&[0x00a4_da20])
     .translation_calls_plainly(&[0x00a4_da20])
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

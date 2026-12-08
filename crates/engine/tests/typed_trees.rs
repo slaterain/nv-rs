@@ -104,12 +104,41 @@ fn world(e: &mut Engine) {
             count.into_ret()
         });
     }
-    // `MemoryManager::Allocate` and `Deallocate` (`operator new` and `delete` are native), and the Ni
-    // allocator.
+    // `MemoryManager::Allocate` and `Deallocate` (`operator new` and `delete` are native), and the
+    // Gamebryo allocator behind `00aa13e0` and `00aa1460` (native in the CRT family): the reference
+    // at `011f6080`, through a word to an allocator whose vtable's +4 allocates (thiscall: after the
+    // allocator, the first word points at the size) and +8 frees (block, 3, size).
     stand_in(e, 0x00aa_3e40, 2, |e, a| dirty(e, a[1]).into_ret());
-    stand_in(e, 0x00aa_13e0, 1, |e, a| dirty(e, a[0]).into_ret());
     stand_in(e, 0x00aa_4060, 2, |_, _| Ret::default());
-    stand_in(e, 0x00aa_1460, 2, |_, _| Ret::default());
+    const NI_FREE: u32 = 0x00ff_e104;
+    e.map(0x011f_6000, 0x1000);
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, NI_ALLOCATE);
+    e.mem.set_u32(vtable + 8, NI_FREE);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    ni_allocate(e, |e, size| dirty(e, size).into_ret());
+    e.register_double(NI_FREE, |e, a| {
+        for &word in &a[1..4] {
+            log(e, NI_FREE, word);
+        }
+        Ret::default()
+    });
+}
+
+/// The Gamebryo allocator's allocate slot, which `00aa13e0` calls.
+const NI_ALLOCATE: u32 = 0x00ff_e100;
+
+/// Answers the Gamebryo allocator's allocate (behind `00aa13e0`) from the size, logged.
+fn ni_allocate(e: &mut Engine, answer: impl Fn(&mut Engine, u32) -> Ret + Send + Sync + 'static) {
+    e.register_double(NI_ALLOCATE, move |e, a| {
+        let size = e.mem.u32(a[1]);
+        log(e, NI_ALLOCATE, size);
+        answer(e, size)
+    });
 }
 
 /// A counted object with `count` references whose `DeleteThis` (slot 1) logs it.

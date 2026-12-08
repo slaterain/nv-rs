@@ -55,8 +55,6 @@ const OBJECT_CREATE_DEEP_COPY: u32 = 0x00a5_d510;
 const OBJECT_LOAD_BINARY: u32 = 0x00a5_d610;
 const OBJECT_GET_VIEWER_STRINGS: u32 = 0x00a5_d6e0;
 const OBJECT_SAVE_BINARY: u32 = 0x00a8_9af0;
-/// The sized delete (`00aa1460`, `cdecl`, (block, size)).
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiAnimationKey::CopySequence` (`00a3d630`, `cdecl`, (key content, key type, keys,
 /// count, start, end, &new keys, &new count)).
 const COPY_SEQUENCE: u32 = 0x00a3_d630;
@@ -170,7 +168,11 @@ pub fn scalar_deleting_destructor(
     }
     e.call(OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x18u32]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x18u32)
+        );
     }
     this
 }

@@ -678,6 +678,7 @@ fn path_controller_scalar_deleting_destructor() {
         e.mem.set_u32(this + PARTIAL_LENGTHS, 0x4000);
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -1051,6 +1052,7 @@ fn path_controller_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1121,6 +1123,7 @@ fn path_controller_create_clone() {
         let this = controller(e, &[]);
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

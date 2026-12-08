@@ -40,8 +40,6 @@ const BASE_LINK_OBJECT: u32 = 0x00a5_7630;
 const GET_OBJECT_FROM_LINK_ID: u32 = 0x00a6_3430;
 const FLOAT_INTERPOLATOR_CONSTRUCT: u32 = 0x00a3_c340;
 const TIME_CONTROLLER_DESTRUCT: u32 = 0x00a6_d290;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 /// `InterlockedIncrement` / `InterlockedDecrement` (import slots) and `NiRefObject::DeleteThis`
 /// (virtual slot 1).
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
@@ -120,7 +118,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
         return;
     }
     let data = e.call(GET_OBJECT_FROM_LINK_ID, &args![stream]).u32();
-    let block = e.call(NI_ALLOCATE, &args![FLOAT_INTERPOLATOR_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, FLOAT_INTERPOLATOR_SIZE)
+    );
     let interpolator = if block == 0 {
         0
     } else {
@@ -152,14 +154,13 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// `v` times the `double` at `0101de30` and bottom `v` times the one at `01097800`.
 pub fn update(e: &mut Engine, this: Ptr, data: Ptr) {
     use super::FAMILY;
-    use engine_core::typed_call;
     let at = this.addr();
     if (e.mem.u8(at.wrapping_add(FLAGS)) >> 5) & 1 != 0 {
         let forced = x87_quiet_bits(e.mem.u32(FORCED_UPDATE_TIME));
         e.mem.set_u32(at.wrapping_add(SCALED_TIME), forced);
     } else {
         let time = x87_quiet_bits(e.mem.u32(data.addr()));
-        if typed_call!(
+        if engine_core::typed_call!(
             FAMILY,
             0x00a3_6250,
             super::controllers::dont_do_update(e, this, f32::from_bits(time))
@@ -207,7 +208,11 @@ pub fn update(e: &mut Engine, this: Ptr, data: Ptr) {
 /// the constructor body and the class's vtable, then the member copy into it; when it fails the
 /// copy still runs, into address 0, and 0 is answered.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![CONTROLLER_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, CONTROLLER_SIZE)
+    );
     if object == 0 {
         e.call(COPY_MEMBERS, &args![this, 0u32, cloning]);
         return Ptr::NULL;
@@ -222,7 +227,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
 /// The class factory: 0x38 bytes from the Ni allocator and, when that succeeds, the constructor
 /// body and the class's vtable. Null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(NI_ALLOCATE, &args![CONTROLLER_SIZE]).u32();
+    let object = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, CONTROLLER_SIZE)
+    );
     if object == 0 {
         return Ptr::NULL;
     }
@@ -261,7 +270,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(NI_SIZED_DELETE, &args![this, CONTROLLER_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), CONTROLLER_SIZE)
+        );
     }
     this
 }

@@ -73,8 +73,6 @@ const TARGET: u32 = 0x2c;
 /// The imported `InterlockedIncrement` and `InterlockedDecrement`.
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
-/// The game's `operator new` (cdecl, the size).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 /// The memory manager singleton and its `Allocate` (thiscall, the size).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
@@ -115,8 +113,6 @@ const UNSET_DOUBLE: u32 = 0x0102_41b0;
 
 /// `NiTimeController::DontDoUpdate`-era base destructor `00a6d290`.
 const TIME_CONTROLLER_DESTRUCT: u32 = 0x00a6_d290;
-/// The sized delete (00aa1460) of a deleting destructor.
-const SIZED_DELETE: u32 = 0x00aa_1460;
 
 /// The `NiTransformController` vtable, its base constructor (00a38e00) and the members copy
 /// (00a38ef0).
@@ -193,7 +189,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused: u32) -> Ptr 
             e.mem.u32(quaternion.wrapping_add(8)),
             e.mem.u32(quaternion.wrapping_add(0xc)),
         ];
-        let block = e.call(OPERATOR_NEW, &args![0x48u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x48u32)
+        );
         if block == 0 {
             return Ptr::NULL;
         }
@@ -244,7 +244,11 @@ pub fn link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
         return;
     }
     let data = e.call(STREAM_GET_OBJECT_FROM_LINK, &args![stream]).u32();
-    let block = e.call(OPERATOR_NEW, &args![0x48u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x48u32)
+    );
     let interpolator = if block != 0 {
         e.call(TRANSFORM_INTERPOLATOR_FROM_DATA, &args![block, data])
             .u32()
@@ -314,7 +318,11 @@ pub fn fn_00a363b0(e: &mut Engine, this: Ptr, flag: u32, threshold: u32, count: 
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a3_9290, accum_blend::destructor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x58u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x58u32)
+        );
     }
     this
 }
@@ -455,7 +463,11 @@ pub fn create_blend_interpolator(
 ) -> Ptr {
     let threshold = x87_quiet_bits(threshold);
     if accumulate & 0xff != 0 {
-        let block = e.call(OPERATOR_NEW, &args![0x58u32]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x58u32)
+        );
         if block == 0 {
             return Ptr::NULL;
         }
@@ -463,7 +475,11 @@ pub fn create_blend_interpolator(
             .call(0x00a3_63b0, &args![block, flag, threshold, count])
             .ptr();
     }
-    let block = e.call(OPERATOR_NEW, &args![0x30u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x30u32)
+    );
     if block == 0 {
         return Ptr::NULL;
     }
@@ -480,7 +496,11 @@ pub fn create_blend_interpolator(
 /// members (00a38ef0(clone, process), also run with a null clone when the allocation fails).
 /// Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, process: Ptr) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![0x38u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x38u32)
+    );
     if block != 0 {
         e.call(SINGLE_INTERP_CONSTRUCT, &args![block]);
         e.mem.set_u32(block, TRANSFORM_CONTROLLER_VTABLE);
@@ -493,7 +513,11 @@ pub fn create_clone(e: &mut Engine, this: Ptr, process: Ptr) -> Ptr {
 /// Unnamed (no Ghidra function; by its body the creation function of `NiTransformController`; no
 /// arguments): a new 0x38-byte controller (`operator new`, 00a38e00, the vtable), or null.
 pub fn fn_00a36810(e: &mut Engine) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![0x38u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x38u32)
+    );
     if block == 0 {
         return Ptr::NULL;
     }

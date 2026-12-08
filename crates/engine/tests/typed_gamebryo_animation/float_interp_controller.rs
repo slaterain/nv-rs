@@ -93,6 +93,7 @@ fn animation_float_interp_controller_create_pose_interpolator() {
         }
         vec![this, 0]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

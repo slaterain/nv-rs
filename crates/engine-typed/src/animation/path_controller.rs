@@ -88,7 +88,6 @@ const MINUS_ONE: u32 = 0x0101_2054;
 /// (`00ec913a`).
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const MEMCPY: u32 = 0x00ec_44d0;
 const CRT_SQRT: u32 = 0x00ec_6040;
 const CI_FMOD: u32 = 0x00ec_913a;
@@ -102,8 +101,6 @@ const STRINGS_SET_SIZE: u32 = 0x0096_ad30;
 const STRINGS_SET_AT: u32 = 0x0096_ae90;
 /// `NiPathController`'s `NiRTTI` record (`011f3f80`).
 const RTTI: u32 = 0x011f_3f80;
-/// The sized delete (`00aa1460`).
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// The destructor body (`00a49d60`), called by address.
 const DESTRUCTOR_BODY: u32 = 0x00a4_9d60;
 
@@ -432,7 +429,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(DESTRUCTOR_BODY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -936,7 +937,11 @@ fn init_path_controller(e: &mut Engine, object: u32) {
 /// function of `NiPathController`): a 0x64-byte controller built as `create_clone` builds one,
 /// or null when the allocation fails.
 pub fn create(e: &mut Engine) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object == 0 {
         return Ptr::new(0);
     }
@@ -970,7 +975,11 @@ pub fn get_viewer_strings(e: &mut Engine, this: Ptr, strings: u32) {
 /// new one gets) given this one's members ([`copy_members`], also run with a null clone when the
 /// allocation fails). Answers the clone or null.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object != 0 {
         init_path_controller(e, object);
     }

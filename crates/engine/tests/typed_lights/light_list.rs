@@ -373,6 +373,7 @@ fn property_delete() {
             let (p, _) = lit_property(e, &lights);
             vec![p, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }
@@ -397,6 +398,7 @@ fn property_clone() {
             set_logged_answer(e, 0x75, copy);
             vec![p, case.word(1)]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

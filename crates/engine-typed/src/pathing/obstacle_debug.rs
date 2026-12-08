@@ -225,7 +225,11 @@ pub fn draw_obstacles(e: &mut Engine, this: Ptr, draw: u8) {
 /// The part of `DrawObstacles` that makes the obstacle root node: see [`draw_obstacles`].
 fn make_obstacle_root(e: &mut Engine, this: Ptr) {
     let root_slot = this.addr() + SP_OBSTACLE_ROOT_NODE;
-    let memory = e.call(OPERATOR_NEW_SIZED, &args![NODE_SIZE]).u32();
+    let memory = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, NODE_SIZE)
+    );
     let node = if memory != 0 {
         e.call(NODE_CONSTRUCT, &args![memory, 0u32]).u32()
     } else {

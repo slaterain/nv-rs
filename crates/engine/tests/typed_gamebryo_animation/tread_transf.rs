@@ -119,6 +119,7 @@ fn factory_builds_an_empty_interpolator_or_answers_null() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -509,6 +510,7 @@ fn create_clone_copies_into_a_new_object_or_into_null() {
             }
             vec![this, 0x7000]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -539,6 +541,7 @@ fn scalar_deleting_destructor_frees_only_with_bit_0() {
             e.register(0x0300_0010, |_, _| Ret::default());
             vec![this, case.word(0)]
         })
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }

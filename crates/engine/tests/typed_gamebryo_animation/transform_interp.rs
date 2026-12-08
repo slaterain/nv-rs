@@ -766,6 +766,7 @@ fn transform_interp_create_object() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -790,6 +791,7 @@ fn transform_interp_scalar_deleting_destructor() {
         }
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
@@ -823,6 +825,7 @@ fn transform_interp_create_clone() {
         }
         vec![this, 0x77]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

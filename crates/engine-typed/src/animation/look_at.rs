@@ -110,7 +110,6 @@ const VIEWER_STRINGS_SET_AT: u32 = 0x0096_ae90;
 const TEXT_LOOK_AT: u32 = 0x0109_8c04;
 /// `00aa13e0` (cdecl, one word): allocates from the Ni allocator; `00a5b690` (cdecl): the
 /// fixed-string handle for a C string.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const GET_FIXED_STRING: u32 = 0x00a5_b690;
 /// `InterlockedIncrement` / `InterlockedDecrement` (import slots).
 const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
@@ -901,7 +900,11 @@ pub fn copy_members(e: &mut Engine, this: Ptr, destination: Ptr, cloning: u32) {
 /// constructs an interpolator in it with no look-at object, axis 0 and no flip. Returns it,
 /// or 0.
 pub fn create_object(e: &mut Engine) -> u32 {
-    let block = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return 0;
     }
@@ -915,7 +918,11 @@ pub fn create_object(e: &mut Engine) -> u32 {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(0x00a4_be20, &args![this]);
     if flags & 1 != 0 {
-        e.call(0x00aa_1460, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }
@@ -925,7 +932,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
 /// constructed with no look-at object, axis 0 and no flip) and the member copy into it; when
 /// the allocation fails the member copy still runs, into address 0, and 0 is returned.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> u32 {
-    let block = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         e.call(0x00a4_c4b0, &args![this, 0u32, cloning]);
         return 0;

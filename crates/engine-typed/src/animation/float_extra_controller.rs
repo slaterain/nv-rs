@@ -29,8 +29,6 @@ const EXTRA_DATA_VALUE: u32 = 0xc;
 const SLOT_ALWAYS_UPDATE: u32 = 0xd4;
 const SLOT_UPDATE_FLOAT: u32 = 0x9c;
 
-/// `operator new` (`00aa13e0`, `cdecl`, one word).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 /// `NiExtraDataController`'s constructor (`00a572a0`, `thiscall`, no stack word).
 const EXTRA_DATA_CONTROLLER_CONSTRUCT: u32 = 0x00a5_72a0;
 /// The member copy `CreateClone` runs (`00c312f0`; `thiscall`: source, destination, cloning
@@ -61,7 +59,11 @@ const STRINGS_SET_AT: u32 = 0x0096_ae90;
 /// extra data's float at +0xc (loaded through the x87). Answers the constructor's result, 0 when
 /// the allocation fails.
 pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused: u32) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![0x18u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x18u32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -82,7 +84,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _unused: u32) -> Ptr 
 /// virtual table `010975fc`), filled by the source's member copy (`00c312f0`; also called with a
 /// null clone when the allocation fails). Answers the clone.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: Ptr) -> Ptr {
-    let block = e.call(OPERATOR_NEW, &args![SIZE]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if block == 0 {
         e.call(COPY_MEMBERS, &args![this, 0u32, cloning]);
         return Ptr::new(0);

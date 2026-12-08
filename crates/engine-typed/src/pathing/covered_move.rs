@@ -31,7 +31,6 @@ const TARGET_ARRAY_DESTRUCTOR: u32 = 0x0049_f1f0;
 const COVER_LOCATION_DELETE: u32 = 0x006d_3370;
 const COVER_SEARCH_INFO_TEARDOWN: u32 = 0x006d_ae90;
 /// `operator delete` with the size (`00aa1460(block, size)`, cdecl) and plain (`00401030`).
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const OPERATOR_DELETE: u32 = 0x0040_1030;
 /// The setters `CopyTo` calls, unnamed in the engine map.
 const SET_ATTACKER_RADIUS: u32 = 0x0050_7610;
@@ -140,7 +139,11 @@ pub fn covered_move_delete(
 ) -> Ptr<PathingRequestCoveredMove> {
     typed_call!(FAMILY, 0x006e_4bf0, covered_move_dtor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x10cu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x10cu32)
+        );
     }
     this
 }

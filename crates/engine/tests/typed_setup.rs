@@ -749,6 +749,7 @@ fn setup_shadow_light_of() {
         e.mem.set_u32(0x011f_9ea4, 1);
         vec![node, object]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -939,6 +940,7 @@ fn setup_prepare() {
         ])
         .max_cases(600)
         .setup(prepare_world)
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

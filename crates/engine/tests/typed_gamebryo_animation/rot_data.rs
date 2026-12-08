@@ -191,6 +191,7 @@ fn rot_data_scalar_deleting_destructor() {
         e.mem.set_u32(this, 0x5555_5555);
         vec![this, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

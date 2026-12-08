@@ -27,9 +27,6 @@ const RTTI: u32 = 0x011f_4024;
 const VTABLE: u32 = 0x0109_9c34;
 const OBJECT_SIZE: u32 = 0x3c;
 const DEFAULT_SCALAR: u32 = 0x0109_9c2c;
-/// The allocator and the sized delete (`cdecl`: `(size)`, `(block, size)`).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// `NiGetViewerString` (`00a7d330`); the viewer-string array's grow (`0096ad30`) and store
 /// (`0096ae90`).
 const NI_GET_VIEWER_STRING: u32 = 0x00a7_d330;
@@ -60,7 +57,11 @@ const STREAM_COUNT: u32 = 4;
 /// ([`bspline_color::construct`]), the class's vtable, both scalars the default (one `FLD`
 /// stored twice). Null when the allocation fails.
 fn new_comp_color(e: &mut Engine) -> u32 {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }
@@ -164,7 +165,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
         bspline_interpolator::destructor(e, this.cast())
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

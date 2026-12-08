@@ -651,7 +651,6 @@ const NEAR_SHARE: u32 = 0x0101_8a90;
 /// pass flag (`011f91b0`).
 const SCRIPT_TEST: u32 = 0x005b_f7b0;
 const ACCUMULATOR_SOURCE: u32 = 0x00b5_40f0;
-const NEW_OBJECT: u32 = 0x00aa_13e0;
 const NI_CAMERA_CONSTRUCT: u32 = 0x00a7_12f0;
 const LOOK_AT_WORLD_POINT: u32 = 0x00a7_01b0;
 const SET_VIEW_FRUSTUM: u32 = 0x00a6_faf0;
@@ -906,7 +905,11 @@ fn shadow_camera<R: Real>(
     let accumulator = e.get(this, ShadowSceneLight::spShadowAccumulator);
     e.mem.set_u32(accumulator.wrapping_add(0x19c), 7);
     if e.get(this, ShadowSceneLight::spShadowCamera) == 0 {
-        let memory = e.call(NEW_OBJECT, &args![0x114u32]).u32();
+        let memory = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x114u32)
+        );
         let camera = if memory != 0 {
             e.call(NI_CAMERA_CONSTRUCT, &args![memory]).u32()
         } else {

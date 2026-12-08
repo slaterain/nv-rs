@@ -305,6 +305,7 @@ fn accum_blend_create() {
             e.register(0x00a3_6890, |_, _| Ret::default());
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -471,6 +472,7 @@ fn accum_blend_create_clone() {
         words(e, this + ACCUMULATED, &SET);
         vec![this, 0x77]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

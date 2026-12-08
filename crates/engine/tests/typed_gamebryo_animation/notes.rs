@@ -139,6 +139,7 @@ fn create_note_collection() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -235,6 +236,7 @@ fn collection_deleter() {
         .family(&ANIMATION)
         .inputs(&[Input::Of(&[0, 1, 3]), Input::Of(&[0, 1, 2, 3]), Input::Flag])
         .setup(|e, c| collection_cleanup_args(e, c, true))
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }

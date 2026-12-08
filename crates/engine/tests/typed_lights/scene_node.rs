@@ -624,6 +624,7 @@ fn scene_node_add_light() {
         };
         vec![w.node, light, case.word(2)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -641,6 +642,7 @@ fn scene_node_add_all_lights_from_node() {
         let w = node_world(e, case.word(0));
         vec![w.node, w.tree, case.f32(1).to_bits()]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -665,6 +667,7 @@ fn scene_node_find_and_cull_light() {
     .node()
     .inputs(&cull_inputs())
     .setup(cull_setup)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -678,6 +681,7 @@ fn scene_node_find_and_cull_light_recurse() {
     .node()
     .inputs(&seeds_and(&[Input::Of(&[1]), Input::Of(&[0, 1, 0x100])]))
     .setup(cull_setup)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -713,6 +717,7 @@ fn scene_node_make_dynamic() {
             e.set_jip_patches(case.word(1));
             vec![w.node, w.lights[(case.word(2) % 3) as usize]]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -1826,6 +1831,7 @@ fn scene_node_delete() {
         .node()
         .inputs(&seeds_and(&[Input::Of(&[0, 1, 2, 3])]))
         .setup(|e, case| vec![doomed_world(e, case.word(0)), case.word(1)])
+        .goes_by_address(&[0x00aa_1460])
         .run()
         .assert_same();
 }

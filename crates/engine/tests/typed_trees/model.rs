@@ -86,7 +86,7 @@ fn model_create_alpha_property() {
         .setup(|e, case| {
             world(e);
             if case.word(0) == 0 {
-                stand_in(e, 0x00aa_13e0, 1, |_, _| Ret::default());
+                crate::ni_allocate(e, |_, _| Ret::default());
             }
             stand_in(e, 0x0043_91c0, 1, |_, a| (a[0] + 0x40).into_ret());
             for setter in [0x0049_ed90, 0x0043_93c0, 0x0043_93e0, 0x0094_db80] {
@@ -605,6 +605,7 @@ fn model_create_geometry() {
         asin_stand_in(e);
         words
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -625,6 +626,7 @@ fn model_create_geometry_trunk() {
         asin_stand_in(e);
         words
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

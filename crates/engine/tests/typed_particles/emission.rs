@@ -1536,6 +1536,7 @@ fn particles_mesh_position_velocity() {
             let (p, v) = position_velocity(e, case, 4);
             vec![m, p, v]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
     }
@@ -1829,6 +1830,7 @@ fn particles_skinned_refresh() {
         };
         vec![this, g]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

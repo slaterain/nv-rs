@@ -42,7 +42,6 @@ const PERFORMANCE_TIMER_STEP: u32 = 0x0048_3710;
 const ADD_PROCESSED_TASK: u32 = 0x006c_4f70;
 /// The allocator (`00aa13e0`, `cdecl`, size), the `NavMesh` constructor (`0068eb80`) and
 /// `00464fc0(&holder, mesh)` building a holder for a new mesh.
-const ALLOCATE: u32 = 0x00aa_13e0;
 const NAV_MESH_SIZE: u32 = 0x108;
 const NAV_MESH_CONSTRUCTOR: u32 = 0x0068_eb80;
 const HOLDER_FROM_MESH: u32 = 0x0046_4fc0;
@@ -482,7 +481,11 @@ pub fn process(e: &mut Engine, this: Ptr) {
             0x0069_ad00,
             super::navmesh::resolve(e, Ptr::<NavMeshInfo>::new(info), Ptr::new(source_mesh))
         ) {
-            let allocation = e.call(ALLOCATE, &args![NAV_MESH_SIZE]).u32();
+            let allocation = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, NAV_MESH_SIZE)
+            );
             let mesh = if allocation != 0 {
                 e.call(NAV_MESH_CONSTRUCTOR, &args![allocation]).u32()
             } else {

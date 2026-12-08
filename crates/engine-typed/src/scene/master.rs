@@ -305,7 +305,6 @@ const BLOCK_ALLOCATE: u32 = 0x00aa_1070;
 const BLOCK_FREE: u32 = 0x00aa_10f0;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_FREE: u32 = 0x00aa_4060;
-const SIZED_FREE: u32 = 0x00aa_1460;
 
 /// The child array's element block (+4), most (+8), size (+0xa), used count (+0xc), growth (+0xe).
 const ARRAY_BASE: u32 = 4;
@@ -404,7 +403,11 @@ pub fn destruct(e: &mut Engine, this: Ptr) {
 pub fn delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00c5_db90, destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_FREE, &args![this, 0xe0u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xe0u32)
+        );
     }
     this
 }

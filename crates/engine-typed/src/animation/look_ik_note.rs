@@ -15,14 +15,16 @@ const OBJECT_SIZE: u32 = 0x18;
 /// The class's vtable, the `NiObject` constructor, the Ni allocator and the sized delete.
 const VTABLE: u32 = 0x0109_7c8c;
 const NI_OBJECT_CONSTRUCTOR: u32 = 0x00a5_d3a0;
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 
 /// The factory's body: 0x18 bytes from the Ni allocator, the `NiObject` constructor, the time
 /// and gain 0.0 (one `FLDZ`), the type 2, the vtable and the state 0. Null when the allocation
 /// fails.
 fn new_note(e: &mut Engine) -> u32 {
-    let object = e.call(NI_ALLOCATE, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }
@@ -53,7 +55,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr, other: Ptr) -> bool {
 pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a4_4830, super::notes::destruct(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

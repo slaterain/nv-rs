@@ -45,8 +45,6 @@ const VTABLE: u32 = 0x0109_832c;
 const OBJECT_SIZE: u32 = 0x14;
 /// `operator new` (`cdecl`, the size), the sized delete (`cdecl`, (block, size)), the `char`
 /// allocation (`cdecl`, size) and its free (`cdecl`, pointer).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 const CHAR_ALLOCATE: u32 = 0x00aa_1070;
 const CHAR_FREE: u32 = 0x00aa_10f0;
 /// `NiObject`'s constructor (`00a5d3a0`) and destructor body (`00a5d3d0`), `thiscall` without
@@ -158,7 +156,11 @@ pub fn is_equal(e: &mut Engine, this: Ptr<NiStringPalette>, other: Ptr<NiStringP
 /// creation function): 0x14 bytes from `operator new`; when that succeeds, the `NiObject`
 /// constructor, the class's vtable and an empty buffer. Answers the object, or null.
 pub fn create(e: &mut Engine) -> Ptr<NiStringPalette> {
-    let block = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let block = engine_core::typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -185,7 +187,11 @@ pub fn scalar_deleting_destructor(
     e.call(CHAR_FREE, &args![buffer]);
     e.call(OBJECT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, OBJECT_SIZE]);
+        engine_core::typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), OBJECT_SIZE)
+        );
     }
     this
 }

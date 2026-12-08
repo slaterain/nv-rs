@@ -168,7 +168,6 @@ const POINTER_ARRAY_FREE: u32 = 0x00a4_7600;
 const MEMORY_MANAGER: u32 = 0x011f_6238;
 const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
 const MEMORY_DEALLOCATE: u32 = 0x00aa_4060;
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 const TABLE_ALLOCATE: u32 = 0x00aa_1070;
 const TABLE_FREE: u32 = 0x00aa_10f0;
 /// The C runtime: `_vector_constructor_iterator_` (`cdecl`, `(array, element size, count,
@@ -196,8 +195,6 @@ const ID_TAG_CONSTRUCTOR: u32 = 0x00a3_1680;
 const POINTER_CONSTRUCTOR: u32 = 0x00b5_4620;
 /// `NiStricmp`, `NiStrnicmp` (`cdecl`) and `NiSprintf` (`cdecl`, `(destination, size, format,
 /// ...)`).
-const NI_STRICMP: u32 = 0x00aa_1360;
-const NI_STRNICMP: u32 = 0x00aa_1370;
 const NI_SPRINTF: u32 = 0x00a3_05b0;
 /// The float constants: `-FLT_MAX` (float `01015f5c`, double `010241b0`), `FLT_MAX` (float
 /// `01096548`, double `010231b0`) and the float `0.0001` (`010141cc`) that `00a350d0` raises a
@@ -490,7 +487,11 @@ fn same_text(e: &Engine, a: u32, b: u32) -> bool {
 fn is_morph_text(e: &mut Engine, text: u32) -> bool {
     let tag = e.global::<u32>(MORPH_TAG_POINTER);
     let length = e.global::<u32>(MORPH_TAG_LENGTH);
-    e.call(NI_STRNICMP, &args![text, tag, length]).u32() == 0
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_1370,
+        crate::crt::ni_system::ni_strnicmp(e, text, tag, length)
+    ) == 0
 }
 
 /// The handle of the `"BSTreadTransfController"` fixed string, made on first use (the guard word
@@ -984,7 +985,13 @@ pub fn ni_controller_sequence_is_equal(
     }
     let name = e.get(this, NiControllerSequence::m_kName);
     let other_name = e.get(other, NiControllerSequence::m_kName);
-    if name != other_name && e.call(NI_STRICMP, &args![name, other_name]).u32() != 0 {
+    if name != other_name
+        && typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1360,
+            crate::crt::ni_system::ni_stricmp(e, name, other_name)
+        ) != 0
+    {
         return false;
     }
     let count = e.get(this, NiControllerSequence::m_uiArraySize);
@@ -1487,7 +1494,11 @@ pub fn fn_00a31910(
             create_tread = true;
         } else {
             if transform_controller == 0 {
-                let block = e.call(OPERATOR_NEW, &args![0x40u32]).u32();
+                let block = typed_call!(
+                    crate::crt::FAMILY,
+                    0x00aa_13e0,
+                    crate::crt::ni_file::allocate(e, 0x40u32)
+                );
                 if block != 0 {
                     e.call(INTERP_CONTROLLER_CONSTRUCT, &args![block]);
                     e.mem.set_u16(block.wrapping_add(0x3c), 0);
@@ -1514,7 +1525,11 @@ pub fn fn_00a31910(
             }
         }
         if create_tread && tread_controller == 0 {
-            let block = e.call(OPERATOR_NEW, &args![0x44u32]).u32();
+            let block = typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_13e0,
+                crate::crt::ni_file::allocate(e, 0x44u32)
+            );
             if block != 0 {
                 let made = e
                     .call(
@@ -1837,7 +1852,12 @@ pub fn ni_controller_sequence_find_corresponding_morph_frame(
             true
         } else {
             let before_text = e.mem.u32(before.wrapping_add(4));
-            if e.call(NI_STRICMP, &args![text, before_text]).u32() == 0 {
+            if typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1360,
+                crate::crt::ni_system::ni_stricmp(e, text, before_text)
+            ) == 0
+            {
                 found_before = key;
                 before_done = true;
             }
@@ -1845,7 +1865,12 @@ pub fn ni_controller_sequence_find_corresponding_morph_frame(
         };
         if search_after {
             let after_text = e.mem.u32(after.wrapping_add(4));
-            if e.call(NI_STRICMP, &args![text, after_text]).u32() == 0 {
+            if typed_call!(
+                crate::crt::FAMILY,
+                0x00aa_1360,
+                crate::crt::ni_system::ni_stricmp(e, text, after_text)
+            ) == 0
+            {
                 found_after = key;
                 after_done = true;
             }
@@ -2070,7 +2095,11 @@ pub fn ni_controller_sequence_process_clone(
 /// succeeds, runs the empty-sequence constructor `00a316a0` on them and answers its result;
 /// null otherwise.
 pub fn fn_00a326c0(e: &mut Engine) -> Ptr<NiControllerSequence> {
-    let block = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x74u32)
+    );
     if block == 0 {
         return Ptr::new(0);
     }
@@ -3358,7 +3387,11 @@ pub fn ni_controller_sequence_create_clone(
     this: Ptr<NiControllerSequence>,
     process: Ptr,
 ) -> Ptr<NiControllerSequence> {
-    let block = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x74u32)
+    );
     let mut clone = 0u32;
     if block != 0 {
         clone = e.call(SEQUENCE_CONSTRUCT_EMPTY, &args![block]).u32();
@@ -3540,7 +3573,11 @@ pub fn ni_controller_sequence_get_viewer_strings(
 /// is assigned the sequence and the creation count is released.
 pub fn fn_00a349e0(e: &mut Engine, source: Ptr, out: Ptr) {
     let source = source.addr();
-    let block = e.call(OPERATOR_NEW, &args![0x74u32]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, 0x74u32)
+    );
     let mut sequence = 0u32;
     if block != 0 {
         let name = e.mem.u32(source.wrapping_add(8));
@@ -4090,14 +4127,17 @@ pub fn ni_controller_sequence_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    const SIZED_DELETE: u32 = 0x00aa_1460;
     typed_call!(
         FAMILY,
         0x00a3_5640,
         ni_controller_sequence_destructor(e, Ptr::new(this.addr()))
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x74u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x74u32)
+        );
     }
     this
 }

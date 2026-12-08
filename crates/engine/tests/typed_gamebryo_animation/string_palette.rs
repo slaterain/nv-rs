@@ -94,6 +94,7 @@ fn string_palette_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -133,6 +134,7 @@ fn string_palette_scalar_deleting_destructor() {
         });
         vec![this, c.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

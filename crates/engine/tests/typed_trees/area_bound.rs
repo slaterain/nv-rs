@@ -448,7 +448,7 @@ fn walls(e: &mut Engine, case: &Case) -> Vec<u32> {
     area_world(e);
     wall_stand_ins(e);
     if case.word(1) == 0 {
-        stand_in(e, 0x00aa_13e0, 1, |_, _| Ret::default());
+        crate::ni_allocate(e, |_, _| Ret::default());
     }
     let world = havok_world(e, &[]);
     let cell = cell_of(e, world, case.word(0) == 0);

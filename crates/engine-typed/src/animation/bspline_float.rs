@@ -39,9 +39,6 @@ const INVALID_HANDLE: u32 = 0xffff;
 const RTTI: u32 = 0x011f_3ffc;
 const NAME_FLOAT_VALUE: u32 = 0x0109_703c;
 const NAME_HANDLE: u32 = 0x0109_98f4;
-/// The allocator and sized delete (`cdecl`: `(size)`, `(block, size)`).
-const ALLOCATE: u32 = 0x00aa_13e0;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// The stream's input object (`NiStream` +0x24C) and output object (+0x250), their byte counts
 /// (+4), read function (input +8) and write function (output +0xC).
 const STREAM_INPUT: u32 = 0x24c;
@@ -124,7 +121,11 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
         bspline_interpolator::destructor(e, this.cast())
     );
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, SIZE]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), SIZE)
+        );
     }
     this
 }
@@ -187,7 +188,11 @@ pub fn update(e: &mut Engine, this: Ptr, time: f32, _target: u32, value: Ptr) ->
 /// `CopyMembers` (`00a57fd0`) into it, then the value (through the FPU) and the handle copied
 /// (into address 0 when the allocation failed, as the exe does). Answers the new object.
 pub fn create_clone(e: &mut Engine, this: Ptr, cloning: u32) -> Ptr {
-    let object = e.call(ALLOCATE, &args![SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, SIZE)
+    );
     if object != 0 {
         typed_call!(
             FAMILY,

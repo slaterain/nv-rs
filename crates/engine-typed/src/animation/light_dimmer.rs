@@ -35,7 +35,6 @@ const DYNAMIC_CAST: u32 = 0x0065_3290;
 /// `00aa13e0` (cdecl, one word): allocates from the Ni allocator; the sized delete
 /// (`00aa1460`, cdecl).
 const NI_ALLOCATE: u32 = 0x00aa_13e0;
-const NI_SIZED_DELETE: u32 = 0x00aa_1460;
 /// The base `CopyMembers` (`00a57620`), `GetViewerStrings` (`00a576c0`) and the
 /// `NiFloatInterpController` constructor (`00a57640`), all thiscall; the `NiTimeController`
 /// destructor (`00a6d290`).
@@ -159,9 +158,10 @@ pub fn scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr 
     }
     e.call(TIME_CONTROLLER_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
-        e.call(
-            NI_SIZED_DELETE,
-            &args![this, NI_LIGHT_DIMMER_CONTROLLER_SIZE],
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), NI_LIGHT_DIMMER_CONTROLLER_SIZE)
         );
     }
     this

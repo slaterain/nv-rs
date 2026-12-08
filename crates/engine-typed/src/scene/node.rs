@@ -59,7 +59,6 @@ const NET_DESTRUCT: u32 = 0x00a5_c240;
 const LIST_REMOVE_ALL: u32 = 0x004a_4650;
 const CHILD_ARRAY_CONSTRUCT: u32 = 0x004a_ff00;
 const CHILD_ARRAY_FREE: u32 = 0x004b_0220;
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// Slots: a controller's `IsTransformController` (+0x9c), an object's flags pass (+0xa0) and search
 /// by name (+0x9c), a node's detach by index with the hand-back (+0xec).
 const SLOT_IS_TRANSFORM_CONTROLLER: u32 = 0x9c;
@@ -463,7 +462,11 @@ pub fn node_drop(e: &mut Engine, this: Ptr) {
 pub fn node_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x00a5_e930, node_drop(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xacu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xacu32)
+        );
     }
     this
 }

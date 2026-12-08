@@ -24,8 +24,6 @@ use super::FAMILY;
 /// The class's vtable (RTTI `.?AVNiBSplinePoint3Interpolator@@`) and the object's size.
 const VTABLE: u32 = 0x0109_96dc;
 const OBJECT_SIZE: u32 = 0x2c;
-/// `operator new` (`00aa13e0`, `cdecl (size)`).
-const OPERATOR_NEW: u32 = 0x00aa_13e0;
 /// The `NiBSplineInterpolator(NiBSplineData*, NiBSplineBasisData*)` constructor (`00a57f20`), its
 /// `CopyMembers` (`00a57fd0`), `IsEqual` (`00a57e90`), `LoadBinary` (`00a58080`), `SaveBinary`
 /// (`00a58160`) and `GetViewerStrings` (`00a58200`); `thiscall`, one word each.
@@ -72,7 +70,11 @@ const STREAM_COUNT: u32 = 4;
 /// A new point3 interpolator in a block from `operator new`: the base constructor with no data and
 /// no basis data, the vtable and the handle 0xFFFF. Null when the allocation fails.
 fn new_point3(e: &mut Engine) -> u32 {
-    let object = e.call(OPERATOR_NEW, &args![OBJECT_SIZE]).u32();
+    let object = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, OBJECT_SIZE)
+    );
     if object == 0 {
         return 0;
     }

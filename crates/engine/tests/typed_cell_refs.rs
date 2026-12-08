@@ -111,6 +111,25 @@ const DOUBLES: [u32; 19] = [
     0x005e_24d0, // the script run manager's instance
 ];
 
+/// The Gamebryo heap behind `00aa13e0` and `00aa1460` (native in the CRT family): the allocator
+/// reference at `011f6080`, through a word to an allocator whose vtable's +4 and +8 are `allocate`
+/// and `free` (thiscall: after the allocator, allocate's first word points at the size; free's are block, 3, size).
+fn gamebryo_heap(e: &mut Engine, allocate: AbiFn, free: AbiFn) {
+    if !e.mem.is_mapped(0x011f_6080) {
+        e.map(0x011f_6000, 0x1000);
+    }
+    let vtable = e.mem.alloc(0xc);
+    e.mem.set_u32(vtable + 4, 0x00ff_e100);
+    e.mem.set_u32(vtable + 8, 0x00ff_e104);
+    let allocator = e.mem.alloc(4);
+    e.mem.set_u32(allocator, vtable);
+    let holder = e.mem.alloc(4);
+    e.mem.set_u32(holder, allocator);
+    e.mem.set_u32(0x011f_6080, holder);
+    e.register(0x00ff_e100, allocate);
+    e.register(0x00ff_e104, free);
+}
+
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
@@ -6518,7 +6537,14 @@ fn xf_stand_ins(e: &mut Engine) {
     e.register(0x0048_5d50, xf_compile_index);
     e.register(0x0048_39c0, xf_lookup);
     e.register(0x005a_e380, xf_list_count);
-    e.register(0x00aa_13e0, xd_new);
+    gamebryo_heap(
+        e,
+        |e, a| {
+            let size = e.mem.u32(a[1]);
+            xd_new(e, &[size])
+        },
+        |_, _| ret(0),
+    );
     for addr in [
         0x005b_5e40,
         0x0048_5910,

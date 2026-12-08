@@ -581,6 +581,7 @@ fn color_interp_create() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -668,6 +669,7 @@ fn color_interp_create_clone() {
         e.mem.set_u32(source + LAST_INDEX, case.word(3));
         vec![source, case.word(4)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -766,6 +768,7 @@ fn color_interp_scalar_deleting_destructor() {
         }
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }

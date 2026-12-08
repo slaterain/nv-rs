@@ -592,6 +592,7 @@ fn facegen_head_apply_coordinate_texturing() {
     })
     .max_cases(240)
     .max_calls(100_000)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -747,6 +748,7 @@ fn facegen_head_get_compressed_image() {
     })
     .max_cases(400)
     .max_calls(100_000)
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }

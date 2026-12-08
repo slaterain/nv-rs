@@ -22,7 +22,6 @@ use engine_core::{args, typed_call, Engine};
 /// The controller's `GetTargetFloatValue` slot.
 const SLOT_GET_TARGET_FLOAT_VALUE: u32 = 0xec;
 /// `00aa13e0` (cdecl, one word): allocates from the Ni allocator; a `NiFloatInterpolator`'s size.
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const FLOAT_INTERPOLATOR_SIZE: u32 = 0x18;
 /// `NiFloatInterpolator`'s `NiRTTI` record.
 const FLOAT_INTERPOLATOR_RTTI: u32 = 0x011f_3738;
@@ -46,7 +45,11 @@ pub fn create_pose_interpolator(e: &mut Engine, this: Ptr, _index: u32) -> Ptr {
         // The local is the word `PUSH ECX` reserved, holding `this`.
         e.mem.set_u32(value.addr(), this.addr());
         e.vcall(this.addr(), SLOT_GET_TARGET_FLOAT_VALUE, &args![value]);
-        let block = e.call(NI_ALLOCATE, &args![FLOAT_INTERPOLATOR_SIZE]).u32();
+        let block = typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, FLOAT_INTERPOLATOR_SIZE)
+        );
         if block == 0 {
             return Ptr::new(0);
         }

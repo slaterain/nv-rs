@@ -33,8 +33,6 @@ const REQUEST_LOAD_GAME: u32 = 0x006e_34f0;
 const GET_MIN_DISTANCE: u32 = 0x006d_2c20;
 const GET_MAX_DISTANCE: u32 = 0x006d_2c40;
 const SET_MIN_DISTANCE: u32 = 0x0050_7610;
-/// `operator delete` with the size (`00aa1460(block, size)`, cdecl).
-const SIZED_DELETE: u32 = 0x00aa_1460;
 /// The default minimum distance (`128.0f`, `0101e704`) and maximum distance (`2048.0f`,
 /// `01018bfc`).
 const DEFAULT_MIN_DISTANCE: u32 = 0x0101_e704;
@@ -181,7 +179,11 @@ pub fn close_point_delete(
 ) -> Ptr<PathingRequestClosePoint> {
     e.call(REQUEST_DESTROY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xb8u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xb8u32)
+        );
     }
     this
 }
@@ -257,7 +259,11 @@ pub fn close_point_copy_to(
 pub fn flee_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(REQUEST_DESTROY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xb4u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xb4u32)
+        );
     }
     this
 }
@@ -346,7 +352,11 @@ const GET_BC: u32 = 0x0099_e040;
 pub fn hide_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006e_55e0, hide_dtor(e, this.cast()));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xdcu32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xdcu32)
+        );
     }
     this
 }
@@ -472,7 +482,11 @@ pub fn hide_load(e: &mut Engine, this: Ptr<PathingRequestHide>, buffer: u32) {
 pub fn opt_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     e.call(REQUEST_DESTROY, &args![this]);
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xc0u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xc0u32)
+        );
     }
     this
 }
@@ -649,7 +663,6 @@ const AVOID_NODES_REALLOCATE: u32 = 0x006e_3d30;
 const AVOID_NODES_DESTROY: u32 = 0x0072_ba80;
 const REALLOCATE: u32 = 0x0042_f5d0;
 /// `NiAllocate` (`00aa13e0`) for the requests, and the avoid-node pointer's assignment (`006dadb0`).
-const NI_ALLOCATE: u32 = 0x00aa_13e0;
 const AVOID_POINTER_ASSIGN: u32 = 0x006d_adb0;
 /// The request's parts `CopyTo` moves through their getters and setters: the actor (`0048d150` /
 /// `006d3ac0`), the actor radius (`009a7c40` / `0051b840`), the actor height (`0069ef80` /
@@ -831,7 +844,11 @@ pub fn default_target_radius(e: &mut Engine) -> f32 {
 pub fn request_scalar_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006e_2620, request_dtor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0xb0u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0xb0u32)
+        );
     }
     this
 }
@@ -1114,7 +1131,11 @@ pub fn print_debug_text(e: &mut Engine, this: Ptr, printer: u32) {
 
 /// A request of one kind: allocated (`00aa13e0`) and constructed, null when the allocation fails.
 fn new_request(e: &mut Engine, size: u32, make: impl FnOnce(&mut Engine, Ptr) -> Ptr) -> Ptr {
-    let block = e.call(NI_ALLOCATE, &args![size]).ptr::<()>();
+    let block = Ptr::<()>::new(typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    ));
     if block.is_null() {
         Ptr::NULL
     } else {
@@ -1277,7 +1298,11 @@ pub fn request_load_game(e: &mut Engine, this: Ptr, buffer: u32) {
     }
     let count = e.call(LOAD_VARIABLE_SIZED_VALUE, &args![buffer]).u32();
     if count != 0 {
-        let block = e.call(NI_ALLOCATE, &args![0x18u32]).ptr::<()>();
+        let block = Ptr::<()>::new(typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_13e0,
+            crate::crt::ni_file::allocate(e, 0x18u32)
+        ));
         let array = if !block.is_null() {
             typed_call!(FAMILY, 0x006e_3850, avoid_array_derived_new(e, block))
         } else {
@@ -1349,7 +1374,11 @@ pub fn avoid_array_derived_new(e: &mut Engine, this: Ptr) -> Ptr {
 pub fn avoid_array_derived_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006e_38b0, avoid_array_derived_dtor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x18u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x18u32)
+        );
     }
     this
 }
@@ -1392,7 +1421,11 @@ pub fn avoid_array_dtor(e: &mut Engine, this: Ptr) {
 pub fn scalar_delete_3a50(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     typed_call!(FAMILY, 0x006e_39d0, avoid_array_dtor(e, this));
     if flags & 1 != 0 {
-        e.call(SIZED_DELETE, &args![this, 0x18u32]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x00aa_1460,
+            crate::crt::ni_file::free_sized(e, this.addr(), 0x18u32)
+        );
     }
     this
 }

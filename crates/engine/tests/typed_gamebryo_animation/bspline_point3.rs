@@ -286,6 +286,7 @@ fn create_clone_builds_and_copies() {
         }
         vec![this, c.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -309,6 +310,7 @@ fn create_object_builds_a_point3_interpolator() {
             });
             vec![]
         })
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

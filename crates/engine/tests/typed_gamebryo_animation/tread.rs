@@ -36,6 +36,7 @@ fn factory() {
     Diff::new(entry!(0x00a4_2f90, tread::create() -> Ptr))
         .inputs(&[Input::Flag, Input::F32])
         .setup(|e, case| factory_args(e, case, false))
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }
@@ -46,6 +47,7 @@ fn clone_from_factory() {
         .inputs(&[Input::Flag, Input::F32])
         .expect_stops(|case| case.word(0) == 0)
         .setup(|e, case| factory_args(e, case, true))
+        .goes_by_address(&[0x00aa_13e0])
         .run()
         .assert_same();
 }

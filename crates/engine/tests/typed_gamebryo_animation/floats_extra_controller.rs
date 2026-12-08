@@ -210,6 +210,7 @@ fn create_pose_interpolator_holds_the_indexed_value() {
         e.mem.set_u32(this.wrapping_add(EXTRA_DATA), 0x6000);
         vec![this, 9]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -256,6 +257,7 @@ fn create_clone_builds_copies_and_takes_the_index() {
         e.mem.set_u32(this.wrapping_add(EXTRA_DATA_NAME), name);
         vec![this, case.word(1)]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -288,6 +290,7 @@ fn create_object_builds_an_empty_controller_or_answers_null() {
         });
         vec![]
     })
+    .goes_by_address(&[0x00aa_13e0])
     .run()
     .assert_same();
 }
@@ -314,6 +317,7 @@ fn scalar_deleting_destructor_releases_the_id_and_deletes_on_bit_0() {
         e.mem.set_u32(this.wrapping_add(CONTROLLER_ID), id);
         vec![this, case.word(0)]
     })
+    .goes_by_address(&[0x00aa_1460])
     .run()
     .assert_same();
 }
