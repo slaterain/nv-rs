@@ -5314,9 +5314,11 @@ pub fn fn_0054df30(e: &mut Engine, this: Ptr<TESObjectCELL>) -> u8 {
 /// slots ([`fn_0054e710`]) and puts the texture into `out` (a smart pointer
 /// assignment). Without a picture `out` is assigned an empty pointer.
 pub fn fn_0054e640(e: &mut Engine, this: Ptr<TESObjectCELL>, out: Ptr) {
-    e.with_stack(8, |e, frame| {
-        let texture = frame;
-        let picture = frame.byte_add(4);
+    e.with_stack(0x1c, |e, frame| {
+        // The game's frame: the two smart pointers at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x1c);
+        let texture = local(ebp, -0x14);
+        let picture = local(ebp, -0x18);
         e.call(SLOT_CONSTRUCT, &args![texture, 0u32]);
         if !is_interior(e, this) {
             e.call(SLOT_CONSTRUCT, &args![picture, 0u32]);
@@ -5357,9 +5359,11 @@ pub fn tes_object_cell_get_interior_local_map_texture(
     b: u32,
     out: Ptr,
 ) {
-    e.with_stack(8, |e, frame| {
-        let texture = frame;
-        let picture = frame.byte_add(4);
+    e.with_stack(0x1c, |e, frame| {
+        // The game's frame: the two smart pointers at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x1c);
+        let texture = local(ebp, -0x14);
+        let picture = local(ebp, -0x18);
         e.call(SLOT_CONSTRUCT, &args![texture, 0u32]);
         if is_interior(e, this) {
             e.call(SLOT_CONSTRUCT, &args![picture, 0u32]);
@@ -5414,20 +5418,21 @@ pub fn tes_object_cell_take_local_map_picture(
     root: Ptr,
     out: Ptr,
 ) {
-    e.with_stack(0x1c0, |e, frame| {
-        // Local objects of the game's frame, laid out here as: the scope
-        // guard, the saved accumulator slot, the unused slot, the two
-        // textures, the shader accumulator slot, two colours and the
-        // culling process.
-        let guard = frame;
-        let saved = frame.byte_add(0x20);
-        let unused = frame.byte_add(0x24);
-        let second = frame.byte_add(0x28);
-        let first = frame.byte_add(0x2c);
-        let accumulator = frame.byte_add(0x30);
-        let color = frame.byte_add(0x40);
-        let color_2 = frame.byte_add(0x50);
-        let culling = frame.byte_add(0x60);
+    e.with_stack(0x140, |e, frame| {
+        // The game's frame: its local objects at their offsets from `ebp`
+        // (the scope guard, the saved accumulator slot, the unused slot, the
+        // two textures, the shader accumulator slot, two colours and the
+        // culling process).
+        let ebp = frame.byte_add(0x140);
+        let guard = local(ebp, -0xe4);
+        let saved = local(ebp, -0xe8);
+        let unused = local(ebp, -0xec);
+        let second = local(ebp, -0xe0);
+        let first = local(ebp, -0x10);
+        let accumulator = local(ebp, -0x110);
+        let color = local(ebp, -0x100);
+        let color_2 = local(ebp, -0x124);
+        let culling = local(ebp, -0xdc);
         e.call(
             PROFILE_SCOPE_CONSTRUCT,
             &args![guard, 0xeu32, 1u32, 0x0102_ed68u32, 0x2251u32],
@@ -5705,6 +5710,14 @@ fn construct_node_slot(e: &mut Engine, slot: Ptr) {
     e.call(SLOT_CONSTRUCT, &args![slot, node]);
 }
 
+/// The frustum's far plane as the pictures store it: the float at `top`
+/// (`FLD dword`) less the one at `lowest` (`FSUB dword`) plus `margin`
+/// (`FADD qword`), each step at the thread's precision, `FSTP dword`.
+fn frustum_far(e: &mut Engine, top: u32, lowest: u32, margin: f64) -> u32 {
+    let span = x87_sub(x87_load32(e.mem.u32(top)), x87_m32(e.mem.u32(lowest)));
+    x87_store32(x87_add(span, margin))
+}
+
 /// If `node` exists: reads its flag, sets the flag, and returns what it read
 /// (0 for no node).
 fn set_flag_remembering(e: &mut Engine, node: u32) -> u8 {
@@ -5747,9 +5760,9 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.call(SLOT_ASSIGN, &args![out, 0u32]);
         return;
     }
-    e.with_stack(0x120, |e, frame| {
+    e.with_stack(0xec, |e, frame| {
         // The game's frame: the locals sit at their offsets from `ebp`.
-        let ebp = frame.byte_add(0x100);
+        let ebp = frame.byte_add(0xec);
         let scene_root = e.call(GLOBAL_TABLE_ENTRY, &args![0u32]).u32();
 
         let min_max = local(ebp, -0x44);
@@ -5779,10 +5792,10 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         let heights = e
             .call(LAND_GET_MIN_MAX_HEIGHT, &args![land, land_out])
             .u32();
-        let lowest = e.mem.f32(heights);
-        let highest = e.mem.f32(heights + 4);
-        e.mem.set_f32(min_max.addr(), lowest);
-        e.mem.set_f32(min_max.addr() + 4, highest);
+        let lowest = e.mem.u32(heights);
+        let highest = e.mem.u32(heights + 4);
+        e.mem.set_u32(min_max.addr(), lowest);
+        e.mem.set_u32(min_max.addr() + 4, highest);
         e.mem.set_u32(local(ebp, -0x78).addr(), 0x880);
 
         let cell_x = e.call(CELL_GET_DATA_X, &args![this]).i32();
@@ -5790,12 +5803,14 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.mem.set_f32(position.addr(), x as f32);
         let cell_y = e.call(CELL_GET_DATA_Y, &args![this]).i32();
         let y = (cell_y.wrapping_shl(12)).wrapping_add(0x880);
+        // `FILD`, `FSUB qword`, `FLD dword`, `FADD qword`: each step at the
+        // thread's precision, stored with `FSTP dword`.
         let y_offset: f64 = e.global(0x0102_f070);
-        e.mem
-            .set_f32(position.addr() + 4, (y as f64 - y_offset) as f32);
+        let y = x87_sub(f64::from(y), y_offset);
+        e.mem.set_u32(position.addr() + 4, x87_store32(y));
         let height_offset: f64 = e.global(0x0102_f068);
-        e.mem
-            .set_f32(position.addr() + 8, (highest as f64 + height_offset) as f32);
+        let z = x87_add(x87_load32(e.mem.u32(min_max.addr() + 4)), height_offset);
+        e.mem.set_u32(position.addr() + 8, x87_store32(z));
 
         let left_bottom: f32 = e.global(0x0102_f060);
         let right_top: f32 = e.global(0x0102_f05c);
@@ -5804,11 +5819,8 @@ pub fn tes_object_cell_take_exterior_local_map_picture(
         e.mem.set_f32(frustum.addr() + FRUSTUM_TOP, right_top);
         e.mem.set_f32(frustum.addr() + FRUSTUM_BOTTOM, left_bottom);
         let depth_margin: f64 = e.global(0x0102_0758);
-        let top = e.mem.f32(position.addr() + 8);
-        e.mem.set_f32(
-            frustum.addr() + FRUSTUM_FAR,
-            ((top as f64 - lowest as f64) + depth_margin) as f32,
-        );
+        let far = frustum_far(e, position.addr() + 8, min_max.addr(), depth_margin);
+        e.mem.set_u32(frustum.addr() + FRUSTUM_FAR, far);
 
         let camera_slot = local(ebp, -0x9c);
         construct_camera_slot(e, camera_slot);
@@ -5966,8 +5978,9 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.call(SLOT_ASSIGN, &args![out, 0u32]);
         return;
     }
-    e.with_stack(0x180, |e, frame| {
-        let ebp = frame.byte_add(0x140);
+    e.with_stack(0x13c, |e, frame| {
+        // The game's frame: the locals sit at their offsets from `ebp`.
+        let ebp = frame.byte_add(0x13c);
         let scene_root = e.call(GLOBAL_TABLE_ENTRY, &args![0u32]).u32();
 
         let scratch = local(ebp, -0x40);
@@ -5979,10 +5992,10 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         }
         let matrix = local(ebp, -0x70);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, matrix));
-        let angle_source: f32 = e.global(0x0102_e964);
+        let angle_source = x87_load32(e.global::<u32>(0x0102_e964));
         let angle_divisor: f64 = e.global(0x0101_1590);
-        let angle = (angle_source as f64 / angle_divisor) as f32;
-        let angle_negative = (-(angle_source as f64) / angle_divisor) as f32;
+        let angle = f32::from_bits(x87_store32(x87_div(angle_source, angle_divisor)));
+        let angle_negative = f32::from_bits(x87_store32(x87_div(-angle_source, angle_divisor)));
         e.call(
             MATRIX_FROM_EULER_ANGLES_XYZ,
             &args![matrix, angle_negative, angle_negative, angle],
@@ -6001,16 +6014,16 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
             let word = e.mem.u32(world_bound + 4 * i);
             e.mem.set_u32(bound.addr() + 4 * i, word);
         }
+        // `FSUBR dword` and `FADD dword` on the radius in `ST0`, at the
+        // thread's precision.
         let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
-        let radius = e.call(BOUND_RADIUS, &args![bound]).f32();
-        let center_z = e.mem.f32(center + 8);
-        e.mem
-            .set_f32(scratch.addr(), (center_z as f64 - radius as f64) as f32);
+        let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
+        let lowest = x87_sub(x87_m32(e.mem.u32(center + 8)), radius);
+        e.mem.set_u32(scratch.addr(), x87_store32(lowest));
         let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
-        let radius = e.call(BOUND_RADIUS, &args![bound]).f32();
-        let center_z = e.mem.f32(center + 8);
-        e.mem
-            .set_f32(scratch.addr() + 4, (radius as f64 + center_z as f64) as f32);
+        let radius = e.call(BOUND_RADIUS, &args![bound]).f64();
+        let highest = x87_add(radius, x87_m32(e.mem.u32(center + 8)));
+        e.mem.set_u32(scratch.addr() + 4, x87_store32(highest));
         e.mem.set_u32(local(ebp, -0x78).addr(), 0x880);
 
         let x = cell_x.wrapping_shl(12).wrapping_add(0x1080);
@@ -6018,9 +6031,8 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         let y = cell_y.wrapping_shl(12).wrapping_add(0x1080);
         e.mem.set_f32(position.addr() + 4, y as f32);
         let height_offset: f64 = e.global(0x0102_f080);
-        let highest = e.mem.f32(scratch.addr() + 4);
-        e.mem
-            .set_f32(position.addr() + 8, (highest as f64 + height_offset) as f32);
+        let z = x87_add(x87_load32(e.mem.u32(scratch.addr() + 4)), height_offset);
+        e.mem.set_u32(position.addr() + 8, x87_store32(z));
         e.call(
             CELL_ADJUST_COORD_FOR_NORTH_ROTATION,
             &args![this, position, position, 0u32],
@@ -6033,12 +6045,8 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         e.mem.set_f32(frustum.addr() + FRUSTUM_TOP, right_top);
         e.mem.set_f32(frustum.addr() + FRUSTUM_BOTTOM, left_bottom);
         let depth_margin: f64 = e.global(0x0102_f078);
-        let top = e.mem.f32(position.addr() + 8);
-        let lowest = e.mem.f32(scratch.addr());
-        e.mem.set_f32(
-            frustum.addr() + FRUSTUM_FAR,
-            ((top as f64 - lowest as f64) + depth_margin) as f32,
-        );
+        let far = frustum_far(e, position.addr() + 8, scratch.addr(), depth_margin);
+        e.mem.set_u32(frustum.addr() + FRUSTUM_FAR, far);
 
         let camera_slot = local(ebp, -0xac);
         construct_camera_slot(e, camera_slot);
@@ -6056,10 +6064,11 @@ pub fn fn_0054f500(e: &mut Engine, this: Ptr<TESObjectCELL>, cell_x: i32, cell_y
         // A rotation of the picture by the cell's extra data float, if any.
         let mut rotation_angle = 0.0f32;
         let extra_kind: u32 = e.global(MAP_PICTURE_KIND);
-        let extra = fn_0054cf20(e, this, Ptr::new(extra_kind), 1);
+        let extra: Ptr = e.call(0x0054_cf20, &args![this, extra_kind, 1u32]).ptr();
         if !extra.is_null() {
             let address = e.call(REFERENCE_POSITION_ADDRESS, &args![extra]).u32();
-            rotation_angle = e.mem.f32(address + 8);
+            // `FLD dword`, `FSTP dword`: a signalling NaN quieted.
+            rotation_angle = x87_quiet(e.mem.f32(address + 8));
         }
         if rotation_angle != 0.0 {
             let rotation = local(ebp, -0xe4);
