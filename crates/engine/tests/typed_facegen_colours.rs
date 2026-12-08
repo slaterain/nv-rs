@@ -3,9 +3,9 @@
 //! real vectors: each made by the image's vector constructor (`0065c750`, its proxy included) and
 //! given storage by the vector's own `_Buy` (`0065d0d0`), every helper they reach the game's own
 //! translation (the iterators, the erase's and the insert's library helpers, `operator new` and
-//! `operator delete`), but `_invalid_parameter_noinfo` and the length error (`0065f640`),
-//! counters of the test's own (the CRT's handler words are not mapped here; the length error
-//! throws in the game).
+//! `operator delete`), but `_invalid_parameter_noinfo` and the throw of the length error
+//! (`0065f640`, through `_CxxThrowException`), counters of the test's own (the CRT's handler words
+//! are not mapped here; the length error throws in the game).
 //!
 //! The translation reaches the library's helpers that only answer a word (the category tags
 //! `0065e750` and `0065fd70`, the unchecked pointer `0065fe40`, the placement `operator new`
@@ -23,9 +23,9 @@
 //! iterators outside the elements (their checks call `_invalid_parameter_noinfo`).
 //!
 //! Also here: the face data's 6-byte element vector's `_Tidy` (`engine_typed::facegen::vectors`,
-//! `0065f430`) against its translation, which calls the iterator tag (`0065e750`) and the empty
-//! element destroy (`0065e9a0`, one call an element) that the typed version leaves out
-//! (`ignore_calls`); the allocator's `deallocate` (`0064df10`, then `operator delete`) and its
+//! `0065f430`) against its translation, which calls the range's destroy (`0065f400`: the iterator
+//! tag `0065e750` and the empty element destroy `0065e9a0`, one call an element) that the typed
+//! version leaves out (`ignore_calls`); the allocator's `deallocate` (`0064df10`, then `operator delete`) and its
 //! words compare. The vectors: no storage (the pointers 0, or other words left in the last and
 //! end), storage of 8 elements holding none, one, five or eight, its end at an odd byte (the count
 //! rounded toward zero) or below the first (a negative count).
@@ -51,7 +51,7 @@ const IGNORED: [u32; 7] = [
     0x0064_e4b0,
 ];
 
-/// The counters of `_invalid_parameter_noinfo` and of the length error.
+/// The counters of `_invalid_parameter_noinfo` and of the length error's throw.
 const COUNTERS: u32 = 0x0300_0000;
 
 /// The vector states: (elements, storage for, proxy word kept).
@@ -124,7 +124,7 @@ fn facegen_colours_assign() {
         .setup(|e, case: &Case| {
             e.map(COUNTERS, 0x1000);
             e.register(0x00ec_7c56, |e, _| counted(e, COUNTERS));
-            e.register(0x0065_f640, |e, _| counted(e, COUNTERS + 4));
+            e.register(0x00ec_7894, |e, _| counted(e, COUNTERS + 4));
             let (size, capacity, proxy) = STATES[case.word(0) as usize];
             let this = vector(e, size, capacity, proxy);
             let first = e.mem.u32(this + 0xc);
@@ -203,9 +203,9 @@ fn facegen_colours_erase() {
     .assert_same();
 }
 
-/// The callees the typed `_Tidy` of the 6-byte element vector does not call: the iterator tag and
-/// the empty element destroy (with the empty `0040fbe0` it calls).
-const TIDY_IGNORED: [u32; 2] = [0x0065_e750, 0x0065_e9a0];
+/// The callee the typed `_Tidy` of the 6-byte element vector does not call: the range's destroy
+/// (`0065f400`), with the iterator tag and the empty element destroys under it.
+const TIDY_IGNORED: [u32; 1] = [0x0065_f400];
 
 /// A 6-byte element vector (0x18 bytes) by its storage state: none (the three pointers 0 or left
 /// with other words), storage of 8 elements holding `size` of them (at most 8), end of storage at

@@ -2357,7 +2357,9 @@ pub fn fn_00657af0(e: &mut Engine, this: Ptr) {
 /// Unnamed in the engine map: the byte vector's constructor (`thiscall`, no stack words): as
 /// `00657960` with `00657ee0`. Answers `this`.
 pub fn fn_00657b50(e: &mut Engine, this: Ptr) -> Ptr {
-    construct_vector(e, this, fn_00657ee0)
+    construct_vector(e, this, |e, this, count| {
+        e.call(0x0065_7ee0, &args![this, count]).u8()
+    })
 }
 
 // Translated from 00657bc0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2387,7 +2389,7 @@ pub fn fn_00657c00(e: &mut Engine, this: Ptr) -> i32 {
 /// Unnamed in the engine map: the address of 0x1c-byte element `index` (`thiscall`, one word);
 /// an index past the count first reports `_invalid_parameter_noinfo`.
 pub fn fn_00657c20(e: &mut Engine, this: Ptr, index: u32) -> u32 {
-    if index >= fn_00657c00(e, this) as u32 {
+    if index >= e.call(0x0065_7c00, &args![this]).u32() {
         e.call(INVALID_PARAMETER, &args![]);
     }
     index
