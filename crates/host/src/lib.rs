@@ -119,6 +119,9 @@ pub(crate) fn install_rows_and_extenders(engine: &mut Engine, choice: &fixes::Ch
     // johnnyguitarnvse.dll after jip_nvse.dll (`crates/johnnyguitar`); after JIP, so its light
     // slots stay JIP's.
     johnnyguitar::install(engine);
+    // ShowOff NVSE, when its row `NV_SHOWOFF_INSTALLED` is on (off in every preset): xNVSE loads
+    // ShowOffNVSE.dll after johnnyguitarnvse.dll (`crates/showoff`).
+    showoff::install(engine);
     // UI Organizer, when its row is on: after JIP, as xNVSE loads ui_organizer.dll after
     // jip_nvse.dll (`crates/uio`).
     uio::install(engine);

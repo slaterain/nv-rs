@@ -126,6 +126,13 @@ terms, whose notice must be kept:
 - `crates/johnnyguitar` builds JohnnyGuitar NVSE 5.28 (carxt and its contributors) in,
   piece by piece; JohnnyGuitar NVSE is under the LGPL-2.1, used here
   under the GPL-3.0 (this repository's LICENSE) as its section 3 allows; see [crates/johnnyguitar/NOTICE](crates/johnnyguitar/NOTICE).
+- `crates/showoff` builds ShowOff NVSE 1.84 (Demorome; tag 1.84, commit 3df48c8) in, piece by
+  piece. ShowOff NVSE has no licence file: its README's
+  [Permissions](https://github.com/Demorome/ShowOff-NVSE/tree/1.84#permissions) let anyone use
+  Demorome's own code with credit, and ask that code ShowOff took from others be cleared with
+  its creators. The parts ShowOff took from JIP LN NVSE are used under JIP LN's GPL-3.0. The
+  permission as published, the credits and what came from where are in
+  [crates/showoff/NOTICE](crates/showoff/NOTICE).
 - These notices, and those above, are in every package's licenses folder, Windows', Linux's and
   macOS' (distribution/notices.txt lists them, every package script copies that list, and the
   package is refused when one is missing).

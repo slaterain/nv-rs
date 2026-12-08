@@ -1,0 +1,23 @@
+[package]
+name = "showoff"
+version = "0.1.0"
+description = "ShowOff NVSE (Demorome's NVSE plugin of script commands) built in, piece by piece: first its command table"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core = { path = "../engine-core" }
+# xNVSE built in: ShowOff's place in xNVSE's plugins and its slots in xNVSE's command table.
+nvse = { path = "../nvse" }
+# The JSON files `ReadFromJSONFile` reads (ShowOff reads them with taocpp/json).
+serde_json = "1"
+# JIP LN NVSE built in: the form strings of JSON (`StringToRef`), the arrays a command returns,
+# and the hash map, aux values and co-save helpers ShowOff copied from JIP.
+jip = { path = "../jip" }
+# JohnnyGuitar NVSE built in: the event framework ShowOff copied from JohnnyGuitar.
+johnnyguitar = { path = "../johnnyguitar" }
+
+[dev-dependencies]
+# Every command test checks that each argument is read as its parameter type stores it.
+nvse = { path = "../nvse", features = ["test-support"] }

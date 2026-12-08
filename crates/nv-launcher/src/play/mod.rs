@@ -1207,7 +1207,7 @@ fn import_saves(package: &Package, profile: &Profile, from: Option<&Path>) -> Re
 
 /// The log lines of a start the mod manager's way: where the plugin list is read from, and each
 /// script extender plugin DLL in the game's `data` that can't load in nv-rs (only those of xNVSE,
-/// JIP LN, UI Organizer and JohnnyGuitar NVSE are built in), by name.
+/// JIP LN, UI Organizer, JohnnyGuitar NVSE and ShowOff NVSE are built in), by name.
 fn manager_lines(data: &Path, local: &Path) -> Vec<String> {
     let mut lines = vec![format!(
         "mod manager: the plugin list is read from {} (only read)",
@@ -1216,7 +1216,7 @@ fn manager_lines(data: &Path, local: &Path) -> Vec<String> {
     lines.extend(
         game_folders::nvse_plugins_not_built_in(data)
             .into_iter()
-            .map(|name| format!("mod manager: the script extender plugin {name} can't load in nv-rs (xNVSE, JIP LN, UI Organizer and JohnnyGuitar NVSE are built in): mods that need it may not work")),
+            .map(|name| format!("mod manager: the script extender plugin {name} can't load in nv-rs (xNVSE, JIP LN, UI Organizer, JohnnyGuitar NVSE and ShowOff NVSE are built in): mods that need it may not work")),
     );
     lines
 }

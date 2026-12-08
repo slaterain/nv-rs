@@ -1140,7 +1140,7 @@ fn tree(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 /// The script extender plugins in Data/NVSE/Plugins that nv-rs has not built in, named once each
-/// (any case of the folders and names); the four built in, other files and other folders are not.
+/// (any case of the folders and names); the five built in, other files and other folders are not.
 #[test]
 fn nvse_plugins_that_are_not_built_in_are_named() {
     let s = Scratch::new("nvse");
@@ -1149,6 +1149,7 @@ fn nvse_plugins_that_are_not_built_in_are_named() {
     for name in [
         "nvse/plugins/JIP_NVSE.dll",
         "nvse/plugins/johnnyguitarnvse.dll",
+        "nvse/plugins/ShowOffNVSE.dll",
         "nvse/plugins/ui_organizer.dll",
         "nvse/plugins/jip_nvse.ini",
         "nvse/plugins/kNVSE.dll",

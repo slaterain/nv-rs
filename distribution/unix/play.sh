@@ -124,7 +124,7 @@ has_game() {
 
 # The script extender plugin DLLs in the Data folder of FOLDER (the game's folder or its Data) in
 # NVSE/Plugins (any case) that nv-rs has not built in (game-folders' BUILT_IN_NVSE_PLUGINS: those
-# of JIP LN, UI Organizer and JohnnyGuitar NVSE; xNVSE itself is built in): each named, a line.
+# of JIP LN, UI Organizer, JohnnyGuitar NVSE and ShowOff NVSE; xNVSE itself is built in): each named, a line.
 nvse_not_built_in() {
     if has_master "$1"; then
         nv_data=$1
@@ -144,13 +144,13 @@ nvse_not_built_in() {
             ls -1A -- "$nv_plugins" 2>/dev/null | while IFS= read -r nv_name; do
                 [ -f "$nv_plugins/$nv_name" ] || continue
                 case $(lower "$nv_name") in
-                (.dll | jip_nvse.dll | johnnyguitarnvse.dll | ui_organizer.dll) ;;
+                (.dll | jip_nvse.dll | johnnyguitarnvse.dll | showoffnvse.dll | ui_organizer.dll) ;;
                 (*.dll) printf '%s\n' "$nv_name" ;;
                 esac
             done
         done
     done | LC_ALL=C sort -fu | while IFS= read -r nv_name; do
-        say "nv-rs: the script extender plugin $nv_name can't load in nv-rs (xNVSE, JIP LN, UI Organizer and JohnnyGuitar NVSE are built in): mods that need it may not work"
+        say "nv-rs: the script extender plugin $nv_name can't load in nv-rs (xNVSE, JIP LN, UI Organizer, JohnnyGuitar NVSE and ShowOff NVSE are built in): mods that need it may not work"
     done
 }
 

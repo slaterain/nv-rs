@@ -1032,7 +1032,11 @@ pub fn script_disable_function(e: &mut Engine, a: ScriptArgs) -> bool {
         )
         && !e.call(HAS_FORM_FLAG_0X4000, &args![a.this_obj]).bool()
     {
-        if e.call(GET_ENABLE_STATE_PARENT, &args![a.this_obj]).u32() != 0 {
+        // The seam at the branch on the enable parent (`0x005C465D`, ADR-0016): ShowOff's
+        // DisableAlt takes the disable path, as the exe does without a parent.
+        if e.call(GET_ENABLE_STATE_PARENT, &args![a.this_obj]).u32() != 0
+            && e.site(0x005c_465d, &[a.this_obj.addr()]).is_none()
+        {
             log_enable_state_parent(e, a, MSG_DISABLE_IN_SCRIPT, MSG_DISABLE_IN_RESULTS_SCRIPT);
             return true;
         }
@@ -3761,6 +3765,43 @@ mod tests {
         start_log(&mut e);
         assert!(e.call(0x005c_45e0, &args![a]).bool());
         assert_eq!(calls(&e, LOG_STUB)[0][0], MSG_DISABLE_IN_RESULTS_SCRIPT);
+    }
+
+    /// The seam at the branch on the enable parent (`0x005C465D`, ShowOff's DisableAlt): asked
+    /// only for a reference with a parent; when it answers, the reference is disabled as one
+    /// without a parent, no warning logged.
+    #[test]
+    fn disable_past_the_enable_parent_when_its_seam_answers() {
+        use engine_core::extend::{Owner, SiteSlot};
+        fn past(_: &mut Engine, words: &[u32]) -> Option<u32> {
+            ASKED.with(|a| a.borrow_mut().push(words.to_vec()));
+            Some(1)
+        }
+        thread_local! {
+            static ASKED: std::cell::RefCell<Vec<Vec<u32>>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let mut e = enable_engine();
+        e.on_site(SiteSlot::new(Owner::ShowOff, 0x005c_465d), past);
+        parse_gives(&mut e, true, &[0]);
+        let reference = reference_with_process(&mut e, 0);
+        let mut a = script(&mut e, reference);
+        a.event_list = event_list(&mut e, &[], 0x00);
+        start_log(&mut e);
+        assert!(e.call(0x005c_45e0, &args![a]).bool());
+        assert!(
+            ASKED.with(|a| a.borrow().is_empty()),
+            "no parent: not asked"
+        );
+        e.register(GET_ENABLE_STATE_PARENT, |_, _| 1u32.into_ret());
+        start_log(&mut e);
+        assert!(e.call(0x005c_45e0, &args![a]).bool());
+        assert_eq!(ASKED.with(|a| a.borrow().clone()), vec![vec![reference]]);
+        assert!(calls(&e, LOG_STUB).is_empty());
+        assert_eq!(
+            calls(&e, ADD_PENDING_DISABLED_REFERENCE),
+            vec![vec![reference, 0]]
+        );
+        assert_eq!(e.mem.u8(a.event_list + 4), 0x01);
     }
 
     #[test]

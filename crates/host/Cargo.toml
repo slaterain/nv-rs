@@ -30,6 +30,8 @@ jip = { path = "../jip" }
 # JohnnyGuitar NVSE built in, its editor ids when their row is on: after JIP
 # (crates/johnnyguitar).
 johnnyguitar = { path = "../johnnyguitar" }
+# ShowOff NVSE built in, when its row is on: after JohnnyGuitar (crates/showoff).
+showoff = { path = "../showoff" }
 uio = { path = "../uio" }
 # The load order the game's forms are read from (`player_move`).
 esm = { path = "../esm" }

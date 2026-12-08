@@ -47,6 +47,7 @@ pub static FIXES: &[Fix] = &[
     JIP_GAME_PATCHES,
     JG_EDITOR_IDS,
     JG_INSTALLED,
+    SHOWOFF_INSTALLED,
     UIO,
     SCRIPT_ERROR_GUARD,
     IMOD_EVENT_FORM_CHECK,
@@ -603,6 +604,22 @@ fn install_jg_installed(e: &mut Engine) {
     johnnyguitar::set_answers_installed(e, true);
 }
 
+/// ShowOff NVSE answers "installed" (off in every preset, [`OFF_IN_EVERY_PRESET`], until mods that
+/// need it are proven in the game): in xNVSE's list of plugins (version 1.84), its 215 command slots
+/// in the table with the built commands named and answering, its version line at the start. The
+/// row sets a flag `showoff::install` reads.
+pub const SHOWOFF_INSTALLED: Fix = Fix {
+    name: "ShowOff NVSE built in (for testing)",
+    env: "NV_SHOWOFF_INSTALLED",
+    addresses: &[],
+    summary: "for testing, off in every preset: ShowOff NVSE answers \"installed\" to mods that check for it, with the commands built so far",
+    install: install_showoff_installed,
+};
+
+fn install_showoff_installed(e: &mut Engine) {
+    showoff::set_answers_installed(e, true);
+}
+
 /// A row whose binding [`install`] makes itself, with the choice.
 fn install_nothing(_: &mut Engine) {}
 
@@ -613,6 +630,7 @@ pub const OFF_IN_EVERY_PRESET: &[&str] = &[
     HAVOK_REF_COUNTS.env,
     GRID_STEPS.env,
     JG_INSTALLED.env,
+    SHOWOFF_INSTALLED.env,
 ];
 
 /// The rows that register nothing at an exe address: the menu limit paces the uncapped step;
@@ -627,6 +645,7 @@ const NO_ADDRESS: &[&str] = &[
     JIP_GAME_PATCHES.name,
     JG_EDITOR_IDS.name,
     JG_INSTALLED.name,
+    SHOWOFF_INSTALLED.name,
     UIO.name,
     SCRIPT_ERROR_GUARD.name,
     IMOD_EVENT_FORM_CHECK.name,
@@ -3131,6 +3150,34 @@ bJGEditorIDs=0
         assert!(!fixes.is_on(&JG_INSTALLED));
         let on = Choice::from_parts(None, env_of(&[("NV_JG_INSTALLED", "1")])).unwrap();
         assert!(on.is_on(&JG_INSTALLED));
+    }
+
+    /// ShowOff answering "installed": off in every preset, on only by its own variable or
+    /// `Fallout.ini` line; the row sets the flag ShowOff's install reads, exactly when it is on.
+    #[test]
+    fn showoff_installed_is_off_in_every_preset() {
+        assert!(OFF_IN_EVERY_PRESET.contains(&SHOWOFF_INSTALLED.env));
+        assert!(!Choice::vanilla().is_on(&SHOWOFF_INSTALLED));
+        let fixes = Choice::from_parts(None, env_of(&[("NV_PRESET", "fixes")])).unwrap();
+        assert!(!fixes.is_on(&SHOWOFF_INSTALLED));
+        let on = Choice::from_parts(None, env_of(&[("NV_SHOWOFF_INSTALLED", "1")])).unwrap();
+        assert!(on.is_on(&SHOWOFF_INSTALLED));
+        let ini = with_ini(
+            None,
+            "[nv-rs Fixes]
+bShowOffInstalled=1
+",
+            &[],
+        );
+        assert!(ini.is_on(&SHOWOFF_INSTALLED));
+        for choice in [fixes, Choice::vanilla(), on] {
+            let mut e = Engine::new();
+            install(&mut e, &choice);
+            assert_eq!(
+                e.ext::<showoff::ShowOff>().row_installed,
+                choice.is_on(&SHOWOFF_INSTALLED)
+            );
+        }
     }
 
     /// The switch from its variable: `1` on, `0` off, anything else a stop. Alone it makes the run
