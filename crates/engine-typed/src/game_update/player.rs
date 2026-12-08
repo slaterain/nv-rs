@@ -2742,9 +2742,10 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                         typed_call!(
                             crate::animation::FAMILY,
                             0x0049_74a0,
-                            animation::idle_save::skip_next_blend(e, Ptr::new(
-                                animation_third_person
-                            ))
+                            animation::idle_save::skip_next_blend(
+                                e,
+                                Ptr::new(animation_third_person)
+                            )
                         );
                         typed_call!(
                             crate::animation::FAMILY,
@@ -2760,9 +2761,10 @@ fn update_in_frame(e: &mut Engine, this: u32, delta: f32, frame: u32) {
                             typed_call!(
                                 crate::animation::FAMILY,
                                 0x0049_74a0,
-                                animation::idle_save::skip_next_blend(e, Ptr::new(
-                                    animation_first_person
-                                ))
+                                animation::idle_save::skip_next_blend(
+                                    e,
+                                    Ptr::new(animation_first_person)
+                                )
                             );
                             typed_call!(
                                 crate::animation::FAMILY,

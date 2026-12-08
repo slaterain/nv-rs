@@ -1505,7 +1505,8 @@ pub fn update_reparent_weapon(e: &mut Engine, this: Ptr, actor: u32) {
                 crate::animation::FAMILY,
                 0x0049_6940,
                 animation::helpers::manager_of(e, Ptr::new(animation))
-            ) != 0 {
+            ) != 0
+            {
                 let group = e
                     .call(PACK_ANIM_GROUP, &args![0u32, kind, 0x18u32, 0u32])
                     .u16();
