@@ -15,7 +15,10 @@ use super::{Family, FamilyId, Threads};
 use crate::abi::{AbiFn, OneWord};
 use crate::ptr::Ptr;
 use crate::units::crt::{set_x87_control_word, x87_control_word};
-use crate::x87::{x87_add, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub};
+use crate::x87::{
+    x87_add, x87_fld_constant, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+    X87Constant, X87Ext,
+};
 use crate::Engine;
 
 /// This family's bit: what each `typed_call!` of it names.
@@ -334,21 +337,31 @@ pub fn load_math_control_word(e: &mut Engine, saved: impl OneWord) {
 
 // Typed from 00ed5ae4
 /// The status flag helper of the math bodies' exception path. Each set bit runs an x87 operation for its
-/// status flag, which the engine doesn't model; of those only three read memory, and those reads stay.
+/// status flag; of those flags the engine keeps the precision flag, which the stores of 8 (the huge
+/// constant), 0x10 (the tiny one) and 0x20 (`FLDPI`) raise. Of the operations three read memory, and
+/// those reads stay.
 #[inline(always)]
 pub fn raise_status_flags(e: &mut Engine, flags: impl OneWord) {
     /// The huge and the tiny extended constants the operations load.
     const HUGE: u32 = 0x011c_2520;
     const TINY: u32 = 0x011c_252c;
+    let extended = |e: &Engine, at: u32| {
+        let mut bytes = [0u8; 10];
+        bytes.copy_from_slice(&e.mem.bytes(at, 10));
+        X87Ext(bytes)
+    };
     let flags = flags.one_word();
     if flags & 1 != 0 {
         let _ = e.mem.bytes(HUGE, 10);
     }
     if flags & 8 != 0 {
-        let _ = e.mem.bytes(HUGE, 10);
+        extended(e, HUGE).store64();
     }
     if flags & 0x10 != 0 {
-        let _ = e.mem.bytes(TINY, 10);
+        extended(e, TINY).store64();
+    }
+    if flags & 0x20 != 0 {
+        x87_fld_constant(X87Constant::Pi).store64();
     }
 }
 

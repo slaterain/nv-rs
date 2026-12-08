@@ -35,15 +35,16 @@ const FP_INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `_fpmath` (LIBCMT/fpinit.c; cdecl: whether to set the default precision): fills
 /// `_cfltcvt_tab` (`__cfltcvt_init`), keeps the Pentium `FDIV` test's answer at `0126fd94`
 /// (`_adjust_fdiv`), sets the default precision when asked (`__setdefaultprecision`) and
-/// clears the x87 exception flags (`FNCLEX`; the engine keeps no exception flags, so there is
-/// nothing to clear).
+/// clears the x87 exception flags (`FNCLEX` at `00ec5f6c`; of them the engine keeps the
+/// precision flag).
 pub fn fpmath(e: &mut Engine, init_precision: u32) {
-    super::scanf::cfltcvt_init(e);
-    let fdiv = ms_p5_mp_test_fdiv(e);
+    e.call(0x00ec_5eed, &[]);
+    let fdiv = e.call(0x00ed_2518, &[]).u32();
     e.mem.set_u32(FP_TEST_FDIV_RESULT, fdiv);
     if init_precision != 0 {
-        setdefaultprecision(e);
+        e.call(0x00ed_24af, &[]);
     }
+    x87_set_precision_flag(false);
 }
 
 // Translated from 00ed2518 (disassembled, FalloutNV.exe 1.4.0.525)
@@ -64,7 +65,7 @@ pub fn ms_p5_mp_test_fdiv(e: &mut Engine) -> u32 {
             return e.call(present, &[0]).u32();
         }
     }
-    ms_p5_test_fdiv(e)
+    e.call(0x00ed_24da, &[]).u32()
 }
 
 // Translated from 00ed24da (disassembled, FalloutNV.exe 1.4.0.525)
@@ -85,7 +86,7 @@ pub fn ms_p5_test_fdiv(e: &mut Engine) -> u32 {
 /// `__setdefaultprecision` (LIBCMT/fp8.c; no arguments): `_controlfp_s(NULL, _PC_53,
 /// _MCW_PC)`; a failure calls `__invoke_watson`.
 pub fn setdefaultprecision(e: &mut Engine) {
-    if controlfp_s(e, 0, 0x1_0000, 0x3_0000) != 0 {
+    if e.call(0x00ee_1a98, &[0, 0x1_0000, 0x3_0000]).u32() != 0 {
         e.call(FP_INVOKE_WATSON, &[0, 0, 0, 0, 0]);
     }
 }
@@ -99,7 +100,7 @@ pub fn controlfp_s(e: &mut Engine, current: u32, new: u32, mask: u32) -> u32 {
     let mask = mask & 0xfff7_ffff;
     if new & mask & 0xfcf0_fce0 != 0 {
         if current != 0 {
-            let state = control87(e, 0, 0);
+            let state = e.call(0x00ee_5bf0, &[0, 0]).u32();
             e.mem.set_u32(current, state);
         }
         let slot = e.call(ERRNO, &[]).ptr::<()>();
@@ -107,7 +108,7 @@ pub fn controlfp_s(e: &mut Engine, current: u32, new: u32, mask: u32) -> u32 {
         e.call(INVALID_PARAMETER, &args![0u32, 0u32, 0u32, 0u32, 0u32]);
         return 0x16;
     }
-    let state = control87(e, new, mask);
+    let state = e.call(0x00ee_5bf0, &[new, mask]).u32();
     if current != 0 {
         e.mem.set_u32(current, state);
     }
@@ -210,7 +211,7 @@ pub fn control87(e: &mut Engine, new: u32, mask: u32) -> u32 {
     let old = x87_abstract(u32::from(x87_control_word(e)));
     let mut x87 = (!mask & old) | (new & mask);
     if x87 != old {
-        let word = hw_cw(e, x87) & 0xffff;
+        let word = e.call(0x00ee_5ac2, &[x87]).u32() & 0xffff;
         set_x87_control_word(e, word as u16);
         x87 = x87_abstract(u32::from(x87_control_word(e)));
     }
@@ -221,8 +222,8 @@ pub fn control87(e: &mut Engine, new: u32, mask: u32) -> u32 {
     let mut sse = sse_abstract(stmxcsr());
     let wanted = (!sse_mask & sse) | (sse_mask & new);
     if wanted != sse {
-        let mxcsr = hw_cw_sse2(e, wanted);
-        set_fpsr_sse2(e, mxcsr);
+        let mxcsr = e.call(0x00ee_5b50, &[wanted]).u32();
+        e.call(0x00ed_5b3c, &[mxcsr]);
         sse = sse_abstract(stmxcsr());
     }
     let mut result = sse | x87;

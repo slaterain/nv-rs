@@ -1896,7 +1896,7 @@ pub fn ansicp(e: &mut Engine, lcid: u32) -> u32 {
         {
             u32::MAX
         } else {
-            str2::atol_body(e, buffer) as u32
+            e.call(0x00ec_a6bd, &args![buffer]).u32()
         }
     })
 }
@@ -2897,7 +2897,6 @@ fn sqrt_error(
 }
 
 // Translated from 00ec605d (decompiled, FalloutNV.exe 1.4.0.525)
-// Translation incomplete: 00ec605d - FSQRT's x87 status flags (read later by the exit 00ed282b through FSTSW) are not modelled
 /// The shared x87 body of `_CIsqrt` (`00ec6040`, which stores `ST0` to the stack and calls
 /// `00ed2808` first) and `sqrt` (`00ec6054`, which loads the stack double with `__fload_withFB`
 /// and falls into this code); no label in the map, named from those two callers. Its inputs are
@@ -2936,7 +2935,7 @@ pub fn fn_00ec605d(e: &mut Engine, zf: bool, st0: f64, low: u32, high: u32) -> f
         }
         if high & 0x8000_0000 == 0 {
             // FSQRT, rounded to the precision 00ed2795 loaded (the caller's).
-            return sqrt_exit(e, saved_control, crate::x87::x87_sqrt(st0), low, high);
+            return sqrt_exit(e, saved_control, x87_fsqrt64(st0), low, high);
         }
         // 00ec609b: a negative argument; only -0.0 has no error.
         if high & 0x7ff0_0000 == 0 && high & 0xfffff == 0 && low == 0 {

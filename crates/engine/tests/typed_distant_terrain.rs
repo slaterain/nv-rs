@@ -12,3 +12,8 @@ mod terrain_node;
 mod tree_block;
 #[path = "typed_distant_terrain/world.rs"]
 mod world;
+
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;

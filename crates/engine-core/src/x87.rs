@@ -41,6 +41,26 @@
 //! precision (`0x037F`) is modelled as 53-bit, and so is the reserved
 //! precision value 01. At 53-bit precision the rounding mode is not modelled
 //! (round to nearest, as before); at 24-bit precision all four modes are.
+//!
+//! # The precision flag
+//!
+//! Of the status word's exception flags the engine keeps one: the precision
+//! flag (`PE`, [`X87_STATUS_PE`]), which the C runtime's maths exits read
+//! (`FSTSW AX; AND AX, 0x20`) to tell an exact result from an inexact one. As
+//! on the FPU it is sticky: the instructions on register values ([`X87Ext`]:
+//! the arithmetic, the transcendentals, `FRNDINT`, `FSCALE`, `FISTP` and the
+//! stores) raise it when their result is inexact, and only `FNCLEX` (and an
+//! `FRSTOR` of a state saved without it) clears it
+//! ([`x87_set_precision_flag`]). A new engine starts with it clear, as
+//! `_fpmath`'s `FNCLEX` leaves it. The `f64` helpers above ([`x87_add`] and
+//! the rest) do not raise it: they are the game's own arithmetic, held in
+//! doubles, and the flag only matters to the maths bodies, which run on
+//! [`X87Ext`] registers ([`x87_fsqrt64`] is the square root's, which holds its
+//! register as a double). The flag is the host thread's, like the control
+//! word's register, and is not switched with the game thread.
+//! With the hardware helpers (an x86-64 host) the FPU's own sticky flag is
+//! the part their instructions raise: it is read when the flag is asked for
+//! and cleared with it, so the instruction sequences pay nothing for it.
 
 /// The bit pattern an `FLD dword` / `FSTP dword` pair leaves for `bits`.
 #[inline]
@@ -205,6 +225,92 @@ pub fn set_control_word(word: u16) {
         return;
     }
     CONTROL_WORD.with(|c| c.set(word));
+}
+
+thread_local! {
+    /// The status word's precision flag of the game thread now running on this host thread
+    /// ([`x87_precision_flag`]).
+    static PRECISION_FLAG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Status word bit PE: the precision (inexact result) exception flag.
+pub const X87_STATUS_PE: u16 = 0x0020;
+
+/// The status word's precision flag as `FSTSW` reads it: set by an inexact result of an
+/// instruction on a register value since the flag was last cleared. On an x86-64 host the FPU's
+/// own sticky flag is part of it: the hardware helpers' instructions raise it there, and it is read
+/// here, when asked, not after each of their instruction sequences (an `FNCLEX` and an `FNSTSW` in
+/// every sequence cost several times the rest of a load or store).
+pub fn x87_precision_flag() -> bool {
+    PRECISION_FLAG.with(|f| f.get()) || host_fpu::precision_flag()
+}
+
+/// The status word as `FSTSW` stores it, of which the engine keeps the precision flag: the rest
+/// reads 0 (no other exception flag, stack top 0).
+pub fn x87_status_word() -> u16 {
+    if x87_precision_flag() {
+        X87_STATUS_PE
+    } else {
+        0
+    }
+}
+
+/// Sets the status word's precision flag to `flag`: `FNCLEX` clears it, an `FRSTOR` of a saved
+/// state puts back the flag it saved.
+pub fn x87_set_precision_flag(flag: bool) {
+    PRECISION_FLAG.with(|f| f.set(flag));
+    if !flag {
+        host_fpu::clear_flags();
+    }
+}
+
+/// The host FPU's part of the precision flag ([`x87_precision_flag`]): on an x86-64 host the
+/// hardware helpers' instructions raise it, and nothing else on a host thread uses the x87.
+mod host_fpu {
+    /// The host FPU's precision flag (`FNSTSW`).
+    #[cfg(target_arch = "x86_64")]
+    pub fn precision_flag() -> bool {
+        let mut status = 0u16;
+        // SAFETY: FNSTSW stores the status word through `status`; it changes no register.
+        unsafe {
+            core::arch::asm!(
+                "fnstsw word ptr [{s}]",
+                s = in(reg) core::ptr::addr_of_mut!(status),
+                options(nostack, preserves_flags),
+            )
+        }
+        status & super::X87_STATUS_PE != 0
+    }
+
+    /// Clears the host FPU's exception flags (`FNCLEX`).
+    #[cfg(target_arch = "x86_64")]
+    pub fn clear_flags() {
+        // SAFETY: FNCLEX clears the FPU's exception flags; it touches no memory or register.
+        unsafe { core::arch::asm!("fnclex", options(nomem, nostack, preserves_flags)) }
+    }
+
+    /// Before an `FNINIT`, which clears the host's flags: its precision flag is kept in the
+    /// model's.
+    #[cfg(target_arch = "x86_64")]
+    #[cfg_attr(feature = "soft-x87", allow(dead_code))]
+    pub fn keep_precision_flag() {
+        if precision_flag() {
+            super::raise_precision();
+        }
+    }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    pub fn precision_flag() -> bool {
+        false
+    }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    pub fn clear_flags() {}
+}
+
+/// An instruction's result was inexact: the precision flag is raised.
+fn raise_precision() {
+    x87_set_precision_flag(true);
 }
 
 /// The control word's Windows TLS slot ([`control_word`]).
@@ -581,6 +687,34 @@ pub fn x87_sqrt(value: f64) -> f64 {
     }
 }
 
+/// `FSQRT` of a register that holds the double `value`, for code that keeps that register as a
+/// double: [`x87_sqrt`], with the status word's precision flag raised when the root is inexact
+/// ([`x87_precision_flag`]). The root of a double is exact only with at most 27 significant bits;
+/// with at most 26 its square is exact in a double. A denormal `value` is compared scaled by
+/// 2^128 (its root by 2^64, both exactly), where the square's last bits do not underflow.
+pub fn x87_fsqrt64(value: f64) -> f64 {
+    let root = x87_sqrt(value);
+    if value > 0.0 && value.is_finite() {
+        let (value, root) = if value < f64::MIN_POSITIVE {
+            (value * 2f64.powi(128), root * 2f64.powi(64))
+        } else {
+            (value, root)
+        };
+        let low = root.to_bits() & ((1 << 27) - 1);
+        let exact = if low == 0 {
+            root * root == value
+        } else if low & ((1 << 26) - 1) == 0 {
+            root.mul_add(root, -value) == 0.0
+        } else {
+            false
+        };
+        if !exact {
+            raise_precision();
+        }
+    }
+    root
+}
+
 /// `value` rounded to the precision of the control word: unchanged under
 /// 53-bit precision, its significand rounded to 24 bits (rounding mode of the
 /// control word, exponent unbounded) under 24-bit. For a translation that
@@ -850,6 +984,17 @@ impl X87Ext {
     /// rounding mode.
     pub fn store64(self) -> f64 {
         imp::store64(self)
+    }
+
+    /// The value as the engine passes a register the exe leaves unstored: [`store64`]'s double,
+    /// with the precision flag as it was (no `FSTP` runs there to raise it).
+    ///
+    /// [`store64`]: X87Ext::store64
+    pub fn unstored64(self) -> f64 {
+        let flag = x87_precision_flag();
+        let value = self.store64();
+        x87_set_precision_flag(flag);
+        value
     }
 
     /// `FSTP dword`: the value rounded to a float with the control word's
@@ -1189,7 +1334,9 @@ mod hw {
     /// exception is masked, so they trap nowhere, and the helpers that read the
     /// status word take only the condition codes their instruction sets (C2 of
     /// `FSINCOS` and `FPTAN`, C0 C2 C3 of `FCOM`) or start from a clean one
-    /// ([`run_clean`]).
+    /// ([`run_clean`]). The sticky precision flag is the model's own
+    /// (`super::x87_precision_flag` reads it when asked, and clearing the
+    /// model's clears it).
     macro_rules! run {
         ($frame:expr, $($code:literal),+ $(,)?) => {
             // SAFETY: the instructions read and write only the frame (through
@@ -1213,9 +1360,10 @@ mod hw {
 
     /// [`run`] from a clean FPU, for an instruction whose whole status word is returned
     /// (`FPREM`, `FPREM1`): `FNINIT` before (no flag an earlier helper raised, the stack's top
-    /// at 0) and after.
+    /// at 0) and after. The precision flag the host held is kept in the model's first.
     macro_rules! run_clean {
-        ($frame:expr, $($code:literal),+ $(,)?) => {
+        ($frame:expr, $($code:literal),+ $(,)?) => {{
+            super::host_fpu::keep_precision_flag();
             // SAFETY: as `run`; FNINIT empties the register stack whatever the
             // instructions leave on it.
             unsafe {
@@ -1232,13 +1380,14 @@ mod hw {
                     options(nostack),
                 )
             }
-        };
+        }};
     }
 
     /// The FPU as `FNINIT` leaves it, with the host's control word kept: after an instruction
     /// that pushed nothing ([`check_pushed`]), whose block popped a register it did not have.
     #[cold]
     fn reset() {
+        super::host_fpu::keep_precision_flag();
         let mut word = 0u16;
         // SAFETY: stores and loads the control word through `word`; FNINIT empties the stack.
         unsafe {
@@ -2856,5 +3005,45 @@ mod tests {
         for _ in 0..9 {
             assert_eq!(x87_fadd(ext(1.0), ext(2.0)).store64(), 3.0);
         }
+    }
+
+    /// A clear also clears the host FPU's own precision flag (raised here by storing pi as a
+    /// float); exact operations leave the flag clear and an inexact one raises it. The flag then
+    /// survives the FPU's reinitialisation in `FPREM`'s clean run and in an out-of-range sine's
+    /// reset.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn the_precision_flag_is_the_operations_own() {
+        let mut float = 0u32;
+        // SAFETY: FLDPI and FSTP dword store pi through `float` and leave the stack empty.
+        unsafe {
+            core::arch::asm!(
+                "fldpi",
+                "fstp dword ptr [{m}]",
+                m = in(reg) core::ptr::addr_of_mut!(float),
+                out("st(0)") _,
+                options(nostack),
+            )
+        }
+        x87_set_precision_flag(false);
+        assert!(!x87_precision_flag(), "the clear left the host's flag set");
+        assert_eq!(x87_fadd(ext(1.0), ext(2.0)).store64(), 3.0);
+        assert_eq!(X87Ext::load64(0.25).store64(), 0.25);
+        assert!(!x87_precision_flag());
+        x87_fdiv(ext(1.0), ext(3.0)).store64();
+        assert!(x87_precision_flag());
+        let _ = x87_fprem(ext(7.0), ext(3.0));
+        assert!(
+            x87_precision_flag(),
+            "FPREM's reinitialisation lost the flag"
+        );
+        x87_set_precision_flag(false);
+        x87_fdiv(ext(1.0), ext(3.0)).store64();
+        assert_eq!(x87_fsincos32(0x5f80_0000), (0xffc0_0000, 0x5f80_0000));
+        assert!(
+            x87_precision_flag(),
+            "the out-of-range sine's reset lost the flag"
+        );
+        x87_set_precision_flag(false);
     }
 }

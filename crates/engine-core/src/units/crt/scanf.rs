@@ -54,7 +54,8 @@ const POW10_NEG: u32 = 0x011c_2e10;
 /// caller's stack). Returns what `_input_l` returns: the number of fields assigned, or -1 when
 /// the input ended before the first conversion.
 pub fn sscanf(e: &mut Engine, string: u32, format: u32, args: u32) -> i32 {
-    vscan_fn(e, string, SCAN_INPUT_L, format, 0, args)
+    e.call(0x00ec_a43c, &[string, SCAN_INPUT_L, format, 0, args])
+        .i32()
 }
 
 /// The registry entry of [`sscanf`]: string, format, then the variable arguments, which are
@@ -118,7 +119,7 @@ pub fn inc(e: &mut Engine, stream: u32) -> u32 {
     let count = e.mem.u32(stream + 4).wrapping_sub(1);
     e.mem.set_u32(stream + 4, count);
     if (count as i32) < 0 {
-        return filbuf(e, Ptr::new(stream)) as u32;
+        return e.call(0x00ed_c81f, &[stream]).u32();
     }
     let at = e.mem.u32(stream);
     let c = u32::from(e.mem.u8(at));
@@ -132,7 +133,7 @@ pub fn inc(e: &mut Engine, stream: u32) -> u32 {
 /// caller reads it.
 pub fn un_inc(e: &mut Engine, c: u32, stream: u32) {
     if c != u32::MAX {
-        ungetc_nolock(e, c, Ptr::new(stream));
+        e.call(0x00ec_d4ce, &[c, stream]);
     }
 }
 
@@ -144,8 +145,8 @@ pub fn whiteout(e: &mut Engine, counter: u32, stream: u32) -> u32 {
     loop {
         let n = e.mem.u32(counter).wrapping_add(1);
         e.mem.set_u32(counter, n);
-        let c = inc(e, stream);
-        if c == u32::MAX || isspace(e, c & 0xff) == 0 {
+        let c = e.call(0x00ed_a0cb, &[stream]).u32();
+        if c == u32::MAX || e.call(0x00ec_8965, &[c & 0xff]).u32() == 0 {
             return c;
         }
     }
@@ -156,7 +157,7 @@ pub fn whiteout(e: &mut Engine, counter: u32, stream: u32) -> u32 {
 /// (sign-extended), a letter as `(c & ~0x20) - 7`, so that `- '0'` gives its value.
 pub fn hextodec(e: &mut Engine, c: u32) -> u32 {
     let byte = c as u8;
-    let digit = isdigit(e, u32::from(byte));
+    let digit = e.call(0x00ec_8860, &[u32::from(byte)]).u32();
     let value = i32::from(byte as i8) as u32;
     if digit != 0 {
         value
@@ -402,12 +403,12 @@ fn class_l(e: &mut Engine, c: u32, locale: u32, mask: u32) -> u32 {
 
 /// The plain forms: while `__locale_changed` is 0 the C table `_pctype` masked, else the `_l`
 /// form with a null locale.
-fn class(e: &mut Engine, c: u32, mask: u32, with_locale: fn(&mut Engine, u32, u32) -> u32) -> u32 {
+fn class(e: &mut Engine, c: u32, mask: u32, with_locale: u32) -> u32 {
     if e.mem.u32(LOCALE_CHANGED) == 0 {
         let table = e.mem.u32(PCTYPE);
         return u32::from(e.mem.u16(table.wrapping_add(c.wrapping_mul(2)))) & mask;
     }
-    with_locale(e, c, 0)
+    e.call(with_locale, &[c, 0]).u32()
 }
 
 // Translated from 00ec880f (decompiled, FalloutNV.exe 1.4.0.525)
@@ -420,7 +421,7 @@ pub fn isdigit_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
 /// `isdigit` (LIBCMT/_ctype.c; cdecl): `_pctype[c] & _DIGIT`, or `_isdigit_l(c, NULL)` once
 /// the locale has changed.
 pub fn isdigit(e: &mut Engine, c: u32) -> u32 {
-    class(e, c, 4, isdigit_l)
+    class(e, c, 4, 0x00ec_880f)
 }
 
 // Translated from 00ec8914 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -432,7 +433,7 @@ pub fn isspace_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
 // Translated from 00ec8965 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `isspace` (LIBCMT/_ctype.c; cdecl): `_pctype[c] & _SPACE`, or `_isspace_l(c, NULL)`.
 pub fn isspace(e: &mut Engine, c: u32) -> u32 {
-    class(e, c, 8, isspace_l)
+    class(e, c, 8, 0x00ec_8914)
 }
 
 // Translated from 00ec888e (decompiled, FalloutNV.exe 1.4.0.525)
@@ -444,7 +445,7 @@ pub fn isxdigit_l(e: &mut Engine, c: u32, locale: u32) -> u32 {
 // Translated from 00ec88e4 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `isxdigit` (LIBCMT/_ctype.c; cdecl): `_pctype[c] & _HEX`, or `_isxdigit_l(c, NULL)`.
 pub fn isxdigit(e: &mut Engine, c: u32) -> u32 {
-    class(e, c, 0x80, isxdigit_l)
+    class(e, c, 0x80, 0x00ec_888e)
 }
 
 // Translated from 00ec868b (disassembled, FalloutNV.exe 1.4.0.525)
@@ -634,12 +635,12 @@ impl Input {
     /// `INC count; _inc(stream)` into the current character.
     fn next(&mut self, e: &mut Engine) {
         self.count_add(e, 1);
-        self.ch = inc(e, self.stream);
+        self.ch = e.call(0x00ed_a0cb, &[self.stream]).u32();
     }
     /// `DEC count; _un_inc(ch, stream)`.
     fn back(&mut self, e: &mut Engine) {
         self.count_add(e, -1);
-        un_inc(e, self.ch, self.stream);
+        e.call(0x00ed_a0e1, &[self.ch, self.stream]);
     }
 }
 
@@ -756,7 +757,7 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
                     }
                 }
                 In::Unget => {
-                    un_inc(e, s.ch, s.stream);
+                    e.call(0x00ed_a0e1, &[s.ch, s.stream]);
                     In::Stop
                 }
                 In::Stop => break,
@@ -778,15 +779,15 @@ pub fn input_l(e: &mut Engine, stream: u32, format: u32, locale: u32, args: u32)
 /// `00eda248`: one format character: white space, a literal, or a directive.
 fn input_format(e: &mut Engine, s: &mut Input) -> In {
     let c = e.mem.u8(s.fmt);
-    if isspace(e, u32::from(c)) != 0 {
+    if e.call(0x00ec_8965, &[u32::from(c)]).u32() != 0 {
         s.count_add(e, -1);
         let counter = s.ebp - IN_COUNT;
-        let r = whiteout(e, counter, s.stream);
-        un_inc(e, r, s.stream);
+        let r = e.call(0x00ed_a0f4, &[counter, s.stream]).u32();
+        e.call(0x00ed_a0e1, &[r, s.stream]);
         loop {
             s.fmt = s.fmt.wrapping_add(1);
             let next = e.mem.u8(s.fmt);
-            if isspace(e, u32::from(next)) == 0 {
+            if e.call(0x00ec_8965, &[u32::from(next)]).u32() == 0 {
                 break;
             }
         }
@@ -801,24 +802,24 @@ fn input_format(e: &mut Engine, s: &mut Input) -> In {
     }
     // 00edafc7: a literal character.
     s.count_add(e, 1);
-    let first = inc(e, s.stream);
+    let first = e.call(0x00ed_a0cb, &[s.stream]).u32();
     let want = u32::from(e.mem.u8(s.fmt));
     s.fmt = s.fmt.wrapping_add(1);
     s.ch = first;
     s.fmt_saved = s.fmt;
     if want != first {
-        un_inc(e, first, s.stream);
+        e.call(0x00ed_a0e1, &[first, s.stream]);
         return In::Stop;
     }
-    if isleadbyte(e, first & 0xff) != 0 {
+    if e.call(0x00ed_41d4, &[first & 0xff]).u32() != 0 {
         s.count_add(e, 1);
-        let second = inc(e, s.stream);
+        let second = e.call(0x00ed_a0cb, &[s.stream]).u32();
         let want = u32::from(e.mem.u8(s.fmt));
         s.fmt = s.fmt.wrapping_add(1);
         s.fmt_saved = s.fmt;
         if want != second {
-            un_inc(e, second, s.stream);
-            un_inc(e, first, s.stream);
+            e.call(0x00ed_a0e1, &[second, s.stream]);
+            e.call(0x00ed_a0e1, &[first, s.stream]);
             return In::Stop;
         }
         s.count_add(e, -1);
@@ -869,7 +870,7 @@ fn input_directive(e: &mut Engine, s: &mut Input) -> In {
     loop {
         s.fmt = s.fmt.wrapping_add(1);
         let c = u32::from(e.mem.u8(s.fmt));
-        if isdigit(e, c) != 0 {
+        if e.call(0x00ec_8860, &[c]).u32() != 0 {
             d.width_set = d.width_set.wrapping_add(1);
             d.width = d.width.wrapping_mul(10).wrapping_add(c as i32 - 0x30);
         } else if c > 0x4e {
@@ -935,7 +936,7 @@ fn input_directive(e: &mut Engine, s: &mut Input) -> In {
             s.next(e);
         } else {
             let counter = s.ebp - IN_COUNT;
-            s.ch = whiteout(e, counter, s.stream);
+            s.ch = e.call(0x00ed_a0f4, &[counter, s.stream]).u32();
         }
         if s.ch == u32::MAX {
             return In::Stop;
@@ -962,7 +963,7 @@ fn input_directive(e: &mut Engine, s: &mut Input) -> In {
                 d.reject = 0xff;
             }
             let table = s.ebp - IN_SCANSET;
-            mem::memset(e, table, 0, 0x20);
+            e.call(0x00ec_61c0, &[table, 0, 0x20]);
             let mut last = if e.mem.u8(at) == b']' {
                 at = at.wrapping_add(1);
                 e.mem.set_u8(table + 0xb, 0x20);
@@ -1108,16 +1109,16 @@ fn input_chars(e: &mut Engine, s: &mut Input, d: &mut Directive, scanset: bool) 
         } else if d.wide != 0 {
             let multibyte = s.ebp - IN_MULTIBYTE;
             e.mem.set_u8(multibyte, c as u8);
-            if isleadbyte(e, c & 0xff) != 0 {
+            if e.call(0x00ed_41d4, &[c & 0xff]).u32() != 0 {
                 s.count_add(e, 1);
-                let second = inc(e, s.stream);
+                let second = e.call(0x00ed_a0cb, &[s.stream]).u32();
                 e.mem.set_u8(multibyte + 1, second as u8);
             }
             let wide = s.ebp - IN_WIDE;
             e.mem.set_u32(wide, 0x3f);
             let info = e.mem.u32(s.ebp - IN_LOCALE);
             let max = e.mem.u32(info + 0xac);
-            mbtowc_l(e, wide, multibyte, max, s.ebp - IN_LOCALE);
+            e.call(0x00ee_3928, &[wide, multibyte, max, s.ebp - IN_LOCALE]);
             let w = e.mem.u16(wide);
             e.mem.set_u16(out, w);
             out = out.wrapping_add(2);
@@ -1203,13 +1204,13 @@ fn input_integer(e: &mut Engine, s: &mut Input, d: &mut Directive, signed_entry:
             loop {
                 let next;
                 if d.kind == 0x78 || d.kind == 0x70 {
-                    if isxdigit(e, s.ch & 0xff) == 0 {
+                    if e.call(0x00ec_88e4, &[s.ch & 0xff]).u32() == 0 {
                         break;
                     }
                     next = s.number64 << 4;
-                    s.ch = hextodec(e, s.ch);
+                    s.ch = e.call(0x00ed_a0ab, &[s.ch]).u32();
                 } else {
-                    if isdigit(e, s.ch & 0xff) == 0 {
+                    if e.call(0x00ec_8860, &[s.ch & 0xff]).u32() == 0 {
                         break;
                     }
                     if d.kind == 0x6f {
@@ -1218,7 +1219,7 @@ fn input_integer(e: &mut Engine, s: &mut Input, d: &mut Directive, signed_entry:
                         }
                         next = s.number64 << 3;
                     } else {
-                        next = allmul(e, s.number64, 10);
+                        next = e.call(0x00ec_c300, &args![s.number64, 10u64]).u64();
                     }
                 }
                 d.started = d.started.wrapping_add(1);
@@ -1248,13 +1249,13 @@ fn input_integer(e: &mut Engine, s: &mut Input, d: &mut Directive, signed_entry:
             let mut unget = true;
             loop {
                 if d.kind == 0x78 || d.kind == 0x70 {
-                    if isxdigit(e, s.ch & 0xff) == 0 {
+                    if e.call(0x00ec_88e4, &[s.ch & 0xff]).u32() == 0 {
                         break;
                     }
                     v <<= 4;
-                    s.ch = hextodec(e, s.ch);
+                    s.ch = e.call(0x00ed_a0ab, &[s.ch]).u32();
                 } else {
-                    if isdigit(e, s.ch & 0xff) == 0 {
+                    if e.call(0x00ec_8860, &[s.ch & 0xff]).u32() == 0 {
                         break;
                     }
                     if d.kind == 0x6f {
@@ -1328,7 +1329,7 @@ fn input_float(e: &mut Engine, s: &mut Input, d: &mut Directive) -> In {
     // The digit loops at 00eda58c, 00eda693 and 00eda7ff.
     let digits = |e: &mut Engine, s: &mut Input, d: &mut Directive, used: &mut u32| -> bool {
         loop {
-            if isdigit(e, s.ch & 0xff) == 0 {
+            if e.call(0x00ec_8860, &[s.ch & 0xff]).u32() == 0 {
                 return true;
             }
             let w = d.width;
@@ -1339,7 +1340,13 @@ fn input_float(e: &mut Engine, s: &mut Input, d: &mut Directive) -> In {
             d.started = d.started.wrapping_add(1);
             put(e, *used, s.ch as u8);
             *used += 1;
-            if check_float_string(e, size_at, buffer_at, *used, initial, allocated_at) == 0 {
+            if e.call(
+                0x00ed_a054,
+                &[size_at, buffer_at, *used, initial, allocated_at],
+            )
+            .u32()
+                == 0
+            {
                 return false;
             }
             s.next(e);
@@ -1359,7 +1366,13 @@ fn input_float(e: &mut Engine, s: &mut Input, d: &mut Directive) -> In {
             s.next(e);
             put(e, used, point);
             used += 1;
-            if check_float_string(e, size_at, buffer_at, used, initial, allocated_at) == 0 {
+            if e.call(
+                0x00ed_a054,
+                &[size_at, buffer_at, used, initial, allocated_at],
+            )
+            .u32()
+                == 0
+            {
                 return In::Stop;
             }
             if !digits(e, s, d, &mut used) {
@@ -1373,7 +1386,13 @@ fn input_float(e: &mut Engine, s: &mut Input, d: &mut Directive) -> In {
         if w != 0 {
             put(e, used, b'e');
             used += 1;
-            if check_float_string(e, size_at, buffer_at, used, initial, allocated_at) == 0 {
+            if e.call(
+                0x00ed_a054,
+                &[size_at, buffer_at, used, initial, allocated_at],
+            )
+            .u32()
+                == 0
+            {
                 return In::Stop;
             }
             s.next(e);
@@ -1381,7 +1400,13 @@ fn input_float(e: &mut Engine, s: &mut Input, d: &mut Directive) -> In {
             if s.ch == 0x2d {
                 put(e, used, b'-');
                 used += 1;
-                if check_float_string(e, size_at, buffer_at, used, initial, allocated_at) == 0 {
+                if e.call(
+                    0x00ed_a054,
+                    &[size_at, buffer_at, used, initial, allocated_at],
+                )
+                .u32()
+                    == 0
+                {
                     return In::Stop;
                 }
             }
@@ -1462,7 +1487,7 @@ pub fn fassign_l(e: &mut Engine, flag: u32, argument: u32, text: u32, locale: u3
     if flag != 0 {
         e.with_stack(8, |e, value| {
             let value = value.addr();
-            atodbl_l(e, value, text, locale);
+            e.call(0x00ee_177b, &[value, text, locale]);
             let low = e.mem.u32(value);
             e.mem.set_u32(argument, low);
             let high = e.mem.u32(value + 4);
@@ -1471,7 +1496,7 @@ pub fn fassign_l(e: &mut Engine, flag: u32, argument: u32, text: u32, locale: u3
     } else {
         e.with_stack(4, |e, value| {
             let value = value.addr();
-            atoflt_l(e, value, text, locale);
+            e.call(0x00ee_1823, &[value, text, locale]);
             let bits = e.mem.u32(value);
             e.mem.set_u32(argument, bits);
         });
@@ -1484,20 +1509,16 @@ pub fn fassign_l(e: &mut Engine, flag: u32, argument: u32, text: u32, locale: u3
 /// exponent was below the range or the conversion underflowed, `_OVERFLOW` 3 when above it or
 /// the conversion overflowed, else 0. Frame: the `_LocaleUpdate` object at EBP-0x24, the end
 /// pointer at EBP-0x28, the `_LDBL12` at EBP-0x10.
-fn ato_l(
-    e: &mut Engine,
-    result: u32,
-    text: u32,
-    locale: u32,
-    convert: fn(&mut Engine, u32, u32) -> u32,
-) -> u32 {
+fn ato_l(e: &mut Engine, result: u32, text: u32, locale: u32, convert: u32) -> u32 {
     e.with_stack(0x28, |e, frame| {
         let ebp = frame.addr() + 0x28;
         let update = ebp - 0x24;
         e.call(LOCALE_UPDATE, &[update, locale]);
         let value = ebp - 0x10;
-        let flags = strgtold12_l(e, value, ebp - 0x28, text, 0, 0, 0, 0, update);
-        let status = convert(e, value, result);
+        let flags = e
+            .call(0x00ed_b182, &[value, ebp - 0x28, text, 0, 0, 0, 0, update])
+            .u32();
+        let status = e.call(convert, &[value, result]).u32();
         let answer = if flags & 3 != 0 {
             if flags & 1 != 0 {
                 4
@@ -1523,7 +1544,7 @@ fn ato_l(
 /// (see [`ato_l`]).
 // Translation incomplete: 00ee177b - the /GS stack cookie check (00ec408c) is not translated.
 pub fn atodbl_l(e: &mut Engine, result: u32, text: u32, locale: u32) -> u32 {
-    ato_l(e, result, text, locale, ld12tod)
+    ato_l(e, result, text, locale, 0x00ee_3a59)
 }
 
 // Translated from 00ee1823 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1531,7 +1552,7 @@ pub fn atodbl_l(e: &mut Engine, result: u32, text: u32, locale: u32) -> u32 {
 /// (see [`ato_l`]).
 // Translation incomplete: 00ee1823 - the /GS stack cookie check (00ec408c) is not translated.
 pub fn atoflt_l(e: &mut Engine, result: u32, text: u32, locale: u32) -> u32 {
-    ato_l(e, result, text, locale, ld12tof)
+    ato_l(e, result, text, locale, 0x00ee_3f9d)
 }
 
 /// `__strgtold12_l`'s frame: its size and the locals by their offset below EBP.
@@ -1876,7 +1897,7 @@ fn strgtold12_body(
             count = count.wrapping_sub(1);
             adjust = adjust.wrapping_add(1);
         }
-        mtold12(e, ebp - ST_DIGITS, count, value);
+        e.call(0x00ee_44e1, &[ebp - ST_DIGITS, count, value]);
         let mut power = if exponent_sign < 0 {
             exponent.wrapping_neg()
         } else {

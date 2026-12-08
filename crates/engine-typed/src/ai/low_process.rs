@@ -1035,7 +1035,6 @@ const SET_ACTION_FLAG: u32 = 0x005a_c750;
 const ACTOR_GET_PACKAGE: u32 = 0x0088_1450;
 const ACTOR_CLEAR_LOOK_AT_TARGET: u32 = 0x008b_3d30;
 const REFERENCE_WORLD_SPACE: u32 = 0x0057_5d70;
-const SET_PACKAGE_START_LOCATION: u32 = 0x0056_ae10;
 const COMBAT_UPDATE_PACKAGE_DATA: u32 = 0x0098_0ae0;
 const DELETE_EMPTY_DESTRUCTOR: u32 = 0x007b_3fa0;
 const LIST_REMOVE_ITEM: u32 = 0x0090_5330;
@@ -1306,9 +1305,17 @@ pub fn set_current_package_from_schedule(e: &mut Engine, this: Ptr, actor: Ptr) 
             let location = e.vcall(actor, 0x1f4, &[]).u32();
             let cell = e.mem.u32(actor.wrapping_add(PARENT_CELL));
             let world_space = e.call(REFERENCE_WORLD_SPACE, &args![actor]).u32();
-            e.call(
-                SET_PACKAGE_START_LOCATION,
-                &args![actor, world_space, cell, location, angle],
+            typed_call!(
+                cell_refs::FAMILY,
+                0x0056_ae10,
+                cell_refs::refr_members::set_package_start_location(
+                    e,
+                    actor,
+                    world_space,
+                    cell,
+                    location,
+                    f32::from_bits(angle)
+                )
             );
         }
     }
@@ -3282,8 +3289,6 @@ pub fn revert_buffer(e: &mut Engine, this: Ptr, buffer: u32) {
 
 /// `TESPackage::GetLocationReference` (`00676140`; one stack word, the actor).
 const PACKAGE_LOCATION_REFERENCE: u32 = 0x0067_6140;
-/// `TESObjectREFR::GetStartLocationCoord` (`0056add0`, plain `RET`: the point's address).
-const REFERENCE_START_LOCATION_COORD: u32 = 0x0056_add0;
 /// `TESPackage::GetPackageRadiusActorToLocation` (`00678670`) and
 /// `GetPackageRadiusActorToRefTarget` (`006787e0`) (two stack words, the actor and 0; in ST0).
 const PACKAGE_RADIUS_TO_LOCATION: u32 = 0x0067_8670;
@@ -3595,7 +3600,11 @@ pub fn current_destination_coordinate(
                     if package_location(e, package) != 0 {
                         location_point(e, package, actor)
                     } else {
-                        let at = e.call(REFERENCE_START_LOCATION_COORD, &args![actor]).u32();
+                        let at = typed_call!(
+                            cell_refs::FAMILY,
+                            0x0056_add0,
+                            cell_refs::refr_members::package_start_location_coord(e, actor)
+                        );
                         point_at(e, at)
                     }
                 } else {

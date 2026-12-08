@@ -5,6 +5,12 @@ use engine as _;
 #[path = "speedtree/crt_fixture.rs"]
 mod crt_fixture;
 
+#[path = "speedtree/exit_fixture.rs"]
+mod exit_fixture;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+
 #[path = "speedtree/parse_error.rs"]
 mod parse_error;
 use engine_core::prelude::*;
@@ -52,7 +58,7 @@ fn allocators(e: &mut Engine) {
         }
         Ret::default()
     });
-    e.register_double(0x00ec_7c56, |_, _| panic!("invalid parameter"));
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| panic!("invalid parameter"));
     e.map(0x0101_7000, 0x1000);
     e.mem.set_cstr(0x0101_73c4, b"vector<T> too long");
     e.mem.set_u32(0x0101_73f0, u32::MAX);
@@ -806,11 +812,35 @@ fn shuffle_table(e: &Engine, sample: f32) {
 fn leaf_reduction_world(e: &mut Engine) {
     allocators(e);
     float_constants(e);
-    e.register_double(0x00ec_6553, |_, a| {
-        assert_eq!(a[0], 0x00fd_c740);
+    exit_fixture::install_exit_table(e);
+    registers_only(e, 0x00fd_c740);
+    shuffle_table(e, 0.75);
+}
+
+/// `atexit` registers no function but `destructor`. With no thread block, `__encode_pointer` (a crt
+/// member) finds `KERNEL32.DLL`'s `EncodePointer` (`GetProcAddress` answers it for that name, and
+/// nothing for `DecodePointer`): a stand-in that passes each pointer unchanged and checks it is
+/// `destructor` or the exit table's next end, the two words `__onexit` stores.
+fn registers_only(e: &mut Engine, destructor: u32) {
+    const ENCODE_POINTER: u32 = 0x0e7e_0010;
+    const ENCODE_POINTER_NAME: u32 = 0x010f_29d8;
+    const ONEXIT_END: u32 = 0x0127_1a88;
+    e.register(0x00fd_f0ac, |_, a| {
+        ret(if a[1] == ENCODE_POINTER_NAME {
+            ENCODE_POINTER
+        } else {
+            0
+        })
+    });
+    e.register_double(ENCODE_POINTER, move |e, a| {
+        let next_end = e.mem.u32(ONEXIT_END) + 4;
+        assert!(
+            a[0] == destructor || a[0] == next_end,
+            "atexit registered {:08x}",
+            a[0]
+        );
         ret(a[0])
     });
-    shuffle_table(e, 0.75);
 }
 
 fn leaf_scene(e: &mut Engine, mode: u32) -> (u32, u32, Vec<u32>) {
@@ -1962,7 +1992,7 @@ fn compute_builds_the_root_and_preserves_parsed_leaf_levels() {
             e.mem.set_f32(0x010a_54a0, -180.0);
             e.mem.set_f32(0x0106_b158, 180.0);
 
-            let ptd = block(e, 0x40, &[]);
+            let ptd = block(e, 0x214, &[]);
             thread_data(e, ptd);
             e.mem.set_u32(0x011f_8e14, 1);
             e.mem.set_f32(0x010a_57dc, 1.0 / 499.0);

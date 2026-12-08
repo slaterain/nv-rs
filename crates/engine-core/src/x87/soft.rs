@@ -14,10 +14,16 @@
 //! special cases are the FPU's: the reduction of `FSIN`/`FCOS`/`FPTAN` arguments uses the FPU's
 //! own 66-bit pi (so `sin(pi)` is the well-known x87 answer), an operand at or above 2^63 is left
 //! alone (C2) as the FPU leaves it, and invalid operands give the indefinite.
+//!
+//! The status word's precision flag (`super::x87_precision_flag`): every rounding that drops a
+//! bit, and every overflow, raises it, as the FPU does; the transcendentals raise it for every
+//! result but the FPU's exact cases: zeros and infinities, `FPATAN`'s angles of zero, `FYL2X`'s
+//! logarithm of 1 (but not those of the other powers of two, exact as they are).
 
 use super::{
-    control_word, X87Constant, X87Ext, PRECISION_CONTROL, ROUNDING_CONTROL, ROUND_DOWN,
-    ROUND_NEAREST, ROUND_UP, X87_STATUS_C0, X87_STATUS_C2, X87_STATUS_C3,
+    control_word, raise_precision, x87_precision_flag, x87_set_precision_flag, X87Constant, X87Ext,
+    PRECISION_CONTROL, ROUNDING_CONTROL, ROUND_DOWN, ROUND_NEAREST, ROUND_UP, X87_STATUS_C0,
+    X87_STATUS_C2, X87_STATUS_C3,
 };
 
 const BIAS: i32 = 16383;
@@ -209,7 +215,8 @@ fn overflow(neg: bool, p: u32, rc: u16) -> X87Ext {
 
 /// The value `sig * 2^(e - BIAS - 127)` (bit 127 of `sig` set; bits below the exact value folded
 /// into bit 0) rounded once to `p` significand bits with the rounding mode `rc`, in the extended
-/// exponent range (below it, a denormal: the bits are shifted out before the rounding).
+/// exponent range (below it, a denormal: the bits are shifted out before the rounding). A rounded
+/// or overflowing result raises the precision flag.
 fn round_pack(neg: bool, mut e: i32, mut sig: u128, p: u32, rc: u16) -> X87Ext {
     if e < 1 {
         sig = shift_right_sticky(sig, (1 - e).min(200) as u32);
@@ -218,6 +225,9 @@ fn round_pack(neg: bool, mut e: i32, mut sig: u128, p: u32, rc: u16) -> X87Ext {
     let drop = 128 - p;
     let mut kept = sig >> drop;
     let rest = sig & ((1u128 << drop) - 1);
+    if rest != 0 {
+        raise_precision();
+    }
     if rounds_up(rc, neg, kept & 1 != 0, rest, 1u128 << (drop - 1)) {
         kept += 1;
         if kept >> p != 0 {
@@ -226,6 +236,7 @@ fn round_pack(neg: bool, mut e: i32, mut sig: u128, p: u32, rc: u16) -> X87Ext {
         }
     }
     if e >= 0x7fff {
+        raise_precision();
         return overflow(neg, p, rc);
     }
     let sig64 = (kept << (64 - p)) as u64;
@@ -277,7 +288,8 @@ pub fn load32(bits: u32) -> X87Ext {
 }
 
 /// `x` rounded to a binary format of `frac` fraction bits and `width` exponent bits with the
-/// rounding mode `rc`, as its bits (`FSTP qword`/`FSTP dword`).
+/// rounding mode `rc`, as its bits (`FSTP qword`/`FSTP dword`). A rounded or overflowing number
+/// raises the precision flag.
 fn store_bits(x: X87Ext, frac: u32, width: u32, rc: u16) -> u64 {
     let u = unpack(x);
     let exp_max = (1u64 << width) - 1;
@@ -292,6 +304,7 @@ fn store_bits(x: X87Ext, frac: u32, width: u32, rc: u16) -> u64 {
         Kind::Finite { e, sig } => {
             let biased = e - BIAS + bias;
             if biased >= exp_max as i32 {
+                raise_precision();
                 return sign | overflow_bits(u.neg, frac, exp_max, rc);
             }
             let drop = if biased >= 1 {
@@ -302,6 +315,9 @@ fn store_bits(x: X87Ext, frac: u32, width: u32, rc: u16) -> u64 {
             let wide = u128::from(sig);
             let mut kept = (wide >> drop) as u64;
             let rest = wide & ((1u128 << drop) - 1);
+            if rest != 0 {
+                raise_precision();
+            }
             if rounds_up(rc, u.neg, kept & 1 != 0, rest, 1u128 << (drop - 1)) {
                 kept += 1;
             }
@@ -313,6 +329,7 @@ fn store_bits(x: X87Ext, frac: u32, width: u32, rc: u16) -> u64 {
                 kept
             };
             if bits >> frac >= exp_max {
+                raise_precision();
                 sign | overflow_bits(u.neg, frac, exp_max, rc)
             } else {
                 sign | bits
@@ -570,17 +587,20 @@ pub fn fld_constant(constant: X87Constant) -> X87Ext {
 }
 
 /// `|x|` rounded to an integer with `rc` (`x = sig * 2^(e - BIAS - 63)`, below 2^64), as an
-/// integer.
-fn integer_magnitude(neg: bool, e: i32, sig: u64, rc: u16) -> u128 {
+/// integer, and whether that rounded (`x` was not an integer).
+fn integer_magnitude(neg: bool, e: i32, sig: u64, rc: u16) -> (u128, bool) {
     let below = BIAS + 63 - e;
     if below <= 0 {
-        return u128::from(sig) << (-below).min(64) as u32;
+        return (u128::from(sig) << (-below).min(64) as u32, false);
     }
     let s = below.min(127) as u32;
     let wide = u128::from(sig);
     let kept = wide >> s;
     let rest = wide & ((1u128 << s) - 1);
-    kept + u128::from(rounds_up(rc, neg, kept & 1 != 0, rest, 1u128 << (s - 1)))
+    (
+        kept + u128::from(rounds_up(rc, neg, kept & 1 != 0, rest, 1u128 << (s - 1))),
+        rest != 0,
+    )
 }
 
 pub fn frndint(x: X87Ext) -> X87Ext {
@@ -590,7 +610,10 @@ pub fn frndint(x: X87Ext) -> X87Ext {
     }
     match u.kind {
         Kind::Finite { e, sig } if e < BIAS + 63 => {
-            let n = integer_magnitude(u.neg, e, sig, rounding());
+            let (n, inexact) = integer_magnitude(u.neg, e, sig, rounding());
+            if inexact {
+                raise_precision();
+            }
             if n == 0 {
                 return zero(u.neg);
             }
@@ -606,16 +629,16 @@ pub fn fistp64(x: X87Ext, word: u16) -> i64 {
     match u.kind {
         Kind::Zero => 0,
         Kind::Finite { e, sig } if e - BIAS <= 63 => {
-            let n = integer_magnitude(u.neg, e, sig, word & ROUNDING_CONTROL);
+            let (n, inexact) = integer_magnitude(u.neg, e, sig, word & ROUNDING_CONTROL);
             let limit = 1u128 << 63;
+            if n > limit || (n == limit && !u.neg) {
+                return i64::MIN;
+            }
+            if inexact {
+                raise_precision();
+            }
             if u.neg {
-                if n > limit {
-                    i64::MIN
-                } else {
-                    (n as i128).wrapping_neg() as i64
-                }
-            } else if n >= limit {
-                i64::MIN
+                (n as i128).wrapping_neg() as i64
             } else {
                 n as i64
             }
@@ -648,7 +671,7 @@ pub fn fscale(x: X87Ext, scale: X87Ext) -> X87Ext {
             let n = if es - BIAS >= 20 {
                 1 << 20
             } else {
-                integer_magnitude(false, es, ss, ROUNDING_CONTROL) as i32
+                integer_magnitude(false, es, ss, ROUNDING_CONTROL).0 as i32
             };
             let n = if us.neg { -n } else { n };
             round_pack(ux.neg, e + n, u128::from(sig) << 64, 64, rounding())
@@ -815,8 +838,9 @@ fn circular(x: X87Ext, u: Val, e: i32, sig: u64, which: Circular) -> X87Ext {
 }
 
 /// Below 2^-40 the sine and tangent are the operand and the cosine 1, at 64 bits (and no double
-/// could carry an operand below the double range).
+/// could carry an operand below the double range); inexact either way.
 fn tiny(x: X87Ext, which: Circular) -> X87Ext {
+    raise_precision();
     match which {
         Circular::Cos => load64(1.0),
         _ => canonical(x, unpack(x)),
@@ -832,8 +856,10 @@ fn reduced(e: i32, sig: u64) -> Option<(f64, u64)> {
     Some((r, k & 3))
 }
 
-/// The function `which` of `x` (sign in `u`) from its reduced argument `r` and `quadrant`.
+/// The function `which` of `x` (sign in `u`) from its reduced argument `r` and `quadrant`: an
+/// inexact result.
 fn of_reduced(u: Val, r: f64, quadrant: u64, which: Circular) -> X87Ext {
+    raise_precision();
     let magnitude = match which {
         Circular::Sin => match quadrant {
             0 => r.sin(),
@@ -933,6 +959,7 @@ pub fn fpatan(y: X87Ext, x: X87Ext) -> X87Ext {
     }
     match (uy.kind, ux.kind) {
         (Kind::Finite { e: ey, .. }, Kind::Finite { e: ex, .. }) => {
+            raise_precision();
             if ey - ex < -70 && !ux.neg {
                 // atan(y/x) is y/x to far below the last bit.
                 return divide(y, x, 64, ROUND_NEAREST);
@@ -970,7 +997,11 @@ pub fn fpatan(y: X87Ext, x: X87Ext) -> X87Ext {
                 }
                 _ => nearest64(w),
             };
-            load64(v(y, uy).atan2(v(x, ux)))
+            let angle = v(y, uy).atan2(v(x, ux));
+            if angle != 0.0 {
+                raise_precision();
+            }
+            load64(angle)
         }
     }
 }
@@ -984,6 +1015,11 @@ pub fn f2xm1(x: X87Ext) -> X87Ext {
         return x;
     }
     let v = nearest64(x);
+    // Every finite operand raises the precision flag, even -1 and 1 with their exact results,
+    // as the FPU does.
+    if let Kind::Finite { .. } = u.kind {
+        raise_precision();
+    }
     let (e, sig) = match u.kind {
         // Far below 1: x ln 2 to below the last bit.
         Kind::Finite { e, .. } if e < BIAS - 70 => {
@@ -991,7 +1027,7 @@ pub fn f2xm1(x: X87Ext) -> X87Ext {
         }
         Kind::Finite { e, sig } if v.fract() != 0.0 => (e, sig),
         // The integers (-1 and 1, the ends of the range, and those out of range) and the
-        // infinities: exact, as the double function gives them.
+        // infinities: the double function gives them.
         _ => return load64(v.exp2() - 1.0),
     };
     // t = x ln 2 and e^t - 1 by its series, both to about 100 bits (|t| < 0.7: 30 terms
@@ -1114,6 +1150,11 @@ pub fn fyl2x(y: X87Ext, x: X87Ext) -> X87Ext {
     if ux.neg && !matches!(ux.kind, Kind::Zero) {
         return indefinite();
     }
+    // The FPU raises the precision flag for a finite nonzero y and a finite x other than 1, even
+    // when x is a power of two and the result exact, and for nothing else.
+    let raised = x87_precision_flag()
+        || matches!(uy.kind, Kind::Finite { .. })
+            && matches!(ux.kind, Kind::Finite { e, sig } if (e, sig) != (BIAS, INTEGER_BIT));
     let l = match ux.kind {
         Kind::Zero => infinity(true),
         Kind::Finite { e, sig } => log2_of(e, sig),
@@ -1121,7 +1162,9 @@ pub fn fyl2x(y: X87Ext, x: X87Ext) -> X87Ext {
     };
     // y * log2(x): 0 * infinity (x 0 or infinity with y 0, or x 1 with y infinite) is invalid,
     // as `multiply` has it.
-    multiply(y, l, 64, ROUND_NEAREST)
+    let product = multiply(y, l, 64, ROUND_NEAREST);
+    x87_set_precision_flag(raised);
+    product
 }
 
 pub fn fyl2xp1(y: X87Ext, x: X87Ext) -> X87Ext {

@@ -1,17 +1,15 @@
 //! A `CSpeedTreeRT` with the guest state its loader, instance constructor and `Compute` read, for the
 //! test binaries that run those functions.
 
-use super::{crt_fixture, parse_error};
+use super::{crt_fixture, invalid_parameter_fixture, parse_error, printf_fixture};
 use engine_core::prelude::*;
 use engine_typed::speedtree::speedtreert::CSpeedTreeRT as Tree;
 
 pub const ALLOCATE: u32 = 0x00aa_3e40;
 pub const DEALLOCATE: u32 = 0x00aa_4060;
-pub const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 pub const CXX_THROW: u32 = 0x00ec_7894;
 pub const THROW_INFO: u32 = 0x0116_f904;
 pub const TREE_THROW_INFO: u32 = 0x0117_0384;
-pub const VSPRINTF: u32 = 0x00ec_6cc4;
 pub const MATRIX_COUNT: u32 = 0x011f_8d84;
 pub const ERROR: u32 = 0x011f_8ba4;
 pub const COPY_CHARS: u32 = 0x0044_ccd0;
@@ -22,6 +20,18 @@ pub const ONE: u32 = 0x3f80_0000;
 pub const HALF: u32 = 0x3f00_0000;
 pub const THIRD: u32 = 0x3eaa_aaab;
 pub const TENTH: u32 = 0x3dcc_cccd;
+/// The formats `LoadTree`'s file errors and its catch blocks give `IdvFormatString`.
+const LOAD_TREE_FORMATS: [u32; 7] = [
+    0x010a_48f8,
+    0x010a_4920,
+    0x010a_4a30,
+    0x010a_4a6c,
+    0x010a_4a8c,
+    0x010a_4aac,
+    0x010a_4acc,
+];
+/// Where the FLS getter [`thread_data`] registers stands.
+const FLS_GETTER: u32 = 0x0e7f_0000;
 
 pub fn ret(eax: u32) -> Ret {
     Ret {
@@ -35,7 +45,6 @@ pub fn ret(eax: u32) -> Ret {
 /// and `GetLastError` and `SetLastError` keep the last error. Without a block, `__calloc_crt`
 /// (`00ed0d24`) has no memory for a new one, so the thread has no data (0).
 pub fn thread_data(e: &mut Engine, block: u32) {
-    const FLS_GETTER: u32 = 0x0e7f_0000;
     e.map(0x011c_1000, 0x1000);
     e.register(0x00fd_f094, |_, _| ret(0));
     e.register(0x00fd_f1dc, |_, _| ret(0));
@@ -44,6 +53,17 @@ pub fn thread_data(e: &mut Engine, block: u32) {
     if block == 0 {
         e.register(0x00ed_0d24, |_, _| ret(0));
     }
+}
+
+/// The thread's data block: the one [`thread_data`] gave, else a new one (the CRT's 0x214 bytes).
+fn thread_block(e: &mut Engine) -> u32 {
+    let ptd = e.call(FLS_GETTER, &[]).u32();
+    if ptd != 0 {
+        return ptd;
+    }
+    let ptd = block(e, 0x214, &[]);
+    thread_data(e, ptd);
+    ptd
 }
 
 pub fn stub(e: &mut Engine, address: u32, result: u32) {
@@ -111,8 +131,9 @@ pub fn world(e: &mut Engine) {
     e.mem.set_u32(ERROR + 0x18, 15);
     e.mem.set_u16(MATRIX_COUNT, 4);
     e.register_double(ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(1))));
-    stubs(e, &[DEALLOCATE, INVALID_PARAMETER, 0x00aa_7830]);
+    stubs(e, &[DEALLOCATE, 0x00aa_7830]);
     thread_data(e, 0);
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| ret(0));
     e.register_double(COPY_CHARS, |e, a| {
         let bytes = e.mem.bytes(a[2], a[3]);
         e.mem.write(a[0], &bytes);
@@ -239,8 +260,7 @@ pub fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     for index in 0..128 {
         e.mem.set_f32(0x011f_8f20 + 4 * index, 0.378_192);
     }
-    let ptd = block(e, 0x40, &[]);
-    thread_data(e, ptd);
+    thread_block(e);
     crt_fixture::install_clock(e, |_| 1000);
     e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     e.register_double(0x00ec_7ce3, |e, a| {
@@ -441,13 +461,16 @@ pub fn throw_world(e: &mut Engine, typed: bool) {
         Ret::default()
     });
     stub(e, 0x0064_df10, 0);
-    e.register_double(VSPRINTF, move |e, a| {
-        let text: &[u8] = if typed {
-            b"file error from tree loader"
-        } else {
-            b"file error"
-        };
-        e.mem.set_cstr(a[0], text);
-        ret(u32::try_from(text.len()).unwrap())
-    });
+    // `vsprintf` runs (the CRT's) in the thread's data block, over formats that are the message
+    // itself.
+    let ptd = thread_block(e);
+    printf_fixture::install_printf(e, ptd);
+    let text: &[u8] = if typed {
+        b"file error from tree loader"
+    } else {
+        b"file error"
+    };
+    for format in LOAD_TREE_FORMATS {
+        e.mem.set_cstr(format, text);
+    }
 }

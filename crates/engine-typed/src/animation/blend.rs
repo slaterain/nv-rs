@@ -141,19 +141,23 @@ pub fn store_single_value(
     }
     let rotation = transform.addr().wrapping_add(ROTATE);
     if f32::from_bits(e.mem.u32(rotation.wrapping_add(4))) != UNSET {
-        e.with_stack(16, |e, copy| {
-            for word in 0..4u32 {
-                let value = e.mem.u32(rotation.wrapping_add(4 * word));
-                e.mem.set_u32(copy.addr().wrapping_add(4 * word), value);
-            }
-            typed_call!(FAMILY, 0x00a3_8560, normalize(e, copy));
-            for word in 0..4u32 {
-                let value = e.mem.u32(copy.addr().wrapping_add(4 * word));
-                e.mem.set_u32(rotation.wrapping_add(4 * word), value);
-            }
-        });
+        normalize_copy(e, rotation);
     }
     true
+}
+
+pub(super) fn normalize_copy(e: &mut Engine, rotation: u32) {
+    e.with_stack(16, |e, copy| {
+        for word in 0..4u32 {
+            let value = e.mem.u32(rotation.wrapping_add(4 * word));
+            e.mem.set_u32(copy.addr().wrapping_add(4 * word), value);
+        }
+        typed_call!(FAMILY, 0x00a3_8560, normalize(e, copy));
+        for word in 0..4u32 {
+            let value = e.mem.u32(copy.addr().wrapping_add(4 * word));
+            e.mem.set_u32(rotation.wrapping_add(4 * word), value);
+        }
+    });
 }
 
 /// [`normalize`] at precision `R`.

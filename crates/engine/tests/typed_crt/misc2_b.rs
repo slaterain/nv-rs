@@ -4,8 +4,9 @@
 //!
 //! What stands in, besides the glue's world: `__calloc_crt` (answering [`ANSWERS`]`+4`), and for
 //! `_commit` `EnterCriticalSection` (closing the handle whose lock `___lock_fhandle`, the crt
-//! family's, enters when the case says), `FlushFileBuffers` and `GetLastError`; `_strtod_l` answers
-//! a double made of its words. The thread's data is [`world`]'s, or none. The error
+//! family's, enters when the case says), `FlushFileBuffers` and `GetLastError`; `_strtod_l`
+//! runs as the family's, over [`text_arith`'s](super::text_arith::locales) locale. The thread's
+//! data is [`world`]'s, or none. The error
 //! table is the test's own: a short text, a null entry (`strcpy_s` refuses it), a text longer than
 //! `strerror`'s buffer, and the "unknown" entry, with a word before the table for a negative
 //! count.
@@ -88,26 +89,30 @@ fn strerror() {
         .assert_same();
 }
 
-/// The words `_strtod_l` is handed, through the double it answers.
+/// A text `strtod` reads a number from.
+const NUMBER: u32 = PAGE + 0x400;
+/// The locale's `lconv`, and its decimal point's text after it.
+const LCONV: u32 = PAGE + 0x500;
+
+/// `strtod` of no text, a text that is no number, one that is, and an unmapped address, with no end
+/// pointer, one that can be written and ones that can't (the end is written first, the text read
+/// after, so either stops the run).
 #[test]
 fn strtod() {
     Diff::new(entry!(0x00ec_df2d, misc2::strtod(u32, u32) -> f64))
         .common()
         .inputs(&[
-            Input::Of(&[0, PAGE + 0x10, 0xffff_ffff]),
-            Input::Of(&[0, 7, 0x8000_0000]),
+            Input::Of(&[0, PAGE + 0x10, NUMBER, 0xffff_ffff]),
+            Input::Of(&[0, OUT + 0x1f0, 7, 0x8000_0000]),
         ])
+        .expect_stops(|case| case.word(0) == 0xffff_ffff || matches!(case.word(1), 7 | 0x8000_0000))
         .setup(|e, case| {
             glue_world(e);
-            e.register(0x00ec_de0e, |e, a| {
-                for w in a.iter().take(3) {
-                    log(e, 0xde0e, *w);
-                }
-                Ret {
-                    st0: f64::from(a[0]) - f64::from(a[1]) / 2.0,
-                    ..Ret::default()
-                }
-            });
+            super::text_arith::locales(e, 3);
+            e.mem.write(NUMBER, b"  -12.5e1x\0");
+            e.mem.set_u32(super::text_arith::INFO + 0xbc, LCONV);
+            e.mem.set_u32(LCONV, LCONV + 0x10);
+            e.mem.write(LCONV + 0x10, b".\0");
             case.words()
         })
         .run()

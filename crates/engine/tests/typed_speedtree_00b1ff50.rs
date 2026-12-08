@@ -1,11 +1,15 @@
 //! Differential coverage for the frond vector operations and the branch-pointer sort.
 //! Fixtures own real checked-iterator proxies and heap storage, with string ownership and
 //! guide/vertex copies exercised through their implementations.
-//! Stand-ins cover invalid-parameter reporting, nonreturning errors and allocation-limit probes.
-//! No converted address is stood in. Both thread control words compare payloads bit for bit.
+//! Stand-ins cover the invalid-parameter report's handler (a counter), nonreturning errors and
+//! allocation-limit probes. No converted address is stood in. Both thread control words compare
+//! payloads bit for bit.
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, branch_sort, frond_vectors};
@@ -14,7 +18,6 @@ use engine_typed::{crt, forms};
 const LOG: u32 = 0x0300_0000;
 const NEW: u32 = 0x0040_1000;
 const PROXY: u32 = 0x0044_d670;
-const INVALID: u32 = 0x00ec_7c56;
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -27,7 +30,7 @@ fn world(e: &mut Engine) {
     e.map(LOG, 0x1000);
     e.map(0x0101_7000, 0x1000);
     e.mem.set_u32(0x0101_73f0, u32::MAX);
-    e.register(INVALID, |e, _| {
+    invalid_parameter_fixture::install_invalid_parameter(e, |e, _| {
         let count = e.mem.u32(LOG);
         e.mem.set_u32(LOG, count + 1);
         Ret::default()

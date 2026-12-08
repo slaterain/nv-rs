@@ -45,8 +45,9 @@ trait SpeedtreeCases {
 
 impl SpeedtreeCases for Diff {
     fn speedtree(self) -> Diff {
+        // `atof` and `atol` stand in (`spline_world`), so the C runtime's members go by address.
         self.family(&SPEEDTREE)
-            .family(&CRT)
+            .goes_by_address(&(CRT.funcs)().iter().map(|f| f.0).collect::<Vec<_>>())
             .family(&FORMS)
             .family(&leaf::LEAVES)
             // The Forms natives inline these string and allocator members.
@@ -62,7 +63,7 @@ impl SpeedtreeCases for Diff {
                 0x0065_f7f0,
                 0x0068_15c0,
                 0x0082_5c00,
-                // The native CRT sqrt answers its dispatcher and body in place.
+                // The CRT sqrt's dispatcher and body, which its native answers in place.
                 0x00ed_27c5,
                 0x00ec_605d,
             ])
@@ -812,6 +813,45 @@ fn fixture_string_data(e: &Engine, string: u32) -> u32 {
     }
 }
 
+/// The C locale that `isspace` and `sscanf` (natives of the CRT family) read: `_pctype`
+/// (`011c23e8`) and the locale info's ctype table, one table with the C locale's white space,
+/// digits, letters and hex digits and no lead bytes; `__locale_changed` 0; and the thread's locale
+/// and multibyte infos, which are the global ones (`011c23f8`, `011c2218`), so `_LocaleUpdate`
+/// updates neither.
+fn c_locale(e: &mut Engine) {
+    e.map(0x011c_2000, 0x1000);
+    e.map(0x0126_f000, 0x1000);
+    let table = e.mem.alloc(0x200);
+    for c in 0..=255u8 {
+        let mut bits = 0u16;
+        if c.is_ascii_uppercase() {
+            bits |= 1;
+        }
+        if c.is_ascii_lowercase() {
+            bits |= 2;
+        }
+        if c.is_ascii_digit() {
+            bits |= 4;
+        }
+        if c == b' ' || (9..=13).contains(&c) {
+            bits |= 8;
+        }
+        if c.is_ascii_hexdigit() {
+            bits |= 0x80;
+        }
+        e.mem.set_u16(table + 2 * u32::from(c), bits);
+    }
+    e.mem.set_u32(0x011c_23e8, table);
+    e.mem.set_u32(0x0126_fdf4, 0);
+    let info = e.mem.alloc(0x100);
+    e.mem.set_u32(info + 0xac, 1);
+    e.mem.set_u32(info + 0xc8, table);
+    e.mem.set_u32(THREAD_DATA + 0x6c, info);
+    e.mem.set_u32(0x011c_23f8, info);
+    e.mem.set_u32(THREAD_DATA + 0x68, 0);
+    e.mem.set_u32(0x011c_2218, 0);
+}
+
 fn spline_world(e: &mut Engine) {
     random_world(e);
     for page in [0x0101_9000, 0x010a_3000] {
@@ -846,18 +886,7 @@ fn spline_world(e: &mut Engine) {
     e.register(0x0065_78e0, push_back_float);
     e.register(0x00aa_7830, |_, _| Ret::default());
     e.register(ONEXIT, |_, a| ret(a[0]));
-    e.register(0x00ec_8965, |_, a| {
-        ret(u32::from(matches!(a[0], 9..=13 | 32)))
-    });
-    e.register(0x00ec_a4a6, |e, a| {
-        let text = e.mem.cstr(a[0]);
-        let end = text
-            .iter()
-            .position(u8::is_ascii_whitespace)
-            .unwrap_or(text.len());
-        e.mem.set_cstr(a[2], &text[..end]);
-        ret(1)
-    });
+    c_locale(e);
     e.register(0x00ec_a573, |e, a| {
         let text = e.mem.cstr(a[0]);
         ret_f(String::from_utf8_lossy(&text).parse().unwrap_or(0.0))

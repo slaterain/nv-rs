@@ -1,6 +1,7 @@
 //! The C runtime's start-up and exit, and its errors: `atexit` and the exit path (`doexit`,
-//! `__exit`, `_amsg_exit`, `___crtExitProcess`), the invalid-parameter report, `_doserrno` and
-//! the Windows error table, the stack probe, the vector destructor iterator and `_time64` (LIBCMT's
+//! `__exit`, `_amsg_exit`, `___crtExitProcess`), the invalid-parameter report and
+//! `_invalid_parameter_noinfo`, `_doserrno` and the Windows error table, the stack probe, the
+//! vector destructor iterator and `_time64` (LIBCMT's
 //! `crt0dat.c`, `onexit.c`, `invarg.c`, `dosmap.c`, `time64.c`). `_dosmaperr`, `operator new` and
 //! `__freea` are `crt_c.rs`, `crt_a.rs` and `crt_e.rs`'s.
 //!
@@ -20,8 +21,7 @@
 use super::{low_byte, low_word, math, signed, unsigned, FAMILY};
 use engine_core::{args, entry, typed_call, AbiFn, Engine, Ptr};
 
-/// `__onexit` (`00ec6553`), `_msize` (`00ecd31f`) and `__realloc_crt` (`00ed0d70`), cdecl.
-const ONEXIT: u32 = 0x00ec_6553;
+/// `_msize` (`00ecd31f`) and `__realloc_crt` (`00ed0d70`), cdecl.
 const MSIZE: u32 = 0x00ec_d31f;
 const REALLOC_CRT: u32 = 0x00ed_0d70;
 /// The start and the end (one past the last word) of the table of exit functions, both kept
@@ -154,7 +154,11 @@ pub fn onexit_nolock(e: &mut Engine, function: u32) -> u32 {
 /// `_atexit`, cdecl, a function: `__onexit(function)`, and 0 when that answers it (nonzero), -1
 /// when it answers 0.
 pub fn atexit(e: &mut Engine, function: Ptr) -> i32 {
-    let stored = e.call(ONEXIT, &args![function.addr()]).u32();
+    let stored = typed_call!(
+        FAMILY,
+        0x00ec_6553,
+        super::exit_heap::onexit(e, function.addr())
+    );
     if stored != 0 {
         0
     } else {
@@ -188,6 +192,16 @@ pub fn fn_00ec7c30(
     e.call(
         INVOKE_WATSON,
         &args![expression, function, file, line, reserved],
+    );
+}
+
+// Typed from 00ec7c56
+/// `_invalid_parameter_noinfo`, cdecl, no arguments: the invalid-parameter report with five zeros.
+pub fn invalid_parameter_noinfo(e: &mut Engine) {
+    typed_call!(
+        FAMILY,
+        0x00ec_7c30,
+        fn_00ec7c30(e, 0u32, 0u32, 0u32, 0u32, 0u32)
     );
 }
 
@@ -429,6 +443,7 @@ pub(crate) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ec_6468, onexit_nolock(u32) -> u32),
         entry!(0x00ec_658f, atexit(Ptr) -> i32),
         entry!(0x00ec_7c30, fn_00ec7c30(u32, u32, u32, u32, u32)),
+        entry!(0x00ec_7c56, invalid_parameter_noinfo()),
         entry!(0x00ec_85a1, get_errno_from_oserr(u32) -> u32),
         entry!(0x00ec_85f6, doserrno() -> Ptr),
         entry!(0x00ec_8660, alloca_probe(u32, u32) -> u32),

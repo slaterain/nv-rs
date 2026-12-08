@@ -207,7 +207,7 @@ pub fn bs_anim_notes_link_object(e: &mut Engine, this: Ptr, stream: Ptr) {
 /// body (`fn_00a44970`), then the sized delete of 0x10 bytes when bit 0 of
 /// `flags` is set. Answers `this`.
 pub fn bs_anim_notes_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    fn_00a44970(e, this);
+    e.call(0x00a4_4970, &args![this]);
     if flags & 1 != 0 {
         e.call(SIZED_DELETE, &args![this, BS_ANIM_NOTES_SIZE]);
     }

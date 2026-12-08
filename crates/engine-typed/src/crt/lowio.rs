@@ -1,14 +1,15 @@
 //! The C runtime's low-level file handles (LIBCMT osfinfo.c, lseek.c, lseeki64.c, isatty.c,
-//! close.c, write.c, open.c): the handle table `__pioinfo` (`01270960`, 64 pointers to blocks of
+//! close.c, write.c, open.c and their wide builds): the handle table `__pioinfo` (`01270960`, 64 pointers to blocks of
 //! 32 `ioinfo` entries of 0x40 bytes: `osfhnd` +0, `osfile` +4, `pipech` +5, `lockinitflag` +8, the
 //! entry's critical section +0xc, the text mode and Unicode bits +0x24) with `_nhandle`
 //! (`0127094c`), and what opens, seeks, writes and closes through it. A handle's entry is found as
 //! the exe finds it: the block by the handle shifted right by 5 (signed), the entry by its low five
-//! bits, with no range check.
+//! bits, with no range check. The wide opens (`_wsopen_s`, `_wsopen_helper` and the wide
+//! `__tsopen_nolock`) are the narrow ones' instructions with `CreateFileW` and a 16-bit Ctrl-Z test.
 //!
-//! The SEH frames of `_lseeki64`, `_close`, `_write`, `__lock_fhandle`, `_alloc_osfhnd` and
-//! `__sopen_helper` are not kept. `_lseeki64`, `_close`, `_write` and `__sopen_helper` call their
-//! `__finally` blocks (natives in `glue`) on the way out, as the exe does; those of
+//! The SEH frames of `_lseeki64`, `_close`, `_write`, `__lock_fhandle`, `_alloc_osfhnd`,
+//! `__sopen_helper` and `_wsopen_helper` are not kept. `_lseeki64`, `_close`, `_write` and the open
+//! helpers call their `__finally` blocks (natives in `glue`) on the way out, as the exe does; those of
 //! `__lock_fhandle` and `_alloc_osfhnd` run inline, as their translations run them.
 
 use super::{low_byte, signed, unsigned, FAMILY};
@@ -24,12 +25,7 @@ const UMASK: u32 = 0x0126_fdb8;
 const INVOKE_WATSON: u32 = 0x00ec_7b08;
 /// `__calloc_crt` (`00ed0d24`, cdecl: count, size).
 const CALLOC_CRT: u32 = 0x00ed_0d24;
-/// `_write_nolock` (`00edc010`), `_read_nolock` (`00edc94a`), both cdecl: handle, buffer, count;
-/// `_chsize_nolock` (`00ee5fc4`, cdecl: handle, 64-bit size) and `_get_fmode` (`00ee6236`, cdecl:
-/// the address of a word).
-const WRITE_NOLOCK: u32 = 0x00ed_c010;
-const READ_NOLOCK: u32 = 0x00ed_c94a;
-const CHSIZE_NOLOCK: u32 = 0x00ee_5fc4;
+/// `_get_fmode` (`00ee6236`, cdecl: the address of a word).
 const GET_FMODE: u32 = 0x00ee_6236;
 
 /// The Windows imports this layer calls (import slots). `__tsopen_nolock` reads `CreateFileA`'s
@@ -40,6 +36,7 @@ const IMPORT_ENTER_CRITICAL_SECTION: u32 = 0x00fd_f05c;
 const IMPORT_LEAVE_CRITICAL_SECTION: u32 = 0x00fd_f100;
 const IMPORT_CLOSE_HANDLE: u32 = 0x00fd_f07c;
 const IMPORT_CREATE_FILE_A: u32 = 0x00fd_f088;
+const IMPORT_CREATE_FILE_W: u32 = 0x00fd_f214;
 const IMPORT_GET_FILE_TYPE: u32 = 0x00fd_f200;
 const IMPORT_SET_STD_HANDLE: u32 = 0x00fd_f224;
 const IMPORT_SET_FILE_POINTER: u32 = 0x00fd_f240;
@@ -60,7 +57,7 @@ const SPIN: u32 = 0xfa0;
 
 /// The `ioinfo` entry of a handle.
 #[inline(always)]
-fn ioinfo(e: &Engine, handle: u32) -> u32 {
+pub(super) fn ioinfo(e: &Engine, handle: u32) -> u32 {
     let block = e
         .mem
         .u32(PIOINFO.wrapping_add(unsigned(signed(handle) >> 5).wrapping_mul(4)));
@@ -69,7 +66,7 @@ fn ioinfo(e: &Engine, handle: u32) -> u32 {
 
 /// A handle inside the table: not negative and below `_nhandle`.
 #[inline(always)]
-fn in_range(e: &Engine, handle: u32) -> bool {
+pub(super) fn in_range(e: &Engine, handle: u32) -> bool {
     signed(handle) >= 0 && handle < e.mem.u32(NHANDLE)
 }
 
@@ -529,7 +526,11 @@ pub fn write(e: &mut Engine, handle: u32, buffer: Ptr, count: u32) -> i32 {
     }
     let _: u32 = typed_call!(FAMILY, 0x00ee_2ebc, lock_fhandle(e, handle));
     let result = if is_open(e, handle) {
-        e.call(WRITE_NOLOCK, &args![handle, buffer, count]).i32()
+        typed_call!(
+            FAMILY,
+            0x00ed_c010,
+            super::write::write_nolock(e, handle, buffer, count)
+        )
     } else {
         set_errno(e, EBADF);
         set_doserrno(e, 0);
@@ -550,22 +551,33 @@ enum Step {
 
 /// What `__tsopen_nolock` keeps for its steps after the open: the address of the result handle
 /// (each step reads the handle from there, as the exe does), the path, the share mode, the
-/// `SECURITY_ATTRIBUTES` and the attributes.
+/// `SECURITY_ATTRIBUTES`, the attributes, and whether it is the wide build.
 struct Open {
     handle_out: u32,
     path: u32,
     share: u32,
     security: u32,
     attributes: u32,
+    wide: bool,
 }
 
 impl Open {
+    /// The import slot of `CreateFileW` for the wide build, `CreateFileA` for the narrow one.
+    fn create_file_slot(&self) -> u32 {
+        if self.wide {
+            IMPORT_CREATE_FILE_W
+        } else {
+            IMPORT_CREATE_FILE_A
+        }
+    }
+
     /// The handle the result holds.
     fn handle(&self, e: &Engine) -> u32 {
         e.mem.u32(self.handle_out)
     }
 
-    /// `CreateFileA` (`function`: the import table's word or its slot) with this open's path,
+    /// `CreateFileA` or `CreateFileW` (`function`: the import table's word or its slot) with this
+    /// open's path,
     /// share mode, security and attributes.
     fn create(&self, e: &mut Engine, function: u32, access: u32, creation: u32) -> u32 {
         e.call(
@@ -609,8 +621,9 @@ impl Open {
 /// A trailing Ctrl-Z (0x1a) cut off a text file opened read-write: a seek to the last byte
 /// (`_lseek_nolock(-1, SEEK_END)`; a failure other than `ERROR_NEGATIVE_SEEK` in `_doserrno`
 /// fails, that one skips the rest), the byte read (`_read_nolock`, 1 byte, into a local whose
-/// first byte is 0), the file cut there when the read answers 0 with the byte 0x1a
-/// (`_chsize_nolock` with the position sign-extended), and a seek back to 0.
+/// first byte is 0; the wide build zeroes the whole word and tests its low 16 bits), the file cut
+/// there when the read answers 0 with 0x1a (`_chsize_nolock` with the position sign-extended), and
+/// a seek back to 0.
 fn cut_ctrl_z(e: &mut Engine, open: &Open) -> Step {
     let end = open.seek(e, NONE, 2);
     if end == NONE {
@@ -622,15 +635,33 @@ fn cut_ctrl_z(e: &mut Engine, open: &Open) -> Step {
         };
     }
     let (read, last) = e.with_stack(4, |e, byte| {
-        e.mem.set_u8(byte.addr(), 0);
+        if open.wide {
+            e.mem.set_u32(byte.addr(), 0);
+        } else {
+            e.mem.set_u8(byte.addr(), 0);
+        }
         let handle = open.handle(e);
-        let read = e.call(READ_NOLOCK, &args![handle, byte, 1u32]).u32();
-        (read, e.mem.u8(byte.addr()))
+        let read: i32 = typed_call!(
+            FAMILY,
+            0x00ed_c94a,
+            super::stdio_b::read_nolock(e, handle, byte, 1u32)
+        );
+        let last = if open.wide {
+            e.mem.u16(byte.addr())
+        } else {
+            u16::from(e.mem.u8(byte.addr()))
+        };
+        (unsigned(read), last)
     });
     if read == 0 && last == 0x1a {
         let high = if signed(end) < 0 { NONE } else { 0 };
         let handle = open.handle(e);
-        if e.call(CHSIZE_NOLOCK, &args![handle, end, high]).u32() == NONE {
+        let cut: u32 = typed_call!(
+            FAMILY,
+            0x00ee_5fc4,
+            super::files::chsize_nolock(e, handle, end, high)
+        );
+        if cut == NONE {
             return Step::Failed;
         }
     }
@@ -685,7 +716,12 @@ fn read_mark(e: &mut Engine, open: &Open, encoding: &mut u8) -> Step {
     e.with_stack(4, |e, buffer| {
         e.mem.set_u32(buffer.addr(), 0);
         let handle = open.handle(e);
-        let read = e.call(READ_NOLOCK, &args![handle, buffer, 3u32]).u32();
+        let read: i32 = typed_call!(
+            FAMILY,
+            0x00ed_c94a,
+            super::stdio_b::read_nolock(e, handle, buffer, 3u32)
+        );
+        let read = unsigned(read);
         if read == NONE {
             return Step::Failed;
         }
@@ -788,6 +824,35 @@ pub fn tsopen_nolock(
             share,
             mode,
             security.addr(),
+            false,
+        )
+    })
+}
+
+// Typed from 00ee50ef
+/// The wide `__tsopen_nolock` (`_wsopen_helper`'s), the same words as [`tsopen_nolock`] with a wide
+/// path: its instructions are the narrow one's but for `CreateFileW` in both opens and the reopen,
+/// and the Ctrl-Z test, which reads the last character into a zeroed word and tests 16 bits of it.
+pub fn wtsopen_nolock(
+    e: &mut Engine,
+    handle_out: Ptr,
+    unlock_flag: Ptr,
+    path: Ptr,
+    flags: u32,
+    share: u32,
+    mode: u32,
+) -> u32 {
+    e.with_stack(0xc, |e, security| {
+        tsopen_body(
+            e,
+            handle_out.addr(),
+            unlock_flag.addr(),
+            path.addr(),
+            flags,
+            share,
+            mode,
+            security.addr(),
+            true,
         )
     })
 }
@@ -801,7 +866,7 @@ fn open_invalid(e: &mut Engine, handle_out: u32) -> u32 {
     EINVAL
 }
 
-/// `__tsopen_nolock` with its `SECURITY_ATTRIBUTES` local.
+/// `__tsopen_nolock` with its `SECURITY_ATTRIBUTES` local, narrow or wide.
 #[allow(clippy::too_many_arguments)]
 fn tsopen_body(
     e: &mut Engine,
@@ -812,6 +877,7 @@ fn tsopen_body(
     share: u32,
     mode: u32,
     security: u32,
+    wide: bool,
 ) -> u32 {
     let mut flags = flags;
     let mut encoding: u8 = 0;
@@ -886,15 +952,16 @@ fn tsopen_body(
         set_errno(e, EMFILE);
         return errno_value(e);
     }
-    let create_file = e.mem.u32(IMPORT_CREATE_FILE_A);
-    e.mem.set_u32(unlock_flag, 1);
     let open = Open {
         handle_out,
         path,
         share: share_mode,
         security,
         attributes,
+        wide,
     };
+    let create_file = e.mem.u32(open.create_file_slot());
+    e.mem.set_u32(unlock_flag, 1);
     let mut os_handle = open.create(e, create_file, access, creation);
     if os_handle == NONE && access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         access &= 0x7fff_ffff;
@@ -977,7 +1044,7 @@ fn tsopen_body(
     }
     if access & 0xc000_0000 == 0xc000_0000 && flags & 1 != 0 {
         e.call(IMPORT_CLOSE_HANDLE, &args![os_handle]);
-        let reopened = open.create(e, IMPORT_CREATE_FILE_A, access & 0x7fff_ffff, 3);
+        let reopened = open.create(e, open.create_file_slot(), access & 0x7fff_ffff, 3);
         if reopened == NONE {
             let error = last_error(e);
             dosmaperr(e, error);
@@ -998,15 +1065,15 @@ fn helper_invalid(e: &mut Engine) -> u32 {
     EINVAL
 }
 
-// Typed from 00ee383c
-/// `__sopen_helper`, cdecl: path, open flags, share flag, permission mode, the address of the
-/// result handle, a "secure" flag. A null result pointer, or (the result set to -1) a null path,
-/// or with the secure flag a mode with bits other than read and write (0x180) gives `EINVAL` with
-/// the invalid-parameter report and answers 0x16. Otherwise `__tsopen_nolock` (the result pointer
-/// in `EAX`, an unlock flag in a local) answers. The `__finally` block (`00ee38da`) then unlocks
+/// `__sopen_helper` or `_wsopen_helper`, cdecl: path, open flags, share flag, permission mode, the
+/// address of the result handle, a "secure" flag. A null result pointer, or (the result set to -1)
+/// a null path, or with the secure flag a mode with bits other than read and write (0x180) gives
+/// `EINVAL` with the invalid-parameter report and answers 0x16. Otherwise `__tsopen_nolock` (the
+/// result pointer in `EAX`, an unlock flag in a local) answers. The `__finally` block then unlocks
 /// the handle when it set the flag, its `FOPEN` cleared first when the open failed, and a failed
 /// open leaves -1 in the result.
-pub fn sopen_helper(
+#[allow(clippy::too_many_arguments)]
+fn open_helper(
     e: &mut Engine,
     path: Ptr,
     flags: u32,
@@ -1014,6 +1081,7 @@ pub fn sopen_helper(
     mode: u32,
     handle_out: Ptr,
     secure: u32,
+    wide: bool,
 ) -> u32 {
     if handle_out.addr() == 0 {
         return helper_invalid(e);
@@ -1024,22 +1092,68 @@ pub fn sopen_helper(
     }
     let (result, unlock) = e.with_stack(4, |e, flag| {
         e.mem.set_u32(flag.addr(), 0);
-        let result: u32 = typed_call!(
-            FAMILY,
-            0x00ee_311d,
-            tsopen_nolock(e, handle_out, flag, path, flags, share, mode)
-        );
+        let result: u32 = if wide {
+            typed_call!(
+                FAMILY,
+                0x00ee_50ef,
+                wtsopen_nolock(e, handle_out, flag, path, flags, share, mode)
+            )
+        } else {
+            typed_call!(
+                FAMILY,
+                0x00ee_311d,
+                tsopen_nolock(e, handle_out, flag, path, flags, share, mode)
+            )
+        };
         (result, e.mem.u32(flag.addr()))
     });
-    typed_call!(
-        FAMILY,
-        0x00ee_38da,
-        super::glue::sopen_helper_finally(e, unlock, result, handle_out.addr())
-    );
+    if wide {
+        typed_call!(
+            FAMILY,
+            0x00ee_58ad,
+            super::glue::wsopen_helper_finally(e, unlock, result, handle_out.addr())
+        );
+    } else {
+        typed_call!(
+            FAMILY,
+            0x00ee_38da,
+            super::glue::sopen_helper_finally(e, unlock, result, handle_out.addr())
+        );
+    }
     if result != 0 {
         e.mem.set_u32(handle_out.addr(), NONE);
     }
     result
+}
+
+// Typed from 00ee383c
+/// `__sopen_helper`: [`open_helper`] with the narrow `__tsopen_nolock` and its `__finally` block
+/// (`00ee38da`).
+pub fn sopen_helper(
+    e: &mut Engine,
+    path: Ptr,
+    flags: u32,
+    share: u32,
+    mode: u32,
+    handle_out: Ptr,
+    secure: u32,
+) -> u32 {
+    open_helper(e, path, flags, share, mode, handle_out, secure, false)
+}
+
+// Typed from 00ee580f
+/// `_wsopen_helper`: [`open_helper`] with the wide `__tsopen_nolock` (`00ee50ef`) and its own
+/// `__finally` block (`00ee58ad`).
+pub fn wsopen_helper(
+    e: &mut Engine,
+    path: Ptr,
+    flags: u32,
+    share: u32,
+    mode: u32,
+    handle_out: Ptr,
+    secure: u32,
+) -> u32 {
+    open_helper(e, path, flags, share, mode, handle_out, secure, true)
 }
 
 // Typed from 00ee3908
@@ -1057,5 +1171,22 @@ pub fn sopen_s(
         FAMILY,
         0x00ee_383c,
         sopen_helper(e, path, flags, share, mode, handle_out, 1u32)
+    )
+}
+
+// Typed from 00ee58db
+/// `_wsopen_s`, the same words with a wide path: `_wsopen_helper` with the secure flag set.
+pub fn wsopen_s(
+    e: &mut Engine,
+    handle_out: Ptr,
+    path: Ptr,
+    flags: u32,
+    share: u32,
+    mode: u32,
+) -> u32 {
+    typed_call!(
+        FAMILY,
+        0x00ee_580f,
+        wsopen_helper(e, path, flags, share, mode, handle_out, 1u32)
     )
 }

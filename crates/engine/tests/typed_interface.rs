@@ -5657,8 +5657,8 @@ fn scan_ident_before(text: &str, at: usize) -> (&str, usize) {
 }
 
 /// Uses of a slot's or a vtable's word that compare nothing (file, line): the downward pass's census
-/// key and its log line, the RTTI locator before a vtable, and the render probe's record of the
-/// `OnVisible` slot's word.
+/// key and its log line, the RTTI locator before a vtable (`FindCompleteObject`'s and
+/// `__RTDynamicCast`'s), and the render probe's record of the `OnVisible` slot's word.
 const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
     (
         "process/bones.rs",
@@ -5667,6 +5667,10 @@ const SLOT_WORDS_NOT_COMPARED: &[(&str, &str)] = &[
     ("process/bones.rs", "slot_target(e, object, SLOT_DOWNWARD),"),
     (
         "crt/string.rs",
+        "let locator = e.mem.u32(vtable.wrapping_sub(4));",
+    ),
+    (
+        "crt/rtti.rs",
         "let locator = e.mem.u32(vtable.wrapping_sub(4));",
     ),
     ("culling/probe.rs", "target,"),
@@ -6687,6 +6691,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
         (0x0040_69d4, "magic"),
+        (0x0082_36fd, "magic"),
         (0x00b5_cd2a, "scene_node"),
         (0x0059_3fbc, "scripts"),
         (0x0059_49d4, "scripts"),

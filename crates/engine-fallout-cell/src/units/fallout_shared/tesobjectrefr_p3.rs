@@ -151,7 +151,7 @@ pub fn fn_0056a860(e: &mut Engine, this: Ptr) -> bool {
 pub fn fn_0056a880(e: &mut Engine, this: Ptr) -> u32 {
     let value = e.mem.u32(this.addr() + 0x80);
     if value == 0 {
-        fn_0056a8c0(e)
+        e.call(0x0056_a8c0, &args![]).u32()
     } else {
         value
     }
@@ -227,7 +227,7 @@ pub fn fn_0056a9f0(e: &mut Engine, this: Ptr<TESObjectREFR>) -> u32 {
 /// then gives `other` to this reference's own list (`0041da40`), unless
 /// `other` is a non-null reference that is not persistent.
 pub fn fn_0056aa10(e: &mut Engine, this: Ptr<TESObjectREFR>, other: Ptr<TESObjectREFR>) {
-    let parent = fn_0056a9f0(e, this);
+    let parent = e.call(0x0056_a9f0, &args![this]).u32();
     if parent != 0 {
         let list = extra_list(e, parent);
         e.call(0x0041_dda0, &args![list, this]);
@@ -270,41 +270,44 @@ pub fn fn_0056aa90(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u8) {
 /// `TESObjectREFR`. The compiler's exception-unwinding frame is not
 /// translated.
 pub fn tes_object_refr_check_enable_parent_loop(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
-    let set = e.mem.alloc(0x10);
-    let seen_twice = e.mem.alloc(4);
-    let mut acyclic = true;
-    e.call(0x0057_c470, &args![set, 0x25u32]);
+    // The set (`[ebp-0x20]`) and the byte (`[ebp-0x22]`) are locals of
+    // the exe's frame.
+    e.with_stack(0x10, |e, set| {
+        e.with_stack(4, |e, seen_twice| {
+            let (set, seen_twice) = (set.addr(), seen_twice.addr());
+            let mut acyclic = true;
+            e.call(0x0057_c470, &args![set, 0x25u32]);
 
-    let mut current = fn_0056a9f0(e, this);
-    while current != 0 && acyclic {
-        if current == this.addr() {
-            acyclic = false;
-            continue;
-        }
-        e.call(0x0084_d310, &args![set, current, 1u32]);
-        if e.call(0x0040_13e0, &args![current]).bool() {
-            current = fn_0056a9f0(e, Ptr::new(current));
-        } else {
-            let parent = fn_0056a9f0(e, Ptr::new(current));
-            current = if parent == 0 {
-                0
-            } else {
-                let resolved = e.call(0x0048_39c0, &args![parent]).u32();
-                dynamic_cast(e, resolved, TYPE_TES_FORM, TYPE_TES_OBJECT_REFR)
-            };
-        }
-        e.mem.set_u8(seen_twice, 0);
-        if current != 0
-            && e.call(0x0057_c850, &args![set, current, seen_twice]).bool()
-            && e.mem.u8(seen_twice) != 0
-        {
-            current = 0;
-        }
-    }
-    e.call(0x0057_c8d0, &args![set]);
-    e.mem.free(set);
-    e.mem.free(seen_twice);
-    acyclic
+            let mut current = e.call(0x0056_a9f0, &args![this]).u32();
+            while current != 0 && acyclic {
+                if current == this.addr() {
+                    acyclic = false;
+                    continue;
+                }
+                e.call(0x0084_d310, &args![set, current, 1u32]);
+                if e.call(0x0040_13e0, &args![current]).bool() {
+                    current = e.call(0x0056_a9f0, &args![current]).u32();
+                } else {
+                    let parent = e.call(0x0056_a9f0, &args![current]).u32();
+                    current = if parent == 0 {
+                        0
+                    } else {
+                        let resolved = e.call(0x0048_39c0, &args![parent]).u32();
+                        dynamic_cast(e, resolved, TYPE_TES_FORM, TYPE_TES_OBJECT_REFR)
+                    };
+                }
+                e.mem.set_u8(seen_twice, 0);
+                if current != 0
+                    && e.call(0x0057_c850, &args![set, current, seen_twice]).bool()
+                    && e.mem.u8(seen_twice) != 0
+                {
+                    current = 0;
+                }
+            }
+            e.call(0x0057_c8d0, &args![set]);
+            acyclic
+        })
+    })
 }
 
 // Translated from 0056ac00 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -318,7 +321,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
     e: &mut Engine,
     this: Ptr<TESObjectREFR>,
 ) {
-    let mut node = fn_0056ac90(e, this);
+    let mut node = e.call(0x0056_ac90, &args![this]).u32();
     while node != 0 {
         let slot = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, node));
         let child = e.mem.u32(slot);
@@ -326,7 +329,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
             let mut disabled = typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, this))
                 .into_ret()
                 .u8();
-            if fn_0056aa70(e, Ptr::new(child)) {
+            if e.call(0x0056_aa70, &args![child]).bool() {
                 disabled = u8::from(disabled == 0);
             }
             if typed_call!(leaf::FAMILY, 0x0044_0da0, leaf::form_flag_800(e, child))
@@ -335,7 +338,7 @@ pub fn tes_object_refr_update_enable_state_children_flags_recursive(
                 != disabled
             {
                 e.call(0x0048_4af0, &args![child, disabled]);
-                tes_object_refr_update_enable_state_children_flags_recursive(e, Ptr::new(child));
+                e.call(0x0056_ac00, &args![child]);
             }
         }
         node = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, node));
@@ -435,7 +438,9 @@ pub fn tes_object_refr_get_package_start_location_coord(
 /// start location in the extra data list
 /// (`ExtraDataList::SetPackageStartLocation`, `0041ad00`: the form
 /// `location`, the words `second` and `third` copied unchanged, and the
-/// float `fourth`), then calls virtual `+0x48` with `0x800`.
+/// float `fourth`, which the exe passes on through an `FLD`/`FSTP dword`
+/// pair at `0056ae18`, so a signalling NaN arrives quiet), then calls
+/// virtual `+0x48` with `0x800`.
 pub fn tes_object_refr_set_package_start_location(
     e: &mut Engine,
     this: Ptr<TESObjectREFR>,
@@ -444,6 +449,7 @@ pub fn tes_object_refr_set_package_start_location(
     third: u32,
     fourth: f32,
 ) {
+    let fourth = x87_quiet(fourth);
     let list = extra_list(e, this.addr());
     e.call(0x0041_ad00, &args![list, location, second, third, fourth]);
     e.vcall(this.addr(), SLOT_SET_CHANGED, &args![0x800u32]);
@@ -456,7 +462,7 @@ pub fn tes_object_refr_set_package_start_location(
 /// and `0x2b`, [`fn_0056af00`] on `base + 0x30`; false for any other type.
 pub fn fn_0056ae60(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
     let mut result = false;
-    if fn_0056af40(e, this) || base_form(e, this.addr()) == 0 {
+    if e.call(0x0056_af40, &args![this]).bool() || base_form(e, this.addr()) == 0 {
         return result;
     }
     let base = base_form(e, this.addr());
@@ -464,12 +470,12 @@ pub fn fn_0056ae60(e: &mut Engine, this: Ptr<TESObjectREFR>) -> bool {
     if kind == 0x1b {
         let base = base_form(e, this.addr());
         if base != 0 {
-            result = fn_0056af20(e, Ptr::new(base));
+            result = e.call(0x0056_af20, &args![base]).bool();
         }
     } else if kind > 0x29 && kind <= 0x2b {
         let base = base_form(e, this.addr());
         if base != 0 {
-            result = fn_0056af00(e, Ptr::new(base + 0x30));
+            result = e.call(0x0056_af00, &args![base + 0x30]).bool();
         }
     }
     result
@@ -563,7 +569,7 @@ pub fn tes_object_refr_restore_leveled_creature_original_base(
     }
     let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, base));
     let table = e.global::<u32>(0x011c_3f2c);
-    if !e.call(0x0046_9860, &args![table, id]).bool() || !fn_0056af40(e, this) {
+    if !e.call(0x0046_9860, &args![table, id]).bool() || !e.call(0x0056_af40, &args![this]).bool() {
         return;
     }
     let old = base_object_field(e, this);
@@ -699,11 +705,12 @@ pub fn fn_0056c7f0(e: &mut Engine, this: Ptr) -> u32 {
 /// `00633c90` and destroyed with `0045cec0`. The compiler's
 /// exception-unwinding frame is not translated.
 pub fn bs_multi_bound_room_add_joined_multi_bound(e: &mut Engine, this: Ptr, multi_bound: u32) {
-    let pointer = e.mem.alloc(4);
-    e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
-    e.call(0x0057_c590, &args![this.addr() + 0xd0, pointer]);
-    e.call(NI_POINTER_DESTRUCT, &args![pointer]);
-    e.mem.free(pointer);
+    // The pointer is a local of the exe's frame (`[ebp-0x10]`).
+    e.with_stack(4, |e, pointer| {
+        e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
+        e.call(0x0057_c590, &args![this.addr() + 0xd0, pointer]);
+        e.call(NI_POINTER_DESTRUCT, &args![pointer]);
+    });
 }
 
 // Translated from 0056c880 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -712,7 +719,7 @@ pub fn bs_multi_bound_room_add_joined_multi_bound(e: &mut Engine, this: Ptr, mul
 pub fn fn_0056c880(e: &mut Engine, this: Ptr<TESObjectREFR>, mask: u32, set: u8) {
     let loaded = e.get(this, TESObjectREFR::pLoadedData);
     if loaded.addr() != 0 {
-        fn_0056c8b0(e, loaded.cast(), mask, set);
+        e.call(0x0056_c8b0, &args![loaded, mask, set]);
     }
 }
 
@@ -741,6 +748,8 @@ pub fn fn_0056d230(e: &mut Engine, this: Ptr, out: Ptr) {
 /// the one it passes to `0042ce10` (`011ddf38`).
 const GLOBAL_TES: u32 = 0x011d_ea10;
 const GLOBAL_LOADING_STATE: u32 = 0x011d_df38;
+/// `Load3D`'s frame below `ebp` (its lowest local is `ebp-0x28c`).
+const LOAD_3D_FRAME: u32 = 0x28c;
 /// `Load3D` compares the base object with these globals (`011ca240` before
 /// the loaded data is built, `011ca220` and `011ca250` afterwards).
 const GLOBAL_BASE_FORM_C: u32 = 0x011c_a240;
@@ -768,8 +777,9 @@ const WATER_LOG: u32 = 0x0101_9f08;
 /// when its owner (`004030b0`) reports kind `0xd` (`008d8520`), registers the
 /// 3D root held by the `NiPointer` at `light_slot` in the record's
 /// property (`NiAVObject::GetProperty(3)`, with a set at `+0x128` and a flag
-/// byte at `+0x83`) and removes the light from the shadow scene.
-fn unlink_shadow_light(e: &mut Engine, light_slot: u32, reference: u32) {
+/// byte at `+0x83`) and removes the light from the shadow scene. `keys` are the
+/// two stack locals the exe hands the set's find and add.
+fn unlink_shadow_light(e: &mut Engine, light_slot: u32, reference: u32, keys: [u32; 2]) {
     let table = e.global::<u32>(GLOBAL_TES);
     let finder = e.call(0x0070_ec90, &args![table]).u32();
     let record = e.call(0x004e_8030, &args![finder, reference]).u32();
@@ -779,16 +789,14 @@ fn unlink_shadow_light(e: &mut Engine, light_slot: u32, reference: u32) {
     }
     let property = e.call(0x00a5_9d30, &args![record, 3u32]).u32();
     let set = property + 0x128;
-    let key = e.mem.alloc(4);
     let node = ni_pointer_get(e, light_slot);
-    e.mem.set_u32(key, node);
-    if e.call(0x0049_c680, &args![set, key, 0u32]).u32() == 0 {
+    e.mem.set_u32(keys[0], node);
+    if e.call(0x0049_c680, &args![set, keys[0], 0u32]).u32() == 0 {
         let node = ni_pointer_get(e, light_slot);
-        e.mem.set_u32(key, node);
-        e.call(0x004e_d8c0, &args![set, key]);
+        e.mem.set_u32(keys[1], node);
+        e.call(0x004e_d8c0, &args![set, keys[1]]);
         e.mem.set_u8(property + 0x83, 1);
     }
-    e.mem.free(key);
     let node = ni_pointer_get(e, light_slot);
     let scene = e.call(FIND_SHADOW_SCENE_NODE, &args![0u32]).u32();
     e.call(SHADOW_SCENE_REMOVE_LIGHT, &args![scene, node]);
@@ -812,7 +820,8 @@ fn unlink_shadow_light(e: &mut Engine, light_slot: u32, reference: u32) {
 /// log message for water, the Securitron face and `0055d6d0`.
 ///
 /// The compiler's exception-unwinding frame and the stack-protector cookie
-/// are not translated. A few results the game stores in locals it never
+/// are not translated. The locals handed to callees sit at their `ebp`
+/// offsets in a guest stack frame of the exe's size. A few results the game stores in locals it never
 /// reads again are still computed (their callees are getters).
 pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u8) -> Ptr {
     let me = this.addr();
@@ -843,371 +852,409 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
 
     e.call(0x0057_c180, &args![me]);
     let model = e.call(0x0043_fcd0, &args![me]).u32();
-    let mut locals = Locals::default();
-    // the `NiPointer` the 3D root lives in
-    let slot = locals.alloc(e, 4);
-    e.call(NI_POINTER_CONSTRUCT, &args![slot, model]);
-    let room_check = e.call(0x0082_2510, &args![slot, 0u32]).u8();
+    // The locals the exe hands its callees, at their `ebp` offsets in a frame of the exe's size.
+    e.with_stack(LOAD_3D_FRAME, |e, frame| {
+        let local = |ebp_offset: u32| frame.addr() + LOAD_3D_FRAME - ebp_offset;
+        // the `NiPointer` the 3D root lives in
+        let slot = local(0x14);
+        e.call(NI_POINTER_CONSTRUCT, &args![slot, model]);
+        let room_check = e.call(0x0082_2510, &args![slot, 0u32]).u8();
 
-    let node = ni_pointer_get(e, slot);
-    let run_body = if node == 0 {
-        true
-    } else {
-        let list = extra_list(e, me);
-        e.call(0x0041_fbe0, &args![list]).u32() != 0
-    };
-    let entry_base = base_object_field(e, this);
-    if run_body && entry_base != 0 {
-        let list = extra_list(e, me);
-        let primitive = e.call(0x0041_fbe0, &args![list]).u32();
-        if primitive != 0 {
-            e.vcall(primitive, 4, &args![]);
-            let held = e.call(0x0056_c7f0, &args![primitive]).u32();
-            e.call(NI_POINTER_ASSIGN, &args![slot, held]);
-            if e.call(0x004b_9930, &args![0x011c_a2dcu32]).bool() {
-                // the primitive's class ID (`00413f90` copies 16 bytes), whose
-                // last dword the game clears before the virtual `+8` call
-                let class_id = locals.alloc(e, 16);
-                e.call(0x0041_3f90, &args![primitive, class_id]);
-                e.mem.set_f32(class_id + 12, 0.0);
-                e.vcall(primitive, 8, &args![class_id]);
+        let node = ni_pointer_get(e, slot);
+        let run_body = if node == 0 {
+            true
+        } else {
+            let list = extra_list(e, me);
+            e.call(0x0041_fbe0, &args![list]).u32() != 0
+        };
+        let entry_base = base_object_field(e, this);
+        if run_body && entry_base != 0 {
+            let list = extra_list(e, me);
+            let primitive = e.call(0x0041_fbe0, &args![list]).u32();
+            if primitive != 0 {
+                e.vcall(primitive, 4, &args![]);
+                let held = e.call(0x0056_c7f0, &args![primitive]).u32();
+                e.call(NI_POINTER_ASSIGN, &args![slot, held]);
+                if e.call(0x004b_9930, &args![0x011c_a2dcu32]).bool() {
+                    // the primitive's class ID (`00413f90` copies 16 bytes), whose
+                    // last dword the game clears before the virtual `+8` call
+                    let class_id = local(0x38);
+                    e.call(0x0041_3f90, &args![primitive, class_id]);
+                    e.mem.set_f32(class_id + 12, 0.0);
+                    e.vcall(primitive, 8, &args![class_id]);
+                }
+                if base_form(e, me) != e.global::<u32>(GLOBAL_BASE_FORM_C)
+                    && ni_pointer_get(e, slot) != 0
+                {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x0045_0f90, &args![node, 1u32]);
+                }
+                e.call(0x0056_c880, &args![this, 4u32, 1u8]);
+            } else {
+                let base = base_object_field(e, this);
+                let loaded = e.vcall(base, 0x178, &args![me]).u32();
+                e.call(NI_POINTER_ASSIGN, &args![slot, loaded]);
             }
-            if base_form(e, me) != e.global::<u32>(GLOBAL_BASE_FORM_C)
-                && ni_pointer_get(e, slot) != 0
-            {
+
+            if flag == 0 {
                 let node = ni_pointer_get(e, slot);
-                e.call(0x0045_0f90, &args![node, 1u32]);
+                e.call(0x0057_0f70, &args![me, node]);
+            } else {
+                let node = ni_pointer_get(e, slot);
+                e.call(0x0044_1780, &args![me, node]);
+                if ni_pointer_get(e, slot) != 0 {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x0040_f6e0, &args![node]);
+                }
             }
-            fn_0056c880(e, this, 4, 1);
-        } else {
-            let base = base_object_field(e, this);
-            let loaded = e.vcall(base, 0x178, &args![me]).u32();
-            e.call(NI_POINTER_ASSIGN, &args![slot, loaded]);
-        }
 
-        if flag == 0 {
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0057_0f70, &args![me, node]);
-        } else {
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0044_1780, &args![me, node]);
+            let mut addon = 0u8;
             if ni_pointer_get(e, slot) != 0 {
                 let node = ni_pointer_get(e, slot);
-                e.call(0x0040_f6e0, &args![node]);
+                let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
+                addon = e.call(0x0057_84b0, &args![as_node]).u8();
+                e.call(0x0056_c880, &args![this, 2u32, addon]);
             }
-        }
-
-        let mut addon = 0u8;
-        if ni_pointer_get(e, slot) != 0 {
-            let node = ni_pointer_get(e, slot);
-            let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
-            addon = e.call(0x0057_84b0, &args![as_node]).u8();
-            fn_0056c880(e, this, 2, addon);
-        }
-        if fn_0056c760(e, this) {
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0047_6ab0, &args![node]);
-            fn_0056c780(e, this, 0);
-        }
-
-        if e.call(0x0045_2370, &args![me]).bool() && ni_pointer_get(e, slot) != 0 {
-            let list = extra_list(e, me);
-            let health = e.call(0x0041_b6b0, &args![list]).f32() as f64;
-            if health != e.global::<f64>(0x0101_2060) {
-                let first = base_form(e, me);
-                let second = base_form(e, me);
-                let destruction = e.call(0x0047_5400, &args![second]).u32();
-                e.call(0x0047_7780, &args![destruction, first]);
-            }
-            if e.call(0x0050_8d70, &args![me]).bool() {
+            if e.call(0x0056_c760, &args![this]).bool() {
                 let node = ni_pointer_get(e, slot);
-                if e.call(0x0047_7560, &args![node]).bool() {
-                    let list = extra_list(e, me);
-                    e.call(0x0042_2c20, &args![list]);
-                }
+                e.call(0x0047_6ab0, &args![node]);
+                e.call(0x0056_c780, &args![this, 0u8]);
             }
-            let base = base_form(e, me);
-            let destruction = e.call(0x0047_5400, &args![base]).u32();
-            if e.call(0x0047_6f50, &args![destruction, me, 0u32]).bool() {
-                e.call(0x0057_a3c0, &args![me, 0u32]);
-            }
-        }
 
-        let model = e.call(0x0057_1630, &args![me]).u32();
-        let swap = dynamic_cast(e, model, TYPE_TES_MODEL, TYPE_TES_MODEL_TEXTURE_SWAP);
-        if swap != 0 && ni_pointer_get(e, slot) != 0 {
-            let node = ni_pointer_get(e, slot);
-            let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
-            e.call(0x0048_afe0, &args![swap, as_node]);
-        }
-        if base_form(e, me) != 0 {
-            let base = base_form(e, me);
-            if e.vcall(base, 0xac, &args![]).bool() {
-                let node = ni_pointer_get(e, slot);
-                e.call(0x004b_7660, &args![node]);
+            if e.call(0x0045_2370, &args![me]).bool() && ni_pointer_get(e, slot) != 0 {
+                let list = extra_list(e, me);
+                let health = e.call(0x0041_b6b0, &args![list]).f32() as f64;
+                if health != e.global::<f64>(0x0101_2060) {
+                    let first = base_form(e, me);
+                    let second = base_form(e, me);
+                    let destruction = e.call(0x0047_5400, &args![second]).u32();
+                    e.call(0x0047_7780, &args![destruction, first]);
+                }
+                if e.call(0x0050_8d70, &args![me]).bool() {
+                    let node = ni_pointer_get(e, slot);
+                    if e.call(0x0047_7560, &args![node]).bool() {
+                        let list = extra_list(e, me);
+                        e.call(0x0042_2c20, &args![list]);
+                    }
+                }
+                let base = base_form(e, me);
+                let destruction = e.call(0x0047_5400, &args![base]).u32();
+                if e.call(0x0047_6f50, &args![destruction, me, 0u32]).bool() {
+                    e.call(0x0057_a3c0, &args![me, 0u32]);
+                }
             }
-        }
 
-        if ni_pointer_get(e, slot) != 0 {
-            // the reference as a creature (form type 0x2b), 0 otherwise
-            let mut creature = 0u32;
-            if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
-                let base = base_object_field(e, this);
-                if form_type(e, base) == 0x2b {
-                    creature = me;
-                    let node = ni_pointer_get(e, slot);
-                    let flag = e.call(0x008d_4ab0, &args![creature, node]).u8();
-                    e.vcall(creature, 0x388, &args![flag]);
-                }
-            }
-            if addon != 0 {
-                if !e.call(0x0044_8a20, &args![me]).bool() {
-                    let node = ni_pointer_get(e, slot);
-                    e.call(0x0057_7e20, &args![node]);
-                } else {
-                    let node = ni_pointer_get(e, slot);
-                    e.call(0x0057_8300, &args![node]);
-                }
-            }
-            if e.vcall(me, 0x1d4, &args![]).bool() {
-                let value = e.call(0x0048_7f50, &args![]).u32();
-                let scaled = ((value % 1000) as f64 / e.global::<f64>(0x0101_7a40)) as f32;
+            let model = e.call(0x0057_1630, &args![me]).u32();
+            let swap = dynamic_cast(e, model, TYPE_TES_MODEL, TYPE_TES_MODEL_TEXTURE_SWAP);
+            if swap != 0 && ni_pointer_get(e, slot) != 0 {
                 let node = ni_pointer_get(e, slot);
                 let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
-                e.call(0x0057_84f0, &args![as_node, scaled]);
+                e.call(0x0048_afe0, &args![swap, as_node]);
             }
-            if form_type(e, entry_base) == 0x28 {
-                let node = ni_pointer_get(e, slot);
-                e.call(0x004b_5b20, &args![node]);
-            }
-            let motion = e.vcall(me, 0x150, &args![]).u8();
-            let node = ni_pointer_get(e, slot);
-            e.call(0x00ba_9120, &args![node, motion]);
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0044_0460, &args![node, me + 0x30]);
-            let orientation = locals.alloc(e, 0x24);
-            let rotation = e.call(0x0056_fa00, &args![me, orientation]).u32();
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0043_fa80, &args![node, rotation]);
-
-            if e.call(0x0056_4cd0, &args![me]).bool() {
-                let node = ni_pointer_get(e, slot);
-                e.call(0x00c6_a040, &args![node, 0u32, 1u32, 1u32]);
-                let origin = locals.alloc(e, 12);
-                e.call(0x0043_d410, &args![origin, 0.0f32, 0u32, 0u32]);
-                let node = ni_pointer_get(e, slot);
-                e.call(0x00a5_9c60, &args![node, origin]);
-                let origin = locals.alloc(e, 12);
-                e.call(0x0043_d410, &args![origin, 0.0f32, 0u32, 0u32]);
-                let node = ni_pointer_get(e, slot);
-                e.call(0x00a5_9c60, &args![node, origin]);
-                let node = ni_pointer_get(e, slot);
-                e.call(0x00c6_a040, &args![node, 1u32, 1u32, 1u32]);
-                let node = ni_pointer_get(e, slot);
-                let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, node));
-                let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
-                let bounds = locals.alloc(e, 12);
-                e.call(0x0043_9ef0, &args![me + 0x30, bounds, center]);
-                e.call(0x0063_c8a0, &args![me + 0x30, bounds]);
-                let node = ni_pointer_get(e, slot);
-                e.call(0x0044_0460, &args![node, me + 0x30]);
-            }
-            let node = ni_pointer_get(e, slot);
-            e.call(0x00c6_bd00, &args![node, 1u32]);
-            let node = ni_pointer_get(e, slot);
-            let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
-            if as_node != 0 && e.vcall(as_node, SLOT_IS_FADE_NODE, &args![]).u32() != 0 {
-                let node = ni_pointer_get(e, slot);
-                fn_0056c7d0(e, Ptr::new(node), me);
-            }
-            let node = ni_pointer_get(e, slot);
-            e.call(0x00b5_5b80, &args![node]);
-            let base = base_object_field(e, this);
-            if base == e.global::<u32>(GLOBAL_BASE_FORM_A)
-                || base_object_field(e, this) == e.global::<u32>(GLOBAL_BASE_FORM_B)
-            {
-                let node = ni_pointer_get(e, slot);
-                e.call(0x0045_0f90, &args![node, 1u32]);
-            }
-            // The game keeps the base object of a type 0x2a form in a local
-            // it never reads again.
             if base_form(e, me) != 0 {
                 let base = base_form(e, me);
-                if form_type(e, base) == 0x2a {
-                    base_form(e, me);
+                if e.vcall(base, 0xac, &args![]).bool() {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x004b_7660, &args![node]);
                 }
             }
-            if e.call(0x0056_8e50, &args![me]).u32() != 0 {
-                let door = e.call(0x0056_8e50, &args![me]).u32();
-                if e.call(0x0043_a2b0, &args![door]).u32() != 0 {
-                    let door = e.call(0x0056_8e50, &args![me]).u32();
-                    let cell = e.call(0x0043_a2b0, &args![door]).u32();
-                    e.call(0x0055_1480, &args![cell, 1u32]);
-                }
-            }
-            let scale = e.call(0x0056_7400, &args![me]).f32();
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0044_0490, &args![node, scale]);
-            e.call(0x0056_59f0, &args![me]);
 
-            if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
-                let base = base_object_field(e, this);
-                if form_type(e, base) == 0x2a {
-                    let package = e.vcall(me, 0x1b8, &args![0u32]).u32();
-                    if package != 0 {
-                        // 0056bbc2: slot 0x22c takes one word (0); the pushed 1
-                        // is the second word of the call through +0xd8.
-                        let flag = e.vcall(me, 0x22c, &args![0u32]).u8();
-                        e.vcall(package, 0xd8, &args![flag, 1u32]);
-                    }
+            if ni_pointer_get(e, slot) != 0 {
+                // the reference as a creature (form type 0x2b), 0 otherwise
+                let mut creature = 0u32;
+                if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
                     let base = base_object_field(e, this);
-                    e.call(0x0060_56f0, &args![base, me]);
-                }
-            }
-            let node = ni_pointer_get(e, slot);
-            e.call(0x00a5_a040, &args![node]);
-
-            if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
-                let actor = me;
-                let mut acquired = 0u32;
-                let node = ni_pointer_get(e, slot);
-                e.call(0x008b_0bd0, &args![actor, node]);
-                if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor)) != 0 {
-                    let object = typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
-                    if typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, object)) == 0 {
-                        acquired =
-                            typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
+                    if form_type(e, base) == 0x2b {
+                        creature = me;
+                        let node = ni_pointer_get(e, slot);
+                        let flag = e.call(0x008d_4ab0, &args![creature, node]).u8();
+                        e.vcall(creature, 0x388, &args![flag]);
                     }
                 }
-                if acquired != 0 {
-                    e.call(0x008d_a1a0, &args![acquired, actor]);
-                    e.vcall(acquired, 0x58, &args![]);
+                if addon != 0 {
+                    if !e.call(0x0044_8a20, &args![me]).bool() {
+                        let node = ni_pointer_get(e, slot);
+                        e.call(0x0057_7e20, &args![node]);
+                    } else {
+                        let node = ni_pointer_get(e, slot);
+                        e.call(0x0057_8300, &args![node]);
+                    }
                 }
-                if creature != 0 {
-                    e.call(0x008d_4b60, &args![creature]);
+                if e.vcall(me, 0x1d4, &args![]).bool() {
+                    let value = e.call(0x0048_7f50, &args![]).u32();
+                    let scaled = ((value % 1000) as f64 / e.global::<f64>(0x0101_7a40)) as f32;
+                    let node = ni_pointer_get(e, slot);
+                    let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
+                    e.call(0x0057_84f0, &args![as_node, scaled]);
                 }
-                let tes = e.global::<u32>(GLOBAL_TES);
-                if !e.call(0x0045_1530, &args![tes]).bool()
-                    && e.vcall(me, 0x22c, &args![1u32]).bool()
-                    && e.vcall(me, 0x1e4, &args![]).u32() != 0
+                if form_type(e, entry_base) == 0x28 {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x004b_5b20, &args![node]);
+                }
+                let motion = e.vcall(me, 0x150, &args![]).u8();
+                let node = ni_pointer_get(e, slot);
+                e.call(0x00ba_9120, &args![node, motion]);
+                let node = ni_pointer_get(e, slot);
+                e.call(0x0044_0460, &args![node, me + 0x30]);
+                let orientation = local(0x240);
+                let rotation = e.call(0x0056_fa00, &args![me, orientation]).u32();
+                let node = ni_pointer_get(e, slot);
+                e.call(0x0043_fa80, &args![node, rotation]);
+
+                if e.call(0x0056_4cd0, &args![me]).bool() {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x00c6_a040, &args![node, 0u32, 1u32, 1u32]);
+                    let origin = local(0x6c);
+                    e.call(0x0043_d410, &args![origin, 0.0f32, 0u32, 0u32]);
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x00a5_9c60, &args![node, origin]);
+                    let origin = local(0x60);
+                    e.call(0x0043_d410, &args![origin, 0.0f32, 0u32, 0u32]);
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x00a5_9c60, &args![node, origin]);
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x00c6_a040, &args![node, 1u32, 1u32, 1u32]);
+                    let node = ni_pointer_get(e, slot);
+                    let bound = typed_call!(leaf::FAMILY, 0x0043_d450, leaf::world_bound(e, node));
+                    let center = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, bound));
+                    let bounds = local(0x78);
+                    e.call(0x0043_9ef0, &args![me + 0x30, bounds, center]);
+                    e.call(0x0063_c8a0, &args![me + 0x30, bounds]);
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x0044_0460, &args![node, me + 0x30]);
+                }
+                let node = ni_pointer_get(e, slot);
+                e.call(0x00c6_bd00, &args![node, 1u32]);
+                let node = ni_pointer_get(e, slot);
+                let as_node = e.vcall(node, SLOT_IS_NODE, &args![]).u32();
+                if as_node != 0 && e.vcall(as_node, SLOT_IS_FADE_NODE, &args![]).u32() != 0 {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x0056_c7d0, &args![node, me]);
+                }
+                let node = ni_pointer_get(e, slot);
+                e.call(0x00b5_5b80, &args![node]);
+                let base = base_object_field(e, this);
+                if base == e.global::<u32>(GLOBAL_BASE_FORM_A)
+                    || base_object_field(e, this) == e.global::<u32>(GLOBAL_BASE_FORM_B)
                 {
-                    let animation = e.vcall(me, 0x1e4, &args![]).u32();
-                    if e.call(0x0049_4710, &args![animation, 0xe0u32]).bool() && !loading {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x0045_0f90, &args![node, 1u32]);
+                }
+                // The game keeps the base object of a type 0x2a form in a local
+                // it never reads again.
+                if base_form(e, me) != 0 {
+                    let base = base_form(e, me);
+                    if form_type(e, base) == 0x2a {
+                        base_form(e, me);
+                    }
+                }
+                if e.call(0x0056_8e50, &args![me]).u32() != 0 {
+                    let door = e.call(0x0056_8e50, &args![me]).u32();
+                    if e.call(0x0043_a2b0, &args![door]).u32() != 0 {
+                        let door = e.call(0x0056_8e50, &args![me]).u32();
+                        let cell = e.call(0x0043_a2b0, &args![door]).u32();
+                        e.call(0x0055_1480, &args![cell, 1u32]);
+                    }
+                }
+                let scale = e.call(0x0056_7400, &args![me]).f32();
+                let node = ni_pointer_get(e, slot);
+                e.call(0x0044_0490, &args![node, scale]);
+                e.call(0x0056_59f0, &args![me]);
+
+                if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
+                    let base = base_object_field(e, this);
+                    if form_type(e, base) == 0x2a {
+                        let package = e.vcall(me, 0x1b8, &args![0u32]).u32();
+                        if package != 0 {
+                            // 0056bbc2: slot 0x22c takes one word (0); the pushed 1
+                            // is the second word of the call through +0xd8.
+                            let flag = e.vcall(me, 0x22c, &args![0u32]).u8();
+                            e.vcall(package, 0xd8, &args![flag, 1u32]);
+                        }
+                        let base = base_object_field(e, this);
+                        e.call(0x0060_56f0, &args![base, me]);
+                    }
+                }
+                let node = ni_pointer_get(e, slot);
+                e.call(0x00a5_a040, &args![node]);
+
+                if e.vcall(me, SLOT_IS_ACTOR, &args![]).bool() {
+                    let actor = me;
+                    let mut acquired = 0u32;
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x008b_0bd0, &args![actor, node]);
+                    if typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor)) != 0 {
+                        let object =
+                            typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
+                        if typed_call!(leaf::FAMILY, 0x0045_cd60, leaf::word_at_28(e, object)) == 0
+                        {
+                            acquired =
+                                typed_call!(leaf::FAMILY, 0x008d_8520, leaf::word_at_68(e, actor));
+                        }
+                    }
+                    if acquired != 0 {
+                        e.call(0x008d_a1a0, &args![acquired, actor]);
+                        e.vcall(acquired, 0x58, &args![]);
+                    }
+                    if creature != 0 {
+                        e.call(0x008d_4b60, &args![creature]);
+                    }
+                    let tes = e.global::<u32>(GLOBAL_TES);
+                    if !e.call(0x0045_1530, &args![tes]).bool()
+                        && e.vcall(me, 0x22c, &args![1u32]).bool()
+                        && e.vcall(me, 0x1e4, &args![]).u32() != 0
+                    {
                         let animation = e.vcall(me, 0x1e4, &args![]).u32();
-                        e.call(
-                            0x0049_55c0,
-                            &args![
-                                animation,
-                                0x14u32,
-                                0xe0u32,
-                                0xffff_ffffu32,
-                                0.0f32,
-                                0xffff_ffffu32
-                            ],
-                        );
-                        let section = e.call(0x0049_1040, &args![animation, 1u32]).u32();
-                        if section != 0 {
-                            if !e.vcall(actor, 0x38c, &args![]).bool() {
-                                let time = e.call(0x0050_8100, &args![section]).f32();
-                                e.call(0x0098_adb0, &args![section, time]);
-                                let time = e.call(0x0050_8100, &args![section]).f32();
-                                e.call(0x0049_1180, &args![animation, me, 0.0f32, time]);
-                                e.call(0x0049_3900, &args![animation, me]);
-                            } else if !e.call(0x0057_22c0, &args![me, 0u32]).bool() {
-                                let group = e.call(0x0048_f7f0, &args![section]).u32();
-                                let time = e.call(0x005f_3780, &args![group, 1u32]).f32();
-                                e.call(0x0049_1180, &args![animation, me, 0.0f32, time]);
-                                e.call(0x0049_3900, &args![animation, me]);
-                                // the knock-down direction: a rotation about the
-                                // reference's heading applied to (0, 1, 0)
-                                let rotation = locals.alloc(e, 0x24);
-                                typed_call!(
-                                    leaf::FAMILY,
-                                    0x0068_15c0,
-                                    leaf::same_word(e, rotation)
-                                );
-                                let heading = e.call(0x0043_0830, &args![me]).u32();
-                                let angle = e.mem.f32(heading + 8);
-                                e.call(0x004a_0c90, &args![rotation, angle]);
-                                let direction = locals.alloc(e, 12);
-                                typed_call!(
-                                    leaf::FAMILY,
-                                    0x0041_6870,
-                                    leaf::point3_new(e, direction, 0.0f32, 1.0f32, 0.0f32)
-                                );
-                                let rotated = locals.alloc(e, 12);
-                                let result = e
-                                    .call(0x004b_4500, &args![rotation, rotated, direction])
-                                    .u32();
-                                for word in 0..3 {
-                                    let value = e.mem.u32(result + 4 * word);
-                                    e.mem.set_u32(direction + 4 * word, value);
+                        if e.call(0x0049_4710, &args![animation, 0xe0u32]).bool() && !loading {
+                            let animation = e.vcall(me, 0x1e4, &args![]).u32();
+                            e.call(
+                                0x0049_55c0,
+                                &args![
+                                    animation,
+                                    0x14u32,
+                                    0xe0u32,
+                                    0xffff_ffffu32,
+                                    0.0f32,
+                                    0xffff_ffffu32
+                                ],
+                            );
+                            let section = e.call(0x0049_1040, &args![animation, 1u32]).u32();
+                            if section != 0 {
+                                if !e.vcall(actor, 0x38c, &args![]).bool() {
+                                    let time = e.call(0x0050_8100, &args![section]).f32();
+                                    e.call(0x0098_adb0, &args![section, time]);
+                                    let time = e.call(0x0050_8100, &args![section]).f32();
+                                    e.call(0x0049_1180, &args![animation, me, 0.0f32, time]);
+                                    e.call(0x0049_3900, &args![animation, me]);
+                                } else if !e.call(0x0057_22c0, &args![me, 0u32]).bool() {
+                                    let group = e.call(0x0048_f7f0, &args![section]).u32();
+                                    let time = e.call(0x005f_3780, &args![group, 1u32]).f32();
+                                    e.call(0x0049_1180, &args![animation, me, 0.0f32, time]);
+                                    e.call(0x0049_3900, &args![animation, me]);
+                                    // the knock-down direction: a rotation about the
+                                    // reference's heading applied to (0, 1, 0)
+                                    let rotation = local(0xb0);
+                                    typed_call!(
+                                        leaf::FAMILY,
+                                        0x0068_15c0,
+                                        leaf::same_word(e, rotation)
+                                    );
+                                    let heading = e.call(0x0043_0830, &args![me]).u32();
+                                    // 0056be96: `FLD dword` quiets a signalling NaN.
+                                    let angle = x87_quiet(e.mem.f32(heading + 8));
+                                    e.call(0x004a_0c90, &args![rotation, angle]);
+                                    let direction = local(0xbc);
+                                    typed_call!(
+                                        leaf::FAMILY,
+                                        0x0041_6870,
+                                        leaf::point3_new(e, direction, 0.0f32, 1.0f32, 0.0f32)
+                                    );
+                                    let rotated = local(0x24c);
+                                    let result = e
+                                        .call(0x004b_4500, &args![rotation, rotated, direction])
+                                        .u32();
+                                    for word in 0..3 {
+                                        let value = e.mem.u32(result + 4 * word);
+                                        e.mem.set_u32(direction + 4 * word, value);
+                                    }
+                                    let ragdoll = e.mem.u32(actor + 0xac);
+                                    if ragdoll != 0 {
+                                        e.call(0x00c7_c150, &args![ragdoll, 1u32]);
+                                    }
+                                    let node = ni_pointer_get(e, slot);
+                                    e.call(
+                                        0x00c9_b670,
+                                        &args![node, direction, 1u32, 0.0f32, 1u32],
+                                    );
+                                    e.vcall(me, SLOT_SET_CHANGED, &args![4u32]);
                                 }
-                                let ragdoll = e.mem.u32(actor + 0xac);
-                                if ragdoll != 0 {
-                                    e.call(0x00c7_c150, &args![ragdoll, 1u32]);
-                                }
-                                let node = ni_pointer_get(e, slot);
-                                e.call(0x00c9_b670, &args![node, direction, 1u32, 0.0f32, 1u32]);
-                                e.vcall(me, SLOT_SET_CHANGED, &args![4u32]);
                             }
                         }
                     }
                 }
-            }
 
-            let node = ni_pointer_get(e, slot);
-            if e.call(0x0062_c3c0, &args![me, node]).bool() {
-                e.call(0x0057_7330, &args![me, 0u32]);
-            }
-            let list = extra_list(e, me);
-            e.call(0x0042_2a40, &args![list, me]);
-            e.call(0x0056_a4a0, &args![me, 0u32]);
-            let node = ni_pointer_get(e, slot);
-            e.call(0x0057_6d50, &args![me, node]);
-        }
-    }
-
-    if e.vcall(me, 0x15c, &args![]).bool() {
-        let manager = e.call(0x006c_0720, &args![]).u32();
-        e.call(0x006c_0c30, &args![manager, me]);
-    }
-    if e.vcall(me, 0xb8, &args![]).bool() {
-        let node = ni_pointer_get(e, slot);
-        e.call(SET_FLAG_RECURSE, &args![node, 0x32u32, 1u32]);
-    }
-    if e.call(0x0056_5050, &args![me]).bool() {
-        let node = ni_pointer_get(e, slot);
-        e.call(SET_FLAG_RECURSE, &args![node, 0x37u32, 1u32]);
-    }
-    if e.call(0x0056_4f00, &args![me]).bool() {
-        let node = ni_pointer_get(e, slot);
-        e.call(SET_FLAG_RECURSE, &args![node, 0x22u32, 1u32]);
-        if !e.call(0x004f_2640, &args![me]).bool() {
-            e.call(0x004f_24e0, &args![me, 0u32, 1u32]);
-        } else {
-            e.call(0x004f_24e0, &args![me, 1u32, 0u32]);
-        }
-    }
-
-    if base_form(e, me) != 0 {
-        let base = base_form(e, me);
-        if form_type(e, base) == 0x1e {
-            let sound = locals.alloc(e, 12);
-            e.call(0x0041_a250, &args![sound]);
-            let list = extra_list(e, me);
-            e.call(0x0041_8890, &args![list, sound]);
-            if e.call(0x00ad_8ce0, &args![sound]).bool() {
                 let node = ni_pointer_get(e, slot);
-                e.call(0x00ad_8f20, &args![sound, node]);
+                if e.call(0x0062_c3c0, &args![me, node]).bool() {
+                    e.call(0x0057_7330, &args![me, 0u32]);
+                }
+                let list = extra_list(e, me);
+                e.call(0x0042_2a40, &args![list, me]);
+                e.call(0x0056_a4a0, &args![me, 0u32]);
+                let node = ni_pointer_get(e, slot);
+                e.call(0x0057_6d50, &args![me, node]);
             }
-            let list = extra_list(e, me);
-            let mut lit = e.call(0x0041_f810, &args![list]).u32();
-            let light_slot = e.call(0x0057_25f0, &args![me]).u32();
-            if light_slot != 0
-                && ni_pointer_get(e, light_slot) != 0
-                && !e.call(0x0040_77c0, &args![me]).bool()
-            {
+        }
+
+        if e.vcall(me, 0x15c, &args![]).bool() {
+            let manager = e.call(0x006c_0720, &args![]).u32();
+            e.call(0x006c_0c30, &args![manager, me]);
+        }
+        if e.vcall(me, 0xb8, &args![]).bool() {
+            let node = ni_pointer_get(e, slot);
+            e.call(SET_FLAG_RECURSE, &args![node, 0x32u32, 1u32]);
+        }
+        if e.call(0x0056_5050, &args![me]).bool() {
+            let node = ni_pointer_get(e, slot);
+            e.call(SET_FLAG_RECURSE, &args![node, 0x37u32, 1u32]);
+        }
+        if e.call(0x0056_4f00, &args![me]).bool() {
+            let node = ni_pointer_get(e, slot);
+            e.call(SET_FLAG_RECURSE, &args![node, 0x22u32, 1u32]);
+            if !e.call(0x004f_2640, &args![me]).bool() {
+                e.call(0x004f_24e0, &args![me, 0u32, 1u32]);
+            } else {
+                e.call(0x004f_24e0, &args![me, 1u32, 0u32]);
+            }
+        }
+
+        if base_form(e, me) != 0 {
+            let base = base_form(e, me);
+            if form_type(e, base) == 0x1e {
+                let sound = local(0xd0);
+                e.call(0x0041_a250, &args![sound]);
+                let list = extra_list(e, me);
+                e.call(0x0041_8890, &args![list, sound]);
+                if e.call(0x00ad_8ce0, &args![sound]).bool() {
+                    let node = ni_pointer_get(e, slot);
+                    e.call(0x00ad_8f20, &args![sound, node]);
+                }
+                let list = extra_list(e, me);
+                let mut lit = e.call(0x0041_f810, &args![list]).u32();
+                let light_slot = e.call(0x0057_25f0, &args![me]).u32();
+                if light_slot != 0
+                    && ni_pointer_get(e, light_slot) != 0
+                    && !e.call(0x0040_77c0, &args![me]).bool()
+                {
+                    while lit != 0 {
+                        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
+                        if e.mem.u32(item) == 0 {
+                            break;
+                        }
+                        let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
+                        let light_ref = e.mem.u32(item);
+                        if e.vcall(light_ref, SLOT_GET_3D, &args![]).u32() != 0 {
+                            // the game fetches the 3D root a second time into a
+                            // local it never reads
+                            e.vcall(light_ref, SLOT_GET_3D, &args![]);
+                            unlink_shadow_light(
+                                e,
+                                light_slot,
+                                light_ref,
+                                [local(0x250), local(0x254)],
+                            );
+                        }
+                        lit = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, lit));
+                    }
+                }
+                e.call(0x0048_3710, &args![sound]);
+            }
+        }
+
+        if base_form(e, me) != 0 {
+            let base = base_form(e, me);
+            if form_type(e, base) == 0x23 {
+                let list = extra_list(e, me);
+                let mut lit = e.call(0x0041_f7e0, &args![list]).u32();
                 while lit != 0 {
                     let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
                     if e.mem.u32(item) == 0 {
@@ -1215,105 +1262,79 @@ pub fn tes_object_refr_load_3d(e: &mut Engine, this: Ptr<TESObjectREFR>, flag: u
                     }
                     let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
                     let light_ref = e.mem.u32(item);
-                    if e.vcall(light_ref, SLOT_GET_3D, &args![]).u32() != 0 {
-                        // the game fetches the 3D root a second time into a
-                        // local it never reads
-                        e.vcall(light_ref, SLOT_GET_3D, &args![]);
-                        unlink_shadow_light(e, light_slot, light_ref);
+                    let light_slot = e.call(0x0057_25f0, &args![light_ref]).u32();
+                    if light_slot != 0
+                        && ni_pointer_get(e, light_slot) != 0
+                        && !e.call(0x0040_77c0, &args![me]).bool()
+                        && e.vcall(me, SLOT_GET_3D, &args![]).u32() != 0
+                    {
+                        unlink_shadow_light(e, light_slot, me, [local(0x258), local(0x25c)]);
                     }
                     lit = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, lit));
                 }
             }
-            e.call(0x0048_3710, &args![sound]);
         }
-    }
 
-    if base_form(e, me) != 0 {
-        let base = base_form(e, me);
-        if form_type(e, base) == 0x23 {
+        if room_check != 0 {
             let list = extra_list(e, me);
-            let mut lit = e.call(0x0041_f7e0, &args![list]).u32();
-            while lit != 0 {
-                let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
-                if e.mem.u32(item) == 0 {
-                    break;
-                }
-                let item = typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, lit));
-                let light_ref = e.mem.u32(item);
-                let light_slot = e.call(0x0057_25f0, &args![light_ref]).u32();
-                if light_slot != 0
-                    && ni_pointer_get(e, light_slot) != 0
-                    && !e.call(0x0040_77c0, &args![me]).bool()
-                    && e.vcall(me, SLOT_GET_3D, &args![]).u32() != 0
-                {
-                    unlink_shadow_light(e, light_slot, me);
-                }
-                lit = typed_call!(leaf::FAMILY, 0x0072_6070, leaf::word_at_4(e, lit));
-            }
-        }
-    }
-
-    if room_check != 0 {
-        let list = extra_list(e, me);
-        if !e.call(0x0042_0810, &args![list]).bool() {
-            let list = extra_list(e, me);
-            let master = e.call(0x0042_08b0, &args![list]).u32();
-            if master != 0 {
-                let multi_bound = e.call(0x0056_9920, &args![me]).u32();
-                let pointer = e.mem.alloc(4);
-                e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
-                let room = e.call(0x0056_99b0, &args![master]).u32();
-                let room = e.call(0x0045_c650, &args![room]).u32();
-                let joined = e.call(0x0057_c6a0, &args![room, pointer, 0u32]).u32() != 0;
-                e.call(NI_POINTER_DESTRUCT, &args![pointer]);
-                e.mem.free(pointer);
-                if !joined {
+            if !e.call(0x0042_0810, &args![list]).bool() {
+                let list = extra_list(e, me);
+                let master = e.call(0x0042_08b0, &args![list]).u32();
+                if master != 0 {
                     let multi_bound = e.call(0x0056_9920, &args![me]).u32();
+                    let pointer = local(0x264);
+                    e.call(NI_POINTER_CONSTRUCT, &args![pointer, multi_bound]);
                     let room = e.call(0x0056_99b0, &args![master]).u32();
-                    bs_multi_bound_room_add_joined_multi_bound(e, Ptr::new(room), multi_bound);
+                    let room = e.call(0x0045_c650, &args![room]).u32();
+                    let joined = e.call(0x0057_c6a0, &args![room, pointer, 0u32]).u32() != 0;
+                    e.call(NI_POINTER_DESTRUCT, &args![pointer]);
+                    if !joined {
+                        let multi_bound = e.call(0x0056_9920, &args![me]).u32();
+                        let room = e.call(0x0056_99b0, &args![master]).u32();
+                        e.call(0x0056_c810, &args![room, multi_bound]);
+                    }
                 }
             }
         }
-    }
 
-    if flag != 0 {
-        e.call(0x0044_17c0, &args![]);
-    }
+        if flag != 0 {
+            e.call(0x0044_17c0, &args![]);
+        }
 
-    if room_check != 0 && base_form(e, me) != 0 {
-        let base = base_form(e, me);
-        if form_type(e, base) == 0x23 {
+        if room_check != 0 && base_form(e, me) != 0 {
             let base = base_form(e, me);
-            if !e.call(0x0045_2440, &args![base]).bool() {
-                let node = ni_pointer_get(e, slot);
-                let found = e.call(0x0057_bd80, &args![me, node]).u8();
-                let node = ni_pointer_get(e, slot);
-                e.vcall(node, 0xbc, &args![]);
-                if found == 0 {
-                    let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
-                    let name = e.vcall(me, 0x130, &args![]).u32();
-                    let text = locals.alloc(e, 0x100);
-                    e.call(
-                        0x0040_6d00,
-                        &args![text, 0x100u32, WATER_WITHOUT_MULTIBOUND_FORMAT, name, id],
-                    );
-                    e.call(0x005b_5e40, &args![WATER_LOG, text]);
+            if form_type(e, base) == 0x23 {
+                let base = base_form(e, me);
+                if !e.call(0x0045_2440, &args![base]).bool() {
+                    let node = ni_pointer_get(e, slot);
+                    let found = e.call(0x0057_bd80, &args![me, node]).u8();
+                    let node = ni_pointer_get(e, slot);
+                    e.vcall(node, 0xbc, &args![]);
+                    if found == 0 {
+                        let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
+                        let name = e.vcall(me, 0x130, &args![]).u32();
+                        let text = local(0x21c);
+                        e.call(
+                            0x0040_6d00,
+                            &args![text, 0x100u32, WATER_WITHOUT_MULTIBOUND_FORMAT, name, id],
+                        );
+                        e.call(0x005b_5e40, &args![WATER_LOG, text]);
+                    }
                 }
             }
         }
-    }
 
-    let face = e.call(0x0052_7080, &args![me, 0x8fu32]).u32();
-    if face != 0 {
+        let face = e.call(0x0052_7080, &args![me, 0x8fu32]).u32();
+        if face != 0 {
+            let node = ni_pointer_get(e, slot);
+            e.call(0x0043_7f90, &args![face, node]);
+        }
         let node = ni_pointer_get(e, slot);
-        e.call(0x0043_7f90, &args![face, node]);
-    }
-    let node = ni_pointer_get(e, slot);
-    e.call(0x0055_d6d0, &args![me, node]);
-    let root = ni_pointer_get(e, slot);
-    e.call(NI_POINTER_DESTRUCT, &args![slot]);
-    locals.release(e);
-    Ptr::new(root)
+        e.call(0x0055_d6d0, &args![me, node]);
+        let root = ni_pointer_get(e, slot);
+        e.call(NI_POINTER_DESTRUCT, &args![slot]);
+        Ptr::new(root)
+    })
 }
 
 layout! {
@@ -1372,6 +1393,10 @@ fn build_water_body(e: &mut Engine, me: u32, cinfo: u32) -> u32 {
     body
 }
 
+/// `InitHavokForPlaceableWater`'s frame below `ebp` (`sub esp, 0x350`
+/// after four words pushed).
+const WATER_FRAME: u32 = 0x360;
+
 // Translated from 0056c8f0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `TESObjectREFR::InitHavokForPlaceableWater` (Xbox PDB): gives a
 /// placeable water reference a static Havok rigid body, so the world's
@@ -1390,10 +1415,13 @@ fn build_water_body(e: &mut Engine, me: u32, cinfo: u32) -> u32 {
 /// a new `bhkNiCollisionObject` (`0056d580`), the `BSXFlags` extra data of the
 /// root, and `0056d2c0` on the cell holder.
 ///
-/// The temporaries are blocks of the engine's memory: a 0xe0-byte
-/// `bhkRigidBodyCinfo` (`00c8f510`, destroyed with `0056d730`) and 12- and
-/// 16-byte vectors. The compiler's exception-unwinding frame and the
-/// 16-byte stack alignment of the prologue are not translated.
+/// The locals handed to callees (a 0xe0-byte `bhkRigidBodyCinfo` that
+/// `00c8f510` builds and `0056d730` destroys, 12- and 16-byte vectors) sit
+/// at their `ebp` offsets in a guest stack frame of the exe's size, whose
+/// `ebp` is 16-byte aligned as the prologue aligns it (`0056c8f6`): the
+/// creation info's setters copy the vectors with `MOVAPS`. The compiler's
+/// exception-unwinding frame and the stack-protector cookie are not
+/// translated.
 pub fn tes_object_refr_init_havok_for_placeable_water(e: &mut Engine, this: Ptr<TESObjectREFR>) {
     let me = this.addr();
     let holder = if e.call(GET_PARENT_CELL, &args![me]).u32() != 0 {
@@ -1406,162 +1434,163 @@ pub fn tes_object_refr_init_havok_for_placeable_water(e: &mut Engine, this: Ptr<
         return;
     }
     let base = base_form(e, me);
-    let mut locals = Locals::default();
-    if e.call(0x0045_2440, &args![base]).bool() {
-        // a box shape under the water
-        let bounds_min = locals.alloc(e, 12);
-        e.vcall(me, 0x1d8, &args![bounds_min]);
-        let bounds_max = locals.alloc(e, 12);
-        e.vcall(me, 0x1dc, &args![bounds_max]);
-        let extents = locals.alloc(e, 12);
-        let half_width = e.global::<f32>(0x0101_8bfc);
-        let half_height = e.global::<f32>(0x0101_3d84);
-        typed_call!(
-            leaf::FAMILY,
-            0x0041_6870,
-            leaf::point3_new(e, extents, half_width, half_width, half_height)
-        );
-        let extents_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, extents_vector)
-        );
-        e.call(0x004a_3e00, &args![extents_vector, extents]);
-        let raw = e.call(0x0056_d280, &args![0x30u32]).u32();
-        // 0056ca11: FLD dword / FSTP dword, which quiets a signalling NaN.
-        let radius = x87_quiet(e.global::<f32>(0x011b_153c));
-        let box_shape = if raw != 0 {
-            e.call(0x00c9_ddb0, &args![raw, extents_vector, radius])
-                .u32()
+    // The locals the exe hands its callees, at their `ebp` offsets in a
+    // frame of the exe's size, `ebp` aligned to 16 bytes.
+    e.with_stack(WATER_FRAME + 0x10, |e, frame| {
+        let ebp = (frame.addr() + WATER_FRAME + 0xf) & !0xf;
+        let local = |ebp_offset: u32| ebp - ebp_offset;
+        if e.call(0x0045_2440, &args![base]).bool() {
+            // a box shape under the water
+            let bounds_min = local(0x2c);
+            e.vcall(me, 0x1d8, &args![bounds_min]);
+            let bounds_max = local(0x38);
+            e.vcall(me, 0x1dc, &args![bounds_max]);
+            let extents = local(0x44);
+            let half_width = e.global::<f32>(0x0101_8bfc);
+            let half_height = e.global::<f32>(0x0101_3d84);
+            typed_call!(
+                leaf::FAMILY,
+                0x0041_6870,
+                leaf::point3_new(e, extents, half_width, half_width, half_height)
+            );
+            let extents_vector = local(0x60);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, extents_vector)
+            );
+            e.call(0x004a_3e00, &args![extents_vector, extents]);
+            let raw = e.call(0x0056_d280, &args![0x30u32]).u32();
+            // 0056ca11: FLD dword / FSTP dword, which quiets a signalling NaN.
+            let radius = x87_quiet(e.global::<f32>(0x011b_153c));
+            let box_shape = if raw != 0 {
+                e.call(0x00c9_ddb0, &args![raw, extents_vector, radius])
+                    .u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
+            let material = if raw != 0 {
+                e.call(0x0056_d5f0, &args![raw]).u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
+            let shape = if raw != 0 {
+                e.call(0x00c9_d990, &args![raw, box_shape, material]).u32()
+            } else {
+                0
+            };
+            let cinfo = local(0x170);
+            e.call(0x00c8_f510, &args![cinfo]);
+            let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
+            e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
+            e.call(0x0056_d360, &args![cinfo, 5u32]);
+            let position_vector = local(0x180);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, position_vector)
+            );
+            let rotation = local(0x190);
+            e.call(0x0062_40d0, &args![rotation]);
+            e.call(0x0056_d250, &args![rotation]);
+            let position = local(0x19c);
+            typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, position));
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let cell_x = e.call(0x0054_4c30, &args![cell]).i32();
+            let x = cell_x.wrapping_shl(12).wrapping_add(0x800);
+            e.mem.set_f32(position, x as f32);
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let cell_y = e.call(0x0054_4c60, &args![cell]).i32();
+            let y = cell_y.wrapping_shl(12).wrapping_add(0x800);
+            e.mem.set_f32(position + 4, y as f32);
+            let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
+            let water_height = e.call(0x0054_71e0, &args![cell]).f64();
+            // 0056cba2: FSUB qword at the control word's precision and rounding,
+            // then FSTP dword.
+            let z = x87_sub(water_height, e.global::<f64>(0x0103_01a8));
+            e.mem.set_u32(position + 8, x87_store32(z));
+            e.call(0x004a_3e00, &args![position_vector, position]);
+            e.call(0x0056_d300, &args![cinfo, position_vector]);
+            e.call(0x0056_d320, &args![cinfo, rotation]);
+            e.set(
+                cinfo_ptr,
+                BhkRigidBodyCinfo::m_collisionFilterInfo,
+                WATER_COLLISION_FILTER_INFO,
+            );
+            let body = build_water_body(e, me, cinfo);
+            e.vcall(body, 0xe4, &args![1u32]);
+            e.call(0x0056_d2c0, &args![holder, body]);
+            e.call(0x0056_d730, &args![cinfo]);
         } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
-        let material = if raw != 0 {
-            e.call(0x0056_d5f0, &args![raw]).u32()
-        } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
-        let shape = if raw != 0 {
-            e.call(0x00c9_d990, &args![raw, box_shape, material]).u32()
-        } else {
-            0
-        };
-        let cinfo = locals.alloc(e, BhkRigidBodyCinfo::SIZE);
-        e.call(0x00c8_f510, &args![cinfo]);
-        let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
-        e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
-        e.call(0x0056_d360, &args![cinfo, 5u32]);
-        let position_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, position_vector)
-        );
-        let rotation = locals.alloc(e, 16);
-        e.call(0x0062_40d0, &args![rotation]);
-        e.call(0x0056_d250, &args![rotation]);
-        let position = locals.alloc(e, 12);
-        typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, position));
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let cell_x = e.call(0x0054_4c30, &args![cell]).i32();
-        let x = cell_x.wrapping_shl(12).wrapping_add(0x800);
-        e.mem.set_f32(position, x as f32);
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let cell_y = e.call(0x0054_4c60, &args![cell]).i32();
-        let y = cell_y.wrapping_shl(12).wrapping_add(0x800);
-        e.mem.set_f32(position + 4, y as f32);
-        let cell = e.call(GET_PARENT_CELL, &args![me]).u32();
-        let water_height = e.call(0x0054_71e0, &args![cell]).f64();
-        // 0056cba2: FSUB qword at the control word's precision and rounding,
-        // then FSTP dword.
-        let z = x87_sub(water_height, e.global::<f64>(0x0103_01a8));
-        e.mem.set_u32(position + 8, x87_store32(z));
-        e.call(0x004a_3e00, &args![position_vector, position]);
-        e.call(0x0056_d300, &args![cinfo, position_vector]);
-        e.call(0x0056_d320, &args![cinfo, rotation]);
-        e.set(
-            cinfo_ptr,
-            BhkRigidBodyCinfo::m_collisionFilterInfo,
-            WATER_COLLISION_FILTER_INFO,
-        );
-        let body = build_water_body(e, me, cinfo);
-        e.vcall(body, 0xe4, &args![1u32]);
-        e.call(0x0056_d2c0, &args![holder, body]);
-        e.call(0x0056_d730, &args![cinfo]);
-    } else {
-        let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        let collision = e.call(0x004a_8b00, &args![node]).u32();
-        if collision == 0 {
-            let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
-            e.call(0x005b_5e40, &args![0x0103_016cu32, id]);
-            locals.release(e);
-            return;
+            let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
+            let collision = e.call(0x004a_8b00, &args![node]).u32();
+            if collision == 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
+                e.call(0x005b_5e40, &args![0x0103_016cu32, id]);
+                return;
+            }
+            let rigid = e.call(0x006f_a820, &args![collision]).u32();
+            let shape_slot = e.call(0x0043_b560, &args![rigid]).u32();
+            let source_shape = ni_pointer_get(e, shape_slot);
+            if source_shape == 0 {
+                let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
+                e.call(0x005b_5e40, &args![0x0103_012cu32, id]);
+                return;
+            }
+            if e.call(0x0043_b230, &args![source_shape]).u32() == 0x1b {
+                return;
+            }
+            let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
+            let material = if raw != 0 {
+                e.call(0x0056_d5f0, &args![raw]).u32()
+            } else {
+                0
+            };
+            let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
+            let shape = if raw != 0 {
+                e.call(0x00c9_d990, &args![raw, source_shape, material])
+                    .u32()
+            } else {
+                0
+            };
+            let cinfo = local(0x2f0);
+            e.call(0x00c8_f510, &args![cinfo]);
+            let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
+            e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
+            e.call(0x0056_d360, &args![cinfo, 5u32]);
+            let position_vector = local(0x300);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, position_vector)
+            );
+            let local_rotation = local(0x310);
+            typed_call!(
+                leaf::FAMILY,
+                0x0068_15c0,
+                leaf::same_word(e, local_rotation)
+            );
+            let rotation = local(0x320);
+            e.call(0x0062_40d0, &args![rotation]);
+            let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
+            e.call(0x0056_d230, &args![node, local_rotation]);
+            let position = e.vcall(me, SLOT_GET_POSITION, &args![]).u32();
+            e.call(0x004a_3e00, &args![position_vector, position]);
+            e.call(0x0056_1500, &args![rotation, local_rotation]);
+            e.call(0x0056_d300, &args![cinfo, position_vector]);
+            e.call(0x0056_d320, &args![cinfo, rotation]);
+            e.set(
+                cinfo_ptr,
+                BhkRigidBodyCinfo::m_collisionFilterInfo,
+                WATER_COLLISION_FILTER_INFO,
+            );
+            let body = build_water_body(e, me, cinfo);
+            e.call(0x0056_d2c0, &args![holder, body]);
+            e.call(0x0056_d730, &args![cinfo]);
         }
-        let rigid = e.call(0x006f_a820, &args![collision]).u32();
-        let shape_slot = e.call(0x0043_b560, &args![rigid]).u32();
-        let source_shape = ni_pointer_get(e, shape_slot);
-        if source_shape == 0 {
-            let id = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, me));
-            e.call(0x005b_5e40, &args![0x0103_012cu32, id]);
-            locals.release(e);
-            return;
-        }
-        if e.call(0x0043_b230, &args![source_shape]).u32() == 0x1b {
-            locals.release(e);
-            return;
-        }
-        let raw = e.call(0x0056_d280, &args![0x10u32]).u32();
-        let material = if raw != 0 {
-            e.call(0x0056_d5f0, &args![raw]).u32()
-        } else {
-            0
-        };
-        let raw = e.call(0x0056_d280, &args![0x1cu32]).u32();
-        let shape = if raw != 0 {
-            e.call(0x00c9_d990, &args![raw, source_shape, material])
-                .u32()
-        } else {
-            0
-        };
-        let cinfo = locals.alloc(e, BhkRigidBodyCinfo::SIZE);
-        e.call(0x00c8_f510, &args![cinfo]);
-        let cinfo_ptr = Ptr::<BhkRigidBodyCinfo>::new(cinfo);
-        e.set(cinfo_ptr, BhkRigidBodyCinfo::m_shape, Ptr::<()>::new(shape));
-        e.call(0x0056_d360, &args![cinfo, 5u32]);
-        let position_vector = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, position_vector)
-        );
-        let local_rotation = locals.alloc(e, 16);
-        typed_call!(
-            leaf::FAMILY,
-            0x0068_15c0,
-            leaf::same_word(e, local_rotation)
-        );
-        let rotation = locals.alloc(e, 16);
-        e.call(0x0062_40d0, &args![rotation]);
-        let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        fn_0056d230(e, Ptr::new(node), Ptr::new(local_rotation));
-        let position = e.vcall(me, SLOT_GET_POSITION, &args![]).u32();
-        e.call(0x004a_3e00, &args![position_vector, position]);
-        e.call(0x0056_1500, &args![rotation, local_rotation]);
-        e.call(0x0056_d300, &args![cinfo, position_vector]);
-        e.call(0x0056_d320, &args![cinfo, rotation]);
-        e.set(
-            cinfo_ptr,
-            BhkRigidBodyCinfo::m_collisionFilterInfo,
-            WATER_COLLISION_FILTER_INFO,
-        );
-        let body = build_water_body(e, me, cinfo);
-        e.call(0x0056_d2c0, &args![holder, body]);
-        e.call(0x0056_d730, &args![cinfo]);
-    }
-    locals.release(e);
+    });
 }
 
 // ---- The Havok glue after InitHavokForPlaceableWater ---------------------
@@ -1694,7 +1723,7 @@ pub fn fn_0056d300(e: &mut Engine, this: Ptr, source: Ptr) {
 /// ([`fn_0056d340`]). The rigid-body creation info keeps its rotation
 /// there.
 pub fn fn_0056d320(e: &mut Engine, this: Ptr, source: Ptr) {
-    fn_0056d340(e, Ptr::new(this.addr() + 0x40), source);
+    e.call(0x0056_d340, &args![this.addr() + 0x40, source]);
 }
 
 // Translated from 0056d340 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1717,7 +1746,7 @@ pub fn fn_0056d360(e: &mut Engine, this: Ptr, value: u32) {
 /// (`bhkRigidBody::Init`, `00c8d650`) and counts the instance. The
 /// exception-unwinding frame is not translated.
 pub fn bhk_rigid_body_bhk_rigid_body(e: &mut Engine, this: Ptr, cinfo: Ptr) -> Ptr {
-    fn_0056d410(e, this);
+    e.call(0x0056_d410, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_RIGID_BODY);
     e.call(0x004e_e810, &args![this.addr() + 0x14]);
     e.call(0x00c8_d650, &args![this, cinfo]);
@@ -1730,7 +1759,7 @@ pub fn bhk_rigid_body_bhk_rigid_body(e: &mut Engine, this: Ptr, cinfo: Ptr) -> P
 /// `bhkWorldObject` part first ([`fn_0056d440`]), then the vtable, and the
 /// instance counter at `012681fc` goes up. Returns `this`.
 pub fn fn_0056d410(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_0056d440(e, this);
+    e.call(0x0056_d440, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_ENTITY);
     bump_counter(e, COUNT_BHK_ENTITY);
     this
@@ -1757,10 +1786,10 @@ pub fn bhk_world_object_get_rtti(_e: &mut Engine, _this: Ptr) -> u32 {
 
 // Translated from 0056d490 (decompiled, FalloutNV.exe 1.4.0.525)
 /// `bhkWorldObject::ForceAdd` (Xbox PDB; `bool` there): calls virtual `+0x9c`
-/// of `this` with `argument` and answers its value (the exe ends on that call
-/// and leaves its `EAX`).
-pub fn bhk_world_object_force_add(e: &mut Engine, this: Ptr, argument: u32) -> bool {
-    e.vcall(this.addr(), 0x9c, &args![argument]).bool()
+/// of `this` with `argument` and answers its value: the exe returns right
+/// after that call (`0056d4a9`), so the whole `EAX` it leaves is the answer.
+pub fn bhk_world_object_force_add(e: &mut Engine, this: Ptr, argument: u32) -> u32 {
+    e.vcall(this.addr(), 0x9c, &args![argument]).u32()
 }
 
 // Translated from 0056d4c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1983,7 +2012,7 @@ pub fn ni2hk(e: &mut Engine, out: Ptr, source: Ptr) -> Ptr {
     let translation = e
         .call(VECTOR3_TO_VECTOR4, &args![vector, source.addr() + 0x24])
         .u32();
-    fn_0056d300(e, Ptr::new(out), Ptr::new(translation));
+    e.call(0x0056_d300, &args![out, translation]);
     e.mem.free(vector);
     Ptr::new(out)
 }
@@ -2209,7 +2238,7 @@ pub fn tes_object_refr_init_havok_for_primitive_trigger(e: &mut Engine, this: Pt
     let raw = e.call(ALLOCATE, &args![0x14u32]).u32();
     if raw != 0 {
         let node = e.vcall(me, SLOT_GET_3D, &args![]).u32();
-        fn_0056d580(e, Ptr::new(raw), Ptr::new(node));
+        e.call(0x0056_d580, &args![raw, node]);
     }
     let raw = e.call(ALLOCATE, &args![0x10u32]).u32();
     let flags = if raw != 0 {
@@ -2226,7 +2255,7 @@ pub fn tes_object_refr_init_havok_for_primitive_trigger(e: &mut Engine, this: Pt
     e.call(0x00c8_5c10, &args![phantom, node, 0u32]);
     let slot = phantom_slot(e, this);
     let phantom = ni_pointer_get(e, slot);
-    fn_0056d2c0(e, Ptr::new(holder), Ptr::new(phantom));
+    e.call(0x0056_d2c0, &args![holder, phantom]);
     locals.release(e);
 }
 
@@ -2400,7 +2429,7 @@ pub fn fn_0056e370(e: &mut Engine, this: Ptr) -> Ptr {
 /// ([`fn_0056d440`]), the vtable and the instance counter at `01268238`.
 /// Returns `this`.
 pub fn fn_0056e3e0(e: &mut Engine, this: Ptr) -> Ptr {
-    fn_0056d440(e, this);
+    e.call(0x0056_d440, &args![this]);
     e.mem.set_u32(this.addr(), VTABLE_BHK_PHANTOM);
     bump_counter(e, COUNT_BHK_PHANTOM);
     this
@@ -2784,7 +2813,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0056d410, fn_0056d410(Ptr) -> Ptr),
         entry!(0x0056d440, fn_0056d440(Ptr) -> Ptr),
         entry!(0x0056d480, bhk_world_object_get_rtti(Ptr) -> u32),
-        entry!(0x0056d490, bhk_world_object_force_add(Ptr, u32) -> bool),
+        entry!(0x0056d490, bhk_world_object_force_add(Ptr, u32) -> u32),
         entry!(
             0x0056d4c0,
             bhk_world_object_scalar_deleting_destructor(Ptr, u32) -> Ptr
@@ -3425,6 +3454,27 @@ mod tests {
             vec![vec![this.addr() + 0x44, 0xaa, 0xbb, 0xcc, 1.5f32.to_bits()]]
         );
         assert_eq!(calls_to(&log, 0x00fe_0030), vec![vec![this.addr(), 0x800]]);
+    }
+
+    /// `0056ae18` loads the float and stores it again before the call, so a
+    /// signalling NaN reaches `0041ad00` quiet.
+    #[test]
+    fn set_package_start_location_passes_a_signalling_nan_on_quiet() {
+        let mut e = engine();
+        stub(&mut e, &[0x0041_ad00, 0x00fe_0030]);
+        let this = Ptr::<TESObjectREFR>::new(object_with_vtable(
+            &mut e,
+            0x100,
+            &[(SLOT_SET_CHANGED, 0x00fe_0030)],
+        ));
+        e.call_log = Some(vec![]);
+        let signalling = f32::from_bits(0x7fa0_0001);
+        e.call(
+            0x0056_ae10,
+            &args![this, 0xaau32, 0xbbu32, 0xccu32, signalling],
+        );
+        let log = e.call_log.take().unwrap();
+        assert_eq!(calls_to(&log, 0x0041_ad00)[0][4], 0x7fe0_0001);
     }
 
     // ---- 0056ae60 .. 0056afc0 ------------------------------------------
@@ -4195,33 +4245,42 @@ mod tests {
         assert_eq!(calls_to(&log, 0x0042_2a40), vec![vec![me + 0x44, me]]);
     }
 
-    #[test]
-    fn load_3d_knocks_a_dead_actor_down() {
-        let mut e = load_engine();
-        let (this, node, _, _) = primitive_scene(&mut e, 0x10);
-        returns(&mut e, slot_double(0x100), 1);
+    /// An actor whose load reaches the knock-down: its animation group plays, its section is set and
+    /// it has a ragdoll controller. Returns the reference, its 3D root, the heading's angles, the
+    /// animation, the section and the ragdoll controller.
+    fn knock_down_scene(e: &mut Engine) -> (Ptr<TESObjectREFR>, u32, u32, u32, u32, u32) {
+        let (this, node, _, _) = primitive_scene(e, 0x10);
+        returns(e, slot_double(0x100), 1);
         let animation = e.mem.alloc(0x100);
-        returns(&mut e, slot_double(0x1e4), animation);
-        returns(&mut e, slot_double(0x22c), 1);
-        returns(&mut e, 0x0049_4710, 1);
+        returns(e, slot_double(0x1e4), animation);
+        returns(e, slot_double(0x22c), 1);
+        returns(e, 0x0049_4710, 1);
         let section = e.mem.alloc(0x40);
-        returns(&mut e, 0x0049_1040, section);
+        returns(e, 0x0049_1040, section);
         // virtual +0x38c holds: the knock-down path
-        returns(&mut e, slot_double(0x38c), 1);
-        returns(&mut e, 0x0048_f7f0, 0x6060);
-        returns_float(&mut e, 0x005f_3780, 0.5);
+        returns(e, slot_double(0x38c), 1);
+        returns(e, 0x0048_f7f0, 0x6060);
+        returns_float(e, 0x005f_3780, 0.5);
         let heading = e.mem.alloc(0x20);
         e.mem.set_f32(heading + 8, 1.25);
-        returns(&mut e, 0x0043_0830, heading);
+        returns(e, 0x0043_0830, heading);
         // the rotated direction the game copies into the knock-down vector
         let vector = e.mem.alloc(0x10);
         e.mem.set_f32(vector, 0.5);
         e.mem.set_f32(vector + 4, 0.25);
         e.mem.set_f32(vector + 8, 0.125);
-        returns(&mut e, 0x004b_4500, vector);
+        returns(e, 0x004b_4500, vector);
         let ragdoll_controller = e.mem.alloc(0x10);
         let actor = this.addr();
         e.mem.set_u32(actor + 0xac, ragdoll_controller);
+        (this, node, heading, animation, section, ragdoll_controller)
+    }
+
+    #[test]
+    fn load_3d_knocks_a_dead_actor_down() {
+        let mut e = load_engine();
+        let (this, node, _, animation, section, ragdoll_controller) = knock_down_scene(&mut e);
+        let actor = this.addr();
         let direction = Rc::new(RefCell::new(Vec::new()));
         let probe = direction.clone();
         e.register_double(0x00c9_b670, move |e, a| {
@@ -4266,6 +4325,19 @@ mod tests {
         let log = address_log(&mut e);
         assert!(calls_to(&log, 0x0048_f7f0).is_empty());
         assert!(calls_to(&log, slot_double(0x48)).is_empty());
+    }
+
+    /// 0056be96: the heading reaches the rotation through `FLD dword` and `FSTP dword`, which quiet a
+    /// signalling NaN.
+    #[test]
+    fn load_3d_quiets_a_signalling_nan_heading() {
+        let mut e = load_engine();
+        let (this, _, heading, _, _, _) = knock_down_scene(&mut e);
+        e.mem.set_u32(heading + 8, 0x7f80_0001);
+        e.call_log = Some(vec![]);
+        e.call(0x0056_b2d0, &args![this, 0u32]);
+        let log = address_log(&mut e);
+        assert_eq!(calls_to(&log, 0x004a_0c90)[0][1], 0x7fc0_0001);
     }
 
     /// A list node holding `item`.
@@ -4435,6 +4507,33 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x0056_b2d0, &args![this, 0u32]);
         assert!(calls_to(&address_log(&mut e), 0x0042_08b0).is_empty());
+    }
+
+    /// The locals the exe hands its callees sit in its frame at their `ebp` offsets: the root's
+    /// `NiPointer` (`ebp-0x14`), the multibound's (`ebp-0x264`) and the log line (`ebp-0x21c`), not
+    /// in heap blocks.
+    #[test]
+    fn load_3d_hands_callees_locals_of_its_frame() {
+        let mut e = load_engine();
+        let this = load_refr(&mut e, 0x23);
+        let node = node_object(&mut e, 0);
+        returns(&mut e, 0x0043_fcd0, node);
+        returns(&mut e, 0x0082_2510, 1);
+        returns(&mut e, 0x0042_08b0, 0x3003);
+        returns(&mut e, 0x0056_9920, 0x4004);
+        let room = e.mem.alloc(0x120);
+        returns(&mut e, 0x0056_99b0, room);
+        returns(&mut e, 0x0057_c6a0, 1);
+        returns(&mut e, 0x0057_bd80, 0);
+        e.call_log = Some(vec![]);
+        e.call(0x0056_b2d0, &args![this, 0u32]);
+        let log = address_log(&mut e);
+        let pointers = calls_to(&log, NI_POINTER_CONSTRUCT);
+        let (root, multibound) = (pointers[0][0], pointers[1][0]);
+        let text = calls_to(&log, 0x0040_6d00)[0][0];
+        assert_eq!(root - multibound, 0x264 - 0x14);
+        assert_eq!(root - text, 0x21c - 0x14);
+        assert_eq!(calls_to(&log, 0x005b_5e40), vec![vec![WATER_LOG, text]]);
     }
 
     fn slot_value(e: &mut Engine, slot: u32, value: u32) {
@@ -4654,6 +4753,31 @@ mod tests {
         // the holder
         assert_eq!(find(0x0056_d2c0), vec![s.holder, body]);
         assert_eq!(calls_to(&log, 0x00fe_00e4), vec![vec![body, 1]]);
+    }
+
+    /// The box's creation info (`ebp-0x170`), position vector (`ebp-0x180`) and rotation
+    /// (`ebp-0x190`) are locals of one frame whose `ebp` the prologue aligns to 16 bytes
+    /// (`0056c8f6`): the setters copy the vectors with `MOVAPS`.
+    #[test]
+    fn init_havok_hands_aligned_locals_of_its_frame() {
+        let mut s = havok_scene(true);
+        stub(&mut s.e, &[0x00fe_00e4]);
+        s.e.register(0x0056_d380, |e, a| {
+            let vtable = e.mem.alloc(0x200);
+            e.mem.set_u32(vtable + 0xe4, 0x00fe_00e4);
+            e.mem.set_u32(a[0], vtable);
+            a[0].into_ret()
+        });
+        returns_float(&mut s.e, 0x0054_71e0, 100.0);
+        s.e.call(0x0056_c8f0, &args![s.this]);
+        let trace = s.trace.borrow();
+        let find = |addr: u32| trace.iter().find(|(a, _)| *a == addr).unwrap().1.clone();
+        let (position, rotation) = (find(0x0056_d300), find(0x0056_d320));
+        let (cinfo, vector, quaternion) = (position[0], position[1], rotation[1]);
+        assert_eq!(rotation[0], cinfo);
+        assert_eq!(cinfo % 16, 0);
+        assert_eq!(cinfo - vector, 0x180 - 0x170);
+        assert_eq!(cinfo - quaternion, 0x190 - 0x170);
     }
 
     #[test]
@@ -5362,6 +5486,9 @@ mod tests {
         });
         e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
         e.register(0x0056_d580, |_, a| a[0].into_ret());
+        e.register(0x0056_d2c0, |e, a| {
+            fn_0056d2c0(e, Ptr::new(a[0]), Ptr::new(a[1])).into_ret()
+        });
         stub(
             &mut e,
             &[
@@ -6089,5 +6216,17 @@ mod tests {
         e.register(0x00fe_009c, |_, _| true.into_ret());
         let this = object_with_vtable(&mut e, 0x20, &[(0x9c, 0x00fe_009c)]);
         assert!(e.call(0x0056_d490, &args![this, 0x42u32]).bool());
+    }
+
+    #[test]
+    fn bhk_world_object_force_add_keeps_the_whole_eax() {
+        // The exe returns right after the call (`0056d4a9`): no `MOVZX` cuts the answer to a byte.
+        let mut e = havok_engine();
+        e.register(0x00fe_009c, |_, _| 0x1234_5600u32.into_ret());
+        let this = object_with_vtable(&mut e, 0x20, &[(0x9c, 0x00fe_009c)]);
+        assert_eq!(
+            e.call(0x0056_d490, &args![this, 0x42u32]).u32(),
+            0x1234_5600
+        );
     }
 }

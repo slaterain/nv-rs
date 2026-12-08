@@ -3,15 +3,18 @@
 //! The streams, their buffers and the stand-ins' control words sit in a page of their own ([`ST`]);
 //! the handle table (`__pioinfo`) has two blocks of entries ([`IOINFO`]); the `type_info` nodes and
 //! the objects the destructors run on sit in another ([`OBJ`]). What stands in, each logging its
-//! words: the critical-section imports, `_write_nolock` (writing all it is asked), `_filbuf`,
-//! `_ungetc_nolock`, `_ftelli64_nolock`, `_fseeki64_nolock`, `_malloc_crt`, `free`, `operator
-//! delete`, `malloc` (for the exceptions), the `_l` class forms, `_mbstowcs_s_l`, `_Locimp`'s
-//! release and `_Tidy`, and `_amsg_exit`'s exit routine. `_errno`, the invalid-parameter report,
+//! words: the critical-section imports, `WriteFile` (writing all it is asked), `ReadFile` (reading
+//! up to 0x10 bytes), `GetLastError`, `SetFilePointer` (what `_ftelli64_nolock` and
+//! `_fseeki64_nolock` reach through `_lseeki64`), `_malloc_crt`, `free`, `operator
+//! delete`, `malloc` (for the exceptions), `_Locimp`'s release and `_Tidy`, and `_amsg_exit`'s exit
+//! routine; the thread's locale is [`text_arith`'s](super::text_arith::locales). `_errno`, the invalid-parameter report,
 //! `_lock` and `_unlock` (the lock table's sections all set up), `_lock_file`, `_fileno`, `_flush`,
 //! `_flsbuf`, `_write` (handle 3 open, its lock set up), `_freebuf`, `doexit`, `_amsg_exit` with
 //! its banner and message (the run-time message table empty), `misc4`'s and `misc2`'s pieces (the
 //! exception classes' constructors and destructor, `vprintf_helper`, `_ftelli64`, `_fseeki64`,
-//! the `__finally` blocks) are CRT natives on the typed side and translated on the other. Only
+//! `_ftelli64_nolock`, `_fseeki64_nolock`, `_filbuf`, `_ungetc_nolock`, `_write_nolock`, `_read`,
+//! the `_l` class forms, `_mbstowcs_s_l`, the `__finally` blocks) are CRT natives on the typed side
+//! and translated on the other. Only
 //! [`vprintf`] names no family of the C runtime, as the stdio tests that stand in for `_output_l`
 //! do ([`super::stdio::Io`]).
 
@@ -24,7 +27,7 @@ const ST: u32 = 0x0509_0000;
 const STREAM: u32 = ST;
 const BUFFER: u32 = ST + 0x100;
 const CTRL: u32 = ST + 0x800;
-/// `_ftelli64`'s answer (low, high) and `_malloc_crt`'s.
+/// `SetFilePointer`'s answer to the current-position seek (low, high) and `_malloc_crt`'s.
 const TELL_LOW: u32 = CTRL;
 const TELL_HIGH: u32 = CTRL + 4;
 const MALLOC_ANSWER: u32 = CTRL + 8;
@@ -85,30 +88,32 @@ fn misc_world(e: &mut Engine) {
     // EnterCriticalSection, LeaveCriticalSection.
     stand_in!(e, 0x00fd_f05c, |_, _| 0);
     stand_in!(e, 0x00fd_f100, |_, _| 0);
-    // _write_nolock, _filbuf, _ungetc_nolock.
-    stand_in!(e, 0x00ed_c010, |e, a| {
+    // WriteFile and ReadFile: all that is asked for is written, the first 0x10 bytes are read.
+    e.register(0x00fd_f0dc, |e, a| {
         log(e, 0xc011, a[2]);
-        a[2]
+        e.mem.set_u32(a[3], a[2]);
+        ret(1)
     });
-    stand_in!(e, 0x00ed_c81f, |_, _| 0x77);
-    stand_in!(e, 0x00ec_d4ce, |e, a| {
-        log(e, 0xd4cf, a[1]);
-        a[0].wrapping_add(1)
+    e.register(0x00fd_f080, |e, a| {
+        log(e, 0xf081, a[2]);
+        e.mem.set_u32(a[3], a[2].min(0x10));
+        ret(1)
     });
-    // _ftelli64_nolock answers EDX:EAX.
-    e.register(0x00ed_ed40, |e, a| {
-        log(e, 0xed40, a[0]);
-        Ret {
-            eax: e.mem.u32(TELL_LOW),
-            edx: e.mem.u32(TELL_HIGH),
-            ..Ret::default()
+    // GetLastError, and SetFilePointer: the current position (_ftelli64_nolock's seek to 0 from
+    // the current one) answers TELL; any other seek answers the position it is asked for, both
+    // words all ones when asked for that (a failed seek).
+    stand_in!(e, 0x00fd_f094, |_, _| 0);
+    e.register(0x00fd_f240, |e, a| {
+        for w in &a[..4] {
+            log(e, 0xf240, *w);
         }
-    });
-    stand_in!(e, 0x00ed_f0d6, |e, a| {
-        for w in &a[1..4] {
-            log(e, 0xf0d7, *w);
-        }
-        a[1] ^ a[2]
+        let (low, high) = if a[3] == 1 {
+            (e.mem.u32(TELL_LOW), e.mem.u32(TELL_HIGH))
+        } else {
+            (a[1], e.mem.u32(a[2]))
+        };
+        e.mem.set_u32(a[2], high);
+        ret(low)
     });
     // _malloc_crt, free, operator delete.
     stand_in!(e, 0x00ed_0cdf, |e, _| e.mem.u32(MALLOC_ANSWER));
@@ -132,7 +137,8 @@ fn stream(e: &mut Engine, pointer: u32, count: u32, flags: u32, handle: u32) {
 /// the table's 256.
 const CHARACTERS: &[u32] = &[0x41, 0x61, 0x37, 0x2d, 0xe9, 0xffff_ffff, 0x100];
 
-/// A `_pctype` table whose entries mix the class bits, and the `_l` forms standing in.
+/// A `_pctype` table whose entries mix the class bits, and the thread's locale (the `_l` forms run
+/// as they are).
 fn class_world(e: &mut Engine, locale_changed: u32) {
     misc_world(e);
     for i in 0..0x110u32 {
@@ -141,13 +147,7 @@ fn class_world(e: &mut Engine, locale_changed: u32) {
     }
     e.mem.set_u32(PCTYPE, OBJ + 2);
     e.mem.set_u32(LOCALE_CHANGED, locale_changed);
-    for addr in [0x00ec_868b, 0x00ec_8711, 0x00ec_8790] {
-        e.register(addr, |e, a| {
-            log(e, 0x1111, a[0]);
-            log(e, 0x1112, a[1]);
-            ret(a[0] ^ 0x3300)
-        });
-    }
+    super::text_arith::locales(e, 3);
 }
 
 #[test]
@@ -477,12 +477,7 @@ fn mbstowcs_s() {
     ])
     .setup(|e, case| {
         misc_world(e);
-        stand_in!(e, 0x00ec_f205, |e, a| {
-            for w in &a[1..6] {
-                log(e, 0xf206, *w);
-            }
-            a.iter().take(5).fold(0, |s, w| s ^ w)
-        });
+        super::text_arith::locales(e, 3);
         case.words()
     })
     .run()
@@ -587,6 +582,8 @@ fn alloc_osfhnd_finally() {
 const COUNTS: &[u32] = &[1, 0, 0x8000_0000, 0x8000_0001, 5];
 /// The flags: none, a string stream, writing, everything but the string bit.
 const STREAM_FLAGS: &[u32] = &[0, 0x40, 0x2, 0xffff_ffbf];
+/// The same and reading, which `_filbuf` refills.
+const READ_FLAGS: &[u32] = &[0, 0x40, 0x2, 0xffff_ffbf, 0x1];
 
 /// `fputc` of each character to a stream or none, its count, flags and handle, with its pointer in
 /// the buffer or at the stream's own pointer word (the byte stored lands in it, and the pointer is
@@ -620,7 +617,7 @@ fn fgetc() {
         .inputs(&[
             Input::Of(&[STREAM, 0]),
             Input::Of(COUNTS),
-            Input::Of(STREAM_FLAGS),
+            Input::Of(READ_FLAGS),
             Input::Of(HANDLES),
             Input::Of(&[BUFFER + 3, BUFFER + 0xff]),
         ])
@@ -638,17 +635,21 @@ fn fgetc() {
 fn ungetc() {
     Diff::new(entry!(0x00ec_d5bf, misc5::ungetc(u32, u32) -> i32))
         .common()
-        .inputs(&[Input::Of(&[0x41, 0xffff_ffff]), Input::Of(&[STREAM, 0])])
+        .inputs(&[
+            Input::Of(&[0x41, 0xffff_ffff]),
+            Input::Of(&[STREAM, 0]),
+            Input::Of(&[BUFFER, BUFFER + 1]),
+        ])
         .setup(|e, case| {
             misc_world(e);
-            stream(e, BUFFER, 4, 1, 3);
-            case.words()
+            stream(e, case.word(2), 4, 1, 3);
+            vec![case.word(0), case.word(1)]
         })
         .run()
         .assert_same();
 }
 
-/// `fgetpos` with a stream or none, a position or none, and `_ftelli64` answering a position,
+/// `fgetpos` with a stream or none, a position or none, and the handle's position a number,
 /// -1, or either word all ones.
 #[test]
 fn fgetpos() {
@@ -662,6 +663,7 @@ fn fgetpos() {
         ])
         .setup(|e, case| {
             misc_world(e);
+            stream(e, BUFFER, 0, 0, 3);
             e.mem.set_u32(TELL_LOW, case.word(2));
             e.mem.set_u32(TELL_HIGH, case.word(3));
             vec![case.word(0), case.word(1)]
@@ -678,10 +680,11 @@ fn fsetpos() {
             Input::Of(&[STREAM, 0]),
             Input::Of(&[OUT, 0]),
             Input::Of(&[0x30, 0xffff_ffff]),
-            Input::Of(&[3, 0x8000_0000]),
+            Input::Of(&[3, 0x8000_0000, 0xffff_ffff]),
         ])
         .setup(|e, case| {
             misc_world(e);
+            stream(e, BUFFER, 0, 2, 3);
             e.mem.set_u32(OUT, case.word(2));
             e.mem.set_u32(OUT + 4, case.word(3));
             vec![case.word(0), case.word(1)]

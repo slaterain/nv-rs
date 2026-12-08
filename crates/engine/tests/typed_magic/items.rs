@@ -7,11 +7,12 @@
 //! and chunk size, an effect list whose items and settings the effect list's own cost walks, the
 //! archetype table and the globals read (the save's byte order, the zero double). The callees by
 //! address are doubles doing what the code around them needs: the getters read their words, the
-//! stores store, the chunk readers fill what they are given, the casts and lookups answer from the
-//! case. The forms family's functions (the form's save, load, file, compile index and lookup, the
-//! bound object's constructor) are doubles too and go by address here; their direct runs are
-//! `typed_forms`'.
+//! stores store, the chunk readers fill what they are given, the lookups answer from the case. The
+//! casts are the crt family's own, over RTTI records whose classes the case picks. The forms
+//! family's functions (the form's save, load, file, compile index and lookup, the bound object's
+//! constructor) are doubles too and go by address here; their direct runs are `typed_forms`'.
 
+use super::{link, ret, st0};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
 use engine_typed::magic::{self, alchemy_item, effect_archetype, ingredient_item};
@@ -19,11 +20,12 @@ use engine_typed::{cell_refs, crt, scene, scripts, setup};
 
 use alchemy_item::{AlchemyItem, TESFile};
 
-/// The words the doubles answer from: the cast's failures (bit 0 `SpellItem`, bit 1 `TESSound`,
-/// bit 2 `AlchemyItem`), the file `GetFile` gives, the chunk's one word, the water list, the item
-/// the water list holds, the archetype of a null setting and the effect the creation makes.
+use crate::rtti_records::Rtti;
+
+/// The words the doubles answer from: the file `GetFile` gives, the chunk's one word, the water
+/// list, the item the water list holds, the archetype of a null setting and the effect the creation
+/// makes.
 const ANSWERS: u32 = 0x0300_0000;
-const CAST_FAILS: u32 = ANSWERS;
 const FILE: u32 = ANSWERS + 4;
 const CHUNK_WORD: u32 = ANSWERS + 8;
 const WATER_LIST: u32 = ANSWERS + 0xc;
@@ -41,6 +43,18 @@ const VTABLE: u32 = 0x0300_2000;
 const SLOT_CHUNK_ID: u32 = 0x00ff_4024;
 const SLOT_DATA: u32 = 0x00ff_4028;
 const SLOT_EDITOR_ID: u32 = 0x00ff_4130;
+/// The vtable of an item that does not cast to an `AlchemyItem`: the same slots as [`VTABLE`].
+const NOT_ALCHEMY_VTABLE: u32 = VTABLE + 0x800;
+/// The RTTI records, and the vtables of the forms the lookup finds: a `SpellItem`, a `TESSound`,
+/// and a form that is neither.
+const RECORDS: u32 = 0x0300_3000;
+const SPELL_VTABLE: u32 = RECORDS + 0x10;
+const SOUND_VTABLE: u32 = RECORDS + 0x20;
+const FORM_VTABLE: u32 = RECORDS + 0x30;
+/// The pages of the forms the lookup finds (at the id with its top bit flipped): the ids without a
+/// compile index (`01`) and with a file's (`05`), the addiction items at `0aaa` and the consumption
+/// sounds at `0bbb`.
+const FOUND_PAGES: [u32; 2] = [0x8100_0000, 0x8500_0000];
 const CREATE: u32 = 0x00ff_4400;
 /// The save's byte order, the archetype table and the zero double the effect list's cost reads.
 const SAVE_SWAPS: u32 = 0x011c_54ba;
@@ -49,6 +63,8 @@ const ARCHETYPES: u32 = 0x0118_3324;
 const TYPE_SPELL_ITEM: u32 = 0x0118_3060;
 const TYPE_SOUND: u32 = 0x0118_32fc;
 const TYPE_ALCHEMY_ITEM: u32 = 0x0118_30cc;
+const TYPE_FORM: u32 = 0x0118_3028;
+const TYPE_MAGIC_ITEM: u32 = 0x0118_3140;
 
 /// The forms family's functions the group calls, doubled here.
 const FORMS_BY_ADDRESS: [u32; 7] = [
@@ -80,20 +96,6 @@ const TAGS: &[u32] = &[
     0x1234_5678,
 ];
 
-fn ret(word: u32) -> Ret {
-    Ret {
-        eax: word,
-        ..Ret::default()
-    }
-}
-
-fn st0(value: f64) -> Ret {
-    Ret {
-        st0: value,
-        ..Ret::default()
-    }
-}
-
 fn nothing(_: &mut Engine, _: &[u32]) -> Ret {
     Ret::default()
 }
@@ -103,6 +105,7 @@ fn world(e: &mut Engine) {
     e.mem.map(ANSWERS, 0x1000);
     e.mem.map(SEEN, 0x1000);
     e.mem.map(VTABLE, 0x1000);
+    e.mem.map(RECORDS, 0x1000);
     e.mem.map(0x011c_5000, 0x1000);
     e.mem.map(0x0118_3000, 0x1000);
     e.mem.map(0x0101_2000, 0x1000);
@@ -191,22 +194,6 @@ fn world(e: &mut Engine) {
             a[0] ^ 0x8000_0000
         })
     });
-    e.register(0x00ec_43fb, |e, a| {
-        let fails = e.mem.u32(CAST_FAILS);
-        let bit = match a[3] {
-            TYPE_SPELL_ITEM => 1,
-            TYPE_SOUND => 2,
-            TYPE_ALCHEMY_ITEM => 4,
-            _ => 0,
-        };
-        ret(if a[0] == 0 || fails & bit != 0 {
-            0
-        } else if a[3] == TYPE_ALCHEMY_ITEM {
-            a[0] - 0x30
-        } else {
-            a[0]
-        })
-    });
     // The file's chunk: its size, its bytes (1, 2, 3, ...), its one word; the texture swap's
     // unpack keeps the bytes; a component's form id store (the word at +4).
     e.register(0x0040_1660, |e, a| ret(e.mem.u32(a[0] + 0x25c)));
@@ -266,6 +253,64 @@ fn world(e: &mut Engine) {
         nothing(e, a)
     });
     e.mem.set_u32(ARCHETYPES + 2 * 0x10, CREATE);
+    records(e);
+}
+
+/// The RTTI records: an item's `MagicItem` subobject (at +0x30) casts to the `AlchemyItem` 0x30
+/// before it, unless its vtable is [`NOT_ALCHEMY_VTABLE`]; the forms the lookup finds cast from
+/// `TESForm` to their own type.
+fn records(e: &mut Engine) {
+    Rtti::name_types(
+        e,
+        &[
+            TYPE_FORM,
+            TYPE_SPELL_ITEM,
+            TYPE_SOUND,
+            TYPE_MAGIC_ITEM,
+            TYPE_ALCHEMY_ITEM,
+        ],
+    );
+    let mut rtti = Rtti::new(e, RECORDS + 0x100, 0xf00);
+    let alchemy = rtti.class(
+        e,
+        &[(TYPE_ALCHEMY_ITEM, 0x30u32.wrapping_neg())],
+        &[TYPE_MAGIC_ITEM],
+    );
+    Rtti::give(e, VTABLE, alchemy);
+    let not_alchemy = rtti.class(e, &[], &[TYPE_MAGIC_ITEM]);
+    for slot in (0..=0x130).step_by(4) {
+        let at = e.mem.u32(VTABLE + slot);
+        e.mem.set_u32(NOT_ALCHEMY_VTABLE + slot, at);
+    }
+    Rtti::give(e, NOT_ALCHEMY_VTABLE, not_alchemy);
+    for (vtable, finds) in [
+        (SPELL_VTABLE, &[(TYPE_SPELL_ITEM, 0)][..]),
+        (SOUND_VTABLE, &[(TYPE_SOUND, 0)]),
+        (FORM_VTABLE, &[]),
+    ] {
+        let class = rtti.class(e, finds, &[TYPE_FORM]);
+        Rtti::give(e, vtable, class);
+    }
+}
+
+/// The forms the lookup finds, by `fails`: the addiction items a `SpellItem` unless bit 0 is set,
+/// the consumption sounds a `TESSound` unless bit 1 is.
+fn found_forms(e: &mut Engine, fails: u32) {
+    for page in FOUND_PAGES {
+        e.map(page, 0x1000);
+        let spell = if fails & 1 != 0 {
+            FORM_VTABLE
+        } else {
+            SPELL_VTABLE
+        };
+        let sound = if fails & 2 != 0 {
+            FORM_VTABLE
+        } else {
+            SOUND_VTABLE
+        };
+        e.mem.set_u32(page + 0xaaa, spell);
+        e.mem.set_u32(page + 0xbbb, sound);
+    }
 }
 
 /// The families the group's typed calls reach, and the forms family's functions by address.
@@ -463,7 +508,7 @@ fn magic_alchemy_item_init_item() {
             reference_id(c.word(2), 0x0100_0bbb),
         );
         e.mem.set_u32(object + 8, c.word(0) * 8);
-        e.mem.set_u32(CAST_FAILS, c.word(3));
+        found_forms(e, c.word(3));
         e.mem.set_u32(FILE, c.word(4) * 0x0300_0800);
         vec![object]
     })
@@ -539,7 +584,8 @@ fn magic_alchemy_item_form_version() {
 }
 
 /// Two alchemy items whose data blocks are the same but for byte `differ` (none past 0x13), and
-/// whether the other casts to an `AlchemyItem`: the two subobjects.
+/// whether the other casts to an `AlchemyItem` (not when the case's first word is set): the two
+/// subobjects.
 fn two_items(e: &mut Engine, c: &Case) -> Vec<u32> {
     world(e);
     let this = alchemy(e, 9, 1, 0x1111, 0x2222);
@@ -549,7 +595,9 @@ fn two_items(e: &mut Engine, c: &Case) -> Vec<u32> {
         let byte = e.mem.u8(other + 0xb8 + differ);
         e.mem.set_u8(other + 0xb8 + differ, byte ^ 0x40);
     }
-    e.mem.set_u32(CAST_FAILS, c.word(0) * 4);
+    if c.word(0) != 0 {
+        e.mem.set_u32(other + 0x30, NOT_ALCHEMY_VTABLE);
+    }
     vec![this + 0x30, other + 0x30]
 }
 
@@ -593,16 +641,7 @@ fn effect_list(e: &mut Engine, list: u32, shape: u32) {
         3 => vec![item(e, 0.1, 0), item(e, -2.7, 0)],
         _ => vec![],
     };
-    if let Some((first, rest)) = items.split_first() {
-        e.mem.set_u32(list + 4, *first);
-        let mut tail = list + 8;
-        for next in rest {
-            let node = e.mem.alloc(8);
-            e.mem.set_u32(node, *next);
-            e.mem.set_u32(tail, node);
-            tail = node + 4;
-        }
-    }
+    link(e, list + 4, &items, false);
 }
 
 #[test]

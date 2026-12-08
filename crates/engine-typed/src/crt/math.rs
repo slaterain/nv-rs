@@ -6,13 +6,15 @@
 //! with every exception masked (`00ed2795`), runs `FSQRT` and jumps to `__math_exit`, which finds the
 //! precision exception masked and its flag set and reports error type 8 (inexact) through
 //! `__startOneArgErrorHandling` and `__87except`; `__handle_exc` sees the exception masked and
-//! answers that it is handled; `_ctrlfp` loads the word back. The precision flag is taken as set: the
-//! engine keeps no x87 status word, and the flag is sticky and set by nearly every x87 result.
+//! answers that it is handled; `_ctrlfp` loads the word back. The precision flag is the status word's
+//! as [`engine_core::x87`] keeps it: sticky, raised by an inexact `FSQRT` ([`x87_fsqrt64`]) and the
+//! other instructions.
 //!
-//! That report changes nothing but the control word, which it loads back, so a square root that gives
-//! a number (a finite non-negative argument, or -0) is computed in place by the two entries
-//! ([`root_in_place`]): the same root and the same word, with none of the ten calls. Only the domain
-//! errors and the NaNs take the body and the machinery.
+//! That report changes nothing but the control word, which it loads back (the flag it raises again is
+//! already set), so a square root that gives a number (a finite non-negative argument, or -0) is
+//! computed in place by the two entries ([`root_in_place`]): the same root, the same word and the same
+//! flag, with none of the ten calls. Only the domain errors and the NaNs take the body and the
+//! machinery.
 
 use super::{
     low_byte, low_half, low_word, signed, threads, unsigned, words, FAMILY, SSE2_AVAILABLE,
@@ -21,9 +23,10 @@ use engine_core::abi::{Ret, RetVal};
 use engine_core::typed::leaf;
 use engine_core::units::crt::{set_x87_control_word, x87_control_word};
 use engine_core::x87::{
-    fistp_chop, x87_add, x87_fistp64, x87_fsub, x87_load64, x87_mul, x87_sqrt, X87Ext,
+    fistp_chop, x87_add, x87_fistp64, x87_fsqrt64, x87_fsub, x87_load64, x87_mul,
+    x87_precision_flag, X87Ext,
 };
-use engine_core::{args, typed_call, Engine, Ptr};
+use engine_core::{typed_call, Engine, Ptr};
 
 /// The control word every x87 path compares with (`CMP word ptr [ESP], 0x27f`).
 const PLAIN_CONTROL_WORD: u16 = 0x027f;
@@ -64,8 +67,6 @@ const ERANGE: u32 = 0x22;
 /// The sign bit of a double.
 const SIGN: u64 = 1 << 63;
 
-/// The callee outside the family: `__raise_exc_ex`.
-const RAISE_EXC_EX: u32 = 0x00ed_5255;
 /// `fabs`'s word that masks every exception, its operation code (`_FpCodeFabs`) and the double 1.0
 /// (`01012070`).
 const FABS_CONTROL_WORD: u32 = 0x133f;
@@ -99,7 +100,7 @@ impl RetVal for EaxSt0 {
 
 /// `FLD tbyte` of an extended NaN or infinity, as the engine's double holds it: the sign kept, the
 /// significand without its integer bit as the fraction.
-fn extended_special(e: &Engine, at: u32) -> f64 {
+pub(super) fn extended_special(e: &Engine, at: u32) -> f64 {
     let significand = e.mem.u64(at);
     let sign_exponent = e.mem.u16(at + 8);
     assert!(
@@ -183,7 +184,7 @@ fn root_in_place(e: &mut Engine, x: f64, high: u32) -> f64 {
         set_x87_control_word(e, (saved & 0x300) | 0x7f);
     }
     let root = if high & 0x8000_0000 == 0 {
-        x87_sqrt(x)
+        x87_fsqrt64(x)
     } else {
         x
     };
@@ -219,7 +220,7 @@ pub fn sqrt_body(e: &mut Engine, zf: bool, st0: f64, low: u32, high: u32) -> f64
             );
         }
         if high & 0x8000_0000 == 0 {
-            return sqrt_exit(e, saved, x87_sqrt(st0), low, high);
+            return sqrt_exit(e, saved, x87_fsqrt64(st0), low, high);
         }
         if high & 0x7fff_ffff == 0 && low == 0 {
             return sqrt_exit(e, saved, st0, low, high);
@@ -303,8 +304,9 @@ pub fn fload_with_fb(e: &mut Engine, _unused: u32, at: Ptr) -> EaxSt0 {
 // Typed from 00ed282b
 /// `__math_exit`: `EDX` the operation, `ECX` the name, `ST0` the result, then the stack: the saved
 /// control word, the body's return address and the argument. A word of `0x027f` returns `ST0`; a
-/// word with the precision exception unmasked is loaded back and `ST0` returned; otherwise (the flag
-/// taken as set) the result is reported as inexact, type 8.
+/// word with the precision exception unmasked, or the status word's precision flag clear (`FSTSW AX;
+/// AND AX, 0x20` at `00ed283b`), is loaded back and `ST0` returned; otherwise the result is reported
+/// as inexact, type 8.
 #[allow(clippy::too_many_arguments)]
 pub fn math_exit(
     e: &mut Engine,
@@ -320,7 +322,7 @@ pub fn math_exit(
     if word == PLAIN_CONTROL_WORD {
         return st0;
     }
-    if word & 0x20 == 0 {
+    if word & 0x20 == 0 || !x87_precision_flag() {
         set_x87_control_word(e, word);
         return st0;
     }
@@ -557,8 +559,12 @@ pub fn handle_exc(e: &mut Engine, flags: u32, result: Ptr, control: u32) -> i32 
 // Typed from 00ed5531
 /// `__raise_exc`, cdecl, six words: `__raise_exc_ex` with them and a seventh of 0.
 pub fn raise_exc(e: &mut Engine, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32) -> u32 {
-    e.call(RAISE_EXC_EX, &args![a0, a1, a2, a3, a4, a5, 0u32])
-        .u32()
+    typed_call!(
+        FAMILY,
+        0x00ed_5255,
+        super::misc3::raise_exc_ex(e, a0, a1, a2, a3, a4, a5, 0u32)
+    );
+    0
 }
 
 // Typed from 00ed5763

@@ -33,17 +33,18 @@
 //! What the exe asks twice of a one-line body with nothing between is read once. The family's own
 //! functions, the point maths (the pathing family's difference, flat length and absolute value),
 //! the C runtime's `_ftol2`, the bound box's two corners, the interface's picked reference, the
-//! current package and the extra data's package and pointer are typed calls.
+//! current package, the extra data's package and pointer and a reference's start location's world,
+//! cell and position (`0056ad30`, `0056ad80`, `0056add0`, the cell references family's) are typed
+//! calls.
 //!
 //! What stays a call by address: a reference's world space (`00575d70`, which asks a slot), its
-//! linked reference (`00569b80`), its start location's world, cell and position and their setter
-//! (`0056ad30`, `0056ad80`, `0056add0`, `009316c0`), a cell's first reference and its grid
-//! position (`0054cee0`, `00544c30`, `00544c60`), the location's resolved reference and own test
-//! (`0067f2a0`, `0067f220`), the model bound's size (`00571600`), the linked door's test and
-//! position, the eye level, the data handler's walk of nearby references, the followers' calls,
-//! the text copy (`00464f30`), `sprintf`, the loader's warning and the on-screen message (both of
-//! which a fix or an extender may replace); every slot of a reference, an actor and a process is
-//! called through its slot.
+//! linked reference (`00569b80`), its start location's setter (`009316c0`), a cell's first
+//! reference and its grid position (`0054cee0`, `00544c30`, `00544c60`), the location's resolved
+//! reference and own test (`0067f2a0`, `0067f220`), the model bound's size (`00571600`), the linked
+//! door's test and position, the eye level, the data handler's walk of nearby references, the
+//! followers' calls, the text copy (`00464f30`), `sprintf`, the loader's warning and the on-screen
+//! message (both of which a fix or an extender may replace); every slot of a reference, an actor
+//! and a process is called through its slot.
 //!
 //! Floats: a position is moved as its three words; the height difference is the exe's x87
 //! subtract stored as a float; an integer radius becomes the nearest float (`FILD`, `FSTP` under the round-to-nearest
@@ -53,7 +54,7 @@
 //! reach adjustment's sums and quotient are the exe's x87 maths.
 
 use super::{object, package, FAMILY};
-use crate::{ai_queries, crt, extra_data, interface, pathing};
+use crate::{ai_queries, cell_refs, crt, extra_data, interface, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::x87::{
@@ -82,14 +83,11 @@ const CELL_FLAGS: u32 = 0x24;
 const CELL_WORLD_SPACE: u32 = 0xc0;
 const PROCESS_WORD_28: u32 = 0x28;
 
-/// Calls by address: a reference's world space, linked reference, start location's world, cell
-/// and position and their setter; a cell's first reference and grid position; the location's
+/// Calls by address: a reference's world space, linked reference and start location's setter; a
+/// cell's first reference and grid position; the location's
 /// resolved reference and own test; the model bound's size; the linked door's test and position.
 const REFERENCE_WORLD_SPACE: u32 = 0x0057_5d70;
 const LINKED_REFERENCE: u32 = 0x0056_9b80;
-const START_LOCATION_WORLD: u32 = 0x0056_ad30;
-const START_LOCATION_CELL: u32 = 0x0056_ad80;
-const START_LOCATION_COORD: u32 = 0x0056_add0;
 const SET_START_LOCATION: u32 = 0x0093_16c0;
 const CELL_FIRST_REFERENCE: u32 = 0x0054_cee0;
 const CELL_GRID_X: u32 = 0x0054_4c30;
@@ -416,7 +414,11 @@ pub fn second_location_world(e: &mut Engine, this: u32, actor: u32) -> u32 {
     let location = held_second_location(e, this);
     if location == 0 || location_type(e, location) == 2 {
         if actor != 0 {
-            return e.call(START_LOCATION_WORLD, &args![actor]).u32();
+            return typed_call!(
+                cell_refs::FAMILY,
+                0x0056_ad30,
+                cell_refs::refr_members::package_start_location_world(e, actor)
+            );
         }
         return 0;
     }
@@ -457,7 +459,11 @@ pub fn second_location_cell(e: &mut Engine, this: u32, actor: u32) -> u32 {
     let location = held_second_location(e, this);
     if location == 0 || location_type(e, location) == 2 {
         if actor != 0 {
-            return e.call(START_LOCATION_CELL, &args![actor]).u32();
+            return typed_call!(
+                cell_refs::FAMILY,
+                0x0056_ad80,
+                cell_refs::refr_members::package_start_location_interior_cell(e, actor)
+            );
         }
         return 0;
     }
@@ -496,7 +502,11 @@ pub fn second_location_coord(e: &mut Engine, this: u32, out: u32, actor: u32) ->
     let mut point = point_at(e, DEFAULT_POINT);
     if location == 0 || location_type(e, location) == 2 {
         if actor != 0 {
-            let address = e.call(START_LOCATION_COORD, &args![actor]).u32();
+            let address = typed_call!(
+                cell_refs::FAMILY,
+                0x0056_add0,
+                cell_refs::refr_members::package_start_location_coord(e, actor)
+            );
             point = point_at(e, address);
         }
         store_point(e, out, point);
@@ -643,7 +653,11 @@ pub fn location_world(e: &mut Engine, this: u32, actor: u32) -> u32 {
         if actor == 0 {
             return 0;
         }
-        let first = e.call(START_LOCATION_WORLD, &args![actor]).u32();
+        let first = typed_call!(
+            cell_refs::FAMILY,
+            0x0056_ad30,
+            cell_refs::refr_members::package_start_location_world(e, actor)
+        );
         if first == 0 {
             e.call(SET_START_LOCATION, &args![actor]);
             return reference_world(e, actor);
@@ -688,7 +702,11 @@ pub fn location_cell(e: &mut Engine, this: u32, actor: u32) -> u32 {
         if actor == 0 {
             return 0;
         }
-        let first = e.call(START_LOCATION_CELL, &args![actor]).u32();
+        let first = typed_call!(
+            cell_refs::FAMILY,
+            0x0056_ad80,
+            cell_refs::refr_members::package_start_location_interior_cell(e, actor)
+        );
         if first == 0 {
             e.call(SET_START_LOCATION, &args![actor]);
             return parent_cell(e, actor);
@@ -745,7 +763,11 @@ pub fn location_coord(e: &mut Engine, this: u32, out: u32, actor: u32) -> u32 {
             if start == 0 {
                 e.call(SET_START_LOCATION, &args![actor]);
             }
-            let address = e.call(START_LOCATION_COORD, &args![actor]).u32();
+            let address = typed_call!(
+                cell_refs::FAMILY,
+                0x0056_add0,
+                cell_refs::refr_members::package_start_location_coord(e, actor)
+            );
             point = point_at(e, address);
         }
         store_point(e, out, point);

@@ -3,11 +3,14 @@
 //!
 //! What stands in, each logging its words where the log matters: the `TESForm` record writer and
 //! reader and the form lookups (the forms family's, so their `typed_call!`s go by address to these),
-//! the plugin file's chunk reader over a script of chunks, `__RTDynamicCast` (by the form type byte at
-//! +4), the formatted warning, the list helpers, the component savers and loaders, the full name's
-//! copy and the string helpers, the allocator and the constructor, and the virtual slots. The getters
-//! and setters of the effect's fields, the byte swaps, `__sptype` and the rest run translated.
+//! the plugin file's chunk reader over a script of chunks, `__RTDynamicCast` (by the form type byte
+//! at +4) where the crt family is left out, the formatted warning, the list helpers, the component
+//! savers and loaders, the full name's copy and the string helpers, the allocator and the
+//! constructor, and the virtual slots. The getters and setters of the effect's fields, the byte
+//! swaps, `__sptype` and the rest run translated. Where the crt family is named, the cast is its
+//! own, over RTTI records that make each form type a class with a vtable of its own.
 
+use super::{link, ret};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::magic::{
@@ -15,12 +18,17 @@ use engine_typed::magic::{
 };
 use engine_typed::{animation, crt, multibound, pathing};
 
+use crate::rtti_records::Rtti;
+
 /// The stand-ins' log: a count, then `(tag, word)` pairs.
 const LOG: u32 = 0x0300_0000;
 /// Strings, tables and the stand-ins' state.
 const PAGE: u32 = 0x0500_0000;
-/// The effects' vtable; slot `k` holds `SLOTS + k`.
-const VTABLE: u32 = 0x0510_0000;
+/// The forms' RTTI records, then their vtables: one for each of [`CAST_TYPES`] after one for every
+/// other type, slot `k` holding `SLOTS + k` in each.
+const RECORDS: u32 = 0x0510_0000;
+const VTABLES: u32 = 0x0510_0800;
+const VTABLE_STRIDE: u32 = 0x200;
 const SLOTS: u32 = 0x0900_0000;
 /// The thread data block `__getptd_noexit` and `_getptd` hand back.
 const PTD: u32 = 0x0520_0000;
@@ -52,12 +60,21 @@ const ARCHETYPES: u32 = 0x0118_3320;
 const SSE2_AVAILABLE: u32 = 0x0127_0a6c;
 const MATHERR_SKIP: u32 = 0x011c_2b60;
 
-/// Form types the dynamic cast stand-in checks (the byte at +4).
+/// Form types the casts check (the byte at +4).
 const TYPE_EFFECT: u8 = 0x10;
 const TYPE_LIGHT: u8 = 0x1e;
 const TYPE_SOUND: u8 = 0x0d;
 const TYPE_SHADER: u8 = 0x55;
 const TYPE_OTHER: u8 = 0x77;
+/// The type descriptor every cast comes from (`TESForm`), and the form types the casts go to with
+/// the type descriptor of each.
+const TYPE_FORM: u32 = 0x0118_3028;
+const CAST_TYPES: [(u8, u32); 4] = [
+    (TYPE_EFFECT, 0x0118_37c4),
+    (TYPE_LIGHT, 0x0118_3938),
+    (TYPE_SOUND, 0x0118_32fc),
+    (TYPE_SHADER, 0x0118_3918),
+];
 
 /// The forms family's functions these reach, by address to the stand-ins.
 const FORMS_BY_ADDRESS: &[u32] = &[
@@ -87,13 +104,6 @@ const COUNTS: &[u32] = &[
     0xfeff_ffff,
 ];
 
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
-
 fn log(e: &mut Engine, tag: u32, word: u32) {
     let n = e.mem.u32(LOG);
     e.mem.set_u32(LOG + 4 + 8 * n, tag);
@@ -111,13 +121,39 @@ fn logged(e: &mut Engine, tag: u32, a: &[u32]) -> Ret {
 
 /// The type a target type descriptor of `__RTDynamicCast` names.
 fn cast_type(target: u32) -> u8 {
-    match target {
-        0x0118_37c4 => TYPE_EFFECT,
-        0x0118_3938 => TYPE_LIGHT,
-        0x0118_32fc => TYPE_SOUND,
-        0x0118_3918 => TYPE_SHADER,
-        _ => 0,
-    }
+    CAST_TYPES
+        .iter()
+        .find(|&&(_, descriptor)| descriptor == target)
+        .map_or(0, |&(kind, _)| kind)
+}
+
+/// The vtable of a form of `kind`.
+fn vtable(kind: u8) -> u32 {
+    let class = CAST_TYPES
+        .iter()
+        .position(|&(k, _)| k == kind)
+        .map_or(0, |i| i as u32 + 1);
+    VTABLES + VTABLE_STRIDE * class
+}
+
+/// Gives the form at `at` the type `kind` (+4) and that type's vtable.
+fn set_kind(e: &mut Engine, at: u32, kind: u8) {
+    e.mem.set_u32(at, vtable(kind));
+    e.mem.set_u8(at + 4, kind);
+}
+
+/// `__RTDynamicCast` for the comparisons that leave the crt family out: the form when its type is
+/// the one the target names, else null.
+fn cast(e: &mut Engine) {
+    e.register(0x00ec_43fb, |e, a| {
+        logged(e, 0x43fb, a);
+        let object = a[0];
+        if object != 0 && e.mem.u8(object + 4) == cast_type(a[3]) {
+            ret(object)
+        } else {
+            ret(0)
+        }
+    });
 }
 
 /// The most nodes [`list_items`] walks: a list left circular fails the test instead of hanging it.
@@ -228,8 +264,22 @@ fn world(e: &mut Engine) {
         e.mem
             .set_u32(ARCHETYPES + 16 * k + 8, if k == 1 { 0x04 } else { 0 });
     }
+    // The vtables, each with the records of its class: every other type finds nothing, each of
+    // `CAST_TYPES` finds its own type.
+    e.map(RECORDS, 0x2000);
     let slots: Vec<u32> = (0..0x50).map(|k| SLOTS + 4 * k).collect();
-    e.put_vtable(VTABLE, &slots);
+    let mut types = vec![TYPE_FORM];
+    types.extend(CAST_TYPES.map(|(_, descriptor)| descriptor));
+    Rtti::name_types(e, &types);
+    let mut rtti = Rtti::new(e, RECORDS, 0x700);
+    let finds_nothing = rtti.class(e, &[], &[TYPE_FORM]);
+    e.put_vtable(vtable(TYPE_OTHER), &slots);
+    Rtti::give(e, vtable(TYPE_OTHER), finds_nothing);
+    for (kind, descriptor) in CAST_TYPES {
+        let class = rtti.class(e, &[(descriptor, 0)], &[TYPE_FORM]);
+        e.put_vtable(vtable(kind), &slots);
+        Rtti::give(e, vtable(kind), class);
+    }
     e.register(SLOTS + 0x10, |e, a| logged(e, 0x10, a));
     e.register(SLOTS + 0x88, |e, a| logged(e, 0x88, a));
     e.register(SLOTS + 0xe0, |e, a| logged(e, 0xe0, a));
@@ -281,16 +331,6 @@ fn world(e: &mut Engine) {
     e.register(0x0048_5270, |e, a| {
         logged(e, 0x5270, a);
         ret(e.mem.u32(COMPONENTS_DIFFER))
-    });
-    // `__RTDynamicCast`.
-    e.register(0x00ec_43fb, |e, a| {
-        logged(e, 0x43fb, a);
-        let object = a[0];
-        if object != 0 && e.mem.u8(object + 4) == cast_type(a[3]) {
-            ret(object)
-        } else {
-            ret(0)
-        }
     });
     // The warning, the list helpers, the component savers and loaders.
     e.register(0x005b_5e40, |e, a| logged(e, 0x5e40, a));
@@ -359,8 +399,7 @@ fn world(e: &mut Engine) {
     });
     e.register(0x0040_7020, |e, a| {
         log(e, 0x7020, a[0]);
-        e.mem.set_u32(a[0], VTABLE);
-        e.mem.set_u8(a[0] + 4, TYPE_EFFECT);
+        set_kind(e, a[0], TYPE_EFFECT);
         ret(a[0])
     });
     e.register(0x0040_9060, |e, a| logged(e, 0x9060, a));
@@ -377,8 +416,7 @@ fn world(e: &mut Engine) {
 /// A form of `kind` with form id `id` (+0xc).
 fn form(e: &mut Engine, kind: u8, id: u32) -> u32 {
     let at = e.mem.alloc(0x20);
-    e.mem.set_u32(at, VTABLE);
-    e.mem.set_u8(at + 4, kind);
+    set_kind(e, at, kind);
     e.mem.set_u32(at + 0xc, id);
     at
 }
@@ -390,8 +428,7 @@ fn effect(e: &mut Engine, id: u32, seed: u32) -> u32 {
         e.mem
             .set_u32(this + 4 * k, seed.wrapping_mul(0x0101_0101) ^ (k * 0x1111));
     }
-    e.mem.set_u32(this, VTABLE);
-    e.mem.set_u8(this + 4, TYPE_EFFECT);
+    set_kind(e, this, TYPE_EFFECT);
     e.mem.set_u32(this + 8, 0);
     e.mem.set_u32(this + 0xc, id);
     e.mem.set_u32(this + 0xa0, 0);
@@ -409,22 +446,16 @@ fn list(e: &mut Engine, head: u32, shape: u32) {
         3 => &[1, 0, 3],
         _ => &[1, 2, 3],
     };
-    let mut node = head;
-    e.mem.set_u32(node, 0);
-    e.mem.set_u32(node + 4, 0);
-    for (k, item) in items.iter().enumerate() {
-        let value = if *item == 0 {
-            0
-        } else {
-            effect(e, 0x0200_0000 + item, *item)
-        };
-        e.mem.set_u32(node, value);
-        if k + 1 < items.len() {
-            let next = e.mem.alloc(8);
-            e.mem.set_u32(node + 4, next);
-            node = next;
-        }
-    }
+    e.mem.set_u32(head, 0);
+    e.mem.set_u32(head + 4, 0);
+    let items: Vec<u32> = items
+        .iter()
+        .map(|&item| match item {
+            0 => 0,
+            _ => effect(e, 0x0200_0000 + item, item),
+        })
+        .collect();
+    link(e, head, &items, false);
 }
 
 /// The families every comparison here names, and the forms family's stand-ins.
@@ -685,6 +716,7 @@ fn magic_init_item() {
         ])
         .setup(|e, c| {
             world(e);
+            cast(e);
             let this = effect(e, 0x0001_2345, 5);
             e.mem.set_u32(this + 8, c.word(0));
             let (archetype, flags) = match c.word(1) {
@@ -754,6 +786,7 @@ fn magic_differs() {
         ])
         .setup(|e, c| {
             world(e);
+            cast(e);
             let this = effect(e, 0x0001_0001, 4);
             let other = effect(e, 0x0001_0002, 4);
             for (at, _) in COMPARED {
@@ -820,7 +853,7 @@ fn magic_differs() {
                 _ => {}
             }
             match c.word(1) {
-                1 => e.mem.set_u8(other + 4, TYPE_OTHER),
+                1 => set_kind(e, other, TYPE_OTHER),
                 2 => e.mem.set_u32(COMPONENTS_DIFFER, 1),
                 3 => e.mem.set_u32(COMPONENTS_DIFFER, 0x0100),
                 _ => {}

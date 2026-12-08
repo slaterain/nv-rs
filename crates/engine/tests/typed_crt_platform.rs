@@ -4,10 +4,10 @@
 //! and nothing here computes a float.
 //!
 //! The singletons' storage and guard words sit at their `.data` addresses, filled with a pattern
-//! first so every byte a constructor leaves alone shows. What stands in: `__onexit` (under
-//! `_atexit`), `MemoryManager::Allocate` (the block or null the case asks for),
-//! `MemoryManager::Deallocate` and the network utility's callback, each writing its words to a
-//! log; `memset` runs.
+//! first so every byte a constructor leaves alone shows. What stands in: what `__onexit` (under
+//! `_atexit`, both this family's) reaches ([`exit_table`]), `MemoryManager::Allocate` (the block or
+//! null the case asks for), `MemoryManager::Deallocate` and the network utility's callback, each
+//! writing its words to a log; `memset` runs.
 
 use engine as _;
 use engine_core::prelude::*;
@@ -28,8 +28,11 @@ const ALLOCATED: u32 = 0x0300_0ff0;
 const HEAP: u32 = 0x0400_0000;
 const BLOCK: u32 = HEAP + 0x100;
 
-/// `__onexit`, which `_atexit` (this family's) hands its function to.
-const ONEXIT: u32 = 0x00ec_6553;
+/// `_msize` (overridable, so no member of the family), which `__onexit_nolock` asks the exit
+/// table's size of.
+const MSIZE: u32 = 0x00ec_d31f;
+/// The size of the exit table's block.
+const EXIT_TABLE_SIZE: u32 = 0x80;
 const ALLOCATE: u32 = 0x00aa_3e40;
 const DEALLOCATE: u32 = 0x00aa_4060;
 /// Where the network utility's callback stands.
@@ -68,14 +71,7 @@ fn world(e: &mut Engine, sse2: u32) {
         e.mem.set_u32(at, 0xdddd_dddd);
     }
     e.mem.set_u32(SSE2_AVAILABLE, sse2);
-    // It answers the function (stored), so `_atexit` answers 0.
-    e.register(ONEXIT, |e, a| {
-        log(e, ONEXIT, &a[..1]);
-        Ret {
-            eax: a[0],
-            ..Ret::default()
-        }
-    });
+    exit_table(e);
     e.register(ALLOCATE, |e, a| {
         log(e, ALLOCATE, &a[..2]);
         Ret {
@@ -90,6 +86,40 @@ fn world(e: &mut Engine, sse2: u32) {
     e.register(CALLBACK, |e, a| {
         log(e, CALLBACK, &a[..2]);
         Ret::default()
+    });
+}
+
+/// What `__onexit` reaches under `_atexit`: the exit lock's section (lock 8 of the table at
+/// `011c28a8`) with `EnterCriticalSection` and `LeaveCriticalSection` logging it; the pointers
+/// passing unchanged (no thread block: `TlsGetValue` answers 0; no `EncodePointer` or
+/// `DecodePointer` in `KERNEL32.DLL`: `GetProcAddress` answers 0); and the exit table
+/// (`__onexitbegin`, `__onexitend`) an empty block with room, whose size `_msize` answers. The
+/// function is stored in it and answered, so `_atexit` answers 0.
+fn exit_table(e: &mut Engine) {
+    e.map(0x011c_1000, 0x2000);
+    e.map(0x0127_1000, 0x1000);
+    e.mem.set_u32(0x011c_28e8, 0x011c_2f00);
+    for import in [0x00fd_f05c, 0x00fd_f100] {
+        e.register_double(import, move |e, a| {
+            log(e, import, &a[..1]);
+            Ret::default()
+        });
+    }
+    e.register(0x00fd_f044, |_, _| Ret::default());
+    e.register(0x00fd_f198, |_, _| Ret {
+        eax: 0x7c80_0000,
+        ..Ret::default()
+    });
+    e.register(0x00fd_f0ac, |_, _| Ret::default());
+    let table = e.mem.alloc(EXIT_TABLE_SIZE);
+    e.mem.set_u32(0x0127_1a8c, table);
+    e.mem.set_u32(0x0127_1a88, table);
+    e.register(MSIZE, |e, a| {
+        log(e, MSIZE, &a[..1]);
+        Ret {
+            eax: EXIT_TABLE_SIZE,
+            ..Ret::default()
+        }
     });
 }
 

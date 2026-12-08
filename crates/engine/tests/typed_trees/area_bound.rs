@@ -2,6 +2,7 @@
 
 use super::*;
 use engine_core::typed::diff::{cases, Case, MAIN_THREAD, OTHER_THREADS};
+use engine_typed::cell_refs::CELL_REFS;
 use engine_typed::havok::area_bound::{self, LoadedAreaBound};
 use engine_typed::multibound::GridCellArray;
 
@@ -36,7 +37,6 @@ const COLLIDABLE_LOCK: &[u32] = &[0x0043_b5b0, 0x0043_b5d0, 0x0043_b5f0];
 
 const CELL_MOPP: u32 = 0x0053_7b30;
 const PHANTOM_CONSTRUCT: u32 = 0x0056_e550;
-const WORLD_ADD: u32 = 0x0056_d2c0;
 const INFO_CONSTRUCT: u32 = 0x0056_e4e0;
 const INFO_DESTRUCT: u32 = 0x0056_d730;
 const FIND_COLLIDABLE_REF: u32 = 0x0062_b4e0;
@@ -65,6 +65,9 @@ const HAVOK_WORLD: u32 = 0x00ff_6020;
 const BODY_TRANSFORM: u32 = 0x00ff_6030;
 const MOTION_LINEAR: u32 = 0x00ff_6040;
 const IS_ACTOR: u32 = 0x00ff_6050;
+/// A phantom's slot 0x9c, which adds it to the `bhkWorld` (`0056d2c0` calls it).
+const PHANTOM_ADD_TO_WORLD: u32 = 0x00ff_6060;
+const SLOT_ADD_TO_WORLD: u32 = 0x9c;
 
 const MAX_CASES: usize = 200;
 
@@ -384,20 +387,22 @@ fn area_bound_shape_box() {
     .assert_same();
 }
 
-/// The walls' construction: each phantom's box is logged, and it takes the next of
-/// [`NEW_PHANTOMS`].
+/// The walls' construction: each phantom's box is logged, it takes the next of [`NEW_PHANTOMS`],
+/// and its add to the world is logged.
 fn wall_stand_ins(e: &mut Engine) {
-    e.register_double(PHANTOM_CONSTRUCT, |e, a| {
+    let vtable = with_slots(e, &[(SLOT_ADD_TO_WORLD, PHANTOM_ADD_TO_WORLD)]);
+    e.register_double(PHANTOM_CONSTRUCT, move |e, a| {
         log(e, PHANTOM_CONSTRUCT, a[0]);
         log_words(e, PHANTOM_CONSTRUCT, a[1], 1);
         log_words(e, PHANTOM_CONSTRUCT, a[1] + 0x20, 8);
         let index = e.mem.u32(NEW_PHANTOMS);
         e.mem.set_u32(NEW_PHANTOMS, index + 1);
         let phantom = e.mem.u32(NEW_PHANTOMS + 4 + 4 * (index % 6));
+        e.mem.set_u32(a[0], vtable);
         e.mem.set_u32(a[0] + 8, phantom);
         a[0].into_ret()
     });
-    stand_in(e, WORLD_ADD, 2, |_, _| Ret::default());
+    stand_in(e, PHANTOM_ADD_TO_WORLD, 2, |_, _| Ret::default());
     e.register_double(INFO_CONSTRUCT, |e, a| {
         e.mem.write(a[0], &[DIRTY; 0x40]);
         a[0].into_ret()
@@ -464,6 +469,7 @@ fn area_bound_build_walls() {
     ))
     .with(wall_locals)
     .trees()
+    .family(&CELL_REFS)
     .inputs(WALL_INPUTS)
     .float_sweep(2 * FLOAT_SWEEP)
     .ignore_calls(IN_PLACE)
@@ -1093,6 +1099,7 @@ fn area_bound_update() {
     .with(wall_locals)
     .with(update_locals)
     .trees()
+    .family(&CELL_REFS)
     .inputs(UPDATE_INPUTS)
     .float_sweep(FLOAT_SWEEP)
     .ignore_calls(IN_PLACE)

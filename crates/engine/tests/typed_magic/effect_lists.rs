@@ -6,11 +6,13 @@
 //!
 //! What stands in: the effect items' and settings' accessors (reading those fields), the list's
 //! append and first-node removal (doing their work), the allocator (failing when the test asks),
-//! the plugin file's chunks, the form lookup and its cast, the condition test, the text buffers'
-//! copy, append and format, the player's multipliers and the entry points, and the stats menu's
-//! status list (its `Register` makes an entry from the effect, its destructor only logs). The usage
-//! monitor setting (`00408b50`) and the conditions' address (`00409140`) run as the game's.
+//! the plugin file's chunks, the form lookup and its cast (in `Load`'s test), the condition test,
+//! the text buffers' copy, append and format, the player's multipliers and the entry points, and
+//! the stats menu's status list (its `Register` makes an entry from the effect, its destructor only
+//! logs). The usage monitor setting (`00408b50`) and the conditions' address (`00409140`) run as
+//! the game's.
 
+use super::{block, link, ret, st0};
 use engine_core::extend::{jip_patches, Owner, SiteSlot};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input};
@@ -55,29 +57,6 @@ const CHUNK_EFID: u32 = 0x4449_4645;
 /// The most nodes a list walk or bytes a string walk of the stand-ins takes: a list the code under
 /// test left circular, or a string it left unterminated, fails the test instead of hanging it.
 const WALK_LIMIT: u32 = 0x1000;
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
-
-fn st0(value: f64) -> Ret {
-    Ret {
-        st0: value,
-        ..Ret::default()
-    }
-}
-
-/// A block holding `words`.
-fn block(e: &mut Engine, size: u32, words: &[u32]) -> u32 {
-    let at = e.mem.alloc(size);
-    for (i, w) in words.iter().enumerate() {
-        e.mem.set_u32(at + 4 * i as u32, *w);
-    }
-    at
-}
 
 /// The C string at `at`.
 fn c_string(e: &Engine, at: u32) -> Vec<u8> {
@@ -299,13 +278,6 @@ fn world(e: &mut Engine) {
             0
         })
     });
-    e.register(0x00ec_43fb, |e, a| {
-        ret(if a[0] != 0 && e.mem.u32(a[0]) == SETTING_MARK {
-            a[0]
-        } else {
-            0
-        })
-    });
     e.register(0x0040_2d00, |e, a| {
         e.mem.set_u32(a[0], 0x0101_0000);
         e.mem.set_u32(a[0] + 4, 0x0202_0000);
@@ -381,6 +353,18 @@ fn world(e: &mut Engine) {
     });
 }
 
+/// The cast (`__RTDynamicCast`, the crt family's): finds the objects marked as settings. Only
+/// `Load`'s test casts, and it leaves the crt family out; the tests that name it watch the cast.
+fn cast(e: &mut Engine) {
+    e.register(0x00ec_43fb, |e, a| {
+        ret(if a[0] != 0 && e.mem.u32(a[0]) == SETTING_MARK {
+            a[0]
+        } else {
+            0
+        })
+    });
+}
+
 /// An effect setting: its flags, actor value (and whether it has one), archetype and script word.
 fn setting(e: &mut Engine, flags: u32, actor_value: u32, has_value: u32, archetype: u32) -> u32 {
     let s = e.mem.alloc(0xb0);
@@ -412,15 +396,7 @@ fn item(e: &mut Engine, data: [u32; 5], setting: u32, condition: u32, cost: f64)
 fn list_of(e: &mut Engine, items: &[u32], hostile: u32) -> u32 {
     let vtable = block(e, 0x10, &[MEDICINE_SLOT, FOOD_SLOT, 0, 0]);
     let list = block(e, 0x10, &[vtable, 0, 0, hostile]);
-    let mut node = list + 4;
-    for (k, &i) in items.iter().enumerate() {
-        e.mem.set_u32(node, i);
-        if k + 1 < items.len() {
-            let next = block(e, 8, &[0, 0]);
-            e.mem.set_u32(node + 4, next);
-            node = next;
-        }
-    }
+    link(e, list + 4, items, false);
     list
 }
 
@@ -621,6 +597,7 @@ fn magic_effect_list_load() {
     .max_cases(1000)
     .setup(|e, case| {
         world(e);
+        cast(e);
         let x = effects(e);
         let list = list_variant(e, &x, 1);
         let chunk = [CHUNK_CTDA, CHUNK_EFID, 0x4c4c_5546][case.word(0) as usize];
