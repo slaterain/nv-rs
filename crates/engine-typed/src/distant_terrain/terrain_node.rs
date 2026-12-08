@@ -6,9 +6,9 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine, Layout, Ptr};
 
 use super::calls::{
     BYTE_AT_20, BYTE_AT_24, BYTE_AT_29, CELL_ALL_3D_FADING_IN, END_TEXTURE_MORPH,
-    GEOMETRY_SET_SCALE, POINT2_SUBTRACT, PRINT_WARNING, SHAPE_DISABLE_SEGMENT,
-    SHAPE_ENABLE_ALL_SEGMENTS, SHAPE_ENABLE_SEGMENT, TREES_CONSTRUCT, TREES_DESTRUCT, WORD_AT_24,
-    WORLD_GET_CELL, WORLD_USES_PARENT,
+    GEOMETRY_SET_SCALE, LOD_SHAPES_SEGMENTED_SITE, POINT2_SUBTRACT, PRINT_WARNING,
+    SHAPE_DISABLE_SEGMENT, SHAPE_ENABLE_ALL_SEGMENTS, SHAPE_ENABLE_SEGMENT, TREES_CONSTRUCT,
+    TREES_DESTRUCT, WORD_AT_24, WORLD_GET_CELL, WORLD_USES_PARENT,
 };
 use super::layout::*;
 use super::{
@@ -1369,12 +1369,26 @@ pub fn update_block_visibility(e: &mut Engine, this: Ptr<BGSTerrainNode>, _unuse
         let block = e.get(this, BGSTerrainNode::object_block);
         let object = typed_call!(FAMILY, 0x006f_e280, block_mesh(e, block, false));
         let shape: Ptr = e.vcall(object, SLOT_AS_SEGMENTED_TRI_SHAPE, &args![]).ptr();
-        if typed_call!(FAMILY, 0x006f_ede0, intersects_loaded_grid(e, this)) {
-            if !shape.is_null() {
-                update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
+        let mut others = Vec::new();
+        if e.site(
+            LOD_SHAPES_SEGMENTED_SITE,
+            &[this.addr(), block.addr(), object],
+        )
+        .is_some()
+        {
+            for other in object_block::other_shapes(e, block, object) {
+                others.push(e.vcall(other, SLOT_AS_SEGMENTED_TRI_SHAPE, &args![]).ptr());
             }
-        } else if !shape.is_null() {
-            e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
+        }
+        let inside = typed_call!(FAMILY, 0x006f_ede0, intersects_loaded_grid(e, this));
+        for shape in std::iter::once(shape).chain(others) {
+            if inside {
+                if !shape.is_null() {
+                    update_segments(e, this, shape, world, Some(CELL_ALL_3D_FADING_IN));
+                }
+            } else if !shape.is_null() {
+                e.call(SHAPE_ENABLE_ALL_SEGMENTS, &args![shape]);
+            }
         }
     }
     let block = e.get(this, BGSTerrainNode::object_block);

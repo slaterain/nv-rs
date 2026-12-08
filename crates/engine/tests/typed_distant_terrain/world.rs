@@ -456,6 +456,25 @@ pub fn scene_object(e: &mut Engine, children: &[Ptr]) -> Ptr {
     Ptr::new(node)
 }
 
+/// Empties child slot `index` of a [`scene_object`] node as a detach does: the slot null, the
+/// array's used length (+0xA6) kept, its occupied count (+0xA8) one lower.
+pub fn empty_child_slot(e: &mut Engine, node: Ptr, index: u32) {
+    let children = e.mem.u32(node.addr() + 0xa0);
+    e.mem.set_u32(children + 4 * index, 0);
+    let occupied = e.mem.u16(node.addr() + 0xa8);
+    e.mem.set_u16(node.addr() + 0xa8, occupied - 1);
+}
+
+/// The row `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in, `crates/host`'s
+/// `lod_fixes`) taking its seam at `seam`, as its install does: every shape of a block.
+pub fn take_lod_fixes_seam(e: &mut Engine, seam: u32) {
+    use engine_core::extend::{Owner, SiteSlot};
+    e.on_site(
+        SiteSlot::new(Owner::Row("NV_LOD_FIXES_INSTALLED"), seam),
+        |_, _| Some(1),
+    );
+}
+
 pub fn shape(e: &mut Engine) -> Ptr {
     let shape = storage(e, 0x140);
     e.mem.set_u32(shape, SHAPE_VTABLE);

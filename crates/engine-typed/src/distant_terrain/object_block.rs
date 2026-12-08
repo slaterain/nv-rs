@@ -9,12 +9,13 @@ use super::calls::{
     BS_STREAM_DESTRUCT, BS_STREAM_LOAD, BYTE_AT_24, CELL_ALL_3D_FADING_IN, FILE_EXISTS,
     GEOMETRY_DATA_SET_BYTE_38, GEOMETRY_DATA_SET_BYTE_39, GEOMETRY_GET_DATA,
     GEOMETRY_SET_CONSISTENCY, LIST_APPEND, LIST_REMOVE_ITEM, LOD_OBJECTS_OBJECT,
-    LOD_PATH_HOOK_SITE, NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY,
-    NI_AV_OBJECT_REMOVE_PROPERTY, NI_OPERATOR_NEW, NI_POINTER_DIFFERS, PRINT_WARNING,
-    QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT,
-    QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE, QUEUED_FILE_ENTRY_SET_FILE_NAME,
-    RENDERER, RENDERER_AFTER_QUEUE, SHADER_ID, SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT,
-    TASK_MANAGER_CANCEL_TASK, TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
+    LOD_PATH_HOOK_SITE, LOD_SHAPES_PREPARED_SITE, NI_ALPHA_PROPERTY_CONSTRUCT,
+    NI_AV_OBJECT_ATTACH_PROPERTY, NI_AV_OBJECT_REMOVE_PROPERTY, NI_OPERATOR_NEW,
+    NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT,
+    QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER, RENDERER_AFTER_QUEUE, SHADER_ID,
+    SHADER_PROPERTY_TYPE, SPRINTF_S, STREAM_CONSTRUCT, TASK_MANAGER_CANCEL_TASK,
+    TASK_STATE_AT_LEAST_4, WORLD_GET_CELL_FROM_WORLD_COORD,
 };
 use super::layout::*;
 use super::{call_loaded_list, init_update_data, world_names};
@@ -1081,6 +1082,15 @@ pub fn prepare(e: &mut Engine, this: Ptr<BGSDistantObjectBlock>) {
     let prepare_stinger = needs_prepare(e, this, stinger, this.addr() + Block::old_stinger.off);
 
     if prepare_mesh && held(e, Ptr::new(mesh)) != 0 {
+        if e.site(LOD_SHAPES_PREPARED_SITE, &[this.addr()]).is_some() {
+            let first = held(e, Ptr::new(mesh));
+            for shape in other_shapes(e, this, first) {
+                let geometry = move |_: &mut Engine| shape;
+                let property = shade_geometry(e, geometry);
+                set_shader_and_update(e, geometry, property);
+                finish_geometry(e, geometry, property);
+            }
+        }
         prepare_regular_geometry(e, this, mesh);
         flush_renderer(e);
         e.set(this, Block::prepared, 1);
@@ -1118,15 +1128,62 @@ fn create_lod_property(e: &mut Engine) -> u32 {
     property
 }
 
+/// The geometries of the block's scene node (`006f5800(block, false)`, answering as a node)
+/// other than `first`, in the node's order: its children over the child array's used length
+/// (`0043b480`, the bound `0045bc00` checks, empty slots included) that are not null and answer
+/// as geometry. The shapes the row `NV_LOD_FIXES_INSTALLED` (LOD Fixes and Improvements built in)
+/// prepares and segments with the block's mesh, at [`LOD_SHAPES_PREPARED_SITE`] and
+/// `LOD_SHAPES_SEGMENTED_SITE`; none without a node.
+pub(super) fn other_shapes(
+    e: &mut Engine,
+    block: Ptr<BGSDistantObjectBlock>,
+    first: u32,
+) -> Vec<u32> {
+    let node = typed_call!(FAMILY, 0x006f_5800, block_scene_node(e, block, false));
+    if node == 0 {
+        return Vec::new();
+    }
+    let node = e.vcall(node, SLOT_AS_NODE, &args![]).u32();
+    if node == 0 {
+        return Vec::new();
+    }
+    let node = Ptr::new(node);
+    let count = typed_call!(
+        dispatch::FAMILY,
+        0x0043_b480,
+        dispatch::scene::child_count(e, node.cast())
+    );
+    let mut shapes = Vec::new();
+    for index in 0..u32::from(count) {
+        let child = typed_call!(
+            multibound::FAMILY,
+            0x0045_bc00,
+            multibound::getters::node_child(e, node, index)
+        );
+        if child != 0 && child != first && e.vcall(child, SLOT_AS_GEOMETRY, &args![]).u32() != 0 {
+            shapes.push(child);
+        }
+    }
+    shapes
+}
+
 fn prepare_regular_geometry(e: &mut Engine, block: Ptr<BGSDistantObjectBlock>, mesh: u32) {
+    let target = move |e: &mut Engine| held(e, Ptr::new(mesh));
+    let shader_property = shade_geometry(e, target);
+    prepare_geometry_for_renderer(e, block, target, shader_property);
+}
+
+/// The first part of the mesh's preparation: its LOD property and its shader property's flags
+/// and clone. Answers the shader property.
+fn shade_geometry(e: &mut Engine, geometry: impl Fn(&mut Engine) -> u32 + Copy) -> u32 {
     let kind = e.call(ALPHA_PROPERTY_TYPE, &args![]).u32();
-    let target = held(e, Ptr::new(mesh));
+    let target = geometry(e);
     e.call(NI_AV_OBJECT_REMOVE_PROPERTY, &args![target, kind]);
     let property = create_lod_property(e);
-    let target = held(e, Ptr::new(mesh));
+    let target = geometry(e);
     e.call(NI_AV_OBJECT_ATTACH_PROPERTY, &args![target, property]);
     let kind = e.call(SHADER_PROPERTY_TYPE, &args![]).i32();
-    let target = held(e, Ptr::new(mesh));
+    let target = geometry(e);
     let shader_property = typed_call!(
         cell_refs::FAMILY,
         0x00a5_9d30,
@@ -1144,9 +1201,7 @@ fn prepare_regular_geometry(e: &mut Engine, block: Ptr<BGSDistantObjectBlock>, m
         BS_SHADER_PROPERTY_SET_FLAG,
         &args![shader_property, 0u32, 0u32],
     );
-    let target = |e: &mut Engine| held(e, Ptr::new(mesh));
-    let shader_property = clone_shader_property(e, &target, shader_property);
-    prepare_geometry_for_renderer(e, block, target, shader_property);
+    clone_shader_property(e, &geometry, shader_property)
 }
 
 // Typed from 006f6a90
@@ -1230,9 +1285,21 @@ fn clone_shader_property(
 fn prepare_geometry_for_renderer(
     e: &mut Engine,
     block: Ptr<BGSDistantObjectBlock>,
-    geometry: impl Fn(&mut Engine) -> u32,
+    geometry: impl Fn(&mut Engine) -> u32 + Copy,
     property: u32,
 ) {
+    set_shader_and_update(e, geometry, property);
+    let terrain = e.get(block, BGSDistantObjectBlock::node);
+    typed_call!(
+        FAMILY,
+        0x006f_ee90,
+        super::terrain_node::update_block_visibility(e, terrain, 0)
+    );
+    finish_geometry(e, geometry, property);
+}
+
+/// The geometry's shader and its updates, before the visibility update.
+fn set_shader_and_update(e: &mut Engine, geometry: impl Fn(&mut Engine) -> u32, property: u32) {
     let shader_id = e.call(SHADER_ID, &args![property]).u32();
     let shader = e
         .call(BS_SHADER_MANAGER_GET_SHADER, &args![shader_id])
@@ -1258,12 +1325,11 @@ fn prepare_geometry_for_renderer(
             scene::walk::update(e, target, update.addr())
         );
     });
-    let terrain = e.get(block, BGSDistantObjectBlock::node);
-    typed_call!(
-        FAMILY,
-        0x006f_ee90,
-        super::terrain_node::update_block_visibility(e, terrain, 0)
-    );
+}
+
+/// The part of the mesh's preparation after its visibility update: its geometry data's flags
+/// and consistency, and the geometry handed to the renderer with its shader property's data.
+fn finish_geometry(e: &mut Engine, geometry: impl Fn(&mut Engine) -> u32, property: u32) {
     for (setter, value) in [
         (GEOMETRY_DATA_SET_BYTE_38, 0u32),
         (GEOMETRY_SET_CONSISTENCY, SHADER_CONSISTENCY),

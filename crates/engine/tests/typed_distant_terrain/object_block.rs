@@ -14,7 +14,7 @@ use engine_typed::{
     ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
 };
 
-use super::world::{scene_object, shape, storage, World};
+use super::world::{empty_child_slot, scene_object, shape, storage, take_lod_fixes_seam, World};
 use crate::world::free_allocation;
 use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
 use crate::world::{
@@ -1904,4 +1904,84 @@ fn prepares_stinger_leaf_geometry_and_skips_empty_children() {
     .run();
     report.assert_same();
     assert_eq!(rendered.get(), 9 * report.control_words.len());
+}
+
+/// The geometry's shader (`set_operations`, `00874460`, its +0xC0), 0 until it is prepared: a
+/// geometry without one is never drawn.
+const GEOMETRY_SHADER: u32 = 0xc0;
+
+/// A block whose scene node holds three geometries and an empty slot before the last two (the
+/// child array's used length 4, its occupied count 3), the first its mesh, none
+/// prepared or shaded; with `row`, the row `NV_LOD_FIXES_INSTALLED` takes the prepare's seam
+/// (`006f67d7`).
+fn every_shape_block(
+    e: &mut Engine,
+    rendered: Rc<Cell<usize>>,
+    row: bool,
+) -> (Ptr<BGSDistantObjectBlock>, [Ptr; 3]) {
+    let world = World::new(e);
+    let block = world.blocks[0];
+    let node = e.get(block, BGSDistantObjectBlock::node);
+    e.set(node, BGSTerrainNode::object_block, Ptr::NULL);
+    install_prepare_services(e, rendered);
+    let shapes = [
+        fixture_geometry(e, false),
+        fixture_geometry(e, false),
+        fixture_geometry(e, true),
+    ];
+    let spare = shape(e);
+    let scene = scene_object(e, &[shapes[0], spare, shapes[1], shapes[2]]);
+    empty_child_slot(e, scene, 1);
+    for geometry in shapes {
+        e.mem.set_u32(geometry.addr() + 0x18, 0);
+        e.mem.set_u32(geometry.addr() + GEOMETRY_SHADER, 0);
+    }
+    e.set(block, BGSDistantObjectBlock::mesh, shapes[0]);
+    e.set(block, BGSDistantObjectBlock::scene_node, scene);
+    e.set(block, BGSDistantObjectBlock::stinger, Ptr::NULL);
+    e.set(block, BGSDistantObjectBlock::old_mesh, Ptr::NULL);
+    e.set(block, BGSDistantObjectBlock::old_stinger, Ptr::NULL);
+    e.set(block, BGSDistantObjectBlock::prepared, 0);
+    if row {
+        take_lod_fixes_seam(e, 0x006f_67d7);
+    }
+    (block, shapes)
+}
+
+/// LOD Fixes and Improvements built in: without its row only the block's mesh gets a shader and
+/// goes to the renderer, as in the original; with it every geometry of the block's node does.
+#[test]
+fn prepares_every_shape_of_the_block_only_with_lod_fixes() {
+    let seen = Rc::new(Cell::new(0));
+    let rendered = seen.clone();
+    Diff::new(entry!(
+        0x006f_66e0,
+        object_block::prepare(Ptr<BGSDistantObjectBlock>)
+    ))
+    .family(&DISTANT_TERRAIN)
+    .family(&leaf::LEAVES)
+    .family(&cell_refs::CELL_REFS)
+    .family(&dispatch::DISPATCH)
+    .family(&game_update::GAME_UPDATE)
+    .family(&magic::MAGIC)
+    .family(&multibound::MULTIBOUND)
+    .family(&scene::SCENE)
+    .family(&setup::SETUP)
+    .inputs(&[Input::Flag])
+    .setup(move |e, case| {
+        let (block, _) = every_shape_block(e, rendered.clone(), case.word(0) != 0);
+        vec![block.addr()]
+    })
+    .run()
+    .assert_same();
+    assert!(seen.get() > 0);
+    for row in [false, true] {
+        let rendered = Rc::new(Cell::new(0));
+        let mut e = Engine::new_untyped_for_test();
+        let (block, shapes) = every_shape_block(&mut e, rendered.clone(), row);
+        e.call(0x006f_66e0, &[block.addr()]);
+        let shaded = shapes.map(|geometry| e.mem.u32(geometry.addr() + GEOMETRY_SHADER) != 0);
+        assert_eq!(shaded, [true, row, row], "row {row}");
+        assert_eq!(rendered.get(), if row { 3 } else { 1 });
+    }
 }

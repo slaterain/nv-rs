@@ -177,6 +177,9 @@ const NVSE: &[Owner] = &[Owner::Nvse];
 const JIP: &[Owner] = &[Owner::Jip];
 const NVSE_JIP: &[Owner] = &[Owner::Nvse, Owner::Jip];
 const UIO: &[Owner] = &[Owner::Uio];
+/// The fix row of LOD Fixes and Improvements' every shape of an object LOD block
+/// (`crates/host/src/lod_fixes.rs`), by its variable.
+const LOD_FIXES: &[Owner] = &[Owner::Row("NV_LOD_FIXES_INSTALLED")];
 
 /// Every exe address a built-in may wrap (ADR-0016 §3, "Wrappers"), by address. Each is a
 /// function entry registered by a translation (or a fix row's copy of it) and reached by
@@ -615,11 +618,26 @@ pub const SITES: &[Entry] = &[
         owners: JIP,
         step: "3.5b",
     },
+    // The object LOD block's prepare 006f66e0, its mesh part's start: the block's other shapes
+    // prepared too (the row of LOD Fixes and Improvements built in).
+    Entry {
+        addr: 0x006f_67d7,
+        owners: LOD_FIXES,
+        step: "LOD Fixes",
+    },
     // The LOD block load task 006f6d10, its file name: JIP LN NVSE's MakeObjLODPath.
     Entry {
         addr: 0x006f_6df1,
         owners: JIP,
         step: "3.5c",
+    },
+    // BGSTerrainNode::UpdateBlockVisibility 006fee90, the mesh's shape asked for: the segments of
+    // the block's other shapes shown and hidden too (the row of LOD Fixes and Improvements built
+    // in).
+    Entry {
+        addr: 0x006f_eeea,
+        owners: LOD_FIXES,
+        step: "LOD Fixes",
     },
     // InterfaceManager::Initialize 00709fd0, the new manager stored: UI Organizer's UIOLoad (its
     // lists read and the menus they name patched, once, before the first menu loads).
@@ -3100,7 +3118,14 @@ mod tests {
         ] {
             assert!(find(SITES, Owner::Nvse, a).is_some(), "{a:08x}");
         }
-        assert_eq!(SITES.len(), 128);
+        assert_eq!(SITES.len(), 130);
+        // LOD Fixes and Improvements' every shape of an object LOD block, its fix row's alone.
+        for a in [0x006f_67d7, 0x006f_eeea] {
+            assert!(
+                find(SITES, Owner::Row("NV_LOD_FIXES_INSTALLED"), a).is_some(),
+                "{a:08x}"
+            );
+        }
         // UI Organizer's ten (UIOLoad's place, ResolveXMLFileHook's, the five hardcore zooms,
         // FinalPostParse, the operators' dispatch, the text scale), its alone.
         for a in [

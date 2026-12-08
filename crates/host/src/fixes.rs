@@ -70,6 +70,7 @@ pub static FIXES: &[Fix] = &[
     crate::cell_offsets::FIX,
     FACIAL_HAIR_BY_RACE_FOLDER,
     crate::patch_data::STRIP_LOD_WATER,
+    crate::lod_fixes::FIX,
     crate::direct_files::FIX,
     crate::crash_fixes::FIX,
     crate::quit_audio_stop::FIX,
@@ -613,6 +614,7 @@ pub const OFF_IN_EVERY_PRESET: &[&str] = &[
     HAVOK_REF_COUNTS.env,
     GRID_STEPS.env,
     JG_INSTALLED.env,
+    crate::lod_fixes::FIX.env,
 ];
 
 /// The rows that register nothing at an exe address: the menu limit paces the uncapped step;
@@ -627,6 +629,7 @@ const NO_ADDRESS: &[&str] = &[
     JIP_GAME_PATCHES.name,
     JG_EDITOR_IDS.name,
     JG_INSTALLED.name,
+    crate::lod_fixes::FIX.name,
     UIO.name,
     SCRIPT_ERROR_GUARD.name,
     IMOD_EVENT_FORM_CHECK.name,
@@ -3131,6 +3134,31 @@ bJGEditorIDs=0
         assert!(!fixes.is_on(&JG_INSTALLED));
         let on = Choice::from_parts(None, env_of(&[("NV_JG_INSTALLED", "1")])).unwrap();
         assert!(on.is_on(&JG_INSTALLED));
+    }
+
+    /// LOD Fixes and Improvements built in: off in every preset, on only by its own variable or
+    /// `Fallout.ini` line, in either preset.
+    #[test]
+    fn lod_fixes_installed_is_off_in_every_preset() {
+        let row = &crate::lod_fixes::FIX;
+        assert_eq!(row.env, "NV_LOD_FIXES_INSTALLED");
+        assert!(OFF_IN_EVERY_PRESET.contains(&row.env));
+        assert!(!Choice::vanilla().is_on(row));
+        assert!(!Choice::from_parts(None, no_env).unwrap().is_on(row));
+        let on = Choice::from_parts(None, env_of(&[("NV_LOD_FIXES_INSTALLED", "1")])).unwrap();
+        assert!(on.is_on(row));
+        for preset in ["fixes", "vanilla"] {
+            let line = with_ini(
+                Some(&format!("Preset={preset}\n")),
+                "[nv-rs Fixes]
+bLODFixesInstalled=1
+",
+                &[],
+            );
+            assert!(line.is_on(row), "{preset}");
+        }
+        let off = Choice::from_parts(None, env_of(&[("NV_LOD_FIXES_INSTALLED", "0")])).unwrap();
+        assert!(!off.is_on(row));
     }
 
     /// The switch from its variable: `1` on, `0` off, anything else a stop. Alone it makes the run

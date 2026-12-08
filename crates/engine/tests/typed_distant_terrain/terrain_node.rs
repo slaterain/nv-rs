@@ -10,7 +10,10 @@ use engine_typed::{
     pathing, scene,
 };
 
-use super::world::{crt_thread, shape, storage, DIFFUSE_PATH, NORMAL_MAP_PATH};
+use super::world::{
+    crt_thread, empty_child_slot, scene_object, shape, storage, take_lod_fixes_seam, DIFFUSE_PATH,
+    NORMAL_MAP_PATH,
+};
 
 use super::world::World;
 use crate::world::slot_index;
@@ -1245,6 +1248,72 @@ fn block_visibility_merges_segments_then_updates_stingers() {
             assert!(merge < stinger);
         }
         assert_eq!(calls(&e, 0x006f_5a70).len(), usize::from(case == 4));
+    }
+}
+
+/// [`block_visibility_seed`]'s node inside the loaded range (cases 0 and 1) or outside it (2 and
+/// 3), its block's scene node holding a second segmented shape after the mesh and an empty slot
+/// (the child array's used length 3, its occupied count 2); in the odd cases
+/// the row `NV_LOD_FIXES_INSTALLED` takes the visibility update's seam (`006feeea`).
+fn every_shape_visibility_seed(e: &mut Engine, case: u32) -> Vec<u32> {
+    let fixture = visibility_fixture(e, if case < 2 { 0 } else { 3 });
+    let block = e.get(fixture.node, BGSTerrainNode::object_block);
+    let second = shape(e);
+    segments(e, second, &[4, 7, 9, 0, 13]);
+    let spare = shape(e);
+    let node = scene_object(e, &[fixture.shape, spare, second]);
+    empty_child_slot(e, node, 1);
+    e.set(block, BGSDistantObjectBlock::scene_node, node);
+    if case % 2 == 1 {
+        take_lod_fixes_seam(e, 0x006f_eeea);
+    }
+    args![fixture.node, 0x0d15_7a11u32].to_vec()
+}
+
+/// LOD Fixes and Improvements built in: without its row only the block's mesh has its segments
+/// over loaded cells hidden (or all shown outside the loaded range), as in the original; with
+/// it the block's other shape gets the same, after the mesh.
+#[test]
+fn block_visibility_segments_every_shape_only_with_lod_fixes() {
+    Diff::new(entry!(
+        0x006f_ee90,
+        terrain_node::update_block_visibility(Ptr<BGSTerrainNode>, u32)
+    ))
+    .with_node_cases(&[0, 1, 2, 3], every_shape_visibility_seed)
+    .run()
+    .assert_same();
+    for case in [0, 1, 2, 3] {
+        let (e, args, _) = run_seed(0x006f_ee90, case, 0x007f, every_shape_visibility_seed);
+        let block = e.get(
+            Ptr::<BGSTerrainNode>::new(args[0]),
+            BGSTerrainNode::object_block,
+        );
+        let mesh = e.get(block, BGSDistantObjectBlock::mesh).addr();
+        let node = e.get(block, BGSDistantObjectBlock::scene_node).addr();
+        let second = e.mem.u32(e.mem.u32(node + 0xa0) + 8);
+        let row = case % 2 == 1;
+        let shapes = |address: u32| {
+            calls(&e, address)
+                .iter()
+                .map(|words| (words[0], words[1]))
+                .collect::<Vec<_>>()
+        };
+        let each = |indices: &[u32]| {
+            let mut out: Vec<_> = indices.iter().map(|&index| (mesh, index)).collect();
+            if row {
+                out.extend(indices.iter().map(|&index| (second, index)));
+            }
+            out
+        };
+        if case < 2 {
+            assert_eq!(shapes(0x00a8_7020), each(&[0, 4]), "case {case}");
+            assert_eq!(shapes(0x00a8_6ff0), each(&[1, 2, 3]), "case {case}");
+            assert!(calls(&e, 0x00a8_72d0).is_empty());
+        } else {
+            assert!(calls(&e, 0x00a8_7020).is_empty());
+            let all: Vec<u32> = calls(&e, 0x00a8_72d0).iter().map(|w| w[0]).collect();
+            assert_eq!(all, if row { vec![mesh, second] } else { vec![mesh] });
+        }
     }
 }
 
