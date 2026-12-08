@@ -43,6 +43,8 @@ const MIPMAPS: u32 = TEST + 0x30;
 const PRINTS: u32 = TEST + 0x34;
 const ASSERTS: u32 = TEST + 0x38;
 const DEBUG_SEEN: u32 = TEST + 0x3c;
+const MAP_ENTRY: u32 = TEST + 0x48;
+const MODEL_NAME: u32 = TEST + 0x4c;
 /// The pixel data's virtual destructor (a double) and its table.
 const PIXEL_DELETE: u32 = TEST + 0x800;
 const PIXEL_VTABLE: u32 = TEST + 0x900;
@@ -123,28 +125,70 @@ fn constants(e: &mut Engine, sse2: u32, coefficient_scale: f64, color_scale: u32
     e.map(0x011d_5000, 0x1000);
 }
 
-/// The default coordinates `GetFaceGenCoord` answers (the real one, native: the manager's word
-/// plus 8, wrapping, so a manager word of -8 answers none).
-fn default_coordinates(e: &mut Engine, coords: u32) {
-    e.mem.set_u32(MANAGER, coords.wrapping_sub(8));
+/// The default coordinates `GetFaceGenCoord` answers (the real one, native: the block 8 bytes
+/// into the manager [`face_model_map`] makes): the case's coordinates copied there, or none for a
+/// manager word of -8 (the applies stop before the manager's model map is read).
+fn default_coordinates(e: &mut Engine, coords: Option<u32>) {
+    match coords {
+        Some(coords) => {
+            let block = e.mem.u32(MANAGER) + 8;
+            for k in (0..0x80).step_by(4) {
+                let word = e.mem.u32(coords + k);
+                e.mem.set_u32(block + k, word);
+            }
+        }
+        None => e.mem.set_u32(MANAGER, 0xffff_fff8),
+    }
+}
+
+/// The "already loaded" tests (`00651f70` mesh, `00652040` texture) run as themselves (the face
+/// family's) on a manager (`011d59e8`) with a model map (+0x1194) whose look-up finds the model's
+/// name when `LOADED` says so; the memory-context scope, the name source's two names and their
+/// length, the look-up (on a hit, the entry at `MAP_ENTRY` in its `NiPointer`), the frame counter,
+/// the map's touch and the found model's calls stand in.
+fn face_model_map(e: &mut Engine) {
+    let manager = e.mem.alloc(0x11a4);
+    let map = e.mem.alloc(0x24);
+    e.mem.set_u32(manager + 0x1194, map);
+    e.mem.set_u32(MANAGER, manager);
+    let entry = e.mem.alloc(0x10);
+    e.mem.set_u32(entry + 8, entry);
+    e.mem.set_u32(MAP_ENTRY, entry);
+    e.mem.write(MODEL_NAME, b"h\0");
+    e.register(0x0040_4eb0, |_, a| ret(a[0]));
+    e.register(0x0040_4ee0, |_, _| ret(0));
+    e.register(0x0065_05d0, |_, _| ret(MODEL_NAME));
+    e.register(0x0065_0600, |_, _| ret(MODEL_NAME));
+    e.register(0x0044_a670, |_, _| ret(1));
+    e.register(0x006c_62d0, |e, a| {
+        let hit = e.mem.u32(LOADED) & 1;
+        if hit != 0 {
+            let entry = e.mem.u32(MAP_ENTRY);
+            e.mem.set_u32(a[2], entry);
+        }
+        ret(hit)
+    });
+    e.register(0x0045_7fe0, |_, _| ret(0x1234));
+    for at in [0x0065_0ba0u32, 0x0065_bf80, 0x0065_c2c0] {
+        e.register(at, |_, _| ret(0));
+    }
 }
 
 /// The callees outside the loops, over the case's words.
 fn stand_ins(e: &mut Engine) {
     e.map(TEST, 0x1000);
-    // The face generation lock and unlock: counted.
-    e.register(0x0065_2140, |e, _| {
+    // The face generation lock and unlock run as themselves (the face family's): the lock's own
+    // take and release, counted.
+    e.register(0x0045_38e0, |e, _| {
         counted(e, LOCKS);
         ret(0)
     });
-    e.register(0x0065_2190, |e, _| {
+    e.register(0x0082_f1f0, |e, _| {
         let n = e.mem.u32(LOCKS);
         e.mem.set_u32(LOCKS, n.wrapping_sub(1));
         ret(0)
     });
-    default_coordinates(e, 0);
-    e.register(0x0065_1f70, |e, _| ret(e.mem.u32(LOADED)));
-    e.register(0x0065_2040, |e, _| ret(e.mem.u32(LOADED)));
+    face_model_map(e);
     e.register(0x0040_48e0, |e, _| ret(e.mem.u32(HAS_TEXT)));
     // `operator new`, `operator delete`, the game's allocation, `memset`.
     e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
@@ -421,7 +465,11 @@ fn facegen_head_apply_coordinates() {
             5 | 6 => 0,
             _ => coords,
         };
-        default_coordinates(e, if how == 6 { coords } else { 0 });
+        match how {
+            5 => default_coordinates(e, None),
+            6 => default_coordinates(e, Some(coords)),
+            _ => {}
+        }
         vec![model, given, geometry, apply_all]
     })
     .max_cases(220)
@@ -604,7 +652,11 @@ fn facegen_head_apply_coordinate_texturing() {
             5 | 6 => 0,
             _ => coords,
         };
-        default_coordinates(e, if how == 6 { coords } else { 0 });
+        match how {
+            5 => default_coordinates(e, None),
+            6 => default_coordinates(e, Some(coords)),
+            _ => {}
+        }
         vec![model, given, texture, case.word(2)]
     })
     .max_cases(240)
