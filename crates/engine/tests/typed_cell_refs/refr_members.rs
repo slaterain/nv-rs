@@ -100,6 +100,8 @@ const DECAL_NODE_RTTI: u32 = 0x011c_7d34;
 /// test, and what `GetRefPersists` asks of other families (`TESForm::GetFile`, `bClearingData`).
 /// Each has its own test; here they go to their stand-ins or translations.
 const BY_ADDRESS: &[u32] = &[
+    // The form flag 8 test (`dispatch`), stood in for below.
+    0x0040_13e0,
     0x0042_1400,
     0x0042_1430,
     0x0041_da10,

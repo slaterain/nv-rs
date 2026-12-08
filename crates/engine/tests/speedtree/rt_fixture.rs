@@ -12,7 +12,6 @@ pub const THROW_INFO: u32 = 0x0116_f904;
 pub const TREE_THROW_INFO: u32 = 0x0117_0384;
 pub const MATRIX_COUNT: u32 = 0x011f_8d84;
 pub const ERROR: u32 = 0x011f_8ba4;
-pub const COPY_CHARS: u32 = 0x0044_ccd0;
 pub const LEAF_FREQUENCY_SCALE: u32 = 0x010a_5784;
 pub const LEAF_THROW_SCALE: u32 = 0x010a_5788;
 pub const SIGNALING_NAN: u32 = 0x7f91_2345;
@@ -134,11 +133,6 @@ pub fn world(e: &mut Engine) {
     stubs(e, &[DEALLOCATE, 0x00aa_7830]);
     thread_data(e, 0);
     invalid_parameter_fixture::install_invalid_parameter(e, |_, _| ret(0));
-    e.register_double(COPY_CHARS, |e, a| {
-        let bytes = e.mem.bytes(a[2], a[3]);
-        e.mem.write(a[0], &bytes);
-        Ret::default()
-    });
 }
 
 pub fn tree(e: &mut Engine) -> Ptr<Tree> {
@@ -262,7 +256,6 @@ pub fn tree_engine_compute_state(e: &mut Engine, tree: Ptr<Tree>) {
     }
     thread_block(e);
     crt_fixture::install_clock(e, |_| 1000);
-    e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     e.register_double(0x00ec_7ce3, |e, a| {
         let bytes = e.mem.bytes(a[2], a[3]);
         e.mem.write(a[0], &bytes);
@@ -368,7 +361,6 @@ pub fn compute_state(
     for offset in [0x28, 0x40, 0x58] {
         vector(e, frond_geometry + offset, 0, 0);
     }
-    e.register(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
     for (field, levels, points) in [
         (
             Tree::m_pBranchGeometry,

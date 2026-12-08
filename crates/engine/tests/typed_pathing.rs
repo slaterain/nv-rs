@@ -1187,6 +1187,10 @@ const PLAIN: &[(u32, &[u32])] = &[
     (0x0069_1350, &[0x0068_f0a0]),
 ];
 
+/// The other families' natives the pathing code calls with `typed_call!` and these tests stand in
+/// for: the form type (`dispatch`) and the C runtime's `floor` wrappers.
+const OTHER_FAMILIES: &[u32] = &[0x0040_1170, 0x0040_6cc0, 0x0040_6ce0];
+
 trait Common {
     fn common(self) -> Diff;
     fn plain(self, function: u32) -> Diff;
@@ -1268,6 +1272,7 @@ impl Common for Diff {
             // The queues' lock-free callees (the thread interface, the compare-and-swap and the
             // interface manager's constructor) stand in here; the queue tests run them ([`Common::queues`]).
             .goes_by_address(&[0x0044_9f80, 0x0044_91c0, 0x006c_73b0])
+            .goes_by_address(OTHER_FAMILIES)
             .max_calls(MAX_CALLS)
     }
 
@@ -2234,14 +2239,11 @@ fn triangle_for() {
             0x0069_6a50,
             navmesh::triangle_for(Ptr<_>, Ptr<_>, u32) -> u16
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // Only the leaves' family is named here; the pathing family's members the run reaches go
         // by address (their own tests run them native), as in `obstacle_footprint_scan`: the
         // now-native `00697810` subtree's `typed_call!`s would otherwise have to be dropped from
         // the typed side's calls at one depth and kept at another, which no listing does.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .plain(0x0069_6a50)
         .goes_by_address(&[
@@ -2283,16 +2285,13 @@ fn closest_triangle() {
             0x0069_6cf0,
             navmesh::closest_triangle(Ptr<_>, Ptr<_>, Ptr, Ptr) -> bool
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // Only the leaves' family is named here; the pathing family's members the run reaches go
         // by address (their own tests run them native), as in `obstacle_footprint_scan`: the
         // now-native `00697730` subtree's `typed_call!`s would otherwise have to be dropped from
         // the typed side's calls at one depth and kept at another, which no listing does. For the
         // same reason `.plain`'s `005582d0`/`005582f0` entries are left off: the `00697730`
         // translation reaches both by address, so they are logged on both sides now.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
@@ -5709,11 +5708,8 @@ fn closest_triangle_by_centre() {
             0x0069_6cf0,
             navmesh::closest_triangle(Ptr<_>, Ptr<_>, Ptr, Ptr) -> bool
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // As `closest_triangle`: the leaves' family only, the pathing members by address.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
@@ -5754,11 +5750,8 @@ fn triangle_for_under_water() {
             0x0069_6a50,
             navmesh::triangle_for(Ptr<_>, Ptr<_>, u32) -> u16
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // As `triangle_for`: the leaves' family only, the pathing members by address.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .plain(0x0069_6a50)
         .goes_by_address(&[
@@ -6612,11 +6605,8 @@ fn closest_triangle_game_size() {
             0x0069_6cf0,
             navmesh::closest_triangle(Ptr<_>, Ptr<_>, Ptr, Ptr) -> bool
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // As `closest_triangle`: the leaves' family only, the pathing members by address.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .translation_calls_plainly(&[0x0040_19d0])
         .goes_by_address(&[
@@ -12996,7 +12986,8 @@ fn obstacle_container_stubs(e: &mut Engine) {
         log(e, 0x7610, a[0]);
         ret(0)
     });
-    e.register(0x0044_e360, |e, a| {
+    // `TlsFree`, which the manager release (`0044e360`, the lock-free family's) calls.
+    e.register(0x00fd_f050, |e, a| {
         log(e, 0xe360, a[0]);
         ret(0)
     });
@@ -13014,16 +13005,6 @@ fn obstacle_container_stubs(e: &mut Engine) {
     e.register(0x0044_b4b0, |e, a| {
         log(e, 0xb4b0, a[0]);
         ret(0)
-    });
-    e.register(0x0044_cd00, |e, a| {
-        log(e, 0xcd00, a[0]);
-        log(e, 0xcd00 + 1, a[1]);
-        log(e, 0xcd00 + 2, a[2]);
-        log(e, 0xcd00 + 3, a[3]);
-        e.mem.set_u32(a[0], a[1]);
-        e.mem.set_u32(a[0] + 4, a[2]);
-        e.mem.set_u32(a[0] + 8, a[3]);
-        ret(a[0])
     });
 }
 
@@ -18177,6 +18158,21 @@ const LOCKFREE_HELPERS: &[u32] = &[
     0x0044_e010,
     0x0044_e360,
 ];
+
+/// The comparison with only the leaves' family named and the lock-free helpers by address.
+trait LeavesOnly {
+    fn leaves_only(self) -> Diff;
+}
+
+impl LeavesOnly for Diff {
+    fn leaves_only(self) -> Diff {
+        self.goes_by_address(LOCKFREE_HELPERS)
+            .goes_by_address(OTHER_FAMILIES)
+            .family(&leaf::LEAVES)
+            .ignore_calls(&[0x00ec_6054])
+            .max_calls(MAX_CALLS)
+    }
+}
 
 /// The scalar deleting destructor runs the array's destructor body, then frees only with bit 0.
 #[test]
@@ -34806,12 +34802,9 @@ fn find_point_on_nav_mesh() {
             0x006d_7110,
             pathfind_query::pathing_find_point_on_nav_mesh(u32, u32, Ptr<_>, f32, Ptr<_>) -> bool
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // Run the query against the translated pathing callees, as in closest_triangle:
         // their nested helpers are reached both directly and by address.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .goes_by_address(&[
             0x0040_f6e0,
             0x0040_1970,
@@ -49087,16 +49080,13 @@ fn obstacle_footprint_scan() {
             0x0069_87d0,
             navmesh_util_edges::fn_006987d0(Ptr<_>, Ptr, Ptr, Ptr)
         ))
-        .goes_by_address(LOCKFREE_HELPERS)
         // Only the leaves' family is named here; the pathing family's members the run reaches go
         // by address (their own tests run them native). This function's translation calls
         // `005582f0` by address itself, while `GetCenter`'s translation reaches `005582f0` and
         // `005582d0` with plain Rust calls: with the pathing family named, the same address would
         // have to be dropped from the typed side's calls at one depth and kept at another, which
         // no listing does, so the family is left off and the addresses are listed here.
-        .family(&leaf::LEAVES)
-        .ignore_calls(&[0x00ec_6054])
-        .max_calls(MAX_CALLS)
+        .leaves_only()
         .by(base)
         .plain(0x0069_87d0)
         .goes_by_address(&[

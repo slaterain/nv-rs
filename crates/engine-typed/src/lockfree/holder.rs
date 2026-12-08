@@ -9,8 +9,6 @@ use engine_core::{args, Engine};
 const RELEASE: u32 = 0x0044_dd60;
 /// The interlocked increment (`cdecl`, the word's address; answers the new count).
 const INTERLOCKED_INCREMENT: u32 = 0x0040_b460;
-/// `NiRefObject::IncRefCount` (Xbox PDB), folded for every counted class: `thiscall` on the object.
-const ADD_REF: u32 = 0x0092_c870;
 
 // Typed from 0092c820
 /// `NiPointer<T>::operator=` from another holder (Xbox PDB name of the template; one body for
@@ -47,7 +45,11 @@ pub fn copy_pointer(e: &mut Engine, this: Ptr<Holder>, source: Ptr<Holder>) -> P
     e.set(this, Holder::object, object);
     let held = e.get(this, Holder::object);
     if !held.is_null() {
-        e.call(ADD_REF, &args![held]);
+        engine_core::typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0092_c870,
+            crate::cell_refs::queue::add_ref(e, held.addr())
+        );
     }
     this
 }

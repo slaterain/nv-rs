@@ -1008,7 +1008,7 @@ fn magic_effect_list_build_menu_string() {
     ))
     .magic()
     .goes_by_address(&crt_members())
-    .goes_by_address(&[0x007e_0b20, 0x0040_6de0])
+    .goes_by_address(&[0x007e_0b20, 0x0040_6de0, 0x0040_6db0])
     .inputs(&[
         Input::Of(VARIANTS),
         Input::Of(&[0, 1]),

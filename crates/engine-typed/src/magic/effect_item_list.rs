@@ -87,8 +87,6 @@ const LIST_COUNT: u32 = 0x005a_e380;
 const MAGIC_ITEM_BASE_CONSTRUCT: u32 = 0x0040_2d00;
 /// The effect item's destructor body (thiscall).
 const EFFECT_ITEM_DESTRUCT: u32 = 0x0040_3d50;
-/// The status data list's constructor (thiscall).
-const STATUS_LIST_CONSTRUCT: u32 = 0x0040_6db0;
 /// The allocator and `operator delete` (cdecl).
 const ALLOCATE: u32 = 0x0040_1000;
 const FREE: u32 = 0x0040_1030;
@@ -134,20 +132,13 @@ const TYPE_TES_FORM: u32 = 0x0118_3028;
 const TYPE_EFFECT_SETTING: u32 = 0x0118_37c4;
 /// The 8-byte string's destructor (thiscall).
 pub(super) const STRING_DESTRUCT: u32 = 0x0040_37d0;
-/// Cdecl (buffer, size, text): copies and appends; (buffer, size, format, ...): formats.
-const BUFFER_COPY: u32 = 0x0040_6d30;
-const BUFFER_APPEND: u32 = 0x0040_6d50;
+/// Cdecl (buffer, size, format, ...): formats.
 pub(super) const BUFFER_FORMAT: u32 = 0x0040_6d00;
-/// Cdecl (actor value, mask): whether the actor value has a flag of the mask.
-const VALUE_HAS_FLAG: u32 = 0x0040_6d70;
 /// The actor value infos, a pointer per actor value (`011d61c8`), and an info's flag word.
 const ACTOR_VALUE_INFOS: u32 = 0x011d_61c8;
 const ACTOR_VALUE_INFO_FLAGS: u32 = 0x44;
 /// `EffectItem::Save` (Xbox PDB, `thiscall`).
 const EFFECT_ITEM_SAVE: u32 = 0x0040_40b0;
-/// Cdecl (float): the duration's whole part as a float (`ST0`), and as an integer.
-const FLOAT_WHOLE: u32 = 0x0040_6cc0;
-const FLOAT_TO_INT: u32 = 0x0040_6d90;
 /// The player (thiscall): the medicine and the food multipliers and the radiation resistance
 /// (`ST0`).
 const PLAYER_MEDICINE_MULT: u32 = 0x008b_ebb0;
@@ -841,7 +832,11 @@ pub fn build_menu_string(e: &mut Engine, this: Ptr<EffectItemList>, text: u32, s
         let name_string = frame.addr() + 0x10;
         let line = frame.addr() + 0x18;
         e.mem.set_u8(condition_result, 0);
-        e.call(STATUS_LIST_CONSTRUCT, &args![status_list]);
+        typed_call!(
+            interface::FAMILY,
+            0x0040_6db0,
+            interface::stats_menu::status_data_list_new(e, Ptr::new(status_list))
+        );
         let medicine = e.vcall(this.addr(), 0, &args![]).bool();
         let food = e.vcall(this.addr(), 4, &args![]).bool();
         let mut named = false;
@@ -879,14 +874,41 @@ pub fn build_menu_string(e: &mut Engine, this: Ptr<EffectItemList>, text: u32, s
                         .call(ITEM_GET_EFFECT_NAME, &args![item, name_string])
                         .u32();
                     let name = characters(e, name);
-                    e.call(BUFFER_COPY, &args![line, LINE_SIZE, name]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d30,
+                        crate::crt::game_wrappers::strcpy_s(
+                            e,
+                            Ptr::new(line),
+                            LINE_SIZE,
+                            Ptr::new(name)
+                        )
+                    );
                     e.call(STRING_DESTRUCT, &args![name_string]);
                     if named {
-                        e.call(BUFFER_APPEND, &args![text, size, NEWLINE_TEXT]);
+                        typed_call!(
+                            crate::crt::FAMILY,
+                            0x0040_6d50,
+                            crate::crt::game_wrappers::strcat_s(
+                                e,
+                                Ptr::new(text),
+                                size,
+                                Ptr::new(NEWLINE_TEXT)
+                            )
+                        );
                     } else {
                         named = true;
                     }
-                    e.call(BUFFER_APPEND, &args![text, size, line]);
+                    typed_call!(
+                        crate::crt::FAMILY,
+                        0x0040_6d50,
+                        crate::crt::game_wrappers::strcat_s(
+                            e,
+                            Ptr::new(text),
+                            size,
+                            Ptr::new(line)
+                        )
+                    );
                 } else {
                     let item = node_item(e, node);
                     jip_menu_list(e, this.addr());
@@ -985,9 +1007,15 @@ fn write_effect_line(
         duration = x87_store32(x87_div(x87_load32(duration), minute));
         unit = b'm';
     }
-    if e.call(VALUE_HAS_FLAG, &args![actor_value, NEGATED_VALUE_FLAG])
-        .bool()
-    {
+    if typed_call!(
+        FAMILY,
+        0x0040_6d70,
+        value_has_flag(
+            e,
+            i32::from_ne_bytes(actor_value.to_ne_bytes()),
+            NEGATED_VALUE_FLAG
+        )
+    ) {
         magnitude = magnitude.wrapping_neg();
     }
     if let Some(modified) = jip_skill_modifiers(e, node, magnitude, actor_value, medicine, food) {
@@ -1010,7 +1038,11 @@ fn write_effect_line(
             .call(PLAYER_RADIATION_RESISTANCE_MULT, &args![player])
             .f64();
         let scaled = x87_store32(x87_mul(factor, f64::from(magnitude)));
-        let value = e.call(FLOAT_WHOLE, &args![x87_quiet_bits(scaled)]).f64();
+        let value = f64::from(typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6cc0,
+            crate::crt::game_wrappers::floor_float_copy(e, f32::from_bits(x87_quiet_bits(scaled)))
+        ));
         magnitude = ftol2(e, value);
     }
     if food && actor_value == VALUE_RADIATION {
@@ -1030,7 +1062,11 @@ fn write_effect_line(
         magnitude = 1;
     }
     if e.mem.u8(text) != 0 {
-        e.call(BUFFER_APPEND, &args![text, LINE_SIZE, COMMA_TEXT]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d50,
+            crate::crt::game_wrappers::strcat_s(e, Ptr::new(text), LINE_SIZE, Ptr::new(COMMA_TEXT))
+        );
     }
     if entry_word(e, node, EffectItemData::duration.off) == 0 {
         let abbreviation = e.call(ACTOR_VALUE_ABBREVIATION, &args![actor_value]).u32();
@@ -1039,9 +1075,23 @@ fn write_effect_line(
             &args![line, LINE_SIZE, VALUE_FORMAT, abbreviation, magnitude],
         );
     } else {
-        let whole = e.call(FLOAT_WHOLE, &args![x87_quiet_bits(duration)]).f64();
+        let whole = f64::from(typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6cc0,
+            crate::crt::game_wrappers::floor_float_copy(
+                e,
+                f32::from_bits(x87_quiet_bits(duration))
+            )
+        ));
         if x87_load32(duration) == whole {
-            let whole = e.call(FLOAT_TO_INT, &args![x87_quiet_bits(duration)]).u32();
+            let whole = typed_call!(
+                crate::crt::FAMILY,
+                0x0040_6d90,
+                crate::crt::game_wrappers::round_to_int(
+                    e,
+                    f32::from_bits(x87_quiet_bits(duration))
+                )
+            ) as u32;
             let abbreviation = e.call(ACTOR_VALUE_ABBREVIATION, &args![actor_value]).u32();
             e.call(
                 BUFFER_FORMAT,
@@ -1071,7 +1121,11 @@ fn write_effect_line(
             );
         }
     }
-    e.call(BUFFER_APPEND, &args![text, size, line]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d50,
+        crate::crt::game_wrappers::strcat_s(e, Ptr::new(text), size, Ptr::new(line))
+    );
 }
 
 // Typed from 00406e40

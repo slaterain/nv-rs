@@ -69,7 +69,6 @@ pub fn traits_move_s(
 /// `_Ptr_cat` (`cdecl(&tag, &first, &dest)`, answers the tag's address) and `_Unchecked`
 /// (`cdecl(&iterator)`, answers the iterator).
 const POINTER_CATEGORY: u32 = 0x0065_fd70;
-const UNCHECKED: u32 = 0x0065_fe40;
 /// The frame of [`copy_range`]: its local word at `EBP-4`, then the three argument slots.
 const COPY_FRAME: u32 = 0x10;
 const ARGUMENTS: u32 = 4;
@@ -108,8 +107,16 @@ pub fn copy_range(e: &mut Engine, first: u32, last: u32, destination: u32) -> u3
             .u32();
         let pointer_category = u32::from(e.mem.u8(tag));
         let destination = e.mem.u32(destination_slot);
-        let last = e.call(UNCHECKED, &args![last_slot]).u32();
-        let first = e.call(UNCHECKED, &args![first_slot]).u32();
+        let last = typed_call!(
+            crate::facegen::FAMILY,
+            0x0065_fe40,
+            crate::facegen::vectors::unwrap(e, last_slot)
+        );
+        let first = typed_call!(
+            crate::facegen::FAMILY,
+            0x0065_fe40,
+            crate::facegen::vectors::unwrap(e, first_slot)
+        );
         typed_call!(
             FAMILY,
             0x0044_e4a0,
@@ -150,9 +157,6 @@ pub fn allocate_words(e: &mut Engine, count: u32) -> u32 {
         .u32()
 }
 
-/// `std::exception::exception(const char *const &)` (`thiscall(&message)`) and its destructor.
-const EXCEPTION_CONSTRUCT: u32 = 0x00ec_78f1;
-const EXCEPTION_DESTRUCT: u32 = 0x00ec_79a1;
 /// `bad_alloc`'s vtable (by the throw information `0044d670` throws it with).
 const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
 
@@ -162,7 +166,11 @@ const BAD_ALLOC_VTABLE: u32 = 0x0101_76f8;
 pub fn bad_alloc_construct(e: &mut Engine, this: Ptr, message: u32) -> Ptr {
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), message);
-        e.call(EXCEPTION_CONSTRUCT, &args![this, slot]);
+        let _: u32 = typed_call!(
+            crate::crt::FAMILY,
+            0x00ec_78f1,
+            crate::crt::misc4::exception_from_text(e, this.addr(), slot.addr())
+        );
     });
     e.mem.set_u32(this.addr(), BAD_ALLOC_VTABLE);
     this
@@ -172,7 +180,11 @@ pub fn bad_alloc_construct(e: &mut Engine, this: Ptr, message: u32) -> Ptr {
 /// `bad_alloc::~bad_alloc` (`thiscall`): the vtable, then the exception's destructor.
 pub fn bad_alloc_destroy(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(this.addr(), BAD_ALLOC_VTABLE);
-    e.call(EXCEPTION_DESTRUCT, &args![this]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_79a1,
+        crate::crt::misc2::exception_destructor(e, this.addr())
+    );
 }
 
 // Typed from 0044d710
@@ -193,8 +205,6 @@ const COUNTS_SLOT: u32 = 0x14;
 /// The counter's per-index counts and its total.
 const COUNTS: u32 = 0x54;
 const TOTAL: u32 = 0x58;
-/// The interlocked decrement (`cdecl`, the word's address).
-const INTERLOCKED_DECREMENT: u32 = 0x0040_19a0;
 /// An item's 64-bit key.
 const ITEM_KEY: u32 = 0x10;
 
@@ -219,11 +229,16 @@ pub fn uncount_item(e: &mut Engine, this: Ptr, item: Ptr) -> bool {
         return false;
     }
     let counts = e.mem.u32(this.addr() + COUNTS);
-    e.call(
-        INTERLOCKED_DECREMENT,
-        &args![counts.wrapping_add(index.wrapping_mul(4))],
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_19a0,
+        crate::dispatch::refs::decrement(e, Ptr::new(counts.wrapping_add(index.wrapping_mul(4))))
     );
-    e.call(INTERLOCKED_DECREMENT, &args![this.addr() + TOTAL]);
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_19a0,
+        crate::dispatch::refs::decrement(e, Ptr::new(this.addr() + TOTAL))
+    );
     true
 }
 
@@ -278,8 +293,7 @@ pub fn stream_write(
     done
 }
 
-/// `memcpy_s` and `memmove_s` (`cdecl(dest, destsize, src, count)`).
-const MEMCPY_S: u32 = 0x00ec_7c66;
+/// `memmove_s` (`cdecl(dest, destsize, src, count)`).
 const MEMMOVE_S: u32 = 0x00ec_7ce3;
 
 // Typed from 0044e420
@@ -309,9 +323,16 @@ pub fn copy_s(
     source: u32,
     count: u32,
 ) -> u32 {
-    e.call(
-        MEMCPY_S,
-        &args![destination, destination_size, source, count],
+    let _: u32 = typed_call!(
+        crate::crt::FAMILY,
+        0x00ec_7c66,
+        crate::crt::mem::memcpy_s(
+            e,
+            Ptr::new(destination),
+            destination_size,
+            Ptr::new(source),
+            count
+        )
     );
     destination
 }

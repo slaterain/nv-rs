@@ -209,7 +209,7 @@ fn magic_copy_from() {
         .family(&multibound::MULTIBOUND)
         .family(&pathing::PATHING)
         .family(&game_update::GAME_UPDATE)
-        .goes_by_address(&[0x00ec_43fb, 0x0048_51b0])
+        .goes_by_address(&[0x00ec_43fb, 0x0048_51b0, 0x0047_0470])
         .inputs(&[
             Input::Flag,
             Input::Of(&[0, 0x4000, !0x4000]),

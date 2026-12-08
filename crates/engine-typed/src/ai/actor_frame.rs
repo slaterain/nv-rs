@@ -551,7 +551,17 @@ pub fn actor_value_modified(e: &mut Engine, this: Ptr, index: u32) -> f32 {
             forms::ai_form::is_skill(e, index as i32)
         )
     };
-    let has = |e: &mut Engine, flag: u32| e.call(0x0040_6d70, &args![index, flag]).bool();
+    let has = |e: &mut Engine, flag: u32| {
+        typed_call!(
+            crate::magic::FAMILY,
+            0x0040_6d70,
+            crate::magic::effect_item_list::value_has_flag(
+                e,
+                i32::from_ne_bytes(index.to_ne_bytes()),
+                flag
+            )
+        )
+    };
     if flagged && !is_stat(e) {
         return modifier;
     }
@@ -1214,7 +1224,11 @@ fn lip_synch_step(e: &mut Engine, actor: u32, animation: u32) {
 /// `bDeadFlag` cleared.
 fn death_section(e: &mut Engine, actor: u32, animation: u32) {
     let form = e.mem.u32(actor.wrapping_add(0x20));
-    let character = e.call(0x0040_1170, &args![form]).u32() == 0x2b;
+    let character = u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    )) == 0x2b;
     let living = !character || e.vcall(actor, 0x38c, &[]).bool();
     if living || animation == 0 || !e.call(0x0049_4710, &args![animation, 0xe0u32]).bool() {
         return;

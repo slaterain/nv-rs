@@ -897,8 +897,6 @@ pub fn clear_counted(e: &mut Engine, this: Ptr<LockFreeMap>, keep_none: u8) {
     });
 }
 
-/// A counted pointer's release (`thiscall(holder)`).
-const POINTER_RELEASE: u32 = 0x0044_cbf0;
 /// The map's virtual offer of a counted value to a bucket (`thiscall(bucket, value by value)`).
 const OFFER_SLOT: u32 = 0x18;
 
@@ -909,7 +907,11 @@ const OFFER_SLOT: u32 = 0x18;
 pub fn offer(e: &mut Engine, this: Ptr<LockFreeMap>, value: u32) -> u8 {
     e.with_stack(4, |e, argument| {
         e.mem.set_u32(argument.addr(), value);
-        e.call(LOCK_ENTER, &args![lock(this), 0u32]);
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_fbf0,
+            crate::dispatch::refs::lock(e, lock(this).cast(), 0u32)
+        );
         let mut done = 0u8;
         let mut bucket = 0u32;
         while bucket < e.get(this, LockFreeMap::iNumBuckets) && done == 0 {
@@ -925,8 +927,16 @@ pub fn offer(e: &mut Engine, this: Ptr<LockFreeMap>, value: u32) -> u8 {
             });
             bucket += 1;
         }
-        e.call(LOCK_LEAVE, &args![lock(this)]);
-        e.call(POINTER_RELEASE, &args![argument]);
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_fba0,
+            crate::dispatch::refs::unlock(e, lock(this).cast())
+        );
+        typed_call!(
+            crate::cell_refs::FAMILY,
+            0x0044_cbf0,
+            crate::cell_refs::queue::task_pointer_release(e, argument.addr())
+        );
         done
     })
 }

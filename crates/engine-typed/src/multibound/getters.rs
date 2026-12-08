@@ -177,9 +177,6 @@ pub fn rtti_is(e: &mut Engine, this: Ptr, rtti: u32) -> bool {
 
 /// The allocator (`cdecl(size)`), a reference's angles (`00430830`), `std::abs` (`00408840`), the
 /// `double` 0.01 the half extents are compared with, and the four constructors with their sizes.
-const ALLOCATE: u32 = 0x00aa_13e0;
-const REFERENCE_ANGLES: u32 = 0x0043_0830;
-const FLOAT_ABS: u32 = 0x0040_8840;
 const FLAT_LIMIT: u32 = 0x0101_6408;
 const AABB_NEW: u32 = 0x00c3_7ec0;
 const AABB_SIZE: u32 = 0x24;
@@ -194,7 +191,6 @@ const BOUND_SIZE: u32 = 0x10;
 const GET_ORIENTATION: u32 = 0x0056_fa00;
 const GET_HALF_EXTENT: u32 = 0x0056_9880;
 const SET_SHAPE: u32 = 0x004a_ddc0;
-const SET_BOUND: u32 = 0x0043_9920;
 /// The reference's slot whose word the shape's slot 0xb8 is given, and a shape's centre (+0x18,
 /// three floats) and axes (+0x24, a 3x3 matrix).
 const SLOT_REFERENCE_WORD: u32 = 0x1f4;
@@ -226,7 +222,11 @@ pub fn set_axes(e: &mut Engine, this: u32, matrix: u32) {
 /// An object of `size` bytes from the allocator, built by `constructor`; null when the allocation
 /// fails.
 fn construct(e: &mut Engine, size: u32, constructor: u32) -> u32 {
-    let block = e.call(ALLOCATE, &args![size]).u32();
+    let block = typed_call!(
+        crate::crt::FAMILY,
+        0x00aa_13e0,
+        crate::crt::ni_file::allocate(e, size)
+    );
     if block == 0 {
         return 0;
     }
@@ -246,9 +246,17 @@ pub fn make_room(e: &mut Engine, reference: u32) -> u32 {
     let limit = e.mem.f64(FLAT_LIMIT);
     let mut oriented = false;
     for axis in 0..3u32 {
-        let angles = e.call(REFERENCE_ANGLES, &args![reference]).u32();
+        let angles = typed_call!(
+            crate::extra_data::FAMILY,
+            0x0043_0830,
+            crate::extra_data::objects::angles_of(e, reference)
+        );
         let angle = x87_quiet_bits(e.mem.u32(angles.wrapping_add(4 * axis)));
-        let size = e.call(FLOAT_ABS, &args![angle]).f64();
+        let size = f64::from(typed_call!(
+            crate::pathing::FAMILY,
+            0x0040_8840,
+            crate::pathing::point::abs(e, f32::from_bits(angle))
+        ));
         // `FCOMP`, `TEST AH,5`, `JP`: taken unless the value is below.
         if !matches!(size.partial_cmp(&limit), Some(std::cmp::Ordering::Less)) {
             oriented = true;
@@ -272,6 +280,10 @@ pub fn make_room(e: &mut Engine, reference: u32) -> u32 {
     let room = construct(e, ROOM_SIZE, ROOM_NEW);
     let bound = construct(e, BOUND_SIZE, BOUND_NEW);
     e.call(SET_SHAPE, &args![bound, shape]);
-    e.call(SET_BOUND, &args![room, bound]);
+    typed_call!(
+        crate::facegen::FAMILY,
+        0x0043_9920,
+        crate::facegen::ninode::set_animation_data(e, Ptr::new(room), bound)
+    );
     room
 }

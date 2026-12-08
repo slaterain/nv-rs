@@ -42,8 +42,6 @@ const END: u32 = 0x14;
 
 /// `_invalid_parameter_noinfo` (no words).
 const INVALID_PARAMETER: u32 = 0x00ec_7c56;
-/// The container proxy's allocation (`cdecl`: the count and a hint).
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 /// The memory manager (`011f6238`), its allocation (`thiscall`: the size) and free (`thiscall`:
 /// the block).
 const MEMORY_MANAGER: u32 = 0x011f_6238;
@@ -165,7 +163,7 @@ pub(super) fn grown_capacity(capacity: u32, maximum: u32, needed: u32) -> u32 {
 
 /// A new container proxy pointing back at `vector` (null when the allocation fails), stored at +0.
 fn make_proxy(e: &mut Engine, vector: u32) {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = typed_call!(crate::lockfree::FAMILY, 0x0044_d670, crate::lockfree::library::allocate_words(e, 1); words 1u32, 0u32);
     if proxy != 0 {
         e.mem.set_u32(proxy, vector);
     }

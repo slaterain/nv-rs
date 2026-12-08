@@ -80,7 +80,6 @@ const EFFECT_FLAG_20000: u32 = 0x0002_0000;
 /// getters at +0x38 (`009e32d0`) and +0x3c (`00639b40`), the word setters at +0x38 (`0040e500`) and
 /// +0x34 (`008d7dc0`), and the free (`00401030`, cdecl).
 const DYNAMIC_CAST: u32 = 0x00ec_43fb;
-const FORM_TYPE: u32 = 0x0040_1170;
 const SET_FORM_TYPE: u32 = 0x004f_15a0;
 const MAGIC_ITEM_DESTRUCT: u32 = 0x0040_a140;
 const EFFECT_HAS_FLAG: u32 = 0x0040_3e60;
@@ -101,7 +100,11 @@ pub(super) fn cast(e: &mut Engine, object: u32, source: u32, target: u32) -> u32
 
 /// The form's type byte (`00401170`).
 pub(super) fn form_type(e: &mut Engine, form: u32) -> u32 {
-    e.call(FORM_TYPE, &args![form]).u32()
+    u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    ))
 }
 
 /// The casting type (`005f36f0`, the word at +0x34).

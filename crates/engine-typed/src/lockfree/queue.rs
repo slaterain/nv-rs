@@ -114,17 +114,19 @@ pub fn construct_node(e: &mut Engine, this: Ptr<QueueNode>) -> Ptr<QueueNode> {
     this
 }
 
-/// `NiPointer<T>::operator=` from an object (`thiscall(holder, object)`).
-const POINTER_ASSIGN: u32 = 0x006f_74f0;
-
 // Typed from 0044e4f0
 /// Retires a node (`thiscall(node)`): its value released (`006f74f0` with null), the node put on
 /// the retired list through its +4 word (`006ecd40`, in place) and counted; when the count reaches
 /// the queue's delete batch size (`0084e3a0`), the list is scanned (`0044eed0`).
 pub fn retire(e: &mut Engine, this: Ptr<QueueInterface>, node: Ptr<QueueNode>) {
-    e.call(
-        POINTER_ASSIGN,
-        &args![field_ptr(node, QueueNode::value), 0u32],
+    let _: u32 = typed_call!(
+        crate::cell_refs::FAMILY,
+        0x006f_74f0,
+        crate::cell_refs::queue::task_pointer_assign(
+            e,
+            field_ptr(node, QueueNode::value).addr(),
+            0u32
+        )
     );
     let head = e.get(this, QueueInterface::retired);
     e.set(node, QueueNode::value, head.addr());
@@ -140,8 +142,6 @@ pub fn retire(e: &mut Engine, this: Ptr<QueueInterface>, node: Ptr<QueueNode>) {
 
 /// The line the scan names in its scope.
 const SCAN_LINE: u32 = 0xd0;
-/// `memcpy` (`cdecl(to, from, bytes)`).
-const MEMCPY: u32 = 0x0040_1460;
 /// A retired node's deleting destructor (`thiscall(flags)`), with 1.
 const NODE_DELETE_FLAGS: u32 = 1;
 
@@ -165,7 +165,11 @@ pub fn scan_retired(e: &mut Engine, this: Ptr<QueueInterface>) {
         let copy: Ptr<NodeSlot> = Ptr::new(e.call(OPERATOR_NEW, &args![bytes]).u32());
         let queue = e.get(this, QueueInterface::queue);
         let referenced = e.get(queue, LockFreeQueue::pReferencedNodes);
-        e.call(MEMCPY, &args![copy, referenced, slots << 2]);
+        let _: Ptr = typed_call!(
+            crate::crt::FAMILY,
+            0x0040_1460,
+            crate::crt::mem::memcpy_wrapper(e, copy.cast(), referenced.cast(), slots << 2)
+        );
         let mut kept: Ptr<QueueNode> = Ptr::NULL;
         let mut kept_count = 0u32;
         while !e.get(this, QueueInterface::retired).is_null() {
@@ -236,8 +240,6 @@ pub fn delete_interface(
 
 /// The queue's lock (as the map's, at +0x20; `thiscall(lock, 0)` .. `thiscall(lock)`).
 const QUEUE_LOCK: u32 = 0x20;
-const LOCK_ENTER: u32 = 0x0040_fbf0;
-const LOCK_LEAVE: u32 = 0x0040_fba0;
 /// The line the clear names in its scope.
 const CLEAR_LINE: u32 = 0x115;
 /// The deleting destructors' flags: free the block too.
@@ -253,7 +255,11 @@ const MANAGER_SIZE: u32 = 0x10;
 /// tail, and a new manager (`006c73b0`) for as many threads; a failed allocation leaves null.
 pub fn clear(e: &mut Engine, this: Ptr<LockFreeQueue>, keep_empty: bool) {
     let lock = this.addr() + QUEUE_LOCK;
-    e.call(LOCK_ENTER, &args![lock, 0u32]);
+    typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_fbf0,
+        crate::dispatch::refs::lock(e, Ptr::new(lock), 0u32)
+    );
     e.with_stack(4, |e, scope| {
         e.call(
             SCOPE_BEGIN,
@@ -275,9 +281,14 @@ pub fn clear(e: &mut Engine, this: Ptr<LockFreeQueue>, keep_empty: bool) {
         while e.get(this, LockFreeQueue::pHead) != 0 {
             let head: Ptr<QueueNode> = Ptr::new(e.get(this, LockFreeQueue::pHead));
             let next = e.get(head, QueueNode::next);
-            e.call(
-                POINTER_ASSIGN,
-                &args![field_ptr(head, QueueNode::value), 0u32],
+            let _: u32 = typed_call!(
+                crate::cell_refs::FAMILY,
+                0x006f_74f0,
+                crate::cell_refs::queue::task_pointer_assign(
+                    e,
+                    field_ptr(head, QueueNode::value).addr(),
+                    0u32
+                )
             );
             let node: Ptr<HashListNode> = Ptr::new(e.get(this, LockFreeQueue::pHead));
             if !node.is_null() {
@@ -310,7 +321,11 @@ pub fn clear(e: &mut Engine, this: Ptr<LockFreeQueue>, keep_empty: bool) {
             };
             e.set(this, LockFreeQueue::pInterfaceManager, made.addr());
         }
-        e.call(LOCK_LEAVE, &args![lock]);
+        typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_fba0,
+            crate::dispatch::refs::unlock(e, Ptr::new(lock))
+        );
         e.call(SCOPE_END, &args![scope]);
     });
 }

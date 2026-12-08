@@ -221,7 +221,6 @@ const GET_TILE_FOR: u32 = 0x007a_22d0;
 /// rounding (`00406d90`, cdecl: a float), a misc stat's value (`005a3370`).
 const GET_CLAMPED_ACTOR_VALUE: u32 = 0x0066_ef20;
 const AV_DERIVE_SKILL: u32 = 0x0064_3c90;
-const ROUND: u32 = 0x0040_6d90;
 const MISC_STAT_VALUE: u32 = 0x005a_3370;
 /// The player's level (`0087f9f0`, `AX`) and name (`0055d520`); `GamePlayFormulas::
 /// GetRequiredExperiencePoints` (cdecl).
@@ -1148,7 +1147,11 @@ pub fn stats_menu_skills_update_fn(e: &mut Engine, tile: u32, value: u32) {
     let owner = if player == 0 { 0 } else { values };
     let derived = super::narrow(e.call(AV_DERIVE_SKILL, &args![owner, value, 0u32]).f64());
     let modified = super::narrow(e.call(AV_DERIVE_SKILL, &args![owner, value, 1u32]).f64());
-    let rounded = e.call(ROUND, &args![derived - modified]).i32();
+    let rounded = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d90,
+        crate::crt::game_wrappers::round_to_int(e, derived - modified)
+    );
     let change = current.wrapping_sub(base).wrapping_add(rounded);
     tile_set_int(e, tile, USER_2, current);
     if change == 0 {

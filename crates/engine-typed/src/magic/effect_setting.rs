@@ -135,8 +135,6 @@ const WARNING: u32 = 0x005b_5e40;
 /// `BSSimpleList`: adding an item (by its address) and counting the items.
 pub(super) const LIST_ADD: u32 = 0x005a_e3d0;
 const LIST_COUNT: u32 = 0x005a_e380;
-/// `InitItem`'s first test (`thiscall`, bool: true skips it all).
-const INIT_ITEM_SKIPPED: u32 = 0x0040_13e0;
 /// Whether any bit of `mask` is set in `data.iFlags` (+0x58): `0058cba0(effect, mask)`.
 pub(super) const TEST_DATA_FLAGS: u32 = 0x0058_cba0;
 /// The full name copied into a string (`004046b0(form, out)`), the string's destructor, the string
@@ -525,7 +523,11 @@ fn resolve_reference(
 /// none); then the light, the cast, bolt, hit and area sounds and the effect and enchant shaders
 /// (each looked up, cast and set, with its warning); then `00484ab0(effect, true)`.
 pub fn init_item(e: &mut Engine, this: Ptr<EffectSetting>) {
-    if e.call(INIT_ITEM_SKIPPED, &args![this]).bool() {
+    if typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_13e0,
+        crate::dispatch::form_words::flag_8(e, this.cast())
+    ) {
         return;
     }
     if !typed_call!(

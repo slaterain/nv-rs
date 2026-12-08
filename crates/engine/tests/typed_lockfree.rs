@@ -75,6 +75,22 @@ const INLINED: &[u32] = &[
     0x0096_a2d0,
 ];
 
+/// The other families' natives the lock-free code calls with `typed_call!` (the C runtime's, the
+/// cell references' counted pointers, dispatch's lock and decrement): by address here, each run
+/// by its own family's tests.
+const OTHER_FAMILIES: &[u32] = &[
+    0x0040_1460,
+    0x0040_19a0,
+    0x0040_fba0,
+    0x0040_fbf0,
+    0x0044_cbf0,
+    0x006f_74f0,
+    0x0092_c870,
+    0x00ec_78f1,
+    0x00ec_79a1,
+    0x00ec_7c66,
+];
+
 fn ret(eax: u32) -> Ret {
     Ret {
         eax,
@@ -135,6 +151,7 @@ impl LockfreeCase for Diff {
             .ignore_calls(INLINED)
             .max_calls(MAX_CALLS)
             .goes_by_address(&[COMPARE_EXCHANGE_BODY])
+            .goes_by_address(OTHER_FAMILIES)
     }
 }
 
@@ -1546,7 +1563,8 @@ impl Kinds for Diff {
     }
 
     fn counted_local(self) -> Diff {
-        self.local_at(0x0044_e370, 0, 4)
+        self.goes_by_address(OTHER_FAMILIES)
+            .local_at(0x0044_e370, 0, 4)
             .local_at(0x0044_cbf0, 0, 4)
             .local_at(0x004b_0460, 0, 4)
     }
@@ -3762,6 +3780,7 @@ fn holder_copy_pointer() {
         holder::copy_pointer(Ptr<_>, Ptr<_>) -> Ptr<_>
     ))
     .family(&lockfree::LOCKFREE)
+    .goes_by_address(OTHER_FAMILIES)
     .ignore_calls(HOLDER_INLINED)
     .inputs(&[Input::Flag])
     .setup(|e, case| {
@@ -3904,6 +3923,7 @@ trait QueueCases {
 impl QueueCases for Diff {
     fn queue_case(self) -> Diff {
         self.family(&lockfree::LOCKFREE)
+            .goes_by_address(OTHER_FAMILIES)
             .goes_by_address(QUEUE_LEAVES)
             .ignore_calls(QUEUE_INLINED)
             .max_calls(MAX_CALLS)
@@ -4114,7 +4134,10 @@ trait LibraryCases {
 
 impl LibraryCases for Diff {
     fn library_case(self) -> Diff {
+        // `_Unchecked` (`0065fe40`) is the face-gen family's.
         self.family(&lockfree::LOCKFREE)
+            .goes_by_address(&[0x0065_fe40])
+            .goes_by_address(OTHER_FAMILIES)
             .family(&leaf::LEAVES)
             .max_calls(MAX_CALLS)
     }

@@ -1218,7 +1218,11 @@ pub fn fn_007070a0(e: &mut Engine) -> u32 {
 /// The bounded string copy (`00406d30`: destination, size, source) the
 /// text replacement uses.
 fn copy_text(e: &mut Engine, dest: u32, size: u32, src: u32) {
-    e.call(0x0040_6d30, &args![dest, size, src]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d30,
+        crate::crt::game_wrappers::strcpy_s(e, Ptr::new(dest), size, Ptr::new(src))
+    );
 }
 
 /// Whether the constant `name` equals the string at `label` (`00404dc0`
@@ -1373,7 +1377,16 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
         if e.mem.u8(name + skip) == b'-' {
             skip += 1;
         }
-        e.call(0x0040_6d30, &args![buffer, 0x104u32, name + skip]);
+        typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6d30,
+            crate::crt::game_wrappers::strcpy_s(
+                e,
+                Ptr::new(buffer),
+                0x104u32,
+                Ptr::new(name + skip)
+            )
+        );
         let length = e.call(0x0044_a670, &args![buffer]).u32();
         if e.mem.u8(buffer + length.wrapping_sub(1)) == b';' {
             let length = e.call(0x0044_a670, &args![buffer]).u32();
@@ -1382,7 +1395,16 @@ pub fn fn_007073d0(e: &mut Engine, name: u32, dest: u32) -> bool {
         let settings = e.call(0x0040_4a70, &[]).u32();
         let mut setting = e.call(0x004f_8a30, &args![settings, buffer]).u32();
         if setting == 0 {
-            e.call(0x0040_6d50, &args![buffer, 0x104u32, LANGUAGE_SUFFIX]);
+            typed_call!(
+                crate::crt::FAMILY,
+                0x0040_6d50,
+                crate::crt::game_wrappers::strcat_s(
+                    e,
+                    Ptr::new(buffer),
+                    0x104u32,
+                    Ptr::new(LANGUAGE_SUFFIX)
+                )
+            );
             let owner = e.call(0x0044_f560, &[]).u32();
             setting = e.call(0x005e_02b0, &args![owner, buffer]).u32();
         }

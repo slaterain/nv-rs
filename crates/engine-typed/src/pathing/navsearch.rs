@@ -27,8 +27,7 @@ const NODE_ARRAY_SETUP: u32 = 0x009a_3d00;
 /// The scale `006ad3b0` applies first (`011d7054`) and `0.25` (`010290b0`, a double).
 const SCALE: u32 = 0x011d_7054;
 const QUARTER: u32 = 0x0102_90b0;
-/// `00406cc0` and `004e4430` (`cdecl`, one float, `ST0`): rounding down and up.
-const ROUND_DOWN: u32 = 0x0040_6cc0;
+/// `004e4430` (`cdecl`, one float, `ST0`): rounding up.
 const ROUND_UP: u32 = 0x004e_4430;
 const POV_NODE_ARRAY_NEW: u32 = 0x006b_35c0;
 const POV_LINK_ARRAY_NEW: u32 = 0x006b_3610;
@@ -164,7 +163,11 @@ pub fn quantize_scaled(e: &mut Engine, value: f32, down: bool, nearest: bool) ->
         x87_m32(e.global::<u32>(SCALE)),
     ));
     let result = if nearest {
-        let low = e.call(ROUND_DOWN, &args![scaled]).f64();
+        let low = f64::from(typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6cc0,
+            crate::crt::game_wrappers::floor_float_copy(e, f32::from_bits(scaled))
+        ));
         let low = x87_store32(low);
         let fraction = x87_store32(x87_sub(x87_load32(scaled), x87_m32(low)));
         let quarter: f64 = e.global(QUARTER);
@@ -175,7 +178,11 @@ pub fn quantize_scaled(e: &mut Engine, value: f32, down: bool, nearest: bool) ->
             truncate(high)
         }
     } else if down {
-        let low = e.call(ROUND_DOWN, &args![scaled]).f64();
+        let low = f64::from(typed_call!(
+            crate::crt::FAMILY,
+            0x0040_6cc0,
+            crate::crt::game_wrappers::floor_float_copy(e, f32::from_bits(scaled))
+        ));
         truncate(low)
     } else {
         let high = e.call(ROUND_UP, &args![scaled]).f64();

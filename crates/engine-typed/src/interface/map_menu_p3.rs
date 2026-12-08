@@ -339,7 +339,6 @@ const REPUTATION_GET_TITLE: u32 = 0x0061_6710;
 const MENU_RENDER_TEMPLATE: u32 = 0x00a1_ddb0;
 const LIST_ADD_TAIL: u32 = 0x0090_5820;
 const REFR_GET_INTERIOR: u32 = 0x0057_5d10;
-const FLOAT_TO_INT: u32 = 0x0040_6d90;
 const LOCAL_MAP_READY: u32 = 0x0076_b610;
 const REFERENCE_SKIPPED_A: u32 = 0x0047_7ba0;
 const REFERENCE_SKIPPED_B: u32 = 0x0057_b4b0;
@@ -2396,7 +2395,11 @@ fn local_grid_side(e: &Engine) -> i32 {
 /// The grid cell of a coordinate: `(00406d90(value) - offset) >> 12` less half the grid side
 /// (arithmetic shifts).
 fn local_grid_cell(e: &mut Engine, value: u32, offset: i32) -> i32 {
-    let whole = e.call(FLOAT_TO_INT, &args![x87_quiet_bits(value)]).i32();
+    let whole = typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d90,
+        crate::crt::game_wrappers::round_to_int(e, f32::from_bits(x87_quiet_bits(value)))
+    );
     (whole.wrapping_sub(offset) >> 0xc).wrapping_sub(local_grid_side(e) >> 1)
 }
 
@@ -3482,7 +3485,11 @@ fn with_renderer(e: &mut Engine, make: impl FnOnce(&mut Engine)) {
 /// `00406d90` of a float's bits (quieted): the whole number.
 #[inline]
 fn float_to_int(e: &mut Engine, bits: u32) -> i32 {
-    e.call(FLOAT_TO_INT, &args![x87_quiet_bits(bits)]).i32()
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d90,
+        crate::crt::game_wrappers::round_to_int(e, f32::from_bits(x87_quiet_bits(bits)))
+    )
 }
 
 // Typed from 0079ffb0

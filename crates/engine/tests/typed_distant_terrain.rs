@@ -13,6 +13,8 @@ mod tree_block;
 #[path = "typed_distant_terrain/world.rs"]
 mod world;
 
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
 #[path = "speedtree/printf_fixture.rs"]
 mod printf_fixture;
 #[path = "speedtree/trig_fixture.rs"]

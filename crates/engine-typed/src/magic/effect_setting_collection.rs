@@ -34,7 +34,6 @@ const SET_BASE_COST: u32 = 0x004e_e4b0;
 const SET_ACTOR_VALUE: u32 = 0x0081_0570;
 const SET_WORD_64: u32 = 0x008d_8500;
 const SET_WORD_68: u32 = 0x0040_7800;
-const SET_ARCHETYPE: u32 = 0x0040_78a0;
 /// Adds an effect setting to the list (`cdecl(effect)`).
 const ADD_EFFECT_SETTING: u32 = 0x0040_9060;
 /// Virtual slots: the deleting destructor, the slot the walk calls, the form id setter and the editor
@@ -188,7 +187,11 @@ pub fn create_effect(
     e.call(SET_ACTOR_VALUE, &args![setting, word_6]);
     e.call(SET_WORD_64, &args![setting, word_4]);
     e.call(SET_WORD_68, &args![setting, word_8]);
-    e.call(SET_ARCHETYPE, &args![setting, word_9]);
+    typed_call!(
+        super::FAMILY,
+        0x0040_78a0,
+        super::effect_setting::set_word_98(e, Ptr::new(setting), word_9)
+    );
     e.call(ADD_EFFECT_SETTING, &args![setting]);
     setting
 }

@@ -106,8 +106,6 @@ const SLOT_CHUNK_ID: u32 = 0x24;
 const SLOT_DATA: u32 = 0x28;
 /// The form's slot of its editor id.
 const SLOT_EDITOR_ID: u32 = 0x130;
-/// The form's flag 8 (`004013e0`, thiscall): `InitItem` does nothing when it is set.
-const FORM_FLAG_8: u32 = 0x0040_13e0;
 /// The components' `InitItem`s (thiscall on the component, the form): script, destructible data,
 /// model texture swap, pickup and putdown sounds; and `MagicItemObject::InitItem` (thiscall).
 const SCRIPT_INIT: u32 = 0x0048_cd90;
@@ -359,7 +357,11 @@ fn log_missing(e: &mut Engine, this: Ptr<AlchemyItem>, format: u32, id: u32) {
 /// a `SpellItem`) and then the consumption sound (to a `TESSound`), resolved from its form id and
 /// stored back; one that stays null afterwards writes the "MASTERFILE: Failed to find" log line.
 pub fn init_item(e: &mut Engine, this: Ptr<AlchemyItem>) {
-    if e.call(FORM_FLAG_8, &args![this]).bool() {
+    if typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_13e0,
+        crate::dispatch::form_words::flag_8(e, this.cast())
+    ) {
         return;
     }
     let base = this.addr();

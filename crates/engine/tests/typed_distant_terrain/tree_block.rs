@@ -20,7 +20,7 @@ use engine_typed::{
 };
 
 use super::world::{
-    append_word, decrement, ni_allocator, shape, storage, World, APPEND_WORD, TREE_ID,
+    append_word, crt_thread, decrement, ni_allocator, shape, storage, World, APPEND_WORD, TREE_ID,
 };
 use crate::world::slot_index;
 use crate::world::{
@@ -38,7 +38,7 @@ use engine_typed::distant_terrain::calls::{
     PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_CHECK_FINISHED, QUEUED_FILE_DONE,
     QUEUED_FILE_ENTRY_CONSTRUCT, QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY,
     QUEUED_FILE_ENTRY_SET_FILE_NAME, RESIZABLE_TRI_SHAPE_CONSTRUCT, SECURITY_CHECK_COOKIE,
-    SET_DATA_STREAM_COUNT, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE, SPRINTF_S,
+    SET_DATA_STREAM_COUNT, SHADER_MANAGER_PREPARE_OBJECT, SHADER_PROPERTY_TYPE,
     TES_CREATE_TEXTURE_IMAGE, TWO_SIDED_PROPERTY_CONSTRUCT, TWO_SIDED_SET_MODE,
 };
 use engine_typed::distant_terrain::layout::{
@@ -1314,34 +1314,24 @@ fn read_c_string(e: &Engine, mut addr: u32) -> String {
 }
 
 fn install_formatter(e: &mut Engine) {
-    e.register(SPRINTF_S, |e, a| {
-        let formatted = match a[2] {
-            0x0106_de08 => format!(
-                r"Data\Meshes\Landscape\LOD\{}\Trees\TreeTypes.lst",
-                read_c_string(e, a[3])
+    crt_thread(
+        e,
+        &[
+            (
+                0x0106_de08,
+                b"Data\\Meshes\\Landscape\\LOD\\%s\\Trees\\TreeTypes.lst",
             ),
-            0x0106_ddb8 => format!(r"\Data\Textures\Landscape\Trees\{}", read_c_string(e, a[3])),
-            0x0106_de90 => format!(
-                r"Data\Meshes\Landscape\LOD\{}\Trees\{}.Level{}.X{}.Y{}.DTL",
-                read_c_string(e, a[3]),
-                read_c_string(e, a[4]),
-                a[5] as i32,
-                a[6] as i32,
-                a[7] as i32
+            (0x0106_ddb8, b"\\Data\\Textures\\Landscape\\Trees\\%s"),
+            (
+                0x0106_de90,
+                b"Data\\Meshes\\Landscape\\LOD\\%s\\Trees\\%s.Level%i.X%i.Y%i.DTL",
             ),
-            0x0106_df00 => format!(
-                "Tree LOD Task for block ( {}, {} ) at level ( {} )",
-                a[3] as i32, a[4] as i32, a[5] as i32
+            (
+                0x0106_df00,
+                b"Tree LOD Task for block ( %i, %i ) at level ( %i )",
             ),
-            format => panic!("unexpected format address {format:#x}"),
-        };
-        if a[1] > 0 {
-            let len = formatted.len().min(a[1] as usize - 1);
-            e.mem.write(a[0], &formatted.as_bytes()[..len]);
-            e.mem.set_u8(a[0] + len as u32, 0);
-        }
-        (formatted.len() as u32).into_ret()
-    });
+        ],
+    );
 }
 
 #[test]

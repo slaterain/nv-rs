@@ -44,7 +44,6 @@ const HOLDER_ASSIGN: u32 = 0x0042_f4c0;
 const HOLDER_RELEASE: u32 = 0x0042_fa40;
 const HOLDER_NEW: u32 = 0x0046_4ff0;
 const WATER_HEIGHT: u32 = 0x0054_7250;
-const FLOOR: u32 = 0x0040_6ce0;
 const CROSS: u32 = 0x0053_d1a0;
 const IS_FORMLESS: u32 = 0x0068_f320;
 /// The constructors of a navmesh info's members: +0x24 and +0x34 (`0069aee0`), +0x44 (`005e04c0`),
@@ -969,7 +968,11 @@ pub fn grid_cell(e: &mut Engine, this: Ptr<NavMeshGrid>, x: u32, y: u32) -> u32 
 /// under truncation: the low word. Kept a call: the C runtime's `floor` saves and restores the x87
 /// control word, the engine's copy of it too, and the grid lookup makes two a search.
 fn floor_word(e: &mut Engine, value: f32) -> u32 {
-    let down = e.call(FLOOR, &args![value]).f64();
+    let down = f64::from(typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6ce0,
+        crate::crt::game_wrappers::floor_float(e, value)
+    ));
     low_word(fistp_chop64(down))
 }
 
@@ -1331,7 +1334,6 @@ const STRING_DESTRUCT: u32 = 0x0040_37d0;
 const DEBUG_PRINT: u32 = 0x005b_5e40;
 const FINITE: u32 = 0x00ec_7595;
 const FLOAT_TO_INT: u32 = 0x00ec_62c0;
-const FLOAT_FLOOR: u32 = 0x0040_6ce0;
 const CLAMP_INT: u32 = 0x0064_7ba0;
 const UNSIGNED_MAX: u32 = 0x0040_3940;
 const UNSIGNED_MIN: u32 = 0x0042_f5a0;
@@ -2404,7 +2406,11 @@ pub fn grid_cell_number(e: &mut Engine, this: Ptr<NavMeshGrid>, point: Ptr) -> u
 /// `floor`, truncation and clamping to `0..size - 1` of one grid coordinate (the sequence
 /// `006912a0` runs for its row and its column).
 fn grid_coordinate(e: &mut Engine, position: f32, size: u32) -> u32 {
-    let rounded = e.call(FLOAT_FLOOR, &args![position]).f64();
+    let rounded = f64::from(typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6ce0,
+        crate::crt::game_wrappers::floor_float(e, position)
+    ));
     let cell = e.call(FLOAT_TO_INT, &args![rounded]).i32();
     e.with_stack(4, |e, slot| {
         e.mem.set_i32(slot.addr(), cell);

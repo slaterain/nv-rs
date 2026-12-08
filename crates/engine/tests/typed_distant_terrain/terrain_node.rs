@@ -10,7 +10,9 @@ use engine_typed::{
     pathing, scene,
 };
 
-use super::world::{crt_thread, shape, storage, DIFFUSE_PATH, NORMAL_MAP_PATH};
+use super::world::{
+    crt_thread, shape, storage, DIFFUSE_PATH, MESH_PATH, MESH_PATH_FORMAT, NORMAL_MAP_PATH,
+};
 
 use super::world::World;
 use crate::world::slot_index;
@@ -21,8 +23,8 @@ use crate::world::{
 use engine_typed::distant_terrain::calls::BYTE_AT_29;
 use engine_typed::distant_terrain::calls::{
     BYTE_AT_20, CELL_ALL_3D_FADING_IN, CLEAR_TREES_QUEUED_TO_HIDE, FILE_FINDER_GET_FILE,
-    LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING, SPRINTF_S,
-    TASK_MANAGER_CANCEL_TASK, TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
+    LIGHTING_DIFFUSE_TEXTURE, MODEL_LOADER_QUEUE_TEXTURE, PRINT_WARNING, TASK_MANAGER_CANCEL_TASK,
+    TES_CREATE_TEXTURE_IMAGE, WORLD_GET_CELL,
 };
 
 /// The file finder (`011f81dc`).
@@ -1601,7 +1603,14 @@ fn loading_services(e: &mut Engine) {
         Ret::default()
     });
     let path: &[u8] = b"Data\\Textures\\Terrain.dds";
-    crt_thread(e, &[(DIFFUSE_PATH, path), (NORMAL_MAP_PATH, path)]);
+    crt_thread(
+        e,
+        &[
+            (DIFFUSE_PATH, path),
+            (NORMAL_MAP_PATH, path),
+            (MESH_PATH, MESH_PATH_FORMAT),
+        ],
+    );
     let loader = storage(e, 0x40);
     e.set_global(MODEL_LOADER, loader);
     e.register_double(MODEL_LOADER_QUEUE_TEXTURE, move |_, a| {
@@ -1610,11 +1619,6 @@ fn loading_services(e: &mut Engine) {
     });
     e.map(0x011f_4400, 4);
     e.set_global(0x011f_4400, 19u32);
-    e.register(SPRINTF_S, |e, a| {
-        let path = b"Data\\Meshes\\Terrain.nif\0";
-        e.mem.write(a[0], path);
-        (path.len() as u32 - 1).into_ret()
-    });
     e.register(FILE_FINDER_GET_FILE, |_, _| 0u32.into_ret());
     e.register(ARCHIVE_LOOKUP, |_, _| 0u32.into_ret());
     e.map(0x011c_16bc, 4);

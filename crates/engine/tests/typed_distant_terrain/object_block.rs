@@ -14,7 +14,7 @@ use engine_typed::{
     ai, animation, cell_refs, crt, dispatch, draw, game_update, magic, multibound, scene, setup,
 };
 
-use super::world::{ni_allocator, scene_object, shape, storage, World};
+use super::world::{crt_thread, ni_allocator, scene_object, shape, storage, World};
 use crate::world::free_allocation;
 use crate::world::{GET_CURRENT_THREAD_ID, MEMORY_MANAGER_ALLOCATE, MEMORY_MANAGER_FREE};
 use crate::world::{
@@ -26,9 +26,8 @@ use engine_typed::distant_terrain::calls::{
     NI_ALPHA_PROPERTY_CONSTRUCT, NI_AV_OBJECT_ATTACH_PROPERTY, NI_AV_OBJECT_REMOVE_PROPERTY,
     NI_POINTER_DIFFERS, PRINT_WARNING, QUEUED_FILE_CANCEL, QUEUED_FILE_ENTRY_CONSTRUCT,
     QUEUED_FILE_ENTRY_DESTRUCT, QUEUED_FILE_ENTRY_FIND_FILE_ENTRY, QUEUED_FILE_ENTRY_GET_FILE,
-    QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE, SHADER_PROPERTY_TYPE, SPRINTF_S,
-    STREAM_CONSTRUCT, STREAM_ROOT, TASK_MANAGER_CANCEL_TASK, TASK_PRIORITY,
-    WORLD_GET_CELL_FROM_WORLD_COORD,
+    QUEUED_FILE_ENTRY_SET_FILE_NAME, RENDERER_AFTER_QUEUE, SHADER_PROPERTY_TYPE, STREAM_CONSTRUCT,
+    STREAM_ROOT, TASK_MANAGER_CANCEL_TASK, TASK_PRIORITY, WORLD_GET_CELL_FROM_WORLD_COORD,
 };
 use engine_typed::distant_terrain::layout::{
     SLOT_AS_SEGMENTED_TRI_SHAPE, SLOT_ATTACH_CHILD, SLOT_CLONE_PROPERTY, SLOT_DETACH_CHILD,
@@ -168,41 +167,12 @@ const PATH_FORMATS: [(u32, &[u8]); 7] = [
     ),
 ];
 
-fn write_fixture_format(e: &mut Engine, a: &[u32]) -> Ret {
-    let mut format = e.mem.cstr(a[2]).into_iter();
-    let mut words = a[3..].iter();
-    let mut output = Vec::new();
-    while let Some(byte) = format.next() {
-        if byte == b'%' {
-            let word = *words.next().unwrap();
-            match format.next() {
-                Some(b's') => output.extend(e.mem.cstr(word)),
-                Some(b'i') => output.extend((word as i32).to_string().bytes()),
-                other => panic!("unsupported conversion {other:?}"),
-            }
-        } else {
-            output.push(byte);
-        }
-    }
-    assert!(words.next().is_none());
-    if output.len() >= a[1] as usize {
-        e.mem.set_u8(a[0], 0);
-        return (-1i32).into_ret();
-    }
-    e.mem.set_cstr(a[0], &output);
-    (output.len() as u32).into_ret()
-}
-
 fn path_world(e: &mut Engine) -> u32 {
     path_world_named(e, b"FileWS", b"DirWS", 0x0302_0000)
 }
 
 fn path_world_named(e: &mut Engine, file_name: &[u8], dir_name: &[u8], name_slot: u32) -> u32 {
-    e.register(SPRINTF_S, write_fixture_format);
-    for (address, format) in PATH_FORMATS {
-        e.map(address, format.len() as u32 + 1);
-        e.mem.set_cstr(address, format);
-    }
+    crt_thread(e, &PATH_FORMATS);
     let file = storage(e, file_name.len() as u32 + 1);
     let directory = storage(e, dir_name.len() as u32 + 1);
     e.mem.set_cstr(file, file_name);
@@ -1252,12 +1222,13 @@ fn describes_the_load_task_using_full_signed_words_and_the_buffer_size() {
         e.set(task, BGSDistantObjectBlockLoadTask::x, (-70_003i32) as u32);
         e.set(task, BGSDistantObjectBlockLoadTask::y, 165_543);
         e.set(task, BGSDistantObjectBlockLoadTask::level, 32);
-        e.map(0x0106_dcbc, 54);
-        e.mem.set_cstr(
-            0x0106_dcbc,
-            b"Object LOD Task for block ( %i, %i ) at level ( %i )",
+        crt_thread(
+            e,
+            &[(
+                0x0106_dcbc,
+                b"Object LOD Task for block ( %i, %i ) at level ( %i )",
+            )],
         );
-        e.register(SPRINTF_S, write_fixture_format);
         vec![task.addr(), storage(e, 100), case.word(0)]
     })
     .run()

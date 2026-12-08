@@ -17,9 +17,8 @@ const BUCKET_COUNT: u32 = 4;
 const BUCKETS: u32 = 8;
 const ENTRY_COUNT: u32 = 0xc;
 const COPIES_KEYS: u32 = 0x10;
-/// The bucket array's allocator (`cdecl(size)`) and `memset`'s wrapper (`cdecl(to, value, size)`).
+/// The bucket array's allocator (`cdecl(size)`).
 const ALLOCATE: u32 = 0x00aa_1070;
-const FILL: u32 = 0x0040_3d30;
 /// The map's destructor body (`thiscall`).
 const DESTROY: u32 = 0x0040_5230;
 /// The bit of the deleting destructor's flags that frees the object.
@@ -85,6 +84,10 @@ pub fn hash_map_new(e: &mut Engine, this: Ptr, buckets: u32) -> Ptr {
     e.mem.set_u32(at(BUCKETS), array);
     let size = e.mem.u32(at(BUCKET_COUNT)) << 2;
     let array = e.mem.u32(at(BUCKETS));
-    e.call(FILL, &args![array, 0u32, size]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_3d30,
+        crate::crt::mem::memset_wrapper(e, Ptr::new(array), 0, size)
+    );
     this
 }

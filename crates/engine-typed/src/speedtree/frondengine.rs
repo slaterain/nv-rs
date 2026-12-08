@@ -37,9 +37,6 @@ const OVERFLOW_THROW_INFO: u32 = 0x0117_105c;
 const OVERFLOW_EXCEPTION_VTABLE: u32 = 0x010a_307c;
 /// `vsprintf` (`00ec6cc4`).
 const VSPRINTF: u32 = 0x00ec_6cc4;
-/// The proxy allocation of the checked-iterator `std::vector` constructor (`0044d670`, `cdecl`,
-/// `(1, 0)`).
-const ALLOCATE_PROXY: u32 = 0x0044_d670;
 const FLOAT_VECTOR_PUSH: u32 = 0x0065_78e0;
 const FLOAT_VECTOR_AT: u32 = 0x0065_78b0;
 const FLOAT_VECTOR_TIDY: u32 = 0x0065_f240;
@@ -366,7 +363,7 @@ fn construct_vector(
     this: Ptr,
     reserve_empty_storage: impl FnOnce(&mut Engine, Ptr),
 ) -> Ptr {
-    let proxy = e.call(ALLOCATE_PROXY, &args![1u32, 0u32]).u32();
+    let proxy = super::allocate_proxy(e);
     if proxy != 0 {
         e.mem.set_u32(proxy, this.addr());
     }

@@ -294,7 +294,12 @@ pub fn reference_for_3d(e: &mut Engine, node: u32) -> u32 {
             if found != 0 {
                 if typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, found)) != 0 {
                     let base = typed_call!(leaf::FAMILY, 0x007a_f430, leaf::word_at_20(e, found));
-                    if e.call(0x0040_1170, &args![base]).u32() == SEARCH_FURTHER_TYPE {
+                    if u32::from(typed_call!(
+                        crate::dispatch::FAMILY,
+                        0x0040_1170,
+                        crate::dispatch::form_words::byte_at_4(e, Ptr::new(base))
+                    )) == SEARCH_FURTHER_TYPE
+                    {
                         let parent = typed_call!(
                             ai::FAMILY,
                             0x0096_11e0,

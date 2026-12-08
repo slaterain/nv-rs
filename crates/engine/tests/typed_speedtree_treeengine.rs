@@ -26,9 +26,31 @@ const LOCKFREE_HELPERS: &[u32] = &[
     0x0044_cd00,
     0x0044_d580,
     0x0044_d600,
+    0x0044_d670,
     0x0044_e010,
     0x0044_e360,
 ];
+
+/// The comparison of a tree engine function: the speedtree and forms families named, the lock-free
+/// helpers and `operator new` by address, the strings' in-place work left out.
+trait TreeEngine {
+    fn tree_engine(self) -> Diff;
+    fn tree_engine_with_crt(self) -> Diff;
+}
+
+impl TreeEngine for Diff {
+    fn tree_engine(self) -> Diff {
+        self.goes_by_address(LOCKFREE_HELPERS)
+            .family(&speedtree::SPEEDTREE)
+            .goes_by_address(&[0x0040_1000])
+            .family(&forms::FORMS)
+            .ignore_calls(STRING_IN_PLACE)
+    }
+
+    fn tree_engine_with_crt(self) -> Diff {
+        self.tree_engine().family(&crt::CRT)
+    }
+}
 
 fn ret(eax: u32) -> Ret {
     Ret {
@@ -938,11 +960,7 @@ fn vector_words(e: &Engine, address: u32) -> Vec<u32> {
 #[test]
 fn tree_info_defaults_are_loaded_as_floats() {
     Diff::new(entry!(0x00b4_0a60, leaf_reduction::construct_tree_info(Ptr) -> Ptr))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .inputs(&[Input::F32])
         .setup(|e, c| {
             float_constants(e);
@@ -1124,11 +1142,7 @@ fn teardown_world(e: &mut Engine) -> u32 {
 #[test]
 fn tree_destructor_destroys_components() {
     Diff::new(entry!(0x00b2_ae90, treeengine::destroy_tree_engine(Ptr)))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .setup(|e, _| vec![teardown_world(e)])
         .run()
         .assert_same();
@@ -1137,11 +1151,7 @@ fn tree_destructor_destroys_components() {
 #[test]
 fn tree_delete_frees_the_object_only_for_the_deleting_flag() {
     Diff::new(entry!(0x00b2_ae60, treeengine::delete_tree_engine(Ptr, u32) -> Ptr))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .inputs(&[Input::Of(&[0, 1, 2, 3])])
         .setup(|e, c| vec![teardown_world(e), c.word(0)])
         .run()
@@ -1412,11 +1422,7 @@ fn string_case(e: &mut Engine, c: &Case) -> Vec<u32> {
 #[test]
 fn copy_string_constructs_the_destination_from_the_source() {
     Diff::new(entry!(0x00b2_b8d0, treeengine::copy_string(Ptr, Ptr) -> Ptr))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .inputs(&[Input::Flag])
         .setup(string_case)
         .run()
@@ -1426,11 +1432,7 @@ fn copy_string_constructs_the_destination_from_the_source() {
 #[test]
 fn assign_string_copies_the_whole_source() {
     Diff::new(entry!(0x00b2_b910, treeengine::assign_string(Ptr, Ptr) -> Ptr))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .inputs(&[Input::Flag])
         .setup(|e, c| {
             let mut args = string_case(e, c);
@@ -1523,12 +1525,7 @@ fn parse_world(e: &mut Engine) -> u32 {
 #[test]
 fn tree_parser_checks_the_header_and_checks_for_a_leaf_section_after_the_end() {
     Diff::new(entry!(0x00b2_b550, treeengine::parse_tree(Ptr, Ptr) -> bool))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
-        .family(&crt::CRT)
+        .tree_engine_with_crt()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
         .setup(|e, c| {
             let this = parse_world(e);
@@ -1651,12 +1648,7 @@ fn leaf_cluster_parser_replaces_the_array_and_checks_every_delimiter() {
         0x00b2_cbc0,
         treeengine::parse_leaf_clusters(Ptr, Ptr)
     ))
-    .goes_by_address(LOCKFREE_HELPERS)
-    .family(&speedtree::SPEEDTREE)
-    .goes_by_address(&[0x0040_1000])
-    .family(&forms::FORMS)
-    .ignore_calls(STRING_IN_PLACE)
-    .family(&crt::CRT)
+    .tree_engine_with_crt()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, c| {
         let this = parse_world(e);
@@ -1692,12 +1684,7 @@ fn leaf_cluster_parser_replaces_the_array_and_checks_every_delimiter() {
 #[test]
 fn lod_info_parser_defaults_only_zero_reduction() {
     Diff::new(entry!(0x00b2_ceb0, treeengine::parse_lod_info(Ptr, Ptr)))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
-        .family(&crt::CRT)
+        .tree_engine_with_crt()
         .inputs(&[
             Input::Of(&[0, 0x8000_0000, 0x3f80_0001, 0x7f80_0001]),
             Input::Flag,
@@ -1745,12 +1732,7 @@ fn texture_control_parser_checks_each_token_and_visits_each_branch() {
         0x00b2_d090,
         treeengine::parse_texture_controls(Ptr, Ptr)
     ))
-    .goes_by_address(LOCKFREE_HELPERS)
-    .family(&speedtree::SPEEDTREE)
-    .goes_by_address(&[0x0040_1000])
-    .family(&forms::FORMS)
-    .ignore_calls(STRING_IN_PLACE)
-    .family(&crt::CRT)
+    .tree_engine_with_crt()
     .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, c| {
         let mode = c.word(0);
@@ -1776,12 +1758,7 @@ fn texture_control_parser_checks_each_token_and_visits_each_branch() {
 #[test]
 fn flare_parser_checks_every_tag_and_reads_integer_and_float_fields() {
     Diff::new(entry!(0x00b2_d2e0, treeengine::parse_flare_info(Ptr, Ptr)))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
-        .family(&crt::CRT)
+        .tree_engine_with_crt()
         .inputs(&[Input::Of(&[
             0, 1, 0x3e81, 0x3e82, 0x3e83, 0x3e84, 0x3e85, 0x3e86, 0x3e87, 0x3e88, 0x3e89, 0x3e8a,
             0x3e8b, 0x3e8c,
@@ -1824,11 +1801,7 @@ fn texture_vector(e: &mut Engine, count: u32, capacity: u32) -> u32 {
 #[test]
 fn leaf_texture_assignment_reuses_or_reallocates_storage_as_needed() {
     Diff::new(entry!(0x00b2_db10, treeengine::assign_leaf_textures(Ptr, Ptr) -> Ptr))
-        .goes_by_address(LOCKFREE_HELPERS)
-        .family(&speedtree::SPEEDTREE)
-        .goes_by_address(&[0x0040_1000])
-        .family(&forms::FORMS)
-        .ignore_calls(STRING_IN_PLACE)
+        .tree_engine()
         .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7])])
         .setup(|e, c| {
             allocators(e);

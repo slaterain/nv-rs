@@ -15,8 +15,6 @@ use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// Where the `MagicItem` subobject sits in the object.
 const MAGIC_ITEM: u32 = 0x30;
-/// The form's flag 8 (`004013e0`, thiscall): `InitItem` does nothing when it is set.
-const FORM_FLAG_8: u32 = 0x0040_13e0;
 /// The components' `InitItem`s (thiscall on the component, the form): script, destructible data,
 /// model texture swap; and `MagicItemObject::InitItem` (thiscall).
 const SCRIPT_INIT: u32 = 0x0048_cd90;
@@ -92,7 +90,11 @@ pub fn save_data(e: &mut Engine, this: u32) {
 /// otherwise the script's (+0x78), the destructible data's (+0x94) and the model texture swap's
 /// (+0x4c) `InitItem`, each given the form, then `MagicItemObject::InitItem`.
 pub fn init_item(e: &mut Engine, this: u32) {
-    if e.call(FORM_FLAG_8, &args![this]).bool() {
+    if typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_13e0,
+        crate::dispatch::form_words::flag_8(e, engine_core::Ptr::new(this))
+    ) {
         return;
     }
     e.call(SCRIPT_INIT, &args![this.wrapping_add(0x78), this]);

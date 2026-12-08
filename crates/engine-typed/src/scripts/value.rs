@@ -26,8 +26,6 @@ const SCRIPT_REF_OBJECT_LIST: u32 = 0x005d_43c0;
 const GET_NUMERIC_ID_FROM_DOUBLE: u32 = 0x005a_cc90;
 const PUT_NUMERIC_ID_IN_DOUBLE: u32 = 0x005a_cc70;
 const LOOKUP_FORM_BY_ID: u32 = 0x0048_39c0;
-const FORM_TYPE_OF: u32 = 0x0040_1170;
-const FORM_FLAG_BIT_3: u32 = 0x0040_13e0;
 const GLOBAL_VALUE_OF: u32 = 0x0052_6ac0;
 const QUEST_SCRIPT_LOCALS: u32 = 0x0059_e300;
 const EXTRA_LIST_REFERENCE_POINTER: u32 = 0x0041_c8d0;
@@ -60,7 +58,11 @@ fn list_is_empty(e: &mut Engine, node: u32) -> bool {
 
 #[inline]
 fn form_type(e: &mut Engine, form: u32) -> u32 {
-    u32::from(e.call(FORM_TYPE_OF, &args![form]).u8())
+    u32::from(typed_call!(
+        crate::dispatch::FAMILY,
+        0x0040_1170,
+        crate::dispatch::form_words::byte_at_4(e, Ptr::new(form))
+    ))
 }
 
 #[inline]
@@ -227,7 +229,13 @@ pub fn read_operand(
     }
     let mut object = 0u32;
     let mut parse = parse;
-    if parse != 0 && e.call(FORM_FLAG_BIT_3, &args![script]).bool() {
+    if parse != 0
+        && typed_call!(
+            crate::dispatch::FAMILY,
+            0x0040_13e0,
+            crate::dispatch::form_words::flag_8(e, Ptr::new(script))
+        )
+    {
         parse = 0;
     }
     let mut marker = take_u8(e, code, offset);

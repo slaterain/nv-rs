@@ -48,9 +48,7 @@ const TREE_LEAF_DIMMING: u32 = 0x1b4;
 const TREE_LEAF_TEXTURE: u32 = 0x48;
 pub(super) const TREE_MODEL: u32 = 0x30;
 
-/// `strcpy_s` and `strcat_s` wrappers (`cdecl(target, size, source)`) and the size of a path.
-const STRING_COPY: u32 = 0x0040_6d30;
-const STRING_APPEND: u32 = 0x0040_6d50;
+/// The size of a path.
 pub(super) const PATH_SIZE: u32 = 0x104;
 
 /// The memory context of the textures' scope, its source file name and line.
@@ -326,10 +324,18 @@ fn dimming(e: &mut Engine, form: Ptr, forced: f32, slot: u32) -> Option<f32> {
 
 /// The wrappers' `strcpy_s` and `strcat_s` into a path.
 pub(super) fn copy_path(e: &mut Engine, path: u32, text: u32) {
-    e.call(STRING_COPY, &args![path, PATH_SIZE, text]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d30,
+        crate::crt::game_wrappers::strcpy_s(e, Ptr::new(path), PATH_SIZE, Ptr::new(text))
+    );
 }
 pub(super) fn append_path(e: &mut Engine, path: u32, text: u32) {
-    e.call(STRING_APPEND, &args![path, PATH_SIZE, text]);
+    typed_call!(
+        crate::crt::FAMILY,
+        0x0040_6d50,
+        crate::crt::game_wrappers::strcat_s(e, Ptr::new(path), PATH_SIZE, Ptr::new(text))
+    );
 }
 
 fn text_length(e: &mut Engine, text: u32) -> u32 {

@@ -45,8 +45,6 @@ const BASE_DESTRUCT: u32 = 0x0065_cfb0;
 const TIDY: u32 = 0x0065_f240;
 /// `_Xlen` of the vector (throws `length_error`).
 const LENGTH_ERROR: u32 = 0x0065_f640;
-/// The array allocation of `count` words (cdecl; two words pushed, the count read).
-const ALLOCATE_WORDS: u32 = 0x0044_d670;
 
 fn word_at(e: &Engine, this: u32, offset: u32) -> u32 {
     e.mem.u32(this.wrapping_add(offset))
@@ -187,7 +185,12 @@ pub fn word_vector_max_size(_e: &mut Engine, _this: u32) -> u32 {
 /// The word allocator's `allocate(count)` (`this` unread): the array allocation of `count` words
 /// (with a second word 0), answering its block.
 pub fn word_allocator_allocate(e: &mut Engine, _this: u32, count: u32) -> u32 {
-    e.call(ALLOCATE_WORDS, &args![count, 0u32]).u32()
+    typed_call!(
+        crate::lockfree::FAMILY,
+        0x0044_d670,
+        crate::lockfree::library::allocate_words(e, count);
+        words count, 0u32
+    )
 }
 
 // Typed from 0044abf0
