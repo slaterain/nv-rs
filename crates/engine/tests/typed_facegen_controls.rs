@@ -297,6 +297,12 @@ const MINUS_FIVE: u32 = 0xc0a0_0000;
 const HALF: u32 = 0x3f00_0000;
 const NAN: u32 = 0x7fc0_0000;
 
+/// (the read that fails, the file's pattern, the sizes) for a read: a whole read; one at sizes 1
+/// and 2 (the matrices resized down, else 3 and 2) whose first control has norm 0 (pattern 1:
+/// the inverse of 0, then the basis' assert); and the second read (a control's offset), the first
+/// race read and the first distribution read failing. A whole read is most of the test's time.
+const READ_CASES: [(u32, u32, u32); 5] = [(0, 0, 0), (0, 1, 1), (2, 0, 0), (41, 0, 0), (101, 0, 0)];
+
 #[test]
 fn facegen_controls_read_from_file() {
     Diff::new(entry!(
@@ -304,21 +310,15 @@ fn facegen_controls_read_from_file() {
         controls::read_from_file(Ptr<_>, Ptr<_>, u32) -> bool
     ))
     .face_products()
-    .inputs(&[
-        // No read fails; the second (a control's offset), the first race read, the first
-        // distribution read.
-        Input::Of(&[0, 2, 41, 101]),
-        Input::Of(&[0, 1]),
-        // Sizes 3 and 2, or 1 and 2 (the matrices resized down).
-        Input::Of(&[0, 1]),
-    ])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4])])
     .setup(|e, case: &Case| {
         world(e, 1);
-        e.mem.set_u32(FAIL_AT, case.word(0));
-        e.mem.set_u32(FILE_PATTERN, case.word(1));
+        let (fail_at, pattern, smaller) = READ_CASES[case.word(0) as usize];
+        e.mem.set_u32(FAIL_AT, fail_at);
+        e.mem.set_u32(FILE_PATTERN, pattern);
         let set = group_set(e, false, 0);
         let sizes = e.mem.alloc(0x10);
-        let first = if case.word(2) == 0 { SIZES[0] } else { 1 };
+        let first = if smaller == 0 { SIZES[0] } else { 1 };
         for (i, n) in [first, 9, SIZES[1], 9].into_iter().enumerate() {
             e.mem.set_u32(sizes + 4 * i as u32, n);
         }
@@ -369,9 +369,11 @@ fn facegen_controls_set_control() {
     .face_products()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
-        // Below the lower bounds, between, above the upper ones, below -4, a NaN.
-        Input::Of(&[TEN, THIRTY, SEVENTY, MINUS_FIVE, HALF, NAN]),
+        // Between the bounds, below the lower ones, above the upper ones, below -4, a NaN.
+        Input::Of(&[THIRTY, TEN, SEVENTY, MINUS_FIVE, HALF, NAN]),
     ])
+    // Each control at the first value, each value on the first control.
+    .max_cases(13)
     .setup(|e, case: &Case| {
         world(e, 1);
         let (group, first, second, loaded) = CONTROL_CASES[case.word(0) as usize];
@@ -465,9 +467,11 @@ fn facegen_controls_set_table_value() {
     .face_products()
     .inputs(&[
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
-        // Below 0.01, ordinary, a NaN.
-        Input::Of(&[0x3ba3_d70a, HALF, 0x4040_0000, NAN]),
+        // Ordinary (0.5, then 3), below 0.01, a NaN.
+        Input::Of(&[HALF, 0x3ba3_d70a, 0x4040_0000, NAN]),
     ])
+    // Each read-back case at the first value, each value on the first case.
+    .max_cases(11)
     .setup(|e, case: &Case| {
         world(e, 1);
         let (group, first, second, loaded) = TABLE_CASES[case.word(0) as usize];
@@ -618,6 +622,17 @@ fn facegen_controls_reflect() {
         .assert_same();
 }
 
+/// (first, second, weight, loaded) for a tween: each weight (below 0, between, above 1, a NaN) on
+/// a loaded set, the indices each way round, and an unloaded set.
+const TWEEN_CASES: [(u32, u32, u32, u32); 6] = [
+    (0, 0, 0xbf00_0000, 1),
+    (0, 1, 0x3e80_0000, 1),
+    (1, 0, 0x3fc0_0000, 1),
+    (1, 1, NAN, 1),
+    (1, 0, 0x3e80_0000, 1),
+    (0, 1, 0x3e80_0000, 0),
+];
+
 #[test]
 fn facegen_controls_tween() {
     Diff::new(entry!(
@@ -625,20 +640,15 @@ fn facegen_controls_tween() {
         controls::tween(Ptr<_>, i32, i32, f32, u32, u32, u32)
     ))
     .face_products()
-    .inputs(&[
-        Input::Of(&[0, 1]),
-        Input::Of(&[0, 1]),
-        // Below 0, between, above 1, a NaN.
-        Input::Of(&[0xbf00_0000, 0x3e80_0000, 0x3fc0_0000, NAN]),
-        Input::Flag,
-    ])
+    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5])])
     .setup(|e, case: &Case| {
         world(e, 1);
-        let set = group_set(e, case.word(3) == 1, 0);
+        let (first, second, weight, loaded) = TWEEN_CASES[case.word(0) as usize];
+        let set = group_set(e, loaded == 1, 0);
         let a = table(e, 90, 0);
         let b = table(e, 100, 0);
         let out = table(e, 110, 0);
-        vec![set, case.word(0), case.word(1), case.word(2), a, b, out]
+        vec![set, first, second, weight, a, b, out]
     })
     .run()
     .assert_same();

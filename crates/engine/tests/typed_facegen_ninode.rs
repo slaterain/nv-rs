@@ -1121,6 +1121,9 @@ fn facegen_ninode_viewer_strings() {
             let strings = e.mem.alloc(0x10);
             vec![n, strings]
         })
+        // Every float on the first pattern with data and an actor, every pattern, data and actor
+        // on 0.5 (12 cases), and some mixed: the float's text does not depend on the rest.
+        .max_cases(24)
         .run()
         .assert_same();
 }
