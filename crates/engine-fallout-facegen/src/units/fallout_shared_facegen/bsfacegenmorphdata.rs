@@ -196,7 +196,7 @@ fn category_name(e: &mut Engine, category: usize, index: u32) -> u32 {
         0 => e.call(EXPRESSION_NAME, &args![index]).u32(),
         1 => e.call(MODIFIER_NAME, &args![index]).u32(),
         2 => e.call(PHONEME_NAME, &args![index]).u32(),
-        _ => fn_00661da0(e, index),
+        _ => e.call(0x0066_1da0, &args![index]).u32(),
     }
 }
 
@@ -221,7 +221,7 @@ fn make_differential(
     offset: u32,
     slot: u32,
 ) {
-    let entry = fn_00662860(e, Ptr::new(collection), index);
+    let entry = e.call(0x0066_2860, &args![collection, index]).u32();
     let count = e.call(VERTEX_COUNT, &args![entry + 0x1c]).u32();
     let block = e.call(OPERATOR_NEW, &args![0xcu32]).u32();
     let morph = if block != 0 {
@@ -237,7 +237,7 @@ fn make_differential(
     let mut vertex = 0u32;
     while vertex < count {
         let coordinate = |e: &mut Engine, at: u32| {
-            let entry = fn_00662860(e, Ptr::new(collection), index);
+            let entry = e.call(0x0066_2860, &args![collection, index]).u32();
             let point = e
                 .call(VERTEX_AT, &args![entry.wrapping_add(0x1c), vertex])
                 .u32();
@@ -320,7 +320,7 @@ fn make_statistical(
 /// log message. Names that match no table are ignored.
 // Translation incomplete: 00660ba0 - SEH exception frame (FS:[0]) that frees the new morphs on unwinding is not modelled.
 pub fn bs_face_gen_morph_data_head_construct(e: &mut Engine, this: Ptr, model: u32) -> Ptr {
-    fn_00661d10(e, this);
+    e.call(0x0066_1d10, &args![this]);
     e.mem.set_u32(this.addr(), MORPH_DATA_HEAD_VTABLE);
     for offset in [0x8u32, 0xc, 0x10, 0x14] {
         e.mem.set_u32(this.addr().wrapping_add(offset), 0);
@@ -333,7 +333,7 @@ pub fn bs_face_gen_morph_data_head_construct(e: &mut Engine, this: Ptr, model: u
     while index < e.call(DIFFERENTIAL_COUNT, &args![differential]).u32() {
         'sorted: for (category, &(offset, count, size, _)) in CATEGORIES.iter().enumerate() {
             for slot in 0..count {
-                let entry = fn_00662860(e, Ptr::new(differential), index);
+                let entry = e.call(0x0066_2860, &args![differential, index]).u32();
                 let name = e.call(ENTRY_NAME, &args![entry]).u32();
                 let wanted = category_name(e, category, slot);
                 if e.call(NAME_COMPARE, &args![wanted, name]).u32() == 0 {
@@ -417,7 +417,7 @@ pub fn fn_00661de0(e: &mut Engine, this: Ptr) {
         let table = e.mem.u32(slot);
         e.call(OPERATOR_DELETE, &args![table]);
     }
-    fn_00661d40(e, this);
+    e.call(0x0066_1d40, &args![this]);
 }
 
 // Translated from 00662030 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -609,19 +609,19 @@ const HAIR_MORPH_NAME: u32 = 0x0106_5f4c;
 /// `BSFaceGenMorphDifferential` (0xc bytes; null when the allocation fails) of that entry's
 /// vertex count at +8, its offsets copied from the entry's vertices. Returns `this`.
 pub fn bs_face_gen_morph_data_hair_construct(e: &mut Engine, this: Ptr, model: u32) -> Ptr {
-    fn_00661d10(e, this);
+    e.call(0x0066_1d10, &args![this]);
     e.mem.set_u32(this.addr(), MORPH_DATA_HAIR_VTABLE);
     e.mem.set_u32(this.addr().wrapping_add(8), 0);
     if model == 0 {
         return this;
     }
-    let collection = Ptr::new(model.wrapping_add(0xc0));
-    let entry = fn_00662860(e, collection, 0);
+    let collection = model.wrapping_add(0xc0);
+    let entry = e.call(0x0066_2860, &args![collection, 0u32]).u32();
     let name = e.call(ENTRY_NAME, &args![entry]).u32();
     if e.call(NAME_COMPARE, &args![HAIR_MORPH_NAME, name]).u32() != 0 {
         return this;
     }
-    let entry = fn_00662860(e, collection, 0);
+    let entry = e.call(0x0066_2860, &args![collection, 0u32]).u32();
     let count = e.call(VERTEX_COUNT, &args![entry.wrapping_add(0x1c)]).u32();
     let block = e.call(OPERATOR_NEW, &args![0xcu32]).u32();
     let morph = if block != 0 {
@@ -635,7 +635,7 @@ pub fn bs_face_gen_morph_data_hair_construct(e: &mut Engine, this: Ptr, model: u
     let mut vertex = 0u32;
     while vertex < count {
         let coordinate = |e: &mut Engine, at: u32| {
-            let entry = fn_00662860(e, collection, 0);
+            let entry = e.call(0x0066_2860, &args![collection, 0u32]).u32();
             let point = e
                 .call(VERTEX_AT, &args![entry.wrapping_add(0x1c), vertex])
                 .u32();
@@ -674,7 +674,7 @@ pub fn fn_006623d0(e: &mut Engine, this: Ptr) {
             e.vcall(morph, 0x0, &args![1u32]);
         }
     }
-    fn_00661d40(e, this);
+    e.call(0x0066_1d40, &args![this]);
 }
 
 // Translated from 00662460 (decompiled, FalloutNV.exe 1.4.0.525)
