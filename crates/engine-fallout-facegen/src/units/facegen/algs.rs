@@ -295,10 +295,10 @@ pub fn fn_00acfc10(e: &mut Engine, this: Ptr, file: u32, mode: u32) {
 /// (`00ec31b3`, cdecl, one word); otherwise it clears `+4`.
 pub fn fn_00ad0470(e: &mut Engine, this: Ptr, buffer: u32, add_standard: u32) {
     let base = this.addr();
-    fn_00ad0550(e, this);
+    e.call(0x00ad_0550, &args![this]);
     e.mem.set_u32(base + 0x28, buffer);
     e.mem.set_u32(base + 0x2c, 0);
-    let fill = fn_00ad30c0(e, this, 0x20);
+    let fill = e.call(0x00ad_30c0, &args![this, 0x20u32]).u32();
     e.mem.set_u8(base + 0x30, fill as u8);
     // `MOV EAX,4; TEST EAX,EAX; JZ`: the second condition is the constant 4.
     let always = std::hint::black_box(4u32);
@@ -309,7 +309,7 @@ pub fn fn_00ad0470(e: &mut Engine, this: Ptr, buffer: u32, add_standard: u32) {
         } else {
             state
         };
-        ios_base_clear(e, this, state, 0);
+        e.call(0x00ac_9ff0, &args![this, state, 0u32]);
     }
     if add_standard as u8 != 0 {
         e.call(0x00ec_31b3, &args![base]);
@@ -348,7 +348,7 @@ pub fn fn_00ad0550(e: &mut Engine, this: Ptr) {
     e.mem.set_u32(base + 0x18, 0);
     e.mem.set_u32(base + 0x1c, 0);
     e.mem.set_u32(base + 0x20, 0);
-    ios_base_clear(e, this, 0, 0);
+    e.call(0x00ac_9ff0, &args![this, 0u32, 0u32]);
     let locale = new_locale(e);
     e.mem.set_u32(base + 0x24, locale);
 }
@@ -397,10 +397,10 @@ pub fn fn_00ad0720(e: &mut Engine, this: Ptr) {
 /// (zero-extended).
 pub fn fn_00ad30c0(e: &mut Engine, this: Ptr, character: u32) -> u32 {
     e.with_stack(4, |e, local| {
-        let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![this, local]).u32());
-        let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+        let locale = e.call(0x00ac_e750, &args![this, local]).u32();
+        let facet = e.call(0x00ad_38d0, &args![locale]).u32();
         e.call(0x00ac_b720, &args![local]);
-        e.vcall(facet.addr(), 0x18, &args![character & 0xff]).u32()
+        e.vcall(facet, 0x18, &args![character & 0xff]).u32()
     })
 }
 
@@ -761,7 +761,7 @@ fn destroy_ios(e: &mut Engine, ios: u32) {
 /// `_Ios_base_dtor`).
 pub fn fn_00ac9c70(e: &mut Engine, this: Ptr) {
     let stream = this.addr() + 0x50;
-    fn_00acb610(e, Ptr::new(stream));
+    e.call(0x00ac_b610, &args![stream]);
     destroy_ios(e, stream);
 }
 
@@ -769,7 +769,7 @@ pub fn fn_00ac9c70(e: &mut Engine, this: Ptr) {
 /// Unnamed: as [`fn_00ac9c70`] with the offset `0x58` and the destructor [`fn_00acc8c0`].
 pub fn fn_00ac9cb0(e: &mut Engine, this: Ptr) {
     let stream = this.addr() + 0x58;
-    fn_00acc8c0(e, Ptr::new(stream));
+    e.call(0x00ac_c8c0, &args![stream]);
     destroy_ios(e, stream);
 }
 
@@ -787,7 +787,7 @@ pub fn fn_00ac9cf0(e: &mut Engine, this: Ptr) {
 /// Unnamed: as [`fn_00ac9c70`] with the offset `0x54` and the destructor [`fn_00acdeb0`].
 pub fn fn_00ac9d60(e: &mut Engine, this: Ptr) {
     let stream = this.addr() + 0x54;
-    fn_00acdeb0(e, Ptr::new(stream));
+    e.call(0x00ac_deb0, &args![stream]);
     destroy_ios(e, stream);
 }
 
@@ -804,7 +804,7 @@ pub fn fn_00ac9df0(e: &mut Engine, this: Ptr, character: u32) -> Ptr {
     let stream = this.addr();
     e.with_stack(8, |e, sentry| {
         let mut state = 0u32;
-        fn_00ad0210(e, sentry, this);
+        e.call(0x00ad_0210, &args![sentry, this]);
         if e.mem.u8(sentry.addr() + 4) == 0 {
             state |= 4;
         } else {
@@ -821,12 +821,12 @@ pub fn fn_00ac9df0(e: &mut Engine, this: Ptr, character: u32) -> Ptr {
             );
         }
         let base = stream_base(e, stream);
-        fn_00aca4e0(e, Ptr::new(base), state, 0);
+        e.call(0x00ac_a4e0, &args![base, state, 0u32]);
         if !e.call(UNCAUGHT_EXCEPTION, &args![]).bool() {
             let owner = e.mem.u32(sentry.addr());
-            fn_00ad03e0(e, Ptr::new(owner));
+            e.call(0x00ad_03e0, &args![owner]);
         }
-        fn_00aca9a0(e, sentry);
+        e.call(0x00ac_a9a0, &args![sentry]);
     });
     this
 }
@@ -910,7 +910,7 @@ pub fn fn_00aca340(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// Unnamed: the `ios_base::failure` copy constructor (thiscall, one word, `RET 4`): the
 /// `runtime_error` copy ([`fn_00aca270`]), then the vtable `010a3070`. Returns `this`.
 pub fn fn_00aca390(e: &mut Engine, this: Ptr, source: Ptr) -> Ptr {
-    fn_00aca270(e, this, source);
+    e.call(0x00ac_a270, &args![this, source]);
     e.mem.set_u32(this.addr(), VTABLE_IOS_FAILURE_010A3070);
     this
 }
@@ -931,7 +931,7 @@ pub fn fn_00aca3c0(e: &mut Engine, this: Ptr) -> Ptr {
         }
     }
     let base = stream_base(e, stream);
-    fn_00aca4e0(e, Ptr::new(base), state, 0);
+    e.call(0x00ac_a4e0, &args![base, state, 0u32]);
     this
 }
 
@@ -956,7 +956,7 @@ pub fn fn_00aca4e0(e: &mut Engine, this: Ptr, state: u32, reraise: u32) {
     if e.mem.u32(base + 0x28) == 0 {
         new_state |= 4;
     }
-    ios_base_clear(e, this, new_state, reraise & 0xff);
+    e.call(0x00ac_9ff0, &args![this, new_state, reraise & 0xff]);
 }
 
 /// The `catch(...)` block of the stream functions (`00ac9eba` and its seven like it):
@@ -964,7 +964,7 @@ pub fn fn_00aca4e0(e: &mut Engine, this: Ptr, state: u32, reraise: u32) {
 /// when the stream's exception mask has a bit of the new state; otherwise the function goes on.
 fn stream_catch_block(e: &mut Engine, stream: u32) {
     let base = stream_base(e, stream);
-    fn_00aca4e0(e, Ptr::new(base), 4, 1);
+    e.call(0x00ac_a4e0, &args![base, 4u32, 1u32]);
 }
 
 /// The single-character input both `get` shapes share: zeroes the count at `+4`, builds an
@@ -979,9 +979,9 @@ fn get_character(e: &mut Engine, this: Ptr, read: fn(&mut Engine, u32, u32) -> (
         let mut state = 0u32;
         let mut result = 0u32;
         e.mem.set_u32(stream + 4, 0);
-        fn_00ad2fa0(e, sentry, this);
+        e.call(0x00ad_2fa0, &args![sentry, this]);
         let owner = e.mem.u32(sentry.addr());
-        let good = fn_00ace390(e, Ptr::new(owner), 1);
+        let good = e.call(0x00ac_e390, &args![owner, 1u32]).u8();
         e.mem.set_u8(sentry.addr() + 4, good);
         if good == 0 {
             result = 0xffff_ffff;
@@ -999,8 +999,8 @@ fn get_character(e: &mut Engine, this: Ptr, read: fn(&mut Engine, u32, u32) -> (
             );
         }
         let base = stream_base(e, stream);
-        fn_00aca4e0(e, Ptr::new(base), state, 0);
-        fn_00aca9a0(e, sentry);
+        e.call(0x00ac_a4e0, &args![base, state, 0u32]);
+        e.call(0x00ac_a9a0, &args![sentry]);
         result
     })
 }
@@ -1026,7 +1026,7 @@ pub fn fn_00aca560(e: &mut Engine, this: Ptr) -> u32 {
 // Translated from 00aca780 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Unnamed (thiscall): forwards to the sentry destructor [`fn_00aca9a0`].
 pub fn fn_00aca780(e: &mut Engine, this: Ptr) {
-    fn_00aca9a0(e, this);
+    e.call(0x00ac_a9a0, &args![this]);
 }
 
 // Translated from 00aca7a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1218,7 +1218,7 @@ pub fn fn_00acaf50(e: &mut Engine, this: Ptr, out: Ptr, value: u32) -> Ptr {
     let mut less = true;
     while !tree_is_nil(e, node) {
         parent = node;
-        less = (fn_00ac9da0(e, Ptr::new(value), Ptr::new(node + 0xc)) as i32) < 0;
+        less = (e.call(0x00ac_9da0, &args![value, node + 0xc]).u32() as i32) < 0;
         node = if less {
             e.mem.u32(node)
         } else {
@@ -1269,7 +1269,7 @@ pub fn fn_00acaf50(e: &mut Engine, this: Ptr, out: Ptr, value: u32) -> Ptr {
             e.call(0x00ad_3450, &args![iterator]);
         }
         let found = e.mem.u32(iterator + 4);
-        if (fn_00ac9da0(e, Ptr::new(found + 0xc), Ptr::new(value)) as i32) < 0 {
+        if (e.call(0x00ac_9da0, &args![found + 0xc, value]).u32() as i32) < 0 {
             let made = e
                 .call(
                     0x00ac_f120,
@@ -1328,7 +1328,7 @@ pub fn fn_00acb200(e: &mut Engine, this: Ptr, out: Ptr, key: u32) -> Ptr {
         let mut result = second_end;
         let node = e.mem.u32(iterator + 4);
         if node != e.mem.u32(end + 4)
-            && (fn_00ac9da0(e, Ptr::new(key), Ptr::new(node + 0xc)) as i32) >= 0
+            && (e.call(0x00ac_9da0, &args![key, node + 0xc]).u32() as i32) >= 0
         {
             result = iterator;
         } else {
@@ -1378,7 +1378,7 @@ pub fn fn_00ad1790(e: &mut Engine, this: Ptr, key: u32) -> u32 {
     let mut node = e.mem.u32(e.mem.u32(base + 0x18) + 4);
     let mut bound = e.mem.u32(base + 0x18);
     while !tree_is_nil(e, node) {
-        if (fn_00ac9da0(e, Ptr::new(node + 0xc), Ptr::new(key)) as i32) < 0 {
+        if (e.call(0x00ac_9da0, &args![node + 0xc, key]).u32() as i32) < 0 {
             node = e.mem.u32(node + 8);
         } else {
             bound = node;
@@ -1534,7 +1534,7 @@ pub fn fn_00acb4d0(e: &mut Engine, this: Ptr, string: u32, mode: u32, construct_
     e.mem.set_u32(ios, VTABLE_ISTREAM_010A30A8);
     e.mem.set_u32(base + 4, 0);
     let ios = stream_base(e, base);
-    fn_00ad0470(e, Ptr::new(ios), base + 8, 0);
+    e.call(0x00ad_0470, &args![ios, base + 8, 0u32]);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_ISTRINGSTREAM_010A30A0);
     e.call(0x00ac_f900, &args![base + 8, string, mode | 1]);
@@ -2210,12 +2210,12 @@ pub fn fn_00acc6c0(
     e.mem.set_u32(ios, VTABLE_ISTREAM_010A30A8);
     e.mem.set_u32(base + 4, 0);
     let ios = stream_base(e, base);
-    fn_00ad0470(e, Ptr::new(ios), base + 8, 0);
+    e.call(0x00ad_0470, &args![ios, base + 8, 0u32]);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_IFSTREAM_010A3174);
-    let buffer: Ptr = Ptr::new(base + 8);
+    let buffer = base + 8;
     e.call(0x00ad_0630, &args![buffer]);
-    e.mem.set_u32(buffer.addr(), VTABLE_FILEBUF_010A3138);
+    e.mem.set_u32(buffer, VTABLE_FILEBUF_010A3138);
     e.call(0x00ac_fc10, &args![buffer, 0u32, 0u32]);
     if e.call(0x00ac_fab0, &args![buffer, name, mode | 1, protection])
         .u32()
@@ -2229,7 +2229,7 @@ pub fn fn_00acc6c0(
             if e.mem.u32(ios + 0x28) == 0 {
                 new_state |= 4;
             }
-            ios_base_clear(e, Ptr::new(ios), new_state, 0);
+            e.call(0x00ac_9ff0, &args![ios, new_state, 0u32]);
         }
     }
     this
@@ -2974,12 +2974,12 @@ pub fn fn_00acdc90(
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_OSTREAM_010A318C);
     let ios = stream_base(e, base);
-    fn_00ad0470(e, Ptr::new(ios), base + 4, 0);
+    e.call(0x00ad_0470, &args![ios, base + 4, 0u32]);
     let ios = stream_base(e, base);
     e.mem.set_u32(ios, VTABLE_OFSTREAM_010A3184);
-    let buffer: Ptr = Ptr::new(base + 4);
+    let buffer = base + 4;
     e.call(0x00ad_0630, &args![buffer]);
-    e.mem.set_u32(buffer.addr(), VTABLE_FILEBUF_010A3138);
+    e.mem.set_u32(buffer, VTABLE_FILEBUF_010A3138);
     e.call(0x00ac_fc10, &args![buffer, 0u32, 0u32]);
     if e.call(0x00ac_fab0, &args![buffer, name, mode | 2, protection])
         .u32()
@@ -2993,7 +2993,7 @@ pub fn fn_00acdc90(
             if e.mem.u32(ios + 0x28) == 0 {
                 new_state |= 4;
             }
-            ios_base_clear(e, Ptr::new(ios), new_state, 0);
+            e.call(0x00ac_9ff0, &args![ios, new_state, 0u32]);
         }
     }
     this
@@ -3036,7 +3036,7 @@ pub fn fn_00acdeb0(e: &mut Engine, this: Ptr) {
 /// and returns it.
 pub fn fn_00acdf60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let object = this.addr().wrapping_sub(4);
-    fn_00ace2d0(e, Ptr::new(object));
+    e.call(0x00ac_e2d0, &args![object]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![object]);
     }
@@ -3061,7 +3061,7 @@ pub fn basic_ios_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u3
 /// and returns it.
 pub fn fn_00acdff0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     let object = this.addr().wrapping_sub(8);
-    fn_00ace330(e, Ptr::new(object));
+    e.call(0x00ac_e330, &args![object]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![object]);
     }
@@ -3083,15 +3083,9 @@ pub fn fn_00ace030(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// The deleting destructor shape of a stream at its virtual base: `this` points `offset`
 /// bytes into the object; runs `destroy` there, destroys the `basic_ios` at the same
 /// address, frees the object with flag bit 0 and returns it.
-fn delete_stream_at_base(
-    e: &mut Engine,
-    this: Ptr,
-    flags: u32,
-    offset: u32,
-    destroy: fn(&mut Engine, Ptr),
-) -> Ptr {
+fn delete_stream_at_base(e: &mut Engine, this: Ptr, flags: u32, offset: u32, destroy: u32) -> Ptr {
     let object = this.addr().wrapping_sub(offset);
-    destroy(e, Ptr::new(object.wrapping_add(offset)));
+    e.call(destroy, &args![object.wrapping_add(offset)]);
     destroy_ios(e, object.wrapping_add(offset));
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this.addr().wrapping_sub(offset)]);
@@ -3104,7 +3098,7 @@ fn delete_stream_at_base(
 /// (thiscall, one word, `RET 4`; the stream starts 0x50 below `this`): [`fn_00acb610`], the
 /// `basic_ios` destructor, and with flag bit 0 frees the stream. Returns the stream.
 pub fn fn_00ace060(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    delete_stream_at_base(e, this, flags, 0x50, fn_00acb610)
+    delete_stream_at_base(e, this, flags, 0x50, 0x00ac_b610)
 }
 
 // Translated from 00ace0d0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3128,7 +3122,7 @@ pub fn fn_00ace0d0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// one word, `RET 4`; the stream starts 0x58 below `this`): [`fn_00acc8c0`], the `basic_ios`
 /// destructor, and with flag bit 0 frees the stream. Returns the stream.
 pub fn fn_00ace150(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    delete_stream_at_base(e, this, flags, 0x58, fn_00acc8c0)
+    delete_stream_at_base(e, this, flags, 0x58, 0x00ac_c8c0)
 }
 
 // Translated from 00ace1c0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3155,7 +3149,7 @@ pub fn fn_00ace1c0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 /// one word, `RET 4`; the stream starts 0x54 below `this`): [`fn_00acdeb0`], the `basic_ios`
 /// destructor, and with flag bit 0 frees the stream. Returns the stream.
 pub fn fn_00ace260(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
-    delete_stream_at_base(e, this, flags, 0x54, fn_00acdeb0)
+    delete_stream_at_base(e, this, flags, 0x54, 0x00ac_deb0)
 }
 
 // Translated from 00ace330 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -3197,13 +3191,13 @@ pub fn fn_00ace390(e: &mut Engine, this: Ptr, noskip: u32) -> u8 {
     if e.mem.u32(stream_base(e, stream) + 8) == 0 {
         let tie = e.mem.u32(stream_base(e, stream) + 0x2c);
         if tie != 0 {
-            fn_00aca3c0(e, Ptr::new(tie));
+            e.call(0x00ac_a3c0, &args![tie]);
         }
         if noskip as u8 == 0 && e.mem.u32(stream_base(e, stream) + 0x10) & 1 != 0 {
             let facet = e.with_stack(4, |e, local| {
                 let ios = stream_base(e, stream);
-                let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![ios, local]).u32());
-                let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+                let locale = e.call(0x00ac_e750, &args![ios, local]).u32();
+                let facet = e.call(0x00ad_38d0, &args![locale]).u32();
                 e.call(0x00ac_b720, &args![local]);
                 facet
             });
@@ -3222,11 +3216,11 @@ pub fn fn_00ace390(e: &mut Engine, this: Ptr, noskip: u32) -> u8 {
                                 if e.mem.u32(ios + 0x28) == 0 {
                                     new_state |= 4;
                                 }
-                                ios_base_clear(e, Ptr::new(ios), new_state, 0);
+                                e.call(0x00ac_9ff0, &args![ios, new_state, 0u32]);
                             }
                             break;
                         }
-                        let table = e.mem.u32(facet.addr() + 0x10);
+                        let table = e.mem.u32(facet + 0x10);
                         let class = e.mem.u16(table.wrapping_add((character & 0xff) * 2));
                         if class & 0x48 == 0 {
                             break;
@@ -3250,7 +3244,7 @@ pub fn fn_00ace390(e: &mut Engine, this: Ptr, noskip: u32) -> u8 {
         if e.mem.u32(ios + 0x28) == 0 {
             new_state |= 4;
         }
-        ios_base_clear(e, Ptr::new(ios), new_state, 0);
+        e.call(0x00ac_9ff0, &args![ios, new_state, 0u32]);
     }
     0
 }
@@ -4015,12 +4009,12 @@ pub fn fn_00ad0110(
 /// stream (`base + 0x2c`, [`fn_00aca3c0`]); the byte at `+4` says whether the state is good.
 /// Returns `this`.
 pub fn fn_00ad0210(e: &mut Engine, this: Ptr, stream: Ptr) -> Ptr {
-    fn_00ad2fa0(e, this, stream);
+    e.call(0x00ad_2fa0, &args![this, stream]);
     let stream = stream.addr();
     if e.mem.u32(stream_base(e, stream) + 8) == 0 {
         let tie = e.mem.u32(stream_base(e, stream) + 0x2c);
         if tie != 0 {
-            fn_00aca3c0(e, Ptr::new(tie));
+            e.call(0x00ac_a3c0, &args![tie]);
         }
     }
     let good = e.mem.u32(stream_base(e, stream) + 8) == 0;
@@ -4036,9 +4030,9 @@ pub fn fn_00ad0210(e: &mut Engine, this: Ptr, stream: Ptr) -> Ptr {
 pub fn fn_00ad02f0(e: &mut Engine, this: Ptr) {
     if !e.call(UNCAUGHT_EXCEPTION, &args![]).bool() {
         let stream = e.mem.u32(this.addr());
-        fn_00ad03e0(e, Ptr::new(stream));
+        e.call(0x00ad_03e0, &args![stream]);
     }
-    fn_00aca9a0(e, this);
+    e.call(0x00ac_a9a0, &args![this]);
 }
 
 // Translated from 00ad03e0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -4050,7 +4044,7 @@ pub fn fn_00ad03e0(e: &mut Engine, this: Ptr) {
         e,
         |e| {
             if e.mem.u32(stream_base(e, this.addr()) + 0x10) & 2 != 0 {
-                fn_00aca3c0(e, this);
+                e.call(0x00ac_a3c0, &args![this]);
             }
         },
         |_, _| {},
@@ -5233,7 +5227,7 @@ pub fn fn_00ad42e0(e: &mut Engine, out: u32, left: u32, right: u32) -> u32 {
 /// Sets `state` on a stream's `basic_ios` (see [`fn_00aca4e0`]).
 fn stream_setstate(e: &mut Engine, stream: u32, state: u32) {
     let base = stream_base(e, stream);
-    fn_00aca4e0(e, Ptr::new(base), state, 0);
+    e.call(0x00ac_a4e0, &args![base, state, 0u32]);
 }
 
 // Translated from 00ad43a0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5254,14 +5248,14 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
         let local = frame.addr() + 8;
         let mut state = 0u32;
         let mut changed = false;
-        fn_00ad2fa0(e, Ptr::new(sentry), Ptr::new(stream));
+        e.call(0x00ad_2fa0, &args![sentry, stream]);
         let owner = e.mem.u32(sentry);
-        let good = fn_00ace390(e, Ptr::new(owner), 0);
+        let good = e.call(0x00ac_e390, &args![owner, 0u32]).u8();
         e.mem.set_u8(sentry + 4, good);
         if good != 0 {
             let ios = stream_base(e, stream);
-            let locale: Ptr = Ptr::new(e.call(0x00ac_e750, &args![ios, local]).u32());
-            let facet: Ptr = Ptr::new(e.call(0x00ad_38d0, &args![locale]).u32());
+            let locale = e.call(0x00ac_e750, &args![ios, local]).u32();
+            let facet = e.call(0x00ad_38d0, &args![locale]).u32();
             e.call(0x00ac_b720, &args![local]);
             e.call(STRING_ERASE_0044A690, &args![string, 0u32, 0xffff_ffffu32]);
             try_catch(
@@ -5289,7 +5283,7 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
                             state |= 1;
                             break;
                         }
-                        let table = e.mem.u32(facet.addr() + 0x10);
+                        let table = e.mem.u32(facet + 0x10);
                         if e.mem.u16(table.wrapping_add((character & 0xff) * 2)) & 0x48 != 0 {
                             break;
                         }
@@ -5312,7 +5306,7 @@ pub fn fn_00ad43a0(e: &mut Engine, stream: u32, string: u32) -> u32 {
             state |= 2;
         }
         stream_setstate(e, stream, state);
-        fn_00aca9a0(e, Ptr::new(sentry));
+        e.call(0x00ac_a9a0, &args![sentry]);
     });
     stream
 }
@@ -5342,9 +5336,9 @@ fn finish_output(e: &mut Engine, stream: u32, sentry: u32, state: u32) {
     stream_setstate(e, stream, state);
     if !e.call(UNCAUGHT_EXCEPTION, &args![]).bool() {
         let owner = e.mem.u32(sentry);
-        fn_00ad03e0(e, Ptr::new(owner));
+        e.call(0x00ad_03e0, &args![owner]);
     }
-    fn_00aca9a0(e, Ptr::new(sentry));
+    e.call(0x00ac_a9a0, &args![sentry]);
 }
 
 // Translated from 00ad47f0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -5366,7 +5360,7 @@ pub fn fn_00ad47f0(e: &mut Engine, stream: u32, text: u32) -> u32 {
     };
     e.with_stack(8, |e, sentry| {
         let sentry = sentry.addr();
-        fn_00ad0210(e, Ptr::new(sentry), Ptr::new(stream));
+        e.call(0x00ad_0210, &args![sentry, stream]);
         if e.mem.u8(sentry + 4) == 0 {
             state |= 4;
         } else {
@@ -5417,7 +5411,7 @@ pub fn fn_00ad4ba0(e: &mut Engine, stream: u32, string: u32) -> u32 {
     };
     e.with_stack(8, |e, sentry| {
         let sentry = sentry.addr();
-        fn_00ad0210(e, Ptr::new(sentry), Ptr::new(stream));
+        e.call(0x00ad_0210, &args![sentry, stream]);
         if e.mem.u8(sentry + 4) == 0 {
             state |= 4;
         } else {
@@ -5771,9 +5765,9 @@ pub fn fn_00ad5770(e: &mut Engine, stream: u32, string: u32, delimiter: u32) -> 
         let sentry = sentry.addr();
         let mut state = 0u32;
         let mut changed = false;
-        fn_00ad2fa0(e, Ptr::new(sentry), Ptr::new(stream));
+        e.call(0x00ad_2fa0, &args![sentry, stream]);
         let owner = e.mem.u32(sentry);
-        let good = fn_00ace390(e, Ptr::new(owner), 1);
+        let good = e.call(0x00ac_e390, &args![owner, 1u32]).u8();
         e.mem.set_u8(sentry + 4, good);
         if good != 0 {
             try_catch(
@@ -5817,7 +5811,7 @@ pub fn fn_00ad5770(e: &mut Engine, stream: u32, string: u32, delimiter: u32) -> 
             state |= 2;
         }
         stream_setstate(e, stream, state);
-        fn_00aca9a0(e, Ptr::new(sentry));
+        e.call(0x00ac_a9a0, &args![sentry]);
     });
     stream
 }
@@ -6182,7 +6176,7 @@ fn fut_pair_parse(
             {
                 break;
             }
-            fn_00ad43a0(e, stream, key);
+            e.call(0x00ad_43a0, &args![stream, key]);
             if stream_state(e, stream) & 1 != 0 || stream_state(e, stream) & 6 != 0 {
                 break;
             }
@@ -6190,7 +6184,7 @@ fn fut_pair_parse(
                 if stream_state(e, stream) & 1 != 0 || stream_state(e, stream) & 6 != 0 {
                     break;
                 }
-                let next = fn_00aca7a0(e, Ptr::new(stream)) as u8 as i8;
+                let next = e.call(0x00ac_a7a0, &args![stream]).u32() as u8 as i8;
                 if next == 0xa
                     || stream_state(e, stream) & 1 != 0
                     || stream_state(e, stream) & 6 != 0
@@ -6198,7 +6192,7 @@ fn fut_pair_parse(
                     break;
                 }
                 if next == 0x20 || next == 9 {
-                    fn_00aca560(e, Ptr::new(stream));
+                    e.call(0x00ac_a560, &args![stream]);
                 } else {
                     break;
                 }
@@ -6206,10 +6200,10 @@ fn fut_pair_parse(
             e.call(STRING_FROM_C_0044A4C0, &args![value, EMPTY_CHARS_01011584]);
             if stream_state(e, stream) & 1 == 0 && stream_state(e, stream) & 6 == 0 {
                 let ios = stream_base(e, stream);
-                let newline = fn_00ad30c0(e, Ptr::new(ios), 0xa) & 0xff;
-                fn_00ad5770(e, stream, value, newline);
+                let newline = e.call(0x00ad_30c0, &args![ios, 0xau32]).u32() & 0xff;
+                e.call(0x00ad_5770, &args![stream, value, newline]);
             }
-            if fn_00ac9da0(e, Ptr::new(key), Ptr::new(terminator)) == 0 {
+            if e.call(0x00ac_9da0, &args![key, terminator]).u32() == 0 {
                 let length = e.call(CRT_STRLEN, &args![EMPTY_CHARS_01011584]).u32();
                 let own = e.mem.u32(terminator + 0x14);
                 let differs = e
@@ -6340,15 +6334,15 @@ fn map_lacks(e: &mut Engine, map: u32, key: u32) -> bool {
 /// Destroys the input string stream whose `basic_ios` is at `ios` ([`fn_00acb610`] and the
 /// `basic_ios` destructor).
 fn destroy_istringstream(e: &mut Engine, ios: u32) {
-    fn_00acb610(e, Ptr::new(ios));
-    basic_ios_destructor(e, Ptr::new(ios));
+    e.call(0x00ac_b610, &args![ios]);
+    e.call(0x00ac_a4b0, &args![ios]);
 }
 
 /// Destroys the input file stream whose `basic_ios` is at `ios` ([`fn_00acc8c0`] and the
 /// `basic_ios` destructor).
 fn destroy_ifstream(e: &mut Engine, ios: u32) {
-    fn_00acc8c0(e, Ptr::new(ios));
-    basic_ios_destructor(e, Ptr::new(ios));
+    e.call(0x00ac_c8c0, &args![ios]);
+    e.call(0x00ac_a4b0, &args![ios]);
 }
 
 // Translated from 00ac8390 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6374,7 +6368,7 @@ pub fn fut_buffer_pair_parser(e: &mut Engine, buffer: u32, header: u32, map: u32
         let stream = frame.addr() + 0x1c;
         let ios = stream + 0x50;
         e.call(STRING_FROM_C_0044A4C0, &args![text, buffer]);
-        fn_00acb4d0(e, Ptr::new(stream), text, 1, 1);
+        e.call(0x00ac_b4d0, &args![stream, text, 1u32, 1u32]);
         e.call(STRING_TIDY_0044A730, &args![text, 1u32, 0u32]);
         if stream_state(e, stream) & 6 != 0 {
             set_last_error_text(e, 0xb, MESSAGE_NO_STRING_STREAM_010A2FE4);
@@ -6417,7 +6411,7 @@ pub fn fut_buffer_pair_parser(e: &mut Engine, buffer: u32, header: u32, map: u32
 /// protection 0x40).
 fn open_input_file(e: &mut Engine, stream: u32, path: u32) {
     let name = string_chars(e, path);
-    fn_00acc6c0(e, Ptr::new(stream), name, 1, 0x40, 1);
+    e.call(0x00ac_c6c0, &args![stream, name, 1u32, 0x40u32, 1u32]);
 }
 
 // Translated from 00ac87b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -6506,7 +6500,7 @@ pub fn fn_00ac8c50(e: &mut Engine, path: u32, header: u32, vector: u32) -> u8 {
                 e.call(INVALID_PARAMETER, &args![]);
             }
             let first = e.mem.u32(vector + 0xc);
-            if fn_00ac9da0(e, Ptr::new(first), Ptr::new(header)) != 0 {
+            if e.call(0x00ac_9da0, &args![first, header]).u32() != 0 {
                 set_last_error_copy(e, 2, path);
                 break 'parse 0;
             }
@@ -6615,8 +6609,8 @@ pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
         while stream_state(e, stream) & 1 == 0 && stream_state(e, stream) & 6 == 0 {
             e.call(STRING_TIDY_0044A730, &args![line, 0u32, 0u32]);
             let base = stream_base(e, stream);
-            let newline = fn_00ad30c0(e, Ptr::new(base), 0xa) & 0xff;
-            fn_00ad5770(e, stream, line, newline);
+            let newline = e.call(0x00ad_30c0, &args![base, 0xau32]).u32() & 0xff;
+            e.call(0x00ad_5770, &args![stream, line, newline]);
             if stream_state(e, stream) & 6 == 0 && !split_csv_line(e, row, line, character) {
                 e.call(0x00ac_da90, &args![table, row]);
             }
@@ -6628,7 +6622,7 @@ pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
             destroy_row(e);
             return 0;
         }
-        fn_00acc8c0(e, Ptr::new(ios));
+        e.call(0x00ac_c8c0, &args![ios]);
         destroy_ios(e, ios);
         destroy_row(e);
         1
@@ -6638,8 +6632,8 @@ pub fn fn_00ac9120(e: &mut Engine, path: u32, table: u32) -> u8 {
 /// Destroys the output file stream whose `basic_ios` is at `ios` ([`fn_00acdeb0`] and the
 /// `basic_ios` destructor).
 fn destroy_ofstream(e: &mut Engine, ios: u32) {
-    fn_00acdeb0(e, Ptr::new(ios));
-    basic_ios_destructor(e, Ptr::new(ios));
+    e.call(0x00ac_deb0, &args![ios]);
+    e.call(0x00ac_a4b0, &args![ios]);
 }
 
 /// Closes the output file stream's buffer (`+4`, [`fn_00acfb90`]); a failed close sets
@@ -6647,7 +6641,7 @@ fn destroy_ofstream(e: &mut Engine, ios: u32) {
 fn close_output_file(e: &mut Engine, stream: u32) {
     if e.call(0x00ac_fb90, &args![stream + 4]).u32() == 0 {
         let base = stream_base(e, stream);
-        fn_00aca4e0(e, Ptr::new(base), 2, 0);
+        e.call(0x00ac_a4e0, &args![base, 2u32, 0u32]);
     }
 }
 
@@ -6673,7 +6667,7 @@ pub fn fut_save_csv_file(e: &mut Engine, path: u32, table: u32) -> u8 {
         let stream = stream.addr();
         let ios = stream + 0x54;
         let name = string_chars(e, path);
-        fn_00acdc90(e, Ptr::new(stream), name, 2, 0x40, 1);
+        e.call(0x00ac_dc90, &args![stream, name, 2u32, 0x40u32, 1u32]);
         if stream_state(e, stream) & 6 != 0 {
             set_last_error_copy(e, 5, path);
             destroy_ofstream(e, ios);
@@ -6698,15 +6692,17 @@ pub fn fut_save_csv_file(e: &mut Engine, path: u32, table: u32) -> u8 {
                 let cell = column
                     .wrapping_mul(0x1c)
                     .wrapping_add(e.mem.u32(cells + 0xc));
-                let out = fn_00ad47f0(e, stream, QUOTE_CHARS_01021184);
-                let out = fn_00ad4ba0(e, out, cell);
-                fn_00ad47f0(e, out, QUOTE_CHARS_01021184);
+                let out = e
+                    .call(0x00ad_47f0, &args![stream, QUOTE_CHARS_01021184])
+                    .u32();
+                let out = e.call(0x00ad_4ba0, &args![out, cell]).u32();
+                e.call(0x00ad_47f0, &args![out, QUOTE_CHARS_01021184]);
                 if column == count.wrapping_sub(1) {
-                    fn_00ac9df0(e, Ptr::new(stream), 0xa);
-                    fn_00aca3c0(e, Ptr::new(stream));
-                    fn_00aca3c0(e, Ptr::new(stream));
+                    e.call(0x00ac_9df0, &args![stream, 0xau32]);
+                    e.call(0x00ac_a3c0, &args![stream]);
+                    e.call(0x00ac_a3c0, &args![stream]);
                 } else {
-                    fn_00ad47f0(e, stream, COMMA_CHARS_01063CD8);
+                    e.call(0x00ad_47f0, &args![stream, COMMA_CHARS_01063CD8]);
                 }
                 column += 1;
             }
