@@ -158,11 +158,11 @@ pub fn fn_0064eb60(
     kind: u32,
     count: u32,
 ) -> Ptr<BSFaceGenKeyframeMultiple> {
-    fn_0064ea80(e, this.cast(), kind);
+    e.call(0x0064_ea80, &args![this, kind]);
     e.mem.set_u32(this.addr(), MULTIPLE_VTABLE);
     e.set(this, BSFaceGenKeyframeMultiple::pQuantities, 0);
     e.set(this, BSFaceGenKeyframeMultiple::iNumQuantities, 0);
-    bs_face_gen_keyframe_multiple_reset_quantity_array(e, this, count, 1);
+    e.call(0x0064_fc00, &args![this, count, 1u32]);
     this
 }
 
@@ -176,7 +176,7 @@ pub fn bs_face_gen_keyframe_multiple_scalar_deleting_destructor(
 ) -> Ptr<BSFaceGenKeyframeMultiple> {
     // `NV_SPEECH_CHECK` (diagnostic only, reads memory): a keyframe deleted while listed.
     speech_check::deleting(e, this.addr(), flags);
-    fn_0064ed00(e, this);
+    e.call(0x0064_ed00, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -195,16 +195,16 @@ pub fn fn_0064ec10(
     other: u32,
 ) -> Ptr<BSFaceGenKeyframeMultiple> {
     let base = this.addr();
-    fn_0064ea80(e, this.cast(), 0xffff_ffff);
+    e.call(0x0064_ea80, &args![this, 0xffff_ffffu32]);
     e.mem.set_u32(base, MULTIPLE_VTABLE);
     let kind = e.vcall(other, SLOT_GET_TYPE, &[]).u32();
-    bs_face_gen_keyframe_set_type(e, this.cast(), kind);
+    e.call(0x0064_eb00, &args![this, kind]);
     let time = e.vcall(other, SLOT_GET_TIME, &[]).f64();
-    bs_face_gen_keyframe_set_time(e, this.cast(), f32::from_bits(x87_store32(time)));
+    e.call(0x0064_eb30, &args![this, x87_store32(time)]);
     e.set(this, BSFaceGenKeyframeMultiple::pQuantities, 0);
     e.set(this, BSFaceGenKeyframeMultiple::iNumQuantities, 0);
     let count = quantity_count(e, other);
-    bs_face_gen_keyframe_multiple_reset_quantity_array(e, this, count, 1);
+    e.call(0x0064_fc00, &args![this, count, 1u32]);
     let mut i = 0u32;
     while i < e.get(this, BSFaceGenKeyframeMultiple::iNumQuantities) {
         let value = x87_store32(quantity(e, other, i));
@@ -221,8 +221,8 @@ pub fn fn_0064ec10(
 /// the base's destructor body.
 pub fn fn_0064ed00(e: &mut Engine, this: Ptr<BSFaceGenKeyframeMultiple>) {
     e.mem.set_u32(this.addr(), MULTIPLE_VTABLE);
-    bs_face_gen_keyframe_multiple_reset_quantity_array(e, this, 0, 1);
-    fn_0064eae0(e, this.cast());
+    e.call(0x0064_fc00, &args![this, 0u32, 1u32]);
+    e.call(0x0064_eae0, &args![this]);
 }
 
 // Translated from 0064ed60 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -274,7 +274,7 @@ fn add_to_list(e: &mut Engine, this: Ptr<BSFaceGenKeyframeMultiple>, list: u32) 
     let copy = if block == 0 {
         0
     } else {
-        fn_0064ec10(e, Ptr::new(block), base).addr()
+        e.call(0x0064_ec10, &args![block, base]).u32()
     };
     e.with_stack(4, |e, slot| {
         e.mem.set_u32(slot.addr(), copy);
@@ -543,8 +543,8 @@ pub fn bs_face_gen_keyframe_multiple_update_to_target(
     {
         return false;
     }
-    let offset = fn_0064fb10(e);
-    let scale = fn_0064fb50(e);
+    let offset = e.call(0x0064_fb10, &[]).f64();
+    let scale = e.call(0x0064_fb50, &[]).f64();
     let strength = e.vcall(target, SLOT_GET_STRENGTH, &[]).f64();
     let step = x87_mul(
         x87_add(x87_mul(strength, scale), offset),
@@ -676,7 +676,7 @@ pub fn bs_face_gen_keyframe_scalar_deleting_destructor(
     this: Ptr,
     flags: u32,
 ) -> Ptr {
-    fn_0064eae0(e, this);
+    e.call(0x0064_eae0, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -690,7 +690,7 @@ fn new_copy(e: &mut Engine, source: u32) -> u32 {
     if block == 0 {
         0
     } else {
-        fn_0064ec10(e, Ptr::new(block), source).addr()
+        e.call(0x0064_ec10, &args![block, source]).u32()
     }
 }
 
