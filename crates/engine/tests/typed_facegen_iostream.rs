@@ -994,6 +994,9 @@ fn facegen_iostream_constructors() {
             Input::Of(&[0, 2, 8, 4]),
             Input::Of(&[1, 0]),
         ])
+        // With the allocations failing `basic_ios::init` widens through the locale holder that
+        // `ios_base::_Init` could not allocate: a read at address 0, as in the game.
+        .expect_stops(|case| case.word(0) == 2)
         .setup(|e, case| {
             world(e);
             let object = stream_storage(e, 0x50);
