@@ -48,7 +48,7 @@ const PIXEL_DELETE: u32 = TEST + 0x800;
 const PIXEL_VTABLE: u32 = TEST + 0x900;
 
 /// The getters, iterators and steps `0065a970`'s translation calls per morph or vertex.
-const MESH_IGNORED: [u32; 11] = [
+const MESH_IGNORED: [u32; 14] = [
     0x0065_7c00, // the EGM morph set's count
     0x0065_7c20, // its checked element
     0x0065_7bc0, // a morph's vertex count
@@ -60,6 +60,9 @@ const MESH_IGNORED: [u32; 11] = [
     0x0053_4570, // the strided array's read
     0x0045_34f0, // its bounds check (does nothing)
     0x0068_15c0, // the stack point's constructor (a leaf that answers its `this`)
+    0x0065_cf50, // the iterator's post-increment (the step above)
+    0x0065_b390, // the strided array's write (the bounds check above)
+    0x0065_b3e0, // the morph extra data's count
 ];
 
 /// What `0065b410`'s translation calls per morph and channel between its texel sums.
@@ -143,9 +146,6 @@ fn stand_ins(e: &mut Engine) {
     e.register(0x0065_1f70, |e, _| ret(e.mem.u32(LOADED)));
     e.register(0x0065_2040, |e, _| ret(e.mem.u32(LOADED)));
     e.register(0x0040_48e0, |e, _| ret(e.mem.u32(HAS_TEXT)));
-    // The EGM data's constructor and the EGT data's loader: the case's data.
-    e.register(0x0065_9560, |e, _| ret(e.mem.u32(LOADED_DATA)));
-    e.register(0x0065_9780, |e, _| ret(e.mem.u32(LOADED_DATA)));
     // `operator new`, `operator delete`, the game's allocation, `memset`.
     e.register(0x0040_1000, |e, a| ret(e.mem.alloc(a[0].max(1))));
     e.register(0x0040_1030, |e, a| {
@@ -323,6 +323,15 @@ fn mesh_stand_ins(e: &mut Engine) {
         ret(0)
     });
     e.register(0x00a6_73d0, |_, _| ret(0));
+    // The EGM data's block (0x34 bytes) not allocated: its constructor (`00659560`, the face
+    // family's own) reads the file, which no stand-in may replace.
+    e.register(0x0040_1000, |e, a| {
+        ret(if a[0] == 0x34 {
+            0
+        } else {
+            e.mem.alloc(a[0].max(1))
+        })
+    });
 }
 
 #[test]
@@ -342,7 +351,7 @@ fn facegen_head_apply_coordinates() {
         Input::Of(&[0, 1]),
         Input::Of(&[0, 1, 2]),
         Input::Flag,
-        // How the mesh comes: 0 loaded; 1 the data made from its file; 2 no data; 3 no file name;
+        // How the mesh comes: 0 loaded; 1 and 2 no data (its block not allocated); 3 no file name;
         // 4 no mesh data; 5 no coordinates; 6 the default coordinates; 7 no vertices.
         Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7]),
         // The geometry's data test and keep flags: marked, not marked twice.
@@ -482,6 +491,8 @@ fn egt(
 }
 
 fn tint_stand_ins(e: &mut Engine) {
+    // The EGT data's loader: the case's data.
+    e.register(0x0065_9780, |e, _| ret(e.mem.u32(LOADED_DATA)));
     // The iterator's start: two zero words.
     e.register(0x0065_db40, |e, a| {
         e.mem.set_u32(a[0], 0);
