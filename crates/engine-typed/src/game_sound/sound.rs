@@ -144,6 +144,20 @@ const FOURCC_WAV: u32 = 0x0056_4157;
 const FMT: u32 = 0x2074_6d66;
 const DATA: u32 = 0x6174_6164;
 const SMPL: u32 = 0x6c70_6d73;
+/// `BSGameSound::Prepare`; the messages when `CreateSoundBuffer` fails (a multi-channel 3D
+/// sound, a buffer too small, `0x887800b4`); the 3D buffer's distance and the start coordinate
+/// (`float`s), `FLT_MAX`; the effect's GUID and interface, and its parameters' sources.
+const GAME_SOUND_PREPARE: u32 = 0x00ae_9de0;
+const MULTI_CHANNEL_3D: u32 = 0x010a_3e10;
+const TOO_SMALL: u32 = 0x010a_3dd0;
+const DSERR_BUFFERTOOSMALL: u32 = 0x8878_00b4;
+const START_COORDINATE: u32 = 0x010a_3dc8;
+const FLT_MAX: u32 = 0x0101_6970;
+const EFFECT_GUID: u32 = 0x0110_0ff4;
+const IID_EFFECT_PARAMETERS: u32 = 0x0110_0fc4;
+const EFFECT_FIRST: u32 = 0x011f_7158;
+const EFFECT_WIDE: u32 = 0x0103_0020;
+const EFFECT_MIDDLE: u32 = 0x010a_3dc4;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -185,6 +199,9 @@ const POSITION: u32 = 0x218;
 const POSITION_SET: u32 = 0x224;
 /// The `DSBUFFERDESC` (0x24 bytes).
 const BUFFER_DESC: u32 = 0x1a4;
+/// The effect's parameters (five `float`s) and its object.
+const EFFECT_PARAMETERS: u32 = 0x1f0;
+const EFFECT: u32 = 0x208;
 /// The reverb buffer's effect object and the sound's own environment.
 const REVERB_EFFECT: u32 = 0x1e0;
 const ENVIRONMENT_TYPE: u32 = 0x154;
@@ -1962,6 +1979,217 @@ fn tail_padding<R: Real>(
     fistp_chop64(amount) as u32
 }
 
+fn failed(e: &mut Engine, this: Ptr) -> bool {
+    opened(e, this, 0) as u8 != 0
+}
+
+/// Frees the sample data, when there is any, and clears the word.
+fn free_samples(e: &mut Engine, this: Ptr) {
+    let data = field(e, this, SAMPLE_DATA);
+    if data != 0 {
+        free(e, data);
+        set_field(e, this, SAMPLE_DATA, 0);
+    }
+}
+
+// Typed from 00aec530
+/// `Prepare` (slot `0x28`): without a device it fails. A 3D sound gets distance attenuation
+/// 10000. Sample data goes to a new buffer ([`prepare_buffer`]); a sound of 150 ms or more adds
+/// the reverb buffer, type bit 0x80000 the effect ([`prepare_effect`]), and `BSGameSound`'s
+/// `Prepare` answers. Every failure answers `AL` of the failed opened step.
+pub fn prepare(e: &mut Engine, this: Ptr) -> bool {
+    if field(e, this, DIRECT_SOUND) == 0 {
+        return failed(e, this);
+    }
+    let format = field(e, this, WAVE_FORMAT);
+    let bytes_per_sample = (i32::from(e.mem.u16(format + 0xe)) / 8) as u32;
+    if is_3d(e, this) {
+        e.mem.set_u16(this.addr() + DISTANCE_ATTENUATION, 10000);
+    }
+    if field(e, this, SAMPLE_DATA) != 0 && !prepare_buffer(e, this, bytes_per_sample) {
+        return failed(e, this);
+    }
+    if field(e, this, DURATION) as i32 >= 0x96 {
+        typed_call!(FAMILY, 0x00af_1430, add_second_buffer(e, this));
+    }
+    if field(e, this, SOUND_TYPE_FLAGS) & 0x8_0000 != 0 {
+        prepare_effect(e, this);
+    }
+    e.call(GAME_SOUND_PREPARE, &args![this]).bool()
+}
+
+/// The buffer: a streaming sound is split first ([`prepare_stream`]); a short sound (below
+/// 150 ms) that loops or streams drops buffer flag 0x200. The buffer is made (a failure prints
+/// the multi-channel 3D or the too-small message and frees the data), its
+/// `IDirectSoundBuffer8` asked for and, for a 3D sound, its 3D buffer set up (the far distance,
+/// the start position through slot `0x50`, `FLT_MAX` away, the made buffer silent). Locked, it
+/// gets the stream's intro (state 1 when the intro is longer than the buffer, else 2) or all the
+/// data; then the data is freed and the volume applied. False when the open fails.
+fn prepare_buffer(e: &mut Engine, this: Ptr, bytes_per_sample: u32) -> bool {
+    if is_streaming(e, this) {
+        prepare_stream(e, this, bytes_per_sample);
+    }
+    if (field(e, this, DURATION) as i32) < 0x96 && loops_or_streams(e, this) {
+        let flags = field(e, this, BUFFER_FLAGS) & !0x200;
+        set_field(e, this, BUFFER_FLAGS, flags);
+    }
+    let base = this.addr();
+    let created = com(
+        e,
+        this,
+        DIRECT_SOUND,
+        0xc,
+        &[base + BUFFER_DESC, base + CREATED_BUFFER, 0],
+    );
+    if (created as i32) < 0 {
+        let channels = e.mem.u16(field(e, this, WAVE_FORMAT) + 2);
+        if field(e, this, SOUND_TYPE_FLAGS) & 2 != 0 && channels > 1 {
+            e.call(
+                PRINT,
+                &args![MULTI_CHANNEL_3D, u32::from(channels), base + FILENAME],
+            );
+        } else if created == DSERR_BUFFERTOOSMALL {
+            e.call(PRINT, &args![TOO_SMALL, base + FILENAME]);
+        }
+        free_samples(e, this);
+        return false;
+    }
+    com(e, this, CREATED_BUFFER, 0, &[IID_BUFFER_8, base + BUFFER]);
+    if field(e, this, BUFFER) != 0 && field(e, this, SOUND_TYPE_FLAGS) & 2 != 0 {
+        com(e, this, BUFFER, 0, &[IID_3D_BUFFER, base + BUFFER_3D]);
+        let distance = quiet(e, FAR_DISTANCE);
+        com(e, this, BUFFER_3D, SET_MIN_DISTANCE, &[distance, 1]);
+        let coordinate = quiet(e, START_COORDINATE);
+        e.vcall(base, 0x50, &[coordinate, coordinate, coordinate]);
+        let far = quiet(e, FLT_MAX);
+        set_field(e, this, DISTANCE_TO_LISTENER, far);
+        com(e, this, CREATED_BUFFER, SET_VOLUME, &[SILENT as u32]);
+    }
+    let locked = e.with_stack(8, |e, locals| {
+        let region = locals.addr();
+        let region_bytes = region + 4;
+        let bytes = field(e, this, DATA_BYTES);
+        let result = com(
+            e,
+            this,
+            BUFFER,
+            LOCK,
+            &[0, bytes, region, region_bytes, 0, 0, 0],
+        );
+        if (result as i32) < 0 {
+            return false;
+        }
+        let target = e.mem.u32(region);
+        let stream = field(e, this, STREAM);
+        let intro_block = if stream != 0 {
+            e.mem.u32(stream + 0x18)
+        } else {
+            0
+        };
+        if is_streaming(e, this) && stream != 0 && intro_block != 0 {
+            let intro = e.mem.u32(stream + 8);
+            if intro > bytes {
+                e.call(MEMCPY, &args![target, intro_block, bytes]);
+                e.mem.set_u32(stream + 4, bytes);
+                e.mem.set_u32(stream, 1);
+            } else {
+                e.call(MEMCPY, &args![target, intro_block, intro]);
+                e.mem.set_u32(stream + 4, 0);
+                e.mem.set_u32(stream + 0x14, intro);
+                e.mem.set_u32(stream, 2);
+            }
+        } else {
+            let data = field(e, this, SAMPLE_DATA);
+            e.call(MEMCPY, &args![target, data, bytes]);
+        }
+        let pointer = e.mem.u32(region);
+        let length = e.mem.u32(region_bytes);
+        com(e, this, BUFFER, UNLOCK, &[pointer, length, 0, 0]);
+        true
+    });
+    if !locked {
+        return false;
+    }
+    free_samples(e, this);
+    apply_volume(e, this);
+    true
+}
+
+/// The streaming split: a 0x24-byte state with the intro (`loop start * bps` bytes), the loop
+/// (the rest) and the tail (`size - loop end * bps`, then 0x400 zero bytes) copied out of the
+/// sample data into their own blocks; the buffer becomes half a second.
+fn prepare_stream(e: &mut Engine, this: Ptr, bytes_per_sample: u32) {
+    const EXTRA: u32 = 0x400;
+    let stream = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x24u32]).u32();
+    set_field(e, this, STREAM, stream);
+    let size = field(e, this, DATA_BYTES);
+    let intro = field(e, this, LOOP_START).wrapping_mul(bytes_per_sample);
+    let tail = size.wrapping_sub(field(e, this, LOOP_END).wrapping_mul(bytes_per_sample));
+    let middle = size.wrapping_sub(intro.wrapping_add(tail));
+    let sizes = [intro, middle, tail];
+    for (word, value) in [8, 0xc, 0x10].into_iter().zip(sizes) {
+        e.mem.set_u32(stream + word, value);
+    }
+    let half_second = e.mem.u32(field(e, this, WAVE_FORMAT) + 8) >> 1;
+    set_field(e, this, DATA_BYTES, half_second);
+    set_field(e, this, BUFFER_BYTES, half_second);
+    for word in [0x14, 0, 4] {
+        e.mem.set_u32(stream + word, 0);
+    }
+    let blocks = [0x18, 0x1c, 0x20];
+    for (block, bytes) in blocks
+        .into_iter()
+        .zip([intro, middle, tail.wrapping_add(EXTRA)])
+    {
+        let memory = e.call(ALLOCATE, &args![MEMORY_MANAGER, bytes]).u32();
+        e.mem.set_u32(stream + block, memory);
+    }
+    let mut source = field(e, this, SAMPLE_DATA);
+    for (block, bytes) in blocks.into_iter().zip(sizes) {
+        let target = e.mem.u32(stream + block);
+        e.call(MEMCPY, &args![target, source, bytes]);
+        source = source.wrapping_add(bytes);
+    }
+    let tail_end = e.mem.u32(stream + 0x20).wrapping_add(tail);
+    e.call(MEMSET, &args![tail_end, 0u32, EXTRA]);
+    e.mem.set_u32(stream + 0x10, tail.wrapping_add(EXTRA));
+}
+
+/// The effect: `SetFX` with one effect, then its parameters object (`+0x208`) gets the five
+/// `float`s (the one at `011f7158`, 0, and those at `01030020`, `010a3dc4`, `01030020`).
+fn prepare_effect(e: &mut Engine, this: Ptr) {
+    let base = this.addr();
+    e.with_stack(0x28, |e, locals| {
+        let description = locals.addr();
+        for (word, value) in [(0, 0x20), (4, 0), (0x18, 0), (0x1c, 0)] {
+            e.mem.set_u32(description + word, value);
+        }
+        copy_guid(e, description + 8, EFFECT_GUID);
+        com(e, this, BUFFER, 0x54, &[1, description, description + 0x20]);
+    });
+    let found = com(
+        e,
+        this,
+        BUFFER,
+        0x5c,
+        &[EFFECT_GUID, 0, IID_EFFECT_PARAMETERS, base + EFFECT],
+    );
+    if (found as i32) < 0 {
+        return;
+    }
+    let parameters = [
+        quiet(e, EFFECT_FIRST),
+        0,
+        quiet(e, EFFECT_WIDE),
+        quiet(e, EFFECT_MIDDLE),
+        quiet(e, EFFECT_WIDE),
+    ];
+    for (word, value) in [0, 4, 8, 0xc, 0x10].into_iter().zip(parameters) {
+        set_field(e, this, EFFECT_PARAMETERS + word, value);
+    }
+    com(e, this, EFFECT, 0xc, &[base + EFFECT_PARAMETERS]);
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -2000,5 +2228,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_2230, close_callback(u32) -> i32),
         entry!(0x00af_1430, add_second_buffer(Ptr) -> u8),
         entry!(0x00ae_b270, open(Ptr) -> u32),
+        entry!(0x00ae_c530, prepare(Ptr) -> bool),
     ]
 }

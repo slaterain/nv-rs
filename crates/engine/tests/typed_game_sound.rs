@@ -1479,3 +1479,118 @@ fn game_sound_00aeb270() {
         .run()
         .assert_same();
 }
+
+#[test]
+fn game_sound_00aec530() {
+    Diff::new(entry!(0x00aec530, game_sound::sound::prepare(Ptr) -> bool))
+        .family(&game_sound::GAME_SOUND)
+        .inputs(&[
+            Input::Of(&[
+                0,
+                2,
+                0x10,
+                0x0200_0000,
+                0x0200_0002,
+                0x0008_0000,
+                0x0008_0012,
+            ]),
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[0, 0x8878_00b4, 0x8000_4005]),
+            Input::Of(&[1, 2]),
+            Input::Flag,
+            Input::Flag,
+            Input::Of(&[0x20, 0x200]),
+            Input::Of(&[0x10, 0x20]),
+            Input::Of(&[0, 0x8000_4005]),
+        ])
+        // A made buffer whose `IDirectSoundBuffer8` comes back null is locked anyway: the exe
+        // reads the vtable at 0.
+        .expect_stops(|case| {
+            case.word(1) != 0 && case.word(2) != 0 && case.word(3) == 0 && case.word(5) != 0
+        })
+        .setup(|e, case| {
+            world(e);
+            teardown(e);
+            sound_constants(e);
+            e.map(0x0103_0000, 0x1000);
+            e.map(0x0110_0000, 0x2000);
+            e.mem.set_u32(0x010a_3dc8, 2.5f32.to_bits());
+            e.mem.set_u32(0x0101_6970, f32::MAX.to_bits());
+            e.mem.set_u32(0x011f_7158, 0.75f32.to_bits());
+            e.mem.set_u32(0x0103_0020, 0.25f32.to_bits());
+            e.mem.set_u32(0x010a_3dc4, (-3.0f32).to_bits());
+            for i in 0..4 {
+                e.mem.set_u32(0x0110_0ff4 + 4 * i, 0x4444_0000 + i);
+            }
+            e.mem.set_u32(SOUND, VTABLE);
+            e.mem.set_u32(SOUND + 8, case.word(0));
+            if case.word(1) != 0 {
+                e.mem.set_u32(SOUND + 0x198, DEVICE);
+            }
+            if case.word(2) != 0 {
+                e.mem.set_u32(SOUND + 0x1c8, DATA);
+            }
+            // A buffer from before (a sound without data keeps it; a new one replaces it).
+            e.mem.set_u32(SOUND + 0x19c, BUFFER);
+            let format = PAGE + 0x7a00;
+            e.mem.set_u32(SOUND + 0x1b4, format);
+            e.mem.set_u16(format + 2, case.word(4) as u16);
+            e.mem.set_u32(format + 8, 0x60);
+            e.mem.set_u16(format + 0xe, 16);
+            e.mem.set_u32(SOUND + 0x14, case.word(7));
+            e.mem.set_u32(SOUND + 0x1dc, 0x100);
+            e.mem.set_u32(SOUND + 0x1a8, 0x2b0);
+            e.mem.set_u32(SOUND + 0x174, case.word(8));
+            e.mem.set_u32(SOUND + 0x178, 0x60);
+            e.mem.set_u32(SOUND + 0x24, 0.5f32.to_bits());
+            e.mem.set_u32(ANSWERS + 0x60, case.word(0) & 2);
+            e.mem.set_u32(ANSWERS + 0x88, case.word(3));
+            e.mem
+                .set_u32(ANSWERS + 0x8c, if case.word(5) != 0 { 0 } else { BUFFER });
+            e.mem.set_u32(
+                ANSWERS + 0x2c,
+                if case.word(6) != 0 { 0x8000_4005 } else { 0 },
+            );
+            e.mem.set_u32(ANSWERS + 0x90, case.word(9));
+            e.register(0x00ae_9cf0, |e, _| ret(e.mem.u32(ANSWERS + 0x60)));
+            e.register(0x00ae_9d10, |_, _| ret(0));
+            e.register(STUBS + 0xc, |e, a| {
+                if a[0] != DEVICE {
+                    return ret(0);
+                }
+                e.mem.set_u32(a[2], PAGE + 0x1300);
+                ret(e.mem.u32(ANSWERS + 0x88))
+            });
+            e.mem.set_u32(PAGE + 0x1300, VTABLE);
+            e.register(STUBS, |e, a| {
+                let object = if a[1] == 0x0110_0f94 {
+                    e.mem.u32(ANSWERS + 0x8c)
+                } else {
+                    SECOND_BUFFER
+                };
+                e.mem.set_u32(a[2], object);
+                ret(0)
+            });
+            for slot in [0x3cu32, 0x44, 0x54] {
+                e.register(STUBS + slot, |_, _| ret(0));
+            }
+            e.register(STUBS + 0x5c, |e, a| {
+                e.mem.set_u32(a[4], PAGE + 0x1300);
+                ret(e.mem.u32(ANSWERS + 0x90))
+            });
+            e.mem.set_u32(ANSWERS + 0x5c, 0);
+            e.map(0x0400_0000, 0x0001_0000);
+            e.register(0x00aa_3e40, |e, _| {
+                let n = e.mem.u32(ANSWERS + 0x5c);
+                e.mem.set_u32(ANSWERS + 0x5c, n + 1);
+                ret(0x0400_0000 + 0x1000 * n)
+            });
+            e.register(0x00ae_9c50, |_, a| ret(a[1]));
+            e.register(0x00ae_9de0, |_, _| ret(1));
+            e.register(0x005b_5e40, |_, _| ret(0));
+            vec![SOUND]
+        })
+        .run()
+        .assert_same();
+}
