@@ -116,6 +116,7 @@ pub mod motion;
 pub mod objects;
 pub mod shapes;
 pub mod solver;
+pub mod transform_shape;
 pub mod triangle_shape;
 pub mod unary_action;
 pub mod velocity_constraint_motor;
@@ -124,6 +125,7 @@ pub mod wheel_constraint;
 pub mod wind_listener;
 pub mod world;
 pub mod world_m;
+pub mod world_object;
 
 /// This family's bit: what each `typed_call!` of it names.
 pub const FAMILY: FamilyId = FamilyId::new(49);
@@ -604,6 +606,25 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00cb_0780, height_field_bv_tree::kill_cinfo(Ptr, u32)),
         entry!(0x00cb_0820, height_field_bv_tree::init(Ptr, u32)),
         entry!(0x00cb_09b0, height_field_bv_tree::get_viewer_strings(Ptr, u32)),
+        entry!(0x00c8_bed0, transform_shape::destructor(Ptr)),
+        entry!(0x00c8_bf40, transform_shape::is_equal(Ptr, Ptr) -> u8),
+        entry!(0x00c8_bf50, transform_shape::matrix3_renormalize(Ptr)),
+        entry!(0x00c8_c020, transform_shape::endian(u32)),
+        entry!(0x00c8_c090, transform_shape::allocate_and_construct() -> Ptr),
+        entry!(0x00c8_c130, transform_shape::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_c1e0, transform_shape::load_binary(Ptr, u32)),
+        entry!(0x00c8_c260, transform_shape::save_binary(Ptr, u32)),
+        entry!(0x00c8_c330, transform_shape::link_object(Ptr, u32)),
+        entry!(0x00c8_c390, transform_shape::register_streamables(Ptr, u32) -> u8),
+        entry!(0x00c8_c3d0, transform_shape::can_share(Ptr, u32) -> u8),
+        entry!(0x00c8_c410, transform_shape::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_c4d0, transform_shape::create_clone(Ptr, u32) -> Ptr),
+        entry!(0x00c8_c5b0, transform_shape::init(Ptr, u32)),
+        entry!(0x00c8_c770, transform_shape::release_child(Ptr)),
+        entry!(0x00c8_c810, transform_shape::link(Ptr, u32)),
+        entry!(0x00c8_c860, transform_shape::build_display_geometry(Ptr, u32, u32)),
+        entry!(0x00c8_ca60, transform_shape::create_cinfo(Ptr, Ptr) -> u32),
+        entry!(0x00c8_cb20, transform_shape::get_viewer_strings(Ptr, u32)),
         entry!(0x00cc_a8d0, triangle_shape::destructor(Ptr)),
         entry!(0x00cc_a940, triangle_shape::get_rtti() -> u32),
         entry!(0x00cc_a950, triangle_shape::construct(Ptr) -> Ptr),
@@ -647,6 +668,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00c9_e610, water_phantom::phantom_enter_event(u32, u32, u32, u32)),
         entry!(0x00c9_e670, water_phantom::phantom_leave_event(u32, u32, u32)),
         entry!(0x00c9_e700, water_phantom::cast_ray_with_collector(u32, u32, u32, u32)),
+        entry!(0x00c8_5790, world_object::destruct(Ptr)),
+        entry!(0x00c8_5800, world_object::is_equal(Ptr, u32) -> u8),
+        entry!(0x00c8_5810, world_object::add(Ptr, u32) -> bool),
+        entry!(0x00c8_5880, world_object::copy_cinfo(Ptr, u32)),
+        entry!(0x00c8_5900, world_object::copy_members(Ptr, u32, u32)),
+        entry!(0x00c8_59e0, world_object::link_object(Ptr, u32)),
+        entry!(0x00c8_5ac0, world_object::register_streamables(Ptr, u32) -> u32),
+        entry!(0x00c8_5b00, world_object::release_linked(Ptr)),
+        entry!(0x00c8_5ba0, world_object::link(Ptr, u32)),
+        entry!(0x00c8_5c10, world_object::set_av_object(Ptr, u32, u32)),
+        entry!(0x00c8_5c80, world_object::get_av_object(Ptr, u32) -> u32),
+        entry!(0x00c8_5ce0, world_object::set_filter_group(Ptr, u32)),
+        entry!(0x00c8_5d20, world_object::set_filter_flag(Ptr, u32)),
+        entry!(0x00c8_5d70, world_object::create_display_geometry(Ptr, u32) -> u32),
+        entry!(0x00c8_5ec0, world_object::destroy_display_geometry(Ptr)),
+        entry!(0x00c8_5f20, world_object::load_binary(Ptr, Ptr)),
+        entry!(0x00c8_6060, world_object::save_binary(Ptr, Ptr)),
+        entry!(0x00c8_6190, world_object::get_viewer_strings(Ptr, u32)),
         entry!(0x00c9_9fe0, world_m::get_rtti() -> u32),
         entry!(0x00c9_9ff0, world_m::construct(Ptr, u32, u32, u32) -> Ptr),
         entry!(0x00c9_a040, world_m::scalar_deleting_destructor(Ptr, u32) -> Ptr),
