@@ -1331,7 +1331,7 @@ fn fn_00704690_diff() {
         0x0070_4690,
         interface::interface_cpp::fn_00704690(u32)
     ))
-    .in_arena(&[Arg::Word], CALLEES, &[])
+    .in_arena(&[Arg::Word], CALLEES, &[0x007b_7890])
     .run()
     .assert_same();
 }
@@ -5152,6 +5152,17 @@ const ALLOCATOR_VARIANTS: [u32; 2] = [0, 1];
 fn put_allocator(e: &mut Engine, variant: u32) {
     if variant == 1 {
         e.register_double(0x0040_1000, |_, _| Ret::default());
+    } else {
+        // A block of mapped memory per request: the arena stand-in's answer is a small number,
+        // and a menu constructor writes its whole 0x4014 bytes at the block it is given.
+        const BLOCK: u32 = 0x0600_0000;
+        e.map(BLOCK, 0x10_0000);
+        let next = std::cell::Cell::new(BLOCK);
+        e.register_double(0x0040_1000, move |_, words| {
+            let at = next.get();
+            next.set(at + (words[0].wrapping_add(0xf) & !0xf));
+            at.into_ret()
+        });
     }
 }
 
@@ -6720,6 +6731,7 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
         (0x0079_d330, "interface"),
+        (0x007b_800e, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),
         (0x0040_686d, "magic"),
@@ -11891,7 +11903,7 @@ fn ranges_fn_007002d0_diff() {
     Diff::new(
         engine_core::entry!(0x0070_02d0, interface::interface_ranges::fn_007002d0(Ptr) -> Ptr),
     )
-    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[])
+    .in_arena(&[Arg::Ptr], RANGES_CALLEES, &[0x0070_0560])
     .run()
     .assert_same();
 }

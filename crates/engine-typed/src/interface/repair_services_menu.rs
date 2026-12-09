@@ -1,5 +1,4 @@
-//! The repair services menu (`fallout/interface/menus/repairservicesmenu.cpp` in
-//! engine-fallout-interface) native: the menu's constructor, class, destructor, creation, close,
+//! The repair services menu (engine-fallout-interface's `repairservicesmenu`) native: the menu's constructor, class, destructor, creation, close,
 //! the list's filter, init, compare and repair-all callbacks, the click, enter and leave handlers,
 //! the item repair and the per-frame update.
 //!
@@ -39,10 +38,10 @@ const SERVICES_MENU: u32 = 0x011d_a7f0;
 const REPAIR_VENDOR: u32 = 0x011d_a7f4;
 /// The trait ids the constructor looks up with `"_Title"`, `"_Value"`, `"_RepairCost"` and
 /// `"_CanRepair"`.
-const TITLE_TRAIT_011DA7E0: u32 = 0x011d_a7e0;
-const VALUE_TRAIT_011DA7E8: u32 = 0x011d_a7e8;
-const REPAIR_COST_TRAIT_011DA7E4: u32 = 0x011d_a7e4;
-const CAN_REPAIR_TRAIT_011DA7DC: u32 = 0x011d_a7dc;
+const TITLE_TRAIT: u32 = 0x011d_a7e0;
+const VALUE_TRAIT: u32 = 0x011d_a7e8;
+const REPAIR_COST_TRAIT: u32 = 0x011d_a7e4;
+const CAN_REPAIR_TRAIT: u32 = 0x011d_a7dc;
 /// The menu's vtable and class number.
 const SERVICES_MENU_VTABLE: u32 = 0x0107_5db4;
 const SERVICES_MENU_CLASS: u32 = 0x422;
@@ -94,7 +93,7 @@ const PRINT_MESSAGE: u32 = 0x005b_5e40;
 /// (`007314c0`, `RET 0xc`), the fill from an inventory (`00719ef0`, `RET 0x18`).
 const LIST_BOX_CURRENT_ITEM: u32 = 0x007a_1910;
 const LIST_BOX_FOR_EACH: u32 = 0x0073_14c0;
-const LIST_BOX_FILL_00719EF0: u32 = 0x0071_9ef0;
+const LIST_BOX_FILL: u32 = 0x0071_9ef0;
 /// `ItemChange` methods (`thiscall`): `GetItemHealth` (`RET 4`, `ST0`), `GetWorn` (`RET 4`),
 /// `HasModEffectActive` (`RET 4`), `GetIconOne` (`RET 4`), `GetScript` (`004bde40`), the
 /// extra data lists (`00559450`), `006317a0` (`RET 4`: a tile list's element), `005ae3d0`
@@ -104,15 +103,15 @@ const GET_WORN: u32 = 0x004b_ddd0;
 const HAS_MOD_EFFECT_ACTIVE: u32 = 0x004b_da70;
 const GET_ICON_ONE: u32 = 0x004b_e200;
 const GET_SCRIPT: u32 = 0x004b_de40;
-const LIST_APPEND_005AE3D0: u32 = 0x005a_e3d0;
-const LIST_REMOVE_00905330: u32 = 0x0090_5330;
-/// `ExtraDataList` methods (see `repairmenu.cpp`'s `RepairItem`).
+const LIST_APPEND: u32 = 0x005a_e3d0;
+const LIST_REMOVE: u32 = 0x0090_5330;
+/// `ExtraDataList` methods (see the repair item's code).
 const EXTRA_LIST_CONSTRUCT: u32 = 0x0041_0360;
 const EXTRA_DUPLICATE_FOR_CONTAINER: u32 = 0x0041_2380;
 const EXTRA_SET_COUNT: u32 = 0x0041_9ad0;
 const EXTRA_SET_HEALTH: u32 = 0x0041_9970;
 const EXTRA_GET_COUNT: u32 = 0x0041_8770;
-const EXTRA_00419F80: u32 = 0x0041_9f80;
+const EXTRA_DELETE: u32 = 0x0041_9f80;
 const EXTRA_COMPARE_FOR_CONTAINER: u32 = 0x0041_26c0;
 const ALLOCATE: u32 = 0x0040_1000;
 /// Form and actor functions: the type (`00401170`), `TESValueForm::GetFormValue` (`cdecl`),
@@ -138,11 +137,11 @@ const IS_GOLD: u32 = 0x0048_1f10;
 const GET_FORM_AS_HEALTH_FORM: u32 = 0x0048_72e0;
 const HEALTH_FORM_GET_FORM_HEALTH: u32 = 0x0048_73d0;
 const WEAPON_GET_FORM_HEALTH: u32 = 0x004b_cf00;
-const ARMOR_004BE060: u32 = 0x004b_e060;
+const ARMOR_RATING: u32 = 0x004b_e060;
 const CALC_ARMOR_RATING: u32 = 0x0064_6360;
 const CALC_WEAPON_DAMAGE_FOR_DISPLAY: u32 = 0x0064_50f0;
-const ROUND_004BD510: u32 = 0x004b_d510;
-const FLOAT_PAIR_00404010: u32 = 0x0040_4010;
+const ROUND_FLOAT: u32 = 0x004b_d510;
+const FLOAT_MAX: u32 = 0x0040_4010;
 const FTOL2: u32 = 0x00ec_62c0;
 const RT_DYNAMIC_CAST: u32 = 0x00ec_43fb;
 const GET_INVENTORY_CHANGES: u32 = 0x004b_f220;
@@ -157,7 +156,7 @@ const SOUND_HANDLE_PLAY: u32 = 0x00ad_8830;
 const FORMAT: u32 = 0x0040_6d00;
 const COPY: u32 = 0x0040_6d30;
 const APPEND: u32 = 0x0040_6d50;
-const STRINGS_00408B20: u32 = 0x0040_8b20;
+const STRINGS_COMPARE: u32 = 0x0040_8b20;
 
 /// `"_Title"`, `"_Value"`, `"_RepairCost"`, `"_CanRepair"`, the menu file, the null vendor
 /// error, the creation failure message, the list template, two child names,
@@ -170,19 +169,19 @@ const CAN_REPAIR_TEXT: u32 = 0x0107_5d94;
 const MENU_FILE_TEXT: u32 = 0x0107_5e9c;
 const CREATION_FAILED_TEXT: u32 = 0x0107_5e40;
 const LIST_TEMPLATE_TEXT: u32 = 0x0107_5e28;
-const CHILD_01075E14: u32 = 0x0107_5e14;
-const CHILD_01075DFC: u32 = 0x0107_5dfc;
+const CHILD_TILE_A: u32 = 0x0107_5e14;
+const CHILD_TILE_B: u32 = 0x0107_5dfc;
 const REPAIR_SOUND_TEXT: u32 = 0x0107_5d38;
-const FAIL_SOUND_01073A94: u32 = 0x0107_3a94;
+const FAIL_SOUND: u32 = 0x0107_3a94;
 const PERCENT_TEXT: u32 = 0x0101_2320;
-const PERCENT_FORMAT_010734B0: u32 = 0x0107_34b0;
+const PERCENT_FORMAT: u32 = 0x0107_34b0;
 const ENGLISH_TEXT: u32 = 0x0101_8348;
 const DASHES_TEXT: u32 = 0x0104_7008;
-const GOLD_CAP_FORMAT_01075F34: u32 = 0x0107_5f34;
-const GOLD_FORMAT_01070854: u32 = 0x0107_0854;
+const GOLD_CAP_FORMAT: u32 = 0x0107_5f34;
+const GOLD_FORMAT: u32 = 0x0107_0854;
 /// The RTTI descriptors of the weapon cast (`01183108` to `01183998`).
-const RTTI_01183108: u32 = 0x0118_3108;
-const RTTI_01183998: u32 = 0x0118_3998;
+const RTTI_SOURCE: u32 = 0x0118_3108;
+const RTTI_WEAPON: u32 = 0x0118_3998;
 /// `double`s: `0.0`, `0.5`, `0.6`, `10.0`, `100.0`, `255.0`; `float`s: `128.0`, `255.0`, the
 /// rounding step `01017d00`.
 const ZERO_DOUBLE: u32 = 0x0101_2060;
@@ -195,32 +194,32 @@ const STACKING_TYPE_ONE: u32 = 0x0107_04f0;
 const STACKING_TYPE_TWO: u32 = 0x0107_04e8;
 const HALF_ALPHA_FLOAT: u32 = 0x0101_e704;
 const FULL_ALPHA_FLOAT: u32 = 0x0102_3cd8;
-const ROUND_STEP_01017D00: u32 = 0x0101_7d00;
+const ROUND_STEP: u32 = 0x0101_7d00;
 /// The game settings the menu shows or reads.
-const SETTING_011C3CB4: u32 = 0x011c_3cb4;
-const SETTING_011D32B8: u32 = 0x011d_32b8;
-const SETTING_011D37D4: u32 = 0x011d_37d4;
-const SETTING_011D4DA4: u32 = 0x011d_4da4;
-const SETTING_011D1F2C: u32 = 0x011d_1f2c;
-const SETTING_011D35C4: u32 = 0x011d_35c4;
-const SETTING_011D2C7C: u32 = 0x011d_2c7c;
-const SETTING_011D396C: u32 = 0x011d_396c;
-const SETTING_011D20C4: u32 = 0x011d_20c4;
-const SETTING_011D0FF0: u32 = 0x011d_0ff0;
-const SETTING_011D018C: u32 = 0x011d_018c;
-const SETTING_011D4EE8: u32 = 0x011d_4ee8;
-const SETTING_011D3CF4: u32 = 0x011d_3cf4;
-const SETTING_011D3A08: u32 = 0x011d_3a08;
-const SETTING_011D25B0: u32 = 0x011d_25b0;
-const SETTING_011D4030: u32 = 0x011d_4030;
-const SETTING_011D4780: u32 = 0x011d_4780;
+const LANGUAGE_SETTING: u32 = 0x011c_3cb4;
+const TITLE_SETTING_A: u32 = 0x011d_32b8;
+const TITLE_SETTING_B: u32 = 0x011d_37d4;
+const CONDITION_TITLE_SETTING: u32 = 0x011d_4da4;
+const TILE_5C_TITLE_SETTING: u32 = 0x011d_1f2c;
+const TILE_64_TITLE_SETTING: u32 = 0x011d_35c4;
+const WEAPON_TITLE_SETTING: u32 = 0x011d_2c7c;
+const DAMAGED_ARMOR_TITLE_SETTING: u32 = 0x011d_396c;
+const ARMOR_TITLE_SETTING: u32 = 0x011d_20c4;
+const VENDOR_SKILL_LOW_SETTING: u32 = 0x011d_0ff0;
+const VENDOR_SKILL_HIGH_SETTING: u32 = 0x011d_018c;
+const VENDOR_LIMIT_FORMAT_SETTING: u32 = 0x011d_4ee8;
+const COST_FORMAT_SETTING: u32 = 0x011d_3cf4;
+const GOLD_CAP_SETTING: u32 = 0x011d_3a08;
+const CAPS_LABEL_SETTING: u32 = 0x011d_25b0;
+const SKILL_LABEL_SETTING: u32 = 0x011d_4030;
+const TOTAL_FORMAT_SETTING: u32 = 0x011d_4780;
 
 /// `InitFunc`'s, `FilterFunc`'s, the compare function's and `RepairAllFunc`'s addresses,
 /// as the code passes them.
-const INIT_FUNC_007B7920: u32 = 0x007b_7920;
-const FILTER_FUNC_007B7B40: u32 = 0x007b_7b40;
-const COMPARE_007B7C40: u32 = 0x007b_7c40;
-const REPAIR_ALL_FUNC_007B82C0: u32 = 0x007b_82c0;
+const INIT_FUNC: u32 = 0x007b_7920;
+const FILTER_FUNC: u32 = 0x007b_7b40;
+const REPAIR_COMPARE: u32 = 0x007b_7c40;
+const REPAIR_ALL_FUNC: u32 = 0x007b_82c0;
 
 /// The open menu.
 fn services_me(e: &Engine) -> u32 {
@@ -297,10 +296,10 @@ pub fn repair_services_menu_repair_services_menu(e: &mut Engine, this: Ptr) -> P
         &args![this.addr().wrapping_add(REPAIR_LIST)],
     );
     for (name, slot) in [
-        (TITLE_TEXT, TITLE_TRAIT_011DA7E0),
-        (VALUE_TEXT, VALUE_TRAIT_011DA7E8),
-        (REPAIR_COST_TEXT, REPAIR_COST_TRAIT_011DA7E4),
-        (CAN_REPAIR_TEXT, CAN_REPAIR_TRAIT_011DA7DC),
+        (TITLE_TEXT, TITLE_TRAIT),
+        (VALUE_TEXT, VALUE_TRAIT),
+        (REPAIR_COST_TEXT, REPAIR_COST_TRAIT),
+        (CAN_REPAIR_TEXT, CAN_REPAIR_TRAIT),
     ] {
         let id = e.call(TILE_TEXT_TO_TRAIT, &args![name]).u32();
         e.set_global(slot, id);
@@ -408,7 +407,7 @@ fn finish_services_create(e: &mut Engine, root: u32, vendor: u32) -> u32 {
         );
     }
     for offset in [0x40u32, 0x54] {
-        let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+        let value_trait = e.mem.u32(VALUE_TRAIT);
         let tile = services_tile(e, offset);
         e.call(TILE_POKE, &args![tile, value_trait, 1.0f32.to_bits()]);
     }
@@ -431,27 +430,30 @@ fn finish_services_create(e: &mut Engine, root: u32, vendor: u32) -> u32 {
         repair_services_menu_update(e, Ptr::new(menu))
     );
     e.call(SERVICE_START, &args![]);
-    let language = in_place::setting_text(e, SETTING_011C3CB4);
-    if e.call(STRINGS_00408B20, &args![language, ENGLISH_TEXT])
+    let language = in_place::setting_text(e, LANGUAGE_SETTING);
+    if e.call(STRINGS_COMPARE, &args![language, ENGLISH_TEXT])
         .u32()
         != 0
     {
         for (child, setting) in [
-            (CHILD_01075E14, SETTING_011D32B8),
-            (CHILD_01075DFC, SETTING_011D37D4),
+            (CHILD_TILE_A, TITLE_SETTING_A),
+            (CHILD_TILE_B, TITLE_SETTING_B),
         ] {
             let text = in_place::setting_text(e, setting);
-            let title = e.mem.u32(TITLE_TRAIT_011DA7E0);
+            let title = e.mem.u32(TITLE_TRAIT);
             let tile = e.call(TILE_GET_CHILD_BY_NAME, &args![root, child]).u32();
             e.call(TILE_SET_STRING, &args![tile, title, text, 1u32]);
         }
         for offset in [0x3cu32, 0x50] {
-            let text = in_place::setting_text(e, SETTING_011D4DA4);
-            let title = e.mem.u32(TITLE_TRAIT_011DA7E0);
+            let text = in_place::setting_text(e, CONDITION_TITLE_SETTING);
+            let title = e.mem.u32(TITLE_TRAIT);
             let tile = services_tile(e, offset);
             e.call(TILE_SET_STRING, &args![tile, title, text, 1u32]);
         }
-        for (offset, setting) in [(0x5cu32, SETTING_011D1F2C), (0x64, SETTING_011D35C4)] {
+        for (offset, setting) in [
+            (0x5cu32, TILE_5C_TITLE_SETTING),
+            (0x64, TILE_64_TITLE_SETTING),
+        ] {
             let text = in_place::setting_text(e, setting);
             let tile = services_tile(e, offset);
             e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
@@ -518,13 +520,13 @@ pub fn repair_services_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
         HALF_ALPHA_FLOAT
     }));
     tile_set_int(e, tile, 0xfaa, 0x11);
-    let cost_trait = e.mem.u32(REPAIR_COST_TRAIT_011DA7E4);
-    tile_set_int(e, tile, cost_trait, cost as u32);
+    let cost_trait = e.mem.u32(REPAIR_COST_TRAIT);
+    tile_set_int(e, tile, cost_trait, super::bits(cost));
     let menu = services_me(e);
     let total = e
         .mem
         .u32(menu.wrapping_add(REPAIR_ALL_COST))
-        .wrapping_add(cost as u32);
+        .wrapping_add(super::bits(cost));
     let menu = services_me(e);
     e.mem.set_u32(menu.wrapping_add(REPAIR_ALL_COST), total);
     let index = e.mem.u32(tile.wrapping_add(4).wrapping_add(4));
@@ -553,7 +555,7 @@ pub fn repair_services_menu_init_func(e: &mut Engine, tile: u32, item: u32) {
     );
     // `FCOMP double 255.0; TEST AH,0x44; JP`: equal (and ordered).
     let full = x87_load32(alpha) == e.global::<f64>(TWO_FIFTY_FIVE_DOUBLE);
-    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT);
     tile_set_int(e, tile, can_repair, u32::from(full));
     if e.call(GET_WORN, &args![item, 0u32]).bool() {
         let index = e.mem.u32(tile.wrapping_add(4));
@@ -587,7 +589,7 @@ pub fn repair_services_menu_filter_func(e: &mut Engine, item: u32) -> bool {
         return true;
     }
     let health = e.call(GET_ITEM_HEALTH, &args![item, 1u32]).f64();
-    let value = in_place::setting_value_address(e, SETTING_011D018C);
+    let value = in_place::setting_value_address(e, VENDOR_SKILL_HIGH_SETTING);
     let ten: f64 = e.global(TEN_DOUBLE);
     let limit = x87_mul(x87_m32(e.mem.u32(value)), ten);
     // `FCOMP double; TEST AH,0x41; JNP`: left out when the limit is at or below the health
@@ -599,8 +601,11 @@ pub fn repair_services_menu_filter_func(e: &mut Engine, item: u32) -> bool {
         return false;
     }
     let zero: f64 = e.global(ZERO_DOUBLE);
-    let base = e.call(ARMOR_004BE060, &args![form]).f64();
-    if !(base <= zero) {
+    let base = e.call(ARMOR_RATING, &args![form]).f64();
+    if !matches!(
+        base.partial_cmp(&zero),
+        Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+    ) {
         return false;
     }
     let damaged = in_place::armor_damage_threshold(e, form);
@@ -615,10 +620,10 @@ pub fn repair_services_menu_filter_func(e: &mut Engine, item: u32) -> bool {
 // give the same order.
 #[allow(clippy::if_same_then_else)]
 pub fn fn_007b7c40(e: &mut Engine, first: u32, second: u32) -> i32 {
-    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT);
     let tile = e.mem.u32(first);
     let first_blocked = !e.call(TILE_IS_TRUE, &args![tile, trait_id]).bool();
-    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT);
     let tile = e.mem.u32(second);
     let second_blocked = !e.call(TILE_IS_TRUE, &args![tile, trait_id]).bool();
     let mut order = 0i32;
@@ -667,7 +672,7 @@ pub fn repair_services_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u
     let base = this.addr();
     match id {
         0x11 => {
-            let trait_id = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+            let trait_id = e.mem.u32(CAN_REPAIR_TRAIT);
             if e.call(TILE_IS_TRUE, &args![tile, trait_id]).bool() {
                 let item = e
                     .call(
@@ -680,7 +685,7 @@ pub fn repair_services_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u
                     0x007b_7f70,
                     repair_services_menu_repair_item(e, this, item)
                 );
-                let cost_trait = e.mem.u32(REPAIR_COST_TRAIT_011DA7E4);
+                let cost_trait = e.mem.u32(REPAIR_COST_TRAIT);
                 let cost = e.call(TILE_GET_FLOAT, &args![tile, cost_trait]).f64();
                 let cost = e.call(FTOL2, &args![cost]).u32();
                 let player = e.mem.u32(PLAYER);
@@ -689,7 +694,7 @@ pub fn repair_services_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u
                 services_play_sound(e, REPAIR_SOUND_TEXT);
                 update_keeping_scroll(e, this);
             } else {
-                services_play_sound(e, FAIL_SOUND_01073A94);
+                services_play_sound(e, FAIL_SOUND);
             }
         }
         0xe => {
@@ -697,7 +702,7 @@ pub fn repair_services_menu_do_click(e: &mut Engine, this: Ptr, id: i32, tile: u
                 LIST_BOX_FOR_EACH,
                 &args![
                     base.wrapping_add(REPAIR_LIST),
-                    REPAIR_ALL_FUNC_007B82C0,
+                    REPAIR_ALL_FUNC,
                     0u32,
                     0x7fff_ffffu32
                 ],
@@ -727,9 +732,9 @@ fn update_keeping_scroll(e: &mut Engine, this: Ptr) {
 /// The repaired condition the vendor reaches: `0040ebd0((setting 011d0ff0 + (setting 011d018c -
 /// setting 011d0ff0) * iVendorRepairSkill / 100) / 10, 1.0)`, as a `float`.
 fn vendor_fraction(e: &mut Engine, this: Ptr) -> u32 {
-    let low = in_place::setting_value_address(e, SETTING_011D0FF0);
-    let high = in_place::setting_value_address(e, SETTING_011D018C);
-    let again = in_place::setting_value_address(e, SETTING_011D0FF0);
+    let low = in_place::setting_value_address(e, VENDOR_SKILL_LOW_SETTING);
+    let high = in_place::setting_value_address(e, VENDOR_SKILL_HIGH_SETTING);
+    let again = in_place::setting_value_address(e, VENDOR_SKILL_LOW_SETTING);
     let range = x87_sub(x87_m32(e.mem.u32(high)), x87_m32(e.mem.u32(again)));
     let skill = e.mem.u32(this.addr().wrapping_add(VENDOR_REPAIR_SKILL)) as i32;
     let hundred: f64 = e.global(HUNDRED_DOUBLE);
@@ -763,7 +768,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
     let weapon = e
         .call(
             RT_DYNAMIC_CAST,
-            &args![form, 0u32, RTTI_01183108, RTTI_01183998, 0u32],
+            &args![form, 0u32, RTTI_SOURCE, RTTI_WEAPON, 0u32],
         )
         .u32();
     if weapon != 0 {
@@ -800,7 +805,8 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
             0
         };
         e.mem.set_u32(new_slot, list);
-        let count = i32::from(e.call(EXTRA_GET_COUNT, &args![old]).u32() as u16 as i16);
+        let count =
+            i32::from(crate::crt::low_half(e.call(EXTRA_GET_COUNT, &args![old]).u32()) as i16);
         e.call(EXTRA_DUPLICATE_FOR_CONTAINER, &args![list, old]);
         e.call(EXTRA_SET_COUNT, &args![list, 1u32]);
         e.call(EXTRA_SET_HEALTH, &args![list, x87_quiet_bits(fraction)]);
@@ -825,8 +831,9 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
                     .bool()
                 {
                     let other = services_node_item(e, node);
-                    let other_count =
-                        i32::from(e.call(EXTRA_GET_COUNT, &args![other]).u32() as u16 as i16);
+                    let other_count = i32::from(crate::crt::low_half(
+                        e.call(EXTRA_GET_COUNT, &args![other]).u32(),
+                    ) as i16);
                     let other = services_node_item(e, node);
                     e.call(EXTRA_SET_COUNT, &args![other, other_count + 1]);
                     stacked = true;
@@ -837,18 +844,18 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
         if !stacked {
             if count > 1 {
                 let lists = e.mem.u32(entry);
-                e.call(LIST_APPEND_005AE3D0, &args![lists, new_slot]);
+                e.call(LIST_APPEND, &args![lists, new_slot]);
             } else {
                 let old = e.mem.u32(old_slot);
                 e.call(EXTRA_SET_HEALTH, &args![old, x87_quiet_bits(fraction)]);
             }
         } else if count == 1 {
             let lists = e.mem.u32(entry);
-            e.call(LIST_REMOVE_00905330, &args![lists, old_slot]);
+            e.call(LIST_REMOVE, &args![lists, old_slot]);
         }
         if stacked || count == 1 {
             let list = e.mem.u32(new_slot);
-            e.call(EXTRA_00419F80, &args![list, 0u32]);
+            e.call(EXTRA_DELETE, &args![list, 0u32]);
             let list = e.mem.u32(new_slot);
             if list != 0 {
                 e.vcall(list, 0, &args![1u32]);
@@ -861,7 +868,7 @@ pub fn repair_services_menu_repair_item(e: &mut Engine, this: Ptr, item: u32) {
 /// `RepairServicesMenu::RepairAllFunc` (Xbox PDB, `cdecl`: a tile and its `ItemChange`):
 /// repairs the item (`RepairItem` on `pMe`) when the tile can be repaired.
 pub fn repair_services_menu_repair_all_func(e: &mut Engine, tile: u32, item: u32) {
-    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let trait_id = e.mem.u32(CAN_REPAIR_TRAIT);
     if e.call(TILE_IS_TRUE, &args![tile, trait_id]).bool() {
         let menu = services_me(e);
         typed_call!(
@@ -877,9 +884,9 @@ pub fn repair_services_menu_repair_all_func(e: &mut Engine, tile: u32, item: u32
 fn show_item_line(e: &mut Engine, this: Ptr, item: u32, fraction: u32, offset: u32, buffer: Ptr) {
     let form = e.mem.u32(item.wrapping_add(8));
     if in_place::form_type(e, form) == 0x28 {
-        let title = e.mem.u32(TITLE_TRAIT_011DA7E0);
+        let title = e.mem.u32(TITLE_TRAIT);
         let tile = e.mem.u32(this.addr().wrapping_add(offset));
-        services_setting_text(e, tile, title, SETTING_011D2C7C);
+        services_setting_text(e, tile, title, WEAPON_TITLE_SETTING);
         let form = e.mem.u32(item.wrapping_add(8));
         let damage = e
             .call(
@@ -888,13 +895,10 @@ fn show_item_line(e: &mut Engine, this: Ptr, item: u32, fraction: u32, offset: u
             )
             .f64();
         let rounded = e
-            .call(
-                ROUND_004BD510,
-                &args![x87_store32(damage), 1.0f32.to_bits()],
-            )
+            .call(ROUND_FLOAT, &args![x87_store32(damage), 1.0f32.to_bits()])
             .f64();
         let whole = e.call(FTOL2, &args![rounded]).u32();
-        let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+        let value_trait = e.mem.u32(VALUE_TRAIT);
         let tile = e.mem.u32(this.addr().wrapping_add(offset));
         tile_set_int(e, tile, value_trait, whole);
         return;
@@ -904,7 +908,7 @@ fn show_item_line(e: &mut Engine, this: Ptr, item: u32, fraction: u32, offset: u
         return;
     }
     let form = e.mem.u32(item.wrapping_add(8));
-    let base = e.call(ARMOR_004BE060, &args![form]).f64();
+    let base = e.call(ARMOR_RATING, &args![form]).f64();
     let base = e.call(FTOL2, &args![base]).u32();
     let base = x87_store32(
         e.call(CALC_ARMOR_RATING, &args![base, x87_quiet_bits(fraction)])
@@ -919,28 +923,28 @@ fn show_item_line(e: &mut Engine, this: Ptr, item: u32, fraction: u32, offset: u
     );
     let zero: f64 = e.global(ZERO_DOUBLE);
     let chosen = if services_above(x87_load32(damaged), zero) {
-        Some((SETTING_011D396C, damaged))
+        Some((DAMAGED_ARMOR_TITLE_SETTING, damaged))
     } else if services_above(x87_load32(base), zero) {
-        Some((SETTING_011D20C4, base))
+        Some((ARMOR_TITLE_SETTING, base))
     } else {
         None
     };
     match chosen {
         Some((setting, bits)) => {
-            let title = e.mem.u32(TITLE_TRAIT_011DA7E0);
+            let title = e.mem.u32(TITLE_TRAIT);
             let tile = services_tile(e, offset);
             services_setting_text(e, tile, title, setting);
             let whole = e.call(FTOL2, &args![x87_load32(bits)]).u32();
-            let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+            let value_trait = e.mem.u32(VALUE_TRAIT);
             let tile = services_tile(e, offset);
             tile_set_int(e, tile, value_trait, whole);
         }
         None => {
             e.call(COPY, &args![buffer, 0x80u32, DASHES_TEXT]);
-            let title = e.mem.u32(TITLE_TRAIT_011DA7E0);
+            let title = e.mem.u32(TITLE_TRAIT);
             let tile = services_tile(e, offset);
-            services_setting_text(e, tile, title, SETTING_011D20C4);
-            let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+            services_setting_text(e, tile, title, ARMOR_TITLE_SETTING);
+            let value_trait = e.mem.u32(VALUE_TRAIT);
             let tile = services_tile(e, offset);
             e.call(TILE_SET_STRING, &args![tile, value_trait, buffer, 1u32]);
         }
@@ -967,7 +971,7 @@ pub fn repair_services_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u
             &args![base.wrapping_add(REPAIR_LIST)],
         )
         .u32();
-    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT);
     let enabled = e.call(TILE_IS_TRUE, &args![tile, can_repair]).u8();
     let button = e.mem.u32(base.wrapping_add(0x5c));
     tile_set_int(e, button, 0xfaf, u32::from(enabled));
@@ -990,13 +994,13 @@ pub fn repair_services_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u
         show_item_line(e, this, item, condition, 0x40, buffer);
     });
     let fraction = vendor_fraction(e, this);
-    let step = x87_quiet_bits(e.mem.u32(ROUND_STEP_01017D00));
+    let step = x87_quiet_bits(e.mem.u32(ROUND_STEP));
     let vendor_level = e
-        .call(ROUND_004BD510, &args![x87_quiet_bits(fraction), step])
+        .call(ROUND_FLOAT, &args![x87_quiet_bits(fraction), step])
         .f64();
-    let step = x87_quiet_bits(e.mem.u32(ROUND_STEP_01017D00));
+    let step = x87_quiet_bits(e.mem.u32(ROUND_STEP));
     let item_level = e
-        .call(ROUND_004BD510, &args![x87_quiet_bits(condition), step])
+        .call(ROUND_FLOAT, &args![x87_quiet_bits(condition), step])
         .f64();
     // `FCOMP double; TEST AH,1; JNZ`: repairs only when the item's rounded condition is below
     // the vendor's (or unordered).
@@ -1007,15 +1011,16 @@ pub fn repair_services_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u
         e.with_stack(0x40, |e, message| {
             let hundred: f64 = e.global(HUNDRED_DOUBLE);
             let limit = x87_mul(x87_load32(fraction), hundred).to_bits();
-            let format = in_place::setting_text(e, SETTING_011D4EE8);
+            let (limit_low, limit_high) = crate::crt::words(limit);
+            let format = in_place::setting_text(e, VENDOR_LIMIT_FORMAT_SETTING);
             e.call(
                 FORMAT,
                 &args![
                     message,
                     0x40u32,
                     format,
-                    limit as u32,
-                    (limit >> 32) as u32,
+                    limit_low,
+                    limit_high,
                     PERCENT_TEXT
                 ],
             );
@@ -1041,23 +1046,23 @@ pub fn repair_services_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u
     let tile = e.mem.u32(base.wrapping_add(0x3c));
     let before = e.call(TILE_GET_FLOAT, &args![tile, 0x1004u32]).f64();
     let condition_gain = x87_store32(x87_mul(x87_sub(after, before), hundred));
-    let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+    let value_trait = e.mem.u32(VALUE_TRAIT);
     let tile = e.mem.u32(base.wrapping_add(0x54));
     let after = e.call(TILE_GET_FLOAT, &args![tile, value_trait]).f64();
-    let value_trait = e.mem.u32(VALUE_TRAIT_011DA7E8);
+    let value_trait = e.mem.u32(VALUE_TRAIT);
     let tile = e.mem.u32(base.wrapping_add(0x40));
     let before = e.call(TILE_GET_FLOAT, &args![tile, value_trait]).f64();
     let value_gain = x87_store32(x87_sub(after, before));
     let condition_gain = x87_store32(
         e.call(
-            FLOAT_PAIR_00404010,
+            FLOAT_MAX,
             &args![0.0f32.to_bits(), x87_quiet_bits(condition_gain)],
         )
         .f64(),
     );
     let value_gain = x87_store32(
         e.call(
-            FLOAT_PAIR_00404010,
+            FLOAT_MAX,
             &args![0.0f32.to_bits(), x87_quiet_bits(value_gain)],
         )
         .f64(),
@@ -1067,33 +1072,27 @@ pub fn repair_services_menu_do_enter(e: &mut Engine, this: Ptr, id: i32, tile: u
         let whole = e
             .call(FTOL2, &args![x87_add(x87_load32(condition_gain), half)])
             .u32();
-        e.call(
-            FORMAT,
-            &args![text, 0x40u32, PERCENT_FORMAT_010734B0, whole],
-        );
+        e.call(FORMAT, &args![text, 0x40u32, PERCENT_FORMAT, whole]);
         e.call(APPEND, &args![text, 0x40u32, PERCENT_TEXT]);
         let tile = e.mem.u32(base.wrapping_add(0x44));
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
         let whole = e
             .call(FTOL2, &args![x87_add(x87_load32(value_gain), half)])
             .u32();
-        e.call(
-            FORMAT,
-            &args![text, 0x40u32, PERCENT_FORMAT_010734B0, whole],
-        );
+        e.call(FORMAT, &args![text, 0x40u32, PERCENT_FORMAT, whole]);
         let tile = e.mem.u32(base.wrapping_add(0x48));
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
     });
-    let cost_trait = e.mem.u32(REPAIR_COST_TRAIT_011DA7E4);
+    let cost_trait = e.mem.u32(REPAIR_COST_TRAIT);
     let cost = e.call(TILE_GET_FLOAT, &args![tile, cost_trait]).f64();
     let cost = e.call(FTOL2, &args![cost]).u32();
     e.with_stack(0x40, |e, text| {
-        let format = in_place::setting_text(e, SETTING_011D3CF4);
+        let format = in_place::setting_text(e, COST_FORMAT_SETTING);
         e.call(FORMAT, &args![text, 0x40u32, format, cost]);
         let tile = e.mem.u32(base.wrapping_add(0x58));
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
     });
-    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT_011DA7DC);
+    let can_repair = e.mem.u32(CAN_REPAIR_TRAIT);
     let alpha = if e.call(TILE_IS_TRUE, &args![tile, can_repair]).bool() {
         FULL_ALPHA_FLOAT
     } else {
@@ -1138,50 +1137,41 @@ pub fn repair_services_menu_update(e: &mut Engine, this: Ptr) {
     let player = e.mem.u32(PLAYER);
     let list = services_me(e).wrapping_add(REPAIR_LIST);
     e.call(
-        LIST_BOX_FILL_00719EF0,
-        &args![list, player, FILTER_FUNC_007B7B40, 0u32, 0u32, 1u32, 0u32],
+        LIST_BOX_FILL,
+        &args![list, player, FILTER_FUNC, 0u32, 0u32, 1u32, 0u32],
     );
     let list = services_me(e).wrapping_add(REPAIR_LIST);
     e.call(
         LIST_BOX_FOR_EACH,
-        &args![list, INIT_FUNC_007B7920, 0xffff_ffffu32, 0x7fff_ffffu32],
+        &args![list, INIT_FUNC, 0xffff_ffffu32, 0x7fff_ffffu32],
     );
     let list = services_me(e).wrapping_add(REPAIR_LIST);
-    e.vcall(list, 0x20, &args![COMPARE_007B7C40]);
+    e.vcall(list, 0x20, &args![REPAIR_COMPARE]);
     e.with_stack(0x40, |e, text| {
         let player = e.mem.u32(PLAYER);
         let gold = e.call(GET_GOLD_AMOUNT, &args![player]).i32();
         // `0043d4d0` on the constant setting object is its value at +4.
-        let cap = SETTING_011D3A08.wrapping_add(4);
+        let cap = GOLD_CAP_SETTING.wrapping_add(4);
         if gold > e.mem.u32(cap) as i32 {
-            let cap = SETTING_011D3A08.wrapping_add(4);
+            let cap = GOLD_CAP_SETTING.wrapping_add(4);
             let cap = e.mem.u32(cap);
-            let label = in_place::setting_text(e, SETTING_011D25B0);
-            e.call(
-                FORMAT,
-                &args![text, 0x40u32, GOLD_CAP_FORMAT_01075F34, label, cap],
-            );
+            let label = in_place::setting_text(e, CAPS_LABEL_SETTING);
+            e.call(FORMAT, &args![text, 0x40u32, GOLD_CAP_FORMAT, label, cap]);
         } else {
             let player = e.mem.u32(PLAYER);
             let gold = e.call(GET_GOLD_AMOUNT, &args![player]).u32();
-            let label = in_place::setting_text(e, SETTING_011D25B0);
-            e.call(
-                FORMAT,
-                &args![text, 0x40u32, GOLD_FORMAT_01070854, label, gold],
-            );
+            let label = in_place::setting_text(e, CAPS_LABEL_SETTING);
+            e.call(FORMAT, &args![text, 0x40u32, GOLD_FORMAT, label, gold]);
         }
         let tile = e.mem.u32(this.addr().wrapping_add(0x2c));
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
         let skill = e.mem.u32(this.addr().wrapping_add(VENDOR_REPAIR_SKILL));
-        let label = in_place::setting_text(e, SETTING_011D4030);
-        e.call(
-            FORMAT,
-            &args![text, 0x40u32, GOLD_FORMAT_01070854, label, skill],
-        );
+        let label = in_place::setting_text(e, SKILL_LABEL_SETTING);
+        e.call(FORMAT, &args![text, 0x40u32, GOLD_FORMAT, label, skill]);
         let tile = e.mem.u32(this.addr().wrapping_add(0x28));
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);
         let total = services_tile(e, REPAIR_ALL_COST);
-        let format = in_place::setting_text(e, SETTING_011D4780);
+        let format = in_place::setting_text(e, TOTAL_FORMAT_SETTING);
         e.call(FORMAT, &args![text, 0x40u32, format, total]);
         let tile = services_tile(e, 0x60);
         e.call(TILE_SET_STRING, &args![tile, 0xfc4u32, text, 1u32]);

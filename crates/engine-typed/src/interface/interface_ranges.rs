@@ -176,9 +176,6 @@ pub mod in_place {
     }
 }
 
-/// `InterfaceManager::GetSingleton` (`004b7210`) and its ready byte (`009373f0`): done in place by
-/// [`super::interface_cpp::in_place`]. They are listed there, so the tests leave them out.
-
 /// The `Menu` constructor (`00a1c4a0`, `thiscall`), used by the menu constructors below.
 /// `MemoryManager` free (`00401030`, cdecl) and `operator delete` (the same function).
 const FREE: u32 = 0x0040_1030;
@@ -202,10 +199,10 @@ const ARRAY_RELEASE: u32 = 0x0084_54f0;
 const COLOR_A_CONSTRUCT: u32 = 0x0041_4430;
 /// `BSStringT<char>`'s constructor (`004037b0`).
 /// Member constructors of the menus: `007642f0` and `0096a2d0`.
-const MEMBER_CONSTRUCT_007642F0: u32 = 0x0076_42f0;
+const DIALOG_MEMBER_CONSTRUCT: u32 = 0x0076_42f0;
 /// The placement step (`006e6da0`, cdecl: the size and the address) and a 4-byte object's
 /// constructor (`007613f0`).
-const CONSTRUCT_007613F0: u32 = 0x0076_13f0;
+const ELEMENT_CONSTRUCT: u32 = 0x0076_13f0;
 
 // ---------------------------------------------------------------------------------------------------
 // run_007001f0: `BGSMenuPacker` and a string helper.
@@ -290,7 +287,11 @@ const RECORD_RESET: u32 = 0x0066_b0d0;
 /// (`thiscall`, two words: the size and the growth): the array constructor `00700560`, then its
 /// own virtual table. Answers `this`.
 pub fn fn_00700480(e: &mut Engine, this: Ptr, size: u32, growth: u32) -> Ptr {
-    fn_00700560(e, this, crt::low_half(size), crt::low_half(growth));
+    typed_call!(
+        super::FAMILY,
+        0x0070_0560,
+        fn_00700560(e, this, crt::low_half(size), crt::low_half(growth))
+    );
     e.mem.set_u32(this.addr(), PRIMITIVE_ARRAY_VTABLE);
     this
 }
@@ -390,9 +391,9 @@ pub fn fn_00700650(e: &mut Engine, _unused_this: Ptr) {
 // ---------------------------------------------------------------------------------------------------
 
 /// The function `00701500` calls on the member (`0045cec0`).
-const CALLEE_0045CEC0: u32 = 0x0045_cec0;
+const NI_POINTER_RELEASE: u32 = 0x0045_cec0;
 /// The object at `011dea3c` whose inventory `00701520` walks.
-const OWNER_011DEA3C: u32 = 0x011d_ea3c;
+const PLAYER_CHARACTER: u32 = 0x011d_ea3c;
 /// `InventoryChanges::GetInventoryChanges` (`004bf220`, cdecl, one word).
 const GET_INVENTORY_CHANGES: u32 = 0x004b_f220;
 /// `004bf4b0` (`thiscall` on the inventory: the hot key): a new copy of the item change with
@@ -405,7 +406,7 @@ const GET_BIPED_MODEL: u32 = 0x0048_1090;
 const TYPE_TES_BOUND_OBJECT: u32 = 0x0118_3108;
 const TYPE_TES_MODEL_TEXTURE_SWAP: u32 = 0x0118_31c4;
 /// The model loader at `011c3b3c` and its release by name (`0045a5e0`, `thiscall`: the name).
-const MODEL_LOADER_011C3B3C: u32 = 0x011c_3b3c;
+const MODEL_LOADER: u32 = 0x011c_3b3c;
 const RELEASE_MODEL: u32 = 0x0045_a5e0;
 /// The item change's scalar deleting destructor (`004459e0`, `thiscall`: flags).
 const ITEM_DELETE: u32 = 0x0044_59e0;
@@ -414,7 +415,7 @@ const ITEM_DELETE: u32 = 0x0044_59e0;
 /// Thin wrapper: calls `0045cec0` with `ECX` = `this + 0x18` and passes on nothing (the callee
 /// returns no value).
 pub fn fn_00701500(e: &mut Engine, this: Ptr) {
-    e.call(CALLEE_0045CEC0, &args![this.byte_add(0x18)]);
+    e.call(NI_POINTER_RELEASE, &args![this.byte_add(0x18)]);
 }
 
 // Typed from 00701520
@@ -425,12 +426,12 @@ pub fn fn_00701500(e: &mut Engine, this: Ptr) {
 /// named by its vtable slot +0x14 from the model loader at `011c3b3c`. Every item change found is
 /// deleted (`004459e0` with 1).
 pub fn fn_00701520(e: &mut Engine, _unused_this: Ptr) {
-    let owner = e.mem.u32(OWNER_011DEA3C);
+    let owner = e.mem.u32(PLAYER_CHARACTER);
     let inventory = e.call(GET_INVENTORY_CHANGES, &args![owner]).u32();
     for hot_key in 0..8u32 {
         let item = e.call(ITEM_WITH_HOT_KEY, &args![inventory, hot_key]).u32();
         if item != 0 && e.mem.u32(item.wrapping_add(8)) != 0 {
-            let owner = e.mem.u32(OWNER_011DEA3C);
+            let owner = e.mem.u32(PLAYER_CHARACTER);
             let form = e.mem.u32(item.wrapping_add(8));
             let mut model = e.call(GET_BIPED_MODEL, &args![form, owner]).u32();
             if model == 0 {
@@ -450,7 +451,7 @@ pub fn fn_00701520(e: &mut Engine, _unused_this: Ptr) {
             }
             if model != 0 {
                 let name = e.vcall(model, 0x14, &args![]).u32();
-                let loader = e.mem.u32(MODEL_LOADER_011C3B3C);
+                let loader = e.mem.u32(MODEL_LOADER);
                 e.call(RELEASE_MODEL, &args![loader, name]);
             }
         }
@@ -514,8 +515,8 @@ pub fn fn_00704370(e: &mut Engine, this: Ptr) -> u32 {
 
 /// The map menu singleton (`011da368`).
 const MAP_MENU: u32 = 0x011d_a368;
-/// `0079b430` (cdecl, one word; `mapmenu.cpp`).
-const MAP_MENU_0079B430: u32 = 0x0079_b430;
+/// `0079b430` (cdecl, one word; the map menu's).
+const MAP_MENU_NOTE_ADD: u32 = 0x0079_b430;
 
 // Typed from 007043c0
 /// Unnamed in the engine map (`cdecl`, no words): answers false (`AL` = 0; the rest of `EAX` is not
@@ -537,7 +538,7 @@ fn manager_ready(e: &mut Engine) -> bool {
 /// Unnamed (no words): with the interface manager ready (`009373f0`), `00704400`; otherwise false.
 pub fn fn_007043d0(e: &mut Engine) -> u8 {
     if manager_ready(e) {
-        fn_00704400(e)
+        typed_call!(super::FAMILY, 0x0070_4400, fn_00704400(e))
     } else {
         0
     }
@@ -558,7 +559,7 @@ pub fn fn_00704400(e: &mut Engine) -> u8 {
 /// Unnamed (cdecl, a `bool`): with the interface manager ready, `00704450(value)`.
 pub fn fn_00704420(e: &mut Engine, value: u8) {
     if manager_ready(e) {
-        fn_00704450(e, value);
+        typed_call!(super::FAMILY, 0x0070_4450, fn_00704450(e, value));
     }
 }
 
@@ -576,7 +577,7 @@ pub fn fn_00704450(e: &mut Engine, value: u8) {
 /// Unnamed (cdecl, one word): `0079b430(object)` for a non-zero object.
 pub fn fn_00704470(e: &mut Engine, object: u32) {
     if object != 0 {
-        e.call(MAP_MENU_0079B430, &args![object]);
+        e.call(MAP_MENU_NOTE_ADD, &args![object]);
     }
 }
 
@@ -587,8 +588,8 @@ pub fn fn_00704470(e: &mut Engine, object: u32) {
 /// The callee the member at +0x14 is handed to (`this` + one word, `RET 4`).
 const MEMBER_CALLEE: u32 = 0x0066_b0d0;
 /// The terminal geometry holder (`011db63c`, an `NiPointer`) and its fade (`006d2c40`).
-const TERMINAL_GEOMETRY_011DB63C: u32 = 0x011d_b63c;
-const GEOMETRY_FADE_006D2C40: u32 = 0x006d_2c40;
+const TERMINAL_GEOMETRY: u32 = 0x011d_b63c;
+const GEOMETRY_FADE: u32 = 0x006d_2c40;
 /// `FORenderedMenu`'s destructor body (`007fad10`).
 const RENDERED_MENU_DESTRUCT: u32 = 0x007f_ad10;
 
@@ -604,9 +605,9 @@ pub fn fn_00705fc0(e: &mut Engine, this: Ptr, value: u32) -> u32 {
 /// Unnamed (`thiscall`, `this` not read; `ST0`): the terminal geometry's fade (`006d2c40`) when
 /// there is terminal geometry, else 1.0; through a `float` local.
 pub fn fn_00706060(e: &mut Engine, _this: Ptr) -> f32 {
-    let geometry = e.mem.u32(TERMINAL_GEOMETRY_011DB63C);
+    let geometry = e.mem.u32(TERMINAL_GEOMETRY);
     if geometry != 0 {
-        let fade = e.call(GEOMETRY_FADE_006D2C40, &args![geometry]).f64();
+        let fade = e.call(GEOMETRY_FADE, &args![geometry]).f64();
         f32::from_bits(x87_quiet_bits(x87_store32(fade)))
     } else {
         1.0
@@ -677,14 +678,14 @@ pub fn fn_00709f80(e: &mut Engine, this: Ptr) -> Ptr {
 
 /// The vtable of the `BSSimpleArray` instance with RTTI name
 /// `.?AV?$BSSimpleArray@PAVTESRecipeCategory@@$0EAA@@`.
-const ARRAY_VTABLE_01070660: u32 = 0x0107_0660;
+const RECIPE_ARRAY_VTABLE: u32 = 0x0107_0660;
 
 // Typed from 0072ce90
 /// Destructor of the `BSSimpleArray` instance with RTTI name
 /// `.?AV?$BSSimpleArray@PAVTESRecipeCategory@@$0EAA@@` (`thiscall`): stores the instance's vtable
 /// at `this`, then calls `008454f0(this, 1)`.
 pub fn fn_0072ce90(e: &mut Engine, this: Ptr) {
-    e.mem.set_u32(this.addr(), ARRAY_VTABLE_01070660);
+    e.mem.set_u32(this.addr(), RECIPE_ARRAY_VTABLE);
     e.call(ARRAY_RELEASE, &args![this, 1u32]);
 }
 
@@ -699,11 +700,11 @@ const CARD_CONSTRUCTOR: u32 = 0x0073_1710;
 const CARD_DESTRUCTOR: u32 = 0x0091_4ae0;
 const LABEL_TRAIT_NAME: u32 = 0x0106_ed18;
 const VALUE_TRAIT_NAME: u32 = 0x0106_ec90;
-const LABEL_TRAIT_011D9044: u32 = 0x011d_9044;
-const VALUE_TRAIT_011D9048: u32 = 0x011d_9048;
-const CASINO_011D9058: u32 = 0x011d_9058;
+const LABEL_TRAIT: u32 = 0x011d_9044;
+const BLACKJACK_VALUE_TRAIT: u32 = 0x011d_9048;
+const CASINO: u32 = 0x011d_9058;
 const GET_ITEM_COUNT: u32 = 0x0057_5610;
-const FORM_004839C0: u32 = 0x0048_39c0;
+const FORM_BY_ID: u32 = 0x0048_39c0;
 
 // Typed from 007315e0
 /// The `BlackJackMenu` constructor (unnamed in the engine map; `thiscall`): the `Menu`
@@ -728,16 +729,16 @@ pub fn fn_007315e0(e: &mut Engine, this: Ptr) -> Ptr {
     let label = e
         .call(TRAIT_BY_NAME, &args![LABEL_TRAIT_NAME, 0xffff_ffffu32])
         .u32();
-    e.set_global(LABEL_TRAIT_011D9044, label);
+    e.set_global(LABEL_TRAIT, label);
     let value = e
         .call(TRAIT_BY_NAME, &args![VALUE_TRAIT_NAME, 0xffff_ffffu32])
         .u32();
-    e.set_global(VALUE_TRAIT_011D9048, value);
+    e.set_global(BLACKJACK_VALUE_TRAIT, value);
     e.mem.set_u32(base.wrapping_add(0x28), 0xa);
     e.mem.set_u32(base.wrapping_add(0x7c), 0);
-    let casino = e.mem.u32(CASINO_011D9058);
+    let casino = e.mem.u32(CASINO);
     if typed_call!(super::FAMILY, 0x0073_16d0, fn_007316d0(e, Ptr::new(casino))) != 0 {
-        let casino = e.mem.u32(CASINO_011D9058);
+        let casino = e.mem.u32(CASINO);
         let chip = typed_call!(super::FAMILY, 0x0073_16d0, fn_007316d0(e, Ptr::new(casino)));
         let player = e.mem.u32(PLAYER);
         let chips = e.call(GET_ITEM_COUNT, &args![player, chip]).u32();
@@ -751,7 +752,7 @@ pub fn fn_007315e0(e: &mut Engine, this: Ptr) -> Ptr {
 /// Unnamed (`thiscall`, on a casino; its chip): `004839c0` of the word at +0x214.
 pub fn fn_007316d0(e: &mut Engine, this: Ptr) -> u32 {
     let word = e.mem.u32(this.addr().wrapping_add(0x214));
-    e.call(FORM_004839C0, &args![word]).u32()
+    e.call(FORM_BY_ID, &args![word]).u32()
 }
 
 // Typed from 007316f0
@@ -788,8 +789,6 @@ pub fn fn_0073acb0(e: &mut Engine, this: Ptr) -> Ptr {
 // ---------------------------------------------------------------------------------------------------
 // run_0073b6e0: a sort comparison.
 // ---------------------------------------------------------------------------------------------------
-
-/// `009611e0` (`thiscall`, a word of the object; `playercharacter.cpp`).
 
 // Typed from 0073b6e0
 /// Unnamed (cdecl, two pointers to objects; a sort's comparison, highest first): 1, -1 or 0 as
@@ -869,7 +868,7 @@ pub fn fn_00753230(e: &mut Engine, this: Ptr) -> Ptr {
 /// `CompanionWheelMenu`'s vtable (`01071d0c`), a local's constructor (`0057bd10`, `RET 4`), the
 /// assignment to +0x7c (`00418900`, `RET 4`) and the local's destructor (`00483710`).
 const COMPANION_WHEEL_MENU_VTABLE: u32 = 0x0107_1d0c;
-const LOCAL_CONSTRUCT_0057BD10: u32 = 0x0057_bd10;
+const LOCAL_CONSTRUCT: u32 = 0x0057_bd10;
 
 // Typed from 00754b40
 /// The `CompanionWheelMenu` constructor (unnamed in the engine map; `thiscall`): the `Menu`
@@ -884,7 +883,7 @@ pub fn fn_00754b40(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u8(base.wrapping_add(0x74), 0);
     e.mem.set_u32(base.wrapping_add(0x70), 0xffff_ffff);
     e.with_stack(0xc, |e, local| {
-        e.call(LOCAL_CONSTRUCT_0057BD10, &args![local, 0u32]);
+        e.call(LOCAL_CONSTRUCT, &args![local, 0u32]);
         in_place::sound_handle_copy(e, base.wrapping_add(0x7c), local.addr());
         // `00483710`, the local's destructor, does nothing.
     });
@@ -896,7 +895,7 @@ pub fn fn_00754b40(e: &mut Engine, this: Ptr) -> Ptr {
 // ---------------------------------------------------------------------------------------------------
 
 /// `006ffe10` (`thiscall`) and `AnimatingText::ResetBuffer` (`00759f20`, `RET 4`).
-const INIT_006FFE10: u32 = 0x006f_fe10;
+const ANIMATING_INIT: u32 = 0x006f_fe10;
 const ANIMATING_TEXT_RESET_BUFFER: u32 = 0x0075_9f20;
 
 // Typed from 00759eb0
@@ -905,7 +904,7 @@ const ANIMATING_TEXT_RESET_BUFFER: u32 = 0x0075_9f20;
 /// exception frame is not translated.
 pub fn fn_00759eb0(e: &mut Engine, this: Ptr, value: u32) -> Ptr {
     crate::interface::interface_cpp::in_place::empty_string(e, this.addr());
-    e.call(INIT_006FFE10, &args![this]);
+    e.call(ANIMATING_INIT, &args![this]);
     e.call(ANIMATING_TEXT_RESET_BUFFER, &args![this, value]);
     this
 }
@@ -917,9 +916,9 @@ pub fn fn_00759eb0(e: &mut Engine, this: Ptr, value: u32) -> Ptr {
 /// `CreditsMenu`'s vtable (`0107235c`), the constructor of the object at +0x60 (`00761470`), the
 /// color constant `011a9be0` (four words) and the static `011d9474`.
 const CREDITS_MENU_VTABLE: u32 = 0x0107_235c;
-const FIELD_CONSTRUCT_00761470: u32 = 0x0076_1470;
-const COLOR_011A9BE0: u32 = 0x011a_9be0;
-const STATIC_011D9474: u32 = 0x011d_9474;
+const CREDITS_FIELD_CONSTRUCT: u32 = 0x0076_1470;
+const COLOR_CONSTANT: u32 = 0x011a_9be0;
+const CREDITS_STATIC: u32 = 0x011d_9474;
 
 // Typed from 0075f070
 /// The `CreditsMenu` constructor (unnamed in the engine map; `thiscall`): the `Menu` constructor,
@@ -938,7 +937,7 @@ pub fn fn_0075f070(e: &mut Engine, this: Ptr) -> Ptr {
         COLOR_A_CONSTRUCT,
         &args![base.wrapping_add(0x50), zero, zero, zero, zero],
     );
-    e.call(FIELD_CONSTRUCT_00761470, &args![base.wrapping_add(0x60)]);
+    e.call(CREDITS_FIELD_CONSTRUCT, &args![base.wrapping_add(0x60)]);
     for offset in [0x28u32, 0x34, 0x38, 0x3c] {
         e.mem.set_u32(base.wrapping_add(offset), 0);
     }
@@ -948,7 +947,7 @@ pub fn fn_0075f070(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(base.wrapping_add(0x48), 0);
     e.mem.set_u32(base.wrapping_add(0x4c), 0);
     for i in 0..4u32 {
-        let word = e.mem.u32(COLOR_011A9BE0.wrapping_add(4 * i));
+        let word = e.mem.u32(COLOR_CONSTANT.wrapping_add(4 * i));
         e.mem
             .set_u32(base.wrapping_add(0x50).wrapping_add(4 * i), word);
     }
@@ -956,7 +955,7 @@ pub fn fn_0075f070(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u32(base.wrapping_add(0x70), 0);
     e.mem.set_u32(base.wrapping_add(0x78), zero);
     e.mem.set_u32(base.wrapping_add(0x7c), 0);
-    e.set_global(STATIC_011D9474, 0u32);
+    e.set_global(CREDITS_STATIC, 0u32);
     this
 }
 
@@ -974,7 +973,7 @@ pub fn fn_00761630(e: &mut Engine, _this: Ptr, array: u32, count: u32) {
         // `006e6da0(4, element)` answers the element itself: done in place.
         let place = array.wrapping_add(i.wrapping_mul(4));
         if place != 0 {
-            e.call(CONSTRUCT_007613F0, &args![place]);
+            e.call(ELEMENT_CONSTRUCT, &args![place]);
         }
         i += 1;
     }
@@ -988,10 +987,10 @@ pub fn fn_00761630(e: &mut Engine, _this: Ptr, array: u32, count: u32) {
 /// `MenuTopicManager` singleton getter (`0083e590`), and `100.0` (`float`, `01016410`) with the
 /// global float it is copied to (`011a008c`).
 const DIALOG_MENU_VTABLE: u32 = 0x0107_257c;
-const FLAG_011D9514: u32 = 0x011d_9514;
+const DIALOG_FLAG: u32 = 0x011d_9514;
 const MENU_TOPIC_MANAGER: u32 = 0x0083_e590;
 const HUNDRED: u32 = 0x0101_6410;
-const HUNDRED_COPY_011A008C: u32 = 0x011a_008c;
+const HUNDRED_COPY: u32 = 0x011a_008c;
 
 // Typed from 007617a0
 /// The `DialogMenu` constructor (unnamed in the engine map; `thiscall`): constructs the `Menu`
@@ -1005,12 +1004,12 @@ pub fn fn_007617a0(e: &mut Engine, this: Ptr) -> Ptr {
     let base = this.addr();
     in_place::menu_base(e, base);
     e.mem.set_u32(base, DIALOG_MENU_VTABLE);
-    e.call(MEMBER_CONSTRUCT_007642F0, &args![base.wrapping_add(0x40)]);
+    e.call(DIALOG_MEMBER_CONSTRUCT, &args![base.wrapping_add(0x40)]);
     in_place::sound_handle_default(e, base.wrapping_add(0x74));
     // The three `006815c0` calls on +0x110, +0x118 and +0x120 are a word's own address, which
     // leaves each word as it is: done in place.
     e.mem.set_u32(base.wrapping_add(0x80), 0);
-    e.mem.set_u8(FLAG_011D9514, 1);
+    e.mem.set_u8(DIALOG_FLAG, 1);
     e.mem.set_u8(base.wrapping_add(0x130), 0);
     e.mem.set_u8(base.wrapping_add(0x131), 0);
     e.mem.set_u8(base.wrapping_add(0x138), 0);
@@ -1023,7 +1022,7 @@ pub fn fn_007617a0(e: &mut Engine, this: Ptr) -> Ptr {
     e.mem.set_u8(base.wrapping_add(0x104), 0);
     e.mem.set_u32(base.wrapping_add(0x12c), 0);
     let hundred = x87_quiet_bits(e.mem.u32(HUNDRED));
-    e.mem.set_u32(HUNDRED_COPY_011A008C, hundred);
+    e.mem.set_u32(HUNDRED_COPY, hundred);
     e.mem.set_u8(base.wrapping_add(0x139), 0);
     e.mem.set_u8(base.wrapping_add(0x13a), 0);
     e.mem.set_u32(base.wrapping_add(0x10c), 0);
@@ -1036,7 +1035,7 @@ pub fn fn_007617a0(e: &mut Engine, this: Ptr) -> Ptr {
 
 // Typed from 007653f0
 /// No Xbox PDB name: a Shell sort of `count` words at `array` with the cdecl compare function
-/// `compare(a, b)` (negative: `a` sorts first). `__thiscall`, but `this` is never read (`RET 0xc`).
+/// `compare(a, b)` (negative: `a` sorts first). `thiscall`, but `this` is never read (`RET 0xc`).
 /// The gap starts at 1 and grows as `3h + 1` while it is at most `(count - 1) / 9`, then shrinks by
 /// thirds; each pass is an insertion sort over the elements one gap apart.
 pub fn fn_007653f0(e: &mut Engine, _this: Ptr, array: Ptr, compare: u32, count: i32) {
@@ -1076,7 +1075,7 @@ pub fn fn_007653f0(e: &mut Engine, _this: Ptr, array: Ptr, compare: u32, count: 
 /// +0x11c the form is added to (`005ae3d0`, `RET 4`, the address of the word).
 const ITEM_GET_WORN: u32 = 0x004b_ddd0;
 const INVENTORY_MENU: u32 = 0x011d_9ea4;
-const LIST_ADD_005AE3D0: u32 = 0x005a_e3d0;
+const LIST_ADD: u32 = 0x005a_e3d0;
 
 // Typed from 007832a0
 /// Unnamed (cdecl, two words: one not read and an item; a callback): when the item is worn
@@ -1090,7 +1089,7 @@ pub fn fn_007832a0(e: &mut Engine, _unused_1: u32, item: u32) {
     e.with_stack(4, |e, local| {
         e.mem.set_u32(local.addr(), form);
         let menu = e.mem.u32(INVENTORY_MENU);
-        e.call(LIST_ADD_005AE3D0, &args![menu.wrapping_add(0x11c), local]);
+        e.call(LIST_ADD, &args![menu.wrapping_add(0x11c), local]);
     });
 }
 
@@ -1101,7 +1100,7 @@ pub fn fn_007832a0(e: &mut Engine, _unused_1: u32, item: u32) {
 /// `LevelUpMenu`'s vtable (`01073cdc`), the constructors of its members at +0x94 (`00786bb0`)
 /// and +0xc4 (`0096a2d0`).
 const LEVEL_UP_MENU_VTABLE: u32 = 0x0107_3cdc;
-const MEMBER_CONSTRUCT_00786BB0: u32 = 0x0078_6bb0;
+const LEVEL_UP_MEMBER_CONSTRUCT: u32 = 0x0078_6bb0;
 /// The trait names looked up (`"_BaseValue"`, `"_ExtraValue"`, `"_AddedValue"`,
 /// `"_CurrentPage"`, `"_CurrPoints"`, `"_MaxPoints"`, `"_Rank"`, `"_selected"`, `"_TextAlpha"`)
 /// and the statics their ids are kept in, in the code's order.
@@ -1130,7 +1129,7 @@ pub fn fn_00784a40(e: &mut Engine, this: Ptr) -> Ptr {
         0x0072_1060,
         super::menu_manager_p2::fn_00721060(e, Ptr::new(base.wrapping_add(0x64)))
     );
-    e.call(MEMBER_CONSTRUCT_00786BB0, &args![base.wrapping_add(0x94)]);
+    e.call(LEVEL_UP_MEMBER_CONSTRUCT, &args![base.wrapping_add(0x94)]);
     in_place::empty_list(e, base.wrapping_add(0xc4));
     for (name, holder) in LEVEL_UP_TRAITS {
         let id = e.call(TRAIT_BY_NAME, &args![name, 0xffff_ffffu32]).u32();
@@ -1145,11 +1144,11 @@ pub fn fn_00784a40(e: &mut Engine, this: Ptr) -> Ptr {
 
 /// The vtable of the `BSSimpleArray` instance with RTTI name
 /// `.?AV?$BSSimpleArray@UEffectItemData@@$0EAA@@`.
-const ARRAY_VTABLE_01073E50: u32 = 0x0107_3e50;
+const EFFECT_ARRAY_VTABLE: u32 = 0x0107_3e50;
 /// `LoadingMenu`'s vtable (`01073ebc`) and the members' constructors: `0048f200`,
 /// `006694e0` (an array element pointer, with destructor `0045cec0`).
 const LOADING_MENU_VTABLE: u32 = 0x0107_3ebc;
-const MEMBER_CONSTRUCTOR_0048F200: u32 = 0x0048_f200;
+const LOADING_MEMBER_CONSTRUCT: u32 = 0x0048_f200;
 const NI_POINTER_ELEMENT_CONSTRUCT: u32 = 0x0066_94e0;
 /// The fill of +0x28 (`00403d30`, cdecl: destination, value, size; a `memset` wrapper).
 /// The object whose slot `+0xB4` receives the colour (`0043c4b0`, no words).
@@ -1159,7 +1158,7 @@ const COLOR_OWNER_SLOT: u32 = 0xb4;
 const SET_MENU_FLAG: u32 = 0x0045_8080;
 const FLAG_ZERO_SOURCE: u32 = 0x011a_0294;
 /// `005f36f0` and `LoadingMenu::CalcLoadScreenTypeTextWindowFaces` (`0078b9b0`, one word).
-const FOLDED_005F36F0: u32 = 0x005f_36f0;
+const PREFERRED_MOVE_MODE: u32 = 0x005f_36f0;
 const CALC_LOAD_SCREEN_TYPE_TEXT_WINDOW_FACES: u32 = 0x0078_b9b0;
 
 // Typed from 00788390
@@ -1167,7 +1166,7 @@ const CALC_LOAD_SCREEN_TYPE_TEXT_WINDOW_FACES: u32 = 0x0078_b9b0;
 /// `.?AV?$BSSimpleArray@UEffectItemData@@$0EAA@@` (`thiscall`): stores the instance's vtable at
 /// `this`, then calls `008454f0(this, 1)`.
 pub fn fn_00788390(e: &mut Engine, this: Ptr) {
-    e.mem.set_u32(this.addr(), ARRAY_VTABLE_01073E50);
+    e.mem.set_u32(this.addr(), EFFECT_ARRAY_VTABLE);
     e.call(ARRAY_RELEASE, &args![this, 1u32]);
 }
 
@@ -1186,7 +1185,7 @@ pub fn fn_00788440(e: &mut Engine, this: Ptr) -> Ptr {
     in_place::menu_base(e, t);
     e.mem.set_u32(t, LOADING_MENU_VTABLE);
     for offset in [0xd0u32, 0xdc, 0xe8, 0xf4, 0x100] {
-        e.call(MEMBER_CONSTRUCTOR_0048F200, &args![t.wrapping_add(offset)]);
+        e.call(LOADING_MEMBER_CONSTRUCT, &args![t.wrapping_add(offset)]);
     }
     crate::interface::interface_cpp::in_place::empty_string(e, t.wrapping_add(0x1b8));
     e.call(
@@ -1235,12 +1234,11 @@ pub fn fn_00788440(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(SET_MENU_FLAG, &args![this, 0u32, clear]);
     e.call(SET_MENU_FLAG, &args![this, 4u32, 1u32]);
     let source = e.mem.u32(t.wrapping_add(0x1d8));
-    let source = source;
     let word = e.mem.u32(source);
     e.mem.set_u32(t.wrapping_add(0x1dc), word);
     if e.mem.u32(t.wrapping_add(0x1dc)) != 0 {
         let word = e.mem.u32(t.wrapping_add(0x1dc));
-        let object = e.call(FOLDED_005F36F0, &args![word]).u32();
+        let object = e.call(PREFERRED_MOVE_MODE, &args![word]).u32();
         if object != 0 {
             e.call(
                 CALC_LOAD_SCREEN_TYPE_TEXT_WINDOW_FACES,
@@ -1332,7 +1330,7 @@ pub fn fn_007a8a10(e: &mut Engine, this: Ptr) -> Ptr {
     in_place::menu_base(e, this.addr());
     e.mem.set_u32(this.addr(), MESSAGE_MENU_VTABLE);
     e.call(
-        MEMBER_CONSTRUCT_007642F0,
+        DIALOG_MEMBER_CONSTRUCT,
         &args![this.addr().wrapping_add(0x40)],
     );
     e.call(
@@ -1354,14 +1352,14 @@ pub fn fn_007a8a10(e: &mut Engine, this: Ptr) -> Ptr {
 /// the name helpers.
 const PERK_ACTIVATION_ARRAY_VTABLE: u32 = 0x0107_57a8;
 const PLAYER_NAME_ENTRY_MENU_VTABLE: u32 = 0x0107_57fc;
-const CAST_SOURCE_01183108: u32 = 0x0118_3108;
-const CAST_TARGET_01183A1C: u32 = 0x0118_3a1c;
-const CLEAR_NAME_007AB7C0: u32 = 0x007a_b7c0;
-const OBJECT_004C69F0: u32 = 0x004c_69f0;
-const OBJECT_011D3B38: u32 = 0x011d_3b38;
-const OPEN_TEXT_ENTRY_007E6320: u32 = 0x007e_6320;
-const NAME_CHECK_007AB820: u32 = 0x007a_b820;
-const TAKE_NAME_007AB9A0: u32 = 0x007a_b9a0;
+const CAST_SOURCE_TYPE: u32 = 0x0118_3108;
+const CAST_TARGET_TYPE: u32 = 0x0118_3a1c;
+const CLEAR_NAME: u32 = 0x007a_b7c0;
+const TEXT_ENTRY_OBJECT: u32 = 0x004c_69f0;
+const TEXT_ENTRY_OWNER: u32 = 0x011d_3b38;
+const OPEN_TEXT_ENTRY: u32 = 0x007e_6320;
+const NAME_CHECK: u32 = 0x007a_b820;
+const TAKE_NAME: u32 = 0x007a_b9a0;
 
 // Typed from 007ab670
 /// The destructor of a `BSSimpleArray` of `MessageMenu::PerkActivation` pointers (RTTI of the
@@ -1388,7 +1386,7 @@ pub fn fn_007ab690(e: &mut Engine, this: Ptr) -> Ptr {
         let base = e.mem.u32(player.wrapping_add(0x20));
         e.call(
             DYNAMIC_CAST,
-            &args![base, 0u32, CAST_SOURCE_01183108, CAST_TARGET_01183A1C, 0u32],
+            &args![base, 0u32, CAST_SOURCE_TYPE, CAST_TARGET_TYPE, 0u32],
         )
         .u32()
     } else {
@@ -1396,16 +1394,13 @@ pub fn fn_007ab690(e: &mut Engine, this: Ptr) -> Ptr {
     };
     e.mem.set_u32(this.addr().wrapping_add(0x28), form);
     if e.mem.u32(this.addr().wrapping_add(0x28)) != 0 {
-        e.call(CLEAR_NAME_007AB7C0, &args![]);
+        e.call(CLEAR_NAME, &args![]);
         let form = e.mem.u32(this.addr().wrapping_add(0x28));
         let name = in_place::string_text(e, form.wrapping_add(0xd0));
-        let object = e.call(OBJECT_004C69F0, &args![OBJECT_011D3B38]).u32();
-        e.call(
-            OPEN_TEXT_ENTRY_007E6320,
-            &args![object, name, NAME_CHECK_007AB820],
-        );
+        let object = e.call(TEXT_ENTRY_OBJECT, &args![TEXT_ENTRY_OWNER]).u32();
+        e.call(OPEN_TEXT_ENTRY, &args![object, name, NAME_CHECK]);
     } else {
-        e.call(TAKE_NAME_007AB9A0, &args![this, 0u32]);
+        e.call(TAKE_NAME, &args![this, 0u32]);
     }
     this
 }
