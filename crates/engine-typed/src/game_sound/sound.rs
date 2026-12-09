@@ -4,9 +4,11 @@
 //! `crates/engine-fallout-unplaced-b/src/units/unplaced/run_00aeabf0.rs`, whose comments say
 //! where each PC-only field was read.
 
+use super::FAMILY;
+use crate::native::{float_precision, to_float, Real};
 use engine_core::ptr::Ptr;
-use engine_core::x87::x87_quiet_bits;
-use engine_core::{args, entry, AbiFn, Engine};
+use engine_core::x87::{fistp_chop64, x87_quiet_bits};
+use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// The audio manager (`BSAudioManager *`) whose `+0x38` is the `IDirectSound8`.
 const AUDIO_MANAGER: u32 = 0x011f_6d98;
@@ -16,12 +18,40 @@ const MEMCPY: u32 = 0x00ec_44d0;
 /// `BSGameSound`'s 3D tests (`bsgamesound.cpp`).
 const IS_3D: u32 = 0x00ae_9cf0;
 const IS_3D_OTHER: u32 = 0x00ae_9d10;
+/// `rand` (CRT).
+const RAND: u32 = 0x00ec_adb8;
+/// `BSGameSound`'s after-play step.
+const AFTER_PLAY: u32 = 0x00ae_9af0;
+/// `BSAudioManager::QInstance` and the manager's volume scale for a sound type.
+const MANAGER_INSTANCE: u32 = 0x00ad_9060;
+const MANAGER_SCALE: u32 = 0x00ad_ac30;
+/// `log10` and `_ftol2` (CRT).
+const LOG10: u32 = 0x00ec_bc80;
+const FTOL2: u32 = 0x00ec_62c0;
+/// The `double` constants the volume reads: 0, 1, 100, the minimum volume, the decibel scale
+/// (`log10` to hundredths) and the reverb scale; and the `float` floor a quiet sound gets.
+const ZERO: u32 = 0x0101_2060;
+const ONE: u32 = 0x0101_2070;
+const HUNDRED: u32 = 0x0101_7a40;
+const MINIMUM: u32 = 0x0101_dae8;
+const DECIBEL_SCALE: u32 = 0x0107_3490;
+const REVERB_SCALE: u32 = 0x0102_d268;
+const FLOOR: u32 = 0x0107_18c0;
+/// DirectSound's quietest volume (`DSBVOLUME_MIN`), in hundredths of a decibel.
+const SILENT: i32 = -10000;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
 // `BSGameSound` fields (Xbox PDB names, PC offsets).
 const SOUND_TYPE_FLAGS: u32 = 0x08;
 const STATE_FLAGS: u32 = 0x10;
+const STATIC_ATTENUATION: u32 = 0x18;
+const REVERB_ATTENUATION: u32 = 0x1a;
+const SYSTEM_ATTENUATION: u32 = 0x1c;
+const DISTANCE_ATTENUATION: u32 = 0x1e;
+const FADER_ATTENUATION: u32 = 0x20;
+const CURRENT_VOLUME: u32 = 0x24;
+const SOUND_SIZE: u32 = 0x14c;
 
 // `BSWin32GameSound`'s own fields.
 /// The `IDirectSound8` the sound was made with.
@@ -32,13 +62,18 @@ const BUFFER: u32 = 0x19c;
 const SECOND_BUFFER: u32 = 0x1a0;
 /// The emitter position (`NiPoint3`).
 const POSITION: u32 = 0x218;
-/// The streaming state; its first word is the stream's state number.
+/// The sample data's size in bytes (the buffer's length).
+const DATA_BYTES: u32 = 0x1dc;
+/// The streaming state: its state number (`+0`), the bytes queued (`+4`), the stream's length
+/// (`+8`) and its two blocks (`+0x18`, `+0x1c`).
 const STREAM: u32 = 0x228;
 
 // `IDirectSoundBuffer` slots.
 const LOCK: u32 = 0x2c;
+const PLAY: u32 = 0x30;
 const SET_CURRENT_POSITION: u32 = 0x34;
 const STOP: u32 = 0x48;
+const SET_VOLUME: u32 = 0x3c;
 const UNLOCK: u32 = 0x4c;
 
 fn field(e: &Engine, this: Ptr, offset: u32) -> u32 {
@@ -66,6 +101,15 @@ fn is_streaming(e: &Engine, this: Ptr) -> bool {
 fn com(e: &mut Engine, this: Ptr, offset: u32, slot: u32, words: &[u32]) -> u32 {
     let object = field(e, this, offset);
     e.vcall(object, slot, words).u32()
+}
+
+fn double_at(e: &Engine, address: u32) -> f64 {
+    f64::from_bits(e.mem.u64(address))
+}
+
+/// `BSGameSound`'s 3D test: either of the two flags.
+fn is_3d(e: &mut Engine, this: Ptr) -> bool {
+    e.call(IS_3D, &args![this]).bool() || e.call(IS_3D_OTHER, &args![this]).bool()
 }
 
 /// Whether the sound has its buffer and its device, the test every buffer call starts with.
@@ -215,6 +259,196 @@ pub fn stop(e: &mut Engine, this: Ptr) -> u32 {
     u32::from((result as i32) >= 0)
 }
 
+// Typed from 00aed080
+/// `Play` (slot `0x30`, `looping` in its low byte). With a buffer and a device: a sound with type
+/// bit 0x10 starts at a random place (`rand() % (size - 1)`) and loops; a streamed one, unless it
+/// is paused (slot `0xc`) with its stream in state 5, loops and is refilled from the stream
+/// first. Both buffers play, and `BSGameSound`'s after-play step runs. Success sets bit 0x20 of
+/// `iStateFlags` (playing) and clears 0x40 (paused); the volume is set again either way (slot
+/// `0x3c` with `fCurrentVolume`). Answers whether the play succeeded.
+pub fn play(e: &mut Engine, this: Ptr, looping: u32) -> u32 {
+    let mut looping = looping & 0xff != 0;
+    let mut result = E_FAIL;
+    if has_buffer(e, this) {
+        if field(e, this, SOUND_TYPE_FLAGS) & 0x10 != 0 {
+            looping = true;
+            let size = field(e, this, SOUND_SIZE);
+            let random = e.call(RAND, &[]).u32();
+            com(
+                e,
+                this,
+                BUFFER,
+                SET_CURRENT_POSITION,
+                &[random % size.wrapping_sub(1)],
+            );
+        } else if is_streaming(e, this) {
+            let paused_in_5 = e.vcall(this.addr(), 0xc, &[]).bool() && {
+                let stream = field(e, this, STREAM);
+                stream != 0 && e.mem.u32(stream) == 5
+            };
+            if !paused_in_5 {
+                looping = true;
+                refill_from_stream(e, this);
+            }
+        }
+        let flags = u32::from(looping);
+        result = com(e, this, BUFFER, PLAY, &[0, 0, flags]);
+        if field(e, this, SECOND_BUFFER) != 0 {
+            com(e, this, SECOND_BUFFER, PLAY, &[0, 0, flags]);
+        }
+        e.call(AFTER_PLAY, &args![this]);
+    }
+    if (result as i32) >= 0 {
+        let flags = state(e, this) | 0x20;
+        set_state(e, this, flags & !0x40);
+    }
+    let volume = x87_quiet_bits(field(e, this, CURRENT_VOLUME));
+    e.vcall(this.addr(), SET_VOLUME, &[volume]);
+    u32::from((result as i32) >= 0)
+}
+
+/// `Play`'s refill of a streamed sound whose stream has data and is in a state other than 1 and
+/// 2: rewinds the buffer and fills it from the stream's first block, all of the buffer (state 1)
+/// when the stream is longer, else the stream and then the second block after it (state 2).
+fn refill_from_stream(e: &mut Engine, this: Ptr) {
+    let stream = field(e, this, STREAM);
+    if stream == 0 {
+        return;
+    }
+    let at = e.mem.u32(stream);
+    if e.mem.u32(stream + 0x18) == 0 || at == 1 || at == 2 {
+        return;
+    }
+    com(e, this, BUFFER, SET_CURRENT_POSITION, &[0]);
+    let stream = field(e, this, STREAM);
+    let length = e.mem.u32(stream + 8);
+    let bytes = field(e, this, DATA_BYTES);
+    let first = e.mem.u32(stream + 0x18);
+    if length > bytes {
+        typed_call!(
+            FAMILY,
+            0x00af_1c00,
+            fill_buffer(e, this, 0, 0, bytes, first)
+        );
+        let bytes = field(e, this, DATA_BYTES);
+        let stream = field(e, this, STREAM);
+        e.mem.set_u32(stream + 4, bytes);
+        e.mem.set_u32(stream, 1);
+    } else {
+        let rest = bytes.wrapping_sub(length);
+        typed_call!(
+            FAMILY,
+            0x00af_1c00,
+            fill_buffer(e, this, 0, 0, length, first)
+        );
+        let stream = field(e, this, STREAM);
+        let second = e.mem.u32(stream + 0x1c);
+        let length = e.mem.u32(stream + 8);
+        typed_call!(
+            FAMILY,
+            0x00af_1c00,
+            fill_buffer(e, this, 0, length, rest, second)
+        );
+        let stream = field(e, this, STREAM);
+        let length = e.mem.u32(stream + 8);
+        e.mem.set_u32(stream + 4, length.wrapping_add(rest));
+        e.mem.set_u32(stream, 2);
+    }
+}
+
+/// The volume's hundredths of a decibel before the attenuations: `log10(volume)` (stored as a
+/// `float`) times the decibel scale, at the thread's precision, as `_ftol2` gets it.
+fn decibels<R: Real>(e: &Engine, log: u32) -> f64 {
+    (R::load(log) * R::narrow(double_at(e, DECIBEL_SCALE))).wide()
+}
+
+/// The second buffer's reverb level: `iReverbAttenuation / 100` stored as a `float`, times the
+/// reverb scale, truncated. The constants are whole numbers, exact as `float`s.
+fn reverb_level<R: Real>(e: &Engine, this: Ptr) -> i32 {
+    let reverb = R::narrow(f64::from(e.mem.u16(this.addr() + REVERB_ATTENUATION)));
+    let reverb = (reverb / R::narrow(double_at(e, HUNDRED))).store();
+    let scaled = R::load(reverb) * R::narrow(double_at(e, REVERB_SCALE));
+    fistp_chop64(scaled.wide()) as i32
+}
+
+/// DirectSound's volume range: `[-10000, -1]`.
+fn clamp_volume(value: i32) -> i32 {
+    value.clamp(SILENT, -1)
+}
+
+// Typed from 00aed660
+/// `SetVolume` (slot `0x3c`, answer in `AL`). Stores `fCurrentVolume`; with a buffer, the volume
+/// is clamped to `[0, 1]`, scaled by the audio manager for the sound's type, lowered to the floor
+/// for an unfocused sound (state bit 0x10000 without 0x200, no type bit 0x1000) or one below the
+/// minimum, and turned into hundredths of a decibel less the static, system and fader
+/// attenuations (and the distance one for a 3D sound), clamped to DirectSound's range; the second
+/// buffer adds the reverb level. A muted sound (state bit 0x400) gets the quietest on both.
+/// Answers whether the main buffer's `SetVolume` succeeded.
+pub fn set_volume(e: &mut Engine, this: Ptr, volume: f32) -> u8 {
+    let volume = x87_quiet_bits(volume.to_bits());
+    set_field(e, this, CURRENT_VOLUME, volume);
+    if field(e, this, BUFFER) == 0 {
+        return 0;
+    }
+    // `[0, 1]`: a NaN is kept as it is.
+    let value = f64::from(f32::from_bits(volume));
+    let mut bits = if value > double_at(e, ONE) {
+        1.0f32.to_bits()
+    } else {
+        volume
+    };
+    if f64::from(f32::from_bits(bits)) < double_at(e, ZERO) {
+        bits = 0;
+    }
+    let manager = e.call(MANAGER_INSTANCE, &[]).u32();
+    let kind = field(e, this, SOUND_TYPE_FLAGS);
+    let scaled = e.call(MANAGER_SCALE, &[manager, bits, kind]).f64();
+    let mut bits = x87_quiet_bits(to_float(scaled).to_bits());
+    let flags = state(e, this);
+    let floor = x87_quiet_bits(e.mem.u32(FLOOR));
+    if flags & 0x200 == 0
+        && flags & 0x0001_0000 != 0
+        && field(e, this, SOUND_TYPE_FLAGS) & 0x1000 == 0
+    {
+        bits = floor;
+    }
+    if f64::from(f32::from_bits(bits)) < double_at(e, MINIMUM) {
+        bits = floor;
+    }
+    let log = e.call(LOG10, &args![f64::from(f32::from_bits(bits))]).f64();
+    let log = x87_quiet_bits(to_float(log).to_bits());
+    let hundredths = if float_precision() {
+        decibels::<f32>(e, log)
+    } else {
+        decibels::<f64>(e, log)
+    };
+    let mut main = e.call(FTOL2, &args![hundredths]).u32() as i32;
+    let base = this.addr();
+    let attenuation = i32::from(e.mem.u16(base + STATIC_ATTENUATION))
+        + i32::from(e.mem.u16(base + SYSTEM_ATTENUATION))
+        + i32::from(e.mem.u16(base + FADER_ATTENUATION));
+    main = main.wrapping_sub(attenuation);
+    if is_3d(e, this) {
+        main = main.wrapping_sub(i32::from(e.mem.u16(base + DISTANCE_ATTENUATION)));
+    }
+    let main = clamp_volume(main);
+    let reverb = if float_precision() {
+        reverb_level::<f32>(e, this)
+    } else {
+        reverb_level::<f64>(e, this)
+    };
+    let (main, second) = if state(e, this) & 0x400 != 0 {
+        (SILENT, SILENT)
+    } else {
+        (main, clamp_volume(main.wrapping_add(reverb)))
+    };
+    if field(e, this, SECOND_BUFFER) != 0 {
+        com(e, this, SECOND_BUFFER, SET_VOLUME, &[second as u32]);
+    }
+    let result = com(e, this, BUFFER, SET_VOLUME, &[main as u32]);
+    u8::from((result as i32) >= 0)
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -226,5 +460,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_1c00, fill_buffer(Ptr, u32, u32, u32, u32) -> u8),
         entry!(0x00ae_d420, pause(Ptr) -> u32),
         entry!(0x00ae_d4c0, stop(Ptr) -> u32),
+        entry!(0x00ae_d080, play(Ptr, u32) -> u32),
+        entry!(0x00ae_d660, set_volume(Ptr, f32) -> u8),
     ]
 }

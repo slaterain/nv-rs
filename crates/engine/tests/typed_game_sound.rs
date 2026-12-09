@@ -4,7 +4,7 @@
 
 use engine as _;
 use engine_core::prelude::*;
-use engine_core::typed::diff::{Case, Diff, Input};
+use engine_core::typed::diff::{Case, Diff, Input, Value};
 use engine_typed::game_sound;
 
 /// The page the sound and its COM objects live in.
@@ -244,6 +244,150 @@ fn game_sound_00aed4c0() {
                 e.mem.set_u32(REGION + 0x100, case.word(4));
             }
             vec![SOUND]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The `double`s and the `float` the volume reads, with the exe's values.
+fn volume_constants(e: &mut Engine) {
+    e.map(0x0101_2000, 0x0001_0000);
+    e.map(0x0102_d000, 0x1000);
+    e.map(0x0107_1000, 0x3000);
+    for (at, v) in [
+        (0x0101_2060u32, 0.0f64),
+        (0x0101_2070, 1.0),
+        (0x0101_7a40, 100.0),
+        (0x0101_dae8, f64::from(1.0e-5f32)),
+        (0x0107_3490, 2000.0),
+        (0x0102_d268, -10000.0),
+    ] {
+        e.mem.set_u64(at, v.to_bits());
+    }
+    e.mem.set_u32(0x0107_18c0, 1.0e-5f32.to_bits());
+}
+
+/// The manager's scale (`00adac30`) answers the volume times the word at `ANSWERS + 0x70` as a
+/// float; `log10` and `_ftol2` are the CRT's.
+fn volume_callees(e: &mut Engine) {
+    e.register(0x00ad_9060, |_, _| ret(MANAGER));
+    e.register(0x00ad_ac30, |e, a| {
+        let v =
+            f64::from(f32::from_bits(a[1])) * f64::from(f32::from_bits(e.mem.u32(ANSWERS + 0x70)));
+        Ret {
+            st0: v,
+            ..Ret::default()
+        }
+    });
+    e.register(0x00ec_bc80, |_, a| {
+        let x = f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32));
+        Ret {
+            st0: x.log10(),
+            ..Ret::default()
+        }
+    });
+    e.register(0x00ec_62c0, |_, a| {
+        let x = f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32));
+        ret(engine_core::x87::fistp_chop(x) as u32)
+    });
+    e.register(0x00ae_9cf0, |e, _| ret(e.mem.u32(ANSWERS + 0x60)));
+    e.register(0x00ae_9d10, |_, _| ret(0));
+    e.register(STUBS + 0x3c, |e, _| ret(e.mem.u32(ANSWERS)));
+}
+
+#[test]
+fn game_sound_00aed660() {
+    Diff::new(entry!(
+        0x00aed660,
+        game_sound::sound::set_volume(Ptr, f32) -> u8
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::F32,
+        Input::Of(&[0, 1, 5, 7]),
+        Input::Of(&[0, 0x0001_0000, 0x0001_0200, 0x400]),
+        Input::Of(&[0, 0x1000]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 250, 2500]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        volume_constants(e);
+        volume_callees(e);
+        let present = case.word(1);
+        if present & 1 != 0 {
+            e.mem.set_u32(SOUND + 0x19c, BUFFER);
+        }
+        if present & 4 != 0 {
+            e.mem.set_u32(SOUND + 0x1a0, SECOND_BUFFER);
+        }
+        e.mem.set_u32(SOUND + 0x10, case.word(2));
+        e.mem.set_u32(SOUND + 0x08, case.word(3));
+        e.mem.set_u32(ANSWERS + 0x60, case.word(4));
+        e.mem.set_u32(ANSWERS + 0x70, 0.75f32.to_bits());
+        let a = case.word(5) as u16;
+        for (off, v) in [
+            (0x18u32, a),
+            (0x1a, a / 2),
+            (0x1c, 3),
+            (0x1e, a / 5),
+            (0x20, 7),
+        ] {
+            e.mem.set_u16(SOUND + off, v);
+        }
+        answers(e, 0, 0);
+        vec![SOUND, case.f32(0).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00aed080() {
+    Diff::new(entry!(0x00aed080, game_sound::sound::play(Ptr, u32) -> u32))
+        .family(&game_sound::GAME_SOUND)
+        .inputs(&[
+            Input::Of(&[0, 3, 7]),
+            Input::Of(&[0, 0x100, 1]),
+            Input::Of(&[0, 0x10, 0x0400_0000]),
+            Input::Of(&[0, 1, 2, 5]),
+            Input::Of(&[0x100, 0x20]),
+            Input::Of(&[0, 1]),
+        ])
+        .setup(|e, case| {
+            buffers(
+                e,
+                &Case(vec![
+                    Value::Word(case.word(0)),
+                    Value::Word(0x40),
+                    Value::Word(0),
+                ]),
+            );
+            e.mem.set_u32(SOUND, VTABLE);
+            e.mem.set_u32(SOUND + 0x08, case.word(2));
+            e.mem.set_u32(SOUND + 0x14c, 0x1000);
+            e.mem.set_u32(SOUND + 0x1dc, 0x40);
+            e.mem.set_u32(SOUND + 0x24, 0.5f32.to_bits());
+            e.mem.set_u32(ANSWERS + 0x0c, case.word(5));
+            e.register(STUBS + 0x0c, |e, _| ret(e.mem.u32(ANSWERS + 0x0c)));
+            e.register(STUBS + 0x30, |e, _| ret(e.mem.u32(ANSWERS)));
+            e.register(STUBS + 0x3c, |_, _| ret(1));
+            e.register(0x00ec_adb8, |_, _| ret(0x1234_5678));
+            e.register(0x00ae_9af0, |_, _| ret(0));
+            e.register(STUBS + 0x2c, |e, a| {
+                e.mem.set_u32(a[3], REGION);
+                e.mem.set_u32(a[4], a[2]);
+                ret(0)
+            });
+            if case.word(3) != 0 {
+                let stream = REGION + 0x200;
+                e.mem.set_u32(SOUND + 0x228, stream);
+                e.mem.set_u32(stream, case.word(3));
+                e.mem.set_u32(stream + 8, case.word(4));
+                e.mem.set_u32(stream + 0x18, DATA);
+                e.mem.set_u32(stream + 0x1c, DATA + 0x20);
+            }
+            vec![SOUND, case.word(1)]
         })
         .run()
         .assert_same();
