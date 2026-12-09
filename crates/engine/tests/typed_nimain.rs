@@ -15,6 +15,8 @@ mod particle_meshes_data;
 mod particles;
 #[path = "typed_nimain/particles_data.rs"]
 mod particles_data;
+#[path = "typed_nimain/persistent_src_texture_renderer_data.rs"]
+mod persistent_src_texture_renderer_data;
 #[path = "typed_nimain/pixel_data_xenon.rs"]
 mod pixel_data_xenon;
 #[path = "typed_nimain/pixel_format.rs"]
