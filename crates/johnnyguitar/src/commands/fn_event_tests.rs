@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::*;
-use events::{calls, SLEEP_WAIT_CLICK, SLEEP_WAIT_CLICK_SLOT};
+use events::{calls, calls_on, SLEEP_WAIT_CLICK, SLEEP_WAIT_CLICK_SLOT};
 use nvse::plugins::{msg, Message};
 use std::cell::RefCell;
 
@@ -22,6 +22,7 @@ const OWNER_VALUE: u32 = 0x00a0_0004;
 const OWNER_FORM: u32 = 0x00a0_0008;
 const MENU_ID: u32 = 0x00a0_000c;
 const ANSWER_ZERO: u32 = 0x00a0_0010;
+const PERK_RANK: u32 = 0x00a0_0014;
 /// `IsReference`, `IsActor` and `IsPlayerRef`'s slots.
 const IS_REFERENCE: u32 = 0xf0;
 const IS_ACTOR: u32 = 0x100;
@@ -32,6 +33,12 @@ const IS_PLAYER_REF: u32 = 0x360;
 fn game(installed: bool) -> Engine {
     let mut e = Engine::new();
     for (at, len) in [(0x0107_6000, 0x1000), (0x011d_e000, 0x1000)] {
+        if !e.mem.is_mapped(at) {
+            e.map(at, len);
+        }
+    }
+    // The actors' and `TESReputation`'s vtables (their process level moves and change mark).
+    for (at, len) in [(0x0108_4000, 0x7000), (0x0104_b000, 0x1000)] {
         if !e.mem.is_mapped(at) {
             e.map(at, len);
         }
@@ -67,6 +74,10 @@ fn game(installed: bool) -> Engine {
     e.register(OWNER_VALUE, |e, w| e.mem.f32(w[0] + 0x40).into_ret());
     e.register(OWNER_FORM, |e, w| e.mem.u32(w[0] + 0x44).into_ret());
     e.register(MENU_ID, |e, w| e.mem.u32(w[0] + 0x40).into_ret());
+    // `GetPerkRank`: the byte at +0x48 of the actor, whatever the perk and flag.
+    e.register(PERK_RANK, |e, w| {
+        u32::from(e.mem.u8(w[0] + 0x48)).into_ret()
+    });
     calls();
     CLICKS.with(|c| c.borrow_mut().clear());
     FOCUS.with(|f| f.borrow_mut().clear());
@@ -75,7 +86,7 @@ fn game(installed: bool) -> Engine {
 
 /// A vtable whose `slots` hold `routines`.
 fn vtable(e: &mut Engine, slots: &[(u32, u32)]) -> u32 {
-    let table = e.mem.alloc(0x400);
+    let table = e.mem.alloc(0x500);
     for &(slot, routine) in slots {
         e.mem.set_u32(table + slot, routine);
     }
@@ -151,12 +162,26 @@ fn frame(e: &mut Engine) {
     message(e, msg::MAIN_GAME_LOOP);
 }
 
-/// The six commands are the slots of their names.
+/// The commands are the slots of their names.
 #[test]
 fn the_opcodes_are_the_event_handlers() {
     for (opcode, name) in [
         (SET_ON_DYING, "SetJohnnyOnDyingEventHandler"),
+        (
+            SET_ON_CHALLENGE_COMPLETE,
+            "SetJohnnyOnChallengeCompleteEventHandler",
+        ),
         (SET_ON_CROSSHAIR, "SetJohnnyOnCrosshairEventHandler"),
+        (
+            SET_ON_COMPLETE_QUEST,
+            "SetJohnnyOnCompleteQuestEventHandler",
+        ),
+        (
+            SET_ON_SETTINGS_UPDATE,
+            "SetJohnnyOnSettingsUpdateEventHandler",
+        ),
+        (SET_ON_ADD_PERK, "SetJohnnyOnAddPerkEventHandler"),
+        (SET_ON_REMOVE_PERK, "SetJohnnyOnRemovePerkEventHandler"),
         (SET_ON_RENDER_UPDATE, "SetJohnnyOnRenderUpdateEventHandler"),
         (
             SET_ON_ACTOR_VALUE_CHANGE,
@@ -609,3 +634,162 @@ fn selection_change_fires_with_the_frontmost_menu() {
     e.site(0x0071_8059, &[manager, 0x5200, 0xfc3, 1]);
     assert_eq!(calls(), [(any, vec![u32::MAX])]);
 }
+
+/// SetJohnnyOnChallengeCompleteEventHandler and SetJohnnyOnCompleteQuestEventHandler: a completed
+/// challenge (both of the game's completions) or quest passes a filter of it, with no calling
+/// reference and the form; with no filter every one passes; each event fires only its own.
+#[test]
+fn challenge_and_quest_completions_fire_their_filters() {
+    let mut e = game(true);
+    let by_challenge = script(&mut e, 0x0100_0801);
+    let any_challenge = script(&mut e, 0x0100_0802);
+    let by_quest = script(&mut e, 0x0100_0803);
+    let challenge = form(&mut e, 0x5f, 0x0005_0001);
+    let other_challenge = form(&mut e, 0x5f, 0x0005_0002);
+    let quest = form(&mut e, 0x47, 0x0006_0001);
+    let other_quest = form(&mut e, 0x47, 0x0006_0002);
+    let add = [int(1), form_arg(1), int(0), form_arg(2)];
+    command(
+        &mut e,
+        SET_ON_CHALLENGE_COMPLETE,
+        &[by_challenge, challenge],
+        &add,
+    );
+    command(
+        &mut e,
+        SET_ON_CHALLENGE_COMPLETE,
+        &[any_challenge],
+        &[int(1), form_arg(1)],
+    );
+    command(&mut e, SET_ON_COMPLETE_QUEST, &[by_quest, quest], &add);
+    frame(&mut e);
+
+    for site in [0x005f_5c78, 0x005f_6222] {
+        assert_eq!(e.site(site, &[challenge]), None);
+        assert_eq!(
+            calls_on(),
+            [
+                (by_challenge, 0, vec![challenge]),
+                (any_challenge, 0, vec![challenge])
+            ]
+        );
+        e.site(site, &[other_challenge]);
+        assert_eq!(calls(), [(any_challenge, vec![other_challenge])]);
+    }
+    assert_eq!(e.site(0x0060_ca78, &[quest]), None);
+    assert_eq!(calls_on(), [(by_quest, 0, vec![quest])]);
+    e.site(0x0060_ca78, &[other_quest]);
+    assert!(calls().is_empty());
+
+    command(
+        &mut e,
+        SET_ON_CHALLENGE_COMPLETE,
+        &[by_challenge, challenge],
+        &[int(0), form_arg(1), int(0), form_arg(2)],
+    );
+    frame(&mut e);
+    e.site(0x005f_5c78, &[challenge]);
+    assert_eq!(calls(), [(any_challenge, vec![challenge])]);
+}
+
+/// SetJohnnyOnSettingsUpdateEventHandler: the settings saved call every callback with no calling
+/// reference and no arguments; a removal takes it out at the next frame.
+#[test]
+fn settings_update_fires_every_callback() {
+    let mut e = game(true);
+    let s = script(&mut e, 0x0100_0801);
+    command(
+        &mut e,
+        SET_ON_SETTINGS_UPDATE,
+        &[s],
+        &[int(1), form_arg(1), int(0)],
+    );
+    command(
+        &mut e,
+        SET_ON_SETTINGS_UPDATE,
+        &[s],
+        &[int(1), form_arg(1), int(0)],
+    );
+    e.site(0x007d_6d73, &[]);
+    assert!(calls().is_empty(), "queued until the frame");
+    frame(&mut e);
+    assert_eq!(e.site(0x007d_6d73, &[]), None);
+    assert_eq!(calls_on(), [(s, 0, vec![])], "registered once");
+    command(
+        &mut e,
+        SET_ON_SETTINGS_UPDATE,
+        &[s],
+        &[int(0), form_arg(1), int(0)],
+    );
+    frame(&mut e);
+    e.site(0x007d_6d73, &[]);
+    assert!(calls().is_empty());
+}
+
+/// SetJohnnyOnAddPerkEventHandler: at each of the game's three rank settings (the script command,
+/// the level-up menu, the trait menu) a filter of the perk passes, on the actor, with the perk,
+/// the rank less one and the rank (the rank word's low byte); the seam takes nothing.
+#[test]
+fn add_perk_fires_on_the_actor_with_the_ranks() {
+    let mut e = game(true);
+    let by_perk = script(&mut e, 0x0100_0801);
+    let perk = form(&mut e, 0x56, 0x0007_0001);
+    let other_perk = form(&mut e, 0x56, 0x0007_0002);
+    let base = form(&mut e, 0x2a, 0x0001_0001);
+    let doc = actor(&mut e, 0x0002_0001, base, b"Doc");
+    command(
+        &mut e,
+        SET_ON_ADD_PERK,
+        &[by_perk, perk],
+        &[int(1), form_arg(1), int(0), form_arg(2)],
+    );
+    frame(&mut e);
+    for site in [0x005d_4e5b, 0x0078_65bd, 0x007e_772d] {
+        assert_eq!(e.site(site, &[doc, perk, 2, 1]), None);
+        assert_eq!(calls_on(), [(by_perk, doc, vec![perk, 1, 2])]);
+        e.site(site, &[doc, other_perk, 2, 0]);
+        assert!(calls().is_empty());
+    }
+    e.site(0x0078_65bd, &[doc, perk, 0x100, 0]);
+    assert_eq!(calls_on(), [(by_perk, doc, vec![perk, u32::MAX, 0])]);
+}
+
+/// SetJohnnyOnRemovePerkEventHandler: the RemovePerk command's removal of a perk the actor has a
+/// rank of passes a filter of the perk, on the actor, with the perk, and the game removes it after
+/// (the seam takes nothing); a perk without a rank is not removed (the seam takes the call) and
+/// fires nothing.
+#[test]
+fn remove_perk_fires_only_for_a_perk_the_actor_has() {
+    let mut e = game(true);
+    let by_perk = script(&mut e, 0x0100_0801);
+    let perk = form(&mut e, 0x56, 0x0007_0001);
+    let base = form(&mut e, 0x2a, 0x0001_0001);
+    let doc = actor(&mut e, 0x0002_0001, base, b"Doc");
+    let table = e.mem.u32(doc);
+    e.mem.set_u32(table + 0x4a0, PERK_RANK);
+    command(
+        &mut e,
+        SET_ON_REMOVE_PERK,
+        &[by_perk, perk],
+        &[int(1), form_arg(1), int(0), form_arg(2)],
+    );
+    frame(&mut e);
+    e.mem.set_u8(doc + 0x48, 0);
+    assert_eq!(e.site(0x005d_4f89, &[doc, perk, 0]), Some(0));
+    assert!(calls().is_empty());
+    e.mem.set_u8(doc + 0x48, 1);
+    e.call_log = Some(Vec::new());
+    assert_eq!(e.site(0x005d_4f89, &[doc, perk, 1]), None);
+    let log = e.call_log.take().unwrap();
+    assert!(log.contains(&(PERK_RANK, vec![doc, perk, 1])));
+    assert_eq!(calls_on(), [(by_perk, doc, vec![perk])]);
+}
+
+#[path = "fn_event/actors_tests.rs"]
+mod actors_tests;
+#[path = "fn_event/dialogue_tests.rs"]
+mod dialogue_tests;
+#[path = "fn_event/quests_tests.rs"]
+mod quests_tests;
+#[path = "fn_event/world_tests.rs"]
+mod world_tests;

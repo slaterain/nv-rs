@@ -3224,7 +3224,12 @@ fn draw_rest_in(
         set_camera_fov(e, root);
         let frustum = e.call(MEMBER_8C_B, &args![root_child]).u32();
         let camera = pointer_get(e, this_addr + 0xa0);
-        e.call(0x00a6_faf0, &args![camera, frustum]);
+        // Seam (JohnnyGuitar's `SetViewmodelFrustumHook`, its call at `0x8752F2` over
+        // `NiCamera::SetViewFrustum`): words: the camera, the frustum; an answer means the
+        // frustum was set there.
+        if e.site(0x0087_52f2, &[camera, frustum]).is_none() {
+            e.call(0x00a6_faf0, &args![camera, frustum]);
+        }
 
         if menu_node != 0 {
             let menu = e.call(GET_CURRENT_RENDERED_MENU, &args![]).u32();

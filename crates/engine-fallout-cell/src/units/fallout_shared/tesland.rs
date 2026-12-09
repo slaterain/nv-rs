@@ -1210,6 +1210,16 @@ pub fn fn_00534160(e: &mut Engine, this: Ptr<TESObjectLAND>, on: bool) {
     set_flag(e, this, FLAG_FROM_WORLD_SPACE, on);
 }
 
+/// A loader's call of [`fn_00534140`] at `site`, a seam (JohnnyGuitar's land remapping, its call
+/// replacements at `0x534BA8`, `0x535C2D`, `0x535D75` and `0x535FD6`): words: the land; an answer
+/// (its low byte) is the flag.
+fn remapped_at(e: &mut Engine, site: u32, this: Ptr<TESObjectLAND>) -> bool {
+    match e.site(site, &[this.addr()]) {
+        Some(answer) => answer & 0xff != 0,
+        None => fn_00534140(e, this),
+    }
+}
+
 // Translated from 005341a0 (decompiled, FalloutNV.exe 1.4.0.525)
 /// Sets or clears flag 0x800 (the Havok MOPP code was built).
 pub fn fn_005341a0(e: &mut Engine, this: Ptr<TESObjectLAND>, on: bool) {
@@ -1970,8 +1980,8 @@ pub fn tes_object_land_load(e: &mut Engine, this: Ptr<TESObjectLAND>, file: Ptr)
         e.call(FORM_LOAD, &args![this, file]);
         let mut state = ChunkState::new();
         let active = e.call(FILE_GET_ACTIVE, &args![file]).bool();
-        let load_geometry =
-            (active || e.call(LOADING_MASTER_FILE, &[]).bool()) && !fn_00534140(e, this);
+        let load_geometry = (active || e.call(LOADING_MASTER_FILE, &[]).bool())
+            && !remapped_at(e, 0x0053_4ba8, this);
         if load_geometry {
             e.call(LAND_ALLOCATE_DATA, &args![this, 0u32]);
         }
@@ -2148,7 +2158,7 @@ pub fn tes_object_land_load_vertices(
             }
             return true;
         }
-        if !fn_00534140(e, this) {
+        if !remapped_at(e, 0x0053_5c2d, this) {
             let flags = e.get(this, TESObjectLAND::Data);
             let has_file = flags & (FLAG_HEIGHTS | FLAG_COLORS | FLAG_TEXTURES) != 0
                 && e.call(FORM_GET_FILE, &args![this, 0xffff_ffffu32]).u32() != 0;
@@ -2190,7 +2200,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
     let mut failed = false;
     let file;
     let offset;
-    if !fn_00534140(e, this) {
+    if !remapped_at(e, 0x0053_5d75, this) {
         let flags = e.get(this, TESObjectLAND::Data);
         if flags & (FLAG_HEIGHTS | FLAG_COLORS | FLAG_TEXTURES) == 0 {
             return true;
@@ -2209,13 +2219,24 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
             e.call(FILE_RECORD_OFFSET, &args![file]).u32()
         };
     } else {
-        let world_space = fn_005340b0(e, this);
+        // Seams (JohnnyGuitar's land remapping, its call replacements at `0x535E22`, `0x535E3E` and
+        // `0x535E4A`): words: the land; an answer is the world space, the cell Y, the cell X.
+        let world_space = match e.site(0x0053_5e22, &[this.addr()]) {
+            Some(world_space) => Ptr::new(world_space),
+            None => fn_005340b0(e, this),
+        };
         if world_space.is_null() {
             return true;
         }
         let found = e.with_stack(8, |e, found_at| {
-            let y = fn_00534010(e, this);
-            let x = fn_00533fd0(e, this);
+            let y = match e.site(0x0053_5e3e, &[this.addr()]) {
+                Some(y) => y as i32,
+                None => fn_00534010(e, this),
+            };
+            let x = match e.site(0x0053_5e4a, &[this.addr()]) {
+                Some(x) => x as i32,
+                None => fn_00533fd0(e, this),
+            };
             let found = e
                 .call(
                     WORLD_SPACE_FIND_LAND_DATA,
@@ -2260,7 +2281,7 @@ pub fn tes_object_land_load_vertices_into_arrays(e: &mut Engine, this: Ptr<TESOb
         let chunk = e.call(FILE_GET_CHUNK, &args![file]).u32();
         match chunk {
             CHUNK_DATA => {
-                if fn_00534140(e, this) {
+                if remapped_at(e, 0x0053_5fd6, this) {
                     e.with_stack(4, |e, value| {
                         e.call(FILE_GET_CHUNK_DATA, &args![file, value, 4u32]);
                         if file_needs_swap(e, file) {
@@ -9330,6 +9351,91 @@ mod tests {
         let messages = messages.borrow();
         assert_eq!(messages.len(), 1);
         assert_eq!(read_cstring(&e, messages[0][4]), "Fallout.esm");
+    }
+
+    /// JohnnyGuitar's land remapping seams: an answer at `0x535D75` makes a land of its own
+    /// record read from the world space's land file, at the world space (`0x535E22`) and cell Y
+    /// and X (`0x535E3E`, `0x535E4A`) the seams answer; `0x535FD6`'s makes `DATA` merge its low
+    /// bits. Without the seams the land has nothing to read.
+    #[test]
+    fn arrays_loader_reads_a_land_where_the_remapping_seams_place_it() {
+        let mut e = loader_engine();
+        let (file, _) = script_file(&mut e, vec![(CHUNK_DATA, 6u32.to_le_bytes().to_vec())]);
+        e.register(LAND_IS_LOADED, |_, _| ret(0));
+        e.register(CELL_GET_WORLD_SPACE, |_, _| ret(0x4000));
+        e.register(FILE_SET_OFFSET, |_, _| ret(1));
+        e.register(DISABLE_WARNINGS, |_, _| Ret::default());
+        let found = recorder::<Vec<u32>>();
+        let sink = found.clone();
+        e.register_double(WORLD_SPACE_FIND_LAND_DATA, move |e, a| {
+            sink.borrow_mut().push(a.to_vec());
+            e.mem.set_u32(a[3], file);
+            e.mem.set_u32(a[4], 0x1000);
+            ret(1)
+        });
+        let (this, data) = land_with_data(&mut e);
+        e.set(data, LoadedLandData::iCellX, -7);
+        e.set(data, LoadedLandData::iCellY, 9);
+        e.set(this, TESObjectLAND::Data, 0x10);
+        e.set(this, TESObjectLAND::pParentCell, Ptr::new(0x6000));
+        assert_eq!(e.call(0x0053_5d00, &args![this]).u32() & 0xff, 1);
+        assert!(found.borrow().is_empty());
+        e.on_site_for_test(0x0053_5d75, |_, _| Some(1));
+        e.on_site_for_test(0x0053_5e22, |_, _| Some(0x4100));
+        e.on_site_for_test(0x0053_5e3e, |_, _| Some(-3i32 as u32));
+        e.on_site_for_test(0x0053_5e4a, |_, _| Some(5));
+        e.on_site_for_test(0x0053_5fd6, |_, _| Some(1));
+        assert_eq!(e.call(0x0053_5d00, &args![this]).u32() & 0xff, 1);
+        assert_eq!(found.borrow().len(), 1);
+        assert_eq!(found.borrow()[0][..3], [0x4100, 5, -3i32 as u32]);
+        assert_eq!(e.get(this, TESObjectLAND::Data), 0x16);
+    }
+
+    /// The remapping seam of `LoadVertices` (`0x535C2D`): a land without a file of its own whose
+    /// seam answers is read (and marked loaded) as one of the world space's land file.
+    #[test]
+    fn load_vertices_reads_a_land_the_remapping_seam_answers_for() {
+        let mut e = loader_engine();
+        e.register(LOADING_MENU_VISIBLE, |_, _| ret(0));
+        e.register(LAND_IS_LOADED, |_, _| ret(0));
+        e.register(FORM_GET_FILE, |_, _| ret(0));
+        let this = land(&mut e);
+        e.set(this, TESObjectLAND::pParentCell, Ptr::new(0x6000));
+        start_log(&mut e);
+        assert_eq!(e.call(0x0053_5b90, &args![this, 0u32]).u32() & 0xff, 1);
+        assert!(arguments_of(&end_log(&mut e), LAND_SET_LOADED).is_empty());
+        e.on_site_for_test(0x0053_5c2d, |_, _| Some(1));
+        start_log(&mut e);
+        assert_eq!(e.call(0x0053_5b90, &args![this, 0u32]).u32() & 0xff, 1);
+        assert_eq!(
+            arguments_of(&end_log(&mut e), LAND_SET_LOADED),
+            vec![vec![this.addr(), 1]]
+        );
+    }
+
+    /// The remapping seam of `Load` (`0x534BA8`): a land the seam answers for reads no geometry,
+    /// as one of the world space's land file.
+    #[test]
+    fn load_reads_no_geometry_for_a_land_the_remapping_seam_answers_for() {
+        let mut e = loader_engine();
+        let this = land(&mut e);
+        let (file, _) = script_file(&mut e, vec![(CHUNK_DATA, vec![0; 4])]);
+        start_log(&mut e);
+        e.call(0x0053_4ad0, &args![this, file]);
+        let log = end_log(&mut e);
+        assert_eq!(
+            arguments_of(&log, LAND_SET_LOADED).last(),
+            Some(&vec![this.addr(), 1])
+        );
+        e.on_site_for_test(0x0053_4ba8, |_, _| Some(1));
+        let (file, _) = script_file(&mut e, vec![(CHUNK_DATA, vec![0; 4])]);
+        start_log(&mut e);
+        e.call(0x0053_4ad0, &args![this, file]);
+        let log = end_log(&mut e);
+        assert_eq!(
+            arguments_of(&log, LAND_SET_LOADED).last(),
+            Some(&vec![this.addr(), 0])
+        );
     }
 
     #[test]

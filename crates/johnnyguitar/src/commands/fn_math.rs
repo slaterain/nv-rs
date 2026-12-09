@@ -1,12 +1,17 @@
 //! `JG/functions/fn_math.cpp` (JohnnyGuitar NVSE 5.28): the arithmetic commands (`Clamp`, `Remap`,
-//! `Lerp`, `Sign`), the colour conversions (`GetRGBColor`, `HSVtoRGB`, `RGBtoHSV`), the distance
-//! between two points (`GetVector3DDistance`), the player's fields of view (`GetPlayerCamFOV`,
-//! `GetPackedPlayerFOV`), and the world-to-screen projection with its camera copy
-//! (`WorldToScreen`, `JGLegacyWorldToScreen`, `GetCameraTranslation`).
+//! `Lerp`, `Sign`), the colour conversions (`GetRGBColor`, `HSVtoRGB`, `RGBtoHSV`), the distances
+//! between two points and from a reference's node to a point (`GetVector3DDistance`,
+//! `Get3DDistanceToNiNode`), the player's fields of view (`GetPlayerCamFOV`, `GetPackedPlayerFOV`),
+//! and the world-to-screen projection with its camera copy (`WorldToScreen`,
+//! `JGLegacyWorldToScreen`, `GetCameraTranslation`). The commands on
+//! scene-graph nodes and `JGLegacyWorldToScreen` are in [`nodes`].
 
+pub mod nodes;
+
+use super::fn_gameplay::GET_3D;
 use super::{console_echo, Handlers};
 use engine_core::prelude::*;
-use nvse::commands::Read;
+use nvse::commands::{arg_in_buffer, Read};
 use nvse::{handled, CommandArgs};
 
 #[rustfmt::skip]
@@ -22,15 +27,19 @@ pub static COMMANDS: Handlers = &[
     (GET_PLAYER_CAM_FOV, get_player_cam_fov, None),
     (GET_PACKED_PLAYER_FOV, get_packed_player_fov, None),
     (WORLD_TO_SCREEN, world_to_screen, None),
+    (GET_3D_DISTANCE_TO_NI_NODE, get_3d_distance_to_ni_node, None),
+    (GET_CAMERA_TRANSLATION, get_camera_translation, None),
 ];
 
 // The opcodes (`JG/JohnnyGuitarNVSE.cpp`'s `RegisterCommands` order from 0x3100; each pinned to
 // its slot's name by a test).
+pub(crate) const GET_3D_DISTANCE_TO_NI_NODE: u32 = 0x3143;
 pub(crate) const GET_VECTOR_3D_DISTANCE: u32 = 0x3145;
 pub(crate) const CLAMP: u32 = 0x3155;
 pub(crate) const REMAP: u32 = 0x3156;
 pub(crate) const LERP: u32 = 0x3157;
 pub(crate) const SIGN: u32 = 0x315a;
+pub(crate) const GET_CAMERA_TRANSLATION: u32 = 0x3186;
 pub(crate) const WORLD_TO_SCREEN: u32 = 0x31a0;
 pub(crate) const RGB_TO_HSV: u32 = 0x31ad;
 pub(crate) const HSV_TO_RGB: u32 = 0x31ae;
@@ -239,6 +248,67 @@ fn point_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// `NiGlobalStringTable::AddString` (`00A5B690`, `cdecl`: the text; a fixed string),
+/// `~NiFixedString` (`004381B0`, `thiscall`: the fixed string's address) and
+/// `BSUtilities::GetObjectByName` (`00C4B470`, `cdecl`: the root, the fixed string's address, 1);
+/// `NiAVObject::m_kWorld.m_kTranslate` (+0x8C).
+const ADD_STRING: u32 = 0x00a5_b690;
+const RELEASE_STRING: u32 = 0x0043_81b0;
+const OBJECT_BY_NAME: u32 = 0x00c4_b470;
+const WORLD_TRANSLATE: u32 = 0x8c;
+
+/// JohnnyGuitar's `MAX_PATH` buffer for a node's name, and its `VAR_NAME_SIZE` buffer for a
+/// variable's.
+const NODE_NAME_SIZE: usize = 260;
+const VAR_NAME_SIZE: usize = 64;
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), nvse/nvse/GameObjects.cpp:
+// TESObjectREFR::GetNiBlock.
+/// The block named `name` under the reference's 3D (`Get3D`): `BSUtilities::GetObjectByName` with
+/// a fixed string of the name made for the call and released after it.
+fn ni_block(e: &mut Engine, refr: u32, name: &[u8]) -> u32 {
+    let root = e.vcall(refr, GET_3D, &args![]).u32();
+    let size = (name.len() as u32 + 1).next_multiple_of(4) + 4;
+    e.with_stack(size, |e, at| {
+        let (fixed, text) = (at.addr(), at.addr() + 4);
+        e.mem.write(text, name);
+        e.mem.set_u8(text + name.len() as u32, 0);
+        let handle = e.call(ADD_STRING, &args![text]).u32();
+        e.mem.set_u32(fixed, handle);
+        let block = e.call(OBJECT_BY_NAME, &args![root, fixed, 1u32]).u32();
+        e.call(RELEASE_STRING, &args![fixed]);
+        block
+    })
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
+// Cmd_Get3DDistanceToNiNode_Execute.
+/// The distance ([`point_distance`]) from the calling reference's node of the name given
+/// ([`ni_block`]) to the point given, echoed `Get3DDistanceToNiNode >> %f` in the console. No
+/// such node, or a failed read: 0.
+fn get_3d_distance_to_ni_node(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    if a.this_obj == 0 {
+        return handled(true);
+    }
+    let read = Read::of(e, &a);
+    if !read.ok {
+        return handled(true);
+    }
+    let name = arg_in_buffer(e, &read, 0, NODE_NAME_SIZE, "Get3DDistanceToNiNode");
+    let point = [read.float(1, 0.0), read.float(2, 0.0), read.float(3, 0.0)];
+    let node = ni_block(e, a.this_obj, &name);
+    if node == 0 {
+        return handled(true);
+    }
+    let at = std::array::from_fn(|i| e.mem.f32(node + WORLD_TRANSLATE + 4 * i as u32));
+    let distance = f64::from(point_distance(at, point));
+    a.set_result(e, distance);
+    console_echo(e, "Get3DDistanceToNiNode >> %f", &args![distance]);
+    handled(true)
+}
+
 // ---- the fields of view ----
 
 /// The player (`PlayerCharacter::GetSingleton`, `*011DEA3C`) and its fields `worldFOV` (+0x670)
@@ -328,13 +398,10 @@ fn get_packed_player_fov(e: &mut Engine, w: &[u32]) -> Ret {
 
 // ---- the projection ----
 
-/// `TESObjectREFR::GetPosition`: the reference's position (+0x30, three floats).
-const REF_POSITION: u32 = 0x30;
-
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
 // Cmd_WorldToScreen_Execute.
 /// The point (plus the reference's position when one is given) projected with the camera copy
-/// ([`crate::world_to_screen`]): 1 when on screen, else 0; the projected x, y, z into the three
+/// ([`crate::world_to_screen::project_point`]): 1 when on screen, else 0; the projected x, y, z into the three
 /// variables either way. A failed read writes nothing.
 fn world_to_screen(e: &mut Engine, w: &[u32]) -> Ret {
     let a = CommandArgs::new(w);
@@ -344,24 +411,74 @@ fn world_to_screen(e: &mut Engine, w: &[u32]) -> Ret {
         return handled(true);
     }
     let outs = [read.local(0), read.local(1), read.local(2)];
-    let mut p = [read.float(3, 0.0), read.float(4, 0.0), read.float(5, 0.0)];
+    let p = [read.float(3, 0.0), read.float(4, 0.0), read.float(5, 0.0)];
     let handling = read.int(6, 0) as i32;
     let reference = read.form(7);
-    if reference != 0 {
-        for (i, v) in p.iter_mut().enumerate() {
-            *v += e.mem.f32(reference + REF_POSITION + 4 * i as u32);
-        }
-    }
-    let camera = crate::world_to_screen::camera(e);
-    let (on, out) = crate::world_to_screen::project(
-        &camera,
-        p,
-        handling,
-        crate::world_to_screen::ZERO_TOLERANCE,
-    );
+    let (on, out) = crate::world_to_screen::project_point(e, p, handling, reference);
     a.set_result(e, if on { 1.0 } else { 0.0 });
     for (local, v) in outs.into_iter().zip(out) {
         set_var(e, local, f64::from(v));
+    }
+    handled(true)
+}
+
+/// `Script::varList` (+0x4C, a `tList<VariableInfo>` whose first node is inline); a
+/// `VariableInfo`'s id (+0) and name (+0x18, a `BSString`: its text, then its 16-bit length,
+/// 0xFFFF for "count it").
+const SCRIPT_VARS: u32 = 0x4c;
+const VAR_NAME: u32 = 0x18;
+
+/// A `BSString`'s text (`BSStringT::GetLength` long).
+fn bs_string(e: &Engine, at: u32) -> Vec<u8> {
+    let text = e.mem.u32(at);
+    match e.mem.u16(at + 4) {
+        0xffff => e.mem.cstr(text),
+        0 => Vec::new(),
+        len => e.mem.bytes(text, u32::from(len)),
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/misc/misc.cpp: setVarByName.
+/// The first variable of the script's list named exactly `name` that the event list holds gets
+/// `value`; one it does not hold is passed over for a later one of the same name.
+fn set_var_by_name(e: &mut Engine, a: &CommandArgs, name: &[u8], value: f32) {
+    let mut node = a.script + SCRIPT_VARS;
+    let mut walked = 0;
+    while node != 0 && nvse::invref::list_step(e, &mut walked) {
+        let info = e.mem.u32(node);
+        if info != 0 && bs_string(e, info + VAR_NAME) == name {
+            let local = nvse::args::event_list_variable(e, a.event_list, e.mem.u32(info));
+            if local != 0 {
+                set_var(e, local, f64::from(value));
+                return;
+            }
+        }
+        node = e.mem.u32(node + 4);
+    }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/functions/fn_math.cpp:
+// Cmd_GetCameraTranslation_Execute.
+/// The camera copy's position ([`crate::world_to_screen`]) into the three variables named: its
+/// local translation with the integer not 0, else its world one ([`set_var_by_name`]). The result
+/// 0; a failed read writes nothing.
+fn get_camera_translation(e: &mut Engine, w: &[u32]) -> Ret {
+    let a = CommandArgs::new(w);
+    a.set_result(e, 0.0);
+    let read = Read::of(e, &a);
+    if !read.ok {
+        return handled(true);
+    }
+    let names: [Vec<u8>; 3] =
+        std::array::from_fn(|i| arg_in_buffer(e, &read, i, VAR_NAME_SIZE, "GetCameraTranslation"));
+    let camera = crate::world_to_screen::camera(e);
+    let position = if read.int(3, 0) != 0 {
+        camera.local
+    } else {
+        camera.world
+    };
+    for (name, v) in names.iter().zip(position) {
+        set_var_by_name(e, &a, name, v);
     }
     handled(true)
 }

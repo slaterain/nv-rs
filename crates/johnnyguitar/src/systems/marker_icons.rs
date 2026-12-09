@@ -53,12 +53,29 @@ pub fn set(e: &mut Engine, marker: u32, path: &[u8]) {
 /// this engine's copy ([`super::hand_out`]: a script on another thread may replace and free the
 /// map's copy while the world map still reads it), else the game's for `kind`.
 pub fn icon(e: &mut Engine, marker: u32, kind: u16) -> u32 {
-    let id = super::form_id(e, marker);
-    let own = icons(e).get(&id).map(|&path| e.mem.cstr(path));
-    match own {
+    match own(e, marker) {
         Some(text) => super::hand_out(e, &text),
-        None => e.mem.u32(DEFAULT_ICONS + 4 * u32::from(kind)),
+        None => default_icon(e, kind),
     }
+}
+
+// Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/ExtraMarkerIcons.cpp:
+// GetMapMarker.
+/// The text of the marker's icon path, as [`icon`] answers it: its own (copied out while the map
+/// is locked), else the game's for `kind`.
+pub fn path(e: &Engine, marker: u32, kind: u16) -> Vec<u8> {
+    own(e, marker).unwrap_or_else(|| e.mem.cstr(default_icon(e, kind)))
+}
+
+/// The text of the marker's own icon path, read while the map is locked; none when it has none.
+fn own(e: &Engine, marker: u32) -> Option<Vec<u8>> {
+    let id = super::form_id(e, marker);
+    icons(e).get(&id).map(|&path| e.mem.cstr(path))
+}
+
+/// The game's icon path for the marker kind (`defaultMarkerList[kind]`).
+fn default_icon(e: &Engine, kind: u16) -> u32 {
+    e.mem.u32(DEFAULT_ICONS + 4 * u32::from(kind))
 }
 
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/internal/JG/ExtraMarkerIcons.cpp:

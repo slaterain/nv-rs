@@ -1331,6 +1331,7 @@ impl Eval {
                 (String, Slice, true),
             ],
             op::MEMBER_ACCESS => &[(Array, String, true)],
+            op::DOT => &[(Form, Command, true), (ArrayElement, Command, true)],
             op::IN => &[
                 (ArrayVar, Array, true),
                 (StringVar, String, true),
@@ -1643,6 +1644,22 @@ impl Eval {
                 Box::new(self.forward(e, lh)),
                 Box::new(self.forward(e, rh)),
             )),
+            // Translated from xNVSE 6.4.9 (xNVSE/NVSE at 0ccd23a), ScriptUtils.cpp:
+            // Eval_DotSyntax.
+            op::DOT => {
+                let form = self.get_form(e, &lh);
+                if form == 0 {
+                    self.error("Attempting to call a command on a non-form or a NULL reference");
+                    return None;
+                }
+                if !crate::compiler::is_reference(e, form) {
+                    self.error(
+                        "Attempting to call a function on a base object (this must be a reference)",
+                    );
+                    return None;
+                }
+                self.execute_command(e, &rh, form)
+            }
             _ => self.compound_assign(e, o, rule, lh, rh),
         }
     }

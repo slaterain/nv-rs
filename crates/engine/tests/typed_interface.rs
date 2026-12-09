@@ -1594,6 +1594,59 @@ fn interface_show_subtitle_diff() {
         .assert_same();
 }
 
+/// A word of the exe's data pages beside the HUD main menu's, where the subtitle seam's handler
+/// folds the words it is asked with.
+const SUBTITLE_SEAM_FOLD: u32 = 0x011d_96c4;
+
+fn fold_subtitle_seam(e: &mut Engine, words: &[u32]) -> Option<u32> {
+    for word in words {
+        let folded = e
+            .mem
+            .u32(SUBTITLE_SEAM_FOLD)
+            .wrapping_mul(31)
+            .wrapping_add(*word);
+        e.mem.set_u32(SUBTITLE_SEAM_FOLD, folded);
+    }
+    None
+}
+
+/// The world with JohnnyGuitar's events in or out (`on`), a HUD main menu object and the handler.
+fn put_subtitle_seam(e: &mut Engine, on: u32) {
+    e.set_jg_events(on != 0);
+    e.mem.set_u32(
+        interface::interface_cpp::in_place::HUD_MAIN_MENU,
+        arena::object(9),
+    );
+    e.on_site_for_test(0x0070_52b8, fold_subtitle_seam);
+}
+
+/// `Interface::ShowSubtitle`'s seam before the HUD's `ShowSubtitle` (`0x7052B8`, JohnnyGuitar's
+/// general subtitle event): the native and the translated function ask it with the same words
+/// while JohnnyGuitar's events are in and the HUD path runs, and neither asks it with them out.
+#[test]
+fn interface_show_subtitle_asks_the_jg_general_subtitle_seam() {
+    Diff::new(engine_core::entry!(0x0070_5210, interface::interface_cpp::interface_show_subtitle(u32, u32, u32, u32, u32, u32, u32, u32, u8) -> u8))
+        .in_arena_and(&[Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::Word, Arg::Byte], CALLEES, &[], &[0, 1], put_subtitle_seam)
+        .run()
+        .assert_same();
+    let words = [1, 2, 3, 4, 5, 6, 7, 8, 0];
+    let mut expected = 0u32;
+    for word in [1, 5, 6, 7, 8] {
+        expected = expected.wrapping_mul(31).wrapping_add(word);
+    }
+    for on in [0, 1] {
+        let mut e = Engine::new_untyped_for_test();
+        arena::world(&mut e, 0, CALLEES, &[]);
+        put_subtitle_seam(&mut e, on);
+        e.mem.set_u32(SUBTITLE_SEAM_FOLD, 0);
+        e.call(0x0070_5210, &words);
+        assert_eq!(
+            e.mem.u32(SUBTITLE_SEAM_FOLD),
+            if on == 1 { expected } else { 0 }
+        );
+    }
+}
+
 #[test]
 fn fn_007053b0_diff() {
     Diff::new(engine_core::entry!(
@@ -6733,6 +6786,8 @@ fn no_member_of_a_family_on_by_default_holds_a_seam() {
         (0x0077_14da, "hud"),
         (0x0077_951e, "hud"),
         (0x0077_955d, "hud"),
+        (0x0070_52b8, "interface"),
+        (0x0079_8bb1, "interface"),
         (0x0079_d330, "interface"),
         (0x007e_0c1f, "interface"),
         (0x0040_6720, "magic"),

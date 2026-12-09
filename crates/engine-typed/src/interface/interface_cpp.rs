@@ -2436,6 +2436,11 @@ pub fn interface_in_dialog_with(e: &mut Engine) -> u32 {
 /// bytes zero, where the exe leaves the stack's), the three words, the word and
 /// the byte. The by-value argument's destructor (`00483710`) does nothing.
 /// Always returns 0. The exception frame is not translated.
+///
+/// The seam before `HUDMainMenu::ShowSubtitle` (`0x7052B8`, JohnnyGuitar NVSE's `WriteRelCall` to
+/// `HandleOnGeneralSubtitleEvent`, which fires the general subtitle event): words the subtitle's
+/// text (`speaker`), the position's three words and the target reference (`word`); the answer is
+/// not read. Asked only while JohnnyGuitar's events are in ([`Engine::jg_events`]).
 #[allow(clippy::too_many_arguments)]
 pub fn interface_show_subtitle(
     e: &mut Engine,
@@ -2457,6 +2462,12 @@ pub fn interface_show_subtitle(
         let hud = e.global::<u32>(in_place::HUD_MAIN_MENU);
         if ready_manager(e).is_some() && hud != 0 {
             let copy_b = u32::from(text_b.to_le_bytes()[0]);
+            if e.jg_events() {
+                e.site(
+                    0x0070_52b8,
+                    &[speaker, position_a, position_b, position_c, word],
+                );
+            }
             e.call(
                 HUD_SHOW_SUBTITLE,
                 &args![

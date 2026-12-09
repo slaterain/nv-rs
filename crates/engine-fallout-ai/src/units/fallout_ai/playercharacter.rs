@@ -9494,9 +9494,16 @@ fn ufo_camera_in_frame(e: &mut Engine, this: Ptr<PlayerCharacter>, frame: u32) {
     e.call(0x0063_c8a0, &args![position, movement]);
     let camera = e.call(0x0045_c670, &args![]).u32();
     let node = e.call(0x0055_8310, &args![camera]).u32();
-    e.call(0x0044_0460, &args![node, position]);
+    // Seams (JohnnyGuitar's `CameraOverride`, its calls at `0x94AD8A` and `0x94AD9D` over the
+    // node's local translation and rotation): words: the node, the point or matrix; an answer
+    // means the node was set there.
+    if e.site(0x0094_ad8a, &[node, position]).is_none() {
+        e.call(0x0044_0460, &args![node, position]);
+    }
     let node = e.call(0x0055_8310, &args![camera]).u32();
-    e.call(0x0043_fa80, &args![node, product]);
+    if e.site(0x0094_ad9d, &[node, product]).is_none() {
+        e.call(0x0043_fa80, &args![node, product]);
+    }
     let scratch = frame + UFO_SCRATCH;
     e.call(0x0043_d410, &args![scratch, 0.0f32, 0u32, 0u32]);
     let node = e.call(0x0055_8310, &args![camera]).u32();
@@ -11541,7 +11548,12 @@ fn camera_tail(
         let owner = e.call(0x008b_70d0, &args![this]).u32();
         let animation_scale = e.call(0x0045_3700, &args![owner]).f32();
         let shake = e.call(0x008d_1b30, &args![animation_scale, matrix]).f32();
-        if shake as f64 > 0.0 {
+        let shaking = shake as f64 > 0.0;
+        // Seam (JohnnyGuitar's CustomCameraShake, its call at `0x94BCF6` over the test): words:
+        // the player, the rotation, 1 while the game's shake has something left. Its answer is
+        // not read: the game's code goes on.
+        e.site(0x0094_bcf6, &[this.addr(), rotation, u32::from(shaking)]);
+        if shaking {
             let angles = frame.point();
             e.call(0x00a5_92c0, &args![matrix, angles, angles + 4, angles + 8]);
             let x = (e.mem.f32(angles) as f64 * shake as f64) as f32;
@@ -11552,9 +11564,16 @@ fn camera_tail(
             fn_0094c3a0(e, shake);
         }
         let node = e.call(0x0055_8310, &args![camera]).u32();
-        e.call(0x0044_0460, &args![node, position]);
+        // Seams (JohnnyGuitar's `CameraOverride`, its calls at `0x94BDC2` and `0x94BDD5` over the
+        // node's local translation and rotation): words: the node, the point or matrix; an answer
+        // means the node was set there.
+        if e.site(0x0094_bdc2, &[node, position]).is_none() {
+            e.call(0x0044_0460, &args![node, position]);
+        }
         let node = e.call(0x0055_8310, &args![camera]).u32();
-        e.call(0x0043_fa80, &args![node, rotation]);
+        if e.site(0x0094_bdd5, &[node, rotation]).is_none() {
+            e.call(0x0043_fa80, &args![node, rotation]);
+        }
         let zero = frame.point();
         e.call(0x0043_d410, &args![zero, 0.0f32, 0u32, 0u32]);
         let node = e.call(0x0055_8310, &args![camera]).u32();
@@ -20235,6 +20254,26 @@ mod tests {
             called(&e, 0x00a5_9540)[0][1..],
             [0.5f32.to_bits(), 1.0f32.to_bits(), 1.5f32.to_bits()]
         );
+    }
+
+    /// The seam at 0x94BCF6 (JohnnyGuitar's CustomCameraShake) is asked after the game's shake,
+    /// with the player and whether that shake has something left.
+    #[test]
+    fn the_camera_update_asks_the_seam_after_the_shake() {
+        for (left, shaking) in [(0.5f64, 1u32), (0.0, 0)] {
+            let (mut e, this) = update_camera_world();
+            e.register_double(0x008d_1b30, move |_, _| float(left));
+            e.mem.set_u32(0x011a_5ff0, 0);
+            e.on_site_for_test(0x0094_bcf6, |e, w| {
+                e.mem.set_u32(0x011a_5ff0, w[0]);
+                e.mem.set_u32(0x011a_5ff4, w[2]);
+                None
+            });
+            e.call(0x0094_ae40, &args![this, false, false]);
+            assert_eq!(e.mem.u32(0x011a_5ff0), this.addr());
+            assert_eq!(e.mem.u32(0x011a_5ff4), shaking);
+            assert_eq!(called(&e, 0x00a5_9540).len(), shaking as usize);
+        }
     }
 
     #[test]

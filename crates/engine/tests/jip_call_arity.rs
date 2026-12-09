@@ -358,6 +358,85 @@ const UNREAD: &[Row] = &[
         N(2),
         "a storing class's own SetEditorID (vtable +0x134, thiscall: the form and the text)",
     ),
+    (
+        "johnnyguitar",
+        "commands/fn_form/references.rs",
+        "execute",
+        N(8),
+        "xNVSE's Update3D command's execute from its record: a command's eight words",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_GET_AV",
+        N(8),
+        "the command's own words, handed to the game's GetActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_MOD_AV",
+        N(8),
+        "the command's own words, handed to the game's ModActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_SET_AV",
+        N(8),
+        "the command's own words, handed to the game's SetActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_FORCE_AV",
+        N(8),
+        "the command's own words, handed to the game's ForceActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_DAMAGE_AV",
+        N(8),
+        "the command's own words, handed to the game's DamageActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_av/alt.rs",
+        "CMD_RESTORE_AV",
+        N(8),
+        "the command's own words, handed to the game's RestoreActorValue (JG's PASS_COMMAND_ARGS)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_event/actors.rs",
+        "MOVE",
+        N(1),
+        "an Actor process move (vtable +0x240..+0x24C, thiscall: the actor alone; JG replaces it \
+         with a __fastcall(Actor*), so it takes no stack words)",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_gamebryo/test_scene.rs",
+        "execute",
+        N(8),
+        "the scene tests' fixture: a command's execute from its record, called with line()'s \
+         eight words",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_gameplay.rs",
+        "HIGHLIGHT_BODY_PART",
+        N(8),
+        "the command's own words, handed to the game's HighlightBodyPart routine",
+    ),
+    (
+        "johnnyguitar",
+        "commands/fn_gameplay.rs",
+        "DEACTIVATE_ALL_HIGHLIGHTS",
+        N(8),
+        "the command's own words, handed to the game's DeactivateAllHighlights routine",
+    ),
 ];
 
 /// The source folder of extender crate `name` (`jip`, `nvse`, ...); `NV_<NAME>_SRC=FOLDER`

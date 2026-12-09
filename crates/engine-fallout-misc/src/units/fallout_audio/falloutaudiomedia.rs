@@ -483,7 +483,12 @@ pub fn fn_0082fb70(e: &mut Engine) {
     let in_combat = if combat_manager == 0 {
         0u8
     } else {
-        e.call(0x0099_2d90, &args![combat_manager]).u8()
+        // Seam (JohnnyGuitar's CombatMusicHook, its call at `0x82FC0B`): words: the combat
+        // manager; an answer is the call's.
+        match e.site(0x0082_fc0b, &[combat_manager]) {
+            Some(answer) => answer as u8,
+            None => e.call(0x0099_2d90, &args![combat_manager]).u8(),
+        }
     };
     if e.call(0x0070_27b0, &args![0x3efu32]).bool() {
         return;
@@ -510,7 +515,12 @@ pub fn fn_0082fb70(e: &mut Engine) {
     let player: u32 = e.global(0x011d_ea3c);
     let mut player_branch = player == 0;
     if !player_branch {
-        let first = e.call(0x0096_98a0, &args![player]).u32();
+        // Seam (JohnnyGuitar's MLCOverrideHook, its call at `0x82FC95`): words: the player; an
+        // answer is the call's (the second call below stays the game's).
+        let first = match e.site(0x0082_fc95, &[player]) {
+            Some(answer) => answer,
+            None => e.call(0x0096_98a0, &args![player]).u32(),
+        };
         if first != 0 {
             let player: u32 = e.global(0x011d_ea3c);
             let second = e.call(0x0096_98a0, &args![player]).u32();
@@ -1942,6 +1952,33 @@ mod tests {
         assert_eq!(e.global::<u32>(CHANNEL_A.fade_time), 1000);
         assert_eq!(e.global::<u32>(CHANNEL_A.fade_end), NOW + 1000);
         assert_eq!(e.global::<u8>(CHANNEL_B.flags), 0x18);
+    }
+
+    /// The seams at 0x82FC0B and 0x82FC95 (JohnnyGuitar's combat music switch and media location
+    /// controller override): their answers stand for the combat test and the first controller
+    /// call, which are not made; the second controller call stays the game's.
+    #[test]
+    fn music_update_asks_the_seams_for_combat_and_the_first_controller() {
+        let mut e = setup();
+        e.register(SET_EVENT, noop);
+        e.register(0x0070_27b0, |_, _| ret(0));
+        e.register(0x0099_2d90, |_, _| ret(1));
+        e.set_global(0x011f_1958, 0x4444u32);
+        e.register(0x0000_7003, |_, _| ret(1));
+        let mut slots = vec![0u32; 0x22c / 4 + 1];
+        slots[0x22c / 4] = 0x0000_7003;
+        e.put_vtable(0x6000_2000, &slots);
+        let player = e.mem.alloc(4);
+        e.mem.set_u32(player, 0x6000_2000);
+        e.set_global(0x011d_ea3c, player);
+        e.register(0x0096_98a0, |_, _| ret(0x123));
+        e.register(0x0059_5600, |_, _| ret(1));
+        e.on_site_for_test(0x0082_fc0b, |_, w| (w == [0x4444]).then_some(0));
+        e.on_site_for_test(0x0082_fc95, |_, w| (w[0] != 0).then_some(0x555));
+        e.call(0x0082_fb70, &[]);
+        assert!(calls_to(&e, 0x0099_2d90).is_empty());
+        assert_eq!(calls_to(&e, 0x0096_98a0), vec![vec![player]]);
+        assert_eq!(calls_to(&e, 0x0059_5600), vec![vec![0x123, 0]]);
     }
 
     #[test]
