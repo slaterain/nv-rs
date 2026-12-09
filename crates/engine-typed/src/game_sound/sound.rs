@@ -158,6 +158,8 @@ const IID_EFFECT_PARAMETERS: u32 = 0x0110_0fc4;
 const EFFECT_FIRST: u32 = 0x011f_7158;
 const EFFECT_WIDE: u32 = 0x0103_0020;
 const EFFECT_MIDDLE: u32 = 0x010a_3dc4;
+/// `BSGameSound::Copy`.
+const GAME_SOUND_COPY: u32 = 0x00ae_97a0;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -171,6 +173,8 @@ const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
 const DURATION: u32 = 0x14;
+/// `uiAudioDataSize` (`+0x148`).
+const AUDIO_DATA_SIZE: u32 = 0x148;
 /// `iSynchStartTime` (`+0x15c`) and `iCleanupDelayInMS` (`+0x160`).
 const SYNCH_START_TIME: u32 = 0x15c;
 const CLEANUP_DELAY: u32 = 0x160;
@@ -2432,6 +2436,219 @@ fn update_synchronised(e: &mut Engine, this: Ptr) {
     com(e, this, BUFFER, SET_CURRENT_POSITION, &[target as u32]);
 }
 
+/// The message `Copy` prints for a failed `CreateSoundBuffer`.
+fn create_buffer_message(result: u32) -> u32 {
+    match result {
+        0x8878_000a => 0x010a_4168, // DSERR_ALLOCATED
+        0x8878_001e => 0x010a_40b0, // DSERR_CONTROLUNAVAIL
+        0x8007_000e => 0x010a_3f84, // E_OUTOFMEMORY
+        0x8000_4001 => 0x010a_3f0c, // E_NOTIMPL (DSERR_UNSUPPORTED)
+        0x8004_0110 => 0x010a_3fc0, // CLASS_E_NOAGGREGATION
+        0x8007_0057 => 0x010a_3ffc, // E_INVALIDARG
+        0x8878_0032 => 0x010a_4038, // DSERR_INVALIDCALL
+        0x8878_0064 => 0x010a_4130, // DSERR_BADFORMAT
+        0x8878_00aa => 0x010a_3f48, // DSERR_UNINITIALIZED
+        0x8878_00b4 => 0x010a_40f0, // DSERR_BUFFERTOOSMALL
+        0x8878_00be => 0x010a_4074, // DSERR_DS8_REQUIRED
+        _ => 0x010a_3ed0,           // "- unknown warning"
+    }
+}
+
+/// `nMod * nRate / nOldRate`: the modified rate keeps its ratio to the rate (the ratio stored as
+/// a `float`, the product truncated), at the thread's precision.
+fn keep_ratio<R: Real>(modified: u16, old_rate: u16, rate: u16) -> u16 {
+    let ratio = (R::narrow(f64::from(modified)) / R::narrow(f64::from(old_rate))).store();
+    fistp_chop((R::narrow(f64::from(rate)) * R::load(ratio)).wide()) as u16
+}
+
+// Typed from 00af0630
+/// `Copy` (slot `0x2c`: the source sound and a byte). A source with sample data is prepared
+/// first (its slot `0x28`), then `BSGameSound::Copy` runs. The buffers are cleared; the sizes,
+/// rates and device come from the source. With a source buffer, a new one is made like it (see
+/// [`copy_buffer`]).
+pub fn copy(e: &mut Engine, this: Ptr, source: Ptr, load: u32) {
+    if field(e, source, SAMPLE_DATA) != 0 {
+        e.vcall(source.addr(), 0x28, &[]);
+    }
+    e.call(GAME_SOUND_COPY, &args![this, source, 1u32]);
+    for offset in [SECOND_BUFFER, BUFFER_1D0, BUFFER_1D8] {
+        set_field(e, this, offset, 0);
+    }
+    let audio = field(e, source, AUDIO_DATA_SIZE);
+    set_field(e, this, AUDIO_DATA_SIZE, audio);
+    let bytes = field(e, source, DATA_BYTES);
+    set_field(e, this, DATA_BYTES, bytes);
+    set_field(e, this, SOUND_SIZE, bytes);
+    for offset in [SAMPLES_PER_SECOND, MOD_SAMPLES_PER_SECOND] {
+        let rate = e.mem.u16(source.addr() + offset);
+        e.mem.set_u16(this.addr() + offset, rate);
+    }
+    set_field(e, this, BUFFER, 0);
+    set_field(e, this, BUFFER_3D, 0);
+    let device = field(e, source, DIRECT_SOUND);
+    set_field(e, this, DIRECT_SOUND, device);
+    if source.addr() == 0 || field(e, source, BUFFER) == 0 {
+        return;
+    }
+    if field(e, this, SOUND_TYPE_FLAGS) & 3 == 0 {
+        update_kind(e, this, |kind| kind | 1);
+    }
+    e.with_stack(0x24, |e, locals| {
+        copy_buffer(e, this, source, load, locals.addr())
+    });
+}
+
+/// The new buffer: the description gets the source's size and format and flags 0x40 (2D, or more
+/// than one channel) or 0x30010 (3D), with 0x2a0; a sound of at most 150 ms drops flag 0x200 and,
+/// unless it loops or streams, is padded to 250 ms. The duration, the 3D algorithm and the
+/// rates follow. A failed `CreateSoundBuffer` prints its message. Both buffers are locked whole,
+/// the source's bytes copied and both unlocked (the new one even when the source's lock fails; a
+/// failed lock of the new one ends it), the buffer and its 3D buffer asked for (the far distance
+/// set), a streaming source's stream copied, the state cleared, the sound opened and, with the
+/// byte, prepared (slot `0x28`).
+fn copy_buffer(e: &mut Engine, this: Ptr, source: Ptr, load: u32, locals: u32) {
+    let new = [locals, locals + 4, locals + 8, locals + 0xc];
+    let old = [locals + 0x10, locals + 0x14, locals + 0x18, locals + 0x1c];
+    let written = locals + 0x20;
+    set_field(e, this, BUFFER_DESC, 0x24);
+    let bytes = field(e, source, BUFFER_BYTES);
+    set_field(e, this, BUFFER_BYTES, bytes);
+    let format = field(e, this, WAVE_FORMAT);
+    com(e, source, BUFFER, GET_FORMAT, &[format, 0x12, written]);
+    let kind = field(e, this, SOUND_TYPE_FLAGS);
+    if kind & 1 != 0 || (format != 0 && e.mem.u16(format + 2) > 1) {
+        set_field(e, this, BUFFER_FLAGS, 0x40);
+    } else if kind & 2 != 0 {
+        set_field(e, this, BUFFER_FLAGS, 0x30010);
+    }
+    let flags = field(e, this, BUFFER_FLAGS) | 0x2a0;
+    set_field(e, this, BUFFER_FLAGS, flags);
+    let sample_bytes = u32::from(e.mem.u16(format + 0xe)) >> 3;
+    let per_millisecond = u32::from(e.mem.u16(this.addr() + SAMPLES_PER_SECOND)) / 1000;
+    let mut padding = 0u32;
+    let duration = field(e, this, DURATION);
+    if duration as i32 <= 0x96 {
+        let flags = field(e, this, BUFFER_FLAGS) & !0x200;
+        set_field(e, this, BUFFER_FLAGS, flags);
+        if !loops_or_streams(e, this) {
+            padding = 0xfa_u32
+                .wrapping_sub(duration)
+                .wrapping_mul(sample_bytes)
+                .wrapping_mul(per_millisecond);
+        }
+    }
+    let total = padding.wrapping_add(field(e, this, DATA_BYTES));
+    for offset in [DATA_BYTES, BUFFER_BYTES, SOUND_SIZE] {
+        set_field(e, this, offset, total);
+    }
+    set_field(e, this, DURATION, total / sample_bytes / per_millisecond);
+    let hrtf = {
+        let manager = e.mem.u32(AUDIO_MANAGER);
+        e.mem.u32(manager.wrapping_add(0x60)) != 0
+    };
+    let two_d = field(e, this, SOUND_TYPE_FLAGS) & 1 != 0;
+    set_algorithm(e, this, if !two_d && hrtf { HRTF_GUID } else { GUID_NULL });
+    let modified = e.mem.u16(this.addr() + MOD_SAMPLES_PER_SECOND);
+    let old_rate = e.mem.u16(this.addr() + SAMPLES_PER_SECOND);
+    let rate = e.mem.u16(format + 4);
+    e.mem.set_u16(this.addr() + SAMPLES_PER_SECOND, rate);
+    let kept = if float_precision() {
+        keep_ratio::<f32>(modified, old_rate, rate)
+    } else {
+        keep_ratio::<f64>(modified, old_rate, rate)
+    };
+    e.mem.set_u16(this.addr() + MOD_SAMPLES_PER_SECOND, kept);
+    let sample_bytes = u32::from(e.mem.u16(format + 0xe)) >> 3;
+    let per_millisecond = u32::from(rate) / 1000;
+    set_field(e, this, DURATION, total / sample_bytes / per_millisecond);
+    let base = this.addr();
+    let result = com(
+        e,
+        this,
+        DIRECT_SOUND,
+        0xc,
+        &[base + BUFFER_DESC, base + CREATED_BUFFER, 0],
+    );
+    if (result as i32) < 0 {
+        e.with_stack(0x100, |e, message| {
+            let text = create_buffer_message(result);
+            e.call(STRCPY_S, &args![message.addr(), 0xffu32, text]);
+            e.call(PRINT, &args![message.addr()]);
+        });
+        return;
+    }
+    let locked = com(
+        e,
+        this,
+        CREATED_BUFFER,
+        LOCK,
+        &[0, 0, new[0], new[1], new[2], new[3], 2],
+    );
+    if (locked as i32) < 0 {
+        return;
+    }
+    let source_locked = com(
+        e,
+        source,
+        BUFFER,
+        LOCK,
+        &[0, 0, old[0], old[1], old[2], old[3], 2],
+    );
+    if source_locked as i32 >= 0 {
+        let count = field(e, this, BUFFER_BYTES);
+        let from = e.mem.u32(old[0]);
+        let to = e.mem.u32(new[0]);
+        e.call(MEMCPY, &args![to, from, count]);
+        let words = old.map(|local| e.mem.u32(local));
+        com(e, source, BUFFER, UNLOCK, &words);
+    }
+    let words = new.map(|local| e.mem.u32(local));
+    com(e, this, CREATED_BUFFER, UNLOCK, &words);
+    com(e, this, CREATED_BUFFER, 0, &[IID_BUFFER_8, base + BUFFER]);
+    if field(e, this, BUFFER) != 0 && field(e, this, SOUND_TYPE_FLAGS) & 2 != 0 {
+        com(e, this, BUFFER, 0, &[IID_3D_BUFFER, base + BUFFER_3D]);
+        if field(e, this, BUFFER_3D) != 0 {
+            let distance = quiet(e, FAR_DISTANCE);
+            com(e, this, BUFFER_3D, SET_MIN_DISTANCE, &[distance, 1]);
+        }
+    }
+    if is_streaming(e, source) && field(e, source, STREAM) != 0 {
+        copy_stream(e, this, source);
+    }
+    set_field(e, this, STATE_FLAGS, 0);
+    opened(e, this, 1);
+    if load & 0xff != 0 {
+        e.vcall(this.addr(), 0x28, &[]);
+    }
+}
+
+/// A new 0x24-byte stream with the source's intro, loop and tail lengths, cleared state and
+/// cursors, and copies of its three blocks.
+fn copy_stream(e: &mut Engine, this: Ptr, source: Ptr) {
+    let stream = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x24u32]).u32();
+    set_field(e, this, STREAM, stream);
+    let from = field(e, source, STREAM);
+    for offset in [8, 0x10, 0xc] {
+        let value = e.mem.u32(from + offset);
+        e.mem.set_u32(stream + offset, value);
+    }
+    for offset in [0x14, 0, 4] {
+        e.mem.set_u32(stream + offset, 0);
+    }
+    let blocks = [(8, 0x18), (0xc, 0x1c), (0x10, 0x20)];
+    for (length, block) in blocks {
+        let size = e.mem.u32(stream + length);
+        let memory = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
+        e.mem.set_u32(stream + block, memory);
+    }
+    for (length, block) in blocks {
+        let size = e.mem.u32(stream + length);
+        let source_block = e.mem.u32(from + block);
+        let target = e.mem.u32(stream + block);
+        e.call(MEMCPY, &args![target, source_block, size]);
+    }
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -2472,5 +2689,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_b270, open(Ptr) -> u32),
         entry!(0x00ae_c530, prepare(Ptr) -> bool),
         entry!(0x00ae_e580, update(Ptr, u32) -> u8),
+        entry!(0x00af_0630, copy(Ptr, Ptr, u32)),
     ]
 }
