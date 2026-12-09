@@ -11476,6 +11476,17 @@ impl MapWorlds3 for Diff {
     }
 }
 
+/// [`put_map_world`] with variant 8's local map grid of one cell: `DoIdle`'s 25 steps make each
+/// cell's 17 x 17 vertices again, and four cells took a run past its time on a busy machine. The
+/// grid made over several steps is [`map_menu_fn_0079ffb0_diff`]'s variant 7.
+fn put_idle_world(e: &mut Engine, variant: u32) {
+    put_map_world(e, variant);
+    if variant == 8 {
+        e.mem.set_u32(0x011c_63cc + 4, 1);
+        e.mem.set_u32(arena::object(255) + 0x128, 1);
+    }
+}
+
 /// `DoIdle`: every page (the local map's step in variant 0), no map menu, challenge mode.
 #[test]
 fn map_menu_do_idle_diff() {
@@ -11483,7 +11494,14 @@ fn map_menu_do_idle_diff() {
         0x0079_a130,
         interface::map_menu_p3::map_menu_do_idle(Ptr)
     ))
-    .in_map_world(&[Arg::MapMenu], &[8, 9, 10, 0, 1, 3, 4, 6, 7], 12000)
+    .in_arena_and(
+        &[Arg::MapMenu],
+        CALLEES,
+        &[0x0070_27b0, 0x0070_2680],
+        &[8, 9, 10, 0, 1, 3, 4, 6, 7],
+        put_idle_world,
+    )
+    .max_calls(12000)
     .max_cases(96)
     .goes_by_address(NATIVES_BY_ADDRESS)
     .goes_by_address(&[0x00aa_13e0])
