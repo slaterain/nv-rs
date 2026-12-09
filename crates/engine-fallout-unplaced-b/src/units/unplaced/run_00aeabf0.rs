@@ -526,7 +526,7 @@ fn play_fill_stream(e: &mut Engine, this: Ptr) {
     if length > field(e, this, DATA_BYTES) {
         let data = e.mem.u32(stream.wrapping_add(0x18));
         let bytes = field(e, this, DATA_BYTES);
-        fn_00af1c00(e, this, 0, 0, bytes, data);
+        e.call(0x00af_1c00, &args![this, 0u32, 0u32, bytes, data]);
         let bytes = field(e, this, DATA_BYTES);
         let stream = field(e, this, STREAM);
         e.mem.set_u32(stream.wrapping_add(4), bytes);
@@ -534,11 +534,11 @@ fn play_fill_stream(e: &mut Engine, this: Ptr) {
     } else {
         let rest = field(e, this, DATA_BYTES).wrapping_sub(length);
         let data = e.mem.u32(stream.wrapping_add(0x18));
-        fn_00af1c00(e, this, 0, 0, length, data);
+        e.call(0x00af_1c00, &args![this, 0u32, 0u32, length, data]);
         let stream = field(e, this, STREAM);
         let head = e.mem.u32(stream.wrapping_add(0x1c));
         let length = e.mem.u32(stream.wrapping_add(8));
-        fn_00af1c00(e, this, 0, length, rest, head);
+        e.call(0x00af_1c00, &args![this, 0u32, length, rest, head]);
         let stream = field(e, this, STREAM);
         let length = e.mem.u32(stream.wrapping_add(8));
         e.mem
@@ -869,7 +869,7 @@ fn reopen_as(e: &mut Engine, this: Ptr, replacement: u32, info: u32) -> u32 {
 pub fn fn_00aeb270(e: &mut Engine, this: Ptr) -> u32 {
     audio_check::opening(e, this.addr());
     update_state(e, this, |flags| flags | 0x1000);
-    if fn_00af1ba0(e, this) == 0 {
+    if e.call(0x00af_1ba0, &args![this]).u8() == 0 {
         return set_opened(e, this, 0);
     }
     let wants_stream = [0x1000u32, 0x2000, 4, 0x40_0000, 0x10_0000, 0x800]
@@ -2271,7 +2271,7 @@ fn stream_fill(e: &mut Engine, this: Ptr, length: u32, block: u32) {
     let stream = field(e, this, STREAM);
     let written = e.mem.u32(stream + 4);
     let at = e.mem.u32(stream + 0x14);
-    fn_00af1c00(e, this, written, at, length, block);
+    e.call(0x00af_1c00, &args![this, written, at, length, block]);
 }
 
 // Translated from 00aee580 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -2385,16 +2385,16 @@ fn update_stream(e: &mut Engine, this: Ptr) -> bool {
                 if field(e, this, DATA_BYTES) > tail {
                     com(e, this, BUFFER, 0x48, &[]);
                     com(e, this, BUFFER, 0x34, &[0]);
-                    fn_00af1c00(e, this, 0, 0, tail, tail_block);
+                    e.call(0x00af_1c00, &args![this, 0u32, 0u32, tail, tail_block]);
                     let rest = field(e, this, DATA_BYTES).wrapping_sub(tail);
-                    fn_00af1c00(e, this, 0, tail, rest, 0);
+                    e.call(0x00af_1c00, &args![this, 0u32, tail, rest, 0u32]);
                     e.mem.set_u32(field(e, this, STREAM), 6);
                     com(e, this, BUFFER, 0x30, &[0, 0, 0]);
                 } else {
                     com(e, this, BUFFER, 0x48, &[]);
                     com(e, this, BUFFER, 0x34, &[0]);
                     let bytes = field(e, this, DATA_BYTES);
-                    fn_00af1c00(e, this, 0, 0, bytes, tail_block);
+                    e.call(0x00af_1c00, &args![this, 0u32, 0u32, bytes, tail_block]);
                     com(e, this, BUFFER, 0x30, &[0, 0, 1]);
                     let stream = field(e, this, STREAM);
                     e.mem.set_u32(stream, 5);
