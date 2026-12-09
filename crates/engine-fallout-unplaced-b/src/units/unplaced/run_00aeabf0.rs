@@ -875,7 +875,7 @@ pub fn fn_00aeb270(e: &mut Engine, this: Ptr) -> u32 {
     let wants_stream = [0x1000u32, 0x2000, 4, 0x40_0000, 0x10_0000, 0x800]
         .iter()
         .any(|bit| flags8(e, this) & bit != 0);
-    if wants_stream && fn_00aebff0(e, this) as u8 != 0 {
+    if wants_stream && e.call(0x00ae_bff0, &args![this]).u8() != 0 {
         return set_opened(e, this, 1);
     }
     e.with_stack(OPEN_FRAME, |e, frame| {

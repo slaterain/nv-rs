@@ -1143,3 +1143,95 @@ fn game_sound_00aed990() {
         .run()
         .assert_same();
 }
+
+/// The Ogg reader's callees for a name and a found, open file: `strcpy`, `tolower`, `strstr`,
+/// the file finder, `ov_open_callbacks` (answering `failed`), `ov_info` (answering `info`),
+/// `ov_seekable` (1), `ov_pcm_total` (`total`) and `BSFile::Close`.
+fn reader_callees(e: &mut Engine, failed: u32, info: u32, total: u32) {
+    e.map(0x0103_3000, 0x1000);
+    e.map(0x0107_c000, 0x1000);
+    e.map(0x010a_3000, 0x1000);
+    e.mem.set_cstr(0x010a_3dbc, b".ogg");
+    e.mem.set_cstr(0x0103_3ad8, b".mp3");
+    e.mem.set_cstr(0x0107_ce2c, b".wav");
+    let file = PAGE + 0x1700;
+    e.mem.set_u32(file, VTABLE);
+    e.mem.set_u8(file + 0x2c, 1);
+    e.mem.set_u32(ANSWERS + 0x48, file);
+    e.mem.set_u32(ANSWERS + 0x4c, failed);
+    e.mem.set_u32(ANSWERS + 0x54, info);
+    e.mem.set_u32(ANSWERS + 0x58, total);
+    e.register(0x00ec_6370, |e, a| {
+        let s = e.mem.cstr(a[1]);
+        e.mem.set_cstr(a[0], &s);
+        ret(a[0])
+    });
+    e.register(0x00ec_67aa, |_, a| {
+        ret(u32::from((a[0] as u8).to_ascii_lowercase()))
+    });
+    e.register(0x00ec_7750, |e, a| {
+        let hay = e.mem.cstr(a[0]);
+        let needle = e.mem.cstr(a[1]);
+        let at = hay.windows(needle.len()).position(|w| w == &needle[..]);
+        ret(at.map_or(0, |i| a[0] + i as u32))
+    });
+    e.register(0x00af_df20, |e, _| ret(e.mem.u32(ANSWERS + 0x48)));
+    e.register(0x00ee_81fe, |e, _| ret(e.mem.u32(ANSWERS + 0x4c)));
+    e.register(0x00ee_81f8, |e, _| ret(e.mem.u32(ANSWERS + 0x54)));
+    e.register(0x00ee_81f2, |_, _| ret(1));
+    e.register(0x00ee_81ec, |e, _| ret(e.mem.u32(ANSWERS + 0x58)));
+    e.register(0x00af_fd10, |_, _| ret(0));
+    e.register(0x00ee_81e6, |_, _| ret(0));
+    e.register(STUBS, |_, _| ret(0));
+}
+
+#[test]
+fn game_sound_00aebff0() {
+    Diff::new(entry!(
+        0x00aebff0,
+        game_sound::sound::open_ogg(Ptr) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 0x0400_3000, 0x0240_1000, 0x0010_0002, 0x0600_0001]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0x40, 0x1001]),
+        Input::Flag,
+    ])
+    // Without the stream's info the rate is 0 and the duration divides by 0, as in the exe.
+    .expect_stops(|case| case.word(1) == 0 && case.word(3) == 0)
+    .setup(|e, case| {
+        construction(e);
+        let info = PAGE + 0x7800;
+        let (channels, rate) = [(0, 0), (1, 22050), (2, 44100)][case.word(1) as usize];
+        e.mem.set_u32(info + 4, channels);
+        e.mem.set_u32(info + 8, rate);
+        let info = if case.word(1) == 0 { 0 } else { info };
+        reader_callees(e, case.word(3), info, case.word(2));
+        e.mem.set_cstr(SOUND + 0x36, b"Data\\Music\\Song.MP3");
+        e.mem.set_u32(SOUND + 8, case.word(0));
+        e.mem.set_u32(SOUND + 0x1b4, PAGE + 0x7a00);
+        // The allocations: the reader, then the sample data.
+        e.map(0x0400_0000, 0x0002_0000);
+        e.mem.set_u32(ANSWERS + 0x5c, 0);
+        e.register(0x00aa_3e40, |e, _| {
+            let n = e.mem.u32(ANSWERS + 0x5c);
+            e.mem.set_u32(ANSWERS + 0x5c, n + 1);
+            ret(if n == 0 { PAGE + 0x4000 } else { 0x0400_0000 })
+        });
+        e.register(0x00ee_8204, |e, a| {
+            let given = e.mem.u32(ANSWERS + 0x44);
+            let n = 0x30.min(a[2]).min(0x80 - given);
+            for i in 0..n {
+                e.mem.set_u8(a[1] + i, (given + i) as u8);
+            }
+            e.mem.set_u32(ANSWERS + 0x44, given + n);
+            ret(n)
+        });
+        e.register(0x00ae_9c50, |_, a| ret(a[1] + 0x10));
+        e.register(0x00aa_4060, |_, _| ret(0));
+        vec![SOUND]
+    })
+    .run()
+    .assert_same();
+}

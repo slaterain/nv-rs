@@ -103,6 +103,8 @@ const UNIT_SCALE: u32 = 0x010a_3be8;
 const NEAR_ONLY_LIMIT: u32 = 0x0102_90f8;
 const NARROWEST_RANGE: u32 = 0x0102_0758;
 const QUARTERS: [u32; 3] = [0x0102_90b0, 0x0101_1588, 0x0101_de30];
+/// `BSGameSound`'s step after a sound is opened (`this`, 1).
+const SET_OPENED: u32 = 0x00ae_9c50;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -116,6 +118,9 @@ const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
 const DURATION: u32 = 0x14;
+/// `uiSamplesPerSecond` (`+0x34`) and `iModSamplesPerSecond` (`+0x15a`), 16-bit.
+const SAMPLES_PER_SECOND: u32 = 0x34;
+const MOD_SAMPLES_PER_SECOND: u32 = 0x15a;
 /// How far the listener is (`+0x150`), and a beam's far end (`vBeamEnd`, `+0x17c`).
 const DISTANCE_TO_LISTENER: u32 = 0x150;
 const BEAM_END: u32 = 0x17c;
@@ -141,6 +146,9 @@ const POSITION: u32 = 0x218;
 const POSITION_SET: u32 = 0x224;
 /// The `DSBUFFERDESC` (0x24 bytes).
 const BUFFER_DESC: u32 = 0x1a4;
+/// The `DSBUFFERDESC`'s flags and buffer size.
+const BUFFER_FLAGS: u32 = 0x1a8;
+const BUFFER_BYTES: u32 = 0x1ac;
 /// The format block (`WAVEFORMATEX`) and the sample data, from the memory manager.
 const WAVE_FORMAT: u32 = 0x1b4;
 const SAMPLE_DATA: u32 = 0x1c8;
@@ -1374,6 +1382,109 @@ fn update_position_at<R: Real>(e: &mut Engine, this: Ptr) {
     apply_volume(e, this);
 }
 
+/// Changes the sound's type flags.
+fn update_kind(e: &mut Engine, this: Ptr, change: impl Fn(u32) -> u32) {
+    let kind = change(field(e, this, SOUND_TYPE_FLAGS));
+    set_field(e, this, SOUND_TYPE_FLAGS, kind);
+}
+
+// Typed from 00aebff0
+/// Opens the sound as an Ogg Vorbis stream. A new reader (`+0x22c`) opens `pFilename`; a failure
+/// destroys and frees it and answers 0. A streaming sound with type bit 0x2000 or 0x1000 gets
+/// type bit 0x10, and the streaming bits are cleared. The format becomes 16-bit PCM at the
+/// stream's rate and channel count (0 and 1 without its info), the buffer size
+/// `samples * 2 * channels`, and the samples are decoded into a zeroed block, half a second
+/// larger for a sound with type bit 0x400000 or 0x100000 (whose duration gains 500 ms too). The
+/// duration is `size / (channels * 2) / (rate / 1000)`. The buffer flags are 0x40 (a 2D sound)
+/// for a 2D or multi-channel sound, else 0x30010, with 0x2a0. Answers the opened step's answer.
+/// The `NV_AUDIO_CHECK` diagnostic takes no notes here.
+pub fn open_ogg(e: &mut Engine, this: Ptr) -> u32 {
+    let block = e.call(ALLOCATE, &args![MEMORY_MANAGER, 0x2e0u32]).u32();
+    let reader = if block != 0 {
+        typed_call!(FAMILY, 0x00af_1d20, construct_reader(e, Ptr::new(block))).addr()
+    } else {
+        0
+    };
+    set_field(e, this, OGG_READER, reader);
+    let opened = typed_call!(
+        FAMILY,
+        0x00af_1e00,
+        open_reader(e, Ptr::new(reader), this.addr() + FILENAME)
+    );
+    if opened == 0 {
+        let reader = field(e, this, OGG_READER);
+        if reader != 0 {
+            typed_call!(FAMILY, 0x00af_1d80, destroy_reader(e, Ptr::new(reader)));
+            free(e, reader);
+        }
+        set_field(e, this, OGG_READER, 0);
+        return 0;
+    }
+    if is_streaming(e, this) && field(e, this, SOUND_TYPE_FLAGS) & 0x3000 != 0 {
+        update_kind(e, this, |kind| kind | 0x10);
+    }
+    update_kind(e, this, |kind| kind & !0x0600_0000);
+    let preload = field(e, this, SOUND_TYPE_FLAGS) & 0x50_0000 != 0;
+    set_field(e, this, BUFFER_DESC, 0x24);
+    let info = e.mem.u32(reader + 0x2d8);
+    let (rate, channels) = match info {
+        0 => (0, 1),
+        info => (e.mem.u32(info + 8), e.mem.u32(info + 4)),
+    };
+    let format = field(e, this, WAVE_FORMAT);
+    e.mem.set_u16(format + 0x10, 0);
+    e.mem.set_u16(format, 1);
+    e.mem.set_u32(format + 4, rate);
+    e.mem.set_u16(format + 0xe, 0x10);
+    e.mem.set_u16(format + 2, channels as u16);
+    let block_align = 2 * u32::from(channels as u16);
+    e.mem.set_u16(format + 0xc, block_align as u16);
+    let average = (block_align & 0xffff).wrapping_mul(rate);
+    e.mem.set_u32(format + 8, average);
+    let bytes = e
+        .mem
+        .u32(reader + 0x2d4)
+        .wrapping_shl(1)
+        .wrapping_mul(channels);
+    set_field(e, this, BUFFER_BYTES, bytes);
+    set_field(e, this, DATA_BYTES, bytes);
+    let half_second = average >> 1;
+    let size = if preload {
+        half_second.wrapping_add(bytes)
+    } else {
+        bytes
+    };
+    let data = e.call(ALLOCATE, &args![MEMORY_MANAGER, size]).u32();
+    set_field(e, this, SAMPLE_DATA, data);
+    e.call(MEMSET, &args![data, 0u32, size]);
+    let rate16 = rate as u16;
+    e.mem.set_u16(this.addr() + SAMPLES_PER_SECOND, rate16);
+    e.mem.set_u16(this.addr() + MOD_SAMPLES_PER_SECOND, rate16);
+    let frames = bytes / channels.wrapping_shl(1);
+    let per_millisecond = (i32::from(rate16) / 1000) as u32;
+    set_field(e, this, DURATION, frames / per_millisecond);
+    typed_call!(
+        FAMILY,
+        0x00af_2100,
+        decode(e, Ptr::new(reader), data, bytes)
+    );
+    let flags = if field(e, this, SOUND_TYPE_FLAGS) & 1 != 0 || channels > 1 {
+        update_kind(e, this, |kind| (kind & !2) | 1);
+        0x40
+    } else {
+        0x30010
+    };
+    set_field(e, this, BUFFER_FLAGS, flags | 0x2a0);
+    if preload {
+        let bytes = half_second.wrapping_add(bytes);
+        set_field(e, this, BUFFER_BYTES, bytes);
+        set_field(e, this, DATA_BYTES, bytes);
+        let duration = field(e, this, DURATION).wrapping_add(500);
+        set_field(e, this, DURATION, duration);
+    }
+    e.call(SET_OPENED, &args![this, 1u32]).u32()
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1408,5 +1519,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_1e00, open_reader(Ptr, u32) -> u8),
         entry!(0x00ae_f090, place(Ptr, f32, f32, f32)),
         entry!(0x00ae_d990, update_position(Ptr)),
+        entry!(0x00ae_bff0, open_ogg(Ptr) -> u32),
     ]
 }
