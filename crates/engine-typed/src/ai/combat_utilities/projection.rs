@@ -1,7 +1,7 @@
 //! Firing locations, target velocity, angles and target projection (`009a7fa0`..`009a8f00`).
 
 use super::super::FAMILY;
-use super::{copy_point, fcom, parity_even, PointArg};
+use super::{copy_point, fcom, is_actor, parity_even, PointArg};
 use crate::{
     cell_refs, dispatch, draw, extra_data, game_update, interface, multibound, pathing, scene,
 };
@@ -55,12 +55,6 @@ const ACTOR_GET_SNEAK_HEIGHT: u32 = 0x0088_54d0;
 const PLAYER_GET_BIPED: u32 = 0x0095_0b00;
 const PROJECTILE_GRAVITY: u32 = 0x0096_6980;
 const CONTROLLER_GET_TARGET_SEGMENT_IN_VIEW: u32 = 0x0098_1920;
-
-/// Returns `true` when `reference` is an actor (vtable `+0x100`).
-#[inline]
-fn is_actor(e: &mut Engine, reference: Ptr) -> bool {
-    e.vcall(reference.addr(), 0x100, &[]).bool()
-}
 
 /// Computes `sneaking` and the actor's quieted height bits (`GetSneakHeight(0)` or `GetHeight`).
 fn actor_height(e: &mut Engine, actor: Ptr, standing: bool) -> (bool, u32) {

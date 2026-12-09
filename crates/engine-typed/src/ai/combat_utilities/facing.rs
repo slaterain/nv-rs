@@ -1,7 +1,7 @@
 //! Facing, distance, weapon reach, hit-cone and firing-arc functions (`009a64d0`..`009a6d70`).
 
 use super::super::FAMILY;
-use super::{copy_point, fcom, parity_even, PointArg};
+use super::{copy_point, fcom, is_actor, parity_even, PointArg};
 use crate::{animation, cell_refs, dispatch, draw_f, extra_data, game_update, magic, pathing};
 use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
@@ -79,12 +79,6 @@ const SETTING_COMBAT_UPPERCUT_HIT_CONE_ANGLE: u32 = 0x011c_fe44;
 const SETTING_COMBAT_HIT_CONE_ANGLE: u32 = 0x011c_fa58;
 /// `fCombatDeadActorHitConeMult`.
 const SETTING_COMBAT_DEAD_ACTOR_HIT_CONE_MULT: u32 = 0x011c_fda4;
-
-/// `TESObjectREFR::IsActor` (vtable slot `+0x100`).
-#[inline]
-fn is_actor(e: &mut Engine, reference: Ptr) -> bool {
-    e.vcall(reference.addr(), 0x100, &[]).bool()
-}
 
 /// Computes `vcall(reference, slot, scratch).z + z_bits` as `u32` bits.
 fn bound_z_plus(e: &mut Engine, reference: Ptr, slot: u32, scratch: u32, z_bits: u32) -> u32 {

@@ -7,7 +7,7 @@
 //! instructions and status-word comparisons.
 
 use engine_core::abi::Arg;
-use engine_core::{AbiFn, Engine};
+use engine_core::{AbiFn, Engine, Ptr};
 
 pub mod facing;
 pub mod los;
@@ -86,6 +86,12 @@ pub(super) fn parity_even(status: u8, mask: u8) -> bool {
 #[inline]
 pub(super) fn copy_point(e: &mut Engine, from: u32, to: u32) {
     PointArg::load(e, from).store(e, to);
+}
+
+/// `TESObjectREFR::IsActor` (vtable slot `+0x100`).
+#[inline]
+pub(super) fn is_actor(e: &mut Engine, reference: Ptr) -> bool {
+    e.vcall(reference.addr(), 0x100, &[]).bool()
 }
 
 /// All native functions of `CombatUtilities`, by exe address.
