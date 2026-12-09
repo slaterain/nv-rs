@@ -13,9 +13,9 @@ use engine_core::prelude::*;
 use engine_core::typed::leaf;
 
 /// A byte flag at `011dc034` that `0080cec0` clears.
-const FLAG_011DC034: u32 = 0x011d_c034;
+const HIT_FLAG: u32 = 0x011d_c034;
 /// The word at `011c3588` that `0080d0d0` answers.
-const HIT_SHADER_011C3588: u32 = 0x011c_3588;
+const HIT_SHADER: u32 = 0x011c_3588;
 /// The player (`PlayerCharacter*` global at `011dea3c`).
 const PLAYER: u32 = 0x011d_ea3c;
 /// `00403e20` (`thiscall`): the address of a setting's value (+4), or of a zeroed float at
@@ -52,12 +52,12 @@ const FINISH_MAGIC_SHADER_HIT_EFFECT: u32 = 0x0097_4a50;
 // Typed from 0080cec0
 /// Unnamed in the engine map (no arguments): clears the byte at `011dc034`.
 pub fn clear_hit_flag(e: &mut Engine) {
-    e.set_global::<u8>(FLAG_011DC034, 0);
+    e.set_global::<u8>(HIT_FLAG, 0);
 }
 
 /// The shader word (the word at `011c3588`).
 fn hit_shader(e: &mut Engine) -> u32 {
-    e.global(HIT_SHADER_011C3588)
+    e.global(HIT_SHADER)
 }
 
 // Typed from 0080d0d0

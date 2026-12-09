@@ -8,7 +8,7 @@
 use super::{ret, st0};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::projectiles;
+use engine_typed::magic::{self, projectiles};
 
 const BLOCK: u32 = 0x0360_0000;
 const SEEN: u32 = 0x0360_1000;
@@ -75,8 +75,8 @@ fn answers_true() {
 }
 
 #[test]
-fn copy_point() {
-    Diff::new(entry!(0x0080_f760, projectiles::copy_point(Ptr, u32) -> u32))
+fn copy_global_point() {
+    Diff::new(entry!(0x0080_f760, projectiles::copy_global_point(Ptr, u32) -> u32))
         .inputs(&[Input::Flag, Input::Word])
         .setup(|e, c| {
             e.mem.map(BLOCK, 0x1000);
@@ -264,23 +264,26 @@ fn magic_fog_projectile_delete() {
 }
 
 #[test]
-fn destruct_0081db90() {
-    Diff::new(entry!(0x0081_db90, projectiles::destruct_0081db90(Ptr)))
-        .inputs(&[Input::Word])
-        .setup(|e, c| {
-            e.mem.map(BLOCK, 0x1000);
-            e.register_double(0x0086_46f0, nothing);
-            vec![BLOCK + c.word(0) % 0x800]
-        })
-        .run()
-        .assert_same();
+fn load_game_buffer_destruct() {
+    Diff::new(entry!(
+        0x0081_db90,
+        projectiles::load_game_buffer_destruct_entry(Ptr)
+    ))
+    .inputs(&[Input::Word])
+    .setup(|e, c| {
+        e.mem.map(BLOCK, 0x1000);
+        e.register_double(0x0086_46f0, nothing);
+        vec![BLOCK + c.word(0) % 0x800]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
-fn delete_0081db60() {
+fn load_game_buffer_delete() {
     Diff::new(entry!(
         0x0081_db60,
-        projectiles::delete_0081db60(Ptr, u32) -> Ptr
+        projectiles::load_game_buffer_delete(Ptr, u32) -> Ptr
     ))
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {

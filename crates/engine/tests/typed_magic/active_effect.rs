@@ -8,8 +8,8 @@
 use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::active_effect;
 use engine_typed::magic::active_effect::ActiveEffect;
+use engine_typed::magic::{self, active_effect};
 
 const BLOCK: u32 = 0x0310_0000;
 const SPELL: u32 = 0x0310_1000;

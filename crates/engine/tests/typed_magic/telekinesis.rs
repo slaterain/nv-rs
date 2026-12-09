@@ -8,7 +8,7 @@
 use super::ret;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
-use engine_typed::magic::telekinesis;
+use engine_typed::magic::{self, telekinesis};
 
 const BLOCK: u32 = 0x0340_0000;
 const SEEN: u32 = 0x0340_1000;
@@ -344,21 +344,35 @@ fn array_header_release_forward() {
 }
 
 #[test]
-fn listener_delete_thunks() {
-    for entry in [
-        entry!(0x0080_7df0, telekinesis::listener_delete_thunk_4(Ptr, u32) -> u32),
-        entry!(0x0080_7e00, telekinesis::listener_delete_thunk_8(Ptr, u32) -> u32),
-    ] {
-        Diff::new(entry)
-            .inputs(&[Input::Flag, Input::Flag])
-            .setup(|e, c| {
-                e.mem.map(BLOCK, 0x1000);
-                e.register_double(0x0080_78e0, |_, _| ret(0xdead_beef));
-                vec![BLOCK + c.word(0) * 0x100, c.word(1)]
-            })
-            .run()
-            .assert_same();
-    }
+fn listener_delete_thunk_4() {
+    Diff::new(entry!(
+        0x0080_7df0,
+        telekinesis::listener_delete_thunk_4(Ptr, u32) -> u32
+    ))
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        e.mem.map(BLOCK, 0x1000);
+        e.register_double(0x0080_78e0, |_, _| ret(0xdead_beef));
+        vec![BLOCK + c.word(0) * 0x100, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn listener_delete_thunk_8() {
+    Diff::new(entry!(
+        0x0080_7e00,
+        telekinesis::listener_delete_thunk_8(Ptr, u32) -> u32
+    ))
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        e.mem.map(BLOCK, 0x1000);
+        e.register_double(0x0080_78e0, |_, _| ret(0xdead_beef));
+        vec![BLOCK + c.word(0) * 0x100, c.word(1)]
+    })
+    .run()
+    .assert_same();
 }
 
 /// The contact world's pages: the objects, the vtables and the contact record.

@@ -46,18 +46,18 @@ const SET_NAME: u32 = 0x00a5_b950;
 /// `00440460` (`thiscall`, one word: a point's address).
 const SET_POINT: u32 = 0x0044_0460;
 /// Three words at `011f426c` (a point).
-const POINT_011F426C: u32 = 0x011f_426c;
+const GLOBAL_POINT: u32 = 0x011f_426c;
 /// `00931ed0` (`thiscall`, one word: an out word): writes a word to it and returns its address.
-const MOBILE_OBJECT_00931ED0: u32 = 0x0093_1ed0;
+const MOBILE_OBJECT_WORD: u32 = 0x0093_1ed0;
 /// `00c84470` (`cdecl`, two words: a word and a point's address).
-const COLLISION_00C84470: u32 = 0x00c8_4470;
+const COLLISION_CALL: u32 = 0x00c8_4470;
 /// `NiMaterialProperty::NiMaterialProperty` (`00a75650`; `thiscall`).
 const MATERIAL_PROPERTY_CONSTRUCT: u32 = 0x00a7_5650;
 /// `004534f0` (`thiscall`, one word), run twice on the property with `011a9b7c`.
-const PROPERTY_004534F0: u32 = 0x0045_34f0;
-const PROPERTY_ARGUMENT_011A9B7C: u32 = 0x011a_9b7c;
+const PROPERTY_SET: u32 = 0x0045_34f0;
+const PROPERTY_ARGUMENT: u32 = 0x011a_9b7c;
 /// `004bc450` (`thiscall`, one word: a point's address).
-const PROPERTY_004BC450: u32 = 0x004b_c450;
+const PROPERTY_POINT: u32 = 0x004b_c450;
 /// `NiAVObject::AttachProperty` (`00439410`; `thiscall`, one word).
 const ATTACH_PROPERTY: u32 = 0x0043_9410;
 /// `NiAVObject::UpdateProperties` (`00a5a040`; `thiscall`).
@@ -195,30 +195,24 @@ pub fn add_debug_sphere(e: &mut Engine, this: Ptr) {
             .u32();
         e.call(SET_NAME, &args![sphere, name]);
         e.call(STRING_DESTROY, &args![second_name]);
-        e.call(SET_POINT, &args![sphere, POINT_011F426C]);
+        e.call(SET_POINT, &args![sphere, GLOBAL_POINT]);
         typed_call!(
             leaf::FAMILY,
             0x0041_6870,
             leaf::point3_new(e, zero_point, 0.0f32, 0.0f32, 0.0f32)
         );
-        let written = e.call(MOBILE_OBJECT_00931ED0, &args![this, out_word]).u32();
+        let written = e.call(MOBILE_OBJECT_WORD, &args![this, out_word]).u32();
         let word = e.mem.u32(written);
-        e.call(COLLISION_00C84470, &args![word, zero_point]);
+        e.call(COLLISION_CALL, &args![word, zero_point]);
         let block = e.call(ALLOCATE_AA13E0, &args![0x4cu32]).u32();
         let property = if block == 0 {
             0
         } else {
             e.call(MATERIAL_PROPERTY_CONSTRUCT, &args![block]).u32()
         };
-        e.call(
-            PROPERTY_004534F0,
-            &args![property, PROPERTY_ARGUMENT_011A9B7C],
-        );
-        e.call(
-            PROPERTY_004534F0,
-            &args![property, PROPERTY_ARGUMENT_011A9B7C],
-        );
-        e.call(PROPERTY_004BC450, &args![property, zero_point]);
+        e.call(PROPERTY_SET, &args![property, PROPERTY_ARGUMENT]);
+        e.call(PROPERTY_SET, &args![property, PROPERTY_ARGUMENT]);
+        e.call(PROPERTY_POINT, &args![property, zero_point]);
         e.call(ATTACH_PROPERTY, &args![sphere, property]);
         e.vcall(node, SLOT_DC, &args![sphere, 1u32]);
         e.call(UPDATE_PROPERTIES, &args![node]);

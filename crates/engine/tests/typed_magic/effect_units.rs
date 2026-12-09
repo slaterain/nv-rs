@@ -74,47 +74,248 @@ fn world(e: &mut Engine, under_test: u32) {
     e.register_double(0x005f_5f80, |_, _| ret(ANSWERS + 4));
 }
 
-/// A constructor's test: `this` from the case, three words from the case.
-fn constructor(entry: (u32, AbiFn)) {
-    let under_test = entry.0;
-    Diff::new(entry)
-        .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
-        .setup(move |e, c| {
-            world(e, under_test);
-            let this = BLOCK + c.word(0) * 0x200;
-            vec![this, c.word(1), c.word(2), c.word(3)]
-        })
-        .run()
-        .assert_same();
+#[test]
+fn associated_item_effect_construct() {
+    Diff::new(entry!(
+        0x0080_6c20,
+        effect_classes::associated_item_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_6c20);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
 }
 
-/// A four-word constructor's test (the two `CureEffect` ones).
-fn constructor_four(entry: (u32, AbiFn)) {
-    let under_test = entry.0;
-    Diff::new(entry)
-        .inputs(&[
-            Input::Flag,
-            Input::Word,
-            Input::Word,
-            Input::Word,
-            Input::Word,
-        ])
-        .setup(move |e, c| {
-            world(e, under_test);
-            let this = BLOCK + c.word(0) * 0x200;
-            vec![this, c.word(1), c.word(2), c.word(3), c.word(4)]
-        })
-        .run()
-        .assert_same();
+#[test]
+fn calm_effect_construct() {
+    Diff::new(entry!(
+        0x0080_a900,
+        effect_classes::calm_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_a900);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
 }
 
-/// An allocation factory's test: three words from the case.
-fn factory(entry: (u32, AbiFn)) {
-    let under_test = entry.0;
-    Diff::new(entry)
+#[test]
+fn command_creature_effect_construct() {
+    Diff::new(entry!(
+        0x0080_b370,
+        effect_classes::command_creature_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_b370);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn command_effect_construct() {
+    Diff::new(entry!(
+        0x0080_b560,
+        effect_classes::command_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_b560);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn command_humanoid_effect_construct() {
+    Diff::new(entry!(
+        0x0080_ba90,
+        effect_classes::command_humanoid_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_ba90);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn concussion_effect_construct() {
+    Diff::new(entry!(
+        0x0080_bc70,
+        effect_classes::concussion_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_bc70);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn demoralize_effect_construct() {
+    Diff::new(entry!(
+        0x0080_c890,
+        effect_classes::demoralize_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_c890);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn detect_life_effect_construct() {
+    Diff::new(entry!(
+        0x0080_cd30,
+        effect_classes::detect_life_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_cd30);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn disintegrate_armor_effect_construct() {
+    Diff::new(entry!(
+        0x0080_d1a0,
+        effect_classes::disintegrate_armor_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_d1a0);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn disintegrate_weapon_effect_construct() {
+    Diff::new(entry!(
+        0x0080_d6b0,
+        effect_classes::disintegrate_weapon_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_d6b0);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn dispel_effect_construct() {
+    Diff::new(entry!(
+        0x0080_d900,
+        effect_classes::dispel_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_d900);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn lock_effect_construct() {
+    Diff::new(entry!(
+        0x0080_f390,
+        effect_classes::lock_effect_construct(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_f390);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cure_effect_construct_spell_type() {
+    Diff::new(entry!(
+        0x0080_c070,
+        effect_classes::cure_effect_construct_spell_type(Ptr, u32, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[
+        Input::Flag,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e, 0x0080_c070);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3), c.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cure_effect_construct_archetype() {
+    Diff::new(entry!(
+        0x0080_c0b0,
+        effect_classes::cure_effect_construct_archetype(Ptr, u32, u32, u32, u32) -> Ptr
+    ))
+    .inputs(&[
+        Input::Flag,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+        Input::Word,
+    ])
+    .setup(|e, c| {
+        world(e, 0x0080_c0b0);
+        let this = BLOCK + c.word(0) * 0x200;
+        vec![this, c.word(1), c.word(2), c.word(3), c.word(4)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn calm_effect_new() {
+    Diff::new(entry!(0x0080_ac70, effect_classes::calm_effect_new(u32, u32, u32) -> u32))
         .inputs(&[Input::Word, Input::Word, Input::Word])
-        .setup(move |e, c| {
-            world(e, under_test);
+        .setup(|e, c| {
+            world(e, 0x0080_ac70);
             vec![c.word(0), c.word(1), c.word(2)]
         })
         .run()
@@ -122,11 +323,175 @@ fn factory(entry: (u32, AbiFn)) {
 }
 
 #[test]
-fn associated_item_effect_constructs() {
-    constructor(entry!(
-        0x0080_6c20,
-        effect_classes::associated_item_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
+fn command_creature_effect_new() {
+    Diff::new(
+        entry!(0x0080_b4e0, effect_classes::command_creature_effect_new(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_b4e0);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn command_humanoid_effect_new() {
+    Diff::new(
+        entry!(0x0080_bbf0, effect_classes::command_humanoid_effect_new(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_bbf0);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn concussion_effect_new() {
+    Diff::new(entry!(0x0080_bff0, effect_classes::concussion_effect_new(u32, u32, u32) -> u32))
+        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .setup(|e, c| {
+            world(e, 0x0080_bff0);
+            vec![c.word(0), c.word(1), c.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn cure_effect_new_spell_type_1() {
+    Diff::new(
+        entry!(0x0080_c260, effect_classes::cure_effect_new_spell_type_1(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_c260);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cure_effect_new_archetype_18() {
+    Diff::new(
+        entry!(0x0080_c2e0, effect_classes::cure_effect_new_archetype_18(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_c2e0);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cure_effect_new_spell_type_a() {
+    Diff::new(
+        entry!(0x0080_c360, effect_classes::cure_effect_new_spell_type_a(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_c360);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn cure_effect_new_spell_type_5() {
+    Diff::new(
+        entry!(0x0080_c3e0, effect_classes::cure_effect_new_spell_type_5(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_c3e0);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn demoralize_effect_new() {
+    Diff::new(entry!(0x0080_cc70, effect_classes::demoralize_effect_new(u32, u32, u32) -> u32))
+        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .setup(|e, c| {
+            world(e, 0x0080_cc70);
+            vec![c.word(0), c.word(1), c.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn detect_life_effect_new() {
+    Diff::new(entry!(0x0080_d120, effect_classes::detect_life_effect_new(u32, u32, u32) -> u32))
+        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .setup(|e, c| {
+            world(e, 0x0080_d120);
+            vec![c.word(0), c.word(1), c.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn disintegrate_armor_effect_new() {
+    Diff::new(
+        entry!(0x0080_d430, effect_classes::disintegrate_armor_effect_new(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_d430);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn disintegrate_weapon_effect_new() {
+    Diff::new(
+        entry!(0x0080_d880, effect_classes::disintegrate_weapon_effect_new(u32, u32, u32) -> u32),
+    )
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .setup(|e, c| {
+        world(e, 0x0080_d880);
+        vec![c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn dispel_effect_new() {
+    Diff::new(entry!(0x0080_db30, effect_classes::dispel_effect_new(u32, u32, u32) -> u32))
+        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .setup(|e, c| {
+            world(e, 0x0080_db30);
+            vec![c.word(0), c.word(1), c.word(2)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn lock_effect_new() {
+    Diff::new(entry!(0x0080_f660, effect_classes::lock_effect_new(u32, u32, u32) -> u32))
+        .inputs(&[Input::Word, Input::Word, Input::Word])
+        .setup(|e, c| {
+            world(e, 0x0080_f660);
+            vec![c.word(0), c.word(1), c.word(2)]
+        })
+        .run()
+        .assert_same();
 }
 
 #[test]
@@ -146,123 +511,6 @@ fn character_listener_spell_constructs() {
 }
 
 #[test]
-fn calm_effect_constructs() {
-    constructor(entry!(
-        0x0080_a900,
-        effect_classes::calm_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn calm_effect_new() {
-    factory(entry!(0x0080_ac70, effect_classes::calm_effect_new(u32, u32, u32) -> u32));
-}
-
-#[test]
-fn command_creature_effect_constructs() {
-    constructor(entry!(
-        0x0080_b370,
-        effect_classes::command_creature_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn command_creature_effect_new() {
-    factory(entry!(
-        0x0080_b4e0,
-        effect_classes::command_creature_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn command_effect_constructs() {
-    constructor(entry!(
-        0x0080_b560,
-        effect_classes::command_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn command_humanoid_effect_constructs() {
-    constructor(entry!(
-        0x0080_ba90,
-        effect_classes::command_humanoid_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn command_humanoid_effect_new() {
-    factory(entry!(
-        0x0080_bbf0,
-        effect_classes::command_humanoid_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn concussion_effect_constructs() {
-    constructor(entry!(
-        0x0080_bc70,
-        effect_classes::concussion_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn concussion_effect_new() {
-    factory(entry!(
-        0x0080_bff0,
-        effect_classes::concussion_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn cure_effect_constructs_with_a_spell_type() {
-    constructor_four(entry!(
-        0x0080_c070,
-        effect_classes::cure_effect_construct_spell_type(Ptr, u32, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn cure_effect_constructs_with_an_archetype() {
-    constructor_four(entry!(
-        0x0080_c0b0,
-        effect_classes::cure_effect_construct_archetype(Ptr, u32, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn cure_effect_new_spell_type_1() {
-    factory(entry!(
-        0x0080_c260,
-        effect_classes::cure_effect_new_spell_type_1(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn cure_effect_new_archetype_18() {
-    factory(entry!(
-        0x0080_c2e0,
-        effect_classes::cure_effect_new_archetype_18(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn cure_effect_new_spell_type_a() {
-    factory(entry!(
-        0x0080_c360,
-        effect_classes::cure_effect_new_spell_type_a(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn cure_effect_new_spell_type_5() {
-    factory(entry!(
-        0x0080_c3e0,
-        effect_classes::cure_effect_new_spell_type_5(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
 fn shared_effect_delete() {
     Diff::new(entry!(
         0x0080_c490,
@@ -270,27 +518,11 @@ fn shared_effect_delete() {
     ))
     .inputs(&[Input::Flag, Input::Flag])
     .setup(|e, c| {
-        world(e, 0);
+        world(e, 0x0080_c490);
         vec![BLOCK + c.word(0) * 0x200, c.word(1)]
     })
     .run()
     .assert_same();
-}
-
-#[test]
-fn demoralize_effect_constructs() {
-    constructor(entry!(
-        0x0080_c890,
-        effect_classes::demoralize_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn demoralize_effect_new() {
-    factory(entry!(
-        0x0080_cc70,
-        effect_classes::demoralize_effect_new(u32, u32, u32) -> u32
-    ));
 }
 
 #[test]
@@ -301,66 +533,11 @@ fn get_save_size_plus_1() {
     ))
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, c| {
-        world(e, 0);
+        world(e, 0x0080_ccf0);
         vec![c.word(0), c.word(1)]
     })
     .run()
     .assert_same();
-}
-
-#[test]
-fn detect_life_effect_constructs() {
-    constructor(entry!(
-        0x0080_cd30,
-        effect_classes::detect_life_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn detect_life_effect_new() {
-    factory(entry!(
-        0x0080_d120,
-        effect_classes::detect_life_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn disintegrate_armor_effect_constructs() {
-    constructor(entry!(
-        0x0080_d1a0,
-        effect_classes::disintegrate_armor_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn disintegrate_armor_effect_new() {
-    factory(entry!(
-        0x0080_d430,
-        effect_classes::disintegrate_armor_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn effect_delete_0080d6e0() {
-    Diff::new(entry!(
-        0x0080_d6e0,
-        effect_classes::effect_delete_0080d6e0(Ptr, u32) -> Ptr
-    ))
-    .inputs(&[Input::Flag, Input::Flag])
-    .setup(|e, c| {
-        world(e, 0);
-        vec![BLOCK + c.word(0) * 0x200, c.word(1)]
-    })
-    .run()
-    .assert_same();
-}
-
-#[test]
-fn disintegrate_weapon_effect_constructs() {
-    constructor(entry!(
-        0x0080_d6b0,
-        effect_classes::disintegrate_weapon_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
 }
 
 #[test]
@@ -379,27 +556,18 @@ fn active_effect_destruct_forward() {
 }
 
 #[test]
-fn disintegrate_weapon_effect_new() {
-    factory(entry!(
-        0x0080_d880,
-        effect_classes::disintegrate_weapon_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn dispel_effect_constructs() {
-    constructor(entry!(
-        0x0080_d900,
-        effect_classes::dispel_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn dispel_effect_new() {
-    factory(entry!(
-        0x0080_db30,
-        effect_classes::dispel_effect_new(u32, u32, u32) -> u32
-    ));
+fn shared_effect_delete_second() {
+    Diff::new(entry!(
+        0x0080_d6e0,
+        effect_classes::shared_effect_delete_second(Ptr, u32) -> Ptr
+    ))
+    .inputs(&[Input::Flag, Input::Flag])
+    .setup(|e, c| {
+        world(e, 0x0080_d6e0);
+        vec![BLOCK + c.word(0) * 0x200, c.word(1)]
+    })
+    .run()
+    .assert_same();
 }
 
 #[test]
@@ -410,7 +578,7 @@ fn get_save_size_plus_4() {
     ))
     .inputs(&[Input::Word, Input::Word])
     .setup(|e, c| {
-        world(e, 0);
+        world(e, 0x0080_f2b0);
         vec![c.word(0), c.word(1)]
     })
     .run()
@@ -418,26 +586,10 @@ fn get_save_size_plus_4() {
 }
 
 #[test]
-fn lock_effect_constructs() {
-    constructor(entry!(
-        0x0080_f390,
-        effect_classes::lock_effect_construct(Ptr, u32, u32, u32) -> Ptr
-    ));
-}
-
-#[test]
-fn lock_effect_new() {
-    factory(entry!(
-        0x0080_f660,
-        effect_classes::lock_effect_new(u32, u32, u32) -> u32
-    ));
-}
-
-#[test]
-fn active_effect_destruct_forward_00825740() {
+fn active_effect_destruct_forward_second() {
     Diff::new(entry!(
         0x0082_5740,
-        effect_classes::active_effect_destruct_forward_00825740(Ptr)
+        effect_classes::active_effect_destruct_forward_second(Ptr)
     ))
     .inputs(&[Input::Word])
     .setup(|e, c| {

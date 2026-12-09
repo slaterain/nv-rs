@@ -20,13 +20,13 @@ const FREE: u32 = 0x0040_1030;
 const SOUND_HANDLE_CONSTRUCT: u32 = 0x0041_a250;
 
 /// Three words at `011f426c` (a point).
-const POINT_011F426C: u32 = 0x011f_426c;
+const GLOBAL_POINT: u32 = 0x011f_426c;
 
 /// The record pointer inside an object (`00430830`: `this + 0x24`).
 const OBJECT_RECORD_POINTER: u32 = 0x0043_0830;
 
 // Typed from 0080f790
-/// No Xbox PDB name (`__fastcall` with one unread stack word): the `float` at +8 of the record
+/// No Xbox PDB name (a fastcall with one unread stack word): the `float` at +8 of the record
 /// `00430830` gives for `this`, loaded into `ST0` (a signalling NaN comes back quiet).
 pub fn record_float_at_8(e: &mut Engine, this: Ptr, _unused_1: u32) -> f32 {
     let record = e.call(OBJECT_RECORD_POINTER, &args![this]).u32();
@@ -40,7 +40,7 @@ pub fn store_byte_at_87(e: &mut Engine, this: Ptr, value: u8) {
 }
 
 // Typed from 0080f7d0
-/// No Xbox PDB name: `__thiscall` with two unread stack words (`RET 8`); returns `true`
+/// No Xbox PDB name: a thiscall with two unread stack words (`RET 8`); returns `true`
 /// (`MOV AL,1`).
 pub fn answers_true(_e: &mut Engine, _this: Ptr, _unused_1: u32, _unused_2: u32) -> bool {
     true
@@ -49,9 +49,9 @@ pub fn answers_true(_e: &mut Engine, _this: Ptr, _unused_1: u32, _unused_2: u32)
 // Typed from 0080f760
 /// Unnamed (`thiscall`, `RET 4`; `this` is not read): copies the three words at `011f426c` to
 /// `out` and returns `out`.
-pub fn copy_point(e: &mut Engine, _this: Ptr, out: u32) -> u32 {
+pub fn copy_global_point(e: &mut Engine, _this: Ptr, out: u32) -> u32 {
     for i in 0..3 {
-        let word = e.global::<u32>(POINT_011F426C + 4 * i);
+        let word = e.global::<u32>(GLOBAL_POINT + 4 * i);
         e.mem.set_u32(out + 4 * i, word);
     }
     out
@@ -146,7 +146,7 @@ pub fn magic_bolt_projectile_delete(e: &mut Engine, this: Ptr, flags: u32) -> Pt
 
 /// `0043b4f0` (`thiscall`, one word: an out word): stores a value found for `this` and returns
 /// its address; `004a3a20` (`thiscall`): the high 16 bits of the word at `this`.
-const LOOKUP_0043B4F0: u32 = 0x0043_b4f0;
+const LOOKUP_WORD: u32 = 0x0043_b4f0;
 const HIGH_HALF: u32 = 0x004a_3a20;
 
 // Typed from 00819250
@@ -160,7 +160,7 @@ pub fn member_high_half(e: &mut Engine, this: Ptr) -> u32 {
     }
     e.with_stack(4, |e, out| {
         let first = typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, member));
-        let found = e.call(LOOKUP_0043B4F0, &args![first, out]).u32();
+        let found = e.call(LOOKUP_WORD, &args![first, out]).u32();
         e.call(HIGH_HALF, &args![found]).u32()
     })
 }
@@ -197,7 +197,7 @@ const LOAD_GAME_BUFFER_DESTRUCT: u32 = 0x0086_46f0;
 /// `MobileObject::MobileObject` (`0092eb50`), `0046a010`, `HighProcess::HighProcess`
 /// (`008d7510`) and `TESObjectREFR::SetObjectReference` (`00575690`, one word).
 const MOBILE_OBJECT_CONSTRUCT: u32 = 0x0092_eb50;
-const REFERENCE_0046A010: u32 = 0x0046_a010;
+const REFERENCE_INIT: u32 = 0x0046_a010;
 const HIGH_PROCESS_CONSTRUCT: u32 = 0x008d_7510;
 const SET_OBJECT_REFERENCE: u32 = 0x0057_5690;
 
@@ -209,14 +209,14 @@ fn load_game_buffer_destruct(e: &mut Engine, this: Ptr) {
 // Typed from 0081db90
 /// Unnamed (`thiscall`, no stack words): runs the `BGSLoadGameBuffer` destructor body
 /// (`008646f0`) on `this`.
-pub fn destruct_0081db90(e: &mut Engine, this: Ptr) {
+pub fn load_game_buffer_destruct_entry(e: &mut Engine, this: Ptr) {
     load_game_buffer_destruct(e, this);
 }
 
 // Typed from 0081db60
 /// Unnamed (`RET 4`): a scalar deleting destructor around `0081db90` (the destructor body),
 /// freeing the memory (`00401030`) when bit 0 of `flags` is set. Returns `this`.
-pub fn delete_0081db60(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn load_game_buffer_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     load_game_buffer_destruct(e, this);
     if flags & 1 != 0 {
         e.call(FREE, &args![this]);
@@ -235,7 +235,7 @@ pub fn magic_projectile_construct(e: &mut Engine, this: Ptr) -> Ptr {
     e.call(MOBILE_OBJECT_CONSTRUCT, &args![this]);
     e.mem.set_u32(base, 0x0107_b394);
     e.mem.set_u32(base + 0x18, 0x0107_b388);
-    e.call(REFERENCE_0046A010, &args![this, 1u32]);
+    e.call(REFERENCE_INIT, &args![this, 1u32]);
     e.mem.set_u32(base + 0x90, 0.0f32.to_bits());
     for offset in [0x94u32, 0x98, 0x9c, 0xa0] {
         e.mem.set_u32(base + offset, 0);
@@ -267,7 +267,7 @@ pub fn magic_projectile_delete(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
 
 /// `00c9c1d0` (`hkpEntity::activate`; `thiscall`, no stack words) and `009d9f40`
 /// (`thiscall`): the address of the member at +0xe0.
-const ACTIVATE_00C9C1D0: u32 = 0x00c9_c1d0;
+const ACTIVATE_ENTITY: u32 = 0x00c9_c1d0;
 const MEMBER_00E0: u32 = 0x009d_9f40;
 
 // Typed from 0081f1e0
@@ -275,7 +275,12 @@ const MEMBER_00E0: u32 = 0x009d_9f40;
 /// vtable slot +0x50 of the object `009d9f40` answers (the member at +0xe0) with `first` and
 /// `second`.
 pub fn activate_and_slot(e: &mut Engine, this: Ptr, first: u32, second: u32) {
-    e.call(ACTIVATE_00C9C1D0, &args![this]);
+    activate_slot_body(e, this, first, second);
+}
+
+/// Activates `this` and calls the member's slot; shared with the impulse.
+fn activate_slot_body(e: &mut Engine, this: Ptr, first: u32, second: u32) {
+    e.call(ACTIVATE_ENTITY, &args![this]);
     let member = e.call(MEMBER_00E0, &args![this]).u32();
     e.vcall(member, 0x50, &args![first, second]);
 }
@@ -291,34 +296,34 @@ const FILTER_LAYER: u32 = 0x0043_b4d0;
 /// `00403e20` (`thiscall`): the address of a setting's value (+4).
 const SETTING_VALUE: u32 = 0x0040_3e20;
 /// The settings the scale is multiplied by, by layer, and the two used after it.
-const SETTING_011CF9D4: u32 = 0x011c_f9d4;
-const SETTING_011CECAC: u32 = 0x011c_ecac;
-const SETTING_011CE3E4: u32 = 0x011c_e3e4;
-const SETTING_011CE798: u32 = 0x011c_e798;
-const SETTING_011CF114: u32 = 0x011c_f114;
-const SETTING_011CE224: u32 = 0x011c_e224;
+const LAYER_SETTING_2_10: u32 = 0x011c_f9d4;
+const LAYER_SETTING_8_29: u32 = 0x011c_ecac;
+const LAYER_SETTING_14: u32 = 0x011c_e3e4;
+const LAYER_SETTING_OTHER: u32 = 0x011c_e798;
+const REFERENCE_FLOAT_LIMIT: u32 = 0x011c_f114;
+const IMPULSE_SCALE_SETTING: u32 = 0x011c_e224;
 /// `004b5400` (`thiscall`): a float of the reference in `ST0`.
 const REFERENCE_FLOAT: u32 = 0x004b_5400;
 /// `004a3e00` (`cdecl`, two words: out vector, source point), `0062aea0` (`thiscall` on a
 /// vector), `005dbf20` (`thiscall`, one float) and `00627920` (`thiscall` on a vector, one
 /// word: another vector's address).
 const VECTOR_FROM_POINT: u32 = 0x004a_3e00;
-const VECTOR_0062AEA0: u32 = 0x0062_aea0;
+const NORMALIZE_VECTOR: u32 = 0x0062_aea0;
 const VECTOR_FROM_FLOAT: u32 = 0x005d_bf20;
-const VECTOR_00627920: u32 = 0x0062_7920;
+const SCALE_VECTOR: u32 = 0x0062_7920;
 /// `00483710` (`thiscall`): an empty body; `004ae750` (`thiscall`): the reference's rigid body
 /// object (or null).
-const EMPTY_00483710: u32 = 0x0048_3710;
+const EMPTY_BODY: u32 = 0x0048_3710;
 const REFERENCE_BODY: u32 = 0x004a_e750;
 
 /// The setting the impulse scale is multiplied by for a collision layer (the exe's jump table
 /// on `layer - 2`).
 fn layer_setting(layer: u32) -> u32 {
     match layer.wrapping_sub(2) {
-        0 | 8 => SETTING_011CF9D4,
-        6 | 0x1b => SETTING_011CECAC,
-        0xc => SETTING_011CE3E4,
-        _ => SETTING_011CE798,
+        0 | 8 => LAYER_SETTING_2_10,
+        6 | 0x1b => LAYER_SETTING_8_29,
+        0xc => LAYER_SETTING_14,
+        _ => LAYER_SETTING_OTHER,
     }
 }
 
@@ -360,11 +365,8 @@ pub fn apply_impulse(
         let scaled = aligned + 0x30;
         let first = aligned + 0x40;
         let second = aligned + 0x4c;
-        for (i, value) in [first_x, first_y, first_z, second_x, second_y, second_z]
-            .into_iter()
-            .enumerate()
-        {
-            e.mem.set_u32(first + 4 * i as u32, value.to_bits());
+        for (i, value) in (0u32..).zip([first_x, first_y, first_z, second_x, second_y, second_z]) {
+            e.mem.set_u32(first + 4 * i, value.to_bits());
         }
         let mut scale = x87_quiet_bits(e.global::<u32>(INITIAL_SCALE));
         e.call(COLLISION_FILTER, &args![reference, filter]);
@@ -372,25 +374,25 @@ pub fn apply_impulse(
         let value = e.call(SETTING_VALUE, &args![layer_setting(layer)]).u32();
         scale = x87_store32(x87_mul(x87_load32(scale), x87_m32(e.mem.u32(value))));
         let float = x87_store32(e.call(REFERENCE_FLOAT, &args![reference]).f64());
-        let value = e.call(SETTING_VALUE, &args![SETTING_011CF114]).u32();
+        let value = e.call(SETTING_VALUE, &args![REFERENCE_FLOAT_LIMIT]).u32();
         if x87_load32(e.mem.u32(value)) > x87_load32(float) {
-            let value = e.call(SETTING_VALUE, &args![SETTING_011CF114]).u32();
+            let value = e.call(SETTING_VALUE, &args![REFERENCE_FLOAT_LIMIT]).u32();
             let ratio = x87_div(x87_load32(float), x87_m32(e.mem.u32(value)));
             scale = x87_store32(x87_mul(ratio, x87_m32(scale)));
         }
-        let value = e.call(SETTING_VALUE, &args![SETTING_011CE224]).u32();
+        let value = e.call(SETTING_VALUE, &args![IMPULSE_SCALE_SETTING]).u32();
         scale = x87_store32(x87_mul(x87_load32(scale), x87_m32(e.mem.u32(value))));
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, vector));
         e.call(VECTOR_FROM_POINT, &args![vector, second]);
         typed_call!(leaf::FAMILY, 0x0068_15c0, leaf::same_word(e, other));
         e.call(VECTOR_FROM_POINT, &args![other, first]);
-        e.call(VECTOR_0062AEA0, &args![vector]);
+        e.call(NORMALIZE_VECTOR, &args![vector]);
         e.call(VECTOR_FROM_FLOAT, &args![scaled, scale]);
-        e.call(VECTOR_00627920, &args![vector, scaled]);
-        e.call(EMPTY_00483710, &args![object]);
+        e.call(SCALE_VECTOR, &args![vector, scaled]);
+        e.call(EMPTY_BODY, &args![object]);
         let body = e.call(REFERENCE_BODY, &args![reference]).u32();
-        activate_and_slot(e, Ptr::new(body), vector, other);
-        e.call(EMPTY_00483710, &args![object]);
+        activate_slot_body(e, Ptr::new(body), vector, other);
+        e.call(EMPTY_BODY, &args![object]);
     });
 }
 
@@ -400,7 +402,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0080_f790, record_float_at_8(Ptr, u32) -> f32),
         entry!(0x0080_f7b0, store_byte_at_87(Ptr, u8)),
         entry!(0x0080_f7d0, answers_true(Ptr, u32, u32) -> bool),
-        entry!(0x0080_f760, copy_point(Ptr, u32) -> u32),
+        entry!(0x0080_f760, copy_global_point(Ptr, u32) -> u32),
         entry!(0x0080_f6e0, magic_ball_projectile_construct(Ptr) -> Ptr),
         entry!(0x0080_f7e0, magic_ball_projectile_delete(Ptr, u32) -> Ptr),
         entry!(0x0081_17d0, magic_bolt_projectile_construct(Ptr) -> Ptr),
@@ -409,8 +411,8 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0081_9250, member_high_half(Ptr) -> u32),
         entry!(0x0081_92a0, magic_fog_projectile_construct(Ptr) -> Ptr),
         entry!(0x0081_9330, magic_fog_projectile_delete(Ptr, u32) -> Ptr),
-        entry!(0x0081_db90, destruct_0081db90(Ptr)),
-        entry!(0x0081_db60, delete_0081db60(Ptr, u32) -> Ptr),
+        entry!(0x0081_db90, load_game_buffer_destruct_entry(Ptr)),
+        entry!(0x0081_db60, load_game_buffer_delete(Ptr, u32) -> Ptr),
         entry!(0x0081_dbb0, magic_projectile_construct(Ptr) -> Ptr),
         entry!(0x0081_dcd0, magic_projectile_delete(Ptr, u32) -> Ptr),
         entry!(0x0081_f1e0, activate_and_slot(Ptr, u32, u32)),

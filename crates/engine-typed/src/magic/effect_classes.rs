@@ -19,7 +19,7 @@ const FREE: u32 = 0x0040_1030;
 const ACTIVE_EFFECT_CONSTRUCT: u32 = 0x0080_3d30;
 /// The base constructors the effect classes share: `0082ba60` (three words), `0080b560` (the
 /// `CommandEffect` constructor, three words) and `0082ba60`'s sibling on `ActiveEffect`.
-const BASE_CONSTRUCT_0082BA60: u32 = 0x0082_ba60;
+const BASE_CONSTRUCT: u32 = 0x0082_ba60;
 
 /// A block of `size` bytes from `00401000`, constructed by `constructor` with the three words;
 /// null when the allocation fails.
@@ -116,7 +116,7 @@ pub fn calm_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(BASE_CONSTRUCT_0082BA60, &args![this, caster, spell, effect]);
+    e.call(BASE_CONSTRUCT, &args![this, caster, spell, effect]);
     e.mem.set_u32(this.addr(), 0x0107_989c);
     this
 }
@@ -323,7 +323,7 @@ pub fn detect_life_effect_construct(
     spell: u32,
     effect: u32,
 ) -> Ptr {
-    e.call(BASE_CONSTRUCT_0082BA60, &args![this, caster, spell, effect]);
+    e.call(BASE_CONSTRUCT, &args![this, caster, spell, effect]);
     e.mem.set_u32(this.addr(), 0x0107_9e7c);
     this
 }
@@ -362,7 +362,7 @@ pub fn disintegrate_armor_effect_new(e: &mut Engine, caster: u32, spell: u32, ef
 // Typed from 0080d6e0
 /// A scalar deleting destructor (in the vtables `0107951c`, `01079a9c`, `01079bdc`): the
 /// destructor body `0080d930`, then `00401030` when bit 0 of `flags` is set. Returns `this`.
-pub fn effect_delete_0080d6e0(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+pub fn shared_effect_delete_second(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
     delete_with(e, this, flags, 0x0080_d930)
 }
 
@@ -450,7 +450,7 @@ pub fn lock_effect_new(e: &mut Engine, caster: u32, spell: u32, effect: u32) -> 
 // Typed from 00825740
 /// A forwarder: hands `this` to `0080d930`, itself a forwarder to the `ActiveEffect`
 /// destructor body `00803ed0`.
-pub fn active_effect_destruct_forward_00825740(e: &mut Engine, this: Ptr) {
+pub fn active_effect_destruct_forward_second(e: &mut Engine, this: Ptr) {
     e.call(0x0080_d930, &args![this]);
 }
 
@@ -482,7 +482,7 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0080_d120, detect_life_effect_new(u32, u32, u32) -> u32),
         entry!(0x0080_d1a0, disintegrate_armor_effect_construct(Ptr, u32, u32, u32) -> Ptr),
         entry!(0x0080_d430, disintegrate_armor_effect_new(u32, u32, u32) -> u32),
-        entry!(0x0080_d6e0, effect_delete_0080d6e0(Ptr, u32) -> Ptr),
+        entry!(0x0080_d6e0, shared_effect_delete_second(Ptr, u32) -> Ptr),
         entry!(0x0080_d6b0, disintegrate_weapon_effect_construct(Ptr, u32, u32, u32) -> Ptr),
         entry!(0x0080_d930, active_effect_destruct_forward(Ptr)),
         entry!(0x0080_d880, disintegrate_weapon_effect_new(u32, u32, u32) -> u32),
@@ -491,6 +491,6 @@ pub(super) fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0080_f2b0, get_save_size_plus_4(Ptr, u32) -> u16),
         entry!(0x0080_f390, lock_effect_construct(Ptr, u32, u32, u32) -> Ptr),
         entry!(0x0080_f660, lock_effect_new(u32, u32, u32) -> u32),
-        entry!(0x0082_5740, active_effect_destruct_forward_00825740(Ptr)),
+        entry!(0x0082_5740, active_effect_destruct_forward_second(Ptr)),
     ]
 }

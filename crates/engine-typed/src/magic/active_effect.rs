@@ -112,7 +112,7 @@ pub fn construct(
         && node != 0
         && !typed_call!(leaf::FAMILY, 0x0082_56d0, leaf::both_words_zero(e, node))
     {
-        set_flags(e, this, 0x80);
+        or_flags(e, this, 0x80);
     }
     this
 }
@@ -120,6 +120,11 @@ pub fn construct(
 // Typed from 00803e80
 /// Sets the bits `flags` in `iFlags` (+0x18).
 pub fn set_flags(e: &mut Engine, this: Ptr<ActiveEffect>, flags: u32) {
+    or_flags(e, this, flags);
+}
+
+/// Sets the bits `flags` in the effect's `iFlags`; shared with the constructor.
+fn or_flags(e: &mut Engine, this: Ptr<ActiveEffect>, flags: u32) {
     let value = e.get(this, ActiveEffect::flags) | flags;
     e.set(this, ActiveEffect::flags, value);
 }
