@@ -127,3 +127,128 @@ pub fn setup_passes(e: &mut Engine, this: Ptr, geometry: u32) -> u32 {
     );
     e.mem.u32(base + PASSES)
 }
+
+/// The base class's member copy (`00b665d0`), the memory manager (`011f6238`) and its
+/// allocation (`00aa3e40`), the `RenderPass` constructor (`00ba8ec0`), the base
+/// `SetupGeometry` (`00b67a40`), `NiAVObject::GetProperty` (`00a59d30`) and its user
+/// (`00654640`).
+const PP_LIGHTING_COPY_MEMBERS: u32 = 0x00b6_65d0;
+const MEMORY_MANAGER: u32 = 0x011f_6238;
+const MEMORY_ALLOCATE: u32 = 0x00aa_3e40;
+const RENDER_PASS_CONSTRUCTOR: u32 = 0x00ba_8ec0;
+const PP_LIGHTING_SETUP_GEOMETRY: u32 = 0x00b6_7a40;
+const GET_PROPERTY: u32 = 0x00a5_9d30;
+const USE_PROPERTY: u32 = 0x0065_4640;
+/// The thread block's allocation context (+0x2b4).
+const TLS_CONTEXT: u32 = 0x2b4;
+/// `iShader` +0x58, `iShaderPropertyType` +0x1c, the depth bias +0x5c and the first flags word
+/// +0x20.
+const SHADER: u32 = 0x58;
+const SHADER_PROPERTY_TYPE: u32 = 0x1c;
+const DEPTH_BIAS: u32 = 0x5c;
+const FLAGS0: u32 = 0x20;
+
+// Typed from 00bb4540
+/// The constructor that takes an object, one word: the base constructor, the vtable, the
+/// object's vtable slot +0xcc with `this`, then `iShader` 0x1d and `iShaderPropertyType` 0xc.
+/// Answers `this`.
+pub fn construct_with_object(e: &mut Engine, this: Ptr, object: u32) -> Ptr {
+    e.call(PP_LIGHTING_CONSTRUCTOR, &args![this]);
+    e.mem.set_u32(this.addr(), VTABLE);
+    e.vcall(object, 0xcc, &args![this]);
+    e.mem.set_u32(this.addr() + SHADER, 0x1d);
+    e.mem.set_u32(this.addr() + SHADER_PROPERTY_TYPE, 0xc);
+    this
+}
+
+// Typed from 00bb4650
+/// The scalar deleting destructor: the vtable, the base destructor, then the 0x108-byte free
+/// when bit 0 of `flags` is set. Answers `this`.
+pub fn delete_object(e: &mut Engine, this: Ptr, flags: u32) -> Ptr {
+    e.mem.set_u32(this.addr(), VTABLE);
+    e.call(PP_LIGHTING_DESTRUCTOR, &args![this]);
+    if super::low8(flags) & 1 != 0 {
+        e.call(0x00aa_1460, &args![this, 0x108u32]);
+    }
+    this
+}
+
+// Typed from 00bb4680
+/// `CreateClone`, one word (the process): with the thread's allocation context at 0x28 (put back
+/// at the end), a 0x108-byte object through the base constructor, this class's vtable and the
+/// pass at +0x100 cleared (0 when the allocation fails), then the base member copy into it
+/// (which still runs for a null clone). Answers the clone.
+pub fn create_clone(e: &mut Engine, this: Ptr, process: Ptr) -> Ptr {
+    let tls = e.tls();
+    let saved = e.mem.u32(tls + TLS_CONTEXT);
+    e.mem.set_u32(tls + TLS_CONTEXT, 0x28);
+    let block = e.call(NI_NEW, &args![0x108u32]).u32();
+    let clone = if block == 0 {
+        Ptr::NULL
+    } else {
+        e.call(PP_LIGHTING_CONSTRUCTOR, &args![block]);
+        e.mem.set_u32(block, VTABLE);
+        e.mem.set_u32(block + OWN_PASS, 0);
+        Ptr::new(block)
+    };
+    e.call(PP_LIGHTING_COPY_MEMBERS, &args![this, clone, process]);
+    e.mem.set_u32(tls + TLS_CONTEXT, saved);
+    clone
+}
+
+// Typed from 00bb5dd0
+/// The class's single pass for `geometry`, made once and kept at +0x100: 0 when bit 26 or 27 of
+/// the first flag word is set; otherwise the kept pass, or a new 0x10-byte `RenderPass` from the
+/// memory manager for `geometry` (pass 0x1da with bit 1 of the flags and vertex colours on the
+/// geometry data, 0x1d9 with bit 1 only, 0x1d8 with colours only, else 0x1d7; first pass, no
+/// lights), stored and answered (a failed allocation stores and answers 0).
+pub fn own_pass(e: &mut Engine, this: Ptr, geometry: u32) -> u32 {
+    let flags = e.mem.u32(this.addr() + FLAGS0);
+    if flags & 0x0400_0000 != 0 || flags & 0x0800_0000 != 0 {
+        return 0;
+    }
+    let data = e.mem.u32(geometry + 0xb8);
+    let colours = e.mem.u32(data + 0x28) != 0;
+    if e.mem.u32(this.addr() + OWN_PASS) != 0 {
+        return e.mem.u32(this.addr() + OWN_PASS);
+    }
+    let pass_enum: u32 = match (super::low8(flags) & 2 != 0, colours) {
+        (true, true) => 0x1da,
+        (true, false) => 0x1d9,
+        (false, true) => 0x1d8,
+        (false, false) => 0x1d7,
+    };
+    let block = e
+        .call(MEMORY_ALLOCATE, &args![MEMORY_MANAGER, 0x10u32])
+        .u32();
+    if block == 0 {
+        e.mem.set_u32(this.addr() + OWN_PASS, 0);
+        return e.mem.u32(this.addr() + OWN_PASS);
+    }
+    let pass = e
+        .call(
+            RENDER_PASS_CONSTRUCTOR,
+            &args![block, geometry, pass_enum, 1u32, 0u32, 0u32],
+        )
+        .u32();
+    e.mem.set_u32(this.addr() + OWN_PASS, pass);
+    pass
+}
+
+// Typed from 00bb5ff0
+/// The class's `SetupGeometry` on `geometry`; with bit 19 of the first flag word set the depth
+/// bias becomes 1.0; then the geometry's property 10, when it has one, goes to `00654640` on the
+/// geometry. Answers what `SetupGeometry` answered.
+pub fn setup_geometry(e: &mut Engine, this: Ptr, geometry: u32) -> bool {
+    let set_up = e
+        .call(PP_LIGHTING_SETUP_GEOMETRY, &args![this, geometry])
+        .u8();
+    if e.mem.u32(this.addr() + FLAGS0) & 0x0008_0000 != 0 {
+        e.mem.set_u32(this.addr() + DEPTH_BIAS, 1.0f32.to_bits());
+    }
+    let property = e.call(GET_PROPERTY, &args![geometry, 0xau32]).u32();
+    if property != 0 {
+        e.call(USE_PROPERTY, &args![geometry, property]);
+    }
+    set_up != 0
+}

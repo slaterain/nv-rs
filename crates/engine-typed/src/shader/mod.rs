@@ -450,6 +450,23 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00bb_45c0, pp_lighting::rtti(Ptr<_>) -> Ptr<_>),
         entry!(0x00bb_45d0, pp_lighting::create_object() -> u32),
         entry!(0x00bb_5c90, pp_lighting::setup_passes(Ptr<_>, u32) -> u32),
+        entry!(
+            0x00bb_4540,
+            pp_lighting::construct_with_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_4650,
+            pp_lighting::delete_object(Ptr<_>, u32) -> Ptr<_>
+        ),
+        entry!(
+            0x00bb_4680,
+            pp_lighting::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+        ),
+        entry!(0x00bb_5dd0, pp_lighting::own_pass(Ptr<_>, u32) -> u32),
+        entry!(
+            0x00bb_5ff0,
+            pp_lighting::setup_geometry(Ptr<_>, u32) -> bool
+        ),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),

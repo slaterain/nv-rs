@@ -5,7 +5,7 @@
 //! What stands in: the base class's constructor and destructor, the base methods the jumps
 //! reach, the allocation, the pass list's maker and `Add`.
 
-use super::{ret, set, Common};
+use super::{ret, set, vtable, Common};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::shader;
@@ -144,6 +144,118 @@ fn pp_lighting_setup_passes() {
             e.mem.set_u16(block + 0x18, case.word(2) as u16);
             set(e, geometry + 0x9c, block);
         }
+        vec![this, geometry]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn pp_lighting_more_slots() {
+    // The constructor taking an object.
+    Diff::new(entry!(
+        0x00bb_4540,
+        shader::pp_lighting::construct_with_object(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0x0b10_0000])])
+    .setup(|e, case| {
+        e.register(0x00b6_6f50, |_, _| Ret::default());
+        let this = e.mem.alloc(0x108);
+        e.mem.write(this, &[0xcc; 0x108]);
+        let object = e.mem.alloc(0x10);
+        let vt = vtable(e, &[]);
+        set(e, object, vt);
+        e.register(super::VT_FN + 0xcc, |_, _| Ret::default());
+        vec![this, object]
+    })
+    .run()
+    .assert_same();
+    // The deleting destructor: the flag word.
+    Diff::new(entry!(
+        0x00bb_4650,
+        shader::pp_lighting::delete_object(Ptr<_>, u32) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0xffff_fffe])])
+    .setup(|e, case| {
+        e.register(0x00b6_7380, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        let this = e.mem.alloc(0x108);
+        vec![this, case.word(0)]
+    })
+    .run()
+    .assert_same();
+    // The clone: the allocation succeeds or fails; the process word.
+    Diff::new(entry!(
+        0x00bb_4680,
+        shader::pp_lighting::create_clone(Ptr<_>, Ptr<_>) -> Ptr<_>
+    ))
+    .common()
+    .inputs(&[Input::Flag])
+    .setup(|e, case| {
+        e.register(0x00b6_6f50, |_, _| Ret::default());
+        e.register(0x00b6_65d0, |_, _| Ret::default());
+        let block = if case.word(0) != 0 { 0x0b01_0000 } else { 0 };
+        e.map(0x0b01_0000, 0x1000);
+        e.register_double(0x00aa_13e0, move |_, _| ret(block));
+        let tls = e.tls();
+        set(e, tls + 0x2b4, 0x55);
+        let this = e.mem.alloc(0x108);
+        vec![this, 0x7000]
+    })
+    .run()
+    .assert_same();
+    // The single pass: flags' bits 26/27, bit 1, colours; a pass already kept; the allocation
+    // fails or not.
+    Diff::new(entry!(
+        0x00bb_5dd0,
+        shader::pp_lighting::own_pass(Ptr<_>, u32) -> u32
+    ))
+    .common()
+    .inputs(&[
+        Input::Of(&[0, 2, 0x0400_0000, 0x0800_0000, 0x0600_0002]),
+        Input::Flag,
+        Input::Flag,
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        e.register(0x00ba_8ec0, |_, a| ret(a[0] + 0x10));
+        let fail = case.word(3) != 0;
+        e.register_double(0x00aa_3e40, move |e, a| {
+            ret(if fail { 0 } else { e.mem.alloc(a[1].max(4)) })
+        });
+        let this = e.mem.alloc(0x108);
+        set(e, this + 0x20, case.word(0));
+        if case.word(1) != 0 {
+            set(e, this + 0x100, 0x0b02_0000);
+        }
+        let geometry = e.mem.alloc(0xc0);
+        let data = e.mem.alloc(0x30);
+        set(e, data + 0x28, case.word(2));
+        set(e, geometry + 0xb8, data);
+        vec![this, geometry]
+    })
+    .run()
+    .assert_same();
+    // The geometry set-up: bit 19 of the flags; the geometry's property none or one; the
+    // base's answer.
+    Diff::new(entry!(
+        0x00bb_5ff0,
+        shader::pp_lighting::setup_geometry(Ptr<_>, u32) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&[0, 1, 0x0008_0000]), Input::Flag, Input::Flag])
+    .setup(|e, case| {
+        let answer = case.word(2);
+        e.register_double(0x00b6_7a40, move |_, _| ret(answer));
+        let property = if case.word(1) != 0 { 0x0b03_0000 } else { 0 };
+        e.register_double(0x00a5_9d30, move |_, _| ret(property));
+        e.register(0x00a5_9d30, |_, _| ret(0));
+        e.register(0x0065_4640, |_, _| Ret::default());
+        let this = e.mem.alloc(0x108);
+        set(e, this + 0x20, case.word(0));
+        let geometry = e.mem.alloc(0xc0);
         vec![this, geometry]
     })
     .run()
