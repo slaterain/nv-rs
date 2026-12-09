@@ -39,6 +39,7 @@ pub mod accumulator;
 pub mod batch;
 pub mod constants;
 pub mod creators;
+pub mod effects;
 pub mod geometry;
 pub mod layout;
 pub mod lighting;
@@ -352,6 +353,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             0x00ba_6cf0,
             particle_property::shift_birth_times(Ptr<_>, f32)
         ),
+        // Image-space effects.
+        entry!(0x00ba_a160, effects::effect_new(Ptr<_>) -> Ptr<_>),
+        entry!(0x00ba_a0e0, effects::property_destroy(Ptr<_>)),
+        entry!(0x00ba_a180, effects::effect_destroy(Ptr<_>)),
+        entry!(0x00ba_a220, effects::effect_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00ba_a140, effects::property_delete(Ptr<_>, u32) -> Ptr<_>),
+        entry!(0x00ba_a240, effects::effect_setup(Ptr<_>, u32, u32)),
+        entry!(0x00ba_a3f0, effects::select_pass(Ptr<_>, u32)),
+        entry!(0x00ba_a430, effects::fog_constants(Ptr<_>, u32)),
+        (0x00ba_a210, effects::forward_to_effect_0_entry as AbiFn),
+        entry!(0x00ba_a330, effects::update_params(Ptr<_>, u32) -> bool),
+        entry!(0x00ba_a3c0, effects::pass_each(Ptr<_>)),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),

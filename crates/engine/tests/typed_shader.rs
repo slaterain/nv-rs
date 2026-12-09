@@ -27,6 +27,8 @@ use engine_typed::{crt, culling, pathing, render};
 
 #[path = "typed_shader/creators.rs"]
 mod creators;
+#[path = "typed_shader/effects.rs"]
+mod effects;
 #[path = "typed_shader/misc.rs"]
 mod misc;
 #[path = "typed_shader/particle_property.rs"]
