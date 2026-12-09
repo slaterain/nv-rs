@@ -95,7 +95,7 @@ pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
     for index in 0..count {
         let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
-            FAMILY,
+            crate::game_update::FAMILY,
             0x0049_5d20,
             crate::game_update::cell_frame::manager_sequence_at(e, manager, index)
         );
@@ -202,7 +202,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
         }
         let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
-            FAMILY,
+            crate::game_update::FAMILY,
             0x0049_5d20,
             crate::game_update::cell_frame::manager_sequence_at(e, manager, index)
         );
@@ -227,7 +227,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
         }
         let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
         let sequence = typed_call!(
-            FAMILY,
+            crate::game_update::FAMILY,
             0x0049_5d20,
             crate::game_update::cell_frame::manager_sequence_at(e, manager, index)
         );

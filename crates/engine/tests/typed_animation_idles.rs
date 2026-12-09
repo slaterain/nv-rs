@@ -471,6 +471,11 @@ mod sequence_map;
 #[path = "typed_animation_idles/helpers.rs"]
 mod helpers;
 
+// The clears: the manager's blend interpolators and queued models, the controllers'
+// interpolators, the re-aim of the sequences and the blend out of a slot.
+#[path = "typed_animation_idles/clear.rs"]
+mod clear;
+
 // The idle runtime: `idle`, then `idle_save`, `special`, `clear`, `save_game`, `bs_group` and
 // `buffers`, over the world below.
 #[path = "typed_animation_idles/idle.rs"]
