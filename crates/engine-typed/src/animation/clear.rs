@@ -18,9 +18,9 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::leaf;
 use engine_core::{args, typed_call, Engine};
 
-/// The zero vector (`011a9ea0`), the float half (`01016248`) and the double constants (30.0 at
+/// The zero vector (`011f426c`), the float half (`01016248`) and the double constants (30.0 at
 /// `0101db88`, 0.5 at `01011588`).
-const ZERO_VECTOR: u32 = 0x011a_9ea0;
+const ZERO_VECTOR: u32 = 0x011f_426c;
 const FLOAT_HALF: u32 = 0x0101_6248;
 const DOUBLE_THIRTY: u32 = 0x0101_db88;
 const DOUBLE_HALF: u32 = 0x0101_1588;

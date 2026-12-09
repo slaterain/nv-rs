@@ -286,12 +286,12 @@ pub(super) fn idle_state(e: &mut Engine, idle: Ptr<AnimIdle>) -> u32 {
 }
 
 // Typed from 004964d0
-/// Sets `AccumRootTranslate` (+0x1c) to the zero vector (`011a9ea0`; the map has no name for
+/// Sets `AccumRootTranslate` (+0x1c) to the zero vector (`011f426c`; the map has no name for
 /// it): three words copied, as the exe's rep movsd loop does.
 pub fn reset_accum_root_translate(e: &mut Engine, this: Ptr<Animation>) {
     let target = this.addr() + Animation::AccumRootTranslate.off;
     for i in 0..3u32 {
-        let word = e.mem.u32(0x011a_9ea0 + 4 * i);
+        let word = e.mem.u32(0x011f_426c + 4 * i);
         e.mem.set_u32(target + 4 * i, word);
     }
 }

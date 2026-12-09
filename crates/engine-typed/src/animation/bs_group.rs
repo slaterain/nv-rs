@@ -27,10 +27,10 @@ const ANIM_GROUP_SEQUENCE_SIZE: u32 = 0x78;
 const SEQUENCE_BASE_CONSTRUCT: u32 = 0x00a3_16a0;
 const SEQUENCE_DESTRUCT: u32 = 0x004e_eb00;
 /// The node's world translation get (`0043c490`), the bip node's
-/// `UpdateBipOnly` (`004efe80`) and the zero vector (`011a9ea0`).
+/// `UpdateBipOnly` (`004efe80`) and the zero vector (`011f426c`).
 const NODE_WORLD_TRANSLATION: u32 = 0x0043_c490;
 const BIP_NODE_UPDATE_BIP_ONLY: u32 = 0x004e_fe80;
-const ZERO_VECTOR: u32 = 0x011a_9ea0;
+const ZERO_VECTOR: u32 = 0x011f_426c;
 /// The sequence's begin time (`00759450`), end time (`00508100`) and state (`008041a0`), the
 /// animation group play (`00494740`) and clear (`00496080`).
 const SEQUENCE_BEGIN_TIME: u32 = 0x0075_9450;
