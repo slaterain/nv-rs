@@ -89,7 +89,6 @@ fn constant_two() {
 
 #[test]
 fn flame_scalar_deleting_destructor() {
-    const DESTRUCT: u32 = 0x009b_3f80;
     const RELEASE: u32 = 0x0040_1030;
     Diff::new(entry!(
         0x009b_3130,
@@ -98,7 +97,7 @@ fn flame_scalar_deleting_destructor() {
     .family(&AI)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .setup(|e, case| {
-        stub(e, &[DESTRUCT, RELEASE]);
+        stub(e, &[0x009b_c470, RELEASE]);
         let this = e.mem.alloc(0x20);
         vec![this, case.word(0)]
     })
@@ -194,7 +193,6 @@ fn flame_update_rotation() {
     const WORLD_ROTATE: u32 = 0x0046_1130;
     const MATRIX_INVERSE: u32 = 0x004b_45b0;
     const MATRIX_MULTIPLY: u32 = 0x0043_f8d0;
-    const NODE_EXTENT: u32 = 0x009b_3da0;
     const EXTENT_SCALE: u32 = 0x0106_b9e8;
     Diff::new(entry!(
         0x009b_3320,
@@ -212,6 +210,7 @@ fn flame_update_rotation() {
         let this = e.mem.alloc(0x160);
         let node = e.mem.alloc(0x100);
         let object = e.mem.alloc(0x100);
+        let emitter = e.mem.alloc(0x40);
         for p in [this, node, object] {
             e.mem.set_u32(p, 0x7000);
         }
@@ -220,6 +219,7 @@ fn flame_update_rotation() {
         e.register(0x71d0, |e, a| ret(e.mem.u32(a[0] + 0x158)));
         e.register(0x720c, |e, a| ret(e.mem.u32(a[0] + 0x80)));
         e.register(0x70b8, |_, _| Ret::default());
+        e.register(0x7100, |_, _| Ret::default());
         e.register(SOURCE_OBJECT, |e, a| ret(e.mem.u32(a[0] + 0x15c)));
         stub(e, &[POINT_CONSTRUCT, WORLD_ROTATE, MATRIX_INVERSE]);
         e.register(MATRIX_MULTIPLY, |e, a| {
@@ -228,7 +228,19 @@ fn flame_update_rotation() {
             }
             ret(a[1])
         });
-        e.register(NODE_EXTENT, |_, _| st0(6.0));
+        // The extent comes from the real particle size: a strip particle system with one
+        // emitter of size 5.0 under the node.
+        e.map(0x0101_2060 & !0xfff, 0x1000);
+        e.mem.set_u64(0x0101_2060, 0);
+        e.mem.set_u32(node + 0x40, 0x0120_2560);
+        e.mem.set_u32(node + 0x44, 1);
+        e.mem.set_u32(node + 0x48, emitter);
+        e.register(0x0043_b300, |e, a| {
+            ret(u32::from(e.mem.u32(a[1] + 0x40) == a[0]))
+        });
+        e.register(0x004d_7d50, |e, a| ret(e.mem.u32(a[0] + 0x44)));
+        e.register(0x004d_7d70, |e, a| ret(e.mem.u32(a[0] + 0x48 + 4 * a[1])));
+        e.register(0x0052_6ac0, |_, _| st0(5.0));
         if case.word(0) != 0 {
             let source = e.mem.alloc(0x100);
             e.mem.set_u32(object + 0x80, source);

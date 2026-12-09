@@ -281,8 +281,7 @@ fn impact_dispatch() {
         0x009b_abe0,
         run_009ba550::impact_dispatch(Ptr<MissileProjectile>)
     ))
-    .family(&AI)
-    .goes_by_address(&[LIST_NEXT, LIST_IS_EMPTY, NODE_ITEM])
+    .goes_by_address(&[LIST_NEXT, LIST_IS_EMPTY, NODE_ITEM, 0x009b_a660])
     .inputs(&[Input::Of(&[0, 1, 3, 4])])
     .setup(|e, case| {
         let state = case.word(0);
@@ -302,6 +301,7 @@ fn impact_dispatch() {
         });
         e.register(NODE_ITEM, |_, a| ret(a[0]));
         e.register(CUT, |_, _| Ret::default());
+        e.register(0x009b_a660, |_, _| Ret::default());
         let this = projectile(e, 0);
         let collidee = e.mem.alloc(0x120);
         let table = e.mem.alloc(0x110);
