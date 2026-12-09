@@ -6,7 +6,7 @@
 //! interlocked decrement (which counts on memory), the declaration and shader constructors, the
 //! Ni allocation. The objects' virtual slots are test functions past `.text` answering 0.
 
-use super::{ret, set, vtable, Common};
+use super::{ret, set, vtable, world, Common};
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Diff, Input};
 use engine_typed::shader;
@@ -227,6 +227,44 @@ fn bs_shader_floats_and_pass() {
         set(e, this + 0x384, case.word(0));
         e.register(super::VT_FN + 0x128, |_, _| Ret::default());
         vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn bs_shader_precipitation_pass() {
+    // The stage's count (1 deletes it, 2 leaves it) and whether the global shaders hold objects.
+    Diff::new(entry!(
+        0x00bb_0770,
+        shader::bs_shader::precipitation_pass(Ptr<_>) -> bool
+    ))
+    .common()
+    .inputs(&[Input::Of(&[1, 2]), Input::Flag])
+    .setup(|e, case| {
+        let w = world(e);
+        e.map(0x0120_0000, 0x1000);
+        let stage = w.stage;
+        e.mem.set_u32(stage + 0x60, case.word(0));
+        e.register(super::VT_FN + 0x10, |_, _| Ret::default());
+        for addr in [0x00e8_04d0, 0x00be_0cf0, 0x00e8_02b0] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        e.register_double(0x00e7_edf0, move |e, a| {
+            e.mem.set_u32(a[0], stage);
+            Ret::default()
+        });
+        e.register(0x00e7_f5d0, |_, _| ret(0x0c06_0000));
+        e.register(0x00e7_f430, |_, _| Ret::default());
+        e.register(0x00e7_ecd0, |_, _| Ret::default());
+        let pass = e.mem.alloc(0x80);
+        set(e, pass + 0x14, 2);
+        set(e, 0x0120_05e0, pass);
+        let vertex = if case.word(1) != 0 { counted(e, 1) } else { 0 };
+        let pixel = if case.word(1) != 0 { counted(e, 1) } else { 0 };
+        set(e, 0x0120_05d0, vertex);
+        set(e, 0x0120_05c8, pixel);
+        vec![0x1000]
     })
     .run()
     .assert_same();

@@ -28,6 +28,7 @@ const PASS: u32 = 0x0120_05e0;
 const PASS_DELETE: u32 = 0x00e8_0190;
 /// The interlocked imports.
 const INTERLOCKED_DECREMENT: u32 = 0x00fd_f1c4;
+const INTERLOCKED_INCREMENT: u32 = 0x00fd_f1c0;
 /// `NiXenonShaderDeclaration::Create` (`00e76700`), the Ni allocation (`00aa13e0`) and the
 /// renderer (`011f9508`).
 const DECLARATION_CREATE: u32 = 0x00e7_6700;
@@ -206,4 +207,103 @@ pub fn start_pass_384(e: &mut Engine, this: Ptr) {
     let base = this.addr();
     let pass = e.mem.u32(base + 0x384);
     e.vcall(base, 0x128, &args![pass]);
+}
+
+/// The precipitation pass's callees: the new pass (`00e804d0`), the stage's creation
+/// (`00e7edf0`), default set-up (`00be0cf0`), filter mode (`00e7def0`) and set on the pass
+/// (`00e802b0`); the pass's render-state block maker (`00e7f5d0`) and setter (`00e7f430`).
+const NEW_PASS: u32 = 0x00e8_04d0;
+const CREATE_NEW_STAGE: u32 = 0x00e7_edf0;
+const SETUP_DEFAULT_STAGE: u32 = 0x00be_0cf0;
+const SET_FILTER_MODE: u32 = 0x00e7_def0;
+const PASS_SET_STAGE: u32 = 0x00e8_02b0;
+const NEW_RENDER_STATES: u32 = 0x00e7_f5d0;
+const SET_RENDER_STATE: u32 = 0x00e7_f430;
+/// The precipitation pass's render states, in order.
+const PRECIP_RENDER_STATES: [(u32, u32); 6] =
+    [(7, 1), (0xe, 0), (0x17, 4), (0x1b, 1), (0x13, 5), (0x14, 6)];
+/// The stage delete (`00e7ecd0`).
+const STAGE_DELETE: u32 = 0x00e7_ecd0;
+
+/// An `NiPointer` assignment: nothing when the slot already holds the object; else the old one
+/// released, the slot set and the new object's count incremented.
+fn assign_pointer(e: &mut Engine, slot: u32, object: u32) {
+    let old = e.mem.u32(slot);
+    if old == object {
+        return;
+    }
+    if old != 0 {
+        release_reference(e, old);
+    }
+    e.mem.set_u32(slot, object);
+    if object != 0 {
+        e.call(INTERLOCKED_INCREMENT, &args![object.wrapping_add(4)]);
+    }
+}
+
+/// A stage reference dropped: its count at +0x60 lowered, the stage deleted at 0.
+fn stage_release(e: &mut Engine, stage: u32) {
+    if stage != 0 {
+        let left = e.mem.u32(stage + 0x60).wrapping_sub(1);
+        e.mem.set_u32(stage + 0x60, left);
+        if left == 0 {
+            e.call(STAGE_DELETE, &args![stage]);
+        }
+    }
+}
+
+/// A render state set on a pass: its block at +0x30 made first when null, then set with the
+/// state, the value and 1.
+fn pass_render_state(e: &mut Engine, pass: u32, state: u32, value: u32) {
+    if e.mem.u32(pass + 0x30) == 0 {
+        let block = e.call(NEW_RENDER_STATES, &args![]).u32();
+        e.mem.set_u32(pass + 0x30, block);
+    }
+    let block = e.mem.u32(pass + 0x30);
+    e.call(SET_RENDER_STATE, &args![block, state, value, 1u32]);
+}
+
+// Typed from 00bb0770
+/// A vtable slot (+0x148), no stack words: the precipitation pass. Gives the global pass a new
+/// pass, makes a texture stage (into a cleared stack pointer), sets it up (default stage,
+/// filter 1) and puts it on the pass; the pass's vertex (+0x5c) and pixel (+0x44) pointers take
+/// the first global vertex and pixel shaders; the render states (7, 1), (0xe, 0), (0x17, 4),
+/// (0x1b, 1), (0x13, 5), (0x14, 6), (0xf, 0), (0xa8, 7); then the stage is released. Answers
+/// true.
+pub fn precipitation_pass(e: &mut Engine, _this: Ptr) -> bool {
+    e.with_stack(4, |e, local| {
+        let local = local.addr();
+        e.mem.set_u32(local, 0);
+        e.call(NEW_PASS, &args![PASS]);
+        e.call(CREATE_NEW_STAGE, &args![local]);
+        let stage = e.mem.u32(local);
+        e.call(SETUP_DEFAULT_STAGE, &args![stage, 0u32, 3u32, 2u32, 1u32]);
+        let stage = e.mem.u32(local);
+        e.call(SET_FILTER_MODE, &args![stage, 1u32]);
+        let stage = e.mem.u32(local);
+        let pass = e.mem.u32(PASS);
+        let position = e.mem.u32(pass + 0x14);
+        e.call(PASS_SET_STAGE, &args![pass, position, stage]);
+        let pass = e.mem.u32(PASS);
+        let vertex = e.mem.u32(VERTEX_SHADERS);
+        assign_pointer(e, pass + 0x5c, vertex);
+        let pass = e.mem.u32(PASS);
+        let pixel = e.mem.u32(PIXEL_SHADERS);
+        assign_pointer(e, pass + 0x44, pixel);
+        // The sixth state reuses the pass read for the fifth.
+        let mut pass = 0;
+        for (index, (state, value)) in PRECIP_RENDER_STATES.iter().enumerate() {
+            if index != 5 {
+                pass = e.mem.u32(PASS);
+            }
+            pass_render_state(e, pass, *state, *value);
+        }
+        for (state, value) in [(0xfu32, 0u32), (0xa8, 7)] {
+            let pass = e.mem.u32(PASS);
+            pass_render_state(e, pass, state, value);
+        }
+        let stage = e.mem.u32(local);
+        stage_release(e, stage);
+    });
+    true
 }

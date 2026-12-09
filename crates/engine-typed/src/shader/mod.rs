@@ -478,6 +478,7 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             bs_shader::set_global_floats(f32, f32, f32, f32)
         ),
         entry!(0x00bb_1a70, bs_shader::start_pass_384(Ptr<_>)),
+        entry!(0x00bb_0770, bs_shader::precipitation_pass(Ptr<_>) -> bool),
         // The PP lighting property's derived class (run_00bb4520).
         entry!(0x00bb_44f0, pp_lighting::jump_68dc0(Ptr<_>, u32)),
         entry!(0x00bb_4500, pp_lighting::jump_667e0(Ptr<_>, u32) -> bool),
