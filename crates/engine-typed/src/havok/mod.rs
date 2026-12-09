@@ -71,6 +71,7 @@ macro_rules! at_precision {
     };
 }
 
+pub mod acoustic_space;
 pub mod agents;
 pub mod area_bound;
 pub mod arrays;
@@ -606,5 +607,21 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0062_01c0, zone_target::clear_targets(Ptr)),
         entry!(0x0062_6d20, hit_caster::hit_caster_add(Ptr, u32)),
         entry!(0x0062_41e0, island_activation::island_activation_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5a0, acoustic_space::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_f5d0, acoustic_space::destructor_body(Ptr)),
+        entry!(0x0061_f630, acoustic_space::entity_removed_callback(Ptr, Ptr)),
+        entry!(0x0061_f6c0, acoustic_space::holder_getter(Ptr) -> u32),
+        entry!(0x0061_f6e0, acoustic_space::contact_point_added_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f7b0, acoustic_space::contact_point_removed_callback(Ptr, Ptr) -> bool),
+        entry!(0x0061_f870, acoustic_space::queue_removal(Ptr, Ptr)),
+        entry!(0x0061_f890, acoustic_space::cancel_removal(Ptr, Ptr, bool) -> u8),
+        entry!(0x0061_f8e0, acoustic_space::flush_removals(Ptr, u32)),
+        entry!(0x0061_f940, acoustic_space::update(Ptr, u32)),
+        entry!(0x0061_fa10, acoustic_space::map_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa40, acoustic_space::map_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0061_fa70, acoustic_space::map_base_construct(Ptr, u32) -> Ptr),
+        entry!(0x0061_fae0, acoustic_space::map_destructor_body(Ptr)),
+        entry!(0x0061_fb40, acoustic_space::map_base_destructor_body(Ptr)),
+        entry!(0x0061_fb70, acoustic_space::map_base_scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }

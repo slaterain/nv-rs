@@ -16,8 +16,8 @@ use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::havok::{
-    self, agents, arrays, bodies, bounds, casts, filter, gsk, height_field, hit_caster,
-    hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
+    self, acoustic_space, agents, arrays, bodies, bounds, casts, filter, gsk, height_field,
+    hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
     hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e,
     hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
     hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
@@ -15524,6 +15524,378 @@ fn havok_env_island_activation_scalar_deleting_destructor() {
     .setup(|e, c| {
         let this = block(e, 8, &[c.word(0), 0x7777_7777]);
         e.register(0x0062_4210, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- engine-fallout-env, the acoustic space listener and its map ----
+
+/// A small real removal map's doubles: entries (key, count); `RemoveAt` deletes the key.
+fn queue_map_doubles(
+    e: &mut Engine,
+    entries: Vec<(u32, u32)>,
+) -> std::rc::Rc<std::cell::RefCell<Vec<(u32, u32)>>> {
+    let entries = std::rc::Rc::new(std::cell::RefCell::new(entries));
+    let list = entries.clone();
+    e.register_double(0x004b_9ba0, move |_, _| {
+        ret(!list.borrow().is_empty() as u32)
+    });
+    let list = entries.clone();
+    e.register_double(0x006b_7f20, move |e, a| {
+        let list = list.borrow();
+        let index = e.mem.u32(a[1]) as usize - 1;
+        e.mem.set_u32(a[2], list[index].0);
+        e.mem.set_u32(a[3], list[index].1);
+        let next = if index + 1 < list.len() {
+            index as u32 + 2
+        } else {
+            0
+        };
+        e.mem.set_u32(a[1], next);
+        Ret::default()
+    });
+    let list = entries.clone();
+    e.register_double(0x0084_4700, move |_, a| {
+        for entry in list.borrow_mut().iter_mut() {
+            if entry.0 == a[1] {
+                entry.1 = a[2];
+            }
+        }
+        Ret::default()
+    });
+    let list = entries.clone();
+    e.register_double(0x0040_5430, move |_, a| {
+        list.borrow_mut().retain(|entry| entry.0 != a[1]);
+        ret(1)
+    });
+    entries
+}
+
+#[test]
+fn havok_env_acoustic_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0061_f5a0,
+        acoustic_space::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0061_f5d0, 0x0061_fae0, 0x0061_fb40])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x28, &[0x5555_5555; 10]);
+        e.register(0x0055_45f0, |_, _| Ret::default());
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_destructor_body() {
+    Diff::new(entry!(0x0061_f5d0, acoustic_space::destructor_body(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x0061_fae0, 0x0061_fb40])
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x28, &[0x5555_5555; 10]);
+            e.register(0x0055_45f0, |_, _| Ret::default());
+            e.register(0x0043_8af0, |_, _| Ret::default());
+            e.register(0x00aa_10f0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_entity_removed_callback() {
+    Diff::new(entry!(
+        0x0061_f630,
+        acoustic_space::entity_removed_callback(Ptr, Ptr)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0061_f6c0])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| {
+        e.map(0x011d_ea3c, 4);
+        let reference = block(e, 0x1000, &[0x3333_3333; 0x400]);
+        e.set_global(0x011d_ea3c, if c.word(0) == 0 { 0 } else { reference });
+        let entity = block(e, 0x10, &[0x1111_1111; 4]);
+        let on = c.word(1) != 0;
+        e.register_double(0x004e_af60, move |_, _| ret(on as u32));
+        e.register(0x0046_0140, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0043_b560, |_, _| ret(0x2222));
+        e.register(0x0062_b4e0, |_, _| ret(0x4444));
+        e.register(0x0082_eb70, |_, _| Ret::default());
+        vec![0x7000, entity]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_holder_getter() {
+    Diff::new(entry!(0x0061_f6c0, acoustic_space::holder_getter(Ptr) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x1000, &[0x5555_5555; 0x400]);
+            e.mem.set_u32(this + 0xdec, 0x1234_5678);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// The contact callbacks' set-up: the global reference, an event, and stand-ins.
+fn contact_setup(e: &mut Engine, case_word: u32, buffer: u32) -> Vec<u32> {
+    e.map(0x011d_ea3c, 4);
+    let reference = block(e, 0x1000, &[0x3333_3333; 0x400]);
+    e.set_global(0x011d_ea3c, reference);
+    let partner = block(e, 0x1000, &[0x6666_6666; 0x400]);
+    let event = block(e, 0x4c, &[0x4444_4444; 0x13]);
+    e.mem.set_u32(event + 0x48, 0x2222);
+    e.mem.set_u32(event + 0x20, partner);
+    let this = block(e, 0x28, &[0x5555_5555; 10]);
+    e.mem.set_u8(this + 0x14, buffer as u8);
+    let own_path = case_word != 0;
+    e.register_double(0x004e_af60, move |_, _| ret(own_path as u32));
+    e.register(0x0043_b560, |_, _| ret(0x2222));
+    e.register_double(0x0062_b4e0, move |_, a| match a[0] {
+        0x2222 => ret(0x3333),
+        x if x == partner => ret(partner),
+        _ => Ret::default(),
+    });
+    e.register(0x0082_eb70, |_, _| Ret::default());
+    e.register(0x0082_eae0, |_, _| Ret::default());
+    e.register(0x0084_4700, |_, _| Ret::default());
+    e.register(0x0040_5430, |_, a| ret((a[1] == 0x6000) as u32));
+    vec![this, event]
+}
+
+#[test]
+fn havok_env_acoustic_contact_added() {
+    Diff::new(entry!(
+        0x0061_f6e0,
+        acoustic_space::contact_point_added_callback(Ptr, Ptr) -> bool
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0061_f6c0, 0x0061_f890])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| contact_setup(e, c.word(0), c.word(1)))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_contact_removed() {
+    Diff::new(entry!(
+        0x0061_f7b0,
+        acoustic_space::contact_point_removed_callback(Ptr, Ptr) -> bool
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0061_f6c0, 0x0061_f870])
+    .inputs(&[Input::Of(&[0, 1]), Input::Of(&[0, 1])])
+    .max_cases(20)
+    .setup(|e, c| contact_setup(e, c.word(0), c.word(1)))
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_queue_removal() {
+    Diff::new(entry!(0x0061_f870, acoustic_space::queue_removal(Ptr, Ptr)))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x28, &[0x5555_5555; 10]);
+            let reference = block(e, 0x10, &[0x1111_1111; 4]);
+            e.register(0x0084_4700, |_, _| Ret::default());
+            vec![this, reference]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_cancel_removal() {
+    Diff::new(entry!(
+        0x0061_f890,
+        acoustic_space::cancel_removal(Ptr, Ptr, bool) -> u8
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Of(&[0, 1]), Input::Flag])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x28, &[0x5555_5555; 10]);
+        let reference = block(e, 0x1000, &[0x1111_1111; 0x400]);
+        let removed = c.word(0) != 0;
+        e.register_double(0x0040_5430, move |_, _| ret(removed as u32));
+        e.register(0x0082_eb70, |_, _| Ret::default());
+        vec![this, reference, c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_flush_removals() {
+    Diff::new(entry!(
+        0x0061_f8e0,
+        acoustic_space::flush_removals(Ptr, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x28, &[0x5555_5555; 10]);
+        let first = block(e, 0x1000, &[0x1111_1111; 0x400]);
+        let second = block(e, 0x1000, &[0x2222_2222; 0x400]);
+        queue_map_doubles(e, vec![(first, 3), (second, 1)]);
+        e.register(0x0082_eb70, |_, _| Ret::default());
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        vec![this, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_update() {
+    Diff::new(entry!(0x0061_f940, acoustic_space::update(Ptr, u32)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x28, &[0x5555_5555; 10]);
+            let first = block(e, 0x1000, &[0x1111_1111; 0x400]);
+            let second = block(e, 0x1000, &[0x2222_2222; 0x400]);
+            queue_map_doubles(e, vec![(first, 1), (second, 3)]);
+            e.register(0x0082_eb70, |_, _| Ret::default());
+            vec![this, 0]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_construct() {
+    Diff::new(entry!(0x0061_fa10, acoustic_space::map_construct(Ptr, u32) -> Ptr))
+        .hk()
+        .translation_calls_plainly(&[0x0061_fa70])
+        .inputs(&[Input::Of(&[0, 2, 7])])
+        .max_cases(10)
+        .setup(|e, c| {
+            let this = block(e, 0x10, &[0x5555_5555; 4]);
+            e.register(0x00aa_1070, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(0x0040_3d30, |_, _| Ret::default());
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0061_fa40,
+        acoustic_space::map_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0061_fae0, 0x0061_fb40])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
+        e.register(0x0040_1030, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_base_construct() {
+    Diff::new(entry!(0x0061_fa70, acoustic_space::map_base_construct(Ptr, u32) -> Ptr))
+        .hk()
+        .inputs(&[Input::Of(&[0, 2, 7])])
+        .max_cases(10)
+        .setup(|e, c| {
+            let this = block(e, 0x10, &[0x5555_5555; 4]);
+            e.register(0x00aa_1070, |e, a| e.mem.alloc(a[0]).into_ret());
+            e.register(0x0040_3d30, |_, _| Ret::default());
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_destructor_body() {
+    Diff::new(entry!(
+        0x0061_fae0,
+        acoustic_space::map_destructor_body(Ptr)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0061_fb40])
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_base_destructor_body() {
+    Diff::new(entry!(
+        0x0061_fb40,
+        acoustic_space::map_base_destructor_body(Ptr)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0x9999, 0]);
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_acoustic_map_base_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0061_fb70,
+        acoustic_space::map_base_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0061_fb40])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0043_8af0, |_, _| Ret::default());
+        e.register(0x00aa_10f0, |_, _| Ret::default());
         e.register(0x0040_1030, |_, _| Ret::default());
         vec![this, c.word(0)]
     })
