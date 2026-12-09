@@ -1108,8 +1108,14 @@ pub fn fn_00aebff0(e: &mut Engine, this: Ptr) -> u32 {
     };
     audio_check::reader_made(e, this.addr(), reader, field(e, this, OGG_READER));
     set_field(e, this, OGG_READER, reader);
-    let reader = Ptr::new(field(e, this, OGG_READER));
-    if fn_00af1e00(e, reader, this.addr().wrapping_add(FILENAME)) == 0 {
+    let reader = field(e, this, OGG_READER);
+    if e.call(
+        0x00af_1e00,
+        &args![reader, this.addr().wrapping_add(FILENAME)],
+    )
+    .u8()
+        == 0
+    {
         let reader = field(e, this, OGG_READER);
         if reader != 0 {
             e.call(0x00af_1d80, &args![reader]);

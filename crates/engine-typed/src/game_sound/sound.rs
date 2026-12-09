@@ -74,6 +74,20 @@ const START_POSITION: u32 = 0x011f_426c;
 const GET_FILE: u32 = 0x00af_df20;
 const CLOSE_WARNING: u32 = 0x010a_3eb0;
 const SEEK_MODES: u32 = 0x010a_2480;
+/// `strcpy`, `tolower` and `strstr` (CRT); `BSFile::Close`; the Ogg Vorbis import thunks
+/// `ov_open_callbacks`, `ov_info`, `ov_seekable` and `ov_pcm_total`; and the extensions looked
+/// for (`.ogg`, `.mp3`, `.wav`).
+const STRCPY: u32 = 0x00ec_6370;
+const TOLOWER: u32 = 0x00ec_67aa;
+const STRSTR: u32 = 0x00ec_7750;
+const CLOSE_FILE: u32 = 0x00af_fd10;
+const OV_OPEN_CALLBACKS: u32 = 0x00ee_81fe;
+const OV_INFO: u32 = 0x00ee_81f8;
+const OV_SEEKABLE: u32 = 0x00ee_81f2;
+const OV_PCM_TOTAL: u32 = 0x00ee_81ec;
+const OGG: u32 = 0x010a_3dbc;
+const MP3: u32 = 0x0103_3ad8;
+const WAV: u32 = 0x0107_ce2c;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -980,6 +994,86 @@ pub fn io_procedure(e: &mut Engine, info: u32, message: u32, first: u32, second:
     }
 }
 
+/// Deletes the reader's file (slot 0 with 1), when it has one, and clears the word.
+fn drop_reader_file(e: &mut Engine, this: Ptr) {
+    let file = field(e, this, READER_FILE);
+    if file != 0 {
+        e.vcall(file, 0, &[1]);
+    }
+    set_field(e, this, READER_FILE, 0);
+}
+
+// Typed from 00af1e00
+/// Opens the reader's Ogg Vorbis stream for `name` (answer in `AL`). The name is copied and its
+/// first 0x103 bytes lowered (`tolower`, one call each); without `.ogg` in it, a `.mp3` or `.wav`
+/// becomes `.ogg` (neither: 0). The file must be found and open, else it is deleted and the
+/// answer is 0. The stream opens over the read, seek and tell callbacks (`00af2180`, `00af2200`,
+/// `00af2290`); a failure closes, deletes and clears the file and answers 0. Otherwise the stream
+/// is marked open, its info kept (`+0x2d8`) and, for a seekable stream, its sample count
+/// (`+0x2d4`). Answers 1. The `NV_AUDIO_CHECK` diagnostic takes no notes here.
+pub fn open_reader(e: &mut Engine, this: Ptr, name: u32) -> u8 {
+    e.with_stack(0x110, |e, frame| {
+        let path = frame.addr();
+        e.call(STRCPY, &args![path, name]);
+        for index in 0..0x103 {
+            let byte = e.mem.u8(path + index) as i8 as i32 as u32;
+            let lowered = e.call(TOLOWER, &args![byte]).u8();
+            e.mem.set_u8(path + index, lowered);
+        }
+        if e.call(STRSTR, &args![path, OGG]).u32() == 0 {
+            let mut found = e.call(STRSTR, &args![path, MP3]).u32();
+            if found == 0 {
+                found = e.call(STRSTR, &args![path, WAV]).u32();
+            }
+            if found == 0 {
+                return 0;
+            }
+            for (at, byte) in [(1, b'o'), (2, b'g'), (3, b'g')] {
+                e.mem.set_u8(found + at, byte);
+            }
+        }
+        let file = e
+            .call(GET_FILE, &args![path, 0u32, 0x4000u32, 0x10u32])
+            .u32();
+        set_field(e, this, READER_FILE, file);
+        if file == 0 || e.mem.u8(file + 0x2c) == 0 {
+            if file != 0 {
+                drop_reader_file(e, this);
+            }
+            return 0;
+        }
+        let callbacks = [0x00af_2180u32, 0x00af_2200, 0, 0x00af_2290];
+        let failed = e
+            .call(
+                OV_OPEN_CALLBACKS,
+                &args![
+                    file,
+                    this,
+                    0u32,
+                    0u32,
+                    callbacks[0],
+                    callbacks[1],
+                    callbacks[2],
+                    callbacks[3]
+                ],
+            )
+            .u32();
+        if failed != 0 {
+            e.call(CLOSE_FILE, &args![file]);
+            drop_reader_file(e, this);
+            return 0;
+        }
+        e.mem.set_u8(this.addr() + READER_OPEN, 1);
+        let info = e.call(OV_INFO, &args![this, u32::MAX]).u32();
+        set_field(e, this, 0x2d8, info);
+        if e.call(OV_SEEKABLE, &args![this]).u32() != 0 {
+            let total = e.call(OV_PCM_TOTAL, &args![this, 0u32]).u32();
+            set_field(e, this, 0x2d4, total);
+        }
+        1
+    })
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1011,5 +1105,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_ac20, construct_named(Ptr, u32) -> Ptr),
         entry!(0x00ae_ae10, construct(Ptr) -> Ptr),
         entry!(0x00af_0400, io_procedure(u32, u32, u32, u32) -> u32),
+        entry!(0x00af_1e00, open_reader(Ptr, u32) -> u8),
     ]
 }

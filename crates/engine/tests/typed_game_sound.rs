@@ -921,3 +921,65 @@ fn game_sound_00af0400() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn game_sound_00af1e00() {
+    Diff::new(entry!(
+        0x00af1e00,
+        game_sound::sound::open_reader(Ptr, u32) -> u8
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 0x8000_0000]),
+        Input::Flag,
+    ])
+    .setup(|e, case| {
+        construction(e);
+        e.map(0x0103_3000, 0x1000);
+        e.map(0x0107_c000, 0x1000);
+        e.map(0x010a_3000, 0x1000);
+        e.mem.set_cstr(0x010a_3dbc, b".ogg");
+        e.mem.set_cstr(0x0103_3ad8, b".mp3");
+        e.mem.set_cstr(0x0107_ce2c, b".wav");
+        let names: [&[u8]; 4] = [
+            b"Data\\Sound\\Voice\\A.OGG",
+            b"Data\\Sound\\fx\\b.Mp3",
+            b"Data\\Sound\\fx\\c.wav",
+            b"Data\\Sound\\fx\\d.xwm",
+        ];
+        e.mem.set_cstr(DATA + 0x100, names[case.word(0) as usize]);
+        let file = PAGE + 0x1700;
+        e.mem.set_u32(file, VTABLE);
+        e.mem.set_u8(file + 0x2c, u8::from(case.word(1) == 2));
+        e.mem
+            .set_u32(ANSWERS + 0x48, if case.word(1) != 0 { file } else { 0 });
+        e.mem.set_u32(ANSWERS + 0x4c, case.word(2));
+        e.mem.set_u32(ANSWERS + 0x50, case.word(3));
+        e.register(0x00ec_6370, |e, a| {
+            let s = e.mem.cstr(a[1]);
+            e.mem.set_cstr(a[0], &s);
+            ret(a[0])
+        });
+        e.register(0x00ec_67aa, |_, a| {
+            ret(u32::from((a[0] as u8).to_ascii_lowercase()))
+        });
+        e.register(0x00ec_7750, |e, a| {
+            let hay = e.mem.cstr(a[0]);
+            let needle = e.mem.cstr(a[1]);
+            let at = hay.windows(needle.len()).position(|w| w == &needle[..]);
+            ret(at.map_or(0, |i| a[0] + i as u32))
+        });
+        e.register(0x00af_df20, |e, _| ret(e.mem.u32(ANSWERS + 0x48)));
+        e.register(0x00ee_81fe, |e, _| ret(e.mem.u32(ANSWERS + 0x4c)));
+        e.register(0x00ee_81f8, |_, _| ret(PAGE + 0x7800));
+        e.register(0x00ee_81f2, |e, _| ret(e.mem.u32(ANSWERS + 0x50)));
+        e.register(0x00ee_81ec, |_, _| ret(123_456));
+        e.register(0x00af_fd10, |_, _| ret(0));
+        e.register(STUBS, |_, _| ret(0));
+        vec![PAGE + 0x4000, DATA + 0x100]
+    })
+    .run()
+    .assert_same();
+}
