@@ -105,6 +105,13 @@ pub mod mobile_object;
 pub mod movement;
 pub mod movement_step;
 pub mod process_lists;
+pub mod run_009bb940;
+pub mod run_009c6380;
+pub mod run_009ca4a0;
+pub mod run_009cbad0;
+pub mod run_009cc0c0;
+pub mod run_009d0890;
+pub mod run_009d2520;
 
 /// This family's bit: what each `typed_call!` of it names (39).
 pub const FAMILY: FamilyId = FamilyId::new(39);
@@ -577,5 +584,22 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0088_0660, actor_steps::modifier_value(Ptr, u8, u32) -> f32),
         entry!(0x008c_4090, actor_steps::target_process_slot_3b8(Ptr) -> u32),
         entry!(0x008c_4420, actor_steps::caster_process_slot_3c8(Ptr) -> u32),
+        entry!(0x009b_b940, run_009bb940::release_object(Ptr)),
+        entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
+        entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
+        entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
+        entry!(0x009c_a500, run_009ca4a0::initialize(Ptr)),
+        entry!(0x009c_bb50, run_009cbad0::destruct(Ptr)),
+        entry!(0x009c_bb10, run_009cbad0::get_type(Ptr) -> u32),
+        entry!(0x009c_bad0, run_009cbad0::construct(Ptr) -> Ptr),
+        entry!(0x009c_bb20, run_009cbad0::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x009c_c220, run_009cc0c0::destruct(Ptr)),
+        entry!(0x009c_c0c0, run_009cc0c0::construct(Ptr) -> Ptr),
+        entry!(0x009c_c1f0, run_009cc0c0::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x009d_0980, run_009d0890::destruct(Ptr)),
+        entry!(0x009d_0890, run_009d0890::construct(Ptr) -> Ptr),
+        entry!(0x009d_0950, run_009d0890::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x009d_2550, run_009d2520::destruct(Ptr)),
+        entry!(0x009d_2520, run_009d2520::scalar_deleting_destructor(Ptr, u32) -> Ptr),
     ]
 }
