@@ -108,6 +108,7 @@ pub mod process_lists;
 pub mod run_009ab9c0;
 pub mod run_009b30b0;
 pub mod run_009b7a20;
+pub mod run_009b88e0;
 pub mod run_009ba550;
 pub mod run_009baee0;
 pub mod run_009bb940;
@@ -644,6 +645,18 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009c_6a20, run_009c6490::thunk_009c6a20(Ptr, u32) -> u32),
         entry!(0x009c_6a30, run_009c6490::construct(Ptr) -> Ptr),
         entry!(0x009c_6b30, run_009c6490::destruct(Ptr)),
+        entry!(0x009b_8c90, run_009b88e0::bounce(Ptr) -> bool),
+        entry!(0x009b_90b0, run_009b88e0::cut_limb(Ptr)),
+        entry!(0x009b_a3d0, run_009b88e0::hinge_set_frames(Ptr, u32, u32, u32, u32)),
+        entry!(0x009b_a410, run_009b88e0::hinge_constraint_construct(Ptr, u32) -> Ptr),
+        entry!(0x009b_a4a0, run_009b88e0::constraint_construct(Ptr) -> Ptr),
+        entry!(0x009b_88e0, run_009b88e0::flag_800(Ptr) -> u32),
+        entry!(0x009b_a350, run_009b88e0::set_first_pointer(Ptr, u32)),
+        entry!(0x009b_a390, run_009b88e0::set_second_pointer(Ptr, u32)),
+        entry!(0x009b_a320, run_009b88e0::set_two_pointers(Ptr, u32, u32)),
+        entry!(0x009b_8a20, run_009b88e0::advance_state(Ptr)),
+        entry!(0x009b_8900, run_009b88e0::add_impact(Ptr, u32, u32, u32, u32, u32, u32) -> bool),
+        entry!(0x009b_8b10, run_009b88e0::process_impacts(Ptr) -> bool),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
