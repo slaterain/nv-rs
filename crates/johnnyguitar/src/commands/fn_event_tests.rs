@@ -565,6 +565,38 @@ fn sleep_wait_fires_after_the_button() {
     assert!(calls().is_empty());
 }
 
+/// With real threads the click routine holds the kernel lock on entry; the exe's handler must run
+/// without it (a wait's menu close waits for background loads that need it), and the event still
+/// fires for tile 4. A click on tile 5, where the menu ends a wait and closes, runs it without the
+/// lock too and fires nothing.
+#[test]
+fn sleep_wait_click_runs_the_exe_handler_without_the_kernel_lock() {
+    use engine_core::real_threads;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static HELD: AtomicBool = AtomicBool::new(true);
+    let mut e = game(true);
+    let any = script(&mut e, 0x0100_0801);
+    command(&mut e, SET_ON_SLEEP_WAIT, &[any], &[int(1), form_arg(1)]);
+    frame(&mut e);
+    e.register(OWN_CLICK, |e, _| {
+        HELD.store(real_threads::kernel_lock_held(e), Ordering::SeqCst);
+        Ret::default()
+    });
+    let menu = e.mem.alloc(0x60);
+    e.mem.set_u32(menu, 0x0107_63ac);
+    e.mem.set_u8(menu + 0x45, 1);
+    real_threads::start(&mut e).expect("real threads on");
+    real_threads::end_start_hold_for_tests(&e);
+    e.vcall(menu, 0xc, &[4, 0x7700]);
+    assert!(!HELD.load(Ordering::SeqCst));
+    assert_eq!(calls(), [(any, vec![2])]);
+    HELD.store(true, Ordering::SeqCst);
+    e.vcall(menu, 0xc, &[5, 0x7700]);
+    assert!(!HELD.load(Ordering::SeqCst), "tile 5, a wait's end");
+    assert!(calls().is_empty());
+}
+
 /// SetJohnnyOnKeyboardControllerSelectionChangeEventHandler: a focus change at either seam makes
 /// the call, and, when the target was not the keyboard's tile already, calls the callbacks of the
 /// frontmost menu's id (-1 for none), or of 0, with that id.
