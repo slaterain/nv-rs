@@ -107,6 +107,7 @@ pub mod movement_step;
 pub mod process_lists;
 pub mod run_008c6e90;
 pub mod run_008d05c0;
+pub mod run_008d1b30;
 
 /// This family's bit: what each `typed_call!` of it names (39).
 pub const FAMILY: FamilyId = FamilyId::new(39);
@@ -213,6 +214,10 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x008d_05c0, run_008d05c0::destroy_by_value(Ptr, u32, u32, u32, u32)),
         entry!(0x008d_05e0, run_008d05c0::empty_3(Ptr, u32, u32, u32)),
         entry!(0x008d_05f0, run_008d05c0::zero_float(Ptr, u32) -> f32),
+        entry!(0x008d_1b30, run_008d1b30::timed_rotation(f32, Ptr) -> f32),
+        entry!(0x008d_1cf0, run_008d1b30::value() -> f32),
+        entry!(0x008d_1d00, run_008d1b30::time_left() -> f32),
+        entry!(0x008d_1d10, run_008d1b30::set_values(f32, f32)),
         entry!(0x0090_7430, middle_low_process::damage_mod_actor_value(Ptr, u32, u32, i32)),
         entry!(0x0090_74f0, low_process::damage_modifier(Ptr, u8) -> f64),
         entry!(0x0090_7460, low_process::damage_mod_actor_value(Ptr, u32, u32, f32)),
