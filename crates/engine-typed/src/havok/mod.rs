@@ -79,6 +79,7 @@ pub mod bodies;
 pub mod bounds;
 pub mod camera_caster;
 pub mod casts;
+pub mod cell_mopp;
 pub mod filter;
 pub mod gsk;
 pub mod height_field;
@@ -592,6 +593,24 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
         entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
         entry!(0x0062_0850, camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr),
+        entry!(0x0062_1d90, cell_mopp::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_1dc0, cell_mopp::destructor_body(Ptr)),
+        entry!(0x0062_1e40, cell_mopp::list_destructor(Ptr)),
+        entry!(0x0062_1e60, cell_mopp::remove_bodies_and_clear(Ptr)),
+        entry!(0x0062_1e80, cell_mopp::remove_bodies(Ptr)),
+        entry!(0x0062_1ef0, cell_mopp::owner_of_bodies(Ptr) -> u32),
+        entry!(0x0062_1f60, cell_mopp::cell_mopp_create(Ptr, u32, u32, f32) -> bool),
+        entry!(0x0062_2290, cell_mopp::pack3(Ptr, u32, u32, u32) -> Ptr),
+        entry!(0x0062_22c0, cell_mopp::pack3_body(Ptr, u32, u32, u32)),
+        entry!(0x0062_22f0, cell_mopp::set_shape_words(Ptr, u32)),
+        entry!(0x0062_2310, cell_mopp::tri_sampled_height_field_bv_tree_shape_construct(Ptr, u32) -> Ptr),
+        entry!(0x0062_2390, cell_mopp::bv_tree_shape_construct(Ptr) -> Ptr),
+        entry!(0x0062_23c0, cell_mopp::bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_23d0, cell_mopp::bv_tree_shape_find_shape_collection(Ptr) -> u32),
+        entry!(0x0062_23f0, cell_mopp::bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_2420, cell_mopp::tri_sampled_height_field_bv_tree_shape_get_rtti(Ptr) -> u32),
+        entry!(0x0062_2440, cell_mopp::tri_sampled_height_field_bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x0062_27b0, cell_mopp::list_push(Ptr, u32) -> u32),
         entry!(0x0062_08d0, camera_caster::camera_caster_release(Ptr)),
         entry!(0x0062_0930, camera_caster::make_camera_phantoms(Ptr, f32, u32)),
         entry!(0x0062_0ba0, camera_caster::world_object_value(u32, u32)),

@@ -17,8 +17,8 @@ use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::dispatch;
 use engine_typed::havok::{
-    self, acoustic_space, agents, arrays, bodies, bounds, camera_caster, casts, filter, gsk,
-    height_field, hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d,
+    self, acoustic_space, agents, arrays, bodies, bounds, camera_caster, casts, cell_mopp, filter,
+    gsk, height_field, hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d,
     hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d,
     hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
     hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a,
@@ -16477,4 +16477,412 @@ fn havok_env_camera_world_linear_cast() {
     })
     .run()
     .assert_same();
+}
+
+// ---- engine-fallout-env, CellMopp ----
+
+/// The pages the CellMopp globals live on, and the vtable stand-ins.
+fn mopp_world(e: &mut Engine) {
+    world(e);
+    for page in [0x0101_e000, 0x011c_c000] {
+        e.map(page, 0x1000);
+    }
+}
+
+#[test]
+fn havok_env_cell_mopp_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_1d90,
+        cell_mopp::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[
+        0x0062_1dc0,
+        0x0062_1e60,
+        0x0062_1e40,
+        0x0062_1e80,
+        0x0062_1ef0,
+    ])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        mopp_world(e);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.register(0x0099_38b0, |_, _| Ret::default());
+        for addr in [0x004d_ffa0, 0x0062_2780, 0x0049_6910, 0x00aa_1460] {
+            e.register(addr, |_, _| Ret::default());
+        }
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_destructor_body() {
+    Diff::new(entry!(0x0062_1dc0, cell_mopp::destructor_body(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x0062_1e60, 0x0062_1e40, 0x0062_1e80, 0x0062_1ef0])
+        .max_cases(1)
+        .setup(|e, _| {
+            mopp_world(e);
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(0x011c_c1c8, 5);
+            e.register(0x0099_38b0, |_, _| Ret::default());
+            for addr in [0x004d_ffa0, 0x0062_2780, 0x0049_6910] {
+                e.register(addr, |_, _| Ret::default());
+            }
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_list_destructor() {
+    Diff::new(entry!(0x0062_1e40, cell_mopp::list_destructor(Ptr)))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x10, &[0x5555_5555; 4]);
+            e.register(0x0062_2780, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_remove_bodies_and_clear() {
+    Diff::new(entry!(0x0062_1e60, cell_mopp::remove_bodies_and_clear(Ptr)))
+        .hk()
+        .translation_calls_plainly(&[0x0062_1e80, 0x0062_1ef0])
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.register(0x0099_38b0, |_, _| Ret::default());
+            e.register(0x004d_ffa0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// A body array at this+8: the list, three bodies (the middle one null) as its elements.
+fn mopp_body_list(e: &mut Engine, this: u32) -> Vec<u32> {
+    let bodies: Vec<u32> = (0..3)
+        .map(|i| {
+            if i == 1 {
+                0
+            } else {
+                object(e, 0x10, &[], &[0x30, 0, 0])
+            }
+        })
+        .collect();
+    // The NiTArray sits at this + 8: the data pointer at +4 of it (this + 0xc), the count at
+    // +0xc (this + 0x14).
+    let entries_block = block(e, 0x10, &bodies);
+    e.mem.set_u32(this + 0xc, entries_block);
+    e.mem.set_u32(this + 0x14, bodies.len() as u32);
+    bodies
+}
+
+#[test]
+fn havok_env_cell_mopp_remove_bodies() {
+    Diff::new(entry!(0x0062_1e80, cell_mopp::remove_bodies(Ptr)))
+        .hk()
+        .family(&leaf::LEAVES)
+        .translation_calls_plainly(&[0x0062_1ef0])
+        .max_cases(1)
+        .setup(|e, _| {
+            mopp_world(e);
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            mopp_body_list(e, this);
+            e.register(0x0099_38b0, |_, _| ret(3));
+            e.register(0x0053_80d0, |_, _| Ret::default());
+            e.register(0x0062_1480, |_, a| ret(a[0] + 1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_owner_of_bodies() {
+    Diff::new(entry!(0x0062_1ef0, cell_mopp::owner_of_bodies(Ptr) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Of(&[0, 1, 2])])
+        .max_cases(10)
+        .setup(|e, c| {
+            mopp_world(e);
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            // The array at +8 holds the bodies: nothing for the empty list, a null first
+            // element, or a body whose vtable slot 0x94 answers 0x30.
+            let body = object(e, 0x10, &[], &[0x30, 0, 0]);
+            let first = if c.word(0) == 2 { body } else { 0 };
+            let entries = block(e, 0x10, &[first, 0, 0]);
+            e.mem.set_u32(this + 0xc, entries);
+            e.mem.set_u32(this + 0x14, 3);
+            let empty = c.word(0) == 0;
+            e.register_double(0x0099_38b0, move |_, _| ret(if empty { 0 } else { 3 }));
+            e.register(0x0062_1480, |_, a| ret(a[0] + 1));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+/// Everything `Create` calls outside the batch, as doubles.
+fn create_doubles(e: &mut Engine) {
+    e.register(0x0062_2470, |e, a| ret(e.mem.u32(a[0] + 8)));
+    for addr in [
+        0x00c8_f510,
+        0x0056_d730,
+        0x0050_7610,
+        0x0056_d360,
+        0x0050_76c0,
+        0x0056_f0f0,
+        0x004b_4d50,
+        0x0062_2490,
+        0x00ca_fef0,
+        0x00cb_0820,
+        0x0056_e6f0,
+        0x0045_cec0,
+        0x00c8_5c10,
+        0x0062_28e0,
+    ] {
+        e.register(addr, |_, _| Ret::default());
+    }
+    e.register(0x0040_3e20, |_, _| ret(0x011c_c1e0));
+    e.register(0x004a_3e90, |_, a| Ret {
+        st0: f64::from(f32::from_bits(a[0]) * 2.0),
+        ..Ret::default()
+    });
+    e.register(0x0049_ec60, |_, a| ret(a[0] + 0x100));
+    e.register(0x00aa_13e0, |e, a| ret(e.mem.alloc(a[0])));
+    e.register(0x0063_3c90, |e, a| {
+        e.mem.set_u32(a[0], a[1]);
+        ret(a[0])
+    });
+    e.register(0x0056_d380, |_, a| ret(a[0]));
+}
+
+#[test]
+fn havok_env_cell_mopp_create() {
+    Diff::new(entry!(
+        0x0062_1f60,
+        cell_mopp::cell_mopp_create(Ptr, u32, u32, f32) -> bool
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .goes_by_address(&[0x0062_0b80])
+    .translation_calls_plainly(&[
+        0x0062_2290,
+        0x0062_22c0,
+        0x0062_22f0,
+        0x0062_27b0,
+        0x0062_2310,
+        0x0062_2390,
+    ])
+    .inputs(&[Input::Of(&[0, 1]), Input::F32, Input::Of(&[0, 1])])
+    .max_cases(40)
+    .setup(|e, c| {
+        mopp_world(e);
+        create_doubles(e);
+        e.mem.set_u32(0x0101_e704, 0x4040_0000);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u32(this + 8, if c.word(0) == 0 { 0 } else { 1 });
+        let objects = block(e, 8, &[0, 0x9000]);
+        vec![this, objects, 2, c.f32(1).to_bits()]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_pack3() {
+    Diff::new(entry!(
+        0x0062_2290,
+        cell_mopp::pack3(Ptr, u32, u32, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_22c0])
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 4, &[0x5555_5555]);
+        vec![this, c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_pack3_body() {
+    Diff::new(entry!(
+        0x0062_22c0,
+        cell_mopp::pack3_body(Ptr, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Word, Input::Word, Input::Word])
+    .max_cases(40)
+    .setup(|e, c| {
+        let this = block(e, 4, &[0x5555_5555]);
+        vec![this, c.word(0), c.word(1), c.word(2)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_set_shape_words() {
+    Diff::new(entry!(0x0062_22f0, cell_mopp::set_shape_words(Ptr, u32)))
+        .hk()
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x30, &[0x5555_5555; 12]);
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_tri_sampled_shape_construct() {
+    Diff::new(entry!(
+        0x0062_2310,
+        cell_mopp::tri_sampled_height_field_bv_tree_shape_construct(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_2390])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        mopp_world(e);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem.set_u32(0x0126_834c, 7);
+        e.mem.set_u32(0x0126_82cc, 1);
+        e.register(0x0056_e6f0, |_, _| Ret::default());
+        e.register(0x00cb_0820, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_bv_tree_shape_construct() {
+    Diff::new(entry!(0x0062_2390, cell_mopp::bv_tree_shape_construct(Ptr) -> Ptr))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            mopp_world(e);
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(0x0126_82cc, u32::MAX);
+            e.register(0x0056_e6f0, |_, _| Ret::default());
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_bv_tree_shape_get_rtti() {
+    Diff::new(entry!(0x0062_23c0, cell_mopp::bv_tree_shape_get_rtti(Ptr) -> u32))
+        .hk()
+        .max_cases(1)
+        .setup(|e, _| {
+            let this = block(e, 8, &[0x5555_5555; 2]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_bv_tree_shape_find_shape_collection() {
+    Diff::new(entry!(
+        0x0062_23d0,
+        cell_mopp::bv_tree_shape_find_shape_collection(Ptr) -> u32
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        e.register(0x0057_7190, |_, a| ret(a[0] + 9));
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_bv_tree_shape_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_23f0,
+        cell_mopp::bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.register(0x00ca_4da0, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_tri_sampled_shape_get_rtti() {
+    Diff::new(entry!(
+        0x0062_2420,
+        cell_mopp::tri_sampled_height_field_bv_tree_shape_get_rtti(Ptr) -> u32
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_tri_sampled_shape_scalar_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_2440,
+        cell_mopp::tri_sampled_height_field_bv_tree_shape_scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.register(0x00ca_ff80, |_, _| Ret::default());
+        e.register(0x00aa_1460, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_cell_mopp_list_push() {
+    Diff::new(entry!(0x0062_27b0, cell_mopp::list_push(Ptr, u32) -> u32))
+        .hk()
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x10, &[0x5555_5555, 0, 0x1234, c.word(0)]);
+            e.register(0x0062_28e0, |_, a| ret(a[1]));
+            vec![this, c.word(0)]
+        })
+        .run()
+        .assert_same();
 }
