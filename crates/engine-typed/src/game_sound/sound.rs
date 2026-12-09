@@ -5,9 +5,9 @@
 //! where each PC-only field was read.
 
 use super::FAMILY;
-use crate::native::{float_precision, to_float, Real};
+use crate::native::{float_precision, round_to_24_bits, to_float, Real};
 use engine_core::ptr::Ptr;
-use engine_core::x87::{fistp_chop64, x87_quiet_bits};
+use engine_core::x87::{fistp_chop, fistp_chop64, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
 /// The audio manager (`BSAudioManager *`) whose `+0x38` is the `IDirectSound8`.
@@ -37,6 +37,17 @@ const MINIMUM: u32 = 0x0101_dae8;
 const DECIBEL_SCALE: u32 = 0x0107_3490;
 const REVERB_SCALE: u32 = 0x0102_d268;
 const FLOOR: u32 = 0x0107_18c0;
+/// The game's message printer (`cdecl`, variable arguments) and the seek warning it prints.
+const PRINT: u32 = 0x005b_5e40;
+const SEEK_WARNING: u32 = 0x010a_3e70;
+/// `1000.0` (`double`).
+const THOUSAND: u32 = 0x0101_7b70;
+/// The attenuation curve's scale (`-2000.0`) and the level of a zero point (`5000.0`), `double`s.
+const CURVE_SCALE: u32 = 0x010a_3e68;
+const CURVE_ZERO: u32 = 0x010a_3e60;
+/// The default distances (`float`s): the far one (`1e9`) the 3D buffer gets, and the near one.
+const FAR_DISTANCE: u32 = 0x010a_3dcc;
+const NEAR_DISTANCE: u32 = 0x010a_3e58;
 /// DirectSound's quietest volume (`DSBVOLUME_MIN`), in hundredths of a decibel.
 const SILENT: i32 = -10000;
 /// `E_FAIL`.
@@ -51,7 +62,11 @@ const SYSTEM_ATTENUATION: u32 = 0x1c;
 const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
+const DURATION: u32 = 0x14;
+const MAX_DISTANCE: u32 = 0x13c;
+const MIN_DISTANCE: u32 = 0x140;
 const SOUND_SIZE: u32 = 0x14c;
+const MOD_SAMPLES_PER_SECOND: u32 = 0x15a;
 
 // `BSWin32GameSound`'s own fields.
 /// The `IDirectSound8` the sound was made with.
@@ -60,8 +75,13 @@ const DIRECT_SOUND: u32 = 0x198;
 const BUFFER: u32 = 0x19c;
 /// A second `IDirectSoundBuffer` played and stopped along with the first.
 const SECOND_BUFFER: u32 = 0x1a0;
-/// The emitter position (`NiPoint3`).
+/// The `IDirectSound3DBuffer`.
+const BUFFER_3D: u32 = 0x1d4;
+/// Five attenuation-curve levels (`i16`, `+0x20c` to `+0x214`).
+const ATTENUATION_CURVE: u32 = 0x20c;
+/// The emitter position (`NiPoint3`) and whether it was set (a byte).
 const POSITION: u32 = 0x218;
+const POSITION_SET: u32 = 0x224;
 /// The sample data's size in bytes (the buffer's length).
 const DATA_BYTES: u32 = 0x1dc;
 /// The streaming state: its state number (`+0`), the bytes queued (`+4`), the stream's length
@@ -69,11 +89,17 @@ const DATA_BYTES: u32 = 0x1dc;
 const STREAM: u32 = 0x228;
 
 // `IDirectSoundBuffer` slots.
+const GET_FORMAT: u32 = 0x14;
+const GET_FREQUENCY: u32 = 0x20;
 const LOCK: u32 = 0x2c;
 const PLAY: u32 = 0x30;
 const SET_CURRENT_POSITION: u32 = 0x34;
 const STOP: u32 = 0x48;
 const SET_VOLUME: u32 = 0x3c;
+const SET_FREQUENCY: u32 = 0x44;
+// `IDirectSound3DBuffer` slots.
+const SET_MAX_DISTANCE: u32 = 0x40;
+const SET_MIN_DISTANCE: u32 = 0x44;
 const UNLOCK: u32 = 0x4c;
 
 fn field(e: &Engine, this: Ptr, offset: u32) -> u32 {
@@ -449,6 +475,165 @@ pub fn set_volume(e: &mut Engine, this: Ptr, volume: f32) -> u8 {
     u8::from((result as i32) >= 0)
 }
 
+/// A division as the running thread's x87 makes it: rounded once to a `float`'s 24 bits on main
+/// (the operands here are whole numbers over small divisors, never close enough to a halfway
+/// point for the `f64` step to round differently), to a double elsewhere.
+fn divide(a: f64, b: f64) -> f64 {
+    let q = a / b;
+    if float_precision() {
+        round_to_24_bits(q)
+    } else {
+        q
+    }
+}
+
+/// A `float` that the exe loads and keeps as it is (a signalling NaN comes out quiet).
+fn quiet(e: &Engine, address: u32) -> u32 {
+    x87_quiet_bits(e.mem.u32(address))
+}
+
+// Typed from 00aefda0
+/// `SetMinMax` (slot `0x5c`). When `max` or `min` differs from `fMaxDist`/`fMinDist` (a NaN
+/// differs), both are stored and a placed sound is moved to its position again (slot `0x4c`).
+/// For a 3D sound with a 3D buffer and a device, the buffer gets the far distance as both its
+/// minimum and maximum, immediately, and `fMinDist`/`fMaxDist` become `min`/`max` when above 0,
+/// else the near and far defaults.
+pub fn set_min_max(e: &mut Engine, this: Ptr, min: f32, max: f32) {
+    let same =
+        |e: &Engine, offset: u32, value: f32| f32::from_bits(field(e, this, offset)) == value;
+    if !same(e, MAX_DISTANCE, max) || !same(e, MIN_DISTANCE, min) {
+        set_field(e, this, MAX_DISTANCE, x87_quiet_bits(max.to_bits()));
+        set_field(e, this, MIN_DISTANCE, x87_quiet_bits(min.to_bits()));
+        if e.mem.u8(this.addr() + POSITION_SET) != 0 {
+            let point = [0, 4, 8].map(|word| field(e, this, POSITION + word));
+            e.vcall(this.addr(), 0x4c, &point);
+        }
+    }
+    if !e.call(IS_3D, &args![this]).bool()
+        || field(e, this, BUFFER_3D) == 0
+        || field(e, this, DIRECT_SOUND) == 0
+    {
+        return;
+    }
+    let zero = double_at(e, ZERO);
+    let far = quiet(e, FAR_DISTANCE);
+    com(e, this, BUFFER_3D, SET_MIN_DISTANCE, &[far, 0]);
+    let new_min = if f64::from(min) > zero {
+        x87_quiet_bits(min.to_bits())
+    } else {
+        quiet(e, NEAR_DISTANCE)
+    };
+    set_field(e, this, MIN_DISTANCE, new_min);
+    let far = quiet(e, FAR_DISTANCE);
+    com(e, this, BUFFER_3D, SET_MAX_DISTANCE, &[far, 0]);
+    let new_max = if f64::from(max) > zero {
+        x87_quiet_bits(max.to_bits())
+    } else {
+        quiet(e, FAR_DISTANCE)
+    };
+    set_field(e, this, MAX_DISTANCE, new_max);
+}
+
+/// One point of the attenuation curve: `log10(v / 100)` (both stored as `float`s) times the
+/// curve's scale, at the thread's precision.
+fn curve_level<R: Real>(e: &Engine, log: u32) -> f64 {
+    (R::load(log) * R::narrow(double_at(e, CURVE_SCALE))).wide()
+}
+
+// Typed from 00aeff60
+/// `SetAttenuationCurve` (slot `0x60`, five words whose low halves are read): each non-zero
+/// point `v` becomes `log10(v / 100) * -2000` truncated, a zero one 5000; the levels go to
+/// `+0x20c` to `+0x214`.
+pub fn set_attenuation_curve(e: &mut Engine, this: Ptr, a: u32, b: u32, c: u32, d: u32, f: u32) {
+    for (index, value) in [a, b, c, d, f].into_iter().enumerate() {
+        let value = value & 0xffff;
+        let level = if value != 0 {
+            let ratio = to_float(divide(f64::from(value), double_at(e, HUNDRED)));
+            let log = e.call(LOG10, &args![f64::from(ratio)]).f64();
+            let log = x87_quiet_bits(to_float(log).to_bits());
+            if float_precision() {
+                curve_level::<f32>(e, log)
+            } else {
+                curve_level::<f64>(e, log)
+            }
+        } else {
+            double_at(e, CURVE_ZERO)
+        };
+        let at = this.addr() + ATTENUATION_CURVE + 2 * index as u32;
+        e.mem.set_u16(at, fistp_chop(level) as u16);
+    }
+}
+
+/// `iModSamplesPerSecond * ratio` at the thread's precision, truncated to 64 bits.
+fn frequency<R: Real>(rate: u16, ratio: f32) -> i64 {
+    fistp_chop64((R::narrow(f64::from(rate)) * R::load(ratio.to_bits())).wide())
+}
+
+// Typed from 00af01e0
+/// `SetFrequency` (slot `0x64`): `iModSamplesPerSecond * ratio` truncated (its low word, unsigned),
+/// clamped to `[100, 200000]`, goes to the buffer's `SetFrequency` when there are a buffer and a
+/// device. Answers whether that succeeded.
+pub fn set_frequency(e: &mut Engine, this: Ptr, ratio: f32) -> u32 {
+    let rate = e.mem.u16(this.addr() + MOD_SAMPLES_PER_SECOND);
+    let product = if float_precision() {
+        frequency::<f32>(rate, ratio)
+    } else {
+        frequency::<f64>(rate, ratio)
+    };
+    let hertz = (product as u32).clamp(100, 200_000);
+    let mut result = E_FAIL;
+    if has_buffer(e, this) {
+        result = com(e, this, BUFFER, SET_FREQUENCY, &[hertz]);
+    }
+    u32::from((result as i32) >= 0)
+}
+
+// Typed from 00af0290
+/// `GetFrequency` (slot `0x68`, in `ST0`): the buffer's frequency over `iModSamplesPerSecond`,
+/// stored as a `float`; 1.0 without a buffer and a device or when the call fails.
+pub fn frequency_ratio(e: &mut Engine, this: Ptr) -> f64 {
+    let ratio = e.with_stack(4, |e, local| {
+        let hertz = local.addr();
+        if !has_buffer(e, this) || (com(e, this, BUFFER, GET_FREQUENCY, &[hertz]) as i32) < 0 {
+            return 1.0f32;
+        }
+        let value = f64::from(e.mem.u32(hertz));
+        let rate = f64::from(e.mem.u16(this.addr() + MOD_SAMPLES_PER_SECOND));
+        to_float(divide(value, rate))
+    });
+    f64::from(ratio)
+}
+
+// Typed from 00af0320
+/// `Seek` (slot `0x6c`, milliseconds). Without a buffer, or at or past the duration, prints the
+/// seek warning with both in seconds. Otherwise the position becomes
+/// `ms * _ftol2(nAvgBytesPerSec / 1000)` bytes, from the buffer's format (read into a zeroed
+/// 0x12-byte `WAVEFORMATEX`).
+pub fn seek(e: &mut Engine, this: Ptr, milliseconds: u32) {
+    let thousand = double_at(e, THOUSAND);
+    let duration = field(e, this, DURATION);
+    if field(e, this, BUFFER) == 0 || milliseconds >= duration {
+        let duration = divide(f64::from(duration as i32), thousand);
+        let position = divide(f64::from(milliseconds), thousand);
+        e.call(PRINT, &args![SEEK_WARNING, position, duration]);
+        return;
+    }
+    e.with_stack(0x14, |e, local| {
+        let format = local.addr();
+        e.call(MEMSET, &args![format, 0u32, 0x12u32]);
+        com(e, this, BUFFER, GET_FORMAT, &[format, 0x12, 0]);
+        let average = f64::from(e.mem.u32(format + 8));
+        let per_millisecond = e.call(FTOL2, &args![divide(average, thousand)]).u32();
+        com(
+            e,
+            this,
+            BUFFER,
+            SET_CURRENT_POSITION,
+            &[milliseconds.wrapping_mul(per_millisecond)],
+        );
+    });
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -462,5 +647,10 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_d4c0, stop(Ptr) -> u32),
         entry!(0x00ae_d080, play(Ptr, u32) -> u32),
         entry!(0x00ae_d660, set_volume(Ptr, f32) -> u8),
+        entry!(0x00ae_fda0, set_min_max(Ptr, f32, f32)),
+        entry!(0x00ae_ff60, set_attenuation_curve(Ptr, u32, u32, u32, u32, u32)),
+        entry!(0x00af_01e0, set_frequency(Ptr, f32) -> u32),
+        entry!(0x00af_0290, frequency_ratio(Ptr) -> f64),
+        entry!(0x00af_0320, seek(Ptr, u32)),
     ]
 }
