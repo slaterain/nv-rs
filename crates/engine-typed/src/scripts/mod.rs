@@ -33,6 +33,7 @@ use engine_core::ptr::Ptr;
 use engine_core::typed::{Family, FamilyId, Threads};
 use engine_core::{entry, AbiFn};
 
+pub mod commands;
 pub mod expression;
 pub mod numbers;
 pub mod run;
@@ -96,5 +97,122 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x005a_9290, run::set_variable(Ptr, u32, f64)),
         entry!(0x005a_90b0, run::find_action(Ptr, u32, bool) -> Ptr),
         entry!(0x005a_8e20, run::set_locals_action_flag(Ptr, u32, u32) -> bool),
+        entry!(0x005c_8450, commands::a::script_get_disposition(commands::ScriptArgs) -> bool),
+        entry!(0x005c_84b0, commands::a::fn_005c84b0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_84d0, commands::a::fn_005c84d0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_84f0, commands::a::fn_005c84f0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_8510, commands::a::script_mod_disposition(commands::ScriptArgs) -> bool),
+        entry!(0x005c_85c0, commands::a::script_get_dead_count(commands::ScriptArgs) -> bool),
+        entry!(0x005c_8620, commands::a::script_show_map(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9670, commands::a::script_set_alert_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9700, commands::a::fn_005c9700(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9720, commands::a::fn_005c9720(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9740, commands::a::fn_005c9740(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9790, commands::a::fn_005c9790(commands::ScriptArgs) -> bool),
+        entry!(0x005c_98e0, commands::a::fn_005c98e0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9980, commands::a::fn_005c9980(commands::ScriptArgs) -> bool),
+        entry!(0x005c_9a00, commands::a::script_print_hdr_param_function() -> bool),
+        entry!(0x005c_9b30, commands::a::fn_005c9b30(Ptr) -> f32),
+        entry!(0x005c_9b50, commands::a::fn_005c9b50(Ptr) -> f32),
+        entry!(0x005c_9b70, commands::a::fn_005c9b70(Ptr) -> f32),
+        entry!(0x005c_9b90, commands::a::fn_005c9b90(Ptr) -> f32),
+        entry!(0x005c_9bb0, commands::a::fn_005c9bb0(Ptr) -> f32),
+        entry!(0x005c_9bd0, commands::a::fn_005c9bd0(Ptr) -> f32),
+        entry!(0x005c_9bf0, commands::a::fn_005c9bf0(Ptr) -> f32),
+        entry!(0x005c_9c10, commands::a::fn_005c9c10(Ptr) -> f32),
+        entry!(0x005c_9c30, commands::a::fn_005c9c30(Ptr) -> f32),
+        entry!(0x005c_9c50, commands::a::fn_005c9c50(Ptr) -> f32),
+        entry!(0x005c_9c70, commands::a::fn_005c9c70(Ptr) -> f32),
+        entry!(0x005c_9c90, commands::a::fn_005c9c90(Ptr) -> f32),
+        entry!(0x005c_9cb0, commands::a::fn_005c9cb0(Ptr) -> f32),
+        entry!(0x005c_9cd0, commands::a::fn_005c9cd0(Ptr) -> f32),
+        entry!(0x005c_9cf0, commands::a::fn_005c9cf0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_a4f0, commands::a::fn_005ca4f0(Ptr) -> bool),
+        entry!(0x005c_ad20, commands::b::fn_005cad20(commands::ScriptArgs) -> bool),
+        entry!(0x005c_ae30, commands::b::fn_005cae30(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_af40,
+            commands::b::script_get_player_controls_disabled_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_b050, commands::b::script_get_heading_angle_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b0c0, commands::b::script_pick_idle_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b2d0, commands::b::script_play_idle_function(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_b580,
+            commands::b::script_play_vats_cameras_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_b660, commands::b::fn_005cb660(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_b690,
+            commands::b::script_is_weapon_in_list_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_b6f0, commands::b::fn_005cb6f0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b720, commands::b::fn_005cb720(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b750, commands::b::fn_005cb750(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b780, commands::b::fn_005cb780(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b7b0, commands::b::fn_005cb7b0(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_b7e0,
+            commands::b::script_is_weapon_skill_type_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_b850, commands::b::fn_005cb850(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b880, commands::b::fn_005cb880(commands::ScriptArgs) -> bool),
+        entry!(0x005c_b8b0, commands::b::fn_005cb8b0(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_b8e0,
+            commands::b::script_show_quest_targets_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_bb50, commands::c::fn_005cbb50(Ptr) -> u32),
+        entry!(0x005c_bb70, commands::c::fn_005cbb70(Ptr) -> u32),
+        entry!(0x005c_bbb0, commands::c::fn_005cbbb0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_bd90, commands::c::fn_005cbd90(u32, u32, u32) -> u32),
+        entry!(0x005c_bdb0, commands::c::fn_005cbdb0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_bf80, commands::c::script_lock_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c120, commands::c::script_unlock_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c240, commands::c::fn_005cc240(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c2f0, commands::c::script_get_crime_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c370, commands::c::fn_005cc370(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c3a0, commands::c::fn_005cc3a0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c3d0, commands::c::fn_005cc3d0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c400, commands::c::fn_005cc400(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c430, commands::c::fn_005cc430(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c460, commands::c::fn_005cc460(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c490, commands::c::fn_005cc490(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c4c0, commands::c::fn_005cc4c0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c4f0, commands::c::fn_005cc4f0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c7a0, commands::c::fn_005cc7a0(Ptr, u8)),
+        entry!(0x005c_c7c0, commands::c::fn_005cc7c0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c910, commands::c::fn_005cc910(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c940, commands::c::fn_005cc940(commands::ScriptArgs) -> bool),
+        entry!(0x005c_c970, commands::c::script_add_flames_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_ca50, commands::c::script_remove_flames_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_caf0, commands::c::fn_005ccaf0(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_cb20,
+            commands::c::script_move_to_function_base(Ptr, Ptr, f32, f32, f32)
+        ),
+        entry!(0x005c_cf50, commands::c::script_move_to_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d0e0, commands::c::fn_005cd0e0(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_d330,
+            commands::c::script_move_to_quest_target_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(
+            0x005c_d440,
+            commands::c::script_get_is_current_package_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_d4b0, commands::c::fn_005cd4b0(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d570, commands::c::fn_005cd570(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d590, commands::c::fn_005cd590(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d5b0, commands::c::script_wake_up_pc_function(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d630, commands::c::fn_005cd630(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d650, commands::c::fn_005cd650(commands::ScriptArgs) -> bool),
+        entry!(
+            0x005c_d750,
+            commands::c::script_select_player_spell_function(commands::ScriptArgs) -> bool
+        ),
+        entry!(0x005c_d870, commands::c::fn_005cd870(commands::ScriptArgs) -> bool),
+        entry!(0x005c_d8f0, commands::c::fn_005cd8f0(Ptr, u8)),
+        entry!(0x005c_d910, commands::c::fn_005cd910(commands::ScriptArgs) -> bool),
     ]
 }
