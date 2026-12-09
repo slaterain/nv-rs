@@ -874,3 +874,50 @@ fn game_sound_00aeae10() {
     .run()
     .assert_same();
 }
+
+#[test]
+fn game_sound_00af0400() {
+    Diff::new(entry!(
+        0x00af0400,
+        game_sound::sound::io_procedure(u32, u32, u32, u32) -> u32
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3, 4, 5]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 0x10, 0xffff_ffff]),
+    ])
+    .setup(|e, case| {
+        world(e);
+        e.map(0x010a_2000, 0x2000);
+        for (i, mode) in [7u32, 8, 9].iter().enumerate() {
+            e.mem.set_u32(0x010a_2480 + 4 * i as u32, *mode);
+        }
+        let info = PAGE + 0x1600;
+        let file = PAGE + 0x1700;
+        e.mem.set_u32(file, VTABLE);
+        e.mem.set_u32(file + 4, 0x40);
+        e.mem.set_u32(file + 8, STUBS + 0x200);
+        e.mem.set_u8(file + 0x2c, (case.word(2) & 1) as u8);
+        e.mem.set_u32(file + 0x38, case.word(3));
+        e.mem.set_u32(file + 0x150, 0x777);
+        e.mem.set_u32(info + 0x2c, 0x10);
+        if case.word(2) != 0 {
+            e.mem.set_u32(info + 0x30, file);
+        }
+        e.mem
+            .set_u32(ANSWERS + 0x48, if case.word(2) != 0 { file } else { 0 });
+        e.register(0x00af_df20, |e, _| ret(e.mem.u32(ANSWERS + 0x48)));
+        e.register(STUBS + 0x200, |_, a| ret(a[2] / 2));
+        e.register(STUBS, |_, _| ret(0));
+        e.register(STUBS + 0x14, |e, a| {
+            e.mem.set_u32(a[0] + 0x38, a[1]);
+            ret(0)
+        });
+        e.register(0x005b_5e40, |_, _| ret(0));
+        vec![info, case.word(0), DATA + 0x100, case.word(1)]
+    })
+    .run()
+    .assert_same();
+}

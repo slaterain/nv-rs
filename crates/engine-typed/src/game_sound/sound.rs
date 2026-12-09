@@ -69,6 +69,11 @@ const ALLOCATE: u32 = 0x00aa_3e40;
 const STRLEN: u32 = 0x00ec_6130;
 const STRCPY_S: u32 = 0x00ec_65a6;
 const START_POSITION: u32 = 0x011f_426c;
+/// `FileFinder::GetFile_ov2` (name, 0, 0x4000, 8), the close warning, and the table of `fseek`
+/// origins the I/O procedure maps to the file's seek modes.
+const GET_FILE: u32 = 0x00af_df20;
+const CLOSE_WARNING: u32 = 0x010a_3eb0;
+const SEEK_MODES: u32 = 0x010a_2480;
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -906,6 +911,75 @@ pub fn construct(e: &mut Engine, this: Ptr) -> Ptr {
     this
 }
 
+/// A file's position: `+0x38`, or `+0x150` when that is -1.
+fn file_position(e: &Engine, file: u32) -> u32 {
+    match e.mem.u32(file + 0x38) {
+        u32::MAX => e.mem.u32(file + 0x150),
+        position => position,
+    }
+}
+
+// Typed from 00af0400
+/// The WinMM I/O procedure over the game's file system (`stdcall`: `MMIOINFO`, message, two
+/// words). `adwInfo[0]` (`+0x30`) holds the file and `lDiskOffset` (`+0x2c`) the position.
+/// `MMIOM_OPEN` finds the file by name (0x101 when missing or not open, deleting it);
+/// `MMIOM_CLOSE` deletes it (0x104, with a warning, without one); `MMIOM_READ` reads through the
+/// file's read function and moves both positions on by what it read, the answer (0x105 without
+/// a file); `MMIOM_SEEK` seeks the file with the mode for the origin (0x107 without a file) and
+/// keeps its position. `MMIOM_WRITE` and anything else answer 0x10c.
+pub fn io_procedure(e: &mut Engine, info: u32, message: u32, first: u32, second: u32) -> u32 {
+    match message {
+        3 => {
+            let file = e.call(GET_FILE, &args![first, 0u32, 0x4000u32, 8u32]).u32();
+            if file == 0 || e.mem.u8(file + 0x2c) == 0 {
+                if file != 0 {
+                    e.vcall(file, 0, &[1]);
+                }
+                return 0x101;
+            }
+            e.mem.set_u32(info + 0x2c, 0);
+            e.mem.set_u32(info + 0x30, file);
+            0
+        }
+        4 => {
+            let file = e.mem.u32(info + 0x30);
+            if file == 0 {
+                e.call(PRINT, &args![CLOSE_WARNING]);
+                return 0x104;
+            }
+            e.vcall(file, 0, &[1]);
+            0
+        }
+        0 => {
+            let file = e.mem.u32(info + 0x30);
+            if file == 0 {
+                return 0x105;
+            }
+            let result = read_callback(e, first, second, 1, file);
+            let offset = e.mem.u32(info + 0x2c);
+            e.mem.set_u32(info + 0x2c, offset.wrapping_add(result));
+            result
+        }
+        2 => {
+            let index = match second {
+                0 => 0,
+                2 => 2,
+                _ => 1,
+            };
+            let mode = e.mem.u32(SEEK_MODES + 4 * index);
+            let file = e.mem.u32(info + 0x30);
+            if file == 0 {
+                return 0x107;
+            }
+            e.vcall(file, 0x14, &[first, mode]);
+            let position = file_position(e, file);
+            e.mem.set_u32(info + 0x2c, position);
+            0
+        }
+        _ => 0x10c,
+    }
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -936,5 +1010,6 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00af_2290, tell_callback(u32) -> u32),
         entry!(0x00ae_ac20, construct_named(Ptr, u32) -> Ptr),
         entry!(0x00ae_ae10, construct(Ptr) -> Ptr),
+        entry!(0x00af_0400, io_procedure(u32, u32, u32, u32) -> u32),
     ]
 }
