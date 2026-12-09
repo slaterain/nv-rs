@@ -112,6 +112,7 @@ pub mod run_009ba550;
 pub mod run_009baee0;
 pub mod run_009bb940;
 pub mod run_009c6380;
+pub mod run_009c6490;
 pub mod run_009ca4a0;
 pub mod run_009cbad0;
 pub mod run_009cc0c0;
@@ -638,6 +639,11 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x009a_ba90, run_009ab9c0::scale_geometry(Ptr, u32, f32)),
         entry!(0x009a_bd00, run_009ab9c0::fit_tree(Ptr, u32, f32, f32)),
         entry!(0x009a_be40, run_009ab9c0::mark_changed(Ptr, u32)),
+        entry!(0x009c_6490, run_009c6490::contact_listener(Ptr, u32, u32)),
+        entry!(0x009c_69e0, run_009c6490::reference_of_collidable(u32) -> u32),
+        entry!(0x009c_6a20, run_009c6490::thunk_009c6a20(Ptr, u32) -> u32),
+        entry!(0x009c_6a30, run_009c6490::construct(Ptr) -> Ptr),
+        entry!(0x009c_6b30, run_009c6490::destruct(Ptr)),
         entry!(0x009c_6380, run_009c6380::find_first_blast_node(Ptr, u32, u32) -> bool),
         entry!(0x009c_a4a0, run_009ca4a0::construct(Ptr) -> Ptr),
         entry!(0x009c_a4c0, run_009ca4a0::destruct(Ptr)),
