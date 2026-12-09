@@ -132,6 +132,7 @@ pub mod cells;
 pub mod changes;
 pub mod controls;
 pub mod frame;
+pub mod grid_array;
 pub mod image_space;
 pub mod player;
 pub mod player_steps;
@@ -190,6 +191,13 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x0045_0ff0, cells::cell_is_loaded(u32) -> bool),
         entry!(0x0054_1ac0, cells::cell_lock_enter(u32)),
         entry!(0x0054_1ae0, cells::cell_lock_leave(u32)),
+        entry!(0x004b_9e20, grid_array::grid_array_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x004b_9e50, grid_array::grid_array_destructor_body(u32)),
+        entry!(0x004b_9e70, grid_array::grid_array_init(u32)),
+        entry!(0x004b_9e90, grid_array::grid_array_detach_all_call(u32)),
+        entry!(0x004b_9eb0, grid_array::grid_array_detach_all(u32)),
+        entry!(0x004b_9f10, grid_array::grid_array_set_center(u32, i32, i32) -> bool),
+        entry!(0x004b_9f70, grid_array::grid_array_shift(u32, i32, i32)),
         entry!(0x0086_f940, frame::update_player(u32)),
         entry!(0x0086_fba0, frame::set_attaching(u8)),
         entry!(0x0086_fbb0, frame::set_acoustic_space(u32)),
