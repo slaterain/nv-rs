@@ -288,7 +288,6 @@ fn particle_meshes_update_world_data() {
     .inputs(&[Input::F32, Input::Flag])
     .setup(|e, c| {
         e.register(AV_UPDATE_WORLD, |_, _| Ret::default());
-        e.register(MODEL_DATA_00A98C90, |_, _| Ret::default());
         e.register(AV_UPDATE_PROPERTIES, |_, _| Ret::default());
         e.register(FN_00A29680, |_, _| Ret::default());
         let (meshes, model, _) = world(e);
@@ -401,7 +400,7 @@ fn particle_meshes_get_viewer_strings() {
     .control_words(&[MAIN_THREAD])
     .inputs(&[Input::Of(&[0, 1])])
     .setup(|e, c| {
-        e.map(0x011f_5000, 0x2000);
+        e.map(0x011f_4000, 0x3000);
         e.mem.set_u32(MESH_RTTI, 0x0abc_0000);
         e.register(0x00a8_0e70, |_, _| Ret::default());
         e.register(VIEWER_NAME, |_, _| 0x61u32.into_ret());

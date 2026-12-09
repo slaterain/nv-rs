@@ -9,8 +9,12 @@ use engine as _;
 mod palette;
 #[path = "typed_nimain/particle_meshes.rs"]
 mod particle_meshes;
+#[path = "typed_nimain/particle_meshes_data.rs"]
+mod particle_meshes_data;
 #[path = "typed_nimain/particles.rs"]
 mod particles;
+#[path = "typed_nimain/particles_data.rs"]
+mod particles_data;
 #[path = "typed_nimain/pixel_data_xenon.rs"]
 mod pixel_data_xenon;
 #[path = "typed_nimain/pixel_format.rs"]
