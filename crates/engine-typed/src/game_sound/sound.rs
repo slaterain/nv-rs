@@ -7,6 +7,7 @@
 use super::FAMILY;
 use crate::native::{float_precision, round_to_24_bits, to_float, Real};
 use engine_core::ptr::Ptr;
+use engine_core::typed::leaf;
 use engine_core::x87::{fistp_chop, fistp_chop64, x87_quiet_bits};
 use engine_core::{args, entry, typed_call, AbiFn, Engine};
 
@@ -88,6 +89,20 @@ const OV_PCM_TOTAL: u32 = 0x00ee_81ec;
 const OGG: u32 = 0x010a_3dbc;
 const MP3: u32 = 0x0103_3ad8;
 const WAV: u32 = 0x0107_ce2c;
+/// The point helpers: `a - b` into a result (`0043_9ef0`), its length (`0045_7990`), `v * s`
+/// (`004a_3760`) and `a + b` (`0043_9e90`); and `fabs` (CRT).
+const POINT_SUBTRACT: u32 = 0x0043_9ef0;
+const POINT_LENGTH: u32 = 0x0045_7990;
+const POINT_SCALE: u32 = 0x004a_3760;
+const POINT_ADD: u32 = 0x0043_9e90;
+const FABS: u32 = 0x00ec_6cde;
+/// Game units to DirectSound's; how much farther than `fMaxDist` `UpdateEmitterPosition` still
+/// uses the curve (1.1 as a `float`); the narrowest range with a curve (10); and the quarter
+/// points of the range (0.25, 0.5, 0.75). All `double`s.
+const UNIT_SCALE: u32 = 0x010a_3be8;
+const NEAR_ONLY_LIMIT: u32 = 0x0102_90f8;
+const NARROWEST_RANGE: u32 = 0x0102_0758;
+const QUARTERS: [u32; 3] = [0x0102_90b0, 0x0101_1588, 0x0101_de30];
 /// `E_FAIL`.
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -101,6 +116,9 @@ const DISTANCE_ATTENUATION: u32 = 0x1e;
 const FADER_ATTENUATION: u32 = 0x20;
 const CURRENT_VOLUME: u32 = 0x24;
 const DURATION: u32 = 0x14;
+/// How far the listener is (`+0x150`), and a beam's far end (`vBeamEnd`, `+0x17c`).
+const DISTANCE_TO_LISTENER: u32 = 0x150;
+const BEAM_END: u32 = 0x17c;
 /// `pFilename` (0x104 bytes).
 const FILENAME: u32 = 0x36;
 const MAX_DISTANCE: u32 = 0x13c;
@@ -1074,6 +1092,288 @@ pub fn open_reader(e: &mut Engine, this: Ptr, name: u32) -> u8 {
     })
 }
 
+/// Whether the audio manager has a listener (`+0x10`).
+fn listener_present(e: &Engine) -> bool {
+    let manager = e.mem.u32(AUDIO_MANAGER);
+    e.mem.u32(manager.wrapping_add(0x10)) != 0
+}
+
+/// The listener's point (its slot `0xc`).
+fn listener_point(e: &mut Engine) -> u32 {
+    let manager = e.mem.u32(AUDIO_MANAGER);
+    let listener = e.mem.u32(manager.wrapping_add(0x10));
+    e.vcall(listener, 0xc, &[]).u32()
+}
+
+/// The listener's position, as three words.
+fn listener_position(e: &mut Engine) -> [u32; 3] {
+    let point = listener_point(e);
+    [0, 4, 8].map(|word| e.mem.u32(point + word))
+}
+
+/// Whether the sound follows a beam (type bit 0x10000000 and state bit 0x8000).
+fn is_beam(e: &Engine, this: Ptr) -> bool {
+    field(e, this, SOUND_TYPE_FLAGS) & 0x1000_0000 != 0 && state(e, this) & 0x8000 != 0
+}
+
+/// The length of the point `from - to`, stored as a `float`; `scratch` holds the difference.
+fn distance_between(e: &mut Engine, from: u32, scratch: u32, to: u32) -> u32 {
+    let difference = e.call(POINT_SUBTRACT, &args![from, scratch, to]).u32();
+    to_float(e.call(POINT_LENGTH, &args![difference]).f64()).to_bits()
+}
+
+/// `SetPosition` (slot `0x4c`) on the 3D buffer at `this + offset`: the point's axes scaled
+/// to DirectSound's units (each stored as a `float`) in the order `x`, `z`, `y`, deferred.
+fn set_3d_position<R: Real>(e: &mut Engine, this: Ptr, offset: u32, point: [u32; 3]) {
+    let scale = R::narrow(double_at(e, UNIT_SCALE));
+    let [x, y, z] = point.map(|axis| (R::load(axis) * scale).store());
+    com(e, this, offset, 0x4c, &[x, z, y, 1]);
+}
+
+/// [`set_3d_position`] on the 3D buffer and, when there is one, on `+0x1d8`.
+fn place_3d_buffers<R: Real>(e: &mut Engine, this: Ptr, point: [u32; 3]) {
+    set_3d_position::<R>(e, this, BUFFER_3D, point);
+    if field(e, this, BUFFER_1D8) != 0 {
+        set_3d_position::<R>(e, this, BUFFER_1D8, point);
+    }
+}
+
+/// The point of the beam (the position to `vBeamEnd`) closest to the listener: the position
+/// when the listener is not ahead of it, the end when at or past it, else the projection.
+fn beam_point<R: Real>(e: &mut Engine, this: Ptr) -> [u32; 3] {
+    let base = this.addr();
+    e.with_stack(0x48, |e, locals| {
+        let heard = locals.addr();
+        let direction = heard + 0xc;
+        let relative = heard + 0x18;
+        let scratch = heard + 0x24;
+        let product = heard + 0x30;
+        let projected = heard + 0x3c;
+        let listener = listener_position(e);
+        for (word, value) in [0, 4, 8].into_iter().zip(listener) {
+            e.mem.set_u32(heard + word, value);
+        }
+        for (into, from) in [(direction, base + BEAM_END), (relative, heard)] {
+            let result = e
+                .call(POINT_SUBTRACT, &args![from, scratch, base + POSITION])
+                .u32();
+            for word in [0, 4, 8] {
+                let value = e.mem.u32(result + word);
+                e.mem.set_u32(into + word, value);
+            }
+        }
+        let along = typed_call!(
+            leaf::FAMILY,
+            0x004b_6190,
+            leaf::point3_dot(e, relative, direction)
+        );
+        if f64::from(along) <= double_at(e, ZERO) {
+            return [0, 4, 8].map(|word| field(e, this, POSITION + word));
+        }
+        let length = typed_call!(
+            leaf::FAMILY,
+            0x004b_6190,
+            leaf::point3_dot(e, direction, direction)
+        );
+        if along >= length {
+            return [0, 4, 8].map(|word| field(e, this, BEAM_END + word));
+        }
+        let fraction = (R::load(along.to_bits()) / R::load(length.to_bits())).store();
+        let scaled = e
+            .call(
+                POINT_SCALE,
+                &args![product, x87_quiet_bits(fraction), direction],
+            )
+            .u32();
+        let sum = e
+            .call(POINT_ADD, &args![base + POSITION, projected, scaled])
+            .u32();
+        [0, 4, 8].map(|word| e.mem.u32(sum + word))
+    })
+}
+
+/// The distance attenuation for the listener at `distance`: 10000 outside `fMaxDist`; when
+/// the range is wider than 10 (and, for `near_only`, the listener nearer than 1.1 times
+/// `fMaxDist`), interpolated over the attenuation curve between the range's quarter points
+/// (truncated), else 0.
+fn distance_attenuation<R: Real>(e: &mut Engine, this: Ptr, distance: u32, near_only: bool) -> u16 {
+    let max = R::load(field(e, this, MAX_DISTANCE));
+    let min = R::load(field(e, this, MIN_DISTANCE));
+    let range = (max - min).store();
+    let absolute = to_float(e.call(FABS, &args![R::load(range).wide()]).f64());
+    let d = R::load(distance);
+    let inside = !(max <= d);
+    let far = near_only && !(d < max * R::narrow(double_at(e, NEAR_ONLY_LIMIT)));
+    if !(f64::from(absolute) > double_at(e, NARROWEST_RANGE)) || far {
+        return if inside { 0 } else { 10000 };
+    }
+    if !inside {
+        return 10000;
+    }
+    let [first, second, third] = QUARTERS
+        .map(|factor| R::load(((max - min) * R::narrow(double_at(e, factor)) + min).store()));
+    let zero = double_at(e, ZERO);
+    let base = this.addr() + ATTENUATION_CURVE;
+    // From the top: the band (lower, upper) and the curve points it lies between.
+    let bands = [
+        (third, max, 3),
+        (second, third, 2),
+        (first, second, 1),
+        (min, first, 0),
+    ];
+    for (lower, upper, point) in bands {
+        if !(lower < d) || !((upper - lower).wide() > zero) {
+            continue;
+        }
+        let ratio = (d - lower) / (upper - lower);
+        let start = i32::from(e.mem.u16(base + 2 * point));
+        let difference = i32::from(e.mem.u16(base + 2 * point + 2)) - start;
+        let level = ratio * R::narrow(f64::from(difference)) + R::narrow(f64::from(start));
+        return fistp_chop(level.wide()) as u16;
+    }
+    0
+}
+
+/// Stores the distance attenuation (`+0x1e`) for `distance` and applies the volume (slot `0x3c`).
+fn attenuate_for(e: &mut Engine, this: Ptr, distance: u32, near_only: bool) {
+    let level = if float_precision() {
+        distance_attenuation::<f32>(e, this, distance, near_only)
+    } else {
+        distance_attenuation::<f64>(e, this, distance, near_only)
+    };
+    e.mem.set_u16(this.addr() + DISTANCE_ATTENUATION, level);
+    apply_volume(e, this);
+}
+
+/// Applies the current volume again (slot `0x3c`).
+fn apply_volume(e: &mut Engine, this: Ptr) {
+    let volume = quiet(e, this.addr() + CURRENT_VOLUME);
+    e.vcall(this.addr(), 0x3c, &[volume]);
+}
+
+// Typed from 00aef090
+/// `SetEmitterPosition` (slot `0x50`, three `float`s), for a 3D sound with a device. With a
+/// listener, a sound with type bit 0x40000 takes the listener's position, and a position that
+/// differs from the stored one (a NaN differs) is stored. The sound is marked placed. The 3D
+/// buffers get the position when it moved and the sound is no beam; a beam sound with a listener
+/// gets its beam's point closest to the listener. The distance to the listener (`+0x150`) is
+/// measured again (from that point for a beam), the distance attenuation set and the volume
+/// applied once more.
+pub fn place(e: &mut Engine, this: Ptr, x: f32, y: f32, z: f32) {
+    if float_precision() {
+        place_at::<f32>(e, this, [x, y, z]);
+    } else {
+        place_at::<f64>(e, this, [x, y, z]);
+    }
+}
+
+fn place_at<R: Real>(e: &mut Engine, this: Ptr, at: [f32; 3]) {
+    let start = [0, 4, 8].map(|word| e.mem.u32(START_POSITION + word));
+    let mut point = start;
+    let mut listener = start;
+    let mut changed = false;
+    if !is_3d(e, this) || field(e, this, DIRECT_SOUND) == 0 {
+        return;
+    }
+    let mut position = at.map(f32::to_bits);
+    if listener_present(e) {
+        listener = listener_position(e);
+        if field(e, this, SOUND_TYPE_FLAGS) & 0x4_0000 != 0 {
+            position = listener.map(x87_quiet_bits);
+        }
+        let differs = [0, 4, 8].into_iter().zip(position).any(|(word, value)| {
+            f32::from_bits(value) != f32::from_bits(field(e, this, POSITION + word))
+        });
+        if differs {
+            for (word, value) in [0, 4, 8].into_iter().zip(position) {
+                set_field(e, this, POSITION + word, x87_quiet_bits(value));
+            }
+            changed = true;
+        }
+    }
+    e.mem.set_u8(this.addr() + POSITION_SET, 1);
+    if field(e, this, BUFFER_3D) != 0 {
+        if !is_beam(e, this) && changed {
+            place_3d_buffers::<R>(e, this, position);
+        } else if listener_present(e) && is_beam(e, this) {
+            point = beam_point::<R>(e, this);
+            place_3d_buffers::<R>(e, this, point);
+        }
+    }
+    let distance = e.with_stack(0x20, |e, locals| {
+        let start = locals.addr();
+        let scratch = start + 0xc;
+        for (word, value) in [0, 4, 8].into_iter().zip(listener) {
+            e.mem.set_u32(start + word, value);
+        }
+        let length = distance_between(e, start, scratch, this.addr() + POSITION);
+        set_field(e, this, DISTANCE_TO_LISTENER, x87_quiet_bits(length));
+        let mut distance = quiet(e, this.addr() + DISTANCE_TO_LISTENER);
+        if is_beam(e, this) && listener_present(e) {
+            let heard = listener_point(e);
+            for (word, value) in [0, 4, 8].into_iter().zip(point) {
+                e.mem.set_u32(start + word, value);
+            }
+            distance = distance_between(e, start, scratch, heard);
+        }
+        distance
+    });
+    attenuate_for(e, this, distance, false);
+    apply_volume(e, this);
+}
+
+// Typed from 00aed990
+/// `UpdateEmitterPosition` (slot `0x40`), for a 3D sound with a listener. A sound with type bit
+/// 0x40000 puts its 3D buffers at the listener's position; a beam sound at its beam's point
+/// closest to the listener. The distance to the listener is measured again (from that point for
+/// a beam, else from the position), the distance attenuation set (the curve only while the
+/// listener is nearer than 1.1 times `fMaxDist`) and the volume applied once more.
+pub fn update_position(e: &mut Engine, this: Ptr) {
+    if float_precision() {
+        update_position_at::<f32>(e, this);
+    } else {
+        update_position_at::<f64>(e, this);
+    }
+}
+
+fn update_position_at<R: Real>(e: &mut Engine, this: Ptr) {
+    let mut point = [0, 4, 8].map(|word| e.mem.u32(START_POSITION + word));
+    if !is_3d(e, this) || !listener_present(e) {
+        return;
+    }
+    if field(e, this, SOUND_TYPE_FLAGS) & 0x4_0000 != 0 {
+        let position = listener_position(e).map(x87_quiet_bits);
+        if field(e, this, BUFFER_3D) != 0 {
+            place_3d_buffers::<R>(e, this, position);
+        }
+    } else if is_beam(e, this) {
+        point = beam_point::<R>(e, this);
+        if field(e, this, BUFFER_3D) != 0 {
+            place_3d_buffers::<R>(e, this, point);
+        }
+    }
+    let mut distance = quiet(e, this.addr() + DISTANCE_TO_LISTENER);
+    let beam = is_beam(e, this) && listener_present(e);
+    if beam || listener_present(e) {
+        distance = e.with_stack(0x18, |e, locals| {
+            let start = locals.addr();
+            let heard = listener_point(e);
+            let from = if beam {
+                for (word, value) in [0, 4, 8].into_iter().zip(point) {
+                    e.mem.set_u32(start + word, value);
+                }
+                start
+            } else {
+                this.addr() + POSITION
+            };
+            distance_between(e, from, start + 0xc, heard)
+        });
+        set_field(e, this, DISTANCE_TO_LISTENER, x87_quiet_bits(distance));
+    }
+    attenuate_for(e, this, distance, true);
+    apply_volume(e, this);
+}
+
 /// The functions typed so far, by exe address.
 #[rustfmt::skip]
 pub fn funcs() -> Vec<(u32, AbiFn)> {
@@ -1106,5 +1406,7 @@ pub fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00ae_ae10, construct(Ptr) -> Ptr),
         entry!(0x00af_0400, io_procedure(u32, u32, u32, u32) -> u32),
         entry!(0x00af_1e00, open_reader(Ptr, u32) -> u8),
+        entry!(0x00ae_f090, place(Ptr, f32, f32, f32)),
+        entry!(0x00ae_d990, update_position(Ptr)),
     ]
 }

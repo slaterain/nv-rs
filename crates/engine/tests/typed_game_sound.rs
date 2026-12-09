@@ -983,3 +983,163 @@ fn game_sound_00af1e00() {
     .run()
     .assert_same();
 }
+
+/// Three `float`s at `at`.
+fn point_at(e: &Engine, at: u32) -> [f32; 3] {
+    [0, 4, 8].map(|word| f32::from_bits(e.mem.u32(at + word)))
+}
+
+fn set_point(e: &mut Engine, at: u32, point: [f32; 3]) {
+    for (word, value) in [0, 4, 8].into_iter().zip(point) {
+        e.mem.set_u32(at + word, value.to_bits());
+    }
+}
+
+fn st0(value: f64) -> Ret {
+    Ret {
+        st0: value,
+        ..Ret::default()
+    }
+}
+
+/// The listener (its slot `0xc` hands out its point) and the point helpers, `fabs`, the 3D
+/// tests and the constants of the 3D placement. `mode`: bit 0 a 3D sound, 1 a listener, 2 type
+/// bit 0x40000, 3 a beam, 4 the buffer at `+0x1d8`, 5 a device; `listener` picks its point and
+/// `range` the distances `[fMaxDist, fMinDist]`.
+fn placement(e: &mut Engine, mode: u32, listener: u32, range: u32) {
+    world(e);
+    sound_constants(e);
+    e.map(0x0101_1000, 0x1000);
+    e.map(0x0102_9000, 0x1000);
+    e.map(0x011f_4000, 0x1000);
+    for (at, value) in [
+        (0x0102_90f8u32, f64::from(1.1f32)),
+        (0x0102_0758, 10.0),
+        (0x0102_90b0, 0.25),
+        (0x0101_1588, 0.5),
+        (0x0101_de30, 0.75),
+        (0x010a_3be8, 0.014_287_755_824_625_492),
+    ] {
+        e.mem.set_u64(at, value.to_bits());
+    }
+    set_point(e, 0x011f_426c, [-1.0, -2.0, -3.0]);
+    let listener_object = PAGE + 0x1300;
+    let heard = PAGE + 0x1340;
+    e.mem.set_u32(listener_object, VTABLE);
+    if mode & 2 != 0 {
+        e.mem.set_u32(MANAGER + 0x10, listener_object);
+    }
+    let points = [[0.0, 0.0, 0.0], [500.0, 100.0, -20.0], [1200.0, 0.0, 0.0]];
+    set_point(e, heard, points[listener as usize]);
+    e.mem.set_u32(ANSWERS + 0x64, heard);
+    e.register(STUBS + 0xc, |e, _| ret(e.mem.u32(ANSWERS + 0x64)));
+    e.mem.set_u32(SOUND, VTABLE);
+    e.mem.set_u32(ANSWERS + 0x60, mode & 1);
+    e.register(0x00ae_9cf0, |e, _| ret(e.mem.u32(ANSWERS + 0x60)));
+    e.register(0x00ae_9d10, |_, _| ret(0));
+    e.register(STUBS + 0x3c, |_, _| ret(0));
+    let mut kind = 0;
+    if mode & 4 != 0 {
+        kind |= 0x4_0000;
+    }
+    if mode & 8 != 0 {
+        kind |= 0x1000_0000;
+        e.mem.set_u32(SOUND + 0x10, 0x8000);
+    }
+    e.mem.set_u32(SOUND + 8, kind);
+    e.mem.set_u32(SOUND + 0x1d4, BUFFER);
+    if mode & 0x10 != 0 {
+        e.mem.set_u32(SOUND + 0x1d8, SECOND_BUFFER);
+    }
+    if mode & 0x20 != 0 {
+        e.mem.set_u32(SOUND + 0x198, DEVICE);
+    }
+    let ranges = [(1000.0f32, 0.0f32), (1000.0, 995.0), (f32::NAN, 0.0)];
+    let (max, min) = ranges[range as usize];
+    e.mem.set_u32(SOUND + 0x13c, max.to_bits());
+    e.mem.set_u32(SOUND + 0x140, min.to_bits());
+    for (i, level) in [0u16, 600, 1400, 2600, 5000].into_iter().enumerate() {
+        e.mem.set_u16(SOUND + 0x20c + 2 * i as u32, level);
+    }
+    set_point(e, SOUND + 0x218, [1.0, 2.0, 3.0]);
+    set_point(e, SOUND + 0x17c, [2000.0, 0.0, 0.0]);
+    e.mem.set_u32(SOUND + 0x150, 77.0f32.to_bits());
+    e.mem.set_u32(SOUND + 0x24, 0.5f32.to_bits());
+    e.register(0x0043_9ef0, |e, a| {
+        let (p, q) = (point_at(e, a[0]), point_at(e, a[2]));
+        set_point(e, a[1], [p[0] - q[0], p[1] - q[1], p[2] - q[2]]);
+        ret(a[1])
+    });
+    e.register(0x0045_7990, |e, a| {
+        let p = point_at(e, a[0]).map(f64::from);
+        st0((p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt())
+    });
+    e.register(0x004a_3760, |e, a| {
+        let s = f32::from_bits(a[1]);
+        let v = point_at(e, a[2]);
+        set_point(e, a[0], v.map(|x| x * s));
+        ret(a[0])
+    });
+    e.register(0x0043_9e90, |e, a| {
+        let (p, q) = (point_at(e, a[0]), point_at(e, a[2]));
+        set_point(e, a[1], [p[0] + q[0], p[1] + q[1], p[2] + q[2]]);
+        ret(a[1])
+    });
+    e.register(0x00ec_6cde, |_, a| {
+        st0(f64::from_bits(u64::from(a[0]) | (u64::from(a[1]) << 32)).abs())
+    });
+}
+
+/// The modes worth a run (see [`placement`]).
+const MODES: &[u32] = &[
+    0, 0x20, 0x21, 0x22, 0x23, 0x03, 0x27, 0x2b, 0x3b, 0x33, 0x3f,
+];
+const AXIS: &[u32] = &[
+    0,
+    0x4396_0000, // 300
+    0x4448_0000, // 800
+    0x44bb_8000, // 1500
+    0x7fc0_0000, // NaN
+];
+
+#[test]
+fn game_sound_00aef090() {
+    Diff::new(entry!(
+        0x00aef090,
+        game_sound::sound::place(Ptr, f32, f32, f32)
+    ))
+    .family(&game_sound::GAME_SOUND)
+    .family(&engine_core::typed::leaf::LEAVES)
+    .inputs(&[
+        Input::Of(MODES),
+        Input::Of(AXIS),
+        Input::Of(&[0, 1, 2]),
+        Input::Of(&[0, 1, 2]),
+    ])
+    .setup(|e, case| {
+        placement(e, case.word(0), case.word(2), case.word(3));
+        vec![SOUND, case.word(1), 0x4120_0000, 0]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn game_sound_00aed990() {
+    Diff::new(entry!(0x00aed990, game_sound::sound::update_position(Ptr)))
+        .family(&game_sound::GAME_SOUND)
+        .family(&engine_core::typed::leaf::LEAVES)
+        .inputs(&[
+            Input::Of(MODES),
+            Input::Of(AXIS),
+            Input::Of(&[0, 1, 2]),
+            Input::Of(&[0, 1, 2]),
+        ])
+        .setup(|e, case| {
+            placement(e, case.word(0), case.word(2), case.word(3));
+            e.mem.set_u32(SOUND + 0x218, case.word(1));
+            vec![SOUND]
+        })
+        .run()
+        .assert_same();
+}
