@@ -299,7 +299,7 @@ pub fn special_idle_replace(
 }
 
 // Typed from 00498170
-/// `Animation::SpecialIdleReplace_ov2` (Xbox PDB): when the queued idle (+0x124) is loaded
+/// `Animation::SpecialIdleReplace_ov2` (Xbox PDB): when the queued idle (+0x128) is loaded
 /// (state 1), adds its KF model to the animation (`AddAnimation(model, 0)`); if that worked,
 /// drops the queued idle and answers true, otherwise false.
 pub fn special_idle_replace_ov2(e: &mut Engine, this: Ptr<Animation>) -> bool {

@@ -104,9 +104,10 @@ pub fn translate_keys(e: &mut Engine, this: Ptr, count: Ptr, kind: Ptr, size: Pt
 
 // Typed from 0058cb00
 /// The rotation keys (`thiscall(this, &count, &type, &size)`; the engine map's folded name
-/// `NiQuatTransform::SetTranslate`): with data (+0x2c, read plain as the getters do) its `u16`
-/// count at +8, type at +0x10 and size byte at +0x1c stored and its keys at +0x20 answered
-/// (`0058cb60` on the data); without, zeros.
+/// `NiQuatTransform::SetTranslate`): with data (+0x2c, read plain: the exe reads it through the
+/// leaf `00559450`, which runs in place, so the translation makes no call the exe's log lacks)
+/// its `u16` count at +8, type at +0x10 and size byte at +0x1c stored and its keys at +0x20
+/// answered (`0058cb60` on the data); without, zeros.
 pub fn rotate_keys(e: &mut Engine, this: Ptr, count: Ptr, kind: Ptr, size: Ptr) -> u32 {
     let data = e.mem.u32(this.addr().wrapping_add(DATA));
     if data == 0 {
