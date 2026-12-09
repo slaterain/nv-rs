@@ -723,7 +723,7 @@ fn threat_score_branches_and_rounding() {
     .control_words(&ROUNDING_BY_THREAD)
     .float_sweep(32)
     .inputs(&[
-        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        Input::Of(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
         Input::Of(&[
             0x42c8_0000, // 100.0 (in window — first so every mode hits scoring)
             0xbf80_0000, // -1.0 (negative time skips window)
@@ -760,6 +760,7 @@ fn threat_score_branches_and_rounding() {
             5 => ([37.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot == seg_len_sq boundary
             6 => ([50.0, 0.0, 0.0], [10.0, 0.0, 0.0], 2.0, 0.0), // dot > seg_len_sq (beyond)
             7 => ([1.0, 1.0 / 2048.0, 0.0], [0.0, 0.0, 0.0], 1.0, f32::EPSILON), // 24b vs 53b
+            8 => ([0.0, 0.0, 0.0], [4.0, 0.0, 0.0], 2.0, 0.0), // limit == length (4.0) takes segment path
             _ => ([1.0, 2.0, 3.0], [4.0, 0.0, 0.0], 2.0, swept), // swept extra reach
         };
         let reference = new_ref(e, 7, [0.0, 0.0, 0.0], 0x900, 0, 0);
