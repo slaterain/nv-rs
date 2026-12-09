@@ -124,10 +124,15 @@ fn end_critical_section(e: &mut Engine, this: Ptr) {
 }
 
 /// Hands an operation record (built by `fill`, kind byte first) to the pending queue.
-fn queue_operation(e: &mut Engine, this: Ptr, kind: u8, fill: impl FnOnce(&mut Engine, u32)) {
+fn queue_operation(
+    e: &mut Engine,
+    this: Ptr,
+    kind: u8,
+    store_fields: impl FnOnce(&mut Engine, u32),
+) {
     e.with_stack(0x20, |e, operation| {
         e.mem.set_u8(operation.addr(), kind);
-        fill(e, operation.addr());
+        store_fields(e, operation.addr());
         e.call(ENQUEUE_OPERATION, &args![this, operation.addr()]);
     });
 }

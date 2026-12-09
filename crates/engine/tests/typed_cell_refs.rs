@@ -9373,7 +9373,7 @@ fn xp_parent_flags_bit_0() {
 fn xp_set_parent_flag_0() {
     Diff::new(entry!(
         0x0041_db50,
-        extra_data::links::set_parent_flag_0(u32, bool)
+        extra_data::links::set_parent_flag_0(u32, u8)
     ))
     .xd_setter(0x37, XE_FLAGS)
     .run()

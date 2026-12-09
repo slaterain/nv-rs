@@ -44,6 +44,9 @@ const STRING_DESTRUCTOR: u32 = 0x0040_37d0;
 const GET_RESPONSE_TEXT: u32 = 0x0061_6de0;
 /// `0083d8b0` (`thiscall`, one word: the string to fill): the text as shown.
 const DISPLAY_STRING: u32 = 0x0083_d8b0;
+/// The constructor's `RET 0x14` (`0x83D413`, JohnnyGuitar's `DialogueResponseOverride` jump): a
+/// seam on both paths with the response and the five arguments.
+const RESPONSE_BUILT_SITE: u32 = 0x0083_d413;
 /// Getters of the response record, done in place as the family does them: `0059bb30` (the word
 /// at +0x24), `0044edb0` (the word at +0x10) and `00843150` (the byte at +0x14); `006174b0`
 /// stays a call.
@@ -263,7 +266,7 @@ pub fn dialogue_response_constructor(
     e: &mut Engine,
     this: Ptr<DialogueResponse>,
     quest: u32,
-    _unused_2: u32,
+    topic: u32,
     info: u32,
     speaker: u32,
     record: u32,
@@ -280,6 +283,10 @@ pub fn dialogue_response_constructor(
         e.set(this, DialogueResponse::pVoiceSound, 0);
         e.set(this, DialogueResponse::bUseEmotion, 1);
         e.set(this, DialogueResponse::nResponseID, 0);
+        e.site(
+            RESPONSE_BUILT_SITE,
+            &[this.addr(), quest, topic, info, speaker, record],
+        );
         return this;
     }
     e.with_stack(0x10, |e, locals| {
@@ -315,6 +322,10 @@ pub fn dialogue_response_constructor(
         e.set(this, DialogueResponse::nResponseID, id);
         e.call(STRING_DESTRUCTOR, &args![raw]);
     });
+    e.site(
+        RESPONSE_BUILT_SITE,
+        &[this.addr(), quest, topic, info, speaker, record],
+    );
     this
 }
 

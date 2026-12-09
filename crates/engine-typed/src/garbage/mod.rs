@@ -8,7 +8,7 @@
 pub mod collector;
 
 /// This family's bit: what each `typed_call!` of it names.
-pub const FAMILY: engine_core::typed::FamilyId = engine_core::typed::FamilyId::new(54);
+pub const FAMILY: engine_core::typed::FamilyId = engine_core::typed::FamilyId::new(58);
 
 /// `NV_TYPED=garbage:off` turns it off.
 pub static GARBAGE: engine_core::typed::Family = engine_core::typed::Family {

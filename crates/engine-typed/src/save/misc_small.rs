@@ -245,11 +245,7 @@ pub fn fn_0084bb50(e: &mut Engine, file: Ptr, first: u32, end: u32) -> u32 {
         e.mem.set_u32(index, first);
         while e.mem.u32(index) < end {
             let current = e.mem.u32(index);
-            let saved_block = typed_call!(
-                FAMILY,
-                0x0084_bcd0,
-                global_data::bgs_save_load_global_data_save_global_data(e, current, buffer)
-            );
+            let saved_block = e.call(0x0084_bcd0, &args![current, buffer]).bool();
             if saved_block {
                 e.call(SAVE_DATA_TO_FILE, &args![file, index, 4u32]);
                 typed_call!(

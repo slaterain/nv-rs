@@ -3472,6 +3472,9 @@ pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
                 }
             }
         }
+        if e.jg_events() {
+            e.site(0x0087_0244, &[me, 0, 0, 0]);
+        }
         e.call(0x0087_06b0, &args![me, 0u32, 0u32, 0u32]);
     } else {
         let rendered = e.call(0x0070_79b0, &args![]).u8() != 0;
@@ -3502,6 +3505,9 @@ pub fn fn_0086ff70(e: &mut Engine, this: Ptr) {
             }
         } else if e.vcall(player, 0x1d0, &args![]).u32() != 0 {
             let rendered = u32::from(e.call(0x0070_79b0, &args![]).u8());
+            if e.jg_events() {
+                e.site(0x0087_02a9, &[me, 0, rendered, 0]);
+            }
             e.call(0x0087_06b0, &args![me, 0u32, rendered, 0u32]);
         }
     }

@@ -1,48 +1,49 @@
 //! SpeedTreeRT's instance, loading, camera, wind, lighting and geometry functions under both x87
-//! control words. Stand-ins represent the tree's file and the engines that consume its data.
+//! control words. Fixtures build the tree’s guest state and supply its file bytes.
 
 use engine as _;
+
+#[path = "speedtree/crt_fixture.rs"]
+mod crt_fixture;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+
+#[path = "speedtree/printf_fixture.rs"]
+mod printf_fixture;
+
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
+
+#[path = "speedtree/parse_error.rs"]
+mod parse_error;
+
+#[path = "speedtree/rt_fixture.rs"]
+mod rt_fixture;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{speedtreert, SPEEDTREE};
-use engine_typed::{crt, scene};
+use engine_typed::{crt, forms, scene};
+use rt_fixture::*;
 use speedtreert::CSpeedTreeRT as Tree;
 
-const ALLOCATE: u32 = 0x00aa_3e40;
-const DEALLOCATE: u32 = 0x00aa_4060;
-const CXX_THROW: u32 = 0x00ec_7894;
-const THROW_INFO: u32 = 0x0116_f904;
-const INVALID_PARAMETER: u32 = 0x00ec_7c56;
 const TREE_LIST: u32 = 0x011f_8bdc;
-const MATRIX_COUNT: u32 = 0x011f_8d84;
-const ERROR: u32 = 0x011f_8ba4;
 const POSITION: u32 = 0x011f_8e9c;
 const DIRECTION: u32 = 0x011f_8eac;
 const FORMAT: u32 = 0x00b1_8860;
-const COPY_CHARS: u32 = 0x0044_ccd0;
 const FILE_FINDER: u32 = 0x00af_df20;
 const PARSE_HEADER: u32 = 0x00b2_b550;
-const PARSE_INT: u32 = 0x00b3_ed80;
-const PARSE_FLOAT: u32 = 0x00b3_ed20;
+// Native Forms folds these string proxy and storage calls into its string operations.
+const STRING_IN_PLACE: &[u32] = &[0x0044_a7b0, 0x0044_a7d0, 0x0065_de30, 0x0068_15c0];
 const WIND_TIME: u32 = 0x011f_8d80;
 const FROND_TEXTURE_FLAG: u32 = 0x011f_8b79;
-const LEAF_FREQUENCY_SCALE: u32 = 0x010a_5784;
-const LEAF_THROW_SCALE: u32 = 0x010a_5788;
 
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
-const SIGNALING_NAN: u32 = 0x7f91_2345;
-const ONE: u32 = 0x3f80_0000;
-const HALF: u32 = 0x3f00_0000;
-const THIRD: u32 = 0x3eaa_aaab;
-const TENTH: u32 = 0x3dcc_cccd;
-
-fn ret(eax: u32) -> Ret {
-    Ret {
-        eax,
-        ..Ret::default()
-    }
-}
+const SQRT_IN_PLACE: &[u32] = &[0x00ed_27c5, 0x00ec_605d];
+/// `acos`'s x87 body (`00eca228`), which `acos`, a CRT member, reaches plainly in its translation:
+/// a test naming the CRT family runs `acos` as itself, whose `typed_call!` to the body shows.
+const ACOS_BODY: &[u32] = &[0x00ec_a228];
 
 fn float_ret(st0: f64) -> Ret {
     Ret {
@@ -51,143 +52,49 @@ fn float_ret(st0: f64) -> Ret {
     }
 }
 
-fn stub(e: &mut Engine, address: u32, result: u32) {
-    e.register_double(address, move |_, _| ret(result));
-}
+/// The CRT functions SpeedTree's natives reach through `typed_call!`. A test that doubles `atan2`
+/// (`00ec9760`), a CRT member, names no CRT family, and these go by address in it.
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_adb8,
+];
 
-fn stubs(e: &mut Engine, addresses: &[u32]) {
-    for &address in addresses {
-        stub(e, address, 0);
-    }
-}
-
-fn words(e: &mut Engine, address: u32, values: &[u32]) {
-    for (index, &bits) in (0u32..).zip(values) {
-        e.mem.set_u32(address + index * 4, bits);
-    }
-}
-
-fn block(e: &mut Engine, bytes: u32, values: &[u32]) -> u32 {
-    let address = e.mem.alloc(bytes);
-    words(e, address, values);
-    address
-}
-
-fn world(e: &mut Engine) {
-    for page in [
-        0x0101_1000,
-        0x0101_2000,
-        0x0101_6000,
-        0x0101_7000,
-        0x0101_a000,
-        0x0102_e000,
-        0x0102_2000,
-        0x0102_3000,
-        0x0106_3000,
-        0x010a_4000,
-        0x010a_5000,
-        0x011a_d000,
-        0x011c_1000,
-        0x011f_8000,
-        0x011f_9000,
-        0x0127_0000,
-    ] {
-        e.map(page, 0x1000);
-    }
-    for (address, value) in [
-        (0x0101_1588, 0.5),
-        (0x0101_2060, 0.0),
-        (0x0101_2070, 1.0),
-        (0x0101_a6b0, -1.0),
-        (0x010a_4d90, 180.0 / std::f64::consts::PI),
-    ] {
-        e.mem.set_f64(address, value);
-    }
-    e.mem.set_f32(0x0101_2054, -1.0);
-    e.mem.set_f32(0x0101_6248, 0.75);
-    e.mem.set_f32(0x0102_295c, -0.5);
-    e.mem.set_f32(0x0102_3cd8, 0.8);
-    // `operator new`/`delete` (`00401000`, `00401030`) are crt family members now; the world's
-    // `ALLOCATE`/`DEALLOCATE` doubles below are what they call.
-    e.mem.set_u32(0x0101_73f0, 0xffff_ffff);
-    e.mem.write(0x0106_3e18, b"SpeedTree error text\0");
-    // The shared SpeedTree random generator, seeded, with its constants.
-    e.mem.set_u8(0x011f_8eb8, 1);
-    e.mem.set_u64(0x011f_9120, 12345.0f64.to_bits());
-    e.mem.set_u64(0x0102_29b8, 4.656_613e-10f64.to_bits());
-    e.mem.set_u64(0x0102_e430, 128.0f64.to_bits());
-    e.mem.set_u32(0x0102_2958, 0x461c_4000);
-    for i in 0..128u32 {
-        e.mem.set_f32(0x011f_8f20 + 4 * i, 0.25 + i as f32 * 0.001);
-    }
-    e.mem.set_f32(0x010a_4d88, 0.3);
-    e.mem.set_f32(0x011a_d11c, 15.0);
-    e.mem.set_f32(0x011a_d120, 45.0);
-    e.mem.set_f32(LEAF_FREQUENCY_SCALE, 8.0);
-    e.mem.set_f32(LEAF_THROW_SCALE, 180.0);
-    e.mem.set_u32(ERROR + 0x18, 15);
-    e.mem.set_u16(MATRIX_COUNT, 4);
-    e.register_double(ALLOCATE, |e, a| ret(e.mem.alloc(a[1].max(1))));
-    stubs(
-        e,
-        &[DEALLOCATE, INVALID_PARAMETER, 0x00aa_7830, 0x00ed_1165],
-    );
-    e.register_double(COPY_CHARS, |e, a| {
-        let bytes = e.mem.bytes(a[2], a[3]);
-        e.mem.write(a[0], &bytes);
-        Ret::default()
-    });
-}
-
-fn tree(e: &mut Engine) -> Ptr<Tree> {
-    let tree = e.new_object::<Tree>();
-    for (field, size) in [
-        (Tree::m_pEngine, 0x200),
-        (Tree::m_pBranchGeometry, 0x200),
-        (Tree::m_pLeafGeometry, 0x80),
-        (Tree::m_pSimpleBillboard, 0x40),
-        (Tree::m_pLightingEngine, 0xb0),
-        (Tree::m_pWindEngine, 0x44),
-        (Tree::m_pFrondEngine, 0x84),
-        (Tree::m_pFrondGeometry, 0x200),
-        (Tree::m_pTreeSizes, 0x1c),
-        (Tree::m_pInstanceRefCount, 4),
-        (Tree::m_pInstanceList, 0x18),
-    ] {
-        let part = Ptr::new(e.mem.alloc(size));
-        e.set(tree, field, part);
-    }
-    // The instance list is a live vector: a proxy at its start, nothing in it yet.
-    let list = e.get(tree, Tree::m_pInstanceList).addr();
-    let proxy = e.mem.alloc(4);
-    e.mem.set_u32(proxy, list);
-    e.mem.set_u32(list, proxy);
-    let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
-    let lod = e.mem.alloc(0x44);
-    e.mem.set_u32(geometry + 0x2c, lod);
-    e.mem.set_u16(geometry + 0x28, 1);
-    e.mem.set_u8(lod + 0x3c, 1);
-    // A constructed frond engine: proxies for its three vectors and one LOD level.
-    let frond = e.get(tree, Tree::m_pFrondEngine).addr();
-    for offset in [8u32, 0x20, 0x50] {
-        let proxy = e.mem.alloc(4);
-        e.mem.set_u32(proxy, frond + offset);
-        e.mem.set_u32(frond + offset, proxy);
-    }
-    e.mem.set_u32(frond + 0x3c, 1);
-    let profile = e.mem.alloc(0x84);
-    e.mem.set_u32(frond + 0x40, profile);
-    e.mem.set_u32(frond + 0x44, 2);
-    e.mem.set_u32(frond + 0x68, 1);
-    e.mem.set_f32(frond + 0x6c, 1.0);
-    e.mem.set_f32(frond + 0x70, 0.5);
-    e.mem.set_f32(frond + 0x74, 0.0);
-    e.mem.set_f32(frond + 0x78, 0.5);
-    tree
+/// The families every tree test names after SpeedTree's (and the CRT's), and the calls it ignores.
+fn tree_families(d: Diff) -> Diff {
+    d.family(&forms::FORMS)
+        .family(&leaf::LEAVES)
+        .ignore_calls(&[
+            0x0044_a880,
+            0x0044_a8c0,
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90,
+            0x0065_f7f0,
+            0x0082_5c00,
+            // IdvFormatString reaches the Forms string constructor on error paths.
+            0x0068_15c0,
+            0x0044_a7b0,
+            0x0044_a7d0,
+            0x0044_a2c0,
+            0x0044_abf0,
+        ])
 }
 
 trait TreeDiff {
     fn speedtree(self) -> Diff;
+
+    /// [`TreeDiff::speedtree`] without the CRT family, for a test that doubles `atan2`.
+    fn speedtree_doubling_atan2(self) -> Diff;
+
+    fn compute_cases(
+        self,
+        modes: &'static [u32],
+        unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+    ) -> Diff;
 
     fn object_case(
         self,
@@ -197,26 +104,21 @@ trait TreeDiff {
 }
 
 impl TreeDiff for Diff {
+    fn compute_cases(
+        self,
+        modes: &'static [u32],
+        unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+    ) -> Diff {
+        compute_fixture(self, modes, unordered_corner)
+    }
+
     fn speedtree(self) -> Diff {
-        self.family(&SPEEDTREE)
-            .family(&crt::CRT)
-            .family(&leaf::LEAVES)
-            .goes_by_address(&[
-                0x0044_a0a0,
-                0x0044_a4c0,
-                0x0044_a580,
-                0x0044_a730,
-                0x0044_a7f0,
-            ])
-            .ignore_calls(&[
-                0x0044_a880,
-                0x0044_a8c0,
-                0x0044_a970,
-                0x0044_a9d0,
-                0x0044_ab90,
-                0x0065_f7f0,
-                0x0082_5c00,
-            ])
+        tree_families(self.family(&SPEEDTREE).family(&crt::CRT))
+            .translation_calls_plainly(ACOS_BODY)
+    }
+
+    fn speedtree_doubling_atan2(self) -> Diff {
+        tree_families(self.family(&SPEEDTREE)).goes_by_address(CRT_BY_ADDRESS)
     }
 
     fn object_case(
@@ -242,49 +144,6 @@ fn set_computed(e: &mut Engine, tree: Ptr<Tree>, value: u32) {
     e.set(tree, Tree::m_bTreeComputed, value.to_le_bytes()[0]);
 }
 
-fn vector(e: &mut Engine, base: u32, data: u32, bytes: u32) {
-    let proxy = block(e, 8, &[base]);
-    e.mem.set_u32(base, proxy);
-    words(e, base + 0x0c, &[data, data + bytes, data + bytes]);
-}
-
-fn instance_world(e: &mut Engine, source: Ptr<Tree>, had_instance: bool) {
-    e.mem.set_u32(0x011f_8b7c, u32::MAX);
-    e.mem
-        .set_u32(e.get(source, Tree::m_pInstanceRefCount).addr(), 1);
-    let engine = e.get(source, Tree::m_pEngine).addr();
-    words(e, engine + 4, &[ONE, SIGNALING_NAN, 1]);
-    e.mem.set_u32(engine + 0x14, HALF);
-    e.set(source, Tree::m_eLeafLodMethod, 2);
-    words(e, source.addr() + 0x1c, &[SIGNALING_NAN, THIRD, TENTH, ONE]);
-    for field in [
-        Tree::m_pLeafLodSizeFactors,
-        Tree::m_pEmbeddedTexCoords,
-        Tree::m_pProjectedShadow,
-        Tree::m_pCollisionObjects,
-        Tree::m_pUserData,
-    ] {
-        let data = e.mem.alloc(4);
-        e.set(source, field, Ptr::new(data));
-    }
-    e.set(source, Tree::m_nFrondLevel, 3);
-    e.set(source, Tree::m_ucTargetAlphaValue, 0x97);
-    e.set(source, Tree::m_bTreeComputed, 1);
-    e.set(source, Tree::m_nBranchWindLevel, 5);
-    e.set(source, Tree::m_usNum360Billboards, 0x0107);
-    e.set(source, Tree::m_usNumFrondLodLevels, 0x0209);
-    e.set(source, Tree::m_b360Billboard, 0x12);
-    e.set(source, Tree::m_bHorizontalBillboard, 0x34);
-    e.mem.set_u32(source.addr() + 0x70, SIGNALING_NAN);
-    for i in 1..12u32 {
-        e.mem.set_f32(source.addr() + 0x70 + i * 4, i as f32 * -0.5);
-    }
-    if had_instance {
-        let data = block(e, 0x14, &[0, 0, 0, 0, SIGNALING_NAN]);
-        e.set(source, Tree::m_pInstanceData, Ptr::new(data));
-    }
-}
-
 #[test]
 fn construct_instance() {
     Diff::new(entry!(
@@ -295,6 +154,7 @@ fn construct_instance() {
     .family(&scene::SCENE)
     .inputs(&[Input::Of(&[0, 1, 2, 3])])
     .local_at(0x00b0_ddc0, 1, 4)
+    .local_at(0x00b3_6b10, 2, 4)
     .setup(|e, case| {
         world(e);
         let source = tree(e);
@@ -302,16 +162,12 @@ fn construct_instance() {
         instance_world(e, source, mode == 1);
         if mode == 2 {
             throw_world(e, true);
-            // `00b0ddc0` is a SpeedTree family member now: the throw is injected at the
-            // allocator it reaches inside the copy instead.
+            let list = e.get(source, Tree::m_pInstanceList).addr();
+            e.mem.set_u32(list + 0x14, e.mem.u32(list + 0x10));
             throwing(e, ALLOCATE);
         }
         if mode == 3 {
             stub(e, ALLOCATE, 0);
-            // `operator new` goes through `ALLOCATE` now: keep the container proxies
-            // allocated as they were when it was doubled, so the storage allocation is
-            // the one that fails.
-            e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
         }
         let dest = e.new_object::<Tree>();
         e.mem.write(dest.addr(), &[0x6b; 0xa0]);
@@ -340,27 +196,54 @@ fn make_instance() {
         vec![]
     })
     .local_at(0x00b0_ddc0, 1, 4)
+    .local_at(0x00b3_6b10, 2, 4)
     .family(&scene::SCENE)
     .run()
     .assert_same();
 }
 
-fn compute_world(e: &mut Engine, extents: [u32; 6]) {
-    stubs(
+fn lighting_state(e: &mut Engine, tree: Ptr<Tree>) {
+    let engine = e.get(tree, Tree::m_pEngine).addr();
+    let lighting = e.get(tree, Tree::m_pLightingEngine).addr();
+    e.mem.set_u32(lighting + 0x38, 1);
+    e.mem.set_u32(lighting + 0x74, 3);
+    words(e, lighting + 0x48, &[THIRD, HALF, TENTH]);
+    words(e, lighting + 0x60, &[TENTH, HALF, THIRD]);
+    e.mem.set_u32(lighting + 0x70, TENTH);
+    e.map(0x0101_e000, 0x1000);
+    e.mem.set_f64(0x0101_e568, 255.0);
+    trig_fixture::install_trig(e);
+    e.mem.set_u8(0x011f_8d50, 1);
+    words(
         e,
-        &[
-            0x00b2_c0c0,
-            0x00b2_af80,
-            0x00b2_ed70,
-            0x00b3_ccb0,
-            0x00b3_c930,
-        ],
+        0x011a_d168,
+        &[ONE, 0, 0, ONE, THIRD, TENTH, HALF, TENTH, THIRD],
     );
-    e.register_double(0x00b2_fa30, move |e, a| {
-        words(e, a[1], &extents[..3]);
-        words(e, a[1] + 0x18, &extents[3..]);
-        Ret::default()
-    });
+    let levels = e.mem.alloc(0x30);
+    let leaf = e.mem.alloc(0x4c);
+    words(e, leaf + 4, &[THIRD, TENTH, HALF]);
+    words(e, leaf + 0x1c, &[ONE, 0, 0]);
+    e.mem.set_u32(leaf + 0x14, 0xff70_5030);
+    let entries = block(e, 4, &[leaf]);
+    vector(e, levels, entries, 4);
+    vector(e, levels + 0x18, entries + 4, 0);
+    e.mem.set_u32(engine + 0xd8, 2);
+    e.mem.set_u32(engine + 0xec, levels);
+}
+
+fn shadow_state(e: &mut Engine, tree: Ptr<Tree>) {
+    let shadow = block(e, 0x40, &[ONE, 0, 0, 0, ONE, 0]);
+    e.set(tree, Tree::m_pProjectedShadow, Ptr::new(shadow));
+    let embedded = e.get(tree, Tree::m_pEmbeddedTexCoords).addr();
+    words(e, embedded + 0x34, &[0, 0, ONE, 0, 0, ONE, ONE, ONE]);
+    for field in [Tree::m_pBranchGeometry, Tree::m_pFrondGeometry] {
+        let geometry = e.get(tree, field).addr();
+        let coords = geometry + 0x88;
+        let vertex_count = (e.mem.u32(coords + 0x10) - e.mem.u32(coords + 0x0c)) / 12;
+        let texture = e.mem.alloc(vertex_count * 8);
+        vector(e, geometry + 0x148, texture, 0);
+        e.mem.set_u32(geometry + 0x15c, texture + vertex_count * 8);
+    }
 }
 
 fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {
@@ -376,116 +259,121 @@ fn shapes(e: &mut Engine, types: &[u32], dimensions: [u32; 3]) -> u32 {
     vector_address
 }
 
+fn compute_fixture(
+    diff: Diff,
+    modes: &'static [u32],
+    unordered_corner: Option<std::rc::Rc<std::cell::Cell<bool>>>,
+) -> Diff {
+    diff.object_case(&[Input::Of(modes), Input::Flag], move |e, tree, c| {
+        let mode = c.word(0);
+        let frond_points = match mode {
+            2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
+            3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
+            _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
+        };
+        let wind_strength = if mode == 2 { HALF } else { THIRD };
+        compute_state(e, tree, frond_points, wind_strength, c.word(1) != 0);
+        let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
+        set_computed(e, tree, u32::from(mode == 4));
+        let matrix = match mode {
+            1..=3 => {
+                let matrix = e.mem.alloc(0x40);
+                for i in 0..16u32 {
+                    e.mem.set_f32(matrix + i * 4, (i + 1) as f32 * 0.125);
+                }
+                matrix
+            }
+            _ => 0,
+        };
+        if (2..=3).contains(&mode) || mode == 6 {
+            let embedded = e.mem.alloc(0x54);
+            let leaves = e.mem.alloc(0x40);
+            let fronds = block(
+                e,
+                0x40,
+                &[
+                    ONE, HALF, THIRD, TENTH, 0, ONE, TENTH, HALF, TENTH, THIRD, HALF, ONE, THIRD,
+                    0, ONE, TENTH,
+                ],
+            );
+            words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
+            let texture_indices = block(e, 4, &[0x0100]);
+            vector(e, frond_geometry + 0x130, texture_indices, 2);
+            for offset in [0x100, 0x118] {
+                let uv = block(e, 16, &[ONE, HALF, THIRD, TENTH]);
+                vector(e, frond_geometry + offset, uv, 16);
+            }
+            e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
+            e.set(tree, Tree::m_bHorizontalBillboard, 1);
+            e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
+            lighting_state(e, tree);
+        }
+        if mode == 3 {
+            let collision = shapes(e, &[0, 1, 2], [ONE, HALF, THIRD]);
+            e.set(tree, Tree::m_pCollisionObjects, Ptr::new(collision));
+        }
+        if matches!(mode, 3 | 6) {
+            shadow_state(e, tree);
+        }
+        if let Some(reached) = unordered_corner.clone() {
+            // The executable's approximate square root turns a NaN sum of squares into
+            // a finite distance. Isolate the comparison with an unordered return at
+            // the all-minimum corner. Every other call uses the actual distance body.
+            e.mem.set_u32(0x0101_6970, SIGNALING_NAN);
+            e.register_double(0x00b0_4d40, move |e, a| {
+                let minimum = SIGNALING_NAN | 0x0040_0000;
+                if e.mem.u32(a[1]) == minimum && e.mem.u32(a[1] + 4) == minimum {
+                    reached.set(true);
+                    return float_ret(f64::from(f32::from_bits(minimum)));
+                }
+                float_ret(f64::from(scene::speedtree::distance(
+                    e,
+                    Ptr::new(a[0]),
+                    Ptr::new(a[1]),
+                )))
+            });
+        }
+        if mode >= 5 {
+            throw_world(e, c.word(1) != 0);
+            throwing(e, if mode == 5 { ALLOCATE } else { 0x0065_78e0 });
+        }
+        vec![matrix, 0x731a, c.word(1)]
+    })
+    .max_calls(80_000)
+    .stack_bytes(0x40)
+    // Leaf extents use the Forms float-vector constructor and accessors.
+    .ignore_calls(&[0x0068_15c0, 0x0065_de30, 0x0044_abf0])
+    // Geometry lays out its short-vector rows in a separate frame on the typed side.
+    .local_at(0x00b3_36a0, 0, 0x18)
+    .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
+    .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
+    .ignore_calls(SQRT_IN_PLACE)
+}
+
 #[test]
 fn compute() {
     Diff::new(entry!(
         0x00b0_44a0,
         speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
     ))
-    .object_case(
-        &[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag],
-        |e, tree, c| {
-            let mode = c.word(0);
-            compute_world(
-                e,
-                match mode {
-                    2 => [4.0, 5.0, -0.5, 1.0, 0.75, 2.0].map(f32::to_bits),
-                    3 => [SIGNALING_NAN, HALF, ONE, THIRD, SIGNALING_NAN + 1, TENTH],
-                    _ => [-0.75, -0.5, -0.25, 1.0, 1.5, 2.0].map(f32::to_bits),
-                },
-            );
-            let engine = e.get(tree, Tree::m_pEngine).addr();
-            let records = e.mem.alloc(2 * 0x54);
-            vector(e, engine + 0xa4, records, 2 * 0x54);
-            for index in 0..2 {
-                let record = records + index * 0x54;
-                words(e, record + 0x30, &[HALF, THIRD, TENTH]);
-                words(e, record + 0x48, &[ONE, HALF, THIRD]);
-            }
-            let levels = 7;
-            e.mem.set_u16(engine + 0xd4, 2);
-            // The same word is the leaf geometry's count (its low half) and
-            // `SIdvLeafInfo::m_nNumLeafLodLevels` (the whole i32, the tables' loop
-            // bound): a marker in the high half would loop billions of times.
-            e.mem.set_u32(engine + 0xd8, levels);
-            let textures = e.mem.alloc(0x80);
-            e.mem.set_u32(engine + 0xe4, textures);
-            let geometry = e.get(tree, Tree::m_pLeafGeometry).addr();
-            let wind = e.get(tree, Tree::m_pWindEngine).addr();
-            e.mem.set_u32(geometry + 4, wind);
-            let vertex_table = e.mem.alloc(levels * 4);
-            let lists = e.mem.alloc(levels * 0x18);
-            for index in 0..levels {
-                let vertices = e.mem.alloc(0x100);
-                e.mem.set_u32(vertex_table + index * 4, vertices);
-                let leaf = block(e, 0x58, &[0, ONE + index, HALF, THIRD]);
-                let items = block(e, 4, &[leaf]);
-                vector(e, lists + index * 0x18, items, 4);
-            }
-            e.mem.set_u32(engine + 0xe0, vertex_table);
-            e.mem.set_u32(engine + 0xec, lists);
-            let frond_geometry = e.get(tree, Tree::m_pFrondGeometry).addr();
-            e.mem.set_u16(frond_geometry + 0x20, 0x0203);
-            let sizes = e.get(tree, Tree::m_pTreeSizes).addr();
-            words(
-                e,
-                sizes,
-                &[THIRD, TENTH, HALF, ONE, 2.0f32.to_bits(), 3.0f32.to_bits()],
-            );
-            // The wind info `00b37510` reads: leaf factors at `+0x10c` and the strength at
-            // `+0x124`. The leaf throw, 180 * (1/3) * (1/3), rounds to 0x41a0_0000 at 24 bits
-            // and 0x41a0_0001 at 53.
-            words(e, engine + 0x10c, &[THIRD, TENTH]);
-            e.mem
-                .set_u32(engine + 0x124, if mode == 2 { HALF } else { THIRD });
-            e.mem.set_u32(tree.addr() + 0x24, SIGNALING_NAN);
-            set_computed(e, tree, u32::from(mode == 4));
-            let matrix = match mode {
-                1..=3 => {
-                    let matrix = e.mem.alloc(0x40);
-                    for i in 0..16u32 {
-                        e.mem.set_f32(matrix + i * 4, (i + 1) as f32 * 0.125);
-                    }
-                    matrix
-                }
-                _ => 0,
-            };
-            if mode >= 2 {
-                let embedded = e.mem.alloc(0x54);
-                let leaves = e.mem.alloc(0x40);
-                let fronds = e.mem.alloc(0x40);
-                words(e, embedded, &[2, leaves, 0, 0, 2, fronds]);
-                e.set(tree, Tree::m_pEmbeddedTexCoords, Ptr::new(embedded));
-                e.set(tree, Tree::m_bHorizontalBillboard, 1);
-                e.mem.set_u8(FROND_TEXTURE_FLAG, 0x43);
-                let lighting = e.get(tree, Tree::m_pLightingEngine).addr();
-                e.mem.set_u32(lighting + 0x38, 1);
-            }
-            if mode == 3 {
-                let collision = shapes(e, &[0, 1, 2], [ONE, HALF, THIRD]);
-                e.set(tree, Tree::m_pCollisionObjects, Ptr::new(collision));
-            }
-            if matches!(mode, 3 | 6) {
-                let shadow = e.mem.alloc(4);
-                e.set(tree, Tree::m_pProjectedShadow, Ptr::new(shadow));
-            }
-            if mode == 5 {
-                throw_world(e, c.word(1) != 0);
-                throwing(e, 0x00b2_c0c0);
-            }
-            vec![matrix, 0x731a, c.word(1)]
-        },
-    )
-    .stack_bytes(0x40)
-    // Leaf extents use the Forms float-vector constructor and accessors.
-    .ignore_calls(&[0x0068_15c0, 0x0065_de30, 0x0044_abf0])
+    .compute_cases(&[0, 1, 2, 3, 4, 5, 6], None)
     .family(&scene::SCENE)
-    .goes_by_address(&[0x0044_9fd0])
-    .translation_calls_plainly(&[0x00b3_2880, 0x00b3_2de0])
-    .ignore_calls(&[0x00b3_3bd0, 0x00b3_4d90, 0x00b3_4450, 0x00b1_7f50])
-    .local_at(0x00b3_36a0, 0, 0x18)
     .run()
     .assert_same();
+
+    let reached = std::rc::Rc::new(std::cell::Cell::new(false));
+    Diff::new(entry!(
+        0x00b0_44a0,
+        speedtreert::compute(Ptr<Tree>, Ptr, u32, bool) -> u8
+    ))
+    .compute_cases(&[3], Some(reached.clone()))
+    .goes_by_address(&[0x00b0_4d40, 0x00b0_8710, 0x00b0_2c90])
+    .run()
+    .assert_same();
+    assert!(
+        reached.get(),
+        "the all-minimum corner did not reach the distance boundary"
+    );
 }
 
 #[test]
@@ -600,7 +488,6 @@ fn delete_transient_data() {
         speedtreert::delete_transient_data(Ptr<Tree>)
     ))
     .object_case(&[Input::Flag], |e, tree, c| {
-        stub(e, 0x00b2_b940, 0);
         let engine = e.get(tree, Tree::m_pEngine).addr();
         e.mem.set_u8(engine + 0x21, c.word(0).to_le_bytes()[0]);
         e.mem.set_cstr(0x010a_49f4, b"transient");
@@ -610,69 +497,15 @@ fn delete_transient_data() {
     .assert_same();
 }
 
-fn file_access(e: &mut Engine) {
-    stub(e, 0x0065_7b50, 0);
-    // `resize` (`00b0e200`) is a SpeedTree family member now and runs for real on both sides.
-    e.register_double(0x0065_7f60, |e, a| {
-        let first = e.mem.u32(a[0] + 0x0c);
-        e.mem.set_u32(a[0] + 0x10, first);
-        Ret::default()
-    });
-}
-
-/// The file access for a test that scripts the reads: the byte vector is doubled, so its
-/// declared length is the script's, not the data's. That test leaves the SpeedTree family off
-/// (the resize is a member), so the double is allowed and the same code runs on both sides.
-fn scripted_file_access(e: &mut Engine) {
-    stub(e, 0x0065_7b50, 0);
-    e.register_double(0x00b0_e200, |e, a| {
-        let length = a[1].min(0x100);
-        let data = e.mem.alloc(length.max(1));
-        vector(e, a[0], data, length);
-        Ret::default()
-    });
-    e.register_double(0x0065_7f60, |e, a| {
-        let first = e.mem.u32(a[0] + 0x0c);
-        e.mem.set_u32(a[0] + 0x10, first);
-        Ret::default()
-    });
-}
-
-fn throw_world(e: &mut Engine, typed: bool) {
-    use engine_core::cxx_exception::{throw, write_throw_info, STD_EXCEPTION_NAME};
-
-    let chain = if typed {
-        STD_EXCEPTION_NAME
-    } else {
-        b".?AVOther@@"
-    };
-    e.map(THROW_INFO, 0x10);
-    write_throw_info(e, THROW_INFO, 0x00ec_79a1, &[chain]);
-    e.register_double(CXX_THROW, |e, a| throw(e, a[0], a[1]));
-    let what = e.mem.alloc(16);
-    e.mem.set_cstr(what, b"bad file");
-    stub(e, 0x0f20_0010, what);
-    stub(e, 0x00ec_79a1, 0);
-    stub(e, 0x00ec_db42, what);
-    let vtable = block(e, 8, &[0, 0x0f20_0010]);
-    e.register_double(0x00ec_78f1, move |e, a| {
-        e.mem.set_u32(a[0], vtable);
-        ret(a[0])
-    });
-    stub(e, 0x0064_df10, 0);
-    // IdvFormatString is native now: its vsprintf and the string constructor it
-    // calls are the stand-ins, and they build the same "file error" text.
-    let _ = typed;
-    e.register_double(0x00ec_6cc4, move |e, a| {
-        e.mem.set_cstr(a[0], b"file error");
-        ret(10)
-    });
-}
-
 fn throwing(e: &mut Engine, address: u32) {
     let vtable = block(e, 8, &[0, 0x0f20_0010]);
     let object = block(e, 0xc, &[vtable]);
-    e.register_double(address, move |e, _| {
+    let mut fired = false;
+    e.register_double(address, move |e, a| {
+        if address == ALLOCATE && std::mem::replace(&mut fired, true) {
+            // The catch block can allocate its error message after the injected failure.
+            return ret(e.mem.alloc(a[1].max(1)));
+        }
         e.call(CXX_THROW, &args![object, THROW_INFO])
     });
 }
@@ -685,20 +518,14 @@ fn load_tree() {
     ))
     .object_case(
         &[Input::Of(&[0, 1, 2, 3, 4, 5, 6]), Input::Flag],
-        |e, _, c| {
+        |e, tree, c| {
             let mode = c.word(0);
             let name = block(e, 8, &[0x0065_6572]);
             throw_world(e, c.word(1) != 0);
             file_access(e);
-            if mode == 6 {
-                e.register_double(PARSE_HEADER, |e, a| {
-                    e.mem.set_u32(a[1], 4);
-                    ret(1)
-                });
-                stubs(e, &[0x00b3_7570]);
-            } else {
-                stub(e, PARSE_HEADER, 0);
-            }
+            tree_loader_state(e, tree);
+            let bytes = if mode == 6 { tree_header() } else { vec![7; 4] };
+            let size = u32::try_from(bytes.len()).unwrap();
             let vtable = e.mem.alloc(0x2c);
             words(e, vtable, &[0x0f10_0000, 0, 0x0f10_0030]);
             e.mem.set_u32(vtable + 0x28, 0x0f10_0020);
@@ -710,183 +537,159 @@ fn load_tree() {
                 match mode {
                     2 => 0,
                     5 => u32::MAX,
-                    _ => 4,
+                    _ => size,
                 },
             );
             stub(e, 0x0f10_0000, 0);
             e.register_double(0x0f10_0010, move |e, a| {
                 assert_eq!(e.mem.u32(a[3]), 1);
-                for i in 0..a[2] {
-                    e.mem.set_u8(a[1] + i, 7);
-                }
+                e.mem.write(a[1], &bytes);
                 ret(if mode == 3 { 2 } else { a[2] })
             });
             vec![if mode == 0 { 0 } else { name }]
         },
     )
+    .local_at(0x00b0_ecf0, 4, 1)
     .local_at(0x0f10_0010, 3, 4)
     .local_at(FORMAT, 0, 0x1c)
     .local_at(CXX_THROW, 0, 0xc)
     .local_at(0x00ec_78f1, 0, 0xc)
+    .ignore_calls(STRING_IN_PLACE)
     .run()
     .assert_same();
 }
 
+fn tree_from_memory_case(
+    e: &mut Engine,
+    tree: Ptr<Tree>,
+    mode: u32,
+    alternate: bool,
+    reached: std::rc::Rc<std::cell::Cell<u32>>,
+) -> [u32; 2] {
+    file_access(e);
+    throw_world(e, alternate);
+    tree_loader_state(e, tree);
+    if mode == 5 {
+        throwing(e, 0x0065_7b50);
+    }
+    e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
+    let lod_method = if alternate { 2 } else { 1 };
+    let mut bytes = tree_header();
+    match mode {
+        0 => bytes[0] = 0,
+        2 | 3 => {
+            append_words(
+                &mut bytes,
+                &[8000, 8002, 0, 8001, 9000, 9002, lod_method, 9001],
+            );
+        }
+        4 => bytes[11] = 0,
+        _ => {}
+    }
+    if mode == 3 {
+        let info = block(e, 0x78, &[]);
+        let engine = e.get(tree, Tree::m_pEngine).addr();
+        word_buffer(e, engine + 0x60, &[info], 0);
+        append_words(
+            &mut bytes,
+            &[
+                10000, 10002, 0, 10001, 11000, 11002, 2, 11001, 12000, 12002, TENTH, THIRD, HALF,
+                ONE, 12001, 13000, 13002, 5, 13001, 15000, 0x3a9a,
+            ],
+        );
+        bytes.push(1);
+        append_words(&mut bytes, &[0x3a9b, THIRD, 0x3a99, 16000]);
+        for tag in 0x3e82..=0x3e8c {
+            append_words(&mut bytes, &[tag, if tag == 0x3e83 { 3 } else { TENTH }]);
+        }
+        append_words(
+            &mut bytes,
+            &[
+                0x3e81, 16013, 42, 16014, TENTH, 18000, 18002, ONE, 0, 0, 18001, 19000, 19099,
+                19001, 20000, 20005,
+            ],
+        );
+        append_words(&mut bytes, &[THIRD; 8]);
+        append_words(
+            &mut bytes,
+            &[20001, 21000, 1.75f32.to_bits(), 21001, SIGNALING_NAN, 22000],
+        );
+        bytes.push(1);
+        append_words(&mut bytes, &[0, 8000, 8002, 0x7f, 8001]);
+    }
+    let size = u32::try_from(bytes.len()).unwrap();
+    if matches!(mode, 2 | 3) {
+        e.mem.set_u8(0x011f_8c04, 0x6b);
+        e.register_double(CXX_THROW, |_, a| panic!("valid tree threw {:#x}", a[1]));
+        let observed = reached;
+        e.register_double(0x0065_7f60, move |e, a| {
+            let vector = a[0];
+            let first = e.mem.u32(vector + 0x0c);
+            if e.mem.u32(vector + 0x10).wrapping_sub(first) == size {
+                let expected = if mode == 2 { size } else { size - 12 };
+                assert_eq!(e.mem.u32(vector - 4), expected);
+                assert_eq!(e.mem.u8(0x011f_8c04), if mode == 2 { 0x6b } else { 1 });
+                observed.set(observed.get() | (1 << mode));
+            }
+            e.mem.set_u32(vector + 0x10, first);
+            Ret::default()
+        });
+    }
+    let data = e.mem.alloc(size.max(1));
+    e.mem.write(data, &bytes);
+    e.set(tree, Tree::m_eLeafLodMethod, lod_method);
+    [data, size]
+}
+
 #[test]
 fn load_tree_from_memory() {
+    let reached = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    let observed = reached.clone();
     Diff::new(entry!(
         0x00b0_59e0,
         speedtreert::load_tree_from_memory(Ptr<Tree>, u32, u32) -> u8
     ))
-    // The parses are scripted doubles (`PARSE_INT`, `PARSE_FLOAT`) and the file vector is
-    // doubled too, so the family is left off: its members run as translations on both sides
-    // and the doubles stay legal. The target's own typed calls go by address (their direct
-    // branches run in the family-on tests).
-    .family(&crt::CRT)
-    .family(&leaf::LEAVES)
-    .goes_by_address(&[
-        0x00b0_6090,
-        0x00b0_6180,
-        0x00b0_61e0,
-        0x00b0_6660,
-        0x00b0_6810,
-        0x00b0_69c0,
-        0x00b0_9270,
-        0x00b0_92a0,
-        0x00b0_97e0,
-        0x00b0_9960,
-        0x00b0_a490,
-        0x00b0_cd40,
-        0x00b0_d500,
-        0x00b0_d810,
-        0x0044_a730,
-    ])
-    .ignore_calls(&[
-        0x0044_a880,
-        0x0044_a8c0,
-        0x0044_a970,
-        0x0044_a9d0,
-        0x0044_ab90,
-        0x0065_f7f0,
-        0x0082_5c00,
-    ])
-    .inputs(&[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag])
-    .setup(|e, c| {
-        world(e);
-        let tree = tree(e);
-        let mode = c.word(0);
-        scripted_file_access(e);
-        throw_world(e, c.word(1) != 0);
-        stub(e, PARSE_HEADER, u32::from(mode != 0));
-        if mode == 4 {
-            throwing(e, PARSE_HEADER);
-        }
-        if mode == 5 {
-            throwing(e, 0x0065_7b50);
-        }
-        stubs(
-            e,
-            &[
-                0x00b2_a940,
-                0x00b2_d090,
-                0x00b2_d2e0,
-                0x00b2_daf0,
-                0x00b3_7570,
-                0x00b0_e880,
-                0x00b3_e750,
-            ],
-        );
-        e.register_double(0x0044_d670, |e, _| ret(e.mem.alloc(8)));
-        e.register_double(0x00b3_e6c0, |_, a| ret(a[0]));
-        let mut tags = [
-            8000,
-            9000,
-            9002,
-            if c.word(1) == 1 { 2 } else { 1 },
-            9001,
-            10000,
-            10002,
-            0,
-            10001,
-            11000,
-            11002,
-            2,
-            11001,
-            12000,
-            12002,
-            12001,
-            13000,
-            15000,
-            16000,
-            16013,
-            16014,
-            18000,
-            19000,
-            19099,
-            19001,
-            20000,
-            20005,
-            20001,
-            21000,
-            21001,
-            22000,
-            0,
-            8000,
-        ]
-        .into_iter();
-        let mut floats =
-            [0.125; 12]
-                .into_iter()
-                .chain([1.75, f64::from_bits(0x7ff8_2000_0000_0000), 0.125]);
-        e.register_double(PARSE_INT, move |e, a| {
-            let index = e.mem.u32(a[0]);
-            e.mem.set_u32(a[0], index + 1);
-            ret(tags.next().expect("tree fixture exhausted its tags"))
-        });
-        e.register_double(PARSE_FLOAT, move |e, a| {
-            let index = e.mem.u32(a[0]);
-            e.mem.set_u32(a[0], index + 1);
-            float_ret(floats.next().unwrap())
-        });
-        let data = e.mem.alloc(64);
-        // The boolean follows 31 integer and 15 float reads.
-        e.mem.set_u8(data + 46, 1);
-        e.set(
-            tree,
-            Tree::m_eLeafLodMethod,
-            if c.word(1) == 1 { 2 } else { 1 },
-        );
-        let size = match mode {
-            1 => 0,
-            2 => 20,
-            _ => 64,
-        };
-        vec![tree.addr(), data, size]
-    })
+    .object_case(
+        &[Input::Of(&[0, 1, 2, 3, 4, 5]), Input::Flag],
+        move |e, tree, c| {
+            tree_from_memory_case(e, tree, c.word(0), c.word(1) != 0, observed.clone()).to_vec()
+        },
+    )
     .local_at(PARSE_HEADER, 1, 0x1c)
+    .local_at(0x00b0_ecf0, 4, 1)
     .local_at(FORMAT, 0, 0x1c)
-    // Mode 3 reaches the frond engine's throw path, whose throw info the fixture
-    // does not model: both sides stop there alike.
-    .expect_stops(|case| case.word(0) == 3)
+    .ignore_calls(STRING_IN_PLACE)
     .run()
     .assert_same();
+    assert_eq!(reached.get(), (1 << 2) | (1 << 3));
+
+    for mode in [2, 3] {
+        let mut e = Engine::new_untyped_for_test();
+        world(&mut e);
+        let tree = tree(&mut e);
+        let [data, size] = tree_from_memory_case(&mut e, tree, mode, false, reached.clone());
+        assert_eq!(e.call(0x00b0_59e0, &args![tree, data, size]).u32(), 1);
+    }
 }
 
 #[test]
 fn construct_file_access() {
     Diff::new(entry!(0x00b0_6090, speedtreert::construct_file_access(Ptr, u32, i32) -> Ptr))
         .speedtree()
-        .inputs(&[Input::Of(&[0, 3, u32::MAX])])
+        .inputs(&[Input::Of(&[0, 3, u32::MAX]), Input::Flag])
+        .local_at(0x00b0_ecf0, 4, 1)
+        .expect_stops(|c| c.word(0) == u32::MAX)
         .setup(|e, c| {
             world(e);
             file_access(e);
-            let out = block(e, 0x1c, &[99]);
+            let out = if c.word(1) == 0 {
+                block(e, 0x1c, &[99])
+            } else {
+                block(e, 0x1c, &[0x6b6b_6b6b; 7])
+            };
             let data = block(e, 4, &[0xba12_3400]);
             vec![out, data, c.word(0)]
         })
-        // A size of `u32::MAX` (as an i32, -1) asks the real resize for four billion bytes:
-        // the engine's heap stops on the multiply's overflow, alike on both sides.
-        .expect_stops(|case| case.word(0) == u32::MAX)
         .run()
         .assert_same();
 }
@@ -929,12 +732,9 @@ fn get_tree_size() {
         0x00b0_6260,
         speedtreert::get_tree_size(Ptr<Tree>, u32, u32)
     ))
-    .object_case(&[], |e, _, _| {
-        e.register_double(0x00b2_bcf0, |e, a| {
-            e.mem.set_u32(a[1], ONE);
-            e.mem.set_u32(a[2], HALF);
-            Ret::default()
-        });
+    .object_case(&[], |e, tree, _| {
+        let engine = e.get(tree, Tree::m_pEngine).addr();
+        words(e, engine + 0x4c, &[SIGNALING_NAN, THIRD]);
         vec![e.mem.alloc(4), e.mem.alloc(4)]
     })
     .run()
@@ -950,7 +750,6 @@ fn set_tree_size() {
     .object_case(&[Input::Flag, Input::F32, Input::F32], |e, t, c| {
         let engine = e.get(t, Tree::m_pEngine).addr();
         e.mem.set_u8(engine + 0x21, c.word(0).to_le_bytes()[0]);
-        stub(e, 0x00b2_bd20, 0);
         vec![c.f32(1).to_bits(), c.f32(2).to_bits()]
     })
     .max_cases(80)
@@ -1043,7 +842,7 @@ fn tree_list(e: &mut Engine, trees: &[Ptr<Tree>]) {
 fn set_camera() {
     for control_word in ROUNDING_BY_THREAD {
         Diff::new(entry!(0x00b0_6c10, speedtreert::set_camera(u32, u32)))
-            .speedtree()
+            .speedtree_doubling_atan2()
             .control_words(&[control_word])
             .inputs(&[Input::Of(&[8, 9, 0, 1, 2, 3, 4, 5, 6, 7]), Input::F32])
             .max_cases(80)
@@ -1376,8 +1175,7 @@ fn set_wind_strength() {
 }
 
 fn matrices(e: &mut Engine, table: u32, mode: u32) {
-    stubs(e, &[0x00b3_ccb0, 0x00b3_ccd0]);
-    let data = e.mem.alloc(0x80);
+    let data = block(e, 0x80, &[HALF; 32]);
     e.mem.set_u32(table + 4, data);
     e.mem.set_u16(table, 2);
     if mode == 2 {
@@ -1414,6 +1212,7 @@ fn resize_wind_matrices() {
     ))
     .speedtree()
     .inputs(&[Input::Of(&[0, 1, 2]), Input::Of(&[0, 2, 3, 0x1234_0002])])
+    .expect_stops(|c| c.word(0) == 2 && c.word(1) == 3)
     .setup(|e, c| {
         world(e);
         let table = e.mem.alloc(8);
@@ -1451,7 +1250,6 @@ fn set_local_matrices() {
             Input::Of(&[0, 1, 2, 4]),
         ],
         |e, t, c| {
-            stub(e, 0x00b3_7570, 0);
             set_computed(e, t, c.word(0));
             vec![c.word(1), c.word(2)]
         },
@@ -1480,10 +1278,7 @@ fn set_lod_distances() {
         0x00b0_8500,
         speedtreert::set_lod_distances(Ptr<Tree>, f32, f32)
     ))
-    .object_case(&[Input::F32, Input::F32], |e, _, c| {
-        stub(e, 0x00b2_bdc0, 0);
-        c.words()
-    })
+    .object_case(&[Input::F32, Input::F32], |_, _, c| c.words())
     .max_cases(60)
     .run()
     .assert_same();
@@ -1670,7 +1465,9 @@ fn delete_branch_geometry() {
         if mode == 4 {
             e.set(t, Tree::m_pEngine, Ptr::NULL);
         }
-        stub(e, 0x00b2_e9c0, 0);
+        if !geom.is_null() {
+            e.call(0x00b2_e810, &args![geom, 0, 1]);
+        }
         vec![]
     })
     .run()
@@ -1710,13 +1507,14 @@ fn compute_leaf_static_lighting() {
                 e.get(t, Tree::m_pTreeSizes).addr(),
                 &[curve, bound, 0x0080_0001, bound, curve, 2],
             );
+            lighting_state(e, t);
             let engine = e.get(t, Tree::m_pEngine).addr();
-            e.mem.set_u32(engine + 0xd8, 0x1234_0304);
-            e.mem.set_u32(engine + 0xec, 0x3f80_1234);
+            e.mem.set_u32(engine + 0xd8, 0x1234_0002);
             vec![]
         })
         .control_words(&[control_word])
         .family(&scene::SCENE)
+        .ignore_calls(SQRT_IN_PLACE)
         .max_cases(56)
         .local_at(0x00b2_a210, 1, 12)
         .run()

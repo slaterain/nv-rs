@@ -854,7 +854,7 @@ fn array_set_size(
     shrink: u8,
     stride: u32,
     reallocator: fn(&mut Engine, Ptr<SimpleArray>, u32, u32),
-    constructor: fn(&mut Engine, Ptr<SimpleArray>, u32, u32),
+    construct_new: fn(&mut Engine, Ptr<SimpleArray>, u32, u32),
 ) {
     let a = this.addr();
     if size == 0 {
@@ -880,7 +880,7 @@ fn array_set_size(
         let first = count
             .wrapping_mul(stride)
             .wrapping_add(e.mem.u32(a.wrapping_add(4)));
-        constructor(e, this, first, size.wrapping_sub(count));
+        construct_new(e, this, first, size.wrapping_sub(count));
         e.mem.set_u32(a.wrapping_add(8), size);
     } else if size < e.mem.u32(a.wrapping_add(8)) {
         let count = e.mem.u32(a.wrapping_add(8));
@@ -901,7 +901,7 @@ fn array_set_size(
         let first = count
             .wrapping_mul(stride)
             .wrapping_add(e.mem.u32(a.wrapping_add(4)));
-        constructor(e, this, first, size.wrapping_sub(count));
+        construct_new(e, this, first, size.wrapping_sub(count));
         e.mem.set_u32(a.wrapping_add(8), size);
     }
 }

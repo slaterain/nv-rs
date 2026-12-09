@@ -1,12 +1,20 @@
 //! Differential checks of the frond containers and sort, leaf geometry, and lighting constructor.
 //! Every fixture is built in memory. Container allocation, copies, checked iterators and cleanup
-//! run the game's translations; trigonometry and the vector/matrix and extents helpers outside
-//! this batch have deterministic stand-ins, with their argument bytes and effects compared.
+//! run the game's translations; the C runtime's `cos` and `sin` run as they are (their x87 path),
+//! and `atan2` and the vector/matrix and extents helpers outside this batch have deterministic
+//! stand-ins, with their argument bytes and effects compared.
+//! Where a case needs an allocation to fail, `MemoryManager::Allocate` stands in under the C
+//! runtime's `operator new`, which runs as itself on both sides.
 //! Both thread precisions are checked; ROUNDING_BY_THREAD isolates cancellation and subnormal
 //! cases that distinguish the running control word.
 
 use engine as _;
 use engine_core::prelude::*;
+
+#[path = "speedtree/invalid_parameter_fixture.rs"]
+mod invalid_parameter_fixture;
+#[path = "speedtree/trig_fixture.rs"]
+mod trig_fixture;
 use engine_core::typed::diff::{Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
 use engine_typed::speedtree::{self, frond_leaf_geometry as native};
@@ -30,6 +38,9 @@ const SPECIAL: &[u32] = &[
     0x7fa0_0002,
 ];
 const ROUNDING_BY_THREAD: [u16; 2] = [MAIN_THREAD, OTHER_THREADS];
+/// `MemoryManager::Allocate` (thiscall: the size is its second word), under the C runtime
+/// family's `operator new`, which runs as itself: the allocation-failure cases stand in here.
+const ALLOCATE: u32 = 0x00aa_3e40;
 
 fn ret(value: u32) -> Ret {
     Ret {
@@ -108,6 +119,7 @@ fn texture(e: &mut Engine, at: u32, tag: u32) {
 fn world(e: &mut Engine) {
     for page in [
         0x0101_2000,
+        0x0101_5000,
         0x0101_6000,
         0x0101_7000,
         0x0101_d000,
@@ -127,67 +139,85 @@ fn world(e: &mut Engine) {
     e.mem.set_u32(0x0101_73f0, u32::MAX);
     e.mem
         .set_f64(0x010a_4d90, f64::from_bits(0x404c_a5dc_2000_0000));
-    e.register(0x00ec_9f30, |_, a| real(double(a, 0).cos()));
-    e.register(0x00ec_a060, |_, a| real(double(a, 0).sin()));
-    e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
-    e.register(0x00ec_7c56, |_, _| Ret::default());
-    // Extents are represented here as twelve words: point expansion appends a copy of the
-    // supplied point to each of four triples; merge copies the expanded object to its slot.
-    e.register(0x00b3_c930, |e, a| {
-        words(e, a[0], &[0; 12]);
-        ret(a[0])
-    });
-    e.register(0x00b3_caa0, |e, a| {
-        let v = [e.mem.u32(a[2]), e.mem.u32(a[2] + 4), e.mem.u32(a[2] + 8)];
-        for i in 0..4 {
-            words(e, a[1] + 12 * i, &v);
-        }
-        ret(a[1])
-    });
-    e.register(0x00b3_c9a0, |e, a| {
-        for i in 0..12 {
-            let v = e.mem.u32(a[2] + 4 * i);
-            e.mem.set_u32(a[1] + 4 * i, v);
-        }
-        ret(a[1])
-    });
+    trig_fixture::install_trig(e);
+    e.mem.set_f32(0x0101_6970, 1.0e30);
+    e.mem.set_f32(0x0101_5f5c, -1.0e30);
+    invalid_parameter_fixture::install_invalid_parameter(e, |_, _| Ret::default());
 }
+
+/// A stand-in for `atan2` (`00ec9760`), for the billboard directions' tests, the only ones here
+/// that reach it. `atan2` is a CRT member, so those tests name no CRT family
+/// ([`FrondDiff::frond_doubling_atan2`]).
+fn atan2_stand_in(e: &mut Engine) {
+    e.register(0x00ec_9760, |_, a| real(double(a, 0).atan2(double(a, 2))));
+}
+
+/// The CRT functions SpeedTree's natives reach through `typed_call!`: strlen, `_ftol2_sse`,
+/// `_errno`, rand, memcpy and strcpy. They go by address in the tests that name no CRT family;
+/// every one of them has its own Diff in `typed_crt`.
+const CRT_BY_ADDRESS: &[u32] = &[
+    0x0040_1000,
+    0x00ec_9760,
+    0x00ec_6130,
+    0x00ec_62c0,
+    0x00ec_85e3,
+    0x00ec_adb8,
+    0x00ec_44d0,
+    0x00ec_6370,
+];
+
 trait FrondDiff {
     fn frond(self) -> Diff;
+
+    /// [`FrondDiff::frond`] without the CRT family, for a test that stands in for `atan2`.
+    fn frond_doubling_atan2(self) -> Diff;
 }
 
 impl FrondDiff for Diff {
     fn frond(self) -> Diff {
-        self.family(&speedtree::SPEEDTREE)
-            .family(&forms::FORMS)
-            .family(&scene::SCENE)
-            .family(&crt::CRT)
-            .family(&leaf::LEAVES)
-            // The Forms string/vector implementations fold these empty constructors and accessors;
-            // their stores and callees still compare (the same exclusions as typed_forms).
-            .ignore_calls(&[
-                0x0068_15c0,
-                0x0065_de30,
-                0x0082_5c00,
-                0x0065_f7f0,
-                0x0044_a880,
-                0x0044_a8c0,
-                0x0044_a970,
-                0x0044_a9d0,
-                0x0044_ab90,
-                0x0044_a2c0,
-                0x0044_abf0,
-            ])
-            // A by-value guide may live in the outgoing area or the uniform entry's own area.
-            .local_at(0x00b1_ff50, 0, 0x38)
-            .local_at(0x00b1_ff50, 1, 0x38)
-            .local_at(0x00b2_49d0, 0, 0x38)
-            .local_at(0x00b2_49d0, 1, 0x38)
-            .local_at(0x00b1_e970, 0, 0x18)
-            .goes_by_address(&[0x00ec_6054, 0x00ec_adb8])
-            .max_calls(100_000)
-            .max_cases(80)
+        frond_families(self, true)
     }
+
+    fn frond_doubling_atan2(self) -> Diff {
+        frond_families(self, false)
+    }
+}
+
+fn frond_families(d: Diff, name_crt: bool) -> Diff {
+    let d = d
+        .family(&speedtree::SPEEDTREE)
+        .family(&forms::FORMS)
+        .family(&scene::SCENE);
+    let d = if name_crt {
+        d.family(&crt::CRT)
+    } else {
+        d.goes_by_address(CRT_BY_ADDRESS)
+    };
+    d.family(&leaf::LEAVES)
+        // The Forms string/vector implementations fold these empty constructors and accessors;
+        // their stores and callees still compare (the same exclusions as typed_forms).
+        .ignore_calls(&[
+            0x0068_15c0,
+            0x0065_de30,
+            0x0082_5c00,
+            0x0065_f7f0,
+            0x0044_a880,
+            0x0044_a8c0,
+            0x0044_a970,
+            0x0044_a9d0,
+            0x0044_ab90,
+            0x0044_a2c0,
+            0x0044_abf0,
+        ])
+        // A by-value guide may live in the outgoing area or the uniform entry's own area.
+        .local_at(0x00b1_ff50, 0, 0x38)
+        .local_at(0x00b1_ff50, 1, 0x38)
+        .local_at(0x00b2_49d0, 0, 0x38)
+        .local_at(0x00b2_49d0, 1, 0x38)
+        .local_at(0x00b1_e970, 0, 0x18)
+        .goes_by_address(&[0x00ec_6054, 0x00ec_adb8])
+        .max_calls(100_000)
+        .max_cases(80)
 }
 
 /// Count 0/1/3, and a skipped null destination; initialized destination ranges allow overlap.
@@ -699,11 +729,13 @@ fn speedtree_assign_vertices() {
             let m = c.word(0);
             let args = assignment(e, if m == 8 { 4 } else { m }, false);
             if m == 8 {
-                // The real reserve runs: its element allocation is all it needs.
-                e.register(0x00b2_3980, |e, a| ret(e.mem.alloc(a[0].max(1))));
+                e.register(0x00aa_3e40, |_, _| {
+                    panic!("nested vector allocation failed")
+                });
             }
             args
         })
+        .expect_stops(|c| c.word(0) == 8)
         .run()
         .assert_same();
 }
@@ -718,11 +750,13 @@ fn speedtree_assign_guides() {
             let m = c.word(0);
             let args = assignment(e, if m == 8 { 4 } else { m }, true);
             if m == 8 {
-                // The real reserve runs: its element allocation is all it needs.
-                e.register(0x00b2_3980, |e, a| ret(e.mem.alloc(a[0].max(1))));
+                e.register(0x00aa_3e40, |_, _| {
+                    panic!("nested vector allocation failed")
+                });
             }
             args
         })
+        .expect_stops(|c| c.word(0) == 8)
         .run()
         .assert_same();
 }
@@ -1260,10 +1294,11 @@ fn speedtree_invalidate_billboard() {
 #[test]
 fn speedtree_billboard_directions() {
     Diff::new(entry!(0x00b2_7080, native::billboard_directions(Ptr)))
-        .frond()
+        .frond_doubling_atan2()
         .inputs(&[Input::Of(&[0, 1, 2, 4, 8, 16, 31])])
         .setup(|e, c| {
             world(e);
+            atan2_stand_in(e);
             let m = c.word(0);
             let d = block(e, 12);
             words(e, d, &[0x3f80_0001, 0x3eaa_aaab, ONE]);
@@ -1485,10 +1520,24 @@ fn speedtree_set_leaf_data() {
         let source = block(e, 0x58);
         let data = vector(e, source + 0x10, 0x54, m, m);
         for i in 0..m {
-            words(e, data + i * 0x54 + 0x30, &[HALF, ONE, 0]);
-            words(e, data + i * 0x54 + 0x48, &[ONE, HALF, ONE]);
+            let item = data + i * 0x54;
+            words(e, item + 0x30, &[HALF + i, ONE + i, 0x3eaa_aaab + i]);
+            words(
+                e,
+                item + 0x48,
+                &[0x4000_0000 + i, 0x4040_0000 + i, 0x4080_0000 + i],
+            );
         }
         e.mem.set_u16(source + 0x40, 3);
+        let tables = [0x10, 0x14, 0xc].map(|offset| e.mem.u32(t + offset));
+        words(e, source + 0x4c, &tables);
+        e.mem.write(t + 0xc, &[0xa5; 12]);
+        e.register(0x00aa_3e40, |e, a| {
+            let size = a[1].max(1);
+            let block = e.mem.alloc(size);
+            e.mem.write(block, &vec![0xa5; size as usize]);
+            ret(block)
+        });
         vec![t, 0, 0, source]
     })
     .run()
@@ -1507,6 +1556,8 @@ fn speedtree_set_texture_coordinates() {
         world(e);
         let m = c.word(0);
         let t = geometry(e);
+        let table = e.mem.u32(t + 0x14);
+        e.mem.write(table, &[0xa5; 128]);
         let s = block(e, 32);
         for i in 0..8 {
             e.mem.set_u32(
@@ -1514,7 +1565,7 @@ fn speedtree_set_texture_coordinates() {
                 SPECIAL[(i as usize + m as usize) % SPECIAL.len()],
             );
         }
-        e.mem.set_u32(0x011f_8df0, m % 2);
+        e.mem.set_u32(0x011f_8b79, m % 2);
         if m == 2 {
             e.mem.set_u32(t + 0x14, 0);
         }
@@ -1537,6 +1588,7 @@ fn speedtree_build_corners() {
         let m = c.word(0);
         let t = geometry(e);
         let out = block(e, 60);
+        e.mem.write(out, &[0xa5; 60]);
         let lod = if m == 1 { 2 } else { m % 2 };
         if (2..=6).contains(&m) {
             e.mem
@@ -1622,6 +1674,7 @@ fn speedtree_construct_lighting() {
             world(e);
             let m = c.word(0);
             let t = block(e, 0xb0);
+            e.mem.write(t, &[0xa5; 0xb0]);
             e.mem.set_u32(0x0103_0ff0, SPECIAL[m as usize]);
             vec![t]
         })
@@ -1692,9 +1745,7 @@ fn speedtree_build_lods() {
             e.mem.set_u8(t + 1, 0);
         }
         if m == 8 {
-            // `operator new` (`00401000`) is a crt family member now; fail its allocation at
-            // the memory manager it calls instead.
-            e.register(0x00aa_3e40, |_, _| ret(0));
+            e.register(ALLOCATE, |_, _| ret(0));
         }
         vec![
             t,
@@ -1815,13 +1866,22 @@ fn rounding_rotations_billboards_and_texture_coordinates() {
             ),
         ] {
             let address = entry.0;
-            Diff::new(entry)
-                .frond()
-                .control_words(&[word])
+            // The billboard directions reach `atan2`: their Diff stands in for it and names no CRT
+            // family.
+            let billboards = address == 0x00b2_7080;
+            let diff = if billboards {
+                Diff::new(entry).frond_doubling_atan2()
+            } else {
+                Diff::new(entry).frond()
+            };
+            diff.control_words(&[word])
                 .float_sweep(0)
                 .inputs(&[Input::Flag])
                 .setup(move |e, _| {
                     world(e);
+                    if billboards {
+                        atan2_stand_in(e);
+                    }
                     let a = block(e, 36);
                     words(
                         e,
@@ -1834,7 +1894,7 @@ fn rounding_rotations_billboards_and_texture_coordinates() {
                         _ => {
                             let t = geometry(e);
                             // The sign is the executable's -1; copying and sign flips preserve subnormals.
-                            e.mem.set_u32(0x011f_8df0, 1);
+                            e.mem.set_u32(0x011f_8b79, 1);
                             e.mem.set_u32(a + 4, 0x0080_0001);
                             vec![t, 0, a]
                         }
@@ -2135,9 +2195,7 @@ fn leaf_allocation_null_and_table_overflow() {
         e.mem.set_u16(source + 0x40, u16::MAX);
         // An empty vector can accept a null zero-size allocation. The table multiplication
         // for 513 textures and 65535 groups overflows; observe its sentinel without allocating it.
-        // `operator new` (`00401000`) is a crt family member now, so the failure is injected at
-        // the memory manager it calls (the size is its second argument).
-        e.register(0x00aa_3e40, |e, a| {
+        e.register(ALLOCATE, |e, a| {
             ret(if a[1] == 0 || a[1] == u32::MAX {
                 0
             } else {

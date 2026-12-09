@@ -1577,7 +1577,7 @@ fn apply_location_image(
     e: &mut Engine,
     line: u32,
     named: bool,
-    name_of: impl Fn(&mut Engine) -> u32,
+    name_of_texture: impl Fn(&mut Engine) -> u32,
 ) {
     let tes_singleton: u32 = e.global(TES_SINGLETON);
     if !named {
@@ -1592,7 +1592,7 @@ fn apply_location_image(
         );
         e.with_stack(4, |e, texture| {
             e.call(NI_POINTER_CTOR, &args![texture, 0u32]);
-            let name = name_of(e);
+            let name = name_of_texture(e);
             e.call(
                 TES_CREATE_TEXTURE_IMAGE,
                 &args![tes_singleton, name, texture, 1u32, 0u32],

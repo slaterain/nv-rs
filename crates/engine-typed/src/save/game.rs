@@ -2449,7 +2449,6 @@ pub fn bgssaveloadgame_delete_form(e: &mut Engine, _this: Ptr, form: Ptr) {
     }
 }
 
-// Typed from 0084aa30
 /// `BGSSaveLoadGame::AddChangedFormID` (Xbox PDB): maps `old_id` to `new_id` in the changed form
 /// id map (`[+0x18]`), with a warning when `old_id` was already mapped (the new value replaces
 /// the old one).

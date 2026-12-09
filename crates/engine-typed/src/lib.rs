@@ -26,6 +26,7 @@ pub mod collision;
 pub mod crt;
 pub mod culling;
 pub mod dispatch;
+pub mod distant_terrain;
 pub mod draw;
 pub mod draw_f;
 pub mod env;
@@ -41,7 +42,6 @@ pub mod interface;
 pub mod lights;
 pub mod lockfree;
 pub mod magic;
-pub mod distant_terrain;
 #[path = "main/mod.rs"]
 pub mod main_unit;
 pub mod misc_arrays;

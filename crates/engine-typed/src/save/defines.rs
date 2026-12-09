@@ -291,7 +291,6 @@ pub fn get_location_cell_or_world(
     false
 }
 
-// Typed from 00845cc0
 /// `SaveGameWarning` (engine map; cdecl with variable arguments): with a save/load game
 /// (`011ddf38`), hands it `format` and the address of the argument words after it
 /// (`BGSSaveLoadGame::SaveGameWarningFunction`).
