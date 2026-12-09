@@ -31,7 +31,7 @@ pub fn load_binary(e: &mut Engine, this: Ptr, stream: u32) {
     e.call(BASE_LOAD, &args![stream, me]);
     for (field, size) in [(0x14, 4), (0x18, 4), (0x1c, 1)] {
         let file = e.mem.u32(stream + 0x24c);
-        stream_transfer(e, file, 8, me + field, size);
+        stream_transfer(e, file, 8, me + field, size, Some(size), 1);
     }
 }
 
@@ -43,7 +43,7 @@ pub fn save_binary(e: &mut Engine, this: Ptr, stream: u32) {
     e.call(BASE_SAVE, &args![stream, me]);
     for (field, size) in [(0x14, 4), (0x18, 4), (0x1c, 1)] {
         let file = e.mem.u32(stream + 0x250);
-        stream_transfer(e, file, 0xc, me + field, size);
+        stream_transfer(e, file, 0xc, me + field, size, Some(size), 1);
     }
 }
 

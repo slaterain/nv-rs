@@ -22,7 +22,7 @@ use engine_typed::havok::{
     hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c, hkpworld_d,
     hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k, keyframe,
     maths, mopp, motion, objects, shapes, solver, velocity_constraint_motor, water_phantom,
-    wind_listener, world, world_m,
+    wheel_constraint, wind_listener, world, world_m,
 };
 use std::cell::Cell;
 
@@ -15202,7 +15202,7 @@ fn wind_scene(e: &mut Engine, c: &Case, nodes: u32) -> u32 {
     let listener_vtable = e.mem.alloc(0x100);
     e.mem.set_u32(listener_vtable + 0x28, WIND_NOISE);
     e.register(WIND_NOISE, |_, a| Ret {
-        st0: if f32::from_bits(a[0]) == 0.75 {
+        st0: if f32::from_bits(a[1]) == 0.75 {
             7.0
         } else {
             1.0
@@ -15443,7 +15443,7 @@ fn havok_water_phantom_cast_ray_with_collector() {
     .inputs(&[Input::Of(&[0, 1, 2, 3]), Input::Of(&[0, 1])])
     .setup(|e, c| {
         e.register(WATER_CAST_SLOT, |e, a| {
-            e.mem.set_u8(a[1], if a[0] % 2 == 0 { 1 } else { 0 });
+            e.mem.set_u8(a[1], if (a[2] >> 1) % 2 == 0 { 1 } else { 0 });
             Ret::default()
         });
         e.register(WATER_COLLECTOR_SLOT, |_, _| Ret::default());
@@ -15636,6 +15636,304 @@ fn havok_world_m_get_viewer_strings() {
             e.mem.set_u16(strings + 0xa, c.word(0) as u16);
             e.mem.set_u16(strings + 0xe, 2);
             vec![this, strings]
+        })
+        .run()
+        .assert_same();
+}
+
+// ---- bhkWheelConstraint ----
+
+const WHEEL_VTABLE: u32 = 0x010c_9a14;
+const WHEEL_COUNT: u32 = 0x0126_85e8;
+const WHEEL_CINFO_BLOCK_VTABLE: u32 = 0x010c_9af0;
+const WHEEL_DATA_CONSTRUCT: u32 = 0x00d4_edc0;
+const WHEEL_STREAMED_FIELDS: [(u32, u32); 10] = [
+    (0x20, 0x40),
+    (0x60, 0x40),
+    (0xd0, 0x30),
+    (0x100, 0x30),
+    (0x140, 0x10),
+    (0x150, 0x10),
+    (0xa4, 4),
+    (0xa8, 4),
+    (0xb0, 4),
+    (0xb4, 4),
+];
+const CONSTRAINT_CONSTRUCT: u32 = 0x00c8_7c30;
+const CONSTRAINT_COUNT: u32 = 0x0126_8188;
+const CONSTRAINT_HEAP_ALLOCATE: u32 = 0x00aa_13e0;
+const CONSTRAINT_CLONE_LOCK: u32 = 0x00c8_76f0;
+const CONSTRAINT_CLONE_UNLOCK: u32 = 0x00c8_7700;
+const CONSTRAINT_MEMORY_MANAGER_ALLOCATE: u32 = 0x00aa_3e40;
+const CONSTRAINT_COPY_MEMBERS: u32 = 0x00c8_9730;
+const CONSTRAINT_ADOPT_CINFO: u32 = 0x00c8_9c80;
+const CONSTRAINT_CINFO_LOAD: u32 = 0x00c8_a230;
+const CONSTRAINT_CINFO_SAVE: u32 = 0x00c8_a280;
+const CONSTRAINT_CINFO_CLONE_DATA: u32 = 0x00c8_a1b0;
+const CONSTRAINT_DESTRUCT: u32 = 0x00c8_9640;
+const CONSTRAINT_SERIALIZABLE_KILL: u32 = 0x00c8_76a0;
+const CONSTRAINT_SIZED_DELETE: u32 = 0x00aa_1460;
+const WHEEL_TLS_INDEX: u32 = 0x0126_8108;
+const WHEEL_TLS_GET_VALUE: u32 = 0x00fd_f044;
+const WHEEL_ALLOCATE_SLOT: u32 = 0x0e03_0400;
+const WHEEL_READ: u32 = 0x0e03_0e08;
+const WHEEL_WRITE: u32 = 0x0e03_0e0c;
+
+/// The constraint counters' page.
+fn constraint_counters(e: &mut Engine) {
+    e.map(0x0126_8000, 0x1000);
+    e.mem.set_u32(CONSTRAINT_COUNT, 0);
+    e.mem.set_u32(WHEEL_COUNT, 0);
+}
+
+#[test]
+fn havok_wheel_constraint_destruct() {
+    Diff::new(entry!(0x00cc_5090, wheel_constraint::destruct(Ptr)))
+        .hk()
+        .setup(|e, _| {
+            e.map(0x0126_8000, 0x1000);
+            e.mem.set_u32(WHEEL_COUNT, 5);
+            e.register_double(CONSTRAINT_SERIALIZABLE_KILL, |_, _| Ret::default());
+            e.register_double(CONSTRAINT_DESTRUCT, |_, _| Ret::default());
+            let this = block(e, 0x10, &[0x5555_5555; 4]);
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_get_rtti() {
+    Diff::new(entry!(0x00cc_5100, wheel_constraint::get_rtti() -> u32))
+        .hk()
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_scalar_deleting_destructor() {
+    // The destructor body is a family member, so it runs for real on both sides.
+    Diff::new(entry!(
+        0x00cc_5110,
+        wheel_constraint::scalar_deleting_destructor(Ptr, u32) -> Ptr
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 0xfe])])
+    .setup(|e, c| {
+        e.map(0x0126_8000, 0x1000);
+        e.mem.set_u32(WHEEL_COUNT, 3);
+        e.register_double(CONSTRAINT_SERIALIZABLE_KILL, |_, _| Ret::default());
+        e.register_double(CONSTRAINT_DESTRUCT, |_, _| Ret::default());
+        e.register_double(CONSTRAINT_SIZED_DELETE, |_, _| Ret::default());
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_factory() {
+    Diff::new(entry!(0x00cc_5130, wheel_constraint::factory() -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            constraint_counters(e);
+            let fail = c.word(0) != 0;
+            e.register_double(CONSTRAINT_HEAP_ALLOCATE, move |e, a| {
+                if fail {
+                    Ret::default()
+                } else {
+                    ret(e.mem.alloc(a[0]))
+                }
+            });
+            e.register_double(CONSTRAINT_CONSTRUCT, |_, _| Ret::default());
+            vec![]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_cinfo_block_construct() {
+    Diff::new(entry!(
+        0x00cc_51c0,
+        wheel_constraint::cinfo_block_construct(Ptr) -> Ptr
+    ))
+    .hk()
+    .setup(|e, _| {
+        let block = block(e, 0x14, &[0xdead_beef; 5]);
+        vec![block]
+    })
+    .run()
+    .assert_same();
+}
+
+/// The Havok allocator behind the memory router: the router at the TLS index, its allocator's
+/// slot 4 a double that allocates the size it is asked for. `TlsGetValue` answers the router.
+fn havok_allocator(e: &mut Engine) {
+    e.map(WHEEL_TLS_INDEX, 4);
+    e.mem.set_u32(WHEEL_TLS_INDEX, 7);
+    let router = e.mem.alloc(0x20);
+    let allocator = e.mem.alloc(8);
+    let allocator_vtable = e.mem.alloc(0x10);
+    e.mem.set_u32(allocator, allocator_vtable);
+    e.mem.set_u32(allocator_vtable + 4, WHEEL_ALLOCATE_SLOT);
+    e.register_double(WHEEL_ALLOCATE_SLOT, |e, a| ret(e.mem.alloc(a[1])));
+    e.mem.set_u32(router + 0x10, allocator);
+    e.register_double(WHEEL_TLS_GET_VALUE, move |_, _| ret(router));
+}
+
+#[test]
+fn havok_wheel_constraint_cinfo_clone_data() {
+    Diff::new(entry!(
+        0x00cc_51e0,
+        wheel_constraint::cinfo_clone_data(Ptr, u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::F32Swept(0x3f80_0000), Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        havok_allocator(e);
+        e.register_double(WHEEL_DATA_CONSTRUCT, |_, a| ret(a[0]));
+        e.register_double(CONSTRAINT_CINFO_CLONE_DATA, |_, _| ret(0x55));
+        let holder = block(e, 0x20, &[0; 8]);
+        let source = block(e, 0x160, &[0x1111_1111; 0x58]);
+        e.mem.set_u32(holder + 4, source);
+        let destination = if c.word(1) != 0 {
+            block(e, 0x160, &[0; 0x58])
+        } else {
+            0
+        };
+        let context = block(e, 0x20, &[0; 8]);
+        e.mem.set_u32(context + 0x10, c.f32(0).to_bits());
+        vec![holder, destination, context]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_cinfo_create_data() {
+    Diff::new(entry!(0x00cc_5340, wheel_constraint::cinfo_create_data(Ptr) -> u32))
+        .hk()
+        .inputs(&[Input::Of(&[0, 1])])
+        .setup(|e, c| {
+            havok_allocator(e);
+            e.register_double(WHEEL_DATA_CONSTRUCT, |_, a| ret(a[0] + 0x10));
+            let holder = block(e, 0x20, &[0; 8]);
+            if c.word(0) != 0 {
+                e.mem.set_u32(holder + 4, 0x1234);
+            }
+            vec![holder]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_create_clone() {
+    Diff::new(entry!(
+        0x00cc_53f0,
+        wheel_constraint::create_clone(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .setup(|e, c| {
+        constraint_counters(e);
+        let fail = c.word(0) != 0;
+        e.register_double(CONSTRAINT_HEAP_ALLOCATE, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[0]))
+            }
+        });
+        e.register_double(CONSTRAINT_CONSTRUCT, |_, _| Ret::default());
+        e.register_double(CONSTRAINT_CLONE_LOCK, |_, _| Ret::default());
+        e.register_double(CONSTRAINT_CLONE_UNLOCK, |_, _| Ret::default());
+        e.register_double(CONSTRAINT_COPY_MEMBERS, |_, _| Ret::default());
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this, 0x1234]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_create_cinfo() {
+    Diff::new(entry!(
+        0x00cc_54d0,
+        wheel_constraint::create_cinfo(Ptr, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1, 2, 3])])
+    .setup(|e, c| {
+        // bit 0: a cinfo is already there; bit 1: the holder (+8) is set; bit 2: the
+        // allocation fails.
+        let existing = c.word(0) & 1 != 0;
+        let holder = c.word(0) & 2 != 0;
+        let fail = c.word(0) & 4 != 0;
+        e.register_double(CONSTRAINT_MEMORY_MANAGER_ALLOCATE, move |e, a| {
+            if fail {
+                Ret::default()
+            } else {
+                ret(e.mem.alloc(a[1]))
+            }
+        });
+        e.register_double(CONSTRAINT_ADOPT_CINFO, |_, _| Ret::default());
+        let this = block(e, 0x10, &[0; 4]);
+        if holder {
+            e.mem.set_u32(this + 8, 0x77);
+        }
+        if existing {
+            e.mem.set_u32(this + 0xc, 0x2222);
+        }
+        let created = block(e, 4, &[0xeeee_eeee]);
+        vec![this, created]
+    })
+    .run()
+    .assert_same();
+}
+
+/// A stream whose reader (`+0x24C`) or writer (`+0x250`) endpoint is a double, and a holder with
+/// its data block.
+fn wheel_stream(e: &mut Engine, endpoint: u32, slot: u32, function: u32) -> (u32, u32) {
+    let stream = block(e, 0x300, &[0; 0xc0]);
+    let object = block(e, 0x20, &[0; 8]);
+    e.mem.set_u32(object + slot, function);
+    e.mem.set_u32(stream + endpoint, object);
+    let holder = block(e, 0x20, &[0; 8]);
+    let data = block(e, 0x160, &[0x1111_1111; 0x58]);
+    e.mem.set_u32(holder + 4, data);
+    (stream, holder)
+}
+
+#[test]
+fn havok_wheel_constraint_load_binary() {
+    Diff::new(entry!(0x00cc_55a0, wheel_constraint::load_binary(Ptr, u32)))
+        .hk()
+        .setup(|e, _| {
+            e.register_double(CONSTRAINT_CINFO_LOAD, |_, _| Ret::default());
+            e.register_double(WHEEL_READ, |e, a| {
+                e.mem.write(a[1], &vec![0x5a; a[2] as usize]);
+                ret(a[2])
+            });
+            let (stream, holder) = wheel_stream(e, 0x24c, 8, WHEEL_READ);
+            vec![holder, stream]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_wheel_constraint_save_binary() {
+    Diff::new(entry!(0x00cc_5730, wheel_constraint::save_binary(Ptr, u32)))
+        .hk()
+        .setup(|e, _| {
+            e.register_double(CONSTRAINT_CINFO_SAVE, |_, _| Ret::default());
+            e.register_double(WHEEL_WRITE, |_, a| ret(a[2]));
+            let (stream, holder) = wheel_stream(e, 0x250, 0xc, WHEEL_WRITE);
+            vec![holder, stream]
         })
         .run()
         .assert_same();

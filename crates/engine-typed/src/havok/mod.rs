@@ -117,6 +117,7 @@ pub mod shapes;
 pub mod solver;
 pub mod velocity_constraint_motor;
 pub mod water_phantom;
+pub mod wheel_constraint;
 pub mod wind_listener;
 pub mod world;
 pub mod world_m;
@@ -589,6 +590,17 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b250, hkdataobjectdict_k::struct_array_implementation_reserve(u32, i32)),
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
+        entry!(0x00cc_5090, wheel_constraint::destruct(Ptr)),
+        entry!(0x00cc_5100, wheel_constraint::get_rtti() -> u32),
+        entry!(0x00cc_5110, wheel_constraint::scalar_deleting_destructor(Ptr, u32) -> Ptr),
+        entry!(0x00cc_5130, wheel_constraint::factory() -> u32),
+        entry!(0x00cc_51c0, wheel_constraint::cinfo_block_construct(Ptr) -> Ptr),
+        entry!(0x00cc_51e0, wheel_constraint::cinfo_clone_data(Ptr, u32, u32) -> u32),
+        entry!(0x00cc_5340, wheel_constraint::cinfo_create_data(Ptr) -> u32),
+        entry!(0x00cc_53f0, wheel_constraint::create_clone(Ptr, u32) -> u32),
+        entry!(0x00cc_54d0, wheel_constraint::create_cinfo(Ptr, u32) -> u32),
+        entry!(0x00cc_55a0, wheel_constraint::load_binary(Ptr, u32)),
+        entry!(0x00cc_5730, wheel_constraint::save_binary(Ptr, u32)),
         entry!(0x00cf_43f0, velocity_constraint_motor::get_rtti() -> u32),
         entry!(0x00cf_4400, velocity_constraint_motor::load_binary(Ptr, u32)),
         entry!(0x00cf_4490, velocity_constraint_motor::save_binary(Ptr, u32)),
