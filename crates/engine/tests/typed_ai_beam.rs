@@ -160,7 +160,7 @@ fn scale_geometry_locked_points() {
         let node = object(e, RTTI_NI_GEOMETRY);
         let data = object(e, 0);
         e.mem.set_u32(node + 0x80, data);
-        e.put_vtable(0x7000, &vec![0x7100; 0x90 / 4]);
+        e.put_vtable(0x7000, &[0x7100; 0x90 / 4]);
         e.mem.set_u32(0x7000 + 0x8c, 0x718c);
         e.register(0x718c, |_, _| ret(1));
         let owner = e.mem.alloc(8);

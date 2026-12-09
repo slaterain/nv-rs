@@ -320,7 +320,6 @@ fn refresh_model() {
     const LOAD_FILE: u32 = 0x0044_7080;
     const CLONE: u32 = 0x00a5_d680;
     const SET_NODE: u32 = 0x0066_b0d0;
-    const GET_NODE: u32 = 0x0055_9450;
     const REMOVE_HAVOK: u32 = 0x0062_bc10;
     const POSITION_3D: u32 = 0x009b_b240;
     const AFTER_POSITION: u32 = 0x009b_b7f0;

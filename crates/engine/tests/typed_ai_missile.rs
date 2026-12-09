@@ -359,13 +359,17 @@ fn impact_handling() {
     const LIST_IS_EMPTY: u32 = 0x0082_56d0;
     const HOLDER_GET: u32 = 0x007a_f430;
     const IMPACT_HANDLING_QUERY: u32 = 0x0042_ce10;
+    #[allow(dead_code)]
     const REFERENCE_HOLDER: u32 = 0x011f_2250;
     const STICK_VALUE: u32 = 0x011f_2020;
+    #[allow(dead_code)]
     const STICK_VALUE_GUARD: u32 = 0x011f_2024;
     const STICK_TIME: u32 = 0x0101_7b78;
     const IMPACT_QUERY_OBJECT: u32 = 0x011d_df38;
+    #[allow(dead_code)]
     const PROCESS_LISTS: u32 = 0x011e_0e80;
     const STICK_ACCESSOR: u32 = 0x0040_3e20;
+    #[allow(dead_code)]
     const STICK_SOURCE: u32 = 0x011c_fc8c;
     Diff::new(entry!(
         0x009b_a660,

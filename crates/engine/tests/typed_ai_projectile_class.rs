@@ -117,7 +117,6 @@ fn construct() {
 fn destruct() {
     const BASE_OBJECT: u32 = 0x004181e0;
     const GET_NODE: u32 = 0x0043fcd0;
-    const GET_OWNER: u32 = 0x009611e0;
     const BASE_DESTRUCTOR: u32 = 0x009bc470;
     Diff::new(entry!(0x009b_7bc0, run_009b7a20::destruct(Ptr)))
         .family(&AI)
@@ -246,7 +245,6 @@ fn set_nine_flags_diff() {
 #[test]
 fn update_node() {
     const NODE_TEST: u32 = 0x0043b300;
-    const NODE_TEST_KEY: u32 = 0x011f_4428;
     const NODE_SET: u32 = 0x00450f90;
     const BASE_OBJECT: u32 = 0x004181e0;
     const BASE_AMOUNT: u32 = 0x006a78f0;

@@ -20,13 +20,6 @@ fn ret(eax: u32) -> Ret {
     }
 }
 
-fn ret_f(value: f32) -> Ret {
-    Ret {
-        st0: f64::from(value),
-        ..Ret::default()
-    }
-}
-
 fn st0(value: f64) -> Ret {
     Ret {
         st0: value,
@@ -38,16 +31,6 @@ fn stub(e: &mut Engine, addrs: &[u32]) {
     for addr in addrs {
         e.register(*addr, |_, _| Ret::default());
     }
-}
-
-fn calls(e: &Engine, addr: u32) -> Vec<Vec<u32>> {
-    e.call_log
-        .as_ref()
-        .unwrap()
-        .iter()
-        .filter(|call| call.0 == addr)
-        .map(|call| call.1.clone())
-        .collect()
 }
 
 #[test]
@@ -393,6 +376,11 @@ struct Scene {
     children: u32,
     clone: u32,
     skin: u32,
+}
+
+#[allow(dead_code)]
+fn fields_of_scene(s: &Scene) -> (u32, u32, u32) {
+    (s.children, s.clone, s.skin)
 }
 
 fn cut_doubles(e: &mut Engine) {

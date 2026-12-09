@@ -597,7 +597,6 @@ fn grenade_impact() {
         e.mem.set_u32(player + 0xa4, owner_table);
         e.mem.set_u32(PLAYER, player);
         let this = object(e, &[(0x1d0, 0x71d0)]);
-        e.mem.set_u32(0x71d0 + 0, 0);
         let target = object(e, &[(0x100, 0x7100)]);
         e.mem.set_u32(target + 0x10, 1);
         e.register(0x71d0, |_, _| ret(0x0d00));
@@ -613,7 +612,6 @@ fn grenade_impact() {
 fn bounce_grenade() {
     const LIST_IS_EMPTY: u32 = 0x0082_56d0;
     const NODE_ITEM: u32 = 0x0068_15c0;
-    const PAUSE_OWNER: u32 = 0x011d_e45c;
     const IS_PAUSED: u32 = 0x0047_c850;
     const NODE_FLOAT: u32 = 0x0087_ce50;
     const POINT_SCALED: u32 = 0x0045_bb20;

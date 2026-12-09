@@ -209,10 +209,8 @@ fn object(e: &mut Engine, slots: &[(u32, u32)]) -> u32 {
 
 struct Contact {
     listener: u32,
-    projectile: u32,
     hit: u32,
     body: u32,
-    reference: u32,
 }
 
 fn contact(e: &mut Engine) -> Contact {
@@ -231,10 +229,8 @@ fn contact(e: &mut Engine) -> Contact {
     e.mem.set_u32(hit + 0x4c, 0x77);
     Contact {
         listener,
-        projectile,
         hit,
         body,
-        reference,
     }
 }
 
