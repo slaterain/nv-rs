@@ -151,7 +151,7 @@ image! {
     }
 }
 
-/// `Animation.cpp`'s source file name for the scope guard and the logs.
+/// The source file's path the scope guard and the logs name (the `Animation` unit's source).
 pub(super) const SOURCE_FILE: u32 = 0x0101_d930;
 /// The `NiNode` a scene object exposes as its node (slot 0xc).
 pub(super) const SLOT_NODE_AS_NODE: u32 = 0xc;
@@ -185,8 +185,8 @@ pub(super) fn object_name(e: &mut Engine, object: u32) -> u32 {
     e.call(0x0043_b1b0, &args![name]).u32()
 }
 
-/// Runs `body` between the scope guard's constructor (tag `0x33`, source line `line` of
-/// `Animation.cpp`) and its destructor.
+/// Runs `body` between the scope guard's constructor (tag `0x33`, source line `line` of the
+/// `Animation` unit's source) and its destructor.
 pub(super) fn with_scope_guard<R>(
     e: &mut Engine,
     line: u32,
@@ -484,7 +484,7 @@ pub(super) fn finish_save_block(e: &mut Engine, block_start: u32, line: u32) {
 // ---- The native callees the family's functions share, each wrapped once ------------------
 
 /// The dynamic cast (`00653270`).
-pub(super) fn dynamic_cast(e: &mut Engine, table: u32, word: u32) -> u32 {
+pub(super) fn cast_if(e: &mut Engine, table: u32, word: u32) -> u32 {
     typed_call!(
         crate::dispatch::FAMILY,
         0x0065_3270,
@@ -695,7 +695,7 @@ pub(super) fn operator_delete(e: &mut Engine, object: u32) {
 }
 
 /// The run-time cast of `object` to the type `target` (`00ec43fb`).
-pub(super) fn rt_dynamic_cast(e: &mut Engine, object: u32, source: u32, target: u32) -> u32 {
+pub(super) fn rt_dyn_cast(e: &mut Engine, object: u32, source: u32, target: u32) -> u32 {
     typed_call!(
         crate::crt::FAMILY,
         0x00ec_43fb,

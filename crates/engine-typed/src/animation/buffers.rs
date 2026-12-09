@@ -8,7 +8,7 @@
 use super::helpers::{
     action_at, bip_update_all_but_bip, current_sequence_at, form_by_id, group_at, idle_in,
     idle_state, loop_count_at, low_8, manager_of, next_group_at, next_loops_at, ni_allocate,
-    operator_new, pointer_get, rt_dynamic_cast, sequence_map_get, to_float,
+    operator_new, pointer_get, rt_dyn_cast, sequence_map_get, to_float,
     update_scene_graph_no_controller, word_at_2c, AnimIdle, Animation,
 };
 use super::save_game::slot_in_use;
@@ -81,7 +81,7 @@ const IDLE_SEQUENCE_OF: u32 = 0x0049_0e40;
 const MANAGER_DEACTIVATE_ALL: u32 = 0x0048_fef0;
 
 // Typed from 0049ab40
-/// Writes the animation into a `BGSSaveGameBuffer` (the map has no name for it), `__thiscall
+/// Writes the animation into a `BGSSaveGameBuffer` (the map has no name for it), `thiscall
 /// (buffer)`: the speeds, `movementDelta`, `m_fLooking`, `cSkipUpdate`, `time`,
 /// `sQueuedReloadGroup`, the replay delay list as a variable-sized value (a form ID and a 4-byte
 /// delay each), the queued idle's (or the current one's) form ID and, for an idle form, its
@@ -237,7 +237,7 @@ pub fn fn_0049ab40(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
 
 // Typed from 0049b050
 /// Reads the animation back from a `BGSLoadGameBuffer` (the mirror of `fn_0049ab40`; the map has
-/// no name for it), `__thiscall(buffer)`. Without an animation root it does nothing. Adds the
+/// no name for it), `thiscall(buffer)`. Without an animation root it does nothing. Adds the
 /// queued models, then has the actor's process (virtual slot 0x4dc) take the animation, plays
 /// the idle-start group 0xe0 in section 0x14 for the actors whose virtual slots 0x22c or 0x2e8
 /// say so, hands the player's or the actor's biped to the process (slot 0x1cc), notifies it
@@ -379,7 +379,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         let item = operator_new(e, 8);
         let id = e.call(LOAD_BUFFER_FORM_ID, &args![buffer]).u32();
         let form = form_by_id(e, id);
-        let idle_form = rt_dynamic_cast(e, form, TYPE_DESCRIPTOR_FORM, TYPE_DESCRIPTOR_IDLE_FORM);
+        let idle_form = rt_dyn_cast(e, form, TYPE_DESCRIPTOR_FORM, TYPE_DESCRIPTOR_IDLE_FORM);
         e.mem.set_u32(item, idle_form);
         e.call(LOAD_BUFFER_FIELD, &args![buffer, item + 4, 4u32]);
         e.with_stack(4, |e, cell| {
@@ -407,7 +407,7 @@ pub fn fn_0049b050(e: &mut Engine, this: Ptr<Animation>, buffer: Ptr) {
         );
     } else if id != 0 {
         let form = form_by_id(e, id);
-        let idle_form = rt_dynamic_cast(e, form, TYPE_DESCRIPTOR_FORM, TYPE_DESCRIPTOR_IDLE_FORM);
+        let idle_form = rt_dyn_cast(e, form, TYPE_DESCRIPTOR_FORM, TYPE_DESCRIPTOR_IDLE_FORM);
         if idle_form == 0 {
             let length = e.call(LOAD_BUFFER_VARIABLE, &args![buffer]).u32();
             typed_call!(

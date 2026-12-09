@@ -8,10 +8,10 @@
 //! where those are native.
 
 use super::helpers::{
-    action_at, current_sequence_at, double_constant, dynamic_cast, finish_save_block,
-    first_controller, form_by_id, group_at, held_at_8, idle_in, idle_state, log_written_since,
-    loop_count_at, manager_of, manager_set_active, next_group_at, next_loops_at, node_child_at,
-    pointer_get, sequence_map_get, setting_byte, to_float, word_at_14, Animation, SAVE_GAME_OBJECT,
+    action_at, cast_if, current_sequence_at, double_constant, finish_save_block, first_controller,
+    form_by_id, group_at, held_at_8, idle_in, idle_state, log_written_since, loop_count_at,
+    manager_of, manager_set_active, next_group_at, next_loops_at, node_child_at, pointer_get,
+    sequence_map_get, setting_byte, to_float, word_at_14, Animation, SAVE_GAME_OBJECT,
     SLOT_FORM_TYPE_NAME, SLOT_NODE_AS_NODE, SOURCE_FILE,
 };
 use super::FAMILY;
@@ -129,7 +129,7 @@ fn saved_sequence(e: &mut Engine, this: Ptr<Animation>, owner: Ptr) -> (u32, u32
         return (0, 0);
     }
     let controller = first_controller(e, child);
-    let cast = dynamic_cast(e, RTTI_SAVED_CONTROLLER, controller);
+    let cast = cast_if(e, RTTI_SAVED_CONTROLLER, controller);
     if cast == 0 {
         return (0, 0);
     }
@@ -139,7 +139,7 @@ fn saved_sequence(e: &mut Engine, this: Ptr<Animation>, owner: Ptr) -> (u32, u32
 }
 
 // Typed from 004997f0
-/// `Animation`'s save size for `actor` (the map has no name for it), `__thiscall`: 26 bytes (32
+/// `Animation`'s save size for `actor` (the map has no name for it), `thiscall`: 26 bytes (32
 /// while the game saves in blocks), 17 more for each used group slot plus the save size of its
 /// sequence (`004efb10`), the save size of the current idle (`004974c0`, the queued one when
 /// there is one), 1 (2 from save version 0x40), and for an actor whose sub-object answers, the
@@ -212,20 +212,20 @@ pub fn fn_004997f0(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) -> u16 {
 
 // Typed from 00499b70
 /// The global at `011c61bc` (the key `saved_sequence` asks the palette for); the map has no
-/// name for it. `__cdecl`, `RET 0`.
+/// name for it. `cdecl`, `RET 0`.
 pub fn fn_00499b70(e: &mut Engine) -> u32 {
     e.global(SAVED_SEQUENCE_KEY_GLOBAL)
 }
 
 // Typed from 00499b80
 /// The global at `011c61c0` (the key `saved_sequence` looks the sequence up with); the map has
-/// no name for it. `__cdecl`, `RET 0`.
+/// no name for it. `cdecl`, `RET 0`.
 pub fn fn_00499b80(e: &mut Engine) -> u32 {
     e.global(SAVED_SEQUENCE_LOOKUP_GLOBAL)
 }
 
 // Typed from 00499b90
-/// `Animation::SaveGame` (Xbox PDB), `__thiscall(actor)`: writes the animation to the save game
+/// `Animation::SaveGame` (Xbox PDB), `thiscall(actor)`: writes the animation to the save game
 /// for `actor`. Inside a save block when blocks are in use (the tag `"KOLB"` and a 16-bit length
 /// patched in at the end), then the speeds (+0x10c, +0x110), `movementDelta` (12 bytes),
 /// `m_fLooking`, `cSkipUpdate`, a mask byte of the used group slots and, for each used slot, its
@@ -370,7 +370,7 @@ pub fn animation_save_game(e: &mut Engine, this: Ptr<Animation>, actor: Ptr) {
 
 // Typed from 0049a1c0
 /// Reads the animation back from the save game for `actor` (the mirror of `animation_save_game`;
-/// the map has no name for it), `__thiscall(actor)`. Checks the block tag and reads the block
+/// the map has no name for it), `thiscall(actor)`. Checks the block tag and reads the block
 /// length when blocks are in use, reads the fields and the groups (each used slot is started
 /// again with `004955c0`, with `cSkipNextBlend` set; a slot that does not come back is cleared
 /// and the bytes of its sequence skipped), then the current idle and, below save version 0x4c,
@@ -656,7 +656,7 @@ pub(super) fn clear_idles_and_slot_7(e: &mut Engine, this: Ptr<Animation>) {
 }
 
 // Typed from 0049a920
-/// Resets the animation (the map has no name for it), `__thiscall` with one unread stack word
+/// Resets the animation (the map has no name for it), `thiscall` with one unread stack word
 /// (`RET 0x4` at `0049aa16`): clears the groups and idles (`clear_idles_and_slot_7` steps), then
 /// clears the controller interpolators of the animation root (`pAnimRoot`, read through
 /// `005585e0`), the blend interpolators and reloads the targets with the flag set.
@@ -681,7 +681,7 @@ pub fn fn_0049a920(e: &mut Engine, this: Ptr<Animation>, _unused_argument: u32) 
 }
 
 // Typed from 0049aa20
-/// The number of bytes `SaveAnimation` writes for `actor` and `animation` (`__cdecl`): 2, plus
+/// The number of bytes `SaveAnimation` writes for `actor` and `animation` (`cdecl`): 2, plus
 /// `fn_004997f0` when there is an animation and the actor's virtual slot 0x22c (argument 0) says
 /// no.
 pub fn fn_0049aa20(e: &mut Engine, actor: Ptr, animation: Ptr<Animation>) -> u16 {
@@ -698,7 +698,7 @@ pub fn fn_0049aa20(e: &mut Engine, actor: Ptr, animation: Ptr<Animation>) -> u16
 }
 
 // Typed from 0049aa80
-/// Recorded as `Animation::SaveAnimation` in the Xbox symbols, called `__cdecl(actor,
+/// Recorded as `Animation::SaveAnimation` in the Xbox symbols, called `cdecl(actor,
 /// animation)`: first stores the 16-bit length from `fn_004997f0` — but only when there is no
 /// animation or the actor's virtual slot 0x22c approves — then stores the animation through
 /// [`animation_save_game`].
@@ -730,7 +730,7 @@ pub fn animation_save_animation(e: &mut Engine, actor: Ptr, animation: Ptr<Anima
 }
 
 // Typed from 0049ab00
-/// Reads a 16-bit length from the save game (`__cdecl`) and, when it is not 0, has the save game
+/// Reads a 16-bit length from the save game (`cdecl`) and, when it is not 0, has the save game
 /// object consume that many bytes into `destination` (`0085f010`). The exe's callers push two
 /// words (the object, then a word from it); the body reads only the first (`[EBP+8]`) and
 /// returns with a plain `RET`, so `_unused` is the second.

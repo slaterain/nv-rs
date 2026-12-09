@@ -50,7 +50,7 @@ const SETTING_NAME: u32 = 0x0101_abb4;
 const SETTING_DESTRUCTOR: u32 = 0x00fc_8470;
 
 // Typed from 0049baa0
-/// `BSAnimGroupSequence`'s default constructor (the map has no name for it), `__thiscall`: the
+/// `BSAnimGroupSequence`'s default constructor (the map has no name for it), `thiscall`: the
 /// `NiControllerSequence` base constructor (`00a316a0`), the `BSAnimGroupSequence` vtable, and
 /// an empty `spAnimGroup` (+0x74). Returns `this`. The compiler's exception frame is not
 /// translated.
@@ -70,14 +70,14 @@ pub fn fn_0049baa0(e: &mut Engine, this: Ptr) -> Ptr {
 }
 
 // Typed from 0049bb10
-/// `BSAnimGroupSequence::GetRTTI` (Xbox PDB), `__thiscall`: the class's `NiRTTI`
+/// `BSAnimGroupSequence::GetRTTI` (Xbox PDB), `thiscall`: the class's `NiRTTI`
 /// (`RTTI_ANIM_GROUP_SEQUENCE`).
 pub fn bs_anim_group_sequence_get_rtti(_e: &mut Engine, _this: Ptr) -> u32 {
     RTTI_ANIM_GROUP_SEQUENCE
 }
 
 // Typed from 0049bb20
-/// `BSAnimGroupSequence::_scalar_deleting_destructor_` (Xbox PDB), `__thiscall(flags)`: the
+/// `BSAnimGroupSequence::_scalar_deleting_destructor_` (Xbox PDB), `thiscall(flags)`: the
 /// destructor (`004eeb00`), then `NiMemObject::operator delete(this, 0x78)` when bit 0 of
 /// `flags` is set. Returns `this`.
 pub fn bs_anim_group_sequence_scalar_deleting_destructor(
@@ -99,7 +99,7 @@ pub fn bs_anim_group_sequence_scalar_deleting_destructor(
 // Typed from 0049bb50
 /// Adds `count` to the word at +0xc of a load game buffer (it skips `count` bytes; the linker
 /// folded the body with `ExternalStatistics::IncrementDequeuedTaskCounter`, whose name the map
-/// gives it), `__thiscall`.
+/// gives it), `thiscall`.
 pub fn fn_0049bb50(e: &mut Engine, this: Ptr, count: u32) {
     let field = this.addr() + 0xc;
     let value = e.mem.u32(field).wrapping_add(count);
@@ -107,7 +107,7 @@ pub fn fn_0049bb50(e: &mut Engine, this: Ptr, count: u32) {
 }
 
 // Typed from 0049bb70
-/// Resets the animation (the map has no name for it), `__thiscall` with one unread stack word:
+/// Resets the animation (the map has no name for it), `thiscall` with one unread stack word:
 /// `cSkipNextBlend` cleared, then the groups and idles (`clear_idles_and_slot_7` steps), and the
 /// replay delays freed and the list emptied.
 pub fn fn_0049bb70(e: &mut Engine, this: Ptr<Animation>, _unused_0: u32) {
@@ -125,7 +125,7 @@ pub fn fn_0049bb70(e: &mut Engine, this: Ptr<Animation>, _unused_0: u32) {
 }
 
 // Typed from 0049bca0
-/// `Animation::UpdateBipOnly` (Xbox PDB), `__thiscall(time, out, _)`: moves the accumulation
+/// `Animation::UpdateBipOnly` (Xbox PDB), `thiscall(time, out, _)`: moves the accumulation
 /// root to `AccumRootTranslate` (+0x1c), updates the bip nodes of the animation root
 /// (`BSBipNode::UpdateBipOnly(time, accumRoot)`) and, with an accumulation root, copies its
 /// world translation (three words) to `out` when `out` is not null and moves the root back to
@@ -172,7 +172,7 @@ pub fn animation_update_bip_only(
 }
 
 // Typed from 0049bd30
-/// The number of models queued in `kfModelList` (+0x104), `__thiscall`; the map has no name for
+/// The number of models queued in `kfModelList` (+0x104), `thiscall`; the map has no name for
 /// it.
 pub fn fn_0049bd30(e: &mut Engine, this: Ptr<Animation>) -> u32 {
     let list = this.addr() + Animation::kfModelList.off;
@@ -188,7 +188,7 @@ pub fn fn_0049bd30(e: &mut Engine, this: Ptr<Animation>) -> u32 {
 }
 
 // Typed from 0049bdc0
-/// Drives the group 0xe1 in slot 3 with `weight` (the map has no name for it), `__thiscall`. A
+/// Drives the group 0xe1 in slot 3 with `weight` (the map has no name for it), `thiscall`. A
 /// weight of exactly 0 updates the slot's sequence to time 0 and clears the slot. Otherwise
 /// starts the group when the slot is empty (and updates the new sequence to its begin time plus
 /// `time`), and while the slot's sequence is in state 1 stores a time between its begin and end
@@ -238,7 +238,7 @@ pub fn fn_0049bdc0(e: &mut Engine, this: Ptr<Animation>, weight: f32) {
 }
 
 // Typed from 0049bf10
-/// Drives a sequence on a controller manager by `weight` (`__cdecl(weight, manager, sequence)`;
+/// Drives a sequence on a controller manager by `weight` (`cdecl(weight, manager, sequence)`;
 /// the map has no name for it); nothing without both. A weight of exactly 0 resets a sequence
 /// in state 1 (phase 0, update to time 0). Otherwise a sequence in state 0 is activated and
 /// updated to its begin time plus the time in seconds `TIME_SCALE_OBJECT` keeps in milliseconds
@@ -297,7 +297,7 @@ pub fn fn_0049bf10(e: &mut Engine, weight: f32, manager: Ptr, sequence: Ptr) {
 }
 
 // Typed from 008eeaa0
-/// `Animation::SkipUpdate` (Xbox PDB), `__thiscall(value)`: stores `value` in `cSkipUpdate`.
+/// `Animation::SkipUpdate` (Xbox PDB), `thiscall(value)`: stores `value` in `cSkipUpdate`.
 pub fn animation_skip_update(e: &mut Engine, this: Ptr<Animation>, value: u8) {
     e.set(this, Animation::cSkipUpdate, value);
 }

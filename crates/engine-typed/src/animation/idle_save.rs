@@ -225,7 +225,7 @@ pub fn idle_load_state(e: &mut Engine, this: Ptr<AnimIdle>, time: f32, animation
 }
 
 // Typed from 004974c0
-/// The number of bytes the idle `idle` takes in a save (`__cdecl`; the first word is never
+/// The number of bytes the idle `idle` takes in a save (`cdecl`; the first word is never
 /// read): 4, plus 6 while the game saves in blocks, plus 2 and [`idle_save_size`] when the idle
 /// has an idle form. While the diagnostics setting (`SAVE_DIAGNOSTICS_OBJECT`) is on, logs the
 /// size with `Error`, naming the record being written when there is one. The map has no name
@@ -275,7 +275,7 @@ fn log_saved_size(e: &mut Engine, start: u32) {
 }
 
 // Typed from 004975e0
-/// Writes an idle to the save game (`__cdecl`; the first word is never read): inside a save
+/// Writes an idle to the save game (`cdecl`; the first word is never read): inside a save
 /// block when blocks are in use (the tag `"KOLB"`, then a 16-bit length that is patched in at
 /// the end, with a log message when the block is longer than 0xffff), the form ID of the idle
 /// form (0 without one), and, for a non-zero ID, the idle's save size and state
@@ -341,7 +341,7 @@ pub fn idle_save(
 }
 
 // Typed from 004977e0
-/// Reads an idle back from the save game (`__cdecl(actor, animation, time)`): the mirror of
+/// Reads an idle back from the save game (`cdecl(actor, animation, time)`): the mirror of
 /// [`idle_save`]. Checks the block tag when blocks are in use, reads the form ID; for a
 /// non-zero ID or flag byte reads the idle's length, and when the ID casts to a `TESIdleForm`
 /// builds the idle (section 7, play type 1, `load_kf` set, no animation) for `actor` and has
@@ -404,7 +404,7 @@ pub fn idle_load(
                 let mut idle_form = 0u32;
                 if e.mem.u32(form_id) != 0 {
                     let form = form_by_id(e, e.mem.u32(form_id));
-                    idle_form = super::helpers::rt_dynamic_cast(
+                    idle_form = super::helpers::rt_dyn_cast(
                         e,
                         form,
                         TYPE_DESCRIPTOR_FORM,

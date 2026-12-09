@@ -285,7 +285,7 @@ pub fn ref_object_scalar_deleting_destructor(e: &mut Engine, this: Ptr, flags: u
 }
 
 // Typed from 00496a50
-/// Detaches an idle from its actor (`__cdecl(idle)`; the map has no name for it): each add-on
+/// Detaches an idle from its actor (`cdecl(idle)`; the map has no name for it): each add-on
 /// object goes to the task queue or the shadow scene for removal, out of the manager's palette,
 /// is told to the actor's animation, detached from its parent and unloaded, then dropped. The
 /// model loader drops the idle while its state is 0, and the actor's anim action is cleared when

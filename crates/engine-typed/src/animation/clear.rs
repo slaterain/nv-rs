@@ -8,10 +8,10 @@
 //! family's.
 
 use super::helpers::{
-    anim_action, child_at, child_count, clearing_data, controller_of_kind, current_sequence_at,
-    double_constant, dynamic_cast, first_controller, float_setting, group_kind, group_movement,
-    iron_sights_type, manager_of, next_controller, object_name, pointer_get, rebuild_interpolators,
-    to_float, Animation,
+    anim_action, cast_if, child_at, child_count, clearing_data, controller_of_kind,
+    current_sequence_at, double_constant, first_controller, float_setting, group_kind,
+    group_movement, iron_sights_type, manager_of, next_controller, object_name, pointer_get,
+    rebuild_interpolators, to_float, Animation,
 };
 use super::FAMILY;
 use engine_core::ptr::Ptr;
@@ -79,7 +79,7 @@ const SLOT_PROCESS_HELD_OBJECT: u32 = 0x3e8;
 const PLAYER_SINGLETON: u32 = 0x011d_ea3c;
 
 // Typed from 00499080
-/// `Animation::ClearBlendInterps` (Xbox PDB), `__thiscall`: with a controller manager, clears
+/// `Animation::ClearBlendInterps` (Xbox PDB), `thiscall`: with a controller manager, clears
 /// the interpolators of every `BSAnimGroupSequence` it holds (`004efa50`); then releases the
 /// models still queued in `kfModelList` (twice each, as the game does) and empties the list.
 pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
@@ -99,7 +99,7 @@ pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
             0x0049_5d20,
             crate::game_update::cell_frame::manager_sequence_at(e, manager, index)
         );
-        let cast = dynamic_cast(e, RTTI_ANIM_GROUP_SEQUENCE, sequence);
+        let cast = cast_if(e, RTTI_ANIM_GROUP_SEQUENCE, sequence);
         if cast != 0 {
             e.call(SEQUENCE_CLEAR_INTERPOLATORS, &args![cast]);
         }
@@ -115,7 +115,7 @@ pub fn clear_blend_interps(e: &mut Engine, this: Ptr<Animation>) {
 }
 
 // Typed from 00499160
-/// `Animation::ClearControllersInterpolators` (Xbox PDB), `__cdecl(node)`: for every controller
+/// `Animation::ClearControllersInterpolators` (Xbox PDB), `cdecl(node)`: for every controller
 /// of `node` and, recursively, its children, one of the `RTTI_CONTROLLER_KIND` kind gets its
 /// virtual slot 0xc8 called with (0, 0), and otherwise one of the `RTTI_CONTROLLER_FIRST` kind
 /// gets `00a30160`.
@@ -125,11 +125,11 @@ pub fn clear_controllers_interpolators(e: &mut Engine, node: Ptr) {
     }
     let mut controller = first_controller(e, node.addr());
     while controller != 0 {
-        let kind = dynamic_cast(e, RTTI_CONTROLLER_KIND, controller);
+        let kind = cast_if(e, RTTI_CONTROLLER_KIND, controller);
         if kind != 0 {
             e.vcall(kind, SLOT_CONTROLLER_CLEAR, &args![0u32, 0u32]);
         } else {
-            let first = dynamic_cast(e, RTTI_CONTROLLER_FIRST, controller);
+            let first = cast_if(e, RTTI_CONTROLLER_FIRST, controller);
             if first != 0 {
                 rebuild_interpolators(e, first);
             }
@@ -152,7 +152,7 @@ pub fn clear_controllers_interpolators(e: &mut Engine, node: Ptr) {
 }
 
 // Typed from 00499240
-/// `Animation::ReloadTargets` (Xbox PDB), `__thiscall(retarget)`: with a controller manager,
+/// `Animation::ReloadTargets` (Xbox PDB), `thiscall(retarget)`: with a controller manager,
 /// resets the manager's palette object (when it casts to `RTTI_PALETTE_KIND`), removes the two
 /// controllers (`RTTI_CONTROLLER_FIRST` and `_SECOND`) from the animation root and deactivates
 /// every sequence. Then finds the largest object count among the manager's sequences and re-aims
@@ -168,7 +168,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
     let manager = typed_call!(FAMILY, 0x0049_6940, manager_of(e, this));
     let palette = e.call(MANAGER_PALETTE, &args![manager]).u32();
     if palette != 0 {
-        let cast = dynamic_cast(e, RTTI_PALETTE_KIND, palette);
+        let cast = cast_if(e, RTTI_PALETTE_KIND, palette);
         if cast != 0 {
             e.call(PALETTE_OBJECT_RESET, &args![cast]);
         }
@@ -273,7 +273,7 @@ pub fn reload_targets(e: &mut Engine, this: Ptr<Animation>, retarget: u8) {
 }
 
 // Typed from 004994f0
-/// `Animation::BlendOut` (Xbox PDB), `__thiscall(slot, flag)`: blends the group in `slot` out
+/// `Animation::BlendOut` (Xbox PDB), `thiscall(slot, flag)`: blends the group in `slot` out
 /// (0x14 is slot 1, 0x15 slot 4). Slot 1 resets `movementDelta` to the zero vector. The blend
 /// time is 0 without a sequence in the slot (or while `cSkipNextBlend` is set); otherwise the
 /// blend-time setting, or the group's byte (`00495520`, in 1/30 s) when it is not 0, divided by
