@@ -654,9 +654,12 @@ const SLEEP_WAIT_BUTTON: u32 = 4;
 // Translated from JohnnyGuitar NVSE 5.28 (0eaeb5f), JG/events/JohnnyEvents.cpp:
 // HandleSleepWaitClick.
 /// The click handler (`thiscall`: the menu, the tile id, the tile): the exe's own first, then the
-/// event for tile 4.
+/// event for tile 4. The exe's handler runs off the kernel lock: finishing a wait closes the menu
+/// and waits for background loads that need it.
 fn sleep_wait_click(e: &mut Engine, w: &[u32]) -> Ret {
-    e.call(SLEEP_WAIT_DO_CLICK, &[w[0], w[1], w[2]]);
+    engine_core::real_threads::without_kernel_lock_mut_if_outermost(e, |e| {
+        e.call(SLEEP_WAIT_DO_CLICK, &[w[0], w[1], w[2]])
+    });
     if w[1] == SLEEP_WAIT_BUTTON {
         sleep_wait(e, w[0]);
     }
