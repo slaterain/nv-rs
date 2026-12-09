@@ -47,6 +47,7 @@ pub mod lighting;
 pub mod misc;
 pub mod particle_property;
 pub mod shadow_maps;
+pub mod sky;
 pub mod state;
 pub mod tall_grass;
 pub mod tasks;
@@ -396,6 +397,16 @@ fn funcs() -> Vec<(u32, AbiFn)> {
             distant_tree::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
         ),
         entry!(0x00bb_74e0, distant_tree::get_viewer_strings(Ptr<_>, u32)),
+        // The HDR effect's update and the sky shader property's slots.
+        entry!(0x00ba_e710, sky::is_equal(Ptr<_>, u32) -> u32),
+        entry!(0x00ba_e720, sky::set_clamp_mode(Ptr<_>, u32)),
+        entry!(0x00ba_e560, sky::hdr_update_params(Ptr<_>, u32) -> bool),
+        entry!(0x00ba_e740, sky::post_link_object(Ptr<_>, u32)),
+        entry!(0x00ba_e780, sky::setup_geometry(Ptr<_>, u32) -> bool),
+        entry!(
+            0x00ba_e7b0,
+            sky::get_render_passes(Ptr<_>, u32, u32, u32, u32, u32, u32) -> u32
+        ),
         // The shader manager's creators and the pass-on slots.
         entry!(0x00ba_58b0, creators::make_shader_18() -> Ptr<_>),
         entry!(0x00ba_8a00, creators::texture_set_create_object() -> u32),
