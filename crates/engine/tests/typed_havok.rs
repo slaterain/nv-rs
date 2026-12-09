@@ -15,15 +15,16 @@ use engine as _;
 use engine_core::prelude::*;
 use engine_core::typed::diff::{Case, Diff, Input, MAIN_THREAD, OTHER_THREADS};
 use engine_core::typed::leaf;
+use engine_typed::dispatch;
 use engine_typed::havok::{
-    self, acoustic_space, agents, arrays, bodies, bounds, casts, filter, gsk, height_field,
-    hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d, hkdataobjectdict_a,
-    hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d, hkdataobjectdict_e,
-    hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h, hkdataobjectdict_i,
-    hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a, hkpworld_b, hkpworld_c,
-    hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i, hkpworld_j, hkpworld_k,
-    island_activation, keyframe, maths, mopp, motion, objects, run_0061fba0, shapes, solver, world,
-    zone_target,
+    self, acoustic_space, agents, arrays, bodies, bounds, camera_caster, casts, filter, gsk,
+    height_field, hit_caster, hkdataobject_a, hkdataobject_b, hkdataobject_c, hkdataobject_d,
+    hkdataobjectdict_a, hkdataobjectdict_b, hkdataobjectdict_c, hkdataobjectdict_d,
+    hkdataobjectdict_e, hkdataobjectdict_f, hkdataobjectdict_g, hkdataobjectdict_h,
+    hkdataobjectdict_i, hkdataobjectdict_j, hkdataobjectdict_k, hkdataobjectdict_l, hkpworld_a,
+    hkpworld_b, hkpworld_c, hkpworld_d, hkpworld_e, hkpworld_f, hkpworld_g, hkpworld_h, hkpworld_i,
+    hkpworld_j, hkpworld_k, island_activation, keyframe, maths, mopp, motion, objects,
+    run_0061fba0, shapes, solver, world, zone_target,
 };
 use std::cell::Cell;
 
@@ -15898,6 +15899,581 @@ fn havok_env_acoustic_map_base_scalar_deleting_destructor() {
         e.register(0x00aa_10f0, |_, _| Ret::default());
         e.register(0x0040_1030, |_, _| Ret::default());
         vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+// ---- engine-fallout-env, the camera caster and its collectors ----
+
+/// The pages and constants the camera unit reads, and the vtable stand-ins.
+fn camera_constants(e: &mut Engine) {
+    world(e);
+    e.map(0x0104_d000, 0x1000);
+    e.mem.set_u32(0x0104_da48, 0x7f7f_ffee);
+    e.mem.set_u32(0x0104_da4c, 0x3400_0000);
+}
+
+/// The memory router (a family member, so it runs for real through its TLS index) and the
+/// allocator it answers, an object whose slot 8 is a stand-in.
+fn camera_allocator(e: &mut Engine) -> u32 {
+    let allocator = object(e, 0x40, &[], &[]);
+    e.mem.set_u32(0x0126_8108, ROUTER_INDEX);
+    e.register(0x00fd_f044, |_, a| {
+        ret(if a[0] == ROUTER_INDEX {
+            LOG + 0x3f20
+        } else {
+            0
+        })
+    });
+    e.register_double(0x0044_edb0, move |_, _| allocator.into_ret());
+    allocator
+}
+
+#[test]
+fn havok_env_camera_caster_construct() {
+    Diff::new(entry!(
+        0x0062_0850,
+        camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_0930])
+    .inputs(&[Input::F32, Input::Word])
+    .max_cases(60)
+    .setup(|e, c| {
+        camera_constants(e);
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        e.register(0x0063_3c90, |_, _| Ret::default());
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0056_e950, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0056_e090, |_, _| Ret::default());
+        e.register(0x008c_71b0, |_, _| Ret::default());
+        e.register(0x004a_39f0, |_, _| Ret::default());
+        e.register(0x0059_ce80, |_, _| Ret::default());
+        e.register(0x005d_be10, |_, _| 0x77u32.into_ret());
+        e.register(0x0056_e120, |_, _| Ret::default());
+        e.register(0x0056_e2d0, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0066_b0d0, |_, _| Ret::default());
+        e.register(0x004a_e750, |_, a| (a[0] + 2).into_ret());
+        e.register(0x0056_ea90, |_, _| Ret::default());
+        vec![this, c.f32(0).to_bits(), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_caster_release() {
+    Diff::new(entry!(
+        0x0062_08d0,
+        camera_caster::camera_caster_release(Ptr)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 8, &[0x1111_1111, 0x2222_2222]);
+        e.register(0x0045_cec0, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_make_phantoms() {
+    Diff::new(entry!(
+        0x0062_0930,
+        camera_caster::make_camera_phantoms(Ptr, f32, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::F32, Input::Word])
+    .max_cases(60)
+    .setup(|e, c| {
+        camera_constants(e);
+        let this = block(e, 8, &[0x5555_5555; 2]);
+        e.register(0x00aa_13e0, |e, a| e.mem.alloc(a[0]).into_ret());
+        e.register(0x0056_e950, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0056_e090, |_, _| Ret::default());
+        e.register(0x008c_71b0, |_, _| Ret::default());
+        e.register(0x004a_39f0, |_, _| Ret::default());
+        e.register(0x0059_ce80, |_, _| Ret::default());
+        e.register(0x005d_be10, |_, _| 0x77u32.into_ret());
+        e.register(0x0056_e120, |_, _| Ret::default());
+        e.register(0x0056_e2d0, |_, a| (a[0] + 1).into_ret());
+        e.register(0x0066_b0d0, |_, _| Ret::default());
+        e.register(0x004a_e750, |_, a| (a[0] + 2).into_ret());
+        e.register(0x0056_ea90, |_, _| Ret::default());
+        vec![this, c.f32(0).to_bits(), c.word(1)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_world_object_value() {
+    Diff::new(entry!(
+        0x0062_0ba0,
+        camera_caster::world_object_value(u32, u32)
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 8, &[0x1234_5678, 0]);
+        e.register(0x00c8_5ce0, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_caster_pick() {
+    const PHANTOM: u32 = 0x0640_0000;
+    const HITS: u32 = 0x0500_0000;
+    const CONTROLLER: u32 = 0x0a00_0000;
+    Diff::new(entry!(
+        0x0062_0bc0,
+        camera_caster::camera_caster_pick(Ptr, u32, u32, u32) -> bool
+    ))
+    .hk()
+    .goes_by_address(&[0x0055_9450, 0x0068_15c0, 0x0072_6070, 0x0044_ddc0])
+    .ignore_calls(&[0x0062_6790])
+    .translation_calls_plainly(&[
+        0x0062_0ff0,
+        0x0062_1060,
+        0x0062_1bc0,
+        0x0062_1120,
+        0x0062_1080,
+        0x0062_1290,
+        0x00c9_eba0,
+        0x0062_1210,
+        0x0062_1240,
+        0x0062_12c0,
+        0x0062_11b0,
+        0x0062_1b40,
+        0x0062_1100,
+    ])
+    .inputs(&[
+        Input::Of(&[0, 1, 2, 3]),
+        Input::Of(&[0, 1]),
+        Input::Of(&[0, 1]),
+    ])
+    .max_cases(80)
+    .setup(|e, c| {
+        camera_constants(e);
+        e.map(0x011d_e000, 0x1000);
+        e.map(0x011f_2000, 0x1000);
+        e.mem.set_u32(0x011d_ea3c, 0x0900_0000);
+        e.mem.set_u32(0x011f_21cc, 0x0900_0100);
+        e.map(PHANTOM, 0x1000);
+        e.map(HITS, 0x1000);
+        e.map(CONTROLLER, 0x1000);
+        let this = block(e, 8, &[PHANTOM, 0]);
+        e.mem.set_u32(PHANTOM + 8, 0);
+        // The references of the hits: the player, another one, and none.
+        let player = object(e, 0x10, &[], &[1, 0, 0]);
+        let other = object(e, 0x10, &[], &[c.word(0) & 1, 0, 0]);
+        e.mem.set_u32(
+            CONTROLLER + 0x414,
+            if c.word(0) & 2 != 0 { 0x800 } else { 0 },
+        );
+        e.register(0x0055_9450, |e, a| e.mem.u32(a[0]).into_ret());
+        e.register(0x0068_15c0, |_, a| a[0].into_ret());
+        let in_vats = c.word(1) != 0;
+        e.register_double(0x0044_ddc0, move |_, _| ret(if in_vats { 4 } else { 0 }));
+        let has_hit = c.word(2);
+        e.register_double(0x0056_09f0, move |_, _| ret(has_hit));
+        e.register(0x0046_0140, |_, _| HITS.into_ret());
+        e.register(0x0072_6070, |_, _| 3u32.into_ret());
+        e.register(0x0080_7770, |_, a| (HITS + 0x100 + 0x70 * a[1]).into_ret());
+        // Each hit's collidable: kind 1, its world at itself, one property whose key is the
+        // scene object key, holding an object; its layer at +0x1c.
+        for (i, layer) in [0x13u32, 0x11, 0x20].into_iter().enumerate() {
+            let collidable = block(e, 0x90, &[0; 0x24]);
+            e.mem.set_u8(collidable + 0x18, 1);
+            e.mem.set_u8(collidable + 0x10, 0);
+            e.mem.set_u32(collidable + 0x7c, 1);
+            e.mem.set_u32(collidable + 0x78, collidable + 0x40);
+            e.mem.set_u32(collidable + 0x40, 0x0126_7b70);
+            e.mem.set_u32(collidable + 0x48, collidable + 0x50);
+            e.mem.set_u32(collidable + 0x58, 0x200 + i as u32);
+            e.mem.set_u32(collidable + 0x1c, layer);
+            e.mem
+                .set_u32(HITS + 0x100 + 0x70 * i as u32 + 0x48, collidable);
+        }
+        e.register(0x0043_b540, |e, a| e.mem.u32(a[0] + 0x1c).into_ret());
+        e.register(0x008c_71b0, |e, a| {
+            e.mem.set_u32(a[0], a[1]);
+            Ret::default()
+        });
+        let references = [player, other, 0];
+        let n = std::cell::Cell::new(0usize);
+        e.register_double(0x0056_f930, move |_, _| {
+            let i = n.get();
+            n.set(i + 1);
+            ret(references[i.min(2)])
+        });
+        e.register(0x009c_71c0, |_, _| 0u32.into_ret());
+        e.register(0x0093_06d0, |_, _| CONTROLLER.into_ret());
+        e.register(0x0045_6610, |_, a| ret((a[0] & 1) as u32));
+        e.register(0x0045_8620, |_, _| Ret::default());
+        e.register(0x0062_1b60, |_, _| Ret::default());
+        e.register(0x00ca_bad0, |_, _| Ret::default());
+        e.register(0x0062_e230, |_, _| Ret::default());
+        e.register(0x0040_1050, |_, _| Ret::default());
+        e.register(0x0062_2570, |_, _| Ret::default());
+        e.register(0x004a_3e00, |_, _| Ret::default());
+        e.register(0x00a2_9680, |_, _| Ret::default());
+        e.register(0x00fd_f05c, |_, _| Ret::default());
+        e.register(0x00fd_f100, |_, _| Ret::default());
+        let hit = block(e, 0x40, &[0x5555_5555; 0x10]);
+        vec![this, 0xaaa0, 0xbbb0, hit]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_all_collector_construct() {
+    Diff::new(entry!(
+        0x0062_0ff0,
+        camera_caster::all_cd_point_collector_construct(u32) -> u32
+    ))
+    .hk()
+    .ignore_calls(&[0x0062_6790])
+    .translation_calls_plainly(&[0x0062_1060, 0x0062_1080, 0x0062_1bc0, 0x0062_1120])
+    .max_cases(1)
+    .setup(|e, _| {
+        camera_constants(e);
+        let this = block(e, 0x3b0, &[0x5555_5555; 0xec]);
+        e.register(0x0062_e230, |_, _| Ret::default());
+        e.register(0x0040_1050, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_cd_collector_construct() {
+    Diff::new(entry!(
+        0x0062_1060,
+        camera_caster::cd_point_collector_construct(u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_1080])
+    .max_cases(1)
+    .setup(|e, _| {
+        camera_constants(e);
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_cd_collector_reset() {
+    Diff::new(entry!(
+        0x0062_1080,
+        camera_caster::cd_point_collector_reset(u32)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        camera_constants(e);
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_cd_collector_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_10a0,
+        camera_caster::cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_1100, 0x0062_10d0])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        camera_constants(e);
+        camera_allocator(e);
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_cd_collector_free() {
+    Diff::new(entry!(
+        0x0062_10d0,
+        camera_caster::cd_point_collector_free(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x1234])])
+    .max_cases(10)
+    .setup(|e, a| {
+        camera_constants(e);
+        camera_allocator(e);
+        vec![a.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_cd_collector_destructor() {
+    Diff::new(entry!(
+        0x0062_1100,
+        camera_caster::cd_point_collector_destructor(u32)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_all_collector_reset() {
+    Diff::new(entry!(
+        0x0062_1120,
+        camera_caster::all_cd_point_collector_reset(u32)
+    ))
+    .hk()
+    .ignore_calls(&[0x0062_6790])
+    .translation_calls_plainly(&[0x0062_1080])
+    .max_cases(1)
+    .setup(|e, _| {
+        camera_constants(e);
+        let this = block(e, 0x3b0, &[0x5555_5555; 0xec]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_all_collector_deleting_destructor() {
+    Diff::new(entry!(
+        0x0062_1140,
+        camera_caster::all_cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_11b0, 0x0062_1170, 0x0062_1b40, 0x0062_1100])
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        camera_constants(e);
+        camera_allocator(e);
+        let this = block(e, 0x3b0, &[0x5555_5555; 0xec]);
+        e.register(0x0062_1b60, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_all_collector_free() {
+    Diff::new(entry!(
+        0x0062_1170,
+        camera_caster::all_cd_point_collector_free(u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 0x1234])])
+    .max_cases(10)
+    .setup(|e, a| {
+        camera_constants(e);
+        camera_allocator(e);
+        vec![a.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_all_collector_destructor() {
+    Diff::new(entry!(
+        0x0062_11b0,
+        camera_caster::all_cd_point_collector_destructor(u32)
+    ))
+    .hk()
+    .translation_calls_plainly(&[0x0062_1b40, 0x0062_1100])
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x3b0, &[0x5555_5555; 0xec]);
+        e.register(0x0062_1b60, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_has_hits() {
+    Diff::new(entry!(0x0062_1210, camera_caster::has_hits(u32, u32) -> u32))
+        .hk()
+        .family(&leaf::LEAVES)
+        .inputs(&[Input::Word])
+        .max_cases(30)
+        .setup(|e, c| {
+            let this = block(e, 0x20, &[0x5555_5555; 8]);
+            e.mem.set_u32(this + 0x14, c.word(0));
+            let result = block(e, 4, &[0x7777_7777]);
+            e.register(0x0062_2570, |_, _| Ret::default());
+            vec![this, result]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_camera_controller_flag() {
+    Diff::new(entry!(0x0062_1240, camera_caster::controller_flag(u32) -> bool))
+        .hk()
+        .inputs(&[Input::Word])
+        .max_cases(20)
+        .setup(|e, c| {
+            let this = block(e, 0x420, &[0x5555_5555; 0x108]);
+            e.mem.set_u32(this + 0x414, c.word(0));
+            vec![this]
+        })
+        .run()
+        .assert_same();
+}
+
+#[test]
+fn havok_env_camera_linear_cast_input_init() {
+    Diff::new(entry!(
+        0x0062_1290,
+        camera_caster::linear_cast_input_init(u32) -> u32
+    ))
+    .hk()
+    .family(&leaf::LEAVES)
+    .max_cases(1)
+    .setup(|e, _| {
+        camera_constants(e);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_root_cd_point_assign() {
+    Diff::new(entry!(
+        0x0062_12c0,
+        camera_caster::root_cd_point_assign(u32, u32) -> u32
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let to = block(e, 0x60, &[0x5555_5555; 0x18]);
+        let from = block(e, 0x60, &[0x7777_7777; 0x18]);
+        vec![to, from]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_character_proxy_position() {
+    Diff::new(entry!(
+        0x0062_1a40,
+        camera_caster::character_proxy_hk_position(u32) -> u32
+    ))
+    .hk()
+    .family(&dispatch::DISPATCH)
+    .family(&leaf::LEAVES)
+    .translation_calls_plainly(&[0x0062_0b80])
+    .inputs(&[Input::Of(&[0, 1])])
+    .max_cases(10)
+    .setup(|e, c| {
+        e.map(0x011d_e000, 0x1000);
+        let this = block(e, 0x20, &[0x5555_5555; 8]);
+        e.mem
+            .set_u32(this + 8, if c.word(0) == 0 { 0 } else { 0x9000 });
+        e.register(0x0045_8b20, |_, _| 0x0126_7e30u32.into_ret());
+        e.register(0x00c8_9720, |_, _| Ret::default());
+        e.register(0x00ca_c910, |_, a| (a[0] + 0x40).into_ret());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_hit_array_destructor() {
+    Diff::new(entry!(
+        0x0062_1b40,
+        camera_caster::hit_array_destructor(u32)
+    ))
+    .hk()
+    .max_cases(1)
+    .setup(|e, _| {
+        let this = block(e, 0x10, &[0x5555_5555; 4]);
+        e.register(0x0062_1b60, |_, _| Ret::default());
+        vec![this]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_hit_array_construct() {
+    Diff::new(entry!(
+        0x0062_1bc0,
+        camera_caster::hit_array_construct(u32, u32) -> u32
+    ))
+    .hk()
+    .inputs(&[Input::Word])
+    .max_cases(20)
+    .setup(|e, c| {
+        let this = block(e, 0x400, &[0x5555_5555; 0x100]);
+        e.register(0x0062_e230, |_, _| Ret::default());
+        e.register(0x0040_1050, |_, _| Ret::default());
+        vec![this, c.word(0)]
+    })
+    .run()
+    .assert_same();
+}
+
+#[test]
+fn havok_env_camera_world_linear_cast() {
+    Diff::new(entry!(
+        0x00c9_eba0,
+        camera_caster::world_linear_cast(u32, u32, u32, u32, u32)
+    ))
+    .hk()
+    .inputs(&[Input::Of(&[0, 1])])
+    .max_cases(10)
+    .setup(|e, c| {
+        world(e);
+        // The world's cast slot logs its words instead of the shared height-field stand-in.
+        e.register(VT_FN + 0x38, any_slot);
+        let world_object = object(e, 0x100, &[], &[]);
+        let this = block(e, 0x10, &[0x5555_5555, 0, 0]);
+        e.mem
+            .set_u32(this + 8, if c.word(0) == 0 { 0 } else { world_object });
+        e.register(0x00fd_f05c, |_, _| Ret::default());
+        e.register(0x00fd_f100, |_, _| Ret::default());
+        e.register(0x00a2_9680, |_, _| Ret::default());
+        vec![this, 1, 2, 3, 4]
     })
     .run()
     .assert_same();

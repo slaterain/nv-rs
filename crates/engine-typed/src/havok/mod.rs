@@ -77,6 +77,7 @@ pub mod area_bound;
 pub mod arrays;
 pub mod bodies;
 pub mod bounds;
+pub mod camera_caster;
 pub mod casts;
 pub mod filter;
 pub mod gsk;
@@ -590,6 +591,29 @@ fn funcs() -> Vec<(u32, AbiFn)> {
         entry!(0x00dc_b2b0, hkdataobjectdict_k::struct_array_implementation_find(u32, u32) -> i32),
         entry!(0x00dc_b790, hkdataobjectdict_k::struct_array_object_assign_ov7(u32, u32, u32, u32)),
         entry!(0x0061_fba0, run_0061fba0::target_entry_construct(Ptr, u32, u32) -> Ptr),
+        entry!(0x0062_0850, camera_caster::camera_caster_construct(Ptr, f32, u32) -> Ptr),
+        entry!(0x0062_08d0, camera_caster::camera_caster_release(Ptr)),
+        entry!(0x0062_0930, camera_caster::make_camera_phantoms(Ptr, f32, u32)),
+        entry!(0x0062_0ba0, camera_caster::world_object_value(u32, u32)),
+        entry!(0x0062_0bc0, camera_caster::camera_caster_pick(Ptr, u32, u32, u32) -> bool),
+        entry!(0x0062_0ff0, camera_caster::all_cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1060, camera_caster::cd_point_collector_construct(u32) -> u32),
+        entry!(0x0062_1080, camera_caster::cd_point_collector_reset(u32)),
+        entry!(0x0062_10a0, camera_caster::cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_10d0, camera_caster::cd_point_collector_free(u32)),
+        entry!(0x0062_1100, camera_caster::cd_point_collector_destructor(u32)),
+        entry!(0x0062_1120, camera_caster::all_cd_point_collector_reset(u32)),
+        entry!(0x0062_1140, camera_caster::all_cd_point_collector_scalar_deleting_destructor(u32, u32) -> u32),
+        entry!(0x0062_1170, camera_caster::all_cd_point_collector_free(u32)),
+        entry!(0x0062_11b0, camera_caster::all_cd_point_collector_destructor(u32)),
+        entry!(0x0062_1210, camera_caster::has_hits(u32, u32) -> u32),
+        entry!(0x0062_1240, camera_caster::controller_flag(u32) -> bool),
+        entry!(0x0062_1290, camera_caster::linear_cast_input_init(u32) -> u32),
+        entry!(0x0062_12c0, camera_caster::root_cd_point_assign(u32, u32) -> u32),
+        entry!(0x0062_1a40, camera_caster::character_proxy_hk_position(u32) -> u32),
+        entry!(0x0062_1b40, camera_caster::hit_array_destructor(u32)),
+        entry!(0x0062_1bc0, camera_caster::hit_array_construct(u32, u32) -> u32),
+        entry!(0x00c9_eba0, camera_caster::world_linear_cast(u32, u32, u32, u32, u32)),
         entry!(0x0061_fc10, run_0061fba0::zone_entry_construct(Ptr, u32, u32) -> Ptr),
         entry!(0x0061_fc50, run_0061fba0::zone_entry_destroy(Ptr)),
         entry!(0x0062_0130, zone_target::remove_target(Ptr, Ptr)),
