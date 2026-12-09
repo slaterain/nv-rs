@@ -14,7 +14,8 @@ use super::tree_model::{
 use super::trees::pointer;
 use super::{helpers, maths, tree_init, tree_model, tree_wind, trees, FAMILY};
 use crate::{
-    ai_queries, crt, dispatch, game_update, image, lockfree, multibound, pathing, save, speedtree,
+    ai, ai_queries, crt, dispatch, game_update, image, lockfree, multibound, pathing, save,
+    speedtree,
 };
 use engine_core::ptr::{Layout, Ptr};
 use engine_core::typed::leaf;
@@ -74,7 +75,6 @@ const MODEL_MAP_BASE_VTABLE: u32 = 0x0106_64c4;
 const BUCKETS: u32 = 0x25;
 /// `NiTMapBase::RemoveAll` and `RemoveAt`, and the Ni allocator the bucket table comes from.
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
-const MAP_REMOVE_AT: u32 = 0x0040_5430;
 const NI_MALLOC: u32 = 0x00aa_1070;
 
 /// A `LockFreeMap`'s slots.
@@ -554,7 +554,11 @@ pub fn clear_models(e: &mut Engine, only_unreferenced: u8) {
                 e.mem.set_u32(value.addr(), 0);
                 let form = e.mem.u32(key.addr());
                 let map = model_map(e);
-                e.call(MAP_REMOVE_AT, &args![map, form]);
+                typed_call!(
+                    ai::FAMILY,
+                    0x0040_5430,
+                    ai::combat_threat_map::remove_at(e, map, form)
+                );
                 // The removal leaves the iterator's item invalid.
                 let first = first_item(e);
                 e.mem.set_u32(iterator.addr(), first);
