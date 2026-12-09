@@ -11,8 +11,9 @@
 //! that falls through (NaN included): `a < b` and `a > b` are false for NaN,
 //! and the negations are spelled out where the exe branches on "not less".
 //! A float that is pushed through `FLD` / `FSTP` (a copy from a parameter or
-//! a global) leaves a signalling NaN quiet ([`quiet`]). Arithmetic is done
-//! in `f64` and rounded to `f32` where the exe stores a `float`.
+//! a global) leaves a signalling NaN quiet ([`quiet`]). Arithmetic follows x87
+//! helper semantics so 24-bit (`MAIN_THREAD`) and 53-bit (`OTHER_THREADS`)
+//! precision control words and x87 NaN propagation rules match the executable.
 //!
 //! Functions whose disassembly has an `FS:[0]` exception frame carry the
 //! incomplete-translation marker below their doc comment (the unwinding
@@ -21,6 +22,9 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use crate::types::{NiPoint3, NiTMap};
+use engine_core::x87::{
+    x87_add, x87_div, x87_load32, x87_m32, x87_mul, x87_quiet_bits, x87_store32, x87_sub,
+};
 
 /// `CombatThreatMap` vtable.
 const VTABLE_COMBAT_THREAT_MAP: u32 = 0x0108_e2e8;
@@ -84,12 +88,54 @@ const VECTOR_INIT: u32 = 0x0068_15c0;
 const POINTER_VALUE: u32 = 0x0055_9450;
 /// `009611e0`: returns the word at `this + 0x18`.
 const WORD_AT_18: u32 = 0x0096_11e0;
+/// `009a44e0`: `CombatThreat` constructor.
+const THREAT_CONSTRUCT: u32 = 0x009a_44e0;
+/// `009a45e0`: `CombatThreat` destructor body.
+const THREAT_DESTRUCT: u32 = 0x009a_45e0;
 /// `009a4690`: sets up the fields of a threat (reference, radius, stamps, damage).
 const THREAT_SET_UP: u32 = 0x009a_4690;
+/// `009a4710`: threat score for a point.
+const THREAT_SCORE: u32 = 0x009a_4710;
 /// `009a4960`: whether a time lies in a threat's time window.
 const THREAT_IN_WINDOW: u32 = 0x009a_4960;
 /// `009a49b0`: a weight from the threat and a reference.
 const THREAT_WEIGHT: u32 = 0x009a_49b0;
+/// `009a4a10`: cached linear velocity of a threat.
+const THREAT_LINEAR_VELOCITY: u32 = 0x009a_4a10;
+/// `009a4c70`: avoid-node record from a threat.
+const THREAT_AVOID_NODE: u32 = 0x009a_4c70;
+/// `009a4e30`: segment avoid-node constructor.
+const AVOID_NODE_FROM_SEGMENT: u32 = 0x009a_4e30;
+/// `009a4e90`: saves one threat.
+const THREAT_SAVE: u32 = 0x009a_4e90;
+/// `009a4ef0`: loads one threat.
+const THREAT_LOAD: u32 = 0x009a_4ef0;
+/// `009a4f40`: resolves a loaded threat's form ID.
+const THREAT_RESOLVE: u32 = 0x009a_4f40;
+/// `009a5050`: `CombatThreatMap` destructor body.
+const COMBAT_THREAT_MAP_DESTRUCT: u32 = 0x009a_5050;
+/// `009a5170`: whether a time is past a threat's end time.
+const THREAT_EXPIRED: u32 = 0x009a_5170;
+/// `009a51b0`: `CombatThreat` scalar deleting destructor.
+const THREAT_SCALAR_DESTROY: u32 = 0x009a_51b0;
+/// `009a5270`: frees and removes every threat in a map.
+const CLEAR_THREATS: u32 = 0x009a_5270;
+/// `009a5480`: float at `this + 0xE4`.
+const REFERENCE_DURATION: u32 = 0x009a_5480;
+/// `009a5530`: `CombatThreatMap::AddThreat`.
+const ADD_THREAT: u32 = 0x009a_5530;
+/// `009a5780`: copies a threat's start-time stamp.
+const THREAT_START_TIME: u32 = 0x009a_5780;
+/// `009a5b90`: `CombatThreat` default constructor.
+const THREAT_DEFAULT_CONSTRUCT: u32 = 0x009a_5b90;
+/// `009a5d20`: `NiTMap<unsigned int, CombatThreat *>` constructor.
+const NI_TMAP_CONSTRUCT: u32 = 0x009a_5d20;
+/// `009a5d80`: `NiTMapBase` constructor.
+const NI_TMAP_BASE_CONSTRUCT: u32 = 0x009a_5d80;
+/// `009a5df0`: `NiTMap` destructor body.
+const NI_TMAP_DESTRUCT: u32 = 0x009a_5df0;
+/// `009a5e50`: `NiTMapBase` destructor body.
+const NI_TMAP_BASE_DESTRUCT: u32 = 0x009a_5e50;
 /// `00457910`: unitizes the `NiPoint3` at `this` and returns its length.
 const VECTOR_UNITIZE: u32 = 0x0045_7910;
 /// `0045bb20`: `this * scalar` into `out`, returns `out`.
@@ -138,6 +184,10 @@ const MAP_NEXT_ITEM: u32 = 0x006b_7f20;
 const MAP_REMOVE_ALL: u32 = 0x0043_8af0;
 /// `00853130`: `(this, key, &value) -> bool` hash-map lookup.
 const MAP_LOOKUP: u32 = 0x0085_3130;
+/// `00844700`: `(this, key, value)` hash-map insert or update.
+const MAP_SET_AT: u32 = 0x0084_4700;
+/// `00405430`: `(this, key) -> bool` hash-map removal.
+const MAP_REMOVE_AT: u32 = 0x0040_5430;
 /// `0084e3a0`: the word at `this + 0xC` (the map key of a reference).
 #[cfg(test)]
 const REFERENCE_KEY: u32 = 0x0084_e3a0;
@@ -411,59 +461,100 @@ pub fn fn_009a4710(
 ) -> f32 {
     // Not `time < 0`: the time must lie in the window.
     let negative_time = (time as f64) < e.global::<f64>(ZERO_DOUBLE);
-    if !negative_time && !e.call(THREAT_IN_WINDOW, &args![this, quiet(time)]).bool() {
+    if !negative_time
+        && !e
+            .call(
+                THREAT_IN_WINDOW,
+                &args![this, x87_quiet_bits(time.to_bits())],
+            )
+            .bool()
+    {
         return 0.0;
     }
-    let radius = e.get(this, CombatThreat::fRadius);
-    let reach = (radius as f64 + extra as f64) as f32;
-    let scale = setting_value(e, SETTING_011CF48C);
-    let limit = (reach as f64 * scale as f64) as f32;
+    let radius = e.get(this, CombatThreat::fRadius).to_bits();
+    let reach = x87_store32(x87_add(x87_load32(radius), x87_m32(extra.to_bits())));
+    let scale = setting_value(e, SETTING_011CF48C).to_bits();
+    let limit = x87_store32(x87_mul(x87_load32(reach), x87_m32(scale)));
     let score = e.with_stack(0x70, |e, frame| {
         let at = |offset: u32| frame.addr().wrapping_add(offset);
         let velocity = at(0x00);
-        combat_threat_get_threat_linear_velocity(e, this, Ptr::new(velocity));
-        let length = e.call(VECTOR_UNITIZE, &args![velocity]).f32();
+        e.call(THREAT_LINEAR_VELOCITY, &args![this, velocity]);
+        let length = x87_quiet_bits(e.call(VECTOR_UNITIZE, &args![velocity]).f32().to_bits());
         let scaled = e
             .call(VECTOR_SCALE, &args![velocity, at(0x0c), length])
             .u32();
-        let half = quiet(e.global::<f32>(HALF));
+        let half = x87_quiet_bits(e.mem.u32(HALF));
         let offset = e.call(VECTOR_SCALE, &args![scaled, at(0x18), half]).u32();
         let threat = e.get(this, CombatThreat::pThreat);
         let position = e.vcall(threat.addr(), 0x1f4, &args![]).u32();
         let predicted = at(0x24);
         e.call(VECTOR_ADD, &args![position, predicted, offset]);
-        if (limit as f64) > (length as f64) {
+        if (f32::from_bits(limit) as f64) > (f32::from_bits(length) as f64) {
             e.call(VECTOR_SUBTRACT, &args![predicted, at(0x30), point]);
-            return e.call(VECTOR_LENGTH_SQUARED, &args![at(0x30)]).f32();
+            return x87_quiet_bits(
+                e.call(VECTOR_LENGTH_SQUARED, &args![at(0x30)])
+                    .f32()
+                    .to_bits(),
+            );
         }
-        let slack = e.call(FLOAT_MAXIMUM, &args![0.0f32, 0.0f32]).f32();
-        let shortfall = (length as f64 * slack as f64 - reach as f64) as f32;
+        let slack = x87_quiet_bits(
+            e.call(FLOAT_MAXIMUM, &args![0.0f32, 0.0f32])
+                .f32()
+                .to_bits(),
+        );
+        let shortfall = x87_store32(x87_sub(
+            x87_mul(x87_load32(length), x87_m32(slack)),
+            x87_m32(reach),
+        ));
         let moved = e
             .call(VECTOR_SCALE, &args![velocity, at(0x48), shortfall])
             .u32();
         e.call(VECTOR_ADD, &args![predicted, at(0x3c), moved]);
-        let double_reach = reach as f64 * e.global::<f64>(TWO_DOUBLE);
-        let falloff = setting_value(e, SETTING_011CE990);
-        let x = ((falloff as f64 - slack as f64) * length as f64 + double_reach) as f32;
-        let x_squared = (x as f64 * x as f64) as f32;
+        let double_reach = x87_mul(x87_load32(reach), e.global::<f64>(TWO_DOUBLE));
+        let falloff = setting_value(e, SETTING_011CE990).to_bits();
+        let x = x87_store32(x87_add(
+            x87_mul(
+                x87_sub(x87_load32(falloff), x87_m32(slack)),
+                x87_m32(length),
+            ),
+            double_reach,
+        ));
+        let x_squared = x87_store32(x87_mul(x87_load32(x), x87_m32(x)));
         e.call(VECTOR_SCALE_CDECL, &args![at(0x54), x, velocity]);
         e.call(VECTOR_SUBTRACT, &args![point, at(0x60), at(0x3c)]);
-        let dot = typed_call!(
-            leaf::FAMILY,
-            0x004b_6190,
-            leaf::point3_dot(e, at(0x60), at(0x54))
+        let dot = x87_quiet_bits(
+            typed_call!(
+                leaf::FAMILY,
+                0x004b_6190,
+                leaf::point3_dot(e, at(0x60), at(0x54))
+            )
+            .to_bits(),
         );
-        if (dot as f64) < e.global::<f64>(ZERO_DOUBLE) || (x_squared as f64) < (dot as f64) {
-            return quiet(e.global::<f32>(FLOAT_MAX));
+        if (f32::from_bits(dot) as f64) < e.global::<f64>(ZERO_DOUBLE)
+            || (f32::from_bits(x_squared) as f64) < (f32::from_bits(dot) as f64)
+        {
+            return x87_quiet_bits(e.mem.u32(FLOAT_MAX));
         }
-        let length_squared = e.call(VECTOR_LENGTH_SQUARED, &args![at(0x60)]).f64();
-        (length_squared - dot as f64 * dot as f64 / x_squared as f64) as f32
+        let length_squared = e
+            .call(VECTOR_LENGTH_SQUARED, &args![at(0x60)])
+            .f32()
+            .to_bits();
+        let ratio = x87_div(x87_mul(x87_load32(dot), x87_m32(dot)), x87_m32(x_squared));
+        x87_store32(x87_sub(x87_m32(length_squared), ratio))
     });
-    if (score as f64) < reach as f64 * reach as f64 {
+    let reach_squared = x87_mul(x87_load32(reach), x87_m32(reach));
+    if (f32::from_bits(score) as f64) < reach_squared {
         let weight = e
-            .call(THREAT_WEIGHT, &args![this, other, quiet(fallback)])
-            .f64();
-        return (weight * (1.0 - score as f64 / (reach as f64 * reach as f64))) as f32;
+            .call(
+                THREAT_WEIGHT,
+                &args![this, other, x87_quiet_bits(fallback.to_bits())],
+            )
+            .f32()
+            .to_bits();
+        let reach_squared = x87_mul(x87_load32(reach), x87_m32(reach));
+        let ratio = x87_div(x87_m32(score), reach_squared);
+        let scaled = x87_mul(x87_m32(weight), x87_sub(1.0, ratio));
+        return f32::from_bits(x87_store32(scaled));
     }
     0.0
 }
@@ -545,47 +636,70 @@ pub fn fn_009a4c70(e: &mut Engine, this: Ptr<CombatThreat>, result: Ptr, other: 
         let at = |offset: u32| frame.addr().wrapping_add(offset);
         let velocity = at(0x00);
         let predicted = at(0x0c);
-        combat_threat_get_threat_linear_velocity(e, this, Ptr::new(velocity));
-        let scale = setting_value(e, SETTING_011CF48C);
-        let reach = (e.get(this, CombatThreat::fRadius) as f64 * scale as f64) as f32;
-        let weight = e.call(THREAT_WEIGHT, &args![this, other, 0.0f32]).f32();
-        let length = e.call(VECTOR_UNITIZE, &args![velocity]).f32();
+        e.call(THREAT_LINEAR_VELOCITY, &args![this, velocity]);
+        let scale = setting_value(e, SETTING_011CF48C).to_bits();
+        let radius = e.get(this, CombatThreat::fRadius).to_bits();
+        let reach = x87_store32(x87_mul(x87_load32(radius), x87_m32(scale)));
+        let weight = x87_quiet_bits(
+            e.call(THREAT_WEIGHT, &args![this, other, 0.0f32])
+                .f32()
+                .to_bits(),
+        );
+        let length = x87_quiet_bits(e.call(VECTOR_UNITIZE, &args![velocity]).f32().to_bits());
         let scaled = e
             .call(VECTOR_SCALE, &args![velocity, at(0x18), length])
             .u32();
-        let half = quiet(e.global::<f32>(HALF));
+        let half = x87_quiet_bits(e.mem.u32(HALF));
         let offset = e.call(VECTOR_SCALE, &args![scaled, at(0x24), half]).u32();
         let threat = e.get(this, CombatThreat::pThreat);
         let position = e.vcall(threat.addr(), 0x1f4, &args![]).u32();
         e.call(VECTOR_ADD, &args![position, predicted, offset]);
-        if (reach as f64) > (length as f64) {
-            let scale = setting_value(e, SETTING_011CEF98);
-            let cost = (weight as f64 * scale as f64) as f32;
-            let radius = quiet(e.get(this, CombatThreat::fRadius));
+        if (f32::from_bits(reach) as f64) > (f32::from_bits(length) as f64) {
+            let scale = setting_value(e, SETTING_011CEF98).to_bits();
+            let cost = x87_store32(x87_mul(x87_load32(weight), x87_m32(scale)));
+            let radius = x87_quiet_bits(e.get(this, CombatThreat::fRadius).to_bits());
             e.call(
                 AVOID_NODE_FROM_POINT,
                 &args![result, predicted, radius, cost],
             );
             return result;
         }
-        let length = e.call(VECTOR_UNITIZE, &args![velocity]).f32();
-        let slack = e.call(FLOAT_MAXIMUM, &args![0.0f32, 0.0f32]).f32();
-        let shortfall =
-            (length as f64 * slack as f64 - e.get(this, CombatThreat::fRadius) as f64) as f32;
+        let length = x87_quiet_bits(e.call(VECTOR_UNITIZE, &args![velocity]).f32().to_bits());
+        let slack = x87_quiet_bits(
+            e.call(FLOAT_MAXIMUM, &args![0.0f32, 0.0f32])
+                .f32()
+                .to_bits(),
+        );
+        let radius = e.get(this, CombatThreat::fRadius).to_bits();
+        let shortfall = x87_store32(x87_sub(
+            x87_mul(x87_load32(length), x87_m32(slack)),
+            x87_m32(radius),
+        ));
         let moved = e
             .call(VECTOR_SCALE, &args![velocity, at(0x3c), shortfall])
             .u32();
         e.call(VECTOR_ADD_IN_PLACE, &args![predicted, moved]);
-        let double_radius = e.get(this, CombatThreat::fRadius) as f64 * e.global::<f64>(TWO_DOUBLE);
-        let falloff = setting_value(e, SETTING_011CE990);
-        let x = ((falloff as f64 - slack as f64) * length as f64 + double_radius) as f32;
+        let radius = e.get(this, CombatThreat::fRadius).to_bits();
+        let double_radius = x87_mul(x87_load32(radius), e.global::<f64>(TWO_DOUBLE));
+        let falloff = setting_value(e, SETTING_011CE990).to_bits();
+        let x = x87_store32(x87_add(
+            x87_mul(
+                x87_sub(x87_load32(falloff), x87_m32(slack)),
+                x87_m32(length),
+            ),
+            double_radius,
+        ));
         let beyond = e.call(VECTOR_SCALE, &args![velocity, at(0x48), x]).u32();
         let far = at(0x30);
         e.call(VECTOR_ADD, &args![predicted, far, beyond]);
-        let scale = setting_value(e, SETTING_011CEF98);
-        let cost = (weight as f64 * scale as f64) as f32;
-        let radius = quiet(e.get(this, CombatThreat::fRadius));
-        fn_009a4e30(e, result, Ptr::new(predicted), Ptr::new(far), radius, cost)
+        let scale = setting_value(e, SETTING_011CEF98).to_bits();
+        let cost = x87_store32(x87_mul(x87_load32(weight), x87_m32(scale)));
+        let radius = x87_quiet_bits(e.get(this, CombatThreat::fRadius).to_bits());
+        e.call(
+            AVOID_NODE_FROM_SEGMENT,
+            &args![result, predicted, far, radius, cost],
+        );
+        result
     })
 }
 
@@ -662,7 +776,7 @@ pub fn fn_009a4f40(e: &mut Engine, this: Ptr<CombatThreat>, _unused_1: u32) {
 /// 0x25, the `CombatThreatMap` vtable, and the lock constructor.
 // Translation incomplete: 009a4fb0 - the FS:[0] C++ exception unwinding frame is not translated.
 pub fn fn_009a4fb0(e: &mut Engine, this: Ptr<CombatThreatMap>) -> Ptr<CombatThreatMap> {
-    fn_009a5d20(e, this.cast(), 0x25);
+    e.call(NI_TMAP_CONSTRUCT, &args![this, 0x25u32]);
     e.mem.set_u32(this.addr(), VTABLE_COMBAT_THREAT_MAP);
     e.call(LOCK_INIT, &args![this.byte_add(0x10)]);
     this
@@ -676,7 +790,7 @@ pub fn combat_threat_map_scalar_deleting_destructor(
     this: Ptr<CombatThreatMap>,
     flags: u32,
 ) -> Ptr<CombatThreatMap> {
-    fn_009a5050(e, this);
+    e.call(COMBAT_THREAT_MAP_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -689,8 +803,8 @@ pub fn combat_threat_map_scalar_deleting_destructor(
 // Translation incomplete: 009a5050 - the FS:[0] C++ exception unwinding frame is not translated.
 pub fn fn_009a5050(e: &mut Engine, this: Ptr<CombatThreatMap>) {
     e.mem.set_u32(this.addr(), VTABLE_COMBAT_THREAT_MAP);
-    fn_009a5270(e, this);
-    fn_009a5df0(e, this.cast());
+    e.call(CLEAR_THREATS, &args![this]);
+    e.call(NI_TMAP_DESTRUCT, &args![this]);
 }
 
 // Translated from 009a50b0 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -702,7 +816,7 @@ pub fn fn_009a50b0(e: &mut Engine, this: Ptr<CombatThreatMap>) {
         return;
     }
     e.call(LOCK_FOR_WRITE, &args![this.byte_add(0x10)]);
-    let now = current_time(e);
+    let now = x87_quiet_bits(current_time(e).to_bits());
     e.with_stack(12, |e, frame| {
         let (position, key, value) = (
             frame.addr(),
@@ -715,10 +829,10 @@ pub fn fn_009a50b0(e: &mut Engine, this: Ptr<CombatThreatMap>) {
             e.mem.set_u32(value, 0);
             e.call(MAP_NEXT_ITEM, &args![this, position, key, value]);
             let threat = e.mem.u32(value);
-            if threat != 0 && fn_009a5170(e, Ptr::new(threat), now) {
-                fn_009a51b0(e, Ptr::new(threat), 1);
+            if threat != 0 && e.call(THREAT_EXPIRED, &args![threat, now]).bool() {
+                e.call(THREAT_SCALAR_DESTROY, &args![threat, 1u32]);
                 let key = e.mem.u32(key);
-                remove_at(e, this.cast(), key);
+                e.call(MAP_REMOVE_AT, &args![this, key]);
             }
         }
     });
@@ -738,7 +852,7 @@ pub fn fn_009a5170(e: &mut Engine, this: Ptr<CombatThreat>, time: f32) -> bool {
 /// `CombatThreat` scalar deleting destructor: the destructor body and, when
 /// bit 0 of `flags` is set, `operator delete`.
 pub fn fn_009a51b0(e: &mut Engine, this: Ptr<CombatThreat>, flags: u32) -> Ptr<CombatThreat> {
-    fn_009a45e0(e, this);
+    e.call(THREAT_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -756,10 +870,10 @@ pub fn fn_009a51e0(e: &mut Engine, this: Ptr<CombatThreatMap>, reference: Ptr) {
         if e.call(MAP_LOOKUP, &args![this, key, slot]).bool() {
             let threat = e.mem.u32(slot.addr());
             if threat != 0 {
-                fn_009a51b0(e, Ptr::new(threat), 1);
+                e.call(THREAT_SCALAR_DESTROY, &args![threat, 1u32]);
             }
             let key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
-            remove_at(e, this.cast(), key);
+            e.call(MAP_REMOVE_AT, &args![this, key]);
         }
     });
     e.call(UNLOCK_AFTER_WRITE, &args![this.byte_add(0x10)]);
@@ -783,7 +897,7 @@ pub fn fn_009a5270(e: &mut Engine, this: Ptr<CombatThreatMap>) {
             e.call(MAP_NEXT_ITEM, &args![this, position, key, value]);
             let threat = e.mem.u32(value);
             if threat != 0 {
-                fn_009a51b0(e, Ptr::new(threat), 1);
+                e.call(THREAT_SCALAR_DESTROY, &args![threat, 1u32]);
             }
         }
     });
@@ -823,25 +937,40 @@ pub fn fn_009a52f0(e: &mut Engine, this: Ptr<CombatThreatMap>, reference: Ptr) {
     if !radius_reaches_minimum {
         return;
     }
-    let mut start_offset = 0.0f32;
-    let mut end_offset = e.global::<f32>(FLOAT_MAX);
+    let mut start_offset = 0.0f32.to_bits();
+    let mut end_offset = x87_quiet_bits(e.mem.u32(FLOAT_MAX));
     if e.call(0x0097_5300, &args![base]).u8() != 0 {
-        if fn_009a5480(e, reference) as f64 == e.global::<f64>(FLOAT_MAX_DOUBLE) {
-            end_offset = setting_value(e, SETTING_011CF764);
+        let duration = e.call(REFERENCE_DURATION, &args![reference]).f32();
+        if duration as f64 == e.global::<f64>(FLOAT_MAX_DOUBLE) {
+            end_offset = x87_quiet_bits(setting_value(e, SETTING_011CF764).to_bits());
         } else {
-            end_offset = (fn_009a5480(e, reference) as f64 + e.global::<f64>(ONE_DOUBLE)) as f32;
+            let duration = e
+                .call(REFERENCE_DURATION, &args![reference])
+                .f32()
+                .to_bits();
+            end_offset = x87_store32(x87_add(x87_load32(duration), e.global::<f64>(ONE_DOUBLE)));
             let limit = setting_value(e, SETTING_011CEABC);
-            if (limit as f64) < (end_offset as f64) {
-                let limit = setting_value(e, SETTING_011CEABC);
-                start_offset = (end_offset as f64 - limit as f64) as f32;
+            if (limit as f64) < (f32::from_bits(end_offset) as f64) {
+                let limit = setting_value(e, SETTING_011CEABC).to_bits();
+                start_offset = x87_store32(x87_sub(x87_load32(end_offset), x87_m32(limit)));
             }
         }
     }
-    let end_is_positive = (end_offset as f64) > e.global::<f64>(ZERO_DOUBLE);
+    let end_is_positive = (f32::from_bits(end_offset) as f64) > e.global::<f64>(ZERO_DOUBLE);
     if !end_is_positive {
         return;
     }
-    combat_threat_map_add_threat(e, this, reference, radius, start_offset, end_offset, value);
+    e.call(
+        ADD_THREAT,
+        &args![
+            this,
+            reference,
+            x87_quiet_bits(radius.to_bits()),
+            start_offset,
+            end_offset,
+            x87_quiet_bits(value.to_bits())
+        ],
+    );
 }
 
 // Translated from 009a5480 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -871,7 +1000,17 @@ pub fn fn_009a54a0(
     let radius = e.call(0x0047_7900, &args![other]).f32();
     let floor = quiet(setting_value(e, SETTING_011CF3F0));
     let radius = e.call(FLOAT_REMAP, &args![radius, value, floor]).f32();
-    combat_threat_map_add_threat(e, this, reference, radius, 0.0, extra, value);
+    e.call(
+        ADD_THREAT,
+        &args![
+            this,
+            reference,
+            x87_quiet_bits(radius.to_bits()),
+            0.0f32,
+            x87_quiet_bits(extra.to_bits()),
+            x87_quiet_bits(value.to_bits())
+        ],
+    );
 }
 
 // Translated from 009a5530 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -912,22 +1051,24 @@ pub fn combat_threat_map_add_threat(
         } else {
             let memory = e.call(OPERATOR_NEW, &args![0x30u32]).u32();
             let threat = if memory != 0 {
-                fn_009a44e0(
-                    e,
-                    Ptr::new(memory),
-                    reference,
-                    radius,
-                    start_offset,
-                    end_offset,
-                    damage,
+                e.call(
+                    THREAT_CONSTRUCT,
+                    &args![
+                        memory,
+                        reference,
+                        quiet(radius),
+                        quiet(start_offset),
+                        quiet(end_offset),
+                        quiet(damage)
+                    ],
                 )
-                .addr()
+                .u32()
             } else {
                 0
             };
             e.mem.set_u32(slot.addr(), threat);
             let key = typed_call!(leaf::FAMILY, 0x0084_e3a0, leaf::word_at_c(e, reference));
-            set_at(e, this.cast(), key, threat);
+            e.call(MAP_SET_AT, &args![this, key, threat]);
         }
         let flag = e
             .call(SETTING_BOOL_VALUE, &args![SETTING_BOOL_011F1BA0])
@@ -959,11 +1100,12 @@ pub fn fn_009a5670(
     fallback: f32,
 ) -> f32 {
     e.call(LOCK_ENTER, &args![this.byte_add(0x10)]);
-    let mut total = 0.0f32;
+    let mut total = 0.0f32.to_bits();
     let deadline = if (time as f64) < e.global::<f64>(ZERO_DOUBLE) {
-        quiet(time)
+        x87_quiet_bits(time.to_bits())
     } else {
-        (current_time(e) as f64 + time as f64) as f32
+        let now = current_time(e).to_bits();
+        x87_store32(x87_add(x87_load32(now), x87_m32(time.to_bits())))
     };
     let first = first_item(e, this.cast());
     e.with_stack(0x30, |e, frame| {
@@ -981,8 +1123,8 @@ pub fn fn_009a5670(
             e.mem.set_u32(key, 0);
             e.mem.set_u32(value, 0);
             e.call(MAP_NEXT_ITEM, &args![this, position, key, value]);
-            let threat: Ptr<CombatThreat> = Ptr::new(e.mem.u32(value));
-            let start_time = fn_009a5780(e, threat, Ptr::new(start));
+            let threat = e.mem.u32(value);
+            let start_time = e.call(THREAT_START_TIME, &args![threat, start]).u32();
             let start_time = e.call(0x006a_7f50, &args![start_time]).f64();
             let compare_time = e.call(0x006a_7f50, &args![compare_slot]).f64();
             // TEST AH,1; JNZ: below and NaN go on to the score (009a570b).
@@ -990,16 +1132,30 @@ pub fn fn_009a5670(
             if !starts_later {
                 continue;
             }
-            let score = fn_009a4710(e, threat, Ptr::new(point), other, deadline, extra, fallback);
-            total = (total as f64 + score as f64) as f32;
-            if (total as f64) > e.global::<f64>(ONE_DOUBLE) {
-                total = 1.0;
+            let score = x87_quiet_bits(
+                e.call(
+                    THREAT_SCORE,
+                    &args![
+                        threat,
+                        point,
+                        other,
+                        deadline,
+                        x87_quiet_bits(extra.to_bits()),
+                        x87_quiet_bits(fallback.to_bits())
+                    ],
+                )
+                .f32()
+                .to_bits(),
+            );
+            total = x87_store32(x87_add(x87_load32(total), x87_m32(score)));
+            if (f32::from_bits(total) as f64) > e.global::<f64>(ONE_DOUBLE) {
+                total = 1.0f32.to_bits();
                 break;
             }
         }
     });
     e.call(LOCK_LEAVE, &args![this.byte_add(0x10)]);
-    total
+    f32::from_bits(total)
 }
 
 // Translated from 009a5780 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1030,9 +1186,10 @@ pub fn fn_009a57a0(
         return Ptr::NULL;
     }
     let deadline = if (time as f64) < e.global::<f64>(ZERO_DOUBLE) {
-        quiet(time)
+        x87_quiet_bits(time.to_bits())
     } else {
-        (current_time(e) as f64 + time as f64) as f32
+        let now = current_time(e).to_bits();
+        x87_store32(x87_add(x87_load32(now), x87_m32(time.to_bits())))
     };
     let mut array = 0u32;
     let mut best = 0u32;
@@ -1047,19 +1204,27 @@ pub fn fn_009a57a0(
             e.mem.set_u32(key, 0);
             e.mem.set_u32(value, 0);
             e.call(MAP_NEXT_ITEM, &args![this, position, key, value]);
-            let threat: Ptr<CombatThreat> = Ptr::new(e.mem.u32(value));
-            let limit = quiet(e.global::<f32>(FLOAT_1024));
-            let score = fn_009a4710(e, threat, point, other, deadline, limit, 0.0);
-            if (best_score as f64) < (score as f64) {
-                best_score = score;
-                best = threat.addr();
+            let threat = e.mem.u32(value);
+            let limit = x87_quiet_bits(e.mem.u32(FLOAT_1024));
+            let score = x87_quiet_bits(
+                e.call(
+                    THREAT_SCORE,
+                    &args![threat, point, other, deadline, limit, 0.0f32],
+                )
+                .f32()
+                .to_bits(),
+            );
+            let score_f32 = f32::from_bits(score);
+            if (best_score as f64) < (score_f32 as f64) {
+                best_score = score_f32;
+                best = threat;
             }
             let minimum = setting_value(e, SETTING_011CFBCC);
-            if (minimum as f64) < (score as f64) {
+            if (minimum as f64) < (score_f32 as f64) {
                 if array == 0 {
                     array = new_avoid_node_array(e);
                 }
-                let record = fn_009a4c70(e, threat, Ptr::new(node), other);
+                let record = e.call(THREAT_AVOID_NODE, &args![threat, node, other]).u32();
                 e.call(AVOID_NODE_ARRAY_ADD, &args![array, record]);
             }
         }
@@ -1068,7 +1233,7 @@ pub fn fn_009a57a0(
     if array == 0 && best != 0 {
         array = new_avoid_node_array(e);
         e.with_stack(0x24, |e, node| {
-            let record = fn_009a4c70(e, Ptr::new(best), node, other);
+            let record = e.call(THREAT_AVOID_NODE, &args![best, node, other]).u32();
             e.call(AVOID_NODE_ARRAY_ADD, &args![array, record]);
         });
     }
@@ -1099,7 +1264,7 @@ pub fn combat_threat_map_save_game(e: &mut Engine, this: Ptr<CombatThreatMap>, b
                 let key = e.mem.u32(key);
                 // `BGSSaveGameBuffer::SaveFormID` (engine map).
                 e.call(0x0086_5db0, &args![buffer, key, 0u32]);
-                fn_009a4e90(e, Ptr::new(threat), buffer);
+                e.call(THREAT_SAVE, &args![threat, buffer]);
                 count = count.wrapping_add(1);
             }
         }
@@ -1120,7 +1285,7 @@ pub fn fn_009a5a70(e: &mut Engine, this: Ptr<CombatThreatMap>, buffer: Ptr) {
     while index < count {
         let memory = e.call(OPERATOR_NEW, &args![0x30u32]).u32();
         let threat = if memory != 0 {
-            fn_009a5b90(e, Ptr::new(memory)).addr()
+            e.call(THREAT_DEFAULT_CONSTRUCT, &args![memory]).u32()
         } else {
             0
         };
@@ -1129,11 +1294,12 @@ pub fn fn_009a5a70(e: &mut Engine, this: Ptr<CombatThreatMap>, buffer: Ptr) {
             let id = e.mem.u32(form_id.addr());
             // `00537e90` stores the form ID in the threat's first word.
             e.call(0x0053_7e90, &args![threat, id]);
-            fn_009a4ef0(e, Ptr::new(threat), buffer);
+            e.call(THREAT_LOAD, &args![threat, buffer]);
+            let id = e.mem.u32(form_id.addr());
             if id != 0 {
-                set_at(e, this.cast(), id, threat);
+                e.call(MAP_SET_AT, &args![this, id, threat]);
             } else if threat != 0 {
-                fn_009a51b0(e, Ptr::new(threat), 1);
+                e.call(THREAT_SCALAR_DESTROY, &args![threat, 1u32]);
             }
         });
         index += 1;
@@ -1180,11 +1346,11 @@ pub fn combat_threat_map_init_load_game(e: &mut Engine, this: Ptr<CombatThreatMa
             e.call(MAP_NEXT_ITEM, &args![this, position, key, value]);
             let threat = e.mem.u32(value);
             if threat != 0 {
-                fn_009a4f40(e, Ptr::new(threat), argument);
+                e.call(THREAT_RESOLVE, &args![threat, argument]);
                 if typed_call!(leaf::FAMILY, 0x0055_9450, leaf::word_at_0(e, threat)) == 0 {
-                    fn_009a51b0(e, Ptr::new(threat), 1);
+                    e.call(THREAT_SCALAR_DESTROY, &args![threat, 1u32]);
                     let key = e.mem.u32(key);
-                    remove_at(e, this.cast(), key);
+                    e.call(MAP_REMOVE_AT, &args![this, key]);
                 }
             }
         }
@@ -1217,7 +1383,7 @@ pub fn fn_009a5cd0(e: &mut Engine, this: Ptr<CombatThreatMap>, flag: u32) {
 /// `NiTMap<unsigned int, CombatThreat *>` constructor: the `NiTMapBase`
 /// constructor, then the `NiTMap` vtable.
 pub fn fn_009a5d20(e: &mut Engine, this: Ptr<NiTMap>, hash_size: u32) -> Ptr<NiTMap> {
-    fn_009a5d80(e, this, hash_size);
+    e.call(NI_TMAP_BASE_CONSTRUCT, &args![this, hash_size]);
     e.mem.set_u32(this.addr(), VTABLE_NI_TMAP);
     this
 }
@@ -1231,7 +1397,7 @@ pub fn ni_tmap_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_009a5df0(e, this);
+    e.call(NI_TMAP_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -1261,7 +1427,7 @@ pub fn fn_009a5d80(e: &mut Engine, this: Ptr<NiTMap>, hash_size: u32) -> Ptr<NiT
 pub fn fn_009a5df0(e: &mut Engine, this: Ptr<NiTMap>) {
     e.mem.set_u32(this.addr(), VTABLE_NI_TMAP);
     e.call(MAP_REMOVE_ALL, &args![this]);
-    fn_009a5e50(e, this);
+    e.call(NI_TMAP_BASE_DESTRUCT, &args![this]);
 }
 
 // Translated from 009a5e50 (decompiled, FalloutNV.exe 1.4.0.525)
@@ -1282,7 +1448,7 @@ pub fn ni_tmap_base_scalar_deleting_destructor(
     this: Ptr<NiTMap>,
     flags: u32,
 ) -> Ptr<NiTMap> {
-    fn_009a5e50(e, this);
+    e.call(NI_TMAP_BASE_DESTRUCT, &args![this]);
     if flags & 1 != 0 {
         e.call(OPERATOR_DELETE, &args![this]);
     }
@@ -2252,12 +2418,24 @@ mod tests {
         );
         let threat = scoring_threat(&mut e, 0.5);
         let result = e.mem.alloc(0x24);
-        e.call(0x009a4c70, &args![threat, result, 0u32]);
+        assert_eq!(
+            e.call(0x009a4c70, &args![threat, result, 0u32]).u32(),
+            result
+        );
         assert_eq!(vector(&e, result), [9.5, 0.0, 0.0]);
         assert_eq!(vector(&e, result + 0xc), [17.5, 0.0, 0.0]);
         assert_eq!(e.mem.f32(result + 0x18), 2.0);
         assert_eq!(e.mem.f32(result + 0x1c), 2.0);
         assert_eq!(e.mem.u32(result + 0x20), 1);
+
+        // Even when 009a4e30 returns something other than `this`, 009a4c70 returns `result`.
+        e.register(AVOID_NODE_FROM_SEGMENT, |_, a| {
+            a[0].wrapping_add(0x24).into_ret()
+        });
+        assert_eq!(
+            e.call(0x009a4c70, &args![threat, result, 0u32]).u32(),
+            result
+        );
     }
 
     #[test]
@@ -2422,7 +2600,13 @@ mod tests {
         e.call(0x009a5df0, &args![map]);
         assert_eq!(
             addresses(&e),
-            [0x009a5df0, MAP_REMOVE_ALL, MAP_REMOVE_ALL, FREE_TABLE]
+            [
+                0x009a5df0,
+                MAP_REMOVE_ALL,
+                0x009a5e50,
+                MAP_REMOVE_ALL,
+                FREE_TABLE
+            ]
         );
         assert_eq!(e.mem.u32(map.addr()), VTABLE_NI_TMAP_BASE);
     }
@@ -2462,9 +2646,12 @@ mod tests {
             addresses(&e),
             [
                 0x009a5050,
+                0x009a5270,
                 MAP_FIRST_ITEM,
                 MAP_REMOVE_ALL,
+                0x009a5df0,
                 MAP_REMOVE_ALL,
+                0x009a5e50,
                 MAP_REMOVE_ALL,
                 FREE_TABLE
             ]
@@ -3178,5 +3365,44 @@ mod tests {
         e.call_log = Some(vec![]);
         e.call(0x009a5cd0, &args![map, 1u32]);
         assert_eq!(calls_to(&e, THREAT_SET_DEBUG), [[0x1000, 1], [0x3000, 1]]);
+    }
+
+    #[test]
+    fn score_boundary_follows_x87_precision_control() {
+        let mut e = scoring_world();
+        let reference = new_reference(&mut e, [0.0, 0.0, 0.0], 0x900, 0);
+        let threat: Ptr<CombatThreat> = e.new_object();
+        e.set(threat, CombatThreat::pThreat, reference);
+        e.set(threat, CombatThreat::fRadius, 1.0);
+        e.set(threat, CombatThreat::fDamage, 1.0);
+        e.set(
+            threat,
+            CombatThreat::fCachedLinearVelocityTimeStamp,
+            NOW.to_bits(),
+        );
+        put_vector(&mut e, threat.addr() + 0x20, [0.0, 0.0, 0.0]);
+        let p = point(&mut e, [1.0, 1.0 / 2048.0, 0.0]);
+        let previous = engine_core::x87::control_word();
+
+        // `reach = 1 + 2^-23`, `reach^2 = 1 + 2^-22 + 2^-46`, `dist^2 = 1 + 2^-22`:
+        // strictly inside on the 53-bit AI threads, equal (outside) on the 24-bit main thread.
+        engine_core::x87::set_control_word(0x027f);
+        let wide = e
+            .call(
+                0x009a4710,
+                &args![threat, p, 0u32, 1.0f32, f32::EPSILON, 1.0f32],
+            )
+            .f32();
+        engine_core::x87::set_control_word(0x007f);
+        let narrow = e
+            .call(
+                0x009a4710,
+                &args![threat, p, 0u32, 1.0f32, f32::EPSILON, 1.0f32],
+            )
+            .f32();
+        engine_core::x87::set_control_word(previous);
+
+        assert!(wide > 0.0, "53-bit precision keeps 2^-46 term");
+        assert_eq!(narrow.to_bits(), 0);
     }
 }

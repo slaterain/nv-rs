@@ -32,8 +32,7 @@
 //! form type's name (`00440e30`) is the form-type table's name pointer, read in place too.
 
 use super::FAMILY;
-use crate::scene;
-use crate::{crt, dispatch, save};
+use crate::{ai, crt, dispatch, save, scene};
 use engine_core::typed::leaf;
 use engine_core::x87::x87_quiet_bits;
 use engine_core::{args, typed_call, Engine, Ptr};
@@ -67,7 +66,6 @@ const FORM_LIST_CONSTRUCT: u32 = 0x0047_01d0;
 const FORM_LIST_CLEAR: u32 = 0x0086_3db0;
 const EDITOR_ID_MAP_CONSTRUCT: u32 = 0x0048_6ab0;
 const MAP_CLEAR: u32 = 0x0043_8af0;
-const MAP_REMOVE_AT: u32 = 0x0040_5430;
 const DATA_HANDLER_REMOVE_ID: u32 = 0x0046_96f0;
 const SAVE_LOAD_REMOVE_CHANGES: u32 = 0x0085_6c70;
 const SAVE_LOAD_REMOVE_FORM: u32 = 0x0085_a410;
@@ -548,7 +546,11 @@ pub fn remove_from_data_structures(e: &mut Engine, this: u32) {
     let map = e.mem.u32(FORM_MAP);
     if map != 0 {
         let id = e.mem.u32(this.wrapping_add(0xc));
-        e.call(MAP_REMOVE_AT, &args![map, id]);
+        typed_call!(
+            ai::FAMILY,
+            0x0040_5430,
+            ai::combat_threat_map::remove_at(e, Ptr::new(map), id)
+        );
     }
     if let Some((list, index)) = find_in_form_list(e, this) {
         typed_call!(
@@ -1462,7 +1464,11 @@ pub fn set_form_id(e: &mut Engine, this: u32, new_id: u32, remove_from_handler: 
     if !is_temporary(e, this) {
         if old_id != 0 {
             let map = e.mem.u32(FORM_MAP);
-            e.call(MAP_REMOVE_AT, &args![map, old_id]);
+            typed_call!(
+                ai::FAMILY,
+                0x0040_5430,
+                ai::combat_threat_map::remove_at(e, Ptr::new(map), old_id)
+            );
         }
         if remove_from_handler && e.mem.u32(id_at) != 0 {
             let id = e.mem.u32(id_at);
